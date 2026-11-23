@@ -919,18 +919,46 @@ def verify_multi_graph_parity(memory_dir: Path | str) -> Dict[str, Any]:
         return result
     try:
         # SQLite URI mode=ro is vital: never create or initialize missing production databases.
+        from contextlib import closing
         from urllib.parse import quote
-        with sqlite3.connect(f"file:{quote(str(db_path.resolve()).replace(chr(92), '/'), safe='/:')}?mode=ro", uri=True) as conn:
+        uri = f"file:{quote(str(db_path.resolve()).replace(chr(92), '/'), safe='/:')}?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as conn:
             for table in ("graph_nodes", "graph_edges", "cognee_arm_penalties"):
                 if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
                     result["sqlite_counts"][table] = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-            sqlite_penalties = {}
-            if "cognee_arm_penalties" in result["sqlite_counts"]:
-                sqlite_penalties = dict(conn.execute(
-                    "SELECT strategy_arm, cumulative_penalty FROM cognee_arm_penalties"))
-        feedback = json.loads(feedback_path.read_text(encoding="utf-8"))
+            if "cognee_arm_penalties" not in result["sqlite_counts"]:
+                return result
+            rows = conn.execute("SELECT strategy_arm, cumulative_penalty FROM cognee_arm_penalties").fetchall()
+        import math
+
+        def unique_map(pairs):
+            mapping = {}
+            for key, value in pairs:
+                if key in mapping:
+                    raise ValueError("duplicate snapshot key")
+                mapping[key] = value
+            return mapping
+
+        def invalid_constant(_):
+            raise ValueError("non-finite snapshot number")
+
+        sqlite_penalties = unique_map(rows)
+        feedback = json.loads(feedback_path.read_text(encoding="utf-8"),
+                              object_pairs_hook=unique_map, parse_constant=invalid_constant)
         if not isinstance(feedback, dict) or not isinstance(feedback.get("strategy_penalties"), dict):
             raise ValueError("invalid Cognee penalty snapshot")
+        for mapping in (sqlite_penalties, feedback["strategy_penalties"]):
+            if any(not isinstance(k, str) or not k.strip() or
+                   not (type(v) is int or (type(v) is float and math.isfinite(v)))
+                   for k, v in mapping.items()):
+                raise ValueError("invalid penalty entry")
+        if "total_insights_count" in feedback:
+            count = feedback["total_insights_count"]
+            if type(count) is not int or count < 0:
+                raise ValueError("invalid insight count")
+        counters = feedback.get("consecutive_contradictions", {})
+        if not isinstance(counters, dict) or any(type(v) is not int or v < 0 for v in counters.values()):
+            raise ValueError("invalid contradiction counts")
         result["cognee_penalties"] = feedback["strategy_penalties"]
         result["parity"] = sqlite_penalties == feedback["strategy_penalties"]
         result["status"] = "PARITY" if result["parity"] else "MISMATCH"
