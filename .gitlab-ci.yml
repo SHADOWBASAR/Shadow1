@@ -15,7 +15,7 @@ index-and-guards:
   timeout: 10m
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
-    - python -m pip install --quiet pytest==9.0.2 jsonschema
+    - python -m pip install --quiet pytest==9.0.2 jsonschema z3-solver
   script:
     - python scripts/release/gitops_guard.py check-protection --root .
     - python scripts/release/gitops_guard.py check-doc-integrity --root .
@@ -32,7 +32,7 @@ multi-graph-and-leontief-parity:
   image: python:3.12-slim
   timeout: 12m
   script:
-    - 'python -m pip install --quiet --only-binary=:all: kuzu==0.11.3 real-ladybug==0.15.3 arcadedb==26.11.1.post3 numpy==2.2.6 pyarrow==20.0.0 pytest==9.0.2'
+    - 'python -m pip install --quiet --only-binary=:all: kuzu==0.11.3 real-ladybug==0.15.3 arcadedb==26.11.1.post3 numpy==2.2.6 pyarrow==20.0.0 pytest==9.0.2 jsonschema z3-solver'
     - mkdir -p artifacts/gitlab-graph-parity
     - python research/quality_atlas/graph_engine_parity_smoke.py kuzu > artifacts/gitlab-graph-parity/kuzu.json
     - python research/quality_atlas/graph_engine_parity_smoke.py real-ladybug > artifacts/gitlab-graph-parity/ladybug.json
