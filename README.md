@@ -246,3 +246,28 @@ movy sui replay-seed --trace --seed-file /mnt/disks/shadow-data/movy_runs/cetus/
 - **Workspace-Skills:** Selektive Skills unter `.agents/skills/` (`shadow-core-verification`, `shadow-framework-engineer`, `shadow-evidence-reviewer`, `shadow-indexer`) sowie `.agents/skills.json`.
 
 *Für alle operativen Workflows und Verweise konsultiere [docs/00-NAVIGATION-HUB.md](file:///C:/Users/User/Desktop/Shadow1/docs/00-NAVIGATION-HUB.md).*
+
+<a id="tools-und-plugins-nach-aufgabe"></a>
+## 11. Tools und Plugins nach Aufgabe
+
+Arbeitsvertrag und Projektpfad stehen in [AGENTS.md](AGENTS.md#shadow-canonical-execution-path). Diese Übersicht beschreibt die am 24.11.2026 gelesenen Plugin-Manifeste und Rollen; aktiviert bedeutet weder verbunden noch fachlich abgenommen. Installation, Gateway, ACLs und Credentials werden durch diese Dokumentation nicht verändert.
+
+| Fähigkeit / Plugin | Zweck | Verwendung |
+|---|---|---|
+| Lokale Datei-/Shell-/Git-/Testtools | Code lesen, disjunkt ändern, Tests und Revisionen prüfen | Basis für alle Rollen; explizites Projekt-CWD, kein Git im privaten Rollenworkspace |
+| Native Sessions (`sessions_spawn` / `agents_wait`) | Begrenzte Spezialistenarbeit mit Session-/Run-Zuordnung und Ergebnisrücklauf | Coordinator; dauerhafte IDs und denselben anfragenden Sessionkontext verwenden, keine Timeout-Doppelstarts |
+| `parallel` | Der gefundene Deskriptor im alten `.openclaw/extensions` beschreibt Websuche, keine Schwarm-Orchestrierung | Aktivierungsflag allein beweist nicht das Laden in der aktiven Runtime; für Recherche nur nach Verfügbarkeitsprüfung verwenden |
+| `workboard` | Karten, Claims, Nachweise und Ausführungszuordnung | Coordinator und zugeordnete Worker; Karte allein startet keinen Worker; tatsächliche Board-ID abfragen |
+| `memory-core`, `active-memory` | Abruf von Gedächtnisinhalten; `active-memory` ergänzt vor Antworten eine begrenzte Erinnerungssuche | Private Erinnerungen bleiben rollenbezogen; gemeinsamer Projektstatus kommt aus versionierten Quellen, keine DB-Dateien zusammenkopieren |
+| `knowledge`, `memory-wiki` | Quellengebundenes Wissen beziehungsweise persistentes Wiki | Knowledge/Indexer; Quellrevision, Reviewstatus und Reader nachweisen, nicht als automatisch vollständigen Cloudspiegel behandeln |
+| `microsoft-foundry`, `openai` | Modell-/Providerintegration | Nur erlaubte Foundry-Profile `model-router` und `gpt-6.2-astra`; installierter Provider beweist keinen aktuellen Modellauftrag |
+| Cloud-/DevOps-MCPs, `microsoft-learn` | GCP-/Azure-/DevOps-Arbeit beziehungsweise Microsoft-Dokumentation | Nur zuständige Cloudrolle und benötigter Dienst; Konten/Ziele explizit, keine Cloudtools für rein lokale Prüfungen |
+| `autoreview` | Änderungen mit dem installierten Reviewhelfer prüfen | Reviewer, gezielter Diff/Claim; Prüfer editiert nicht den geprüften Produktivcode |
+| `document-extract` | Text und bei Bedarf Seitenbilder aus Anhängen extrahieren | Indexer/Knowledge bei Dokumentenarbeit; keine pauschale Vollaufnahme aller Anhänge |
+| `browser`, `cua-computer` | Browser- beziehungsweise Desktopbedienung | Nur wenn API/CLI den Auftrag nicht passend abdecken; kein Standardwerkzeug für Build-/Git-/Datenbankarbeit |
+| `file-transfer` | Dateien mit gekoppelten Nodes austauschen | Nur bei vorhandener Kopplung; Zielpfad, Hash und Transfergrenzen prüfen |
+| `a2a`, `mcp-relay` | Agenten- beziehungsweise MCP-Verbindungen | Nur nachgewiesene Gegenstelle; keine Verbindung oder Rechte allein aus aktiviertem Plugin ableiten |
+| `google`, `google-pubsub` | Google-Integration beziehungsweise ereignisbasierte Zustellung | Nur für konkret zugeordnete Google-Aufgaben; keine Gemini-Modellnutzung in OpenClaw freigegeben |
+| `advisor`, `google-antigravity-cli` | Zusätzlicher Berater beziehungsweise Antigravity-CLI-Anbindung | Bei der Prüfung deaktiviert; keine aktive Funktion behaupten oder ungeprüft einschalten |
+
+**Werkzeugwahl im Auftrag:** Rolle, benötigte Fähigkeit, konkrete Tools, Claim und Abnahme benennen. Diese Zuordnung begrenzt die Nutzung organisatorisch; sie ist keine technische ACL oder dynamische Plugin-Deaktivierung. Doppelte Speicher-/Indexwege benötigen klare Writer und gemeinsame Quell-IDs. Private Sitzungen, gemeinsamer Projektstatus und SHADOWs fachliche Kuzu-/Neo4j-/Sophia-/Cognee-Speicher bleiben getrennte Zuständigkeiten.
