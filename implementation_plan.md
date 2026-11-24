@@ -3519,4 +3519,116 @@ Diese bereits beendete Stichprobe erg?nzt ?31.16.10. Kein Test, Build, Write, Re
   3. **Optionale `Phase E1`:** Neo4j L3 (`~13,7 GiB` RAM) auf dedizierten PC über WireGuard/Tailscale auslagern (`sui-fork-real` `:9002/:9005` bleibt lokal auf `shadow-control`).
 
 
+<a id="architecture-rebuild-comparison-20261124"></a>
+## 31.17 Architekturvergleich und geordneter Neuaufbau: Graphen, Atlas, Leontief und Framework-Verträge (24.11.2026)
 
+### 31.17.1 Geltung und Quellen
+
+Diese Ergänzung präzisiert die bestehenden Wiederherstellungs- und Implementierungsverträge. Sie aktiviert keine Dienste, ersetzt keine laufenden Claims und erklärt keine Forschungsfunktion für produktiv. Der vorhandene Aufrufpfad und die fünf Wissensklassen bleiben Ausgangspunkt. Historische erfolgreiche Ausführungen bleiben erhalten; neue Implementierungen erhalten eigene revisionsgebundene Nachweise.
+
+Die [importierte Antigravity-Planung](docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md) enthält §1–§19. Die vom Nutzer genannte Desktop-Datei mit WICHTIG im Namen enthält dagegen nur §1–§6 und ist kein vollständiger neuerer Stand. [Quellmanifest](docs/plans/antigravity-20261124/source-manifest.json), [Forschung](docs/plans/antigravity-20261124/FORSCHUNG%20SHADOW%20MIT%20LEONTIEF%20ATLAS.md) und [PKG-28C-Übergabe](docs/reports/PKG-28C-SCHWARM-UEBERGABE.md) halten Herkunft und bisherige Nachweisgrenzen fest. Die importierten Pläne sind datierte Quellen, kein zweiter aktueller Dispatch.
+
+**Offene Entscheidung:** §17 des importierten Plans bevorzugt Kùzu/SQLite/Arrow; Board #413/#417 und die [Zwei-Knoten-Synthese H2](docs/plans/antigravity-20261124/plan_h2_movy600_supradiim_triofuzz_2node_20261124.md) planen ArcadeDB auf Azure plus lokalen PC. Der Coordinator muss diese Änderung nach den laufenden Synthesen ausdrücklich bestätigen oder verwerfen und ihre Vorgänger benennen. Kein Agent darf aus einer älteren Überschrift selbst eine Migration ableiten. GCP-Zugriff ist seit dem SSH-Readback vom 24.11. wieder bestätigt, kein aktueller pauschaler Blocker.
+
+### 31.17.2 Fachmodell vor Datenbankwahl
+
+Vier fachliche Karten (Programm, Zustand, wirtschaftliche Beziehungen, Kausalhypothesen) sind verschiedene Ansichten derselben versionierten Entitäten. AST, CFG, DFG/Taint und CPG sind verschiedene Strukturen, keine austauschbaren Datenbankprodukte. Hypothese und beobachtete Ursache bleiben getrennt. Ein Multi-Hop-Pfad belegt Erreichbarkeit, keine tatsächlich ausgeführte Sequenz.
+
+| Entität / Beziehung | Verbindlicher Identitäts- und Herkunftsvertrag | Fachliche Prüfung |
+|---|---|---|
+| Paket, Modul, Funktion, Typ | Chain/Netz, Paket-ID, Bytecode-Digest, Modul/Funktionssignatur; Upgrade-Beziehung separat | Quellen-/Bytecode-Zuordnung und vollständige Dependency-Closure |
+| Objekt, Objektversion, Checkpoint | Objekt-ID, Version, Digest, Checkpoint, Owner/Shared-Metadaten | Kein Join allein über Objekt-ID bei unterschiedlichen Zuständen |
+| AST/CFG/DFG/CPG | Knotentyp, lokale Struktur-ID, zugehöriger Paketdigest, Extraktorversion | Kantenrichtung, Kontrollfluss, Datenfluss und Aufrufrelation einzeln prüfen |
+| Spezifikation, Defektklasse, Invariante | Taxonomieversion, Property-ID/Version, Annahmen, Autor/Quelle, Gültigkeitsbereich | Dokumentbegriff ist weder ausführbare Property noch bestätigter Defekt |
+| Lauf, Ergebnis, Erfahrung | Run-ID, Eingabe-/Werkzeug-/Policyversion, Artefaktdigest, Status und Ursache | Idempotenter Schreibvorgang; kein Erfolg aus fehlendem Rücklauf |
+| CALLS, DATA_DEP, READS_FEED, WRITES_SHARED, UPGRADES_TO | Quelle/Ziel mit Richtung, Version, Extraktions- oder Messbeleg | Richtung an asymmetrischer Referenz testen |
+| TARGETS, TESTS_PROPERTY, SUPPORTS, REFUTES, DOCUMENTS | Referenz auf konkreten Lauf/Property/Quellenstand | SUPPORTS/REFUTES nur mit passender Evidenz; UNPROVEN ist keine Widerlegung |
+| Temporale Hyperkante / PTB-Gruppe | geordnete Mitglieder, gemeinsame Transaktions-/Checkpointbindung, Zeitbasis | Atomare Gruppe und bloße Paarprojektion unterscheiden |
+
+Die fünf Knowledge Stores bleiben **Doku-, Code-, Laufzeit-, Verifikations- und Graphwissen**, unabhängig von der Zahl der Datenbankdienste. Sophia hält episodische Erfahrung; Cognee liefert Retrieval und geprüfte Feedbackansichten; PUMA/Graphnosis führen typisierte Ableitungen mit Herkunft. Kein Retrieval-Treffer darf einen Prüfstatus selbst hochstufen. BigQuery/Spanner/Neo4j sind nur dann notwendige Laufzeitabhängigkeiten, wenn ein tatsächlicher Consumer nachgewiesen ist; Offlinebetrieb braucht einen versionierten lokalen Stand mit sichtbarem Alter.
+
+### 31.17.3 Datenbankvergleich auf isolierten Kopien
+
+**Ein Neuaufbau ohne Kùzu ist ein möglicher Vergleichszweig, kein bereits belegter Vorteil.** SQL beschreibt eine Abfragesprache bzw. relationale Verarbeitung; es ist kein Gegenbegriff zu Graphen. ArcadeDB kann Graph-, Dokument-, Vektor- und Zeitreihenmodelle vereinigen. Ein gemeinsamer Commit gilt jedoch nur innerhalb seines eigenen Speichers, nicht automatisch für externe Tools, Neo4j und Dateien.
+
+| Variante | Erwarteter Nutzen | Kosten / zu prüfende Grenze | Zulässige Verwendung vor Abnahme |
+|---|---|---|---|
+| Bestehendes Kùzu + Sophia/SQLite + Arrow | Vorhandene IDs, Geschichte und Leser erhalten; eingebettete Traversierung | Writer-/Handle-Lifecycle, RAM, Projektionen und Fremdtransaktionen | Vergleichsbasis auf konsistenter Kopie |
+| ArcadeDB auf Azure | Mehrere Datenmodelle und Protokolle in einem Dienst; weniger selbstgebaute Verknüpfungen möglich | JVM/Off-Heap, Transaktionsgrenzen, Protokoll-/Typkompatibilität, Backup/Restore | Isolierter Import, identische Abfragen und Resultatdigests |
+| Neo4j als maßgeblicher Graphdienst | Bereits bekannte Graphabfragen und vorhandene PC-Anbindung | Netzlatenz, Speicherbedarf, Modell-/Versionsparität | Bestehende Projektion erhalten, zusätzliche Autorität vermeiden |
+| LadybugDB / andere Embedded-Engines | Potenzieller Nachfolger oder schneller lokaler Leser | API, Dateiformat, Lizenz/Version, Wartung und echter Migrationsaufwand | Gepinnter Vergleich ohne Öffnen produktiver Bestände mit fremder Engine |
+
+Pflichtmessungen auf identischem eingefrorenen Bestand: Import, Punktabfrage, 1-/mehrstufige Nachbarschaft, typisierte Pfadabfrage, temporaler Join, Batch-Export, ein Writer mit mehreren Lesern, Prozessabbruch und Restore. Jeweils kalte/warme p50/p95/p99, Durchsatz, Peak-RSS, CPU, temporäre Bytes und Fehler protokollieren. Knoten-/Kantenzahlen allein reichen nicht: ID-, Typ-, Richtungs-, Versions- und Abfrageparität sind Pflicht. Keine pauschalen 180x-, Mikrosekunden- oder Überlegenheitsversprechen.
+
+**Exakte Zahlen:** ArcadeDBs Bolt-Dokumentation nennt eine Umwandlung großer Integer/BigDecimal nach double. U256, Tokenmengen und exakte Rundung dürfen deshalb nicht ungeprüft über diesen Pfad laufen. Exakte BCS-Bytes, kanonische Dezimalstrings oder spezifizierte Fixed-Width-Spalten verwenden und grenzwertige Roundtrips testen. Modell-Float und exakte Ausführungsarithmetik bleiben getrennt.
+
+### 31.17.4 Direkte Schnittstellen statt JSON-Polling
+
+Ziel ist der Wegfall unnötiger Serialisierung und wiederholter Dateisuche. Native Toolausgaben und historische JSON-Evidenz werden deshalb nicht gelöscht. Ein Transportformatwechsel allein verbessert weder Invarianten noch Prüfergebnisse.
+
+1. **Im selben Prozess:** bestehende Rust-Aufrufe und typisierte Strukturen bevorzugen. Interne Hilfsfunktionen brauchen keinen eigenen Netzwerk-Endpunkt.
+2. **Rust/Python auf demselben Host:** Arrow RecordBatches für ausreichend große Spaltenbatches; Steueraufträge und Zustandswechsel über einen transaktionalen, begrenzten Kanal. Schema, Nullwerte, Einheiten, Byteordnung und Eigentum am Buffer definieren.
+3. **Zwischen Hosts:** versioniertes RPC oder bestätigte Batchübertragung; keine gemeinsam gemountete SQLite-WAL als verteilte Queue. Arrow über einen Netztreiber ist nicht automatisch Shared-Memory-Zero-Copy.
+4. **Dauerhaft:** Ergebnis/Erfahrungsereignis und Outbox zuerst auf persistenter Disk committen. Unveränderliche Generation, Prüfsumme, Manifest und Ack verknüpfen. SHM und Ephemeral-NVMe sind rekonstruierbar, niemals alleinige Evidenzablage.
+5. **Wiederanlauf:** doppelte Zustellung, fehlendes Ack, alter Leser, Schemawechsel, voller Datenträger und Abbruch zwischen Artefaktpublikation und Manifestcommit testen. Atomarer Manifest-/Symlinkwechsel statt Ersetzen eines gefüllten Verzeichnisses per `mv -Tf`.
+
+Gemeinsamer Umschlag: schema_version, run_id, producer/version, code_revision, input_digest, checkpoint, generation_id, policy_version, semantic_status, execution_status, artifact_digest, observed_at und Messwerte mit Einheit. `unavailable`, `timeout`, `error`, `not_applicable` und fachliche Widerlegung sind getrennte Zustände. Backpressure, maximale Queuegröße, Wiederholungsbudget und Deduplikationsschlüssel werden vor Parallelisierung festgelegt.
+
+### 31.17.5 Atlas, Leontief und Auswahlsteuerung
+
+**Atlas:** gemeinsames Identitäts-/Provenienzrückgrat mit verknüpften Karten; keine zusätzliche unverbundene Statusdatenbank. Der vorhandene PKG-28C-Dokumentationsatlas und sein Aufwands-Leontief sind nicht automatisch ein kalibriertes ökonomisches Modell. Übertragung auf andere Einheiten verlangt eigene Daten und Tests.
+
+**Leontief:** strukturelle Abhängigkeiten und indirekte Modellwirkung über `(I - alpha A)x=d`, gegebenenfalls Adjoint für Sensitivität. Orientierung `A[Ziel,Quelle]`, Einheiten, Gültigkeitsbereich, Schätzung der Koeffizienten, Unsicherheit und Zeitverzögerung explizit. Spektralradius-Schätzung allein ist kein Zertifikat. Kontraktions-/Fehlerschranken brauchen eine nachgewiesene passende Normschranke; Residuum, Iterationslimit, Nichtnegativität und Abbruchstatus protokollieren. Keine dichte Inverse für den Gesamtgraphen. Kumulierten Fehlbestand nicht mehrfach als neue Wirkung buchen.
+
+**UCB / Hedge / Ersatzpolicy:** Atlas ist kein Scheduler und Leontief kein Verfahren zur Exploration unter unbekannten Rewards. Ein Ersatz darf getestet werden, muss aber Exploration, Wiederholungsvermeidung, Kosten, Unsicherheit, Upgrade-Invalidierung und Lernen aus tatsächlichen Ergebnissen übernehmen. Keine pauschale Gleichsetzung von klassischem UCB1, kontextuellem Bandit und Discounted-UCB. Bestehende Formel-/Skalenfehler getrennt korrigieren.
+
+Vergleichspolicies auf gleichen versionierten Eingaben und Ressourcenbudgets: (A) einfache feste Reihenfolge, (B) bestehender korrigierter Bandit, (C) Atlas-/Leontief-Prior plus Bandit, (D) Atlas-/Leontief-Rangfolge mit ausdrücklich definierter Exploration. Zeitlich getrennte Kalibrierung und Testdaten; eingefrorene Seeds/Versionen; Laufzahl nach gewünschter Präzision festlegen. Gemessen werden Fehlalarmquote, gültige unabhängige Bestätigungen, Kosten pro geprüftem Fall, Abdeckung, p95 und Wiederholungsrate. Fehlende Tools sind kein fachlicher Negativreward; Modellscores erzeugen keine eigenen Erfolgslabels.
+
+### 31.17.6 Suchraum, Defektklassen und Zeit
+
+`12.458 × 30 = 373.740` bezeichnet den dokumentierten Funktions-/Defekt-Evaluierungsraum; `C(30,3) = 4.060` einen anderen kombinatorischen Raum. `4.060 × 92 = 373.520` ist wiederum eine eigene Rechnung. Diese Zahlen sind weder austauschbar noch ohne Join-Semantik multiplizierbar. Die Reduktion `4.060 -> 796` beträgt rund 80,394 Prozent; Herkunft und Regeln der 796 benötigen ein versioniertes Manifest. Die historische Betriebssteuerung darf nicht nachträglich ausschließlich als Triplet-System beschrieben werden.
+
+Taxonomie und Missionsdimensionen tragen Versionen. Protokoll, Defektklasse, Funktion, Objekte, Typen, historische/neue Paketversion, Integrationspfad und Budget werden getrennt von MAP-Elites-Verhaltensdeskriptoren geführt. Erzeugte, zulässige, deduplizierte, ausgeführte und verworfene Fälle getrennt zählen. Zeitreihen unterscheiden Ereigniszeit, Codegültigkeit, Importzeit, Labelverfügbarkeit und modellierten Lag. Kein Training mit später verfügbaren Labels; keine ungeprüfte Ablehnung alter Episoden nach Paketupgrade übernehmen.
+
+### 31.17.7 Frameworks in fachlicher Reihenfolge und echte Ein-/Ausgabe
+
+| Stufe / Komponente | Eingabe und Aufgabe | Ausgabe und tatsächlicher Verbraucher | Abnahme |
+|---|---|---|---|
+| Quellen-/Zustandsaufnahme | Autorisierte reale Quellen oder archivierte Chain-Daten; Digest/Checkpoint, benötigte Objekte/Typen | Gebundener Eingabestand für Decoder, Graph und Ausführung | Fehlendes Objekt, falsche Version, unvollständige Abhängigkeit erkennen |
+| Revela / Move-Parser / tree-sitter | Passender Bytecode/Quellcode; Dekompilierung getrennt von Originalquelle | AST, Modul-/Funktions-/Typmodell mit Extraktorversion -> Codewissen/CPG | Digest, ABI, Fehlerstatus und Wiederholbarkeit |
+| Skry, MoveScanner, Knowdit | Nachgewiesene vom Checkout unterstützte Eingaben/CLI | Statische Fakten/Hinweise -> geprüfte Propertykandidaten und Graph; keine automatische Bestätigung | Reale Prozesse, Exitcode, native Ausgaben, Positiv-/Negativreferenzen |
+| Movy CLI und native Bibliotheken | Unterstützte Subcommands/Flags laut gepinnter tatsächlicher CLI; passende Quellen, Objekte, Typen und Checkpoint | Analyse, Tests, Ausführung, Trace/Replay und native Artefakte -> Ergebnisnormalisierung | Je Capability Befehl, Caller, Eingabe, Ergebnis und Ressourcen; kein Schluss aus Binarypräsenz |
+| Sui-/Move-Prover, Certora falls konkret verfügbar | Übersetzbare Spezifikation und passender Compiler/Backend | Gegenbeispiel, Beweisstatus oder unbekannt -> Evidenzprüfung | Toolversion, Annahmen, Non-Vacuity, Fehler/Timeout; kein fiktiver Certora-Adapter |
+| Z3 / cvc5 | Dieselbe gehashte, quellengebundene Formel und dokumentierte Theorie | sat/unsat/unknown/error/timeout -> methodisch eingeordneter Prüfschritt | Widerspruch und gemeinsame Vorverarbeitung prüfen; zwei Solver sind nicht automatisch zwei unabhängige wirtschaftliche Zeugen |
+| Lokales Replay / PARALLAX | Exakte Zustandsbindung und versioniertes Testartefakt | Tatsächlicher Replay-Rücklauf und Kontrolllauf -> unabhängige Validierung | Kein Erfolg aus statischem Messwert oder booleschem Callerparameter |
+| Speicher-/Feedbackpfad | Normalisierte Framework-Rückgabe plus Herkunft | Dauerhafte Episode, Graphrelation, Atlasbezug -> nächste nachvollziehbare Auswahl | Prozessneustart, deduplizierter Reload, Upgrade-Invalidierung |
+
+Movy ersetzt Belobog nicht allein durch seinen Namen und enthält nicht automatisch die gesamte frühere Steuerung. Versioniertes Inventar trennt native Movy-Crates, interne/private/public Funktionen, SHADOW-Root-Crates, Adapter und CLI-Capabilities. Zahlen wie 488/601/~600 sind ohne Zählregel kein Abdeckungsbeweis. Nicht jede interne Funktion braucht einen Adapter; jede benötigte fachliche Capability braucht einen nachgewiesenen Aufrufer. Vorhandene `eval.json`/JSONL/Traces als native Belege weiter referenzieren, bis ein schema- und inhaltsgleicher Consumer nachgewiesen ist.
+
+### 31.17.8 Rust, Python, JAX und Hardware
+
+Rust behält Prozesssteuerung, typisierte Grenzen, exakte Daten, Ressourcenlimits und die bestehenden gebundenen Crates. Python behält geeignete Graph-/Kognitions-/Numerik- und Researchaufgaben. Kein pauschaler Rewrite und keine zusätzliche unverdrahtete Crate. Erst den Verbraucher anschließen, dann einen gemessenen Engpass optimieren.
+
+CPU-FP64-Referenz zuerst; SciPy-CSR oder vorhandene NumPy-Lösung gegen Residuum und asymmetrische Referenzen prüfen. `jaxlib` ist die Laufzeitbibliothek, kein neues mathematisches Modell. JAX lohnt gegebenenfalls für wiederholte Batches/Autodiff; Compilezeit, Formänderungen, Transfer und FP64-Konfiguration gehören in die Messung. `jax.experimental.sparse` wird offiziell als experimentelle Referenz und nicht für performancekritischen Einsatz empfohlen. Aktuelle GPU-Pakete nicht ungeprüft für GTX 1060/Pascal oder Jetson übernehmen. Azure ohne GPU erhält keine CUDA-Beschleunigung durch Paketinstallation.
+
+THF/Hypergraphen, temporale Modelle und HDC bleiben einzeln zuschaltbare Vergleichsvarianten mit Ablation gegen einfachere Baselines. Kein neuer Forschungsname begründet eine produktive Abhängigkeit. Die neueste Zwei-Knoten-Planung darf ohne Jetson laufen; historische Jetson-/PC-Erfahrungen, Daten und Rollen bleiben als Migrationsquellen und Fähigkeitsanforderungen erhalten.
+
+### 31.17.9 Umsetzung, Plattformen und Abnahme
+
+1. **Inventar/Revision:** aktuelle Claims, Checkout und Tool-/Datenmanifeste einfrieren; fehlende Caller und vorhandene funktionierende Pfade aus dem Index benennen. Shared Dirty-Änderungen nicht überschreiben.
+2. **Verträge:** obige IDs, Ein-/Ausgaben, Writer/Leser, Fehlersemantik und Dauerhaftigkeit pro Capability konkretisieren. Keine neue globale Pflichtdatenbank vor Vergleich.
+3. **Ein Referenzpfad:** Quelle -> Analyse -> normalisiertes Ergebnis -> dauerhafte Episode/Graph -> veränderte Folgeauswahl. Zuerst auf isolierten Beständen, anschließend auf derselben versionierten VM-Revision.
+4. **Frameworkportfolio:** passende Stufen parallel innerhalb CPU-/RAM-/I/O-Limits, Parser und fehlerhafte Rückgaben unabhängig testen. Compiler-/Solverabhängigkeiten in Manifesten pinnen.
+5. **Datenbank-/Policyvergleich:** gleiche Eingaben und Ergebnisprüfungen; erst bei belegtem Vorteil Promotion. Historische Bestände bleiben bis zum Restore-/Paritätsnachweis unverändert.
+6. **Cloudaufteilung:** Codespaces für reproduzierbare Entwicklung/Indexierung; GitHub/Azure DevOps für dieselben versionierten Tests und Artefakte; Ziel-VM für native Integration, Telemetrie und Dauerlauf. GitLab nur mit eigenem konkreten Paketnutzen, keine dritte konkurrierende Statusautorität. Wiki/Suche projizieren Git-Revisionen und verlinken Belege.
+7. **Betrieb:** Watchdog/Timeout/OOM/Disk-full/Dienstneustart, Restore, stale Daten und verloren gegangene Acks prüfen. Dashboard verbindet run_id mit Host, Git/Binaryhash, Tool, Datenalter, CPU/RSS/Swap-I/O/SSD, Queuealter, Exitcode und Evidenzpfaden. Anzahl gestarteter Prozesse ist kein Erfolgskriterium.
+
+Coordinator verteilt disjunkte Dateien; Implementer meldet Code/Tests/Fehler und nächste Abhängigkeit; unabhängiger Reviewer reproduziert gezielt; ein VM-Owner führt den Canary aus. Dieselbe Revision und deren Artefakte sind die Abnahmebasis. `progress`/`coordination` bleiben beim bestehenden einen Writer. Ein Commit ist keine Installation, ein Test kein vollständiger Produktionsnachweis und ein Modellscore keine bestätigte Schwachstelle.
+
+### 31.17.10 Primärquellen der technischen Gegenprüfung
+
+- [ArcadeDB PostgreSQL/ADBC](https://docs.arcadedb.com/arcadedb/how-to/connectivity/postgres): Arrow-Ergebnisbatches über PostgreSQL-Treiber; kein Beleg universeller Zero-Copy über alle Schichten.
+- [ArcadeDB Bolt und Typgrenzen](https://docs2.arcadedb.com/arcadedb/how-to/connectivity/bolt): exakte große Zahlen separat absichern.
+- [Apache Arrow IPC](https://arrow.apache.org/docs/cpp/api/ipc.html): mögliche Allokationen unter anderem bei Kompression.
+- [SQLite WAL](https://www.sqlite.org/wal.html): gemeinsame Hostgrenze und ein Writer; kein verteilter Queueersatz.
+- [JAX Sparse](https://docs.jax.dev/en/latest/jax.experimental.sparse.html) und [Installation](https://docs.jax.dev/en/latest/installation.html): Wartungs-/Leistungswarnung und konkrete Plattformgrenzen vor Installation prüfen.

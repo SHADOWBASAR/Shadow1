@@ -271,3 +271,6 @@ Arbeitsvertrag und Projektpfad stehen in [AGENTS.md](AGENTS.md#shadow-canonical-
 | `advisor`, `google-antigravity-cli` | Zusätzlicher Berater beziehungsweise Antigravity-CLI-Anbindung | Bei der Prüfung deaktiviert; keine aktive Funktion behaupten oder ungeprüft einschalten |
 
 **Werkzeugwahl im Auftrag:** Rolle, benötigte Fähigkeit, konkrete Tools, Claim und Abnahme benennen. Diese Zuordnung begrenzt die Nutzung organisatorisch; sie ist keine technische ACL oder dynamische Plugin-Deaktivierung. Doppelte Speicher-/Indexwege benötigen klare Writer und gemeinsame Quell-IDs. Private Sitzungen, gemeinsamer Projektstatus und SHADOWs fachliche Kuzu-/Neo4j-/Sophia-/Cognee-Speicher bleiben getrennte Zuständigkeiten.
+
+
+**Planungsstand 24.11.2026:** [Antigravity-Plan und 17 Quellen in Git](docs/plans/antigravity-20261124/README.md) · [Architekturvergleich und Schnittstellenvertrag im Implementierungsplan §31.17](implementation_plan.md#architecture-rebuild-comparison-20261124). Datierter Planungsimport; kein zusätzlicher Laufzeitstatus.

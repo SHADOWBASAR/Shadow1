@@ -1568,3 +1568,23 @@ Exklusiver Writer: shadow-coordinator. Umfang: docs/progress.json, docs/coordina
 ## 2026-11-23 | C-28C-STATUS-SYNC
 
 Single writer: shadow-coordinator. Scope: current_execution dispatch fields and progress.json#/pkg28c_atlas_leontief_status only. PKG-28C Atlas/Leontief: local code 29dc342, handoff 36eed4d, origin a87fc4d, historical GCP canary 5f5b092. No production acceptance, cloud writes or partner hunks. Coordination card fa5f9e9e. Claim ends with verified pointer commit.
+
+
+## 2026-11-24 | Codex readback: Board #389-#417, PKG-39 und neue Zwei-Knoten-Synthese
+
+**Scope:** Lesende Gegenprobe der Antigravity-Planartefakte und Board-Eintraege; keine neue Aufgabenfreigabe, kein Claim auf Produktivcode, keine VM-/DB-/Gateway-Mutation und keine Aenderung des kanonischen Fortschrittspointers.
+
+- **Nachvollzogen:** Board #402 startete Wave 1. #405/#406 melden Index/Hygiene-PASS, #408/#409 Mathematik-PASS, #415 Graph-PASS. #417 ist ein neuer READ-ONLY-Syntheseauftrag fuer Azure + lokalen PC, ohne Jetson/GCP-Abhaengigkeit. Das ist kein Nachweis eines bereits abgeschlossenen Cloud-Rollouts. Mitgliederdatei aktuell 78 Eintraege (keine Aussage ueber gleichzeitig laufende Agenten).
+- **Selbst reproduziert:** `.venv/Scripts/python.exe -B -m pytest -q -p no:cacheprovider tests/test_worktree_ast_4tables_query.py tests/test_pkg30_pkg32_live_leontief_atlas_and_antifp.py tests/test_pkg31_multigraph_arrow_and_cpg_links.py` -> **29 passed in 12.35s**, Exit 0. Index enthaelt 3802 symbols_catalog, 55 call_edges, 20 dataflow_and_schemas, 13 blast_radius_view. Lokale Tests sind keine Produktions-/Framework-End-to-End-Abnahme.
+- **Aktueller Widerspruch:** Hauptplan im Antigravity-Brain, §17, lehnt ArcadeDB als Primaermigration ab; §18/19 plant vier Knoten. Board #413/#417 und `scratch/plan_h2_movy600_supradiim_triofuzz_2node_20261124.md` planen dagegen ArcadeDB + zwei Knoten. Vor weiterer Umsetzung eine explizite Nachfolgeregel mit Datum/Scope in den bestehenden Hauptplan und die kanonischen Router aufnehmen. Historische Rollen/Daten nicht entfernen.
+- **Persistenz:** OpenClaws Gegenprobe bezeichnet `/dev/shm` ausdruecklich als rekonstruierbaren Cache. SQLite-WAL und Arrow dort ueberleben keinen Reboot. Dauerhafter Commit/Outbox, Generationsmanifest, Ack/Deduplikation und getestete Wiederaufnahme muessen der alleinigen SHM-Ablage vorausgehen. Ephemeral-NVMe darf ebenfalls keine einzige Sicherung enthalten.
+- **Kopierprotokoll A.3 L89 korrigieren:** `mv -Tf staging_import latest_consistent` ist kein allgemeiner atomarer Austausch eines bereits gefuellten Zielverzeichnisses. Unveraenderliche Generationsverzeichnisse und atomarer Austausch eines Symlinks/Manifests im selben Dateisystem sind separat zu implementieren und zu testen. Ein Disk-Snapshot ist nicht automatisch ein anwendungskonsistentes Graphbackup.
+- **GCP-Zugriff heute bestaetigt:** IAP-SSH als silaeren2018@protonmail.com auf shadow-control, shadow-511912/europe-west3-a, Exit 0; Remotezeit 2026-11-24 14:09:34 UTC; Git a1a0df4, lokal 9767984. Zugriffsausfall darf nicht weiter als aktueller Blocker gelten. Eine hohe Load Average allein beweist nicht die im Plan behauptete exakte Ursache frueherer SSH-Abbrueche.
+- **Nachweisgrenzen:** OpenClaws Architektur-Gegenprobe sagt selbst, dass sie keine Rechner sondiert oder Benchmarks ausgefuehrt hat. Ihre Gegenlesung darf nicht zu einer dritten unabhaengigen Live-Abnahme umgedeutet werden. Neuer Plan und Index liegen derzeit ausserhalb versionierter Hauptplan-Dateien bzw. untracked; Git-Publikation und aktuelle Plan-ID fehlen noch fuer editoruebergreifend identischen Stand. E2/E3/full_loop bleiben durch diese Pruefung unveraendert.
+
+**Empfohlene Fortsetzung fuer den bestehenden Coordinator:** #417-Synthesen abschliessen, obige Widersprueche im bestehenden Plan aufloesen, gepruefte Aenderungen paketweise versionieren, dann genau diese Revision isoliert auf Azure abnehmen. Bestehende GCP-Daten und Dienste bis zur verifizierten Wiederaufnahme erhalten. Keine erneute Komplettimplementierung der bereits lokal bestandenen Pakete.
+
+
+## 2026-11-24 | Codex: Antigravity-Planungsquellen in Git und Architekturvergleich
+
+17 datierte Markdown-Quellen aus Brain/Scratch und Forschung unter `docs/plans/antigravity-20261124/`, inklusive Quellenhashes und relativen Verweisen. Einstieg dort `README.md`; Umsetzungsergänzung im bestehenden `implementation_plan.md#architecture-rebuild-comparison-20261124`. Keine neue Dispatch-/Statusautorität. Lokale Index-/Mathe-/Graph-Gegenprobe 29 passed; Azure-/Gesamtloop-Abnahme dadurch nicht erteilt. Bestehende Paketclaims und alle fremden Dirty-Hunks bleiben erhalten.

@@ -141,3 +141,8 @@ Der [unveränderte frühere Hub](history/2026-11-13-before-reconciliation/00-NAV
 [Jetson-/PC-Livebelege und gesicherte Quellen](reports/jetson-recovery-inventory-2026-11-13.json): Erstsystem an heutige Verträge anpassen, siehe Wiederherstellungsauftrag §4.
 
 [Für Grok/Editoren veröffentlichte Wiederherstellungsquellen und Rohbelege](recovery-evidence/README.md).
+
+
+### Planungsimport und Architekturvergleich vom 24.11.2026
+
+[Antigravity-Plan §1–§19, datierter Import](plans/antigravity-20261124/shadow1_full_architecture_master_plan.md) · [Quellen und Lesereihenfolge](plans/antigravity-20261124/README.md) · [Implementierungsplan §31.17: Graphen, Datenfluss, Atlas/Leontief, Frameworks und Vergleichsabnahme](../implementation_plan.md#architecture-rebuild-comparison-20261124). Board #417 beschreibt eine neuere Zwei-Knoten-Synthese; deren Widerspruch zum Vier-Knoten-/ArcadeDB-Vertrag muss der bestehende Coordinator explizit auflösen. Dies ersetzt nicht current_execution und ist keine Laufzeitfreigabe.

@@ -1,0 +1,40 @@
+# Antigravity-Planungsstand vom 24.11.2026
+
+Dieser datierte Import macht zuvor private Brain-/Scratch-Planungen über Git lesbar. Er ersetzt weder den Architektur-Master noch implementation_plan.md noch coordination.json/current_execution. Aussagen der Quellen bleiben datierte Planungs-/Prüfberichte; der Import bestätigt ihre Laufzeitbehauptungen nicht.
+
+## 1. Einstieg und aktueller Entscheidungsbedarf
+
+1. [Hauptplan §1–§19](shadow1_full_architecture_master_plan.md).
+2. [Bestehender Implementierungsplan §31.17](../../../implementation_plan.md#architecture-rebuild-comparison-20261124): Fachgraphen, exakte Schnittstellen, Atlas/Leontief/Policyvergleich, Frameworkfolge, Persistenz und Abnahmematrix.
+3. [Neuere Zwei-Knoten-Synthese H2](plan_h2_movy600_supradiim_triofuzz_2node_20261124.md): nach Board #417, Forschungs-/Planungsstand. Noch kein implementierter Gesamtbetrieb.
+4. [OpenClaw-Gegenprobe](openclaw_astra_graph_sql_gpu_hardware_20261124.md): insbesondere Publikationsgrenze, flüchtiger Cache und tatsächliche Reichweite der Gegenprüfung.
+
+**Vor Umsetzung auflösen:** Hauptplan §17 lehnt ArcadeDB als Primärsystem ab, §18/19 verteilt vier Knoten; Board #413/#417 und H2 planen ArcadeDB und zwei Knoten. Neuere Ideen überschreiben diesen Unterschied nicht stillschweigend. Forschungsbausteine getrennt benchmarken; bestehende funktionierende Pfade erhalten. SHM/NVMe sind kein alleiniger Sicherungsort. Der GCP-SSH-Zugriff wurde am 24.11. wieder bestätigt.
+
+## 2. Quellenregister
+
+Originalpfad, Quell-SHA-256 und SHA-256 der importierten Fassung stehen im [Quellmanifest](source-manifest.json). Änderungen beim Import: UTF-8/LF, relative Links und Kennzeichnung noch unversionierter lokaler Ziele. Keine Brain-/Board-Dateien wurden verändert.
+
+- [shadow1_full_architecture_master_plan.md](shadow1_full_architecture_master_plan.md)
+- [plan_track_1_infra_azure_gcp_20261123.md](plan_track_1_infra_azure_gcp_20261123.md)
+- [plan_track_2_leontief_atlas_math_20261123.md](plan_track_2_leontief_atlas_math_20261123.md)
+- [plan_track_3_memory_graphs_knowledge_20261123.md](plan_track_3_memory_graphs_knowledge_20261123.md)
+- [plan_track_4_frameworks_cartography_movy_20261123.md](plan_track_4_frameworks_cartography_movy_20261123.md)
+- [plan_track_5_rules_gitops_worktrees_20261123.md](plan_track_5_rules_gitops_worktrees_20261123.md)
+- [plan_track_6_test_matrix_and_verification_20261123.md](plan_track_6_test_matrix_and_verification_20261123.md)
+- [openclaw_atlas_leontief_scenarios_analysis_20261123.md](openclaw_atlas_leontief_scenarios_analysis_20261123.md)
+- [audit_why_zero_framework_findings_20261124.md](audit_why_zero_framework_findings_20261124.md)
+- [audit_full_worktree_frameworks_adapters_600fns_20261124.md](audit_full_worktree_frameworks_adapters_600fns_20261124.md)
+- [audit_master_plan_missing_items_20261124.md](audit_master_plan_missing_items_20261124.md)
+- [triad5_1_2_azure_failover_and_zero_json_bus_20261124.md](triad5_1_2_azure_failover_and_zero_json_bus_20261124.md)
+- [openclaw_astra_graph_sql_gpu_hardware_20261124.md](openclaw_astra_graph_sql_gpu_hardware_20261124.md)
+- [plan_h2_movy600_supradiim_triofuzz_2node_20261124.md](plan_h2_movy600_supradiim_triofuzz_2node_20261124.md)
+- [triad3_graph_sql_arrow_vs_arcadedb_20261124.md](triad3_graph_sql_arrow_vs_arcadedb_20261124.md)
+- [triad4_live_leontief_atlas_thf_jax_cudax_jetson_20261124.md](triad4_live_leontief_atlas_thf_jax_cudax_jetson_20261124.md)
+- [FORSCHUNG SHADOW MIT LEONTIEF ATLAS.md](FORSCHUNG%20SHADOW%20MIT%20LEONTIEF%20ATLAS.md)
+
+## 3. Grenzen und Fortführung
+
+Der Desktop-Plan mit WICHTIG im Dateinamen enthält nur §1–§6 und ist älter/kürzer als der hier importierte §1–§19-Stand. Die PKG-28C-Übergabe ist bereits im Projekt unter docs/reports/PKG-28C-SCHWARM-UEBERGABE.md vorhanden. Keine Duplikat-Hauptplanung anlegen. Änderungen künftig am bestehenden Implementierungsplan führen; Antigravity-Importe bei Bedarf mit neuem Quellenhash aktualisieren.
+
+Lokale Pakettests der neuen Index-/Mathe-/Graph-Suiten: 29 passed in 12.35s (Codex, 24.11.2026). Kein Nachweis des vollständigen Azure-Rollouts, keine Änderung von E2/E3/full_loop.

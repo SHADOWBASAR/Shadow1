@@ -1,0 +1,122 @@
+{
+  "captured_at": "2026-11-24T14:16:24.076323+00:00",
+  "scope": "Dated planning-source import; not a runtime acceptance or replacement of current_execution",
+  "transformation": "UTF-8 LF; imported file links rewritten relative to project; unversioned project links marked explicitly as local-only; trailing whitespace removed",
+  "sources": [
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\shadow1_full_architecture_master_plan.md",
+      "source_sha256": "f40a690c5711f4d29f004db0caa33395eda4a413551f515e2c33e5e7fe119e09",
+      "git_path": "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+      "git_sha256": "9c45a45e2625eaef881e3dc5e56fae7b0c3f1f77a397dbf0c0dc79b5cd698b46"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\plan_track_1_infra_azure_gcp_20261123.md",
+      "source_sha256": "fad22b0a11c6d670d4c5c6964a82bd9a6007273f98cfd6059f81d71ae870d276",
+      "git_path": "docs/plans/antigravity-20261124/plan_track_1_infra_azure_gcp_20261123.md",
+      "git_sha256": "73485155c3027dbac59dce3aa4b0f4aaeeab3daea33e995fd3212cfddb85cea0"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\plan_track_2_leontief_atlas_math_20261123.md",
+      "source_sha256": "41988e9e8eeeff27407d7276ef20106829c406ee99f2b761e984ec476ad64a7e",
+      "git_path": "docs/plans/antigravity-20261124/plan_track_2_leontief_atlas_math_20261123.md",
+      "git_sha256": "41988e9e8eeeff27407d7276ef20106829c406ee99f2b761e984ec476ad64a7e"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\plan_track_3_memory_graphs_knowledge_20261123.md",
+      "source_sha256": "62ad2f5dc4e1dca6dcf5fd2e341fb860390c35247de33f3709a90e71511f651f",
+      "git_path": "docs/plans/antigravity-20261124/plan_track_3_memory_graphs_knowledge_20261123.md",
+      "git_sha256": "62ad2f5dc4e1dca6dcf5fd2e341fb860390c35247de33f3709a90e71511f651f"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\plan_track_4_frameworks_cartography_movy_20261123.md",
+      "source_sha256": "b1c6edffe8a52e1c3fd033f3160dd97917b7294e8340c23f23627f00e6198202",
+      "git_path": "docs/plans/antigravity-20261124/plan_track_4_frameworks_cartography_movy_20261123.md",
+      "git_sha256": "f26caf0323fda8c3e3fa784e364ffd29965aab397105066b36f881f674e29825"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\plan_track_5_rules_gitops_worktrees_20261123.md",
+      "source_sha256": "c0afc157b8389f3f5c440a4cd632983256ffb10d5d379eb6ac6ab8487857538e",
+      "git_path": "docs/plans/antigravity-20261124/plan_track_5_rules_gitops_worktrees_20261123.md",
+      "git_sha256": "c0afc157b8389f3f5c440a4cd632983256ffb10d5d379eb6ac6ab8487857538e"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\plan_track_6_test_matrix_and_verification_20261123.md",
+      "source_sha256": "c6ed9fdc6c473c2d6ea6fb7c248151d8ad1ea2befaaf6f28b3c2960049244f9b",
+      "git_path": "docs/plans/antigravity-20261124/plan_track_6_test_matrix_and_verification_20261123.md",
+      "git_sha256": "5f0a6513812da0361ef49045dd9a3f9958048d44a5156d85190e7cf34e344088"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\openclaw_atlas_leontief_scenarios_analysis_20261123.md",
+      "source_sha256": "8e945797e130b558e81aa6e5f6a4d2e6bbbe6d7551460dbe19dfcdb5a7fc6d08",
+      "git_path": "docs/plans/antigravity-20261124/openclaw_atlas_leontief_scenarios_analysis_20261123.md",
+      "git_sha256": "8e945797e130b558e81aa6e5f6a4d2e6bbbe6d7551460dbe19dfcdb5a7fc6d08"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\audit_why_zero_framework_findings_20261124.md",
+      "source_sha256": "de00e97854a92b6edb470111cebdd2815d0170ada000511ad2cc39845c1fe40e",
+      "git_path": "docs/plans/antigravity-20261124/audit_why_zero_framework_findings_20261124.md",
+      "git_sha256": "de00e97854a92b6edb470111cebdd2815d0170ada000511ad2cc39845c1fe40e"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\audit_full_worktree_frameworks_adapters_600fns_20261124.md",
+      "source_sha256": "950b226cd98c47c7975cc86221e54aea6c154766d5d93ec3500453a37e3ccf64",
+      "git_path": "docs/plans/antigravity-20261124/audit_full_worktree_frameworks_adapters_600fns_20261124.md",
+      "git_sha256": "d67c7e7201755ec50d378515d560acb3c3a1c64f3d081cb66409449f404391e7"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\audit_master_plan_missing_items_20261124.md",
+      "source_sha256": "41f9a314fb4d6c4e199a2328a309f0b3e41fd17d9b87efe539fda67fe847d06a",
+      "git_path": "docs/plans/antigravity-20261124/audit_master_plan_missing_items_20261124.md",
+      "git_sha256": "5c27a0ce525e85872efb50e7c25ba0dc104e7fc7916039045a01ade9f7d76007"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\triad5_1_2_azure_failover_and_zero_json_bus_20261124.md",
+      "source_sha256": "6ffa77a9d8774d531a8279e1286ab437a7767b61d2cd6e0b3ceb818f4d737800",
+      "git_path": "docs/plans/antigravity-20261124/triad5_1_2_azure_failover_and_zero_json_bus_20261124.md",
+      "git_sha256": "6ffa77a9d8774d531a8279e1286ab437a7767b61d2cd6e0b3ceb818f4d737800"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\openclaw_astra_graph_sql_gpu_hardware_20261124.md",
+      "source_sha256": "d32152e0242e0b970d9adf15a17a04b57d1d28781934e397123a1d1dcf68bc16",
+      "git_path": "docs/plans/antigravity-20261124/openclaw_astra_graph_sql_gpu_hardware_20261124.md",
+      "git_sha256": "d32152e0242e0b970d9adf15a17a04b57d1d28781934e397123a1d1dcf68bc16"
+    },
+    {
+      "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\plan_h2_movy600_supradiim_triofuzz_2node_20261124.md",
+      "source_sha256": "fa29fa37a295aea62ff1b1ce98f684e4a346547a197b3d299b45f2dca343cbb3",
+      "git_path": "docs/plans/antigravity-20261124/plan_h2_movy600_supradiim_triofuzz_2node_20261124.md",
+      "git_sha256": "eff84c92957d4f797e59637180e8803c48c288454e50505cad40406bd84c07c1"
+    },
+    {
+      "source_path": "C:\\Users\\User\\Desktop\\Shadow1\\scratch\\triad3_graph_sql_arrow_vs_arcadedb_20261124.md",
+      "source_sha256": "7ec910d5c9a8b64a11d68447effcbd0cd24ca75ff74aba0d475777e6bc221d35",
+      "git_path": "docs/plans/antigravity-20261124/triad3_graph_sql_arrow_vs_arcadedb_20261124.md",
+      "git_sha256": "7ec910d5c9a8b64a11d68447effcbd0cd24ca75ff74aba0d475777e6bc221d35"
+    },
+    {
+      "source_path": "C:\\Users\\User\\Desktop\\Shadow1\\scratch\\triad4_live_leontief_atlas_thf_jax_cudax_jetson_20261124.md",
+      "source_sha256": "e1a714f2bef38e6f1d889a4e5dcc17512988cb2e2d15e03b55fca9b8fb1c96fb",
+      "git_path": "docs/plans/antigravity-20261124/triad4_live_leontief_atlas_thf_jax_cudax_jetson_20261124.md",
+      "git_sha256": "1610affe07d7daa88d11aaa02e8cb18c5c0088b6dbbebd9784d115211b296997"
+    },
+    {
+      "source_path": "C:\\Users\\User\\Desktop\\FORSCHUNG SHADOW MIT LEONTIEF ATLAS.md",
+      "source_sha256": "8b9f9903b9d90dbf702553c2c906a66f8436b71b5342052cad7c27dd4c393d0f",
+      "git_path": "docs/plans/antigravity-20261124/FORSCHUNG SHADOW MIT LEONTIEF ATLAS.md",
+      "git_sha256": "936579497aa47a4c7c22da39ff83d89eb33e04ca929bfb4456dee4551493be1e"
+    }
+  ],
+  "local_only_references": [
+    ".agents/hooks.json",
+    "docs/00-MASTER-INDEX.json",
+    "docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md",
+    "docs/memory/COMPONENT_AND_PIPELINE_LEDGER.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/memory/SWARM_MEMBER_DOSSIER_AND_ACCESS_MAP.json",
+    "docs/memory/SWARM_WORKER_COMPACT_CAPSULES.json",
+    "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
+    "scripts/indexing/build_worktree_ast_and_wiring_index.py",
+    "scripts/ops/build_lossless_master_router.py",
+    "scripts/ops/sync_swarm_and_architecture_memory.py"
+  ]
+}
