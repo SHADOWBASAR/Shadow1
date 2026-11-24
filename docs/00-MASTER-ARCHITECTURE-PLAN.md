@@ -4577,3 +4577,8 @@ Verankert in `AGENTS.md` und `GEMINI.md` (Board `#115`) und hiermit als oberste 
 ### Ergänzender Architekturvergleich und Antigravity-Planungsimport (24.11.2026)
 
 Der bestehende [Implementierungsplan §31.17](../implementation_plan.md#architecture-rebuild-comparison-20261124) präzisiert Fachgraph/Maps, fünf Wissensklassen, exakte IDs/U256, direkte Ein-/Ausgaben, dauerhafte Erfahrung, Atlas/Leontief gegenüber UCB sowie vollständige Framework- und Plattformabnahme. Die [importierten Antigravity-Quellen](plans/antigravity-20261124/README.md) sind revisionsfähige Planungsbelege. Vier-/Zwei-Knoten- und ArcadeDB-Entscheidungen bleiben bis zur expliziten Synthese unterscheidbar; bestehende Schutzgesetze, Daten und Claims gelten weiter.
+
+<a id="formal-research-structure-revision-20261124"></a>
+### Forschungsnachtrag 24.11.2026: formale Strukturrevision und vollständiger Quellabgleich
+
+Der bestehende [Implementierungsplan §31.17.19](../implementation_plan.md#formal-structure-revision-review-20261124) verknüpft TGMS/TOKI/ReplaySCM/COAT, Vier-Karten-Atlas, Leontief/SPA, native Frameworkschnittstellen und persistente Rückkopplung. Enthalten sind auch die Grenzen der neuen Nutzerquelle, der isolierte Gegenbeleg zur Receipt-Formprüfung und der bereits vorhandene Kaskadenfix. Quellen, 38 koordinierende Claimgruppen sowie tatsächliche Astra-/Router-Rückläufe mit je einem Fachkind stehen im [bestehenden Manifest](plans/antigravity-20261124/source-manifest.json) unter formal_methods_review_20261124. Planung und lokaler Gegenbeleg sind keine VM-Abnahme und keine neue operative Auftragsautorität; Originalzeichnungen und vorhandene Architekturkapitel bleiben erhalten.

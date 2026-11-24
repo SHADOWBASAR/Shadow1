@@ -150,3 +150,8 @@ Der [unveränderte frühere Hub](history/2026-11-13-before-reconciliation/00-NAV
 ### Planungsimport und Architekturvergleich vom 24.11.2026
 
 [Antigravity-Plan §1–§19, datierter Import](plans/antigravity-20261124/shadow1_full_architecture_master_plan.md) · [Quellen und Lesereihenfolge](plans/antigravity-20261124/README.md) · [Implementierungsplan §31.17: Graphen, Datenfluss, Atlas/Leontief, Frameworks und Vergleichsabnahme](../implementation_plan.md#architecture-rebuild-comparison-20261124). Board #417 beschreibt eine neuere Zwei-Knoten-Synthese; deren Widerspruch zum Vier-Knoten-/ArcadeDB-Vertrag muss der bestehende Coordinator explizit auflösen. Dies ersetzt nicht current_execution und ist keine Laufzeitfreigabe.
+
+<a id="formal-research-review-20261124"></a>
+### Recherchezugang: neue formale Methoden und Gesamtintegration, 24.11.2026
+
+Für TGMS/TOKI/ReplaySCM/COAT, bitemporale Strukturrevision, Leontief-/HDC-Zahlen, konkrete Movy-Flags und offene Abnahmepakete direkt zu [implementation_plan.md §31.17.19](../implementation_plan.md#formal-structure-revision-review-20261124). Quellen und getrennte Codex-/Astra-/Router-Prüfungen: [Manifest](plans/antigravity-20261124/source-manifest.json), Schlüssel formal_methods_review_20261124. Ausführung weiter über current_execution; den umfangreichen Quelltext nicht als neue globale Regeldatei einlesen.

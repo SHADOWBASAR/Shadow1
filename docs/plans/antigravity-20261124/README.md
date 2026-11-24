@@ -57,3 +57,7 @@ Die [heutige Forschungsdatei mit zwei Teilen](Phasenverschobene%20Multi-Graphen-
 ## 6. OpenClaw/Astra-Modellmatrix und Integrationsvergleich
 
 [18 Modell-/Frameworkgruppen mit Hardware, Reife, Priorität und Abnahme](../../../implementation_plan.md#astra-model-framework-matrix-20261124), zweimaliger Astra-Planungspass und zwei tatsächliche Fachagenten. Vollständige I/O-Zeilen, Quellen, Rechenprüfung und Usage im bestehenden Manifest unter `model_framework_study_20261124`; neue Quellen: [Perplexity-Analyse](Perplexite%20letzte%20analyse%20geminifor.md), [Mathematik-/SMT-Monographie](DISSERTATION_MATH_MODELS_AND_SMT_RACING_BIBLE%20-%20Kopie.md). Planung ist keine Produktionsaktivierung.
+
+## 8. Formale Methoden und vollständiger Stack: neue Quelle geprüft
+
+[Vollständiger neuer Nutzertext](FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md) ist bytegleich archiviert, endet im gelieferten Original mit „reduz“. [Bestehender Implementierungsplan §31.17.19](../../../implementation_plan.md#formal-structure-revision-review-20261124) enthält geprüfte Anschlussmuster, aktuelle Codekorrekturen, den isolierten Receipt-Gegenbeleg, Mathematik-/Ressourcengrenzen und sechs Paketvorschläge. [Quellmanifest](source-manifest.json), Schlüssel formal_methods_review_20261124: 38 koordinierende Claimgruppen plus12 Astra-/21Router-Fachzeilen, zwei echte native Läufe mit je einem abgeschlossenen Fachkind, Usage und verbleibende Lücken. Ergebnisse sind statische/isolierte Prüfung und Planung, keine neue Produktionsabnahme.

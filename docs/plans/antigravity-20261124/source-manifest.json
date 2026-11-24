@@ -1373,5 +1373,1098 @@
       "https://docs.jax.dev/en/latest/gpu_memory_allocation.html",
       "https://github.com/NVIDIA/TensorRT-Edge-LLM/blob/main/docs/source/user_guide/getting_started/support-matrix.md"
     ]
+  },
+  "formal_methods_review_20261124": {
+    "date": "2026-11-24",
+    "scope": "complete supplied source; targeted primary literature and local static code; isolated receipt negative cases; no deployment",
+    "reference_head": "d561aa1fbcf47fd810623d03fa621f59e964127e",
+    "plan_anchor": "implementation_plan.md#formal-structure-revision-review-20261124",
+    "source": {
+      "path": "docs/plans/antigravity-20261124/FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md",
+      "sha256": "4412f684ff75c6a1ea5fe71a2621c726dbd6d5fbd0f14fd3fc6c490de91862f5",
+      "bytes": 32751,
+      "physical_lines": 1,
+      "supplied_ending": "reduz",
+      "incomplete_ending_preserved": true
+    },
+    "root_claims": [
+      {
+        "id": "F01",
+        "claim": "TGMS trust boundary",
+        "status": "verified_primary",
+        "correction": "Typisierte Operatoren, begrenzte Berechnung und vollständige Evidenzprüfung übernehmen; Paper zeigt keine allgemeine SHADOW-Schreib-/Parallelitätskorrektheit.",
+        "source": "https://arxiv.org/html/2607.10265v2"
+      },
+      {
+        "id": "F02",
+        "claim": "TOKI Widerspruchsauflösung",
+        "status": "verified_primary",
+        "correction": "Operator-Isolation, Verlierer-Audit und protokollierten Judge prüfen; Single-Node-Ergebnisse beweisen keine verteilte Replikation.",
+        "source": "https://arxiv.org/html/2606.06240v1"
+      },
+      {
+        "id": "F03",
+        "claim": "AGM automatisch mit TOKI bewiesen",
+        "status": "unsupported",
+        "correction": "AGM-Kombination ist zusätzliche Entwurfsentscheidung mit eigenen Postulaten/Tests, kein in dieser Recherche belegter TOKI-Integrationsnachweis.",
+        "source": "https://arxiv.org/html/2606.06240v1"
+      },
+      {
+        "id": "F04",
+        "claim": "ReplaySCM als Sui-Kausalbeweis",
+        "status": "verified_primary_limited_scope",
+        "correction": "Endlicher boolescher Benchmark; Transferidee trennender Interventionen braucht Move-Semantik, Erreichbarkeit und Rückhaltefälle.",
+        "source": "https://arxiv.org/html/2605.08197v1"
+      },
+      {
+        "id": "F05",
+        "claim": "COAT Domänen-LLM",
+        "status": "verified_primary_limited_scope",
+        "correction": "LLM schlägt messbare Variablen vor, statistisches Verfahren liefert Rückmeldung; geeignete SHADOW-Messungen/Annahmen erforderlich.",
+        "source": "https://www.jmlr.org/papers/v27/25-2137.html"
+      },
+      {
+        "id": "F06",
+        "claim": "Bi-/Tritemporalität",
+        "status": "design_proposal",
+        "correction": "Gültigkeitszeit, Transaktionszeit, Paket-/Objektversion und Wirkungsverzögerung unterschiedlich typisieren; Lag ist nicht automatisch dritte Datenbankzeit.",
+        "source": null
+      },
+      {
+        "id": "F07",
+        "claim": "Byte-identisches Replay",
+        "status": "design_proposal",
+        "correction": "Kanonische Ereignisprojektion von Rohdateibytes, DB-WAL und numerischer Backendtoleranz trennen; Schema/Engine/Normalisierung pinnen.",
+        "source": null
+      },
+      {
+        "id": "F08",
+        "claim": "RFC8785 canonical_finding_key",
+        "status": "verified_primary_limited_scope",
+        "correction": "JCS definiert kanonische JSON-Darstellung, nicht die semantische Finding-ID oder Deduplikationsfelder; U256 nicht in IEEE754 verlieren.",
+        "source": "https://www.rfc-editor.org/rfc/rfc8785.html"
+      },
+      {
+        "id": "F09",
+        "claim": "reproduced_on_fork Default weiterhin True",
+        "status": "local_static_contradiction",
+        "correction": "Aktueller Arbeitsbaum hat False plus Receiptfunktion; HEAD und laufende VM nicht gleichsetzen.",
+        "source": "src/sui_audit_workflow/cartography_and_4maps.py:235"
+      },
+      {
+        "id": "F10",
+        "claim": "Receiptfunktion ist vollständiger Replaynachweis",
+        "status": "local_negative_test_failed",
+        "correction": "Isolierte Formprüfung akzeptiert status VERIFIED und frei gewählten langen Digest ohne Artefakt; upstream/downstream-Gates separat prüfen.",
+        "source": "src/sui_audit_workflow/cartography_and_4maps.py:85"
+      },
+      {
+        "id": "F11",
+        "claim": "20-Schritt- und Defizitfix fehlen noch",
+        "status": "local_static_contradiction",
+        "correction": "Arbeitsbaum enthält delta_deficit und truncated; numerische Korrektheit/Caller/VM brauchen separate Abnahme.",
+        "source": "src/sui_audit_workflow/nonlinear_graph_engine.py:749"
+      },
+      {
+        "id": "F12",
+        "claim": "Jeder GateB-Partner ist unabhängiger Zeuge",
+        "status": "unsupported",
+        "correction": "Solver-/Static-/Replayfamilien und gemeinsame Eingaben/Annahmen trennen, SAT nicht gleich ökonomischer Befund.",
+        "source": null
+      },
+      {
+        "id": "F13",
+        "claim": "Unkontrollierte Belobog-Reaktivierung",
+        "status": "conflict_with_current_contract",
+        "correction": "Historische Referenzen erhalten; neuer Text überschreibt Zero-Belobog nicht. Aktuelle Ablationen über Movy und vorhandene Wissen-/Modellvarianten planen.",
+        "source": null
+      },
+      {
+        "id": "F14",
+        "claim": "Genau7Ports / 600 APIs sind schon vorhanden",
+        "status": "design_proposal",
+        "correction": "Sieben Capabilitygruppen sind möglicher Inventarindex. Auf tatsächliche Symbole/Traits/CLI-Builds mappen, keine neue Cratezahl festschreiben.",
+        "source": null
+      },
+      {
+        "id": "F15",
+        "claim": "Sui-Movy läuft als revm",
+        "status": "requires_framework_review",
+        "correction": "EVM-Begriffe nicht auf MoveVM übertragen; vorhandenen Checkout und konkrete CLI-Schnittstelle entscheiden lassen.",
+        "source": null
+      },
+      {
+        "id": "F16",
+        "claim": "Vier PropertySpec-Ausgaben ersetzen sieben",
+        "status": "conflict_requires_mapping",
+        "correction": "Unterschiedliche Quellenzahlen über Ausgabeart/Adapter/Version auflösen; bestehende Ausgabeformate nicht streichen.",
+        "source": null
+      },
+      {
+        "id": "F17",
+        "claim": "Kanonische Defekttaxonomie aus Ausschnitt",
+        "status": "conflict_requires_mapping",
+        "correction": "Bestehende 30 Klassen und Modell-/Pfad-ID-Versionen vollständig zuordnen; neue Kürzel/Ranking nicht pauschal über historische Klassen schreiben.",
+        "source": null
+      },
+      {
+        "id": "F18",
+        "claim": "Kuzu-Migration und mehrere neue Graphserver sofort",
+        "status": "unsupported_as_mandate",
+        "correction": "Bestände erhalten, Abfrage-/U256-/n-är-/Zeit-/Restoreparität vergleichen; neue Engine nicht allein wegen Fremdbenchmark auswählen.",
+        "source": null
+      },
+      {
+        "id": "F19",
+        "claim": "FalkorDB Rust und Lizenz",
+        "status": "verified_primary",
+        "correction": "Aktuelles Repository beschreibt Rust/GraphBLAS; Lizenzwahl SSPLv1 oder AGPLv3. Konkreten Release/Build und Bedingungen pinnen.",
+        "source": "https://github.com/FalkorDB/FalkorDB"
+      },
+      {
+        "id": "F20",
+        "claim": "Fremde DB-RAM/Latenzwerte lokal garantiert",
+        "status": "unsupported",
+        "correction": "Benchmarkskript, Datensatz, Hardware, Version, Query/Plan und vollständige Speichermessung fehlen im eingereichten Text.",
+        "source": null
+      },
+      {
+        "id": "F21",
+        "claim": "qFHRR 4096 mal4bit Speicher",
+        "status": "root_arithmetic",
+        "correction": "796=1.5546875MiB;50000=97.65625MiB;373740=729.9609375MiB nur gepackte Vektoren ohne Metadaten/Index.",
+        "source": null
+      },
+      {
+        "id": "F22",
+        "claim": "qFHRR 14.9us /0.93ms Scan",
+        "status": "root_arithmetic_not_benchmark",
+        "correction": "Bei102 dezimalGB/s reine Leseuntergrenzen15.982us/1.003922ms; CUDA-/Vergleichs-/Transfer-/Konkurrenzkosten fehlen.",
+        "source": null
+      },
+      {
+        "id": "F23",
+        "claim": "GHRR Richtungsinformation ist verlustfreie Originalabbildung",
+        "status": "unsupported",
+        "correction": "Repräsentations-/Kollisions-/Recalltests erforderlich; Originalzustände und Reihenfolge exakt erhalten.",
+        "source": null
+      },
+      {
+        "id": "F24",
+        "claim": "Leontief-Neumann unbeschränkt konvergent",
+        "status": "mathematical_precondition",
+        "correction": "Unendliche Reihe braucht Spektralradius rho(A)<1; sonst endliche Horizonte/anderes Modell explizit behandeln.",
+        "source": null
+      },
+      {
+        "id": "F25",
+        "claim": "Leontief und EisenbergNoe austauschbar",
+        "status": "unsupported",
+        "correction": "Lineare Kopplung, nichtlineares Clearing und zeitliche Dynamik getrennte Modelle mit Einheiten und Validierung.",
+        "source": null
+      },
+      {
+        "id": "F26",
+        "claim": "TRIOFUZZ 4938 PTB/s /98.8% Durchsatz lokal",
+        "status": "unsupported",
+        "correction": "Quellen-/Hardware-/Last-/Transportbeleg und lokaler Vergleich fehlen; Phasen sind asynchrone Arbeitsklassen, keine starre Gesamtpflichtkette.",
+        "source": null
+      },
+      {
+        "id": "F27",
+        "claim": "Sophia nur harte Urteile; alle sonstigen Episoden löschen",
+        "status": "conflict_with_preservation",
+        "correction": "Qualitätsstatus explizit unterscheiden; technische Fehlschläge/ungeprüfte Episoden erhalten, aber nicht als Refutation belohnen.",
+        "source": null
+      },
+      {
+        "id": "F28",
+        "claim": "128GiB VM OOM-frei",
+        "status": "root_arithmetic_contradicts_guarantee",
+        "correction": "Typisch94GiB; alle Spitzen128GiB; keine zusätzliche Reserve. Aktueller64GiB-Knoten erfordert gemessene Budgets/Backpressure statt Tabellenübernahme.",
+        "source": null
+      },
+      {
+        "id": "F29",
+        "claim": "Jetson5GB Budget garantiert3GB frei",
+        "status": "root_arithmetic_not_measurement",
+        "correction": "Zeilen summieren5GB, sind ungemessene Annahmen; UnifiedMemory/GBvsGiB/ModelEngine/OS gemeinsam messen.",
+        "source": null
+      },
+      {
+        "id": "F30",
+        "claim": "JetNemotron64K KV38.5MB /54–63tok/s lokal",
+        "status": "unsupported",
+        "correction": "Architektur-/Engine-/dtype-/Batch-/Kontextprofil und tatsächlicher Gerätebenchmark erforderlich; nicht aus Bandbreite ableiten.",
+        "source": "https://github.com/NVlabs/Jet-Nemotron"
+      },
+      {
+        "id": "F31",
+        "claim": "Caches in /dev/shm / lokalerNVMe sichern Funde",
+        "status": "incorrect_durability_assumption",
+        "correction": "Persistente Disk-Outbox vor ACK; idempotenter Import/Cursor; Crash-, Reconnect- und Rebootfälle testen.",
+        "source": null
+      },
+      {
+        "id": "F32",
+        "claim": "Cloudkosten5–20USD / Firestore15ms / Cache75–85%",
+        "status": "unsupported_local_forecast",
+        "correction": "Region, Modell, Abrechnung, CacheTTL, Eingabe und Last fehlen; separat benchmarken/kalkulieren statt feste Leistung/Kosten zu versprechen.",
+        "source": null
+      },
+      {
+        "id": "F33",
+        "claim": "/compact-Verbot + globalerCache löst Kontextverlust",
+        "status": "unsupported",
+        "correction": "Kurzrouter, commitgebundene Capabilities und externe Evidenz zuständig; Cacheersparnis ist keine Vollständigkeits-/Wahrheitsgarantie.",
+        "source": null
+      },
+      {
+        "id": "F34",
+        "claim": "Alle60 Spezialisten nur lesend und Freigabe vor jedem Fix",
+        "status": "conflict_with_current_authorization",
+        "correction": "Disjunkte aktive Schreiber und Reviewrollen erhalten; Scope/Claims pro Paket statt neue globale Stilllegung.",
+        "source": null
+      },
+      {
+        "id": "F35",
+        "claim": "5%Zeilen-/Mockwort-Guard verhindert alle Fehler",
+        "status": "unsupported_guarantee",
+        "correction": "Semantische IDs/Diagrammreferenzen und Regressionen schützen; Wort-/Längenregeln höchstens Indikatoren, Beispiele/NegativeTests nicht pauschal blockieren.",
+        "source": null
+      },
+      {
+        "id": "F36",
+        "claim": "Jeder Knotentimeout beendet gesamtes System",
+        "status": "availability_design_error",
+        "correction": "Betroffene Fähigkeit als unavailable mit begrenztem Retry und Cursor behandeln; kein Erfolg erfinden, unabhängige Arbeit fortsetzen.",
+        "source": null
+      },
+      {
+        "id": "F37",
+        "claim": "THF/TENET/MR-HRNN alle automatisch P4 oder sofort produktiv",
+        "status": "design_proposal",
+        "correction": "Reife und konkrete Consumer bestimmen Paket; unabhängige isolierte Piloten zulässig, Evidenz-/Persistenzgrundlagen bleiben zuerst.",
+        "source": null
+      },
+      {
+        "id": "F38",
+        "claim": "6StufenAzureAbnahme",
+        "status": "useful_design_proposal",
+        "correction": "Releasebindung, harmlose Referenz, idempotenter Reconnect, Restart/Reboot, Datenfrische und gebundener Referenzvergleich integrieren.",
+        "source": null
+      }
+    ],
+    "root_isolated_readback": {
+      "scope": "isolated function extracted with AST; no DB, network or production invocation",
+      "head": "d561aa1fbcf47fd810623d03fa621f59e964127e",
+      "working_file_sha256": "aabcb67b4b0d06b676e5dbc926892cae39989c16caf8a2eea0d628c765a3c50d",
+      "cases": [
+        {
+          "id": "missing",
+          "result": [
+            false,
+            "missing_replay_receipt"
+          ]
+        },
+        {
+          "id": "shape_only_no_artifact",
+          "result": [
+            true,
+            "verified_parallax_replay_receipt"
+          ]
+        },
+        {
+          "id": "shape_only_missing_control",
+          "result": [
+            true,
+            "verified_parallax_replay_receipt"
+          ]
+        },
+        {
+          "id": "explicit_bad_control",
+          "result": [
+            false,
+            "patched_control_failed"
+          ]
+        }
+      ],
+      "numeric_readback": {
+        "vm_typical_GiB": 94,
+        "vm_row_peaks_GiB": 128,
+        "jetson_assumed_GB": 5,
+        "hdc": [
+          {
+            "n": 796,
+            "bytes": 1630208,
+            "MiB": 1.5546875,
+            "theoretical_read_us_at_102GBps": 15.98243137254902
+          },
+          {
+            "n": 50000,
+            "bytes": 102400000,
+            "MiB": 97.65625,
+            "theoretical_read_us_at_102GBps": 1003.9215686274509
+          },
+          {
+            "n": 373740,
+            "bytes": 765419520,
+            "MiB": 729.9609375,
+            "theoretical_read_us_at_102GBps": 7504.1129411764705
+          }
+        ]
+      }
+    },
+    "openclaw": {
+      "astra": {
+        "run_id": "11e36d67-99fc-4f25-870b-a9c1e76e3aa9",
+        "status": "ok",
+        "summary": "completed",
+        "session_id": "5bcb4efa-907e-4cc0-8609-fb6c24c24722",
+        "provider": "shadow-foundry",
+        "model": "gpt-6.2-astra",
+        "usage": {
+          "usageReport": {
+            "state": "available"
+          },
+          "input": 24,
+          "output": 9406,
+          "cacheRead": 417318,
+          "cacheWrite": 78409,
+          "reasoningTokens": 34,
+          "total": 505157,
+          "cost": {
+            "total": 0
+          }
+        },
+        "last_call_usage": {
+          "input": 3,
+          "output": 6839,
+          "cacheRead": 77550,
+          "cacheWrite": 859,
+          "cost": {
+            "total": 0
+          },
+          "contextUsage": {
+            "state": "available",
+            "promptTokens": 78412,
+            "totalTokens": 85251
+          },
+          "usageReport": {
+            "state": "available"
+          },
+          "reasoningTokens": 10,
+          "total": 85251
+        },
+        "accepted_child_spawns": [
+          {
+            "runId": "0d3007bb-83fa-4873-a567-c82e935e6497",
+            "childSessionKey": "agent:shadow-evidence-reviewer:subagent:f8697e09-25c5-4c24-a05c-29300d9471c0",
+            "expectsCompletionMessage": false
+          }
+        ],
+        "child_event_readback": [
+          {
+            "session_key": "agent:shadow-evidence-reviewer:subagent:f8697e09-25c5-4c24-a05c-29300d9471c0",
+            "session_id": null,
+            "kind": "run_completed",
+            "summary": "child run completed",
+            "run_id": "0d3007bb-83fa-4873-a567-c82e935e6497",
+            "occurred_at": 1795540677507
+          },
+          {
+            "session_key": "agent:shadow-evidence-reviewer:subagent:f8697e09-25c5-4c24-a05c-29300d9471c0",
+            "session_id": null,
+            "kind": "child_spawned",
+            "summary": "child session spawned",
+            "run_id": "0d3007bb-83fa-4873-a567-c82e935e6497",
+            "occurred_at": 1795540554856
+          },
+          {
+            "session_key": "agent:shadow-evidence-reviewer:subagent:f8697e09-25c5-4c24-a05c-29300d9471c0",
+            "session_id": "8d95e854-b848-40b0-ad07-7c26250d35fc",
+            "kind": "created",
+            "summary": "session created",
+            "run_id": null,
+            "occurred_at": 1795540554856
+          }
+        ],
+        "structured_report": {
+          "executive_summary": {
+            "entscheidung": "Für den bestehenden Hauptplan ist eine versionierte Strukturrevision fachlich sinnvoll. Dafür müssen drei verschiedene Verträge getrennt bleiben: TGMS prüft, was zu einem früheren Wissensstand aus einem Log rekonstruierbar ist; TOKI prüft, unter welchen Schreibbedingungen ein Konfliktentscheid nachvollziehbar bleibt; ReplaySCM und COAT helfen, konkurrierende Erklärungen zu formulieren und zu unterscheiden. Keiner dieser Verträge beweist für sich, dass eine SHADOW-Kante kausal wahr ist.",
+            "wichtigste_korrekturen": [
+              "Bytegleichheit ist nur für eine spezifizierte kanonische Ausgabe bei fixiertem Log, Zeitstand und Operator sinnvoll. Sie ist weder die Definition semantischer Reproduzierbarkeit noch eine Eigenschaft eines erneut befragten LLM.",
+              "Gültigkeitszeit und Wissenszeit bestimmen die historische Sicht. Wirkungsverzögerung ist eine Eigenschaft einer Kantenhypothese; Ingest-Lag misst Datenfrische. Weder Paketversion noch Lag ersetzen eine der beiden Zeitachsen.",
+              "Leontief berechnet die Wirkung angenommener Koeffizienten. Eine SPA zerlegt Beiträge; Eisenberg–Noe löst ein anderes Problem mit Verbindlichkeiten und Zahlungsgrenzen. Der vorhandene Code enthält bereits Teile der ersten Rechnung, aber keinen dadurch belegten Clearing- oder Kausalnachweis.",
+              "Bei tatsächlich gepackten 4 Bit sind es genau 2.048 Byte je qFHRR-Vektor. Die Archivwerte für den Speicher sind gerundete MiB, nicht MB. Die behaupteten Scanlatenzen folgen nicht aus 102 GB/s."
+            ],
+            "pruefstand": "HEAD d561aa1 bestätigt; Archiv und untersuchte Arbeitskopie sind keine committete Releasefassung. Die archivierte Nutzerquelle wurde bis zum tatsächlichen Dateiende gelesen: eine physische Zeile, SHA-256 4412f684ff75c6a1ea5fe71a2621c726dbd6d5fbd0f14fd3fc6c490de91862f5; sie endet mitten im Wort „reduz“. Es wurde kein fehlender Schluss ergänzt. Keine Archivbefehle, Code- oder Laufzeittests ausgeführt; keine Projekt-, VM-, DB-, Gateway-, ACL- oder Statusänderung vorgenommen.",
+            "leseschluessel": "Archiv:1 bezeichnet docs/plans/antigravity-20261124/FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md:1. Codezeilen beziehen sich auf die gelesene Arbeitskopie. verified_primary bezeichnet die Aussage im Geltungsbereich der Primärquelle, local_static eine statische Beobachtung oder unabhängige Nachrechnung, hypothesis einen prüfbaren Vorschlag und unsupported eine nicht belegte Übertragung. Alle unter test genannten Prüfungen sind Vorschläge, keine Testergebnisse."
+          },
+          "claim_matrix": [
+            {
+              "id": "TGMS-01",
+              "claim": "TGMS hält Planer und Reporter außerhalb der Vertrauensgrenze. Der statische Verifier prüft den Plan; 13 registrierte deterministische Operatoren erzeugen typisierte Resultate und Traces einschließlich Vollständigkeitsangaben; der Claim-Verifier prüft die Antwort gegen diese Traces.",
+              "source_url": "https://arxiv.org/html/2607.10265v2#S1.SS1",
+              "source_scope": "Systempräprint, TGMS v0.3.0, §§1–5. Keine algebraische Vollständigkeit. Auf dem eingefrorenen CollegeMsg-Test lag die typisierte Antwortgenauigkeit bei 0,408. Null nicht gestützte geprüfte Claims nach dem Gate in der berichteten Stichprobe bedeutet weder perfekte Antworten noch allgemeine Soundness natürlicher Sprache.",
+              "local_file_lines": [
+                "Archiv:1",
+                "src/sui_audit_workflow/cartography_and_4maps.py:235–263"
+              ],
+              "status": "verified_primary",
+              "correction": "Ein korrekter Trace belegt, was der Operator auf seinen Eingaben berechnet hat. Er bestätigt weder die Richtigkeit der eingespeisten Kante noch eine Aussage über alle Treffer, wenn nur eine Ergebnisseite vorliegt.",
+              "proposed_io": "Plan mit Operatorversion, gebundenen IDs, as_of und Limit → typisiertes Resultat, Trace-Digest, Abdeckungsstatus und zulässige Claims.",
+              "test": "Bei abgeschnittener Ergebnismenge darf „mindestens ein Treffer“ mit Zeuge passieren; „genau ein Treffer“ muss ohne Vollständigkeitsbeleg scheitern.",
+              "priority": "P0"
+            },
+            {
+              "id": "TGMS-02",
+              "claim": "TGMS unterscheidet historischen Ergebnis-Replay, Store-Digest und die physische Speicherung. Das Paper prüft gepinnte historische Ergebnisse nach späteren Korrekturen auf Bytegleichheit und vergleicht den Store-Digest beim Replay über Kùzu- und DuckDB-Adapter.",
+              "source_url": "https://arxiv.org/html/2607.10265v2#S2",
+              "source_scope": "Gemeinsame Update-Semantik oberhalb der Adapter; append-only Log mit aufgezeichnetem Ausgang jedes Batches, streng steigender Transaktionszeit und Property-Tests. Fehlgeschlagene Batches bleiben auditierbar, tragen aber nicht zum materialisierten Zustand bei.",
+              "local_file_lines": [
+                "Archiv:1",
+                "src/sui_audit_workflow/cartography_and_4maps.py:270–310"
+              ],
+              "status": "verified_primary",
+              "correction": "Keine Bytegarantie für Datenbankdateien, freie Reportertexte, GPU-Fließkommaausgaben oder einen Sui-Lauf. Für historische Bytes dürfen spätere Schließzeitpunkte und Metadaten des heutigen Zustands nicht in das alte Ergebnis lecken. Semantische Gleichheit braucht separat definierte Felder, Ordnung und gegebenenfalls Toleranzen.",
+              "proposed_io": "Logpräfix, Wissensstichtag, Gültigkeitszeit, Schema-, Operator- und Serialisiererversion → kanonische Ergebnisbytes plus Digest; separat semantischer Vergleichsbericht.",
+              "test": "Kante mit Wert 1 auf [0,100) behaupten, später nur [40,60) auf 2 korrigieren. Bei Gültigkeitszeit 50 muss die alte Wissenssicht weiterhin dieselben Bytes für 1 liefern, die neue 2. Fehlbatch und geänderte physische Zeilenordnung dürfen das kanonische Ergebnis nicht ändern.",
+              "priority": "P0"
+            },
+            {
+              "id": "TIME-03",
+              "claim": "Der bestehende Vier-Karten-Snapshot ist ein Anschluss für Identitäten, aber allein kein Nachweis einer bitemporalen Historie oder zeitverzögerten Wirkung.",
+              "source_url": "https://arxiv.org/html/2607.10265v2#S2",
+              "source_scope": "TGMS liefert die zwei halb offenen Intervalle und die Unterscheidung zwischen retract und correct. Lag und Paketbindung sind zusätzliche SHADOW-Verträge.",
+              "local_file_lines": [
+                "src/sui_audit_workflow/cartography_and_4maps.py:270–310",
+                "Archiv:1"
+              ],
+              "status": "local_static",
+              "correction": "FourMapSnapshot enthält vier Maps und snapshot_sha256; build_four_maps nimmt Versionsdaten entgegen und besitzt auch Ersatzlabels pkg:v1/pkg:v2. Das belegt weder historische as_of-Abfragen noch eine echte Paketbindung für jeden Aufruf. Weltänderung beendet die fachliche Gültigkeit; spätere Fehlerkenntnis beendet die bisherige Wissensversion. Nicht pauschal tte schließen.",
+              "proposed_io": "Stabile Kanten-ID, Paketdigest, [valid_from,valid_to), [known_from,known_to), Quelle und Granularität; getrennt effect_lag mit Einheit/Unsicherheit sowie observed_at und ingested_at. Unbekannter Lag bleibt unbekannt.",
+              "test": "Verspätet gelieferten V1-Datensatz nach V2 einspielen: Er darf die heutige Rekonstruktion von V1 berichtigen, nicht die damalige Wissenssicht oder V2. Verschobene Zustellung darf keinen physikalischen Effekt-Lag erzeugen.",
+              "priority": "P0"
+            },
+            {
+              "id": "TOKI-04",
+              "claim": "TOKI typisiert vier Konfliktoperatoren: Last-writer-wins unter Read Committed, evidenzgewichtete Entscheidung unter Snapshot Isolation, Bestätigung unter Read Committed plus Callback und regelbasierte Entscheidung mit Serialisierbarkeit auf der Policy-Tabelle.",
+              "source_url": "https://arxiv.org/html/2606.06240v1#S3.SS3",
+              "source_scope": "Relationales Schedule-Modell, definierte Anomalien, Dual-Row-Schema und kommutativer Provenienz-Semiring K mit natürlicher Ordnung. Isolationsschutz ist vom Träger K unabhängig; die Aussage zur wiedergewinnbaren Provenienz nicht. Kein allgemeiner Satz über verteilte Replikation.",
+              "local_file_lines": [
+                "Archiv:1",
+                "implementation_plan.md:3750–3848"
+              ],
+              "status": "verified_primary",
+              "correction": "Ein K-annotiertes Tupel ist keine Wahrheitswahrscheinlichkeit. Alternative Ableitungen und gemeinsame Voraussetzungen werden über die jeweiligen Semiring-Operationen dargestellt; ein boolescher Träger bewahrt nicht dieselben Unterscheidungen wie symbolische Herkunft. RC verhindert nicht allgemein Lost Updates, SI nicht allgemein Write Skew. Auch der Verlierer braucht eine Auditzeile. Beim nichtdeterministischen Judge ist das Lesen der gespeicherten Entscheidung zum Schlüssel (Read-Set R, Decoder-Konfiguration θ) vor dem Callback entscheidend; bloßes Mitschreiben danach genügt nicht.",
+              "proposed_io": "Überlappender Konflikt derselben logischen Identität, Operator, Isolation, Herkunft und optional (R,θ) → atomare aktuelle Zeile plus unterlegene Auditzeile bzw. ausstehende Bestätigung; keine neue LLM-Entscheidung bei Replay desselben geloggten Schlüssels.",
+              "test": "Zwei konkurrierende Writes, Policy-Wechsel und wiederholten Callback getrennt prüfen. Erlaubte Anomalien ausdrücklich benennen. Bei identischem Schlüssel muss dieselbe Entscheidung ohne neuen Judge-Aufruf zurückkehren; bei geändertem Read-Set darf kein alter Entscheid durchrutschen.",
+              "priority": "P0"
+            },
+            {
+              "id": "AGM-05",
+              "claim": "Das Archiv schlägt eine AGM-inspirierte Revision vor. Archivtreue und logische Recovery sind unterschiedliche Eigenschaften.",
+              "source_url": "https://doi.org/10.2307/2274239",
+              "source_scope": "Alchourrón, Gärdenfors und Makinson: Kontraktion und Revision von Theorien bzw. Basen. Verlagsabstract über DOI-Metadaten zugänglich; direkter DOI-Abruf HTTP 406. Kein TOKI-Kompositionssatz für SHADOW verifiziert.",
+              "local_file_lines": [
+                "Archiv:1"
+              ],
+              "status": "hypothesis",
+              "correction": "Bei klassischer Kontraktion besagt Recovery für eine abgeschlossene Theorie K: K ⊆ Cn((K ÷ α) ∪ {α}). Das ist keine Pflicht, eine widerlegte Datenbankkante bei erneutem Auftauchen automatisch zu aktivieren. Eine endliche, nicht abgeschlossene Herkunftsbasis ohne Recovery sollte als explizite Basisrevision beschrieben werden, nicht als vollständige klassische AGM-Erfüllung.",
+              "proposed_io": "Basis mit Beleg-IDs, Widerspruch, Auswahlregel und Abhängigkeiten → begründete minimale Änderung oder Enthaltung; unveränderte historische Auditansicht.",
+              "test": "Behauptung zurückziehen, dann dieselbe Behauptung aus schwächerer Quelle erneut erhalten. Alte Ableitungen bleiben historisch sichtbar; aktive Wiederherstellung verlangt eine neue tragfähige Begründung. Unabhängig gestützte Folgerungen dürfen nicht pauschal verschwinden.",
+              "priority": "P1"
+            },
+            {
+              "id": "SCM-06",
+              "claim": "ReplaySCM prüft ausführbare Mechanismen auf endlichen Interventionswelten. Es prüft nicht, ob das eingereichte Modell das eindeutig wahre Strukturmodell ist.",
+              "source_url": "https://arxiv.org/html/2605.08197v1#S3",
+              "source_scope": "1.300 Benchmarkaufgaben: kleine vollständig beobachtete binäre azyklische SCMs, eingeschränkte boolesche DSL. Intervenierte Variablen werden fixiert, übrige Wurzeln aus der Zeile übernommen, übrige endogene Variablen topologisch berechnet. Nur nicht intervenierte endogene Zellen werden bewertet.",
+              "local_file_lines": [
+                "Archiv:1"
+              ],
+              "status": "verified_primary",
+              "correction": "Syntaktisch verschiedene Modelle können semantisch denselben Score haben. HeldoutExact verlangt exakten Trainings- und Held-out-Replay, nicht Gleichheit auf allen möglichen Welten. Auch volle lokale Musterabdeckung und keine gefundene Alternative in einer begrenzten Suche beweisen keine Eindeutigkeit. Eine trennende Intervention unterscheidet die angegebenen Kandidaten, nicht sämtliche denkbaren Ursachen.",
+              "proposed_io": "Zwei vorab fixierte Hypothesen, erlaubte Intervention, gleiche Hintergrundbedingungen und zwei verschiedene Vorhersagen → Beobachtung, unterscheidbare Kandidaten und verbleibende Alternativen.",
+              "test": "Zwei auf den Trainingsdaten gleich gute Modelle auf einer zurückgehaltenen trennenden Bedingung vergleichen. Ist die Bedingung unzulässig, die Messung uneindeutig oder der Output außerhalb beider Prognosen, lautet das Ergebnis nicht entschieden bzw. beide Modelle unzureichend.",
+              "priority": "P1"
+            },
+            {
+              "id": "COAT-07",
+              "claim": "COAT nutzt das LLM zum Vorschlagen und Messen von Faktoren aus unstrukturierten Beobachtungen, nicht als Instanz für die Richtung einzelner Kausalkanten.",
+              "source_url": "https://www.jmlr.org/papers/volume27/25-2137/25-2137.pdf",
+              "source_scope": "JMLR 27(229). Annahme 1: Markov-Bedingung und Faithfulness; die relevanten bedingten Unabhängigkeiten bleiben nach dem Faktor-Parsing erhalten. Propositionen 4–5 benötigen positiven Perception Score p und Capacity Score CΨ. Prop. 4 beschränkt die relativ verbleibende bedingte Mutual Information probabilistisch nach genügend Runden. Prop. 6 verwendet für die Stichprobenrechnung eigens multivariate Gaußverteilung und Fisher-z-Test.",
+              "local_file_lines": [
+                "Archiv:1",
+                "implementation_plan.md:3878–3938"
+              ],
+              "status": "verified_primary",
+              "correction": "Die Markov-Decke ist keine Liste ausschließlich direkter Ursachen. COAT-PAG kann eine partielle Orientierung bzw. Äquivalenzklasse liefern, nicht generell einen eindeutigen DAG. Parsingfehler, zeitliches Informationsleck und Versionsmischung können die Prämissen schon vor dem Unabhängigkeitstest verletzen. Die Gauß-Annahme von Prop. 6 ist keine Globalannahme des ganzen Verfahrens.",
+              "proposed_io": "Zeitlich gepaarte Rohbeobachtung und Zielgröße → Faktorname, Messvorschrift, eingefrorene Annotation, statistische Rückmeldung und orientierte oder bewusst unorientierte Kandidaten.",
+              "test": "Annotation gegen unabhängige Labels prüfen, Faktorparser vor Held-out-Version einfrieren, nach Version und Zeit trennen und gegen einfache Zeit-/Versionsbaseline vergleichen. Bleibt nur Prädiktivität, wird nur Prädiktivität berichtet.",
+              "priority": "P2"
+            },
+            {
+              "id": "REV-08",
+              "claim": "Eine lokale Strukturrevision lässt sich ohne Zugriff auf Chain-Zustand als unterscheidbares Experiment planen.",
+              "source_url": "https://arxiv.org/html/2605.08197v1#A2.SS1",
+              "source_scope": "Eigener Transfer der Idee einer trennenden Intervention auf ein harmloses lokales Atlas-Fixture; keine Übernahme der SCM-Identifikationsannahmen.",
+              "local_file_lines": [
+                "src/sui_audit_workflow/cartography_and_4maps.py:288–310",
+                "Archiv:1"
+              ],
+              "status": "hypothesis",
+              "correction": "vm.store ist kein nachgewiesener Sui-Port. Eine Änderung am Eingabedatensatz prüft hier ausschließlich die Atlas-Projektion, keine wirtschaftliche Wirkung und kein Verhalten eines Sui-Pakets.",
+              "proposed_io": "G17, Prüfkante e, feste Quellen und Hypothesen H1@1 „Zuordnung folgt Typ-ID“ versus H2@1 „Zuordnung folgt Anzeigename“. In einer lokalen Kopie eines synthetischen Datensatzes nur den Anzeigenamen umbenennen; Typ-ID, Paketdigest und Zeiten fixieren. H1 sagt unveränderte, H2 geänderte Zuordnung voraus. Beobachtetes Projektionsdelta und Belegdigest erst nach dem Lauf eintragen.",
+              "test": "Unveränderte Kontrollkopie muss dasselbe Resultat liefern; zweiter Fall mit gleicher Umbenennung prüft Übertragbarkeit. Unabhängiger Reviewer vergleicht Vorhersagen, beobachtetes Delta und mögliche Nebenänderungen. Nur bei tragfähigem Ergebnis G18 mit parent=G17, Review-ID, engem Versionsbereich und korrigierter Herkunft vorschlagen; sonst G17 aktiv lassen. Keine Beobachtung dieses Experiments wird hier behauptet.",
+              "priority": "P1"
+            },
+            {
+              "id": "LEO-09",
+              "claim": "Der Arbeitsbaum enthält bereits eine dichte Leontief-Rechnung und eine begrenzte Aufzählung gewichteter Walks. Sie sind weder fehlend noch eine vollständige, empirisch kalibrierte SPA.",
+              "source_url": null,
+              "source_scope": "Statische Inspektion der lokalen Implementierung und mathematische Ableitung; keine Messung, keine Aussage über produktive Caller.",
+              "local_file_lines": [
+                "src/sui_audit_workflow/nonlinear_graph_engine.py:40–99",
+                "src/sui_audit_workflow/nonlinear_graph_engine.py:201–213,296–332,573–637"
+              ],
+              "status": "local_static",
+              "correction": "Für endliche A konvergiert Σ A^k genau bei ρ(A)<1 zu (I−A)⁻¹. Bloße Invertierbarkeit reicht nicht: A=[2] hat eine Inverse für I−A, aber die Reihe divergiert. Bei A[Ziel,Quelle] ist (A^k)[i,j] die Summe der Gewichtsprodukte aller k-Schritt-Walks von j nach i, einschließlich Wiederholungen. Der lokale Helfer unterstützt zwei Orientierungen, meldet Walks erst ab zwei Kanten und begrenzt Tiefe und Anzahl. Die dichte Rechnung prüft Radius, Kondition und Residuum; eine endliche Potenziteration im Sparse-Pfad ist kein zertifizierter oberer Radiusbound.",
+              "proposed_io": "Versionierte, einheitlich orientierte Matrix mit Herkunft, Einheiten und fachlichem Nenner je Koeffizient, exogener Impuls d → Lösung x von (I−A)x=d, Residuum, Stabilitätsdiagnose, ausgewiesene Walk-Beiträge und nicht zugerechneter Rest.",
+              "test": "Asymmetrische Dreierkette mit Gewichten 0,5 und 0,4 liefert vorwärts einen Zweischrittbeitrag 0,2 und rückwärts 0. Zyklus separat gegen dichte Referenz prüfen. Bei ||A||=q<1 kann der Rest nach K durch q^(K+1)||d||/(1−q) beschränkt werden; ohne gültige Schranke keinen zertifizierten Rest behaupten.",
+              "priority": "P1"
+            },
+            {
+              "id": "EN-10",
+              "claim": "Die Gleichsetzung der lokalen Verlustkaskade mit einem zeitkontinuierlichen Eisenberg–Noe-Clearing ist unbelegt.",
+              "source_url": "https://doi.org/10.1287/mnsc.47.2.236.9835",
+              "source_scope": "Eisenberg–Noe: statisches Clearing. Eine eigenständige dynamische Mehrperiodenerweiterung ist unter https://arxiv.org/abs/2201.12898 dokumentiert; Mehrperiodigkeit ist nicht automatisch kontinuierliche Zeit.",
+              "local_file_lines": [
+                "src/sui_audit_workflow/nonlinear_graph_engine.py:749–812",
+                "Archiv:1"
+              ],
+              "status": "unsupported",
+              "correction": "Im klassischen Modell gelten nominale Verpflichtungen p̄, externe Aktiva e und relative Verbindlichkeiten Π; gesucht ist ein Zahlungsvektor p=min(p̄,e+Πᵀp), komponentenweise, unter beschränkter Haftung und proportionaler Bedienung. Existenz ist von Eindeutigkeit zu trennen; Eindeutigkeit benötigt zusätzliche Bedingungen wie Regularität. Der lokale Code propagiert inkrementelle Defizite über gewichtete Kanten, mit Schwellwert und möglichem Abbruch. Das ist kein Zahlungs-Fixpunkt.",
+              "proposed_io": "Leontief-Beiträge, heuristische Verlustkaskade und optionales Clearing als drei getrennte Ergebnistypen. Für Clearing zusätzlich zeitgleiche Verbindlichkeitsmatrix, Fälligkeiten bei Mehrperiodigkeit, Aktiva, Annahmen und Fixpunktresiduum verlangen.",
+              "test": "Synthetischen Zwei-Schuldner-Fall von Hand abrechnen. Validieren: 0≤p≤p̄, Zahlungen stimmen mit Π überein, Fixpunktresiduum klein. Geschlossener Verpflichtungszyklus ohne externe Aktiva als Gegenfall gegen ungeprüfte Eindeutigkeit. Einen abgeschnittenen Queue-Lauf nie als Gleichgewicht melden.",
+              "priority": "P2"
+            },
+            {
+              "id": "HDC-11",
+              "claim": "4096 Dimensionen × 4 Bit ergeben bei dichter Packung genau 16.384 Bit = 2.048 Byte pro Vektor.",
+              "source_url": "https://arxiv.org/html/2604.25939v1",
+              "source_scope": "Primärarbeit zu diskreten qFHRR-Phasen; folgende Größen sind eigene, vom Fachkind unabhängig bestätigte Arithmetik. Die drei Anzahlen sind Szenarien aus dem Archiv, keine neu gezählten Bestände.",
+              "local_file_lines": [
+                "Archiv:1",
+                "implementation_plan.md:3910–3918"
+              ],
+              "status": "local_static",
+              "correction": "796 → 1.630.208 B = 1,630208 MB = 1,5546875 MiB; 50.000 → 102.400.000 B = 102,4 MB = 97,65625 MiB; 373.740 → 765.419.520 B = 765,41952 MB = 729,9609375 MiB. Ohne IDs, Index, Alignment, Abfragevektor, Ergebnisse oder Arbeitsbereich. Ein uint8 pro Phase würde den Vektorspeicher verdoppeln.",
+              "proposed_io": "N, D, Bits, konkretes Packing und Speichergrenze → Payload-Bytes und getrennte gemessene Gesamtallokation.",
+              "test": "Ein späterer Formatpilot muss für einen Vektor genau 2.048 Payload-Bytes und verlustfreies Entpacken der bereits quantisierten 16 Phasen zeigen. Das ist kein Nachweis verlustfreier Rekonstruktion des Ursprungstraces.",
+              "priority": "P2"
+            },
+            {
+              "id": "HDC-12",
+              "claim": "14,9 µs bzw. 0,93 ms sind aus dem behaupteten Vollscan bei 102 GB/s nicht ableitbar. GHRR bietet zudem Reihenfolgesensitivität, keine verlustfreie Graphkodierung.",
+              "source_url": "https://arxiv.org/html/2405.09689v2",
+              "source_scope": "GHRR verwendet matrixwertige Bindungen, deren Produkte im Allgemeinen nicht kommutieren. Bandbreitenrechnung separat: angenommen 102×10⁹ Byte/s und genau ein vollständiger Read der dicht gepackten qFHRR-Payload über diese Speichergrenze.",
+              "local_file_lines": [
+                "Archiv:1",
+                "implementation_plan.md:3939–3978"
+              ],
+              "status": "unsupported",
+              "correction": "B/Bandbreite liefert in derselben Reihenfolge rund 15,9824 µs, 1,00392 ms und 7,50411 ms. Das sind ideale Transferuntergrenzen für diesen Datenpfad, keine End-to-End-Latenzen. Cache-residente Daten sind ein anderer Versuch. AB≠BA ist für geeignete GHRR-Bindungen möglich, nicht für jedes Paar garantiert. Superposition, Quantisierung und Ähnlichkeitssuche bleiben mehrdeutig. Die 2.048 Byte von qFHRR dürfen nicht auf GHRR-Matrizen übertragen werden.",
+              "proposed_io": "Getrennte Kodierungen und Speicherbudgets; Filter liefert Kandidaten mit Distanz und Enthaltung, die exakte Identität bleibt am kanonischen Datensatz. Optionaler Benchmark berichtet Kalt-/Warmcache, gelesene Bytes, Batchgröße, Recall, p50/p95 und gesamte Zeit.",
+              "test": "Vorwärts-/Rückwärts-Sequenzen sowie kommutierende und kollidierende Kontrollfälle prüfen. Gegen exakte Suche auf dem CPU-Basissystem vergleichen; ohne Geräteversuch keine Jetson-Zahl als Messwert veröffentlichen.",
+              "priority": "P2"
+            }
+          ],
+          "conflicts_with_existing_plan": [
+            "Die Quelle ist Untersuchungsmaterial, kein Dispatch. Ihre Belobog-Stufen 1, 3 und 4 widersprechen als aktive Ausführung Zero-Belobog. Historische Referenzdaten dürfen als solche bezeichnet werden; sie sind kein neuer budgetgleicher Vergleichslauf.",
+            "Partnerplan docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md:501–513 und Auftrag setzen Azure 64 GiB plus PC 16 GB als Basis. GCP bleibt lesbare Referenz, Jetson optional/archiviert. Weder die 128-GiB-Konfiguration noch ein Edge-GPU-Pfad sind Voraussetzungen der mathematischen Pakete.",
+            "Die archivierten P0-Fehlerbeschreibungen sind nicht pauschal der aktuelle Codezustand: Worktree cartography_and_4maps.py:235–263 bindet das positive Flag an eine Receipt-Prüfung; nonlinear_graph_engine.py:786–812 berechnet ein marginales Defizit und meldet eine verbliebene Queue. Das ist statischer Fortschritt, kein Nachweis einer vollständigen Reparatur, eines Releases oder einer VM-Wirkung.",
+            "Die vorhandenen §§31.17.15–18 bleiben der Integrationsort. Die Originalzeichnungen bleiben erhalten. Kein neuer Hauptplan, kein automatischer Datenbankwechsel und keine Änderung der Evidenzstufe durch diese Fachprüfung."
+          ],
+          "phased_packages": [
+            {
+              "phase": "P0 – Zeit und Evidenz",
+              "deliverable": "Im bestehenden Vertrag drei Vergleiche ausdrücklich unterscheiden: kanonische Bytes, semantische Gleichheit und beobachtete fachliche Wirkung. Zeitachsen, Lag, Konfliktschlüssel und Vollständigkeit definieren.",
+              "acceptance": "Historische Korrektur, Fehlbatch, fehlende Receipt, unvollständiges Resultat und wiederholter Konfliktentscheid haben jeweils eine eindeutige, vorab festgelegte Erwartung."
+            },
+            {
+              "phase": "P1 – Eine prüfbare Graphrevision",
+              "deliverable": "Das Umbenennungs-Fixture aus REV-08 mit zwei eingefrorenen Vorhersagen, unveränderter Kontrolle, beobachtetem Delta und unabhängiger Review durchführen. Daneben Leontief-Orientierung und Walk-Beiträge an der kleinen analytischen Referenz prüfen.",
+              "acceptance": "Eine neue Graphgeneration ist nur bei belegter Unterscheidung und Review begründet; kein Unterschied oder eine dritte Erklärung ist ein gültiges Ergebnis. Die frühere Wissenssicht muss reproduzierbar bleiben."
+            },
+            {
+              "phase": "P2 – Getrennte optionale Vergleiche",
+              "deliverable": "COAT-Faktorvorschläge gegen eine einfache Baseline, HDC gegen exakte Suche und Clearing nur bei vorhandenen Verbindlichkeitsdaten untersuchen. Keine gegenseitige Substitution der Nachweise.",
+              "acceptance": "Je Verfahren eigener Datensatz, Vergleichsmaßstab, Fehlermaß und Enthaltungsregel. Hardwarebedarf aus Messung ableiten, nicht aus dem Archivdiagramm."
+            }
+          ],
+          "child_session_and_model_evidence": {
+            "hauptpruefung": "shadow-coordinator auf shadow-foundry/gpt-6.2-astra: Archiv-, Code-, Primärquellen- und Rechenprüfung.",
+            "fachkind": "shadow-evidence-reviewer",
+            "resolved_model": "shadow-foundry/model-router",
+            "model_applied": true,
+            "group_id": "c-formal-math-5bcb4efa-20261124",
+            "session_key": "agent:shadow-evidence-reviewer:subagent:f8697e09-25c5-4c24-a05c-29300d9471c0",
+            "run_id": "0d3007bb-83fa-4873-a567-c82e935e6497",
+            "collection": "Genau ein isoliertes Fachkind; collect=true, per agents_wait als done eingesammelt, pending leer. Unabhängige Übereinstimmung bei allen drei Bytezahlen und Bandbreitengrenzen, der Trennung qFHRR/GHRR sowie Leontief/Clearing. Der Receipt belegt den Router-Endpunkt, nicht die interne Auswahl eines weiteren Modellnamens."
+          },
+          "unresolved": [
+            "Für SHADOW ist hier weder ein vollständiger Log→As-of-Leser→Bytevergleich noch eine Replay-Garantie über zwei Speicheradapter nachgewiesen. Kanonische Serialisierung, Umgang mit späteren Metadaten und echte Isolation des vorgesehenen Writers bleiben abzunehmen.",
+            "Nicht belegt sind die lokalen COAT-Prämissen, identifizierbare Effekt-Lags, gemessene wirtschaftliche Kopplungen und ein vollständiger Bestand von Verbindlichkeiten. Eine Lücke in diesen Daten darf nicht als Nullgewicht oder als widerlegte Kante eingehen.",
+            "Kein Nachweis für vm.store als Sui-Interventionsschnittstelle, für verlustfreies GHRR, für Jetson-Scanlatenzen oder für eine produktiv wirksame Strukturrevision. Das vorgeschlagene lokale Fixture benötigt keine dieser Annahmen.",
+            "Die allgemeine Websuche lieferte HTTP 403. Die vier verlangten Arbeiten waren direkt über arXiv bzw. JMLR zugänglich; die COAT-Annahmen wurden im Journal-PDF geprüft. TOKI war im Webextrakt nicht vollständig verfügbar; die referenzierte Kernaussage wurde in §3.3 gelesen. Keine Vollständigkeits-, Laufzeit- oder Evidenzabnahme aus bloßer Quellenexistenz."
+          ]
+        }
+      },
+      "router": {
+        "run_id": "2e5ac1c7-098d-4fbc-affc-4e1362aef5a1",
+        "status": "ok",
+        "summary": "completed",
+        "session_id": "60ca8686-c168-4692-a4c7-133ca11dbb7e",
+        "provider": "shadow-foundry",
+        "model": "model-router",
+        "usage": {
+          "usageReport": {
+            "state": "available"
+          },
+          "input": 33,
+          "output": 9509,
+          "cacheRead": 624997,
+          "cacheWrite": 95738,
+          "reasoningTokens": 1109,
+          "total": 730277,
+          "cost": {
+            "total": 0
+          }
+        },
+        "last_call_usage": {
+          "input": 3,
+          "output": 7395,
+          "cacheRead": 91458,
+          "cacheWrite": 4280,
+          "cacheTelemetry": {
+            "state": "available"
+          },
+          "cost": {
+            "total": 0
+          },
+          "contextUsage": {
+            "state": "available",
+            "promptTokens": 95741,
+            "totalTokens": 103136
+          },
+          "usageReport": {
+            "state": "available"
+          },
+          "reasoningTokens": 444,
+          "total": 103136
+        },
+        "accepted_child_spawns": [
+          {
+            "runId": "a3f2a348-6e3f-4f1f-9e51-4fe42e288320",
+            "childSessionKey": "agent:shadow-framework-engineer:subagent:0695328b-786c-4d02-a603-dc5d51c8df6e",
+            "label": "Movy CLI und Ports Fachprüfung",
+            "expectsCompletionMessage": false
+          }
+        ],
+        "child_event_readback": [
+          {
+            "session_key": "agent:shadow-framework-engineer:subagent:0695328b-786c-4d02-a603-dc5d51c8df6e",
+            "session_id": null,
+            "kind": "run_completed",
+            "summary": "child run completed",
+            "run_id": "a3f2a348-6e3f-4f1f-9e51-4fe42e288320",
+            "occurred_at": 1795540687158
+          },
+          {
+            "session_key": "agent:shadow-framework-engineer:subagent:0695328b-786c-4d02-a603-dc5d51c8df6e",
+            "session_id": null,
+            "kind": "child_spawned",
+            "summary": "child session spawned",
+            "run_id": "a3f2a348-6e3f-4f1f-9e51-4fe42e288320",
+            "occurred_at": 1795540557128
+          },
+          {
+            "session_key": "agent:shadow-framework-engineer:subagent:0695328b-786c-4d02-a603-dc5d51c8df6e",
+            "session_id": "13153401-eab6-4799-9ac5-4929db65fb4b",
+            "kind": "created",
+            "summary": "session created",
+            "run_id": null,
+            "occurred_at": 1795540557128
+          }
+        ],
+        "structured_report": {
+          "executive_summary": "Die archivierte Forschungsquelle wurde vollständig gelesen. Es handelt sich ausschließlich um Recherche-/Planungsmaterial; es wurden keine darin genannten Befehle, Tests, Builds, VM-, DB-, Gateway-, ACL- oder Statusänderungen ausgeführt. Der Arbeitsbaum war bei Prüfung deutlich dirty; HEAD war d561aa1, fremde Änderungen wurden nicht verändert. Wichtigste Korrektur: Die Quelle vermischt bestätigte lokale Tatsachen mit nicht belegten Architektur-, Benchmark- und Infrastrukturannahmen. Movy v0.0.4 ist im Checkout tatsächlich ein Sui-Move-Framework mit revm-inspirierten Abstraktionen, nicht eine EVM-Ausführung. Die CLI-Flags sind subcommand-spezifisch; insbesondere gehören --object-mapping und --test-ty zu sui test, während --deploy-at breiter über mehrere Sui-Subcommands verfügbar ist. Die Ports :9002/:9005 sind lokal statisch als Fork-Mappings dokumentiert, aber nicht als aktuell erreichbare Listener oder erfolgreiche Replays nachgewiesen. Die RAM-Tabelle ist arithmetisch konsistent: typische Summe 94 GiB, Peak-Summe 128 GiB. Die Jetson-Allokationen summieren sich auf 5,00 GB. Daraus folgt jedoch weder reale Laufzeit- noch OOM-Freiheits- oder Performance-Evidenz.",
+          "claim_matrix": [
+            {
+              "id": "C-FORMAL-MOVY-001",
+              "claim": "Movy 0.0.4 verwendet Sui Move VM/Adapter; revm liefert Architekturvorbilder, ist aber nicht die ausgeführte EVM.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/external_frameworks/movy/Cargo.toml",
+              "source_scope": "lokaler Checkout; direkte Cargo-/README-Evidenz",
+              "local_file_lines": "external_frameworks/movy/Cargo.toml:6,80,99; external_frameworks/movy/Readme.md:7",
+              "status": "verified_primary",
+              "correction": "Die Forschungsquelle sollte revm-vs-Move als Architekturvergleich formulieren, nicht als Movy-EVM-Semantik.",
+              "proposed_io": "Framework-Adapter mit explizitem runtime=sui_move und separater Kennzeichnung revm_inspired=true.",
+              "test": "Statischer CLI-/Dependency-Contract-Test; kein Netz- oder VM-Test in dieser Recherche.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-MOVY-002",
+              "claim": "Die CLI besitzt die Gruppen sui und analysis. sui umfasst trace-tx, fuzz, fuzz-one, test, build-deploy, replay-seed und static-analysis; analysis umfasst type-graph, call-graph und export-repo-info.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/external_frameworks/movy/crates/movy/src/main.rs",
+              "source_scope": "lokaler CLI-Parser",
+              "local_file_lines": "external_frameworks/movy/crates/movy/src/main.rs:10-26; sui/mod.rs:22-30; analysis/mod.rs:89-102",
+              "status": "verified_primary",
+              "correction": "Nicht replay, sondern sui replay-seed; static-analysis ist kein analysis-Hauptbefehl.",
+              "proposed_io": "CLI-Manifest mit command_group, subcommand, flags und runtime_scope.",
+              "test": "Parser-Inventar aus Quellcode; tatsächliche Binary-Hilfe bleibt separat offen.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-MOVY-003",
+              "claim": "--checkpoint ist kein globales Flag. fuzz, fuzz-one, test und build-deploy teilen Onchain-Argumente; vollständige Angabe von checkpoint, epoch und epoch-ms vermeidet die Auflösung dieser drei Werte über GraphQL, garantiert aber keinen vollständig netzfreien Lauf.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/external_frameworks/movy/crates/movy/src/sui/utils.rs",
+              "source_scope": "lokale Argumentauflösung und Sui-Subcommands",
+              "local_file_lines": "sui/utils.rs:49-59,72-101; sui/fuzz.rs:237-242,318-335,564-574; fuzz_one.rs:37-42; test.rs:46-51; deploy.rs:29-34; trace.rs:35-38,71-76",
+              "status": "verified_primary",
+              "correction": "Die Quelle darf --checkpoint nicht als universellen Offline-Schalter darstellen.",
+              "proposed_io": "checkpoint_resolution={checkpoint,epoch,epoch_ms,source,network_access_required}; Snapshot-Abhängigkeiten separat ausweisen.",
+              "test": "Nur isolierter Parser-/Resolution-Test gegen Fixtures; kein Forschungsbefehl ausführen.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-MOVY-004",
+              "claim": "sui replay-seed verlangt --seed und --env; --meta ist für einfachen Trace optional, für --fuzz/--lcov erforderlich. Ohne Metadaten existiert ein Checkpoint-Fallback 342286025; das ist kein Beweis eines netzfreien Replays.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/external_frameworks/movy/crates/movy/src/sui/replay.rs",
+              "source_scope": "lokaler Replay-Parser und Fallbackpfad",
+              "local_file_lines": "sui/replay.rs:32-60,82-93,141-146",
+              "status": "verified_primary",
+              "correction": "Replay-Snapshot, Metadaten und Netzwerkfreiheit müssen getrennte Evidenzfelder sein.",
+              "proposed_io": "replay_receipt mit seed, env, metadata_source, checkpoint_source und network_access_observed.",
+              "test": "Statische Pflichtfeld- und Fallback-Contract-Tests.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-MOVY-005",
+              "claim": "--deploy-at akzeptiert <pkg_name>:0x<address>, wiederholbar/kommasepariert; es fixiert lokale Paketadressen und ist kein RPC-Endpunkt.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/external_frameworks/movy/crates/movy/src/sui/env.rs",
+              "source_scope": "gemeinsame Target-Argumente",
+              "local_file_lines": "sui/env.rs:57-62,1504-1521; fuzz.rs:237-242; fuzz_one.rs:37-42; test.rs:46-51; deploy.rs:29-34; static_analysis.rs:41-46,70",
+              "status": "verified_primary",
+              "correction": "Die Quelle beschreibt --deploy-at teilweise korrekt, muss aber RPC-/Checkpoint-Semantik ausdrücklich ausschließen.",
+              "proposed_io": "deploy_at_mapping als Paketadress-Mapping, getrennt von endpoint und checkpoint.",
+              "test": "Parser-Fixtures für Einzel-, Wiederholungs- und CSV-Werte.",
+              "priority": "P1"
+            },
+            {
+              "id": "C-FORMAL-MOVY-006",
+              "claim": "--object-mapping und --test-ty gehören zu sui test. object-mapping prüft Typ/Existenz eines Store-Objekts; test-ty bindet einen generischen Typparameter an Funktion und Index.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/external_frameworks/movy/crates/movy/src/sui/test.rs",
+              "source_scope": "lokaler Test-CLI-Parser und Validierung",
+              "local_file_lines": "sui/test.rs:69-80,140-142,205-219,237-256",
+              "status": "verified_primary",
+              "correction": "Diese Flags nicht als allgemeine Fuzz- oder Replay-Flags dokumentieren.",
+              "proposed_io": "test_type_bindings und object_mappings nur im Test-Adapter-Schema zulassen.",
+              "test": "Negative Parser-Tests für falsche Subcommands und ungültige Index-/Typwerte.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-PORTS-001",
+              "claim": ":9002 wird lokal statisch Checkpoint 339738000 und :9005 Checkpoint 341905794 zugeordnet; beide sind sui.rpc.v2 über HTTP/2-gRPC.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/config/frameworks.json",
+              "source_scope": "lokale Konfiguration und Planreferenzen",
+              "local_file_lines": "config/frameworks.json:395-396,401; config/system-contracts.json:191; implementation_plan.md:466",
+              "status": "local_static",
+              "correction": "Die Forschungsquelle darf diese Ports als Vorschlag/Mappings, nicht als existente Listener oder erfolgreiche Replay-Dienste bezeichnen.",
+              "proposed_io": "port_mapping mit status=declared_mapping; separate live_listener_receipt und replay_receipt.",
+              "test": "Nur später ausdrücklich autorisierter Read-only-Liveness-/Replay-Nachweis; in diesem Auftrag nicht ausgeführt.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-PORTS-002",
+              "claim": ":9000/:9001 sind historischer JSON-RPC-Shim/Fallback und nicht als aktuelle aktive Forks belegt; der eingecheckte Shim startet selbst :9000.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/scripts/sui_rpc_shim.py",
+              "source_scope": "lokaler Code und historische Infrastrukturkarte",
+              "local_file_lines": "scripts/sui_rpc_shim.py:368-374; docs/01_INFRASTRUCTURE_CLOUD_AND_SSH_MAP.md:137-140; implementation_plan.md:466; docs/00-PROGRESS.md:290",
+              "status": "local_static",
+              "correction": "Nicht als aktuelle aktive Dienste oder als Teil eines festen Sieben-Port-Sets behaupten.",
+              "proposed_io": "Port-Liste mit lifecycle=historical/deactivated/unknown statt existent.",
+              "test": "Keine Listenerprüfung in diesem Auftrag.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-PORTS-003",
+              "claim": ":9101 ist im Exporter und Ops-Agent als Metrics-Scrape-Port belegt; :9090 ist Telemetry Engine. Sie sind keine Replay-Ports. Älteres :9100 ist kein aktueller Exporter-Default.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/scripts/monitoring/shadow_prometheus_exporter.py",
+              "source_scope": "lokaler Exporter und Monitoring-Konfiguration",
+              "local_file_lines": "shadow_prometheus_exporter.py:8,1607,1615; config/cloud-ops-agent-config.yaml:76-82; implementation_plan.md:466",
+              "status": "verified_primary",
+              "correction": "Die Quelle muss Monitoring und Replay strikt trennen.",
+              "proposed_io": "service_port_registry mit protocol, owner, lifecycle und evidence_status.",
+              "test": "Statischer Konfigurationsabgleich.",
+              "priority": "P1"
+            },
+            {
+              "id": "C-FORMAL-EVIDENCE-001",
+              "claim": "reproduced_on_fork darf nur aus einem verifizierten Replay-Receipt true werden.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/src/sui_audit_workflow/cartography_and_4maps.py",
+              "source_scope": "lokaler Python-Code",
+              "local_file_lines": "cartography_and_4maps.py:86-87,238-264",
+              "status": "verified_primary",
+              "correction": "Die Forschungsquelle fordert eine Korrektur, der aktuelle lokale Pfad setzt den Default bereits auf false und gate't true über receipt_ok. Das verbleibende Risiko liegt bei extern übergebenen/aggregierten booleschen Feldern, nicht bei diesem gezeigten Default allein.",
+              "proposed_io": "replay_receipt als alleinige Quelle; bool darf nicht frei aus Fremdinput übernommen werden.",
+              "test": "Unit-Tests für fehlendes, ungültiges und gültiges Receipt.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-EVIDENCE-002",
+              "claim": "Gate-Zustände müssen bei fehlender Evidenz NOT_CHECKED/UNCHECKED statt positiver Defaults sein.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/src/sui_audit_workflow/anti_fp_gate.py",
+              "source_scope": "lokale Gate-Implementierung",
+              "local_file_lines": "anti_fp_gate.py:79-80,96-138,151-192,250-258",
+              "status": "local_static",
+              "correction": "Die lokale Implementierung enthält bereits den Tri-State-Begriff UNCHECKED und fail-closed Ablehnungen; ein vollständiger Nachweis, dass jeder fehlende Eingang global NOT_CHECKED serialisiert, liegt nicht vor.",
+              "proposed_io": "Explizites enum NOT_CHECKED/CONFIRMED/REJECTED; fehlende Witnesses dürfen nicht als 0.98, true oder pass serialisiert werden.",
+              "test": "Schema-/Fixture-Matrix für fehlende Primär-/Sekundärzeugen, Netzwerk-Timeout und Mock.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-EVIDENCE-003",
+              "claim": "nonlinear_graph_engine verwendet für die Insolvenzkaskade max_steps=20.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/src/sui_audit_workflow/nonlinear_graph_engine.py",
+              "source_scope": "lokaler Python-Code",
+              "local_file_lines": "nonlinear_graph_engine.py:755-801",
+              "status": "verified_primary",
+              "correction": "Die Quelle fordert eine Abbruchkennzeichnung; aus den geprüften Zeilen ist ein 20-Schritte-Limit belegt, aber nicht ausreichend eine explizite truncated/aborted-Ausgabe für jeden Abbruch.",
+              "proposed_io": "CascadeReport mit steps_executed, max_steps, truncated, termination_reason und marginal_flow_total.",
+              "test": "Deterministische Kaskade, die exakt 20 Schritte erreicht und truncated=true erwartet.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-MATH-001",
+              "claim": "Die Forschungsquelle behauptet eine Bestands-/Fluss-Doppelzählung von 2,57x.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/docs/plans/antigravity-20261124/FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md",
+              "source_scope": "archivierte Nutzerquelle",
+              "local_file_lines": "Zeile 1; Datei ist als langer Einzeiler gespeichert",
+              "status": "hypothesis",
+              "correction": "Es wurde kein unabhängiger Rechenbeleg für 2,57x gefunden. Der Wert darf nicht als verifiziert übernommen werden.",
+              "proposed_io": "Bestandsgrößen und marginale Flüsse als getrennte Spalten/Einheiten mit Herkunft und Formelbeleg.",
+              "test": "Kleines handgerechnetes Fixture mit erwarteter Summe und unabhängiger Referenzimplementierung.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-INFRA-001",
+              "claim": "Die RAM-Tabelle ist arithmetisch konsistent: typische Werte 16+24+16+6+16+6+10=94 GiB; Peaks 20+32+20+10+18+10+18=128 GiB.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/docs/plans/antigravity-20261124/FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md",
+              "source_scope": "archivierte Forschungsquelle",
+              "local_file_lines": "Zeile 1; RAM-Tabelle im Abschnitt Azure Heavy-Compute-VM",
+              "status": "verified_primary",
+              "correction": "Nur die Addition ist verifiziert; es ist kein Host-Readback, keine Peak-Messung und keine Reservierungs-/Page-Cache-Evidenz.",
+              "proposed_io": "resource_budget mit measured/reserved/peak_bound und Summe der Einzelressourcen.",
+              "test": "Reiner arithmetischer Budget-Test; keine VM-Aktion.",
+              "priority": "P1"
+            },
+            {
+              "id": "C-FORMAL-INFRA-002",
+              "claim": "Die Jetson-Allokationen summieren sich auf 5,00 GB: 1,05+0,18+0,45+0,37+0,22+1,25+0,28+1,20=5,00.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/docs/plans/antigravity-20261124/FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md",
+              "source_scope": "archivierte Jetson-Tabelle",
+              "local_file_lines": "Zeile 1; Abschnitt Jetson Orin Nano Super",
+              "status": "verified_primary",
+              "correction": "Die Summe ist korrekt, beweist aber weder 8-GB-Hardwareprofil, freie Reserve noch OOM-Freiheit.",
+              "proposed_io": "memory_budget mit Einheit GB/GiB, observed_peak und allocator overhead.",
+              "test": "Arithmetischer Summencheck.",
+              "priority": "P1"
+            },
+            {
+              "id": "C-FORMAL-MATH-002",
+              "claim": "qFHRR-Speicherzahlen sind rechnerisch plausibel unter der Annahme von 4096 Dimensionen und 4 Bit pro Wert: 796 Vektoren etwa 1,55 MiB, 50.000 etwa 97,7 MiB, 373.740 etwa 730 MiB.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/docs/plans/antigravity-20261124/FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md",
+              "source_scope": "archivierte qFHRR-Passage",
+              "local_file_lines": "Zeile 1; Abschnitt Quantisierte Hyperdimensionale Vektoren",
+              "status": "hypothesis",
+              "correction": "Die Byte-Arithmetik passt ungefähr, aber Quantisierungslayout, Alignment, Indizes, Metadaten, GPU-Puffer und tatsächliche Scanzeit sind unbelegt.",
+              "proposed_io": "vector_storage_receipt mit dtype, packed_bits, stride, metadata_bytes und measured_transfer_time.",
+              "test": "Lokaler isolierter Speicher-/Packbenchmark mit expliziter Layoutdefinition; keine Jetson-Aktion.",
+              "priority": "P2"
+            },
+            {
+              "id": "C-FORMAL-MATH-003",
+              "claim": "64K-KV=38,5 MB und 54–63 tok/s für Jet-Nemotron-2B/TensorRT Edge-LLM.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/docs/plans/antigravity-20261124/FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md",
+              "source_scope": "archivierte Jetson-/LLM-Passage",
+              "local_file_lines": "Zeile 1; Abschnitt NVIDIA Jet-Nemotron-2B",
+              "status": "unsupported",
+              "correction": "Keine Modell-, Quantisierungs-, Kontext-, Batch-, Kernel- oder Messparameter belegt; nicht als technische Zusage verwenden.",
+              "proposed_io": "benchmark_receipt mit Modellrevision, TensorRT-Version, Kontextlänge, KV-Dtype, batch, warmup und p50/p95 tok/s.",
+              "test": "Separater genehmigter Hardwarebenchmark; nicht Teil dieses Auftrags.",
+              "priority": "P2"
+            },
+            {
+              "id": "C-FORMAL-SYNC-001",
+              "claim": "Ein Writer pro Datenart, Idempotenz, Inhalts-Hash und eigener Zielcursor sind robuste Synchronisationsanforderungen; RFC 8785-Kanonisierung ist nicht selbst eine globale Ereignis-ID.",
+              "source_url": "https://www.rfc-editor.org/rfc/rfc8785",
+              "source_scope": "RFC plus lokale Architekturquelle",
+              "local_file_lines": "Forschungsquelle Zeile 1; lokale Memory-/Sync-Implementierungen separat zu prüfen",
+              "status": "verified_primary",
+              "correction": "canonical_finding_key muss aus kanonisierten Feldern plus Domain-/Schema-/Revision-Kontext gebildet werden; RFC 8785 definiert JSON-Kanonisierung, nicht automatisch Identitätssemantik.",
+              "proposed_io": "event={canonical_json, canonical_hash, event_id, source_revision, target_cursor}; one_writer_scope je Datenart.",
+              "test": "Idempotenz-Fixture für doppelte Zustellung, Reconnect und geänderte Revision.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-MEM-001",
+              "claim": "Die bestehenden Wissensrollen sind getrennt: Sophia für verifizierte Muster/Sackgassen, Cognee ECL für Ursachen/Penalties/Harness-Reparaturwissen ohne Prüfstatus, Graphnosis für Konflikt-/Stale-Adjudikation, PUMA für symbolische Vorprüfung.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/edge_memory/sophia_episodic_memory.py",
+              "source_scope": "lokale Rollen- und Memory-Architektur",
+              "local_file_lines": "Forschungsquelle Zeile 1; lokale Implementierungen edge_memory/sophia_episodic_memory.py, cognee_ecl_pipeline.py, graphnosis_engine.py, puma_symbolic_engine.py",
+              "status": "local_static",
+              "correction": "Die Rollen dürfen nicht zu einer gemeinsamen Wahrheits- oder Gate-Schreibstelle verschmolzen werden.",
+              "proposed_io": "typed_memory_record mit provenance, evidence_tier, writer_role und read_effect.",
+              "test": "Read/write contract tests auf Scratch-/In-Memory-Fixtures; Produktivdatenbanken unangetastet.",
+              "priority": "P0"
+            },
+            {
+              "id": "C-FORMAL-GRAPH-001",
+              "claim": "LadybugDB/FalkorDB/ArcadeDB-Lizenz, ARM-Support, RAM- und Latenzwerte aus der Quelle sind nicht ausreichend primär belegt.",
+              "source_url": "https://github.com/LadybugDB/ladybug; https://github.com/FalkorDB/FalkorDB; https://github.com/ArcadeData/arcadedb",
+              "source_scope": "Web-Primärquellenzugriff wurde versucht",
+              "local_file_lines": "Forschungsquelle Zeile 1; Graphvergleichstabelle",
+              "status": "unsupported",
+              "correction": "Keine zwingende Kùzu-Ersetzung und kein Zwang zu fünf Graphdatenbanken ableiten. Bestehende Kùzu-/Neo4j-Rollen bleiben geschützt, bis ein unabhängiger, lizenz- und ARM-geprüfter Vergleich vorliegt.",
+              "proposed_io": "Engine-evaluation matrix mit Lizenz, Architektur, ARM-Build, Persistenz, Recovery, Query-Set und Messreceipt.",
+              "test": "Separater reproduzierbarer Benchmark auf Kopien/isolierten Fixtures.",
+              "priority": "P2"
+            },
+            {
+              "id": "C-FORMAL-AGENT-001",
+              "claim": " /compact-Verbot, globale harte Timeouts, 5%-Dokumentregel und vollständige AgentGuard-Garantien sind keine bewiesenen technischen Garantien.",
+              "source_url": "https://github.com/SHADOWBASAR/Shadow1/blob/d561aa1/docs/plans/antigravity-20261124/FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md",
+              "source_scope": "archivierte Schwarm-/Dokumentenschutzpassage",
+              "local_file_lines": "Zeile 1; Abschnitt Schutz für Antigravity-Schwarm",
+              "status": "unsupported",
+              "correction": "Als Prozessvorschläge/Policy-Anforderungen formulieren, nicht als bereits wirksame Runtime-Garantien.",
+              "proposed_io": "Append-only ADRs, one-writer claims, pre/post document fingerprints und explizite human approval.",
+              "test": "Policy-/CI-Tests nur nach separatem Auftrag; keine Gateway-/ACL-Änderung.",
+              "priority": "P1"
+            }
+          ],
+          "conflicts_with_existing_plan": [
+            {
+              "topic": "Ausführungspfad",
+              "finding": "Die Quelle schlägt P0-P4-Implementierungs- und VM-Schritte vor, obwohl dieser Auftrag nur Recherche ist und Zero-Belobog/aktive Ausführung erhalten bleiben.",
+              "resolution": "Nicht dispatchen. Nur als spätere, getrennt zu genehmigende Forschungspakete dokumentieren."
+            },
+            {
+              "topic": "Hardware",
+              "finding": "Die Quelle spricht mehrfach von einer 128-GiB-Azure-VM; der aktuelle Partnerkontext nennt Azure 64 GiB plus lokalen PC 16 GB, GCP als lesbare Referenz und Jetson optional/archiviert.",
+              "resolution": "128 GiB nur als hypothetisches Budgetmodell markieren, nicht als vorhandene Zielressource."
+            },
+            {
+              "topic": "Graphmigration",
+              "finding": "Die Quelle nennt eine zwingende Migration weg von Kùzu und Rollen für mehrere neue Graphdatenbanken.",
+              "resolution": "Widerspruch zur Schutz- und Bestandserhaltung: keine Migration, kein Reset und kein Zwang zu fünf DBs ohne Primärbelege, isolierten Benchmark und explizite Abnahme."
+            },
+            {
+              "topic": "Ports",
+              "finding": "Die Quelle präsentiert Portmapping wie eine existierende Infrastruktur.",
+              "resolution": "Nur :9002/:9005 als lokal statisch dokumentierte Mapping-Hypothese; :9000/:9001 historisch/deaktiviert; :9090/:9101 Monitoring."
+            },
+            {
+              "topic": "Evidenz",
+              "finding": "Quelle verwendet konkrete Leistungs-, Kosten-, Listener-, RAM- und Tok/s-Werte ohne ausreichende Receipts.",
+              "resolution": "Status auf hypothesis oder unsupported setzen; E3 bleibt 0 und full_loop_accepted=false."
+            }
+          ],
+          "phased_packages": [
+            {
+              "phase": "R0",
+              "name": "Static source reconciliation",
+              "scope": "CLI-Manifest, Port-Lifecycle, reproduced_on_fork, Gate-Tri-State, nonlinear_graph_engine termination metadata, bestehende Memory-Rollen.",
+              "io": "Append-only JSON/Markdown research receipt; keine Code- oder Statusänderung.",
+              "acceptance": "Jede Aussage mit lokaler Zeile oder Primär-URL und Status."
+            },
+            {
+              "phase": "R1",
+              "name": "Evidence boundary and synchronization design",
+              "scope": "one-writer, idempotency, cursor, RFC-8785 canonicalization versus event identity, TGMS-style trust-boundary mapping.",
+              "io": "Versioniertes Schema-/ADR-Dokument, kein produktiver Writer.",
+              "acceptance": "Doppelte Zustellung erzeugt konzeptionell keine Duplikate; fehlende Evidenz bleibt NOT_CHECKED."
+            },
+            {
+              "phase": "R2",
+              "name": "Isolated arithmetic and benchmark specification",
+              "scope": "RAM-Summen, Jetson-Summe, qFHRR-Packlayout, KV-Cache- und Tok/s-Messplan, Graph-Engine-Vergleich.",
+              "io": "Rechen-Fixtures und Benchmark-Protokoll, ausschließlich isolierte Kopien.",
+              "acceptance": "Measured, declared, estimated und unsupported getrennt."
+            },
+            {
+              "phase": "R3",
+              "name": "Optional future execution gate",
+              "scope": "Nur nach separater Freigabe: aktuelle Listener, Replay, ARM-Builds und Hardwarebenchmarks.",
+              "io": "Read-only receipts; keine VM-, DB-, Gateway- oder ACL-Änderung ohne neuen Auftrag.",
+              "acceptance": "Echte Revisions-/Host-/Zeitbelege; kein erfolgreicher Status aus Konfigurationsdateien allein."
+            }
+          ],
+          "child_session_and_model_evidence": {
+            "parent_model": "shadow-foundry/model-router",
+            "child_agent": "shadow-framework-engineer",
+            "child_model": "shadow-foundry/gpt-6.2-astra",
+            "child_run_id": "a3f2a348-6e3f-4f1f-9e51-4fe42e288320",
+            "child_group_id": "C-FORMAL-RESEARCH-20261124-movy",
+            "child_status": "done",
+            "child_revision": "d561aa1fbcf47fd810623d03fa621f59e964127e",
+            "child_scope": "Ausschließlich statische Prüfung tatsächlicher Movy-CLI-Flags und Portmapping; keine Befehle aus der Forschungsquelle, Tests, Builds, VM-, DB- oder Gateway-Aktionen.",
+            "child_evidence": "Strukturierter Bericht mit 11 Claims und 2 unresolved items; direkte Parser-/Konfigurationsevidenz für CLI, --checkpoint, --deploy-at, --object-mapping, --test-ty und lokale Portzuordnungen."
+          },
+          "unresolved": [
+            {
+              "status": "unsupported",
+              "item": "Aktuelle Listener, installierte Binary-Revisionen, erfolgreicher Replay und vollständig netzfreier Movy-Betrieb wurden nicht geprüft."
+            },
+            {
+              "status": "unsupported",
+              "item": "Web-Primärquellenprüfung für LadybugDB, FalkorDB, ArcadeDB und Z3 war wegen HTTP-403 beim verfügbaren Search-Provider blockiert; es wurden keine Ersatzbehauptungen erfunden."
+            },
+            {
+              "status": "unsupported",
+              "item": "Die in der Forschungsquelle genannten arXiv-/JMLR-Methoden, Benchmarks, CVE-Aussagen, Lizenzdetails und Hardwaredaten wurden in diesem Auftrag nicht als Primärquellen bestätigt."
+            },
+            {
+              "status": "hypothesis",
+              "item": "Die 2,57x-Doppelzählung, qFHRR-Laufzeiten, <15-us-Graphpfade, <0,2-ms-Sophia, 4.938 PTBs/s, 54-63 tok/s und 38,5-MB-KV-Cache benötigen jeweils reproduzierbare Messreceipts."
+            },
+            {
+              "status": "unsupported",
+              "item": "Keine Aussage dieser Recherche hebt den aktuellen Zero-Belobog-Ausführungspfad, bestehende Writer, geschützte Graphen/DBs, E3=0 oder full_loop_accepted=false auf."
+            }
+          ]
+        }
+      }
+    },
+    "coordinator_reconciliation": [
+      "Router C-FORMAL-EVIDENCE-001 understates receipt function gap; root isolated test accepts shaped unbound receipt.",
+      "Router C-FORMAL-EVIDENCE-003 read through line801; root read through813 confirms returned truncated.",
+      "Agent verified_primary labels on local parser and arithmetic mean local_static/arithmetic, not a primary publication.",
+      "Agent blob links to d561aa1 do not bind dirty code hunks; root working-file hash is recorded.",
+      "OpenClaw search403 limited some queries; root direct primary sources and Astra direct paper access fill part of gap. CVE/DB benchmark/ARM/price claims remain open.",
+      "Current64GiB baseline, Zero-Belobog and claims preserved. No new permission requirement inferred for future already authorized scoped fixes."
+    ],
+    "runtime_verified": false,
+    "sources": [
+      "https://arxiv.org/html/2607.10265v2",
+      "https://arxiv.org/html/2606.06240v1",
+      "https://arxiv.org/html/2605.08197v1",
+      "https://www.jmlr.org/papers/v27/25-2137.html",
+      "https://www.rfc-editor.org/rfc/rfc8785.html",
+      "https://github.com/FalkorDB/FalkorDB",
+      "https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/index.html"
+    ]
   }
 }

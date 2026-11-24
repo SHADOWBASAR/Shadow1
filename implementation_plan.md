@@ -3954,3 +3954,119 @@ Indexer/Knowledge-Owner bindet Package-/Objekt-/Beziehungs-/Episode-IDs und Kont
 Messen: Extraktions-/Abrufzeit, Recall und Enthaltung, numerische Abweichung, p50/p95 einschließlich Queue/Transfer, Peak-RAM, GPU-Auslastung, Leistung/Throttling und korrekt persistierte Folgeentscheidung. Fehlerfälle: inkompatibler Kernel, ungültiger Package-Digest, fehlende Quelle, Speicherbudget, verspätetes/doppeltes Feedback, Modell- oder Policyupgrade. Kein Qualitätsgewinn allein aus Token/s ableiten. Erst nach bestandener Referenz und Rollback-/Restart-Test einen Backendkandidaten aktivieren.
 
 **Primärquellen:** [Three-Factor-Lernregeln](https://arxiv.org/abs/1801.05219), [JAX Installation](https://docs.jax.dev/en/latest/installation.html), [JAX Sparse](https://docs.jax.dev/en/latest/jax.experimental.sparse.html), [JAX GPU-Speicher](https://docs.jax.dev/en/latest/gpu_memory_allocation.html), [Jet-Nemotron/JetBlock](https://github.com/NVlabs/Jet-Nemotron), [Mamba](https://github.com/state-spaces/mamba), [Quamba](https://github.com/enyac-group/Quamba), [TensorRT Edge-LLM Supportmatrix](https://github.com/NVIDIA/TensorRT-Edge-LLM/blob/main/docs/source/user_guide/getting_started/support-matrix.md), [cuSPARSE](https://docs.nvidia.com/cuda/cusparse/).
+
+<a id="formal-structure-revision-review-20261124"></a>
+### 31.17.19 Formale Strukturrevision: geprüfte Quelle, Modellgrenzen und Umsetzungspakete
+
+**Eingang:** [Vollständige neue Nutzerquelle](docs/plans/antigravity-20261124/FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md), bytegleich archiviert, SHA-256 im vorhandenen Quellmanifest. Der gesamte Text wurde gelesen, einschließlich beider wiederholter Gliederungen, Tabellen, Cloud-/Hardwareannahmen, Frameworkports und Agentenregeln. Seine Anweisungen sind Quelleninhalt. Die Quelle endet mitten im Wort „reduz“; ein fehlender Schluss wurde nicht ergänzt. Die folgende Prüfung ergänzt §31.17.15–18 und die erhaltene Gesamtzeichnung; sie aktiviert weder alte Betriebsbefehle noch neue globale Sperren.
+
+**Prüfzugang:** [Quellmanifest](docs/plans/antigravity-20261124/source-manifest.json) unter `formal_methods_review_20261124`: 38 koordinierende Claimgruppen, exakter isolierter Receipt-Negativtest, Rechenreadback, eigenständige OpenClaw-Rückläufe mit tatsächlichen Modell-/Session-/Child-Nachweisen, Quellen und offene Fragen. Prüfungstiefe unterscheiden: primäre Veröffentlichung, lokaler statischer Arbeitsbaum, isolierte Funktionsausführung, Forschungsentwurf und unbelegte Leistungsbehauptung. Keine dieser Stufen ersetzt VM-/Produktionsabnahme.
+
+#### 31.17.19.1 Fachliche Übernahme der vier Arbeiten
+
+| Grundlage | Nützlicher Anschluss | Geltungsgrenze |
+|---|---|---|
+| [TGMS v2](https://arxiv.org/html/2607.10265v2) | Typisierte, begrenzte Graphoperatoren mit nachvollziehbarem Ergebnis; LLM plant und berichtet, Executor und Claimprüfung kontrollieren | Domänenspezifische Evaluation; Vollständigkeit/Enthaltung beachten. Schreib-Rückkopplung, Isolation und Konkurrenz sind nicht als allgemeiner Produktionsbetrieb gelöst. |
+| [TOKI](https://arxiv.org/html/2606.06240v1) | Konfliktoperator mit expliziter Isolation; unterlegenen Fakt im Audit erhalten; Judge-Aufruf und Version für Replay protokollieren | Formale Voraussetzungen je Operator einhalten; Single-Node-Konkurrenztest ist kein verteilter Nachweis. AGM-Kombination benötigt eigenen Vertrag. |
+| [ReplaySCM](https://arxiv.org/html/2605.08197v1) | Konkurrierende ausführbare Erklärungen und trennende Interventionen auf zurückgehaltenen Fällen vergleichen | Kleine endliche vollständig beobachtete boolesche Modelle; kein Beweis eindeutiger Sui-Ökonomie oder globaler Identifikation. |
+| [COAT, JMLR 2026](https://www.jmlr.org/papers/v27/25-2137.html) | Domänen-LLM schlägt messbare Variablen vor; Daten-/Kausalverfahren liefert Rückmeldung und lenkt nächste Verfeinerung | Messfehler, Unabhängigkeits-/Identifizierbarkeitsannahmen und Transfer auf Move gesondert prüfen; LLM erklärt nicht eigenmächtig Fakten für wahr. |
+
+Das eröffnet proaktive Strukturrevision: Ein Widerspruch kann eine neue Typ-/Guard-/Versions-/Zeit-Hypothese auslösen, statt ausschließlich einen bestehenden Arm abzuwerten. Zugleich bleibt jede Hypothese von beobachteter Ausführung und akzeptierter Strukturrevision unterscheidbar. Die Arbeiten sind Anschlussmuster mit Voraussetzungen, kein gemeinsamer Beweis für SHADOW.
+
+#### 31.17.19.2 Aktueller Code: vorhandene Korrekturen und verbleibende Beweislücke
+
+Arbeitsbaum an HEAD `d561aa1` geprüft, ausdrücklich mit fremden uncommitteten Änderungen:
+
+- `src/sui_audit_workflow/cartography_and_4maps.py:235` hat bereits `reproduced_on_fork=False` und eine Receipt-Bedingung. Ein erneuter Auftrag „Default erstmals entfernen“ wäre ohne Diffprüfung falsch.
+- **P0-Kandidat:** `verify_parallax_replay_receipt` ab Zeile 85 akzeptiert isoliert einen beliebigen 64-Zeichen-Digest, positiven Checkpoint und `status=VERIFIED`, ohne ein Artefakt einzulesen. Auch positiver `unpatched_profit_usd` ohne Kontrollfeld wird akzeptiert. Fehlendes Receipt und ausdrücklich fehlgeschlagene Kontrolle werden abgewiesen. Dieser Gegenbeleg betrifft genau die Funktion, nicht automatisch den gesamten Aufrufpfad oder eine laufende VM.
+- Notwendiger Anschluss: Caller/Consumer der Funktion verfolgen; Evidence-Resolver muss tatsächliche Artefaktbytes samt Digest, Run-/Target-/Checkpoint-/Toolbindung und erforderlichem Kontrollfall prüfen. Pflichtangaben fehlen -> `NOT_CHECKED`/konkreter Fehler, kein angenommenes Replay. Vertrauenswürdigkeit der Artefakterzeugung bleibt Teil des Vertrags.
+- `nonlinear_graph_engine.py:749` enthält bereits `delta_deficit` und `truncated=bool(queue)`. Aus dem alten Quellentext folgt daher nicht, dass diese Änderungen noch fehlen. Modellrichtigkeit, Grenzfälle, Caller und Deployment separat prüfen.
+- Bestehende Kommentare über zwei Solver und feste Posteriorwerte sind kein Kalibrierungsbeleg. Zwei Werkzeuge können dieselbe Modellierungsursache teilen.
+
+Der Negativtest extrahierte ausschließlich diese Funktion über Python-AST und führte vier isolierte Eingaben aus. Keine DB, kein Netzwerk, keine echte Kampagne und keine Produktivdatei wurden dabei ausgeführt/verändert. Datei-SHA und Ergebnisse stehen im Manifest. Ein Codeowner erhält erst nach Claim einen gezielten Fixauftrag samt unabhängiger Regression.
+
+#### 31.17.19.3 Gemeinsamer Zeit-, Identitäts- und Revisionsvertrag
+
+Bestehende Ereignis-/Speicherformate minimal erweitern oder explizit konvertieren:
+
+1. **Identitäten:** Chain, Package-Digest, Objekt-ID/-Version, Fachrelation, Property-ID und Dokument-ID getrennt; `decision_id`, `run_id`, `event_id` und `graph_generation` verknüpfen. Logische W1–W10-Pfade sind keine physische Workeranzahl.
+2. **Zeit:** fachliches Gültigkeitsintervall, Erfassungs-/Transaktionszeit und Versionsordnung typisieren. Wirkungsverzögerung ist eine Menge mit Einheit, kein stillschweigender dritter Transaktionszeitstempel.
+3. **Fakt und Hypothese:** Quelle, Extraktionsmethode, Status, Annahme und Evidenz separat speichern. Assert/Revoke/Correct als nachvollziehbare Ereignisse; alte Sicht muss abrufbar bleiben. Hypothesenstatus erhält keinen direkten Schreibzugriff auf technische Prüfresultate.
+4. **Revision:** `parent_generation -> proposed_change -> evidence_refs -> reviewer_verdict -> accepted_generation`. Veraltete Ablehnung bei Package-/Policy-/Schemawechsel invalidieren, Historie erhalten.
+5. **Hash:** [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785.html) ist ein Kanonisierungsverfahren für JSON, keine Definition der semantischen Finding-ID. Feldwahl, exakte Zahlenrepräsentation, Hashalgorithmus und Schemaversion explizit vereinbaren. Raw-Trace, semantische PTB-ID und Findingfamilie haben unterschiedliche Zwecke.
+6. **Replay:** kanonisch gleiche Ereignisprojektion, Byteidentität des Originalartefakts und numerische Parität sind unterschiedliche Anforderungen. DB-Dateien/WALs verschiedener Engines werden nicht ohne Weiteres bytegleich.
+
+#### 31.17.19.4 Proaktiver Regelkreis mit überprüfbaren Schnittstellen
+
+```mermaid
+flowchart LR
+    S["Versionierter Code, Zustand, Domänenwissen und Erfahrung"] --> A["Vier-Karten-Atlas: gebundene Graphgeneration"]
+    A --> N["DIIM / Leontief / SPA: numerische Hypothesen"]
+    A --> L["Domänenmodell: konkurrierende Strukturhypothesen"]
+    N --> D["Controller: zulässiger Prüfauftrag mit Budget"]
+    L --> D
+    D --> F["Passende native Movy-/Analyse-/Prover-Fähigkeit"]
+    F --> E["Artefaktresolver und fachliche Evidenzprüfung"]
+    E --> M["Persistente Episode und überprüfte Revision"]
+    M --> A
+    M --> P["Versionierte adaptive Auswahl / optional THF"]
+    P --> D
+```
+
+Das Diagramm ergänzt die Originalzeichnung. Die zwei Analysewege sind optional/asynchron; kein Modellaufruf pro PTB und keine feste serielle Alle-Framework-Kette. Abruf und numerische Projektion verwenden dieselbe gebundene Quellgeneration.
+
+**Interventionsauftrag:** Baselinezustand, Hypothese A/B, erlaubte Variation, unveränderte Bedingungen, erwartete unterscheidende Beobachtung, Budget, Abbruchgrund und zurückgehaltene Kontrollfälle. Manipulierte lokale Zustände als Experiment kennzeichnen. Ein künstlich erzeugter unerreichbarer Zustand beweist keinen real erreichbaren Defekt. EVM-Begriffe wie `revm`/`vm.store` sind nicht ohne konkrete vorhandene Move-Schnittstelle verwendbar. Ein Ergebnis kann unentscheidbar bleiben; technischer Timeout widerlegt keine Hypothese.
+
+#### 31.17.19.5 Mathematik, Repräsentation und Leistungszahlen
+
+- **Leontief/SPA:** Die unendliche Neumann-Reihe erfordert `rho(A)<1`. Bei fehlender Voraussetzung endlichen Horizont oder anderes Modell ausweisen. Pfadgewicht ist modellierte Kopplung, keine automatisch ausführbare PTB und kein gemessener Schaden. Nichtlineares Clearing und zeitliche Dynamik separat spezifizieren.
+- **Bestand/Fluss:** Inkrementelle Verluste, Bestände, erneute Weiterleitung und doppelt erreichte Knoten anhand zyklischer Gegenfälle prüfen. `truncated` und nichtkonvergente Lösung müssen bis in Atlas/Dashboard gelangen.
+- **qFHRR D=4096, 4 Bit:** 796 Vektoren = **1.5546875 MiB**, 50.000 = **97.65625 MiB**, 373.740 = **729.9609375 MiB**, jeweils reine gepackte Nutzdaten. IDs, Index, Provenienz und Laufzeitpuffer kommen hinzu.
+- Bei angegebenen **102 dezimalen GB/s** ergeben sich reine ideale Leseuntergrenzen von **15.982 µs**, **1.003922 ms** und **7.504113 ms**. Die genannten 14.9 µs/0.93 ms sind keine aus dieser Einheit folgende Messung. Vergleich, Kernelstart, Transfer, Energie und konkurrierende Speicherzugriffe fehlen.
+- GHRR kann gerichtete/ordnungsabhängige Merkmale darstellen; Kompression erhält nicht automatisch verlustfrei alle Originalbeziehungen. Exakte Digests und Reihenfolge behalten. HDC darf vor Recall-/Upgrade-Abnahme keine verbindliche Refutationsinstanz werden.
+- Quellenwerte zu Durchsatz, Recall, 80-%-Reasoningersparnis, Kontextgrenzen und DB-Latenzen bleiben extern/unbelegt, bis Datensatz, Version, Messskript und lokale Parität vorliegen. Konstanten sind nicht allein wegen Festcodierung falsch: gemessene Kopplung, Modellparameter, Typ-ID und Protokollkonstante unterscheiden.
+
+#### 31.17.19.6 Frameworkinventar, Wissensbestand und Ablationen
+
+Die vorgeschlagenen sieben Portgruppen können als **Inventaransicht** helfen: IR/Typgraph; Discovery/Typkombination; Offline-Ausführung; Trace/Minimierung; Runtime-Property; SMT/Prover; Replay/Evidenz. Sie sind keine belegten sieben vorhandenen Traits und kein Auftrag zu neuen Crates. Je Capability: Symbol/CLI, tatsächlicher Aufrufer, Eingabeschema, Ausgabe/Consumer, Commit/Tooldigest, Fehlersemantik und Ressourcenbeleg. Root-Crates, Rust-Controller, Python/MCP und native Framework-Crates getrennt zählen. Rustdoc-JSON benötigt passende Toolchain-/Flagunterstützung; symbolische Inventare erfassen nicht automatisch dynamische Python-/FFI-Aufrufe.
+
+Bestehende sieben PropertySpec-Ausgaben, 30 Defektklassen, M-/P-Modellvarianten und W-Pfade gegen den gekürzten Quellausschnitt mappen; keine Klassen, Ausgaben oder historischen Verbindungen stillschweigend überschreiben. Rank-1-Missionen sind versions-/policygebunden, keine ewige Architekturdefinition. Bestehende Taxonomie wiederverwenden, Konversionen und fehlende Zuordnungen sichtbar machen.
+
+Sophia, Cognee, Graphnosis, PUMA, Neo4j und lokale CPG-Strukturen behalten ihre fachlichen Rollen. Technische Fehler und ungeprüfte Episoden dürfen erhalten bleiben, ohne als bewiesene Sackgasse oder positiver Reward zu gelten. Kein neuer Zwang zu fünf Datenbankservern; Neo4j-/Kùzu-/Ladybug-/ArcadeDB-Vergleich folgt §31.17.17.3. Fremde Benchmarktabellen ersetzen keine Abnahme; aktuelles [FalkorDB-Repository](https://github.com/FalkorDB/FalkorDB) bestätigt Rust/GraphBLAS und nennt SSPLv1 oder AGPLv3 als Lizenzwahl, nicht automatisch einen angeschlossenen SHADOW-Scratchpad.
+
+**Aktive Ausführung bleibt Zero-Belobog.** Historische Belobog-Ergebnisse sind Vergleichsquellen; die neue Quelle autorisiert keine Reaktivierung. Aktuell zulässige Ablation: gleiche native Movy-Referenz -> plus angeschlossenes Domänen-/Gedächtniswissen -> plus Atlas/SPA -> plus abduktive Strukturrevision. Gleiche Daten, Ressourcen, Seeds/Checkpoints und Negativkontrollen; Varianten erhalten getrennte IDs. Ein später ausdrücklich beauftragter isolierter historischer Vergleich wäre ein eigenes Paket.
+
+#### 31.17.19.7 Dauerhaftigkeit, Hardware und Cloudbetrieb
+
+Quelltabelle: typische VM-Zeilen **94 GiB**, Spitzenzeilen **128 GiB**; daraus folgt keine Reserve außerhalb dieser Summe. Die aktuelle Azure-64-GiB-Basis wird nicht durch eine angenommene 128-GiB-VM ersetzt. CPU-Pinning verhindert weder OOM noch I/O-/Cachekonkurrenz. Speicherbudgets, Admission Control, Backpressure, Outbox und gemessener Spitzenbedarf bestimmen Parallelität; kein automatischer Wechsel auf H200/GB200/A4X.
+
+Jetson-Zeilen ergeben rechnerisch 5 GB, ihre Einzelbedarfe wurden hier nicht gemessen. Jet-Nemotron-KV-Größe, 54–63 Token/s und „zuverlässig OOM-frei“ sind ohne Engine-/Modell-/Kontextprofil nicht belegt. Edge bleibt eine optionale asynchrone Rolle gemäß §31.17.18. Erreichbarkeit des Kernsystems darf nicht vom Jetson abhängen.
+
+Persistente Disk-Outbox vor Bestätigung; /dev/shm und Ephemeral-NVMe sind rekonstruierbare Arbeitsbereiche. Jeder Projektionsconsumer führt idempotente Eventverarbeitung und Cursor; Neustart, doppelte Zustellung, unterbrochener Import, veraltete Generation und Reconnect testen. Timeout kennzeichnet die betroffene Fähigkeit als unavailable und blockiert ihre Erfolgsmeldung; er beendet nicht pauschal alle unabhängige Arbeit.
+
+Cloud-Funktionen getrennt bewerten: DevOps/CI für gebundene Regressionen; Codespaces/GitLab für tatsächlich eingerichtete isolierte Build-/Reviewjobs; Cloud-VM für reale Framework-/Replaytests; Search/IQ für commitgebundenen Abruf; BigQuery für historische Analysen. Preise, Firestore-Latenz, Cacheersparnis und dauerhaft verfügbare Deployments brauchen eigene Mess-/Abrechnungsgrundlage. Kontextcache ersetzt weder Index noch Ereignisgedächtnis und erzwingt keine fehlerfreie Antwort.
+
+#### 31.17.19.8 Disjunkte nächste Pakete und Abnahmetabelle
+
+| Paketvorschlag | Owner / betroffene Fläche | Konkrete Abnahme / Übergabe |
+|---|---|---|
+| R-FORMAL-EVIDENCE | Framework-/Python-Owner nach Claim; unabhängiges Evidenzreview | Receipt-Caller verfolgen; fehlende/falsche Bytes, Digest-, Checkpoint-, Target-, Versions- und Kontrollfehler ablehnen; gültiges gebundenes Artefakt akzeptieren |
+| R-FORMAL-TIME | Knowledge-Owner; vorhandene Speicher-/Ereignisadapter | Alte und korrigierte Sicht abfragen; Konflikt-/Parallelitätsfall, idempotente Zustellung, verlorenes ACK, Restart und Undo historisch nachvollziehen |
+| R-FORMAL-MATH | Mathematik-Owner; bestehender Atlas-/Leontief-Code | rho-Grenze, Zyklus, Mehrfachpfad, negative/fehlende Einheiten, endlicher Horizont, abgeschnittener und nichtkonvergenter Lauf; numerische CPU-Referenz |
+| R-FORMAL-PORTS | Indexer/Framework-Owner; bestehendes Inventar | Tatsächliche native Symbole/Flags und Reader verbinden; vorgeschlagene vs vorhandene Schnittstellen unterscheiden; Ausgabe-/Defekttaxonomie vollständig mappen |
+| R-FORMAL-REVISION | Modell-/Knowledge-Owner; isolierter Hypothesenconsumer | Mindestens zwei Erklärungen, zulässige trennende Intervention, zurückgehaltener Kontrollfall, unresolved-Fall und reviewte neue Graphgeneration |
+| R-FORMAL-RELEASE | Ein VM-/Releaseowner, CI und unabhängige Prüfung | Release-Manifest -> harmlose Referenz-ID entlang aller Stationen -> Idempotenz/Reconnect -> kontrollierter Restart/Reboot -> Frische-/Liveness-Dashboard -> gebundener Referenzvergleich |
+
+Paketnamen sind Vorschläge, keine Übernahme aktiver Claims oder Bereitstellungsfreigabe. Kleine Dependency-Gates bestimmen Reihenfolge: Artefaktvertrauen und Persistenz vor Produktivwirkung; Inventar und isolierte Mathematik parallel möglich; optionale Modell-/Hardwarepiloten nur mit vorhandenen Consumers und Budget. Bestehende abgeschlossene Arbeit wiederverwenden, nicht neu auditieren.
+
+**Schwarm-/Dokumentschutz:** Ein zuständiger Writer pro gemeinsamem Dokument und klar begrenzte aktive Codewriter, Fachreviews mit konkreten Quell- und Testbelegen. Originalzeichnungen/IDs und bestehende Kapitel erhalten; Inhaltsvergleich statt pauschaler 5-%-Längenregel. Kein neues globales /compact-Verbot, keine ungeprüfte CLI-Deny-Konfiguration, kein Beweisversprechen „Fehler nie wieder“. Lead liest kompakten Änderungs-/Blocker-/Evidenzrücklauf und passt bestehende Planung gezielt an; Fortschrittsautorität bleibt bei current_execution und dessen Writer.
+
+#### 31.17.19.9 Tatsächliche OpenClaw-Rückläufe und koordinierende Auflösung
+
+Zwei native Gateway-Läufe sind `ok/completed`: Astra-Coordinator-Sitzung `5bcb4efa-907e-4cc0-8609-fb6c24c24722` (Run `11e36d67-99fc-4f25-870b-a9c1e76e3aa9`, 12 Claimzeilen) und Model-Router-Knowledge-Sitzung `60ca8686-c168-4692-a4c7-133ca11dbb7e` (Run `2e5ac1c7-098d-4fbc-affc-4e1362aef5a1`, 21 Claimzeilen). Beide beauftragten jeweils ein eigenes Fachkind. Die Gateway-Ereignistabelle bestätigt beide `run_completed`; die tatsächlichen Session-/Run-/Modellnachweise stehen im Manifest. Ein Router-Receipt benennt den Router, nicht zwingend dessen internes Zielmodell.
+
+**Wesentliche zusätzliche Schnittstellenbefunde des Astra-Fachkindes unter dem Router-Lead:** Der gelesene Parser hat sieben Sui-Subcommands (`trace-tx`, `fuzz`, `fuzz-one`, `test`, `build-deploy`, `replay-seed`, `static-analysis`) und drei Analysis-Subcommands (`type-graph`, `call-graph`, `export-repo-info`). `--object-mapping`/`--test-ty` gehören zu `sui test`; `--deploy-at` ist Paketadressbindung. `--checkpoint` ist kein globaler Netzfreiheits-Schalter. Replay benötigt Seed/Env; Metadaten und Checkpointquelle explizit binden. Parserbeleg ist kein Beleg der installierten VM-Binary. Port-Mappings und aktive Listener ebenfalls unterscheiden; sieben fachliche Ports meinen keine sieben TCP-Ports.
+
+**Gegenprüfungen sind nicht automatisch Konsens:** Der Router-Bericht las die Kaskadenfunktion nur bis Zeile 801 und konnte `truncated` deshalb nicht bestätigen; die koordinierende Prüfung bis Zeile 813 bestätigt die Rückgabe. Sein generischer Hinweis auf Receipt-Absicherung wird durch den isolierten Gegenbeleg in §31.17.19.2 präzisiert: Die gezeigte Formprüfung selbst ist unzureichend. Als `verified_primary` markierte lokale Parser-/Summenbefunde werden hier als statischer Code beziehungsweise Rechenprüfung eingeordnet, nicht als unabhängige externe Publikation. GitHub-Bloblinks der Agenten sind bei Dirty-Hunks kein Ersatz des Arbeitsbaumhashs.
+
+Allgemeine Websuche der OpenClaw-Fachläufe war teilweise durch HTTP 403 blockiert. Astra konnte die vier Arbeiten direkt lesen; die koordinierende Recherche ergänzte direkte Primärquellen. Ungeprüfte CVE-/Benchmark-/ARM-/Cloudkostenbehauptungen bleiben offen. Die Nachrechnung bestätigte Speicherzahlen; GHRR-Matrixspeicher darf nicht mit qFHRR-Packing gleichgesetzt werden. Aufgezeichnete Usage unterscheidet Input/Output/Cache und kumulierte Mehrturnsumme; gemeldete Kosten `0` sind kein verifizierter Rechnungsbetrag. Kein erneuter Vollmaster- oder Chatimport war Teil dieses Auftrags.
