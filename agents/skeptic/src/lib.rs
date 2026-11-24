@@ -76,9 +76,9 @@ impl SkepticAgent {
             rejection_reasons.push("GATE_B_FAIL: witnesses must come from distinct tool families".into());
         }
 
-        // Bayesian Gate B calculation
+        // Bayesian Gate B calculation (fail-closed on NaN / non-finite inputs)
         let posterior = self.calculate_bayesian_posterior(ev.confidence_1, ev.confidence_2);
-        if posterior < self.gate_b_threshold {
+        if !posterior.is_finite() || posterior < self.gate_b_threshold {
             rejection_reasons.push(format!(
                 "GATE_B_FAIL: posterior {posterior:.4} below required threshold {:.4}",
                 self.gate_b_threshold
@@ -90,8 +90,8 @@ impl SkepticAgent {
             rejection_reasons.push("GATE_D_FAIL: infinite loop or cyclic trace detected".into());
         }
 
-        // Gate C: Net extraction check
-        if ev.net_extraction_usd <= self.gate_c_min_extraction_usd {
+        // Gate C: Net extraction check (fail-closed on NaN / non-finite extraction)
+        if !ev.net_extraction_usd.is_finite() || ev.net_extraction_usd <= self.gate_c_min_extraction_usd {
             rejection_reasons.push(format!(
                 "GATE_C_FAIL: net extraction ${:.2} <= min threshold ${:.2}",
                 ev.net_extraction_usd, self.gate_c_min_extraction_usd

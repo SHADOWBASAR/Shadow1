@@ -114,7 +114,7 @@ def solve(components, coefficients):
         for j in range(column, size + 1):
             augmented[column][j] /= divisor
         for row in range(size):
-            if row != column and augmented[row][column] != 0.0:
+            if row != column and abs(augmented[row][column]) > 1e-18:
                 factor = augmented[row][column]
                 for j in range(column, size + 1):
                     augmented[row][j] -= factor * augmented[column][j]

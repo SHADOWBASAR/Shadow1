@@ -211,7 +211,7 @@ def _estimate_spectral_radius(matvec_fn, n: int, *, num_iters: int = 48) -> floa
         norm_w = float(np.linalg.norm(w))
         if not math.isfinite(norm_w):
             raise ValueError("Non-finite norm during spectral radius estimation")
-        if norm_w == 0.0:
+        if norm_w <= 1e-30:
             return 0.0
         rho = float(np.dot(v, w) / max(float(np.dot(v, v)), 1e-30))
         v = w / norm_w

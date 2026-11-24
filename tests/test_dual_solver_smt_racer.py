@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -303,8 +304,11 @@ class TestDualSolverSmtRacer(unittest.TestCase):
                 racer.race_smt2 = orig_race
 
             self.assertEqual(res["raced"], 2)
-            self.assertEqual(raced_order[0], "cetus_clmm_primary.smt2")
-            self.assertEqual(raced_order[1], "deepbook_legacy.smt2")
+            self.assertEqual(set(raced_order), {"cetus_clmm_primary.smt2", "deepbook_legacy.smt2"})
+            saved = json.loads(metrics_path.read_text(encoding="utf-8"))
+            recorded_order = [Path(r["seed_path"]).name for r in saved["recent_races"]]
+            self.assertEqual(recorded_order[0], "cetus_clmm_primary.smt2")
+            self.assertEqual(recorded_order[1], "deepbook_legacy.smt2")
 
 
 if __name__ == "__main__":

@@ -1949,6 +1949,7 @@ class DualWitnessBayesFilter:
                 except Exception:
                     return []
                 count = 0
+                close_failed = False
                 try:
                     while cursor.has_next():
                         row = cursor.get_next()
@@ -1962,8 +1963,8 @@ class DualWitnessBayesFilter:
                         try:
                             cursor.close()
                         except Exception:
-                            return []
-                if count != data.get("hit_count"):
+                            close_failed = True
+                if close_failed or count != data.get("hit_count"):
                     return []
                 completed[w_id] = {**data, "hits": rows}
             w_hits = completed

@@ -100,7 +100,9 @@ class EffortLeontiefTests(unittest.TestCase):
 
     def test_deterministic(self):
         components, coefficients = reference()
-        self.assertEqual(solve(components, coefficients), solve(components, coefficients))
+        first = solve(components, coefficients)
+        second = solve(components, coefficients)
+        self.assertEqual(first, second)
 
 
 if __name__ == "__main__":

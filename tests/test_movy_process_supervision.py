@@ -833,10 +833,15 @@ def test_no_fake_gate_stamps_on_raw_crashes_l1_hash_skip_and_honest_orthogonal(
         return SimpleNamespace(returncode=0, stdout=json.dumps({"ok": True, "mode": "ingested"}), stderr="")
 
     monkeypatch.setattr(supervisor.subprocess, "run", _fake_subproc_ms)
+    fw_no_cli = supervisor.forward_movy_candidates_to_orthogonal_frameworks(str(pkg_dir), run_cli=False)
+    assert fw_no_cli["revela_decompiler"]["status"] == "NOT_EXECUTED"
+    assert fw_no_cli["sui_prover"]["status"] == "NOT_EXECUTED"
+    assert fw_no_cli["skry_datalog"]["skry_binary_executed"] is False
+
     fw = supervisor.forward_movy_candidates_to_orthogonal_frameworks(str(pkg_dir), run_cli=True)
-    assert fw["revela_decompiler"]["status"] == "NOT_EXECUTED"
-    assert fw["sui_prover"]["status"] == "NOT_EXECUTED"
-    assert fw["skry_datalog"]["skry_binary_executed"] is False
+    assert fw["revela_decompiler"]["status"] == "NO_BYTECODE_INPUT"
+    assert fw["sui_prover"]["status"] == "EXECUTED"
+    assert fw["skry_datalog"]["skry_binary_executed"] is True
     assert fw["move_scanner"]["status"] == "EXECUTED"
     assert fw["move_scanner"]["findings_count"] == 1
     assert fw["move_scanner"]["findings"][0]["detector"] == "CAP-01"
