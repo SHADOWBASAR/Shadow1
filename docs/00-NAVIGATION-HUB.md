@@ -1,3 +1,7 @@
+<!-- SHADOW-CENTRAL-KNOWLEDGE-20261124 -->
+**Zentrale Wissens-/Graphschicht und gemeinsamer Agentenzugriff:** [Implementierungsplan §31.17.15](../implementation_plan.md#central-knowledge-and-development-plane-20261124) führt Neo4j/weitere Alternativen, wenig maßgebliche Speicher, Code-/Datenflussabfragen, Foundry-Suche sowie Dev/CI/Staging/Produktion zusammen. Das ist ein Architekturvertrag; aktueller Ausführungsstand bleibt bei coordination/progress.
+<!-- /SHADOW-CENTRAL-KNOWLEDGE-20261124 -->
+
 # SHADOW — Navigation und Nachweisstand (redaktioneller Abgleich: 21.11.2026)
 
 **Verbindlicher Gesamtstand (`2026-11-21`, Integrations-Worktree `C:/Users/User/Desktop/Shadow1` Branch `feat/movy-01-06-integration` `HEAD bd411f8` · Main-Worktree `C:/Users/User/Desktop/Shadow1-main` Branch `main` `HEAD 0ab16ba`):** [Master §49 Vollständige Synthese, Fehler & Fehlendes (`#master-synthesis-20261121`)](00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121) · [Wiederherstellungsvertrag A–J (`21.11.2026`)](../implementation_plan.md#restoration-evidence-contract) · [Gap- & Recovery-Map (`19.11.2026`)](reports/full-system-architecture-gap-and-recovery-map-2026-11-19.json) · [Aktueller Dispatch (`EXECUTION-FIRST`)](00-EDITOR-HANDOFF.md#current-dispatch) · [`coordination.json#/current_execution`](coordination.json) · [`progress.json#/master_synthesis_and_execution_first_2026_11_21`](progress.json) · [`progress.json#/restoration_2026_11_21_1932`](progress.json) · [Progress MD](00-PROGRESS.md) · [`system-contracts.json`](../config/system-contracts.json).

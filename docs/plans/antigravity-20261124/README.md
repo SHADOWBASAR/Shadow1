@@ -47,3 +47,8 @@ Die [Original-PDF mit Hauptzeichnung](hauptplan%20zeichung.pdf) umfasst 22 Seite
 Die [heutige Forschungsdatei mit zwei Teilen](Phasenverschobene%20Multi-Graphen-Kog.md) umfasst 919 Zeilen und beschreibt mehr als das Dokumentationsmodell aus PKG-28C: Multilayer-DIIM, nichtlineare/zeitversetzte Wirkungen, temporale Hypergraphen, HDC, MAGMA und T0–T3-Steuerung. Ihre Szenariozahlen sind keine Produktionsbenchmarks. Teilweise fehlen im Markdown exportierte Formeln; keine Lücken durch erfundene Gleichungen ersetzen. THF ist mehrdeutig: Hypergraph-Features im Plan gegenüber Three-Factor Hebbian Learning in der Forschung.
 
 [Implementierungsplan §31.17.11–§31.17.14](../../../implementation_plan.md#proactive-architecture-and-diagram-preservation-20261124) hält die proaktive Steuerung, Gerätezuordnung und verlustfreie Planfortschreibung ausdrücklich fest. Der Originalplan mit seinen vier Mermaid-Zeichnungen wird nicht gekürzt; neue Diagramme sind als Zielentwurf gekennzeichnet.
+
+
+## 5. Zentrale Graph-/Agentenschicht und vollständiger Quellenvergleich
+
+[Implementierungsplan §31.17.15–16](../../../implementation_plan.md#central-knowledge-and-development-plane-20261124) ergänzt zentrale Speicherzuständigkeit, Neo4j und weitere Vergleichsoptionen, gemeinsame Code-/Datenflussabfragen, automatische Indexpflege und getrennte Entwicklungs-/Betriebsumgebungen. Der vollständige Textvergleich der vier Nutzerquellen samt Hash-/Usage-Nachweisen und der lesende Azure-Readback stehen im [bestehenden Manifest](source-manifest.json) unter `complete_source_comparison_20261124` und `cloud_readback_20261124`. Kein zusätzlicher aktueller Dispatch.

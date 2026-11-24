@@ -3682,7 +3682,7 @@ Der Modellpfad darf daher mehr leisten als Ranking, benötigt aber für jeden au
 
 ### 31.17.12 Phasen, Graph-Erweiterungen und Compute konkret abgrenzen
 
-Die vier kognitiven Phasen und die technischen Zeitskalen sind **verschiedene Achsen**. `Cognitiv 1 -> Cognitiv 2 -> Exec -> Cognitiv 3` beschreibt die fachliche Schleife. `T0..T3` beschreibt, wie häufig Komponenten rechnen. Kein späterer Plan darf diese Begriffe stillschweigend ineinander umbenennen.
+Die kognitiven Verantwortungen und technischen Zeitskalen sind **verschiedene Achsen**. `Cognitiv 1 -> Cognitiv 2 -> Exec -> Cognitiv 3` ist eine mögliche erklärende Ansicht, keine Pflichtarchitektur oder zusätzliche KI-Aufrufkette (Master §48.9/§48.11). Erkenntnis, Ausführung und Vertrauen bleiben adaptiv verbunden. `T0..T3` beschreibt die Aktualisierungs-/Rechenfrequenz, nicht feste aufeinanderfolgende Pflichtphasen.
 
 | Zeitskala | Aufgaben | Datenaustausch und Schutz |
 |---|---|---|
@@ -3724,3 +3724,131 @@ Die Schwarm-UI ist eine Sicht auf Arbeit, nicht der alleinige Projektzustand. Mi
 6. **Ergebnis:** Paket-Owner meldet implementiert/getestet/auf Zielhost ausgeführt jeweils getrennt. Hauptagent aktualisiert den vorhandenen Status erst nach unabhängiger Prüfung. Kein weiteres privates Hauptdokument; Quelle -> Planabschnitt -> Claim -> Code -> Test -> Lauf -> Artefakt bleibt direkt verfolgbar.
 
 Primärquellen zur zusätzlichen Gegenprüfung: [Kùzu-Repository, archiviert](https://github.com/kuzudb/kuzu), [LadybugDB](https://github.com/LadybugDB/ladybug), [MAGMA](https://arxiv.org/abs/2601.03236), [ConformalHDC](https://arxiv.org/abs/2602.21446). Deren Eigenschaften/Forschungsergebnisse sind kein Benchmark auf dem SHADOW-Bestand. ArcadeDBs PostgreSQL-Plugin spricht einen Teil des Wire-Protokolls und die eigene SQL-Semantik; Treiberkompatibilität ist keine vollständige PostgreSQL-Kompatibilität.
+
+
+<a id="central-knowledge-and-development-plane-20261124"></a>
+### 31.17.15 Zentrale Wissens- und Entwicklungsschicht: wenige Dienste, ein verbindlicher Abfragevertrag
+
+**Nutzerpräzisierung vom 24.11.2026:** Ziel ist eine mächtigere zentrale Wissens-/Graphschicht mit wenigen physischen Speichern, nicht eine Sammlung zusätzlicher Graphserver. Mehrere fachliche Karten, Zeitachsen, Wissensklassen und Erinnerungsmechanismen dürfen denselben maßgeblichen Speicher verwenden. Betrieb, Entwicklung und Forschung bleiben dennoch logisch und in ihren Schreibrechten getrennt. Die Zentralisierung darf den Restore und die unveränderten Ursprungsbestände nicht vorwegnehmen.
+
+**Vorrang der älteren fachlichen Korrektur:** Master §48.9/§48.11 und §48.13 unterscheiden Erkenntnis, Ausführung und Vertrauen. Die vier Cognitive-Namen in §31.17.11/12 sind eine mögliche erklärende Ansicht, keine Pflichtpipeline und keine zusätzlichen KI-Aufrufe. Ebenso ist die Frameworktabelle eine Prüfreihenfolge für die Integration, keine serielle Pflichtkette pro Mission. Der Controller wählt tatsächlich geeignete Werkzeuge nach Eingabe, Ziel, Verfügbarkeit und Budget. Ein Schemawechsel darf diese adaptive Eigenschaft nicht abschaffen.
+
+#### A. Ziel mit möglichst wenigen maßgeblichen Zustandsorten
+
+1. **Ein maßgeblicher Graph-/Wissensdienst:** Fachentitäten, Beziehungen/Hyperkanten, Episodenreferenzen, Properties, Taxonomie, Versionsgültigkeit und Provenienz. Hier wird ein Produkt ausgewählt. Neo4j, ArcadeDB und TypeDB werden zunächst als Alternativen verglichen, nicht gemeinsam zu drei neuen Pflichtdiensten erklärt.
+2. **Dauerhafte Artefaktablage:** unveränderliche native Ergebnisse, Quellen-/Bytecodesnapshots, Logs und Restorestände nach Digest. Große Blobs gehören nicht automatisch als Graphproperties in den Heap. Ein Speicherort mit Lifecycle und Backup genügt; Cloudreplikate sind ausdrücklich Replikate.
+3. **Eine vorrangige Agenten-Suchprojektion:** vorhandene Azure-Suche/Foundry IQ oder ein begründet gewählter anderer Dienst. Sie referenziert dieselben Versionen und liefert Quellen. Cosmos- oder Vertex-Vektorsuche nur zusätzlich, wenn eine andere konkrete Abfrage oder Verfügbarkeit den Doppelbetrieb rechtfertigt.
+4. **Rekonstruierbare lokale Projektionen:** CSR/Arrow/HDC/Worker-Caches bleiben beschränkte Ableitungen mit generation_id. Sie sind keine weiteren unabhängig lernenden Wahrheitsquellen. Bestehende SQLite-/Kùzu-/Neo4j-Bestände bleiben bis zu konsistenter Migration und Restore erhalten.
+
+Sophia, Cognee, Graphnosis und PUMA behalten ihre fachliche Rolle. Nach erfolgreicher Migration können ihre öffentlichen Erfahrungs-/Provenienzdaten in einem gemeinsamen Modell liegen; daraus folgt nicht, dass ihre derzeitigen Dateiformate ohne Konversion entfallen. Private Agentennotizen sind von gemeinsamen Projektfakten getrennt.
+
+#### B. Vollständigerer Vergleich der zentralen Graphalternativen
+
+| Alternative | Relevanz für SHADOW | Vor Promotion zu prüfen |
+|---|---|---|
+| **Neo4j + passende GDS-/Vektor-Funktionen** | Vorhandene Graphhistorie und Cypher-Anbindung; Traversierung, Graphalgorithmen und vektorbasierte Suche in einem Ökosystem | Verwendbare Edition/Lizenz, RAM der GDS-Projektion zusätzlich zum Store, Transaktions-/Zeitmodell, exakte U256-Repräsentation und Wiederherstellung |
+| **ArcadeDB** | Graph/Dokument/Vektor/Zeitreihe und verschiedene Protokolle können Dienste konsolidieren | Tatsächlich benötigte Abfragen, JVM/Off-Heap, exakte Zahlen über jeden Treiber, SQL-Dialekt statt pauschaler PostgreSQL-Kompatibilität |
+| **TypeDB** | Stark typisierte mehrstellige Beziehungen mit Rollen eignen sich für Property-, Provenienz- und Domänenmodelle | TypeQL-/Schemaumstellung, analytische/sparse Exporte, Zeitreihen und benötigte Suche; kein Drop-in für vorhandene Cypherpfade |
+| **SurrealDB** | Record-, Relations- und Vektormodelle in einem System als Konsolidierungskandidat | Relation vs. Record-Link, gewählter Storage-/Betriebsmodus, Transaktionen, Restore und sämtliche Callsite-Konversionen |
+| **FalkorDB** | Sparse-Matrix-Graphspeicher, Cypher und kombinierbare Suchindizes | Tatsächliche Query-/RAM-/Persistenzcharakteristik auf dem SHADOW-Korpus; nicht allein aufgrund eines GraphBLAS-Labels auswählen |
+| **HelixDB** | Rust-basierter Graph-/Vektor-/Volltextansatz als Vergleich | Query-/SDK-Vertrag, Migration, Betrieb und Erfüllung des gesamten Fachschemas; Rust-Herkunft allein beweist keine Eignung |
+| **LadybugDB / gepinntes Kùzu** | Eingebettete Vergleichsbasis bzw. möglicher Migrationspfad für vorhandene Leser | Wartung, Dateikompatibilität, Writerkoordination, paritätische Abfragen und Wiederaufnahme |
+
+**Empfohlene Reihenfolge, noch keine Produktentscheidung:** Erst den vorhandenen Neo4j-/Kùzu-Datenstand und erforderlichen Query-Mix als Referenz einfrieren. Neo4j und ArcadeDB sind naheliegende erste Vergleichskandidaten; TypeDB zusätzlich nur bei konkret erforderlicher Rollen-/n-ärer Schemafunktion, die sonst teuer oder fehleranfällig ist. Weitere Produkte gelangen über eine belegte Fähigkeitslücke in den Test. Kein großes kartesisches Experiment aus allen Datenbanken, Modellen, Clouds und GPUs. Korrektheit/Restore sind Ausschlusskriterien; verbleibende Kandidaten nach End-to-End-Latenz, Gesamt-RAM, Migrationsaufwand und Betriebskosten vergleichen.
+
+**Hyperdimensional ist kein Produktprädikat:** Ein hochdimensionaler Ähnlichkeitsraum, eine n-äre Hypergraphrelation, ein heterogener CPG und ein temporaler Graph sind verschiedene Modelle. Vektor-/HDC-Distanzen ersetzen weder exakte Beziehungen noch Kausalitätsprüfung. Mehrdimensionale Daten brauchen typisierte Achsen und eine dokumentierte Projektion, keinen automatisch zusätzlichen Server.
+
+#### C. Gemeinsame Abfragen für Codex, Antigravity, Cursor und OpenClaw
+
+Alle Editoren benutzen denselben Projekt-/Commit-/Umgebungsvertrag. Die folgende kleine Tooloberfläche ist **Entwurf, nicht bereits installierte MCP-Fähigkeit**. Vorhandene MCP-/OpenClaw-/Workflow-Schnittstellen erweitern oder über eine dünne Fassade verbinden, kein zweites vollständiges Orchestrierungssystem bauen.
+
+| Logische Abfrage | Antwortinhalt und tatsächliche Quelle |
+|---|---|
+| `project_state(revision, environment)` | Aktueller Dispatch, Claims, Worktree und Release-/Runtimebelege; aus vorhandener Koordination und belegten Deployments |
+| `component_contract(component_id, revision)` | Fähigkeiten, Ein-/Ausgabetypen, benötigte Daten, Caller/Consumer, Fehler, Tests und Owner |
+| `callers(symbol_id, revision)` / `callees(...)` | Deterministisch ermittelte Kanten; syntaktische, aufgelöste und beobachtete Kanten separat markiert |
+| `dataflow(component_id, generation_id)` | Quelle -> Caller -> Input -> Verarbeitung -> Output -> Writer -> Reader -> Folgewirkung, inklusive Typen und Ports |
+| `impact(changed_ids, revision)` | Betroffene Consumers, Schemas, Tests, Dokumentabschnitte und Deployments mit Unsicherheitsmarkern |
+| `evidence(run_id, environment)` | Werkzeug-/Input-/Binaryversion, Status, native Artefakte, Ressourcen und unabhängige Abnahme |
+| `source_search(query, revision, max_output_tokens)` | Kleine zitierte Abschnitte mit Fachkapitel, Dateidigest und Gültigkeit; Vektor/Hybrid nur als Retriever |
+
+Abfragen liefern immer `revision`, `worktree_id`, `dirty_digest` falls relevant, `generation_id`, `observed_at`, `source_refs`, `status`, `stale` und `known_unknowns`. Ein unbekannter Aufrufer ist nicht automatisch unbenutzt. Rust-Makros, Features, Traits/dynamischer Dispatch, Python-Imports, Plugins und subprocess-Aufrufe benötigen Auflösung oder Laufzeittraces. Indexfehler können nicht durch eine selbstsichere LLM-Zusammenfassung behoben werden.
+
+**Aktueller Indexbefund:** `WORKTREE_AST_AND_WIRING_INDEX.json` enthält 3.802 Symbolzeilen, aber nur 55 explizite Call-Edges, 20 Datenflusszeilen und 13 Blast-Radius-Zeilen. Diese Größen belegen ein nützliches Register, keinen vollständigen projektweiten Callgraph. Die bestehenden vier Tabellen weiterführen. Statische Ergebnisse als syntaktisch/aufgelöst kennzeichnen; beobachtete Aufrufketten mit Run-ID ergänzen. Gemeinsame Symbol-IDs verbinden Rust, Python, CLI und Frameworks.
+
+Plugins kapseln Editoranbindung und benötigte Tools; Skills beschreiben die passende Verwendung. Große Architekturtexte werden nicht automatisch in jede Sitzung injiziert. Ein kurzer Projekteinstieg routet auf Auftrag -> Capability -> relevante Quelle/Test -> Artefakt. Hauptagenten halten die Gesamtsicht, Spezialisten erhalten nur den betroffenen Ausschnitt und berichten strukturiert zurück. Kein eingebauter MCP erzeugt allein korrektes Projektwissen.
+
+#### D. Vorhandene Cloudsuche nutzen und mit Codebelegen verbinden
+
+**Lesender Live-Readback am 24.11.2026:** Azure Search `shadow-memory-search`, RG `shadow`, SKU `free`, Status `running`; Index `shadow-plan`: 975 Dokumenteinträge, 23.769.124 Bytes Store, 20.012.776 Bytes Vektorindex. Eine tatsächliche Suchanfrage `Leontief` ergab 48 Treffer, darunter die Komponentenkarte und PKG-28C-Übergabe. Geprüfte Feldnamen: `id`, `chunkId`, `title`, `source`, `content`, `contentHash`, `contentVector`. Cosmos-Konto `shadow-memory-cosmos` ist über ARM sichtbar. Das ist kein Nachweis einer aktuellen Foundry-IQ-Knowledge-Base, Cosmos-Containerabfrage oder Indexfrische für alle neuen Commits.
+
+Der bestehende Index kann erweitert werden, braucht aber explizite Versions-/Umgebungsfelder und strukturierte Codeinformationen. Ein Treffer aus einem UNIT_TEST-Dokument ist kein Produktionsbeleg. Foundry IQ kann einen gemeinsamen API-/MCP-Einstieg zur Wissensbasis liefern; es führt nicht automatisch Rust-/Python-Tests aus. Die technische Verfügbarkeit von Service/Region/SKU/Identität und bestehenden Verbindungen ist vor Einrichtung zu prüfen. Der kostenlose Such-SKU und ein kostenloser Retrieval-Plan sind verschiedene Dinge; kein automatisches kostenpflichtiges Upgrade aus diesem Dokument.
+
+Cosmos DB besitzt integrierte Vektorsuche; Vertex/RAG bietet alternative Retrieval-/Embeddingpfade. Beide können dieselbe gehashte Projektion abfragen, dürfen aber nicht unabhängig neue Projektwahrheiten erzeugen. Für Git-Quellen ist ein kontrollierter Export/Collector erforderlich, soweit kein konkret geprüfter nativer Connector existiert. Keine Behauptung, Foundry IQ indexiere ohne Setup automatisch Git, Aufrufgraph, alle Wiki-Inhalte und laufende VM-Prozesse.
+
+#### E. Automatische Aktualisierung und sichtbare Trennung der Umgebungen
+
+```mermaid
+flowchart LR
+  C["Commit oder definierter lokaler Dirty-Stand"] --> I["Bestehender AST-/Wiring-Indexer; stabile IDs und Schemas"]
+  I --> Q["Gezielte Konsistenz-, Link- und Consumer-Tests"]
+  Q --> M["Versioniertes Manifest: Code, Dokumente, Daten und Fähigkeiten"]
+  M --> S["Abgeleitete Cloudsuche / Wiki; Indexfrische sichtbar"]
+  S --> A["Gemeinsame MCP-Abfragen für alle Editoren"]
+  M --> B["Ein Releasebuild und revisionsgebundene Tests"]
+  B --> T["Isoliertes Staging auf separatem Datenstand"]
+  T --> P["Produktivpromotion derselben Artefakte und Readback"]
+  P --> E["Telemetrie und tatsächliche Aufrufbelege"]
+  E --> I
+```
+
+| Ebene | Zweck / Isolation | Sichtbarer Nachweis |
+|---|---|---|
+| Lokaler Dev-/Codespaces-Worktree | Disjunkte Codeänderung; eigene venv/Container-/Targetpfade; kein Produktiv-DB-Mount | Branch, HEAD, Dirty-Digest, Claim und Toolchain |
+| GitHub-/AzDO-CI | Gepinnte Unit-/Vertrags-/Kombinationstests, Indexdiff und Artefaktbau | Commit, Runner, Befehle, Exit, Tests/Skips, Artefaktdigest |
+| VM-Staging | Native Frameworks und Konversion auf isolierter DB-/Checkpointkopie | Host/Release, echte Prozesse, Roundtrip, Fehler-/Ressourcenmessung |
+| Produktion | Ein benannter aktiver Release und ein maßgeblicher Writer je Faktenklasse | Deploy-ID, Binaries/Datenversion, Readiness, Rollback und dauerhafte Ergebnisse |
+| Wiki/Foundry-Suche/Swarm-UI | Gemeinsame Abfrage- und Arbeitsübersicht über denselben Stand | Indexgeneration und Alter, Board-/Claim-ID, belegter Status; keine Parallelwahrheit |
+
+Trigger sind Git-/CI-Ereignisse oder ausdrücklich ausgelöste lokale Indexläufe. Nicht jede Tastenänderung wird in die gemeinsame Cloud projiziert. Dokumente möglichst aus denselben Verträgen erzeugen; von Hand gepflegte Architekturentscheidungen bleiben reviewbar. Neue Source-/Interfaceversion invalidiert abhängige Caches und Suchchunks. Unveränderte Inhalte nicht neu einbetten. Löschungen mit Tombstone/Versionsbindung behandeln; historische Evidenz nicht löschen.
+
+CI prüft nicht jede theoretische Kombination durch Vollbau. Zuerst benötigte Capabilitypfade und negative Fälle abdecken, dann reale Interaktionen paarweise und ausgewählte gekoppelte Referenzszenarien, danach native Staging-/Dauer-/Restoretests. Einheitliches Testschema über Plattformen; keine identischen unkoordinierten Vollbuilds in GitLab, GitHub und DevOps. Den nächsten Fehler korrigiert ein benannter Paketowner; Cloudsuche/LLM liefert Kontext, keine selbstbestätigte Reparaturfreigabe.
+
+#### F. Geordnete Umsetzung auf den bestehenden Paketen
+
+1. **Quellen-/Entscheidungssynthese:** aktuelle Originale, Diagramme, Gültigkeit und Modell-/Begriffskollisionen abgleichen. Vollständige Textbereitstellung von einer gezielten Abschnittsprüfung und einem Runtime-Nachweis unterscheiden.
+2. **Gemeinsamer Abfragevertrag:** bestehende Index-/Ledger-/MCP-Pfade und Cloudindex vermessen; die fehlenden Revisionsfelder und aufgelösten Aufrufbelege ergänzen. Kein neuer Speicher als Voraussetzung dafür.
+3. **Zentraler Graphvergleich:** identisches Fachschema und Korpus auf isolierten Kandidaten. Temporale, n-äre, exakte numerische und Property-/Erfahrungspfade gemeinsam testen; einen Zielkandidaten wählen.
+4. **Konversion und Wiederaufnahme:** maßgebliche Fakten aus bisherigen Beständen mit Provenienz, Konfliktregeln und Restoreprobe importieren; erst danach doppelte Writer/Dienste kontrolliert ablösen.
+5. **Frameworkintegration und Proaktivität:** vorhandene Rust-/Python-/Movy-/Prover-/Scanner-Capabilities nach ihrem konkreten Vertrag anbinden; Modell-/Memorywirkung anhand derselben Run-ID bis zur Folgeentscheidung zeigen. Adaptive Auswahl erhalten.
+6. **Release und kontinuierliche Sicht:** CI -> isoliertes Staging -> dieselbe geprüfte Produktion -> indexierte Ergebnisse. Alle Editoren fragen die gleiche Revision ab; aktuelle Produktion ist getrennt vom Entwicklungsbranch sichtbar.
+
+Quellen der Service-/Produktgegenprobe: [Neo4j GDS](https://neo4j.com/docs/graph-data-science/current/introduction/), [Neo4j MCP](https://neo4j.com/docs/mcp/current/), [TypeDB Rollenmodell](https://typedb.com/docs/core-concepts/typeql/entities-relations-attributes/), [SurrealDB Datenmodell](https://surrealdb.com/docs/learn/data-models/architecture), [FalkorDB](https://docs.falkordb.com/), [HelixDB](https://github.com/HelixDB/helix-db), [Foundry IQ API/MCP](https://learn.microsoft.com/en-us/azure/search/agentic-retrieval-how-to-retrieve), [Foundry IQ Quellen](https://learn.microsoft.com/en-us/azure/ai-foundry/agents/concepts/foundry-iq-faq), [Cosmos-Vektorsuche](https://learn.microsoft.com/en-us/azure/cosmos-db/vector-search), [Google RAG](https://cloud.google.com/vertex-ai/generative-ai/docs/rag-engine/rag-overview), [Codespaces](https://docs.github.com/en/codespaces/overview), [Azure-DevOps-Umgebungen](https://learn.microsoft.com/en-us/azure/devops/pipelines/process/environments). Eigenschaften dieser Dienste sind keine Messung ihrer Leistung auf SHADOW.
+
+
+### 31.17.16 Volltext-Gegenprüfung der vier Quellen und verbindliche Modell-/Begriffszuordnung
+
+Die vollständigen Texte wurden einmal für die akzeptierte Gegenprüfung gemeinsam bereitgestellt: Master L1–4613, heutige Forschungsdatei L1–919, Desktop-Hauptplan L1–160 und Forschungsanalyse L1–54. Lokale SHA-256, Zeilenzahlen, tatsächlicher Modellname, Finish-Status und vollständiger strukturierter Rücklauf stehen unter `source-manifest.json#/complete_source_comparison_20261124`. Rücklauf `gpt-6.2-astra-2026-11-17`, `finish_reason=stop`. Die bereitgestellte Masterfassung war ein lokaler Dirty-Snapshot vor dem neuen Eingangshinweis, keine Zusage, dass alle Partnerhunks bereits auf GitHub liegen. Aussagen des Rücklaufs bleiben Quelleninterpretation; Code, Dienste und Benchmarks wurden damit nicht ausgeführt.
+
+| Fachbestand | Für den Umbau zu bewahrender Umfang | Fundstelle im geprüften Master |
+|---|---|---|
+| Karten/Graphen/Wissen | Vier Karten, getrennte Protokoll-/Ausführungsansichten, sechs Kartografieschichten, fünf Wissensklassen und vier Gedächtnismechanismen; keine Gleichsetzung mit Dienstanzahl | §3.2, §25.3, §25.8, §48.5 |
+| Domänentaxonomien | 30 Defektklassen A1–F5, Berührungskanäle, kausale Rollen/Relationen, getrennte Sui-Kategorien, Wissensdomänen, Invariantenfamilien und Ereignistrigger | L411–419, L694–753, L1593–1602, L3868–3873 |
+| Exakte Arithmetik | P1–P8 mit getrennt benannten P9/P10-Erweiterungen, U256/Q64.64 und Rundungs-/Akkumulationsgrenzen | §49.14.2, L4347–4357 |
+| Zeitliche Metriken | M1–M10 über W1–W5 als Metrik-/Zeitfensternamensraum; strukturelle Kùzu-Abfragen W1–W11 separat | §49.14.2, L4347–4357 |
+| Auswahl-/Qualitätsmodelle | Verschiedene Banditrollen, MAP-Elites/Pareto, bedingte Pipelinewahrscheinlichkeiten und Qualitätsscores; weder neues DIIM noch HDC ersetzt all dies stillschweigend | §25.9, §49.6 |
+| Markov, Verfügbarkeit, Ertragsmodelle | Absorbierende Zustände/Übergänge und Retry-Annahmen getrennt; Verfügbarkeit und Poisson-Ertrag sind Modellfamilien mit eigener Einheit und Kalibrierung | §24, §49.6.4 |
+| Proaktive Erweiterung | Sparse-Leontief/Adjoint getrennt von gekapptem zeitverzögertem Multilayer-DIIM/Clearing; Atlas, Hypergraph-/HDC-/Temporalmethoden als prüfbare Erweiterungen mit eigenen IDs | heutige Forschung L8–31, L58–95, L481–539; Hauptplan L43–50, L93–102 |
+
+**Konflikte vor Konversion:**
+
+- Die Forschung enthält beide Teile mit unterschiedlichen Hardware-/Versions-/Modellannahmen; alte aktive Belobog-Referenzinstanzen passen nicht zum aktuellen Zero-Belobog-Ausführungsvertrag. Historische Daten erhalten, keinen daraus abgeleiteten Neustart alter Instanzen.
+- Der Ursprung trennt Erkenntnis/Ausführung/Vertrauen adaptiv. Vier Cognitive-Namen, T0–T3 und F1–F4 sind unterschiedliche Ansichten/Modelle. Keine feste gemeinsame Pflichtpipeline oder vier zusätzliche LLM-Aufrufe.
+- Historische Zeitfenster bezeichnen teils Ereigniszahlen/Epochen, teils Dauer, Codeversion oder Integrationszeit. Als `window_id`, Einheit und Definitionsversion speichern; nicht allein über ein gleiches W-Label verbinden.
+- THF und TENET sind in Quellen mehrdeutig. Eigenständige Modell-IDs und Quellenpfade verhindern Fehlverdrahtung. Fehlende Formeln und `unknown_url` in der Forschungsdatei sind offene Quellenlücken.
+- `373.740`, `4.060 -> 796`, `4.096`, `737.280` und historische `373.520` beschreiben verschiedene Räume/Versionen. Kein neuer starrer Trichter allein aus ähnlichen Zahlen.
+- Der aktuelle Master unterscheidet acht Begleitwerkzeuge um Movy; ältere sieben-/zehnteilige Listen zählen andere Rollen. Solverwrapper und gleiche Vorverarbeitung sind keine automatisch unabhängigen Zeugen. Certora nur bei tatsächlich vorhandenem Backend.
+- Neo4j gehört zum vorhandenen zentralen Graphbestand. TypeDB und SurrealDB sind zusätzliche Kandidaten der jetzigen externen Recherche, keine aus diesen vier Dateien belegte historische Integration.
+- Die Modelldokumente enthalten simulierte und herstellerseitige Beschleunigungs-/Genauigkeitswerte. Keine dieser Zahlen wird durch das bloße Lesen zum gemessenen SHADOW-Vorteil.
+
+**Kontext-/Kostenfolge:** Wiederkehrende Arbeit liest nicht erneut den ganzen Master. Der vollständige Quellvergleich ist jetzt im vorhandenen Manifest wiederverwendbar; neue Aufgaben laden nur passende Kapitel, Capability-/Codebelege und Änderungen seit der gebundenen Revision. Die erfolglose Routerantwort ohne Finaltext und die erfolgreiche Astra-Gegenprüfung sind mit echten Usage-Werten getrennt protokolliert. Keine Behauptung über eine präzise Tokenzahl dieses Desktop-Chats.

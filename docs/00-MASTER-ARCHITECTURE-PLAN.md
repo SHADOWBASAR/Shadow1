@@ -1,3 +1,7 @@
+<!-- SHADOW-CENTRAL-KNOWLEDGE-20261124 -->
+**Zentrale Wissens-/Graphschicht und gemeinsamer Agentenzugriff:** [Implementierungsplan §31.17.15](../implementation_plan.md#central-knowledge-and-development-plane-20261124) führt Neo4j/weitere Alternativen, wenig maßgebliche Speicher, Code-/Datenflussabfragen, Foundry-Suche sowie Dev/CI/Staging/Produktion zusammen. Das ist ein Architekturvertrag; aktueller Ausführungsstand bleibt bei coordination/progress.
+<!-- /SHADOW-CENTRAL-KNOWLEDGE-20261124 -->
+
 # 00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)
 
 <!-- SHADOW-MULTIEDITOR-POINTER -->
