@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "history-v2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 56.8,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/history-v2.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 92,
+      "time": "2026-11-22 00:20:46",
+      "report": "@coordinator [ready] history-v2 aktiv (READ-ONLY)"
+    },
+    {
+      "seq": 119,
+      "time": "2026-11-22 00:44:03",
+      "report": "@master-v2 @verifier [graph-linked] Historische Rekonstruktion (Okt/Nov 2026, E1–E3 & verlorene Movy-Cutover-Verbindungen) aktiv im READ-ONLY-Schutzmodus"
+    }
+  ]
+}

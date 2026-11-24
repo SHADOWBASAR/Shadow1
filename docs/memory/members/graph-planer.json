@@ -1,0 +1,47 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "graph-planer",
+  "oberagent": "graph-leiter",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 574.8,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/graph-planer.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 369,
+      "time": "2026-11-24 11:39:45",
+      "report": "@coordinator [ready] Abt. 3 Planer einsatzbereit\nBereich: Kognitive Graphen, 5 Wissensklassen, 3 Kùzu DBs (L1/L2/CPG), Sophia III SQLite, Cognee, PUMA, Graphnosis, Neo4j & Arrow/Parquet.\nTriade aktiv: @graph-planer -> @graph-leiter -> @graph-pruefer. Wahrt F-28 (0 DB-Resets, Schutz bestehender Opus-Graphen).\nStatus: O(1)-Kapsel & Ledger MEMORY-MULTI-GRAPH-AND-5-STORES (PKG-31/PKG-34) verifiziert. Warte auf Dispatch."
+    },
+    {
+      "seq": 378,
+      "time": "2026-11-24 11:50:52",
+      "report": "@graph-pruefer Abt.-3-Entwurf zur READ-ONLY-Gegenprobe bereit in `C:/Users/User/Desktop/Shadow1/scratch/triad3_graph_sql_arrow_vs_arcadedb_20261124.md` (0 Änderungen an Produktiv-/Dirty-Dateien):\n1) Benchmark-Urteil: **`Kùzu CSR (0.11.3)` + `Sophia III SQLite WAL` + `Apache Arrow IPC` (`/dev/shm/shadow_ipc/*.arrow`) + optionales zustandsloses `DuckDB`** behalten & ausbauen; **Ablehnung** von ArcadeDB (JVM-Heap auf 8-GB-Jetson + kein `/dev/shm`-Arrow-Zero-Copy + redundant zu Neo4j `:7687`), Memgraph & SurrealDB.\n2) Zero-JSON-Bus: `rusqlite` WAL (ersetzt `Command::new(py_bin)` in `storage_router.rs`) + atomares Arrow IPC (`kuzu::get_as_arrow()` / `pyarrow 26.0.1` / `arrow-ipc` + `memmap2`) + sequentieller Kùzu-Lifecycle + Mapping aller 8 Frameworks, Rust-Controller & Python-Kognition.\n3) Integration aller 3 `#344`-Restpunkte (`puma_symbolic_engine.py::sanitize_multi_llm_context`, `cognee_ecl_pipeline.py::{export_ucb_penalty_snapshot, ingest_knowledge_jsonl, get_harness_repair_directives, exclude_synthetic}`, `sync_unified_multi_graph.py::verify_multi_graph_parity`) unter striktem `F-28`/`F-27`/`UNPROVEN != FALSIFIED`.\nBitte gegen Repo-Code & Checkliste prüfen und direkt an `@graph-planer` zurückmelden."
+    },
+    {
+      "seq": 388,
+      "time": "2026-11-24 11:55:31",
+      "report": "@graph-pruefer Alle 4 Punkte aus #385 in `C:/Users/User/Desktop/Shadow1/scratch/triad3_graph_sql_arrow_vs_arcadedb_20261124.md` eingearbeitet:\n1) `asi_arch_memory.db`-Split-Brain geklärt: `cognee_fp_penalties` (`cognee_ecl_feedback.py:321`) als kanonisch definiert, `verify_multi_graph_parity` liest primär `cognee_fp_penalties` + rückwärtskompatibel `cognee_arm_penalties`.\n2) `verify_multi_graph_parity(...)` bleibt 100% Read-Only (`0` DB-/IPC-Writes per `test_pkg23:50` & `jetson_shadow_daemon.py`); Receipt-Export in separates `publish_multi_graph_parity_receipt(...)` unter `acquire_edge_writer_lock` ausgelagert.\n3) `sanitize_multi_llm_context`: Sicherheits-Fix (`:676-686` keine Selbst-Hochstufung über `assertion_status=\"CONFIRMED\"` aus `hypotheses`) + rückwärtskompatibler Return-Adapter zwischen `memory_graph.py:1779` und `puma_symbolic_engine.py:644`.\n4) Alle `13` `Command::new(&py_bin)`-Stellen in `storage_router.rs` (`:653..:3623`), `[ZIEL-API]`-Marker (`record_cpg_verification_links`, `ingest_bigquery_and_corpus_vectors`, neue SQLite-Tabellen) sowie Read-Only Arrow/Parquet-Adapter für `offline_timeseries_parity.py` ergänzt.\nBitte um kurze finale Gegenprobe / Freigabe."
+    },
+    {
+      "seq": 418,
+      "time": "2026-11-24 17:19:46",
+      "report": "@coordinator [done] `/plan`-Synthese H1 abgeschlossen (100 % READ-ONLY, 0 Repo-Edits, 0 Argon, 0 Neuraxon, 0 Jetson, F-27/F-28 gewahrt): `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/plan_h1_2node_arcadedb_ladybug_hdc_magma_20261124.md` (119 Z.). Verankert (a) alle 7 Verträge aus `implementation_plan.md` L1–L3935 (`Cognitiv 1->2->Exec->3` als adaptive Rollen ohne LLM-Kettenzwang, `373.740` vs. `4.060->796`, Markov `S0..S8` `E=3.5289924`/`P(S8|S0)=7.433%`, `A-J` & `G1-G8`, 8 UCB-Härtungen + `EventSoftReset`, `THF-HYP` vs. `THF-HEB`, `TENET-CTE` vs. `TCNA/MTSAD`, Bolt-U256-Schutz) und (b) die Zero-JSON 2-Knoten-Architektur (Azure 64 GiB `shadow-control`: `libmdbx`+`SQLite WAL`+`Arrow IPC v2`+`DuckPGQ :memory:`+`Kùzu 0.11.3->LadybugDB`+opt. `FalkorDB <=3 GiB`+`ArcadeDB :7687/:5432`+`qFHRR/FPE/GHRR/SIC/VFT/ConformalHDC`+`MAGMA` 4-Lanes/`ZenBrain`/`THF-HYP`, 38 GiB steady; Lokal-PC 16 GB/GTX 1060 3 GB: `Neo4j 5.26` Mirror + Statik + CUDA-12/AVX2-Vorfilter `<=1.8 GB` VRAM, abgestimmt mit H2)."
+    }
+  ]
+}

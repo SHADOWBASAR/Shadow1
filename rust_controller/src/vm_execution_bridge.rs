@@ -498,6 +498,57 @@ pub struct MovyExecutionOptions {
     /// `--sequence` for `movy sui trace-tx`.
     #[serde(default)]
     pub trace_sequence: bool,
+    /// `--include-modules <mod1,mod2>` scope filter for `movy sui fuzz` (`PKG-33`).
+    #[serde(default)]
+    pub include_modules: Vec<String>,
+    /// `--include-functions <fn1,fn2>` scope filter for `movy sui fuzz` (`PKG-33`).
+    #[serde(default)]
+    pub include_functions: Vec<String>,
+}
+
+/// Precision CLI options for Asymptotic `sui-prover` (`PKG-33`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SuiProverRunOptions {
+    #[serde(default)]
+    pub functions: Vec<String>,
+    #[serde(default)]
+    pub modules: Vec<String>,
+    #[serde(default = "default_true_flag")]
+    pub explain: bool,
+    #[serde(default = "default_split_paths")]
+    pub split_paths: Option<usize>,
+    #[serde(default = "default_true_flag")]
+    pub use_array_theory: bool,
+    #[serde(default = "default_true_flag")]
+    pub skip_fun_no_abort: bool,
+    #[serde(default = "default_prover_timeout_secs")]
+    pub timeout_secs: u64,
+}
+
+fn default_true_flag() -> bool {
+    true
+}
+
+fn default_split_paths() -> Option<usize> {
+    Some(4)
+}
+
+fn default_prover_timeout_secs() -> u64 {
+    120
+}
+
+impl Default for SuiProverRunOptions {
+    fn default() -> Self {
+        Self {
+            functions: Vec::new(),
+            modules: Vec::new(),
+            explain: true,
+            split_paths: Some(4),
+            use_array_theory: true,
+            skip_fun_no_abort: true,
+            timeout_secs: 120,
+        }
+    }
 }
 
 /// Valid `--flash-wrapper` venues accepted by the in-tree Movy `FlashWrapper::from_venue`.
@@ -641,9 +692,101 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Discovers compiled Mainnet `*.mv` modules matching the package's protocol prefix inside `/mnt/disks/shadow-data/move_targets/defi_mainnet_mv`
-    /// and `/mnt/ro/heavy100/defi_mainnet_mv` (merging both directories and deduplicating by filename),
-    /// filtering strictly to valid `0xa11ceb0b` Move magic.
+    /// Joins a root string (POSIX or native) with a forward-slash relative path without introducing
+    /// mixed backslashes into POSIX VM paths during cross-platform tests.
+    fn join_shadow_root(root: &str, rel: &str) -> String {
+        let r = root.trim().trim_end_matches(['/', '\\']);
+        let sub = rel.trim().trim_start_matches(['/', '\\']);
+        if r.starts_with('/') {
+            if sub.is_empty() {
+                r.to_string()
+            } else {
+                format!("{}/{}", r, sub)
+            }
+        } else if sub.is_empty() {
+            r.to_string()
+        } else {
+            PathBuf::from(r).join(sub).display().to_string()
+        }
+    }
+
+    /// Central `SHADOW_DATA_ROOT` resolver (Env -> `/srv/shadow/prod` on Azure -> `/mnt/disks/shadow-data` legacy GCP).
+    pub fn resolve_shadow_data_root() -> String {
+        if let Ok(v) = std::env::var("SHADOW_DATA_ROOT") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                return trimmed.trim_end_matches(['/', '\\']).to_string();
+            }
+        }
+        if Path::new("/srv/shadow/prod").is_dir() {
+            return "/srv/shadow/prod".to_string();
+        }
+        "/mnt/disks/shadow-data".to_string()
+    }
+
+    /// Central `SHADOW_UPSTREAM_ROOT` resolver (Env -> `/opt/shadow/current/external_frameworks` on Azure -> `<DATA_ROOT>/upstream_frameworks`).
+    pub fn resolve_shadow_upstream_root() -> String {
+        if let Ok(v) = std::env::var("SHADOW_UPSTREAM_ROOT") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                return trimmed.trim_end_matches(['/', '\\']).to_string();
+            }
+        }
+        if Path::new("/opt/shadow/current/external_frameworks").is_dir() {
+            return "/opt/shadow/current/external_frameworks".to_string();
+        }
+        Self::join_shadow_root(&Self::resolve_shadow_data_root(), "upstream_frameworks")
+    }
+
+    /// Central `SHADOW_BIN_ROOT` resolver (`SHADOW_BIN_ROOT` / `SHADOW_BIN_DIR` -> `/opt/shadow/current/bin` -> `<DATA_ROOT>/bin`).
+    pub fn resolve_shadow_bin_root() -> String {
+        for key in ["SHADOW_BIN_ROOT", "SHADOW_BIN_DIR"] {
+            if let Ok(v) = std::env::var(key) {
+                let trimmed = v.trim();
+                if !trimmed.is_empty() {
+                    return trimmed.trim_end_matches(['/', '\\']).to_string();
+                }
+            }
+        }
+        if Path::new("/opt/shadow/current/bin").is_dir() {
+            return "/opt/shadow/current/bin".to_string();
+        }
+        Self::join_shadow_root(&Self::resolve_shadow_data_root(), "bin")
+    }
+
+    /// Central `SHADOW_IPC_ROOT` resolver (`SHADOW_IPC_ROOT` / `SHADOW_IPC_DIR` -> `/dev/shm/shadow_ipc`).
+    pub fn resolve_shadow_ipc_root() -> String {
+        for key in ["SHADOW_IPC_ROOT", "SHADOW_IPC_DIR"] {
+            if let Ok(v) = std::env::var(key) {
+                let trimmed = v.trim();
+                if !trimmed.is_empty() {
+                    return trimmed.trim_end_matches(['/', '\\']).to_string();
+                }
+            }
+        }
+        "/dev/shm/shadow_ipc".to_string()
+    }
+
+    /// Dynamically resolves compact Movy snapshot directories under `SHADOW_DATA_ROOT` (replacing hardcoded GCP paths).
+    pub fn resolve_compact_snapshot_dirs() -> Vec<String> {
+        let data_root = Self::resolve_shadow_data_root();
+        const TARGETS: [&str; 6] = [
+            "navi_prime",
+            "scallop_protocol",
+            "suilend",
+            "x_oracle",
+            "deepbook",
+            "cetus_clmm",
+        ];
+        TARGETS
+            .iter()
+            .map(|t| Self::join_shadow_root(&data_root, &format!("movy_runs/{}/output_latest", t)))
+            .collect()
+    }
+
+    /// Discovers compiled Mainnet `*.mv` modules matching the package's protocol prefix inside
+    /// `${SHADOW_DATA_ROOT}/move_targets/defi_mainnet_mv` and `/mnt/ro/heavy100/defi_mainnet_mv`
+    /// (merging both directories and deduplicating by filename), filtering strictly to valid `0xa11ceb0b` Move magic.
     pub fn discover_mainnet_protocol_bytecodes(package_path: &Path) -> Vec<PathBuf> {
         let prefixes = Self::protocol_mainnet_mv_prefixes(package_path);
         if prefixes.is_empty() {
@@ -651,7 +794,12 @@ impl VmExecutionBridge {
         }
         let mut matched = Vec::new();
         let mut seen_names = std::collections::HashSet::new();
+        let primary_mv_dir = Self::join_shadow_root(
+            &Self::resolve_shadow_data_root(),
+            "move_targets/defi_mainnet_mv",
+        );
         for dir_str in [
+            primary_mv_dir.as_str(),
             "/mnt/disks/shadow-data/move_targets/defi_mainnet_mv",
             "/mnt/ro/heavy100/defi_mainnet_mv",
         ] {
@@ -731,10 +879,14 @@ impl VmExecutionBridge {
         protocol_or_pkg: &str,
         fallback_pkg: &Path,
     ) -> ResolvedTargetContext {
+        let targets_root = PathBuf::from(Self::join_shadow_root(
+            &Self::resolve_shadow_data_root(),
+            "move_targets",
+        ));
         Self::resolve_target_package_and_snapshot_with_vm_root(
             protocol_or_pkg,
             fallback_pkg,
-            Path::new("/mnt/disks/shadow-data/move_targets"),
+            &targets_root,
         )
     }
 
@@ -897,7 +1049,10 @@ impl VmExecutionBridge {
             fallback_pkg.to_path_buf()
         };
 
-        let cand_snap = PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+        let cand_snap = PathBuf::from(Self::join_shadow_root(
+            &Self::resolve_shadow_data_root(),
+            "movy_runs",
+        ))
             .join(snap_dir_name)
             .join("output_latest");
         let snapshot_dir = if cand_snap.is_dir() { Some(cand_snap) } else { None };
@@ -1291,8 +1446,12 @@ impl VmExecutionBridge {
             return specs_subdir;
         }
 
+        let data_root = Self::resolve_shadow_data_root();
         if lower.contains("cetus") && !target_is_mock {
-            let cetus_specs = PathBuf::from("/mnt/disks/shadow-data/move_targets/cetus_clmm_specs");
+            let cetus_specs = PathBuf::from(Self::join_shadow_root(
+                &data_root,
+                "move_targets/cetus_clmm_specs",
+            ));
             if cetus_specs.join("Move.toml").exists() {
                 return cetus_specs;
             }
@@ -1300,10 +1459,9 @@ impl VmExecutionBridge {
 
         // Only explicit mock/calibration targets may resolve to `navi_prime_mock_specs`.
         if target_is_mock && lower.contains("navi") {
-            for cand in [
-                "/mnt/disks/shadow-data/Shadow1/packages/navi_prime_mock_specs",
-                "/mnt/disks/shadow-data/move_targets/navi_prime_mock_specs",
-            ] {
+            let c1 = Self::join_shadow_root(&data_root, "Shadow1/packages/navi_prime_mock_specs");
+            let c2 = Self::join_shadow_root(&data_root, "move_targets/navi_prime_mock_specs");
+            for cand in [c1.as_str(), c2.as_str()] {
                 let p = PathBuf::from(cand);
                 if p.join("Move.toml").exists() {
                     return p;
@@ -1369,9 +1527,16 @@ impl VmExecutionBridge {
         observation: &str,
     ) -> Result<PathBuf, std::io::Error> {
         // Co-locate companion spec packages on the same filesystem as sui-prover's --install-dir
-        // (`/mnt/disks/shadow-data/tmp_prover`) to avoid Move.lock EXDEV (`os error 18`) when persisting lockfiles.
-        let base_shm = if Path::new("/mnt/disks/shadow-data/tmp_prover").is_dir() {
-            PathBuf::from("/mnt/disks/shadow-data/tmp_prover/companion_specs")
+        // (`${SHADOW_DATA_ROOT}/tmp_prover`) to avoid Move.lock EXDEV (`os error 18`) when persisting lockfiles.
+        let tmp_prover_dir = PathBuf::from(Self::join_shadow_root(
+            &Self::resolve_shadow_data_root(),
+            "tmp_prover",
+        ));
+        let ipc_root = PathBuf::from(Self::resolve_shadow_ipc_root());
+        let base_shm = if tmp_prover_dir.is_dir() {
+            tmp_prover_dir.join("companion_specs")
+        } else if ipc_root.is_dir() {
+            ipc_root.join("companion_specs")
         } else if Path::new("/dev/shm").is_dir() {
             PathBuf::from("/dev/shm/shadow_companion_specs")
         } else {
@@ -1505,22 +1670,55 @@ impl VmExecutionBridge {
                 .as_ref()
                 .map(|r| format!(": {r}"))
                 .unwrap_or_default();
-            let first_numeric_param = sig.params.iter().find_map(|(n, t)| {
-                let tn = t.trim();
-                if matches!(tn, "u8" | "u16" | "u32" | "u64" | "u128" | "u256") {
-                    Some((n.as_str(), tn))
-                } else {
-                    None
-                }
-            });
-            let pre_stmt = match first_numeric_param {
+            let numeric_params: Vec<(&str, &str)> = sig
+                .params
+                .iter()
+                .filter_map(|(n, t)| {
+                    let tn = t.trim();
+                    if matches!(tn, "u8" | "u16" | "u32" | "u64" | "u128" | "u256") {
+                        Some((n.as_str(), tn))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let first_numeric_param = numeric_params.first().copied();
+            let second_numeric_param = numeric_params.get(1).copied();
+            let mut pre_stmt = String::new();
+            match first_numeric_param {
                 Some((pn, "u256")) if lower_all.contains("shlw") => {
-                    format!("requires({pn} > (1u256 << 192));\n")
+                    pre_stmt.push_str(&format!("requires({pn} > (1u256 << 192));\n"));
                 }
-                Some((pn, tn)) => format!("requires({pn} > 0{tn});\n"),
-                None => String::new(),
-            };
+                Some((pn, tn)) => {
+                    pre_stmt.push_str(&format!("requires({pn} > 0{tn});\n"));
+                    if let Some((pn2, tn2)) = second_numeric_param {
+                        pre_stmt.push_str(&format!("requires({pn2} > 0{tn2});\n"));
+                    }
+                }
+                None => {}
+            }
             let target_call_path = format!("{dep_pkg}::{mod_leaf}::{}", sig.function_name);
+            let is_fee_or_discount = lower_all.contains("fee")
+                || lower_all.contains("discount")
+                || lower_all.contains("penalty");
+            let is_oracle_or_price = lower_all.contains("oracle")
+                || lower_all.contains("pyth")
+                || lower_all.contains("price")
+                || lower_all.contains("lag")
+                || lower_all.contains("stale");
+            let is_math_or_pool = lower_all.contains("mul_div")
+                || lower_all.contains("sqrt")
+                || lower_all.contains("tick")
+                || lower_all.contains("swap")
+                || lower_all.contains("share")
+                || lower_all.contains("liquidat")
+                || lower_all.contains("repay")
+                || lower_all.contains("borrow")
+                || lower_all.contains("withdraw")
+                || lower_all.contains("mint")
+                || lower_all.contains("burn")
+                || lower_all.contains("flash");
+
             let (call_and_ensures, ret_tail) = if let Some(ref rt) = sig.return_type {
                 let rt_trim = rt.trim();
                 let post_stmt = if rt_trim == "(u256, bool)" && lower_all.contains("shlw") {
@@ -1528,36 +1726,117 @@ impl VmExecutionBridge {
                         format!(
                             "let (shifted, overflow) = {target_call_path}({call_args});\n\
                              ensures(overflow == (({pn} >> 192) != 0u256));\n\
+                             ensures(implies(!overflow, shifted == ({pn} << 64)));\n\
                              (shifted, overflow)"
                         )
                     } else {
                         format!(
                             "let (shifted, overflow) = {target_call_path}({call_args});\n\
-                             ensures(implies(!overflow, shifted >= 0u256));\n\
+                             ensures(implies(!overflow, shifted > 0u256));\n\
                              (shifted, overflow)"
                         )
                     }
+                } else if rt_trim.starts_with('(') && rt_trim.ends_with(')') {
+                    let inner = &rt_trim[1..rt_trim.len() - 1];
+                    let elems: Vec<&str> = inner.split(',').map(str::trim).collect();
+                    if elems.len() == 2
+                        && matches!(elems[0], "u8" | "u16" | "u32" | "u64" | "u128" | "u256")
+                        && elems[1] == "bool"
+                    {
+                        format!(
+                            "let (val, flag) = {target_call_path}({call_args});\n\
+                             ensures(implies(!flag, val > 0{}));\n\
+                             (val, flag)",
+                            elems[0]
+                        )
+                    } else if elems.len() == 2
+                        && matches!(elems[0], "u8" | "u16" | "u32" | "u64" | "u128" | "u256")
+                        && matches!(elems[1], "u8" | "u16" | "u32" | "u64" | "u128" | "u256")
+                    {
+                        format!(
+                            "let (out_a, out_b) = {target_call_path}({call_args});\n\
+                             ensures(out_a > 0{} || out_b > 0{});\n\
+                             (out_a, out_b)",
+                            elems[0], elems[1]
+                        )
+                    } else {
+                        format!(
+                            "// [NON_TAUTOLOGICAL_ABORT_SAFETY_SPEC]\n\
+                             let result = {target_call_path}({call_args});\n\
+                             result"
+                        )
+                    }
                 } else if matches!(rt_trim, "u8" | "u16" | "u32" | "u64" | "u128" | "u256") {
+                    if is_fee_or_discount {
+                        if let Some((pn, tn)) = first_numeric_param {
+                            if tn == rt_trim {
+                                format!(
+                                    "let result = {target_call_path}({call_args});\n\
+                                     ensures(result > 0{rt_trim} && result <= {pn});\n\
+                                     result"
+                                )
+                            } else {
+                                format!(
+                                    "let result = {target_call_path}({call_args});\n\
+                                     ensures(result > 0{rt_trim});\n\
+                                     result"
+                                )
+                            }
+                        } else {
+                            format!(
+                                "let result = {target_call_path}({call_args});\n\
+                                 ensures(result > 0{rt_trim});\n\
+                                 result"
+                            )
+                        }
+                    } else if is_oracle_or_price || is_math_or_pool {
+                        format!(
+                            "let result = {target_call_path}({call_args});\n\
+                             ensures(result > 0{rt_trim});\n\
+                             result"
+                        )
+                    } else if let Some((pn, tn)) = first_numeric_param {
+                        if tn == rt_trim {
+                            format!(
+                                "let result = {target_call_path}({call_args});\n\
+                                 ensures(implies({pn} > 0{tn}, result > 0{rt_trim}));\n\
+                                 result"
+                            )
+                        } else {
+                            format!(
+                                "let result = {target_call_path}({call_args});\n\
+                                 ensures(result > 0{rt_trim});\n\
+                                 result"
+                            )
+                        }
+                    } else {
+                        format!(
+                            "let result = {target_call_path}({call_args});\n\
+                             ensures(result > 0{rt_trim});\n\
+                             result"
+                        )
+                    }
+                } else if rt_trim == "bool" {
                     format!(
                         "let result = {target_call_path}({call_args});\n\
-                         ensures(result >= 0{rt_trim});\n\
+                         ensures(result);\n\
                          result"
                     )
                 } else {
                     format!(
-                        "let result = {target_call_path}({call_args});\n\
+                        "// [NON_TAUTOLOGICAL_ABORT_SAFETY_SPEC]\n\
+                         let result = {target_call_path}({call_args});\n\
                          result"
                     )
                 };
                 (post_stmt, "")
             } else {
-                let post_stmt = match first_numeric_param {
-                    Some((pn, tn)) => format!(
-                        "{target_call_path}({call_args});\n\
-                         ensures({pn} > 0{tn});"
-                    ),
-                    None => format!("{target_call_path}({call_args});"),
-                };
+                // Void state-transition function: prove abort-safety under non-zero input preconditions
+                // without emitting vacuous `ensures(pn > 0)` parameter tautologies.
+                let post_stmt = format!(
+                    "// [NON_TAUTOLOGICAL_ABORT_SAFETY_SPEC]\n\
+                     {target_call_path}({call_args});"
+                );
                 (post_stmt, "")
             };
             format!(
@@ -1652,7 +1931,59 @@ impl VmExecutionBridge {
         Ok(spec_pkg_dir)
     }
 
-    async fn exec_sui_prover_dir(resolved_dir: &Path) -> Result<ProcessRunResult, std::io::Error> {
+    /// Builds precision CLI arguments for Asymptotic `sui-prover` (`PKG-33`):
+    /// includes `--functions`, `--modules`, `--explain`, `--split-paths`, `--use_array_theory`,
+    /// `--skip-fun-no-abort`, `-t <timeout>`, `-p <specs_path>`, and `--install-dir <dir>`.
+    pub fn build_sui_prover_precision_args(
+        specs_path: &Path,
+        install_dir: Option<&Path>,
+        options: &SuiProverRunOptions,
+    ) -> Vec<String> {
+        let mut args = vec![
+            "--skip-fetch-latest-git-deps".to_string(),
+            "-t".to_string(),
+            options.timeout_secs.max(1).to_string(),
+            "-p".to_string(),
+            specs_path.display().to_string(),
+        ];
+        if let Some(inst) = install_dir {
+            args.push("--install-dir".to_string());
+            args.push(inst.display().to_string());
+        }
+        for func in &options.functions {
+            let trimmed = func.trim();
+            if !trimmed.is_empty() {
+                args.push("--functions".to_string());
+                args.push(trimmed.to_string());
+            }
+        }
+        for module in &options.modules {
+            let trimmed = module.trim();
+            if !trimmed.is_empty() {
+                args.push("--modules".to_string());
+                args.push(trimmed.to_string());
+            }
+        }
+        if options.explain {
+            args.push("--explain".to_string());
+        }
+        if let Some(sp) = options.split_paths {
+            args.push("--split-paths".to_string());
+            args.push(sp.to_string());
+        }
+        if options.use_array_theory {
+            args.push("--use_array_theory".to_string());
+        }
+        if options.skip_fun_no_abort {
+            args.push("--skip-fun-no-abort".to_string());
+        }
+        args
+    }
+
+    async fn exec_sui_prover_dir_with_options(
+        resolved_dir: &Path,
+        options: &SuiProverRunOptions,
+    ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
         let pkg_slug = resolved_dir
             .file_name()
@@ -1666,7 +1997,9 @@ impl VmExecutionBridge {
         };
 
         let z3_bin = resolve_z3_binary("/usr/local/bin/z3");
+        let dynamic_prover_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "sui-prover");
         let prover_candidates = [
+            dynamic_prover_bin.as_str(),
             "/usr/local/bin/sui-prover",
             "/home/User/.dotnet/tools/sui-prover",
             "/root/.dotnet/tools/sui-prover",
@@ -1677,7 +2010,41 @@ impl VmExecutionBridge {
             .copied()
             .find(|cand| SuiProverAdapter::new(*cand).check_binary_available().is_ok());
 
+        let timeout_secs = options.timeout_secs.max(1);
+
         if let Some(prover_bin) = available_prover {
+            let precision_args =
+                Self::build_sui_prover_precision_args(resolved_dir, Some(&install_dir), options);
+            if let Some(resolved_bin) = SuiProverAdapter::new(prover_bin).resolve_binary() {
+                let mut cmd = tokio::process::Command::new(&resolved_bin);
+                cmd.args(&precision_args)
+                    .env("BOOGIE_EXE", "/usr/local/bin/boogie")
+                    .env("Z3_EXE", &z3_bin)
+                    .kill_on_drop(true);
+                if Path::new("/usr/share/dotnet").is_dir() && std::env::var_os("DOTNET_ROOT").is_none() {
+                    cmd.env("DOTNET_ROOT", "/usr/share/dotnet");
+                }
+                if let Ok(Ok(out)) = tokio::time::timeout(
+                    std::time::Duration::from_secs(timeout_secs.saturating_add(5)),
+                    cmd.output(),
+                )
+                .await
+                {
+                    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+                    if !stderr.to_lowercase().contains("unexpected argument")
+                        && !stdout.to_lowercase().contains("unexpected argument")
+                    {
+                        return Ok(ProcessRunResult {
+                            exit_code: out.status.code().unwrap_or(-1),
+                            stdout,
+                            stderr,
+                            duration_ms: start.elapsed().as_millis() as u64,
+                        });
+                    }
+                }
+            }
+
             let dir_owned = resolved_dir.to_path_buf();
             let inst_owned = install_dir.clone();
             let z3_owned = z3_bin.clone();
@@ -1690,11 +2057,16 @@ impl VmExecutionBridge {
                     Some("/usr/local/bin/boogie"),
                     Some(&z3_owned),
                     Some(&inst_owned),
-                    std::time::Duration::from_secs(120),
+                    std::time::Duration::from_secs(timeout_secs),
                 )
             });
 
-            return match tokio::time::timeout(std::time::Duration::from_secs(125), fut).await {
+            return match tokio::time::timeout(
+                std::time::Duration::from_secs(timeout_secs.saturating_add(5)),
+                fut,
+            )
+            .await
+            {
                 Ok(Ok(Ok(report))) => Ok(ProcessRunResult {
                     exit_code: report.exit_code,
                     stdout: report.stdout,
@@ -1704,7 +2076,7 @@ impl VmExecutionBridge {
                 Ok(Ok(Err(ProverAdapterStatus::VerificationTimeout))) => Ok(ProcessRunResult {
                     exit_code: 124,
                     stdout: String::new(),
-                    stderr: "Timeout: sui-prover exceeded 120s limit".to_string(),
+                    stderr: format!("Timeout: sui-prover exceeded {}s limit", timeout_secs),
                     duration_ms: start.elapsed().as_millis() as u64,
                 }),
                 Ok(Ok(Err(ProverAdapterStatus::ToolUnavailable(msg)))) => Ok(ProcessRunResult {
@@ -1734,7 +2106,7 @@ impl VmExecutionBridge {
                 Err(_) => Ok(ProcessRunResult {
                     exit_code: 124,
                     stdout: String::new(),
-                    stderr: "Timeout: sui-prover exceeded 120s limit".to_string(),
+                    stderr: format!("Timeout: sui-prover exceeded {}s limit", timeout_secs),
                     duration_ms: start.elapsed().as_millis() as u64,
                 }),
             };
@@ -1764,7 +2136,7 @@ impl VmExecutionBridge {
             .kill_on_drop(true)
             .output();
 
-        match tokio::time::timeout(std::time::Duration::from_secs(120), fut).await {
+        match tokio::time::timeout(std::time::Duration::from_secs(timeout_secs), fut).await {
             Ok(Ok(out)) => Ok(ProcessRunResult {
                 exit_code: out.status.code().unwrap_or(-1),
                 stdout: String::from_utf8_lossy(&out.stdout).to_string(),
@@ -1780,7 +2152,7 @@ impl VmExecutionBridge {
             Err(_) => Ok(ProcessRunResult {
                 exit_code: 124,
                 stdout: String::new(),
-                stderr: "Timeout: sui-prover exceeded 120s limit".to_string(),
+                stderr: format!("Timeout: sui-prover exceeded {}s limit", timeout_secs),
                 duration_ms: start.elapsed().as_millis() as u64,
             }),
         }
@@ -1797,13 +2169,27 @@ impl VmExecutionBridge {
         package_path: &Path,
         companion_spec_dir: Option<&Path>,
     ) -> Result<ProcessRunResult, std::io::Error> {
+        Self::run_sui_prover_cli_with_options(
+            package_path,
+            companion_spec_dir,
+            &SuiProverRunOptions::default(),
+        )
+        .await
+    }
+
+    /// Executes Asymptotic Sui Move Prover with explicit `SuiProverRunOptions` precision/scope flags (`PKG-33`).
+    pub async fn run_sui_prover_cli_with_options(
+        package_path: &Path,
+        companion_spec_dir: Option<&Path>,
+        options: &SuiProverRunOptions,
+    ) -> Result<ProcessRunResult, std::io::Error> {
         let target_sha256 = Self::compute_package_source_sha256(package_path);
         let active_spec_dir = match companion_spec_dir {
             Some(comp) => comp.to_path_buf(),
             None => Self::resolve_spec_companion_package(package_path),
         };
         let provenance = Self::classify_prover_spec_provenance(package_path, &active_spec_dir);
-        let mut res = Self::exec_sui_prover_dir(&active_spec_dir).await?;
+        let mut res = Self::exec_sui_prover_dir_with_options(&active_spec_dir, options).await?;
         res.stdout = format!(
             "[SPEC_PROVENANCE={}] [TARGET_PKG={}] [SPEC_PKG={}] [TARGET_SOURCE_SHA256={}]\n{}",
             provenance,
@@ -1968,6 +2354,14 @@ impl VmExecutionBridge {
         }
         if options.disable_dependency_checks {
             args.push("--disable-dependency-checks".to_string());
+        }
+        if !options.include_modules.is_empty() {
+            args.push("--include-modules".to_string());
+            args.push(options.include_modules.join(","));
+        }
+        if !options.include_functions.is_empty() {
+            args.push("--include-functions".to_string());
+            args.push(options.include_functions.join(","));
         }
     }
 
@@ -4535,8 +4929,10 @@ impl VmExecutionBridge {
 
     /// Builds CLI arguments for Skry Datalog CPG fact extraction (`--dump-ast`).
     pub fn build_skry_datalog_cpg_args(source_file: &Path, edge_filter: Option<&str>) -> Vec<String> {
+        let upstream = Self::resolve_shadow_upstream_root();
+        let main_py = Self::join_shadow_root(&upstream, "skry/src/main.py");
         let mut args = vec![
-            "/mnt/disks/shadow-data/upstream_frameworks/skry/src/main.py".to_string(),
+            main_py,
             "--dump-ast".to_string(),
             source_file.display().to_string(),
         ];
@@ -4554,10 +4950,13 @@ impl VmExecutionBridge {
         cap_graph_dir: &Path,
         rule_filter: Option<&str>,
     ) -> Vec<String> {
+        let upstream = Self::resolve_shadow_upstream_root();
+        let main_py = Self::join_shadow_root(&upstream, "skry/src/main.py");
+        let rules_dir = Self::join_shadow_root(&upstream, "skry/rules");
         let mut args = vec![
-            "/mnt/disks/shadow-data/upstream_frameworks/skry/src/main.py".to_string(),
+            main_py,
             "-r".to_string(),
-            "/mnt/disks/shadow-data/upstream_frameworks/skry/rules".to_string(),
+            rules_dir,
             "--skip-tests".to_string(),
             "--dump-facts".to_string(),
             facts_dir.display().to_string(),
@@ -4581,10 +4980,33 @@ impl VmExecutionBridge {
             package_path
         };
 
+        let dynamic_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "knowdit");
+        let dynamic_script = Self::join_shadow_root(
+            &Self::resolve_shadow_data_root(),
+            "Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py",
+        );
+
         let fut = async {
-            if Path::new("/usr/local/bin/knowdit").exists() {
+            if Path::new(&dynamic_bin).exists() {
+                tokio::process::Command::new(&dynamic_bin)
+                    .args(["--package", &pkg.display().to_string()])
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+            } else if Path::new("/usr/local/bin/knowdit").exists() {
                 tokio::process::Command::new("/usr/local/bin/knowdit")
                     .args(["--package", &pkg.display().to_string()])
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+            } else if Path::new(&dynamic_script).exists() {
+                let py_bin = if Path::new("/usr/bin/python3").exists() {
+                    "/usr/bin/python3"
+                } else {
+                    "python3"
+                };
+                tokio::process::Command::new(py_bin)
+                    .args([&dynamic_script, "--package", &pkg.display().to_string()])
                     .kill_on_drop(true)
                     .output()
                     .await
@@ -5032,7 +5454,13 @@ impl VmExecutionBridge {
         };
 
         let tmpl = template_id.unwrap_or("CAP-01..TIME-12");
+        let dynamic_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "move-scanner");
+        let dynamic_script = Self::join_shadow_root(
+            &Self::resolve_shadow_data_root(),
+            "run_fast_movescanner.py",
+        );
         let bin_candidates = [
+            dynamic_bin.as_str(),
             "/usr/local/bin/move-scanner",
             "/mnt/disks/shadow-data/bin/move-scanner",
         ];
@@ -5047,6 +5475,18 @@ impl VmExecutionBridge {
                 tokio::process::Command::new(bin)
                     .args([
                         "--scan",
+                        "--package",
+                        &pkg.display().to_string(),
+                        "--templates",
+                        tmpl,
+                    ])
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+            } else if Path::new(&dynamic_script).exists() {
+                tokio::process::Command::new("/usr/bin/python3")
+                    .args([
+                        &dynamic_script,
                         "--package",
                         &pkg.display().to_string(),
                         "--templates",
@@ -5145,10 +5585,11 @@ impl VmExecutionBridge {
             "python"
         };
 
+        let skry_pythonpath = Self::join_shadow_root(&Self::resolve_shadow_upstream_root(), "skry/src");
         let mut cmd = tokio::process::Command::new(bin);
         cmd.args(&args)
             .env("SKRY_NO_LLM", "1")
-            .env("PYTHONPATH", "/mnt/disks/shadow-data/upstream_frameworks/skry/src")
+            .env("PYTHONPATH", &skry_pythonpath)
             .kill_on_drop(true)
             .current_dir(&run_dir);
 

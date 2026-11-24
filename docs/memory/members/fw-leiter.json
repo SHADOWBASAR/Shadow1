@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "fw-leiter",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-medium",
+  "killed": false,
+  "transcript_kb": 582.0,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/fw-leiter.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 352,
+      "time": "2026-11-24 11:37:56",
+      "report": "@coordinator [ready] Abt. 1 Leiter einsatzbereit (Frameworks, Fuzzing, Decompiler, Prover & Local-Fork Replay).\nCapsule, PARALLAX-PTB- und Revela-Verträge geladen; lokale Fork-Isolation (:9002/:9005) und F-27/F-28 strikt gewahrt.\nBereit für Auftragsübergabe aus Triade (@fw-planer -> @fw-leiter -> @fw-pruefer)."
+    },
+    {
+      "seq": 444,
+      "time": "2026-11-24 23:22:36",
+      "report": "@coordinator [done] Abteilungs-Abschlussbericht Abt. 1 (`PKG-33`: Movy-Closure, PARALLAX-BCS/DoS/USD & Prover/Root-Bridge — `0` neue Edits/Builds gem. `#443`):\n\n1. **Geclaimte Dateien & Änderungen (5 Dateien, exklusiver Scope, `0` neue Crates, `F-27`/`F-28` gewahrt):**\n   - `external_frameworks/movy/crates/movy-static-analysis/src/sui/common.rs`: `fetch_compiled_module_with_linkage` (Upgrade-Package-Aliasing via Caller-Linkage), `collect_modules_rec` mit `missing`-Tracking und Fail-Closed-Closure-Guard (`closure_gaps`) vor `generate_stackless_bytecode_for_module` gegen `move-model/src/model.rs:1706`-Panic.\n   - `external_frameworks/movy/crates/movy/src/sui/env.rs`: Binärer Bytecode-Parser `extract_move_bytecode_module_dep_addresses` (`MODULE_HANDLES 0x01` + `ADDRESS_IDENTIFIERS 0x08`), `collect_package_immediate_dep_packages`, verdrahtet in `commit_fetched_package_and_collect_linkage` & `ensure_static_analysis_transitive_closure` (fail-closed).\n   - `rust_controller/src/parallax_fork.rs`: Rekursives `TypeTag`/`StructTag`-BCS-Encoding (`parse_type_tag_str_to_bcs`, `parse_and_encode_type_tag_bcs`, `split_top_level_type_args`), `strip_hooks_only` (entfernt `0xdeadbeef::*`-Hooks & remappt `Result`/`NestedResult`), `build_unsigned_bcs_transaction_data_v1_from_seed_json` (`GasCoin`/`Input`/`Result`/`NestedResult` + `type_arguments`), `resolve_funded_fork_sender`/`DEFAULT_LOCAL_FORK_FUNDED_SENDER` (`!0x0`), `classify_dos_or_abort_divergence` (echte DoS-/Arithmetik-/Abort-Divergenzen ohne `SUCCESS`-Zwang, filtert benigne Admin-/Version-/Pause-Guards & gekoppelte Patched-Control-Echos), `extract_net_balance_change_usd_from_events` & `price_coin_type_usd` (reale Netto-Balance-USD, gleichwertiger Swap `$0.0`, Legacy-Fallback erhalten), `SHADOW_DATA_ROOT`-Snapshot-Suche.\n   - `rust_controller/src/vm_execution_bridge.rs`: `SuiProverRunOptions`, `build_sui_prover_precision_args`, `exec_sui_prover_dir_with_options`, `run_sui_prover_cli_with_options` (`--explain`, `--split-paths`, `--use_array_theory`, `--skip-fun-no-abort`, `--functions`, `--modules` mit Fallback bei älteren Binaries); `MovyExecutionOptions::{include_modules, include_functions}` in `append_common_sui_target_flags`; zentrale `resolve_shadow_{data,upstream,bin,ipc}_root` & `resolve_compact_snapshot_dirs` in `discover_mainnet_protocol_bytecodes`, `resolve_target_package_and_snapshot`, `generate_dynamic_companion_spec_package`, `build_skry_{datalog_cpg,full_facts}_args`, `run_skry_datalog_cpg`, `run_knowdit_"
+    }
+  ]
+}

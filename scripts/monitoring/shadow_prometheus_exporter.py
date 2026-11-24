@@ -654,26 +654,28 @@ def get_gate_rejection_metrics(summary_paths=None, status_paths=None):
                 data = json.load(f)
             if not isinstance(data, dict):
                 continue
+            snapshot_counts = {}
             by_rule = data.get("rejected_by_rule")
             if isinstance(by_rule, dict):
                 for raw_reason, cnt in by_rule.items():
                     reason = str(raw_reason).split(":", 1)[0].strip() or "UNKNOWN"
                     gate = _infer_gate_from_reason(reason)
-                    counts[(gate, reason)] = counts.get((gate, reason), 0) + int(cnt or 0)
+                    snapshot_counts[(gate, reason)] = snapshot_counts.get((gate, reason), 0) + int(cnt or 0)
             gate_rejs = data.get("gate_rejections")
             if isinstance(gate_rejs, dict):
                 for gate_k, inner in gate_rejs.items():
                     if isinstance(inner, dict):
                         for raw_reason, cnt in inner.items():
                             reason = str(raw_reason).split(":", 1)[0].strip() or "UNKNOWN"
-                            counts[(str(gate_k).strip().lower(), reason)] = counts.get((str(gate_k).strip().lower(), reason), 0) + int(cnt or 0)
+                            snapshot_counts[(str(gate_k).strip().lower(), reason)] = snapshot_counts.get((str(gate_k).strip().lower(), reason), 0) + int(cnt or 0)
                     else:
                         reason = str(gate_k).split(":", 1)[0].strip() or "UNKNOWN"
-                        counts[(_infer_gate_from_reason(reason), reason)] = counts.get((_infer_gate_from_reason(reason), reason), 0) + int(inner or 0)
-            if not counts and data.get("rejected_fps_total"):
+                        snapshot_counts[(_infer_gate_from_reason(reason), reason)] = snapshot_counts.get((_infer_gate_from_reason(reason), reason), 0) + int(inner or 0)
+            if not snapshot_counts and data.get("rejected_fps_total"):
                 total_rej = int(data.get("rejected_fps_total") or 0)
                 if total_rej > 0:
-                    counts[("anti_fp", "rejected_fps_total")] = total_rej
+                    snapshot_counts[("anti_fp", "rejected_fps_total")] = total_rej
+            counts.update(snapshot_counts)
             break
         except Exception:
             continue

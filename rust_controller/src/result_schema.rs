@@ -46,6 +46,19 @@ pub struct FrameworkLogicTelemetry {
     pub cvlm_assert_hit_count: Option<usize>,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum NonVacuityStatus {
+    ConfirmedNonVacuous,
+    Vacuous,
+    Unchecked,
+}
+
+impl Default for NonVacuityStatus {
+    fn default() -> Self {
+        Self::Unchecked
+    }
+}
+
 pub type NormalizedExecutionResult = NormalizedResult;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -96,6 +109,12 @@ pub struct NormalizedResult {
     pub delta_accum_usd: f64,
     #[serde(default)]
     pub gas_cost_usd: f64,
+    #[serde(default)]
+    pub non_vacuity_status: NonVacuityStatus,
+    #[serde(default)]
+    pub canonical_finding_key: String,
+    #[serde(default)]
+    pub artifact_digest_sha256: String,
 }
 
 impl Default for NormalizedResult {
@@ -131,6 +150,9 @@ impl Default for NormalizedResult {
             formal_invariant_violated: false,
             delta_accum_usd: 0.0,
             gas_cost_usd: 0.0,
+            non_vacuity_status: NonVacuityStatus::Unchecked,
+            canonical_finding_key: String::new(),
+            artifact_digest_sha256: String::new(),
         }
     }
 }
@@ -308,7 +330,10 @@ impl NormalizedResult {
         if !self.formal_invariant_violated {
             return Err("REJECTED_RULE6_NO_FORMAL_INVARIANT: No formally defined security invariant was breached".to_string());
         }
-        if self.vacuous_requires_check || self.telemetry.as_ref().map(|t| t.vacuous_requires_check).unwrap_or(false) {
+        if self.vacuous_requires_check
+            || self.non_vacuity_status == NonVacuityStatus::Vacuous
+            || self.telemetry.as_ref().map(|t| t.vacuous_requires_check).unwrap_or(false)
+        {
             return Err("REJECTED_RULE6_VACUOUS_PROOF (REJECTED_RULE3_VACUOUS_PROOF): Vacuous truth detected (vacuous_requires_check == true or unsatisfiable requires)".to_string());
         }
         if self.property_status == PropertyStatus::ViolationCandidate
@@ -575,6 +600,55 @@ pub fn generate_finding_dedup_hash(raw_url: &str, raw_title: &str) -> String {
     hasher.update(normalized_url.as_bytes());
     hasher.update(b"::");
     hasher.update(normalized_title.as_bytes());
+    format!("{:x}", hasher.finalize())
+}
+
+/// Computes the canonical cross-language RFC-8785 finding key SHA-256 hex digest.
+/// Byte-identical to Python `compute_canonical_finding_key_sha256`:
+/// Domain-prefixed `"SHADOW_FINDING_KEY_RFC8785_V1:"` + compact UTF-8 JSON with the 5
+/// alphabetically sorted keys (`defect_class`, `package_digest` [trimmed lowercase],
+/// `property_id`, `target_function`, `target_module`), values trimmed.
+pub fn compute_canonical_finding_key_sha256(
+    defect_class: &str,
+    package_digest: &str,
+    property_id: &str,
+    target_function: &str,
+    target_module: &str,
+) -> String {
+    use sha2::{Digest, Sha256};
+
+    #[derive(Serialize)]
+    struct CanonicalFindingKeyPayload<'a> {
+        defect_class: &'a str,
+        package_digest: String,
+        property_id: &'a str,
+        target_function: &'a str,
+        target_module: &'a str,
+    }
+
+    let payload = CanonicalFindingKeyPayload {
+        defect_class: defect_class.trim(),
+        package_digest: package_digest.trim().to_lowercase(),
+        property_id: property_id.trim(),
+        target_function: target_function.trim(),
+        target_module: target_module.trim(),
+    };
+    let canonical_json =
+        serde_json::to_string(&payload).expect("CanonicalFindingKeyPayload serialization cannot fail");
+    let mut hasher = Sha256::new();
+    hasher.update(b"SHADOW_FINDING_KEY_RFC8785_V1:");
+    hasher.update(canonical_json.as_bytes());
+    format!("{:x}", hasher.finalize())
+}
+
+/// Computes the domain-separated SHA-256 hex digest over raw artifact bytes.
+/// Byte-identical to Python `compute_artifact_digest_sha256`:
+/// `SHA-256(b"SHADOW_ARTIFACT_BYTES_V1:" + raw_bytes)`.
+pub fn compute_artifact_digest_sha256(raw_bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(b"SHADOW_ARTIFACT_BYTES_V1:");
+    hasher.update(raw_bytes);
     format!("{:x}", hasher.finalize())
 }
 

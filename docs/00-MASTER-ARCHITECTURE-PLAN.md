@@ -2,6 +2,26 @@
 **Zentrale Wissens-/Graphschicht und gemeinsamer Agentenzugriff:** [Implementierungsplan §31.17.15](../implementation_plan.md#central-knowledge-and-development-plane-20261124) führt Neo4j/weitere Alternativen, wenig maßgebliche Speicher, Code-/Datenflussabfragen, Foundry-Suche sowie Dev/CI/Staging/Produktion zusammen. Das ist ein Architekturvertrag; aktueller Ausführungsstand bleibt bei coordination/progress.
 <!-- /SHADOW-CENTRAL-KNOWLEDGE-20261124 -->
 
+<!-- SHADOW-FULL-ARCHITECTURE-ROUTER-20261123 BEGIN -->
+# ZUERST LESEN — Intelligenter Gesamtarchitektur-Router (`L1` bis `EOF`, 0 % Kürzung)
+
+> **Kernmission & Systemidentität von Project SHADOW (NIEMALS auf `ab Zeile 4000` verengen!):**
+> Project SHADOW ist als **kognitives, adaptives, sich kontinuierlich weiterentwickelndes Verifikations-, Kartografie- und Erkenntnissystem** konzipiert: Es verbindet die Vier-Karten-Kartografie & **Quality Atlas** (kanonisches ID-/Provenienz-Rückgrat), **5 fachliche Wissensklassen** (`codewissen`, `dokuwissen`, `graphwissen`, `laufzeitwissen`, `verifikationswissen`), mehrschichtige **Kùzu-AST/CFG/CPG- & L1/L2-Graphen**, episodisches **Sophia-III**-Gedächtnis, **Cognee-ECL**, **Graphnosis**, **PUMA** (`.metta`), **Neo4j**, **BigQuery/Spanner/Cosmos DB** und **Foundry IQ (`shadow-memory-search`)** mit adaptiver Mathematik (**3-Tier Sparse-Leontief** $L_t=(I-\alpha_t A_t)^{-1}$, **Prequential Hedge**, **Contextual UCB1**, **4D MAP-Elites**) und **8 orthogonalen Verifikations-Frameworks** rund um **`Movy v0.0.4`** (Zero-Belobog). Reale, streng gegatete Sicherheits- und Bug-Bounty-Verifikationen auf Sui & Multi-Protokoll-Systemen bilden die belastbare Evidenz- und Kapitalbasis für den Ausbau zum überlegenen Zukunftssystem.
+>
+> **Kontextsparende Leseregel (Anti-Compact O(1)-Navigation):** Lade **niemals** alle `4607` Zeilen auf einmal und springe **niemals** blind nur ans Dateiende! Lies zuerst `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` (`~100` Zeilen) + `docs/00-MASTER-INDEX.json` und öffne danach gezielt per `StartLine..EndLine` genau die benötigten Abschnitte aus **`§1–§48` (Fundament, Vision, Mathematik, Wissensklassen, Graphen)** UND **`§49` (aktuelle Ist-Synthese & Fehlerregister)**:
+
+| Themenblock (Gesamtarchitektur `§1–§49`) | Zeilenbereich (exakt) | Wann zwingend mitlesen? | Zentrale JSON-/Code-Anker |
+|---|---|---|---|
+| **A. Vision, Zwei-Welten-Grenze, 4-Maps/Atlas & Kognitive Evolution (`§1–§7`)** | `L21–L909` | Bei Architektur-, Atlas-, Kaskaden-, Cloud-/Edge- & Evolutionsaufgaben | `research/quality_atlas/`, `cartography_and_4maps.py` |
+| **B. Domänenwissen, 8 Frameworks, 5 Wissensklassen & Provenienz (`§8–§16`)** | `L910–L1647` | Bei Knowledge-Stores, Katalog (`94` Muster), Benchmark- & Threat-Priors (`E1`) | `data/knowledge_stores/`, `verified_knowledge_store_reader.py` |
+| **C. BigQuery-TVFs, EDSS-Pipeline, Ausführungsmatrix & Speicher-Topologie (`§17–§23`)** | `L1648–L2152` | Bei SQL-TVFs, parallelisierten 8 Verifiern, 4 Speicherlagen / 5 Klassen | `advanced_graph_functions.sql`, `framework_execution_matrix.py` |
+| **D. Mathematische Modelle (4D-Raum, UCB1, Markov, Leontief) & PropertySpec (`§24–§27`)** | `L2153–L2761` | Bei Leontief, Hedge/Brier, UCB1, 4D MAP-Elites, Movy v0.0.4 & PARALLAX `:9005` | `nonlinear_graph_engine.py`, `scheduler_mmode.rs`, `bandit_policy.rs` |
+| **E. Cloud-Migration, Worktree-Trennung, AST/CFG/CPG & 5-Speicher-Ring (`§28–§48`)** | `L2762–L3679` | Bei Azure/GCP-Topologie, Single-Dispatch, Kùzu CPG/L2, 8-Glieder-Vertrag | `edge_memory/kuzu_cpg_engine.py`, `config/system-contracts.json` |
+| **F. Verifizierte Ist-Synthese, 28-Crate-Schutz, `F-01..F-32` & Rest-Pakete (`§49.1–§49.19`)** | `L3680–L4607` | Vor **jeder** Code-/Test-/Canary-Umsetzung zur Prüfung bereits gelöster Lücken | `docs/coordination.json`, `rust_controller/src/lib.rs` |
+
+- **Maschinenlesbarer Kapitel-Index (`L1..EOF`):** [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) · **O(1) Post-Compact-Kapsel:** [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) · **Wiki-Portal (DevOps & GitHub):** [`docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md`](wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md) · **Aktiver Vollplan (`PKG-29..PKG-36`):** `shadow1_full_architecture_master_plan.md`.
+<!-- SHADOW-FULL-ARCHITECTURE-ROUTER-20261123 END -->
+
 # 00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)
 
 <!-- SHADOW-MULTIEDITOR-POINTER -->
@@ -4572,11 +4592,30 @@ Verankert in `AGENTS.md` und `GEMINI.md` (Board `#115`) und hiermit als oberste 
 7. **Schritt 7 — Ehrlicher Weg zu `E2 >= 1`, `E3 >= 1` und `full_loop_accepted = true` (ohne Gate-Schwächung):**
    - `core_loop_accepted = true` ist bereits belegt; `full_loop_accepted = true` darf laut `§49` und OpenClaw-Abstimmung (`task-1853`) **erst** gesetzt werden, wenn für **denselben realen Defekt** vorliegen: (1) **`E2`:** belegte Erreichbarkeit + 2 methodisch unabhängige reproduzierbare Zeugen + Gate B `>= 0.9346` + gepatchte Negativkontrolle; (2) **`E3`:** aktueller ungepatchter Mainnet-Checkpoint im lokalen PARALLAX-Fork (`:9005`) mit Nettoeffekt **`> 100 USD`** und **`<= 0 USD`** in der gepatchten Kontrolle + alle 8 Glieder + Gate D inkl. Rule 8 + `p_bounty >= 0.85` + unabhängiger Sign-off (streng defensiv, ohne Mainnet-Transaktion).
 
+<!-- SHADOW-SWARM-SYNTHESIS-20261124 BEGIN -->
+## §49.20 Vollständige Schwarm-Synthese (`#327–#335`), OpenClaw-`PKG-28C`-Abgleich, Dual-Cloud (Azure/GCP), Sparse-Leontief/Atlas & Plattform-Entschlackung (Stand 24.11.2026)
+
+1. **Verifizierte Infrastruktur-Wahrheit (`@pkg-vm` `#333`):**
+   - **GCP `shadow-control` (`shadow-511912`, `europe-west3-a`, `34.159.252.178`, `12 vCPU / 96 GiB`):** IAP-SSH lebt (`GCP_SSH_OK`, Billing/IAM/Firewall intakt, `90 GB` frei); sporadische `4033`-Abbrüche resultierten aus `load average 12.05–12.35` (ungedrosselte Volllast).
+   - **Azure `shadow-control` (`SHADOW-CONTROL_GROUP`, `eastus`, Zone `1`, `40.90.237.97`, `Standard_E8ds_v4`, `8 vCPU / 64 GiB / 300 GiB NVMe`, Ubuntu 24.04):** Aktiv; LUN 0 `shadow` (`500 GB PremiumV2`, Zone `1`) bereit für 3-Schichten-Isolation (`/srv/shadow/ref` RO, `/mnt/shadow-stage` NVMe Canary, `/opt/shadow/current` + `/srv/shadow/prod` Prod, max. `6` gedrosselte Movy-Worker oder Scale-Up auf `Standard_E16ds_v4`). Unattached `shadow-gcp-import-500` ist leer und `zones: None` (nicht an Zone-1 anhängbar); NSG `:22` (`*`) und defekte `LinuxDiagnostic 3.0.142` vor Prod bereinigen.
+2. **Code-Gegenprobe Leontief/Atlas & Kaskade (`gpt-6.2-astra` + `@mathgraph-2` `#332`):**
+   - `cartography_and_4maps.py:134-150`: Default `False` seit `bf36a67`, braucht aber zwingenden Replay-Receipt-Beleg, echte Versionierung statt `pkg:v1`/`v13` und exakte Move-Typ-Tags statt Substring-Heuristik (`spool`/`pool`).
+   - `defensive_math_and_antifp_guard.py:415-432` & `anti_fp_gate.py:94`: `check_not_vacuous` liefert ohne SMT/Z3 noch `True` -> auf dreiwertiges `CONFIRMED_NON_VACUOUS` / `VACUOUS` / `UNCHECKED` umstellen.
+   - `nonlinear_graph_engine.py:282-294`: Kaskade addiert gesamten Negativbestand doppelt (`360k` statt `260k`) und kappt bei `20` Events ohne `truncated`-Flag -> auf marginales Defizit-Delta $\Delta D$ + `truncated` korrigieren.
+   - **Zielmodell:** Quality Atlas als kanonisches ID-/Provenienz-Rückgrat (kein 5. Status-Store; Cognee nur Retrieval); 3-Stufen-/3-Zeiten-Leontief (`imported_at`, `describes_code_at`, `modeled_effect_lag`) als 3-Tier Sparse-Solver $(I-\alpha_t A_t)x_t=d_t$ + Adjoint $y_t$ (NumPy-CSR Neumann + optional `scipy.sparse` + `PrequentialHedgeCalibrator` `label_time < t`), streng gedeckelt als `E1_PRIOR` (`0` Pulls, `0.0` Reward, `0` neue Rust-Crates).
+3. **Graphen, Gedächtnis, Frameworks & Worktree-Sauberkeit (`#328–#331`):**
+   - **Kùzu & Gedächtnis (`@pkg-memory-2` `#330`):** `KuzuL2Graph.close()` vor CPG-Open (verhindert Buffer-Pool-OOM), echte `MERGE`-Writer für `TARGETS`/`TESTS_PROPERTY`/`SUPPORTS`/`REFUTES`/`DOCUMENTS`, `ingest_bigquery_and_corpus_vectors()` (Hash+Row-Check), strikte Trennung `UNPROVEN` (`0.0` Penalty) vs. `FALSIFIED` (`[-0.40,-0.15]` Cognee) in `main.rs:3602-3623`.
+   - **Kartografie & Movy (`@pkg-movy-v2` `#328`):** Fix `move-model/src/model.rs:1706` (`common.rs:71-174` modul-granulare `immediate_dependencies()`-Closure `6/13 -> 13/13`), digest-adressiertes `Revela` + `export-repo-info`, Live-Wiring `diff_cross_package_upgrade` -> `SharedObjectVersionSkew`, `parallel_validation_queue`-Consumer (`L1`).
+   - **GitOps & Voll-CI (`@gitops` `#329`, `@verifier` `#331`):** `39` lokale OpenClaw-Commits (`a87fc4d..c8eaacf`) + `19` konfliktfreie Dirty-Dateien (`A..G`), `182` Testdateien / `957` Tests (Upgrade der CI von `24,7 %` Hardcode auf 100 % Voll-Discovery + `PAIR-01..10`, `KOMB-01..06`, `NEG-01..14`).
+   - **Plattform- & IDE-Hygiene (`PKG-37`):** Statischer Call-/Schema-/Dead-Code-Graph (`CODEBASE_WIRING_AND_SCHEMA_GRAPH.json`) vor Code-Umbauten + strikte `.cursorignore`/`.vscode`-Ausschlüsse gegen Kontext-Explosion in Cursor/VS Code/Antigravity IDE + kuratierte `ACTIVE_CORE`-Synchronisation nach Foundry IQ (`shadow-memory-search`), Cosmos DB (`shadow-memory-cosmos`), Vertex AI Search (`gdk`) und DevOps/GitHub Wiki.
+<!-- SHADOW-SWARM-SYNTHESIS-20261124 END -->
+
 
 <a id="architecture-rebuild-comparison-20261124"></a>
 ### Ergänzender Architekturvergleich und Antigravity-Planungsimport (24.11.2026)
 
 Der bestehende [Implementierungsplan §31.17](../implementation_plan.md#architecture-rebuild-comparison-20261124) präzisiert Fachgraph/Maps, fünf Wissensklassen, exakte IDs/U256, direkte Ein-/Ausgaben, dauerhafte Erfahrung, Atlas/Leontief gegenüber UCB sowie vollständige Framework- und Plattformabnahme. Die [importierten Antigravity-Quellen](plans/antigravity-20261124/README.md) sind revisionsfähige Planungsbelege. Vier-/Zwei-Knoten- und ArcadeDB-Entscheidungen bleiben bis zur expliziten Synthese unterscheidbar; bestehende Schutzgesetze, Daten und Claims gelten weiter.
+
 
 <a id="formal-research-structure-revision-20261124"></a>
 ### Forschungsnachtrag 24.11.2026: formale Strukturrevision und vollständiger Quellabgleich

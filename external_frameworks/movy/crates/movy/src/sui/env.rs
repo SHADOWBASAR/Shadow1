@@ -791,6 +791,113 @@ where
     store.commit_single_object(alias_obj).is_ok()
 }
 
+fn read_move_uleb128(bytes: &[u8], cursor: &mut usize) -> Option<u32> {
+    let mut value: u64 = 0;
+    let mut shift = 0u32;
+    for _ in 0..5 {
+        let byte = *bytes.get(*cursor)?;
+        *cursor += 1;
+        value |= ((byte & 0x7f) as u64) << shift;
+        if (byte & 0x80) == 0 {
+            return u32::try_from(value).ok();
+        }
+        shift += 7;
+    }
+    None
+}
+
+/// Extracts exact `MODULE_HANDLES` (`0x01`) package addresses from a serialized Move binary
+/// module (`magic = 0xa11ceb0b`, `ADDRESS_IDENTIFIERS = 0x08`), matching `CompiledModule::immediate_dependencies()`.
+fn extract_move_bytecode_module_dep_addresses(bytes: &[u8]) -> BTreeSet<ObjectID> {
+    let mut out = BTreeSet::new();
+    if bytes.len() < 9 || bytes[0..4] != [0xa1, 0x1c, 0xeb, 0x0b] {
+        return out;
+    }
+    let mut cursor = 8usize; // 4B magic + 4B version
+    let Some(table_count) = read_move_uleb128(bytes, &mut cursor) else {
+        return out;
+    };
+    let mut module_handles_span: Option<(usize, usize)> = None;
+    let mut addr_ids_span: Option<(usize, usize)> = None;
+    for _ in 0..table_count {
+        let Some(&kind) = bytes.get(cursor) else {
+            return out;
+        };
+        cursor += 1;
+        let Some(offset) = read_move_uleb128(bytes, &mut cursor) else {
+            return out;
+        };
+        let Some(count) = read_move_uleb128(bytes, &mut cursor) else {
+            return out;
+        };
+        match kind {
+            0x01 => module_handles_span = Some((offset as usize, count as usize)),
+            0x08 => addr_ids_span = Some((offset as usize, count as usize)),
+            _ => {}
+        }
+    }
+    let body_start = cursor;
+    let (Some((mh_off, mh_len)), Some((ai_off, ai_len))) = (module_handles_span, addr_ids_span)
+    else {
+        return out;
+    };
+    let Some(mh_slice) = bytes
+        .get(body_start.saturating_add(mh_off)..body_start.saturating_add(mh_off).saturating_add(mh_len))
+    else {
+        return out;
+    };
+    let Some(ai_slice) = bytes
+        .get(body_start.saturating_add(ai_off)..body_start.saturating_add(ai_off).saturating_add(ai_len))
+    else {
+        return out;
+    };
+    let addr_count = ai_slice.len() / 32;
+    let mut mh_cursor = 0usize;
+    while mh_cursor < mh_slice.len() {
+        let Some(addr_idx) = read_move_uleb128(mh_slice, &mut mh_cursor) else {
+            break;
+        };
+        let Some(_name_idx) = read_move_uleb128(mh_slice, &mut mh_cursor) else {
+            break;
+        };
+        let idx = addr_idx as usize;
+        if idx < addr_count {
+            if let Ok(oid) = ObjectID::from_bytes(&ai_slice[idx * 32..(idx + 1) * 32]) {
+                if oid != ObjectID::ZERO {
+                    out.insert(oid);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn collect_package_immediate_dep_packages(pkg: &MovePackage) -> BTreeSet<ObjectID> {
+    let mut deps = BTreeSet::new();
+    let runtime_orig = pkg.original_package_id();
+    if runtime_orig != ObjectID::ZERO {
+        deps.insert(runtime_orig);
+    }
+    for (orig_id, upgrade_info) in pkg.linkage_table() {
+        if *orig_id != ObjectID::ZERO {
+            deps.insert(*orig_id);
+        }
+        if upgrade_info.upgraded_id != ObjectID::ZERO {
+            deps.insert(upgrade_info.upgraded_id);
+        }
+    }
+    for origin in pkg.type_origin_table() {
+        if origin.package != ObjectID::ZERO {
+            deps.insert(origin.package);
+        }
+    }
+    for module_bytes in pkg.serialized_module_map().values() {
+        deps.extend(extract_move_bytecode_module_dep_addresses(module_bytes));
+    }
+    deps.remove(&pkg.id());
+    deps
+}
+
 fn commit_fetched_package_and_collect_linkage<T>(
     store: &T,
     obj: Object,
@@ -821,6 +928,14 @@ where
                     .entry(upgrade_info.upgraded_id)
                     .or_default()
                     .insert(*orig_id);
+            }
+        }
+        for dep_id in collect_package_immediate_dep_packages(pkg) {
+            if dep_id != ObjectID::ZERO
+                && !visited.contains(&dep_id)
+                && store.get_object(&dep_id).is_none()
+            {
+                next_frontier.insert(dep_id);
             }
         }
         (pkg.clone(), runtime_orig_id, linkage_pairs)
@@ -1105,6 +1220,23 @@ where
                     }
                 }
             }
+            for dep_id in collect_package_immediate_dep_packages(pkg) {
+                if dep_id != ObjectID::ZERO && !visited.contains(&dep_id) {
+                    next_queue.insert(dep_id);
+                }
+                if dep_id != ObjectID::ZERO && store.get_object(&dep_id).is_none() {
+                    if let Some(upgrade_info) = pkg.linkage_table().get(&dep_id)
+                        && let Some(up_obj) = store.get_object(&upgrade_info.upgraded_id)
+                        && let Some(up_pkg) = up_obj.data.try_as_package()
+                    {
+                        if !commit_package_alias_if_needed(store, dep_id, up_pkg)
+                            && store.get_object(&dep_id).is_none()
+                        {
+                            report.alias_failures.insert(dep_id);
+                        }
+                    }
+                }
+            }
         }
         queue = next_queue;
         if hop + 1 == MAX_CLOSURE_HOPS && !queue.is_empty() {
@@ -1112,6 +1244,26 @@ where
             report.unresolved_packages.extend(queue.iter().copied());
         }
     }
+
+    // Fail-closed post-check: verify every visited package's bytecode immediate_dependencies()
+    // package address is actually resolvable in `store` as a MovePackage before move-model runs.
+    for pkg_id in &visited {
+        let Some(obj) = store.get_object(pkg_id) else {
+            continue;
+        };
+        let Some(pkg) = obj.data.try_as_package() else {
+            continue;
+        };
+        for dep_id in collect_package_immediate_dep_packages(pkg) {
+            let resolved = store
+                .get_object(&dep_id)
+                .is_some_and(|dep_obj| dep_obj.data.try_as_package().is_some());
+            if !resolved {
+                report.unresolved_packages.insert(dep_id);
+            }
+        }
+    }
+
     report.finalize(store);
     report
 }

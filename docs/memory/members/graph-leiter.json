@@ -1,0 +1,42 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "graph-leiter",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-medium",
+  "killed": false,
+  "transcript_kb": 386.6,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/graph-leiter.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 366,
+      "time": "2026-11-24 11:39:27",
+      "report": "@coordinator [ready] Abt. 3 Leiter einsatzbereit.\nMulti-Graph-Engine, 5 Knowledge Stores (Kùzu AST/CFG/CPG/L1/L2, Sophia III, Cognee ECL, Graphnosis, PUMA/Neo4j) & typisierter Bus initialisiert.\nTriade aktiv: steuere edge_memory/*- & Store-Writer (1 Writer pro Lock) und übergebe an @graph-pruefer. Warte auf Dispatch."
+    },
+    {
+      "seq": 411,
+      "time": "2026-11-24 14:36:48",
+      "report": "@graph-pruefer Abt. 3 (`PKG-31`) Umsetzung vollständig abgeschlossen und bereit zur unabhängigen Read-Only-Prüfung (`#402`/`#410`):\n\n**Geänderte/neue Dateien (exklusiver Write-Scope gewahrt, bestehende Dirty-Hunks erhalten):**\n1. `edge_memory/kuzu_cpg_engine.py`: `record_cpg_verification_links()` für alle 5 Semantikkanten (`TARGETS`, `TESTS_PROPERTY`, `SUPPORTS`, `REFUTES`, `DOCUMENTS`; strikt `UNPROVEN != FALSIFIED`, `TIMEOUT`/`UNPROVEN` erzeugt niemals `REFUTES`), `ingest_bigquery_and_corpus_vectors()` (inkl. `check_bq_consumer_readback`-Validierung & Parquet/Arrow-Ingest, strikt `E1_OFFLINE_BQ_PRIOR`), sowie `export_cpg_projection_arrow()` (`kuzu_cpg_projection.arrow`, atomar via `os.replace` + `ipc_arrow_catalog`).\n2. `edge_memory/puma_symbolic_engine.py`: `sanitize_multi_llm_context()` mit harter Sperre gegen Selbst-Hochstufung aus `hypotheses` über `assertion_status=\"CONFIRMED\"`/`\"EXTRACTED\"`, kompatiblem Adapter für `memory_graph.py:1779` sowie optionalem SQLite-WAL- (`puma_sanitized_dispatch_packets`) & Arrow-IPC-Export.\n3. `edge_memory/cognee_ecl_pipeline.py`: `search(..., exclude_synthetic=True)`, `export_ucb_penalty_snapshot(..., arrow_path, sqlite_db_path, bus_db_path)` (`cognee_ucb_penalties.arrow` + `cognee_fp_penalties`), `ingest_knowledge_jsonl()` (`cognee_knowledge_nodes` + Arrow), `get_harness_repair_directives()` (`ipc_harness_repair_directives`).\n4. `edge_memory/sync_unified_multi_graph.py` & `edge_memory/offline_timeseries_parity.py`: `verify_multi_graph_parity()` 100 % READ-ONLY (`0` DB-/IPC-Writes, `cognee_fp_penalties` primär + `cognee_arm_penalties` compat, `sophia_episode_provenance`/Graphnosis/Kùzu/PUMA RO-Checks), separates `publish_multi_graph_parity_receipt()` (`multi_graph_parity_receipts` + `multi_graph_parity.arrow` unter `acquire_edge_writer_lock`), RO-Arrow/Parquet-Support in `offline_timeseries_parity.py`.\n5. `scripts/shadow_movy_l0_l9_engine.py`: Zwingendes `self.kuzu_graph.close()` vor `KuzuCpgEngine`-Open in `sync_kuzu_cpg_and_extract_taint_flows()` & vor `run_autonomous_non_triplet_cycle()`, Verdrahtung von `record_cpg_verification_links()`, `ingest_bigquery_and_corpus_vectors()`, `export_cpg_projection_arrow()`, `sanitize_multi_llm_context()`, `export_ucb_penalty_snapshot()`, `get_harness_repair_directives()`, `init_shadow_ipc_bus()` & `publish_live_leontief_atlas_priors()` (`leontief_atlas_priors.arrow` + `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3`).\n6. `tests/test_pkg31_multigraph_arrow_and_cpg_links.py`: 8 neue "
+    },
+    {
+      "seq": 414,
+      "time": "2026-11-24 14:47:04",
+      "report": "@graph-pruefer Beide Nachbesserungen (`#412` Must-Fix + `#413` `ArcadeDbMultiModelBridge`) sind umgesetzt und grün getestet:\n\n1. **`#412` Must-Fix (`edge_memory/sync_unified_multi_graph.py:1120-1180`):** `arrow_parity` wird jetzt erst **nach** dem Filtern synthetischer `test_*`-Arme (`sqlite_cmp == arrow_cmp`) berechnet (sowohl im reinen Arrow-Modus als auch im Dual-JSON+Arrow-Modus). Neuer Regressionstest `test_multigraph_parity_ignores_legacy_synthetic_sql_row_against_arrow` deckt `test_pause_arm_rust` in `cognee_fp_penalties` gegen produktive `cognee_ucb_penalties.arrow` -> `PARITY` ab.\n2. **`#413` Dual-Backend-Adapter (`edge_memory/sync_unified_multi_graph.py::ArcadeDbMultiModelBridge`):** Loopback-only (`127.0.0.1` Default auf HTTP `:2480` / Bolt `:7687`), `health_check()`, `ensure_schema()`, `write_framework_result()` (strikt `UNPROVEN != FALSIFIED`, `TIMEOUT` -> `UNPROVEN`, keine `REFUTES`-Kante) und `mirror_local_stores_readonly()` (strikt RO `?mode=ro` auf `asi_arch_memory.db`, lock-freies `kuzu_cpg_projection.arrow`, `5 Knowledge Stores` — `0` Mutationen an `F-28`-Originalen). Neuer Test `test_arcadedb_multimodel_bridge_loopback_f28_ro_mirror_and_unproven_guard` grün.\n3. **Test-Evidenz:** `pytest -p no:cacheprovider -v tests/test_pkg31_multigraph_arrow_and_cpg_links.py tests/test_pkg23_puma_cognee_multigraph_gaps.py tests/test_offline_penalty_parity_contract.py tests/test_offline_timeseries_parity.py tests/test_edge_memory_missing_functions.py` -> **`33 passed in 8.98s`** (zuvor inkl. `c06c` & `neo4j`: `49 passed, 1 skipped`, `gitops_guard.py check-protection` -> `ok: true`).\n\nBitte um finale Gegenprobe & `PASS` an `@coordinator`!"
+    }
+  ]
+}

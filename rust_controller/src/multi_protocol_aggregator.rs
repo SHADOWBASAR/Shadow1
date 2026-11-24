@@ -838,6 +838,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 4800.0,
                 gas_cost_usd: 0.15,
+                ..Default::default()
             },
             // TRUE #3: 5-Bug Mega Combination (A1xD1xE1xF2xF1) confirmed by cvc5_SMT_BV256 + PARALLAX_Fork_Replay
             NormalizedResult {
@@ -874,6 +875,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 15400.0,
                 gas_cost_usd: 0.25,
+                ..Default::default()
             },
             // TRUE #4: Cross-Protocol Cascade: NAVI Prime x Suilend x Pyth (Oracle interval unchecked + confidence lag skew)
             NormalizedResult {
@@ -911,6 +913,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 1250.0,
                 gas_cost_usd: 0.08,
+                ..Default::default()
             },
             // TRUE #5: Cross-Protocol Cascade: Cetus x NAVI x DeepBook v3 (CLMM shift rounding + NAVI LTV ratio drift + DeepBook sweep)
             NormalizedResult {
@@ -948,6 +951,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 3200.50,
                 gas_cost_usd: 0.12,
+                ..Default::default()
             },
             // TRUE #6: Cross-Protocol Cascade: Bucket x Suilend x Cetus (Dynamic Field Orphan + Supra decimal scaling drift)
             NormalizedResult {
@@ -985,6 +989,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 5400.0,
                 gas_cost_usd: 0.15,
+                ..Default::default()
             },
             // TRUE #7: Cross-Protocol Cascade: Aftermath x Volo x Scallop (Volo UnstakeTicket cross-epoch staking exchange rate arbitrage)
             NormalizedResult {
@@ -1022,6 +1027,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 4800.0,
                 gas_cost_usd: 0.09,
+                ..Default::default()
             },
             // TRUE #8: Cross-Protocol Cascade: Scallop x NAVI Prime x Pyth (Obligation key isolation + debt accrual desync + liquidation dust)
             NormalizedResult {
@@ -1060,6 +1066,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 6200.00,
                 gas_cost_usd: 0.14,
+                ..Default::default()
             },
             // TRUE #9: Cross-Protocol Cascade: Suilend x DeepBook v3 x Switchboard (Reserve dynamic borrow fee + CLOB sweep + stale round delay)
             NormalizedResult {
@@ -1097,6 +1104,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 8450.00,
                 gas_cost_usd: 0.18,
+                ..Default::default()
             },
             // TRUE #10: Cross-Protocol Cascade: Turbos x Kriya x Supra (CLMM tick truncation + AMM swap + Supra 8-vs-18 decimal drift)
             NormalizedResult {
@@ -1134,6 +1142,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 3750.00,
                 gas_cost_usd: 0.11,
+                ..Default::default()
             },
             // FALSE POSITIVE #1: Single-Tool unconfirmed alarm (Violates Rule 4)
             NormalizedResult {
@@ -1994,6 +2003,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: c.smt_verified,
                 delta_accum_usd: if parallax_repro { parallax_usd } else { 0.0 },
                 gas_cost_usd: 0.0,
+                ..Default::default()
             })
             .collect()
     }

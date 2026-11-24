@@ -1503,5 +1503,34 @@
     "E3": 0,
     "core_loop_accepted": true,
     "full_loop_accepted": false
+  },
+  "historical_knowledge_baseline_2026_11_23": {
+    "scope": "Historical data inventory; #326 is runtime evidence only, not architecture acceptance.",
+    "historical_master": "cd0094a:00-MASTER-ARCHITECTURE-PLAN.md",
+    "time_series_spec": {
+      "windows": 5,
+      "accumulation_metrics": 10
+    },
+    "knowledge_json": {
+      "root": "data/knowledge",
+      "parsed": 32,
+      "catalog_patterns": 94,
+      "taxonomy_weaknesses": 37,
+      "calibration_records": 64,
+      "telemetry_runs_in_one_snapshot": 5
+    },
+    "backup_export_rows": {
+      "root": "data/cloud_results_backup/bigquery",
+      "move_defect_classes_30": 30,
+      "combinatorics_4060_full_space": 4060,
+      "combinatorics_485_multi_defect_catalog": 485,
+      "combinatorics_multi_defect_matrix": 796
+    },
+    "limits": "Distinct units, not additive. Catalog entries are not verified findings; one telemetry snapshot does not establish historical time-series coverage. No DB restore or execution implied.",
+    "recovery_reference": "docs/58_BACKUP_TIME_SERIES_RECOVERY_EVIDENCE_MATRIX.md",
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
   }
 }

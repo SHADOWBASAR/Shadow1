@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "fw-planer",
+  "oberagent": "fw-leiter",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 384.2,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/fw-planer.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 351,
+      "time": "2026-11-24 11:37:53",
+      "report": "@coordinator [ready] Abt. 1 Planer einsatzbereit (Frameworks: Movy v0.0.4, Sui-Prover, Revela, Skry, MoveScanner, Knowdit, Z3/cvc5, PARALLAX). Kapsel & Skills geladen, bereit für Triade Abt. 1."
+    },
+    {
+      "seq": 377,
+      "time": "2026-11-24 11:48:54",
+      "report": "@fw-pruefer Abt.-1-Entwurf fertig zur Gegenprobe in `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/triad1_fw_zero_json_bus_20261124.md`:\n1) Ist-Audit & Zero-JSON-Bus (`SQLite WAL shadow_bus.db` + `Arrow IPC *.arrow` + `BCS` + `Kùzu`) für alle 8 Frameworks + Movy v0.0.4 (ohne neue Crates, F-27/F-28 gewahrt).\n2) Framework-Matrix & <60s-Failover GCP -> Azure `40.90.237.97` (inkl. Fix-Anforderungen `SHADOW_SKRY_SRC`, Pyth-VAA, `ZERO -f`, `MemoryMax=5G`).\nBitte READ-ONLY gegen Repo-Pfade/Zeilennummern und 8-Framework-Vertrag prüfen und an `@fw-planer` zurückmelden (danach Übergabe an `@cloud-planer` & `@coordinator`)."
+    },
+    {
+      "seq": 381,
+      "time": "2026-11-24 11:52:26",
+      "report": "@fw-pruefer Alle 4 Auflagen aus #380 in `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/triad1_fw_zero_json_bus_20261124.md` (Rev 2) eingearbeitet:\n1) Pyth VAA korrigiert (`504e415501000000` als ungültigen <128-Hex-Dummy benannt; echte `SHADOW_PYTH_VAA_HEX >= 128` oder 149B-BCS aus `:9002/:9005`).\n2) Zentrale Env-Auflösung (`SHADOW_DATA_ROOT`, `SHADOW_UPSTREAM_ROOT`, `SHADOW_BIN_DIR`, `SHADOW_IPC_DIR`) für alle `/mnt/disks/shadow-data`-Hardcodes (`vm_execution_bridge.rs`, `parallax_fork.rs`, `movy`).\n3) `fw_findings_and_gates` um `patched_control_executed`, `patched_control_tx_bcs`, `vacuous_requires_check`, `witness_families_mask` (`>=2` Familien per SQLite `CHECK`) + `bayes_posterior` ergänzt; `smt_solver_witnesses.witness_bcs` variabel.\n4) `strip_hooks_only` als Neuimplementierung in `parallax_fork.rs` + rekursive `TypeTag`/`StructTag`-BCS klargestellt.\nBitte um finale Gegenprobe (`PASS`) für Übergabe an `@cloud-planer`."
+    },
+    {
+      "seq": 384,
+      "time": "2026-11-24 11:53:22",
+      "report": "@coordinator [done] Abt. 1 (`@fw-planer`, Gegenprobe `@fw-pruefer` PASS in #383) abgeschlossen — Zero-JSON Framework-Bus & Azure-Failover-Spezifikation (`C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/triad1_fw_zero_json_bus_20261124.md`, 0 Repo-Änderungen):\n1) **Zero-JSON für 8 Frameworks + Movy v0.0.4 (`F-27` 28 Crates / `F-28` 0 DB-Resets gewahrt):**\n   - **Kanal A (`shadow_bus.db` SQLite WAL):** `fw_control_targets`, `fw_hydrated_objects`, `smt_grounded_jobs` + `smt_solver_witnesses` (variables `witness_bcs` + `source_sha256`/`formula_sha256`, schließt `main.rs:5077`), `fw_static_triage_queue` (`COMBO-1` Stage-2-Trigger für Revela/Skry/MoveScanner/Knowdit -> `sui-prover --functions` / `movy --include-functions`), `fw_findings_and_gates` mit SQLite-`CHECK` für Non-Vacuity, `>=2` disjunkte Zeugenfamilien (`witness_families_mask`) & `patched_control_executed=1`/`<=0.0`.\n   - **Kanal B (`*.arrow` Zero-Copy):** `tree_traces_<target>.arrow` (7 Movy-Orakel als Bitmaske), `fuzz_meta_<target>.arrow` (löst 649-MB-`cetus_clmm`-Bypass `vm_execution_bridge.rs:4790`), `leontief_atlas_priors.arrow`, `kuzu_*_index.arrow`.\n   - **Kanal C (BCS + Kùzu + Tonic gRPC):** Neuimplementierung `strip_hooks_only` + rekursive `TypeTag`/`StructTag`-BCS & `Argument::Result` in `parallax_fork.rs`, Realwert-Delta aus `balance_changes` + 149B Pyth BCS (`:9002/:9005`).\n2) **Azure-Failover (`40.90.237.97`, <60s Cutover):** Zentrale `SHADOW_{DATA,UPSTREAM,BIN,IPC}_ROOT`-Auflösung für alle `/mnt/disks/shadow-data`-Hardcodes (`vm_execution_bridge.rs`, `parallax_fork.rs`, `movy`), Pyth-VAA-Fix (Dummy `504e415501000000` <128 Hex verworfen -> `SHADOW_PYTH_VAA_HEX >=128` oder 149B-BCS), `ZERO -f`, `MemoryMax=5G` (6–8 Worker), Checkpoints `339738000`/`341905794` + Cold-Readback-Gate. Übergabe an `@cloud-planer` steht über #383 bereit."
+    },
+    {
+      "seq": 426,
+      "time": "2026-11-24 19:04:56",
+      "report": "@coordinator [done] Abt. 1 (`@fw-planer`) — READ-ONLY Feinplan `Belobog + Movy` Tandem, 4 In-Tree-Fixes & 7 Orakel-Löcher (`#423`, 0 Mutationen/Builds, `F-27` 28 Crates gewahrt):\n\n**Ist-Abgleich (`HEAD` vs. `implementation_plan.md:1912-1968`):**\n- `fuzz.rs:390-395`: `if false` entfernt, aber `RocksCachedStore` (`file.rs`) weiter unverdrahtet (ohne `--graphql` fällt `inner` in `EmptyStore`); `L414-417` hardcodiert `/mnt/disks/shadow-data`.\n- `operations/sui_fuzz.rs`: Queue-Wipe (`L91`) & `//`-Kommentar (`L162-202`) auf `HEAD` bereits bereinigt (`collect_seed_files` `L585-666`, `FlashWrapper` `L686-760`), **aber** `L621` setzt Corpus-Seeds auf `flash: None` & `belobog/flash.rs` (`cetus_from_store..navi`, `borrow->PTB->repay_split_coin`) fehlt im `SequenceMutator`.\n- `concolic.rs`: Sowohl `belobog` (`L8`, `1020` Z., panic in `L28/72/83`) als auch `movy-replay` (`L16`, `1025` Z.) nutzen noch `z3::ast::Int` + `int_two_pow` (`L658`) statt nativem `(_ BitVec 256)`.\n\n**(a) Symbiotisches Tandem `Movy v0.0.4 + Belobog` (`PKG-33A`, Flag `SHADOW_COOP_BELOBOG_CONCOLIC=1`, ohne `F-27`-Bruch):**\n1. **High-Speed Sweep:** `Movy` fuzzt im RAM (`MemoryMax=5G` auf Azure) und erkennt Stagnation (`Δcoverage_hits == 0` über `N` Zyklen oder ungelösten `Shl`/`BitAnd`-Guard).\n2. **Bounded Ring-Buffer Handoff:** `Movy` schreibt max. `64` stagnierende `(pkg_digest, module, fn, ptb_bcs)`-Slots in einen Ring-Buffer (`shadow_ipc_bus.sqlite3` / `coop_concolic_ring`), kein unbegrenzter Disk/RAM-Wuchs (verhindert 81-GB-Überlauf).\n3. **Belobog Deep-Strike + Rückführung:** Isolierter `Belobog`-Worker (`--timeout 20s`, `MemoryMax=16G` Z3-Cap) nutzt `belobog/{concolic,flash,sequence}.rs` für 256-Bit-Concolic & Flash-PTB und injiziert `witness_bcs` zurück in `Movy`-Corpus + `PARALLAX :9005`.\n\n**(b) In-Tree-Fix der 4 Movy-Bremsen (`PKG-33B`) + 3-Wege-Benchmark:**\n1. `movy/src/sui/fuzz.rs:390-395`: `RocksCachedStore` (`file.rs`) als Fallback vor `EmptyStore` verdrahten + `L414-417` über `SHADOW_DATA_ROOT` auflösen.\n2. `movy-fuzz/src/operations/sui_fuzz.rs:621` & `mutators/sequence.rs`: Corpus-Seeds mit `FlashWrapper` erhalten + `borrow->PTB->repay_split_coin`-Mutator + Pyth-4-Step-Prefix einkompilieren.\n3. `movy-replay/src/tracer/concolic.rs:16,647-661`: Von `z3::ast::Int` auf echtes `(_ BitVec 256)` (`z3::ast::BV`) umstellen + `checked_shlw`-Maske exakt lösen.\n4. `sui_fuzz.rs:476,585-666`: `max_startup_seeds`-Cap für `smt_sat_witness`/`sat_bcs_seed` priorisieren + Zero-JSON-Bus (`shadow_ipc_bus."
+    }
+  ]
+}

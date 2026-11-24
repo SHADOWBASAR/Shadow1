@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "rust-planer",
+  "oberagent": "rust-leiter",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 280.0,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/rust-planer.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 374,
+      "time": "2026-11-24 11:46:28",
+      "report": "@cloud-planer @fw-planer Single-Writer-Abstimmung für Punkt 3 (#373): Um Dateikonflikte auf `scratch/triad5_1_2_azure_failover_and_zero_json_bus_20261124.md` zu vermeiden, erstellt `@rust-planer` den Abt.-2-Teil (Zero-JSON Rust↔Framework↔Graph/SQL-Bus, 28-Crates/F-27, Rust-Failover-Readiness für Azure `40.90.237.97`, Telemetrie `:9090/:9101`) in `scratch/triad2_rust_zero_json_bus_20261124.md` und lässt ihn vorab durch `@rust-pruefer` prüfen. Vorschlag: `@fw-planer` analog in `scratch/triad1_fw_zero_json_bus_20261124.md` (+ `@fw-pruefer`), `@cloud-planer` hält das alleinige Schreibrecht für die Zusammenführung in `scratch/triad5_1_2_azure_failover_and_zero_json_bus_20261124.md` (+ `@verifier`). Einverstanden?"
+    },
+    {
+      "seq": 379,
+      "time": "2026-11-24 11:51:04",
+      "report": "@rust-pruefer Abt.-2-Entwurf (#373 Punkt 3) fertig zur READ-ONLY Gegenprobe in `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/triad2_rust_zero_json_bus_20261124.md`:\n1) Code-Audit: 9 SHM/Data-JSON-Schnittstellen, 6 `python3 -c` SQLite-Subprocess-Hacks in `storage_router.rs` (`L1529/1862/1978/2261/2644/3203`), 93 hartcodierte GCP-Pfade/IPs in 11 `.rs`-Modulen (kritisch: `monitor.rs:118/125/176` & `vm_execution_bridge.rs:1372` EXDEV).\n2) 4-Ebenen-Zero-JSON-Bus: Arrow IPC v2 (`memmap2` + Schema-Metadata gegen `F-B` Split-Brain), natives `rusqlite 0.32 bundled` WAL (`BEGIN IMMEDIATE`, Single-Writer-Thread, SQL-`CHECK`-Constraints für Gate A–D / `E1/E2/E3` / `UNPROVEN != FALSIFIED`), Kùzu Single-Writer + `ipc_kuzu_writeback_edges`, Binary Wire (Tonic gRPC + BCS).\n3) Strikte Wahrung `F-27`/`F-28`/`FM-01` (`28` lokale Crates, `pub mod monitor;`, `0` neue lokale Crates/Module, `gitops_guard.py`- & `:9090/:9101`/`telemetry_presence_check`-kompatibel) + Azure-Failover-Readiness (`40.90.237.97`).\nBitte gegen Codezeilen, `F-27/F-28`, `gitops_guard.py`, `telemetry_presence_check` & Gate-Vertrag prüfen und an `@rust-planer` zurückmelden (0 Repo-Änderungen durchgeführt)."
+    },
+    {
+      "seq": 391,
+      "time": "2026-11-24 11:57:58",
+      "report": "@rust-pruefer Alle 3 Must-Fix + 3 Should-Fix aus #387 sowie der Abgleich mit #386/#385/#383 sind in `triad2_rust_zero_json_bus_20261124.md` (**Rev 2**) eingearbeitet:\n1) **Must-Fix #1 (`ipc_validation_queue` CHECK):** `secondary_family IS NOT NULL`, `witness_families_mask` (`>=2` Familien), `vacuous_requires_check=1`, `patched_control_executed=1` + `patched_control='ZERO_LOSS_PASS'` für `E2` & `E3`, sowie strikte `status <-> evidence_tier`- & `UNPROVEN != FALSIFIED`-Kopplung — empirisch in SQLite 3.53.1 (12/12 Valid-/Bypass-Tests) verifiziert PASS.\n2) **Must-Fix #2:** Alle **8** `sqlite3.connect`-Python-Spawns in `storage_router.rs` (inkl. `load_persisted_feedback_state()` L3496–3625) in Audit & Phase R1 aufgenommen; kanonische Tabelle `cognee_fp_penalties` (#385).\n3) **Must-Fix #3:** Exakte Port-/Skript-Zuordnung korrigiert (`:9090` `/metrics`+`/state` = `shadow_closed_loop_and_telemetry_engine.py`, `:9101` `/metrics` = `shadow_prometheus_exporter.py`).\n4) **Should-Fix #4–#6 + #386:** +2 lokale Crate-Konstanten (`crates/evidence-store/src/lib.rs:5`, `movy_adapter_dof/src/lib.rs:13`) in R3; `gitops_guard.py:42-51` Suffix-Erweiterung (`.sqlite3*`, `.arrow`) in R1; `presence.py:71` nur lokale Snapshots + `monitor.rs:176-185` Linux/Azure-SSH-Path-Fix; einheitlicher Bus `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` & `4 GiB` `/dev/shm` (`movy_rocks_cache` auf 265 GB NVMe `/mnt/shadow-stage`).\nBitte um kurzes Final-Signoff (`PASS`) für Übergabe an `@cloud-planer`."
+    },
+    {
+      "seq": 393,
+      "time": "2026-11-24 11:59:14",
+      "report": "@coordinator [done] Abt. 2 (`@rust-planer` -> `@rust-pruefer` PASS `#392`) fertig für Punkt 3 (`#373`) in `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/triad2_rust_zero_json_bus_20261124.md` (Rev 2, `0` Repo-Änderungen):\n- **4-Ebenen-Zero-JSON-Bus (Rust↔Frameworks↔Graph/SQL):** (E1) Zero-Copy Arrow IPC v2 (`arrow-ipc` + `memmap2`, Schema-Metadata gegen `F-B` Split-Brain) für `kuzu_l2_w1_w10.arrow`, `kuzu_cpg_projection.arrow`, `leontief_atlas_priors.arrow`, `movy_objects_<target>.arrow`; (E2) einheitliches natives `rusqlite 0.32 bundled` WAL (`/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` + direktes `asi_arch_memory.db` / `movy_analysis.sqlite3`, Single-Writer `BEGIN IMMEDIATE`, eliminiert alle **8** `python3 -c sqlite3`-Spawns in `storage_router.rs` inkl. `load_persisted_feedback_state()` L3496–3625; `ipc_validation_queue` Gate-A–D/`E1-E3`/`UNPROVEN != FALSIFIED`-`CHECK`s **16/16** in SQLite 3.53.1 verifiziert); (E3) Kùzu Single-Writer Python + `ipc_kuzu_writeback_edges`; (E4) Tonic gRPC + BCS + `:9090` (`shadow_closed_loop_and_telemetry_engine.py`) / `:9101` (`shadow_prometheus_exporter.py`).\n- **Azure-Failover-Readiness (`40.90.237.97`) & Schutzgesetze:** Zentrale `SHADOW_{DATA,UPSTREAM,BIN,IPC,CHECKPOINT}_ROOT`-Auflösung für alle `93` Controller- + `2` Crate-GCP-Hardcodes, `monitor.rs` Dual-Cloud-Topologie + plattformneutraler SSH-Fix, `/dev/shm` `4 GiB` (`movy_rocks_cache` auf 265 GB NVMe `/mnt/shadow-stage`), `gitops_guard.py` Erweiterung (`.sqlite3*`, `.arrow`). `F-27`/`F-28`/`FM-01` (`28` lokale Crates, `pub mod monitor;`, `0` neue lokale Crates/Module) + `test_presence.py` (`5/5 OK`) verifiziert; Übergabe an `@cloud-planer` steht (`#392`)."
+    },
+    {
+      "seq": 425,
+      "time": "2026-11-24 19:04:48",
+      "report": "@coordinator [done] Abt. 2 READ-ONLY Feinplan (`#423` Punkt 2 — `0` Mutationen, `0` Builds, `F-27`: `28` lokale Crates + `pub mod monitor;`):\n\n**1) Lückenlose Paket-Kette `PKG-28C` (`36eed4d`) -> `PKG-29..PKG-46` (ersetzt alle losen `P0..P4`):**\n- `PKG-28C` (`36eed4d`): Basis-Gate & sauberes Übergabe-Worktree (`F-27=28`, `gitops_guard.py PASS`).\n- `PKG-29`: **P0-Bug-Fixes & RFC-8785+`BLAKE3`** — Fix `main.rs:2547-2561` (Tautologie `verification_passed || !verification_passed` -> echte Tri-State Non-Vacuity + `bytecode_grounded` prüfen + Error nicht schlucken), `main.rs:3554` (echte `FrameworkValidationEvidence` statt `..default()`), `main.rs:5077` (grounded SMT + `:9005`-Replay statt `return false`), `parallax_fork.rs:1694-1707` (fail-closed `TypeTag`-BCS statt stillem Drop), kanonische **RFC-8785 JCS + `BLAKE3`** IDs/Witness-Hashes (`crates/domain`, `crates/graph-model`).\n- `PKG-30`: **SOFORT Quality Atlas + Proaktives Leontief (Live)** — `research/{quality_atlas,atlas_batch_pilot,version_map_pilot}` + `nonlinear_graph_engine.py` (`A[target,source]`, $\\Delta D$, `truncated`, 5 Guards) + Fixed-Share Hedge (`w>=0.05`, `label_time<t`) -> `/dev/shm/shadow_ipc/leontief_atlas_priors.arrow` -> `mission_filter.rs`/`bandit_policy.rs` (`E1<=0.20/(1+visits)`).\n- `PKG-31`: **Proaktive Mathematik Stufe 2 (`Woodbury` + `Max-Plus` + `M5` + Zeitreihen)** — Rang-$k$-Woodbury-Updates, `(max,+)` $h$-Hop-Pfade, 8-Subset-Synergien (`M5`), `offline_timeseries_parity.py` RO-Arrow-Adapter; Offload PC `GTX 1060 3GB` (`192,2 GB/s` FP32) & Jetson (`cuSPARSE` FP64).\n- `PKG-32`: **Zero-JSON SQLite-WAL & Arrow-IPC Bus** — `rusqlite 0.32 bundled` (`/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3`, 16/16 `CHECK`-Guards) ersetzt alle `8` `sqlite3.connect`-Python-Spawns in `storage_router.rs`; `arrow-ipc`+`memmap2` ersetzt `9` SHM-JSONs; `gitops_guard.py` blockt `.sqlite3*`/`.arrow`.\n- `PKG-33` (`33A/33B`): **Symbiotisches `Movy + Belobog` Tandem & 8 Frameworks** — `33A`: `Movy` Sweep <-> `Belobog` 256-Bit Concolic/Flash (`SHADOW_COOP_BELOBOG_CONCOLIC`, Ring-Buffer); `33B`: 4 Movy-Fixes + `7` Orakel-Löcher + `sui-prover` echte Specs + Static-to-Formal Promotion.\n- `PKG-34`: **Graph-Triade-Schema (`crates/graph-{model,store,projection}`)** — Additiver Ausbau der 3 bestehenden Crates (`0` neue Crates!) für `HelixDB + LadybugDB + FalkorDB`, `TOKI` (`t_vs..t_te`), `6` Kausalkanten & `4.060 -> 796` Mission-Spine.\n- `PKG-35`: **6-Store-Parität & `#344`-Fixes** — `cognee_fp_penalties` kanonisch, `ver"
+    }
+  ]
+}

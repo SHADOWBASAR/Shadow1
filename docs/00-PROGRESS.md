@@ -892,3 +892,7 @@ rust_controller/src/bandit_policy.rs + tests/v14_zero_mock_and_ucb_regressions.r
 - **Separater Folgestand:** 9f6f82d gepusht; lokaler :9005-PriceInfoObject-Reader, shadow_scp_ro-Registry (42 Pakete, 22 Shared Objects), 114 Tabellen im E1_OFFLINE_BQ_PRIOR-Manifest. Review laut Auftrag: PASS 19/19. VM-Sync noch offen; #326 belegt diesen Commit nicht.
 - **Offen beim Readback:** CpgVectorNode erst nach Cycle 1 erneut prüfen; otelopscol-Logging bei 93 % Instant- / 100 % Durchschnitts-CPU; static-analysis weiterhin 6/13.
 - **Akzeptanz unverändert:** `E2=0`, `E3=0`, `core_loop_accepted=true` (historische Baseline), `full_loop_accepted=false`. Quelle: `pkg22_23_vm_canary_evidence_20261122.md`; [strukturierter Nachweis](progress.json#/pkg22_23_live_canary_2026_11_23).
+
+## 2026-11-23 | Historische Wissensbasis statt Canary als Architekturbeleg
+
+Der Master im Backup `cd0094a` spezifiziert 5 Beobachtungsfenster und 10 Akkumulationsmetriken. Der Knowledge-Bestand (32/32 JSON-Dateien gelesen) enthaelt u. a. 94 Muster, 37 Taxonomieeintraege und 64 Kalibrierungsdatensaetze. Die BigQuery-Backup-Exporte enthalten 30 formale Klassen, 4.060 Kandidaten und 796 Matrixeintraege. Das sind verschiedene Einheiten, keine addierbaren Findings. Fuenf Runs in einem Telemetrie-Snapshot belegen keine lueckenlose Zeitreihe. #326 bleibt ein Laufzeitbeleg, keine Abnahme dieser Architektur. [Quellen und Grenzen](progress.json#/historical_knowledge_baseline_2026_11_23).

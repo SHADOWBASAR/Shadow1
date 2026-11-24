@@ -1,3 +1,10 @@
+<!-- SHADOW-MEMORY-AND-ROUTER-20261123 BEGIN -->
+> **O(1) Anti-Compact Einstieg & Vollarchitektur-Weiterleitung (`2026-11-24`, `§0–§26`, 0 % Kürzung):**
+> 1. **Sofort-Kontext nach `/compact` (`< 140` Zeilen):** [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) + [`docs/memory/SWARM_BOARD_AND_WIRING_DIGEST.md`](memory/SWARM_BOARD_AND_WIRING_DIGEST.md) + Schwarm-Backup via `python scripts/ops/sync_swarm_and_architecture_memory.py --backup-swarm --build-capsule`.
+> 2. **Gesamter Master (`§1–§49`, `4607` Zeilen) gezielt statt nur `ab Zeile 4000`:** Nutze [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) und den [Master-Kopfrouter (`L1–L20`)](00-MASTER-ARCHITECTURE-PLAN.md#L1-L20) für Vision/Evolution/4-Maps/Atlas (`L21–L909`), 5 Wissensklassen & 8 Frameworks (`L910–L2152`), Mathematik/Leontief/UCB1/4D (`L2153–L2761`), Multi-Graph/CPG/Cloud (`L2762–L3679`) und Ist-Synthese `§49` (`L3680–L4607`).
+> 3. **Cloud-Wissensabfrage, Dual-Cloud-Vektorindex & Plan-Ordner (`33` Dateien):** Azure Cosmos DB (`shadow-memory-cosmos`, DB `agent-memory`), Azure AI Search / Foundry IQ (`shadow-memory-search`, Index `shadow-plan`, `1536`-d `text-embedding-3-small`), GCP Vertex AI Vector Search + `VertexAiRagMemoryService` (`RagCorpus` / Context Cache `shadow-4map-context` + BigQuery ISO GQL `VECTOR_SEARCH`), Azure Log Analytics / Kusto KQL (`shadow-telemetry-law` / `ShadowAcceptance_CL` + `ShadowCallerTrace_CL`), [DevOps/GitHub-Wiki-Portal (`§1–§12`)](wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md), [PKG-28C Übergabe](reports/PKG-28C-SCHWARM-UEBERGABE.md) sowie der vollständige Planungsordner **`§0–§26` (`PKG-28C → PKG-29..PKG-46`, `41` Atlas-/Proaktiv-Leontief-Dateien, `HelixDB/ArcadeDB/LadybugDB/FalkorDB/TD-Hypergraph`, `28+28` Rust-Adaption)**: [shadow1_full_architecture_master_plan.md](plans/antigravity-20261124/shadow1_full_architecture_master_plan.md) · [Vollständiges Plan-Ordner-Register (`README.md`)](plans/antigravity-20261124/README.md).
+<!-- SHADOW-MEMORY-AND-ROUTER-20261123 END -->
+
 <!-- CODEX-COMPACT-HANDOFF-BEGIN -->
 
 <!-- SHADOW-AUDIT-20261119 BEGIN -->

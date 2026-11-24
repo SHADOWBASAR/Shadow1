@@ -979,6 +979,10 @@
       "E3": 0,
       "core_loop_accepted": true,
       "full_loop_accepted": false
+    },
+    "historical_knowledge_baseline_2026_11_23": {
+      "scope": "Historical baseline separate from canary #326",
+      "pointer": "docs/progress.json#/historical_knowledge_baseline_2026_11_23"
     }
   },
   "accepted_plan_claims": {

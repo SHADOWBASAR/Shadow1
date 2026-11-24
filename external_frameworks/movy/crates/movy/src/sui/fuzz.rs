@@ -193,7 +193,8 @@ fn hydrate_canonical_abis<T>(
 use crate::sui::{
     env::{FuzzTargetArgs, SuiTargetArgs},
     prepare::{
-        hydrate_target_objects_from_grpc, prepare_fuzz_context, write_grpc_hydration_receipt_atomic,
+        GrpcHydrationReceipt, hydrate_target_objects_from_grpc, prepare_fuzz_context,
+        write_grpc_hydration_receipt_atomic,
     },
     utils::{
         MovyInitRoles, RngSeed, SuiOnchainArguments, may_save_bytes, may_save_json_value,
@@ -356,6 +357,7 @@ impl SuiFuzzArgs {
             let testing_env = prepared.env;
             let meta = prepared.meta;
             let hydration_receipt = prepared.hydration_receipt;
+            require_grpc_hydration_or_explicit_graphql(self.graphql, &hydration_receipt)?;
             may_save_json_value(&self.output, "fuzz_meta.json", &meta)?;
             may_save_json_value(&self.output, "movy_internal_graph.json", &meta)?;
             may_save_bytes(&self.output, "env.bin", &testing_env.inner().dump().await?)?;
@@ -461,6 +463,7 @@ impl SuiFuzzArgs {
             let receipt =
                 hydrate_target_objects_from_grpc(&self.rpc, &self.target, &store, meta.checkpoint)
                     .await;
+            require_grpc_hydration_or_explicit_graphql(self.graphql, &receipt)?;
             if let Some(out_dir) = &self.output {
                 write_grpc_hydration_receipt_atomic(out_dir, &receipt)?;
             }
@@ -580,9 +583,43 @@ fn should_persist_merged_snapshot(
     output_present && merged_snapshots_count > 0 && initial_env_len < 100_000_000
 }
 
+/// The CLI's --graphql flag is the explicit opt-in to continue with GraphQL
+/// when gRPC supplied none of the requested target objects.
+fn require_grpc_hydration_or_explicit_graphql(
+    graphql: bool,
+    receipt: &GrpcHydrationReceipt,
+) -> Result<(), MovyError> {
+    if !graphql && receipt.requested_count > 0 && receipt.hydrated_count == 0 {
+        return Err(color_eyre::eyre::eyre!(
+            "gRPC hydrated 0/{} requested target objects from {}; retry with a working RPC or explicitly enable --graphql fallback",
+            receipt.requested_count,
+            receipt.rpc_url
+        )
+        .into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod fuzz_checkpoint_and_persist_tests {
     use super::*;
+
+    #[test]
+    fn grpc_hydration_failure_requires_explicit_graphql_fallback() {
+        use crate::sui::prepare::build_grpc_hydration_receipt;
+
+        let empty = build_grpc_hydration_receipt(341_905_794, "http://127.0.0.1:9005", 2, 0, &[]);
+        assert!(require_grpc_hydration_or_explicit_graphql(false, &empty).is_err());
+        assert!(require_grpc_hydration_or_explicit_graphql(true, &empty).is_ok());
+
+        let no_targets =
+            build_grpc_hydration_receipt(341_905_794, "http://127.0.0.1:9005", 0, 0, &[]);
+        assert!(require_grpc_hydration_or_explicit_graphql(false, &no_targets).is_ok());
+
+        let partially_hydrated =
+            build_grpc_hydration_receipt(341_905_794, "http://127.0.0.1:9005", 2, 1, &[]);
+        assert!(require_grpc_hydration_or_explicit_graphql(false, &partially_hydrated).is_ok());
+    }
 
     #[test]
     fn cached_snapshot_rejects_mismatched_checkpoint() {

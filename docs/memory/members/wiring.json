@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "wiring",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": true,
+  "transcript_kb": 619.1,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/wiring.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 13,
+      "time": "2026-11-21 21:05:01",
+      "report": "@master [done] IST-Verdrahtungsanalyse abgeschlossen: C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/02_current_wiring_gaps.md\nKernbefunde (Desktop bd411f8 vs. VM main a1a0df4, Nov 20 Binary):\n1) Laufende VM-Services: shadow-rust-controller (--mode master, cetus_clmm) nutzt StorageRouter inline python3 -c + Kuzu SHM/CLI-Fallback + Python-Wrapper (cvlm/knowdit/skry); shadow-movy-orchestrator (movy_dual_solver_sync_orchestrator.py) steuert 12 movy-sui-fuzz-Worker + move-scanner + Neo4j, während kuzu_db-Sync nach 30s timed out; shadow-movy-engine (shadow_movy_l0_l9_engine.py) füllt kuzu_l2_db + SHM JSON. Zusätzlich läuft /mnt/disks/shadow-data/real_dual_solver_smt_racer.py (außerhalb Repo, anderer SHA-256) gegen Alt-Queues.\n2) Movy v0.0.4: sui fuzz (Orchestrator + Rust), fuzz-one/replay-seed/test/static-analysis/export-repo-info (teilw.) und TreeTracer laufen; sui trace-tx & build-deploy ungenutzt; --extra-sources wird von Rust (shadow_oracle_*.move) erzeugt, aber NIE an movy übergeben; ingest_movy_sqlite_to_kuzu schreibt nicht nach Kùzu; executor.rs ignoriert kuzu_hints/ptb_commands/auto_combos.\n3) Graph/Wissen: Sophia III + Cognee + Neo4j L3 steuern real Skip-Cache (sophia_skipped=274), Bandit-Priors & cognee_penalty; Kùzu L2 speist PropertySpec/Correlator, aber W2=0/W7=0/upgraded_from=0; tree-sitter-move fehlt auf VM; kuzu_cpg.db (Nov 15), PUMA (0 aktive Aufrufer), Graphnosis (nur Spec-Tag) & minimal_ai_context_packet.json sind von der aktiven Steuerung entkoppelt.\n4) Verifier: PARALLAX (:9002/:9005 sui-fork-real), MoveScanner, sui-prover/Knowdit/Revela/Skry (teilw., SKRY_NO_LLM=1) aktiv; cvlm ist ehrlicher Stub ohne certoraSuiProver/CERTORAKEY; Grounded-SMT-Loop ist gebrochen (grounded_smt_queue fehlt → 0/368492 grounded SAT-Witnesses injiziert).\n5) Kombinierte Suche: Altvertrag+Upgrade fehlt faktisch (upgraded_from=0, Single-Package-Fokus, ein Checkpoint :9005); Cross-Protocol läuft nur über 3 statische Orchestrator-Triplets, während ParallaxForkReplay nur [active_seed.target_protocol] übergibt (exec_cross_ptb=false). Konkrete Einstiegspunkte sind im Bericht dokumentiert."
+    }
+  ]
+}

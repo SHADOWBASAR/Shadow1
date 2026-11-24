@@ -22,6 +22,42 @@ from typing import Any
 from .memory_graph import CogneePropertyGraph, ExtractedModuleGraph, SophiaEpisodicMemory
 
 
+def build_defensive_invariant_verification_suite(invariant_specs):
+    """Compile {kind, invariant_id?} records; never interpolate user text into SMT.
+
+    SAT means a violation in this unsigned arithmetic model, not in deployed code.
+    Overflow protection is checked on unrestricted addition; monotonicity assumes
+    room for the increment. Conservation models a transfer with both bounds checked.
+    """
+    room = '(bvule d (bvnot y))'  # d <= UINT_MAX - y
+    properties = {
+        'overflow_protection': ('', '(bvuge (bvadd y d) y)'),
+        'monotonicity': (room, '(bvule y (bvadd y d))'),
+        'conservation': (f'(and (bvule d x) {room})',
+                         '(= (bvadd (bvsub x d) (bvadd y d)) (bvadd x y))'),
+    }
+    rows = {}
+    for spec in invariant_specs:
+        if not isinstance(spec, dict) or set(spec) - {'kind', 'invariant_id'}:
+            raise ValueError('expected only kind and optional invariant_id')
+        kind = spec.get('kind')
+        if not isinstance(kind, str) or kind not in properties:
+            raise ValueError('unknown defensive invariant kind')
+        ident = spec.get('invariant_id', kind)
+        if not isinstance(ident, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,63}', ident):
+            raise ValueError('invalid invariant_id')
+        if ident in rows:
+            raise ValueError('duplicate invariant_id')
+        guard, claim = properties[kind]
+        lines = ['(set-logic QF_BV)', *(f'(declare-fun {v} () (_ BitVec 256))' for v in 'xyd')]
+        if guard:
+            lines.append(f'(assert {guard})')
+        smt = '\n'.join([*lines, f'(assert (not {claim}))', '(check-sat)', ''])
+        rows[ident] = dict(kind=kind, invariant_id=ident, smt2=smt,
+                           sha256=hashlib.sha256(smt.encode('ascii')).hexdigest())
+    return [rows[key] for key in sorted(rows)]
+
+
 @dataclass(frozen=True)
 class MultiProtocolPath:
     """Belobog PTB state-transition composition candidate across functions/modules."""

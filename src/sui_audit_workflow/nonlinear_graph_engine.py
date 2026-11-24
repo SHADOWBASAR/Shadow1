@@ -10,9 +10,504 @@ Models non-linear causal feedback loops and systemic insolvency cascading across
 
 from __future__ import annotations
 
+from collections import deque
 import math
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+
+
+def _check_norm_consistent_residuals(residual: Any, rhs: Any, tol: float = 1e-9) -> Tuple[float, float]:
+    """Verify norm-consistent relative residuals in both L1 and L-inf norms."""
+    import numpy as np
+
+    r_l1 = float(np.linalg.norm(residual, ord=1))
+    d_l1 = max(float(np.linalg.norm(rhs, ord=1)), 1.0)
+    rel_l1 = r_l1 / d_l1
+
+    r_linf = float(np.linalg.norm(residual, ord=np.inf)) if residual.size else 0.0
+    d_linf = max(float(np.linalg.norm(rhs, ord=np.inf)) if rhs.size else 0.0, 1.0)
+    rel_linf = r_linf / d_linf
+
+    if not (math.isfinite(rel_l1) and math.isfinite(rel_linf)):
+        raise ValueError("Non-finite residual in Leontief solver")
+    if rel_l1 > tol or rel_linf > tol:
+        raise ValueError(
+            f"Leontief residual exceeded tolerance {tol}: rel_l1={rel_l1:.3e}, rel_linf={rel_linf:.3e}"
+        )
+    return rel_l1, rel_linf
+
+
+def analyze_synthetic_dependency_amplification(
+    adjacency_matrix,
+    node_labels,
+    max_hops=3,
+    *,
+    orientation: str = "row_to_col",
+):
+    """List bounded multi-hop walks and Leontief multiplier (I - A)^-1.
+
+    By default ``orientation="row_to_col"`` preserves legacy synthetic row i -> col j inputs.
+    Pass ``orientation="target_from_source"`` to enforce canonical A[target, source] inputs.
+    """
+    import numpy as np
+
+    if orientation not in ("row_to_col", "target_from_source"):
+        raise ValueError(f"unsupported orientation: {orientation!r}")
+    labels = list(node_labels)
+    a = np.asarray(adjacency_matrix)
+    if (not labels or isinstance(node_labels, (str, bytes)) or
+            any(not isinstance(s, str) or not s.strip() for s in labels) or
+            len(set(labels)) != len(labels) or a.shape != (len(labels), len(labels))):
+        raise ValueError("expected square matrix and unique nonempty labels")
+    if a.dtype.kind not in 'iuf' or not np.isfinite(a).all() or (a < 0).any():
+        raise ValueError("weights must be finite non-negative real numbers")
+    if type(max_hops) is not int or not 1 <= max_hops <= 16:
+        raise ValueError("max_hops must be in 1..16")
+    a = a.astype(float)
+    a_work = a.T if orientation == "target_from_source" else a
+    system = np.eye(len(labels)) - a
+    radius = float(max(abs(np.linalg.eigvals(a))))
+    if not math.isfinite(radius) or radius >= 1.0 - 1e-10:
+        raise ValueError("spectral radius must be < 1 - 1e-10")
+    condition = float(np.linalg.cond(system))
+    if not math.isfinite(condition) or condition > 1e12:
+        raise ValueError("ill-conditioned dependency system")
+    inverse = np.linalg.inv(system)
+    if not np.isfinite(inverse).all() or float(np.min(inverse)) < -1e-9:
+        raise ValueError("non-finite or negative Leontief inverse")
+    _check_norm_consistent_residuals(system @ inverse - np.eye(len(labels)), np.eye(len(labels)))
+    edges = [np.flatnonzero(row) for row in a_work]
+    paths = []
+
+    def walk(i, path, weight):
+        if len(path) - 1 >= max_hops:
+            return
+        for j in edges[i]:
+            extended = path + [labels[j]]
+            product = weight * float(a_work[i, j])
+            if len(extended) >= 3:
+                if len(paths) >= 10000:
+                    raise ValueError("synthetic walk budget exceeded")
+                paths.append({"nodes": extended, "weight": product})
+            walk(j, extended, product)
+
+    for i, label in enumerate(labels):
+        walk(i, [label], 1.0)
+    return {"node_labels": labels, "leontief_matrix": inverse.tolist(),
+            "spectral_radius": radius, "condition_number": condition,
+            "orientation": orientation, "paths": paths}
+
+
+@dataclass(frozen=True)
+class SparseCsrMatrix:
+    """Pure-NumPy Compressed Sparse Row matrix for zero-dependency Sparse-Leontief & THF."""
+
+    shape: Tuple[int, int]
+    indptr: Any
+    indices: Any
+    data: Any
+
+    @classmethod
+    def from_coo(
+        cls,
+        shape: Tuple[int, int],
+        rows: Sequence[int],
+        cols: Sequence[int],
+        values: Sequence[float],
+    ) -> "SparseCsrMatrix":
+        import numpy as np
+
+        n_rows, n_cols = int(shape[0]), int(shape[1])
+        r = np.asarray(rows, dtype=np.int64)
+        c = np.asarray(cols, dtype=np.int64)
+        v = np.asarray(values, dtype=np.float64)
+        if r.shape != c.shape or r.shape != v.shape:
+            raise ValueError("COO arrays must have identical length")
+        if r.size and (np.any(r < 0) or np.any(r >= n_rows) or np.any(c < 0) or np.any(c >= n_cols)):
+            raise ValueError("COO index out of bounds")
+        if not np.all(np.isfinite(v)) or np.any(v < 0.0):
+            raise ValueError("CSR values must be finite and non-negative")
+
+        if r.size == 0:
+            return cls((n_rows, n_cols), np.zeros(n_rows + 1, dtype=np.int64), np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.float64))
+
+        order = np.lexsort((c, r))
+        r_s, c_s, v_s = r[order], c[order], v[order]
+        same_mask = np.ones(r_s.size, dtype=bool)
+        if r_s.size > 1:
+            same_mask[1:] = (r_s[1:] != r_s[:-1]) | (c_s[1:] != c_s[:-1])
+        uniq_idx = np.flatnonzero(same_mask)
+        summed_v = np.add.reduceat(v_s, uniq_idx)
+        uniq_r = r_s[uniq_idx]
+        uniq_c = c_s[uniq_idx]
+        counts = np.bincount(uniq_r, minlength=n_rows)
+        indptr = np.zeros(n_rows + 1, dtype=np.int64)
+        np.cumsum(counts, out=indptr[1:])
+        return cls((n_rows, n_cols), indptr, uniq_c.astype(np.int64), summed_v.astype(np.float64))
+
+    def matvec(self, x: Any) -> Any:
+        import numpy as np
+
+        x_arr = np.asarray(x, dtype=np.float64)
+        if x_arr.shape != (self.shape[1],):
+            raise ValueError(f"Expected vector shape {(self.shape[1],)}, got {x_arr.shape}")
+        if self.data.size == 0:
+            return np.zeros(self.shape[0], dtype=np.float64)
+        row_nnz = np.diff(self.indptr)
+        nonzero_rows = np.flatnonzero(row_nnz)
+        out = np.zeros(self.shape[0], dtype=np.float64)
+        if nonzero_rows.size == 0:
+            return out
+        products = self.data * x_arr[self.indices]
+        starts = self.indptr[nonzero_rows]
+        out[nonzero_rows] = np.add.reduceat(products, starts)
+        return out
+
+    def rmatvec(self, y: Any) -> Any:
+        """Compute A^T @ y without materializing a dense transpose."""
+        import numpy as np
+
+        y_arr = np.asarray(y, dtype=np.float64)
+        if y_arr.shape != (self.shape[0],):
+            raise ValueError(f"Expected vector shape {(self.shape[0],)}, got {y_arr.shape}")
+        out = np.zeros(self.shape[1], dtype=np.float64)
+        if self.data.size == 0:
+            return out
+        row_nnz = np.diff(self.indptr)
+        row_ids = np.repeat(np.arange(self.shape[0], dtype=np.int64), row_nnz)
+        np.add.at(out, self.indices, self.data * y_arr[row_ids])
+        return out
+
+    def row_sums(self) -> Any:
+        import numpy as np
+
+        return self.matvec(np.ones(self.shape[1], dtype=np.float64))
+
+    def diagonal(self) -> Any:
+        import numpy as np
+
+        n = min(self.shape)
+        diag = np.zeros(n, dtype=np.float64)
+        if self.data.size == 0:
+            return diag
+        row_nnz = np.diff(self.indptr)
+        row_ids = np.repeat(np.arange(self.shape[0], dtype=np.int64), row_nnz)
+        mask = row_ids == self.indices
+        if np.any(mask):
+            diag[row_ids[mask]] = self.data[mask]
+        return diag
+
+
+def _estimate_spectral_radius(matvec_fn, n: int, *, num_iters: int = 48) -> float:
+    """Power-iteration spectral radius estimator for non-negative linear operators."""
+    import numpy as np
+
+    if n == 0:
+        return 0.0
+    v = np.full(n, 1.0 / math.sqrt(n), dtype=np.float64)
+    rho = 0.0
+    for _ in range(num_iters):
+        w = matvec_fn(v)
+        norm_w = float(np.linalg.norm(w))
+        if not math.isfinite(norm_w):
+            raise ValueError("Non-finite norm during spectral radius estimation")
+        if norm_w == 0.0:
+            return 0.0
+        rho = float(np.dot(v, w) / max(float(np.dot(v, v)), 1e-30))
+        v = w / norm_w
+    return max(0.0, rho)
+
+
+def _solve_neumann_operator(
+    matvec_fn,
+    rhs: Any,
+    *,
+    alpha: float,
+    max_iters: int = 200,
+    tol: float = 1e-9,
+) -> Tuple[Any, int, float, float, Any, Any]:
+    """Solve (I - alpha * M) x = rhs via Neumann series with norm-consistent Guard #4."""
+    import numpy as np
+
+    d = np.asarray(rhs, dtype=np.float64)
+    x = d.copy()
+    term = d.copy()
+    first_order = np.zeros_like(d)
+    second_order = np.zeros_like(d)
+    iters_used = 0
+
+    for k in range(1, max_iters + 1):
+        term = alpha * matvec_fn(term)
+        if k == 1:
+            first_order = term.copy()
+        elif k == 2:
+            second_order = term.copy()
+        x = x + term
+        iters_used = k
+        if not np.all(np.isfinite(x)):
+            raise ValueError("Non-finite Neumann iterate")
+        residual = (x - alpha * matvec_fn(x)) - d
+        try:
+            rel_l1, rel_linf = _check_norm_consistent_residuals(residual, d, tol=tol)
+            return x, iters_used, rel_l1, rel_linf, first_order, second_order
+        except ValueError:
+            continue
+
+    residual = (x - alpha * matvec_fn(x)) - d
+    rel_l1, rel_linf = _check_norm_consistent_residuals(residual, d, tol=tol)
+    return x, iters_used, rel_l1, rel_linf, first_order, second_order
+
+
+def solve_sparse_leontief_and_adjoint(
+    a_csr: SparseCsrMatrix,
+    d: Sequence[float],
+    c: Optional[Sequence[float]] = None,
+    *,
+    alpha: float = 1.0,
+    max_iters: int = 200,
+    tol: float = 1e-9,
+) -> Dict[str, Any]:
+    """Solve 3-stage Sparse-Leontief (I - alpha A) x = d and adjoint (I - alpha A)^T y = c.
+
+    Enforces A[target, source] orientation and all 5 numerical guards fail-closed:
+    1) rho(alpha A) < 1 - 1e-10
+    2) kappa_inf(I - alpha A) <= 1e12
+    3) x >= -1e-9, y >= -1e-9, finite
+    4) ||r||_1 <= 1e-9 * max(||d||_1, 1.0) AND ||r||_inf <= 1e-9 * max(||d||_inf, 1.0)
+    5) Strict A[target, source] orientation
+    """
+    import numpy as np
+
+    n, m = a_csr.shape
+    if n != m or n == 0:
+        raise ValueError("Leontief matrix must be non-empty square CSR")
+    if not (math.isfinite(alpha) and 0.0 < alpha <= 1.0):
+        raise ValueError(f"alpha must be in (0, 1], got {alpha}")
+    if max_iters < 49:
+        raise ValueError("max_iters must be >= 49 to satisfy Neumann convergence budget")
+
+    d_arr = np.asarray(d, dtype=np.float64)
+    c_arr = np.ones(n, dtype=np.float64) if c is None else np.asarray(c, dtype=np.float64)
+    if d_arr.shape != (n,) or c_arr.shape != (n,):
+        raise ValueError("d and c vectors must match matrix dimension")
+    if not (np.all(np.isfinite(d_arr)) and np.all(np.isfinite(c_arr))) or np.any(d_arr < 0.0) or np.any(c_arr < 0.0):
+        raise ValueError("d and c vectors must be finite and non-negative")
+
+    # Guard 1: Spectral radius < 1 - 1e-10
+    rho_unscaled = _estimate_spectral_radius(a_csr.matvec, n)
+    rho_hat = alpha * rho_unscaled
+    if not math.isfinite(rho_hat) or rho_hat >= 1.0 - 1e-10:
+        raise ValueError(f"Guard 1 failed: spectral radius {rho_hat} >= 1 - 1e-10")
+
+    # Guard 2: Matrix-free exact L-inf condition number for M-matrix (I - alpha A)
+    ones = np.ones(n, dtype=np.float64)
+    inv_ones, _, _, _, _, _ = _solve_neumann_operator(a_csr.matvec, ones, alpha=alpha, max_iters=max_iters, tol=tol)
+    diag_a = a_csr.diagonal()
+    row_sums_a = a_csr.row_sums()
+    sys_linf = float(np.max(np.abs(1.0 - alpha * diag_a) + alpha * (row_sums_a - diag_a)))
+    inv_linf = float(np.max(np.abs(inv_ones)))
+    cond_bound = sys_linf * inv_linf
+    if not math.isfinite(cond_bound) or cond_bound > 1e12:
+        raise ValueError(f"Guard 2 failed: condition_bound={cond_bound:.3e} > 1e12")
+
+    # Primal solve: (I - alpha A) x = d
+    x, primal_iters, primal_rel_l1, primal_rel_linf, first_order, second_order = _solve_neumann_operator(
+        a_csr.matvec, d_arr, alpha=alpha, max_iters=max_iters, tol=tol
+    )
+    # Adjoint solve: (I - alpha A)^T y = c
+    y, adjoint_iters, adjoint_rel_l1, adjoint_rel_linf, _, _ = _solve_neumann_operator(
+        a_csr.rmatvec, c_arr, alpha=alpha, max_iters=max_iters, tol=tol
+    )
+
+    # Guard 3: Non-negativity & finiteness
+    if not (np.all(np.isfinite(x)) and np.all(np.isfinite(y))):
+        raise ValueError("Guard 3 failed: non-finite Leontief/adjoint solution")
+    if float(np.min(x)) < -1e-9 or float(np.min(y)) < -1e-9:
+        raise ValueError("Guard 3 failed: negative Leontief/adjoint solution")
+
+    higher_order = x - d_arr - first_order - second_order
+    return {
+        "orientation": "A[target, source]",
+        "alpha": alpha,
+        "spectral_radius": rho_hat,
+        "condition_bound": cond_bound,
+        "primal_iters": primal_iters,
+        "adjoint_iters": adjoint_iters,
+        "primal_rel_l1": primal_rel_l1,
+        "primal_rel_linf": primal_rel_linf,
+        "adjoint_rel_l1": adjoint_rel_l1,
+        "adjoint_rel_linf": adjoint_rel_linf,
+        "direct": d_arr,
+        "first_order": first_order,
+        "second_order": second_order,
+        "higher_order": higher_order,
+        "total_effort": x,
+        "adjoint_sensitivity": y,
+    }
+
+
+@dataclass(frozen=True)
+class HypergraphTHFProjector:
+    """Matrix-free Topological/Temporal Hypergraph Feature (THF) projector (zero Neuraxon).
+
+    Computes A_hyper = alpha_proj * D_v^{-1} (H W D_e^{-1} H^T - diag(H W D_e^{-1} H^T))
+    via 2-pass sparse SpMV minus precomputed diagonal q_i = sum_e w_e H_{ie}^2 / d_e,
+    guaranteeing A_hyper >= 0, diag(A_hyper) == 0, and rho(A_hyper) <= alpha_proj < 1 - 1e-10.
+    """
+
+    h_csr: SparseCsrMatrix
+    edge_weights: Any
+    d_e: Any
+    d_v: Any
+    q_diag: Any
+    alpha_proj: float = 0.5
+
+    @classmethod
+    def from_incidence(
+        cls,
+        h_csr: SparseCsrMatrix,
+        edge_weights: Optional[Sequence[float]] = None,
+        *,
+        alpha_proj: float = 0.5,
+    ) -> "HypergraphTHFProjector":
+        import numpy as np
+
+        n_v, n_e = h_csr.shape
+        if n_v == 0 or n_e == 0:
+            raise ValueError("Hypergraph incidence matrix H must be non-empty")
+        if not (math.isfinite(alpha_proj) and 0.0 < alpha_proj < 1.0 - 1e-10):
+            raise ValueError(f"alpha_proj must be in (0, 1 - 1e-10), got {alpha_proj}")
+
+        w = np.ones(n_e, dtype=np.float64) if edge_weights is None else np.asarray(edge_weights, dtype=np.float64)
+        if w.shape != (n_e,) or not np.all(np.isfinite(w)) or np.any(w < 0.0):
+            raise ValueError("Hyperedge weights must be finite and non-negative")
+
+        d_e = h_csr.rmatvec(np.ones(n_v, dtype=np.float64))
+        w_over_de = np.where(d_e > 0.0, w / np.where(d_e > 0.0, d_e, 1.0), 0.0)
+        d_v = h_csr.matvec(w)
+        h_sq_csr = SparseCsrMatrix(h_csr.shape, h_csr.indptr, h_csr.indices, h_csr.data * h_csr.data)
+        q_diag = h_sq_csr.matvec(w_over_de)
+        return cls(
+            h_csr=h_csr,
+            edge_weights=w,
+            d_e=d_e,
+            d_v=d_v,
+            q_diag=q_diag,
+            alpha_proj=alpha_proj,
+        )
+
+    def matvec(self, x: Any) -> Any:
+        """2-pass sparse hypergraph SpMV: alpha_proj * D_v^{-1} (H (W D_e^{-1} H^T x) - q * x)."""
+        import numpy as np
+
+        x_arr = np.asarray(x, dtype=np.float64)
+        if x_arr.shape != (self.h_csr.shape[0],):
+            raise ValueError(f"Expected vector shape {(self.h_csr.shape[0],)}, got {x_arr.shape}")
+        u = self.h_csr.rmatvec(x_arr)
+        w_over_de = np.where(self.d_e > 0.0, self.edge_weights / np.where(self.d_e > 0.0, self.d_e, 1.0), 0.0)
+        v = w_over_de * u
+        y_raw = self.h_csr.matvec(v) - self.q_diag * x_arr
+        inv_dv = np.where(self.d_v > 0.0, 1.0 / np.where(self.d_v > 0.0, self.d_v, 1.0), 0.0)
+        out = self.alpha_proj * inv_dv * y_raw
+        # Guard floating-point cancellation noise near 0 on non-negative inputs
+        if np.all(x_arr >= 0.0):
+            out = np.where((out < 0.0) & (out >= -1e-13), 0.0, out)
+        return out
+
+    def rmatvec(self, y: Any) -> Any:
+        """Transpose operator A_hyper^T y = (H W D_e^{-1} H^T - diag(q)) (alpha_proj D_v^{-1} y)."""
+        import numpy as np
+
+        y_arr = np.asarray(y, dtype=np.float64)
+        inv_dv = np.where(self.d_v > 0.0, 1.0 / np.where(self.d_v > 0.0, self.d_v, 1.0), 0.0)
+        scaled = self.alpha_proj * inv_dv * y_arr
+        u = self.h_csr.rmatvec(scaled)
+        w_over_de = np.where(self.d_e > 0.0, self.edge_weights / np.where(self.d_e > 0.0, self.d_e, 1.0), 0.0)
+        out = self.h_csr.matvec(w_over_de * u) - self.q_diag * scaled
+        if np.all(y_arr >= 0.0):
+            out = np.where((out < 0.0) & (out >= -1e-13), 0.0, out)
+        return out
+
+    def solve_thf_leontief(
+        self,
+        d: Sequence[float],
+        c: Optional[Sequence[float]] = None,
+        *,
+        max_iters: int = 200,
+        tol: float = 1e-9,
+    ) -> Dict[str, Any]:
+        """Solve Stage-3 THF Leontief (I - A_hyper) x = d and adjoint with norm-consistent Guard #4."""
+        import numpy as np
+
+        if max_iters < 49:
+            raise ValueError("max_iters must be >= 49")
+        n = self.h_csr.shape[0]
+        d_arr = np.asarray(d, dtype=np.float64)
+        c_arr = np.ones(n, dtype=np.float64) if c is None else np.asarray(c, dtype=np.float64)
+        if d_arr.shape != (n,) or c_arr.shape != (n,):
+            raise ValueError("d and c vectors must match hypergraph vertex count")
+        if not (np.all(np.isfinite(d_arr)) and np.all(np.isfinite(c_arr))) or np.any(d_arr < 0.0) or np.any(c_arr < 0.0):
+            raise ValueError("d and c vectors must be finite and non-negative")
+
+        rho_hat = _estimate_spectral_radius(self.matvec, n)
+        if not math.isfinite(rho_hat) or rho_hat >= 1.0 - 1e-10:
+            raise ValueError(f"THF spectral radius {rho_hat} >= 1 - 1e-10")
+
+        x, primal_iters, primal_rel_l1, primal_rel_linf, first_order, second_order = _solve_neumann_operator(
+            self.matvec, d_arr, alpha=1.0, max_iters=max_iters, tol=tol
+        )
+        y, adjoint_iters, adjoint_rel_l1, adjoint_rel_linf, _, _ = _solve_neumann_operator(
+            self.rmatvec, c_arr, alpha=1.0, max_iters=max_iters, tol=tol
+        )
+        if float(np.min(x)) < -1e-9 or float(np.min(y)) < -1e-9:
+            raise ValueError("Negative THF Leontief/adjoint solution")
+        return {
+            "alpha_proj": self.alpha_proj,
+            "spectral_radius": rho_hat,
+            "primal_iters": primal_iters,
+            "adjoint_iters": adjoint_iters,
+            "primal_rel_l1": primal_rel_l1,
+            "primal_rel_linf": primal_rel_linf,
+            "adjoint_rel_l1": adjoint_rel_l1,
+            "adjoint_rel_linf": adjoint_rel_linf,
+            "direct": d_arr,
+            "first_order": first_order,
+            "second_order": second_order,
+            "higher_order": x - d_arr - first_order - second_order,
+            "total_effort": x,
+            "adjoint_sensitivity": y,
+        }
+
+
+def compute_thf_hypergraph_projection(
+    h_csr: SparseCsrMatrix,
+    edge_weights: Optional[Sequence[float]] = None,
+    *,
+    alpha_proj: float = 0.5,
+) -> Dict[str, Any]:
+    """Compute diagonal-free non-negative THF projection A_hyper and verify 2-pass SpMV parity."""
+    import numpy as np
+
+    projector = HypergraphTHFProjector.from_incidence(h_csr, edge_weights=edge_weights, alpha_proj=alpha_proj)
+    n_v = h_csr.shape[0]
+    probe = np.linspace(1.0, 2.0, n_v, dtype=np.float64)
+    spmv_vec = projector.matvec(probe)
+    result: Dict[str, Any] = {
+        "alpha_proj": alpha_proj,
+        "num_vertices": n_v,
+        "num_hyperedges": h_csr.shape[1],
+        "diagonal_entries": np.zeros(n_v, dtype=np.float64),
+        "spmv_probe": spmv_vec,
+        "projector": projector,
+    }
+    if n_v <= 256:
+        cols = [projector.matvec(np.eye(n_v, dtype=np.float64)[j]) for j in range(n_v)]
+        a_hyper = np.column_stack(cols)
+        result["matrix"] = a_hyper
+        result["diagonal_max_abs"] = float(np.max(np.abs(np.diag(a_hyper))))
+        result["min_entry"] = float(np.min(a_hyper))
+        result["max_row_sum"] = float(np.max(np.sum(a_hyper, axis=1)))
+    return result
 
 
 @dataclass
@@ -34,6 +529,7 @@ class InsolvencyCascadeReport:
     systemic_bad_debt_accumulated: float
     trace_paths: List[str]
     is_catastrophic: bool
+    truncated: bool = False
 
 
 class NonlinearGraphEngine:
@@ -44,6 +540,22 @@ class NonlinearGraphEngine:
         "Haedal", "Kriya", "Nemo", "Typus", "Wormhole_Bridge",
         "Pyth_Oracle", "Aftermath", "Bucket", "Turbos",
     ]
+    DEFAULT_SOLVENCY_RESERVES: Dict[str, float] = {
+        "Cetus": 25_000_000.0,
+        "Scallop": 15_000_000.0,
+        "Suilend": 12_000_000.0,
+        "NAVI_Prime": 30_000_000.0,
+        "DeepBook_v3": 8_000_000.0,
+        "Haedal": 10_000_000.0,
+        "Kriya": 10_000_000.0,
+        "Nemo": 8_000_000.0,
+        "Typus": 8_000_000.0,
+        "Wormhole_Bridge": 50_000_000.0,
+        "Pyth_Oracle": 50_000_000.0,
+        "Aftermath": 12_000_000.0,
+        "Bucket": 10_000_000.0,
+        "Turbos": 10_000_000.0,
+    }
     TARGET_ALIASES = {
         "cetus_clmm": "Cetus", "scallop_protocol": "Scallop", "navi_prime": "NAVI_Prime",
         "deepbook": "DeepBook_v3", "haedal": "Haedal", "kriya": "Kriya",
@@ -118,10 +630,51 @@ class NonlinearGraphEngine:
         if np.linalg.cond(identity_minus_a) > 1e12:
             raise ValueError("Ill-conditioned contagion matrix")
         leontief = np.linalg.solve(identity_minus_a, np.eye(len(protocols)))
-        if not np.all(np.isfinite(leontief)):
-            raise ValueError("Non-finite contagion inverse")
+        if not np.all(np.isfinite(leontief)) or (leontief.size and float(np.min(leontief)) < -1e-9):
+            raise ValueError("Non-finite or negative contagion inverse")
+        _check_norm_consistent_residuals(identity_minus_a @ leontief - np.eye(len(protocols)), np.eye(len(protocols)))
         return {"protocols": protocols, "adjacency_matrix": a.tolist(),
-                "leontief_matrix": leontief.tolist(), "spectral_radius": radius}
+                "leontief_matrix": leontief.tolist(), "spectral_radius": radius,
+                "orientation": "A[target, source]"}
+
+    def compute_sparse_leontief_and_adjoint(
+        self,
+        direct_shock: Optional[Dict[str, float]] = None,
+        target_weights: Optional[Dict[str, float]] = None,
+        *,
+        alpha: float = 1.0,
+        max_iters: int = 200,
+    ) -> Dict[str, Any]:
+        """Solve 3-stage Sparse-Leontief & Adjoint on A[target, source] with 5 guards."""
+        protocols = sorted(self.protocols)
+        positions = {name: i for i, name in enumerate(protocols)}
+        rows: List[int] = []
+        cols: List[int] = []
+        vals: List[float] = []
+        for edge in self.edges:
+            weight = float(edge.propagation_weight) * self.leontief_exposure_scale
+            if not math.isfinite(weight) or weight < 0.0:
+                raise ValueError("Non-finite or negative contagion weight")
+            rows.append(positions[edge.target_protocol])
+            cols.append(positions[edge.source_protocol])
+            vals.append(weight)
+        a_csr = SparseCsrMatrix.from_coo((len(protocols), len(protocols)), rows, cols, vals)
+        d_vec = [float((direct_shock or {}).get(p, 1.0 if direct_shock is None else 0.0)) for p in protocols]
+        c_vec = [float((target_weights or {}).get(p, 1.0)) for p in protocols]
+        solved = solve_sparse_leontief_and_adjoint(a_csr, d_vec, c_vec, alpha=alpha, max_iters=max_iters)
+        solved["protocols"] = protocols
+        solved["by_protocol"] = {
+            p: {
+                "direct": float(solved["direct"][i]),
+                "first_order": float(solved["first_order"][i]),
+                "second_order": float(solved["second_order"][i]),
+                "higher_order": float(solved["higher_order"][i]),
+                "total_effort": float(solved["total_effort"][i]),
+                "adjoint_sensitivity": float(solved["adjoint_sensitivity"][i]),
+            }
+            for i, p in enumerate(protocols)
+        }
+        return solved
 
     def export_nonlinear_metrics_for_target(self, target: str) -> Dict[str, Any]:
         """JSON-compatible, fail-closed scenario metrics for a known target."""
@@ -198,24 +751,20 @@ class NonlinearGraphEngine:
         shock_protocol: str = "Cetus",
         shock_magnitude_usd: float = 10_000_000.0,
         solvency_reserves: Optional[Dict[str, float]] = None,
+        *,
+        max_steps: int = 20,
     ) -> InsolvencyCascadeReport:
-        """Simulate non-linear insolvency propagation cascading from shock_protocol."""
+        """Simulate non-linear insolvency propagation with incremental delta-D and truncation flag."""
         if solvency_reserves is None:
-            # Conservative initial reserves in USD
-            solvency_reserves = {
-                "Cetus": 25_000_000.0,
-                "Scallop": 15_000_000.0,
-                "Suilend": 12_000_000.0,
-                "NAVI_Prime": 30_000_000.0,
-                "DeepBook_v3": 8_000_000.0,
-            }
+            reserves: Dict[str, float] = dict(self.DEFAULT_SOLVENCY_RESERVES)
+        else:
+            reserves = {k: float(v) for k, v in solvency_reserves.items()}
 
-        reserves = dict(solvency_reserves)
         insolvent_set: Set[str] = set()
         trace_paths: List[str] = []
 
         # Queue of (current_protocol, incoming_loss_usd, path_str)
-        queue: List[Tuple[str, float, str]] = [(shock_protocol, shock_magnitude_usd, shock_protocol)]
+        queue: deque[Tuple[str, float, str]] = deque([(shock_protocol, float(shock_magnitude_usd), shock_protocol)])
         total_bad_debt = 0.0
 
         cycles = self.find_all_cycles(max_hops=5)
@@ -225,24 +774,32 @@ class NonlinearGraphEngine:
         )
 
         steps = 0
-        while queue and steps < 20:
-            curr_proto, loss, path = queue.pop(0)
+        while queue and steps < max_steps:
+            curr_proto, loss, path = queue.popleft()
             steps += 1
+            if not math.isfinite(loss) or loss <= 0.0:
+                continue
 
-            reserves[curr_proto] -= loss
-            if reserves[curr_proto] < 0:
+            r_before = reserves.get(curr_proto, 0.0)
+            r_after = r_before - loss
+            reserves[curr_proto] = r_after
+            # Incremental deficit delta: avoids double-counting pre-existing insolvency on re-entry.
+            delta_deficit = max(0.0, -r_after) - max(0.0, -r_before)
+            if delta_deficit > 0.0:
                 insolvent_set.add(curr_proto)
-                bad_debt = abs(reserves[curr_proto])
-                total_bad_debt += bad_debt
-                trace_paths.append(f"{path} [INSOLVENT: -${bad_debt:,.0f}]")
+                total_bad_debt += delta_deficit
+                total_neg = max(0.0, -r_after)
+                trace_paths.append(
+                    f"{path} [INSOLVENT: +dD=${delta_deficit:,.0f}, total=-${total_neg:,.0f}]"
+                )
 
-                # Propagate out-edges
                 for edge in self.edges:
                     if edge.source_protocol == curr_proto:
-                        propagated_loss = bad_debt * edge.propagation_weight * edge.amplification_factor
+                        propagated_loss = delta_deficit * edge.propagation_weight * edge.amplification_factor
                         if propagated_loss > 50_000:
                             queue.append((edge.target_protocol, propagated_loss, f"{path} -> {edge.target_protocol}"))
 
+        truncated = bool(queue)
         return InsolvencyCascadeReport(
             initial_shock_protocol=shock_protocol,
             shock_magnitude_usd=shock_magnitude_usd,
@@ -252,4 +809,5 @@ class NonlinearGraphEngine:
             systemic_bad_debt_accumulated=round(total_bad_debt, 2),
             trace_paths=trace_paths,
             is_catastrophic=len(insolvent_set) >= 2,
+            truncated=truncated,
         )

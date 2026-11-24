@@ -28,6 +28,8 @@ import shlex
 import posixpath
 import subprocess
 import threading
+import tempfile
+import math
 from typing import Any
 import concurrent.futures
 from datetime import datetime, timezone
@@ -72,6 +74,114 @@ SHM_WITNESSES = os.path.join(SHM_IPC, "solver_witnesses.json")
 KUZU_DIR = os.path.join(BASE_DIR, "Shadow1/data/memory/kuzu_db") if IS_VM else str(WORKSPACE_DIR / "data" / "memory" / "kuzu_db")
 POC_CATALOG_PATH = os.path.join(BASE_DIR, "Shadow1/data/all_preserved_pocs_and_validated_findings.json") if IS_VM else str(WORKSPACE_DIR / "data" / "all_preserved_pocs_and_validated_findings.json")
 STATUS_EXPORT_PATH = os.path.join(MOVY_RUNS, "movy_sync_orchestrator_status.json")
+
+# Offline audit state is deliberately separate from solver witnesses and worker IPC.
+_AUDIT_SOLVERS = ("z3", "cvc5")
+_AUDIT_ANSWERS = {"SAT", "UNSAT"}
+_AUDIT_STATUSES = _AUDIT_ANSWERS | {"ERROR", "TIMEOUT", "UNAVAILABLE"}
+_AUDIT_STATE = WORKSPACE_DIR / "artifacts" / "defensive-invariant-crosscheck.json"
+
+
+def _validated_audit_suite(suite):
+    from src.sui_audit_workflow.combinatorics_engine import build_defensive_invariant_verification_suite
+
+    rows = list(suite)
+    canonical = build_defensive_invariant_verification_suite(
+        {"invariant_id": row["invariant_id"], "kind": row["kind"]} for row in rows)
+    if sorted(rows, key=lambda r: r["invariant_id"]) != canonical:
+        raise ValueError("suite does not match the predefined defensive formulas")
+    return canonical
+
+
+def _run_audit_solver(name, formula, timeout_s):
+    args = ["z3", "-in", "-smt2"] if name == "z3" else ["cvc5", "--lang=smt2"]
+    try:
+        result = subprocess.run(args, input=formula, capture_output=True, text=True,
+                                timeout=timeout_s, check=False)
+    except FileNotFoundError:
+        return "UNAVAILABLE"
+    except subprocess.TimeoutExpired:
+        return "TIMEOUT"
+    answer = result.stdout.strip()
+    return answer.upper() if result.returncode == 0 and answer in ("sat", "unsat") else "ERROR"
+
+
+def _read_audit_state(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        data = {"schema": "defensive-audit-v1", "checks": {}}
+    if data.get("schema") != "defensive-audit-v1" or not isinstance(data.get("checks"), dict):
+        raise ValueError("invalid defensive audit state")
+    return data
+
+
+def _previous_audit_results(rows, data):
+    checks = {}
+    for row in rows:
+        ident = row["invariant_id"]
+        old = data["checks"].get(ident, {})
+        results = old.get("results", {}) if old.get("sha256") == row["sha256"] else {}
+        if not isinstance(results, dict) or any(
+                k not in _AUDIT_SOLVERS or v not in _AUDIT_STATUSES for k, v in results.items()):
+            raise ValueError("invalid solver results")
+        checks[ident] = {"sha256": row["sha256"], "results": results}
+    return checks
+
+
+def run_parallel_defensive_invariant_crosscheck(suite, solvers=_AUDIT_SOLVERS, max_workers=2,
+                                                timeout_s=10.0, state_path=_AUDIT_STATE):
+    """Single-writer audit snapshot. Each solver process has its own wall-clock timeout."""
+    solvers = tuple(solvers)
+    if (not solvers or len(set(solvers)) != len(solvers) or set(solvers) - set(_AUDIT_SOLVERS)
+            or type(max_workers) is not int or not 1 <= max_workers <= 2
+            or not math.isfinite(timeout_s) or timeout_s <= 0):
+        raise ValueError("invalid audit solver configuration")
+    rows = _validated_audit_suite(suite)
+    path = Path(state_path)
+    state = _read_audit_state(path)
+    checks = _previous_audit_results(rows, state)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+        jobs = {executor.submit(_run_audit_solver, name, row["smt2"], timeout_s):
+                (row["invariant_id"], name) for row in rows for name in solvers}
+        for future in concurrent.futures.as_completed(jobs):
+            ident, name = jobs[future]
+            try:
+                answer = future.result()
+            except Exception:
+                answer = "ERROR"
+            checks[ident]["results"][name] = answer if answer in _AUDIT_STATUSES else "ERROR"
+
+    for check in checks.values():
+        answers = list(check["results"].values())
+        check["coverage_complete"] = sum(a in _AUDIT_ANSWERS for a in answers) == 2
+        check["status"] = ("MODEL_COUNTEREXAMPLE_REQUIRES_REVIEW" if "SAT" in answers else
+                           "MODEL_UNSAT_CROSSCHECKED" if check["coverage_complete"] else "INCOMPLETE")
+        check["reward"] = 0.0
+    state["checks"].update(checks)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         delete=False) as handle:
+            tmp = Path(handle.name)
+            json.dump(state, handle, sort_keys=True, allow_nan=False)
+        os.replace(tmp, path)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+    return state
+
+
+def schedule_pending_second_solver_checks(suite, state_path=_AUDIT_STATE):
+    """Return coverage gaps only; never run jobs or inspect model values."""
+    checks = _previous_audit_results(_validated_audit_suite(suite), _read_audit_state(state_path))
+    pending = []
+    for ident, check in checks.items():
+        missing = [s for s in _AUDIT_SOLVERS if check["results"].get(s) not in _AUDIT_ANSWERS]
+        if len(missing) == 1:
+            pending.append({"invariant_id": ident, "sha256": check["sha256"], "solver": missing[0]})
+    return pending
 
 # Neo4j configuration
 NEO4J_URI = "bolt://127.0.0.1:7687"

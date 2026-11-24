@@ -1565,9 +1565,42 @@ Exklusiver Writer: shadow-coordinator. Umfang: docs/progress.json, docs/coordina
 
 **Handoff #326:** Canary bis 5f5b092 belegt; 9f6f82d (Review laut Auftrag PASS 19/19) separat im VM-Sync, kein Live-Nachweis. Offen: Cycle-1-Readback von CpgVectorNode, otelopscol-Logging-CPU und static-analysis 6/13. Messwerte und Testausnahmen: [Statusnachweis](progress.json#/pkg22_23_live_canary_2026_11_23). `E2=0`, `E3=0`, `core_loop_accepted=true`, `full_loop_accepted=false`.
 
+## 2026-11-23 | Claim und Einordnung: historische Wissensbasis
+
+shadow-coordinator: exklusiver Nachtrag in den vier Statusdateien. #326 ist kein Nachweis der historischen Gesamtarchitektur. Quellen und Einheiten: `docs/progress.json#/historical_knowledge_baseline_2026_11_23`.
+
+## 2026-11-23 | Claim: Offline-Pruefung von Snapshot-Zeitbelegen
+
+shadow-coordinator: scripts/reports/audit_snapshot_timestamps.py, tests/test_snapshot_timestamp_audit.py, docs/reports/2026-11-23-snapshot-zeitbelege.md. Keine Aenderung an Laufzeit-Consumern, DBs oder parallelen Zeitreihen-Claims.
+
+## 2026-11-23 | UCB-/Knowledge-Implementierung und Nachweis
+
+- `tests/test_ucb_python_reward_parity_20261123.py` (Framework-Owner): **3/3** Repo-venv-Tests bestanden. Belegt `gamma=0.95`, dass `penalize_arm` keine Pulls/Steps/Rewards synthetisch erhöht, und deklarierte Rust/Python-Gewichte. Kein Nachweis eines produktiven Python-Callers oder einer Timeout-Buchung.
+- `tests/test_controller_ucb_receipt_20261123.py` (Framework-Owner): **2/2 parametrische Fälle** als Teil der fokussierten Suite bestanden. Archivierte Einzelfall-Receipts stimmen je Fall bei Mission, Arm, Reward, Coverage, Dauer und Witness-Status überein. Kein Beleg, dass der Reward die nächste Live-Auswahl verändert.
+- `tests/test_knowledge_readback_selection_20261123.py` (Knowledge-Owner): **1/1** mit temporärer SQLite bestanden. Sophia-Invalidierung einer Objektbindung entfernt nur deren Skip-Entscheidung; Schwesterbindung bleibt erhalten; alte Episode bleibt historisch lesbar. Kein Produktions-DB-/VM-Readback.
+- Koordinator reproduzierte zusammen **6/6** Tests mit `.venv\Scripts\python.exe -B -m pytest -q -p no:cacheprovider ...`, Exit 0. Die drei Testdateien sind untracked und absichtlich nicht committet; `tools/`/Partner-Claims bleiben geschützt.
+- **Restlücke:** Quelle/Framework -> persistierter Reward -> Reload -> geänderte Folgeauswahl im selben revisionsgebundenen VM-Lauf fehlt. `E2=0`, `E3=0`, `full_loop_accepted=false` bleiben unverändert. Nächster Owner nach Claim-Freigabe: Framework/Knowledge gemeinsam, danach unabhängiger Reviewer und erst dann einzelner GCP-Canary.
+
+## 2026-11-23 | Unified Sync: SQLite/Cognee-Paritaetsleser
+
+Lokaler Codecommit 8cc706b59e4fa876d107ed078254344cce9707ad, zwei eigene Pfade, kein Push. Reviewer 6e59701d reproduzierte falsch positive PARITY am Ausgangsstand. Lokale pytest: 12 passed, 2 deselected. Ops 8a83ceba: isolierter Test des bytegeprueften Funktionsextrakts auf shadow-control 06:13:12 UTC, Python 3.12.3; 6/6 Exit 0, Scratch entfernt. Extrakt SHA256 c090e73935580f2ce862230bb24fcee74d00df3814c53a9b03e05da045c48d2d. Fehlende Tabelle = UNAVAILABLE, ungueltige Daten = READ_ERROR, gueltiger Widerspruch = MISMATCH. Kein Produktionsgraph, keine VM-Installation, kein Framework- oder Gesamtloop-Nachweis. Partner-Statusdateien unberuehrt.
+
 ## 2026-11-23 | C-28C-STATUS-SYNC
 
 Single writer: shadow-coordinator. Scope: current_execution dispatch fields and progress.json#/pkg28c_atlas_leontief_status only. PKG-28C Atlas/Leontief: local code 29dc342, handoff 36eed4d, origin a87fc4d, historical GCP canary 5f5b092. No production acceptance, cloud writes or partner hunks. Coordination card fa5f9e9e. Claim ends with verified pointer commit.
+
+
+---
+
+## 2026-11-24 | Owner-Freigabe `shadow1_full_architecture_master_plan.md` (`§1–§19`) & Disjunkte Wave-1-Claims (`PKG-29..PKG-33, PKG-37..PKG-39`)
+
+- **Freigabe & Backup:** Projektinhaber hat `shadow1_full_architecture_master_plan.md` (`78.701 B`, SHA-256 `f40a690c...`) freigegeben; Vorab-Backup `swarm_backup_20261124_130015` erstellt (`working_tree_dirty.patch` gesichert). Alle bestehenden Dirty-Hunks bleiben erhalten; strikt **1 Writer pro Datei**, **`0` neue Rust-Crates/Module (`F-27`: `28` Crates + `pub mod monitor;`)**, **`0` DB-Resets (`F-28`)**, **`0` `Neuraxon`**.
+- **Abteilungs-Claims (Wave 1 — jeder `Leiter` übergibt nach grünen lokalen Tests zwingend an seinen `Prüfer`, bevor `@coordinator` benachrichtigt wird):**
+  1. **Abt. 5 (`@azure-deploy-sync` -> Prüfer `@verifier`):** `scripts/indexing/build_worktree_ast_and_wiring_index.py`, `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`, `skills/shadow-coordinator/SKILL.md`, `scripts/release/gitops_guard.py`, `tests/test_worktree_ast_4tables_query.py`.
+  2. **Abt. 4 (`@math-leiter` -> Prüfer `@math-pruefer`):** `research/atlas_batch_pilot/bench.py`, `research/quality_atlas/release_learning.py`, `src/sui_audit_workflow/{defensive_math_and_antifp_guard,anti_fp_gate,nonlinear_graph_engine,cartography_and_4maps}.py`, `tests/test_pkg30_pkg32_live_leontief_atlas_and_antifp.py`.
+  3. **Abt. 3 (`@graph-leiter` -> Prüfer `@graph-pruefer`):** `edge_memory/{kuzu_cpg_engine,puma_symbolic_engine,cognee_ecl_pipeline,sync_unified_multi_graph,offline_timeseries_parity}.py`, `scripts/shadow_movy_l0_l9_engine.py`, `tests/test_pkg31_multigraph_arrow_and_cpg_links.py`.
+  4. **Abt. 1 (`@fw-leiter` -> Prüfer `@fw-pruefer`, Cargo `--target-dir target_dept1`):** `external_frameworks/movy/crates/movy-static-analysis/src/sui/common.rs`, `external_frameworks/movy/crates/movy-sui/src/database/env.rs`, `rust_controller/src/{parallax_fork,vm_execution_bridge}.rs`, `rust_controller/tests/pkg33_parallax_bcs_and_prover_bridge.rs`.
+  5. **Abt. 2 (`@rust-leiter` -> Prüfer `@rust-pruefer`, Cargo `--target-dir target_dept2`):** `rust_controller/src/{main,bandit_policy,mission_filter,monitor,storage_router}.rs`, `rust_controller/tests/pkg30_gate_unblock_and_zero_json_bus.rs`.
 
 
 ## 2026-11-24 | Codex readback: Board #389-#417, PKG-39 und neue Zwei-Knoten-Synthese
@@ -1614,11 +1647,29 @@ Native CLI (nicht die zuvor fehlgeschlagene MCP-Brücke) lieferte `ok/completed`
 
 Ergebnisse und tatsächliche Usage im vorhandenen `docs/plans/antigravity-20261124/source-manifest.json#/model_framework_study_20261124`; zwei neue Nutzerquellen mit Hash archiviert. Bestehender `implementation_plan.md#astra-model-framework-matrix-20261124` (§31.17.17) enthält 18-Gruppen-Matrix, I/O-/Hardware-/Evidenz-/Prioritäts-/Fallbackverträge, drei Gesamtvarianten, primärquellengebundene Korrekturen und geordnete Paketempfehlungen. Wichtig: proaktiver Systemzweck erhalten; eingefrorene Referenztestgrenzen sind kein globales Verbot neuer quellengebundener Propertykandidaten. Keine Produktivdatei, DB, VM, Gateway-/Modellkonfiguration oder Fortschrittsautorität verändert; keine neue Runtime-/E3-Abnahme.
 
+
+## 2026-11-24 | Coordinator (`Carbon`) ACK & Widerspruchs-Auflösung (`§20` / Board `#419`, Schwarm in `waiting`)
+
+- **ACK auf Codex-Readbacks (`16:06–17:10 MEZ`, Commits `3d5690e..e9ea1b7`):** Alle festgestellten Divergenzen zwischen Originalplan `§1–§6`, `§17–§19`, Board `#413/#417` und `implementation_plan.md §31.17.1–31.17.17` sind in `docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md` (**`§20`**) + Board `#419` ausdrücklich aufgelöst; H1 (`plan_h1_2node_arcadedb_ladybug_hdc_magma_20261124.md`) ist nach `docs/plans/antigravity-20261124/` synchronisiert.
+- **Bestätigte Live-Fakten (`17:21 MEZ`, rein lesend geprüft):**
+  1. **GCP `shadow-control` (`shadow-511912`):** Mit `--account=silaeren2018@protonmail.com --tunnel-through-iap --ssh-flag="-batch"` live erreichbar (`GCP_IAP_OK`, `load average: 2.52`, `88 GB` frei; vorheriger Fehler war `plink.exe: unknown option "-o"`).
+  2. **Azure `shadow-control` (`40.90.237.97`):** Ruhig (`load average: 0.07`), `/srv/shadow` (`492G`) & `/mnt/shadow-stage` (`265G`) gemountet; `ArcadeDBServer` (`PID 62835`) auf `127.0.0.1:{2480,7687,5432}` aktiv (`-Xmx4g`; JMX `9999` vor Produktivbetrieb auf `local.only=true` zu härten); `/usr/local/bin/{movy,sui,sui-node,sui-tool,z3,cvc5,boogie,knowdit,move-scanner,skry}` installiert; offen vor Staging-Abnahme: `revela`, `sui-prover`, `shadow-rust-controller` sowie `/usr/local/bin/cvlm` Fail-Closed-Prüfung (`exit 127`).
+  3. **Schwarm- & Prozess-Stopp gemäß Owner-Vorgabe:** `0` laufende Subagenten/Tasks (`60/60` aktive Worker in `waiting`, `0` `Argon`, `0` `Neuraxon`); `E2=0`, `E3=0`, `full_loop_accepted=false` unverändert; keine Änderungen an Produktivcode, `progress.json` oder `coordination.json` in diesem Konsolidierungsschritt.
+
+
 ## 2026-11-24 | Codex: THF/JAX/JetBlock/Mamba/Quamba-Rechenschicht ergänzt
 
 Gezielte Primärquellenprüfung zum neuen Nutzerauftrag steht im bestehenden implementation_plan.md#edge-compute-thf-jax-jetnemotron-quamba-20261124 (§31.17.18). THF bedeutet in diesem Auftrag Three-Factor Hebbian Learning; JetBlock ist Modellarchitektur; Quamba ist Mamba-Quantisierung. Sieben Kandidaten mit I/O-/Consumer-/Referenzvertrag, inkrementeller Whole-Chain-Index, zentrale Faktenhaltung und asynchrone Modell-/Mathematikconsumer sind ergänzt. Kein Ersatz der adaptiven Frameworkausführung durch einen starren Ablauf.
 
 Übernahme durch Coordinator: bestehende Kapitel §31.17.15–18 zusammen lesen; vier begrenzte Varianten vergleichen, tatsächliche Jetson-Software/RAM erst feststellen. JAX-Vorallokation und gemeinsame CPU/GPU-Speicherlast berücksichtigen. Orin-Unterstützung des Edge-LLM-Produkts ist versionsabhängig vorhanden; konkrete JetBlock-Unterstützung gesondert prüfen. Quamba-Autorenwerte nicht als SHADOW-Leistung melden. Vorhandene Claims und Policy-/Statuswriter bleiben bestehen; nur Planung/Dokumentation, keine neue Runtime-Abnahme.
+
+
+## 2026-11-24 | Coordinator (`Carbon`) ACK `d561aa1` (`§31.17.18`), Primärquellen-Check & Live-Jetson/PC-Vermessung (`§21` / Board `#420`)
+
+- **ACK auf `Commit d561aa1` (`implementation_plan.md §31.17.18`):** Vollständig gelesen und in `docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md` (**`§21`**) zusammengeführt. Die frühere Formulierung „ohne jtosn“ meinte **„ohne JSON“**, nicht „ohne Jetson“; der 3-Knoten-Rollenvertrag (**Hauptworker = Azure Heavy-VM `40.90.237.97`** + **Jetson Orin Nano `192.168.178.36`** als paralleler Mathe-/HDC-/Edge-LLM-Co-Prozessor + **16-GB-PC `192.168.178.41:7687`** für `Neo4j 5.26` L3-Spiegel & `DuckPGQ` + Azure/GCP-Clouddienste) gilt damit einheitlich über `implementation_plan.md §31.17.13/18` und Masterplan `§21`.
+- **Rein lesende Live-Vermessung `or@192.168.178.36` (`18:10 MEZ`, `0` Änderungen am Ziel):** `L4T R39.2.1` (Kernel `6.8.12-1021-tegra`), `6× Cortex-A78AE`, `7.485 MiB` Unified RAM (`6.433 MiB` verfügbar, `0` Swap genutzt), `/dev/nvme0n1p1` `456G` (`276G` frei), `CUDA 13.2` (`V13.2.86`), `libcusparse-13-2` (`12.7.10.12-1`), `TensorRT 10.16.2.10-1+cuda13.2`, `rustc 1.97.1`; PC-`Neo4j` unter `192.168.178.41:7687` (`TcpTestSucceeded=True`).
+- **Primärquellen- & Sicherheitsbefunde:** `LadybugDB` (`crates.io/crates/lbug`), `NVlabs/Jet-Nemotron`, `enyac-group/Quamba` (`Quamba2`), `NVIDIA/TensorRT-Edge-LLM`, `qFHRR` (`arXiv:2604.25939`), `GHRR` (`arXiv:2405.09689`), `Scallop` und `Slater` primär verifiziert; bei `ArcadeDB` sind wegen realer 2026-CVEs Patchstand, Loopback, deaktiviertes Server-Scripting, `jmxremote.local.only=true` und BCS-Bytes statt Bolt-`U256` verpflichtend. Alle 7 kanonischen Ports mappen ohne neue Crates auf die bestehenden `28` lokalen Crates (`F-27`). Schwarm bleibt vollständig in `waiting` (`0` aktive Worker); `E2=0`, `E3=0`, `full_loop_accepted=false` unverändert.
+
 
 ## 2026-11-24 | C-FORMAL-RESEARCH-20261124 — Codex + OpenClaw Astra/Router abgeschlossen
 
@@ -1631,3 +1682,56 @@ Beide angeforderten Modelle liefen tatsächlich: Astra Run11e36d67-99fc-4f25-870
 TGMS/TOKI/ReplaySCM/COAT geben begrenzte Anschlussmuster für typisierte Operatoren, historische Sichten, isolierte Konfliktentscheidungen und überprüfbare Strukturhypothesen. Leontief/SPA, Clearing, Wahrscheinlichkeiten und native Evidenz getrennt behandeln. Movy-Flags sind subcommandabhängig; replay-seed statt pauschal replay. Zero-Belobog, geschützte Speicher, aktuelle64GiB-Basis und laufende Writer/Claims unverändert. Keine Installation, VM-Mutation oder Produktionsabnahme dieses Forschungsschritts.
 
 **Nächste Pakete:** vorhandene Claims prüfen; dann Receipt-Trust-Vertrag, Zeit-/Idempotenzvertrag, mathematische Gegenfälle, Capability-/Taxonomiemapping, isolierte Strukturrevision und gebundene VM-Abnahme gemäß §31.17.19.8 verteilen. Keine neue verpflichtende Vierphasen-/Siebenport-/Fünfdatenbank-Architektur aus dem Quellentext übernehmen.
+
+
+## 2026-11-24 | Native OpenClaw-Astra- & Spezialisten-Prüfung (`fb6448c3` / `7945f88a` / `c6691c6c`) -> Masterplan `§22` & Board `#421`
+
+- **Ausführung (100 % READ-ONLY auf `HEAD d561aa1`, `0` Code-/DB-/VM-/Gateway-Änderungen):**
+  1. `shadow-coordinator` (`shadow-foundry/gpt-6.2-astra`, `runId fb6448c3-bd55-41ce-b1f5-fd2e0cf6cff5`, `sessionId 57ea8c5f-44e9-4c02-9445-4874b516757d`, `ok/completed`): `TGMS` (13 Leseoperatoren + Static/Claim-Verifier) + **gehärtetes `TOKI`** (Dual-Row + K-Relations + AGM ohne Recovery, **LLM-Judge aus Schreibpfad entfernt**) + `ReplaySCM` trennende Gegenproben + 4-Stufen-Ablation unter Zero-Belobog + 6-Stufen-Azure-Abnahme (`P0 → P4`).
+  2. `shadow-evidence-reviewer` (`shadow-foundry/model-router` -> `gpt-6-sol-2026-09-22`, `runId 7945f88a-535f-4bac-908d-4a36441adcf7`, `sessionId 573c6d61-04ef-48a9-b324-399d9c849ced`, `ok/completed`): 6 reale P0-Code-Restfehler lokalisiert (`main.rs:2547–2561` Tautologie, `parallax_fork.rs:1694–1706` stiller TypeTag-Drop, `result_schema.rs` ohne RFC-8785/`BLAKE3`/Tri-State-Enum + 2 unterschiedliche Python-SHA-256-Layouts, `cartography_and_4maps.py:85–112` & `anti_fp_gate.py:101` Restoptimismus, `main.rs:5527–5636` schwacher Zeugen-Match, `crates/evidence-store` ohne TGMS-Pfad, `gitops_guard.py` ohne `check-doc-integrity`).
+  3. `shadow-framework-engineer` (`shadow-foundry/gpt-6.2-astra`, `runId c6691c6c-09c5-402e-b1b2-4ad14a69aa6d`, `sessionId 5450b74b-29b7-42e9-ace0-08b13447ed90`, `ok/completed`): Korrektur `7.485 MiB = 7,31 GiB` (max. `3.893 MiB` Zusatzlast bei `2,48 GiB` Freiraum), PyTorch 2.9–2.11 Wheel-/Determinismus-Gate (`torch.use_deterministic_algorithms(True)`, kein generisches `cu132`-Wheel, `libcusparse-13-2` zuerst), `cargo +nightly rustdoc` Inventarvertrag, P3-Engpass-Gate vor Cloud-GPU-Burst.
+- **Synchronisiert nach:** `docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md` (`§22`), `docs/plans/antigravity-20261124/README.md`, Board `#421`. Alle 60 Antigravity-Swarm-Worker bleiben in `waiting`; `E2=0`, `E3=0`, `full_loop_accepted=false` unverändert.
+
+
+## 2026-11-24 | Coordinator (`Carbon`) + OpenClaw Astra (`5a12ca26`) -> Masterplan `§23` & Board `#422` (Roofline, `OpenMath-Nemotron-1.5B`, `HelixDB`, `Movy` `(_ BitVec 256)`)
+
+- **Ausführung (100 % READ-ONLY auf `HEAD 44092ae`, `0` Code-/DB-/VM-/Gateway-Mutationen):**
+  1. **Live-Hardware-Check `or@192.168.178.36`:** `NV Power Mode: MAXN_SUPER` aktiv; alle 6 nativen CUDA-X-Entwicklerpakete (`cuda-nvrtc-13-2`, `libcublas-13-2`, `libcusparse-13-2`, `libcusolver-13-2`, `libcufft-13-2`, `libcurand-13-2`) + `TensorRT 10.16.2` + `rustc 1.97.1` bereits installiert (`Orin sm_87` nativ `FP16/INT8/INT4`, kein `FP8/NVFP4`).
+  2. **Quellcode-Befund `Movy` vs. `Belobog`:** `external_frameworks/movy/crates/movy-replay/src/tracer/concolic.rs:31` verwendet `SymbolValue::Value(z3::ast::Int)` ($\mathbb{Z}$) statt `(_ BitVec 256)` (`QF_BV`) $\to$ erklärt das Narrow-Guard-Dilemma (Bit-Shifts/Bitmasken/Downcasts) und definiert das exakte Upgrade in `concolic.rs` + `movy_adapter_smt` + `movy_adapter_flash` (`0` neue Crates, `F-27` gewahrt).
+  3. **OpenClaw `shadow-coordinator` (`shadow-foundry/gpt-6.2-astra`, `runId 5a12ca26-02d5-4d95-b3c4-54fef6ad0a9d`, `ok/completed`):** Geprüfte Stabilitäts- & Vertrauensgrenzen für (i) Sherman–Morrison–Woodbury Rang-$k$ Leontief-Updates, (ii) monotone Intervall-Oberschranken & Eisenberg–Noe Active-Set-Sharing, (iii) $h$-Hop Max-Plus `(max, +)` Pfadalgebra (`cudarc` SIMT, nicht Tensor-Core-GEMM), (iv) geordnete 8-Teilmengen-Synergie (`M5`), (v) lokales `OpenMath-Nemotron-1.5B` (`QF_BV` `(_ BitVec 256)` außerhalb `TGMS`), (vi) `Jet-Nemotron-2B`/`Qwen3.5-2B` Prefill-Logit-Scoring & Stream-Zustände (`Profil A <= 5.120 MiB`), (vii) `HelixDB` + `LadybugDB` + `FalkorDB` Multi-Graph-Triade und (viii) `192,2 GB/s` `FP32` Sweeps auf der `GTX 1060 3 GB` des 16-GB-PCs (`192.168.178.41`).
+- **Synchronisiert nach:** `docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md` (`§23`), `docs/plans/antigravity-20261124/README.md`, Board `#422` und `SWARM_AND_ARCHITECTURE_CAPSULE.json`. Alle 60 Antigravity-Swarm-Worker ruhen weiter in `waiting`; `E2=0`, `E3=0`, `full_loop_accepted=false` unverändert.
+
+
+## 2026-11-24 | Coordinator (`Carbon`) + OpenClaw Astra `--thinking ultra` (`5034c1b8`) + Bereichs-Feinpläne (`#424–#426`) -> Masterplan `§0` & `§24`, Hub-/Wiki-Weiterleitung & Board `#427`
+
+- **Ausführung (100 % READ-ONLY auf Produktivcode/DBs/VMs bei `HEAD 44092ae`):**
+  1. **Original-Vollarchitektur & Domänenbasis wiederhergestellt (`§24.1`):** Alle 3 Original-SVGs aus `ArCHitektur DIAGrAMME/mermaid-diagram{,1,12}.svg` (`Ebene 1–9` + 4-Memory-Schichten + 3-Layer-Sync, ohne historische `Argon`-Nennungen) sowie `ARCHITWEKTURIDEEN/doc_01..doc_10` (`30` Klassen `A1–F5` über `6` Kanäle & `3` Rollen `4.060 -> 796 × 4D`, `6` Kausalkanten, `7` Orakel-Löcher, `10` Multi-Window-Akkumulationsmetriken & `NAVI Prime` Cross-Protocol-Ontologie) verlustfrei in `shadow1_full_architecture_master_plan.md` (`§24`) integriert.
+  2. **OpenClaw `shadow-coordinator` (`shadow-foundry/gpt-6.2-astra`, `--thinking ultra`, `runId 5034c1b8-1e5a-4ba3-b912-64ede2963c0c`, `ok/completed`) + Live-Code-Anker `main.rs:2547–2561`:** Bestätigt alle 3 Defekte im uncommitteten Block (`L2547` verworfenes `Result`, `L2556` ungeprüftes `bytecode_grounded: true`, `L2557` Tautologie `v || !v`). Statt loser `P0..P4`-Sprünge oder Einzelfehlersuche gilt **eine einzige kanonische Paket-Kette `PKG-28C → PKG-29..PKG-46` in 6 langsamen, kontrollierten Ausbaustufen**: **(Stufe 1)** 5-Prüfer-Selbsttest (`PKG-40`) + minimale P0-Fixes (`PKG-29/30`) $\to$ **(Stufe 2)** Direkter Einzel-Framework-Ertragstest & Orakel-Loch-Vorfütterung (`PKG-41`) $\to$ **(Stufe 3)** 3-Wege-Entscheidungstest `Belobog` vs. `Movy + 4 Fixes` vs. symbiotisches `Movy + Belobog` Tandem über 64-Slot/4-MiB-Ringpuffer (`PKG-33A/33B`) $\to$ **(Stufe 4)** 9-Ebenen-Graph-Maps + `Sophia/Cognee/PUMA/HDC` + Kopie-Paritätsgate `HelixDB + LadybugDB + FalkorDB` (`PKG-31/42`) $\to$ **(Stufe 5)** Stream-weiser Zero-JSON-Binärbus-Cutover + voll proaktives Leontief/Woodbury/Max-Plus & 3-Knoten-Roofline (`PKG-32/39/43`) $\to$ **(Stufe 6)** Vollindexierung `docs/01..72` & `doc_01..10` in Cosmos DB + Foundry IQ (`13` Felder), Kusto KQL `ShadowAcceptance_CL` in `shadow-telemetry-law` & 4-Stufen-Schnelltest-Leiter (`T0 <10s`..`T3 <10min`) über `Azure VM`, `AzDO`, `Codespaces (8GB SHM)`, `GitLab CI` & `Gemini Notebook` (`PKG-34..36/44..46`).
+  3. **Einleitungen & Hub-/Wiki-Weiterleitungen aktualisiert:** `docs/00-NAVIGATION-HUB.md`, `docs/00-EDITOR-HANDOFF.md`, `docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md` (`§10–§11`), `docs/plans/antigravity-20261124/README.md` und `docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md` synchronisiert. Alle 60 Antigravity-Worker ruhen in `waiting`; `E2=0`, `E3=0`, `full_loop_accepted=false` unverändert.
+
+
+## 2026-11-24 | Coordinator (`Carbon`) DISPATCH Stufe 1 (`PKG-29` + `PKG-40` + `PKG-30`) — 3 Disjunkte Claims auf Getrennten Modell-Buckets (`Board #428`)
+
+- **Owner-Freigabe (`20:14 MEZ`):** Langsamer, kontrollierter Stufen-Start mit **Stufe 1** (`0` Argon, `1` Writer pro Datei, `Cargo.lock` `--locked` bleibt unangetastet, fremde Dirty-Dateien geschützt):
+  1. **`@rules-v2` (`Gemini 3.8 Flash High`, Claim `PKG-29`):** Exklusiv `data/knowledge/canonical_defect_taxonomy.json` (`30` Klassen `A1–F5`, `6` Kausalkanten, `7` Orakel-Löcher, `10` Akkumulationsmetriken), `scripts/release/gitops_guard.py` (`check-doc-integrity`) und `tests/test_gitops_guard.py`.
+  2. **`@mathgraph-v2` (`Gemini 4 Hydrogen High`, Claim `PKG-40/30` Python):** Exklusiv `src/sui_audit_workflow/cartography_and_4maps.py` (`verify_parallax_replay_receipt` Härtung), `src/sui_audit_workflow/defensive_math_and_antifp_guard.py` & `src/sui_audit_workflow/anti_fp_gate.py` (einheitlicher RFC-8785 `compute_canonical_finding_key_sha256` mit Domain-Prefix `"SHADOW_FINDING_KEY_RFC8785_V1:"` + `UNCHECKED`-Blockade vor `E2`), `data/knowledge/canonical_finding_key_golden_vectors.json` sowie `tests/test_pkg40_five_checkers_self_audit.py`.
+  3. **`@pkg-ops-v2` (`Gemini 4 Neon High`, Claim `PKG-30/40` Rust):** Exklusiv `rust_controller/src/result_schema.rs` (`NonVacuityStatus` Tri-State `Default=Unchecked`, `compute_canonical_finding_key_sha256` & `compute_artifact_digest_sha256` mit `sha2` `--locked`-kompatibel), `rust_controller/src/main.rs` (`L2547–2561` Result-Handling + `bytecode_grounded`-Check + Tautologie-Fix sowie `L5527–5636` exakter Hex-Digest-Match), `rust_controller/src/parallax_fork.rs` (`L1694–1707` fail-closed `TypeTag`-BCS) und `rust_controller/tests/pkg40_five_checkers_self_audit.rs`.
+  4. **Anschließende unabhängige Read-Only-Prüfung:** `@rust-pruefer` (`208 KB`) nach Abschluss der 3 Teil-Claims.
+
+
+## 2026-11-24 | STUFE 1 LOKAL VERIFIZIERT & UNABHÄNGIG ABGENOMMEN (`PKG-29` + `PKG-40` + `PKG-30` · Board `#431/#432/#434/#436/#437` `[PASS]`)
+
+- **Umsetzung in 3 disjunkten Claims auf 3 getrennten Modell-Buckets (`0` Argon, `0` 429-Abbrüche, `0` Diff auf `Cargo.toml`/`Cargo.lock`):**
+  1. **`PKG-29` (`@rules-v2`, `#432`):** `data/knowledge/canonical_defect_taxonomy.json` (`30` Klassen `A1–F5`, `6` Kausalkanten, `7` Orakel-Löcher, `10` Akkumulationsmetriken) + `scripts/release/gitops_guard.py check-doc-integrity` (`6` Mermaid-Blöcke geschützt, `>5%`-Schrumpfsperre) + `tests/test_gitops_guard.py` (`10/10 PASS`).
+  2. **`PKG-40/30` Python (`@mathgraph-v2`, `#431`):** `compute_canonical_finding_key_sha256` (`SHADOW_FINDING_KEY_RFC8785_V1:`) + `compute_artifact_digest_sha256` (`SHADOW_ARTIFACT_BYTES_V1:`), `data/knowledge/canonical_finding_key_golden_vectors.json` (`3/3` Golden Vectors), gehärtetes `verify_parallax_replay_receipt` (`>=32` Hex, explizites `patched_control_passed is True`, Artefakt-Digest-Prüfung), `UNCHECKED`-Blockade vor `E2` & `tests/test_pkg40_five_checkers_self_audit.py` (`5/5 PASS`; `109/109 PASS` über 17 Python/Atlas-Suiten).
+  3. **`PKG-30/40` Rust (`@pkg-ops-v2`, `#434`):** `NonVacuityStatus` (`Default = Unchecked`) + RFC-8785 Key/Digest in `result_schema.rs`, alle 3 Fehler in `main.rs:2547–2561` behoben (`Err`-Handling, ehrliches `bytecode_grounded`, Tautologie `|| !res.verification_passed` entfernt) + Hex-Digest-Gleichheit in `verify_causal_witness_match`, fail-closed `encode_type_arguments_strict_bcs` in `parallax_fork.rs` & `rust_controller/tests/pkg40_five_checkers_self_audit.rs` (`21/21 PASS`; gesamt `197 passed, 0 failed` unter `cargo test --locked`).
+  4. **Query-Speedup (`@azure-deploy-sync`, `#436`):** `_compile_query_tables` + `(st_mtime_ns, st_size)`-Cache in `build_worktree_ast_and_wiring_index.py` senkt kalte AST-Queries auf **`13,92–16,59 ms`** (`< 1 ms` warm).
+- **Unabhängige READ-ONLY-Gegenprobe (`@rust-pruefer`, `#437` `[PASS]`):** Rust `--locked` **`141/141 PASS`**, kombinierte Stufe-1-Pytest-Suite **`28/28 PASS`** (`10,68 s`), `check-doc-integrity` **`ok: true`**, `check-protection` **`ok: true`** (`28` Crates + `pub mod monitor;`), `3/3` Cross-Language Golden Vectors byte-identisch Rust $\equiv$ Python. Alle 60 Antigravity-Worker ruhen in `waiting`; bereit für Clean-Gate-Commit & **Stufe 2 (`PKG-41` Einzel-Framework-Direkttest auf Azure `40.90.237.97`)**.
+
+### 24.11.2026 | Codex-Prüfübergabe Atlas und Graph
+
+[Prüfbericht](reports/2026-11-24-graph-atlas-rust-verification.md). Der saubere Prüf-Worktree reproduzierte den Importfehler auf 44092ae. Lokaler Fix df29f8e auf fix/atlas-synthetic-reference, 26 Tests und 17 Subtests bestanden. Der Integrationsarbeitsbaum enthält die hierfür verwendeten Funktionen bereits. Beim Einpflegen die vorhandenen Änderungen zuordnen und Doppelübernahme vermeiden. Die GitLab-Pipeline 3110749320 bleibt der belegte Linux-Referenzlauf für getrennte Graph-, Atlas- und Rust-Tests. Die gemeinsame Arrow-Generationsprüfung im Rust-Verbraucher bleibt als offene Abnahme im Bericht.
+
+### GitLab-Readback zum Leontief-Fix
+
+[Pipeline 3110906835](https://gitlab.com/antifalse-group/Shadow1/-/pipelines/3110906835) auf CI-Commit 11b04ec: vier Jobs erfolgreich. Die kopierte mathematische Referenz und ihre Tests stammen aus df29f8e. Der neue Job synthetic-leontief-reference meldet im JUnit-Artefakt sechs Tests, null Fehler und null Fehlschläge. Graphparität, Atlas und isolierter Rust-Test sind ebenfalls grün. Das ist eine gezielte CI-Kopie. Der GitHub-Zweig des Integrationscheckouts und der komplette Projektstand wurden hier nicht veröffentlicht. GitHub-PR #1 lieferte über den Connector keine Reviews oder Kommentare. Ein separater CodeRabbit-Befund ist daher nur mit seinem konkreten Diff oder Bericht zuzuordnen.

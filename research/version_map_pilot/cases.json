@@ -1,0 +1,19 @@
+{
+  "description": "Fully synthetic harmless UI/docs rendering and spelling regressions. Labels are manually specified test premises, not predictions or discovered facts.",
+  "records": [
+    {"family": "DemoDocs", "issue": "help-heading-spacing", "first_affected": "2.1", "first_fixed": "2.4"},
+    {"family": "SampleUI", "issue": "button-label-typo", "first_affected": "1.3", "first_fixed": "1.5"}
+  ],
+  "cases": [
+    {"id": "docs-before", "family": "DemoDocs", "version": "2.0", "gold_affected": false},
+    {"id": "docs-lower-bound", "family": "DemoDocs", "version": "2.1", "gold_affected": true},
+    {"id": "docs-inside", "family": "DemoDocs", "version": "2.3", "gold_affected": true},
+    {"id": "docs-fixed-bound", "family": "DemoDocs", "version": "2.4", "gold_affected": false},
+    {"id": "docs-after-fix", "family": "DemoDocs", "version": "2.5", "gold_affected": false},
+    {"id": "ui-before", "family": "SampleUI", "version": "1.2", "gold_affected": false},
+    {"id": "ui-lower-bound", "family": "SampleUI", "version": "1.3", "gold_affected": true},
+    {"id": "ui-inside", "family": "SampleUI", "version": "1.4", "gold_affected": true},
+    {"id": "ui-fixed-bound", "family": "SampleUI", "version": "1.5", "gold_affected": false},
+    {"id": "unknown-family", "family": "UnknownDemo", "version": "1.4", "gold_affected": false}
+  ]
+}

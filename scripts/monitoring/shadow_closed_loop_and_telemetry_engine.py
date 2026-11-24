@@ -26,6 +26,10 @@ SHM_DIR = "/dev/shm/shadow_ipc"
 METRICS_FILE = os.path.join(SHM_DIR, "metrics.prom")
 LIVE_STATE_FILE = os.path.join(SHM_DIR, "live_state.json")
 KUZU_L2_SUMMARY_FILE = os.path.join(SHM_DIR, "kuzu_l2_summary.json")
+KUZU_CPG_LIVE_SNAPSHOT_FILE = os.environ.get(
+    "SHADOW_KUZU_CPG_SNAPSHOT", os.path.join(SHM_DIR, "kuzu_cpg_live_snapshot.json")
+)
+KUZU_CPG_SNAPSHOT_MAX_AGE_SEC = 300
 
 MOVY_RUNS_DIR = "/mnt/disks/shadow-data/movy_runs"
 DATA_DIR = "/mnt/disks/shadow-data/Shadow1/data"
@@ -417,6 +421,46 @@ def probe_kuzu_counts(kuzu_db_path=None, timeout_sec=None, ttl_sec=None):
     return math.nan, math.nan, math.nan, last_err
 
 
+def probe_kuzu_cpg_live_snapshot(snapshot_path=None, db_path=None, max_age_sec=None):
+    """Trust only a fresh, path-bound and schema-verified single-writer snapshot."""
+    path = snapshot_path or KUZU_CPG_LIVE_SNAPSHOT_FILE
+    expected_db = db_path or os.path.join(MEMORY_DIR, "kuzu_cpg.db")
+    age_limit = KUZU_CPG_SNAPSHOT_MAX_AGE_SEC if max_age_sec is None else max_age_sec
+    try:
+        with open(path, "r", encoding="utf-8") as stream:
+            data = json.load(stream)
+        if os.path.normcase(os.path.abspath(data["db_path"])) != os.path.normcase(os.path.abspath(expected_db)):
+            raise ValueError("db_path_mismatch")
+        if data.get("schema_verified") is not True:
+            raise ValueError("schema_unverified")
+        from datetime import datetime, timezone
+        observed = datetime.fromisoformat(data["updated_at_utc"].replace("Z", "+00:00"))
+        age = (datetime.now(timezone.utc) - observed).total_seconds()
+        if not 0 <= age <= age_limit:
+            raise ValueError(f"stale_or_future:{age:.1f}s")
+        values = tuple(data[key] for key in ("kuzu_nodes", "kuzu_edges", "kuzu_tables"))
+        if any(type(value) is not int or value < 0 for value in values):
+            raise ValueError("invalid_counts")
+        return (*values, data, None)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return math.nan, math.nan, math.nan, None, f"cpg_snapshot_unavailable:{exc}"
+
+
+def probe_kuzu_cpg_counts(db_path=None, snapshot_path=None, direct_probe=None, max_age_sec=None):
+    """Prefer a direct RO observation, then use the verified writer snapshot on lock/error."""
+    path = db_path or os.path.join(MEMORY_DIR, "kuzu_cpg.db")
+    probe = direct_probe or probe_kuzu_counts
+    nodes, edges, tables, error = probe(path)
+    if error is None:
+        return nodes, edges, tables, "DIRECT_READ_ONLY", None
+    snap_nodes, snap_edges, snap_tables, _, snap_error = probe_kuzu_cpg_live_snapshot(
+        snapshot_path, path, max_age_sec
+    )
+    if snap_error is None:
+        return snap_nodes, snap_edges, snap_tables, "FRESH_SINGLE_WRITER_SNAPSHOT", None
+    return math.nan, math.nan, math.nan, "UNAVAILABLE", f"{error};{snap_error}"
+
+
 def probe_sui_fork_checkpoint(port=9002):
     listening = check_port_open("127.0.0.1", port)
     if listening is not True:
@@ -799,6 +843,12 @@ def collect_telemetry():
     if kuzu_err:
         probe_errors["kuzu"] = kuzu_err
 
+    # L1 and CPG are distinct databases: never substitute CPG counts for L1.
+    cpg_nodes, cpg_edges, cpg_tables, cpg_source, cpg_err = probe_kuzu_cpg_counts()
+    _, _, _, cpg_snapshot, _ = probe_kuzu_cpg_live_snapshot()
+    if cpg_err:
+        probe_errors["kuzu_cpg_snapshot"] = cpg_err
+
     # Lock-free Kuzu L2 JSON summary emitted by L0-L9 engine.
     kuzu_l2_nodes, kuzu_l2_edges, kuzu_l2_schema_valid, kuzu_l2_err = probe_kuzu_l2_summary(KUZU_L2_SUMMARY_FILE)
     if kuzu_l2_err:
@@ -961,6 +1011,12 @@ def collect_telemetry():
         GLOBAL_STATE["kuzu_nodes"] = kuzu_nodes
         GLOBAL_STATE["kuzu_edges"] = kuzu_edges
         GLOBAL_STATE["kuzu_tables"] = kuzu_tables
+        GLOBAL_STATE["kuzu_cpg_nodes"] = cpg_nodes
+        GLOBAL_STATE["kuzu_cpg_edges"] = cpg_edges
+        GLOBAL_STATE["kuzu_cpg_tables"] = cpg_tables
+        GLOBAL_STATE["kuzu_cpg_snapshot_status"] = cpg_source if not cpg_err else cpg_err
+        GLOBAL_STATE["cpg_vector_nodes"] = cpg_snapshot.get("cpg_vector_nodes") if cpg_snapshot else None
+        GLOBAL_STATE["vector_boost_by_target"] = cpg_snapshot.get("vector_boost_by_target", {}) if cpg_snapshot else {}
         GLOBAL_STATE["kuzu_l2_nodes"] = kuzu_l2_nodes
         GLOBAL_STATE["kuzu_l2_edges"] = kuzu_l2_edges
         GLOBAL_STATE["kuzu_l2_schema_valid"] = kuzu_l2_schema_valid
@@ -1075,6 +1131,11 @@ def write_prometheus_metrics():
     lines.append("# HELP kuzu_tables Real table count in Kuzu L1 (kuzu_db) database via CALL show_tables() (distinct from Kuzu L2; NaN if unavailable)")
     lines.append("# TYPE kuzu_tables gauge")
     lines.append(f'kuzu_tables {fv(st.get("kuzu_tables", math.nan))}')
+    for metric in ("kuzu_cpg_nodes", "kuzu_cpg_edges", "kuzu_cpg_tables", "cpg_vector_nodes"):
+        lines.append(f"# HELP {metric} Kuzu CPG single-writer snapshot; NaN if missing, stale or unverified")
+        lines.append(f"# TYPE {metric} gauge")
+        lines.append(f'{metric} {fv(st.get(metric, math.nan) if st.get(metric) is not None else math.nan)}')
+    lines.append(f'# kuzu_cpg_snapshot_status {str(st.get("kuzu_cpg_snapshot_status", "NOT_PROBED")).replace(chr(10), " ").replace(chr(13), " ")}')
     lines.append("# HELP kuzu_l2_nodes Lock-free Kuzu L2 node count from /dev/shm/shadow_ipc/kuzu_l2_summary.json (NaN if unavailable)")
     lines.append("# TYPE kuzu_l2_nodes gauge")
     lines.append(f'kuzu_l2_nodes {fv(st.get("kuzu_l2_nodes", math.nan))}')

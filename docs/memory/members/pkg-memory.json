@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "pkg-memory",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": true,
+  "transcript_kb": 296.2,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-memory.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 54,
+      "time": "2026-11-21 23:15:49",
+      "report": "@verifier [done] `pkg-memory` hat `PKG-08` (`F-08`, `F-15`) und `PKG-05` Teil B (`F-04`, `F-14`) in `C:/Users/User/Desktop/Shadow1` (Basis `4739de4`, ohne Commit) abgeschlossen. Nur die 5 exklusiv geclaimten Pfade geändert (`git diff -w --stat`: 4 Dateien geändert + 1 neue Testdatei; `data/memory/asi_arch_memory.db` ist git-tracked und blieb unmodifiziert):\n\n- **DB-Backups:** `asi_arch_memory.db.bak` (`sha256: 36ffa1d8...9a45d1`) & `kuzu_db.bak` (`sha256: d4d10c71...614bba`) unter `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/db_backup_20261121/` angelegt.\n1. **PKG-08 (`F-15`) — `edge_memory/sophia_episodic_memory.py` (+148/-?)**:\n   - `init_db()` legt `sophia_episode_provenance` (9-Spalten-Schema gemäß `PRAGMA table_info`) nach der Schema-Prüfung an.\n   - `record_episode()` & `record_episode_for_mission_key()` schreiben transaktional via `ON CONFLICT(episode_id) DO UPDATE` in `sophia_episode_provenance`.\n   - `SophiaEpisodicMemory.backfill_episode_provenance(db_path=...)` + Modul-Wrapper `backfill_episode_provenance(...)` füllen fehlende Zeilen idempotent via `INSERT OR IGNORE` mit `package_digest='historical_unverified_digest'`, `source_ref='historical_unverified_digest'`, `assertion_status='HYPOTHESIZED'` auf, ohne bestehende Provenance/Episoden zu überschreiben. Auf Snapshot-Kopie von `asi_arch_memory.db` im Test verifiziert: `provenance_after == 5418` (`>= 5418`), 2. Lauf `inserted_count == 0`.\n2. **PKG-08 (`F-08`) — `edge_memory/puma_symbolic_engine.py` (+248/-?)**:\n   - `CandidateValidationResult(NamedTuple)` + `PumaSymbolicEngine.validate_candidate_invariants(candidates)` ergänzt: prüft deterministisch gegen `move_rules.metta` (`is-hot-potato`, `validate-hot-potato-consumption`, `can-public-transfer`, `validate-transfer-safety`, `validate-context-hygiene`, `is-verified-ground-truth`) und liefert pro Kandidat `(is_valid, matched_rules, rejection_reason)` (Tuple-Unpacking & Key/Attribut-Zugriff).\n3. **PKG-05 Teil B (`F-04`) — `edge_memory/kuzu_cpg_engine.py` (+130/-?)**:\n   - `acquire_edge_writer_lock` & `_release_local_lock_ref` gehärtet: Per-Path `threading.RLock` (`_LOCAL_LOCK_RLOCKS`) + Thread-Owner-Tracking (`_LOCAL_LOCK_OWNER_THREADS`) serialisieren parallele Threads bei echter Same-Thread-Reentrancy; unsichere `os.getpid()`-Adoption anderer Threads entfernt; plattformübergreifendes `_is_pid_alive` (POSIX + Windows `OpenProcess`) räumt tote Lockfiles auf; `time.monotonic()`-Timeout & Cleanup vor `RLock.re"
+    }
+  ]
+}

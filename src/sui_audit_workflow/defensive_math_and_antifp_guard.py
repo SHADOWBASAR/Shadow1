@@ -347,6 +347,81 @@ class GuardRejectionReason(str, enum.Enum):
     DUPLICATE_FINDING = "DUPLICATE_FINDING"
 
 
+class NonVacuityStatus(str, enum.Enum):
+    """Tri-state non-vacuity classification (never promotes missing Z3/SMT to pass)."""
+
+    CONFIRMED_NON_VACUOUS = "CONFIRMED_NON_VACUOUS"
+    VACUOUS = "VACUOUS"
+    UNCHECKED = "UNCHECKED"
+
+
+CANONICAL_FINDING_KEY_DOMAIN_PREFIX = "SHADOW_FINDING_KEY_RFC8785_V1:"
+CANONICAL_ARTIFACT_BYTES_DOMAIN_PREFIX = b"SHADOW_ARTIFACT_BYTES_V1:"
+
+
+def compute_canonical_finding_key_sha256(
+    defect_class: str,
+    package_digest: str,
+    property_id: str,
+    target_function: str,
+    target_module: str,
+) -> str:
+    """Compute cross-language RFC-8785 canonical finding key SHA-256 (Rust/Python parity)."""
+    payload = {
+        "defect_class": str(defect_class or "").strip(),
+        "package_digest": str(package_digest or "").strip().lower(),
+        "property_id": str(property_id or "").strip(),
+        "target_function": str(target_function or "").strip(),
+        "target_module": str(target_module or "").strip(),
+    }
+    canonical_json = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    preimage = f"{CANONICAL_FINDING_KEY_DOMAIN_PREFIX}{canonical_json}".encode("utf-8")
+    return hashlib.sha256(preimage).hexdigest()
+
+
+def compute_artifact_digest_sha256(raw_bytes: bytes) -> str:
+    """Compute domain-separated SHA-256 digest over raw artifact bytes (Rust/Python parity)."""
+    if not isinstance(raw_bytes, (bytes, bytearray, memoryview)):
+        raise TypeError(f"raw_bytes must be bytes-like, got {type(raw_bytes).__name__}")
+    return hashlib.sha256(CANONICAL_ARTIFACT_BYTES_DOMAIN_PREFIX + bytes(raw_bytes)).hexdigest()
+
+
+_SMT_SOLVER_MARKERS = ("z3", "cvc5", "boogie", "smt")
+
+
+def _is_smt_solver_family(family: str) -> bool:
+    norm = family.strip().lower()
+    return any(marker in norm for marker in _SMT_SOLVER_MARKERS)
+
+
+def verify_dual_solver_formula_sha256(
+    primary_solver_family: str,
+    secondary_solver_family: str,
+    primary_formula_sha256: Optional[str] = None,
+    secondary_formula_sha256: Optional[str] = None,
+    expected_formula_sha256: Optional[str] = None,
+    *,
+    require_when_both_smt: bool = False,
+) -> Tuple[bool, str]:
+    """Ensure dual-solver racing witnesses share the exact grounded formula_sha256."""
+    p_sha = (primary_formula_sha256 or "").strip().lower()
+    s_sha = (secondary_formula_sha256 or "").strip().lower()
+    exp_sha = (expected_formula_sha256 or "").strip().lower()
+    has_any_sha = bool(p_sha or s_sha or exp_sha)
+    both_smt = _is_smt_solver_family(primary_solver_family) and _is_smt_solver_family(secondary_solver_family)
+
+    if not has_any_sha and not (require_when_both_smt and both_smt):
+        return True, "no_smt_formula_sha256_constraint"
+
+    if not p_sha or not s_sha:
+        return False, "dual_solver_missing_formula_sha256"
+    if p_sha != s_sha:
+        return False, f"dual_solver_formula_sha256_mismatch:{p_sha[:12]}!={s_sha[:12]}"
+    if exp_sha and p_sha != exp_sha:
+        return False, f"dual_solver_formula_sha256_expected_mismatch:{p_sha[:12]}!={exp_sha[:12]}"
+    return True, "formula_sha256_matched"
+
+
 @dataclass
 class FindingInputCandidate:
     finding_id: str
@@ -371,6 +446,13 @@ class FindingInputCandidate:
     fork_reproducibility: float = 0.0
     delta_accum_net: float = 0.0
     concrete_witness: Dict[str, Any] = field(default_factory=dict)
+    primary_formula_sha256: Optional[str] = None
+    secondary_formula_sha256: Optional[str] = None
+    formula_sha256: Optional[str] = None
+    require_non_vacuous_smt: bool = False
+    package_digest: str = ""
+    property_id: str = ""
+    non_vacuous_state: Optional[str] = None
 
 
 @dataclass
@@ -385,6 +467,8 @@ class GuardVerdict:
     economic_tier: str = "UNCLASSIFIED"
     e2_technical_verified: bool = False
     e3_bounty_eligible: bool = False
+    non_vacuity_status: str = NonVacuityStatus.UNCHECKED.value
+    canonical_finding_key: str = ""
 
 
 class AntiFalsePositiveAndDuplicateGate:
@@ -392,6 +476,23 @@ class AntiFalsePositiveAndDuplicateGate:
 
     def __init__(self, registered_corpus_hashes: Optional[Set[str]] = None):
         self.seen_dedup_hashes: Set[str] = set(registered_corpus_hashes or [])
+
+    @staticmethod
+    def compute_canonical_finding_key_sha256(
+        defect_class: str,
+        package_digest: str,
+        property_id: str,
+        target_function: str,
+        target_module: str,
+    ) -> str:
+        """Delegate to cross-language RFC-8785 canonical finding key SHA-256."""
+        return compute_canonical_finding_key_sha256(
+            defect_class=defect_class,
+            package_digest=package_digest,
+            property_id=property_id,
+            target_function=target_function,
+            target_module=target_module,
+        )
 
     @staticmethod
     def compute_canonical_dedup_hash(
@@ -412,33 +513,47 @@ class AntiFalsePositiveAndDuplicateGate:
         return hashlib.sha256(raw_str.encode("utf-8")).hexdigest()
 
     @staticmethod
-    def check_not_vacuous(requires_spec_smt: Optional[str]) -> bool:
-        """Guard 2: Non-Vacuity-Guard. Prüft via Z3 ob requires-Vorbedingungen erfüllbar (SAT) sind.
-        Wenn requirements widersprüchlich (UNSAT) oder fehlerhaft sind, ist der Beweis 'vacuously true' -> REJECT!
+    def check_not_vacuous(requires_spec_smt: Optional[str]) -> NonVacuityStatus:
+        """Guard 2: Tri-state Non-Vacuity-Guard via Z3 (CONFIRMED_NON_VACUOUS | VACUOUS | UNCHECKED).
+
+        Missing Z3 or missing/empty SMT specification returns UNCHECKED and must never pass as True.
         """
-        if not requires_spec_smt or not HAVE_Z3:
-            return True # Kein SMT-String -> basierend auf bool Flag
+        if not requires_spec_smt or not isinstance(requires_spec_smt, str) or not requires_spec_smt.strip():
+            return NonVacuityStatus.UNCHECKED
+        if not HAVE_Z3:
+            return NonVacuityStatus.UNCHECKED
         try:
             s = z3.Solver()
             smt_str = requires_spec_smt.strip()
-            if "declare-const" not in smt_str and "assert" in smt_str:
+            if "declare-const" not in smt_str and "declare-fun" not in smt_str and "assert" in smt_str:
                 smt_str = f"(declare-const x Int)\n{smt_str}"
             ctx = z3.parse_smt2_string(smt_str)
             s.add(ctx)
-            # Satisfiable means preconditions CAN be met. If UNSAT -> Vacuous Spec!
-            return s.check() == z3.sat
+            res = s.check()
+            if res == z3.sat:
+                return NonVacuityStatus.CONFIRMED_NON_VACUOUS
+            if res == z3.unsat:
+                return NonVacuityStatus.VACUOUS
+            return NonVacuityStatus.UNCHECKED
         except Exception as e:
             logger.warning(f"check_not_vacuous SMT parse/eval failure: {e}")
-            return False
+            return NonVacuityStatus.UNCHECKED
 
     def evaluate_candidate(self, cand: FindingInputCandidate) -> GuardVerdict:
-        # Compute canonical dedup hash first
+        # Compute canonical dedup hash & cross-language RFC-8785 finding key first
         dedup_hash = self.compute_canonical_dedup_hash(
             cand.package_norm,
             cand.target_module,
             cand.function_cfg_fingerprint,
             cand.defect_class,
             cand.root_cause_ast_sink,
+        )
+        canonical_finding_key = compute_canonical_finding_key_sha256(
+            defect_class=cand.defect_class,
+            package_digest=cand.package_digest or cand.package_norm,
+            property_id=cand.property_id or cand.finding_id,
+            target_function=cand.target_function,
+            target_module=cand.target_module,
         )
 
         # 1. Duplikat-Guard
@@ -450,9 +565,10 @@ class AntiFalsePositiveAndDuplicateGate:
                 dedup_hash=dedup_hash,
                 bounty_gate_score=0.0,
                 verdict_detail=f"REJECTED: Duplicate finding with identical canonical hash {dedup_hash[:16]} already registered in corpus.",
+                canonical_finding_key=canonical_finding_key,
             )
 
-        # 2. Multi-Solver-Konsens (Rule 4: solver_1 != solver_2 and both non-empty)
+        # 2. Multi-Solver-Konsens (Rule 4: solver_1 != solver_2 and identical formula_sha256 for SMT)
         p_fam = cand.primary_solver_family.strip().lower()
         s_fam = cand.secondary_solver_family.strip().lower()
         if not p_fam or not s_fam or p_fam == s_fam:
@@ -466,9 +582,33 @@ class AntiFalsePositiveAndDuplicateGate:
                 economic_tier="REJECTED_PRE_E2",
                 e2_technical_verified=False,
                 e3_bounty_eligible=False,
+                canonical_finding_key=canonical_finding_key,
             )
 
-        # 3. Non-Vacuity-Guard (Rule 3)
+        sha_ok, sha_reason = verify_dual_solver_formula_sha256(
+            cand.primary_solver_family,
+            cand.secondary_solver_family,
+            cand.primary_formula_sha256,
+            cand.secondary_formula_sha256,
+            cand.formula_sha256,
+            require_when_both_smt=bool(cand.requires_spec_smt is not None or cand.require_non_vacuous_smt),
+        )
+        if not sha_ok:
+            return GuardVerdict(
+                finding_id=cand.finding_id,
+                passed_all_guards=False,
+                rejection_reason=GuardRejectionReason.SAME_SOLVER_ECHO,
+                dedup_hash=dedup_hash,
+                bounty_gate_score=0.0,
+                verdict_detail=f"REJECTED: Dual-solver formula_sha256 verification failed ({sha_reason}).",
+                economic_tier="REJECTED_PRE_E2",
+                e2_technical_verified=False,
+                e3_bounty_eligible=False,
+                canonical_finding_key=canonical_finding_key,
+            )
+
+        # 3. Non-Vacuity-Guard (Rule 3: tri-state CONFIRMED_NON_VACUOUS | VACUOUS | UNCHECKED)
+        nv_status = NonVacuityStatus.UNCHECKED
         if cand.vacuous_requires:
             return GuardVerdict(
                 finding_id=cand.finding_id,
@@ -480,19 +620,62 @@ class AntiFalsePositiveAndDuplicateGate:
                 economic_tier="REJECTED_PRE_E2",
                 e2_technical_verified=False,
                 e3_bounty_eligible=False,
+                non_vacuity_status=NonVacuityStatus.VACUOUS.value,
+                canonical_finding_key=canonical_finding_key,
             )
-        if cand.requires_spec_smt and not self.check_not_vacuous(cand.requires_spec_smt):
-            return GuardVerdict(
-                finding_id=cand.finding_id,
-                passed_all_guards=False,
-                rejection_reason=GuardRejectionReason.VACUOUS_SPECIFICATION,
-                dedup_hash=dedup_hash,
-                bounty_gate_score=0.0,
-                verdict_detail="REJECTED: SMT Non-Vacuity check failed: requires precondition is mathematically UNSAT.",
-                economic_tier="REJECTED_PRE_E2",
-                e2_technical_verified=False,
-                e3_bounty_eligible=False,
-            )
+        if cand.non_vacuous_state is not None:
+            raw_nv_state = str(cand.non_vacuous_state).strip().upper()
+            if raw_nv_state == NonVacuityStatus.VACUOUS.value:
+                return GuardVerdict(
+                    finding_id=cand.finding_id,
+                    passed_all_guards=False,
+                    rejection_reason=GuardRejectionReason.VACUOUS_SPECIFICATION,
+                    dedup_hash=dedup_hash,
+                    bounty_gate_score=0.0,
+                    verdict_detail="REJECTED: non_vacuous_state is VACUOUS (cannot verify E2).",
+                    economic_tier="REJECTED_PRE_E2",
+                    e2_technical_verified=False,
+                    e3_bounty_eligible=False,
+                    non_vacuity_status=NonVacuityStatus.VACUOUS.value,
+                    canonical_finding_key=canonical_finding_key,
+                )
+            if raw_nv_state != NonVacuityStatus.CONFIRMED_NON_VACUOUS.value:
+                return GuardVerdict(
+                    finding_id=cand.finding_id,
+                    passed_all_guards=False,
+                    rejection_reason=GuardRejectionReason.VACUOUS_SPECIFICATION,
+                    dedup_hash=dedup_hash,
+                    bounty_gate_score=0.0,
+                    verdict_detail=(
+                        f"REJECTED: non_vacuous_state={raw_nv_state or 'EMPTY'} is not "
+                        f"{NonVacuityStatus.CONFIRMED_NON_VACUOUS.value} (fail-closed)."
+                    ),
+                    economic_tier="REJECTED_PRE_E2",
+                    e2_technical_verified=False,
+                    e3_bounty_eligible=False,
+                    non_vacuity_status=NonVacuityStatus.UNCHECKED.value,
+                    canonical_finding_key=canonical_finding_key,
+                )
+            nv_status = NonVacuityStatus.CONFIRMED_NON_VACUOUS
+        if cand.requires_spec_smt is not None or cand.require_non_vacuous_smt:
+            nv_status = self.check_not_vacuous(cand.requires_spec_smt)
+            if nv_status != NonVacuityStatus.CONFIRMED_NON_VACUOUS:
+                return GuardVerdict(
+                    finding_id=cand.finding_id,
+                    passed_all_guards=False,
+                    rejection_reason=GuardRejectionReason.VACUOUS_SPECIFICATION,
+                    dedup_hash=dedup_hash,
+                    bounty_gate_score=0.0,
+                    verdict_detail=(
+                        f"REJECTED: SMT Non-Vacuity status is {nv_status.value} "
+                        f"(requires {NonVacuityStatus.CONFIRMED_NON_VACUOUS.value})."
+                    ),
+                    economic_tier="REJECTED_PRE_E2",
+                    e2_technical_verified=False,
+                    e3_bounty_eligible=False,
+                    non_vacuity_status=nv_status.value,
+                    canonical_finding_key=canonical_finding_key,
+                )
 
         # 4. Access-Control / Admin-Cap-Guard (Rule 1 / Intent)
         if cand.has_admin_cap_guard or cand.has_treasury_cap_guard:
@@ -506,6 +689,7 @@ class AntiFalsePositiveAndDuplicateGate:
                 economic_tier="REJECTED_PRE_E2",
                 e2_technical_verified=False,
                 e3_bounty_eligible=False,
+                canonical_finding_key=canonical_finding_key,
             )
 
         # 5. Patch- / Regression-Guard (Rule 5: 0 FP on patched code)
@@ -520,6 +704,7 @@ class AntiFalsePositiveAndDuplicateGate:
                 economic_tier="REJECTED_PRE_E2",
                 e2_technical_verified=False,
                 e3_bounty_eligible=False,
+                canonical_finding_key=canonical_finding_key,
             )
 
         # 6. State-Reachability-Guard (Rule 1 & Stage 4)
@@ -538,6 +723,7 @@ class AntiFalsePositiveAndDuplicateGate:
                 economic_tier="REJECTED_PRE_E2",
                 e2_technical_verified=False,
                 e3_bounty_eligible=False,
+                canonical_finding_key=canonical_finding_key,
             )
 
         # Compute 7-Factor Score strictly from real candidate inputs (zero hardcoded constants)
@@ -570,6 +756,8 @@ class AntiFalsePositiveAndDuplicateGate:
                 economic_tier="NEGATIVE_NET_PROFIT",
                 e2_technical_verified=True,
                 e3_bounty_eligible=False,
+                non_vacuity_status=nv_status.value,
+                canonical_finding_key=canonical_finding_key,
             )
 
         if cand.delta_accum_net <= 100.0:
@@ -590,6 +778,8 @@ class AntiFalsePositiveAndDuplicateGate:
                 economic_tier="E2_TECHNICAL_WITNESS_SUB_THRESHOLD",
                 e2_technical_verified=True,
                 e3_bounty_eligible=False,
+                non_vacuity_status=nv_status.value,
+                canonical_finding_key=canonical_finding_key,
             )
 
         # ALL E2 + E3 GUARDS PASSED! Register hash in seen set
@@ -609,4 +799,6 @@ class AntiFalsePositiveAndDuplicateGate:
             economic_tier="E3_BOUNTY_ELIGIBLE",
             e2_technical_verified=True,
             e3_bounty_eligible=True,
+            non_vacuity_status=nv_status.value,
+            canonical_finding_key=canonical_finding_key,
         )

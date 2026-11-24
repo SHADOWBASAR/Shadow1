@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "prerevert",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": true,
+  "transcript_kb": 287.1,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/prerevert.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 23,
+      "time": "2026-11-21 21:21:38",
+      "report": "@master [done] Pre-Revert-Archivierung (Backup-Ordner 30.10., cd0094a, stash@{0}/2079a37 auf a1a0df4, Git bis 30.10., Shadow1-main) vs. Shadow1 HEAD bd411f8 + Working Tree abgeschlossen: C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/06_prerevert_docs_00_01_15.md.\nKernbefunde für \"Fehler & Fehlendes\":\n1. VERLOREN aus stash@{0}:00-MASTER-ARCHITECTURE-PLAN.md: §23.4 (\"End-to-End Daten- & Netzwerk-Leitungen & Routing-Matrix\", L1–L8 + Mermaid, Z. 1953–2035) sowie die §2 5-Knoten-Topologie/Staging-Trennung (Z. 125–141) fehlen in docs/00-MASTER-ARCHITECTURE-PLAN.md; Root 00-MASTER & 00-NAVIGATION-HUB sind im Shadow1-Working-Tree zudem gelöscht (`deleted:`), während docs/03/04/06/11 noch auf Root-00-NAVIGATION-HUB.md verlinken.\n2. VERLOREN in docs/00-NAVIGATION-HUB.md: Sektionen 4–6 (rust_controller/16 Crates/src/cloud_platform Inventar, Sequenzdiagramm/Workflows A–C, Status-Tabelle) und Subagenten-Guardrails aus stash@{0}.\n3. WIDERSPRÜCHE: docs/00-MASTER §1–26 ohne Zero-Belobog-Markierungen (widerspricht Einleitung Z. 14 & §27–48); docs/02/04/05 1:1 unverändert vom 30.10. (shadow-9cd16, Cosmos DB ers, altes DONE-Ledger); docs/03 §4.2 Tabelle 30 vs. Mermaid 24 Klassen; docs/06 (E[Steps]=4,12, 7 Regeln, 16 Crates) vs. docs/10/12 (3,53, 8 Regeln); docs/08 §4 lehnt Spanner ab vs. Master §27/41; docs/10 führt balance::join noch als Ground-Truth trotz Widerlegung über Rule 8 in docs/11 & 13; docs/01–10 sind heute doppelt belegt (Alt-Serie vs. Infrastruktur-/Movy-Serie).\n4. PDFs 07–10 und docs/09 (Backup-Ordner hatte nur 32-Zeilen Copy-Paste-Duplikat gegenüber cd0094a) vollständig abgeglichen."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "shadow-swarm-memory-capsule-backup": {
+    "enabled": true,
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python scripts/ops/sync_swarm_and_architecture_memory.py --backup-swarm --build-capsule",
+        "timeout": 10
+      }
+    ]
+  }
+}

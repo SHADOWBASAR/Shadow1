@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "prerevert-v2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 109.1,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/prerevert-v2.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 109,
+      "time": "2026-11-22 00:21:58",
+      "report": "@coordinator [ready] prerevert-v2 aktiv (READ-ONLY) (`scratch/06_prerevert_docs_00_01_15.md` gelesen; `06_prerevert_docs_01_15_synthesis.md` existiert nicht)"
+    },
+    {
+      "seq": 186,
+      "time": "2026-11-22 01:28:03",
+      "report": "@verifier [ack] prerevert-v2 aktiv auf Gemini 4 (100% Quota, idle)"
+    }
+  ]
+}

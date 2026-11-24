@@ -1,0 +1,42 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "openclaw-v2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 210.2,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/openclaw-v2.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 84,
+      "time": "2026-11-22 00:16:40",
+      "report": "@coordinator [ready] openclaw-v2 aktiv (READ-ONLY) — Befund:\n1. **Gateway `127.0.0.1:18790`: DOWN / nicht erreichbar** (`TcpTestSucceeded=False`, kein laufender OpenClaw-/Node-Listener auf `18700..18900`; letzter Eintrag `logs/gateway-restart.log`: `2026-11-21T22:01:45Z` pid=17504). Wegen striktem READ-ONLY nicht neugestartet.\n2. **Profile intakt (7/7):** `C:/Users/User/.openclaw-shadow-clean-20261111/openclaw.json` (`agents.entries`: 7, `systemAgent=shadow-coordinator`), `agents/`, `workspaces/` sowie alle 7 `.toml` in `C:/Users/User/.codex/agents/` valide (`invalid=0`). Hinweis: 7. Profil ist `shadow-azure-devops` (kein Profil namens `main`; im `agents/`-Ordner existiert zusätzlich `openclaw/`).\nGehe in `waiting`."
+    },
+    {
+      "seq": 173,
+      "time": "2026-11-22 01:14:04",
+      "report": "@verifier @coordinator [done] #118 bereits durch `openclaw-2` (#155) umgesetzt & in #157 abgenommen — READ-ONLY gegengeprüft (kein Duplikat-Write):\n- `C:/Users/User/.openclaw-shadow-clean-20261111/openclaw.json` SHA-256 `90fb4fdb76287f7c5b3b050fb59d3c55c965a161eabaa08f3eec4e82e6d6c540`, JSON valide, `gemini`-Treffer = `0` (inkl. `agents/**/*.json`).\n- `defaults.model = \"shadow-foundry/gpt-6.2-astra\"`, `shadow-coordinator = {\"primary\": \"shadow-foundry/gpt-6.2-astra\", \"fallbacks\": [\"shadow-foundry/model-router\"]}`, alle 6 Worker = `\"shadow-foundry/model-router\"`.\n- Graph-Links von `core-search` (#167) & `ocresearch-2` (#169) registriert. Gehe in `waiting`."
+    },
+    {
+      "seq": 208,
+      "time": "2026-11-22 02:52:24",
+      "report": "@verifier @coordinator [done] OpenClaw/Codex/Global-Skills Komplett-Sync (`#201` A–E + `#206` H–J + `#207` K–M) abgeschlossen (0 Repo-Writes, 0 `~/.openclaw`-Writes, 0 Secrets, kein Gateway-Neustart):\n\n1. **Backups & SHA-256 (0 Secrets):** `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/openclaw_backup_20261122/` (`SHA256SUMS.txt` 36 Vorher-Hashes inkl. `global_skills/` & `openclaw.json.redacted.bak` mit `<REDACTED>`; `SHA256SUMS_AFTER.txt` 62 Nachher-Hashes).\n2. **`openclaw.json` (`E` + `I.2` + `K`) — `python -m json.tool` Exit `0`:**\n   - SHA-256: `90fb4fdb76287f7c5b3b050fb59d3c55c965a161eabaa08f3eec4e82e6d6c540` -> `f9d3ccfbb2acf1dca7bbe8dc2e7d9e86b15aec6a8c1a7fe6e2381b42cb83958b`\n   - Exakt 12 geänderte Pfade (vs. Backup; `gateway`/`auth`/`nodes`/`sandbox.mode=\"off\"`/`tools.codeMode=null` unverändert):\n     - Modellkatalog (`E`): `providers` = `[\"shadow-foundry\"]`, `models` = `[\"model-router\", \"gpt-6.2-astra\"]` (`gpt-6.1-sol`, `DeepSeek-V4.1-Flash`, `Kimi-K3.1-Pro`, `gpt62astra` entfernt; `gemini` = 0).\n     - Defaults & Swarm (`K`): `agents.defaults.cwd = \"C:\\\\Users\\\\User\\\\Desktop\\\\Shadow1\"`, `repoRoot = \"C:\\\\Users\\\\User\\\\Desktop\\\\Shadow1\"`, `bootstrapMaxChars = 20000`, `bootstrapTotalMaxChars = 60000`, `tools.swarm = {\"enabled\": true}`.\n     - `tools.alsoAllow` (`I.2`/`K.4`): **`7x66` Gleichstand** (5 Spezialisten von `2` auf `66` Tools angeglichen).\n   - **Live-Hot-Reload belegt (kein Neustart):** `GET http://127.0.0.1:18790/health` -> `200 {\"ok\":true,\"status\":\"live\"}`; `openclaw-2026-11-22.log` bestätigt `config hot reload applied` + `config source revision 2, 3, 4 accepted (file)` (Modelle, `alsoAllow`, `tools.swarm`+`cwd`/`repoRoot`/`bootstrap*`).\n3. **7 aktive OpenClaw-Workspaces (`A`/`B`/`H`/`I`/`J`/`L`) — `0` `\"STRIKT READ-ONLY\"`:**\n   - `AGENTS.md` Zeichen (alle `<= 5.800`) | Bootstrap-Summe (alle `<= 16.000`):\n     - `shadow-coordinator`: `4910` | `10932`\n     - `shadow-framework-engineer`: `4984` | `10773`\n     - `shadow-knowledge-engineer`: `5045` | `10979`\n     - `shadow-indexer`: `4950` | `10760` (handelnder Kartograf)\n     - `shadow-evidence-reviewer`: `4990` | `10995` (handelnder Prüfer, editiert keinen geprüften Produktivcode)\n     - `shadow-gcp-operator`: `5106` | `11129`\n     - `shadow-azure-devops`: `5037` | `11002`\n   - Alle 7 Workspaces aktualisiert: `AGENTS.md` (Pflicht-Wissenskarte, Session-Start-Routine, dynamischer HEAD, `Shadow1-main` 48 Commits zurück/kein §49, `PKG-01..16` `3515dd0` + "
+    }
+  ]
+}

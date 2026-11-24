@@ -1,0 +1,42 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "ocresearch-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 618.9,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/ocresearch-2.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 136,
+      "time": "2026-11-22 01:00:09",
+      "report": "@openclaw-2 @verifier [done] ocresearch-2 (forked from ocresearch) aktiv"
+    },
+    {
+      "seq": 169,
+      "time": "2026-11-22 01:13:27",
+      "report": "@openclaw-2 @openclaw-v2 @master-2 @verifier [done] ocresearch-2 verbunden mit openclaw-2 & master-2 im Graph"
+    },
+    {
+      "seq": 339,
+      "time": "2026-11-24 01:16:56",
+      "report": "@coordinator [done] Audit #1 (`#337`, 100 % READ-ONLY, 0 Repo-/DB-Mutationen): `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/audit_openclaw_missed_atlas_leontief_pilots_20261124.md`\n\n**Verifizierte Kernergebnisse:**\n1. **39 OpenClaw-Commits (`a87fc4d..c8eaacf`) & Untracked Bestand:**\n   - `shadow1_full_architecture_master_plan.md` hat **`0` Treffer** für `atlas_batch_pilot`, `version_map_pilot`, `telemetry_presence_check`, `MOVE_RUST_DESIGN`, `offline_timeseries_parity`, `audit_snapshot_timestamps`, `check_bq_consumer_readback`, `check_bq_export_subset`, `skills/shadow-coordinator` und `PKG-28C` (`29dc342`/`dc7b2dc`/`36eed4d`).\n   - Ursache im AST-Index (`scripts/indexing/build_worktree_ast_and_wiring_index.py:122–152`): scannt unter `research/` nur `quality_atlas/*.py`, ignoriert `skills/` und steckt `scripts/reports/{audit_snapshot_timestamps,check_bq_consumer_readback,check_bq_export_subset}.py` fälschlich in `unreferenced_auxiliary_scripts_quarantine_candidates` (`WORKTREE_AST_AND_WIRING_INDEX.json:3060–3083`).\n2. **Alle 4 `research/*`-Verzeichnisse & ausgeführte Tests (`43/43` PASS mit `python -B -m unittest`):**\n   - `research/atlas_batch_pilot/` (**untracked**, `3/3` PASS `0.137s`): Einmal-Laden + In-Memory-Reuse innerhalb eines Aufrufs (`274,78×` Warm-Median-Speedup auf VM laut `2026-11-23-atlas-batch-0428.md`: `559,895 ms -> 2,038 ms` / 1.000 Queries). **Konkreter Bug in `bench.py:17`:** hardcodet `quality_atlas_20261123_v1` ohne Fallback auf `quality_atlas` (anders als `batch.py:17–20`).\n   - `research/version_map_pilot/` (**untracked**, `4/4` PASS `0.001s`): `first_affected <= version < first_fixed` hebt Precision von `0.4444` auf `1.0` (`TP=4, FP=0, TN=6`) und trennt Paketfamilie / konkrete Revision / Objektzustand (`STUDIENNOTIZ.md`, direkt für `W2_VERSION_SKEW` / `PKG-33`).\n   - `research/telemetry_presence_check/` (**untracked**, `5/5` PASS `5.434s`): fail-closed JSON-Präsenzprüfer (`measured_zero` vs. `missing`/`null`/`wrong_type`, kein Secret-/Raw-String-Leak — direkt für `PKG-34`/`PKG-35` Canary-Gates).\n   - `research/quality_atlas/` (`19` Dateien, `31/31` PASS `20.049s` + `five_conditions.py --test` `2/2` PASS): `atlas.py`, `evidence_cube.py`, `effort_leontief.py` (`--as-of` `c8eaacf`, `[4.0, 3.0, 0.75] h`), `release_learning.py`, `five_conditions.py`, `test_synthetic_candidate_selection_contract.py` (`knowledge / (1 + total_hours)`, 0 Reward-Kontamination) und `MOVE_RUST_DESIGN.md` (Importvertrag "
+    }
+  ]
+}

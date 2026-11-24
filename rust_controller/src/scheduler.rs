@@ -1468,6 +1468,7 @@ impl Ucb1Bandit {
         has_oracle_feed: bool,
         cpg_path_is_pool_drain: bool,
         eligible_arms: &HashSet<ToolArm>,
+        catalog_prior: Option<(ToolArm, f64)>,
     ) -> (ToolArm, bool, f64) {
         let mut tracking = self.lock_for_selection();
         let mut pending_by_arm: HashMap<ToolArm, u64> = HashMap::new();
@@ -1478,6 +1479,18 @@ impl Ucb1Bandit {
         }
 
         let pred = defect_predicate.to_uppercase();
+        // PKG-25A: bounded, fail-closed E1 context preference from the knowledge-store
+        // `recommended_bandit_arm` + `score_bonus` (invariant_synthesizer). Hard ceiling 0.15,
+        // passed in pre-decayed as `1 / (1 + pulls)` over real pulls so no fake pull/reward is
+        // ever fabricated here.
+        let catalog_bonus = |arm: ToolArm| -> f64 {
+            match catalog_prior {
+                Some((prior_arm, bonus)) if prior_arm == arm && bonus.is_finite() => {
+                    bonus.clamp(0.0, 0.15)
+                }
+                _ => 0.0,
+            }
+        };
         let compute_prior = |arm: ToolArm| -> f64 {
             let mut prior = 0.0;
             match arm {
@@ -1559,7 +1572,7 @@ impl Ucb1Bandit {
             if self.arms.get(&arm).map_or(true, |stats| stats.pulls == 0) {
                 let pending = pending_by_arm.get(&arm).copied().unwrap_or(0);
                 let pen = self.cognee_penalty_offset.get(&arm).copied().unwrap_or(0.0);
-                let init_score = 1.0 + compute_prior(arm) + pen;
+                let init_score = 1.0 + compute_prior(arm) + pen + catalog_bonus(arm);
                 let better = match best_unpulled {
                     None => true,
                     Some((_, least_p, best_s)) => {
@@ -1601,7 +1614,7 @@ impl Ucb1Bandit {
                     stats.empirical_mean
                 };
                 let penalty = self.cognee_penalty_offset.get(&arm).copied().unwrap_or(0.0);
-                mean + exploration_term + penalty + compute_prior(arm)
+                mean + exploration_term + penalty + compute_prior(arm) + catalog_bonus(arm)
             } else {
                 0.0
             }
@@ -1698,6 +1711,7 @@ impl Ucb1Bandit {
             has_oracle_feed,
             cpg_path_is_pool_drain,
             &all_available,
+            None,
         )
     }
 

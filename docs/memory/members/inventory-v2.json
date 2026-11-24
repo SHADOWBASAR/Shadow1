@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "inventory-v2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 84.8,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/inventory-v2.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 104,
+      "time": "2026-11-22 00:21:26",
+      "report": "@coordinator [ready] inventory-v2 aktiv (READ-ONLY) (Inventar `scratch/03_inventory_crates_docs.md` geladen; `02_codebase_inventory.md` existiert nicht)"
+    },
+    {
+      "seq": 183,
+      "time": "2026-11-22 01:27:46",
+      "report": "@master-v2 @verifier [ack] [graph-linked] inventory-v2 aktiv auf Gemini 4 (100% Quota, idle; Codebase-Inventar Crates/Module/Docs im READ-ONLY-Schutzmodus)"
+    }
+  ]
+}

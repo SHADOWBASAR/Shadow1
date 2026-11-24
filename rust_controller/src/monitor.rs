@@ -11,13 +11,20 @@
 //!   Neo4j (`127.0.0.1:7687`), Graphnosis (`.gai`), Cognee ECL, Sophia III, Knowdit/ReX/ItyFuzz, and Kùzu (`<15 µs`).
 
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use std::process::Command;
+
+fn default_cloud_target() -> String {
+    "gcp".to_string()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveTelemetryConfig {
     pub vm1_ip: String,
     pub vm1_port: u16,
     pub prometheus_port: u16,
+    #[serde(default = "default_cloud_target")]
+    pub cloud_target: String,
     pub gcp_project_vm1: String,
     pub gcp_zone_vm1: String,
     pub vm1_instance_name: String,
@@ -31,11 +38,42 @@ pub struct LiveTelemetryConfig {
 
 impl Default for LiveTelemetryConfig {
     fn default() -> Self {
-        let vm1_ip = std::env::var("SHADOW_CONTROL_HOST")
+        let env_host = std::env::var("SHADOW_CONTROL_HOST")
             .ok()
             .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let cloud_target = std::env::var("SHADOW_CLOUD_TARGET")
+            .ok()
+            .map(|s| s.trim().to_ascii_lowercase())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "10.156.0.2".to_string());
+            .unwrap_or_else(|| {
+                if env_host.as_deref() == Some("40.90.237.97") {
+                    "azure".to_string()
+                } else {
+                    "gcp".to_string()
+                }
+            });
+        let vm1_ip = env_host.unwrap_or_else(|| {
+            if cloud_target == "azure" {
+                "40.90.237.97".to_string()
+            } else {
+                "10.156.0.2".to_string()
+            }
+        });
+        let gcp_project_vm1 = if cloud_target == "azure" {
+            std::env::var("SHADOW_AZURE_RESOURCE_GROUP")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "SHADOW-CONTROL_GROUP".to_string())
+        } else {
+            crate::storage_router::resolve_canonical_bq_project()
+        };
+        let gcp_zone_vm1 = if cloud_target == "azure" {
+            "eastus-1".to_string()
+        } else {
+            "europe-west3-a".to_string()
+        };
         let subagent_model = std::env::var("SHADOW_SUBAGENT_MODEL")
             .ok()
             .map(|s| s.trim().to_string())
@@ -45,8 +83,9 @@ impl Default for LiveTelemetryConfig {
             vm1_ip,
             vm1_port: 9090,
             prometheus_port: 9101,
-            gcp_project_vm1: crate::storage_router::resolve_canonical_bq_project(),
-            gcp_zone_vm1: "europe-west3-a".to_string(),
+            cloud_target,
+            gcp_project_vm1,
+            gcp_zone_vm1,
             vm1_instance_name: "shadow-control".to_string(),
             spanner_instance: "shadow-spanner-free".to_string(),
             spanner_database: "shadow_graph_from_513712".to_string(),
@@ -105,6 +144,7 @@ impl LiveMonitor {
             "monthly_high_or_crit_prob": shadow_observability::MONTHLY_HIGH_OR_CRIT_PROB,
             "cascade_bounty_given_defect_prob": shadow_observability::CASCADE_BOUNTY_GIVEN_DEFECT_PROB,
             "subagent_model": self.config.subagent_model,
+            "cloud_target": self.config.cloud_target,
             "vm1_instance": self.config.vm1_instance_name,
             "gcp_project": self.config.gcp_project_vm1,
             "vm1_port": self.config.vm1_port,
@@ -112,18 +152,44 @@ impl LiveMonitor {
         })
     }
 
-    /// Validates that the configuration adheres to the canonical master VM topology
-    /// and active OpenClaw / Foundry model directives (`model-router`, `gpt-6.2-astra`, `gpt-6-astra`, `gpt-6.1-sol`).
+    /// Validates that the configuration adheres to the canonical Dual-Cloud (GCP + Azure `40.90.237.97`)
+    /// master VM topology and active Foundry-only model directives (`shadow-foundry/model-router`,
+    /// `shadow-foundry/gpt-6.2-astra`).
     pub fn validate_master_topology(&self) -> Result<(), String> {
-        let allowed_hosts = ["10.156.0.2", "127.0.0.1", "shadow-control", "34.159.186.173"];
-        if !allowed_hosts.contains(&self.config.vm1_ip.as_str()) {
+        let cloud = self.config.cloud_target.trim().to_ascii_lowercase();
+        let allowed_hosts = ["10.156.0.2", "127.0.0.1", "shadow-control", "34.159.186.173", "40.90.237.97"];
+        let azure_vnet_ip = std::env::var("SHADOW_AZURE_VNET_IP")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let host_ok = allowed_hosts.contains(&self.config.vm1_ip.as_str())
+            || azure_vnet_ip.as_deref() == Some(self.config.vm1_ip.as_str());
+        if !host_ok {
             return Err(format!("Invalid master VM IP/host: {}", self.config.vm1_ip));
         }
         if self.config.vm1_instance_name != "shadow-control" {
             return Err(format!("Invalid master VM instance: {}", self.config.vm1_instance_name));
         }
-        if self.config.gcp_project_vm1 != "shadow-511912" {
-            return Err(format!("Invalid GCP project: {}", self.config.gcp_project_vm1));
+        match cloud.as_str() {
+            "gcp" => {
+                if self.config.gcp_project_vm1 != "shadow-511912" {
+                    return Err(format!("Invalid GCP project: {}", self.config.gcp_project_vm1));
+                }
+            }
+            "azure" => {
+                if !matches!(
+                    self.config.gcp_project_vm1.as_str(),
+                    "SHADOW-CONTROL_GROUP" | "shadow-511912"
+                ) {
+                    return Err(format!(
+                        "Invalid Azure resource group / project: {}",
+                        self.config.gcp_project_vm1
+                    ));
+                }
+            }
+            other => {
+                return Err(format!("Unsupported cloud target: {}", other));
+            }
         }
         if self.config.spanner_doc_table != "ShadowDocumentationIndex" {
             return Err(format!("Invalid Spanner documentation index table: {}", self.config.spanner_doc_table));
@@ -141,8 +207,64 @@ impl LiveMonitor {
         Ok(())
     }
 
-    /// Queries the live telemetry JSON from `127.0.0.1:9090/state` with automatic
-    /// fallback to `gcloud compute ssh ... python3 /opt/shadow/telemetry_agent.py --once`.
+    /// Resolves platform-neutral `(ssh_key_path, ssh_target, remote_telemetry_cmd)` for SSH telemetry fallback.
+    pub fn build_ssh_telemetry_command_args(cfg: &LiveTelemetryConfig) -> (PathBuf, String, String) {
+        let home_dir = std::env::var("HOME")
+            .or_else(|_| std::env::var("USERPROFILE"))
+            .unwrap_or_else(|_| ".".to_string());
+        let is_azure = cfg.cloud_target.eq_ignore_ascii_case("azure") || cfg.vm1_ip == "40.90.237.97";
+
+        let ssh_key = std::env::var("SHADOW_SSH_KEY_PATH")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                let ssh_dir = PathBuf::from(&home_dir).join(".ssh");
+                if is_azure {
+                    let azure_key = ssh_dir.join("shadow-control_key.pem");
+                    if azure_key.exists() {
+                        azure_key
+                    } else {
+                        let dl_key = PathBuf::from(&home_dir).join("Downloads").join("shadow-control_key.pem");
+                        if dl_key.exists() {
+                            dl_key
+                        } else {
+                            azure_key
+                        }
+                    }
+                } else {
+                    ssh_dir.join("google_compute_engine")
+                }
+            });
+
+        let ssh_user = std::env::var("SHADOW_SSH_USER")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| {
+                if is_azure {
+                    "azureuser".to_string()
+                } else {
+                    "User".to_string()
+                }
+            });
+
+        let agent_path = std::env::var("SHADOW_TELEMETRY_AGENT_PATH")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "/opt/shadow/telemetry_agent.py".to_string());
+
+        (
+            ssh_key,
+            format!("{}@{}", ssh_user, cfg.vm1_ip),
+            format!("python3 {} --once", agent_path),
+        )
+    }
+
+    /// Queries the live telemetry JSON from `127.0.0.1:9090/state` (or Azure/GCP `:9090/state`)
+    /// with automatic platform-neutral SSH fallback (`build_ssh_telemetry_command_args`).
     pub async fn fetch_vm1_telemetry(&self) -> Result<serde_json::Value, String> {
         let poll_start = std::time::Instant::now();
         let url = format!("http://{}:{}/state", self.config.vm1_ip, self.config.vm1_port);
@@ -169,11 +291,8 @@ impl LiveMonitor {
             }
         }
 
-        // Fallback to direct SSH query against `User@127.0.0.1` using `~/.ssh/google_compute_engine`
-        let home_dir = std::env::var("USERPROFILE")
-            .or_else(|_| std::env::var("HOME"))
-            .unwrap_or_else(|_| "C:\\Users\\User".to_string());
-        let ssh_key = format!("{}\\.ssh\\google_compute_engine", home_dir);
+        // Platform-neutral SSH fallback (honors SHADOW_SSH_KEY_PATH / SHADOW_SSH_USER / SHADOW_TELEMETRY_AGENT_PATH)
+        let (ssh_key, ssh_target, remote_cmd) = Self::build_ssh_telemetry_command_args(&self.config);
         let output = Command::new("ssh")
             .arg("-i")
             .arg(&ssh_key)
@@ -181,8 +300,8 @@ impl LiveMonitor {
             .arg("StrictHostKeyChecking=no")
             .arg("-o")
             .arg("ConnectTimeout=10")
-            .arg(format!("User@{}", self.config.vm1_ip))
-            .arg("python3 /opt/shadow/telemetry_agent.py --once")
+            .arg(&ssh_target)
+            .arg(&remote_cmd)
             .output()
             .map_err(|e| format!("Failed to spawn ssh: {}", e))?;
 
@@ -225,7 +344,7 @@ mod tests {
         assert_eq!(monitor.config.subagent_model, "shadow-foundry/model-router");
         assert_eq!(monitor.config.spanner_doc_table, "ShadowDocumentationIndex");
         assert!(
-            matches!(monitor.config.vm1_ip.as_str(), "10.156.0.2" | "127.0.0.1" | "shadow-control"),
+            matches!(monitor.config.vm1_ip.as_str(), "10.156.0.2" | "127.0.0.1" | "shadow-control" | "40.90.237.97"),
             "unexpected default vm1_ip: {}",
             monitor.config.vm1_ip
         );
@@ -251,6 +370,20 @@ mod tests {
                 Err(format!("Invalid subagent model: {}", rejected_model))
             );
         }
+
+        // Dual-cloud Azure 40.90.237.97 topology validation & platform-neutral SSH path
+        let mut azure_cfg = LiveTelemetryConfig::default();
+        azure_cfg.cloud_target = "azure".to_string();
+        azure_cfg.vm1_ip = "40.90.237.97".to_string();
+        azure_cfg.gcp_project_vm1 = "SHADOW-CONTROL_GROUP".to_string();
+        azure_cfg.gcp_zone_vm1 = "eastus-1".to_string();
+        azure_cfg.subagent_model = "shadow-foundry/gpt-6.2-astra".to_string();
+        assert!(LiveMonitor::new(azure_cfg.clone()).validate_master_topology().is_ok());
+
+        let (ssh_key, ssh_target, ssh_cmd) = LiveMonitor::build_ssh_telemetry_command_args(&azure_cfg);
+        assert_eq!(ssh_target, "azureuser@40.90.237.97");
+        assert!(ssh_cmd.contains("telemetry_agent.py --once"));
+        assert!(!ssh_key.to_string_lossy().is_empty());
 
         let span = monitor.build_telemetry_span("trace-001", "daemon_iter", 42.5, 0, true);
         assert_eq!(span.trace_id, "trace-001");

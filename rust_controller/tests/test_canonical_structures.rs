@@ -767,6 +767,7 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
         formal_invariant_violated: true,
         delta_accum_usd: 1500.0,
         gas_cost_usd: 0.10,
+        ..Default::default()
     };
 
     let cloud_sync = CloudSyncClient::new(CloudSyncConfig {

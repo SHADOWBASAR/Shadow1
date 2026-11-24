@@ -6,6 +6,9 @@ Read-only verification utility for Project SHADOW repositories:
   monitor invariants, JSON/YAML validity, and secret-leak patterns.
 - `check-protection`: standalone check of F-27/F-28 (`28` local crates + `pub mod monitor;`)
   and control-doc JSON integrity on a checkout.
+- `check-doc-integrity`: fail-closed validation of canonical defect taxonomy (30 classes,
+  6 channels, 3 roles, 6 causal edges, 7 oracle holes, 10 accumulation metrics) and protected
+  plan documents with architecture diagrams.
 - `sync-manifest`: deterministic SHA-256 manifest for a commit range (`base..head`)
   suitable for Desktop -> VM (`shadow-control`) parity verification.
 - `verify-sync`: fail-closed SHA-256 file-for-file verification of a target directory
@@ -33,6 +36,38 @@ except ImportError:  # pragma: no cover - optional dependency fallback
 
 EXPECTED_BOUND_LOCAL_CRATES = 28
 
+EXPECTED_DEFECT_CLASSES = tuple(f"{c}{i}" for c in "ABCDEF" for i in range(1, 6))
+EXPECTED_CHANNELS = ("Betrag", "Position", "Berechtigung", "Objekt", "Zeit", "Nachricht")
+EXPECTED_ROLES = ("Produzent", "Propagierer", "Monetarisierer")
+EXPECTED_CAUSAL_EDGES = (
+    "PRODUCES_MISPRICING",
+    "PROPAGATES_ACCOUNTING_DRIFT",
+    "ENABLES_CAPITAL_AMPLIFICATION",
+    "MONETIZES_VIA_LIQUIDATION",
+    "MONETIZES_VIA_FLASH_LOAN",
+    "MASKS_WITH_DUST",
+)
+EXPECTED_ACCUMULATION_METRICS = (
+    "cumulative_value_delta",
+    "cumulative_reserve_delta",
+    "cumulative_share_drift",
+    "cumulative_debt_drift",
+    "oracle_age_and_deviation",
+    "rounding_remainder_sum",
+    "unique_state_transitions",
+    "version_mix",
+    "cross_protocol_path_count",
+    "reproducibility_score",
+)
+EXPECTED_ORACLE_HOLE_COUNT = 7
+
+PROTECTED_PLAN_DOCUMENTS = (
+    "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+    "implementation_plan.md",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+)
+CANONICAL_TAXONOMY_PATH = "data/knowledge/canonical_defect_taxonomy.json"
+
 FORBIDDEN_STAGED_PREFIXES = (
     "artifacts/ref-run-2026-11-18/",
     "skills/",
@@ -43,6 +78,10 @@ FORBIDDEN_STAGED_SUFFIXES = (
     ".db",
     ".db-wal",
     ".db-shm",
+    ".sqlite3",
+    ".sqlite3-wal",
+    ".sqlite3-shm",
+    ".arrow",
     ".wal",
     ".pem",
     ".key",
@@ -446,6 +485,206 @@ def verify_sync_manifest(target_root: Path, manifest: dict[str, Any]) -> dict[st
     }
 
 
+def check_doc_integrity(
+    root: Path,
+    baseline_bytes: Path | dict[str, int] | None = None,
+) -> dict[str, Any]:
+    """Fail-closed validation of canonical defect taxonomy and protected plan documents."""
+    errors: list[str] = []
+    root = root.resolve()
+
+    # 1. Validate canonical defect taxonomy
+    tax_path = root / CANONICAL_TAXONOMY_PATH
+    checked_tax: dict[str, Any] = {
+        "classes_count": 0,
+        "causal_edges_count": 0,
+        "oracle_holes_count": 0,
+        "accumulation_metrics_count": 0,
+    }
+
+    if not tax_path.exists() or not tax_path.is_file():
+        errors.append(f"missing_taxonomy_file:{CANONICAL_TAXONOMY_PATH}")
+    else:
+        try:
+            tax_raw = tax_path.read_text(encoding="utf-8-sig")
+            tax_data = json.loads(tax_raw)
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"invalid_taxonomy_json:{CANONICAL_TAXONOMY_PATH}:{exc}")
+            tax_data = None
+
+        if isinstance(tax_data, dict):
+            # Validate classes
+            classes = tax_data.get("classes")
+            if not isinstance(classes, dict):
+                errors.append("taxonomy_classes_not_dict")
+            else:
+                found_classes = set(classes.keys())
+                expected_classes = set(EXPECTED_DEFECT_CLASSES)
+                missing_classes = expected_classes - found_classes
+                extra_classes = found_classes - expected_classes
+                if missing_classes:
+                    errors.append(f"taxonomy_missing_classes:{','.join(sorted(missing_classes))}")
+                if extra_classes:
+                    errors.append(f"taxonomy_extra_classes:{','.join(sorted(extra_classes))}")
+
+                for cid, cinfo in classes.items():
+                    if not isinstance(cinfo, dict):
+                        errors.append(f"taxonomy_class_not_dict:{cid}")
+                        continue
+                    channel = cinfo.get("channel")
+                    role = cinfo.get("role")
+                    desc = cinfo.get("description")
+                    if channel not in EXPECTED_CHANNELS:
+                        errors.append(f"taxonomy_class_invalid_channel:{cid}:{channel}")
+                    if role not in EXPECTED_ROLES:
+                        errors.append(f"taxonomy_class_invalid_role:{cid}:{role}")
+                    if not isinstance(desc, str) or not desc.strip():
+                        errors.append(f"taxonomy_class_missing_description:{cid}")
+
+                checked_tax["classes_count"] = len(classes)
+
+            # Validate causal edges
+            edges = tax_data.get("causal_edges")
+            if not isinstance(edges, (list, tuple)):
+                errors.append("taxonomy_causal_edges_not_list")
+            else:
+                found_edges = set(edges)
+                expected_edges = set(EXPECTED_CAUSAL_EDGES)
+                missing_edges = expected_edges - found_edges
+                extra_edges = found_edges - expected_edges
+                if missing_edges:
+                    errors.append(f"taxonomy_missing_causal_edges:{','.join(sorted(missing_edges))}")
+                if extra_edges:
+                    errors.append(f"taxonomy_extra_causal_edges:{','.join(sorted(extra_edges))}")
+                checked_tax["causal_edges_count"] = len(edges)
+
+            # Validate oracle holes (1..7)
+            holes = tax_data.get("oracle_holes")
+            if not isinstance(holes, list):
+                errors.append("taxonomy_oracle_holes_not_list")
+            else:
+                if len(holes) != EXPECTED_ORACLE_HOLE_COUNT:
+                    errors.append(
+                        f"taxonomy_oracle_holes_count_mismatch:expected={EXPECTED_ORACLE_HOLE_COUNT},found={len(holes)}"
+                    )
+                found_hole_ids: set[int] = set()
+                for idx, h in enumerate(holes):
+                    if not isinstance(h, dict):
+                        errors.append(f"taxonomy_oracle_hole_not_dict:index={idx}")
+                        continue
+                    hid = h.get("id")
+                    if isinstance(hid, int):
+                        found_hole_ids.add(hid)
+                    if not h.get("framework") or not str(h.get("framework")).strip():
+                        errors.append(f"taxonomy_oracle_hole_missing_framework:index={idx}")
+                    if not h.get("hole") or not str(h.get("hole")).strip():
+                        errors.append(f"taxonomy_oracle_hole_missing_hole:index={idx}")
+                    if not h.get("mitigation") or not str(h.get("mitigation")).strip():
+                        errors.append(f"taxonomy_oracle_hole_missing_mitigation:index={idx}")
+                expected_hole_ids = set(range(1, EXPECTED_ORACLE_HOLE_COUNT + 1))
+                if found_hole_ids != expected_hole_ids:
+                    errors.append(f"taxonomy_oracle_holes_id_mismatch:{sorted(found_hole_ids)}")
+                checked_tax["oracle_holes_count"] = len(holes)
+
+            # Validate accumulation metrics (10)
+            acc_metrics = tax_data.get("accumulation_metrics")
+            if not isinstance(acc_metrics, (list, tuple)):
+                errors.append("taxonomy_accumulation_metrics_not_list")
+            else:
+                found_acc = set(acc_metrics)
+                expected_acc = set(EXPECTED_ACCUMULATION_METRICS)
+                missing_acc = expected_acc - found_acc
+                extra_acc = found_acc - expected_acc
+                if missing_acc:
+                    errors.append(f"taxonomy_missing_accumulation_metrics:{','.join(sorted(missing_acc))}")
+                if extra_acc:
+                    errors.append(f"taxonomy_extra_accumulation_metrics:{','.join(sorted(extra_acc))}")
+                checked_tax["accumulation_metrics_count"] = len(acc_metrics)
+
+    # 2. Validate protected plan documents
+    checked_docs: dict[str, int] = {}
+    mermaid_blocks = 0
+    for doc_rel in PROTECTED_PLAN_DOCUMENTS:
+        doc_path = root / doc_rel
+        if not doc_path.exists() or not doc_path.is_file():
+            errors.append(f"missing_protected_doc:{doc_rel}")
+            continue
+        try:
+            content = doc_path.read_text(encoding="utf-8-sig")
+            size = doc_path.stat().st_size
+        except OSError as exc:
+            errors.append(f"unreadable_protected_doc:{doc_rel}:{exc}")
+            continue
+
+        if not content.strip() or size == 0:
+            errors.append(f"empty_protected_doc:{doc_rel}")
+            continue
+
+        checked_docs[doc_rel] = size
+
+        if doc_rel == "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md":
+            m_matches = re.findall(r"```mermaid\b", content)
+            mermaid_blocks = len(m_matches)
+            if mermaid_blocks < 4:
+                errors.append(
+                    f"insufficient_mermaid_blocks:{doc_rel}:expected_at_least=4,found={mermaid_blocks}"
+                )
+            for s in ("S1", "S2", "S3", "S4"):
+                if s not in content:
+                    errors.append(f"missing_architecture_section:{doc_rel}:{s}")
+            for ebene in ("Ebene 1-3", "Ebene 4-6", "Ebene 7-9"):
+                if ebene not in content:
+                    errors.append(f"missing_architecture_layer:{doc_rel}:{ebene}")
+
+    # 3. Optional baseline bytes shrinkage check (> 5% reduction is blocked)
+    baseline_checked: dict[str, Any] = {}
+    if baseline_bytes is not None:
+        if isinstance(baseline_bytes, Path):
+            try:
+                base_raw = baseline_bytes.read_text(encoding="utf-8-sig")
+                base_dict = json.loads(base_raw)
+            except (OSError, json.JSONDecodeError) as exc:
+                errors.append(f"invalid_baseline_bytes_file:{baseline_bytes}:{exc}")
+                base_dict = {}
+        elif isinstance(baseline_bytes, dict):
+            base_dict = baseline_bytes
+        else:
+            errors.append(f"invalid_baseline_bytes_type:{type(baseline_bytes).__name__}")
+            base_dict = {}
+
+        for doc_rel, base_size in base_dict.items():
+            if not isinstance(base_size, (int, float)) or base_size <= 0:
+                continue
+            cur_size = checked_docs.get(doc_rel)
+            if cur_size is None:
+                doc_path = root / doc_rel
+                if doc_path.exists() and doc_path.is_file():
+                    cur_size = doc_path.stat().st_size
+                else:
+                    errors.append(f"baseline_check_missing_doc:{doc_rel}")
+                    continue
+            min_allowed = base_size * 0.95
+            baseline_checked[doc_rel] = {
+                "baseline_bytes": int(base_size),
+                "current_bytes": cur_size,
+                "allowed_min": min_allowed,
+                "ok": cur_size >= min_allowed,
+            }
+            if cur_size < min_allowed:
+                errors.append(
+                    f"plan_shrunk_beyond_tolerance:{doc_rel}:baseline={int(base_size)},current={cur_size},allowed_min={min_allowed:.1f}"
+                )
+
+    return {
+        "ok": not errors,
+        "checked_taxonomy": checked_tax,
+        "checked_documents": checked_docs,
+        "mermaid_blocks_found": mermaid_blocks,
+        "baseline_checked": baseline_checked,
+        "errors": sorted(set(errors)),
+    }
+
+
 def _parse_allow_args(allow: list[str] | None, allow_file: Path | None) -> list[str] | None:
     paths: list[str] = []
     if allow:
@@ -471,6 +710,15 @@ def main(argv: list[str] | None = None) -> int:
     p_prot.add_argument("--root", type=Path, default=Path("."))
     p_prot.add_argument("--expected-crates", type=int, default=EXPECTED_BOUND_LOCAL_CRATES)
 
+    p_doc = sub.add_parser("check-doc-integrity", help="Validate canonical defect taxonomy and plan doc integrity")
+    p_doc.add_argument("--root", type=Path, default=Path("."))
+    p_doc.add_argument(
+        "--baseline-bytes",
+        type=Path,
+        default=None,
+        help="Optional JSON file mapping relative doc paths to baseline byte counts",
+    )
+
     p_sync = sub.add_parser("sync-manifest", help="Generate deterministic SHA-256 sync manifest for base..head")
     p_sync.add_argument("--root", type=Path, default=Path("."))
     p_sync.add_argument("--range", required=True, dest="commit_range")
@@ -489,6 +737,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if res["ok"] else 1
         if args.cmd == "check-protection":
             res = check_protection(args.root, expected_crates=args.expected_crates)
+            print(json.dumps(res, indent=2, sort_keys=True))
+            return 0 if res["ok"] else 1
+        if args.cmd == "check-doc-integrity":
+            res = check_doc_integrity(args.root, baseline_bytes=args.baseline_bytes)
             print(json.dumps(res, indent=2, sort_keys=True))
             return 0 if res["ok"] else 1
         if args.cmd == "sync-manifest":

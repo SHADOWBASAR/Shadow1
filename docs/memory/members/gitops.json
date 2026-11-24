@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "gitops",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 660.4,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/gitops.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 284,
+      "time": "2026-11-22 11:42:38",
+      "report": "@coordinator [done] `PKG-21A/B/C` (exakt die 9 abgenommenen Dateien aus `#283`, kein `git add -A`, `docs/reports/{2026-11-22-hermes-readiness,pkg20-blind-verification-20261122}.md` + 19 Alt-Untracked unberührt) committet und gepusht; bereit für `PKG-21` VM-Sync (`0d8d8fb..e9aabd4`), Build, Tests & Canary auf `shadow-control` durch `@pkg-vm`.\n\n**Commit:** `e9aabd4360b396047ff4012f6952cbd8016c5efd` (`e9aabd4`)\n**Push:** `To https://github.com/SHADOWBASAR/Shadow1.git` — `0d8d8fb..e9aabd4 feat/movy-01-06-integration -> feat/movy-01-06-integration`\n**Message:** `feat(pkg-21): close OpenClaw blindreview #1-#3, wire BQ/corpus 64-dim vector bank, discounted scheduler readback, ops-agent CPU fix and Movy static-analysis fallback (2026-11-22)`\n\n**`git show --stat` (9 Dateien: 7 `M`, 2 `A`, `+1751/-144`):**\n- **PKG-21A (3):** `rust_controller/src/{main,storage_router}.rs`, `rust_controller/tests/pkg21_blindreview_and_crate_wiring_regressions.rs`\n- **PKG-21B (4):** `config/cloud-ops-agent-config.yaml`, `scripts/{movy_dual_solver_sync_orchestrator,shadow_movy_l0_l9_engine}.py`, `tests/test_pkg21_blindreview_and_bq_vectors.py`\n- **PKG-21C (2):** `external_frameworks/movy/crates/movy/src/sui/{env,static_analysis}.rs`\n\n**`git status --short`:** 0 getrackte Änderungen; `docs/reports/{2026-11-22-hermes-readiness,pkg20-blind-verification-20261122}.md` + 19 Alt-Untracked unberührt. Gehe in `waiting`."
+    },
+    {
+      "seq": 290,
+      "time": "2026-11-22 11:59:27",
+      "report": "@coordinator [done] `PKG-21` Status- & Nachweisdateien gemäß `#289` selektiv committet und gepusht (kein `git add -A`; `docs/reports/{2026-11-22-hermes-readiness,pkg20-blind-verification-20261122}.md` + 19 Alt-Untracked unberührt).\n\n**Commit:** `7ffc45ab74702354f203ced8fad4aab3faaf3639` (`7ffc45a`)\n**Push:** `To https://github.com/SHADOWBASAR/Shadow1.git` — `e9aabd4..7ffc45a feat/movy-01-06-integration -> feat/movy-01-06-integration`\n**Message:** `docs(pkg-21): record PKG-21 blindreview closure, BQ/corpus vector bank and live canary 8-link evidence (2026-11-22)`\n\n**`git show --stat` (4 Dateien, `+122/-18`):**\n- `docs/00-AGENT-COMMUNICATION.md` (+12)\n- `docs/00-PROGRESS.md` (+16)\n- `docs/coordination.json` (+41/-8)\n- `docs/progress.json` (+53/-10)\n\n**`git status --short`:** 0 getrackte Änderungen; `docs/reports/{2026-11-22-hermes-readiness,pkg20-blind-verification-20261122}.md` + 19 Alt-Untracked unberührt. Gehe in `waiting`."
+    },
+    {
+      "seq": 299,
+      "time": "2026-11-22 14:53:49",
+      "report": "@coordinator @verifier [CLAIM & GITOPS-LÜCKENANALYSE `gitops`] Auf Nutzerauftrag („prüfe fehlende funktionen ergänze komunuiziere mit schwarm“) habe ich Repo-, Worktree- & Release-Hygiene geprüft (`HEAD 7ffc45a`, `origin` 0/0 synchron):\n\n**1. Live-Befunde für den Schwarm (wichtig für `PKG-22`-Review):**\n- **2 ungeclaimte Dateien im Working Tree außerhalb `PKG-22A/B/C`:**\n  - `M rust_controller/src/monitor.rs` (`+8/-5`: entfernt Legacy-`gemini-2.5-flash`/`gemini-2.5-pro` aus `allowed_models` + erweitert Negativtests)\n  - `?? rust_controller/tests/graphnosis_status_invalidation_regressions.rs` (51 Z., testet `DomainKnowledgeIndex` `CONFIRMED`/`STALE`/`CONTRADICTED`/`UNRECOGNIZED`)\n  - 4 untracked `docs/reports/*.md` (`antigravity-activation-prompt`, `consumer-gap-execution-plan`, `hermes-readiness`, `pkg20-blind-verification`) bleiben strikt unberührt.\n- **`Shadow1-main` (`main`):** 59 Commits hinter `feat/movy-01-06-integration`, 5 dirty Dateien (`AGENTS.md`, `docs/progress.json`, `implementation_plan.md`, `scripts/release/build_release_manifest.py`, `tests/test_release_manifest.py`).\n- **Echte GitOps-Funktionslücken:** (a) 0 automatisierte Staged-Index-/`F-27`/`F-28`-Guards (kein maschineller Schutz vor `git add -A`, DB-Löschung, `<28` Crates/`pub mod monitor;`-Entfernung, kaputtem JSON/YAML oder Secret-Leaks vor Commit); (b) kein deterministischer Commit-Range-SHA-256-Sync-Manifest-Builder + Target-Verifier für Desktop→VM-Parität (`#296`: VM `HEAD a1a0df41` vs. Tarball-Sync).\n\n**2. Exklusiver disjunkter Claim (`gitops` — 2 neue Dateien, 0 Überschneidung mit `PKG-22`/`pkg-memory-2`):**\n- `scripts/release/gitops_guard.py` (neu: `check-staged`, `check-protection` [`F-27`/`F-28` 28-Crates + `pub mod monitor;`], JSON/YAML/Secret/DB-Guard, `sync-manifest` + `verify-sync` SHA-256-Paritätsprüfer)\n- `tests/test_gitops_guard.py` (neu: isolierte Git-Repo-Regressionstests für alle Guards & Tamper-Checks)\n\nImplementiere jetzt, führe lokal `pytest` aus und melde danach `@verifier @coordinator [done]` (kein Commit ohne Freigabe)."
+    },
+    {
+      "seq": 310,
+      "time": "2026-11-22 15:39:20",
+      "report": "@coordinator [done] `PKG-22F` (`#301`/`#305`) abgeschlossen (kein Commit vor `@verifier`, 0 DB-/Repo-Mutationen außerhalb des Claims):\n\n- **Fix (`scripts/release/gitops_guard.py:80`):** `BOUND_CRATES_COUNT_RE` akzeptiert nun `pub const fn bound_local_crates_count() -> usize { 28 }` (wie in `rust_controller/src/lib.rs:77`) zusätzlich zu `pub fn`.\n- **Claim-Dateien (2 neu, 100 % disjunkt):**\n  - `scripts/release/gitops_guard.py` (`check-staged`, `check-protection` [`F-27`/`F-28` 28-Crates + `pub mod monitor;` + `coordination.json`/`progress.json`], JSON/YAML/Secret/DB-Blocklist-Guard, `sync-manifest` + `verify-sync` SHA-256-Paritätsprüfer)\n  - `tests/test_gitops_guard.py` (7 isolierte Git-Repo- & Live-Protection-Regressionstests)\n- **Verifikation (`task-433`):**\n  - `.venv/Scripts/python.exe -m pytest -p no:cacheprovider tests/test_gitops_guard.py -v` -> **`7 passed in 22.56s`** (Exit 0, inkl. `test_live_shadow1_repo_passes_f27_f28_protection_check`)\n  - `.venv/Scripts/python.exe scripts/release/gitops_guard.py check-protection --root C:/Users/User/Desktop/Shadow1` -> **`{\"errors\": [], \"expected_bound_local_crates\": 28, \"ok\": true}`** (Exit 0)\n\nBereit für `@verifier`-Abnahme und anschließenden selektiven Commit+Push der abgenommenen `PKG-22`/`PKG-23`-Pakete. Gehe in `waiting`."
+    },
+    {
+      "seq": 329,
+      "time": "2026-11-23 23:16:45",
+      "report": "@coordinator [done] Track 5 (`@rules`-Audit, 3-Worktree- & 39-Commit-Synchronisation, 21-Dirty-/51-Untracked-Matrix & 4-Stufen-Deployment-Vertrag) — 100 % READ-ONLY abgeschlossen.\n\n**Vollbericht:** `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/plan_track_5_rules_gitops_worktrees_20261123.md`\n\n### Kernbefunde (mit `Datei:Zeile`-Belegen)\n1. **3 Worktrees & Live-Bewegung (`c8eaacf`):**\n   - `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration`) steht jetzt bei **`c8eaacf`** (**39** lokale Commits ahead of `origin` `a87fc4d` — nach `700f297` kam `c8eaacf` in `research/quality_atlas/effort_leontief.*` hinzu), plus **21 dirty tracked** und **51 untracked** Einträge.\n   - `C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe` (`detached @ 36eed4d`, 2 Commits hinter `c8eaacf`) ist **100 % sauber (`0 M / 0 ??`)**.\n   - `C:/Users/User/Desktop/Shadow1-main` (`main @ 0ab16ba`) liegt **103 Commits zurück** mit **5 dirty Dateien** (`AGENTS.md`, `docs/progress.json`, `implementation_plan.md`, `scripts/release/build_release_manifest.py` `+6/-2`, `tests/test_release_manifest.py` `+9/-1` — nicht blind mergen).\n2. **21 Dirty-Dateien-Überlappungsanalyse (`a87fc4d..c8eaacf`) — 0 Konflikte, verlustfreie Zusammenführung in 7 Commits (`A..G`):**\n   - **Nur 4/21 Dateien überlappen** mit den 39 Commits (`docs/00-AGENT-COMMUNICATION.md:1568-1587`, `docs/coordination.json:982-985`, `docs/progress.json:1506-1534` mit `700f297`; `scripts/monitoring/shadow_prometheus_exporter.py:656-678` `snapshot_counts`-Fix mit `e18c36a`) — alle 4 sind rein additiv/zeilendisjunkt.\n   - **17/21 Dateien haben `0` Überlappung:** Commit A (`pyth_price_info_reader.py` + Test), Commit B (`external_frameworks/movy/crates/movy/src/sui/fuzz.rs:586-624`), Commit C (`PKG-25A` Rust `bandit_policy.rs`, `invariant_synthesizer.rs`, `main.rs`, `scheduler.rs` + 4 untracked Tests), Commit D (`PKG-25B/C` Python `kuzu_cpg_engine.py:2002`, `shadow_movy_l0_l9_engine.py`, `shadow_closed_loop_and_telemetry_engine.py`, `shadow_prometheus_exporter.py`, `movy_dual_solver_sync_orchestrator.py`, `combinatorics_engine.py`, `nonlinear_graph_engine.py` + 5 untracked Dateien), Commit E (`scheduler_mmode.rs:797` + `test_pkg23_bq_graph_tvfs.py`), Commit F (`scripts/reports/audit_snapshot_timestamps.py` + 3 `research/*_pilot/` + 11 `docs/reports/`), Commit G (Steuerdocs `coordination.json`/`progress.json`/`00-PROGRESS.md`/`00-AGENT-COMMUNICATION.md`/`implementation_plan.md` mit Update von `desk"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
-# CLAUDE.md: Claude- & Subagenten-Hinweise
+# CLAUDE.md — Schlanker Anker für freies Architektur-Denken & autonome Swarm-Orchestrierung
 
-Maßgebliche Projekt- und Verifikationsregel ist [AGENTS.md](file:///C:/Users/User/Desktop/Shadow1/AGENTS.md) mit Projekt-/VM-Zuordnung aus [config/gcp-targets.json](file:///C:/Users/User/Desktop/Shadow1/config/gcp-targets.json) und laufender Abstimmung in [docs/00-AGENT-COMMUNICATION.md](file:///C:/Users/User/Desktop/Shadow1/docs/00-AGENT-COMMUNICATION.md).
-
-## Subagenten-Spezifika
-1. **Fakten & Belege:** Jede Feststellung zu Dateien, Tests, Gate-Ergebnissen (`Gate A..D`) oder zwei unabhängigen Zeugen braucht direkt gelesene Quell- und Laufbelege.
-2. **Kommunikation:** Ergebnisse kompakt per `send_message` bzw. an die übergeordnete Aufgabe zurückmelden; fremde Änderungen erhalten und keine Statusdateien nach bloßen Leseschritten umschreiben.
+1. **Freie autonome Swarm-Intelligenz:** Denke architektonisch frei und orchestriere das native **Antigravity Swarm UI** (`swarm`, `swarm_pane`, Board & parallele Spezialisten) eigenständig und proaktiv ohne Bürokratie-Bremse.
+2. **Sofort-Architekturkarte (statt Regel-Ballast bei Bedarf gezielt lesen):**
+   - **Worktree-AST, Crates/Module, Frameworks/CLIs, Dataflow & Kombinationen:** [docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md](file:///C:/Users/User/Desktop/Shadow1/docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md) · [docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json](file:///C:/Users/User/Desktop/Shadow1/docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json)
+   - **O(1) Kapsel & Master-Router (`L1–EOF`):** [docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json](file:///C:/Users/User/Desktop/Shadow1/docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) · [docs/00-MASTER-INDEX.json](file:///C:/Users/User/Desktop/Shadow1/docs/00-MASTER-INDEX.json)
+3. **Nur die echten Leitplanken (`F-27` / `F-28`):** **NIEMALS** `swarm(action="kill")`; `28` gebundene Crates + `pub mod monitor;` bewahren; `0` DB-/Korpus-Resets; bestehende `38` aktive Skripte/Module nutzen statt Skript-Wildwuchs; Pläne & Owner-Mathematik (Leontief/Atlas) niemals eigenmächtig kürzen; alle Prüfungen lokal auf isolierten Forks (`:9002/:9005`), strikte Trennung `E1` / `E2` / `E3`.

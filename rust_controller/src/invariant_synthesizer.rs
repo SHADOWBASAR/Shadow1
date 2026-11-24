@@ -2812,6 +2812,9 @@ pub struct SynthesizedVerificationPlan {
     pub kuzu_mapped_templates: Vec<String>,
     #[serde(default)]
     pub recommended_bandit_arm: Option<String>,
+    /// Read-only E1 catalog match strength; never a measured reward or evidence score.
+    #[serde(default)]
+    pub score_bonus: f64,
     #[serde(default)]
     pub custom_movy_oracle_move: Option<String>,
 }
@@ -3093,6 +3096,7 @@ impl MarkovInvariantSynthesizer {
             matched_group1_count: domain_match.matched_group1_count,
             kuzu_mapped_templates: domain_match.kuzu_mapped_templates,
             recommended_bandit_arm: domain_match.recommended_bandit_arm,
+            score_bonus: domain_match.score_bonus,
             custom_movy_oracle_move,
         }
     }

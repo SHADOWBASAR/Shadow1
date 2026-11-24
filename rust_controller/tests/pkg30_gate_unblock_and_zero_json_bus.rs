@@ -1,0 +1,479 @@
+//! Regression & Integration Suite for PKG-30 & PKG-39:
+//! - Blocker #1: Grounded SMT2 witness binding (`verify_causal_witness_match` accepts
+//!   `BYTECODE_GROUNDED_SMT2` + `formula_sha256` + `target_module::target_function`/`source_sha256`,
+//!   while rejecting ungrounded templates and bare solver JSON).
+//! - Blocker #2: Real `FrameworkValidationEvidence` & `StrictGateVerdict` (`E2`/`E3`) +
+//!   strict `UNPROVEN != FALSIFIED` separation via `classify_gate_disposition`.
+//! - Movy Oracles (`ProceedsOracle` with `!has_testing_mint`, `OverflowOracle`, `PrecisionLossOracle`).
+//! - Bandit 0-pull guard on `StructuralFallbackIncomplete` & bounded Leontief/Atlas E1 priors.
+//! - Dual-Cloud topology (`Azure 40.90.237.97` + `GCP shadow-511912`), Foundry-only allowlist,
+//!   platform-neutral SSH telemetry args.
+//! - Canonical SQLite WAL Zero-JSON IPC Bus (`shadow_ipc_bus.sqlite3` STRICT constraints).
+
+#[path = "../src/main.rs"]
+mod controller;
+
+use controller::{
+    aggregate_framework_validation, classify_gate_disposition, compute_sha256_hex,
+    extract_smt_theorem_source_sha256, format_grounded_smt_witness_report,
+    movy_output_has_real_oracle_witness, verify_causal_witness_match, CandidateGateDisposition,
+    FrameworkValidationEvidence,
+};
+use shadow_rust_controller::bandit_policy::{
+    apply_structural_fallback_zero_pull_guard, validate_and_cap_leontief_e1_prior,
+    BanditOutcomeClass, BanditOutcomeDecision, LeontiefAtlasPrior,
+};
+use shadow_rust_controller::bound_local_crates_count;
+use shadow_rust_controller::kuzu_cache::KuzuReadOutcome;
+use shadow_rust_controller::mission_filter::{
+    load_leontief_atlas_priors, lookup_bounded_leontief_e1_prior,
+};
+use shadow_rust_controller::monitor::{LiveMonitor, LiveTelemetryConfig};
+use shadow_rust_controller::prover_smt::ProverVerificationReport;
+use shadow_rust_controller::result_schema::StrictGateVerdict;
+use shadow_rust_controller::scheduler::{ToolArm, Ucb1Bandit};
+use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
+use shadow_rust_controller::storage_router::{
+    IpcControllerHeartbeat, IpcKuzuWritebackEdge, IpcSmtWitnessRecord, IpcValidationJobInput,
+    IpcValidationJobOutcome, StorageRouter, StorageRouterConfig,
+};
+use std::path::PathBuf;
+
+fn unique_temp_dir(label: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "shadow_pkg30_{}_{}_{}",
+        label,
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap_or(0)
+    ));
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+#[test]
+fn test_blocker1_verify_causal_witness_match_grounded_smt_vs_ungrounded() {
+    let grounded_theorem = "\
+;; [BYTECODE_GROUNDED_SMT2] target=cetus::pool::swap archetype=A1_Q64_64_SHLW_OVERFLOW
+;; source_sha256: 0xdeadbeefcafebabe1234567890abcdef1234567890abcdef1234567890abcd
+(set-logic QF_BV)
+(declare-const pre_val (_ BitVec 256))
+(declare-const post_val (_ BitVec 256))
+(assert (= post_val (bvshl pre_val (_ bv64 256))))
+(assert (bvult post_val pre_val))
+(check-sat)";
+
+    let report = ProverVerificationReport {
+        module_id: "cetus::pool::swap".to_string(),
+        spec_name: "a1_shlw_overflow".to_string(),
+        prover_backend: "z3".to_string(),
+        verification_passed: false,
+        counterexample_trace: Some("sat\n(model (define-fun pre_val () (_ BitVec 256) #x01))".to_string()),
+        z3_resource_units: 42,
+        duration_ms: 15,
+        timestamp: "2026-11-24T12:00:00Z".to_string(),
+    };
+
+    let formatted = format_grounded_smt_witness_report(
+        &report,
+        grounded_theorem,
+        "cetus",
+        "pool",
+        "swap",
+        "0xpkgdigest1234",
+    );
+
+    assert_eq!(
+        extract_smt_theorem_source_sha256(grounded_theorem, "0xfallback"),
+        "0xdeadbeefcafebabe1234567890abcdef1234567890abcdef1234567890abcd"
+    );
+    assert_eq!(compute_sha256_hex(grounded_theorem).len(), 64);
+
+    // Grounded SMT report bound to target passes causal witness match
+    assert!(verify_causal_witness_match(
+        "cetus",
+        "pool",
+        "swap",
+        &formatted,
+        "Z3_cvc5_SMT"
+    ));
+
+    // Wrong module/function target is rejected
+    assert!(!verify_causal_witness_match(
+        "suilend",
+        "lending",
+        "borrow",
+        &formatted,
+        "Z3_cvc5_SMT"
+    ));
+
+    // Ungrounded template report is strictly rejected even if verification_passed=false
+    let ungrounded_theorem = ";; [UNGROUNDED_FREE_VAR_TEMPLATE] cetus::pool::swap\n(check-sat)";
+    let ungrounded_formatted = format_grounded_smt_witness_report(
+        &report,
+        ungrounded_theorem,
+        "cetus",
+        "pool",
+        "swap",
+        "0xpkgdigest1234",
+    );
+    assert!(!verify_causal_witness_match(
+        "cetus",
+        "pool",
+        "swap",
+        &ungrounded_formatted,
+        "Z3_cvc5_SMT"
+    ));
+
+    // Legacy JSON without bytecode_grounded/formula_sha256 remains rejected
+    let legacy_json = r#"{"module_id":"cetus::pool::swap","verification_passed":false,"counterexample_trace":"sat\n(model (define-fun x () Int 1))"}"#;
+    assert!(!verify_causal_witness_match(
+        "cetus",
+        "pool",
+        "swap",
+        legacy_json,
+        "Z3_cvc5_SMT"
+    ));
+}
+
+#[test]
+fn test_blocker2_real_framework_evidence_e2_e3_and_unproven_separation() {
+    let mut ev = FrameworkValidationEvidence {
+        target_digest: "0xabc123def456".to_string(),
+        witness_digests: vec![("Movy_Concolic".to_string(), "0xabc123def456".to_string())],
+        patched_profit_usd: None,
+        unpatched_profit_usd: Some(250.0),
+        parallax_mainnet_fork_reproduced: false,
+        verifier_signed_off: false,
+        checkpoint: Some(98_000_111),
+        provenance: "BYTECODE_GROUNDED_SMT2".to_string(),
+        synthetic: false,
+    };
+
+    // Single witness without patched control stays E1
+    let r1 = aggregate_framework_validation(true, &ev);
+    assert_eq!(r1.tier, "E1");
+
+    // Two disjoint witness families + measured zero-loss patched control => E2
+    ev.witness_digests.push(("Z3_cvc5_SMT".to_string(), "0xabc123def456".to_string()));
+    ev.patched_profit_usd = Some(0.0);
+    let r2 = aggregate_framework_validation(true, &ev);
+    assert_eq!(r2.tier, "E2");
+    assert_eq!(r2.independent_witnesses, 2);
+
+    // Add PARALLAX mainnet fork replay + unpatched > $100 + @verifier signoff => E3
+    ev.parallax_mainnet_fork_reproduced = true;
+    ev.verifier_signed_off = true;
+    let r3 = aggregate_framework_validation(true, &ev);
+    assert_eq!(r3.tier, "E3");
+
+    // Verify UNPROVEN != FALSIFIED gate disposition
+    let base_verdict = StrictGateVerdict {
+        gate_a_passed: true,
+        gate_a_quarantine_reason: None,
+        gate_b_posterior: 0.935,
+        gate_b_passed: true,
+        gate_d_circuit_breaker_tripped: false,
+        gate_c_net_extraction_usd: 250.0,
+        gate_c_passed: true,
+        technical_verified: true,
+        economic_bounty_eligible: true,
+        classification: "E3_VERIFIED_BOUNTY".to_string(),
+        overall_verified: true,
+        rejection_reason: None,
+    };
+    assert_eq!(
+        classify_gate_disposition(&base_verdict, Some(&r1), false),
+        CandidateGateDisposition::Unproven,
+        "E1 (missing second witness or patched control) must be Unproven, NEVER Falsified"
+    );
+    assert_eq!(
+        classify_gate_disposition(&base_verdict, Some(&r2), false),
+        CandidateGateDisposition::VerifiedE2
+    );
+    assert_eq!(
+        classify_gate_disposition(&base_verdict, Some(&r3), false),
+        CandidateGateDisposition::VerifiedE3
+    );
+    assert_eq!(
+        classify_gate_disposition(&base_verdict, Some(&r3), true),
+        CandidateGateDisposition::Falsified,
+        "Only measured REPRODUCED_FP patched control falsifies a candidate"
+    );
+}
+
+#[test]
+fn test_movy_oracles_real_witness_vs_testing_mint() {
+    assert!(!movy_output_has_real_oracle_witness(
+        "ProceedsOracle triggered with has_testing_mint=true amount=1000"
+    ));
+    assert!(movy_output_has_real_oracle_witness(
+        "ProceedsOracle net_gain=50000 has_testing_mint=false"
+    ));
+    assert!(movy_output_has_real_oracle_witness(
+        "OverflowOracle detected arithmetic wrap in checked_shlw"
+    ));
+    assert!(movy_output_has_real_oracle_witness(
+        "PrecisionLossOracle detected rounding truncation delta=1500"
+    ));
+    assert!(!movy_output_has_real_oracle_witness(
+        "MoveAbort(6001) clean defensive slippage guard"
+    ));
+}
+
+#[test]
+fn test_bandit_zero_pull_guard_and_leontief_priors() {
+    let mut bandit = Ucb1Bandit::default();
+    let mut mask = std::collections::HashSet::new();
+    mask.insert(ToolArm::MovyFuzzer);
+    let (arm, _reason, _score) =
+        controller::select_arm_with_catalog_prior(&mut bandit, "MATH", false, false, false, &mask, None);
+    assert_eq!(arm, ToolArm::MovyFuzzer);
+    let before_pulls = bandit.arms[&arm].pulls;
+
+    let mut decision = BanditOutcomeDecision {
+        outcome_class: BanditOutcomeClass::NewRelevantCoverage,
+        should_record_pull: true,
+        reward: 0.25,
+        net_new_unique_edges_delta: 42,
+        counts_as_witness: false,
+        trigger_sophia_negative_cache: false,
+        trigger_anti_loop_stagnation: false,
+        cognee_penalty_delta: 0.0,
+        health_degraded: false,
+    };
+    let guarded = apply_structural_fallback_zero_pull_guard(
+        &mut bandit,
+        arm,
+        KuzuReadOutcome::StructuralFallbackIncomplete,
+        &mut decision,
+    );
+    assert!(guarded);
+    assert!(!decision.should_record_pull);
+    assert_eq!(decision.reward, 0.0);
+    assert_eq!(bandit.arms[&arm].pulls, before_pulls);
+    assert_eq!(bandit.cancel_pending_selections(arm), 0);
+
+    // Leontief/Atlas E1 prior validation & decay
+    let valid_prior = LeontiefAtlasPrior {
+        doc_package_key: "doc_cetus_clmm_v1".to_string(),
+        move_package_digest: "0x1eab000011112222".to_string(),
+        module_fn: "pool::swap".to_string(),
+        stage_effort_x: 0.4,
+        adjoint_y: 0.3,
+        bounded_e1_prior: 0.99,
+        spectral_radius_hat: 0.72,
+        kappa_cond: 12.5,
+        truncated: false,
+    };
+    assert!((validate_and_cap_leontief_e1_prior(&valid_prior, 0).unwrap() - 0.20).abs() < 1e-9);
+    assert!((validate_and_cap_leontief_e1_prior(&valid_prior, 3).unwrap() - 0.05).abs() < 1e-9);
+
+    // Identity conflation (doc_key == move_digest) must be rejected
+    let mut bad_identity = valid_prior.clone();
+    bad_identity.doc_package_key = bad_identity.move_package_digest.clone();
+    assert!(validate_and_cap_leontief_e1_prior(&bad_identity, 0).is_none());
+
+    // Unstable spectral radius >= 1 - 1e-10 must be rejected
+    let mut bad_rho = valid_prior.clone();
+    bad_rho.spectral_radius_hat = 1.0;
+    assert!(validate_and_cap_leontief_e1_prior(&bad_rho, 0).is_none());
+
+    let tmp_ipc = unique_temp_dir("priors");
+    std::fs::write(
+        tmp_ipc.join("leontief_atlas_priors.json"),
+        serde_json::to_string(&vec![&valid_prior, &bad_identity]).unwrap(),
+    )
+    .unwrap();
+    let loaded = load_leontief_atlas_priors(&tmp_ipc);
+    assert_eq!(loaded.len(), 1);
+    let seed = ConcreteExecutionSeed4D::new_canonical(
+        "cetus",
+        "pool",
+        "swap",
+        "0x1eab000011112222",
+        100,
+        1,
+        1,
+    );
+    assert!((lookup_bounded_leontief_e1_prior(&loaded, &seed, 1) - 0.10).abs() < 1e-9);
+    let _ = std::fs::remove_dir_all(&tmp_ipc);
+}
+
+#[test]
+fn test_monitor_dual_cloud_azure_and_gcp_topology() {
+    let gcp_cfg = LiveTelemetryConfig {
+        cloud_target: "gcp".to_string(),
+        vm1_ip: "10.156.0.2".to_string(),
+        gcp_project_vm1: "shadow-511912".to_string(),
+        gcp_zone_vm1: "europe-west3-a".to_string(),
+        subagent_model: "shadow-foundry/model-router".to_string(),
+        ..LiveTelemetryConfig::default()
+    };
+    assert!(LiveMonitor::new(gcp_cfg).validate_master_topology().is_ok());
+
+    let azure_cfg = LiveTelemetryConfig {
+        cloud_target: "azure".to_string(),
+        vm1_ip: "40.90.237.97".to_string(),
+        gcp_project_vm1: "SHADOW-CONTROL_GROUP".to_string(),
+        gcp_zone_vm1: "eastus-1".to_string(),
+        subagent_model: "shadow-foundry/gpt-6.2-astra".to_string(),
+        ..LiveTelemetryConfig::default()
+    };
+    assert!(LiveMonitor::new(azure_cfg.clone()).validate_master_topology().is_ok());
+
+    let (ssh_key, ssh_target, remote_cmd) = LiveMonitor::build_ssh_telemetry_command_args(&azure_cfg);
+    assert!(!ssh_key.as_os_str().is_empty());
+    assert!(ssh_target.contains("40.90.237.97"));
+    assert!(remote_cmd.contains("telemetry_agent.py"));
+
+    // Non-Foundry model must be rejected
+    let bad_model_cfg = LiveTelemetryConfig {
+        subagent_model: "gemini-3.5-pro".to_string(),
+        ..azure_cfg
+    };
+    assert!(LiveMonitor::new(bad_model_cfg).validate_master_topology().is_err());
+}
+
+#[test]
+fn test_storage_router_sqlite_wal_bus_strict_constraints_and_lifecycle() {
+    assert_eq!(bound_local_crates_count(), 28);
+
+    let tmp_dir = unique_temp_dir("sqlite_bus");
+    let cfg = StorageRouterConfig {
+        base_data_dir: tmp_dir.join("data"),
+        ipc_dir: Some(tmp_dir.join("ipc")),
+        telemetry_dir: Some(tmp_dir.join("telemetry")),
+        kuzu_db_path: tmp_dir.join("kuzu_db"),
+        sophia_db_path: tmp_dir.join("sophia.db"),
+        cognee_feedback_path: tmp_dir.join("cognee.json"),
+        graphnosis_gai_path: tmp_dir.join("graphnosis.gai"),
+        sync_delta_log_path: tmp_dir.join("sync_delta.jsonl"),
+        latest_bounties_path: tmp_dir.join("latest_bounties.json"),
+        ..StorageRouterConfig::default()
+    };
+    let router = StorageRouter::new(cfg);
+
+    let bus_path = router.init_ipc_bus_schema().expect("init_ipc_bus_schema");
+    assert!(bus_path.ends_with("shadow_ipc_bus.sqlite3"));
+    assert!(bus_path.is_file());
+
+    // Enqueue + Claim + Grounded SMT witness + Heartbeat + Kuzu Writeback Edge
+    let job = IpcValidationJobInput {
+        job_id: "JOB-PKG30-001".to_string(),
+        property_id: "PROP_A1_SHLW".to_string(),
+        target_protocol: "cetus".to_string(),
+        target_module: "pool".to_string(),
+        target_function: "swap".to_string(),
+        package_digest: "0x1eab000011112222".to_string(),
+        checkpoint: 99_123_456,
+        primary_tool: "Movy".to_string(),
+        primary_family: "fuzzer".to_string(),
+        witness_families_mask: 1 << 6,
+        non_vacuous_verified: false,
+        net_delta_usd: 0.0,
+        bayes_confidence: 0.35,
+    };
+    assert!(router.enqueue_validation_job(&job).expect("enqueue_validation_job"));
+    let claimed = router
+        .claim_pending_validation_jobs("pkg30-test-worker", 4)
+        .expect("claim_pending_validation_jobs");
+    assert_eq!(claimed.len(), 1);
+    assert_eq!(claimed[0].job_id, "JOB-PKG30-001");
+
+    // SQL CHECK constraint must reject E2 without patched_control_executed=1 & disjoint 2nd witness
+    let invalid_e2 = IpcValidationJobOutcome {
+        job_id: "JOB-PKG30-001".to_string(),
+        secondary_tool: None,
+        secondary_family: None,
+        witness_families_mask: 1 << 6,
+        non_vacuous_verified: true,
+        status: "VERIFIED_E2".to_string(),
+        patched_control_executed: false,
+        patched_control: "NOT_RUN".to_string(),
+        evidence_tier: "E2".to_string(),
+        net_delta_usd: 50.0,
+        patched_profit_usd: None,
+        bayes_confidence: 0.94,
+        verifier_signoff: false,
+    };
+    assert!(
+        router.complete_validation_job(&invalid_e2).is_err(),
+        "SQLite CHECK constraint must reject unverified E2 promotion"
+    );
+
+    // Valid E3 promotion with disjoint 2nd witness + ZERO_LOSS_PASS + signoff passes STRICT constraints
+    let valid_e3 = IpcValidationJobOutcome {
+        job_id: "JOB-PKG30-001".to_string(),
+        secondary_tool: Some("Z3".to_string()),
+        secondary_family: Some("smt".to_string()),
+        witness_families_mask: (1 << 6) | (1 << 1),
+        non_vacuous_verified: true,
+        status: "VERIFIED_E3".to_string(),
+        patched_control_executed: true,
+        patched_control: "ZERO_LOSS_PASS".to_string(),
+        evidence_tier: "E3".to_string(),
+        net_delta_usd: 500.0,
+        patched_profit_usd: Some(0.0),
+        bayes_confidence: 0.945,
+        verifier_signoff: true,
+    };
+    router
+        .complete_validation_job(&valid_e3)
+        .expect("valid E3 outcome must pass SQL CHECK constraints");
+    assert_eq!(router.get_measured_patched_control_profit("JOB-PKG30-001"), Some(0.0));
+    assert!(router.has_verifier_signoff("JOB-PKG30-001"));
+
+    // Grounded SMT witness write/readback
+    router
+        .record_smt_witness(&IpcSmtWitnessRecord {
+            witness_id: "SMT-PKG30-1".to_string(),
+            property_id: "PROP_A1_SHLW".to_string(),
+            target_module: "pool".to_string(),
+            target_function: "swap".to_string(),
+            package_digest: "0x1eab000011112222".to_string(),
+            formula_sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
+            source_sha256: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string(),
+            bytecode_grounded: true,
+            non_vacuous_state: "CONFIRMED_NON_VACUOUS".to_string(),
+            solver_family: "z3".to_string(),
+            sat_status: "SAT".to_string(),
+            rlimit_units: 120,
+            duration_ms: 8,
+        })
+        .expect("record_smt_witness");
+    assert!(router
+        .has_grounded_smt_witness(
+            "0x1eab000011112222",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        )
+        .expect("has_grounded_smt_witness"));
+
+    router
+        .enqueue_kuzu_writeback_edge(&IpcKuzuWritebackEdge {
+            job_id: "JOB-PKG30-001".to_string(),
+            edge_type: "SUPPORTS".to_string(),
+            src_node_id: "Z3".to_string(),
+            dst_node_id: "PROP_A1_SHLW".to_string(),
+            package_digest: "0x1eab000011112222".to_string(),
+            disposition: "E3_VERIFIED".to_string(),
+        })
+        .expect("enqueue_kuzu_writeback_edge");
+
+    router
+        .update_ipc_controller_heartbeat(&IpcControllerHeartbeat {
+            instance_id: "test-inst".to_string(),
+            cloud_target: "azure".to_string(),
+            total_iterations: 7,
+            bound_local_crates: 28,
+            monitor_topology_ok: true,
+            e1_candidates_seen: 3,
+            e2_witnesses_total: 1,
+            e3_bounties_total: 1,
+            falsified_fp_total: 0,
+            unproven_total: 1,
+            last_validation_score: 0.95,
+        })
+        .expect("update_ipc_controller_heartbeat");
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

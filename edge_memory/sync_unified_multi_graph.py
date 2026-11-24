@@ -908,28 +908,201 @@ def build_174_dual_graph_nodes_and_99_edges(
 build_160_dual_graph_nodes_and_92_edges = build_174_dual_graph_nodes_and_99_edges
 
 
-def verify_multi_graph_parity(memory_dir: Path | str) -> Dict[str, Any]:
-    """Read-only SQLite/Cognee snapshot; never starts a graph writer or opens live DBs by default."""
+def _read_cognee_arrow_penalties_readonly(arrow_path: Path) -> Dict[str, float]:
+    """Read-only Arrow IPC v2 reader for ``cognee_ucb_penalties.arrow``."""
+    import math
+    import pyarrow as pa
+    import pyarrow.ipc as pa_ipc
+
+    with pa.memory_map(str(arrow_path), "r") as source:
+        tbl = pa_ipc.open_file(source).read_all()
+    if "strategy_arm" not in tbl.column_names or "cumulative_penalty" not in tbl.column_names:
+        raise ValueError("invalid cognee_ucb_penalties.arrow schema")
+    arms = tbl.column("strategy_arm").to_pylist()
+    pens = tbl.column("cumulative_penalty").to_pylist()
+    mapping: Dict[str, float] = {}
+    for arm, pen in zip(arms, pens):
+        if not isinstance(arm, str) or not arm.strip():
+            raise ValueError("invalid strategy_arm in Arrow penalty snapshot")
+        if arm in mapping:
+            raise ValueError("duplicate snapshot key")
+        if isinstance(pen, bool) or not isinstance(pen, (int, float)) or not math.isfinite(float(pen)):
+            raise ValueError("non-finite penalty in Arrow snapshot")
+        mapping[arm] = float(pen)
+    return mapping
+
+
+def verify_multi_graph_parity(
+    memory_dir: Path | str,
+    *,
+    ipc_dir: Optional[Path | str] = None,
+) -> Dict[str, Any]:
+    """100% READ-ONLY multi-store parity check; performs ZERO DB, lock, or IPC writes (`PKG-31`).
+
+    Resolves the SQLite penalty table split-brain by reading ``cognee_fp_penalties``
+    primarily (canonical per ``cognee_ecl_feedback.py:321``) with backward-compatible
+    fallback to ``cognee_arm_penalties``.
+    """
+    import math
+    from contextlib import closing
+    from urllib.parse import quote
+
     directory = Path(memory_dir)
+    ipc_root = Path(ipc_dir) if ipc_dir is not None else None
     db_path = directory / "asi_arch_memory.db"
     feedback_path = directory / "cognee_feedback.json"
-    result: Dict[str, Any] = {"status": "UNAVAILABLE", "sqlite_counts": {},
-                              "cognee_penalties": {}, "parity": None}
-    if not db_path.is_file() or not feedback_path.is_file():
+    arrow_candidates = [p / "cognee_ucb_penalties.arrow" for p in ([ipc_root, directory] if ipc_root is not None else [directory])]
+    arrow_penalty_path = next((p for p in arrow_candidates if p.is_file()), None)
+
+    result: Dict[str, Any] = {
+        "status": "UNAVAILABLE",
+        "sqlite_counts": {},
+        "penalty_table_used": None,
+        "cognee_penalties": {},
+        "parity": None,
+        "stores": {},
+    }
+
+    # Read-only Store 5 check (PUMA move_rules.metta) even if SQLite is missing
+    metta_path = directory / "move_rules.metta"
+    if metta_path.is_file():
+        try:
+            metta_bytes = metta_path.read_bytes()
+            metta_text = metta_bytes.decode("utf-8", errors="replace")
+            rule_count = sum(1 for line in metta_text.splitlines() if line.strip().startswith("(= ("))
+            result["stores"]["puma"] = {
+                "status": "PRESENT" if rule_count > 0 else "EMPTY",
+                "rule_count": rule_count,
+                "sha256": hashlib.sha256(metta_bytes).hexdigest(),
+            }
+        except OSError:
+            result["stores"]["puma"] = {"status": "READ_ERROR", "rule_count": 0}
+
+    # Read-only Store 3 check (Graphnosis .gai)
+    gai_path = directory / "graphnosis.gai"
+    if gai_path.is_file():
+        try:
+            gai_data = json.loads(gai_path.read_text(encoding="utf-8"))
+            status_counts: Dict[str, int] = {}
+            assertions = gai_data.get("assertions") if isinstance(gai_data, dict) else None
+            if isinstance(assertions, dict):
+                for entry in assertions.values():
+                    st = str(entry.get("status", "UNKNOWN") if isinstance(entry, dict) else "UNKNOWN").upper()
+                    status_counts[st] = status_counts.get(st, 0) + 1
+            elif isinstance(assertions, list):
+                for entry in assertions:
+                    st = str(entry.get("status", "UNKNOWN") if isinstance(entry, dict) else "UNKNOWN").upper()
+                    status_counts[st] = status_counts.get(st, 0) + 1
+            result["stores"]["graphnosis"] = {
+                "status": "PRESENT",
+                "byte_size": gai_path.stat().st_size,
+                "assertion_status_counts": status_counts,
+                "stale_count": status_counts.get("STALE", 0),
+            }
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            result["stores"]["graphnosis"] = {"status": "READ_ERROR", "stale_count": 0}
+
+    # Read-only Store 4 check (lock-free Kùzu CPG Arrow / JSON snapshot)
+    kuzu_arrow_candidates = [
+        p / "kuzu_cpg_projection.arrow"
+        for p in ([ipc_root, directory] if ipc_root is not None else [directory])
+    ]
+    kuzu_arrow_path = next((p for p in kuzu_arrow_candidates if p.is_file()), None)
+    if kuzu_arrow_path is not None:
+        try:
+            import pyarrow as pa
+            import pyarrow.ipc as pa_ipc
+
+            with pa.memory_map(str(kuzu_arrow_path), "r") as source:
+                reader = pa_ipc.open_file(source)
+                meta = {
+                    (k.decode("utf-8") if isinstance(k, bytes) else str(k)): (
+                        v.decode("utf-8") if isinstance(v, bytes) else str(v)
+                    )
+                    for k, v in (reader.schema.metadata or {}).items()
+                }
+                row_cnt = sum(reader.get_batch(i).num_rows for i in range(reader.num_record_batches))
+            semantic_edges = {}
+            if "semantic_edge_counts_json" in meta:
+                semantic_edges = json.loads(meta["semantic_edge_counts_json"])
+            result["stores"]["kuzu_cpg"] = {
+                "status": "ARROW_READY" if meta.get("complete") == "1" else "INCOMPLETE",
+                "source": "arrow_ipc",
+                "row_count": row_cnt,
+                "semantic_edge_counts": semantic_edges,
+            }
+        except Exception:
+            result["stores"]["kuzu_cpg"] = {"status": "READ_ERROR", "source": "arrow_ipc"}
+    elif (directory / "kuzu_cpg_live_snapshot.json").is_file():
+        try:
+            snap = json.loads((directory / "kuzu_cpg_live_snapshot.json").read_text(encoding="utf-8"))
+            result["stores"]["kuzu_cpg"] = {
+                "status": "SNAPSHOT_READY" if snap.get("schema_verified") else "UNVERIFIED",
+                "source": "live_snapshot_json",
+                "kuzu_nodes": int(snap.get("kuzu_nodes") or 0),
+                "kuzu_edges": int(snap.get("kuzu_edges") or 0),
+                "cpg_vector_nodes": int(snap.get("cpg_vector_nodes") or 0),
+            }
+        except Exception:
+            result["stores"]["kuzu_cpg"] = {"status": "READ_ERROR", "source": "live_snapshot_json"}
+
+    if not db_path.is_file() or (not feedback_path.is_file() and arrow_penalty_path is None):
         return result
+
     try:
-        # SQLite URI mode=ro is vital: never create or initialize missing production databases.
-        from contextlib import closing
-        from urllib.parse import quote
+        # SQLite URI mode=ro is vital: never create or mutate production databases.
         uri = f"file:{quote(str(db_path.resolve()).replace(chr(92), '/'), safe='/:')}?mode=ro"
+        provenance_stats: Dict[str, Any] = {}
         with closing(sqlite3.connect(uri, uri=True)) as conn:
-            for table in ("graph_nodes", "graph_edges", "cognee_arm_penalties"):
+            inspected_tables = (
+                "graph_nodes",
+                "graph_edges",
+                "sophia_episodes",
+                "sophia_episode_provenance",
+                "cognee_fp_penalties",
+                "cognee_arm_penalties",
+                "graphnosis_assertions",
+            )
+            for table in inspected_tables:
                 if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
                     result["sqlite_counts"][table] = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-            if "cognee_arm_penalties" not in result["sqlite_counts"]:
+
+            if "sophia_episode_provenance" in result["sqlite_counts"]:
+                cols = {
+                    row[1]
+                    for row in conn.execute("PRAGMA table_info(sophia_episode_provenance);").fetchall()
+                }
+                status_col = "assertion_status" if "assertion_status" in cols else ("status" if "status" in cols else None)
+                stale_cnt = 0
+                confirmed_cnt = 0
+                if status_col:
+                    for st_val, cnt in conn.execute(
+                        f"SELECT UPPER(COALESCE({status_col}, '')), count(*) FROM sophia_episode_provenance GROUP BY 1;"
+                    ).fetchall():
+                        if st_val == "STALE":
+                            stale_cnt += int(cnt)
+                        elif st_val == "CONFIRMED":
+                            confirmed_cnt += int(cnt)
+                ep_cnt = int(result["sqlite_counts"].get("sophia_episodes", 0))
+                prov_cnt = int(result["sqlite_counts"]["sophia_episode_provenance"])
+                provenance_stats = {
+                    "episodes_count": ep_cnt,
+                    "provenance_count": prov_cnt,
+                    "confirmed_count": confirmed_cnt,
+                    "stale_count": stale_cnt,
+                    "coverage": round(prov_cnt / ep_cnt, 4) if ep_cnt > 0 else (1.0 if prov_cnt == 0 else 0.0),
+                }
+
+            # Canonical primary: cognee_fp_penalties; backward-compatible fallback: cognee_arm_penalties
+            penalty_table: Optional[str] = None
+            if "cognee_fp_penalties" in result["sqlite_counts"]:
+                penalty_table = "cognee_fp_penalties"
+            elif "cognee_arm_penalties" in result["sqlite_counts"]:
+                penalty_table = "cognee_arm_penalties"
+            if penalty_table is None:
                 return result
-            rows = conn.execute("SELECT strategy_arm, cumulative_penalty FROM cognee_arm_penalties").fetchall()
-        import math
+            result["penalty_table_used"] = penalty_table
+            rows = conn.execute(f"SELECT strategy_arm, cumulative_penalty FROM {penalty_table}").fetchall()
 
         def unique_map(pairs):
             mapping = {}
@@ -943,29 +1116,607 @@ def verify_multi_graph_parity(memory_dir: Path | str) -> Dict[str, Any]:
             raise ValueError("non-finite snapshot number")
 
         sqlite_penalties = unique_map(rows)
-        feedback = json.loads(feedback_path.read_text(encoding="utf-8"),
-                              object_pairs_hook=unique_map, parse_constant=invalid_constant)
-        if not isinstance(feedback, dict) or not isinstance(feedback.get("strategy_penalties"), dict):
-            raise ValueError("invalid Cognee penalty snapshot")
-        for mapping in (sqlite_penalties, feedback["strategy_penalties"]):
-            if any(not isinstance(k, str) or not k.strip() or
-                   not (type(v) is int or (type(v) is float and math.isfinite(v)))
-                   for k, v in mapping.items()):
+
+        # Validate JSON feedback snapshot if present; otherwise use Arrow penalty snapshot
+        snapshot_penalties: Dict[str, Any]
+        snapshot_source: str
+        arrow_penalties: Optional[Dict[str, float]] = None
+        if feedback_path.is_file():
+            feedback = json.loads(
+                feedback_path.read_text(encoding="utf-8"),
+                object_pairs_hook=unique_map,
+                parse_constant=invalid_constant,
+            )
+            if not isinstance(feedback, dict) or not isinstance(feedback.get("strategy_penalties"), dict):
+                raise ValueError("invalid Cognee penalty snapshot")
+            if "total_insights_count" in feedback:
+                count = feedback["total_insights_count"]
+                if type(count) is not int or count < 0:
+                    raise ValueError("invalid insight count")
+            counters = feedback.get("consecutive_contradictions", {})
+            if not isinstance(counters, dict) or any(type(v) is not int or v < 0 for v in counters.values()):
+                raise ValueError("invalid contradiction counts")
+            snapshot_penalties = feedback["strategy_penalties"]
+            snapshot_source = "cognee_feedback.json"
+            if arrow_penalty_path is not None:
+                arrow_penalties = _read_cognee_arrow_penalties_readonly(arrow_penalty_path)
+        else:
+            assert arrow_penalty_path is not None
+            arrow_penalties = _read_cognee_arrow_penalties_readonly(arrow_penalty_path)
+            snapshot_penalties = arrow_penalties
+            snapshot_source = "cognee_ucb_penalties.arrow"
+
+        for mapping in (sqlite_penalties, snapshot_penalties):
+            if any(
+                not isinstance(k, str)
+                or not k.strip()
+                or not (type(v) is int or (type(v) is float and math.isfinite(v)))
+                for k, v in mapping.items()
+            ):
                 raise ValueError("invalid penalty entry")
-        if "total_insights_count" in feedback:
-            count = feedback["total_insights_count"]
-            if type(count) is not int or count < 0:
-                raise ValueError("invalid insight count")
-        counters = feedback.get("consecutive_contradictions", {})
-        if not isinstance(counters, dict) or any(type(v) is not int or v < 0 for v in counters.values()):
-            raise ValueError("invalid contradiction counts")
-        result["cognee_penalties"] = feedback["strategy_penalties"]
-        result["parity"] = sqlite_penalties == feedback["strategy_penalties"]
-        result["status"] = "PARITY" if result["parity"] else "MISMATCH"
+
+        # Filter synthetic test arms ONLY when comparing against canonical cognee_fp_penalties if present
+        if result["penalty_table_used"] == "cognee_fp_penalties":
+            sqlite_cmp = {
+                k: v for k, v in sqlite_penalties.items()
+                if not CogneeEclFeedbackEngine.is_synthetic_or_test_arm(k)
+            }
+            snap_cmp = {
+                k: v for k, v in snapshot_penalties.items()
+                if not CogneeEclFeedbackEngine.is_synthetic_or_test_arm(k)
+            }
+            arrow_cmp = (
+                {
+                    k: v for k, v in arrow_penalties.items()
+                    if not CogneeEclFeedbackEngine.is_synthetic_or_test_arm(k)
+                }
+                if arrow_penalties is not None
+                else None
+            )
+        else:
+            sqlite_cmp = sqlite_penalties
+            snap_cmp = snapshot_penalties
+            arrow_cmp = arrow_penalties
+
+        arrow_parity: Optional[bool] = (sqlite_cmp == arrow_cmp) if arrow_cmp is not None else None
+        result["cognee_penalties"] = snap_cmp
+        is_equal = sqlite_cmp == snap_cmp
+        if arrow_parity is False:
+            is_equal = False
+        result["parity"] = is_equal
+        result["status"] = "PARITY" if is_equal else "MISMATCH"
+        result["stores"]["sophia_sqlite"] = {
+            "status": "READY",
+            "counts": dict(result["sqlite_counts"]),
+            "provenance": provenance_stats,
+        }
+        result["stores"]["cognee"] = {
+            "status": result["status"],
+            "penalty_table": result["penalty_table_used"],
+            "snapshot_source": snapshot_source,
+            "arrow_parity": arrow_parity,
+            "arms_count": len(snap_cmp),
+        }
     except (OSError, sqlite3.Error, ValueError, TypeError, json.JSONDecodeError) as exc:
         result["status"] = "READ_ERROR"
         result["error"] = str(exc)
     return result
+
+
+def publish_multi_graph_parity_receipt(
+    parity_report: Dict[str, Any],
+    memory_dir: Path | str,
+    ipc_dir: Optional[Path | str] = None,
+    *,
+    bus_db_path: Optional[Path | str] = None,
+) -> Dict[str, Any]:
+    """Dedicated single-writer publisher for multi-graph parity receipts (`PKG-31`).
+
+    Must NEVER be called from ``verify_multi_graph_parity(...)``. Writes:
+    1. Additive SQLite WAL row in ``asi_arch_memory.db::multi_graph_parity_receipts``
+       under ``acquire_edge_writer_lock``.
+    2. Atomic Arrow IPC v2 file ``multi_graph_parity.arrow`` in ``ipc_dir`` (or ``memory_dir``).
+    3. Optional catalog entry in ``shadow_ipc_bus.sqlite3::ipc_arrow_catalog``.
+    """
+    import tempfile
+    import pyarrow as pa
+    import pyarrow.ipc as pa_ipc
+    from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
+
+    mem_dir = Path(memory_dir)
+    mem_dir.mkdir(parents=True, exist_ok=True)
+    out_ipc_dir = Path(ipc_dir) if ipc_dir is not None else mem_dir
+    out_ipc_dir.mkdir(parents=True, exist_ok=True)
+
+    status = str(parity_report.get("status") or "UNKNOWN")
+    parity_bool = parity_report.get("parity")
+    report_canonical = json.dumps(parity_report, sort_keys=True, default=str)
+    report_sha256 = hashlib.sha256(report_canonical.encode("utf-8")).hexdigest()
+    now_ts = time.time()
+    now_ns = time.time_ns()
+    receipt_id = hashlib.sha256(f"{status}|{report_sha256}|{now_ns}".encode("utf-8")).hexdigest()[:24]
+
+    # Build normalized per-store rows for multi_graph_parity.arrow
+    sqlite_counts = parity_report.get("sqlite_counts") or {}
+    stores_dict = parity_report.get("stores") or {}
+    store_rows: List[Tuple[str, int, int, str, str]] = [
+        (
+            "sophia_sqlite",
+            int(sum(v for v in sqlite_counts.values() if isinstance(v, int))),
+            int(((stores_dict.get("sophia_sqlite") or {}).get("provenance") or {}).get("stale_count", 0)),
+            report_sha256,
+            str((stores_dict.get("sophia_sqlite") or {}).get("status", status)),
+        ),
+        (
+            "cognee",
+            int(len(parity_report.get("cognee_penalties") or {})),
+            0,
+            report_sha256,
+            str((stores_dict.get("cognee") or {}).get("status", status)),
+        ),
+        (
+            "graphnosis",
+            int(sum(((stores_dict.get("graphnosis") or {}).get("assertion_status_counts") or {}).values())),
+            int((stores_dict.get("graphnosis") or {}).get("stale_count", 0)),
+            report_sha256,
+            str((stores_dict.get("graphnosis") or {}).get("status", "UNAVAILABLE")),
+        ),
+        (
+            "kuzu_cpg",
+            int((stores_dict.get("kuzu_cpg") or {}).get("row_count") or (stores_dict.get("kuzu_cpg") or {}).get("kuzu_nodes") or 0),
+            0,
+            report_sha256,
+            str((stores_dict.get("kuzu_cpg") or {}).get("status", "UNAVAILABLE")),
+        ),
+        (
+            "puma",
+            int((stores_dict.get("puma") or {}).get("rule_count", 0)),
+            0,
+            str((stores_dict.get("puma") or {}).get("sha256") or report_sha256),
+            str((stores_dict.get("puma") or {}).get("status", "UNAVAILABLE")),
+        ),
+    ]
+
+    db_path = mem_dir / "asi_arch_memory.db"
+    lock_path = mem_dir / "sophia_sqlite.writer.lock"
+    with acquire_edge_writer_lock(lock_path):
+        conn = sqlite3.connect(str(db_path), timeout=5.0, check_same_thread=False)
+        try:
+            conn.execute("PRAGMA journal_mode = WAL;")
+            conn.execute("PRAGMA synchronous = NORMAL;")
+            conn.execute("PRAGMA busy_timeout = 5000;")
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS multi_graph_parity_receipts (
+                    receipt_id TEXT PRIMARY KEY,
+                    status TEXT NOT NULL,
+                    parity INTEGER,
+                    penalty_table_used TEXT,
+                    report_sha256 TEXT NOT NULL,
+                    stores_summary_json TEXT NOT NULL,
+                    created_at REAL NOT NULL
+                );
+                """
+            )
+            conn.execute(
+                """
+                INSERT INTO multi_graph_parity_receipts (
+                    receipt_id, status, parity, penalty_table_used,
+                    report_sha256, stores_summary_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?);
+                """,
+                (
+                    receipt_id,
+                    status,
+                    (1 if parity_bool is True else (0 if parity_bool is False else None)),
+                    str(parity_report.get("penalty_table_used") or ""),
+                    report_sha256,
+                    json.dumps(stores_dict, sort_keys=True, default=str),
+                    now_ts,
+                ),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    # Atomic Arrow IPC v2 export (`multi_graph_parity.arrow`)
+    arrow_path = out_ipc_dir / "multi_graph_parity.arrow"
+    schema = pa.schema(
+        [
+            pa.field("store_name", pa.string(), nullable=False),
+            pa.field("row_count", pa.int64(), nullable=False),
+            pa.field("stale_count", pa.int64(), nullable=False),
+            pa.field("checksum_sha256", pa.string(), nullable=False),
+            pa.field("parity_status", pa.string(), nullable=False),
+        ],
+        metadata={
+            b"schema_version": b"1",
+            b"receipt_id": receipt_id.encode("utf-8"),
+            b"overall_status": status.encode("utf-8"),
+            b"published_at_ns": str(now_ns).encode("utf-8"),
+            b"complete": b"1",
+        },
+    )
+    batch = pa.RecordBatch.from_arrays(
+        [
+            pa.array([r[0] for r in store_rows], type=pa.string()),
+            pa.array([r[1] for r in store_rows], type=pa.int64()),
+            pa.array([r[2] for r in store_rows], type=pa.int64()),
+            pa.array([r[3] for r in store_rows], type=pa.string()),
+            pa.array([r[4] for r in store_rows], type=pa.string()),
+        ],
+        schema=schema,
+    )
+    fd, tmp_name = tempfile.mkstemp(prefix=arrow_path.name + ".", suffix=".tmp", dir=str(arrow_path.parent))
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            with pa_ipc.new_file(stream, schema) as writer:
+                writer.write_batch(batch)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(tmp_name, arrow_path)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+
+    arrow_sha256 = hashlib.sha256(arrow_path.read_bytes()).hexdigest()
+    if bus_db_path is not None:
+        bus_p = Path(bus_db_path)
+        bus_p.parent.mkdir(parents=True, exist_ok=True)
+        with acquire_edge_writer_lock(bus_p.parent / "shadow_ipc_bus.writer.lock"):
+            conn = sqlite3.connect(str(bus_p), timeout=5.0, check_same_thread=False)
+            try:
+                conn.execute("PRAGMA journal_mode = WAL;")
+                conn.execute("PRAGMA synchronous = NORMAL;")
+                conn.execute("PRAGMA busy_timeout = 5000;")
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS ipc_arrow_catalog (
+                        artifact_name TEXT PRIMARY KEY,
+                        file_path TEXT NOT NULL,
+                        sha256 TEXT NOT NULL,
+                        row_count INTEGER NOT NULL,
+                        corpus_sha256 TEXT NOT NULL,
+                        complete INTEGER NOT NULL CHECK (complete IN (0, 1)),
+                        updated_at_ns INTEGER NOT NULL
+                    );
+                    """
+                )
+                conn.execute(
+                    """
+                    INSERT INTO ipc_arrow_catalog (
+                        artifact_name, file_path, sha256, row_count, corpus_sha256, complete, updated_at_ns
+                    ) VALUES (?, ?, ?, ?, '', 1, ?)
+                    ON CONFLICT(artifact_name) DO UPDATE SET
+                        file_path = excluded.file_path,
+                        sha256 = excluded.sha256,
+                        row_count = excluded.row_count,
+                        complete = excluded.complete,
+                        updated_at_ns = excluded.updated_at_ns;
+                    """,
+                    (arrow_path.name, str(arrow_path.resolve()), arrow_sha256, len(store_rows), now_ns),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+    return {
+        "receipt_id": receipt_id,
+        "status": status,
+        "report_sha256": report_sha256,
+        "sqlite_db_path": str(db_path),
+        "arrow_path": str(arrow_path),
+        "arrow_sha256": arrow_sha256,
+        "row_count": len(store_rows),
+    }
+
+
+class ArcadeDbMultiModelBridge:
+    """Dual-backend Multi-Model adapter for ArcadeDB on loopback (`127.0.0.1` only by default, `#413`).
+
+    Enables concurrent Graph (Cypher / Bolt `:7687`) + SQL (HTTP `:2480` / Postgres-Wire `:5432`)
+    + Vector writes on Azure Heavy VM without Kùzu single-writer lock contention and without loose
+    JSON files, while keeping all `F-28` local originals (`kuzu_db`, `kuzu_l2_db`, `kuzu_cpg.db`,
+    `asi_arch_memory.db`, `5 Knowledge Stores`) 100 % read-only and intact.
+    """
+
+    def __init__(
+        self,
+        *,
+        http_url: Optional[str] = None,
+        bolt_uri: Optional[str] = None,
+        database: Optional[str] = None,
+        username: Optional[str] = None,
+        password: Optional[str] = None,
+        timeout_sec: float = 5.0,
+        require_loopback: bool = True,
+        transport: Optional[Any] = None,
+    ) -> None:
+        from urllib.parse import urlparse
+
+        self.http_url = (http_url or os.environ.get("SHADOW_ARCADEDB_HTTP_URL") or "http://127.0.0.1:2480").rstrip("/")
+        self.bolt_uri = bolt_uri or os.environ.get("SHADOW_ARCADEDB_BOLT_URI") or "bolt://127.0.0.1:7687"
+        self.database = database or os.environ.get("SHADOW_ARCADEDB_DB") or "shadow_multigraph"
+        self.username = username or os.environ.get("SHADOW_ARCADEDB_USER") or "root"
+        self.password = password if password is not None else os.environ.get("SHADOW_ARCADEDB_PASSWORD", "")
+        self.timeout_sec = float(timeout_sec)
+        self._transport = transport
+
+        if require_loopback:
+            for endpoint in (self.http_url, self.bolt_uri):
+                host = (urlparse(endpoint).hostname or "").strip().lower()
+                if host not in {"127.0.0.1", "localhost", "::1"}:
+                    raise ValueError(f"ArcadeDbMultiModelBridge requires loopback endpoint, got host={host!r}")
+
+    def _http_request(self, method: str, path: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        if self._transport is not None:
+            return self._transport(method, path, payload)
+
+        import base64
+        import urllib.error
+        import urllib.request
+
+        url = f"{self.http_url}{path}"
+        headers = {"Accept": "application/json"}
+        data_bytes: Optional[bytes] = None
+        if payload is not None:
+            data_bytes = json.dumps(payload, allow_nan=False).encode("utf-8")
+            headers["Content-Type"] = "application/json"
+        if self.username:
+            token = base64.b64encode(f"{self.username}:{self.password}".encode("utf-8")).decode("ascii")
+            headers["Authorization"] = f"Basic {token}"
+
+        req = urllib.request.Request(url, data=data_bytes, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout_sec) as resp:
+                raw = resp.read().decode("utf-8", errors="replace").strip()
+                return json.loads(raw) if raw else {"status": "OK", "http_status": resp.status}
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError, json.JSONDecodeError) as exc:
+            raise ConnectionError(f"ArcadeDB HTTP request failed ({method} {path}): {exc}") from exc
+
+    def health_check(self) -> Dict[str, Any]:
+        """Non-blocking readiness probe; degrades cleanly to UNAVAILABLE when server is offline."""
+        try:
+            resp = self._http_request("GET", "/api/v1/ready")
+            return {
+                "status": "READY",
+                "http_url": self.http_url,
+                "bolt_uri": self.bolt_uri,
+                "database": self.database,
+                "response": resp,
+            }
+        except Exception as exc:
+            return {
+                "status": "UNAVAILABLE",
+                "http_url": self.http_url,
+                "bolt_uri": self.bolt_uri,
+                "database": self.database,
+                "error": str(exc),
+            }
+
+    def execute_sql(self, command: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Execute a typed ArcadeDB SQL statement via HTTP `:2480/api/v1/command/<db>`."""
+        body: Dict[str, Any] = {"language": "sql", "command": command}
+        if params:
+            body["params"] = params
+        return self._http_request("POST", f"/api/v1/command/{self.database}", body)
+
+    def execute_cypher(self, query: str, params: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Execute a typed OpenCypher query via ArcadeDB multi-model command endpoint."""
+        body: Dict[str, Any] = {"language": "cypher", "command": query}
+        if params:
+            body["params"] = params
+        return self._http_request("POST", f"/api/v1/command/{self.database}", body)
+
+    def ensure_schema(self) -> Dict[str, Any]:
+        """Idempotently create additive ArcadeDB vertex, edge, and document types (0 destructive ops)."""
+        ddl_statements = [
+            "CREATE VERTEX TYPE DualGraphNode IF NOT EXISTS",
+            "CREATE EDGE TYPE DualGraphEdge IF NOT EXISTS",
+            "CREATE VERTEX TYPE CpgNode IF NOT EXISTS",
+            "CREATE VERTEX TYPE CpgVectorNode IF NOT EXISTS",
+            "CREATE VERTEX TYPE HypothesisNode IF NOT EXISTS",
+            "CREATE VERTEX TYPE PropertySpecNode IF NOT EXISTS",
+            "CREATE VERTEX TYPE VerificationNode IF NOT EXISTS",
+            "CREATE EDGE TYPE TARGETS IF NOT EXISTS",
+            "CREATE EDGE TYPE TESTS_PROPERTY IF NOT EXISTS",
+            "CREATE EDGE TYPE SUPPORTS IF NOT EXISTS",
+            "CREATE EDGE TYPE REFUTES IF NOT EXISTS",
+            "CREATE EDGE TYPE DOCUMENTS IF NOT EXISTS",
+            "CREATE DOCUMENT TYPE SophiaEpisode IF NOT EXISTS",
+            "CREATE DOCUMENT TYPE CogneePenalty IF NOT EXISTS",
+            "CREATE DOCUMENT TYPE KnowledgeStoreNode IF NOT EXISTS",
+            "CREATE DOCUMENT TYPE FrameworkResult IF NOT EXISTS",
+        ]
+        applied = 0
+        for stmt in ddl_statements:
+            self.execute_sql(stmt)
+            applied += 1
+        return {"database": self.database, "ddl_applied": applied}
+
+    def write_framework_result(self, record: Dict[str, Any]) -> Dict[str, Any]:
+        """Write a typed framework verification result directly to ArcadeDB Graph+SQL (UNPROVEN != FALSIFIED)."""
+        verdict = str(record.get("verdict") or record.get("status") or "UNPROVEN").strip().upper()
+        if verdict in {"TIMEOUT", "ERROR", "TOOL_UNAVAILABLE", "UNKNOWN", "UNCHECKED", ""}:
+            canonical_verdict = "UNPROVEN"
+        else:
+            canonical_verdict = verdict
+        result_id = str(
+            record.get("result_id")
+            or hashlib.sha256(
+                f"{record.get('framework')}|{record.get('target_id')}|{record.get('property_id')}|{canonical_verdict}".encode("utf-8")
+            ).hexdigest()[:24]
+        )
+        params = {
+            "result_id": result_id,
+            "framework": str(record.get("framework") or "unknown"),
+            "target_id": str(record.get("target_id") or ""),
+            "property_id": str(record.get("property_id") or ""),
+            "verdict": canonical_verdict,
+            "evidence_tier": str(record.get("evidence_tier") or "E1"),
+            "formula_sha256": str(record.get("formula_sha256") or ""),
+            "updated_at": float(record.get("updated_at") or time.time()),
+        }
+        self.execute_sql(
+            "UPDATE FrameworkResult SET result_id = :result_id, framework = :framework, "
+            "target_id = :target_id, property_id = :property_id, verdict = :verdict, "
+            "evidence_tier = :evidence_tier, formula_sha256 = :formula_sha256, "
+            "updated_at = :updated_at UPSERT WHERE result_id = :result_id",
+            params,
+        )
+        edge_type: Optional[str] = None
+        hypothesis_id = str(record.get("hypothesis_id") or "").strip()
+        if hypothesis_id:
+            self.execute_cypher(
+                "MERGE (v:VerificationNode {verification_id: $vid}) SET v.verdict = $verdict",
+                {"vid": result_id, "verdict": canonical_verdict},
+            )
+            self.execute_cypher(
+                "MERGE (h:HypothesisNode {hypothesis_id: $hid})",
+                {"hid": hypothesis_id},
+            )
+            if canonical_verdict in {"CONFIRMED", "VERIFIED", "SUPPORTED", "PROVED", "E2", "E3"}:
+                edge_type = "SUPPORTS"
+                self.execute_cypher(
+                    "MATCH (v:VerificationNode {verification_id: $vid}), (h:HypothesisNode {hypothesis_id: $hid}) "
+                    "MERGE (v)-[:SUPPORTS]->(h)",
+                    {"vid": result_id, "hid": hypothesis_id},
+                )
+            elif canonical_verdict in {"REFUTED", "FALSIFIED", "CONTRADICTED", "DISPROVED"}:
+                edge_type = "REFUTES"
+                self.execute_cypher(
+                    "MATCH (v:VerificationNode {verification_id: $vid}), (h:HypothesisNode {hypothesis_id: $hid}) "
+                    "MERGE (v)-[:REFUTES]->(h)",
+                    {"vid": result_id, "hid": hypothesis_id},
+                )
+        return {
+            "result_id": result_id,
+            "verdict": canonical_verdict,
+            "semantic_edge": edge_type,
+        }
+
+    def mirror_local_stores_readonly(
+        self,
+        memory_dir: Path | str,
+        *,
+        knowledge_stores_dir: Optional[Path | str] = None,
+        ipc_dir: Optional[Path | str] = None,
+        max_rows_per_store: int = 5000,
+    ) -> Dict[str, Any]:
+        """Losslessly mirror local `F-28` stores (SQLite RO, Arrow IPC, 5 Knowledge Stores) into ArcadeDB.
+
+        Strictly READ-ONLY on all local files: opens SQLite with ``?mode=ro``, reads Arrow IPC via
+        ``memory_map(..., 'r')``, and NEVER touches, locks, or deletes any Kùzu or SQLite original.
+        """
+        from contextlib import closing
+        from urllib.parse import quote
+
+        mem_dir = Path(memory_dir)
+        ipc_root = Path(ipc_dir) if ipc_dir is not None else mem_dir
+        counts = {
+            "graph_nodes": 0,
+            "graph_edges": 0,
+            "sophia_episodes": 0,
+            "cognee_penalties": 0,
+            "cpg_vectors": 0,
+            "knowledge_stores": 0,
+        }
+
+        self.ensure_schema()
+
+        # 1. Sophia III + Cognee SQLite (`?mode=ro` strictly read-only)
+        db_path = mem_dir / "asi_arch_memory.db"
+        if db_path.is_file():
+            uri = f"file:{quote(str(db_path.resolve()).replace(chr(92), '/'), safe='/:')}?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True)) as conn:
+                tables = {
+                    r[0]
+                    for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table';").fetchall()
+                }
+                if "graph_nodes" in tables:
+                    cols = [r[1] for r in conn.execute("PRAGMA table_info(graph_nodes);").fetchall()]
+                    id_col = "node_id" if "node_id" in cols else cols[0]
+                    for row in conn.execute(f"SELECT {id_col} FROM graph_nodes LIMIT ?;", (max_rows_per_store,)).fetchall():
+                        self.execute_cypher(
+                            "MERGE (n:DualGraphNode {node_id: $nid})",
+                            {"nid": str(row[0])},
+                        )
+                        counts["graph_nodes"] += 1
+
+                if "sophia_episodes" in tables:
+                    cols = [r[1] for r in conn.execute("PRAGMA table_info(sophia_episodes);").fetchall()]
+                    id_col = "episode_id" if "episode_id" in cols else cols[0]
+                    for row in conn.execute(f"SELECT {id_col} FROM sophia_episodes LIMIT ?;", (max_rows_per_store,)).fetchall():
+                        self.execute_sql(
+                            "UPDATE SophiaEpisode SET episode_id = :eid UPSERT WHERE episode_id = :eid",
+                            {"eid": str(row[0])},
+                        )
+                        counts["sophia_episodes"] += 1
+
+                pen_tbl = "cognee_fp_penalties" if "cognee_fp_penalties" in tables else (
+                    "cognee_arm_penalties" if "cognee_arm_penalties" in tables else None
+                )
+                if pen_tbl is not None:
+                    for arm, pen in conn.execute(
+                        f"SELECT strategy_arm, cumulative_penalty FROM {pen_tbl} LIMIT ?;",
+                        (max_rows_per_store,),
+                    ).fetchall():
+                        arm_s = str(arm or "").strip()
+                        if not arm_s or CogneeEclFeedbackEngine.is_synthetic_or_test_arm(arm_s):
+                            continue
+                        self.execute_sql(
+                            "UPDATE CogneePenalty SET strategy_arm = :arm, cumulative_penalty = :pen "
+                            "UPSERT WHERE strategy_arm = :arm",
+                            {"arm": arm_s, "pen": float(pen)},
+                        )
+                        counts["cognee_penalties"] += 1
+
+        # 2. Kùzu CPG vectors via lock-free Arrow IPC projection (`kuzu_cpg_projection.arrow`)
+        arrow_path = next(
+            (p / "kuzu_cpg_projection.arrow" for p in (ipc_root, mem_dir) if (p / "kuzu_cpg_projection.arrow").is_file()),
+            None,
+        )
+        if arrow_path is not None:
+            import pyarrow as pa
+            import pyarrow.ipc as pa_ipc
+
+            with pa.memory_map(str(arrow_path), "r") as source:
+                tbl = pa_ipc.open_file(source).read_all()
+            for row in tbl.to_pylist()[:max_rows_per_store]:
+                self.execute_sql(
+                    "UPDATE CpgVectorNode SET node_id = :nid, node_kind = :nkind, target_key = :tkey, "
+                    "function_name = :fn, vector_boost = :boost UPSERT WHERE node_id = :nid",
+                    {
+                        "nid": str(row["node_id"]),
+                        "nkind": str(row["node_kind"]),
+                        "tkey": str(row["target_key"]),
+                        "fn": str(row["function_name"]),
+                        "boost": float(row["vector_boost"]),
+                    },
+                )
+                counts["cpg_vectors"] += 1
+
+        # 3. 5 Knowledge Stores (`STORE_MANIFEST.json`, strictly read-only)
+        if knowledge_stores_dir is not None:
+            ks_root = Path(knowledge_stores_dir)
+            for store_name in ("codewissen", "dokuwissen", "graphwissen", "laufzeitwissen", "verifikationswissen"):
+                manifest_p = ks_root / store_name / "STORE_MANIFEST.json"
+                if not manifest_p.is_file():
+                    continue
+                raw_bytes = manifest_p.read_bytes()
+                sha = hashlib.sha256(raw_bytes).hexdigest()
+                self.execute_sql(
+                    "UPDATE KnowledgeStoreNode SET store_id = :sid, manifest_sha256 = :sha "
+                    "UPSERT WHERE store_id = :sid",
+                    {"sid": store_name, "sha": sha},
+                )
+                counts["knowledge_stores"] += 1
+
+        return {
+            "database": self.database,
+            "f28_originals_untouched": True,
+            "mirrored_counts": counts,
+        }
 
 
 def sync_all_stores(

@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "pkg-ops",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": true,
+  "transcript_kb": 254.3,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-ops.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 52,
+      "time": "2026-11-21 23:11:07",
+      "report": "@verifier [done] `pkg-ops` hat `PKG-10` (`F-19`, `F-24`) und `PKG-11` (`F-20`, `F-23`) im Checkout `C:/Users/User/Desktop/Shadow1` (Basis `4739de4`, ohne Commit) abgeschlossen. Nur die exklusiv geclaimten Pfade geändert (`11 files changed, 531 insertions(+), 16 deletions(-)` + `docs/reports/_f6_standalone/target/` entfernt):\n\n1. **PKG-10 (`F-19` & `F-24`) — Link-/Streu-Bereinigung:**\n   - Alle Verweise auf die gelöschten Root-Dateien `00-NAVIGATION-HUB.md` / `00-MASTER-ARCHITECTURE-PLAN.md` auf `docs/00-NAVIGATION-HUB.md` bzw. `docs/00-MASTER-ARCHITECTURE-PLAN.md` korrigiert in: `cloud_platform/sync_to_gcs.py` (+4/-4), `docs/03_ALL_STARTUP_SCRIPTS_AND_SERVICES.md` (+1/-1), `docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md` (+1/-1), `docs/04_ANTIGRAVITY_TUNNELING_SIDECAR_AND_MCP_BRIDGE.md` (+1/-1), `docs/04_STORAGE_DATABASES_AND_5_MEMORY_LAYERS.md` (+1/-1), `docs/06_MATHEMATICAL_MODELS_AND_VERIFICATION_MATRIX.md` (+1/-1), `docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md` (+2/-2), `docs/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md` (+1/-1).\n   - `docs/reports/_f6_standalone/target/` entfernt (`Cargo.toml`, `Cargo.lock` und `src/` behalten).\n\n2. **PKG-11 (`F-20` & `F-23`) — Exporter `:9101` & Ops-Agent:**\n   - `scripts/monitoring/shadow_prometheus_exporter.py` (+302/-1):\n     - `get_ucb1_arm_metrics()` exportiert `shadow_ucb1_arm_pulls{arm=...}`, `shadow_ucb1_arm_reward_ema{arm=...}`, `shadow_ucb1_arm_penalty{arm=...}` aus `ucb1_bi_telemetry.jsonl` mit Read-Only-SQLite-Fallback auf `asi_arch_memory.db` (`strategy_bandit_state` + `cognee_fp_penalties`), crash-sicher bei fehlenden/korrupten Dateien.\n     - `get_movy_stats()` & `get_metrics_text()` exportieren `shadow_movy_code_fb_edges_hit{target=...}` aus `eval.json` bzw. `eval.jsonl` (Fallback auf letzte gültige JSONL-Zeile).\n     - `get_gate_rejection_metrics()` exportiert `shadow_gate_rejections_total{gate=...,reason=...}` aus `live_findings_summary.json` (`rejected_by_rule` / `gate_rejections`) und `movy_l0_l9_status.json` (`circuit_breaker_tripped`), crash-sicher bei fehlenden Dateien.\n   - `config/cloud-ops-agent-config.yaml` (+14/-3): `shadow_journald` (`type: systemd_journald`) + `filter_shadow_journald` (`exclude_logs` auf `^shadow-.*\\.service$`) in `shadow_journald_pipeline` ergänzt; `hostmetrics.collection_interval` von `30s` auf `60s` und `prometheus_metrics` `scrape_interval` (`:9101`, `:9090`) von `15s` auf `60s` gedrosselt (`yaml.safe_load` OK).\n   - `tests/test_exporte"
+    }
+  ]
+}

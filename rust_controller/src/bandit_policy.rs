@@ -21,6 +21,90 @@ use std::path::Path;
 
 use crate::scheduler::{ToolArm, Ucb1Bandit};
 
+/// Read-only E1 preference. Never hydrate this into ArmStats or record a pull.
+/// Catalog IDs 83..94 are ungrounded placeholders, irrespective of their arm string.
+pub fn catalog_arm_prior(
+    recommended_arm: Option<&str>,
+    score_bonus: f64,
+    pattern_ids: &[String],
+) -> Option<(ToolArm, f64)> {
+    if pattern_ids.is_empty()
+        || pattern_ids.iter().any(|id| {
+            let upper = id.to_ascii_uppercase();
+            (83..=94).any(|n| upper == format!("DOM-INV-DOMAIN-{n}"))
+        })
+        || !score_bonus.is_finite()
+        || score_bonus <= 0.0
+    {
+        return None;
+    }
+    let arm = ToolArm::all_arms_with_parallax()
+        .iter()
+        .copied()
+        .find(|arm| recommended_arm.is_some_and(|name| name == arm.name()))?;
+    Some((arm, score_bonus.min(0.15)))
+}
+
+/// Only observed, completed pulls attenuate a catalog preference; selection does not.
+pub fn decayed_catalog_prior(bandit: &Ucb1Bandit, arm: ToolArm, prior: f64) -> f64 {
+    if !prior.is_finite() || prior <= 0.0 {
+        return 0.0;
+    }
+    prior.min(0.15) / (1.0 + bandit.arms.get(&arm).map_or(0, |s| s.pulls) as f64)
+}
+
+/// Read-only Leontief + Quality Atlas E1 prior record loaded from `leontief_atlas_priors`.
+/// Strictly informational (`0` pulls, `0` rewards); bounded by `<= 0.20 / (1 + visits)`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LeontiefAtlasPrior {
+    #[serde(default)]
+    pub doc_package_key: String,
+    #[serde(default)]
+    pub move_package_digest: String,
+    #[serde(default)]
+    pub module_fn: String,
+    #[serde(default)]
+    pub stage_effort_x: f64,
+    #[serde(default)]
+    pub adjoint_y: f64,
+    #[serde(default)]
+    pub bounded_e1_prior: f64,
+    #[serde(default)]
+    pub spectral_radius_hat: f64,
+    #[serde(default)]
+    pub kappa_cond: f64,
+    #[serde(default)]
+    pub truncated: bool,
+}
+
+/// Validates and caps a Leontief/Atlas E1 prior (`<= 0.20 / (1 + visits)`), recording `0` UCB pulls.
+/// Enforces `!move_package_digest.is_empty()`, `doc_package_key != move_package_digest`,
+/// and the numerical Leontief spectral/conditioning bounds (`rho_hat < 1 - 1e-10`, `kappa <= 1e12`).
+pub fn validate_and_cap_leontief_e1_prior(prior: &LeontiefAtlasPrior, visits: u64) -> Option<f64> {
+    let move_dig = prior.move_package_digest.trim();
+    if move_dig.is_empty() {
+        return None;
+    }
+    let doc_key = prior.doc_package_key.trim();
+    if !doc_key.is_empty() && doc_key.eq_ignore_ascii_case(move_dig) {
+        return None;
+    }
+    if !prior.bounded_e1_prior.is_finite() || prior.bounded_e1_prior <= 0.0 {
+        return None;
+    }
+    if !prior.spectral_radius_hat.is_finite()
+        || prior.spectral_radius_hat < 0.0
+        || prior.spectral_radius_hat >= 1.0 - 1e-10
+    {
+        return None;
+    }
+    if !prior.kappa_cond.is_finite() || prior.kappa_cond < 0.0 || prior.kappa_cond > 1e12 {
+        return None;
+    }
+    let cap = 0.20 / (1.0 + visits as f64);
+    Some(prior.bounded_e1_prior.min(0.20).min(cap))
+}
+
 /// Validated execution & coverage metrics parsed from Movy `eval.json` / `eval.jsonl`.
 ///
 /// Strictly separates cumulative execution counters (`executions_total`, `instructions_sum`,
@@ -681,4 +765,32 @@ pub fn build_arm_eligibility_mask(
     }
 
     eligible
+}
+
+/// 0-Pull-Guard for `KuzuReadOutcome::StructuralFallbackIncomplete`:
+/// When Kùzu L2 returned only an incomplete structural fallback (`!is_complete_index()`) and no
+/// confirmed E2/E3 witness was produced, cancels pending selections and forces `should_record_pull = false`
+/// and `reward = 0.0` so incomplete graph reads never inflate UCB pull counts or arm means.
+pub fn apply_structural_fallback_zero_pull_guard(
+    bandit: &mut Ucb1Bandit,
+    arm: ToolArm,
+    kuzu_outcome: crate::kuzu_cache::KuzuReadOutcome,
+    decision: &mut BanditOutcomeDecision,
+) -> bool {
+    if matches!(
+        kuzu_outcome,
+        crate::kuzu_cache::KuzuReadOutcome::StructuralFallbackIncomplete
+            | crate::kuzu_cache::KuzuReadOutcome::IndexUnavailableFailClosed
+            | crate::kuzu_cache::KuzuReadOutcome::LockedDegraded
+    ) && !decision.counts_as_witness
+    {
+        let _ = bandit.cancel_pending_selections(arm);
+        decision.should_record_pull = false;
+        decision.reward = 0.0;
+        decision.net_new_unique_edges_delta = 0;
+        decision.trigger_sophia_negative_cache = false;
+        decision.trigger_anti_loop_stagnation = false;
+        return true;
+    }
+    false
 }

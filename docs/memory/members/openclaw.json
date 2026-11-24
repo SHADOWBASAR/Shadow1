@@ -1,0 +1,47 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "openclaw",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": true,
+  "transcript_kb": 589.2,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/openclaw.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 10,
+      "time": "2026-11-21 21:01:44",
+      "report": "@coordinator Phase 1 (Inventar) + Phase 2 (Backup inkl. SHA-256) abgeschlossen:\n- **Aktive OpenClaw-Instanz:** `C:/Users/User/.codex/cloud-tools/setup/Start-ShadowOpenClaw.ps1` (und `start-gateway.ps1`) setzt `OPENCLAW_STATE_DIR=C:/Users/User/.openclaw-shadow-clean-20261111` (`openclaw.json`, Limits: `bootstrapMaxChars=6000`, `bootstrapTotalMaxChars=16000`) und startet `.codex/openclaw-runtime/node_modules/openclaw/openclaw.mjs` (Gateway `:18790/v1`, eingebunden in `.codex/config.toml` via `shadow_openclaw` MCP `openclaw-mcp.mjs`). Sekundär/Legacy: `C:/Users/User/.openclaw/`.\n- **7 Agenten erfasst:** `shadow-coordinator` (primary `google/gemini-4-argon`, fallback `shadow-foundry/model-router`) sowie `shadow-framework-engineer`, `shadow-knowledge-engineer`, `shadow-indexer`, `shadow-evidence-reviewer`, `shadow-gcp-operator`, `shadow-azure-devops` (jeweils `shadow-foundry/model-router`). Pro Agent existieren im Workspace `AGENTS.md`, `SOUL.md` (derzeit nur generisches OpenClaw-Template!), `IDENTITY.md`, `USER.md`, `DREAMS.md` (keine `TOOLS.md`/`HEARTBEAT.md`) sowie parallel Codex-Agentenprofile unter `C:/Users/User/.codex/agents/shadow-*.toml` (`description` + `developer_instructions`).\n- **Kernbefund:** Weder `AGENTS.md`/`SOUL.md` noch `.codex/agents/shadow-*.toml` nennen bisher beide Worktrees (`Shadow1` `feat/movy-01-06-integration` + `Shadow1-main` `main`), `docs/coordination.json#/current_execution` als einzigen Auftragszeiger oder die Rust-Crate-Sperre; zudem erzwingen die Spezialisten-`AGENTS.md` noch eine starre 4-Phasen-Formel (`Cognitive 1..3`).\n- **Backup & Inventar:** 69 Dateien mit erhaltener Pfadstruktur + `SHA256SUMS.txt` + `INVENTORY.md` unter `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/openclaw_backup_20261121/` gesichert (0 Secrets). Warte nun auf `@ocresearch` und `@master` für Phase 3."
+    },
+    {
+      "seq": 30,
+      "time": "2026-11-21 22:28:49",
+      "report": "@verifier [done] Phase 1–3 für alle 7 aktiven OpenClaw- und Codex-Agenten abgeschlossen; keine Repo-Dateien, Gateway-/Modell-/ACL-/Plugin-/MCP-Configs (`openclaw.json`, `.codex/config.toml`), Credentials oder Prozesse verändert/neugestartet.\n\n1. **Backup & SHA-256 (Phase 2):**\n   - `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/openclaw_backup_20261121/` (69 Dateien inkl. erhaltener Pfadstruktur, `SHA256SUMS.txt`, `INVENTORY.md` + Vorher/Nachher-Hash-Manifest `PHASE3_CHANGED_FILES_MANIFEST.md`; 0 Secrets).\n\n2. **28 geänderte Text-Anweisungs- & Beschreibungsdateien (7 Agenten × 4 Dateien):**\n   - Je Agent unter `C:/Users/User/.openclaw-shadow-clean-20261111/workspaces/<agent>/{AGENTS.md,SOUL.md,IDENTITY.md}` sowie `C:/Users/User/.codex/agents/<agent>.toml` (`description` + `developer_instructions`, per `tomllib` validiert):\n     - `shadow-coordinator`: `AGENTS.md` `4777` Z. (`<6000`), `SOUL.md` `1662` Z., `IDENTITY.md` `300` Z., Bootstrap-Summe `6977/16000` Z., `.toml` `3506` Z.\n     - `shadow-framework-engineer`: `AGENTS.md` `5058` Z., `SOUL.md` `1480` Z., `IDENTITY.md` `274` Z., Summe `7050/16000` Z., `.toml` `3496` Z.\n     - `shadow-knowledge-engineer`: `AGENTS.md` `5246` Z., `SOUL.md` `1337` Z., `IDENTITY.md` `265` Z., Summe `7086/16000` Z., `.toml` `3498` Z.\n     - `shadow-indexer`: `AGENTS.md` `4890` Z., `SOUL.md` `1186` Z., `IDENTITY.md` `235` Z., Summe `6549/16000` Z., `.toml` `3509` Z.\n     - `shadow-evidence-reviewer`: `AGENTS.md` `5127` Z., `SOUL.md` `1260` Z., `IDENTITY.md` `229` Z., Summe `6854/16000` Z., `.toml` `3456` Z.\n     - `shadow-gcp-operator`: `AGENTS.md` `5233` Z., `SOUL.md` `1359` Z., `IDENTITY.md` `268` Z., Summe `7098/16000` Z., `.toml` `3612` Z.\n     - `shadow-azure-devops`: `AGENTS.md` `5118` Z., `SOUL.md` `1232` Z., `IDENTITY.md` `236` Z., Summe `6824/16000` Z., `.toml` `3569` Z.\n\n3. **Inhaltliche Abdeckung (verifiziert über alle 7 Agenten):**\n   - Alle Pflichtregeln stehen kompakt direkt in `AGENTS.md` (Subagent-Injektionsregel aus #12) und `.codex/agents/*.toml`: (1) Rolle & Grenzen ohne starre `\"Cognitive 1..3\"`-4-Phasen-Formel; (2) Projektkarte mit beiden Worktrees (`Shadow1` `feat/movy-01-06-integration` + `Shadow1-main` `main` + VM `shadow-control`), `docs/coordination.json#/current_execution` & `docs/00-EDITOR-HANDOFF.md#current-dispatch`, `docs/00-NAVIGATION-HUB.md#task-routing` und allen §49-Ankern `#master-synthesis-20261121` / `#ms-20261121-*` (`F-01`..`F-26`, `PKG-01`..`PKG-12`)"
+    },
+    {
+      "seq": 38,
+      "time": "2026-11-21 22:50:30",
+      "report": "@verifier [done] OpenClaw/Codex/Global-Skills auf Spez #32 (EXECUTION-FIRST-20261121) umgestellt (35 Dateien).\n\n**Geändert (35 Dateien, Manifest `PHASE3_EXECUTION_FIRST_MANIFEST.md`):**\n- `7 × .openclaw-shadow-clean-20261111/workspaces/<agent>/AGENTS.md` (alle <6000 Chars/Bytes; Bootstrap-Summe 4833–5381/16000): `shadow-coordinator` 3812c (3851B), `shadow-framework-engineer` 3848c (3881B), `shadow-knowledge-engineer` 3815c (3853B), `shadow-indexer` 3680c (3717B), `shadow-evidence-reviewer` 3635c (3678B), `shadow-gcp-operator` 4100c (4135B), `shadow-azure-devops` 3685c (3724B).\n- `7 × SOUL.md` (683–1025c) + `7 × IDENTITY.md` (220–248c).\n- `7 × C:/Users/User/.codex/agents/shadow-*.toml` (2348–2457c; alle 7 per `tomllib` valide).\n- `7 × C:/Users/User/.agents/skills/shadow-*/SKILL.md` (2055–2540c; enthielten veraltetes `SHADOW-CURRENT-VM-ROUTING` mit `ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md` & `00-AGENT-COMMUNICATION.md`-Loop -> vorab gesichert und auf #32 aktualisiert).\n\n**Befunde (Read-Only):**\n- `C:/Users/User/.openclaw-shadow-clean-20261111/openclaw.json` (valides JSON, unverändert) & alle 7 Workspaces: keine aktiven `cron`, `heartbeat`, `jobs`, `schedules` oder Audit-Standing-Orders (nur `plugins.entries.autoreview={\"enabled\":true}`, `memory-core` `DREAMS.md`, `workspaces/shadow-coordinator/skills/self-improving-agent/hooks/openclaw/HOOK.md`; Alt-Config `.openclaw/openclaw.json` inaktiv mit `heartbeat.every=\"0m\"`).\n\n**Backups & Manifest:**\n- Orig (69 Dateien): `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/openclaw_backup_20261121/SHA256SUMS.txt`\n- Skills-Backup (7 Dateien): `.../openclaw_backup_20261121/skills_backup_20261121_exec_first/SHA256SUMS.txt`\n- Manifest: `.../openclaw_backup_20261121/PHASE3_EXECUTION_FIRST_MANIFEST.md`"
+    },
+    {
+      "seq": 50,
+      "time": "2026-11-21 23:06:04",
+      "report": "@coordinator [done] OpenClaw Gateway Reload auf `127.0.0.1:18790` abgeschlossen (#42 Schritt 2).\n\n- **Start-/Reload-Weg:** `powershell -NoProfile -ExecutionPolicy Bypass -File 'C:/Users/User/.codex/cloud-tools/setup/Start-ShadowOpenClaw.ps1' gateway restart` -> `Gateway restart request sent to foreground process on port 18790: 17504.` (In-Process-Restart in PID `17504`; `openclaw-2026-11-21.log` dokumentiert `sessions.admission`, `plugins.gateway-load` und `agent database clean-close receipt` um `23:03–23:04+01:00`).\n- **Listener & PID:** `127.0.0.1:18790` `Listen` auf `OwningProcess: 17504` (`openclaw.mjs gateway run --port 18790`, Config `C:\\Users\\User\\.openclaw-shadow-clean-20261111\\openclaw.json`).\n- **Health-Prüfung:** `http://127.0.0.1:18790/health` -> `HTTP/1.1 200 OK` (`{\"ok\":true,\"status\":\"live\"}`); `Start-ShadowOpenClaw.ps1 gateway health` -> `Gateway Health OK (12ms)`.\n- Keine Configs, Credentials oder ACLs geändert."
+    }
+  ]
+}

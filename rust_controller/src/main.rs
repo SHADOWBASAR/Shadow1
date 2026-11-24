@@ -23,6 +23,238 @@ use shadow_rust_controller::scheduler::{ToolArm, Ucb1BiTelemetryRow};
 use shadow_rust_controller::validation_gate::{TargetIsolationVerdict, ValidationGate};
 use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
 
+/// An observation is not an independent witness. Dispatch entries are requests, not results.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FrameworkValidationEvidence {
+    pub target_digest: String,
+    pub witness_digests: Vec<(String, String)>, // (orthogonal framework, bound target digest)
+    pub patched_profit_usd: Option<f64>,
+    pub unpatched_profit_usd: Option<f64>,
+    pub parallax_mainnet_fork_reproduced: bool,
+    pub verifier_signed_off: bool,
+    pub checkpoint: Option<u64>,
+    pub provenance: String,
+    pub synthetic: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FrameworkValidationResult {
+    pub tier: &'static str,
+    pub real_validation_score: f64,
+    pub reward: f64,
+    pub independent_witnesses: usize,
+    pub parallel_verifier_dispatch: Vec<&'static str>,
+}
+
+pub fn normalize_witness_tool_and_family(tool: &str) -> (&'static str, &'static str) {
+    let t = tool.trim();
+    if t.eq_ignore_ascii_case("Revela") || t.eq_ignore_ascii_case("Revela_Decompile") {
+        ("Revela", "decompiler")
+    } else if t.eq_ignore_ascii_case("Z3") || t.eq_ignore_ascii_case("Z3_cvc5_SMT") {
+        ("Z3", "smt")
+    } else if t.eq_ignore_ascii_case("CVC5") {
+        ("CVC5", "smt")
+    } else if t.eq_ignore_ascii_case("Sui-Prover") || t.eq_ignore_ascii_case("Sui_Move_Prover") {
+        ("Sui-Prover", "prover")
+    } else if t.eq_ignore_ascii_case("Skry")
+        || t.eq_ignore_ascii_case("Skry_Datalog")
+        || t.eq_ignore_ascii_case("Skry_TreeSitter")
+    {
+        ("Skry", "datalog")
+    } else if t.eq_ignore_ascii_case("Knowdit") {
+        ("Knowdit", "semantics")
+    } else if t.eq_ignore_ascii_case("MoveScanner")
+        || t.eq_ignore_ascii_case("MoveScanner_Templates")
+        || t.eq_ignore_ascii_case("Sui_EDSS_Sensor")
+    {
+        ("MoveScanner", "scanner")
+    } else if t.eq_ignore_ascii_case("Movy")
+        || t.eq_ignore_ascii_case("Movy_Fuzzer")
+        || t.eq_ignore_ascii_case("Movy_Concolic")
+    {
+        ("Movy", "fuzzer")
+    } else if t.eq_ignore_ascii_case("PARALLAX-Replay")
+        || t.eq_ignore_ascii_case("PARALLAX_Fork_Replay")
+    {
+        ("PARALLAX-Replay", "parallax")
+    } else {
+        ("Unknown", "unknown")
+    }
+}
+
+pub fn witness_family_bit(family: &str) -> u64 {
+    match family.to_ascii_lowercase().as_str() {
+        "decompiler" => 1 << 0,
+        "smt" | "cvc5_z3_qf_bv256" => 1 << 1,
+        "prover" | "sui_move_prover_boogie" => 1 << 2,
+        "datalog" | "skry_datalog" => 1 << 3,
+        "semantics" | "knowdit" => 1 << 4,
+        "scanner" | "movescanner_ast" => 1 << 5,
+        "fuzzer" | "movy_concolic_treetracer" | "movy_fuzzer_libafl" => 1 << 6,
+        "parallax" => 1 << 7,
+        _ => 0,
+    }
+}
+
+pub fn compute_sha256_hex(data: &str) -> String {
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(data.as_bytes());
+    hasher.finalize().iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+pub fn extract_smt_theorem_source_sha256(theorem: &str, fallback_digest: &str) -> String {
+    for line in theorem.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix(";; source_sha256:") {
+            let val = rest.trim();
+            if !val.is_empty() {
+                return val.to_string();
+            }
+        }
+    }
+    if !fallback_digest.trim().is_empty() {
+        fallback_digest.trim().to_string()
+    } else {
+        compute_sha256_hex(theorem)
+    }
+}
+
+pub fn format_grounded_smt_witness_report(
+    report: &shadow_rust_controller::prover_smt::ProverVerificationReport,
+    theorem: &str,
+    target_protocol: &str,
+    target_module: &str,
+    target_function: &str,
+    package_digest: &str,
+) -> String {
+    let bytecode_grounded =
+        theorem.contains("[BYTECODE_GROUNDED_SMT2]") && !is_ungrounded_free_var_smt(theorem);
+    let formula_sha256 = compute_sha256_hex(theorem);
+    let source_sha256 = extract_smt_theorem_source_sha256(theorem, package_digest);
+    serde_json::json!({
+        "module_id": report.module_id,
+        "target_protocol": target_protocol,
+        "target_module": target_module,
+        "target_function": target_function,
+        "bound_target": format!("{}::{}::{}", target_protocol, target_module, target_function),
+        "spec_name": report.spec_name,
+        "prover_backend": report.prover_backend,
+        "verification_passed": report.verification_passed,
+        "counterexample_trace": report.counterexample_trace,
+        "z3_resource_units": report.z3_resource_units,
+        "duration_ms": report.duration_ms,
+        "timestamp": report.timestamp,
+        "bytecode_grounded": bytecode_grounded,
+        "provenance": if bytecode_grounded { "BYTECODE_GROUNDED_SMT2" } else { "MODEL_TEMPLATE_UNGROUNDED" },
+        "formula_sha256": formula_sha256,
+        "source_sha256": source_sha256,
+        "package_digest": package_digest,
+    })
+    .to_string()
+}
+
+/// Recognizes real Movy oracle violations (`ProceedsOracle` only when `!has_testing_mint`,
+/// `OverflowOracle`, `PrecisionLossOracle`, `TypedBugOracle`, `VIOLATION`, `ASSERT_FAIL`).
+pub fn movy_output_has_real_oracle_witness(output: &str) -> bool {
+    let lc = output.to_ascii_lowercase();
+    let has_testing_mint = lc.contains("has_testing_mint=true")
+        || lc.contains("has_testing_mint: true")
+        || lc.contains("\"has_testing_mint\":true")
+        || lc.contains("\"has_testing_mint\": true")
+        || lc.contains("mint_for_testing")
+        || lc.contains("testing_mint=true")
+        || lc.contains("testing_mint: true");
+    let proceeds_hit = output.contains("ProceedsOracle") && !has_testing_mint;
+    output.contains("VIOLATION")
+        || output.contains("ASSERT_FAIL")
+        || output.contains("panicked at")
+        || output.contains("TypedBugOracle")
+        || output.contains("[MovyFuzzerCrashFile]")
+        || output.contains("OverflowOracle")
+        || output.contains("PrecisionLossOracle")
+        || proceeds_hit
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CandidateGateDisposition {
+    VerifiedE3,
+    VerifiedE2,
+    Unproven,
+    Falsified,
+}
+
+/// Unified `UNPROVEN != FALSIFIED` gate classifier across Daemon, Audit, and Sync.
+/// Only genuine Gate-A quarantine (mock/test/calibration) or a measured `REPRODUCED_FP`
+/// patched negative control yields `Falsified`. Missing 2nd witness, low Gate-B posterior,
+/// Gate-D trip, or unexecuted patched control stay `Unproven` (never pushed to FP penalties).
+pub fn classify_gate_disposition(
+    strict_verdict: &StrictGateVerdict,
+    real_gate: Option<&FrameworkValidationResult>,
+    patched_control_reproduced_fp: bool,
+) -> CandidateGateDisposition {
+    if strict_verdict.gate_a_quarantine_reason.is_some() || patched_control_reproduced_fp {
+        return CandidateGateDisposition::Falsified;
+    }
+    let tier_e3 = real_gate.is_none_or(|g| g.tier == "E3");
+    let tier_e2_or_e3 = real_gate.is_none_or(|g| g.tier == "E2" || g.tier == "E3");
+    if strict_verdict.economic_bounty_eligible && tier_e3 {
+        CandidateGateDisposition::VerifiedE3
+    } else if strict_verdict.technical_verified && tier_e2_or_e3 {
+        CandidateGateDisposition::VerifiedE2
+    } else {
+        CandidateGateDisposition::Unproven
+    }
+}
+
+/// Pure evidence gate: a crash/SAT hit stays E1 until independent, target-bound
+/// witnesses and a measured patched control exist. No inferred profits/sign-offs.
+pub fn aggregate_framework_validation(
+    observed_crash: bool,
+    e: &FrameworkValidationEvidence,
+) -> FrameworkValidationResult {
+    const DISPATCH: &[&str] = &[
+        "Revela", "Z3", "CVC5", "Sui-Prover", "Skry", "Knowdit", "MoveScanner", "PARALLAX-Replay",
+    ];
+    let admissible = observed_crash
+        && !e.synthetic
+        && !e.target_digest.trim().is_empty()
+        && !shadow_rust_controller::bandit_policy::is_calibration_or_synthetic(&e.provenance, &e.target_digest);
+    let mut families = std::collections::HashSet::new();
+    if admissible {
+        for (tool, digest) in &e.witness_digests {
+            if digest == &e.target_digest && !digest.is_empty() && !e.provenance.trim().is_empty() {
+                let (_canon, family) = normalize_witness_tool_and_family(tool);
+                if family != "unknown" {
+                    families.insert(family);
+                }
+            }
+        }
+    }
+    let patched_ok = e.patched_profit_usd.is_some_and(|v| v.is_finite() && v <= 0.0);
+    let e2 = admissible && families.len() >= 2 && patched_ok
+        && !e.provenance.trim().is_empty();
+    let e3 = e2
+        && e.parallax_mainnet_fork_reproduced
+        && e.unpatched_profit_usd.is_some_and(|v| v.is_finite() && v > 100.0)
+        && e.verifier_signed_off
+        && e.checkpoint.is_some_and(|cp| cp > 0)
+        && !e.provenance.trim().is_empty();
+    let (tier, score, reward) = if e3 {
+        ("E3", 0.95, 1.0)
+    } else if e2 {
+        ("E2", 0.70 + (families.len().min(4) as f64 - 2.0) * 0.05, 0.75)
+    } else {
+        ("E1", if admissible { 0.20 + (families.len().min(3) as f64) * 0.05 } else { 0.0 }, 0.0)
+    };
+    FrameworkValidationResult {
+        tier,
+        real_validation_score: score,
+        reward,
+        independent_witnesses: families.len(),
+        parallel_verifier_dispatch: if admissible && !e3 { DISPATCH.to_vec() } else { vec![] },
+    }
+}
+
 fn evaluate_finding_with_validation_gate(
     vf: &NormalizedResult,
     gate_d_tripped: bool,
@@ -615,19 +847,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return Err("No finding file or existing memory file was provided; refusing to sync demonstration data".into());
             };
 
-            // Strict Filter-Schranke: Enforce 5-Stage / 7-Rule Gate
+            // Strict Filter-Schranke: Enforce 5-Stage / 7-Rule Gate + UNPROVEN != FALSIFIED
             let filter_report = shadow_rust_controller::result_schema::apply_phi_anti_fp_filter(&candidates, &[]);
+            let mut sync_unproven = 0usize;
+            let mut sync_falsified = 0usize;
+            for (rejected_id, reason) in &filter_report.rejected_false_positives {
+                let reason_u = reason.to_ascii_uppercase();
+                let is_falsified = reason_u.contains("RULE4")
+                    || reason_u.contains("CALIBRATION")
+                    || reason_u.contains("MOCK")
+                    || reason_u.contains("QUARANTINE")
+                    || reason_u.contains("SYNTHETIC")
+                    || reason_u.contains("REPRODUCED_FP");
+                if is_falsified {
+                    sync_falsified += 1;
+                    eprintln!("[Anti-FP Gate][FALSIFIED] Candidate {}: {}", rejected_id, reason);
+                } else {
+                    sync_unproven += 1;
+                    eprintln!("[Anti-FP Gate][UNPROVEN] Candidate {}: {}", rejected_id, reason);
+                }
+            }
             println!(
-                "[Anti-FP Gate] Filter evaluated {} candidates: {} passed, {} rejected (Rejection rate: {:.1}%)",
+                "[Anti-FP Gate] Filter evaluated {} candidates: {} passed, {} unproven, {} falsified (Rejection rate: {:.1}%)",
                 filter_report.total_candidates_evaluated,
                 filter_report.passed_verified_findings.len(),
-                filter_report.rejected_false_positives.len(),
+                sync_unproven,
+                sync_falsified,
                 filter_report.filter_rejection_rate_pct
             );
-
-            for (rejected_id, reason) in &filter_report.rejected_false_positives {
-                eprintln!("[Anti-FP Gate Blocked] Candidate {}: {}", rejected_id, reason);
-            }
 
             if filter_report.passed_verified_findings.is_empty() {
                 println!("[RUST-CONTROLLER] Zero candidates passed all 7 rules. BigQuery streaming aborted to prevent false-positive pollution.");
@@ -919,13 +1166,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             let mut live_e3_bounties_total: u64 = 0;
             let mut live_e2_witnesses_total: u64 = 0;
+            let mut live_unproven_total: u64 = 0;
             let mut live_gate_candidates_total: u64 = 0;
             let mut live_rejected_by_rule: std::collections::BTreeMap<String, u64> =
                 std::collections::BTreeMap::new();
             let mut live_recent_candidates: Vec<serde_json::Value> = Vec::new();
+            let mut live_validation_queue: Vec<serde_json::Value> = Vec::new();
+            let mut last_real_validation_score = 0.0f64;
             let mut live_movy_hotspots_summary: Vec<serde_json::Value> = Vec::new();
+            let mut prev_pkg_digests: std::collections::HashMap<String, (String, Vec<String>)> =
+                std::collections::HashMap::new();
             let mut refuted_mission_keys: std::collections::HashSet<String> =
                 std::collections::HashSet::new();
+            if !dry_run {
+                let _ = storage_router.init_ipc_bus_schema();
+            }
             let mut seen_intake_targets: std::collections::HashSet<String> = std::collections::HashSet::new();
             seen_intake_targets.insert("cetus_clmm".to_string());
             // F-54: Persistent M1..M10 AccumulationTracker across daemon iterations for real replay deltas.
@@ -1123,6 +1378,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             continue;
                         }
                         verified_crash_targets += 1;
+                        // A raw crash stays E1: these are dispatch requests, not results.
+                        let validation = aggregate_framework_validation(true, &FrameworkValidationEvidence {
+                            target_digest: cr.campaign.clone(),
+                            provenance: cr.raw_path.clone(),
+                            ..FrameworkValidationEvidence::default()
+                        });
+                        if validation.real_validation_score > 0.0 {
+                            let work = serde_json::json!({
+                                "target": cr.campaign, "module": cr.module_name,
+                                "function": cr.function_name, "crash_id": cr.crash_id,
+                                "tier": validation.tier,
+                                "real_validation_score": validation.real_validation_score,
+                                "dispatch": validation.parallel_verifier_dispatch,
+                                "status": "pending_independent_validation"
+                            });
+                            if !live_validation_queue.contains(&work) { live_validation_queue.push(work); }
+                        }
                         let target_tok = format!("{}::{}", cr.module_name, cr.function_name);
                         if !cr.function_name.eq_ignore_ascii_case("unknown")
                             && !hotspot_priority_candidates
@@ -1196,8 +1468,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 let persisted_fb = storage_router.load_persisted_feedback_state();
 
-                // 4. Full-Pool Adaptive 5-Memory-Ring Selection (delegated to mission_filter.rs, honoring neo4j_ucb1)
-                let sel = select_next_adaptive_mission_idx_with_neo4j(
+                // 4. Full-Pool Adaptive 5-Memory-Ring Selection (delegated to mission_filter.rs, honoring neo4j_ucb1 + bounded Leontief/Atlas E1 priors)
+                let leontief_priors =
+                    shadow_rust_controller::mission_filter::load_leontief_atlas_priors(&effective_ipc_dir);
+                let sel = shadow_rust_controller::mission_filter::select_next_adaptive_mission_idx_with_priors(
                     &dynamic_missions,
                     &ordered_pools,
                     iter_count,
@@ -1206,7 +1480,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &persisted_fb,
                     &node_visit_counts,
                     &combined_priority_candidates,
+                    DAEMON_TOOL_POLICY_VERSION,
                     Some(&neo4j_map),
+                    &leontief_priors,
                 );
                 let mission_idx = sel.mission_idx;
                 let selected_mission_score = sel.mission_score;
@@ -1365,14 +1641,45 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &active_seed.package_digest,
                     )
                 };
+                let current_entrypoint = format!(
+                    "{}::{}",
+                    active_seed.target_module, active_seed.target_function
+                );
                 if let Some(pkg_diff_ev) = trigger_engine.check_package_diff(
                     &active_seed.target_protocol,
                     &active_seed.package_digest,
                     &mut dual_graph,
                 ) {
                     println!("[TriggerEngine] {}", pkg_diff_ev.message);
+                    if let Some((old_digest, old_eps)) = prev_pkg_digests.get(&active_seed.target_protocol) {
+                        let new_eps = vec![current_entrypoint.clone()];
+                        let upg_diff = dual_graph.diff_cross_package_upgrade(
+                            &active_seed.target_protocol,
+                            &format!("{}@{}", active_seed.target_protocol, active_seed.package_digest),
+                            old_digest,
+                            &active_seed.package_digest,
+                            old_eps,
+                            &new_eps,
+                            &[],
+                            &[],
+                        );
+                        println!(
+                            "[UpgradeDiff] protocol={} stale_edges={} missing_version_guards={} risk={:.2}",
+                            active_seed.target_protocol,
+                            upg_diff.stale_edges_marked,
+                            upg_diff.missing_version_guards.len(),
+                            upg_diff.regression_risk_score
+                        );
+                    }
                     seen_intake_targets.clear();
                     bandit.reset_feedback_for_new_target();
+                }
+                let entry = prev_pkg_digests
+                    .entry(active_seed.target_protocol.clone())
+                    .or_insert_with(|| (active_seed.package_digest.clone(), Vec::new()));
+                entry.0 = active_seed.package_digest.clone();
+                if !entry.1.iter().any(|x| x == &current_entrypoint) {
+                    entry.1.push(current_entrypoint);
                 }
                 let s_mod = active_seed.target_module.to_lowercase();
                 let s_fn = active_seed.target_function.to_lowercase();
@@ -1659,13 +1966,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &bandit.adapter_health,
                     bandit.total_steps,
                 );
+                let catalog_prior = shadow_rust_controller::bandit_policy::catalog_arm_prior(
+                    markov_plan.recommended_bandit_arm.as_deref(),
+                    markov_plan.score_bonus,
+                    &markov_plan.matched_domain_pattern_ids,
+                );
                 let (mut selected_arm, mut is_exploration, mut selected_arm_score) =
-                    bandit.select_arm_contextual_scored_with_mask(
-                        &pred_label,
-                        has_shared_objects,
-                        has_oracle_feed,
-                        cpg_path_is_pool_drain,
-                        &eligible_arms,
+                    select_arm_with_catalog_prior(
+                        &mut bandit, &pred_label, has_shared_objects, has_oracle_feed,
+                        cpg_path_is_pool_drain, &eligible_arms, catalog_prior,
                     );
                 // PKG-21A: Real `shadow-scheduler` (`discounted_arm_states`) readback & tie-breaker
                 // so discounted arm states actively inform the next arm decision (never write-only!).
@@ -1682,12 +1991,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = bandit.cancel_pending_selections(orig_arm);
                     let mut single_mask = std::collections::HashSet::new();
                     single_mask.insert(tb_arm);
-                    let (re_arm, re_exp, re_sc) = bandit.select_arm_contextual_scored_with_mask(
-                        &pred_label,
-                        has_shared_objects,
-                        has_oracle_feed,
-                        cpg_path_is_pool_drain,
-                        &single_mask,
+                    let (re_arm, re_exp, re_sc) = select_arm_with_catalog_prior(
+                        &mut bandit, &pred_label, has_shared_objects, has_oracle_feed,
+                        cpg_path_is_pool_drain, &single_mask, catalog_prior,
                     );
                     selected_arm = re_arm;
                     is_exploration = re_exp;
@@ -2095,11 +2401,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         raw_output.push_str(&fresh_crash);
                                     }
                                     if exit_code == 0
-                                        && (res.stdout.contains("VIOLATION")
-                                            || res.stdout.contains("ASSERT_FAIL")
-                                            || res.stdout.contains("panicked at")
-                                            || res.stdout.contains("TypedBugOracle")
-                                            || raw_output.contains("[MovyFuzzerCrashFile]"))
+                                        && (movy_output_has_real_oracle_witness(&res.stdout)
+                                            || movy_output_has_real_oracle_witness(&raw_output))
                                     {
                                         witness_present = true;
                                         formal_verdict = FormalVerdict::CounterexampleFound;
@@ -2227,7 +2530,87 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 match smt_runner.verify_spec(&module_id, &compiled_artifacts.smtlib2_qf_bv256_theorem).await {
                                     Ok(res) => {
                                         prover_slice_report = Some(res.clone());
-                                        raw_output = format!("{:?}", res);
+                                        raw_output = format_grounded_smt_witness_report(
+                                            &res,
+                                            &compiled_artifacts.smtlib2_qf_bv256_theorem,
+                                            &active_seed.target_protocol,
+                                            &active_seed.target_module,
+                                            &active_seed.target_function,
+                                            &active_seed.package_digest,
+                                        );
+                                        if !dry_run {
+                                            let formula_sha = compute_sha256_hex(&compiled_artifacts.smtlib2_qf_bv256_theorem);
+                                            let source_sha = extract_smt_theorem_source_sha256(
+                                                &compiled_artifacts.smtlib2_qf_bv256_theorem,
+                                                &active_seed.package_digest,
+                                            );
+                                            let bytecode_grounded = compiled_artifacts
+                                                .smtlib2_qf_bv256_theorem
+                                                .contains("BYTECODE_GROUNDED_SMT2")
+                                                && !is_ungrounded_free_var_smt(
+                                                    &compiled_artifacts.smtlib2_qf_bv256_theorem,
+                                                )
+                                                && !source_sha.trim().is_empty();
+                                            let theorem_lc = compiled_artifacts
+                                                .smtlib2_qf_bv256_theorem
+                                                .to_ascii_lowercase();
+                                            let trace_lc = res
+                                                .counterexample_trace
+                                                .as_deref()
+                                                .unwrap_or("")
+                                                .to_ascii_lowercase();
+                                            let vacuous_detected = theorem_lc.contains("(assert false)")
+                                                || theorem_lc.contains("vacuous_requires")
+                                                || trace_lc.contains("vacuous");
+                                            let solver_failed_or_timed_out = trace_lc.contains("timeout")
+                                                || trace_lc.contains("error")
+                                                || trace_lc.contains("unknown")
+                                                || res.prover_backend.trim().is_empty();
+                                            let has_grounded_witness = bytecode_grounded
+                                                && !res.verification_passed
+                                                && !trace_lc.trim().is_empty()
+                                                && (trace_lc.contains("(model") || trace_lc.contains("define-fun"));
+                                            let non_vacuous_state = if vacuous_detected {
+                                                "VACUOUS".to_string()
+                                            } else if !solver_failed_or_timed_out
+                                                && bytecode_grounded
+                                                && (res.z3_resource_units > 0 || has_grounded_witness)
+                                            {
+                                                "CONFIRMED_NON_VACUOUS".to_string()
+                                            } else {
+                                                "UNCHECKED".to_string()
+                                            };
+                                            if let Err(e) = storage_router.record_smt_witness(
+                                                &shadow_rust_controller::storage_router::IpcSmtWitnessRecord {
+                                                    witness_id: format!("SMT-{}-{}", compiled_artifacts.property_id, iter_count),
+                                                    property_id: compiled_artifacts.property_id.clone(),
+                                                    target_module: active_seed.target_module.clone(),
+                                                    target_function: active_seed.target_function.clone(),
+                                                    package_digest: active_seed.package_digest.clone(),
+                                                    formula_sha256: formula_sha,
+                                                    source_sha256: source_sha,
+                                                    bytecode_grounded,
+                                                    non_vacuous_state,
+                                                    solver_family: if res.prover_backend.to_ascii_lowercase().contains("cvc5") {
+                                                        "cvc5".to_string()
+                                                    } else {
+                                                        "z3".to_string()
+                                                    },
+                                                    sat_status: if res.verification_passed {
+                                                        "UNSAT".to_string()
+                                                    } else {
+                                                        "SAT".to_string()
+                                                    },
+                                                    rlimit_units: res.z3_resource_units,
+                                                    duration_ms: res.duration_ms,
+                                                },
+                                            ) {
+                                                eprintln!(
+                                                    "[ERROR] record_smt_witness failed for {}: {}",
+                                                    compiled_artifacts.property_id, e
+                                                );
+                                            }
+                                        }
                                         formal_verdict = if res.verification_passed {
                                             FormalVerdict::Verified
                                         } else {
@@ -2384,6 +2767,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     let (st_label, st_enum) = shadow_rust_controller::result_schema::classify_exit_code_status(exit_code);
                                     execution_status = st_label.to_string();
                                     exec_status_enum = st_enum;
+                                    let ro_up = raw_output.to_ascii_uppercase();
+                                    if exit_code == 0
+                                        && (ro_up.contains("VIOLATION")
+                                            || ro_up.contains("VERSION_SKEW")
+                                            || ro_up.contains("MISSING_VERSION")
+                                            || ro_up.contains("UNCHECKED_CAP")
+                                            || ro_up.contains("CAP-")
+                                            || ro_up.contains("PUBLIC_PACKAGE")
+                                            || ro_up.contains("STRUCTURAL_HINT"))
+                                    {
+                                        static_structural_hint = true;
+                                        static_hint_source = "Revela";
+                                        formal_verdict = FormalVerdict::StructuralHintOnly;
+                                        raw_output.push_str(
+                                            "\n[RevelaStructuralHint] decompiled_bytecode_hint=true (requires Stage-2 SuiMoveProver/MovyFuzzer corroboration)",
+                                        );
+                                    }
                                 }
                                 Err(e) => {
                                     execution_status = "ToolUnavailable".to_string();
@@ -2486,12 +2886,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     // Require concrete inversion confirmation, invariant/oracle violation, or non-zero balance delta.
                                     if exit_code == 0
                                         && (raw_output.contains("INVERSION_SUCCESS")
-                                            || raw_output.contains("VIOLATION")
-                                            || raw_output.contains("ASSERT_FAIL")
-                                            || raw_output.contains("TypedBugOracle")
-                                            || raw_output.contains("ProceedsOracle")
-                                            || raw_output.contains("PrecisionLossOracle")
-                                            || raw_output.contains("OverflowOracle")
+                                            || movy_output_has_real_oracle_witness(&raw_output)
                                             || extract_mist_deltas(&raw_output).iter().any(|&d| d != 0))
                                     {
                                         branches_inverted = branches_inverted.max(1);
@@ -2847,15 +3242,59 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                     }
                                                 }
                                             }
-                                    let out = serde_json::to_string(&r)
-                                        .unwrap_or_else(|e| format!("SMT_REPORT_SERIALIZATION_ERROR: {}", e));
-                                            ("Z3_cvc5_SMT".to_string(), "cvc5_z3_qf_bv256".to_string(), !r.verification_passed, out)
+                                    let out = format_grounded_smt_witness_report(
+                                        &r,
+                                        &compiled_artifacts.smtlib2_qf_bv256_theorem,
+                                        &active_seed.target_protocol,
+                                        &active_seed.target_module,
+                                        &active_seed.target_function,
+                                        &active_seed.package_digest,
+                                    );
+                                    ("Z3_cvc5_SMT".to_string(), "cvc5_z3_qf_bv256".to_string(), !r.verification_passed, out)
                                         }
                                         Err(e) => (
                                             "Z3_cvc5_SMT".to_string(),
                                             "cvc5_z3_qf_bv256".to_string(),
                                             false,
                                             format!("{:?}", e),
+                                        ),
+                                    }
+                                }
+                            }
+                            ToolArm::RevelaDecompile
+                            | ToolArm::SkryDatalog
+                            | ToolArm::SkryTreeSitter
+                            | ToolArm::MoveScanner
+                            | ToolArm::SuiEdssSensor
+                            | ToolArm::Knowdit => {
+                                // 2-Stage Promotion in the same cycle: static/decompiler hit -> targeted SuiMoveProver or MovyFuzzer
+                                if has_companion_spec {
+                                    match VmExecutionBridge::run_sui_prover_cli_with_companion(pkg_path, dyn_spec_dir_ref).await {
+                                        Ok(pr) => {
+                                            let out = format!("{}\n{}", pr.stdout, pr.stderr);
+                                            let (_rc, _verdict, prod_witness, _note, _prov) =
+                                                classify_sui_prover_execution(pr.exit_code, &pr.stdout, &pr.stderr);
+                                            ("Sui_Move_Prover".to_string(), "sui_move_prover_boogie".to_string(), prod_witness, out)
+                                        }
+                                        Err(e) => (
+                                            "Sui_Move_Prover".to_string(),
+                                            "sui_move_prover_boogie".to_string(),
+                                            false,
+                                            e.to_string(),
+                                        ),
+                                    }
+                                } else {
+                                    match VmExecutionBridge::run_movy_fuzzer_with_context(&resolved_ctx, 20).await {
+                                        Ok(mr) => {
+                                            let out = format!("{}\n{}", mr.stdout, mr.stderr);
+                                            let ok = mr.exit_code == 0 && movy_output_has_real_oracle_witness(&out);
+                                            ("Movy_Fuzzer".to_string(), "movy_fuzzer_libafl".to_string(), ok, out)
+                                        }
+                                        Err(e) => (
+                                            "Movy_Fuzzer".to_string(),
+                                            "movy_fuzzer_libafl".to_string(),
+                                            false,
+                                            e.to_string(),
                                         ),
                                     }
                                 }
@@ -2872,10 +3311,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         let tr = shadow_rust_controller::framework_adapters::TreeTracerTraceReport::parse_from_trace_output(&out);
                                         let has_signal = !tr.inverted_candidate_offsets.is_empty()
                                             || out.contains("INVERSION_SUCCESS")
-                                            || out.contains("VIOLATION")
-                                            || out.contains("ASSERT_FAIL")
-                                            || out.contains("panicked at")
-                                            || out.contains("TypedBugOracle")
+                                            || movy_output_has_real_oracle_witness(&out)
                                             || extract_mist_deltas(&out).iter().any(|&d| d != 0);
                                         ("Movy_Concolic".to_string(), "movy_concolic_treetracer".to_string(), has_signal, out)
                                     }
@@ -3092,6 +3528,55 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     "CLEAN_EXECUTION".to_string()
                 };
 
+                if witness_present || static_structural_hint {
+                    println!(
+                        "[FrameworkValidation] witness_candidate digest={} provenance={} (single observations stay E1 until independent evidence)",
+                        active_seed.package_digest, spec_provenance
+                    );
+                }
+                let cycle_e1_validation = aggregate_framework_validation(
+                    witness_present || static_structural_hint,
+                    &FrameworkValidationEvidence {
+                        target_digest: active_seed.package_digest.clone(),
+                        provenance: spec_provenance.clone(),
+                        ..FrameworkValidationEvidence::default()
+                    },
+                );
+                last_real_validation_score = cycle_e1_validation.real_validation_score;
+                if !cycle_e1_validation.parallel_verifier_dispatch.is_empty() {
+                    let (prim_canon, prim_fam) = normalize_witness_tool_and_family(selected_arm.name());
+                    let prim_mask = witness_family_bit(prim_fam);
+                    if !dry_run {
+                        let _ = storage_router.enqueue_validation_job(
+                            &shadow_rust_controller::storage_router::IpcValidationJobInput {
+                                job_id: format!(
+                                    "JOB-DAEMON-{}-{}",
+                                    iter_count, active_seed.defect_triple_id
+                                ),
+                                property_id: compiled_artifacts.property_id.clone(),
+                                target_protocol: active_seed.target_protocol.clone(),
+                                target_module: active_seed.target_module.clone(),
+                                target_function: active_seed.target_function.clone(),
+                                package_digest: active_seed.package_digest.clone(),
+                                checkpoint: resolved_ctx.checkpoint,
+                                primary_tool: prim_canon.to_string(),
+                                primary_family: prim_fam.to_string(),
+                                witness_families_mask: prim_mask,
+                                non_vacuous_verified: false,
+                                net_delta_usd: 0.0,
+                                bayes_confidence: 0.0,
+                            },
+                        );
+                    }
+                    live_validation_queue.push(serde_json::json!({
+                        "target": active_seed.target_protocol, "module": active_seed.target_module,
+                        "function": active_seed.target_function, "digest": active_seed.package_digest,
+                        "tier": cycle_e1_validation.tier,
+                        "real_validation_score": cycle_e1_validation.real_validation_score,
+                        "dispatch": cycle_e1_validation.parallel_verifier_dispatch,
+                        "status": "pending_independent_validation"
+                    }));
+                }
                 if !dry_run && witness_present && exec_status_enum == ExecutionStatus::Completed {
                     let initial_co = if let Some(pre) = precomputed_co_verifier.take() {
                         pre
@@ -3147,8 +3632,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     "Z3_cvc5_SMT".to_string(),
                                     "cvc5_z3_qf_bv256".to_string(),
                                     !r.verification_passed,
-                                    serde_json::to_string(&r)
-                                        .unwrap_or_else(|e| format!("SMT_REPORT_SERIALIZATION_ERROR: {}", e)),
+                                    format_grounded_smt_witness_report(
+                                        &r,
+                                        &compiled_artifacts.smtlib2_qf_bv256_theorem,
+                                        &active_seed.target_protocol,
+                                        &active_seed.target_module,
+                                        &active_seed.target_function,
+                                        &active_seed.package_digest,
+                                    ),
                                 ),
                                 Err(_) => prover_res,
                             }
@@ -3393,6 +3884,57 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
 
                 // 8. ValidationGate + StrictGateVerdict Evaluation & StorageRouter Writeback & Post-Gate Markov/MAP-Elites & UCB1 Telemetry
+                if !dry_run {
+                    if let Ok(claimed_jobs) = storage_router.claim_pending_validation_jobs("shadow-rust-controller", 4) {
+                        for job in claimed_jobs {
+                            println!(
+                                "[IpcValidationQueue] Claimed pending job={} protocol={} module={} fn={} checkpoint={} primary={}/{}",
+                                job.job_id,
+                                job.target_protocol,
+                                job.target_module,
+                                job.target_function,
+                                job.checkpoint,
+                                job.primary_tool,
+                                job.primary_family
+                            );
+                            let entry = serde_json::json!({
+                                "job_id": job.job_id,
+                                "target": job.target_protocol,
+                                "module": job.target_module,
+                                "function": job.target_function,
+                                "digest": job.package_digest,
+                                "checkpoint": job.checkpoint,
+                                "tier": job.evidence_tier,
+                                "status": job.status,
+                                "claimed_by": "shadow-rust-controller",
+                            });
+                            if !live_validation_queue.iter().any(|v| v.get("job_id").and_then(|x| x.as_str()) == Some(job.job_id.as_str())) {
+                                live_validation_queue.push(entry);
+                            }
+                            if let Some(patched_p) = storage_router.get_measured_patched_control_profit(&job.job_id) {
+                                if patched_p > 0.0 {
+                                    let _ = storage_router.complete_validation_job(
+                                        &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
+                                            job_id: job.job_id.clone(),
+                                            secondary_tool: job.secondary_tool.clone(),
+                                            secondary_family: job.secondary_family.clone(),
+                                            witness_families_mask: job.witness_families_mask,
+                                            non_vacuous_verified: false,
+                                            status: "FALSIFIED".to_string(),
+                                            patched_control_executed: true,
+                                            patched_control: "REPRODUCED_FP".to_string(),
+                                            evidence_tier: "NONE".to_string(),
+                                            net_delta_usd: job.net_delta_usd,
+                                            patched_profit_usd: Some(patched_p),
+                                            bayes_confidence: job.bayes_confidence,
+                                            verifier_signoff: false,
+                                        },
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
                 let mut strictly_verified = Vec::new();
                 let gate_d_tripped = circuit_breaker.status == shadow_rust_controller::scheduler::CircuitBreakerStatus::Tripped;
                 let validation_gate = ValidationGate::from_registry_file(
@@ -3428,52 +3970,188 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             vf.delta_accum_usd = full_fork_verdict.net_balance_delta_usd;
                         }
                     }
+                    let mut witness_digests: Vec<(String, String)> = vec![
+                        (vf.evaluated_tool.clone(), vf.package_digest.clone()),
+                    ];
+                    if vf.dual_tool_confirmation && !vf.secondary_tool.trim().is_empty() && vf.secondary_tool != "None" {
+                        witness_digests.push((vf.secondary_tool.clone(), vf.package_digest.clone()));
+                    }
+                    if full_fork_verdict.technical_verified {
+                        witness_digests.push(("PARALLAX-Replay".to_string(), vf.package_digest.clone()));
+                    }
+                    let measured_patched_profit = if !dry_run {
+                        storage_router.get_measured_patched_control_profit(&vf.job_id)
+                    } else {
+                        None
+                    };
+                    let verifier_signed_off = if !dry_run {
+                        storage_router.has_verifier_signoff(&vf.job_id)
+                    } else {
+                        false
+                    };
+                    let measured_checkpoint = if full_fork_verdict.verified_at_checkpoint > 0 {
+                        Some(full_fork_verdict.verified_at_checkpoint)
+                    } else if resolved_ctx.checkpoint > 0 {
+                        Some(resolved_ctx.checkpoint)
+                    } else {
+                        None
+                    };
+                    let unpatched_profit = if vf.delta_accum_usd.is_finite() && vf.delta_accum_usd > 0.0 {
+                        Some(vf.delta_accum_usd)
+                    } else {
+                        None
+                    };
+                    let real_gate = aggregate_framework_validation(
+                        true,
+                        &FrameworkValidationEvidence {
+                            target_digest: vf.package_digest.clone(),
+                            witness_digests,
+                            patched_profit_usd: measured_patched_profit,
+                            unpatched_profit_usd: unpatched_profit,
+                            parallax_mainnet_fork_reproduced: vf.reproduced_on_fork
+                                || full_fork_verdict.technical_verified,
+                            verifier_signed_off,
+                            checkpoint: measured_checkpoint,
+                            provenance: spec_provenance.clone(),
+                            synthetic: false,
+                        },
+                    );
+                    last_real_validation_score = last_real_validation_score.max(real_gate.real_validation_score);
                     println!(
-                        "[FullForkPtbVerifier] candidate={} bcs_len={} status={} tech={} bounty={} delta_usd={:.2}",
+                        "[FullForkPtbVerifier] candidate={} bcs_len={} status={} tech={} bounty={} delta_usd={:.2} tier={} witnesses={}",
                         vf.job_id,
                         gate_candidate_bcs.as_ref().map(|b| b.len()).unwrap_or(0),
                         full_fork_verdict.execution_status,
                         full_fork_verdict.technical_verified,
                         full_fork_verdict.economic_bounty_eligible,
-                        full_fork_verdict.net_balance_delta_usd
+                        full_fork_verdict.net_balance_delta_usd,
+                        real_gate.tier,
+                        real_gate.independent_witnesses
                     );
+                    let patched_reproduced_fp = measured_patched_profit.is_some_and(|p| p > 0.0);
                     match evaluate_finding_with_validation_gate(&vf, gate_d_tripped, &validation_gate) {
                         Ok(mut strict_verdict) => {
                             shadow_rust_controller::framework_adapters::FullForkPtbVerifier::enforce_on_strict_gate_verdict(
                                 &mut strict_verdict,
                                 &full_fork_verdict,
                             );
+                            let disposition = classify_gate_disposition(
+                                &strict_verdict,
+                                Some(&real_gate),
+                                patched_reproduced_fp,
+                            );
                             println!(
-                                "[StrictGateVerdict] Finding {} E2_technical={} E3_bounty={} class={}: {:?}",
+                                "[StrictGateVerdict] Finding {} E2_technical={} E3_bounty={} tier={} disposition={:?} class={}: {:?}",
                                 vf.job_id,
                                 strict_verdict.technical_verified,
                                 strict_verdict.economic_bounty_eligible,
+                                real_gate.tier,
+                                disposition,
                                 strict_verdict.classification,
                                 strict_verdict.rejection_reason
                             );
-                            if strict_verdict.economic_bounty_eligible {
-                                let write_status = storage_router.write_verified_finding(&vf, &cloud_sync, None).await?;
-                                println!("[StorageRouter] Writeback {}: {}", vf.job_id, write_status);
-                                strictly_verified.push(vf);
-                            } else if strict_verdict.is_technical_witness_sub_threshold() {
-                                // Strictly separate E2 technical witness (<= $100, e.g. DoS/freeze/auth-bypass)
-                                // from False Positives: NEVER push to rejected_fps or S7NegativeCache or Cognee FP penalties!
-                                println!(
-                                    "[TechnicalWitnessE2] Finding {} technically verified (non-bounty <= $100, net=${:.2}); preserved as TECHNICAL_WITNESS_SUB_THRESHOLD",
-                                    vf.job_id, strict_verdict.gate_c_net_extraction_usd
+                            if !dry_run {
+                                let (_prim_canon, prim_fam_norm) = normalize_witness_tool_and_family(&vf.evaluated_tool);
+                                let (mut sec_canon, mut sec_fam_norm) = normalize_witness_tool_and_family(&vf.secondary_tool);
+                                if (sec_canon == "Unknown" || sec_fam_norm == prim_fam_norm)
+                                    && full_fork_verdict.technical_verified
+                                    && prim_fam_norm != "parallax"
+                                {
+                                    sec_canon = "PARALLAX-Replay";
+                                    sec_fam_norm = "parallax";
+                                }
+                                let mut mask = witness_family_bit(prim_fam_norm);
+                                if sec_fam_norm != "unknown" {
+                                    mask |= witness_family_bit(sec_fam_norm);
+                                }
+                                if full_fork_verdict.technical_verified {
+                                    mask |= witness_family_bit("parallax");
+                                }
+                                let has_disjoint_second = sec_canon != "Unknown"
+                                    && sec_fam_norm != "unknown"
+                                    && sec_fam_norm != prim_fam_norm
+                                    && mask > 0
+                                    && (mask & (mask - 1)) != 0;
+                                let sql_patched_zero_ok = measured_patched_profit.is_some_and(|p| p.is_finite() && p <= 0.0);
+                                let sql_e2_ready = has_disjoint_second
+                                    && sql_patched_zero_ok
+                                    && vf.p_bounty_score >= 0.9346;
+                                let (bus_status, bus_tier, bus_pc, bus_pc_exec, non_vac) = match disposition {
+                                    CandidateGateDisposition::VerifiedE3
+                                        if sql_e2_ready && vf.delta_accum_usd > 100.0 && verifier_signed_off =>
+                                    {
+                                        ("VERIFIED_E3", "E3", "ZERO_LOSS_PASS", true, true)
+                                    }
+                                    CandidateGateDisposition::VerifiedE2 | CandidateGateDisposition::VerifiedE3
+                                        if sql_e2_ready =>
+                                    {
+                                        ("VERIFIED_E2", "E2", "ZERO_LOSS_PASS", true, true)
+                                    }
+                                    CandidateGateDisposition::Falsified if patched_reproduced_fp => {
+                                        ("FALSIFIED", "NONE", "REPRODUCED_FP", true, false)
+                                    }
+                                    _ => ("UNPROVEN", "NONE", "NOT_RUN", false, false),
+                                };
+                                let _ = storage_router.complete_validation_job(
+                                    &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
+                                        job_id: vf.job_id.clone(),
+                                        secondary_tool: if sec_canon != "Unknown" { Some(sec_canon.to_string()) } else { None },
+                                        secondary_family: if sec_fam_norm != "unknown" { Some(sec_fam_norm.to_string()) } else { None },
+                                        witness_families_mask: mask,
+                                        non_vacuous_verified: non_vac,
+                                        status: bus_status.to_string(),
+                                        patched_control_executed: bus_pc_exec,
+                                        patched_control: bus_pc.to_string(),
+                                        evidence_tier: bus_tier.to_string(),
+                                        net_delta_usd: vf.delta_accum_usd,
+                                        patched_profit_usd: measured_patched_profit,
+                                        bayes_confidence: vf.p_bounty_score,
+                                        verifier_signoff: verifier_signed_off,
+                                    },
                                 );
-                                technical_verified_sub_threshold.push(vf);
-                            } else {
-                                let reason = strict_verdict
-                                    .rejection_reason
-                                    .unwrap_or_else(|| "REJECTED_STRICT_GATE".to_string());
-                                eprintln!("[StrictGateVerdict Blocked] Finding {}: {}", vf.job_id, reason);
-                                rejected_fps.push((vf.job_id, reason));
+                            }
+                            match disposition {
+                                CandidateGateDisposition::VerifiedE3 => {
+                                    let write_status = storage_router.write_verified_finding(&vf, &cloud_sync, None).await?;
+                                    println!("[StorageRouter] Writeback {}: {}", vf.job_id, write_status);
+                                    strictly_verified.push(vf);
+                                }
+                                CandidateGateDisposition::VerifiedE2 => {
+                                    // Strictly separate E2 technical witness (<= $100, e.g. DoS/freeze/auth-bypass)
+                                    // from False Positives: NEVER push to rejected_fps or S7NegativeCache or Cognee FP penalties!
+                                    println!(
+                                        "[TechnicalWitnessE2] Finding {} technically verified (non-bounty <= $100, net=${:.2}); preserved as TECHNICAL_WITNESS_SUB_THRESHOLD",
+                                        vf.job_id, strict_verdict.gate_c_net_extraction_usd
+                                    );
+                                    technical_verified_sub_threshold.push(vf);
+                                }
+                                CandidateGateDisposition::Unproven => {
+                                    live_unproven_total += 1;
+                                    let reason = strict_verdict
+                                        .rejection_reason
+                                        .unwrap_or_else(|| format!("UNPROVEN_EVIDENCE_TIER_{}", real_gate.tier));
+                                    println!(
+                                        "[StrictGateVerdict Unproven] Finding {}: {} (never pushed to rejected_fps)",
+                                        vf.job_id, reason
+                                    );
+                                }
+                                CandidateGateDisposition::Falsified => {
+                                    let reason = strict_verdict
+                                        .rejection_reason
+                                        .unwrap_or_else(|| "FALSIFIED_REPRODUCED_FP".to_string());
+                                    eprintln!("[StrictGateVerdict Falsified] Finding {}: {}", vf.job_id, reason);
+                                    rejected_fps.push((vf.job_id, reason));
+                                }
                             }
                         }
                         Err(reason) => {
-                            eprintln!("[ValidationGate Blocked] Finding {}: {}", vf.job_id, reason);
-                            rejected_fps.push((vf.job_id, reason));
+                            if reason.starts_with("REJECTED_LINT_FP:") {
+                                eprintln!("[ValidationGate Blocked] Finding {}: {}", vf.job_id, reason);
+                                rejected_fps.push((vf.job_id, reason));
+                            } else {
+                                live_unproven_total += 1;
+                                println!("[ValidationGate Unproven] Finding {}: {}", vf.job_id, reason);
+                            }
                         }
                     }
                 }
@@ -4236,6 +4914,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             "rejected_fps_total": rejected_fps_total,
                             "rejected_by_rule": live_rejected_by_rule,
                             "recent_candidates": live_recent_candidates,
+                            "real_validation_score": last_real_validation_score,
+                            "parallel_validation_queue": live_validation_queue,
                             "level1_strategy_bandit": bandit.strategy_family_bandit.to_json(),
                             "active_movy_hotspots": live_movy_hotspots_summary,
                             "domain_knowledge_loaded": {
@@ -4260,6 +4940,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
+                    let rejected_fps_total_hb: u64 = live_rejected_by_rule.values().sum();
+                    let _ = storage_router.update_ipc_controller_heartbeat(
+                        &shadow_rust_controller::storage_router::IpcControllerHeartbeat {
+                            instance_id: format!("shadow-rust-controller-{}", std::process::id()),
+                            cloud_target: live_monitor.config.cloud_target.clone(),
+                            total_iterations: iter_count,
+                            bound_local_crates: shadow_rust_controller::bound_local_crates_count(),
+                            monitor_topology_ok,
+                            e1_candidates_seen: live_gate_candidates_total,
+                            e2_witnesses_total: live_e2_witnesses_total,
+                            e3_bounties_total: live_e3_bounties_total,
+                            falsified_fp_total: rejected_fps_total_hb,
+                            unproven_total: live_unproven_total,
+                            last_validation_score: last_real_validation_score,
+                        },
+                    );
                 }
 
                 // 8b. Closed-Loop Episodic & Anti-Repeat Graph Writeback (Sophia III + Cognee + Bandit SQLite + Neo4j L3)
@@ -4916,12 +5612,17 @@ pub fn verify_causal_witness_match(
 
     if tool_lc.contains("z3") || tool_lc.contains("cvc5") || tool_lc.contains("smt") {
         if lower.contains("verification_passed: true")
+            || lower.contains("\"verification_passed\":true")
+            || lower.contains("\"verification_passed\": true")
             || lower.contains("[ungrounded_free_var_template]")
             || lower.contains("model_template_ungrounded")
+            || lower.contains("[model_spec_template]")
         {
             return false;
         }
         let smt_refuted = lower.contains("verification_passed: false")
+            || lower.contains("\"verification_passed\":false")
+            || lower.contains("\"verification_passed\": false")
             || lower.contains("(model")
             || has_violation_kw
             || lower
@@ -4933,10 +5634,147 @@ pub fn verify_causal_witness_match(
         if !smt_refuted {
             return false;
         }
-        // This report only identifies the solver input formula by a caller-provided
-        // module_id; it does not bind the SMT assertions to executable Move code.
-        // A matching label plus SAT/model output is therefore not target evidence.
-        return false;
+        let normalize_hex_digest = |raw: &str| -> Option<String> {
+            let t = raw.trim();
+            let body = t
+                .strip_prefix("0x")
+                .or_else(|| t.strip_prefix("0X"))
+                .unwrap_or(t);
+            if body.len() >= 32 && body.chars().all(|c| c.is_ascii_hexdigit()) {
+                Some(body.to_ascii_lowercase())
+            } else {
+                None
+            }
+        };
+        let extract_kv_token = |text: &str, keys: &[&str]| -> Option<String> {
+            let lc = text.to_ascii_lowercase();
+            for key in keys {
+                if let Some(idx) = lc.find(key) {
+                    let rest = text[idx + key.len()..]
+                        .trim_start_matches(|c: char| c.is_whitespace() || c == '"' || c == '\'');
+                    let tok: String = rest
+                        .chars()
+                        .take_while(|c| {
+                            !c.is_whitespace()
+                                && *c != ','
+                                && *c != ';'
+                                && *c != ')'
+                                && *c != '}'
+                                && *c != '"'
+                                && *c != '\''
+                        })
+                        .collect();
+                    if !tok.is_empty() {
+                        return Some(tok);
+                    }
+                }
+            }
+            None
+        };
+
+        // Require explicit bytecode grounding + valid >=32-hex formula_sha256 + target/source binding.
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
+            let passed = val.get("verification_passed").and_then(|v| v.as_bool()).unwrap_or(true);
+            let grounded = val.get("bytecode_grounded").and_then(|v| v.as_bool()).unwrap_or(false);
+            let prov_grounded = val
+                .get("provenance")
+                .and_then(|v| v.as_str())
+                .is_some_and(|p| p.contains("BYTECODE_GROUNDED_SMT2"));
+            if let Some(nv) = val.get("non_vacuous_state").and_then(|v| v.as_str()) {
+                if !nv.eq_ignore_ascii_case("CONFIRMED_NON_VACUOUS") {
+                    return false;
+                }
+            }
+            let formula_norm = val
+                .get("formula_sha256")
+                .and_then(|v| v.as_str())
+                .and_then(&normalize_hex_digest);
+            let Some(formula_hex) = formula_norm else {
+                return false;
+            };
+            if let Some(exp_val) = val.get("expected_formula_sha256").filter(|v| !v.is_null()) {
+                let Some(exp_hex) = exp_val.as_str().and_then(&normalize_hex_digest) else {
+                    return false;
+                };
+                if formula_hex != exp_hex {
+                    return false;
+                }
+            }
+            let source_norm = val
+                .get("source_sha256")
+                .and_then(|v| v.as_str())
+                .and_then(&normalize_hex_digest);
+            if let Some(exp_src_val) = val.get("expected_source_sha256").filter(|v| !v.is_null()) {
+                let (Some(src_hex), Some(exp_hex)) = (
+                    source_norm.as_deref(),
+                    exp_src_val.as_str().and_then(&normalize_hex_digest),
+                ) else {
+                    return false;
+                };
+                if src_hex != exp_hex {
+                    return false;
+                }
+            }
+            if let Some(exp_pkg_val) = val.get("expected_package_digest").filter(|v| !v.is_null()) {
+                let (Some(pkg_hex), Some(exp_hex)) = (
+                    val.get("package_digest")
+                        .and_then(|v| v.as_str())
+                        .and_then(&normalize_hex_digest),
+                    exp_pkg_val.as_str().and_then(&normalize_hex_digest),
+                ) else {
+                    return false;
+                };
+                if pkg_hex != exp_hex {
+                    return false;
+                }
+            }
+            let source_ok = source_norm.is_some();
+            let target_bound = aligned
+                && (source_ok
+                    || (val.get("target_module").and_then(|v| v.as_str()).is_some_and(|m| m.eq_ignore_ascii_case(target_mod))
+                        && val.get("target_function").and_then(|v| v.as_str()).is_some_and(|f| f.eq_ignore_ascii_case(target_fn))));
+            return !passed && grounded && prov_grounded && target_bound;
+        }
+        let has_grounded_tag = lower.contains("bytecode_grounded_smt2");
+        let formula_hex = extract_kv_token(trimmed, &["formula_sha256=", "formula_sha256:"])
+            .and_then(|t| normalize_hex_digest(&t));
+        let Some(formula_hex) = formula_hex else {
+            return false;
+        };
+        if let Some(exp_tok) =
+            extract_kv_token(trimmed, &["expected_formula_sha256=", "expected_formula_sha256:"])
+        {
+            let Some(exp_hex) = normalize_hex_digest(&exp_tok) else {
+                return false;
+            };
+            if formula_hex != exp_hex {
+                return false;
+            }
+        }
+        let source_token = extract_kv_token(trimmed, &["source_sha256=", "source_sha256:"]);
+        let source_hex_valid = match &source_token {
+            Some(tok) => {
+                let Some(norm) = normalize_hex_digest(tok) else {
+                    return false;
+                };
+                if let Some(exp_tok) = extract_kv_token(
+                    trimmed,
+                    &["expected_source_sha256=", "expected_source_sha256:"],
+                ) {
+                    let Some(exp_hex) = normalize_hex_digest(&exp_tok) else {
+                        return false;
+                    };
+                    if norm != exp_hex {
+                        return false;
+                    }
+                }
+                true
+            }
+            None => false,
+        };
+        let has_source_or_target = source_hex_valid
+            || (!tm.is_empty() && !tf.is_empty() && lower.contains(&format!("{}::{}", tm, tf)));
+        return has_grounded_tag && has_source_or_target && aligned;
     }
 
     let has_trace_signal = has_violation_kw
@@ -5476,7 +6314,20 @@ fn select_next_adaptive_mission_idx_with_neo4j(
 /// when not in forced exploration and another eligible, available arm is within a tight UCB tie
 /// band (`<= 0.12`) of `selected_arm` while showing a strictly stronger recent discounted score
 /// (`cand_disc > sel_disc + 0.05`), promotes that fresher arm as the next decision.
-#[allow(dead_code)]
+/// A bounded contextual near-tie preference. Never mutates reward, pulls or total_steps;
+/// cancel the losing *pending selection* before selecting the preferred arm.
+pub fn select_arm_with_catalog_prior(
+    bandit: &mut shadow_rust_controller::scheduler::Ucb1Bandit,
+    predicate: &str,
+    shared: bool,
+    oracle: bool,
+    pool_drain: bool,
+    eligible: &std::collections::HashSet<ToolArm>,
+    catalog: Option<(ToolArm, f64)>,
+) -> (ToolArm, bool, f64) {
+    bandit.select_arm_contextual_scored_with_mask(predicate, shared, oracle, pool_drain, eligible, catalog)
+}
+
 fn apply_discounted_arm_tie_breaker(
     selected_arm: ToolArm,
     selected_score: f64,

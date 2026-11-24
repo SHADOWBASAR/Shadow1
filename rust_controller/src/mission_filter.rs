@@ -10,7 +10,9 @@ use sha2::Digest;
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::bandit_policy::parse_movy_eval_metrics_file;
+use crate::bandit_policy::{
+    parse_movy_eval_metrics_file, validate_and_cap_leontief_e1_prior, LeontiefAtlasPrior,
+};
 use crate::invariant_synthesizer::DomainKnowledgeIndex;
 use crate::search_space_4d::ConcreteExecutionSeed4D;
 use crate::storage_router::{PersistedFeedbackState, SophiaMissionKey};
@@ -555,6 +557,86 @@ pub fn select_next_adaptive_mission_idx(
     )
 }
 
+/// Loads validated, bounded Leontief + Quality Atlas E1 priors from `ipc_dir`
+/// (`leontief_atlas_priors.json`, or `leontief_atlas_priors.arrow` if present).
+/// Enforces `!move_package_digest.is_empty()`, `doc_package_key != move_package_digest`,
+/// and the numerical Leontief spectral/conditioning guards (`0` UCB pulls).
+pub fn load_leontief_atlas_priors(ipc_dir: &Path) -> Vec<LeontiefAtlasPrior> {
+    let json_path = ipc_dir.join("leontief_atlas_priors.json");
+    let raw_items: Vec<LeontiefAtlasPrior> = if json_path.is_file() {
+        std::fs::read_to_string(&json_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .map(|val| {
+                if let Some(arr) = val.as_array() {
+                    arr.iter()
+                        .filter_map(|item| serde_json::from_value::<LeontiefAtlasPrior>(item.clone()).ok())
+                        .collect()
+                } else if let Some(arr) = val.get("priors").and_then(|v| v.as_array()) {
+                    arr.iter()
+                        .filter_map(|item| serde_json::from_value::<LeontiefAtlasPrior>(item.clone()).ok())
+                        .collect()
+                } else {
+                    Vec::new()
+                }
+            })
+            .unwrap_or_default()
+    } else {
+        let arrow_path = ipc_dir.join("leontief_atlas_priors.arrow");
+        if arrow_path.is_file() {
+            let py_bin = [".venv/Scripts/python.exe", ".venv/bin/python3", "python3"]
+                .into_iter()
+                .find(|p| Path::new(p).exists())
+                .unwrap_or("python3");
+            let py_script = "import json, sys, pyarrow.ipc as ipc; r=ipc.open_file(sys.argv[1]).read_all(); print(json.dumps(r.to_pylist()))";
+            std::process::Command::new(py_bin)
+                .args(["-c", py_script, &arrow_path.to_string_lossy()])
+                .output()
+                .ok()
+                .filter(|out| out.status.success())
+                .and_then(|out| serde_json::from_slice::<Vec<LeontiefAtlasPrior>>(&out.stdout).ok())
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        }
+    };
+
+    raw_items
+        .into_iter()
+        .filter(|p| validate_and_cap_leontief_e1_prior(p, 0).is_some())
+        .collect()
+}
+
+/// Computes the bounded E1 Leontief/Atlas prior for `seed` (`<= 0.20 / (1 + visits)`, `0` UCB pulls).
+pub fn lookup_bounded_leontief_e1_prior(
+    priors: &[LeontiefAtlasPrior],
+    seed: &ConcreteExecutionSeed4D,
+    visits: u64,
+) -> f64 {
+    let seed_dig = seed.package_digest.trim();
+    if seed_dig.is_empty() {
+        return 0.0;
+    }
+    let mod_fn = format!("{}::{}", seed.target_module.trim(), seed.target_function.trim());
+    let mut best = 0.0f64;
+    for p in priors {
+        if !p.move_package_digest.trim().eq_ignore_ascii_case(seed_dig) {
+            continue;
+        }
+        let p_mf = p.module_fn.trim();
+        let matched = p_mf.is_empty()
+            || p_mf.eq_ignore_ascii_case(&mod_fn)
+            || p_mf.eq_ignore_ascii_case(seed.target_function.trim())
+            || p_mf.ends_with(&format!("::{}", mod_fn));
+        if matched {
+            if let Some(val) = validate_and_cap_leontief_e1_prior(p, visits) {
+                best = best.max(val);
+            }
+        }
+    }
+    best
+}
+
 /// Extended mission selector that additionally incorporates live `neo4j_ucb1` scores (`F-54`).
 #[allow(clippy::too_many_arguments)]
 pub fn select_next_adaptive_mission_idx_with_neo4j(
@@ -568,6 +650,36 @@ pub fn select_next_adaptive_mission_idx_with_neo4j(
     cypher_priority_candidates: &[String],
     tool_policy_version: &str,
     neo4j_visit_and_ucb1_map: Option<&HashMap<String, (u64, f64)>>,
+) -> AdaptiveMissionSelection {
+    select_next_adaptive_mission_idx_with_priors(
+        dynamic_missions,
+        ordered_pools,
+        iter_count,
+        last_mission_idx,
+        dry_run,
+        persisted_fb,
+        node_visit_counts,
+        cypher_priority_candidates,
+        tool_policy_version,
+        neo4j_visit_and_ucb1_map,
+        &[],
+    )
+}
+
+/// Full mission selector incorporating `neo4j_ucb1` scores and bounded Leontief/Atlas E1 priors (`0` pulls).
+#[allow(clippy::too_many_arguments)]
+pub fn select_next_adaptive_mission_idx_with_priors(
+    dynamic_missions: &[ConcreteExecutionSeed4D],
+    ordered_pools: &[(&str, &[usize])],
+    iter_count: u64,
+    last_mission_idx: Option<usize>,
+    dry_run: bool,
+    persisted_fb: &PersistedFeedbackState,
+    node_visit_counts: &HashMap<usize, u64>,
+    cypher_priority_candidates: &[String],
+    tool_policy_version: &str,
+    neo4j_visit_and_ucb1_map: Option<&HashMap<String, (u64, f64)>>,
+    leontief_priors: &[LeontiefAtlasPrior],
 ) -> AdaptiveMissionSelection {
     const MAX_VISITS_SOFT_CAP: u64 = 3;
     let total_len = dynamic_missions.len().max(1);
@@ -699,10 +811,12 @@ pub fn select_next_adaptive_mission_idx_with_neo4j(
                     }
                 })
                 .unwrap_or(0.0);
+            let leontief_e1_prior =
+                lookup_bounded_leontief_e1_prior(leontief_priors, cand_seed, total_visits);
             let focused_norm = (shadow_search_planner::FOCUSED_MISSION_SPACE as usize).max(pool_len);
             let base_prior = 1.00 - (step as f64 / (focused_norm as f64 * 4.0));
             let visit_decay = (total_visits as f64 * 0.22).min(0.88);
-            let cand_score = (base_prior + cypher_boost + neo4j_ucb1_bonus + fb_offset
+            let cand_score = (base_prior + cypher_boost + neo4j_ucb1_bonus + leontief_e1_prior + fb_offset
                 - visit_decay
                 - repeat_penalty
                 - helper_penalty

@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "history",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": true,
+  "transcript_kb": 513.2,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/history.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 11,
+      "time": "2026-11-21 21:02:06",
+      "report": "@master [done] Historische Rekonstruktion (29.10.–08.11. vs. Movy-Umstieg) abgeschlossen.\n1) Produktiv lief 30.10.–05.11. v. a. über Python/SSH-Orchestrierung (`multi_framework_prover_orchestrator.py`, `sync_unified_multi_graph.py`, Jetson `edge_memory/*`, VM-Bridges) -> `/usr/local/bin/{belobog,sui-prover,revela,movy,z3,cvc5,sui-fork}`; `rust_controller` (`cd0094a`, 0 Crate-Deps) rief zwar `belobog-cli` & `kuzu_cpg_engine.py` auf, ignorierte im Daemon aber noch `selected_arm` (`adk_canonical_pipeline.py` nur Stub).\n2) Python-Module: `Ucb1Bandit`/`ContextualBanditScheduler`, `SophiaEpisodicMemory` (SQLite), `CogneeEclFeedbackEngine`, `KuzuCpgEngine` (CLI+JSON), Regex-Move-Parser (kein natives `tree-sitter-move`), `BelobogMoveCombinatoricsEngine`; `9d21b54` blähte `rust_controller/Cargo.toml` auf 28 lokale Crates auf.\n3) Evidenz: E1 diverse Katalog-/Prosa-Funde (16..56 Zero-Days), E2 Kalibrier-Anker `checked_shlw` (Mock + Cetus gepatcht) & 4,23s Cluster-Roundtrip (`c7ea30a`) + Post-Cutover S10 (`d34bcd9`), E3 = 0 belegte Mainnet-Bounties.\n4) Verlorene Verbindungen u. a. `7640735`/`117051d`/`314e7a4`/`9010065` (Belobog-Removal), fehlender `selected_arm`-Dispatch, `sui_fuzz.rs:483` 2.048-Seed-Cap, `kuzu_l2_db`/PARALLAX-gRPC-Brüche sowie entkoppelte `asi_arch_swarm`/`combinatorics`/`Graphnosis`/`PUMA`. Bericht: `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/01_history_working_pipeline.md`"
+    }
+  ]
+}

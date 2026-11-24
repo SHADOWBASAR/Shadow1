@@ -303,33 +303,83 @@ fn env_is_truthy(key: &str) -> bool {
         .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
 }
 
+/// Central `SHADOW_DATA_ROOT` resolver (Azure `/srv/shadow/data` / `/opt/shadow/current/data`
+/// -> GCP `/mnt/disks/shadow-data/Shadow1/data` -> legacy `/home/or/shadow1/data` -> local `./data`).
+pub fn resolve_shadow_data_root() -> PathBuf {
+    if let Some(p) = env_nonempty_path("SHADOW_DATA_ROOT").or_else(|| env_nonempty_path("SHADOW_DATA_DIR")) {
+        return p;
+    }
+    for cand in [
+        "/srv/shadow/data",
+        "/opt/shadow/current/data",
+        "/mnt/disks/shadow-data/Shadow1/data",
+        "/home/or/shadow1/data",
+    ] {
+        let p = PathBuf::from(cand);
+        if p.join("memory").exists() || p.exists() {
+            return p;
+        }
+    }
+    if Path::new("../data/memory").exists() && !Path::new("data/memory/kuzu_db").exists() {
+        PathBuf::from("../data")
+    } else {
+        PathBuf::from("data")
+    }
+}
+
+/// Central `SHADOW_IPC_ROOT` resolver (`SHADOW_IPC_ROOT` -> `SHADOW_IPC_DIR` ->
+/// `/dev/shm/shadow_ipc` -> `<SHADOW_DATA_ROOT>/memory/shadow_ipc`).
+pub fn resolve_shadow_ipc_root() -> PathBuf {
+    if let Some(p) = env_nonempty_path("SHADOW_IPC_ROOT").or_else(|| env_nonempty_path("SHADOW_IPC_DIR")) {
+        return p;
+    }
+    if Path::new("/dev/shm").is_dir() {
+        PathBuf::from("/dev/shm/shadow_ipc")
+    } else {
+        resolve_shadow_data_root().join("memory").join("shadow_ipc")
+    }
+}
+
+/// Central `SHADOW_CHECKPOINT_ROOT` resolver (`SHADOW_CHECKPOINT_ROOT` ->
+/// `/srv/shadow/ref/checkpoint_full` -> `/mnt/disks/shadow-data/checkpoint_full` -> `<SHADOW_DATA_ROOT>/checkpoint_full`).
+pub fn resolve_shadow_checkpoint_root() -> PathBuf {
+    if let Some(p) = env_nonempty_path("SHADOW_CHECKPOINT_ROOT") {
+        return p;
+    }
+    for cand in [
+        "/srv/shadow/ref/checkpoint_full",
+        "/mnt/disks/shadow-data/checkpoint_full",
+    ] {
+        let p = PathBuf::from(cand);
+        if p.exists() {
+            return p;
+        }
+    }
+    resolve_shadow_data_root().join("checkpoint_full")
+}
+
 impl StorageRouterConfig {
     /// Builds configuration honoring explicit `SHADOW_*` isolation environment variables
-    /// (`SHADOW_DATA_DIR`, `SHADOW_SOPHIA_DB_PATH`, `SHADOW_KUZU_DB_PATH`,
-    /// `SHADOW_COGNEE_FEEDBACK_PATH`, `SHADOW_DELTA_LOG_PATH`, `SHADOW_LATEST_BOUNTIES_PATH`,
-    /// `SHADOW_IPC_DIR`, `SHADOW_TELEMETRY_DIR`, `SHADOW_ISOLATED`, `SHADOW_DISABLE_NEO4J`).
+    /// (`SHADOW_DATA_ROOT`, `SHADOW_IPC_ROOT`, `SHADOW_DATA_DIR`, `SHADOW_SOPHIA_DB_PATH`,
+    /// `SHADOW_KUZU_DB_PATH`, `SHADOW_COGNEE_FEEDBACK_PATH`, `SHADOW_DELTA_LOG_PATH`,
+    /// `SHADOW_LATEST_BOUNTIES_PATH`, `SHADOW_IPC_DIR`, `SHADOW_TELEMETRY_DIR`, `SHADOW_ISOLATED`,
+    /// `SHADOW_DISABLE_NEO4J`).
     pub fn from_env() -> Self {
-        let data_dir_override = env_nonempty_path("SHADOW_DATA_DIR");
+        let data_dir_override =
+            env_nonempty_path("SHADOW_DATA_ROOT").or_else(|| env_nonempty_path("SHADOW_DATA_DIR"));
         let sophia_override = env_nonempty_path("SHADOW_SOPHIA_DB_PATH");
         let kuzu_override = env_nonempty_path("SHADOW_KUZU_DB_PATH");
         let cognee_override = env_nonempty_path("SHADOW_COGNEE_FEEDBACK_PATH");
         let graphnosis_override = env_nonempty_path("SHADOW_GRAPHNOSIS_GAI_PATH");
         let delta_override = env_nonempty_path("SHADOW_DELTA_LOG_PATH");
         let bounties_override = env_nonempty_path("SHADOW_LATEST_BOUNTIES_PATH");
-        let ipc_override = env_nonempty_path("SHADOW_IPC_DIR");
+        let ipc_override =
+            env_nonempty_path("SHADOW_IPC_ROOT").or_else(|| env_nonempty_path("SHADOW_IPC_DIR"));
         let telemetry_override = env_nonempty_path("SHADOW_TELEMETRY_DIR");
         let isolated_mode = env_is_truthy("SHADOW_ISOLATED");
         let disable_neo4j = isolated_mode || env_is_truthy("SHADOW_DISABLE_NEO4J");
 
-        let default_base = if Path::new("/mnt/disks/shadow-data/Shadow1/data/memory").exists() {
-            PathBuf::from("/mnt/disks/shadow-data/Shadow1/data")
-        } else if Path::new("/home/or/shadow1/data/memory").exists() {
-            PathBuf::from("/home/or/shadow1/data")
-        } else if Path::new("../data/memory").exists() && !Path::new("data/memory/kuzu_db").exists() {
-            PathBuf::from("../data")
-        } else {
-            PathBuf::from("data")
-        };
+        let default_base = resolve_shadow_data_root();
         let explicit_sophia_override =
             isolated_mode || data_dir_override.is_some() || sophia_override.is_some();
         let base = data_dir_override.unwrap_or(default_base);
@@ -415,11 +465,12 @@ impl StorageRouter {
         if self.config.isolated_mode || !self.is_default_workspace_sophia() {
             return self.config.base_data_dir.join("memory").join("shadow_ipc");
         }
-        if Path::new("/dev/shm").is_dir() {
-            PathBuf::from("/dev/shm/shadow_ipc")
-        } else {
-            self.config.base_data_dir.join("memory").join("shadow_ipc")
-        }
+        resolve_shadow_ipc_root()
+    }
+
+    /// Canonical SQLite WAL bus path (`/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` or `<effective_ipc_dir>/shadow_ipc_bus.sqlite3`).
+    pub fn effective_ipc_bus_db_path(&self) -> PathBuf {
+        self.effective_ipc_dir().join("shadow_ipc_bus.sqlite3")
     }
 
     pub fn effective_telemetry_dir(&self) -> PathBuf {
@@ -446,6 +497,8 @@ impl StorageRouter {
         let base_l = self.config.base_data_dir.to_string_lossy().to_ascii_lowercase();
         let is_default_base = base_l == "data"
             || base_l == "../data"
+            || base_l == "/srv/shadow/data"
+            || base_l == "/opt/shadow/current/data"
             || base_l == "/mnt/disks/shadow-data/shadow1/data"
             || base_l == "/home/or/shadow1/data";
         if !is_default_base && !s.ends_with("asi_arch_memory.db") {
@@ -453,6 +506,8 @@ impl StorageRouter {
         }
         s.ends_with("data/memory/asi_arch_memory.db")
             || s.ends_with("data\\memory\\asi_arch_memory.db")
+            || (is_default_base && s.contains("/srv/shadow/"))
+            || (is_default_base && s.contains("/opt/shadow/"))
             || (is_default_base && s.contains("/mnt/disks/shadow-data/"))
             || (is_default_base && s.contains("/home/or/shadow1/"))
     }
@@ -480,8 +535,14 @@ impl StorageRouter {
         if self.config.sophia_db_path.exists() {
             db_paths.push(self.config.sophia_db_path.clone());
         }
+        let env_sophia = resolve_shadow_data_root().join("memory").join("asi_arch_memory.db");
+        if env_sophia.exists() && !db_paths.iter().any(|x| x == &env_sophia) {
+            db_paths.push(env_sophia);
+        }
         for cand in [
             "data/memory/asi_arch_memory.db",
+            "/srv/shadow/data/memory/asi_arch_memory.db",
+            "/opt/shadow/current/data/memory/asi_arch_memory.db",
             "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
             "/mnt/disks/shadow-data/asi_arch_memory.db",
         ] {
@@ -534,7 +595,14 @@ impl StorageRouter {
 
     /// Resolves the active Python interpreter and `edge_memory/kuzu_cpg_engine.py` script path.
     fn resolve_python_and_kuzu_script(&self) -> (String, PathBuf) {
+        let env_py = std::env::var("SHADOW_PYTHON_BIN")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty() && Path::new(s).exists());
+        let data_root = resolve_shadow_data_root();
+        let root_venv_lin = data_root.parent().map(|p| p.join(".venv/bin/python3"));
         let python_candidates = [
+            "/opt/shadow/current/.venv/bin/python3",
             "/mnt/disks/shadow-data/Shadow1/.venv/bin/python3",
             "/home/or/shadow1/.venv/bin/python",
             "../.venv/bin/python3",
@@ -543,22 +611,29 @@ impl StorageRouter {
             ".venv/Scripts/python.exe",
             "python3",
         ];
-        let py_bin = python_candidates
-            .iter()
-            .find(|p| Path::new(p).exists())
-            .copied()
-            .unwrap_or("python3")
-            .to_string();
+        let py_bin = env_py
+            .or_else(|| root_venv_lin.filter(|p| p.exists()).map(|p| p.display().to_string()))
+            .or_else(|| {
+                python_candidates
+                    .iter()
+                    .find(|p| Path::new(p).exists())
+                    .map(|p| (*p).to_string())
+            })
+            .unwrap_or_else(|| "python3".to_string());
 
+        let root_kuzu_script = data_root
+            .parent()
+            .map(|p| p.join("edge_memory/kuzu_cpg_engine.py"));
         let script_candidates = [
+            PathBuf::from("/opt/shadow/current/edge_memory/kuzu_cpg_engine.py"),
             PathBuf::from("/mnt/disks/shadow-data/Shadow1/edge_memory/kuzu_cpg_engine.py"),
             PathBuf::from("/home/or/shadow1/edge_memory/kuzu_cpg_engine.py"),
             PathBuf::from("../edge_memory/kuzu_cpg_engine.py"),
             PathBuf::from("edge_memory/kuzu_cpg_engine.py"),
         ];
-        let script_path = script_candidates
-            .into_iter()
-            .find(|p| p.exists())
+        let script_path = root_kuzu_script
+            .filter(|p| p.exists())
+            .or_else(|| script_candidates.into_iter().find(|p| p.exists()))
             .unwrap_or_else(|| PathBuf::from("edge_memory/kuzu_cpg_engine.py"));
 
         (py_bin, script_path)
@@ -620,9 +695,14 @@ impl StorageRouter {
             }
         }
         if !self.config.isolated_mode {
-            let vm_l2 = PathBuf::from("/mnt/disks/shadow-data/movy_engine/kuzu_l2_db");
-            if vm_l2.exists() {
-                return vm_l2;
+            for cand in [
+                resolve_shadow_data_root().join("movy_engine/kuzu_l2_db"),
+                PathBuf::from("/srv/shadow/data/movy_engine/kuzu_l2_db"),
+                PathBuf::from("/mnt/disks/shadow-data/movy_engine/kuzu_l2_db"),
+            ] {
+                if cand.exists() {
+                    return cand;
+                }
             }
         }
         let base_l2 = self.config.base_data_dir.join("memory").join("kuzu_l2_db");
@@ -3409,16 +3489,20 @@ print(json.dumps({"hit": hit, "errors": errors}))
 
         // 1. Read cognee_feedback.json (configured path takes priority; fallbacks only when default workspace)
         let mut json_paths = Vec::new();
+        let fallback_cognee_env = resolve_shadow_data_root()
+            .join("memory")
+            .join("cognee_feedback.json");
         if self.config.cognee_feedback_path.exists() {
             json_paths.push(self.config.cognee_feedback_path.clone());
         } else if is_default_workspace {
             for cand in [
-                "data/memory/cognee_feedback.json",
-                "/mnt/disks/shadow-data/Shadow1/data/memory/cognee_feedback.json",
+                PathBuf::from("data/memory/cognee_feedback.json"),
+                fallback_cognee_env,
+                PathBuf::from("/srv/shadow/data/memory/cognee_feedback.json"),
+                PathBuf::from("/mnt/disks/shadow-data/Shadow1/data/memory/cognee_feedback.json"),
             ] {
-                let p = PathBuf::from(cand);
-                if p.exists() && !json_paths.iter().any(|x| x == &p) {
-                    json_paths.push(p);
+                if cand.exists() && !json_paths.iter().any(|x| x == &cand) {
+                    json_paths.push(cand);
                 }
             }
         }
@@ -4108,7 +4192,11 @@ print(json.dumps({
                 }
             }
 
-            let live_out_dir = PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+            let data_parent = resolve_shadow_data_root()
+                .parent()
+                .map(|p| p.join("movy_runs"))
+                .unwrap_or_else(|| PathBuf::from("/mnt/disks/shadow-data/movy_runs"));
+            let live_out_dir = data_parent
                 .join(target_name)
                 .join("output_latest");
             if live_out_dir.is_dir() {
@@ -4745,6 +4833,704 @@ pub fn verify_grpc_hydration_receipt(
         source_mode,
         drift_warning,
         receipt: Some(receipt),
+    }
+}
+
+/// Canonical SQLite WAL Bus DDL for `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` (`PKG-30` / `PKG-39`).
+/// Enforces `STRICT` typing, `non_vacuous_verified = 1`, `secondary_family IS NOT NULL`,
+/// `witness_families_mask` (`>= 2` disjoint witness families), `patched_control = 'ZERO_LOSS_PASS'`,
+/// and strict `UNPROVEN != FALSIFIED` separation at the database constraint layer.
+pub const SHADOW_IPC_BUS_SCHEMA_SQL: &str = r#"
+PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA busy_timeout = 5000;
+PRAGMA foreign_keys = ON;
+PRAGMA temp_store = MEMORY;
+
+CREATE TABLE IF NOT EXISTS ipc_movy_control (
+    target_name           TEXT PRIMARY KEY,
+    checkpoint            INTEGER NOT NULL,
+    package_digest        TEXT NOT NULL,
+    privilege_fns_csv     TEXT NOT NULL DEFAULT '',
+    include_modules_csv   TEXT NOT NULL DEFAULT '',
+    include_functions_csv TEXT NOT NULL DEFAULT '',
+    pyth_status           TEXT NOT NULL CHECK (pyth_status IN ('VERIFIED_149B','STALE','AUTH_REQUIRED_401','UNAVAILABLE')),
+    pyth_freshness_ms     INTEGER NOT NULL DEFAULT 0,
+    pyth_vaa_verified     INTEGER NOT NULL DEFAULT 0 CHECK (pyth_vaa_verified IN (0,1)),
+    pyth_feed_count       INTEGER NOT NULL DEFAULT 0,
+    mutation_policy_bcs   BLOB,
+    updated_at_ms         INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS ipc_smt_witnesses (
+    witness_id            TEXT PRIMARY KEY,
+    property_id           TEXT NOT NULL,
+    target_module         TEXT NOT NULL,
+    target_function       TEXT NOT NULL,
+    package_digest        TEXT NOT NULL,
+    formula_sha256        TEXT NOT NULL,
+    source_sha256         TEXT NOT NULL DEFAULT '',
+    bytecode_grounded     INTEGER NOT NULL CHECK (bytecode_grounded IN (0,1)),
+    non_vacuous_state     TEXT NOT NULL CHECK (non_vacuous_state IN ('CONFIRMED_NON_VACUOUS','VACUOUS','UNCHECKED')),
+    solver_family         TEXT NOT NULL CHECK (solver_family IN ('z3','cvc5')),
+    sat_status            TEXT NOT NULL CHECK (sat_status IN ('SAT','UNSAT','UNKNOWN','TIMEOUT','ERROR')),
+    witness_bcs           BLOB,
+    rlimit_units          INTEGER NOT NULL DEFAULT 0,
+    duration_ms           INTEGER NOT NULL DEFAULT 0,
+    created_at_ms         INTEGER NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS idx_smt_grounding ON ipc_smt_witnesses(package_digest, formula_sha256, bytecode_grounded);
+
+CREATE TABLE IF NOT EXISTS ipc_validation_queue (
+    queue_id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id                   TEXT NOT NULL UNIQUE,
+    property_id              TEXT NOT NULL,
+    target_protocol          TEXT NOT NULL,
+    target_module            TEXT NOT NULL,
+    target_function          TEXT NOT NULL,
+    package_digest           TEXT NOT NULL,
+    checkpoint               INTEGER NOT NULL,
+    primary_tool             TEXT NOT NULL,
+    primary_family           TEXT NOT NULL,
+    secondary_tool           TEXT,
+    secondary_family         TEXT,
+    witness_families_mask    INTEGER NOT NULL DEFAULT 0,
+    non_vacuous_verified     INTEGER NOT NULL DEFAULT 0 CHECK (non_vacuous_verified IN (0,1)),
+    bcs_tx_v1                BLOB,
+    type_tags_bcs            BLOB,
+    patched_control_tx_bcs   BLOB,
+    status                   TEXT NOT NULL CHECK (status IN ('PENDING','CLAIMED','VERIFIED_E2','VERIFIED_E3','UNPROVEN','FALSIFIED','TIMEOUT','TOOL_UNAVAILABLE')),
+    patched_control_executed INTEGER NOT NULL DEFAULT 0 CHECK (patched_control_executed IN (0,1)),
+    patched_control          TEXT NOT NULL DEFAULT 'NOT_RUN' CHECK (patched_control IN ('NOT_RUN','ZERO_LOSS_PASS','REPRODUCED_FP','ERROR')),
+    evidence_tier            TEXT NOT NULL DEFAULT 'E1' CHECK (evidence_tier IN ('E1','E2','E3','NONE')),
+    net_delta_usd            REAL NOT NULL DEFAULT 0.0,
+    patched_profit_usd       REAL,
+    bayes_confidence         REAL NOT NULL DEFAULT 0.0,
+    verifier_signoff         INTEGER NOT NULL DEFAULT 0 CHECK (verifier_signoff IN (0,1)),
+    claimed_by               TEXT,
+    lease_until_ms           INTEGER,
+    created_at_ms            INTEGER NOT NULL,
+    updated_at_ms            INTEGER NOT NULL,
+    CHECK (status NOT IN ('UNPROVEN','FALSIFIED','TIMEOUT','TOOL_UNAVAILABLE') OR evidence_tier = 'NONE'),
+    CHECK (status != 'FALSIFIED' OR (patched_control_executed = 1 AND patched_control = 'REPRODUCED_FP')),
+    CHECK (status != 'VERIFIED_E2' OR evidence_tier = 'E2'),
+    CHECK (status != 'VERIFIED_E3' OR evidence_tier = 'E3'),
+    CHECK (evidence_tier != 'E2' OR (
+        status = 'VERIFIED_E2'
+        AND secondary_tool IS NOT NULL
+        AND secondary_family IS NOT NULL
+        AND primary_family != secondary_family
+        AND witness_families_mask > 0
+        AND (witness_families_mask & (witness_families_mask - 1)) != 0
+        AND non_vacuous_verified = 1
+        AND patched_control_executed = 1
+        AND patched_control = 'ZERO_LOSS_PASS'
+        AND bayes_confidence >= 0.9346
+    )),
+    CHECK (evidence_tier != 'E3' OR (
+        status = 'VERIFIED_E3'
+        AND secondary_tool IS NOT NULL
+        AND secondary_family IS NOT NULL
+        AND primary_family != secondary_family
+        AND witness_families_mask > 0
+        AND (witness_families_mask & (witness_families_mask - 1)) != 0
+        AND non_vacuous_verified = 1
+        AND patched_control_executed = 1
+        AND patched_control = 'ZERO_LOSS_PASS'
+        AND bayes_confidence >= 0.9346
+        AND net_delta_usd > 100.0
+        AND verifier_signoff = 1
+    ))
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS ipc_cross_protocol_ptb_seeds (
+    seed_sha256           TEXT PRIMARY KEY,
+    protocols_csv         TEXT NOT NULL,
+    checkpoint            INTEGER NOT NULL,
+    bcs_tx_v1             BLOB NOT NULL,
+    executed_on_fork      INTEGER NOT NULL DEFAULT 0 CHECK (executed_on_fork IN (0,1)),
+    created_at_ms         INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS ipc_kuzu_writeback_edges (
+    edge_id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id                TEXT NOT NULL,
+    edge_type             TEXT NOT NULL CHECK (edge_type IN ('TARGETS','TESTS_PROPERTY','SUPPORTS','REFUTES','DOCUMENTS')),
+    src_node_id           TEXT NOT NULL,
+    dst_node_id           TEXT NOT NULL,
+    package_digest        TEXT NOT NULL,
+    disposition           TEXT NOT NULL CHECK (disposition IN ('E1_CANDIDATE','E2_WITNESS','E3_VERIFIED','UNPROVEN','FALSIFIED')),
+    consumed_by_kuzu      INTEGER NOT NULL DEFAULT 0 CHECK (consumed_by_kuzu IN (0,1)),
+    created_at_ms         INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS ipc_controller_heartbeat (
+    instance_id           TEXT PRIMARY KEY,
+    cloud_target          TEXT NOT NULL CHECK (cloud_target IN ('gcp','azure','edge')),
+    total_iterations      INTEGER NOT NULL,
+    bound_local_crates    INTEGER NOT NULL CHECK (bound_local_crates = 28),
+    monitor_topology_ok   INTEGER NOT NULL CHECK (monitor_topology_ok IN (0,1)),
+    e1_candidates_seen    INTEGER NOT NULL,
+    e2_witnesses_total    INTEGER NOT NULL,
+    e3_bounties_total     INTEGER NOT NULL,
+    falsified_fp_total    INTEGER NOT NULL,
+    unproven_total        INTEGER NOT NULL,
+    last_validation_score REAL NOT NULL,
+    updated_at_ms         INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS bq_delta_outbox (
+    outbox_id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id                TEXT NOT NULL UNIQUE,
+    payload_json          TEXT NOT NULL,
+    synced_to_bq          INTEGER NOT NULL DEFAULT 0 CHECK (synced_to_bq IN (0,1)),
+    created_at_ms         INTEGER NOT NULL
+) STRICT;
+"#;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcValidationJobInput {
+    pub job_id: String,
+    pub property_id: String,
+    pub target_protocol: String,
+    pub target_module: String,
+    pub target_function: String,
+    pub package_digest: String,
+    pub checkpoint: u64,
+    pub primary_tool: String,
+    pub primary_family: String,
+    pub witness_families_mask: u64,
+    pub non_vacuous_verified: bool,
+    pub net_delta_usd: f64,
+    pub bayes_confidence: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcValidationQueueRow {
+    pub queue_id: i64,
+    pub job_id: String,
+    pub property_id: String,
+    pub target_protocol: String,
+    pub target_module: String,
+    pub target_function: String,
+    pub package_digest: String,
+    pub checkpoint: u64,
+    pub primary_tool: String,
+    pub primary_family: String,
+    pub secondary_tool: Option<String>,
+    pub secondary_family: Option<String>,
+    pub witness_families_mask: u64,
+    pub non_vacuous_verified: bool,
+    pub status: String,
+    pub patched_control_executed: bool,
+    pub patched_control: String,
+    pub evidence_tier: String,
+    pub net_delta_usd: f64,
+    pub patched_profit_usd: Option<f64>,
+    pub bayes_confidence: f64,
+    pub verifier_signoff: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcValidationJobOutcome {
+    pub job_id: String,
+    pub secondary_tool: Option<String>,
+    pub secondary_family: Option<String>,
+    pub witness_families_mask: u64,
+    pub non_vacuous_verified: bool,
+    pub status: String,
+    pub patched_control_executed: bool,
+    pub patched_control: String,
+    pub evidence_tier: String,
+    pub net_delta_usd: f64,
+    pub patched_profit_usd: Option<f64>,
+    pub bayes_confidence: f64,
+    pub verifier_signoff: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcSmtWitnessRecord {
+    pub witness_id: String,
+    pub property_id: String,
+    pub target_module: String,
+    pub target_function: String,
+    pub package_digest: String,
+    pub formula_sha256: String,
+    pub source_sha256: String,
+    pub bytecode_grounded: bool,
+    pub non_vacuous_state: String,
+    pub solver_family: String,
+    pub sat_status: String,
+    pub rlimit_units: u64,
+    pub duration_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcKuzuWritebackEdge {
+    pub job_id: String,
+    pub edge_type: String,
+    pub src_node_id: String,
+    pub dst_node_id: String,
+    pub package_digest: String,
+    pub disposition: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcControllerHeartbeat {
+    pub instance_id: String,
+    pub cloud_target: String,
+    pub total_iterations: u64,
+    pub bound_local_crates: usize,
+    pub monitor_topology_ok: bool,
+    pub e1_candidates_seen: u64,
+    pub e2_witnesses_total: u64,
+    pub e3_bounties_total: u64,
+    pub falsified_fp_total: u64,
+    pub unproven_total: u64,
+    pub last_validation_score: f64,
+}
+
+struct PersistentSqliteWorker {
+    child: std::process::Child,
+    stdin: std::io::BufWriter<std::process::ChildStdin>,
+    stdout: std::io::BufReader<std::process::ChildStdout>,
+}
+
+const PERSISTENT_SQLITE_WORKER_PY: &str = r#"
+import json, os, sqlite3, sys
+conns = {}
+def get_conn(dbp):
+    rp = os.path.realpath(dbp)
+    c = conns.get(rp)
+    if c is None:
+        parent = os.path.dirname(rp)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        c = sqlite3.connect(rp, timeout=5.0, isolation_level=None)
+        c.execute("PRAGMA journal_mode = WAL")
+        c.execute("PRAGMA synchronous = NORMAL")
+        c.execute("PRAGMA busy_timeout = 5000")
+        c.execute("PRAGMA foreign_keys = ON")
+        c.execute("PRAGMA temp_store = MEMORY")
+        conns[rp] = c
+    return c
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        req = json.loads(line)
+        dbp = req["db_path"]
+        op = req["op"]
+        c = get_conn(dbp)
+        if op == "exec_script":
+            c.executescript(req["sql"])
+            resp = {"ok": True}
+        elif op == "exec":
+            c.execute("BEGIN IMMEDIATE")
+            try:
+                cur = c.execute(req["sql"], req.get("params", []))
+                rc = cur.rowcount
+                c.execute("COMMIT")
+            except Exception:
+                try:
+                    c.execute("ROLLBACK")
+                except Exception:
+                    pass
+                raise
+            resp = {"ok": True, "rowcount": rc}
+        elif op == "query":
+            cur = c.execute(req["sql"], req.get("params", []))
+            cols = [d[0] for d in (cur.description or [])]
+            rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+            resp = {"ok": True, "rows": rows}
+        else:
+            resp = {"ok": False, "error": f"unknown op {op}"}
+    except Exception as exc:
+        resp = {"ok": False, "error": str(exc)}
+    sys.stdout.write(json.dumps(resp) + "\n")
+    sys.stdout.flush()
+"#;
+
+fn spawn_persistent_sqlite_worker(py_bin: &str) -> Result<PersistentSqliteWorker, String> {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(py_bin)
+        .args(["-u", "-c", PERSISTENT_SQLITE_WORKER_PY])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Failed to spawn persistent SQLite WAL worker ({}): {}", py_bin, e))?;
+    let stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| "Missing stdin on SQLite WAL worker".to_string())?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Missing stdout on SQLite WAL worker".to_string())?;
+    Ok(PersistentSqliteWorker {
+        child,
+        stdin: std::io::BufWriter::new(stdin),
+        stdout: std::io::BufReader::new(stdout),
+    })
+}
+
+fn persistent_sqlite_worker_slot() -> &'static std::sync::Mutex<Option<PersistentSqliteWorker>> {
+    static WORKER: std::sync::OnceLock<std::sync::Mutex<Option<PersistentSqliteWorker>>> =
+        std::sync::OnceLock::new();
+    WORKER.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+impl StorageRouter {
+    fn sqlite_wal_rpc(&self, req: serde_json::Value) -> Result<serde_json::Value, String> {
+        use std::io::{BufRead, Write};
+        let (py_bin, _) = self.resolve_python_and_kuzu_script();
+        let line_payload = format!("{}\n", req);
+        let mut guard = persistent_sqlite_worker_slot()
+            .lock()
+            .map_err(|_| "SQLite WAL worker mutex poisoned".to_string())?;
+
+        for attempt in 0..2 {
+            if guard.is_none() {
+                *guard = Some(spawn_persistent_sqlite_worker(&py_bin)?);
+            }
+            if let Some(worker) = guard.as_mut() {
+                let write_ok = worker.stdin.write_all(line_payload.as_bytes()).is_ok()
+                    && worker.stdin.flush().is_ok();
+                if write_ok {
+                    let mut resp_line = String::new();
+                    if worker.stdout.read_line(&mut resp_line).is_ok() && !resp_line.trim().is_empty() {
+                        let parsed: serde_json::Value = serde_json::from_str(resp_line.trim())
+                            .map_err(|e| format!("Invalid SQLite WAL worker response: {}", e))?;
+                        if parsed.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
+                            return Ok(parsed);
+                        }
+                        let err = parsed
+                            .get("error")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("SQLite WAL worker error")
+                            .to_string();
+                        return Err(err);
+                    }
+                }
+                let _ = worker.child.kill();
+                let _ = worker.child.wait();
+                *guard = None;
+                if attempt == 1 {
+                    return Err("Persistent SQLite WAL worker communication failed after respawn".to_string());
+                }
+            }
+        }
+        Err("Unreachable SQLite WAL worker retry".to_string())
+    }
+
+    /// Initializes `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` (or `<effective_ipc_dir>/shadow_ipc_bus.sqlite3`)
+    /// with the canonical WAL mode + `STRICT` schema and all Gate A–D / `E1/E2/E3` / `UNPROVEN != FALSIFIED` checks.
+    pub fn init_ipc_bus_schema(&self) -> Result<PathBuf, String> {
+        let bus_path = self.effective_ipc_bus_db_path();
+        if let Some(parent) = bus_path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed creating IPC bus directory {}: {}", parent.display(), e))?;
+        }
+        self.sqlite_wal_rpc(serde_json::json!({
+            "db_path": bus_path.display().to_string(),
+            "op": "exec_script",
+            "sql": SHADOW_IPC_BUS_SCHEMA_SQL,
+        }))?;
+        Ok(bus_path)
+    }
+
+    /// Executes an immediate SQLite WAL write (`BEGIN IMMEDIATE ... COMMIT`) on `shadow_ipc_bus.sqlite3`.
+    pub fn ipc_bus_exec_immediate(&self, sql: &str, params: serde_json::Value) -> Result<u64, String> {
+        let bus_path = self.init_ipc_bus_schema()?;
+        let resp = self.sqlite_wal_rpc(serde_json::json!({
+            "db_path": bus_path.display().to_string(),
+            "op": "exec",
+            "sql": sql,
+            "params": params,
+        }))?;
+        Ok(resp.get("rowcount").and_then(|v| v.as_u64()).unwrap_or(0))
+    }
+
+    /// Executes a read-only WAL query on `shadow_ipc_bus.sqlite3`.
+    pub fn ipc_bus_query(&self, sql: &str, params: serde_json::Value) -> Result<Vec<serde_json::Value>, String> {
+        let bus_path = self.init_ipc_bus_schema()?;
+        let resp = self.sqlite_wal_rpc(serde_json::json!({
+            "db_path": bus_path.display().to_string(),
+            "op": "query",
+            "sql": sql,
+            "params": params,
+        }))?;
+        Ok(resp
+            .get("rows")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    /// Enqueues a candidate (`PENDING`, `E1`) idempotently into `ipc_validation_queue`.
+    pub fn enqueue_validation_job(&self, job: &IpcValidationJobInput) -> Result<bool, String> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let rc = self.ipc_bus_exec_immediate(
+            "INSERT OR IGNORE INTO ipc_validation_queue (
+                job_id, property_id, target_protocol, target_module, target_function,
+                package_digest, checkpoint, primary_tool, primary_family,
+                witness_families_mask, non_vacuous_verified, status,
+                patched_control_executed, patched_control, evidence_tier,
+                net_delta_usd, bayes_confidence, verifier_signoff, created_at_ms, updated_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 0, 'NOT_RUN', 'E1', ?, ?, 0, ?, ?)",
+            serde_json::json!([
+                job.job_id,
+                job.property_id,
+                job.target_protocol,
+                job.target_module,
+                job.target_function,
+                job.package_digest,
+                job.checkpoint as i64,
+                job.primary_tool,
+                job.primary_family,
+                job.witness_families_mask as i64,
+                if job.non_vacuous_verified { 1 } else { 0 },
+                if job.net_delta_usd.is_finite() { job.net_delta_usd } else { 0.0 },
+                if job.bayes_confidence.is_finite() { job.bayes_confidence } else { 0.0 },
+                now_ms,
+                now_ms
+            ]),
+        )?;
+        Ok(rc > 0)
+    }
+
+    /// Atomically claims up to `limit` `PENDING` validation jobs under `BEGIN IMMEDIATE`.
+    pub fn claim_pending_validation_jobs(
+        &self,
+        claimant: &str,
+        limit: usize,
+    ) -> Result<Vec<IpcValidationQueueRow>, String> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let lease_until = now_ms + 120_000;
+        let rows = self.ipc_bus_query(
+            "SELECT queue_id, job_id, property_id, target_protocol, target_module, target_function,
+                    package_digest, checkpoint, primary_tool, primary_family, secondary_tool,
+                    secondary_family, witness_families_mask, non_vacuous_verified, status,
+                    patched_control_executed, patched_control, evidence_tier, net_delta_usd,
+                    patched_profit_usd, bayes_confidence, verifier_signoff
+             FROM ipc_validation_queue
+             WHERE status = 'PENDING'
+             ORDER BY queue_id ASC
+             LIMIT ?",
+            serde_json::json!([limit.max(1) as i64]),
+        )?;
+        let mut claimed = Vec::new();
+        for row in rows {
+            let qid = row.get("queue_id").and_then(|v| v.as_i64()).unwrap_or(0);
+            let updated = self.ipc_bus_exec_immediate(
+                "UPDATE ipc_validation_queue
+                 SET status = 'CLAIMED', claimed_by = ?, lease_until_ms = ?, updated_at_ms = ?
+                 WHERE queue_id = ? AND status = 'PENDING'",
+                serde_json::json!([claimant, lease_until, now_ms, qid]),
+            )?;
+            if updated > 0 {
+                claimed.push(IpcValidationQueueRow {
+                    queue_id: qid,
+                    job_id: row.get("job_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    property_id: row.get("property_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    target_protocol: row.get("target_protocol").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    target_module: row.get("target_module").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    target_function: row.get("target_function").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    package_digest: row.get("package_digest").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    checkpoint: row.get("checkpoint").and_then(|v| v.as_u64()).unwrap_or(0),
+                    primary_tool: row.get("primary_tool").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    primary_family: row.get("primary_family").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    secondary_tool: row.get("secondary_tool").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    secondary_family: row.get("secondary_family").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    witness_families_mask: row.get("witness_families_mask").and_then(|v| v.as_u64()).unwrap_or(0),
+                    non_vacuous_verified: row.get("non_vacuous_verified").and_then(|v| v.as_i64()).unwrap_or(0) == 1,
+                    status: "CLAIMED".to_string(),
+                    patched_control_executed: row.get("patched_control_executed").and_then(|v| v.as_i64()).unwrap_or(0) == 1,
+                    patched_control: row.get("patched_control").and_then(|v| v.as_str()).unwrap_or("NOT_RUN").to_string(),
+                    evidence_tier: row.get("evidence_tier").and_then(|v| v.as_str()).unwrap_or("E1").to_string(),
+                    net_delta_usd: row.get("net_delta_usd").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    patched_profit_usd: row.get("patched_profit_usd").and_then(|v| v.as_f64()),
+                    bayes_confidence: row.get("bayes_confidence").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    verifier_signoff: row.get("verifier_signoff").and_then(|v| v.as_i64()).unwrap_or(0) == 1,
+                });
+            }
+        }
+        Ok(claimed)
+    }
+
+    /// Updates a validation job in `ipc_validation_queue` (enforcing all SQL `CHECK` constraints).
+    pub fn complete_validation_job(&self, outcome: &IpcValidationJobOutcome) -> Result<(), String> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        self.ipc_bus_exec_immediate(
+            "UPDATE ipc_validation_queue
+             SET secondary_tool = ?,
+                 secondary_family = ?,
+                 witness_families_mask = ?,
+                 non_vacuous_verified = ?,
+                 status = ?,
+                 patched_control_executed = ?,
+                 patched_control = ?,
+                 evidence_tier = ?,
+                 net_delta_usd = ?,
+                 patched_profit_usd = ?,
+                 bayes_confidence = ?,
+                 verifier_signoff = ?,
+                 updated_at_ms = ?
+             WHERE job_id = ?",
+            serde_json::json!([
+                outcome.secondary_tool,
+                outcome.secondary_family,
+                outcome.witness_families_mask as i64,
+                if outcome.non_vacuous_verified { 1 } else { 0 },
+                outcome.status,
+                if outcome.patched_control_executed { 1 } else { 0 },
+                outcome.patched_control,
+                outcome.evidence_tier,
+                if outcome.net_delta_usd.is_finite() { outcome.net_delta_usd } else { 0.0 },
+                outcome.patched_profit_usd.filter(|v| v.is_finite()),
+                if outcome.bayes_confidence.is_finite() { outcome.bayes_confidence } else { 0.0 },
+                if outcome.verifier_signoff { 1 } else { 0 },
+                now_ms,
+                outcome.job_id
+            ]),
+        )?;
+        Ok(())
+    }
+
+    /// Queries measured `patched_profit_usd` from `ipc_validation_queue` ONLY when `patched_control_executed = 1`.
+    pub fn get_measured_patched_control_profit(&self, job_id: &str) -> Option<f64> {
+        if job_id.trim().is_empty() || !self.effective_ipc_bus_db_path().exists() {
+            return None;
+        }
+        let rows = self
+            .ipc_bus_query(
+                "SELECT patched_control_executed, patched_control, patched_profit_usd
+                 FROM ipc_validation_queue WHERE job_id = ? LIMIT 1",
+                serde_json::json!([job_id]),
+            )
+            .ok()?;
+        let row = rows.first()?;
+        let executed = row.get("patched_control_executed").and_then(|v| v.as_i64()).unwrap_or(0) == 1;
+        if !executed {
+            return None;
+        }
+        if let Some(p) = row.get("patched_profit_usd").and_then(|v| v.as_f64()) {
+            return Some(p);
+        }
+        match row.get("patched_control").and_then(|v| v.as_str()).unwrap_or("NOT_RUN") {
+            "ZERO_LOSS_PASS" => Some(0.0),
+            _ => None,
+        }
+    }
+
+    /// Returns `true` ONLY when `@verifier` signoff (`verifier_signoff = 1`) is persisted in `ipc_validation_queue`.
+    pub fn has_verifier_signoff(&self, job_id: &str) -> bool {
+        if job_id.trim().is_empty() || !self.effective_ipc_bus_db_path().exists() {
+            return false;
+        }
+        self.ipc_bus_query(
+            "SELECT verifier_signoff FROM ipc_validation_queue WHERE job_id = ? LIMIT 1",
+            serde_json::json!([job_id]),
+        )
+        .ok()
+        .and_then(|rows| rows.first().and_then(|r| r.get("verifier_signoff").and_then(|v| v.as_i64())))
+        .unwrap_or(0)
+            == 1
+    }
+
+    /// Persists a grounded SMT witness row into `ipc_smt_witnesses`.
+    pub fn record_smt_witness(&self, rec: &IpcSmtWitnessRecord) -> Result<(), String> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        self.ipc_bus_exec_immediate(
+            "INSERT OR REPLACE INTO ipc_smt_witnesses (
+                witness_id, property_id, target_module, target_function, package_digest,
+                formula_sha256, source_sha256, bytecode_grounded, non_vacuous_state,
+                solver_family, sat_status, witness_bcs, rlimit_units, duration_ms, created_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)",
+            serde_json::json!([
+                rec.witness_id,
+                rec.property_id,
+                rec.target_module,
+                rec.target_function,
+                rec.package_digest,
+                rec.formula_sha256,
+                rec.source_sha256,
+                if rec.bytecode_grounded { 1 } else { 0 },
+                rec.non_vacuous_state,
+                rec.solver_family,
+                rec.sat_status,
+                rec.rlimit_units as i64,
+                rec.duration_ms as i64,
+                now_ms
+            ]),
+        )?;
+        Ok(())
+    }
+
+    /// Checks whether a bytecode-grounded, non-vacuous SAT witness exists in `ipc_smt_witnesses`.
+    pub fn has_grounded_smt_witness(&self, package_digest: &str, formula_sha256: &str) -> Result<bool, String> {
+        let rows = self.ipc_bus_query(
+            "SELECT 1 AS hit FROM ipc_smt_witnesses
+             WHERE package_digest = ? AND formula_sha256 = ?
+               AND bytecode_grounded = 1
+               AND non_vacuous_state = 'CONFIRMED_NON_VACUOUS'
+               AND sat_status = 'SAT'
+             LIMIT 1",
+            serde_json::json!([package_digest, formula_sha256]),
+        )?;
+        Ok(!rows.is_empty())
+    }
+
+    /// Enqueues a semantic Kùzu writeback edge (`TARGETS`/`TESTS_PROPERTY`/`SUPPORTS`/`REFUTES`/`DOCUMENTS`)
+    /// for single-writer Python consumption (`F-28`).
+    pub fn enqueue_kuzu_writeback_edge(&self, edge: &IpcKuzuWritebackEdge) -> Result<(), String> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        self.ipc_bus_exec_immediate(
+            "INSERT INTO ipc_kuzu_writeback_edges (
+                job_id, edge_type, src_node_id, dst_node_id, package_digest,
+                disposition, consumed_by_kuzu, created_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
+            serde_json::json!([
+                edge.job_id,
+                edge.edge_type,
+                edge.src_node_id,
+                edge.dst_node_id,
+                edge.package_digest,
+                edge.disposition,
+                now_ms
+            ]),
+        )?;
+        Ok(())
+    }
+
+    /// Updates `ipc_controller_heartbeat` in `shadow_ipc_bus.sqlite3` for `:9090` / `:9101` telemetry.
+    pub fn update_ipc_controller_heartbeat(&self, hb: &IpcControllerHeartbeat) -> Result<(), String> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        self.ipc_bus_exec_immediate(
+            "INSERT OR REPLACE INTO ipc_controller_heartbeat (
+                instance_id, cloud_target, total_iterations, bound_local_crates,
+                monitor_topology_ok, e1_candidates_seen, e2_witnesses_total,
+                e3_bounties_total, falsified_fp_total, unproven_total,
+                last_validation_score, updated_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            serde_json::json!([
+                hb.instance_id,
+                hb.cloud_target,
+                hb.total_iterations as i64,
+                hb.bound_local_crates as i64,
+                if hb.monitor_topology_ok { 1 } else { 0 },
+                hb.e1_candidates_seen as i64,
+                hb.e2_witnesses_total as i64,
+                hb.e3_bounties_total as i64,
+                hb.falsified_fp_total as i64,
+                hb.unproven_total as i64,
+                if hb.last_validation_score.is_finite() { hb.last_validation_score } else { 0.0 },
+                now_ms
+            ]),
+        )?;
+        Ok(())
     }
 }
 

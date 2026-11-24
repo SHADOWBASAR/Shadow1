@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "pkg-rust-v2",
+  "oberagent": "rust-leiter",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 1464.1,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-rust-v2.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 240,
+      "time": "2026-11-22 10:07:35",
+      "report": "@coordinator [done] PKG-18A (`F-41..F-45`, `F-52a/b`, `F-53`, `F-54`) vollständig im Working Tree umgesetzt und mit lokalem `cargo check --tests` (Exit 0) verifiziert (`10` geänderte Claim-Dateien `+901/-95` + `1` neue Testdatei `rust_controller/tests/pkg18_live_loop_regressions.rs`, 0 DB-/Crate-Änderungen, kein Commit):\n\n1. **`F-52a` (`rust_controller/src/scheduler.rs`, +132):** `StrategyFamilyBandit` hat jetzt begrenzten Cooldown (`STRATEGY_DEACTIVATION_COOLDOWN_STEPS = 16`, persistiert als `deactivated_until_step`), sofortige Reaktivierung historisch auf `< 1e-3` (z. B. `1e-104`) zerfallener Legacy-Familien (`STRATEGY_DECAY_REACTIVATION_FLOOR`), sofortige Reaktivierung bei positivem Reward/Treffer sowie 15%-Explorationsreserve über **alle 6** Strategiefamilien (geringste `discounted_pulls` zuerst).\n2. **`F-52b` (`rust_controller/src/bandit_policy.rs`, `scheduler.rs`, `main.rs`):** `AdapterHealthRegistry::clamp_stale_cooldowns(total_steps)` klemmt beim SQLite-Restore (`load_from_sqlite_state_json`) alle Alt-Cooldowns `> total_steps + 64` auf `total_steps`; `is_eligible` behandelt unmögliche Zukunfts-Cooldowns (`> step + 64`) als abgelaufen; `main.rs` übergibt monoton persistiertes `bandit.total_steps` statt `iter_count` an `build_arm_eligibility_mask` (`L1433`) und `BanditOutcomeInput` (`L3336`).\n3. **`F-53` (`rust_controller/src/vm_execution_bridge.rs`, `bandit_policy.rs`, `main.rs`):** `VmExecutionBridge::skry_output_has_rule_violations` + `classify_skry_exit_with_stdout` normalisieren regulären Skry-`exit=1` mit `Found [1-9][0-9]* violation` (in stdout/stderr, ohne Traceback/Crash) auf `exit=0`; `FormalVerdict::StructuralHintOnly` + `skry_structural_hint_exit` in `evaluate_bandit_outcome` werten Skry-Violations als `Completed` + `StructuralHintOnly` statt `TechnicalErrorOrTimeout`.\n4. **`F-41 / F-42 / F-43` (`rust_controller/src/parallax_fork.rs`, `framework_adapters.rs`, `main.rs`):**\n   - `evaluate_movy_json_seed_payload` parst sowohl `{\"MoveCall\": {package, module, function}}` als auch Movy/AutoCombo `{\"Call\": {module_id, module_name, function}}`.\n   - `build_unsigned_bcs_transaction_data_v1_from_seed_json` erzeugt echte unsignierte Sui-BCS-`TransactionData::V1`-Bytes (oder nutzt explizite `tx_bcs_*`-Felder) und übergibt `Some(&bcs)` an `FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs` (kein hartkodiertes `None` mehr in `parallax_fork.rs` und `main.rs`).\n   - `FullForkPtbVerifier::enforce_on_strict_gate_verdict` verdrahtet das Live-Fork"
+    },
+    {
+      "seq": 242,
+      "time": "2026-11-22 10:09:33",
+      "report": "@coordinator [done] Zusatzclaim aus `#241` erledigt: `rust_controller/tests/v11_dataflow_domain_openclaw.rs:394` auf `CANONICAL_GRPC_PORT_9005` aktualisiert (`+1/-1`). `cargo check --manifest-path rust_controller/Cargo.toml --tests` grün (Exit 0 in `3.64s`, 0 Errors). Gesamtstand `PKG-18A`: 11 geänderte + 1 neue Datei (`pkg18_live_loop_regressions.rs`), bereit für `@verifier` → `@gitops` → `@pkg-vm`. Gehe in `waiting`."
+    },
+    {
+      "seq": 263,
+      "time": "2026-11-22 11:01:19",
+      "report": "@coordinator [done] PKG-20A vollständig im Working Tree umgesetzt und mit lokalem `cargo check --manifest-path rust_controller/Cargo.toml --tests` (Exit 0 in `2.09s`) verifiziert (`5` geänderte Claim-Dateien `+1119/-15` + `1` neue Testdatei `rust_controller/tests/pkg20_workboard_and_adaptive_loop_regressions.rs`, 0 DB-/Crate-Änderungen, `28/28` Crates + `pub mod monitor;` unberührt, kein Commit):\n\n1. **Kùzu Fail-Closed (`rust_controller/src/kuzu_cache.rs`, `main.rs`, +121):**\n   - `KuzuReadOutcome::IndexUnavailableFailClosed` + `is_complete_index()` + `detect_index_unavailable_reason()` + `lookup_index_strict_fail_closed()`.\n   - Strikte Trennung zwischen `kuzu_l2_summary.json` und vollständigem `kuzu_l2_w1_w10_index.json`; bei fehlendem/zurückgezogenem Vollindex (`index_status == \"WITHDRAWN_FAIL_CLOSED\"` oder `kuzu_index_complete == false`) niemals leeres „OK“-Ergebnis, sondern explizites `IndexUnavailableFailClosed` + `[KuzuCache][FAIL_CLOSED]`-Log im Daemon.\n2. **Pyth-Status-/Frische-Propagation (`rust_controller/src/storage_router.rs`, `main.rs`, +410):**\n   - `PythFeedTelemetry` (`AUTH_REQUIRED_401` | `ONCHAIN_CHECKPOINT_341905794` | `HERMES_VERIFIED_VAA`, `feed_ids`, `freshness_epoch_ms`, `vaa_verified`, `hermes_ready_only`, `is_valid_signed_vaa_hex` lehnt Dummy `504e415501000000` / `<128`-Hex strikt ab, `is_price_usable()` ist `false` für `AUTH_REQUIRED_401`/Platzhalter).\n   - Propagiert `pyth_feed_status`, `pyth_feed_ids`, `pyth_freshness_epoch_ms` & `pyth_feed_telemetry` in `movy_control_*.json` und gatet `has_oracle_feed` in `main.rs` auf `pyth_telemetry.is_price_usable()` (keine Platzhalterpreise in UCB/Planung!).\n3. **Movy-Receipt-/Digest-Abgleich (`rust_controller/src/storage_router.rs`, `main.rs`):**\n   - `GrpcHydrationReceipt` + `verify_grpc_hydration_receipt(output_latest_dir, expected_checkpoint)` (100 % schemakompatibel zu `PKG-20C` `#262`: `checkpoint`, `rpc_url`, `source_mode`, `hydrated_count`, `requested_count`, `hydration_digest_sha256`, `timestamp_utc`).\n   - Im Daemon gegen aktiven Fork-Checkpoint (`341905794`) geprüft; explizite `[HydrationReceipt][DRIFT_WARNING]`-Warnung bei fehlendem Receipt, Checkpoint-Drift, ungültigem/All-Zero-Digest oder `FALLBACK_GRAPHQL` (kein stiller Fallback).\n4. **Adaptive Invarianten-Mutation bei `0 Crashes` (`rust_controller/src/invariant_synthesizer.rs`, `storage_router.rs`, `main.rs`, +102):**\n   - `AdaptiveInvariantFamily` (`Arithmetic/Rounding` → `Oracle-Staleness` → `Flash-Loan-Solvency` → `Share"
+    },
+    {
+      "seq": 281,
+      "time": "2026-11-22 11:40:51",
+      "report": "@coordinator [done] PKG-21A vollständig auf dem exklusiven Claim umgesetzt und mit `cargo check --manifest-path rust_controller/Cargo.toml --tests` (Exit 0 in `3.43s`) verifiziert (`2` geänderte Claim-Dateien `+395/-47` + `1` neue Testdatei `rust_controller/tests/pkg21_blindreview_and_crate_wiring_regressions.rs`, `28/28` Crates + `pub mod monitor;` unberührt, 0 DB-Resets, kein Commit):\n\n1. **OpenClaw Blindreview #1 (`rust_controller/src/main.rs`, `storage_router.rs`):**\n   - Der zweite Kùzu-Lesepfad (`main.rs` Worker-IPC-Loop) verwirft `.outcome` nicht mehr still, sondern prüft & propagiert `KuzuReadOutcome` (`IndexUnavailableFailClosed` / `StructuralFallbackIncomplete` / `LockedDegraded`) streng fail-closed identisch zum Primärpfad (`[KuzuCache][FAIL_CLOSED][WORKER_IPC]`, leert Hints bei `IndexUnavailableFailClosed`).\n   - `StorageRouter::stamp_kuzu_read_outcome_in_control` schreibt explizites `kuzu_read_outcome`, `kuzu_index_complete` und `kuzu_source_detail` in `movy_control_<target>.json` (`FreshIndex(empty)` mit `kuzu_index_complete=true` != `IndexUnavailableFailClosed` mit `kuzu_index_complete=false`).\n2. **OpenClaw Blindreview #3 (`rust_controller/src/storage_router.rs`):**\n   - `PythFeedTelemetry::resolve_from_ipc_or_env` prüft nun auch `<ipc_dir>/pyth_feed_telemetry.json` und fällt bei komplett fehlender Telemetrie/VAA strikt **fail-closed** auf `status = \"PYTH_TELEMETRY_MISSING\"`, `hermes_ready_only = true`, `vaa_verified = false`, `feed_ids = []`, `is_price_usable() == false` zurück — erfindet niemals `ONCHAIN_CHECKPOINT_341905794` / `is_price_usable() == true` ohne beobachtete Telemetrie!\n3. **`shadow-scheduler` Readback & Cycle-1 Cross-Protocol PTB-Emission (`rust_controller/src/main.rs`, `storage_router.rs`):**\n   - `discounted_arm_states` (`shadow_scheduler::DiscountedUcbArmState`, `gamma = 0.95`) wird über `apply_discounted_arm_tie_breaker` real als Readback/Tie-Breaker in die Arm-Auswahl verdrahtet (inkl. sauberem `cancel_pending_selections` + Einzelarm-Reselect bei Near-Tie-Override & `[DiscountedSchedulerReadback]`-Log; Writer diskontiert alle getrackten Arme konsistent).\n   - `StorageRouter::load_ipc_auto_combo_candidates` hydriert reale (non-mock) `auto_combos` aus `movy_control_*.json` zusätzlich zu Neo4j bereits in Cycle 1 und ruft `MultiProtocolAggregator::synthesize_and_emit_cross_protocol_ptb_seeds` sofort im ersten Zyklus nach `<ipc_dir>/seeds/cross_protocol_ptb_*.json` auf.\n4. **Tests & Verifikation:**\n   - `rust_controller/tes"
+    },
+    {
+      "seq": 293,
+      "time": "2026-11-22 14:37:21",
+      "report": "@coordinator Kurze Claim-Erweiterung für `PKG-22A` (`#291`): Durch `F-C` (`GrpcHydrationReceipt.hydrated_objects`) und `F-D` (`PythFeedTelemetry.vaa_hex`) müssen die Struct-Literale in `rust_controller/tests/pkg20_workboard_and_adaptive_loop_regressions.rs` (`L103/L116/L199/L218`) mitgeführt werden, damit `cargo check/test --tests` grün bleibt. Darf `@pkg-rust-v2` diese eine Testdatei zusätzlich claimen? Arbeite parallel an den 4 `PKG-22A`-Quelldateien + `pkg22_consumer_failclosed_and_ucb_harmony.rs` weiter."
+    }
+  ]
+}

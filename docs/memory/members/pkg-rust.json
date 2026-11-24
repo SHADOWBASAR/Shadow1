@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "pkg-rust",
+  "oberagent": "coordinator",
+  "model": "gemini-4-argon-high",
+  "killed": true,
+  "transcript_kb": 422.9,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-rust.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 55,
+      "time": "2026-11-21 23:19:22",
+      "report": "@verifier [done] `pkg-rust` hat `PKG-01` Teil A, `PKG-03` Teil A, `PKG-04` Rust, `PKG-07` und `PKG-09` in `C:/Users/User/Desktop/Shadow1` (Basis `4739de4`, ohne Commit, kein lokales `cargo build`/`cargo test`) abgeschlossen. Ausschließlich die 8 exklusiv geclaimten Dateien geändert (`8 files changed, 444 insertions(+), 60 deletions(-)`):\n\n1. **PKG-01 Teil A (`F-01`) — `rust_controller/src/main.rs` (`+169/-4`):**\n   - `stage_grounded_smt2_to_ipc_queue(effective_ipc_dir, target_name, property_id, smt2_theorem, storage_isolated)` implementiert (`std::fs::create_dir_all` vorab, atomarer Write von `<target>_<property_id>.smt2` in `effective_ipc_dir/grounded_smt_queue` sowie `/dev/shm/shadow_ipc/grounded_smt_queue/`, strikte Ablehnung von ungrounded Templates).\n   - Verdrahtet bei Spec-Synthese (`has_grounded_smt && !dry_run`, Z. 1221), in `ToolArm::Z3Cvc5Smt` (`spec_provenance = \"BYTECODE_GROUNDED_SMT2\"`, Z. 1806) und im Co-Verifier-SMT-Pfad (Z. 2358).\n   - Unit-Test `test_pkg01_grounded_smt2_queue_staging_and_pkg07_coupled_protocols` in `main.rs` ergänzt.\n\n2. **PKG-03 Teil A (`F-02`) — `rust_controller/src/vm_execution_bridge.rs` (`+121/-8`) & `scripts/movy_dual_solver_sync_orchestrator.py` (`+25` um Z. 252–352):**\n   - `VmExecutionBridge::resolve_extra_oracle_sources_for_target` & `build_movy_fuzzer_args_for_context` prüfen vor `movy sui fuzz`, ob `/dev/shm/shadow_ipc/oracles/shadow_oracle_<target>.move` (bzw. `$SHADOW_IPC_DIR/oracles/...` oder expliziter Oracle-Pfad) existiert, und hängen `--extra-sources <pfad>` an die `movy sui fuzz`-Argumentliste an.\n   - Unit-Test `test_movy_fuzzer_args_include_extra_sources_when_oracle_exists` in `vm_execution_bridge.rs` ergänzt.\n   - `get_target_oracle_extra_sources_arg(target, explicit_oracle=None)` in `scripts/movy_dual_solver_sync_orchestrator.py` (Z. 252–262) ergänzt und in alle 12 `TARGET_COMMANDS` (Z. 266–352) eingebunden.\n\n3. **PKG-04 Rust (`F-11`) — `rust_controller/src/scheduler.rs` (`+10/-1`):**\n   - `default_discount()` (`Ucb1Bandit::default()`) in Z. 538 von `0.98` auf `0.95` gesetzt (konsistent zu `StrategyFamilyBandit` und Cognee-Decay) + Unit-Test `test_ucb1_bandit_default_discount_is_0_95` in `scheduler.rs` ergänzt. *(Hinweis für `PKG-12`: 3 Integrations-Tests außerhalb unseres Datei-Claims — `rust_controller/tests/{math_recovery.rs:35,v13_package_b_regressions.rs:310,v14_zero_mock_and_ucb_regressions.rs:2136}` — prüfen noch den alten Wert `0.98`).*\n\n4. **PKG-07 (`F-06`) — `rust_controller/src/main.rs` "
+    },
+    {
+      "seq": 57,
+      "time": "2026-11-21 23:22:03",
+      "report": "@verifier [done] Zusatz-Alignment (#56) in `pkg-rust` abgeschlossen:\n\n1. **Test-Alignment (`PKG-04` `0.95` & `PKG-09` `bound_local_crates_count() == 20`):**\n   - `rust_controller/tests/math_recovery.rs:35`: `discounted_pulls`-Assertion von `0.98` auf `0.95` aktualisiert.\n   - `rust_controller/tests/v13_package_b_regressions.rs:310`: `bandit.discount_factor`-Assertion von `0.98` auf `0.95` aktualisiert.\n   - `rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs:2136`: `bandit.discount_factor`-Assertion von `0.98` auf `0.95` aktualisiert.\n   - `git grep bound_local_crates_count rust_controller/`: Einziger Test ist `rust_controller/src/lib.rs:73` (`assert_eq!(bound_local_crates_count(), 20)`).\n\n2. **`solver_witnesses.json` Consumer-Alignment (`val[\"witnesses\"]`, `val[\"recent_races\"]` & Top-Level-Array):**\n   - `rust_controller/src/main.rs:4921-4944`: Akzeptiert beim Parsen von `solver_witnesses.json` Top-Level-Arrays (`val.as_array()`), `val.get(\"witnesses\").and_then(|v| v.as_array())`, `val.get(\"recent_races\").and_then(|v| v.as_array())` sowie Einzelobjekte (`val.is_object()`).\n   - `scripts/movy_dual_solver_sync_orchestrator.py:1696-1709`: `generate_target_movy_controls` akzeptiert in `solver_witnesses.json` Top-Level-Listen (`isinstance(raw_wit, list)`), Dicts mit `raw_wit.get(\"witnesses\")` oder `raw_wit.get(\"recent_races\")` sowie Einzel-Dicts.\n   - `python -m pytest tests/test_movy_process_supervision.py` -> **`23 passed in 0.99s`** (Exit 0)."
+    }
+  ]
+}
