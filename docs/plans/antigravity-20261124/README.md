@@ -38,3 +38,12 @@ Originalpfad, Quell-SHA-256 und SHA-256 der importierten Fassung stehen im [Quel
 Der Desktop-Plan mit WICHTIG im Dateinamen enthält nur §1–§6 und ist älter/kürzer als der hier importierte §1–§19-Stand. Die PKG-28C-Übergabe ist bereits im Projekt unter docs/reports/PKG-28C-SCHWARM-UEBERGABE.md vorhanden. Keine Duplikat-Hauptplanung anlegen. Änderungen künftig am bestehenden Implementierungsplan führen; Antigravity-Importe bei Bedarf mit neuem Quellenhash aktualisieren.
 
 Lokale Pakettests der neuen Index-/Mathe-/Graph-Suiten: 29 passed in 12.35s (Codex, 24.11.2026). Kein Nachweis des vollständigen Azure-Rollouts, keine Änderung von E2/E3/full_loop.
+
+
+## 4. Heutige Hauptzeichnung und erweiterte Forschung
+
+Die [Original-PDF mit Hauptzeichnung](hauptplan%20zeichung.pdf) umfasst 22 Seiten: Gesamtarchitektur S. 3, Releasekette S. 5, Zwischenleiter S. 11, fünf Abteilungs-Triaden S. 17. Sie reicht bis §19 und enthält CUDA/JAX sowie die Hardwareverteilung in §18. Die 160-zeilige Desktop-Markdown-Datei enthält nur §1–§6. Uploaddatum, Dokumentkopf und tatsächlicher Abschnittsumfang sind deshalb getrennt zu beachten.
+
+Die [heutige Forschungsdatei mit zwei Teilen](Phasenverschobene%20Multi-Graphen-Kog.md) umfasst 919 Zeilen und beschreibt mehr als das Dokumentationsmodell aus PKG-28C: Multilayer-DIIM, nichtlineare/zeitversetzte Wirkungen, temporale Hypergraphen, HDC, MAGMA und T0–T3-Steuerung. Ihre Szenariozahlen sind keine Produktionsbenchmarks. Teilweise fehlen im Markdown exportierte Formeln; keine Lücken durch erfundene Gleichungen ersetzen. THF ist mehrdeutig: Hypergraph-Features im Plan gegenüber Three-Factor Hebbian Learning in der Forschung.
+
+[Implementierungsplan §31.17.11–§31.17.14](../../../implementation_plan.md#proactive-architecture-and-diagram-preservation-20261124) hält die proaktive Steuerung, Gerätezuordnung und verlustfreie Planfortschreibung ausdrücklich fest. Der Originalplan mit seinen vier Mermaid-Zeichnungen wird nicht gekürzt; neue Diagramme sind als Zielentwurf gekennzeichnet.

@@ -104,6 +104,20 @@
       "source_sha256": "8b9f9903b9d90dbf702553c2c906a66f8436b71b5342052cad7c27dd4c393d0f",
       "git_path": "docs/plans/antigravity-20261124/FORSCHUNG SHADOW MIT LEONTIEF ATLAS.md",
       "git_sha256": "936579497aa47a4c7c22da39ff83d89eb33e04ca929bfb4456dee4551493be1e"
+    },
+    {
+      "source_path": "C:\\Users\\User\\Desktop\\Phasenverschobene Multi-Graphen-Kog.md",
+      "source_sha256": "7f69ab781d28d96ee1c59fae387177c72b62161ce62e903d4b72574e1ad0df11",
+      "git_path": "docs/plans/antigravity-20261124/Phasenverschobene Multi-Graphen-Kog.md",
+      "git_sha256": "223584fe99084c79751c88f0cfaf38e060359296df71dcc66e811fca12d99fd6",
+      "transformation": "UTF-8 LF; complete source text preserved; no scientific edits"
+    },
+    {
+      "source_path": "C:\\Users\\User\\Desktop\\hauptplan zeichung.pdf",
+      "source_sha256": "0e9a08384741e9640768c14982b2ad5acd6d85c0321624d9d691d64d275bf086",
+      "git_path": "docs/plans/antigravity-20261124/hauptplan zeichung.pdf",
+      "git_sha256": "0e9a08384741e9640768c14982b2ad5acd6d85c0321624d9d691d64d275bf086",
+      "transformation": "identity; original source retained"
     }
   ],
   "local_only_references": [
@@ -118,5 +132,34 @@
     "scripts/indexing/build_worktree_ast_and_wiring_index.py",
     "scripts/ops/build_lossless_master_router.py",
     "scripts/ops/sync_swarm_and_architecture_memory.py"
-  ]
+  ],
+  "full_read_receipts": [
+    {
+      "source": "C:/Users/User/Desktop/!!!!!!!!!WICHTIG!!!!!!!!shadow1_full_architecture_master_plan.md",
+      "lines": 160,
+      "scope": "complete source read by read_full_architecture_source; 2 Mermaid diagrams, no CUDA/JAX/ArcadeDB"
+    },
+    {
+      "source": "C:/Users/User/Desktop/FORSCHUNG SHADOW MIT LEONTIEF ATLAS.md",
+      "lines": 54,
+      "scope": "complete source read by read_full_research_handoff"
+    },
+    {
+      "source": "C:/Users/User/Downloads/PKG-28C-SCHWARM-UEBERGABE.md",
+      "lines": 279,
+      "scope": "complete source read by read_full_research_handoff"
+    }
+  ],
+  "additional_review": {
+    "pdf_pages": 22,
+    "pdf_scope": "visual inspection of main architecture, release, hierarchy, triads, framework skills, numerical model and hardware sections; not an OCR full-text certification",
+    "pdf_diagram_pages": [
+      3,
+      5,
+      11,
+      17
+    ],
+    "research_scope": "architecture and compute sections sampled; source preserved complete; no claim of line-by-line full review of all 919 lines",
+    "agent_limit": "Two follow-up research tasks ended because workspace credits were exhausted; no results inferred"
+  }
 }

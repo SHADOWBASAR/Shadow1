@@ -3632,3 +3632,95 @@ Coordinator verteilt disjunkte Dateien; Implementer meldet Code/Tests/Fehler und
 - [Apache Arrow IPC](https://arrow.apache.org/docs/cpp/api/ipc.html): mögliche Allokationen unter anderem bei Kompression.
 - [SQLite WAL](https://www.sqlite.org/wal.html): gemeinsame Hostgrenze und ein Writer; kein verteilter Queueersatz.
 - [JAX Sparse](https://docs.jax.dev/en/latest/jax.experimental.sparse.html) und [Installation](https://docs.jax.dev/en/latest/installation.html): Wartungs-/Leistungswarnung und konkrete Plattformgrenzen vor Installation prüfen.
+
+
+<a id="proactive-architecture-and-diagram-preservation-20261124"></a>
+### 31.17.11 Proaktiver Atlas-/Leontief-Kreislauf und vollständige Gesamtzeichnung
+
+**Korrektur der Reichweite:** Die heutige [Forschung mit zwei Teilen](docs/plans/antigravity-20261124/Phasenverschobene%20Multi-Graphen-Kog.md) beschreibt eine weitergehende Laufzeitarchitektur als das Dokumentations-Aufwandsmodell aus PKG-28C. Leontief/DIIM und Atlas dürfen proaktiv neue Prüfprioritäten, fehlende Eigenschaften, zusammenhängende Defekt-Hypothesen und Framework-Aufträge vorschlagen. Die Wirkung entsteht durch ihre Verbindung mit Move-Semantik, Domänenwissen, Ausführung und überprüftem Erfahrungsspeicher. Die Modelle beweisen für sich keinen Defekt. Eine Beschränkung auf starre historische Triplet-Listen ist kein Zielvertrag.
+
+Die [Original-Hauptzeichnung, PDF S. 3](docs/plans/antigravity-20261124/hauptplan%20zeichung.pdf#page=3) bleibt Referenz der vorhandenen Gesamtkette. Die folgende Zeichnung ist eine **ergänzende Zielstruktur**, keine Behauptung bereits laufender Komponenten:
+
+```mermaid
+flowchart TD
+  S["Versionierte Move-Quellen, Bytecode, Checkpoints und Domänenwissen"] --> K1["Cognitiv 1: Quellenabgleich und fünf Wissensklassen"]
+  K1 --> G["Programm-, Zustands-, Wirtschafts- und Kausalkarte; AST/CFG/DFG/CPG"]
+  G --> A["Atlas: gemeinsame IDs, Properties, Versionsdiffs und offene Prüfpflichten"]
+  A --> K2["Cognitiv 2: Leontief/DIIM, zeitliche Kopplung, Unsicherheit und Prüfhypothesen"]
+  M["Sophia, Cognee-Retrieval, PUMA und Graphnosis; versionierte Erfahrungen"] --> K2
+  K2 --> P["Policy: Budget, Exploration, Wiederholungsvermeidung und Frameworkauswahl"]
+  P --> R["Rust-Controller: typisierte Aufträge, Limits, Queue und Prozessaufsicht"]
+  R --> ST["Revela, Parser, Skry, MoveScanner und Knowdit"]
+  R --> MO["Movy: passende Analyse-, Ausführungs-, Test-, Trace- und Replay-Capabilities"]
+  R --> FO["Move/Sui-Prover, verfügbare Certora-Anbindung und passende Solver"]
+  ST --> EV["Typisierte Rückgaben und unveränderte native Artefakte"]
+  MO --> EV
+  FO --> EV
+  EV --> V["Unabhängige Prüfung, Kontrollfall und gebundener lokaler Replay"]
+  V --> K3["Cognitiv 3: fachlicher Status, Ursache, Datenqualität und beobachtete Wirkung"]
+  K3 --> D["Persistenter Commit, Outbox, Provenienz und bestätigte Projektionen"]
+  D --> M
+  D --> A
+  D --> N["Nach Neustart: nachvollziehbare veränderte Auswahl oder begründete Wiederholung"]
+  N --> P
+  R -.-> T["Durchgängige Telemetrie: Host, Run, Version, Datenalter, Ressourcen, Fehler und Rückstau"]
+  D -.-> T
+```
+
+**Konkrete proaktive Aufgaben statt bloßer Scores:**
+
+| Auslöser | Atlas-/Modellarbeit | Übergabe an bestehende Module | Überprüfbarer Nutzen |
+|---|---|---|---|
+| Neuer Quellen-/Paketstand | Betroffene Funktionen, Typen, Objektbindungen und Properties bestimmen | Versionsdiff und Invariantensynthese erhalten genau diesen Ausschnitt | Veraltete Ablehnungen gezielt invalidieren; unveränderte Fälle bleiben erhalten |
+| Fehlende Property oder unvollständiger Wissenspfad | Domänenregel und tatsächliche Code-/Zustandsrelation verbinden | Typisierter Propertykandidat mit Annahmen, Herkunft und Validierungsbedarf | Übersetzbare, nicht-vakuose Prüfung statt bloßem Textvorschlag |
+| Relevante schichtübergreifende Abhängigkeit | Modellierte direkte/indirekte Sensitivität und Unsicherheit ermitteln | Planner erhält begrenztes Prioritäts-/Budgetsignal | Auswahlgrund und Gegenvergleich zur Baseline protokollieren |
+| Zeitversetzte Anomalie | Ereigniszeit, Versionszeit, Lag und Datenlücke auseinanderhalten | Passenden historischen Prüfstand und Referenzfall auswählen | Kein Join inkompatibler Zustände; Replay und Modellvorhersage getrennt |
+| Stagnation oder viele technische Abbrüche | Wiederholung, Toolfehler, ungültige Eingabe und wirkliche Gegenbeispiele trennen | Harness-/Input-Reparatur oder alternatives Framework, innerhalb bestehender Claims | Fehlerquote sinkt, ohne technische Ausfälle als negative Fachlabels zu lernen |
+| Verzögert eintreffendes Prüfergebnis | Ergebnis an ursprünglichen Auftrag/Policy/Property binden | Deduplizierte Erfahrung und nächster Reload | Keine doppelte Belohnung oder falsche Zuweisung an eine inzwischen andere Mission |
+
+Der Modellpfad darf daher mehr leisten als Ranking, benötigt aber für jeden ausgegebenen Auftrag eine ausführbare Schnittstelle. Ein Eigenvektor allein erzeugt keine korrekte Move-Invariante; Semantik-/Propertygenerator, Compiler, Kontrollfälle und native Tools bilden die notwendige Umsetzung. Differenzierbare Sensitivität darf nicht mit Differenzierbarkeit einer diskreten Programmaussage verwechselt werden.
+
+### 31.17.12 Phasen, Graph-Erweiterungen und Compute konkret abgrenzen
+
+Die vier kognitiven Phasen und die technischen Zeitskalen sind **verschiedene Achsen**. `Cognitiv 1 -> Cognitiv 2 -> Exec -> Cognitiv 3` beschreibt die fachliche Schleife. `T0..T3` beschreibt, wie häufig Komponenten rechnen. Kein späterer Plan darf diese Begriffe stillschweigend ineinander umbenennen.
+
+| Zeitskala | Aufgaben | Datenaustausch und Schutz |
+|---|---|---|
+| T0 Ausführung | Bereits vorbereitete Aufträge und aktuelle freigegebene Parameter verwenden | Kein synchrones LLM, großer Graphscan oder Modelltraining pro Ausführung; begrenzter lokaler Cache |
+| T1 Analyse | Statische Fakten, Traces, Deduplikation, geeignete Solver-/Proveraufträge | Begrenzte Queues, tatsächliche Toolrückgaben und per Job messbare Fehler |
+| T2 Planung/Modelle | Atlasdiffs, Sparse-Leontief/DIIM, Hypothesen und Frameworkportfolio | Unveränderliche Parametergeneration; Aktualisierung atomar; bestehender Lauf bleibt revisionsgebunden |
+| T3 Konsolidierung | Episoden, zeitlich getrennte Kalibrierung, Retrieval und Erfahrungsverdichtung | Rohbelege erhalten; Ableitung widerrufbar; Writerzuständigkeit und Restore nachgewiesen |
+
+**Graphen:** AST/CFG/DFG/CPG werden nicht durch ArcadeDB oder HDC ersetzt. Temporale Hyperkanten speichern Gruppen mit Rollen, Ordnung und Gültigkeit, die bei bloßer Paarprojektion verloren gehen können; als Hyperkanten-Entitäten lassen sie sich auch in einem Propertygraph modellieren. MAGMA-artige Temporal-/Causal-/Semantic-/Entity-Ansichten sind logische Kantenräume und erzwingen nicht vier physische Datenbanken. HDC/FHRR dient kompakter Ähnlichkeit, Neuheit oder Retrieval; Original-IDs, genaue Beziehungen und überprüfte Negativfälle bleiben erhalten. Approximate Filter benötigen gemessenen Recall, OOD-/Unsicherheitsstatus und eine Route zur exakten Prüfung. Kein unsicherer Treffer darf als dauerhaft sicherer Pfad aussortiert werden.
+
+**Leontief-Erweiterung:** Lineares gedämpftes Abhängigkeitsmodell, nichtlinear gekapptes DIIM, zeitlicher Lag und Clearingmodell erhalten getrennte Modell-IDs. Koeffizienten, Einheiten und Beobachtungsdaten werden nicht zwischen Dokumentationsstunden, Poolreserven, Wahrscheinlichkeiten und Schadensgrößen vermischt. Die Forschungsdatei kennzeichnet mehrere Rechnungen selbst als stilisierte Simulation oder analytische Kostenprojektion. Daraus folgen weder 109,9x Systembeschleunigung noch eine universell bessere Policy. Fehler-/Residuen-, Kapazitäts- und Konvergenzprüfung bleibt pro Modell notwendig.
+
+**Begriffskollision THF:** Der heutige Plan nennt Temporal/Topological Hypergraph Features; der zweite Forschungsteil meint Three-Factor Hebbian Learning mit Eligibility Traces. Dafür getrennte IDs, Datenfelder, Tests und Quellen führen. Kein Agent darf die gleiche Abkürzung als fertige gemeinsame Implementierung behandeln. Transfer-Entropie liefert gerichtete prädiktive Information und Hypothesen, keinen automatischen kausalen Beweis.
+
+**Compute:** JAX/jaxlib, CPU-CSR, CUDA/cuSPARSE und gegebenenfalls PyTorch/PyG sind austauschbare Rechenbackends für definierte Teilaufgaben, keine gemeinsame Pflichtinstallation. JIT/Transfer/Batchgröße, FP64-Konfiguration, Geräteunterstützung und Gesamtzeit messen. Blackwell-/CUDA-13-Paperergebnisse sind kein Nachweis für GTX 1060 oder Jetson. Fehlende GPU auf einer Heavy-VM lässt sich nicht durch Installieren von CUDA ersetzen. Research-Begriffe ohne geprüften Code/Endpoint werden als Vorschlag geführt.
+
+### 31.17.13 Eine Heavy-VM, Jetson, lokaler PC und Cloud als Rollenvertrag
+
+Aktueller Nutzerwunsch: eine primäre Heavy-VM plus nutzbare Jetson-/PC-Rollen und unterstützende Cloud-Dienste. Der jüngste Boardauftrag #417 untersuchte dagegen zwei Knoten ohne Jetson. Dies ist im nächsten Coordinator-Dispatch explizit abzugleichen. Der Kernbetrieb darf verfügbare Edge-Beschleunigung nutzen und muss bei Ausfall anhand benannter Ersatzrollen weiterarbeiten können; keine unbemerkten zweiten Gedächtnis-Writer.
+
+| Rolle | Geeigneter Umfang | Keine implizite Zusage |
+|---|---|---|
+| Eine Heavy-VM, bevorzugtes Ziel explizit konfigurieren | Native Frameworks, Controller, Python, maßgebliche persistente Graph-/Episodenbestände, Telemetrie | Noch keine vollständige Azure-Abnahme aus einem lokalen Unit-Test ableiten |
+| Jetson Orin Nano | Gebündelte Voranalyse, kompatible Vektor-/HDC-Experimente, historische lokale Wissensquellen und Edge-Überwachung | Kein ungemessener FP64-/Tensor-Core-Speedup, kein zweiter autoritativer Episodenbestand |
+| Lokaler PC/Windows/Ubuntu | IDE/MCP/Swarm, Abfragen, bestehender Neo4j-Spiegel, begrenzte statische Jobs | Keine ungeprüften neuen GPU-Abhängigkeiten und keine Überlastung durch parallele Gesamtbuilds |
+| BigQuery/Cloudspeicher | Historie, Aggregation, Datenanalyse, Sicherungen, nachgewiesene Import-/Exportjobs | Cloudverfügbarkeit allein beweist weder Datenfrische noch aktuellen Consumer |
+| Foundry/Vertex/Gemini und Wissensindizes | Bedarfsgesteuerte Recherche, Code-/Spec-Vorschläge und revisionsgebundene Wissenssuche | Modellzugang bestätigt keinen Toollauf; LLM darf Evidenzstatus nicht setzen |
+| DevOps/GitHub/Codespaces | Gepinnte Entwicklung, Linux-CI, Tests, Artefakte und Wiki-Projektionen | Kein Ersatz der tatsächlichen Framework-/Speicher-/Restore-Abnahme auf dem Zielhost |
+
+Die Schwarm-UI ist eine Sicht auf Arbeit, nicht der alleinige Projektzustand. Mitglied, Sitzung, Auftrag, Test und Deployment sind getrennte Einheiten. Gegenwärtige Mitgliedszahlen dynamisch abfragen; historische 60/64/78 nicht in globale Regeln einbetonieren. Hauptagenten lesen Index, Entscheidung und aktuelle Claims, Spezialisten gezielt die benötigten Capability-/Quellabschnitte.
+
+### 31.17.14 Vollständigkeitsvertrag gegen gekürzte Planfassungen
+
+1. **Original erhalten:** Die [heutige 22-seitige PDF](docs/plans/antigravity-20261124/hauptplan%20zeichung.pdf) und die [Markdown-Fassung §1–§19](docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md) bleiben als gehashte Quellen erhalten. Die Desktop-Fassung §1–§6 und neu hochgeladene alte Media-Dateien dürfen nicht als vollständiger aktueller Ersatz verwendet werden.
+2. **Diagrammregister:** Gesamtarchitektur S. 3 / Mermaid Z. 59; Releasekette S. 5 / Z. 119; Zwischenleiter S. 11 / Z. 246; fünf Triaden S. 17 / Z. 365. Neue Kurzfassungen verlinken diese Ansichten. Ein Diagrammverlust oder eine entfernte Rolle erfordert eine dokumentierte Nachfolgeentscheidung.
+3. **Fortschreibung:** Bestehende Abschnitte ergänzen oder ausdrücklich ersetzen, Parent-/Quellhash, Grund und betroffene Capability-IDs benennen. Keine Kürzung als stillschweigende Freigabe einer schwächeren Architektur behandeln. Ein Kurzbrief ersetzt nie die vollständige Vertragsquelle.
+4. **Capabilityregister:** Pro tatsächlich benötigter Movy-/Frameworkfähigkeit erfasst der bestehende Index Quellpfad/Symbol, Sichtbarkeit, Compilerfeature, CLI/Bibliothekszugang, Input-/Outputschema, Caller, Writer/Reader, Fehlerstatus, Artefakt und Abnahmetest. Interne Hilfsfunktion, public Funktion und CLI-Endpunkt werden getrennt gezählt. Rund 600 Symbole bedeuten nicht 600 notwendige neue Dienste.
+5. **Änderungsfolgen:** Jeder Adapter-/Backendwechsel prüft die Consumers, genutzten ID-/U256-/Zeittypen, Ressourcen und Restore. Native Ausgabeformate bleiben zugänglich, bis der direkte Ersatz dieselbe Bedeutung nachweislich transportiert. Reine No-JSON-Vorgabe ersetzt diese Semantik nicht.
+6. **Ergebnis:** Paket-Owner meldet implementiert/getestet/auf Zielhost ausgeführt jeweils getrennt. Hauptagent aktualisiert den vorhandenen Status erst nach unabhängiger Prüfung. Kein weiteres privates Hauptdokument; Quelle -> Planabschnitt -> Claim -> Code -> Test -> Lauf -> Artefakt bleibt direkt verfolgbar.
+
+Primärquellen zur zusätzlichen Gegenprüfung: [Kùzu-Repository, archiviert](https://github.com/kuzudb/kuzu), [LadybugDB](https://github.com/LadybugDB/ladybug), [MAGMA](https://arxiv.org/abs/2601.03236), [ConformalHDC](https://arxiv.org/abs/2602.21446). Deren Eigenschaften/Forschungsergebnisse sind kein Benchmark auf dem SHADOW-Bestand. ArcadeDBs PostgreSQL-Plugin spricht einen Teil des Wire-Protokolls und die eigene SQL-Semantik; Treiberkompatibilität ist keine vollständige PostgreSQL-Kompatibilität.

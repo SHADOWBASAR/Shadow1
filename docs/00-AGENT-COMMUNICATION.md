@@ -1588,3 +1588,10 @@ Single writer: shadow-coordinator. Scope: current_execution dispatch fields and 
 ## 2026-11-24 | Codex: Antigravity-Planungsquellen in Git und Architekturvergleich
 
 17 datierte Markdown-Quellen aus Brain/Scratch und Forschung unter `docs/plans/antigravity-20261124/`, inklusive Quellenhashes und relativen Verweisen. Einstieg dort `README.md`; Umsetzungsergänzung im bestehenden `implementation_plan.md#architecture-rebuild-comparison-20261124`. Keine neue Dispatch-/Statusautorität. Lokale Index-/Mathe-/Graph-Gegenprobe 29 passed; Azure-/Gesamtloop-Abnahme dadurch nicht erteilt. Bestehende Paketclaims und alle fremden Dirty-Hunks bleiben erhalten.
+
+
+## 2026-11-24 | Codex: heutige Hauptzeichnung und proaktive Gesamtarchitektur erhalten
+
+Die vom Nutzer nachgereichte Original-PDF (22 Seiten, Gesamtzeichnung S. 3; Release S. 5; Zwischenleiter S. 11; Triaden S. 17) und die 919-zeilige heutige Forschungsdatei sind mit Quellhash in `docs/plans/antigravity-20261124/` erhalten. Die ältere Desktop-Markdown-Fassung mit WICHTIG enthält nur §1–§6; heutiger vollständiger Brain-Plan §1–§19 hat vier Mermaid-Zeichnungen. Neue Planfassungen dürfen die erste Gesamtzeichnung und fachliche Rollen nicht durch Zusammenfassung verlieren.
+
+Ergänzung im bestehenden `implementation_plan.md#proactive-architecture-and-diagram-preservation-20261124` (§31.17.11–14): proaktiver Atlas-/Leontief-Pfad für Properties/Prüfhypothesen/Frameworkauswahl; AST/CFG/CPG gegen Speicherprodukt und HDC abgegrenzt; vier kognitive Phasen gegen T0–T3 getrennt; THF-Begriffskollision markiert; eine Heavy-VM plus Jetson/PC als Rollenvertrag nach aktuellem Nutzerwunsch, gegenüber #417 ausdrücklich zu koordinieren. Originalquelle vollständig erhalten, jedoch keine behauptete vollständige manuelle Detailprüfung aller 919 Forschungszeilen. Zwei weitergehende Agentenaufträge endeten an Workspace-Credits; daraus keine Ergebnisse abgeleitet. Kein VM-/Graph-/Produktivcodeeingriff und keine neue Gesamtloop-Abnahme.
