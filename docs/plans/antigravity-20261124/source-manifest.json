@@ -1350,5 +1350,28 @@
         "fallback": "unbestätigt"
       }
     ]
+  },
+  "edge_compute_extension_20261124": {
+    "date": "2026-11-24",
+    "status": "primary_source_research_and_planning_only",
+    "plan_anchor": "implementation_plan.md#edge-compute-thf-jax-jetnemotron-quamba-20261124",
+    "candidates": [
+      "Three-Factor Hebbian / eligibility traces",
+      "JAX CPU/GPU",
+      "CSR/SciPy/cuSPARSE",
+      "Jet-Nemotron/JetBlock",
+      "Mamba/Quamba",
+      "TensorRT Edge-LLM"
+    ],
+    "runtime_verified": false,
+    "architecture": "central authoritative facts and immutable bytecode; asynchronous numerical and inference consumers; incremental package-digest index",
+    "comparison_variants": 4,
+    "sources": [
+      "https://arxiv.org/abs/1801.05219",
+      "https://github.com/NVlabs/Jet-Nemotron",
+      "https://github.com/enyac-group/Quamba",
+      "https://docs.jax.dev/en/latest/gpu_memory_allocation.html",
+      "https://github.com/NVIDIA/TensorRT-Edge-LLM/blob/main/docs/source/user_guide/getting_started/support-matrix.md"
+    ]
   }
 }
