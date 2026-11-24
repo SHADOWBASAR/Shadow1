@@ -52,3 +52,8 @@ Die [heutige Forschungsdatei mit zwei Teilen](Phasenverschobene%20Multi-Graphen-
 ## 5. Zentrale Graph-/Agentenschicht und vollständiger Quellenvergleich
 
 [Implementierungsplan §31.17.15–16](../../../implementation_plan.md#central-knowledge-and-development-plane-20261124) ergänzt zentrale Speicherzuständigkeit, Neo4j und weitere Vergleichsoptionen, gemeinsame Code-/Datenflussabfragen, automatische Indexpflege und getrennte Entwicklungs-/Betriebsumgebungen. Der vollständige Textvergleich der vier Nutzerquellen samt Hash-/Usage-Nachweisen und der lesende Azure-Readback stehen im [bestehenden Manifest](source-manifest.json) unter `complete_source_comparison_20261124` und `cloud_readback_20261124`. Kein zusätzlicher aktueller Dispatch.
+
+
+## 6. OpenClaw/Astra-Modellmatrix und Integrationsvergleich
+
+[18 Modell-/Frameworkgruppen mit Hardware, Reife, Priorität und Abnahme](../../../implementation_plan.md#astra-model-framework-matrix-20261124), zweimaliger Astra-Planungspass und zwei tatsächliche Fachagenten. Vollständige I/O-Zeilen, Quellen, Rechenprüfung und Usage im bestehenden Manifest unter `model_framework_study_20261124`; neue Quellen: [Perplexity-Analyse](Perplexite%20letzte%20analyse%20geminifor.md), [Mathematik-/SMT-Monographie](DISSERTATION_MATH_MODELS_AND_SMT_RACING_BIBLE%20-%20Kopie.md). Planung ist keine Produktionsaktivierung.
