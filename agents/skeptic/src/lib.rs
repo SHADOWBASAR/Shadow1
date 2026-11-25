@@ -6,6 +6,8 @@ pub struct SkepticAdjudication {
     pub candidate_id: String,
     pub passed_5_stage_gate: bool,
     pub passed_7_release_rules: bool,
+    #[serde(default)]
+    pub passed_e2_technical_gate: bool,
     pub bounty_gate_score: f64,
     pub rejection_reasons: Vec<String>,
 }
@@ -103,6 +105,14 @@ impl SkepticAgent {
             rejection_reasons.push("ADMIN_PAUSE_CAP_FP: finding relies on unconstrained admin capability".into());
         }
 
+        // E2 technical invariant gate: passes for real 2-witness non-mock findings across all
+        // smart contracts, oracles, multi-protocol assets, and shared objects WITHOUT requiring >$100 extraction.
+        let non_monetary_rejections = rejection_reasons
+            .iter()
+            .filter(|r| !r.starts_with("GATE_C_FAIL:"))
+            .count();
+        let passed_e2_technical = non_monetary_rejections == 0 && ev.net_extraction_usd.is_finite() && ev.net_extraction_usd >= 0.0;
+
         let passed_5_stage = rejection_reasons.is_empty();
         let passed_7_release = passed_5_stage;
 
@@ -110,6 +120,7 @@ impl SkepticAgent {
             candidate_id: candidate_id.to_string(),
             passed_5_stage_gate: passed_5_stage,
             passed_7_release_rules: passed_7_release,
+            passed_e2_technical_gate: passed_e2_technical,
             bounty_gate_score: posterior,
             rejection_reasons,
         }
@@ -119,6 +130,33 @@ impl SkepticAgent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_e2_technical_finding_passes_without_100_usd_gate_and_nan_fails_closed() {
+        let skeptic = SkepticAgent::new();
+        let tech_ev = CandidateEvidence {
+            tool_family_1: "sui_prover_smt".into(),
+            confidence_1: 0.97,
+            tool_family_2: "skry_datalog".into(),
+            confidence_2: 0.96,
+            net_extraction_usd: 0.0,
+            is_loop_free: true,
+            admin_cap_bypassed: false,
+            simulated_or_mock: false,
+        };
+        let adj = skeptic.adjudicate("CAND-TECH-E2", &tech_ev);
+        assert!(adj.passed_e2_technical_gate);
+        assert!(!adj.passed_5_stage_gate);
+
+        let nan_ev = CandidateEvidence {
+            confidence_1: f64::NAN,
+            net_extraction_usd: f64::NAN,
+            ..tech_ev
+        };
+        let adj_nan = skeptic.adjudicate("CAND-NAN", &nan_ev);
+        assert!(!adj_nan.passed_e2_technical_gate);
+        assert!(!adj_nan.passed_5_stage_gate);
+    }
 
     #[test]
     fn test_adjudication_success_passes_all_gates() {

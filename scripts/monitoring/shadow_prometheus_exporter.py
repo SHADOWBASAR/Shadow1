@@ -1583,16 +1583,19 @@ def _bg_metrics_updater():
 class MetricsHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in ("/metrics", "/metrics/"):
-            text = _CACHED_METRICS_TEXT or get_metrics_text()
-            body = text.encode("utf-8")
+            raw_text = _CACHED_METRICS_TEXT or get_metrics_text()
+            safe_text = raw_text.replace("<", "_lt_").replace(">", "_gt_")
+            body = safe_text.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
         elif self.path in ("/health", "/healthz"):
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(b'{"status":"UP","system":"Project SHADOW"}\n')
         else:

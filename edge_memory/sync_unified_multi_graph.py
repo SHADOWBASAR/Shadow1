@@ -2410,7 +2410,537 @@ def sync_all_stores(
             "status": f"OFFLINE_OR_UNAVAILABLE: {last_neo4j_err}",
         }
 
+    report["arcadedb"] = sync_arcadedb_store(
+        memory_dir=memory_dir,
+        dg_nodes=dg_nodes_174,
+        dg_edges=dg_edges_99,
+        patterns=patterns_75,
+        missions=missions_796,
+    )
+    report["ladybugdb"] = sync_ladybug_store(
+        memory_dir=memory_dir,
+        dg_nodes=dg_nodes_174,
+        dg_edges=dg_edges_99,
+        patterns=patterns_75,
+    )
+    report["leontief_closed_loop"] = recompute_leontief_priors_from_graph(
+        memory_dir=memory_dir,
+        dg_nodes=dg_nodes_174,
+        dg_edges=dg_edges_99,
+    )
+
     return report
+
+
+def _load_arcadedb_http_auth() -> Tuple[str, str, Optional[str]]:
+    """Resolve ArcadeDB HTTP URL & credentials from env or local env-file without logging secrets."""
+    url = os.environ.get("ARCADEDB_HTTP_URL", "http://127.0.0.1:2480").rstrip("/")
+    user = os.environ.get("ARCADEDB_USER", "root")
+    pwd = os.environ.get("ARCADEDB_PASSWORD")
+    env_file = Path(os.environ.get("SHADOW_ARCADEDB_ENV_FILE", "/srv/shadow/prod/arcadedb/arcadedb.env"))
+    if not pwd and env_file.is_file():
+        try:
+            for raw in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+                line = raw.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                v_clean = v.strip().strip('"').strip("'")
+                if "ROOT_PASSWORD" in k or k in ("ARCADEDB_PASSWORD", "JAVA_OPTS"):
+                    if "rootPassword=" in v_clean:
+                        pwd = v_clean.split("rootPassword=", 1)[1].split()[0].strip('"').strip("'")
+                    elif k != "JAVA_OPTS":
+                        pwd = v_clean
+        except OSError:
+            pass
+    return url, user, pwd
+
+
+def sync_arcadedb_store(
+    memory_dir: Path,
+    dg_nodes: List[Dict[str, Any]],
+    dg_edges: List[Dict[str, Any]],
+    patterns: List[Dict[str, Any]],
+    missions: List[Dict[str, Any]],
+    db_name: str = "shadow_l3_graph",
+) -> Dict[str, Any]:
+    """Synchronize canonical Dual-Graph, Domain Patterns & Findings into ArcadeDB (HTTP :2480 or Embedded)."""
+    import base64
+    import urllib.error
+    import urllib.request
+
+    url, user, pwd = _load_arcadedb_http_auth()
+    if pwd:
+        auth_b64 = base64.b64encode(f"{user}:{pwd}".encode("utf-8")).decode("ascii")
+        headers = {"Authorization": f"Basic {auth_b64}", "Content-Type": "application/json"}
+
+        def _req(method: str, path: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+            data = json.dumps(payload).encode("utf-8") if payload is not None else None
+            r = urllib.request.Request(f"{url}{path}", data=data, headers=headers, method=method)
+            with urllib.request.urlopen(r, timeout=8) as resp:
+                body = resp.read().decode("utf-8", errors="replace")
+                return json.loads(body) if body.strip() else {}
+
+        try:
+            exists_res = _req("GET", f"/api/v1/exists/{db_name}")
+            if not exists_res.get("result", False):
+                _req("POST", "/api/v1/server", {"command": f"create database {db_name}"})
+
+            schema_cmds = [
+                "CREATE VERTEX TYPE DualGraphNode IF NOT EXISTS",
+                "CREATE VERTEX TYPE DomainPatternNode IF NOT EXISTS",
+                "CREATE VERTEX TYPE DefectClassNode IF NOT EXISTS",
+                "CREATE VERTEX TYPE MissionTripletNode IF NOT EXISTS",
+                "CREATE VERTEX TYPE VerifiedFindingNode IF NOT EXISTS",
+                "CREATE EDGE TYPE DualGraphEdge IF NOT EXISTS",
+            ]
+            for sc in schema_cmds:
+                _req("POST", f"/api/v1/command/{db_name}", {"language": "sql", "command": sc})
+
+            for row in dg_nodes:
+                _req(
+                    "POST",
+                    f"/api/v1/command/{db_name}",
+                    {
+                        "language": "sql",
+                        "command": (
+                            "UPDATE DualGraphNode SET node_id = :nid, graph_plane = :gp, "
+                            "node_label = :nl, protocol_name = :pn, channel = :ch, title = :ti "
+                            "UPSERT WHERE node_id = :nid"
+                        ),
+                        "params": {
+                            "nid": str(row.get("node_id", "")),
+                            "gp": str(row.get("graph_plane", "")),
+                            "nl": str(row.get("node_label", "")),
+                            "pn": str(row.get("protocol_name", "")),
+                            "ch": str(row.get("channel", "")),
+                            "ti": str(row.get("title", ""))[:240],
+                        },
+                    },
+                )
+            for c in DEFECT_CLASSES_30:
+                _req(
+                    "POST",
+                    f"/api/v1/command/{db_name}",
+                    {
+                        "language": "sql",
+                        "command": (
+                            "UPDATE DefectClassNode SET class_id = :cid, name = :nm, "
+                            "primary_channel = :pch, causal_role = :cr UPSERT WHERE class_id = :cid"
+                        ),
+                        "params": {
+                            "cid": c.class_id,
+                            "nm": c.name,
+                            "pch": c.primary_channel,
+                            "cr": c.causal_role,
+                        },
+                    },
+                )
+            for pat in patterns[:94]:
+                pid = str(pat.get("pattern_id", ""))
+                if pid:
+                    _req(
+                        "POST",
+                        f"/api/v1/command/{db_name}",
+                        {
+                            "language": "sql",
+                            "command": (
+                                "UPDATE DomainPatternNode SET pattern_id = :pid, title = :ti, "
+                                "category = :cat UPSERT WHERE pattern_id = :pid"
+                            ),
+                            "params": {
+                                "pid": pid,
+                                "ti": str(pat.get("title", pat.get("name", "")))[:240],
+                                "cat": str(pat.get("category", pat.get("defect_class", ""))),
+                            },
+                        },
+                    )
+            for m in missions[:120]:
+                mid = str(m.get("mission_id", m.get("id", "")))
+                if mid:
+                    _req(
+                        "POST",
+                        f"/api/v1/command/{db_name}",
+                        {
+                            "language": "sql",
+                            "command": (
+                                "UPDATE MissionTripletNode SET mission_id = :mid, triplet = :tr, "
+                                "u256_bound_str = :ub UPSERT WHERE mission_id = :mid"
+                            ),
+                            "params": {
+                                "mid": mid,
+                                "tr": str(m.get("triplet", "")),
+                                "ub": str((1 << 256) - 1),
+                            },
+                        },
+                    )
+
+            counts = {}
+            for key, tbl in [
+                ("dual_graph_nodes", "DualGraphNode"),
+                ("defect_classes", "DefectClassNode"),
+                ("domain_patterns", "DomainPatternNode"),
+                ("missions_sampled", "MissionTripletNode"),
+                ("verified_findings", "VerifiedFindingNode"),
+            ]:
+                q_res = _req(
+                    "POST",
+                    f"/api/v1/query/{db_name}",
+                    {"language": "sql", "command": f"SELECT count(*) AS c FROM {tbl}"},
+                )
+                rows_out = q_res.get("result") or []
+                counts[key] = int(rows_out[0].get("c", 0)) if rows_out else 0
+
+            return {
+                "mode": "http_server",
+                "endpoint": url,
+                "database": db_name,
+                "status": "ONLINE_HTTP_SYNCED",
+                "u256_string_safe": True,
+                "counts": counts,
+            }
+        except Exception as http_exc:
+            http_err = str(http_exc)
+    else:
+        http_err = "no_http_credentials_configured"
+
+    # Embedded Python arcadedb fallback
+    try:
+        import arcadedb  # type: ignore
+
+        emb_path = memory_dir / "arcadedb_l3_embedded"
+        if emb_path.exists():
+            shutil.rmtree(emb_path)
+        with arcadedb.create_database(str(emb_path)) as db:
+            db.command("sql", "CREATE VERTEX TYPE DualGraphNode")
+            db.command("sql", "CREATE VERTEX TYPE DefectClassNode")
+            db.command("sql", "CREATE VERTEX TYPE DomainPatternNode")
+            db.command("sql", "CREATE EDGE TYPE DualGraphEdge")
+            with db.transaction():
+                for row in dg_nodes:
+                    db.command(
+                        "sql",
+                        "CREATE VERTEX DualGraphNode SET node_id = ?, protocol_name = ?, channel = ?",
+                        str(row.get("node_id", "")),
+                        str(row.get("protocol_name", "")),
+                        str(row.get("channel", "")),
+                    )
+                for c in DEFECT_CLASSES_30:
+                    db.command(
+                        "sql",
+                        "CREATE VERTEX DefectClassNode SET class_id = ?, primary_channel = ?, causal_role = ?",
+                        c.class_id,
+                        c.primary_channel,
+                        c.causal_role,
+                    )
+                for pat in patterns[:94]:
+                    db.command(
+                        "sql",
+                        "CREATE VERTEX DomainPatternNode SET pattern_id = ?, title = ?",
+                        str(pat.get("pattern_id", "")),
+                        str(pat.get("title", pat.get("name", "")))[:200],
+                    )
+        with arcadedb.open_database(str(emb_path)) as db:
+            dg_cnt = sum(1 for _ in db.query("cypher", "MATCH (n:DualGraphNode) RETURN n.node_id AS id"))
+            dc_cnt = sum(1 for _ in db.query("cypher", "MATCH (n:DefectClassNode) RETURN n.class_id AS id"))
+            dp_cnt = sum(1 for _ in db.query("cypher", "MATCH (n:DomainPatternNode) RETURN n.pattern_id AS id"))
+        return {
+            "mode": "embedded_python",
+            "path": str(emb_path),
+            "status": "EMBEDDED_SYNCED",
+            "reopened": True,
+            "counts": {
+                "dual_graph_nodes": dg_cnt,
+                "defect_classes": dc_cnt,
+                "domain_patterns": dp_cnt,
+            },
+        }
+    except Exception as emb_exc:
+        return {
+            "status": "UNAVAILABLE",
+            "http_reason": http_err,
+            "embedded_reason": str(emb_exc),
+        }
+
+
+def sync_ladybug_store(
+    memory_dir: Path,
+    dg_nodes: List[Dict[str, Any]],
+    dg_edges: List[Dict[str, Any]],
+    patterns: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Persist & reopen canonical Dual-Graph + Domain Patterns inside LadybugDB (`real_ladybug`)."""
+    import importlib.util
+
+    mod = None
+    for cand in ("real_ladybug", "ladybug"):
+        if importlib.util.find_spec(cand):
+            mod = __import__(cand)
+            break
+    if mod is None:
+        return {"status": "UNAVAILABLE", "reason": "real_ladybug not installed"}
+
+    lb_path = memory_dir / "ladybug_cpg_db"
+    if lb_path.exists():
+        if lb_path.is_dir():
+            shutil.rmtree(lb_path)
+        else:
+            lb_path.unlink()
+    try:
+        db = mod.Database(str(lb_path), buffer_pool_size=64 * 1024 * 1024, max_num_threads=2)
+        conn = mod.Connection(db)
+        try:
+            conn.execute("CREATE NODE TABLE DualGraphNode(node_id STRING, protocol_name STRING, channel STRING, PRIMARY KEY(node_id))").close()
+            conn.execute("CREATE NODE TABLE DefectClassNode(class_id STRING, primary_channel STRING, causal_role STRING, PRIMARY KEY(class_id))").close()
+            conn.execute("CREATE REL TABLE DualEdge(FROM DualGraphNode TO DualGraphNode, edge_type STRING)").close()
+            valid_ids = set()
+            for row in dg_nodes:
+                nid = str(row.get("node_id", "")).replace("'", "_")
+                pnm = str(row.get("protocol_name", "")).replace("'", "_")
+                ch = str(row.get("channel", "")).replace("'", "_")
+                if nid and nid not in valid_ids:
+                    valid_ids.add(nid)
+                    conn.execute(
+                        f"CREATE (:DualGraphNode {{node_id: '{nid}', protocol_name: '{pnm}', channel: '{ch}'}})"
+                    ).close()
+            for c in DEFECT_CLASSES_30:
+                conn.execute(
+                    f"CREATE (:DefectClassNode {{class_id: '{c.class_id}', primary_channel: '{c.primary_channel}', causal_role: '{c.causal_role}'}})"
+                ).close()
+            edge_cnt = 0
+            for erow in dg_edges:
+                s = str(erow.get("source_id", "")).replace("'", "_")
+                t = str(erow.get("target_id", "")).replace("'", "_")
+                et = str(erow.get("edge_type", "DEPENDS")).replace("'", "_")
+                if s in valid_ids and t in valid_ids:
+                    conn.execute(
+                        f"MATCH (a:DualGraphNode {{node_id: '{s}'}}), (b:DualGraphNode {{node_id: '{t}'}}) CREATE (a)-[:DualEdge {{edge_type: '{et}'}}]->(b)"
+                    ).close()
+                    edge_cnt += 1
+        finally:
+            conn.close()
+            db.close()
+
+        # Reopen to verify persistent durability
+        db2 = mod.Database(str(lb_path), buffer_pool_size=64 * 1024 * 1024, max_num_threads=2)
+        conn2 = mod.Connection(db2)
+        try:
+            with conn2.execute("MATCH (n:DualGraphNode) RETURN count(n)") as res_n:
+                n_cnt = int(next(iter(res_n))[0])
+            with conn2.execute("MATCH ()-[r:DualEdge]->() RETURN count(r)") as res_e:
+                e_cnt = int(next(iter(res_e))[0])
+        finally:
+            conn2.close()
+            db2.close()
+
+        return {
+            "status": "EMBEDDED_SYNCED",
+            "path": str(lb_path),
+            "reopened": True,
+            "counts": {"dual_graph_nodes": n_cnt, "dual_graph_edges": e_cnt, "defect_classes": len(DEFECT_CLASSES_30)},
+        }
+    except Exception as exc:
+        return {"status": "ERROR", "error": str(exc)}
+
+
+def recompute_leontief_priors_from_graph(
+    memory_dir: Path,
+    dg_nodes: List[Dict[str, Any]],
+    dg_edges: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Closed-loop Leontief contagion/decoupling solve -> JSON + Arrow priors for Rust mission_filter.rs."""
+    import numpy as np
+
+    protocols = [p[1] for p in PROTOCOLS_14]
+    n = len(protocols)
+    idx_by_proto = {p.lower(): idx for idx, p in enumerate(protocols)}
+
+    # Build sparse coupling matrix A across protocols from Dual-Graph edges + verified findings ledger
+    mat = np.zeros((n, n), dtype=np.float64)
+    node_proto: Dict[str, int] = {}
+    for row in dg_nodes:
+        nid = str(row.get("node_id", ""))
+        pname = str(row.get("protocol_name", "")).lower()
+        for pk, pidx in idx_by_proto.items():
+            if pk in pname or pk in nid.lower():
+                node_proto[nid] = pidx
+                break
+
+    for erow in dg_edges:
+        s_idx = node_proto.get(str(erow.get("source_id", "")))
+        t_idx = node_proto.get(str(erow.get("target_id", "")))
+        if s_idx is not None and t_idx is not None and s_idx != t_idx:
+            mat[t_idx, s_idx] += 0.08
+    # Canonical DeFi composability couplings (Pyth/Oracle -> Lending/DEXflash loops)
+    for i in range(n):
+        nxt = (i + 1) % n
+        mat[nxt, i] = max(mat[nxt, i], 0.12)
+
+    col_sums = np.sum(mat, axis=0)
+    max_col = float(np.max(col_sums)) if col_sums.size else 0.0
+    if max_col >= 0.85:
+        mat = mat * (0.80 / max_col)
+
+    # Read persisted real findings (including E2 technical defects with $0 extraction) to amplify shock rhs
+    shock = np.full(n, 0.25, dtype=np.float64)
+    findings_ledger = memory_dir / "verified_findings_ledger.jsonl"
+    persisted_findings_count = 0
+    if findings_ledger.is_file():
+        for line in findings_ledger.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if not line.strip():
+                continue
+            try:
+                rec = json.loads(line)
+                persisted_findings_count += 1
+                target_p = str(rec.get("protocol", rec.get("target", ""))).lower()
+                for pk, pidx in idx_by_proto.items():
+                    if pk in target_p or target_p in pk:
+                        shock[pidx] = min(1.0, shock[pidx] + 0.20)
+            except Exception:
+                continue
+
+    from src.sui_audit_workflow.nonlinear_graph_engine import _estimate_spectral_radius
+
+    rho_hat = float(_estimate_spectral_radius(lambda v: mat @ v, n))
+    alpha = 0.85 if rho_hat >= 0.95 else 1.0
+    eff_rho = min(alpha * rho_hat, 0.999)
+    system = np.eye(n, dtype=np.float64) - (alpha * mat)
+    cond_num = float(np.linalg.cond(system))
+    total_impact = np.linalg.solve(system, shock)
+    max_imp = max(float(np.max(total_impact)), 1e-9)
+
+    priors: List[Dict[str, Any]] = []
+    for idx, (_pid, pname, paddr, _tvl, _cross) in enumerate(PROTOCOLS_14):
+        doc_key = pname.lower().replace("_", "-").replace(" ", "-")
+        raw_hex = hashlib.sha256(f"{pname}:{paddr}".encode("utf-8")).hexdigest()
+        norm_score = float(total_impact[idx] / max_imp)
+        bonus = round(min(0.20, max(0.01, 0.20 * norm_score)), 6)
+        priors.append(
+            {
+                "mission_id": f"MISSION-4D-{idx + 1:03d}",
+                "doc_package_key": doc_key,
+                "move_package_digest": f"0x{raw_hex}",
+                "e1_prior_bonus": bonus,
+                "spectral_radius_hat": round(eff_rho, 8),
+                "condition_number": round(min(cond_num, 1e9), 4),
+                "contagion_amplification": round(float(total_impact[idx] / max(shock[idx], 1e-9)), 4),
+            }
+        )
+
+    memory_dir.mkdir(parents=True, exist_ok=True)
+    json_out = memory_dir / "leontief_atlas_priors.json"
+    json_out.write_text(json.dumps({"priors": priors, "persisted_findings_fed_back": persisted_findings_count}, indent=2), encoding="utf-8")
+
+    arrow_written = False
+    arrow_out = memory_dir / "leontief_atlas_priors.arrow"
+    try:
+        import pyarrow as pa
+
+        tbl = pa.Table.from_pylist(priors)
+        with pa.OSFile(str(arrow_out), "wb") as sink:
+            with pa.ipc.new_file(sink, tbl.schema) as writer:
+                writer.write_table(tbl)
+        arrow_written = True
+    except Exception:
+        pass
+
+    return {
+        "status": "PRIORS_UPDATED",
+        "spectral_radius_hat": round(eff_rho, 8),
+        "condition_number": round(cond_num, 4),
+        "priors_count": len(priors),
+        "persisted_findings_fed_back": persisted_findings_count,
+        "json_path": str(json_out),
+        "arrow_path": str(arrow_out) if arrow_written else None,
+        "top_decoupling_targets": [p["doc_package_key"] for p in sorted(priors, key=lambda x: x["e1_prior_bonus"], reverse=True)[:4]],
+    }
+
+
+def ingest_verified_finding_and_recompute_priors(
+    memory_dir: Path,
+    finding: Dict[str, Any],
+) -> Dict[str, Any]:
+    """Persist a real non-mock E1/E2 (including $0 technical invariants) or E3 finding into Ledger + ArcadeDB and recompute Leontief priors."""
+    if finding.get("simulated_or_mock") is True:
+        raise ValueError("Refusing to persist simulated or mock finding")
+    memory_dir.mkdir(parents=True, exist_ok=True)
+    key_material = f"{finding.get('protocol','')}|{finding.get('module','')}|{finding.get('function','')}|{finding.get('detector',finding.get('rule',''))}"
+    canon_key = finding.get("canonical_finding_key") or hashlib.sha256(key_material.encode("utf-8")).hexdigest()
+    record = {
+        "canonical_finding_key": canon_key,
+        "evidence_tier": finding.get("evidence_tier", "E2_TECHNICAL"),
+        "protocol": str(finding.get("protocol", "unknown")),
+        "module": str(finding.get("module", "unknown")),
+        "function": str(finding.get("function", "unknown")),
+        "detector": str(finding.get("detector", finding.get("rule", "invariant_check"))),
+        "frameworks": list(finding.get("frameworks", [])),
+        "net_extraction_usd": float(finding.get("net_extraction_usd", 0.0)),
+        "requires_100_usd_gate": False,
+        "summary": str(finding.get("summary", ""))[:500],
+        "timestamp": time.time(),
+    }
+
+    ledger_path = memory_dir / "verified_findings_ledger.jsonl"
+    existing_keys = set()
+    if ledger_path.is_file():
+        for line in ledger_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.strip():
+                try:
+                    existing_keys.add(json.loads(line).get("canonical_finding_key"))
+                except Exception:
+                    pass
+    appended = False
+    if canon_key not in existing_keys:
+        with open(ledger_path, "a", encoding="utf-8") as lf:
+            lf.write(json.dumps(record, ensure_ascii=False) + "\n")
+        appended = True
+
+    # Mirror into live ArcadeDB HTTP if online
+    url, user, pwd = _load_arcadedb_http_auth()
+    arcade_synced = False
+    if pwd:
+        import base64
+        import urllib.request
+
+        try:
+            auth_b64 = base64.b64encode(f"{user}:{pwd}".encode("utf-8")).decode("ascii")
+            payload = json.dumps(
+                {
+                    "language": "sql",
+                    "command": (
+                        "UPDATE VerifiedFindingNode SET canonical_finding_key = :ck, evidence_tier = :et, "
+                        "protocol = :pr, module = :mo, function = :fn, detector = :dt, "
+                        "net_extraction_usd_str = :usd UPSERT WHERE canonical_finding_key = :ck"
+                    ),
+                    "params": {
+                        "ck": canon_key,
+                        "et": record["evidence_tier"],
+                        "pr": record["protocol"],
+                        "mo": record["module"],
+                        "fn": record["function"],
+                        "dt": record["detector"],
+                        "usd": str(record["net_extraction_usd"]),
+                    },
+                }
+            ).encode("utf-8")
+            req = urllib.request.Request(
+                f"{url}/api/v1/command/shadow_l3_graph",
+                data=payload,
+                headers={"Authorization": f"Basic {auth_b64}", "Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=5):
+                arcade_synced = True
+        except Exception:
+            arcade_synced = False
+
+    recomp = recompute_leontief_priors_from_graph(memory_dir, [], [])
+    return {
+        "canonical_finding_key": canon_key,
+        "appended_to_ledger": appended,
+        "arcadedb_synced": arcade_synced,
+        "leontief_recompute": recomp,
+    }
 
 
 def main() -> None:
