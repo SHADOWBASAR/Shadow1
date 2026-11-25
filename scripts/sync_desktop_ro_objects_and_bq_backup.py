@@ -29,8 +29,23 @@ def _safe(*values: Any) -> bool:
     return all(isinstance(value, str) and not BLOCKED_RE.search(value) for value in values)
 
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _safe_local_path(raw_path: str | Path, allow_home_ro: bool = False) -> Path:
+    resolved = Path(raw_path).expanduser().resolve()
+    allowed_roots = [REPO_ROOT]
+    if allow_home_ro:
+        allowed_roots.append((Path.home() / "Desktop" / "shadow_scp_ro").resolve())
+    import tempfile
+    allowed_roots.append(Path(tempfile.gettempdir()).resolve())
+    if not any(resolved == root or resolved.is_relative_to(root) for root in allowed_roots):
+        raise ValueError(f"Refusing path outside workspace/sandbox roots: {resolved}")
+    return resolved
+
+
 def _json(path: Path) -> Any:
-    return json.loads(path.read_text(encoding="utf-8-sig"))
+    return json.loads(_safe_local_path(path, allow_home_ro=True).read_text(encoding="utf-8-sig"))
 
 
 def merge_harvested_mainnet_objects(
@@ -45,9 +60,9 @@ def merge_harvested_mainnet_objects(
     shared objects; oracle roots are identified separately by their root label.
     Existing records are preserved byte-for-byte within the JSON structure.
     """
-    registry_path = Path(registry_path)
-    harvested_json_path = Path(harvested_json_path)
-    target_list_path = Path(target_list_path)
+    registry_path = _safe_local_path(registry_path)
+    harvested_json_path = _safe_local_path(harvested_json_path, allow_home_ro=True)
+    target_list_path = _safe_local_path(target_list_path, allow_home_ro=True)
     registry = _json(registry_path)
     if registry.get("network") != "sui-mainnet":
         raise ValueError("Registry must declare sui-mainnet")
@@ -138,7 +153,8 @@ def build_offline_bq_vector_seed_manifest(
     bq_backup_dir: str | Path, output_manifest_path: str | Path,
 ) -> dict[str, Any]:
     """Inventory verified JSON arrays without opening Kuzu or assigning E2/E3 status."""
-    bq_backup_dir = Path(bq_backup_dir)
+    bq_backup_dir = _safe_local_path(bq_backup_dir)
+    output_manifest_path = _safe_local_path(output_manifest_path)
     source_manifest = _json(bq_backup_dir.parent / "MANIFEST.json")
     canonical = source_manifest["bigquery"]
     if not isinstance(canonical, dict):
@@ -189,7 +205,6 @@ def build_offline_bq_vector_seed_manifest(
         "total_rows": sum(x["row_count"] for x in files),
         "files": files,
     }
-    output_manifest_path = Path(output_manifest_path)
     output_manifest_path.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return result
 

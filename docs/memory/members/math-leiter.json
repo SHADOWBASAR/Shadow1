@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-hydrogen-high",
   "killed": false,
-  "transcript_kb": 394.1,
+  "transcript_kb": 400.0,
   "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
   "post_compact_reload_order": [
     "docs/memory/members/math-leiter.json",

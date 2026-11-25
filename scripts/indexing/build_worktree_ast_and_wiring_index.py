@@ -1406,18 +1406,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rebuild", action="store_true", help="Rebuild index before running --query")
     args = parser.parse_args(argv)
 
+    idx_path = args.index.resolve()
     if args.query is not None:
-        if args.rebuild or not args.index.is_file():
-            build_index(output_path=args.index)
-        res = query_index(args.query, index_path=args.index, table=args.table, limit_per_table=args.limit)
+        if not args.query.strip():
+            return 2
+        if args.rebuild or not idx_path.is_file():
+            build_index(output_path=idx_path)
+        res = query_index(args.query, index_path=idx_path, table=args.table, limit_per_table=args.limit)
         if args.as_json:
             print(json.dumps(res, indent=2, ensure_ascii=False))
         else:
             print(format_compact_query_output(res))
-        return 0
-
-    summary = build_index(output_path=args.index)
-    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    else:
+        summary = build_index(output_path=idx_path)
+        print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0
 
 

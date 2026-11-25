@@ -603,10 +603,11 @@ def get_ucb1_arm_metrics(jsonl_paths=None, db_path=None):
                     if not arm_name:
                         continue
                     pen = _safe_finite_float(cum_pen, 0.0) if cum_pen is not None else _safe_finite_float(ucb1_pen, 0.0)
-                    if pen == 0.0 and ucb1_pen is not None:
+                    if math.isclose(pen, 0.0, abs_tol=1e-12) and ucb1_pen is not None:
                         pen = _safe_finite_float(ucb1_pen, 0.0)
                     if arm_name in arms:
-                        if arms[arm_name].get("penalty") is None or arms[arm_name]["penalty"] == 0.0:
+                        cur_pen = arms[arm_name].get("penalty")
+                        if cur_pen is None or math.isclose(float(cur_pen), 0.0, abs_tol=1e-12):
                             arms[arm_name]["penalty"] = pen
                     else:
                         arms[arm_name] = {"pulls": 0.0, "reward_ema": 0.0, "penalty": pen}
@@ -1550,6 +1551,41 @@ def get_metrics_text():
     output.append("# HELP shadow_sync_delta_log_bytes Pending BigQuery sync_delta_log.jsonl backlog size in bytes")
     output.append("# TYPE shadow_sync_delta_log_bytes gauge")
     output.append(f'shadow_sync_delta_log_bytes {cp["sync_delta_log_bytes"]}')
+
+    # 14. Zero-JSON IPC Streaming Dataflow Telemetry & Fresh Non-Calibration Findings
+    output.append("# HELP shadow_ipc_stream_rows_per_sec Measured Zero-JSON IPC/DB streaming throughput in rows/sec")
+    output.append("# TYPE shadow_ipc_stream_rows_per_sec gauge")
+    output.append("# HELP shadow_ipc_stream_bytes_per_sec Measured Zero-JSON IPC/DB streaming throughput in bytes/sec")
+    output.append("# TYPE shadow_ipc_stream_bytes_per_sec gauge")
+    output.append("# HELP shadow_ipc_stream_p50_us Measured Zero-JSON IPC/DB median latency in microseconds")
+    output.append("# TYPE shadow_ipc_stream_p50_us gauge")
+    output.append("# HELP shadow_ipc_stream_p99_us Measured Zero-JSON IPC/DB p99 latency in microseconds")
+    output.append("# TYPE shadow_ipc_stream_p99_us gauge")
+    bus_sqlite = os.path.join(IPC_DIR, "shadow_ipc_bus.sqlite3")
+    if os.path.isfile(bus_sqlite):
+        bconn = None
+        try:
+            bconn = sqlite3.connect(bus_sqlite, timeout=2.0)
+            bcur = bconn.cursor()
+            btbls = {r[0] for r in bcur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "ipc_stream_telemetry" in btbls:
+                for sid, ch_nm, rps, bps, p50, p99 in bcur.execute(
+                    "SELECT stream_id, channel_name, rows_per_sec, bytes_per_sec, p50_us, p99_us FROM ipc_stream_telemetry"
+                ).fetchall():
+                    sl = _prom_escape_label(str(sid))
+                    cl = _prom_escape_label(str(ch_nm))
+                    output.append(f'shadow_ipc_stream_rows_per_sec{{stream="{sl}",channel="{cl}"}} {fmt_val(rps)}')
+                    output.append(f'shadow_ipc_stream_bytes_per_sec{{stream="{sl}",channel="{cl}"}} {fmt_val(bps)}')
+                    output.append(f'shadow_ipc_stream_p50_us{{stream="{sl}",channel="{cl}"}} {fmt_val(p50)}')
+                    output.append(f'shadow_ipc_stream_p99_us{{stream="{sl}",channel="{cl}"}} {fmt_val(p99)}')
+        except Exception:
+            pass
+        finally:
+            if bconn is not None:
+                try:
+                    bconn.close()
+                except Exception:
+                    pass
 
     output.append("")
 

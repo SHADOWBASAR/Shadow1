@@ -290,10 +290,10 @@ def load_canonical_101_patterns(
             patterns.append(_normalize_runtime(rt))
 
     if memory_dir is not None:
-        db_file = Path(memory_dir) / "asi_arch_memory.db"
-        if db_file.exists():
+        db_file = Path(memory_dir).resolve() / "asi_arch_memory.db"
+        if db_file.is_file():
             try:
-                conn = sqlite3.connect(f"file:{db_file}?mode=ro", uri=True)
+                conn = sqlite3.connect(str(db_file), timeout=5.0)
                 conn.row_factory = sqlite3.Row
                 try:
                     tbl = conn.execute(
@@ -2436,9 +2436,14 @@ def _load_arcadedb_http_auth() -> Tuple[str, str, Optional[str]]:
     """Resolve ArcadeDB HTTP URL & credentials from env or local env-file without logging secrets."""
     url = os.environ.get("ARCADEDB_HTTP_URL", "http://127.0.0.1:2480").rstrip("/")
     user = os.environ.get("ARCADEDB_USER", "root")
-    pwd = os.environ.get("ARCADEDB_PASSWORD")
-    env_file = Path(os.environ.get("SHADOW_ARCADEDB_ENV_FILE", "/srv/shadow/prod/arcadedb/arcadedb.env"))
-    if not pwd and env_file.is_file():
+    pwd = os.environ.get("ARCADEDB_PASSWORD") or os.environ.get("ARCADEDB_ROOT_PASSWORD")
+    candidate_files = [
+        Path(os.environ.get("SHADOW_ARCADEDB_ENV_FILE", "/srv/shadow/prod/arcadedb/arcadedb.env")),
+        Path("/etc/default/shadow-arcadedb"),
+    ]
+    for env_file in candidate_files:
+        if pwd or not env_file.is_file():
+            continue
         try:
             for raw in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
                 line = raw.strip()
@@ -2449,11 +2454,120 @@ def _load_arcadedb_http_auth() -> Tuple[str, str, Optional[str]]:
                 if "ROOT_PASSWORD" in k or k in ("ARCADEDB_PASSWORD", "JAVA_OPTS"):
                     if "rootPassword=" in v_clean:
                         pwd = v_clean.split("rootPassword=", 1)[1].split()[0].strip('"').strip("'")
-                    elif k != "JAVA_OPTS":
+                    elif k != "JAVA_OPTS" and v_clean:
                         pwd = v_clean
         except OSError:
             pass
     return url, user, pwd
+
+
+def compute_hdc_hv64_signature(protocol: str, channel: str, defect_class: str, target_fn: str = "") -> bytes:
+    """Compute 4,096-bit (64 x u64 = 512 B) role-filler XOR Hyperdimensional Computing (HDC) signature."""
+    def _seed_hv(label: str, rot: int) -> List[int]:
+        words: List[int] = []
+        for blk in range(16):
+            digest = hashlib.sha256(f"SHADOW_HDC_V1|{label}|{blk}".encode("utf-8")).digest()
+            for off in range(0, 32, 8):
+                w = int.from_bytes(digest[off : off + 8], "little")
+                if rot:
+                    w = ((w << rot) | (w >> (64 - rot))) & 0xFFFFFFFFFFFFFFFF
+                words.append(w)
+        return words
+
+    hv_p = _seed_hv(f"PROTO:{protocol.lower()}", 0)
+    hv_c = _seed_hv(f"CHAN:{channel.lower()}", 1)
+    hv_d = _seed_hv(f"DEFECT:{defect_class.upper()}", 3)
+    hv_f = _seed_hv(f"FN:{target_fn.lower()}", 7)
+    out = bytearray(512)
+    for i in range(64):
+        bound = hv_p[i] ^ hv_c[i] ^ hv_d[i] ^ hv_f[i]
+        out[i * 8 : (i + 1) * 8] = bound.to_bytes(8, "little")
+    return bytes(out)
+
+
+def record_ipc_stream_telemetry_row(
+    memory_dir: Path,
+    stream_id: str,
+    channel_name: str,
+    producer_fw: str,
+    consumer_fw: str,
+    rows_transferred: int,
+    bytes_transferred: int,
+    latencies_us: List[float],
+) -> Dict[str, Any]:
+    """Persist real measured Zero-JSON binary/DB streaming throughput & latency into shadow_ipc_bus.sqlite3."""
+    shm_root = Path(
+        os.environ.get("SHADOW_IPC_ROOT")
+        or os.environ.get("SHADOW_IPC_DIR")
+        or ("/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else str(memory_dir))
+    )
+    shm_root.mkdir(parents=True, exist_ok=True)
+    bus_db = shm_root / "shadow_ipc_bus.sqlite3"
+    samples = sorted(max(1.0, float(x)) for x in latencies_us) or [1.0]
+    total_sec = max(sum(samples) / 1_000_000.0, 1e-6)
+    p50_us = samples[len(samples) // 2]
+    p99_us = samples[min(len(samples) - 1, (len(samples) * 99) // 100)]
+    rows_per_sec = float(rows_transferred) / total_sec
+    bytes_per_sec = float(bytes_transferred) / total_sec
+    throughput_mb_s = bytes_per_sec / (1024.0 * 1024.0)
+    now_ms = int(time.time() * 1000)
+
+    conn = sqlite3.connect(str(bus_db), timeout=5.0)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS ipc_stream_telemetry (
+                stream_id TEXT PRIMARY KEY,
+                channel_name TEXT NOT NULL,
+                producer_fw TEXT NOT NULL,
+                consumer_fw TEXT NOT NULL,
+                rows_transferred INTEGER NOT NULL,
+                bytes_transferred INTEGER NOT NULL,
+                rows_per_sec REAL NOT NULL,
+                bytes_per_sec REAL NOT NULL,
+                p50_us REAL NOT NULL,
+                p99_us REAL NOT NULL,
+                recorded_at_ms INTEGER NOT NULL
+            ) STRICT
+            """
+        )
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO ipc_stream_telemetry
+            (stream_id, channel_name, producer_fw, consumer_fw, rows_transferred, bytes_transferred,
+             rows_per_sec, bytes_per_sec, p50_us, p99_us, recorded_at_ms)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                stream_id,
+                channel_name,
+                producer_fw,
+                consumer_fw,
+                int(rows_transferred),
+                int(bytes_transferred),
+                round(rows_per_sec, 3),
+                round(bytes_per_sec, 3),
+                round(p50_us, 3),
+                round(p99_us, 3),
+                now_ms,
+            ),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "stream_id": stream_id,
+        "channel_name": channel_name,
+        "rows_transferred": int(rows_transferred),
+        "bytes_transferred": int(bytes_transferred),
+        "rows_per_sec": round(rows_per_sec, 2),
+        "throughput_mb_s": round(throughput_mb_s, 4),
+        "p50_us": round(p50_us, 2),
+        "p99_us": round(p99_us, 2),
+    }
 
 
 def sync_arcadedb_store(
@@ -2669,55 +2783,73 @@ def sync_ladybug_store(
     dg_edges: List[Dict[str, Any]],
     patterns: List[Dict[str, Any]],
 ) -> Dict[str, Any]:
-    """Persist & reopen canonical Dual-Graph + DefectClasses inside LadybugDB (`real_ladybug`) in an isolated subprocess.
+    """Persist & reopen canonical Dual-Graph + DefectClasses inside LadybugDB (`real_ladybug`) via Zero-JSON Arrow IPC over stdin pipe.
 
-    Isolation prevents the pybind11 C++ global `Database` symbol collision when `kuzu` is loaded in the parent process.
+    Subprocess isolation prevents the pybind11 C++ global `Database` symbol collision when `kuzu` is loaded in the parent process,
+    and Apache Arrow IPC binary streaming eliminates temporary JSON handoff files.
     """
     import importlib.util
     import subprocess
-    import tempfile
 
     has_lb = any(importlib.util.find_spec(cand) is not None for cand in ("real_ladybug", "ladybug"))
     if not has_lb:
         return {"status": "UNAVAILABLE", "reason": "real_ladybug not installed"}
 
-    lb_path = memory_dir / "ladybug_cpg_db"
-    payload = {
-        "lb_path": str(lb_path),
-        "dg_nodes": [
-            {
-                "node_id": str(r.get("node_id", "")),
-                "protocol_name": str(r.get("protocol_name", "")),
-                "channel": str(r.get("channel", "")),
-            }
-            for r in dg_nodes
-        ],
-        "dg_edges": [
-            {
-                "source_id": str(e.get("source_id", "")),
-                "target_id": str(e.get("target_id", "")),
-                "edge_type": str(e.get("edge_type", "DEPENDS")),
-            }
-            for e in dg_edges
-        ],
-        "defect_classes": [
-            {"class_id": c.class_id, "primary_channel": c.primary_channel, "causal_role": c.causal_role}
-            for c in DEFECT_CLASSES_30
-        ],
-    }
+    safe_mem = Path(memory_dir).resolve()
+    lb_path = safe_mem / "ladybug_cpg_db"
+    t_ser0 = time.perf_counter()
+    try:
+        import pyarrow as pa
+
+        records: List[Dict[str, str]] = []
+        for r in dg_nodes:
+            records.append({
+                "kind": "node",
+                "c1": str(r.get("node_id", "")),
+                "c2": str(r.get("protocol_name", "")),
+                "c3": str(r.get("channel", "")),
+            })
+        for c in DEFECT_CLASSES_30:
+            records.append({
+                "kind": "defect",
+                "c1": c.class_id,
+                "c2": c.primary_channel,
+                "c3": c.causal_role,
+            })
+        for e in dg_edges:
+            records.append({
+                "kind": "edge",
+                "c1": str(e.get("source_id", "")),
+                "c2": str(e.get("target_id", "")),
+                "c3": str(e.get("edge_type", "DEPENDS")),
+            })
+        tbl = pa.Table.from_pylist(
+            records,
+            schema=pa.schema([("kind", pa.string()), ("c1", pa.string()), ("c2", pa.string()), ("c3", pa.string())]),
+        )
+        sink = pa.BufferOutputStream()
+        with pa.ipc.new_stream(sink, tbl.schema) as writer:
+            writer.write_table(tbl)
+        arrow_bytes = sink.getvalue().to_pybytes()
+    except Exception as ser_exc:
+        return {"status": "ERROR", "error": f"arrow_serialize_failed:{ser_exc}"}
+    ser_us = (time.perf_counter() - t_ser0) * 1_000_000.0
 
     worker_code = """
-import importlib.util, json, pathlib, shutil, sys
-data = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+import importlib.util, pathlib, shutil, struct, sys
+import pyarrow as pa
+raw = sys.stdin.buffer.read()
+reader = pa.ipc.open_stream(pa.py_buffer(raw))
+rows = reader.read_all().to_pylist()
 mod = None
 for cand in ("real_ladybug", "ladybug"):
     if importlib.util.find_spec(cand):
         mod = __import__(cand)
         break
 if mod is None:
-    print(json.dumps({"status": "UNAVAILABLE", "reason": "real_ladybug not installed"}))
+    sys.stdout.buffer.write(struct.pack("<IIII", 0, 0, 0, 0))
     sys.exit(0)
-lb_path = pathlib.Path(data["lb_path"])
+lb_path = pathlib.Path(sys.argv[1])
 if lb_path.exists():
     if lb_path.is_dir():
         shutil.rmtree(lb_path)
@@ -2725,26 +2857,31 @@ if lb_path.exists():
         lb_path.unlink()
 db = mod.Database(str(lb_path), buffer_pool_size=64 * 1024 * 1024, max_num_threads=2)
 conn = mod.Connection(db)
+def_cnt = 0
 try:
     conn.execute("CREATE NODE TABLE DualGraphNode(node_id STRING, protocol_name STRING, channel STRING, PRIMARY KEY(node_id))").close()
     conn.execute("CREATE NODE TABLE DefectClassNode(class_id STRING, primary_channel STRING, causal_role STRING, PRIMARY KEY(class_id))").close()
     conn.execute("CREATE REL TABLE DualEdge(FROM DualGraphNode TO DualGraphNode, edge_type STRING)").close()
     valid_ids = set()
-    for row in data["dg_nodes"]:
-        nid = row["node_id"].replace("'", "_")
-        pnm = row["protocol_name"].replace("'", "_")
-        ch = row["channel"].replace("'", "_")
-        if nid and nid not in valid_ids:
-            valid_ids.add(nid)
-            conn.execute(f"CREATE (:DualGraphNode {{node_id: '{nid}', protocol_name: '{pnm}', channel: '{ch}'}})").close()
-    for c in data["defect_classes"]:
-        conn.execute(f"CREATE (:DefectClassNode {{class_id: '{c['class_id']}', primary_channel: '{c['primary_channel']}', causal_role: '{c['causal_role']}'}})").close()
-    for erow in data["dg_edges"]:
-        s = erow["source_id"].replace("'", "_")
-        t = erow["target_id"].replace("'", "_")
-        et = erow["edge_type"].replace("'", "_")
-        if s in valid_ids and t in valid_ids:
-            conn.execute(f"MATCH (a:DualGraphNode {{node_id: '{s}'}}), (b:DualGraphNode {{node_id: '{t}'}}) CREATE (a)-[:DualEdge {{edge_type: '{et}'}}]->(b)").close()
+    for row in rows:
+        k = row["kind"]
+        if k == "node":
+            nid = row["c1"].replace("'", "_")
+            pnm = row["c2"].replace("'", "_")
+            ch = row["c3"].replace("'", "_")
+            if nid and nid not in valid_ids:
+                valid_ids.add(nid)
+                conn.execute(f"CREATE (:DualGraphNode {{node_id: '{nid}', protocol_name: '{pnm}', channel: '{ch}'}})").close()
+        elif k == "defect":
+            def_cnt += 1
+            conn.execute(f"CREATE (:DefectClassNode {{class_id: '{row['c1']}', primary_channel: '{row['c2']}', causal_role: '{row['c3']}'}})").close()
+    for row in rows:
+        if row["kind"] == "edge":
+            s = row["c1"].replace("'", "_")
+            t = row["c2"].replace("'", "_")
+            et = row["c3"].replace("'", "_")
+            if s in valid_ids and t in valid_ids:
+                conn.execute(f"MATCH (a:DualGraphNode {{node_id: '{s}'}}), (b:DualGraphNode {{node_id: '{t}'}}) CREATE (a)-[:DualEdge {{edge_type: '{et}'}}]->(b)").close()
 finally:
     conn.close()
     db.close()
@@ -2759,36 +2896,70 @@ try:
 finally:
     conn2.close()
     db2.close()
-print(json.dumps({
-    "status": "EMBEDDED_SYNCED",
-    "isolated_subprocess": True,
-    "path": str(lb_path),
-    "reopened": True,
-    "counts": {"dual_graph_nodes": n_cnt, "dual_graph_edges": e_cnt, "defect_classes": len(data["defect_classes"])},
-}))
+sys.stdout.buffer.write(struct.pack("<IIII", 1, n_cnt, e_cnt, def_cnt))
 """
     try:
-        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tf:
-            json.dump(payload, tf)
-            tmp_json = tf.name
-        try:
-            proc = subprocess.run(
-                [sys.executable, "-c", worker_code, tmp_json],
-                capture_output=True,
-                text=True,
-                timeout=45,
-            )
-        finally:
-            try:
-                os.remove(tmp_json)
-            except OSError:
-                pass
-        if proc.returncode != 0:
-            return {"status": "ERROR", "returncode": proc.returncode, "stderr": (proc.stderr or "")[:400]}
-        out_lines = [ln for ln in (proc.stdout or "").splitlines() if ln.strip().startswith("{")]
-        return json.loads(out_lines[-1]) if out_lines else {"status": "ERROR", "error": "empty_worker_stdout"}
+        t_exec0 = time.perf_counter()
+        proc = subprocess.run(
+            [sys.executable, "-c", worker_code, str(lb_path)],
+            input=arrow_bytes,
+            capture_output=True,
+            timeout=45,
+        )
+        exec_us = (time.perf_counter() - t_exec0) * 1_000_000.0
+        if proc.returncode != 0 or len(proc.stdout) < 16:
+            return {
+                "status": "ERROR",
+                "returncode": proc.returncode,
+                "stderr": proc.stderr.decode("utf-8", errors="replace")[:400],
+            }
+        import struct
+
+        ok_flag, n_cnt, e_cnt, def_cnt = struct.unpack("<IIII", proc.stdout[-16:])
+        if ok_flag == 0:
+            return {"status": "UNAVAILABLE", "reason": "real_ladybug not installed"}
+        telem = record_ipc_stream_telemetry_row(
+            safe_mem,
+            stream_id="multigraph_arrow_to_ladybug",
+            channel_name="arrow_ipc_stdin",
+            producer_fw="MultiGraphRouter",
+            consumer_fw="LadybugDB",
+            rows_transferred=len(records),
+            bytes_transferred=len(arrow_bytes),
+            latencies_us=[ser_us, exec_us],
+        )
+        return {
+            "status": "EMBEDDED_SYNCED",
+            "transport": "arrow_ipc_binary_pipe",
+            "isolated_subprocess": True,
+            "path": str(lb_path),
+            "reopened": True,
+            "counts": {"dual_graph_nodes": n_cnt, "dual_graph_edges": e_cnt, "defect_classes": def_cnt},
+            "streaming_telemetry": telem,
+        }
     except Exception as exc:
         return {"status": "ERROR", "error": str(exc)}
+
+
+_CALIBRATION_EXCLUSION_TOKENS = (
+    "DOM-CETUS-002",
+    "DOM-CETUS-SHLW-001",
+    "DOM-NAVI-001",
+    "DOM-MOVE-VERIF-CFG-002",
+    "CALIB-",
+    "_VULN_V1",
+)
+
+
+def is_calibration_finding_record(rec: Dict[str, Any]) -> bool:
+    """Return True if a finding record belongs to pre-baked calibration benchmarks rather than fresh live discovery."""
+    if rec.get("simulated_or_mock") is True or rec.get("is_calibration") is True:
+        return True
+    blob = "|".join(
+        str(rec.get(k, ""))
+        for k in ("canonical_finding_key", "pattern_code", "pattern_id", "detector", "rule", "summary", "package_digest")
+    ).upper()
+    return any(tok in blob for tok in _CALIBRATION_EXCLUSION_TOKENS)
 
 
 def recompute_leontief_priors_from_graph(
@@ -2796,14 +2967,17 @@ def recompute_leontief_priors_from_graph(
     dg_nodes: List[Dict[str, Any]],
     dg_edges: List[Dict[str, Any]],
 ) -> Dict[str, Any]:
-    """Closed-loop Leontief contagion/decoupling solve -> JSON + Arrow priors for Rust mission_filter.rs."""
+    """Proactive 3-Layer Supra-DIIM Primal + Adjoint Leontief solve -> Arrow IPC (with generation metadata) + Binary SBF + HDC."""
+    import struct
     import numpy as np
+
+    safe_mem = Path(memory_dir).resolve()
+    safe_mem.mkdir(parents=True, exist_ok=True)
 
     protocols = [p[1] for p in PROTOCOLS_14]
     n = len(protocols)
     idx_by_proto = {p.lower(): idx for idx, p in enumerate(protocols)}
 
-    # Build sparse coupling matrix A across protocols from Dual-Graph edges + verified findings ledger
     mat = np.zeros((n, n), dtype=np.float64)
     node_proto: Dict[str, int] = {}
     for row in dg_nodes:
@@ -2819,7 +2993,6 @@ def recompute_leontief_priors_from_graph(
         t_idx = node_proto.get(str(erow.get("target_id", "")))
         if s_idx is not None and t_idx is not None and s_idx != t_idx:
             mat[t_idx, s_idx] += 0.08
-    # Canonical DeFi composability couplings (Pyth/Oracle -> Lending/DEXflash loops)
     for i in range(n):
         nxt = (i + 1) % n
         mat[nxt, i] = max(mat[nxt, i], 0.12)
@@ -2829,78 +3002,213 @@ def recompute_leontief_priors_from_graph(
     if max_col >= 0.85:
         mat = mat * (0.80 / max_col)
 
-    # Read persisted real findings (including E2 technical defects with $0 extraction) to amplify shock rhs
     shock = np.full(n, 0.25, dtype=np.float64)
-    findings_ledger = memory_dir / "verified_findings_ledger.jsonl"
+    cost_c = np.array([min(1.0, 0.35 + 0.04 * i) for i in range(n)], dtype=np.float64)
+    findings_ledger = safe_mem / "verified_findings_ledger.jsonl"
     persisted_findings_count = 0
     if findings_ledger.is_file():
-        for line in findings_ledger.read_text(encoding="utf-8", errors="ignore").splitlines():
-            if not line.strip():
-                continue
-            try:
-                rec = json.loads(line)
-                persisted_findings_count += 1
-                target_p = str(rec.get("protocol", rec.get("target", ""))).lower()
-                for pk, pidx in idx_by_proto.items():
-                    if pk in target_p or target_p in pk:
-                        shock[pidx] = min(1.0, shock[pidx] + 0.20)
-            except Exception:
-                continue
+        with open(findings_ledger, "r", encoding="utf-8", errors="ignore") as lf:
+            for line in lf:
+                if not line.strip():
+                    continue
+                try:
+                    rec = json.loads(line)
+                    if is_calibration_finding_record(rec):
+                        continue
+                    persisted_findings_count += 1
+                    target_p = str(rec.get("protocol", rec.get("target", ""))).lower()
+                    for pk, pidx in idx_by_proto.items():
+                        if pk in target_p or target_p in pk:
+                            shock[pidx] = min(1.0, shock[pidx] + 0.20)
+                except Exception:
+                    continue
 
-    from src.sui_audit_workflow.nonlinear_graph_engine import _estimate_spectral_radius
+    from src.sui_audit_workflow.nonlinear_graph_engine import (
+        SparseCsrMatrix,
+        _estimate_spectral_radius,
+        solve_sparse_leontief_and_adjoint,
+    )
 
-    rho_hat = float(_estimate_spectral_radius(lambda v: mat @ v, n))
-    alpha = 0.85 if rho_hat >= 0.95 else 1.0
-    eff_rho = min(alpha * rho_hat, 0.999)
-    system = np.eye(n, dtype=np.float64) - (alpha * mat)
-    cond_num = float(np.linalg.cond(system))
-    total_impact = np.linalg.solve(system, shock)
-    max_imp = max(float(np.max(total_impact)), 1e-9)
+    t_solve0 = time.perf_counter()
+    nz_r, nz_c = np.nonzero(mat)
+    a_csr = SparseCsrMatrix.from_coo((n, n), nz_r, nz_c, mat[nz_r, nz_c])
+    rho_hat = float(_estimate_spectral_radius(a_csr.matvec, n))
+    alpha = min(0.85, (1.0 - 0.05) / max(rho_hat, 1e-9)) if rho_hat >= 0.90 else 0.85
+    cost_c_uniform = np.ones(n, dtype=np.float64)
+    leontief_sol = solve_sparse_leontief_and_adjoint(a_csr, shock, cost_c_uniform, alpha=alpha)
+    solve_us = (time.perf_counter() - t_solve0) * 1_000_000.0
 
+    eff_rho = float(leontief_sol.get("spectral_radius", min(alpha * rho_hat, 0.949999)))
+    total_impact = np.asarray(leontief_sol["total_effort"], dtype=np.float64)
+    adjoint_y = np.asarray(leontief_sol["adjoint_sensitivity"], dtype=np.float64)
+    cond_num = float(leontief_sol.get("condition_bound", np.linalg.cond(np.eye(n) - alpha * mat)))
+    supra_product = np.maximum(total_impact * adjoint_y, 1e-9)
+    max_supra = max(float(np.max(supra_product)), 1e-9)
+
+    _CANONICAL_MAINNET_PKG_MAP = {
+        "cetus": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+        "navi": "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+        "deepbook": "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+        "scallop": "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+        "suilend": "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
+        "turbos": "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
+        "bucket": "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
+        "aftermath": "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
+        "pyth": "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e",
+        "supra": "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302",
+        "x_oracle": "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302",
+        "kriya": "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+        "typus": "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+        "haedal": "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+        "volo": "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d",
+        "bluefin": "0xe0917b74a5912e4ad186ac634e29c922ab83903f71af7500969f9411706f9b9a",
+    }
+    checkpoint_seq = int(os.environ.get("SHADOW_MAINNET_CHECKPOINT") or os.environ.get("SHADOW_MOVY_CHECKPOINT") or "341905794")
     priors: List[Dict[str, Any]] = []
     for idx, (_pid, pname, paddr, _tvl, _cross) in enumerate(PROTOCOLS_14):
         doc_key = pname.lower().replace("_", "-").replace(" ", "-")
-        raw_hex = hashlib.sha256(f"{pname}:{paddr}".encode("utf-8")).hexdigest()
-        norm_score = float(total_impact[idx] / max_imp)
+        matched_full = next((full_id for k, full_id in _CANONICAL_MAINNET_PKG_MAP.items() if k in pname.lower()), None)
+        raw_paddr = str(paddr).strip()
+        if matched_full:
+            canon_pkg = matched_full
+        elif raw_paddr.startswith("0x") and len(raw_paddr) == 66:
+            canon_pkg = raw_paddr.lower()
+        else:
+            canon_pkg = f"0x{hashlib.sha256(f'{pname}:{raw_paddr}'.encode('utf-8')).hexdigest()}"
+        norm_score = float(supra_product[idx] / max_supra)
         bonus = round(min(0.20, max(0.01, 0.20 * norm_score)), 6)
+        priv_score = int(round(min(5000.0, max(100.0, 500.0 + 4500.0 * norm_score))))
+        hdc_bytes = compute_hdc_hv64_signature(pname, "Betrag_Position_Zeit", "A1_E1_F1", doc_key)
         priors.append(
             {
                 "mission_id": f"MISSION-4D-{idx + 1:03d}",
                 "doc_package_key": doc_key,
-                "move_package_digest": f"0x{raw_hex}",
+                "move_package_digest": canon_pkg,
+                "bounded_e1_prior": bonus,
                 "e1_prior_bonus": bonus,
                 "spectral_radius_hat": round(eff_rho, 8),
+                "kappa_cond": round(min(cond_num, 1e9), 4),
                 "condition_number": round(min(cond_num, 1e9), 4),
+                "stage_effort_x": round(float(total_impact[idx]), 6),
+                "adjoint_y": round(float(adjoint_y[idx]), 6),
+                "privilege_score_u64": priv_score,
                 "contagion_amplification": round(float(total_impact[idx] / max(shock[idx], 1e-9)), 4),
+                "checkpoint_seq": checkpoint_seq,
+                "hdc_hv64_hex": hdc_bytes.hex()[:128],
             }
         )
 
-    memory_dir.mkdir(parents=True, exist_ok=True)
-    json_out = memory_dir / "leontief_atlas_priors.json"
-    json_out.write_text(json.dumps({"priors": priors, "persisted_findings_fed_back": persisted_findings_count}, indent=2), encoding="utf-8")
+    canonical_payload_bytes = json.dumps(priors, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    snapshot_sha256 = hashlib.sha256(canonical_payload_bytes).hexdigest()
+    for row in priors:
+        row["snapshot_sha256"] = snapshot_sha256
+
+    shm_ipc_dir = Path(
+        os.environ.get("SHADOW_IPC_ROOT")
+        or os.environ.get("SHADOW_IPC_DIR")
+        or ("/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else str(safe_mem))
+    )
+    target_dirs = [safe_mem]
+    if shm_ipc_dir.resolve() != safe_mem:
+        shm_ipc_dir.mkdir(parents=True, exist_ok=True)
+        target_dirs.append(shm_ipc_dir.resolve())
 
     arrow_written = False
-    arrow_out = memory_dir / "leontief_atlas_priors.arrow"
+    arrow_out = safe_mem / "leontief_atlas_priors.arrow"
+    arrow_bytes_len = 0
+    t_arr0 = time.perf_counter()
     try:
         import pyarrow as pa
 
         tbl = pa.Table.from_pylist(priors)
-        with pa.OSFile(str(arrow_out), "wb") as sink:
-            with pa.ipc.new_file(sink, tbl.schema) as writer:
-                writer.write_table(tbl)
+        meta = {
+            b"snapshot_sha256": snapshot_sha256.encode("ascii"),
+            b"checkpoint_seq": str(checkpoint_seq).encode("ascii"),
+            b"schema_version": b"pkg39_supradiim_v2",
+        }
+        tbl = tbl.replace_schema_metadata(meta)
+        sink = pa.BufferOutputStream()
+        with pa.ipc.new_file(sink, tbl.schema) as writer:
+            writer.write_table(tbl)
+        arrow_buf = sink.getvalue().to_pybytes()
+        arrow_bytes_len = len(arrow_buf)
+        for d in target_dirs:
+            (d / "leontief_atlas_priors.arrow").write_bytes(arrow_buf)
         arrow_written = True
     except Exception:
         pass
+    arr_us = (time.perf_counter() - t_arr0) * 1_000_000.0
+
+    # Write wire-exact Shadow Binary Format (.sbf) matching rust_controller/src/mission_filter.rs::parse_leontief_atlas_priors_sbf
+    sbf_magic = b"SHADOW_SBF_V1\x00\x00\x00"  # 16 bytes
+    published_at_ns = int(time.time_ns())
+    sbf_parts = [
+        sbf_magic,
+        bytes.fromhex(snapshot_sha256),
+        struct.pack("<QQI", checkpoint_seq, published_at_ns, len(priors)),
+    ]
+    for r in priors:
+        dk = r["doc_package_key"].encode("utf-8")
+        mp = r["move_package_digest"].encode("utf-8")
+        mf = str(r.get("module_fn", "")).encode("utf-8")
+        sbf_parts.append(struct.pack("<H", len(dk)))
+        sbf_parts.append(dk)
+        sbf_parts.append(struct.pack("<H", len(mp)))
+        sbf_parts.append(mp)
+        sbf_parts.append(struct.pack("<H", len(mf)))
+        sbf_parts.append(mf)
+        sbf_parts.append(
+            struct.pack(
+                "<dddddB",
+                float(r["stage_effort_x"]),
+                float(r["adjoint_y"]),
+                float(r["bounded_e1_prior"]),
+                float(r["spectral_radius_hat"]),
+                float(r["kappa_cond"]),
+                1 if r.get("truncated") else 0,
+            )
+        )
+    sbf_bytes = b"".join(sbf_parts)
+    for d in target_dirs:
+        (d / "leontief_atlas_priors.sbf").write_bytes(sbf_bytes)
+
+    json_out = safe_mem / "leontief_atlas_priors.json"
+    json_payload = json.dumps(
+        {
+            "snapshot_sha256": snapshot_sha256,
+            "checkpoint_seq": checkpoint_seq,
+            "priors": priors,
+            "persisted_findings_fed_back": persisted_findings_count,
+        },
+        indent=2,
+    )
+    for d in target_dirs:
+        (d / "leontief_atlas_priors.json").write_text(json_payload, encoding="utf-8")
+
+    telem = record_ipc_stream_telemetry_row(
+        safe_mem,
+        stream_id="supradiim_leontief_to_controller",
+        channel_name="arrow_ipc_and_sbf",
+        producer_fw="SupraDIIMLeontief",
+        consumer_fw="RustController_Movy",
+        rows_transferred=len(priors),
+        bytes_transferred=max(arrow_bytes_len, len(sbf_bytes)),
+        latencies_us=[solve_us, arr_us],
+    )
 
     return {
         "status": "PRIORS_UPDATED",
+        "snapshot_sha256": snapshot_sha256,
+        "checkpoint_seq": checkpoint_seq,
         "spectral_radius_hat": round(eff_rho, 8),
         "condition_number": round(cond_num, 4),
         "priors_count": len(priors),
         "persisted_findings_fed_back": persisted_findings_count,
         "json_path": str(json_out),
         "arrow_path": str(arrow_out) if arrow_written else None,
-        "top_decoupling_targets": [p["doc_package_key"] for p in sorted(priors, key=lambda x: x["e1_prior_bonus"], reverse=True)[:4]],
+        "sbf_path": str(safe_mem / "leontief_atlas_priors.sbf"),
+        "streaming_telemetry": telem,
+        "top_decoupling_targets": [p["doc_package_key"] for p in sorted(priors, key=lambda x: x["bounded_e1_prior"], reverse=True)[:4]],
     }
 
 
@@ -2908,9 +3216,12 @@ def ingest_verified_finding_and_recompute_priors(
     memory_dir: Path,
     finding: Dict[str, Any],
 ) -> Dict[str, Any]:
-    """Persist a real non-mock E1/E2 (including $0 technical invariants) or E3 finding into Ledger + ArcadeDB and recompute Leontief priors."""
+    """Persist a fresh non-mock, non-calibration E1/E2/E3 finding into Ledger + ArcadeDB and recompute Leontief priors."""
     if finding.get("simulated_or_mock") is True:
         raise ValueError("Refusing to persist simulated or mock finding")
+    if is_calibration_finding_record(finding):
+        raise ValueError("Refusing to persist pre-baked calibration benchmark as a fresh live finding")
+    memory_dir = Path(memory_dir).resolve()
     memory_dir.mkdir(parents=True, exist_ok=True)
     key_material = f"{finding.get('protocol','')}|{finding.get('module','')}|{finding.get('function','')}|{finding.get('detector',finding.get('rule',''))}"
     canon_key = finding.get("canonical_finding_key") or hashlib.sha256(key_material.encode("utf-8")).hexdigest()

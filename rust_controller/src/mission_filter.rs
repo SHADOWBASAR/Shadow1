@@ -557,14 +557,314 @@ pub fn select_next_adaptive_mission_idx(
     )
 }
 
-/// Loads validated, bounded Leontief + Quality Atlas E1 priors from `ipc_dir`
-/// (`leontief_atlas_priors.json`, or `leontief_atlas_priors.arrow` if present).
-/// Enforces `!move_package_digest.is_empty()`, `doc_package_key != move_package_digest`,
-/// and the numerical Leontief spectral/conditioning guards (`0` UCB pulls).
+/// Header for the native Shadow Binary Format (`.sbf`).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SbfHeader {
+    pub magic: [u8; 16],
+    pub snapshot_sha256: [u8; 32],
+    pub checkpoint_seq: u64,
+    pub published_at_ns: u64,
+    pub record_count: u32,
+}
+
+pub const SBF_MAGIC: &[u8; 16] = b"SHADOW_SBF_V1\0\0\0";
+
+/// Encodes `LeontiefAtlasPrior` records into native `.sbf` binary format.
+pub fn encode_leontief_atlas_priors_sbf(
+    priors: &[LeontiefAtlasPrior],
+    snapshot_sha256: &[u8; 32],
+    checkpoint_seq: u64,
+    published_at_ns: u64,
+) -> Vec<u8> {
+    let mut buf = Vec::new();
+    buf.extend_from_slice(SBF_MAGIC);
+    buf.extend_from_slice(snapshot_sha256);
+    buf.extend_from_slice(&checkpoint_seq.to_le_bytes());
+    buf.extend_from_slice(&published_at_ns.to_le_bytes());
+    buf.extend_from_slice(&(priors.len() as u32).to_le_bytes());
+
+    for p in priors {
+        let doc_bytes = p.doc_package_key.as_bytes();
+        buf.extend_from_slice(&(doc_bytes.len() as u16).to_le_bytes());
+        buf.extend_from_slice(doc_bytes);
+
+        let dig_bytes = p.move_package_digest.as_bytes();
+        buf.extend_from_slice(&(dig_bytes.len() as u16).to_le_bytes());
+        buf.extend_from_slice(dig_bytes);
+
+        let fn_bytes = p.module_fn.as_bytes();
+        buf.extend_from_slice(&(fn_bytes.len() as u16).to_le_bytes());
+        buf.extend_from_slice(fn_bytes);
+
+        buf.extend_from_slice(&p.stage_effort_x.to_le_bytes());
+        buf.extend_from_slice(&p.adjoint_y.to_le_bytes());
+        buf.extend_from_slice(&p.bounded_e1_prior.to_le_bytes());
+        buf.extend_from_slice(&p.spectral_radius_hat.to_le_bytes());
+        buf.extend_from_slice(&p.kappa_cond.to_le_bytes());
+        buf.push(if p.truncated { 1 } else { 0 });
+    }
+    buf
+}
+
+/// Parses native `.sbf` binary buffer with strict magic and bounds checking.
+pub fn parse_leontief_atlas_priors_sbf(bytes: &[u8]) -> Result<(SbfHeader, Vec<LeontiefAtlasPrior>), String> {
+    if bytes.len() < 68 {
+        return Err("SBF buffer too small for header".to_string());
+    }
+    if &bytes[0..16] != SBF_MAGIC {
+        return Err("Invalid SBF magic signature".to_string());
+    }
+    let mut snapshot_sha256 = [0u8; 32];
+    snapshot_sha256.copy_from_slice(&bytes[16..48]);
+    let checkpoint_seq = u64::from_le_bytes(bytes[48..56].try_into().unwrap());
+    let published_at_ns = u64::from_le_bytes(bytes[56..64].try_into().unwrap());
+    let record_count = u32::from_le_bytes(bytes[64..68].try_into().unwrap());
+
+    let header = SbfHeader {
+        magic: *SBF_MAGIC,
+        snapshot_sha256,
+        checkpoint_seq,
+        published_at_ns,
+        record_count,
+    };
+
+    let mut offset = 68;
+    let mut records = Vec::with_capacity(record_count as usize);
+
+    for _ in 0..record_count {
+        if offset + 2 > bytes.len() {
+            return Err("SBF buffer truncated while reading doc_package_key length".to_string());
+        }
+        let doc_len = u16::from_le_bytes(bytes[offset..offset + 2].try_into().unwrap()) as usize;
+        offset += 2;
+        if offset + doc_len > bytes.len() {
+            return Err("SBF buffer truncated while reading doc_package_key".to_string());
+        }
+        let doc_package_key = String::from_utf8_lossy(&bytes[offset..offset + doc_len]).to_string();
+        offset += doc_len;
+
+        if offset + 2 > bytes.len() {
+            return Err("SBF buffer truncated while reading move_package_digest length".to_string());
+        }
+        let dig_len = u16::from_le_bytes(bytes[offset..offset + 2].try_into().unwrap()) as usize;
+        offset += 2;
+        if offset + dig_len > bytes.len() {
+            return Err("SBF buffer truncated while reading move_package_digest".to_string());
+        }
+        let move_package_digest = String::from_utf8_lossy(&bytes[offset..offset + dig_len]).to_string();
+        offset += dig_len;
+
+        if offset + 2 > bytes.len() {
+            return Err("SBF buffer truncated while reading module_fn length".to_string());
+        }
+        let fn_len = u16::from_le_bytes(bytes[offset..offset + 2].try_into().unwrap()) as usize;
+        offset += 2;
+        if offset + fn_len > bytes.len() {
+            return Err("SBF buffer truncated while reading module_fn".to_string());
+        }
+        let module_fn = String::from_utf8_lossy(&bytes[offset..offset + fn_len]).to_string();
+        offset += fn_len;
+
+        if offset + 41 > bytes.len() {
+            return Err("SBF buffer truncated while reading numeric fields".to_string());
+        }
+        let stage_effort_x = f64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap());
+        offset += 8;
+        let adjoint_y = f64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap());
+        offset += 8;
+        let bounded_e1_prior = f64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap());
+        offset += 8;
+        let spectral_radius_hat = f64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap());
+        offset += 8;
+        let kappa_cond = f64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap());
+        offset += 8;
+        let truncated = bytes[offset] != 0;
+        offset += 1;
+
+        records.push(LeontiefAtlasPrior {
+            doc_package_key,
+            move_package_digest,
+            module_fn,
+            stage_effort_x,
+            adjoint_y,
+            bounded_e1_prior,
+            spectral_radius_hat,
+            kappa_cond,
+            truncated,
+        });
+    }
+
+    Ok((header, records))
+}
+
+/// Extracts `snapshot_sha256` and `checkpoint_seq` metadata from raw Arrow IPC file bytes.
+pub fn extract_arrow_ipc_generation_metadata(bytes: &[u8]) -> Option<(String, u64)> {
+    if bytes.len() < 8 || &bytes[0..6] != b"ARROW1" {
+        return None;
+    }
+    let key_sha = b"snapshot_sha256";
+    let key_cp = b"checkpoint_seq";
+    let pos_sha = bytes.windows(key_sha.len()).position(|w| w == key_sha)?;
+    let pos_cp = bytes.windows(key_cp.len()).position(|w| w == key_cp)?;
+
+    let extract_val = |pos: usize, max_len: usize| -> Option<String> {
+        let after = &bytes[pos..bytes.len().min(pos + max_len)];
+        let mut start = None;
+        let mut end = None;
+        for (i, &b) in after.iter().enumerate() {
+            if b.is_ascii_alphanumeric() || b == b'_' || b == b'-' {
+                if start.is_none() {
+                    start = Some(i);
+                }
+                end = Some(i + 1);
+            } else if start.is_some() {
+                break;
+            }
+        }
+        if let (Some(s), Some(e)) = (start, end) {
+            String::from_utf8(after[s..e].to_vec()).ok()
+        } else {
+            None
+        }
+    };
+
+    let sha_str = extract_val(pos_sha + key_sha.len(), 128)?;
+    let cp_str = extract_val(pos_cp + key_cp.len(), 32)?;
+    let cp_seq = cp_str.parse::<u64>().ok().unwrap_or(0);
+    Some((sha_str, cp_seq))
+}
+
+/// Identifies known calibration harnesses, historical test suites, or patched vulnerability targets.
+/// In live audit mode (`!dry_run`), these must be quarantined and excluded prior to mission selection
+/// so that only fresh live runtime defects are prioritized and counted (`E2` without `$100`-gate).
+pub fn is_known_calibration_or_patched_historical_target(
+    target_protocol: &str,
+    target_module: &str,
+    property_id: &str,
+    package_digest: &str,
+) -> bool {
+    let check_str = |s: &str| {
+        let trimmed = s.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        let upper = trimmed.to_ascii_uppercase();
+        if upper == "DOM-CETUS-002"
+            || upper == "DOM-CETUS-SHLW-001"
+            || upper == "DOM-MOVE-VERIF-CFG-002"
+            || upper.contains("_VULN_V1")
+            || upper.ends_with("_VULN_V1")
+        {
+            return true;
+        }
+        for n in 1..=16 {
+            if upper == format!("CALIB-{:02}", n) || upper == format!("CALIB-{}", n) {
+                return true;
+            }
+        }
+        false
+    };
+
+    check_str(target_protocol)
+        || check_str(target_module)
+        || check_str(property_id)
+        || check_str(package_digest)
+}
+
+/// Loads validated, bounded Leontief + Quality Atlas E1 priors from `ipc_dir`.
+/// Prioritizes binary `.sbf` and `.arrow` first with generation checking, falling back
+/// to legacy JSON only when binary buffers are absent.
 pub fn load_leontief_atlas_priors(ipc_dir: &Path) -> Vec<LeontiefAtlasPrior> {
+    load_leontief_atlas_priors_with_generation(ipc_dir, None, None)
+}
+
+/// Loads validated Leontief/Atlas priors with explicit generation verification (`snapshot_sha256` / `checkpoint_seq`).
+pub fn load_leontief_atlas_priors_with_generation(
+    ipc_dir: &Path,
+    expected_checkpoint_seq: Option<u64>,
+    expected_snapshot_sha: Option<&str>,
+) -> Vec<LeontiefAtlasPrior> {
+    // 1. Native Binary Format First: .sbf (Shadow Binary Format)
+    let sbf_path = ipc_dir.join("leontief_atlas_priors.sbf");
+    if sbf_path.is_file() {
+        if let Ok(bytes) = std::fs::read(&sbf_path) {
+            if let Ok((header, records)) = parse_leontief_atlas_priors_sbf(&bytes) {
+                let mut hex_sha = String::new();
+                for b in &header.snapshot_sha256 {
+                    hex_sha.push_str(&format!("{:02x}", b));
+                }
+                let valid_gen = match expected_checkpoint_seq {
+                    Some(expected_cp) => header.checkpoint_seq >= expected_cp,
+                    None => header.checkpoint_seq > 0 || !header.snapshot_sha256.iter().all(|&b| b == 0),
+                };
+                let valid_sha = match expected_snapshot_sha {
+                    Some(expected_sha) => hex_sha.eq_ignore_ascii_case(expected_sha),
+                    None => true,
+                };
+                if valid_gen && valid_sha {
+                    return records
+                        .into_iter()
+                        .filter(|p| validate_and_cap_leontief_e1_prior(p, 0).is_some())
+                        .collect();
+                } else {
+                    eprintln!(
+                        "[Atlas Prior SBF] Generation check failed (cp={}, expected={:?}, sha={}, expected_sha={:?}) - rejecting stale/corrupt generation",
+                        header.checkpoint_seq, expected_checkpoint_seq, hex_sha, expected_snapshot_sha
+                    );
+                    return Vec::new();
+                }
+            }
+        }
+    }
+
+    // 2. Arrow Binary Frame Second (.arrow)
+    let arrow_path = ipc_dir.join("leontief_atlas_priors.arrow");
+    if arrow_path.is_file() {
+        if let Ok(bytes) = std::fs::read(&arrow_path) {
+            if let Some((sha_str, cp_seq)) = extract_arrow_ipc_generation_metadata(&bytes) {
+                let valid_gen = match expected_checkpoint_seq {
+                    Some(expected_cp) => cp_seq >= expected_cp,
+                    None => cp_seq > 0 || !sha_str.is_empty(),
+                };
+                let valid_sha = match expected_snapshot_sha {
+                    Some(expected_sha) => sha_str.eq_ignore_ascii_case(expected_sha),
+                    None => true,
+                };
+                if !valid_gen || !valid_sha {
+                    eprintln!(
+                        "[Atlas Prior Arrow] Generation check rejected (cp={}, expected={:?}, sha={}, expected_sha={:?})",
+                        cp_seq, expected_checkpoint_seq, sha_str, expected_snapshot_sha
+                    );
+                    return Vec::new();
+                }
+            }
+            let py_bin = [".venv/Scripts/python.exe", ".venv/bin/python3", "python3"]
+                .into_iter()
+                .find(|p| Path::new(p).exists())
+                .unwrap_or("python3");
+            let py_script = "import json, sys, pyarrow.ipc as ipc; r=ipc.open_file(sys.argv[1]).read_all(); print(json.dumps(r.to_pylist()))";
+            if let Ok(out) = std::process::Command::new(py_bin)
+                .args(["-c", py_script, &arrow_path.to_string_lossy()])
+                .output()
+            {
+                if out.status.success() {
+                    if let Ok(records) = serde_json::from_slice::<Vec<LeontiefAtlasPrior>>(&out.stdout) {
+                        return records
+                            .into_iter()
+                            .filter(|p| validate_and_cap_leontief_e1_prior(p, 0).is_some())
+                            .collect();
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Explicit Legacy Fallback ONLY: leontief_atlas_priors.json
     let json_path = ipc_dir.join("leontief_atlas_priors.json");
-    let raw_items: Vec<LeontiefAtlasPrior> = if json_path.is_file() {
-        std::fs::read_to_string(&json_path)
+    if json_path.is_file() {
+        eprintln!("[Atlas Prior] Notice: Falling back to explicit legacy JSON: {}", json_path.display());
+        let raw_items: Vec<LeontiefAtlasPrior> = std::fs::read_to_string(&json_path)
             .ok()
             .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
             .map(|val| {
@@ -580,31 +880,15 @@ pub fn load_leontief_atlas_priors(ipc_dir: &Path) -> Vec<LeontiefAtlasPrior> {
                     Vec::new()
                 }
             })
-            .unwrap_or_default()
-    } else {
-        let arrow_path = ipc_dir.join("leontief_atlas_priors.arrow");
-        if arrow_path.is_file() {
-            let py_bin = [".venv/Scripts/python.exe", ".venv/bin/python3", "python3"]
-                .into_iter()
-                .find(|p| Path::new(p).exists())
-                .unwrap_or("python3");
-            let py_script = "import json, sys, pyarrow.ipc as ipc; r=ipc.open_file(sys.argv[1]).read_all(); print(json.dumps(r.to_pylist()))";
-            std::process::Command::new(py_bin)
-                .args(["-c", py_script, &arrow_path.to_string_lossy()])
-                .output()
-                .ok()
-                .filter(|out| out.status.success())
-                .and_then(|out| serde_json::from_slice::<Vec<LeontiefAtlasPrior>>(&out.stdout).ok())
-                .unwrap_or_default()
-        } else {
-            Vec::new()
-        }
-    };
+            .unwrap_or_default();
 
-    raw_items
-        .into_iter()
-        .filter(|p| validate_and_cap_leontief_e1_prior(p, 0).is_some())
-        .collect()
+        return raw_items
+            .into_iter()
+            .filter(|p| validate_and_cap_leontief_e1_prior(p, 0).is_some())
+            .collect();
+    }
+
+    Vec::new()
 }
 
 /// Computes the bounded E1 Leontief/Atlas prior for `seed` (`<= 0.20 / (1 + visits)`, `0` UCB pulls).
@@ -617,10 +901,13 @@ pub fn lookup_bounded_leontief_e1_prior(
     if seed_dig.is_empty() {
         return 0.0;
     }
+    let norm_seed = seed_dig.strip_prefix("0x").unwrap_or(seed_dig);
     let mod_fn = format!("{}::{}", seed.target_module.trim(), seed.target_function.trim());
     let mut best = 0.0f64;
     for p in priors {
-        if !p.move_package_digest.trim().eq_ignore_ascii_case(seed_dig) {
+        let p_dig = p.move_package_digest.trim();
+        let norm_p = p_dig.strip_prefix("0x").unwrap_or(p_dig);
+        if !norm_p.eq_ignore_ascii_case(norm_seed) {
             continue;
         }
         let p_mf = p.module_fn.trim();
@@ -701,6 +988,16 @@ pub fn select_next_adaptive_mission_idx_with_priors(
             let Some(cand_seed) = dynamic_missions.get(cand_idx) else {
                 continue;
             };
+            if !dry_run
+                && is_known_calibration_or_patched_historical_target(
+                    &cand_seed.target_protocol,
+                    &cand_seed.target_module,
+                    &cand_seed.target_function,
+                    &cand_seed.package_digest,
+                )
+            {
+                continue;
+            }
             let target_key = format!(
                 "{}::{}::{}",
                 cand_seed.target_protocol, cand_seed.target_module, cand_seed.target_function

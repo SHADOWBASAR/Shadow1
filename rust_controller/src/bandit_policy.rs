@@ -67,11 +67,11 @@ pub struct LeontiefAtlasPrior {
     pub stage_effort_x: f64,
     #[serde(default)]
     pub adjoint_y: f64,
-    #[serde(default)]
+    #[serde(default, alias = "e1_prior_bonus")]
     pub bounded_e1_prior: f64,
     #[serde(default)]
     pub spectral_radius_hat: f64,
-    #[serde(default)]
+    #[serde(default, alias = "condition_number")]
     pub kappa_cond: f64,
     #[serde(default)]
     pub truncated: bool,

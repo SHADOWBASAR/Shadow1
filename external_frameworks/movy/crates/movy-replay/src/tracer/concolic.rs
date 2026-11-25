@@ -1,7 +1,6 @@
 use std::{
     cmp::Ordering,
     collections::BTreeMap,
-    str::FromStr,
     sync::{OnceLock, atomic::AtomicBool},
 };
 
@@ -13,7 +12,9 @@ use move_trace_format::{
     value::SerializableMoveValue,
 };
 use tracing::{trace, warn};
-use z3::ast::{Ast, Bool, Int};
+use z3::ast::{Ast, BV, Bool};
+
+pub const CONCOLIC_BV_WIDTH: u32 = 256;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum PrimitiveValue {
@@ -28,7 +29,7 @@ enum PrimitiveValue {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SymbolValue {
-    Value(Int),
+    Value(BV),
     Unknown,
 }
 
@@ -132,110 +133,80 @@ fn stack_top1(stack: &[TraceValue]) -> &TraceValue {
     &stack[stack.len() - 1]
 }
 
-fn int_two_pow(bits: u32) -> Int {
-    let v = U256::one() << bits;
-    Int::from_str(&v.to_string()).unwrap()
+/// Convert a 256-bit unsigned integer to a 256-bit Z3 bitvector via 4x64-bit limb concatenation
+/// (zero string parsing overhead, zero shift overflow for bits == 256).
+pub fn u256_to_bv256(u: U256) -> BV {
+    let bytes = u.to_le_bytes();
+    let w0 = u64::from_le_bytes(bytes[0..8].try_into().unwrap());
+    let w1 = u64::from_le_bytes(bytes[8..16].try_into().unwrap());
+    let w2 = u64::from_le_bytes(bytes[16..24].try_into().unwrap());
+    let w3 = u64::from_le_bytes(bytes[24..32].try_into().unwrap());
+    let b3 = BV::from_u64(w3, 64);
+    let b2 = BV::from_u64(w2, 64);
+    let b1 = BV::from_u64(w1, 64);
+    let b0 = BV::from_u64(w0, 64);
+    b3.concat(&b2).concat(&b1).concat(&b0)
 }
 
-fn int_mod_2n(x: &Int, bits: u32) -> Int {
-    x.modulo(int_two_pow(bits))
+/// Alias for `u256_to_bv256` matching the 256-bit QF_BV helper contract.
+#[inline]
+pub fn bv_from_u256(u: U256) -> BV {
+    u256_to_bv256(u)
 }
 
-/// Convert U256 to Int numeral.
-fn int_from_u256(u: U256) -> Int {
-    Int::from_str(&u.to_string()).unwrap()
-}
-
-/// Integer-only AND with a constant bitmask:
-/// Returns (x & mask) under w-bit semantics, using only Int + div/mod by powers of two.
-/// Implementation uses "run decomposition": split mask's 1-bits into contiguous runs [a..=b],
-/// and for each run extract that window from x, then place it back.
-pub fn int_bvand_const(x: &Int, mask: U256, bits: u32) -> Int {
-    // Normalize x to w-bit domain (BitVec semantics).
-    let x0 = int_mod_2n(x, bits);
-
-    // Quick exits.
-    if mask == U256::zero() {
-        return Int::from_u64(0);
+/// Resize an unsigned Z3 bitvector to `target_bits` (zero-extending when widening, extracting low bits when narrowing).
+pub fn resize_bv_unsigned(bv: &BV, target_bits: u32) -> BV {
+    let target = target_bits.max(1);
+    let cur = bv.get_size();
+    if cur == target {
+        bv.clone()
+    } else if cur < target {
+        bv.zero_ext(target - cur)
+    } else {
+        bv.extract(target - 1, 0)
     }
-    // Restrict mask to w bits (BV mask)
-    let mask_w = mask & ((U256::one() << bits) - U256::one());
+}
 
-    // Iterate over runs of 1s in mask_w.
-    let mut m = mask_w;
-    let mut i: u32 = 0;
-    let mut terms: Vec<Int> = Vec::new();
-
-    while m != U256::zero() {
-        // skip zeros
-        while m != U256::zero() && (m & U256::one()) == U256::zero() {
-            m = m.checked_shr(1).unwrap();
-            i += 1;
-        }
-        if m == U256::zero() {
-            break;
-        }
-        // start of a run
-        let a = i;
-        // consume ones
-        while (m & U256::one()) == U256::one() {
-            m = m.checked_shr(1).unwrap();
-            i += 1;
-        }
-        let b = i - 1; // inclusive end
-        let L = b - a + 1;
-
-        // term(a,b) = (((x0 mod 2^(b+1)) div 2^a) mod 2^L) * 2^a
-        let term =
-            (x0.clone() % int_two_pow(b + 1) / int_two_pow(a)) % int_two_pow(L) * int_two_pow(a);
-        terms.push(term);
+/// Convert `U256` directly to a Z3 bitvector of width `bits` (`1..=256`).
+pub fn u256_to_bv(u: U256, bits: u32) -> BV {
+    let target = bits.max(1);
+    if target <= 64 {
+        let bytes = u.to_le_bytes();
+        let low = u64::from_le_bytes(bytes[0..8].try_into().unwrap());
+        BV::from_u64(low, target)
+    } else {
+        resize_bv_unsigned(&u256_to_bv256(u), target)
     }
+}
 
-    // Sum all terms (if no runs, it's zero which we handled above).
-    let mut acc = Int::from_u64(0);
-    for t in terms {
-        acc += t;
+/// Mask `x` to its lowest `bits` bits while preserving `x.get_size()` (never panics for `bits >= 256`).
+pub fn bv_mask_bits(x: &BV, bits: u32) -> BV {
+    let cur = x.get_size();
+    let keep = bits.max(1);
+    if keep >= cur {
+        x.clone()
+    } else {
+        x.extract(keep - 1, 0).zero_ext(cur - keep)
     }
-    acc
 }
 
-/// Integer-only OR with a constant bitmask:
-/// Returns (x | mask) under w-bit semantics, using only Int ops.
-/// Uses identity: x | M = (x & ~M_w) + M_w, where ~M_w is bitwise-not of M within w bits.
-/// We reuse int_bvand_const for the "clear then add" pattern.
-pub fn int_bvor_const(x: &Int, mask: U256, bits: u32) -> Int {
-    // mask limited to w bits
-    let full = (U256::one() << bits) - U256::one();
-    let mask_w = mask & full;
-    let not_mask_w = full ^ mask_w;
-
-    // Keep x's bits where mask is 0, then force-on mask bits by addition.
-    let kept = int_bvand_const(x, not_mask_w, bits);
-    kept + int_from_u256(mask_w)
-}
-
-/// Integer-only NOT under w-bit semantics:
-/// r = ~x  (within w bits)  ==  (2^w - 1) - (x mod 2^w)
-pub fn int_bvnot(x: &Int, bits: u32) -> Int {
-    let x0 = int_mod_2n(x, bits);
-    let full = int_two_pow(bits) - 1;
-    full - x0
-}
-
-/// Integer-only XOR with a constant mask under w-bit semantics:
-/// r = x ^ mask = (x & ~mask_w) + (~x & mask_w)
-pub fn int_bvxor_const(x: &Int, mask: U256, bits: u32) -> Int {
-    let full = (U256::one() << bits) - U256::one();
-    let mask_w = mask & full;
-    let not_mask_w = full ^ mask_w;
-
-    let part_keep = int_bvand_const(x, not_mask_w, bits);
-    let x_not = int_bvnot(x, bits);
-    let part_flip = int_bvand_const(&x_not, mask_w, bits);
-
-    // Disjoint bit regions; sum is exact. Normalize just in case.
-    let sum = part_keep + part_flip;
-    int_mod_2n(&sum, bits)
+/// Maximum unsigned value `2^bits - 1` as a `bits`-wide Z3 bitvector (never shifts `U256::one() << 256`).
+pub fn max_bv_bits(bits: u32) -> BV {
+    let target = bits.max(1);
+    if target < 64 {
+        BV::from_u64((1u64 << target) - 1, target)
+    } else if target == 64 {
+        BV::from_u64(u64::MAX, 64)
+    } else if target == 128 {
+        let hi = BV::from_u64(u64::MAX, 64);
+        let lo = BV::from_u64(u64::MAX, 64);
+        hi.concat(&lo)
+    } else if target == 256 {
+        let ff = BV::from_u64(u64::MAX, 64);
+        ff.concat(&ff).concat(&ff).concat(&ff)
+    } else {
+        BV::from_u64(0, target).bvnot()
+    }
 }
 
 fn suppress_warning() -> bool {
@@ -249,7 +220,7 @@ fn suppress_warning() -> bool {
 pub struct ConcolicState {
     pub stack: Vec<SymbolValue>,
     pub locals: Vec<Vec<SymbolValue>>,
-    pub args: Vec<BTreeMap<usize, Int>>,
+    pub args: Vec<BTreeMap<usize, BV>>,
     pub disable: bool,
 }
 
@@ -264,19 +235,16 @@ impl ConcolicState {
     }
 
     #[inline]
-    fn max_u_bits(n: u32) -> Int {
-        if n <= 63 {
-            Int::from_u64((1u64 << n) - 1)
-        } else {
-            let two_pow_n_minus_1 = match n {
-                64 => "18446744073709551615",
-                128 => "340282366920938463463374607431768211455",
-                256 => {
-                    "115792089237316195423570985008687907853269984665640564039457584007913129639935"
-                }
-                _ => unreachable!("add more cases or compute big ints as needed"),
-            };
-            Int::from_str(two_pow_n_minus_1).unwrap()
+    fn type_tag_bitwidth(ty: &TypeTag) -> Option<u32> {
+        match ty {
+            TypeTag::Bool => Some(1),
+            TypeTag::U8 => Some(8),
+            TypeTag::U16 => Some(16),
+            TypeTag::U32 => Some(32),
+            TypeTag::U64 => Some(64),
+            TypeTag::U128 => Some(128),
+            TypeTag::U256 => Some(256),
+            _ => None,
         }
     }
 
@@ -284,57 +252,70 @@ impl ConcolicState {
         if ty.ref_type.is_some() {
             return SymbolValue::Unknown;
         }
-        match ty.type_ {
-            TypeTag::Bool
-            | TypeTag::U8
-            | TypeTag::U16
-            | TypeTag::U32
-            | TypeTag::U64
-            | TypeTag::U128
-            | TypeTag::U256 => {
-                let int = Int::new_const(format!("{}.{}", cmd_index, param_index));
-                SymbolValue::Value(int)
+        match Self::type_tag_bitwidth(&ty.type_) {
+            Some(bits) => {
+                let bv = BV::new_const(format!("{}.{}", cmd_index, param_index), bits);
+                SymbolValue::Value(bv)
             }
-            _ => SymbolValue::Unknown,
+            None => SymbolValue::Unknown,
         }
     }
 
-    fn resolve_value(value: &TraceValue) -> Int {
-        match extract_primitive_value(value) {
-            PrimitiveValue::Bool(b) => {
-                let int_val = if b { 1 } else { 0 };
-                Int::from_u64(int_val)
-            }
-            PrimitiveValue::U8(u) => Int::from_u64(u as u64),
-            PrimitiveValue::U16(u) => Int::from_u64(u as u64),
-            PrimitiveValue::U32(u) => Int::from_u64(u as u64),
-            PrimitiveValue::U64(u) => Int::from_u64(u),
-            PrimitiveValue::U128(u) => Int::from_str(&u.to_string()).unwrap(),
-            PrimitiveValue::U256(u) => Int::from_str(&u.to_string()).unwrap(),
-        }
+    fn resolve_value(value: &TraceValue) -> BV {
+        let p = extract_primitive_value(value);
+        u256_to_bv(p.as_u256(), p.bitwidth())
     }
 
     #[inline]
-    fn process_binary_op(&mut self, stack: &[TraceValue]) -> Option<(Int, Int)> {
+    fn align_pair(lhs: BV, rhs: BV, min_bits: u32) -> (BV, BV) {
+        let w = min_bits.max(lhs.get_size()).max(rhs.get_size()).max(1);
+        (resize_bv_unsigned(&lhs, w), resize_bv_unsigned(&rhs, w))
+    }
+
+    #[inline]
+    fn process_binary_op(&mut self, stack: &[TraceValue]) -> Option<(BV, BV)> {
         let (rhs, lhs) = (self.stack.pop().unwrap(), self.stack.pop().unwrap());
         let stack_len = stack.len();
         let true_lhs = &stack[stack_len - 2];
         let true_rhs = &stack[stack_len - 1];
-        let (new_l, new_r) = match (lhs, rhs) {
-            (SymbolValue::Value(l), SymbolValue::Value(r)) => (l, r),
+        let target_w = value_bitwidth(true_lhs).max(value_bitwidth(true_rhs));
+        match (lhs, rhs) {
+            (SymbolValue::Value(l), SymbolValue::Value(r)) => Some(Self::align_pair(l, r, target_w)),
             (SymbolValue::Value(l), SymbolValue::Unknown) => {
                 let new_r = Self::resolve_value(true_rhs);
-                (l, new_r)
+                Some(Self::align_pair(l, new_r, target_w))
             }
             (SymbolValue::Unknown, SymbolValue::Value(r)) => {
                 let new_l = Self::resolve_value(true_lhs);
-                (new_l, r)
+                Some(Self::align_pair(new_l, r, target_w))
             }
-            (SymbolValue::Unknown, SymbolValue::Unknown) => {
-                return None;
-            }
+            (SymbolValue::Unknown, SymbolValue::Unknown) => None,
+        }
+    }
+
+    #[inline]
+    fn apply_cast(&mut self, target_bits: u32, pc: u16) -> Option<Bool> {
+        let Some(v) = self.stack.pop() else {
+            warn!("Stack underflow at pc {}", pc);
+            return None;
         };
-        Some((new_l, new_r))
+        match v {
+            SymbolValue::Value(bv) => {
+                let cur_bits = bv.get_size();
+                let resized = resize_bv_unsigned(&bv, target_bits);
+                self.stack.push(SymbolValue::Value(resized));
+                if cur_bits > target_bits {
+                    let max_target = resize_bv_unsigned(&max_bv_bits(target_bits), cur_bits);
+                    Some(bv.bvule(&max_target))
+                } else {
+                    None
+                }
+            }
+            SymbolValue::Unknown => {
+                self.stack.push(SymbolValue::Unknown);
+                None
+            }
+        }
     }
 
     pub fn on_move_call_inner(&mut self) {
@@ -480,78 +461,51 @@ impl ConcolicState {
                 self.stack.push(SymbolValue::Unknown);
             }
             Bytecode::LdFalse => {
-                self.stack.push(SymbolValue::Value(Int::from_u64(0)));
+                self.stack.push(SymbolValue::Value(BV::from_u64(0, 1)));
             }
             Bytecode::LdTrue => {
-                self.stack.push(SymbolValue::Value(Int::from_u64(1)));
+                self.stack.push(SymbolValue::Value(BV::from_u64(1, 1)));
             }
             Bytecode::CastU8 => {
-                if let Some(v) = self.stack.last() {
-                    if let SymbolValue::Value(int) = v {
-                        return Some(int.le(Self::max_u_bits(8)));
-                    }
-                } else {
-                    warn!("Stack underflow at pc {}", pc);
-                }
+                return self.apply_cast(8, pc);
             }
             Bytecode::CastU16 => {
-                if let Some(v) = self.stack.last() {
-                    if let SymbolValue::Value(int) = v {
-                        return Some(int.le(Self::max_u_bits(16)));
-                    }
-                } else {
-                    warn!("Stack underflow at pc {}", pc);
-                }
+                return self.apply_cast(16, pc);
             }
             Bytecode::CastU32 => {
-                if let Some(v) = self.stack.last() {
-                    if let SymbolValue::Value(int) = v {
-                        return Some(int.le(Self::max_u_bits(32)));
-                    }
-                } else {
-                    warn!("Stack underflow at pc {}", pc);
-                }
+                return self.apply_cast(32, pc);
             }
             Bytecode::CastU64 => {
-                if let Some(v) = self.stack.last() {
-                    if let SymbolValue::Value(int) = v {
-                        return Some(int.le(Self::max_u_bits(64)));
-                    }
-                } else {
-                    warn!("Stack underflow at pc {}", pc);
-                }
+                return self.apply_cast(64, pc);
             }
             Bytecode::CastU128 => {
-                if let Some(v) = self.stack.last() {
-                    if let SymbolValue::Value(int) = v {
-                        return Some(int.le(Self::max_u_bits(128)));
-                    }
-                } else {
-                    warn!("Stack underflow at pc {}", pc);
-                }
+                return self.apply_cast(128, pc);
+            }
+            Bytecode::CastU256 => {
+                return self.apply_cast(256, pc);
             }
             Bytecode::Add => {
+                let bit_width = value_bitwidth(stack_top2(stack).0);
                 if let Some((l, r)) = self.process_binary_op(stack) {
-                    // overflow check not implemented yet
-                    let sum = l + r;
+                    let sum = bv_mask_bits(&l.bvadd(&r), bit_width);
                     self.stack.push(SymbolValue::Value(sum));
                 } else {
                     self.stack.push(SymbolValue::Unknown);
                 }
             }
             Bytecode::Sub => {
+                let bit_width = value_bitwidth(stack_top2(stack).0);
                 if let Some((l, r)) = self.process_binary_op(stack) {
-                    // overflow check not implemented yet
-                    let diff = l - r;
+                    let diff = bv_mask_bits(&l.bvsub(&r), bit_width);
                     self.stack.push(SymbolValue::Value(diff));
                 } else {
                     self.stack.push(SymbolValue::Unknown);
                 }
             }
             Bytecode::Mul => {
+                let bit_width = value_bitwidth(stack_top2(stack).0);
                 if let Some((l, r)) = self.process_binary_op(stack) {
-                    // overflow check not implemented yet
-                    let prod = l * r;
+                    let prod = bv_mask_bits(&l.bvmul(&r), bit_width);
                     self.stack.push(SymbolValue::Value(prod));
                 } else {
                     self.stack.push(SymbolValue::Unknown);
@@ -559,8 +513,7 @@ impl ConcolicState {
             }
             Bytecode::Div => {
                 if let Some((l, r)) = self.process_binary_op(stack) {
-                    // overflow check not implemented yet
-                    let quot = l / r;
+                    let quot = l.bvudiv(&r);
                     self.stack.push(SymbolValue::Value(quot));
                 } else {
                     self.stack.push(SymbolValue::Unknown);
@@ -568,133 +521,106 @@ impl ConcolicState {
             }
             Bytecode::Mod => {
                 if let Some((l, r)) = self.process_binary_op(stack) {
-                    // overflow check not implemented yet
-                    let rem = l % r;
+                    let rem = l.bvurem(&r);
                     self.stack.push(SymbolValue::Value(rem));
                 } else {
                     self.stack.push(SymbolValue::Unknown);
                 }
             }
             Bytecode::And | Bytecode::BitAnd => {
-                let (rhs, lhs) = (self.stack.pop().unwrap(), self.stack.pop().unwrap());
-                let (true_lhs, true_rhs) = stack_top2(stack);
-
-                let bit_width = value_bitwidth(true_lhs);
-                let (true_l, true_r) = (value_to_u256(true_lhs), value_to_u256(true_rhs));
-                match (lhs, rhs) {
-                    (SymbolValue::Value(_l), SymbolValue::Value(_r)) => {
-                        self.stack.push(SymbolValue::Unknown);
-                    }
-                    (SymbolValue::Value(l), SymbolValue::Unknown) => {
-                        let and = int_bvand_const(&l, true_r, bit_width);
-                        self.stack.push(SymbolValue::Value(and));
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Value(r)) => {
-                        let and = int_bvand_const(&r, true_l, bit_width);
-                        self.stack.push(SymbolValue::Value(and));
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Unknown) => {
-                        self.stack.push(SymbolValue::Unknown);
-                    }
+                let bit_width = value_bitwidth(stack_top2(stack).0);
+                if let Some((l, r)) = self.process_binary_op(stack) {
+                    let and = bv_mask_bits(&l.bvand(&r), bit_width);
+                    self.stack.push(SymbolValue::Value(and));
+                } else {
+                    self.stack.push(SymbolValue::Unknown);
                 }
             }
             Bytecode::Or | Bytecode::BitOr => {
-                let (rhs, lhs) = (self.stack.pop().unwrap(), self.stack.pop().unwrap());
-                let (true_lhs, true_rhs) = stack_top2(stack);
-
-                let bit_width = value_bitwidth(true_lhs);
-                let (true_l, true_r) = (value_to_u256(true_lhs), value_to_u256(true_rhs));
-                match (lhs, rhs) {
-                    (SymbolValue::Value(_l), SymbolValue::Value(_r)) => {
-                        self.stack.push(SymbolValue::Unknown);
-                    }
-                    (SymbolValue::Value(l), SymbolValue::Unknown) => {
-                        let or = int_bvor_const(&l, true_r, bit_width);
-                        self.stack.push(SymbolValue::Value(or));
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Value(r)) => {
-                        let or = int_bvor_const(&r, true_l, bit_width);
-                        self.stack.push(SymbolValue::Value(or));
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Unknown) => {
-                        self.stack.push(SymbolValue::Unknown);
-                    }
+                let bit_width = value_bitwidth(stack_top2(stack).0);
+                if let Some((l, r)) = self.process_binary_op(stack) {
+                    let or = bv_mask_bits(&l.bvor(&r), bit_width);
+                    self.stack.push(SymbolValue::Value(or));
+                } else {
+                    self.stack.push(SymbolValue::Unknown);
                 }
             }
             Bytecode::Xor => {
-                let (rhs, lhs) = (self.stack.pop().unwrap(), self.stack.pop().unwrap());
-                let (true_lhs, true_rhs) = stack_top2(stack);
-
-                let bit_width = value_bitwidth(true_lhs);
-                let (true_l, true_r) = (value_to_u256(true_lhs), value_to_u256(true_rhs));
-                match (lhs, rhs) {
-                    (SymbolValue::Value(_l), SymbolValue::Value(_r)) => {
-                        self.stack.push(SymbolValue::Unknown);
-                    }
-                    (SymbolValue::Value(l), SymbolValue::Unknown) => {
-                        let xor = int_bvxor_const(&l, true_r, bit_width);
-                        self.stack.push(SymbolValue::Value(xor));
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Value(r)) => {
-                        let xor = int_bvxor_const(&r, true_l, bit_width);
-                        self.stack.push(SymbolValue::Value(xor));
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Unknown) => {
-                        self.stack.push(SymbolValue::Unknown);
-                    }
+                let bit_width = value_bitwidth(stack_top2(stack).0);
+                if let Some((l, r)) = self.process_binary_op(stack) {
+                    let xor = bv_mask_bits(&l.bvxor(&r), bit_width);
+                    self.stack.push(SymbolValue::Value(xor));
+                } else {
+                    self.stack.push(SymbolValue::Unknown);
                 }
             }
             Bytecode::Shl => {
                 let (rhs, lhs) = (self.stack.pop().unwrap(), self.stack.pop().unwrap());
                 let (true_lhs, true_rhs) = stack_top2(stack);
-                let bit_width = value_bitwidth(true_lhs);
-                let true_r = value_to_u256(true_rhs).unchecked_as_u32();
-                let threshold = Self::max_u_bits(bit_width);
-                match (lhs, rhs) {
-                    (SymbolValue::Value(_l), SymbolValue::Value(_r)) => {
-                        self.stack.push(SymbolValue::Unknown);
-                    }
+                let bit_width = value_bitwidth(true_lhs).max(1);
+                let pair = match (lhs, rhs) {
+                    (SymbolValue::Value(l), SymbolValue::Value(r)) => Some((l, r)),
                     (SymbolValue::Value(l), SymbolValue::Unknown) => {
-                        let shl = l * int_two_pow(true_r);
-                        let shl_mod = shl.modulo(int_two_pow(bit_width));
-                        self.stack.push(SymbolValue::Value(shl_mod));
-                        return Some(shl.gt(&threshold)); // cause overflow
+                        Some((l, Self::resolve_value(true_rhs)))
                     }
-                    (SymbolValue::Unknown, SymbolValue::Value(_r)) => {
-                        self.stack.push(SymbolValue::Unknown);
+                    (SymbolValue::Unknown, SymbolValue::Value(r)) => {
+                        Some((Self::resolve_value(true_lhs), r))
                     }
-                    (SymbolValue::Unknown, SymbolValue::Unknown) => {
-                        self.stack.push(SymbolValue::Unknown);
-                    }
+                    (SymbolValue::Unknown, SymbolValue::Unknown) => None,
+                };
+                if let Some((l_raw, r_raw)) = pair {
+                    let w = bit_width.max(l_raw.get_size());
+                    let l_w = resize_bv_unsigned(&l_raw, w);
+                    // Move shift count is u8 (8-bit); resize to match LHS bitwidth before bvshl.
+                    let sh = resize_bv_unsigned(&r_raw, w);
+                    let shl_val = bv_mask_bits(&l_w.bvshl(&sh), bit_width);
+                    self.stack.push(SymbolValue::Value(shl_val));
+
+                    // Exact overflow condition without U256::one() << 256 panic:
+                    // overflow iff (r >= bit_width) || (l > (max_u(bit_width) >> r)).
+                    let w_chk = w.max(r_raw.get_size()).max(16);
+                    let r_chk = resize_bv_unsigned(&r_raw, w_chk);
+                    let shift_ge_width =
+                        r_chk.bvuge(&u256_to_bv(U256::from(bit_width as u64), w_chk));
+                    let max_aligned = resize_bv_unsigned(&max_bv_bits(bit_width), w);
+                    let bits_lost = l_w.bvugt(&max_aligned.bvlshr(&sh));
+                    return Some(Bool::or(&[&shift_ge_width, &bits_lost]));
+                } else {
+                    self.stack.push(SymbolValue::Unknown);
                 }
             }
             Bytecode::Shr => {
                 let (rhs, lhs) = (self.stack.pop().unwrap(), self.stack.pop().unwrap());
-                let (_true_lhs, true_rhs) = stack_top2(stack);
-
-                let true_r = value_to_u256(true_rhs).unchecked_as_u32();
-                match (lhs, rhs) {
-                    (SymbolValue::Value(_l), SymbolValue::Value(_r)) => {
-                        self.stack.push(SymbolValue::Unknown);
-                    }
+                let (true_lhs, true_rhs) = stack_top2(stack);
+                let bit_width = value_bitwidth(true_lhs).max(1);
+                let pair = match (lhs, rhs) {
+                    (SymbolValue::Value(l), SymbolValue::Value(r)) => Some((l, r)),
                     (SymbolValue::Value(l), SymbolValue::Unknown) => {
-                        let shr = l / int_two_pow(true_r);
-                        self.stack.push(SymbolValue::Value(shr));
+                        Some((l, Self::resolve_value(true_rhs)))
                     }
-                    (SymbolValue::Unknown, SymbolValue::Value(_r)) => {
-                        self.stack.push(SymbolValue::Unknown);
+                    (SymbolValue::Unknown, SymbolValue::Value(r)) => {
+                        Some((Self::resolve_value(true_lhs), r))
                     }
-                    (SymbolValue::Unknown, SymbolValue::Unknown) => {
-                        self.stack.push(SymbolValue::Unknown);
-                    }
+                    (SymbolValue::Unknown, SymbolValue::Unknown) => None,
+                };
+                if let Some((l_raw, r_raw)) = pair {
+                    let w = bit_width.max(l_raw.get_size());
+                    let l_w = resize_bv_unsigned(&l_raw, w);
+                    // Move shift count is u8 (8-bit); resize to match LHS bitwidth before bvlshr.
+                    let sh = resize_bv_unsigned(&r_raw, w);
+                    let shr_val = bv_mask_bits(&l_w.bvlshr(&sh), bit_width);
+                    self.stack.push(SymbolValue::Value(shr_val));
+                } else {
+                    self.stack.push(SymbolValue::Unknown);
                 }
             }
             Bytecode::Not => {
                 if let Some(v) = self.stack.pop() {
                     match v {
                         SymbolValue::Value(n) => {
-                            let bit_width = value_bitwidth(stack_top1(stack));
-                            let not_n = int_bvnot(&n, bit_width);
+                            let bit_width = value_bitwidth(stack_top1(stack)).max(1);
+                            let n_w = resize_bv_unsigned(&n, bit_width);
+                            let not_n = bv_mask_bits(&n_w.bvnot(), bit_width);
                             self.stack.push(SymbolValue::Value(not_n));
                         }
                         SymbolValue::Unknown => {
@@ -755,189 +681,111 @@ impl ConcolicState {
                 self.stack.pop();
             }
             Bytecode::Eq => {
-                let (rhs, lhs) = (self.stack.pop().unwrap(), self.stack.pop().unwrap());
                 let (true_lhs, true_rhs) = stack_top2(stack);
-                let (new_l, new_r) = match (lhs, rhs) {
-                    (SymbolValue::Value(l), SymbolValue::Value(r)) => (l, r),
-                    (SymbolValue::Value(l), SymbolValue::Unknown) => {
-                        let new_r = Self::resolve_value(true_rhs);
-                        (l, new_r)
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Value(r)) => {
-                        let new_l = Self::resolve_value(true_lhs);
-                        (new_l, r)
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Unknown) => {
-                        self.stack.push(SymbolValue::Unknown);
-                        return None;
-                    }
+                let Some((new_l, new_r)) = self.process_binary_op(stack) else {
+                    self.stack.push(SymbolValue::Unknown);
+                    return None;
                 };
                 if matches!(compare_value(true_lhs, true_rhs), Ordering::Equal) {
                     let eq = new_l._eq(&new_r);
-                    let int = eq.ite(&Int::from_u64(1), &Int::from_u64(0));
-                    self.stack.push(SymbolValue::Value(int));
+                    let bv = eq.ite(&BV::from_u64(1, 1), &BV::from_u64(0, 1));
+                    self.stack.push(SymbolValue::Value(bv));
                     return Some(eq);
                 } else {
-                    // different values are not equal
                     let neq = new_l._eq(&new_r).not();
-                    let int = neq.ite(&Int::from_u64(1), &Int::from_u64(0));
-                    self.stack.push(SymbolValue::Value(int));
+                    let bv = neq.ite(&BV::from_u64(1, 1), &BV::from_u64(0, 1));
+                    self.stack.push(SymbolValue::Value(bv));
                     return Some(neq);
                 }
             }
             Bytecode::Neq => {
-                let (rhs, lhs) = (self.stack.pop().unwrap(), self.stack.pop().unwrap());
                 let (true_lhs, true_rhs) = stack_top2(stack);
-                let (new_l, new_r) = match (lhs, rhs) {
-                    (SymbolValue::Value(l), SymbolValue::Value(r)) => (l, r),
-                    (SymbolValue::Value(l), SymbolValue::Unknown) => {
-                        let new_r = Self::resolve_value(true_rhs);
-                        (l, new_r)
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Value(r)) => {
-                        let new_l = Self::resolve_value(true_lhs);
-                        (new_l, r)
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Unknown) => {
-                        self.stack.push(SymbolValue::Unknown);
-                        return None;
-                    }
+                let Some((new_l, new_r)) = self.process_binary_op(stack) else {
+                    self.stack.push(SymbolValue::Unknown);
+                    return None;
                 };
                 if !matches!(compare_value(true_lhs, true_rhs), Ordering::Equal) {
                     let neq = new_l._eq(&new_r).not();
-                    let bv = neq.ite(&Int::from_u64(1), &Int::from_u64(0));
+                    let bv = neq.ite(&BV::from_u64(1, 1), &BV::from_u64(0, 1));
                     self.stack.push(SymbolValue::Value(bv));
                     return Some(neq);
                 } else {
-                    // same values are equal
                     let eq = new_l._eq(&new_r);
-                    let bv = eq.ite(&Int::from_u64(1), &Int::from_u64(0));
+                    let bv = eq.ite(&BV::from_u64(1, 1), &BV::from_u64(0, 1));
                     self.stack.push(SymbolValue::Value(bv));
                     return Some(eq.not());
                 }
             }
             Bytecode::Lt => {
-                let (rhs, lhs) = (self.stack.pop().unwrap(), self.stack.pop().unwrap());
                 let (true_lhs, true_rhs) = stack_top2(stack);
-                let (new_l, new_r) = match (lhs, rhs) {
-                    (SymbolValue::Value(l), SymbolValue::Value(r)) => (l, r),
-                    (SymbolValue::Value(l), SymbolValue::Unknown) => {
-                        let new_r = Self::resolve_value(true_rhs);
-                        (l, new_r)
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Value(r)) => {
-                        let new_l = Self::resolve_value(true_lhs);
-                        (new_l, r)
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Unknown) => {
-                        self.stack.push(SymbolValue::Unknown);
-                        return None;
-                    }
+                let Some((new_l, new_r)) = self.process_binary_op(stack) else {
+                    self.stack.push(SymbolValue::Unknown);
+                    return None;
                 };
                 if matches!(compare_value(true_lhs, true_rhs), Ordering::Less) {
-                    let lt = new_l.lt(&new_r);
-                    let int = lt.ite(&Int::from_u64(1), &Int::from_u64(0));
-                    self.stack.push(SymbolValue::Value(int));
+                    let lt = new_l.bvult(&new_r);
+                    let bv = lt.ite(&BV::from_u64(1, 1), &BV::from_u64(0, 1));
+                    self.stack.push(SymbolValue::Value(bv));
                     return Some(lt);
                 } else {
-                    // not less than
-                    let nlt = new_l.lt(&new_r).not();
-                    let int = nlt.ite(&Int::from_u64(1), &Int::from_u64(0));
-                    self.stack.push(SymbolValue::Value(int));
+                    let nlt = new_l.bvult(&new_r).not();
+                    let bv = nlt.ite(&BV::from_u64(1, 1), &BV::from_u64(0, 1));
+                    self.stack.push(SymbolValue::Value(bv));
                     return Some(nlt);
                 }
             }
             Bytecode::Le => {
-                let (rhs, lhs) = (self.stack.pop().unwrap(), self.stack.pop().unwrap());
                 let (true_lhs, true_rhs) = stack_top2(stack);
-                let (new_l, new_r) = match (lhs, rhs) {
-                    (SymbolValue::Value(l), SymbolValue::Value(r)) => (l, r),
-                    (SymbolValue::Value(l), SymbolValue::Unknown) => {
-                        let new_r = Self::resolve_value(true_rhs);
-                        (l, new_r)
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Value(r)) => {
-                        let new_l = Self::resolve_value(true_lhs);
-                        (new_l, r)
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Unknown) => {
-                        self.stack.push(SymbolValue::Unknown);
-                        return None;
-                    }
+                let Some((new_l, new_r)) = self.process_binary_op(stack) else {
+                    self.stack.push(SymbolValue::Unknown);
+                    return None;
                 };
                 if !matches!(compare_value(true_lhs, true_rhs), Ordering::Greater) {
-                    let lt = new_l.le(&new_r);
-                    let int = lt.ite(&Int::from_u64(1), &Int::from_u64(0));
-                    self.stack.push(SymbolValue::Value(int));
-                    return Some(lt);
+                    let le = new_l.bvule(&new_r);
+                    let bv = le.ite(&BV::from_u64(1, 1), &BV::from_u64(0, 1));
+                    self.stack.push(SymbolValue::Value(bv));
+                    return Some(le);
                 } else {
-                    // not less than
-                    let nlt = new_l.le(&new_r).not();
-                    let int = nlt.ite(&Int::from_u64(1), &Int::from_u64(0));
-                    self.stack.push(SymbolValue::Value(int));
-                    return Some(nlt);
+                    let nle = new_l.bvule(&new_r).not();
+                    let bv = nle.ite(&BV::from_u64(1, 1), &BV::from_u64(0, 1));
+                    self.stack.push(SymbolValue::Value(bv));
+                    return Some(nle);
                 }
             }
             Bytecode::Gt => {
-                let (rhs, lhs) = (self.stack.pop().unwrap(), self.stack.pop().unwrap());
                 let (true_lhs, true_rhs) = stack_top2(stack);
-                let (new_l, new_r) = match (lhs, rhs) {
-                    (SymbolValue::Value(l), SymbolValue::Value(r)) => (l, r),
-                    (SymbolValue::Value(l), SymbolValue::Unknown) => {
-                        let new_r = Self::resolve_value(true_rhs);
-                        (l, new_r)
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Value(r)) => {
-                        let new_l = Self::resolve_value(true_lhs);
-                        (new_l, r)
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Unknown) => {
-                        self.stack.push(SymbolValue::Unknown);
-                        return None;
-                    }
+                let Some((new_l, new_r)) = self.process_binary_op(stack) else {
+                    self.stack.push(SymbolValue::Unknown);
+                    return None;
                 };
                 if matches!(compare_value(true_lhs, true_rhs), Ordering::Greater) {
-                    let lt = new_l.gt(&new_r);
-                    let int = lt.ite(&Int::from_u64(1), &Int::from_u64(0));
-                    self.stack.push(SymbolValue::Value(int));
-                    return Some(lt);
+                    let gt = new_l.bvugt(&new_r);
+                    let bv = gt.ite(&BV::from_u64(1, 1), &BV::from_u64(0, 1));
+                    self.stack.push(SymbolValue::Value(bv));
+                    return Some(gt);
                 } else {
-                    // not less than
-                    let nlt = new_l.gt(&new_r).not();
-                    let int = nlt.ite(&Int::from_u64(1), &Int::from_u64(0));
-                    self.stack.push(SymbolValue::Value(int));
-                    return Some(nlt);
+                    let ngt = new_l.bvugt(&new_r).not();
+                    let bv = ngt.ite(&BV::from_u64(1, 1), &BV::from_u64(0, 1));
+                    self.stack.push(SymbolValue::Value(bv));
+                    return Some(ngt);
                 }
             }
             Bytecode::Ge => {
-                let (rhs, lhs) = (self.stack.pop().unwrap(), self.stack.pop().unwrap());
                 let (true_lhs, true_rhs) = stack_top2(stack);
-                let (new_l, new_r) = match (lhs, rhs) {
-                    (SymbolValue::Value(l), SymbolValue::Value(r)) => (l, r),
-                    (SymbolValue::Value(l), SymbolValue::Unknown) => {
-                        let new_r = Self::resolve_value(true_rhs);
-                        (l, new_r)
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Value(r)) => {
-                        let new_l = Self::resolve_value(true_lhs);
-                        (new_l, r)
-                    }
-                    (SymbolValue::Unknown, SymbolValue::Unknown) => {
-                        self.stack.push(SymbolValue::Unknown);
-                        return None;
-                    }
+                let Some((new_l, new_r)) = self.process_binary_op(stack) else {
+                    self.stack.push(SymbolValue::Unknown);
+                    return None;
                 };
                 if !matches!(compare_value(true_lhs, true_rhs), Ordering::Less) {
-                    let lt = new_l.ge(&new_r);
-                    let int = lt.ite(&Int::from_u64(1), &Int::from_u64(0));
-                    self.stack.push(SymbolValue::Value(int));
-                    return Some(lt);
+                    let ge = new_l.bvuge(&new_r);
+                    let bv = ge.ite(&BV::from_u64(1, 1), &BV::from_u64(0, 1));
+                    self.stack.push(SymbolValue::Value(bv));
+                    return Some(ge);
                 } else {
-                    // not less than
-                    let nlt = new_l.ge(&new_r).not();
-                    let int = nlt.ite(&Int::from_u64(1), &Int::from_u64(0));
-                    self.stack.push(SymbolValue::Value(int));
-                    return Some(nlt);
+                    let nge = new_l.bvuge(&new_r).not();
+                    let bv = nge.ite(&BV::from_u64(1, 1), &BV::from_u64(0, 1));
+                    self.stack.push(SymbolValue::Value(bv));
+                    return Some(nge);
                 }
             }
             Bytecode::VecPack(_, len) => {
@@ -1021,5 +869,140 @@ impl ConcolicState {
             _ => {}
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use z3::{SatResult, Solver};
+
+    fn empty_trace_state() -> TraceState {
+        TraceState {
+            loaded_state: BTreeMap::new(),
+            operand_stack: Vec::new(),
+            call_stack: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn test_u256_bv_helpers_no_shift_panic_at_256_bits() {
+        let u256_max = U256::from_be_bytes(&[0xffu8; 32]);
+        let samples = [
+            U256::zero(),
+            U256::one(),
+            U256::from(u64::MAX),
+            U256::one() << 64u8,
+            U256::one() << 192u8,
+            u256_max,
+        ];
+        for s in samples {
+            let bv = u256_to_bv256(s);
+            assert_eq!(bv.get_size(), 256);
+            let masked = bv_mask_bits(&bv, 256);
+            assert_eq!(masked.get_size(), 256);
+        }
+        assert_eq!(max_bv_bits(1).get_size(), 1);
+        assert_eq!(max_bv_bits(8).get_size(), 8);
+        assert_eq!(max_bv_bits(64).get_size(), 64);
+        assert_eq!(max_bv_bits(128).get_size(), 128);
+        assert_eq!(max_bv_bits(256).get_size(), 256);
+    }
+
+    #[test]
+    fn test_concolic_cetus_shlw_u256_overflow_and_cast_resize() {
+        let mut concolic = ConcolicState::new();
+        let mut trace_state = empty_trace_state();
+
+        // Start with symbolic u64, widen via CastU256 -> must pop and push 256-bit BV.
+        let sym_u64 = BV::new_const("n_u64", 64);
+        concolic.stack.push(SymbolValue::Value(sym_u64));
+        trace_state
+            .operand_stack
+            .push(TraceValue::RuntimeValue {
+                value: SerializableMoveValue::U64(42),
+            });
+        let cast_up = concolic.on_before_instruction_inner(0, &Bytecode::CastU256, &trace_state, None);
+        assert!(cast_up.is_none());
+        match concolic.stack.last() {
+            Some(SymbolValue::Value(bv)) => assert_eq!(bv.get_size(), 256),
+            other => panic!("expected 256-bit BV after CastU256, got {other:?}"),
+        }
+
+        // Narrow back via CastU64 -> must pop, push 64-bit BV, and emit bvule constraint.
+        trace_state.operand_stack[0] = TraceValue::RuntimeValue {
+            value: SerializableMoveValue::U256(U256::from(42u64)),
+        };
+        let cast_down = concolic.on_before_instruction_inner(1, &Bytecode::CastU64, &trace_state, None);
+        assert!(cast_down.is_some());
+        match concolic.stack.last() {
+            Some(SymbolValue::Value(bv)) => assert_eq!(bv.get_size(), 64),
+            other => panic!("expected 64-bit BV after CastU64, got {other:?}"),
+        }
+
+        // Now test Cetus shlw: (n: u256) << (64: u8) with both symbolic operands!
+        concolic.stack.clear();
+        trace_state.operand_stack.clear();
+        let sym_n = BV::new_const("cetus_n", 256);
+        let sym_sh = BV::new_const("cetus_sh", 8);
+        concolic.stack.push(SymbolValue::Value(sym_n.clone()));
+        concolic.stack.push(SymbolValue::Value(sym_sh.clone()));
+        trace_state.operand_stack.push(TraceValue::RuntimeValue {
+            value: SerializableMoveValue::U256(U256::one() << 100u8),
+        });
+        trace_state.operand_stack.push(TraceValue::RuntimeValue {
+            value: SerializableMoveValue::U8(64),
+        });
+
+        let overflow_pred = concolic
+            .on_before_instruction_inner(2, &Bytecode::Shl, &trace_state, None)
+            .expect("Shl must return overflow constraint without panicking at bits=256");
+        assert!(matches!(concolic.stack.last(), Some(SymbolValue::Value(bv)) if bv.get_size() == 256));
+
+        // Verify Z3 proves sh == 64 && overflow_pred => n >= 2^192
+        let solver = Solver::new();
+        solver.assert(sym_sh._eq(&BV::from_u64(64, 8)));
+        solver.assert(&overflow_pred);
+        let limit = u256_to_bv256(U256::one() << 192u8);
+        solver.assert(sym_n.bvult(&limit));
+        assert_eq!(
+            solver.check(),
+            SatResult::Unsat,
+            "shlw overflow with shift=64 must imply n >= 2^192"
+        );
+    }
+
+    #[test]
+    fn test_concolic_symbolic_bitwise_ops_preserve_both_operands() {
+        let mut concolic = ConcolicState::new();
+        let mut trace_state = empty_trace_state();
+        let u256_max = U256::from_be_bytes(&[0xffu8; 32]);
+        for op in [Bytecode::BitAnd, Bytecode::BitOr, Bytecode::Xor, Bytecode::Shr] {
+            concolic.stack.clear();
+            trace_state.operand_stack.clear();
+            let lhs = BV::new_const("lhs_256", 256);
+            let rhs = if matches!(op, Bytecode::Shr) {
+                BV::new_const("rhs_u8", 8)
+            } else {
+                BV::new_const("rhs_256", 256)
+            };
+            concolic.stack.push(SymbolValue::Value(lhs));
+            concolic.stack.push(SymbolValue::Value(rhs));
+            trace_state.operand_stack.push(TraceValue::RuntimeValue {
+                value: SerializableMoveValue::U256(u256_max),
+            });
+            trace_state.operand_stack.push(TraceValue::RuntimeValue {
+                value: if matches!(op, Bytecode::Shr) {
+                    SerializableMoveValue::U8(64)
+                } else {
+                    SerializableMoveValue::U256(U256::one() << 192u8)
+                },
+            });
+            let _ = concolic.on_before_instruction_inner(10, &op, &trace_state, None);
+            assert!(
+                matches!(concolic.stack.last(), Some(SymbolValue::Value(bv)) if bv.get_size() == 256),
+                "{op:?} with two symbolic operands must produce 256-bit BV, not Unknown"
+            );
+        }
     }
 }

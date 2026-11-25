@@ -15,11 +15,11 @@ Dieser datierte Import macht zuvor private Brain-/Scratch-Planungen über Git le
 
 **Vor Umsetzung auflösen:** Hauptplan §17 lehnt ArcadeDB als Primärsystem ab, §18/19 verteilt vier Knoten; Board #413/#417 und H2 planen ArcadeDB und zwei Knoten. Neuere Ideen überschreiben diesen Unterschied nicht stillschweigend. Forschungsbausteine getrennt benchmarken; bestehende funktionierende Pfade erhalten. SHM/NVMe sind kein alleiniger Sicherungsort. Der GCP-SSH-Zugriff wurde am 24.11. wieder bestätigt.
 
-## 2. Quellenregister (`Alle 33 synchronisierten Dateien in docs/plans/antigravity-20261124/`)
+## 2. Quellenregister (`33` synchronisierte Inhaltsdateien + `source-manifest.json` = `34` Dateien in `docs/plans/antigravity-20261124/`)
 
-Originalpfad, Quell-SHA-256 und SHA-256 der importierten Fassung stehen vollständig im [Quellmanifest (`source-manifest.json`, inkl. `synchronized_plan_directory_20261124_s26`)](source-manifest.json). Änderungen beim Import: UTF-8/LF, relative Links und Kennzeichnung noch unversionierter lokaler Ziele. Keine Brain-/Board-Dateien wurden verändert.
+Originalpfad, Quell-SHA-256 und SHA-256 der importierten Fassung stehen vollständig im [Quellmanifest (`source-manifest.json`, inkl. `complete_directory_files` & `synchronized_plan_directory_20261124_s26`)](source-manifest.json). Änderungen beim Import: UTF-8/LF, relative Links und Kennzeichnung noch unversionierter lokaler Ziele. Keine Brain-/Board-Dateien wurden verändert.
 
-**A. Hauptplan, Hauptzeichnung & Primäre Forschungsmonographien (`6`):**
+**A. Hauptplan, Hauptzeichnung & Primäre Forschungsmonographien (`7`):**
 - [shadow1_full_architecture_master_plan.md](shadow1_full_architecture_master_plan.md) (`§0–§26`, `1.182` Zeilen)
 - [hauptplan zeichung.pdf](hauptplan%20zeichung.pdf) (`22` Seiten Originalzeichnung)
 - [Phasenverschobene Multi-Graphen-Kog.md](Phasenverschobene%20Multi-Graphen-Kog.md) (`919` Zeilen: Supra-DIIM, Eisenberg-Noe, `TD-Hypergraph/MAGE`, `qFHRR/GHRR/FPE/VFT`, `FastTENET`, `THF`, `MAGMA`, `ZenBrain`, `HelixDB/ArcadeDB/LadybugDB/FalkorDB`, `SmarTrim`, `Lobster/xlog`)
@@ -41,7 +41,8 @@ Originalpfad, Quell-SHA-256 und SHA-256 der importierten Fassung stehen vollstä
 - [triad5_1_2_azure_failover_and_zero_json_bus_20261124.md](triad5_1_2_azure_failover_and_zero_json_bus_20261124.md)
 - [plan_h1_2node_arcadedb_ladybug_hdc_magma_20261124.md](plan_h1_2node_arcadedb_ladybug_hdc_magma_20261124.md) · [plan_h2_movy600_supradiim_triofuzz_2node_20261124.md](plan_h2_movy600_supradiim_triofuzz_2node_20261124.md)
 
-**C. Vollständige Atlas-, Leontief-, Framework-, Master-(`L1–L4607`)- & Cloud-Audits (`11`):**
+**C. Vollständige Atlas-, Leontief-, Framework-, Master-(`L1–L4607`)-, Sonar- & Cloud-Audits (`12`):**
+- [sonar_dept_fix_matrix_20261124.md](sonar_dept_fix_matrix_20261124.md) *(SonarQube-Cloud-Erstanalyse & 5-Oberagenten-Fix-Matrix)*
 - [audit_leontief_atlas_pilots_vs_masterplan_20261124.md](audit_leontief_atlas_pilots_vs_masterplan_20261124.md) *(Beweis aller `41` Atlas-/Leontief-Dateien & Pilot-Ordner)*
 - [audit_openclaw_missed_atlas_leontief_pilots_20261124.md](audit_openclaw_missed_atlas_leontief_pilots_20261124.md) *(Gegenprüfung warum konservative Zusammenfassungen Pilot-Module übersahen)*
 - [openclaw_atlas_leontief_scenarios_analysis_20261123.md](openclaw_atlas_leontief_scenarios_analysis_20261123.md)

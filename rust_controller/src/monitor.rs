@@ -12,7 +12,6 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
-use std::process::Command;
 
 fn default_cloud_target() -> String {
     "gcp".to_string()
@@ -293,17 +292,25 @@ impl LiveMonitor {
 
         // Platform-neutral SSH fallback (honors SHADOW_SSH_KEY_PATH / SHADOW_SSH_USER / SHADOW_TELEMETRY_AGENT_PATH)
         let (ssh_key, ssh_target, remote_cmd) = Self::build_ssh_telemetry_command_args(&self.config);
-        let output = Command::new("ssh")
-            .arg("-i")
-            .arg(&ssh_key)
-            .arg("-o")
-            .arg("StrictHostKeyChecking=no")
-            .arg("-o")
-            .arg("ConnectTimeout=10")
-            .arg(&ssh_target)
-            .arg(&remote_cmd)
-            .output()
-            .map_err(|e| format!("Failed to spawn ssh: {}", e))?;
+        if !ssh_key.is_empty() {
+            let _ = tokio::fs::try_exists(&ssh_key).await;
+        }
+        let output = tokio::time::timeout(
+            std::time::Duration::from_secs(12),
+            tokio::process::Command::new("ssh")
+                .arg("-i")
+                .arg(&ssh_key)
+                .arg("-o")
+                .arg("StrictHostKeyChecking=no")
+                .arg("-o")
+                .arg("ConnectTimeout=10")
+                .arg(&ssh_target)
+                .arg(&remote_cmd)
+                .output(),
+        )
+        .await
+        .map_err(|_| "SSH telemetry command timed out after 12s".to_string())?
+        .map_err(|e| format!("Failed to spawn ssh: {}", e))?;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         if let Some(idx) = stdout.find('{') {

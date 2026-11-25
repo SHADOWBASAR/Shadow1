@@ -31,15 +31,22 @@ try:
 except ImportError:
     kuzu = None
 
-# Paths (env-configurable with canonical VM defaults)
-ENGINE_WORKDIR = os.environ.get("SHADOW_MOVY_ENGINE_WORKDIR", "/mnt/disks/shadow-data/movy_engine")
+# Paths (env-configurable with Dual-VM GCP /mnt/disks/shadow-data + Azure /srv/shadow/prod defaults)
+_DEFAULT_DATA_ROOT = (
+    os.environ.get("SHADOW_DATA_ROOT")
+    or ("/mnt/disks/shadow-data" if os.path.isdir("/mnt/disks/shadow-data") else "/srv/shadow/prod" if os.path.isdir("/srv/shadow/prod") else str(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")))
+)
+ENGINE_WORKDIR = os.environ.get("SHADOW_MOVY_ENGINE_WORKDIR", os.path.join(_DEFAULT_DATA_ROOT, "movy_engine"))
 KUZU_DB_PATH = os.environ.get("SHADOW_KUZU_L2_DB_PATH", os.path.join(ENGINE_WORKDIR, "kuzu_l2_db"))
 FINDINGS_DIR = os.path.join(ENGINE_WORKDIR, "findings")
 STATIC_REPORTS_DIR = os.path.join(ENGINE_WORKDIR, "static_analysis_reports")
 RUNS_DIR = os.path.join(ENGINE_WORKDIR, "runs")
-TARGETS_DIR = os.environ.get("SHADOW_MOVE_TARGETS_DIR", "/mnt/disks/shadow-data/move_targets")
+TARGETS_DIR = os.environ.get("SHADOW_MOVE_TARGETS_DIR", os.path.join(_DEFAULT_DATA_ROOT, "move_targets"))
 
-SHM_DIR = os.environ.get("SHADOW_IPC_DIR", "/dev/shm/shadow_ipc")
+_DEFAULT_IPC_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
+SHM_DIR = os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_IPC_ROOT") or (
+    _DEFAULT_IPC_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(ENGINE_WORKDIR, "shm_ipc")
+)
 MOVY_STATUS_JSON = os.path.join(SHM_DIR, "movy_l0_l9_status.json")
 KUZU_SUMMARY_JSON = os.path.join(SHM_DIR, "kuzu_l2_summary.json")
 KUZU_W1_W10_INDEX_JSON = os.path.join(SHM_DIR, "kuzu_l2_w1_w10_index.json")
@@ -56,16 +63,28 @@ KUZU_INDEX_MAX_VALUE_BYTES = 4096
 Q64_ENCODED_SCALE = 1 << 62
 RAY_ENCODED_SCALE = INT64_MAX
 
-# Canonical production package search roots (deduplicated; excludes synthetic *_defensive_audit targets)
+# Canonical production package search roots across GCP (/mnt/disks/shadow-data) and Azure (/srv/shadow/ref/upstream_frameworks & /opt/shadow/current)
 PACKAGE_SEARCH_PATHS = [
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/protocol",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/x_oracle",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/pyth_rule",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/switchboard_rule",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/cetus-clmm-interface/sui/cetus_clmm",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/deepbook",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/margin_liquidation",
+    p for p in [
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/protocol",
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/x_oracle",
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/pyth_rule",
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/switchboard_rule",
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/cetus-clmm-interface/sui/cetus_clmm",
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/deepbook",
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/margin_liquidation",
+        "/mnt/disks/shadow-data/move_targets",
+        "/srv/shadow/ref/upstream_frameworks/cetus-clmm-interface/sui/cetus_clmm",
+        "/srv/shadow/ref/upstream_frameworks/deepbookv3/packages/deepbook",
+        "/srv/shadow/ref/upstream_frameworks/deepbookv3/packages/margin_liquidation",
+        "/opt/shadow/current/external_frameworks/cetus-clmm-interface/sui/cetus_clmm",
+        "/opt/shadow/current/external_frameworks/deepbookv3/packages/deepbook",
+        "/srv/shadow/prod/move_targets",
+    ]
+    if os.path.exists(p)
+] or [
     "/mnt/disks/shadow-data/move_targets",
+    "/srv/shadow/ref/upstream_frameworks",
 ]
 
 # Expected Kùzu L2 schema contract (used for drift detection against legacy kuzu_cpg.db clones)

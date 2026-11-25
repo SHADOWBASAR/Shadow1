@@ -437,6 +437,7 @@ fn test_storage_router_sqlite_wal_bus_strict_constraints_and_lifecycle() {
             non_vacuous_state: "CONFIRMED_NON_VACUOUS".to_string(),
             solver_family: "z3".to_string(),
             sat_status: "SAT".to_string(),
+            witness_bcs: Some(b"SAMPLE_WITNESS_BCS_BYTES".to_vec()),
             rlimit_units: 120,
             duration_ms: 8,
         })
@@ -476,4 +477,183 @@ fn test_storage_router_sqlite_wal_bus_strict_constraints_and_lifecycle() {
         .expect("update_ipc_controller_heartbeat");
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn test_track_b_sbf_binary_prior_encoding_decoding_and_generation_guard() {
+    use shadow_rust_controller::mission_filter::{
+        encode_leontief_atlas_priors_sbf, load_leontief_atlas_priors_with_generation,
+        parse_leontief_atlas_priors_sbf,
+    };
+
+    let tmp_dir = unique_temp_dir("sbf_test");
+    let priors = vec![
+        LeontiefAtlasPrior {
+            doc_package_key: "DOC-CETUS-V1".to_string(),
+            move_package_digest: "0x1eab000011112222".to_string(),
+            module_fn: "pool::swap".to_string(),
+            stage_effort_x: 2.5,
+            adjoint_y: 0.8,
+            bounded_e1_prior: 0.15,
+            spectral_radius_hat: 0.72,
+            kappa_cond: 450.0,
+            truncated: false,
+        },
+        LeontiefAtlasPrior {
+            doc_package_key: "DOC-DEEPBOOK-V2".to_string(),
+            move_package_digest: "0x2222333344445555".to_string(),
+            module_fn: "clob_v2::place_limit_order".to_string(),
+            stage_effort_x: 1.8,
+            adjoint_y: 0.4,
+            bounded_e1_prior: 0.10,
+            spectral_radius_hat: 0.65,
+            kappa_cond: 320.0,
+            truncated: true,
+        },
+    ];
+
+    let sha = [0xabu8; 32];
+    let checkpoint_seq = 42u64;
+    let published_at = 1700000000_000_000_000u64;
+    let sbf_bytes = encode_leontief_atlas_priors_sbf(&priors, &sha, checkpoint_seq, published_at);
+
+    // 1. Exact roundtrip verification
+    let (header, decoded) = parse_leontief_atlas_priors_sbf(&sbf_bytes).expect("parse SBF");
+    assert_eq!(header.snapshot_sha256, sha);
+    assert_eq!(header.checkpoint_seq, 42);
+    assert_eq!(header.published_at_ns, published_at);
+    assert_eq!(header.record_count, 2);
+    assert_eq!(decoded.len(), 2);
+    assert_eq!(decoded[0].doc_package_key, "DOC-CETUS-V1");
+    assert_eq!(decoded[0].move_package_digest, "0x1eab000011112222");
+    assert_eq!(decoded[0].module_fn, "pool::swap");
+    assert!((decoded[0].bounded_e1_prior - 0.15).abs() < 1e-9);
+    assert!(!decoded[0].truncated);
+    assert!(decoded[1].truncated);
+
+    // 2. Write to SBF file and test generation checking
+    let sbf_file = tmp_dir.join("leontief_atlas_priors.sbf");
+    std::fs::write(&sbf_file, &sbf_bytes).unwrap();
+
+    // Matching generation passes
+    let loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(40), None);
+    assert_eq!(loaded.len(), 2);
+
+    // Newer expected checkpoint rejects stale generation (fail-closed)
+    let stale_rejected = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(50), None);
+    assert!(stale_rejected.is_empty(), "Stale generation must be rejected fail-closed");
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn test_track_b_hdc_4096_sketch_and_popcount_xor_deduplication() {
+    use shadow_rust_controller::storage_router::{HdcDeduplicator, HdcSignature4096};
+
+    let sample_a = b"PTB_TX_MOVE_CALL_CETUS_SWAP_RESERVE_A_TO_B_CHECKPOINT_12345";
+    let sample_b = b"PTB_TX_MOVE_CALL_CETUS_SWAP_RESERVE_A_TO_B_CHECKPOINT_12345"; // identical
+    let sample_c = b"PTB_TX_MOVE_CALL_CETUS_SWAP_RESERVE_A_TO_B_CHECKPOINT_12346"; // slightly altered
+    let sample_d = b"COMPLETELY_DIFFERENT_BYTECODE_INVARIANT_THEOREM_QF_BV256_Z3";
+
+    let sig_a = HdcSignature4096::from_bytes(sample_a);
+    let sig_b = HdcSignature4096::from_bytes(sample_b);
+    let sig_c = HdcSignature4096::from_bytes(sample_c);
+    let sig_d = HdcSignature4096::from_bytes(sample_d);
+
+    // Identical bytes produce 0 Hamming distance and 1.0 similarity
+    assert_eq!(sig_a.hamming_distance(&sig_b), 0);
+    assert!((sig_a.similarity(&sig_b) - 1.0).abs() < 1e-9);
+
+    // Small changes produce bounded distance
+    let dist_ac = sig_a.hamming_distance(&sig_c);
+    assert!(dist_ac > 0);
+
+    // Distant inputs have near ~0.5 orthogonal similarity
+    let dist_ad = sig_a.hamming_distance(&sig_d);
+    assert!(dist_ad > 1000);
+
+    // Deduplicator correctly filters exact or near duplicates
+    let mut dedup = HdcDeduplicator::new(128);
+    assert!(!dedup.is_duplicate_or_insert(sig_a, 0)); // first seen -> false
+    assert!(dedup.is_duplicate_or_insert(sig_b, 0));  // exact duplicate -> true
+    assert!(!dedup.is_duplicate_or_insert(sig_d, 64)); // distinct -> false
+}
+
+#[test]
+fn test_track_b_ipc_stream_telemetry_metrics_collector_and_sqlite_bus() {
+    use shadow_rust_controller::storage_router::{
+        IpcStreamMetricsCollector, StorageRouter, StorageRouterConfig,
+    };
+
+    let tmp_dir = unique_temp_dir("stream_telem_test");
+    let mut cfg = StorageRouterConfig::default();
+    cfg.base_data_dir = tmp_dir.clone();
+    cfg.isolated_mode = true;
+    cfg.explicit_sophia_override = true;
+    let router = StorageRouter::new(cfg);
+
+    router.init_ipc_bus_schema().expect("init schema with ipc_stream_telemetry");
+
+    let mut collector = IpcStreamMetricsCollector::new(
+        "STREAM-KUZU-001",
+        "kuzu_l2_w1_w10.arrow",
+        "shadow_movy_l0_l9_engine",
+        "shadow_rust_controller",
+    );
+
+    collector.record_batch(100, 4096, 25.0);
+    collector.record_batch(200, 8192, 35.0);
+    collector.record_batch(150, 6144, 18.0);
+
+    let snapshot = collector.snapshot();
+    assert_eq!(snapshot.rows_transferred, 450);
+    assert_eq!(snapshot.bytes_transferred, 18432);
+    assert!(snapshot.p50_us > 0.0);
+    assert!(snapshot.p99_us >= snapshot.p50_us);
+
+    router.record_stream_telemetry(&snapshot).expect("record_stream_telemetry");
+
+    let latest = router
+        .get_latest_stream_telemetry("kuzu_l2_w1_w10.arrow")
+        .expect("get_latest_stream_telemetry")
+        .expect("must exist");
+
+    assert_eq!(latest.stream_id, "STREAM-KUZU-001");
+    assert_eq!(latest.rows_transferred, 450);
+    assert_eq!(latest.bytes_transferred, 18432);
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn test_track_b_calibration_and_patched_target_quarantine() {
+    use shadow_rust_controller::mission_filter::is_known_calibration_or_patched_historical_target;
+
+    // Calibration IDs must be quarantined
+    assert!(is_known_calibration_or_patched_historical_target(
+        "cetus", "pool", "DOM-CETUS-002", "0xdigest1"
+    ));
+    assert!(is_known_calibration_or_patched_historical_target(
+        "cetus", "pool", "DOM-CETUS-SHLW-001", "0xdigest1"
+    ));
+    assert!(is_known_calibration_or_patched_historical_target(
+        "cetus", "pool", "DOM-MOVE-VERIF-CFG-002", "0xdigest1"
+    ));
+    assert!(is_known_calibration_or_patched_historical_target(
+        "cetus", "pool", "CALIB-01", "0xdigest1"
+    ));
+    assert!(is_known_calibration_or_patched_historical_target(
+        "cetus", "pool", "calib-16", "0xdigest1"
+    ));
+    assert!(is_known_calibration_or_patched_historical_target(
+        "cetus", "pool_vuln_v1", "PROP_ANY", "0xdigest1"
+    ));
+
+    // Fresh live targets must NOT be quarantined
+    assert!(!is_known_calibration_or_patched_historical_target(
+        "cetus_clmm", "clmm_pool", "PROP_LIVE_FLASH_LOAN_001", "0xdeadbeef1234"
+    ));
+    assert!(!is_known_calibration_or_patched_historical_target(
+        "deepbook", "clob_v2", "PROP_LIVE_SPREAD_OVERFLOW", "0xfeedface5678"
+    ));
 }

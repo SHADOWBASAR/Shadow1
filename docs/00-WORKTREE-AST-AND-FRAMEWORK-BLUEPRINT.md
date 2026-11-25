@@ -8,7 +8,7 @@
 ## 1. Exakte Worktree- & Codebase-AST-Karte (Gemessener Ist-Stand — Anti-Wildwuchs!)
 
 ### 1.1 Die 3 Git-Worktrees & Cloud-Ziele
-- **Primär-Entwicklung:** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration` @ `c8eaacf`)
+- **Primär-Entwicklung:** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration` @ `44092ae`, aktualisiert `2026-11-25`)
 - **Sauberes Prüf-/Gate-Worktree:** `C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe` (`36eed4d`, `0` dirty/`0` untracked)
 - **Historischer Main-Referenzbaum:** `C:/Users/User/Desktop/Shadow1-main` (`main` @ `0ab16ba` — niemals blind mergen!)
 - **Cloud-Laufzeitziele:** Azure `shadow-control` (`40.90.237.97`, `Standard_E8ds_v4`, `eastus`, Zone `1`, 3-Schichten `/srv/shadow/ref`, `/mnt/shadow-stage`, `/opt/shadow/current`) & GCP `shadow-control` (`34.159.252.178`, `shadow-511912`, `europe-west3-a`).
@@ -21,7 +21,7 @@
 | **Movy v0.0.4 Core** | **`10` Crates** | `external_frameworks/movy/crates/`: `movy`, `movy-fuzz`, `movy-static-analysis`, `movy-analysis`, `movy-replay`, `movy-sui`, `movy-types`, `movy-sui-stds`, `movy-fork-tests`, `movy-aptos` | Aktiver Zero-Belobog-Ausführungskern; keine `-f`-Löschflags auf aktive Runs! |
 | **Python Kognition & Workflow** | **`25` Module** | `src/sui_audit_workflow/`: `scheduler.py`, `nonlinear_graph_engine.py`, `combinatorics_engine.py`, `cartography_and_4maps.py`, `property_spec.py`, `framework_execution_matrix.py`, `real_framework_runner.py`, `triplet_matrix_and_control.py`, `anti_fp_gate.py`, `defensive_math_and_antifp_guard.py`, `protocol_analyzers.py`, `adk_canonical_pipeline.py`, `knowledge_store.py`, `openclaw_sol_client.py` u. a. | Nur bestehende Module konsistent erweitern; vor Änderung alle Aufrufer im AST-Index prüfen! |
 | **Python Edge-Memory & Graphen** | **`11` Module** | `edge_memory/`: `kuzu_cpg_engine.py`, `sophia_episodic_memory.py`, `cognee_ecl_feedback.py`, `cognee_ecl_pipeline.py`, `graphnosis_engine.py`, `puma_symbolic_engine.py`, `sync_unified_multi_graph.py`, `recovery_loop.py`, `offline_timeseries_parity.py`, `move_rules.metta` | Strikter Single-Writer pro DB (`edge_recovery.writer.lock`, `sophia_sqlite.writer.lock`). |
-| **Quality Atlas & Leontief** | **`5` Module** | `research/quality_atlas/`: `atlas.py`, `evidence_cube.py`, `effort_leontief.py`, `release_learning.py`, `five_conditions.py` | Kanonisches ID- & Provenienz-Rückgrat (`Quellenstand -> Version -> Snapshot -> Property -> Artefakt -> Status`). |
+| **Quality Atlas & Leontief** | **`6` Module (`10` Pilot-Module in `4` `research/*`-Ordnern)** | `research/quality_atlas/`: `atlas.py`, `evidence_cube.py`, `effort_leontief.py`, `release_learning.py`, `five_conditions.py` u. a. | Kanonisches ID- & Provenienz-Rückgrat (`Quellenstand -> Version -> Snapshot -> Property -> Artefakt -> Status`). |
 | **Skripte (`scripts/`)** | **`38` AKTIV** vs. **`141` ALT/UNREFERENZIERT** | **Kanonisch aktiv:** `scripts/shadow_movy_l0_l9_engine.py`, `scripts/movy_dual_solver_sync_orchestrator.py`, `scripts/real_dual_solver_smt_racer.py`, `scripts/pyth_price_info_reader.py`, `scripts/monitoring/{shadow_prometheus_exporter,shadow_closed_loop_and_telemetry_engine,shadow_runtime_snapshot}.py`, `scripts/indexing/{verified_knowledge_store_reader,codewissen_selection_reader,codewissen_static_map,build_worktree_ast_and_wiring_index}.py`, `scripts/release/{gitops_guard,build_release_manifest}.py`, `scripts/ops/{build_lossless_master_router,sync_swarm_and_architecture_memory}.py` | **STRIKTES VERBOT:** Niemals ein 180. Ad-hoc-Skript anlegen und niemals eines der `141` unreferenzierten Alt-Skripte blind verdrahten! |
 
 ---
@@ -105,7 +105,7 @@ Maßgebliche Quelle: [`data/knowledge/sui_mainnet_live_registry.json`](../data/k
 ### 7.1 Alle 9 Verzeichnisse unter `external_frameworks/*` (gemessen durch `@inventory-2`)
 | Pfad | Umfang (`Non-Test-LOC` / Funktionen) | Status-Tag | Brachliegende Fähigkeiten / Pflicht-Regel |
 |---|---|---|---|
-| `external_frameworks/movy` | `10` Crates (`30.890` LOC, **`488 pub fn`s / `1.115` Fns**, `43` Flags) | **`[NATIV-KERN]`** | **15/43 CLI-Flags ungenutzt** (alle 8 Scope-Filter `--include-functions`, `--include-modules`, `--include-packages`, `--include-types`, `--exclude-*` + `--onchain-fallback`, `--unpublished-dependencies`) sowie `trace-tx` & `build-deploy` (`0` Caller in `main.rs`)! |
+| `external_frameworks/movy` | `10` Crates (`30.890` LOC, **`490 pub fn`s** [vor `QF_BV 256`: `488`] / `1.115+` Fns, `43` Flags) | **`[NATIV-KERN]`** | `QF_BV 256` (`z3::ast::BV`) in `concolic.rs`/`solver.rs` aktiv; Scope-Filter (`--include-functions`, `--histories`) + `trace-tx`/`build-deploy` im Ausbau. |
 | `external_frameworks/sui-prover` | `5` Crates (`58.090` LOC, **`1.495 pub fn`s / `2.359` Fns**), `4` Move-Spec-Packages (`prover`, `sui-prover`, `sui-specs`, `move-stdlib`), `4` offizielle Skills | **`[NATIV-KERN — STARK UNTERGENUTZT]`** | **24/31 CLI-Flags ungenutzt** (`--functions`, `--explain`, `--split-paths`, `--use_array_theory`, `--no-bv-int-encoding`, `--dump-bytecode`, `--generate-only`, `--skip-fun-no-abort`) + alle 4 Spec-Packages/Skills für echte Move-2024-Invarianten sofort nutzen! |
 | `external_frameworks/knowdit` | `24` `.rs`, `87` `.move`, `import_to_neo4j.py` | **`[NATIV-KERN — CLI-VERIFIER]`** | Semantischer Scanner (`knowdit scan`) + direkter Neo4j-Importer (`import_to_neo4j.py`). |
 | `external_frameworks/{cetus-clmm-interface,deepbookv3,integer-mate,sui-lending-protocol}` | `4` lokale Referenz-Protokoll-Korpora (`504` `.move`) | **`[KORPUS / REFERENZ-PROTOKOLL]`** | Reale lokale Kalibrierungs- und Regressions-Targets (in IDE-Indexern sauber vom Controller-Core trennen). |
@@ -130,3 +130,12 @@ Maßgebliche Quelle: [`data/knowledge/sui_mainnet_live_registry.json`](../data/k
 5. **`combinatorics_engine.py:1588-1687` & `movy-fuzz/hooks.rs:131` & `main.rs:2194`:** Hook-Parameter-Mismatch verwirft Oracles; `ProceedsOracle`/`OverflowOracle`/`PrecisionLossOracle` werden in `main.rs:2194` ignoriert; `--include-functions` wird nicht übergeben.
 6. **`main.rs:2476-2854`:** `Revela`, `Skry`, `MoveScanner`, `Knowdit` enden ohne automatische Zweit-Stufen-Übergabe an `sui-prover`/`Movy` im selben Zyklus.
 7. **`movy-static-analysis/src/sui/common.rs:114-125`:** Übersprungene transitive Abhängigkeiten triggern `move-model/src/model.rs:1706` Panic bei `6/13` Paketen.
+
+---
+
+## 8. Aktualisierter 4-Tabellen-AST-Index & Neue Schlüsselsymbole (`2026-11-25`, `HEAD 44092ae`)
+
+Neu erzeugt über `scripts/indexing/build_worktree_ast_and_wiring_index.py` in [`docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`](memory/WORKTREE_AST_AND_WIRING_INDEX.json) (`3.919` `symbols_catalog`, `55` `call_edges`, `20` `dataflow_and_schemas`, `13` `blast_radius_view`; `movy_pub_fns = 490`, `sui_prover_pub_fns = 1.495`, `bound_in_rust_controller_crates = 28`):
+- **Movy `QF_BV 256` (`z3::ast::BV`) in `external_frameworks/movy`:** `u256_to_bv256` (`concolic.rs:138`), `bv_from_u256` (`concolic.rs:153`), `resize_bv_unsigned` (`concolic.rs:158`), `u256_to_bv` (`concolic.rs:171`), `bv_mask_bits` (`concolic.rs:183`), `max_bv_bits` (`concolic.rs:194`), `solve` (`movy-fuzz/src/solver.rs:171`).
+- **Multi-Graph HDC & IPC-Telemetrie (`edge_memory/sync_unified_multi_graph.py`):** `compute_hdc_hv64_signature` (`:2464`), `record_ipc_stream_telemetry_row` (`:2488`).
+- **Supra-DIIM Privileg-Selektoren (`scripts/movy_dual_solver_sync_orchestrator.py`):** `resolve_supradiim_privilege_selectors` (`:1066`).

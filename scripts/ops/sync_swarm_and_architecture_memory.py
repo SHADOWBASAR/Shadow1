@@ -575,11 +575,11 @@ def chunk_markdown_file(
         part_idx = 0
 
         def _emit(part_body: str, p_idx: int) -> None:
-            c_id = hashlib.sha1(f"{source_name}|{title}|{p_idx}".encode("utf-8")).hexdigest()
+            c_id = hashlib.sha256(f"{source_name}|{title}|{p_idx}".encode("utf-8")).hexdigest()[:40]
             chunks.append(
                 {
                     "id": c_id,
-                    "chunkId": f"{source_name}::{hashlib.md5(title.encode('utf-8')).hexdigest()[:8]}::{p_idx}",
+                    "chunkId": f"{source_name}::{hashlib.sha256(title.encode('utf-8')).hexdigest()[:8]}::{p_idx}",
                     "project": "shadow",
                     "artifact_type": artifact_type,
                     "status": sec_status,
@@ -619,7 +619,7 @@ def extract_code_and_ledger_chunks() -> List[Dict[str, Any]]:
                 for idx in range(0, len(body), 3200):
                     part = body[idx : idx + 3200]
                     p_num = idx // 3200
-                    cid = hashlib.sha1(f"ast_index|{section_key}|{p_num}".encode("utf-8")).hexdigest()
+                    cid = hashlib.sha256(f"ast_index|{section_key}|{p_num}".encode("utf-8")).hexdigest()[:40]
                     chunks.append(
                         {
                             "id": cid,
@@ -644,7 +644,7 @@ def extract_code_and_ledger_chunks() -> List[Dict[str, Any]]:
             for comp in ledger_data.get("components", []):
                 comp_id = comp.get("component_id", "unknown")
                 body = json.dumps(comp, ensure_ascii=False, indent=2)
-                cid = hashlib.sha1(f"component_ledger|{comp_id}".encode("utf-8")).hexdigest()
+                cid = hashlib.sha256(f"component_ledger|{comp_id}".encode("utf-8")).hexdigest()[:40]
                 chunks.append(
                     {
                         "id": cid,
@@ -669,7 +669,7 @@ def extract_code_and_ledger_chunks() -> List[Dict[str, Any]]:
             for w in w_data.get("workers", []):
                 ag_id = str(w.get("agentId") or "unknown")
                 body = json.dumps(w, ensure_ascii=False, indent=2)
-                cid = hashlib.sha1(f"worker_session|{ag_id}".encode("utf-8")).hexdigest()
+                cid = hashlib.sha256(f"worker_session|{ag_id}".encode("utf-8")).hexdigest()[:40]
                 chunks.append(
                     {
                         "id": cid,
@@ -724,7 +724,7 @@ def extract_swarm_decision_chunks(
         seq = e.get("seq", 0)
         agent = e.get("agent", "unknown")
         text = str(e.get("text", "")).strip()
-        cid = hashlib.sha1(f"board|{seq}".encode("utf-8")).hexdigest()
+        cid = hashlib.sha256(f"board|{seq}".encode("utf-8")).hexdigest()[:40]
         chunks.append(
             {
                 "id": cid,
@@ -1209,7 +1209,7 @@ def main() -> int:
         args.all,
     ]):
         parser.print_help()
-        return 0
+        return 2
 
     results: Dict[str, Any] = {}
 

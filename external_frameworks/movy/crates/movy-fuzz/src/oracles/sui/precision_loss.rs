@@ -31,6 +31,9 @@ impl<S> SuiGeneralOracle<S> for PrecisionLossOracle {
                 let rhs = &symbol_stack.stack[stack_len - 1];
                 let lhs = &symbol_stack.stack[stack_len - 2];
                 match (lhs, rhs) {
+                    (SymbolValue::Value(l), SymbolValue::Value(r)) => {
+                        contains_division(l) || contains_division(r)
+                    }
                     (SymbolValue::Value(l), _) => contains_division(l),
                     (_, SymbolValue::Value(r)) => contains_division(r),
                     _ => false,
@@ -80,7 +83,7 @@ impl<S> SuiGeneralOracle<S> for PrecisionLossOracle {
     }
 }
 
-fn contains_division(expr: &z3::ast::Int) -> bool {
+fn contains_division(expr: &z3::ast::BV) -> bool {
     let mut stack = vec![z3::ast::Dynamic::from(expr.clone())];
     let mut count = 0;
     while let Some(node) = stack.pop() {
@@ -90,7 +93,15 @@ fn contains_division(expr: &z3::ast::Int) -> bool {
         }
         if let Ok(decl) = node.safe_decl() {
             match decl.kind() {
-                z3::DeclKind::Div | z3::DeclKind::Idiv => return true,
+                z3::DeclKind::Budiv
+                | z3::DeclKind::BudivI
+                | z3::DeclKind::Budiv0
+                | z3::DeclKind::Bsdiv
+                | z3::DeclKind::BsdivI
+                | z3::DeclKind::Bsdiv0
+                | z3::DeclKind::Blshr
+                | z3::DeclKind::Div
+                | z3::DeclKind::Idiv => return true,
                 _ => {}
             }
         }

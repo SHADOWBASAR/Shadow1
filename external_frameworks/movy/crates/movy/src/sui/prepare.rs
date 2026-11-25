@@ -521,6 +521,10 @@ pub(crate) async fn prepare_fuzz_context(
             tracing::info!("Successfully restored master snapshot into base CachedStore");
         }
     }
+    let chosen_master_canon = match chosen_master {
+        Some(mp) => tokio::fs::canonicalize(mp).await.ok(),
+        None => None,
+    };
     for extra_snap_str in [
         "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
         "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/env.bin",
@@ -534,18 +538,23 @@ pub(crate) async fn prepare_fuzz_context(
         "/dev/shm/shadow/checkpoint_full/env_snapshots/movy_triplet2_scallop_suilend_xoracle_live/env.bin",
     ] {
         let ep = std::path::Path::new(extra_snap_str);
-        if ep.exists()
-            && chosen_master
-                .is_none_or(|mp| std::fs::canonicalize(mp).ok() != std::fs::canonicalize(ep).ok())
-        {
-            if let Ok(extra_snap) =
-                crate::sui::utils::read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(ep)
-            {
-                env.restore_snapshot(extra_snap);
-                tracing::info!(
-                    "Merged additional protocol snapshot {} into base CachedStore",
-                    ep.display()
-                );
+        if tokio::fs::try_exists(ep).await.unwrap_or(false) {
+            let ep_canon = tokio::fs::canonicalize(ep).await.ok();
+            if chosen_master_canon.is_none() || chosen_master_canon != ep_canon {
+                let ep_owned = ep.to_path_buf();
+                if let Ok(Ok(extra_snap)) = tokio::task::spawn_blocking(move || {
+                    crate::sui::utils::read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(
+                        &ep_owned,
+                    )
+                })
+                .await
+                {
+                    env.restore_snapshot(extra_snap);
+                    tracing::info!(
+                        "Merged additional protocol snapshot {} into base CachedStore",
+                        ep.display()
+                    );
+                }
             }
         }
     }

@@ -1172,6 +1172,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 std::collections::BTreeMap::new();
             let mut live_recent_candidates: Vec<serde_json::Value> = Vec::new();
             let mut live_validation_queue: Vec<serde_json::Value> = Vec::new();
+            #[allow(unused_assignments)]
             let mut last_real_validation_score = 0.0f64;
             let mut live_movy_hotspots_summary: Vec<serde_json::Value> = Vec::new();
             let mut prev_pkg_digests: std::collections::HashMap<String, (String, Vec<String>)> =
@@ -2452,7 +2453,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                         ToolArm::SuiMoveProver => {
-                            match VmExecutionBridge::run_sui_prover_cli_with_companion(pkg_path, dyn_spec_dir_ref).await {
+                            let mut prover_opts = shadow_rust_controller::vm_execution_bridge::SuiProverRunOptions::default();
+                            if !active_seed.target_function.trim().is_empty() {
+                                prover_opts.functions.push(active_seed.target_function.trim().to_string());
+                            }
+                            if !active_seed.target_module.trim().is_empty() {
+                                prover_opts.modules.push(active_seed.target_module.trim().to_string());
+                            }
+                            match VmExecutionBridge::run_sui_prover_cli_with_options(pkg_path, dyn_spec_dir_ref, &prover_opts).await {
                                 Ok(res) => {
                                     raw_output = format!("{}\n{}", res.stdout, res.stderr);
                                     let (proc_rc, verdict, prod_witness, ce_note, mut prov) =
@@ -2580,6 +2588,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             } else {
                                                 "UNCHECKED".to_string()
                                             };
+                                            let witness_bcs_bytes = res.counterexample_trace.as_ref()
+                                                .map(|t| t.as_bytes().to_vec())
+                                                .or_else(|| {
+                                                    let s = format!("{}:{}:{}", compiled_artifacts.property_id, formula_sha, non_vacuous_state);
+                                                    Some(s.into_bytes())
+                                                });
                                             if let Err(e) = storage_router.record_smt_witness(
                                                 &shadow_rust_controller::storage_router::IpcSmtWitnessRecord {
                                                     witness_id: format!("SMT-{}-{}", compiled_artifacts.property_id, iter_count),
@@ -2601,6 +2615,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                     } else {
                                                         "SAT".to_string()
                                                     },
+                                                    witness_bcs: witness_bcs_bytes,
                                                     rlimit_units: res.z3_resource_units,
                                                     duration_ms: res.duration_ms,
                                                 },
@@ -3269,7 +3284,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             | ToolArm::Knowdit => {
                                 // 2-Stage Promotion in the same cycle: static/decompiler hit -> targeted SuiMoveProver or MovyFuzzer
                                 if has_companion_spec {
-                                    match VmExecutionBridge::run_sui_prover_cli_with_companion(pkg_path, dyn_spec_dir_ref).await {
+                                    let mut prover_opts = shadow_rust_controller::vm_execution_bridge::SuiProverRunOptions::default();
+                                    if !active_seed.target_function.trim().is_empty() {
+                                        prover_opts.functions.push(active_seed.target_function.trim().to_string());
+                                    }
+                                    if !active_seed.target_module.trim().is_empty() {
+                                        prover_opts.modules.push(active_seed.target_module.trim().to_string());
+                                    }
+                                    match VmExecutionBridge::run_sui_prover_cli_with_options(pkg_path, dyn_spec_dir_ref, &prover_opts).await {
                                         Ok(pr) => {
                                             let out = format!("{}\n{}", pr.stdout, pr.stderr);
                                             let (_rc, _verdict, prod_witness, _note, _prov) =
@@ -3606,7 +3628,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         selected_arm,
                         ToolArm::MoveScanner | ToolArm::SuiEdssSensor | ToolArm::SkryDatalog | ToolArm::SkryTreeSitter | ToolArm::Knowdit | ToolArm::RevelaDecompile
                     ) {
-                        let prover_res = match VmExecutionBridge::run_sui_prover_cli_with_companion(pkg_path, dyn_spec_dir_ref).await {
+                        let mut prover_opts = shadow_rust_controller::vm_execution_bridge::SuiProverRunOptions::default();
+                        if !active_seed.target_function.trim().is_empty() {
+                            prover_opts.functions.push(active_seed.target_function.trim().to_string());
+                        }
+                        if !active_seed.target_module.trim().is_empty() {
+                            prover_opts.modules.push(active_seed.target_module.trim().to_string());
+                        }
+                        let prover_res = match VmExecutionBridge::run_sui_prover_cli_with_options(pkg_path, dyn_spec_dir_ref, &prover_opts).await {
                             Ok(pr) => {
                                 let out = format!("{}\n{}", pr.stdout, pr.stderr);
                                 let (_rc, _verdict, prod_witness, _note, _prov) =
@@ -5166,7 +5195,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             &dynamic_missions,
                         );
                     let empty_visits = std::collections::HashMap::new();
-                    let sel = select_next_adaptive_mission_idx(
+                    let effective_ipc_dir = shadow_rust_controller::storage_router::resolve_shadow_ipc_root();
+                    let leontief_priors = shadow_rust_controller::mission_filter::load_leontief_atlas_priors(&effective_ipc_dir);
+                    let sel = shadow_rust_controller::mission_filter::select_next_adaptive_mission_idx_with_priors(
                         &dynamic_missions,
                         &[("Tier1", &t1), ("Tier2", &t2), ("Tier3", &t3)],
                         1,
@@ -5175,6 +5206,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &persisted_fb,
                         &empty_visits,
                         &[],
+                        "FOCUSED_EXP_WEIGHTED",
+                        None,
+                        &leontief_priors,
                     );
                     println!(
                         "[Audit Adaptive Selection] mission_idx={} score={:.4} total_visits={} fb_offset={:.4} sophia_skipped={} (hydrated_fb={}, cognee_synced={})",
@@ -6259,6 +6293,7 @@ pub fn extract_measured_execution_metrics(
 
 use shadow_rust_controller::mission_filter::AdaptiveMissionSelection;
 
+#[allow(dead_code)]
 #[allow(clippy::too_many_arguments)]
 fn select_next_adaptive_mission_idx(
     dynamic_missions: &[shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D],
@@ -6283,6 +6318,7 @@ fn select_next_adaptive_mission_idx(
     )
 }
 
+#[allow(dead_code)]
 #[allow(clippy::too_many_arguments)]
 fn select_next_adaptive_mission_idx_with_neo4j(
     dynamic_missions: &[shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D],

@@ -2177,24 +2177,135 @@ impl VmExecutionBridge {
         .await
     }
 
+    /// Discovers deterministic sub-packages containing `Move.toml` with `[package]` and `sources/`
+    /// when a target path is a multi-package repository root (e.g. `deepbookv3`, `sui-lending-protocol`).
+    pub fn discover_subpackages_with_move_toml(root: &Path) -> Vec<PathBuf> {
+        let has_direct_pkg = |dir: &Path| -> bool {
+            let toml_p = dir.join("Move.toml");
+            if !toml_p.is_file() || !dir.join("sources").is_dir() {
+                return false;
+            }
+            std::fs::read_to_string(&toml_p)
+                .map(|txt| txt.contains("[package]"))
+                .unwrap_or(false)
+        };
+        if has_direct_pkg(root) {
+            return vec![root.to_path_buf()];
+        }
+        let mut found = Vec::new();
+        let mut queue = vec![(root.to_path_buf(), 0usize)];
+        while let Some((dir, depth)) = queue.pop() {
+            if depth > 3 || !dir.is_dir() {
+                continue;
+            }
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            let mut subdirs: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    if !p.is_dir() {
+                        return false;
+                    }
+                    let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                    !name.starts_with('.')
+                        && !matches!(
+                            name,
+                            "build" | "target" | "node_modules" | "dependencies" | "tests"
+                        )
+                })
+                .collect();
+            subdirs.sort();
+            for sub in subdirs {
+                if has_direct_pkg(&sub) {
+                    found.push(sub);
+                } else if depth < 3 {
+                    queue.push((sub, depth + 1));
+                }
+            }
+        }
+        found.sort();
+        found.dedup();
+        found
+    }
+
     /// Executes Asymptotic Sui Move Prover with explicit `SuiProverRunOptions` precision/scope flags (`PKG-33`).
+    /// When `package_path` is a multi-package root without a direct `[package]`/`sources` layout
+    /// (e.g., `deepbookv3`, `sui-lending-protocol`), deterministically iterates discovered sub-packages.
     pub async fn run_sui_prover_cli_with_options(
         package_path: &Path,
         companion_spec_dir: Option<&Path>,
         options: &SuiProverRunOptions,
     ) -> Result<ProcessRunResult, std::io::Error> {
-        let target_sha256 = Self::compute_package_source_sha256(package_path);
+        let pkg_owned = package_path.to_path_buf();
+        let target_sha256 = tokio::task::spawn_blocking(move || {
+            Self::compute_package_source_sha256(&pkg_owned)
+        })
+        .await
+        .unwrap_or_default();
+
         let active_spec_dir = match companion_spec_dir {
             Some(comp) => comp.to_path_buf(),
             None => Self::resolve_spec_companion_package(package_path),
         };
         let provenance = Self::classify_prover_spec_provenance(package_path, &active_spec_dir);
-        let mut res = Self::exec_sui_prover_dir_with_options(&active_spec_dir, options).await?;
+
+        let spec_check = active_spec_dir.clone();
+        let subpackages = if companion_spec_dir.is_none() {
+            tokio::task::spawn_blocking(move || Self::discover_subpackages_with_move_toml(&spec_check))
+                .await
+                .unwrap_or_default()
+        } else {
+            vec![active_spec_dir.clone()]
+        };
+
+        if subpackages.len() > 1 {
+            let start = std::time::Instant::now();
+            let mut combined_stdout = format!(
+                "[SPEC_PROVENANCE={}] [TARGET_PKG={}] [SPEC_PKG={}] [TARGET_SOURCE_SHA256={}] [MULTI_SUBPACKAGE_COUNT={}]\n",
+                provenance,
+                package_path.display(),
+                active_spec_dir.display(),
+                target_sha256,
+                subpackages.len()
+            );
+            let mut combined_stderr = String::new();
+            let mut final_exit = 0i32;
+            for sub in subpackages {
+                let sub_res = Self::exec_sui_prover_dir_with_options(&sub, options).await?;
+                combined_stdout.push_str(&format!(
+                    "[SUBPACKAGE_PROVER path={} exit={}]\n{}\n",
+                    sub.display(),
+                    sub_res.exit_code,
+                    sub_res.stdout
+                ));
+                if !sub_res.stderr.trim().is_empty() {
+                    combined_stderr.push_str(&format!(
+                        "[SUBPACKAGE_PROVER_ERR path={}]: {}\n",
+                        sub.display(),
+                        sub_res.stderr.trim()
+                    ));
+                }
+                if sub_res.exit_code != 0 && final_exit == 0 {
+                    final_exit = sub_res.exit_code;
+                }
+            }
+            return Ok(ProcessRunResult {
+                exit_code: final_exit,
+                stdout: combined_stdout,
+                stderr: combined_stderr,
+                duration_ms: start.elapsed().as_millis() as u64,
+            });
+        }
+
+        let target_dir = subpackages.into_iter().next().unwrap_or(active_spec_dir.clone());
+        let mut res = Self::exec_sui_prover_dir_with_options(&target_dir, options).await?;
         res.stdout = format!(
             "[SPEC_PROVENANCE={}] [TARGET_PKG={}] [SPEC_PKG={}] [TARGET_SOURCE_SHA256={}]\n{}",
             provenance,
             package_path.display(),
-            active_spec_dir.display(),
+            target_dir.display(),
             target_sha256,
             res.stdout
         );
@@ -2224,18 +2335,30 @@ impl VmExecutionBridge {
     /// Executes Certora Sui Prover (`cvlm`) against Move 2024 formal verification rules.
     pub async fn run_certora_cvlm(package_path: &Path, rule: Option<&str>) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
+        let dynamic_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "cvlm");
         let candidates = [
+            dynamic_bin.as_str(),
             "/usr/local/bin/cvlm",
             "/usr/local/bin/certoraSuiProver",
             "/usr/local/bin/certoraRun",
             "/mnt/disks/shadow-data/bin/cvlm",
             "/mnt/disks/shadow-data/upstream_frameworks/cvl-move-proto/target/release/cvlm",
         ];
-        let mut bin: Option<String> = candidates
-            .iter()
-            .find(|p| Path::new(p).exists())
-            .map(|p| (*p).to_string());
-        if bin.is_none() && std::process::Command::new("cvlm").arg("--help").output().is_ok() {
+        let mut bin: Option<String> = None;
+        for cand in candidates {
+            if tokio::fs::try_exists(cand).await.unwrap_or(false) {
+                bin = Some(cand.to_string());
+                break;
+            }
+        }
+        if bin.is_none()
+            && tokio::process::Command::new("cvlm")
+                .arg("--help")
+                .kill_on_drop(true)
+                .output()
+                .await
+                .is_ok()
+        {
             bin = Some("cvlm".to_string());
         }
 
@@ -3150,8 +3273,85 @@ impl VmExecutionBridge {
         sources
     }
 
-    /// Builds the `movy sui fuzz` CLI argument list for `ctx`, automatically attaching `--extra-sources <path>`
-    /// whenever `/dev/shm/shadow_ipc/oracles/shadow_oracle_<target>.move` (or `explicit_oracle`) exists (`PKG-03 / F-02`).
+    /// Reads optional Leontief/Atlas `--include-functions` and `--histories` hints from
+    /// `<ipc_dir>/movy_control_<target_name>.json` (or `movy_control.json`).
+    pub fn load_movy_ipc_leontief_scope(target_name: &str) -> (Vec<String>, Vec<String>) {
+        let mut candidates = Vec::new();
+        if let Ok(env_ipc) = std::env::var("SHADOW_IPC_DIR") {
+            let t = env_ipc.trim();
+            if !t.is_empty() {
+                let dir = PathBuf::from(t);
+                candidates.push(dir.join(format!("movy_control_{}.json", target_name)));
+                candidates.push(dir.join("movy_control.json"));
+            }
+        }
+        let is_isolated = std::env::var("SHADOW_ISOLATED")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+        if candidates.is_empty() && !is_isolated {
+            if Path::new("/dev/shm").is_dir() {
+                candidates.push(PathBuf::from(format!(
+                    "/dev/shm/shadow_ipc/movy_control_{}.json",
+                    target_name
+                )));
+                candidates.push(PathBuf::from("/dev/shm/shadow_ipc/movy_control.json"));
+            }
+            candidates.push(PathBuf::from(format!(
+                "data/memory/shadow_ipc/movy_control_{}.json",
+                target_name
+            )));
+            candidates.push(PathBuf::from("data/memory/shadow_ipc/movy_control.json"));
+        }
+
+        let mut include_functions = Vec::new();
+        let mut history_addresses = Vec::new();
+        for path in candidates {
+            let Ok(raw) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                continue;
+            };
+            for key in ["include_functions", "leontief_include_functions", "top_functions"] {
+                if let Some(arr) = val.get(key).and_then(|v| v.as_array()) {
+                    for item in arr {
+                        if let Some(s) = item.as_str() {
+                            let clean = s.trim();
+                            if !clean.is_empty()
+                                && !clean.chars().any(|c| c.is_whitespace() || c.is_control())
+                                && !include_functions.iter().any(|x| x == clean)
+                            {
+                                include_functions.push(clean.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            for key in ["history_addresses", "histories"] {
+                if let Some(arr) = val.get(key).and_then(|v| v.as_array()) {
+                    for item in arr {
+                        if let Some(s) = item.as_str() {
+                            let clean = s.trim().to_lowercase();
+                            if clean.len() > 2
+                                && clean.starts_with("0x")
+                                && clean[2..].chars().all(|c| c.is_ascii_hexdigit())
+                                && !history_addresses.iter().any(|x| x == &clean)
+                            {
+                                history_addresses.push(clean);
+                            }
+                        }
+                    }
+                }
+            }
+            if !include_functions.is_empty() || !history_addresses.is_empty() {
+                break;
+            }
+        }
+        (include_functions, history_addresses)
+    }
+
+    /// Builds the `movy sui fuzz` CLI argument list for `ctx`, automatically attaching `--extra-sources <path>`,
+    /// `--include-functions`, `--privilege-functions`, `--histories`, and `--flash-wrapper` (`PKG-03 / F-02 / PKG-33`).
     pub fn build_movy_fuzzer_args_for_context(
         ctx: &ResolvedTargetContext,
         timeout_secs: u64,
@@ -3168,6 +3368,7 @@ impl VmExecutionBridge {
             &worker_out,
             Some(&ctx.package_path),
         );
+        let (include_functions, history_addresses) = Self::load_movy_ipc_leontief_scope(&ctx.target_name);
         let gate_a_objects = Self::load_gate_a_validated_object_ids(&ctx.target_name);
         let extra_sources = Self::resolve_extra_oracle_sources_for_target(&ctx.target_name, explicit_oracle);
         let _pkg_bytecode_digest = Self::compute_package_bytecode_digest(&ctx.package_path).ok();
@@ -3184,6 +3385,8 @@ impl VmExecutionBridge {
             install_dir: Some(install_dir),
             extra_sources,
             privilege_functions: priv_funcs,
+            include_functions,
+            history_addresses,
             object_addresses: gate_a_objects,
             typed_bug_abort: false,
             disable_dependency_checks: true,
@@ -3200,8 +3403,13 @@ impl VmExecutionBridge {
         ctx: &ResolvedTargetContext,
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
-        let args = Self::build_movy_fuzzer_args_for_context(ctx, timeout_secs, None)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+        let ctx_owned = ctx.clone();
+        let args = tokio::task::spawn_blocking(move || {
+            Self::build_movy_fuzzer_args_for_context(&ctx_owned, timeout_secs, None)
+        })
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
 
         Self::exec_movy_cmd(&args, timeout_secs.saturating_add(15), "movy sui fuzz").await
     }
@@ -3212,7 +3420,7 @@ impl VmExecutionBridge {
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let shm_base = Self::effective_worker_shm_base();
-        let _ = std::fs::create_dir_all(&shm_base);
+        let _ = tokio::fs::create_dir_all(&shm_base).await;
         let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
         let opts = MovyExecutionOptions {
             rpc_endpoint: Some(ctx.parallax_rpc.clone()),
@@ -3890,9 +4098,15 @@ impl VmExecutionBridge {
         rule_name: &str,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/cvl-move-proto").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/cvl-move-proto").await.unwrap_or(false) {
             Some("/usr/local/bin/cvl-move-proto")
-        } else if std::process::Command::new("cvl-move-proto").arg("--help").output().is_ok() {
+        } else if tokio::process::Command::new("cvl-move-proto")
+            .arg("--help")
+            .kill_on_drop(true)
+            .output()
+            .await
+            .is_ok()
+        {
             Some("cvl-move-proto")
         } else {
             None
@@ -3949,11 +4163,17 @@ impl VmExecutionBridge {
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/ityfuzz").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/ityfuzz").await.unwrap_or(false) {
             Some("/usr/local/bin/ityfuzz")
-        } else if Path::new("/usr/local/bin/sui-fuzzer").exists() {
+        } else if tokio::fs::try_exists("/usr/local/bin/sui-fuzzer").await.unwrap_or(false) {
             Some("/usr/local/bin/sui-fuzzer")
-        } else if std::process::Command::new("ityfuzz").arg("--help").output().is_ok() {
+        } else if tokio::process::Command::new("ityfuzz")
+            .arg("--help")
+            .kill_on_drop(true)
+            .output()
+            .await
+            .is_ok()
+        {
             Some("ityfuzz")
         } else {
             None
@@ -4015,11 +4235,13 @@ impl VmExecutionBridge {
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/ityfuzz").is_file() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/ityfuzz").await.unwrap_or(false) {
             Some("/usr/local/bin/ityfuzz")
-        } else if std::process::Command::new("ityfuzz")
+        } else if tokio::process::Command::new("ityfuzz")
             .arg("--help")
+            .kill_on_drop(true)
             .output()
+            .await
             .map(|o| o.status.success())
             .unwrap_or(false)
         {
@@ -4971,36 +5193,78 @@ impl VmExecutionBridge {
         args
     }
 
-    /// Executes Knowdit / ReX / ItyFuzz semantic & suffix-chaining engine on a Move package.
-    pub async fn run_knowdit_cli(package_path: &Path) -> Result<ProcessRunResult, std::io::Error> {
-        let start = std::time::Instant::now();
+    /// Resolves compiled bytecode directory (`<pkg>/build/**/bytecode_modules`, fallback `<pkg>`)
+    /// and builds CLI arguments for `knowdit-parser --path <compiled_bytecode_dir> detector`.
+    pub fn build_knowdit_parser_args(package_path: &Path) -> Vec<String> {
         let pkg = if package_path.is_file() {
             package_path.parent().unwrap_or(package_path)
         } else {
             package_path
         };
+        let mut bytecode_dir = pkg.to_path_buf();
+        if let Some(first_mv) = Self::discover_move_bytecode_files(pkg).into_iter().next() {
+            if let Some(parent) = first_mv.parent() {
+                bytecode_dir = parent.to_path_buf();
+            }
+        }
+        vec![
+            "--path".to_string(),
+            bytecode_dir.display().to_string(),
+            "detector".to_string(),
+        ]
+    }
 
-        let dynamic_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "knowdit");
+    /// Executes Knowdit (`knowdit-parser --path <compiled_bytecode_dir> detector`, fallback to `knowdit` / python engine).
+    pub async fn run_knowdit_cli(package_path: &Path) -> Result<ProcessRunResult, std::io::Error> {
+        let start = std::time::Instant::now();
+        let pkg = if package_path.is_file() {
+            package_path.parent().unwrap_or(package_path).to_path_buf()
+        } else {
+            package_path.to_path_buf()
+        };
+
+        let pkg_for_args = pkg.clone();
+        let parser_args = tokio::task::spawn_blocking(move || {
+            Self::build_knowdit_parser_args(&pkg_for_args)
+        })
+        .await
+        .unwrap_or_else(|_| vec!["--path".to_string(), pkg.display().to_string(), "detector".to_string()]);
+
+        let bin_root = Self::resolve_shadow_bin_root();
+        let dynamic_parser_bin = Self::join_shadow_root(&bin_root, "knowdit-parser");
+        let dynamic_bin = Self::join_shadow_root(&bin_root, "knowdit");
         let dynamic_script = Self::join_shadow_root(
             &Self::resolve_shadow_data_root(),
             "Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py",
         );
 
         let fut = async {
-            if Path::new(&dynamic_bin).exists() {
+            if tokio::fs::try_exists(&dynamic_parser_bin).await.unwrap_or(false) {
+                tokio::process::Command::new(&dynamic_parser_bin)
+                    .args(&parser_args)
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+            } else if tokio::fs::try_exists("/usr/local/bin/knowdit-parser").await.unwrap_or(false) {
+                tokio::process::Command::new("/usr/local/bin/knowdit-parser")
+                    .args(&parser_args)
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+            } else if tokio::fs::try_exists(&dynamic_bin).await.unwrap_or(false) {
                 tokio::process::Command::new(&dynamic_bin)
                     .args(["--package", &pkg.display().to_string()])
                     .kill_on_drop(true)
                     .output()
                     .await
-            } else if Path::new("/usr/local/bin/knowdit").exists() {
+            } else if tokio::fs::try_exists("/usr/local/bin/knowdit").await.unwrap_or(false) {
                 tokio::process::Command::new("/usr/local/bin/knowdit")
                     .args(["--package", &pkg.display().to_string()])
                     .kill_on_drop(true)
                     .output()
                     .await
-            } else if Path::new(&dynamic_script).exists() {
-                let py_bin = if Path::new("/usr/bin/python3").exists() {
+            } else if tokio::fs::try_exists(&dynamic_script).await.unwrap_or(false) {
+                let py_bin = if tokio::fs::try_exists("/usr/bin/python3").await.unwrap_or(false) {
                     "/usr/bin/python3"
                 } else {
                     "python3"
@@ -5010,8 +5274,11 @@ impl VmExecutionBridge {
                     .kill_on_drop(true)
                     .output()
                     .await
-            } else if Path::new("/mnt/disks/shadow-data/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py").exists() {
-                let py_bin = if Path::new("/usr/bin/python3").exists() {
+            } else if tokio::fs::try_exists("/mnt/disks/shadow-data/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py")
+                .await
+                .unwrap_or(false)
+            {
+                let py_bin = if tokio::fs::try_exists("/usr/bin/python3").await.unwrap_or(false) {
                     "/usr/bin/python3"
                 } else {
                     "python3"
@@ -5022,6 +5289,18 @@ impl VmExecutionBridge {
                         "--package",
                         &pkg.display().to_string(),
                     ])
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+            } else if tokio::process::Command::new("knowdit-parser")
+                .arg("--help")
+                .kill_on_drop(true)
+                .output()
+                .await
+                .is_ok()
+            {
+                tokio::process::Command::new("knowdit-parser")
+                    .args(&parser_args)
                     .kill_on_drop(true)
                     .output()
                     .await
@@ -5465,13 +5744,26 @@ impl VmExecutionBridge {
             "/mnt/disks/shadow-data/bin/move-scanner",
         ];
 
-        let mut chosen_bin: Option<&str> = bin_candidates.iter().copied().find(|p| Path::new(p).exists());
-        if chosen_bin.is_none() && std::process::Command::new("move-scanner").arg("--help").output().is_ok() {
-            chosen_bin = Some("move-scanner");
+        let mut chosen_bin: Option<String> = None;
+        for cand in bin_candidates {
+            if tokio::fs::try_exists(cand).await.unwrap_or(false) {
+                chosen_bin = Some(cand.to_string());
+                break;
+            }
+        }
+        if chosen_bin.is_none()
+            && tokio::process::Command::new("move-scanner")
+                .arg("--help")
+                .kill_on_drop(true)
+                .output()
+                .await
+                .is_ok()
+        {
+            chosen_bin = Some("move-scanner".to_string());
         }
 
         let fut = async {
-            if let Some(bin) = chosen_bin {
+            if let Some(ref bin) = chosen_bin {
                 tokio::process::Command::new(bin)
                     .args([
                         "--scan",
@@ -5483,7 +5775,7 @@ impl VmExecutionBridge {
                     .kill_on_drop(true)
                     .output()
                     .await
-            } else if Path::new(&dynamic_script).exists() {
+            } else if tokio::fs::try_exists(&dynamic_script).await.unwrap_or(false) {
                 tokio::process::Command::new("/usr/bin/python3")
                     .args([
                         &dynamic_script,
@@ -5495,7 +5787,10 @@ impl VmExecutionBridge {
                     .kill_on_drop(true)
                     .output()
                     .await
-            } else if Path::new("/mnt/disks/shadow-data/run_fast_movescanner.py").exists() {
+            } else if tokio::fs::try_exists("/mnt/disks/shadow-data/run_fast_movescanner.py")
+                .await
+                .unwrap_or(false)
+            {
                 tokio::process::Command::new("/usr/bin/python3")
                     .args([
                         "/mnt/disks/shadow-data/run_fast_movescanner.py",
@@ -5844,7 +6139,10 @@ impl VmExecutionBridge {
         max_modules: usize,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/revela").exists() {
+        let dynamic_revela = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "revela");
+        let bin = if tokio::fs::try_exists(&dynamic_revela).await.unwrap_or(false) {
+            dynamic_revela
+        } else if tokio::fs::try_exists("/usr/local/bin/revela").await.unwrap_or(false) {
             "/usr/local/bin/revela".to_string()
         } else {
             "revela".to_string()
@@ -5852,16 +6150,25 @@ impl VmExecutionBridge {
         let adapter_probe = RevelaDecompilerAdapter::new(bin.clone());
 
         let eff_limit = max_modules.max(1);
-        let mv_files: Vec<PathBuf> = if bytecode_or_pkg_path.is_dir() {
-            Self::discover_move_bytecode_files(bytecode_or_pkg_path)
-                .into_iter()
-                .take(eff_limit)
-                .collect()
-        } else if bytecode_or_pkg_path.exists() {
-            vec![bytecode_or_pkg_path.to_path_buf()]
-        } else {
-            vec![]
-        };
+        let target_owned = bytecode_or_pkg_path.to_path_buf();
+        let mv_files: Vec<PathBuf> = tokio::task::spawn_blocking(move || {
+            if target_owned.is_dir() {
+                let mut discovered = Self::discover_move_bytecode_files(&target_owned);
+                // Prioritize compiled build/**/bytecode_modules/*.mv artifacts deterministically
+                discovered.sort_by_key(|p| {
+                    let s = p.to_string_lossy();
+                    let in_bytecode_modules = s.contains("bytecode_modules");
+                    (!in_bytecode_modules, s.into_owned())
+                });
+                discovered.into_iter().take(eff_limit).collect()
+            } else if target_owned.exists() {
+                vec![target_owned]
+            } else {
+                vec![]
+            }
+        })
+        .await
+        .unwrap_or_default();
 
         if mv_files.is_empty() {
             return Ok(ProcessRunResult {
@@ -6883,6 +7190,39 @@ mod tests {
             };
             assert_eq!(&built[..2], &sub.cli_subcommand_tokens());
         }
+    }
+
+    #[test]
+    fn test_discover_subpackages_with_move_toml_and_knowdit_parser_args() {
+        let root = std::env::temp_dir().join(format!("shadow_subpkg_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let pkg_a = root.join("packages").join("alpha");
+        let pkg_b = root.join("packages").join("beta");
+        std::fs::create_dir_all(pkg_a.join("sources")).unwrap();
+        std::fs::create_dir_all(pkg_b.join("sources")).unwrap();
+        std::fs::write(pkg_a.join("Move.toml"), "[package]\nname = \"alpha\"\n").unwrap();
+        std::fs::write(pkg_b.join("Move.toml"), "[package]\nname = \"beta\"\n").unwrap();
+
+        let subs = VmExecutionBridge::discover_subpackages_with_move_toml(&root);
+        assert_eq!(subs.len(), 2, "must discover both sub-packages deterministically");
+        assert!(subs[0].ends_with("alpha"));
+        assert!(subs[1].ends_with("beta"));
+
+        // Compiled bytecode dir resolution for knowdit-parser --path <dir> detector
+        let bc_dir = pkg_a.join("build").join("alpha").join("bytecode_modules");
+        std::fs::create_dir_all(&bc_dir).unwrap();
+        // Genuine Move magic header 0xa11ceb0b
+        std::fs::write(bc_dir.join("pool.mv"), [0xa1u8, 0x1c, 0xeb, 0x0b, 0x06, 0x00, 0x00, 0x00]).unwrap();
+        let knowdit_args = VmExecutionBridge::build_knowdit_parser_args(&pkg_a);
+        assert_eq!(knowdit_args[0], "--path");
+        assert!(
+            knowdit_args[1].contains("bytecode_modules"),
+            "knowdit-parser must target compiled bytecode_modules dir, got {:?}",
+            knowdit_args
+        );
+        assert_eq!(knowdit_args[2], "detector");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
 

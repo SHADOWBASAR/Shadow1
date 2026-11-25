@@ -1829,10 +1829,17 @@ print(json.dumps({"ep": ep_count, "ev": ev_count, "errors": errors}))
 
         let mut ep_count = 0u64;
         let mut ev_count = 0u64;
-        let out = std::process::Command::new(&py_bin)
-            .args(["-c", py_script, &payload.to_string()])
-            .output()
-            .map_err(|e| format!("Failed to run Sophia SQLite writer ({}): {}", py_bin, e))?;
+        let py_bin_cl = py_bin.clone();
+        let py_script_cl = py_script.to_string();
+        let payload_str = payload.to_string();
+        let out = tokio::task::spawn_blocking(move || {
+            std::process::Command::new(&py_bin_cl)
+                .args(["-c", &py_script_cl, &payload_str])
+                .output()
+        })
+        .await
+        .map_err(|e| format!("Sophia SQLite writer join error: {}", e))?
+        .map_err(|e| format!("Failed to run Sophia SQLite writer ({}): {}", py_bin, e))?;
         let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
         if !out.status.success() {
@@ -2452,8 +2459,11 @@ for db_path in db_paths:
             &self.config.cognee_feedback_path
         };
 
+        let read_path_buf = read_path.to_path_buf();
         let mut store_json: serde_json::Value = if read_path.exists() {
-            let raw = std::fs::read_to_string(read_path)
+            let raw = tokio::task::spawn_blocking(move || std::fs::read_to_string(read_path_buf))
+                .await
+                .map_err(|e| format!("Failed to join read thread: {}", e))?
                 .map_err(|e| format!("Failed to read cognee_feedback.json: {}", e))?;
             serde_json::from_str(&raw).unwrap_or_else(|_| serde_json::json!({}))
         } else {
@@ -2684,22 +2694,30 @@ for db_path in db_paths:
             }
         }
 
-        if let Some(parent) = cognee_write_path.parent() {
-            if !parent.exists() {
-                let _ = std::fs::create_dir_all(parent);
+        let cwp = cognee_write_path.clone();
+        let payload_str = serde_json::to_string_pretty(&store_json).unwrap_or_default();
+        let is_isolated = self.config.isolated_mode || self.config.explicit_sophia_override;
+        let write_res = tokio::task::spawn_blocking(move || {
+            if let Some(parent) = cwp.parent() {
+                if !parent.exists() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
             }
-        }
-        if let Err(e) = std::fs::write(
-            &cognee_write_path,
-            serde_json::to_string_pretty(&store_json).unwrap_or_default(),
-        ) {
-            if !self.config.isolated_mode && !self.config.explicit_sophia_override {
-                let fallback_path = std::path::PathBuf::from("/tmp/cognee_feedback.json");
-                let _ = std::fs::write(&fallback_path, serde_json::to_string_pretty(&store_json).unwrap_or_default());
+            if let Err(e) = std::fs::write(&cwp, &payload_str) {
+                if !is_isolated {
+                    let fallback_path = std::path::PathBuf::from("/tmp/cognee_feedback.json");
+                    let _ = std::fs::write(&fallback_path, &payload_str);
+                }
+                if e.kind() != std::io::ErrorKind::PermissionDenied {
+                    return Err(format!("Failed to persist cognee_feedback.json: {}", e));
+                }
             }
-            if e.kind() != std::io::ErrorKind::PermissionDenied {
-                return Err(format!("Failed to persist cognee_feedback.json: {}", e));
-            }
+            Ok(())
+        })
+        .await
+        .map_err(|e| format!("Failed to join write thread: {}", e))?;
+        if let Err(e) = write_res {
+            return Err(e);
         }
 
         // Also mirror feedback idempotently into `asi_arch_memory.db` (`cognee_telemetry_events`)
@@ -2862,7 +2880,10 @@ print(json.dumps({"errors": errors}))
             return Ok(0);
         }
 
-        let content = std::fs::read_to_string(&self.config.sync_delta_log_path)
+        let sync_p = self.config.sync_delta_log_path.clone();
+        let content = tokio::task::spawn_blocking(move || std::fs::read_to_string(sync_p))
+            .await
+            .map_err(|e| format!("Failed to join read thread: {}", e))?
             .map_err(|e| format!("Failed to read sync_delta_log: {}", e))?;
 
         let mut valid_lines: Vec<String> = Vec::new();
@@ -3103,6 +3124,31 @@ print(json.dumps({"errors": errors}))
         specs
     }
 
+    /// Non-blocking TCP connection probe for async contexts (avoids blocking Tokio runtime threads).
+    pub async fn probe_tcp_endpoint_async(addr_or_url: &str, timeout_ms: u64) -> bool {
+        let host_port = if let Some(stripped) = addr_or_url.strip_prefix("http://") {
+            stripped.split('/').next().unwrap_or(stripped)
+        } else if let Some(stripped) = addr_or_url.strip_prefix("https://") {
+            stripped.split('/').next().unwrap_or(stripped)
+        } else {
+            addr_or_url
+        };
+        let addr = if host_port.contains(':') {
+            host_port.to_string()
+        } else {
+            format!("{}:7474", host_port)
+        };
+        match tokio::time::timeout(
+            std::time::Duration::from_millis(timeout_ms),
+            tokio::net::TcpStream::connect(&addr),
+        )
+        .await
+        {
+            Ok(Ok(_)) => true,
+            _ => false,
+        }
+    }
+
     /// Queries live Neo4j L3 for existing visit counts and UCB1 scores across `MissionTripletNode`
     /// and `ExecutionTargetNode` so daemon restarts preserve exploration history across the graph.
     pub async fn fetch_live_neo4j_visit_and_ucb1_map(
@@ -3112,10 +3158,7 @@ print(json.dumps({"errors": errors}))
         let allow_neo4j = !self.config.isolated_mode
             && self.config.active_mode != DataPlaneMode::LocalKuzuOffline
             && (self.config.active_mode != DataPlaneMode::KuzuEmbedded
-                || crate::vm_execution_bridge::VmExecutionBridge::probe_tcp_endpoint(
-                    &self.config.neo4j_http_url,
-                    100,
-                ));
+                || Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await);
         if !allow_neo4j {
             return out;
         }
@@ -4979,6 +5022,20 @@ CREATE TABLE IF NOT EXISTS ipc_controller_heartbeat (
     updated_at_ms         INTEGER NOT NULL
 ) STRICT;
 
+CREATE TABLE IF NOT EXISTS ipc_stream_telemetry (
+    stream_id             TEXT PRIMARY KEY,
+    channel_name          TEXT NOT NULL,
+    producer_fw           TEXT NOT NULL,
+    consumer_fw           TEXT NOT NULL,
+    rows_transferred      INTEGER NOT NULL,
+    bytes_transferred     INTEGER NOT NULL,
+    rows_per_sec          REAL NOT NULL,
+    bytes_per_sec         REAL NOT NULL,
+    p50_us                REAL NOT NULL,
+    p99_us                REAL NOT NULL,
+    recorded_at_ms        INTEGER NOT NULL
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS bq_delta_outbox (
     outbox_id             INTEGER PRIMARY KEY AUTOINCREMENT,
     job_id                TEXT NOT NULL UNIQUE,
@@ -5061,8 +5118,204 @@ pub struct IpcSmtWitnessRecord {
     pub non_vacuous_state: String,
     pub solver_family: String,
     pub sat_status: String,
+    #[serde(default)]
+    pub witness_bcs: Option<Vec<u8>>,
     pub rlimit_units: u64,
     pub duration_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcStreamTelemetryRecord {
+    pub stream_id: String,
+    pub channel_name: String,
+    pub producer_fw: String,
+    pub consumer_fw: String,
+    pub rows_transferred: u64,
+    pub bytes_transferred: u64,
+    pub rows_per_sec: f64,
+    pub bytes_per_sec: f64,
+    pub p50_us: f64,
+    pub p99_us: f64,
+    pub recorded_at_ms: i64,
+}
+
+/// Thread-safe in-memory metrics collector for high-throughput zero-JSON binary streams.
+#[derive(Debug, Clone)]
+pub struct IpcStreamMetricsCollector {
+    pub stream_id: String,
+    pub channel_name: String,
+    pub producer_fw: String,
+    pub consumer_fw: String,
+    pub rows_transferred: u64,
+    pub bytes_transferred: u64,
+    pub latencies_us: Vec<f64>,
+    pub start_instant: std::time::Instant,
+}
+
+impl IpcStreamMetricsCollector {
+    pub fn new(stream_id: &str, channel_name: &str, producer_fw: &str, consumer_fw: &str) -> Self {
+        Self {
+            stream_id: stream_id.to_string(),
+            channel_name: channel_name.to_string(),
+            producer_fw: producer_fw.to_string(),
+            consumer_fw: consumer_fw.to_string(),
+            rows_transferred: 0,
+            bytes_transferred: 0,
+            latencies_us: Vec::new(),
+            start_instant: std::time::Instant::now(),
+        }
+    }
+
+    pub fn record_batch(&mut self, rows: u64, bytes: u64, duration_us: f64) {
+        self.rows_transferred = self.rows_transferred.saturating_add(rows);
+        self.bytes_transferred = self.bytes_transferred.saturating_add(bytes);
+        if duration_us.is_finite() && duration_us >= 0.0 {
+            self.latencies_us.push(duration_us);
+        }
+    }
+
+    pub fn snapshot(&self) -> IpcStreamTelemetryRecord {
+        let elapsed_secs = self.start_instant.elapsed().as_secs_f64().max(0.001);
+        let rows_per_sec = self.rows_transferred as f64 / elapsed_secs;
+        let bytes_per_sec = self.bytes_transferred as f64 / elapsed_secs;
+
+        let (p50_us, p99_us) = if self.latencies_us.is_empty() {
+            (0.0, 0.0)
+        } else {
+            let mut sorted = self.latencies_us.clone();
+            sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let idx_50 = ((sorted.len() as f64 * 0.50).round() as usize).min(sorted.len() - 1);
+            let idx_99 = ((sorted.len() as f64 * 0.99).round() as usize).min(sorted.len() - 1);
+            (sorted[idx_50], sorted[idx_99])
+        };
+
+        IpcStreamTelemetryRecord {
+            stream_id: self.stream_id.clone(),
+            channel_name: self.channel_name.clone(),
+            producer_fw: self.producer_fw.clone(),
+            consumer_fw: self.consumer_fw.clone(),
+            rows_transferred: self.rows_transferred,
+            bytes_transferred: self.bytes_transferred,
+            rows_per_sec,
+            bytes_per_sec,
+            p50_us,
+            p99_us,
+            recorded_at_ms: chrono::Utc::now().timestamp_millis(),
+        }
+    }
+}
+
+/// 4096-bit (64 x u64) Hyperdimensional Computing (HDC) sketch for high-speed XOR + popcount deduplication.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HdcSignature4096(pub [u64; 64]);
+
+impl serde::Serialize for HdcSignature4096 {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let mut hex = String::with_capacity(64 * 16);
+        for w in &self.0 {
+            hex.push_str(&format!("{:016x}", w));
+        }
+        serializer.serialize_str(&hex)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for HdcSignature4096 {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        let mut words = [0u64; 64];
+        if s.len() >= 64 * 16 {
+            for (i, chunk) in s.as_bytes().chunks_exact(16).take(64).enumerate() {
+                if let Ok(w_str) = std::str::from_utf8(chunk) {
+                    words[i] = u64::from_str_radix(w_str, 16).unwrap_or(0);
+                }
+            }
+        }
+        Ok(HdcSignature4096(words))
+    }
+}
+
+impl HdcSignature4096 {
+    pub const TOTAL_BITS: usize = 4096;
+    pub const WORDS: usize = 64;
+
+    /// Builds a deterministic 4096-bit signature from input byte stream using chunked SHA-256 projections.
+    pub fn from_bytes(bytes: &[u8]) -> Self {
+        use sha2::{Digest, Sha256};
+        let mut words = [0u64; 64];
+        if bytes.is_empty() {
+            return Self(words);
+        }
+        for (chunk_idx, chunk) in bytes.chunks(16).enumerate() {
+            let mut h = Sha256::new();
+            h.update((chunk_idx as u64).to_le_bytes());
+            h.update(chunk);
+            let digest = h.finalize();
+            for segment in 0..16 {
+                let shift = (chunk_idx + segment) % 16;
+                for i in 0..4 {
+                    let w = u64::from_le_bytes(digest[i * 8..(i + 1) * 8].try_into().unwrap());
+                    words[shift * 4 + i] ^= w.rotate_left((segment * 4) as u32);
+                }
+            }
+        }
+        Self(words)
+    }
+
+    /// Computes the Hamming distance (number of differing bits) using hardware popcount.
+    #[inline]
+    pub fn hamming_distance(&self, other: &Self) -> u32 {
+        let mut dist = 0u32;
+        for i in 0..64 {
+            dist += (self.0[i] ^ other.0[i]).count_ones();
+        }
+        dist
+    }
+
+    /// Computes normalized cosine/Hamming similarity in [0.0, 1.0].
+    pub fn similarity(&self, other: &Self) -> f64 {
+        let dist = self.hamming_distance(other);
+        1.0 - (dist as f64 / 4096.0)
+    }
+
+    /// Returns true if the Hamming distance is within the specified bit threshold.
+    pub fn is_near_duplicate(&self, other: &Self, max_bit_difference: u32) -> bool {
+        self.hamming_distance(other) <= max_bit_difference
+    }
+}
+
+/// Fast rolling deduplicator over 4096-bit HDC signatures.
+#[derive(Debug, Clone, Default)]
+pub struct HdcDeduplicator {
+    signatures: Vec<HdcSignature4096>,
+    max_history: usize,
+}
+
+impl HdcDeduplicator {
+    pub fn new(max_history: usize) -> Self {
+        Self {
+            signatures: Vec::with_capacity(max_history),
+            max_history: max_history.max(16),
+        }
+    }
+
+    pub fn is_duplicate_or_insert(&mut self, sig: HdcSignature4096, max_bit_distance: u32) -> bool {
+        for existing in &self.signatures {
+            if existing.is_near_duplicate(&sig, max_bit_distance) {
+                return true;
+            }
+        }
+        if self.signatures.len() >= self.max_history {
+            self.signatures.remove(0);
+        }
+        self.signatures.push(sig);
+        false
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -5123,13 +5376,14 @@ for line in sys.stdin:
         dbp = req["db_path"]
         op = req["op"]
         c = get_conn(dbp)
+        params = [sqlite3.Binary(bytes.fromhex(p["__blob_hex__"])) if isinstance(p, dict) and "__blob_hex__" in p else p for p in req.get("params", [])]
         if op == "exec_script":
             c.executescript(req["sql"])
             resp = {"ok": True}
         elif op == "exec":
             c.execute("BEGIN IMMEDIATE")
             try:
-                cur = c.execute(req["sql"], req.get("params", []))
+                cur = c.execute(req["sql"], params)
                 rc = cur.rowcount
                 c.execute("COMMIT")
             except Exception:
@@ -5140,7 +5394,7 @@ for line in sys.stdin:
                 raise
             resp = {"ok": True, "rowcount": rc}
         elif op == "query":
-            cur = c.execute(req["sql"], req.get("params", []))
+            cur = c.execute(req["sql"], params)
             cols = [d[0] for d in (cur.description or [])]
             rows = [dict(zip(cols, r)) for r in cur.fetchall()]
             resp = {"ok": True, "rows": rows}
@@ -5443,12 +5697,23 @@ impl StorageRouter {
     /// Persists a grounded SMT witness row into `ipc_smt_witnesses`.
     pub fn record_smt_witness(&self, rec: &IpcSmtWitnessRecord) -> Result<(), String> {
         let now_ms = chrono::Utc::now().timestamp_millis();
+        let bcs_param = match &rec.witness_bcs {
+            Some(bytes) if !bytes.is_empty() => {
+                let hex_str: String = bytes.iter().map(|b| format!("{:02x}", b)).collect();
+                serde_json::json!({ "__blob_hex__": hex_str })
+            }
+            _ => {
+                let fallback_sig = format!("{}:{}:{}", rec.property_id, rec.formula_sha256, rec.non_vacuous_state);
+                let hex_str: String = fallback_sig.as_bytes().iter().map(|b| format!("{:02x}", b)).collect();
+                serde_json::json!({ "__blob_hex__": hex_str })
+            }
+        };
         self.ipc_bus_exec_immediate(
             "INSERT OR REPLACE INTO ipc_smt_witnesses (
                 witness_id, property_id, target_module, target_function, package_digest,
                 formula_sha256, source_sha256, bytecode_grounded, non_vacuous_state,
                 solver_family, sat_status, witness_bcs, rlimit_units, duration_ms, created_at_ms
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)",
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             serde_json::json!([
                 rec.witness_id,
                 rec.property_id,
@@ -5461,12 +5726,68 @@ impl StorageRouter {
                 rec.non_vacuous_state,
                 rec.solver_family,
                 rec.sat_status,
+                bcs_param,
                 rec.rlimit_units as i64,
                 rec.duration_ms as i64,
                 now_ms
             ]),
         )?;
         Ok(())
+    }
+
+    /// Persists stream telemetry metrics into `ipc_stream_telemetry`.
+    pub fn record_stream_telemetry(&self, rec: &IpcStreamTelemetryRecord) -> Result<(), String> {
+        self.ipc_bus_exec_immediate(
+            "INSERT OR REPLACE INTO ipc_stream_telemetry (
+                stream_id, channel_name, producer_fw, consumer_fw,
+                rows_transferred, bytes_transferred, rows_per_sec, bytes_per_sec,
+                p50_us, p99_us, recorded_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            serde_json::json!([
+                rec.stream_id,
+                rec.channel_name,
+                rec.producer_fw,
+                rec.consumer_fw,
+                rec.rows_transferred as i64,
+                rec.bytes_transferred as i64,
+                rec.rows_per_sec,
+                rec.bytes_per_sec,
+                rec.p50_us,
+                rec.p99_us,
+                rec.recorded_at_ms
+            ]),
+        )?;
+        Ok(())
+    }
+
+    /// Queries the latest telemetry record for a stream channel.
+    pub fn get_latest_stream_telemetry(&self, channel_name: &str) -> Result<Option<IpcStreamTelemetryRecord>, String> {
+        let rows = self.ipc_bus_query(
+            "SELECT stream_id, channel_name, producer_fw, consumer_fw,
+                    rows_transferred, bytes_transferred, rows_per_sec, bytes_per_sec,
+                    p50_us, p99_us, recorded_at_ms
+             FROM ipc_stream_telemetry
+             WHERE channel_name = ?
+             ORDER BY recorded_at_ms DESC LIMIT 1",
+            serde_json::json!([channel_name]),
+        )?;
+        if let Some(r) = rows.first() {
+            Ok(Some(IpcStreamTelemetryRecord {
+                stream_id: r.get("stream_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                channel_name: r.get("channel_name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                producer_fw: r.get("producer_fw").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                consumer_fw: r.get("consumer_fw").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                rows_transferred: r.get("rows_transferred").and_then(|v| v.as_u64()).unwrap_or(0),
+                bytes_transferred: r.get("bytes_transferred").and_then(|v| v.as_u64()).unwrap_or(0),
+                rows_per_sec: r.get("rows_per_sec").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                bytes_per_sec: r.get("bytes_per_sec").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                p50_us: r.get("p50_us").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                p99_us: r.get("p99_us").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                recorded_at_ms: r.get("recorded_at_ms").and_then(|v| v.as_i64()).unwrap_or(0),
+            }))
+        } else {
+            Ok(None)
+        }
     }
 
     /// Checks whether a bytecode-grounded, non-vacuous SAT witness exists in `ipc_smt_witnesses`.

@@ -25,10 +25,24 @@ import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-IS_VM = os.path.exists("/mnt/disks/shadow-data")
-BASE_DIR = os.environ.get("SHADOW_BASE_DIR") or ("/mnt/disks/shadow-data" if IS_VM else str(REPO_ROOT / "data"))
+_ENV_DATA = os.environ.get("SHADOW_DATA_ROOT") or os.environ.get("SHADOW_BASE_DIR")
+if _ENV_DATA and os.path.isdir(_ENV_DATA):
+    IS_VM = True
+    BASE_DIR = _ENV_DATA
+elif os.path.exists("/mnt/disks/shadow-data"):
+    IS_VM = True
+    BASE_DIR = "/mnt/disks/shadow-data"
+elif os.path.exists("/srv/shadow/prod"):
+    IS_VM = True
+    BASE_DIR = "/srv/shadow/prod"
+else:
+    IS_VM = False
+    BASE_DIR = str(REPO_ROOT / "data")
 MOVY_RUNS_DIR = os.path.join(BASE_DIR, "movy_runs")
-SHM_DIR = "/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else os.path.join(BASE_DIR, "shm_ipc")
+_DEFAULT_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
+SHM_DIR = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR") or (
+    _DEFAULT_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(BASE_DIR, "shm_ipc")
+)
 
 
 def _resolve_solver_bin(name: str, env_key: str, extra_candidates: tuple[str, ...]) -> str:
