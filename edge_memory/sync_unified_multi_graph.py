@@ -2669,76 +2669,124 @@ def sync_ladybug_store(
     dg_edges: List[Dict[str, Any]],
     patterns: List[Dict[str, Any]],
 ) -> Dict[str, Any]:
-    """Persist & reopen canonical Dual-Graph + Domain Patterns inside LadybugDB (`real_ladybug`)."""
-    import importlib.util
+    """Persist & reopen canonical Dual-Graph + DefectClasses inside LadybugDB (`real_ladybug`) in an isolated subprocess.
 
-    mod = None
-    for cand in ("real_ladybug", "ladybug"):
-        if importlib.util.find_spec(cand):
-            mod = __import__(cand)
-            break
-    if mod is None:
+    Isolation prevents the pybind11 C++ global `Database` symbol collision when `kuzu` is loaded in the parent process.
+    """
+    import importlib.util
+    import subprocess
+    import tempfile
+
+    has_lb = any(importlib.util.find_spec(cand) is not None for cand in ("real_ladybug", "ladybug"))
+    if not has_lb:
         return {"status": "UNAVAILABLE", "reason": "real_ladybug not installed"}
 
     lb_path = memory_dir / "ladybug_cpg_db"
-    if lb_path.exists():
-        if lb_path.is_dir():
-            shutil.rmtree(lb_path)
-        else:
-            lb_path.unlink()
+    payload = {
+        "lb_path": str(lb_path),
+        "dg_nodes": [
+            {
+                "node_id": str(r.get("node_id", "")),
+                "protocol_name": str(r.get("protocol_name", "")),
+                "channel": str(r.get("channel", "")),
+            }
+            for r in dg_nodes
+        ],
+        "dg_edges": [
+            {
+                "source_id": str(e.get("source_id", "")),
+                "target_id": str(e.get("target_id", "")),
+                "edge_type": str(e.get("edge_type", "DEPENDS")),
+            }
+            for e in dg_edges
+        ],
+        "defect_classes": [
+            {"class_id": c.class_id, "primary_channel": c.primary_channel, "causal_role": c.causal_role}
+            for c in DEFECT_CLASSES_30
+        ],
+    }
+
+    worker_code = """
+import importlib.util, json, pathlib, shutil, sys
+data = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+mod = None
+for cand in ("real_ladybug", "ladybug"):
+    if importlib.util.find_spec(cand):
+        mod = __import__(cand)
+        break
+if mod is None:
+    print(json.dumps({"status": "UNAVAILABLE", "reason": "real_ladybug not installed"}))
+    sys.exit(0)
+lb_path = pathlib.Path(data["lb_path"])
+if lb_path.exists():
+    if lb_path.is_dir():
+        shutil.rmtree(lb_path)
+    else:
+        lb_path.unlink()
+db = mod.Database(str(lb_path), buffer_pool_size=64 * 1024 * 1024, max_num_threads=2)
+conn = mod.Connection(db)
+try:
+    conn.execute("CREATE NODE TABLE DualGraphNode(node_id STRING, protocol_name STRING, channel STRING, PRIMARY KEY(node_id))").close()
+    conn.execute("CREATE NODE TABLE DefectClassNode(class_id STRING, primary_channel STRING, causal_role STRING, PRIMARY KEY(class_id))").close()
+    conn.execute("CREATE REL TABLE DualEdge(FROM DualGraphNode TO DualGraphNode, edge_type STRING)").close()
+    valid_ids = set()
+    for row in data["dg_nodes"]:
+        nid = row["node_id"].replace("'", "_")
+        pnm = row["protocol_name"].replace("'", "_")
+        ch = row["channel"].replace("'", "_")
+        if nid and nid not in valid_ids:
+            valid_ids.add(nid)
+            conn.execute(f"CREATE (:DualGraphNode {{node_id: '{nid}', protocol_name: '{pnm}', channel: '{ch}'}})").close()
+    for c in data["defect_classes"]:
+        conn.execute(f"CREATE (:DefectClassNode {{class_id: '{c['class_id']}', primary_channel: '{c['primary_channel']}', causal_role: '{c['causal_role']}'}})").close()
+    for erow in data["dg_edges"]:
+        s = erow["source_id"].replace("'", "_")
+        t = erow["target_id"].replace("'", "_")
+        et = erow["edge_type"].replace("'", "_")
+        if s in valid_ids and t in valid_ids:
+            conn.execute(f"MATCH (a:DualGraphNode {{node_id: '{s}'}}), (b:DualGraphNode {{node_id: '{t}'}}) CREATE (a)-[:DualEdge {{edge_type: '{et}'}}]->(b)").close()
+finally:
+    conn.close()
+    db.close()
+
+db2 = mod.Database(str(lb_path), buffer_pool_size=64 * 1024 * 1024, max_num_threads=2)
+conn2 = mod.Connection(db2)
+try:
+    with conn2.execute("MATCH (n:DualGraphNode) RETURN count(n)") as res_n:
+        n_cnt = int(next(iter(res_n))[0])
+    with conn2.execute("MATCH ()-[r:DualEdge]->() RETURN count(r)") as res_e:
+        e_cnt = int(next(iter(res_e))[0])
+finally:
+    conn2.close()
+    db2.close()
+print(json.dumps({
+    "status": "EMBEDDED_SYNCED",
+    "isolated_subprocess": True,
+    "path": str(lb_path),
+    "reopened": True,
+    "counts": {"dual_graph_nodes": n_cnt, "dual_graph_edges": e_cnt, "defect_classes": len(data["defect_classes"])},
+}))
+"""
     try:
-        db = mod.Database(str(lb_path), buffer_pool_size=64 * 1024 * 1024, max_num_threads=2)
-        conn = mod.Connection(db)
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as tf:
+            json.dump(payload, tf)
+            tmp_json = tf.name
         try:
-            conn.execute("CREATE NODE TABLE DualGraphNode(node_id STRING, protocol_name STRING, channel STRING, PRIMARY KEY(node_id))").close()
-            conn.execute("CREATE NODE TABLE DefectClassNode(class_id STRING, primary_channel STRING, causal_role STRING, PRIMARY KEY(class_id))").close()
-            conn.execute("CREATE REL TABLE DualEdge(FROM DualGraphNode TO DualGraphNode, edge_type STRING)").close()
-            valid_ids = set()
-            for row in dg_nodes:
-                nid = str(row.get("node_id", "")).replace("'", "_")
-                pnm = str(row.get("protocol_name", "")).replace("'", "_")
-                ch = str(row.get("channel", "")).replace("'", "_")
-                if nid and nid not in valid_ids:
-                    valid_ids.add(nid)
-                    conn.execute(
-                        f"CREATE (:DualGraphNode {{node_id: '{nid}', protocol_name: '{pnm}', channel: '{ch}'}})"
-                    ).close()
-            for c in DEFECT_CLASSES_30:
-                conn.execute(
-                    f"CREATE (:DefectClassNode {{class_id: '{c.class_id}', primary_channel: '{c.primary_channel}', causal_role: '{c.causal_role}'}})"
-                ).close()
-            edge_cnt = 0
-            for erow in dg_edges:
-                s = str(erow.get("source_id", "")).replace("'", "_")
-                t = str(erow.get("target_id", "")).replace("'", "_")
-                et = str(erow.get("edge_type", "DEPENDS")).replace("'", "_")
-                if s in valid_ids and t in valid_ids:
-                    conn.execute(
-                        f"MATCH (a:DualGraphNode {{node_id: '{s}'}}), (b:DualGraphNode {{node_id: '{t}'}}) CREATE (a)-[:DualEdge {{edge_type: '{et}'}}]->(b)"
-                    ).close()
-                    edge_cnt += 1
+            proc = subprocess.run(
+                [sys.executable, "-c", worker_code, tmp_json],
+                capture_output=True,
+                text=True,
+                timeout=45,
+            )
         finally:
-            conn.close()
-            db.close()
-
-        # Reopen to verify persistent durability
-        db2 = mod.Database(str(lb_path), buffer_pool_size=64 * 1024 * 1024, max_num_threads=2)
-        conn2 = mod.Connection(db2)
-        try:
-            with conn2.execute("MATCH (n:DualGraphNode) RETURN count(n)") as res_n:
-                n_cnt = int(next(iter(res_n))[0])
-            with conn2.execute("MATCH ()-[r:DualEdge]->() RETURN count(r)") as res_e:
-                e_cnt = int(next(iter(res_e))[0])
-        finally:
-            conn2.close()
-            db2.close()
-
-        return {
-            "status": "EMBEDDED_SYNCED",
-            "path": str(lb_path),
-            "reopened": True,
-            "counts": {"dual_graph_nodes": n_cnt, "dual_graph_edges": e_cnt, "defect_classes": len(DEFECT_CLASSES_30)},
-        }
+            try:
+                os.remove(tmp_json)
+            except OSError:
+                pass
+        if proc.returncode != 0:
+            return {"status": "ERROR", "returncode": proc.returncode, "stderr": (proc.stderr or "")[:400]}
+        out_lines = [ln for ln in (proc.stdout or "").splitlines() if ln.strip().startswith("{")]
+        return json.loads(out_lines[-1]) if out_lines else {"status": "ERROR", "error": "empty_worker_stdout"}
     except Exception as exc:
         return {"status": "ERROR", "error": str(exc)}
 
