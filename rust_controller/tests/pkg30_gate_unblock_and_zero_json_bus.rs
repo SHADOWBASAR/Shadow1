@@ -750,10 +750,19 @@ fn test_track_b_arrow_ipc_v2_native_reader_and_fail_closed_guard() {
     let tmp_dir = unique_temp_dir("arrow_ipc_test");
     let arrow_file = tmp_dir.join("leontief_atlas_priors.arrow");
 
-    let py_bin = [".venv/Scripts/python.exe", ".venv/bin/python3", "python3"]
-        .into_iter()
-        .find(|p| std::path::Path::new(p).exists())
-        .unwrap_or("python3");
+    let py_bin = [
+        "../.venv/Scripts/python.exe",
+        "../.venv/bin/python",
+        "../.venv/bin/python3",
+        ".venv/Scripts/python.exe",
+        ".venv/bin/python",
+        "/mnt/disks/shadow-data/Shadow1/.venv/bin/python",
+        "/srv/shadow/prod/venv/bin/python",
+        "python3",
+    ]
+    .into_iter()
+    .find(|p| std::path::Path::new(p).exists())
+    .unwrap_or("python3");
 
     let py_script = r#"
 import sys, pyarrow as pa, pyarrow.ipc as ipc

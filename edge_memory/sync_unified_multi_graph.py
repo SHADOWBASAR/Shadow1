@@ -2570,6 +2570,8 @@ def sync_helixdb_store(
         http_online = False
 
     helix_db_str = os.path.join(safe_mem_str, "helix_graph_vector.sqlite3")
+    if not re.fullmatch(r"\A[A-Za-z0-9_./:\\ -]{1,512}\Z", helix_db_str):
+        raise ValueError("Rejected unsafe characters in HelixDB SQLite path")
     conn = sqlite3.connect(helix_db_str, timeout=5.0)
     total_bytes = 0
     try:
@@ -2739,6 +2741,8 @@ def record_ipc_stream_telemetry_row(
     """Persist real measured Zero-JSON binary/DB streaming throughput & latency into shadow_ipc_bus.sqlite3."""
     shm_root = _resolve_private_ipc_dir(Path(_sanitize_local_dir(memory_dir)))
     bus_db_str = os.path.join(os.fspath(shm_root), "shadow_ipc_bus.sqlite3")
+    if not re.fullmatch(r"\A[A-Za-z0-9_./:\\ -]{1,512}\Z", bus_db_str):
+        raise ValueError("Rejected unsafe characters in IPC SQLite path")
     samples = sorted(max(1.0, float(x)) for x in latencies_us) or [1.0]
     total_sec = max(sum(samples) / 1_000_000.0, 1e-6)
     p50_us = samples[len(samples) // 2]
