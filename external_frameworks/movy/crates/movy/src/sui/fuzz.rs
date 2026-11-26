@@ -346,7 +346,7 @@ impl SuiFuzzArgs {
                 }
             })
             .await
-            .map_err(|e| MovyError::Any(anyhow::anyhow!("cached snapshot load join error: {e}")))??
+            .map_err(|e| MovyError::Other(eyre!("cached snapshot load join error: {e}")))??
         } else {
             None
         };
@@ -490,7 +490,7 @@ impl SuiFuzzArgs {
                     write_grpc_hydration_receipt_atomic(&out_owned, &receipt_owned)
                 })
                 .await
-                .map_err(|e| MovyError::Any(anyhow::anyhow!("receipt write join error: {e}")))??;
+                .map_err(|e| MovyError::Other(eyre!("receipt write join error: {e}")))??;
             }
         }
         let (abis_added, abis_pruned) = hydrate_canonical_abis(&mut meta, &store);
