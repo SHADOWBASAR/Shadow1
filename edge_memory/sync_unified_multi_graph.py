@@ -1871,8 +1871,9 @@ def sync_all_stores(
                     "mc.bounty_quality_score = $bounty_quality_score, mc.ucb1_bandit_score = $ucb1_bandit_score",
                     m,
                 )
-            # Populate CogneeFeedbackNode (idempotent MERGE)
-            for idx_ins, ins in enumerate(cognee.insights, 1):
+            # Populate CogneeFeedbackNode (idempotent MERGE, bounded to latest 256 insights to prevent buffer-pool pin exhaustion)
+            recent_insights = cognee.insights[-256:]
+            for idx_ins, ins in enumerate(recent_insights, 1):
                 kuzu_engine.conn.execute(
                     "MERGE (cf:CogneeFeedbackNode {insight_id: $id}) "
                     "SET cf.strategy_arm = $arm, cf.failure_category = $cat, "
@@ -1918,6 +1919,12 @@ def sync_all_stores(
                 "counts": None,
                 "benchmark": kuzu_engine.benchmark_latency(),
             }
+    except RuntimeError as kuzu_exc:
+        report["kuzu_db"] = {
+            "db_path": kuzu_path,
+            "kuzu_connected": False,
+            "degraded_reason": str(kuzu_exc)[:240],
+        }
     finally:
         kuzu_engine.close()
 
