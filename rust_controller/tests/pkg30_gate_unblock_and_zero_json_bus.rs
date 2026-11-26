@@ -543,6 +543,11 @@ fn test_track_b_sbf_binary_prior_encoding_decoding_and_generation_guard() {
     let stale_rejected = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(50), None);
     assert!(stale_rejected.is_empty(), "Stale generation must be rejected fail-closed");
 
+    // Corrupt SBF file rejects fail-closed and does NOT fall back
+    std::fs::write(&sbf_file, b"CORRUPT_SBF_PAYLOAD_NOT_ENOUGH_BYTES").unwrap();
+    let corrupt_rejected = load_leontief_atlas_priors_with_generation(&tmp_dir, None, None);
+    assert!(corrupt_rejected.is_empty(), "Corrupt SBF file must fail-closed with empty priors");
+
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
 
@@ -732,6 +737,99 @@ fn test_track_b_blob_query_and_null_witness_bcs_zero_mock() {
     let blob_obj = rows2[0].get("witness_bcs").unwrap();
     let hex_val = blob_obj.get("__blob_hex__").and_then(|v| v.as_str()).expect("must contain __blob_hex__");
     assert_eq!(hex_val, "544553545f424c4f425f524f554e4454524950");
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn test_track_b_arrow_ipc_v2_native_reader_and_fail_closed_guard() {
+    use shadow_rust_controller::mission_filter::{
+        load_leontief_atlas_priors_with_generation, parse_leontief_atlas_priors_arrow_ipc,
+    };
+
+    let tmp_dir = unique_temp_dir("arrow_ipc_test");
+    let arrow_file = tmp_dir.join("leontief_atlas_priors.arrow");
+
+    let py_bin = [".venv/Scripts/python.exe", ".venv/bin/python3", "python3"]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).exists())
+        .unwrap_or("python3");
+
+    let py_script = r#"
+import sys, pyarrow as pa, pyarrow.ipc as ipc
+schema = pa.schema([
+    ('doc_package_key', pa.string()),
+    ('move_package_digest', pa.string()),
+    ('module_fn', pa.string()),
+    ('stage_effort_x', pa.float64()),
+    ('adjoint_y', pa.float64()),
+    ('bounded_e1_prior', pa.float64()),
+    ('spectral_radius_hat', pa.float64()),
+    ('kappa_cond', pa.float64()),
+    ('checkpoint_seq', pa.int64()),
+    ('truncated', pa.bool_())
+], metadata={'snapshot_sha256': 'abc123sha', 'checkpoint_seq': '341905794'})
+
+batch = pa.RecordBatch.from_arrays([
+    pa.array(['DOC_CETUS_V1', 'DOC_NAVI_PRIME']),
+    pa.array(['0x1111222233334444', '0x5555666677778888']),
+    pa.array(['pool::swap', 'incentive::claim']),
+    pa.array([2.5, 4.2]),
+    pa.array([0.8, 1.1]),
+    pa.array([0.15, 0.19]),
+    pa.array([0.72, 0.81]),
+    pa.array([450.0, 180.0]),
+    pa.array([341905794, 341905794]),
+    pa.array([False, True])
+], schema=schema)
+
+with open(sys.argv[1], 'wb') as f:
+    writer = ipc.new_file(f, schema)
+    writer.write_batch(batch)
+    writer.close()
+"#;
+
+    let out = std::process::Command::new(py_bin)
+        .args(["-c", py_script, &arrow_file.to_string_lossy()])
+        .output()
+        .expect("generate test arrow IPC file");
+    assert!(out.status.success(), "PyArrow failed creating test IPC file: {}", String::from_utf8_lossy(&out.stderr));
+
+    let bytes = std::fs::read(&arrow_file).expect("read arrow file");
+
+    // 1. Pure Rust parser verification
+    let (sha_opt, cp_opt, records) = parse_leontief_atlas_priors_arrow_ipc(&bytes).expect("parse Arrow IPC v2");
+    assert_eq!(sha_opt.as_deref(), Some("abc123sha"));
+    assert_eq!(cp_opt, Some(341905794));
+    assert_eq!(records.len(), 2);
+    assert_eq!(records[0].doc_package_key, "DOC_CETUS_V1");
+    assert_eq!(records[0].move_package_digest, "0x1111222233334444");
+    assert_eq!(records[0].module_fn, "pool::swap");
+    assert!((records[0].stage_effort_x - 2.5).abs() < 1e-9);
+    assert!((records[0].adjoint_y - 0.8).abs() < 1e-9);
+    assert!((records[0].bounded_e1_prior - 0.15).abs() < 1e-9);
+    assert!(!records[0].truncated);
+    assert!(records[1].truncated);
+
+    // 2. High-level loader integration with generation checks (Zero Python subprocess)
+    let loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(341905000), Some("abc123sha"));
+    assert_eq!(loaded.len(), 2);
+
+    // Stale checkpoint rejected fail-closed
+    let stale_cp = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(341905900), Some("abc123sha"));
+    assert!(stale_cp.is_empty(), "Stale checkpoint in Arrow must reject fail-closed");
+
+    // Mismatched SHA rejected fail-closed
+    let wrong_sha = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(341905000), Some("wrong_sha_hash"));
+    assert!(wrong_sha.is_empty(), "Mismatched SHA in Arrow must reject fail-closed");
+
+    // Corrupt Arrow file rejects fail-closed even if JSON exists beside it
+    let json_file = tmp_dir.join("leontief_atlas_priors.json");
+    std::fs::write(&json_file, r#"[{"doc_package_key":"LEGACY_DOC","move_package_digest":"0x1","module_fn":"f","stage_effort_x":1.0,"adjoint_y":1.0,"bounded_e1_prior":0.1,"spectral_radius_hat":0.5,"kappa_cond":10.0,"truncated":false}]"#).unwrap();
+
+    std::fs::write(&arrow_file, b"ARROW1\0\0CORRUPT_FRAME_DATA_GARBAGE_BYTES_ARROW1").unwrap();
+    let corrupt_loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, None, None);
+    assert!(corrupt_loaded.is_empty(), "Corrupt Arrow file must fail-closed and NEVER fall back to legacy JSON");
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

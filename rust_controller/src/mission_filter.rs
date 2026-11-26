@@ -777,6 +777,374 @@ pub fn is_known_calibration_or_patched_historical_target(
 /// Loads validated, bounded Leontief + Quality Atlas E1 priors from `ipc_dir`.
 /// Prioritizes binary `.sbf` and `.arrow` first with generation checking, falling back
 /// to legacy JSON only when binary buffers are absent.
+/// Pure Safe-Rust Apache Arrow IPC File v2 reader for `leontief_atlas_priors.arrow`
+/// (Zero-subprocess, zero external crate dependencies, FlatBuffers compliant).
+pub fn parse_leontief_atlas_priors_arrow_ipc(
+    bytes: &[u8],
+) -> Result<(Option<String>, Option<u64>, Vec<LeontiefAtlasPrior>), String> {
+    if bytes.len() < 18 {
+        return Err("Arrow IPC file too small (must be at least 18 bytes)".to_string());
+    }
+    if &bytes[0..8] != b"ARROW1\0\0" {
+        return Err("Invalid Arrow IPC magic header (expected b\"ARROW1\\0\\0\")".to_string());
+    }
+    if &bytes[bytes.len() - 6..] != b"ARROW1" {
+        return Err("Invalid Arrow IPC magic footer (expected b\"ARROW1\")".to_string());
+    }
+
+    let mut pos = 8;
+    let mut schema_fields: Vec<String> = Vec::new();
+    let mut snapshot_sha256: Option<String> = None;
+    let mut checkpoint_seq: Option<u64> = None;
+    let mut records: Vec<LeontiefAtlasPrior> = Vec::new();
+
+    let read_u16 = |buf: &[u8], off: usize| -> Result<u16, String> {
+        buf.get(off..off + 2)
+            .map(|s| u16::from_le_bytes(s.try_into().unwrap()))
+            .ok_or_else(|| "Unexpected EOF reading u16 in Arrow FlatBuffer".to_string())
+    };
+    let read_u32 = |buf: &[u8], off: usize| -> Result<u32, String> {
+        buf.get(off..off + 4)
+            .map(|s| u32::from_le_bytes(s.try_into().unwrap()))
+            .ok_or_else(|| "Unexpected EOF reading u32 in Arrow FlatBuffer".to_string())
+    };
+    let read_i32 = |buf: &[u8], off: usize| -> Result<i32, String> {
+        buf.get(off..off + 4)
+            .map(|s| i32::from_le_bytes(s.try_into().unwrap()))
+            .ok_or_else(|| "Unexpected EOF reading i32 in Arrow FlatBuffer".to_string())
+    };
+    let read_i64 = |buf: &[u8], off: usize| -> Result<i64, String> {
+        buf.get(off..off + 8)
+            .map(|s| i64::from_le_bytes(s.try_into().unwrap()))
+            .ok_or_else(|| "Unexpected EOF reading i64 in Arrow FlatBuffer".to_string())
+    };
+    let read_f64 = |buf: &[u8], off: usize| -> Result<f64, String> {
+        buf.get(off..off + 8)
+            .map(|s| f64::from_le_bytes(s.try_into().unwrap()))
+            .ok_or_else(|| "Unexpected EOF reading f64 in Arrow FlatBuffer".to_string())
+    };
+
+    let get_field_off = |meta: &[u8], table_pos: usize, fidx: usize| -> Result<Option<usize>, String> {
+        let vtable_off = read_i32(meta, table_pos)? as i64;
+        let vtable_pos_i64 = table_pos as i64 - vtable_off;
+        if vtable_pos_i64 < 0 || vtable_pos_i64 as usize + 4 > meta.len() {
+            return Err("vtable position out of bounds".to_string());
+        }
+        let vtable_pos = vtable_pos_i64 as usize;
+        let vtable_len = read_u16(meta, vtable_pos)? as usize;
+        let field_entry_offset = 4 + fidx * 2;
+        if field_entry_offset + 2 > vtable_len {
+            return Ok(None);
+        }
+        let offset_in_table = read_u16(meta, vtable_pos + field_entry_offset)? as usize;
+        if offset_in_table == 0 {
+            Ok(None)
+        } else {
+            Ok(Some(table_pos + offset_in_table))
+        }
+    };
+
+    let get_subtable_pos = |meta: &[u8], table_pos: usize, fidx: usize| -> Result<Option<usize>, String> {
+        if let Some(field_pos) = get_field_off(meta, table_pos, fidx)? {
+            let rel_offset = read_u32(meta, field_pos)? as usize;
+            Ok(Some(field_pos + rel_offset))
+        } else {
+            Ok(None)
+        }
+    };
+
+    let get_vector_pos = |meta: &[u8], table_pos: usize, fidx: usize| -> Result<Option<(usize, usize)>, String> {
+        if let Some(field_pos) = get_field_off(meta, table_pos, fidx)? {
+            let rel_offset = read_u32(meta, field_pos)? as usize;
+            let vec_start = field_pos + rel_offset;
+            let count = read_u32(meta, vec_start)? as usize;
+            Ok(Some((vec_start + 4, count)))
+        } else {
+            Ok(None)
+        }
+    };
+
+    let read_string = |meta: &[u8], str_ref_pos: usize| -> Result<String, String> {
+        let rel_offset = read_u32(meta, str_ref_pos)? as usize;
+        let str_pos = str_ref_pos + rel_offset;
+        let len = read_u32(meta, str_pos)? as usize;
+        let s_bytes = meta
+            .get(str_pos + 4..str_pos + 4 + len)
+            .ok_or_else(|| "String bytes truncated in Arrow FlatBuffer".to_string())?;
+        String::from_utf8(s_bytes.to_vec())
+            .map_err(|e| format!("Invalid UTF-8 in Arrow string: {}", e))
+    };
+
+    while pos < bytes.len() - 6 {
+        let cont = read_u32(bytes, pos)?;
+        let (prefix_len, meta_len) = if cont == 0xFFFF_FFFF {
+            (8, read_u32(bytes, pos + 4)? as usize)
+        } else {
+            (4, cont as usize)
+        };
+        if meta_len == 0 {
+            // End of stream indicator
+            break;
+        }
+
+        let meta_start = pos + prefix_len;
+        let meta_end = meta_start + meta_len;
+        let meta = bytes
+            .get(meta_start..meta_end)
+            .ok_or_else(|| "Truncated message metadata".to_string())?;
+
+        let root_pos = read_u32(meta, 0)? as usize;
+        let header_type = if let Some(ht_pos) = get_field_off(meta, root_pos, 1)? {
+            *meta.get(ht_pos).unwrap_or(&0)
+        } else {
+            0
+        };
+
+        let body_len = if let Some(bl_pos) = get_field_off(meta, root_pos, 3)? {
+            read_i64(meta, bl_pos)? as usize
+        } else {
+            0
+        };
+
+        let body_start = meta_end;
+        let body_end = body_start + body_len;
+        let body = bytes
+            .get(body_start..body_end)
+            .ok_or_else(|| "Truncated message body".to_string())?;
+
+        if header_type == 1 {
+            // MessageHeader::Schema
+            if let Some(schema_pos) = get_subtable_pos(meta, root_pos, 2)? {
+                // Read fields (field 1 in Schema)
+                if let Some((fields_start, n_fields)) = get_vector_pos(meta, schema_pos, 1)? {
+                    for i in 0..n_fields {
+                        let f_ref = fields_start + i * 4;
+                        let rel_f = read_u32(meta, f_ref)? as usize;
+                        let f_pos = f_ref + rel_f;
+                        if let Some(name_ref) = get_field_off(meta, f_pos, 0)? {
+                            let name = read_string(meta, name_ref)?;
+                            schema_fields.push(name);
+                        }
+                    }
+                }
+                // Read custom_metadata (field 2 in Schema)
+                if let Some((meta_start, n_meta)) = get_vector_pos(meta, schema_pos, 2)? {
+                    for i in 0..n_meta {
+                        let kv_ref = meta_start + i * 4;
+                        let rel_kv = read_u32(meta, kv_ref)? as usize;
+                        let kv_pos = kv_ref + rel_kv;
+                        let k = if let Some(k_ref) = get_field_off(meta, kv_pos, 0)? {
+                            read_string(meta, k_ref)?
+                        } else {
+                            String::new()
+                        };
+                        let v = if let Some(v_ref) = get_field_off(meta, kv_pos, 1)? {
+                            read_string(meta, v_ref)?
+                        } else {
+                            String::new()
+                        };
+                        if k == "snapshot_sha256" {
+                            snapshot_sha256 = Some(v);
+                        } else if k == "checkpoint_seq" {
+                            checkpoint_seq = v.parse::<u64>().ok();
+                        }
+                    }
+                }
+            }
+        } else if header_type == 3 {
+            // MessageHeader::RecordBatch
+            if let Some(rb_pos) = get_subtable_pos(meta, root_pos, 2)? {
+                let n_rows = if let Some(len_pos) = get_field_off(meta, rb_pos, 0)? {
+                    read_i64(meta, len_pos)? as usize
+                } else {
+                    0
+                };
+
+                let mut buffers: Vec<(usize, usize)> = Vec::new();
+                if let Some((buf_vec_start, n_bufs)) = get_vector_pos(meta, rb_pos, 2)? {
+                    for i in 0..n_bufs {
+                        let b_off = buf_vec_start + i * 16;
+                        let offset = read_i64(meta, b_off)? as usize;
+                        let length = read_i64(meta, b_off + 8)? as usize;
+                        buffers.push((offset, length));
+                    }
+                }
+
+                // Decode columns according to schema_fields
+                let mut str_cols: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+                let mut f64_cols: std::collections::HashMap<String, Vec<f64>> = std::collections::HashMap::new();
+                let mut i64_cols: std::collections::HashMap<String, Vec<i64>> = std::collections::HashMap::new();
+                let mut bool_cols: std::collections::HashMap<String, Vec<bool>> = std::collections::HashMap::new();
+
+                let mut buf_idx = 0;
+                for col_name in &schema_fields {
+                    match col_name.as_str() {
+                        "doc_package_key" | "move_package_digest" | "module_fn" => {
+                            if buf_idx + 2 < buffers.len() {
+                                let _v_buf = buffers[buf_idx];
+                                let o_buf = buffers[buf_idx + 1];
+                                let d_buf = buffers[buf_idx + 2];
+                                buf_idx += 3;
+
+                                let mut col_vals: Vec<String> = Vec::with_capacity(n_rows);
+                                let offsets_slice = body
+                                    .get(o_buf.0..o_buf.0 + o_buf.1)
+                                    .ok_or_else(|| format!("Offsets buffer out of bounds for column {}", col_name))?;
+                                let data_slice = body
+                                    .get(d_buf.0..d_buf.0 + d_buf.1)
+                                    .ok_or_else(|| format!("Data buffer out of bounds for column {}", col_name))?;
+
+                                for r in 0..n_rows {
+                                    let start = read_i32(offsets_slice, r * 4)? as usize;
+                                    let end = read_i32(offsets_slice, (r + 1) * 4)? as usize;
+                                    let s_bytes = data_slice
+                                        .get(start..end)
+                                        .ok_or_else(|| format!("String offset out of bounds in row {}", r))?;
+                                    col_vals.push(String::from_utf8_lossy(s_bytes).to_string());
+                                }
+                                str_cols.insert(col_name.clone(), col_vals);
+                            }
+                        }
+                        "stage_effort_x" | "adjoint_y" | "bounded_e1_prior" | "e1_prior_bonus"
+                        | "spectral_radius_hat" | "kappa_cond" | "condition_number" => {
+                            if buf_idx + 1 < buffers.len() {
+                                let _v_buf = buffers[buf_idx];
+                                let d_buf = buffers[buf_idx + 1];
+                                buf_idx += 2;
+
+                                let mut col_vals: Vec<f64> = Vec::with_capacity(n_rows);
+                                let data_slice = body
+                                    .get(d_buf.0..d_buf.0 + d_buf.1)
+                                    .ok_or_else(|| format!("Values buffer out of bounds for column {}", col_name))?;
+
+                                for r in 0..n_rows {
+                                    let val = read_f64(data_slice, r * 8)?;
+                                    col_vals.push(val);
+                                }
+                                f64_cols.insert(col_name.clone(), col_vals);
+                            }
+                        }
+                        "checkpoint_seq" => {
+                            if buf_idx + 1 < buffers.len() {
+                                let _v_buf = buffers[buf_idx];
+                                let d_buf = buffers[buf_idx + 1];
+                                buf_idx += 2;
+
+                                let mut col_vals: Vec<i64> = Vec::with_capacity(n_rows);
+                                let data_slice = body
+                                    .get(d_buf.0..d_buf.0 + d_buf.1)
+                                    .ok_or_else(|| format!("Values buffer out of bounds for column {}", col_name))?;
+
+                                for r in 0..n_rows {
+                                    let val = read_i64(data_slice, r * 8)?;
+                                    col_vals.push(val);
+                                }
+                                i64_cols.insert(col_name.clone(), col_vals);
+                            }
+                        }
+                        "truncated" => {
+                            if buf_idx + 1 < buffers.len() {
+                                let _v_buf = buffers[buf_idx];
+                                let d_buf = buffers[buf_idx + 1];
+                                buf_idx += 2;
+
+                                let mut col_vals: Vec<bool> = Vec::with_capacity(n_rows);
+                                let data_slice = body
+                                    .get(d_buf.0..d_buf.0 + d_buf.1)
+                                    .ok_or_else(|| format!("Bitpack buffer out of bounds for column {}", col_name))?;
+
+                                for r in 0..n_rows {
+                                    let byte_idx = r / 8;
+                                    let bit_idx = r % 8;
+                                    let is_set = data_slice
+                                        .get(byte_idx)
+                                        .map(|b| ((b >> bit_idx) & 1) != 0)
+                                        .unwrap_or(false);
+                                    col_vals.push(is_set);
+                                }
+                                bool_cols.insert(col_name.clone(), col_vals);
+                            }
+                        }
+                        _ => {
+                            buf_idx += 2;
+                        }
+                    }
+                }
+
+                // Assemble LeontiefAtlasPrior structs
+                for r in 0..n_rows {
+                    let doc_package_key = str_cols
+                        .get("doc_package_key")
+                        .and_then(|v| v.get(r))
+                        .cloned()
+                        .unwrap_or_default();
+                    let move_package_digest = str_cols
+                        .get("move_package_digest")
+                        .and_then(|v| v.get(r))
+                        .cloned()
+                        .unwrap_or_default();
+                    let module_fn = str_cols
+                        .get("module_fn")
+                        .and_then(|v| v.get(r))
+                        .cloned()
+                        .unwrap_or_default();
+                    let stage_effort_x = f64_cols
+                        .get("stage_effort_x")
+                        .and_then(|v| v.get(r))
+                        .copied()
+                        .unwrap_or(0.0);
+                    let adjoint_y = f64_cols
+                        .get("adjoint_y")
+                        .and_then(|v| v.get(r))
+                        .copied()
+                        .unwrap_or(0.0);
+                    let bounded_e1_prior = f64_cols
+                        .get("bounded_e1_prior")
+                        .or_else(|| f64_cols.get("e1_prior_bonus"))
+                        .and_then(|v| v.get(r))
+                        .copied()
+                        .unwrap_or(0.0);
+                    let spectral_radius_hat = f64_cols
+                        .get("spectral_radius_hat")
+                        .and_then(|v| v.get(r))
+                        .copied()
+                        .unwrap_or(0.0);
+                    let kappa_cond = f64_cols
+                        .get("kappa_cond")
+                        .or_else(|| f64_cols.get("condition_number"))
+                        .and_then(|v| v.get(r))
+                        .copied()
+                        .unwrap_or(1.0);
+                    let truncated = bool_cols
+                        .get("truncated")
+                        .and_then(|v| v.get(r))
+                        .copied()
+                        .unwrap_or(false);
+
+                    records.push(LeontiefAtlasPrior {
+                        doc_package_key,
+                        move_package_digest,
+                        module_fn,
+                        stage_effort_x,
+                        adjoint_y,
+                        bounded_e1_prior,
+                        spectral_radius_hat,
+                        kappa_cond,
+                        truncated,
+                    });
+                }
+            }
+        }
+
+        pos = body_end;
+        if pos % 8 != 0 {
+            pos += 8 - (pos % 8);
+        }
+    }
+
+    Ok((snapshot_sha256, checkpoint_seq, records))
+}
+
 pub fn load_leontief_atlas_priors(ipc_dir: &Path) -> Vec<LeontiefAtlasPrior> {
     load_leontief_atlas_priors_with_generation(ipc_dir, None, None)
 }
@@ -790,8 +1158,15 @@ pub fn load_leontief_atlas_priors_with_generation(
     // 1. Native Binary Format First: .sbf (Shadow Binary Format)
     let sbf_path = ipc_dir.join("leontief_atlas_priors.sbf");
     if sbf_path.is_file() {
-        if let Ok(bytes) = std::fs::read(&sbf_path) {
-            if let Ok((header, records)) = parse_leontief_atlas_priors_sbf(&bytes) {
+        let bytes = match std::fs::read(&sbf_path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("[Atlas Prior SBF] Failed reading {}: {} (fail-closed)", sbf_path.display(), e);
+                return Vec::new();
+            }
+        };
+        match parse_leontief_atlas_priors_sbf(&bytes) {
+            Ok((header, records)) => {
                 let mut hex_sha = String::new();
                 for b in &header.snapshot_sha256 {
                     hex_sha.push_str(&format!("{:02x}", b));
@@ -817,14 +1192,27 @@ pub fn load_leontief_atlas_priors_with_generation(
                     return Vec::new();
                 }
             }
+            Err(e) => {
+                eprintln!("[Atlas Prior SBF] Corrupt .sbf file {}: {} (fail-closed)", sbf_path.display(), e);
+                return Vec::new();
+            }
         }
     }
 
-    // 2. Arrow Binary Frame Second (.arrow)
+    // 2. Arrow Binary Frame Second (.arrow) - Safe Native Rust Reader (Zero Subprocess!)
     let arrow_path = ipc_dir.join("leontief_atlas_priors.arrow");
     if arrow_path.is_file() {
-        if let Ok(bytes) = std::fs::read(&arrow_path) {
-            if let Some((sha_str, cp_seq)) = extract_arrow_ipc_generation_metadata(&bytes) {
+        let bytes = match std::fs::read(&arrow_path) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("[Atlas Prior Arrow] Failed reading {}: {} (fail-closed)", arrow_path.display(), e);
+                return Vec::new();
+            }
+        };
+        match parse_leontief_atlas_priors_arrow_ipc(&bytes) {
+            Ok((sha_opt, cp_opt, records)) => {
+                let sha_str = sha_opt.unwrap_or_default();
+                let cp_seq = cp_opt.unwrap_or(0);
                 let valid_gen = match expected_checkpoint_seq {
                     Some(expected_cp) => cp_seq >= expected_cp,
                     None => cp_seq > 0 || !sha_str.is_empty(),
@@ -840,24 +1228,14 @@ pub fn load_leontief_atlas_priors_with_generation(
                     );
                     return Vec::new();
                 }
+                return records
+                    .into_iter()
+                    .filter(|p| validate_and_cap_leontief_e1_prior(p, 0).is_some())
+                    .collect();
             }
-            let py_bin = [".venv/Scripts/python.exe", ".venv/bin/python3", "python3"]
-                .into_iter()
-                .find(|p| Path::new(p).exists())
-                .unwrap_or("python3");
-            let py_script = "import json, sys, pyarrow.ipc as ipc; r=ipc.open_file(sys.argv[1]).read_all(); print(json.dumps(r.to_pylist()))";
-            if let Ok(out) = std::process::Command::new(py_bin)
-                .args(["-c", py_script, &arrow_path.to_string_lossy()])
-                .output()
-            {
-                if out.status.success() {
-                    if let Ok(records) = serde_json::from_slice::<Vec<LeontiefAtlasPrior>>(&out.stdout) {
-                        return records
-                            .into_iter()
-                            .filter(|p| validate_and_cap_leontief_e1_prior(p, 0).is_some())
-                            .collect();
-                    }
-                }
+            Err(e) => {
+                eprintln!("[Atlas Prior Arrow] Corrupt .arrow file {}: {} (fail-closed)", arrow_path.display(), e);
+                return Vec::new();
             }
         }
     }

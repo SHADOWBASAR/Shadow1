@@ -1181,3 +1181,50 @@ Damit Kontingent und Code-Qualität jederzeit zu `100 %` geschützt bleiben, wir
 3. **Schritt 3 (`Einzel-Framework-Ertragstests & 7-Orakel-Vorfütterung — PKG-41B`, einzeln 1..7):** Jedes Framework (`Revela`, `Skry/MoveScanner/Knowdit`, `Sui-Prover`, `Z3/cvc5`, `Movy v0.0.4`, `Belobog`, `PARALLAX :9002/:9005`) einzeln an gekoppelten Positiv-/Patched-Negativ-Funktionen mit voll-proaktivem Multilayer-DIIM + Quality Atlas testen und in Kusto `ShadowAcceptance_CL` protokollieren.
 4. **Schritt 4 (`Symbiotisches Movy+Belobog-Tandem & Movy Zero-JSON Hot-Path — PKG-33A/33B`):** `concolic.rs` `(_ BitVec 256)`, `FlashWrapper`, `SmarTrim`-Pruning, `PonDeReplay`-Orakel-Gate und `64-Slot`-Tandem-Ringpuffer messen.
 5. **Schritt 5 (`Rust 28+28 Modul-Upgrade & Multi-Graph-Engines — PKG-31/32/39/42/43`):** Sequenziell `crates/graph-model` + `graph-store` + `adapters/rust-fuzz` + `storage_router.rs` auf **`HelixDB` + `LadybugDB` + `ArcadeDB` + `FalkorDB` + `TD-Hypergraph/MAGE` + `libmdbx`/Arrow Zero-Copy** heben sowie **`qFHRR/GHRR/FPE/VFT` + `FastTENET` + `Jet-Nemotron-2B` / `OpenMath-Nemotron-1.5B`** auf Jetson (`192.168.178.36`) & `16-GB-PC` (`192.168.178.41`) zuschalten.
+
+
+---
+
+## §27 Vollintegrierte Multi-Schichten-Abnahmearchitektur, Nativer Rust-Arrow/SBF-Leser, 5-Engine-Graphparität & Prozessgebundener Dual-VM-Vergleich (`PKG-41..PKG-48`, `2026-11-26`)
+
+> [!IMPORTANT]
+> **Additiver Erweiterungsvertrag (`F-27` / `F-28` & Plan-Unveränderlichkeit):** Dieser Abschnitt erweitert `§0–§26` verlustfrei um die geschlossene Abnahme-, Kognitions-, Streaming- und Dual-VM-Paritätsarchitektur (`GCP shadow-control` vs. `Azure 40.90.237.97`). Alle `28` gebundenen lokalen Crates (`pub mod monitor;`), Opus-Graphen und bestehenden Spezifikationen bleiben vollständig erhalten. Alle Verifikationsläufe erfolgen strikt defensiv auf lokalen Move-Paketen und isolierten lokalen Checkpoint-Forks (`:9002` / `:9005`).
+
+### §27.1 Schichtengebundene Gesamt-Abnahmetopologie (`Ebene 1–9`, Zero-Drift zwischen Quelle, Release, Prozess & Datengeneration)
+
+```mermaid
+flowchart TD
+    subgraph L1_3["Ebene 1–3: Versionierte Quellen, Multi-Graph-Speicher & 4096-Bit HDC"]
+        SRC["Git-Revision (PR #2 / MR !2)\nSHA-256 Release-Manifest"] --> CAT["Domänenkatalog (586.899 B)\n14 DeFi-Protokolle + 4 Orakel + 75 Muster"]
+        CAT --> KUZU["Kùzu 0.11.3 (Referenz)\nAST / CFG / CPG + L1/L2 W1..W10"]
+        CAT --> LBUG["LadybugDB 0.15.3\nArrow-IPC stdin Pipe (Embedded)"]
+        CAT --> ARC["ArcadeDB 26.11 (:2480 HTTP/SQL)\nVerifiedFindingNode + DualGraph"]
+        CAT --> NEO["Neo4j Dual-Graph (:7687 Bolt)\n42.8k+ Knoten + UCB-Kanten"]
+        CAT --> HLX["HelixDB Graph+Vector+HDC\nSTRICT WAL + 4096-Bit (64×u64) XOR"]
+    end
+
+    subgraph L4_6["Ebene 4–6: Supra-DIIM Sparse-Leontief, Prequential Hedge & Zero-JSON IPC"]
+        KUZU & LBUG & ARC & NEO & HLX --> LEO["Supra-DIIM Sparse-Leontief + Adjoint\n(I - αA)x = d, (I - αAᵀ)y = c, 5 Guards"]
+        LEO --> SBF["Primär: SHADOW_SBF_V1 (.sbf)\n68B Header (SHA-256 + checkpoint_seq)\nAtomar via .tmp + os.replace"]
+        LEO --> ARR["Sekundär: Apache Arrow IPC v2 (.arrow)\nSchema-Metadaten + typisierte Spalten\nAtomar via .tmp + os.replace"]
+        LEO --> WAL["Kontrollbus: shadow_ipc_bus.sqlite3\nSTRICT WAL + ipc_stream_telemetry"]
+    end
+
+    subgraph L7_9["Ebene 7–9: Nativer Rust-Controller, Bandit/4D-Planer & 8 Orthogonale Frameworks"]
+        SBF & ARR & WAL --> RC["shadow-rust-controller (Nativer SBF + Arrow-IPC-v2 Leser)\n0 Python-Subprozesse · Fail-Closed bei Korruption\nUCB1 + 4D MAP-Elites + Kalibrierungs-Quarantäne"]
+        RC --> MOVY["Movy v0.0.4 (QF_BV 256)\nsui fuzz · static-analysis · trace-tx · fuzz-one\nProaktiv --privilege-functions + Pyth 149B BCS"]
+        RC --> PROV["Sui-Prover + Boogie + Z3/cvc5\nSub-Package Move.toml Discovery + QF_BV256 Racer"]
+        RC --> STAT["Revela (-b .mv) · Knowdit (--path detector)\nSkry Datalog · MoveScanner"]
+        RC --> PARA["PARALLAX Lokale Forks (:9002 / :9005)\nSimulateTransaction BCS + Patched-Negative-Control"]
+    end
+```
+
+### §27.2 Fünf verbindliche Abnahmepakete (`PKG-44..PKG-48`) mit Quellen- und Abhängigkeitsmatrix
+
+| Paket | Zuständige Abteilung | Primärquellen & Module | Harte Invarianten & Abnahmekriterien |
+|---|---|---|---|
+| **`PKG-44` Prozess- & Release-Identität (Dual-VM)** | Abt. 5 (`@azure-deploy-sync` / `@coordinator`) | `/opt/shadow/current`, `/mnt/disks/shadow-data/Shadow1_release`, `systemd` Units, `/proc/<pid>/cwd`, `/proc/<pid>/exe` | Ein Rollout zählt **ausschließlich**, wenn `MainPID`, `/proc/<pid>/cwd`, `sha256sum /proc/<pid>/exe` und die gelesene IPC-Generation auf **beiden** VMs (`GCP` & `Azure`) exakt mit dem Ziel-Commit übereinstimmen (`0` Drift auf Alt-Releases wie `ea49aced`). |
+| **`PKG-45` 5-Engine-Graphvertrag & Paritätsmessung** | Abt. 3 (`@graph-leiter`) | `edge_memory/sync_unified_multi_graph.py`, `edge_memory/kuzu_cpg_engine.py`, `kuzu_l2_w1_w10_index.json` | Identische versionierte Referenz-Topologie (stabile Knoten-/Kanten-IDs, Richtung, Quellrevision, AST/CFG/CPG-Trennung, `64-d`-Vektoren & `4096-Bit` HDC) über `Kùzu → LadybugDB → ArcadeDB :2480 → Neo4j :7687 → HelixDB`; atomare Publikation von `kuzu_l2_w1_w10_index.json` (`FreshIndex`, `kuzu_read_fail_closed_targets == 0`). |
+| **`PKG-46` Isolierte Leontief-/Atlas-Generation & Nativer Rust-Arrow-Leser** | Abt. 2 (`@rust-leiter`) & Abt. 4 (`@math-leiter`) | `rust_controller/src/mission_filter.rs`, `rust_controller/src/bandit_policy.rs`, `src/sui_audit_workflow/nonlinear_graph_engine.py` | Reiner Safe-Rust-Parser für `SHADOW_SBF_V1` (`.sbf`) **und** Apache Arrow IPC File v2 (`.arrow`) **ohne** `python3 -c`-Subprozess und **ohne** JSON-Zwischenschicht; Fail-Closed bei defektem `.sbf`/`.arrow`; Erhalt der letzten gültigen Generation bei abgebrochenem `.tmp`-Write; `E1_PRIOR <= 0.20 / (1 + visits)` (`0` Pulls). |
+| **`PKG-47` Orthogonale CLI-Verträge & Mehr-Modi-Movy** | Abt. 1 (`@fw-leiter`) | `external_frameworks/movy/crates/*`, `rust_controller/src/vm_execution_bridge.rs`, `scripts/pyth_price_info_reader.py` | Verifizierter Ein-/Ausgabevertrag (Pfad, Version, Subcommand, Exitcode, Consumer) für `movy sui fuzz`, `movy sui static-analysis`, `movy sui trace-tx`, `revela -b`, `knowdit-parser --path <dir> detector`, `skry`, `move-scanner`, `sui-prover`, `z3`, `cvc5` sowie `Pyth` `149B` BCS über `:9005` gRPC auf real gebundenen lokalen Protokollpaketen (`DeepBookV3`, `Cetus`, `Navi`, `Scallop`, `Suilend`). |
+| **`PKG-48` CI/SonarQube/CodeRabbit-Konvergenz & Kontinuierliche Telemetrie** | Coordinator + OpenClaw + Swarm | `.gitlab-ci.yml`, `sonar-project.properties`, `.coderabbit.yaml`, `scripts/monitoring/shadow_prometheus_exporter.py` | Identischer Commit grün in **GitHub Actions CI**, **GitLab CI**, **SonarQube PR `#2` Quality Gate (`Passed`, `A/A`)** und CodeRabbit-Checks; kontinuierliche Messung von RAM/CPU/SSD/OOM, `ipc_stream_telemetry` (`rows/s`, `bytes/s`, `p50_us`, `p99_us`) und strikt kalibrierungsfreien `E1`/`E2`-Befunden (`UNPROVEN != FALSIFIED`). |
