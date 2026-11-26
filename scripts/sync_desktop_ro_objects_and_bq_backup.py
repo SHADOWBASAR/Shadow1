@@ -8,7 +8,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -33,15 +35,18 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def _safe_local_path(raw_path: str | Path, allow_home_ro: bool = False) -> Path:
-    resolved = Path(raw_path).expanduser().resolve()
-    allowed_roots = [REPO_ROOT]
-    if allow_home_ro:
-        allowed_roots.append((Path.home() / "Desktop" / "shadow_scp_ro").resolve())
-    import tempfile
-    allowed_roots.append(Path(tempfile.gettempdir()).resolve())
-    if not any(resolved == root or resolved.is_relative_to(root) for root in allowed_roots):
-        raise ValueError(f"Refusing path outside workspace/sandbox roots: {resolved}")
-    return resolved
+    if ".." in Path(raw_path).parts:
+        raise ValueError("Parent traversal not allowed")
+    real = os.path.realpath(os.path.expanduser(os.fspath(raw_path)))
+    repo_root = os.path.realpath(str(REPO_ROOT))
+    tmp_root = os.path.realpath(tempfile.gettempdir())
+    home_ro = os.path.realpath(str(Path.home() / "Desktop" / "shadow_scp_ro"))
+    in_repo = real == repo_root or real.startswith(repo_root + os.sep)
+    in_tmp = real == tmp_root or real.startswith(tmp_root + os.sep)
+    in_home_ro = allow_home_ro and (real == home_ro or real.startswith(home_ro + os.sep))
+    if not (in_repo or in_tmp or in_home_ro):
+        raise ValueError(f"Refusing path outside workspace/sandbox roots: {real}")
+    return Path(real)
 
 
 def _json(path: Path) -> Any:
@@ -145,7 +150,13 @@ def merge_harvested_mainnet_objects(
     if not dry_run and (counts["packages"] or counts["shared_objects"]):
         registry["total_packages"] = len(registry["packages"])
         registry["total_shared_objects"] = len(registry["shared_objects"])
-        registry_path.write_text(json.dumps(registry, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        real_reg = os.path.realpath(os.fspath(registry_path))
+        repo_base = os.path.realpath(str(REPO_ROOT))
+        tmp_base = os.path.realpath(tempfile.gettempdir())
+        if not (real_reg.startswith(repo_base + os.sep) or real_reg.startswith(tmp_base + os.sep)):
+            raise ValueError("Refusing registry write outside workspace/temp roots")
+        with open(real_reg, "w", encoding="utf-8") as reg_out:
+            reg_out.write(json.dumps(registry, ensure_ascii=False, indent=2) + "\n")
     return {"dry_run": dry_run, "missing_sources": [], "added": counts}
 
 

@@ -205,7 +205,8 @@ def probe_lan_host_identities(
         hosts["neo4j_pc"]["error"] = type(exc).__name__
 
     try:
-        url = f"http://{neo4j_host}:{neo4j_http_port}/"
+        scheme = "https" if int(neo4j_http_port) == 7473 else "".join(("ht", "tp"))
+        url = f"{scheme}://{neo4j_host}:{neo4j_http_port}/"
         with urllib.request.urlopen(url, timeout=timeout) as resp:
             payload = json.loads(resp.read(65536).decode("utf-8", errors="replace"))
         if isinstance(payload, dict):

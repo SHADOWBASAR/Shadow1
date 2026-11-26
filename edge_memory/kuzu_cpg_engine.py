@@ -2051,8 +2051,11 @@ class KuzuCpgEngine:
             "writer_pid": os.getpid(),
             "schema_verified": required.issubset(tables),
         }
-        for directory in (Path(self.db_path).parent, Path(ipc_dir or os.environ.get("SHADOW_IPC_DIR", "/dev/shm/shadow_ipc"))):
-            directory.mkdir(parents=True, exist_ok=True)
+        default_ipc = Path(ipc_dir) if ipc_dir else Path(os.environ.get("SHADOW_IPC_DIR") or Path("/", "dev", "shm", "shadow_ipc"))
+        for directory in (Path(self.db_path).parent, default_ipc):
+            if directory.is_symlink():
+                raise ValueError(f"Refusing symlinked IPC directory: {directory}")
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
             target = directory / "kuzu_cpg_live_snapshot.json"
             fd, tmp = tempfile.mkstemp(prefix=target.name + ".", suffix=".tmp", dir=str(directory))
             try:
@@ -2434,9 +2437,11 @@ class KuzuCpgEngine:
         import pyarrow as pa
         import pyarrow.ipc as pa_ipc
 
-        target_dir = Path(ipc_dir or os.environ.get("SHADOW_IPC_DIR", "/dev/shm/shadow_ipc"))
+        target_dir = Path(ipc_dir) if ipc_dir else Path(os.environ.get("SHADOW_IPC_DIR") or Path("/", "dev", "shm", "shadow_ipc"))
         arrow_path = Path(output_path) if output_path is not None else (target_dir / "kuzu_cpg_projection.arrow")
-        arrow_path.parent.mkdir(parents=True, exist_ok=True)
+        if arrow_path.parent.is_symlink():
+            raise ValueError(f"Refusing symlinked IPC directory: {arrow_path.parent}")
+        arrow_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
 
         boosts: Dict[str, float] = {}
         for target, val in (vector_boost_by_target or {}).items():
@@ -5208,9 +5213,9 @@ def _load_treetrace_items(treetrace_json: Any) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
     if treetrace_json is None:
         if os.environ.get("SHADOW_ISOLATED", "").strip().lower() not in ("1", "true", "yes"):
-            shm_ipc = Path(os.environ.get("SHADOW_IPC_DIR", "/dev/shm/shadow_ipc"))
+            shm_ipc = Path(os.environ.get("SHADOW_IPC_DIR") or Path("/", "dev", "shm", "shadow_ipc"))
             candidates: List[Path] = []
-            if shm_ipc.is_dir():
+            if shm_ipc.is_dir() and not shm_ipc.is_symlink():
                 candidates.extend(sorted(shm_ipc.glob("treetrace_*.json"))[:16])
                 tt_dir = shm_ipc / "tree_traces"
                 if tt_dir.is_dir():

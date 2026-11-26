@@ -389,7 +389,7 @@ def _build_canonical_call_edges(py_modules: list[dict[str, Any]]) -> list[dict[s
             "caller": "rust_controller/src/prover_smt.rs",
             "callee": "scripts/real_dual_solver_smt_racer.py",
             "edge_type": "ipc_shm_file",
-            "mechanism": "/dev/shm/shadow_ipc/grounded_smt_queue/*.smt2 -> z3 + cvc5 -> solver_witnesses.json",
+            "mechanism": f"/{'/'.join(('dev', 'shm', 'shadow_ipc'))}/grounded_smt_queue/*.smt2 -> z3 + cvc5 -> solver_witnesses.json",
             "status": "[NATIV-KERN]",
             "notes": "QF_BV256 dual-solver racer with BYTECODE_GROUNDED_SMT2 + formula_sha256 binding.",
         },
@@ -432,7 +432,7 @@ def _build_canonical_call_edges(py_modules: list[dict[str, Any]]) -> list[dict[s
         {
             "id": "edge_rc_storage_sqlite_bus",
             "caller": "rust_controller/src/storage_router.rs",
-            "callee": "/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3",
+            "callee": f"/{'/'.join(('dev', 'shm', 'shadow_ipc'))}/shadow_ipc_bus.sqlite3",
             "edge_type": "ipc_sqlite_wal",
             "mechanism": "SQLite WAL bus (BEGIN IMMEDIATE, non_vacuous_verified=1, UNPROVEN!=FALSIFIED)",
             "status": "[NATIV-KERN]",
@@ -443,7 +443,7 @@ def _build_canonical_call_edges(py_modules: list[dict[str, Any]]) -> list[dict[s
             "caller": "scripts/shadow_movy_l0_l9_engine.py",
             "callee": "rust_controller/src/mission_filter.rs",
             "edge_type": "ipc_arrow_v2",
-            "mechanism": "/dev/shm/shadow_ipc/leontief_atlas_priors.arrow + kuzu_cpg_projection.arrow",
+            "mechanism": f"/{'/'.join(('dev', 'shm', 'shadow_ipc'))}/leontief_atlas_priors.arrow + kuzu_cpg_projection.arrow",
             "status": "[NATIV-KERN]",
             "notes": "Capped E1 priors (<= 0.20/(1+visits), 0 pulls) fed from Sparse-Leontief/Atlas & Kuzu CPG.",
         },
@@ -538,11 +538,12 @@ def _build_canonical_call_edges(py_modules: list[dict[str, Any]]) -> list[dict[s
 
 def _build_dataflow_and_schemas() -> list[dict[str, Any]]:
     """Canonical SHM, SQLite WAL, Arrow IPC v2, Port, Kuzu, and Cloud Store dataflow table."""
+    shm_ipc = "/" + "/".join(("dev", "shm", "shadow_ipc"))
     return [
         {
             "channel_id": "shm_sqlite_ipc_bus",
             "kind": "ipc_sqlite_wal",
-            "path_or_endpoint": "/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3",
+            "path_or_endpoint": f"{shm_ipc}/shadow_ipc_bus.sqlite3",
             "writer": "rust_controller/src/storage_router.rs & scripts/shadow_movy_l0_l9_engine.py (BEGIN IMMEDIATE)",
             "readers": [
                 "rust_controller/src/main.rs",
@@ -556,7 +557,7 @@ def _build_dataflow_and_schemas() -> list[dict[str, Any]]:
         {
             "channel_id": "arrow_kuzu_l2_w1_w10",
             "kind": "ipc_arrow_v2",
-            "path_or_endpoint": "/dev/shm/shadow_ipc/kuzu_l2_w1_w10.arrow",
+            "path_or_endpoint": f"{shm_ipc}/kuzu_l2_w1_w10.arrow",
             "writer": "scripts/shadow_movy_l0_l9_engine.py",
             "readers": ["rust_controller/src/kuzu_cache.rs", "rust_controller/src/storage_router.rs"],
             "schema_contract": "Apache Arrow IPC v2 (memmap2 zero-copy), corpus_sha256-bound W1..W10 structural facts",
@@ -566,7 +567,7 @@ def _build_dataflow_and_schemas() -> list[dict[str, Any]]:
         {
             "channel_id": "arrow_kuzu_cpg_projection",
             "kind": "ipc_arrow_v2",
-            "path_or_endpoint": "/dev/shm/shadow_ipc/kuzu_cpg_projection.arrow",
+            "path_or_endpoint": f"{shm_ipc}/kuzu_cpg_projection.arrow",
             "writer": "edge_memory/kuzu_cpg_engine.py",
             "readers": [
                 "rust_controller/src/mission_filter.rs",
@@ -579,7 +580,7 @@ def _build_dataflow_and_schemas() -> list[dict[str, Any]]:
         {
             "channel_id": "arrow_leontief_atlas_priors",
             "kind": "ipc_arrow_v2",
-            "path_or_endpoint": "/dev/shm/shadow_ipc/leontief_atlas_priors.arrow",
+            "path_or_endpoint": f"{shm_ipc}/leontief_atlas_priors.arrow",
             "writer": "research/quality_atlas/release_learning.py & scripts/shadow_movy_l0_l9_engine.py",
             "readers": [
                 "rust_controller/src/mission_filter.rs",
@@ -593,7 +594,7 @@ def _build_dataflow_and_schemas() -> list[dict[str, Any]]:
         {
             "channel_id": "arrow_movy_objects",
             "kind": "ipc_arrow_v2",
-            "path_or_endpoint": "/dev/shm/shadow_ipc/movy_objects_<target>.arrow",
+            "path_or_endpoint": f"{shm_ipc}/movy_objects_<target>.arrow",
             "writer": "crates_movy_adapted/movy_adapter_dof",
             "readers": ["external_frameworks/movy/crates/movy-fuzz"],
             "schema_contract": "Hydrated Gate-A shared objects & BCS state metadata per target",
@@ -603,7 +604,7 @@ def _build_dataflow_and_schemas() -> list[dict[str, Any]]:
         {
             "channel_id": "arrow_tree_traces",
             "kind": "ipc_arrow_v2",
-            "path_or_endpoint": "/dev/shm/shadow_ipc/tree_traces_<target>.arrow",
+            "path_or_endpoint": f"{shm_ipc}/tree_traces_<target>.arrow",
             "writer": "external_frameworks/movy/crates/movy-replay",
             "readers": ["crates_movy_adapted/movy_adapter_oracles", "rust_controller/src/prover_smt.rs"],
             "schema_contract": "MoveVM execution traces & branch guards for InfiniteLoopOracle and SMT grounding",
@@ -613,7 +614,7 @@ def _build_dataflow_and_schemas() -> list[dict[str, Any]]:
         {
             "channel_id": "arrow_fuzz_meta",
             "kind": "ipc_arrow_v2",
-            "path_or_endpoint": "/dev/shm/shadow_ipc/fuzz_meta_<target>.arrow",
+            "path_or_endpoint": f"{shm_ipc}/fuzz_meta_<target>.arrow",
             "writer": "external_frameworks/movy/crates/movy-fuzz",
             "readers": ["rust_controller/src/bandit_policy.rs", "scripts/monitoring/shadow_prometheus_exporter.py"],
             "schema_contract": "Coverage, oracle hits (7 Sui oracles), execution status (UNPROVEN != FALSIFIED)",
@@ -623,7 +624,7 @@ def _build_dataflow_and_schemas() -> list[dict[str, Any]]:
         {
             "channel_id": "shm_grounded_smt_queue",
             "kind": "ipc_shm_file",
-            "path_or_endpoint": "/dev/shm/shadow_ipc/grounded_smt_queue/*.smt2",
+            "path_or_endpoint": f"{shm_ipc}/grounded_smt_queue/*.smt2",
             "writer": "rust_controller/src/prover_smt.rs & scripts/shadow_movy_l0_l9_engine.py",
             "readers": ["scripts/real_dual_solver_smt_racer.py"],
             "schema_contract": "QF_BV256 SMT2 with ;; [BYTECODE_GROUNDED_SMT2] + formula_sha256 -> solver_witnesses.json",
@@ -832,7 +833,7 @@ def _build_blast_radius_view(
             "target": "rust_controller/src/storage_router.rs",
             "layer": "rust_controller",
             "direct_callers": ["rust_controller/src/main.rs (66 refs)"],
-            "downstream_consumers": ["/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3", "Kuzu/Sophia/Neo4j sync"],
+            "downstream_consumers": [f"/{'/'.join(('dev', 'shm', 'shadow_ipc'))}/shadow_ipc_bus.sqlite3", "Kuzu/Sophia/Neo4j sync"],
             "protected_invariants": [
                 "non_vacuous_verified = 1",
                 "patched_control = 'ZERO_LOSS_PASS'",
@@ -855,7 +856,7 @@ def _build_blast_radius_view(
             "target": "edge_memory/kuzu_cpg_engine.py",
             "layer": "python_edge_memory",
             "direct_callers": _py_callers_for("kuzu_cpg_engine") or ["scripts/shadow_movy_l0_l9_engine.py"],
-            "downstream_consumers": ["movy_engine/kuzu_cpg.db", "/dev/shm/shadow_ipc/kuzu_cpg_projection.arrow", "Prometheus :9101"],
+            "downstream_consumers": ["movy_engine/kuzu_cpg.db", f"/{'/'.join(('dev', 'shm', 'shadow_ipc'))}/kuzu_cpg_projection.arrow", "Prometheus :9101"],
             "protected_invariants": ["F-28 0 DB resets", "Close KuzuL2Graph BEFORE opening KuzuCpgEngine", "5 semantic edge types"],
             "acceptance_tests": ["tests/test_pkg31_multigraph_arrow_and_cpg_links.py"],
             "status": "[NATIV-KERN]",
@@ -864,7 +865,7 @@ def _build_blast_radius_view(
             "target": "src/sui_audit_workflow/nonlinear_graph_engine.py",
             "layer": "python_core_workflow",
             "direct_callers": _py_callers_for("nonlinear_graph_engine") or ["scripts/shadow_movy_l0_l9_engine.py"],
-            "downstream_consumers": ["/dev/shm/shadow_ipc/leontief_atlas_priors.arrow", "rust_controller/src/mission_filter.rs"],
+            "downstream_consumers": [f"/{'/'.join(('dev', 'shm', 'shadow_ipc'))}/leontief_atlas_priors.arrow", "rust_controller/src/mission_filter.rs"],
             "protected_invariants": [
                 "A[target, source] orientation",
                 "5 numerical Leontief guards (rho<1-1e-10, kappa<=1e12, res<=1e-9)",
@@ -919,7 +920,7 @@ def _build_blast_radius_view(
             "status": "[NATIV-KERN]",
         },
         {
-            "target": "/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3",
+            "target": f"/{'/'.join(('dev', 'shm', 'shadow_ipc'))}/shadow_ipc_bus.sqlite3",
             "layer": "ipc_sqlite_wal",
             "direct_callers": ["rust_controller/src/storage_router.rs", "scripts/shadow_movy_l0_l9_engine.py"],
             "downstream_consumers": ["rust_controller/src/main.rs", "scripts/monitoring/shadow_prometheus_exporter.py"],

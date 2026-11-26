@@ -2485,6 +2485,19 @@ def compute_hdc_hv64_signature(protocol: str, channel: str, defect_class: str, t
     return bytes(out)
 
 
+def _resolve_private_ipc_dir(fallback_dir: Path) -> Path:
+    env_override = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR")
+    if env_override:
+        candidate = Path(env_override)
+    else:
+        ramdisk_root = Path("/", "dev", "shm")
+        candidate = (ramdisk_root / "shadow_ipc") if ramdisk_root.is_dir() else Path(fallback_dir)
+    if candidate.is_symlink():
+        raise ValueError(f"Refusing symlinked IPC directory: {candidate}")
+    candidate.mkdir(mode=0o700, parents=True, exist_ok=True)
+    return candidate
+
+
 def record_ipc_stream_telemetry_row(
     memory_dir: Path,
     stream_id: str,
@@ -2496,12 +2509,7 @@ def record_ipc_stream_telemetry_row(
     latencies_us: List[float],
 ) -> Dict[str, Any]:
     """Persist real measured Zero-JSON binary/DB streaming throughput & latency into shadow_ipc_bus.sqlite3."""
-    shm_root = Path(
-        os.environ.get("SHADOW_IPC_ROOT")
-        or os.environ.get("SHADOW_IPC_DIR")
-        or ("/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else str(memory_dir))
-    )
-    shm_root.mkdir(parents=True, exist_ok=True)
+    shm_root = _resolve_private_ipc_dir(Path(memory_dir))
     bus_db = shm_root / "shadow_ipc_bus.sqlite3"
     samples = sorted(max(1.0, float(x)) for x in latencies_us) or [1.0]
     total_sec = max(sum(samples) / 1_000_000.0, 1e-6)
@@ -3103,14 +3111,9 @@ def recompute_leontief_priors_from_graph(
     for row in priors:
         row["snapshot_sha256"] = snapshot_sha256
 
-    shm_ipc_dir = Path(
-        os.environ.get("SHADOW_IPC_ROOT")
-        or os.environ.get("SHADOW_IPC_DIR")
-        or ("/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else str(safe_mem))
-    )
+    shm_ipc_dir = _resolve_private_ipc_dir(safe_mem)
     target_dirs = [safe_mem]
     if shm_ipc_dir.resolve() != safe_mem:
-        shm_ipc_dir.mkdir(parents=True, exist_ok=True)
         target_dirs.append(shm_ipc_dir.resolve())
 
     arrow_written = False

@@ -1776,7 +1776,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 if !dry_run {
                     if let Some(ref oracle_move_src) = markov_plan.custom_movy_oracle_move {
                         let oracle_dir = effective_ipc_dir.join("oracles");
-                        if std::fs::create_dir_all(&oracle_dir).is_ok() {
+                        if tokio::fs::create_dir_all(&oracle_dir).await.is_ok() {
                             let target_oracle_path = oracle_dir.join(format!(
                                 "shadow_oracle_{}.move",
                                 sanitize_seed_tag(&resolved_ctx.target_name)
@@ -1786,8 +1786,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 sanitize_seed_tag(&resolved_ctx.target_name),
                                 std::process::id()
                             ));
-                            if std::fs::write(&tmp_oracle_path, oracle_move_src).is_ok()
-                                && std::fs::rename(&tmp_oracle_path, &target_oracle_path).is_ok()
+                            if tokio::fs::write(&tmp_oracle_path, oracle_move_src).await.is_ok()
+                                && tokio::fs::rename(&tmp_oracle_path, &target_oracle_path).await.is_ok()
                             {
                                 emitted_movy_oracle_path = Some(target_oracle_path);
                             }
@@ -1851,10 +1851,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ],
                         "PropertySpecJSON",
                     );
-                    if !dry_run && std::fs::create_dir_all(&effective_ipc_dir).is_ok() {
+                    if !dry_run && tokio::fs::create_dir_all(&effective_ipc_dir).await.is_ok() {
                         let canonical_pkt = ai_packet.to_canonical_context_packet();
                         if let Ok(raw_pkt) = serde_json::to_string_pretty(&canonical_pkt) {
-                            let _ = std::fs::write(effective_ipc_dir.join("minimal_ai_context_packet.json"), raw_pkt);
+                            let _ = tokio::fs::write(effective_ipc_dir.join("minimal_ai_context_packet.json"), raw_pkt).await;
                         }
                     }
                     println!(
@@ -1903,9 +1903,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     || lower_proto.contains("cetus")
                     || lower_proto.contains("navi")
                     || lower_proto.contains("deepbook");
-                let existing_ctrl_doc = std::fs::read_to_string(
+                let existing_ctrl_doc = tokio::fs::read_to_string(
                     effective_ipc_dir.join(format!("movy_control_{}.json", resolved_ctx.target_name)),
                 )
+                .await
                 .ok()
                 .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok());
                 let pyth_telemetry = shadow_rust_controller::storage_router::PythFeedTelemetry::resolve_from_ipc_or_env(
@@ -3571,10 +3572,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if !dry_run {
                         let _ = storage_router.enqueue_validation_job(
                             &shadow_rust_controller::storage_router::IpcValidationJobInput {
-                                job_id: format!(
-                                    "JOB-DAEMON-{}-{}",
-                                    iter_count, active_seed.defect_triple_id
-                                ),
+                                job_id: exec_event.job_id.clone(),
                                 property_id: compiled_artifacts.property_id.clone(),
                                 target_protocol: active_seed.target_protocol.clone(),
                                 target_module: active_seed.target_module.clone(),
@@ -4925,7 +4923,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         std::path::PathBuf::from("artifacts/telemetry")
                     };
-                    if std::fs::create_dir_all(&summary_dir).is_ok() {
+                    if tokio::fs::create_dir_all(&summary_dir).await.is_ok() {
                         let ki = &invariant_synthesizer.knowledge_index;
                         let rejected_fps_total: u64 = live_rejected_by_rule.values().sum();
                         let summary_payload = serde_json::json!({
@@ -4964,8 +4962,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 ".live_findings_summary.{}.tmp",
                                 std::process::id()
                             ));
-                            if std::fs::write(&tmp_path, summary_text).is_ok() {
-                                let _ = std::fs::rename(&tmp_path, &target_path);
+                            if tokio::fs::write(&tmp_path, summary_text).await.is_ok() {
+                                let _ = tokio::fs::rename(&tmp_path, &target_path).await;
                             }
                         }
                     }
@@ -5171,7 +5169,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 mission_id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect::<String>()
             ));
             if !dry_run {
-                if let Ok(raw) = std::fs::read_to_string(&accumulation_path) {
+                if let Ok(raw) = tokio::fs::read_to_string(&accumulation_path).await {
                     if let Ok(restored) = serde_json::from_str::<shadow_rust_controller::accumulation_engine::AccumulationTracker>(&raw) {
                         audit_accumulation = restored;
                     }
@@ -5237,12 +5235,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .await?;
             if !dry_run {
                 if let Some(parent) = accumulation_path.parent() {
-                    let _ = std::fs::create_dir_all(parent);
+                    let _ = tokio::fs::create_dir_all(parent).await;
                 }
                 if let Ok(raw) = serde_json::to_vec_pretty(&audit_accumulation) {
                     let tmp = accumulation_path.with_extension(format!("{}.tmp", std::process::id()));
-                    if std::fs::write(&tmp, raw).is_ok() {
-                        let _ = std::fs::rename(&tmp, &accumulation_path);
+                    if tokio::fs::write(&tmp, raw).await.is_ok() {
+                        let _ = tokio::fs::rename(&tmp, &accumulation_path).await;
                     }
                 }
             }
@@ -7297,7 +7295,7 @@ async fn run_adaptive_movy_intake_for_target(
 ) {
     if let Some(sa_out) = resolve_static_analysis_output_path(&ctx.package_path) {
         if let Some(parent) = sa_out.parent() {
-            let _ = std::fs::create_dir_all(parent);
+            let _ = tokio::fs::create_dir_all(parent).await;
         }
     }
     let _ = VmExecutionBridge::run_movy_static_analysis(
@@ -7308,7 +7306,7 @@ async fn run_adaptive_movy_intake_for_target(
 
     let shm_dir = if storage_router.config.isolated_mode || storage_router.config.ipc_dir.is_some() {
         let d = storage_router.effective_ipc_dir();
-        let _ = std::fs::create_dir_all(&d);
+        let _ = tokio::fs::create_dir_all(&d).await;
         d
     } else if std::path::Path::new("/dev/shm").is_dir() {
         std::path::PathBuf::from("/dev/shm")
@@ -7328,7 +7326,7 @@ async fn run_adaptive_movy_intake_for_target(
     let discovered_mv = VmExecutionBridge::discover_move_bytecode_files(&ctx.package_path);
     if let Some(first_mv) = discovered_mv.first() {
         let mv_str = first_mv.display().to_string();
-        let _ = std::fs::create_dir_all(&shm_dir);
+        let _ = tokio::fs::create_dir_all(&shm_dir).await;
         let cg_out = shm_dir.join(format!("movy_call_graph_{}.dot", ctx.target_name));
         let tg_out = shm_dir.join(format!("movy_type_graph_{}.dot", ctx.target_name));
         let _ = VmExecutionBridge::run_movy_analysis_call_graph(&mv_str, &cg_out).await;

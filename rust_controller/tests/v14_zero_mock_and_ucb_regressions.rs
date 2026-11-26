@@ -1672,17 +1672,26 @@ async fn test_v14_p0_dead_end_refuted_sets_sophia_negative_cache_without_cognee_
         .expect("record DEAD_END_REFUTED episode");
     assert!(ep_cnt >= 1 && ev_cnt >= 1);
 
-    let py = ["python3", "python"]
-        .into_iter()
-        .find(|p| std::process::Command::new(p).arg("--version").output().is_ok())
-        .unwrap_or("python3");
-    let out = std::process::Command::new(py)
+    let mut py = "python3";
+    for cand in ["python3", "python"] {
+        if tokio::process::Command::new(cand)
+            .arg("--version")
+            .output()
+            .await
+            .is_ok()
+        {
+            py = cand;
+            break;
+        }
+    }
+    let out = tokio::process::Command::new(py)
         .args([
             "-c",
             "import json, sqlite3, sys; c=sqlite3.connect(sys.argv[1]); ep=c.execute('SELECT verdict, negative_cache FROM sophia_episodes').fetchall(); ev=c.execute('SELECT property_status, is_false_positive FROM cognee_telemetry_events').fetchall(); print(json.dumps({'ep': ep, 'ev': ev}))",
             db_path.to_str().unwrap(),
         ])
         .output()
+        .await
         .expect("query SQLite");
     assert!(out.status.success());
     let j: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();

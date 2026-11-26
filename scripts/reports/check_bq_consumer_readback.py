@@ -21,14 +21,37 @@ def readback(root: Path, seed: Path, table: str) -> dict:
     """Bind exactly one declared source table to a seed row; reject partial receipts."""
     if not _TABLE.fullmatch(table):
         raise ValueError("invalid table identity")
+    import os
+    import tempfile
     root, seed = Path(root), Path(seed)
+    if '..' in root.parts or '..' in seed.parts:
+        raise ValueError("parent traversal rejected")
     if _linked(seed) or not seed.is_file() or seed.stat().st_size > 16 * 1024 * 1024:
         raise ValueError("seed must be a bounded regular file")
+    cwd_root = os.path.realpath(os.getcwd())
+    repo_root = os.path.realpath(str(Path(__file__).resolve().parents[2]))
+    tmp_root = os.path.realpath(tempfile.gettempdir())
+    real_root = os.path.realpath(os.fspath(root))
+    real_seed = os.path.realpath(os.fspath(seed))
+    if not (
+        real_root.startswith(cwd_root + os.sep)
+        or real_root.startswith(repo_root + os.sep)
+        or real_root.startswith(tmp_root + os.sep)
+    ) or not (
+        real_seed.startswith(cwd_root + os.sep)
+        or real_seed.startswith(repo_root + os.sep)
+        or real_seed.startswith(tmp_root + os.sep)
+    ):
+        raise ValueError("paths must stay inside workspace or temp roots")
     report, source_digest, rows = _comparison(root, check_rows=True)
     if (report['missing'] or report['changed'] or report['export_errors'] or
             rows['mismatched'] or rows['unavailable']):
         raise ValueError("source export incomplete or unverified")
-    raw_manifest = (root / 'MANIFEST.json').read_bytes()
+    real_manifest = os.path.realpath(os.path.join(real_root, 'MANIFEST.json'))
+    if not real_manifest.startswith(real_root + os.sep):
+        raise ValueError("invalid manifest path")
+    with open(real_manifest, 'rb') as mf:
+        raw_manifest = mf.read()
     if hashlib.sha256(raw_manifest).hexdigest() != source_digest:
         raise ValueError("source manifest changed during readback")
     manifest = json.loads(raw_manifest, object_pairs_hook=_unique, parse_constant=_invalid_number)
@@ -51,7 +74,8 @@ def readback(root: Path, seed: Path, table: str) -> dict:
     if type(record['rows_exported']) is not int or len(source_rows) != record['rows_exported']:
         raise ValueError("source row count changed")
 
-    raw_seed = seed.read_bytes()
+    with open(real_seed, 'rb') as sf:
+        raw_seed = sf.read()
     seed_data = json.loads(raw_seed, object_pairs_hook=_unique, parse_constant=_invalid_number)
     if (not isinstance(seed_data, dict) or seed_data.get('schema_version') != 1 or
             seed_data.get('evidence_tier') != 'E1_OFFLINE_BQ_PRIOR' or

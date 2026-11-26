@@ -482,46 +482,55 @@ impl CloudSyncClient {
                                     std::env::temp_dir().join("shadow_bq_failover_delta.jsonl")
                                 }
                             });
-                        if let Some(parent) = failover_path.parent() {
-                            std::fs::create_dir_all(parent).map_err(|e| {
+                        let rows_clone = rows.to_vec();
+                        let failover_path_clone = failover_path.clone();
+                        let p_err = primary_err.clone();
+                        let f_err = fallback_err.clone();
+                        tokio::task::spawn_blocking(move || -> Result<(), String> {
+                            if let Some(parent) = failover_path_clone.parent() {
+                                std::fs::create_dir_all(parent).map_err(|e| {
+                                    format!(
+                                        "BigQuery primary ({}) & fallback ({}) failed, and failover dir creation failed: {}",
+                                        p_err, f_err, e
+                                    )
+                                })?;
+                            }
+                            use std::io::Write;
+                            let mut file = std::fs::OpenOptions::new()
+                                .create(true)
+                                .append(true)
+                                .open(&failover_path_clone)
+                                .map_err(|e| {
+                                    format!(
+                                        "BigQuery primary ({}) & fallback ({}) failed, and failover log open ({}) failed: {}",
+                                        p_err,
+                                        f_err,
+                                        failover_path_clone.display(),
+                                        e
+                                    )
+                                })?;
+                            for row in &rows_clone {
+                                let line = serde_json::to_string(row)
+                                    .map_err(|e| format!("Failed to serialize failover row: {}", e))?;
+                                writeln!(file, "{}", line).map_err(|e| {
+                                    format!(
+                                        "Failed writing failover delta log ({}): {}",
+                                        failover_path_clone.display(),
+                                        e
+                                    )
+                                })?;
+                            }
+                            file.flush().map_err(|e| {
                                 format!(
-                                    "BigQuery primary ({}) & fallback ({}) failed, and failover dir creation failed: {}",
-                                    primary_err, fallback_err, e
-                                )
-                            })?;
-                        }
-                        use std::io::Write;
-                        let mut file = std::fs::OpenOptions::new()
-                            .create(true)
-                            .append(true)
-                            .open(&failover_path)
-                            .map_err(|e| {
-                                format!(
-                                    "BigQuery primary ({}) & fallback ({}) failed, and failover log open ({}) failed: {}",
-                                    primary_err,
-                                    fallback_err,
-                                    failover_path.display(),
+                                    "Failed flushing failover delta log ({}): {}",
+                                    failover_path_clone.display(),
                                     e
                                 )
                             })?;
-                        for row in rows {
-                            let line = serde_json::to_string(row)
-                                .map_err(|e| format!("Failed to serialize failover row: {}", e))?;
-                            writeln!(file, "{}", line).map_err(|e| {
-                                format!(
-                                    "Failed writing failover delta log ({}): {}",
-                                    failover_path.display(),
-                                    e
-                                )
-                            })?;
-                        }
-                        file.flush().map_err(|e| {
-                            format!(
-                                "Failed flushing failover delta log ({}): {}",
-                                failover_path.display(),
-                                e
-                            )
-                        })?;
+                            Ok(())
+                        })
+                        .await
+                        .map_err(|e| format!("spawn_blocking join error: {}", e))??;
 
                         let table_fqn = format!(
                             "{}.{}.{}",

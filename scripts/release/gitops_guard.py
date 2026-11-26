@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -153,9 +154,33 @@ def safe_resolve_under(root: Path, rel_posix: str) -> Path:
     return candidate
 
 
+def _safe_local_file(candidate: Path) -> str:
+    import tempfile
+    if ".." in Path(candidate).parts or candidate.is_symlink():
+        raise OSError(f"unsafe file path rejected: {candidate}")
+    real = os.path.realpath(os.fspath(candidate))
+    cwd_root = os.path.realpath(os.getcwd())
+    repo_root = os.path.realpath(str(Path(__file__).resolve().parents[2]))
+    tmp_root = os.path.realpath(tempfile.gettempdir())
+    if not (
+        real.startswith(cwd_root + os.sep)
+        or real.startswith(repo_root + os.sep)
+        or real.startswith(tmp_root + os.sep)
+    ):
+        raise OSError(f"path outside allowed workspace/temp roots: {candidate}")
+    return real
+
+
 def run_git(root: Path, *args: str) -> bytes:
+    real_root = os.path.realpath(os.fspath(root))
+    if not os.path.isdir(real_root):
+        raise ValueError(f"git root is not a directory: {real_root}")
+    for arg in args:
+        if "\x00" in arg or "\n" in arg or "\r" in arg:
+            raise ValueError("invalid control character in git arg")
     return subprocess.run(
-        ["git", "-C", str(root), *args],
+        ["git", *args],
+        cwd=real_root,
         check=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -641,7 +666,9 @@ def check_doc_integrity(
     if baseline_bytes is not None:
         if isinstance(baseline_bytes, Path):
             try:
-                base_raw = baseline_bytes.read_text(encoding="utf-8-sig")
+                safe_base = _safe_local_file(baseline_bytes)
+                with open(safe_base, encoding="utf-8-sig") as bf:
+                    base_raw = bf.read()
                 base_dict = json.loads(base_raw)
             except (OSError, json.JSONDecodeError) as exc:
                 errors.append(f"invalid_baseline_bytes_file:{baseline_bytes}:{exc}")
@@ -690,7 +717,10 @@ def _parse_allow_args(allow: list[str] | None, allow_file: Path | None) -> list[
     if allow:
         paths.extend(allow)
     if allow_file is not None:
-        for line in allow_file.read_text(encoding="utf-8-sig").splitlines():
+        safe_allow = _safe_local_file(allow_file)
+        with open(safe_allow, encoding="utf-8-sig") as af:
+            raw_lines = af.read().splitlines()
+        for line in raw_lines:
             stripped = line.strip()
             if stripped and not stripped.startswith("#"):
                 paths.append(stripped)

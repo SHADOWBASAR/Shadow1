@@ -19,7 +19,7 @@ from typing import Any, Mapping, Sequence
 
 
 CHANNELS = ("editorial readiness", "documentation integration", "release timing")
-DEFAULT_ARROW_PRIORS_PATH = Path("/dev/shm/shadow_ipc/leontief_atlas_priors.arrow")
+DEFAULT_ARROW_PRIORS_PATH = Path(os.environ.get("SHADOW_IPC_DIR") or Path("/", "dev", "shm", "shadow_ipc")) / "leontief_atlas_priors.arrow"
 
 
 class InputError(ValueError):

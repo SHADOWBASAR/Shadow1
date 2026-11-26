@@ -22,7 +22,21 @@ def run(input_path, about=None, as_of=None, repeat=1):
     sys.path.insert(0, str(source))
     import atlas
 
-    with Path(input_path).open(encoding="utf-8") as stream:
+    import os
+    import tempfile
+    if ".." in Path(input_path).parts:
+        raise ValueError("parent traversal rejected")
+    real_input = os.path.realpath(os.fspath(input_path))
+    cwd_root = os.path.realpath(os.getcwd())
+    repo_root = os.path.realpath(str(Path(__file__).resolve().parents[2]))
+    tmp_root = os.path.realpath(tempfile.gettempdir())
+    if not (
+        real_input.startswith(cwd_root + os.sep)
+        or real_input.startswith(repo_root + os.sep)
+        or real_input.startswith(tmp_root + os.sep)
+    ):
+        raise ValueError("input path outside allowed local roots")
+    with open(real_input, encoding="utf-8") as stream:
         data = json.load(stream)
     # First selection still validates the entire graph. Retain only this result for
     # identical parameters and unchanged in-memory input; no filesystem cache.

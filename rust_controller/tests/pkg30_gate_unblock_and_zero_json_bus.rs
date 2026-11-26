@@ -657,3 +657,81 @@ fn test_track_b_calibration_and_patched_target_quarantine() {
         "deepbook", "clob_v2", "PROP_LIVE_SPREAD_OVERFLOW", "0xfeedface5678"
     ));
 }
+
+#[test]
+fn test_track_b_blob_query_and_null_witness_bcs_zero_mock() {
+    use shadow_rust_controller::storage_router::{
+        IpcSmtWitnessRecord, StorageRouter, StorageRouterConfig,
+    };
+
+    let tmp_dir = unique_temp_dir("blob_null_test");
+    let mut cfg = StorageRouterConfig::default();
+    cfg.base_data_dir = tmp_dir.clone();
+    cfg.isolated_mode = true;
+    cfg.explicit_sophia_override = true;
+    let router = StorageRouter::new(cfg);
+
+    router.init_ipc_bus_schema().expect("init schema");
+
+    // 1. None witness_bcs must store NULL, never fabricated string bytes
+    router
+        .record_smt_witness(&IpcSmtWitnessRecord {
+            witness_id: "SMT-NULL-1".to_string(),
+            property_id: "PROP_N1".to_string(),
+            target_module: "pool".to_string(),
+            target_function: "swap".to_string(),
+            package_digest: "0xdead001".to_string(),
+            formula_sha256: "1111111111111111111111111111111111111111111111111111111111111111".to_string(),
+            source_sha256: "2222222222222222222222222222222222222222222222222222222222222222".to_string(),
+            bytecode_grounded: true,
+            non_vacuous_state: "CONFIRMED_NON_VACUOUS".to_string(),
+            solver_family: "z3".to_string(),
+            sat_status: "SAT".to_string(),
+            witness_bcs: None,
+            rlimit_units: 50,
+            duration_ms: 5,
+        })
+        .expect("record null witness");
+
+    let rows = router
+        .ipc_bus_query(
+            "SELECT witness_id, witness_bcs FROM ipc_smt_witnesses WHERE witness_id = 'SMT-NULL-1'",
+            serde_json::json!([]),
+        )
+        .expect("query null witness");
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].get("witness_bcs").unwrap().is_null());
+
+    // 2. Querying actual BLOB returns {"__blob_hex__": ...} without python json.dumps TypeError crash
+    router
+        .record_smt_witness(&IpcSmtWitnessRecord {
+            witness_id: "SMT-BLOB-1".to_string(),
+            property_id: "PROP_B1".to_string(),
+            target_module: "pool".to_string(),
+            target_function: "swap".to_string(),
+            package_digest: "0xdead002".to_string(),
+            formula_sha256: "3333333333333333333333333333333333333333333333333333333333333333".to_string(),
+            source_sha256: "4444444444444444444444444444444444444444444444444444444444444444".to_string(),
+            bytecode_grounded: true,
+            non_vacuous_state: "CONFIRMED_NON_VACUOUS".to_string(),
+            solver_family: "z3".to_string(),
+            sat_status: "SAT".to_string(),
+            witness_bcs: Some(b"TEST_BLOB_ROUNDTRIP".to_vec()),
+            rlimit_units: 50,
+            duration_ms: 5,
+        })
+        .expect("record real blob witness");
+
+    let rows2 = router
+        .ipc_bus_query(
+            "SELECT witness_id, witness_bcs FROM ipc_smt_witnesses WHERE witness_id = 'SMT-BLOB-1'",
+            serde_json::json!([]),
+        )
+        .expect("query blob witness");
+    assert_eq!(rows2.len(), 1);
+    let blob_obj = rows2[0].get("witness_bcs").unwrap();
+    let hex_val = blob_obj.get("__blob_hex__").and_then(|v| v.as_str()).expect("must contain __blob_hex__");
+    assert_eq!(hex_val, "544553545f424c4f425f524f554e4454524950");
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}

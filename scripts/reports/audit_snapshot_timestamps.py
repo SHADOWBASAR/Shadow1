@@ -54,6 +54,22 @@ if __name__ == '__main__':
     parser.add_argument('snapshot', type=Path)
     args = parser.parse_args()
     try:
-        print(json.dumps(audit(args.snapshot.read_bytes()), indent=2))
+        import os
+        import tempfile
+        if '..' in args.snapshot.parts or args.snapshot.is_symlink():
+            raise ValueError('unsafe snapshot path')
+        real_snap = os.path.realpath(os.fspath(args.snapshot))
+        cwd_root = os.path.realpath(os.getcwd())
+        repo_root = os.path.realpath(str(Path(__file__).resolve().parents[2]))
+        tmp_root = os.path.realpath(tempfile.gettempdir())
+        if not (
+            real_snap.startswith(cwd_root + os.sep)
+            or real_snap.startswith(repo_root + os.sep)
+            or real_snap.startswith(tmp_root + os.sep)
+        ):
+            raise ValueError('snapshot outside allowed roots')
+        with open(real_snap, 'rb') as sf:
+            snap_bytes = sf.read()
+        print(json.dumps(audit(snap_bytes), indent=2))
     except (OSError, ValueError, OverflowError) as exc:
         parser.exit(2, f'invalid snapshot: {exc}\n')

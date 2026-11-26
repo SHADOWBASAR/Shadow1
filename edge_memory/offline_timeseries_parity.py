@@ -105,16 +105,31 @@ def _read_arrow_export(path: Path, *, fmt: str) -> tuple[dict[tuple[str, str, st
 
 
 def _read_export(path: Path) -> tuple[dict[tuple[str, str, str], object], int, int, int]:
-    suffix = path.suffix.lower()
+    import os
+    import tempfile
+    if ".." in Path(path).parts:
+        raise OSError("parent directory traversal rejected")
+    real_path = os.path.realpath(os.fspath(path))
+    cwd_root = os.path.realpath(os.getcwd())
+    repo_root = os.path.realpath(str(Path(__file__).resolve().parents[1]))
+    tmp_root = os.path.realpath(tempfile.gettempdir())
+    if not (
+        real_path.startswith(cwd_root + os.sep)
+        or real_path.startswith(repo_root + os.sep)
+        or real_path.startswith(tmp_root + os.sep)
+    ):
+        raise OSError("export path outside allowed local roots")
+    safe_path = Path(real_path)
+    suffix = safe_path.suffix.lower()
     if suffix in (".parquet", ".pq"):
-        return _read_arrow_export(path, fmt="parquet")
+        return _read_arrow_export(safe_path, fmt="parquet")
     if suffix in (".arrow", ".ipc", ".feather"):
-        return _read_arrow_export(path, fmt="arrow")
+        return _read_arrow_export(safe_path, fmt="arrow")
     records: dict[tuple[str, str, str], object] = {}
     duplicates: set[tuple[str, str, str]] = set()
     count = invalid = 0
     # Intentionally no project imports, state writes or path discovery.
-    with path.open("r", encoding="utf-8") as source:
+    with open(real_path, "r", encoding="utf-8") as source:
         for line in source:
             count += 1
             try:

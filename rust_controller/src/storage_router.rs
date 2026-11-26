@@ -306,7 +306,13 @@ fn env_is_truthy(key: &str) -> bool {
 /// Central `SHADOW_DATA_ROOT` resolver (Azure `/srv/shadow/data` / `/opt/shadow/current/data`
 /// -> GCP `/mnt/disks/shadow-data/Shadow1/data` -> legacy `/home/or/shadow1/data` -> local `./data`).
 pub fn resolve_shadow_data_root() -> PathBuf {
-    if let Some(p) = env_nonempty_path("SHADOW_DATA_ROOT").or_else(|| env_nonempty_path("SHADOW_DATA_DIR")) {
+    if let Some(p) = env_nonempty_path("SHADOW_DATA_DIR") {
+        return p;
+    }
+    if let Some(p) = env_nonempty_path("SHADOW_DATA_ROOT") {
+        if p.join("data").join("memory").exists() || p.join("data").exists() {
+            return p.join("data");
+        }
         return p;
     }
     for cand in [
@@ -2792,9 +2798,10 @@ for dbp in p["db_paths"]:
         errors.append(f"{rp}: {exc}")
 print(json.dumps({"errors": errors}))
 "#;
-        match std::process::Command::new(&py_bin)
+        match tokio::process::Command::new(&py_bin)
             .args(["-c", py_sqlite_sync, &sqlite_payload.to_string()])
             .output()
+            .await
         {
             Ok(out) => {
                 if !out.status.success() {
@@ -2875,7 +2882,6 @@ print(json.dumps({"errors": errors}))
         cloud_sync: &crate::cloud_sync::CloudSyncClient,
         auth_token: Option<&str>,
     ) -> Result<usize, String> {
-        use std::io::Write;
         if !self.config.sync_delta_log_path.exists() {
             return Ok(0);
         }
@@ -2927,31 +2933,40 @@ print(json.dumps({"errors": errors}))
 
         if !quarantined_entries.is_empty() {
             let q_path = self.quarantine_delta_log_path();
-            if let Some(parent) = q_path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let mut q_file = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&q_path)
-                .map_err(|e| format!("Failed to open quarantine log {}: {}", q_path.display(), e))?;
-            for qline in &quarantined_entries {
-                writeln!(q_file, "{}", qline)
-                    .map_err(|e| format!("Failed to write quarantine log {}: {}", q_path.display(), e))?;
-            }
+            let sync_path = self.config.sync_delta_log_path.clone();
+            let q_entries_clone = quarantined_entries.clone();
+            let v_lines_clone = valid_lines.clone();
+            tokio::task::spawn_blocking(move || -> Result<(), String> {
+                if let Some(parent) = q_path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                use std::io::Write;
+                let mut q_file = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&q_path)
+                    .map_err(|e| format!("Failed to open quarantine log {}: {}", q_path.display(), e))?;
+                for qline in &q_entries_clone {
+                    writeln!(q_file, "{}", qline)
+                        .map_err(|e| format!("Failed to write quarantine log {}: {}", q_path.display(), e))?;
+                }
+                // Rewrite active delta log immediately with ONLY valid pending records
+                let remaining = if v_lines_clone.is_empty() {
+                    String::new()
+                } else {
+                    format!("{}\n", v_lines_clone.join("\n"))
+                };
+                std::fs::write(&sync_path, remaining)
+                    .map_err(|e| format!("Failed to rewrite active sync_delta_log after quarantine: {}", e))?;
+                Ok(())
+            })
+            .await
+            .map_err(|e| format!("spawn_blocking join error: {}", e))??;
             eprintln!(
                 "[STORAGE-ROUTER] Quarantined {} legacy/unconfirmed delta line(s) to {} so valid rows are not head-of-line blocked",
                 quarantined_entries.len(),
-                q_path.display()
+                self.quarantine_delta_log_path().display()
             );
-            // Rewrite active delta log immediately with ONLY valid pending records
-            let remaining = if valid_lines.is_empty() {
-                String::new()
-            } else {
-                format!("{}\n", valid_lines.join("\n"))
-            };
-            std::fs::write(&self.config.sync_delta_log_path, remaining)
-                .map_err(|e| format!("Failed to rewrite active sync_delta_log after quarantine: {}", e))?;
         }
 
         if valid_records.is_empty() {
@@ -2962,7 +2977,7 @@ print(json.dumps({"errors": errors}))
         match cloud_sync.stream_to_bigquery(&valid_records, auth_token).await {
             Ok(res) => {
                 if res.rows_inserted > 0 {
-                    let _ = std::fs::write(&self.config.sync_delta_log_path, "");
+                    let _ = tokio::fs::write(&self.config.sync_delta_log_path, "").await;
                     self.restore_bigquery_primary();
                     Ok(count)
                 } else {
@@ -4235,10 +4250,26 @@ print(json.dumps({
                 }
             }
 
-            let data_parent = resolve_shadow_data_root()
-                .parent()
-                .map(|p| p.join("movy_runs"))
-                .unwrap_or_else(|| PathBuf::from("/mnt/disks/shadow-data/movy_runs"));
+            let data_parent = if let Some(p) = env_nonempty_path("SHADOW_MOVY_RUNS_DIR") {
+                p
+            } else if Path::new("/srv/shadow/prod/movy_runs").exists() {
+                PathBuf::from("/srv/shadow/prod/movy_runs")
+            } else if Path::new("/mnt/disks/shadow-data/movy_runs").exists() {
+                PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+            } else {
+                let data_root = resolve_shadow_data_root();
+                if data_root.join("movy_runs").exists() {
+                    data_root.join("movy_runs")
+                } else if data_root.parent().map(|p| p.join("movy_runs").exists()).unwrap_or(false) {
+                    data_root.parent().unwrap().join("movy_runs")
+                } else {
+                    data_root
+                        .parent()
+                        .and_then(|p| p.parent())
+                        .map(|gp| gp.join("movy_runs"))
+                        .unwrap_or_else(|| PathBuf::from("/mnt/disks/shadow-data/movy_runs"))
+                }
+            };
             let live_out_dir = data_parent
                 .join(target_name)
                 .join("output_latest");
@@ -5346,7 +5377,7 @@ pub struct IpcControllerHeartbeat {
 struct PersistentSqliteWorker {
     child: std::process::Child,
     stdin: std::io::BufWriter<std::process::ChildStdin>,
-    stdout: std::io::BufReader<std::process::ChildStdout>,
+    rx: std::sync::mpsc::Receiver<std::io::Result<String>>,
 }
 
 const PERSISTENT_SQLITE_WORKER_PY: &str = r#"
@@ -5396,14 +5427,30 @@ for line in sys.stdin:
         elif op == "query":
             cur = c.execute(req["sql"], params)
             cols = [d[0] for d in (cur.description or [])]
-            rows = [dict(zip(cols, r)) for r in cur.fetchall()]
+            raw_rows = cur.fetchall()
+            rows = []
+            for r in raw_rows:
+                row_dict = {}
+                for k, v in zip(cols, r):
+                    if isinstance(v, (bytes, bytearray, memoryview)):
+                        row_dict[k] = {"__blob_hex__": bytes(v).hex()}
+                    else:
+                        row_dict[k] = v
+                rows.append(row_dict)
             resp = {"ok": True, "rows": rows}
         else:
             resp = {"ok": False, "error": f"unknown op {op}"}
     except Exception as exc:
         resp = {"ok": False, "error": str(exc)}
-    sys.stdout.write(json.dumps(resp) + "\n")
-    sys.stdout.flush()
+    try:
+        sys.stdout.write(json.dumps(resp) + "\n")
+        sys.stdout.flush()
+    except Exception as exc2:
+        try:
+            sys.stdout.write(json.dumps({"ok": False, "error": f"json_serialize_error: {exc2}"}) + "\n")
+            sys.stdout.flush()
+        except Exception:
+            pass
 "#;
 
 fn spawn_persistent_sqlite_worker(py_bin: &str) -> Result<PersistentSqliteWorker, String> {
@@ -5423,10 +5470,35 @@ fn spawn_persistent_sqlite_worker(py_bin: &str) -> Result<PersistentSqliteWorker
         .stdout
         .take()
         .ok_or_else(|| "Missing stdout on SQLite WAL worker".to_string())?;
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("shadow-sqlite-wal-reader".to_string())
+        .spawn(move || {
+            use std::io::BufRead;
+            let mut reader = std::io::BufReader::new(stdout);
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        if tx.send(Ok(line)).is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Err(e));
+                        break;
+                    }
+                }
+            }
+        })
+        .map_err(|e| format!("Failed to spawn SQLite WAL reader thread: {}", e))?;
+
     Ok(PersistentSqliteWorker {
         child,
         stdin: std::io::BufWriter::new(stdin),
-        stdout: std::io::BufReader::new(stdout),
+        rx,
     })
 }
 
@@ -5438,7 +5510,7 @@ fn persistent_sqlite_worker_slot() -> &'static std::sync::Mutex<Option<Persisten
 
 impl StorageRouter {
     fn sqlite_wal_rpc(&self, req: serde_json::Value) -> Result<serde_json::Value, String> {
-        use std::io::{BufRead, Write};
+        use std::io::Write;
         let (py_bin, _) = self.resolve_python_and_kuzu_script();
         let line_payload = format!("{}\n", req);
         let mut guard = persistent_sqlite_worker_slot()
@@ -5453,19 +5525,32 @@ impl StorageRouter {
                 let write_ok = worker.stdin.write_all(line_payload.as_bytes()).is_ok()
                     && worker.stdin.flush().is_ok();
                 if write_ok {
-                    let mut resp_line = String::new();
-                    if worker.stdout.read_line(&mut resp_line).is_ok() && !resp_line.trim().is_empty() {
-                        let parsed: serde_json::Value = serde_json::from_str(resp_line.trim())
-                            .map_err(|e| format!("Invalid SQLite WAL worker response: {}", e))?;
-                        if parsed.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
-                            return Ok(parsed);
+                    match worker.rx.recv_timeout(std::time::Duration::from_secs(12)) {
+                        Ok(Ok(resp_line)) if !resp_line.trim().is_empty() => {
+                            let parsed: serde_json::Value = serde_json::from_str(resp_line.trim())
+                                .map_err(|e| format!("Invalid SQLite WAL worker response: {}", e))?;
+                            if parsed.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
+                                return Ok(parsed);
+                            }
+                            let err = parsed
+                                .get("error")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("SQLite WAL worker error")
+                                .to_string();
+                            return Err(err);
                         }
-                        let err = parsed
-                            .get("error")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("SQLite WAL worker error")
-                            .to_string();
-                        return Err(err);
+                        Ok(Ok(_)) => {
+                            // Empty line received, retry worker
+                        }
+                        Ok(Err(e)) => {
+                            eprintln!("[sqlite_wal_rpc] Worker IO error: {}", e);
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                            eprintln!("[sqlite_wal_rpc] Timeout (12s) waiting for SQLite WAL response; killing worker child");
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            eprintln!("[sqlite_wal_rpc] Worker reader disconnected");
+                        }
                     }
                 }
                 let _ = worker.child.kill();
@@ -5570,10 +5655,10 @@ impl StorageRouter {
                     patched_control_executed, patched_control, evidence_tier, net_delta_usd,
                     patched_profit_usd, bayes_confidence, verifier_signoff
              FROM ipc_validation_queue
-             WHERE status = 'PENDING'
+             WHERE status = 'PENDING' OR (status = 'CLAIMED' AND lease_until_ms < ?)
              ORDER BY queue_id ASC
              LIMIT ?",
-            serde_json::json!([limit.max(1) as i64]),
+            serde_json::json!([now_ms, limit.max(1) as i64]),
         )?;
         let mut claimed = Vec::new();
         for row in rows {
@@ -5581,8 +5666,8 @@ impl StorageRouter {
             let updated = self.ipc_bus_exec_immediate(
                 "UPDATE ipc_validation_queue
                  SET status = 'CLAIMED', claimed_by = ?, lease_until_ms = ?, updated_at_ms = ?
-                 WHERE queue_id = ? AND status = 'PENDING'",
-                serde_json::json!([claimant, lease_until, now_ms, qid]),
+                 WHERE queue_id = ? AND (status = 'PENDING' OR (status = 'CLAIMED' AND lease_until_ms < ?))",
+                serde_json::json!([claimant, lease_until, now_ms, qid, now_ms]),
             )?;
             if updated > 0 {
                 claimed.push(IpcValidationQueueRow {
@@ -5617,7 +5702,7 @@ impl StorageRouter {
     /// Updates a validation job in `ipc_validation_queue` (enforcing all SQL `CHECK` constraints).
     pub fn complete_validation_job(&self, outcome: &IpcValidationJobOutcome) -> Result<(), String> {
         let now_ms = chrono::Utc::now().timestamp_millis();
-        self.ipc_bus_exec_immediate(
+        let rows_affected = self.ipc_bus_exec_immediate(
             "UPDATE ipc_validation_queue
              SET secondary_tool = ?,
                  secondary_family = ?,
@@ -5632,7 +5717,7 @@ impl StorageRouter {
                  bayes_confidence = ?,
                  verifier_signoff = ?,
                  updated_at_ms = ?
-             WHERE job_id = ?",
+             WHERE job_id = ? AND (status = 'CLAIMED' OR status = 'PENDING')",
             serde_json::json!([
                 outcome.secondary_tool,
                 outcome.secondary_family,
@@ -5650,6 +5735,12 @@ impl StorageRouter {
                 outcome.job_id
             ]),
         )?;
+        if rows_affected == 0 {
+            return Err(format!(
+                "complete_validation_job updated 0 rows for job_id '{}' (job not found or status neither CLAIMED nor PENDING)",
+                outcome.job_id
+            ));
+        }
         Ok(())
     }
 
@@ -5702,11 +5793,7 @@ impl StorageRouter {
                 let hex_str: String = bytes.iter().map(|b| format!("{:02x}", b)).collect();
                 serde_json::json!({ "__blob_hex__": hex_str })
             }
-            _ => {
-                let fallback_sig = format!("{}:{}:{}", rec.property_id, rec.formula_sha256, rec.non_vacuous_state);
-                let hex_str: String = fallback_sig.as_bytes().iter().map(|b| format!("{:02x}", b)).collect();
-                serde_json::json!({ "__blob_hex__": hex_str })
-            }
+            _ => serde_json::Value::Null,
         };
         self.ipc_bus_exec_immediate(
             "INSERT OR REPLACE INTO ipc_smt_witnesses (

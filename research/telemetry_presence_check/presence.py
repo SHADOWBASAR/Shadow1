@@ -68,12 +68,26 @@ def main(argv=None):
     if not (args.fields or args.flag_path or args.count_path):
         parser.error('at least one literal field or typed path is required')
     try:
-        if args.file.replace('\\', '/').startswith('//') or '://' in args.file:
+        if args.file.replace('\\', '/').startswith('//') or '://' in args.file or '..' in Path(args.file).parts:
             raise ValueError('local path required')
-        path = Path(args.file)
-        if not path.is_file():
+        import os
+        import tempfile
+        raw_path = Path(args.file)
+        if raw_path.is_symlink():
             raise ValueError('regular file required')
-        with path.open(encoding='utf-8-sig') as source:
+        real_file = os.path.realpath(os.fspath(raw_path))
+        cwd_root = os.path.realpath(os.getcwd())
+        repo_root = os.path.realpath(str(Path(__file__).resolve().parents[2]))
+        tmp_root = os.path.realpath(tempfile.gettempdir())
+        if not (
+            real_file.startswith(cwd_root + os.sep)
+            or real_file.startswith(repo_root + os.sep)
+            or real_file.startswith(tmp_root + os.sep)
+        ):
+            raise ValueError('local path required')
+        if not os.path.isfile(real_file):
+            raise ValueError('regular file required')
+        with open(real_file, encoding='utf-8-sig') as source:
             status = json.load(source, parse_constant=reject_constant,
                                object_pairs_hook=unique_object)
         output = report(status, args.fields, args.flag_path, args.count_path)
