@@ -1795,7 +1795,7 @@ def sync_all_stores(
     # 2. KùzuDB Embedded CPG & Dual-Graph Engine
     # =========================================================================
     kuzu_path = str(memory_dir / "kuzu_db")
-    kuzu_engine = KuzuCpgEngine(db_path=kuzu_path, max_db_size_mb=450, reset_existing=False)
+    kuzu_engine = KuzuCpgEngine(db_path=kuzu_path, max_db_size_mb=2048, reset_existing=False)
     try:
         seed_stats = kuzu_engine.populate_seed_data(
             domain_catalog_path=str(catalog_path),
