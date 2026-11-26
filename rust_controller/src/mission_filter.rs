@@ -752,7 +752,9 @@ pub fn is_known_calibration_or_patched_historical_target(
         let upper = trimmed.to_ascii_uppercase();
         if upper == "DOM-CETUS-002"
             || upper == "DOM-CETUS-SHLW-001"
+            || upper == "DOM-NAVI-001"
             || upper == "DOM-MOVE-VERIF-CFG-002"
+            || upper.starts_with("CALIB-")
             || upper.contains("_VULN_V1")
             || upper.ends_with("_VULN_V1")
         {

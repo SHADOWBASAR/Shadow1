@@ -1063,32 +1063,80 @@ SUPRA_DIIM_TARGET_ENTRYPOINTS: dict[str, list[tuple[str, str]]] = {
 }
 
 
+def _parse_sbf_priors_scores(sbf_path: str) -> dict[str, int]:
+    import struct
+
+    scores: dict[str, int] = {}
+    data = Path(sbf_path).read_bytes()
+    if len(data) < 68 or data[:16] != b"SHADOW_SBF_V1\x00\x00\x00":
+        return scores
+    _cp, _pub_ns, count = struct.unpack_from("<QQI", data, 48)
+    off = 68
+    for _ in range(min(count, 4096)):
+        if off + 2 > len(data):
+            break
+        (dk_len,) = struct.unpack_from("<H", data, off)
+        off += 2 + dk_len
+        if off + 2 > len(data):
+            break
+        (mp_len,) = struct.unpack_from("<H", data, off)
+        off += 2
+        mp = data[off : off + mp_len].decode("utf-8", errors="ignore").strip().lower()
+        off += mp_len
+        if off + 2 > len(data):
+            break
+        (mf_len,) = struct.unpack_from("<H", data, off)
+        off += 2 + mf_len
+        if off + 41 > len(data):
+            break
+        sx, ay, bonus, _rho, _kappa, _trunc = struct.unpack_from("<dddddB", data, off)
+        off += 41
+        if mp:
+            ps = int(round(500 + 4500 * min(max(bonus / 0.20, 0.0), 1.0) + 150 * min(max(sx * ay, 0.0), 5.0)))
+            scores[mp] = max(100, min(5000, ps))
+    return scores
+
+
 def resolve_supradiim_privilege_selectors(target: str, ipc_dir: str | None = None) -> list[str]:
-    """Read Zero-JSON Arrow IPC `leontief_atlas_priors.arrow` BEFORE worker launch and compute
-    Supra-DIIM weighted `<pkg>::<module>::<fn>/<score>` privilege selectors for Movy v0.0.4."""
+    """Read Binary-First `SHADOW_SBF_V1` (`leontief_atlas_priors.sbf`) -> Arrow IPC (`leontief_atlas_priors.arrow`)
+    BEFORE worker launch and compute Supra-DIIM weighted `<pkg>::<module>::<fn>/<score>` privilege selectors."""
     eff_ipc = ipc_dir or SHM_IPC
+    sbf_candidates = [
+        os.path.join(eff_ipc, "leontief_atlas_priors.sbf"),
+        str(WORKSPACE_DIR / "data" / "memory" / "leontief_atlas_priors.sbf"),
+    ]
+    pkg_scores: dict[str, int] = {}
+    for sp in sbf_candidates:
+        if os.path.isfile(sp):
+            try:
+                pkg_scores = _parse_sbf_priors_scores(sp)
+                if pkg_scores:
+                    break
+            except Exception:
+                continue
+
     arrow_candidates = [
         os.path.join(eff_ipc, "leontief_atlas_priors.arrow"),
         str(WORKSPACE_DIR / "data" / "memory" / "leontief_atlas_priors.arrow"),
     ]
-    pkg_scores: dict[str, int] = {}
-    for ap in arrow_candidates:
-        if not os.path.isfile(ap):
-            continue
-        try:
-            import pyarrow as pa
+    if not pkg_scores:
+        for ap in arrow_candidates:
+            if not os.path.isfile(ap):
+                continue
+            try:
+                import pyarrow as pa
 
-            with pa.memory_map(ap, "r") as source:
-                tbl = pa.ipc.open_file(source).read_all()
-            for row in tbl.to_pylist():
-                mp = str(row.get("move_package_digest", "")).strip().lower()
-                ps = int(row.get("privilege_score_u64") or round(500 + 4500 * float(row.get("bounded_e1_prior", row.get("e1_prior_bonus", 0.1)) / 0.20)))
-                if mp:
-                    pkg_scores[mp] = max(100, min(5000, ps))
-            if pkg_scores:
-                break
-        except Exception:
-            continue
+                with pa.memory_map(ap, "r") as source:
+                    tbl = pa.ipc.open_file(source).read_all()
+                for row in tbl.to_pylist():
+                    mp = str(row.get("move_package_digest", "")).strip().lower()
+                    ps = int(row.get("privilege_score_u64") or round(500 + 4500 * float(row.get("bounded_e1_prior", row.get("e1_prior_bonus", 0.1)) / 0.20)))
+                    if mp:
+                        pkg_scores[mp] = max(100, min(5000, ps))
+                if pkg_scores:
+                    break
+            except Exception:
+                continue
 
     entrypoints = SUPRA_DIIM_TARGET_ENTRYPOINTS.get(target, [])
     if not entrypoints or not pkg_scores:

@@ -53,27 +53,61 @@ pub fn decayed_catalog_prior(bandit: &Ucb1Bandit, arm: ToolArm, prior: f64) -> f
     prior.min(0.15) / (1.0 + bandit.arms.get(&arm).map_or(0, |s| s.pulls) as f64)
 }
 
+#[derive(Debug, Clone, Deserialize)]
+struct LeontiefAtlasPriorWire {
+    #[serde(default)]
+    doc_package_key: String,
+    #[serde(default)]
+    move_package_digest: String,
+    #[serde(default)]
+    module_fn: String,
+    #[serde(default)]
+    stage_effort_x: f64,
+    #[serde(default)]
+    adjoint_y: f64,
+    #[serde(default)]
+    bounded_e1_prior: Option<f64>,
+    #[serde(default)]
+    e1_prior_bonus: Option<f64>,
+    #[serde(default)]
+    spectral_radius_hat: Option<f64>,
+    #[serde(default)]
+    kappa_cond: Option<f64>,
+    #[serde(default)]
+    condition_number: Option<f64>,
+    #[serde(default)]
+    truncated: bool,
+}
+
+impl From<LeontiefAtlasPriorWire> for LeontiefAtlasPrior {
+    fn from(w: LeontiefAtlasPriorWire) -> Self {
+        Self {
+            doc_package_key: w.doc_package_key,
+            move_package_digest: w.move_package_digest,
+            module_fn: w.module_fn,
+            stage_effort_x: w.stage_effort_x,
+            adjoint_y: w.adjoint_y,
+            bounded_e1_prior: w.bounded_e1_prior.or(w.e1_prior_bonus).unwrap_or(f64::NAN),
+            spectral_radius_hat: w.spectral_radius_hat.unwrap_or(f64::NAN),
+            kappa_cond: w.kappa_cond.or(w.condition_number).unwrap_or(f64::NAN),
+            truncated: w.truncated,
+        }
+    }
+}
+
 /// Read-only Leontief + Quality Atlas E1 prior record loaded from `leontief_atlas_priors`.
 /// Strictly informational (`0` pulls, `0` rewards); bounded by `<= 0.20 / (1 + visits)`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(from = "LeontiefAtlasPriorWire")]
 pub struct LeontiefAtlasPrior {
-    #[serde(default)]
     pub doc_package_key: String,
-    #[serde(default)]
     pub move_package_digest: String,
-    #[serde(default)]
     pub module_fn: String,
-    #[serde(default)]
     pub stage_effort_x: f64,
-    #[serde(default)]
     pub adjoint_y: f64,
-    #[serde(default, alias = "e1_prior_bonus")]
     pub bounded_e1_prior: f64,
-    #[serde(default)]
     pub spectral_radius_hat: f64,
-    #[serde(default, alias = "condition_number")]
     pub kappa_cond: f64,
-    #[serde(default)]
     pub truncated: bool,
 }
 
@@ -278,10 +312,16 @@ pub fn is_calibration_or_synthetic(spec_provenance: &str, target_key: &str) -> b
         || prov.contains("MOCK")
         || prov.contains("UNGROUNDED")
         || prov.contains("MODEL_SPEC_TEMPLATE")
+        || prov.contains("DOM-CETUS-002")
+        || prov.contains("DOM-NAVI-001")
+        || prov.starts_with("CALIB-")
         || tgt.contains("defensive_audit")
         || tgt.contains("_for_testing")
         || tgt.contains("calibration_harness")
         || tgt.contains("synthetic_mock")
+        || tgt.contains("dom-cetus-002")
+        || tgt.contains("dom-navi-001")
+        || tgt.starts_with("calib-")
 }
 
 /// Health & cooldown state for a single verification tool adapter arm.

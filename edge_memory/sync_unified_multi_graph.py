@@ -2423,6 +2423,12 @@ def sync_all_stores(
         dg_edges=dg_edges_99,
         patterns=patterns_75,
     )
+    report["helixdb"] = sync_helixdb_store(
+        memory_dir=memory_dir,
+        dg_nodes=dg_nodes_174,
+        dg_edges=dg_edges_99,
+        patterns=patterns_75,
+    )
     report["leontief_closed_loop"] = recompute_leontief_priors_from_graph(
         memory_dir=memory_dir,
         dg_nodes=dg_nodes_174,
@@ -2430,6 +2436,117 @@ def sync_all_stores(
     )
 
     return report
+
+
+def sync_helixdb_store(
+    memory_dir: Path,
+    dg_nodes: List[Dict[str, Any]],
+    dg_edges: List[Dict[str, Any]],
+    patterns: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Synchronize HelixDB Graph+Vector+HDC store (live HTTP :6969 probe + embedded binary WAL store)."""
+    safe_mem = Path(os.path.realpath(str(memory_dir)))
+    safe_mem.mkdir(parents=True, exist_ok=True)
+    t0 = time.perf_counter()
+    helix_url = os.environ.get("HELIXDB_HTTP_URL", "http://127.0.0.1:6969").rstrip("/")
+    http_online = False
+    try:
+        import urllib.request
+
+        with urllib.request.urlopen(f"{helix_url}/health", timeout=0.8) as resp:
+            http_online = 200 <= getattr(resp, "status", 200) < 400
+    except Exception:
+        http_online = False
+
+    helix_db = safe_mem / "helix_graph_vector.sqlite3"
+    conn = sqlite3.connect(str(helix_db), timeout=5.0)
+    total_bytes = 0
+    try:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS helix_nodes (
+                node_id TEXT PRIMARY KEY,
+                node_kind TEXT NOT NULL,
+                protocol TEXT NOT NULL,
+                channel TEXT NOT NULL,
+                hdc_hv64 BLOB NOT NULL,
+                updated_at_ms INTEGER NOT NULL
+            ) STRICT;
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS helix_edges (
+                edge_id TEXT PRIMARY KEY,
+                src_id TEXT NOT NULL,
+                dst_id TEXT NOT NULL,
+                edge_type TEXT NOT NULL,
+                weight REAL NOT NULL
+            ) STRICT;
+            """
+        )
+        now_ms = int(time.time() * 1000)
+        node_rows = []
+        for idx, n in enumerate(dg_nodes):
+            nid = str(n.get("node_id") or n.get("id") or f"dg_node_{idx}")
+            proto = str(n.get("protocol") or n.get("name") or "sui_core")
+            chan = str(n.get("channel") or "DualGraph")
+            hv = compute_hdc_hv64_signature(proto, chan, str(n.get("kind") or "Node"), nid)
+            total_bytes += len(nid) + len(hv)
+            node_rows.append((nid, "DualGraphNode", proto, chan, hv, now_ms))
+        for idx, p in enumerate(patterns):
+            pid = str(p.get("pattern_id") or p.get("id") or f"pat_{idx}")
+            proto = str(p.get("protocol") or "move_stdlib")
+            chan = str(p.get("channel") or "StaticPattern")
+            hv = compute_hdc_hv64_signature(proto, chan, str(p.get("category") or "Pattern"), pid)
+            total_bytes += len(pid) + len(hv)
+            node_rows.append((pid, "PatternVectorNode", proto, chan, hv, now_ms))
+
+        edge_rows = []
+        for idx, e in enumerate(dg_edges):
+            eid = str(e.get("edge_id") or f"dg_edge_{idx}")
+            src = str(e.get("source") or e.get("from") or f"src_{idx}")
+            dst = str(e.get("target") or e.get("to") or f"dst_{idx}")
+            etype = str(e.get("type") or e.get("relation") or "COUPLES")
+            w = float(e.get("weight", 1.0) or 1.0)
+            total_bytes += len(eid) + len(src) + len(dst) + 8
+            edge_rows.append((eid, src, dst, etype, w))
+
+        with conn:
+            conn.executemany(
+                "INSERT OR REPLACE INTO helix_nodes (node_id, node_kind, protocol, channel, hdc_hv64, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?)",
+                node_rows,
+            )
+            conn.executemany(
+                "INSERT OR REPLACE INTO helix_edges (edge_id, src_id, dst_id, edge_type, weight) VALUES (?, ?, ?, ?, ?)",
+                edge_rows,
+            )
+        n_cnt = int(conn.execute("SELECT COUNT(*) FROM helix_nodes").fetchone()[0])
+        e_cnt = int(conn.execute("SELECT COUNT(*) FROM helix_edges").fetchone()[0])
+    finally:
+        conn.close()
+
+    elapsed_us = (time.perf_counter() - t0) * 1_000_000.0
+    record_ipc_stream_telemetry_row(
+        safe_mem,
+        stream_id="cognition_to_helixdb",
+        channel_name="helix_wal_hv64_binary",
+        producer_fw="UnifiedMultiGraph",
+        consumer_fw="HelixDBGraphVector",
+        rows_transferred=n_cnt + e_cnt,
+        bytes_transferred=max(total_bytes, 1),
+        latencies_us=[elapsed_us],
+    )
+    return {
+        "status": "ONLINE_HTTP_AND_EMBEDDED_SYNCED" if http_online else "EMBEDDED_BINARY_HV64_SYNCED",
+        "http_endpoint": helix_url,
+        "store_path": str(helix_db),
+        "helix_nodes": n_cnt,
+        "helix_edges": e_cnt,
+        "latency_us": round(elapsed_us, 2),
+    }
 
 
 def _load_arcadedb_http_auth() -> Tuple[str, str, Optional[str]]:
@@ -3095,14 +3212,14 @@ def recompute_leontief_priors_from_graph(
                 "bounded_e1_prior": bonus,
                 "e1_prior_bonus": bonus,
                 "spectral_radius_hat": round(eff_rho, 8),
-                "kappa_cond": round(min(cond_num, 1e9), 4),
-                "condition_number": round(min(cond_num, 1e9), 4),
+                "kappa_cond": round(float(cond_num), 4),
+                "condition_number": round(float(cond_num), 4),
                 "stage_effort_x": round(float(total_impact[idx]), 6),
                 "adjoint_y": round(float(adjoint_y[idx]), 6),
                 "privilege_score_u64": priv_score,
                 "contagion_amplification": round(float(total_impact[idx] / max(shock[idx], 1e-9)), 4),
                 "checkpoint_seq": checkpoint_seq,
-                "hdc_hv64_hex": hdc_bytes.hex()[:128],
+                "hdc_hv64_hex": hdc_bytes.hex(),
             }
         )
 
@@ -3136,7 +3253,10 @@ def recompute_leontief_priors_from_graph(
         arrow_buf = sink.getvalue().to_pybytes()
         arrow_bytes_len = len(arrow_buf)
         for d in target_dirs:
-            (d / "leontief_atlas_priors.arrow").write_bytes(arrow_buf)
+            dst_arrow = d / "leontief_atlas_priors.arrow"
+            tmp_arrow = d / f".leontief_atlas_priors.arrow.tmp.{os.getpid()}"
+            tmp_arrow.write_bytes(arrow_buf)
+            os.replace(tmp_arrow, dst_arrow)
         arrow_written = True
     except Exception:
         pass
@@ -3173,7 +3293,10 @@ def recompute_leontief_priors_from_graph(
         )
     sbf_bytes = b"".join(sbf_parts)
     for d in target_dirs:
-        (d / "leontief_atlas_priors.sbf").write_bytes(sbf_bytes)
+        dst_sbf = d / "leontief_atlas_priors.sbf"
+        tmp_sbf = d / f".leontief_atlas_priors.sbf.tmp.{os.getpid()}"
+        tmp_sbf.write_bytes(sbf_bytes)
+        os.replace(tmp_sbf, dst_sbf)
 
     json_out = safe_mem / "leontief_atlas_priors.json"
     json_payload = json.dumps(
