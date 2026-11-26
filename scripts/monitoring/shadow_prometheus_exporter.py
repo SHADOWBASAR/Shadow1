@@ -9,6 +9,7 @@ Serves on :9101 (:9090 reserved for Telemetry Engine).
 =============================================================================
 """
 import os
+import html
 import posixpath
 import re
 import sys
@@ -29,15 +30,30 @@ from pathlib import Path
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-IS_VM = os.path.isdir("/mnt/disks/shadow-data")
-BASE_DIR = os.environ.get("SHADOW_DATA_ROOT") or ("/mnt/disks/shadow-data" if IS_VM else str(REPO_ROOT))
-VM_SHADOW_DIR = "/mnt/disks/shadow-data/Shadow1" if IS_VM else str(REPO_ROOT)
+_ENV_DATA_ROOT = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+IS_VM = bool(_ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT)) or os.path.isdir("/mnt/disks/shadow-data") or os.path.isdir("/srv/shadow/prod")
+if _ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT):
+    BASE_DIR = _ENV_DATA_ROOT
+elif os.path.isdir("/srv/shadow/prod"):
+    BASE_DIR = "/srv/shadow/prod"
+elif os.path.isdir("/mnt/disks/shadow-data"):
+    BASE_DIR = "/mnt/disks/shadow-data"
+else:
+    BASE_DIR = str(REPO_ROOT)
+if os.path.isdir(os.path.join(BASE_DIR, "Shadow1")):
+    VM_SHADOW_DIR = os.path.join(BASE_DIR, "Shadow1")
+elif os.path.isdir("/opt/shadow/current"):
+    VM_SHADOW_DIR = "/opt/shadow/current"
+else:
+    VM_SHADOW_DIR = str(REPO_ROOT)
 
 RUNS_DIR = os.environ.get("SHADOW_MOVY_RUNS_DIR") or (os.path.join(BASE_DIR, "movy_runs") if IS_VM else str(REPO_ROOT / "data" / "movy_runs"))
 MOVY_DIR = RUNS_DIR
 SHM_DIR = "/dev/shm" if os.path.isdir("/dev/shm") else os.path.join(tempfile.gettempdir(), "shadow_shm")
 BRIDGE_JSON = os.path.join(SHM_DIR, "movy_bridge_seeds.json")
-IPC_DIR = "/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else os.path.join(tempfile.gettempdir(), "shadow_ipc")
+IPC_DIR = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR") or (
+    "/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else os.path.join(tempfile.gettempdir(), "shadow_ipc")
+)
 SOLVER_METRICS = os.path.join(MOVY_DIR, "solver_racing_metrics.json")
 POC_CATALOG = os.path.join(VM_SHADOW_DIR, "data", "all_preserved_pocs_and_validated_findings.json")
 SHADOW_UNIFIED_SQLITE = os.path.join(MOVY_DIR, "shadow_unified_graph.sqlite3")
@@ -1561,6 +1577,12 @@ def get_metrics_text():
     output.append("# TYPE shadow_ipc_stream_p50_us gauge")
     output.append("# HELP shadow_ipc_stream_p99_us Measured Zero-JSON IPC/DB p99 latency in microseconds")
     output.append("# TYPE shadow_ipc_stream_p99_us gauge")
+    output.append("# HELP shadow_streaming_dataflow_throughput_mb_s Measured Arrow IPC / Zero-JSON dataflow throughput in MB/s")
+    output.append("# TYPE shadow_streaming_dataflow_throughput_mb_s gauge")
+    output.append("# HELP shadow_streaming_dataflow_rows_total Measured Arrow IPC / Zero-JSON dataflow rows transferred")
+    output.append("# TYPE shadow_streaming_dataflow_rows_total gauge")
+    output.append("# HELP shadow_fresh_live_findings_total Fresh non-calibration verified live findings (excludes DOM-CETUS-002 / DOM-NAVI-001)")
+    output.append("# TYPE shadow_fresh_live_findings_total gauge")
     bus_sqlite = os.path.join(IPC_DIR, "shadow_ipc_bus.sqlite3")
     if os.path.isfile(bus_sqlite):
         bconn = None
@@ -1578,6 +1600,14 @@ def get_metrics_text():
                     output.append(f'shadow_ipc_stream_bytes_per_sec{{stream="{sl}",channel="{cl}"}} {fmt_val(bps)}')
                     output.append(f'shadow_ipc_stream_p50_us{{stream="{sl}",channel="{cl}"}} {fmt_val(p50)}')
                     output.append(f'shadow_ipc_stream_p99_us{{stream="{sl}",channel="{cl}"}} {fmt_val(p99)}')
+            if "ipc_streaming_telemetry" in btbls:
+                for st_name, backend_nm, rows_tr, mb_s in bcur.execute(
+                    "SELECT stream_name, backend, rows_transferred, throughput_mb_s FROM ipc_streaming_telemetry"
+                ).fetchall():
+                    sn = _prom_escape_label(str(st_name))
+                    bk = _prom_escape_label(str(backend_nm))
+                    output.append(f'shadow_streaming_dataflow_throughput_mb_s{{stream="{sn}",backend="{bk}"}} {fmt_val(mb_s)}')
+                    output.append(f'shadow_streaming_dataflow_rows_total{{stream="{sn}",backend="{bk}"}} {fmt_val(rows_tr)}')
         except Exception:
             pass
         finally:
@@ -1586,6 +1616,49 @@ def get_metrics_text():
                     bconn.close()
                 except Exception:
                     pass
+
+    _calib_tokens = (
+        "DOM-CETUS-002",
+        "DOM-NAVI-001",
+        "DOM-CETUS-SHLW-001",
+        "DOM-MOVE-VERIF-CFG-002",
+        "CALIB-",
+        "_VULN_V1",
+    )
+    fresh_live_keys = set()
+    ledger_candidates = [
+        os.path.join(VM_SHADOW_DIR, "data", "memory", "verified_findings_ledger.jsonl"),
+        os.path.join(BASE_DIR, "data", "memory", "verified_findings_ledger.jsonl"),
+        os.path.join(IPC_DIR, "verified_findings_ledger.jsonl"),
+    ]
+    for lpath in ledger_candidates:
+        if not os.path.isfile(lpath):
+            continue
+        try:
+            with open(lpath, "r", encoding="utf-8", errors="ignore") as lf:
+                for raw_line in lf:
+                    if not raw_line.strip():
+                        continue
+                    try:
+                        rec = json.loads(raw_line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(rec, dict):
+                        continue
+                    if rec.get("simulated_or_mock") is True or rec.get("is_calibration") is True:
+                        continue
+                    blob = "|".join(
+                        str(rec.get(k, ""))
+                        for k in ("canonical_finding_key", "pattern_code", "pattern_id", "detector", "rule", "summary", "package_digest")
+                    ).upper()
+                    if any(tok in blob for tok in _calib_tokens):
+                        continue
+                    ck = str(rec.get("canonical_finding_key") or "").strip()
+                    if ck:
+                        fresh_live_keys.add(ck)
+        except OSError:
+            continue
+    output.append(f"shadow_fresh_live_findings_total {len(fresh_live_keys)}")
 
     output.append("")
 
@@ -1620,11 +1693,12 @@ class MetricsHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in ("/metrics", "/metrics/"):
             raw_text = _CACHED_METRICS_TEXT or get_metrics_text()
-            safe_text = raw_text.replace("<", "_lt_").replace(">", "_gt_")
+            safe_text = html.escape(raw_text, quote=False)
             body = safe_text.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)

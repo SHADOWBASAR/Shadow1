@@ -64,15 +64,38 @@ def _resolve_solver_bin(name: str, env_key: str, extra_candidates: tuple[str, ..
     return extra_candidates[0] if extra_candidates else name
 
 
+_BIN_ROOT = os.environ.get("SHADOW_BIN_ROOT", "").strip()
 CVC5_BIN = _resolve_solver_bin(
     "cvc5",
     "SHADOW_CVC5_BIN",
-    ("/mnt/disks/shadow-data/bin/cvc5", "/usr/local/bin/cvc5", "/usr/bin/cvc5"),
+    tuple(
+        p
+        for p in (
+            os.path.join(_BIN_ROOT, "cvc5") if _BIN_ROOT else "",
+            os.path.join(BASE_DIR, "bin", "cvc5"),
+            "/srv/shadow/prod/bin/cvc5",
+            "/mnt/disks/shadow-data/bin/cvc5",
+            "/usr/local/bin/cvc5",
+            "/usr/bin/cvc5",
+        )
+        if p
+    ),
 )
 Z3_BIN = _resolve_solver_bin(
     "z3",
     "SHADOW_Z3_BIN",
-    ("/mnt/disks/shadow-data/bin/z3", "/usr/local/bin/z3", "/usr/bin/z3"),
+    tuple(
+        p
+        for p in (
+            os.path.join(_BIN_ROOT, "z3") if _BIN_ROOT else "",
+            os.path.join(BASE_DIR, "bin", "z3"),
+            "/srv/shadow/prod/bin/z3",
+            "/mnt/disks/shadow-data/bin/z3",
+            "/usr/local/bin/z3",
+            "/usr/bin/z3",
+        )
+        if p
+    ),
 )
 SMT_DIR = os.path.join(MOVY_RUNS_DIR, "smt_queue")
 GROUNDED_SMT_MARKER = "[BYTECODE_GROUNDED_SMT2]"
