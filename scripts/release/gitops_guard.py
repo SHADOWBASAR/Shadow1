@@ -171,7 +171,7 @@ def _safe_local_file(candidate: Path) -> str:
     return real
 
 
-_SAFE_GIT_ARG_RE = re.compile(r"\A[A-Za-z0-9_./:@+~^{}=-]{1,512}\Z")
+_SAFE_GIT_ARG_RE = re.compile(r"\A(?::\(literal\)[A-Za-z0-9_./:@+~^{}= ()-]{1,512}|[A-Za-z0-9_./:@+~^{}=-]{1,512})\Z")
 _SAFE_GIT_REF_RE = re.compile(r"\A[A-Za-z0-9_][A-Za-z0-9_./~^-]{0,127}\Z")
 
 
