@@ -171,15 +171,21 @@ def _safe_local_file(candidate: Path) -> str:
     return real
 
 
+_SAFE_GIT_ARG_RE = re.compile(r"\A[A-Za-z0-9_./:@+~^{}=-]{1,512}\Z")
+_SAFE_GIT_REF_RE = re.compile(r"\A[A-Za-z0-9_][A-Za-z0-9_./~^-]{0,127}\Z")
+
+
 def run_git(root: Path, *args: str) -> bytes:
     real_root = os.path.realpath(os.fspath(root))
     if not os.path.isdir(real_root):
         raise ValueError(f"git root is not a directory: {real_root}")
+    validated_args: list[str] = []
     for arg in args:
-        if "\x00" in arg or "\n" in arg or "\r" in arg:
-            raise ValueError("invalid control character in git arg")
+        if not _SAFE_GIT_ARG_RE.fullmatch(arg):
+            raise ValueError(f"unsafe git argument rejected: {arg!r}")
+        validated_args.append(arg)
     return subprocess.run(
-        ["git", *args],
+        ["git", *validated_args],
         cwd=real_root,
         check=True,
         stdout=subprocess.PIPE,
@@ -412,6 +418,8 @@ def build_sync_manifest(root: Path, commit_range: str) -> dict[str, Any]:
     if ".." not in commit_range:
         raise ValueError("commit_range must be in '<base>..<head>' form")
     base_ref, head_ref = commit_range.split("..", 1)
+    if not _SAFE_GIT_REF_RE.fullmatch(base_ref) or not _SAFE_GIT_REF_RE.fullmatch(head_ref):
+        raise ValueError("invalid git revision reference in commit_range")
     base_sha = run_git(root, "rev-parse", "--verify", "--end-of-options", f"{base_ref}^{{commit}}").decode().strip()
     head_sha = run_git(root, "rev-parse", "--verify", "--end-of-options", f"{head_ref}^{{commit}}").decode().strip()
 

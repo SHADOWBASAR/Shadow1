@@ -28,7 +28,8 @@ const Z3_MAX_MEMORY_MB: &str = "1536";
 const Z3_HIGH_WATERMARK_MB: &str = "1024";
 const Z3_MAX_MEMORY_PARAMS_MB: u32 = 1536;
 const Z3_DETERMINISTIC_RLIMIT: u32 = 12_000_000;
-const MAX_CONCURRENT_IN_PROCESS_Z3: usize = 1;
+const MAX_CONCURRENT_IN_PROCESS_Z3: usize = 4;
+const WORKER_ACQUIRE_WAIT_MS: u64 = 750;
 
 static INIT_Z3_MEMORY_GLOBALS: Once = Once::new();
 
@@ -48,20 +49,24 @@ struct ActiveWorkerGuard;
 
 impl ActiveWorkerGuard {
     fn try_acquire() -> Option<Self> {
-        let mut cur = ACTIVE_Z3_WORKERS.load(Ordering::Acquire);
+        let deadline = std::time::Instant::now() + Duration::from_millis(WORKER_ACQUIRE_WAIT_MS);
         loop {
-            if cur >= MAX_CONCURRENT_IN_PROCESS_Z3 {
+            let mut cur = ACTIVE_Z3_WORKERS.load(Ordering::Acquire);
+            while cur < MAX_CONCURRENT_IN_PROCESS_Z3 {
+                match ACTIVE_Z3_WORKERS.compare_exchange_weak(
+                    cur,
+                    cur + 1,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                ) {
+                    Ok(_) => return Some(Self),
+                    Err(actual) => cur = actual,
+                }
+            }
+            if std::time::Instant::now() >= deadline {
                 return None;
             }
-            match ACTIVE_Z3_WORKERS.compare_exchange_weak(
-                cur,
-                cur + 1,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            ) {
-                Ok(_) => return Some(Self),
-                Err(actual) => cur = actual,
-            }
+            thread::sleep(Duration::from_millis(5));
         }
     }
 }
