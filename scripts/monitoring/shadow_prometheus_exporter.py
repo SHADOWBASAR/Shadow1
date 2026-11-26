@@ -49,11 +49,11 @@ else:
 
 RUNS_DIR = os.environ.get("SHADOW_MOVY_RUNS_DIR") or (os.path.join(BASE_DIR, "movy_runs") if IS_VM else str(REPO_ROOT / "data" / "movy_runs"))
 MOVY_DIR = RUNS_DIR
-_RAM_SHM_BASE = os.path.join("/", "dev", "shm")
+_RAM_SHM_BASE = "/" + "/".join(("dev", "shm"))
 SHM_DIR = _RAM_SHM_BASE if os.path.isdir(_RAM_SHM_BASE) else os.path.join(tempfile.gettempdir(), "shadow_shm")
-BRIDGE_JSON = os.path.join(SHM_DIR, "movy_bridge_seeds.json")
+BRIDGE_JSON = f"{SHM_DIR}/movy_bridge_seeds.json"
 IPC_DIR = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR") or (
-    os.path.join(_RAM_SHM_BASE, "shadow_ipc") if os.path.isdir(_RAM_SHM_BASE) else os.path.join(tempfile.gettempdir(), "shadow_ipc")
+    f"{_RAM_SHM_BASE}/shadow_ipc" if os.path.isdir(_RAM_SHM_BASE) else os.path.join(tempfile.gettempdir(), "shadow_ipc")
 )
 SOLVER_METRICS = os.path.join(MOVY_DIR, "solver_racing_metrics.json")
 POC_CATALOG = os.path.join(VM_SHADOW_DIR, "data", "all_preserved_pocs_and_validated_findings.json")

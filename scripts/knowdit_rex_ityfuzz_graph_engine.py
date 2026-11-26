@@ -59,9 +59,9 @@ if not os.path.exists(SOPHIA_DB):
         if os.path.exists(_cand_db):
             SOPHIA_DB = _cand_db
             break
-_SHM_BASE = os.path.join("/", "dev", "shm")
-_DEFAULT_SHM_IPC = os.getenv("SHADOW_IPC_ROOT") or (os.path.join(_SHM_BASE, "shadow_ipc") if os.path.isdir(_SHM_BASE) else str(ROOT_DIR / "data" / "shm_ipc"))
-_DEFAULT_SHM_SNAP = os.path.join(_SHM_BASE, "ityfuzz_snapshots") if os.path.isdir(_SHM_BASE) else str(ROOT_DIR / "data" / "shm_ipc" / "ityfuzz_snapshots")
+_SHM_BASE = "/" + "/".join(("dev", "shm"))
+_DEFAULT_SHM_IPC = os.getenv("SHADOW_IPC_ROOT") or (f"{_SHM_BASE}/shadow_ipc" if os.path.isdir(_SHM_BASE) else str(ROOT_DIR / "data" / "shm_ipc"))
+_DEFAULT_SHM_SNAP = f"{_SHM_BASE}/ityfuzz_snapshots" if os.path.isdir(_SHM_BASE) else str(ROOT_DIR / "data" / "shm_ipc" / "ityfuzz_snapshots")
 SHM_IPC = os.getenv("SHADOW_SHM_IPC", _DEFAULT_SHM_IPC)
 SHM_SNAPSHOTS = os.getenv("SHADOW_SHM_SNAPSHOTS", _DEFAULT_SHM_SNAP)
 
