@@ -1,0 +1,112 @@
+{
+  "schema_version": "2026-11-23",
+  "capsule_type": "SHADOW_COMPACT_MEMORY_CAPSULE_O1",
+  "system_identity": {
+    "name": "Project SHADOW",
+    "mission": "Sovereign Cognitive Adaptive Autonomous Move/Sui Verification & Multi-Protocol Audit System",
+    "doctrine": "Zero-Belobog",
+    "lead_architect": "Carbon",
+    "coordinator_model": "Gemini 4 Carbon"
+  },
+  "governance_and_protection": {
+    "swarm_protection_laws": "F-27 / F-28 (Never kill agents; preserve 28 local crates, pub mod monitor, Opus graphs)",
+    "evidence_classification": "E1 (Candidate Hint) | E2 (2-Witness Technical Proof + Patched Control, Bayes >=0.9346) | E3 (Mainnet PARALLAX Replay >$100 + Zero-Loss Control)",
+    "current_gates": {
+      "E1_status": "unverified_hints_present_never_promoted_without_2_witnesses",
+      "E2": 0,
+      "E3": 0,
+      "core_loop_accepted": true,
+      "full_loop_accepted": false
+    }
+  },
+  "worktrees": {
+    "active_desktop": {
+      "path": "C:/Users/User/Desktop/Shadow1",
+      "branch": "feat/movy-01-06-integration",
+      "head": "44092ae"
+    },
+    "main_worktree": {
+      "path": "C:/Users/User/Desktop/Shadow1-main",
+      "branch": "main",
+      "head": "0ab16ba"
+    },
+    "pkg28c_uebergabe": {
+      "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
+      "branch": "detached",
+      "head": "36eed4d"
+    }
+  },
+  "cloud_and_hardware_topology": {
+    "azure_heavy_vm": {
+      "sku": "Standard_E8ds_v4",
+      "ip": "40.90.237.97",
+      "region": "eastus",
+      "zone": "1",
+      "resource_group": "SHADOW-CONTROL_GROUP",
+      "role": "Movy v0.0.4, Z3/cvc5, Boogie, PARALLAX (3-layer isolated: /srv/shadow/ref, /mnt/shadow-stage, /opt/shadow/current)"
+    },
+    "gcp_control_vm": {
+      "name": "shadow-control",
+      "project": "shadow-511912",
+      "zone": "europe-west3-a",
+      "transport": "IAP"
+    },
+    "azure_cosmos_memory": {
+      "account": "shadow-memory-cosmos",
+      "db": "agent-memory",
+      "containers": [
+        "plan_chunks",
+        "decisions",
+        "progress",
+        "sessions"
+      ]
+    },
+    "azure_foundry_iq_search": {
+      "service": "shadow-memory-search",
+      "index": "shadow-plan",
+      "endpoint": "https://shadow1-resource.cognitiveservices.azure.com",
+      "model": "text-embedding-3-small",
+      "dimensions": 1536
+    },
+    "azure_foundry_resource": {
+      "resource": "shadow1-resource",
+      "project": "shadow1",
+      "region": "swedencentral"
+    },
+    "edge_and_lan": {
+      "tier1_jetson": "192.168.178.36:22",
+      "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
+    },
+    "dual_cloud_vector_and_kql": {
+      "gcp_vertex_and_bq": "shadow-511912 (VertexAiRagMemoryService + ContextCache + BQ GQL)",
+      "azure_kusto_law": "shadow-telemetry-law (ShadowAcceptance_CL + ShadowCallerTrace_CL)"
+    }
+  },
+  "swarm_roster_summary": {
+    "total_roster_members": 64,
+    "active_working_tracks": [
+      "STAGE1-PKG29-30-40-PASS",
+      "NEON-HYDROGEN-FOUNDRY-SEQUENTIAL-MAX2"
+    ],
+    "roadmap_next": [
+      "PKG-38B-41-EINZEL-FRAMEWORKS",
+      "PKG-33AB-MOVY-BELOBOG-TANDEM",
+      "PKG-31-42-HELIX-ARCADEDB-HYPERGRAPH",
+      "PKG-32-39-43-SUPRADIIM-ZEROJSON-ROOFLINE",
+      "PKG-34-36-44-46-VERTEX-FOUNDRYIQ-KUSTO"
+    ],
+    "latest_board_seq": 458
+  },
+  "index_and_navigation_pointers": {
+    "master_plan_sections": "\u00a70\u2013\u00a726 (33 synced files in docs/plans/antigravity-20261124/)",
+    "master_index_json": "docs/00-MASTER-INDEX.json",
+    "worktree_ast_blueprint": "docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md",
+    "component_pipeline_ledger": "docs/memory/COMPONENT_AND_PIPELINE_LEDGER.json",
+    "worker_compact_capsules": "docs/memory/SWARM_WORKER_COMPACT_CAPSULES.json",
+    "swarm_board_digest": "docs/memory/SWARM_BOARD_AND_WIRING_DIGEST.md",
+    "full_architecture_master_plan": "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "plans_directory_readme": "docs/plans/antigravity-20261124/README.md",
+    "swarm_wiki": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
+    "pkg28c_uebergabe": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md"
+  }
+}

@@ -41,29 +41,29 @@ class TestSchedulerAndCircuitBreaker(unittest.TestCase):
         self.assertTrue(breaker.can_proceed())
 
         # Step 1: Normal with initial drift
-        status1 = breaker.record_step(ToolArm.BELOBOG_CONCOLIC, current_drift=100.0)
+        status1 = breaker.record_step(ToolArm.MOVY_CONCOLIC, current_drift=100.0)
         self.assertEqual(status1, CircuitBreakerStatus.NORMAL)
 
         # Step 2: Stagnant (identical drift) -> WARNING
-        status2 = breaker.record_step(ToolArm.BELOBOG_CONCOLIC, current_drift=100.0)
+        status2 = breaker.record_step(ToolArm.MOVY_CONCOLIC, current_drift=100.0)
         self.assertEqual(status2, CircuitBreakerStatus.WARNING)
         self.assertTrue(breaker.can_proceed())
 
         # Step 3: Stagnant (within epsilon) -> WARNING (step 2)
-        status3 = breaker.record_step(ToolArm.BELOBOG_CONCOLIC, current_drift=100.000001)
+        status3 = breaker.record_step(ToolArm.MOVY_CONCOLIC, current_drift=100.000001)
         self.assertEqual(status3, CircuitBreakerStatus.WARNING)
         self.assertTrue(breaker.can_proceed())
 
         # Step 4: Stagnant again -> 3rd stagnant step -> TRIPPED!
-        status4 = breaker.record_step(ToolArm.BELOBOG_CONCOLIC, current_drift=100.0)
+        status4 = breaker.record_step(ToolArm.MOVY_CONCOLIC, current_drift=100.0)
         self.assertEqual(status4, CircuitBreakerStatus.TRIPPED)
         self.assertFalse(breaker.can_proceed())
 
     def test_circuit_breaker_reset_for_new_target(self):
         breaker = AntiLoopCircuitBreaker(max_stagnant_iterations=2)
-        breaker.record_step(ToolArm.BELOBOG_CONCOLIC, 50.0)
-        breaker.record_step(ToolArm.BELOBOG_CONCOLIC, 50.0)
-        breaker.record_step(ToolArm.BELOBOG_CONCOLIC, 50.0)
+        breaker.record_step(ToolArm.MOVY_CONCOLIC, 50.0)
+        breaker.record_step(ToolArm.MOVY_CONCOLIC, 50.0)
+        breaker.record_step(ToolArm.MOVY_CONCOLIC, 50.0)
         self.assertFalse(breaker.can_proceed())
 
         breaker.reset_for_new_target()
@@ -72,7 +72,7 @@ class TestSchedulerAndCircuitBreaker(unittest.TestCase):
 
     def test_knowledge_store_routing(self):
         self.assertEqual(resolve_knowledge_store(ToolArm.REVELA_DECOMPILER), KnowledgeStoreClass.CODEWISSEN)
-        self.assertEqual(resolve_knowledge_store(ToolArm.BELOBOG_CONCOLIC), KnowledgeStoreClass.LAUFZEITWISSEN)
+        self.assertEqual(resolve_knowledge_store(ToolArm.MOVY_CONCOLIC), KnowledgeStoreClass.LAUFZEITWISSEN)
         self.assertEqual(resolve_knowledge_store(ToolArm.PARALLAX_FORK_REPLAY), KnowledgeStoreClass.LAUFZEITWISSEN)
         self.assertEqual(resolve_knowledge_store(ToolArm.SUI_MOVE_PROVER), KnowledgeStoreClass.VERIFIKATIONSWISSEN)
         self.assertEqual(resolve_knowledge_store(ToolArm.Z3_CVC5_SMT), KnowledgeStoreClass.VERIFIKATIONSWISSEN)

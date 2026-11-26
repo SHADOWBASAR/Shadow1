@@ -15,8 +15,9 @@ use movy_replay::{
     tracer::lcov::LineCoverageCollector,
 };
 use movy_sui::{
-    compile::{SuiCompiledPackage, resolve_local_dependency_paths},
+    compile::{SuiCompiledPackage, mock_module_address, resolve_local_dependency_paths},
     database::{cache::ObjectSuiStoreCommit, graphql::GraphQlDatabase},
+    rpc::grpc::SuiGrpcClient,
 };
 use movy_types::{
     abi::{MoveModuleId, MovePackageAbi},
@@ -24,7 +25,13 @@ use movy_types::{
     input::{FunctionIdent, MoveAddress},
 };
 use serde::{Deserialize, Serialize};
-use sui_types::storage::{BackingPackageStore, BackingStore, ObjectStore};
+use sui_types::{
+    base_types::{ObjectID, SequenceNumber},
+    digests::TransactionDigest,
+    move_package::MovePackage,
+    object::{Data, Object},
+    storage::{BackingPackageStore, BackingStore, ObjectStore},
+};
 
 #[derive(Args, Clone, Debug, Serialize, Deserialize)]
 pub struct SuiTargetArgs {
@@ -190,6 +197,76 @@ impl SuiTargetArgs {
             + Clone
             + 'static,
     {
+        self.build_env_inner(
+            env, checkpoint, epoch, epoch_ms, deployer, attacker, gas, rpc, lcov, false, None,
+        )
+        .await
+    }
+
+    pub async fn build_env_for_static_analysis<T>(
+        &self,
+        env: &SuiTestingEnv<T>,
+        checkpoint: u64,
+        epoch: u64,
+        epoch_ms: u64,
+        deployer: MoveAddress,
+        attacker: MoveAddress,
+        gas: MoveAddress,
+        rpc: &GraphQlDatabase,
+        grpc_client: Option<&SuiGrpcClient>,
+        lcov: Option<&LineCoverageCollector>,
+    ) -> Result<DeployResult, MovyError>
+    where
+        T: ObjectStoreCachedStore
+            + ObjectStoreInfo
+            + ObjectStore
+            + ObjectSuiStoreCommit
+            + BackingStore
+            + BackingPackageStore
+            + Clone
+            + 'static,
+    {
+        self.build_env_inner(
+            env,
+            checkpoint,
+            epoch,
+            epoch_ms,
+            deployer,
+            attacker,
+            gas,
+            rpc,
+            lcov,
+            true,
+            grpc_client,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn build_env_inner<T>(
+        &self,
+        env: &SuiTestingEnv<T>,
+        checkpoint: u64,
+        epoch: u64,
+        epoch_ms: u64,
+        deployer: MoveAddress,
+        attacker: MoveAddress,
+        gas: MoveAddress,
+        rpc: &GraphQlDatabase,
+        lcov: Option<&LineCoverageCollector>,
+        allow_static_deploy_fallback: bool,
+        grpc_client: Option<&SuiGrpcClient>,
+    ) -> Result<DeployResult, MovyError>
+    where
+        T: ObjectStoreCachedStore
+            + ObjectStoreInfo
+            + ObjectStore
+            + ObjectSuiStoreCommit
+            + BackingStore
+            + BackingPackageStore
+            + Clone
+            + 'static,
+    {
         let mut target_packages = Vec::new();
         let mut local_name_map = BTreeMap::new();
         let explicit_locals = self
@@ -198,29 +275,77 @@ impl SuiTargetArgs {
             .flatten()
             .map(std::fs::canonicalize)
             .collect::<Result<BTreeSet<_>, _>>()?;
-        let resolved_locals =
-            resolve_local_dependency_paths(self.locals.as_deref().unwrap_or_default(), true)?;
+        let resolved_locals = match resolve_local_dependency_paths(
+            self.locals.as_deref().unwrap_or_default(),
+            true,
+        ) {
+            Ok(paths) => paths,
+            Err(err) if allow_static_deploy_fallback => {
+                tracing::warn!(
+                    "Static analysis: dependency resolution failed ({}); falling back to explicit local paths",
+                    err
+                );
+                self.locals.clone().unwrap_or_default()
+            }
+            Err(err) => return Err(err),
+        };
 
         for onchain in self.onchains.iter().flatten() {
-            env.fetch_package_at_address(*onchain, rpc).await?;
+            if allow_static_deploy_fallback
+                && env.inner().get_object(&ObjectID::from(*onchain)).is_some()
+            {
+                target_packages.push(*onchain);
+                continue;
+            }
+            if let Err(err) = env.fetch_package_at_address(*onchain, rpc).await {
+                if allow_static_deploy_fallback
+                    && let Some(client) = grpc_client
+                    && hydrate_packages_and_linkage_from_grpc(
+                        client,
+                        &[ObjectID::from(*onchain)],
+                        env.inner(),
+                    )
+                    .await
+                        > 0
+                    && env.inner().get_object(&ObjectID::from(*onchain)).is_some()
+                {
+                    target_packages.push(*onchain);
+                    continue;
+                }
+                return Err(err);
+            }
             target_packages.push(*onchain);
         }
 
         let has_master_snap = std::path::Path::new("/dev/shm/shadow/master_env.bin").exists();
         for obj in self.objects.iter().flatten() {
+            if env.inner().get_object(&(*obj).into()).is_some() {
+                continue;
+            }
             if has_master_snap {
-                if env.inner().get_object(&(*obj).into()).is_some() {
-                    continue;
-                }
                 let _ = env.deploy_object_id(*obj, rpc).await;
                 continue;
             }
             tracing::info!("Deploying explicit onchain object {}", obj);
-            env.deploy_object_id(*obj, rpc).await?;
+            if let Err(err) = env.deploy_object_id(*obj, rpc).await {
+                if allow_static_deploy_fallback {
+                    tracing::warn!(
+                        "Static analysis: skipping unavailable explicit object {} ({})",
+                        obj,
+                        err
+                    );
+                    continue;
+                }
+                return Err(err);
+            }
             match env.deploy_dynamic_fields(*obj, checkpoint, rpc).await {
                 Ok(count) => {
                     if count > 0 {
-                        tracing::info!("Pre-loaded {} dynamic fields (orderbooks/ticks/reserves) for root object {}", count, obj);
+                        tracing::info!(
+                            "Pre-loaded {} dynamic fields (orderbooks/ticks/reserves) for root object {}",
+                            count,
+                            obj
+                        );
                     }
                 }
                 Err(e) => {
@@ -230,16 +355,39 @@ impl SuiTargetArgs {
         }
 
         for hist in self.histories.iter().flatten() {
-            if hist.is_sui_std() || std::path::Path::new("/dev/shm/shadow/master_env.bin").exists() {
-                tracing::info!("Skipping slow GraphQL history loading for {} (already hydrated in master_env.bin)", hist);
+            if hist.is_sui_std() || std::path::Path::new("/dev/shm/shadow/master_env.bin").exists()
+            {
+                tracing::info!(
+                    "Skipping slow GraphQL history loading for {} (already hydrated in master_env.bin)",
+                    hist
+                );
                 continue;
             }
             tracing::info!("Loading history objects for {} at {}", hist, checkpoint);
-            env.load_history(*hist, checkpoint, &rpc.graphql).await?;
+            if let Err(err) = env.load_history(*hist, checkpoint, &rpc.graphql).await {
+                if allow_static_deploy_fallback {
+                    tracing::warn!(
+                        "Static analysis: skipping unavailable history for {} ({})",
+                        hist,
+                        err
+                    );
+                    continue;
+                }
+                return Err(err);
+            }
         }
 
         tracing::info!("Loading inner types...");
-        env.load_inner_types().await?;
+        if let Err(err) = env.load_inner_types().await {
+            if allow_static_deploy_fallback {
+                tracing::warn!(
+                    "Static analysis: continuing despite incomplete inner object types ({})",
+                    err
+                );
+            } else {
+                return Err(err);
+            }
+        }
 
         if !resolved_locals.is_empty() {
             tracing::info!(
@@ -267,6 +415,53 @@ impl SuiTargetArgs {
         let mut pinned_seen: BTreeSet<String> = BTreeSet::new();
 
         let mut local_abis = vec![];
+        if resolved_locals.is_empty()
+            && let Some(extra_paths) = self.isolation.extra_sources.as_deref()
+            && !extra_paths.is_empty()
+        {
+            if let Some(staged) = stage_standalone_extra_sources_package(extra_paths)? {
+                let standalone_iso = self.isolation.without_extra_sources();
+                match env
+                    .load_local(
+                        staged.root_dir.as_path(),
+                        deployer,
+                        attacker,
+                        epoch,
+                        epoch_ms,
+                        gas.into(),
+                        true,
+                        false,
+                        true,
+                        self.trace_movy_init,
+                        false,
+                        &pin_map,
+                        rpc,
+                        lcov,
+                        &standalone_iso,
+                    )
+                    .await
+                {
+                    Ok((target_package, testing_abi, abi, package_names)) => {
+                        tracing::info!(
+                            "Compiled and deployed standalone --extra-sources oracle package at {} (names={:?})",
+                            target_package,
+                            package_names
+                        );
+                        for name in &package_names {
+                            local_name_map.insert(name.clone(), target_package);
+                        }
+                        local_abis.push((testing_abi, abi, package_names));
+                        target_packages.push(target_package);
+                    }
+                    Err(err) => {
+                        tracing::warn!(
+                            "--extra-sources provided without --locals; standalone oracle compile skipped (pass --locals <pkg> for target-scoped injection): {}",
+                            err
+                        );
+                    }
+                }
+            }
+        }
         for local in resolved_locals.iter() {
             let is_explicit_target = explicit_locals.contains(local);
             if let Some((package_name, package_addr)) = bundled_local_package_mapping(local)? {
@@ -309,7 +504,7 @@ impl SuiTargetArgs {
             } else {
                 self.isolation.without_extra_sources()
             };
-            let (target_package, testing_abi, abi, package_names) = env
+            let load_outcome = env
                 .load_local(
                     local.as_path(),
                     deployer,
@@ -327,7 +522,27 @@ impl SuiTargetArgs {
                     lcov,
                     &isolation,
                 )
-                .await?;
+                .await;
+            let (target_package, testing_abi, abi, package_names) = match load_outcome {
+                Ok(ok) => ok,
+                Err(deploy_err) if allow_static_deploy_fallback => {
+                    tracing::warn!(
+                        "Static analysis: deploy/load_local failed for {} ({}); falling back to gRPC/GraphQL on-chain package or compiled .mv bytecode",
+                        local.display(),
+                        deploy_err
+                    );
+                    self.fallback_load_local_for_static_analysis(
+                        local.as_path(),
+                        env,
+                        rpc,
+                        grpc_client,
+                        &pin_map,
+                        &isolation,
+                    )
+                    .await?
+                }
+                Err(deploy_err) => return Err(deploy_err),
+            };
             for name in package_names.iter() {
                 local_name_map.insert(name.clone(), target_package);
                 if pin_map.contains_key(name) {
@@ -353,7 +568,16 @@ impl SuiTargetArgs {
         }
 
         tracing::info!("Reload inner types...");
-        env.load_inner_types().await?;
+        if let Err(err) = env.load_inner_types().await {
+            if allow_static_deploy_fallback {
+                tracing::warn!(
+                    "Static analysis: continuing after reload inner types notice ({})",
+                    err
+                );
+            } else {
+                return Err(err);
+            }
+        }
 
         Ok(DeployResult {
             target_packages_deployed: target_packages,
@@ -361,6 +585,747 @@ impl SuiTargetArgs {
             name_mapping: local_name_map,
         })
     }
+
+    async fn fallback_load_local_for_static_analysis<T>(
+        &self,
+        local: &std::path::Path,
+        env: &SuiTestingEnv<T>,
+        rpc: &GraphQlDatabase,
+        grpc_client: Option<&SuiGrpcClient>,
+        pin_map: &BTreeMap<String, MoveAddress>,
+        isolation: &movy_sui::compile::BuildIsolation,
+    ) -> Result<(MoveAddress, MovePackageAbi, MovePackageAbi, Vec<String>), MovyError>
+    where
+        T: ObjectStoreCachedStore
+            + ObjectStoreInfo
+            + ObjectStore
+            + ObjectSuiStoreCommit
+            + BackingStore
+            + BackingPackageStore
+            + Clone
+            + 'static,
+    {
+        let manifest_identity = package_manifest_published_at(local)?;
+        let manifest_name = manifest_identity.as_ref().map(|(n, _)| n.clone());
+        let published_addr = manifest_identity.as_ref().and_then(|(_, addr)| *addr);
+        let pinned_addr = manifest_name
+            .as_ref()
+            .and_then(|name| pin_map.get(name).copied());
+        let lock_addr = package_manifest_and_lock_published_ids(local)
+            .into_iter()
+            .next()
+            .map(MoveAddress::from);
+        let candidate_addr = pinned_addr.or(published_addr).or(lock_addr);
+
+        if let Some(onchain_addr) = candidate_addr {
+            if env
+                .inner()
+                .get_object(&ObjectID::from(onchain_addr))
+                .is_none()
+            {
+                if let Some(client) = grpc_client {
+                    hydrate_packages_and_linkage_from_grpc(
+                        client,
+                        &[ObjectID::from(onchain_addr)],
+                        env.inner(),
+                    )
+                    .await;
+                }
+                if env
+                    .inner()
+                    .get_object(&ObjectID::from(onchain_addr))
+                    .is_none()
+                {
+                    if let Err(err) = env.fetch_package_at_address(onchain_addr, rpc).await {
+                        tracing::warn!(
+                            "Static analysis: GraphQL package fetch failed for {} at {}: {}",
+                            local.display(),
+                            onchain_addr,
+                            err
+                        );
+                    }
+                }
+            }
+
+            if env
+                .inner()
+                .get_object(&ObjectID::from(onchain_addr))
+                .is_some()
+                && let Ok(Some(abi)) = env.inner().get_package_info(onchain_addr)
+            {
+                let package_names = manifest_name.into_iter().collect();
+                tracing::info!(
+                    "Static analysis: using hydrated/on-chain bytecode at {} for {}",
+                    onchain_addr,
+                    local.display()
+                );
+                return Ok((onchain_addr, abi.clone(), abi, package_names));
+            }
+        }
+
+        let mut compiled = SuiCompiledPackage::build_checked_allow_empty(
+            local,
+            false,
+            self.unpublished_dependencies,
+            !self.disable_dependency_checks,
+            isolation,
+        )?;
+        if compiled.all_modules_iter().next().is_none() {
+            compiled = SuiCompiledPackage::build_checked(
+                local,
+                true,
+                self.unpublished_dependencies,
+                !self.disable_dependency_checks,
+                isolation,
+            )?;
+        }
+
+        let dep_ids: Vec<ObjectID> = compiled
+            .dependencies()
+            .iter()
+            .copied()
+            .filter(|id| *id != ObjectID::ZERO && env.inner().get_object(id).is_none())
+            .collect();
+        if !dep_ids.is_empty() {
+            if let Some(client) = grpc_client {
+                hydrate_packages_and_linkage_from_grpc(client, &dep_ids, env.inner()).await;
+            }
+            for dep_id in dep_ids {
+                if env.inner().get_object(&dep_id).is_none() {
+                    let _ = env.fetch_package_at_address(dep_id.into(), rpc).await;
+                }
+            }
+        }
+
+        let (pkg_addr, abi, package_names) = commit_compiled_package_object_for_static_analysis(
+            env.inner(),
+            compiled,
+            candidate_addr,
+        )?;
+        tracing::info!(
+            "Static analysis: committed locally compiled .mv bytecode at {} for {} (without VM publish)",
+            pkg_addr,
+            local.display()
+        );
+        Ok((pkg_addr, abi.clone(), abi, package_names))
+    }
+}
+
+pub(crate) fn package_manifest_published_at(
+    local: &std::path::Path,
+) -> Result<Option<(String, Option<MoveAddress>)>, MovyError> {
+    let Some((name, published_raw)) = package_manifest_identity(local)? else {
+        return Ok(None);
+    };
+    let parsed = published_raw
+        .as_deref()
+        .map(MoveAddress::from_str)
+        .transpose()?;
+    Ok(Some((name, parsed)))
+}
+
+pub(crate) fn package_manifest_and_lock_published_ids(local: &std::path::Path) -> Vec<ObjectID> {
+    let mut ids = BTreeSet::new();
+    if let Ok(Some((_, Some(published_addr)))) = package_manifest_published_at(local) {
+        let oid = ObjectID::from(published_addr);
+        if oid != ObjectID::ZERO {
+            ids.insert(oid);
+        }
+    }
+    if let Ok(lock_content) = fs::read_to_string(local.join("Move.lock")) {
+        for raw_line in lock_content.lines() {
+            let line = raw_line.trim();
+            if let Some((key, value)) = line.split_once('=') {
+                let key = key.trim();
+                if key == "original-published-id" || key == "latest-published-id" {
+                    let val = value.trim().trim_matches('"');
+                    if let Ok(addr) = MoveAddress::from_str(val) {
+                        let oid = ObjectID::from(addr);
+                        if oid != ObjectID::ZERO {
+                            ids.insert(oid);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    ids.into_iter().collect()
+}
+
+pub(crate) fn commit_package_alias_if_needed<T>(
+    store: &T,
+    alias_id: ObjectID,
+    source_pkg: &MovePackage,
+) -> bool
+where
+    T: ObjectSuiStoreCommit + ObjectStore,
+{
+    if alias_id == ObjectID::ZERO || alias_id == source_pkg.id() {
+        return false;
+    }
+    let existing_opt = store.get_object(&alias_id);
+    if let Some(existing_obj) = &existing_opt
+        && let Some(existing_pkg) = existing_obj.data.try_as_package()
+        && existing_pkg.serialized_module_map() == source_pkg.serialized_module_map()
+    {
+        return false;
+    }
+    let target_version = match existing_opt {
+        Some(existing_obj) => existing_obj.version().max(source_pkg.version()).next(),
+        None => source_pkg.version().max(SequenceNumber::from_u64(1)),
+    };
+    let Ok(alias_pkg) = MovePackage::new(
+        alias_id,
+        target_version,
+        source_pkg.serialized_module_map().clone(),
+        u64::MAX,
+        source_pkg.type_origin_table().clone(),
+        source_pkg.linkage_table().clone(),
+    ) else {
+        return false;
+    };
+    let alias_obj = Object::new_package_from_data(
+        Data::Package(alias_pkg),
+        TransactionDigest::genesis_marker(),
+    );
+    store.commit_single_object(alias_obj).is_ok()
+}
+
+fn read_move_uleb128(bytes: &[u8], cursor: &mut usize) -> Option<u32> {
+    let mut value: u64 = 0;
+    let mut shift = 0u32;
+    for _ in 0..5 {
+        let byte = *bytes.get(*cursor)?;
+        *cursor += 1;
+        value |= ((byte & 0x7f) as u64) << shift;
+        if (byte & 0x80) == 0 {
+            return u32::try_from(value).ok();
+        }
+        shift += 7;
+    }
+    None
+}
+
+/// Extracts exact `MODULE_HANDLES` (`0x01`) package addresses from a serialized Move binary
+/// module (`magic = 0xa11ceb0b`, `ADDRESS_IDENTIFIERS = 0x08`), matching `CompiledModule::immediate_dependencies()`.
+fn extract_move_bytecode_module_dep_addresses(bytes: &[u8]) -> BTreeSet<ObjectID> {
+    let mut out = BTreeSet::new();
+    if bytes.len() < 9 || bytes[0..4] != [0xa1, 0x1c, 0xeb, 0x0b] {
+        return out;
+    }
+    let mut cursor = 8usize; // 4B magic + 4B version
+    let Some(table_count) = read_move_uleb128(bytes, &mut cursor) else {
+        return out;
+    };
+    let mut module_handles_span: Option<(usize, usize)> = None;
+    let mut addr_ids_span: Option<(usize, usize)> = None;
+    for _ in 0..table_count {
+        let Some(&kind) = bytes.get(cursor) else {
+            return out;
+        };
+        cursor += 1;
+        let Some(offset) = read_move_uleb128(bytes, &mut cursor) else {
+            return out;
+        };
+        let Some(count) = read_move_uleb128(bytes, &mut cursor) else {
+            return out;
+        };
+        match kind {
+            0x01 => module_handles_span = Some((offset as usize, count as usize)),
+            0x08 => addr_ids_span = Some((offset as usize, count as usize)),
+            _ => {}
+        }
+    }
+    let body_start = cursor;
+    let (Some((mh_off, mh_len)), Some((ai_off, ai_len))) = (module_handles_span, addr_ids_span)
+    else {
+        return out;
+    };
+    let Some(mh_slice) = bytes
+        .get(body_start.saturating_add(mh_off)..body_start.saturating_add(mh_off).saturating_add(mh_len))
+    else {
+        return out;
+    };
+    let Some(ai_slice) = bytes
+        .get(body_start.saturating_add(ai_off)..body_start.saturating_add(ai_off).saturating_add(ai_len))
+    else {
+        return out;
+    };
+    let addr_count = ai_slice.len() / 32;
+    let mut mh_cursor = 0usize;
+    while mh_cursor < mh_slice.len() {
+        let Some(addr_idx) = read_move_uleb128(mh_slice, &mut mh_cursor) else {
+            break;
+        };
+        let Some(_name_idx) = read_move_uleb128(mh_slice, &mut mh_cursor) else {
+            break;
+        };
+        let idx = addr_idx as usize;
+        if idx < addr_count {
+            if let Ok(oid) = ObjectID::from_bytes(&ai_slice[idx * 32..(idx + 1) * 32]) {
+                if oid != ObjectID::ZERO {
+                    out.insert(oid);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn collect_package_immediate_dep_packages(pkg: &MovePackage) -> BTreeSet<ObjectID> {
+    let mut deps = BTreeSet::new();
+    let runtime_orig = pkg.original_package_id();
+    if runtime_orig != ObjectID::ZERO {
+        deps.insert(runtime_orig);
+    }
+    for (orig_id, upgrade_info) in pkg.linkage_table() {
+        if *orig_id != ObjectID::ZERO {
+            deps.insert(*orig_id);
+        }
+        if upgrade_info.upgraded_id != ObjectID::ZERO {
+            deps.insert(upgrade_info.upgraded_id);
+        }
+    }
+    for origin in pkg.type_origin_table() {
+        if origin.package != ObjectID::ZERO {
+            deps.insert(origin.package);
+        }
+    }
+    for module_bytes in pkg.serialized_module_map().values() {
+        deps.extend(extract_move_bytecode_module_dep_addresses(module_bytes));
+    }
+    deps.remove(&pkg.id());
+    deps
+}
+
+fn commit_fetched_package_and_collect_linkage<T>(
+    store: &T,
+    obj: Object,
+    visited: &BTreeSet<ObjectID>,
+    linkage_aliases: &mut BTreeMap<ObjectID, BTreeSet<ObjectID>>,
+    next_frontier: &mut BTreeSet<ObjectID>,
+    report: &mut TransitiveClosureReport,
+) -> bool
+where
+    T: ObjectSuiStoreCommit + ObjectStore,
+{
+    let obj_id = obj.id();
+    let alias_data = obj.data.try_as_package().map(|pkg| {
+        let runtime_orig_id = pkg.original_package_id();
+        let mut linkage_pairs = Vec::with_capacity(pkg.linkage_table().len());
+        for (orig_id, upgrade_info) in pkg.linkage_table() {
+            linkage_pairs.push((*orig_id, upgrade_info.upgraded_id));
+            for dep_id in [*orig_id, upgrade_info.upgraded_id] {
+                if dep_id != ObjectID::ZERO
+                    && !visited.contains(&dep_id)
+                    && store.get_object(&dep_id).is_none()
+                {
+                    next_frontier.insert(dep_id);
+                }
+            }
+            if *orig_id != ObjectID::ZERO && *orig_id != upgrade_info.upgraded_id {
+                linkage_aliases
+                    .entry(upgrade_info.upgraded_id)
+                    .or_default()
+                    .insert(*orig_id);
+            }
+        }
+        for dep_id in collect_package_immediate_dep_packages(pkg) {
+            if dep_id != ObjectID::ZERO
+                && !visited.contains(&dep_id)
+                && store.get_object(&dep_id).is_none()
+            {
+                next_frontier.insert(dep_id);
+            }
+        }
+        (pkg.clone(), runtime_orig_id, linkage_pairs)
+    });
+
+    if store.commit_single_object(obj).is_err() {
+        report.failed_fetches.insert(obj_id);
+        return false;
+    }
+
+    if let Some((pkg, runtime_orig_id, linkage_pairs)) = alias_data {
+        if runtime_orig_id != ObjectID::ZERO && runtime_orig_id != obj_id {
+            if !commit_package_alias_if_needed(store, runtime_orig_id, &pkg)
+                && store.get_object(&runtime_orig_id).is_none()
+            {
+                report.alias_failures.insert(runtime_orig_id);
+            }
+        }
+        if let Some(pending_aliases) = linkage_aliases.get(&obj_id) {
+            for orig_id in pending_aliases {
+                if !commit_package_alias_if_needed(store, *orig_id, &pkg)
+                    && store.get_object(orig_id).is_none()
+                {
+                    report.alias_failures.insert(*orig_id);
+                }
+            }
+        }
+        for (dep_orig_id, upgraded_id) in linkage_pairs {
+            if dep_orig_id != ObjectID::ZERO
+                && dep_orig_id != upgraded_id
+                && let Some(up_obj) = store.get_object(&upgraded_id)
+                && let Some(up_pkg) = up_obj.data.try_as_package()
+            {
+                if !commit_package_alias_if_needed(store, dep_orig_id, up_pkg)
+                    && store.get_object(&dep_orig_id).is_none()
+                {
+                    report.alias_failures.insert(dep_orig_id);
+                }
+            }
+        }
+    }
+
+    true
+}
+
+#[derive(Debug, Default, Clone)]
+pub(crate) struct TransitiveClosureReport {
+    pub committed: usize,
+    pub unresolved_packages: BTreeSet<ObjectID>,
+    pub failed_fetches: BTreeSet<ObjectID>,
+    pub alias_failures: BTreeSet<ObjectID>,
+    pub hop_limit_reached: bool,
+}
+
+impl TransitiveClosureReport {
+    pub fn is_complete(&self) -> bool {
+        self.unresolved_packages.is_empty()
+            && self.failed_fetches.is_empty()
+            && self.alias_failures.is_empty()
+            && !self.hop_limit_reached
+    }
+
+    fn finalize<T: ObjectStore>(&mut self, store: &T) {
+        self.failed_fetches
+            .retain(|id| store.get_object(id).is_none());
+        self.alias_failures
+            .retain(|id| store.get_object(id).is_none());
+        self.unresolved_packages.retain(|id| {
+            !store
+                .get_object(id)
+                .is_some_and(|obj| obj.data.try_as_package().is_some())
+        });
+    }
+}
+
+pub(crate) async fn hydrate_packages_and_linkage_from_grpc<T>(
+    client: &SuiGrpcClient,
+    root_ids: &[ObjectID],
+    store: &T,
+) -> usize
+where
+    T: ObjectSuiStoreCommit + ObjectStore,
+{
+    hydrate_packages_and_linkage_from_grpc_refresh(client, root_ids, &[], store)
+        .await
+        .committed
+}
+
+pub(crate) async fn hydrate_packages_and_linkage_from_grpc_refresh<T>(
+    client: &SuiGrpcClient,
+    root_ids: &[ObjectID],
+    refresh_ids: &[ObjectID],
+    store: &T,
+) -> TransitiveClosureReport
+where
+    T: ObjectSuiStoreCommit + ObjectStore,
+{
+    const MAX_CLOSURE_HOPS: usize = 16;
+    let refresh_set: BTreeSet<ObjectID> = refresh_ids
+        .iter()
+        .copied()
+        .filter(|id| *id != ObjectID::ZERO)
+        .collect();
+    let mut visited = BTreeSet::new();
+    let mut frontier: Vec<ObjectID> = root_ids
+        .iter()
+        .copied()
+        .chain(refresh_set.iter().copied())
+        .filter(|id| *id != ObjectID::ZERO)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let mut linkage_aliases: BTreeMap<ObjectID, BTreeSet<ObjectID>> = BTreeMap::new();
+    let mut report = TransitiveClosureReport::default();
+
+    for depth in 0..MAX_CLOSURE_HOPS {
+        let to_fetch: Vec<ObjectID> = frontier
+            .into_iter()
+            .filter(|id| {
+                visited.insert(*id) && (refresh_set.contains(id) || store.get_object(id).is_none())
+            })
+            .collect();
+        if to_fetch.is_empty() {
+            break;
+        }
+
+        let fetched = match client.get_objects_parallel(to_fetch.clone(), 16).await {
+            Ok(objs) => objs,
+            Err(batch_err) => {
+                tracing::warn!(
+                    "Static analysis gRPC batch hydration hit error ({}); falling back to per-object reads",
+                    batch_err
+                );
+                let mut out = Vec::with_capacity(to_fetch.len());
+                for oid in &to_fetch {
+                    out.push(client.get_object_may_empty(*oid).await.ok().flatten());
+                }
+                out
+            }
+        };
+
+        let mut next_frontier = BTreeSet::new();
+        for (index, id) in to_fetch.into_iter().enumerate() {
+            let maybe_obj = fetched.get(index).cloned().flatten();
+            let Some(obj) = maybe_obj else {
+                report.failed_fetches.insert(id);
+                report.unresolved_packages.insert(id);
+                continue;
+            };
+            if obj.id() != id || obj.data.try_as_package().is_none() {
+                report.unresolved_packages.insert(id);
+                continue;
+            }
+            if commit_fetched_package_and_collect_linkage(
+                store,
+                obj,
+                &visited,
+                &mut linkage_aliases,
+                &mut next_frontier,
+                &mut report,
+            ) {
+                report.committed += 1;
+            } else {
+                report.unresolved_packages.insert(id);
+            }
+        }
+        frontier = next_frontier.into_iter().collect();
+        if depth + 1 == MAX_CLOSURE_HOPS && !frontier.is_empty() {
+            report.hop_limit_reached = true;
+            report.unresolved_packages.extend(frontier.iter().copied());
+        }
+    }
+
+    report.finalize(store);
+    report
+}
+
+pub(crate) async fn ensure_static_analysis_transitive_closure<T>(
+    env: &SuiTestingEnv<T>,
+    target_packages: &[MoveAddress],
+    rpc: &GraphQlDatabase,
+    grpc_client: Option<&SuiGrpcClient>,
+) -> TransitiveClosureReport
+where
+    T: ObjectStoreCachedStore
+        + ObjectStoreInfo
+        + ObjectStore
+        + ObjectSuiStoreCommit
+        + BackingStore
+        + BackingPackageStore
+        + Clone
+        + 'static,
+{
+    const MAX_CLOSURE_HOPS: usize = 16;
+    let store = env.inner();
+    let mut report = TransitiveClosureReport::default();
+    let mut visited = BTreeSet::new();
+    let mut queue: BTreeSet<ObjectID> = target_packages
+        .iter()
+        .map(|addr| ObjectID::from(*addr))
+        .filter(|id| *id != ObjectID::ZERO)
+        .collect();
+    for sys in ["0x1", "0x2", "0x3"] {
+        if let Ok(addr) = MoveAddress::from_str(sys) {
+            queue.insert(ObjectID::from(addr));
+        }
+    }
+
+    for hop in 0..MAX_CLOSURE_HOPS {
+        let batch: Vec<ObjectID> = queue.into_iter().filter(|id| visited.insert(*id)).collect();
+        if batch.is_empty() {
+            break;
+        }
+
+        let missing: Vec<ObjectID> = batch
+            .iter()
+            .copied()
+            .filter(|id| store.get_object(id).is_none())
+            .collect();
+        if !missing.is_empty() {
+            if let Some(client) = grpc_client {
+                let hydration =
+                    hydrate_packages_and_linkage_from_grpc_refresh(client, &missing, &[], store)
+                        .await;
+                report.committed += hydration.committed;
+                report.failed_fetches.extend(hydration.failed_fetches);
+                report.alias_failures.extend(hydration.alias_failures);
+                report
+                    .unresolved_packages
+                    .extend(hydration.unresolved_packages);
+                report.hop_limit_reached |= hydration.hop_limit_reached;
+            }
+            for miss_id in missing {
+                if store.get_object(&miss_id).is_none() {
+                    if env
+                        .fetch_package_at_address(miss_id.into(), rpc)
+                        .await
+                        .is_err()
+                    {
+                        report.failed_fetches.insert(miss_id);
+                    }
+                }
+            }
+        }
+
+        let mut next_queue = BTreeSet::new();
+        for pkg_id in batch {
+            let Some(obj) = store.get_object(&pkg_id) else {
+                report.unresolved_packages.insert(pkg_id);
+                continue;
+            };
+            let Some(pkg) = obj.data.try_as_package() else {
+                report.unresolved_packages.insert(pkg_id);
+                continue;
+            };
+            let runtime_orig_id = pkg.original_package_id();
+            if runtime_orig_id != ObjectID::ZERO && runtime_orig_id != pkg.id() {
+                if !commit_package_alias_if_needed(store, runtime_orig_id, pkg)
+                    && store.get_object(&runtime_orig_id).is_none()
+                {
+                    report.alias_failures.insert(runtime_orig_id);
+                }
+                if !visited.contains(&runtime_orig_id) {
+                    next_queue.insert(runtime_orig_id);
+                }
+            }
+            for (dep_orig_id, upgrade_info) in pkg.linkage_table() {
+                for dep_id in [*dep_orig_id, upgrade_info.upgraded_id] {
+                    if dep_id != ObjectID::ZERO && !visited.contains(&dep_id) {
+                        next_queue.insert(dep_id);
+                    }
+                }
+                if *dep_orig_id != ObjectID::ZERO
+                    && *dep_orig_id != upgrade_info.upgraded_id
+                    && let Some(up_obj) = store.get_object(&upgrade_info.upgraded_id)
+                    && let Some(up_pkg) = up_obj.data.try_as_package()
+                {
+                    if !commit_package_alias_if_needed(store, *dep_orig_id, up_pkg)
+                        && store.get_object(dep_orig_id).is_none()
+                    {
+                        report.alias_failures.insert(*dep_orig_id);
+                    }
+                }
+            }
+            for dep_id in collect_package_immediate_dep_packages(pkg) {
+                if dep_id != ObjectID::ZERO && !visited.contains(&dep_id) {
+                    next_queue.insert(dep_id);
+                }
+                if dep_id != ObjectID::ZERO && store.get_object(&dep_id).is_none() {
+                    if let Some(upgrade_info) = pkg.linkage_table().get(&dep_id)
+                        && let Some(up_obj) = store.get_object(&upgrade_info.upgraded_id)
+                        && let Some(up_pkg) = up_obj.data.try_as_package()
+                    {
+                        if !commit_package_alias_if_needed(store, dep_id, up_pkg)
+                            && store.get_object(&dep_id).is_none()
+                        {
+                            report.alias_failures.insert(dep_id);
+                        }
+                    }
+                }
+            }
+        }
+        queue = next_queue;
+        if hop + 1 == MAX_CLOSURE_HOPS && !queue.is_empty() {
+            report.hop_limit_reached = true;
+            report.unresolved_packages.extend(queue.iter().copied());
+        }
+    }
+
+    // Fail-closed post-check: verify every visited package's bytecode immediate_dependencies()
+    // package address is actually resolvable in `store` as a MovePackage before move-model runs.
+    for pkg_id in &visited {
+        let Some(obj) = store.get_object(pkg_id) else {
+            continue;
+        };
+        let Some(pkg) = obj.data.try_as_package() else {
+            continue;
+        };
+        for dep_id in collect_package_immediate_dep_packages(pkg) {
+            let resolved = store
+                .get_object(&dep_id)
+                .is_some_and(|dep_obj| dep_obj.data.try_as_package().is_some());
+            if !resolved {
+                report.unresolved_packages.insert(dep_id);
+            }
+        }
+    }
+
+    report.finalize(store);
+    report
+}
+
+pub(crate) fn commit_compiled_package_object_for_static_analysis<T>(
+    store: &T,
+    mut compiled: SuiCompiledPackage,
+    override_address: Option<MoveAddress>,
+) -> Result<(MoveAddress, MovePackageAbi, Vec<String>), MovyError>
+where
+    T: ObjectSuiStoreCommit,
+{
+    if compiled.all_modules_iter().next().is_none() {
+        return Err(eyre!(
+            "no compiled Move modules produced for static analysis package {}",
+            compiled.package_name
+        )
+        .into());
+    }
+
+    let first_module_addr = compiled
+        .all_modules_iter()
+        .next()
+        .map(|m| ObjectID::from(*m.self_id().address()))
+        .unwrap_or(ObjectID::ZERO);
+    let target_id = override_address
+        .map(ObjectID::from)
+        .filter(|id| *id != ObjectID::ZERO)
+        .or_else(|| (compiled.package_id != ObjectID::ZERO).then_some(compiled.package_id))
+        .or_else(|| (first_module_addr != ObjectID::ZERO).then_some(first_module_addr))
+        .unwrap_or_else(ObjectID::random);
+
+    compiled.package_id = target_id;
+    let needs_address_rewrite = compiled
+        .all_modules_iter()
+        .any(|m| ObjectID::from(*m.self_id().address()) != target_id);
+    if needs_address_rewrite {
+        for module in compiled.modules_mut().iter_mut() {
+            mock_module_address(target_id, module);
+        }
+    }
+
+    let package_names = compiled.package_names.clone();
+    let abi = compiled.abi()?;
+    let (modules, raw_deps) = compiled.into_deployment();
+    let deps: Vec<ObjectID> = raw_deps
+        .into_iter()
+        .filter(|id| *id != ObjectID::ZERO && *id != target_id)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+
+    let pkg_object = Object::new_package_from_data(
+        Data::Package(MovePackage::new_system(
+            SequenceNumber::new(),
+            &modules,
+            deps,
+        )),
+        TransactionDigest::genesis_marker(),
+    );
+    store.commit_single_object(pkg_object)?;
+    Ok((target_id.into(), abi, package_names))
 }
 
 fn bundled_local_package_mapping(
@@ -629,5 +1594,148 @@ impl PrivilegeFunctionScoreSelector {
             function: self.function.to_ident(local_name_map)?,
             score: self.score,
         })
+    }
+}
+
+pub(crate) struct StandaloneExtraPackage {
+    pub root_dir: PathBuf,
+}
+
+impl Drop for StandaloneExtraPackage {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.root_dir);
+    }
+}
+
+fn parse_named_module_addresses(move_src: &str) -> Vec<String> {
+    let mut aliases = Vec::new();
+    for line in move_src.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("module ") {
+            if let Some((addr_part, _)) = rest.split_once("::") {
+                let alias = addr_part.trim();
+                if !alias.is_empty()
+                    && !alias.starts_with("0x")
+                    && !alias.starts_with("0X")
+                    && alias.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && !aliases.iter().any(|a| a == alias)
+                {
+                    aliases.push(alias.to_string());
+                }
+            }
+        }
+    }
+    aliases
+}
+
+/// Stages `--extra-sources` `.move` files into a temporary standalone Move package so oracle modules
+/// (e.g. `shadow_oracle::shadow_oracle_*`) can compile cleanly even when `--locals` is not supplied.
+pub(crate) fn stage_standalone_extra_sources_package(
+    extra_sources: &[PathBuf],
+) -> Result<Option<StandaloneExtraPackage>, MovyError> {
+    let mut valid_files = Vec::new();
+    for path in extra_sources {
+        if path.is_file() {
+            valid_files.push(path.clone());
+        } else {
+            tracing::warn!("Skipping missing --extra-sources file '{}'", path.display());
+        }
+    }
+    if valid_files.is_empty() {
+        return Ok(None);
+    }
+
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let root_dir = std::env::temp_dir().join(format!(
+        "movy_extra_oracle_{}_{}",
+        std::process::id(),
+        nonce
+    ));
+    let sources_dir = root_dir.join("sources");
+    fs::create_dir_all(&sources_dir)?;
+
+    let mut addr_aliases = vec!["shadow_extra_oracle".to_string()];
+    for (idx, src_path) in valid_files.iter().enumerate() {
+        let content = fs::read_to_string(src_path)?;
+        for alias in parse_named_module_addresses(&content) {
+            if !addr_aliases.contains(&alias) {
+                addr_aliases.push(alias);
+            }
+        }
+        let raw_name = src_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("oracle.move");
+        let sanitized = raw_name.replace("::", "__");
+        let file_name = if sanitized.ends_with(".move") {
+            format!("{}_{}", idx, sanitized)
+        } else {
+            format!("{}_{}.move", idx, sanitized)
+        };
+        fs::write(sources_dir.join(file_name), content)?;
+    }
+
+    let mut addr_lines = String::new();
+    for alias in &addr_aliases {
+        addr_lines.push_str(&format!("{alias} = \"0x0\"\n"));
+    }
+    let manifest = format!(
+        "[package]\nname = \"shadow_extra_oracle\"\nedition = \"2024.beta\"\n\n[dependencies]\n\n[addresses]\n{addr_lines}\n[dev-dependencies]\n\n[dev-addresses]\n"
+    );
+    fs::write(root_dir.join("Move.toml"), manifest)?;
+
+    Ok(Some(StandaloneExtraPackage { root_dir }))
+}
+
+#[cfg(test)]
+mod extra_sources_standalone_tests {
+    use super::*;
+
+    #[test]
+    fn stage_standalone_extra_sources_compiles_shadow_oracle_without_locals() {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let oracle_file = std::env::temp_dir().join(format!(
+            "shadow_oracle_test_{}_{}.move",
+            std::process::id(),
+            nonce
+        ));
+        let move_src = "module shadow_oracle::shadow_oracle_unit_test {\n\
+            public fun check_positive(v: u64) {\n\
+                assert!(v > 0, 914001);\n\
+            }\n\
+        }\n";
+        fs::write(&oracle_file, move_src).expect("write temp oracle file");
+
+        let staged = stage_standalone_extra_sources_package(&[oracle_file.clone()])
+            .expect("stage standalone package")
+            .expect("staged package present");
+        let manifest = fs::read_to_string(staged.root_dir.join("Move.toml")).unwrap();
+        assert!(manifest.contains("shadow_oracle = \"0x0\""));
+
+        let compiled = SuiCompiledPackage::build_all_unpublished_from_folder(
+            &staged.root_dir,
+            true,
+            &movy_sui::compile::BuildIsolation::default(),
+        );
+        let _ = fs::remove_file(&oracle_file);
+        assert!(
+            compiled.is_ok(),
+            "standalone shadow_oracle package must compile offline without --locals: {:?}",
+            compiled.err()
+        );
+    }
+
+    #[test]
+    fn stage_standalone_extra_sources_skips_missing_files_safely() {
+        let missing = PathBuf::from("/non/existent/shadow_oracle_missing.move");
+        let staged = stage_standalone_extra_sources_package(&[missing])
+            .expect("missing extra source must not error");
+        assert!(staged.is_none());
     }
 }

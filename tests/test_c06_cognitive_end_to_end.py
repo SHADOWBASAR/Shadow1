@@ -579,9 +579,10 @@ def test_c06_d_calibration_harness_vs_patched_negative_control_and_production_se
     assert classify_provenance(SUILEND_AUDIT_MOVE) != "PRODUCTION_MAINNET_DEFI"
 
     gate = AntiFalsePositiveAndDuplicateGate()
-    calib_verdict = gate.evaluate_candidate(
+    # Omitting fork_reproducibility fails closed (default=0.0, zero optimistic mock 0.98)
+    unrepro_verdict = gate.evaluate_candidate(
         FindingInputCandidate(
-            finding_id="CALIB-SUILEND-VULN-BORROW",
+            finding_id="CALIB-SUILEND-UNREPRO",
             target_protocol="Suilend",
             target_module="suilend_defensive_audit::suilend_isolated",
             target_function="vulnerable_borrow",
@@ -596,8 +597,54 @@ def test_c06_d_calibration_harness_vs_patched_negative_control_and_production_se
             delta_accum_net=0.0,
         )
     )
+    assert unrepro_verdict.passed_all_guards is False
+    assert unrepro_verdict.rejection_reason == GuardRejectionReason.UNREACHABLE_CHAIN_STATE
+
+    # Explicit fork_reproducibility=1.0 with delta_accum_net=0.0 -> valid E2 technical witness, NOT False Positive (AGENTS.md §4.5)
+    calib_verdict = gate.evaluate_candidate(
+        FindingInputCandidate(
+            finding_id="CALIB-SUILEND-VULN-BORROW",
+            target_protocol="Suilend",
+            target_module="suilend_defensive_audit::suilend_isolated",
+            target_function="vulnerable_borrow",
+            defect_class="B4",
+            root_cause_ast_sink="assert!(effective_borrow_power_usd >= ...)",
+            package_norm="CALIBRATION_HARNESS",
+            function_cfg_fingerprint=parsed_suilend.sha256[:16],
+            primary_tool="z3_cvc5_smt",
+            primary_solver_family="Z3_Int",
+            secondary_tool="movy_sovereign_core",
+            secondary_solver_family="Movy_Concolic",
+            fork_reproducibility=1.0,
+            delta_accum_net=0.0,
+        )
+    )
     assert calib_verdict.passed_all_guards is False
-    assert calib_verdict.rejection_reason == GuardRejectionReason.NEGATIVE_NET_PROFIT
+    assert calib_verdict.e2_technical_verified is True
+    assert calib_verdict.e3_bounty_eligible is False
+    assert calib_verdict.rejection_reason == GuardRejectionReason.TECHNICAL_WITNESS_SUB_THRESHOLD
+
+    # Explicit negative net extraction (< 0.0) triggers NEGATIVE_NET_PROFIT
+    neg_verdict = gate.evaluate_candidate(
+        FindingInputCandidate(
+            finding_id="CALIB-SUILEND-NEG-NET",
+            target_protocol="Suilend",
+            target_module="suilend_defensive_audit::suilend_isolated",
+            target_function="vulnerable_borrow",
+            defect_class="B4",
+            root_cause_ast_sink="assert!(effective_borrow_power_usd >= ...)",
+            package_norm="CALIBRATION_HARNESS",
+            function_cfg_fingerprint=parsed_suilend.sha256[:16],
+            primary_tool="z3_cvc5_smt",
+            primary_solver_family="Z3_Int",
+            secondary_tool="movy_sovereign_core",
+            secondary_solver_family="Movy_Concolic",
+            fork_reproducibility=1.0,
+            delta_accum_net=-5.0,
+        )
+    )
+    assert neg_verdict.passed_all_guards is False
+    assert neg_verdict.rejection_reason == GuardRejectionReason.NEGATIVE_NET_PROFIT
 
     patched_result = NormalizedAuditResult(
         job_id="NEG-CTRL-SAFE-BORROW",
@@ -674,7 +721,7 @@ def test_c06_d_errors_timeouts_missing_binary_and_backend_unexpressible(tmp_path
         assert cognee.load_ucb1_penalty_and_rules("PAT-ERR-01", is_false_positive=True, exec_id="E2").status == "WATCHLIST"
         r3 = cognee.load_ucb1_penalty_and_rules("PAT-ERR-01", is_false_positive=True, exec_id="E3")
         assert r3.status == "DEMOTED_IN_BANDIT"
-        assert r3.ucb1_penalty == pytest.approx(0.90)
+        assert r3.ucb1_penalty == pytest.approx(-0.40)
     finally:
         mem.close()
 

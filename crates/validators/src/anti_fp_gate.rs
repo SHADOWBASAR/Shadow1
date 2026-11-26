@@ -116,57 +116,68 @@ pub struct AntiFp5StageGateReport {
     pub verdict_summary: String,
 }
 
-fn default_true() -> bool {
-    true
-}
-
-fn default_reproduced_on_fork() -> bool {
-    true
-}
-
 /// Comprehensive input payload to evaluate candidate against the 5-Stage Anti-FP Gate.
+/// All gate-critical booleans default fail-closed (`false`) on deserialization and `Default`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AntiFpEvaluationInput {
+    #[serde(default)]
     pub compiler_supported: bool,
+    #[serde(default)]
     pub entry_setup_valid: bool,
+    #[serde(default)]
     pub primary_tool_completed: bool,
+    #[serde(default)]
     pub primary_property_violation: bool,
+    #[serde(default)]
     pub secondary_tool_completed: bool,
+    #[serde(default)]
     pub primary_tool_name: String,
+    #[serde(default)]
     pub secondary_tool_name: String,
+    #[serde(default)]
     pub primary_solver_family: String,
+    #[serde(default)]
     pub secondary_solver_family: String,
+    #[serde(default)]
     pub vacuous_requires_detected: bool,
+    #[serde(default)]
     pub counterexample_witness_present: bool,
+    #[serde(default)]
     pub patched_ground_truth_fp_count: usize,
+    #[serde(default)]
     pub evidence_refs_count: usize,
+    #[serde(default)]
     pub package_digest: String,
+    #[serde(default)]
     pub expected_package_digest: String,
+    #[serde(default)]
     pub fork_reproducibility_score: f64,
+    #[serde(default)]
     pub delta_accum_net: f64,
+    #[serde(default)]
     pub lcov_branch_coverage: f64,
 
-    // Specific 7-Rule Gate parameters (defaulted for backwards-compatibility)
-    #[serde(default = "default_reproduced_on_fork")]
+    // Specific 7-Rule Gate parameters (fail-closed defaults — never auto-pass omitted proofs)
+    #[serde(default)]
     pub reproduced_on_fork: bool,
     #[serde(default)]
     pub gas_cost_usd: f64,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub capability_authorization_valid: bool,
     #[serde(default)]
     pub negative_cache_hit: bool,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub formal_invariant_violated: bool,
 }
 
 impl Default for AntiFpEvaluationInput {
     fn default() -> Self {
         Self {
-            compiler_supported: true,
-            entry_setup_valid: true,
-            primary_tool_completed: true,
-            primary_property_violation: true,
-            secondary_tool_completed: true,
+            compiler_supported: false,
+            entry_setup_valid: false,
+            primary_tool_completed: false,
+            primary_property_violation: false,
+            secondary_tool_completed: false,
             primary_tool_name: String::new(),
             secondary_tool_name: String::new(),
             primary_solver_family: String::new(),
@@ -180,11 +191,11 @@ impl Default for AntiFpEvaluationInput {
             fork_reproducibility_score: 0.0,
             delta_accum_net: 0.0,
             lcov_branch_coverage: 0.0,
-            reproduced_on_fork: true,
+            reproduced_on_fork: false,
             gas_cost_usd: 0.0,
-            capability_authorization_valid: true,
+            capability_authorization_valid: false,
             negative_cache_hit: false,
-            formal_invariant_violated: true,
+            formal_invariant_violated: false,
         }
     }
 }

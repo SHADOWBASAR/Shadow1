@@ -265,6 +265,66 @@ impl CloudSyncClient {
         Ok(rows)
     }
 
+    /// Strictly validates a single row against the BigQuery Anti-FP security filter barrier.
+    /// Raw fuzzing traces, legacy bridge sync rows (e.g. `UNIFIED_TREETRACER_BELOBOG_BRIDGE_SYNC`),
+    /// unconfirmed models, or findings with `p_bounty_score < 0.85` are ALWAYS rejected.
+    pub fn validate_bigquery_row_barrier(row: &serde_json::Value) -> Result<(), String> {
+        let is_confirmed = row
+            .get("status")
+            .and_then(|s| s.as_str())
+            .map(|s| {
+                s == "CONFIRMED_GROUND_TRUTH"
+                    || s == "verified_on_fork"
+                    || s == "ViolationCandidate"
+                    || s == "ProvedUnderAssumptions"
+            })
+            .unwrap_or(false);
+        let score = row
+            .get("p_bounty_score")
+            .or_else(|| row.get("bounty_score"))
+            .and_then(|s| s.as_f64())
+            .unwrap_or(0.0);
+        let is_raw_trace = row
+            .get("raw_unconfirmed")
+            .and_then(|r| r.as_bool())
+            .unwrap_or(false)
+            || row
+                .get("status")
+                .and_then(|s| s.as_str())
+                .map(|s| {
+                    let sl = s.to_lowercase();
+                    sl.contains("raw")
+                        || sl.contains("unconfirmed")
+                        || sl.contains("inconclusive")
+                        || sl.contains("bridge_sync")
+                        || sl.contains("belobog")
+                })
+                .unwrap_or(false)
+            || row
+                .get("defect_class")
+                .and_then(|d| d.as_str())
+                .map(|d| d.to_lowercase().contains("raw_fuzz"))
+                .unwrap_or(false)
+            || row
+                .get("event_type")
+                .or_else(|| row.get("sync_type"))
+                .or_else(|| row.get("job_id"))
+                .or_else(|| row.get("finding_id"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_ascii_uppercase().contains("UNIFIED_TREETRACER_BELOBOG_BRIDGE_SYNC"))
+                .unwrap_or(false);
+
+        if is_raw_trace || !is_confirmed || score < 0.85 {
+            return Err(format!(
+                "SECURITY_FILTER_BARRIER_VIOLATION: Rejected unconfirmed raw trace or sub-threshold finding from streaming to BigQuery ({})! Only candidates verified by the 5-Stage / 7-Rule Anti-FP Gate with Bounty Score >= 0.85 are permitted.",
+                row.get("job_id")
+                    .or_else(|| row.get("finding_id"))
+                    .unwrap_or(&serde_json::Value::Null)
+            ));
+        }
+        Ok(())
+    }
+
     /// Stream audit finding or invariant report directly into BigQuery.
     pub async fn stream_to_bigquery(
         &self,
@@ -278,35 +338,7 @@ impl CloudSyncClient {
 
         // Strict Anti-FP Filter Barrier: Raw fuzzing traces or unconfirmed Z3 models must NEVER be streamed to BigQuery!
         for row in rows {
-            let is_confirmed = row.get("status")
-                .and_then(|s| s.as_str())
-                .map(|s| s == "CONFIRMED_GROUND_TRUTH" || s == "verified_on_fork" || s == "ViolationCandidate" || s == "ProvedUnderAssumptions")
-                .unwrap_or(false);
-            let score = row.get("p_bounty_score")
-                .or_else(|| row.get("bounty_score"))
-                .and_then(|s| s.as_f64())
-                .unwrap_or(0.0);
-            let is_raw_trace = row.get("raw_unconfirmed")
-                .and_then(|r| r.as_bool())
-                .unwrap_or(false)
-                || row.get("status")
-                    .and_then(|s| s.as_str())
-                    .map(|s| {
-                        let sl = s.to_lowercase();
-                        sl.contains("raw") || sl.contains("unconfirmed") || sl.contains("inconclusive")
-                    })
-                    .unwrap_or(false)
-                || row.get("defect_class")
-                    .and_then(|d| d.as_str())
-                    .map(|d| d.to_lowercase().contains("raw_fuzz"))
-                    .unwrap_or(false);
-
-            if is_raw_trace || !is_confirmed || score < 0.85 {
-                return Err(format!(
-                    "SECURITY_FILTER_BARRIER_VIOLATION: Rejected unconfirmed raw trace or sub-threshold finding from streaming to BigQuery ({})! Only candidates verified by the 5-Stage / 7-Rule Anti-FP Gate with Bounty Score >= 0.85 are permitted.",
-                    row.get("job_id").or_else(|| row.get("finding_id")).unwrap_or(&serde_json::Value::Null)
-                ));
-            }
+            Self::validate_bigquery_row_barrier(row)?;
         }
 
         let resolved_token = match auth_token {
@@ -434,14 +466,88 @@ impl CloudSyncClient {
                         Ok(res)
                     }
                     Err(fallback_err) => {
-                        eprintln!("[CLOUD-SYNC] Fallback BigQuery failed: {}; queuing to local NEO4J_FAILOVER delta log", fallback_err);
-                        let table_fqn = format!("{}.{}.{}", self.config.gcp_project, self.config.bigquery_dataset, self.config.bigquery_table);
+                        eprintln!(
+                            "[CLOUD-SYNC] Fallback BigQuery failed: {}; persisting rows to local failover delta JSONL",
+                            fallback_err
+                        );
+                        let failover_path = std::env::var("SHADOW_BQ_FAILOVER_LOG_PATH")
+                            .ok()
+                            .map(|s| s.trim().to_string())
+                            .filter(|s| !s.is_empty())
+                            .map(std::path::PathBuf::from)
+                            .unwrap_or_else(|| {
+                                if std::path::Path::new("data/memory").is_dir() {
+                                    std::path::PathBuf::from("data/memory/sync_delta_log.jsonl")
+                                } else {
+                                    std::env::temp_dir().join("shadow_bq_failover_delta.jsonl")
+                                }
+                            });
+                        let rows_clone = rows.to_vec();
+                        let failover_path_clone = failover_path.clone();
+                        let p_err = primary_err.clone();
+                        let f_err = fallback_err.clone();
+                        tokio::task::spawn_blocking(move || -> Result<(), String> {
+                            if let Some(parent) = failover_path_clone.parent() {
+                                std::fs::create_dir_all(parent).map_err(|e| {
+                                    format!(
+                                        "BigQuery primary ({}) & fallback ({}) failed, and failover dir creation failed: {}",
+                                        p_err, f_err, e
+                                    )
+                                })?;
+                            }
+                            use std::io::Write;
+                            let mut file = std::fs::OpenOptions::new()
+                                .create(true)
+                                .append(true)
+                                .open(&failover_path_clone)
+                                .map_err(|e| {
+                                    format!(
+                                        "BigQuery primary ({}) & fallback ({}) failed, and failover log open ({}) failed: {}",
+                                        p_err,
+                                        f_err,
+                                        failover_path_clone.display(),
+                                        e
+                                    )
+                                })?;
+                            for row in &rows_clone {
+                                let line = serde_json::to_string(row)
+                                    .map_err(|e| format!("Failed to serialize failover row: {}", e))?;
+                                writeln!(file, "{}", line).map_err(|e| {
+                                    format!(
+                                        "Failed writing failover delta log ({}): {}",
+                                        failover_path_clone.display(),
+                                        e
+                                    )
+                                })?;
+                            }
+                            file.flush().map_err(|e| {
+                                format!(
+                                    "Failed flushing failover delta log ({}): {}",
+                                    failover_path_clone.display(),
+                                    e
+                                )
+                            })?;
+                            Ok(())
+                        })
+                        .await
+                        .map_err(|e| format!("spawn_blocking join error: {}", e))??;
+
+                        let table_fqn = format!(
+                            "{}.{}.{}",
+                            self.config.gcp_project,
+                            self.config.bigquery_dataset,
+                            self.config.bigquery_table
+                        );
                         Ok(BigQueryStreamResult {
                             destination_table: table_fqn,
-                            rows_inserted: rows.len(),
+                            rows_inserted: 0,
                             row_ids: vec![format!("failover-delta-{}", Utc::now().timestamp_millis())],
                             dry_run: false,
-                            status: "queued_to_neo4j_failover_delta".to_string(),
+                            status: format!(
+                                "persisted_to_local_failover_delta:{} (buffered={})",
+                                failover_path.display(),
+                                rows.len()
+                            ),
                             timestamp: Utc::now().to_rfc3339(),
                         })
                     }

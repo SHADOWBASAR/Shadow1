@@ -662,6 +662,16 @@ def test_c06c_isolated_kuzu_sqlite_cognee_sophia_restart_roundtrip(tmp_path: Pat
         )
         assert stats["domain_patterns"] == 94
         assert stats["missions"] == 1
+        kuzu1.ingest_movy_repo_graph(
+            calls=[("FN-entry_router", "FN-navi_liquidate", "router_shared_mutation")],
+            skry_edges=[
+                ("FN-navi_liquidate", "WRITES_SHARED", "NaviMarketReserve"),
+                ("FN-navi_liquidate", "READS_FEED", "0x2::clock::Clock"),
+                ("FN-navi_liquidate", "TAKES_CAP", "AdminCap"),
+                ("PROTO-NAVI-V2", "UPGRADED_FROM", "PROTO-NAVI-V1"),
+                ("EXEC-NAVI-V2", "PINNED_TO", "PROTO-NAVI-V2"),
+            ],
+        )
         w_before = kuzu1.run_w1_to_w10_multihop_queries(iterations=1)
         assert w_before["queries"]["W1"]["row_count"] == 1
         assert w_before["queries"]["W5"]["row_count"] >= 1
@@ -714,7 +724,7 @@ def test_c06c_isolated_kuzu_sqlite_cognee_sophia_restart_roundtrip(tmp_path: Pat
             )
         assert pen.fp_count == 3
         assert pen.status == "DEMOTED_IN_BANDIT"
-        assert pen.ucb1_penalty >= 0.75
+        assert pen.ucb1_penalty == pytest.approx(-0.40)
     finally:
         mem1.close()
 
@@ -747,7 +757,7 @@ def test_c06c_isolated_kuzu_sqlite_cognee_sophia_restart_roundtrip(tmp_path: Pat
         ).fetchone()
         assert pen_row["fp_count"] == 3
         assert pen_row["status"] == "DEMOTED_IN_BANDIT"
-        assert pen_row["ucb1_penalty"] >= 0.75
+        assert pen_row["ucb1_penalty"] == pytest.approx(-0.40)
 
         ev_count = mem2._conn.execute(
             "SELECT COUNT(*) FROM cognee_telemetry_events WHERE pattern_code = ?",

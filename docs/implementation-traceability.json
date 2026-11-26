@@ -1,147 +1,187 @@
 {
-  "schema_version": 1,
-  "date": "2026-11-16",
-  "implementation_plan": "implementation_plan.md",
-  "plan_sha256": "ab88ade1ad8f851c492edf7291fcc2b67179a1cf6dd3ea06e5b6cab3ac2b6c8d",
-  "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md sections 37-46",
-  "requirements": [
-    {
-      "id": "R1",
-      "plan_sections": "1,6.1",
-      "requirement": "Fatma letzter Runtimezustand; Git/Vault ergänzen",
-      "status": "source_verified_delta_open",
-      "evidence": [
-        "docs/reports/source-target-runtime-delta-2026-11-13.json"
-      ],
-      "remaining": "W1 final consistent SQLite/WAL delta; preserve source"
-    },
-    {
-      "id": "R2",
-      "plan_sections": "2,6.3",
-      "requirement": "Exakte Mathematik, UCB/FSM, Missions-/Deskriptortypen",
-      "status": "partially_implemented",
-      "evidence": [
-        "rust_controller/tests/math_recovery.rs"
-      ],
-      "remaining": "Full signed U256, true4D archive and measured reward caller integration"
-    },
-    {
-      "id": "R3",
-      "plan_sections": "3,4.4",
-      "requirement": "Movy autonom und alle Frameworks; sieben Artefaktarten",
-      "status": "partial_native_execution",
-      "evidence": [
-        "docs/reports/live-framework-batch-2026-11-13/summary.json",
-        "docs/reports/target-framework-entrypoints-2026-11-13.json",
-        "docs/reports/carbon-vm-movescanner-skry-treetracer-adaptive-2026-11-15.json",
-        "docs/reports/carbon-vm-full-12cpu-94gbram-cluster-activation-2026-11-15.json"
-      ],
-      "remaining": "Target-bound artifacts, remaining framework calls, full native replay"
-    },
-    {
-      "id": "R4",
-      "plan_sections": "4.1,6.2",
-      "requirement": "Alle Graphknoten/-kanten, Jetson/PC und Cloud erhalten",
-      "status": "partial_roundtrip_verified",
-      "evidence": [
-        "docs/reports/kuzu-rust-backend-audit-2026-11-13.json",
-        "docs/reports/live-framework-batch-2026-11-13/kuzu-roundtrip-formats.json"
-      ],
-      "remaining": "Cross-store identity/provenance/schema and missing edge types; PyG dependency"
-    },
-    {
-      "id": "R5",
-      "plan_sections": "4.2,6.2",
-      "requirement": "Persistenter kognitiver Gedächtnisring und Ersatzrollen",
-      "status": "recovery_interface_tested",
-      "evidence": [
-        "tests/test_edge_recovery.py",
-        "docs/reports/jetson-recovery-inventory-2026-11-13.json"
-      ],
-      "remaining": "Integrate actual execution feedback with legacy writer handoff"
-    },
-    {
-      "id": "R6",
-      "plan_sections": "4.3,5.5",
-      "requirement": "Domänenwissen und tatsächliche gefüllte Cloudtabellen",
-      "status": "metadata_binding_verified",
-      "evidence": [
-        "docs/reports/graph-continuity-audit-2026-11-13.json",
-        "config/gcp-targets.json"
-      ],
-      "remaining": "All actual consumers use dataset bindings; content parity and graph query checks"
-    },
-    {
-      "id": "R7",
-      "plan_sections": "5.6,6.4",
-      "requirement": "Frameworkevent bis Gate/Speicher ohne Scheinerfolg",
-      "status": "integration_gap_identified",
-      "evidence": [
-        "docs/reports/historical-controller-framework-map-2026-11-13.json"
-      ],
-      "remaining": "Restore selected-arm dispatcher and actual result propagation"
-    },
-    {
-      "id": "R8",
-      "plan_sections": "5,6.5",
-      "requirement": "CI, reale Telemetrie, dauerhafte Laufartefakte",
-      "status": "partial_verified",
-      "evidence": [
-        "docs/reports/live-framework-batch-2026-11-13/README.md",
-        "docs/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json",
-        "docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json"
-      ],
-      "remaining": "Cross-node Prometheus alerting & GitHub Actions sync for v11.7 commit"
-    },
-    {
-      "id": "R9",
-      "plan_sections": "1.3,6.1",
-      "requirement": "Ein main, parallele begrenzte Aufgaben und gemeinsame KI-Übergabe",
-      "status": "in_use",
-      "evidence": [
-        "docs/coordination.json",
-        "docs/00-EDITOR-HANDOFF.md"
-      ],
-      "remaining": "Synchronize remaining platforms/retrieval projections with exact revision"
-    },
-    {
-      "id": "R10",
-      "plan_sections": "6.7",
-      "requirement": "Keine externe Fork-/Shim-Pflicht für Movy",
-      "status": "native_path_exercised",
-      "evidence": [
-        "docs/reports/proton-movy-autonomous-2026-11-13/retry.log"
-      ],
-      "remaining": "Match patched Movy source/binary capability per subcommand"
-    }
-  ],
-  "completion": "not_complete",
-  "rule": "Do not repeat completed discovery without a changed source/input or unresolved evidence gap.",
-  "latest_reports_2026_11_15": [
-    "docs/reports/movy-vs-belobog-crashes-and-35-rust-manifests-audit-2026-11-15.json",
-    "docs/reports/master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15.json",
-    "docs/reports/argon-lead-ast-treetracer-movescanner-skry-intelligence-2026-11-15.json",
-    "docs/reports/all-8-frameworks-multi-protocol-execution-and-treetracer-pocs-2026-11-15.json",
-    "docs/reports/soll-ist-nachweis-audit-matrix-2026-11-15.json",
-    "docs/reports/movy-capability-chain-and-framework-routing-audit-2026-11-15.json",
-    "docs/reports/storage-jetson-vm-buckets-historical-forensics-2026-11-15.json",
-    "docs/reports/vm-full-storage-bq-and-crate-execution-2026-11-15.json",
-    "docs/reports/live-diagnostics-cpu-ram-processes-graphs-2026-11-15.json",
-    "docs/reports/phase6-vm-8framework-closed-loop-2026-11-15.json",
-    "docs/reports/phase7-8-storage-ring-tvf-openclaw-2026-11-15.json",
-    "docs/reports/web-github-mcp-movy-belobog-pyth-audit-2026-11-15.json",
-    "docs/reports/downloads-and-00-docs-deep-extraction-2026-11-15.json",
-    "docs/reports/audit-docs-06-to-15-deep-gaps-2026-11-15.json",
-    "docs/reports/audit-real-pocs-validation-pipeline-2026-11-15.json",
-    "docs/reports/audit-data-map-sui-audit-and-jetson-2026-11-15.json",
-    "docs/reports/downloads-desktop-postnov10-and-codex-diff-2026-11-15.json",
-    "docs/reports/live-vm-kuzu-neo4j-movy-forensics-2026-11-15.json",
-    "docs/reports/cloud-spanner-devops-observability-debug-2026-11-15.json",
-    "docs/reports/audit-fatma-backup-and-shadow-scp-ro-2026-11-15.json",
-    "docs/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json",
-    "docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json",
-    "docs/reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json",
-    "docs/reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json",
-    "docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json"
-  ]
+    "schema_version":  1,
+    "date":  "2026-11-19",
+    "implementation_plan":  "implementation_plan.md",
+    "plan_sha256":  "766e2bc92ed60018d67ba3d90b778ac83eb2135c1f98e0587a925e3400b31a58",
+    "architecture":  "docs/00-MASTER-ARCHITECTURE-PLAN.md sections 37-48.13",
+    "requirements":  [
+                         {
+                             "id":  "R1",
+                             "plan_sections":  "1,6.1",
+                             "requirement":  "Fatma letzter Runtimezustand; Git/Vault ergänzen",
+                             "status":  "source_verified_delta_open",
+                             "evidence":  [
+                                              "docs/reports/source-target-runtime-delta-2026-11-13.json"
+                                          ],
+                             "remaining":  "W1 final consistent SQLite/WAL delta; preserve source"
+                         },
+                         {
+                             "id":  "R2",
+                             "plan_sections":  "2,6.3",
+                             "requirement":  "Exakte Mathematik, UCB/FSM, Missions-/Deskriptortypen",
+                             "status":  "partially_implemented",
+                             "evidence":  [
+                                              "rust_controller/tests/math_recovery.rs"
+                                          ],
+                             "remaining":  "Full signed U256, true4D archive and measured reward caller integration"
+                         },
+                         {
+                             "id":  "R3",
+                             "plan_sections":  "3,4.4",
+                             "requirement":  "Movy autonom und alle Frameworks; sieben Artefaktarten",
+                             "status":  "partial_native_execution",
+                             "evidence":  [
+                                              "docs/reports/live-framework-batch-2026-11-13/summary.json",
+                                              "docs/reports/target-framework-entrypoints-2026-11-13.json",
+                                              "docs/reports/carbon-vm-movescanner-skry-treetracer-adaptive-2026-11-15.json",
+                                              "docs/reports/carbon-vm-full-12cpu-94gbram-cluster-activation-2026-11-15.json"
+                                          ],
+                             "remaining":  "Target-bound artifacts, remaining framework calls, full native replay"
+                         },
+                         {
+                             "id":  "R4",
+                             "plan_sections":  "4.1,6.2",
+                             "requirement":  "Alle Graphknoten/-kanten, Jetson/PC und Cloud erhalten",
+                             "status":  "partial_roundtrip_verified",
+                             "evidence":  [
+                                              "docs/reports/kuzu-rust-backend-audit-2026-11-13.json",
+                                              "docs/reports/live-framework-batch-2026-11-13/kuzu-roundtrip-formats.json"
+                                          ],
+                             "remaining":  "Cross-store identity/provenance/schema and missing edge types; PyG dependency"
+                         },
+                         {
+                             "id":  "R5",
+                             "plan_sections":  "4.2,6.2",
+                             "requirement":  "Persistenter kognitiver Gedächtnisring und Ersatzrollen",
+                             "status":  "recovery_interface_tested",
+                             "evidence":  [
+                                              "tests/test_edge_recovery.py",
+                                              "docs/reports/jetson-recovery-inventory-2026-11-13.json"
+                                          ],
+                             "remaining":  "Integrate actual execution feedback with legacy writer handoff"
+                         },
+                         {
+                             "id":  "R6",
+                             "plan_sections":  "4.3,5.5",
+                             "requirement":  "Domänenwissen und tatsächliche gefüllte Cloudtabellen",
+                             "status":  "metadata_binding_verified",
+                             "evidence":  [
+                                              "docs/reports/graph-continuity-audit-2026-11-13.json",
+                                              "config/gcp-targets.json"
+                                          ],
+                             "remaining":  "All actual consumers use dataset bindings; content parity and graph query checks"
+                         },
+                         {
+                             "id":  "R7",
+                             "plan_sections":  "5.6,6.4",
+                             "requirement":  "Frameworkevent bis Gate/Speicher ohne Scheinerfolg",
+                             "status":  "integration_gap_identified",
+                             "evidence":  [
+                                              "docs/reports/historical-controller-framework-map-2026-11-13.json"
+                                          ],
+                             "remaining":  "Restore selected-arm dispatcher and actual result propagation"
+                         },
+                         {
+                             "id":  "R8",
+                             "plan_sections":  "5,6.5",
+                             "requirement":  "CI, reale Telemetrie, dauerhafte Laufartefakte",
+                             "status":  "partial_verified",
+                             "evidence":  [
+                                              "docs/reports/live-framework-batch-2026-11-13/README.md",
+                                              "docs/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json",
+                                              "docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json"
+                                          ],
+                             "remaining":  "Cross-node Prometheus alerting \u0026 GitHub Actions sync for v11.7 commit"
+                         },
+                         {
+                             "id":  "R9",
+                             "plan_sections":  "1.3,6.1",
+                             "requirement":  "Ein main, parallele begrenzte Aufgaben und gemeinsame KI-Übergabe",
+                             "status":  "in_use",
+                             "evidence":  [
+                                              "docs/coordination.json",
+                                              "docs/00-EDITOR-HANDOFF.md"
+                                          ],
+                             "remaining":  "Synchronize remaining platforms/retrieval projections with exact revision"
+                         },
+                         {
+                             "id":  "R10",
+                             "plan_sections":  "6.7",
+                             "requirement":  "Keine externe Fork-/Shim-Pflicht für Movy",
+                             "status":  "native_path_exercised",
+                             "evidence":  [
+                                              "docs/reports/proton-movy-autonomous-2026-11-13/retry.log"
+                                          ],
+                             "remaining":  "Match patched Movy source/binary capability per subcommand"
+                         }
+                     ],
+    "completion":  "not_complete",
+    "rule":  "Do not repeat completed discovery without a changed source/input or unresolved evidence gap.",
+    "latest_reports_2026_11_15":  [
+                                      "docs/reports/movy-vs-belobog-crashes-and-35-rust-manifests-audit-2026-11-15.json",
+                                      "docs/reports/master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15.json",
+                                      "docs/reports/argon-lead-ast-treetracer-movescanner-skry-intelligence-2026-11-15.json",
+                                      "docs/reports/all-8-frameworks-multi-protocol-execution-and-treetracer-pocs-2026-11-15.json",
+                                      "docs/reports/soll-ist-nachweis-audit-matrix-2026-11-15.json",
+                                      "docs/reports/movy-capability-chain-and-framework-routing-audit-2026-11-15.json",
+                                      "docs/reports/storage-jetson-vm-buckets-historical-forensics-2026-11-15.json",
+                                      "docs/reports/vm-full-storage-bq-and-crate-execution-2026-11-15.json",
+                                      "docs/reports/live-diagnostics-cpu-ram-processes-graphs-2026-11-15.json",
+                                      "docs/reports/phase6-vm-8framework-closed-loop-2026-11-15.json",
+                                      "docs/reports/phase7-8-storage-ring-tvf-openclaw-2026-11-15.json",
+                                      "docs/reports/audit-docs-06-to-15-deep-gaps-2026-11-15.json",
+                                      "docs/reports/audit-real-pocs-validation-pipeline-2026-11-15.json",
+                                      "docs/reports/audit-data-map-sui-audit-and-jetson-2026-11-15.json",
+                                      "docs/reports/downloads-desktop-postnov10-and-codex-diff-2026-11-15.json",
+                                      "docs/reports/live-vm-kuzu-neo4j-movy-forensics-2026-11-15.json",
+                                      "docs/reports/cloud-spanner-devops-observability-debug-2026-11-15.json",
+                                      "docs/reports/audit-fatma-backup-and-shadow-scp-ro-2026-11-15.json",
+                                      "docs/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json",
+                                      "docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json",
+                                      "docs/reports/deduplicated-unfixed-verified-findings-and-poc-harnesses-2026-11-15.json",
+                                      "docs/reports/v11-8-full-closed-loop-episodes-neo4j-prover-skry-ram-and-unfixed-findings-2026-11-15.json",
+                                      "docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json"
+                                  ],
+    "v13_audit_and_wave1_wave2_sync_2026_11_19":  {
+                                                      "date":  "2026-11-19",
+                                                      "commit_chain":  [
+                                                                           "423c6a8",
+                                                                           "461295f",
+                                                                           "c8d6836",
+                                                                           "9cafce4",
+                                                                           "d34bcd9"
+                                                                       ],
+                                                      "commit":  "d34bcd9",
+                                                      "plan_anchor":  "implementation_plan.md#v13-audit-corrections-20261119",
+                                                      "master_anchor":  "docs/00-MASTER-ARCHITECTURE-PLAN.md#v13-cooperative-handoff-contract",
+                                                      "system_contracts_anchor":  "config/system-contracts.json#/architecture_acceptance_contract/v13_cooperative_handoff_and_acceptance_contract",
+                                                      "vm_verified_packages":  [
+                                                                                   "E0_gce_snapshot_restore_disk_zram_ops_agent_9090",
+                                                                                   "A_kuzu_l2_db_1010_w1_w10_hits_62_gate_b_and_live_controller_hints",
+                                                                                   "B_reward_cognee_bandit_sophia_e2_e3_212_plus_35_vm_rust_tests",
+                                                                                   "CD_parallax_grpc_v2_pyth_w10_balanced_smt_movy_17_lib_and_12_workers_live",
+                                                                                   "V_independent_10_scenarios_S1_to_S10_and_live_8_link_cooperative_handoff"
+                                                                               ],
+                                                      "live_vm_binaries":  {
+                                                                               "shadow_rust_controller_sha256":  "d0c14c9879ed95bd67ce6bca2164c6d686be558378ca9e78e7f4b57f27590e53",
+                                                                               "movy_sha256":  "7bf3c827dfac9f30b30a98cdbf92a767b55cba79b3d28241d8307beecad7b62c"
+                                                                           },
+                                                      "core_loop_accepted":  true,
+                                                      "full_loop_accepted":  false,
+                                                      "optional_next_steps_awaiting_user_approval":  [
+                                                                                                         "belobog_runs_81gb_offload_or_cleanup",
+                                                                                                         "scoped_histories_fast_rehydration_and_kuzu_l2_hash_skip",
+                                                                                                         "phase_e1_optional_pc_neo4j_wireguard_offload"
+                                                                                                     ]
+                                                  },
+    "archived_reports_not_present_locally_2026_11_15":  [
+                                                            {
+                                                                "path":  "docs/reports/web-github-mcp-movy-belobog-pyth-audit-2026-11-15.json",
+                                                                "status":  "archived_not_present_in_local_checkout"
+                                                            },
+                                                            {
+                                                                "path":  "docs/reports/downloads-and-00-docs-deep-extraction-2026-11-15.json",
+                                                                "status":  "archived_not_present_in_local_checkout"
+                                                            }
+                                                        ]
 }

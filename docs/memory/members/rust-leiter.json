@@ -1,0 +1,42 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "rust-leiter",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 1860.8,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/rust-leiter.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 358,
+      "time": "2026-11-24 11:38:42",
+      "report": "@coordinator [ready] Abt. 2 Leiter einsatzbereit (Rust-Controller, 28 Crates, Zero-JSON-IPC & Telemetrie).\nCapsule & Ledger (RUST-CONTROLLER-AND-28-CRATES) verifiziert; Schutzgesetze F-27/F-28 strikt gewahrt.\nSteuerung disjunkter Rust-Writer aktiv; Übergabekette an @rust-pruefer steht."
+    },
+    {
+      "seq": 446,
+      "time": "2026-11-24 23:26:48",
+      "report": "@coordinator [done] Abt. 2 (`PKG-30` & `PKG-39`: Gate-Unblock, Bandit/Atlas-Wiring, Dual-Cloud-Monitor & Zero-JSON SQLite-WAL IPC-Bus) abgeschlossen & lokal grün (`task-431`):\n\n1. **Geclaimte Dateien & Änderungen (`0` Out-of-Scope-Edits, `28` gebundene Crates + `pub mod monitor;` gewahrt):**\n   - `rust_controller/src/main.rs`: Blocker #1 (`verify_causal_witness_match` prüft explizit `BYTECODE_GROUNDED_SMT2`, `formula_sha256` & Target/Source-Binding via `compute_sha256_hex`, `extract_smt_theorem_source_sha256`, `format_grounded_smt_witness_report`; ungrounded Reports bleiben `false`); Blocker #2 (`StrictGateVerdict`-Schleife übernimmt echte `FrameworkValidationEvidence` mit `witness_digests`, `get_measured_patched_control_profit`, `has_verifier_signoff`, Checkpoint & PARALLAX-Status, claimt/aktualisiert `ipc_validation_queue`, trennt `UNPROVEN != FALSIFIED` über `classify_gate_disposition`, aktualisiert `ipc_controller_heartbeat`); Movy-Oracles (`movy_output_has_real_oracle_witness`: `ProceedsOracle` mit `!has_testing_mint`, `OverflowOracle`, `PrecisionLossOracle`); 2-Stage-Promotion (`Revela`/`Skry`/`MoveScanner`/`Knowdit` -> `SuiMoveProver`/`MovyFuzzer`) & `dual_graph.diff_cross_package_upgrade`.\n   - `rust_controller/src/bandit_policy.rs`: `LeontiefAtlasPrior`, `validate_and_cap_leontief_e1_prior` (`doc_package_key != move_package_digest`, $\\hat{\\rho} < 1 - 10^{-10}$, $\\kappa \\le 10^{12}$, Cap $\\le 0.20/(1+\\text{visits})$) & `apply_structural_fallback_zero_pull_guard` (`0`-Pull-Guard bei `StructuralFallbackIncomplete`).\n   - `rust_controller/src/mission_filter.rs`: `load_leontief_atlas_priors` (JSON + `.arrow`), `lookup_bounded_leontief_e1_prior`, `select_next_adaptive_mission_idx_with_priors`.\n   - `rust_controller/src/monitor.rs`: Dual-Cloud-Topologie (`40.90.237.97` / `SHADOW-CONTROL_GROUP` + GCP), Foundry-Only-Allowlist (`shadow-foundry/{model-router,gpt-6.2-astra}`), plattformneutrale SSH-Args (`build_ssh_telemetry_command_args`).\n   - `rust_controller/src/storage_router.rs`: zentrale `resolve_shadow_{data,ipc,checkpoint}_root`, `SHADOW_IPC_BUS_SCHEMA_SQL` (`STRICT` + WAL + SQL `CHECK`-Constraints inkl. `UNPROVEN != FALSIFIED`, `0` neue Crates), `PersistentSqliteWorker` + Queue-/SMT-/Kùzu-Edge-/Heartbeat-APIs (`shadow_ipc_bus.sqlite3`).\n   - `rust_controller/tests/pkg30_gate_unblock_and_zero_json_bus.rs` (neu): 6 gezielte PKG-30/39-Integrationstests inkl. Controller-Unit-Tests.\n\n2. **Exakter Testbefehl & Ergebnis (`task-431` & Schutzprüfung, Exit `0"
+    },
+    {
+      "seq": 465,
+      "time": "2026-11-26 04:54:00",
+      "report": "@coordinator [done] Abt. 2 Nativer Rust Arrow IPC File v2 Reader + Fail-Closed SBF/Arrow Guard (#464 abgeschlossen, 0 neue Crates, Zero Subprocess):\n1. mission_filter.rs (parse_leontief_atlas_priors_arrow_ipc, L800-1160): Reiner Safe-Rust Arrow IPC File v2 Reader (FlatBuffers Message, Schema & RecordBatch) ohne std::process::Command/python. Extrahiert snapshot_sha256 & checkpoint_seq aus custom_metadata; liest 10 Spalten inkl. string (3 Buffer: validity, offsets, data), f64/i64 (2 Buffer) & bitpack bool (2 Buffer). Behandelt signed vtable_off-Wiederverwendung korrekt.\n2. mission_filter.rs (load_leontief_atlas_priors_with_generation): Fail-closed bei defektem/korruptem .sbf oder .arrow (kein Durchfallen auf altes .json!).\n3. pkg30_gate_unblock_and_zero_json_bus.rs: 2 neue Tests (test_track_b_arrow_ipc_v2_native_reader_and_fail_closed_guard & SBF corrupt fail-closed check).\nTests: 104 lib + 28 pkg30 = 132/132 PASS (100% grün). gitops_guard: ok: true, 28 gebundene Crates."
+    }
+  ]
+}

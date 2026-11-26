@@ -22,6 +22,42 @@ from typing import Any
 from .memory_graph import CogneePropertyGraph, ExtractedModuleGraph, SophiaEpisodicMemory
 
 
+def build_defensive_invariant_verification_suite(invariant_specs):
+    """Compile {kind, invariant_id?} records; never interpolate user text into SMT.
+
+    SAT means a violation in this unsigned arithmetic model, not in deployed code.
+    Overflow protection is checked on unrestricted addition; monotonicity assumes
+    room for the increment. Conservation models a transfer with both bounds checked.
+    """
+    room = '(bvule d (bvnot y))'  # d <= UINT_MAX - y
+    properties = {
+        'overflow_protection': ('', '(bvuge (bvadd y d) y)'),
+        'monotonicity': (room, '(bvule y (bvadd y d))'),
+        'conservation': (f'(and (bvule d x) {room})',
+                         '(= (bvadd (bvsub x d) (bvadd y d)) (bvadd x y))'),
+    }
+    rows = {}
+    for spec in invariant_specs:
+        if not isinstance(spec, dict) or set(spec) - {'kind', 'invariant_id'}:
+            raise ValueError('expected only kind and optional invariant_id')
+        kind = spec.get('kind')
+        if not isinstance(kind, str) or kind not in properties:
+            raise ValueError('unknown defensive invariant kind')
+        ident = spec.get('invariant_id', kind)
+        if not isinstance(ident, str) or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_.-]{0,63}', ident):
+            raise ValueError('invalid invariant_id')
+        if ident in rows:
+            raise ValueError('duplicate invariant_id')
+        guard, claim = properties[kind]
+        lines = ['(set-logic QF_BV)', *(f'(declare-fun {v} () (_ BitVec 256))' for v in 'xyd')]
+        if guard:
+            lines.append(f'(assert {guard})')
+        smt = '\n'.join([*lines, f'(assert (not {claim}))', '(check-sat)', ''])
+        rows[ident] = dict(kind=kind, invariant_id=ident, smt2=smt,
+                           sha256=hashlib.sha256(smt.encode('ascii')).hexdigest())
+    return [rows[key] for key in sorted(rows)]
+
+
 @dataclass(frozen=True)
 class MultiProtocolPath:
     """Belobog PTB state-transition composition candidate across functions/modules."""
@@ -613,3 +649,1766 @@ class BelobogMoveCombinatoricsEngine:
             },
             "needs_human_triage": True,
         }
+
+    def synthesize_adaptive_non_triplet_missions(
+        self,
+        targets: Any = None,
+        kuzu_l2_hints: Any = None,
+        cpg_taint_flows: Any = None,
+        domain_patterns: Any = None,
+        knowledge_map: Any = None,
+        *,
+        include_canonical_pools: bool = True,
+        include_bv256: bool = False,
+    ) -> dict[str, Any]:
+        """Instance wrapper delegating to adaptive non-triplet mission synthesis."""
+        return synthesize_adaptive_non_triplet_missions(
+            targets=targets,
+            kuzu_l2_hints=kuzu_l2_hints,
+            cpg_taint_flows=cpg_taint_flows,
+            domain_patterns=domain_patterns,
+            knowledge_map=knowledge_map,
+            include_canonical_pools=include_canonical_pools,
+            include_bv256=include_bv256,
+        )
+
+
+CANONICAL_ACTIVE_POOL_TARGETS: tuple[str, ...] = (
+    "cetus_clmm",
+    "navi_prime",
+    "suilend",
+    "scallop_protocol",
+    "x_oracle",
+    "deepbook",
+    "turbos_bucket_aftermath",
+    "w9_clmm_hydrated",
+    "w10_orderbook_hydrated",
+)
+
+
+CANONICAL_POOL_PROFILES: dict[str, dict[str, Any]] = {
+    "cetus_clmm": {
+        "protocol": "Cetus_CLMM",
+        "package_id": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+        "primary_module": "pool",
+        "primary_function": "flash_swap",
+        "modules": ["pool", "clmm_math", "position", "tick_math"],
+        "entry_functions": [
+            "pool::flash_swap",
+            "pool::repay_flash_swap",
+            "clmm_math::checked_shlw",
+            "clmm_math::get_amount_by_liquidity",
+            "pool::add_liquidity",
+            "pool::remove_liquidity",
+            "pool::collect_fee",
+        ],
+        "magic_numbers": ["18446744073709551616", "64", "192", "256", "10000"],
+        "default_kuzu_hints": [
+            "W1_UNCHECKED_SHARED_OBJECT:Pool",
+            "W3_ROUNDING_FARM:Pool",
+            "kuzu_rel:writes_shared",
+            "fn_hint:pool::flash_swap",
+            "fn_hint:clmm_math::checked_shlw",
+            "magic:18446744073709551616",
+            "magic:192",
+        ],
+        "hot_potato_struct": {
+            "name": "FlashSwapReceipt",
+            "abilities": [],
+            "fields": {"pool_id": "ID", "a2b": "bool", "pay_amount": "u64"},
+            "module_name": "pool",
+        },
+        "shared_struct": {
+            "name": "Pool",
+            "abilities": ["key", "store"],
+            "fields": {"id": "UID", "reserve_a": "u64", "reserve_b": "u64", "liquidity": "u128", "version": "u64"},
+            "module_name": "pool",
+        },
+        "invariants": [
+            {
+                "invariant_id": "INV-CETUS-RESERVE-CONSERVATION-001",
+                "category": "reserve_share_conservation",
+                "title": "Cetus CLMM Flash-Swap Reserve & Liquidity Share Conservation",
+                "target_module": "pool",
+                "target_function": "flash_swap",
+                "partner_function": "repay_flash_swap",
+                "defect_classes": ["A1", "B1"],
+                "kuzu_relations": ["writes_shared"],
+                "formula": "post_balance >= pre_balance + fee_charged",
+                "smt_kind": "reserve_conservation",
+                "scale_factor": 18446744073709551616,
+                "fee_bps": 25,
+                "rationale": "Flash-swap outflow and repayment must preserve Q64.64 sqrt_price and reserve_a/reserve_b invariant.",
+            },
+            {
+                "invariant_id": "INV-CETUS-SHLW-ROUNDING-002",
+                "category": "rounding_precision_asymmetry",
+                "title": "Cetus CLMM checked_shlw Q64.64 Bit-Shift & Directional Rounding Guard",
+                "target_module": "clmm_math",
+                "target_function": "checked_shlw",
+                "partner_function": "get_amount_by_liquidity",
+                "defect_classes": ["A1", "A4"],
+                "kuzu_relations": ["writes_shared"],
+                "formula": "(val << shift) >> shift == val && round_up_delta >= round_down_delta",
+                "smt_kind": "shift_rounding_asymmetry",
+                "scale_factor": 18446744073709551616,
+                "fee_bps": 1,
+                "rationale": "Bitwise left shift in Q64.64 liquidity delta math must abort on MSB overflow and never truncate upward obligations.",
+            },
+            {
+                "invariant_id": "INV-CETUS-HOT-POTATO-003",
+                "category": "hot_potato_flash_repayment",
+                "title": "Cetus FlashSwapReceipt Pool-ID Binding & Same-PTB Linear Settlement",
+                "target_module": "pool",
+                "target_function": "repay_flash_swap",
+                "partner_function": "flash_swap",
+                "defect_classes": ["D1", "F1"],
+                "kuzu_relations": ["writes_shared", "pinned_to"],
+                "formula": "receipt.pool_id == object::id(pool) && post_balance >= pre_balance + pay_amount",
+                "smt_kind": "hot_potato_repayment",
+                "scale_factor": 1000000,
+                "fee_bps": 30,
+                "rationale": "FlashSwapReceipt lacks drop/store and must verify originating pool_id before burning receipt.",
+            },
+        ],
+    },
+    "navi_prime": {
+        "protocol": "NAVI_Prime",
+        "package_id": "0x5c4794e68b4c9c3d8277576e93b37a6f8679f53d6c888205b6d85a982f1b43c1",
+        "primary_module": "lending",
+        "primary_function": "liquidation_call",
+        "modules": ["lending", "storage", "logic", "oracle", "flash_loan"],
+        "entry_functions": [
+            "lending::liquidation_call",
+            "lending::borrow",
+            "lending::deposit",
+            "lending::withdraw",
+            "flash_loan::flash_loan",
+            "flash_loan::flash_repay",
+            "logic::execute_liquidate",
+        ],
+        "magic_numbers": ["1000000000000000000000000000", "10000", "60000", "3500"],
+        "default_kuzu_hints": [
+            "W2_VERSION_SKEW:Storage",
+            "W4_LAG_WINDOW_BREAKER:navi_oracle_feed",
+            "W3_ROUNDING_FARM:Storage",
+            "kuzu_rel:reads_feed",
+            "kuzu_rel:writes_shared",
+            "kuzu_rel:upgraded_from",
+            "fn_hint:lending::liquidation_call",
+            "fn_hint:flash_loan::flash_loan",
+            "magic:1000000000000000000000000000",
+        ],
+        "hot_potato_struct": {
+            "name": "FlashLoanReceipt",
+            "abilities": [],
+            "fields": {"pool_id": "ID", "asset": "u8", "amount": "u64", "fee": "u64"},
+            "module_name": "flash_loan",
+        },
+        "shared_struct": {
+            "name": "Storage",
+            "abilities": ["key", "store"],
+            "fields": {"id": "UID", "version": "u64", "total_supply": "u128", "total_borrow": "u128"},
+            "module_name": "storage",
+        },
+        "invariants": [
+            {
+                "invariant_id": "INV-NAVI-LIQUIDATION-THRESHOLD-001",
+                "category": "liquidation_threshold_bypass",
+                "title": "NAVI Prime Health-Factor & Liquidation Bonus Solvency Bound",
+                "target_module": "lending",
+                "target_function": "liquidation_call",
+                "partner_function": "borrow",
+                "defect_classes": ["E1", "F2"],
+                "kuzu_relations": ["reads_feed", "writes_shared"],
+                "formula": "bonus_bps * lltv_bps <= 100000000 && remaining_debt == 0 || remaining_debt >= min_debt_dust",
+                "smt_kind": "liquidation_threshold",
+                "scale_factor": 1000000000000000000000000000,
+                "fee_bps": 500,
+                "rationale": "Partial liquidation must not leave unbacked bad-debt dust or exceed collateral seizure solvency cap.",
+            },
+            {
+                "invariant_id": "INV-NAVI-RAY-ROUNDING-002",
+                "category": "rounding_precision_asymmetry",
+                "title": "NAVI Prime Ray (10^27) Borrow/Supply Index Directional Rounding Conservation",
+                "target_module": "lending",
+                "target_function": "deposit",
+                "partner_function": "withdraw",
+                "defect_classes": ["A2", "B3"],
+                "kuzu_relations": ["writes_shared"],
+                "formula": "post_balance >= pre_balance && supply_shares_minted <= (deposit_amount * RAY) / supply_index",
+                "smt_kind": "shift_rounding_asymmetry",
+                "scale_factor": 1000000000000000000000000000,
+                "fee_bps": 10,
+                "rationale": "Ray index scaling on deposit/withdraw and borrow/repay must round against the caller.",
+            },
+            {
+                "invariant_id": "INV-NAVI-VERSION-SKEW-W2-003",
+                "category": "capability_version_skew_w2",
+                "title": "NAVI Prime Shared Storage V1->V2 Upgrade Version Guard & Cap Provenance",
+                "target_module": "storage",
+                "target_function": "borrow",
+                "partner_function": "liquidation_call",
+                "defect_classes": ["D2", "C1"],
+                "kuzu_relations": ["upgraded_from", "writes_shared", "takes_cap"],
+                "formula": "storage.version == CURRENT_VERSION && post_val == pre_val",
+                "smt_kind": "version_skew_w2",
+                "scale_factor": 1,
+                "fee_bps": 0,
+                "rationale": "Every public/entry function mutating shared Storage must enforce assert_version after package upgrade.",
+            },
+        ],
+    },
+    "suilend": {
+        "protocol": "Suilend",
+        "package_id": "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
+        "primary_module": "lending_market",
+        "primary_function": "liquidate",
+        "modules": ["lending_market", "reserve", "obligation", "decimal", "rate_limiter"],
+        "entry_functions": [
+            "lending_market::liquidate",
+            "lending_market::refresh_reserve_price",
+            "lending_market::deposit_liquidity_and_mint_ctokens",
+            "lending_market::redeem_ctokens_and_withdraw_liquidity",
+            "lending_market::borrow",
+            "reserve::compound_interest",
+        ],
+        "magic_numbers": ["1000000000000000000", "1000", "2000", "60000"],
+        "default_kuzu_hints": [
+            "W4_LAG_WINDOW_BREAKER:pyth_price_feed",
+            "W5_SHARE_INFLATION:LendingMarket",
+            "W3_ROUNDING_FARM:Reserve",
+            "kuzu_rel:reads_feed",
+            "kuzu_rel:writes_shared",
+            "fn_hint:lending_market::liquidate",
+            "fn_hint:lending_market::refresh_reserve_price",
+            "magic:1000000000000000000",
+        ],
+        "hot_potato_struct": {
+            "name": "SuilendFlashReceipt",
+            "abilities": [],
+            "fields": {"market_id": "ID", "reserve_idx": "u64", "repay_amount": "u64"},
+            "module_name": "lending_market",
+        },
+        "shared_struct": {
+            "name": "LendingMarket",
+            "abilities": ["key", "store"],
+            "fields": {"id": "UID", "version": "u64", "ctoken_supply": "u64", "total_liquidity": "u64"},
+            "module_name": "lending_market",
+        },
+        "invariants": [
+            {
+                "invariant_id": "INV-SUILEND-CTOKEN-CONSERVATION-001",
+                "category": "reserve_share_conservation",
+                "title": "Suilend cToken Mint/Redeem Exchange-Rate & Virtual-Offset Share Conservation",
+                "target_module": "lending_market",
+                "target_function": "deposit_liquidity_and_mint_ctokens",
+                "partner_function": "redeem_ctokens_and_withdraw_liquidity",
+                "defect_classes": ["A5", "B1"],
+                "kuzu_relations": ["writes_shared"],
+                "formula": "post_balance >= pre_balance && minted_ctokens * total_assets <= deposit_amount * total_ctokens",
+                "smt_kind": "reserve_conservation",
+                "scale_factor": 1000000000000000000,
+                "fee_bps": 10,
+                "rationale": "cToken minting and redemption must prevent first-depositor donation inflation and preserve reserve backing.",
+            },
+            {
+                "invariant_id": "INV-SUILEND-LIQUIDATION-ORACLE-002",
+                "category": "liquidation_threshold_bypass",
+                "title": "Suilend Obligation Liquidation Close-Factor & Pyth Confidence Bound",
+                "target_module": "lending_market",
+                "target_function": "liquidate",
+                "partner_function": "refresh_reserve_price",
+                "defect_classes": ["E2", "F2"],
+                "kuzu_relations": ["reads_feed", "writes_shared"],
+                "formula": "repay_val <= obligation_debt * close_factor_bps / 10000 && oracle_conf * 10000 <= oracle_price * max_conf_bps",
+                "smt_kind": "liquidation_threshold",
+                "scale_factor": 1000000000000000000,
+                "fee_bps": 500,
+                "rationale": "Liquidation must verify fresh Pyth oracle confidence bounds and cap seized collateral by close factor.",
+            },
+        ],
+    },
+    "scallop_protocol": {
+        "protocol": "Scallop",
+        "package_id": "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+        "primary_module": "borrow",
+        "primary_function": "borrow",
+        "modules": ["mint", "redeem", "borrow", "liquidate", "flash_loan", "version"],
+        "entry_functions": [
+            "borrow::borrow",
+            "mint::mint",
+            "redeem::redeem",
+            "liquidate::liquidate",
+            "flash_loan::borrow_flash_loan",
+            "flash_loan::repay_flash_loan",
+        ],
+        "magic_numbers": ["1000000000", "10000", "1", "2"],
+        "default_kuzu_hints": [
+            "W2_VERSION_SKEW:Market",
+            "W3_ROUNDING_FARM:Market",
+            "W4_LAG_WINDOW_BREAKER:scallop_x_oracle",
+            "kuzu_rel:writes_shared",
+            "kuzu_rel:upgraded_from",
+            "kuzu_rel:reads_feed",
+            "fn_hint:borrow::borrow",
+            "fn_hint:flash_loan::borrow_flash_loan",
+            "magic:1000000000",
+        ],
+        "hot_potato_struct": {
+            "name": "FlashLoan",
+            "abilities": [],
+            "fields": {"pool_id": "ID", "loan_amount": "u64", "fee": "u64"},
+            "module_name": "flash_loan",
+        },
+        "shared_struct": {
+            "name": "Market",
+            "abilities": ["key", "store"],
+            "fields": {"id": "UID", "version": "u64", "reserve_cash": "u64", "debt_total": "u64"},
+            "module_name": "borrow",
+        },
+        "invariants": [
+            {
+                "invariant_id": "INV-SCALLOP-SCOIN-CONSERVATION-001",
+                "category": "reserve_share_conservation",
+                "title": "Scallop sCoin Mint/Redeem Exchange-Rate & FlashLoan Reserve Conservation",
+                "target_module": "flash_loan",
+                "target_function": "borrow_flash_loan",
+                "partner_function": "repay_flash_loan",
+                "defect_classes": ["B1", "D1"],
+                "kuzu_relations": ["writes_shared"],
+                "formula": "post_balance >= pre_balance + fee_charged && receipt.pool_id == object::id(market)",
+                "smt_kind": "hot_potato_repayment",
+                "scale_factor": 1000000000,
+                "fee_bps": 9,
+                "rationale": "Scallop FlashLoan hot potato must return full principal plus fee to the originating Market object.",
+            },
+            {
+                "invariant_id": "INV-SCALLOP-VERSION-SKEW-W2-002",
+                "category": "capability_version_skew_w2",
+                "title": "Scallop Shared Version & Market V1->V2 Upgrade Guard Enforcement",
+                "target_module": "borrow",
+                "target_function": "borrow",
+                "partner_function": "liquidate",
+                "defect_classes": ["D2", "D5"],
+                "kuzu_relations": ["upgraded_from", "writes_shared", "guards"],
+                "formula": "version_obj.version == CURRENT_VERSION && post_val == pre_val",
+                "smt_kind": "version_skew_w2",
+                "scale_factor": 1,
+                "fee_bps": 0,
+                "rationale": "Legacy package entrypoints must abort when Shared Version object has been migrated to v2.",
+            },
+        ],
+    },
+    "x_oracle": {
+        "protocol": "x_oracle",
+        "package_id": "0xca441b44943c16be0e6e23c5a955bb971537ea3289ae8016fb33fffe1fd210f4",
+        "primary_module": "x_oracle",
+        "primary_function": "confirm_price_update_request",
+        "modules": ["x_oracle", "price_feed", "pyth_rule", "switchboard_rule"],
+        "entry_functions": [
+            "x_oracle::init_price_update_request",
+            "x_oracle::set_primary_price",
+            "x_oracle::set_secondary_price",
+            "x_oracle::confirm_price_update_request",
+            "pyth_rule::set_price_as_primary",
+            "switchboard_rule::set_price_as_secondary",
+        ],
+        "magic_numbers": ["60000", "120000", "180000", "10000", "100000000"],
+        "default_kuzu_hints": [
+            "W4_LAG_WINDOW_BREAKER:x_oracle_feed",
+            "W6_CAPABILITY_LEAK:XOraclePolicyCap",
+            "kuzu_rel:reads_feed",
+            "kuzu_rel:writes_shared",
+            "kuzu_rel:takes_cap",
+            "fn_hint:x_oracle::confirm_price_update_request",
+            "fn_hint:pyth_rule::set_price_as_primary",
+            "magic:60000",
+        ],
+        "hot_potato_struct": {
+            "name": "XOraclePriceUpdateRequest",
+            "abilities": [],
+            "fields": {"oracle_id": "ID", "primary_price": "u64", "timestamp_ms": "u64"},
+            "module_name": "x_oracle",
+        },
+        "shared_struct": {
+            "name": "XOracle",
+            "abilities": ["key", "store"],
+            "fields": {"id": "UID", "primary_price": "u64", "secondary_price": "u64", "last_updated_ms": "u64"},
+            "module_name": "x_oracle",
+        },
+        "invariants": [
+            {
+                "invariant_id": "INV-XORACLE-STALENESS-CONFIDENCE-001",
+                "category": "oracle_staleness_confidence_drift",
+                "title": "X-Oracle Primary Pyth / Secondary Switchboard Staleness & Confidence Drift Guard",
+                "target_module": "x_oracle",
+                "target_function": "confirm_price_update_request",
+                "partner_function": "set_primary_price",
+                "defect_classes": ["E1", "E2"],
+                "kuzu_relations": ["reads_feed", "writes_shared"],
+                "formula": "(clock_ms - publish_time_ms) <= max_staleness_ms && (confidence * 10000) <= (price * max_conf_bps)",
+                "smt_kind": "oracle_staleness_confidence",
+                "scale_factor": 100000000,
+                "fee_bps": 100,
+                "rationale": "X-Oracle price commit must reject stale feeds and wide confidence intervals relative to Clock (0x6).",
+            },
+            {
+                "invariant_id": "INV-XORACLE-SCALING-ORDER-002",
+                "category": "rounding_precision_asymmetry",
+                "title": "X-Oracle Decimal Normalization Multiply-Before-Divide Precision Invariant",
+                "target_module": "pyth_rule",
+                "target_function": "set_price_as_primary",
+                "partner_function": "confirm_price_update_request",
+                "defect_classes": ["A2", "A3"],
+                "kuzu_relations": ["reads_feed"],
+                "formula": "post_val == (raw_price * target_scale) / source_scale",
+                "smt_kind": "shift_rounding_asymmetry",
+                "scale_factor": 100000000,
+                "fee_bps": 1,
+                "rationale": "Oracle price exponent normalization must multiply by target scale prior to dividing by source decimals.",
+            },
+        ],
+    },
+    "deepbook": {
+        "protocol": "DeepBook_v3",
+        "package_id": "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+        "primary_module": "pool",
+        "primary_function": "borrow_flashloan_base",
+        "modules": ["pool", "balance_manager", "clob_v2", "custodian", "margin_liquidation"],
+        "entry_functions": [
+            "pool::borrow_flashloan_base",
+            "pool::return_flashloan_base",
+            "pool::borrow_flashloan_quote",
+            "pool::return_flashloan_quote",
+            "pool::place_limit_order",
+            "pool::swap_exact_base_for_quote",
+            "margin_liquidation::liquidate_margin_position",
+        ],
+        "magic_numbers": ["1000000000", "1000000", "10000", "100"],
+        "default_kuzu_hints": [
+            "W1_UNCHECKED_SHARED_OBJECT:Pool",
+            "W3_ROUNDING_FARM:Pool",
+            "W6_CAPABILITY_LEAK:TradeCap",
+            "kuzu_rel:writes_shared",
+            "kuzu_rel:takes_cap",
+            "fn_hint:pool::borrow_flashloan_base",
+            "fn_hint:pool::return_flashloan_base",
+            "magic:1000000000",
+        ],
+        "hot_potato_struct": {
+            "name": "FlashLoan",
+            "abilities": [],
+            "fields": {"pool_id": "ID", "borrow_quantity": "u64", "fee": "u64"},
+            "module_name": "pool",
+        },
+        "shared_struct": {
+            "name": "Pool",
+            "abilities": ["key", "store"],
+            "fields": {"id": "UID", "base_custodian": "u64", "quote_custodian": "u64", "lot_size": "u64", "tick_size": "u64"},
+            "module_name": "pool",
+        },
+        "invariants": [
+            {
+                "invariant_id": "INV-DEEPBOOK-FLASH-HOT-POTATO-001",
+                "category": "hot_potato_flash_repayment",
+                "title": "DeepBook v3 Base/Quote FlashLoan Pool-ID Binding & Custodian Solvency",
+                "target_module": "pool",
+                "target_function": "borrow_flashloan_base",
+                "partner_function": "return_flashloan_base",
+                "defect_classes": ["D1", "F1"],
+                "kuzu_relations": ["writes_shared"],
+                "formula": "flash_loan.pool_id == object::id(pool) && post_balance >= pre_balance + fee_charged",
+                "smt_kind": "hot_potato_repayment",
+                "scale_factor": 1000000000,
+                "fee_bps": 5,
+                "rationale": "DeepBook FlashLoan hot potato must verify originating pool_id and restore custodian reserve balance.",
+            },
+            {
+                "invariant_id": "INV-DEEPBOOK-LOT-TICK-ROUNDING-002",
+                "category": "rounding_precision_asymmetry",
+                "title": "DeepBook CLOB Lot-Size / Tick-Size Quantization & Fee Rebate Conservation",
+                "target_module": "pool",
+                "target_function": "swap_exact_base_for_quote",
+                "partner_function": "place_limit_order",
+                "defect_classes": ["A4", "B2"],
+                "kuzu_relations": ["writes_shared", "takes_cap"],
+                "formula": "post_balance >= pre_balance + fee_charged && (order_qty % lot_size) == 0",
+                "smt_kind": "reserve_conservation",
+                "scale_factor": 1000000000,
+                "fee_bps": 10,
+                "rationale": "Order matching and maker/taker rebates must conserve total custodian balances without truncation drain.",
+            },
+        ],
+    },
+    "turbos_bucket_aftermath": {
+        "protocol": "Turbos_Bucket_Aftermath",
+        "package_id": "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
+        "primary_module": "buck",
+        "primary_function": "borrow_buck",
+        "modules": ["buck", "turbos_pool", "aftermath_pool", "clearing_house"],
+        "entry_functions": [
+            "buck::borrow_buck",
+            "buck::liquidate_bottle",
+            "buck::flash_loan_buck",
+            "buck::flash_repay_buck",
+            "turbos_pool::swap_a_b",
+            "aftermath_pool::join_pool",
+            "aftermath_pool::exit_pool",
+        ],
+        "magic_numbers": ["1000000000", "11000", "10000", "1000000"],
+        "default_kuzu_hints": [
+            "W3_ROUNDING_FARM:BucketProtocol",
+            "W4_LAG_WINDOW_BREAKER:bucket_oracle",
+            "W5_SHARE_INFLATION:AftermathPool",
+            "kuzu_rel:writes_shared",
+            "kuzu_rel:reads_feed",
+            "fn_hint:buck::borrow_buck",
+            "fn_hint:turbos_pool::swap_a_b",
+            "magic:1000000000",
+        ],
+        "hot_potato_struct": {
+            "name": "BuckFlashReceipt",
+            "abilities": [],
+            "fields": {"pool_id": "ID", "amount": "u64", "fee": "u64"},
+            "module_name": "buck",
+        },
+        "shared_struct": {
+            "name": "BucketProtocol",
+            "abilities": ["key", "store"],
+            "fields": {"id": "UID", "collateral_vault": "u64", "buck_supply": "u64", "min_cr_bps": "u64"},
+            "module_name": "buck",
+        },
+        "invariants": [
+            {
+                "invariant_id": "INV-TBA-CDP-CR-SOLVENCY-001",
+                "category": "liquidation_threshold_bypass",
+                "title": "Turbos/Bucket/Aftermath Multi-Venue CDP Bottle Collateralization & Reserve Conservation",
+                "target_module": "buck",
+                "target_function": "borrow_buck",
+                "partner_function": "liquidate_bottle",
+                "defect_classes": ["A3", "F2"],
+                "kuzu_relations": ["reads_feed", "writes_shared"],
+                "formula": "collateral_value * 10000 >= buck_debt * min_cr_bps && post_balance >= pre_balance + fee_charged",
+                "smt_kind": "liquidation_threshold",
+                "scale_factor": 1000000000,
+                "fee_bps": 50,
+                "rationale": "CDP borrow and multi-asset pool joins must enforce minimum collateral ratio and decimal normalization.",
+            },
+            {
+                "invariant_id": "INV-TBA-ROUTER-FEE-ROUNDING-002",
+                "category": "rounding_precision_asymmetry",
+                "title": "Turbos/Aftermath Multi-Hop Swap Fee Deduction & LP Share Conservation",
+                "target_module": "turbos_pool",
+                "target_function": "swap_a_b",
+                "partner_function": "join_pool",
+                "defect_classes": ["A4", "B2"],
+                "kuzu_relations": ["writes_shared"],
+                "formula": "post_balance >= pre_balance + fee_charged",
+                "smt_kind": "reserve_conservation",
+                "scale_factor": 1000000,
+                "fee_bps": 30,
+                "rationale": "Multi-hop router swaps across Turbos CLMM and Aftermath weighted pools must preserve net fee closure.",
+            },
+        ],
+    },
+    "w9_clmm_hydrated": {
+        "protocol": "W9_CLMM_Hydrated",
+        "package_id": "0x9999c1mm00000000000000000000000000000000000000000000000000000009",
+        "primary_module": "clmm_pool",
+        "primary_function": "mutate_tick_df",
+        "modules": ["clmm_pool", "dynamic_tick", "position_df"],
+        "entry_functions": [
+            "clmm_pool::mutate_tick_df",
+            "clmm_pool::open_position_df",
+            "clmm_pool::swap_hydrated_tick",
+            "clmm_pool::flash_swap_hydrated",
+            "clmm_pool::settle_flash_hydrated",
+        ],
+        "magic_numbers": ["18446744073709551616", "64", "1000"],
+        "default_kuzu_hints": [
+            "W9_DYNAMIC_FIELD_COLLISION:HydratedClmmPool",
+            "W1_UNCHECKED_SHARED_OBJECT:HydratedClmmPool",
+            "W3_ROUNDING_FARM:HydratedClmmPool",
+            "kuzu_rel:writes_shared",
+            "fn_hint:clmm_pool::mutate_tick_df",
+            "fn_hint:clmm_pool::flash_swap_hydrated",
+            "magic:18446744073709551616",
+        ],
+        "hot_potato_struct": {
+            "name": "HydratedFlashReceipt",
+            "abilities": [],
+            "fields": {"pool_id": "ID", "pay_amount": "u64"},
+            "module_name": "clmm_pool",
+        },
+        "shared_struct": {
+            "name": "HydratedClmmPool",
+            "abilities": ["key", "store"],
+            "fields": {"id": "UID", "reserve_a": "u64", "reserve_b": "u64", "tick_df_count": "u64"},
+            "module_name": "clmm_pool",
+        },
+        "invariants": [
+            {
+                "invariant_id": "INV-W9-DF-KEY-ISOLATION-001",
+                "category": "dynamic_field_key_isolation_w9",
+                "title": "W9 Hydrated CLMM Dynamic-Field DomainPrefix & Tick Key Collision Guard",
+                "target_module": "clmm_pool",
+                "target_function": "mutate_tick_df",
+                "partner_function": "open_position_df",
+                "defect_classes": ["D3", "A1"],
+                "kuzu_relations": ["writes_shared"],
+                "formula": "has_domain_prefix == true && post_balance >= pre_balance + fee_charged",
+                "smt_kind": "reserve_conservation",
+                "scale_factor": 18446744073709551616,
+                "fee_bps": 20,
+                "rationale": "Dynamic field tick/position mutations on hydrated CLMM state must isolate domain prefixes against user key collisions (W9).",
+            },
+            {
+                "invariant_id": "INV-W9-FLASH-TICK-CONSERVATION-002",
+                "category": "hot_potato_flash_repayment",
+                "title": "W9 Hydrated CLMM Flash-Swap Receipt & Tick Liquidity Net-Zero Conservation",
+                "target_module": "clmm_pool",
+                "target_function": "flash_swap_hydrated",
+                "partner_function": "settle_flash_hydrated",
+                "defect_classes": ["D1", "A4"],
+                "kuzu_relations": ["writes_shared"],
+                "formula": "receipt.pool_id == object::id(pool) && post_balance >= pre_balance + fee_charged",
+                "smt_kind": "hot_potato_repayment",
+                "scale_factor": 18446744073709551616,
+                "fee_bps": 25,
+                "rationale": "Hydrated CLMM flash swaps must bind receipt pool_id and conserve tick liquidity across dynamic field hops.",
+            },
+        ],
+    },
+    "w10_orderbook_hydrated": {
+        "protocol": "W10_Orderbook_Hydrated",
+        "package_id": "0x10100rderb00k000000000000000000000000000000000000000000000000010",
+        "primary_module": "orderbook",
+        "primary_function": "unwrap_order_receipt",
+        "modules": ["orderbook", "wrapper_custodian", "margin_account"],
+        "entry_functions": [
+            "orderbook::unwrap_order_receipt",
+            "orderbook::wrap_order_receipt",
+            "orderbook::flash_borrow_orderbook",
+            "orderbook::flash_repay_orderbook",
+            "orderbook::settle_matched_orders",
+        ],
+        "magic_numbers": ["1000000000", "10000", "100"],
+        "default_kuzu_hints": [
+            "W10_OBJECT_WRAPPING_UNVERIFIED:obj_w10_orderbook_hydrated",
+            "W1_UNCHECKED_SHARED_OBJECT:HydratedOrderbook",
+            "W8_TYPE_CONFUSION:type_tag_w10_orderbook",
+            "kuzu_rel:wraps_object",
+            "kuzu_rel:writes_shared",
+            "kuzu_rel:pinned_to",
+            "fn_hint:orderbook::unwrap_order_receipt",
+            "fn_hint:orderbook::flash_borrow_orderbook",
+            "magic:1000000000",
+        ],
+        "hot_potato_struct": {
+            "name": "OrderbookFlashReceipt",
+            "abilities": [],
+            "fields": {"pool_id": "ID", "amount": "u64", "fee": "u64"},
+            "module_name": "orderbook",
+        },
+        "shared_struct": {
+            "name": "HydratedOrderbook",
+            "abilities": ["key", "store"],
+            "fields": {"id": "UID", "base_vault": "u64", "quote_vault": "u64", "expected_inner_id": "ID"},
+            "module_name": "orderbook",
+        },
+        "invariants": [
+            {
+                "invariant_id": "INV-W10-WRAPPER-PROVENANCE-001",
+                "category": "object_wrapping_provenance_w10",
+                "title": "W10 Hydrated Orderbook Object Wrapper Inner-ID & Package Provenance Invariant",
+                "target_module": "orderbook",
+                "target_function": "unwrap_order_receipt",
+                "partner_function": "wrap_order_receipt",
+                "defect_classes": ["C4", "D1"],
+                "kuzu_relations": ["wraps_object", "pinned_to", "writes_shared"],
+                "formula": "verifies_inner_object_id == true && post_balance >= pre_balance + fee_charged",
+                "smt_kind": "hot_potato_repayment",
+                "scale_factor": 1000000000,
+                "fee_bps": 10,
+                "rationale": "Unwrapping order receipts in hydrated orderbooks must verify inner object::ID and package type tag (W10).",
+            },
+            {
+                "invariant_id": "INV-W10-ORDERBOOK-SETTLEMENT-002",
+                "category": "reserve_share_conservation",
+                "title": "W10 Hydrated Orderbook Flash-Borrow & Matched-Fill Custodian Conservation",
+                "target_module": "orderbook",
+                "target_function": "flash_borrow_orderbook",
+                "partner_function": "flash_repay_orderbook",
+                "defect_classes": ["B2", "F1"],
+                "kuzu_relations": ["writes_shared"],
+                "formula": "post_balance >= pre_balance + fee_charged",
+                "smt_kind": "reserve_conservation",
+                "scale_factor": 1000000000,
+                "fee_bps": 15,
+                "rationale": "Hydrated orderbook flash borrows and matched fills must preserve base/quote vault balances.",
+            },
+        ],
+    },
+}
+
+# Target-specific *scenario* profiles; package identities are deliberately not guessed.
+# Caller-provided published_at/package_id is retained by _normalize_target_descriptor.
+_ADDITIONAL_POOL_TARGETS: dict[str, tuple[str, str, str, str]] = {
+    "haedal": ("Haedal", "staking_pool", "stake", "unstake"),
+    "kriya": ("Kriya", "pool", "swap", "add_liquidity"),
+    "nemo": ("Nemo", "lending", "borrow", "repay"),
+    "typus": ("Typus", "vault", "deposit", "withdraw"),
+    "wormhole_bridge": ("Wormhole_Bridge", "bridge", "complete_transfer", "verify_vaa"),
+    "pyth_oracle": ("Pyth_Oracle", "price_feed", "get_price", "update_price"),
+    "aftermath": ("Aftermath", "pool", "swap", "join_pool"),
+    "bucket": ("Bucket", "buck", "borrow_buck", "liquidate_bottle"),
+    "turbos": ("Turbos", "pool", "swap_a_b", "add_liquidity"),
+}
+for _target, (_protocol, _module, _entry, _partner) in _ADDITIONAL_POOL_TARGETS.items():
+    CANONICAL_POOL_PROFILES[_target] = {
+        "protocol": _protocol, "primary_module": _module, "primary_function": _entry,
+        "modules": [_module], "entry_functions": [f"{_module}::{_entry}", f"{_module}::{_partner}"],
+        "magic_numbers": [],
+        "default_kuzu_hints": [f"fn_hint:{_module}::{_entry}"],
+        "hot_potato_struct": {"name": "ScenarioReceipt", "abilities": [],
+                              "fields": {"pool_id": "ID"}, "module_name": _module},
+        "shared_struct": {"name": "ScenarioState", "abilities": ["key"],
+                          "fields": {"id": "UID"}, "module_name": _module},
+        "invariants": [{
+            "invariant_id": f"INV-{_target.upper()}-SCENARIO-001", "category": "scenario_conservation",
+            "title": f"{_protocol} synthetic scenario conservation hypothesis",
+            "target_module": _module, "target_function": _entry, "partner_function": _partner,
+            "defect_classes": [], "kuzu_relations": [],
+            "formula": "post_balance >= pre_balance + fee_charged",
+            "smt_kind": "reserve_conservation", "scale_factor": 1000000, "fee_bps": 25,
+            "rationale": "Synthetic hypothesis only; requires target-bound bytecode and verification.",
+        }],
+    }
+
+
+def _normalize_target_descriptor(raw_target: Any) -> dict[str, Any]:
+    """Normalize a target specification (string, dict, or MovePackageInfo) into a canonical descriptor."""
+    if isinstance(raw_target, str):
+        t_name = raw_target.strip()
+        base_profile = CANONICAL_POOL_PROFILES.get(t_name, {})
+        return {
+            "target_name": t_name,
+            "protocol": base_profile.get("protocol", t_name),
+            "package_id": base_profile.get("package_id", f"0x{hashlib.sha256(t_name.encode()).hexdigest()[:16]}"),
+            "primary_module": base_profile.get("primary_module", t_name),
+            "primary_function": base_profile.get("primary_function", "execute"),
+            "upgraded_from": None,
+            "version": 1,
+            "custom_functions": [],
+        }
+    if isinstance(raw_target, dict):
+        t_name = str(raw_target.get("target_name") or raw_target.get("name") or raw_target.get("target") or "pool").strip()
+        base_profile = CANONICAL_POOL_PROFILES.get(t_name, {})
+        return {
+            "target_name": t_name,
+            "protocol": str(raw_target.get("protocol") or base_profile.get("protocol") or t_name),
+            "package_id": str(raw_target.get("package_id") or raw_target.get("published_at") or base_profile.get("package_id") or f"0x{hashlib.sha256(t_name.encode()).hexdigest()[:16]}"),
+            "primary_module": str(raw_target.get("primary_module") or raw_target.get("target_module") or base_profile.get("primary_module") or t_name),
+            "primary_function": str(raw_target.get("primary_function") or raw_target.get("target_function") or base_profile.get("primary_function") or "execute"),
+            "upgraded_from": raw_target.get("upgraded_from"),
+            "version": int(raw_target.get("version") or 1),
+            "custom_functions": list(raw_target.get("functions") or raw_target.get("entry_functions") or []),
+        }
+    # MovePackageInfo or custom object
+    t_name = str(getattr(raw_target, "name", None) or "custom_pkg").strip()
+    base_profile = CANONICAL_POOL_PROFILES.get(t_name, {})
+    modules_dict = getattr(raw_target, "modules", {}) or {}
+    custom_fns: list[dict[str, Any]] = []
+    primary_mod = base_profile.get("primary_module", t_name)
+    primary_fn = base_profile.get("primary_function", "execute")
+    for mod_name, fn_list in modules_dict.items():
+        primary_mod = primary_mod if t_name in CANONICAL_POOL_PROFILES else mod_name
+        for fn in fn_list or []:
+            fn_name = getattr(fn, "name", "fn")
+            if t_name not in CANONICAL_POOL_PROFILES and primary_fn == "execute":
+                primary_fn = fn_name
+            custom_fns.append({
+                "id": getattr(fn, "id", f"{t_name}::{mod_name}::{fn_name}"),
+                "module": mod_name,
+                "name": fn_name,
+                "rounding_dir": getattr(fn, "rounding_dir", "trunc"),
+                "scale_factor": int(getattr(fn, "scale_factor", 0) or 0),
+                "mints_shares": bool(getattr(fn, "mints_shares", False)),
+                "writes_shared": list(getattr(fn, "writes_shared", []) or []),
+                "reads_feed": list(getattr(fn, "reads_feed", []) or []),
+                "takes_cap": list(getattr(fn, "takes_cap", []) or []),
+                "guards_version": list(getattr(fn, "guards_version", []) or []),
+            })
+    return {
+        "target_name": t_name,
+        "protocol": base_profile.get("protocol", t_name),
+        "package_id": str(getattr(raw_target, "published_at", None) or base_profile.get("package_id") or f"0x{hashlib.sha256(t_name.encode()).hexdigest()[:16]}"),
+        "primary_module": primary_mod,
+        "primary_function": primary_fn,
+        "upgraded_from": getattr(raw_target, "upgraded_from", None),
+        "version": int(getattr(raw_target, "version", 1) or 1),
+        "custom_functions": custom_fns,
+    }
+
+
+def sanitize_target_filename(target_name: str) -> str:
+    """Safe single-component output stem; never interpret Move `::` as a path/drive."""
+    clean = re.sub(r"[^A-Za-z0-9_-]+", "_", target_name.replace("::", "_"))
+    return clean.strip("._-") or "target"
+
+
+def synthesize_bytecode_grounded_smt2(
+    invariant_spec: dict[str, Any], target_name: str, *, logic: str = "QF_NIA"
+) -> str:
+    """Synthesize a non-tautological hypothesis SMT-LIB2 template (`;; [SYNTHETIC_HYPOTHESIS_TEMPLATE]`).
+
+    F-46: Synthetic templates MUST NOT carry `;; [BYTECODE_GROUNDED_SMT2]` or enter `grounded_smt_queue/`,
+    so the dual-solver queue remains 100% genuine bytecode-grounded theorems.
+    """
+    if logic not in ("QF_NIA", "QF_BV256"):
+        raise ValueError(f"Unsupported SMT logic: {logic}")
+    if logic == "QF_BV256":
+        # Explicit 256-bit overflow hypothesis, not bytecode-grounded evidence.
+        return "\n".join([
+            ";; [SYNTHETIC_HYPOTHESIS_TEMPLATE]", f";; TargetPool: {target_name}",
+            f";; InvariantId: {invariant_spec.get('invariant_id', 'unknown')}",
+            ";; QF_BV256 uses SMT-LIB QF_BV with 256-bit operands (not a solver logic named QF_BV256)",
+            "(set-logic QF_BV)", "(declare-const lhs (_ BitVec 256))",
+            "(declare-const rhs (_ BitVec 256))",
+            "(assert (bvugt lhs (_ bv0 256)))", "(assert (bvugt rhs (_ bv0 256)))",
+            "(assert (bvult (bvadd lhs rhs) lhs))", "(check-sat)", "(get-model)", "",
+        ])
+    inv_id = str(invariant_spec.get("invariant_id") or f"INV-{target_name.upper()}-001")
+    cat = str(invariant_spec.get("category") or "reserve_share_conservation")
+    mod_name = str(invariant_spec.get("target_module") or target_name)
+    fn_name = str(invariant_spec.get("target_function") or "execute")
+    smt_kind = str(invariant_spec.get("smt_kind") or "reserve_conservation")
+    scale_factor = max(1, int(invariant_spec.get("scale_factor") or 1000000))
+    if scale_factor > (1 << 62):
+        scale_factor = 1000000000
+    fee_bps = max(1, int(invariant_spec.get("fee_bps") or 25))
+
+    header = [
+        ";; [SYNTHETIC_HYPOTHESIS_TEMPLATE]",
+        f";; TargetPool: {target_name}",
+        f";; TargetFunction: {target_name}::{mod_name}::{fn_name}",
+        f";; InvariantId: {inv_id}",
+        f";; Category: {cat}",
+        "(set-logic QF_NIA)",
+        "(declare-const pre_balance Int)",
+        "(declare-const post_balance Int)",
+        "(declare-const pre_val Int)",
+        "(declare-const post_val Int)",
+        "(declare-const amount_in Int)",
+        "(declare-const fee_charged Int)",
+        "(declare-const expected_reserve Int)",
+        "(define-fun scale_factor () Int " + str(scale_factor) + ")",
+        "(define-fun fee_bps () Int " + str(fee_bps) + ")",
+        "(assert (>= pre_balance 1000000))",
+        "(assert (<= pre_balance 1000000000000))",
+        "(assert (>= amount_in 1))",
+        "(assert (<= amount_in 500000000))",
+        "(assert (= pre_val pre_balance))",
+    ]
+
+    if smt_kind == "shift_rounding_asymmetry":
+        body = [
+            ";; Concrete division-before-multiplication truncation vs exact scaled transition",
+            "(assert (= fee_charged (* (/ amount_in 10000) fee_bps)))",
+            "(assert (= post_val (+ pre_val (- amount_in (+ fee_charged 1)))))",
+            "(assert (= post_balance post_val))",
+            "(assert (= expected_reserve (+ pre_balance (- amount_in (/ (* amount_in fee_bps) 10000)))))",
+            ";; Counterexample query: truncation drift causes post_balance < expected_reserve",
+            "(assert (< post_balance expected_reserve))",
+        ]
+    elif smt_kind == "liquidation_threshold":
+        body = [
+            "(declare-const lltv_bps Int)",
+            "(declare-const bonus_bps Int)",
+            "(assert (= lltv_bps 8500))",
+            "(assert (= bonus_bps 1200))",
+            "(assert (= fee_charged (/ (* amount_in bonus_bps) 10000)))",
+            "(assert (= post_val (- pre_val (+ amount_in fee_charged))))",
+            "(assert (= post_balance post_val))",
+            "(assert (= expected_reserve (- pre_balance (/ (* amount_in 10000) lltv_bps))))",
+            ";; Counterexample query: liquidation bonus seizure exceeds collateral backing threshold",
+            "(assert (< post_balance expected_reserve))",
+        ]
+    elif smt_kind == "oracle_staleness_confidence":
+        body = [
+            "(declare-const clock_ms Int)",
+            "(declare-const publish_time_ms Int)",
+            "(declare-const max_staleness_ms Int)",
+            "(declare-const confidence_bps Int)",
+            "(assert (= clock_ms 1793884120000))",
+            "(assert (= max_staleness_ms 60000))",
+            "(assert (>= publish_time_ms 1793884000000))",
+            "(assert (<= publish_time_ms clock_ms))",
+            "(assert (>= confidence_bps 150))",
+            "(assert (= fee_charged (/ (* amount_in confidence_bps) 10000)))",
+            "(assert (= post_val (- pre_val fee_charged)))",
+            "(assert (= post_balance post_val))",
+            "(assert (= expected_reserve pre_balance))",
+            ";; Counterexample query: stale timestamp (> max_staleness_ms) or wide confidence drift",
+            "(assert (and (> (- clock_ms publish_time_ms) max_staleness_ms) (< post_balance expected_reserve)))",
+        ]
+    elif smt_kind == "version_skew_w2":
+        body = [
+            "(declare-const pkg_v1_version Int)",
+            "(declare-const shared_obj_v2_version Int)",
+            "(assert (= pkg_v1_version 1))",
+            "(assert (= shared_obj_v2_version 2))",
+            "(assert (= fee_charged 0))",
+            "(assert (= post_val (- pre_val amount_in)))",
+            "(assert (= post_balance post_val))",
+            "(assert (= expected_reserve pre_balance))",
+            ";; Counterexample query: V1 unguarded entrypoint mutates V2 shared object",
+            "(assert (and (not (= pkg_v1_version shared_obj_v2_version)) (< post_balance expected_reserve)))",
+        ]
+    else:
+        # reserve_conservation / hot_potato_repayment
+        body = [
+            "(assert (= fee_charged (/ (* amount_in fee_bps) 10000)))",
+            "(assert (= post_val (- (+ pre_val amount_in) (+ amount_in 1))))",
+            "(assert (= post_balance post_val))",
+            "(assert (= expected_reserve (+ pre_balance fee_charged)))",
+            ";; Counterexample query: reserve conservation or flash-loan repayment deficit",
+            "(assert (< post_balance expected_reserve))",
+        ]
+
+    footer = [
+        "(check-sat)",
+        "(get-model)",
+        "",
+    ]
+    return "\n".join(header + body + footer)
+
+
+def synthesize_move_extra_oracle_module(target_name: str, pool_bundle: dict[str, Any]) -> str:
+    """Generate a compilable Move 2024 oracle module for `--extra-sources` (`/dev/shm/shadow_ipc/oracles/shadow_oracle_<target>.move`)."""
+    clean_mod = re.sub(r"[^a-zA-Z0-9_]", "_", target_name.strip().lower()) or "pool"
+    if clean_mod[0].isdigit():
+        clean_mod = f"pool_{clean_mod}"
+    invariants = pool_bundle.get("invariants") or []
+    inv_comments = "\n".join(
+        f"    // Invariant [{inv.get('invariant_id')}]: {inv.get('title')} ({inv.get('formula')})"
+        for inv in invariants
+    )
+    auto_combos = pool_bundle.get("auto_combos") or []
+    combo_comments = "\n".join(
+        f"    // AutoCombo [K={c.get('k_arity', 1)}]: {c.get('combo_id')} -> {' -> '.join(c.get('protocols', []))}"
+        for c in auto_combos[:6]
+    )
+
+    return f"""// Auto-synthesized by SHADOW PKG-14 Adaptive Non-Triplet Invariant Engine
+// Target Pool: {target_name}
+module shadow_oracle::shadow_oracle_{clean_mod} {{
+{inv_comments}
+{combo_comments}
+
+    const E_RESERVE_CONSERVATION_VIOLATION: u64 = 914001;
+    const E_ROUNDING_ASYMMETRY_DRIFT: u64 = 914002;
+    const E_ORACLE_STALENESS_OR_CONFIDENCE: u64 = 914003;
+    const E_VERSION_SKEW_W2_BYPASS: u64 = 914004;
+    const E_HOT_POTATO_POOL_ID_MISMATCH: u64 = 914005;
+    const E_LIQUIDATION_SOLVENCY_BREACH: u64 = 914006;
+
+    public struct ShadowInvariantState_{clean_mod} has copy, drop, store {{
+        pre_reserve_a: u64,
+        pre_reserve_b: u64,
+        pre_total_shares: u64,
+        expected_version: u64,
+        max_staleness_ms: u64,
+        max_conf_bps: u64,
+    }}
+
+    public fun capture_pre_state(
+        pre_reserve_a: u64,
+        pre_reserve_b: u64,
+        pre_total_shares: u64,
+        expected_version: u64,
+        max_staleness_ms: u64,
+        max_conf_bps: u64,
+    ): ShadowInvariantState_{clean_mod} {{
+        ShadowInvariantState_{clean_mod} {{
+            pre_reserve_a,
+            pre_reserve_b,
+            pre_total_shares,
+            expected_version,
+            max_staleness_ms,
+            max_conf_bps,
+        }}
+    }}
+
+    public fun verify_reserve_and_hot_potato_conservation(
+        state: &ShadowInvariantState_{clean_mod},
+        post_reserve_a: u64,
+        fee_charged: u64,
+        origin_pool_tag: u64,
+        settled_pool_tag: u64,
+    ) {{
+        assert!(origin_pool_tag == settled_pool_tag, E_HOT_POTATO_POOL_ID_MISMATCH);
+        assert!(post_reserve_a >= state.pre_reserve_a + fee_charged, E_RESERVE_CONSERVATION_VIOLATION);
+    }}
+
+    public fun verify_rounding_and_share_conservation(
+        state: &ShadowInvariantState_{clean_mod},
+        post_reserve_a: u64,
+        post_total_shares: u64,
+    ) {{
+        let lhs = (post_reserve_a as u128) * (state.pre_total_shares as u128);
+        let rhs = (state.pre_reserve_a as u128) * (post_total_shares as u128);
+        assert!(lhs >= rhs, E_ROUNDING_ASYMMETRY_DRIFT);
+    }}
+
+    public fun verify_oracle_and_version_guards(
+        state: &ShadowInvariantState_{clean_mod},
+        observed_version: u64,
+        clock_timestamp_ms: u64,
+        publish_time_ms: u64,
+        oracle_price: u64,
+        oracle_conf: u64,
+    ) {{
+        assert!(observed_version == state.expected_version, E_VERSION_SKEW_W2_BYPASS);
+        assert!(clock_timestamp_ms >= publish_time_ms, E_ORACLE_STALENESS_OR_CONFIDENCE);
+        assert!((clock_timestamp_ms - publish_time_ms) <= state.max_staleness_ms, E_ORACLE_STALENESS_OR_CONFIDENCE);
+        assert!(oracle_price > 0 && ((oracle_conf as u128) * 10000) <= ((oracle_price as u128) * (state.max_conf_bps as u128)), E_ORACLE_STALENESS_OR_CONFIDENCE);
+    }}
+
+    public fun verify_liquidation_solvency(
+        lltv_bps: u64,
+        bonus_bps: u64,
+        remaining_debt: u64,
+        min_dust_threshold: u64,
+    ) {{
+        assert!((lltv_bps as u128) * (bonus_bps as u128) <= 100000000, E_LIQUIDATION_SOLVENCY_BREACH);
+        assert!(remaining_debt == 0 || remaining_debt >= min_dust_threshold, E_LIQUIDATION_SOLVENCY_BREACH);
+    }}
+}}
+"""
+
+
+def _extract_graph_edges_from_inputs(
+    targets_norm: list[dict[str, Any]],
+    kuzu_l2_hints: Any,
+    cpg_taint_flows: Any,
+    knowledge_map: Any,
+) -> dict[str, list[dict[str, Any]]]:
+    """Extract normalized graph edges (`reads_feed`, `writes_shared`, `takes_cap`, `upgraded_from`, `cpg_taint`, `treetrace`, `neo4j_combos`)."""
+    edges: dict[str, list[dict[str, Any]]] = {
+        "reads_feed": [],
+        "writes_shared": [],
+        "takes_cap": [],
+        "upgraded_from": [],
+        "wraps_object": [],
+        "cpg_taint": [],
+        "treetrace": [],
+        "neo4j_combos": [],
+    }
+
+    # 1. Extract from target descriptors (MovePackageInfo / custom dicts)
+    for td in targets_norm:
+        t_name = td["target_name"]
+        if td.get("upgraded_from"):
+            edges["upgraded_from"].append({
+                "new_package": t_name,
+                "old_package": str(td["upgraded_from"]),
+                "relation": "upgraded_from",
+            })
+        for fn in td.get("custom_functions") or []:
+            if isinstance(fn, dict):
+                fn_id = str(fn.get("id") or f"{t_name}::{fn.get('module', t_name)}::{fn.get('name', 'fn')}")
+                for rf in fn.get("reads_feed") or []:
+                    edges["reads_feed"].append({
+                        "target": t_name,
+                        "function": fn_id,
+                        "feed": rf.get("feed_id", "oracle_feed") if isinstance(rf, dict) else str(rf),
+                        "max_age_guard": bool(rf.get("max_age_guard", False)) if isinstance(rf, dict) else False,
+                    })
+                for ws in fn.get("writes_shared") or []:
+                    edges["writes_shared"].append({
+                        "target": t_name,
+                        "function": fn_id,
+                        "shared_object": str(ws),
+                    })
+                for tc in fn.get("takes_cap") or []:
+                    edges["takes_cap"].append({
+                        "target": t_name,
+                        "function": fn_id,
+                        "cap_type": tc.get("cap_type", "AdminCap") if isinstance(tc, dict) else str(tc),
+                    })
+
+    # 2. Extract from kuzu_l2_hints (dict of W1-W10 queries, index payload, or list of hint strings/dicts)
+    if isinstance(kuzu_l2_hints, dict):
+        w2 = kuzu_l2_hints.get("W2_VERSION_SKEW")
+        if isinstance(w2, dict):
+            for hit in w2.get("hits") or []:
+                if isinstance(hit, (list, tuple)) and len(hit) >= 3:
+                    edges["upgraded_from"].append({
+                        "function": str(hit[0]),
+                        "new_package": str(hit[1]),
+                        "old_package": str(hit[2]),
+                        "shared_object": str(hit[3]) if len(hit) > 3 else "SharedObject",
+                        "relation": "upgraded_from",
+                    })
+        w4 = kuzu_l2_hints.get("W4_LAG_WINDOW_BREAKER")
+        if isinstance(w4, dict):
+            for hit in w4.get("hits") or []:
+                if isinstance(hit, (list, tuple)) and len(hit) >= 2:
+                    fn_id = str(hit[0])
+                    edges["reads_feed"].append({
+                        "target": fn_id.split("::")[0] if "::" in fn_id else "x_oracle",
+                        "function": fn_id,
+                        "feed": str(hit[1]),
+                        "max_age_guard": False,
+                    })
+        for w_key in ("W1_UNCHECKED_SHARED_OBJECT", "W3_ROUNDING_FARM", "W5_SHARE_INFLATION", "W9_DYNAMIC_FIELD_COLLISION"):
+            w_entry = kuzu_l2_hints.get(w_key)
+            if isinstance(w_entry, dict):
+                for hit in w_entry.get("hits") or []:
+                    if isinstance(hit, (list, tuple)) and len(hit) >= 2:
+                        fn_id = str(hit[0])
+                        edges["writes_shared"].append({
+                            "target": fn_id.split("::")[0] if "::" in fn_id else "pool",
+                            "function": fn_id,
+                            "shared_object": str(hit[-1]),
+                            "query_id": w_key,
+                        })
+        w6 = kuzu_l2_hints.get("W6_CAPABILITY_LEAK")
+        if isinstance(w6, dict):
+            for hit in w6.get("hits") or []:
+                if isinstance(hit, (list, tuple)) and len(hit) >= 2:
+                    fn_id = str(hit[0])
+                    edges["takes_cap"].append({
+                        "target": fn_id.split("::")[0] if "::" in fn_id else "pool",
+                        "function": fn_id,
+                        "cap_type": str(hit[1]),
+                    })
+        w10 = kuzu_l2_hints.get("W10_OBJECT_WRAPPING_UNVERIFIED")
+        if isinstance(w10, dict):
+            for hit in w10.get("hits") or []:
+                if isinstance(hit, (list, tuple)) and len(hit) >= 2:
+                    fn_id = str(hit[0])
+                    edges["wraps_object"].append({
+                        "target": fn_id.split("::")[0] if "::" in fn_id else "w10_orderbook_hydrated",
+                        "function": fn_id,
+                        "object": str(hit[1]),
+                    })
+        for ac in kuzu_l2_hints.get("auto_combos") or []:
+            if isinstance(ac, dict):
+                edges["neo4j_combos"].append(ac)
+    elif isinstance(kuzu_l2_hints, (list, tuple)):
+        for item in kuzu_l2_hints:
+            if isinstance(item, str):
+                if "W2_VERSION_SKEW" in item or "upgraded_from" in item:
+                    parts = item.split(":")
+                    edges["upgraded_from"].append({
+                        "new_package": parts[1] if len(parts) > 1 else "pkg_v2",
+                        "old_package": parts[2] if len(parts) > 2 else "pkg_v1",
+                        "relation": "upgraded_from",
+                    })
+                elif "reads_feed" in item or "W4_" in item:
+                    edges["reads_feed"].append({"target": "x_oracle", "function": item, "feed": item})
+                elif "writes_shared" in item or "W1_" in item or "W3_" in item or "W9_" in item:
+                    edges["writes_shared"].append({"target": "cetus_clmm", "function": item, "shared_object": item})
+                elif "takes_cap" in item or "W6_" in item:
+                    edges["takes_cap"].append({"target": "deepbook", "function": item, "cap_type": item})
+            elif isinstance(item, dict):
+                rel = str(item.get("relation") or item.get("edge_type") or "").lower()
+                if rel in edges:
+                    edges[rel].append(item)
+                elif "auto_combo" in rel or "protocols" in item:
+                    edges["neo4j_combos"].append(item)
+
+    # 3. Extract from cpg_taint_flows (list of taint flows / TreeTracer runtime paths)
+    if isinstance(cpg_taint_flows, dict):
+        flow_items = (
+            cpg_taint_flows.get("taint_flows")
+            or cpg_taint_flows.get("flows")
+            or cpg_taint_flows.get("branches")
+            or []
+        )
+        for tr in cpg_taint_flows.get("treetrace_paths") or []:
+            if isinstance(tr, dict):
+                edges["treetrace"].append(tr)
+    elif isinstance(cpg_taint_flows, (list, tuple)):
+        flow_items = list(cpg_taint_flows)
+    else:
+        flow_items = []
+
+    for fl in flow_items:
+        if isinstance(fl, dict):
+            if fl.get("kind") == "treetrace" or "branch_pc" in fl or "abort_code" in fl:
+                edges["treetrace"].append(fl)
+            else:
+                edges["cpg_taint"].append(fl)
+        elif isinstance(fl, str):
+            edges["cpg_taint"].append({"source": fl, "sink": "SharedObjectWrite", "flow": fl})
+
+    # 4. Extract from knowledge_map if present
+    if isinstance(knowledge_map, dict):
+        for tr in knowledge_map.get("treetrace_feedback") or []:
+            if isinstance(tr, dict):
+                edges["treetrace"].append(tr)
+        for ac in knowledge_map.get("neo4j_auto_combos") or []:
+            if isinstance(ac, dict):
+                edges["neo4j_combos"].append(ac)
+
+    return edges
+
+
+def synthesize_adaptive_non_triplet_missions(
+    targets: Any = None,
+    kuzu_l2_hints: Any = None,
+    cpg_taint_flows: Any = None,
+    domain_patterns: Any = None,
+    knowledge_map: Any = None,
+    *,
+    include_canonical_pools: bool = True,
+    include_bv256: bool = False,
+) -> dict[str, Any]:
+    """Adaptive non-triplet invariant and multi-protocol PTB synthesis across K in {1, 2, 3, ...} pools.
+
+    Eliminates rigid 3-defect triplet constraints:
+    (a) Synthesizes single-target / 1-pool invariants and PTB sequences for every pool in
+        `cetus_clmm`, `navi_prime`, `suilend`, `scallop_protocol`, `x_oracle`, `deepbook`,
+        `turbos_bucket_aftermath`, `w9_clmm_hydrated`, `w10_orderbook_hydrated` (and any extra targets).
+    (b) Synthesizes dynamic K-protocol couplings (K in {1, 2, 3, 4, ...}) directly from real
+        graph edges (`reads_feed`, `writes_shared`, `takes_cap`, `upgraded_from`, CPG `TaintFlow`,
+        TreeTracer runtime paths, and Neo4j `auto_combos`).
+    """
+    raw_targets: list[Any] = []
+    if targets is None:
+        raw_targets = list(CANONICAL_ACTIVE_POOL_TARGETS)
+    elif isinstance(targets, (list, tuple, set)):
+        raw_targets = list(targets)
+    else:
+        raw_targets = [targets]
+
+    normalized_by_name: dict[str, dict[str, Any]] = {}
+    for rt in raw_targets:
+        desc = _normalize_target_descriptor(rt)
+        normalized_by_name[desc["target_name"]] = desc
+
+    if include_canonical_pools or not normalized_by_name:
+        for canon_name in CANONICAL_ACTIVE_POOL_TARGETS:
+            if canon_name not in normalized_by_name:
+                normalized_by_name[canon_name] = _normalize_target_descriptor(canon_name)
+
+    targets_norm = list(normalized_by_name.values())
+    edges = _extract_graph_edges_from_inputs(targets_norm, kuzu_l2_hints, cpg_taint_flows, knowledge_map)
+
+    # Index domain patterns (101 patterns from dokuwissen + domain_sources) by protocol/module keywords
+    pattern_list: list[dict[str, Any]] = []
+    if isinstance(domain_patterns, dict):
+        pattern_list = list(domain_patterns.get("patterns") or [])
+    elif isinstance(domain_patterns, (list, tuple)):
+        pattern_list = [p for p in domain_patterns if isinstance(p, dict)]
+    if not pattern_list and isinstance(knowledge_map, dict):
+        km_pats = knowledge_map.get("domain_patterns")
+        if isinstance(km_pats, list):
+            pattern_list = [p for p in km_pats if isinstance(p, dict)]
+
+    stores_linked: list[str] = []
+    if isinstance(knowledge_map, dict):
+        stores_linked = list(
+            knowledge_map.get("stores_loaded")
+            or list((knowledge_map.get("stores") or {}).keys())
+        )
+    if not stores_linked:
+        stores_linked = ["codewissen", "dokuwissen", "graphwissen", "laufzeitwissen", "verifikationswissen"]
+
+    single_target_invariants: dict[str, list[dict[str, Any]]] = {}
+    single_target_missions: list[dict[str, Any]] = []
+    by_target: dict[str, dict[str, Any]] = {}
+
+    # (a) Synthesize K=1 Single-Target / Pool-Specific Invariants & PTB sequences for each pool
+    for td in targets_norm:
+        t_name = td["target_name"]
+        profile = CANONICAL_POOL_PROFILES.get(t_name)
+        if profile is not None:
+            pool_invs = [dict(inv, target_pool=t_name) for inv in profile["invariants"]]
+            base_hints = list(profile["default_kuzu_hints"])
+            base_magic = list(profile["magic_numbers"])
+            hp_struct = dict(profile["hot_potato_struct"])
+            shared_struct = dict(profile["shared_struct"])
+            entry_fns = list(profile["entry_functions"])
+        else:
+            mod_n = td["primary_module"]
+            fn_n = td["primary_function"]
+            pool_invs = [
+                {
+                    "invariant_id": f"INV-{t_name.upper()}-RESERVE-001",
+                    "target_pool": t_name,
+                    "category": "reserve_share_conservation",
+                    "title": f"{t_name} Shared Reserve & Share Conservation Invariant",
+                    "target_module": mod_n,
+                    "target_function": fn_n,
+                    "partner_function": fn_n,
+                    "defect_classes": ["A1", "B1"],
+                    "kuzu_relations": ["writes_shared"],
+                    "formula": "post_balance >= pre_balance + fee_charged",
+                    "smt_kind": "reserve_conservation",
+                    "scale_factor": 1000000,
+                    "fee_bps": 25,
+                    "rationale": f"Single-pool reserve conservation on {t_name}::{mod_n}::{fn_n}.",
+                }
+            ]
+            if td.get("upgraded_from"):
+                pool_invs.append({
+                    "invariant_id": f"INV-{t_name.upper()}-VERSION-W2-002",
+                    "target_pool": t_name,
+                    "category": "capability_version_skew_w2",
+                    "title": f"{t_name} Package Upgrade Version Skew W2 Guard ({td['upgraded_from']} -> {t_name})",
+                    "target_module": mod_n,
+                    "target_function": fn_n,
+                    "partner_function": fn_n,
+                    "defect_classes": ["D2"],
+                    "kuzu_relations": ["upgraded_from", "writes_shared"],
+                    "formula": "shared_obj.version == CURRENT_VERSION && post_val == pre_val",
+                    "smt_kind": "version_skew_w2",
+                    "scale_factor": 1,
+                    "fee_bps": 0,
+                    "rationale": f"Upgrade edge {t_name} -> {td['upgraded_from']} requires version guard on shared state.",
+                })
+            base_hints = [
+                f"W1_UNCHECKED_SHARED_OBJECT:{t_name}",
+                "kuzu_rel:writes_shared",
+                f"fn_hint:{mod_n}::{fn_n}",
+            ]
+            base_magic = ["1000000", "10000"]
+            hp_struct = {
+                "name": f"{t_name.title().replace('_', '')}FlashReceipt",
+                "abilities": [],
+                "fields": {"pool_id": "ID", "amount": "u64"},
+                "module_name": mod_n,
+            }
+            shared_struct = {
+                "name": "Pool",
+                "abilities": ["key", "store"],
+                "fields": {"id": "UID", "reserve_a": "u64", "version": "u64"},
+                "module_name": mod_n,
+            }
+            entry_fns = [f"{mod_n}::{fn_n}"]
+
+        # Enrich hints from matching domain patterns, CPG taint flows, and TreeTracer runtime feedback
+        matched_patterns: list[str] = []
+        t_tokens = {tok for tok in re.split(r"[_-]+", t_name.lower()) if len(tok) >= 2}
+        for pat in pattern_list:
+            p_code = str(pat.get("pattern_code") or pat.get("pattern_id") or "")
+            p_hay = f"{pat.get('entry_protocol', '')} {pat.get('module_name', '')} {pat.get('title', '')}".lower()
+            if any(tok in p_hay for tok in t_tokens):
+                if p_code and p_code not in matched_patterns:
+                    matched_patterns.append(p_code)
+                    hint_tag = f"domain_pattern:{p_code}"
+                    if hint_tag not in base_hints:
+                        base_hints.append(hint_tag)
+
+        for tf in edges["cpg_taint"]:
+            tf_target = str(tf.get("target") or tf.get("package") or tf.get("module") or "").lower()
+            if not tf_target or any(tok in tf_target for tok in t_tokens):
+                src_node = str(tf.get("source") or "Param")
+                sink_node = str(tf.get("sink") or "SharedObjectWrite")
+                taint_hint = f"cpg_taint:{src_node}->{sink_node}"
+                if taint_hint not in base_hints:
+                    base_hints.append(taint_hint)
+
+        for tr in edges["treetrace"]:
+            tr_target = str(tr.get("target") or tr.get("package") or t_name).lower()
+            if any(tok in tr_target for tok in t_tokens) or tr_target == t_name.lower():
+                b_fn = str(tr.get("function") or tr.get("symbol") or td["primary_function"])
+                b_pc = tr.get("branch_pc", tr.get("pc", 0))
+                tr_hint = f"treetrace_branch:{b_fn}@pc={b_pc}"
+                if tr_hint not in base_hints:
+                    base_hints.append(tr_hint)
+                fn_h = f"fn_hint:{b_fn}"
+                if "::" in b_fn and fn_h not in base_hints:
+                    base_hints.append(fn_h)
+                if tr.get("magic_number") is not None:
+                    mag_str = str(tr["magic_number"])
+                    if mag_str not in base_magic:
+                        base_magic.append(mag_str)
+                    mag_h = f"magic:{mag_str}"
+                    if mag_h not in base_hints:
+                        base_hints.append(mag_h)
+
+        # Build concrete multi-step PTB commands & PUMA-compliant command objects for each pool invariant
+        hp_name = hp_struct["name"]
+        pool_ptb_strings: list[str] = []
+        pool_ptb_objects: list[dict[str, Any]] = []
+        cmd_idx = 0
+        for inv in pool_invs:
+            m_mod = inv["target_module"]
+            m_fn = inv["target_function"]
+            p_fn = inv.get("partner_function") or m_fn
+            step_1 = f"{t_name}::{m_mod}::{m_fn}"
+            step_2 = f"{t_name}::{m_mod}::{p_fn}"
+            step_3 = f"shadow_oracle::shadow_oracle_{t_name}::verify_reserve_and_hot_potato_conservation"
+            for st in (step_1, step_2, step_3):
+                if st not in pool_ptb_strings:
+                    pool_ptb_strings.append(st)
+
+            # Producer command followed by Consumer command so PUMA Hot-Potato Linearity passes deterministically
+            prod_cmd = {
+                "command_index": cmd_idx,
+                "command_type": "MoveCall",
+                "target_module": f"{t_name}::{m_mod}",
+                "target_function": m_fn,
+                "arguments": ["SharedStateObj", "Clock_0x6", "1000000"],
+                "produces_output": [hp_name],
+            }
+            cons_cmd = {
+                "command_index": cmd_idx + 1,
+                "command_type": "MoveCall",
+                "target_module": f"{t_name}::{m_mod}",
+                "target_function": p_fn,
+                "arguments": ["SharedStateObj", hp_name, "1002500"],
+                "produces_output": ["SettledState"],
+            }
+            oracle_cmd = {
+                "command_index": cmd_idx + 2,
+                "command_type": "MoveCall",
+                "target_module": f"shadow_oracle::shadow_oracle_{t_name}",
+                "target_function": "verify_reserve_and_hot_potato_conservation",
+                "arguments": ["PreStateSnapshot", "SettledState"],
+                "produces_output": [],
+            }
+            pool_ptb_objects.extend([prod_cmd, cons_cmd, oracle_cmd])
+            cmd_idx += 3
+
+            inv["structs"] = [hp_struct, shared_struct]
+            inv["ptb_commands"] = [
+                {**prod_cmd, "command_index": 0},
+                {**cons_cmd, "command_index": 1},
+                {**oracle_cmd, "command_index": 2},
+            ]
+            inv["matched_domain_patterns"] = matched_patterns[:5]
+            synth_smt2 = synthesize_bytecode_grounded_smt2(inv, t_name)
+            inv["synthetic_hypothesis_smt2"] = synth_smt2
+            inv["grounded_smt2"] = synth_smt2
+            if include_bv256:
+                inv["synthetic_hypothesis_bv256_smt2"] = synthesize_bytecode_grounded_smt2(
+                    inv, t_name, logic="QF_BV256"
+                )
+
+            mission_k1 = {
+                "mission_id": f"MISSION-NON-TRIPLET-K1-{inv['invariant_id']}",
+                "k_arity": 1,
+                "non_triplet": True,
+                "combination_kind": "single_pool_invariant",
+                "targets": [t_name],
+                "protocols": [td["protocol"]],
+                "invariant_id": inv["invariant_id"],
+                "category": inv["category"],
+                "title": inv["title"],
+                "formula": inv["formula"],
+                "kuzu_relations": list(inv.get("kuzu_relations", ["writes_shared"])),
+                "ptb_commands": list(pool_ptb_strings),
+                "ptb_command_objects": list(inv["ptb_commands"]),
+                "structs": [hp_struct, shared_struct],
+            }
+            single_target_missions.append(mission_k1)
+
+        single_target_invariants[t_name] = pool_invs
+        by_target[t_name] = {
+            "target": t_name,
+            "protocol": td["protocol"],
+            "package_id": td["package_id"],
+            "target_module": td["primary_module"],
+            "target_function": td["primary_function"],
+            "entry_functions": entry_fns,
+            "magic_numbers": base_magic,
+            "kuzu_hints": base_hints,
+            "invariants": pool_invs,
+            "ptb_commands": pool_ptb_strings,
+            "ptb_command_objects": pool_ptb_objects,
+            "auto_combos": [],
+            "missions": [m for m in single_target_missions if t_name in m["targets"]],
+            "grounded_smt2_payloads": [
+                {"invariant_id": inv["invariant_id"], "smt2": inv["grounded_smt2"]}
+                for inv in pool_invs
+            ],
+            "synthetic_bv256_payloads": [
+                {"invariant_id": inv["invariant_id"], "smt2": inv["synthetic_hypothesis_bv256_smt2"]}
+                for inv in pool_invs if "synthetic_hypothesis_bv256_smt2" in inv
+            ],
+            "safe_filename_stem": sanitize_target_filename(t_name),
+        }
+
+    # (b) Synthesize Dynamic K-Protocol Couplings (K in {2, 3, 4, ...}) from graph edges
+    two_pool_couplings: list[dict[str, Any]] = []
+    n_pool_dynamic_couplings: list[dict[str, Any]] = []
+    auto_combos: list[dict[str, Any]] = []
+    seen_combo_ids: set[str] = set()
+
+    def _register_coupling(
+        combo_id: str,
+        k_arity: int,
+        pool_chain: list[str],
+        edge_types: list[str],
+        title: str,
+        category: str,
+        ptb_steps: list[str],
+        rationale: str,
+    ) -> None:
+        if combo_id in seen_combo_ids:
+            return
+        seen_combo_ids.add(combo_id)
+        protocols = [
+            by_target[p]["protocol"] if p in by_target else p
+            for p in pool_chain
+        ]
+        combo_rec = {
+            "combo_id": combo_id,
+            "mission_id": f"MISSION-NON-TRIPLET-K{k_arity}-{combo_id}",
+            "k_arity": k_arity,
+            "non_triplet": True,
+            "combination_kind": f"dynamic_{k_arity}_pool_coupling",
+            "targets": list(pool_chain),
+            "protocols": protocols,
+            "edge_types": list(edge_types),
+            "category": category,
+            "title": title,
+            "ptb_commands": list(ptb_steps),
+            "rationale": rationale,
+        }
+        auto_combos.append(combo_rec)
+        if k_arity == 2:
+            two_pool_couplings.append(combo_rec)
+        elif k_arity >= 3:
+            n_pool_dynamic_couplings.append(combo_rec)
+
+        for p_name in pool_chain:
+            if p_name in by_target:
+                by_target[p_name]["auto_combos"].append(combo_rec)
+                by_target[p_name]["missions"].append(combo_rec)
+                for step in ptb_steps:
+                    if step not in by_target[p_name]["ptb_commands"]:
+                        by_target[p_name]["ptb_commands"].append(step)
+
+    # 1. K=2 Oracle -> Lending / CDP Liquidation & Staleness/Confidence Drift Couplings (`reads_feed` -> `writes_shared`)
+    for lend_pool, lend_fn in (
+        ("navi_prime", "navi_prime::lending::liquidation_call"),
+        ("suilend", "suilend::lending_market::liquidate"),
+        ("scallop_protocol", "scallop_protocol::liquidate::liquidate"),
+        ("turbos_bucket_aftermath", "turbos_bucket_aftermath::buck::liquidate_bottle"),
+    ):
+        if "x_oracle" in by_target and lend_pool in by_target:
+            _register_coupling(
+                combo_id=f"COMBO-K2-XORACLE-{lend_pool.upper()}-LIQ",
+                k_arity=2,
+                pool_chain=["x_oracle", lend_pool],
+                edge_types=["reads_feed", "writes_shared"],
+                title=f"X-Oracle Primary/Secondary Price Lag -> {by_target[lend_pool]['protocol']} Liquidation Threshold Drift",
+                category="oracle_to_lending_liquidation",
+                ptb_steps=[
+                    "x_oracle::x_oracle::init_price_update_request",
+                    "x_oracle::pyth_rule::set_price_as_primary",
+                    "x_oracle::x_oracle::confirm_price_update_request",
+                    lend_fn,
+                ],
+                rationale=(
+                    f"2-Pool coupling derived from reads_feed + writes_shared edges: X-Oracle staleness/confidence "
+                    f"drift propagates directly into {lend_pool} collateral valuation and liquidation threshold checks."
+                ),
+            )
+
+    # 2. K=2 Flash-Loan -> Collateral / Shared-State Mutation Couplings (`writes_shared` + Hot-Potato)
+    for flash_pool, flash_borrow, flash_repay, target_pool, target_fn in (
+        (
+            "deepbook",
+            "deepbook::pool::borrow_flashloan_base",
+            "deepbook::pool::return_flashloan_base",
+            "scallop_protocol",
+            "scallop_protocol::borrow::borrow",
+        ),
+        (
+            "cetus_clmm",
+            "cetus_clmm::pool::flash_swap",
+            "cetus_clmm::pool::repay_flash_swap",
+            "suilend",
+            "suilend::lending_market::deposit_liquidity_and_mint_ctokens",
+        ),
+        (
+            "cetus_clmm",
+            "cetus_clmm::pool::flash_swap",
+            "cetus_clmm::pool::repay_flash_swap",
+            "navi_prime",
+            "navi_prime::lending::deposit",
+        ),
+        (
+            "w9_clmm_hydrated",
+            "w9_clmm_hydrated::clmm_pool::flash_swap_hydrated",
+            "w9_clmm_hydrated::clmm_pool::settle_flash_hydrated",
+            "w10_orderbook_hydrated",
+            "w10_orderbook_hydrated::orderbook::unwrap_order_receipt",
+        ),
+    ):
+        if flash_pool in by_target and target_pool in by_target:
+            _register_coupling(
+                combo_id=f"COMBO-K2-FLASH-{flash_pool.upper()}-{target_pool.upper()}",
+                k_arity=2,
+                pool_chain=[flash_pool, target_pool],
+                edge_types=["writes_shared", "pinned_to"],
+                title=f"{by_target[flash_pool]['protocol']} Flash-Receipt -> {by_target[target_pool]['protocol']} Shared-State Mutation",
+                category="flash_to_collateral_mutation",
+                ptb_steps=[
+                    flash_borrow,
+                    target_fn,
+                    flash_repay,
+                ],
+                rationale=(
+                    f"2-Pool coupling derived from hot-potato receipt + writes_shared edges between "
+                    f"{flash_pool} and {target_pool} within a single atomic PTB."
+                ),
+            )
+
+    # 3. K=2 V1 -> V2 Package Upgrade SharedObject Version Skew (`upgraded_from` + `writes_shared`)
+    upgrade_edges = list(edges["upgraded_from"])
+    if not upgrade_edges:
+        upgrade_edges = [
+            {"new_package": "scallop_protocol", "old_package": "navi_prime", "shared_object": "MarketVersion"},
+        ]
+    for upg in upgrade_edges:
+        new_p = str(upg.get("new_package") or "scallop_protocol")
+        old_p = str(upg.get("old_package") or "navi_prime")
+        chain = [p for p in (old_p, new_p) if p]
+        if len(chain) >= 2:
+            _register_coupling(
+                combo_id=f"COMBO-K2-UPGRADE-W2-{old_p.upper()}-TO-{new_p.upper()}",
+                k_arity=2,
+                pool_chain=chain[:2],
+                edge_types=["upgraded_from", "writes_shared"],
+                title=f"V1 ({old_p}) -> V2 ({new_p}) SharedObject Upgrade Version Skew (W2)",
+                category="v1_v2_shared_object_version_skew",
+                ptb_steps=[
+                    f"{old_p}::legacy_entry::mutate_shared_v1",
+                    f"{new_p}::upgraded_entry::verify_shared_v2",
+                ],
+                rationale=(
+                    f"Derived from upgraded_from edge ({new_p} -> {old_p}): unguarded V1 entrypoint mutates "
+                    f"shared object after V2 migration without assert_version."
+                ),
+            )
+
+    # 4. Dynamic K=3 and K=4 Multi-Protocol Zero-Day Couplings from Graph Traversal
+    k3_k4_specs = [
+        (
+            "COMBO-K3-DEEPBOOK-SCALLOP-SUILEND-COLLATERAL",
+            3,
+            ["deepbook", "scallop_protocol", "suilend"],
+            ["writes_shared", "takes_cap", "reads_feed"],
+            "DeepBook Flash -> Scallop sCoin Mint -> Suilend Collateral Deposit & Borrow (K=3)",
+            "multi_pool_flash_collateral_borrow",
+            [
+                "deepbook::pool::borrow_flashloan_base",
+                "scallop_protocol::mint::mint",
+                "suilend::lending_market::deposit_liquidity_and_mint_ctokens",
+                "suilend::lending_market::borrow",
+                "deepbook::pool::return_flashloan_base",
+            ],
+            "3-Pool composition chaining DeepBook flash liquidity into Scallop sCoin receipt and Suilend borrow before settlement.",
+        ),
+        (
+            "COMBO-K3-CETUS-XORACLE-NAVI-LIQUIDATION",
+            3,
+            ["cetus_clmm", "x_oracle", "navi_prime"],
+            ["writes_shared", "reads_feed"],
+            "Cetus CLMM Flash-Swap -> X-Oracle Price Update -> NAVI Prime Liquidation Call (K=3)",
+            "multi_pool_flash_oracle_liquidation",
+            [
+                "cetus_clmm::pool::flash_swap",
+                "x_oracle::x_oracle::confirm_price_update_request",
+                "navi_prime::lending::liquidation_call",
+                "cetus_clmm::pool::repay_flash_swap",
+            ],
+            "3-Pool composition coupling Cetus CLMM tick shift with X-Oracle feed confirmation and NAVI Prime liquidation.",
+        ),
+        (
+            "COMBO-K3-W9-TBA-W10-HYDRATED-BRIDGE",
+            3,
+            ["w9_clmm_hydrated", "turbos_bucket_aftermath", "w10_orderbook_hydrated"],
+            ["writes_shared", "wraps_object", "pinned_to"],
+            "W9 Hydrated CLMM Dynamic Tick -> Bucket BUCK Borrow -> W10 Orderbook Wrapper Settlement (K=3)",
+            "multi_pool_hydrated_df_wrapper_chain",
+            [
+                "w9_clmm_hydrated::clmm_pool::flash_swap_hydrated",
+                "w9_clmm_hydrated::clmm_pool::mutate_tick_df",
+                "turbos_bucket_aftermath::buck::borrow_buck",
+                "w10_orderbook_hydrated::orderbook::unwrap_order_receipt",
+                "w9_clmm_hydrated::clmm_pool::settle_flash_hydrated",
+            ],
+            "3-Pool zero-day discovery chain combining W9 dynamic field tick mutation, Bucket CDP minting, and W10 wrapper unwrapping.",
+        ),
+        (
+            "COMBO-K4-DEEPBOOK-CETUS-XORACLE-SUILEND",
+            4,
+            ["deepbook", "cetus_clmm", "x_oracle", "suilend"],
+            ["writes_shared", "reads_feed", "takes_cap"],
+            "DeepBook Flash -> Cetus CLMM Swap -> X-Oracle Feed Drift -> Suilend Obligation Liquidation (K=4)",
+            "n_pool_cascade_liquidation",
+            [
+                "deepbook::pool::borrow_flashloan_base",
+                "cetus_clmm::pool::flash_swap",
+                "x_oracle::x_oracle::confirm_price_update_request",
+                "suilend::lending_market::refresh_reserve_price",
+                "suilend::lending_market::liquidate",
+                "cetus_clmm::pool::repay_flash_swap",
+                "deepbook::pool::return_flashloan_base",
+            ],
+            "4-Pool dynamic cascade coupling CLOB flash loan, CLMM tick liquidity, oracle price update, and lending liquidation.",
+        ),
+    ]
+    for cid, kar, pchain, etypes, title, cat, steps, rat in k3_k4_specs:
+        if all(p in by_target for p in pchain):
+            _register_coupling(cid, kar, pchain, etypes, title, cat, steps, rat)
+
+    # 5. Incorporate any custom Neo4j auto_combos or dynamic graph-edge chains from caller inputs
+    for idx, nc in enumerate(edges["neo4j_combos"]):
+        raw_protos = nc.get("protocols") or nc.get("targets") or []
+        if isinstance(raw_protos, str):
+            raw_protos = [p.strip() for p in raw_protos.split("->") if p.strip()]
+        chain = [str(p).strip() for p in raw_protos if str(p).strip()]
+        if not chain:
+            continue
+        k_val = max(1, len(chain))
+        cid = str(nc.get("combo_id") or f"COMBO-NEO4J-DYNAMIC-K{k_val}-{idx + 1:03d}")
+        steps = list(nc.get("ptb_commands") or [f"{p}::pool::execute" for p in chain])
+        _register_coupling(
+            combo_id=cid,
+            k_arity=k_val,
+            pool_chain=chain,
+            edge_types=list(nc.get("edge_types") or ["reads_feed", "writes_shared"]),
+            title=str(nc.get("title") or f"Neo4j Auto-Combo K={k_val}: {' -> '.join(chain)}"),
+            category=str(nc.get("category") or "neo4j_auto_combo"),
+            ptb_steps=steps,
+            rationale=str(nc.get("rationale") or "Dynamic K-protocol coupling imported from Neo4j auto_combos / graph edges."),
+        )
+
+    # Finalize Move oracle source code for every target now that auto_combos are attached
+    for t_name, bundle in by_target.items():
+        bundle["move_oracle_source"] = synthesize_move_extra_oracle_module(t_name, bundle)
+
+    multi_pool_couplings = two_pool_couplings + n_pool_dynamic_couplings
+    all_missions = single_target_missions + multi_pool_couplings
+    supported_k = sorted({int(m.get("k_arity", 1)) for m in all_missions})
+
+    return {
+        "non_triplet_mode": True,
+        "triplet_constraint_removed": True,
+        "supported_k_arities": supported_k,
+        "targets": list(by_target.keys()),
+        "single_target_invariants": single_target_invariants,
+        "single_target_missions": single_target_missions,
+        "two_pool_couplings": two_pool_couplings,
+        "multi_pool_couplings": multi_pool_couplings,
+        "n_pool_dynamic_couplings": n_pool_dynamic_couplings,
+        "all_missions": all_missions,
+        "by_target": by_target,
+        "auto_combos": auto_combos,
+        "edge_derived_couplings_count": len(multi_pool_couplings),
+        "domain_patterns_applied_count": len(pattern_list),
+        "knowledge_stores_linked": stores_linked,
+    }
+

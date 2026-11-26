@@ -51,7 +51,7 @@ from sui_audit_workflow.triplet_matrix_and_control import (
     MONETIZER_IDS,
 )
 
-PROJECT_ID = "shadow-9cd16"
+PROJECT_ID = os.environ.get("SHADOW_GCP_PROJECT", "shadow-511912")
 DATASET_ID = "shadow_asi_arch"
 GRAPH_DATASET_ID = "sui_security_graph"
 LOCATION = "europe-west3"

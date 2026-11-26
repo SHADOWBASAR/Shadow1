@@ -1,0 +1,16 @@
+# Forschungsplan: mehrdimensionale Karte veröffentlichter Qualitätsberichte
+
+**Frage:** Liefert die Karte zu einer Anfrage über eine dokumentierte Korrektur, Paketrevision oder Datendefinition die richtigen Belege zum damaligen Wissensstand? Untersuchungseinheit ist eine belegte Aussage, nicht ein vermeintlich betroffenes Protokoll. Keine vollständige Chain-Abdeckung voraussetzen.
+
+| Arbeitspaket | Verantwortlich | Ergebnis und Abnahmekriterium | Stand |
+|---|---|---|---|
+| 1. Quellen- und Kohortendefinition | Quellenkuration + wissenschaftliche Leitung | Quellenregister mit Rechtevermerk. Vor einer Hauptstudie feste Quellmenge, Zeitraum, Stichtag, Einschluss-/Ausschlusskriterien und Gesamtzahl zulässiger Berichte festschreiben. Ohne Nenner keine Abdeckungsquote. | Fünf Dokumentationsquellen erfasst; Studienkohorte offen. |
+| 2. Paket- und Versionsidentität | Move-/Rust-Architektur | `MOVE_RUST_DESIGN.md`: stabile Identität statt Namensähnlichkeit, deterministischer Import, Quarantäne bei Konflikt, Rücknahme eines Imports ohne Verlust der Historie. Exporte mit manuell bestätigter Referenz vergleichen. | Spezifiziert, nicht produktiv integriert. |
+| 3. Lokaler Wissensgraph | Knowledge Engineering | Problem, Änderung, Komponente und Release getrennt; je Beziehung Quelle und Datum. Stichtag vor der Traversierung anwenden und ein Release nie aus einem Merge ableiten. | Implementiert; vier öffentliche Dokumentationskorrekturen. |
+| 4. Überlagerung | Knowledge Engineering | Für jede Änderung und jeden Stichtag unterschiedliche Problem-, Komponenten-, Release-IDs und Quellen-URLs zählen. Gleiche Quelle nicht verdoppeln; Belege nicht auf benachbarte Änderungen übertragen. | Implementiert in `evidence_cube.py`; keine Ähnlichkeitsschätzung. |
+| 5. Oracle-Datenqualität | Domänenreview + Evidenzreview | In einem späteren Offline-Datensatz Schema, Produkt, Einheit, Ereigniszeit und Erfassungszeit getrennt erfassen. Nur mit expliziter Frist und verlässlicher Uhr `veraltet` behaupten. Fehlende Zeit bleibt unbekannt. | Quellen und Review-Regeln dokumentiert, keine Feed-Messung. |
+| 6. Vergleichsstudie | Unabhängige Evaluation | Nach Paketfamilie und Zeit getrenntes Testset; gleiche Eingabedaten und Möglichkeit zur Enthaltung für Graph und relationale Baseline. Fehlzuordnungen, Abdeckung, korrekte Quellen, p50/p95-Latenz sowie Indexbau- und Pflegeaufwand separat berichten. | Geplant; keine Leistungs- oder Lernbehauptung. |
+
+**Schwarmprotokoll:** Die Leitung fixiert Vertrag und Prüfziel. Fachrollen bearbeiten disjunkte Dateien. Der Kurator genehmigt eigene Datensätze nicht selbst. Die Testinstanz prüft widersprechende Quellen, Revisionen und zurückgezogene Meldungen vor Veröffentlichung; bei unbekannten Rechten oder fehlendem Beleg wird die Aussage nicht freigegeben. Die Hauptstudie beginnt erst nach eingefrorenem Datensatz, freigegebenem Rechteumfang und dokumentierter Baseline. Ein zusätzlicher Rust-Pfad oder eine lernende Auswahl wird erst nach gemessenem Vorteil erwogen.
+
+**Lieferumfang:** Ein lokales Forschungswerkzeug und ein wiederholbarer Arbeitsplan, kein dauerhaft laufender Agentendienst, keine Produktionsintegration. Einstieg: `README.md`, `SOURCES.md`, `REVIEW_PROTOCOL.md`.

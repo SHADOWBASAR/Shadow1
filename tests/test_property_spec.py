@@ -17,6 +17,31 @@ from src.sui_audit_workflow.property_spec import (
 
 
 class TestCanonicalPropertySpec(unittest.TestCase):
+    def test_regression_compiler_rejects_literal_true_observations(self):
+        for observation in ("true", "( true )", "((true))", "TRUE", ""):
+            with self.subTest(observation=observation):
+                spec = PropertySpec(
+                    property_id="PROP-NONVACUOUS",
+                    intent="Do not assert a constant",
+                    target_versions=["v1"],
+                    state_bindings={},
+                    preconditions=[],
+                    transition_scope=TransitionScope.TRANSACTION_BLOCK,
+                    observation=observation,
+                )
+                with self.assertRaisesRegex(ValueError, "non-vacuous"):
+                    spec.compile_move_regression_test()
+        valid = PropertySpec(
+            property_id="PROP-NONVACUOUS",
+            intent="Check bound state",
+            target_versions=["v1"],
+            state_bindings={},
+            preconditions=[],
+            transition_scope=TransitionScope.TRANSACTION_BLOCK,
+            observation="post_val >= pre_val",
+        )
+        self.assertIn("assert!(post_val >= pre_val, 2001)", valid.compile_move_regression_test()["test_code"])
+
     def test_property_spec_4_artifact_compilation(self):
         spec = PropertySpec(
             property_id="PROP-DOM-CETUS-002",
@@ -30,8 +55,9 @@ class TestCanonicalPropertySpec(unittest.TestCase):
         compiled = spec.compile_all()
         self.assertEqual(compiled["property_id"], "PROP-DOM-CETUS-002")
         artifacts = compiled["artifacts"]
-        self.assertEqual(artifacts["belobog_oracle"]["compiler_status"], "SUPPORTED")
-        self.assertIn("shadow_oracles", artifacts["belobog_oracle"]["harness_code"])
+        self.assertNotIn("belobog_oracle", artifacts)
+        self.assertEqual(artifacts["movy_oracle"]["compiler_status"], "SUPPORTED")
+        self.assertIn("shadow_movy_oracles", artifacts["movy_oracle"]["harness_code"])
         self.assertEqual(artifacts["sui_prover_spec"]["compiler_status"], "SUPPORTED")
         self.assertIn("spec_", artifacts["sui_prover_spec"]["msl_code"])
         self.assertIn("#[ext(spec(prove", artifacts["sui_prover_spec"]["msl_code"])

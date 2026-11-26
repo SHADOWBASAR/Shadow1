@@ -46,7 +46,7 @@ prost = "0.13"
 prost-types = "0.13"
 flate2 = "1.0"
 
-# Local Crates (16 in crates/*)
+# Local Crates (16 active in crates/*; all 8 Denksystem/Graph crates restored and wired in PKG-15)
 shadow-campaign-controller = { path = "../crates/campaign-controller" }
 shadow-capability-registry = { path = "../crates/capability-registry" }
 shadow-context-builder = { path = "../crates/context-builder" }
@@ -64,7 +64,7 @@ shadow-scheduler = { path = "../crates/scheduler" }
 shadow-search-planner = { path = "../crates/search-planner" }
 shadow-validators = { path = "../crates/validators" }
 
-# Movy Adapted Crates (7 in crates_movy_adapted/*)
+# Movy Adapted Crates (7 active in crates_movy_adapted/*; movy_adapter_graph restored and wired in PKG-15)
 movy_adapter_dof = { path = "../crates_movy_adapted/movy_adapter_dof" }
 movy_adapter_flash = { path = "../crates_movy_adapted/movy_adapter_flash" }
 movy_adapter_graph = { path = "../crates_movy_adapted/movy_adapter_graph" }

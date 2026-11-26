@@ -1,0 +1,683 @@
+{
+  "schema_version": 1,
+  "report_id": "full-system-architecture-gap-and-recovery-map-2026-11-19",
+  "created_at_local": "2026-11-19T21:30:00+01:00",
+  "mode": "read_only_cross_source_architecture_reconciliation",
+  "purpose": "Merge the current implementation, historical Git/backups, desktop research/chat sources, live audit, data stores, and agent governance into one evidence-graded architecture/gap map. This report is not deployment authority.",
+  "source_identity": {
+    "checkout": "C:/Users/User/Desktop/Shadow1",
+    "branch": "feat/movy-01-06-integration",
+    "head": "47648b26eeb5336ee8271209e53be52ef4d60113",
+    "worktree": "heavily dirty; 119 status entries at inspection. Existing dirty/untracked files are not owned by this report and were preserved.",
+    "current_dispatch_authority": "docs/coordination.json#/current_execution",
+    "current_dispatch_id": "C-V13-COOPERATIVE-LOOP-20261119"
+  },
+  "evidence_legend": {
+    "current_read_only_observation": "Direct read-only observation during this task; includes timestamp and scope.",
+    "dated_report": "A prior report claim; not a fresh observation and must retain its report date/source.",
+    "git_history": "Source presence/diff at a commit; not runtime execution proof.",
+    "research_or_design": "Proposal, historical conversation, paper, or model output; not implementation/runtime proof.",
+    "not_verified": "No supporting evidence found in this scoped read-only review."
+  },
+  "current_observations": {
+    "vm_observed_at_utc": "2026-11-19T22:11:53Z",
+    "vm": {
+      "project": "shadow-511912",
+      "zone": "europe-west3-a",
+      "name": "shadow-control",
+      "gcp_api_status": "RUNNING",
+      "machine_type": "n2-custom-12-98304",
+      "persistent_disk_inventory": [
+        {
+          "name": "shadow-control-boot",
+          "gb": 250,
+          "boot": true,
+          "mode": "READ_WRITE"
+        },
+        {
+          "name": "shadow-backup-prover-worker",
+          "gb": 35,
+          "mode": "READ_ONLY"
+        },
+        {
+          "name": "shadow-backup-heavy-worker",
+          "gb": 30,
+          "mode": "READ_ONLY"
+        },
+        {
+          "name": "shadow-backup-revela-vm3",
+          "gb": 30,
+          "mode": "READ_ONLY"
+        },
+        {
+          "name": "shadow-heavy-data-recovered",
+          "gb": 100,
+          "mode": "READ_ONLY"
+        }
+      ],
+      "relevant_snapshot": {
+        "name": "shadow-control-pre-v13-e0-20261119",
+        "status": "READY",
+        "size_gb": 250,
+        "source_disk": "shadow-control-boot"
+      },
+      "service_process_observation": [
+        {
+          "unit": "shadow-rust-controller",
+          "main_pid": 997131,
+          "active_state": "active",
+          "n_restarts": 0,
+          "exec_start_utc": "2026-11-19T22:01:31Z",
+          "memory_bytes": 3569037312,
+          "cpu_usage_ns": 274407762000
+        },
+        {
+          "unit": "shadow-movy-orchestrator",
+          "main_pid": 932747,
+          "active_state": "active",
+          "n_restarts": 0,
+          "exec_start_utc": "2026-11-19T21:56:46Z",
+          "memory_bytes": 21412745216,
+          "cpu_usage_ns": 6529337863000
+        },
+        {
+          "unit": "shadow-movy-engine",
+          "main_pid": 932725,
+          "active_state": "active",
+          "n_restarts": 0,
+          "exec_start_utc": "2026-11-19T21:56:45Z",
+          "memory_bytes": 1961562112,
+          "cpu_usage_ns": 381641921000,
+          "process_state_at_22_11": "D/uninterruptible"
+        }
+      ],
+      "installed_binaries": {
+        "shadow-rust-controller_sha256": "2998b000937831986d2732facce2ac307b9c38435322df8a0bd439e85ee21866",
+        "movy_sha256": "68572844e7d59af46ab10f71ad2620cf7855fdc1637fde2c04b0f622cd3f8452"
+      },
+      "movy_process_name_count": 12,
+      "interpretation": "The release is active, but runtime is not stable at the desired safety margin: a real Movy worker OOM-kill at 71.9 GiB anon RSS occurred after activation; it was replaced by Restart=always, and 12 workers are currently present. Memory later recovered, but CPU PSI/load and Ops Agent collector CPU remain high. Kuzu rebuild/read calls contend and produce a D-state engine sample; logs include intermittent L1 NaN. No active failure is grounds for claiming all workers crashed; no mitigation/restart/limit was made during this read-only audit.",
+      "active_controller_binary_sha256": "ace41a638b393186e0c66a5e2d0ea4ae5439f6184f8a26caa1af3a757b4ba882",
+      "active_movy_worker_binary_sha256": "68572844e7d59af46ab10f71ad2620cf7855fdc1637fde2c04b0f622cd3f8452",
+      "resource_snapshot": {
+        "cpu_count": 12,
+        "load_average_at_22_08": "22.27, 21.63, 21.82",
+        "memory_total_gib": 94,
+        "memory_used_gib": 41,
+        "memory_available_gib": 52,
+        "swap_total_gib": 16,
+        "swap_used_mib": 405,
+        "root_disk_used_percent": 47,
+        "root_disk_available_gib": 129,
+        "dev_shm_used_mib": 682,
+        "cpu_pressure_some_avg60_percent": 42.74,
+        "memory_pressure_some_avg60_percent": 0.0,
+        "io_pressure_some_avg60_percent": 0.43,
+        "otelopscol_cpu_percent_samples": [
+          105,
+          106
+        ],
+        "neo4j_container_memory_gib": 13.1,
+        "solver_children_at_sample": {
+          "z3": 3,
+          "cvc5": 3
+        },
+        "oom_after_release": {
+          "time_utc": "2026-11-19T22:21:18Z",
+          "killed_pid": 1184917,
+          "process": "movy",
+          "parent_pid": 932747,
+          "anon_rss_gib_approx": 71.9,
+          "total_vm_gib_approx": 73.2,
+          "systemd_unit": "shadow-movy-orchestrator.service",
+          "restart_policy": "Restart=always / RestartSec=10s",
+          "oom_policy": "continue",
+          "memory_max": "infinity",
+          "cpu_quota": "infinity",
+          "memory_current_gib_at_22_32": 33,
+          "memory_available_gib_at_22_32": 60,
+          "swap_used_gib_at_22_32": 10.5,
+          "worker_count_after_kill": 12,
+          "additional_ooms_after_22_21": 0
+        }
+      },
+      "recent_failure_check": {
+        "kernel_oom_segfault_last_2h": "none returned",
+        "systemd_failed_units": 0,
+        "current_service_restarts": 0,
+        "historical_today_fork_341905794": "ABRT/core-dump restart loop, counter reached 35 around 00:17Z; current fork process/ports were later observed up, so historical not an active failure",
+        "rust_controller_clean_restarts_utc": [
+          "2026-11-19T21:56:54Z",
+          "2026-11-19T22:01:31Z"
+        ],
+        "movy_engine_clean_restart_utc": "2026-11-19T21:56:45Z",
+        "oom_killed_after_release": true,
+        "oom_kill_count_observed_after_release": 1,
+        "post_oom_orchestrator_restarts": 0,
+        "post_oom_worker_population_recovered_to": 12,
+        "solver_child_abort_at_approx_22_31": "cvc5 SIGABRT/core dump observed for one Popen solver child; 3 Z3 and 3 cvc5 children were present in an earlier process sample; coredumpctl query returned no records under current read privilege."
+      },
+      "l2_graph": {
+        "path": "/mnt/disks/shadow-data/movy_engine/kuzu_l2_db",
+        "staging_swap_at_utc": "2026-11-19T22:02:33Z",
+        "nodes": 4837,
+        "edges": 6233,
+        "w1_w10_hits": 1152,
+        "schema_valid": true,
+        "query_errors": 0,
+        "engine_cycle_1_seconds": 521.37,
+        "cycle_2_at_22_07": "began another full L0/L1/L2 rebuild and completed a second staging swap at 22:12:37Z with same shape; engine PID 932725 observed in D state; a separate read-only Kuzu table probe used about 1.4 GiB RSS and 89% CPU in an earlier sample."
+      },
+      "observed_at_utc": "2026-11-19T22:34:38Z",
+      "process_churn_observation": {
+        "telemetry_reported_movy_workers": "12, briefly 13, 11, then 12 between 22:15 and 22:33 UTC",
+        "actual_orchestrator_children_at_22_34": 12,
+        "oom_killed_child_was_replaced": true,
+        "caution": "Exporter worker count varies and may count startup/rehydration overlap; no stale orphan found in captured current child listing."
+      },
+      "graph_and_otel_pressure": {
+        "l2_engine_pid": 932725,
+        "service_restart_utc": "2026-11-19T22:18:02Z",
+        "cycle_rebuild_duration_observed_seconds": 521.37,
+        "engine_state_sample": "D/uninterruptible at 22:34",
+        "telemetry_l1_metric": "sometimes NaN despite later finite readings",
+        "otelopscol_pid": 932662,
+        "otelopscol_cpu_percent_samples": [
+          105,
+          106,
+          105
+        ],
+        "otelopscol_rss_mib_approx": 185,
+        "sampling_limit": "point samples only; not sustained profile"
+      }
+    },
+    "pre_v14_backup": {
+      "path": "/mnt/disks/shadow-data/backups/pre_v14_zero_mock_20261119",
+      "observed_contents": [
+        "backup_binaries.sha256",
+        "live_binaries.sha256",
+        "shadow-rust-controller",
+        "movy",
+        "asi_arch_memory.db",
+        "kuzu_db",
+        "kuzu_l2_db",
+        "kuzu_db.wal",
+        "kuzu_l2_db.wal",
+        "log_tails/",
+        "legacy_0xefe8_queue/"
+      ],
+      "manifest_found_in_scoped_search": false,
+      "isolated_restore_test_found": false,
+      "consistency_concern": "legacy_0xefe8_queue contained files with mtimes advancing during prior observation; no immutable/frozen manifest was established.",
+      "interpretation": "Backup contents and hash lists do not prove a transactionally consistent snapshot or a successful isolated restore. Do not use as rollback source until writer state and independent copy-restore checks are established."
+    },
+    "desktop_backup_manifest": {
+      "path": "C:/Users/User/Desktop/FATMA_BACKUP_20261114/manifest.json",
+      "encoding": "UTF-8 with BOM",
+      "entries": 3055,
+      "status_counts": {
+        "ok": 1689,
+        "blocked_billing_zero_byte_placeholder": 1366
+      },
+      "entries_with_sha256": 1686,
+      "interpretation": "Manifest records local entries and some hashes; billing-blocked placeholders are not complete recovered payloads and hashes do not establish current cloud parity or database consistency."
+    },
+    "cloud_target_identity": {
+      "configured_project": "shadow-511912",
+      "project_status_read_only": "ACTIVE",
+      "configured_region": "europe-west3",
+      "legacy_projects_in_historical_sources": [
+        "shadow-9cd16",
+        "shadow-9cd16-513712"
+      ],
+      "interpretation": "Only the configured destination project was queried. No source-project migration, dataset write, bucket mutation, or API enabling was performed."
+    },
+    "azure_devops": {
+      "organization": "shadowbug",
+      "project": "shadow",
+      "project_id": "faddf46f-87db-4e8b-ad07-d29fe0c20deb",
+      "repository": {
+        "name": "shadow",
+        "id": "c59898aa-2593-4dce-bea8-9f6935d11844",
+        "disabled": false
+      },
+      "wiki_inventory": [],
+      "interpretation": "Read-only project/repository/wiki inventory succeeded. No wiki has been created, written, or published."
+    }
+  },
+  "dated_evidence": {
+    "live_reward_audit": {
+      "source": "docs/progress.json#/v13_live_reward_audit_2026_11_19",
+      "observed_at_utc": "2026-11-19T19:02:31Z",
+      "reported_facts": [
+        "SQLite asi_arch_memory.db strategy_bandit_history contained 281 rows, 0 positive rewards, sum 0.0.",
+        "Separate execution_events.jsonl contained 370 CounterexampleFound and 278 Verified events; these are not identical to SQLite bandit outcomes.",
+        "Observed eval.jsonl rows had coverage_hits=0 and omitted code_fb_edges_hit/code_fb_edges_total.",
+        "Committed parser read coverage_hits/covered_lines, while a caller derived paths_explored from cumulative executions and used it as a coverage proxy.",
+        "Six local untracked policy/test files were not part of d34bcd9 or proven live."
+      ],
+      "status": "dated audit report; not freshly queried at 21:30",
+      "latest_followup_observation_utc": "2026-11-19T22:13:37Z",
+      "latest_followup_facts": {
+        "strategy_bandit_history_rows": 299,
+        "new_controller_history_rows_since_281": 18,
+        "positive_reward_rows_total": 1,
+        "single_positive_row": {
+          "id": 290,
+          "arm": "Movy_Concolic",
+          "raw_reward": 0.25,
+          "clipped_reward": 0.25,
+          "provenance": "NATIVE_EXECUTION",
+          "job_id": "JOB-EXEC-997131-6-1795125935908",
+          "outcome": "Completed/Inconclusive, witness_present=false, coverage_estimate=0.00750732421875; event has no code_fb edge fields"
+        },
+        "recent_rows_since_new_controller": "13 most recent decisions after that row were 0.0; newest TARGET_BOUND_COMPANION_SPEC CounterexampleFound also 0.0. Total recent new rows at query time were 18.",
+        "state": {
+          "schema_version": 3,
+          "total_steps": 526,
+          "updated_at_utc": "2026-11-19T22:13:37Z",
+          "target_coverage_high_water": {
+            "deepbook@@0xdee9": 123
+          },
+          "arm_totals": "state retains historical arm pull/reward totals; they do not reconcile solely to the latest 299-row history population, so source/population identity must be resolved"
+        },
+        "event_log": "The positive job event exists with the same 0.25 reward, but contains no code_fb edge counters. It is evidence of one shared reward value for that job only, not proof the coverage input or all Writer/Reader channels are correct.",
+        "interpretation": "New controller and Movy executables are active. Bandit state/history advance and one non-witness NATIVE_EXECUTION reward 0.25 is persisted, but the reward was calculated from a coverage proxy; event logs omit edge metrics, most new outcomes are zero, and state arm totals include historical data not reconciled to the current history. Do not mark UCB regression fixed or accepted until edge-derived per-target high-water and same-decision state/history/event/readback tests pass.",
+        "latest_followup_observation_utc": "2026-11-19T22:13:37Z"
+      }
+    },
+    "acceptance": {
+      "source": "docs/progress.json#/acceptance/core_runtime",
+      "verified_revision": "d34bcd9",
+      "core_loop_accepted": true,
+      "full_loop_accepted": false,
+      "meaning": "This planning/reconciliation report changes neither status."
+    },
+    "historical_controller_framework_map": {
+      "source": "docs/reports/historical-controller-framework-map-2026-11-13.json",
+      "report_date": "2026-11-13",
+      "reported_gap": "Oct 30 and Nov 7 archive control-flow differed; dynamic framework dispatch existed in the Nov 7 snapshot, but evidence showed its bridge output was not fed to the aggregator and rewards were fixed; Python graph/witness sidecars had no demonstrated Rust caller.",
+      "limitation": "Historical source wiring; not a finding about current dirty HEAD or current VM runtime."
+    },
+    "bigquery_continuity": {
+      "source": "docs/reports/graph-continuity-audit-2026-11-13.json",
+      "report_date": "2026-11-13",
+      "reported_gap": "Canonical shadow_asi_arch dual_graph_nodes/dual_graph_edges were empty and canonical sui_security_graph was absent, while copied datasets held rows.",
+      "later_report": "docs/reports/vm-full-storage-bq-and-crate-execution-2026-11-15.json reports a later table promotion and 373740-space metadata.",
+      "interpretation": "Dated change over time, not contradictory same-time evidence; latest content parity/consumer/readback remains unverified in this review."
+    },
+    "jetson_storage": {
+      "source": "docs/reports/storage-jetson-vm-buckets-historical-forensics-2026-11-15.json",
+      "report_date": "2026-11-15",
+      "reported_gap": "Jetson snapshot was materially smaller than shadow-control; local Kuzu had few/no populated graph rows compared with VM report.",
+      "limitation": "No current Jetson login, source read, backup, or synchronization was performed."
+    }
+  },
+  "source_inventory": {
+    "git_history": {
+      "commits": [
+        {
+          "commit": "f846105",
+          "date": "2026-10-29",
+          "scope": "PropertySpec, dual graph, accumulation, result schema."
+        },
+        {
+          "commit": "d3e3581",
+          "date": "2026-10-29",
+          "scope": "Scheduler/UCB and framework adapters."
+        },
+        {
+          "commit": "b7fd1a7",
+          "date": "2026-10-29",
+          "scope": "MMODE, bridge, triggers, search planner, storage router."
+        },
+        {
+          "commit": "9f1d692",
+          "date": "2026-10-29",
+          "scope": "Controller main, scheduler, multi-protocol aggregator."
+        },
+        {
+          "commit": "d1f38ae",
+          "date": "2026-10-30",
+          "scope": "Initial additional root crates/controller expansion."
+        },
+        {
+          "commit": "19b9e17",
+          "date": "2026-10-30",
+          "scope": "Continuous falsification loop, gate and graph sync crates."
+        },
+        {
+          "commit": "cd0094a",
+          "date": "2026-10-30",
+          "scope": "Pre-revert working-state backup commit."
+        }
+      ],
+      "current_head_note": "Historical entries and root-crate inventory show files/types, not current runtime call, test coverage, or ownership. Compare diff, Cargo dependency, actual call site, test and runtime result separately."
+    },
+    "desktop_sources_seen": [
+      "Shadow1_FULL_BACKUP_20261030_PRE_REVERT/",
+      "_SHADOW_VAULT_ARCHIVE_20261107/",
+      "FATMA_BACKUP_20261114/",
+      "shadow_scp_ro/",
+      "shadowworktree/",
+      "shadow/ (multiple Shadow1 copies)",
+      "haki-sui-shadow/",
+      "Shadow1/ARCHITWEKTURIDEEN/ (PDFs plus extracted text)",
+      "Shadow1/ArCHitektur DIAGrAMME/",
+      "Shadow1/docs/05_CHAT_HANDOVER_AND_PROGRESS_LEDGER.md",
+      "Shadow1/docs/RESEARCH_AND_ARCHITECTURE.md",
+      "Shadow1/docs/gemini forschung alle architkturne wichtig.md"
+    ],
+    "not_yet_audited": [
+      "Full PDF text and bibliography reconciliation, including NAVI Prime-focused paper(s).",
+      "All distinct Desktop Shadow1 backup trees and nested manifests/hashes beyond sampled roots.",
+      "Local PC Neo4j version/database and actual connection callers.",
+      "Current Jetson service and backup readback.",
+      "Cloud Spanner actual content/writer/reader chains.",
+      "BigQuery actual row-content parity, query workload, cost/billing limits and reverse-ETL callers.",
+      "Foundry/Gemini/Vertex model identity, quota, permissions, approved data-flow and endpoints.",
+      "Whether any GNN/HRNN/Hebbian/neuronal model has trained state, production caller, held-out benefit, or calibration dataset.",
+      "Exact coexistence/precedence of workspace, user-global and agent-specific instruction files across all installed agents."
+    ]
+  },
+  "architecture_layers": [
+    {
+      "layer": "Operator/Policy Plane",
+      "candidate_paths": [
+        "AGENTS.md",
+        "GEMINI.md",
+        "CLAUDE.md",
+        ".github/copilot-instructions.md",
+        ".github/agents/",
+        ".agents/skills/",
+        "docs/coordination.json",
+        "docs/00-AGENT-COMMUNICATION.md"
+      ],
+      "boundary": "One current dispatch key; role-specific policies remain scoped. Preserve stricter defensive/offline validator rules; resolve security policy conflicts by scope, do not flatten to a universal permissive rule."
+    },
+    {
+      "layer": "Source/Research/Domain Knowledge",
+      "candidate_paths": [
+        "data/knowledge/",
+        "docs/",
+        "ARCHITWEKTURIDEEN/_extracted_text/",
+        "shadowworktree/",
+        "desktop backups and chat notes"
+      ],
+      "boundary": "Store citations, licenses, dates, target scope, commit/hash and confidence. Research is not approved runtime logic. Avoid importing executable exploit/profit/submission recipes into general-purpose agent prompts."
+    },
+    {
+      "layer": "Ingest/Normalize",
+      "candidate_paths": [
+        "scripts/shadow_movy_l0_l9_engine.py",
+        "edge_memory/kuzu_cpg_engine.py",
+        "Movy analysis and Skry/Revela integrations",
+        "GCS/BQ/Spanner adapters"
+      ],
+      "boundary": "One schema/versioned writer per store, source digest and checkpoint; isolate external provider calls; preserve pending seed cloud restrictions."
+    },
+    {
+      "layer": "Graph/Code Model",
+      "candidate_paths": [
+        "Desktop checkout: data/memory/kuzu_db",
+        "VM/historical data root (not a Desktop path): /mnt/disks/shadow-data/movy_engine/kuzu_l2_db",
+        "scope-uncertain: kuzu_cpg.db",
+        "Desktop checkout: edge_memory/kuzu_cpg_engine.py",
+        "Desktop checkout: rust_controller/src/dual_graph.rs",
+        "Desktop checkout: crates/graph-model",
+        "Desktop checkout: crates/graph-store",
+        "Desktop checkout: crates/graph-projection",
+        "Neo4j L3 (host/database binding not verified here)"
+      ],
+      "boundary": "Do not conflate physical Kuzu databases or protocol versus execution graph; distinguish AST/CFG/DFG/CPG provenance; table/edge counts do not prove retrieval changes an input. The VM L2 location is not asserted to exist under Desktop Shadow1."
+    },
+    {
+      "layer": "Episodic/Feedback Memory",
+      "candidate_paths": [
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "data/memory/asi_arch_memory.db",
+        "data/memory/cognee_feedback.json",
+        "rust_controller/src/storage_router.rs",
+        "crates/scheduler"
+      ],
+      "boundary": "Keep mission-key identity, event idempotence, reward attribution, high-water coverage, decay/discount roles and negative-cache invalidation distinct; event stream and SQLite history require parity evidence."
+    },
+    {
+      "layer": "Planning/Decision",
+      "candidate_paths": [
+        "rust_controller/src/main.rs",
+        "scheduler.rs",
+        "scheduler_mmode.rs",
+        "search_planner.rs",
+        "crates/campaign-controller",
+        "crates/scheduler",
+        "crates/search-planner",
+        "crates/validators",
+        "crates/replay"
+      ],
+      "boundary": "Feature/function presence or `_bound_crates` does not imply decision caller. Current priority: repair telemetry/reward attribution, then test persisted recall/selection, then evaluate mathematically more complex models."
+    },
+    {
+      "layer": "Execution/Verification",
+      "candidate_paths": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "parallax_fork.rs",
+        "framework_adapters.rs",
+        "sui-prover",
+        "Z3/cvc5",
+        "Revela/Skry/MoveScanner/Certora"
+      ],
+      "boundary": "Report invoked vs available vs tested; keep candidates/replay/grounded proofs/accepted E2/E3 findings separate. V13 completed core accepted; full loop not accepted."
+    },
+    {
+      "layer": "Projection/Observability",
+      "candidate_paths": [
+        "BigQuery datasets",
+        "Spanner",
+        "GCS",
+        "Prometheus exporters",
+        "Azure DevOps Wiki/CI",
+        "artifacts/"
+      ],
+      "boundary": "Projection is not source-of-truth unless ownership/reader/writer/freshness established. Keep cloud and Wiki as separately authorized destinations; no publish during planning."
+    }
+  ],
+  "memory_design_decision": {
+    "recommendation": "Do not add a neural memory backend yet. First instrument and repair the existing Sophia six-tuple episode/negative cache, Cognee idempotent feedback, Kuzu evidence-grounded graph recall, Neo4j projection boundaries, and bandit metric/reward parity.",
+    "proposed_model_candidates": [
+      "GNN",
+      "HRNN",
+      "Hebbian update",
+      "causal/structural memory",
+      "HNSW/embedding retrieval"
+    ],
+    "current_evidence": "Dirty Python code offers an optional Kuzu-to-PyG conversion path that can return a dependency/error status; no successful export was established in this audit, and a conversion implementation is not GNN training/inference. No model weights, training pipeline, production caller, controlled holdout evaluation or causal uplift was established.",
+    "reconsideration_gate": [
+      "versioned input and output schema",
+      "source provenance and data license/scope",
+      "trained/calibrated artifact with checksum",
+      "ablation against deterministic Kuzu/Sophia/UCB baseline on held-out protocol upgrades",
+      "measured recall quality and next-selection uplift",
+      "resource/latency/cost budget",
+      "reproducible offline test and fail-closed fallback",
+      "no change to finding acceptance gates"
+    ]
+  },
+  "phase_map_status": "A0-A7 below are conceptual architecture workstreams only. The executable phase sequence, task owners, inputs/outputs, tests, gates, and rollback are implementation_plan.md#v14-plan-review-and-recovery-integration-20261119 §31.16 P0-P8. P0-P8 is the sole follow-up phase ledger; A0-A7 must not be dispatched as a parallel plan.",
+  "phase_map_dependencies": {
+    "A0_source_and_claim_freeze": "maps to P0; prerequisite for all work.",
+    "A1_archive_and_git_recovery": "maps to P0/P2/P3; inventory-only, no restore or merge.",
+    "A2_memory_and_reward_contract": "maps to P1; before model additions.",
+    "A3_deterministic_graph_and_domain_recall": "maps to P4/P5; requires P1 data contract to distinguish evidence from reward.",
+    "A4_adaptive_planning_and_crate_wiring": "maps to P2/P6; requires P1 and relevant P4/P5 evidence.",
+    "A5_optional_neural_memory_experiment": "maps to optional P6 experiment; only after P1-P5 gates and held-out baseline.",
+    "A6_platform_topology_mapping": "maps to P7; inventory may run read-only in parallel, but integration/mutation remains gated by P0 and explicit platform scope.",
+    "A7_integration_acceptance": "maps to P8; after individually reviewed phase patches; no independent release authority."
+  },
+  "phased_plan": [
+    {
+      "phase": "A0 source/claim freeze",
+      "owner": "coordinator + read-only reviewers",
+      "outputs": [
+        "HEAD/dirty/claim map",
+        "source-priority and provenance ledger",
+        "safe file ownership map"
+      ],
+      "tests": [
+        "git status and commit identity",
+        "manifest/hash schema validation",
+        "cross-source citation/link validation"
+      ],
+      "gate": "No file mutation until diff/owner boundaries are explicit."
+    },
+    {
+      "phase": "A1 history/backup recovery matrix",
+      "owner": "independent evidence reviewer",
+      "outputs": [
+        "per-root immutable inventory",
+        "backup dataset completeness/status: recoverable/placeholder/unknown",
+        "October-vs-November crate/controller diff",
+        "artifact provenance index schema"
+      ],
+      "tests": [
+        "manifest parsing/hash checks only on local files",
+        "compare source trees without copying/merging",
+        "record unavailable content without treating as empty"
+      ],
+      "gate": "No restore/copy/migration or promotion."
+    },
+    {
+      "phase": "A2 memory and reward contract",
+      "owner": "scheduler/controller owner + independent reviewer",
+      "outputs": [
+        "typed outcome contract and single decision id",
+        "actual writer/reader map",
+        "UCB repair diff",
+        "six-tuple key and coverage high-water tests"
+      ],
+      "tests": [
+        "legacy/new metric fixtures",
+        "execution count cannot raise unique coverage",
+        "duplicates idempotent after cold restart",
+        "timeout/unavailable/NotApplicable/ungrounded yields zero pulls/reward",
+        "same event decision matches JSONL and SQLite"
+      ],
+      "gate": "Do not add neural learner or runtime build until tests and scoped owner review pass."
+    },
+    {
+      "phase": "A3 deterministic graph and domain recall",
+      "owner": "graph/domain owner + reviewer",
+      "outputs": [
+        "validated AST/CFG/DFG and protocol/execution edge schema",
+        "domain source/seed provenance matrix",
+        "PropertySpec input-change trace",
+        "upgrade STALE handling"
+      ],
+      "tests": [
+        "versioned source fixture -> graph query -> property/input change",
+        "negative/inferred-only edge excluded",
+        "seed review/cloud approval flag honored"
+      ],
+      "gate": "No production store mutation; test DB only."
+    },
+    {
+      "phase": "A4 adaptive planning and existing crate wiring",
+      "owner": "Rust architecture owner + reviewer",
+      "outputs": [
+        "file/feature/caller/API matrix",
+        "choose minimal existing crate adapters",
+        "Markov/u256/MAP-Elites calibration or explicit defer list"
+      ],
+      "tests": [
+        "behavioral caller tests; deterministic baseline-vs-extension ablation"
+      ],
+      "gate": "No fixed crate/module target or broad rewrite."
+    },
+    {
+      "phase": "A5 optional cognitive model experiment",
+      "owner": "research/data owner + skeptic",
+      "outputs": [
+        "offline prototype only if A2-A4 pass",
+        "held-out evaluation and reproducible model artifact"
+      ],
+      "tests": [
+        "GNN/HRNN/Hebbian/causal-model comparison to deterministic baseline"
+      ],
+      "gate": "Do not productionize without measured uplift and separate approval."
+    },
+    {
+      "phase": "A6 platform and topology mapping",
+      "owner": "authorized GCP/Azure/DevOps/PC/Jetson owners; coordinator audit",
+      "outputs": [
+        "GCS/BQ/Spanner/Neo4j/Jetson/PC read/write/freshness/cost map",
+        "CI/wiki/codespace availability and limitations"
+      ],
+      "tests": [
+        "read-only query where supported",
+        "identity/scope checks",
+        "no write dry-run/provenance validation"
+      ],
+      "gate": "No data movement, wiki publishing, IAM/API enablement, cloud build or deployment."
+    },
+    {
+      "phase": "A7 integration and acceptance",
+      "owner": "coordinator + independent reviewer + runtime owner",
+      "outputs": [
+        "revision-bound end-to-end provenance episode",
+        "updated canonical progress",
+        "separate core and economic acceptance"
+      ],
+      "tests": [
+        "positive and negative synthetic controls, round-trip, restart/reload, bounded ablation"
+      ],
+      "gate": "VM release/deployment remains separate user-authorized step; no E3 claim without evidence."
+    }
+  ],
+  "agent_governance_gaps": [
+    {
+      "source": ".github/copilot-instructions.md",
+      "concern": "offline/local defensive validation only; human approvals, no live-chain or cloud-flow claims"
+    },
+    {
+      "source": "AGENTS.md and shadow-core-verification skill",
+      "concern": "describe active VM/worker execution and IAP; must not be inherited by Copilot local validator without explicit scope"
+    },
+    {
+      "source": "agents/planner/README.md and agents/skeptic/README.md",
+      "concern": "historical project IP/project ID, fixed model/framework and confidence/target assumptions are stale/unsupported; make pointer-only or clearly historical"
+    },
+    {
+      "source": "GEMINI.md, CLAUDE.md, .github/agents/*, .agents/skills/*",
+      "concern": "many duplicated route pointers/agent roles; must resolve to single coordination pointer and preserve role-specific least-privilege"
+    },
+    {
+      "source": "user-global C:/Users/User/.gemini/GEMINI.md and model credentials",
+      "concern": "not edited/read for secrets; any global rules or new model key require separate direct inspection and explicit limited scope"
+    }
+  ],
+  "platform_status": {
+    "gcp": "shadow-511912 project read active; VM/disk/snapshot metadata read-only. gcloud MCP exposes only single gcloud command execution; gcloud bigquery command was rejected. No BigQuery/Spanner content API tool was used.",
+    "azure_devops": "Project shadow and one repository listed read-only; wiki list was empty. No wiki written. Azure generic MCP capability discovery call errored; no Azure resources changed.",
+    "codespaces": "Historical coordination says blocked due to missing codespace OAuth scope; no new credential request performed.",
+    "foundry_gemini": "No current model inventory/quota/approved-data-flow established. User may supply a Gemini key; do not store or echo until securely requested through secrets with purpose and approved use."
+  },
+  "required_test_and_audit_gates": [
+    "Validate this JSON with Python json.load and schema if one exists.",
+    "Validate referenced local relative paths/anchors and source report dates.",
+    "Run no broad test/build for this source-map report; code phase tests are specified per gate above.",
+    "No acceptance status change from documentation alone.",
+    "Preserve all existing untracked artifacts and dirty source files; do not use git add -A.",
+    "VM follow-up (2026-11-19 22:11Z): running Controller /proc hash == installed sha ace41a638... and Movy worker hash == installed 68572844...; service starts changed at 21:56-22:01Z. Release activation observed, but UCB/E2E acceptance remains open.",
+    "Post-install sample at 22:11Z: controller /proc hash matched installed SHA ace41a638...; Movy worker hashes matched 68572844.... This proves binary activation, not UCB acceptance. Latest live events do not expose edge metrics; inspect exact eval JSONL?parser?high-water?event/telemetry/SQLite mission-key chain before any UCB rollout claim."
+  ],
+  "limitations": [
+    "No cloud dataset contents or Spanner queries were accessed due to missing/discovered specialized data tool in this invocation.",
+    "No DevOps Wiki exists in the project inventory observed; no pages published.",
+    "No current Jetson or PC database content was inspected; prior reports are dated only.",
+    "The supplied Gemini PDF/research corpus was sampled via extracted text/headings, not fully bibliographically verified.",
+    "No global Gemini instruction/secret configuration was read or modified.",
+    "This report is a cross-source gap map, not implementation, deployment, finding validation, migration signoff, or acceptance proof."
+  ]
+}

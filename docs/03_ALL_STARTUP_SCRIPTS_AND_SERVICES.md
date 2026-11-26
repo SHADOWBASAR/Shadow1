@@ -8,7 +8,7 @@
 ## 🧭 EINLEITUNG (ZWECK, KONTEXT & ZUSAMMENFASSUNG)
 
 Dieses Dokument enthält die vollständigen Produktiv-Startskripte, Systemd-Service-Units und Hintergrund-Daemons (`sui_rpc_shim`, `sui-fork-real`, `real_dual_solver_smt_racer.py`, `movy_dual_solver_sync_orchestrator.py`, `treetracer_belobog_bridge.py`, 5x Belobog, 8x Movy).
-Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/`](./00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/00_GESAMTPLAN_VERGLEICH_UND_CLOSED_LOOP_SYNTHESE.md) und [`Shadow1/00-MASTER-ARCHITECTURE-PLAN.md`](file:///C:/Users/User/Desktop/Shadow1/00-MASTER-ARCHITECTURE-PLAN.md).
+Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/`](./00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/00_GESAMTPLAN_VERGLEICH_UND_CLOSED_LOOP_SYNTHESE.md) und [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](file:///C:/Users/User/Desktop/Shadow1/docs/00-MASTER-ARCHITECTURE-PLAN.md).
 
 > [!IMPORTANT]
 > ### 🗺️ HIERARCHISCHER PARAGRAPHEN-STRUKTURBAUM (ZEILENBASIERT)

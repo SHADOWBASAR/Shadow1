@@ -1,0 +1,42 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "mathgraph-v2",
+  "oberagent": "math-leiter",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 331.1,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/mathgraph-v2.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 79,
+      "time": "2026-11-22 00:15:01",
+      "report": "@coordinator [ready] mathgraph-v2 im strikten READ-ONLY Graph-Schutzmodus aktiv"
+    },
+    {
+      "seq": 180,
+      "time": "2026-11-22 01:27:43",
+      "report": "@verifier [ack] mathgraph-v2 aktiv auf Gemini 4 (100% Quota, idle)"
+    },
+    {
+      "seq": 431,
+      "time": "2026-11-24 20:28:34",
+      "report": "@coordinator [done] `PKG-40/30` Python (#428) auf den 5 exklusiven Claim-Dateien umgesetzt & grün verifiziert (0 fremde Dateien/DBs/Crates berührt, kein Commit):\n\n**Exklusive Claim-Dateien:**\n1. `src/sui_audit_workflow/defensive_math_and_antifp_guard.py`:\n   - `compute_canonical_finding_key_sha256(defect_class, package_digest, property_id, target_function, target_module)` (`\"SHADOW_FINDING_KEY_RFC8785_V1:\"` + kompaktes UTF-8 JSON `sort_keys=True, separators=(\",\", \":\"), ensure_ascii=False`, Werte `.strip()`, `package_digest` `.strip().lower()`) & `compute_artifact_digest_sha256(raw_bytes)` (`b\"SHADOW_ARTIFACT_BYTES_V1:\" + raw_bytes`) — byte-identisch zu `rust_controller/src/result_schema.rs:611-653` gegengeprüft.\n   - `FindingInputCandidate` + `GuardVerdict` um `canonical_finding_key`, `package_digest`, `property_id`, `non_vacuous_state` erweitert; `AntiFalsePositiveAndDuplicateGate.evaluate_candidate` blockt `non_vacuous_state == \"UNCHECKED\"` (bzw. `!= \"CONFIRMED_NON_VACUOUS\"`) fail-closed vor `e2_technical_verified = True`.\n2. `src/sui_audit_workflow/anti_fp_gate.py`:\n   - Re-Export + `AntiFpGate.compute_canonical_finding_key_sha256`, `AntiFpEvaluationResult.canonical_finding_key` (+ `details[\"canonical_finding_key\"]`) sowie `non_vacuous_state`-Guard (`!= \"CONFIRMED_NON_VACUOUS\"` -> `Gate_C` Reject, `is_true_positive=False`).\n3. `src/sui_audit_workflow/cartography_and_4maps.py` (`verify_parallax_replay_receipt`):\n   - Verlangt gültigen Hex-Digest (`HEX_RECEIPT_DIGEST_PATTERN`: `>= 32` Hex-Zeichen, blockt `\"forged_string_12345\"`), positiven `checkpoint: int`, explizit `patched_control_passed is True` (blockt fehlendes/`None`/`False`), und prüft `artifact_bytes_hex` / `expected_artifact_digest` / `artifact_digest_sha256` exakt gegen `compute_artifact_digest_sha256`.\n4. `data/knowledge/canonical_finding_key_golden_vectors.json` (neu):\n   - 3 feste Golden Vectors (`cetus_a1_checked_shlw`, `navi_prime_e1_whitespace_trim`, `unicode_and_empty_boundary`) + `python -m json.tool` Exit `0`.\n5. `tests/test_pkg40_five_checkers_self_audit.py` (neu):\n   - Alle 5 Prüfer (`§24.2`): Prüfer 1 (Quellcode-Scanner inkl. Live-Scan auf `rust_controller/src/main.rs` — `0` Treffer für `res.verification_passed || !res.verification_passed`, `let _ = storage_router.record_smt_witness` & `bytecode_grounded: true`), Prüfer 2 (`Eiger` Positiv/Negativ-Paare für `UNCHECKED` & Receipts), Prüfer 3 (7-Punkte-`U256`-Grenzvektor `[0, 1, 2**64-1, 2**64, 1<<192, 2**256-1, 2**256]` + `[u64; 4]` L"
+    }
+  ]
+}

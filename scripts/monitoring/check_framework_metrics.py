@@ -44,7 +44,7 @@ def main():
     first = {url: capture(url) for url in urls}
     time.sleep(args.interval)
     second = {url: capture(url) for url in urls}
-    elapsed = time.monotonic() - start
+    elapsed = max(time.monotonic() - start, 1e-6)
     rates = {}
     for url, snapshot in second.items():
         for name, value in snapshot['samples'].items():
@@ -57,8 +57,11 @@ def main():
     for name, needles in {'movy': ['movy'], 'z3': ['z3'], 'cvc5': ['cvc5'],
                           'prover': ['prover'], 'certora': ['certora', 'cvlm'],
                           'revela': ['revela'], 'movescan': ['scanner', 'movescan'],
-                          'skry': ['skry'], 'parallax': ['parallax', 'fork'],
-                          'sophia': ['sophia'], 'kuzu': ['kuzu']}.items():
+                          'skry': ['skry'], 'knowdit': ['knowdit'],
+                          'parallax': ['parallax', 'fork'],
+                          'sophia': ['sophia'], 'kuzu': ['kuzu'],
+                          'ucb1': ['ucb1'], 'gate': ['gate_rejections', 'rejected_fps'],
+                          'pyth': ['pyth'], 'hydration': ['hydration']}.items():
         samples = {url + ' ' + key: value for url, snap in second.items()
                    for key, value in snap['samples'].items() if any(n in key.lower() for n in needles)}
         frameworks[name] = {'samples': samples, 'status': 'samples_observed' if samples else 'not_observed',

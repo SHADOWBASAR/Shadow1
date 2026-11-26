@@ -193,6 +193,10 @@ fn skip_function_reason(base: &Metadata, func_data: &MoveFunctionAbi) -> Option<
         return Some("non-public visibility".to_string());
     }
 
+    if func_data.name.ends_with("_for_testing") || func_data.name.contains("_for_testing_") {
+        return Some("test-only helper function".to_string());
+    }
+
     if func_data.parameters.iter().all(|t| {
         (t.ability().is_some_and(|a| a.contains(MoveAbility::DROP)))
             || matches!(t, MoveAbiSignatureToken::Reference(_))

@@ -20,7 +20,7 @@ Synchronizes and validates consistency across:
 4. Sophia III & Cognee:
    - data/memory/trajectories.sqlite (Episodic Trajectories & Ground-Truth Findings)
    - data/memory/asi_arch_memory.db (Episodic SQLite Store & Anti-Loop Memory)
-   - data/memory/cognee_memory.json (Self-Improving Memory & ECL Feedback)
+   - data/memory/cognee_feedback.json & data/memory/cognee_sync_status.json (Self-Improving Memory & ECL Feedback)
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ KUZU_CPG_PATH = Path("data/memory/kuzu_cpg.db")
 KUZU_DB_PATH = Path("data/memory/kuzu_db")
 TRAJECTORIES_SQLITE_PATH = Path("data/memory/trajectories.sqlite")
 ASI_ARCH_SQLITE_PATH = Path("data/memory/asi_arch_memory.db")
-COGNEE_JSON_PATH = Path("data/memory/cognee_memory.json")
+COGNEE_JSON_PATH = Path("data/memory/cognee_sync_status.json")
 LATEST_BOUNTIES_PATH = Path("data/memory/latest_verified_bounties.json")
 
 

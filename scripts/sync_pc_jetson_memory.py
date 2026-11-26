@@ -56,9 +56,17 @@ def probe_jetson_hardware() -> Dict[str, Any]:
 
 
 def sync_neo4j() -> Dict[str, Any]:
+    neo4j_pwd = os.getenv("NEO4J_PASSWORD")
+    if not neo4j_pwd:
+        return {
+            "success": False,
+            "status": "CredentialsMissing",
+            "message": "NEO4J_PASSWORD environment variable not set (fail-closed; no hardcoded default password)",
+        }
+
     endpoints = [
-        ("bolt://192.168.178.41:7687", "192.168.178.41", 7687, os.getenv("NEO4J_PASSWORD", "shadow2026!")),
-        ("bolt://127.0.0.1:7687", "127.0.0.1", 7687, os.getenv("NEO4J_PASSWORD", "shadow2026!")),
+        ("bolt://192.168.178.41:7687", "192.168.178.41", 7687, neo4j_pwd),
+        ("bolt://127.0.0.1:7687", "127.0.0.1", 7687, neo4j_pwd),
     ]
 
     try:
@@ -77,26 +85,31 @@ def sync_neo4j() -> Dict[str, Any]:
         try:
             auth = ("neo4j", pwd)
             driver = GraphDatabase.driver(uri, auth=auth, connection_timeout=2.0)
-            
+
             bounties_file = "data/memory/latest_verified_bounties.json"
             bounties = []
             if os.path.exists(bounties_file):
                 with open(bounties_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                bounties = data.get("bounties", [])
+                # Only sync records explicitly carrying real E3/Gate verification status; never blindly stamp CONFIRMED_GROUND_TRUTH.
+                bounties = [
+                    b for b in data.get("bounties", [])
+                    if isinstance(b, dict)
+                    and b.get("gate_7_passed") is True
+                    and not b.get("is_synthetic", False)
+                ]
 
             with driver.session() as session:
                 for b in bounties:
                     fid = b.get("finding_id", "UNKNOWN")
                     spec = b.get("candidate_property_spec", {})
                     pid = spec.get("property_id", "UNKNOWN")
-                    score = spec.get("p_bounty_score", 0.0)
-                    p_tool = spec.get("primary_tool", "Movy_v0.0.4_Concolic")
-                    if "belobog" in p_tool.lower():
-                        p_tool = "Movy_v0.0.4_Concolic"
+                    score = float(spec.get("p_bounty_score", 0.0) or 0.0)
+                    p_tool = spec.get("primary_tool", "UNKNOWN")
                     s_tool = spec.get("secondary_tool", "UNKNOWN")
                     target = b.get("target_slice_ast", "UNKNOWN")
                     witness = json.dumps(b.get("witness", {}))
+                    verified_status = str(b.get("status") or "VERIFIED_GATE_CANDIDATE")
 
                     query = """
                     MERGE (f:Finding {id: $fid})
@@ -106,10 +119,20 @@ def sync_neo4j() -> Dict[str, Any]:
                         f.secondary_tool = $s_tool,
                         f.target_slice = $target,
                         f.witness = $witness,
-                        f.status = 'CONFIRMED_GROUND_TRUTH',
+                        f.status = $verified_status,
                         f.verified_at = timestamp()
                     """
-                    session.run(query, fid=fid, pid=pid, score=score, p_tool=p_tool, s_tool=s_tool, target=target, witness=witness)
+                    session.run(
+                        query,
+                        fid=fid,
+                        pid=pid,
+                        score=score,
+                        p_tool=p_tool,
+                        s_tool=s_tool,
+                        target=target,
+                        witness=witness,
+                        verified_status=verified_status,
+                    )
 
                 count = session.run("MATCH (f:Finding) RETURN count(f) as c").single()["c"]
 
@@ -121,7 +144,7 @@ def sync_neo4j() -> Dict[str, Any]:
                 "bounties_synced": len(bounties),
                 "total_finding_nodes": count
             }
-        except Exception as e:
+        except Exception:
             continue
 
     return {
@@ -150,51 +173,32 @@ def sync_kuzu() -> Dict[str, Any]:
         }
 
 
-def sync_cognee_and_sophia() -> Dict[str, Any]:
-    mem_dir = "data/memory"
+def sync_cognee_and_sophia(mem_dir: str = "data/memory") -> Dict[str, Any]:
     os.makedirs(mem_dir, exist_ok=True)
-    
-    # 1. Trajectories SQLite with Movy v0.0.4 concolic trace
-    sqlite_path = os.path.join(mem_dir, "trajectories.sqlite")
-    conn = sqlite3.connect(sqlite_path)
-    cur = conn.cursor()
-    cur.execute("""
-    CREATE TABLE IF NOT EXISTS trajectories (
-        id TEXT PRIMARY KEY,
-        mission_id TEXT,
-        target_protocol TEXT,
-        tool_backend TEXT,
-        counterexample_witness TEXT,
-        bounty_score REAL,
-        feedback_status TEXT,
-        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
-    )
-    """)
-    
-    # Clean any legacy Belobog trajectories to comply with Zero-Belobog doctrine
-    cur.execute("DELETE FROM trajectories WHERE id = 'TRAJ-BELOBOG-NAVI-001' OR tool_backend LIKE '%Belobog%'")
-    
-    cur.execute("""
-    INSERT OR REPLACE INTO trajectories (id, mission_id, target_protocol, tool_backend, counterexample_witness, bounty_score, feedback_status)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
-    """, (
-        "TRAJ-MOVY-NAVI-001",
-        "MISSION-4D-001",
-        "NAVI_Prime",
-        "Movy_v0.0.4_Concolic",
-        json.dumps({"crash": "Unchecked return value in deposit_collateral/repay_flash_loan", "status": "CONFIRMED_GROUND_TRUTH"}),
-        0.945,
-        "ACCEPTED_GROUND_TRUTH"
-    ))
-    conn.commit()
-    
-    cur.execute("SELECT COUNT(*) FROM trajectories")
-    cnt = cur.fetchone()[0]
-    conn.close()
 
-    # 2. Check canonical asi_arch_memory.db non-destructively
+    # 1. Inspect trajectories.sqlite non-destructively (zero synthetic TRAJ-MOVY-NAVI-001 injection!)
+    sqlite_path = os.path.join(mem_dir, "trajectories.sqlite")
+    cnt = 0
+    if os.path.exists(sqlite_path):
+        conn = sqlite3.connect(sqlite_path)
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='trajectories'")
+            if cur.fetchone()[0] > 0:
+                cur.execute(
+                    "DELETE FROM trajectories WHERE id IN ('TRAJ-BELOBOG-NAVI-001', 'TRAJ-MOVY-NAVI-001') "
+                    "OR tool_backend LIKE '%Belobog%'"
+                )
+                conn.commit()
+                cur.execute("SELECT COUNT(*) FROM trajectories")
+                cnt = cur.fetchone()[0]
+        finally:
+            conn.close()
+
+    # 2. Check canonical asi_arch_memory.db non-destructively (real measured counts only)
     asi_db_path = os.path.join(mem_dir, "asi_arch_memory.db")
     episodes_count = 0
+    negative_cache_count = 0
     patterns_count = 0
     findings_count = 0
     if os.path.exists(asi_db_path):
@@ -205,6 +209,10 @@ def sync_cognee_and_sophia() -> Dict[str, Any]:
             if asi_cur.fetchone()[0] > 0:
                 asi_cur.execute("SELECT count(*) FROM sophia_episodes")
                 episodes_count = asi_cur.fetchone()[0]
+                asi_cur.execute(
+                    "SELECT count(*) FROM sophia_episodes WHERE verdict IN ('dead_end_refuted', 'DEAD_END_REFUTED')"
+                )
+                negative_cache_count = asi_cur.fetchone()[0]
             asi_cur.execute("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='domain_patterns'")
             if asi_cur.fetchone()[0] > 0:
                 asi_cur.execute("SELECT count(*) FROM domain_patterns")
@@ -217,7 +225,7 @@ def sync_cognee_and_sophia() -> Dict[str, Any]:
         except Exception:
             pass
 
-    # 3. Cognee episodic graph feedback state
+    # 3. Cognee episodic graph feedback state (measured counts only; unmeasured metrics stay null)
     cognee_state = {
         "cognee_version": "0.1.2",
         "framework": "Cognee Self-Improving Memory",
@@ -231,11 +239,11 @@ def sync_cognee_and_sophia() -> Dict[str, Any]:
         "sophia_episodes_active": episodes_count,
         "domain_patterns_active": patterns_count,
         "verified_findings_active": findings_count,
-        "negative_cache_entries": 4,
-        "reasoning_step_reduction_pct": 82.5,
-        "retrieval_accuracy_pct": 91.4
+        "negative_cache_entries": negative_cache_count,
+        "reasoning_step_reduction_pct": None,
+        "retrieval_accuracy_pct": None,
     }
-    with open(os.path.join(mem_dir, "cognee_memory.json"), "w", encoding="utf-8") as f:
+    with open(os.path.join(mem_dir, "cognee_sync_status.json"), "w", encoding="utf-8") as f:
         json.dump(cognee_state, f, indent=2)
 
     return {
@@ -243,6 +251,7 @@ def sync_cognee_and_sophia() -> Dict[str, Any]:
         "status": "Synchronized",
         "trajectories_count": cnt,
         "sophia_episodes": episodes_count,
+        "negative_cache_entries": negative_cache_count,
         "domain_patterns": patterns_count,
         "verified_findings": findings_count
     }

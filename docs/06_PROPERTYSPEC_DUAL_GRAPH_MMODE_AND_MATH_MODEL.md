@@ -627,7 +627,7 @@ Um maximale Ausfallsicherheit ohne RAM-Überlastung (Zero-OOM) zu garantieren, s
 
 ### E.6 1:1 Mapping zwischen `00-MASTER` / `docs/02` / `docs/03` (BigQuery 64-Table Cyber Lake & 5 Wissensspeicher) und dem Dual-Graph
 
-Damit die bestehenden Strukturen aus [`00-MASTER-ARCHITECTURE-PLAN.md`](file:///C:/Users/User/Desktop/Shadow1/00-MASTER-ARCHITECTURE-PLAN.md), [`docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md`](file:///C:/Users/User/Desktop/Shadow1/docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md) und [`docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md`](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md) nahtlos in den Dual-Graph greifen, gilt folgende verbindliche Zuordnung:
+Damit die bestehenden Strukturen aus [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](file:///C:/Users/User/Desktop/Shadow1/docs/00-MASTER-ARCHITECTURE-PLAN.md), [`docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md`](file:///C:/Users/User/Desktop/Shadow1/docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md) und [`docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md`](file:///C:/Users/User/Desktop/Shadow1/docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md) nahtlos in den Dual-Graph greifen, gilt folgende verbindliche Zuordnung:
 
 | Lokaler Wissensspeicher (5 Stores) | Dual-Graph Subgraph & Knoten | BigQuery `shadow_asi_arch` Tabellen & GQL-Graphen | Neo4j 5.26+ Labels (16 GB PC Spiegel) |
 | :--- | :--- | :--- | :--- |
@@ -1241,7 +1241,7 @@ Project SHADOW integriert 9 rigorose mathematische Modelle, die das Gesamtsystem
 1. **Kanonische Verankerung:**  
    Dieses Dokument `docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md` bildet die verbindliche Single-Source-of-Truth für alle Crate-Implementierungen in `crates/`, `rust_controller/` und alle ADK-Workflows in `src/sui_audit_workflow/`.
 2. **Synchronisation:**  
-   `00-NAVIGATION-HUB.md`, `00-MASTER-ARCHITECTURE-PLAN.md` (Sektion 25) und `WORKTREE_INDEX.json` verweisen direkt auf diese Spezifikation als Single-Source-of-Truth für den geschlossenen Datenfluss-Loop, die 9 mathematischen Modelle und das `PropertySpec`-Schema.
+   `docs/00-NAVIGATION-HUB.md`, `docs/00-MASTER-ARCHITECTURE-PLAN.md` (Sektion 25) und `WORKTREE_INDEX.json` verweisen direkt auf diese Spezifikation als Single-Source-of-Truth für den geschlossenen Datenfluss-Loop, die 9 mathematischen Modelle und das `PropertySpec`-Schema.
 
 
 

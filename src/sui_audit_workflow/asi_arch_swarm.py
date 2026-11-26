@@ -788,6 +788,20 @@ class ASIArchSwarmCoordinator:
                 if resolved_arm == "oracle_lag_liquidation_dust_flash"
                 else f"Composed Multi-Protocol Finding ({resolved_arm})"
             )
+            fork_verified = bool(reproduced and anomalous_extraction > 0.0)
+            if fork_verified:
+                bounty_score = round(
+                    min(
+                        0.985,
+                        0.88
+                        + (0.04 if breaches else 0.0)
+                        + (0.025 if counterexample is not None else 0.0)
+                        + (0.02 if anomalous_extraction >= 1000.0 else 0.0),
+                    ),
+                    4,
+                )
+            else:
+                bounty_score = 0.0
             correlated_findings.append({
                 "composite_finding_id": f"COMPOSED-{target_mission}",
                 "strategy_arm": resolved_arm,
@@ -805,8 +819,11 @@ class ASIArchSwarmCoordinator:
                     "prover_counterexample_present": counterexample is not None,
                     "auditor_taint_slice_count": len(auditor.get("taint_slices", [])),
                 },
-                "verified_on_fork": reproduced or anomalous_extraction > 0.0,
-                "bounty_score": 0.945,
+                "verified_on_fork": fork_verified,
+                "bounty_score": bounty_score,
+                "bounty_score_gated_reason": (
+                    None if fork_verified else "requires_reproduced_on_fork_and_positive_extraction"
+                ),
                 "causal_edge_chain": [
                     "PRODUCES_MISPRICING",
                     "PROPAGATES_ACCOUNTING_DRIFT",

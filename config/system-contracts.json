@@ -1,11 +1,14 @@
 {
   "schema_version": 1,
+  "verified_on": "2026-11-19",
   "reference_master_sections": [
     26,
     27,
-    34
+    34,
+    48
   ],
-  "source_revision": "b828cb0553332cc6b2d48db07e1e0b32fe991d8f plus source fingerprints; not a clean unified commit",
+  "source_revision": "d34bcd9",
+  "historical_baseline_revision": "b828cb0553332cc6b2d48db07e1e0b32fe991d8f",
   "execution_event": {
     "required": [
       "schema_version",
@@ -987,7 +990,60 @@
         "selects": "native fuzzing input/power scheduling",
         "not_the_controller_tool_bandit": true
       }
-    ]
+    ],
+    "v13_cooperative_handoff_and_acceptance_contract": {
+      "updated_at": "2026-11-19T15:53:00+01:00",
+      "status": "live_verified_core_loop_accepted",
+      "verified_revision": "d34bcd9",
+      "core_loop_accepted": true,
+      "full_loop_accepted": false,
+      "plan_anchor": "implementation_plan.md#v13-audit-corrections-20261119",
+      "master_anchor": "docs/00-MASTER-ARCHITECTURE-PLAN.md#v13-cooperative-handoff-contract",
+      "four_distinct_execution_findings": [
+        "native_local_move_vm_execution",
+        "synthetic_test_or_calibration_contract",
+        "static_or_mock_response",
+        "missing_or_broken_grpc_fork_transport"
+      ],
+      "mandatory_8_link_handoff": [
+        "source",
+        "actual_caller",
+        "input",
+        "processing",
+        "output",
+        "authoritative_writer",
+        "actual_reader",
+        "impact_on_next_decision"
+      ],
+      "non_rigid_adaptive_selection": true,
+      "multi_protocol_correlation_separate_from_executed_ptb_result_handoff": true,
+      "separate_kuzu_stores_never_equated": true,
+      "five_knowledge_classes_not_db_products": true,
+      "technical_e2_separate_from_economic_e3_100usd": true,
+      "core_loop_acceptance_separate_from_production_finding": true,
+      "reward_zero_on_not_applicable_ungrounded_timeout_unavailable": true,
+      "cognee_idempotent_by_job_id": true,
+      "bandit_sqlite_persistence_table": "asi_arch_memory.db::strategy_bandit_state",
+      "sophia_negative_cache_key": "6-tuple SophiaMissionKey + sophia_episode_provenance + upgrade invalidation",
+      "parallax_wire_protocol": "HTTP/2 Tonic sui.rpc.v2 (LedgerService/{GetServiceInfo,GetObject}, TransactionExecutionService/SimulateTransaction with BCS Transaction, SubscriptionService/SubscribeCheckpoints)",
+      "verified_mainnet_pyth_price_info_objects_cp341905794": {
+        "USDC_USD": "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
+        "SUI_USD": "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"
+      },
+      "ten_isolated_acceptance_scenarios_required": [
+        "positive_and_patched_negative_reference",
+        "knowledge_fact_changes_input_or_decision",
+        "experience_feedback_changes_next_selection",
+        "cold_restart_reloads_and_preserves_experience",
+        "upgrade_invalidates_stale_rejection_keeps_general_knowledge",
+        "duplicate_delivery_idempotent",
+        "backend_failure_explicit_error_or_fallback",
+        "unavailable_framework_no_endless_selection_loop",
+        "trace_corpus_rotation_after_confirmed_persistence",
+        "real_cross_protocol_state_handoff_not_name_correlation"
+      ],
+      "backup_and_isolated_restore_required_before_mutation": true
+    }
   },
   "document_usage": {
     "role": "Interface and acceptance reference, not live runtime state or agent task queue.",

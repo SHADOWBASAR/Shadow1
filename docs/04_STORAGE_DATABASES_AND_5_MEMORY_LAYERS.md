@@ -8,7 +8,7 @@
 ## 🧭 EINLEITUNG (ZWECK, KONTEXT & ZUSAMMENFASSUNG)
 
 Dieses Dokument beschreibt die 5 hierarchischen Speicherschichten von Project SHADOW: Layer 1 (`/dev/shm/shadow_ipc`), Layer 2 (Kùzu Embedded L2 CPG, 1,08 GB), Layer 3 (Neo4j Master L3 `:7687`), Layer 4 (Knowdit SQLite & Sophia III `asi_arch_memory.db`) und Layer 5 (BigQuery AI & Cloud Spanner).
-Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/`](./00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/00_GESAMTPLAN_VERGLEICH_UND_CLOSED_LOOP_SYNTHESE.md) und [`Shadow1/00-MASTER-ARCHITECTURE-PLAN.md`](file:///C:/Users/User/Desktop/Shadow1/00-MASTER-ARCHITECTURE-PLAN.md).
+Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/`](./00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/00_GESAMTPLAN_VERGLEICH_UND_CLOSED_LOOP_SYNTHESE.md) und [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](file:///C:/Users/User/Desktop/Shadow1/docs/00-MASTER-ARCHITECTURE-PLAN.md).
 
 > [!IMPORTANT]
 > ### 🗺️ HIERARCHISCHER PARAGRAPHEN-STRUKTURBAUM (ZEILENBASIERT)

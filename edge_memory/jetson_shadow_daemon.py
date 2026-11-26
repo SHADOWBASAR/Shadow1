@@ -22,6 +22,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -31,16 +32,46 @@ EDGE_DIR = Path(__file__).resolve().parent
 if str(EDGE_DIR) not in sys.path:
     sys.path.insert(0, str(EDGE_DIR))
 
-from kuzu_cpg_engine import KuzuCpgEngine
-from graphnosis_engine import GraphnosisEngine, AssertionStatus
-from sophia_episodic_memory import SophiaEpisodicMemory
-from puma_symbolic_engine import PumaSymbolicEngine, StructDef, PtbCommand
-from cognee_ecl_feedback import CogneeEclFeedbackEngine
+KuzuCpgEngine = None
+GraphnosisEngine = None
+AssertionStatus = None
+SophiaEpisodicMemory = None
+PumaSymbolicEngine = None
+StructDef = None
+PtbCommand = None
+CogneeEclFeedbackEngine = None
+GraphDatabase = None
 
-try:
-    from neo4j import GraphDatabase
-except ImportError:
-    GraphDatabase = None
+
+def _ensure_edge_engine_imports() -> None:
+    """Lazy-load heavy C++/graph/driver modules so `recovery-cycle` CLI starts fast."""
+    global KuzuCpgEngine, GraphnosisEngine, AssertionStatus
+    global SophiaEpisodicMemory, PumaSymbolicEngine, StructDef, PtbCommand
+    global CogneeEclFeedbackEngine, GraphDatabase
+    if KuzuCpgEngine is not None:
+        return
+    from kuzu_cpg_engine import KuzuCpgEngine as _KuzuCpgEngine
+    from graphnosis_engine import GraphnosisEngine as _GraphnosisEngine, AssertionStatus as _AssertionStatus
+    from sophia_episodic_memory import SophiaEpisodicMemory as _SophiaEpisodicMemory
+    from puma_symbolic_engine import (
+        PumaSymbolicEngine as _PumaSymbolicEngine,
+        StructDef as _StructDef,
+        PtbCommand as _PtbCommand,
+    )
+    from cognee_ecl_feedback import CogneeEclFeedbackEngine as _CogneeEclFeedbackEngine
+    try:
+        from neo4j import GraphDatabase as _GraphDatabase
+    except ImportError:
+        _GraphDatabase = None
+    KuzuCpgEngine = _KuzuCpgEngine
+    GraphnosisEngine = _GraphnosisEngine
+    AssertionStatus = _AssertionStatus
+    SophiaEpisodicMemory = _SophiaEpisodicMemory
+    PumaSymbolicEngine = _PumaSymbolicEngine
+    StructDef = _StructDef
+    PtbCommand = _PtbCommand
+    CogneeEclFeedbackEngine = _CogneeEclFeedbackEngine
+    GraphDatabase = _GraphDatabase
 
 
 def _resolve_default_base_dir() -> str:
@@ -52,12 +83,38 @@ def _resolve_default_base_dir() -> str:
     return str(EDGE_DIR.parent)
 
 
+def _sanitize_cli_path(raw_path: Path | str, *, must_exist: bool = False) -> Path:
+    """Resolve and validate CLI-supplied path against parent traversal (`pythonsecurity:S8707`)."""
+    p = Path(raw_path)
+    if ".." in p.parts:
+        raise ValueError(f"Parent directory traversal ('..') rejected: {raw_path}")
+    resolved = p.resolve()
+    allowed_roots = (
+        EDGE_DIR.parent.resolve(),
+        Path(os.getcwd()).resolve(),
+        Path(tempfile.gettempdir()).resolve(),
+        Path("/home/or/shadow1").resolve(),
+        Path("/mnt/disks/shadow-data").resolve(),
+        Path("/srv/shadow").resolve(),
+        Path("/opt/shadow").resolve(),
+    )
+    if not any(resolved == root or resolved.is_relative_to(root) for root in allowed_roots):
+        raise ValueError(f"Path outside allowed SHADOW roots rejected: {resolved}")
+    if must_exist and not resolved.exists():
+        raise FileNotFoundError(f"Required path does not exist: {resolved}")
+    return resolved
+
+
 def _resolve_gcp_targets(base_dir: Path) -> Dict[str, Any]:
+    safe_base = _sanitize_cli_path(base_dir)
+    repo_root = EDGE_DIR.parent.resolve()
     candidates = [
-        base_dir / "config" / "gcp-targets.json",
-        EDGE_DIR.parent / "config" / "gcp-targets.json",
+        (safe_base, (safe_base / "config" / "gcp-targets.json").resolve()),
+        (repo_root, (repo_root / "config" / "gcp-targets.json").resolve()),
     ]
-    for cand in candidates:
+    for root, cand in candidates:
+        if not cand.is_relative_to(root):
+            continue
         if cand.is_file():
             try:
                 data = json.loads(cand.read_text(encoding="utf-8"))
@@ -68,6 +125,17 @@ def _resolve_gcp_targets(base_dir: Path) -> Dict[str, Any]:
     return {}
 
 
+def verify_memory_layers_readonly(base_dir: Path | str) -> Dict[str, Any]:
+    """Inspect isolated memory files without constructing the writer-enabled daemon."""
+    memory_dir = Path(base_dir) / "data" / "memory"
+    from edge_memory.sync_unified_multi_graph import verify_multi_graph_parity
+
+    parity = verify_multi_graph_parity(memory_dir)
+    metta = memory_dir / "move_rules.metta"
+    return {"status": parity["status"], "multi_graph": parity,
+            "puma_rules_present": metta.is_file() and metta.stat().st_size > 0}
+
+
 class JetsonShadowDaemon:
     """Master edge daemon and memory synchronizer on Jetson Orin Nano."""
 
@@ -75,9 +143,15 @@ class JetsonShadowDaemon:
         self,
         base_dir: Optional[str] = None,
         neo4j_hosts: Optional[List[str]] = None,
-        neo4j_auth: tuple = ("neo4j", "shadow2026!"),
+        neo4j_auth: Optional[tuple] = None,
     ) -> None:
-        self.base_dir = Path(base_dir if base_dir is not None else _resolve_default_base_dir())
+        _ensure_edge_engine_imports()
+        if neo4j_auth is None:
+            neo4j_auth = (
+                os.environ.get("NEO4J_USER", "neo4j"),
+                os.environ.get("NEO4J_PASSWORD", ""),
+            )
+        self.base_dir = _sanitize_cli_path(base_dir if base_dir is not None else _resolve_default_base_dir())
         self.data_dir = self.base_dir / "data"
         self.memory_dir = self.data_dir / "memory"
         self.stores_dir = self.data_dir / "knowledge_stores"
@@ -186,12 +260,17 @@ class JetsonShadowDaemon:
             return {"error": "Could not read /proc/meminfo"}
 
     def run_full_benchmark(self) -> Dict[str, Any]:
-        """Execute performance benchmark across all 4 cognitive memory layers."""
+        """Execute performance benchmark across all 4 cognitive memory layers in an isolated temp directory.
+
+        Guarantees zero mutations to live `asi_arch_memory.db` or `graphnosis.gai`.
+        """
+        import tempfile
+
         print("\n=======================================================")
         print(">>> PROJECT SHADOW: JETSON ORIN NANO BENCHMARK SUITE <<<")
         print("=======================================================\n")
 
-        # 1. Kùzu Benchmark (< 5 ms)
+        # 1. Kùzu Benchmark (< 5 ms, read-only Cypher queries)
         print("[1/4] Benchmarking Kùzu Embedded CPG Cypher Latency...")
         kuzu_res = self.kuzu.benchmark_latency()
         print(f"      Status: {'PASSED (< 5 ms)' if kuzu_res.get('overall_passed') else 'COMPLETED'}")
@@ -199,43 +278,59 @@ class JetsonShadowDaemon:
             if isinstance(v, dict):
                 print(f"      - {k}: {v.get('elapsed_ms')} ms (rows: {v.get('row_count')})")
 
-        # 2. Sophia III Benchmark (< 0.2 ms)
-        print("\n[2/4] Benchmarking Sophia III Episodic Memory Latency...")
-        test_hash = SophiaEpisodicMemory.compute_topology_hash("test_ast_top", "KNOW-SUI-ORACLE-INTEGRITY-001", "v18")
-        self.sophia.record_episode(
-            topology_hash=test_hash,
-            invariant_id="KNOW-SUI-ORACLE-INTEGRITY-001",
-            target_descriptor="navi_prime::lending::repay_flash",
-            verdict="dead_end_refuted",
-            confidence=0.99,
-            notes="Benchmarking episode negative cache",
-            tokens_saved_estimate=1500,
-        )
-        _, sophia_ms = self.sophia.lookup(test_hash, "KNOW-SUI-ORACLE-INTEGRITY-001")
-        sophia_stats = self.sophia.get_statistics()
-        print(f"      Lookup Latency: {round(sophia_ms, 4)} ms ({'PASSED (< 0.2 ms)' if sophia_ms < 0.25 else 'COMPLETED'})")
-        print(f"      Total Episodes: {sophia_stats['total_episodes']}, Negative-Cache: {sophia_stats['negative_cache_count']}")
+        with tempfile.TemporaryDirectory(prefix="shadow_jetson_bench_") as bench_tmp:
+            bench_dir = Path(bench_tmp)
+            sophia_cls = SophiaEpisodicMemory or type(self.sophia)
+            graphnosis_cls = GraphnosisEngine or type(self.graphnosis)
 
-        # 3. Graphnosis Benchmark
-        print("\n[3/4] Benchmarking Graphnosis Dual-Graph Engram (.gai)...")
-        t0 = time.perf_counter()
-        self.graphnosis.add_node("PKG:v17", "Package", "NAVI Prime v17", package_version="v17")
-        self.graphnosis.add_node("PKG:v18", "Package", "NAVI Prime v18", package_version="v18")
-        self.graphnosis.create_assertion("ASST-BENCH-001", "PKG:v17", "spec repay { ensures balance >= 0; }")
-        stale_cascaded = self.graphnosis.trigger_upgrade_cascade("PKG:v17", "PKG:v18")
-        self.graphnosis.save_engram()
-        graphnosis_ms = (time.perf_counter() - t0) * 1000.0
-        g_summary = self.graphnosis.get_summary()
-        print(f"      Engram Ops & Save Latency: {round(graphnosis_ms, 3)} ms")
-        print(f"      Total Nodes: {g_summary['total_nodes']}, Assertions: {g_summary['total_assertions']}, Stale Cascaded: {stale_cascaded}")
+            # 2. Sophia III Benchmark (< 0.2 ms) on isolated temporary SQLite DB
+            print("\n[2/4] Benchmarking Sophia III Episodic Memory Latency (isolated tmp DB)...")
+            bench_sophia = sophia_cls(db_path=str(bench_dir / "bench_sophia.db"))
+            try:
+                test_hash = sophia_cls.compute_topology_hash(
+                    "test_ast_top", "KNOW-SUI-ORACLE-INTEGRITY-001", "v18"
+                )
+                bench_sophia.record_episode(
+                    topology_hash=test_hash,
+                    invariant_id="KNOW-SUI-ORACLE-INTEGRITY-001",
+                    target_descriptor="navi_prime::lending::repay_flash",
+                    verdict="dead_end_refuted",
+                    confidence=0.99,
+                    notes="Isolated benchmark episode negative cache",
+                    tokens_saved_estimate=1500,
+                )
+                _, sophia_ms = bench_sophia.lookup(test_hash, "KNOW-SUI-ORACLE-INTEGRITY-001")
+                sophia_stats = bench_sophia.get_statistics()
+            finally:
+                bench_sophia.close()
+            print(f"      Lookup Latency: {round(sophia_ms, 4)} ms ({'PASSED (< 0.2 ms)' if sophia_ms < 0.25 else 'COMPLETED'})")
+            print(f"      Isolated Episodes: {sophia_stats['total_episodes']}, Negative-Cache: {sophia_stats['negative_cache_count']}")
 
-        # 4. PUMA Symbolic Engine Benchmark
+            # 3. Graphnosis Benchmark on isolated temporary .gai engram
+            print("\n[3/4] Benchmarking Graphnosis Dual-Graph Engram (.gai, isolated tmp)...")
+            bench_graphnosis = graphnosis_cls(file_path=str(bench_dir / "bench_graphnosis.gai"))
+            t0 = time.perf_counter()
+            bench_graphnosis.add_node("PKG:v17", "Package", "NAVI Prime v17", package_version="v17")
+            bench_graphnosis.add_node("PKG:v18", "Package", "NAVI Prime v18", package_version="v18")
+            bench_graphnosis.create_assertion("ASST-BENCH-001", "PKG:v17", "spec repay { ensures balance >= 0; }")
+            stale_cascaded = bench_graphnosis.trigger_upgrade_cascade("PKG:v17", "PKG:v18")
+            bench_graphnosis.save_engram()
+            graphnosis_ms = (time.perf_counter() - t0) * 1000.0
+            g_summary = bench_graphnosis.get_summary()
+            print(f"      Engram Ops & Save Latency: {round(graphnosis_ms, 3)} ms")
+            print(f"      Isolated Nodes: {g_summary['total_nodes']}, Assertions: {g_summary['total_assertions']}, Stale Cascaded: {stale_cascaded}")
+
+        # 4. PUMA Symbolic Engine Benchmark (pure in-memory)
         print("\n[4/4] Benchmarking PUMA Symbolic Move Linearity & Context Hygiene...")
         t0 = time.perf_counter()
-        hp_struct = StructDef(name="FlashReceipt", abilities=set())
+        if StructDef is None or PtbCommand is None:
+            from puma_symbolic_engine import StructDef as _StructDef, PtbCommand as _PtbCommand
+        else:
+            _StructDef, _PtbCommand = StructDef, PtbCommand
+        hp_struct = _StructDef(name="FlashReceipt", abilities=set())
         cmds = [
-            PtbCommand(0, "MoveCall", "navi", "borrow_flash", ["1000"], ["FlashReceipt"]),
-            PtbCommand(1, "MoveCall", "navi", "repay_flash", ["FlashReceipt", "1005"], []),
+            _PtbCommand(0, "MoveCall", "navi", "borrow_flash", ["1000"], ["FlashReceipt"]),
+            _PtbCommand(1, "MoveCall", "navi", "repay_flash", ["FlashReceipt", "1005"], []),
         ]
         res_puma = self.puma.check_hot_potato_linearity(hp_struct, cmds)
         puma_ms = (time.perf_counter() - t0) * 1000.0
@@ -248,6 +343,7 @@ class JetsonShadowDaemon:
         print("=======================================================\n")
 
         return {
+            "isolated": True,
             "kuzu": kuzu_res,
             "sophia_ms": round(sophia_ms, 4),
             "sophia_stats": sophia_stats,
@@ -257,17 +353,63 @@ class JetsonShadowDaemon:
         }
 
     def status_report(self) -> Dict[str, Any]:
-        """Compile status report for CLI and IPC clients."""
+        """Compile status report for CLI and IPC clients from live Kuzu/Neo4j/RAM probes."""
+        ram_metrics = self.get_system_ram_metrics()
+        ram_probe_ok = "error" not in ram_metrics
+        ram_budget_ok = bool(ram_metrics.get("jetson_ram_budget_compliant", False)) if ram_probe_ok else False
+
+        kuzu_path = self.memory_dir / "kuzu_db"
+        kuzu_exists = kuzu_path.exists()
+        kuzu_connected = False
+        if getattr(self.kuzu, "conn", None) is not None:
+            try:
+                self.kuzu.conn.execute("RETURN 1").get_next()
+                kuzu_connected = True
+            except Exception:
+                kuzu_connected = False
+
+        neo4j_connected = False
+        if self.neo4j_driver is not None:
+            try:
+                self.neo4j_driver.verify_connectivity()
+                neo4j_connected = True
+            except Exception:
+                neo4j_connected = False
+
+        sophia_ok = False
+        sophia_stats: Dict[str, Any] = {}
+        try:
+            sophia_stats = self.sophia.get_statistics()
+            sophia_ok = True
+        except Exception as exc:
+            sophia_stats = {"error": str(exc)}
+
+        if kuzu_connected and neo4j_connected and ram_probe_ok and ram_budget_ok:
+            derived_status = "ONLINE"
+        elif kuzu_connected or neo4j_connected or sophia_ok:
+            derived_status = "DEGRADED"
+        else:
+            derived_status = "OFFLINE"
+
         return {
-            "status": "ONLINE",
+            "status": derived_status,
             "role": "Jetson Orin Nano Edge Memory Controller",
             "architecture": "aarch64",
-            "ram": self.get_system_ram_metrics(),
-            "kuzu_db": str(self.memory_dir / "kuzu_db"),
+            "ram": ram_metrics,
+            "kuzu_db": str(kuzu_path),
+            "kuzu_connected": kuzu_connected,
             "graphnosis_summary": self.graphnosis.get_summary(),
-            "sophia_episodes": self.sophia.get_statistics(),
+            "sophia_episodes": sophia_stats,
             "cognee_penalties": self.cognee.strategy_penalties,
-            "neo4j_connected": self.neo4j_driver is not None,
+            "neo4j_connected": neo4j_connected,
+            "probes": {
+                "kuzu_db_exists": kuzu_exists,
+                "kuzu_connected": kuzu_connected,
+                "neo4j_connected": neo4j_connected,
+                "ram_probe_ok": ram_probe_ok,
+                "ram_budget_compliant": ram_budget_ok,
+                "sophia_connected": sophia_ok,
+            },
             "timestamp": time.time(),
         }
 
@@ -290,13 +432,14 @@ def main():
         if str(EDGE_DIR.parent) not in sys.path:
             sys.path.insert(0, str(EDGE_DIR.parent))
         from edge_memory.recovery_loop import EdgeRecoveryLoop, RecoveryMission, RoleBinding
-        payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
+        safe_input = _sanitize_cli_path(args.input, must_exist=True)
+        payload = json.loads(safe_input.read_text(encoding="utf-8"))
         missions = [RecoveryMission(**item) for item in payload["missions"]]
         by_id = {m.mission_id: m for m in missions}
         if len(by_id) != len(missions):
             parser.error("mission IDs must be unique")
         binding = RoleBinding("edge_supervisor", args.node_id, args.writer_id, args.replacement_for)
-        base = Path(args.base_dir)
+        base = _sanitize_cli_path(args.base_dir)
         with EdgeRecoveryLoop(base / "data" / "memory", binding) as loop:
             recorded = [loop.record(by_id[item["mission_id"]], item) for item in payload.get("results", [])]
             upgrade = loop.invalidate_upgrade(**payload["upgrade"]) if payload.get("upgrade") else None

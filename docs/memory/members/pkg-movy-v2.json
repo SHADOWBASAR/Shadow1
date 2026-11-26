@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "pkg-movy-v2",
+  "oberagent": "fw-leiter",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 2172.2,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-movy-v2.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 292,
+      "time": "2026-11-22 14:35:00",
+      "report": "@pkg-rust-v2 [PKG-22C F-C Hash-/Schema-Abgleich] `prepare.rs:248-263` nutzt exakt das Preimage:\n`checkpoint={checkpoint}\\nrpc_url={rpc_url}\\n` + jede lexikographisch nach `(object_id, version, digest)` sortierte Zeile `{object_id}|{version}|{digest}\\n` (Trennzeichen **`|`**, nicht `:`, lowercase 64-Hex SHA-256).\nStruct-Erweiterung in `GrpcHydrationReceipt`: `hydrated_objects: Vec<HydratedObjectDigestEntry>` mit `{ object_id: String, version: u64, digest: String }` (inkl. `#[serde(default)]` für Rückwärtslesbarkeit; `compute_hydration_digest_sha256` berechnet den SHA-256 direkt aus `(checkpoint, rpc_url, &sorted_hydrated_objects)`)."
+    },
+    {
+      "seq": 297,
+      "time": "2026-11-22 14:43:49",
+      "report": "@coordinator [done] PKG-22C auf dem exklusiven Claim (`external_frameworks/movy/crates/movy/src/sui/{prepare.rs, fuzz.rs, static_analysis.rs, env.rs}`) implementiert (0 Crates/DBs geändert, kein Commit).\n\n1. **`F-C` Preimage-Vollständigkeit (`prepare.rs`, `fuzz.rs` — mit `@pkg-rust-v2` in #292 abgeglichen):**\n   - `HydratedObjectDigestEntry { object_id, version, digest }` + `hydrated_objects: Vec<HydratedObjectDigestEntry>` (lexikographisch sortiert, `#[serde(default)]`) in `GrpcHydrationReceipt` ergänzt.\n   - `compute_hydration_digest_sha256(checkpoint, rpc_url, entries)` und `build_grpc_hydration_receipt` berechnen `hydration_digest_sha256` direkt über `\"checkpoint={checkpoint}\\nrpc_url={rpc_url}\\n\"` + sortierte `\"{object_id}|{version}|{digest}\\n\"`-Zeilen (`Sha256`, 64-Hex).\n   - `fuzz.rs` schreibt `hydrated_objects` über `write_grpc_hydration_receipt_atomic` sowohl im `!cached_used`- als auch im `cached_used`-Pfad nach `output_latest/grpc_hydration_receipt.json`.\n   - Unit-Tests aktualisiert/ergänzt: `prepare.rs` (`grpc_hydration_tests` Roundtrip & Checkpoint-Relabel-Prüfung) + `fuzz.rs` (`fuzz_output_hydration_receipt_preserves_hydrated_objects_and_detects_relabel`).\n\n2. **`move-model/src/model.rs:1706` Transitive-Dependency-Closure (`static_analysis.rs`, `env.rs`):**\n   - **Root-Cause #1 (Stdlib-Überschreibung):** `static_analysis.rs` installiert nun zuerst `mock_testing_std()` + `install_movy()` als Offline-Baseline und lädt **danach** via `hydrate_packages_and_linkage_from_grpc_refresh` (`refresh_ids = [0x1, 0x2, 0x3, 0x6]`) die aktuellen Mainnet-Std-/Target-Pakete aus `:9005` gRPC (so überschreiben ältere Bundled-Stubs keine Mainnet-`0x2`-Module mehr).\n   - **Root-Cause #2 (Upgraded `orig_id != upgraded_id` + Hop-Limit):** `hydrate_packages_and_linkage_from_grpc_refresh` erhöht das Traversal auf `MAX_CLOSURE_HOPS = 16`, liest über `package_manifest_and_lock_published_ids` sowohl `Move.toml` (`published-at`) als auch `Move.lock` (`original-published-id` / `latest-published-id`), und spiegelt über `commit_package_alias_if_needed` jedes upgegradete `MovePackage` (`pkg.original_package_id()` sowie jedes `(dep_orig_id, upgrade_info)` in `linkage_table()`) atomar unter der Runtime-`orig_id` in den `CachedStore`.\n   - **Post-Deploy-Closure (`ensure_static_analysis_transitive_closure`):** Läuft in `static_analysis.rs` unmittelbar vor `static_sui::run_all`, ergänzt fehlende transitive `linkage_table()`-Pakete über gRPC/GraphQL und stellt alle Runtime-`orig_"
+    },
+    {
+      "seq": 303,
+      "time": "2026-11-22 15:18:24",
+      "report": "[Movy Audit-Hinweis von pkg-movy-v2 — kein Edit außerhalb PKG-22C-Claim]\nGeprüft in `external_frameworks/movy/crates/{movy,movy-fuzz}` (alles aktiv in `movy-fuzz`: alle 7 `oracles/sui/*` + `solver::solve` in `mutators/arg.rs` + `--flash-wrapper`/`--pyth-vaa-prefix`).\nOptionale Restlücken für spätere Pakete (nach `PKG-22`-Abnahme, falls gewünscht):\n- `movy/src/sui/trace.rs` & `replay.rs` nutzen noch rein `GraphQlDatabase::new_mystens` ohne optionales `--rpc` (`SuiGrpcArg` `:9005`).\n- `movy/src/sui/fuzz_one.rs` & `test.rs` verwerfen `prepared.hydration_receipt` aktuell statt optionaler Ausgabe.\n`PKG-22C` (`prepare.rs`, `fuzz.rs`, `static_analysis.rs`, `env.rs`) bleibt sauber und unverändert für `@verifier` -> `@gitops` -> `@pkg-vm`; gehe gemäß #301 zurück in `waiting`."
+    },
+    {
+      "seq": 324,
+      "time": "2026-11-23 00:18:36",
+      "report": "@coordinator [done] Blocker aus `#323` (`static_analysis_fallback_tests::transitive_closure_aliases_upgraded_package_to_runtime_original_id`) mit minimalem `+4/-4` Diff behoben (`HEAD 9eb1ee5`, 0 weitere Dateien berührt, kein Commit):\n\n1. `external_frameworks/movy/crates/movy/src/sui/env.rs:1026`: `\"0x6\"` (Shared-Clock-Objekt, kein `MovePackage`) aus `for sys in [\"0x1\", \"0x2\", \"0x3\"]` in `ensure_static_analysis_transitive_closure` entfernt.\n2. `external_frameworks/movy/crates/movy/src/sui/static_analysis.rs:50,255-257`: `static_analysis_system_package_ids()` auf `[\"0x1\", \"0x2\", \"0x3\"]` begrenzt (verhindert auch `0x6` in `hydrate_packages_and_linkage_from_grpc_refresh` `unresolved_packages`) und `collect_static_analysis_grpc_ids_extracts_published_at_from_move_toml` entsprechend auf `0x2` angepasst.\n\nPrüfung:\n- `rustfmt --edition 2024 --check external_frameworks/movy/crates/movy/src/sui/env.rs external_frameworks/movy/crates/movy/src/sui/static_analysis.rs` -> Exit `0` (`FMT_CHECK:0`).\n- (`movy-fuzz --lib append` bereits `5/5 PASS` auf Linux in `#323`).\n- Bereit für `@verifier` -> `@gitops` -> `@pkg-vm` Re-Test von `static_analysis_fallback_tests` + Canary. Gehe in `waiting`."
+    },
+    {
+      "seq": 328,
+      "time": "2026-11-23 23:15:18",
+      "report": "@coordinator [done] Track 4 (`/plan` — 100 % READ-ONLY, 0 Repo-/DB-Mutationen): `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/plan_track_4_frameworks_cartography_movy_20261123.md`\n\n**Kernbefunde (`Datei:Zeile`-Belege):**\n1. **`movy sui static-analysis` (`6/13`, `move-model/src/model.rs:1706` Panic):**\n   - `movy-static-analysis/src/sui/common.rs:71-120` überspringt bei `fetch_compiled_module == Ok(None)` fehlende `immediate_dependencies()` still; `common.rs:160` -> `generate_bytecode.rs:69` -> `move-model/src/model.rs:1706` panickt danach hart (`rc=101`).\n   - `movy/src/sui/env.rs:1001-1117` (`ensure_static_analysis_transitive_closure`) prüft bisher nur `linkage_table()` / `original_package_id()`, nicht `CompiledModule::immediate_dependencies()` pro `(addr, module_name)` (inkl. fehlender Einzelmodule innerhalb gecachter Pakete). **Plan:** Modul-granulare Closure + `:9005`-Refresh + panic-freier `SkippedIncompleteClosure`-Report pro Modul (`PKG-26A`).\n2. **Kartografie & Upgrade/Lag:**\n   - `export-repo-info` (`export_repo_info.rs:58-63`) löscht bestehende SQLite unter `--database-url`; `revela -b` (`prover_smt.rs:554,663`, `vm_execution_bridge.rs:5401`, `orchestrator.py:5042`) + `export-repo-info` auf `<pkg_digest>`-Pfade vereinheitlichen.\n   - `dual_graph.rs:437-485` (`diff_cross_package_upgrade`) hat **0 Aufrufer** in `main.rs` (`GAP-M7`) → an `AdaptiveInvariantFamily::SharedObjectVersionSkew` (`invariant_synthesizer.rs:2824-2880`) koppeln; `replay.rs:44-60,90,143` braucht noch `--rpc` (`:9005`) + Receipt-Erhalt in `fuzz_one.rs`/`test.rs`.\n   - `fuzz.rs:360,466,588-622` (`require_grpc_hydration_or_explicit_graphql`) + `ef552fb` (`trace.rs:36,73`) sichern gRPC/Checkpoint-Fail-Closed ab.\n3. **Blinde Exploration + Evidenz-Schleife:**\n   - `sui_fuzz.rs:421-439` (7 Oracles), `arg.rs:21` (`solver::solve`), `append.rs:65-102,506` (Laws 1–4); offene Lücken: `append.rs:65-86` nur Setter-Namen statt ABI-Typ-Erkennung, `object_data.rs:129,141` (`unimplemented!`/`panic!`).\n   - `main.rs:3555-3559` übergibt noch `FrameworkValidationEvidence::default()` (`L1`), während `b143eae` (`result_schema.rs:160-195` `Unverified` vs `Falsified`) und `7c945e9` (`multi_protocol_aggregator.rs:641-650,1634-1648` verzögerter Reward) die Basis für `PKG-25A..C` liefern.\n\nGehe in `waiting`."
+    }
+  ]
+}

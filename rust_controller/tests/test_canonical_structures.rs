@@ -538,7 +538,9 @@ async fn test_end_to_end_multi_strategy_audit_pipeline() {
     assert_eq!(report.anti_fp_filter_report.passed_verified_findings.len(), 10);
     assert_eq!(report.anti_fp_filter_report.rejected_false_positives.len(), 6);
     assert_eq!(report.dual_graph_confirmed_nodes, 10);
-    assert_eq!(report.dual_graph_contradicted_nodes, 6);
+    // Gate rejection is not a disproved hypothesis: without patched-control
+    // evidence the six blocked fixture rows must not become Contradicted.
+    assert_eq!(report.dual_graph_contradicted_nodes, 0);
     assert_eq!(report.bigquery_sync_result.rows_inserted, 10);
     assert_eq!(
         report.bigquery_sync_result.destination_table,
@@ -765,6 +767,7 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
         formal_invariant_violated: true,
         delta_accum_usd: 1500.0,
         gas_cost_usd: 0.10,
+        ..Default::default()
     };
 
     let cloud_sync = CloudSyncClient::new(CloudSyncConfig {
@@ -935,6 +938,9 @@ async fn test_live_multi_strategy_audit_zero_fabrication_and_parallax_binding() 
     assert!(report.anti_fp_filter_report.passed_verified_findings.is_empty());
     assert_eq!(report.dual_graph_confirmed_nodes, 0);
     assert_eq!(report.bigquery_sync_result.rows_inserted, 0);
+    assert_eq!(summary.measured_reward, 0.0, "an unverified audit cannot earn coverage reward");
+    assert_eq!(bandit.total_steps, 0, "unverified E1 must not record a UCB pull");
+    assert!(bandit.arms.values().all(|stats| stats.pulls == 0));
     assert_eq!(
         report.bigquery_sync_result.status,
         "skipped_zero_verified_findings"

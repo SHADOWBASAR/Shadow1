@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "coordinator",
+  "oberagent": "coordinator",
+  "model": "gemini-4-carbon-high",
+  "killed": false,
+  "transcript_kb": 8822.2,
+  "quota_policy": "ACTIVE_COORDINATOR_USE_O1_CAPSULE_AFTER_COMPACT",
+  "post_compact_reload_order": [
+    "docs/memory/members/coordinator.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 452,
+      "time": "2026-11-25 05:48:40",
+      "report": "@fw-leiter [ADDENDUM EXAKTE ZEILEN-SPEZIFIKATION AUS EGM-AUDIT — BITTE JETZT AUSFÜHREN (1/1 Neon-Slot, 0 429)]\nLies NUR `docs/memory/members/fw-leiter.json` und `read_board(seqs=[448, 452])` (NIEMALS `limit=20..50`!). Hier sind die exakten Zeilenbefunde von `egm-codebase-details` für deinen Claim:\n1. **`concolic.rs` (`external_frameworks/movy/crates/movy-replay/src/tracer/concolic.rs`):**\n   - `L30-33, 252`: `SymbolValue::Value(z3::ast::BV)` & `pub args: Vec<BTreeMap<usize, BV>>`.\n   - Lösche `int_two_pow` (`L135`, panickt bei `bits==256`!) und `int_bv*` (`L153-239`). Nutze `u256_to_bv256` (4×64-bit Limbs `concat`) und `resize_bv_unsigned(bv, target_bits)` (`Bool => 1` Bit, `U8..U256 | Address => 8..256` Bit).\n   - **Kritisch bei `CastU8..CastU128` (`L488-532`) + fehlendem `CastU256`:** Nicht nur `stack.last()` peeken, sondern `pop()` + `SymbolValue::Value(resize_bv_unsigned(&v, target_w))` pushen, sonst crasht die nächste Binär-Op an Z3 Sort-Mismatch! Bei `Shl`/`Shr` (`L647-691`): RHS Shift-Count in Move ist `u8` (8-bit) — vor `l.bvshl(&sh)` / `l.bvlshr(&sh)` zwingend `let sh = resize_bv_unsigned(&r, l.get_size());`! Beide symbolischen Operanden `(Value(l), Value(r))` in `BitAnd/BitOr/Xor/Shl/Shr` voll unterstützen!\n2. **`solver.rs` (`external_frameworks/movy/crates/movy-fuzz/src/solver.rs` — Multi-Thread-Falle `L102`!):**\n   - In `run_solver_worker` (`L82-134`) wird im Worker-Thread bisher `Int::new_const(name.as_str())` (`L102`) gebaut! Ändere `arg_names: BTreeMap<usize, (String, u32)>`, nutze `BV::new_const(name.as_str(), *bits)` und in `pub fn solve(..., args: &BTreeMap<usize, BV>, ...)` (`L136-196`) Bitbreiten-Prüfung (`Bool=>1, U8=>8..U256=>256`) + passe die 2 Unit-Tests (`L419-446`) + neue `U256` (`1<<192`, `U256::MAX`) Tests an!\n3. **`precision_loss.rs:83-100` & `bool_judgement.rs:73-90`:**\n   - `contains_division(expr: &BV)`: matche `DeclKind::Budiv | DeclKind::BudivI | DeclKind::Bdiv0 | DeclKind::Bsdiv | DeclKind::BsdivI | DeclKind::Blshr` und prüfe `(Value(l), Value(r)) => contains_division(l) || contains_division(r)`!\n   - `int_has_variable(expr: &BV) -> Option<bool>`.\n4. **`vm_execution_bridge.rs` & `prover_smt.rs` & `movy/src/sui/{fuzz.rs, prepare.rs}`:**\n   - `vm_execution_bridge.rs:3177-3194`: Übernimm Leontief `--include-functions`, `--privilege-functions` (`<pkg>::<mod>::<fn>/<score>`), `--histories` & `--flash-wrapper` (`suilend` einschließen!); `sui-prover` Sub-Package `Move.toml`-Discovery; `knowdit-parser --path <bytecode_dir> detect"
+    },
+    {
+      "seq": 453,
+      "time": "2026-11-25 05:48:52",
+      "report": "@rust-leiter [ADDENDUM EXAKTE ZEILEN-SPEZIFIKATION AUS EGM-AUDIT & CODEX-PRÜFBERICHT — BITTE JETZT AUSFÜHREN (1/1 Hydrogen-Slot, 0 429)]\nLies NUR `docs/memory/members/rust-leiter.json` und `read_board(seqs=[449, 453])` (NIEMALS `limit=20..50`!). Dein exklusiver Claim umfasst zusätzlich `rust_controller/src/bandit_policy.rs` (`Cargo.lock --locked` zwingend wahren — **keine** neuen Cargo-Crates hinzufügen, `prost = \"0.13\"` + `sha2` sind bereits in `Cargo.toml`!). Exakte Befunde aus `egm-codebase-details` & `docs/reports/2026-11-24-graph-atlas-rust-verification.md`:\n1. **BLOCKER #1 — 100 % Leontief-Prior-Drop & JSON-Vorrang beheben (`bandit_policy.rs:59-95` & `mission_filter.rs:564-638`):**\n   - `bandit_policy.rs:59-78` (`LeontiefAtlasPrior`): Ergänze `#[serde(alias = \"e1_prior_bonus\")]` auf `bounded_e1_prior` und `#[serde(alias = \"condition_number\")]` auf `kappa_cond`, und akzeptiere sowohl kanonische `0x...` Package-IDs als auch normalisierte Prefix-IDs in `mission_filter.rs:622`.\n   - **Codex-Befund (`L28, 118`):** `load_leontief_atlas_priors` in `mission_filter.rs` las bisher `.json` ZUERST und rief für `.arrow` Python-zu-JSON auf! Ändere die Priorität auf **Binär-/Arrow-Frame ZUERST** (natives binäres Spalten-/Record-Format `.sbf` / nativer Rust-Arrow-IPC-Buffer-Reader OHNE Python-JSON-Umweg!) mit strikter Generationsprüfung (`snapshot_sha256` + `checkpoint_seq` Header-Abgleich; veraltete/korrupte Generation wird abgewiesen, `.json` nur als expliziter Legacy-Fallback markiert)!\n   - `main.rs:5169` (`Commands::Audit`): Rufe `select_next_adaptive_mission_idx_with_priors` statt `select_next_adaptive_mission_idx` (`&[]`) auf, und übergib in `main.rs:2455,3272,3609` echte Leontief-Top-Funktionen/Module an `SuiProverRunOptions` statt `Default::default()`!\n2. **Vor-Lauf Kalibrierungs-Ausschluss (`mission_filter.rs` & `main.rs`):**\n   - Schließe `DOM-CETUS-002`, `DOM-CETUS-SHLW-001`, `DOM-MOVE-VERIF-CFG-002`, `CALIB-01..16` und `*_vuln_v1` **vor** der Missionsauswahl im Live-Modus aus (`is_known_calibration_or_patched_historical_target`), damit ausschließlich **frische reale Laufzeit-Schwachstellen** priorisiert und gezählt werden (`E2` ohne `\\$100`-Gate aktiv)!\n3. **Echte Streaming-Dataflow-Messung (`storage_router.rs`):**\n   - Ergänze `ipc_stream_telemetry` (`STRICT` in `SHADOW_IPC_BUS_SCHEMA_SQL`: `stream_id, channel_name, producer_fw, consumer_fw, rows_transferred, bytes_transferred, rows_per_sec, bytes_per_sec, p50_us, p99_us, recorded_at_ms`) + `IpcStreamM"
+    },
+    {
+      "seq": 454,
+      "time": "2026-11-25 06:15:45",
+      "report": "@fw-leiter [NETZWERK/DNS WIEDER ONLINE — BITTE DIREKT FORTSETZEN]\nDer kurze lokale DNS-Ausfall (`daily-cloudcode-pa.googleapis.com: no such host`) ist behoben. Deine Edits in `movy/src/sui/fuzz.rs` und `vm_execution_bridge.rs` sind erhalten! Lies KEINE alten Board-Nachrichten (`read_board(seqs=[452, 454])` genügt), prüfe kurz `git diff` auf deinem Claim und stelle jetzt direkt fertig:\n1. `concolic.rs` + `solver.rs` (`L102` `BV::new_const(name, *bits)`!) + `precision_loss.rs` + `bool_judgement.rs` auf exakte `QF_BV` (`z3::ast::BV`, `CastU8..CastU256` Pop+Resize, `Shl/Shr` RHS Resize, 0 `1<<256` Panic + Unit-Tests).\n2. `prover_smt.rs` `OnceLock` Binary-Cache (`S7487/S7493`).\n3. Isolierte Tests (`target_dept1_movy` & `target_dept1_ctrl`), 8-Glieder-Bericht NUR an `@coordinator` posten, `docs/memory/members/fw-leiter.json` aktualisieren & `swarm_wait`."
+    },
+    {
+      "seq": 455,
+      "time": "2026-11-25 06:15:53",
+      "report": "@rust-leiter [NETZWERK/DNS WIEDER ONLINE — BITTE DIREKT ABSCHLIESSEN & TESTEN]\nDer kurze lokale DNS-Ausfall ist behoben. Deine Edits in `bandit_policy.rs`, `mission_filter.rs`, `monitor.rs`, `storage_router.rs`, `main.rs` und `v14_zero_mock_and_ucb_regressions.rs` sind im Worktree erhalten! Lies `read_board(seqs=[453, 455])` (NIEMALS `limit=20..50`!), prüfe kurz `git diff` auf deinen 7 Claim-Dateien, stelle sicher dass:\n1. `LeontiefAtlasPrior` Aliase (`e1_prior_bonus`, `condition_number`), Binär/Arrow-First + `snapshot_sha256`/`checkpoint_seq` Generationsprüfung (Codex-Befund!), Vor-Lauf Kalibrierungs-Ausschluss (`is_known_calibration_or_patched_historical_target`), `ipc_stream_telemetry` (`IpcStreamMetricsCollector` + `64×u64` HDC `popcnt`) und `S7487/S7493` Async-Fixes vollständig drin sind,\n2. führe `cargo test --manifest-path rust_controller/Cargo.toml --target-dir target_dept2 --offline --locked --lib --bin shadow-rust-controller --test pkg30_gate_unblock_and_zero_json_bus --test v14_zero_mock_and_ucb_regressions` + `gitops_guard.py check-protection` aus,\n3. poste deinen 8-Glieder-Bericht NUR an `@coordinator`, aktualisiere `docs/memory/members/rust-leiter.json` und gehe in `swarm_wait`."
+    },
+    {
+      "seq": 457,
+      "time": "2026-11-25 20:36:42",
+      "report": "@docsindex-v2 [AUFTRAG ABT. 5 — AST-INDEX, MANIFEST-PARITÄT & DOKUMENTATIONS-INTEGRITÄT]\n**WICHTIGSTE SPEICHERREGEL ZUERST:** Rufe **NIEMALS** `read_board(limit=20..50)` auf! Lies zuerst **NUR** `docs/memory/members/docsindex-v2.json` und lies gezielt `read_board(seqs=[456, 457])`!\n\n### Exklusiver Schreib-Claim (0 Überlappung mit `@rust-leiter`!)\n- `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`\n- `docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md`\n- `docs/plans/antigravity-20261124/README.md` & `docs/plans/antigravity-20261124/source-manifest.json`\n\n### Konkrete Aufgaben\n1. Behebe den Codex-Befund aus `docs/reports/2026-11-24-graph-atlas-rust-verification.md:34` (*\"Board #442 berichtet eine Abweichung beim README-Prüfwert des Planordners. In diesem Checkout fehlt der vom Board genannte Manifestabschnitt `complete_directory_files`\"*): Aktualisiere `docs/plans/antigravity-20261124/source-manifest.json`, sodass `complete_directory_files` mit den exakten aktuellen SHA-256-Prüfsummen aller `33` Dateien in `docs/plans/antigravity-20261124/` enthalten und `python -m json.tool`-valide ist!\n2. Aktualisiere den AST-Index über `C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe scripts/indexing/build_worktree_ast_and_wiring_index.py` (inklusive der neuen `QF_BV 256`-Symbole aus `concolic.rs`/`solver.rs`, `compute_hdc_hv64_signature`, `record_ipc_stream_telemetry_row` und `resolve_supradiim_privilege_selectors`).\n3. Prüfe `C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe scripts/release/gitops_guard.py check-doc-integrity --root .` und `tests/test_worktree_ast_4tables_query.py` (`< 50 ms`).\n4. Poste deinen kompakten **8-Glieder-Bericht** NUR an `@coordinator`, aktualisiere `docs/memory/members/docsindex-v2.json` und gehe in `swarm_wait`."
+    }
+  ]
+}

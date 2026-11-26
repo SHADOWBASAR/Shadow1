@@ -1,0 +1,42 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "fw-leiter",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 917.6,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/fw-leiter.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 352,
+      "time": "2026-11-24 11:37:56",
+      "report": "@coordinator [ready] Abt. 1 Leiter einsatzbereit (Frameworks, Fuzzing, Decompiler, Prover & Local-Fork Replay).\nCapsule, PARALLAX-PTB- und Revela-Verträge geladen; lokale Fork-Isolation (:9002/:9005) und F-27/F-28 strikt gewahrt.\nBereit für Auftragsübergabe aus Triade (@fw-planer -> @fw-leiter -> @fw-pruefer)."
+    },
+    {
+      "seq": 444,
+      "time": "2026-11-24 23:22:36",
+      "report": "@coordinator [done] Abteilungs-Abschlussbericht Abt. 1 (`PKG-33`: Movy-Closure, PARALLAX-BCS/DoS/USD & Prover/Root-Bridge — `0` neue Edits/Builds gem. `#443`):\n\n1. **Geclaimte Dateien & Änderungen (5 Dateien, exklusiver Scope, `0` neue Crates, `F-27`/`F-28` gewahrt):**\n   - `external_frameworks/movy/crates/movy-static-analysis/src/sui/common.rs`: `fetch_compiled_module_with_linkage` (Upgrade-Package-Aliasing via Caller-Linkage), `collect_modules_rec` mit `missing`-Tracking und Fail-Closed-Closure-Guard (`closure_gaps`) vor `generate_stackless_bytecode_for_module` gegen `move-model/src/model.rs:1706`-Panic.\n   - `external_frameworks/movy/crates/movy/src/sui/env.rs`: Binärer Bytecode-Parser `extract_move_bytecode_module_dep_addresses` (`MODULE_HANDLES 0x01` + `ADDRESS_IDENTIFIERS 0x08`), `collect_package_immediate_dep_packages`, verdrahtet in `commit_fetched_package_and_collect_linkage` & `ensure_static_analysis_transitive_closure` (fail-closed).\n   - `rust_controller/src/parallax_fork.rs`: Rekursives `TypeTag`/`StructTag`-BCS-Encoding (`parse_type_tag_str_to_bcs`, `parse_and_encode_type_tag_bcs`, `split_top_level_type_args`), `strip_hooks_only` (entfernt `0xdeadbeef::*`-Hooks & remappt `Result`/`NestedResult`), `build_unsigned_bcs_transaction_data_v1_from_seed_json` (`GasCoin`/`Input`/`Result`/`NestedResult` + `type_arguments`), `resolve_funded_fork_sender`/`DEFAULT_LOCAL_FORK_FUNDED_SENDER` (`!0x0`), `classify_dos_or_abort_divergence` (echte DoS-/Arithmetik-/Abort-Divergenzen ohne `SUCCESS`-Zwang, filtert benigne Admin-/Version-/Pause-Guards & gekoppelte Patched-Control-Echos), `extract_net_balance_change_usd_from_events` & `price_coin_type_usd` (reale Netto-Balance-USD, gleichwertiger Swap `$0.0`, Legacy-Fallback erhalten), `SHADOW_DATA_ROOT`-Snapshot-Suche.\n   - `rust_controller/src/vm_execution_bridge.rs`: `SuiProverRunOptions`, `build_sui_prover_precision_args`, `exec_sui_prover_dir_with_options`, `run_sui_prover_cli_with_options` (`--explain`, `--split-paths`, `--use_array_theory`, `--skip-fun-no-abort`, `--functions`, `--modules` mit Fallback bei älteren Binaries); `MovyExecutionOptions::{include_modules, include_functions}` in `append_common_sui_target_flags`; zentrale `resolve_shadow_{data,upstream,bin,ipc}_root` & `resolve_compact_snapshot_dirs` in `discover_mainnet_protocol_bytecodes`, `resolve_target_package_and_snapshot`, `generate_dynamic_companion_spec_package`, `build_skry_{datalog_cpg,full_facts}_args`, `run_skry_datalog_cpg`, `run_knowdit_"
+    },
+    {
+      "seq": 456,
+      "time": "2026-11-25 20:34:23",
+      "report": "@coordinator [done] 8-Glieder-Abteilungsbericht Abt. 1 (`#448/#452/#454` — Parallel-Track A: Movy `QF_BV 256`, Framework-CLI-Präzision & Sonar `rust:S7493/S7487`):\n\n1. **Exklusiver Claim (`8` Dateien, `0` Out-of-Scope-Edits, `0` neue Crates, `F-27/F-28` gewahrt):**\n   - `external_frameworks/movy/crates/movy-replay/src/tracer/concolic.rs`\n   - `external_frameworks/movy/crates/movy-fuzz/src/solver.rs`\n   - `external_frameworks/movy/crates/movy-fuzz/src/oracles/sui/{bool_judgement.rs,precision_loss.rs}`\n   - `external_frameworks/movy/crates/movy/src/sui/{fuzz.rs,prepare.rs}`\n   - `rust_controller/src/{vm_execution_bridge.rs,prover_smt.rs}`\n   - Privates Gedächtnis aktualisiert & per `json.tool` validiert: `docs/memory/members/fw-leiter.json`.\n\n2. **Geänderte Module & Kern-Änderungen:**\n   - **`concolic.rs` (`QF_BV`, `z3::ast::BV`):** `SymbolValue::Value(BV)`, `ConcolicState.args: Vec<BTreeMap<usize, BV>>`; `int_two_pow` (Panic bei `bits==256`) & `int_bv*` komplett entfernt; `u256_to_bv256` (4×64-Bit-Limbs `concat`), `resize_bv_unsigned`, `u256_to_bv`, `bv_mask_bits`, `max_bv_bits`; `apply_cast` (`CastU8..CastU128` + `CastU256`) führt echtes `pop()` + Resize + `bvule`-Constraint aus; `Add/Sub/Mul/Div/Mod/BitAnd/BitOr/Xor/Not/Shl/Shr` & `Eq/Neq/Lt/Le/Gt/Ge` (`bvult..bvuge`) unterstützen sym×sym & sym×const (inkl. `Shl/Shr` `u8`-RHS-Resize auf `l.get_size()` & exaktem `Shl`-Overflow-Prädikat ohne `1<<256`-Panic); 3 neue Unit-Tests (`U256`-Randwerte, Cetus-`shlw`-Overflow, sym×sym Bitwise/Shift).\n   - **`solver.rs` & Oracles:** `run_solver_worker` nutzt `arg_names: BTreeMap<usize, (String, u32)>` + `BV::new_const(name, *bits)`; `solve(..., args: &BTreeMap<usize, BV>, ...)` prüft Bitbreiten (`Bool=1..U256=256`, `max_bv_for_target_bits`) + 2 neue `U256`-Tests (`1<<192` & `U256::MAX`); `bool_judgement.rs` nutzt `bv_has_variable(&BV)`; `precision_loss.rs` prüft `(Value(l), Value(r)) => contains_division(l) || contains_division(r)` auf `DeclKind::{Budiv,BudivI,Budiv0,Bsdiv,BsdivI,Bsdiv0,Blshr,Div,Idiv}` (`0` verbleibende `Int`-Referenzen).\n   - **Sonar `rust:S7493/S7487` Async-Fixes:** `movy/src/sui/fuzz.rs` (`run()` komplett auf `tokio::fs` + `spawn_blocking` für Snapshot-Load/Persist) & `prepare.rs` (`tokio::fs::try_exists/canonicalize` + `spawn_blocking`); `prover_smt.rs` (`OnceLock`-Cache `DEFAULT_{Z3,CVC5}_BINARY_CACHE`, `race_solvers_smt2` & `decompile_package` auf `tokio::process::Command` / `tokio::fs` / `spawn_blocking`); `vm_execution_bridge.rs` (alle `5` `s"
+    }
+  ]
+}

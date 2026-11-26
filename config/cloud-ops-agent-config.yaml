@@ -1,7 +1,18 @@
 # Google Cloud Ops Agent Configuration for Project SHADOW (shadow-511912)
 # File: /etc/google-cloud-ops-agent/config.yaml
 # Zero-Belobog Doctrine strictly enforced: legacy belobog_eval receiver removed.
-# Telemetry: Movy Sovereign Core, Dual-Solver SMT Racer, UCB1 BI Telemetry & Prometheus.
+# PKG-24B: #326 observed 93-100% otelopscol CPU even with metrics disabled.
+# Billing #303598591671 is delinquent: fail-closed Cloud Logging as well.
+# This disables ONLY Cloud export/agent ingestion; local files in
+# /mnt/disks/shadow-data/logs/ and local exporters remain unchanged.
+# Retain receiver declarations for an explicit billing+load review before reactivation.
+# PKG-21B otelopscol CPU Fix (<15% target):
+# - Removed per-line message double-copy (stage_severity_scan), dual parse_regex,
+#   and `(?s).*` omit_if processors from high-volume logs (shadow-rust-controller.log,
+#   /var/log/syslog, /var/log/kern.log).
+# - All `shadow-*.service` logs remain captured cleanly via structured systemd_journald
+#   (`shadow_journald_pipeline`), and critical controller/movy errors are preserved via
+#   lightweight single-pass `exclude_logs` filtering without regex severity parsing.
 
 logging:
   receivers:
@@ -9,10 +20,22 @@ logging:
       type: files
       include_paths:
         - /var/log/shadow/*.log
-        - /mnt/disks/shadow-data/shadow-rust-controller.log
         - /mnt/disks/shadow-data/movy_orchestrator_systemd.log
         - /mnt/disks/shadow-data/logs/*.log
-        - /mnt/disks/shadow-data/movy_runs/*.log
+      # NOTE: /mnt/disks/shadow-data/movy_runs/*.log intentionally excluded so verbose
+      # worker stdout/stderr logs cannot flood Cloud Logging; structured worker metrics
+      # remain ingested via ucb1_and_execution_jsonl (movy_runs/*/output_latest/eval.jsonl).
+      record_log_file_path: true
+    shadow_controller_logs:
+      type: files
+      include_paths:
+        - /mnt/disks/shadow-data/shadow-rust-controller.log
+      record_log_file_path: true
+    syslog:
+      type: files
+      include_paths:
+        - /var/log/syslog
+        - /var/log/kern.log
       record_log_file_path: true
     ucb1_and_execution_jsonl:
       type: files
@@ -21,42 +44,56 @@ logging:
         - /mnt/disks/shadow-data/Shadow1/artifacts/telemetry/*.jsonl
         - /mnt/disks/shadow-data/movy_runs/*/output_latest/eval.jsonl
       record_log_file_path: true
+    shadow_journald:
+      type: systemd_journald
   processors:
-    parse_shadow_json:
-      type: parse_json
+    filter_shadow_journald:
+      type: exclude_logs
+      match_any:
+        - 'NOT jsonPayload._SYSTEMD_UNIT =~ "^shadow-.*\\.service$"'
+        - 'jsonPayload.PRIORITY =~ "^[67]$"'
+    filter_high_volume_non_error_syslog:
+      type: exclude_logs
+      match_any:
+        - 'NOT jsonPayload.message =~ "(Out of memory|Killed process|oom-kill|segfault|ERROR|CRITICAL|FATAL|panic)"'
+    filter_high_volume_controller_noise:
+      type: exclude_logs
+      match_any:
+        - 'NOT jsonPayload.message =~ "(ERROR|CRITICAL|FATAL|WARN|WARNING|FAIL_CLOSED|DRIFT_WARNING|Out of memory|Killed process|oom-kill|segfault|panic|Traceback|SECURITY_FILTER_BARRIER_VIOLATION|INVARIANT VIOLATION)"'
   service:
-    pipelines:
-      movy_logs_pipeline:
-        receivers:
-          - movy_logs
-      structured_json_pipeline:
-        receivers:
-          - ucb1_and_execution_jsonl
-        processors:
-          - parse_shadow_json
+    # No file_log/journald collectors or Cloud Logging exports while billing fails.
+    # In particular never tail movy_logs, eval.jsonl or debug-level journald here.
+    pipelines: {}
 
 metrics:
   receivers:
     hostmetrics:
       type: hostmetrics
-      collection_interval: 30s
+      collection_interval: 120s
     prometheus_metrics:
       type: prometheus
       config:
         scrape_configs:
           - job_name: shadow_prometheus_exporter
-            scrape_interval: 15s
+            scrape_interval: 120s
             static_configs:
               - targets:
                   - 127.0.0.1:9101
           - job_name: shadow_telemetry_engine
-            scrape_interval: 15s
+            scrape_interval: 120s
             static_configs:
               - targets:
                   - 127.0.0.1:9090
+  processors:
+    exclude_process_metrics:
+      type: exclude_metrics
+      metrics_pattern:
+        - agent.googleapis.com/processes/*
+        - agent.googleapis.com/host/swap/page_operations
+        - agent.googleapis.com/host/disk/page_operations
   service:
-    pipelines:
-      default_pipeline:
-        receivers:
-          - hostmetrics
-          - prometheus_metrics
+    # Billing for project #303598591671 is delinquent (PermissionDenied). Fail closed:
+    # do not export metrics to Cloud Monitoring until billing is reactivated.
+    # Local Prometheus exporters :9090 and :9101 remain active and unchanged;
+    # disabling this Ops Agent pipeline does not stop either local exporter.
+    pipelines: {}

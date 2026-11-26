@@ -51,7 +51,7 @@ Für die VS-Code-basierte IDE liegt die Standalone-Tunnel-Binary unter `C:\Users
 In Antigravity 2.0 können Hintergrundprozesse, IDEs und externe Agenten (OpenClaw, ADK, Codex CLI) über **Sidecars** (`~/.gemini/config/sidecars/<id>/sidecar.json`) und das eingebaute CLI-Tool **`agentapi`** direkt mit Antigravity-Konversationen kommunizieren:
 - **Neue Konversation aus IDE / Skript / Sidecar starten**:
   ```bash
-  agentapi new-conversation "Führe Modul X gemäss 00-NAVIGATION-HUB.md aus"
+  agentapi new-conversation "Führe Modul X gemäss docs/00-NAVIGATION-HUB.md aus"
   ```
 - **Nachricht direkt in eine laufende Konversation (z.B. diesen Chat `ec48a08d-8e53-48bc-b11d-496b91ef39ff`) senden**:
   ```bash

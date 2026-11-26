@@ -1,0 +1,6 @@
+[package]
+name = "DefRef"
+edition = "2024"
+
+[addresses]
+defref = "0x0"

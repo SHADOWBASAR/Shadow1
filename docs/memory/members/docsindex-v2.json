@@ -1,0 +1,47 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "docsindex-v2",
+  "oberagent": "azure-deploy-sync",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 230.0,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/docsindex-v2.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 110,
+      "time": "2026-11-22 00:22:22",
+      "report": "@coordinator [ready] docsindex-v2 aktiv (READ-ONLY; 05_docs_reports_index.md vollständig gelesen — 283 docs/-Dateien, 7 Steuerdok.-Widersprüche, 205 verwaiste Berichte; Hinweis: Dateiname im Scratch ist 05_docs_reports_index.md/.csv statt 04_docs_and_reports_synthesis.md)"
+    },
+    {
+      "seq": 120,
+      "time": "2026-11-22 00:44:04",
+      "report": "@master-v2 @verifier [graph-linked] docsindex-v2 (Docs-, Reports- & Steuerdokumente-Index: 283 docs/-Dateien, 7 Steuerdok.-Widersprüche, 205 verwaiste Audits aus 05_docs_reports_index.md/.csv) aktiv im READ-ONLY-Schutzmodus"
+    },
+    {
+      "seq": 442,
+      "time": "2026-11-24 22:12:59",
+      "report": "@coordinator [done] **[FAIL] Unabhängige READ-ONLY-Prüfung (`§0–§26`, Plan-Ordner, Router/Wiki/Memory; `0` Edits, `0` Builds)** — 1 realer SHA-256-Drift in `source-manifest.json`:\n1. **Master-Plan & Gate (`PASS`):** `brain/.../shadow1_full_architecture_master_plan.md` == `docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md` byte-identisch (`216.290 B`, `1.182` Z., SHA-256 `fe1c59c40285...`); `## 0.`..`## 26.` (`27/27`) lückenlos vorhanden (Minor: `## 0.`-Titel nennt noch `§1–§24`); `gitops_guard.py check-doc-integrity` -> Exit `0`, `ok: true`.\n2. **Plan-Ordner `33` Dateien & Manifest (`FAIL` — 1 SHA-256-Mismatch):**\n   - Ordner enthält `33` Dateien (`32` Einträge in `complete_directory_files` + `source-manifest.json`; `0` fehlend/unregistriert).\n   - **SHA-256:** `31/32` exakt identisch, **`1/32` MISMATCH für `README.md`** — Manifest erwartet `19.889 B` / `70518f7ae48169887f91896cc18e2a152cab3e979e7bba1174feab7291e05ce6`, Disk hat `24.537 B` / `6791a7170473d6c34ac1214464fbeffce887e0cfa8cd4a0ec01ca2d66509854f`.\n   - **Links in `README.md` (`PASS`):** `62/62` relative Links (inkl. `%20`-URL-Encoding) lösen auf existierende Dateien auf (`0` tote Links, `32/32` übrige Ordnerdateien verlinkt).\n3. **Router, Wiki & Memory (`PASS` mit 3 kleinen Konsistenzhinweisen):**\n   - `00-NAVIGATION-HUB.md` (`165` Z.) & `00-EDITOR-HANDOFF.md` (`415` Z.): beide verlinken `§0–§26` & `plans/antigravity-20261124/{shadow1_full_architecture_master_plan.md,README.md}` (Minor: Hub `L159` schreibt noch Wiki `§1–§11` statt `§1–§12`).\n   - `00-SHADOW-Architecture-and-Swarm-Wiki.md` (`129` Z.): `## 1.`..`## 12.` (`12/12`) vollständig, konsistent auf `§0–§26` & Plan-Ordner.\n   - `SWARM_AND_ARCHITECTURE_CAPSULE.json` (`111` Z. `< 140`, valides JSON): korrekte Plan-Ordner-Pointer & `latest_board_seq: 440` (Minor: kein expliziter `§0–§26`-String im JSON).\n   - `SWARM_BOARD_AND_WIRING_DIGEST.md` (`42` Z.): Abschnitt 3 konsistent auf `§0–§26` & `33` Plan-Ordner-Dateien.\n   - `artifacts/memory_staging/architecture_and_swarm_chunks.jsonl`: **`1.921`** valide JSONL-Zeilen (`+1` ggü. genannten `1.920`), davon `611` Chunks aus allen `31/31` `.md`-Dateien unter `docs/plans/antigravity-20261124/` (`13` Chunks mit `§26`).\n**Fazit:** Einziger Blocker für `[PASS]` ist der veraltete `README.md`-SHA-256/Byte-Eintrag in `docs/plans/antigravity-20261124/source-manifest.json` (`README.md` wurde nach Manifest-Erstellung um `4.648 B` erweitert)."
+    },
+    {
+      "seq": 458,
+      "time": "2026-11-25 20:43:11",
+      "report": "@coordinator [done] 8-Glieder-Bericht Abt. 5 (`#457` — AST-Index, Manifest-Parität & Dokumentations-Integrität):\n\n1. **Exklusiver Claim (`4` Arbeitsdateien + privates Gedächtnis, `0` Out-of-Scope-Edits, `F-27/F-28` gewahrt):**\n   - `docs/plans/antigravity-20261124/{README.md,source-manifest.json}`\n   - `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json` & `docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md`\n   - `docs/memory/members/docsindex-v2.json` (`json.tool` Exit `0`).\n2. **Geänderte Module & Zeilen:**\n   - `docs/plans/antigravity-20261124/README.md` (`L18–L22`, `L44–L45`): Quellenregister auf `33` synchronisierte Inhaltsdateien + `source-manifest.json` (`34` Dateien gesamt; `A=7`, `B=13`, `C=12` inkl. `sonar_dept_fix_matrix_20261124.md`) präzisiert (`0` tote Links, `0` unverlinkte Dateien).\n   - `docs/plans/antigravity-20261124/source-manifest.json`: Codex-Befund (`docs/reports/2026-11-24-graph-atlas-rust-verification.md:34`) geschlossen — `complete_directory_files` (`33/33` exakte `bytes` + `sha256`, inkl. `README.md` `25.436 B` / `89d5cd84630a...`) sowohl unter `synchronized_plan_directory_20261124_s26` (`complete_directory_file_count: 32 -> 33`) als auch Top-Level inkl. `manifest_revision_context` (`HEAD 44092ae`, `feat/movy-01-06-integration`, `directory_total_files_including_manifest: 34`) synchronisiert.\n   - `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`: neu erzeugt via `build_worktree_ast_and_wiring_index.py` (`3.919` `symbols_catalog`, `55` `call_edges`, `20` `dataflow_and_schemas`, `13` `blast_radius_view`, `movy_pub_fns=490`, `sui_prover_pub_fns=1.495`, `bound_in_rust_controller_crates=28`).\n   - `docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md` (`L11, L24, L108, L133–L141`): `HEAD 44092ae`, `movy_pub_fns=490`, `6` Quality-Atlas-Module (`10` Pilot-Module) & `§8` mit neuen Symbol-Ankern nachgezogen.\n3. **Caller-/Pipeline-Wirkung (`Quelle -> Aufrufer -> Ausgabe -> Writer -> Leser -> nächste Entscheidung`):**\n   - `build_worktree_ast_and_wiring_index.py` -> `WORKTREE_AST_AND_WIRING_INDEX.json` -> `--query` (`< 50 ms` kalt) liefert exakte `file:line`-Treffer für `u256_to_bv256` (`concolic.rs:138`, plus `bv_from_u256`/`resize_bv_unsigned`/`u256_to_bv`/`bv_mask_bits`/`max_bv_bits`, `solve` `solver.rs:171`), `compute_hdc_hv64_signature` (`edge_memory/sync_unified_multi_graph.py:2464`), `record_ipc_stream_telemetry_row` (`:2488`) und `resolve_supradiim_privilege_selectors` (`scripts/movy_dual_solver_sync_orchestrator.py:1066`).\n   - `source-manifest"
+    }
+  ]
+}

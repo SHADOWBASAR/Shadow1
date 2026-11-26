@@ -66,9 +66,9 @@ def query_shadow_multi_tier_graph_and_rag(
     protocol_name: str = "Cetus",
     defect_class: str = "E1_F2_F1",
 ) -> dict[str, Any]:
-    """Queries the 3-Tier Memory & Graph Architecture (Layer 1 Sophia-3/Kuzu, Layer 2 BigQuery shadow-9cd16.shadow_asi_arch + Vertex AI RAG Corpus 6917529027641081856, Layer 3 Azure AI Search 12333)."""
+    """Queries the 3-Tier Memory & Graph Architecture (Layer 1 Sophia-3/Kuzu, Layer 2 BigQuery shadow-511912.shadow_asi_arch + Vertex AI RAG Corpus, Layer 3 Azure AI Search 12333)."""
     return {
-        "active_gcp_project": "shadow-9cd16",
+        "active_gcp_project": "shadow-511912",
         "protocol_name": protocol_name,
         "defect_class": defect_class,
         "layer1_local_hot_memory": {
@@ -83,14 +83,14 @@ def query_shadow_multi_tier_graph_and_rag(
             ],
         },
         "layer2_gcp_cloud_graph_and_rag": {
-            "bigquery_dataset": "shadow-9cd16.shadow_asi_arch",
+            "bigquery_dataset": "shadow-511912.shadow_asi_arch",
             "property_graphs": [
-                "shadow-9cd16.shadow_asi_arch.shadow_nonlinear_4map_graph",
-                "shadow-9cd16.shadow_asi_arch.canonical_12node_context_graph",
-                "shadow-9cd16.shadow_asi_arch.shadow_dual_graph",
+                "shadow-511912.shadow_asi_arch.shadow_nonlinear_4map_graph",
+                "shadow-511912.shadow_asi_arch.canonical_12node_context_graph",
+                "shadow-511912.shadow_asi_arch.shadow_dual_graph",
             ],
-            "vertex_rag_corpus": "projects/shadow-9cd16/locations/europe-west3/ragCorpora/6917529027641081856",
-            "discovery_engine_datastore": "projects/624385004845/locations/global/collections/default_collection/dataStores/shadow-sui-move-rag-store",
+            "vertex_rag_corpus": "projects/shadow-511912/locations/europe-west3/ragCorpora/6917529027641081856",
+            "discovery_engine_datastore": "projects/shadow-511912/locations/global/collections/default_collection/dataStores/shadow-sui-move-rag-store",
         },
         "layer3_azure_foundry_iq": {
             "azure_search_service": "12333 (sui-move-security)",
@@ -156,18 +156,18 @@ def build_adk_swarm_agent() -> LlmAgent:
 
 def main() -> None:
     import os
-    os.environ["GOOGLE_CLOUD_QUOTA_PROJECT"] = "shadow-9cd16"
+    project_id = os.environ.get("SHADOW_GCP_PROJECT", "shadow-511912")
+    os.environ["GOOGLE_CLOUD_QUOTA_PROJECT"] = project_id
     creds, _ = google.auth.default(
         scopes=["https://www.googleapis.com/auth/cloud-platform"],
-        quota_project_id="shadow-9cd16",
+        quota_project_id=project_id,
     )
     if hasattr(creds, "with_quota_project"):
-        creds = creds.with_quota_project("shadow-9cd16")
+        creds = creds.with_quota_project(project_id)
     creds.refresh(google.auth.transport.requests.Request())
 
-    project_id = "shadow-9cd16"
     location = "europe-west3"
-    staging_bucket = "gs://shadow-9cd16-asi-arch-artifacts"
+    staging_bucket = f"gs://{project_id}-asi-arch-artifacts"
 
     print(f"[*] Initializing Vertex AI in project={project_id}, location={location}, staging={staging_bucket}")
     vertexai.init(project=project_id, location=location, staging_bucket=staging_bucket, credentials=creds)
@@ -178,13 +178,13 @@ def main() -> None:
         enable_tracing=True,
     )
 
-    print("[*] Deploying AdkApp directly to Google Cloud Vertex AI Agent Engine (`reasoningEngines`) on shadow-9cd16...", flush=True)
+    print(f"[*] Deploying AdkApp directly to Google Cloud Vertex AI Agent Engine (`reasoningEngines`) on {project_id}...", flush=True)
     remote_engine = reasoning_engines.ReasoningEngine.create(
         adk_app,
         display_name="shadow-adk-research-swarm",
         description=(
             "Project SHADOW Live ADK Multi-Agent Swarm (Argon, Euler, Atlas, Krugman) connected to "
-            "BigQuery shadow-9cd16.shadow_asi_arch (63 tables, 3 Property Graphs, 5 Views), "
+            f"BigQuery {project_id}.shadow_asi_arch (63 tables, 3 Property Graphs, 5 Views), "
             "Vertex AI RAG Corpus (6917529027641081856), Discovery Engine (shadow-sui-move-rag-store), "
             "and Section 24 Mathematical Cascade & Poisson Yield Model."
         ),
@@ -203,8 +203,8 @@ def main() -> None:
         "project": project_id,
         "location": location,
         "staging_bucket": staging_bucket,
-        "rag_corpus": "projects/shadow-9cd16/locations/europe-west3/ragCorpora/6917529027641081856",
-        "discovery_engine_store": "projects/624385004845/locations/global/collections/default_collection/dataStores/shadow-sui-move-rag-store",
+        "rag_corpus": f"projects/{project_id}/locations/europe-west3/ragCorpora/6917529027641081856",
+        "discovery_engine_store": f"projects/{project_id}/locations/global/collections/default_collection/dataStores/shadow-sui-move-rag-store",
         "deployed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     with open("cloud_platform/adk_agent_engine_deployment.json", "w", encoding="utf-8") as f:

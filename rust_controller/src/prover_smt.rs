@@ -13,6 +13,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::OnceLock;
+
+static DEFAULT_Z3_BINARY_CACHE: OnceLock<String> = OnceLock::new();
+static DEFAULT_CVC5_BINARY_CACHE: OnceLock<Option<String>> = OnceLock::new();
 
 /// Generated 32-Byte Little-Endian Move BCS Seed from SMT-LIB2 Model.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -36,7 +40,7 @@ pub fn generate_bcs_seed_from_smt_model(
     ProverSmtRunner::generate_bcs_seed_from_smt_model(property_id, model_stdout, seed_dir)
 }
 
-/// Dynamic resolution of the Z3 solver binary.
+/// Dynamic resolution of the Z3 solver binary (caches default lookup in `OnceLock`).
 pub fn resolve_z3_binary(configured: &str) -> String {
     if let Ok(val) = std::env::var("Z3_EXE") {
         if !val.trim().is_empty() && Path::new(&val).exists() {
@@ -56,39 +60,43 @@ pub fn resolve_z3_binary(configured: &str) -> String {
     if !is_generic_default {
         return configured.to_string();
     }
-    let candidates = [
-        "tools/bin/z3.exe",
-        "../tools/bin/z3.exe",
-        "tools/bin/z3",
-        "../tools/bin/z3",
-        ".venv/bin/z3.exe",
-        "../.venv/bin/z3.exe",
-        ".venv/bin/z3",
-        "../.venv/bin/z3",
-        ".venv/Scripts/z3.exe",
-        "../.venv/Scripts/z3.exe",
-        ".shadow-tools/bin/z3.exe",
-        "../.shadow-tools/bin/z3.exe",
-        ".shadow-tools/bin/z3",
-        "../.shadow-tools/bin/z3",
-        "C:\\Users\\User\\Desktop\\Shadow1\\tools\\bin\\z3.exe",
-        "C:\\Users\\User\\Desktop\\Shadow1\\.venv\\bin\\z3.exe",
-        "/usr/local/bin/z3",
-        "/usr/bin/z3",
-    ];
-    for cand in candidates {
-        if Path::new(cand).exists() {
-            return cand.to_string();
-        }
-    }
-    #[cfg(windows)]
-    let bin_name = "z3.exe";
-    #[cfg(not(windows))]
-    let bin_name = "z3";
-    bin_name.to_string()
+    DEFAULT_Z3_BINARY_CACHE
+        .get_or_init(|| {
+            let candidates = [
+                "tools/bin/z3.exe",
+                "../tools/bin/z3.exe",
+                "tools/bin/z3",
+                "../tools/bin/z3",
+                ".venv/bin/z3.exe",
+                "../.venv/bin/z3.exe",
+                ".venv/bin/z3",
+                "../.venv/bin/z3",
+                ".venv/Scripts/z3.exe",
+                "../.venv/Scripts/z3.exe",
+                ".shadow-tools/bin/z3.exe",
+                "../.shadow-tools/bin/z3.exe",
+                ".shadow-tools/bin/z3",
+                "../.shadow-tools/bin/z3",
+                "C:\\Users\\User\\Desktop\\Shadow1\\tools\\bin\\z3.exe",
+                "C:\\Users\\User\\Desktop\\Shadow1\\.venv\\bin\\z3.exe",
+                "/usr/local/bin/z3",
+                "/usr/bin/z3",
+            ];
+            for cand in candidates {
+                if Path::new(cand).exists() {
+                    return cand.to_string();
+                }
+            }
+            #[cfg(windows)]
+            let bin_name = "z3.exe";
+            #[cfg(not(windows))]
+            let bin_name = "z3";
+            bin_name.to_string()
+        })
+        .clone()
 }
 
-/// Dynamic resolution of the cvc5 solver binary.
+/// Dynamic resolution of the cvc5 solver binary (caches default lookup in `OnceLock`).
 pub fn resolve_cvc5_binary(configured: &str) -> Option<String> {
     if let Ok(val) = std::env::var("CVC5_EXE") {
         if !val.trim().is_empty() && Path::new(&val).exists() {
@@ -106,37 +114,41 @@ pub fn resolve_cvc5_binary(configured: &str) -> Option<String> {
     if !is_generic_default {
         return Some(configured.to_string());
     }
-    let candidates = [
-        "tools/bin/cvc5.exe",
-        "../tools/bin/cvc5.exe",
-        "tools/bin/cvc5",
-        "../tools/bin/cvc5",
-        ".venv/bin/cvc5.exe",
-        "../.venv/bin/cvc5.exe",
-        ".venv/bin/cvc5",
-        "../.venv/bin/cvc5",
-        ".venv/Scripts/cvc5.exe",
-        "../.venv/Scripts/cvc5.exe",
-        ".shadow-tools/bin/cvc5.exe",
-        "../.shadow-tools/bin/cvc5.exe",
-        ".shadow-tools/bin/cvc5",
-        "../.shadow-tools/bin/cvc5",
-        "/usr/local/bin/cvc5",
-        "/usr/bin/cvc5",
-    ];
-    for cand in candidates {
-        if Path::new(cand).exists() {
-            return Some(cand.to_string());
-        }
-    }
-    #[cfg(windows)]
-    let bin_name = "cvc5.exe";
-    #[cfg(not(windows))]
-    let bin_name = "cvc5";
-    if std::process::Command::new(bin_name).arg("--version").output().is_ok() {
-        return Some(bin_name.to_string());
-    }
-    None
+    DEFAULT_CVC5_BINARY_CACHE
+        .get_or_init(|| {
+            let candidates = [
+                "tools/bin/cvc5.exe",
+                "../tools/bin/cvc5.exe",
+                "tools/bin/cvc5",
+                "../tools/bin/cvc5",
+                ".venv/bin/cvc5.exe",
+                "../.venv/bin/cvc5.exe",
+                ".venv/bin/cvc5",
+                "../.venv/bin/cvc5",
+                ".venv/Scripts/cvc5.exe",
+                "../.venv/Scripts/cvc5.exe",
+                ".shadow-tools/bin/cvc5.exe",
+                "../.shadow-tools/bin/cvc5.exe",
+                ".shadow-tools/bin/cvc5",
+                "../.shadow-tools/bin/cvc5",
+                "/usr/local/bin/cvc5",
+                "/usr/bin/cvc5",
+            ];
+            for cand in candidates {
+                if Path::new(cand).exists() {
+                    return Some(cand.to_string());
+                }
+            }
+            #[cfg(windows)]
+            let bin_name = "cvc5.exe";
+            #[cfg(not(windows))]
+            let bin_name = "cvc5";
+            if std::process::Command::new(bin_name).arg("--version").output().is_ok() {
+                return Some(bin_name.to_string());
+            }
+            None
+        })
+        .clone()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -292,12 +304,25 @@ impl ProverSmtRunner {
     ) -> Result<(bool, String, String, u64), String> {
         let timeout_dur = std::time::Duration::from_secs(timeout_secs);
 
-        let z3_exists = Path::new(z3_bin).exists()
-            || std::process::Command::new(z3_bin).arg("--version").output().is_ok();
-        let cvc5_valid = cvc5_bin.filter(|cvc5| {
-            Path::new(cvc5).exists()
-                || std::process::Command::new(cvc5).arg("--version").output().is_ok()
-        });
+        let z3_exists = tokio::fs::try_exists(z3_bin).await.unwrap_or(false)
+            || tokio::process::Command::new(z3_bin)
+                .arg("--version")
+                .kill_on_drop(true)
+                .output()
+                .await
+                .is_ok();
+        let cvc5_valid = if let Some(cvc5) = cvc5_bin {
+            let ok = tokio::fs::try_exists(cvc5).await.unwrap_or(false)
+                || tokio::process::Command::new(cvc5)
+                    .arg("--version")
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+                    .is_ok();
+            if ok { Some(cvc5) } else { None }
+        } else {
+            None
+        };
 
         if !z3_exists {
             return Err(format!("Z3 solver could not execute: binary not found at {}", z3_bin));
@@ -550,6 +575,82 @@ impl ProverSmtRunner {
         }
     }
 
+    /// Construct canonical `revela -b <FILE>` CLI arguments (`revela 1.0.1-alpha` requires `-b/--bytecode`).
+    pub fn build_revela_decompile_args(bytecode_file: &Path) -> Vec<String> {
+        vec!["-b".to_string(), bytecode_file.display().to_string()]
+    }
+
+    fn extract_structs_from_move_text(
+        content: &str,
+        fallback_module: Option<&str>,
+        discovered_structs: &mut Vec<String>,
+        discovered_caps: &mut Vec<String>,
+    ) {
+        let mut current_module = fallback_module.unwrap_or("").to_string();
+        for line in content.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("module ") {
+                if let Some(m) = trimmed.split_whitespace().nth(1) {
+                    current_module = m.trim_end_matches('{').trim_end_matches(';').to_string();
+                }
+            }
+            if trimmed.starts_with("struct ") || trimmed.starts_with("public struct ") {
+                let idx = if trimmed.starts_with("public") { 2 } else { 1 };
+                if let Some(sname) = trimmed.split_whitespace().nth(idx) {
+                    let name = sname
+                        .split('<')
+                        .next()
+                        .unwrap_or(sname)
+                        .trim_end_matches('{')
+                        .trim_end_matches('(')
+                        .to_string();
+                    if name.is_empty() {
+                        continue;
+                    }
+                    let full_name = if !current_module.is_empty() {
+                        format!("{}::{}", current_module, name)
+                    } else {
+                        name
+                    };
+                    if full_name.ends_with("Cap") {
+                        discovered_caps.push(full_name.clone());
+                    }
+                    discovered_structs.push(full_name);
+                }
+            }
+        }
+    }
+
+    fn collect_mv_files_bounded(root: &Path, limit: usize) -> Vec<std::path::PathBuf> {
+        let mut out = Vec::new();
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            if out.len() >= limit {
+                break;
+            }
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for entry in entries.flatten() {
+                let p = entry.path();
+                if p.is_dir() {
+                    let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                    if name == "dependencies" || name == ".git" {
+                        continue;
+                    }
+                    stack.push(p);
+                } else if p.extension().map_or(false, |ext| ext == "mv") {
+                    out.push(p);
+                    if out.len() >= limit {
+                        break;
+                    }
+                }
+            }
+        }
+        out.sort();
+        out
+    }
+
     /// Decompile on-chain Move bytecode or extract structures from Move package artifacts.
     /// Zero-Mock: strictly parses genuine Move artifacts and never returns hardcoded fake structures.
     pub async fn decompile_package(
@@ -560,9 +661,9 @@ impl ProverSmtRunner {
         hasher.update(package_address_or_path.as_bytes());
         let code_hash = format!("{:x}", hasher.finalize());
 
-        let path = Path::new(package_address_or_path);
+        let path_buf = Path::new(package_address_or_path).to_path_buf();
 
-        if !path.exists() {
+        if !tokio::fs::try_exists(&path_buf).await.unwrap_or(false) {
             return Err(format!(
                 "missing_bytecode_or_revela: package path does not exist ({})",
                 package_address_or_path
@@ -573,38 +674,41 @@ impl ProverSmtRunner {
         let mut discovered_caps = Vec::new();
         let mut module_count = 0;
 
-        let revela_bin = if Path::new("/usr/local/bin/revela").exists() {
+        let revela_bin = if tokio::fs::try_exists(&self.config.revela_path).await.unwrap_or(false) {
+            self.config.revela_path.as_str()
+        } else if tokio::fs::try_exists("/usr/local/bin/revela").await.unwrap_or(false) {
             "/usr/local/bin/revela"
         } else {
             "revela"
         };
 
+        let meta = tokio::fs::metadata(&path_buf).await.ok();
+        let is_file = meta.as_ref().is_some_and(|m| m.is_file());
+        let is_dir = meta.as_ref().is_some_and(|m| m.is_dir());
+
         // Case A: Single .mv bytecode file
-        if path.is_file() && path.extension().map_or(false, |ext| ext == "mv") {
+        if is_file && path_buf.extension().map_or(false, |ext| ext == "mv") {
             module_count = 1;
-            if let Ok(out) = tokio::process::Command::new(revela_bin).arg(path).output().await {
+            let args = Self::build_revela_decompile_args(&path_buf);
+            if let Ok(out) = tokio::process::Command::new(revela_bin)
+                .args(&args)
+                .kill_on_drop(true)
+                .output()
+                .await
+            {
                 if out.status.success() {
                     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
-                    for line in stdout.lines() {
-                        let trimmed = line.trim();
-                        if trimmed.starts_with("struct ") || trimmed.starts_with("public struct ") {
-                            let name = trimmed
-                                .split_whitespace()
-                                .nth(if trimmed.starts_with("public") { 2 } else { 1 })
-                                .unwrap_or("Unknown")
-                                .trim_end_matches('{')
-                                .to_string();
-                            if name.ends_with("Cap") {
-                                discovered_caps.push(name.clone());
-                            }
-                            discovered_structs.push(name);
-                        }
-                    }
+                    Self::extract_structs_from_move_text(
+                        &stdout,
+                        None,
+                        &mut discovered_structs,
+                        &mut discovered_caps,
+                    );
                 }
             }
             if discovered_structs.is_empty() {
                 // Parse binary tokens if revela was absent
-                if let Ok(bytes) = std::fs::read(path) {
+                if let Ok(bytes) = tokio::fs::read(&path_buf).await {
                     let text = String::from_utf8_lossy(&bytes);
                     for word in text.split(|c: char| !c.is_alphanumeric() && c != '_') {
                         if word.len() >= 3 && word.ends_with("Cap") {
@@ -613,41 +717,51 @@ impl ProverSmtRunner {
                     }
                 }
             }
-        } else if path.is_dir() {
-            // Case B: Package directory with Move sources or compiled artifacts
-            let sources_dir = path.join("sources");
-            let target_dir = if sources_dir.exists() { sources_dir } else { path.to_path_buf() };
+        } else if is_dir {
+            // Case B: Package directory with Move sources or compiled .mv bytecode artifacts
+            let sources_dir = path_buf.join("sources");
+            let target_dir = if tokio::fs::try_exists(&sources_dir).await.unwrap_or(false) {
+                sources_dir
+            } else {
+                path_buf.clone()
+            };
 
-            if let Ok(entries) = std::fs::read_dir(&target_dir) {
-                for entry in entries.flatten() {
+            if let Ok(mut entries) = tokio::fs::read_dir(&target_dir).await {
+                while let Ok(Some(entry)) = entries.next_entry().await {
                     let p = entry.path();
                     if p.extension().map_or(false, |ext| ext == "move") {
                         module_count += 1;
-                        if let Ok(content) = std::fs::read_to_string(&p) {
-                            let mut current_module = String::new();
-                            for line in content.lines() {
-                                let trimmed = line.trim();
-                                if trimmed.starts_with("module ") {
-                                    if let Some(m) = trimmed.split_whitespace().nth(1) {
-                                        current_module = m.trim_end_matches('{').trim_end_matches(';').to_string();
-                                    }
-                                }
-                                if trimmed.starts_with("struct ") || trimmed.starts_with("public struct ") {
-                                    let idx = if trimmed.starts_with("public") { 2 } else { 1 };
-                                    if let Some(sname) = trimmed.split_whitespace().nth(idx) {
-                                        let name = sname.trim_end_matches('{').to_string();
-                                        let full_name = if !current_module.is_empty() {
-                                            format!("{}::{}", current_module, name)
-                                        } else {
-                                            name
-                                        };
-                                        if full_name.ends_with("Cap") {
-                                            discovered_caps.push(full_name.clone());
-                                        }
-                                        discovered_structs.push(full_name);
-                                    }
-                                }
-                            }
+                        if let Ok(content) = tokio::fs::read_to_string(&p).await {
+                            Self::extract_structs_from_move_text(
+                                &content,
+                                None,
+                                &mut discovered_structs,
+                                &mut discovered_caps,
+                            );
+                        }
+                    }
+                }
+            }
+
+            if module_count == 0 || discovered_structs.is_empty() {
+                let root_owned = path_buf.clone();
+                let mv_files = tokio::task::spawn_blocking(move || {
+                    Self::collect_mv_files_bounded(&root_owned, 16)
+                })
+                .await
+                .unwrap_or_default();
+                for mv in mv_files {
+                    module_count += 1;
+                    let args = Self::build_revela_decompile_args(&mv);
+                    if let Ok(out) = tokio::process::Command::new(revela_bin).args(&args).output().await {
+                        if out.status.success() {
+                            let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                            Self::extract_structs_from_move_text(
+                                &stdout,
+                                None,
+                                &mut discovered_structs,
+                                &mut discovered_caps,
+                            );
                         }
                     }
                 }
@@ -674,5 +788,45 @@ impl ProverSmtRunner {
             decompiled_source_sha256: code_hash,
             timestamp: Utc::now().to_rfc3339(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_revela_decompile_args_always_passes_bytecode_flag() {
+        let args = ProverSmtRunner::build_revela_decompile_args(Path::new("/tmp/pool.mv"));
+        assert_eq!(args, vec!["-b".to_string(), "/tmp/pool.mv".to_string()]);
+    }
+
+    #[test]
+    fn extract_structs_from_move_text_collects_module_qualified_structs_and_caps() {
+        let sample = r#"
+module cetusclmm::pool {
+    public struct AdminCap has key, store { id: UID }
+    struct Pool<phantom CoinA, phantom CoinB> has key { id: UID }
+}
+"#;
+        let mut structs = Vec::new();
+        let mut caps = Vec::new();
+        ProverSmtRunner::extract_structs_from_move_text(sample, None, &mut structs, &mut caps);
+        assert!(structs.contains(&"cetusclmm::pool::AdminCap".to_string()));
+        assert!(structs.contains(&"cetusclmm::pool::Pool".to_string()));
+        assert_eq!(caps, vec!["cetusclmm::pool::AdminCap".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn decompile_package_rejects_missing_and_empty_dirs_honestly() {
+        let runner = ProverSmtRunner::new(ProverSmtConfig::default());
+        let missing = runner.decompile_package("/nonexistent/shadow_missing_pkg_123").await;
+        assert!(missing.is_err());
+
+        let empty_dir = std::env::temp_dir().join(format!("shadow_prover_smt_empty_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&empty_dir);
+        let res = runner.decompile_package(empty_dir.to_str().unwrap()).await;
+        let _ = std::fs::remove_dir_all(&empty_dir);
+        assert!(res.is_err());
     }
 }

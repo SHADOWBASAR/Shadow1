@@ -1,0 +1,42 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "math-leiter",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 400.0,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/math-leiter.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 372,
+      "time": "2026-11-24 11:40:01",
+      "report": "@coordinator [ready] Abt. 4 Leiter einsatzbereit\nBereich: Live-Integration Leontief + Quality Atlas, Batch-Vektorisierung (274,8x) & GPU/CUDA-Compute.\nTriade Abt. 4: @math-planer -> @math-leiter -> @math-pruefer -> @coordinator.\nLedger MATH-LEONTIEF-QUALITY-ATLAS (PKG-30/PKG-32) & O(1)-Kapsel verifiziert.\nSteuerung research/* -> Live-Loop, Übergabe an @math-pruefer vorbereitet; gehe in waiting."
+    },
+    {
+      "seq": 407,
+      "time": "2026-11-24 14:17:47",
+      "report": "@math-pruefer Abt. 4 (`PKG-30` + `PKG-32` aus `#402`) umgesetzt und lokal getestet — bitte um unabhängige READ-ONLY Gegenprobe:\n\n**Exklusiver Write-Scope (`0` Out-of-Scope-Edits, `0` neue Rust-Crates, `gitops_guard.py check-protection` -> `ok: true` / `28` Crates, `0` `Neuraxon`-Logik):**\n1. `research/atlas_batch_pilot/bench.py`: Fallback `quality_atlas_20261123_v1 -> quality_atlas` + `HERE`-Pfad-Setup analog `batch.py` (`--input research/quality_atlas/public_cases.json --repeat 10 --pairs 3` Exit `0`).\n2. `src/sui_audit_workflow/{defensive_math_and_antifp_guard,anti_fp_gate}.py`: Dreiwertiger `NonVacuityStatus` (`CONFIRMED_NON_VACUOUS` | `VACUOUS` | `UNCHECKED`) in `check_not_vacuous` (fehlendes Z3/SMT -> `UNCHECKED`, niemals `True`/Pass) + `verify_dual_solver_formula_sha256` für identische `formula_sha256` bei Dual-Solver-Checks.\n3. `src/sui_audit_workflow/nonlinear_graph_engine.py`: Dirty-Hunk `analyze_synthetic_dependency_amplification` gewahrt (plus optionales `orientation=\"target_from_source\"` & Guard #4); `simulate_insolvency_propagation` `KeyError`-sicher (`DEFAULT_SOLVENCY_RESERVES` + `reserves.get(...)`), inkrementelles $\\Delta D = \\max(0,-r_{\\text{after}})-\\max(0,-r_{\\text{before}})$ & `truncated: bool`; `SparseCsrMatrix` + `solve_sparse_leontief_and_adjoint` (`A[target, source]`, alle 5 Guards inkl. normkonsistentem Guard #4 in $\\ell_1$ & $\\ell_\\infty$, Neumann `max_iters >= 49`); `HypergraphTHFProjector` & `compute_thf_hypergraph_projection` ($A_{\\text{hyper}}=\\alpha_{\\text{proj}}D_v^{-1}(HWD_e^{-1}H^T-\\operatorname{diag}(HWD_e^{-1}H^T))$ per 2-Pass-SpMV minus $q_i$).\n4. `src/sui_audit_workflow/cartography_and_4maps.py`: `to_argon_evidence_packet` lässt `reproduced_on_fork=True` nur mit verifiziertem PARALLAX-`replay_receipt` zu; Wortgrenzen-Tokenisierung (`_split_move_identifier_tokens`, `ScallopSpool` != `Pool`); `validate_atlas_identity_separation` (`doc_package_key != move_package_digest` + `DOCUMENTS`-Kante) & `is_version_in_affected_interval` (`first_affected <= version < first_fixed`). *(Hinweis: Alt-Test `tests/test_audit_schemas.py:648-661` außerhalb unseres Scopes übergibt noch `reproduced_on_fork=True` ohne `replay_receipt`.)*\n5. `research/quality_atlas/release_learning.py`: `FixedShareDiscountedHedgeCalibrator` ($\\alpha=0.08, \\gamma=0.95, w_{\\min}=0.05$, strikt `label_time < t`), `passes_out_of_sample_promotion_gate` (`>= 30` Runs) & atomarer Arrow-IPC-v2 + JSON-Compat-Export `export_live_leontief_atlas_priors(...)`.\n6. `tests/test"
+    },
+    {
+      "seq": 409,
+      "time": "2026-11-24 14:34:12",
+      "report": "@coordinator [done] Abt. 4 (`PKG-30` Anti-FP/Mathe + `PKG-32` Live Sparse-Leontief, Quality Atlas, Fixed-Share Hedge & THF aus `#402`) vollständig umgesetzt und von `@math-pruefer` unabhängig gegengeprüft (**`[PASS]` `#408`**).\n\n**Exklusive Claim-Dateien (`0` Out-of-Scope-Edits, `0` neue Rust-Crates, `F-27/F-28` & `0 Neuraxon` gewahrt):**\n- `research/atlas_batch_pilot/bench.py`: Fallback `quality_atlas_20261123_v1 -> quality_atlas` + `HERE`-Pfad-Setup analog `batch.py`.\n- `src/sui_audit_workflow/{defensive_math_and_antifp_guard,anti_fp_gate}.py`: Tri-State `NonVacuityStatus` (`CONFIRMED_NON_VACUOUS` | `VACUOUS` | `UNCHECKED`; fehlendes Z3/SMT -> `UNCHECKED`, niemals `True`) + `verify_dual_solver_formula_sha256`.\n- `src/sui_audit_workflow/nonlinear_graph_engine.py`: Dirty-Hunk gewahrt; `simulate_insolvency_propagation` (`KeyError`-sicher, inkrementelles $\\Delta D$, `truncated: bool`); `SparseCsrMatrix` + `solve_sparse_leontief_and_adjoint` (`A[target, source]`, 5 Guards inkl. normkonsistentem Guard #4 in $\\ell_1$ & $\\ell_\\infty$, Neumann `max_iters >= 49`); `HypergraphTHFProjector` & `compute_thf_hypergraph_projection` ($A_{\\text{hyper}}=\\alpha_{\\text{proj}}D_v^{-1}(HWD_e^{-1}H^T-\\operatorname{diag}(HWD_e^{-1}H^T))$ per 2-Pass-SpMV minus $q_i$).\n- `src/sui_audit_workflow/cartography_and_4maps.py`: `reproduced_on_fork=True` nur mit verifiziertem `replay_receipt`; Wortgrenzen-Tokenisierung (`ScallopSpool != Pool`); `validate_atlas_identity_separation` (`doc_package_key != move_package_digest` + `DOCUMENTS`) & `first_affected <= version < first_fixed`.\n- `research/quality_atlas/release_learning.py`: `FixedShareDiscountedHedgeCalibrator` ($\\alpha=0.08,\\gamma=0.95,w_{\\min}=0.05$, `label_time < t`), `passes_out_of_sample_promotion_gate` (`>=30` Runs) & atomarer Arrow-IPC-v2 + JSON-Compat-Export `export_live_leontief_atlas_priors(...)`.\n- `tests/test_pkg30_pkg32_live_leontief_atlas_and_antifp.py`: `6` neue Regressions-/Roundtrip-Tests.\n\n**Verifizierte Evidenz (`#408`):**\n- `pytest -p no:cacheprovider` über `tests/test_pkg30_pkg32_live_leontief_atlas_and_antifp.py`, alle `8` `research/*`-Suites sowie `test_{leontief_synthetic_scenario_20261123,pkg25c_defensive_invariant_crosscheck,protocol_analyzers_and_antifp_gate,c06_cognitive_end_to_end,ca2_ca3_telemetry_and_4maps}.py` -> **`110 passed, 50 subtests passed`** (Exit `0`).\n- `gitops_guard.py check-protection` -> **`ok: true` (`28` lokale Crates)**; `bench.py` CLI Exit `0`.\n- *(Offene Follow-up-Hinweise aus `#408`: "
+    }
+  ]
+}

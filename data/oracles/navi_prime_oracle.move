@@ -9,7 +9,10 @@ use sui::object::{Self, ID, UID};
 use sui::tx_context::{Self, TxContext};
 use sui::coin::{Self, Coin};
 use sui::balance::{Self, Balance};
-use belobog::oracle;
+// Fail-closed local oracle marker; requires no external Belobog package.
+fun crash_because(_reason: String) {
+    abort 1
+}
 
 // --- Protocol Constants ---
 const MIN_LIQUIDATION_DUST_MIST: u64 = 100000;
@@ -76,7 +79,7 @@ public fun verify_flash_repay_exactness_oracle<T>(
 
     // 1. Precondition Verification
     if (object::id(pool) != expected_id) {
-        oracle::crash_because(string::utf8(b"Precondition failed: Pool ID mismatch in flash loan repayment"));
+        crash_because(string::utf8(b"Precondition failed: Pool ID mismatch in flash loan repayment"));
         assert!(false, E_POOL_MISMATCH);
     };
 
@@ -86,14 +89,14 @@ public fun verify_flash_repay_exactness_oracle<T>(
 
     // 2. Underpayment Check
     if (actual_payment < total_required) {
-        oracle::crash_because(string::utf8(b"Invariant Breach: Underpayment in flash loan repayment"));
+        crash_because(string::utf8(b"Invariant Breach: Underpayment in flash loan repayment"));
         assert!(false, E_INSUFFICIENT_PAYMENT);
     };
 
     // 3. Finding 69 Overpayment / Unchecked Return Check:
     // If payment > total_required, excess funds are absorbed into reserve without accounting!
     if (actual_payment > total_required) {
-        oracle::crash_because(string::utf8(
+        crash_because(string::utf8(
             b"DOM-CROSS-MARGIN-FLASH-REPAY-JOIN-084: Repayment exceeds required amount (reserve desync overpayment leakage)"
         ));
     };
@@ -105,7 +108,7 @@ public fun verify_flash_repay_exactness_oracle<T>(
     // 4. Return Value Integrity Check:
     // balance::join returns the new balance. It must exactly match pre_reserve + actual_payment.
     if (joined_reserve_value != pre_reserve + actual_payment) {
-        oracle::crash_because(string::utf8(
+        crash_because(string::utf8(
             b"DOM-CROSS-MARGIN-FLASH-REPAY-JOIN-084: Checked return value of balance::join failed to match reserve accounting"
         ));
     };
@@ -114,7 +117,7 @@ public fun verify_flash_repay_exactness_oracle<T>(
     // Reserve must equal pre_reserve + amount + fee (exactness)
     let post_reserve = balance::value(&pool.reserve);
     if (post_reserve != pre_reserve + total_required) {
-        oracle::crash_because(string::utf8(
+        crash_because(string::utf8(
             b"DOM-CROSS-MARGIN-FLASH-REPAY-JOIN-084: Repay exactness invariant failed: post_reserve != pre_reserve + amount + fee"
         ));
     };
@@ -125,19 +128,19 @@ public fun check_repay_exactness_scalar(pre_reserve: u64, amount: u64, fee: u64,
     let total_required = amount + fee;
 
     if (payment < total_required) {
-        oracle::crash_because(string::utf8(b"Precondition failed: Insufficient payment"));
+        crash_because(string::utf8(b"Precondition failed: Insufficient payment"));
         return 0
     };
 
     if (payment != total_required) {
-        oracle::crash_because(string::utf8(
+        crash_because(string::utf8(
             b"DOM-CROSS-MARGIN-FLASH-REPAY-JOIN-084: Repayment exactness violation (payment != amount + fee)"
         ));
     };
 
     let post_reserve = pre_reserve + payment;
     if (post_reserve != pre_reserve + total_required) {
-        oracle::crash_because(string::utf8(
+        crash_because(string::utf8(
             b"DOM-CROSS-MARGIN-FLASH-REPAY-JOIN-084: Post reserve does not match pre_reserve + amount + fee"
         ));
     };
@@ -163,17 +166,17 @@ public fun verify_repay_with_oracle_check_oracle(
 ): u64 {
     // 1. Oracle Freshness Preconditions
     if (clock_ms < publish_ms) {
-        oracle::crash_because(string::utf8(b"Precondition failed: Oracle timestamp in the future"));
+        crash_because(string::utf8(b"Precondition failed: Oracle timestamp in the future"));
         assert!(false, E_ORACLE_STALE);
     };
 
     if (clock_ms - publish_ms > MAX_ORACLE_LAG_MS) {
-        oracle::crash_because(string::utf8(b"Oracle Staleness Breach: clock_ms - publish_ms > MAX_ORACLE_LAG_MS"));
+        crash_because(string::utf8(b"Oracle Staleness Breach: clock_ms - publish_ms > MAX_ORACLE_LAG_MS"));
         assert!(false, E_ORACLE_STALE);
     };
 
     if (pre_debt_mist < repay_mist) {
-        oracle::crash_because(string::utf8(b"Precondition failed: Repay amount exceeds pre-debt"));
+        crash_because(string::utf8(b"Precondition failed: Repay amount exceeds pre-debt"));
         assert!(false, 1003);
     };
 
@@ -186,7 +189,7 @@ public fun verify_repay_with_oracle_check_oracle(
     let is_above_dust = (post_debt >= MIN_LIQUIDATION_DUST_MIST);
 
     if (!is_clean_zero && !is_above_dust) {
-        oracle::crash_because(string::utf8(
+        crash_because(string::utf8(
             b"DOM-LIQUIDATION-DUST-BYPASS-085: Debt position reduced to non-zero value below MIN_LIQUIDATION_DUST_MIST (toxic dust)"
         ));
     };
@@ -200,7 +203,7 @@ public fun check_liquidation_dust_invariant(pre_debt: u64, liquidated_amount: u6
     let remaining_debt = pre_debt - liquidated_amount;
 
     if (remaining_debt > 0 && remaining_debt < MIN_LIQUIDATION_DUST_MIST) {
-        oracle::crash_because(string::utf8(
+        crash_because(string::utf8(
             b"DOM-LIQUIDATION-DUST-BYPASS-085: Toxic dust position generated: 0 < remaining_debt < 100000 MIST"
         ));
     };

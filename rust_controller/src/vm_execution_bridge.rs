@@ -35,65 +35,321 @@ pub struct ProcessRunResult {
     pub duration_ms: u64,
 }
 
+/// Wire-exact `sui.rpc.v2` Prost message definitions matching MystenLabs `sui-rpc` (`aef7655`)
+/// and live `sui-fork-real` (`sui-fork/1.82.3`) on `:9002` / `:9005`.
 pub mod proto {
     #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct Bcs {
+        #[prost(string, optional, tag = "1")]
+        pub name: Option<String>,
+        #[prost(bytes = "vec", optional, tag = "2")]
+        pub value: Option<Vec<u8>>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct GetServiceInfoRequest {}
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct GetServiceInfoResponse {
+        #[prost(string, optional, tag = "1")]
+        pub chain_id: Option<String>,
+        #[prost(string, optional, tag = "2")]
+        pub chain: Option<String>,
+        #[prost(uint64, optional, tag = "3")]
+        pub epoch: Option<u64>,
+        #[prost(uint64, optional, tag = "4")]
+        pub checkpoint_height: Option<u64>,
+        #[prost(message, optional, tag = "5")]
+        pub timestamp: Option<::prost_types::Timestamp>,
+        #[prost(uint64, optional, tag = "6")]
+        pub lowest_available_checkpoint: Option<u64>,
+        #[prost(uint64, optional, tag = "7")]
+        pub lowest_available_checkpoint_objects: Option<u64>,
+        #[prost(string, optional, tag = "8")]
+        pub server: Option<String>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct GetObjectRequest {
+        #[prost(string, optional, tag = "1")]
+        pub object_id: Option<String>,
+        #[prost(uint64, optional, tag = "2")]
+        pub version: Option<u64>,
+        #[prost(message, optional, tag = "3")]
+        pub read_mask: Option<::prost_types::FieldMask>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct Object {
+        #[prost(message, optional, tag = "1")]
+        pub bcs: Option<Bcs>,
+        #[prost(string, optional, tag = "2")]
+        pub object_id: Option<String>,
+        #[prost(uint64, optional, tag = "3")]
+        pub version: Option<u64>,
+        #[prost(string, optional, tag = "4")]
+        pub digest: Option<String>,
+        #[prost(string, optional, tag = "6")]
+        pub object_type: Option<String>,
+        #[prost(bool, optional, tag = "7")]
+        pub has_public_transfer: Option<bool>,
+        #[prost(message, optional, tag = "8")]
+        pub contents: Option<Bcs>,
+        #[prost(string, optional, tag = "10")]
+        pub previous_transaction: Option<String>,
+        #[prost(uint64, optional, tag = "11")]
+        pub storage_rebate: Option<u64>,
+        #[prost(message, optional, boxed, tag = "100")]
+        pub json: Option<Box<::prost_types::Value>>,
+        #[prost(uint64, optional, tag = "101")]
+        pub balance: Option<u64>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct GetObjectResponse {
+        #[prost(message, optional, tag = "1")]
+        pub object: Option<Object>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct Transaction {
+        #[prost(message, optional, tag = "1")]
+        pub bcs: Option<Bcs>,
+        #[prost(string, optional, tag = "2")]
+        pub digest: Option<String>,
+        #[prost(int32, optional, tag = "3")]
+        pub version: Option<i32>,
+        #[prost(string, optional, tag = "5")]
+        pub sender: Option<String>,
+    }
+
+    pub mod simulate_transaction_request {
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+        #[repr(i32)]
+        pub enum TransactionChecks {
+            Enabled = 0,
+            Disabled = 1,
+        }
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
     pub struct SimulateTransactionRequest {
-        #[prost(bytes = "vec", tag = "1")]
-        pub transaction_bytes: Vec<u8>,
-        #[prost(string, tag = "2")]
-        pub sender: String,
-        #[prost(uint64, tag = "3")]
-        pub gas_budget: u64,
-        #[prost(uint64, tag = "4")]
-        pub gas_price: u64,
-        #[prost(string, repeated, tag = "5")]
-        pub gas_payment_objects: Vec<String>,
+        #[prost(message, optional, tag = "1")]
+        pub transaction: Option<Transaction>,
+        #[prost(message, optional, tag = "2")]
+        pub read_mask: Option<::prost_types::FieldMask>,
+        #[prost(enumeration = "simulate_transaction_request::TransactionChecks", optional, tag = "3")]
+        pub checks: Option<i32>,
+        #[prost(bool, optional, tag = "4")]
+        pub do_gas_selection: Option<bool>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct GasCostSummary {
+        #[prost(uint64, optional, tag = "1")]
+        pub computation_cost: Option<u64>,
+        #[prost(uint64, optional, tag = "2")]
+        pub storage_cost: Option<u64>,
+        #[prost(uint64, optional, tag = "3")]
+        pub storage_rebate: Option<u64>,
+        #[prost(uint64, optional, tag = "4")]
+        pub non_refundable_storage_fee: Option<u64>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct ExecutionError {
+        #[prost(string, optional, tag = "1")]
+        pub description: Option<String>,
+        #[prost(uint64, optional, tag = "2")]
+        pub command: Option<u64>,
+        #[prost(int32, optional, tag = "3")]
+        pub kind: Option<i32>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct ExecutionStatus {
+        #[prost(bool, optional, tag = "1")]
+        pub success: Option<bool>,
+        #[prost(message, optional, tag = "2")]
+        pub error: Option<ExecutionError>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct TransactionEffects {
+        #[prost(message, optional, tag = "1")]
+        pub bcs: Option<Bcs>,
+        #[prost(string, optional, tag = "2")]
+        pub digest: Option<String>,
+        #[prost(int32, optional, tag = "3")]
+        pub version: Option<i32>,
+        #[prost(message, optional, tag = "4")]
+        pub status: Option<ExecutionStatus>,
+        #[prost(uint64, optional, tag = "5")]
+        pub epoch: Option<u64>,
+        #[prost(message, optional, tag = "6")]
+        pub gas_used: Option<GasCostSummary>,
+        #[prost(string, optional, tag = "7")]
+        pub transaction_digest: Option<String>,
+        #[prost(uint64, optional, tag = "11")]
+        pub lamport_version: Option<u64>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct Event {
+        #[prost(string, optional, tag = "1")]
+        pub package_id: Option<String>,
+        #[prost(string, optional, tag = "2")]
+        pub module: Option<String>,
+        #[prost(string, optional, tag = "3")]
+        pub sender: Option<String>,
+        #[prost(string, optional, tag = "4")]
+        pub event_type: Option<String>,
+        #[prost(message, optional, tag = "5")]
+        pub contents: Option<Bcs>,
+        #[prost(message, optional, boxed, tag = "6")]
+        pub json: Option<Box<::prost_types::Value>>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct TransactionEvents {
+        #[prost(message, optional, tag = "1")]
+        pub bcs: Option<Bcs>,
+        #[prost(string, optional, tag = "2")]
+        pub digest: Option<String>,
+        #[prost(message, repeated, tag = "3")]
+        pub events: Vec<Event>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct BalanceChange {
+        #[prost(string, optional, tag = "1")]
+        pub address: Option<String>,
+        #[prost(string, optional, tag = "2")]
+        pub coin_type: Option<String>,
+        #[prost(string, optional, tag = "3")]
+        pub amount: Option<String>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct ExecutedTransaction {
+        #[prost(string, optional, tag = "1")]
+        pub digest: Option<String>,
+        #[prost(message, optional, tag = "2")]
+        pub transaction: Option<Transaction>,
+        #[prost(message, optional, tag = "4")]
+        pub effects: Option<TransactionEffects>,
+        #[prost(message, optional, tag = "5")]
+        pub events: Option<TransactionEvents>,
+        #[prost(uint64, optional, tag = "6")]
+        pub checkpoint: Option<u64>,
+        #[prost(message, optional, tag = "7")]
+        pub timestamp: Option<::prost_types::Timestamp>,
+        #[prost(message, repeated, tag = "8")]
+        pub balance_changes: Vec<BalanceChange>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct CommandOutput {
+        #[prost(message, optional, tag = "2")]
+        pub value: Option<Bcs>,
+        #[prost(message, optional, boxed, tag = "3")]
+        pub json: Option<Box<::prost_types::Value>>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct CommandResult {
+        #[prost(message, repeated, tag = "1")]
+        pub return_values: Vec<CommandOutput>,
+        #[prost(message, repeated, tag = "2")]
+        pub mutated_by_ref: Vec<CommandOutput>,
     }
 
     #[derive(Clone, PartialEq, ::prost::Message)]
     pub struct SimulateTransactionResponse {
-        #[prost(string, tag = "1")]
-        pub execution_status: String,
-        #[prost(uint64, tag = "2")]
-        pub gas_computation_cost: u64,
-        #[prost(uint64, tag = "3")]
-        pub gas_storage_cost: u64,
-        #[prost(uint64, tag = "4")]
-        pub gas_storage_rebate: u64,
-        #[prost(bytes = "vec", repeated, tag = "5")]
-        pub return_values: Vec<Vec<u8>>,
-        #[prost(string, repeated, tag = "6")]
-        pub events_json: Vec<String>,
-        #[prost(string, optional, tag = "7")]
-        pub error_message: Option<String>,
+        #[prost(message, optional, tag = "1")]
+        pub transaction: Option<ExecutedTransaction>,
+        #[prost(message, repeated, tag = "2")]
+        pub command_outputs: Vec<CommandResult>,
     }
 
     #[derive(Clone, PartialEq, ::prost::Message)]
     pub struct SubscribeCheckpointsRequest {
-        #[prost(uint64, optional, tag = "1")]
-        pub start_checkpoint_seq: Option<u64>,
-        #[prost(uint64, optional, tag = "2")]
-        pub end_checkpoint_seq: Option<u64>,
+        #[prost(message, optional, tag = "1")]
+        pub read_mask: Option<::prost_types::FieldMask>,
     }
 
     #[derive(Clone, PartialEq, ::prost::Message)]
-    pub struct CheckpointSubscriptionEvent {
-        #[prost(uint64, tag = "1")]
-        pub sequence_number: u64,
-        #[prost(uint64, tag = "2")]
-        pub epoch: u64,
-        #[prost(string, tag = "3")]
-        pub checkpoint_digest: String,
-        #[prost(uint64, tag = "4")]
-        pub timestamp_ms: u64,
-        #[prost(uint64, tag = "5")]
-        pub transaction_count: u64,
-        #[prost(string, repeated, tag = "6")]
-        pub transaction_digests: Vec<String>,
+    pub struct CheckpointSummary {
+        #[prost(message, optional, tag = "1")]
+        pub bcs: Option<Bcs>,
+        #[prost(string, optional, tag = "2")]
+        pub digest: Option<String>,
+        #[prost(uint64, optional, tag = "3")]
+        pub epoch: Option<u64>,
+        #[prost(uint64, optional, tag = "4")]
+        pub sequence_number: Option<u64>,
+        #[prost(uint64, optional, tag = "5")]
+        pub total_network_transactions: Option<u64>,
+        #[prost(message, optional, tag = "9")]
+        pub timestamp: Option<::prost_types::Timestamp>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct Checkpoint {
+        #[prost(uint64, optional, tag = "1")]
+        pub sequence_number: Option<u64>,
+        #[prost(string, optional, tag = "2")]
+        pub digest: Option<String>,
+        #[prost(message, optional, tag = "3")]
+        pub summary: Option<CheckpointSummary>,
+        #[prost(message, repeated, tag = "6")]
+        pub transactions: Vec<ExecutedTransaction>,
+    }
+
+    #[derive(Clone, PartialEq, ::prost::Message)]
+    pub struct SubscribeCheckpointsResponse {
+        #[prost(uint64, optional, tag = "1")]
+        pub cursor: Option<u64>,
+        #[prost(message, optional, tag = "2")]
+        pub checkpoint: Option<Checkpoint>,
+    }
+
+    /// Converts a `google.protobuf.Value` returned by `sui.rpc.v2` (`Object.json`, `Event.json`)
+    /// into standard `serde_json::Value`.
+    pub fn prost_value_to_serde_json(val: &::prost_types::Value) -> serde_json::Value {
+        match &val.kind {
+            Some(::prost_types::value::Kind::NullValue(_)) | None => serde_json::Value::Null,
+            Some(::prost_types::value::Kind::NumberValue(n)) => serde_json::Number::from_f64(*n)
+                .map(serde_json::Value::Number)
+                .unwrap_or(serde_json::Value::Null),
+            Some(::prost_types::value::Kind::StringValue(s)) => serde_json::Value::String(s.clone()),
+            Some(::prost_types::value::Kind::BoolValue(b)) => serde_json::Value::Bool(*b),
+            Some(::prost_types::value::Kind::StructValue(st)) => {
+                let mut map = serde_json::Map::new();
+                for (k, v) in &st.fields {
+                    map.insert(k.clone(), prost_value_to_serde_json(v));
+                }
+                serde_json::Value::Object(map)
+            }
+            Some(::prost_types::value::Kind::ListValue(lv)) => serde_json::Value::Array(
+                lv.values.iter().map(prost_value_to_serde_json).collect(),
+            ),
+        }
     }
 }
 
-/// Request for modern Sui gRPC `sui.rpc.v2beta2.LiveDataService/SimulateTransaction`.
+/// Response returned from `sui.rpc.v2.LedgerService/GetServiceInfo`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GrpcServiceInfoResponse {
+    pub chain_id: String,
+    pub chain: String,
+    pub epoch: u64,
+    pub checkpoint_height: u64,
+    pub server: String,
+    pub duration_ms: u64,
+}
+
+/// Request for Sui gRPC `sui.rpc.v2.TransactionExecutionService/SimulateTransaction`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GrpcSimulateTransactionRequest {
     pub transaction_bytes: Vec<u8>,
@@ -102,7 +358,7 @@ pub struct GrpcSimulateTransactionRequest {
     pub gas_budget: u64,
 }
 
-/// Response returned from modern Sui gRPC `sui.rpc.v2.LedgerService.SimulateTransaction`.
+/// Response returned from Sui gRPC `sui.rpc.v2.TransactionExecutionService/SimulateTransaction`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GrpcSimulateTransactionResponse {
     pub execution_status: String,
@@ -125,24 +381,61 @@ pub struct GrpcCheckpointSubscriptionEvent {
     pub transaction_count: usize,
 }
 
-/// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 339738000.
+/// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 339738000 (legacy fallback).
 pub const CANONICAL_GRPC_PORT_9002: &str = "http://127.0.0.1:9002";
-/// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 341905794.
+/// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 341905794 (live production default).
 pub const CANONICAL_GRPC_PORT_9005: &str = "http://127.0.0.1:9005";
-/// Canonical primary Sui gRPC endpoint for local replay & simulation.
-pub const CANONICAL_GRPC_DEFAULT: &str = CANONICAL_GRPC_PORT_9002;
+/// Canonical primary Sui gRPC endpoint for local replay & simulation (`F-45`: `:9005` / `cp=341905794`).
+pub const CANONICAL_GRPC_DEFAULT: &str = CANONICAL_GRPC_PORT_9005;
 
-/// The 8 canonical Movy v0.0.4 subcommands.
+/// All 10 canonical Movy v0.0.4 CLI subcommands (7 `SuiSubcommand` + 3 `AnalysisSubcommand`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MovySubcommand {
+    SuiTraceTx,
     SuiFuzz,
+    SuiFuzzOne,
     SuiTest,
-    SuiFuzzOneTrace,
-    SuiReplaySeedTrace,
+    SuiBuildDeploy,
+    SuiReplaySeed,
     SuiStaticAnalysis,
     AnalysisExportRepoInfo,
     AnalysisCallGraph,
     AnalysisTypeGraph,
+}
+
+impl MovySubcommand {
+    #[allow(non_upper_case_globals)]
+    pub const SuiFuzzOneTrace: Self = Self::SuiFuzzOne;
+    #[allow(non_upper_case_globals)]
+    pub const SuiReplaySeedTrace: Self = Self::SuiReplaySeed;
+
+    pub const ALL: [Self; 10] = [
+        Self::SuiTraceTx,
+        Self::SuiFuzz,
+        Self::SuiFuzzOne,
+        Self::SuiTest,
+        Self::SuiBuildDeploy,
+        Self::SuiReplaySeed,
+        Self::SuiStaticAnalysis,
+        Self::AnalysisExportRepoInfo,
+        Self::AnalysisCallGraph,
+        Self::AnalysisTypeGraph,
+    ];
+
+    pub fn cli_subcommand_tokens(&self) -> [&'static str; 2] {
+        match self {
+            Self::SuiTraceTx => ["sui", "trace-tx"],
+            Self::SuiFuzz => ["sui", "fuzz"],
+            Self::SuiFuzzOne => ["sui", "fuzz-one"],
+            Self::SuiTest => ["sui", "test"],
+            Self::SuiBuildDeploy => ["sui", "build-deploy"],
+            Self::SuiReplaySeed => ["sui", "replay-seed"],
+            Self::SuiStaticAnalysis => ["sui", "static-analysis"],
+            Self::AnalysisExportRepoInfo => ["analysis", "export-repo-info"],
+            Self::AnalysisCallGraph => ["analysis", "call-graph"],
+            Self::AnalysisTypeGraph => ["analysis", "type-graph"],
+        }
+    }
 }
 
 /// Real CLI options supported by stock Movy v0.0.4.
@@ -187,16 +480,79 @@ pub struct MovyExecutionOptions {
     /// Default false => all defect oracles active. TypedBugOracle is always active in Movy.
     #[serde(default)]
     pub disable_defects_oracle: bool,
-    /// `--flash-wrapper <cetus|nemo|deepbook|scallop|navi>`.
+    /// `--flash-wrapper <cetus|nemo|deepbook|scallop|suilend|navi>`.
     #[serde(default)]
     pub flash_wrapper: Option<String>,
     /// `--pyth-vaa-prefix <hex|utf8>` (4-step Pyth pull PTB prefix).
     #[serde(default)]
     pub pyth_vaa_prefix: Option<String>,
+    /// `--machine-output <report.json>` for `movy sui test` (v3 `TestRunReport` JSON).
+    #[serde(default)]
+    pub machine_output: Option<PathBuf>,
+    /// `--machine-output-full-trace` for `movy sui test`.
+    #[serde(default)]
+    pub machine_output_full_trace: bool,
+    /// `--tx <digest>` for `movy sui trace-tx`.
+    #[serde(default)]
+    pub tx_digest: Option<String>,
+    /// `--sequence` for `movy sui trace-tx`.
+    #[serde(default)]
+    pub trace_sequence: bool,
+    /// `--include-modules <mod1,mod2>` scope filter for `movy sui fuzz` (`PKG-33`).
+    #[serde(default)]
+    pub include_modules: Vec<String>,
+    /// `--include-functions <fn1,fn2>` scope filter for `movy sui fuzz` (`PKG-33`).
+    #[serde(default)]
+    pub include_functions: Vec<String>,
+}
+
+/// Precision CLI options for Asymptotic `sui-prover` (`PKG-33`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SuiProverRunOptions {
+    #[serde(default)]
+    pub functions: Vec<String>,
+    #[serde(default)]
+    pub modules: Vec<String>,
+    #[serde(default = "default_true_flag")]
+    pub explain: bool,
+    #[serde(default = "default_split_paths")]
+    pub split_paths: Option<usize>,
+    #[serde(default = "default_true_flag")]
+    pub use_array_theory: bool,
+    #[serde(default = "default_true_flag")]
+    pub skip_fun_no_abort: bool,
+    #[serde(default = "default_prover_timeout_secs")]
+    pub timeout_secs: u64,
+}
+
+fn default_true_flag() -> bool {
+    true
+}
+
+fn default_split_paths() -> Option<usize> {
+    Some(4)
+}
+
+fn default_prover_timeout_secs() -> u64 {
+    120
+}
+
+impl Default for SuiProverRunOptions {
+    fn default() -> Self {
+        Self {
+            functions: Vec::new(),
+            modules: Vec::new(),
+            explain: true,
+            split_paths: Some(4),
+            use_array_theory: true,
+            skip_fun_no_abort: true,
+            timeout_secs: 120,
+        }
+    }
 }
 
 /// Valid `--flash-wrapper` venues accepted by the in-tree Movy `FlashWrapper::from_venue`.
-pub const MOVY_FLASH_WRAPPER_VENUES: [&str; 5] = ["cetus", "nemo", "deepbook", "scallop", "navi"];
+pub const MOVY_FLASH_WRAPPER_VENUES: [&str; 6] = ["cetus", "nemo", "deepbook", "scallop", "suilend", "navi"];
 
 /// Reads Sui addresses from either a comma/whitespace separated literal or a file with such tokens.
 /// Only `0x`-prefixed hex tokens are kept, so paths are never passed where Movy expects addresses.
@@ -336,9 +692,101 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Discovers compiled Mainnet `*.mv` modules matching the package's protocol prefix inside `/mnt/disks/shadow-data/move_targets/defi_mainnet_mv`
-    /// and `/mnt/ro/heavy100/defi_mainnet_mv` (merging both directories and deduplicating by filename),
-    /// filtering strictly to valid `0xa11ceb0b` Move magic.
+    /// Joins a root string (POSIX or native) with a forward-slash relative path without introducing
+    /// mixed backslashes into POSIX VM paths during cross-platform tests.
+    fn join_shadow_root(root: &str, rel: &str) -> String {
+        let r = root.trim().trim_end_matches(['/', '\\']);
+        let sub = rel.trim().trim_start_matches(['/', '\\']);
+        if r.starts_with('/') {
+            if sub.is_empty() {
+                r.to_string()
+            } else {
+                format!("{}/{}", r, sub)
+            }
+        } else if sub.is_empty() {
+            r.to_string()
+        } else {
+            PathBuf::from(r).join(sub).display().to_string()
+        }
+    }
+
+    /// Central `SHADOW_DATA_ROOT` resolver (Env -> `/srv/shadow/prod` on Azure -> `/mnt/disks/shadow-data` legacy GCP).
+    pub fn resolve_shadow_data_root() -> String {
+        if let Ok(v) = std::env::var("SHADOW_DATA_ROOT") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                return trimmed.trim_end_matches(['/', '\\']).to_string();
+            }
+        }
+        if Path::new("/srv/shadow/prod").is_dir() {
+            return "/srv/shadow/prod".to_string();
+        }
+        "/mnt/disks/shadow-data".to_string()
+    }
+
+    /// Central `SHADOW_UPSTREAM_ROOT` resolver (Env -> `/opt/shadow/current/external_frameworks` on Azure -> `<DATA_ROOT>/upstream_frameworks`).
+    pub fn resolve_shadow_upstream_root() -> String {
+        if let Ok(v) = std::env::var("SHADOW_UPSTREAM_ROOT") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                return trimmed.trim_end_matches(['/', '\\']).to_string();
+            }
+        }
+        if Path::new("/opt/shadow/current/external_frameworks").is_dir() {
+            return "/opt/shadow/current/external_frameworks".to_string();
+        }
+        Self::join_shadow_root(&Self::resolve_shadow_data_root(), "upstream_frameworks")
+    }
+
+    /// Central `SHADOW_BIN_ROOT` resolver (`SHADOW_BIN_ROOT` / `SHADOW_BIN_DIR` -> `/opt/shadow/current/bin` -> `<DATA_ROOT>/bin`).
+    pub fn resolve_shadow_bin_root() -> String {
+        for key in ["SHADOW_BIN_ROOT", "SHADOW_BIN_DIR"] {
+            if let Ok(v) = std::env::var(key) {
+                let trimmed = v.trim();
+                if !trimmed.is_empty() {
+                    return trimmed.trim_end_matches(['/', '\\']).to_string();
+                }
+            }
+        }
+        if Path::new("/opt/shadow/current/bin").is_dir() {
+            return "/opt/shadow/current/bin".to_string();
+        }
+        Self::join_shadow_root(&Self::resolve_shadow_data_root(), "bin")
+    }
+
+    /// Central `SHADOW_IPC_ROOT` resolver (`SHADOW_IPC_ROOT` / `SHADOW_IPC_DIR` -> `/dev/shm/shadow_ipc`).
+    pub fn resolve_shadow_ipc_root() -> String {
+        for key in ["SHADOW_IPC_ROOT", "SHADOW_IPC_DIR"] {
+            if let Ok(v) = std::env::var(key) {
+                let trimmed = v.trim();
+                if !trimmed.is_empty() {
+                    return trimmed.trim_end_matches(['/', '\\']).to_string();
+                }
+            }
+        }
+        "/dev/shm/shadow_ipc".to_string()
+    }
+
+    /// Dynamically resolves compact Movy snapshot directories under `SHADOW_DATA_ROOT` (replacing hardcoded GCP paths).
+    pub fn resolve_compact_snapshot_dirs() -> Vec<String> {
+        let data_root = Self::resolve_shadow_data_root();
+        const TARGETS: [&str; 6] = [
+            "navi_prime",
+            "scallop_protocol",
+            "suilend",
+            "x_oracle",
+            "deepbook",
+            "cetus_clmm",
+        ];
+        TARGETS
+            .iter()
+            .map(|t| Self::join_shadow_root(&data_root, &format!("movy_runs/{}/output_latest", t)))
+            .collect()
+    }
+
+    /// Discovers compiled Mainnet `*.mv` modules matching the package's protocol prefix inside
+    /// `${SHADOW_DATA_ROOT}/move_targets/defi_mainnet_mv` and `/mnt/ro/heavy100/defi_mainnet_mv`
+    /// (merging both directories and deduplicating by filename), filtering strictly to valid `0xa11ceb0b` Move magic.
     pub fn discover_mainnet_protocol_bytecodes(package_path: &Path) -> Vec<PathBuf> {
         let prefixes = Self::protocol_mainnet_mv_prefixes(package_path);
         if prefixes.is_empty() {
@@ -346,7 +794,12 @@ impl VmExecutionBridge {
         }
         let mut matched = Vec::new();
         let mut seen_names = std::collections::HashSet::new();
+        let primary_mv_dir = Self::join_shadow_root(
+            &Self::resolve_shadow_data_root(),
+            "move_targets/defi_mainnet_mv",
+        );
         for dir_str in [
+            primary_mv_dir.as_str(),
             "/mnt/disks/shadow-data/move_targets/defi_mainnet_mv",
             "/mnt/ro/heavy100/defi_mainnet_mv",
         ] {
@@ -409,15 +862,9 @@ impl VmExecutionBridge {
             combined.extend(mainnet_mv);
         } else if !mainnet_mv.is_empty() {
             combined.extend(mainnet_mv);
-        } else {
-            let canary_build = Path::new("/mnt/disks/shadow-data/shadow_canary_pkg/build");
-            if canary_build.is_dir() {
-                let mut canary_raw = Vec::new();
-                Self::collect_files_recursive(canary_build, "mv", &["source_maps", "locks"], &mut canary_raw, 0);
-                canary_raw.sort();
-                combined = canary_raw.into_iter().filter(|p| Self::has_valid_move_magic(p)).collect();
-            }
         }
+        // Fail closed when neither local nor mainnet target `.mv` bytecodes exist:
+        // NEVER silently fall back to `/mnt/disks/shadow-data/shadow_canary_pkg/build`.
 
         if !combined.is_empty() {
             combined
@@ -432,15 +879,20 @@ impl VmExecutionBridge {
         protocol_or_pkg: &str,
         fallback_pkg: &Path,
     ) -> ResolvedTargetContext {
+        let targets_root = PathBuf::from(Self::join_shadow_root(
+            &Self::resolve_shadow_data_root(),
+            "move_targets",
+        ));
         Self::resolve_target_package_and_snapshot_with_vm_root(
             protocol_or_pkg,
             fallback_pkg,
-            Path::new("/mnt/disks/shadow-data/move_targets"),
+            &targets_root,
         )
     }
 
-    /// Testable core resolver that prefers real Mainnet `navi_prime` / `suilend` packages under `vm_targets_root`
-    /// when `Move.toml` exists, falling back to `*_defensive_audit` only when requested or Mainnet dir is absent.
+    /// Testable core resolver that strictly isolates production targets from `*_defensive_audit`
+    /// calibration harnesses (only selecting `*_defensive_audit` when explicitly requested) and
+    /// never silently remaps unknown protocols to `cetus_clmm`.
     pub fn resolve_target_package_and_snapshot_with_vm_root(
         protocol_or_pkg: &str,
         fallback_pkg: &Path,
@@ -448,59 +900,105 @@ impl VmExecutionBridge {
     ) -> ResolvedTargetContext {
         let norm = protocol_or_pkg.trim().to_lowercase();
         let explicit_audit = norm.contains("defensive_audit") || norm.contains("calibration");
-        let ep_9002 = GrpcEndpointKind::Checkpoint339738000Port9002;
         let ep_9005 = GrpcEndpointKind::Checkpoint341905794Port9005;
-        let uri_9002 = ep_9002.uri();
-        let uri_9005 = ep_9005.uri();
-        let cp_9002 = ep_9002.canonical_checkpoint().unwrap_or(339_738_000);
-        let cp_9005 = ep_9005.canonical_checkpoint().unwrap_or(341_905_794);
-        let navi_dir = if !explicit_audit && vm_targets_root.join("navi_prime").join("Move.toml").is_file() {
-            "navi_prime"
-        } else {
+        let env_rpc = std::env::var("SHADOW_PARALLAX_GRPC_URL")
+            .ok()
+            .or_else(|| std::env::var("SHADOW_PARALLAX_GRPC_ENDPOINT").ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let env_cp = std::env::var("SHADOW_PARALLAX_CHECKPOINT")
+            .ok()
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .filter(|&cp| cp > 0);
+        let default_rpc = env_rpc.unwrap_or_else(|| ep_9005.uri());
+        let default_cp = env_cp.unwrap_or_else(|| {
+            if default_rpc.ends_with(":9002") {
+                GrpcEndpointKind::Checkpoint339738000Port9002
+                    .canonical_checkpoint()
+                    .unwrap_or(339_738_000)
+            } else {
+                ep_9005.canonical_checkpoint().unwrap_or(341_905_794)
+            }
+        });
+        // NEVER silently redirect production `navi_prime` / `suilend` to synthetic `*_defensive_audit` harnesses!
+        let navi_dir = if explicit_audit {
             "navi_prime_defensive_audit"
-        };
-        let suilend_dir = if !explicit_audit && vm_targets_root.join("suilend").join("Move.toml").is_file() {
-            "suilend"
         } else {
-            "suilend_defensive_audit"
+            "navi_prime"
         };
+        let suilend_dir = if explicit_audit {
+            "suilend_defensive_audit"
+        } else {
+            "suilend"
+        };
+        let unknown_slug: String = {
+            let mut slug: String = norm
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                .collect();
+            while slug.contains("__") {
+                slug = slug.replace("__", "_");
+            }
+            let trimmed = slug.trim_matches('_').to_string();
+            if trimmed.is_empty() {
+                "unknown_target".to_string()
+            } else {
+                trimmed
+            }
+        };
+        // F-45: Route all live protocols to canonical `:9005` (`cp=341905794`, with env override).
         let (target_name, move_dir_name, snap_dir_name, rpc, cp): (&str, &str, &str, &str, u64) =
             if norm.contains("cetus") {
-                ("cetus_clmm", "cetus_clmm", "cetus_clmm", uri_9002.as_str(), cp_9002)
+                ("cetus_clmm", "cetus_clmm", "cetus_clmm", default_rpc.as_str(), default_cp)
             } else if norm.contains("deepbook") {
-                ("deepbook", "deepbook", "deepbook", uri_9002.as_str(), cp_9002)
+                ("deepbook", "deepbook", "deepbook", default_rpc.as_str(), default_cp)
             } else if norm.contains("navi") {
-                ("navi_prime", navi_dir, "navi_prime", uri_9002.as_str(), cp_9002)
+                ("navi_prime", navi_dir, "navi_prime", default_rpc.as_str(), default_cp)
             } else if norm.contains("scallop") {
-                ("scallop_protocol", "scallop_protocol", "scallop_protocol", uri_9005.as_str(), cp_9005)
+                ("scallop_protocol", "scallop_protocol", "scallop_protocol", default_rpc.as_str(), default_cp)
             } else if norm.contains("suilend") {
-                ("suilend", suilend_dir, "suilend", uri_9005.as_str(), cp_9005)
+                ("suilend", suilend_dir, "suilend", default_rpc.as_str(), default_cp)
             } else if norm.contains("wormhole") {
-                ("wormhole_bridge", "wormhole_bridge", "wormhole_bridge", uri_9005.as_str(), cp_9005)
+                ("wormhole_bridge", "wormhole_bridge", "wormhole_bridge", default_rpc.as_str(), default_cp)
             } else if norm.contains("kriya") {
-                ("kriya", "kriya", "kriya", uri_9002.as_str(), cp_9002)
+                ("kriya", "kriya", "kriya", default_rpc.as_str(), default_cp)
             } else if norm.contains("sui_x_oracle") || norm.contains("x_oracle_rules") {
-                ("sui_x_oracle_rules", "sui_x_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
+                ("sui_x_oracle_rules", "sui_x_oracle", "sui_x_oracle_rules", default_rpc.as_str(), default_cp)
             } else if norm.contains("pyth") {
-                ("pyth_oracle", "pyth_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
+                ("pyth_oracle", "pyth_oracle", "sui_x_oracle_rules", default_rpc.as_str(), default_cp)
             } else if norm.contains("supra") {
-                ("supra_oracle", "supra_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
+                ("supra_oracle", "supra_oracle", "sui_x_oracle_rules", default_rpc.as_str(), default_cp)
             } else if norm.contains("switchboard") {
-                ("switchboard_oracle", "switchboard_oracle", "sui_x_oracle_rules", uri_9005.as_str(), cp_9005)
+                ("switchboard_oracle", "switchboard_oracle", "sui_x_oracle_rules", default_rpc.as_str(), default_cp)
             } else if norm.contains("x_oracle") || norm.contains("oracle") {
-                ("x_oracle", "x_oracle", "x_oracle", uri_9005.as_str(), cp_9005)
+                ("x_oracle", "x_oracle", "x_oracle", default_rpc.as_str(), default_cp)
             } else if norm.contains("turbos") {
-                ("turbos", "turbos", "turbos_bucket_aftermath", uri_9002.as_str(), cp_9002)
+                ("turbos", "turbos", "turbos_bucket_aftermath", default_rpc.as_str(), default_cp)
             } else if norm.contains("bucket") {
-                ("bucket", "bucket", "turbos_bucket_aftermath", uri_9002.as_str(), cp_9002)
+                ("bucket", "bucket", "turbos_bucket_aftermath", default_rpc.as_str(), default_cp)
             } else if norm.contains("aftermath") {
-                ("aftermath", "aftermath", "turbos_bucket_aftermath", uri_9002.as_str(), cp_9002)
+                ("aftermath", "aftermath", "turbos_bucket_aftermath", default_rpc.as_str(), default_cp)
+            } else if norm.contains("typus") {
+                ("typus", "typus", "typus", default_rpc.as_str(), default_cp)
+            } else if norm.contains("nemo") {
+                ("nemo", "nemo", "nemo", default_rpc.as_str(), default_cp)
+            } else if norm.contains("haedal") {
+                ("haedal", "haedal", "haedal", default_rpc.as_str(), default_cp)
+            } else if norm.contains("volo") {
+                ("volo", "volo", "volo", default_rpc.as_str(), default_cp)
             } else if norm.contains("triplet1") {
-                ("triplet1_cetus_navi_deepbook", "cetus_clmm", "triplet1_cetus_navi_deepbook", uri_9002.as_str(), cp_9002)
+                ("triplet1_cetus_navi_deepbook", "cetus_clmm", "triplet1_cetus_navi_deepbook", default_rpc.as_str(), default_cp)
             } else if norm.contains("triplet2") {
-                ("triplet2_scallop_suilend_xoracle", "scallop_protocol", "triplet2_scallop_suilend_xoracle", uri_9005.as_str(), cp_9005)
+                ("triplet2_scallop_suilend_xoracle", "scallop_protocol", "triplet2_scallop_suilend_xoracle", default_rpc.as_str(), default_cp)
             } else {
-                ("cetus_clmm", "cetus_clmm", "cetus_clmm", uri_9002.as_str(), cp_9002)
+                // Fail-closed: preserve the unknown protocol's own slug instead of silently remapping to `cetus_clmm`.
+                (
+                    unknown_slug.as_str(),
+                    unknown_slug.as_str(),
+                    unknown_slug.as_str(),
+                    default_rpc.as_str(),
+                    default_cp,
+                )
             };
 
         let vm_move_path = vm_targets_root.join(move_dir_name);
@@ -523,8 +1021,7 @@ impl VmExecutionBridge {
                 lower_dir.contains("navi")
                     || lower_dir.contains("lending")
                     || lower_dir.contains("scallop")
-                    || lower_dir.contains("suilend")
-                    || lower_dir.contains("bucket"),
+                    || lower_dir.contains("suilend"),
                 "external_frameworks/sui-lending-protocol/contracts",
             ),
         ]
@@ -552,7 +1049,10 @@ impl VmExecutionBridge {
             fallback_pkg.to_path_buf()
         };
 
-        let cand_snap = PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+        let cand_snap = PathBuf::from(Self::join_shadow_root(
+            &Self::resolve_shadow_data_root(),
+            "movy_runs",
+        ))
             .join(snap_dir_name)
             .join("output_latest");
         let snapshot_dir = if cand_snap.is_dir() { Some(cand_snap) } else { None };
@@ -946,8 +1446,12 @@ impl VmExecutionBridge {
             return specs_subdir;
         }
 
+        let data_root = Self::resolve_shadow_data_root();
         if lower.contains("cetus") && !target_is_mock {
-            let cetus_specs = PathBuf::from("/mnt/disks/shadow-data/move_targets/cetus_clmm_specs");
+            let cetus_specs = PathBuf::from(Self::join_shadow_root(
+                &data_root,
+                "move_targets/cetus_clmm_specs",
+            ));
             if cetus_specs.join("Move.toml").exists() {
                 return cetus_specs;
             }
@@ -955,10 +1459,9 @@ impl VmExecutionBridge {
 
         // Only explicit mock/calibration targets may resolve to `navi_prime_mock_specs`.
         if target_is_mock && lower.contains("navi") {
-            for cand in [
-                "/mnt/disks/shadow-data/Shadow1/packages/navi_prime_mock_specs",
-                "/mnt/disks/shadow-data/move_targets/navi_prime_mock_specs",
-            ] {
+            let c1 = Self::join_shadow_root(&data_root, "Shadow1/packages/navi_prime_mock_specs");
+            let c2 = Self::join_shadow_root(&data_root, "move_targets/navi_prime_mock_specs");
+            for cand in [c1.as_str(), c2.as_str()] {
                 let p = PathBuf::from(cand);
                 if p.join("Move.toml").exists() {
                     return p;
@@ -969,11 +1472,52 @@ impl VmExecutionBridge {
         package_path.to_path_buf()
     }
 
-    /// Materializes a target-specific Move-2024 `#[mode(spec), ext(spec(prove))]` companion package
-    /// for Asymptotic `sui-prover` + Boogie + Z3 across Cetus, DeepBook, NAVI, Scallop, Suilend, and x_oracle (`F2`).
-    /// Binds the target package's source SHA-256 digest in `Move.toml` and `.move` headers, eliminates vacuous
-    /// `requires(P) -> ensures(P)` tautologies in favor of concrete state-transition checks, and explicitly marks
-    /// standalone model specs with `[MODEL_SPEC_BOUND_TO_TARGET_DIGEST]` (or `[CALIBRATION_HARNESS]` for `_mock` / `_defensive_audit`).
+    /// Extracts `[package] name = "..."` from a target package's `Move.toml`.
+    fn parse_move_toml_package_name(pkg_dir: &Path) -> Option<String> {
+        let content = std::fs::read_to_string(pkg_dir.join("Move.toml")).ok()?;
+        let mut in_package_section = false;
+        for line in content.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with('[') {
+                in_package_section = trimmed == "[package]";
+                continue;
+            }
+            if in_package_section {
+                if let Some((k, v)) = trimmed.split_once('=') {
+                    if k.trim() == "name" {
+                        let unquoted = v.trim().trim_matches('"').trim_matches('\'').trim();
+                        if !unquoted.is_empty()
+                            && unquoted
+                                .chars()
+                                .all(|c| c.is_ascii_alphanumeric() || c == '_')
+                        {
+                            return Some(unquoted.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
+
+    /// Returns `true` ONLY when a companion spec directory generated for `sui-prover` is
+    /// genuinely bound to a real target package dependency (`[TARGET_BOUND_COMPANION_SPEC]`)
+    /// rather than a standalone `[MODEL_SPEC_BOUND_TO_TARGET_DIGEST]` or `[CALIBRATION_HARNESS]`.
+    pub fn companion_spec_is_target_bound(spec_dir: &Path) -> bool {
+        std::fs::read_to_string(spec_dir.join("Move.toml"))
+            .map(|c| c.contains("[TARGET_BOUND_COMPANION_SPEC]"))
+            .unwrap_or(false)
+    }
+
+    /// Materializes a target-specific Move-2024 `#[mode(spec), ext(spec(prove, target = ...))]`
+    /// companion package for Asymptotic `sui-prover` + Boogie + Z3 (`F2`).
+    ///
+    /// - When `target_pkg_path` contains a real `Move.toml` package AND a `.move` source defining
+    ///   `target_function`, emits `[TARGET_BOUND_COMPANION_SPEC]` with a local `[dependencies]`
+    ///   entry pointing to `target_pkg_path` and `#[mode(spec), ext(spec(prove, target = <pkg>::<mod>::<fn>))]`.
+    /// - When target source/signature is absent, falls back explicitly to
+    ///   `[MODEL_SPEC_BOUND_TO_TARGET_DIGEST]` (or `[CALIBRATION_HARNESS]` for `_mock` / `_defensive_audit`),
+    ///   which `bandit_policy` / `main.rs` refuses to credit as a grounded target proof.
     pub fn generate_dynamic_companion_spec_package(
         target_pkg_path: &Path,
         target_protocol: &str,
@@ -983,9 +1527,16 @@ impl VmExecutionBridge {
         observation: &str,
     ) -> Result<PathBuf, std::io::Error> {
         // Co-locate companion spec packages on the same filesystem as sui-prover's --install-dir
-        // (`/mnt/disks/shadow-data/tmp_prover`) to avoid Move.lock EXDEV (`os error 18`) when persisting lockfiles.
-        let base_shm = if Path::new("/mnt/disks/shadow-data/tmp_prover").is_dir() {
-            PathBuf::from("/mnt/disks/shadow-data/tmp_prover/companion_specs")
+        // (`${SHADOW_DATA_ROOT}/tmp_prover`) to avoid Move.lock EXDEV (`os error 18`) when persisting lockfiles.
+        let tmp_prover_dir = PathBuf::from(Self::join_shadow_root(
+            &Self::resolve_shadow_data_root(),
+            "tmp_prover",
+        ));
+        let ipc_root = PathBuf::from(Self::resolve_shadow_ipc_root());
+        let base_shm = if tmp_prover_dir.is_dir() {
+            tmp_prover_dir.join("companion_specs")
+        } else if ipc_root.is_dir() {
+            ipc_root.join("companion_specs")
         } else if Path::new("/dev/shm").is_dir() {
             PathBuf::from("/dev/shm/shadow_companion_specs")
         } else {
@@ -1032,14 +1583,42 @@ impl VmExecutionBridge {
             target_function
         )
         .to_lowercase();
-        let spec_provenance = if lower_target_meta.contains("mock")
+        let is_calibration = lower_target_meta.contains("mock")
             || lower_target_meta.contains("defensive_audit")
             || lower_target_meta.contains("isolated_markets")
-            || lower_target_meta.contains("calibration")
-        {
+            || lower_target_meta.contains("calibration");
+
+        let parsed_target_pkg_name = Self::parse_move_toml_package_name(target_pkg_path);
+        let parsed_fn_sig = if !is_calibration && parsed_target_pkg_name.is_some() {
+            crate::invariant_synthesizer::find_target_move_source(
+                target_pkg_path,
+                target_module,
+                target_function,
+            )
+            .and_then(|(_, src)| {
+                crate::invariant_synthesizer::extract_move_function_signature(&src, target_function)
+            })
+        } else {
+            None
+        };
+
+        let target_bound = !is_calibration && parsed_target_pkg_name.is_some() && parsed_fn_sig.is_some();
+        let spec_provenance = if is_calibration {
             "CALIBRATION_HARNESS"
+        } else if target_bound {
+            "TARGET_BOUND_COMPANION_SPEC"
         } else {
             "MODEL_SPEC_BOUND_TO_TARGET_DIGEST"
+        };
+
+        let dep_block = if target_bound {
+            let dep_pkg = parsed_target_pkg_name.as_deref().unwrap_or("target_pkg");
+            let abs_target = std::fs::canonicalize(target_pkg_path)
+                .unwrap_or_else(|_| target_pkg_path.to_path_buf());
+            let abs_toml = abs_target.to_string_lossy().replace('\\', "/");
+            format!("{dep_pkg} = {{ local = \"{abs_toml}\" }}\n")
+        } else {
+            String::new()
         };
 
         let move_toml = format!(
@@ -1053,7 +1632,8 @@ impl VmExecutionBridge {
              name = \"{pkg_slug}_specs\"\n\
              version = \"0.0.1\"\n\
              edition = \"2024.beta\"\n\n\
-             [dependencies]\n\n\
+             [dependencies]\n\
+             {dep_block}\n\
              [addresses]\n\
              {pkg_slug}_specs = \"0x0\"\n",
             target_pkg_path.display(),
@@ -1065,7 +1645,209 @@ impl VmExecutionBridge {
             if s.is_empty() { "prop_spec".to_string() } else { s }
         };
         let lower_all = format!("{} {} {} {}", target_protocol, target_module, target_function, observation).to_lowercase();
-        let body_fn = if lower_all.contains("oracle") || lower_all.contains("pyth") || lower_all.contains("lag") {
+        let body_fn = if let (true, Some(dep_pkg), Some(sig)) =
+            (target_bound, parsed_target_pkg_name.as_deref(), parsed_fn_sig.as_ref())
+        {
+            let mod_leaf = target_module
+                .rsplit("::")
+                .next()
+                .unwrap_or(target_module)
+                .trim();
+            let param_decl = sig
+                .params
+                .iter()
+                .map(|(n, t)| format!("{n}: {t}"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let call_args = sig
+                .params
+                .iter()
+                .map(|(n, _)| n.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            let ret_decl = sig
+                .return_type
+                .as_ref()
+                .map(|r| format!(": {r}"))
+                .unwrap_or_default();
+            let numeric_params: Vec<(&str, &str)> = sig
+                .params
+                .iter()
+                .filter_map(|(n, t)| {
+                    let tn = t.trim();
+                    if matches!(tn, "u8" | "u16" | "u32" | "u64" | "u128" | "u256") {
+                        Some((n.as_str(), tn))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            let first_numeric_param = numeric_params.first().copied();
+            let second_numeric_param = numeric_params.get(1).copied();
+            let mut pre_stmt = String::new();
+            match first_numeric_param {
+                Some((pn, "u256")) if lower_all.contains("shlw") => {
+                    pre_stmt.push_str(&format!("requires({pn} > (1u256 << 192));\n"));
+                }
+                Some((pn, tn)) => {
+                    pre_stmt.push_str(&format!("requires({pn} > 0{tn});\n"));
+                    if let Some((pn2, tn2)) = second_numeric_param {
+                        pre_stmt.push_str(&format!("requires({pn2} > 0{tn2});\n"));
+                    }
+                }
+                None => {}
+            }
+            let target_call_path = format!("{dep_pkg}::{mod_leaf}::{}", sig.function_name);
+            let is_fee_or_discount = lower_all.contains("fee")
+                || lower_all.contains("discount")
+                || lower_all.contains("penalty");
+            let is_oracle_or_price = lower_all.contains("oracle")
+                || lower_all.contains("pyth")
+                || lower_all.contains("price")
+                || lower_all.contains("lag")
+                || lower_all.contains("stale");
+            let is_math_or_pool = lower_all.contains("mul_div")
+                || lower_all.contains("sqrt")
+                || lower_all.contains("tick")
+                || lower_all.contains("swap")
+                || lower_all.contains("share")
+                || lower_all.contains("liquidat")
+                || lower_all.contains("repay")
+                || lower_all.contains("borrow")
+                || lower_all.contains("withdraw")
+                || lower_all.contains("mint")
+                || lower_all.contains("burn")
+                || lower_all.contains("flash");
+
+            let (call_and_ensures, ret_tail) = if let Some(ref rt) = sig.return_type {
+                let rt_trim = rt.trim();
+                let post_stmt = if rt_trim == "(u256, bool)" && lower_all.contains("shlw") {
+                    if let Some((pn, _)) = first_numeric_param {
+                        format!(
+                            "let (shifted, overflow) = {target_call_path}({call_args});\n\
+                             ensures(overflow == (({pn} >> 192) != 0u256));\n\
+                             ensures(implies(!overflow, shifted == ({pn} << 64)));\n\
+                             (shifted, overflow)"
+                        )
+                    } else {
+                        format!(
+                            "let (shifted, overflow) = {target_call_path}({call_args});\n\
+                             ensures(implies(!overflow, shifted > 0u256));\n\
+                             (shifted, overflow)"
+                        )
+                    }
+                } else if rt_trim.starts_with('(') && rt_trim.ends_with(')') {
+                    let inner = &rt_trim[1..rt_trim.len() - 1];
+                    let elems: Vec<&str> = inner.split(',').map(str::trim).collect();
+                    if elems.len() == 2
+                        && matches!(elems[0], "u8" | "u16" | "u32" | "u64" | "u128" | "u256")
+                        && elems[1] == "bool"
+                    {
+                        format!(
+                            "let (val, flag) = {target_call_path}({call_args});\n\
+                             ensures(implies(!flag, val > 0{}));\n\
+                             (val, flag)",
+                            elems[0]
+                        )
+                    } else if elems.len() == 2
+                        && matches!(elems[0], "u8" | "u16" | "u32" | "u64" | "u128" | "u256")
+                        && matches!(elems[1], "u8" | "u16" | "u32" | "u64" | "u128" | "u256")
+                    {
+                        format!(
+                            "let (out_a, out_b) = {target_call_path}({call_args});\n\
+                             ensures(out_a > 0{} || out_b > 0{});\n\
+                             (out_a, out_b)",
+                            elems[0], elems[1]
+                        )
+                    } else {
+                        format!(
+                            "// [NON_TAUTOLOGICAL_ABORT_SAFETY_SPEC]\n\
+                             let result = {target_call_path}({call_args});\n\
+                             result"
+                        )
+                    }
+                } else if matches!(rt_trim, "u8" | "u16" | "u32" | "u64" | "u128" | "u256") {
+                    if is_fee_or_discount {
+                        if let Some((pn, tn)) = first_numeric_param {
+                            if tn == rt_trim {
+                                format!(
+                                    "let result = {target_call_path}({call_args});\n\
+                                     ensures(result > 0{rt_trim} && result <= {pn});\n\
+                                     result"
+                                )
+                            } else {
+                                format!(
+                                    "let result = {target_call_path}({call_args});\n\
+                                     ensures(result > 0{rt_trim});\n\
+                                     result"
+                                )
+                            }
+                        } else {
+                            format!(
+                                "let result = {target_call_path}({call_args});\n\
+                                 ensures(result > 0{rt_trim});\n\
+                                 result"
+                            )
+                        }
+                    } else if is_oracle_or_price || is_math_or_pool {
+                        format!(
+                            "let result = {target_call_path}({call_args});\n\
+                             ensures(result > 0{rt_trim});\n\
+                             result"
+                        )
+                    } else if let Some((pn, tn)) = first_numeric_param {
+                        if tn == rt_trim {
+                            format!(
+                                "let result = {target_call_path}({call_args});\n\
+                                 ensures(implies({pn} > 0{tn}, result > 0{rt_trim}));\n\
+                                 result"
+                            )
+                        } else {
+                            format!(
+                                "let result = {target_call_path}({call_args});\n\
+                                 ensures(result > 0{rt_trim});\n\
+                                 result"
+                            )
+                        }
+                    } else {
+                        format!(
+                            "let result = {target_call_path}({call_args});\n\
+                             ensures(result > 0{rt_trim});\n\
+                             result"
+                        )
+                    }
+                } else if rt_trim == "bool" {
+                    format!(
+                        "let result = {target_call_path}({call_args});\n\
+                         ensures(result);\n\
+                         result"
+                    )
+                } else {
+                    format!(
+                        "// [NON_TAUTOLOGICAL_ABORT_SAFETY_SPEC]\n\
+                         let result = {target_call_path}({call_args});\n\
+                         result"
+                    )
+                };
+                (post_stmt, "")
+            } else {
+                // Void state-transition function: prove abort-safety under non-zero input preconditions
+                // without emitting vacuous `ensures(pn > 0)` parameter tautologies.
+                let post_stmt = format!(
+                    "// [NON_TAUTOLOGICAL_ABORT_SAFETY_SPEC]\n\
+                     {target_call_path}({call_args});"
+                );
+                (post_stmt, "")
+            };
+            format!(
+                "#[mode(spec), ext(spec(prove, target = {target_call_path}))]\n\
+                 public fun spec_{clean_prop_id}{}({param_decl}){ret_decl} {{\n\
+                     {pre_stmt}\
+                     {call_and_ensures}{ret_tail}\n\
+                 }}\n",
+                sig.type_params
+            )
+        } else if lower_all.contains("oracle") || lower_all.contains("pyth") || lower_all.contains("lag") {
             format!(
                 "#[mode(spec), ext(spec(prove))]\n\
                  public fun verify_{clean_prop_id}_oracle_freshness(clock_ms: u64, publish_ms: u64, spot_price: u64, conf_interval: u64) {{\n\
@@ -1149,7 +1931,59 @@ impl VmExecutionBridge {
         Ok(spec_pkg_dir)
     }
 
-    async fn exec_sui_prover_dir(resolved_dir: &Path) -> Result<ProcessRunResult, std::io::Error> {
+    /// Builds precision CLI arguments for Asymptotic `sui-prover` (`PKG-33`):
+    /// includes `--functions`, `--modules`, `--explain`, `--split-paths`, `--use_array_theory`,
+    /// `--skip-fun-no-abort`, `-t <timeout>`, `-p <specs_path>`, and `--install-dir <dir>`.
+    pub fn build_sui_prover_precision_args(
+        specs_path: &Path,
+        install_dir: Option<&Path>,
+        options: &SuiProverRunOptions,
+    ) -> Vec<String> {
+        let mut args = vec![
+            "--skip-fetch-latest-git-deps".to_string(),
+            "-t".to_string(),
+            options.timeout_secs.max(1).to_string(),
+            "-p".to_string(),
+            specs_path.display().to_string(),
+        ];
+        if let Some(inst) = install_dir {
+            args.push("--install-dir".to_string());
+            args.push(inst.display().to_string());
+        }
+        for func in &options.functions {
+            let trimmed = func.trim();
+            if !trimmed.is_empty() {
+                args.push("--functions".to_string());
+                args.push(trimmed.to_string());
+            }
+        }
+        for module in &options.modules {
+            let trimmed = module.trim();
+            if !trimmed.is_empty() {
+                args.push("--modules".to_string());
+                args.push(trimmed.to_string());
+            }
+        }
+        if options.explain {
+            args.push("--explain".to_string());
+        }
+        if let Some(sp) = options.split_paths {
+            args.push("--split-paths".to_string());
+            args.push(sp.to_string());
+        }
+        if options.use_array_theory {
+            args.push("--use_array_theory".to_string());
+        }
+        if options.skip_fun_no_abort {
+            args.push("--skip-fun-no-abort".to_string());
+        }
+        args
+    }
+
+    async fn exec_sui_prover_dir_with_options(
+        resolved_dir: &Path,
+        options: &SuiProverRunOptions,
+    ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
         let pkg_slug = resolved_dir
             .file_name()
@@ -1163,7 +1997,9 @@ impl VmExecutionBridge {
         };
 
         let z3_bin = resolve_z3_binary("/usr/local/bin/z3");
+        let dynamic_prover_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "sui-prover");
         let prover_candidates = [
+            dynamic_prover_bin.as_str(),
             "/usr/local/bin/sui-prover",
             "/home/User/.dotnet/tools/sui-prover",
             "/root/.dotnet/tools/sui-prover",
@@ -1174,7 +2010,41 @@ impl VmExecutionBridge {
             .copied()
             .find(|cand| SuiProverAdapter::new(*cand).check_binary_available().is_ok());
 
+        let timeout_secs = options.timeout_secs.max(1);
+
         if let Some(prover_bin) = available_prover {
+            let precision_args =
+                Self::build_sui_prover_precision_args(resolved_dir, Some(&install_dir), options);
+            if let Some(resolved_bin) = SuiProverAdapter::new(prover_bin).resolve_binary() {
+                let mut cmd = tokio::process::Command::new(&resolved_bin);
+                cmd.args(&precision_args)
+                    .env("BOOGIE_EXE", "/usr/local/bin/boogie")
+                    .env("Z3_EXE", &z3_bin)
+                    .kill_on_drop(true);
+                if Path::new("/usr/share/dotnet").is_dir() && std::env::var_os("DOTNET_ROOT").is_none() {
+                    cmd.env("DOTNET_ROOT", "/usr/share/dotnet");
+                }
+                if let Ok(Ok(out)) = tokio::time::timeout(
+                    std::time::Duration::from_secs(timeout_secs.saturating_add(5)),
+                    cmd.output(),
+                )
+                .await
+                {
+                    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+                    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+                    if !stderr.to_lowercase().contains("unexpected argument")
+                        && !stdout.to_lowercase().contains("unexpected argument")
+                    {
+                        return Ok(ProcessRunResult {
+                            exit_code: out.status.code().unwrap_or(-1),
+                            stdout,
+                            stderr,
+                            duration_ms: start.elapsed().as_millis() as u64,
+                        });
+                    }
+                }
+            }
+
             let dir_owned = resolved_dir.to_path_buf();
             let inst_owned = install_dir.clone();
             let z3_owned = z3_bin.clone();
@@ -1187,11 +2057,16 @@ impl VmExecutionBridge {
                     Some("/usr/local/bin/boogie"),
                     Some(&z3_owned),
                     Some(&inst_owned),
-                    std::time::Duration::from_secs(120),
+                    std::time::Duration::from_secs(timeout_secs),
                 )
             });
 
-            return match tokio::time::timeout(std::time::Duration::from_secs(125), fut).await {
+            return match tokio::time::timeout(
+                std::time::Duration::from_secs(timeout_secs.saturating_add(5)),
+                fut,
+            )
+            .await
+            {
                 Ok(Ok(Ok(report))) => Ok(ProcessRunResult {
                     exit_code: report.exit_code,
                     stdout: report.stdout,
@@ -1201,7 +2076,7 @@ impl VmExecutionBridge {
                 Ok(Ok(Err(ProverAdapterStatus::VerificationTimeout))) => Ok(ProcessRunResult {
                     exit_code: 124,
                     stdout: String::new(),
-                    stderr: "Timeout: sui-prover exceeded 120s limit".to_string(),
+                    stderr: format!("Timeout: sui-prover exceeded {}s limit", timeout_secs),
                     duration_ms: start.elapsed().as_millis() as u64,
                 }),
                 Ok(Ok(Err(ProverAdapterStatus::ToolUnavailable(msg)))) => Ok(ProcessRunResult {
@@ -1231,7 +2106,7 @@ impl VmExecutionBridge {
                 Err(_) => Ok(ProcessRunResult {
                     exit_code: 124,
                     stdout: String::new(),
-                    stderr: "Timeout: sui-prover exceeded 120s limit".to_string(),
+                    stderr: format!("Timeout: sui-prover exceeded {}s limit", timeout_secs),
                     duration_ms: start.elapsed().as_millis() as u64,
                 }),
             };
@@ -1261,7 +2136,7 @@ impl VmExecutionBridge {
             .kill_on_drop(true)
             .output();
 
-        match tokio::time::timeout(std::time::Duration::from_secs(120), fut).await {
+        match tokio::time::timeout(std::time::Duration::from_secs(timeout_secs), fut).await {
             Ok(Ok(out)) => Ok(ProcessRunResult {
                 exit_code: out.status.code().unwrap_or(-1),
                 stdout: String::from_utf8_lossy(&out.stdout).to_string(),
@@ -1277,7 +2152,7 @@ impl VmExecutionBridge {
             Err(_) => Ok(ProcessRunResult {
                 exit_code: 124,
                 stdout: String::new(),
-                stderr: "Timeout: sui-prover exceeded 120s limit".to_string(),
+                stderr: format!("Timeout: sui-prover exceeded {}s limit", timeout_secs),
                 duration_ms: start.elapsed().as_millis() as u64,
             }),
         }
@@ -1294,18 +2169,143 @@ impl VmExecutionBridge {
         package_path: &Path,
         companion_spec_dir: Option<&Path>,
     ) -> Result<ProcessRunResult, std::io::Error> {
-        let target_sha256 = Self::compute_package_source_sha256(package_path);
+        Self::run_sui_prover_cli_with_options(
+            package_path,
+            companion_spec_dir,
+            &SuiProverRunOptions::default(),
+        )
+        .await
+    }
+
+    /// Discovers deterministic sub-packages containing `Move.toml` with `[package]` and `sources/`
+    /// when a target path is a multi-package repository root (e.g. `deepbookv3`, `sui-lending-protocol`).
+    pub fn discover_subpackages_with_move_toml(root: &Path) -> Vec<PathBuf> {
+        let has_direct_pkg = |dir: &Path| -> bool {
+            let toml_p = dir.join("Move.toml");
+            if !toml_p.is_file() || !dir.join("sources").is_dir() {
+                return false;
+            }
+            std::fs::read_to_string(&toml_p)
+                .map(|txt| txt.contains("[package]"))
+                .unwrap_or(false)
+        };
+        if has_direct_pkg(root) {
+            return vec![root.to_path_buf()];
+        }
+        let mut found = Vec::new();
+        let mut queue = vec![(root.to_path_buf(), 0usize)];
+        while let Some((dir, depth)) = queue.pop() {
+            if depth > 3 || !dir.is_dir() {
+                continue;
+            }
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            let mut subdirs: Vec<PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    if !p.is_dir() {
+                        return false;
+                    }
+                    let name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                    !name.starts_with('.')
+                        && !matches!(
+                            name,
+                            "build" | "target" | "node_modules" | "dependencies" | "tests"
+                        )
+                })
+                .collect();
+            subdirs.sort();
+            for sub in subdirs {
+                if has_direct_pkg(&sub) {
+                    found.push(sub);
+                } else if depth < 3 {
+                    queue.push((sub, depth + 1));
+                }
+            }
+        }
+        found.sort();
+        found.dedup();
+        found
+    }
+
+    /// Executes Asymptotic Sui Move Prover with explicit `SuiProverRunOptions` precision/scope flags (`PKG-33`).
+    /// When `package_path` is a multi-package root without a direct `[package]`/`sources` layout
+    /// (e.g., `deepbookv3`, `sui-lending-protocol`), deterministically iterates discovered sub-packages.
+    pub async fn run_sui_prover_cli_with_options(
+        package_path: &Path,
+        companion_spec_dir: Option<&Path>,
+        options: &SuiProverRunOptions,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let pkg_owned = package_path.to_path_buf();
+        let target_sha256 = tokio::task::spawn_blocking(move || {
+            Self::compute_package_source_sha256(&pkg_owned)
+        })
+        .await
+        .unwrap_or_default();
+
         let active_spec_dir = match companion_spec_dir {
             Some(comp) => comp.to_path_buf(),
             None => Self::resolve_spec_companion_package(package_path),
         };
         let provenance = Self::classify_prover_spec_provenance(package_path, &active_spec_dir);
-        let mut res = Self::exec_sui_prover_dir(&active_spec_dir).await?;
+
+        let spec_check = active_spec_dir.clone();
+        let subpackages = if companion_spec_dir.is_none() {
+            tokio::task::spawn_blocking(move || Self::discover_subpackages_with_move_toml(&spec_check))
+                .await
+                .unwrap_or_default()
+        } else {
+            vec![active_spec_dir.clone()]
+        };
+
+        if subpackages.len() > 1 {
+            let start = std::time::Instant::now();
+            let mut combined_stdout = format!(
+                "[SPEC_PROVENANCE={}] [TARGET_PKG={}] [SPEC_PKG={}] [TARGET_SOURCE_SHA256={}] [MULTI_SUBPACKAGE_COUNT={}]\n",
+                provenance,
+                package_path.display(),
+                active_spec_dir.display(),
+                target_sha256,
+                subpackages.len()
+            );
+            let mut combined_stderr = String::new();
+            let mut final_exit = 0i32;
+            for sub in subpackages {
+                let sub_res = Self::exec_sui_prover_dir_with_options(&sub, options).await?;
+                combined_stdout.push_str(&format!(
+                    "[SUBPACKAGE_PROVER path={} exit={}]\n{}\n",
+                    sub.display(),
+                    sub_res.exit_code,
+                    sub_res.stdout
+                ));
+                if !sub_res.stderr.trim().is_empty() {
+                    combined_stderr.push_str(&format!(
+                        "[SUBPACKAGE_PROVER_ERR path={}]: {}\n",
+                        sub.display(),
+                        sub_res.stderr.trim()
+                    ));
+                }
+                if sub_res.exit_code != 0 && final_exit == 0 {
+                    final_exit = sub_res.exit_code;
+                }
+            }
+            return Ok(ProcessRunResult {
+                exit_code: final_exit,
+                stdout: combined_stdout,
+                stderr: combined_stderr,
+                duration_ms: start.elapsed().as_millis() as u64,
+            });
+        }
+
+        let target_dir = subpackages.into_iter().next().unwrap_or(active_spec_dir.clone());
+        let mut res = Self::exec_sui_prover_dir_with_options(&target_dir, options).await?;
         res.stdout = format!(
             "[SPEC_PROVENANCE={}] [TARGET_PKG={}] [SPEC_PKG={}] [TARGET_SOURCE_SHA256={}]\n{}",
             provenance,
             package_path.display(),
-            active_spec_dir.display(),
+            target_dir.display(),
             target_sha256,
             res.stdout
         );
@@ -1335,18 +2335,30 @@ impl VmExecutionBridge {
     /// Executes Certora Sui Prover (`cvlm`) against Move 2024 formal verification rules.
     pub async fn run_certora_cvlm(package_path: &Path, rule: Option<&str>) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
+        let dynamic_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "cvlm");
         let candidates = [
+            dynamic_bin.as_str(),
             "/usr/local/bin/cvlm",
             "/usr/local/bin/certoraSuiProver",
             "/usr/local/bin/certoraRun",
             "/mnt/disks/shadow-data/bin/cvlm",
             "/mnt/disks/shadow-data/upstream_frameworks/cvl-move-proto/target/release/cvlm",
         ];
-        let mut bin: Option<String> = candidates
-            .iter()
-            .find(|p| Path::new(p).exists())
-            .map(|p| (*p).to_string());
-        if bin.is_none() && std::process::Command::new("cvlm").arg("--help").output().is_ok() {
+        let mut bin: Option<String> = None;
+        for cand in candidates {
+            if tokio::fs::try_exists(cand).await.unwrap_or(false) {
+                bin = Some(cand.to_string());
+                break;
+            }
+        }
+        if bin.is_none()
+            && tokio::process::Command::new("cvlm")
+                .arg("--help")
+                .kill_on_drop(true)
+                .output()
+                .await
+                .is_ok()
+        {
             bin = Some("cvlm".to_string());
         }
 
@@ -1377,8 +2389,15 @@ impl VmExecutionBridge {
                 let mut stderr = String::from_utf8_lossy(&out.stderr).to_string();
                 let (effective_code, is_unsupported, _) =
                     Self::classify_cvlm_output(raw_code, &stdout, &stderr);
-                if is_unsupported && effective_code == 127 && stderr.trim().is_empty() {
-                    stderr = "BLOCKED_BY_MISSING_CERTORA_PROVER: Certora cvlm prover binary unavailable".to_string();
+                if is_unsupported && effective_code == 127 {
+                    if stderr.trim().is_empty() {
+                        stderr = "ToolUnavailable: BLOCKED_BY_MISSING_CERTORA_PROVER: Certora cvlm prover binary unavailable".to_string();
+                    } else if !stderr.contains("ToolUnavailable") {
+                        stderr = format!(
+                            "ToolUnavailable: BLOCKED_BY_MISSING_CERTORA_PROVER: {}",
+                            stderr.trim()
+                        );
+                    }
                 }
                 Ok(ProcessRunResult {
                     exit_code: effective_code,
@@ -1459,9 +2478,17 @@ impl VmExecutionBridge {
         if options.disable_dependency_checks {
             args.push("--disable-dependency-checks".to_string());
         }
+        if !options.include_modules.is_empty() {
+            args.push("--include-modules".to_string());
+            args.push(options.include_modules.join(","));
+        }
+        if !options.include_functions.is_empty() {
+            args.push("--include-functions".to_string());
+            args.push(options.include_functions.join(","));
+        }
     }
 
-    /// Builds generic Movy v0.0.4 CLI arguments across all 8 subcommands without invalid flags.
+    /// Builds generic Movy v0.0.4 CLI arguments across all 10 subcommands without invalid flags.
     pub fn build_movy_cmd_args(
         subcommand: MovySubcommand,
         local_package: &Path,
@@ -1470,6 +2497,27 @@ impl VmExecutionBridge {
         let mut args = Vec::new();
 
         match subcommand {
+            MovySubcommand::SuiTraceTx => {
+                args.push("sui".to_string());
+                args.push("trace-tx".to_string());
+                let tx = options
+                    .tx_digest
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| {
+                        local_package
+                            .to_str()
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or("11111111111111111111111111111111")
+                    });
+                args.push("--tx".to_string());
+                args.push(tx.to_string());
+                if options.trace_sequence {
+                    args.push("--sequence".to_string());
+                }
+                args.push("--trace".to_string());
+            }
             MovySubcommand::SuiFuzz => {
                 args.push("sui".to_string());
                 args.push("fuzz".to_string());
@@ -1543,10 +2591,17 @@ impl VmExecutionBridge {
                 if options.only_init {
                     args.push("--only-init".to_string());
                 }
+                if let Some(ref mo) = options.machine_output {
+                    args.push("--machine-output".to_string());
+                    args.push(mo.display().to_string());
+                    if options.machine_output_full_trace {
+                        args.push("--machine-output-full-trace".to_string());
+                    }
+                }
                 args.push("-l".to_string());
                 args.push(local_package.display().to_string());
             }
-            MovySubcommand::SuiFuzzOneTrace => {
+            MovySubcommand::SuiFuzzOne => {
                 args.push("sui".to_string());
                 args.push("fuzz-one".to_string());
                 if let Some(ref rpc) = options.rpc_endpoint {
@@ -1558,8 +2613,34 @@ impl VmExecutionBridge {
                 args.push("-l".to_string());
                 args.push(local_package.display().to_string());
             }
-            MovySubcommand::SuiReplaySeedTrace => {
-                // `movy sui replay-seed` requires -s <seed> -e <env.bin> -m <fuzz_meta.json>;
+            MovySubcommand::SuiBuildDeploy => {
+                // Strictly local/offline test context (`EmptyStore`), never public chain deployment!
+                if let Some(ref rpc) = options.rpc_endpoint {
+                    if !Self::is_local_movy_rpc(rpc) {
+                        return Err(format!(
+                            "refusing non-local RPC endpoint for offline movy sui build-deploy: {}",
+                            rpc
+                        ));
+                    }
+                }
+                if options.graphql {
+                    return Err(
+                        "movy sui build-deploy is restricted to local/offline test context (--graphql disabled)"
+                            .to_string(),
+                    );
+                }
+                args.push("sui".to_string());
+                args.push("build-deploy".to_string());
+                Self::append_common_sui_target_flags(&mut args, options);
+                if let Some(ref lcov) = options.lcov {
+                    args.push("--lcov".to_string());
+                    args.push(lcov.display().to_string());
+                }
+                args.push("-l".to_string());
+                args.push(local_package.display().to_string());
+            }
+            MovySubcommand::SuiReplaySeed => {
+                // `movy sui replay-seed` requires -s <seed> -e <env.bin> [-m <fuzz_meta.json>];
                 // those are not part of MovyExecutionOptions, so never emit an incomplete command.
                 return Err(
                     "replay-seed requires seed/env/meta paths; use build_movy_replay_seed_args"
@@ -1571,6 +2652,10 @@ impl VmExecutionBridge {
                 args.push("static-analysis".to_string());
                 if options.disable_dependency_checks {
                     args.push("--disable-dependency-checks".to_string());
+                }
+                if let Some(ref out) = options.out_dir {
+                    args.push("-o".to_string());
+                    args.push(out.display().to_string());
                 }
                 args.push("-l".to_string());
                 args.push(local_package.display().to_string());
@@ -1591,12 +2676,20 @@ impl VmExecutionBridge {
                 args.push("call-graph".to_string());
                 args.push("--modules".to_string());
                 args.push(local_package.display().to_string());
+                if let Some(ref out) = options.out_dir {
+                    args.push("--output".to_string());
+                    args.push(out.display().to_string());
+                }
             }
             MovySubcommand::AnalysisTypeGraph => {
                 args.push("analysis".to_string());
                 args.push("type-graph".to_string());
                 args.push("--modules".to_string());
                 args.push(local_package.display().to_string());
+                if let Some(ref out) = options.out_dir {
+                    args.push("--output".to_string());
+                    args.push(out.display().to_string());
+                }
             }
         }
 
@@ -1987,12 +3080,17 @@ impl VmExecutionBridge {
                         .map(str::trim)
                         .filter(|s| !s.is_empty());
                     let pkg_hint = json_pkg.or(toml_pkg_name.as_deref());
+                    let elite_bonus = val
+                        .get("elite_bonus")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.0)
+                        .clamp(0.0, 5.0);
                     let default_score = val
                         .get("ucb1_score")
                         .and_then(|v| v.as_f64())
-                        .map(|s| ((s.clamp(0.1, 2.0)) * 500.0).round() as u64)
-                        .unwrap_or(1000)
-                        .clamp(100, 10000);
+                        .map(|s| ((s.clamp(0.1, 2.0)) * 500.0 * (1.0 + elite_bonus)).round() as u64)
+                        .unwrap_or(((1000.0 * (1.0 + elite_bonus)).round()) as u64)
+                        .clamp(100, 50000);
                     let mut normalized = Vec::new();
                     if let (Some(m), Some(f)) = (
                         val.get("target_module").and_then(|v| v.as_str()),
@@ -2006,25 +3104,27 @@ impl VmExecutionBridge {
                             normalized.push(sel);
                         }
                     }
-                    if let Some(arr) = val.get("privilege_functions").and_then(|v| v.as_array()) {
-                        for item in arr {
-                            if let Some(s) = item.as_str() {
-                                if let Some(sel) = Self::normalize_movy_cli_privilege_selector(
-                                    s,
-                                    pkg_hint.or(toml_pkg_name.as_deref()),
-                                    default_score,
-                                ) {
-                                    if !normalized.contains(&sel) {
-                                        normalized.push(sel);
-                                    }
-                                } else if let Some(pkg) = toml_pkg_name.as_deref() {
+                    for fn_list_key in ["privilege_functions", "priority_functions"] {
+                        if let Some(arr) = val.get(fn_list_key).and_then(|v| v.as_array()) {
+                            for item in arr {
+                                if let Some(s) = item.as_str() {
                                     if let Some(sel) = Self::normalize_movy_cli_privilege_selector(
                                         s,
-                                        Some(pkg),
+                                        pkg_hint.or(toml_pkg_name.as_deref()),
                                         default_score,
                                     ) {
                                         if !normalized.contains(&sel) {
                                             normalized.push(sel);
+                                        }
+                                    } else if let Some(pkg) = toml_pkg_name.as_deref() {
+                                        if let Some(sel) = Self::normalize_movy_cli_privilege_selector(
+                                            s,
+                                            Some(pkg),
+                                            default_score,
+                                        ) {
+                                            if !normalized.contains(&sel) {
+                                                normalized.push(sel);
+                                            }
                                         }
                                     }
                                 }
@@ -2069,7 +3169,7 @@ impl VmExecutionBridge {
         Vec::new()
     }
 
-    /// Derives the canonical `--flash-wrapper` venue string (`cetus|nemo|deepbook|scallop|navi`) for a target name.
+    /// Derives the canonical `--flash-wrapper` venue string (`cetus|nemo|deepbook|scallop|suilend|navi`) for a target name.
     pub fn derive_flash_wrapper_for_target(target_name: &str) -> Option<String> {
         let lower = target_name.trim().to_ascii_lowercase();
         if lower.contains("canary") || lower.contains("mock") {
@@ -2077,14 +3177,15 @@ impl VmExecutionBridge {
         }
         if lower.contains("deepbook") || lower.contains("orderbook") {
             Some("deepbook".to_string())
-        } else if lower.contains("navi") && !lower.contains("triplet1") {
-            Some("navi".to_string())
-        } else if lower.contains("scallop") || lower.contains("suilend") || lower.contains("triplet2") {
+        } else if lower.contains("suilend") {
+            Some("suilend".to_string())
+        } else if lower.contains("scallop") {
             Some("scallop".to_string())
+        } else if lower.contains("navi") {
+            Some("navi".to_string())
         } else if lower.contains("nemo") {
             Some("nemo".to_string())
         } else if lower.contains("cetus")
-            || lower.contains("triplet1")
             || lower.contains("turbos")
             || lower.contains("bucket")
             || lower.contains("aftermath")
@@ -2097,19 +3198,21 @@ impl VmExecutionBridge {
     }
 
     /// Derives the 4-step Pyth Hermes Pull-Oracle VAA prefix hex for oracle/cross-protocol targets.
+    /// Never injects a hardcoded dummy VAA prefix (`"504e415501000000"`): returns `Some(hex)` ONLY
+    /// when a real signed VAA hex is explicitly provided via `SHADOW_PYTH_VAA_HEX`.
     pub fn derive_pyth_vaa_prefix_for_target(target_name: &str) -> Option<String> {
         let lower = target_name.trim().to_ascii_lowercase();
-        if lower.contains("oracle")
+        let is_oracle_target = lower.contains("oracle")
             || lower.contains("pyth")
             || lower.contains("supra")
-            || lower.contains("switchboard")
-            || lower.contains("triplet1")
-            || lower.contains("triplet2")
-        {
-            Some("504e415501000000".to_string())
-        } else {
-            None
+            || lower.contains("switchboard");
+        if !is_oracle_target {
+            return None;
         }
+        std::env::var("SHADOW_PYTH_VAA_HEX")
+            .ok()
+            .map(|s| s.trim().trim_start_matches("0x").to_string())
+            .filter(|s| s.len() >= 16 && s.chars().all(|c| c.is_ascii_hexdigit()))
     }
 
     pub fn derive_epoch_for_checkpoint(checkpoint: u64) -> (u64, u64) {
@@ -2120,11 +3223,140 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Executes `movy sui fuzz` using resolved PARALLAX checkpoint/RPC and a stable per-target worker out_dir (NEVER `-f`).
-    pub async fn run_movy_fuzzer_with_context(
+    /// Resolves any existing dynamic Move oracle source file (`shadow_oracle_<target>.move`) for `--extra-sources`,
+    /// checking `explicit_oracle`, `SHADOW_IPC_DIR/oracles/`, `/dev/shm/shadow_ipc/oracles/`, and `data/memory/shadow_ipc/oracles/`.
+    pub fn resolve_extra_oracle_sources_for_target(
+        target_name: &str,
+        explicit_oracle: Option<&Path>,
+    ) -> Vec<PathBuf> {
+        let mut sources = Vec::new();
+        if let Some(p) = explicit_oracle {
+            if p.is_file() {
+                sources.push(p.to_path_buf());
+                return sources;
+            }
+        }
+        let cleaned_tag: String = target_name
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let file_name = format!(
+            "shadow_oracle_{}.move",
+            if cleaned_tag.is_empty() { "seed" } else { &cleaned_tag }
+        );
+        let mut candidates = Vec::new();
+        if let Ok(ipc_env) = std::env::var("SHADOW_IPC_DIR") {
+            let trimmed = ipc_env.trim();
+            if !trimmed.is_empty() {
+                candidates.push(PathBuf::from(trimmed).join("oracles").join(&file_name));
+            }
+        }
+        let is_isolated = std::env::var("SHADOW_ISOLATED")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+        if !is_isolated {
+            candidates.push(PathBuf::from("/dev/shm/shadow_ipc/oracles").join(&file_name));
+            candidates.push(PathBuf::from("data/memory/shadow_ipc/oracles").join(&file_name));
+        }
+        for cand in candidates {
+            if cand.is_file() {
+                sources.push(cand);
+                break;
+            }
+        }
+        sources
+    }
+
+    /// Reads optional Leontief/Atlas `--include-functions` and `--histories` hints from
+    /// `<ipc_dir>/movy_control_<target_name>.json` (or `movy_control.json`).
+    pub fn load_movy_ipc_leontief_scope(target_name: &str) -> (Vec<String>, Vec<String>) {
+        let mut candidates = Vec::new();
+        if let Ok(env_ipc) = std::env::var("SHADOW_IPC_DIR") {
+            let t = env_ipc.trim();
+            if !t.is_empty() {
+                let dir = PathBuf::from(t);
+                candidates.push(dir.join(format!("movy_control_{}.json", target_name)));
+                candidates.push(dir.join("movy_control.json"));
+            }
+        }
+        let is_isolated = std::env::var("SHADOW_ISOLATED")
+            .ok()
+            .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
+        if candidates.is_empty() && !is_isolated {
+            if Path::new("/dev/shm").is_dir() {
+                candidates.push(PathBuf::from(format!(
+                    "/dev/shm/shadow_ipc/movy_control_{}.json",
+                    target_name
+                )));
+                candidates.push(PathBuf::from("/dev/shm/shadow_ipc/movy_control.json"));
+            }
+            candidates.push(PathBuf::from(format!(
+                "data/memory/shadow_ipc/movy_control_{}.json",
+                target_name
+            )));
+            candidates.push(PathBuf::from("data/memory/shadow_ipc/movy_control.json"));
+        }
+
+        let mut include_functions = Vec::new();
+        let mut history_addresses = Vec::new();
+        for path in candidates {
+            let Ok(raw) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                continue;
+            };
+            for key in ["include_functions", "leontief_include_functions", "top_functions"] {
+                if let Some(arr) = val.get(key).and_then(|v| v.as_array()) {
+                    for item in arr {
+                        if let Some(s) = item.as_str() {
+                            let clean = s.trim();
+                            if !clean.is_empty()
+                                && !clean.chars().any(|c| c.is_whitespace() || c.is_control())
+                                && !include_functions.iter().any(|x| x == clean)
+                            {
+                                include_functions.push(clean.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+            for key in ["history_addresses", "histories"] {
+                if let Some(arr) = val.get(key).and_then(|v| v.as_array()) {
+                    for item in arr {
+                        if let Some(s) = item.as_str() {
+                            let clean = s.trim().to_lowercase();
+                            if clean.len() > 2
+                                && clean.starts_with("0x")
+                                && clean[2..].chars().all(|c| c.is_ascii_hexdigit())
+                                && !history_addresses.iter().any(|x| x == &clean)
+                            {
+                                history_addresses.push(clean);
+                            }
+                        }
+                    }
+                }
+            }
+            if !include_functions.is_empty() || !history_addresses.is_empty() {
+                break;
+            }
+        }
+        (include_functions, history_addresses)
+    }
+
+    /// Builds the `movy sui fuzz` CLI argument list for `ctx`, automatically attaching `--extra-sources <path>`,
+    /// `--include-functions`, `--privilege-functions`, `--histories`, and `--flash-wrapper` (`PKG-03 / F-02 / PKG-33`).
+    pub fn build_movy_fuzzer_args_for_context(
         ctx: &ResolvedTargetContext,
         timeout_secs: u64,
-    ) -> Result<ProcessRunResult, std::io::Error> {
+        explicit_oracle: Option<&Path>,
+    ) -> Result<Vec<String>, String> {
         let shm_base = Self::effective_worker_shm_base();
         let _ = std::fs::create_dir_all(&shm_base);
         Self::prune_legacy_timestamped_worker_dirs(&shm_base, &ctx.target_name);
@@ -2136,7 +3368,10 @@ impl VmExecutionBridge {
             &worker_out,
             Some(&ctx.package_path),
         );
+        let (include_functions, history_addresses) = Self::load_movy_ipc_leontief_scope(&ctx.target_name);
         let gate_a_objects = Self::load_gate_a_validated_object_ids(&ctx.target_name);
+        let extra_sources = Self::resolve_extra_oracle_sources_for_target(&ctx.target_name, explicit_oracle);
+        let _pkg_bytecode_digest = Self::compute_package_bytecode_digest(&ctx.package_path).ok();
         let install_dir = shm_base.join(format!("install_{}", ctx.target_name));
         let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
 
@@ -2148,7 +3383,10 @@ impl VmExecutionBridge {
             time_limit_secs: Some(timeout_secs),
             out_dir: Some(worker_out),
             install_dir: Some(install_dir),
+            extra_sources,
             privilege_functions: priv_funcs,
+            include_functions,
+            history_addresses,
             object_addresses: gate_a_objects,
             typed_bug_abort: false,
             disable_dependency_checks: true,
@@ -2157,8 +3395,21 @@ impl VmExecutionBridge {
             pyth_vaa_prefix: Self::derive_pyth_vaa_prefix_for_target(&ctx.target_name),
             ..Default::default()
         };
-        let args = Self::build_movy_cmd_args(MovySubcommand::SuiFuzz, &ctx.package_path, &opts)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+        Self::build_movy_cmd_args(MovySubcommand::SuiFuzz, &ctx.package_path, &opts)
+    }
+
+    /// Executes `movy sui fuzz` using resolved PARALLAX checkpoint/RPC and a stable per-target worker out_dir (NEVER `-f`).
+    pub async fn run_movy_fuzzer_with_context(
+        ctx: &ResolvedTargetContext,
+        timeout_secs: u64,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let ctx_owned = ctx.clone();
+        let args = tokio::task::spawn_blocking(move || {
+            Self::build_movy_fuzzer_args_for_context(&ctx_owned, timeout_secs, None)
+        })
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
 
         Self::exec_movy_cmd(&args, timeout_secs.saturating_add(15), "movy sui fuzz").await
     }
@@ -2169,7 +3420,7 @@ impl VmExecutionBridge {
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let shm_base = Self::effective_worker_shm_base();
-        let _ = std::fs::create_dir_all(&shm_base);
+        let _ = tokio::fs::create_dir_all(&shm_base).await;
         let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
         let opts = MovyExecutionOptions {
             rpc_endpoint: Some(ctx.parallax_rpc.clone()),
@@ -2228,6 +3479,44 @@ impl VmExecutionBridge {
         Self::exec_movy_cmd(&args, 60, "movy analysis type-graph").await
     }
 
+    /// Executes either `movy analysis call-graph` or `movy analysis type-graph` via `build_movy_graph_analysis_args`.
+    pub async fn run_movy_graph_analysis(
+        subcommand: MovySubcommand,
+        modules: &str,
+        output: &Path,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let args = Self::build_movy_graph_analysis_args(subcommand, modules, output)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+        let label = match subcommand {
+            MovySubcommand::AnalysisCallGraph => "movy analysis call-graph",
+            MovySubcommand::AnalysisTypeGraph => "movy analysis type-graph",
+            _ => "movy analysis",
+        };
+        Self::exec_movy_cmd(&args, 60, label).await
+    }
+
+    /// Executes `movy sui trace-tx --tx <DIGEST> [--sequence] --trace`.
+    pub async fn run_movy_trace_tx(
+        tx_digest: &str,
+        trace_sequence: bool,
+        timeout_secs: u64,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let args = Self::build_movy_trace_tx_args(tx_digest, trace_sequence)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+        Self::exec_movy_cmd(&args, timeout_secs.max(1), "movy sui trace-tx").await
+    }
+
+    /// Executes offline/local `movy sui build-deploy` (`EmptyStore`, `--graphql` disabled).
+    pub async fn run_movy_build_deploy(
+        local_package: &Path,
+        options: &MovyExecutionOptions,
+        timeout_secs: u64,
+    ) -> Result<ProcessRunResult, std::io::Error> {
+        let args = Self::build_movy_build_deploy_args(local_package, options)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+        Self::exec_movy_cmd(&args, timeout_secs.max(1), "movy sui build-deploy").await
+    }
+
     /// Builds CLI arguments for `movy sui replay-seed` matching live `shadow-control` binary signature:
     /// `movy sui replay-seed -s <SEED_PATH> -e <ENV_PATH> -m <META_PATH> --trace` (optional `-l <LOCALS_DIR>`).
     pub fn build_movy_replay_seed_args(
@@ -2276,7 +3565,312 @@ impl VmExecutionBridge {
         args
     }
 
+    /// Validates or constructs a concrete `MoveFuzzInput` JSON seed for `movy sui replay-seed -s`.
+    ///
+    /// - If `bcs_seed_path` is already a JSON `MoveFuzzInput` with non-empty `sequence.commands`,
+    ///   returns `Ok(bcs_seed_path.to_path_buf())`.
+    /// - If `target_pkg`, `target_module`, and `target_function` are all provided, emits a concrete
+    ///   `MoveCall` command seed companion (`<bcs_seed_path>.movy_input.json`) populated with pure
+    ///   argument bytes from `bcs_seed_path`.
+    /// - Otherwise returns `Err("no_concrete_ptb_commands: ...")` — NEVER synthesizes an empty
+    ///   `"sequence": {"inputs": [], "commands": []}` seed as an executable replay input!
+    pub fn try_build_movy_fuzz_input_json_seed(
+        bcs_seed_path: &Path,
+        target_pkg: Option<&str>,
+        target_module: Option<&str>,
+        target_function: Option<&str>,
+    ) -> Result<PathBuf, String> {
+        let is_bcs_ext = bcs_seed_path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("bcs"));
+
+        if !is_bcs_ext && bcs_seed_path.is_file() {
+            if let Ok(raw) = std::fs::read_to_string(bcs_seed_path) {
+                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    let non_empty_cmds = val
+                        .pointer("/sequence/commands")
+                        .and_then(|v| v.as_array())
+                        .is_some_and(|cmds| !cmds.is_empty());
+                    if non_empty_cmds {
+                        return Ok(bcs_seed_path.to_path_buf());
+                    }
+                }
+            }
+        }
+
+        let (Some(pkg), Some(module), Some(func)) = (
+            target_pkg.map(str::trim).filter(|s| !s.is_empty()),
+            target_module.map(str::trim).filter(|s| !s.is_empty()),
+            target_function.map(str::trim).filter(|s| !s.is_empty()),
+        ) else {
+            return Err(format!(
+                "no_concrete_ptb_commands: seed '{}' lacks executable sequence.commands and no concrete target (pkg::mod::fn) was supplied",
+                bcs_seed_path.display()
+            ));
+        };
+
+        let raw_bytes = std::fs::read(bcs_seed_path).unwrap_or_default();
+        let mut magic_entries: Vec<Vec<u8>> = Vec::new();
+        let mut pure_inputs: Vec<serde_json::Value> = Vec::new();
+        let mut cmd_args: Vec<serde_json::Value> = Vec::new();
+        if !raw_bytes.is_empty() {
+            for (idx, chunk) in raw_bytes.chunks(8).take(4).enumerate() {
+                magic_entries.push(chunk.to_vec());
+                pure_inputs.push(serde_json::json!({ "Pure": chunk }));
+                cmd_args.push(serde_json::json!({ "Input": idx }));
+            }
+            if raw_bytes.len() >= 32 {
+                magic_entries.push(raw_bytes[..32].to_vec());
+            }
+        }
+
+        let wrapper_json = serde_json::json!({
+            "sequence": {
+                "inputs": pure_inputs,
+                "commands": [
+                    {
+                        "MoveCall": {
+                            "package": pkg,
+                            "module": module,
+                            "function": func,
+                            "type_arguments": [],
+                            "arguments": cmd_args
+                        }
+                    }
+                ]
+            },
+            "outcome": serde_json::Value::Null,
+            "magic_number_pool": {
+                pkg: {
+                    module: {
+                        func: magic_entries
+                    }
+                }
+            },
+            "flash": serde_json::Value::Null,
+            "display": format!("smt_targeted_movecall_seed:{pkg}::{module}::{func}")
+        });
+
+        let companion_path = PathBuf::from(format!("{}.movy_input.json", bcs_seed_path.display()));
+        if let Some(parent) = companion_path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let serialized = serde_json::to_string_pretty(&wrapper_json)
+            .map_err(|e| format!("failed to serialize Movy seed JSON: {e}"))?;
+        std::fs::write(&companion_path, serialized)
+            .map_err(|e| format!("failed to write Movy seed JSON '{}': {e}", companion_path.display()))?;
+        Ok(companion_path)
+    }
+
+    /// Returns `bcs_seed_path` when it already holds a non-empty `MoveFuzzInput` JSON seed;
+    /// NEVER fabricates an empty `"sequence": {"inputs": [], "commands": []}` companion file.
+    pub fn ensure_movy_fuzz_input_json_seed(bcs_seed_path: &Path) -> PathBuf {
+        Self::try_build_movy_fuzz_input_json_seed(bcs_seed_path, None, None, None)
+            .unwrap_or_else(|_| bcs_seed_path.to_path_buf())
+    }
+
+    /// Reads `/dev/shm/shadow_ipc/tree_traces/<target>_*.tree.json` (`TreeTraceSnapshot` ring written by `sui_fuzz.rs`)
+    /// and archives any crash/error trace snapshots to persistent disk (`/mnt/disks/shadow-data/movy_runs/archived_tree_traces/`
+    /// when present) before the 12-snapshot SHM ring rotates them out (`G05`, `F13`).
+    pub fn harvest_and_archive_movy_tree_traces(target: &str) -> Vec<serde_json::Value> {
+        let shm_trace_dir = std::env::var("SHADOW_TREE_TRACE_DIR")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var("SHADOW_IPC_DIR")
+                    .ok()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .map(|s| PathBuf::from(s).join("tree_traces"))
+            })
+            .unwrap_or_else(|| PathBuf::from("/dev/shm/shadow_ipc/tree_traces"));
+
+        let archive_dir = std::env::var("SHADOW_TREE_TRACE_ARCHIVE_DIR")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                if Path::new("/mnt/disks/shadow-data/movy_runs").is_dir()
+                    || Path::new("/mnt/disks/shadow-data").is_dir()
+                {
+                    PathBuf::from("/mnt/disks/shadow-data/movy_runs/archived_tree_traces")
+                } else if let Ok(ipc) = std::env::var("SHADOW_IPC_DIR") {
+                    let t = ipc.trim();
+                    if !t.is_empty() {
+                        return PathBuf::from(t).join("archived_tree_traces");
+                    }
+                    std::env::temp_dir().join("shadow_archived_tree_traces")
+                } else {
+                    std::env::temp_dir().join("shadow_archived_tree_traces")
+                }
+            });
+
+        Self::harvest_and_archive_movy_tree_traces_in_dirs(target, &shm_trace_dir, &archive_dir)
+    }
+
+    pub fn harvest_and_archive_movy_tree_traces_in_dirs(
+        target: &str,
+        shm_trace_dir: &Path,
+        archive_dir: &Path,
+    ) -> Vec<serde_json::Value> {
+        let Ok(entries) = std::fs::read_dir(shm_trace_dir) else {
+            return Vec::new();
+        };
+        let clean_target = target.trim();
+        let prefix = format!("{}_", clean_target);
+        let mut traces: Vec<(u64, serde_json::Value)> = Vec::new();
+
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Some(fname) = path.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if fname.starts_with('.') || !fname.ends_with(".tree.json") {
+                continue;
+            }
+            if !clean_target.is_empty() && !fname.starts_with(&prefix) {
+                continue;
+            }
+            let Ok(raw) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+                continue;
+            };
+            let cycle = val.get("cycle").and_then(|v| v.as_u64()).unwrap_or(0);
+            let trigger = val.get("trigger").and_then(|v| v.as_str()).unwrap_or("");
+            let status = val.get("status").and_then(|v| v.as_str()).unwrap_or("");
+            let has_error_trace = val
+                .get("error_trace")
+                .and_then(|v| v.as_str())
+                .is_some_and(|s| !s.trim().is_empty());
+            let has_failure_views = val
+                .get("failure_views_compact")
+                .and_then(|v| v.as_str())
+                .is_some_and(|s| !s.trim().is_empty());
+
+            let should_archive = trigger == "new_crash"
+                || status.contains("Failure")
+                || status.contains("MoveAbort")
+                || has_error_trace
+                || has_failure_views;
+
+            if should_archive && std::fs::create_dir_all(archive_dir).is_ok() {
+                let dst = archive_dir.join(fname);
+                let _ = std::fs::write(&dst, &raw);
+            }
+            traces.push((cycle, val));
+        }
+
+        traces.sort_by_key(|(c, _)| *c);
+        traces.into_iter().map(|(_, v)| v).collect()
+    }
+
+    /// Builds bounded `movy sui replay-seed` arguments:
+    /// - Ensures `seed_path` is a valid JSON `MoveFuzzInput` (creating `<seed_path>.movy_input.json` for `.bcs` seeds).
+    /// - When `fuzz_meta.json <= 50 MB` and `env.bin < 500 MB` exist, passes both `-e` and `-m`.
+    /// - When `fuzz_meta.json > 50 MB` (or absent) and `< 500 MB` `env.bin` exists, keeps `-e <env.bin>`
+    ///   without passing the oversized metadata file.
+    /// - When no usable `< 500 MB` `env.bin` snapshot exists either, falls back to `sui fuzz-one` with
+    ///   `--checkpoint` / `--epoch` / `--epoch-ms`.
+    pub fn build_bounded_movy_replay_seed_args(
+        package_path: &Path,
+        seed_path: &Path,
+        env_path: Option<&Path>,
+        meta_path: Option<&Path>,
+    ) -> Vec<String> {
+        const MAX_COMPACT_META_BYTES: u64 = 50 * 1024 * 1024;
+        const MAX_SNAPSHOT_ENV_BYTES: u64 = 500 * 1024 * 1024;
+
+        let effective_seed = Self::ensure_movy_fuzz_input_json_seed(seed_path);
+
+        let find_in_pkg = |names: &[&str]| -> Option<PathBuf> {
+            names
+                .iter()
+                .flat_map(|n| [package_path.join(n), package_path.join("output_latest").join(n)])
+                .find(|p| p.is_file())
+        };
+
+        let resolved_env = env_path
+            .map(|p| p.to_path_buf())
+            .or_else(|| find_in_pkg(&["env.bin", "env.json"]))
+            .filter(|p| {
+                p.is_file()
+                    && std::fs::metadata(p)
+                        .map(|m| m.len() < MAX_SNAPSHOT_ENV_BYTES)
+                        .unwrap_or(false)
+            });
+
+        let resolved_meta = meta_path
+            .map(|p| p.to_path_buf())
+            .or_else(|| find_in_pkg(&["fuzz_meta.json", "meta.json"]))
+            .filter(|p| p.is_file());
+
+        let meta_compact = resolved_meta
+            .as_deref()
+            .and_then(|p| std::fs::metadata(p).ok().map(|m| m.len() <= MAX_COMPACT_META_BYTES))
+            .unwrap_or(false);
+
+        if meta_compact {
+            return Self::build_movy_replay_seed_args(
+                &effective_seed,
+                resolved_env.as_deref(),
+                resolved_meta.as_deref(),
+                Some(package_path),
+            );
+        }
+
+        let ctx = Self::resolve_target_package_and_snapshot(
+            &package_path.to_string_lossy(),
+            package_path,
+        );
+        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
+
+        if let Some(env) = resolved_env {
+            return vec![
+                "sui".to_string(),
+                "replay-seed".to_string(),
+                "-s".to_string(),
+                effective_seed.display().to_string(),
+                "-e".to_string(),
+                env.display().to_string(),
+                "--checkpoint".to_string(),
+                ctx.checkpoint.to_string(),
+                "--epoch".to_string(),
+                epoch.to_string(),
+                "--epoch-ms".to_string(),
+                epoch_ms.to_string(),
+                "-l".to_string(),
+                package_path.display().to_string(),
+                "--trace".to_string(),
+            ];
+        }
+
+        vec![
+            "sui".to_string(),
+            "fuzz-one".to_string(),
+            "-r".to_string(),
+            ctx.parallax_rpc,
+            "--checkpoint".to_string(),
+            ctx.checkpoint.to_string(),
+            "--epoch".to_string(),
+            epoch.to_string(),
+            "--epoch-ms".to_string(),
+            epoch_ms.to_string(),
+            "-l".to_string(),
+            package_path.display().to_string(),
+            "--trace".to_string(),
+            "--disable-dependency-checks".to_string(),
+        ]
+    }
+
     /// Replays an SMT-generated Move BCS seed using stock Movy v0.0.4 with compact metadata & timeout bounds.
+    /// Automatically wraps raw `.bcs` seeds into a companion `<bcs_seed_path>.movy_input.json` (`MoveFuzzInput`)
+    /// so `movy sui replay-seed -s` never fails with a JSON deserialization error on raw `.bcs` bytes (`G06`).
     pub async fn replay_smt_seed_with_movy_full(
         &self,
         package_path: &Path,
@@ -2284,7 +3878,6 @@ impl VmExecutionBridge {
         env_path: Option<&Path>,
         meta_path: Option<&Path>,
     ) -> Result<ProcessRunResult, String> {
-        const MAX_COMPACT_META_BYTES: u64 = 50 * 1024 * 1024;
         let start = std::time::Instant::now();
         let bin = if Path::new("/usr/local/bin/movy").exists() {
             "/usr/local/bin/movy"
@@ -2292,15 +3885,23 @@ impl VmExecutionBridge {
             "movy"
         };
 
-        let meta_compact = meta_path
-            .and_then(|p| std::fs::metadata(p).ok().map(|m| m.len() <= MAX_COMPACT_META_BYTES))
-            .unwrap_or(false);
-        let (eff_env, eff_meta) = if meta_compact {
-            (env_path.filter(|p| p.is_file()), meta_path.filter(|p| p.is_file()))
-        } else {
-            (None, None)
+        let json_seed_path = match Self::try_build_movy_fuzz_input_json_seed(seed_path, None, None, None) {
+            Ok(p) => p,
+            Err(reason) => {
+                return Ok(ProcessRunResult {
+                    exit_code: 2,
+                    stdout: String::new(),
+                    stderr: format!("NotApplicable: {reason}"),
+                    duration_ms: start.elapsed().as_millis() as u64,
+                });
+            }
         };
-        let args = Self::build_movy_replay_seed_args(seed_path, eff_env, eff_meta, Some(package_path));
+        let args = Self::build_bounded_movy_replay_seed_args(
+            package_path,
+            &json_seed_path,
+            env_path,
+            meta_path,
+        );
 
         let mut cmd = tokio::process::Command::new(bin);
         cmd.args(&args).kill_on_drop(true);
@@ -2380,6 +3981,65 @@ impl VmExecutionBridge {
         ]
     }
 
+    /// Unified validated builder for `movy analysis call-graph` and `movy analysis type-graph`.
+    pub fn build_movy_graph_analysis_args(
+        subcommand: MovySubcommand,
+        modules: &str,
+        output: &Path,
+    ) -> Result<Vec<String>, String> {
+        if !matches!(
+            subcommand,
+            MovySubcommand::AnalysisCallGraph | MovySubcommand::AnalysisTypeGraph
+        ) {
+            return Err(format!(
+                "build_movy_graph_analysis_args requires AnalysisCallGraph or AnalysisTypeGraph, got {:?}",
+                subcommand
+            ));
+        }
+        let mods = modules.trim();
+        if mods.is_empty() || mods.chars().any(char::is_control) {
+            return Err("modules glob/target must be non-empty for movy analysis".to_string());
+        }
+        if output.as_os_str().is_empty() {
+            return Err("output path must be non-empty for movy analysis".to_string());
+        }
+        let opts = MovyExecutionOptions {
+            out_dir: Some(output.to_path_buf()),
+            ..Default::default()
+        };
+        Self::build_movy_cmd_args(subcommand, Path::new(mods), &opts)
+    }
+
+    /// Builds validated CLI arguments for `movy sui trace-tx --tx <DIGEST> [--sequence] --trace`.
+    pub fn build_movy_trace_tx_args(
+        tx_digest: &str,
+        trace_sequence: bool,
+    ) -> Result<Vec<String>, String> {
+        let digest = tx_digest.trim();
+        if digest.is_empty()
+            || digest.chars().any(|c| c.is_whitespace() || c.is_control())
+        {
+            return Err("tx_digest must be a non-empty Sui transaction digest without whitespace".to_string());
+        }
+        let opts = MovyExecutionOptions {
+            tx_digest: Some(digest.to_string()),
+            trace_sequence,
+            ..Default::default()
+        };
+        Self::build_movy_cmd_args(MovySubcommand::SuiTraceTx, Path::new(digest), &opts)
+    }
+
+    /// Builds validated CLI arguments for local/offline `movy sui build-deploy` (refuses `--graphql` and non-local RPCs).
+    pub fn build_movy_build_deploy_args(
+        local_package: &Path,
+        options: &MovyExecutionOptions,
+    ) -> Result<Vec<String>, String> {
+        if local_package.as_os_str().is_empty() {
+            return Err("local_package must be non-empty for movy sui build-deploy".to_string());
+        }
+        Self::build_movy_cmd_args(MovySubcommand::SuiBuildDeploy, local_package, options)
+    }
+
     /// Builds CLI arguments for PARALLAX / `sui-fork-real` (`sui-fork 1.82.3-bf4073918ed3`):
     /// `sui-fork-real start --network mainnet --checkpoint <CP> --data-dir <DIR> --rpc-addr <ADDR>`
     pub fn build_sui_fork_real_start_args(checkpoint: u64, data_dir: &Path, rpc_addr: &str) -> Vec<String> {
@@ -2438,9 +4098,15 @@ impl VmExecutionBridge {
         rule_name: &str,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/cvl-move-proto").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/cvl-move-proto").await.unwrap_or(false) {
             Some("/usr/local/bin/cvl-move-proto")
-        } else if std::process::Command::new("cvl-move-proto").arg("--help").output().is_ok() {
+        } else if tokio::process::Command::new("cvl-move-proto")
+            .arg("--help")
+            .kill_on_drop(true)
+            .output()
+            .await
+            .is_ok()
+        {
             Some("cvl-move-proto")
         } else {
             None
@@ -2497,11 +4163,17 @@ impl VmExecutionBridge {
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/ityfuzz").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/ityfuzz").await.unwrap_or(false) {
             Some("/usr/local/bin/ityfuzz")
-        } else if Path::new("/usr/local/bin/sui-fuzzer").exists() {
+        } else if tokio::fs::try_exists("/usr/local/bin/sui-fuzzer").await.unwrap_or(false) {
             Some("/usr/local/bin/sui-fuzzer")
-        } else if std::process::Command::new("ityfuzz").arg("--help").output().is_ok() {
+        } else if tokio::process::Command::new("ityfuzz")
+            .arg("--help")
+            .kill_on_drop(true)
+            .output()
+            .await
+            .is_ok()
+        {
             Some("ityfuzz")
         } else {
             None
@@ -2563,11 +4235,13 @@ impl VmExecutionBridge {
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/ityfuzz").is_file() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/ityfuzz").await.unwrap_or(false) {
             Some("/usr/local/bin/ityfuzz")
-        } else if std::process::Command::new("ityfuzz")
+        } else if tokio::process::Command::new("ityfuzz")
             .arg("--help")
+            .kill_on_drop(true)
             .output()
+            .await
             .map(|o| o.status.success())
             .unwrap_or(false)
         {
@@ -2650,8 +4324,8 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Executes internal `cargo fuzz run <target>` harnesses via `shadow_adapter_rust_fuzz::RustFuzzRunner`.
-    /// Returns `exit_code = 127` with `ToolUnavailable` if `cargo-fuzz` is not installed.
+    /// Legacy test compatibility shim (`tests/framework_evidence.rs`); 0 production callers in `main.rs` (`PKG-09 / F-16`).
+    #[doc(hidden)]
     pub async fn run_rust_fuzz_cli(
         target_name: &str,
         max_len: usize,
@@ -2709,8 +4383,270 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Executes zero-gas dry-run transaction simulation via `sui.rpc.v2beta2.LiveDataService/SimulateTransaction`.
-    /// Zero-Mock: Connects via native Tonic HTTP/2 gRPC + `SuiSimulationClient` verification. If offline or failing, returns an explicit typed io::Error.
+    /// Returns `true` when `bytes` are raw UTF-8 JSON (e.g. a Movy crash/queue seed JSON)
+    /// rather than binary BCS-encoded Sui `TransactionData`.
+    pub fn is_raw_json_payload(bytes: &[u8]) -> bool {
+        let Ok(text) = std::str::from_utf8(bytes) else {
+            return false;
+        };
+        let trimmed = text.trim();
+        if !(trimmed.starts_with('{') || trimmed.starts_with('[')) {
+            return false;
+        }
+        serde_json::from_str::<serde_json::Value>(trimmed).is_ok()
+    }
+
+    fn format_tonic_status_io_error(method: &str, status: tonic::Status) -> std::io::Error {
+        let code = status.code();
+        let kind = match code {
+            tonic::Code::InvalidArgument => std::io::ErrorKind::InvalidInput,
+            tonic::Code::NotFound => std::io::ErrorKind::NotFound,
+            tonic::Code::PermissionDenied | tonic::Code::Unauthenticated => {
+                std::io::ErrorKind::PermissionDenied
+            }
+            tonic::Code::DeadlineExceeded => std::io::ErrorKind::TimedOut,
+            tonic::Code::Unavailable => std::io::ErrorKind::ConnectionRefused,
+            tonic::Code::Unimplemented => std::io::ErrorKind::Unsupported,
+            _ => std::io::ErrorKind::Other,
+        };
+        let msg = status.message().replace(['\r', '\n'], " ");
+        std::io::Error::new(
+            kind,
+            format!(
+                "gRPC {} failed: grpc_status={:?} ({}); grpc_message={}",
+                method,
+                code,
+                code as i32,
+                msg.trim()
+            ),
+        )
+    }
+
+    /// Queries `/sui.rpc.v2.LedgerService/GetServiceInfo` over pure HTTP/2 Tonic gRPC.
+    pub async fn get_service_info_grpc(
+        endpoint: &str,
+    ) -> Result<GrpcServiceInfoResponse, std::io::Error> {
+        let start = std::time::Instant::now();
+        let endpoint_obj = tonic::transport::Endpoint::from_shared(endpoint.to_string())
+            .map_err(|e| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("Invalid endpoint {}: {}", endpoint, e),
+                )
+            })?
+            .timeout(std::time::Duration::from_millis(5000))
+            .connect_timeout(std::time::Duration::from_millis(1500));
+
+        let channel = tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            endpoint_obj.connect(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC LedgerService endpoint {} connect timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::ConnectionRefused,
+                format!("Offline: Sui gRPC LedgerService endpoint {} is unreachable: {}", endpoint, e),
+            )
+        })?;
+
+        let mut grpc_client = tonic::client::Grpc::new(channel);
+        tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            grpc_client.ready(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC LedgerService endpoint {} ready timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::ConnectionRefused,
+                format!("Offline: Sui gRPC LedgerService endpoint {} not ready: {}", endpoint, e),
+            )
+        })?;
+
+        let path = tonic::codegen::http::uri::PathAndQuery::from_static(
+            "/sui.rpc.v2.LedgerService/GetServiceInfo",
+        );
+        let codec = tonic::codec::ProstCodec::<
+            proto::GetServiceInfoRequest,
+            proto::GetServiceInfoResponse,
+        >::default();
+        let response = tokio::time::timeout(
+            std::time::Duration::from_millis(5000),
+            grpc_client.unary(tonic::Request::new(proto::GetServiceInfoRequest {}), path, codec),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("gRPC GetServiceInfo failed: grpc_status=DeadlineExceeded (4); grpc_message=timeout on {}", endpoint),
+            )
+        })?
+        .map_err(|status| Self::format_tonic_status_io_error("GetServiceInfo", status))?;
+        let inner = response.into_inner();
+        Ok(GrpcServiceInfoResponse {
+            chain_id: inner.chain_id.unwrap_or_default(),
+            chain: inner.chain.unwrap_or_default(),
+            epoch: inner.epoch.unwrap_or(0),
+            checkpoint_height: inner.checkpoint_height.unwrap_or(0),
+            server: inner.server.unwrap_or_default(),
+            duration_ms: start.elapsed().as_millis() as u64,
+        })
+    }
+
+    /// Queries `/sui.rpc.v2.LedgerService/GetObject` over pure HTTP/2 Tonic gRPC and returns
+    /// normalized JSON compatible with PARALLAX Clock / Oracle / Shared-Object telemetry parsers.
+    pub async fn get_object_grpc(
+        endpoint: &str,
+        object_id: &str,
+        version: Option<u64>,
+    ) -> Result<serde_json::Value, std::io::Error> {
+        let endpoint_obj = tonic::transport::Endpoint::from_shared(endpoint.to_string())
+            .map_err(|e| {
+                std::io::Error::new(
+                    std::io::ErrorKind::InvalidInput,
+                    format!("Invalid endpoint {}: {}", endpoint, e),
+                )
+            })?
+            .timeout(std::time::Duration::from_millis(5000))
+            .connect_timeout(std::time::Duration::from_millis(1500));
+
+        let channel = tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            endpoint_obj.connect(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC LedgerService endpoint {} connect timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::ConnectionRefused,
+                format!("Offline: Sui gRPC LedgerService endpoint {} is unreachable: {}", endpoint, e),
+            )
+        })?;
+
+        let mut grpc_client = tonic::client::Grpc::new(channel);
+        tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            grpc_client.ready(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC LedgerService endpoint {} ready timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
+            std::io::Error::new(
+                std::io::ErrorKind::ConnectionRefused,
+                format!("Offline: Sui gRPC LedgerService endpoint {} not ready: {}", endpoint, e),
+            )
+        })?;
+
+        let path = tonic::codegen::http::uri::PathAndQuery::from_static(
+            "/sui.rpc.v2.LedgerService/GetObject",
+        );
+        let proto_req = proto::GetObjectRequest {
+            object_id: Some(object_id.trim().to_string()),
+            version,
+            read_mask: Some(::prost_types::FieldMask {
+                paths: vec![
+                    "object_id".to_string(),
+                    "version".to_string(),
+                    "digest".to_string(),
+                    "object_type".to_string(),
+                    "json".to_string(),
+                    "bcs".to_string(),
+                    "balance".to_string(),
+                    "storage_rebate".to_string(),
+                ],
+            }),
+        };
+        let codec =
+            tonic::codec::ProstCodec::<proto::GetObjectRequest, proto::GetObjectResponse>::default();
+        let response = tokio::time::timeout(
+            std::time::Duration::from_millis(5000),
+            grpc_client.unary(tonic::Request::new(proto_req), path, codec),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("gRPC GetObject failed: grpc_status=DeadlineExceeded (4); grpc_message=timeout on {}", endpoint),
+            )
+        })?
+        .map_err(|status| Self::format_tonic_status_io_error("GetObject", status))?;
+        let obj = response.into_inner().object.ok_or_else(|| {
+            std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                format!("gRPC GetObject returned empty object for {}", object_id),
+            )
+        })?;
+
+        let json_fields = obj
+            .json
+            .as_deref()
+            .map(proto::prost_value_to_serde_json)
+            .unwrap_or(serde_json::Value::Null);
+        let obj_id = obj.object_id.unwrap_or_else(|| object_id.to_string());
+        let obj_ver = obj.version.unwrap_or(0);
+        let obj_digest = obj.digest.unwrap_or_default();
+        let obj_type = obj.object_type.unwrap_or_default();
+        let bcs_len = obj
+            .bcs
+            .as_ref()
+            .and_then(|b| b.value.as_ref())
+            .map(|v| v.len())
+            .unwrap_or(0);
+
+        Ok(serde_json::json!({
+            "source": "sui.rpc.v2.LedgerService/GetObject",
+            "grpc_status": "OK",
+            "address": obj_id,
+            "objectId": obj_id,
+            "version": obj_ver,
+            "digest": obj_digest,
+            "objectType": obj_type,
+            "bcs_bytes_len": bcs_len,
+            "balance": obj.balance,
+            "storage_rebate": obj.storage_rebate,
+            "json": json_fields,
+            "content": {
+                "fields": json_fields
+            },
+            "result": {
+                "data": {
+                    "objectId": obj_id,
+                    "version": obj_ver.to_string(),
+                    "digest": obj_digest,
+                    "type": obj_type,
+                    "content": {
+                        "fields": json_fields
+                    }
+                }
+            }
+        }))
+    }
+
+    /// Executes zero-gas dry-run transaction simulation via wire-exact
+    /// `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`.
+    /// Zero-Mock: Refuses empty or raw JSON non-BCS payloads with `InvalidInput`;
+    /// connects via native Tonic HTTP/2 gRPC and propagates exact `grpc_status` & `grpc_message`.
     pub async fn simulate_transaction_grpc(
         endpoint: &str,
         req: &GrpcSimulateTransactionRequest,
@@ -2724,9 +4660,21 @@ impl VmExecutionBridge {
             .timeout(std::time::Duration::from_millis(5000))
             .connect_timeout(std::time::Duration::from_millis(1500));
 
-        let channel = match endpoint_obj.connect().await {
-            Ok(ch) => ch,
-            Err(e) => {
+        if req.transaction_bytes.is_empty() || Self::is_raw_json_payload(&req.transaction_bytes) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "Refused non-BCS payload (empty or raw JSON seed) for sui.rpc.v2.TransactionExecutionService/SimulateTransaction; BCS TransactionData required",
+            ));
+        }
+
+        let channel = match tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            endpoint_obj.connect(),
+        )
+        .await
+        {
+            Ok(Ok(ch)) => ch,
+            Ok(Err(e)) => {
                 let ep_kind = Self::resolve_grpc_endpoint_kind(endpoint);
                 let _ = tokio::task::spawn_blocking(move || {
                     SuiSimulationClient::new(ep_kind).probe_http2_endpoint(100)
@@ -2737,10 +4685,27 @@ impl VmExecutionBridge {
                     format!("Offline: Sui gRPC endpoint {} is unreachable: {}", endpoint, e),
                 ));
             }
+            Err(_) => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    format!("Offline: Sui gRPC endpoint {} connect timed out", endpoint),
+                ));
+            }
         };
 
         let mut grpc_client = tonic::client::Grpc::new(channel);
-        grpc_client.ready().await.map_err(|e| {
+        tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            grpc_client.ready(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC endpoint {} ready timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
             std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 format!("Offline: Sui gRPC endpoint {} not ready: {}", endpoint, e),
@@ -2751,46 +4716,136 @@ impl VmExecutionBridge {
             "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction",
         );
         let proto_req = proto::SimulateTransactionRequest {
-            transaction_bytes: req.transaction_bytes.clone(),
-            sender: req.sender.clone(),
-            gas_budget: req.gas_budget,
-            gas_price: req.gas_price,
-            gas_payment_objects: vec![],
+            transaction: Some(proto::Transaction {
+                bcs: Some(proto::Bcs {
+                    name: Some("TransactionData".to_string()),
+                    value: Some(req.transaction_bytes.clone()),
+                }),
+                digest: None,
+                version: None,
+                sender: if req.sender.trim().is_empty() {
+                    None
+                } else {
+                    Some(req.sender.clone())
+                },
+            }),
+            read_mask: Some(::prost_types::FieldMask {
+                paths: vec![
+                    "transaction.effects".to_string(),
+                    "transaction.events".to_string(),
+                    "transaction.balance_changes".to_string(),
+                    "command_outputs".to_string(),
+                ],
+            }),
+            checks: Some(proto::simulate_transaction_request::TransactionChecks::Enabled as i32),
+            do_gas_selection: Some(false),
         };
 
-        let codec = tonic::codec::ProstCodec::<proto::SimulateTransactionRequest, proto::SimulateTransactionResponse>::default();
-        let response = grpc_client
-            .unary(tonic::Request::new(proto_req), path, codec)
-            .await
-            .map_err(|status| {
-                std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    format!("gRPC SimulateTransaction call failed with status: {}", status),
-                )
-            })?;
+        let codec = tonic::codec::ProstCodec::<
+            proto::SimulateTransactionRequest,
+            proto::SimulateTransactionResponse,
+        >::default();
+        let response = tokio::time::timeout(
+            std::time::Duration::from_millis(5000),
+            grpc_client.unary(tonic::Request::new(proto_req), path, codec),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("gRPC SimulateTransaction failed: grpc_status=DeadlineExceeded (4); grpc_message=timeout on {}", endpoint),
+            )
+        })?
+        .map_err(|status| Self::format_tonic_status_io_error("SimulateTransaction", status))?;
 
         let inner: proto::SimulateTransactionResponse = response.into_inner();
         let duration_ms = start.elapsed().as_millis() as u64;
 
-        let events: Vec<serde_json::Value> = inner
-            .events_json
-            .iter()
-            .filter_map(|s: &String| serde_json::from_str(s.as_str()).ok())
-            .collect();
+        let exec_tx = inner.transaction.as_ref();
+        let effects = exec_tx.and_then(|tx| tx.effects.as_ref());
+        let gas = effects.and_then(|eff| eff.gas_used.as_ref());
+        let status_obj = effects.and_then(|eff| eff.status.as_ref());
+
+        let (execution_status, error_message) = match status_obj {
+            Some(st) if st.success == Some(true) => ("SUCCESS".to_string(), None),
+            Some(st) => {
+                let err_msg = st
+                    .error
+                    .as_ref()
+                    .and_then(|e| e.description.clone())
+                    .or_else(|| Some("Transaction execution failed".to_string()));
+                ("FAILURE".to_string(), err_msg)
+            }
+            None => ("UNKNOWN".to_string(), None),
+        };
+
+        let mut events: Vec<serde_json::Value> = Vec::new();
+        if let Some(ev_wrap) = exec_tx.and_then(|tx| tx.events.as_ref()) {
+            for ev in &ev_wrap.events {
+                let parsed_json = ev
+                    .json
+                    .as_deref()
+                    .map(proto::prost_value_to_serde_json)
+                    .unwrap_or(serde_json::Value::Null);
+                let mut obj = match parsed_json {
+                    serde_json::Value::Object(m) => m,
+                    other => {
+                        let mut m = serde_json::Map::new();
+                        if !other.is_null() {
+                            m.insert("parsed".to_string(), other);
+                        }
+                        m
+                    }
+                };
+                if let Some(ref pkg) = ev.package_id {
+                    obj.entry("package_id".to_string())
+                        .or_insert_with(|| serde_json::Value::String(pkg.clone()));
+                }
+                if let Some(ref m) = ev.module {
+                    obj.entry("module".to_string())
+                        .or_insert_with(|| serde_json::Value::String(m.clone()));
+                }
+                if let Some(ref et) = ev.event_type {
+                    obj.entry("event_type".to_string())
+                        .or_insert_with(|| serde_json::Value::String(et.clone()));
+                }
+                events.push(serde_json::Value::Object(obj));
+            }
+        }
+        if let Some(tx) = exec_tx {
+            for bc in &tx.balance_changes {
+                events.push(serde_json::json!({
+                    "kind": "balance_change",
+                    "address": bc.address,
+                    "coin_type": bc.coin_type,
+                    "amount": bc.amount,
+                }));
+            }
+        }
+
+        let mut return_values: Vec<Vec<u8>> = Vec::new();
+        for cmd_res in &inner.command_outputs {
+            for out in &cmd_res.return_values {
+                if let Some(bytes) = out.value.as_ref().and_then(|b| b.value.clone()) {
+                    return_values.push(bytes);
+                }
+            }
+        }
 
         Ok(GrpcSimulateTransactionResponse {
-            execution_status: inner.execution_status,
-            gas_computation_cost: inner.gas_computation_cost,
-            gas_storage_cost: inner.gas_storage_cost,
-            gas_storage_rebate: inner.gas_storage_rebate,
-            return_values: inner.return_values,
+            execution_status,
+            gas_computation_cost: gas.and_then(|g| g.computation_cost).unwrap_or(0),
+            gas_storage_cost: gas.and_then(|g| g.storage_cost).unwrap_or(0),
+            gas_storage_rebate: gas.and_then(|g| g.storage_rebate).unwrap_or(0),
+            return_values,
             events,
-            error_message: inner.error_message,
+            error_message,
             duration_ms,
         })
     }
 
-    /// Establishes an async streaming connection to `sui.rpc.v2beta2.SubscriptionService/SubscribeCheckpoints`.
+    /// Establishes an async streaming connection to wire-exact
+    /// `/sui.rpc.v2.SubscriptionService/SubscribeCheckpoints`.
     /// Zero-Mock: Connects via native Tonic HTTP/2 gRPC. If offline or failing, returns an explicit typed io::Error.
     pub async fn subscribe_checkpoints_grpc_stream(
         endpoint: &str,
@@ -2802,7 +4857,18 @@ impl VmExecutionBridge {
             .timeout(std::time::Duration::from_millis(10000))
             .connect_timeout(std::time::Duration::from_millis(1500));
 
-        let channel = endpoint_obj.connect().await.map_err(|e| {
+        let channel = tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            endpoint_obj.connect(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC SubscriptionService endpoint {} connect timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
             std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 format!("Offline: Sui gRPC SubscriptionService endpoint {} is unreachable: {}", endpoint, e),
@@ -2810,7 +4876,18 @@ impl VmExecutionBridge {
         })?;
 
         let mut grpc_client = tonic::client::Grpc::new(channel);
-        grpc_client.ready().await.map_err(|e| {
+        tokio::time::timeout(
+            std::time::Duration::from_millis(2000),
+            grpc_client.ready(),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC SubscriptionService endpoint {} ready timed out", endpoint),
+            )
+        })?
+        .map_err(|e| {
             std::io::Error::new(
                 std::io::ErrorKind::ConnectionRefused,
                 format!("Offline: Sui gRPC SubscriptionService endpoint {} not ready: {}", endpoint, e),
@@ -2821,54 +4898,129 @@ impl VmExecutionBridge {
             "/sui.rpc.v2.SubscriptionService/SubscribeCheckpoints",
         );
         let proto_req = proto::SubscribeCheckpointsRequest {
-            start_checkpoint_seq: Some(start_seq),
-            end_checkpoint_seq: Some(start_seq + count as u64),
+            read_mask: Some(::prost_types::FieldMask {
+                paths: vec![
+                    "sequence_number".to_string(),
+                    "digest".to_string(),
+                    "summary".to_string(),
+                    "transactions.digest".to_string(),
+                ],
+            }),
         };
 
-        let codec = tonic::codec::ProstCodec::<proto::SubscribeCheckpointsRequest, proto::CheckpointSubscriptionEvent>::default();
-        let response = grpc_client
-            .server_streaming(tonic::Request::new(proto_req), path, codec)
-            .await
-            .map_err(|status| {
-                std::io::Error::new(
-                    std::io::ErrorKind::Other,
-                    format!("gRPC SubscribeCheckpoints failed with status: {}", status),
-                )
-            })?;
+        let codec = tonic::codec::ProstCodec::<
+            proto::SubscribeCheckpointsRequest,
+            proto::SubscribeCheckpointsResponse,
+        >::default();
+        let response = tokio::time::timeout(
+            std::time::Duration::from_millis(2500),
+            grpc_client.server_streaming(tonic::Request::new(proto_req), path, codec),
+        )
+        .await
+        .map_err(|_| {
+            std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("Offline: Sui gRPC SubscribeCheckpoints handshake timed out on {}", endpoint),
+            )
+        })?
+        .map_err(|status| Self::format_tonic_status_io_error("SubscribeCheckpoints", status))?;
 
-        let mut stream: tonic::Streaming<proto::CheckpointSubscriptionEvent> = response.into_inner();
+        let mut stream: tonic::Streaming<proto::SubscribeCheckpointsResponse> = response.into_inner();
         let mut events = Vec::with_capacity(count);
+        let stream_deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(2000);
 
-        while let Some(msg) = stream.message().await.map_err(|s| {
-            std::io::Error::new(std::io::ErrorKind::Other, format!("Streaming error: {}", s))
-        })? {
-            events.push(GrpcCheckpointSubscriptionEvent {
-                sequence_number: msg.sequence_number,
-                epoch: msg.epoch,
-                checkpoint_digest: msg.checkpoint_digest,
-                timestamp_ms: msg.timestamp_ms,
-                transaction_count: msg.transaction_count as usize,
-            });
-            if events.len() >= count {
+        while events.len() < count {
+            let now = tokio::time::Instant::now();
+            if now >= stream_deadline {
                 break;
             }
+            let per_msg_wait = std::time::Duration::from_millis(500)
+                .min(stream_deadline.saturating_duration_since(now));
+            let msg = match tokio::time::timeout(per_msg_wait, stream.message()).await {
+                Ok(Ok(Some(m))) => m,
+                Ok(Ok(None)) => break,
+                Ok(Err(s)) => {
+                    return Err(Self::format_tonic_status_io_error(
+                        "SubscribeCheckpoints/stream",
+                        s,
+                    ));
+                }
+                Err(_) => {
+                    // Historical pinned sui-fork daemons keep SubscribeCheckpoints open after
+                    // emitting any buffered checkpoint; return collected events cleanly instead of blocking.
+                    break;
+                }
+            };
+            let ckpt = msg.checkpoint.as_ref();
+            let summary = ckpt.and_then(|c| c.summary.as_ref());
+            let seq = ckpt
+                .and_then(|c| c.sequence_number)
+                .or_else(|| summary.and_then(|s| s.sequence_number))
+                .or(msg.cursor)
+                .unwrap_or(start_seq);
+            let epoch = summary.and_then(|s| s.epoch).unwrap_or(0);
+            let digest = ckpt
+                .and_then(|c| c.digest.clone())
+                .or_else(|| summary.and_then(|s| s.digest.clone()))
+                .unwrap_or_default();
+            let timestamp_ms = summary
+                .and_then(|s| s.timestamp.as_ref())
+                .map(|ts| {
+                    let secs = ts.seconds.max(0) as u64;
+                    let nanos = ts.nanos.max(0) as u64;
+                    secs.saturating_mul(1000).saturating_add(nanos / 1_000_000)
+                })
+                .unwrap_or(0);
+            let tx_count = ckpt.map(|c| c.transactions.len()).unwrap_or(0);
+
+            events.push(GrpcCheckpointSubscriptionEvent {
+                sequence_number: seq,
+                epoch,
+                checkpoint_digest: digest,
+                timestamp_ms,
+                transaction_count: tx_count,
+            });
         }
 
         Ok(events)
     }
 
-    /// Builds `movy sui static-analysis` command args matching live Movy v0.0.4 CLI (`-l`, `--disable-dependency-checks`).
+    /// Builds `movy sui static-analysis` command args matching live Movy v0.0.4 CLI (`-l`, `--disable-dependency-checks`, `-o`).
     /// Requested `detectors` are applied as post-scan semantic filters because upstream `movy sui static-analysis` does not accept `--detector`.
     pub fn build_movy_static_analysis_args(
         local_package: &Path,
         _detectors: &[crate::framework_adapters::MovyStaticDetector],
     ) -> Result<Vec<String>, String> {
+        let pkg_tag: String = local_package
+            .file_name()
+            .and_then(|n| n.to_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("package")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+            .collect();
+        let output_json_path = if let Ok(ipc_dir) = std::env::var("SHADOW_IPC_DIR") {
+            let trimmed = ipc_dir.trim();
+            if !trimmed.is_empty() {
+                PathBuf::from(trimmed).join(format!("static_analysis_{}.json", pkg_tag))
+            } else if Path::new("/dev/shm").is_dir() {
+                PathBuf::from(format!("/dev/shm/shadow_ipc/static_analysis_{}.json", pkg_tag))
+            } else {
+                std::env::temp_dir().join(format!("static_analysis_{}.json", pkg_tag))
+            }
+        } else if Path::new("/dev/shm").is_dir() {
+            PathBuf::from(format!("/dev/shm/shadow_ipc/static_analysis_{}.json", pkg_tag))
+        } else {
+            std::env::temp_dir().join(format!("static_analysis_{}.json", pkg_tag))
+        };
         let args = vec![
             "sui".to_string(),
             "static-analysis".to_string(),
             "-l".to_string(),
             local_package.display().to_string(),
             "--disable-dependency-checks".to_string(),
+            "-o".to_string(),
+            output_json_path.display().to_string(),
         ];
         crate::framework_adapters::MovySnapshotStoreConfig::assert_safe_cli_arguments(&args)?;
         Ok(args)
@@ -2999,8 +5151,10 @@ impl VmExecutionBridge {
 
     /// Builds CLI arguments for Skry Datalog CPG fact extraction (`--dump-ast`).
     pub fn build_skry_datalog_cpg_args(source_file: &Path, edge_filter: Option<&str>) -> Vec<String> {
+        let upstream = Self::resolve_shadow_upstream_root();
+        let main_py = Self::join_shadow_root(&upstream, "skry/src/main.py");
         let mut args = vec![
-            "/mnt/disks/shadow-data/upstream_frameworks/skry/src/main.py".to_string(),
+            main_py,
             "--dump-ast".to_string(),
             source_file.display().to_string(),
         ];
@@ -3018,10 +5172,13 @@ impl VmExecutionBridge {
         cap_graph_dir: &Path,
         rule_filter: Option<&str>,
     ) -> Vec<String> {
+        let upstream = Self::resolve_shadow_upstream_root();
+        let main_py = Self::join_shadow_root(&upstream, "skry/src/main.py");
+        let rules_dir = Self::join_shadow_root(&upstream, "skry/rules");
         let mut args = vec![
-            "/mnt/disks/shadow-data/upstream_frameworks/skry/src/main.py".to_string(),
+            main_py,
             "-r".to_string(),
-            "/mnt/disks/shadow-data/upstream_frameworks/skry/rules".to_string(),
+            rules_dir,
             "--skip-tests".to_string(),
             "--dump-facts".to_string(),
             facts_dir.display().to_string(),
@@ -3036,24 +5193,92 @@ impl VmExecutionBridge {
         args
     }
 
-    /// Executes Knowdit / ReX / ItyFuzz semantic & suffix-chaining engine on a Move package.
-    pub async fn run_knowdit_cli(package_path: &Path) -> Result<ProcessRunResult, std::io::Error> {
-        let start = std::time::Instant::now();
+    /// Resolves compiled bytecode directory (`<pkg>/build/**/bytecode_modules`, fallback `<pkg>`)
+    /// and builds CLI arguments for `knowdit-parser --path <compiled_bytecode_dir> detector`.
+    pub fn build_knowdit_parser_args(package_path: &Path) -> Vec<String> {
         let pkg = if package_path.is_file() {
             package_path.parent().unwrap_or(package_path)
         } else {
             package_path
         };
+        let mut bytecode_dir = pkg.to_path_buf();
+        if let Some(first_mv) = Self::discover_move_bytecode_files(pkg).into_iter().next() {
+            if let Some(parent) = first_mv.parent() {
+                bytecode_dir = parent.to_path_buf();
+            }
+        }
+        vec![
+            "--path".to_string(),
+            bytecode_dir.display().to_string(),
+            "detector".to_string(),
+        ]
+    }
+
+    /// Executes Knowdit (`knowdit-parser --path <compiled_bytecode_dir> detector`, fallback to `knowdit` / python engine).
+    pub async fn run_knowdit_cli(package_path: &Path) -> Result<ProcessRunResult, std::io::Error> {
+        let start = std::time::Instant::now();
+        let pkg = if package_path.is_file() {
+            package_path.parent().unwrap_or(package_path).to_path_buf()
+        } else {
+            package_path.to_path_buf()
+        };
+
+        let pkg_for_args = pkg.clone();
+        let parser_args = tokio::task::spawn_blocking(move || {
+            Self::build_knowdit_parser_args(&pkg_for_args)
+        })
+        .await
+        .unwrap_or_else(|_| vec!["--path".to_string(), pkg.display().to_string(), "detector".to_string()]);
+
+        let bin_root = Self::resolve_shadow_bin_root();
+        let dynamic_parser_bin = Self::join_shadow_root(&bin_root, "knowdit-parser");
+        let dynamic_bin = Self::join_shadow_root(&bin_root, "knowdit");
+        let dynamic_script = Self::join_shadow_root(
+            &Self::resolve_shadow_data_root(),
+            "Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py",
+        );
 
         let fut = async {
-            if Path::new("/usr/local/bin/knowdit").exists() {
+            if tokio::fs::try_exists(&dynamic_parser_bin).await.unwrap_or(false) {
+                tokio::process::Command::new(&dynamic_parser_bin)
+                    .args(&parser_args)
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+            } else if tokio::fs::try_exists("/usr/local/bin/knowdit-parser").await.unwrap_or(false) {
+                tokio::process::Command::new("/usr/local/bin/knowdit-parser")
+                    .args(&parser_args)
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+            } else if tokio::fs::try_exists(&dynamic_bin).await.unwrap_or(false) {
+                tokio::process::Command::new(&dynamic_bin)
+                    .args(["--package", &pkg.display().to_string()])
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+            } else if tokio::fs::try_exists("/usr/local/bin/knowdit").await.unwrap_or(false) {
                 tokio::process::Command::new("/usr/local/bin/knowdit")
                     .args(["--package", &pkg.display().to_string()])
                     .kill_on_drop(true)
                     .output()
                     .await
-            } else if Path::new("/mnt/disks/shadow-data/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py").exists() {
-                let py_bin = if Path::new("/usr/bin/python3").exists() {
+            } else if tokio::fs::try_exists(&dynamic_script).await.unwrap_or(false) {
+                let py_bin = if tokio::fs::try_exists("/usr/bin/python3").await.unwrap_or(false) {
+                    "/usr/bin/python3"
+                } else {
+                    "python3"
+                };
+                tokio::process::Command::new(py_bin)
+                    .args([&dynamic_script, "--package", &pkg.display().to_string()])
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+            } else if tokio::fs::try_exists("/mnt/disks/shadow-data/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py")
+                .await
+                .unwrap_or(false)
+            {
+                let py_bin = if tokio::fs::try_exists("/usr/bin/python3").await.unwrap_or(false) {
                     "/usr/bin/python3"
                 } else {
                     "python3"
@@ -3064,6 +5289,18 @@ impl VmExecutionBridge {
                         "--package",
                         &pkg.display().to_string(),
                     ])
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+            } else if tokio::process::Command::new("knowdit-parser")
+                .arg("--help")
+                .kill_on_drop(true)
+                .output()
+                .await
+                .is_ok()
+            {
+                tokio::process::Command::new("knowdit-parser")
+                    .args(&parser_args)
                     .kill_on_drop(true)
                     .output()
                     .await
@@ -3251,8 +5488,9 @@ impl VmExecutionBridge {
 
     /// Resolves Movy Concolic/TreeTracer CLI arguments and timeout budget (`(args, timeout_secs)`),
     /// matching crash/seed files against `(target_module, target_function)` when provided.
-    /// Bypasses oversized (`> 50 MB`, e.g. 649 MB `cetus_clmm`) `fuzz_meta.json` snapshots that exceed
-    /// the 90s budget, preferring compact `<= 50 MB` snapshots before falling back to `fuzz-one`.
+    /// When `fuzz_meta.json` is missing or exceeds `MAX_COMPACT_FUZZ_META_BYTES` (`50 MB`, e.g. 649 MB `cetus_clmm`),
+    /// invokes `movy sui replay-seed -s <seed_path> -e <env.bin> --checkpoint <cp> --epoch <ep> --epoch-ms <ms> --trace`
+    /// without `-m/--meta` (`G07`), falling back to `fuzz-one` only when `seed_path` or `env.bin` itself is missing.
     pub fn resolve_concolic_invocation_for_target(
         ctx: &ResolvedTargetContext,
         target_module: &str,
@@ -3264,15 +5502,13 @@ impl VmExecutionBridge {
             "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest",
             "/mnt/disks/shadow-data/movy_runs/suilend/output_latest",
             "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest",
-            "/mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest",
             "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest",
-            "/mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest",
+            "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest",
         ];
 
-        if let (Some(env_bin), Some(meta)) = (&ctx.env_bin_path, &ctx.fuzz_meta_path) {
-            let meta_ok = std::fs::metadata(meta)
-                .map(|m| m.len() <= MAX_COMPACT_FUZZ_META_BYTES)
-                .unwrap_or(false);
+        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
+
+        if let Some(env_bin) = &ctx.env_bin_path {
             let matched_seed = ctx
                 .snapshot_dir
                 .as_deref()
@@ -3281,21 +5517,49 @@ impl VmExecutionBridge {
             if let Some(seed) = matched_seed {
                 let seed_ok = seed.is_file()
                     && std::fs::metadata(&seed).map(|m| m.len() >= 32).unwrap_or(false);
-                if meta_ok && env_bin.is_file() && seed_ok {
-                    return (
-                        vec![
-                            "sui".to_string(),
-                            "replay-seed".to_string(),
-                            "-s".to_string(),
-                            seed.display().to_string(),
-                            "-e".to_string(),
-                            env_bin.display().to_string(),
-                            "-m".to_string(),
-                            meta.display().to_string(),
-                            "--trace".to_string(),
-                        ],
-                        90,
-                    );
+                if env_bin.is_file() && seed_ok {
+                    let meta_ok = ctx
+                        .fuzz_meta_path
+                        .as_ref()
+                        .and_then(|meta| std::fs::metadata(meta).ok())
+                        .map(|m| m.len() <= MAX_COMPACT_FUZZ_META_BYTES)
+                        .unwrap_or(false);
+                    if meta_ok {
+                        let meta = ctx.fuzz_meta_path.as_ref().unwrap();
+                        return (
+                            vec![
+                                "sui".to_string(),
+                                "replay-seed".to_string(),
+                                "-s".to_string(),
+                                seed.display().to_string(),
+                                "-e".to_string(),
+                                env_bin.display().to_string(),
+                                "-m".to_string(),
+                                meta.display().to_string(),
+                                "--trace".to_string(),
+                            ],
+                            90,
+                        );
+                    } else {
+                        return (
+                            vec![
+                                "sui".to_string(),
+                                "replay-seed".to_string(),
+                                "-s".to_string(),
+                                seed.display().to_string(),
+                                "-e".to_string(),
+                                env_bin.display().to_string(),
+                                "--checkpoint".to_string(),
+                                ctx.checkpoint.to_string(),
+                                "--epoch".to_string(),
+                                epoch.to_string(),
+                                "--epoch-ms".to_string(),
+                                epoch_ms.to_string(),
+                                "--trace".to_string(),
+                            ],
+                            90,
+                        );
+                    }
                 }
             }
         }
@@ -3322,28 +5586,48 @@ impl VmExecutionBridge {
                 && std::fs::metadata(&meta)
                     .map(|m| m.len() <= MAX_COMPACT_FUZZ_META_BYTES)
                     .unwrap_or(false);
-            if meta_ok && env_bin.is_file() {
+            if env_bin.is_file() {
                 if let Some(seed) = Self::find_compact_replay_seed_for_target(dir, target_module, target_function) {
-                    return (
-                        vec![
-                            "sui".to_string(),
-                            "replay-seed".to_string(),
-                            "-s".to_string(),
-                            seed.display().to_string(),
-                            "-e".to_string(),
-                            env_bin.display().to_string(),
-                            "-m".to_string(),
-                            meta.display().to_string(),
-                            "--trace".to_string(),
-                        ],
-                        90,
-                    );
+                    if meta_ok {
+                        return (
+                            vec![
+                                "sui".to_string(),
+                                "replay-seed".to_string(),
+                                "-s".to_string(),
+                                seed.display().to_string(),
+                                "-e".to_string(),
+                                env_bin.display().to_string(),
+                                "-m".to_string(),
+                                meta.display().to_string(),
+                                "--trace".to_string(),
+                            ],
+                            90,
+                        );
+                    } else {
+                        return (
+                            vec![
+                                "sui".to_string(),
+                                "replay-seed".to_string(),
+                                "-s".to_string(),
+                                seed.display().to_string(),
+                                "-e".to_string(),
+                                env_bin.display().to_string(),
+                                "--checkpoint".to_string(),
+                                ctx.checkpoint.to_string(),
+                                "--epoch".to_string(),
+                                epoch.to_string(),
+                                "--epoch-ms".to_string(),
+                                epoch_ms.to_string(),
+                                "--trace".to_string(),
+                            ],
+                            90,
+                        );
+                    }
                 }
             }
         }
 
         let install_dir = Self::effective_worker_shm_base().join(format!("concolic_install_{}", ctx.target_name));
-        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
 
         (
             vec![
@@ -3449,18 +5733,37 @@ impl VmExecutionBridge {
         };
 
         let tmpl = template_id.unwrap_or("CAP-01..TIME-12");
+        let dynamic_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "move-scanner");
+        let dynamic_script = Self::join_shadow_root(
+            &Self::resolve_shadow_data_root(),
+            "run_fast_movescanner.py",
+        );
         let bin_candidates = [
+            dynamic_bin.as_str(),
             "/usr/local/bin/move-scanner",
             "/mnt/disks/shadow-data/bin/move-scanner",
         ];
 
-        let mut chosen_bin: Option<&str> = bin_candidates.iter().copied().find(|p| Path::new(p).exists());
-        if chosen_bin.is_none() && std::process::Command::new("move-scanner").arg("--help").output().is_ok() {
-            chosen_bin = Some("move-scanner");
+        let mut chosen_bin: Option<String> = None;
+        for cand in bin_candidates {
+            if tokio::fs::try_exists(cand).await.unwrap_or(false) {
+                chosen_bin = Some(cand.to_string());
+                break;
+            }
+        }
+        if chosen_bin.is_none()
+            && tokio::process::Command::new("move-scanner")
+                .arg("--help")
+                .kill_on_drop(true)
+                .output()
+                .await
+                .is_ok()
+        {
+            chosen_bin = Some("move-scanner".to_string());
         }
 
         let fut = async {
-            if let Some(bin) = chosen_bin {
+            if let Some(ref bin) = chosen_bin {
                 tokio::process::Command::new(bin)
                     .args([
                         "--scan",
@@ -3472,7 +5775,22 @@ impl VmExecutionBridge {
                     .kill_on_drop(true)
                     .output()
                     .await
-            } else if Path::new("/mnt/disks/shadow-data/run_fast_movescanner.py").exists() {
+            } else if tokio::fs::try_exists(&dynamic_script).await.unwrap_or(false) {
+                tokio::process::Command::new("/usr/bin/python3")
+                    .args([
+                        &dynamic_script,
+                        "--package",
+                        &pkg.display().to_string(),
+                        "--templates",
+                        tmpl,
+                    ])
+                    .kill_on_drop(true)
+                    .output()
+                    .await
+            } else if tokio::fs::try_exists("/mnt/disks/shadow-data/run_fast_movescanner.py")
+                .await
+                .unwrap_or(false)
+            {
                 tokio::process::Command::new("/usr/bin/python3")
                     .args([
                         "/mnt/disks/shadow-data/run_fast_movescanner.py",
@@ -3537,13 +5855,23 @@ impl VmExecutionBridge {
             });
         }
 
-        let (facts_dir, cap_dir) = if Path::new("/dev/shm").is_dir() {
-            (PathBuf::from("/dev/shm/skry_facts"), PathBuf::from("/dev/shm/skry_cap_graph"))
+        // The legacy shared paths may contain facts from another invocation.
+        let output_root = if Path::new("/dev/shm").is_dir() {
+            PathBuf::from("/dev/shm")
         } else {
-            (std::env::temp_dir().join("skry_facts"), std::env::temp_dir().join("skry_cap_graph"))
+            std::env::temp_dir()
         };
-        let _ = std::fs::create_dir_all(&facts_dir);
-        let _ = std::fs::create_dir_all(&cap_dir);
+        let run_dir = match Self::create_skry_run_dir(&output_root) {
+            Ok(path) => path,
+            Err(e) => return Ok(ProcessRunResult {
+                exit_code: 127,
+                stdout: String::new(),
+                stderr: format!("ToolUnavailable: skry output isolation failed: {}", e),
+                duration_ms: start.elapsed().as_millis() as u64,
+            }),
+        };
+        let facts_dir = run_dir.join("facts");
+        let cap_dir = run_dir.join("cap_graph");
 
         let args = Self::build_skry_full_facts_args(&pkg_or_file, &facts_dir, &cap_dir, edge_filter);
         let bin = if Path::new("/usr/bin/python3").exists() {
@@ -3552,26 +5880,21 @@ impl VmExecutionBridge {
             "python"
         };
 
+        let skry_pythonpath = Self::join_shadow_root(&Self::resolve_shadow_upstream_root(), "skry/src");
         let mut cmd = tokio::process::Command::new(bin);
         cmd.args(&args)
             .env("SKRY_NO_LLM", "1")
-            .env("PYTHONPATH", "/mnt/disks/shadow-data/upstream_frameworks/skry/src")
-            .kill_on_drop(true);
+            .env("PYTHONPATH", &skry_pythonpath)
+            .kill_on_drop(true)
+            .current_dir(&run_dir);
 
-        match tokio::time::timeout(std::time::Duration::from_secs(45), cmd.output()).await {
+        let result = match tokio::time::timeout(std::time::Duration::from_secs(45), cmd.output()).await {
             Ok(Ok(out)) => {
                 let raw_code = out.status.code().unwrap_or(-1);
                 let stdout = String::from_utf8_lossy(&out.stdout).to_string();
                 let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-                let facts_non_empty = std::fs::read_dir(&facts_dir)
-                    .map(|mut it| it.next().is_some())
-                    .unwrap_or(false);
-                // `skry` exits with code 1 when rule violations are emitted alongside dumped facts.
-                let normalized_code = if raw_code == 1 && (stdout.contains("Facts dumped to:") || facts_non_empty) {
-                    0
-                } else {
-                    raw_code
-                };
+                let normalized_code =
+                    Self::classify_skry_exit_with_stdout(raw_code, &facts_dir, &stdout, &stderr);
                 Ok(ProcessRunResult {
                     exit_code: normalized_code,
                     stdout,
@@ -3591,7 +5914,156 @@ impl VmExecutionBridge {
                 stderr: format!("Timeout parsing {} with skry", pkg_or_file.display()),
                 duration_ms: start.elapsed().as_millis() as u64,
             }),
+        };
+        // Keep the run location in stderr metadata; outputs remain isolated for
+        // consumers while a separate bounded-retention policy is designed.
+        let result = result.map(|mut run| {
+            run.stderr.push_str(&format!("\nSKRY_RUN_DIR={}", run_dir.display()));
+            run
+        });
+        result
+    }
+
+    fn create_skry_run_dir(root: &Path) -> std::io::Result<PathBuf> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT_RUN: AtomicU64 = AtomicU64::new(0);
+        for _ in 0..16 {
+            let candidate = root.join(format!(
+                "shadow_skry_{}_{}_{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos(),
+                NEXT_RUN.fetch_add(1, Ordering::Relaxed),
+            ));
+            match std::fs::create_dir(&candidate) {
+                Ok(()) => {
+                    if let Err(e) = std::fs::create_dir(candidate.join("facts"))
+                        .and_then(|_| std::fs::create_dir(candidate.join("cap_graph")))
+                    {
+                        // A just-created root is private; avoid removing any path after
+                        // an unexpected replacement with a symlink/junction.
+                        if std::fs::symlink_metadata(&candidate)
+                            .map(|m| m.file_type().is_dir())
+                            .unwrap_or(false)
+                        {
+                            let _ = std::fs::remove_dir_all(&candidate);
+                        }
+                        return Err(e);
+                    }
+                    return Ok(candidate);
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
         }
+        Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "could not isolate Skry outputs"))
+    }
+
+    /// Returns `true` when Skry stdout/stderr reports concrete rule violations
+    /// (e.g. `Found 21 violation(s)`, `Found 1 violation`, `rule violation`, `rules violated`)
+    /// without Python/runtime crash markers (`F-53`).
+    pub fn skry_output_has_rule_violations(stdout: &str, stderr: &str) -> bool {
+        let lower_stderr = stderr.to_ascii_lowercase();
+        let lower_stdout = stdout.to_ascii_lowercase();
+        let has_runtime_error = ["traceback", "exception", "fatal", "runtime error", "failed to", "error:"]
+            .iter()
+            .any(|marker| lower_stderr.contains(marker) || lower_stdout.contains("traceback (most recent call last)"));
+        if has_runtime_error {
+            return false;
+        }
+        let has_found_nonzero_violation = |text: &str| -> bool {
+            let mut rest = text;
+            while let Some(idx) = rest.find("found ") {
+                let after = &rest[idx + "found ".len()..];
+                let trimmed = after.trim_start();
+                let digits_len = trimmed.bytes().take_while(|b| b.is_ascii_digit()).count();
+                if digits_len > 0 {
+                    if let Ok(n) = trimmed[..digits_len].parse::<u64>() {
+                        let tail = trimmed[digits_len..].trim_start();
+                        if n > 0 && tail.starts_with("violation") {
+                            return true;
+                        }
+                    }
+                }
+                rest = after;
+            }
+            false
+        };
+        has_found_nonzero_violation(&lower_stdout)
+            || has_found_nonzero_violation(&lower_stderr)
+            || lower_stdout.contains("rule violation")
+            || lower_stdout.contains("rules violated")
+            || lower_stderr.contains("rule violation")
+            || lower_stderr.contains("rules violated")
+    }
+
+    pub fn classify_skry_exit_with_stdout(
+        raw_code: i32,
+        facts_dir: &Path,
+        stdout: &str,
+        stderr: &str,
+    ) -> i32 {
+        if raw_code != 1 {
+            return raw_code;
+        }
+        let lower_stderr = stderr.to_ascii_lowercase();
+        let lower_stdout = stdout.to_ascii_lowercase();
+        let has_runtime_error = ["traceback", "exception", "fatal", "runtime error", "failed to", "error:"]
+            .iter()
+            .any(|marker| lower_stderr.contains(marker) || lower_stdout.contains("traceback (most recent call last)"));
+        if has_runtime_error {
+            return raw_code;
+        }
+
+        // F-53: Explicit `Found [1-9][0-9]* violation` reported by `/usr/local/bin/skry` on
+        // stdout or stderr is a clean rule-violation completion (normalize exit 1 -> 0).
+        let has_found_nonzero = |text: &str| -> bool {
+            let mut rest = text;
+            while let Some(idx) = rest.find("found ") {
+                let after = &rest[idx + "found ".len()..];
+                let trimmed = after.trim_start();
+                let digits_len = trimmed.bytes().take_while(|b| b.is_ascii_digit()).count();
+                if digits_len > 0 {
+                    if let Ok(n) = trimmed[..digits_len].parse::<u64>() {
+                        let tail = trimmed[digits_len..].trim_start();
+                        if n > 0 && tail.starts_with("violation") {
+                            return true;
+                        }
+                    }
+                }
+                rest = after;
+            }
+            false
+        };
+        if has_found_nonzero(&lower_stdout) || has_found_nonzero(&lower_stderr) {
+            return 0;
+        }
+
+        let explicit_rule_violation = lower_stderr.contains("rule violation")
+            || lower_stderr.contains("rules violated")
+            || lower_stdout.contains("rule violation")
+            || lower_stdout.contains("rules violated");
+        if !explicit_rule_violation {
+            return raw_code;
+        }
+        let fresh_fact = std::fs::read_dir(facts_dir)
+            .ok()
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .any(|entry| {
+                entry.file_name().to_string_lossy().ends_with(".facts.md")
+                    && entry.file_type().map(|kind| kind.is_file()).unwrap_or(false)
+                    && entry.metadata().map(|m| m.len() > 0).unwrap_or(false)
+            });
+        if fresh_fact { 0 } else { raw_code }
+    }
+
+    #[allow(dead_code)]
+    fn classify_skry_exit(raw_code: i32, facts_dir: &Path, stderr: &str) -> i32 {
+        Self::classify_skry_exit_with_stdout(raw_code, facts_dir, "", stderr)
     }
 
     /// Executes tree-sitter-move AST parser on discovered `*.move` files if given a directory.
@@ -3667,7 +6139,10 @@ impl VmExecutionBridge {
         max_modules: usize,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/revela").exists() {
+        let dynamic_revela = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "revela");
+        let bin = if tokio::fs::try_exists(&dynamic_revela).await.unwrap_or(false) {
+            dynamic_revela
+        } else if tokio::fs::try_exists("/usr/local/bin/revela").await.unwrap_or(false) {
             "/usr/local/bin/revela".to_string()
         } else {
             "revela".to_string()
@@ -3675,16 +6150,25 @@ impl VmExecutionBridge {
         let adapter_probe = RevelaDecompilerAdapter::new(bin.clone());
 
         let eff_limit = max_modules.max(1);
-        let mv_files: Vec<PathBuf> = if bytecode_or_pkg_path.is_dir() {
-            Self::discover_move_bytecode_files(bytecode_or_pkg_path)
-                .into_iter()
-                .take(eff_limit)
-                .collect()
-        } else if bytecode_or_pkg_path.exists() {
-            vec![bytecode_or_pkg_path.to_path_buf()]
-        } else {
-            vec![]
-        };
+        let target_owned = bytecode_or_pkg_path.to_path_buf();
+        let mv_files: Vec<PathBuf> = tokio::task::spawn_blocking(move || {
+            if target_owned.is_dir() {
+                let mut discovered = Self::discover_move_bytecode_files(&target_owned);
+                // Prioritize compiled build/**/bytecode_modules/*.mv artifacts deterministically
+                discovered.sort_by_key(|p| {
+                    let s = p.to_string_lossy();
+                    let in_bytecode_modules = s.contains("bytecode_modules");
+                    (!in_bytecode_modules, s.into_owned())
+                });
+                discovered.into_iter().take(eff_limit).collect()
+            } else if target_owned.exists() {
+                vec![target_owned]
+            } else {
+                vec![]
+            }
+        })
+        .await
+        .unwrap_or_default();
 
         if mv_files.is_empty() {
             return Ok(ProcessRunResult {
@@ -3835,6 +6319,36 @@ mod tests {
     use crate::framework_adapters::{MovyNativeOracleKind, MovySnapshotStoreConfig, MovyStaticDetector, MovyTracerConfig};
 
     #[test]
+    fn skry_exit_one_requires_fresh_invocation_facts() {
+        let root = std::env::temp_dir();
+        let run = VmExecutionBridge::create_skry_run_dir(&root).unwrap();
+        let facts = run.join("facts");
+        let legacy = root.join(format!("shadow_skry_legacy_{}", run.file_name().unwrap().to_string_lossy()));
+        std::fs::create_dir(&legacy).unwrap();
+        std::fs::write(legacy.join("old.facts.md"), "stale fact").unwrap();
+
+        // An old fact and an unverified stdout claim cannot normalize an exit 1.
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, ""), 1);
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &legacy.join("missing"), ""), 1);
+        std::fs::write(facts.join("empty.facts.md"), "").unwrap();
+        std::fs::write(facts.join("unrelated.txt"), "not facts").unwrap();
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, ""), 1);
+
+        // Native Skry can exit 1 for rule violations while emitting real facts.
+        std::fs::write(facts.join("current.facts.md"), "# current run facts\n").unwrap();
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, ""), 1);
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, "Traceback: failure"), 1);
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, "1 rule violation detected"), 0);
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, "1 rule violation detected\nTraceback: crash"), 1);
+        assert_eq!(VmExecutionBridge::classify_skry_exit(1, &facts, "Fatal runtime error"), 1);
+        assert_eq!(VmExecutionBridge::classify_skry_exit(124, &facts, ""), 124);
+        assert!(facts.join("current.facts.md").is_file());
+        assert!(legacy.join("old.facts.md").is_file());
+        std::fs::remove_dir_all(&run).unwrap();
+        std::fs::remove_dir_all(&legacy).unwrap();
+    }
+
+    #[test]
     fn test_build_movy_static_analysis_args() {
         let args = VmExecutionBridge::build_movy_static_analysis_args(
             Path::new("dummy/package"),
@@ -3970,17 +6484,24 @@ mod tests {
             Some("scallop")
         );
         assert_eq!(
-            VmExecutionBridge::derive_pyth_vaa_prefix_for_target("x_oracle").as_deref(),
-            Some("504e415501000000")
-        );
-        assert_eq!(
-            VmExecutionBridge::derive_pyth_vaa_prefix_for_target("triplet1_cetus_navi_deepbook").as_deref(),
-            Some("504e415501000000")
+            VmExecutionBridge::derive_flash_wrapper_for_target("suilend").as_deref(),
+            Some("suilend")
         );
         assert_eq!(
             VmExecutionBridge::derive_pyth_vaa_prefix_for_target("cetus_clmm"),
             None
         );
+        // Without SHADOW_PYTH_VAA_HEX env var, oracle targets must NOT inject a hardcoded dummy VAA prefix.
+        if std::env::var("SHADOW_PYTH_VAA_HEX").is_err() {
+            assert_eq!(
+                VmExecutionBridge::derive_pyth_vaa_prefix_for_target("x_oracle"),
+                None
+            );
+            assert_eq!(
+                VmExecutionBridge::derive_pyth_vaa_prefix_for_target("pyth_oracle"),
+                None
+            );
+        }
     }
 
     #[test]
@@ -4071,8 +6592,8 @@ mod tests {
     fn test_resolve_target_package_and_snapshot_never_uses_mock_or_9000() {
         let cetus = VmExecutionBridge::resolve_target_package_and_snapshot("cetus", Path::new("packages/navi_prime_mock"));
         assert_eq!(cetus.target_name, "cetus_clmm");
-        assert_eq!(cetus.parallax_rpc, "http://127.0.0.1:9002");
-        assert_eq!(cetus.checkpoint, 339738000);
+        assert_eq!(cetus.parallax_rpc, "http://127.0.0.1:9005");
+        assert_eq!(cetus.checkpoint, 341905794);
         assert!(!cetus.package_path.to_string_lossy().contains("mock"));
 
         let scallop = VmExecutionBridge::resolve_target_package_and_snapshot("scallop", Path::new("packages/shadow_canary_pkg"));
@@ -4422,6 +6943,286 @@ mod tests {
         .unwrap();
         assert!(args.contains(&"--graphql-deployment".to_string()));
         assert!(!args.contains(&"-f".to_string()));
+    }
+
+    #[test]
+    fn test_resolve_target_typus_nemo_haedal_volo_and_bucket_isolation() {
+        let base = std::env::temp_dir().join(format!("shadow_target_arms_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let vm_targets = base.join("move_targets");
+        for dir in ["typus", "nemo", "haedal", "volo"] {
+            std::fs::create_dir_all(vm_targets.join(dir)).unwrap();
+            std::fs::write(
+                vm_targets.join(dir).join("Move.toml"),
+                format!("[package]\nname = \"{}\"\n", dir),
+            )
+            .unwrap();
+        }
+
+        for proto in ["typus", "nemo", "haedal", "volo"] {
+            let resolved = VmExecutionBridge::resolve_target_package_and_snapshot_with_vm_root(
+                proto,
+                Path::new("packages/navi_prime_mock"),
+                &vm_targets,
+            );
+            assert_eq!(resolved.target_name, proto);
+            assert_ne!(resolved.target_name, "cetus_clmm");
+            assert_eq!(resolved.package_path, vm_targets.join(proto));
+        }
+
+        // Bucket must resolve to bucket and never fall back to Scallop's external_frameworks/sui-lending-protocol/contracts
+        let bucket = VmExecutionBridge::resolve_target_package_and_snapshot_with_vm_root(
+            "Bucket",
+            Path::new("packages/navi_prime_mock"),
+            &vm_targets,
+        );
+        assert_eq!(bucket.target_name, "bucket");
+        assert!(
+            !bucket.package_path.to_string_lossy().contains("sui-lending-protocol"),
+            "bucket must never fall back to Scallop sui-lending-protocol: {:?}",
+            bucket.package_path
+        );
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_bounded_movy_replay_seed_keeps_env_bin_when_meta_oversized() {
+        let base = std::env::temp_dir().join(format!("shadow_bounded_replay_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        let seed = base.join("seed.bcs");
+        let env_bin = base.join("env.bin");
+        let oversized_meta = base.join("fuzz_meta.json");
+        std::fs::write(&seed, b"SEED_PAYLOAD_0123456789ABCDEF0123456789").unwrap();
+        std::fs::write(&env_bin, b"ENV_SNAPSHOT_COMPACT").unwrap();
+        {
+            let f = std::fs::File::create(&oversized_meta).unwrap();
+            f.set_len(51 * 1024 * 1024).unwrap();
+        }
+
+        let args = VmExecutionBridge::build_bounded_movy_replay_seed_args(
+            &base,
+            &seed,
+            Some(&env_bin),
+            Some(&oversized_meta),
+        );
+        assert_eq!(args[0], "sui");
+        assert_eq!(args[1], "replay-seed");
+        assert!(
+            args.windows(2).any(|w| w[0] == "-e" && w[1].contains("env.bin")),
+            "oversized fuzz_meta.json must preserve -e <env.bin> when <500MB snapshot exists: {:?}",
+            args
+        );
+        assert!(
+            !args.iter().any(|a| a.contains("fuzz_meta.json")),
+            "oversized >50MB fuzz_meta.json must not be passed: {:?}",
+            args
+        );
+
+        // When no usable env.bin exists either, fall back cleanly with --checkpoint and --epoch
+        let fallback_args = VmExecutionBridge::build_bounded_movy_replay_seed_args(
+            Path::new("/tmp/missing_pkg_dir"),
+            &seed,
+            None,
+            Some(&oversized_meta),
+        );
+        assert!(fallback_args.contains(&"--checkpoint".to_string()));
+        assert!(fallback_args.contains(&"--epoch".to_string()));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_movy_fuzzer_args_include_extra_sources_when_oracle_exists() {
+        let base = std::env::temp_dir().join(format!("shadow_extra_sources_oracle_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let oracle_dir = base.join("oracles");
+        std::fs::create_dir_all(&oracle_dir).unwrap();
+        let pkg_dir = base.join("cetus_pkg");
+        std::fs::create_dir_all(&pkg_dir).unwrap();
+        std::fs::write(pkg_dir.join("Move.toml"), "[package]\nname = \"cetus_clmm\"\n").unwrap();
+
+        let ctx = ResolvedTargetContext {
+            target_name: "cetus_clmm".to_string(),
+            package_path: pkg_dir,
+            snapshot_dir: None,
+            env_bin_path: None,
+            fuzz_meta_path: None,
+            seed_path: None,
+            parallax_rpc: "http://127.0.0.1:9005".to_string(),
+            checkpoint: 341_905_794,
+        };
+
+        let oracle_file = oracle_dir.join("shadow_oracle_cetus_clmm.move");
+        std::fs::write(&oracle_file, "module shadow::oracle_cetus {}\n").unwrap();
+
+        let args_with_oracle = VmExecutionBridge::build_movy_fuzzer_args_for_context(
+            &ctx,
+            60,
+            Some(&oracle_file),
+        )
+        .expect("build_movy_fuzzer_args_for_context should succeed with explicit oracle");
+        assert!(
+            args_with_oracle
+                .windows(2)
+                .any(|w| w[0] == "--extra-sources" && w[1] == oracle_file.display().to_string()),
+            "expected --extra-sources <oracle_path> in movy sui fuzz args: {:?}",
+            args_with_oracle
+        );
+
+        let missing_oracle = oracle_dir.join("nonexistent_oracle.move");
+        let resolved_missing =
+            VmExecutionBridge::resolve_extra_oracle_sources_for_target("nonexistent_pkg_xyz", Some(&missing_oracle));
+        assert!(resolved_missing.is_empty());
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_all_10_movy_subcommands_builders_and_guardrails() {
+        // 1. analysis call-graph & type-graph via unified wrapper
+        let cg = VmExecutionBridge::build_movy_graph_analysis_args(
+            MovySubcommand::AnalysisCallGraph,
+            "data/targets/*.mv",
+            Path::new("/tmp/cg.dot"),
+        )
+        .expect("call-graph args");
+        assert_eq!(
+            cg,
+            vec!["analysis", "call-graph", "--modules", "data/targets/*.mv", "--output", "/tmp/cg.dot"]
+        );
+
+        let tg = VmExecutionBridge::build_movy_graph_analysis_args(
+            MovySubcommand::AnalysisTypeGraph,
+            "data/targets/*.mv",
+            Path::new("/tmp/tg.dot"),
+        )
+        .expect("type-graph args");
+        assert_eq!(
+            tg,
+            vec!["analysis", "type-graph", "--modules", "data/targets/*.mv", "--output", "/tmp/tg.dot"]
+        );
+        assert!(VmExecutionBridge::build_movy_graph_analysis_args(
+            MovySubcommand::SuiFuzz,
+            "data/targets/*.mv",
+            Path::new("/tmp/bad.dot"),
+        ).is_err());
+
+        // 2. sui trace-tx
+        let trace_args = VmExecutionBridge::build_movy_trace_tx_args("9xDigestSample123", true)
+            .expect("trace-tx args");
+        assert_eq!(
+            trace_args,
+            vec!["sui", "trace-tx", "--tx", "9xDigestSample123", "--sequence", "--trace"]
+        );
+        assert!(VmExecutionBridge::build_movy_trace_tx_args("   ", false).is_err());
+
+        // 3. sui build-deploy (offline EmptyStore only, rejects --graphql and remote RPC)
+        let deploy_opts = MovyExecutionOptions {
+            checkpoint: Some(339_738_000),
+            disable_dependency_checks: true,
+            ..Default::default()
+        };
+        let deploy_args = VmExecutionBridge::build_movy_build_deploy_args(
+            Path::new("packages/cetus_clmm"),
+            &deploy_opts,
+        )
+        .expect("build-deploy args");
+        assert_eq!(&deploy_args[..2], &["sui", "build-deploy"]);
+        assert!(deploy_args.windows(2).any(|w| w == ["-l", "packages/cetus_clmm"]));
+        assert!(!deploy_args.contains(&"--graphql".to_string()));
+
+        let remote_deploy = MovyExecutionOptions {
+            rpc_endpoint: Some("https://fullnode.mainnet.sui.io:443".to_string()),
+            ..Default::default()
+        };
+        assert!(VmExecutionBridge::build_movy_build_deploy_args(
+            Path::new("packages/cetus_clmm"),
+            &remote_deploy,
+        ).is_err());
+
+        let gql_deploy = MovyExecutionOptions {
+            graphql: true,
+            ..Default::default()
+        };
+        assert!(VmExecutionBridge::build_movy_build_deploy_args(
+            Path::new("packages/cetus_clmm"),
+            &gql_deploy,
+        ).is_err());
+
+        // 4. Verify all 10 MovySubcommand::ALL variants have working CLI argument builders
+        for sub in MovySubcommand::ALL {
+            let built = match sub {
+                MovySubcommand::SuiReplaySeed => VmExecutionBridge::build_movy_replay_seed_args(
+                    Path::new("/tmp/seed.json"),
+                    Some(Path::new("/tmp/env.bin")),
+                    Some(Path::new("/tmp/fuzz_meta.json")),
+                    Some(Path::new("packages/cetus_clmm")),
+                ),
+                MovySubcommand::SuiTraceTx => {
+                    VmExecutionBridge::build_movy_trace_tx_args("DigestABC", false).unwrap()
+                }
+                MovySubcommand::SuiBuildDeploy => VmExecutionBridge::build_movy_build_deploy_args(
+                    Path::new("packages/cetus_clmm"),
+                    &deploy_opts,
+                )
+                .unwrap(),
+                MovySubcommand::AnalysisCallGraph | MovySubcommand::AnalysisTypeGraph => {
+                    VmExecutionBridge::build_movy_graph_analysis_args(
+                        sub,
+                        "packages/cetus_clmm/*.mv",
+                        Path::new("/tmp/graph.dot"),
+                    )
+                    .unwrap()
+                }
+                _ => VmExecutionBridge::build_movy_cmd_args(
+                    sub,
+                    Path::new("packages/cetus_clmm"),
+                    &MovyExecutionOptions {
+                        rpc_endpoint: Some("http://127.0.0.1:9002".to_string()),
+                        out_dir: Some(PathBuf::from("/tmp/out")),
+                        ..Default::default()
+                    },
+                )
+                .unwrap(),
+            };
+            assert_eq!(&built[..2], &sub.cli_subcommand_tokens());
+        }
+    }
+
+    #[test]
+    fn test_discover_subpackages_with_move_toml_and_knowdit_parser_args() {
+        let root = std::env::temp_dir().join(format!("shadow_subpkg_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let pkg_a = root.join("packages").join("alpha");
+        let pkg_b = root.join("packages").join("beta");
+        std::fs::create_dir_all(pkg_a.join("sources")).unwrap();
+        std::fs::create_dir_all(pkg_b.join("sources")).unwrap();
+        std::fs::write(pkg_a.join("Move.toml"), "[package]\nname = \"alpha\"\n").unwrap();
+        std::fs::write(pkg_b.join("Move.toml"), "[package]\nname = \"beta\"\n").unwrap();
+
+        let subs = VmExecutionBridge::discover_subpackages_with_move_toml(&root);
+        assert_eq!(subs.len(), 2, "must discover both sub-packages deterministically");
+        assert!(subs[0].ends_with("alpha"));
+        assert!(subs[1].ends_with("beta"));
+
+        // Compiled bytecode dir resolution for knowdit-parser --path <dir> detector
+        let bc_dir = pkg_a.join("build").join("alpha").join("bytecode_modules");
+        std::fs::create_dir_all(&bc_dir).unwrap();
+        // Genuine Move magic header 0xa11ceb0b
+        std::fs::write(bc_dir.join("pool.mv"), [0xa1u8, 0x1c, 0xeb, 0x0b, 0x06, 0x00, 0x00, 0x00]).unwrap();
+        let knowdit_args = VmExecutionBridge::build_knowdit_parser_args(&pkg_a);
+        assert_eq!(knowdit_args[0], "--path");
+        assert!(
+            knowdit_args[1].contains("bytecode_modules"),
+            "knowdit-parser must target compiled bytecode_modules dir, got {:?}",
+            knowdit_args
+        );
+        assert_eq!(knowdit_args[2], "detector");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
 

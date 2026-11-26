@@ -8,9 +8,14 @@ Project: shadow-511912 | Dataset: shadow_asi_arch | Location: europe-west3
 ================================================================================
 """
 
+from pathlib import Path
+import os
 import sys
-sys.path.insert(0, r"C:\Users\User\Desktop\Shadow1\.venv\Lib\site-packages")
-sys.path.insert(0, r"C:\Users\User\Desktop\Shadow1\src")
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+SRC_DIR = REPO_ROOT / "src"
+if SRC_DIR.is_dir() and str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
 
 import json
 import time
@@ -18,12 +23,56 @@ import hashlib
 import urllib.request
 import urllib.error
 from datetime import datetime, timezone, timedelta
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Sequence
 from google.cloud import bigquery
 
 PROJECT_ID = "shadow-511912"
 DATASET_ID = "shadow_asi_arch"
 LOCATION = "europe-west3"
+
+
+def merge_rows_idempotent(
+    client: bigquery.Client,
+    table_name: str,
+    schema_ddl: str,
+    bq_schema: Sequence[bigquery.SchemaField],
+    key_columns: Sequence[str],
+    all_columns: Sequence[str],
+    rows: List[Dict[str, Any]],
+) -> int:
+    """Create target table if missing and idempotently MERGE rows via an ephemeral staging table."""
+    target_fqn = f"{PROJECT_ID}.{DATASET_ID}.{table_name}"
+    client.query(f"CREATE TABLE IF NOT EXISTS `{target_fqn}` (\n{schema_ddl}\n);").result()
+    if not rows:
+        return 0
+
+    staging_fqn = f"{target_fqn}__staging_{int(time.time() * 1000)}_{os.getpid()}"
+    job_config = bigquery.LoadJobConfig(
+        schema=list(bq_schema),
+        write_disposition="WRITE_TRUNCATE",
+    )
+    try:
+        client.load_table_from_json(rows, staging_fqn, job_config=job_config).result()
+        on_clause = " AND ".join(f"T.{col} = S.{col}" for col in key_columns)
+        non_key_cols = [col for col in all_columns if col not in key_columns]
+        update_clause = ", ".join(f"T.{col} = S.{col}" for col in non_key_cols)
+        cols_csv = ", ".join(all_columns)
+        vals_csv = ", ".join(f"S.{col}" for col in all_columns)
+        if update_clause:
+            merge_sql = (
+                f"MERGE `{target_fqn}` T USING `{staging_fqn}` S ON {on_clause} "
+                f"WHEN MATCHED THEN UPDATE SET {update_clause} "
+                f"WHEN NOT MATCHED THEN INSERT ({cols_csv}) VALUES ({vals_csv});"
+            )
+        else:
+            merge_sql = (
+                f"MERGE `{target_fqn}` T USING `{staging_fqn}` S ON {on_clause} "
+                f"WHEN NOT MATCHED THEN INSERT ({cols_csv}) VALUES ({vals_csv});"
+            )
+        client.query(merge_sql).result()
+    finally:
+        client.delete_table(staging_fqn, not_found_ok=True)
+    return len(rows)
 
 # --- Live Feed URLs ---
 CISA_KEV_URL = "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json"
@@ -89,22 +138,8 @@ def main():
             osv_results[crate] = []
     print(f"    [+] Successfully fetched {total_osv_advisories} OSV advisories across {len(CRATES_TO_QUERY)} crates!")
 
-    # Create Stage 1 Table
-    print("\n[*] Creating or replacing vuln_lake_1_raw_landing...")
-    client.query(f"""
-    CREATE OR REPLACE TABLE `{PROJECT_ID}.{DATASET_ID}.vuln_lake_1_raw_landing` (
-      source_id STRING NOT NULL,
-      source_name STRING,
-      fetched_at TIMESTAMP,
-      license STRING,
-      sha256_hash STRING,
-      truth_confidence FLOAT64,
-      original_url STRING,
-      item_count INT64,
-      raw_payload STRING
-    );
-    """).result()
-
+    # Stage 1 Table (Idempotent CREATE IF NOT EXISTS + MERGE)
+    print("\n[*] Ensuring and merging vuln_lake_1_raw_landing...")
     now_iso = datetime.now(timezone.utc).isoformat()
     raw_landing_rows = [
         {
@@ -141,26 +176,45 @@ def main():
             "raw_payload": json.dumps({"crates": CRATES_TO_QUERY, "total": total_osv_advisories})
         }
     ]
-    client.insert_rows_json(f"{PROJECT_ID}.{DATASET_ID}.vuln_lake_1_raw_landing", raw_landing_rows)
-    print("    [+] Inserted snapshots into vuln_lake_1_raw_landing.")
+    stage1_ddl = """
+      source_id STRING NOT NULL,
+      source_name STRING,
+      fetched_at TIMESTAMP,
+      license STRING,
+      sha256_hash STRING,
+      truth_confidence FLOAT64,
+      original_url STRING,
+      item_count INT64,
+      raw_payload STRING
+    """
+    stage1_schema = [
+        bigquery.SchemaField("source_id", "STRING", mode="REQUIRED"),
+        bigquery.SchemaField("source_name", "STRING"),
+        bigquery.SchemaField("fetched_at", "TIMESTAMP"),
+        bigquery.SchemaField("license", "STRING"),
+        bigquery.SchemaField("sha256_hash", "STRING"),
+        bigquery.SchemaField("truth_confidence", "FLOAT64"),
+        bigquery.SchemaField("original_url", "STRING"),
+        bigquery.SchemaField("item_count", "INT64"),
+        bigquery.SchemaField("raw_payload", "STRING"),
+    ]
+    merge_rows_idempotent(
+        client,
+        "vuln_lake_1_raw_landing",
+        stage1_ddl,
+        stage1_schema,
+        key_columns=("source_id", "sha256_hash"),
+        all_columns=[f.name for f in stage1_schema],
+        rows=raw_landing_rows,
+    )
+    print("    [+] Merged snapshots into vuln_lake_1_raw_landing.")
 
     # ==========================================================================
     # STAGE 2: 9 CANONICAL SUI SECURITY CATEGORIES TABLE
     # ==========================================================================
     print("\n" + "=" * 90)
-    print("STAGE 2: POPULATING 9 CANONICAL SUI SECURITY TAXONOMY CLASSES")
+    print("STAGE 2: MERGING 9 CANONICAL SUI SECURITY TAXONOMY CLASSES")
     print("=" * 90)
-
-    client.query(f"""
-    CREATE OR REPLACE TABLE `{PROJECT_ID}.{DATASET_ID}.sui_security_taxonomy_9classes` (
-      category_id STRING NOT NULL,
-      category_name STRING,
-      description STRING,
-      risk_weight FLOAT64,
-      target_prover STRING,
-      example_patterns ARRAY<STRING>
-    );
-    """).result()
 
     taxonomy_rows = [
         {
@@ -236,8 +290,32 @@ def main():
             "example_patterns": ["DOM-VM-BYTECODE-ESCAPE-035", "DOM-CONSENSUS-ROLLBACK-036"]
         }
     ]
-    client.insert_rows_json(f"{PROJECT_ID}.{DATASET_ID}.sui_security_taxonomy_9classes", taxonomy_rows)
-    print("    [+] Populated all 9 Sui security taxonomy classes.")
+    stage2_ddl = """
+      category_id STRING NOT NULL,
+      category_name STRING,
+      description STRING,
+      risk_weight FLOAT64,
+      target_prover STRING,
+      example_patterns ARRAY<STRING>
+    """
+    stage2_schema = [
+        bigquery.SchemaField("category_id", "STRING", mode="REQUIRED"),
+        bigquery.SchemaField("category_name", "STRING"),
+        bigquery.SchemaField("description", "STRING"),
+        bigquery.SchemaField("risk_weight", "FLOAT64"),
+        bigquery.SchemaField("target_prover", "STRING"),
+        bigquery.SchemaField("example_patterns", "STRING", mode="REPEATED"),
+    ]
+    merge_rows_idempotent(
+        client,
+        "sui_security_taxonomy_9classes",
+        stage2_ddl,
+        stage2_schema,
+        key_columns=("category_id",),
+        all_columns=[f.name for f in stage2_schema],
+        rows=taxonomy_rows,
+    )
+    print("    [+] Merged all 9 Sui security taxonomy classes.")
 
     # ==========================================================================
     # STAGE 3: NORMALIZED VULNERABILITIES (vuln_lake_2_normalized)
@@ -245,25 +323,6 @@ def main():
     print("\n" + "=" * 90)
     print("STAGE 3: NORMALIZING CISA KEV, EPSS, OSV & MOVE AUDITS")
     print("=" * 90)
-
-    client.query(f"""
-    CREATE OR REPLACE TABLE `{PROJECT_ID}.{DATASET_ID}.vuln_lake_2_normalized` (
-      vuln_id STRING NOT NULL,
-      source_type STRING,
-      cve_id STRING,
-      title STRING,
-      description STRING,
-      cvss_score FLOAT64,
-      epss_score FLOAT64,
-      epss_percentile FLOAT64,
-      is_kev_confirmed BOOL,
-      sui_category STRING,
-      affected_ecosystem STRING,
-      affected_package STRING,
-      truth_weight FLOAT64,
-      created_at TIMESTAMP
-    );
-    """).result()
 
     normalized_rows = []
 
@@ -356,13 +415,50 @@ def main():
             "created_at": now_iso
         })
 
-    # Batch insert into BigQuery in chunks of 500 rows
-    print(f"[*] Ingesting {len(normalized_rows)} normalized vulnerabilities into BigQuery...")
-    chunk_size = 500
-    for i in range(0, len(normalized_rows), chunk_size):
-        chunk = normalized_rows[i:i + chunk_size]
-        client.insert_rows_json(f"{PROJECT_ID}.{DATASET_ID}.vuln_lake_2_normalized", chunk)
-    print(f"    [+] Successfully loaded {len(normalized_rows)} rows into vuln_lake_2_normalized!")
+    # Idempotent MERGE into BigQuery
+    print(f"[*] Merging {len(normalized_rows)} normalized vulnerabilities into BigQuery...")
+    stage3_ddl = """
+      vuln_id STRING NOT NULL,
+      source_type STRING,
+      cve_id STRING,
+      title STRING,
+      description STRING,
+      cvss_score FLOAT64,
+      epss_score FLOAT64,
+      epss_percentile FLOAT64,
+      is_kev_confirmed BOOL,
+      sui_category STRING,
+      affected_ecosystem STRING,
+      affected_package STRING,
+      truth_weight FLOAT64,
+      created_at TIMESTAMP
+    """
+    stage3_schema = [
+        bigquery.SchemaField("vuln_id", "STRING", mode="REQUIRED"),
+        bigquery.SchemaField("source_type", "STRING"),
+        bigquery.SchemaField("cve_id", "STRING"),
+        bigquery.SchemaField("title", "STRING"),
+        bigquery.SchemaField("description", "STRING"),
+        bigquery.SchemaField("cvss_score", "FLOAT64"),
+        bigquery.SchemaField("epss_score", "FLOAT64"),
+        bigquery.SchemaField("epss_percentile", "FLOAT64"),
+        bigquery.SchemaField("is_kev_confirmed", "BOOL"),
+        bigquery.SchemaField("sui_category", "STRING"),
+        bigquery.SchemaField("affected_ecosystem", "STRING"),
+        bigquery.SchemaField("affected_package", "STRING"),
+        bigquery.SchemaField("truth_weight", "FLOAT64"),
+        bigquery.SchemaField("created_at", "TIMESTAMP"),
+    ]
+    merge_rows_idempotent(
+        client,
+        "vuln_lake_2_normalized",
+        stage3_ddl,
+        stage3_schema,
+        key_columns=("vuln_id",),
+        all_columns=[f.name for f in stage3_schema],
+        rows=normalized_rows,
+    )
+    print(f"    [+] Successfully merged {len(normalized_rows)} rows into vuln_lake_2_normalized!")
 
     # ==========================================================================
     # STAGE 4: ENTITY RESOLUTION (vuln_lake_3_entity_resolution)
@@ -370,18 +466,6 @@ def main():
     print("\n" + "=" * 90)
     print("STAGE 4: RESOLVING CANONICAL ENTITIES AND ALIASES")
     print("=" * 90)
-
-    client.query(f"""
-    CREATE OR REPLACE TABLE `{PROJECT_ID}.{DATASET_ID}.vuln_lake_3_entity_resolution` (
-      canonical_entity_id STRING NOT NULL,
-      entity_type STRING,
-      primary_name STRING,
-      aliases ARRAY<STRING>,
-      resolved_cves ARRAY<STRING>,
-      ecosystem STRING,
-      updated_at TIMESTAMP
-    );
-    """).result()
 
     entity_rows = [
         {
@@ -430,8 +514,34 @@ def main():
             "updated_at": now_iso
         }
     ]
-    client.insert_rows_json(f"{PROJECT_ID}.{DATASET_ID}.vuln_lake_3_entity_resolution", entity_rows)
-    print("    [+] Inserted canonical resolved entities.")
+    stage4_ddl = """
+      canonical_entity_id STRING NOT NULL,
+      entity_type STRING,
+      primary_name STRING,
+      aliases ARRAY<STRING>,
+      resolved_cves ARRAY<STRING>,
+      ecosystem STRING,
+      updated_at TIMESTAMP
+    """
+    stage4_schema = [
+        bigquery.SchemaField("canonical_entity_id", "STRING", mode="REQUIRED"),
+        bigquery.SchemaField("entity_type", "STRING"),
+        bigquery.SchemaField("primary_name", "STRING"),
+        bigquery.SchemaField("aliases", "STRING", mode="REPEATED"),
+        bigquery.SchemaField("resolved_cves", "STRING", mode="REPEATED"),
+        bigquery.SchemaField("ecosystem", "STRING"),
+        bigquery.SchemaField("updated_at", "TIMESTAMP"),
+    ]
+    merge_rows_idempotent(
+        client,
+        "vuln_lake_3_entity_resolution",
+        stage4_ddl,
+        stage4_schema,
+        key_columns=("canonical_entity_id",),
+        all_columns=[f.name for f in stage4_schema],
+        rows=entity_rows,
+    )
+    print("    [+] Merged canonical resolved entities.")
 
     # ==========================================================================
     # STAGE 5: RISK & TRUTH SCORE MATERIALIZATION (vuln_lake_4_risk_and_truth_scores)
@@ -441,46 +551,83 @@ def main():
     print("=" * 90)
 
     client.query(f"""
-    CREATE OR REPLACE TABLE `{PROJECT_ID}.{DATASET_ID}.vuln_lake_4_risk_and_truth_scores` AS
-    SELECT 
-      vuln_id,
-      cve_id,
-      ROUND(
-        (0.40 * (cvss_score / 10.0)) + 
-        (0.30 * epss_score) + 
-        (0.20 * (CASE WHEN is_kev_confirmed THEN 1.0 ELSE 0.0 END)) + 
-        (0.10 * truth_weight), 
-        4
-      ) AS composite_risk_score,
-      CASE 
-        WHEN truth_weight >= 0.99 THEN 'FORMAL_PROVER_TRUTH'
-        WHEN is_kev_confirmed THEN 'CISA_KEV_VERIFIED'
-        WHEN truth_weight >= 0.90 THEN 'GTI_VENDOR_ADVISORY'
-        WHEN epss_score >= 0.70 THEN 'EPSS_HIGH_PROBABILITY'
-        ELSE 'LOW_CONFIDENCE_UNCONFIRMED'
-      END AS truth_hierarchy_level,
-      truth_weight,
-      CASE WHEN is_kev_confirmed THEN 1.0 ELSE 0.0 END AS kev_signal,
-      epss_score AS epss_probability,
-      CASE 
-        WHEN is_kev_confirmed THEN 'ACTIVELY_EXPLOITED_WILD'
-        WHEN epss_score > 0.5 THEN 'WEAPONIZED_POC'
-        ELSE 'THEORETICAL_PROOF_CONCEPT'
-      END AS exploit_maturity,
-      CASE 
-        WHEN affected_ecosystem = 'sui_move_mainnet' THEN 'CONSENSUS_SHARED_OBJECT_EXPOSED'
-        WHEN is_kev_confirmed THEN 'INTERNET_ACCESSIBLE_ATTACK_SURFACE'
-        ELSE 'INTERNAL_DEPENDENCY'
-      END AS exposure_level,
-      CASE 
-        WHEN truth_weight >= 0.99 THEN 'PROVEN_VULNERABLE_COUNTEREXAMPLE'
-        WHEN is_kev_confirmed THEN 'CONFIRMED_EXPLOITED_KEV'
-        ELSE 'PENDING_PROVER_CONFIRMATION'
-      END AS prover_verdict,
-      CURRENT_TIMESTAMP() AS calculated_at
-    FROM `{PROJECT_ID}.{DATASET_ID}.vuln_lake_2_normalized`;
+    CREATE TABLE IF NOT EXISTS `{PROJECT_ID}.{DATASET_ID}.vuln_lake_4_risk_and_truth_scores` (
+      vuln_id STRING NOT NULL,
+      cve_id STRING,
+      composite_risk_score FLOAT64,
+      truth_hierarchy_level STRING,
+      truth_weight FLOAT64,
+      kev_signal FLOAT64,
+      epss_probability FLOAT64,
+      exploit_maturity STRING,
+      exposure_level STRING,
+      prover_verdict STRING,
+      calculated_at TIMESTAMP
+    );
     """).result()
-    print("    [+] Table vuln_lake_4_risk_and_truth_scores materialized!")
+
+    client.query(f"""
+    MERGE `{PROJECT_ID}.{DATASET_ID}.vuln_lake_4_risk_and_truth_scores` T
+    USING (
+      SELECT
+        vuln_id,
+        cve_id,
+        ROUND(
+          (0.40 * (cvss_score / 10.0)) +
+          (0.30 * epss_score) +
+          (0.20 * (CASE WHEN is_kev_confirmed THEN 1.0 ELSE 0.0 END)) +
+          (0.10 * truth_weight),
+          4
+        ) AS composite_risk_score,
+        CASE
+          WHEN truth_weight >= 0.99 THEN 'FORMAL_PROVER_TRUTH'
+          WHEN is_kev_confirmed THEN 'CISA_KEV_VERIFIED'
+          WHEN truth_weight >= 0.90 THEN 'GTI_VENDOR_ADVISORY'
+          WHEN epss_score >= 0.70 THEN 'EPSS_HIGH_PROBABILITY'
+          ELSE 'LOW_CONFIDENCE_UNCONFIRMED'
+        END AS truth_hierarchy_level,
+        truth_weight,
+        CASE WHEN is_kev_confirmed THEN 1.0 ELSE 0.0 END AS kev_signal,
+        epss_score AS epss_probability,
+        CASE
+          WHEN is_kev_confirmed THEN 'ACTIVELY_EXPLOITED_WILD'
+          WHEN epss_score > 0.5 THEN 'WEAPONIZED_POC'
+          ELSE 'THEORETICAL_PROOF_CONCEPT'
+        END AS exploit_maturity,
+        CASE
+          WHEN affected_ecosystem = 'sui_move_mainnet' THEN 'CONSENSUS_SHARED_OBJECT_EXPOSED'
+          WHEN is_kev_confirmed THEN 'INTERNET_ACCESSIBLE_ATTACK_SURFACE'
+          ELSE 'INTERNAL_DEPENDENCY'
+        END AS exposure_level,
+        CASE
+          WHEN truth_weight >= 0.99 THEN 'PROVEN_VULNERABLE_COUNTEREXAMPLE'
+          WHEN is_kev_confirmed THEN 'CONFIRMED_EXPLOITED_KEV'
+          ELSE 'PENDING_PROVER_CONFIRMATION'
+        END AS prover_verdict,
+        CURRENT_TIMESTAMP() AS calculated_at
+      FROM `{PROJECT_ID}.{DATASET_ID}.vuln_lake_2_normalized`
+    ) S
+    ON T.vuln_id = S.vuln_id
+    WHEN MATCHED THEN UPDATE SET
+      T.cve_id = S.cve_id,
+      T.composite_risk_score = S.composite_risk_score,
+      T.truth_hierarchy_level = S.truth_hierarchy_level,
+      T.truth_weight = S.truth_weight,
+      T.kev_signal = S.kev_signal,
+      T.epss_probability = S.epss_probability,
+      T.exploit_maturity = S.exploit_maturity,
+      T.exposure_level = S.exposure_level,
+      T.prover_verdict = S.prover_verdict,
+      T.calculated_at = S.calculated_at
+    WHEN NOT MATCHED THEN INSERT (
+      vuln_id, cve_id, composite_risk_score, truth_hierarchy_level, truth_weight,
+      kev_signal, epss_probability, exploit_maturity, exposure_level, prover_verdict, calculated_at
+    ) VALUES (
+      S.vuln_id, S.cve_id, S.composite_risk_score, S.truth_hierarchy_level, S.truth_weight,
+      S.kev_signal, S.epss_probability, S.exploit_maturity, S.exposure_level, S.prover_verdict, S.calculated_at
+    );
+    """).result()
+    print("    [+] Table vuln_lake_4_risk_and_truth_scores merged!")
 
     # ==========================================================================
     # STAGE 6: ORACLE-LAG INTELLIGENCE (vuln_lake_oracle_lag_tracker)
@@ -488,25 +635,6 @@ def main():
     print("\n" + "=" * 90)
     print("STAGE 6: MODELING ORACLE & DEFI ORACLE-LAG PIPELINE")
     print("=" * 90)
-
-    client.query(f"""
-    CREATE OR REPLACE TABLE `{PROJECT_ID}.{DATASET_ID}.vuln_lake_oracle_lag_tracker` (
-      feed_or_cve_id STRING NOT NULL,
-      target_type STRING,
-      protocol_or_vendor STRING,
-      published_at TIMESTAMP,
-      asset_detected_at TIMESTAMP,
-      patch_available_at TIMESTAMP,
-      patch_deployed_at TIMESTAMP,
-      remediation_verified_at TIMESTAMP,
-      detection_lag_hours FLOAT64,
-      patch_availability_lag_hours FLOAT64,
-      deployment_lag_hours FLOAT64,
-      verification_lag_hours FLOAT64,
-      total_exposure_window_hours FLOAT64,
-      is_window_active BOOL
-    );
-    """).result()
 
     t_pub = datetime(2025, 5, 20, 10, 0, 0, tzinfo=timezone.utc)
     t_det = t_pub + timedelta(hours=4)
@@ -564,8 +692,48 @@ def main():
             "is_window_active": True
         }
     ]
-    client.insert_rows_json(f"{PROJECT_ID}.{DATASET_ID}.vuln_lake_oracle_lag_tracker", lag_rows)
-    print("    [+] Populated vuln_lake_oracle_lag_tracker with exact causal lag metrics.")
+    stage6_ddl = """
+      feed_or_cve_id STRING NOT NULL,
+      target_type STRING,
+      protocol_or_vendor STRING,
+      published_at TIMESTAMP,
+      asset_detected_at TIMESTAMP,
+      patch_available_at TIMESTAMP,
+      patch_deployed_at TIMESTAMP,
+      remediation_verified_at TIMESTAMP,
+      detection_lag_hours FLOAT64,
+      patch_availability_lag_hours FLOAT64,
+      deployment_lag_hours FLOAT64,
+      verification_lag_hours FLOAT64,
+      total_exposure_window_hours FLOAT64,
+      is_window_active BOOL
+    """
+    stage6_schema = [
+        bigquery.SchemaField("feed_or_cve_id", "STRING", mode="REQUIRED"),
+        bigquery.SchemaField("target_type", "STRING"),
+        bigquery.SchemaField("protocol_or_vendor", "STRING"),
+        bigquery.SchemaField("published_at", "TIMESTAMP"),
+        bigquery.SchemaField("asset_detected_at", "TIMESTAMP"),
+        bigquery.SchemaField("patch_available_at", "TIMESTAMP"),
+        bigquery.SchemaField("patch_deployed_at", "TIMESTAMP"),
+        bigquery.SchemaField("remediation_verified_at", "TIMESTAMP"),
+        bigquery.SchemaField("detection_lag_hours", "FLOAT64"),
+        bigquery.SchemaField("patch_availability_lag_hours", "FLOAT64"),
+        bigquery.SchemaField("deployment_lag_hours", "FLOAT64"),
+        bigquery.SchemaField("verification_lag_hours", "FLOAT64"),
+        bigquery.SchemaField("total_exposure_window_hours", "FLOAT64"),
+        bigquery.SchemaField("is_window_active", "BOOL"),
+    ]
+    merge_rows_idempotent(
+        client,
+        "vuln_lake_oracle_lag_tracker",
+        stage6_ddl,
+        stage6_schema,
+        key_columns=("feed_or_cve_id",),
+        all_columns=[f.name for f in stage6_schema],
+        rows=lag_rows,
+    )
+    print("    [+] Merged vuln_lake_oracle_lag_tracker with exact causal lag metrics.")
 
     # ==========================================================================
     # FINAL BIGQUERY METRICS REPORT

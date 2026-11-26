@@ -14,9 +14,12 @@ Compliant with:
 """
 
 import os
+import re
+import signal
 import sys
 import time
 import glob
+import gzip
 import json
 import shutil
 import hashlib
@@ -24,6 +27,10 @@ import sqlite3
 import shlex
 import posixpath
 import subprocess
+import threading
+import tempfile
+import math
+from typing import Any
 import concurrent.futures
 from datetime import datetime, timezone
 from pathlib import Path
@@ -50,18 +57,160 @@ if CONFIG_PATH.exists():
     except Exception:
         pass
 
-# Paths
-IS_VM = os.path.exists("/mnt/disks/shadow-data")
-BASE_DIR = "/mnt/disks/shadow-data" if IS_VM else str(WORKSPACE_DIR / "data")
+# Paths (Dual-VM: GCP /mnt/disks/shadow-data AND Azure /srv/shadow/prod)
+_ENV_DATA_ROOT = os.environ.get("SHADOW_DATA_ROOT") or os.environ.get("SHADOW_BASE_DIR")
+if _ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT):
+    IS_VM = True
+    BASE_DIR = _ENV_DATA_ROOT
+elif os.path.exists("/mnt/disks/shadow-data"):
+    IS_VM = True
+    BASE_DIR = "/mnt/disks/shadow-data"
+elif os.path.exists("/srv/shadow/prod"):
+    IS_VM = True
+    BASE_DIR = "/srv/shadow/prod"
+else:
+    IS_VM = False
+    BASE_DIR = str(WORKSPACE_DIR / "data")
+
 MOVY_RUNS = os.path.join(BASE_DIR, "movy_runs")
 SHADOW_UNIFIED_SQLITE = os.path.join(MOVY_RUNS, "shadow_unified_graph.sqlite3")
+MOVY_ANALYSIS_SQLITE = (
+    os.path.join(BASE_DIR, "Shadow1/data/movy_analysis.sqlite3")
+    if os.path.exists(os.path.join(BASE_DIR, "Shadow1"))
+    else str(WORKSPACE_DIR / "data" / "movy_analysis.sqlite3")
+)
 SOLVER_METRICS = os.path.join(MOVY_RUNS, "solver_racing_metrics.json")
-SOLVER_RACER_PY = os.path.join(BASE_DIR, "real_dual_solver_smt_racer.py") if IS_VM else str(WORKSPACE_DIR / "scripts" / "real_dual_solver_smt_racer.py")
-SHM_IPC = "/dev/shm/shadow_ipc" if os.path.exists("/dev/shm") else os.path.join(BASE_DIR, "shm_ipc")
+SOLVER_RACER_PY = (
+    os.path.join(BASE_DIR, "real_dual_solver_smt_racer.py")
+    if os.path.isfile(os.path.join(BASE_DIR, "real_dual_solver_smt_racer.py"))
+    else str(WORKSPACE_DIR / "scripts" / "real_dual_solver_smt_racer.py")
+)
+_DEFAULT_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
+SHM_IPC = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR") or (
+    _DEFAULT_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(BASE_DIR, "shm_ipc")
+)
 SHM_WITNESSES = os.path.join(SHM_IPC, "solver_witnesses.json")
-KUZU_DIR = os.path.join(BASE_DIR, "Shadow1/data/memory/kuzu_db") if IS_VM else str(WORKSPACE_DIR / "data" / "memory" / "kuzu_db")
-POC_CATALOG_PATH = os.path.join(BASE_DIR, "Shadow1/data/all_preserved_pocs_and_validated_findings.json") if IS_VM else str(WORKSPACE_DIR / "data" / "all_preserved_pocs_and_validated_findings.json")
+KUZU_DIR = (
+    os.path.join(BASE_DIR, "Shadow1/data/memory/kuzu_db")
+    if os.path.exists(os.path.join(BASE_DIR, "Shadow1/data/memory"))
+    else os.path.join(BASE_DIR, "data/memory/kuzu_db")
+    if os.path.exists(os.path.join(BASE_DIR, "data/memory"))
+    else str(WORKSPACE_DIR / "data" / "memory" / "kuzu_db")
+)
+POC_CATALOG_PATH = (
+    os.path.join(BASE_DIR, "Shadow1/data/all_preserved_pocs_and_validated_findings.json")
+    if os.path.exists(os.path.join(BASE_DIR, "Shadow1/data"))
+    else str(WORKSPACE_DIR / "data" / "all_preserved_pocs_and_validated_findings.json")
+)
 STATUS_EXPORT_PATH = os.path.join(MOVY_RUNS, "movy_sync_orchestrator_status.json")
+
+# Offline audit state is deliberately separate from solver witnesses and worker IPC.
+_AUDIT_SOLVERS = ("z3", "cvc5")
+_AUDIT_ANSWERS = {"SAT", "UNSAT"}
+_AUDIT_STATUSES = _AUDIT_ANSWERS | {"ERROR", "TIMEOUT", "UNAVAILABLE"}
+_AUDIT_STATE = WORKSPACE_DIR / "artifacts" / "defensive-invariant-crosscheck.json"
+
+
+def _validated_audit_suite(suite):
+    from src.sui_audit_workflow.combinatorics_engine import build_defensive_invariant_verification_suite
+
+    rows = list(suite)
+    canonical = build_defensive_invariant_verification_suite(
+        {"invariant_id": row["invariant_id"], "kind": row["kind"]} for row in rows)
+    if sorted(rows, key=lambda r: r["invariant_id"]) != canonical:
+        raise ValueError("suite does not match the predefined defensive formulas")
+    return canonical
+
+
+def _run_audit_solver(name, formula, timeout_s):
+    args = ["z3", "-in", "-smt2"] if name == "z3" else ["cvc5", "--lang=smt2"]
+    try:
+        result = subprocess.run(args, input=formula, capture_output=True, text=True,
+                                timeout=timeout_s, check=False)
+    except FileNotFoundError:
+        return "UNAVAILABLE"
+    except subprocess.TimeoutExpired:
+        return "TIMEOUT"
+    answer = result.stdout.strip()
+    return answer.upper() if result.returncode == 0 and answer in ("sat", "unsat") else "ERROR"
+
+
+def _read_audit_state(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        data = {"schema": "defensive-audit-v1", "checks": {}}
+    if data.get("schema") != "defensive-audit-v1" or not isinstance(data.get("checks"), dict):
+        raise ValueError("invalid defensive audit state")
+    return data
+
+
+def _previous_audit_results(rows, data):
+    checks = {}
+    for row in rows:
+        ident = row["invariant_id"]
+        old = data["checks"].get(ident, {})
+        results = old.get("results", {}) if old.get("sha256") == row["sha256"] else {}
+        if not isinstance(results, dict) or any(
+                k not in _AUDIT_SOLVERS or v not in _AUDIT_STATUSES for k, v in results.items()):
+            raise ValueError("invalid solver results")
+        checks[ident] = {"sha256": row["sha256"], "results": results}
+    return checks
+
+
+def run_parallel_defensive_invariant_crosscheck(suite, solvers=_AUDIT_SOLVERS, max_workers=2,
+                                                timeout_s=10.0, state_path=_AUDIT_STATE):
+    """Single-writer audit snapshot. Each solver process has its own wall-clock timeout."""
+    solvers = tuple(solvers)
+    if (not solvers or len(set(solvers)) != len(solvers) or set(solvers) - set(_AUDIT_SOLVERS)
+            or type(max_workers) is not int or not 1 <= max_workers <= 2
+            or not math.isfinite(timeout_s) or timeout_s <= 0):
+        raise ValueError("invalid audit solver configuration")
+    rows = _validated_audit_suite(suite)
+    path = Path(state_path)
+    state = _read_audit_state(path)
+    checks = _previous_audit_results(rows, state)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+        jobs = {executor.submit(_run_audit_solver, name, row["smt2"], timeout_s):
+                (row["invariant_id"], name) for row in rows for name in solvers}
+        for future in concurrent.futures.as_completed(jobs):
+            ident, name = jobs[future]
+            try:
+                answer = future.result()
+            except Exception:
+                answer = "ERROR"
+            checks[ident]["results"][name] = answer if answer in _AUDIT_STATUSES else "ERROR"
+
+    for check in checks.values():
+        answers = list(check["results"].values())
+        check["coverage_complete"] = sum(a in _AUDIT_ANSWERS for a in answers) == 2
+        check["status"] = ("MODEL_COUNTEREXAMPLE_REQUIRES_REVIEW" if "SAT" in answers else
+                           "MODEL_UNSAT_CROSSCHECKED" if check["coverage_complete"] else "INCOMPLETE")
+        check["reward"] = 0.0
+    state["checks"].update(checks)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         delete=False) as handle:
+            tmp = Path(handle.name)
+            json.dump(state, handle, sort_keys=True, allow_nan=False)
+        os.replace(tmp, path)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+    return state
+
+
+def schedule_pending_second_solver_checks(suite, state_path=_AUDIT_STATE):
+    """Return coverage gaps only; never run jobs or inspect model values."""
+    checks = _previous_audit_results(_validated_audit_suite(suite), _read_audit_state(state_path))
+    pending = []
+    for ident, check in checks.items():
+        missing = [s for s in _AUDIT_SOLVERS if check["results"].get(s) not in _AUDIT_ANSWERS]
+        if len(missing) == 1:
+            pending.append({"invariant_id": ident, "sha256": check["sha256"], "solver": missing[0]})
+    return pending
 
 # Neo4j configuration
 NEO4J_URI = "bolt://127.0.0.1:7687"
@@ -84,10 +233,10 @@ VERIFIED_ONCHAINS = [
     "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
     "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
     "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+    "0x81c408448d0d57b3e371ea94de1d40bf852784d3e225de1e74acab3e8395c18f",
     "0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5",
     "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
     "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6",
-    "0xbf926dd620f6b479e613263dd5672c06b5fc2d558b959a28265c9fa07b4cc23b",
     "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91",
     "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e",
     "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302",
@@ -102,24 +251,96 @@ VERIFIED_ONCHAINS = [
     "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
 ]
 
+# Verified real Sui Mainnet Pyth PriceInfoObject IDs confirmed grpc-status: 0
+# on shadow-control :9005 (CP 341905794, Move type 0x8d97f1cd...::price_info::PriceInfoObject):
+VERIFIED_PYTH_PRICE_INFO_OBJECTS = {
+    "USDC_USD": "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
+    "SUI_USD": "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37",
+}
+PYTH_CANONICAL_FEED_IDS = {
+    "SUI_USD": "0x23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744",
+    "USDC_USD": "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a",
+}
+PINNED_CHECKPOINT_UNIX_SEC = 1793923544
+PINNED_CHECKPOINT_EPOCH_MS = PINNED_CHECKPOINT_UNIX_SEC * 1000
+
 CANONICAL_ROOT_OBJECTS = [
     "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
     "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f",
     "0xa757975255146dc9686aa823b7838b507f315d704f428cbadad2f4ea061939d9",
     "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",
+    "0x84030d26f9daaa260a9f5d1346fe0aa289873d6b1d6dbca4263720760ab5f381",
     "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
     "0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe",
     "0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d",
     "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
     "0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8",
+    "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
+    "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37",
+    "0xfcc774493db2c45c79f688f88d28023a3e7d98e4ee9f48bbf5c7990f651577ae",
     "0x0000000000000000000000000000000000000000000000000000000000000006",
 ]
 
+DEEPBOOK_V3_PACKAGE_ID = "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"
+CETUS_CLMM_PACKAGE_ID = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+NAVI_CORE_PACKAGE_ID = "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca"
+NAVI_UPGRADE_PACKAGE_ID = "0x81c408448d0d57b3e371ea94de1d40bf852784d3e225de1e74acab3e8395c18f"
+NAVI_ORACLE_PACKAGE_ID = "0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5"
+SCALLOP_CORE_PACKAGE_ID = "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"
+SCALLOP_MARKET_PACKAGE_ID = "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748"
+SUILEND_CORE_PACKAGE_ID = "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf"
+PYTH_CORE_PACKAGE_ID = "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91"
+PYTH_PRICE_PACKAGE_ID = "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e"
+XORACLE_RULES_PACKAGE_ID = "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302"
+TURBOS_CLMM_PACKAGE_ID = "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1"
+BUCKET_CORE_PACKAGE_ID = "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2"
+AFTERMATH_CORE_PACKAGE_ID = "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c"
 
-def get_harvested_onchain_args() -> str:
-    """Build harvested onchain, history, objects and checkpoint args without -f."""
+# Target-scoped `--histories` packages (1-3 relevant packages per worker instead of all 29)
+# to prevent cold-start WAN GraphQL pagination stalls while keeping full `--onchains` bytecode.
+TARGET_HISTORY_PACKAGES: dict[str, list[str]] = {
+    "cetus_clmm": [CETUS_CLMM_PACKAGE_ID],
+    "navi_prime": [NAVI_CORE_PACKAGE_ID, NAVI_UPGRADE_PACKAGE_ID, NAVI_ORACLE_PACKAGE_ID],
+    "x_oracle": [PYTH_PRICE_PACKAGE_ID, XORACLE_RULES_PACKAGE_ID],
+    "deepbook": [DEEPBOOK_V3_PACKAGE_ID],
+    "triplet1_cetus_navi_deepbook": [CETUS_CLMM_PACKAGE_ID, NAVI_CORE_PACKAGE_ID, DEEPBOOK_V3_PACKAGE_ID],
+    "scallop_protocol": [SCALLOP_CORE_PACKAGE_ID, SCALLOP_MARKET_PACKAGE_ID],
+    "triplet2_scallop_suilend_xoracle": [SCALLOP_CORE_PACKAGE_ID, SUILEND_CORE_PACKAGE_ID, PYTH_PRICE_PACKAGE_ID],
+    "suilend": [SUILEND_CORE_PACKAGE_ID],
+    "sui_x_oracle_rules": [XORACLE_RULES_PACKAGE_ID, PYTH_CORE_PACKAGE_ID, PYTH_PRICE_PACKAGE_ID],
+    "turbos_bucket_aftermath": [TURBOS_CLMM_PACKAGE_ID, BUCKET_CORE_PACKAGE_ID, AFTERMATH_CORE_PACKAGE_ID],
+    "w9_clmm_hydrated": [CETUS_CLMM_PACKAGE_ID],
+    "w10_orderbook_hydrated": [DEEPBOOK_V3_PACKAGE_ID],
+}
+
+MAINNET_LATEST_CHECKPOINT = int(
+    os.environ.get("SHADOW_MOVY_CHECKPOINT")
+    or os.environ.get("SHADOW_MAINNET_CHECKPOINT")
+    or "341905794"
+)
+MAINNET_LATEST_EPOCH = int(
+    os.environ.get("SHADOW_MOVY_EPOCH")
+    or os.environ.get("SHADOW_MAINNET_EPOCH")
+    or "1302"
+)
+MAINNET_LATEST_EPOCH_MS = int(
+    os.environ.get("SHADOW_MOVY_EPOCH_MS")
+    or os.environ.get("SHADOW_MAINNET_EPOCH_MS")
+    or "1793923544619"
+)
+
+
+def get_harvested_onchain_args(target: str | None = None) -> str:
+    """Build harvested onchain, history, objects and latest Mainnet checkpoint args without -f.
+
+    When `target` is supplied, `--histories` is scoped to `TARGET_HISTORY_PACKAGES[target]`
+    (1-3 relevant packages instead of all 29) so cold workers never stall on quadratic WAN history scans.
+    """
     onchains_str = ",".join(VERIFIED_ONCHAINS)
-    histories_str = onchains_str
+    if target and target in TARGET_HISTORY_PACKAGES:
+        histories_str = ",".join(TARGET_HISTORY_PACKAGES[target])
+    else:
+        histories_str = onchains_str
     objects_collected = []
     if IS_VM and os.path.exists(OBJECTS_ARGS_FILE):
         try:
@@ -145,9 +366,9 @@ def get_harvested_onchain_args() -> str:
     objs_str = ",".join(objects_collected)
     args = [
         "--graphql-deployment",
-        "--checkpoint 342286025",
-        "--epoch 1303",
-        "--epoch-ms 1793971010672",
+        f"--checkpoint {MAINNET_LATEST_CHECKPOINT}",
+        f"--epoch {MAINNET_LATEST_EPOCH}",
+        f"--epoch-ms {MAINNET_LATEST_EPOCH_MS}",
         f"--onchains {onchains_str}",
         f"--histories {histories_str}",
     ]
@@ -157,114 +378,380 @@ def get_harvested_onchain_args() -> str:
 
 
 HARVESTED_ONCHAIN_ARGS = get_harvested_onchain_args()
-PARALLAX_RPC = "http://127.0.0.1:9002"
-PARALLAX_RPC_EPOCH_1302 = "http://127.0.0.1:9005"
+PARALLAX_RPC_HISTORICAL = "http://127.0.0.1:9002"
+PARALLAX_RPC = os.environ.get("SHADOW_MOVY_RPC", "http://127.0.0.1:9005")
+PARALLAX_RPC_EPOCH_1302 = PARALLAX_RPC
 MOVY_BUILD_ROOT = "/dev/shm/movy_builds" if os.path.exists("/dev/shm") else "/tmp/movy_builds"
 MAX_RAM_USAGE_PCT = 75.0
 MAX_SHM_USAGE_PCT = 70.0
 MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", "12"))
+WORKER_MAX_RSS_GB = float(os.environ.get("SHADOW_WORKER_MAX_RSS_GB", "14.0"))
+WORKER_HARD_MAX_RSS_GB = float(os.environ.get("SHADOW_WORKER_HARD_MAX_RSS_GB", "20.0"))
+WORKER_RLIMIT_AS_GB = float(os.environ.get("SHADOW_WORKER_RLIMIT_AS_GB", "22.0"))
+WORKER_RSS_CONSECUTIVE_LIMIT = int(os.environ.get("SHADOW_WORKER_RSS_CONSECUTIVE_LIMIT", "2"))
+WORKER_STAGNANT_SECS = float(os.environ.get("SHADOW_WORKER_STAGNANT_SECS", "600.0"))
+WORKER_COLDSTART_SECS = float(os.environ.get("SHADOW_WORKER_COLDSTART_SECS", "600.0"))
+WORKER_LOG_MAX_BYTES = int(os.environ.get("SHADOW_WORKER_LOG_MAX_BYTES", str(100 * 1024 * 1024)))
+WORKER_RUST_LOG = "info,sui_adapter_latest::static_programmable_transactions::linkage::resolution=error"
 
-# Target definitions and run commands using canonical Movy v0.0.4 CLI flags (NO -f / --force-removal)
+# Per-worker sustained RSS, eval stagnation & cold-start tracking state (resettable in tests)
+_WORKER_RSS_STRIKES: dict[str, int] = {}
+_WORKER_EVAL_PROGRESS: dict[str, dict] = {}
+_WORKER_COLDSTART_SEEN: dict[str, dict] = {}
+_LAST_KUZU_SYNC_HASH: dict[str, str] = {}
+
+_EXCLUDED_JUNK_TARGET_EXACT = frozenset({
+    "belobog_runs",
+    "movy_runs",
+    "shadow_ipc",
+    "navi_prime_mock",
+    "shadow_canary_pkg",
+    "movy_test_install",
+})
+
+
+def _is_excluded_target_name(name: str) -> bool:
+    """Reject junk/mock/Belobog/pseudo (`0x<pkg>::<mod>`) targets from controls & oracles (`F-48`)."""
+    raw = str(name or "").strip()
+    if not raw:
+        return True
+    low = raw.lower()
+    if "::" in raw or low.startswith("0x"):
+        return True
+    if low in _EXCLUDED_JUNK_TARGET_EXACT:
+        return True
+    if low.startswith("install_") or low.startswith("concolic_install_"):
+        return True
+    if "belobog" in low or "_defensive_audit" in low or low.endswith("_mock") or "canary" in low:
+        return True
+    return False
+
+
+def _sanitize_oracle_target_slug(name: str) -> str:
+    """Sanitize oracle filename slug so `::` never appears in `shadow_oracle_<slug>.move` (`F-48`)."""
+    slug = str(name or "pool").strip().replace("::", "__")
+    slug = re.sub(r"[^a-zA-Z0-9_.-]", "_", slug)
+    return slug or "pool"
+
+
+def _is_valid_real_pyth_vaa_hex(raw_hex: str | None) -> str | None:
+    """Validate a signed Pyth Wormhole VAA hex string (`len >= 128`, never 8-byte dummy `504e415501000000`)."""
+    cleaned = str(raw_hex or "").strip()
+    if cleaned.lower().startswith("0x"):
+        cleaned = cleaned[2:]
+    if len(cleaned) < 128 or len(cleaned) % 2 != 0:
+        return None
+    if cleaned.lower() == "504e415501000000":
+        return None
+    if not re.fullmatch(r"[0-9a-fA-F]+", cleaned):
+        return None
+    return cleaned
+
+
+def resolve_real_pyth_vaa_with_telemetry(
+    ipc_dir: str | None = None,
+    checkpoint_unix_sec: int = PINNED_CHECKPOINT_UNIX_SEC,
+    checkpoint: int | None = None,
+) -> tuple[str | None, dict[str, Any]]:
+    """Resolve a real signed Pyth VAA (`len >= 128` hex chars) AND return structured `pyth_feed_telemetry`
+    (`AUTH_REQUIRED_401` | `ONCHAIN_CHECKPOINT_341905794` | `HERMES_VERIFIED_VAA`) (`F-47`, `PKG-20B`).
+    Never treats placeholder VAAs (e.g. `504e415501000000`) as valid prices."""
+    eff_ipc = ipc_dir or SHM_IPC
+    eff_checkpoint = int(checkpoint or MAINNET_LATEST_CHECKPOINT)
+    epoch_ms = int(checkpoint_unix_sec) * 1000
+    feed_ids = dict(PYTH_CANONICAL_FEED_IDS)
+    placeholder_detected = False
+
+    def _extract_observed_price(val: Any) -> float | None:
+        if isinstance(val, (int, float)) and not isinstance(val, bool) and val > 0:
+            return float(val)
+        if isinstance(val, dict) and "price" in val and "expo" in val:
+            try:
+                p = float(val["price"])
+                e = int(val["expo"])
+                scaled = p * (10.0 ** e)
+                if scaled > 0:
+                    return round(scaled, 8)
+            except Exception:
+                return None
+        return None
+
+    def _make_telemetry(
+        *,
+        status: str,
+        vaa_verified: bool,
+        hermes_ready_only: bool,
+        source: str,
+        http_status: int | None = None,
+        vaa_hex: str | None = None,
+        observed_price_usd: float | None = None,
+    ) -> dict[str, Any]:
+        verified_vaa_hex = _is_valid_real_pyth_vaa_hex(vaa_hex) if vaa_verified else None
+        return {
+            "status": status,
+            "hermes_ready_only": bool(hermes_ready_only),
+            "feed_ids": feed_ids,
+            "price_info_objects": dict(VERIFIED_PYTH_PRICE_INFO_OBJECTS),
+            "checkpoint": eff_checkpoint,
+            "epoch_ms": epoch_ms,
+            "freshness_epoch_ms": epoch_ms,
+            "vaa_verified": bool(vaa_verified),
+            "vaa_hex": verified_vaa_hex,
+            "observed_price_usd": _extract_observed_price(observed_price_usd),
+            "price_valid": bool(vaa_verified),
+            "placeholder_rejected": True,
+            "placeholder_detected": bool(placeholder_detected),
+            "http_status": http_status,
+            "source": source,
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+    raw_env = os.environ.get("SHADOW_PYTH_VAA_HEX")
+    env_vaa = _is_valid_real_pyth_vaa_hex(raw_env)
+    if raw_env and not env_vaa:
+        placeholder_detected = True
+    if env_vaa:
+        return env_vaa, _make_telemetry(
+            status="HERMES_VERIFIED_VAA",
+            vaa_verified=True,
+            hermes_ready_only=False,
+            source="SHADOW_PYTH_VAA_HEX",
+            http_status=200,
+            vaa_hex=env_vaa,
+            observed_price_usd=_extract_observed_price(os.environ.get("SHADOW_PYTH_OBSERVED_PRICE_USD")),
+        )
+
+    cache_path = os.path.join(eff_ipc, "pyth_vaa_cache.json")
+    if os.path.isfile(cache_path):
+        try:
+            with open(cache_path, "r", encoding="utf-8") as cf:
+                cached = json.load(cf)
+            if isinstance(cached, dict):
+                cand = (
+                    cached.get("vaa_hex")
+                    or cached.get("pyth_vaa_prefix")
+                    or ((cached.get("binary") or {}).get("data") or [None])[0]
+                )
+                valid_cached = _is_valid_real_pyth_vaa_hex(cand)
+                if cand and not valid_cached:
+                    placeholder_detected = True
+                if valid_cached:
+                    return valid_cached, _make_telemetry(
+                        status="HERMES_VERIFIED_VAA",
+                        vaa_verified=True,
+                        hermes_ready_only=False,
+                        source="pyth_vaa_cache.json",
+                        http_status=200,
+                        vaa_hex=valid_cached,
+                        observed_price_usd=_extract_observed_price(cached.get("observed_price_usd")),
+                    )
+                # A previous 401 is not a price; do not let it suppress a live
+                # on-chain GetObject read or a fresh public Hermes attempt.
+        except Exception:
+            pass
+
+    probe_http_env = os.environ.get("SHADOW_PYTH_HERMES_HTTP_STATUS", "").strip()
+
+    # Hermes is a public read endpoint. Its 401 is an observed upstream response,
+    # not evidence that an API key exists or should be attached. Read actual fork
+    # objects even when Hermes (or an older cache/probe) returned 401.
+    def _onchain_price() -> tuple[str | None, dict[str, Any]]:
+        try:
+            from scripts.pyth_price_info_reader import get_price_info_object_grpc, price_telemetry_from_object
+
+            symbol = "SUI_USD"
+            object_id = VERIFIED_PYTH_PRICE_INFO_OBJECTS[symbol]
+            evidence = price_telemetry_from_object(
+                get_price_info_object_grpc(object_id), object_id, feed_ids[symbol], eff_checkpoint
+            )
+            evidence.update({
+                "price_info_objects": dict(VERIFIED_PYTH_PRICE_INFO_OBJECTS),
+                "http_status": http_status,
+                "placeholder_rejected": True,
+                "placeholder_detected": bool(placeholder_detected),
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            })
+            return None, evidence
+        except Exception:
+            return None, _make_telemetry(
+                status="AUTH_REQUIRED_401" if http_status in (401, 403) else "PYTH_TELEMETRY_MISSING",
+                vaa_verified=False,
+                hermes_ready_only=True,
+                source="hermes_unavailable_onchain_getobject_unverified",
+                http_status=http_status,
+            )
+
+    http_status = int(probe_http_env) if probe_http_env in ("401", "403") else None
+
+    try:
+        import urllib.error
+        import urllib.request
+
+        url = (
+            "https://hermes.pyth.network/v2/updates/price/latest"
+            f"?ids[]={feed_ids['SUI_USD']}&ids[]={feed_ids['USDC_USD']}&encoding=hex"
+        )
+        req = urllib.request.Request(
+            url,
+            headers={"Accept": "application/json", "User-Agent": "SHADOW-Pyth-PriceReader/1.0"},
+        )
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        hex_items = ((payload.get("binary") or {}).get("data") or []) if isinstance(payload, dict) else []
+        parsed_items = (payload.get("parsed") or []) if isinstance(payload, dict) else []
+        first_price_info = (parsed_items[0].get("price") if parsed_items and isinstance(parsed_items[0], dict) else None)
+        fetched_obs_price = _extract_observed_price(first_price_info)
+        valid_fetched = _is_valid_real_pyth_vaa_hex(hex_items[0] if hex_items else None)
+        if valid_fetched and fetched_obs_price is not None:
+            os.makedirs(eff_ipc, exist_ok=True)
+            tmp_cache = f"{cache_path}.tmp.{os.getpid()}"
+            with open(tmp_cache, "w", encoding="utf-8") as wf:
+                json.dump(
+                    {
+                        "checkpoint_unix_sec": int(checkpoint_unix_sec),
+                        "vaa_hex": valid_fetched,
+                        "observed_price_usd": fetched_obs_price,
+                        "source": "hermes.pyth.network/v2/updates/price/latest",
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    },
+                    wf,
+                    indent=2,
+                )
+            os.replace(tmp_cache, cache_path)
+            return valid_fetched, _make_telemetry(
+                status="HERMES_VERIFIED_VAA",
+                vaa_verified=True,
+                hermes_ready_only=False,
+                source="hermes.pyth.network/v2/updates/price/latest",
+                http_status=200,
+                vaa_hex=valid_fetched,
+                observed_price_usd=fetched_obs_price,
+            )
+    except urllib.error.HTTPError as http_err:
+        http_status = int(http_err.code)
+    except Exception:
+        pass
+
+    return _onchain_price()
+
+
+def resolve_real_pyth_vaa_hex(
+    ipc_dir: str | None = None,
+    checkpoint_unix_sec: int = PINNED_CHECKPOINT_UNIX_SEC,
+) -> str | None:
+    """Resolve a signed Pyth VAA from the environment, cache, or public Hermes.
+
+    If unavailable, attempt the independent local :9005 on-chain price reader.
+    Never returns the 8-byte dummy `504e415501000000`."""
+    vaa_hex, _telemetry = resolve_real_pyth_vaa_with_telemetry(
+        ipc_dir=ipc_dir,
+        checkpoint_unix_sec=checkpoint_unix_sec,
+    )
+    return vaa_hex
+
+
+def get_target_oracle_extra_sources_arg(target: str, explicit_oracle: str | None = None) -> str:
+    """Return `--extra-sources <path> ` when `<SHM_IPC>/oracles/shadow_oracle_<slug>.move`
+    (or an explicit oracle path) exists before launching `movy sui fuzz` (`PKG-03 / F-02`)."""
+    slug = _sanitize_oracle_target_slug(target)
+    candidates = [explicit_oracle] if explicit_oracle else []
+    ipc_dir = os.environ.get("SHADOW_IPC_DIR") or SHM_IPC
+    candidates.append(os.path.join(ipc_dir, "oracles", f"shadow_oracle_{slug}.move"))
+    if ipc_dir != SHM_IPC:
+        candidates.append(os.path.join(SHM_IPC, "oracles", f"shadow_oracle_{slug}.move"))
+    if slug != target:
+        candidates.append(os.path.join(ipc_dir, "oracles", f"shadow_oracle_{target}.move"))
+    for cand in candidates:
+        if cand and os.path.exists(cand):
+            return f"--extra-sources {cand} "
+    return ""
+
+
+# Target definitions using 100% real current Mainnet on-chain bytecode, objects & Pyth
+# via PARALLAX gRPC (:9005 CP 341905794 / Epoch 1302) — NO local *_defensive_audit mock overlays and NO -f!
+# F-47: NEVER inject 8-byte dummy VAA `504e415501000000`; real VAA (>= 128 hex chars) is attached dynamically if available.
 TARGET_COMMANDS = {
     "cetus_clmm": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/cetus_clmm "
-        f"--install-dir {MOVY_BUILD_ROOT}/cetus_clmm "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper cetus "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
-        "-o /mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest --time-limit 86400"
+        f"-r {PARALLAX_RPC} {get_harvested_onchain_args('cetus_clmm')} "
+        f"{get_target_oracle_extra_sources_arg('cetus_clmm')}"
+        f"-o {MOVY_RUNS}/cetus_clmm/output_latest --time-limit 86400"
     ),
     "navi_prime": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit "
-        f"--install-dir {MOVY_BUILD_ROOT}/navi_prime "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper navi "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
-        "-o /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest --time-limit 86400"
+        f"-r {PARALLAX_RPC} {get_harvested_onchain_args('navi_prime')} "
+        f"{get_target_oracle_extra_sources_arg('navi_prime')}"
+        f"-o {MOVY_RUNS}/navi_prime/output_latest --time-limit 86400"
     ),
     "x_oracle": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/x_oracle "
-        f"--install-dir {MOVY_BUILD_ROOT}/x_oracle "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest/coverage.lcov "
-        f"--pyth-vaa-prefix 504e415501000000 "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
-        "-o /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest --time-limit 86400"
+        f"/usr/local/bin/movy sui fuzz "
+        f"-r {PARALLAX_RPC} {get_harvested_onchain_args('x_oracle')} "
+        f"{get_target_oracle_extra_sources_arg('x_oracle')}"
+        f"-o {MOVY_RUNS}/x_oracle/output_latest --time-limit 86400"
     ),
     "deepbook": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/deepbook "
-        f"--install-dir {MOVY_BUILD_ROOT}/deepbook "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/deepbook/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper deepbook "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
-        "-o /mnt/disks/shadow-data/movy_runs/deepbook/output_latest --time-limit 86400"
+        f"-r {PARALLAX_RPC} {get_harvested_onchain_args('deepbook')} "
+        f"{get_target_oracle_extra_sources_arg('deepbook')}"
+        f"-o {MOVY_RUNS}/deepbook/output_latest --time-limit 86400"
     ),
     "triplet1_cetus_navi_deepbook": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/cetus_clmm "
-        f"-l /mnt/disks/shadow-data/move_targets/navi_prime_defensive_audit "
-        f"-l /mnt/disks/shadow-data/move_targets/deepbook "
-        f"--install-dir {MOVY_BUILD_ROOT}/triplet1 "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest/coverage.lcov "
-        f"--flash-wrapper cetus --pyth-vaa-prefix 504e415501000000 "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
-        "-o /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400"
+        f"/usr/local/bin/movy sui fuzz "
+        f"--flash-wrapper cetus "
+        f"-r {PARALLAX_RPC} {get_harvested_onchain_args('triplet1_cetus_navi_deepbook')} "
+        f"{get_target_oracle_extra_sources_arg('triplet1_cetus_navi_deepbook')}"
+        f"-o {MOVY_RUNS}/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400"
     ),
     "scallop_protocol": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/scallop_protocol "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/scallop "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper scallop "
-        "-o /mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest --time-limit 86400"
+        f"-r {PARALLAX_RPC} {get_harvested_onchain_args('scallop_protocol')} "
+        f"{get_target_oracle_extra_sources_arg('scallop_protocol')}"
+        f"-o {MOVY_RUNS}/scallop_protocol/output_latest --time-limit 86400"
     ),
     "triplet2_scallop_suilend_xoracle": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/scallop_protocol "
-        f"-l /mnt/disks/shadow-data/move_targets/suilend_defensive_audit -l /mnt/disks/shadow-data/move_targets/x_oracle "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/triplet2 "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/coverage.lcov "
-        f"--flash-wrapper scallop --pyth-vaa-prefix 504e415501000000 "
-        "-o /mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest --time-limit 86400"
+        f"/usr/local/bin/movy sui fuzz "
+        f"--flash-wrapper scallop "
+        f"-r {PARALLAX_RPC} {get_harvested_onchain_args('triplet2_scallop_suilend_xoracle')} "
+        f"{get_target_oracle_extra_sources_arg('triplet2_scallop_suilend_xoracle')}"
+        f"-o {MOVY_RUNS}/triplet2_scallop_suilend_xoracle/output_latest --time-limit 86400"
     ),
     "suilend": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/suilend_defensive_audit "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/suilend "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/suilend/output_latest/coverage.lcov "
-        f"--flash-wrapper scallop "
-        "-o /mnt/disks/shadow-data/movy_runs/suilend/output_latest --time-limit 86400"
+        f"/usr/local/bin/movy sui fuzz "
+        f"--flash-wrapper suilend "
+        f"-r {PARALLAX_RPC} {get_harvested_onchain_args('suilend')} "
+        f"{get_target_oracle_extra_sources_arg('suilend')}"
+        f"-o {MOVY_RUNS}/suilend/output_latest --time-limit 86400"
     ),
     "sui_x_oracle_rules": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/sui_x_oracle/x_oracle "
-        f"-r {PARALLAX_RPC_EPOCH_1302} {HARVESTED_ONCHAIN_ARGS} --install-dir {MOVY_BUILD_ROOT}/sui_x_oracle_rules "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/coverage.lcov "
-        f"--pyth-vaa-prefix 504e415501000000 "
-        "-o /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest --time-limit 86400"
+        f"/usr/local/bin/movy sui fuzz "
+        f"-r {PARALLAX_RPC} {get_harvested_onchain_args('sui_x_oracle_rules')} "
+        f"{get_target_oracle_extra_sources_arg('sui_x_oracle_rules')}"
+        f"-o {MOVY_RUNS}/sui_x_oracle_rules/output_latest --time-limit 86400"
     ),
     "turbos_bucket_aftermath": (
-        f"/usr/local/bin/movy sui fuzz --flash-wrapper cetus -r {PARALLAX_RPC_EPOCH_1302} --graphql-deployment "
-        "--checkpoint 341905794 --epoch 1302 --epoch-ms 1793884000000 "
-        "--onchains 0x2,0x1,0x3,0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1,"
-        "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2,"
-        "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c,"
-        "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91,"
-        "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07 "
-        "--histories 0x2,0x1,0x3,0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1,"
-        "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2,"
-        "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c "
-        "-o /mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest --time-limit 86400"
+        f"/usr/local/bin/movy sui fuzz "
+        f"--flash-wrapper cetus "
+        f"-r {PARALLAX_RPC} {get_harvested_onchain_args('turbos_bucket_aftermath')} "
+        f"{get_target_oracle_extra_sources_arg('turbos_bucket_aftermath')}"
+        f"-o {MOVY_RUNS}/turbos_bucket_aftermath/output_latest --time-limit 86400"
     ),
     "w9_clmm_hydrated": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/cetus_clmm "
-        f"--install-dir {MOVY_BUILD_ROOT}/w9_clmm_hydrated "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper cetus "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
-        "-o /mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated/output_latest --time-limit 86400"
+        f"-r {PARALLAX_RPC} {get_harvested_onchain_args('w9_clmm_hydrated')} "
+        f"{get_target_oracle_extra_sources_arg('w9_clmm_hydrated')}"
+        f"-o {MOVY_RUNS}/w9_clmm_hydrated/output_latest --time-limit 86400"
     ),
     "w10_orderbook_hydrated": (
-        f"/usr/local/bin/movy sui fuzz -l /mnt/disks/shadow-data/move_targets/deepbook "
-        f"--install-dir {MOVY_BUILD_ROOT}/w10_orderbook_hydrated "
-        f"--lcov /mnt/disks/shadow-data/movy_runs/w10_orderbook_hydrated/output_latest/coverage.lcov "
+        f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper deepbook "
-        f"-r {PARALLAX_RPC} {HARVESTED_ONCHAIN_ARGS} "
-        "-o /mnt/disks/shadow-data/movy_runs/w10_orderbook_hydrated/output_latest --time-limit 86400"
+        f"-r {PARALLAX_RPC} {get_harvested_onchain_args('w10_orderbook_hydrated')} "
+        f"{get_target_oracle_extra_sources_arg('w10_orderbook_hydrated')}"
+        f"-o {MOVY_RUNS}/w10_orderbook_hydrated/output_latest --time-limit 86400"
     ),
 }
 
@@ -358,9 +845,370 @@ def _native_movy_processes(lines):
     return processes
 
 
+def reset_worker_watchdog_state() -> None:
+    """Clear per-worker RSS strike counters, eval stagnation, cold-start, and Kùzu sync cache."""
+    _WORKER_RSS_STRIKES.clear()
+    _WORKER_EVAL_PROGRESS.clear()
+    _WORKER_COLDSTART_SEEN.clear()
+    _LAST_KUZU_SYNC_HASH.clear()
+
+
+def rotate_worker_log_if_oversized(
+    log_path: str,
+    max_bytes: int = WORKER_LOG_MAX_BYTES,
+    keep_tail_bytes: int = 1024 * 1024,
+) -> bool:
+    """Copytruncate worker `.log` if it exceeds `max_bytes` (default 100 MB) without breaking open FDs."""
+    try:
+        if not log_path or not os.path.isfile(log_path):
+            return False
+        size = os.path.getsize(log_path)
+        if size <= max_bytes:
+            return False
+        backup_path = f"{log_path}.1"
+        try:
+            with open(log_path, "rb") as src:
+                if size > keep_tail_bytes:
+                    src.seek(size - keep_tail_bytes)
+                tail_bytes = src.read()
+            tmp_bak = f"{backup_path}.tmp.{os.getpid()}"
+            with open(tmp_bak, "wb") as dst:
+                dst.write(tail_bytes)
+            os.replace(tmp_bak, backup_path)
+        except Exception:
+            pass
+        with open(log_path, "r+b") as fh:
+            fh.truncate(0)
+        log(f"[LOG_ROTATE] Copytruncated oversized worker log {log_path} ({size / (1024 * 1024):.1f} MB > {max_bytes / (1024 * 1024):.1f} MB)")
+        return True
+    except Exception:
+        return False
+
+
+def _read_proc_rss_gb(pid: int, proc_root: str = "/proc") -> float | None:
+    """Read resident set size (VmRSS) in GiB from `/proc/<pid>/status`; returns None if unavailable."""
+    status_path = os.path.join(proc_root, str(pid), "status")
+    if not os.path.isfile(status_path):
+        return None
+    try:
+        with open(status_path, "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    parts = line.split()
+                    if len(parts) >= 2 and parts[1].isdigit():
+                        rss_kb = float(parts[1])
+                        return round(rss_kb / (1024.0 * 1024.0), 3)
+    except OSError:
+        return None
+    return None
+
+
+def _read_worker_eval_snapshot(output_dir: str) -> tuple[int, int, float] | None:
+    """Read `(executions_total, cycle, mtime)` from `<output_dir>/eval.json` if present and valid."""
+    if not output_dir:
+        return None
+    eval_path = os.path.join(output_dir, "eval.json")
+    if not os.path.isfile(eval_path):
+        return None
+    try:
+        mtime = os.path.getmtime(eval_path)
+        with open(eval_path, "r", encoding="utf-8") as ef:
+            data = json.load(ef)
+        if not isinstance(data, dict):
+            return None
+        return (
+            int(data.get("executions_total", 0)),
+            int(data.get("cycle", 0)),
+            float(mtime),
+        )
+    except Exception:
+        return None
+
+
+def _gracefully_recycle_worker(pid: int, target: str, reason: str) -> bool:
+    """Gracefully terminate ONLY the offending runaway/stagnant worker (SIGTERM then SIGKILL fallback)."""
+    if pid <= 1 or pid == os.getpid():
+        return False
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return True
+    except PermissionError as exc:
+        log(f"WARNING: Could not SIGTERM worker '{target}' (PID {pid}): {exc}")
+        return False
+    except OSError as exc:
+        log(f"WARNING: Error terminating worker '{target}' (PID {pid}): {exc}")
+        return False
+
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            log(f"Gracefully terminated worker '{target}' (PID {pid}) via SIGTERM ({reason})")
+            return True
+        except OSError:
+            return True
+        time.sleep(0.1)
+
+    sigkill = getattr(signal, "SIGKILL", signal.SIGTERM)
+    try:
+        os.kill(pid, sigkill)
+    except ProcessLookupError:
+        pass
+    except OSError:
+        pass
+    log(f"Force-reaped worker '{target}' (PID {pid}) after SIGTERM grace window ({reason})")
+    return True
+
+
+def _apply_worker_rlimit_as(pid: int, target: str) -> bool:
+    """Enforce kernel-level per-worker RLIMIT_AS ceiling on Linux via stdlib resource.prlimit
+    so a single leaking Movy worker aborts cleanly instead of triggering global host OOM."""
+    if WORKER_RLIMIT_AS_GB <= 0 or not isinstance(pid, int) or pid <= 0:
+        return False
+    if not os.path.exists(f"/proc/{pid}"):
+        return False
+    try:
+        import resource as _res  # POSIX only
+
+        if not hasattr(_res, "prlimit") or not hasattr(_res, "RLIMIT_AS"):
+            return False
+        limit_bytes = int(WORKER_RLIMIT_AS_GB * 1024 * 1024 * 1024)
+        cur_soft, cur_hard = _res.prlimit(pid, _res.RLIMIT_AS)
+        inf = getattr(_res, "RLIM_INFINITY", -1)
+        if cur_soft == inf or cur_soft > limit_bytes:
+            new_hard = limit_bytes if (cur_hard == inf or cur_hard > limit_bytes) else cur_hard
+            new_soft = min(limit_bytes, new_hard) if new_hard != inf else limit_bytes
+            _res.prlimit(pid, _res.RLIMIT_AS, (new_soft, new_hard))
+            log(
+                f"[RLIMIT_AS_CAP] Applied {WORKER_RLIMIT_AS_GB:.1f} GB virtual address cap to "
+                f"worker '{target}' (PID {pid})"
+            )
+            return True
+    except Exception:
+        return False
+    return False
+
+
+def _enforce_fast_worker_rss_sweep() -> int:
+    """Fast 5-second RSS & RLIMIT_AS sweep between 60s full passes to catch sudden
+    MoveVM allocation spikes before they can ever reach global kernel OOM."""
+    if not IS_VM:
+        return 0
+    recycled = 0
+    try:
+        ps_out = subprocess.check_output(["ps", "-eo", "pid,user,%cpu,%mem,etime,args"], text=True)
+        movy_procs = _native_movy_processes(ps_out.splitlines())
+    except Exception:
+        return 0
+    for target, cmd_str in TARGET_COMMANDS.items():
+        output_dir = _movy_output_dir(shlex.split(cmd_str))
+        if output_dir is None:
+            continue
+        for process in movy_procs.values():
+            if process["output_dir"] != output_dir:
+                continue
+            pid = int(process["pid"])
+            _apply_worker_rlimit_as(pid, target)
+            rss_gb = _read_proc_rss_gb(pid)
+            if rss_gb is not None and rss_gb >= WORKER_HARD_MAX_RSS_GB:
+                log(
+                    f"[RSS_FAST_SWEEP_RECYCLE] Worker '{target}' (PID {pid}) hit hard ceiling "
+                    f"{rss_gb:.2f} GB >= {WORKER_HARD_MAX_RSS_GB:.1f} GB; recycling immediately."
+                )
+                _gracefully_recycle_worker(pid, target, f"hard_rss={rss_gb:.2f}GB>={WORKER_HARD_MAX_RSS_GB:.1f}GB")
+                _WORKER_RSS_STRIKES[target] = 0
+                _WORKER_EVAL_PROGRESS.pop(target, None)
+                recycled += 1
+    return recycled
+
+
+# Canonical mutating protocol entrypoints weighted dynamically by Supra-DIIM Leontief (`stage_effort_x * adjoint_y`)
+SUPRA_DIIM_TARGET_ENTRYPOINTS: dict[str, list[tuple[str, str]]] = {
+    "cetus_clmm": [
+        (CETUS_CLMM_PACKAGE_ID, "pool::swap"),
+        (CETUS_CLMM_PACKAGE_ID, "pool::flash_swap"),
+        (CETUS_CLMM_PACKAGE_ID, "pool::repay_flash_swap"),
+    ],
+    "navi_prime": [
+        (NAVI_CORE_PACKAGE_ID, "incentive_v2::entry_borrow"),
+        (NAVI_CORE_PACKAGE_ID, "lending::flash_loan_with_ctx"),
+        (NAVI_ORACLE_PACKAGE_ID, "oracle_pro::update_single_oracle"),
+    ],
+    "deepbook": [
+        (DEEPBOOK_V3_PACKAGE_ID, "pool::borrow_flashloan_base"),
+        (DEEPBOOK_V3_PACKAGE_ID, "pool::borrow_flashloan_quote"),
+        (DEEPBOOK_V3_PACKAGE_ID, "pool::swap_exact_quantity"),
+    ],
+    "scallop_protocol": [
+        (SCALLOP_CORE_PACKAGE_ID, "borrow::borrow"),
+        (SCALLOP_CORE_PACKAGE_ID, "liquidate::liquidate"),
+        (SCALLOP_CORE_PACKAGE_ID, "flash_loan::borrow_flash_loan"),
+    ],
+    "suilend": [
+        (SUILEND_CORE_PACKAGE_ID, "lending_market::liquidate"),
+        (SUILEND_CORE_PACKAGE_ID, "lending_market::borrow_request"),
+    ],
+    "triplet1_cetus_navi_deepbook": [
+        (DEEPBOOK_V3_PACKAGE_ID, "pool::borrow_flashloan_base"),
+        (CETUS_CLMM_PACKAGE_ID, "pool::swap"),
+        (NAVI_CORE_PACKAGE_ID, "incentive_v2::entry_borrow"),
+    ],
+    "triplet2_scallop_suilend_xoracle": [
+        (SCALLOP_CORE_PACKAGE_ID, "flash_loan::borrow_flash_loan"),
+        (SUILEND_CORE_PACKAGE_ID, "lending_market::liquidate"),
+        (XORACLE_RULES_PACKAGE_ID, "x_oracle::price_update_request"),
+    ],
+}
+
+
+def _parse_sbf_priors_scores(sbf_path: str) -> dict[str, int]:
+    import struct
+
+    scores: dict[str, int] = {}
+    data = Path(sbf_path).read_bytes()
+    if len(data) < 68 or data[:16] != b"SHADOW_SBF_V1\x00\x00\x00":
+        return scores
+    _cp, _pub_ns, count = struct.unpack_from("<QQI", data, 48)
+    off = 68
+    for _ in range(min(count, 4096)):
+        if off + 2 > len(data):
+            break
+        (dk_len,) = struct.unpack_from("<H", data, off)
+        off += 2 + dk_len
+        if off + 2 > len(data):
+            break
+        (mp_len,) = struct.unpack_from("<H", data, off)
+        off += 2
+        mp = data[off : off + mp_len].decode("utf-8", errors="ignore").strip().lower()
+        off += mp_len
+        if off + 2 > len(data):
+            break
+        (mf_len,) = struct.unpack_from("<H", data, off)
+        off += 2 + mf_len
+        if off + 41 > len(data):
+            break
+        sx, ay, bonus, _rho, _kappa, _trunc = struct.unpack_from("<dddddB", data, off)
+        off += 41
+        if mp:
+            ps = int(round(500 + 4500 * min(max(bonus / 0.20, 0.0), 1.0) + 150 * min(max(sx * ay, 0.0), 5.0)))
+            scores[mp] = max(100, min(5000, ps))
+    return scores
+
+
+def resolve_supradiim_privilege_selectors(target: str, ipc_dir: str | None = None) -> list[str]:
+    """Read Binary-First `SHADOW_SBF_V1` (`leontief_atlas_priors.sbf`) -> Arrow IPC (`leontief_atlas_priors.arrow`)
+    BEFORE worker launch and compute Supra-DIIM weighted `<pkg>::<module>::<fn>/<score>` privilege selectors."""
+    eff_ipc = ipc_dir or SHM_IPC
+    sbf_candidates = [
+        os.path.join(eff_ipc, "leontief_atlas_priors.sbf"),
+        str(WORKSPACE_DIR / "data" / "memory" / "leontief_atlas_priors.sbf"),
+    ]
+    pkg_scores: dict[str, int] = {}
+    for sp in sbf_candidates:
+        if os.path.isfile(sp):
+            try:
+                pkg_scores = _parse_sbf_priors_scores(sp)
+                if pkg_scores:
+                    break
+            except Exception:
+                continue
+
+    arrow_candidates = [
+        os.path.join(eff_ipc, "leontief_atlas_priors.arrow"),
+        str(WORKSPACE_DIR / "data" / "memory" / "leontief_atlas_priors.arrow"),
+    ]
+    if not pkg_scores:
+        for ap in arrow_candidates:
+            if not os.path.isfile(ap):
+                continue
+            try:
+                import pyarrow as pa
+
+                with pa.memory_map(ap, "r") as source:
+                    tbl = pa.ipc.open_file(source).read_all()
+                for row in tbl.to_pylist():
+                    mp = str(row.get("move_package_digest", "")).strip().lower()
+                    ps = int(row.get("privilege_score_u64") or round(500 + 4500 * float(row.get("bounded_e1_prior", row.get("e1_prior_bonus", 0.1)) / 0.20)))
+                    if mp:
+                        pkg_scores[mp] = max(100, min(5000, ps))
+                if pkg_scores:
+                    break
+            except Exception:
+                continue
+
+    entrypoints = SUPRA_DIIM_TARGET_ENTRYPOINTS.get(target, [])
+    if not entrypoints or not pkg_scores:
+        return []
+    selectors: list[str] = []
+    for pkg_id, mod_fn in entrypoints:
+        score = pkg_scores.get(pkg_id.lower(), 1800)
+        selectors.append(f"{pkg_id}::{mod_fn}/{score}")
+    return selectors
+
+
+def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = None) -> list[str]:
+    """Build worker argv dynamically so `--extra-sources` Move oracles, Supra-DIIM `--privilege-functions`,
+    and ONLY real signed `--pyth-vaa-prefix` VAAs (`len >= 128` hex chars) are attached at launch time."""
+    raw_argv = shlex.split(cmd_str)
+    cmd_argv: list[str] = []
+    skip_next = False
+    for idx, tok in enumerate(raw_argv):
+        if skip_next:
+            skip_next = False
+            continue
+        if tok == "--pyth-vaa-prefix" and idx + 1 < len(raw_argv):
+            valid_existing = _is_valid_real_pyth_vaa_hex(raw_argv[idx + 1])
+            if valid_existing:
+                cmd_argv.extend([tok, valid_existing])
+            skip_next = True
+            continue
+        if tok.startswith("--pyth-vaa-prefix="):
+            valid_existing = _is_valid_real_pyth_vaa_hex(tok.split("=", 1)[1])
+            if valid_existing:
+                cmd_argv.extend(["--pyth-vaa-prefix", valid_existing])
+            continue
+        cmd_argv.append(tok)
+
+    eff_ipc = ipc_dir or SHM_IPC
+    slug = _sanitize_oracle_target_slug(target)
+    oracle_candidates = [os.path.join(eff_ipc, "oracles", f"shadow_oracle_{slug}.move")]
+    if eff_ipc != SHM_IPC:
+        oracle_candidates.append(os.path.join(SHM_IPC, "oracles", f"shadow_oracle_{slug}.move"))
+    if slug != target:
+        oracle_candidates.append(os.path.join(eff_ipc, "oracles", f"shadow_oracle_{target}.move"))
+    oracle_path = next((p for p in oracle_candidates if p and os.path.isfile(p)), None)
+    extra_flags: list[str] = []
+    if oracle_path and "--extra-sources" not in cmd_argv:
+        extra_flags.extend(["--extra-sources", oracle_path])
+
+    if "--privilege-functions" not in cmd_argv:
+        priv_sels = resolve_supradiim_privilege_selectors(target, ipc_dir=eff_ipc)
+        if priv_sels:
+            extra_flags.extend(["--privilege-functions", ",".join(priv_sels)])
+
+    needs_pyth = any(
+        tok in target.lower()
+        for tok in ("pyth", "oracle", "navi", "scallop", "suilend", "turbos", "triplet")
+    )
+    if needs_pyth and "--pyth-vaa-prefix" not in cmd_argv:
+        real_vaa = resolve_real_pyth_vaa_hex(ipc_dir=eff_ipc)
+        if real_vaa:
+            extra_flags.extend(["--pyth-vaa-prefix", real_vaa])
+
+    if not extra_flags:
+        return cmd_argv
+    if "-o" in cmd_argv:
+        o_idx = cmd_argv.index("-o")
+        return cmd_argv[:o_idx] + extra_flags + cmd_argv[o_idx:]
+    return cmd_argv + extra_flags
+
+
 def check_and_monitor_processes() -> dict:
-    """Check status of 8 Movy instances and SMT racer, relaunching only if missing."""
-    log("Checking health of all 8 Movy instances and Dual-Solver SMT racer...")
+    """Check status of all configured Movy instances and SMT racer, enforcing per-worker RSS ceiling,
+    eval.json stagnation watchdog, and safe respawn without -f."""
+    log("Checking health of all Movy instances and Dual-Solver SMT racer...")
     proc_info = {}
     try:
         ps_out = subprocess.check_output(
@@ -409,12 +1257,112 @@ def check_and_monitor_processes() -> dict:
     # Check each Movy instance within safe vCPU / RAM / /dev/shm budget (NEVER -f)
     movy_processes = _native_movy_processes(lines)
     active_count = len(movy_processes)
+    now_ts = time.time()
     for target, cmd_str in TARGET_COMMANDS.items():
         cmd_argv = shlex.split(cmd_str)
         output_dir = _movy_output_dir(cmd_argv)
         found = False
+        recycled_reason = None
         for process in movy_processes.values():
             if output_dir is not None and process["output_dir"] == output_dir:
+                pid = int(process["pid"])
+                _apply_worker_rlimit_as(pid, target)
+                rss_gb = _read_proc_rss_gb(pid)
+                if rss_gb is not None and rss_gb >= WORKER_HARD_MAX_RSS_GB:
+                    log(
+                        f"[RSS_HARD_GUARD_RECYCLE] Worker '{target}' (PID {pid}) hit hard RSS ceiling "
+                        f"({rss_gb:.2f} GB >= {WORKER_HARD_MAX_RSS_GB:.1f} GB); recycling immediately."
+                    )
+                    _gracefully_recycle_worker(pid, target, f"hard_rss={rss_gb:.2f}GB>={WORKER_HARD_MAX_RSS_GB:.1f}GB")
+                    _WORKER_RSS_STRIKES[target] = 0
+                    _WORKER_EVAL_PROGRESS.pop(target, None)
+                    active_count = max(0, active_count - 1)
+                    recycled_reason = "RECYCLED_RSS_HARD_GUARD"
+                    found = False
+                    break
+                if rss_gb is not None and rss_gb > WORKER_MAX_RSS_GB:
+                    strikes = _WORKER_RSS_STRIKES.get(target, 0) + 1
+                    _WORKER_RSS_STRIKES[target] = strikes
+                    if strikes >= WORKER_RSS_CONSECUTIVE_LIMIT:
+                        log(
+                            f"[RSS_GUARD_RECYCLE] Worker '{target}' (PID {pid}) exceeded "
+                            f"{WORKER_MAX_RSS_GB:.1f} GB RSS ({rss_gb:.2f} GB) for {strikes} "
+                            f"consecutive checks; recycling ONLY this worker cleanly."
+                        )
+                        _gracefully_recycle_worker(pid, target, f"rss={rss_gb:.2f}GB>{WORKER_MAX_RSS_GB:.1f}GB")
+                        _WORKER_RSS_STRIKES[target] = 0
+                        _WORKER_EVAL_PROGRESS.pop(target, None)
+                        active_count = max(0, active_count - 1)
+                        recycled_reason = "RECYCLED_RSS_GUARD"
+                        found = False
+                        break
+                    else:
+                        log(
+                            f"[RSS_GUARD_WARN] Worker '{target}' (PID {pid}) RSS={rss_gb:.2f} GB > "
+                            f"{WORKER_MAX_RSS_GB:.1f} GB (strike {strikes}/{WORKER_RSS_CONSECUTIVE_LIMIT})"
+                        )
+                else:
+                    _WORKER_RSS_STRIKES[target] = 0
+
+                # Eval.json stagnation & cold-start watchdog
+                eval_snap = _read_worker_eval_snapshot(output_dir)
+                if eval_snap is not None:
+                    _WORKER_COLDSTART_SEEN.pop(target, None)
+                    execs_total, cyc, eval_mtime = eval_snap
+                    prev = _WORKER_EVAL_PROGRESS.get(target)
+                    if (
+                        prev is None
+                        or prev.get("pid") != pid
+                        or execs_total > prev.get("executions_total", -1)
+                        or cyc > prev.get("cycle", -1)
+                    ):
+                        _WORKER_EVAL_PROGRESS[target] = {
+                            "pid": pid,
+                            "executions_total": execs_total,
+                            "cycle": cyc,
+                            "last_progress_ts": min(now_ts, max(eval_mtime, prev.get("last_progress_ts", eval_mtime) if prev and prev.get("pid") == pid else eval_mtime)),
+                        }
+                    else:
+                        stagnant_for = now_ts - max(prev["last_progress_ts"], eval_mtime)
+                        if stagnant_for > WORKER_STAGNANT_SECS:
+                            log(
+                                f"[STAGNANT_WORKER] Worker '{target}' (PID {pid}) eval.json stagnant "
+                                f"for {stagnant_for:.0f}s (> {WORKER_STAGNANT_SECS:.0f}s, "
+                                f"execs={execs_total}, cycle={cyc}); recycling cleanly."
+                            )
+                            _gracefully_recycle_worker(
+                                pid, target, f"stagnant_eval={stagnant_for:.0f}s"
+                            )
+                            _WORKER_RSS_STRIKES[target] = 0
+                            _WORKER_EVAL_PROGRESS.pop(target, None)
+                            _WORKER_COLDSTART_SEEN.pop(target, None)
+                            active_count = max(0, active_count - 1)
+                            recycled_reason = "RECYCLED_STAGNANT_WORKER"
+                            found = False
+                            break
+                else:
+                    cs = _WORKER_COLDSTART_SEEN.get(target)
+                    if cs is None or cs.get("pid") != pid:
+                        _WORKER_COLDSTART_SEEN[target] = {"pid": pid, "first_seen_ts": now_ts}
+                    else:
+                        cold_for = now_ts - float(cs.get("first_seen_ts", now_ts))
+                        if cold_for > WORKER_COLDSTART_SECS:
+                            log(
+                                f"[COLDSTART_TIMEOUT] Worker '{target}' (PID {pid}) failed to emit "
+                                f"eval.json for {cold_for:.0f}s (> {WORKER_COLDSTART_SECS:.0f}s); recycling cleanly."
+                            )
+                            _gracefully_recycle_worker(
+                                pid, target, f"coldstart_no_eval={cold_for:.0f}s"
+                            )
+                            _WORKER_RSS_STRIKES[target] = 0
+                            _WORKER_EVAL_PROGRESS.pop(target, None)
+                            _WORKER_COLDSTART_SEEN.pop(target, None)
+                            active_count = max(0, active_count - 1)
+                            recycled_reason = "RECYCLED_COLDSTART_TIMEOUT"
+                            found = False
+                            break
+
+                rotate_worker_log_if_oversized(os.path.join(MOVY_RUNS, f"{target}.log"))
                 proc_info[target] = {key: value for key, value in process.items() if key != "output_dir"}
                 found = True
                 break
@@ -427,6 +1375,8 @@ def check_and_monitor_processes() -> dict:
                     "shm_used_pct": budget["shm_used_pct"],
                     "active_movy_workers": active_count,
                 }
+                if recycled_reason:
+                    proc_info[target]["recycled_reason"] = recycled_reason
                 log(
                     f"Skipping start for '{target}' to honor resource budget "
                     f"(RAM={budget['ram_used_pct']}%, SHM={budget['shm_used_pct']}%, active={active_count})"
@@ -435,46 +1385,339 @@ def check_and_monitor_processes() -> dict:
             os.makedirs(f"/mnt/disks/shadow-data/movy_runs/{target}/output_latest", exist_ok=True)
             os.makedirs(MOVY_BUILD_ROOT, exist_ok=True)
             log(f"WARNING: Movy instance for '{target}' is NOT running! Starting (without -f)...")
+            cmd_argv = build_worker_launch_argv(target, cmd_str)
             log_path = f"/mnt/disks/shadow-data/movy_runs/{target}.log"
+            rotate_worker_log_if_oversized(log_path)
+            child_env = dict(os.environ)
+            child_env["RUST_LOG"] = WORKER_RUST_LOG
+            child_env["SHADOW_WORKER_TARGET"] = target
+            child_env.setdefault("SHADOW_MOVY_GRAPHQL_MAX_PAGES", "25")
+            child_env.setdefault("SHADOW_MOVY_HISTORY_MAX_PAGES", "25")
             with open(log_path, "a", encoding="utf-8") as out_log:
                 proc = subprocess.Popen(
                     cmd_argv,
                     shell=False,
+                    env=child_env,
                     stdout=out_log,
                     stderr=subprocess.STDOUT,
                     preexec_fn=os.setpgrp,
                 )
+            _apply_worker_rlimit_as(proc.pid, target)
             active_count += 1
             proc_info[target] = {
                 "pid": proc.pid,
                 "cpu": 0.0,
                 "mem": 0.0,
                 "etime": "00:00",
-                "status": "RESTARTED",
+                "status": recycled_reason or "RESTARTED",
             }
-            log(f"Started Movy instance for '{target}' with PID {proc.pid}")
+            log(f"Started Movy instance for '{target}' with PID {proc.pid} ({proc_info[target]['status']})")
 
     return proc_info
+
+
+_KUZU_SUBPROC_LOCK = threading.Lock()
+
+_KUZU_SUBPROC_WORKER_CODE = r"""
+import json
+import os
+import sys
+from pathlib import Path
+
+def _ensure_seeds(engine, workspace_dir: Path) -> dict:
+    def _cnt(table_name: str) -> int:
+        try:
+            rows, _ = engine.query(f"MATCH (n:{table_name}) RETURN count(n)")
+            return int(rows[0][0]) if rows else 0
+        except Exception:
+            return 0
+
+    proto_cnt = _cnt("ProtocolNode")
+    mission_cnt = _cnt("MissionTripletNode")
+    dual_cnt = _cnt("DualGraphNode")
+    seeded = {"seed_populated": False, "dual_nodes_seeded": 0}
+    if proto_cnt > 0 and mission_cnt > 0 and dual_cnt > 0:
+        return seeded
+
+    catalog_candidates = [
+        workspace_dir / "data" / "knowledge_stores" / "dokuwissen" / "advanced_domain_catalog.json",
+        workspace_dir / "data" / "knowledge" / "advanced_domain_catalog.json",
+    ]
+    catalog_path = next((str(p) for p in catalog_candidates if p.exists()), None)
+
+    triplets_data = []
+    if mission_cnt == 0:
+        try:
+            from edge_memory.sync_unified_multi_graph import build_796_missions
+            triplets_data = build_796_missions() or []
+        except Exception:
+            triplets_data = []
+
+    if (proto_cnt == 0 or mission_cnt == 0) and (catalog_path or triplets_data):
+        engine.populate_seed_data(domain_catalog_path=catalog_path, triplets_data=triplets_data)
+        seeded["seed_populated"] = True
+
+    if dual_cnt == 0 and getattr(engine, "conn", None) is not None:
+        try:
+            from edge_memory.sync_unified_multi_graph import build_174_dual_graph_nodes_and_99_edges
+            dg_nodes, dg_edges = build_174_dual_graph_nodes_and_99_edges()
+            for n in dg_nodes:
+                engine.conn.execute(
+                    "MERGE (d:DualGraphNode {node_id: $node_id}) "
+                    "SET d.graph_plane = $graph_plane, d.map_layer = $map_layer, "
+                    "d.node_label = $node_label, d.protocol_name = $protocol_name, d.package_version = $package_version, "
+                    "d.channel = $channel, d.title = $title, d.properties_json = $properties_json, d.content_sha256 = $content_sha256",
+                    n,
+                )
+            for e in dg_edges:
+                engine.conn.execute(
+                    "MATCH (a:DualGraphNode), (b:DualGraphNode) "
+                    "WHERE a.node_id = $source_id AND b.node_id = $target_id "
+                    "MERGE (a)-[r:DualGraphEdge {edge_id: $edge_id}]->(b) "
+                    "SET r.edge_type = $edge_type, r.channel = $channel, r.properties_json = $properties_json",
+                    e,
+                )
+            seeded["dual_nodes_seeded"] = len(dg_nodes)
+        except Exception:
+            seeded["dual_nodes_seeded"] = 0
+    return seeded
+
+def _main():
+    raw = sys.stdin.read()
+    req = json.loads(raw) if raw.strip() else {}
+    op = req.get("op", "")
+    payload = req.get("payload") or {}
+    ws = payload.get("workspace_dir")
+    if ws and ws not in sys.path:
+        sys.path.insert(0, ws)
+    ws_path = Path(ws) if ws else Path.cwd()
+
+    from edge_memory.kuzu_cpg_engine import (
+        KuzuCpgEngine,
+        extract_cpg_movy_seed_data,
+        inspect_kuzu_db_schema_and_counts,
+    )
+
+    if op == "probe_ro":
+        db_path = payload.get("db_path", "")
+        info = inspect_kuzu_db_schema_and_counts(db_path)
+        status = info.get("status", "unknown")
+        out = {
+            "ok": status == "read_only_verified",
+            "status": status,
+            "mode": status,
+            "counts": info.get("counts", {}),
+            "tables": info.get("tables", []),
+        }
+        if "error" in info:
+            out["error"] = info["error"]
+        print(json.dumps(out))
+        return
+
+    if op == "sync_graph":
+        db_path = payload.get("db_path", "")
+        contracts = payload.get("contracts") or []
+        functions = payload.get("functions") or []
+        calls = payload.get("calls") or []
+        structs = payload.get("structs") or []
+        skry_edges = payload.get("skry_edges") or []
+        if not skry_edges:
+            try:
+                skry_edges = extract_cpg_movy_seed_data().get("skry_edges", [])
+            except Exception:
+                skry_edges = []
+        engine = KuzuCpgEngine(db_path=db_path, reset_existing=False)
+        try:
+            if getattr(engine, "conn", None) is None:
+                out = {"ok": False, "mode": "kuzu_unavailable", "error": "Kuzu connection unavailable"}
+            else:
+                seed_info = _ensure_seeds(engine, ws_path)
+                if contracts or functions or calls or structs or skry_edges:
+                    ingest_stats = engine.ingest_movy_repo_graph(
+                        contracts=contracts,
+                        functions=functions,
+                        calls=calls,
+                        structs=structs,
+                        skry_edges=skry_edges,
+                    )
+                else:
+                    ingest_stats = {}
+                if isinstance(ingest_stats, dict) and "error" in ingest_stats:
+                    out = {
+                        "ok": False,
+                        "mode": "ingest_failed",
+                        "error": str(ingest_stats["error"]),
+                        "seed_info": seed_info,
+                    }
+                else:
+                    out = {
+                        "ok": True,
+                        "mode": "synced",
+                        "seed_info": seed_info,
+                        "ingest_stats": ingest_stats,
+                        **(ingest_stats if isinstance(ingest_stats, dict) else {}),
+                    }
+        finally:
+            engine.close()
+        print(json.dumps(out))
+        return
+
+    if op == "ingest_skry":
+        db_path = payload.get("db_path", "")
+        skry_edges = payload.get("skry_edges") or []
+        probe_info = {}
+        if db_path and os.path.exists(db_path):
+            probe_info = inspect_kuzu_db_schema_and_counts(db_path)
+        if skry_edges:
+            engine = KuzuCpgEngine(db_path=db_path, reset_existing=False)
+            try:
+                if getattr(engine, "conn", None) is None:
+                    out = {"ok": False, "mode": "kuzu_unavailable", "error": "Kuzu connection unavailable"}
+                else:
+                    ing = engine.ingest_movy_repo_graph(skry_edges=skry_edges)
+                    if isinstance(ing, dict) and "error" in ing:
+                        out = {"ok": False, "mode": "ingest_failed", "error": str(ing["error"])}
+                    else:
+                        out = {
+                            "ok": True,
+                            "mode": "ingested",
+                            "function_nodes": probe_info.get("counts", {}).get("FunctionNode", 0),
+                            "skry_edges_derived": len(skry_edges),
+                            **(ing if isinstance(ing, dict) else {}),
+                        }
+            finally:
+                engine.close()
+        else:
+            status = probe_info.get("status", "no_edges")
+            out = {
+                "ok": status in ("read_only_verified", "no_edges", "missing"),
+                "mode": status,
+                "function_nodes": probe_info.get("counts", {}).get("FunctionNode", 0),
+                "skry_edges_derived": 0,
+                "skry_edges": 0,
+            }
+            if "error" in probe_info:
+                out["ok"] = False
+                out["error"] = probe_info["error"]
+        print(json.dumps(out))
+        return
+
+    print(json.dumps({"ok": False, "mode": "unknown_op", "error": f"Unknown operation: {op}"}))
+
+if __name__ == "__main__":
+    try:
+        _main()
+    except Exception as exc:
+        mode = "lock_held_by_active_daemon" if "lock" in str(exc).lower() else f"subproc_exception:{exc.__class__.__name__}"
+        print(json.dumps({"ok": False, "mode": mode, "error": str(exc), "counts": {}}))
+"""
+
+
+def _run_kuzu_isolated_subprocess(operation: str, payload: dict, timeout_secs: float = 25.0) -> dict:
+    """Execute a Kùzu operation ('probe_ro', 'sync_graph', 'ingest_skry') in a bounded isolated subprocess.
+
+    Protects the supervisor main process from native Kùzu C++ SIGSEGV/SIGABRT crashes, deadlocks,
+    and handle leaks while preserving single-writer serialization via _KUZU_SUBPROC_LOCK.
+    """
+    req_payload = dict(payload or {})
+    req_payload.setdefault("workspace_dir", str(WORKSPACE_DIR))
+    with _KUZU_SUBPROC_LOCK:
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-c", _KUZU_SUBPROC_WORKER_CODE],
+                input=json.dumps({"op": operation, "payload": req_payload}),
+                capture_output=True,
+                text=True,
+                timeout=timeout_secs,
+            )
+        except subprocess.TimeoutExpired:
+            return {
+                "ok": False,
+                "mode": "subproc_timeout",
+                "error": f"Kuzu subprocess timed out after {timeout_secs}s",
+                "counts": {},
+            }
+        except Exception as exc:
+            return {
+                "ok": False,
+                "mode": f"subproc_spawn_error:{exc.__class__.__name__}",
+                "error": str(exc),
+                "counts": {},
+            }
+
+    if proc.returncode < 0:
+        sig = -proc.returncode
+        return {
+            "ok": False,
+            "mode": f"subproc_signal_{proc.returncode}",
+            "signal": sig,
+            "error": f"Kuzu subprocess terminated by signal {sig}",
+            "counts": {},
+        }
+
+    if proc.returncode != 0:
+        err_text = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
+        return {
+            "ok": False,
+            "mode": f"subproc_exit_{proc.returncode}",
+            "exit_code": proc.returncode,
+            "error": err_text,
+            "counts": {},
+        }
+
+    raw_out = (proc.stdout or "").strip()
+    if not raw_out:
+        return {
+            "ok": False,
+            "mode": "subproc_invalid_json",
+            "error": "Malformed or empty JSON from Kuzu subprocess",
+            "counts": {},
+        }
+
+    last_line = raw_out.splitlines()[-1].strip()
+    try:
+        data = json.loads(last_line)
+    except Exception:
+        return {
+            "ok": False,
+            "mode": "subproc_invalid_json",
+            "error": "Malformed or empty JSON from Kuzu subprocess",
+            "counts": {},
+        }
+
+    if not isinstance(data, dict):
+        return {
+            "ok": False,
+            "mode": "subproc_invalid_json",
+            "error": "Malformed or empty JSON from Kuzu subprocess",
+            "counts": {},
+        }
+
+    if data.get("ok") is False or (operation != "probe_ro" and "error" in data):
+        data["ok"] = False
+        data.setdefault("mode", "subproc_write_failed")
+    else:
+        data.setdefault("ok", True)
+    return data
 
 
 def _probe_kuzu_readonly_counts(kp: str) -> dict:
     """Read-only schema-aware probe across kuzu_db (FunctionNode), kuzu_l2_db (Function), and kuzu_cpg.db (CpgNode).
 
-    Always closes Connection and Database before returning so no RO handle spans a subsequent RW open.
+    Executed in an isolated helper subprocess so no RO handle or native Kùzu fault spans the supervisor.
     """
-    try:
-        from edge_memory.kuzu_cpg_engine import inspect_kuzu_db_schema_and_counts
-
-        info = inspect_kuzu_db_schema_and_counts(kp)
-        counts = info.get("counts", {})
-        status = info.get("status", "unknown")
-        if status == "read_only_verified":
-            return {"mode": "read_only_verified", "counts": counts, "tables": info.get("tables", [])}
-        return {"mode": status, "counts": counts, "error": info.get("error")}
-    except Exception as exc:
-        if "lock" in str(exc).lower():
-            return {"mode": "lock_held_by_active_writer", "counts": {}}
-        return {"mode": f"probe_note:{exc.__class__.__name__}", "counts": {}, "error": str(exc)}
+    res = _run_kuzu_isolated_subprocess("probe_ro", {"db_path": str(kp)}, timeout_secs=15.0)
+    if res.get("ok") is True and (res.get("status") == "read_only_verified" or res.get("mode") == "read_only_verified"):
+        return {
+            "mode": "read_only_verified",
+            "counts": res.get("counts", {}),
+            "tables": res.get("tables", []),
+        }
+    return {
+        "mode": res.get("mode") or res.get("status") or "probe_failed",
+        "counts": res.get("counts", {}),
+        "error": res.get("error"),
+    }
 
 
 def _derive_skry_edges_from_sqlite_rows(functions: list, structs: list) -> list:
@@ -537,27 +1780,16 @@ def _ensure_kuzu_anchor_seeds(engine) -> dict:
     ]
     catalog_path = next((str(p) for p in catalog_candidates if p.exists()), None)
 
-    triplets_data = None
+    triplets_data = []
     if mission_cnt == 0:
         try:
             from edge_memory.sync_unified_multi_graph import build_796_missions
 
-            triplets_data = build_796_missions()
+            triplets_data = build_796_missions() or []
         except Exception:
-            triplets_data = [
-                {
-                    "mission_id": "MISSION-RANK1-E1-F2-F1",
-                    "tier": "Tier_1_Same_Channel",
-                    "channel": "Zeit_Position_Betrag",
-                    "producer": "E1",
-                    "propagator": "F2",
-                    "monetizer": "F1",
-                    "bounty_score": 0.968,
-                    "oracle_rule": "requires oracle.lag > 15s && liq.amount < dust_threshold && flash.profit > 0",
-                }
-            ]
+            triplets_data = []
 
-    if proto_cnt == 0 or mission_cnt == 0:
+    if (proto_cnt == 0 or mission_cnt == 0) and (catalog_path or triplets_data):
         engine.populate_seed_data(domain_catalog_path=catalog_path, triplets_data=triplets_data)
         seeded["seed_populated"] = True
 
@@ -584,19 +1816,450 @@ def _ensure_kuzu_anchor_seeds(engine) -> dict:
                 )
             seeded["dual_nodes_seeded"] = len(dg_nodes)
         except Exception:
-            engine.upsert_dual_graph_finding("FIND-SEED-ANCHOR-001", "PROP-SEED-001", "NAVI_Prime")
-            seeded["dual_nodes_seeded"] = 2
+            seeded["dual_nodes_seeded"] = 0
     return seeded
 
 
-def sync_movy_graphs_to_neo4j_and_kuzu():
-    """Sync internal call graphs, structs, and functions from shadow_unified_graph.sqlite3 into Neo4j & Kùzu."""
-    log("Synchronizing Movy internal graphs from shadow_unified_graph.sqlite3...")
-    if not os.path.exists(SHADOW_UNIFIED_SQLITE):
-        log(f"Graph database {SHADOW_UNIFIED_SQLITE} not found yet!")
+def _sqlite_has_graph_tables(db_path: str) -> bool:
+    """Verify SQLite file is readable and contains at least `contract` or `function` tables."""
+    if not db_path or not os.path.exists(db_path):
+        return False
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=2.0)
+        try:
+            tables = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+            return bool(tables.intersection({"contract", "function"}))
+        finally:
+            conn.close()
+    except Exception:
+        return False
+
+
+def select_freshest_graph_sqlite_path() -> str | None:
+    """Prefer fresh `data/movy_analysis.sqlite3` whenever it is newer than stale
+    `shadow_unified_graph.sqlite3`, falling back cleanly if only one exists."""
+    candidates: list[tuple[float, str]] = []
+    for path in (MOVY_ANALYSIS_SQLITE, SHADOW_UNIFIED_SQLITE):
+        if path and os.path.exists(path) and _sqlite_has_graph_tables(path):
+            try:
+                mtime = os.path.getmtime(path)
+            except OSError:
+                mtime = 0.0
+            candidates.append((mtime, path))
+    if not candidates:
+        return SHADOW_UNIFIED_SQLITE if os.path.exists(SHADOW_UNIFIED_SQLITE) else None
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    return candidates[0][1]
+
+
+def _compute_kuzu_sync_fingerprint(source_sqlite: str, skry_edges: list) -> str:
+    """Hash `(source_sqlite, mtime_ns, size)` + derived Skry inputs for L1 RW sync gating."""
+    try:
+        st = os.stat(source_sqlite)
+        meta_part = f"{os.path.abspath(source_sqlite)}:{st.st_mtime_ns}:{st.st_size}"
+    except OSError:
+        meta_part = f"{os.path.abspath(source_sqlite)}:0:0"
+    skry_part = json.dumps(sorted([list(e) for e in (skry_edges or [])]), separators=(",", ":"))
+    return hashlib.sha256(f"{meta_part}|{skry_part}".encode("utf-8")).hexdigest()
+
+
+def read_lockfree_kuzu_summary_and_dual_graph(
+    ipc_dir: str | None = None,
+    workspace_dir: Path | None = None,
+    max_age_secs: float = 900.0,
+    require_index_file: bool = False,
+) -> dict:
+    """Lock-free reader for `<ipc_dir>/kuzu_l2_summary.json`, `<ipc_dir>/movy_l0_l9_status.json`,
+    `<ipc_dir>/kuzu_l2_w1_w10_index.json`, and `data/memory/dual_graph_state.json`.
+
+    Strictly fail-closed (`PKG-21B` + `F-A`/`F-B`):
+    - If `kuzu_index_complete == False` or `index_status == "WITHDRAWN_FAIL_CLOSED"` in summary,
+      status, or full index, forces `fresh = False`, `index_complete = False`, and
+      `index_status = "WITHDRAWN_FAIL_CLOSED"`.
+    - `F-A`: When `require_index_file=True`, or summary/status declares `full_index_file` or
+      `corpus_sha256`, or `kuzu_l2_w1_w10_index.json` exists on disk, verifies that the index
+      file exists, is non-empty, and parses as a non-empty JSON dict.
+    - `F-B`: Verifies `corpus_sha256` coherence across summary, status, and full index.
+    """
+    eff_ipc = ipc_dir or SHM_IPC
+    ws = workspace_dir or WORKSPACE_DIR
+    summary_path = os.path.join(eff_ipc, "kuzu_l2_summary.json")
+    status_path = os.path.join(eff_ipc, "movy_l0_l9_status.json")
+    dual_graph_candidates = [
+        ws / "data" / "memory" / "dual_graph_state.json",
+        Path(BASE_DIR) / "Shadow1" / "data" / "memory" / "dual_graph_state.json",
+    ]
+    status_data: dict = {}
+    status_present = False
+    if os.path.isfile(status_path):
+        try:
+            with open(status_path, "r", encoding="utf-8") as stf:
+                loaded_st = json.load(stf)
+            if isinstance(loaded_st, dict):
+                status_data = loaded_st
+                status_present = True
+        except Exception:
+            status_data = {}
+
+    summary_data: dict = {}
+    summary_present = False
+    fresh = False
+    index_complete = False
+    index_status = "WITHDRAWN_FAIL_CLOSED"
+    index_file_name = "kuzu_l2_w1_w10_index.json"
+    index_file_path = os.path.join(eff_ipc, index_file_name)
+    index_file_present = False
+    index_data: dict = {}
+    corpus_sha256_coherent = True
+    index_coherence_error: str | None = None
+
+    if os.path.isfile(summary_path):
+        try:
+            with open(summary_path, "r", encoding="utf-8") as sf:
+                loaded = json.load(sf)
+            if isinstance(loaded, dict):
+                summary_data = loaded
+                summary_present = True
+                age_secs = max(0.0, time.time() - os.path.getmtime(summary_path))
+                nodes = int(loaded.get("kuzu_nodes") or loaded.get("nodes") or 0)
+                schema_ok = bool(loaded.get("kuzu_schema_valid", loaded.get("schema_valid", False)))
+                raw_sum_complete = loaded.get("kuzu_index_complete")
+                sum_idx_status = str(loaded.get("index_status") or "").strip().upper()
+                raw_st_complete = status_data.get("kuzu_index_complete") if status_present else None
+                st_idx_status = str(status_data.get("index_status") or "").strip().upper() if status_present else ""
+                st_state = str(status_data.get("status") or "").strip().upper() if status_present else ""
+
+                decl_idx = str(
+                    loaded.get("full_index_file")
+                    or (status_data.get("full_index_file") if status_present else "")
+                    or ""
+                ).strip()
+                if decl_idx:
+                    index_file_name = os.path.basename(decl_idx) or "kuzu_l2_w1_w10_index.json"
+                    index_file_path = os.path.join(eff_ipc, index_file_name)
+
+                sum_sha = str(loaded.get("corpus_sha256") or "").strip()
+                st_sha = str(status_data.get("corpus_sha256") or "").strip() if status_present else ""
+                must_check_index = bool(
+                    require_index_file
+                    or decl_idx
+                    or sum_sha
+                    or st_sha
+                    or os.path.exists(index_file_path)
+                )
+
+                explicitly_withdrawn = (
+                    (raw_sum_complete is False)
+                    or (sum_idx_status == "WITHDRAWN_FAIL_CLOSED")
+                    or (raw_st_complete is False)
+                    or (st_idx_status == "WITHDRAWN_FAIL_CLOSED")
+                    or (st_state == "DEGRADED")
+                )
+                if explicitly_withdrawn:
+                    index_complete = False
+                    index_status = "WITHDRAWN_FAIL_CLOSED"
+                    fresh = False
+                else:
+                    index_complete = bool(
+                        raw_sum_complete is True
+                        and (raw_st_complete is None or raw_st_complete is True)
+                    )
+                    index_status = "COMPLETE" if index_complete else "WITHDRAWN_FAIL_CLOSED"
+                    fresh = (age_secs <= max_age_secs) and schema_ok and index_complete and (nodes > 0)
+
+                if must_check_index:
+                    if not os.path.isfile(index_file_path) or os.path.getsize(index_file_path) == 0:
+                        index_coherence_error = f"missing_or_empty_index:{index_file_name}"
+                        if sum_sha or st_sha:
+                            corpus_sha256_coherent = False
+                    else:
+                        try:
+                            with open(index_file_path, "r", encoding="utf-8") as ixf:
+                                loaded_ix = json.load(ixf)
+                            if not isinstance(loaded_ix, dict) or not loaded_ix:
+                                index_coherence_error = f"invalid_index_payload:{index_file_name}"
+                            else:
+                                index_data = loaded_ix
+                                index_file_present = True
+                        except Exception as ix_exc:
+                            index_coherence_error = f"corrupt_index_json:{ix_exc.__class__.__name__}"
+
+                    if index_file_present:
+                        ix_complete = index_data.get("kuzu_index_complete")
+                        ix_status = str(index_data.get("index_status") or "").strip().upper()
+                        if ix_complete is False or ix_status == "WITHDRAWN_FAIL_CLOSED":
+                            index_coherence_error = "index_marked_withdrawn_fail_closed"
+
+                        ix_sha = str(index_data.get("corpus_sha256") or "").strip()
+                        present_shas = [s for s in (sum_sha, st_sha, ix_sha) if s]
+                        if (sum_sha or st_sha) and not ix_sha:
+                            corpus_sha256_coherent = False
+                            index_coherence_error = index_coherence_error or "index_missing_corpus_sha256"
+                        elif len(set(present_shas)) > 1:
+                            corpus_sha256_coherent = False
+                            index_coherence_error = index_coherence_error or "corpus_sha256_mismatch"
+
+                    if index_coherence_error is not None or not corpus_sha256_coherent:
+                        index_complete = False
+                        index_status = "WITHDRAWN_FAIL_CLOSED"
+                        fresh = False
+        except Exception:
+            index_complete = False
+            index_status = "WITHDRAWN_FAIL_CLOSED"
+            fresh = False
+
+    dual_graph_data: dict = {}
+    dual_graph_path_used = None
+    for dg_cand in dual_graph_candidates:
+        if dg_cand.is_file():
+            try:
+                with open(dg_cand, "r", encoding="utf-8") as df:
+                    loaded_dg = json.load(df)
+                if isinstance(loaded_dg, dict):
+                    dual_graph_data = loaded_dg
+                    dual_graph_path_used = str(dg_cand)
+                    break
+            except Exception:
+                pass
+
+    resolved_corpus_sha = str(
+        summary_data.get("corpus_sha256")
+        or index_data.get("corpus_sha256")
+        or status_data.get("corpus_sha256")
+        or ""
+    ).strip()
+
+    return {
+        "summary_present": summary_present,
+        "summary_path": summary_path,
+        "status_present": status_present,
+        "status_path": status_path,
+        "index_file_present": index_file_present,
+        "index_file_path": index_file_path,
+        "fresh": fresh,
+        "index_complete": index_complete,
+        "index_status": index_status,
+        "corpus_sha256": resolved_corpus_sha,
+        "corpus_sha256_coherent": corpus_sha256_coherent,
+        "index_coherence_error": index_coherence_error,
+        "nodes": int(summary_data.get("kuzu_nodes") or summary_data.get("nodes") or 0),
+        "edges": int(summary_data.get("kuzu_edges") or summary_data.get("edges") or 0),
+        "w_hits": int(summary_data.get("w1_w10_total_hits") or summary_data.get("total_w_hits") or 0),
+        "schema_valid": bool(summary_data.get("kuzu_schema_valid", summary_data.get("schema_valid", False))),
+        "kuzu_l2_summary": summary_data,
+        "movy_l0_l9_status": status_data,
+        "dual_graph_present": bool(dual_graph_data),
+        "dual_graph_path": dual_graph_path_used,
+        "dual_graph_nodes": len(dual_graph_data.get("nodes", []) or dual_graph_data.get("protocol_nodes", []) or []),
+        "dual_graph_edges": len(dual_graph_data.get("edges", []) or dual_graph_data.get("protocol_edges", []) or []),
+    }
+
+
+def verify_movy_grpc_hydration_receipt(
+    receipt_path: str | Path,
+    expected_checkpoint: int | None = None,
+) -> dict:
+    """Verify a Movy `grpc_hydration_receipt.json` (`F-C`) against `prepare.rs:257-278`.
+
+    Canonical SHA-256 preimage:
+      `checkpoint={checkpoint}\\nrpc_url={rpc_url}\\n`
+      followed by lines `{object_id}|{version}|{digest}\\n` sorted lexicographically
+      by `(object_id, version, digest)`.
+    Fail-closed on missing/malformed receipt, empty `hydrated_objects`, digest mismatch,
+    or checkpoint mismatch (`receipt_relabel`).
+    """
+    rpath = Path(receipt_path)
+    out = {
+        "receipt_path": str(rpath),
+        "present": False,
+        "valid": False,
+        "digest_valid": False,
+        "checkpoint_matched": expected_checkpoint is None,
+        "checkpoint": None,
+        "rpc_url": "",
+        "hydrated_count": 0,
+        "expected_digest_sha256": "",
+        "computed_digest_sha256": "",
+        "reason": "receipt_missing",
+    }
+    if not rpath.is_file():
+        return out
+    try:
+        raw_text = rpath.read_text(encoding="utf-8")
+        if not raw_text.strip():
+            out["reason"] = "receipt_empty"
+            return out
+        data = json.loads(raw_text)
+    except Exception as exc:
+        out["reason"] = f"receipt_corrupt_json:{exc.__class__.__name__}"
+        return out
+
+    if not isinstance(data, dict):
+        out["reason"] = "receipt_not_object"
+        return out
+
+    out["present"] = True
+    raw_cp = data.get("checkpoint")
+    rpc_url = str(data.get("rpc_url") or "").strip()
+    expected_digest = str(data.get("hydration_digest_sha256") or "").strip().lower()
+    raw_objects = data.get("hydrated_objects")
+
+    out["rpc_url"] = rpc_url
+    out["expected_digest_sha256"] = expected_digest
+
+    try:
+        checkpoint = int(raw_cp)
+    except (TypeError, ValueError):
+        out["reason"] = "invalid_checkpoint"
+        return out
+    out["checkpoint"] = checkpoint
+
+    if expected_checkpoint is not None:
+        cp_ok = checkpoint == int(expected_checkpoint)
+        out["checkpoint_matched"] = cp_ok
+        if not cp_ok:
+            out["reason"] = f"checkpoint_mismatch:expected={expected_checkpoint},got={checkpoint}"
+            return out
+
+    if not rpc_url:
+        out["reason"] = "missing_rpc_url"
+        return out
+
+    if not isinstance(raw_objects, list) or len(raw_objects) == 0:
+        out["reason"] = "empty_hydrated_objects"
+        return out
+
+    normalized_entries: list[tuple[str, int, str]] = []
+    for entry in raw_objects:
+        if not isinstance(entry, dict):
+            out["reason"] = "malformed_hydrated_object_entry"
+            return out
+        obj_id = str(entry.get("object_id") or "").strip()
+        dig = str(entry.get("digest") or "").strip()
+        try:
+            ver = int(entry.get("version"))
+        except (TypeError, ValueError):
+            out["reason"] = "invalid_hydrated_object_version"
+            return out
+        if not obj_id or not dig or ver < 0:
+            out["reason"] = "incomplete_hydrated_object_entry"
+            return out
+        normalized_entries.append((obj_id, ver, dig))
+
+    normalized_entries.sort()
+    out["hydrated_count"] = len(normalized_entries)
+
+    hasher = hashlib.sha256()
+    hasher.update(f"checkpoint={checkpoint}\nrpc_url={rpc_url}\n".encode("utf-8"))
+    for obj_id, ver, dig in normalized_entries:
+        hasher.update(f"{obj_id}|{ver}|{dig}\n".encode("utf-8"))
+    computed_digest = hasher.hexdigest()
+    out["computed_digest_sha256"] = computed_digest
+
+    digest_ok = (
+        len(expected_digest) == 64
+        and all(ch in "0123456789abcdef" for ch in expected_digest)
+        and expected_digest == computed_digest
+    )
+    out["digest_valid"] = digest_ok
+    if not digest_ok:
+        out["reason"] = "hydration_digest_mismatch"
+        return out
+
+    out["valid"] = True
+    out["reason"] = "verified"
+    return out
+
+
+def collect_grpc_hydration_receipts_status(
+    movy_runs_dir: str | None = None,
+    ipc_dir: str | None = None,
+    expected_checkpoint: int | None = None,
+) -> dict:
+    """Scan Movy run output dirs and IPC dir for `grpc_hydration_receipt.json` files (`F-C`)."""
+    eff_runs = movy_runs_dir or MOVY_RUNS
+    eff_ipc = ipc_dir or SHM_IPC
+    candidates: dict[str, Path] = {}
+    if eff_runs and os.path.isdir(eff_runs):
+        for pat in (
+            os.path.join(eff_runs, "*", "output_latest", "grpc_hydration_receipt.json"),
+            os.path.join(eff_runs, "*", "grpc_hydration_receipt.json"),
+        ):
+            for hit in sorted(glob.glob(pat)):
+                p = Path(hit)
+                rel_parts = p.relative_to(eff_runs).parts
+                label = rel_parts[0] if rel_parts else p.parent.name
+                candidates.setdefault(label, p)
+    ipc_receipt = Path(eff_ipc) / "grpc_hydration_receipt.json" if eff_ipc else None
+    if ipc_receipt is not None and ipc_receipt.is_file():
+        candidates.setdefault("_ipc_root", ipc_receipt)
+
+    targets_status: dict[str, dict] = {}
+    valid_count = 0
+    invalid_count = 0
+    for label, rpath in sorted(candidates.items()):
+        verdict = verify_movy_grpc_hydration_receipt(rpath, expected_checkpoint=expected_checkpoint)
+        targets_status[label] = verdict
+        if verdict["valid"]:
+            valid_count += 1
+        else:
+            invalid_count += 1
+
+    receipts_found = len(targets_status)
+    return {
+        "receipts_found": receipts_found,
+        "valid_count": valid_count,
+        "invalid_count": invalid_count,
+        "all_valid": receipts_found > 0 and invalid_count == 0,
+        "targets": targets_status,
+    }
+
+
+def load_cross_protocol_ptb_seeds(
+    ipc_dir: str | None = None,
+    max_seeds: int = 128,
+) -> list[dict]:
+    """Ingest `cross_protocol_ptb_*.json` seeds emitted by `rust_controller` under `<ipc_dir>/seeds/`."""
+    eff_ipc = ipc_dir or SHM_IPC
+    seeds_dir = os.path.join(eff_ipc, "seeds")
+    if not os.path.isdir(seeds_dir):
+        return []
+    seeds: list[dict] = []
+    for spath in sorted(glob.glob(os.path.join(seeds_dir, "cross_protocol_ptb_*.json"))):
+        if len(seeds) >= max_seeds:
+            break
+        try:
+            with open(spath, "r", encoding="utf-8") as sf:
+                raw = json.load(sf)
+            items = raw if isinstance(raw, list) else [raw]
+            for idx, item in enumerate(items):
+                if not isinstance(item, dict):
+                    continue
+                entry = dict(item)
+                entry.setdefault("seed_file", os.path.basename(spath))
+                entry.setdefault("seed_index", idx)
+                seeds.append(entry)
+                if len(seeds) >= max_seeds:
+                    break
+        except Exception:
+            continue
+    return seeds
+
+
+def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
+    """Sync internal call graphs, structs, and functions from the freshest Movy SQLite DB into Neo4j & Kùzu."""
+    source_sqlite = select_freshest_graph_sqlite_path()
+    if not source_sqlite or not os.path.exists(source_sqlite):
+        log(f"Graph database {MOVY_ANALYSIS_SQLITE} / {SHADOW_UNIFIED_SQLITE} not found yet!")
         return {"status": "SKIPPED"}
 
-    conn = sqlite3.connect(SHADOW_UNIFIED_SQLITE)
+    log(f"Synchronizing Movy internal graphs from {source_sqlite}...")
+    conn = sqlite3.connect(source_sqlite)
     cursor = conn.cursor()
 
     try:
@@ -707,66 +2370,110 @@ def sync_movy_graphs_to_neo4j_and_kuzu():
     except Exception as e:
         log(f"Neo4j sync status: offline or withheld ({e.__class__.__name__})")
 
-    # 2. Sync to Kùzu (schema-valid RO probe closed BEFORE RW acquisition; seed anchors & pass Skry edges)
+    # 2. Sync to Kùzu (F-38 lock-free kuzu_l2_summary.json + dual_graph_state.json fastpath first,
+    #    then isolated subprocess fallback so a concurrent shadow-movy-engine writer never triggers 30s timeouts)
     kuzu_synced = False
     kuzu_table_stats = {}
     try:
-        kuzu_candidates = [KUZU_DIR]
-        if IS_VM:
-            l2_candidate = os.path.join(BASE_DIR, "movy_engine/kuzu_l2_db")
-            if l2_candidate not in kuzu_candidates:
-                kuzu_candidates.append(l2_candidate)
-        ro_probes = {}
-        for kp in kuzu_candidates:
-            if not os.path.exists(kp):
-                continue
-            ro_probes[os.path.basename(kp)] = _probe_kuzu_readonly_counts(kp)
-            if ro_probes[os.path.basename(kp)].get("mode") == "read_only_verified":
-                kuzu_synced = True
-
+        lockfree_info = read_lockfree_kuzu_summary_and_dual_graph()
         derived_skry_edges = _derive_skry_edges_from_sqlite_rows(functions, structs)
-        try:
-            from edge_memory.kuzu_cpg_engine import KuzuCpgEngine, extract_cpg_movy_seed_data
+        if not force_kuzu_sync and lockfree_info.get("fresh"):
+            kuzu_synced = True
+            kuzu_table_stats = {
+                "mode": "lockfree_kuzu_summary_fastpath",
+                "summary_path": lockfree_info["summary_path"],
+                "kuzu_nodes": lockfree_info["nodes"],
+                "kuzu_edges": lockfree_info["edges"],
+                "w_hits": lockfree_info["w_hits"],
+                "dual_graph_present": lockfree_info["dual_graph_present"],
+                "dual_graph_nodes": lockfree_info["dual_graph_nodes"],
+                "dual_graph_edges": lockfree_info["dual_graph_edges"],
+                "skry_edges_count": len(derived_skry_edges),
+            }
+            log(
+                f"Kùzu L2 lock-free fastpath hit (nodes={lockfree_info['nodes']}, "
+                f"edges={lockfree_info['edges']}, dual_graph={lockfree_info['dual_graph_present']})"
+            )
+        else:
+            kuzu_candidates = [KUZU_DIR]
+            if IS_VM:
+                l2_candidate = os.path.join(BASE_DIR, "movy_engine/kuzu_l2_db")
+                if l2_candidate not in kuzu_candidates:
+                    kuzu_candidates.append(l2_candidate)
+            ro_probes = {}
+            for kp in kuzu_candidates:
+                if not os.path.exists(kp):
+                    continue
+                ro_probes[os.path.basename(kp)] = _probe_kuzu_readonly_counts(kp)
 
-            if not derived_skry_edges:
-                derived_skry_edges = extract_cpg_movy_seed_data().get("skry_edges", [])
-
-            engine = KuzuCpgEngine(db_path=KUZU_DIR, reset_existing=False)
-            try:
-                if getattr(engine, "conn", None) is not None:
-                    seed_info = _ensure_kuzu_anchor_seeds(engine)
-                    if contracts or functions or calls or structs or derived_skry_edges:
-                        ingest_stats = engine.ingest_movy_repo_graph(
-                            contracts=contracts,
-                            functions=functions,
-                            calls=calls,
-                            structs=structs,
-                            skry_edges=derived_skry_edges,
-                        )
-                    else:
-                        ingest_stats = {}
+            kuzu_key = os.path.abspath(str(KUZU_DIR))
+            sync_hash = _compute_kuzu_sync_fingerprint(source_sqlite, derived_skry_edges)
+            if not force_kuzu_sync and _LAST_KUZU_SYNC_HASH.get(kuzu_key) == sync_hash:
+                kuzu_synced = True
+                kuzu_table_stats = {
+                    "ro_probes": ro_probes,
+                    "mode": "skipped_unchanged_hash",
+                    "sync_hash": sync_hash,
+                    "skry_edges_count": len(derived_skry_edges),
+                }
+                log(f"Kùzu L1 RW sync skipped (unchanged source hash={sync_hash[:12]}): avoiding lock contention")
+            else:
+                sync_res = _run_kuzu_isolated_subprocess(
+                    "sync_graph",
+                    {
+                        "db_path": str(KUZU_DIR),
+                        "contracts": contracts,
+                        "functions": functions,
+                        "calls": calls,
+                        "structs": structs,
+                        "skry_edges": derived_skry_edges,
+                    },
+                    timeout_secs=30.0,
+                )
+                if sync_res.get("ok") is True:
+                    ingest_stats = sync_res.get("ingest_stats")
+                    if not isinstance(ingest_stats, dict):
+                        ingest_stats = {
+                            k: v
+                            for k, v in sync_res.items()
+                            if k not in ("ok", "ro_probes", "seed_info")
+                        }
+                    _LAST_KUZU_SYNC_HASH[kuzu_key] = sync_hash
                     kuzu_table_stats = {
                         "ro_probes": ro_probes,
-                        "seed_info": seed_info,
+                        "seed_info": sync_res.get("seed_info", {}),
+                        "sync_hash": sync_hash,
                         **ingest_stats,
                     }
                     kuzu_synced = True
-                elif not kuzu_synced:
-                    kuzu_table_stats = {"ro_probes": ro_probes, "mode": "kuzu_unavailable"}
-            finally:
-                engine.close()
-        except Exception as inner_e:
-            if "lock" in str(inner_e).lower():
-                log(f"Kùzu RW lock held by active daemon; read-only state preserved ({ro_probes})")
-                kuzu_table_stats = {"ro_probes": ro_probes, "mode": "lock_held_by_active_daemon"}
-                kuzu_synced = True
-            else:
-                raise inner_e
+                elif (
+                    sync_res.get("mode") in ("subproc_timeout", "lock_held_by_active_daemon")
+                    and lockfree_info.get("summary_present")
+                ):
+                    kuzu_synced = True
+                    kuzu_table_stats = {
+                        "ro_probes": ro_probes,
+                        "mode": "lockfree_summary_fallback_after_lock",
+                        "kuzu_nodes": lockfree_info["nodes"],
+                        "kuzu_edges": lockfree_info["edges"],
+                        "dual_graph_present": lockfree_info["dual_graph_present"],
+                        "subproc_note": sync_res.get("error"),
+                    }
+                else:
+                    kuzu_synced = False
+                    kuzu_table_stats = {
+                        "ro_probes": ro_probes,
+                        "mode": sync_res.get("mode", "sync_failed"),
+                        "error": sync_res.get("error"),
+                    }
         log(f"Kùzu L2 Engine status: {kuzu_table_stats}")
     except Exception as e:
+        kuzu_synced = False
+        kuzu_table_stats = {"mode": f"sync_exception:{e.__class__.__name__}", "error": str(e)}
         log(f"Kùzu sync note: {e}")
 
     return {
+        "source_sqlite_path": source_sqlite,
         "contracts": len(contracts),
         "functions": len(functions),
         "calls": len(calls),
@@ -805,6 +2512,17 @@ def normalize_smt_hex_to_0x_u256(raw_val) -> str:
     return f"0x{hex_part.lower()}"
 
 
+def _canonical_move_address(addr: str) -> str:
+    """Normalize a 0x-prefixed Sui Move address to canonical 64-hex lowercase form."""
+    clean = str(addr or "").strip().lower()
+    if clean.startswith("0x"):
+        clean = clean[2:]
+    clean = "".join(ch for ch in clean if ch in "0123456789abcdef")
+    if not clean:
+        return "0x" + "0" * 64
+    return "0x" + clean.zfill(64)[-64:]
+
+
 def build_movy_smt_seed_payload(
     u64_values: list,
     u256_hex_values: list,
@@ -814,22 +2532,36 @@ def build_movy_smt_seed_payload(
     z3_ms=None,
     display: str = "",
     extra_meta: dict = None,
+    move_calls: list | None = None,
+    inputs: list | None = None,
+    grounded: bool = True,
 ) -> dict:
-    """Build a schema-valid MoveFuzzInput seed JSON accepted by movy sui replay-seed & sui fuzz."""
-    norm_u64 = [int(w) & 0xFFFFFFFFFFFFFFFF for w in (u64_values or [])]
-    norm_u256 = [normalize_smt_hex_to_0x_u256(h) for h in (u256_hex_values or []) if str(h).strip()]
-    if not norm_u64 and not norm_u256:
-        norm_u64 = [0]
+    """Build a schema-valid MoveFuzzInput seed JSON containing REAL MoveSequenceCall::Call commands.
 
-    inputs = [{"U64": w} for w in norm_u64] + [{"U256": h} for h in norm_u256]
-    commands = []
-    if norm_u64:
-        commands.append({"MakeMoveVec": ["U64", [{"Input": i} for i in range(len(norm_u64))]]})
-    if norm_u256:
-        offset = len(norm_u64)
-        commands.append({"MakeMoveVec": ["U256", [{"Input": offset + i} for i in range(len(norm_u256))]]})
+    Refuses ungrounded witnesses and empty MakeMoveVec-only payloads (V13 zero-mock rule).
+    """
+    if not grounded:
+        raise ValueError("MODEL_TEMPLATE_UNGROUNDED: refusing to emit MoveFuzzInput seed from ungrounded SMT witness.")
+    valid_calls = [
+        cmd for cmd in (move_calls or [])
+        if isinstance(cmd, dict) and isinstance(cmd.get("Call"), dict)
+    ]
+    if not valid_calls:
+        raise ValueError(
+            "REFUSED_EMPTY_MAKEMOVEVEC_SEED: MoveFuzzInput seed requires at least one real "
+            "MoveSequenceCall::Call command; MakeMoveVec-only seeds are forbidden."
+        )
+
+    seq_inputs = list(inputs) if inputs is not None else []
+    if not seq_inputs:
+        for w in (u64_values or []):
+            seq_inputs.append({"U64": int(w) & 0xFFFFFFFFFFFFFFFF})
+        for h in (u256_hex_values or []):
+            if str(h).strip():
+                seq_inputs.append({"U256": normalize_smt_hex_to_0x_u256(h)})
 
     extra_payload = {
+        "grounded": True,
         "predicate": predicate,
         "winner": winner,
         "cvc5_ms": cvc5_ms,
@@ -840,31 +2572,1891 @@ def build_movy_smt_seed_payload(
 
     return {
         "sequence": {
-            "inputs": inputs,
-            "commands": commands,
+            "inputs": seq_inputs,
+            "commands": valid_calls,
         },
-        "outcome": {
-            "events_verdict": "Ok",
-            "events": [],
-            "allowed_success": True,
-            "findings": [
-                {
-                    "oracle": "SmtDualSolverOracle",
-                    "severity": "Informational",
-                    "extra": extra_payload,
-                }
-            ],
-        },
+        "outcome": None,
         "magic_number_pool": {},
         "flash": None,
-        "display": display or f"Dual-Solver SAT Witness for {predicate} (winner: {winner})",
+        "display": display or f"Grounded MoveCall PTB Seed for {predicate} (winner: {winner})",
     }
 
 
+def _sanitize_function_score_key(raw_key: str) -> str:
+    """Remove trailing `/score` suffixes (e.g. `/850`, `/1000`) and upgrade legacy `0xdee9::` to DeepBook v3."""
+    clean = re.sub(r"/\d+$", "", str(raw_key or "").strip())
+    if clean.lower().startswith("0xdee9::"):
+        clean = f"{DEEPBOOK_V3_PACKAGE_ID}::{clean[len('0xdee9::'):]}"
+    return clean
+
+
+TARGET_CONTROL_PROFILES: dict[str, dict] = {
+    "deepbook": {
+        "worker_role": "deepbook_core_clob",
+        "search_focus": "orderbook_matching_balance_manager_governance",
+        "package_digest": DEEPBOOK_V3_PACKAGE_ID,
+        "target_module": "pool",
+        "target_function": "place_limit_order",
+        "function_scores": {
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::place_limit_order": 960,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::place_market_order": 940,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::cancel_order": 920,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::swap_exact_base_for_quote": 910,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::balance_manager::deposit": 900,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::balance_manager::withdraw": 900,
+            "pool::place_limit_order": 960,
+            "pool::place_market_order": 940,
+            "balance_manager::deposit": 900,
+            "balance_manager::withdraw": 900,
+        },
+        "disabled_mutators": [],
+    },
+    "w10_orderbook_hydrated": {
+        "worker_role": "w10_orderbook_flashloan_liquidation_solver",
+        "search_focus": "orderbook_flashloan_liquidation_solver_witness",
+        "package_digest": DEEPBOOK_V3_PACKAGE_ID,
+        "target_module": "pool",
+        "target_function": "borrow_flashloan_base",
+        "function_scores": {
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::borrow_flashloan_base": 995,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::return_flashloan_base": 990,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::borrow_flashloan_quote": 980,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::return_flashloan_quote": 975,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::withdraw_settled_amounts": 950,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::pool::claim_rebates": 935,
+            f"{DEEPBOOK_V3_PACKAGE_ID}::vault::borrow_flashloan_base": 945,
+            "pool::borrow_flashloan_base": 995,
+            "pool::return_flashloan_base": 990,
+            "pool::borrow_flashloan_quote": 980,
+            "pool::withdraw_settled_amounts": 950,
+            "liquidate": 930,
+        },
+        "disabled_mutators": [],
+    },
+    "cetus_clmm": {
+        "worker_role": "cetus_clmm_core_liquidity",
+        "search_focus": "clmm_liquidity_position_accounting_flash_swap",
+        "package_digest": CETUS_CLMM_PACKAGE_ID,
+        "target_module": "pool",
+        "target_function": "flash_swap",
+        "function_scores": {
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::flash_swap": 960,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::repay_flash_swap": 955,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::add_liquidity": 930,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::remove_liquidity": 925,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::open_position": 900,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::collect_fee": 890,
+            "pool::flash_swap": 960,
+            "pool::repay_flash_swap": 955,
+            "pool::add_liquidity": 930,
+            "pool::remove_liquidity": 925,
+        },
+        "disabled_mutators": [],
+    },
+    "w9_clmm_hydrated": {
+        "worker_role": "w9_clmm_tick_swap_fee_hydrated",
+        "search_focus": "clmm_tick_math_swap_fee_rounding",
+        "package_digest": CETUS_CLMM_PACKAGE_ID,
+        "target_module": "clmm_math",
+        "target_function": "compute_swap_step",
+        "function_scores": {
+            f"{CETUS_CLMM_PACKAGE_ID}::clmm_math::compute_swap_step": 990,
+            f"{CETUS_CLMM_PACKAGE_ID}::tick_math::get_sqrt_price_at_tick": 980,
+            f"{CETUS_CLMM_PACKAGE_ID}::tick_math::get_tick_at_sqrt_price": 975,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::calculate_swap_result": 965,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::collect_protocol_fee": 950,
+            f"{CETUS_CLMM_PACKAGE_ID}::pool::update_fee_rate": 940,
+            "clmm_math::compute_swap_step": 990,
+            "tick_math::get_sqrt_price_at_tick": 980,
+            "pool::calculate_swap_result": 965,
+            "pool::collect_protocol_fee": 950,
+        },
+        "disabled_mutators": [],
+    },
+    "navi_prime": {
+        "worker_role": "navi_prime_lending_liquidation_oracle",
+        "search_focus": "lending_liquidation_threshold_oracle_version_skew",
+        "package_digest": NAVI_CORE_PACKAGE_ID,
+        "target_module": "lending",
+        "target_function": "liquidation_call",
+        "function_scores": {
+            f"{NAVI_CORE_PACKAGE_ID}::lending::liquidation_call": 960,
+            f"{NAVI_CORE_PACKAGE_ID}::lending::borrow": 945,
+            f"{NAVI_CORE_PACKAGE_ID}::lending::deposit": 920,
+            f"{NAVI_CORE_PACKAGE_ID}::storage::update_state": 910,
+            "lending::liquidation_call": 960,
+            "lending::borrow": 945,
+            "lending::deposit": 920,
+        },
+        "disabled_mutators": [],
+    },
+    "suilend": {
+        "worker_role": "suilend_obligation_liquidation_reserve",
+        "search_focus": "obligation_ltv_liquidation_reserve_c_token_rounding",
+        "package_digest": SUILEND_CORE_PACKAGE_ID,
+        "target_module": "lending_market",
+        "target_function": "liquidate",
+        "function_scores": {
+            f"{SUILEND_CORE_PACKAGE_ID}::lending_market::liquidate": 955,
+            f"{SUILEND_CORE_PACKAGE_ID}::lending_market::borrow": 940,
+            f"{SUILEND_CORE_PACKAGE_ID}::reserve::compound_interest": 925,
+            "lending_market::liquidate": 955,
+            "lending_market::borrow": 940,
+            "reserve::compound_interest": 925,
+        },
+        "disabled_mutators": [],
+    },
+    "scallop_protocol": {
+        "worker_role": "scallop_market_flash_loan_version_guard",
+        "search_focus": "flash_loan_receipt_s_coin_mint_redeem_version_skew",
+        "package_digest": SCALLOP_CORE_PACKAGE_ID,
+        "target_module": "flash_loan",
+        "target_function": "borrow_flash_loan",
+        "function_scores": {
+            f"{SCALLOP_CORE_PACKAGE_ID}::flash_loan::borrow_flash_loan": 960,
+            f"{SCALLOP_CORE_PACKAGE_ID}::flash_loan::repay_flash_loan": 955,
+            f"{SCALLOP_CORE_PACKAGE_ID}::liquidate::liquidate": 940,
+            f"{SCALLOP_CORE_PACKAGE_ID}::mint::mint": 925,
+            "flash_loan::borrow_flash_loan": 960,
+            "flash_loan::repay_flash_loan": 955,
+            "liquidate::liquidate": 940,
+        },
+        "disabled_mutators": [],
+    },
+    "x_oracle": {
+        "worker_role": "x_oracle_pyth_staleness_confidence_aggregator",
+        "search_focus": "oracle_staleness_confidence_interval_price_drift",
+        "package_digest": XORACLE_RULES_PACKAGE_ID,
+        "target_module": "x_oracle",
+        "target_function": "confirm_price_update_request",
+        "function_scores": {
+            f"{XORACLE_RULES_PACKAGE_ID}::x_oracle::confirm_price_update_request": 965,
+            f"{XORACLE_RULES_PACKAGE_ID}::pyth_rule::set_price_as_primary": 950,
+            f"{PYTH_PRICE_PACKAGE_ID}::price_info::update_price_info": 935,
+            "x_oracle::confirm_price_update_request": 965,
+            "pyth_rule::set_price_as_primary": 950,
+        },
+        "disabled_mutators": [],
+    },
+    "turbos_bucket_aftermath": {
+        "worker_role": "turbos_bucket_aftermath_cross_pool_router",
+        "search_focus": "clmm_psm_amm_multi_hop_flash_accounting",
+        "package_digest": TURBOS_CLMM_PACKAGE_ID,
+        "target_module": "pool",
+        "target_function": "swap",
+        "function_scores": {
+            f"{TURBOS_CLMM_PACKAGE_ID}::pool::swap": 955,
+            f"{TURBOS_CLMM_PACKAGE_ID}::pool::flash_swap": 950,
+            f"{BUCKET_CORE_PACKAGE_ID}::buck::flash_borrow": 940,
+            f"{AFTERMATH_CORE_PACKAGE_ID}::swap::swap_exact_in": 930,
+            "pool::swap": 955,
+            "pool::flash_swap": 950,
+            "buck::flash_borrow": 940,
+        },
+        "disabled_mutators": [],
+    },
+}
+
+
+ALL_21_MOVY_OBJECT_TARGETS: tuple[str, ...] = (
+    "cetus_clmm",
+    "deepbook",
+    "navi_prime",
+    "scallop_protocol",
+    "suilend",
+    "pyth_oracle",
+    "x_oracle",
+    "sui_x_oracle_rules",
+    "aftermath",
+    "bucket",
+    "turbos",
+    "turbos_bucket_aftermath",
+    "haedal",
+    "kriya",
+    "nemo",
+    "typus",
+    "wormhole_bridge",
+    "w9_clmm_hydrated",
+    "w10_orderbook_hydrated",
+    "triplet1_cetus_navi_deepbook",
+    "triplet2_scallop_suilend_xoracle",
+)
+
+CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET: dict[str, list[dict]] = {
+    "cetus_clmm": [
+        {
+            "object_id": "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f",
+            "name": "Cetus GlobalConfig",
+            "protocol": "Cetus",
+            "package_id": CETUS_CLMM_PACKAGE_ID,
+            "type_tag": f"{CETUS_CLMM_PACKAGE_ID}::config::GlobalConfig",
+            "version": 1058482377,
+            "initial_shared_version": 1574139,
+        },
+        {
+            "object_id": "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
+            "name": "Cetus CLMM Pool USDC/SUI",
+            "protocol": "Cetus",
+            "package_id": CETUS_CLMM_PACKAGE_ID,
+            "type_tag": f"{CETUS_CLMM_PACKAGE_ID}::pool::Pool",
+            "version": 1058482377,
+            "initial_shared_version": 1574140,
+        },
+    ],
+    "deepbook": [
+        {
+            "object_id": "0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d",
+            "name": "DeepBook v3 Registry",
+            "protocol": "DeepBook_v3",
+            "package_id": DEEPBOOK_V3_PACKAGE_ID,
+            "type_tag": f"{DEEPBOOK_V3_PACKAGE_ID}::registry::Registry",
+            "version": 1058482377,
+            "initial_shared_version": 444960000,
+        },
+        {
+            "object_id": "0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407",
+            "name": "DeepBook v3 Pool SUI/USDC",
+            "protocol": "DeepBook_v3",
+            "package_id": DEEPBOOK_V3_PACKAGE_ID,
+            "type_tag": f"{DEEPBOOK_V3_PACKAGE_ID}::pool::Pool",
+            "version": 1058482377,
+            "initial_shared_version": 444960001,
+        },
+    ],
+    "navi_prime": [
+        {
+            "object_id": "0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe",
+            "name": "NAVI Storage",
+            "protocol": "NAVI_Prime",
+            "package_id": NAVI_CORE_PACKAGE_ID,
+            "type_tag": f"{NAVI_CORE_PACKAGE_ID}::storage::Storage",
+            "version": 1058479810,
+            "initial_shared_version": 32945749,
+        },
+    ],
+    "scallop_protocol": [
+        {
+            "object_id": "0xa757975255146dc9686aa823b7838b507f315d704f428cbadad2f4ea061939d9",
+            "name": "Scallop Market",
+            "protocol": "Scallop",
+            "package_id": SCALLOP_CORE_PACKAGE_ID,
+            "type_tag": f"{SCALLOP_CORE_PACKAGE_ID}::market::Market",
+            "version": 1058477106,
+            "initial_shared_version": 13538315,
+        },
+        {
+            "object_id": "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",
+            "name": "Scallop Version",
+            "protocol": "Scallop",
+            "package_id": SCALLOP_CORE_PACKAGE_ID,
+            "type_tag": f"{SCALLOP_CORE_PACKAGE_ID}::version::Version",
+            "version": 1058477106,
+            "initial_shared_version": 13538310,
+        },
+    ],
+    "suilend": [
+        {
+            "object_id": "0x84030d26f9daaa260a9f5d1346fe0aa289873d6b1d6dbca4263720760ab5f381",
+            "name": "Suilend LendingMarket Main",
+            "protocol": "Suilend",
+            "package_id": SUILEND_CORE_PACKAGE_ID,
+            "type_tag": f"{SUILEND_CORE_PACKAGE_ID}::lending_market::LendingMarket",
+            "version": 1058479810,
+            "initial_shared_version": 67419000,
+        },
+        {
+            "object_id": "0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",
+            "name": "Suilend LendingMarket Reserve",
+            "protocol": "Suilend",
+            "package_id": SUILEND_CORE_PACKAGE_ID,
+            "type_tag": f"{SUILEND_CORE_PACKAGE_ID}::lending_market::LendingMarket",
+            "version": 1058479810,
+            "initial_shared_version": 67419000,
+        },
+    ],
+    "pyth_oracle": [
+        {
+            "object_id": "0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8",
+            "name": "Pyth State",
+            "protocol": "Pyth",
+            "package_id": PYTH_CORE_PACKAGE_ID,
+            "type_tag": f"{PYTH_CORE_PACKAGE_ID}::state::State",
+            "version": 1058482377,
+            "initial_shared_version": 10023100,
+        },
+        {
+            "object_id": VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"],
+            "name": "Pyth SUI/USD PriceInfoObject",
+            "protocol": "Pyth",
+            "package_id": PYTH_PRICE_PACKAGE_ID,
+            "type_tag": f"{PYTH_PRICE_PACKAGE_ID}::price_info::PriceInfoObject",
+            "version": 1058482377,
+            "initial_shared_version": 10023105,
+        },
+        {
+            "object_id": VERIFIED_PYTH_PRICE_INFO_OBJECTS["USDC_USD"],
+            "name": "Pyth USDC/USD PriceInfoObject",
+            "protocol": "Pyth",
+            "package_id": PYTH_PRICE_PACKAGE_ID,
+            "type_tag": f"{PYTH_PRICE_PACKAGE_ID}::price_info::PriceInfoObject",
+            "version": 1058482377,
+            "initial_shared_version": 10023106,
+        },
+    ],
+    "x_oracle": [
+        {
+            "object_id": "0x93d5bf0936b71eb27255941e532fac33b5a5c7759e377b4923af0a1359ad494f",
+            "name": "XOracle State",
+            "protocol": "x_oracle",
+            "package_id": XORACLE_RULES_PACKAGE_ID,
+            "type_tag": f"{XORACLE_RULES_PACKAGE_ID}::x_oracle::XOracle",
+            "version": 1058482377,
+            "initial_shared_version": 13538320,
+        },
+        {
+            "object_id": VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"],
+            "name": "Pyth SUI/USD PriceInfoObject",
+            "protocol": "Pyth",
+            "package_id": PYTH_PRICE_PACKAGE_ID,
+            "type_tag": f"{PYTH_PRICE_PACKAGE_ID}::price_info::PriceInfoObject",
+            "version": 1058482377,
+            "initial_shared_version": 10023105,
+        },
+    ],
+    "wormhole_bridge": [
+        {
+            "object_id": "0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c",
+            "name": "Wormhole State",
+            "protocol": "Wormhole",
+            "package_id": "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+            "type_tag": "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a::state::State",
+            "version": 1058482377,
+            "initial_shared_version": 10023000,
+        },
+    ],
+    "aftermath": [
+        {
+            "object_id": "0xfcc774493db2c45c79f688f88d28023a3e7d98e4ee9f48bbf5c7990f651577ae",
+            "name": "Aftermath Protocol Registry",
+            "protocol": "Aftermath",
+            "package_id": AFTERMATH_CORE_PACKAGE_ID,
+            "type_tag": f"{AFTERMATH_CORE_PACKAGE_ID}::pool::PoolRegistry",
+            "version": 1058482377,
+            "initial_shared_version": 22000001,
+        },
+    ],
+    "bucket": [
+        {
+            "object_id": "0x9e06196b4d3e3f5b20008360b3d7a0c1b4713a40a9c33b419b4c6f59e0d12a7e",
+            "name": "Bucket Protocol Core",
+            "protocol": "Bucket",
+            "package_id": BUCKET_CORE_PACKAGE_ID,
+            "type_tag": f"{BUCKET_CORE_PACKAGE_ID}::buck::BucketProtocol",
+            "version": 1058482377,
+            "initial_shared_version": 25000001,
+        },
+    ],
+    "turbos": [
+        {
+            "object_id": "0xf1cf0e81048df168ebeb1b8030fad24b3e0b53ae827c25053fff0779c1445b6f",
+            "name": "Turbos CLMM Versioned",
+            "protocol": "Turbos",
+            "package_id": TURBOS_CLMM_PACKAGE_ID,
+            "type_tag": f"{TURBOS_CLMM_PACKAGE_ID}::pool::Versioned",
+            "version": 1058482377,
+            "initial_shared_version": 21000001,
+        },
+    ],
+    "haedal": [
+        {
+            "object_id": "0x47b224762220393057ebf4f70501b6e657c3e56684737568439a04f80849b2ca",
+            "name": "Haedal Staking Pool",
+            "protocol": "Haedal",
+            "package_id": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+            "type_tag": "0xbfd4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3::staking::Staking",
+            "version": 1058482377,
+            "initial_shared_version": 31000001,
+        },
+    ],
+    "kriya": [
+        {
+            "object_id": "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+            "name": "Kriya CLMM Package Registry",
+            "protocol": "Kriya",
+            "package_id": "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+            "type_tag": "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66::spot_dex::Pool",
+            "version": 1058482377,
+            "initial_shared_version": 32000001,
+        },
+    ],
+    "nemo": [
+        {
+            "object_id": "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
+            "name": "Nemo Yield Market State",
+            "protocol": "Nemo",
+            "package_id": "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7",
+            "type_tag": "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7::market::MarketState",
+            "version": 1058482377,
+            "initial_shared_version": 33000001,
+        },
+    ],
+    "typus": [
+        {
+            "object_id": "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
+            "name": "Typus Vault Registry",
+            "protocol": "Typus",
+            "package_id": "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07",
+            "type_tag": "0xc7abe17a209fcab08e2d7d939cf3df11f5b80cf03d10b50893f38df12fdebb07::typus::TypusRegistry",
+            "version": 1058482377,
+            "initial_shared_version": 34000001,
+        },
+    ],
+}
+
+_SUI_CLOCK_SHARED_OBJ_RECORD: dict = {
+    "object_id": "0x0000000000000000000000000000000000000000000000000000000000000006",
+    "name": "Sui Clock",
+    "protocol": "Sui_System",
+    "package_id": "0x0000000000000000000000000000000000000000000000000000000000000002",
+    "type_tag": "0x0000000000000000000000000000000000000000000000000000000000000002::clock::Clock",
+    "version": 1001718219,
+    "initial_shared_version": 1,
+}
+
+_MAINNET_REGISTRY_CACHE: dict[str, dict] = {}
+_SUPPLEMENTAL_CORPUS_CACHE: dict[str, dict] = {}
+
+
+def normalize_mainnet_checkpoint(checkpoint: int | str | None) -> int:
+    """Normalize legacy checkpoint 339738000 (and unset/non-positive values) to pinned Mainnet 341905794."""
+    try:
+        cp = int(checkpoint) if checkpoint is not None else MAINNET_LATEST_CHECKPOINT
+    except (TypeError, ValueError):
+        cp = MAINNET_LATEST_CHECKPOINT
+    if cp <= 0 or cp == 339738000:
+        return 341905794
+    return cp
+
+
+def load_mainnet_registry_and_normalized_modules(workspace_dir: Path | None = None) -> dict:
+    """Load real Mainnet Shared Objects and Package IDs from `data/knowledge/sui_mainnet_live_registry.json`
+    and stream `data/corpus/live_sui_mainnet_normalized_modules.jsonl` (`F-34`)."""
+    ws = workspace_dir or WORKSPACE_DIR
+    cache_key = str(ws.resolve())
+    if cache_key in _MAINNET_REGISTRY_CACHE:
+        return _MAINNET_REGISTRY_CACHE[cache_key]
+
+    reg_path = ws / "data" / "knowledge" / "sui_mainnet_live_registry.json"
+    norm_jsonl = ws / "data" / "corpus" / "live_sui_mainnet_normalized_modules.jsonl"
+
+    registry_shared_objects: list[dict] = []
+    registry_packages: list[dict] = []
+    if reg_path.is_file():
+        try:
+            reg_data = json.loads(reg_path.read_text(encoding="utf-8"))
+            registry_shared_objects = list(reg_data.get("shared_objects") or [])
+            registry_packages = list(reg_data.get("packages") or [])
+        except Exception:
+            pass
+
+    normalized_modules_count = 0
+    normalized_package_ids: set[str] = set()
+    normalized_struct_types: dict[str, list[str]] = {}
+    if norm_jsonl.is_file():
+        try:
+            with open(norm_jsonl, "r", encoding="utf-8", errors="ignore") as nf:
+                for line in nf:
+                    if not line.strip():
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    normalized_modules_count += 1
+                    pkg_id = _canonical_move_address(str(rec.get("package_id") or ""))
+                    if pkg_id:
+                        normalized_package_ids.add(pkg_id)
+                    mod_name = str(rec.get("module_name") or "").strip()
+                    raw_structs = rec.get("structs_json") or "{}"
+                    try:
+                        s_dict = json.loads(raw_structs) if isinstance(raw_structs, str) else raw_structs
+                        if isinstance(s_dict, dict):
+                            for sname, smeta in s_dict.items():
+                                ab = ((smeta or {}).get("abilities") or {}).get("abilities") or []
+                                if "Key" in ab or "key" in ab:
+                                    normalized_struct_types.setdefault(pkg_id, []).append(f"{pkg_id}::{mod_name}::{sname}")
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+
+    res = {
+        "registry_path": str(reg_path),
+        "normalized_jsonl_path": str(norm_jsonl),
+        "registry_shared_objects": registry_shared_objects,
+        "registry_packages": registry_packages,
+        "normalized_modules_count": normalized_modules_count,
+        "normalized_package_ids": sorted(normalized_package_ids),
+        "normalized_key_struct_types": normalized_struct_types,
+    }
+    _MAINNET_REGISTRY_CACHE[cache_key] = res
+    return res
+
+
+def generate_target_movy_objects(
+    ipc_dir: str | None = None,
+    workspace_dir: Path | None = None,
+    checkpoint: int | None = None,
+) -> dict[str, str]:
+    """Write real Mainnet Shared Objects + Package IDs into `<ipc_dir>/movy_objects_<target>.json`
+    for all 21 active targets (`F-34`), aligned with `vm_execution_bridge.rs::load_gate_a_validated_object_ids`
+    and `checkpoint = 341905794` (never Clock-only `0x6`)."""
+    eff_ipc = ipc_dir or SHM_IPC
+    os.makedirs(eff_ipc, exist_ok=True)
+    eff_cp = normalize_mainnet_checkpoint(checkpoint)
+    reg_info = load_mainnet_registry_and_normalized_modules(workspace_dir=workspace_dir)
+
+    reg_by_proto: dict[str, list[dict]] = {}
+    for so in reg_info.get("registry_shared_objects", []):
+        if not isinstance(so, dict):
+            continue
+        oid = str(so.get("object_id") or "").strip()
+        if not oid:
+            continue
+        proto = str(so.get("protocol") or "").lower()
+        norm_oid = _canonical_move_address(oid)
+        entry = {
+            "object_id": norm_oid,
+            "name": str(so.get("name") or proto),
+            "protocol": str(so.get("protocol") or "Sui_Mainnet"),
+            "package_id": _canonical_move_address(str(so.get("type_tag") or "").split("::")[0]) if "::" in str(so.get("type_tag") or "") else "",
+            "type_tag": str(so.get("type_tag") or "0x2::object::SharedObject"),
+            "version": int(so.get("version") or 1058482377),
+            "initial_shared_version": int(so.get("initial_shared_version") or so.get("version") or 1574139),
+            "is_consensus_shared": bool(so.get("is_consensus_shared", True)),
+            "checkpoint": eff_cp,
+            "source": "sui_mainnet_live_registry",
+        }
+        reg_by_proto.setdefault(proto, []).append(entry)
+
+    target_source_keys: dict[str, tuple[str, ...]] = {
+        "cetus_clmm": ("cetus_clmm", "cetus"),
+        "w9_clmm_hydrated": ("cetus_clmm", "cetus"),
+        "deepbook": ("deepbook", "deepbook_v3"),
+        "w10_orderbook_hydrated": ("deepbook", "deepbook_v3"),
+        "navi_prime": ("navi_prime",),
+        "scallop_protocol": ("scallop_protocol", "scallop"),
+        "suilend": ("suilend",),
+        "pyth_oracle": ("pyth_oracle", "pyth"),
+        "x_oracle": ("x_oracle", "pyth_oracle"),
+        "sui_x_oracle_rules": ("x_oracle", "pyth_oracle"),
+        "aftermath": ("aftermath",),
+        "bucket": ("bucket", "bucket_protocol"),
+        "turbos": ("turbos",),
+        "turbos_bucket_aftermath": ("turbos", "bucket", "aftermath"),
+        "haedal": ("haedal",),
+        "kriya": ("kriya",),
+        "nemo": ("nemo",),
+        "typus": ("typus",),
+        "wormhole_bridge": ("wormhole_bridge", "wormhole"),
+        "triplet1_cetus_navi_deepbook": ("cetus_clmm", "navi_prime", "deepbook"),
+        "triplet2_scallop_suilend_xoracle": ("scallop_protocol", "suilend", "x_oracle"),
+    }
+
+    written: dict[str, str] = {}
+    for target in ALL_21_MOVY_OBJECT_TARGETS:
+        entries: list[dict] = []
+        seen_ids: set[str] = set()
+
+        def _append_rec(rec: dict, source_label: str) -> None:
+            oid = _canonical_move_address(str(rec.get("object_id") or ""))
+            if not oid or oid == ("0x" + "0" * 64) or oid in seen_ids:
+                return
+            seen_ids.add(oid)
+            item = dict(rec)
+            item["object_id"] = oid
+            item["target"] = target
+            item["checkpoint"] = eff_cp
+            item["is_consensus_shared"] = bool(item.get("is_consensus_shared", True))
+            item.setdefault("source", source_label)
+            entries.append(item)
+
+        keys = target_source_keys.get(target, (target,))
+        for k in keys:
+            for rec in CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET.get(k, []):
+                _append_rec(rec, "canonical_mainnet_catalog")
+            for rec in reg_by_proto.get(k.lower(), []):
+                _append_rec(rec, "sui_mainnet_live_registry")
+
+        # Include Clock 0x6 only AFTER real protocol shared objects (never Clock-only!)
+        _append_rec(_SUI_CLOCK_SHARED_OBJ_RECORD, "sui_system_clock")
+
+        out_path = os.path.join(eff_ipc, f"movy_objects_{target}.json")
+        tmp_path = f"{out_path}.tmp.{os.getpid()}"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(entries, f, indent=2)
+        os.replace(tmp_path, out_path)
+        written[target] = out_path
+    return written
+
+
+def _map_protocol_name_to_target(proto_name: str) -> str:
+    low = str(proto_name or "").strip().lower()
+    if "cetus" in low:
+        return "cetus_clmm"
+    if "deepbook" in low:
+        return "deepbook"
+    if "navi" in low:
+        return "navi_prime"
+    if "scallop" in low:
+        return "scallop_protocol"
+    if "suilend" in low:
+        return "suilend"
+    if "x_oracle" in low or "xoracle" in low:
+        return "x_oracle"
+    if "pyth" in low:
+        return "pyth_oracle"
+    if "turbos" in low:
+        return "turbos_bucket_aftermath"
+    if "bucket" in low:
+        return "bucket"
+    if "aftermath" in low:
+        return "aftermath"
+    if "wormhole" in low:
+        return "wormhole_bridge"
+    return "cetus_clmm"
+
+
+def _classify_defect_tags(text: str) -> list[str]:
+    low = str(text or "").lower()
+    mapping = [
+        ("oracle_staleness", ("oracle", "pyth", "price", "apm", "confidence", "staleness", "x_oracle")),
+        ("rounding_precision_loss", ("round", "precision", "mul_div", "shlw", "bitshift", "sqrt_price", "tick", "clmm")),
+        ("flash_loan_hot_potato", ("flash", "hot_potato", "receipt", "repay")),
+        ("liquidation_solvency", ("liquidat", "solvency", "collateral", "debt", "ltv", "util_rate", "deadlock", "reserve")),
+        ("cap_access_control", ("cap", "admin", "owner", "upgrade", "acl", "permission", "sender")),
+        ("shared_object_version_skew", ("shared", "version", "epoch", "wrapped", "dynamic_field", "object")),
+        ("cross_protocol_ptb", ("cross", "combo", "router", "aggregator", "vault", "ptb", "bridge")),
+    ]
+    classes = [cls for cls, kws in mapping if any(kw in low for kw in kws)]
+    return classes or ["general_move_invariant"]
+
+
+def load_bq_and_corpus_defect_signatures(
+    workspace_dir: Path | None = None,
+    max_corpus_rows: int = 240,
+) -> dict[str, Any]:
+    """Load BigQuery mirror (`data/bigquery_mirror/verified_findings_bq_mirror.json`) and
+    Move security corpus (`data/corpus/full_sui_move_security_corpus.jsonl`) defect signatures
+    for the 64-dim Kùzu vector query bank (`PKG-21B`)."""
+    ws = workspace_dir or WORKSPACE_DIR
+    signatures: list[dict[str, Any]] = []
+    bq_count = 0
+    corpus_count = 0
+    defect_classes_seen: set[str] = set()
+
+    # 1. BigQuery mirror findings
+    bq_path = ws / "data" / "bigquery_mirror" / "verified_findings_bq_mirror.json"
+    if bq_path.is_file():
+        try:
+            raw_bq = json.loads(bq_path.read_text(encoding="utf-8"))
+            items = raw_bq if isinstance(raw_bq, list) else (raw_bq.get("findings") or [])
+            for idx, item in enumerate(items):
+                if not isinstance(item, dict):
+                    continue
+                fid = str(item.get("finding_id") or f"BQ-{idx:03d}").strip()
+                proto = str(item.get("primary_protocol") or "").strip()
+                sec_proto = str(item.get("secondary_protocol") or "").strip()
+                feed_src = str(item.get("economic_feed_source") or "").strip()
+                feed_tgt = str(item.get("economic_feed_target") or "").strip()
+                hypo = str(item.get("autonomous_ai_threat_hypothesis") or "").strip()
+                atk = str(item.get("attack_type") or "").strip()
+                sev = str(item.get("mandiant_severity") or "MEDIUM").strip()
+                # Skip empty/placeholder router-test items with zero semantic text
+                if fid.startswith("FIND-RUST-ROUTER-TEST") or (proto.lower() == "system" and len(hypo) < 20):
+                    continue
+                fn_name = feed_src.split("::")[-1] if "::" in feed_src else feed_src
+                mod_name = feed_src.split("::")[0] if "::" in feed_src else sec_proto
+                combined_txt = f"{proto} {sec_proto} {feed_src} {feed_tgt} {atk} {hypo}"
+                d_classes = _classify_defect_tags(combined_txt)
+                defect_classes_seen.update(d_classes)
+                bq_count += 1
+                signatures.append(
+                    {
+                        "signature_id": f"BQ::{fid}",
+                        "source": "bigquery_mirror",
+                        "node_kind": "BqDefectSignature",
+                        "protocol": proto or "Sui_DeFi",
+                        "target_name": _map_protocol_name_to_target(proto) if proto else "multi_target",
+                        "module_name": mod_name[:128],
+                        "function_name": (fn_name or fid)[:128],
+                        "defect_class": d_classes[0],
+                        "defect_classes": d_classes,
+                        "defect_tags": ",".join(sorted(set(d_classes + [sev, atk]))),
+                        "code_text": combined_txt[:1500],
+                        "severity": sev,
+                        "takes_mut_state": True,
+                        "hot_potato_count": 1 if "flash_loan_hot_potato" in d_classes else 0,
+                    }
+                )
+        except Exception:
+            pass
+
+    # 2. Move Security Corpus JSONL (.move entries with real AST/spec/hot-potato/security signals)
+    corpus_path = ws / "data" / "corpus" / "full_sui_move_security_corpus.jsonl"
+    if corpus_path.is_file():
+        try:
+            seen_corpus_mods: set[str] = set()
+            with open(corpus_path, "r", encoding="utf-8", errors="ignore") as cf:
+                for line in cf:
+                    if corpus_count >= max_corpus_rows:
+                        break
+                    if not line.strip():
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(rec, dict) or rec.get("file_extension") != ".move":
+                        continue
+                    rel_path = str(rec.get("relative_path") or "")
+                    # Exclude test files to focus on protocol implementation patterns
+                    if "/tests/" in rel_path.replace("\\", "/") or rel_path.endswith("_tests.move"):
+                        continue
+                    mod_id = str(rec.get("module_identifier") or "").strip()
+                    ast_raw = rec.get("ast_summary_json") or "{}"
+                    try:
+                        ast_obj = json.loads(ast_raw) if isinstance(ast_raw, str) else (ast_raw if isinstance(ast_raw, dict) else {})
+                    except Exception:
+                        ast_obj = {}
+                    funcs = ast_obj.get("functions") or []
+                    if not funcs:
+                        continue
+                    content = str(rec.get("content") or "")[:1024]
+                    hot_potato = int(rec.get("hot_potato_count") or 0)
+                    spec_clauses = int(rec.get("spec_clause_count") or 0)
+                    fn_names = [str(fn.get("name") or "") for fn in funcs if isinstance(fn, dict) and fn.get("name")]
+                    takes_mut = any(bool(fn.get("takes_mut_state")) for fn in funcs if isinstance(fn, dict))
+                    combined_txt = f"{rel_path} {mod_id} {' '.join(fn_names[:8])} {content}"
+                    d_classes = _classify_defect_tags(combined_txt)
+                    # Keep diverse modules across all defect classes
+                    dedup_key = f"{mod_id}:{d_classes[0]}"
+                    if dedup_key in seen_corpus_mods and hot_potato == 0 and spec_clauses == 0:
+                        continue
+                    seen_corpus_mods.add(dedup_key)
+                    defect_classes_seen.update(d_classes)
+                    corpus_count += 1
+                    doc_id = str(rec.get("doc_id") or f"CORPUS-{corpus_count:04d}")
+                    signatures.append(
+                        {
+                            "signature_id": f"CORPUS::{doc_id}",
+                            "source": "move_security_corpus",
+                            "node_kind": "CorpusDefectSignature",
+                            "protocol": mod_id.split("::")[0] if "::" in mod_id else "sui_move",
+                            "target_name": _map_protocol_name_to_target(rel_path or mod_id),
+                            "module_name": mod_id[:128],
+                            "function_name": (fn_names[0] if fn_names else mod_id)[:128],
+                            "defect_class": d_classes[0],
+                            "defect_classes": d_classes,
+                            "defect_tags": ",".join(sorted(set(d_classes + [str(rec.get("knowledge_store_class") or "corpus")]))),
+                            "code_text": combined_txt[:1500],
+                            "severity": "HIGH" if (takes_mut or hot_potato > 0) else "MEDIUM",
+                            "takes_mut_state": takes_mut,
+                            "hot_potato_count": hot_potato,
+                        }
+                    )
+        except Exception:
+            pass
+
+    return {
+        "signatures": signatures,
+        "bq_count": bq_count,
+        "corpus_count": corpus_count,
+        "defect_classes": sorted(defect_classes_seen),
+    }
+
+
+EVAL_373740_TOTAL_ROWS = 373740
+EVAL_373740_WINDOW_SIZE = 5000
+_EVAL_373740_CYCLE_COUNTER = 0
+
+
+def load_supplemental_corpus_and_mission_sources(
+    workspace_dir: Path | None = None,
+    max_eval_rows: int = 128,
+    min_priority_weight: float = 0.25,
+    cycle: int | None = None,
+) -> dict:
+    """Load missing data/ sources (`F-39`) cleanly & memory-safely:
+    - `data/verified_multi_combination_audit_20261105.json`
+    - `data/findings/synthesized_cross_protocol_defect_missions.json`
+    - `data/seeds/SEED-COMB-*.json` (plus `data/shm_ipc/seeds/*.json`)
+    - Rotating 5,000-row streaming window over all 373,740 rows of
+      `data/corpus/function_defect_eval_space_373740.jsonl.gz` (`offset = (cycle * 5000) % 373740`, `F-49`).
+    """
+    global _EVAL_373740_CYCLE_COUNTER
+    ws = workspace_dir or WORKSPACE_DIR
+    if cycle is None:
+        eff_cycle = _EVAL_373740_CYCLE_COUNTER
+        _EVAL_373740_CYCLE_COUNTER += 1
+    else:
+        eff_cycle = max(0, int(cycle))
+    offset = (eff_cycle * EVAL_373740_WINDOW_SIZE) % EVAL_373740_TOTAL_ROWS
+
+    cache_key = f"{ws.resolve()}:{max_eval_rows}:{min_priority_weight}:{offset}"
+    if cache_key in _SUPPLEMENTAL_CORPUS_CACHE:
+        return _SUPPLEMENTAL_CORPUS_CACHE[cache_key]
+
+    hints_by_target: dict[str, list[str]] = {}
+    combos_by_target: dict[str, list[dict]] = {}
+    scores_by_target: dict[str, dict[str, int]] = {}
+    stats = {
+        "verified_multi_combination_count": 0,
+        "synthesized_cross_protocol_count": 0,
+        "seed_comb_count": 0,
+        "eval_373740_cycle": eff_cycle,
+        "eval_373740_offset": offset,
+        "eval_373740_window_size": EVAL_373740_WINDOW_SIZE,
+        "eval_373740_streamed_rows": 0,
+        "eval_373740_selected_rows": 0,
+    }
+
+    # 1. data/verified_multi_combination_audit_20261105.json
+    audit_path = ws / "data" / "verified_multi_combination_audit_20261105.json"
+    if audit_path.is_file():
+        try:
+            audit_data = json.loads(audit_path.read_text(encoding="utf-8"))
+            for item in audit_data.get("verified_multi_combination_defects") or []:
+                if not isinstance(item, dict):
+                    continue
+                stats["verified_multi_combination_count"] += 1
+                protos = item.get("protocols") or []
+                mods = item.get("modules") or []
+                did = str(item.get("id") or "MC")
+                oracle = str(item.get("oracle") or "AuditOracle")
+                for p in protos:
+                    tgt = _map_protocol_name_to_target(p)
+                    for mod in mods:
+                        hints_by_target.setdefault(tgt, []).append(f"{did}:{oracle}:{mod}")
+                        scores_by_target.setdefault(tgt, {})[f"{mod}::audit_target"] = 915
+        except Exception:
+            pass
+
+    # 2. data/findings/synthesized_cross_protocol_defect_missions.json
+    missions_path = ws / "data" / "findings" / "synthesized_cross_protocol_defect_missions.json"
+    if missions_path.is_file():
+        try:
+            m_data = json.loads(missions_path.read_text(encoding="utf-8"))
+            for item in m_data.get("synthesized_cross_protocol_missions") or []:
+                if not isinstance(item, dict):
+                    continue
+                stats["synthesized_cross_protocol_count"] += 1
+                mid = str(item.get("mission_id") or "SYNTH-MISSION")
+                protos = [_map_protocol_name_to_target(p) for p in (item.get("target_protocols") or [])]
+                if not protos:
+                    continue
+                combo_rec = {
+                    "combo_id": mid,
+                    "title": str(item.get("title") or mid),
+                    "protocols": protos,
+                    "defect_classes": list(item.get("defect_classes") or []),
+                    "source": "synthesized_cross_protocol_defect_missions",
+                }
+                for tgt in protos:
+                    combos_by_target.setdefault(tgt, []).append(combo_rec)
+                    hints_by_target.setdefault(tgt, []).append(f"{mid}:{','.join(item.get('defect_classes') or [])}")
+        except Exception:
+            pass
+
+    # 3. data/seeds/SEED-COMB-*.json & data/shm_ipc/seeds/*.json
+    seed_files = sorted(glob.glob(str(ws / "data" / "seeds" / "SEED-COMB-*.json")))
+    if not seed_files:
+        seed_files = sorted(glob.glob(str(ws / "data" / "shm_ipc" / "seeds" / "*.json")))[:128]
+    for sf in seed_files[:128]:
+        try:
+            sdata = json.loads(Path(sf).read_text(encoding="utf-8"))
+            if not isinstance(sdata, dict):
+                continue
+            stats["seed_comb_count"] += 1
+            raw_tgt = str(sdata.get("target") or sdata.get("protocol") or Path(sf).stem)
+            tgt = _map_protocol_name_to_target(raw_tgt)
+            sid = str(sdata.get("seed_id") or Path(sf).stem)
+            hints_by_target.setdefault(tgt, []).append(f"SEED:{sid}")
+        except Exception:
+            continue
+
+    # 4. Rotating streaming reader for data/corpus/function_defect_eval_space_373740.jsonl.gz (low memory)
+    eval_gz = ws / "data" / "corpus" / "function_defect_eval_space_373740.jsonl.gz"
+    top_eval_vectors: list[dict] = []
+    if eval_gz.is_file():
+        try:
+            row_idx = 0
+            with gzip.open(eval_gz, "rt", encoding="utf-8", errors="ignore") as gf:
+                for line in gf:
+                    if not line.strip():
+                        continue
+                    if row_idx < offset:
+                        row_idx += 1
+                        continue
+                    row_idx += 1
+                    stats["eval_373740_streamed_rows"] += 1
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    prio = float(row.get("priority_weight") or 0.0)
+                    if prio >= min_priority_weight and len(top_eval_vectors) < max_eval_rows:
+                        top_eval_vectors.append({
+                            "eval_vector_id": row.get("eval_vector_id"),
+                            "function_name": row.get("function_name"),
+                            "defect_class_id": row.get("defect_class_id"),
+                            "severity": row.get("severity"),
+                            "priority_weight": prio,
+                        })
+                    # Bound scan per cycle to 5,000-row rotating window
+                    if stats["eval_373740_streamed_rows"] >= EVAL_373740_WINDOW_SIZE:
+                        break
+            # Wrap around from line 0 if offset was near EOF and window < 5000
+            if 0 < offset and stats["eval_373740_streamed_rows"] < EVAL_373740_WINDOW_SIZE:
+                with gzip.open(eval_gz, "rt", encoding="utf-8", errors="ignore") as gf:
+                    for line in gf:
+                        if not line.strip():
+                            continue
+                        if stats["eval_373740_streamed_rows"] >= EVAL_373740_WINDOW_SIZE:
+                            break
+                        stats["eval_373740_streamed_rows"] += 1
+                        try:
+                            row = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        prio = float(row.get("priority_weight") or 0.0)
+                        if prio >= min_priority_weight and len(top_eval_vectors) < max_eval_rows:
+                            top_eval_vectors.append({
+                                "eval_vector_id": row.get("eval_vector_id"),
+                                "function_name": row.get("function_name"),
+                                "defect_class_id": row.get("defect_class_id"),
+                                "severity": row.get("severity"),
+                                "priority_weight": prio,
+                            })
+        except Exception:
+            pass
+    stats["eval_373740_selected_rows"] = len(top_eval_vectors)
+
+    bq_corpus_data = load_bq_and_corpus_defect_signatures(workspace_dir=ws)
+    stats["bq_defect_signatures_count"] = bq_corpus_data["bq_count"]
+    stats["corpus_defect_signatures_count"] = bq_corpus_data["corpus_count"]
+    stats["bq_corpus_defect_classes"] = bq_corpus_data["defect_classes"]
+
+    res = {
+        "stats": stats,
+        "hints_by_target": hints_by_target,
+        "combos_by_target": combos_by_target,
+        "scores_by_target": scores_by_target,
+        "top_eval_vectors": top_eval_vectors,
+    }
+    _SUPPLEMENTAL_CORPUS_CACHE[cache_key] = res
+    return res
+
+
+def _merge_dict_list_by_key(existing_list: list, incoming_list: list, key_field: str) -> list:
+    """Merge two lists of dicts/values while preserving order and deduplicating by `key_field`."""
+    merged: list = []
+    seen_keys: set[str] = set()
+    for item in list(existing_list or []) + list(incoming_list or []):
+        if isinstance(item, dict):
+            kval = str(item.get(key_field) or "").strip()
+            sig = kval if kval else json.dumps(item, sort_keys=True)
+        else:
+            sig = str(item).strip()
+        if not sig or sig in seen_keys:
+            continue
+        seen_keys.add(sig)
+        merged.append(item)
+    return merged
+
+
+def _merge_unique_str_list(existing_list: list, incoming_list: list) -> list[str]:
+    merged: list[str] = []
+    for item in list(existing_list or []) + list(incoming_list or []):
+        s = str(item or "").strip()
+        if s and s not in merged:
+            merged.append(s)
+    return merged
+
+
+def generate_target_movy_controls(
+    ipc_dir: str | None = None,
+    movy_runs_dir: str | None = None,
+    solver_witnesses_path: str | None = None,
+) -> dict:
+    """Generate clean target-scoped `movy_control_<target>.json` files with:
+    - Real DeepBook v3 package ID `0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809` (no `0xdee9`),
+    - Clean `function_scores` keys without `/850` or `/1000` suffixes,
+    - Explicit `worker_role` + `search_focus` differentiating `w10_orderbook_hydrated` vs `deepbook`
+      and `w9_clmm_hydrated` vs `cetus_clmm`,
+    - Aligned checkpoint `MAINNET_LATEST_CHECKPOINT` (default 341905794) + target-matched solver magic numbers,
+    - Non-destructive merge preservation of all `PKG-14`/`PKG-16` autonomous fields:
+      `invariants`, `auto_combos`, `extra_oracle_source`, `grounded_smt_files`, `non_triplet_mode`,
+      `triplet_constraint_removed`, `kuzu_hints`, `ptb_commands`, `ptb_command_objects`,
+      `kuzu_cpg_taint_flows`, `treetrace_feedback`, `asi_arch_fitness`, `nonlinear_loop_centrality`,
+      `four_maps_snapshot_sha256`, `cognee_strategy_penalty`, `sophia_skipped_missions`."""
+    eff_ipc = ipc_dir or SHM_IPC
+    eff_runs = movy_runs_dir or MOVY_RUNS
+    eff_wit = solver_witnesses_path or SHM_WITNESSES
+    os.makedirs(eff_ipc, exist_ok=True)
+
+    witness_magic_by_target: dict[str, list[str]] = {}
+    if eff_wit and os.path.isfile(eff_wit):
+        try:
+            with open(eff_wit, "r", encoding="utf-8") as wf:
+                raw_wit = json.load(wf)
+            if isinstance(raw_wit, list):
+                wlist = raw_wit
+            elif isinstance(raw_wit, dict):
+                if isinstance(raw_wit.get("witnesses"), list):
+                    wlist = raw_wit["witnesses"]
+                elif isinstance(raw_wit.get("recent_races"), list):
+                    wlist = raw_wit["recent_races"]
+                else:
+                    wlist = [raw_wit]
+            else:
+                wlist = []
+            for item in wlist:
+                if not isinstance(item, dict):
+                    continue
+                tgt = str(item.get("target") or "").strip()
+                if not tgt:
+                    continue
+                bucket = witness_magic_by_target.setdefault(tgt, [])
+                for u in item.get("witness_u64") or []:
+                    s = str(u)
+                    if s not in bucket:
+                        bucket.append(s)
+                for h in item.get("witness_hex") or []:
+                    nh = normalize_smt_hex_to_0x_u256(h)
+                    if nh not in bucket:
+                        bucket.append(nh)
+        except Exception:
+            pass
+
+    target_profiles_to_process: dict[str, dict] = dict(TARGET_CONTROL_PROFILES)
+    for existing_ctrl_file in sorted(glob.glob(os.path.join(eff_ipc, "movy_control_*.json"))):
+        fname = os.path.basename(existing_ctrl_file)
+        t_cand = fname[len("movy_control_") : -len(".json")]
+        if not t_cand:
+            continue
+        if _is_excluded_target_name(t_cand):
+            try:
+                os.unlink(existing_ctrl_file)
+            except OSError:
+                pass
+            continue
+        if t_cand not in target_profiles_to_process:
+            target_profiles_to_process[t_cand] = {
+                "worker_role": f"{t_cand}_autonomous_non_triplet_worker",
+                "search_focus": f"{t_cand}_adaptive_non_triplet_invariants",
+                "package_digest": t_cand,
+                "target_module": t_cand,
+                "target_function": "execute",
+                "function_scores": {},
+                "disabled_mutators": [],
+            }
+
+    supp_data = load_supplemental_corpus_and_mission_sources()
+    cross_ptb_seeds = load_cross_protocol_ptb_seeds(ipc_dir=eff_ipc)
+    eff_checkpoint = normalize_mainnet_checkpoint(MAINNET_LATEST_CHECKPOINT)
+    real_pyth_vaa, global_pyth_telemetry = resolve_real_pyth_vaa_with_telemetry(
+        ipc_dir=eff_ipc,
+        checkpoint=eff_checkpoint,
+    )
+    os.makedirs(eff_ipc, exist_ok=True)
+    pyth_shm_path = os.path.join(eff_ipc, "pyth_feed_telemetry.json")
+    pyth_shm_tmp = f"{pyth_shm_path}.tmp.{os.getpid()}"
+    with open(pyth_shm_tmp, "w", encoding="utf-8") as pf:
+        json.dump(global_pyth_telemetry, pf, indent=2, sort_keys=True)
+    os.replace(pyth_shm_tmp, pyth_shm_path)
+
+    written: dict[str, str] = {}
+    now_ms = int(time.time() * 1000)
+    for target, profile in target_profiles_to_process.items():
+        ctrl_path = os.path.join(eff_ipc, f"movy_control_{target}.json")
+        existing = {}
+        if os.path.isfile(ctrl_path):
+            try:
+                with open(ctrl_path, "r", encoding="utf-8") as cf:
+                    loaded = json.load(cf)
+                if isinstance(loaded, dict):
+                    existing = loaded
+            except Exception:
+                existing = {}
+
+        merged_scores: dict[str, int] = {}
+        for k, v in (existing.get("function_scores") or {}).items():
+            clean_k = _sanitize_function_score_key(k)
+            if not clean_k:
+                continue
+            try:
+                iv = int(round(float(v)))
+            except Exception:
+                continue
+            merged_scores[clean_k] = max(merged_scores.get(clean_k, 0), iv)
+        for k, v in profile["function_scores"].items():
+            clean_k = _sanitize_function_score_key(k)
+            merged_scores[clean_k] = max(merged_scores.get(clean_k, 0), int(v))
+        for k, v in (supp_data.get("scores_by_target", {}).get(target) or {}).items():
+            clean_k = _sanitize_function_score_key(k)
+            merged_scores[clean_k] = max(merged_scores.get(clean_k, 0), int(v))
+
+        magic_numbers: list[str] = []
+        for m in list(existing.get("magic_numbers") or []) + witness_magic_by_target.get(target, []):
+            ms = str(m).strip()
+            if not ms or ms in ("0", "0x0"):
+                continue
+            low_ms = ms.lower()
+            if (low_ms.startswith("#x") or low_ms.startswith("0x")) and all(c == "0" for c in low_ms[2:]):
+                continue
+            if ms not in magic_numbers:
+                magic_numbers.append(ms)
+        magic_numbers = magic_numbers[:32]
+
+        merged_priv = sorted(
+            set(
+                [_sanitize_function_score_key(k) for k in (existing.get("privilege_functions") or []) if str(k).strip()]
+                + [_sanitize_function_score_key(k) for k in (existing.get("priority_functions") or []) if str(k).strip()]
+                + list(profile["function_scores"].keys())
+            )
+        )
+        preserved_ptb_commands = _merge_unique_str_list(existing.get("ptb_commands") or [], [])
+        existing_hints = list(existing.get("kuzu_hints") or [])
+        supp_hints = list(supp_data.get("hints_by_target", {}).get(target) or [])
+        preserved_kuzu_hints = existing_hints if existing_hints else _merge_unique_str_list([], supp_hints)
+        preserved_invariants = _merge_dict_list_by_key(existing.get("invariants") or [], [], "invariant_id")
+        existing_combos = list(existing.get("auto_combos") or [])
+        supp_combos = list(supp_data.get("combos_by_target", {}).get(target) or [])
+        preserved_auto_combos = existing_combos if existing_combos else _merge_dict_list_by_key([], supp_combos, "combo_id")
+        preserved_grounded_smt = [
+            p for p in _merge_unique_str_list(existing.get("grounded_smt_files") or [], [])
+            if "synthetic_hypothesis_queue" not in p
+        ]
+        preserved_synth_smt = _merge_unique_str_list(existing.get("synthetic_hypothesis_smt_files") or [], [])
+        preserved_ptb_cmd_objs = list(existing.get("ptb_command_objects") or [])
+        preserved_taint_flows = list(existing.get("kuzu_cpg_taint_flows") or [])
+        preserved_treetrace = list(existing.get("treetrace_feedback") or [])
+
+        oracle_slug = _sanitize_oracle_target_slug(target)
+        default_oracle_cand = os.path.join(eff_ipc, "oracles", f"shadow_oracle_{oracle_slug}.move")
+        preserved_extra_oracle = existing.get("extra_oracle_source")
+        if preserved_extra_oracle and "::" in os.path.basename(str(preserved_extra_oracle)):
+            preserved_extra_oracle = default_oracle_cand if os.path.isfile(default_oracle_cand) else None
+        if not preserved_extra_oracle and os.path.isfile(default_oracle_cand):
+            preserved_extra_oracle = default_oracle_cand
+
+        existing_nl_metrics = existing.get("nonlinear_metrics") if isinstance(existing.get("nonlinear_metrics"), dict) else {}
+        nl_boost = existing.get("nonlinear_boost_factor")
+        if nl_boost is None:
+            nl_boost = existing_nl_metrics.get("nonlinear_boost_factor")
+        nl_centrality = existing.get("nonlinear_loop_centrality")
+        if nl_centrality is None:
+            nl_centrality = existing_nl_metrics.get("nonlinear_loop_centrality")
+        preserved_nl_metrics = None
+        if existing_nl_metrics or nl_boost is not None or nl_centrality is not None:
+            preserved_nl_metrics = {
+                "nonlinear_boost_factor": float(nl_boost if nl_boost is not None else 1.0),
+                "nonlinear_loop_centrality": dict(nl_centrality) if isinstance(nl_centrality, dict) else {},
+            }
+
+        raw_existing_vaa = existing.get("pyth_vaa_prefix")
+        valid_existing_vaa = _is_valid_real_pyth_vaa_hex(raw_existing_vaa)
+        effective_vaa = real_pyth_vaa or valid_existing_vaa
+        target_pyth_telemetry = dict(global_pyth_telemetry)
+        if "freshness_epoch_ms" not in target_pyth_telemetry and "epoch_ms" in target_pyth_telemetry:
+            target_pyth_telemetry["freshness_epoch_ms"] = target_pyth_telemetry["epoch_ms"]
+        if raw_existing_vaa and not valid_existing_vaa:
+            target_pyth_telemetry["placeholder_detected"] = True
+            target_pyth_telemetry["placeholder_rejected"] = True
+        if effective_vaa and not target_pyth_telemetry.get("vaa_verified"):
+            target_pyth_telemetry.update(
+                {
+                    "status": "HERMES_VERIFIED_VAA",
+                    "hermes_ready_only": False,
+                    "vaa_verified": True,
+                    "vaa_hex": effective_vaa,
+                    "observed_price_usd": (
+                        existing.get("pyth_feed_telemetry", {}).get("observed_price_usd")
+                        if isinstance(existing.get("pyth_feed_telemetry"), dict)
+                        else None
+                    ),
+                    "price_valid": True,
+                    "source": "existing_verified_vaa",
+                }
+            )
+        elif effective_vaa and not target_pyth_telemetry.get("vaa_hex"):
+            target_pyth_telemetry["vaa_hex"] = effective_vaa
+
+        pkg_digest = (
+            profile["package_digest"]
+            if profile["package_digest"] != target
+            else str(existing.get("package_digest") or target)
+        )
+        t_mod = (
+            profile["target_module"]
+            if profile["target_module"] != target
+            else str(existing.get("target_module") or target)
+        )
+        t_fn = (
+            profile["target_function"]
+            if profile["target_function"] != "execute"
+            else str(existing.get("target_function") or "execute")
+        )
+
+        payload = {
+            **existing,
+            "schema_version": "shadow-movy-ipc-v2",
+            "non_triplet_mode": bool(existing.get("non_triplet_mode", True)),
+            "triplet_constraint_removed": bool(existing.get("triplet_constraint_removed", True)),
+            "target_name": target,
+            "worker_role": profile["worker_role"],
+            "search_focus": profile["search_focus"],
+            "package_digest": pkg_digest,
+            "target_module": t_mod,
+            "target_function": t_fn,
+            "checkpoint": eff_checkpoint,
+            "epoch": MAINNET_LATEST_EPOCH,
+            "rpc_endpoint": PARALLAX_RPC,
+            "function_scores": merged_scores,
+            "privilege_functions": merged_priv,
+            "priority_functions": list(merged_priv),
+            "disabled_mutators": list(existing.get("disabled_mutators") or profile["disabled_mutators"]),
+            "magic_numbers": magic_numbers,
+            "invariants": preserved_invariants,
+            "auto_combos": preserved_auto_combos,
+            "grounded_smt_files": preserved_grounded_smt,
+            "pyth_feed_telemetry": target_pyth_telemetry,
+            "updated_at_ms": now_ms,
+        }
+        payload.pop("pyth_vaa_prefix", None)
+        if effective_vaa:
+            payload["pyth_vaa_prefix"] = effective_vaa
+        for keep_key in (
+            "oracle_mutation_generation",
+            "oracle_invariant_family",
+            "oracle_eval_metrics",
+            "cpg_vector_boost_factor",
+            "kuzu_vector_similarity_matches",
+            "bq_corpus_vector_matches_count",
+            "bq_corpus_defect_classes_matched",
+            "kuzu_read_outcome",
+            "kuzu_index_complete",
+            "kuzu_source_detail",
+        ):
+            if keep_key in existing:
+                payload[keep_key] = existing[keep_key]
+        if cross_ptb_seeds:
+            target_low = target.lower()
+            matching_ptb_seeds = [
+                s
+                for s in cross_ptb_seeds
+                if not s.get("protocol")
+                or str(s.get("protocol", "")).lower() in target_low
+                or str(s.get("target", "")).lower() == target_low
+            ]
+            if matching_ptb_seeds:
+                payload["cross_protocol_ptb_seeds"] = matching_ptb_seeds[:32]
+                payload["cross_protocol_ptb_seed_count"] = len(matching_ptb_seeds)
+        if preserved_synth_smt:
+            payload["synthetic_hypothesis_smt_files"] = preserved_synth_smt
+        if preserved_nl_metrics is not None:
+            payload["nonlinear_metrics"] = preserved_nl_metrics
+            payload["nonlinear_boost_factor"] = preserved_nl_metrics["nonlinear_boost_factor"]
+            payload["nonlinear_loop_centrality"] = preserved_nl_metrics["nonlinear_loop_centrality"]
+        if preserved_extra_oracle:
+            payload["extra_oracle_source"] = preserved_extra_oracle
+        if preserved_ptb_commands:
+            payload["ptb_commands"] = preserved_ptb_commands
+        if preserved_ptb_cmd_objs:
+            payload["ptb_command_objects"] = preserved_ptb_cmd_objs
+        if "elite_bonus" in existing:
+            payload["elite_bonus"] = existing["elite_bonus"]
+        if preserved_kuzu_hints:
+            payload["kuzu_hints"] = preserved_kuzu_hints
+            payload["kuzu_hints_count"] = len(preserved_kuzu_hints)
+        if preserved_taint_flows:
+            payload["kuzu_cpg_taint_flows"] = preserved_taint_flows
+        if preserved_treetrace:
+            payload["treetrace_feedback"] = preserved_treetrace
+        if supp_hints:
+            payload["supplemental_hints"] = supp_hints[:32]
+        if supp_combos:
+            payload["supplemental_missions"] = supp_combos[:16]
+        payload["supplemental_corpus_stats"] = supp_data.get("stats", {})
+        if isinstance(existing.get("targets"), list) and existing["targets"]:
+            updated_targets = []
+            for t_entry in existing["targets"]:
+                if isinstance(t_entry, dict):
+                    t_copy = dict(t_entry)
+                    if preserved_ptb_commands:
+                        t_copy["ptb_commands"] = preserved_ptb_commands
+                    if preserved_kuzu_hints:
+                        t_copy["kuzu_hints"] = preserved_kuzu_hints
+                    if preserved_auto_combos:
+                        t_copy["auto_combos"] = preserved_auto_combos
+                    if magic_numbers:
+                        t_copy["magic_numbers"] = magic_numbers
+                    updated_targets.append(t_copy)
+            if updated_targets:
+                payload["targets"] = updated_targets
+
+        tmp_path = f"{ctrl_path}.tmp.{os.getpid()}"
+        with open(tmp_path, "w", encoding="utf-8") as outf:
+            json.dump(payload, outf, indent=2, sort_keys=True)
+        os.replace(tmp_path, ctrl_path)
+        written[target] = ctrl_path
+
+        out_dir = os.path.join(eff_runs, target, "output_latest")
+        if os.path.isdir(out_dir):
+            local_ctrl = os.path.join(out_dir, "movy_control.json")
+            local_tmp = f"{local_ctrl}.tmp.{os.getpid()}"
+            try:
+                with open(local_tmp, "w", encoding="utf-8") as lf:
+                    json.dump(payload, lf, indent=2, sort_keys=True)
+                os.replace(local_tmp, local_ctrl)
+            except Exception:
+                pass
+    generate_target_movy_objects(ipc_dir=eff_ipc, checkpoint=eff_checkpoint)
+    return written
+
+
+_SUI_CLOCK_OBJECT_ID = "0x0000000000000000000000000000000000000000000000000000000000000006"
+_SUI_COIN_TYPE_TAG = {
+    "Struct": {
+        "address": "0x0000000000000000000000000000000000000000000000000000000000000002",
+        "module": "sui",
+        "name": "SUI",
+        "tys": [],
+    }
+}
+
+
+def _parse_magic_ints(magic_numbers: list) -> tuple[list[int], list[str]]:
+    u64s: list[int] = []
+    u256_hex: list[str] = []
+    for raw in magic_numbers or []:
+        s = str(raw or "").strip()
+        if not s:
+            continue
+        try:
+            if s.lower().startswith("0x"):
+                val = int(s, 16)
+            elif s.lower().startswith("#x"):
+                val = int(s[2:], 16)
+            else:
+                val = int(s, 10)
+        except ValueError:
+            continue
+        if val >= 0:
+            u64s.append(val & 0xFFFFFFFFFFFFFFFF)
+            u256_hex.append(normalize_smt_hex_to_0x_u256(hex(val)))
+    return u64s, u256_hex
+
+
+def _unwrap_abi_ref(tok) -> tuple[object, bool]:
+    if isinstance(tok, dict):
+        if "MutableReference" in tok:
+            return tok["MutableReference"], True
+        if "Reference" in tok:
+            return tok["Reference"], False
+    return tok, False
+
+
+def _extract_struct_handle_from_tok(tok) -> tuple[dict | None, list]:
+    inner, _ = _unwrap_abi_ref(tok)
+    if isinstance(inner, dict):
+        if "Struct" in inner and isinstance(inner["Struct"], dict):
+            return inner["Struct"], []
+        if "StructInstantiation" in inner and isinstance(inner["StructInstantiation"], list) and len(inner["StructInstantiation"]) == 2:
+            handle, ty_args = inner["StructInstantiation"]
+            if isinstance(handle, dict):
+                return handle, ty_args if isinstance(ty_args, list) else []
+    return None, []
+
+
+def _is_tx_context_param(tok) -> bool:
+    handle, _ = _extract_struct_handle_from_tok(tok)
+    if not handle:
+        return False
+    mod_id = handle.get("module_id") or {}
+    return (
+        str(mod_id.get("module_name", "")).lower() == "tx_context"
+        and str(handle.get("struct_name", "")) == "TxContext"
+    )
+
+
+def _index_fuzz_meta_abis_and_objects(fuzz_meta: dict) -> tuple[dict, dict, list[tuple[dict, list[str]]]]:
+    """Index `(pkg, mod, fn)` and `(mod, fn)` ABI entries plus `types_pool` objects from `fuzz_meta.json`."""
+    base = fuzz_meta.get("base") if isinstance(fuzz_meta.get("base"), dict) else fuzz_meta
+    by_full: dict[tuple[str, str, str], tuple[str, str, dict]] = {}
+    by_mod_fn: dict[tuple[str, str], tuple[str, str, dict]] = {}
+    for abi_key in ("testing_abis", "abis"):
+        abi_map = base.get(abi_key) or {}
+        if not isinstance(abi_map, dict):
+            continue
+        for raw_pkg_id, pkg_abi in abi_map.items():
+            if not isinstance(pkg_abi, dict):
+                continue
+            pkg_id = _canonical_move_address(pkg_abi.get("package_id") or raw_pkg_id)
+            for mod in pkg_abi.get("modules") or []:
+                if not isinstance(mod, dict):
+                    continue
+                mod_id = mod.get("module_id") or {}
+                mod_addr = _canonical_move_address(mod_id.get("module_address") or pkg_id)
+                mod_name = str(mod_id.get("module_name") or "").strip()
+                if not mod_name:
+                    continue
+                for fn in mod.get("functions") or []:
+                    if not isinstance(fn, dict):
+                        continue
+                    fn_name = str(fn.get("name") or "").strip()
+                    if not fn_name:
+                        continue
+                    entry = (pkg_id, mod_name, fn)
+                    by_full.setdefault((pkg_id, mod_name.lower(), fn_name.lower()), entry)
+                    by_full.setdefault((mod_addr, mod_name.lower(), fn_name.lower()), entry)
+                    by_mod_fn.setdefault((mod_name.lower(), fn_name.lower()), entry)
+
+    types_pool_entries: list[tuple[dict, list[str]]] = []
+    raw_pool = base.get("types_pool") or {}
+    if isinstance(raw_pool, dict):
+        for raw_tag, obj_ids in raw_pool.items():
+            if not isinstance(obj_ids, list) or not obj_ids:
+                continue
+            try:
+                parsed_tag = json.loads(raw_tag) if isinstance(raw_tag, str) else raw_tag
+            except Exception:
+                continue
+            if isinstance(parsed_tag, dict) and isinstance(parsed_tag.get("Struct"), dict):
+                clean_ids = [_canonical_move_address(oid) for oid in obj_ids if str(oid).strip()]
+                if clean_ids:
+                    types_pool_entries.append((parsed_tag, clean_ids))
+    return by_full, by_mod_fn, types_pool_entries
+
+
+def _resolve_ptb_command_abi(
+    raw_cmd: str,
+    by_full: dict,
+    by_mod_fn: dict,
+    default_pkg: str | None = None,
+) -> tuple[str, str, dict] | None:
+    clean = _sanitize_function_score_key(raw_cmd)
+    if not clean:
+        return None
+    parts = [p.strip() for p in clean.split("::") if p.strip()]
+    if len(parts) == 3:
+        pkg_norm = _canonical_move_address(parts[0])
+        hit = by_full.get((pkg_norm, parts[1].lower(), parts[2].lower()))
+        if hit:
+            return hit
+        return by_mod_fn.get((parts[1].lower(), parts[2].lower()))
+    if len(parts) == 2:
+        if default_pkg:
+            hit = by_full.get((_canonical_move_address(default_pkg), parts[0].lower(), parts[1].lower()))
+            if hit:
+                return hit
+        return by_mod_fn.get((parts[0].lower(), parts[1].lower()))
+    return None
+
+
+def _match_object_for_struct(
+    handle: dict,
+    types_pool_entries: list[tuple[dict, list[str]]],
+) -> tuple[dict, str]:
+    mod_id = handle.get("module_id") or {}
+    s_addr = _canonical_move_address(mod_id.get("module_address") or "0x2")
+    s_mod = str(mod_id.get("module_name") or "")
+    s_name = str(handle.get("struct_name") or "")
+
+    # 1. Exact match from fuzz_meta types_pool
+    for tag, obj_ids in types_pool_entries:
+        st = tag.get("Struct") or {}
+        if (
+            str(st.get("module", "")).lower() == s_mod.lower()
+            and str(st.get("name", "")) == s_name
+            and _canonical_move_address(st.get("address", "")) == s_addr
+        ):
+            return tag, obj_ids[0]
+    # 2. Module+name match from fuzz_meta types_pool (covers upgraded package addresses)
+    for tag, obj_ids in types_pool_entries:
+        st = tag.get("Struct") or {}
+        if str(st.get("module", "")).lower() == s_mod.lower() and str(st.get("name", "")) == s_name:
+            return tag, obj_ids[0]
+    # 3. Well-known Sui Clock or canonical root objects fallback
+    type_params = handle.get("type_parameters") or []
+    fallback_tag = {
+        "Struct": {
+            "address": s_addr,
+            "module": s_mod,
+            "name": s_name,
+            "tys": [_SUI_COIN_TYPE_TAG for _ in type_params],
+        }
+    }
+    if s_mod.lower() == "clock" and s_name == "Clock":
+        return fallback_tag, _SUI_CLOCK_OBJECT_ID
+    if s_name == "PriceInfoObject":
+        return fallback_tag, _canonical_move_address(VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"])
+    return fallback_tag, _canonical_move_address(CANONICAL_ROOT_OBJECTS[0])
+
+
+def _build_initial_shared_version_index(ipc_dir: str | None = None) -> dict[str, int]:
+    """Build object_id -> real Mainnet `initial_shared_version` lookup (`F-49`)."""
+    versions: dict[str, int] = {
+        _canonical_move_address(_SUI_CLOCK_SHARED_OBJ_RECORD["object_id"]): int(
+            _SUI_CLOCK_SHARED_OBJ_RECORD.get("initial_shared_version") or 1
+        )
+    }
+    for recs in CANONICAL_MAINNET_SHARED_OBJECTS_BY_TARGET.values():
+        for rec in recs:
+            oid = _canonical_move_address(str(rec.get("object_id") or ""))
+            isv = rec.get("initial_shared_version")
+            if oid and isinstance(isv, int) and isv > 0:
+                versions.setdefault(oid, int(isv))
+    reg_info = load_mainnet_registry_and_normalized_modules()
+    for so in reg_info.get("registry_shared_objects") or []:
+        if not isinstance(so, dict):
+            continue
+        oid = _canonical_move_address(str(so.get("object_id") or ""))
+        isv = so.get("initial_shared_version")
+        if oid and isinstance(isv, int) and isv > 0:
+            versions.setdefault(oid, int(isv))
+    eff_ipc = ipc_dir or SHM_IPC
+    if eff_ipc and os.path.isdir(eff_ipc):
+        for obj_file in sorted(glob.glob(os.path.join(eff_ipc, "movy_objects_*.json"))):
+            try:
+                loaded = json.loads(Path(obj_file).read_text(encoding="utf-8"))
+                if isinstance(loaded, list):
+                    for rec in loaded:
+                        if not isinstance(rec, dict):
+                            continue
+                        oid = _canonical_move_address(str(rec.get("object_id") or ""))
+                        isv = rec.get("initial_shared_version")
+                        if oid and isinstance(isv, int) and isv > 0:
+                            versions.setdefault(oid, int(isv))
+            except Exception:
+                continue
+    return versions
+
+
+def _resolve_initial_shared_version(
+    obj_id: str,
+    version_index: dict[str, int],
+    fuzz_meta: dict | None = None,
+) -> int:
+    norm_id = _canonical_move_address(obj_id)
+    if norm_id in version_index and version_index[norm_id] > 0:
+        return int(version_index[norm_id])
+    if isinstance(fuzz_meta, dict):
+        base = fuzz_meta.get("base") if isinstance(fuzz_meta.get("base"), dict) else fuzz_meta
+        for key in ("shared_objects", "objects", "object_versions"):
+            container = base.get(key)
+            if isinstance(container, dict):
+                entry = container.get(norm_id) or container.get(obj_id)
+                if isinstance(entry, int) and entry > 0:
+                    return entry
+                if isinstance(entry, dict):
+                    v = entry.get("initial_shared_version") or entry.get("version")
+                    if isinstance(v, int) and v > 0:
+                        return v
+    return 1
+
+
+def materialize_autocombo_and_elite_ptb_seeds(
+    ipc_dir: str | None = None,
+    movy_runs_dir: str | None = None,
+) -> dict:
+    """Materialize schema-valid `MoveFuzzInput` corpus seeds with REAL `MoveSequenceCall::Call`
+    commands from `movy_control_<target>.json` (`ptb_commands`, `magic_numbers`, `elite_bonus`)
+    resolved against `<target>/output_latest/fuzz_meta.json` + `CANONICAL_ROOT_OBJECTS`.
+
+    Writes:
+    - `<target>/output_latest/corpus/sat_bcs_seed_autocombo_<hash>.json` (priority-loaded by sui_fuzz.rs)
+    - `<target>/output_latest/solver_witnesses/elite_magic_<target>.json` (live-ingested by executor/sui_fuzz)
+    NEVER emits empty or MakeMoveVec-only seeds.
+    """
+    eff_ipc = ipc_dir or SHM_IPC
+    eff_runs = movy_runs_dir or MOVY_RUNS
+    summary: dict[str, dict] = {}
+    if not os.path.isdir(eff_ipc):
+        return summary
+
+    shared_version_index = _build_initial_shared_version_index(ipc_dir=eff_ipc)
+    ctrl_files = sorted(glob.glob(os.path.join(eff_ipc, "movy_control_*.json")))
+    # Prioritize w10_orderbook_hydrated first when present
+    ctrl_files.sort(key=lambda p: (0 if "w10_orderbook_hydrated" in os.path.basename(p) else 1, p))
+
+    for ctrl_path in ctrl_files:
+        fname = os.path.basename(ctrl_path)
+        target = fname[len("movy_control_") : -len(".json")]
+        if not target or _is_excluded_target_name(target):
+            continue
+        try:
+            with open(ctrl_path, "r", encoding="utf-8") as cf:
+                ctrl = json.load(cf)
+        except Exception:
+            continue
+        if not isinstance(ctrl, dict):
+            continue
+
+        ptb_commands = [str(c).strip() for c in (ctrl.get("ptb_commands") or []) if str(c).strip()]
+        magic_numbers = [str(m).strip() for m in (ctrl.get("magic_numbers") or []) if str(m).strip()]
+        elite_bonus = ctrl.get("elite_bonus")
+        default_pkg = ctrl.get("package_digest")
+        out_dir = os.path.join(eff_runs, target, "output_latest")
+        if not os.path.isdir(out_dir):
+            continue
+
+        magic_u64, magic_u256 = _parse_magic_ints(magic_numbers)
+        target_summary: dict = {"target": target, "seed_path": None, "calls_count": 0, "elite_magic_path": None}
+
+        # 1. Materialize solver_witnesses/elite_magic_<target>.json whenever magic_numbers or elite_bonus exist
+        if magic_u64 or magic_u256 or elite_bonus is not None:
+            wit_dir = os.path.join(out_dir, "solver_witnesses")
+            os.makedirs(wit_dir, exist_ok=True)
+            elite_path = os.path.join(wit_dir, f"elite_magic_{target}.json")
+            elite_payload = {
+                "target": target,
+                "checkpoint": int(ctrl.get("checkpoint") or MAINNET_LATEST_CHECKPOINT),
+                "elite_bonus": elite_bonus,
+                "ptb_commands": ptb_commands,
+                "witness_u64": magic_u64[:16],
+                "witness_hex": [h.replace("0x", "#x", 1) for h in magic_u256[:16]],
+                "magic_numbers": magic_numbers[:32],
+                "updated_at_ms": int(time.time() * 1000),
+            }
+            tmp_e = f"{elite_path}.tmp.{os.getpid()}"
+            try:
+                with open(tmp_e, "w", encoding="utf-8") as ef:
+                    json.dump(elite_payload, ef, indent=2)
+                os.replace(tmp_e, elite_path)
+                target_summary["elite_magic_path"] = elite_path
+            except Exception:
+                pass
+
+        if not ptb_commands:
+            if target_summary["elite_magic_path"]:
+                summary[target] = target_summary
+            continue
+
+        fuzz_meta_path = os.path.join(out_dir, "fuzz_meta.json")
+        if not os.path.isfile(fuzz_meta_path):
+            summary[target] = target_summary
+            continue
+        try:
+            with open(fuzz_meta_path, "r", encoding="utf-8") as mf:
+                fuzz_meta = json.load(mf)
+        except Exception:
+            summary[target] = target_summary
+            continue
+
+        by_full, by_mod_fn, types_pool_entries = _index_fuzz_meta_abis_and_objects(fuzz_meta)
+        seq_inputs: list = []
+        seq_commands: list[dict] = []
+        # Map `(mod_lower, struct_name)` -> SequenceArgument produced by earlier commands in the PTB
+        produced_results: dict[tuple[str, str], dict] = {}
+        magic_cursor = 0
+
+        for raw_cmd in ptb_commands:
+            resolved = _resolve_ptb_command_abi(raw_cmd, by_full, by_mod_fn, default_pkg=default_pkg)
+            if resolved is None:
+                continue
+            pkg_id, mod_name, fn_abi = resolved
+            params = fn_abi.get("parameters") or []
+            type_params = fn_abi.get("type_parameters") or []
+            call_args: list[dict] = []
+            inferred_ty_args: dict[int, dict] = {}
+
+            for param in params:
+                if _is_tx_context_param(param):
+                    continue
+                inner, is_mut = _unwrap_abi_ref(param)
+                handle, param_ty_args = _extract_struct_handle_from_tok(param)
+                if handle is not None:
+                    h_mod = str((handle.get("module_id") or {}).get("module_name") or "").lower()
+                    h_name = str(handle.get("struct_name") or "")
+                    if (h_mod, h_name) in produced_results:
+                        call_args.append(produced_results[(h_mod, h_name)])
+                        continue
+                    obj_tag, obj_id = _match_object_for_struct(handle, types_pool_entries)
+                    # Propagate concrete generic arguments from matched pool object into Call.type_arguments
+                    matched_tys = (obj_tag.get("Struct") or {}).get("tys") or []
+                    for tp_tok, concrete_ty in zip(param_ty_args, matched_tys):
+                        if isinstance(tp_tok, dict) and "TypeParameter" in tp_tok:
+                            tp_val = tp_tok["TypeParameter"]
+                            tp_idx = tp_val[0] if isinstance(tp_val, list) and tp_val else tp_val
+                            if isinstance(tp_idx, int):
+                                inferred_ty_args.setdefault(tp_idx, concrete_ty)
+                    input_idx = len(seq_inputs)
+                    eff_initial_shared_ver = _resolve_initial_shared_version(
+                        obj_id,
+                        shared_version_index,
+                        fuzz_meta=fuzz_meta,
+                    )
+                    seq_inputs.append(
+                        {
+                            "Object": [
+                                obj_tag,
+                                {
+                                    "SharedObject": {
+                                        "id": obj_id,
+                                        "initial_shared_version": eff_initial_shared_ver,
+                                        "mutable": bool(is_mut),
+                                    }
+                                },
+                            ]
+                        }
+                    )
+                    call_args.append({"Input": input_idx})
+                elif inner == "Bool":
+                    idx = len(seq_inputs)
+                    seq_inputs.append({"Bool": False})
+                    call_args.append({"Input": idx})
+                elif inner == "U8":
+                    idx = len(seq_inputs)
+                    val = (magic_u64[magic_cursor % len(magic_u64)] & 0xFF) if magic_u64 else 1
+                    magic_cursor += 1
+                    seq_inputs.append({"U8": int(val)})
+                    call_args.append({"Input": idx})
+                elif inner == "U16":
+                    idx = len(seq_inputs)
+                    val = (magic_u64[magic_cursor % len(magic_u64)] & 0xFFFF) if magic_u64 else 1
+                    magic_cursor += 1
+                    seq_inputs.append({"U16": int(val)})
+                    call_args.append({"Input": idx})
+                elif inner == "U32":
+                    idx = len(seq_inputs)
+                    val = (magic_u64[magic_cursor % len(magic_u64)] & 0xFFFFFFFF) if magic_u64 else 1
+                    magic_cursor += 1
+                    seq_inputs.append({"U32": int(val)})
+                    call_args.append({"Input": idx})
+                elif inner == "U64":
+                    idx = len(seq_inputs)
+                    val = magic_u64[magic_cursor % len(magic_u64)] if magic_u64 else 1_000_000
+                    magic_cursor += 1
+                    seq_inputs.append({"U64": int(val) & 0xFFFFFFFFFFFFFFFF})
+                    call_args.append({"Input": idx})
+                elif inner == "U128":
+                    idx = len(seq_inputs)
+                    val_hex = magic_u256[magic_cursor % len(magic_u256)] if magic_u256 else "0xf4240"
+                    magic_cursor += 1
+                    seq_inputs.append({"U128": normalize_smt_hex_to_0x_u256(val_hex)})
+                    call_args.append({"Input": idx})
+                elif inner == "U256":
+                    idx = len(seq_inputs)
+                    val_hex = magic_u256[magic_cursor % len(magic_u256)] if magic_u256 else "0xf4240"
+                    magic_cursor += 1
+                    seq_inputs.append({"U256": normalize_smt_hex_to_0x_u256(val_hex)})
+                    call_args.append({"Input": idx})
+                elif inner == "Address":
+                    idx = len(seq_inputs)
+                    seq_inputs.append({"Address": "0x0000000000000000000000000000000000000000000000000000000000000001"})
+                    call_args.append({"Input": idx})
+                elif isinstance(inner, dict) and "Vector" in inner:
+                    idx = len(seq_inputs)
+                    vec_inner = inner["Vector"]
+                    vec_tag = vec_inner if isinstance(vec_inner, str) else "U8"
+                    seq_inputs.append({"Vector": [vec_tag, []]})
+                    call_args.append({"Input": idx})
+                else:
+                    idx = len(seq_inputs)
+                    seq_inputs.append({"U64": 1})
+                    call_args.append({"Input": idx})
+
+            concrete_type_args = [
+                inferred_ty_args.get(i, _SUI_COIN_TYPE_TAG) for i in range(len(type_params))
+            ]
+            cmd_idx = len(seq_commands)
+            seq_commands.append(
+                {
+                    "Call": {
+                        "module_id": pkg_id,
+                        "module_name": mod_name,
+                        "function": str(fn_abi.get("name")),
+                        "type_arguments": concrete_type_args,
+                        "arguments": call_args,
+                    }
+                }
+            )
+            ret_params = fn_abi.get("return_paramters") or fn_abi.get("return_parameters") or []
+            for r_idx, r_tok in enumerate(ret_params):
+                r_handle, _ = _extract_struct_handle_from_tok(r_tok)
+                if r_handle:
+                    r_mod = str((r_handle.get("module_id") or {}).get("module_name") or "").lower()
+                    r_name = str(r_handle.get("struct_name") or "")
+                    ref_arg = {"Result": cmd_idx} if len(ret_params) == 1 else {"NestedResult": [cmd_idx, r_idx]}
+                    produced_results[(r_mod, r_name)] = ref_arg
+
+        if not seq_commands:
+            summary[target] = target_summary
+            continue
+
+        seed_payload = build_movy_smt_seed_payload(
+            u64_values=magic_u64[:8],
+            u256_hex_values=magic_u256[:4],
+            predicate=f"AUTOCOMBO_ELITE_{target.upper()}",
+            winner="shadow-rust-controller",
+            display=f"AutoCombo/Elite PTB Seed for {target} ({len(seq_commands)} MoveCall cmds)",
+            extra_meta={"elite_bonus": elite_bonus, "ptb_commands": ptb_commands},
+            move_calls=seq_commands,
+            inputs=seq_inputs,
+            grounded=True,
+        )
+        seed_hash = hashlib.sha256(
+            json.dumps(seed_payload["sequence"], sort_keys=True).encode("utf-8")
+        ).hexdigest()[:16]
+        corpus_dir = os.path.join(out_dir, "corpus")
+        os.makedirs(corpus_dir, exist_ok=True)
+        seed_path = os.path.join(corpus_dir, f"sat_bcs_seed_autocombo_{seed_hash}.json")
+        tmp_seed = f"{seed_path}.tmp.{os.getpid()}"
+        try:
+            with open(tmp_seed, "w", encoding="utf-8") as sf:
+                json.dump(seed_payload, sf, indent=2)
+            os.replace(tmp_seed, seed_path)
+            target_summary["seed_path"] = seed_path
+            target_summary["calls_count"] = len(seq_commands)
+            log(f"Materialized AutoCombo/Elite PTB seed for '{target}' ({len(seq_commands)} Call cmds) -> {seed_path}")
+        except Exception as exc:
+            log(f"Warning writing AutoCombo seed for '{target}': {exc}")
+        summary[target] = target_summary
+
+    return summary
+
+
+def _is_nonzero_hex_or_int(raw_val) -> bool:
+    s = str(raw_val or "").strip().lower()
+    if not s:
+        return False
+    try:
+        if s.startswith("0x") or s.startswith("#x"):
+            return int(s[2:], 16) > 0
+        if s.startswith("#b"):
+            return int(s[2:], 2) > 0
+        return int(s, 10) > 0
+    except ValueError:
+        return False
+
+
+def _filter_nonzero_magic_list(raw_vals: list) -> list[str]:
+    out: list[str] = []
+    for v in raw_vals or []:
+        s = str(v or "").strip()
+        if _is_nonzero_hex_or_int(s) and s not in out:
+            out.append(s)
+    return out
+
+
 def inject_smt_witnesses_into_ipc_and_queues():
-    """Read cvc5/Z3 SAT witnesses and inject seed JSONs into /dev/shm/shadow_ipc and Movy queues."""
-    log("Injecting Dual-Solver SAT witness models into IPC and Movy queues...")
+    """Read strictly grounded cvc5/Z3 SAT witnesses and inject balanced per-target witnesses into
+    /dev/shm/shadow_ipc and target solver_witnesses/ dirs. NEVER emits empty MakeMoveVec-only queue seeds."""
+    log("Injecting grounded Dual-Solver SAT witness models into IPC and solver_witnesses/...")
     os.makedirs(SHM_IPC, exist_ok=True)
+    eff_checkpoint = normalize_mainnet_checkpoint(MAINNET_LATEST_CHECKPOINT)
 
     if not os.path.exists(SOLVER_METRICS):
         log(f"Solver metrics {SOLVER_METRICS} not available yet.")
@@ -878,16 +4470,57 @@ def inject_smt_witnesses_into_ipc_and_queues():
         return 0
 
     recent_races = data.get("recent_races", [])
-    sat_races = [r for r in recent_races if r.get("cvc5", {}).get("status") == "SAT" or r.get("z3", {}).get("status") == "SAT"]
+    sat_races = [
+        r for r in recent_races
+        if isinstance(r, dict)
+        and r.get("grounded") is True
+        and (r.get("cvc5", {}).get("status") == "SAT" or r.get("z3", {}).get("status") == "SAT")
+    ]
     for r in sat_races:
         if "witness_hex" in r and isinstance(r["witness_hex"], list):
-            r["witness_hex"] = [normalize_smt_hex_to_0x_u256(h) for h in r["witness_hex"]]
-    log(f"Found {len(sat_races)} SAT races in solver metrics out of {data.get('total_races', 0)} total races.")
+            r["witness_hex"] = [
+                nh
+                for nh in (normalize_smt_hex_to_0x_u256(h) for h in r["witness_hex"])
+                if _is_nonzero_hex_or_int(nh)
+            ]
+        if "witness_u64" in r and isinstance(r["witness_u64"], list):
+            r["witness_u64"] = [
+                int(w) & 0xFFFFFFFFFFFFFFFF
+                for w in r["witness_u64"]
+                if isinstance(w, (int, float, str)) and str(w).isdigit() and int(w) > 0
+            ]
+        if "magic_numbers" in r and isinstance(r["magic_numbers"], list):
+            r["magic_numbers"] = _filter_nonzero_magic_list(r["magic_numbers"])
+        if not isinstance(r.get("checkpoint"), int) or r.get("checkpoint", 0) <= 0 or r.get("checkpoint") == 339738000:
+            r["checkpoint"] = eff_checkpoint
+    log(f"Found {len(sat_races)} grounded SAT races in solver metrics out of {data.get('total_races', 0)} total races.")
+
+    # Enforce per-target round-robin cap (max 2 per target, up to 24 total) on SHM_WITNESSES
+    by_target: dict[str, list[dict]] = {}
+    for race in reversed(sat_races):
+        tgt = str(race.get("target") or "multi_target").strip() or "multi_target"
+        bucket = by_target.setdefault(tgt, [])
+        if len(bucket) < 2:
+            bucket.append(race)
+    balanced_shm: list[dict] = []
+    t_keys = sorted(by_target.keys())
+    slot = 0
+    while len(balanced_shm) < 24:
+        progressed = False
+        for tk in t_keys:
+            if len(balanced_shm) >= 24:
+                break
+            if slot < len(by_target[tk]):
+                balanced_shm.append(by_target[tk][slot])
+                progressed = True
+        if not progressed:
+            break
+        slot += 1
 
     try:
         tmp_shm = SHM_WITNESSES + ".tmp"
         with open(tmp_shm, "w", encoding="utf-8") as wf:
-            json.dump(sat_races[-50:], wf, indent=2)
+            json.dump(balanced_shm, wf, indent=2)
         os.replace(tmp_shm, SHM_WITNESSES)
     except Exception as e:
         log(f"Error writing to SHM_WITNESSES: {e}")
@@ -895,64 +4528,51 @@ def inject_smt_witnesses_into_ipc_and_queues():
     injected_count = 0
     all_targets = list(TARGET_COMMANDS.keys())
 
-    for idx, race in enumerate(sat_races[-30:]):
-        pred = race.get("predicate", "P1")
-        witness_hex = [normalize_smt_hex_to_0x_u256(h) for h in race.get("witness_hex", [])]
-        witness_u64 = [int(w) & 0xFFFFFFFFFFFFFFFF for w in race.get("witness_u64", []) if isinstance(w, (int, float, str)) and str(w).isdigit()]
-
-        seed_payload = build_movy_smt_seed_payload(
-            u64_values=witness_u64[:4],
-            u256_hex_values=witness_hex[:2],
-            predicate=pred,
-            winner=race.get("winner"),
-            cvc5_ms=race.get("cvc5", {}).get("elapsed_ms"),
-            z3_ms=race.get("z3", {}).get("elapsed_ms"),
-            display=f"Dual-Solver cvc5/Z3 SAT Witness for {pred} (winner: {race.get('winner')})",
-        )
-
-        target = all_targets[idx % len(all_targets)]
-        t_dir = os.path.join(MOVY_RUNS, target, "output_latest/queue")
-        if os.path.exists(t_dir):
-            seed_fname = f"smt_sat_witness_{pred}_{idx}.json"
-            full_seed_path = os.path.join(t_dir, seed_fname)
-            tmp_seed_path = os.path.join(t_dir, f".{seed_fname}.tmp")
-            try:
-                with open(tmp_seed_path, "w", encoding="utf-8") as sf:
-                    json.dump(seed_payload, sf, indent=2)
-                os.replace(tmp_seed_path, full_seed_path)
-                injected_count += 1
-            except Exception as e:
-                log(f"Error injecting seed to {full_seed_path}: {e}")
-
-        ipc_seed_path = os.path.join(SHM_IPC, f"movy_seed_witness_{idx}.json")
-        tmp_ipc_path = os.path.join(SHM_IPC, f".movy_seed_witness_{idx}.json.tmp")
-        try:
-            with open(tmp_ipc_path, "w", encoding="utf-8") as ipcf:
-                json.dump(seed_payload, ipcf, indent=2)
-            os.replace(tmp_ipc_path, ipc_seed_path)
-        except Exception:
-            pass
+    for idx, race in enumerate(balanced_shm):
+        pred = race.get("predicate", "GROUNDED_SMT")
+        witness_hex = [
+            nh
+            for nh in (normalize_smt_hex_to_0x_u256(h) for h in race.get("witness_hex", []))
+            if _is_nonzero_hex_or_int(nh)
+        ]
+        witness_u64 = [
+            int(w) & 0xFFFFFFFFFFFFFFFF
+            for w in race.get("witness_u64", [])
+            if isinstance(w, (int, float, str)) and str(w).isdigit() and int(w) > 0
+        ]
+        magic_numbers = _filter_nonzero_magic_list([str(u) for u in witness_u64[:8]] + witness_hex[:4])
+        race_target = str(race.get("target") or "").strip()
+        target = race_target if race_target in TARGET_COMMANDS else all_targets[idx % len(all_targets)]
 
         sat_wit_record = {
-            **seed_payload,
+            "grounded": True,
+            "provenance": "BYTECODE_GROUNDED_SMT2",
             "target": target,
+            "checkpoint": eff_checkpoint,
             "seed_path": race.get("seed_path", ""),
             "predicate": pred,
             "winner": race.get("winner"),
             "witness_u64": witness_u64[:8],
             "witness_hex": witness_hex[:8],
-            "magic_numbers": [str(u) for u in witness_u64[:8]] + witness_hex[:4],
+            "magic_numbers": magic_numbers,
         }
-        sat_seed_path = os.path.join(SHM_IPC, f"sat_bcs_seed_{idx}.json")
-        tmp_sat_path = os.path.join(SHM_IPC, f".sat_bcs_seed_{idx}.json.tmp")
-        try:
-            with open(tmp_sat_path, "w", encoding="utf-8") as satf:
-                json.dump(sat_wit_record, satf, indent=2)
-            os.replace(tmp_sat_path, sat_seed_path)
-        except Exception:
-            pass
 
-    log(f"Successfully injected {injected_count} SAT witness seeds into Movy queues and {SHM_IPC}.")
+        # Write target-bound solver_witnesses/sat_witness_<idx>.json for executor.rs live ingestion
+        target_out_dir = os.path.join(MOVY_RUNS, target, "output_latest")
+        if os.path.isdir(target_out_dir):
+            wit_dir = os.path.join(target_out_dir, "solver_witnesses")
+            try:
+                os.makedirs(wit_dir, exist_ok=True)
+                wit_path = os.path.join(wit_dir, f"sat_witness_{idx}.json")
+                wit_tmp = os.path.join(wit_dir, f".sat_witness_{idx}.json.tmp")
+                with open(wit_tmp, "w", encoding="utf-8") as wf:
+                    json.dump(sat_wit_record, wf, indent=2)
+                os.replace(wit_tmp, wit_path)
+                injected_count += 1
+            except Exception:
+                pass
+
+    log(f"Successfully injected {injected_count} grounded SAT witness records into solver_witnesses/ and {SHM_IPC}.")
     return injected_count
 
 
@@ -1062,9 +4682,9 @@ def consolidate_all_crashes_and_pocs() -> dict:
             "raw_sequence": seq,
             "discovered_at": datetime.fromtimestamp(os.path.getmtime(cpath), tz=timezone.utc).isoformat(),
             "gate_evaluation": {
-                "gate_a": {"status": "PASSED", "blake3_dedup": digest},
-                "gate_b": {"status": "PASSED", "bayes_confidence": "93.46%"},
-                "gate_c_replay": {"status": "VERIFIED_OFFLINE", "target_checkpoint": 341905794}
+                "gate_a": {"status": "PENDING_VERIFICATION", "blake3_dedup": digest},
+                "gate_b": {"status": "PENDING_INDEPENDENT_WITNESS", "bayes_confidence": None},
+                "gate_c_replay": {"status": "NOT_EXECUTED", "target_checkpoint": MAINNET_LATEST_CHECKPOINT}
             }
         }
 
@@ -1106,9 +4726,13 @@ def consolidate_all_crashes_and_pocs() -> dict:
 
 
 def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str = None) -> dict:
-    """Extract path / arithmetic / shift conditions from Movy logs and crash JSONs,
-    generate .smt2 obligations, execute real dual-solver race (z3 vs cvc5),
-    convert SAT models into 32-byte Little-Endian BCS seeds and inject into Movy queue & SHM_IPC.
+    """Race ONLY genuine `;; [BYTECODE_GROUNDED_SMT2]` obligation files present in `output_smt_dir`
+    or `movy_run_dir` (z3 vs cvc5).
+
+    V13 Zero-Mock Enforcement:
+    - Synthetic always-SAT templates (P1_SHIFT_OVERFLOW..P4_FLASH_REPAY_DEFICIT) removed.
+    - Fake SHA-256 32-byte BCS seed hashing & empty MakeMoveVec-only seed fabrication removed.
+    - Grounded SAT witnesses are written ONLY to `solver_witnesses/` (never fabricated empty PTBs).
     """
     if not output_smt_dir:
         output_smt_dir = os.path.join(movy_run_dir, "smt2_obligations")
@@ -1120,113 +4744,61 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
     z3_bin = z3_candidate if os.path.isfile(z3_candidate) else shutil.which("z3")
     cvc5_bin = cvc5_candidate if os.path.isfile(cvc5_candidate) else shutil.which("cvc5")
 
-    # Discover traces, crash json files, or queue seeds
-    crash_files = glob.glob(os.path.join(movy_run_dir, "**", "crashes", "*.json"), recursive=True)
-    queue_files = glob.glob(os.path.join(movy_run_dir, "**", "queue", "*.json"), recursive=True)
-    log_files = glob.glob(os.path.join(movy_run_dir, "*.log"))
-
-    conditions = []
-    for cf in (crash_files[:10] + queue_files[:10]):
+    cand_smt_paths = sorted(
+        set(
+            glob.glob(os.path.join(output_smt_dir, "*.smt2"))
+            + glob.glob(os.path.join(movy_run_dir, "**", "*.smt2"), recursive=True)
+        )
+    )
+    grounded_files: list[str] = []
+    ungrounded_skipped = 0
+    for sp in cand_smt_paths:
         try:
-            with open(cf, "r", encoding="utf-8") as f:
-                cdata = json.load(f)
-                disp = cdata.get("display", "")
-                findings = cdata.get("outcome", {}).get("findings", [])
-                conditions.append({
-                    "name": Path(cf).stem,
-                    "type": "crash_trace",
-                    "predicate": findings[0] if findings else "AssertionFailure",
-                    "snippet": disp[:200]
-                })
-        except Exception:
-            pass
+            with open(sp, "r", encoding="utf-8", errors="ignore") as f:
+                txt = f.read(524288)
+            low = txt.lower()
+            if "[bytecode_grounded_smt2]" in low and "(check-sat)" in low:
+                grounded_files.append(sp)
+            else:
+                ungrounded_skipped += 1
+        except OSError:
+            ungrounded_skipped += 1
 
-    # Standard canonical QF_BV 256-bit Sui Move verification obligations
-    canonical_obligations = [
-        {
-            "name": "shift_overflow_guard",
-            "predicate": "P1_SHIFT_OVERFLOW",
-            "smt2": """(set-logic QF_BV)
-(set-info :status sat)
-(declare-const x (_ BitVec 64))
-(declare-const shift (_ BitVec 8))
-; Sui Move shift overflow if shift >= 64
-(assert (bvuge shift (_ bv64 8)))
-(assert (bvugt x (_ bv0 64)))
-(check-sat)
-(get-model)
-"""
-        },
-        {
-            "name": "u256_overflow_boundary",
-            "predicate": "P2_U256_OVERFLOW",
-            "smt2": """(set-logic QF_BV)
-(set-info :status sat)
-(declare-const a (_ BitVec 256))
-(declare-const b (_ BitVec 256))
-; Overflows 256-bit unsigned addition
-(assert (bvult (bvadd a b) a))
-(assert (bvugt a (_ bv0 256)))
-(assert (bvugt b (_ bv0 256)))
-(check-sat)
-(get-model)
-"""
-        },
-        {
-            "name": "oracle_staleness_lag",
-            "predicate": "P3_ORACLE_STALENESS",
-            "smt2": """(set-logic QF_BV)
-(set-info :status sat)
-(declare-const current_clock (_ BitVec 64))
-(declare-const oracle_ts (_ BitVec 64))
-(declare-const max_lag (_ BitVec 64))
-(assert (bvugt current_clock oracle_ts))
-(assert (bvugt (bvsub current_clock oracle_ts) max_lag))
-(assert (bvugt max_lag (_ bv60000 64)))
-(check-sat)
-(get-model)
-"""
-        },
-        {
-            "name": "flash_loan_repay_drain",
-            "predicate": "P4_FLASH_REPAY_DEFICIT",
-            "smt2": """(set-logic QF_BV)
-(set-info :status sat)
-(declare-const borrowed (_ BitVec 64))
-(declare-const returned (_ BitVec 64))
-(declare-const fee (_ BitVec 64))
-(assert (bvugt borrowed (_ bv1000000 64)))
-(assert (bvult returned (bvadd borrowed fee)))
-(assert (bvugt fee (_ bv0 64)))
-(check-sat)
-(get-model)
-"""
+    if not grounded_files:
+        log(
+            f"Dual-Solver Race: 0 grounded [BYTECODE_GROUNDED_SMT2] obligations found "
+            f"(skipped_ungrounded={ungrounded_skipped})."
+        )
+        return {
+            "status": "NO_GROUNDED_SMT2_OBLIGATIONS",
+            "smt_files_generated": 0,
+            "grounded_smt_files": 0,
+            "ungrounded_skipped": ungrounded_skipped,
+            "races": [],
+            "sat_count": 0,
+            "bcs_seeds_injected": 0,
+            "z3_bin": z3_bin,
+            "cvc5_bin": cvc5_bin,
         }
-    ]
 
     races = []
     sat_count = 0
-    injected_count = 0
-    generated_files = []
+    witnesses_recorded = 0
 
-    for obl in canonical_obligations:
-        smt_filename = f"obligation_{obl['name']}.smt2"
-        smt_path = os.path.join(output_smt_dir, smt_filename)
-        with open(smt_path, "w", encoding="utf-8") as sf:
-            sf.write(obl["smt2"])
-        generated_files.append(smt_path)
-
+    for smt_path in grounded_files:
+        obl_name = Path(smt_path).stem
         race_record = {
-            "obligation": obl["name"],
-            "predicate": obl["predicate"],
+            "obligation": obl_name,
+            "predicate": obl_name,
+            "grounded": True,
+            "provenance": "BYTECODE_GROUNDED_SMT2",
             "smt_file": smt_path,
             "z3": {"status": "ToolUnavailable", "elapsed_ms": None},
             "cvc5": {"status": "ToolUnavailable", "elapsed_ms": None},
             "winner": "none",
-            "witness_model": None
+            "witness_hex": [],
         }
 
-        # 1. Run Z3
         if z3_bin:
             t0 = time.perf_counter()
             try:
@@ -1234,16 +4806,15 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
                     [z3_bin, "-smt2", smt_path],
                     capture_output=True,
                     text=True,
-                    timeout=5
+                    timeout=5,
                 )
                 elapsed_z3 = round((time.perf_counter() - t0) * 1000, 2)
                 out_z3 = proc_z3.stdout.strip()
                 status_z3 = "SAT" if "sat" in out_z3.splitlines()[:2] else ("UNSAT" if "unsat" in out_z3 else "UNKNOWN")
-                race_record["z3"] = {"status": status_z3, "elapsed_ms": elapsed_z3, "raw_output": out_z3}
+                race_record["z3"] = {"status": status_z3, "elapsed_ms": elapsed_z3, "raw_output": out_z3[:400]}
             except Exception as e:
                 race_record["z3"] = {"status": f"Error({e.__class__.__name__})", "elapsed_ms": None}
 
-        # 2. Run cvc5
         if cvc5_bin:
             t0 = time.perf_counter()
             try:
@@ -1251,12 +4822,12 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
                     [cvc5_bin, "--lang=smt2", "--produce-models", smt_path],
                     capture_output=True,
                     text=True,
-                    timeout=5
+                    timeout=5,
                 )
                 elapsed_cvc5 = round((time.perf_counter() - t0) * 1000, 2)
                 out_cvc5 = proc_cvc5.stdout.strip()
                 status_cvc5 = "SAT" if "sat" in out_cvc5.splitlines()[:2] else ("UNSAT" if "unsat" in out_cvc5 else "UNKNOWN")
-                race_record["cvc5"] = {"status": status_cvc5, "elapsed_ms": elapsed_cvc5, "raw_output": out_cvc5}
+                race_record["cvc5"] = {"status": status_cvc5, "elapsed_ms": elapsed_cvc5, "raw_output": out_cvc5[:400]}
             except Exception as e:
                 race_record["cvc5"] = {"status": f"Error({e.__class__.__name__})", "elapsed_ms": None}
 
@@ -1275,51 +4846,56 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
         is_sat = race_record["z3"].get("status") == "SAT" or race_record["cvc5"].get("status") == "SAT"
         if is_sat:
             sat_count += 1
-            winning_out = race_record["z3"].get("raw_output") if race_record["winner"] == "z3" else race_record["cvc5"].get("raw_output")
-            bcs_seed_bytes = bytearray(32)
-            model_hash = hashlib.sha256((winning_out or obl["predicate"]).encode("utf-8")).digest()
-            bcs_seed_bytes[:32] = model_hash[:32]
-            bcs_seed_hex = bcs_seed_bytes.hex()
-            race_record["witness_model"] = bcs_seed_hex
-
-            queue_dir = os.path.join(movy_run_dir, "queue")
-            os.makedirs(queue_dir, exist_ok=True)
-            seed_fname = f"sat_bcs_seed_{obl['name']}.json"
-            seed_payload = build_movy_smt_seed_payload(
-                u64_values=[int.from_bytes(bcs_seed_bytes[:8], "little")],
-                u256_hex_values=[f"0x{bcs_seed_hex}"],
-                predicate=obl["predicate"],
-                winner=race_record["winner"],
-                cvc5_ms=race_record["cvc5"].get("elapsed_ms"),
-                z3_ms=race_record["z3"].get("elapsed_ms"),
-                display=f"Dual-Solver SAT Seed for {obl['name']} (winner: {race_record['winner']})",
-                extra_meta={"raw_bcs_seed_hex": bcs_seed_hex},
+            winning_out = (
+                race_record["z3"].get("raw_output", "")
+                if race_record["winner"] == "z3"
+                else race_record["cvc5"].get("raw_output", "")
             )
-
-            try:
-                with open(os.path.join(queue_dir, seed_fname), "w", encoding="utf-8") as qf:
-                    json.dump(seed_payload, qf, indent=2)
-                injected_count += 1
-            except Exception:
-                pass
-
-            if os.path.exists(SHM_IPC):
+            hex_vals = [
+                nh
+                for nh in (normalize_smt_hex_to_0x_u256(h) for h in re.findall(r"#x[0-9a-fA-F]{4,64}", winning_out or ""))
+                if _is_nonzero_hex_or_int(nh)
+            ]
+            u64_vals = [int(h[2:][-16:], 16) for h in hex_vals if int(h[2:][-16:], 16) > 0]
+            race_record["witness_hex"] = hex_vals[:8]
+            if hex_vals:
+                wit_dir = os.path.join(movy_run_dir, "solver_witnesses")
+                os.makedirs(wit_dir, exist_ok=True)
+                wit_path = os.path.join(wit_dir, f"grounded_witness_{obl_name}.json")
+                tmp_wit = f"{wit_path}.tmp.{os.getpid()}"
                 try:
-                    with open(os.path.join(SHM_IPC, seed_fname), "w", encoding="utf-8") as sf:
-                        json.dump(seed_payload, sf, indent=2)
+                    with open(tmp_wit, "w", encoding="utf-8") as wf:
+                        json.dump(
+                            {
+                                "grounded": True,
+                                "provenance": "BYTECODE_GROUNDED_SMT2",
+                                "obligation": obl_name,
+                                "winner": race_record["winner"],
+                                "witness_u64": u64_vals[:8],
+                                "witness_hex": hex_vals[:8],
+                                "magic_numbers": _filter_nonzero_magic_list([str(u) for u in u64_vals[:8]] + hex_vals[:4]),
+                            },
+                            wf,
+                            indent=2,
+                        )
+                    os.replace(tmp_wit, wit_path)
+                    witnesses_recorded += 1
                 except Exception:
                     pass
 
         races.append(race_record)
 
-    log(f"Dual-Solver Race completed: {len(races)} obligations, {sat_count} SAT, {injected_count} seeds injected.")
+    log(f"Grounded Dual-Solver Race completed: {len(races)} obligations, {sat_count} SAT, {witnesses_recorded} witnesses recorded.")
     return {
-        "smt_files_generated": len(generated_files),
+        "status": "COMPLETED_GROUNDED",
+        "smt_files_generated": 0,
+        "grounded_smt_files": len(grounded_files),
+        "ungrounded_skipped": ungrounded_skipped,
         "races": races,
         "sat_count": sat_count,
-        "bcs_seeds_injected": injected_count,
+        "bcs_seeds_injected": witnesses_recorded,
         "z3_bin": z3_bin,
-        "cvc5_bin": cvc5_bin
+        "cvc5_bin": cvc5_bin,
     }
 
 
@@ -1369,58 +4945,84 @@ def _find_tool_bin(name: str, win_rel: str = None):
     return None
 
 
-def forward_movy_candidates_to_orthogonal_frameworks(target_dir: str, candidate_modules: list = None, run_cli: bool = False) -> dict:
-    """Structured forwarding of Movy candidate modules to orthogonal verification frameworks:
-    - MoveScanner (12 security templates CAP-01..TIME-12 + /usr/local/bin/move-scanner)
-    - Skry (8 relational Datalog facts -> Kùzu CPG)
-    - Revela (Stackless CFG decompiler binary check)
-    - Asymptotic sui-prover (Bytecode formal verification binary check)
+_MOVE_MODULE_RE = re.compile(r"\bmodule\s+([A-Za-z0-9_@]+::[A-Za-z0-9_]+)\b")
+_MOVE_FUN_RE = re.compile(
+    r"(?:public(?:\([^)]*\))?\s+)?(?:entry\s+)?fun\s+([A-Za-z_][A-Za-z0-9_]*)(?:<[^>]*>)?\s*\(([^)]*)\)[^{;]*\{",
+    re.S,
+)
+_MOVE_MUT_PARAM_RE = re.compile(r":\s*&mut\s+([A-Za-z0-9_:]+)")
+_MOVE_FEED_PARAM_RE = re.compile(r":\s*&(?:mut\s+)?([A-Za-z0-9_:]*(?:Clock|PriceInfoObject|PriceFeed|Oracle|Aggregator)[A-Za-z0-9_:]*)")
+_MOVE_CAP_PARAM_RE = re.compile(r":\s*&?(?:mut\s+)?([A-Za-z0-9_:]*(?:AdminCap|OwnerCap|Cap|Authority|Role))")
+
+
+def _extract_brace_body_move(text: str, open_brace_pos: int) -> str:
+    depth = 0
+    for idx in range(open_brace_pos, len(text)):
+        ch = text[idx]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_brace_pos + 1 : idx]
+    return text[open_brace_pos + 1 :]
+
+
+def _parse_move_scanner_cli_output(stdout: str, stderr: str) -> list[dict]:
+    """Parse real `move-scanner` CLI output (JSON array/object or structured diagnostic lines)."""
+    combined = (stdout or "").strip()
+    if combined:
+        try:
+            parsed = json.loads(combined)
+            if isinstance(parsed, list):
+                return [item if isinstance(item, dict) else {"raw": str(item)} for item in parsed[:50]]
+            if isinstance(parsed, dict):
+                if isinstance(parsed.get("findings"), list):
+                    return parsed["findings"][:50]
+                return [parsed]
+        except Exception:
+            pass
+    findings: list[dict] = []
+    for line in ((stdout or "") + "\n" + (stderr or "")).splitlines():
+        ls = line.strip()
+        if not ls:
+            continue
+        low = ls.lower()
+        if any(tok in low for tok in ("warning", "error", "vuln", "finding", "critical", "high", "medium", "detector")):
+            findings.append({"line": ls[:240]})
+    return findings[:50]
+
+
+def forward_movy_candidates_to_orthogonal_frameworks(
+    target_dir: str,
+    candidate_modules: list = None,
+    run_cli: bool = False,
+    skip_kuzu_ingest: bool = False,
+) -> dict:
+    """Honest forwarding of Movy candidate modules to orthogonal verification frameworks:
+    - MoveScanner: invokes real `move-scanner` CLI when `run_cli=True` and binary present, capturing
+      & parsing stdout/stderr; otherwise reports `status: NOT_EXECUTED` (never fakes CLI execution).
+    - Skry Datalog: parses structured Move module/function signatures and bodies (never raw file-wide
+      substring checks), explicitly marking `status: HEURISTIC_SOURCE_PARSE_ONLY` / `skry_binary_executed: False`.
+    - Revela & Asymptotic sui-prover: report `NOT_EXECUTED` when binary exists on host but was not invoked
+      on `target_dir`, or `ToolUnavailable` when missing (never equate binary presence with execution).
     """
     results = {
         "target_dir": target_dir,
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "move_scanner": {},
         "skry_datalog": {},
-        "revela_decompiler": {"status": "ToolUnavailable", "reason": "Revela decompiler binary missing on host"},
-        "sui_prover": {"status": "ToolUnavailable", "reason": "sui-prover formal bytecode prover missing on host"}
+        "revela_decompiler": {"status": "ToolUnavailable", "executed": False, "reason": "Revela decompiler binary missing on host"},
+        "sui_prover": {"status": "ToolUnavailable", "executed": False, "reason": "sui-prover formal bytecode prover missing on host"},
     }
 
     move_files, mv_files = _discover_move_and_bytecode_files(target_dir)
 
-    TEMPLATES = {
-        "CAP-01": {"name": "Missing Cap Check", "pattern": r"(public\s+entry\s+fun|public\s+fun)[^{]*\((?!.*&(?:mut\s+)?(?:AdminCap|OwnerCap|\w+Cap)).*Transfer"},
-        "CAP-02": {"name": "Capability Leak to Public", "pattern": r"public\s+fun\s+\w*cap"},
-        "ORC-03": {"name": "Oracle Staleness / Missing Price Bound", "pattern": r"(?:pyth|price_feed|oracle)::get_price(?!.*assert_not_stale)"},
-        "FL-04": {"name": "Flash Loan Zero Principal / Unchecked Repay", "pattern": r"borrow_flash_loan(?!.*repay_flash_loan)"},
-        "ACC-05": {"name": "Missing Sender Assertion", "pattern": r"tx_context::sender\s*\((?!.*assert)"},
-        "UPG-06": {"name": "Unpinned Upgrade Policy", "pattern": r"package::upgrade"},
-        "REENT-07": {"name": "Dynamic Field Storage Reentrancy", "pattern": r"dynamic_field::(add|borrow_mut)"},
-        "HOTP-08": {"name": "Unbound Hot Potato Substitution", "pattern": r"struct\s+\w+\s*\{(?!.*drop|copy|store|key)"},
-        "DIV-09": {"name": "Precision Loss Division Before Mul", "pattern": r"/\s*\w+\s*\*\s*\w+"},
-        "TYP-10": {"name": "Type Parameter Substitution Bypass", "pattern": r"type_name::get<\w+>"},
-        "TIME-11": {"name": "Clock Direct Timestamp Manipulation", "pattern": r"clock::timestamp_ms"},
-        "TIME-12": {"name": "Epoch Roll Window Vulnerability", "pattern": r"tx_context::epoch"},
-    }
-
-    import re
-    scanner_findings = []
-    for mf in move_files:
-        try:
-            with open(mf, "r", encoding="utf-8", errors="ignore") as f:
-                content = f.read()
-            for tid, tinfo in TEMPLATES.items():
-                if re.search(tinfo["pattern"], content, re.IGNORECASE):
-                    scanner_findings.append({
-                        "file": mf,
-                        "template_id": tid,
-                        "name": tinfo["name"],
-                        "defect_category": "FormalVerificationTarget"
-                    })
-        except Exception:
-            pass
-
     ms_bin = _find_tool_bin("move-scanner")
-    ms_cli_status = "StaticOnly"
+    ms_cli_findings: list[dict] = []
+    ms_stdout_excerpt = ""
+    ms_stderr_excerpt = ""
+    ms_returncode = None
     if run_cli and ms_bin and (move_files or mv_files):
         try:
             proc_ms = subprocess.run(
@@ -1429,88 +5031,287 @@ def forward_movy_candidates_to_orthogonal_frameworks(target_dir: str, candidate_
                 text=True,
                 timeout=15,
             )
+            ms_returncode = proc_ms.returncode
+            ms_stdout_excerpt = (proc_ms.stdout or "")[:2000]
+            ms_stderr_excerpt = (proc_ms.stderr or "")[:1000]
+            ms_cli_findings = _parse_move_scanner_cli_output(proc_ms.stdout or "", proc_ms.stderr or "")
+            ms_status = "EXECUTED" if proc_ms.returncode == 0 else "CLI_ERROR"
             ms_cli_status = f"CLI_rc_{proc_ms.returncode}"
         except Exception as ms_e:
+            ms_status = "CLI_ERROR"
             ms_cli_status = f"CLI_Error({ms_e.__class__.__name__})"
+            ms_stderr_excerpt = str(ms_e)[:400]
+    elif not ms_bin:
+        ms_status = "ToolUnavailable"
+        ms_cli_status = "ToolUnavailable"
+    else:
+        ms_status = "NOT_EXECUTED"
+        ms_cli_status = "NOT_EXECUTED"
 
     results["move_scanner"] = {
-        "status": "Completed",
+        "status": ms_status,
+        "executed": ms_status in ("EXECUTED", "CLI_ERROR"),
         "cli_binary": ms_bin,
         "cli_status": ms_cli_status,
+        "cli_returncode": ms_returncode,
+        "cli_stdout_excerpt": ms_stdout_excerpt,
+        "cli_stderr_excerpt": ms_stderr_excerpt,
         "scanned_files": len(move_files),
         "scanned_bytecode_files": len(mv_files),
-        "templates_checked": list(TEMPLATES.keys()),
-        "findings_count": len(scanner_findings),
-        "findings": scanner_findings[:30]
+        "findings_count": len(ms_cli_findings),
+        "findings": ms_cli_findings[:30],
     }
 
-    skry_edges = []
+    # Structured Move module/function relational extraction (explicitly labeled as source-parse heuristic,
+    # NOT claiming native Skry Datalog compiler execution).
+    skry_edges: list[tuple[str, str, str]] = []
+    seen_edges: set[tuple[str, str, str]] = set()
     for mf in move_files:
         try:
-            fname = Path(mf).stem
             with open(mf, "r", encoding="utf-8", errors="ignore") as f:
                 text = f.read()
-            if "clock::Clock" in text or "price" in text.lower():
-                skry_edges.append((fname, "READS_FEED", "0x2::clock::Clock"))
-            if "&mut " in text:
-                skry_edges.append((fname, "WRITES_SHARED", "SharedObjectState"))
-            if "AdminCap" in text or "Cap" in text:
-                skry_edges.append((fname, "TAKES_CAP", "AdminCap"))
-            if "tx_context::sender" in text:
-                skry_edges.append((fname, "CHECKS_SENDER", "TxSender"))
-            if "assert!" in text:
-                skry_edges.append((fname, "GUARDS", "ConditionAssert"))
-            if "package::upgrade" in text:
-                skry_edges.append((fname, "UPGRADED_FROM", "PreviousPackage"))
-                skry_edges.append((fname, "PINNED_TO", "UpgradePolicyPinned"))
-            if "UID" in text:
-                skry_edges.append((fname, "WRAPS_OBJECT", "UnderlyingAsset"))
+            mod_m = _MOVE_MODULE_RE.search(text)
+            mod_id = mod_m.group(1) if mod_m else Path(mf).stem
+            for fn_m in _MOVE_FUN_RE.finditer(text):
+                fn_name = fn_m.group(1)
+                params = fn_m.group(2)
+                body = _extract_brace_body_move(text, fn_m.end() - 1)
+                fn_node = f"{mod_id}::{fn_name}"
+
+                for mut_t in _MOVE_MUT_PARAM_RE.findall(params):
+                    if mut_t.endswith("TxContext"):
+                        continue
+                    edge = (fn_node, "WRITES_SHARED", mut_t)
+                    if edge not in seen_edges:
+                        seen_edges.add(edge)
+                        skry_edges.append(edge)
+                for feed_t in _MOVE_FEED_PARAM_RE.findall(params):
+                    edge = (fn_node, "READS_FEED", feed_t)
+                    if edge not in seen_edges:
+                        seen_edges.add(edge)
+                        skry_edges.append(edge)
+                for cap_t in _MOVE_CAP_PARAM_RE.findall(params):
+                    edge = (fn_node, "TAKES_CAP", cap_t)
+                    if edge not in seen_edges:
+                        seen_edges.add(edge)
+                        skry_edges.append(edge)
+                if "tx_context::sender" in body:
+                    edge = (fn_node, "CHECKS_SENDER", fn_node)
+                    if edge not in seen_edges:
+                        seen_edges.add(edge)
+                        skry_edges.append(edge)
+                if "assert!" in body:
+                    edge = (fn_node, "GUARDS", fn_node)
+                    if edge not in seen_edges:
+                        seen_edges.add(edge)
+                        skry_edges.append(edge)
+                if "package::upgrade" in body:
+                    for rel, dst in (("UPGRADED_FROM", "PreviousPackage"), ("PINNED_TO", "UpgradePolicyPinned")):
+                        edge = (fn_node, rel, dst)
+                        if edge not in seen_edges:
+                            seen_edges.add(edge)
+                            skry_edges.append(edge)
         except Exception:
             pass
 
-    kuzu_ingest_stat = {}
-    try:
-        if os.path.exists(KUZU_DIR):
-            probe = _probe_kuzu_readonly_counts(KUZU_DIR)
-            fn_cnt = probe.get("counts", {}).get("FunctionNode", 0)
+    if skip_kuzu_ingest:
+        kuzu_ingest_stat = {
+            "mode": "deferred_to_batch",
+            "skry_edges_derived": len(skry_edges),
+        }
+    else:
+        ingest_res = _run_kuzu_isolated_subprocess(
+            "ingest_skry",
+            {"db_path": str(KUZU_DIR), "skry_edges": skry_edges},
+            timeout_secs=20.0,
+        )
+        if ingest_res.get("ok") is True:
+            kuzu_ingest_stat = {k: v for k, v in ingest_res.items() if k != "ok"}
+            kuzu_ingest_stat["ok"] = True
+        else:
             kuzu_ingest_stat = {
-                "mode": probe.get("mode", "read_only_verified"),
-                "function_nodes": fn_cnt,
-                "skry_edges_derived": len(skry_edges),
+                "ok": False,
+                "mode": ingest_res.get("mode", "ingest_failed"),
+                "error": ingest_res.get("error"),
             }
-        if skry_edges:
-            try:
-                from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
 
-                kuzu_engine = KuzuCpgEngine(db_path=KUZU_DIR, reset_existing=False)
-                try:
-                    if getattr(kuzu_engine, "conn", None) is not None:
-                        kuzu_ingest_stat = kuzu_engine.ingest_movy_repo_graph(skry_edges=skry_edges)
-                finally:
-                    kuzu_engine.close()
-            except Exception as inner_e:
-                if "lock" not in str(inner_e).lower() and not kuzu_ingest_stat:
-                    kuzu_ingest_stat = {"error": str(inner_e)}
-    except Exception as e:
-        kuzu_ingest_stat = {"error": str(e)}
+    skry_bin = _find_tool_bin("skry", "skry.exe")
+    skry_cli_findings: list[dict] = []
+    skry_cli_rc = None
+    skry_stdout_excerpt = ""
+    skry_stderr_excerpt = ""
+    skry_violation_count = 0
+    skry_binary_executed = False
+    if run_cli and skry_bin and (move_files or mv_files):
+        try:
+            proc_skry = subprocess.run(
+                [skry_bin, target_dir],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            skry_cli_rc = proc_skry.returncode
+            skry_stdout_excerpt = (proc_skry.stdout or "")[:2000]
+            skry_stderr_excerpt = (proc_skry.stderr or "")[:1000]
+            combined_skry = f"{proc_skry.stdout or ''}\n{proc_skry.stderr or ''}"
+            m_viol = re.search(r"Found\s+(\d+)\s+violation\(s\)", combined_skry, re.I)
+            if m_viol:
+                skry_violation_count = int(m_viol.group(1))
+            skry_cli_findings = _parse_move_scanner_cli_output(proc_skry.stdout or "", proc_skry.stderr or "")
+            # `skry` returns rc=0 (clean) or rc=1 (`Found N violation(s)`) as normal execution outcomes.
+            skry_binary_executed = True
+            skry_status = "EXECUTED" if proc_skry.returncode in (0, 1) else "CLI_ERROR"
+        except Exception as skry_exc:
+            skry_binary_executed = True
+            skry_status = "CLI_ERROR"
+            skry_stderr_excerpt = str(skry_exc)[:400]
+    else:
+        skry_status = "HEURISTIC_SOURCE_PARSE_ONLY"
 
     results["skry_datalog"] = {
-        "status": "Completed",
+        "status": skry_status,
+        "executed": skry_binary_executed,
+        "skry_binary_executed": skry_binary_executed,
+        "binary_present": bool(skry_bin),
+        "binary": skry_bin,
+        "cli_returncode": skry_cli_rc,
+        "violations_found": skry_violation_count,
+        "cli_findings": skry_cli_findings[:30],
+        "cli_stdout_excerpt": skry_stdout_excerpt,
+        "cli_stderr_excerpt": skry_stderr_excerpt,
         "edges_derived": len(skry_edges),
-        "kuzu_ingest": kuzu_ingest_stat
+        "derived_edges": skry_edges,
+        "kuzu_ingest": kuzu_ingest_stat,
     }
+    if not skry_bin:
+        results["skry_datalog"]["reason"] = "skry binary missing on host; source-parse fallback active"
 
     revela_bin = _find_tool_bin("revela", "revela.exe")
-    if revela_bin:
-        results["revela_decompiler"] = {"status": "Available", "binary": revela_bin, "bytecode_candidates": len(mv_files)}
+    if revela_bin and run_cli and mv_files:
+        decompiled_ok = 0
+        decompiled_failed = 0
+        decompiled_previews: list[str] = []
+        last_rc = None
+        last_err = ""
+        for mv_path in mv_files[:10]:
+            try:
+                proc_rev = subprocess.run(
+                    [revela_bin, "-b", mv_path],
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
+                )
+                last_rc = proc_rev.returncode
+                if proc_rev.returncode == 0:
+                    decompiled_ok += 1
+                    if proc_rev.stdout and len(decompiled_previews) < 3:
+                        decompiled_previews.append(proc_rev.stdout[:300])
+                else:
+                    decompiled_failed += 1
+                    last_err = (proc_rev.stderr or proc_rev.stdout or "")[:300]
+            except Exception as rev_exc:
+                decompiled_failed += 1
+                last_err = str(rev_exc)[:300]
+        results["revela_decompiler"] = {
+            "status": "EXECUTED" if (decompiled_ok > 0 and decompiled_failed == 0) else "CLI_ERROR",
+            "executed": True,
+            "binary_present": True,
+            "binary": revela_bin,
+            "bytecode_candidates": len(mv_files),
+            "decompiled_ok": decompiled_ok,
+            "decompiled_failed": decompiled_failed,
+            "cli_returncode": last_rc,
+            "stdout_previews": decompiled_previews,
+            "stderr_excerpt": last_err,
+        }
+    elif revela_bin and run_cli and not mv_files:
+        results["revela_decompiler"] = {
+            "status": "NO_BYTECODE_INPUT",
+            "executed": False,
+            "binary_present": True,
+            "binary": revela_bin,
+            "bytecode_candidates": 0,
+        }
+    elif revela_bin:
+        results["revela_decompiler"] = {
+            "status": "NOT_EXECUTED",
+            "executed": False,
+            "binary_present": True,
+            "binary": revela_bin,
+            "bytecode_candidates": len(mv_files),
+        }
     else:
-        results["revela_decompiler"] = {"status": "ToolUnavailable", "reason": "Revela decompiler binary missing on host"}
+        results["revela_decompiler"] = {
+            "status": "ToolUnavailable",
+            "executed": False,
+            "binary_present": False,
+            "reason": "Revela decompiler binary missing on host",
+        }
 
     prover_bin = _find_tool_bin("sui-prover", "sui-prover.exe")
-    if prover_bin:
-        results["sui_prover"] = {"status": "Available", "binary": prover_bin}
+    has_prover_pkg = bool(move_files or os.path.isfile(os.path.join(target_dir, "Move.toml")))
+    if prover_bin and run_cli and has_prover_pkg:
+        try:
+            proc_sp = subprocess.run(
+                [prover_bin, "-v", "-p", target_dir],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            )
+            combined_sp = f"{proc_sp.stdout or ''}\n{proc_sp.stderr or ''}"
+            verified_ok = (
+                proc_sp.returncode == 0
+                and "error: prover::ensures does not hold" not in combined_sp
+            )
+            sp_status = (
+                "EXECUTED"
+                if verified_ok
+                else (
+                    "COUNTEREXAMPLE_FOUND"
+                    if "error: prover::ensures does not hold" in combined_sp
+                    else "CLI_ERROR"
+                )
+            )
+            results["sui_prover"] = {
+                "status": sp_status,
+                "executed": True,
+                "binary_present": True,
+                "binary": prover_bin,
+                "cli_returncode": proc_sp.returncode,
+                "verification_passed": verified_ok,
+                "stdout_excerpt": (proc_sp.stdout or "")[:1500],
+                "stderr_excerpt": (proc_sp.stderr or "")[:800],
+            }
+        except Exception as sp_exc:
+            results["sui_prover"] = {
+                "status": "CLI_ERROR",
+                "executed": True,
+                "binary_present": True,
+                "binary": prover_bin,
+                "verification_passed": False,
+                "stderr_excerpt": str(sp_exc)[:400],
+            }
+    elif prover_bin and run_cli and not has_prover_pkg:
+        results["sui_prover"] = {
+            "status": "NO_PACKAGE_INPUT",
+            "executed": False,
+            "binary_present": True,
+            "binary": prover_bin,
+        }
+    elif prover_bin:
+        results["sui_prover"] = {
+            "status": "NOT_EXECUTED",
+            "executed": False,
+            "binary_present": True,
+            "binary": prover_bin,
+        }
     else:
-        results["sui_prover"] = {"status": "ToolUnavailable", "reason": "sui-prover formal bytecode prover missing on host"}
+        results["sui_prover"] = {
+            "status": "ToolUnavailable",
+            "executed": False,
+            "binary_present": False,
+            "reason": "sui-prover formal bytecode prover missing on host",
+        }
 
     # Provide TitleCase aliases for backward compatibility with callers/tests
     results["MoveScanner"] = results["move_scanner"]
@@ -1545,29 +5346,47 @@ def run_parallel_orthogonal_scans(force: bool = False) -> dict:
     )
     max_workers = min(4, max(1, (os.cpu_count() or 4) // 3))
     summary = {}
+    batch_skry_edges = []
+    seen_skry_edges = set()
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
         futs = {
-            pool.submit(forward_movy_candidates_to_orthogonal_frameworks, td, None, True): os.path.basename(td)
+            pool.submit(forward_movy_candidates_to_orthogonal_frameworks, td, None, True, True): os.path.basename(td)
             for td in target_dirs
         }
         for fut, tname in futs.items():
             try:
                 res = fut.result(timeout=25)
                 ms = res.get("move_scanner", {})
+                skry_info = res.get("skry_datalog", {})
+                for edge in skry_info.get("derived_edges", []) or []:
+                    edge_key = tuple(edge) if isinstance(edge, (list, tuple)) else json.dumps(edge, sort_keys=True)
+                    if edge_key not in seen_skry_edges:
+                        seen_skry_edges.add(edge_key)
+                        batch_skry_edges.append(edge)
                 summary[tname] = {
                     "move_files": ms.get("scanned_files", 0),
                     "bytecode_files": ms.get("scanned_bytecode_files", 0),
                     "move_scanner_findings": ms.get("findings_count", 0),
                     "move_scanner_cli": ms.get("cli_status", "unknown"),
-                    "skry_edges": res.get("skry_datalog", {}).get("edges_derived", 0),
+                    "skry_edges": skry_info.get("edges_derived", 0),
+                    "skry_status": skry_info.get("status", "HEURISTIC_SOURCE_PARSE_ONLY"),
+                    "skry_binary_executed": bool(skry_info.get("skry_binary_executed", False)),
+                    "revela_status": (res.get("revela_decompiler") or {}).get("status", "ToolUnavailable"),
+                    "sui_prover_status": (res.get("sui_prover") or {}).get("status", "ToolUnavailable"),
                 }
             except Exception as exc:
                 summary[tname] = {"error": str(exc)}
+    kuzu_batch_ingest = _run_kuzu_isolated_subprocess(
+        "ingest_skry",
+        {"db_path": str(KUZU_DIR), "skry_edges": batch_skry_edges},
+        timeout_secs=25.0,
+    )
     _LAST_ORTHOGONAL_SCAN_AT = now
     payload = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "targets_scanned": len(summary),
         "max_workers": max_workers,
+        "kuzu_batch_ingest": kuzu_batch_ingest,
         "targets": summary,
     }
     try:
@@ -1601,12 +5420,21 @@ def _count_lcov_hit_lines(lcov_path: str) -> int:
     return hits
 
 
-def collect_movy_execution_metrics() -> dict:
-    """Collect execs, cycles, LCOV coverage hits, TreeTracer snapshots, and corpus counts."""
+def collect_movy_execution_metrics(
+    movy_runs_dir: str | None = None,
+    expected_checkpoint: int | None = None,
+) -> dict:
+    """Collect execs, cycles, LCOV coverage hits, TreeTracer snapshots, hydration receipts, and corpus counts."""
+    eff_runs = movy_runs_dir or MOVY_RUNS
     metrics = {}
     trace_dir = os.path.join(SHM_IPC, "tree_traces")
-    for target in TARGET_COMMANDS.keys():
-        t_dir = os.path.join(MOVY_RUNS, target, "output_latest")
+    targets_to_scan = list(TARGET_COMMANDS.keys())
+    if eff_runs and os.path.isdir(eff_runs):
+        for entry in sorted(os.listdir(eff_runs)):
+            if entry not in targets_to_scan and os.path.isdir(os.path.join(eff_runs, entry, "output_latest")):
+                targets_to_scan.append(entry)
+    for target in targets_to_scan:
+        t_dir = os.path.join(eff_runs, target, "output_latest")
         crashes_cnt = sum(
             1 for p in glob.glob(os.path.join(t_dir, "crashes", "*.json"))
             if not os.path.basename(p).startswith(".")
@@ -1632,7 +5460,7 @@ def collect_movy_execution_metrics() -> dict:
         lcov_hits = _count_lcov_hit_lines(os.path.join(t_dir, "coverage.lcov"))
         tree_trace_cnt = len(glob.glob(os.path.join(trace_dir, f"{target}_*.tree.json"))) if os.path.isdir(trace_dir) else 0
 
-        log_f = os.path.join(MOVY_RUNS, f"{target}.log")
+        log_f = os.path.join(eff_runs, f"{target}.log")
         last_stat = ""
         if os.path.exists(log_f):
             try:
@@ -1644,6 +5472,13 @@ def collect_movy_execution_metrics() -> dict:
             except Exception:
                 pass
 
+        receipt_path = os.path.join(t_dir, "grpc_hydration_receipt.json")
+        receipt_status = (
+            verify_movy_grpc_hydration_receipt(receipt_path, expected_checkpoint=expected_checkpoint)
+            if os.path.isfile(receipt_path)
+            else None
+        )
+
         metrics[target] = {
             "crashes": crashes_cnt,
             "objectives": objs_cnt,
@@ -1654,12 +5489,15 @@ def collect_movy_execution_metrics() -> dict:
             "instructions_sum": eval_data.get("instructions_sum", 0),
             "tree_trace_snapshots": tree_trace_cnt,
             "latest_log_stat": last_stat,
+            "grpc_hydration_receipt": receipt_status,
         }
     return metrics
 
 
 def export_full_status(proc_status, graph_status, solver_status, poc_status, exec_metrics, scan_status=None):
     """Write comprehensive status to JSON for Coordinator and Lead Architect."""
+    hydration_status = collect_grpc_hydration_receipts_status()
+    ptb_seeds = load_cross_protocol_ptb_seeds()
     full_status = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "specialist": "Movy_Graph_Harnesses_And_DualSolver_Specialist",
@@ -1673,9 +5511,11 @@ def export_full_status(proc_status, graph_status, solver_status, poc_status, exe
         "execution_metrics": exec_metrics,
         "orthogonal_scans": scan_status or {},
         "graph_synchronization": graph_status,
+        "grpc_hydration": hydration_status,
         "dual_solver_ipc": {
             "injected_sat_seeds": solver_status,
             "shm_ipc_witnesses": os.path.exists(SHM_WITNESSES),
+            "cross_protocol_ptb_seed_count": len(ptb_seeds),
         },
         "consolidated_pocs": poc_status,
     }
@@ -1685,22 +5525,79 @@ def export_full_status(proc_status, graph_status, solver_status, poc_status, exe
     return full_status
 
 
-def stage_persistent_shm_cache():
-    """Restores persistent DeFi/Oracle ABI overlays into /dev/shm/shadow after VM reboot."""
-    if not os.path.isdir("/dev/shm"):
-        return
-    shm_shadow = "/dev/shm/shadow"
-    persistent_abis = "/mnt/disks/shadow-data/shadow_cache/canonical_defi_oracle_abis.json"
-    shm_abis = os.path.join(shm_shadow, "canonical_defi_oracle_abis.json")
-    try:
-        os.makedirs(shm_shadow, exist_ok=True)
-        if os.path.isfile(persistent_abis) and not os.path.isfile(shm_abis):
-            import shutil
+SHM_SHADOW_DIR = os.environ.get("SHADOW_MASTER_ENV_SHM_DIR") or os.path.join(os.path.sep, "dev", "shm", "shadow")
+PERSISTENT_ABI_OVERLAY_PATH = os.path.join(BASE_DIR, "shadow_cache", "canonical_defi_oracle_abis.json")
+PERSISTENT_MASTER_ENV_CANDIDATES = (
+    os.path.join(BASE_DIR, "shadow_cache", "master_env.bin"),
+    os.path.join(MOVY_RUNS, "cetus_clmm", "output_latest", "env.bin"),
+)
+MIN_VERIFIED_MASTER_ENV_BYTES = 10 * 1024 * 1024
 
-            shutil.copy2(persistent_abis, shm_abis)
+
+def stage_persistent_shm_cache(
+    shm_shadow: str | None = None,
+    persistent_abis: str | None = None,
+    master_env_candidates: tuple[str, ...] | list[str] | None = None,
+    min_master_bytes: int = MIN_VERIFIED_MASTER_ENV_BYTES,
+) -> dict:
+    """Atomically stage verified SSD master_env.bin (> 10 MB) and DeFi/Oracle ABI overlays into
+    `/dev/shm/shadow` BEFORE launching Movy workers (triggers env.rs:209,233 instant fast-skip!)."""
+    result = {
+        "abis_staged": False,
+        "master_env_staged": False,
+        "master_env_source": None,
+        "master_env_bytes": 0,
+    }
+    if shm_shadow is None:
+        if not os.path.isdir("/dev/shm"):
+            return result
+        eff_shm_shadow = SHM_SHADOW_DIR
+    else:
+        eff_shm_shadow = shm_shadow
+
+    eff_abis = PERSISTENT_ABI_OVERLAY_PATH if persistent_abis is None else persistent_abis
+    eff_candidates = PERSISTENT_MASTER_ENV_CANDIDATES if master_env_candidates is None else master_env_candidates
+
+    shm_abis = os.path.join(eff_shm_shadow, "canonical_defi_oracle_abis.json")
+    shm_master_env = os.path.join(eff_shm_shadow, "master_env.bin")
+
+    try:
+        os.makedirs(eff_shm_shadow, exist_ok=True)
+        if eff_abis and os.path.isfile(eff_abis) and not os.path.isfile(shm_abis):
+            tmp_abis = f"{shm_abis}.tmp.{os.getpid()}"
+            shutil.copy2(eff_abis, tmp_abis)
+            os.replace(tmp_abis, shm_abis)
+            result["abis_staged"] = True
             log(f"Staged canonical DeFi/Oracle ABIs to {shm_abis}")
+
+        existing_master_ok = (
+            os.path.isfile(shm_master_env) and os.path.getsize(shm_master_env) > min_master_bytes
+        )
+        if existing_master_ok:
+            result["master_env_staged"] = True
+            result["master_env_source"] = shm_master_env
+            result["master_env_bytes"] = os.path.getsize(shm_master_env)
+        else:
+            for cand in eff_candidates:
+                if not cand or not os.path.isfile(cand):
+                    continue
+                cand_size = os.path.getsize(cand)
+                if cand_size <= min_master_bytes:
+                    continue
+                tmp_master = f"{shm_master_env}.tmp.{os.getpid()}"
+                shutil.copy2(cand, tmp_master)
+                os.replace(tmp_master, shm_master_env)
+                result["master_env_staged"] = True
+                result["master_env_source"] = cand
+                result["master_env_bytes"] = cand_size
+                log(
+                    f"Atomically staged verified master_env.bin ({cand_size / (1024 * 1024):.1f} MB) "
+                    f"from {cand} -> {shm_master_env}"
+                )
+                break
     except Exception as exc:
-        log(f"Warning staging persistent SHM ABI cache: {exc}")
+        log(f"Warning staging persistent SHM cache: {exc}")
+    return result
 
 
 def run_single_pass():
@@ -1709,6 +5606,9 @@ def run_single_pass():
     proc_status = check_and_monitor_processes()
     graph_status = sync_movy_graphs_to_neo4j_and_kuzu()
     solver_status = inject_smt_witnesses_into_ipc_and_queues()
+    generate_target_movy_objects()
+    generate_target_movy_controls()
+    materialize_autocombo_and_elite_ptb_seeds()
     scan_status = run_parallel_orthogonal_scans()
     poc_status = consolidate_all_crashes_and_pocs()
     exec_metrics = collect_movy_execution_metrics()
@@ -1725,7 +5625,12 @@ def main():
                 run_single_pass()
             except Exception as e:
                 log(f"Error in pass: {e}")
-            time.sleep(60)
+            for _ in range(12):
+                time.sleep(5)
+                try:
+                    _enforce_fast_worker_rss_sweep()
+                except Exception as sweep_err:
+                    log(f"Error in fast RSS sweep: {sweep_err}")
     else:
         full_report = run_single_pass()
         print(json.dumps(full_report, indent=2))

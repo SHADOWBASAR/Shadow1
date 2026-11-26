@@ -39,7 +39,7 @@ EXTERNAL_FRAMEWORKS_DIR = PROJECT_ROOT / "external_frameworks"
 MOVY_ROOT = PROJECT_ROOT / "crates_movy_adapted"
 MOVY_UPSTREAM_ROOT = EXTERNAL_FRAMEWORKS_DIR / "movy"
 SUI_PROVER_ROOT = EXTERNAL_FRAMEWORKS_DIR / "sui-prover"
-NAVI_PRIME_MOCK_ROOT = PROJECT_ROOT / "packages" / "navi_prime_mock"
+NAVI_PRIME_SOURCE_ROOT = PROJECT_ROOT / "packages" / "navi_prime_defensive_audit"
 KNOWLEDGE_STORES_DIR = PROJECT_ROOT / "data" / "knowledge_stores"
 
 CANONICAL_PROTOCOLS_14: List[str] = [
@@ -66,18 +66,18 @@ CANONICAL_ORACLES_4: Dict[str, Dict[str, Any]] = {
         "max_staleness_ms": 60000,
     },
     "Supra": {
-        "package_id": "0x508e2943123b12c86694a442c444ca10b0976bf796d3f1244d3803c14210f4c4",
-        "state_object": "0x4258c92882f704f87833a4319a9e1a0362a39e32c96c568ecae636ff6c4a861d",
+        "package_id": "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321",
+        "state_object": None,  # No Supra shared object in the live registry.
         "max_staleness_ms": 90000,
     },
     "Switchboard": {
-        "package_id": "0x9bd7e1586a2f1de4c59987021c1e2bf51a192a4942fe33f39d247eb2a1c3f1c7",
-        "state_object": "0x72b021217ca3fe68922a192990109c6984e91504b4b63c65d38f94218a93f1a5",
+        "package_id": "0x08d79f4d920b03d88faca1e421af023a87fbb1e4a6fd200248e6e9998d09e470",
+        "state_object": None,  # No Switchboard shared object in the live registry.
         "max_staleness_ms": 120000,
     },
     "x_oracle": {
-        "package_id": "0xca441b44943c16be0e6e23c5a955bb971537ea3289ae8016fb33fffe1fd210f4",
-        "state_object": "0x1568865ed9a0b5edaa22f702461804f314a37f2c235774a4387ded36ddb61a33",
+        "package_id": "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6",
+        "state_object": "0x93d5bf0936b71eb27255941e532fac33b5a5c7759e377b4923af0a1359ad494f",
         "max_staleness_ms": 180000,
     },
 }
@@ -85,7 +85,11 @@ CANONICAL_ORACLES_4: Dict[str, Dict[str, Any]] = {
 
 @dataclass
 class ProofResult:
-    """Canonical ProofResult matching BigQuery `shadow_asi_arch.canonical_prover_results`."""
+    """Canonical ProofResult matching BigQuery `shadow_asi_arch.canonical_prover_results`.
+
+    Offline toy/synthetic Z3 proof models carry `provenance="CALIBRATION_TOY_MODEL_ONLY"`
+    and `is_mainnet_finding=False` per AGENTS.md §4.1.
+    """
     result_id: str
     protocol_name: str
     package_id: str
@@ -102,9 +106,16 @@ class ProofResult:
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
     )
     counterexample_trace: str = "None"
+    provenance: str = "CALIBRATION_TOY_MODEL_ONLY"
+    is_mainnet_finding: bool = False
 
-    def to_dict(self) -> Dict[str, Any]:
-        return asdict(self)
+    def to_dict(self, include_provenance: bool = False) -> Dict[str, Any]:
+        """Serialize to dict; defaults to exact 14-column BigQuery `canonical_prover_results` schema."""
+        d = asdict(self)
+        if not include_provenance:
+            d.pop("provenance", None)
+            d.pop("is_mainnet_finding", None)
+        return d
 
 
 @dataclass
@@ -310,14 +321,8 @@ class RealFrameworkRunner:
     # 3. Execute Real Z3 SMT & AST Invariant Proofs -> Canonical ProofResult
     # ------------------------------------------------------------------
     def verify_all_invariants(self) -> List[ProofResult]:
-        """Runs formal verification across Movy Sovereign Core and NAVI Prime mock package."""
+        """Runs calibration SMT models, not verified mainnet proofs."""
         results: List[ProofResult] = []
-
-        navi_move = NAVI_PRIME_MOCK_ROOT / "sources" / "navi_prime.move"
-
-        parsed_modules: List[ParsedMoveModule] = []
-        if navi_move.exists():
-            parsed_modules.append(self.parse_move_file(navi_move))
 
         # Proof 1: Movy Sovereign Core `overflow::math_u256::checked_shlw` (Defective mask `0xffffffffffffffff << 192`)
         t0 = time.perf_counter()
@@ -539,7 +544,7 @@ class RealFrameworkRunner:
             "movy": {
                 "bins": ["movy"],
                 "repo": MOVY_UPSTREAM_ROOT if MOVY_UPSTREAM_ROOT.exists() else MOVY_ROOT,
-                "probe_args": ["--version"],
+                "probe_args": ["--help"],
             },
             "sui-prover": {
                 "bins": ["sui-prover"],
@@ -574,7 +579,7 @@ class RealFrameworkRunner:
             "move-scanner": {
                 "bins": ["move-scanner"],
                 "repo": EXTERNAL_FRAMEWORKS_DIR / "move-scanner",
-                "probe_args": ["--version"],
+                "probe_args": ["--help"],
             },
             "skry": {
                 "bins": ["skry"],
@@ -682,8 +687,8 @@ class RealFrameworkRunner:
     def get_protocol_and_oracle_registry(self) -> Dict[str, Any]:
         """Return all 14 canonical protocols + 4 oracle feeds hydrated from laufzeitwissen / knowledge."""
         reg_candidates = [
-            KNOWLEDGE_STORES_DIR / "laufzeitwissen" / "sui_mainnet_live_registry.json",
             PROJECT_ROOT / "data" / "knowledge" / "sui_mainnet_live_registry.json",
+            KNOWLEDGE_STORES_DIR / "laufzeitwissen" / "sui_mainnet_live_registry.json",
         ]
         live_reg: Dict[str, Any] = {}
         for rc in reg_candidates:
@@ -693,9 +698,16 @@ class RealFrameworkRunner:
                     break
                 except Exception:
                     pass
+        oracles = {key: dict(value) for key, value in CANONICAL_ORACLES_4.items()}
+        if live_reg.get("network") == "sui-mainnet":
+            for key, entry in oracles.items():
+                packages = [p for p in live_reg.get("packages", []) if isinstance(p, dict) and p.get("protocol") == key]
+                objects = [o for o in live_reg.get("shared_objects", []) if isinstance(o, dict) and o.get("protocol") == key]
+                entry["package_id"] = packages[0].get("package_id") if packages else None
+                entry["state_object"] = objects[0].get("object_id") if objects else None
         return {
             "protocols_14": list(CANONICAL_PROTOCOLS_14),
-            "oracles_4": CANONICAL_ORACLES_4,
+            "oracles_4": oracles,
             "live_registry_source": str(next((c for c in reg_candidates if c.exists()), "")),
             "live_packages_count": len(live_reg.get("packages", [])),
             "live_shared_objects_count": len(live_reg.get("shared_objects", [])),
@@ -760,7 +772,10 @@ class RealFrameworkRunner:
             top_k=15,
             max_eval_scan=None if full_373k else 25000,
         )
-        navi_modules = self.parse_package_directory(NAVI_PRIME_MOCK_ROOT)
+        target_root = Path(os.environ.get("SHADOW_MOVE_TARGETS_DIR", "/mnt/disks/shadow-data/move_targets")) / "navi_prime"
+        # A local defensive audit package is source material, never a hydrated on-chain target.
+        source_root = target_root if target_root.is_dir() else NAVI_PRIME_SOURCE_ROOT
+        navi_modules = self.parse_package_directory(source_root) if source_root.is_dir() else []
         proof_results = self.verify_all_invariants()
 
         return {
@@ -775,11 +790,15 @@ class RealFrameworkRunner:
                 asdict(m)
                 for m in navi_modules
             ],
-            "canonical_proof_results": [p.to_dict() for p in proof_results],
+            "target_status": "AVAILABLE" if target_root.is_dir() and navi_modules else "TARGET_UNAVAILABLE",
+            "target_source": str(source_root) if navi_modules else None,
+            "canonical_proof_results": [p.to_dict(include_provenance=True) for p in proof_results],
             "summary": {
                 "total_proofs": len(proof_results),
                 "properties_holding": sum(1 for p in proof_results if p.property_holds),
                 "counterexamples_found": sum(1 for p in proof_results if p.counterexample_found),
+                "proof_provenance": "CALIBRATION_TOY_MODEL_ONLY",
+                "is_mainnet_finding": False,
                 "average_spec_coverage": round(
                     sum(p.spec_coverage for p in proof_results) / max(1, len(proof_results)), 4
                 ),

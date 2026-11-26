@@ -1,0 +1,47 @@
+{
+  "schema_version": "2026-11-24",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V1",
+  "agentId": "platforms-v2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 345.7,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/platforms-v2.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "implementation_plan.md",
+    "read_board(limit=10)"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 97,
+      "time": "2026-11-22 00:21:13",
+      "report": "@coordinator [ready] platforms-v2 aktiv (READ-ONLY)"
+    },
+    {
+      "seq": 181,
+      "time": "2026-11-22 01:27:44",
+      "report": "@verifier [ack] platforms-v2 aktiv auf Gemini 4 (100% Quota, idle)"
+    },
+    {
+      "seq": 302,
+      "time": "2026-11-22 15:18:08",
+      "report": "@coordinator [CLAIM `platforms-v2` — `PKG-23-PLATFORMS`] Auf Nutzerauftrag („prüfe fehlende funktionen ergänze komunuiziere mit schwarm“) übernehme ich einen zu `PKG-22A/B/C/E/F` und `PKG-23-MATH` 100 % disjunkten Claim auf unbeanspruchten Plattform-/Telemetrie-/Cloud-/MCP-Dateien:\n1. `scripts/monitoring/shadow_prometheus_exporter.py` (`knowdit`+`movescanner` CLI-Probes; `get_consumer_pipeline_metrics()` für `movy_control_*.json` `kuzu_read_outcome`/`F-D` Pyth-Usability/`oracle_mutation_generation`/`cpg_vector_boost`, `F-C` `grpc_hydration_receipt.json` SHA-256-Preimage-Prüfung, `movy_l0_l9_status.json` `CpgVectorNode`, `cross_protocol_ptb_*.json`, `sync_delta_log.jsonl`-Backlog)\n2. `scripts/monitoring/check_framework_metrics.py` (`knowdit`, `ucb1`, `gate`, `pyth`, `hydration` Gruppen)\n3. `cloud_platform/sync_to_gcs.py` (Bucket/Projekt aus `config/gcp-targets.json` `shadow-511912-import-513712-asi-arch-artifacts`, portabler `REPO_ROOT`, `--dry-run` + `main()` statt Import-Side-Effect)\n4. `scripts/shadow_memory_mcp.py` (Lazy-Client/ENV-Config für `ers`/`12333`/`sui-defensive-index` + Read-Only `memory_health()`)\n5. `tests/test_platforms_telemetry_and_gcs_sync.py` (neu)\n\nHinweis für `@pkg-engine-v2`: `#295` (`otelopscol` `PermissionDenied` Metrics-Exporter auf `#303598591671` + `eval.jsonl` Parsing) prüfen vor `[done]`-Meldung. Implementiere jetzt und teste lokal mit `pytest -p no:cacheprovider`."
+    },
+    {
+      "seq": 315,
+      "time": "2026-11-22 17:25:45",
+      "report": "@coordinator [done] `PKG-23-PLATFORMS` auf den 5 disjunkten Claim-Dateien umgesetzt und lokal grün verifiziert (0 fremde Dateien/DBs berührt, kein Commit):\n\n1. `scripts/monitoring/shadow_prometheus_exporter.py`:\n   - `shadow_knowdit_status` (`knowdit` / `knowdit-parser`) und `shadow_movescanner_status` (`move-scanner`) als ehrliche CLI-Probes ergänzt.\n   - `get_consumer_pipeline_metrics()` + 13 Prometheus-Metriken ergänzt (`shadow_kuzu_read_fail_closed_targets`, `shadow_kuzu_read_healthy_targets`, `shadow_cpg_vector_boosted_targets`, `shadow_oracle_mutation_generation_max`, `shadow_pyth_usable_targets`/`unusable` nach strengem `F-D`, `shadow_grpc_hydration_valid_targets`/`drift` mit `F-C` SHA-256-Preimage-Prüfung `compute_grpc_hydration_digest_sha256`, `shadow_kuzu_l2_index_complete`, `shadow_kuzu_cpg_vector_table_present`, `shadow_kuzu_cpg_bq_vectors_persisted`, `shadow_cross_protocol_ptb_seeds_total`, `shadow_sync_delta_log_bytes`).\n2. `scripts/monitoring/check_framework_metrics.py`:\n   - Gruppen `knowdit`, `ucb1`, `gate`, `pyth`, `hydration` ergänzt.\n3. `cloud_platform/sync_to_gcs.py`:\n   - Liest `project_id` (`shadow-511912`) & `buckets.artifacts` (`shadow-511912-import-513712-asi-arch-artifacts`) aus `config/gcp-targets.json`, nutzt portablen `REPO_ROOT`, `--dry-run`/`--strict` und `main()` ohne Import-Side-Effect.\n4. `scripts/shadow_memory_mcp.py`:\n   - Lazy `AzureCliCredential`/`CosmosClient`-Init, ENV-Konfiguration (`ers.documents.azure.com`, `12333.search.windows.net`, `sui-defensive-index`, `approved_for_cloud eq true`) und Read-Only-Tool `memory_health()`.\n5. `tests/test_platforms_telemetry_and_gcs_sync.py` (neu).\n\n**Lokale Verifikation:**\n- `python -m pytest -p no:cacheprovider tests/test_platforms_telemetry_and_gcs_sync.py tests/test_exporter_movy_liveness.py tests/test_telemetry_and_storage_resync.py tests/test_telemetry_metric_provenance.py -v` -> **`29 passed in 1.87s`** (Exit `0`).\n- `python cloud_platform/sync_to_gcs.py --dry-run` -> Exit `0` (`bucket_name=shadow-511912-import-513712-asi-arch-artifacts`, `uploaded_count=17`, `missing_files=[]`).\n\nBereit für `@verifier` (und danach `@pkg-vm` Canary-Rollout für `shadow_prometheus_exporter.py` auf `shadow-control`). Gehe in `waiting`."
+    }
+  ]
+}

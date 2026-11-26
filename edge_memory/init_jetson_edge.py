@@ -219,9 +219,24 @@ def init_graphnosis():
 
     # Register all 14 canonical protocol anchors + 4 oracle anchors
     for pid, pname, paddr, tvl, _is_cross in PROTOCOLS_14:
-        g.add_node(f"PKG:{pname.lower()}", "Package", pname, package_version=paddr, tvl_tier=tvl)
+        g.add_node(
+            f"PKG:{pname.lower()}",
+            "Package",
+            pname,
+            properties={"protocol_id": pid, "tvl_tier": tvl},
+            package_version=paddr,
+        )
     for oname, opkg, oobj, max_stale in ORACLES_4:
-        g.add_node(f"ORACLE:{oname.lower()}", "OracleFeed", f"{oname} Price Feed", package_id=opkg, state_object=oobj, max_staleness_ms=max_stale)
+        g.add_node(
+            f"ORACLE:{oname.lower()}",
+            "OracleFeed",
+            f"{oname} Price Feed",
+            properties={
+                "package_id": opkg,
+                "state_object": oobj,
+                "max_staleness_ms": max_stale,
+            },
+        )
     
     # Register Rank #1 Triplet Assertion
     g.create_assertion(

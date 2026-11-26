@@ -2,8 +2,8 @@
   "schema_version": 1,
   "project": "shadow-511912",
   "historical_source_project": "shadow-9cd16-513712",
-  "project_number": "439916750811",
-  "bucket": "shadow-513712-asi-knowledge",
+  "project_number": "303598591671",
+  "bucket": "shadow-511912-import-513712-asi-knowledge",
   "prefix": "planning/revisions",
   "chunk_characters": 16000,
   "gemini_location": "global",
@@ -11,7 +11,6 @@
   "sources": [
     "AGENTS.md",
     "README.md",
-    "00-MASTER-ARCHITECTURE-PLAN.md",
     "docs/00-MASTER-ARCHITECTURE-PLAN.md",
     "docs/00-PROGRESS.md",
     "docs/progress.json",

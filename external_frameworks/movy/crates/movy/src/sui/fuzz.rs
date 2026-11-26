@@ -27,7 +27,80 @@ struct CanonicalAbiOverlay {
     module_address_to_package: BTreeMap<MoveAddress, MoveAddress>,
 }
 
-fn hydrate_canonical_abis(meta: &mut movy_fuzz::meta::FuzzMetadata) -> usize {
+fn store_has_package_bytecode<T>(store: &CachedStore<T>, pkg_id: &MoveAddress) -> bool {
+    let oid = sui_types::base_types::ObjectID::from(*pkg_id);
+    store
+        .inner
+        .borrow()
+        .object_id_cached(&oid)
+        .is_some_and(|obj| obj.data.try_as_package().is_some())
+}
+
+fn hydrate_canonical_abis<T>(
+    meta: &mut movy_fuzz::meta::FuzzMetadata,
+    store: &CachedStore<T>,
+) -> (usize, usize) {
+    // First prune any previously persisted ABIs/targets whose package bytecode is absent in `store`
+    // so cached fuzz_meta.json snapshots cannot emit runtime `package missing` log floods.
+    let mut pruned = 0usize;
+    let mut missing_existing_pkgs: Vec<MoveAddress> = Vec::new();
+    for pkg_id in meta.base.testing_abis.keys() {
+        if !pkg_id.is_sui_std() && !store_has_package_bytecode(store, pkg_id) {
+            missing_existing_pkgs.push(*pkg_id);
+        }
+    }
+    for pkg_id in &missing_existing_pkgs {
+        if meta.base.testing_abis.remove(pkg_id).is_some() {
+            pruned += 1;
+        }
+        meta.base.abis.remove(pkg_id);
+    }
+    if !missing_existing_pkgs.is_empty() {
+        meta.base
+            .module_address_to_package
+            .retain(|_, pkg_id| pkg_id.is_sui_std() || store_has_package_bytecode(store, pkg_id));
+        let before_tf = meta.target_functions.len();
+        let mod_to_pkg = meta.base.module_address_to_package.clone();
+        meta.target_functions.retain(|f| {
+            let resolved = mod_to_pkg
+                .get(&f.0.module_address)
+                .copied()
+                .unwrap_or(f.0.module_address);
+            resolved.is_sui_std()
+                || store_has_package_bytecode(store, &resolved)
+                || store_has_package_bytecode(store, &f.0.module_address)
+        });
+        let removed_tf = before_tf.saturating_sub(meta.target_functions.len());
+        meta.function_scores.retain(|f, _| {
+            let resolved = mod_to_pkg
+                .get(&f.0.module_address)
+                .copied()
+                .unwrap_or(f.0.module_address);
+            resolved.is_sui_std()
+                || store_has_package_bytecode(store, &resolved)
+                || store_has_package_bytecode(store, &f.0.module_address)
+        });
+        meta.specific_function_scores.retain(|f, _| {
+            let resolved = mod_to_pkg
+                .get(&f.0.module_address)
+                .copied()
+                .unwrap_or(f.0.module_address);
+            resolved.is_sui_std()
+                || store_has_package_bytecode(store, &resolved)
+                || store_has_package_bytecode(store, &f.0.module_address)
+        });
+        tracing::info!(
+            "Pruned {} stale ABI packages and {} target functions missing bytecode in CachedStore (sample={:?})",
+            missing_existing_pkgs.len(),
+            removed_tf,
+            missing_existing_pkgs
+                .iter()
+                .take(8)
+                .map(|p| p.to_canonical_string(true))
+                .collect::<Vec<_>>()
+        );
+    }
+
     let overlay_env = std::env::var("SHADOW_CANONICAL_ABIS_PATH").ok();
     let overlay_candidates = [
         overlay_env.as_deref(),
@@ -40,17 +113,22 @@ fn hydrate_canonical_abis(meta: &mut movy_fuzz::meta::FuzzMetadata) -> usize {
         .map(std::path::Path::new)
         .find(|p| p.is_file())
     else {
-        return 0;
+        return (0, pruned);
     };
     let Ok(fp) = std::fs::File::open(overlay_path) else {
-        return 0;
+        return (0, pruned);
     };
     let reader = std::io::BufReader::with_capacity(2 * 1024 * 1024, fp);
     let Ok(overlay) = serde_json::from_reader::<_, CanonicalAbiOverlay>(reader) else {
-        return 0;
+        return (0, pruned);
     };
     let mut added = 0usize;
+    let mut skipped_missing: Vec<String> = Vec::new();
     for (pkg_id, pkg_abi) in overlay.testing_abis {
+        if !pkg_id.is_sui_std() && !store_has_package_bytecode(store, &pkg_id) {
+            skipped_missing.push(pkg_id.to_canonical_string(true));
+            continue;
+        }
         if !meta.base.testing_abis.contains_key(&pkg_id) {
             meta.base.testing_abis.insert(pkg_id, pkg_abi.clone());
             added += 1;
@@ -88,20 +166,36 @@ fn hydrate_canonical_abis(meta: &mut movy_fuzz::meta::FuzzMetadata) -> usize {
         }
     }
     for (pkg_id, pkg_abi) in overlay.abis {
+        if !pkg_id.is_sui_std() && !store_has_package_bytecode(store, &pkg_id) {
+            continue;
+        }
         meta.base.abis.entry(pkg_id).or_insert(pkg_abi);
     }
     for (mod_addr, pkg_id) in overlay.module_address_to_package {
+        if !pkg_id.is_sui_std() && !store_has_package_bytecode(store, &pkg_id) {
+            continue;
+        }
         meta.base
             .module_address_to_package
             .entry(mod_addr)
             .or_insert(pkg_id);
     }
-    added
+    if !skipped_missing.is_empty() {
+        tracing::info!(
+            "Skipped {} canonical overlay ABIs missing bytecode PackageObject in CachedStore (sample={:?})",
+            skipped_missing.len(),
+            skipped_missing.iter().take(8).collect::<Vec<_>>()
+        );
+    }
+    (added, pruned)
 }
 
 use crate::sui::{
     env::{FuzzTargetArgs, SuiTargetArgs},
-    prepare::prepare_fuzz_context,
+    prepare::{
+        GrpcHydrationReceipt, hydrate_target_objects_from_grpc, prepare_fuzz_context,
+        write_grpc_hydration_receipt_atomic,
+    },
     utils::{
         MovyInitRoles, RngSeed, SuiOnchainArguments, may_save_bytes, may_save_json_value,
         read_bcs_value,
@@ -168,7 +262,7 @@ pub struct SuiFuzzArgs {
     pub lcov: Option<PathBuf>,
     #[arg(
         long,
-        help = "Optional flash-loan venue wrapper (cetus, nemo, deepbook, scallop, navi)"
+        help = "Optional flash-loan venue wrapper (cetus, nemo, deepbook, scallop, suilend, navi)"
     )]
     #[serde(default)]
     pub flash_wrapper: Option<String>,
@@ -183,32 +277,82 @@ pub struct SuiFuzzArgs {
 impl SuiFuzzArgs {
     pub async fn run(self) -> Result<(), MovyError> {
         if let Some(output) = &self.output {
-            if output.exists() {
+            if tokio::fs::try_exists(output).await.unwrap_or(false) {
                 if self.force_removal {
                     tracing::info!("Force removal requested, removing {}", output.display());
-                    std::fs::remove_dir_all(output)?;
+                    tokio::fs::remove_dir_all(output).await?;
                 } else {
-                    tracing::info!("Zero-Belobog snapshot protection: Preserving existing directory {}", output.display());
+                    tracing::info!(
+                        "Zero-Belobog snapshot protection: Preserving existing directory {}",
+                        output.display()
+                    );
                 }
             }
-            std::fs::create_dir_all(output)?;
+            tokio::fs::create_dir_all(output).await?;
         }
         may_save_json_value(&self.output, "args.json", &self)?;
-        let cached_ready = !self.force_removal && self.output.as_ref().map(|p| {
-            let env_p = p.join("env.bin");
-            let meta_p = p.join("fuzz_meta.json");
-            env_p.exists() && meta_p.exists() && env_p.metadata().map(|m| m.len() > 65_536).unwrap_or(false) && meta_p.metadata().map(|m2| m2.len() > 65_536).unwrap_or(false)
-        }).unwrap_or(false);
+        let cached_ready = if !self.force_removal {
+            if let Some(p) = self.output.as_ref() {
+                let env_p = p.join("env.bin");
+                let meta_p = p.join("fuzz_meta.json");
+                let env_ok = tokio::fs::metadata(&env_p)
+                    .await
+                    .map(|m| m.len() > 65_536)
+                    .unwrap_or(false);
+                let meta_ok = tokio::fs::metadata(&meta_p)
+                    .await
+                    .map(|m| m.len() > 65_536)
+                    .unwrap_or(false);
+                env_ok && meta_ok
+            } else {
+                false
+            }
+        } else {
+            false
+        };
 
-        let (mut meta, dump) = if cached_ready {
-            let out_dir = self.output.as_ref().unwrap();
-            let env_p = out_dir.join("env.bin");
-            let meta_p = out_dir.join("fuzz_meta.json");
-            tracing::info!("Fast-restoring cached snapshot from {} and {}", env_p.display(), meta_p.display());
-            let meta_reader = std::io::BufReader::with_capacity(8 * 1024 * 1024, std::fs::File::open(&meta_p)?);
-            let env_reader = std::io::BufReader::with_capacity(8 * 1024 * 1024, std::fs::File::open(&env_p)?);
-            let loaded_meta: movy_fuzz::meta::FuzzMetadata = serde_json::from_reader(meta_reader)?;
-            let loaded_dump: movy_sui::database::cache::CachedSnapshot = bcs::from_reader(env_reader)?;
+        let cached_loaded = if cached_ready {
+            let out_dir = self.output.as_ref().unwrap().clone();
+            let requested_cp = self.onchain.checkpoint;
+            tokio::task::spawn_blocking(move || -> Result<_, MovyError> {
+                let env_p = out_dir.join("env.bin");
+                let meta_p = out_dir.join("fuzz_meta.json");
+                let meta_reader = std::io::BufReader::with_capacity(
+                    8 * 1024 * 1024,
+                    std::fs::File::open(&meta_p)?,
+                );
+                let loaded_meta: movy_fuzz::meta::FuzzMetadata =
+                    serde_json::from_reader(meta_reader)?;
+                if cached_snapshot_matches_checkpoint(loaded_meta.checkpoint, requested_cp) {
+                    tracing::info!(
+                        "Fast-restoring cached snapshot from {} and {}",
+                        env_p.display(),
+                        meta_p.display()
+                    );
+                    let env_reader = std::io::BufReader::with_capacity(
+                        8 * 1024 * 1024,
+                        std::fs::File::open(&env_p)?,
+                    );
+                    let loaded_dump: movy_sui::database::cache::CachedSnapshot =
+                        bcs::from_reader(env_reader)?;
+                    Ok(Some((loaded_meta, loaded_dump)))
+                } else {
+                    tracing::warn!(
+                        "Cached snapshot checkpoint {} != requested {:?}; rebuilding FuzzMetadata/CachedSnapshot via prepare_fuzz_context (preserving corpus/crashes)",
+                        loaded_meta.checkpoint,
+                        requested_cp
+                    );
+                    Ok(None)
+                }
+            })
+            .await
+            .map_err(|e| MovyError::Other(eyre!("cached snapshot load join error: {e}")))??
+        } else {
+            None
+        };
+
+        let cached_used = cached_loaded.is_some();
+        let (mut meta, dump) = if let Some((loaded_meta, loaded_dump)) = cached_loaded {
             (loaded_meta, loaded_dump)
         } else {
             let prepared = prepare_fuzz_context(
@@ -223,32 +367,19 @@ impl SuiFuzzArgs {
             .await?;
             let testing_env = prepared.env;
             let meta = prepared.meta;
+            let hydration_receipt = prepared.hydration_receipt;
+            require_grpc_hydration_or_explicit_graphql(self.graphql, &hydration_receipt)?;
             may_save_json_value(&self.output, "fuzz_meta.json", &meta)?;
             may_save_json_value(&self.output, "movy_internal_graph.json", &meta)?;
             may_save_bytes(&self.output, "env.bin", &testing_env.inner().dump().await?)?;
+            if let Some(out_dir) = &self.output {
+                write_grpc_hydration_receipt_atomic(out_dir, &hydration_receipt)?;
+            }
             let inner = testing_env.into_inner();
             let inner = Arc::try_unwrap(inner).unwrap();
             let dump = inner.inner.take();
             (meta, dump)
         };
-        let abis_added = hydrate_canonical_abis(&mut meta);
-        if abis_added > 0 {
-            tracing::info!(
-                "Hydrated {} canonical DeFi/Oracle package ABIs into FuzzMetadata (testing_abis={}, abis={})",
-                abis_added,
-                meta.base.testing_abis.len(),
-                meta.base.abis.len()
-            );
-            if let Some(out_dir) = &self.output
-                && let Ok(meta_bytes) = serde_json::to_vec(&meta)
-            {
-                let tmp_p = out_dir.join("fuzz_meta.json.tmp");
-                let dst_p = out_dir.join("fuzz_meta.json");
-                if std::fs::write(&tmp_p, &meta_bytes).is_ok() {
-                    let _ = std::fs::rename(&tmp_p, &dst_p);
-                }
-            }
-        }
         let lcov = self
             .lcov
             .as_ref()
@@ -273,19 +404,23 @@ impl SuiFuzzArgs {
             TrivialBackStore::T2(EmptyStore)
         };
         let store = CachedStore::new(inner);
-        let initial_env_len = self
-            .output
-            .as_ref()
-            .and_then(|p| std::fs::metadata(p.join("env.bin")).ok())
-            .map(|m| m.len())
-            .unwrap_or(0);
-        let should_merge_master = initial_env_len < 100_000_000
-            && self.time_limit.map(|t| t > 120).unwrap_or(true);
+        let initial_env_len = if let Some(p) = self.output.as_ref() {
+            tokio::fs::metadata(p.join("env.bin"))
+                .await
+                .map(|m| m.len())
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let should_merge_master =
+            initial_env_len < 100_000_000 && self.time_limit.map(|t| t > 120).unwrap_or(true);
+        let mut merged_snapshots_count = 0usize;
         if should_merge_master {
-            let self_env_canon = self
-                .output
-                .as_ref()
-                .and_then(|p| std::fs::canonicalize(p.join("env.bin")).ok());
+            let self_env_canon = if let Some(p) = self.output.as_ref() {
+                tokio::fs::canonicalize(p.join("env.bin")).await.ok()
+            } else {
+                None
+            };
             let mut seen_snaps: Vec<(std::path::PathBuf, u64)> = Vec::new();
             for snap in [
                 "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
@@ -296,17 +431,19 @@ impl SuiFuzzArgs {
                 "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/env.bin",
             ] {
                 let p = std::path::Path::new(snap);
-                if !p.exists() {
+                if !tokio::fs::try_exists(p).await.unwrap_or(false) {
                     continue;
                 }
-                let Ok(meta_fs) = std::fs::metadata(p) else {
+                let Ok(meta_fs) = tokio::fs::metadata(p).await else {
                     continue;
                 };
                 let len = meta_fs.len();
                 if len <= 1_048_576 {
                     continue;
                 }
-                let canon = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+                let canon = tokio::fs::canonicalize(p)
+                    .await
+                    .unwrap_or_else(|_| p.to_path_buf());
                 if self_env_canon.as_ref() == Some(&canon) {
                     continue;
                 }
@@ -317,13 +454,19 @@ impl SuiFuzzArgs {
                 {
                     continue;
                 }
-                if let Ok(base_snap) = read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(p) {
+                let p_owned = p.to_path_buf();
+                if let Ok(Ok(base_snap)) = tokio::task::spawn_blocking(move || {
+                    read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(&p_owned)
+                })
+                .await
+                {
                     tracing::info!(
                         "Pre-seeding CachedStore from hydrated snapshot {} ({} bytes)",
                         p.display(),
                         len
                     );
                     store.restore_snapshot(base_snap);
+                    merged_snapshots_count += 1;
                     seen_snaps.push((canon, len));
                 }
             }
@@ -335,13 +478,67 @@ impl SuiFuzzArgs {
             );
         }
         store.restore_snapshot(dump);
-        if initial_env_len > 0 && initial_env_len < 10_485_760 {
+        if cached_used {
+            let receipt =
+                hydrate_target_objects_from_grpc(&self.rpc, &self.target, &store, meta.checkpoint)
+                    .await;
+            require_grpc_hydration_or_explicit_graphql(self.graphql, &receipt)?;
+            if let Some(out_dir) = &self.output {
+                let out_owned = out_dir.clone();
+                let receipt_owned = receipt.clone();
+                tokio::task::spawn_blocking(move || {
+                    write_grpc_hydration_receipt_atomic(&out_owned, &receipt_owned)
+                })
+                .await
+                .map_err(|e| MovyError::Other(eyre!("receipt write join error: {e}")))??;
+            }
+        }
+        let (abis_added, abis_pruned) = hydrate_canonical_abis(&mut meta, &store);
+        let is_test_only_helper =
+            |name: &str| name.ends_with("_for_testing") || name.contains("_for_testing_");
+        let before_targets = meta.target_functions.len();
+        meta.target_functions.retain(|f| !is_test_only_helper(&f.1));
+        meta.function_scores
+            .retain(|f, _| !is_test_only_helper(&f.1));
+        meta.specific_function_scores
+            .retain(|f, _| !is_test_only_helper(&f.1));
+        let scrubbed_test_helpers = before_targets.saturating_sub(meta.target_functions.len());
+        if scrubbed_test_helpers > 0 {
+            tracing::info!(
+                "Scrubbed {} test-only (*_for_testing) functions from FuzzMetadata target list (remaining={})",
+                scrubbed_test_helpers,
+                meta.target_functions.len()
+            );
+        }
+        if abis_added > 0 || abis_pruned > 0 || scrubbed_test_helpers > 0 {
+            tracing::info!(
+                "Canonical ABI sync complete: hydrated={}, pruned_missing_bytecode={}, testing_abis={}, abis={}",
+                abis_added,
+                abis_pruned,
+                meta.base.testing_abis.len(),
+                meta.base.abis.len()
+            );
+            if let Some(out_dir) = &self.output
+                && let Ok(meta_bytes) = serde_json::to_vec(&meta)
+            {
+                let tmp_p = out_dir.join("fuzz_meta.json.tmp");
+                let dst_p = out_dir.join("fuzz_meta.json");
+                if tokio::fs::write(&tmp_p, &meta_bytes).await.is_ok() {
+                    let _ = tokio::fs::rename(&tmp_p, &dst_p).await;
+                }
+            }
+        }
+        if should_persist_merged_snapshot(
+            self.output.is_some(),
+            merged_snapshots_count,
+            initial_env_len,
+        ) {
             if let Some(out_dir) = &self.output {
                 if let Ok(merged_bytes) = bcs::to_bytes(&store.dump_snapshot()) {
                     let tmp_p = out_dir.join("env.bin.tmp");
                     let dst_p = out_dir.join("env.bin");
-                    if std::fs::write(&tmp_p, &merged_bytes).is_ok() {
-                        let _ = std::fs::rename(&tmp_p, &dst_p);
+                    if tokio::fs::write(&tmp_p, &merged_bytes).await.is_ok() {
+                        let _ = tokio::fs::rename(&tmp_p, &dst_p).await;
                         tracing::info!(
                             "Persisted merged hydrated snapshot to {} ({} bytes)",
                             dst_p.display(),
@@ -385,5 +582,136 @@ impl SuiFuzzArgs {
         })
         .await??;
         Ok(())
+    }
+}
+
+/// Ensures a cached `output_latest/fuzz_meta.json` + `env.bin` snapshot is only fast-restored
+/// when its checkpoint matches the explicitly requested `--checkpoint` (preventing stale `342286025`
+/// snapshots from being silently reused when `--checkpoint 341905794` is requested).
+fn cached_snapshot_matches_checkpoint(
+    loaded_checkpoint: u64,
+    requested_checkpoint: Option<u64>,
+) -> bool {
+    match requested_checkpoint {
+        Some(req_cp) if req_cp > 0 => loaded_checkpoint == req_cp,
+        _ => true,
+    }
+}
+
+/// Persists merged hydrated snapshots whenever at least one extra snapshot was merged into `store`
+/// and the initial `env.bin` was below the 100 MB merge ceiling (removing the old 10 MB write deadzone).
+fn should_persist_merged_snapshot(
+    output_present: bool,
+    merged_snapshots_count: usize,
+    initial_env_len: u64,
+) -> bool {
+    output_present && merged_snapshots_count > 0 && initial_env_len < 100_000_000
+}
+
+/// The CLI's --graphql flag is the explicit opt-in to continue with GraphQL
+/// when gRPC supplied none of the requested target objects.
+fn require_grpc_hydration_or_explicit_graphql(
+    graphql: bool,
+    receipt: &GrpcHydrationReceipt,
+) -> Result<(), MovyError> {
+    if !graphql && receipt.requested_count > 0 && receipt.hydrated_count == 0 {
+        return Err(color_eyre::eyre::eyre!(
+            "gRPC hydrated 0/{} requested target objects from {}; retry with a working RPC or explicitly enable --graphql fallback",
+            receipt.requested_count,
+            receipt.rpc_url
+        )
+        .into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod fuzz_checkpoint_and_persist_tests {
+    use super::*;
+
+    #[test]
+    fn grpc_hydration_failure_requires_explicit_graphql_fallback() {
+        use crate::sui::prepare::build_grpc_hydration_receipt;
+
+        let empty = build_grpc_hydration_receipt(341_905_794, "http://127.0.0.1:9005", 2, 0, &[]);
+        assert!(require_grpc_hydration_or_explicit_graphql(false, &empty).is_err());
+        assert!(require_grpc_hydration_or_explicit_graphql(true, &empty).is_ok());
+
+        let no_targets =
+            build_grpc_hydration_receipt(341_905_794, "http://127.0.0.1:9005", 0, 0, &[]);
+        assert!(require_grpc_hydration_or_explicit_graphql(false, &no_targets).is_ok());
+
+        let partially_hydrated =
+            build_grpc_hydration_receipt(341_905_794, "http://127.0.0.1:9005", 2, 1, &[]);
+        assert!(require_grpc_hydration_or_explicit_graphql(false, &partially_hydrated).is_ok());
+    }
+
+    #[test]
+    fn cached_snapshot_rejects_mismatched_checkpoint() {
+        assert!(!cached_snapshot_matches_checkpoint(
+            342_286_025,
+            Some(341_905_794)
+        ));
+        assert!(cached_snapshot_matches_checkpoint(
+            341_905_794,
+            Some(341_905_794)
+        ));
+        assert!(cached_snapshot_matches_checkpoint(342_286_025, None));
+        assert!(cached_snapshot_matches_checkpoint(342_286_025, Some(0)));
+    }
+
+    #[test]
+    fn merged_snapshot_persists_without_10mb_deadzone() {
+        assert!(should_persist_merged_snapshot(true, 1, 25_000_000));
+        assert!(should_persist_merged_snapshot(true, 1, 0));
+        assert!(!should_persist_merged_snapshot(true, 0, 25_000_000));
+        assert!(!should_persist_merged_snapshot(true, 1, 120_000_000));
+        assert!(!should_persist_merged_snapshot(false, 1, 25_000_000));
+    }
+
+    #[test]
+    fn fuzz_output_hydration_receipt_preserves_hydrated_objects_and_detects_relabel() {
+        use crate::sui::prepare::{
+            GrpcHydrationReceipt, HydratedObjectDigestEntry, build_grpc_hydration_receipt,
+            compute_hydration_digest_sha256,
+        };
+
+        let entries = vec![
+            HydratedObjectDigestEntry {
+                object_id: "0x0000000000000000000000000000000000000000000000000000000000000006"
+                    .to_string(),
+                version: 71_231,
+                digest: "DigestSix".to_string(),
+            },
+            HydratedObjectDigestEntry {
+                object_id: "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"
+                    .to_string(),
+                version: 1,
+                digest: "DigestDeepbook".to_string(),
+            },
+        ];
+        let receipt = build_grpc_hydration_receipt(71_231, "http://127.0.0.1:9005", 2, 2, &entries);
+        let dir = std::env::temp_dir().join(format!(
+            "movy_fuzz_receipt_roundtrip_{}",
+            std::process::id()
+        ));
+        write_grpc_hydration_receipt_atomic(&dir, &receipt).expect("write fuzz receipt");
+
+        let raw = std::fs::read_to_string(dir.join("grpc_hydration_receipt.json"))
+            .expect("read fuzz receipt");
+        let loaded: GrpcHydrationReceipt = serde_json::from_str(&raw).expect("parse fuzz receipt");
+        assert_eq!(loaded.hydrated_objects.len(), 2);
+        let recomputed_ok = compute_hydration_digest_sha256(
+            loaded.checkpoint,
+            &loaded.rpc_url,
+            &loaded.hydrated_objects,
+        );
+        assert_eq!(recomputed_ok, loaded.hydration_digest_sha256);
+
+        let recomputed_relabeled =
+            compute_hydration_digest_sha256(71_232, &loaded.rpc_url, &loaded.hydrated_objects);
+        assert_ne!(recomputed_relabeled, loaded.hydration_digest_sha256);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

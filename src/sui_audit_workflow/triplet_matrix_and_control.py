@@ -34,8 +34,22 @@ import os
 import sqlite3
 import time
 from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+try:
+    from .scheduler import (
+        CANONICAL_GATE_B_THRESHOLD as _SCHED_GATE_B_THRESHOLD,
+        CANONICAL_REWARD_WEIGHTS as _SCHED_REWARD_WEIGHTS,
+        CANONICAL_UCB_GAMMA as _SCHED_UCB_GAMMA,
+        compute_two_witness_posterior as _sched_compute_two_witness_posterior,
+    )
+except ImportError:
+    _SCHED_UCB_GAMMA = 0.95
+    _SCHED_REWARD_WEIGHTS = (0.35, 0.25, 0.30, -0.10)
+    _SCHED_GATE_B_THRESHOLD = 0.9346
+    _sched_compute_two_witness_posterior = None
 
 
 CANONICAL_CHANNELS: tuple[str, ...] = (
@@ -134,11 +148,10 @@ DEFECT_CLASSES_30: tuple[DefectClassSpec, ...] = (
 )
 
 # Diagram-24 core subset roles (9 Producers / 8 Propagators / 7 Monetizers in doc_03 §4.2 Mermaid):
-# Note: legacy `MONETIZER_IDS` kept `"E1"` in slot 7 instead of `"F5"` (overlapping `PRODUCER_IDS`);
-# `DIAGRAM_MONETIZER_IDS_7` preserves the exact doc_03 diagram (24 unique classes; 6 omitted).
+# Harmonized (`PKG-05` / `F-14`): `MONETIZER_IDS` includes `"F5"` instead of `"E1"` in sync with `DIAGRAM_MONETIZER_IDS_7`.
 PRODUCER_IDS: tuple[str, ...] = ("A1", "A2", "A3", "A5", "D1", "D5", "E1", "E4", "C3")  # 9 Producers (doc_10 Page 2)
 PROPAGATOR_IDS: tuple[str, ...] = ("B1", "B3", "B4", "B5", "D2", "D3", "C4", "E2")      # 8 Propagators (doc_10 Page 2)
-MONETIZER_IDS: tuple[str, ...] = ("F1", "F2", "F3", "F4", "B2", "A4", "E1")             # 7 Monetizers (legacy code constant; overlaps E1)
+MONETIZER_IDS: tuple[str, ...] = ("F1", "F2", "F3", "F4", "B2", "A4", "F5")             # 7 Monetizers (harmonized with DIAGRAM_MONETIZER_IDS_7)
 DIAGRAM_MONETIZER_IDS_7: tuple[str, ...] = ("F1", "F2", "F3", "F4", "B2", "A4", "F5")   # 7 Monetizers (doc_03 §4.2 diagram)
 DIAGRAM_OMITTED_CLASSES: tuple[str, ...] = ("C1", "C2", "C5", "D4", "E3", "E5")
 
@@ -497,7 +510,8 @@ class FrameworkCapabilityEntry:
     false_positive_rate: float
 
 
-FRAMEWORK_CAPABILITY_REGISTRY: tuple[FrameworkCapabilityEntry, ...] = (
+# Historical reference only. Never merge into FRAMEWORK_CAPABILITY_REGISTRY or dispatch.
+HISTORICAL_EXCLUDED_FRAMEWORKS: tuple[FrameworkCapabilityEntry, ...] = (
     FrameworkCapabilityEntry(
         framework_id="belobog_issta26",
         category="Type-Guided Concolic Move Fuzzer",
@@ -509,6 +523,9 @@ FRAMEWORK_CAPABILITY_REGISTRY: tuple[FrameworkCapabilityEntry, ...] = (
         reliability_score=0.92,
         false_positive_rate=0.06,
     ),
+)
+
+FRAMEWORK_CAPABILITY_REGISTRY: tuple[FrameworkCapabilityEntry, ...] = (
     FrameworkCapabilityEntry(
         framework_id="move_prover_and_sui_prover",
         category="Formal Verification (Boogie / Z3)",
@@ -584,7 +601,42 @@ class ContextualBanditScheduler:
     Initial values under `use_priors=True` (`pulls=1.0`, `reward_sum=0.83..0.92`) are explicitly
     tagged as prior seeds (`prior_pulls` / `prior_reward_sum`, `is_prior_only=True`), never as
     empirical verification findings (`empirical_pulls`, `empirical_reward_sum`).
+
+    Authoritative SQLite store uses `state_id="python_strategy_bandit"` with ISO-8601 UTC
+    `updated_at` (cleanly separated from Rust `"rust_ucb1_bandit"`). Default JSON mirror path
+    is `data/memory/python_strategy_bandit.json` (never polluting `cognee_feedback.json`).
     """
+
+    STATE_ID: str = "python_strategy_bandit"
+    DEFAULT_JSON_MIRROR_FILENAME: str = "python_strategy_bandit.json"
+    DEFAULT_FEEDBACK_JSON_PATH: Path = Path("data/memory/python_strategy_bandit.json")
+    DEFAULT_GAMMA: float = float(_SCHED_UCB_GAMMA)
+    CANONICAL_REWARD_WEIGHTS: tuple[float, float, float, float] = tuple(_SCHED_REWARD_WEIGHTS)
+    CANONICAL_GATE_B_THRESHOLD: float = float(_SCHED_GATE_B_THRESHOLD)
+
+    @staticmethod
+    def evaluate_two_witness_posterior(
+        prior: float = 0.15,
+        sens1: float = 0.90,
+        fpr1: float = 0.10,
+        sens2: float = 0.90,
+        fpr2: float = 0.10,
+    ) -> dict[str, Any]:
+        """Compute two-witness Bayesian posterior via `scheduler.compute_two_witness_posterior`
+        and check Gate-B confirmation (`CANONICAL_GATE_B_THRESHOLD = 0.9346`)."""
+        if _sched_compute_two_witness_posterior is not None:
+            posterior = float(_sched_compute_two_witness_posterior(prior, sens1, fpr1, sens2, fpr2))
+        else:
+            p_v = max(0.0, min(1.0, float(prior)))
+            p_not_v = 1.0 - p_v
+            num = p_v * float(sens1) * float(sens2)
+            den = num + p_not_v * float(fpr1) * float(fpr2)
+            posterior = num / den if den > 0.0 else 0.0
+        return {
+            "posterior": posterior,
+            "gate_b_threshold": float(_SCHED_GATE_B_THRESHOLD),
+            "gate_b_confirmed": posterior >= float(_SCHED_GATE_B_THRESHOLD),
+        }
 
     def __init__(
         self,
@@ -593,10 +645,19 @@ class ContextualBanditScheduler:
         db_path: Path | str | None = None,
         feedback_json_path: Path | str | None = None,
         sqlite_conn: sqlite3.Connection | None = None,
+        gamma: float = DEFAULT_GAMMA,
     ) -> None:
         self.exploration_c = float(exploration_c)
+        self.gamma: float = float(gamma)
         self.use_priors = bool(use_priors)
         self.db_path = str(db_path) if db_path is not None else None
+        self.default_json_path: Path = (
+            Path(self.db_path).parent / self.DEFAULT_JSON_MIRROR_FILENAME
+            if self.db_path and self.db_path != ":memory:"
+            else self.DEFAULT_FEEDBACK_JSON_PATH
+        )
+        # Honor explicit caller-supplied feedback_json_path; otherwise keep JSON mirror on
+        # python_strategy_bandit.json (only materialized when persistence is configured).
         self.feedback_json_path = Path(feedback_json_path) if feedback_json_path is not None else None
         self._sqlite_conn = sqlite_conn
 
@@ -619,6 +680,8 @@ class ContextualBanditScheduler:
             bucket[arm_id] = {
                 "pulls": p_pulls,
                 "reward_sum": p_reward,
+                "discounted_pulls": p_pulls,
+                "discounted_reward_sum": p_reward,
                 "prior_pulls": p_pulls,
                 "prior_reward_sum": p_reward,
                 "empirical_pulls": 0.0,
@@ -703,6 +766,7 @@ class ContextualBanditScheduler:
         return {
             "version": 1,
             "exploration_c": self.exploration_c,
+            "gamma": self.gamma,
             "use_priors": self.use_priors,
             "total_pulls": self.total_pulls,
             "arms": {k: dict(v) for k, v in self.arms.items()},
@@ -732,6 +796,8 @@ class ContextualBanditScheduler:
         """Hydrate scheduler state from a serialized dictionary."""
         if not isinstance(payload, dict) or "arms" not in payload:
             return
+        if "gamma" in payload:
+            self.gamma = float(payload["gamma"])
         if "use_priors" in payload:
             self.use_priors = bool(payload["use_priors"])
         loaded_arms = payload.get("arms") or {}
@@ -744,11 +810,15 @@ class ContextualBanditScheduler:
                 prior_r = float(raw_stats.get("prior_reward_sum", merged.get(arm_id, {}).get("prior_reward_sum", 0.0)))
                 pulls = float(raw_stats.get("pulls", prior_p))
                 rsum = float(raw_stats.get("reward_sum", prior_r))
+                disc_p = float(raw_stats.get("discounted_pulls", pulls))
+                disc_r = float(raw_stats.get("discounted_reward_sum", rsum))
                 emp_p = float(raw_stats.get("empirical_pulls", max(0.0, pulls - prior_p)))
                 emp_r = float(raw_stats.get("empirical_reward_sum", max(0.0, rsum - prior_r)))
                 merged[arm_id] = {
                     "pulls": pulls,
                     "reward_sum": rsum,
+                    "discounted_pulls": disc_p,
+                    "discounted_reward_sum": disc_r,
                     "prior_pulls": prior_p,
                     "prior_reward_sum": prior_r,
                     "empirical_pulls": emp_p,
@@ -775,10 +845,11 @@ class ContextualBanditScheduler:
             self.history = [dict(h) for h in hist if isinstance(h, dict)]
 
     def save_state(self) -> dict[str, Any]:
-        """Persist scheduler state atomically to SQLite and/or feedback JSON if configured."""
+        """Persist scheduler state atomically to SQLite and/or JSON mirror if configured."""
         snapshot = self.to_dict()
         sqlite_saved = False
         json_saved = False
+        now_iso = datetime.now(timezone.utc).isoformat()
 
         with self._db_connection() as conn:
             if conn is not None:
@@ -792,45 +863,54 @@ class ContextualBanditScheduler:
                             state_json = excluded.state_json,
                             updated_at = excluded.updated_at
                         """,
-                        ("default", json.dumps(snapshot, sort_keys=True), str(time.time())),
+                        (self.STATE_ID, json.dumps(snapshot, sort_keys=True), now_iso),
                     )
                 sqlite_saved = True
 
-        if self.feedback_json_path is not None:
-            self.feedback_json_path.parent.mkdir(parents=True, exist_ok=True)
+        target_json_path: Path | None = self.feedback_json_path
+        if target_json_path is None and self.db_path and self.db_path != ":memory:":
+            target_json_path = self.default_json_path
+
+        if target_json_path is not None:
+            target_json_path.parent.mkdir(parents=True, exist_ok=True)
             store_data: dict[str, Any] = {}
-            if self.feedback_json_path.exists():
+            if target_json_path.exists():
                 try:
-                    loaded = json.loads(self.feedback_json_path.read_text(encoding="utf-8"))
+                    loaded = json.loads(target_json_path.read_text(encoding="utf-8"))
                     if isinstance(loaded, dict):
                         store_data = loaded
                 except Exception:
                     store_data = {}
             store_data.setdefault("format", "Cognee-ECL-v1")
-            store_data["timestamp"] = time.time()
+            store_data["timestamp"] = now_iso
             store_data["strategy_bandit"] = snapshot
-            tmp_path = self.feedback_json_path.with_name(
-                f"{self.feedback_json_path.name}.tmp.{os.getpid()}"
+            tmp_path = target_json_path.with_name(
+                f"{target_json_path.name}.tmp.{os.getpid()}"
             )
             with open(tmp_path, "w", encoding="utf-8") as fh:
                 json.dump(store_data, fh, indent=2)
                 fh.flush()
                 os.fsync(fh.fileno())
-            os.replace(tmp_path, self.feedback_json_path)
+            os.replace(tmp_path, target_json_path)
             json_saved = True
 
         return {"sqlite_saved": sqlite_saved, "json_saved": json_saved}
 
     def load_state(self) -> bool:
-        """Reload persisted scheduler state from SQLite or feedback JSON."""
+        """Reload persisted scheduler state from SQLite (`python_strategy_bandit`, legacy fallback `default`) or JSON mirror."""
         loaded_from_sqlite = False
         with self._db_connection() as conn:
             if conn is not None:
                 try:
                     row = conn.execute(
                         "SELECT state_json FROM strategy_bandit_state WHERE state_id = ?",
-                        ("default",),
+                        (self.STATE_ID,),
                     ).fetchone()
+                    if row is None:
+                        row = conn.execute(
+                            "SELECT state_json FROM strategy_bandit_state WHERE state_id = ?",
+                            ("default",),
+                        ).fetchone()
                     if row is not None:
                         raw_json = row["state_json"] if isinstance(row, sqlite3.Row) else row[0]
                         self.apply_state_dict(json.loads(raw_json))
@@ -840,9 +920,12 @@ class ContextualBanditScheduler:
         if loaded_from_sqlite:
             return True
 
-        if self.feedback_json_path is not None and self.feedback_json_path.exists():
+        read_json_path = self.feedback_json_path or (
+            self.default_json_path if self.db_path and self.db_path != ":memory:" else None
+        )
+        if read_json_path is not None and read_json_path.exists():
             try:
-                store_data = json.loads(self.feedback_json_path.read_text(encoding="utf-8"))
+                store_data = json.loads(read_json_path.read_text(encoding="utf-8"))
                 if isinstance(store_data, dict) and isinstance(store_data.get("strategy_bandit"), dict):
                     self.apply_state_dict(store_data["strategy_bandit"])
                     return True
@@ -858,6 +941,7 @@ class ContextualBanditScheduler:
         bucket, bucket_total = self._resolve_bucket(context_key, create=False)
 
         zero_pull_arms = [arm_id for arm_id, stats in bucket.items() if stats["pulls"] <= 0.0]
+        disc_total = sum(float(s.get("discounted_pulls", s["pulls"])) for s in bucket.values())
         all_ucb: dict[str, dict[str, Any]] = {}
         for arm_id, stats in bucket.items():
             if stats["pulls"] <= 0.0:
@@ -871,9 +955,14 @@ class ContextualBanditScheduler:
                     "is_prior_only": False,
                 }
             else:
-                mean_reward = stats["reward_sum"] / stats["pulls"]
+                eff_pulls = float(stats.get("discounted_pulls", stats["pulls"]))
+                eff_reward = float(stats.get("discounted_reward_sum", stats["reward_sum"]))
+                if eff_pulls <= 1e-12:
+                    eff_pulls = stats["pulls"]
+                    eff_reward = stats["reward_sum"]
+                mean_reward = eff_reward / eff_pulls
                 bonus = self.exploration_c * math.sqrt(
-                    math.log(max(1.0, bucket_total)) / stats["pulls"]
+                    math.log(max(1.0, disc_total if disc_total > 0.0 else bucket_total)) / eff_pulls
                 )
                 ucb = round(mean_reward + bonus, 4)
                 all_ucb[arm_id] = {
@@ -931,13 +1020,20 @@ class ContextualBanditScheduler:
             self.arms[arm_id] = {
                 "pulls": 0.0,
                 "reward_sum": 0.0,
+                "discounted_pulls": 0.0,
+                "discounted_reward_sum": 0.0,
                 "prior_pulls": 0.0,
                 "prior_reward_sum": 0.0,
                 "empirical_pulls": 0.0,
                 "empirical_reward_sum": 0.0,
             }
+        for st in self.arms.values():
+            st["discounted_pulls"] = float(st.get("discounted_pulls", st["pulls"])) * self.gamma
+            st["discounted_reward_sum"] = float(st.get("discounted_reward_sum", st["reward_sum"])) * self.gamma
         self.arms[arm_id]["pulls"] += 1.0
         self.arms[arm_id]["reward_sum"] += clipped
+        self.arms[arm_id]["discounted_pulls"] += 1.0
+        self.arms[arm_id]["discounted_reward_sum"] += clipped
         self.arms[arm_id]["empirical_pulls"] += 1.0
         self.arms[arm_id]["empirical_reward_sum"] += clipped
         self.total_pulls += 1.0
@@ -950,13 +1046,20 @@ class ContextualBanditScheduler:
                 bucket[arm_id] = {
                     "pulls": 0.0,
                     "reward_sum": 0.0,
+                    "discounted_pulls": 0.0,
+                    "discounted_reward_sum": 0.0,
                     "prior_pulls": 0.0,
                     "prior_reward_sum": 0.0,
                     "empirical_pulls": 0.0,
                     "empirical_reward_sum": 0.0,
                 }
+            for st in bucket.values():
+                st["discounted_pulls"] = float(st.get("discounted_pulls", st["pulls"])) * self.gamma
+                st["discounted_reward_sum"] = float(st.get("discounted_reward_sum", st["reward_sum"])) * self.gamma
             bucket[arm_id]["pulls"] += 1.0
             bucket[arm_id]["reward_sum"] += clipped
+            bucket[arm_id]["discounted_pulls"] += 1.0
+            bucket[arm_id]["discounted_reward_sum"] += clipped
             bucket[arm_id]["empirical_pulls"] += 1.0
             bucket[arm_id]["empirical_reward_sum"] += clipped
             self.context_total_pulls[context_key] = self.context_total_pulls.get(context_key, 0.0) + 1.0
@@ -1679,21 +1782,41 @@ class TripletMatrixPrioritizer:
         """Normalize raw execution output and attribute `[0, 1]` reward strictly to the chosen arm."""
         matched_findings = int(raw_outcome.get("matched_findings_count", 0) or 0)
         z3_sat = bool(raw_outcome.get("z3_counterexample_found", False))
+        z3_witness = raw_outcome.get("z3_witness")
         reproduced_fork = bool(raw_outcome.get("reproduced_on_fork", False))
         anomalous_usd = float(raw_outcome.get("anomalous_extraction_usd", 0.0) or 0.0)
         false_positive = bool(raw_outcome.get("false_positive", False))
         execution_error = bool(raw_outcome.get("execution_error", False))
+        vacuous = bool(raw_outcome.get("vacuous_requires_check", False))
+        ungrounded = bool(raw_outcome.get("ungrounded_template", False))
+        exec_status = str(raw_outcome.get("execution_status", "") or "").strip()
+        non_actionable_status = exec_status in {
+            "NotApplicable",
+            "ToolUnavailable",
+            "Timeout",
+            "MODEL_TEMPLATE_UNGROUNDED",
+        }
         explicit_reward = raw_outcome.get("explicit_reward")
+
+        # Grounded non-vacuous witness check (AGENTS.md §4.4): bare `z3_sat` alone without
+        # fork replay or a concrete grounded witness + matched AST/Move candidate earns 0.0.
+        has_grounded_non_vacuous_witness = (
+            z3_sat
+            and not vacuous
+            and not ungrounded
+            and not non_actionable_status
+            and (reproduced_fork or (bool(z3_witness) and matched_findings > 0))
+        )
 
         if explicit_reward is not None:
             raw_reward = float(explicit_reward)
-        elif execution_error or false_positive:
+        elif execution_error or false_positive or vacuous or ungrounded or non_actionable_status:
             raw_reward = 0.0
         else:
             raw_reward = 0.0
             if reproduced_fork or anomalous_usd > 0.0:
                 raw_reward += 0.50
-            if z3_sat:
+            if has_grounded_non_vacuous_witness:
                 raw_reward += 0.35
             if matched_findings > 0:
                 raw_reward += min(0.25, 0.15 + 0.05 * (matched_findings - 1))

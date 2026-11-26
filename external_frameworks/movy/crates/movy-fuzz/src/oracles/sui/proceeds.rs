@@ -45,15 +45,19 @@ pub struct ProceedsOracle {
     has_testing_mint: bool,
 }
 
-/// Returns `true` when the target Move call invokes Sui's test-only coin mint helpers
-/// (`0x2::coin::create_treasury_cap_for_testing` or `0x2::coin::mint_for_testing`),
-/// which synthesize unbacked test balances and must not emit `Severity::Critical` proceeds hits.
+/// Returns `true` when the target Move call invokes any Sui test-only synthesis helper
+/// (`*_for_testing`, e.g. `0x2::coin::mint_for_testing`, `0x2::coin::create_treasury_cap_for_testing`,
+/// or `0x2::balance::create_for_testing`), which synthesize unbacked test balances and must not
+/// emit `Severity::Critical` proceeds hits on real Mainnet targets.
 pub fn is_testing_coin_helper(addr: &MoveAddress, module: &str, function: &str) -> bool {
+    if function.ends_with("_for_testing") || function.contains("_for_testing_") {
+        return true;
+    }
     *addr == MoveAddress::two()
-        && module == "coin"
+        && matches!(module, "coin" | "balance")
         && matches!(
             function,
-            "create_treasury_cap_for_testing" | "mint_for_testing"
+            "create_treasury_cap_for_testing" | "mint_for_testing" | "create_for_testing"
         )
 }
 
@@ -340,6 +344,7 @@ mod tests {
             "create_treasury_cap_for_testing"
         ));
         assert!(is_testing_coin_helper(&two, "coin", "mint_for_testing"));
+        assert!(is_testing_coin_helper(&two, "balance", "create_for_testing"));
         assert!(!is_testing_coin_helper(&two, "coin", "split"));
 
         let mint_seq = MoveSequence {

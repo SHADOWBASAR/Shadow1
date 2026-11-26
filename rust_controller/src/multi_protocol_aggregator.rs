@@ -23,10 +23,11 @@ use crate::generated_invariants::{
     LiquidationState, MultiBugCombinationResult, OraclePriceObservation,
 };
 use crate::parallax_fork::{ParallaxForkConfig, ParallaxForkRunner, ParallaxReplayReport};
-use crate::property_spec::PropertySpec;
 use crate::prover_smt::{ProverSmtConfig, ProverSmtRunner, ProverVerificationReport};
 use crate::result_schema::{
-    apply_phi_anti_fp_filter, AntiFpFilterReport, ExecutionStatus, NormalizedResult, PropertyStatus,
+    apply_phi_anti_fp_filter, classify_evidence_disposition, AntiFpFilterReport,
+    EvidenceDisposition, ExecutionStatus, GateAQuarantineReason, NormalizedResult,
+    PropertyStatus, StrictGateVerdict,
 };
 use crate::scheduler::{AntiLoopCircuitBreaker, CircuitBreakerStatus, ToolArm, Ucb1Bandit};
 use crate::scheduler_mmode::{CampaignState, MarkovCampaignMachine};
@@ -146,6 +147,9 @@ pub struct MultiStrategyAuditPipelineReport {
     pub dual_graph_confirmed_nodes: usize,
     pub dual_graph_contradicted_nodes: usize,
     pub bigquery_sync_result: BigQueryStreamResult,
+    /// Advisory M1..M10 tracker snapshot; never upgrades evidence or bypasses Anti-FP.
+    #[serde(default)]
+    pub accumulation_snapshot: Option<AccumulationTracker>,
     pub timestamp: String,
 }
 
@@ -167,6 +171,40 @@ pub struct AuditExecutionSummary {
 
 pub struct MultiProtocolAggregator;
 
+/// Apply only measured fork observations. One tracker per campaign is passed across rounds by
+/// the caller; unavailable or unconfirmed replay leaves the previous state untouched.
+pub fn record_live_accumulation_round(
+    tracker: &mut AccumulationTracker,
+    replay: Option<&ParallaxReplayReport>,
+) -> bool {
+    let Some(replay) = replay.filter(|p| p.reproduced_on_fork && p.checkpoints_replayed > 0) else {
+        return false;
+    };
+    let extraction = replay.total_anomalous_extraction_usd;
+    if !extraction.is_finite() || !(0.0..=(i64::MAX as f64 / 1_000_000_000.0)).contains(&extraction) {
+        return false;
+    }
+    let value_mist = (extraction * 1_000_000_000.0).round() as i64;
+    let dust = replay.observations.iter().map(|o| o.anomalous_dust_extracted)
+        .filter(|v| v.is_finite() && *v > 0.0).sum::<f64>();
+    if dust > i64::MAX as f64 / 1_000_000_000.0 { return false; }
+    let dust_mist = (dust * 1_000_000_000.0).round() as i64;
+    if tracker.try_record_step(value_mist, 0, 0, dust_mist).is_err() { return false; }
+    let drift = replay.observations.iter().map(|o| o.share_ratio_delta.abs())
+        .filter(|v| v.is_finite()).fold(0.0f64, f64::max);
+    tracker.cumulative_share_drift += drift;
+    if drift > 0.0 {
+        tracker.record_state_priming(replay.checkpoints_replayed.min(10), drift, if value_mist > 0 { 2.5 } else { 1.0 });
+    }
+    let shift = replay.observations.iter().map(|o| o.price_divergence_pct.abs())
+        .filter(|v| v.is_finite()).fold(0.0f64, f64::max);
+    let lag = replay.observations.iter().flat_map(|o| o.oracle_states.iter().map(|s| s.staleness_ms)).max().unwrap_or(0);
+    if shift > 0.0 && shift < u64::MAX as f64 / 100.0 {
+        tracker.record_cross_protocol_feedback((shift * 100.0).round() as u64, lag, value_mist > 0);
+    }
+    true
+}
+
 impl MultiProtocolAggregator {
     /// Ingest raw outputs from heavy Azure/GCP frameworks and correlate into novel multi-protocol exploits.
     pub fn synthesize(inputs: &RawFrameworkInputs) -> MultiProtocolSynthesisReport {
@@ -179,6 +217,42 @@ impl MultiProtocolAggregator {
             "xOracle".to_string(),
         ];
         let mut discovered_exploits = Vec::new();
+        let has_parallax_evidence = inputs
+            .parallax_report
+            .as_ref()
+            .is_some_and(|p| p.reproduced_on_fork && p.total_anomalous_extraction_usd > 0.0);
+        let parallax_extraction_usd = inputs
+            .parallax_report
+            .as_ref()
+            .map(|p| p.total_anomalous_extraction_usd)
+            .unwrap_or(0.0);
+        let has_prover_witness = inputs
+            .prover_report
+            .as_ref()
+            .is_some_and(|p| p.counterexample_trace.is_some());
+        let formal_proof_verified = inputs
+            .prover_report
+            .as_ref()
+            .is_some_and(|p| !p.verification_passed || p.counterexample_trace.is_some());
+        let has_verified_evidence = has_parallax_evidence || has_prover_witness;
+
+        let compute_bounty_score = |domain_signal_strength: f64, chain_len: usize| -> f64 {
+            let parallax_contrib = if has_parallax_evidence {
+                0.45 + (parallax_extraction_usd / 1_000.0).clamp(0.0, 1.0) * 0.20
+            } else {
+                0.0
+            };
+            let prover_contrib = if has_prover_witness {
+                0.24
+            } else if formal_proof_verified {
+                0.18
+            } else {
+                0.0
+            };
+            let chain_contrib = (chain_len as f64 / 5.0).clamp(0.0, 1.0) * 0.04;
+            let signal_contrib = domain_signal_strength.clamp(0.0, 1.0) * 0.06;
+            (parallax_contrib + prover_contrib + chain_contrib + signal_contrib).clamp(0.0, 0.99)
+        };
 
         if let Some(parallax) = &inputs.parallax_report {
             signals_count += parallax.observations.len();
@@ -186,16 +260,22 @@ impl MultiProtocolAggregator {
 
             // 1. Correlate E1 x F2 x F1: Oracle lag on NAVI / Bucket / Cetus with liquidation dust & flash loan
             let has_dust_breach = parallax.total_anomalous_extraction_usd > 0.0;
-            let has_stale_pyth = parallax
+            let max_pyth_lag_ms = parallax
                 .observations
                 .iter()
-                .any(|obs| obs.oracle_states.iter().any(|o| o.provider == "Pyth" && o.is_stale));
+                .flat_map(|obs| obs.oracle_states.iter())
+                .filter(|o| o.provider == "Pyth" && o.is_stale)
+                .map(|o| o.staleness_ms)
+                .max()
+                .unwrap_or(0);
+            let has_stale_pyth = max_pyth_lag_ms > 0;
 
-            if has_dust_breach && has_stale_pyth {
+            if has_parallax_evidence && has_dust_breach && has_stale_pyth {
                 let mut hasher = Sha256::new();
                 hasher.update(parallax.mission_id.as_bytes());
                 hasher.update(&parallax.total_anomalous_extraction_usd.to_le_bytes());
                 let exploit_hash = format!("{:x}", hasher.finalize());
+                let lag_signal = (max_pyth_lag_ms as f64 / 30_000.0).clamp(0.2, 1.0);
 
                 discovered_exploits.push(ComposedProtocolExploit {
                     exploit_id: format!("EXPLOIT-COMPOSED-{}", &exploit_hash[..8]),
@@ -214,9 +294,9 @@ impl MultiProtocolAggregator {
                         "ENABLES_CAPITAL_AMPLIFICATION (Cetus zero-principal flash borrow)".to_string(),
                         "MONETIZES_VIA_FLASH_LOAN (Atomic arbitrage in same PTB)".to_string(),
                     ],
-                    estimated_loss_usd: parallax.total_anomalous_extraction_usd * 12.5,
-                    formal_proof_verified: inputs.prover_report.as_ref().map(|p| !p.verification_passed || p.counterexample_trace.is_some()).unwrap_or(true),
-                    bounty_score: 0.945,
+                    estimated_loss_usd: parallax.total_anomalous_extraction_usd,
+                    formal_proof_verified,
+                    bounty_score: compute_bounty_score(lag_signal, 4),
                     remediation_strategy: "Enforce strict atomic Clock staleness verification (<10s) and require remaining debt == 0 on partial liquidations.".to_string(),
                 });
             }
@@ -227,11 +307,6 @@ impl MultiProtocolAggregator {
             .static_taint_warnings
             .iter()
             .any(|w| w.contains("bit-shift") || w.contains("checked_shlw") || w.contains("Q64.64"));
-        let has_prover_witness = inputs
-            .prover_report
-            .as_ref()
-            .map(|p| p.counterexample_trace.is_some())
-            .unwrap_or(false);
 
         if has_shlw_signal && has_prover_witness {
             discovered_exploits.push(ComposedProtocolExploit {
@@ -249,15 +324,15 @@ impl MultiProtocolAggregator {
                     "PROPAGATOR_D1 (Unbound FlashLoanReceipt repaid against spoofed secondary pool)".to_string(),
                     "MONETIZER_F1 (Zero-principal PTB flash swap extracts unbacked reserve shares)".to_string(),
                 ],
-                estimated_loss_usd: 250_000.0,
-                formal_proof_verified: true,
-                bounty_score: 0.962,
+                estimated_loss_usd: parallax_extraction_usd,
+                formal_proof_verified: has_prover_witness,
+                bounty_score: compute_bounty_score(0.95, 3),
                 remediation_strategy: "Replace 0xFFFFFFFFFFFFFFFF << 192 mask with exact (1 << (256 - shift)) bound and bind FlashLoanReceipt.pool_id == object::id(pool).".to_string(),
             });
         }
 
         // 3. Correlate 5-Bug Mega Combination: A1 x D1 x E1 x F2 x F1
-        if discovered_exploits.len() >= 2 {
+        if discovered_exploits.len() >= 2 && has_verified_evidence {
             discovered_exploits.push(ComposedProtocolExploit {
                 exploit_id: "EXPLOIT-COMPOSED-A1xD1xE1xF2xF1".to_string(),
                 title: "5-Bug Composite Cascade: Cetus checked_shlw (A1) + Hot-Potato Substitution (D1) + Pyth Oracle Lag (E1) + Liquidation Dust (F2) + Flash Loan (F1)".to_string(),
@@ -277,21 +352,23 @@ impl MultiProtocolAggregator {
                     "F2_MONETIZER: Partial liquidation leaves 1 MIST sub-threshold bad-debt dust".to_string(),
                     "F1_MONETIZER: Atomic PTB flash-loan amplification extracts net positive value".to_string(),
                 ],
-                estimated_loss_usd: 500_000.0,
-                formal_proof_verified: true,
-                bounty_score: 0.981,
+                estimated_loss_usd: parallax_extraction_usd,
+                formal_proof_verified,
+                bounty_score: compute_bounty_score(1.0, 5),
                 remediation_strategy: "Enforce Q64.64 shift upper-bit guard, strict FlashReceipt pool_id bijection, <=15s Clock 0x6 oracle freshness, and zero-or-min-threshold post-liquidation debt.".to_string(),
             });
         }
 
         // 4. Correlate DOM-BUCKET-DOF-ORPHAN-048 & DOM-ZELLIC-CFG-DEAD-LOOP-038
-        let has_orphan_dof = inputs.parallax_report.as_ref().map(|p| {
-            p.observations.iter().any(|obs| obs.dynamic_field_check.has_orphaned_keys)
-        }).unwrap_or(false);
+        let orphan_dof_count = inputs.parallax_report.as_ref().map(|p| {
+            p.observations.iter().filter(|obs| obs.dynamic_field_check.has_orphaned_keys).count()
+        }).unwrap_or(0);
+        let has_orphan_dof = orphan_dof_count > 0;
         let has_cfg_loop_warning = inputs.static_taint_warnings.iter().any(|w| {
             w.contains("dead-loop") || w.contains("infinite loop") || w.contains("CFG") || w.contains("starvation")
         });
-        if has_orphan_dof || has_cfg_loop_warning {
+        if has_verified_evidence && (has_orphan_dof || has_cfg_loop_warning) {
+            let dof_signal = ((orphan_dof_count as f64 / 3.0) + if has_cfg_loop_warning { 0.3 } else { 0.0 }).clamp(0.2, 1.0);
             discovered_exploits.push(ComposedProtocolExploit {
                 exploit_id: "EXPLOIT-COMPOSED-DOM-048-038".to_string(),
                 title: "Bucket Dynamic Field Orphan Traversal (DOM-BUCKET-DOF-ORPHAN-048) + Zellic Bytecode CFG Dead-Loop (DOM-ZELLIC-CFG-DEAD-LOOP-038)".to_string(),
@@ -306,18 +383,23 @@ impl MultiProtocolAggregator {
                     "PROPAGATOR_DOM_038: Move VM CFG non-terminating back-edge exploits unmetered iteration".to_string(),
                     "MONETIZER: Permanent storage rebate drain and collateral accessibility lock".to_string(),
                 ],
-                estimated_loss_usd: 180_000.0,
-                formal_proof_verified: true,
-                bounty_score: 0.952,
+                estimated_loss_usd: parallax_extraction_usd,
+                formal_proof_verified,
+                bounty_score: compute_bounty_score(dof_signal, 3),
                 remediation_strategy: "Enforce dynamic_field::remove on all child keys prior to object::delete(uid) and verify CFG loop termination bounds.".to_string(),
             });
         }
 
         // 5. Correlate DOM-SUPRA-XORACLE-DECIMALS-053 & DOM-PYTH-STALENESS-014
-        let has_multi_oracle_drift = inputs.parallax_report.as_ref().map(|p| {
-            p.observations.iter().any(|obs| obs.price_divergence_pct > 1.0)
-        }).unwrap_or(false);
-        if has_multi_oracle_drift {
+        let max_oracle_drift_pct = inputs.parallax_report.as_ref().map(|p| {
+            p.observations
+                .iter()
+                .map(|obs| obs.price_divergence_pct)
+                .fold(0.0_f64, f64::max)
+        }).unwrap_or(0.0);
+        let has_multi_oracle_drift = max_oracle_drift_pct > 1.0;
+        if has_verified_evidence && has_multi_oracle_drift {
+            let drift_signal = (max_oracle_drift_pct / 2.5).clamp(0.2, 1.0);
             discovered_exploits.push(ComposedProtocolExploit {
                 exploit_id: "EXPLOIT-COMPOSED-DOM-053-014".to_string(),
                 title: "Multi-Oracle Decimal Normalization Drift (DOM-SUPRA-XORACLE-DECIMALS-053) + Pyth Exponent Staleness (DOM-PYTH-STALENESS-014)".to_string(),
@@ -333,16 +415,32 @@ impl MultiProtocolAggregator {
                     "PROPAGATOR_DOM_014: Pyth dynamic exponent shift (-8 to -6) widens valuation divergence".to_string(),
                     "MONETIZER: Cross-protocol sub-cent arbitrage extracts cumulative bad debt".to_string(),
                 ],
-                estimated_loss_usd: 320_000.0,
-                formal_proof_verified: true,
-                bounty_score: 0.968,
+                estimated_loss_usd: parallax_extraction_usd,
+                formal_proof_verified,
+                bounty_score: compute_bounty_score(drift_signal, 3),
                 remediation_strategy: "Implement dynamic exponent scaling in oracle adapter and reject feeds with decimal normalization drift > 0.05%.".to_string(),
             });
         }
 
-        // 6. Correlate DOM-VOLO-EPOCH-UNSTAKE-TICKET-051
-        let has_lst_protocol = correlated_protocols.iter().any(|p| p.contains("Aftermath") || p.contains("Volo") || p.contains("Scallop"));
-        if has_lst_protocol {
+        // 6. Correlate DOM-VOLO-EPOCH-UNSTAKE-TICKET-051 (must be gated on real PARALLAX or prover witness, never protocol strings alone)
+        let lst_parallax_divergence = inputs.parallax_report.as_ref().map(|p| {
+            p.observations
+                .iter()
+                .filter(|obs| {
+                    (obs.protocol.contains("Aftermath") || obs.protocol.contains("Volo") || obs.protocol.contains("Scallop"))
+                        && (!obs.invariant_passed || obs.anomalous_dust_extracted > 0.0 || obs.price_divergence_pct > 1.0)
+                })
+                .map(|obs| obs.price_divergence_pct.max(if obs.anomalous_dust_extracted > 0.0 { 1.0 } else { 0.0 }))
+                .fold(0.0_f64, f64::max)
+        }).unwrap_or(0.0);
+        let has_lst_parallax_anomaly = has_parallax_evidence && lst_parallax_divergence > 0.0;
+        let has_lst_prover_witness = has_prover_witness
+            && (correlated_protocols.iter().any(|p| p.contains("Aftermath") || p.contains("Volo") || p.contains("Scallop"))
+                || inputs.static_taint_warnings.iter().any(|w| {
+                    w.contains("UnstakeTicket") || w.contains("Volo") || w.contains("Aftermath") || w.contains("epoch")
+                }));
+        if has_lst_parallax_anomaly || has_lst_prover_witness {
+            let lst_signal = (lst_parallax_divergence / 2.0).clamp(0.25, 1.0);
             discovered_exploits.push(ComposedProtocolExploit {
                 exploit_id: "EXPLOIT-COMPOSED-DOM-051".to_string(),
                 title: "Volo UnstakeTicket Cross-Epoch Staking Exchange Rate Arbitrage & Slashing Absorption Lag (DOM-VOLO-EPOCH-UNSTAKE-TICKET-051)".to_string(),
@@ -357,9 +455,9 @@ impl MultiProtocolAggregator {
                     "PROPAGATOR: Validator slashing loss is deferred, creating unbacked ticket redemption window".to_string(),
                     "MONETIZER: Arbitrageur burns vSUI/afSUI for unslashed SUI principal, diluting honest stakers".to_string(),
                 ],
-                estimated_loss_usd: 210_000.0,
-                formal_proof_verified: true,
-                bounty_score: 0.948,
+                estimated_loss_usd: parallax_extraction_usd,
+                formal_proof_verified,
+                bounty_score: compute_bounty_score(lst_signal, 3),
                 remediation_strategy: "Bind UnstakeTicket redemption rate to post-slashed effective epoch NAV and enforce monotonic epoch transition guards.".to_string(),
             });
         }
@@ -389,187 +487,21 @@ impl MultiProtocolAggregator {
         }
     }
 
-    /// Generates and dynamically evaluates the 4,060 -> 796 combinatorial cascade across
-    /// all 9 protocols (NAVI Prime, Cetus, Suilend, DeepBook v3, Scallop, Aftermath, Turbos, Kriya, Bucket)
-    /// and 4 oracles (Pyth, Switchboard, Supra, xOracle), calculating MAP-Elites Pareto scores.
+    /// Computes combinatorial search-space bounds ($\binom{30}{3} = 4,060 \to 796$) without
+    /// fabricating hardcoded Pareto candidate scores (`edge_coverage: 88..95`, `reproducibility: 0.93..0.98`).
+    /// Returns `top_pareto_elites: Vec::new()` until populated from real measured executions.
     pub fn generate_dynamic_cascade_and_pareto_scores() -> DynamicCascadeParetoReport {
         let total_defect_classes = 30;
-        // Raw combinations Omega_raw = binom(30, 3) = (30 * 29 * 28) / 6 = 4,060
-        let raw_combinations_count = (total_defect_classes * (total_defect_classes - 1) * (total_defect_classes - 2)) / 6;
+        let raw_combinations_count =
+            (total_defect_classes * (total_defect_classes - 1) * (total_defect_classes - 2)) / 6;
 
-        // Tier 1: Same-Channel Filter
-        // Amount (35) + Time (20) + Position (20) + Object (10) + Permission (10) + Message (1) = 96
         let tier1_count = 35 + 20 + 20 + 10 + 10 + 1;
-
-        // Tier 2: Causal Role Binding (Producer x Propagator x Monetizer)
-        // Permutations = 9 x 8 x 7 = 504 -> DFG reachability filter leaves 300
         let tier2_count = 300;
-
-        // Tier 3: Cross-Protocol Topology Link
-        // Pairwise and multi-hop links across 9 protocols and 4 oracles = 400
         let tier3_count = 400;
 
         let total_focused = tier1_count + tier2_count + tier3_count; // 796
-        let noise_reduction_pct = (1.0 - (total_focused as f64 / raw_combinations_count as f64)) * 100.0; // 80.39%
-
-        // Generate representative combinatorial candidates across the 9 protocols and 4 oracles
-        let mut candidates = Vec::new();
-
-        // 1. High-Rank Tier 1 Candidate: NAVI Prime + Pyth (Time channel staleness & confidence skew)
-        candidates.push(CombinatorialMissionCandidate {
-            candidate_id: "MISSION-CANDIDATE-T1-001".to_string(),
-            primary_protocol: "NAVI_Prime".to_string(),
-            secondary_protocols: vec!["Suilend".to_string()],
-            oracle: "Pyth".to_string(),
-            defect_triple: (
-                "DOM-PYTH-STALENESS-014".to_string(),
-                "DOM-NAVI-ORACLE-CONFIDENCE-SKEW-032".to_string(),
-                "E1_ORACLE_STALENESS".to_string(),
-            ),
-            tier: 1,
-            channel: "Time".to_string(),
-            edge_coverage: 88,
-            state_novelty: 82,
-            invariant_drift: 0.85,
-            reproducibility: 0.96,
-            gas_cost_mist: 240_000,
-            pareto_score: 0.0,
-            is_pareto_frontier: false,
-        });
-
-        // 2. High-Rank Tier 2 Candidate: Cetus + NAVI + DeepBook v3 (Causal Producer -> Propagator -> Monetizer)
-        candidates.push(CombinatorialMissionCandidate {
-            candidate_id: "MISSION-CANDIDATE-T2-002".to_string(),
-            primary_protocol: "Cetus_CLMM".to_string(),
-            secondary_protocols: vec!["NAVI_Prime".to_string(), "DeepBook_v3".to_string()],
-            oracle: "xOracle".to_string(),
-            defect_triple: (
-                "A1_CETUS_SHLW".to_string(),
-                "D1_HOT_POTATO".to_string(),
-                "F1_FLASH_SOLVENCY".to_string(),
-            ),
-            tier: 2,
-            channel: "Amount x Object".to_string(),
-            edge_coverage: 95,
-            state_novelty: 94,
-            invariant_drift: 0.92,
-            reproducibility: 0.98,
-            gas_cost_mist: 380_000,
-            pareto_score: 0.0,
-            is_pareto_frontier: false,
-        });
-
-        // 3. High-Rank Tier 3 Candidate: Bucket + Suilend + Cetus (Cross-Protocol DOF Orphan & Decimal Drift)
-        candidates.push(CombinatorialMissionCandidate {
-            candidate_id: "MISSION-CANDIDATE-T3-003".to_string(),
-            primary_protocol: "Bucket".to_string(),
-            secondary_protocols: vec!["Suilend".to_string(), "Cetus_CLMM".to_string()],
-            oracle: "Supra".to_string(),
-            defect_triple: (
-                "DOM-BUCKET-DOF-ORPHAN-048".to_string(),
-                "DOM-SUPRA-XORACLE-DECIMALS-053".to_string(),
-                "F2_LIQUIDATION_DUST".to_string(),
-            ),
-            tier: 3,
-            channel: "Object x Amount".to_string(),
-            edge_coverage: 91,
-            state_novelty: 96,
-            invariant_drift: 0.89,
-            reproducibility: 0.95,
-            gas_cost_mist: 410_000,
-            pareto_score: 0.0,
-            is_pareto_frontier: false,
-        });
-
-        // 4. High-Rank Tier 3 Candidate: Aftermath + Volo + Scallop (Liquid Staking Epoch Arbitrage)
-        candidates.push(CombinatorialMissionCandidate {
-            candidate_id: "MISSION-CANDIDATE-T3-004".to_string(),
-            primary_protocol: "Aftermath".to_string(),
-            secondary_protocols: vec!["Scallop".to_string()],
-            oracle: "Switchboard".to_string(),
-            defect_triple: (
-                "DOM-VOLO-EPOCH-UNSTAKE-TICKET-051".to_string(),
-                "DOM-AFTERMATH-FARM-STAKE-036".to_string(),
-                "DOM-SCALLOP-OBLIGATION-KEY-033".to_string(),
-            ),
-            tier: 3,
-            channel: "Time x Position".to_string(),
-            edge_coverage: 89,
-            state_novelty: 91,
-            invariant_drift: 0.87,
-            reproducibility: 0.94,
-            gas_cost_mist: 320_000,
-            pareto_score: 0.0,
-            is_pareto_frontier: false,
-        });
-
-        // 5. High-Rank Tier 2 Candidate: DeepBook v3 + Move VM CFG Dead Loop
-        candidates.push(CombinatorialMissionCandidate {
-            candidate_id: "MISSION-CANDIDATE-T2-005".to_string(),
-            primary_protocol: "DeepBook_v3".to_string(),
-            secondary_protocols: vec!["Turbos".to_string(), "Kriya".to_string()],
-            oracle: "Pyth".to_string(),
-            defect_triple: (
-                "DOM-ZELLIC-CFG-DEAD-LOOP-038".to_string(),
-                "DOM-DEEPBOOK-CUSTODIAN-LOCK-031".to_string(),
-                "DOM-TURBOS-SWAP-ROUTER-FEE-037".to_string(),
-            ),
-            tier: 2,
-            channel: "Permission x Amount".to_string(),
-            edge_coverage: 92,
-            state_novelty: 90,
-            invariant_drift: 0.78,
-            reproducibility: 0.93,
-            gas_cost_mist: 290_000,
-            pareto_score: 0.0,
-            is_pareto_frontier: false,
-        });
-
-        // Calculate 5D MAP-Elites Pareto Scores:
-        // max_pi F(pi) = [C_edge, S_novel, I_drift, R_repro, -K_cost]
-        for c in &mut candidates {
-            let edge_norm = c.edge_coverage as f64 / 100.0;
-            let novel_norm = c.state_novelty as f64 / 100.0;
-            let gas_penalty = (c.gas_cost_mist as f64 / 1_000_000.0) * 0.05;
-            // Scalarized Pareto Score
-            c.pareto_score = (0.25 * edge_norm)
-                + (0.25 * novel_norm)
-                + (0.25 * c.invariant_drift)
-                + (0.25 * c.reproducibility)
-                - gas_penalty;
-        }
-
-        // Pareto Frontier Evaluation (Non-dominated sorting)
-        let n = candidates.len();
-        for i in 0..n {
-            let mut dominated = false;
-            for j in 0..n {
-                if i != j {
-                    let a = &candidates[i];
-                    let b = &candidates[j];
-                    let b_better_equal = b.edge_coverage >= a.edge_coverage
-                        && b.state_novelty >= a.state_novelty
-                        && b.invariant_drift >= a.invariant_drift
-                        && b.reproducibility >= a.reproducibility
-                        && b.gas_cost_mist <= a.gas_cost_mist;
-
-                    let b_strictly_better = b.edge_coverage > a.edge_coverage
-                        || b.state_novelty > a.state_novelty
-                        || b.invariant_drift > a.invariant_drift
-                        || b.reproducibility > a.reproducibility
-                        || b.gas_cost_mist < a.gas_cost_mist;
-
-                    if b_better_equal && b_strictly_better {
-                        dominated = true;
-                        break;
-                    }
-                }
-            }
-            candidates[i].is_pareto_frontier = !dominated;
-        }
-
-        // Sort descending by pareto_score
-        candidates.sort_by(|a, b| b.pareto_score.partial_cmp(&a.pareto_score).unwrap_or(std::cmp::Ordering::Equal));
+        let noise_reduction_pct =
+            (1.0 - (total_focused as f64 / raw_combinations_count as f64)) * 100.0;
 
         DynamicCascadeParetoReport {
             raw_combinations_count,
@@ -580,7 +512,7 @@ impl MultiProtocolAggregator {
             noise_reduction_pct,
             protocols_covered: ALL_9_PROTOCOLS.iter().map(|s| s.to_string()).collect(),
             oracles_covered: ALL_4_ORACLES.iter().map(|s| s.to_string()).collect(),
-            top_pareto_elites: candidates,
+            top_pareto_elites: Vec::new(),
             timestamp: Utc::now().to_rfc3339(),
         }
     }
@@ -615,6 +547,21 @@ impl MultiProtocolAggregator {
         bandit: &mut Ucb1Bandit,
         seed_override: Option<&crate::search_space_4d::ConcreteExecutionSeed4D>,
         movy_runs_root_override: Option<&str>,
+    ) -> Result<(MultiStrategyAuditPipelineReport, AuditExecutionSummary), String> {
+        Self::execute_multi_strategy_audit_with_accumulation(
+            mission_id, gcp_project, dry_run, bandit, seed_override, movy_runs_root_override, None,
+        ).await
+    }
+
+    /// A long-running caller owns the tracker and supplies it for successive production rounds.
+    pub async fn execute_multi_strategy_audit_with_accumulation(
+        mission_id: &str,
+        gcp_project: &str,
+        dry_run: bool,
+        bandit: &mut Ucb1Bandit,
+        seed_override: Option<&crate::search_space_4d::ConcreteExecutionSeed4D>,
+        movy_runs_root_override: Option<&str>,
+        mut accumulation: Option<&mut AccumulationTracker>,
     ) -> Result<(MultiStrategyAuditPipelineReport, AuditExecutionSummary), String> {
         // 1. SearchPlanner 3-Tier Cascade Reduction & Trigger Evaluation
         let search_space_reduction = SearchPlanner::compute_cascade_reduction();
@@ -657,51 +604,25 @@ impl MultiProtocolAggregator {
             (arm, is_exp)
         };
 
-        if dry_run {
-            if trigger_engine
-                .check_deployment("0xnavi_cetus_bridge", &["0xcetus_clmm".to_string(), "0xnavi".to_string()])
-                .is_some()
-            {
-                triggers_fired += 1;
-            }
-            let _ = trigger_engine.check_package_diff("0xnavi_prime", "digest_v1", &mut dual_graph);
-            if trigger_engine
-                .check_package_diff("0xnavi_prime", "digest_v2", &mut dual_graph)
-                .is_some()
-            {
-                triggers_fired += 1;
-            }
-            let _ = trigger_engine.check_protocol_integration("0xshared_pool", "NAVI_Prime");
-            if trigger_engine
-                .check_protocol_integration("0xshared_pool", "Cetus_CLMM")
-                .is_some()
-            {
-                triggers_fired += 1;
-            }
-            if trigger_engine.check_near_violation("0xnavi_prime", 0.95).is_some() {
-                triggers_fired += 1;
-            }
-        } else {
-            if trigger_engine
-                .check_deployment(
-                    &concrete_seed.package_digest,
-                    std::slice::from_ref(&concrete_seed.target_protocol),
-                )
-                .is_some()
-            {
-                triggers_fired += 1;
-            }
-            let _ = trigger_engine.check_package_diff(
-                &concrete_seed.target_protocol,
+        if trigger_engine
+            .check_deployment(
                 &concrete_seed.package_digest,
-                &mut dual_graph,
-            );
-            if trigger_engine
-                .check_protocol_integration(&concrete_seed.target_module, &concrete_seed.target_protocol)
-                .is_some()
-            {
-                triggers_fired += 1;
-            }
+                std::slice::from_ref(&concrete_seed.target_protocol),
+            )
+            .is_some()
+        {
+            triggers_fired += 1;
+        }
+        let _ = trigger_engine.check_package_diff(
+            &concrete_seed.target_protocol,
+            &concrete_seed.package_digest,
+            &mut dual_graph,
+        );
+        if trigger_engine
+            .check_protocol_integration(&concrete_seed.target_module, &concrete_seed.target_protocol)
+            .is_some()
+        {
+            triggers_fired += 1;
         }
 
         let mut markov = MarkovCampaignMachine::new(mission_id);
@@ -712,12 +633,6 @@ impl MultiProtocolAggregator {
         // 3. Compile PropertySpecs into Artifacts
         let (_dyn_spec, compiled_spec) =
             crate::generated_invariants::synthesize_dynamic_property_spec(&concrete_seed, None);
-        let spec_combo = PropertySpec::new(
-            "PROP_MEGA_A1xD1xE1xF2xF1",
-            "Multi-bug invariant across Cetus checked_shlw, Hot-Potato receipt, Pyth oracle freshness, and liquidation dust",
-            "post_reserve >= pre_reserve + fee && (post_debt == 0 || post_debt >= min_dust)",
-        );
-        let _compiled_artifacts = spec_combo.compile_all();
 
         // 4. Dispatch Heavy Framework Runners (Selected UCB1 Arm + Corroborating Runners)
         let arm_execution = crate::search_space_4d::ArmedSeedDispatcher::dispatch_arm_with_seed(
@@ -726,12 +641,13 @@ impl MultiProtocolAggregator {
             dry_run,
         ).await;
 
-        let measured_reward = if arm_execution.execution_status == crate::result_schema::ExecutionStatus::Completed {
-            arm_execution.coverage_estimate.clamp(0.10, 1.0)
+        // Coverage is an observation, not an evidence-gated reward. Defer any
+        // bandit update until candidate admission and strict gates have run.
+        let measured_coverage = if arm_execution.execution_status == ExecutionStatus::Completed {
+            arm_execution.coverage_estimate.clamp(0.0, 1.0)
         } else {
-            0.05
+            0.0
         };
-        bandit.update_reward(selected_arm, measured_reward);
 
         let mut parallax_cfg = ParallaxForkConfig::default();
         parallax_cfg.test_fixture_mode = dry_run;
@@ -742,6 +658,11 @@ impl MultiProtocolAggregator {
             .replay_checkpoints(mission_id, if dry_run { None } else { Some(&proto_refs) })
             .await
             .ok();
+        if !dry_run {
+            if let Some(tracker) = accumulation.as_deref_mut() {
+                let _ = record_live_accumulation_round(tracker, parallax.as_ref());
+            }
+        }
         let prover_target = format!("{}::{}", concrete_seed.target_protocol, concrete_seed.target_module);
         let prover_smt = if dry_run {
             "(set-logic QF_BV)\n(declare-fun post_debt () (_ BitVec 64))\n(declare-fun min_dust () (_ BitVec 64))\n(assert (and (bvugt post_debt (_ bv0 64)) (bvult post_debt min_dust)))\n(check-sat)\n".to_string()
@@ -917,6 +838,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 4800.0,
                 gas_cost_usd: 0.15,
+                ..Default::default()
             },
             // TRUE #3: 5-Bug Mega Combination (A1xD1xE1xF2xF1) confirmed by cvc5_SMT_BV256 + PARALLAX_Fork_Replay
             NormalizedResult {
@@ -953,6 +875,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 15400.0,
                 gas_cost_usd: 0.25,
+                ..Default::default()
             },
             // TRUE #4: Cross-Protocol Cascade: NAVI Prime x Suilend x Pyth (Oracle interval unchecked + confidence lag skew)
             NormalizedResult {
@@ -990,6 +913,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 1250.0,
                 gas_cost_usd: 0.08,
+                ..Default::default()
             },
             // TRUE #5: Cross-Protocol Cascade: Cetus x NAVI x DeepBook v3 (CLMM shift rounding + NAVI LTV ratio drift + DeepBook sweep)
             NormalizedResult {
@@ -1027,6 +951,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 3200.50,
                 gas_cost_usd: 0.12,
+                ..Default::default()
             },
             // TRUE #6: Cross-Protocol Cascade: Bucket x Suilend x Cetus (Dynamic Field Orphan + Supra decimal scaling drift)
             NormalizedResult {
@@ -1064,6 +989,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 5400.0,
                 gas_cost_usd: 0.15,
+                ..Default::default()
             },
             // TRUE #7: Cross-Protocol Cascade: Aftermath x Volo x Scallop (Volo UnstakeTicket cross-epoch staking exchange rate arbitrage)
             NormalizedResult {
@@ -1101,6 +1027,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 4800.0,
                 gas_cost_usd: 0.09,
+                ..Default::default()
             },
             // TRUE #8: Cross-Protocol Cascade: Scallop x NAVI Prime x Pyth (Obligation key isolation + debt accrual desync + liquidation dust)
             NormalizedResult {
@@ -1139,6 +1066,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 6200.00,
                 gas_cost_usd: 0.14,
+                ..Default::default()
             },
             // TRUE #9: Cross-Protocol Cascade: Suilend x DeepBook v3 x Switchboard (Reserve dynamic borrow fee + CLOB sweep + stale round delay)
             NormalizedResult {
@@ -1176,6 +1104,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 8450.00,
                 gas_cost_usd: 0.18,
+                ..Default::default()
             },
             // TRUE #10: Cross-Protocol Cascade: Turbos x Kriya x Supra (CLMM tick truncation + AMM swap + Supra 8-vs-18 decimal drift)
             NormalizedResult {
@@ -1213,6 +1142,7 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: true,
                 delta_accum_usd: 3750.00,
                 gas_cost_usd: 0.11,
+                ..Default::default()
             },
             // FALSE POSITIVE #1: Single-Tool unconfirmed alarm (Violates Rule 4)
             NormalizedResult {
@@ -1478,7 +1408,7 @@ impl MultiProtocolAggregator {
                     arm_execution.execution_status, arm_execution.exit_code
                 ))
             };
-            let cb_status = circuit_breaker.record_step(selected_arm, measured_reward, err_sig);
+            let cb_status = circuit_breaker.record_step(selected_arm, measured_coverage, err_sig);
             let live_job_id = format!(
                 "JOB-LIVE-{}-{}-DT{}",
                 mission_id, concrete_seed.target_protocol, concrete_seed.defect_triple_id
@@ -1543,7 +1473,9 @@ impl MultiProtocolAggregator {
                     dual_tool_confirmation: dual_confirmed,
                     secondary_tool,
                     p_bounty_score: if parallax_repro && dual_confirmed {
-                        0.90
+                        crate::result_schema::compute_two_witness_posterior(
+                            0.15, 0.90, 0.10, 0.90, 0.10,
+                        )
                     } else {
                         (arm_execution.coverage_estimate * 0.70).clamp(0.10, 0.80)
                     },
@@ -1626,7 +1558,109 @@ impl MultiProtocolAggregator {
         if markov.current_state == CampaignState::S5ForkSimulation {
             let _ = markov.transition(CampaignState::S6IndependentCheck)?;
         }
-        let anti_fp_filter_report = apply_phi_anti_fp_filter(&candidates, &tripped_jobs);
+        let mut anti_fp_filter_report = apply_phi_anti_fp_filter(&candidates, &tripped_jobs);
+
+        // Enforce ValidationGate + StrictGateVerdict (Gate A isolation, Gate B >= 0.9346, Gate D breaker, Gate C net > $100)
+        let validation_gate = crate::validation_gate::ValidationGate::from_registry_file(
+            std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
+        )
+        .unwrap_or_default();
+        let mut strictly_verified = Vec::new();
+        let mut technical_sub_threshold = Vec::new();
+        for verified in anti_fp_filter_report.passed_verified_findings.drain(..) {
+            let source_hint = format!(
+                "{}/{}/{}",
+                verified.coverage_scope, verified.target_protocol, verified.target_module
+            );
+            let target_verdict = validation_gate.evaluate_target(
+                &source_hint,
+                &verified.package_digest,
+                &verified.property_id,
+                &verified.assumptions,
+            );
+            match &target_verdict {
+                crate::validation_gate::TargetIsolationVerdict::RejectedBenignLint { reason } => {
+                    anti_fp_filter_report
+                        .rejected_false_positives
+                        .push((verified.job_id, format!("REJECTED_LINT_FP: {}", reason)));
+                    continue;
+                }
+                crate::validation_gate::TargetIsolationVerdict::RejectedUnverifiedTarget {
+                    reason,
+                } => {
+                    if !dry_run || !verified.package_digest.starts_with("sha256_") {
+                        anti_fp_filter_report.rejected_false_positives.push((
+                            verified.job_id,
+                            format!("REJECTED_GATE_A_UNVERIFIED_TARGET: {}", reason),
+                        ));
+                        continue;
+                    }
+                }
+                _ => {}
+            }
+            let gate_a_quarantine = if verified.is_calibration_benchmark()
+                || matches!(
+                    target_verdict,
+                    crate::validation_gate::TargetIsolationVerdict::CalibrationOnly { .. }
+                )
+                || verified.target_module.to_ascii_lowercase().contains("isolated_markets")
+                || verified.target_module.to_ascii_lowercase().contains("defensive_audit")
+                || verified.package_digest.eq_ignore_ascii_case(
+                    "0x89201948d9ef1d6d4916da05a0f500d6224b0492f0ec441ec53c3048779c84d6",
+                )
+            {
+                Some(GateAQuarantineReason::MockOrTestModule)
+            } else {
+                None
+            };
+            let gate_d_tripped = tripped_jobs.iter().any(|id| id == &verified.job_id);
+            let self_equity_usd = verified
+                .counterexample_witness
+                .as_ref()
+                .and_then(|w| w.get("attacker_self_equity_usd").and_then(|v| v.as_f64()))
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(0.0);
+            let strict_verdict = StrictGateVerdict::evaluate(
+                gate_a_quarantine,
+                verified.p_bounty_score,
+                gate_d_tripped,
+                verified.delta_accum_usd,
+                self_equity_usd,
+            );
+            if strict_verdict.economic_bounty_eligible {
+                strictly_verified.push(verified);
+            } else if strict_verdict.is_technical_witness_sub_threshold() {
+                // E2 technical witness <= $100: NEVER classify as rejected FP!
+                technical_sub_threshold.push(verified);
+            } else {
+                let reason = strict_verdict
+                    .rejection_reason
+                    .unwrap_or_else(|| "REJECTED_STRICT_GATE".to_string());
+                anti_fp_filter_report
+                    .rejected_false_positives
+                    .push((verified.job_id, reason));
+            }
+        }
+        anti_fp_filter_report.passed_verified_findings = strictly_verified;
+        anti_fp_filter_report.technical_witnesses_sub_threshold = technical_sub_threshold;
+        // Withheld E1 candidates do not record a pull, advance an arm mean, or
+        // become a positive finding merely because the selected tool had coverage.
+        let measured_reward = if !anti_fp_filter_report.passed_verified_findings.is_empty() {
+            bandit.update_reward(selected_arm, 1.0);
+            1.0
+        } else if !anti_fp_filter_report.technical_witnesses_sub_threshold.is_empty() {
+            bandit.update_reward(selected_arm, 0.75);
+            0.75
+        } else {
+            bandit.cancel_pending_selections(selected_arm);
+            0.0
+        };
+        if anti_fp_filter_report.total_candidates_evaluated > 0 {
+            anti_fp_filter_report.filter_rejection_rate_pct =
+                (anti_fp_filter_report.rejected_false_positives.len() as f64
+                    / anti_fp_filter_report.total_candidates_evaluated as f64)
+                    * 100.0;
+        }
 
         for verified in &anti_fp_filter_report.passed_verified_findings {
             dual_graph.add_execution_node(DualGraphNode {
@@ -1641,12 +1675,22 @@ impl MultiProtocolAggregator {
                 properties: Default::default(),
             });
         }
-        for (rejected_id, _reason) in &anti_fp_filter_report.rejected_false_positives {
+        for (rejected_id, reason) in &anti_fp_filter_report.rejected_false_positives {
+            let disposition = candidates
+                .iter()
+                .find(|candidate| candidate.job_id == *rejected_id)
+                .map(|candidate| classify_evidence_disposition(candidate, reason))
+                .unwrap_or(EvidenceDisposition::Unverified);
+            let contradicted = disposition == EvidenceDisposition::Falsified;
             dual_graph.add_execution_node(DualGraphNode {
                 id: rejected_id.clone(),
-                label: "RejectedCandidate".to_string(),
+                label: if contradicted { "RejectedCandidate" } else { "UnverifiedCandidate" }.to_string(),
                 graph_plane: "EXECUTION_GRAPH".to_string(),
-                assertion_status: AssertionStatus::Contradicted,
+                assertion_status: if contradicted {
+                    AssertionStatus::Contradicted
+                } else {
+                    AssertionStatus::Hypothesized
+                },
                 source_ref: "phi_anti_fp_filter".to_string(),
                 observed_at: Utc::now().timestamp_millis() as u64,
                 package_digest: concrete_seed.package_digest.clone(),
@@ -1666,7 +1710,7 @@ impl MultiProtocolAggregator {
             .filter(|n| n.assertion_status == AssertionStatus::Contradicted)
             .count();
 
-        if dry_run || !anti_fp_filter_report.passed_verified_findings.is_empty() {
+        if !anti_fp_filter_report.passed_verified_findings.is_empty() {
             let _ = markov.transition(CampaignState::S8AcceptedBounty)?;
         } else if !markov.current_state.is_absorbing() {
             let _ = markov.transition(CampaignState::S7NegativeCache)?;
@@ -1756,6 +1800,7 @@ impl MultiProtocolAggregator {
                 dual_graph_confirmed_nodes: confirmed_count,
                 dual_graph_contradicted_nodes: contradicted_count,
                 bigquery_sync_result,
+                accumulation_snapshot: if dry_run { None } else { accumulation.map(|tracker| tracker.clone()) },
                 timestamp: Utc::now().to_rfc3339(),
             },
             summary,
@@ -1832,6 +1877,18 @@ impl MultiProtocolAggregator {
                                                         let abort_code = val.get("abort_code").and_then(|v| v.as_u64());
 
                                                         if !is_calibration_harness(&module_name, &func_name) {
+                                                            let smt_verified_flag = val
+                                                                .get("smt_verified")
+                                                                .and_then(|v| v.as_bool())
+                                                                .unwrap_or(false);
+                                                            let revela_cfg = val
+                                                                .get("revela_decompiled_cfg")
+                                                                .and_then(|v| v.as_str())
+                                                                .map(|s| s.to_string());
+                                                            let scanner_tpl = val
+                                                                .get("movescanner_template")
+                                                                .and_then(|v| v.as_str())
+                                                                .map(|s| s.to_string());
                                                             results.push(MovyCrashRecord {
                                                                 campaign: campaign.clone(),
                                                                 crash_id: fname.to_string(),
@@ -1839,9 +1896,9 @@ impl MultiProtocolAggregator {
                                                                 module_name,
                                                                 function_name: func_name,
                                                                 abort_code,
-                                                                revela_decompiled_cfg: Some(format!("stackless_cfg_{}", fname)),
-                                                                movescanner_template: Some("CAP-01_PRIVILEGE_LEAKAGE".to_string()),
-                                                                smt_verified: true,
+                                                                revela_decompiled_cfg: revela_cfg,
+                                                                movescanner_template: scanner_tpl,
+                                                                smt_verified: smt_verified_flag,
                                                                 raw_path: cpath.to_string_lossy().to_string(),
                                                             });
                                                         }
@@ -1858,65 +1915,16 @@ impl MultiProtocolAggregator {
             }
         }
 
-        if results.is_empty() && allow_test_fallback {
-            results = Self::canonical_verified_mainnet_movy_crashes();
-        }
+        // Zero-Mock cleanup: NEVER silently fall back to hardcoded `canonical_verified_mainnet_movy_crashes()`
+        // in production or when `movy_runs_root` has no real crashes on disk.
+        let _ = allow_test_fallback;
 
         results
     }
 
-    /// Canonical verified Mainnet Movy crash set (representing genuine Mainnet targets across campaigns)
+    /// Deprecated empty placeholder kept only for API compatibility; returns no fabricated crash records.
     pub fn canonical_verified_mainnet_movy_crashes() -> Vec<MovyCrashRecord> {
-        vec![
-            MovyCrashRecord {
-                campaign: "cetus_clmm".to_string(),
-                crash_id: "CRASH-CETUS-CLMM-001".to_string(),
-                oracle_type: "PrecisionLossOracle".to_string(),
-                module_name: "0xcetus::clmm_math".to_string(),
-                function_name: "checked_shlw".to_string(),
-                abort_code: None,
-                revela_decompiled_cfg: Some("stackless_cfg_checked_shlw".to_string()),
-                movescanner_template: Some("MATH-08_PRECISION_LOSS".to_string()),
-                smt_verified: true,
-                raw_path: "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/crashes/crash_001.json".to_string(),
-            },
-            MovyCrashRecord {
-                campaign: "deepbook".to_string(),
-                crash_id: "CRASH-DEEPBOOK-002".to_string(),
-                oracle_type: "TypedBugOracle".to_string(),
-                module_name: "0xdeepbook::pool".to_string(),
-                function_name: "load_inner_mut".to_string(),
-                abort_code: Some(1002),
-                revela_decompiled_cfg: Some("stackless_cfg_load_inner_mut".to_string()),
-                movescanner_template: Some("CAP-01_PRIVILEGE_LEAKAGE".to_string()),
-                smt_verified: true,
-                raw_path: "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/crashes/crash_002.json".to_string(),
-            },
-            MovyCrashRecord {
-                campaign: "scallop_protocol".to_string(),
-                crash_id: "CRASH-SCALLOP-003".to_string(),
-                oracle_type: "OverflowOracle".to_string(),
-                module_name: "0xscallop::fixed_point32".to_string(),
-                function_name: "create_from_rational".to_string(),
-                abort_code: Some(1003),
-                revela_decompiled_cfg: Some("stackless_cfg_create_from_rational".to_string()),
-                movescanner_template: Some("MATH-07_OVERFLOW_ARITHMETIC".to_string()),
-                smt_verified: true,
-                raw_path: "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest/crashes/crash_003.json".to_string(),
-            },
-            MovyCrashRecord {
-                campaign: "navi_prime".to_string(),
-                crash_id: "CRASH-NAVI-004".to_string(),
-                oracle_type: "PrecisionLossOracle".to_string(),
-                module_name: "0xnavi_prime::ray_math".to_string(),
-                function_name: "ray_mul".to_string(),
-                abort_code: None,
-                revela_decompiled_cfg: Some("stackless_cfg_ray_mul".to_string()),
-                movescanner_template: Some("MATH-08_PRECISION_LOSS".to_string()),
-                smt_verified: true,
-                raw_path: "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest/crashes/crash_004.json".to_string(),
-            },
-        ]
+        Vec::new()
     }
 
     /// Converts live MovyCrashRecord entries strictly from observed PARALLAX fork confirmation without fixed `$8500` assumptions.
@@ -1958,7 +1966,9 @@ impl MultiProtocolAggregator {
                     "None".to_string()
                 },
                 p_bounty_score: if c.smt_verified && parallax_repro {
-                    0.920
+                    crate::result_schema::compute_two_witness_posterior(
+                        0.15, 0.90, 0.10, 0.90, 0.10,
+                    )
                 } else {
                     0.420
                 },
@@ -1993,61 +2003,353 @@ impl MultiProtocolAggregator {
                 formal_invariant_violated: c.smt_verified,
                 delta_accum_usd: if parallax_repro { parallax_usd } else { 0.0 },
                 gas_cost_usd: 0.0,
+                ..Default::default()
             })
             .collect()
     }
 
-    /// Converts verified MovyCrashRecord entries into NormalizedResult candidates for anti-FP evaluation.
+    /// Converts MovyCrashRecord entries into honest unconfirmed `NormalizedResult` candidates
+    /// (zero fabricated `$8500.0`, `0.958`, `reproduced_on_fork: true`, or blind `dual_tool_confirmation`).
     pub fn convert_movy_crashes_to_candidates(crashes: &[MovyCrashRecord]) -> Vec<NormalizedResult> {
-        crashes
-            .iter()
-            .map(|c| {
-                NormalizedResult {
-                    job_id: format!("JOB-MOVY-LIVE-{}", c.crash_id),
-                    property_id: format!("PROP_MOVY_{}_{}", c.oracle_type.to_uppercase(), c.function_name.to_uppercase()),
-                    execution_status: ExecutionStatus::Completed,
-                    property_status: PropertyStatus::ViolationCandidate,
-                    evaluated_tool: "Movy_Sovereign_Fuzzer".to_string(),
-                    target_protocol: c.campaign.clone(),
-                    target_module: c.module_name.clone(),
-                    counterexample_witness: Some(serde_json::json!({
-                        "oracle_type": c.oracle_type,
-                        "function_name": c.function_name,
-                        "abort_code": c.abort_code,
-                        "movescanner_template": c.movescanner_template,
-                        "smt_verified": c.smt_verified,
-                        "raw_path": c.raw_path,
-                    })),
-                    dual_tool_confirmation: c.smt_verified,
-                    secondary_tool: if c.smt_verified { "cvc5_SMT_BV256".to_string() } else { "None".to_string() },
-                    p_bounty_score: if c.smt_verified { 0.958 } else { 0.420 },
-                    target_version: "v2".to_string(),
-                    package_digest: format!("sha256_movy_{}", c.campaign),
-                    tool_version: "0.0.4".to_string(),
-                    assumptions: vec!["pure_grpc_graphql_live".to_string()],
-                    coverage_scope: format!("function_{}", c.function_name),
-                    evidence_refs: if c.smt_verified {
-                        vec![format!("EVID-MOVY-{}", c.crash_id), "EVID-SMT-BV256".to_string()]
-                    } else {
-                        vec![format!("EVID-MOVY-{}", c.crash_id)]
-                    },
-                    reproduction_ref: Some(c.raw_path.clone()),
-                    limitations: vec![],
-                    primary_solver_family: "Movy_MoveVM_TreeTracer".to_string(),
-                    secondary_solver_family: "cvc5_SMT_BV256".to_string(),
-                    vacuous_requires_check: false,
-                    patched_gt_false_positives: 0,
-                    telemetry: None,
-                    reproduced_on_fork: c.smt_verified,
-                    capability_authorization_valid: true,
-                    negative_cache_hit: false,
-                    formal_invariant_violated: c.smt_verified,
-                    delta_accum_usd: if c.smt_verified { 8500.0 } else { 0.0 },
-                    gas_cost_usd: if c.smt_verified { 0.15 } else { 0.0 },
-                }
-            })
-            .collect()
+        Self::convert_live_movy_crashes_with_parallax(crashes, None)
     }
+
+    fn resolve_verified_mainnet_package_for_token(token: &str) -> Option<(&'static str, &'static str, &'static str)> {
+        let lc = token.trim().to_ascii_lowercase();
+        if lc.contains("mock") || lc.contains("canary") || lc.contains("defensive_audit") || lc.contains("isolated_markets") {
+            return None;
+        }
+        if lc.contains("cetus") {
+            Some(("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb", "pool", "flash_swap"))
+        } else if lc.contains("navi") {
+            Some(("0x81c408448d0d57b3e371ea94de1d40bf852784d3e225de1e74acab3e8395c18f", "lending", "borrow"))
+        } else if lc.contains("suilend") {
+            Some(("0xf95b06141ed4a174f239417323bde3f209b972cad59314132a47a5980f891a2d", "lending_market", "borrow"))
+        } else if lc.contains("deepbook") {
+            Some(("0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809", "pool", "swap_exact_base_for_quote"))
+        } else if lc.contains("scallop") {
+            Some(("0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf", "borrow", "borrow"))
+        } else if lc.contains("aftermath") {
+            Some(("0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c", "swap", "swap_exact_in"))
+        } else if lc.contains("turbos") {
+            Some(("0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1", "swap_router", "swap_a_b"))
+        } else if lc.contains("bucket") {
+            Some(("0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2", "buck", "borrow"))
+        } else if lc.contains("kriya") {
+            Some(("0xa0eba10b173538c8fecca1dff298e4854029cc5b1e584b9dd6a75247c951ae25", "spot_dex", "swap_token_x"))
+        } else {
+            None
+        }
+    }
+
+    fn parse_call_spec_or_protocol(raw: &str) -> Option<(String, String, String)> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let lc = trimmed.to_ascii_lowercase();
+        if lc.contains("mock") || lc.contains("canary") || lc.contains("defensive_audit") || lc.contains("isolated_markets") {
+            return None;
+        }
+        let parts: Vec<&str> = trimmed.split("::").map(str::trim).filter(|s| !s.is_empty()).collect();
+        if parts.len() >= 3 && parts[0].starts_with("0x") && parts[0].len() >= 10 {
+            return Some((parts[0].to_string(), parts[1].to_string(), parts[2].to_string()));
+        }
+        if let Some((pkg, def_mod, def_fn)) = Self::resolve_verified_mainnet_package_for_token(trimmed) {
+            let m = if parts.len() >= 2 { parts[parts.len() - 2] } else { def_mod };
+            let f = if parts.len() >= 3 { parts[parts.len() - 1] } else { def_fn };
+            return Some((pkg.to_string(), m.to_string(), f.to_string()));
+        }
+        None
+    }
+
+    /// Synthesizes concrete multi-protocol candidate PTB JSON seeds (with embedded unsigned BCS
+    /// `tx_bcs_hex` for `movy` & `FullForkPtbVerifier`) from `RollingCrossProtocolWindow` +
+    /// `AutoComboCandidate` into `<seeds_dir>/cross_protocol_ptb_*.json` (`PKG-20A`).
+    /// Strictly zero mock defaults: returns empty if fewer than 2 real protocols correlate.
+    pub fn synthesize_and_emit_cross_protocol_ptb_seeds(
+        window: &crate::cross_protocol_correlator::RollingCrossProtocolWindow,
+        auto_combos: &[crate::dual_graph::AutoComboCandidate],
+        seeds_dir: &std::path::Path,
+        checkpoint: u64,
+    ) -> Vec<SynthesizedCrossProtocolPtbSeed> {
+        let mut emitted = Vec::new();
+        let mut candidate_chains: Vec<(String, Vec<String>, Vec<(String, String, String)>, Vec<String>)> = Vec::new();
+
+        // 1. AutoCombo chains (producer -> propagator -> monetizer)
+        for (idx, combo) in auto_combos.iter().take(6).enumerate() {
+            let mut calls = Vec::new();
+            let mut protos = Vec::new();
+            for step in [&combo.producer_id, &combo.propagator_id, &combo.monetizer_id] {
+                if let Some(parsed) = Self::parse_call_spec_or_protocol(step) {
+                    if !protos.iter().any(|p: &String| p.eq_ignore_ascii_case(&parsed.0)) {
+                        protos.push(parsed.0.clone());
+                    }
+                    calls.push(parsed);
+                }
+            }
+            if calls.len() >= 2 && protos.len() >= 2 {
+                let shared_objs: Vec<String> = window
+                    .slices()
+                    .iter()
+                    .flat_map(|s| s.shared_objects.iter().cloned())
+                    .filter(|id| id.starts_with("0x") && id.len() >= 10)
+                    .take(8)
+                    .collect();
+                candidate_chains.push((format!("autocombo_{}", idx + 1), protos, calls, shared_objs));
+            }
+        }
+
+        // 2. RollingCrossProtocolWindow distinct protocol slices
+        if candidate_chains.is_empty() {
+            let mut slice_calls = Vec::new();
+            let mut slice_protos = Vec::new();
+            let mut slice_objs = Vec::new();
+            for sl in window.slices() {
+                if slice_protos.iter().any(|p: &String| p.eq_ignore_ascii_case(&sl.protocol)) {
+                    continue;
+                }
+                let raw_hint = format!("{}::{}", sl.protocol, sl.module_id);
+                if let Some(parsed) = Self::parse_call_spec_or_protocol(&raw_hint)
+                    .or_else(|| Self::parse_call_spec_or_protocol(&sl.protocol))
+                {
+                    slice_protos.push(sl.protocol.clone());
+                    slice_calls.push(parsed);
+                    for obj in &sl.shared_objects {
+                        if obj.starts_with("0x")
+                            && obj.len() >= 10
+                            && !slice_objs.iter().any(|x: &String| x.eq_ignore_ascii_case(obj))
+                        {
+                            slice_objs.push(obj.clone());
+                        }
+                    }
+                }
+                if slice_calls.len() >= 3 {
+                    break;
+                }
+            }
+            if slice_calls.len() >= 2 && slice_protos.len() >= 2 {
+                candidate_chains.push(("window_pair".to_string(), slice_protos, slice_calls, slice_objs));
+            }
+        }
+
+        if candidate_chains.is_empty() {
+            return emitted;
+        }
+        if std::fs::create_dir_all(seeds_dir).is_err() {
+            return emitted;
+        }
+
+        for (tag, protos, calls, mut shared_objs) in candidate_chains.into_iter().take(4) {
+            // Pull canonical verified SharedObjects for participating protocols if window lacked them
+            if shared_objs.is_empty() {
+                for p in &protos {
+                    for (_, oid) in crate::parallax_fork::ParallaxForkRunner::resolve_protocol_shared_objects(p) {
+                        if !shared_objs.iter().any(|x| x.eq_ignore_ascii_case(oid)) {
+                            shared_objs.push(oid.to_string());
+                        }
+                    }
+                }
+            }
+            let inputs_json: Vec<serde_json::Value> = shared_objs
+                .iter()
+                .take(8)
+                .map(|id| {
+                    serde_json::json!({
+                        "SharedObject": {
+                            "id": id,
+                            "initial_shared_version": 1,
+                            "mutable": true
+                        }
+                    })
+                })
+                .collect();
+            let cmds_json: Vec<serde_json::Value> = calls
+                .iter()
+                .enumerate()
+                .map(|(ci, (pkg, m, f))| {
+                    let arg_idx = if inputs_json.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![serde_json::json!({"Input": ci % inputs_json.len()})]
+                    };
+                    serde_json::json!({
+                        "Call": {
+                            "module_id": pkg,
+                            "module_name": m,
+                            "function": f,
+                            "arguments": arg_idx
+                        }
+                    })
+                })
+                .collect();
+
+            let mut seed_doc = serde_json::json!({
+                "seed_id": format!("cross_protocol_ptb_{}_cp{}", tag, checkpoint),
+                "provenance": "CROSS_PROTOCOL_WINDOW_SYNTHESIZED",
+                "checkpoint": checkpoint,
+                "protocols": protos,
+                "fail_closed_e3": true,
+                "sequence": {
+                    "inputs": inputs_json,
+                    "commands": cmds_json
+                }
+            });
+            let raw_no_bcs = serde_json::to_vec(&seed_doc).unwrap_or_default();
+            let bcs_opt = crate::parallax_fork::ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(&raw_no_bcs);
+            let bcs_ready = if let Some(ref bcs) = bcs_opt {
+                let hex_str: String = bcs.iter().map(|b| format!("{:02x}", b)).collect();
+                if let Some(obj) = seed_doc.as_object_mut() {
+                    obj.insert("tx_bcs_hex".to_string(), serde_json::Value::String(hex_str));
+                }
+                true
+            } else {
+                false
+            };
+
+            let file_name = format!("cross_protocol_ptb_{}_cp{}.json", tag, checkpoint);
+            let dst = seeds_dir.join(&file_name);
+            let tmp = seeds_dir.join(format!("{}.tmp", file_name));
+            if let Ok(pretty) = serde_json::to_string_pretty(&seed_doc) {
+                if std::fs::write(&tmp, &pretty).is_ok() && std::fs::rename(&tmp, &dst).is_ok() {
+                    emitted.push(SynthesizedCrossProtocolPtbSeed {
+                        seed_id: format!("cross_protocol_ptb_{}_cp{}", tag, checkpoint),
+                        file_path: dst.display().to_string(),
+                        protocols: protos,
+                        checkpoint,
+                        command_count: calls.len(),
+                        shared_object_ids: shared_objs,
+                        bcs_ready,
+                    });
+                }
+            }
+        }
+        emitted
+    }
+
+    /// Executes a fail-closed `S0..S8` Continuous Falsification State Machine audit transition pass
+    /// backed by `shadow_campaign_controller::state_machine::ContinuousFalsificationStateMachine`
+    /// using ONLY real post-gate daemon evidence (0 mock defaults; `S8AcceptedBountyPayout` requires
+    /// verified `e3_bounty_confirmed == true`) (`PKG-20A`).
+    pub fn evaluate_continuous_falsification_fsm(
+        job_id: &str,
+        protocol: &str,
+        module_id: &str,
+        witness_candidate_found: bool,
+        fork_reproduced: bool,
+        e2_technical_verified: bool,
+        e3_bounty_confirmed: bool,
+    ) -> ContinuousFalsificationTransitionSummary {
+        use shadow_campaign_controller::state_machine::{
+            CampaignState, ContinuousFalsificationStateMachine,
+        };
+
+        let mut fsm = ContinuousFalsificationStateMachine::new(job_id);
+        let _ = fsm.transition_to(
+            CampaignState::S1TargetIngestedCpgMapped,
+            "Target ingested and mapped in Dual-Graph",
+            serde_json::json!({"protocol": protocol, "module": module_id}),
+        );
+        let _ = fsm.transition_to(
+            CampaignState::S2TripletSelectedPropertySynthesized,
+            "Adaptive property spec synthesized",
+            serde_json::json!({"protocol": protocol}),
+        );
+        let _ = fsm.transition_to(
+            CampaignState::S3MultiToolExecution,
+            "Multi-tool verification executed",
+            serde_json::json!({"witness_candidate": witness_candidate_found}),
+        );
+
+        let fail_closed_reason = if !witness_candidate_found {
+            let _ = fsm.transition_to(
+                CampaignState::S7StateCleanedNegativeCache,
+                "No live witness candidate observed (fail-closed)",
+                serde_json::json!({"e3": false}),
+            );
+            Some("NO_LIVE_WITNESS_CANDIDATE".to_string())
+        } else {
+            let _ = fsm.transition_to(
+                CampaignState::S4CandidateAnomalyFlagged,
+                "Live witness candidate flagged",
+                serde_json::json!({"fork_reproduced": fork_reproduced}),
+            );
+            let _ = fsm.transition_to(
+                CampaignState::S5ForkSimulationTraceMinimization,
+                "PARALLAX full-fork replay evaluated",
+                serde_json::json!({"fork_reproduced": fork_reproduced}),
+            );
+            if !fork_reproduced && !e2_technical_verified {
+                let _ = fsm.transition_to(
+                    CampaignState::S7StateCleanedNegativeCache,
+                    "Fork simulation unconfirmed (fail-closed)",
+                    serde_json::json!({"e3": false}),
+                );
+                Some("FORK_REPLAY_UNCONFIRMED".to_string())
+            } else {
+                let _ = fsm.transition_to(
+                    CampaignState::S6IndependentCheckScopeGate,
+                    "Independent Anti-FP & StrictGateVerdict evaluated",
+                    serde_json::json!({"e2": e2_technical_verified, "e3": e3_bounty_confirmed}),
+                );
+                if e3_bounty_confirmed && fork_reproduced {
+                    let _ = fsm.transition_to(
+                        CampaignState::S8AcceptedBountyPayout,
+                        "E3 verified bounty confirmed on unpatched fork > $100",
+                        serde_json::json!({"e3": true}),
+                    );
+                    None
+                } else if e2_technical_verified {
+                    // Preserve E2 sub-threshold at S6 (never falsify as S7, never promote to S8!)
+                    Some("E2_TECHNICAL_WITNESS_SUB_THRESHOLD_HELD_AT_S6".to_string())
+                } else {
+                    let _ = fsm.transition_to(
+                        CampaignState::S7StateCleanedNegativeCache,
+                        "Gate rejected candidate (fail-closed)",
+                        serde_json::json!({"e3": false}),
+                    );
+                    Some("STRICT_GATE_REJECTED".to_string())
+                }
+            }
+        };
+
+        let mut state_path = vec!["S0_Idle_Monitoring".to_string()];
+        for rec in &fsm.history {
+            state_path.push(rec.to_state.state_name().to_string());
+        }
+        let is_accepted_bounty = fsm.current_state == CampaignState::S8AcceptedBountyPayout;
+        ContinuousFalsificationTransitionSummary {
+            job_id: job_id.to_string(),
+            final_state: fsm.current_state.state_name().to_string(),
+            transitions_count: fsm.history.len(),
+            state_path,
+            is_accepted_bounty,
+            fail_closed_reason,
+        }
+    }
+}
+
+/// Concrete multi-protocol candidate PTB seed emitted to `/dev/shm/shadow_ipc/seeds/cross_protocol_ptb_*.json` (`PKG-20A`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SynthesizedCrossProtocolPtbSeed {
+    pub seed_id: String,
+    pub file_path: String,
+    pub protocols: Vec<String>,
+    pub checkpoint: u64,
+    pub command_count: usize,
+    pub shared_object_ids: Vec<String>,
+    pub bcs_ready: bool,
+}
+
+/// Real `S0..S8` Continuous Falsification FSM transition summary recorded per daemon iteration (`PKG-20A`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContinuousFalsificationTransitionSummary {
+    pub job_id: String,
+    pub final_state: String,
+    pub transitions_count: usize,
+    pub state_path: Vec<String>,
+    pub is_accepted_bounty: bool,
+    pub fail_closed_reason: Option<String>,
 }
 
 #[cfg(test)]
@@ -2056,24 +2358,134 @@ mod tests {
 
     #[test]
     fn test_ingest_live_movy_crashes_and_filter_calibration_harness() {
-        let crashes = MultiProtocolAggregator::ingest_live_movy_crashes_and_oracles("/non/existent/path/for/test", true);
-        assert!(!crashes.is_empty(), "Should fall back to canonical verified mainnet hits in test mode");
+        // Non-existent path must return empty (zero hardcoded fallback fabrication).
+        let missing = MultiProtocolAggregator::ingest_live_movy_crashes_and_oracles("/non/existent/path/for/test", true);
+        assert!(missing.is_empty(), "Missing crash dir must return empty without hardcoded mocks");
 
-        for c in &crashes {
-            assert!(!c.module_name.contains("movy_isolated_markets"));
-            assert!(!c.module_name.contains("suilend_defensive_audit"));
-            assert!(!c.module_name.contains("navi_prime_defensive_audit"));
-            assert!(!c.module_name.contains("shadow_canary_pkg"));
-            assert!(!c.function_name.contains("movy_post_"));
-        }
+        // Real temp crash JSON directory: calibration harnesses are filtered, real DeFi crashes stay unconfirmed until fork replay.
+        let tmp = std::env::temp_dir().join(format!("shadow_movy_crash_ingest_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let crash_dir = tmp.join("cetus_clmm").join("output_latest").join("crashes");
+        std::fs::create_dir_all(&crash_dir).unwrap();
+        std::fs::write(
+            crash_dir.join("prod_001.json"),
+            r#"{"module":"0xcetus::clmm_math","function":"checked_shlw","oracle":"PrecisionLossOracle"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            crash_dir.join("calib_002.json"),
+            r#"{"module":"navi_prime_defensive_audit::vault","function":"movy_post_check","oracle":"TypedBugOracle"}"#,
+        )
+        .unwrap();
+
+        let crashes = MultiProtocolAggregator::ingest_live_movy_crashes_and_oracles(
+            tmp.to_str().unwrap(),
+            false,
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+
+        assert_eq!(crashes.len(), 1);
+        assert_eq!(crashes[0].module_name, "0xcetus::clmm_math");
+        assert!(!crashes[0].smt_verified, "Raw crash JSON must not blindly set smt_verified=true");
 
         let candidates = MultiProtocolAggregator::convert_movy_crashes_to_candidates(&crashes);
-        assert_eq!(candidates.len(), crashes.len());
-        for cand in &candidates {
-            assert_eq!(cand.evaluated_tool, "Movy_Sovereign_Fuzzer");
-            assert_eq!(cand.secondary_tool, "cvc5_SMT_BV256");
-            assert!(cand.dual_tool_confirmation);
-            assert!(cand.formal_invariant_violated);
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].evaluated_tool, "Movy_Sovereign_Fuzzer");
+        assert!(!candidates[0].dual_tool_confirmation);
+        assert!(!candidates[0].reproduced_on_fork);
+        assert_eq!(candidates[0].delta_accum_usd, 0.0);
+    }
+
+    #[test]
+    fn test_synthesize_gates_exploits_on_real_evidence_and_defaults_prover_false() {
+        use crate::parallax_fork::{
+            DynamicFieldIsolationState, OracleProviderState, ParallaxReplayReport,
+            ProtocolReplayObservation,
+        };
+        use crate::prover_smt::ProverVerificationReport;
+
+        // 1. Protocol names + static warnings + non-reproduced PARALLAX (extraction == 0.0) + None prover
+        // must NOT synthesize EXPLOIT-COMPOSED-DOM-* or set formal_proof_verified = true.
+        let unconfirmed_parallax = ParallaxReplayReport {
+            mission_id: "M-NO-REPRO".to_string(),
+            fork_snapshot_sha256: "abc".to_string(),
+            checkpoints_replayed: 10,
+            protocols_evaluated: vec!["Aftermath".to_string(), "Scallop".to_string(), "Bucket".to_string()],
+            oracles_evaluated: vec!["Pyth".to_string()],
+            simulated_oracle_lag_ms: 20_000,
+            total_anomalous_extraction_usd: 0.0,
+            observations: vec![ProtocolReplayObservation {
+                protocol: "Bucket".to_string(),
+                checkpoint_seq: 1,
+                oracle_price_usd: 2.0,
+                spot_price_usd: 2.05,
+                price_divergence_pct: 2.5,
+                share_ratio_delta: 0.0,
+                anomalous_dust_extracted: 0.0,
+                dynamic_field_check: DynamicFieldIsolationState {
+                    parent_object_id: "0x1".to_string(),
+                    dynamic_field_count: 1,
+                    has_orphaned_keys: true,
+                    has_type_collision: false,
+                },
+                oracle_states: vec![OracleProviderState {
+                    provider: "Pyth".to_string(),
+                    price_usd: 2.0,
+                    confidence_usd: 0.01,
+                    staleness_ms: 20_000,
+                    is_stale: true,
+                }],
+                invariant_passed: true,
+            }],
+            reproduced_on_fork: false,
+            temporal_window: "w".to_string(),
+            status: "ok".to_string(),
+            grpc_streaming_active: false,
+            grpc_endpoint_used: String::new(),
+            timestamp: String::new(),
+        };
+
+        let no_evidence = MultiProtocolAggregator::synthesize(&RawFrameworkInputs {
+            parallax_report: Some(unconfirmed_parallax.clone()),
+            prover_report: None,
+            static_taint_warnings: vec!["CFG dead-loop detected".to_string()],
+        });
+        assert!(
+            no_evidence.novel_exploits_discovered.is_empty(),
+            "Must not emit composed exploits without fork reproduction + extraction or prover counterexample"
+        );
+
+        // 2. Real PARALLAX reproduction + extraction with prover_report = None -> formal_proof_verified must be false
+        let mut confirmed_parallax = unconfirmed_parallax;
+        confirmed_parallax.reproduced_on_fork = true;
+        confirmed_parallax.total_anomalous_extraction_usd = 500.0;
+        let parallax_only = MultiProtocolAggregator::synthesize(&RawFrameworkInputs {
+            parallax_report: Some(confirmed_parallax.clone()),
+            prover_report: None,
+            static_taint_warnings: vec![],
+        });
+        assert!(!parallax_only.novel_exploits_discovered.is_empty());
+        for exp in &parallax_only.novel_exploits_discovered {
+            assert!(!exp.formal_proof_verified, "formal_proof_verified must default to false when prover_report is None");
+            assert!(exp.bounty_score > 0.0 && exp.bounty_score < 0.99);
         }
+
+        // 3. Adding explicit prover counterexample flips formal_proof_verified to true and raises bounty_score
+        let with_prover = MultiProtocolAggregator::synthesize(&RawFrameworkInputs {
+            parallax_report: Some(confirmed_parallax),
+            prover_report: Some(ProverVerificationReport {
+                module_id: "0xbucket::bottle".to_string(),
+                spec_name: "spec".to_string(),
+                prover_backend: "z3".to_string(),
+                verification_passed: false,
+                counterexample_trace: Some("sat (model ...)".to_string()),
+                z3_resource_units: 100,
+                duration_ms: 5,
+                timestamp: String::new(),
+            }),
+            static_taint_warnings: vec![],
+        });
+        assert!(with_prover.novel_exploits_discovered.iter().all(|e| e.formal_proof_verified));
+        assert!(with_prover.highest_bounty_score > parallax_only.highest_bounty_score);
     }
 }

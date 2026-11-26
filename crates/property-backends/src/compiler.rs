@@ -159,7 +159,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let prover = format!(
-                    "module specs::{safe_id}_spec;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_spec;\n\
                      #[ext(spec_only)]\n\
                      use prover::prover::ensures;\n\
                      #[ext(spec(prove))]\n\
@@ -168,7 +169,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let cvlm = format!(
-                    "module specs::{safe_id}_cvlm;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_cvlm;\n\
                      use cvlm::manifest::rule;\n\
                      use cvlm::asserts::cvlm_assert;\n\
                      public fun check_rule(pre_val: u256, post_val: u256) {{\n\
@@ -177,14 +179,15 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let test = format!(
-                    "#[test]\n\
+                    "// [MODEL_SPEC_TEMPLATE] Requires binding to concrete target call; not a standalone proof\n\
+                     #[test]\n\
                      fun test_regression_{safe_id}() {{\n\
-                         let pre_val: u256 = 1000;\n\
-                         let post_val: u256 = 1500;\n\
-                         assert!(post_val >= pre_val, 19260817);\n\
+                         // Bind target call returning (pre_val, post_val) before enabling as regression check\n\
+                         abort 19260817\n\
                      }}\n"
                 );
-                let smt = "(set-logic QF_BV)\n\
+                let smt = ";; [MODEL_SPEC_TEMPLATE] Generic predicate template (NOT bytecode-grounded)\n\
+                     (set-logic QF_BV)\n\
                      (declare-const pre_val (_ BitVec 256))\n\
                      (declare-const post_val (_ BitVec 256))\n\
                      (assert (bvult post_val pre_val))\n\
@@ -205,7 +208,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let prover = format!(
-                    "module specs::{safe_id}_spec;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_spec;\n\
                      #[ext(spec_only)]\n\
                      use prover::prover::ensures;\n\
                      #[ext(spec(prove))]\n\
@@ -214,7 +218,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let cvlm = format!(
-                    "module specs::{safe_id}_cvlm;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_cvlm;\n\
                      use cvlm::manifest::rule;\n\
                      use cvlm::asserts::cvlm_assert;\n\
                      public fun check_rule(pre_val: u256, post_val: u256) {{\n\
@@ -223,14 +228,15 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let test = format!(
-                    "#[test]\n\
+                    "// [MODEL_SPEC_TEMPLATE] Requires binding to concrete target call; not a standalone proof\n\
+                     #[test]\n\
                      fun test_regression_{safe_id}() {{\n\
-                         let pre_val: u256 = 1500;\n\
-                         let post_val: u256 = 1000;\n\
-                         assert!(post_val <= pre_val, 19260818);\n\
+                         // Bind target call returning (pre_val, post_val) before enabling as regression check\n\
+                         abort 19260818\n\
                      }}\n"
                 );
-                let smt = "(set-logic QF_BV)\n\
+                let smt = ";; [MODEL_SPEC_TEMPLATE] Generic predicate template (NOT bytecode-grounded)\n\
+                     (set-logic QF_BV)\n\
                      (declare-const pre_val (_ BitVec 256))\n\
                      (declare-const post_val (_ BitVec 256))\n\
                      (assert (bvugt post_val pre_val))\n\
@@ -253,7 +259,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let prover = format!(
-                    "module specs::{safe_id}_spec;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_spec;\n\
                      #[ext(spec_only)]\n\
                      use prover::prover::ensures;\n\
                      #[ext(spec(prove))]\n\
@@ -263,7 +270,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let cvlm = format!(
-                    "module specs::{safe_id}_cvlm;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_cvlm;\n\
                      use cvlm::manifest::rule;\n\
                      use cvlm::asserts::cvlm_assert;\n\
                      public fun check_rule(current_ts: u64, oracle_ts: u64, price: u64, conf: u64) {{\n\
@@ -273,18 +281,15 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let test = format!(
-                    "#[test]\n\
+                    "// [MODEL_SPEC_TEMPLATE] Requires binding to concrete oracle call (max_staleness_secs={max_staleness_secs}, max_conf_bps={max_conf_bps})\n\
+                     #[test]\n\
                      fun test_regression_{safe_id}() {{\n\
-                         let current_ts: u64 = 100;\n\
-                         let oracle_ts: u64 = 80;\n\
-                         let price: u64 = 1_000_000;\n\
-                         let conf: u64 = 5_000;\n\
-                         assert!(current_ts >= oracle_ts && (current_ts - oracle_ts) <= {max_staleness_secs}, 1001);\n\
-                         assert!((conf * 10000) <= (price * {max_conf_bps}), 1002);\n\
+                         abort 1001\n\
                      }}\n"
                 );
                 let smt = format!(
-                    "(set-logic QF_BV)\n\
+                    ";; [MODEL_SPEC_TEMPLATE] Generic predicate template (NOT bytecode-grounded)\n\
+                     (set-logic QF_BV)\n\
                      (declare-const current_ts (_ BitVec 64))\n\
                      (declare-const oracle_ts (_ BitVec 64))\n\
                      (declare-const price (_ BitVec 64))\n\
@@ -309,7 +314,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let prover = format!(
-                    "module specs::{safe_id}_spec;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_spec;\n\
                      #[ext(spec_only)]\n\
                      use prover::prover::ensures;\n\
                      #[ext(spec(prove))]\n\
@@ -318,7 +324,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let cvlm = format!(
-                    "module specs::{safe_id}_cvlm;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_cvlm;\n\
                      use cvlm::manifest::rule;\n\
                      use cvlm::asserts::cvlm_assert;\n\
                      public fun check_rule(amount_in: u256, amount_out: u256, reserve_in: u256, reserve_out: u256) {{\n\
@@ -327,16 +334,14 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let test = format!(
-                    "#[test]\n\
+                    "// [MODEL_SPEC_TEMPLATE] Requires binding to concrete AMM swap call\n\
+                     #[test]\n\
                      fun test_regression_{safe_id}() {{\n\
-                         let amount_in: u256 = 100;\n\
-                         let amount_out: u256 = 90;\n\
-                         let reserve_in: u256 = 1000;\n\
-                         let reserve_out: u256 = 1000;\n\
-                         assert!((amount_out * (reserve_in + amount_in)) <= (amount_in * reserve_out), 1002);\n\
+                         abort 1002\n\
                      }}\n"
                 );
-                let smt = "(set-logic QF_BV)\n\
+                let smt = ";; [MODEL_SPEC_TEMPLATE] Generic predicate template (NOT bytecode-grounded)\n\
+                     (set-logic QF_BV)\n\
                      (declare-const amount_in (_ BitVec 256))\n\
                      (declare-const amount_out (_ BitVec 256))\n\
                      (declare-const reserve_in (_ BitVec 256))\n\
@@ -359,7 +364,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let prover = format!(
-                    "module specs::{safe_id}_spec;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_spec;\n\
                      #[ext(spec_only)]\n\
                      use prover::prover::ensures;\n\
                      #[ext(spec(prove))]\n\
@@ -368,7 +374,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let cvlm = format!(
-                    "module specs::{safe_id}_cvlm;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_cvlm;\n\
                      use cvlm::manifest::rule;\n\
                      use cvlm::asserts::cvlm_assert;\n\
                      public fun check_rule(total_shares: u64, minted_shares: u64) {{\n\
@@ -377,15 +384,15 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let test = format!(
-                    "#[test]\n\
+                    "// [MODEL_SPEC_TEMPLATE] Requires binding to concrete vault deposit call (min_virtual_shares={min_virtual_shares})\n\
+                     #[test]\n\
                      fun test_regression_{safe_id}() {{\n\
-                         let total_shares: u64 = 0;\n\
-                         let minted_shares: u64 = {min_virtual_shares};\n\
-                         assert!(total_shares > 0 || minted_shares >= {min_virtual_shares}, 1003);\n\
+                         abort 1003\n\
                      }}\n"
                 );
                 let smt = format!(
-                    "(set-logic QF_BV)\n\
+                    ";; [MODEL_SPEC_TEMPLATE] Generic predicate template (NOT bytecode-grounded)\n\
+                     (set-logic QF_BV)\n\
                      (declare-const total_shares (_ BitVec 64))\n\
                      (declare-const minted_shares (_ BitVec 64))\n\
                      (assert (and (= total_shares (_ bv0 64)) (bvult minted_shares (_ bv{min_virtual_shares} 64))))\n\
@@ -406,7 +413,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let prover = format!(
-                    "module specs::{safe_id}_spec;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_spec;\n\
                      #[ext(spec_only)]\n\
                      use prover::prover::ensures;\n\
                      #[ext(spec(prove))]\n\
@@ -415,7 +423,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let cvlm = format!(
-                    "module specs::{safe_id}_cvlm;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_cvlm;\n\
                      use cvlm::manifest::rule;\n\
                      use cvlm::asserts::cvlm_assert;\n\
                      public fun check_rule(package_version: u64) {{\n\
@@ -424,14 +433,15 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let test = format!(
-                    "#[test]\n\
+                    "// [MODEL_SPEC_TEMPLATE] Requires binding to concrete package version guard (expected_version={expected_version})\n\
+                     #[test]\n\
                      fun test_regression_{safe_id}() {{\n\
-                         let package_version: u64 = {expected_version};\n\
-                         assert!(package_version == {expected_version}, 1004);\n\
+                         abort 1004\n\
                      }}\n"
                 );
                 let smt = format!(
-                    "(set-logic QF_BV)\n\
+                    ";; [MODEL_SPEC_TEMPLATE] Generic predicate template (NOT bytecode-grounded)\n\
+                     (set-logic QF_BV)\n\
                      (declare-const package_version (_ BitVec 64))\n\
                      (assert (not (= package_version (_ bv{expected_version} 64))))\n\
                      (check-sat)\n\
@@ -451,7 +461,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let prover = format!(
-                    "module specs::{safe_id}_spec;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_spec;\n\
                      #[ext(spec_only)]\n\
                      use prover::prover::ensures;\n\
                      #[ext(spec(prove))]\n\
@@ -460,7 +471,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let cvlm = format!(
-                    "module specs::{safe_id}_cvlm;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_cvlm;\n\
                      use cvlm::manifest::rule;\n\
                      use cvlm::asserts::cvlm_assert;\n\
                      public fun check_rule(lhs_ok: bool, rhs_ok: bool) {{\n\
@@ -469,14 +481,14 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let test = format!(
-                    "#[test]\n\
+                    "// [MODEL_SPEC_TEMPLATE] Requires binding to concrete cross-module call\n\
+                     #[test]\n\
                      fun test_regression_{safe_id}() {{\n\
-                         let lhs_ok: bool = true;\n\
-                         let rhs_ok: bool = true;\n\
-                         assert!(lhs_ok && rhs_ok, 1005);\n\
+                         abort 1005\n\
                      }}\n"
                 );
-                let smt = "(set-logic QF_BV)\n\
+                let smt = ";; [MODEL_SPEC_TEMPLATE] Generic predicate template (NOT bytecode-grounded)\n\
+                     (set-logic QF_BV)\n\
                      (declare-const lhs_ok Bool)\n\
                      (declare-const rhs_ok Bool)\n\
                      (assert (not (and lhs_ok rhs_ok)))\n\
@@ -498,7 +510,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let prover = format!(
-                    "module specs::{safe_id}_spec;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_spec;\n\
                      #[ext(spec_only)]\n\
                      use prover::prover::ensures;\n\
                      #[ext(spec(prove))]\n\
@@ -508,7 +521,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let cvlm = format!(
-                    "module specs::{safe_id}_cvlm;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_cvlm;\n\
                      use cvlm::manifest::rule;\n\
                      use cvlm::asserts::cvlm_assert;\n\
                      public fun check_rule(borrow_pool: address, repay_pool: address, borrowed: u64, repaid: u64) {{\n\
@@ -518,18 +532,15 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let test = format!(
-                    "#[test]\n\
+                    "// [MODEL_SPEC_TEMPLATE] Requires binding to concrete flash-loan pool call (fee_bps={fee_bps})\n\
+                     #[test]\n\
                      fun test_regression_{safe_id}() {{\n\
-                         let borrow_pool: address = @0x1;\n\
-                         let repay_pool: address = @0x1;\n\
-                         let borrowed: u64 = 10000;\n\
-                         let repaid: u64 = 10030;\n\
-                         assert!(borrow_pool == repay_pool, 1006);\n\
-                         assert!(repaid >= borrowed + (borrowed * {fee_bps}) / 10000, 1007);\n\
+                         abort 1006\n\
                      }}\n"
                 );
                 let smt = format!(
-                    "(set-logic QF_BV)\n\
+                    ";; [MODEL_SPEC_TEMPLATE] Generic predicate template (NOT bytecode-grounded)\n\
+                     (set-logic QF_BV)\n\
                      (declare-const borrow_pool (_ BitVec 256))\n\
                      (declare-const repay_pool (_ BitVec 256))\n\
                      (declare-const borrowed (_ BitVec 64))\n\
@@ -553,7 +564,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let prover = format!(
-                    "module specs::{safe_id}_spec;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_spec;\n\
                      #[ext(spec_only)]\n\
                      use prover::prover::ensures;\n\
                      #[ext(spec(prove))]\n\
@@ -562,7 +574,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let cvlm = format!(
-                    "module specs::{safe_id}_cvlm;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_cvlm;\n\
                      use cvlm::manifest::rule;\n\
                      use cvlm::asserts::cvlm_assert;\n\
                      public fun check_rule(repay_amount: u64, remaining_debt: u64) {{\n\
@@ -571,15 +584,15 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let test = format!(
-                    "#[test]\n\
+                    "// [MODEL_SPEC_TEMPLATE] Requires binding to concrete liquidation call (min_repay_mist={min_repay_mist})\n\
+                     #[test]\n\
                      fun test_regression_{safe_id}() {{\n\
-                         let repay_amount: u64 = {min_repay_mist};\n\
-                         let remaining_debt: u64 = 0;\n\
-                         assert!(repay_amount >= {min_repay_mist} || remaining_debt == 0, 1007);\n\
+                         abort 1007\n\
                      }}\n"
                 );
                 let smt = format!(
-                    "(set-logic QF_BV)\n\
+                    ";; [MODEL_SPEC_TEMPLATE] Generic predicate template (NOT bytecode-grounded)\n\
+                     (set-logic QF_BV)\n\
                      (declare-const repay_amount (_ BitVec 64))\n\
                      (declare-const remaining_debt (_ BitVec 64))\n\
                      (assert (and (bvult repay_amount (_ bv{min_repay_mist} 64)) (bvugt remaining_debt (_ bv0 64))))\n\
@@ -602,7 +615,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let prover = format!(
-                    "module specs::{safe_id}_spec;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_spec;\n\
                      #[ext(spec_only)]\n\
                      use prover::prover::ensures;\n\
                      #[ext(spec(prove))]\n\
@@ -611,7 +625,8 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let cvlm = format!(
-                    "module specs::{safe_id}_cvlm;\n\
+                    "// [MODEL_SPEC_TEMPLATE]\n\
+                     module specs::{safe_id}_cvlm;\n\
                      use cvlm::manifest::rule;\n\
                      use cvlm::asserts::cvlm_assert;\n\
                      public fun check_rule(x: u256) {{\n\
@@ -620,14 +635,15 @@ impl PropertySpecCompiler {
                      }}\n"
                 );
                 let test = format!(
-                    "#[test]\n\
+                    "// [MODEL_SPEC_TEMPLATE] Requires binding to concrete bit-shift target call (mask_shift={mask_shift})\n\
+                     #[test]\n\
                      fun test_regression_{safe_id}() {{\n\
-                         let x: u256 = 0;\n\
-                         assert!((x >> {mask_shift}) == 0, 1008);\n\
+                         abort 1008\n\
                      }}\n"
                 );
                 let smt = format!(
-                    "(set-logic QF_BV)\n\
+                    ";; [MODEL_SPEC_TEMPLATE] Generic predicate template (NOT bytecode-grounded)\n\
+                     (set-logic QF_BV)\n\
                      (declare-const x (_ BitVec 256))\n\
                      (assert (not (= (bvlshr x (_ bv{mask_shift} 256)) (_ bv0 256))))\n\
                      (check-sat)\n\

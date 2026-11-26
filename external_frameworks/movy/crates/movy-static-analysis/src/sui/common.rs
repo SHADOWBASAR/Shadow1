@@ -58,6 +58,54 @@ impl ModuleAnalysis {
     }
 }
 
+fn fetch_compiled_module_with_linkage<T>(
+    env: &SuiTestingEnv<T>,
+    module_id: &move_core_types::language_storage::ModuleId,
+    caller_package: Option<&sui_types::move_package::MovePackage>,
+) -> Result<Option<(CompiledModule, sui_types::move_package::MovePackage)>, MovyError>
+where
+    T: ObjectStore + ObjectStoreInfo,
+{
+    let module_addr: MoveAddress = (*module_id.address()).into();
+    let direct_pkg_id = ObjectID::from(module_addr);
+
+    if let Some(object) = env.inner().get_object(&direct_pkg_id) {
+        if let Some(package) = object.data.try_as_package() {
+            if let Ok(module) = package.deserialize_module_by_str(
+                module_id.name().as_str(),
+                &BinaryConfig::new_unpublishable(),
+            ) {
+                return Ok(Some((module, package.clone())));
+            }
+        }
+    }
+
+    if let Some(caller_pkg) = caller_package {
+        if let Some(upgrade_info) = caller_pkg.linkage_table().get(&direct_pkg_id) {
+            if upgrade_info.upgraded_id != direct_pkg_id {
+                if let Some(up_obj) = env.inner().get_object(&upgrade_info.upgraded_id) {
+                    if let Some(up_pkg) = up_obj.data.try_as_package() {
+                        if let Ok(module) = up_pkg.deserialize_module_by_str(
+                            module_id.name().as_str(),
+                            &BinaryConfig::new_unpublishable(),
+                        ) {
+                            return Ok(Some((module, up_pkg.clone())));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    tracing::debug!(
+        "Dependency {}::{} (package {}) not found in backing store or caller linkage",
+        module_id.address(),
+        module_id.name(),
+        direct_pkg_id
+    );
+    Ok(None)
+}
+
 fn fetch_compiled_module<T>(
     env: &SuiTestingEnv<T>,
     module_id: &move_core_types::language_storage::ModuleId,
@@ -65,59 +113,58 @@ fn fetch_compiled_module<T>(
 where
     T: ObjectStore + ObjectStoreInfo,
 {
-    let module_addr: MoveAddress = (*module_id.address()).into();
-    let package_id = module_addr;
-
-    let Some(object) = env.inner().get_object(&ObjectID::from(package_id)) else {
-        tracing::debug!(
-            "Object for dependency {}::{} (package {}) not found in backing store",
-            module_id.address(),
-            module_id.name(),
-            package_id
-        );
-        return Ok(None);
-    };
-    let Some(package) = object.data.try_as_package() else {
-        tracing::debug!(
-            "Dependency {}::{} (package {}) is not a package object",
-            module_id.address(),
-            module_id.name(),
-            package_id
-        );
-        return Ok(None);
-    };
-    let module = package.deserialize_module_by_str(
-        module_id.name().as_str(),
-        &BinaryConfig::new_unpublishable(),
-    );
-    Ok(module.ok())
+    Ok(fetch_compiled_module_with_linkage(env, module_id, None)?.map(|(m, _)| m))
 }
 
 fn collect_modules_rec<T>(
     env: &SuiTestingEnv<T>,
     module: CompiledModule,
-    visited: &mut BTreeSet<(String, String)>,
+    module_package: Option<&sui_types::move_package::MovePackage>,
+    visited: &mut BTreeSet<(AccountAddress, String)>,
+    missing: &mut BTreeSet<(AccountAddress, String)>,
     ordered: &mut Vec<CompiledModule>,
 ) -> Result<(), MovyError>
 where
     T: ObjectStore + ObjectStoreInfo,
 {
     let module_id = module.self_id();
-    let key = (
-        module_id.address().to_string(),
-        module_id.name().to_string(),
-    );
-    if !visited.insert(key) {
+    let key = (*module_id.address(), module_id.name().to_string());
+    if !visited.insert(key.clone()) {
         return Ok(());
     }
 
+    let resolved_pkg = module_package.cloned().or_else(|| {
+        let pkg_oid = ObjectID::from(MoveAddress::from(*module_id.address()));
+        env.inner()
+            .get_object(&pkg_oid)
+            .and_then(|obj| obj.data.try_as_package().cloned())
+    });
+
     for dep in module.immediate_dependencies() {
-        let dep_key = (dep.address().to_string(), dep.name().to_string());
-        if visited.contains(&dep_key) {
+        let dep_key = (*dep.address(), dep.name().to_string());
+        if dep_key == key || visited.contains(&dep_key) {
             continue;
         }
-        if let Some(dep_module) = fetch_compiled_module(env, &dep)? {
-            collect_modules_rec(env, dep_module, visited, ordered)?;
+        if let Some((dep_module, dep_pkg)) =
+            fetch_compiled_module_with_linkage(env, &dep, resolved_pkg.as_ref())?
+        {
+            collect_modules_rec(
+                env,
+                dep_module,
+                Some(&dep_pkg),
+                visited,
+                missing,
+                ordered,
+            )?;
+        } else {
+            tracing::warn!(
+                "Static analysis fail-closed: missing transitive dependency {}::{} required by {}::{} (avoiding move-model panic)",
+                dep.address(),
+                dep.name(),
+                module_id.address(),
+                module_id.name()
+            );
+            missing.insert(dep_key);
         }
     }
 
@@ -128,31 +175,88 @@ where
 fn collect_modules<T>(
     env: &SuiTestingEnv<T>,
     root: CompiledModule,
-) -> Result<Vec<CompiledModule>, MovyError>
+    root_package: Option<&sui_types::move_package::MovePackage>,
+) -> Result<(Vec<CompiledModule>, BTreeSet<(AccountAddress, String)>), MovyError>
 where
     T: ObjectStore + ObjectStoreInfo,
 {
     let mut visited = BTreeSet::new();
+    let mut missing = BTreeSet::new();
     let mut ordered = Vec::new();
-    collect_modules_rec(env, root, &mut visited, &mut ordered)?;
-    Ok(ordered)
+    collect_modules_rec(env, root, root_package, &mut visited, &mut missing, &mut ordered)?;
+    Ok((ordered, missing))
 }
 
 fn analyze_module<T>(
     env: &SuiTestingEnv<T>,
     compiled: CompiledModule,
+    root_package: Option<&sui_types::move_package::MovePackage>,
     std_dependency: Option<CompiledModule>,
 ) -> Result<Option<ModuleAnalysis>, MovyError>
 where
     T: ObjectStore + ObjectStoreInfo,
 {
-    let mut modules = collect_modules(env, compiled)?;
+    let root_id = compiled.self_id();
+    let (mut modules, missing) = collect_modules(env, compiled, root_package)?;
+    if !missing.is_empty() {
+        tracing::warn!(
+            "Skipping move-model analysis for {}::{} due to {} missing transitive dependencies: {:?}",
+            root_id.address(),
+            root_id.name(),
+            missing.len(),
+            missing
+                .iter()
+                .map(|(a, n)| format!("{a}::{n}"))
+                .collect::<Vec<_>>()
+        );
+        return Ok(None);
+    }
     if modules.is_empty() {
         return Ok(None);
     }
 
     if let Some(std_dep) = std_dependency {
-        modules.insert(0, std_dep);
+        let std_id = std_dep.self_id();
+        let std_key = (*std_id.address(), std_id.name().to_string());
+        let already_present = modules.iter().any(|m| {
+            let mid = m.self_id();
+            (*mid.address(), mid.name().to_string()) == std_key
+        });
+        if !already_present {
+            modules.insert(0, std_dep);
+        }
+    }
+
+    // Fail-closed closure guard: ensure every immediate dependency of every module in `modules`
+    // is present under the exact `(address, name)` that `move-model` resolves at `model.rs:1706`.
+    let present_keys: BTreeSet<(AccountAddress, String)> = modules
+        .iter()
+        .map(|m| {
+            let mid = m.self_id();
+            (*mid.address(), mid.name().to_string())
+        })
+        .collect();
+    let mut closure_gaps: Vec<String> = Vec::new();
+    for m in &modules {
+        let mid = m.self_id();
+        let self_key = (*mid.address(), mid.name().to_string());
+        for dep in m.immediate_dependencies() {
+            let dep_key = (*dep.address(), dep.name().to_string());
+            if dep_key != self_key && !present_keys.contains(&dep_key) {
+                closure_gaps.push(format!("{}::{}", dep.address(), dep.name()));
+            }
+        }
+    }
+    if !closure_gaps.is_empty() {
+        closure_gaps.sort();
+        closure_gaps.dedup();
+        tracing::warn!(
+            "Skipping move-model analysis for {}::{} due to incomplete module closure (fail-closed before model.rs:1706): {:?}",
+            root_id.address(),
+            root_id.name(),
+            closure_gaps
+        );
+        return Ok(None);
     }
 
     let root_module = modules.pop().unwrap();
@@ -214,7 +318,9 @@ where
                 continue;
             };
 
-            if let Some(analysis) = analyze_module(env, compiled, std_dependency.clone())? {
+            if let Some(analysis) =
+                analyze_module(env, compiled, Some(package), std_dependency.clone())?
+            {
                 analyses.push(analysis);
             }
         }

@@ -1,0 +1,193 @@
+{
+  "schema_version": "2026-11-24",
+  "ledger_name": "SHADOW_CROSS_EDITOR_COMPONENT_AND_PIPELINE_LEDGER",
+  "purpose": "Incremental single-source-of-truth across Antigravity App, Cursor, VS Code, GitHub Codespaces, OpenClaw, Azure Foundry IQ, Cosmos DB, and BigQuery so any AI immediately knows every component's functions, CLI/IPC dataflow (X -> Z), feedback return loop, lifecycle stage, and exact engineering/debug need without reading 20 raw modules.",
+  "lifecycle_stages": [
+    "RESEARCH",
+    "PLAN",
+    "IMPL",
+    "UNIT_TEST",
+    "DEBUG",
+    "STAGING_CANARY",
+    "PROD"
+  ],
+  "components": [
+    {
+      "component_id": "FW-MOVY-CORE",
+      "layer": "Verification Framework (Rust)",
+      "status_tag": "NATIV-KERN",
+      "paths": ["external_frameworks/movy/crates/*"],
+      "metrics": "10 crates, 30890 non-test LOC, 488 pub fns / 1115 total fns, 43 CLI flags, 7 Sui oracles, 8 static detectors, 9 tracers",
+      "cli_and_interfaces": [
+        "movy sui fuzz --rpc 127.0.0.1:9005 --extra-sources --include-functions <fn>",
+        "movy sui fuzz-one --trace / replay-seed --trace / trace-tx",
+        "movy sui static-analysis",
+        "movy analysis {call-graph,type-graph,export-repo-info}"
+      ],
+      "feeds_from_X_to_Z": "Reads hydrated objects (:9005) + /dev/shm/shadow_ipc/movy_control_<t>.json + SMT startup seeds -> executes stateful PTB fuzzing & TreeTracer -> writes coverage, 7 oracle hits & crash seed JSONs to data/movy_runs/ & FullForkPtbVerifier",
+      "feedback_return_loop": "Confirmed E2/E3 updates Discounted UCB1 (+0.75/+1.00), Kuzu SUPPORTS & 4D MAP-Elites; entry_abort_rate > 0.98 or timeout yields 0 pulls / 0 reward",
+      "stage_status": "DEBUG",
+      "open_research_impl_debug_need": [
+        "Fix transitive module immediate_dependencies() in movy-static-analysis/src/sui/common.rs:114-125 & env.rs:1001-1117 (fixes model.rs:1706 panic on 6/13 packages)",
+        "Wire 8 unused scope flags (--include-functions/--include-modules) & trace-tx from Kuzu/Leontief focus targets",
+        "Match movy_pre_/movy_post_ hook signatures to real target ABIs (hooks.rs:131) & parse ProceedsOracle/OverflowOracle/PrecisionLossOracle in main.rs:2194"
+      ],
+      "assigned_packages": ["PKG-30", "PKG-33", "PKG-38"]
+    },
+    {
+      "component_id": "FW-SUI-PROVER-BOOGIE",
+      "layer": "Formal Verification Framework (Rust + Move Specs)",
+      "status_tag": "NATIV-KERN-UNDERUSED",
+      "paths": ["external_frameworks/sui-prover/*", "adapters/sui-prover", "rust_controller/src/vm_execution_bridge.rs"],
+      "metrics": "5 crates, 58090 non-test LOC, 1495 pub fns / 2359 total fns, 4 Move spec packages (prover, sui-prover, sui-specs, move-stdlib), 4 official Prover skills, 31 CLI flags",
+      "cli_and_interfaces": [
+        "sui-prover --path <pkg> --functions <fn> --explain --split-paths --use_array_theory --skip-fun-no-abort"
+      ],
+      "feeds_from_X_to_Z": "Reads Move package + synthesized #[ext(spec(prove, target=...))] companion specs -> translates via move-stackless-bytecode to Boogie (.bpl) + Z3 -> outputs formal proof (UNSAT) or concrete counterexample trace to ValidationGate",
+      "feedback_return_loop": "Provides orthogonal Family-B formal 2nd witness for Gate-B (>= 0.9346 -> E2); proven safe invariants suppress redundant fuzzing on unchanged package_digest",
+      "stage_status": "DEBUG",
+      "open_research_impl_debug_need": [
+        "Replace tautological ensures(result >= 0) in vm_execution_bridge.rs:1508-1631 with protocol-grounded specs using external_frameworks/sui-prover/packages/sui-specs & spec-reference.md",
+        "Activate 24 unused CLI flags (--functions, --explain, --split-paths, --use_array_theory, --dump-bytecode)"
+      ],
+      "assigned_packages": ["PKG-33", "PKG-38"]
+    },
+    {
+      "component_id": "FW-PARALLAX-FORK-9002-9005",
+      "layer": "Deterministic Local Fork & PTB Replay (Rust gRPC)",
+      "status_tag": "NATIV-KERN",
+      "paths": ["rust_controller/src/parallax_fork.rs", "adapters/sui-simulation", "scripts/pyth_price_info_reader.py"],
+      "metrics": "Checkpoints :9002 (CP 339738000) & :9005 (CP 341905794), 42 mainnet packages, 22 shared objects, 149-byte BCS Pyth PriceInfoObjects",
+      "cli_and_interfaces": [
+        "Tonic HTTP/2 gRPC sui.rpc.v2 LedgerService/GetObject & TransactionExecutionService/SimulateTransaction"
+      ],
+      "feeds_from_X_to_Z": "Hydrates live on-chain objects into Movy/Pyth reader -> simulates candidate unsigned BCS TransactionData::V1 on unpatched (:9005) AND coupled patched-negative control -> emits StrictGateVerdict to ValidationGate",
+      "feedback_return_loop": "Patched-reproduced runs mark FALSIFIED -> Sophia 6-tuple negative cache + Cognee penalty [-0.40,-0.15] + Kuzu REFUTES; unpatched >$100 + patched <=$0 promotes to E3",
+      "stage_status": "DEBUG",
+      "open_research_impl_debug_need": [
+        "Fix parallax_fork.rs:1269 empty type_arguments=[] (serialize real TypeTags <CoinA, CoinB>)",
+        "Encode Argument::Result / NestedResult chaining (parallax_fork.rs:1187-1196) & strip 0xdeadbeef hooks before BCS build",
+        "Compute net USD delta from SimulateTransaction balance_changes + 149B Pyth prices instead of synthetic JSON event keys (parallax_fork.rs:864-876)"
+      ],
+      "assigned_packages": ["PKG-30", "PKG-33"]
+    },
+    {
+      "component_id": "FW-Z3-CVC5-DUAL-SMT",
+      "layer": "Bitvector SMT Solver Racer (Python + Rust)",
+      "status_tag": "NATIV-KERN",
+      "paths": ["scripts/real_dual_solver_smt_racer.py", "rust_controller/src/prover_smt.rs", "crates_movy_adapted/movy_adapter_smt"],
+      "metrics": "QF_BV 256-bit (_ BitVec 256) dual racer (z3 -smt2 & cvc5 --lang smt2) + Z3SeedFeedbackTransmuter",
+      "cli_and_interfaces": [
+        "/dev/shm/shadow_ipc/grounded_smt_queue/*.smt2 -> solver_witnesses.json -> BCS seed bytes"
+      ],
+      "feeds_from_X_to_Z": "Consumes ;; [BYTECODE_GROUNDED_SMT2] formulas -> races Z3 & cvc5 on identical formula_sha256 -> transmutes concrete 256-bit SAT models (e.g. 2^192) into Movy startup seeds & secondary witnesses",
+      "feedback_return_loop": "Inverts hard arithmetic guards for Movy & confirms Family-B witness when formula_sha256 + bytecode digest match",
+      "stage_status": "DEBUG",
+      "open_research_impl_debug_need": [
+        "Remove unconditional return false at rust_controller/src/main.rs:5077 when BYTECODE_GROUNDED_SMT2 + formula_sha256 + Movy/:9005 seed replay match",
+        "Enforce tri-state check_not_vacuous (CONFIRMED_NON_VACUOUS | VACUOUS | UNCHECKED) in defensive_math_and_antifp_guard.py:415-432"
+      ],
+      "assigned_packages": ["PKG-30"]
+    },
+    {
+      "component_id": "FW-STATIC-REVELA-SKRY-SCANNER-KNOWDIT",
+      "layer": "Bytecode Decompilation & Relational Static Triage",
+      "status_tag": "NATIV-KERN",
+      "paths": ["adapters/decompiler", "external_frameworks/knowdit", "rust_controller/src/vm_execution_bridge.rs"],
+      "metrics": "Revela (-b bytecode->Move), Skry Datalog (8 edge types -> kuzu_l2_db), MoveScanner (12 templates), Knowdit (+ import_to_neo4j.py)",
+      "cli_and_interfaces": [
+        "revela -b <module.mv>",
+        "skry analyze <pkg_dir> --facts-dir <run_dir>",
+        "move-scanner <pkg_dir>",
+        "knowdit scan <pkg_dir>"
+      ],
+      "feeds_from_X_to_Z": "Decompiles closed-source .mv packages -> extracts Datalog W1..W10 facts into kuzu_l2_db -> emits E1 target-function hints -> triggers targeted sui-prover --functions / movy --include-functions in same cycle",
+      "feedback_return_loop": "Updates structural priors in Kuzu L2 & Neo4j; never promoted standalone without dynamic/formal 2nd witness",
+      "stage_status": "IMPL",
+      "open_research_impl_debug_need": [
+        "Add automatic 2-stage promotion in main.rs:2476-2854 so Revela/Skry/MoveScanner/Knowdit hits dispatch targeted sui-prover/Movy runs",
+        "Replace hardcoded VM PYTHONPATH in run_skry_datalog_cpg (vm_execution_bridge.rs:5151) with configurable SHADOW_SKRY_SRC"
+      ],
+      "assigned_packages": ["PKG-33", "PKG-38"]
+    },
+    {
+      "component_id": "RUST-CONTROLLER-AND-28-CRATES",
+      "layer": "Execution & Gate Orchestrator (Rust)",
+      "status_tag": "NATIV-KERN",
+      "paths": ["rust_controller/src/*", "crates/*", "crates_movy_adapted/*", "adapters/*", "agents/*"],
+      "metrics": "28 controller modules (41365 LOC) + 36 workspace crates (28 bound via F-27: 18 active, 8 minimal, 2 zero-caller stubs adapters/rust-fuzz & crates/graph-model; 6 agents/* + adapters/belobog unbound)",
+      "cli_and_interfaces": [
+        "shadow-rust-controller {daemon, audit, sync, consult-sol}"
+      ],
+      "feeds_from_X_to_Z": "Reads SHM IPC snapshots (kuzu_l2_w1_w10_index.json, kuzu_cpg_live_snapshot.json, leontief_atlas_priors.json) -> schedules arms via Discounted UCB1 + 4D MAP-Elites -> enforces unified Gate A->B->D->C",
+      "feedback_return_loop": "Writes live_findings_summary.json, Sophia episodes, Cognee ECL deltas & UCB arm updates across Daemon, Audit & Sync",
+      "stage_status": "DEBUG",
+      "open_research_impl_debug_need": [
+        "Populate real FrameworkValidationEvidence instead of ..default() in main.rs:3554-3559 & wire consumer for live_validation_queue",
+        "Unify UNPROVEN != FALSIFIED gate handling across Daemon, Audit & Sync and wire dual_graph::diff_cross_package_upgrade"
+      ],
+      "assigned_packages": ["PKG-30", "PKG-33"]
+    },
+    {
+      "component_id": "MATH-LEONTIEF-QUALITY-ATLAS",
+      "layer": "Cognitive Cartography, Effort/Contagion Math & Calibration (Python + Rust)",
+      "status_tag": "PILOT-INTEGRIEREN",
+      "paths": [
+        "research/quality_atlas/*",
+        "research/atlas_batch_pilot/*",
+        "research/version_map_pilot/*",
+        "research/telemetry_presence_check/*",
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "src/sui_audit_workflow/cartography_and_4maps.py"
+      ],
+      "metrics": "43/43 unittest PASS across 4 research/* dirs; 274.78x warm batch speedup (atlas_batch_pilot); Precision 0.444 -> 1.0 (version_map_pilot); 5 numerical guards",
+      "cli_and_interfaces": [
+        "effort_leontief.py --as-of <ts> -> /dev/shm/shadow_ipc/leontief_atlas_priors.json"
+      ],
+      "feeds_from_X_to_Z": "Unifies 4-Maps via canonical ID spine (doc_package_key != move_package_digest) -> solves 3-stage Sparse-Leontief (I - alpha A)x = d & adjoint y -> writes bounded E1 priors (<=0.20/(1+visits)) to SHM IPC -> read by mission_filter.rs & bandit_policy.rs",
+      "feedback_return_loop": "Out-of-sample Fixed-Share / Discounted Prequential Hedge (five_conditions.py, floor w>=0.05) updates stage weights strictly on label_time < t",
+      "stage_status": "UNIT_TEST",
+      "open_research_impl_debug_need": [
+        "Fix bench.py:17 fallback import, incremental cascade delta D + truncated flag in nonlinear_graph_engine.py:282-294, and matrix orientation A[target,source]",
+        "Wire Fixed-Share/Discounted Hedge (preventing brier_adaptive=0.50153 collapse) + replay receipt check in cartography_and_4maps.py"
+      ],
+      "assigned_packages": ["PKG-30", "PKG-32"]
+    },
+    {
+      "component_id": "MEMORY-MULTI-GRAPH-AND-5-STORES",
+      "layer": "Cognitive Graphs, Episodic Memory & Domain Knowledge",
+      "status_tag": "NATIV-KERN",
+      "paths": ["edge_memory/*", "data/knowledge_stores/*", "scripts/shadow_movy_l0_l9_engine.py"],
+      "metrics": "3 Kuzu DBs (kuzu_db L1, kuzu_l2_db Skry, kuzu_cpg.db AST/CFG/CPG + 64-d vectors), Sophia III SQLite, Cognee ECL, Graphnosis, PUMA (.metta), Neo4j (:7687), BigQuery (373740 space / 4060 pairs), 5 Knowledge Stores",
+      "cli_and_interfaces": [
+        "kuzu_cpg_live_snapshot.json, kuzu_l2_w1_w10_index.json, verified_knowledge_store_reader.py, codewissen_selection_reader.py"
+      ],
+      "feeds_from_X_to_Z": "Single-writer Python L0-L9 engine ingests AST/CFG/CPG, 5 stores & offline BQ vectors -> publishes lock-free SHA256-bound SHM snapshots -> read by Rust controller & Prometheus (:9090/:9101)",
+      "feedback_return_loop": "Writes 5 semantic edges (TARGETS, TESTS_PROPERTY, SUPPORTS, REFUTES, DOCUMENTS), Sophia 6-tuple episodes & offline_timeseries_parity checks",
+      "stage_status": "IMPL",
+      "open_research_impl_debug_need": [
+        "Close KuzuL2Graph before opening KuzuCpgEngine, wire record_cpg_verification_links() & ingest_bigquery_and_corpus_vectors()",
+        "Execute 6-store synchronization parity probe with 1 shared artifact ID across Kuzu, Neo4j, BigQuery, Spanner, Sophia & Cognee"
+      ],
+      "assigned_packages": ["PKG-31", "PKG-34"]
+    },
+    {
+      "component_id": "CLOUD-AZURE-DEPLOY-AND-KNOWLEDGE-PORTALS",
+      "layer": "Cloud Infrastructure, Swarm Memory & Direct Code Query",
+      "status_tag": "NATIV-KERN",
+      "paths": ["scripts/ops/sync_swarm_and_architecture_memory.py", "scripts/indexing/build_worktree_ast_and_wiring_index.py", "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md"],
+      "metrics": "Azure VM 40.90.237.97 (Standard_E8ds_v4, eastus Zone 1), GCP shadow-control (34.159.252.178), Cosmos DB shadow-memory-cosmos (4 containers), Foundry IQ shadow-memory-search (1536-d), Azure DevOps & GitHub",
+      "cli_and_interfaces": [
+        "python scripts/ops/sync_swarm_and_architecture_memory.py --all / --query <term> / --live"
+      ],
+      "feeds_from_X_to_Z": "Chunks Master Plan, Blueprint, AST symbols/edges, Ledger & Board -> upserts to 4 Cosmos containers & batches 1536-d vectors to Foundry IQ -> serves <300-token queries to Antigravity, Cursor, VS Code & OpenClaw",
+      "feedback_return_loop": "Stop-hook SHA256 backups + --compact-workers freeze >300KB worker transcripts at 0 tokens while keeping 100% context retrievable",
+      "stage_status": "STAGING_CANARY",
+      "open_research_impl_debug_need": [
+        "Bootstrap 3-layer isolation (/srv/shadow/ref, /mnt/shadow-stage, /opt/shadow/current) on Azure 40.90.237.97 + Tier-4 >=24h soak & reboot parity test",
+        "Extend build_worktree_ast_and_wiring_index.py with 4 deterministic tables (symbols_catalog incl. Movy 488 + Prover 1495 pub fns, call_edges, dataflow_and_schemas, blast_radius_view)"
+      ],
+      "assigned_packages": ["PKG-29", "PKG-35", "PKG-36", "PKG-37", "PKG-38"]
+    }
+  ]
+}

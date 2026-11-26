@@ -2,5 +2,68 @@
   "store_name": "verifikationswissen",
   "created_at": 1793311826.7899158,
   "tier": "edge_knowledge_layer",
-  "description": "Dedicated knowledge store for verifikationswissen on Jetson Orin Nano"
+  "description": "Dedicated knowledge store for verifikationswissen on Jetson Orin Nano",
+  "file_count": 12,
+  "files": [
+    {
+      "filename": "accounting-arithmetic.json",
+      "size_bytes": 1567,
+      "sha256": "b986ad079665eea43fae08e3934487d40163d8ce8b2a0168b660d9d2c8518a74"
+    },
+    {
+      "filename": "bridge-messaging.json",
+      "size_bytes": 1492,
+      "sha256": "485e0866116befb63c80f9d23e52c648350195d8af3c7e880521b0a1bd113ee6"
+    },
+    {
+      "filename": "capability-provenance.json",
+      "size_bytes": 1565,
+      "sha256": "0c4e194087da738333a24446447a3d200fe30f20a3c0b60eeb5e3c275c3a9ef2"
+    },
+    {
+      "filename": "defi-accounting.json",
+      "size_bytes": 1655,
+      "sha256": "bedcc531a7bbf320c8f8c4eab2ae2102e72c3d2b98377b8ea0bc98f8ecfe8a4f"
+    },
+    {
+      "filename": "indexing-consistency.json",
+      "size_bytes": 1408,
+      "sha256": "d079cb93c603c883611f2ca95c4b0b4fcb974179d26abc36f8a99da1ad052b42"
+    },
+    {
+      "filename": "oracle-data-integrity.json",
+      "size_bytes": 1565,
+      "sha256": "ad948451a4076dd6ef658702aea1c885767750fcf9fc235cfece95781444336c"
+    },
+    {
+      "filename": "package-upgrade-invariants.json",
+      "size_bytes": 1586,
+      "sha256": "1b7072d00aefc18b74dfbebe201b91d201e177c6a7e0f893117b66d8a1c2351a"
+    },
+    {
+      "filename": "protocol-limits-availability.json",
+      "size_bytes": 1500,
+      "sha256": "97c6201deff96f292fab88fe01a4f8eeb1220d6a8acb440cc8cf18236c1fa888"
+    },
+    {
+      "filename": "ptb-state-invariants.json",
+      "size_bytes": 1536,
+      "sha256": "dfcb9634a58c9deee45ea76df41ff07f7d39452476e5491929d6fec8302b4fb5"
+    },
+    {
+      "filename": "shared-object-authorization.json",
+      "size_bytes": 1441,
+      "sha256": "63d0093afd59e0f2b1ea8f016d3ab95699b5c296bafbe71deb74ad935485b4ec"
+    },
+    {
+      "filename": "testing-formal-verification.json",
+      "size_bytes": 1507,
+      "sha256": "b30e68a93c84fd7044c37a44d9e200b6a30b58139be17b44f0aa5cb379534902"
+    },
+    {
+      "filename": "testing-methodology.json",
+      "size_bytes": 1411,
+      "sha256": "37d8f4f6d3524e8f82bfcbff1a3d183fc0c5ba1a89dc6351eeca0d9064af826b"
+    }
+  ]
 }

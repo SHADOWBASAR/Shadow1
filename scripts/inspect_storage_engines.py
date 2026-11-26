@@ -27,7 +27,9 @@ def inspect_sqlite():
     conn.close()
 
 def inspect_cognee():
-    path = "data/memory/cognee_memory.json"
+    path = "data/memory/cognee_feedback.json"
+    if not os.path.exists(path) and os.path.exists("data/memory/cognee_memory.json.legacy_20261030"):
+        path = "data/memory/cognee_memory.json.legacy_20261030"
     print(f"\n=== Inspecting Cognee Memory: {path} ===")
     if not os.path.exists(path):
         print(f"File not found: {path}")

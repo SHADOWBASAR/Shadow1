@@ -35,9 +35,10 @@
        (Verdict VALID "Not a hot potato")))
 
 ;; -----------------------------------------------------------------------------
-;; 3. Key / Store Ability Invariance
+;; 3. Key / Store Ability Invariance & Capability / Shared-Object Safety
 ;; An object with `key` but NOT `store` cannot be transferred via `public_transfer`.
-;; It requires module-internal custom transfer or restricted transfer capability.
+;; A Capability requires `key` and MUST NOT have `copy` or `drop`.
+;; A SharedObject requires `key`.
 ;; -----------------------------------------------------------------------------
 (= (can-public-transfer $struct)
    (and (has-ability $struct key)
@@ -50,17 +51,43 @@
            (Verdict VIOLATION "Public transfer attempted on struct lacking store ability"))
        (Verdict VALID "Restricted or module-internal transfer")))
 
+(= (is-capability-safe $struct)
+   (and (has-ability $struct key)
+        (and (not (has-ability $struct copy))
+             (not (has-ability $struct drop)))))
+
+(= (validate-capability-safety $struct)
+   (if (has-ability $struct key)
+       (if (has-ability $struct copy)
+           (Verdict VIOLATION "Capability struct must not have copy ability")
+           (if (has-ability $struct drop)
+               (Verdict VIOLATION "Capability struct must not have drop ability")
+               (Verdict VALID "Capability struct has key and lacks copy/drop")))
+       (Verdict VIOLATION "Capability struct requires key ability")))
+
+(= (is-shared-object-valid $struct)
+   (has-ability $struct key))
+
+(= (validate-hot-potato-bijection $issued-count $consumed-count $dangling-count $orphan-count)
+   (if (and (== $issued-count $consumed-count)
+            (and (== $dangling-count 0)
+                 (== $orphan-count 0)))
+       (Verdict VALID "Hot-potato receipts satisfy 1:1 linear bijection")
+       (Verdict VIOLATION "Hot-potato bijection violated: dangling or orphan receipts")))
+
 ;; -----------------------------------------------------------------------------
 ;; 4. Multi-LLM Context Hygiene
 ;; Segregates unproven hypotheses from verified ground truth facts.
 ;; Prohibits feeding unverified HYPOTHESIZED statements as CONFIRMED AST facts
-;; to Argon, Flash, or Azure Foundry model-router.
+;; to Argon, Flash, or Azure Foundry model-router / gpt-6.2-astra.
 ;; -----------------------------------------------------------------------------
 (: ContextPacket Type)
 (: LLMWorker Type)
 (: Argon LLMWorker)
 (: Flash LLMWorker)
 (: FoundryRouter LLMWorker)
+(: ModelRouter LLMWorker)
+(: Gpt62Astra LLMWorker)
 
 (= (is-verified-ground-truth $claim-status)
    (or (== $claim-status CONFIRMED)

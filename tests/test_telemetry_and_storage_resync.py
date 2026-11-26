@@ -12,7 +12,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 
-def test_prometheus_exporter_includes_all_10_movy_targets_and_honest_cvlm_probe(monkeypatch) -> None:
+def test_prometheus_exporter_includes_all_12_movy_targets_and_honest_cvlm_probe(monkeypatch) -> None:
     import scripts.monitoring.shadow_prometheus_exporter as exp
 
     for expected in (
@@ -26,8 +26,11 @@ def test_prometheus_exporter_includes_all_10_movy_targets_and_honest_cvlm_probe(
         "turbos_bucket_aftermath",
         "triplet1_cetus_navi_deepbook",
         "triplet2_scallop_suilend_xoracle",
+        "w9_clmm_hydrated",
+        "w10_orderbook_hydrated",
     ):
         assert expected in exp.MOVY_TARGETS
+    assert len(exp.MOVY_TARGETS) == 12
 
     exp._TTL_CACHE.clear()
     exp._TTL_TS.clear()

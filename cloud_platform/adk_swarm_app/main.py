@@ -13,6 +13,7 @@ Integrates:
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 import time
@@ -550,6 +551,25 @@ def adk_research_and_verify_endpoint(
     return bridge_payload
 
 
+def _read_pipeline_findings(artifact_path: str | None = None) -> tuple[list[dict[str, Any]], str]:
+    """Read only explicit pipeline evidence; never promote template scores to findings."""
+    path_value = artifact_path if artifact_path is not None else os.getenv("SHADOW_ADK_FINDINGS_ARTIFACT", "")
+    if not path_value:
+        return [], "artifact_not_configured"
+    try:
+        path = Path(path_value)
+        if not path.is_file() or path.stat().st_size > 2_000_000:
+            return [], "artifact_unavailable"
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict) or not isinstance(payload.get("findings"), list):
+            return [], "artifact_invalid"
+        findings = [row for row in payload["findings"] if isinstance(row, dict)
+                    and row.get("evidence_path") and row.get("verification_status") == "verified"]
+        return findings[:100], "evidence_read" if findings else "no_verified_findings"
+    except (OSError, ValueError, UnicodeError):
+        return [], "artifact_invalid"
+
+
 @app.get("/audit")
 @app.post("/audit")
 def run_audit(
@@ -560,9 +580,12 @@ def run_audit(
     start_time = time.perf_counter()
     z3_proofs = _execute_fast_z3_proofs() if run_z3 else []
     duration_ms = (time.perf_counter() - start_time) * 1000
+    findings, findings_status = _read_pipeline_findings()
 
     return {
-        "status": "audit_completed",
+        "status": "audit_completed_without_verified_findings" if not findings else "evidence_loaded_not_reverified",
+        "findings_status": findings_status,
+        "findings": findings,
         "task": task,
         "run_id": f"RUN-CLOUD-RUN-{int(time.time())}",
         "target_protocols": ["NAVI_Prime", "Cetus_CLMM", "Suilend", "Bucket_Protocol", "DeepBook_v3", "Scallop", "Nemo_Protocol"],
@@ -583,19 +606,6 @@ def run_audit(
             "proofs_count": len(z3_proofs),
             "all_sat": all(p.get("status") == "SAT_COUNTEREXAMPLE_FOUND" for p in z3_proofs),
             "details": z3_proofs,
-        },
-        "composite_finding": {
-            "id": "COMPOSED-RANK1-E1-F2-F1",
-            "title": "Cross-Protocol Oracle-Lag & Liquidation-Dust Flash Amplification",
-            "severity": "CRITICAL",
-            "bounty_score": 0.945,
-            "causal_chain": [
-                "PRODUCES_MISPRICING (Pyth lag > 15s)",
-                "PROPAGATES_ACCOUNTING_DRIFT (Collateral overvaluation)",
-                "MASKS_WITH_DUST (Unliquidatable residual < 100,000 MIST)",
-                "ENABLES_CAPITAL_AMPLIFICATION (Zero-principal flash leverage)",
-            ],
-            "verified_on_fork": True,
         },
         "duration_ms": round(duration_ms, 2),
     }
