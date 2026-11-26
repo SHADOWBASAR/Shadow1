@@ -112,11 +112,23 @@ def load_canonical_75_patterns(
     catalog_path: Optional[Path | str] = None,
     include_all: bool = False,
 ) -> List[Dict[str, Any]]:
+    default_catalog = (Path(__file__).resolve().parents[1] / "data" / "knowledge" / "advanced_domain_catalog.json").resolve()
     if catalog_path is None:
-        catalog_path = Path(__file__).resolve().parents[1] / "data" / "knowledge" / "advanced_domain_catalog.json"
-    if not Path(catalog_path).exists():
-        catalog_path = Path("data/knowledge/advanced_domain_catalog.json")
-    with open(catalog_path, "r", encoding="utf-8") as f:
+        resolved_catalog = default_catalog
+    else:
+        raw_cat = Path(catalog_path)
+        if ".." in raw_cat.parts:
+            raise ValueError("Parent directory traversal ('..') in catalog_path rejected")
+        resolved_catalog = raw_cat.resolve()
+        allowed_roots = (
+            Path(__file__).resolve().parents[1].resolve(),
+            Path(os.getcwd()).resolve(),
+        )
+        if not any(resolved_catalog == r or resolved_catalog.is_relative_to(r) for r in allowed_roots):
+            resolved_catalog = default_catalog
+    if not resolved_catalog.is_file():
+        resolved_catalog = default_catalog
+    with open(resolved_catalog, "r", encoding="utf-8") as f:
         data = json.load(f)
     raw = data.get("patterns", data if isinstance(data, list) else [])
     enriched = []
@@ -1719,14 +1731,29 @@ class ArcadeDbMultiModelBridge:
         }
 
 
+def _validate_neo4j_uri(uri: str) -> str:
+    """Validate Neo4j Bolt/Neo4j URI to prevent connection string injection (S8706)."""
+    from urllib.parse import urlparse
+
+    parsed = urlparse(str(uri).strip())
+    if parsed.scheme not in ("bolt", "bolt+s", "bolt+ssc", "neo4j", "neo4j+s", "neo4j+ssc"):
+        raise ValueError(f"Unsupported Neo4j URI scheme: {parsed.scheme!r}")
+    if not parsed.hostname or any(ch in str(uri) for ch in ("\r", "\n", "\x00", " ")):
+        raise ValueError("Invalid characters or missing host in Neo4j URI")
+    return str(uri).strip()
+
+
 def sync_all_stores(
     memory_dir: Path,
     catalog_path: Path,
     neo4j_uri: str = "bolt://127.0.0.1:7687",
     neo4j_user: str = "neo4j",
-    neo4j_password: str = "shadow2026!",
+    neo4j_password: Optional[str] = None,
 ) -> Dict[str, Any]:
-    memory_dir.mkdir(parents=True, exist_ok=True)
+    memory_dir = Path(_sanitize_local_dir(memory_dir))
+    neo4j_uri = _validate_neo4j_uri(neo4j_uri)
+    if neo4j_password is None:
+        neo4j_password = os.environ.get("NEO4J_PASSWORD", "")
     patterns_101 = load_canonical_101_patterns(catalog_path, memory_dir=memory_dir)
     patterns_75 = patterns_101  # Backwards compatibility alias
     patterns_68 = patterns_101  # Backwards compatibility alias
@@ -2435,6 +2462,12 @@ def sync_all_stores(
         dg_edges=dg_edges_99,
         patterns=patterns_75,
     )
+    report["arrow_ipc_streams"] = publish_arrow_ipc_streams_and_telemetry(
+        memory_dir=memory_dir,
+        dg_nodes=dg_nodes_174,
+        dg_edges=dg_edges_99,
+        patterns=patterns_75,
+    )
     report["leontief_closed_loop"] = recompute_leontief_priors_from_graph(
         memory_dir=memory_dir,
         dg_nodes=dg_nodes_174,
@@ -2506,9 +2539,14 @@ def publish_kuzu_shm_fresh_index_and_status(
         **hints_by_target,
     }
     idx_out = shm_root / "kuzu_l2_w1_w10_index.json"
-    idx_tmp = shm_root / f".kuzu_l2_w1_w10_index.json.tmp.{os.getpid()}"
-    idx_tmp.write_text(json.dumps(index_payload, sort_keys=True), encoding="utf-8")
-    os.replace(idx_tmp, idx_out)
+    preserved_existing_large_index = False
+    if idx_out.is_file() and idx_out.stat().st_size >= 16384:
+        preserved_existing_large_index = True
+        corpus_sha = hashlib.sha256(idx_out.read_bytes()).hexdigest()
+    else:
+        idx_tmp = shm_root / f".kuzu_l2_w1_w10_index.json.tmp.{os.getpid()}"
+        idx_tmp.write_text(json.dumps(index_payload, sort_keys=True), encoding="utf-8")
+        os.replace(idx_tmp, idx_out)
 
     status_payload = {
         "index_status": "COMPLETE",
@@ -2539,7 +2577,7 @@ def publish_kuzu_shm_fresh_index_and_status(
             continue
 
     return {
-        "status": "KUZU_SHM_FRESH_INDEX_PUBLISHED",
+        "status": "KUZU_SHM_EXISTING_7MB_PRESERVED" if preserved_existing_large_index else "KUZU_SHM_FRESH_INDEX_PUBLISHED",
         "index_path": str(idx_out),
         "corpus_sha256": corpus_sha,
         "indexed_targets": len(hints_by_target),
@@ -2667,10 +2705,14 @@ def _load_arcadedb_http_auth() -> Tuple[str, str, Optional[str]]:
     url = os.environ.get("ARCADEDB_HTTP_URL", "http://127.0.0.1:2480").rstrip("/")
     user = os.environ.get("ARCADEDB_USER", "root")
     pwd = os.environ.get("ARCADEDB_PASSWORD") or os.environ.get("ARCADEDB_ROOT_PASSWORD")
-    candidate_files = [
-        Path(os.environ.get("SHADOW_ARCADEDB_ENV_FILE", "/srv/shadow/prod/arcadedb/arcadedb.env")),
+    candidate_files: List[Path] = []
+    env_override = os.environ.get("SHADOW_ARCADEDB_ENV_FILE", "").strip()
+    if env_override:
+        candidate_files.append(Path(env_override))
+    candidate_files.extend([
+        Path("/srv/shadow/prod/arcadedb/arcadedb.env"),
         Path("/etc/default/shadow-arcadedb"),
-    ]
+    ])
     for env_file in candidate_files:
         if pwd or not env_file.is_file():
             continue
@@ -2680,15 +2722,194 @@ def _load_arcadedb_http_auth() -> Tuple[str, str, Optional[str]]:
                 if not line or line.startswith("#") or "=" not in line:
                     continue
                 k, v = line.split("=", 1)
+                k_clean = k.strip()
                 v_clean = v.strip().strip('"').strip("'")
-                if "ROOT_PASSWORD" in k or k in ("ARCADEDB_PASSWORD", "JAVA_OPTS"):
+                if "ROOT_PASSWORD" in k_clean or k_clean in ("ARCADEDB_PASSWORD", "JAVA_OPTS"):
                     if "rootPassword=" in v_clean:
                         pwd = v_clean.split("rootPassword=", 1)[1].split()[0].strip('"').strip("'")
-                    elif k != "JAVA_OPTS" and v_clean:
+                    elif k_clean != "JAVA_OPTS" and v_clean:
                         pwd = v_clean
         except OSError:
             pass
     return url, user, pwd
+
+
+def publish_arrow_ipc_streams_and_telemetry(
+    memory_dir: Path | str,
+    dg_nodes: List[Dict[str, Any]],
+    dg_edges: List[Dict[str, Any]],
+    patterns: List[Dict[str, Any]],
+    *,
+    ipc_dir: Optional[Path | str] = None,
+) -> Dict[str, Any]:
+    """Write columnar Apache Arrow IPC streams (`kuzu_cpg_projection.arrow`, `kuzu_l2_w1_w10.arrow`,
+    `streaming_telemetry.arrow`) via `pyarrow.ipc.new_stream` and persist measured throughput/latency
+    into `ipc_streaming_telemetry` of `shadow_ipc_bus.sqlite3` (`SHADOW_IPC_ROOT`).
+    """
+    import pyarrow as pa
+    import pyarrow.ipc as pa_ipc
+
+    safe_mem = Path(_sanitize_local_dir(memory_dir))
+    shm_root = Path(_sanitize_local_dir(ipc_dir)) if ipc_dir is not None else _resolve_private_ipc_dir(safe_mem)
+    now_ms = int(time.time() * 1000)
+
+    def _write_and_measure_stream(
+        stream_name: str,
+        backend: str,
+        table: Any,
+        out_path: Path,
+    ) -> Dict[str, Any]:
+        t_ser0 = time.perf_counter()
+        sink = pa.BufferOutputStream()
+        with pa_ipc.new_stream(sink, table.schema) as writer:
+            writer.write_table(table)
+        raw_bytes = sink.getvalue().to_pybytes()
+        serialize_us = max(0.001, (time.perf_counter() - t_ser0) * 1_000_000.0)
+
+        tmp_path = out_path.parent / f".{out_path.name}.tmp.{os.getpid()}"
+        tmp_path.write_bytes(raw_bytes)
+        os.replace(tmp_path, out_path)
+
+        t_des0 = time.perf_counter()
+        with pa.memory_map(str(out_path), "r") as source:
+            read_tbl = pa_ipc.open_stream(source).read_all()
+        deserialize_us = max(0.001, (time.perf_counter() - t_des0) * 1_000_000.0)
+
+        rows_transferred = int(read_tbl.num_rows)
+        bytes_transferred = len(raw_bytes)
+        total_sec = (serialize_us + deserialize_us) / 1_000_000.0
+        throughput_mb_s = (bytes_transferred / (1024.0 * 1024.0)) / total_sec if total_sec > 0.0 else 0.0
+        return {
+            "stream_name": stream_name,
+            "backend": backend,
+            "rows_transferred": rows_transferred,
+            "bytes_transferred": bytes_transferred,
+            "serialize_us": round(serialize_us, 3),
+            "deserialize_us": round(deserialize_us, 3),
+            "throughput_mb_s": round(throughput_mb_s, 4),
+            "recorded_at_ms": now_ms,
+        }
+
+    cpg_rows = [
+        {
+            "node_id": str(r.get("node_id", "")),
+            "graph_plane": str(r.get("graph_plane", "")),
+            "node_label": str(r.get("node_label", "")),
+            "protocol_name": str(r.get("protocol_name", "")),
+            "channel": str(r.get("channel", "")),
+            "title": str(r.get("title", ""))[:240],
+        }
+        for r in dg_nodes
+    ]
+    cpg_schema = pa.schema([
+        ("node_id", pa.string()),
+        ("graph_plane", pa.string()),
+        ("node_label", pa.string()),
+        ("protocol_name", pa.string()),
+        ("channel", pa.string()),
+        ("title", pa.string()),
+    ])
+    cpg_tbl = pa.Table.from_pylist(cpg_rows, schema=cpg_schema)
+
+    rel_hint = str(dg_edges[0].get("edge_type", "DEPENDS")) if dg_edges else "TARGETS"
+    l2_rows = [
+        {
+            "pattern_id": str(p.get("pattern_id") or p.get("pattern_code") or p.get("id") or ""),
+            "protocol": str(p.get("entry_protocol") or p.get("protocol") or "sui_defi"),
+            "category": str(p.get("category") or p.get("defect_class") or ""),
+            "title": str(p.get("title") or p.get("name") or "")[:240],
+            "relation_hint": rel_hint,
+        }
+        for p in patterns
+    ]
+    l2_schema = pa.schema([
+        ("pattern_id", pa.string()),
+        ("protocol", pa.string()),
+        ("category", pa.string()),
+        ("title", pa.string()),
+        ("relation_hint", pa.string()),
+    ])
+    l2_tbl = pa.Table.from_pylist(l2_rows, schema=l2_schema)
+
+    metrics: List[Dict[str, Any]] = [
+        _write_and_measure_stream("kuzu_cpg_projection", "arrow_ipc_stream", cpg_tbl, shm_root / "kuzu_cpg_projection.arrow"),
+        _write_and_measure_stream("kuzu_l2_w1_w10", "arrow_ipc_stream", l2_tbl, shm_root / "kuzu_l2_w1_w10.arrow"),
+    ]
+
+    tel_schema = pa.schema([
+        ("stream_name", pa.string()),
+        ("backend", pa.string()),
+        ("rows_transferred", pa.int64()),
+        ("bytes_transferred", pa.int64()),
+        ("serialize_us", pa.float64()),
+        ("deserialize_us", pa.float64()),
+        ("throughput_mb_s", pa.float64()),
+        ("recorded_at_ms", pa.int64()),
+    ])
+    tel_tbl = pa.Table.from_pylist(metrics, schema=tel_schema)
+    tel_metric = _write_and_measure_stream(
+        "streaming_telemetry",
+        "arrow_ipc_stream",
+        tel_tbl,
+        shm_root / "streaming_telemetry.arrow",
+    )
+    metrics.append(tel_metric)
+
+    bus_db = shm_root / "shadow_ipc_bus.sqlite3"
+    conn = sqlite3.connect(str(bus_db), timeout=5.0)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS ipc_streaming_telemetry (
+                stream_name       TEXT NOT NULL,
+                backend           TEXT NOT NULL,
+                rows_transferred  INTEGER NOT NULL,
+                bytes_transferred INTEGER NOT NULL,
+                serialize_us      REAL NOT NULL,
+                deserialize_us    REAL NOT NULL,
+                throughput_mb_s   REAL NOT NULL,
+                recorded_at_ms    INTEGER NOT NULL,
+                PRIMARY KEY (stream_name, backend)
+            ) STRICT
+            """
+        )
+        for m in metrics:
+            conn.execute(
+                """
+                INSERT INTO ipc_streaming_telemetry (
+                    stream_name, backend, rows_transferred, bytes_transferred,
+                    serialize_us, deserialize_us, throughput_mb_s, recorded_at_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(stream_name, backend) DO UPDATE SET
+                    rows_transferred = excluded.rows_transferred,
+                    bytes_transferred = excluded.bytes_transferred,
+                    serialize_us = excluded.serialize_us,
+                    deserialize_us = excluded.deserialize_us,
+                    throughput_mb_s = excluded.throughput_mb_s,
+                    recorded_at_ms = excluded.recorded_at_ms
+                """,
+                (
+                    m["stream_name"],
+                    m["backend"],
+                    m["rows_transferred"],
+                    m["bytes_transferred"],
+                    m["serialize_us"],
+                    m["deserialize_us"],
+                    m["throughput_mb_s"],
+                    m["recorded_at_ms"],
+                ),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "status": "ARROW_STREAMS_AND_TELEMETRY_PUBLISHED",
+        "ipc_dir": str(shm_root),
+        "bus_db": str(bus_db),
+        "streams": metrics,
+    }
 
 
 def compute_hdc_hv64_signature(protocol: str, channel: str, defect_class: str, target_fn: str = "") -> bytes:
@@ -2925,6 +3146,42 @@ def sync_arcadedb_store(
                                 "mid": mid,
                                 "tr": str(m.get("triplet", "")),
                                 "ub": str((1 << 256) - 1),
+                            },
+                        },
+                    )
+
+            ledger_path = Path(memory_dir) / "verified_findings_ledger.jsonl"
+            if ledger_path.is_file():
+                for raw_line in ledger_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if not raw_line.strip():
+                        continue
+                    try:
+                        f_rec = json.loads(raw_line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(f_rec, dict) or is_calibration_finding_record(f_rec):
+                        continue
+                    ck = str(f_rec.get("canonical_finding_key") or "").strip()
+                    if not ck:
+                        continue
+                    _req(
+                        "POST",
+                        f"/api/v1/command/{db_name}",
+                        {
+                            "language": "sql",
+                            "command": (
+                                "UPDATE VerifiedFindingNode SET canonical_finding_key = :ck, evidence_tier = :et, "
+                                "protocol = :pr, module = :mo, function = :fn, detector = :dt, "
+                                "net_extraction_usd_str = :usd UPSERT WHERE canonical_finding_key = :ck"
+                            ),
+                            "params": {
+                                "ck": ck,
+                                "et": str(f_rec.get("evidence_tier", "E2_TECHNICAL")),
+                                "pr": str(f_rec.get("protocol", "unknown")),
+                                "mo": str(f_rec.get("module", "unknown")),
+                                "fn": str(f_rec.get("function", "unknown")),
+                                "dt": str(f_rec.get("detector", f_rec.get("rule", "invariant_check"))),
+                                "usd": str(float(f_rec.get("net_extraction_usd", 0.0))),
                             },
                         },
                     )
@@ -3549,7 +3806,7 @@ def main() -> None:
     parser.add_argument("--catalog-path", default=str(ROOT_DIR / "data" / "knowledge" / "advanced_domain_catalog.json"))
     parser.add_argument("--neo4j-uri", default=os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687"))
     parser.add_argument("--neo4j-user", default=os.environ.get("NEO4J_USER", "neo4j"))
-    parser.add_argument("--neo4j-password", default=os.environ.get("NEO4J_PASSWORD", "shadow2026!"))
+    parser.add_argument("--neo4j-password", default=os.environ.get("NEO4J_PASSWORD", ""))
     args = parser.parse_args()
     safe_mem_cli = Path(_sanitize_local_dir(args.memory_dir))
     if ".." in Path(args.catalog_path).parts:
