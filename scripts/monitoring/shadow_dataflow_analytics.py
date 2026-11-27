@@ -60,11 +60,26 @@ def _open_sqlite_ro(db_path: Path) -> sqlite3.Connection:
     return conn
 
 
+def _resolve_contained_ipc_file(candidate_path: Path, expected_name: str) -> Path | None:
+    """Resolve an IPC artifact path and ensure it stays within its parent directory without traversal."""
+    try:
+        parent_root = candidate_path.parent.resolve(strict=False)
+        resolved = candidate_path.resolve(strict=False)
+        if not resolved.is_relative_to(parent_root):
+            return None
+        if resolved.name != expected_name or not resolved.is_file():
+            return None
+        return resolved
+    except OSError:
+        return None
+
+
 def _parse_sbf_file(sbf_path: Path, top_k: int = 5) -> dict[str, Any]:
     """Parse SHADOW_SBF_V1 binary header and extract top-k E1 priors without mutating disk."""
+    safe_sbf = _resolve_contained_ipc_file(sbf_path, "leontief_atlas_priors.sbf")
     sbf_info: dict[str, Any] = {
-        "present": sbf_path.is_file(),
-        "path": str(sbf_path) if sbf_path.is_file() else None,
+        "present": safe_sbf is not None,
+        "path": str(safe_sbf) if safe_sbf is not None else None,
         "magic_valid": False,
         "snapshot_sha256": "",
         "checkpoint_seq": 0,
@@ -73,11 +88,11 @@ def _parse_sbf_file(sbf_path: Path, top_k: int = 5) -> dict[str, Any]:
         "total_bytes": 0,
         "top_5_priors": [],
     }
-    if not sbf_path.is_file():
+    if safe_sbf is None:
         return sbf_info
 
     try:
-        raw = sbf_path.read_bytes()
+        raw = safe_sbf.read_bytes()
     except OSError:
         return sbf_info
 
@@ -147,9 +162,10 @@ def _parse_sbf_file(sbf_path: Path, top_k: int = 5) -> dict[str, Any]:
 
 def _parse_arrow_priors(arrow_path: Path, top_k: int = 5) -> dict[str, Any]:
     """Read Arrow IPC v2 header metadata and top-k E1 priors read-only."""
+    safe_arrow = _resolve_contained_ipc_file(arrow_path, "leontief_atlas_priors.arrow")
     info: dict[str, Any] = {
-        "present": arrow_path.is_file(),
-        "path": str(arrow_path) if arrow_path.is_file() else None,
+        "present": safe_arrow is not None,
+        "path": str(safe_arrow) if safe_arrow is not None else None,
         "bytes": 0,
         "magic_valid": False,
         "snapshot_sha256": "",
@@ -159,12 +175,12 @@ def _parse_arrow_priors(arrow_path: Path, top_k: int = 5) -> dict[str, Any]:
         "row_count": 0,
         "top_5_priors": [],
     }
-    if not arrow_path.is_file():
+    if safe_arrow is None:
         return info
 
     try:
-        info["bytes"] = int(arrow_path.stat().st_size)
-        with arrow_path.open("rb") as af:
+        info["bytes"] = int(safe_arrow.stat().st_size)
+        with safe_arrow.open("rb") as af:
             magic = af.read(6)
         info["magic_valid"] = magic == b"ARROW1"
     except OSError:
@@ -174,7 +190,7 @@ def _parse_arrow_priors(arrow_path: Path, top_k: int = 5) -> dict[str, Any]:
         import pyarrow as pa
         import pyarrow.ipc as pa_ipc
 
-        with pa.memory_map(str(arrow_path), "r") as source:
+        with pa.memory_map(str(safe_arrow), "r") as source:
             reader = pa_ipc.open_file(source)
             tbl = reader.read_all()
         meta = tbl.schema.metadata or {}

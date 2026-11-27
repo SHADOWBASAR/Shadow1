@@ -4036,7 +4036,7 @@ class MovyOfflineEngine:
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2)
         if os.name == "posix":
-            os.chmod(tmp_path, 0o644)
+            os.chmod(tmp_path, 0o640)
         os.replace(tmp_path, target_path)
 
     @staticmethod

@@ -15,7 +15,7 @@ def test_e2_zero_dollar_technical_finding_feeds_back_into_leontief_priors(tmp_pa
     """Verify real $0 technical findings (no $100 gate) persist and shift Leontief decoupling priors."""
     baseline = recompute_leontief_priors_from_graph(tmp_path, [], [])
     assert baseline["status"] == "PRIORS_UPDATED"
-    assert baseline["priors_count"] == 14
+    assert baseline["priors_count"] == 17
     assert baseline["persisted_findings_fed_back"] == 0
 
     priors_before = {

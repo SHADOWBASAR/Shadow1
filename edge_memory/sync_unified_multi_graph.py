@@ -2563,7 +2563,7 @@ def publish_kuzu_shm_fresh_index_and_status(
         idx_tmp = shm_root / f".kuzu_l2_w1_w10_index.json.tmp.{os.getpid()}"
         idx_tmp.write_text(json.dumps(index_payload, sort_keys=True), encoding="utf-8")
         if os.name == "posix":
-            os.chmod(idx_tmp, 0o644)
+            os.chmod(idx_tmp, 0o640)
         os.replace(idx_tmp, idx_out)
 
     status_payload = {
@@ -2578,7 +2578,7 @@ def publish_kuzu_shm_fresh_index_and_status(
     st_tmp = shm_root / f".movy_l0_l9_status.json.tmp.{os.getpid()}"
     st_tmp.write_text(json.dumps(status_payload, sort_keys=True), encoding="utf-8")
     if os.name == "posix":
-        os.chmod(st_tmp, 0o644)
+        os.chmod(st_tmp, 0o640)
     os.replace(st_tmp, st_out)
 
     refreshed_controls = 0

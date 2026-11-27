@@ -1096,7 +1096,7 @@ def compute_max_plus_h_hop_closure(
         return best
 
     # Zero-weight self-loops are already captured by best[i, i] = 0.0; omit from edge expansion
-    prop_mask = ~((r_idx == c_idx) & (vals == 0.0))
+    prop_mask = ~((r_idx == c_idx) & np.isclose(vals, 0.0, atol=1e-15))
     r_e = r_idx[prop_mask]
     c_e = c_idx[prop_mask]
     v_e = vals[prop_mask]

@@ -165,7 +165,21 @@ def test_gitops_guard_blocks_sqlite3_and_arrow_suffixes() -> None:
 
 
 def test_shadow_coordinator_skill_updated_to_f27_f28_and_5_triads() -> None:
-    skill_text = (REPO_ROOT / "skills" / "shadow-coordinator" / "SKILL.md").read_text(encoding="utf-8")
+    skill_path = REPO_ROOT / "skills" / "shadow-coordinator" / "SKILL.md"
+    if not skill_path.exists():
+        # `skills/` is intentionally excluded from Git by `gitops_guard.FORBIDDEN_STAGED_PREFIXES`;
+        # on clean CI checkouts, verify the canonical tracked contract in AGENTS.md instead.
+        agents_text = (REPO_ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        for required_marker in (
+            "F-27",
+            "F-28",
+            "bound_local_crates_count() == 28",
+            "pub mod monitor;",
+            "40.90.237.97",
+        ):
+            assert required_marker in agents_text, f"Missing marker in AGENTS.md: {required_marker}"
+        return
+    skill_text = skill_path.read_text(encoding="utf-8")
     for required_marker in (
         "AGENTS.md",
         "F-27",

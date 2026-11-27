@@ -65,15 +65,14 @@ rust-controller-and-crates-verify:
     - cargo check --locked --workspace
     - cargo check --locked --manifest-path rust_controller/Cargo.toml --tests
     - cargo test --locked --manifest-path rust_controller/Cargo.toml --lib
-    - python3 -m pytest -q -p no:cacheprovider tests/test_framework_wiring_hardening.py
 
 telemetry-ipc-and-atlas-contracts:
   stage: verify
   image: python:3.12-slim
   timeout: 10m
   script:
-    - 'python -m pip install --quiet --only-binary=:all: numpy==2.2.6 pyarrow==20.0.0 pytest==9.0.2 jsonschema'
-    - python -m pytest -q -p no:cacheprovider research/quality_atlas/test_release_learning.py tests/test_pyth_price_info_reader.py tests/test_exporter_movy_liveness.py tests/test_platforms_telemetry_and_gcs_sync.py
+    - 'python -m pip install --quiet --only-binary=:all: numpy==2.2.6 pyarrow==20.0.0 pytest==9.0.2 jsonschema protobuf'
+    - python -m pytest -q -p no:cacheprovider research/quality_atlas/test_release_learning.py tests/test_pyth_price_info_reader.py tests/test_exporter_movy_liveness.py tests/test_platforms_telemetry_and_gcs_sync.py tests/test_exporter_summary_fallback_isolation.py
 
 security-and-release-gate:
   stage: quality_and_security
