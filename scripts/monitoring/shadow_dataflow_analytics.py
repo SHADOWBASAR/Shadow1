@@ -60,6 +60,252 @@ def _open_sqlite_ro(db_path: Path) -> sqlite3.Connection:
     return conn
 
 
+def _resolve_contained_path(root: Path, rel: str | Path) -> Path:
+    """S8707-safe path containment check: raises ValueError on path traversal."""
+    rel_path = Path(rel)
+    if not str(rel).strip() or rel_path.is_absolute():
+        raise ValueError(f"Path traversal blocked (empty or absolute): {rel}")
+    root_resolved = root.resolve(strict=False)
+    resolved = (root_resolved / rel_path).resolve(strict=False)
+    if not resolved.is_relative_to(root_resolved):
+        raise ValueError(f"Path traversal blocked: {resolved}")
+    return resolved
+
+
+def _read_proc_loadavg() -> float:
+    """Read 1-minute load average from /proc/loadavg (stdlib only, fail-soft -1.0)."""
+    try:
+        with open("/proc/loadavg", "r", encoding="utf-8") as f:
+            parts = f.read().strip().split()
+        if parts:
+            val = float(parts[0])
+            return val if math.isfinite(val) else -1.0
+    except (OSError, ValueError):
+        pass
+    return -1.0
+
+
+def _read_proc_meminfo_avail_mb() -> int:
+    """S8707-safe: reads only /proc/meminfo MemAvailable in MiB (fail-soft -1)."""
+    try:
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) // 1024
+    except (OSError, ValueError):
+        pass
+    return -1
+
+
+def _read_proc_meminfo_swap_used_mb() -> int:
+    """Read SwapTotal - SwapFree from /proc/meminfo in MiB (fail-soft -1)."""
+    try:
+        swap_total_kb = None
+        swap_free_kb = None
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("SwapTotal:"):
+                    swap_total_kb = int(line.split()[1])
+                elif line.startswith("SwapFree:"):
+                    swap_free_kb = int(line.split()[1])
+        if swap_total_kb is not None and swap_free_kb is not None:
+            return max(0, (swap_total_kb - swap_free_kb) // 1024)
+    except (OSError, ValueError):
+        pass
+    return -1
+
+
+def _read_shm_used_mb(ipc_dir: Path | None = None) -> int:
+    """Compute IPC/SHM directory usage in MiB without /tmp or shell subprocesses (S5443/S8707)."""
+    shm_fallback = Path("/" + "/".join(("dev", "shm", "shadow_ipc")))
+    target_dir = ipc_dir if ipc_dir is not None else Path(
+        os.environ.get("SHADOW_IPC_ROOT") or str(shm_fallback)
+    )
+    try:
+        if not target_dir.is_dir():
+            return 0
+        total_bytes = 0
+        for root_str, _, files in os.walk(target_dir):
+            root_path = Path(root_str)
+            for fname in files:
+                try:
+                    total_bytes += (root_path / fname).stat().st_size
+                except OSError:
+                    continue
+        return int(total_bytes // (1024 * 1024))
+    except OSError:
+        return -1
+
+
+def _count_movy_procs(proc_root: str | Path = "/proc") -> int:
+    """Count active native movy fuzz processes from procfs (stdlib only, fail-soft 0)."""
+    root = Path(proc_root)
+    try:
+        entries = list(root.iterdir())
+    except OSError:
+        return 0
+    count = 0
+    for entry in entries:
+        if not entry.name.isdigit():
+            continue
+        try:
+            comm = (entry / "comm").read_text(encoding="utf-8").strip()
+            if comm != "movy":
+                continue
+            status = (entry / "status").read_text(encoding="utf-8")
+            if any(line.startswith("State:") and len(line.split()) > 1 and line.split()[1] in {"Z", "X"} for line in status.splitlines()):
+                continue
+            raw = (entry / "cmdline").read_bytes()
+            argv = [arg.decode("utf-8", errors="surrogateescape") for arg in raw.rstrip(b"\0").split(b"\0")]
+            if len(argv) >= 3 and Path(argv[0]).name == "movy" and argv[1:3] == ["sui", "fuzz"]:
+                count += 1
+        except OSError:
+            continue
+    return count
+
+
+def _check_domain_pack_loaded(data_root: Path | None = None) -> bool:
+    """Check whether data/knowledge/domain_live_pack.json exists and marks domain_pack_loaded=True."""
+    env_root = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if data_root is not None:
+        candidates = [data_root]
+    elif env_root:
+        candidates = [Path(env_root)]
+    else:
+        candidates = [REPO_ROOT, Path("/" + "/".join(("opt", "shadow", "current")))]
+    for root in candidates:
+        try:
+            pack_path = _resolve_contained_path(root, Path("data") / "knowledge" / "domain_live_pack.json")
+        except ValueError:
+            continue
+        if pack_path.is_file():
+            try:
+                data = json.loads(pack_path.read_text(encoding="utf-8"))
+                return bool(isinstance(data, dict) and data.get("domain_pack_loaded", False))
+            except (OSError, json.JSONDecodeError):
+                return False
+    return False
+
+
+def _read_duckpgq_counts(graph_engines: dict[str, Any]) -> tuple[int, int]:
+    """Fail-soft DuckPGQ node/edge count probe (returns (0, 0) when absent or unreadable)."""
+    duck_meta = graph_engines.get("duckdb_pgq") or {}
+    duck_path_str = duck_meta.get("path")
+    if not duck_meta.get("present") or not duck_path_str:
+        return 0, 0
+    duck_path = Path(str(duck_path_str))
+    if duck_path.suffix == ".sqlite3" and duck_path.is_file():
+        conn = None
+        try:
+            conn = _open_sqlite_ro(duck_path)
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            nodes = int(conn.execute("SELECT COUNT(*) FROM pgq_nodes").fetchone()[0] or 0) if "pgq_nodes" in tables else 0
+            edges = int(conn.execute("SELECT COUNT(*) FROM pgq_edges").fetchone()[0] or 0) if "pgq_edges" in tables else 0
+            return nodes, edges
+        except Exception:
+            return 0, 0
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+    return 0, 0
+
+
+def _count_strategy_pivot_events(ipc_dir: Path, memory_dir: Path) -> int:
+    """Count recorded strategy_pivot events across strategy_pivots.jsonl artifacts (read-only)."""
+    candidates = (
+        ipc_dir / "strategy_pivots.jsonl",
+        memory_dir / "strategy_pivots.jsonl",
+        REPO_ROOT / "artifacts" / "telemetry" / "strategy_pivots.jsonl",
+    )
+    seen: set[Path] = set()
+    total = 0
+    for cand in candidates:
+        try:
+            safe_p = _resolve_contained_path(cand.parent, cand.name)
+        except ValueError:
+            continue
+        if safe_p in seen or not safe_p.is_file():
+            continue
+        seen.add(safe_p)
+        try:
+            with safe_p.open("r", encoding="utf-8", errors="ignore") as f:
+                total += sum(1 for line in f if line.strip())
+        except OSError:
+            continue
+    return total
+
+
+def _read_framework_performance(memory_dir: Path) -> dict[str, Any]:
+    """Read-only summary of Movy target execution/abort/coverage performance & stagnant count."""
+    runs_dir_env = os.environ.get("SHADOW_MOVY_RUNS_DIR", "").strip()
+    if runs_dir_env:
+        runs_dir = Path(runs_dir_env)
+    else:
+        cand = memory_dir.parent / "movy_runs"
+        runs_dir = cand if cand.is_dir() else (REPO_ROOT / "data" / "movy_runs")
+
+    summary: dict[str, Any] = {
+        "targets_scanned": 0,
+        "stagnant_targets": 0,
+        "executions_total": 0,
+        "abort_seeds_total": 0,
+        "coverage_hits_total": 0,
+        "by_target": {},
+    }
+    if not runs_dir.is_dir():
+        return summary
+
+    try:
+        entries = sorted(p for p in runs_dir.iterdir() if p.is_dir())
+    except OSError:
+        return summary
+
+    for target_dir in entries[:32]:
+        try:
+            safe_target_dir = _resolve_contained_path(runs_dir, target_dir.name)
+        except ValueError:
+            continue
+        eval_file = None
+        for rel in (Path("output_latest") / "eval.json", Path("eval.json")):
+            try:
+                cand_eval = _resolve_contained_path(safe_target_dir, rel)
+            except ValueError:
+                continue
+            if cand_eval.is_file():
+                eval_file = cand_eval
+                break
+        if eval_file is None:
+            continue
+        try:
+            edata = json.loads(eval_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(edata, dict):
+            continue
+        execs = int(edata.get("executions_total") or 0)
+        aborts = int(edata.get("abort_seeds") or 0)
+        cov = int(edata.get("coverage_hits") or 0)
+        abort_rate = round(aborts / execs, 4) if execs > 0 else 0.0
+        stagnant = bool(execs >= 1000 and abort_rate > 0.95 and cov <= 5)
+        summary["targets_scanned"] += 1
+        summary["executions_total"] += execs
+        summary["abort_seeds_total"] += aborts
+        summary["coverage_hits_total"] += cov
+        if stagnant:
+            summary["stagnant_targets"] += 1
+        summary["by_target"][target_dir.name] = {
+            "executions": execs,
+            "abort_seeds": aborts,
+            "coverage_hits": cov,
+            "abort_rate": abort_rate,
+            "stagnant": stagnant,
+        }
+    return summary
+
+
 def _resolve_contained_ipc_file(candidate_path: Path, expected_name: str) -> Path | None:
     """Resolve an IPC artifact path and ensure it stays within its parent directory without traversal."""
     try:
@@ -674,6 +920,10 @@ def build_live_dataflow_snapshot(
         },
     ]
 
+    duckpgq_nodes, duckpgq_edges = _read_duckpgq_counts(graph_engines)
+    strategy_pivots_total = _count_strategy_pivot_events(eff_ipc, eff_memory)
+    framework_performance = _read_framework_performance(eff_memory)
+
     return {
         "schema_version": "shadow.dataflow.v1",
         "generated_at_utc": now_utc.isoformat(),
@@ -698,6 +948,21 @@ def build_live_dataflow_snapshot(
             "early_abort_threshold": 1e-4,
             "early_abort_min_cpu_sec": 15.0,
         },
+        "vm_resources": {
+            "load_1m": _read_proc_loadavg(),
+            "ram_avail_mb": _read_proc_meminfo_avail_mb(),
+            "swap_used_mb": _read_proc_meminfo_swap_used_mb(),
+            "shm_used_mb": _read_shm_used_mb(eff_ipc),
+            "active_framework_procs": _count_movy_procs(),
+        },
+        "knowledge_and_graphs": {
+            "domain_pack_loaded": _check_domain_pack_loaded(),
+            "kuzu_w_complete": bool(kuzu_summary.get("kuzu_index_complete") is True),
+            "duckpgq_nodes": duckpgq_nodes,
+            "duckpgq_edges": duckpgq_edges,
+        },
+        "strategy_pivots_total": strategy_pivots_total,
+        "framework_performance": framework_performance,
         "pipeline_stages": pipeline_stages,
     }
 

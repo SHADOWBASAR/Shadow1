@@ -1,0 +1,29 @@
+# Cursor / VS Code / Antigravity IDE Semantic Index Shield
+# Prevents context explosion & stale historical RAG poisoning while preserving all files on disk!
+artifacts/
+scripts/_archive_202611/
+cloud_platform/_archive_202611/
+data/cloud_results_backup/
+data/corpus/
+data/memory/*.db*
+data/memory/*.sqlite*
+data/memory/*.legacy_*
+data/knowledge/kuzu_store/
+data/knowledge/belobog_type_graph_v4.json
+data/knowledge/phase*_report.json
+docs/history/
+docs/reports/live-canary-*/
+docs/reports/*.json
+.venv/
+**/target/
+target_*/
+**/node_modules/
+external_frameworks/belobog/
+external_frameworks/deepbookv3/
+external_frameworks/sui-lending-protocol/
+packages/
+ARCHITWEKTURIDEEN/
+ArCHitektur DIAGrAMME/
+*.tar.gz
+*.zip
+pkg24_*

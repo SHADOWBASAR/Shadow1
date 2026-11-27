@@ -15,8 +15,11 @@
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use crate::framework_adapters::KnowledgeStoreClass;
+
+static NEO4J_L3_UNAVAILABLE_LOGGED: AtomicBool = AtomicBool::new(false);
 
 /// Canonical 6-tuple `MissionKey` for Sophia III negative-cache binding and upgrade invalidation (`V13`).
 /// Changing ANY of the 6 components produces a distinct cache key and forces re-evaluation while
@@ -681,12 +684,113 @@ impl StorageRouter {
         (py_bin, script_path)
     }
 
-    /// Executes a real Cypher query against the Neo4j HTTP Transactional Endpoint (`:7474/db/neo4j/tx/commit`).
+    /// Resolves an optional ArcadeDB HTTP endpoint (`SHADOW_ARCADEDB_URL` or local `:2480` when
+    /// `SHADOW_GRAPH_BACKEND=arcadedb` or Neo4j `:7474` is absent on Azure VM).
+    pub fn resolve_arcadedb_http_url(&self) -> Option<String> {
+        if let Ok(url) = std::env::var("SHADOW_ARCADEDB_URL") {
+            let trimmed = url.trim().trim_end_matches('/').to_string();
+            if !trimmed.is_empty() {
+                return Some(trimmed);
+            }
+        }
+        let backend_is_arcade = std::env::var("SHADOW_GRAPH_BACKEND")
+            .ok()
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("arcadedb"));
+        if backend_is_arcade {
+            return Some("http://127.0.0.1:2480".to_string());
+        }
+        None
+    }
+
+    /// Probes whether an ArcadeDB HTTP server (`SHADOW_ARCADEDB_URL` or local `:2480`) is reachable.
+    pub async fn has_live_arcadedb(&self) -> bool {
+        let candidate = self
+            .resolve_arcadedb_http_url()
+            .unwrap_or_else(|| "http://127.0.0.1:2480".to_string());
+        Self::probe_tcp_endpoint_async(&candidate, 100).await
+    }
+
+    /// Executes an OpenCypher statement against ArcadeDB HTTP (`/api/v1/command/<db>`) and
+    /// adapts the JSON response into the Neo4j transactional response shape (`results[0].data[].row`).
+    async fn query_arcadedb_opencypher(
+        &self,
+        arcade_url: &str,
+        statement: &str,
+        parameters: serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
+        let db_name = std::env::var("SHADOW_ARCADEDB_DB")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| "shadow_graph".to_string());
+        let user = std::env::var("SHADOW_ARCADEDB_USER")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| "root".to_string());
+        let pass = std::env::var("SHADOW_ARCADEDB_PASSWORD")
+            .ok()
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| self.config.neo4j_password.clone());
+        let endpoint = format!("{}/api/v1/command/{}", arcade_url.trim_end_matches('/'), db_name);
+        let payload = serde_json::json!({
+            "language": "opencypher",
+            "command": statement,
+            "params": parameters,
+        });
+        let http_client = reqwest::Client::new();
+        let resp = http_client
+            .post(&endpoint)
+            .basic_auth(user, Some(pass))
+            .header("Content-Type", "application/json")
+            .header("Accept", "application/json")
+            .json(&payload)
+            .timeout(std::time::Duration::from_secs(5))
+            .send()
+            .await
+            .map_err(|e| format!("ArcadeDB HTTP request failed: {}", e))?;
+        if !resp.status().is_success() {
+            return Err(format!("ArcadeDB HTTP status {}", resp.status()));
+        }
+        let body: serde_json::Value = resp
+            .json()
+            .await
+            .map_err(|e| format!("Invalid ArcadeDB JSON response: {}", e))?;
+        let mut data_rows = Vec::new();
+        if let Some(arr) = body.get("result").and_then(|v| v.as_array()) {
+            for item in arr {
+                if let Some(obj) = item.as_object() {
+                    let row: Vec<serde_json::Value> = obj.values().cloned().collect();
+                    data_rows.push(serde_json::json!({ "row": row }));
+                }
+            }
+        }
+        Ok(serde_json::json!({
+            "results": [{ "data": data_rows }],
+            "errors": []
+        }))
+    }
+
+    /// Executes a real Cypher query against the Neo4j HTTP Transactional Endpoint (`:7474/db/neo4j/tx/commit`),
+    /// routing automatically to ArcadeDB OpenCypher (`:2480`) when configured or when Neo4j is absent on Azure.
     pub async fn query_neo4j_cypher(
         &self,
         statement: &str,
         parameters: serde_json::Value,
     ) -> Result<serde_json::Value, String> {
+        let explicit_arcade = self.resolve_arcadedb_http_url();
+        let neo4j_reachable = Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await;
+        if let Some(arcade_url) = explicit_arcade {
+            if !neo4j_reachable || std::env::var("SHADOW_GRAPH_BACKEND").ok().is_some_and(|v| v.trim().eq_ignore_ascii_case("arcadedb")) {
+                return self.query_arcadedb_opencypher(&arcade_url, statement, parameters).await;
+            }
+        } else if !neo4j_reachable && Self::probe_tcp_endpoint_async("http://127.0.0.1:2480", 100).await {
+            return self.query_arcadedb_opencypher("http://127.0.0.1:2480", statement, parameters).await;
+        }
+        if !neo4j_reachable {
+            return Err(format!("Neo4j TCP endpoint unreachable: {}", self.config.neo4j_http_url));
+        }
+
         let payload = serde_json::json!({
             "statements": [
                 {
@@ -1913,13 +2017,11 @@ print(json.dumps({"ep": ep_count, "ev": ev_count, "errors": errors}))
             }
         }
 
+        let l3_reachable = Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await
+            || self.has_live_arcadedb().await;
         let allow_neo4j = !self.config.isolated_mode
             && self.config.active_mode != DataPlaneMode::LocalKuzuOffline
-            && (self.config.active_mode != DataPlaneMode::KuzuEmbedded
-                || Self::probe_tcp_endpoint_async(
-                    &self.config.neo4j_http_url,
-                    100,
-                ).await);
+            && l3_reachable;
 
         let neo4j_ok = if allow_neo4j {
             let (cypher, params) = Self::build_daemon_neo4j_cypher_and_params(
@@ -1939,14 +2041,25 @@ print(json.dumps({"ep": ep_count, "ev": ev_count, "errors": errors}))
             match self.query_neo4j_cypher(&cypher, params).await {
                 Ok(_) => true,
                 Err(err) => {
-                    eprintln!(
-                        "[NEO4J-L3] Failed to update episode metrics at {}: {}",
-                        self.config.neo4j_http_url, err
-                    );
+                    if !NEO4J_L3_UNAVAILABLE_LOGGED.swap(true, Ordering::Relaxed) {
+                        eprintln!(
+                            "[NEO4J-L3] Failed to update episode metrics at {} (suppressing repeats): {}",
+                            self.config.neo4j_http_url, err
+                        );
+                    }
                     false
                 }
             }
         } else {
+            if !self.config.isolated_mode
+                && self.config.active_mode != DataPlaneMode::LocalKuzuOffline
+                && !NEO4J_L3_UNAVAILABLE_LOGGED.swap(true, Ordering::Relaxed)
+            {
+                eprintln!(
+                    "[NEO4J-L3] Graph L3 endpoint unreachable ({} and ArcadeDB :2480) — fail-soft active (suppressing repeats)",
+                    self.config.neo4j_http_url
+                );
+            }
             false
         };
 
@@ -3207,10 +3320,11 @@ print(json.dumps({"errors": errors}))
         &self,
     ) -> std::collections::HashMap<String, (u64, f64)> {
         let mut out = std::collections::HashMap::new();
+        let l3_reachable = Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await
+            || self.has_live_arcadedb().await;
         let allow_neo4j = !self.config.isolated_mode
             && self.config.active_mode != DataPlaneMode::LocalKuzuOffline
-            && (self.config.active_mode != DataPlaneMode::KuzuEmbedded
-                || Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await);
+            && l3_reachable;
         if !allow_neo4j {
             return out;
         }
@@ -3244,10 +3358,12 @@ print(json.dumps({"errors": errors}))
                 }
             }
             Err(err) => {
-                eprintln!(
-                    "[NEO4J-L3] Failed to hydrate Neo4j visit counts from {}: {}",
-                    self.config.neo4j_http_url, err
-                );
+                if !NEO4J_L3_UNAVAILABLE_LOGGED.swap(true, Ordering::Relaxed) {
+                    eprintln!(
+                        "[NEO4J-L3] Failed to hydrate Neo4j visit counts from {} (suppressing repeats): {}",
+                        self.config.neo4j_http_url, err
+                    );
+                }
             }
         }
         out
@@ -3260,10 +3376,17 @@ print(json.dumps({"errors": errors}))
         &self,
     ) -> Vec<crate::dual_graph::AutoComboCandidate> {
         let mut out = Vec::new();
-        if matches!(
-            self.config.active_mode,
-            DataPlaneMode::KuzuEmbedded | DataPlaneMode::LocalKuzuOffline
-        ) {
+        if self.config.isolated_mode
+            || matches!(
+                self.config.active_mode,
+                DataPlaneMode::KuzuEmbedded | DataPlaneMode::LocalKuzuOffline
+            )
+        {
+            return out;
+        }
+        if !Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await
+            && !self.has_live_arcadedb().await
+        {
             return out;
         }
         let cypher = crate::dual_graph::DualGraphState::generate_self_sorting_cypher_feedback_query();

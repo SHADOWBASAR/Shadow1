@@ -24,19 +24,19 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "22374f9"
+      "head": "bcbebbda"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
       "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
       "branch": "detached",
-      "head": "6c1a93d"
+      "head": "670edf13"
     },
     "main_worktree": {
       "role": "PROTECTED_REFERENCE",
       "path": "C:/Users/User/Desktop/Shadow1-main",
       "branch": "main",
-      "head": "0ab16ba"
+      "head": "0ab16baa"
     }
   },
   "cloud_and_hardware_topology": {

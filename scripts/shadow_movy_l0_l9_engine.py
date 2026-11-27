@@ -21,6 +21,7 @@ import glob
 import hashlib
 import shutil
 import sqlite3
+import pathlib
 import argparse
 import subprocess
 from dataclasses import dataclass, field, asdict
@@ -2056,6 +2057,110 @@ _W_QUERY_TO_RELATION: Dict[str, str] = {
 }
 
 
+class StrategyPivotGuard:
+    """
+    Erkennt stagnierende Movy-Targets und rotiert deterministisch die Strategie.
+    Triggert wenn: executions >= PIVOT_MIN_EXECS AND abort_rate > PIVOT_ABORT_THRESH AND coverage_hits <= PIVOT_MAX_HITS
+    """
+
+    PIVOT_MIN_EXECS = 1000
+    PIVOT_ABORT_THRESH = 0.95
+    PIVOT_MAX_HITS = 5
+    PIVOT_STRATEGIES = [
+        {"flags": ["--include-functions", "swap,borrow,flash"], "label": "fn-filter-swap-borrow"},
+        {"flags": ["--exclude-functions", "admin,upgrade,migrate"], "label": "fn-filter-no-admin"},
+        {"flags": ["--trace-movy-init"], "label": "trace-init"},
+        {"flags": ["--seed-inject-z3"], "label": "z3-seed-inject"},
+    ]
+
+    def should_pivot(self, executions: int, abort_rate: float, coverage_hits: int) -> bool:
+        """Return True when a Movy target exhibits high abort rate and stagnant coverage."""
+        return (
+            int(executions) >= self.PIVOT_MIN_EXECS
+            and float(abort_rate) > self.PIVOT_ABORT_THRESH
+            and int(coverage_hits) <= self.PIVOT_MAX_HITS
+        )
+
+    def get_next_strategy(self, pivot_count: int) -> Dict[str, Any]:
+        """Deterministically select the next Movy CLI flag rotation for pivot_count."""
+        entry = self.PIVOT_STRATEGIES[int(pivot_count) % len(self.PIVOT_STRATEGIES)]
+        return {"flags": list(entry["flags"]), "label": str(entry["label"])}
+
+    @staticmethod
+    def _resolve_contained_ipc_path(ipc_root: str, filename: str) -> pathlib.Path:
+        """Resolve filename inside ipc_root while blocking path traversal (S8707)."""
+        if not filename or os.path.basename(filename) != filename or ".." in filename:
+            raise ValueError(f"Path traversal blocked: {filename}")
+        ipc = pathlib.Path(ipc_root).resolve()
+        pivot_file = (ipc / filename).resolve()
+        try:
+            pivot_file.relative_to(ipc)
+        except ValueError as exc:
+            raise ValueError(f"Path traversal blocked: {pivot_file}") from exc
+        return pivot_file
+
+    def emit_pivot_event(
+        self,
+        target: str,
+        old_strategy: str,
+        new_strategy: str,
+        ipc_root: str,
+        *,
+        executions: int = 0,
+        abort_rate: float = 0.0,
+        coverage_hits: int = 0,
+        strategy_flags: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """Schreibt strategy_pivot Event in IPC-Datei (kein path-traversal, S8707-safe)."""
+        pivot_file = self._resolve_contained_ipc_path(ipc_root, "strategy_pivots.jsonl")
+        pivot_file.parent.mkdir(parents=True, exist_ok=True)
+        event = {
+            "ts": time.time(),
+            "target": str(target),
+            "old_strategy": str(old_strategy),
+            "new_strategy": str(new_strategy),
+            "flags": list(strategy_flags or []),
+            "executions": int(executions),
+            "abort_rate": round(float(abort_rate), 6),
+            "coverage_hits": int(coverage_hits),
+            "type": "strategy_pivot",
+        }
+        with open(pivot_file, "a", encoding="utf-8") as f:
+            f.write(json.dumps(event) + "\n")
+        return event
+
+
+class RamGuard:
+    """Prüft /proc/meminfo MemAvailable vor Worker-Spawn. Linux-only (kein Windows /proc)."""
+
+    DEFAULT_MIN_AVAIL_MB = 8192
+    DEFAULT_MAX_WORKERS = 6
+
+    def available_ram_mb(self, meminfo_path: str = "/proc/meminfo") -> int:
+        """Liest /proc/meminfo MemAvailable (stdlib only, kein subprocess)."""
+        try:
+            with open(meminfo_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("MemAvailable:"):
+                        return int(line.split()[1]) // 1024
+        except (OSError, ValueError, IndexError):
+            pass
+        return 99999  # Windows/kein /proc → kein Block
+
+    def can_spawn_worker(
+        self, current_workers: int, meminfo_path: str = "/proc/meminfo"
+    ) -> Tuple[bool, str]:
+        """Return (allowed, reason) enforcing worker cap and MemAvailable >= min_avail_mb."""
+        max_workers = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", self.DEFAULT_MAX_WORKERS))
+        min_avail = int(os.environ.get("SHADOW_MIN_RAM_MB", self.DEFAULT_MIN_AVAIL_MB))
+        avail = self.available_ram_mb(meminfo_path=meminfo_path)
+        if int(current_workers) >= max_workers:
+            return False, f"worker_cap ({current_workers}/{max_workers})"
+        if avail < min_avail:
+            return False, f"ram_pressure ({avail}MB available < {min_avail}MB required)"
+        return True, "ok"
+
+
 class MovyOfflineEngine:
     """Master Orchestrator for Movy Offline Engine (L0-L9) with hash-gated staging swap & lock-free JSON IPC."""
 
@@ -2119,6 +2224,8 @@ class MovyOfflineEngine:
         self.packages: List[MovePackageInfo] = []
         self.kuzu_graph = KuzuL2Graph(db_path=self.kuzu_db_path)
         self.breaker = GateDCircuitBreakerMonitor()
+        self.strategy_pivot_guard = StrategyPivotGuard()
+        self.ram_guard = RamGuard()
         self.movy_bin = "/usr/local/bin/movy" if os.path.exists("/usr/local/bin/movy") else "movy"
         self.cycle = 0
 
@@ -2917,11 +3024,13 @@ class MovyOfflineEngine:
     )
 
     def _read_target_eval_metrics(self, target_name: str) -> Dict[str, Any]:
-        """Read `eval.json` (`execs`, `crashes`) for a target under `self.movy_runs_dir` (`PKG-20B`)."""
+        """Read `eval.json` (`execs`, `crashes`, `abort_seeds`, `coverage_hits`, `abort_rate`) for a target under `self.movy_runs_dir` (`PKG-20B`)."""
         out_dir = os.path.join(self.movy_runs_dir, target_name, "output_latest")
         eval_path = os.path.join(out_dir, "eval.json")
         execs = 0
         crashes = 0
+        abort_seeds = 0
+        coverage_hits = 0
         eval_found = False
         if os.path.isfile(eval_path):
             try:
@@ -2931,6 +3040,8 @@ class MovyOfflineEngine:
                     eval_found = True
                     raw_execs = ed.get("execs") if ed.get("execs") is not None else ed.get("executions_total")
                     execs = int(raw_execs or 0)
+                    abort_seeds = int(ed.get("abort_seeds") or 0)
+                    coverage_hits = int(ed.get("coverage_hits") or 0)
                     if ed.get("crashes") is not None:
                         crashes = int(ed.get("crashes") or 0)
                     else:
@@ -2942,12 +3053,114 @@ class MovyOfflineEngine:
                             )
             except Exception:
                 pass
+        abort_rate = min(1.0, max(0.0, abort_seeds / float(execs))) if execs > 0 else 0.0
         return {
             "eval_found": eval_found,
             "eval_path": eval_path,
             "execs": execs,
             "crashes": crashes,
+            "abort_seeds": abort_seeds,
+            "coverage_hits": coverage_hits,
+            "abort_rate": round(abort_rate, 6),
         }
+
+    def evaluate_and_apply_strategy_pivot(
+        self,
+        target_name: str,
+        eval_metrics: Optional[Dict[str, Any]] = None,
+        prev_ctrl: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """Evaluate stagnation on a target and emit a deterministic strategy pivot when triggered."""
+        metrics = eval_metrics if eval_metrics is not None else self._read_target_eval_metrics(target_name)
+        ctrl = prev_ctrl if prev_ctrl is not None else self._read_existing_movy_control(target_name)
+        executions = int(metrics.get("execs") or 0)
+        abort_rate = float(metrics.get("abort_rate") or 0.0)
+        coverage_hits = int(metrics.get("coverage_hits") or 0)
+        prev_count = int(ctrl.get("strategy_pivot_count") or 0)
+        old_strategy = str(ctrl.get("active_strategy_label") or "default")
+        old_flags = list(ctrl.get("active_strategy_flags") or [])
+
+        if not self.strategy_pivot_guard.should_pivot(executions, abort_rate, coverage_hits):
+            return {
+                "pivoted": False,
+                "strategy_pivot_count": prev_count,
+                "active_strategy_label": old_strategy,
+                "active_strategy_flags": old_flags,
+                "abort_rate": round(abort_rate, 6),
+            }
+
+        next_strat = self.strategy_pivot_guard.get_next_strategy(prev_count)
+        new_label = str(next_strat["label"])
+        new_flags = list(next_strat["flags"])
+        event = self.strategy_pivot_guard.emit_pivot_event(
+            target_name,
+            old_strategy,
+            new_label,
+            self.shm_dir,
+            executions=executions,
+            abort_rate=abort_rate,
+            coverage_hits=coverage_hits,
+            strategy_flags=new_flags,
+        )
+        self._record_strategy_pivot_in_ipc_bus(event)
+        return {
+            "pivoted": True,
+            "strategy_pivot_count": prev_count + 1,
+            "active_strategy_label": new_label,
+            "active_strategy_flags": new_flags,
+            "old_strategy": old_strategy,
+            "abort_rate": round(abort_rate, 6),
+            "event": event,
+        }
+
+    def _record_strategy_pivot_in_ipc_bus(self, event: Dict[str, Any]) -> None:
+        """Persist a strategy_pivot telemetry row additively in shadow_ipc_bus.sqlite3."""
+        bus_path = pathlib.Path(self.ipc_bus_db_path)
+        if not bus_path.parent.exists():
+            return
+        try:
+            with sqlite3.connect(str(bus_path), timeout=3.0, check_same_thread=False) as conn:
+                conn.execute("PRAGMA busy_timeout = 3000;")
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS ipc_strategy_pivots (
+                        pivot_id TEXT PRIMARY KEY,
+                        target TEXT NOT NULL,
+                        old_strategy TEXT NOT NULL,
+                        new_strategy TEXT NOT NULL,
+                        flags_json TEXT NOT NULL,
+                        executions INTEGER NOT NULL,
+                        abort_rate REAL NOT NULL,
+                        coverage_hits INTEGER NOT NULL,
+                        created_at REAL NOT NULL
+                    );
+                    """
+                )
+                pivot_id = hashlib.sha256(
+                    f"{event.get('target')}|{event.get('new_strategy')}|{event.get('ts')}".encode("utf-8")
+                ).hexdigest()[:24]
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO ipc_strategy_pivots (
+                        pivot_id, target, old_strategy, new_strategy, flags_json,
+                        executions, abort_rate, coverage_hits, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        pivot_id,
+                        str(event.get("target") or ""),
+                        str(event.get("old_strategy") or "default"),
+                        str(event.get("new_strategy") or ""),
+                        json.dumps(event.get("flags") or []),
+                        int(event.get("executions") or 0),
+                        float(event.get("abort_rate") or 0.0),
+                        int(event.get("coverage_hits") or 0),
+                        float(event.get("ts") or time.time()),
+                    ),
+                )
+                conn.commit()
+        except sqlite3.Error:
+            pass
 
     def _read_existing_movy_control(self, target_name: str) -> Dict[str, Any]:
         ctrl_path = os.path.join(self.shm_dir, f"movy_control_{target_name}.json")
@@ -3075,6 +3288,11 @@ class MovyOfflineEngine:
             eval_metrics = self._read_target_eval_metrics(t_name)
             eval_execs = int(eval_metrics.get("execs") or 0)
             eval_crashes = int(eval_metrics.get("crashes") or 0)
+            pivot_info = self.evaluate_and_apply_strategy_pivot(
+                t_name,
+                eval_metrics=eval_metrics,
+                prev_ctrl=prev_ctrl,
+            )
             if eval_execs >= 10000 and eval_crashes == 0:
                 oracle_mutation_gen = prev_gen + 1
             else:
@@ -3228,6 +3446,10 @@ class MovyOfflineEngine:
                 "oracle_mutation_generation": oracle_mutation_gen,
                 "oracle_invariant_family": oracle_family,
                 "oracle_eval_metrics": eval_metrics,
+                "strategy_pivoted": bool(pivot_info.get("pivoted", False)),
+                "strategy_pivot_count": int(pivot_info.get("strategy_pivot_count") or 0),
+                "active_strategy_label": str(pivot_info.get("active_strategy_label") or "default"),
+                "active_strategy_flags": list(pivot_info.get("active_strategy_flags") or []),
                 "cognee_strategy_penalty": cognee_penalty,
                 "asi_arch_fitness": bundle.get("asi_arch_fitness") or {},
                 "four_maps_snapshot_sha256": bundle.get("four_maps_snapshot_sha256"),
@@ -5015,14 +5237,19 @@ class MovyOfflineEngine:
                 graph=gate_graph,
             )
 
-        # L4-L7: Dynamic Movy Campaigns over discovered production packages (capped, skipped on unchanged hash)
+        # L4-L7: Dynamic Movy Campaigns over discovered production packages (capped by RamGuard, skipped on unchanged hash)
         movy_campaigns: Dict[str, Any] = {}
         if self.run_movy_campaigns:
+            os.environ.setdefault("SHADOW_MAX_MOVY_WORKERS", str(RamGuard.DEFAULT_MAX_WORKERS))
             campaign_pkgs = [
                 pkg for pkg in self.packages
                 if os.path.isdir(pkg.root_path) and os.path.isfile(os.path.join(pkg.root_path, "Move.toml"))
             ][: self.max_campaign_targets]
-            for pkg in campaign_pkgs:
+            for idx, pkg in enumerate(campaign_pkgs):
+                allowed, guard_reason = self.ram_guard.can_spawn_worker(idx)
+                if not allowed:
+                    movy_campaigns[pkg.name] = {"status": "THROTTLED_RAM_GUARD", "reason": guard_reason}
+                    break
                 init_res = self.run_movy_test_only_init(pkg.root_path)
                 sa_res = self.run_movy_static_analysis(pkg.root_path)
                 movy_campaigns[pkg.name] = {

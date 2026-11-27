@@ -1,6 +1,6 @@
 {
   "schema_version": "2026-11-24",
-  "generated_at": "2026-11-27T21:38:37.930203+00:00",
+  "generated_at": "2026-11-27T22:24:12.473803+00:00",
   "heavy_threshold_kb": 300.0,
   "total_members": 88,
   "heavy_compacted_archive_count": 54,
@@ -14,8 +14,8 @@
       "conversation_id": "a30795c5-0b4c-45d4-815e-fbcc89f43e8b",
       "model": "gemini-4-carbon-medium",
       "killed": false,
-      "transcript_bytes": 12244967,
-      "transcript_kb": 11958.0,
+      "transcript_bytes": 12546691,
+      "transcript_kb": 12252.6,
       "quota_policy": "ACTIVE_COORDINATOR_USE_O1_CAPSULE_AFTER_COMPACT",
       "last_board_seq": 503,
       "last_board_time": "2026-11-27 22:13:21",

@@ -1523,9 +1523,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 last_mission_idx = Some(mission_idx);
                 *node_visit_counts.entry(mission_idx).or_insert(0) += 1;
                 let active_seed = &dynamic_missions[mission_idx];
-                let matched_snapshot = leontief_priors
-                    .iter()
-                    .find(|p| p.move_package_digest.eq_ignore_ascii_case(&active_seed.package_digest))
+                let matched_snapshot =
+                    shadow_rust_controller::mission_filter::match_leontief_prior_for_seed(
+                        &leontief_priors,
+                        &active_seed.package_digest,
+                        &active_seed.target_protocol,
+                    )
                     .map(shadow_rust_controller::mission_filter::to_leontief_prior_snapshot)
                     .filter(|s| s.passes_five_guards());
                 let mission_priority_boost =
@@ -3415,7 +3418,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 let _ = tokio::fs::create_dir_all(&effective_ipc_dir).await;
                                 effective_ipc_dir.join("movy_analysis.sqlite3")
                             } else {
-                                std::path::PathBuf::from("/mnt/disks/shadow-data/Shadow1/data/movy_analysis.sqlite3")
+                                let base_db = storage_router.config.base_data_dir.join("movy_analysis.sqlite3");
+                                if let Some(parent) = base_db.parent() {
+                                    let _ = tokio::fs::create_dir_all(parent).await;
+                                }
+                                base_db
                             };
                             let db_url = format!("sqlite://{}?mode=rwc", db_path.display());
                             match VmExecutionBridge::run_movy_analysis_export_repo_info(pkg_path, &db_url).await {

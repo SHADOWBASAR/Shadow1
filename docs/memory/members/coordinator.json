@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-carbon-medium",
   "killed": false,
-  "transcript_kb": 11958.0,
+  "transcript_kb": 12252.6,
   "quota_policy": "ACTIVE_COORDINATOR_USE_O1_CAPSULE_AFTER_COMPACT",
   "post_compact_reload_order": [
     "docs/memory/members/coordinator.json",

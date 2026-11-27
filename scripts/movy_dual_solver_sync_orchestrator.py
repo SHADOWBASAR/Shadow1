@@ -29,6 +29,7 @@ import posixpath
 import subprocess
 import threading
 import tempfile
+import uuid
 import math
 from typing import Any
 import concurrent.futures
@@ -400,6 +401,8 @@ PARALLAX_RPC_EPOCH_1302 = PARALLAX_RPC
 MOVY_BUILD_ROOT = "/dev/shm/movy_builds" if os.path.exists("/dev/shm") else "/tmp/movy_builds"
 MAX_RAM_USAGE_PCT = 75.0
 MAX_SHM_USAGE_PCT = 70.0
+DEFAULT_SAFE_MOVY_WORKERS = 6
+DEFAULT_MIN_AVAIL_RAM_MB = int(os.environ.get("SHADOW_MIN_RAM_MB", "8192"))
 MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", "12"))
 WORKER_MAX_RSS_GB = float(os.environ.get("SHADOW_WORKER_MAX_RSS_GB", "14.0"))
 WORKER_HARD_MAX_RSS_GB = float(os.environ.get("SHADOW_WORKER_HARD_MAX_RSS_GB", "20.0"))
@@ -772,16 +775,28 @@ TARGET_COMMANDS = {
 }
 
 
-def check_system_resource_budget(max_ram_pct: float = MAX_RAM_USAGE_PCT, max_shm_pct: float = MAX_SHM_USAGE_PCT) -> dict:
-    """Measure host CPU, RAM%, and /dev/shm% so worker scaling never causes OOM."""
+def check_system_resource_budget(
+    max_ram_pct: float = MAX_RAM_USAGE_PCT,
+    max_shm_pct: float = MAX_SHM_USAGE_PCT,
+    min_avail_mb: int | None = None,
+    meminfo_path: str = "/proc/meminfo",
+) -> dict:
+    """Measure host CPU, RAM%, available MB, and /dev/shm% so worker scaling never causes OOM."""
     vcpus = os.cpu_count() or 1
     ram_used_pct = 0.0
     ram_avail_gb = 0.0
+    ram_avail_mb = 99999
+    meminfo_read = False
     shm_used_pct = 0.0
+    eff_min_avail_mb = (
+        int(os.environ.get("SHADOW_MIN_RAM_MB", DEFAULT_MIN_AVAIL_RAM_MB))
+        if min_avail_mb is None
+        else int(min_avail_mb)
+    )
     try:
         meminfo = {}
-        if os.path.exists("/proc/meminfo"):
-            with open("/proc/meminfo", "r", encoding="utf-8") as mf:
+        if os.path.exists(meminfo_path):
+            with open(meminfo_path, "r", encoding="utf-8") as mf:
                 for line in mf:
                     parts = line.split(":")
                     if len(parts) == 2:
@@ -791,8 +806,10 @@ def check_system_resource_budget(max_ram_pct: float = MAX_RAM_USAGE_PCT, max_shm
         total_kb = float(meminfo.get("MemTotal", 0))
         avail_kb = float(meminfo.get("MemAvailable", meminfo.get("MemFree", 0)))
         if total_kb > 0:
+            meminfo_read = True
             ram_used_pct = round(((total_kb - avail_kb) / total_kb) * 100.0, 2)
             ram_avail_gb = round(avail_kb / (1024.0 * 1024.0), 2)
+            ram_avail_mb = int(avail_kb // 1024)
     except Exception:
         pass
     try:
@@ -802,16 +819,39 @@ def check_system_resource_budget(max_ram_pct: float = MAX_RAM_USAGE_PCT, max_shm
                 shm_used_pct = round(((st.f_blocks - st.f_bavail) / st.f_blocks) * 100.0, 2)
     except Exception:
         pass
-    within_budget = (ram_used_pct < max_ram_pct) and (shm_used_pct < max_shm_pct)
+    ram_avail_ok = (ram_avail_mb >= eff_min_avail_mb) if meminfo_read else True
+    within_budget = (ram_used_pct < max_ram_pct) and (shm_used_pct < max_shm_pct) and ram_avail_ok
     return {
         "vcpus": vcpus,
         "ram_used_pct": ram_used_pct,
         "ram_avail_gb": ram_avail_gb,
+        "ram_avail_mb": ram_avail_mb,
+        "min_avail_mb": eff_min_avail_mb,
         "shm_used_pct": shm_used_pct,
         "max_ram_pct": max_ram_pct,
         "max_shm_pct": max_shm_pct,
         "within_budget": within_budget,
     }
+
+
+def can_spawn_movy_worker(current_workers: int, meminfo_path: str = "/proc/meminfo") -> tuple[bool, str]:
+    """Enforce RamGuard (SHADOW_MAX_MOVY_WORKERS default=6 and MemAvailable >= 8192 MB)."""
+    max_workers = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", DEFAULT_SAFE_MOVY_WORKERS))
+    min_avail = int(os.environ.get("SHADOW_MIN_RAM_MB", DEFAULT_MIN_AVAIL_RAM_MB))
+    avail_mb = 99999
+    try:
+        with open(meminfo_path, "r", encoding="utf-8") as mf:
+            for line in mf:
+                if line.startswith("MemAvailable:"):
+                    avail_mb = int(line.split()[1]) // 1024
+                    break
+    except (OSError, ValueError, IndexError):
+        avail_mb = 99999
+    if int(current_workers) >= max_workers:
+        return False, f"worker_cap ({current_workers}/{max_workers})"
+    if avail_mb < min_avail:
+        return False, f"ram_pressure ({avail_mb}MB available < {min_avail}MB required)"
+    return True, "ok"
 
 
 def log(msg: str):
@@ -1213,6 +1253,37 @@ def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = No
         if real_vaa:
             extra_flags.extend(["--pyth-vaa-prefix", real_vaa])
 
+    # Apply rotated StrategyPivotGuard flags from movy_control_<target>.json if present (S8707-contained)
+    _ALLOWED_PIVOT_VALUE_FLAGS = frozenset({"--include-functions", "--exclude-functions"})
+    _ALLOWED_PIVOT_BOOL_FLAGS = frozenset({"--trace-movy-init", "--seed-inject-z3"})
+    try:
+        ipc_root = Path(eff_ipc).resolve()
+        safe_target = re.sub(r"[^a-zA-Z0-9_.-]", "_", str(target or ""))
+        ctrl_path = (ipc_root / f"movy_control_{safe_target}.json").resolve()
+        ctrl_path.relative_to(ipc_root)
+        if ctrl_path.is_file():
+            ctrl_data = json.loads(ctrl_path.read_text(encoding="utf-8"))
+            raw_flags = ctrl_data.get("active_strategy_flags") if isinstance(ctrl_data, dict) else None
+            if isinstance(raw_flags, list):
+                idx = 0
+                while idx < len(raw_flags):
+                    flag = str(raw_flags[idx])
+                    if flag in _ALLOWED_PIVOT_BOOL_FLAGS and flag not in cmd_argv and flag not in extra_flags:
+                        extra_flags.append(flag)
+                    elif (
+                        flag in _ALLOWED_PIVOT_VALUE_FLAGS
+                        and idx + 1 < len(raw_flags)
+                        and flag not in cmd_argv
+                        and flag not in extra_flags
+                    ):
+                        val = str(raw_flags[idx + 1])
+                        if re.fullmatch(r"[a-zA-Z0-9_,.:-]+", val):
+                            extra_flags.extend([flag, val])
+                        idx += 1
+                    idx += 1
+    except Exception:
+        pass
+
     if not extra_flags:
         return cmd_argv
     if "-o" in cmd_argv:
@@ -1407,6 +1478,7 @@ def check_and_monitor_processes() -> dict:
             child_env = dict(os.environ)
             child_env["RUST_LOG"] = WORKER_RUST_LOG
             child_env["SHADOW_WORKER_TARGET"] = target
+            child_env.setdefault("SHADOW_MAX_MOVY_WORKERS", str(DEFAULT_SAFE_MOVY_WORKERS))
             child_env.setdefault("SHADOW_MOVY_GRAPHQL_MAX_PAGES", "25")
             child_env.setdefault("SHADOW_MOVY_HISTORY_MAX_PAGES", "25")
             with open(log_path, "a", encoding="utf-8") as out_log:
@@ -4756,6 +4828,297 @@ def inject_smt_witnesses_into_ipc_and_queues():
     return injected_count
 
 
+class CrashTriageQueue:
+    """
+    Dedupliziert Movy-Crash-Artefakte und enqueut Top-Kandidaten in die
+    Multi-Framework-Verifikations-Pipeline (Z3/cvc5 + sui-prover + PARALLAX :9005 Replay).
+
+    STRENGE EVIDENZ-REGELN:
+    - E1: Einzelner Movy-Crash -> nur Kandidat, KEINE Promotion!
+    - E2: >=2 unabhaengige Solver-Familien bestaetigen (Z3 UND cvc5, ODER Z3 UND Boogie)
+          + Patched-Negative-Control -> e2_verified_total += 1
+    - E3: Ungepatchter Mainnet-Checkpoint :9005-Replay MIT >$100-Schaden-Nachweis
+          + Patched-Control + @verifier-Meldung -> e3_replayed_total += 1
+    """
+
+    COGNEE_COLUMNS = (
+        "event_id",
+        "exec_id",
+        "tool_name",
+        "solver_family",
+        "property_id",
+        "pattern_code",
+        "execution_status",
+        "property_status",
+        "is_false_positive",
+        "harness_fix",
+        "created_at",
+    )
+
+    @staticmethod
+    def _resolve_contained_ipc_file(ipc_root: str, filename: str) -> Path:
+        if not filename or os.path.basename(filename) != filename or ".." in filename:
+            raise ValueError(f"Path traversal blocked: {filename}")
+        root = Path(ipc_root).resolve()
+        candidate = (root / filename).resolve()
+        try:
+            candidate.relative_to(root)
+        except ValueError as exc:
+            raise ValueError(f"Path traversal blocked: {candidate}") from exc
+        return candidate
+
+    def deduplicate_crashes(self, crash_dirs: list[str]) -> list[dict]:
+        """Dedup by: abort_location + oracle_tag + bcs_hash (first 64 bytes of crash file)."""
+        seen: set[str] = set()
+        unique: list[dict] = []
+        for d in crash_dirs:
+            p = Path(d)
+            if not p.is_dir():
+                continue
+            candidates = sorted(
+                list(p.glob("*.crash")) + list(p.glob("*.json")),
+                key=lambda item: item.name,
+            )
+            for crash_file in candidates:
+                if crash_file.name.startswith(".") or crash_file.name.endswith(".tmp"):
+                    continue
+                try:
+                    data = crash_file.read_bytes()[:64]
+                except OSError:
+                    continue
+                abort_location = ""
+                oracle_tag = ""
+                key_material = data
+                if crash_file.suffix.lower() == ".json":
+                    try:
+                        parsed = json.loads(crash_file.read_text(encoding="utf-8", errors="ignore"))
+                        if isinstance(parsed, dict) and ("sequence" in parsed or "outcome" in parsed):
+                            outcome = parsed.get("outcome") or {}
+                            findings = outcome.get("findings") or []
+                            first_finding = findings[0] if findings else None
+                            if isinstance(first_finding, dict):
+                                oracle_tag = str(first_finding.get("oracle") or "")
+                                abort_location = json.dumps(
+                                    first_finding.get("extra") or first_finding, sort_keys=True
+                                )
+                            elif first_finding:
+                                oracle_tag = str(first_finding)
+                                abort_location = str(first_finding)
+                            seq_bytes = json.dumps(
+                                parsed.get("sequence") or {}, sort_keys=True
+                            ).encode("utf-8")[:64]
+                            key_material = (
+                                f"{abort_location}|{oracle_tag}|".encode("utf-8")
+                                + (seq_bytes or data)
+                            )
+                    except Exception:
+                        pass
+                key = hashlib.sha256(key_material).hexdigest()[:16]
+                if key not in seen:
+                    seen.add(key)
+                    unique.append({
+                        "file": str(crash_file),
+                        "dedup_key": key,
+                        "abort_location": abort_location or "raw_crash",
+                        "oracle_tag": oracle_tag or "MovyCrash",
+                        "evidence_tier": "E1_CANDIDATE",
+                    })
+        return unique
+
+    def enqueue_top_candidates(
+        self,
+        unique_crashes: list[dict],
+        ipc_root: str | None = None,
+        limit: int = 25,
+    ) -> dict:
+        """Persist top deduplicated E1 crash candidates into crash_triage_queue.jsonl (never E2/E3)."""
+        eff_ipc = ipc_root or SHM_IPC
+        queue_path = self._resolve_contained_ipc_file(eff_ipc, "crash_triage_queue.jsonl")
+        queue_path.parent.mkdir(parents=True, exist_ok=True)
+        existing_keys: set[str] = set()
+        if queue_path.is_file():
+            try:
+                for line in queue_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                    if not line.strip():
+                        continue
+                    rec = json.loads(line)
+                    dk = rec.get("dedup_key")
+                    if dk:
+                        existing_keys.add(str(dk))
+            except Exception:
+                pass
+
+        enqueued = 0
+        now_ts = int(time.time())
+        with open(queue_path, "a", encoding="utf-8") as qf:
+            for item in unique_crashes[: max(1, int(limit))]:
+                dk = str(item.get("dedup_key") or "").strip()
+                if not dk or dk in existing_keys:
+                    continue
+                existing_keys.add(dk)
+                row = {
+                    "dedup_key": dk,
+                    "file": str(item.get("file") or ""),
+                    "abort_location": str(item.get("abort_location") or "raw_crash"),
+                    "oracle_tag": str(item.get("oracle_tag") or "MovyCrash"),
+                    "evidence_tier": "E1_CANDIDATE",
+                    "required_pipelines": ["z3_cvc5", "sui_prover", "parallax_9005_replay"],
+                    "enqueued_at": now_ts,
+                }
+                qf.write(json.dumps(row) + "\n")
+                enqueued += 1
+        return {
+            "queue_path": str(queue_path),
+            "enqueued_count": enqueued,
+            "total_unique_known": len(existing_keys),
+            "evidence_tier": "E1_CANDIDATE",
+        }
+
+    @staticmethod
+    def _ensure_cognee_table(conn: sqlite3.Connection) -> None:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS cognee_telemetry_events (
+                event_id TEXT PRIMARY KEY,
+                exec_id TEXT,
+                tool_name TEXT,
+                solver_family TEXT,
+                property_id TEXT,
+                pattern_code TEXT,
+                execution_status TEXT,
+                property_status TEXT,
+                is_false_positive INTEGER,
+                harness_fix TEXT,
+                created_at INTEGER
+            );
+            """
+        )
+
+    @staticmethod
+    def _normalize_solver_families(solver_families: list[str]) -> list[str]:
+        by_lower: dict[str, str] = {}
+        for fam in solver_families or []:
+            cleaned = str(fam or "").strip()
+            if cleaned:
+                by_lower.setdefault(cleaned.lower(), cleaned)
+        return sorted(by_lower.values(), key=str.lower)
+
+    def record_e2_verified(
+        self,
+        dedup_key: str,
+        solver_families: list[str],
+        db_path: str,
+        *,
+        patched_negative_control_passed: bool = True,
+        property_id: str | None = None,
+        exec_id: str | None = None,
+    ) -> dict:
+        """
+        Schreibt E2-Ergebnis in cognee_telemetry_events mit korrektem Schema.
+        SCHEMA: event_id, exec_id, tool_name, solver_family, property_id, pattern_code,
+                execution_status, property_status, is_false_positive, harness_fix, created_at
+        KEIN framework-Feld!
+        """
+        unique_families = self._normalize_solver_families(solver_families)
+        if len(unique_families) < 2:
+            raise ValueError("E2 requires >=2 independent solver families!")
+        if not patched_negative_control_passed:
+            raise ValueError("E2 requires patched negative control verification!")
+
+        event_id = str(uuid.uuid4())
+        solver_family_str = "+".join(unique_families)
+        eff_exec_id = str(exec_id or dedup_key)
+        eff_prop_id = str(property_id or dedup_key[:8])
+        created_at = int(time.time())
+
+        with sqlite3.connect(db_path, timeout=5.0) as conn:
+            self._ensure_cognee_table(conn)
+            conn.execute(
+                """
+                INSERT INTO cognee_telemetry_events
+                   (event_id, exec_id, tool_name, solver_family, property_id, pattern_code,
+                    execution_status, property_status, is_false_positive, harness_fix, created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    event_id,
+                    eff_exec_id,
+                    "crash_triage_e2",
+                    solver_family_str,
+                    eff_prop_id,
+                    "E2_VERIFIED",
+                    "CONFIRMED",
+                    "VERIFIED",
+                    0,
+                    "patched_negative_control_passed",
+                    created_at,
+                ),
+            )
+            conn.commit()
+        return {
+            "event_id": event_id,
+            "dedup_key": dedup_key,
+            "solver_family": solver_family_str,
+            "pattern_code": "E2_VERIFIED",
+            "created_at": created_at,
+        }
+
+    def record_e3_replayed(
+        self,
+        dedup_key: str,
+        db_path: str,
+        *,
+        checkpoint_replay_ok: bool,
+        net_extraction_usd: float,
+        patched_control_passed: bool,
+        verifier_reported: bool,
+        checkpoint: int = MAINNET_LATEST_CHECKPOINT,
+    ) -> dict:
+        """Record an E3 PARALLAX replay ONLY when >$100 extraction, patched control, and @verifier are all True."""
+        if not checkpoint_replay_ok:
+            raise ValueError("E3 requires verified local PARALLAX checkpoint replay!")
+        if float(net_extraction_usd) <= 100.0:
+            raise ValueError("E3 requires net extraction > $100!")
+        if not patched_control_passed:
+            raise ValueError("E3 requires patched negative control pass!")
+        if not verifier_reported:
+            raise ValueError("E3 requires @verifier confirmation!")
+
+        event_id = str(uuid.uuid4())
+        created_at = int(time.time())
+        with sqlite3.connect(db_path, timeout=5.0) as conn:
+            self._ensure_cognee_table(conn)
+            conn.execute(
+                """
+                INSERT INTO cognee_telemetry_events
+                   (event_id, exec_id, tool_name, solver_family, property_id, pattern_code,
+                    execution_status, property_status, is_false_positive, harness_fix, created_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    event_id,
+                    str(dedup_key),
+                    "crash_triage_e3",
+                    f"parallax_cp_{int(checkpoint)}",
+                    str(dedup_key)[:8],
+                    "E3_REPLAYED",
+                    "CONFIRMED",
+                    "VERIFIED",
+                    0,
+                    f"net_usd={round(float(net_extraction_usd), 2)}",
+                    created_at,
+                ),
+            )
+            conn.commit()
+        return {
+            "event_id": event_id,
+            "dedup_key": dedup_key,
+            "pattern_code": "E3_REPLAYED",
+            "checkpoint": int(checkpoint),
+            "net_extraction_usd": round(float(net_extraction_usd), 2),
+        }
+
+
 def consolidate_all_crashes_and_pocs() -> dict:
     """Consolidate all Movy Crash-JSONs and objectives into all_preserved_pocs_and_validated_findings.json (append-only!)."""
     log("Consolidating all Movy Crash-JSONs and Objectives into append-only PoC file...")
@@ -4911,6 +5274,14 @@ def consolidate_all_crashes_and_pocs() -> dict:
     os.replace(temp_path, POC_CATALOG_PATH)
 
     log(f"Consolidated catalog saved to {POC_CATALOG_PATH}. Total PoCs: {len(existing_pocs)} (New: {new_pocs_count}).")
+    triage_queue = CrashTriageQueue()
+    crash_dirs_seen = sorted({os.path.dirname(cp) for cp in all_crash_files if cp})
+    triage_unique = triage_queue.deduplicate_crashes(crash_dirs_seen) if crash_dirs_seen else []
+    triage_enqueued = (
+        triage_queue.enqueue_top_candidates(triage_unique, ipc_root=SHM_IPC)
+        if triage_unique
+        else {"enqueued_count": 0, "evidence_tier": "E1_CANDIDATE"}
+    )
     if new_poc_findings:
         try:
             feed_new_findings_to_leontief_priors(new_poc_findings)
@@ -4920,6 +5291,8 @@ def consolidate_all_crashes_and_pocs() -> dict:
         "total_pocs": len(existing_pocs),
         "new_pocs": new_pocs_count,
         "raw_crash_files": len(all_crash_files),
+        "triage_unique_crashes": len(triage_unique),
+        "triage_enqueued": triage_enqueued,
     }
 
 
@@ -5963,6 +6336,9 @@ def run_single_pass():
 
 
 def main():
+    global MAX_ACTIVE_MOVY_WORKERS
+    os.environ.setdefault("SHADOW_MAX_MOVY_WORKERS", str(DEFAULT_SAFE_MOVY_WORKERS))
+    MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", str(DEFAULT_SAFE_MOVY_WORKERS)))
     if "--daemon" in sys.argv:
         log("Starting in continuous 60s daemon mode...")
         while True:

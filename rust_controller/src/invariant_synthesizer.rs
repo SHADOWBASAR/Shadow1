@@ -1899,15 +1899,41 @@ fn collect_keywords_from_json(val: &serde_json::Value, out: &mut HashSet<String>
 }
 
 impl DomainKnowledgeIndex {
-    /// Resolves the Shadow1 workspace root containing `data/knowledge` (supports both repo root
-    /// and `rust_controller/` test execution directories).
+    /// Resolves the Shadow1 workspace root containing `data/knowledge` (supports repo root,
+    /// `SHADOW_REPO_ROOT`/`SHADOW_DATA_ROOT`, Azure `/opt/shadow/current` & `/srv/shadow/prod`,
+    /// GCP `/mnt/disks/shadow-data/Shadow1_release`, and `rust_controller/` test execution dirs).
     pub fn resolve_workspace_root(hint: &Path) -> PathBuf {
         let mut candidates = vec![hint.to_path_buf()];
         if let Some(parent) = hint.parent() {
             candidates.push(parent.to_path_buf());
         }
+        for env_key in ["SHADOW_REPO_ROOT", "SHADOW_DATA_ROOT"] {
+            if let Ok(val) = std::env::var(env_key) {
+                let p = PathBuf::from(val.trim());
+                if !val.trim().is_empty() {
+                    candidates.push(p.clone());
+                    if let Some(parent) = p.parent() {
+                        candidates.push(parent.to_path_buf());
+                    }
+                }
+            }
+        }
         candidates.push(PathBuf::from("."));
         candidates.push(PathBuf::from(".."));
+        candidates.push(PathBuf::from("/opt/shadow/current"));
+        candidates.push(PathBuf::from("/srv/shadow/prod"));
+        candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1_release"));
+        candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1"));
+        for c in &candidates {
+            if c.join("data").join("knowledge").is_dir()
+                && c.join("data")
+                    .join("cloud_results_backup")
+                    .join("bigquery")
+                    .is_dir()
+            {
+                return c.clone();
+            }
+        }
         for c in candidates {
             if c.join("data").join("knowledge").is_dir() {
                 return c;
@@ -2318,7 +2344,27 @@ impl DomainKnowledgeIndex {
             }
         }
 
-        let bq_backup_dir = root.join("data").join("cloud_results_backup").join("bigquery");
+        let bq_backup_dir = {
+            let mut bq_candidates = vec![
+                root.join("data").join("cloud_results_backup").join("bigquery"),
+                root.join("cloud_results_backup").join("bigquery"),
+            ];
+            if let Ok(dr) = std::env::var("SHADOW_DATA_ROOT") {
+                let p = PathBuf::from(dr.trim());
+                if !dr.trim().is_empty() {
+                    bq_candidates.push(p.join("cloud_results_backup").join("bigquery"));
+                    bq_candidates.push(p.join("data").join("cloud_results_backup").join("bigquery"));
+                }
+            }
+            bq_candidates.push(PathBuf::from("/srv/shadow/prod/data/cloud_results_backup/bigquery"));
+            bq_candidates.push(PathBuf::from("/opt/shadow/current/data/cloud_results_backup/bigquery"));
+            bq_candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1_release/data/cloud_results_backup/bigquery"));
+            bq_candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1/data/cloud_results_backup/bigquery"));
+            bq_candidates
+                .into_iter()
+                .find(|d| d.join("domain_group1_move_findings.json").is_file() || d.is_dir())
+                .unwrap_or_else(|| root.join("data").join("cloud_results_backup").join("bigquery"))
+        };
 
         // 6. Load Group 1 Move findings (`domain_group1_move_findings.json` — 1,188 records)
         let g1_path = bq_backup_dir.join("domain_group1_move_findings.json");

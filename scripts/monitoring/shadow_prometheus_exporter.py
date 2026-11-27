@@ -1769,6 +1769,39 @@ def get_metrics_text():
     output.append("# TYPE shadow_dataflow_ig_per_sec_latest gauge")
     output.append(f"shadow_dataflow_ig_per_sec_latest {fmt_val(float(ig_meta.get('latest') or 0.0))}")
 
+    vm_meta = dataflow_snap.get("vm_resources") or {}
+    kg_meta = dataflow_snap.get("knowledge_and_graphs") or {}
+    stagnant_targets = sum(
+        1
+        for st in movy_stats.values()
+        if int(st.get("executions", 0)) >= 1000
+        and (int(st.get("abort_seeds", 0)) / max(1, int(st.get("executions", 0)))) > 0.95
+        and int(st.get("coverage_hits", 0)) <= 5
+    )
+    domain_loaded_val = 1.0 if kg_meta.get("domain_pack_loaded") else 0.0
+
+    output.append("# HELP shadow_vm_ram_avail_mb Available host RAM in MiB from /proc/meminfo (-1 if unavailable)")
+    output.append("# TYPE shadow_vm_ram_avail_mb gauge")
+    output.append(f"shadow_vm_ram_avail_mb {int(vm_meta.get('ram_avail_mb', -1))}")
+    output.append("# HELP shadow_vm_swap_used_mb Used swap memory in MiB from /proc/meminfo (-1 if unavailable)")
+    output.append("# TYPE shadow_vm_swap_used_mb gauge")
+    output.append(f"shadow_vm_swap_used_mb {int(vm_meta.get('swap_used_mb', -1))}")
+    output.append("# HELP shadow_vm_load_1m 1-minute host load average from /proc/loadavg (-1.0 if unavailable)")
+    output.append("# TYPE shadow_vm_load_1m gauge")
+    output.append(f"shadow_vm_load_1m {fmt_val(float(vm_meta.get('load_1m', -1.0)))}")
+    output.append("# HELP shadow_vm_active_framework_procs Active native framework processes observed in procfs")
+    output.append("# TYPE shadow_vm_active_framework_procs gauge")
+    output.append(f"shadow_vm_active_framework_procs {int(vm_meta.get('active_framework_procs', 0))}")
+    output.append("# HELP shadow_framework_stagnant_targets Targets with >=1000 executions, >95% aborts, and <=5 coverage hits")
+    output.append("# TYPE shadow_framework_stagnant_targets gauge")
+    output.append(f"shadow_framework_stagnant_targets {stagnant_targets}")
+    output.append("# HELP shadow_strategy_pivots_total Total adaptive strategy pivot events recorded")
+    output.append("# TYPE shadow_strategy_pivots_total counter")
+    output.append(f"shadow_strategy_pivots_total {int(dataflow_snap.get('strategy_pivots_total', 0))}")
+    output.append("# HELP shadow_domain_pack_loaded Whether data/knowledge/domain_live_pack.json is loaded (1.0=yes, 0.0=no)")
+    output.append("# TYPE shadow_domain_pack_loaded gauge")
+    output.append(f"shadow_domain_pack_loaded {domain_loaded_val}")
+
     output.append("")
 
     ipc_root_real = os.path.realpath(IPC_DIR)
@@ -1839,14 +1872,23 @@ class MetricsHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif route in ("/health", "/healthz"):
+            body = b'{"status":"UP","system":"Project SHADOW"}\n'
             self.send_response(200)
-            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'")
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(b'{"status":"UP","system":"Project SHADOW"}\n')
+            self.wfile.write(body)
         else:
+            body = b"Not Found\n"
             self.send_response(404)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'")
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
+            self.wfile.write(body)
 
     def log_message(self, format, *args):
         pass

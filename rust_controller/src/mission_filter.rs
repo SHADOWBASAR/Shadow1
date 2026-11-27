@@ -321,6 +321,99 @@ fn canonical_protocol_token(raw: &str) -> String {
     }
 }
 
+/// Normalizes a raw `doc_package_key` (e.g. `"DeepBook_v3"`, `"deepbook-v3"`, `"DEEPBOOK V3"`)
+/// to a canonical lowercase-hyphen form for SBF prior lookup matching.
+pub fn normalize_leontief_doc_key(raw: &str) -> String {
+    raw.trim()
+        .to_ascii_lowercase()
+        .replace('_', "-")
+        .replace(' ', "-")
+}
+
+fn pick_best_leontief_prior<'a, F>(
+    priors: &'a [LeontiefAtlasPrior],
+    mut pred: F,
+) -> Option<&'a LeontiefAtlasPrior>
+where
+    F: FnMut(&LeontiefAtlasPrior) -> bool,
+{
+    let mut best: Option<&'a LeontiefAtlasPrior> = None;
+    for p in priors {
+        if !pred(p) {
+            continue;
+        }
+        best = match best {
+            None => Some(p),
+            Some(cur) => {
+                let p_score = if p.bounded_e1_prior.is_finite() {
+                    p.bounded_e1_prior
+                } else {
+                    f64::NEG_INFINITY
+                };
+                let c_score = if cur.bounded_e1_prior.is_finite() {
+                    cur.bounded_e1_prior
+                } else {
+                    f64::NEG_INFINITY
+                };
+                if p_score > c_score {
+                    Some(p)
+                } else {
+                    Some(cur)
+                }
+            }
+        };
+    }
+    best
+}
+
+/// Matches a [`LeontiefAtlasPrior`] for a seed/target:
+/// 1. Exact `move_package_digest` match (ignoring optional `0x`/`0X` prefix and ASCII case).
+/// 2. Fallback to normalized `doc_package_key` (`normalize_leontief_doc_key`).
+/// 3. Fallback to `canonical_protocol_token` if non-empty.
+pub fn match_leontief_prior_for_seed<'a>(
+    priors: &'a [LeontiefAtlasPrior],
+    package_digest: &str,
+    target_protocol: &str,
+) -> Option<&'a LeontiefAtlasPrior> {
+    fn strip_0x(s: &str) -> &str {
+        let trimmed = s.trim();
+        trimmed
+            .strip_prefix("0x")
+            .or_else(|| trimmed.strip_prefix("0X"))
+            .unwrap_or(trimmed)
+    }
+
+    let seed_dig = strip_0x(package_digest);
+    if !seed_dig.is_empty() {
+        if let Some(hit) = pick_best_leontief_prior(priors, |p| {
+            let p_dig = strip_0x(&p.move_package_digest);
+            !p_dig.is_empty() && p_dig.eq_ignore_ascii_case(seed_dig)
+        }) {
+            return Some(hit);
+        }
+    }
+
+    let norm_target = normalize_leontief_doc_key(target_protocol);
+    if !norm_target.is_empty() {
+        if let Some(hit) = pick_best_leontief_prior(priors, |p| {
+            normalize_leontief_doc_key(&p.doc_package_key) == norm_target
+        }) {
+            return Some(hit);
+        }
+    }
+
+    let target_tok = canonical_protocol_token(target_protocol);
+    if !target_tok.is_empty() {
+        if let Some(hit) = pick_best_leontief_prior(priors, |p| {
+            canonical_protocol_token(&p.doc_package_key) == target_tok
+        }) {
+            return Some(hit);
+        }
+    }
+
+    None
+}
+
 /// Scans `movy_runs_dir` (e.g. `/mnt/disks/shadow-data/movy_runs`) for active Movy workers with
 /// real validated `code_fb_edges_hit > 0` or `crashes_count > 0` (using `parse_movy_eval_metrics_file`;
 /// never derives coverage from `executions_total`).
@@ -1274,6 +1367,36 @@ pub fn load_leontief_atlas_priors_with_generation(
         }
     }
 
+    // 3. Persistent Fallback: SHADOW_DATA_ROOT/memory/ (read-only; survives controller restart SHM wipe)
+    let data_root = std::env::var("SHADOW_DATA_ROOT")
+        .unwrap_or_else(|_| "/opt/shadow/current".to_string());
+    let fallback_dir = std::path::Path::new(&data_root).join("memory");
+    if ipc_dir != fallback_dir {
+        let fallback_sbf = fallback_dir.join("leontief_atlas_priors.sbf");
+        let fallback_arrow = fallback_dir.join("leontief_atlas_priors.arrow");
+        if fallback_sbf.is_file() {
+            eprintln!(
+                "[Atlas Prior] SHM missing, using SHADOW_DATA_ROOT fallback: {}",
+                fallback_sbf.display()
+            );
+            return load_leontief_atlas_priors_with_generation(
+                &fallback_dir,
+                expected_checkpoint_seq,
+                expected_snapshot_sha,
+            );
+        } else if fallback_arrow.is_file() {
+            eprintln!(
+                "[Atlas Prior] SHM missing, using SHADOW_DATA_ROOT arrow fallback: {}",
+                fallback_arrow.display()
+            );
+            return load_leontief_atlas_priors_with_generation(
+                &fallback_dir,
+                expected_checkpoint_seq,
+                expected_snapshot_sha,
+            );
+        }
+    }
+
     Vec::new()
 }
 
@@ -1633,5 +1756,113 @@ mod mission_filter_reachability_tests {
         let snap_ok = to_leontief_prior_snapshot(&valid);
         assert!(snap_ok.passes_five_guards());
         assert!((snap_ok.bounded_e1_prior - 0.17).abs() < 1e-12);
+    }
+
+    #[test]
+    fn test_normalize_leontief_doc_key_variants() {
+        assert_eq!(normalize_leontief_doc_key("DeepBook_v3"), "deepbook-v3");
+        assert_eq!(normalize_leontief_doc_key("deepbook-v3"), "deepbook-v3");
+        assert_eq!(normalize_leontief_doc_key("  DEEPBOOK V3  "), "deepbook-v3");
+        assert_eq!(normalize_leontief_doc_key("cetus_clmm"), "cetus-clmm");
+        assert_eq!(normalize_leontief_doc_key(""), "");
+    }
+
+    #[test]
+    fn test_match_leontief_prior_for_seed_digest_and_normalized_fallback() {
+        let priors = vec![
+            LeontiefAtlasPrior {
+                doc_package_key: "deepbook-v3".to_string(),
+                move_package_digest: "0xdeadbeef01".to_string(),
+                module_fn: "pool::place_limit_order".to_string(),
+                stage_effort_x: 0.5,
+                adjoint_y: 0.4,
+                bounded_e1_prior: 0.18,
+                spectral_radius_hat: 0.45,
+                kappa_cond: 8.0,
+                truncated: false,
+            },
+            LeontiefAtlasPrior {
+                doc_package_key: "cetus_clmm".to_string(),
+                move_package_digest: "0xcafe1234".to_string(),
+                module_fn: "pool::swap".to_string(),
+                stage_effort_x: 0.4,
+                adjoint_y: 0.3,
+                bounded_e1_prior: 0.15,
+                spectral_radius_hat: 0.5,
+                kappa_cond: 10.0,
+                truncated: false,
+            },
+        ];
+
+        // 1. Exact digest match (case-insensitive, optional 0x prefix)
+        let by_dig = match_leontief_prior_for_seed(&priors, "CAFE1234", "unrelated_name")
+            .expect("digest match must succeed");
+        assert_eq!(by_dig.doc_package_key, "cetus_clmm");
+
+        // 2. Fallback to normalized doc_package_key when digest differs
+        let by_norm_key = match_leontief_prior_for_seed(&priors, "0x9999", "DeepBook_v3")
+            .expect("normalized doc_package_key fallback must match DeepBook_v3 -> deepbook-v3");
+        assert_eq!(by_norm_key.doc_package_key, "deepbook-v3");
+
+        // 3. Fallback to canonical_protocol_token when doc_key differs in version suffix
+        let by_token = match_leontief_prior_for_seed(&priors, "", "deepbook")
+            .expect("canonical_protocol_token fallback must match deepbook -> deepbook-v3");
+        assert_eq!(by_token.doc_package_key, "deepbook-v3");
+
+        // 4. Unmatched target returns None
+        assert!(match_leontief_prior_for_seed(&priors, "0x0000", "unknown_proto").is_none());
+    }
+
+    #[test]
+    fn test_load_leontief_atlas_priors_shadow_data_root_fallback_and_no_recursion() {
+        let unique = format!(
+            "shadow_test_leontief_fallback_{}_{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        );
+        let base_dir = std::env::temp_dir().join(unique);
+        let shm_dir = base_dir.join("shm_empty");
+        let data_root = base_dir.join("data_root");
+        let fallback_mem = data_root.join("memory");
+        std::fs::create_dir_all(&shm_dir).unwrap();
+        std::fs::create_dir_all(&fallback_mem).unwrap();
+
+        let prior = LeontiefAtlasPrior {
+            doc_package_key: "deepbook-v3".to_string(),
+            move_package_digest: "0xabc123".to_string(),
+            module_fn: "pool::swap".to_string(),
+            stage_effort_x: 0.4,
+            adjoint_y: 0.3,
+            bounded_e1_prior: 0.16,
+            spectral_radius_hat: 0.4,
+            kappa_cond: 5.0,
+            truncated: false,
+        };
+        let sha = [0x22u8; 32];
+        let sbf_bytes = encode_leontief_atlas_priors_sbf(&[prior], &sha, 341_905_794, 1);
+        let sbf_path = fallback_mem.join("leontief_atlas_priors.sbf");
+        std::fs::write(&sbf_path, sbf_bytes).unwrap();
+
+        let prev_env = std::env::var_os("SHADOW_DATA_ROOT");
+        std::env::set_var("SHADOW_DATA_ROOT", &data_root);
+
+        // Missing in shm_dir -> read-only fallback loads from SHADOW_DATA_ROOT/memory
+        let loaded = load_leontief_atlas_priors_with_generation(&shm_dir, Some(341_905_794), None);
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].doc_package_key, "deepbook-v3");
+
+        // Removing fallback file and calling with fallback_mem directly must return empty without recursion
+        std::fs::remove_file(&sbf_path).unwrap();
+        let empty_loaded = load_leontief_atlas_priors_with_generation(&fallback_mem, Some(341_905_794), None);
+        assert!(empty_loaded.is_empty());
+
+        match prev_env {
+            Some(v) => std::env::set_var("SHADOW_DATA_ROOT", v),
+            None => std::env::remove_var("SHADOW_DATA_ROOT"),
+        }
+        let _ = std::fs::remove_dir_all(&base_dir);
     }
 }
