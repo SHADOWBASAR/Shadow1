@@ -1,6 +1,7 @@
 import os
 import argparse
 import subprocess
+import shlex
 import json
 import logging
 import re
@@ -10,15 +11,18 @@ from neo4j import GraphDatabase
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
 def run_command(command, cwd=None):
-    """Runs a shell command and checks for errors."""
-    logging.info(f"Running command: {command}")
+    """Runs an argv command without a shell and checks for errors."""
+    argv = shlex.split(command) if isinstance(command, str) else list(command)
+    if not argv:
+        raise ValueError("Empty command rejected")
+    logging.info("Running command: %s", argv)
     try:
         result = subprocess.run(
-            command, 
-            shell=True, 
-            cwd=cwd, 
-            check=True, 
-            stdout=subprocess.PIPE, 
+            argv,
+            shell=False,
+            cwd=cwd,
+            check=True,
+            stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True
         )
@@ -38,7 +42,7 @@ def build_move_project(project_path):
             # Check if sui is installed
             subprocess.run(["sui", "--version"], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             # Build
-            run_command("sui move build", cwd=project_path)
+            run_command(["sui", "move", "build"], cwd=project_path)
             logging.info("Build successful.")
         except FileNotFoundError:
              logging.error("Error: 'sui' command not found. Please install Sui CLI.")
