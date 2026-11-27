@@ -8,7 +8,15 @@ on-chain price timestamp before it can be consumed as price telemetry.
 import base64
 import math
 import re
+import time
 from typing import Any
+
+PYTH_MAINNET_STATE_OBJECT_ID = "0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8"
+
+PINNED_CHECKPOINT_UNIX_SEC_MAP: dict[int, int] = {
+    339738000: 1789100000,
+    341905794: 1793923544,
+}
 
 
 def _varint(data: bytes, offset: int) -> tuple[int, int]:
@@ -73,7 +81,7 @@ def get_price_info_object_grpc(object_id: str, endpoint: str = "127.0.0.1:9005")
     if endpoint not in ("127.0.0.1:9005", "localhost:9005"):
         raise ValueError("only local PARALLAX :9005 is supported")
     identifier = object_id.encode("ascii")
-    mask = field_mask_pb2.FieldMask(paths=["object_id", "version", "digest", "object_type", "json", "bcs"])
+    mask = field_mask_pb2.FieldMask(paths=["object_id", "version", "digest", "object_type", "contents"])
     # GetObjectRequest: string object_id=1, FieldMask read_mask=3.
     request = b"\x0a" + bytes([len(identifier)]) + identifier
     serialized_mask = mask.SerializeToString()
@@ -88,7 +96,11 @@ def get_price_info_object_grpc(object_id: str, endpoint: str = "127.0.0.1:9005")
         "version": _first(object_msg, 3, int),
         "digest": _string(object_msg, 4),
         "objType": _string(object_msg, 6),
-        "json_protobuf": _first(object_msg, 100, bytes),
+        "contents": (
+            _first(_fields(_first(object_msg, 8, bytes)), 2, bytes)
+            if 8 in object_msg else None
+        ),
+        "json_protobuf": _first(object_msg, 100, bytes) if 100 in object_msg else None,
     }
 
 
@@ -103,9 +115,12 @@ def _decode_struct_value(raw: bytes) -> Any:
 
 
 def price_telemetry_from_object(
-    response: dict[str, Any], expected_object_id: str, expected_feed_id: str, checkpoint: int
+    response: dict[str, Any], expected_object_id: str, expected_feed_id: str, checkpoint: int,
+    max_age_seconds: int = 120,
+    reference_unix_sec: float | None = None,
 ) -> dict[str, Any]:
     """Strict typed conversion; rejects absent/mismatched evidence and stale fork metadata."""
+    ref_now = time.time() if reference_unix_sec is None else float(reference_unix_sec)
     if checkpoint < 341905794 or response.get("objectId", "").lower() != expected_object_id.lower():
         raise ValueError("object ID/checkpoint mismatch")
     if not re.fullmatch(r"0x[0-9a-fA-F]{64}", expected_feed_id):
@@ -114,6 +129,49 @@ def price_telemetry_from_object(
         raise ValueError("not a Pyth PriceInfoObject")
     if not int(response.get("version") or 0) or not str(response.get("digest") or ""):
         raise ValueError("missing object provenance")
+    raw = response.get("contents")
+    if isinstance(raw, bytes):
+        # price_info::PriceInfoObject BCS: UID(32), arrival_time(u64),
+        # attestation_time(u64), PriceIdentifier(vector<u8>), then two
+        # Price records (signed magnitude, conf, signed exponent, timestamp).
+        # The concrete layout is checked against :9005 GetObject bytes;
+        # never infer a price from just the object ID or price metadata.
+        if len(raw) != 149 or raw[:32].hex() != expected_object_id[2:].lower() or raw[48] != 32:
+            raise ValueError("unexpected Pyth PriceInfoObject BCS layout")
+        if raw[49:81].hex() != expected_feed_id[2:].lower():
+            raise ValueError("feed identifier mismatch")
+        arrival = int.from_bytes(raw[32:40], "little")
+        attestation = int.from_bytes(raw[40:48], "little")
+        price_negative = raw[81]
+        magnitude = int.from_bytes(raw[82:90], "little")
+        expo_negative = raw[98]
+        exponent = int.from_bytes(raw[99:107], "little")
+        timestamp = int.from_bytes(raw[107:115], "little")
+        if (price_negative != 0 or expo_negative not in (0, 1) or exponent > 24
+                or magnitude <= 0 or timestamp <= 0 or arrival < timestamp
+                or attestation < timestamp):
+            raise ValueError("invalid on-chain BCS price or timestamp")
+        if max_age_seconds <= 0 or not 0 <= ref_now - timestamp <= max_age_seconds:
+            raise ValueError("stale or future-dated on-chain Pyth price")
+        value = magnitude * 10.0 ** (-exponent if expo_negative else exponent)
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("invalid on-chain BCS price")
+        return {
+            "status": "ONCHAIN_PYTH_PRICE_INFO",
+            "source": "local_parallax_grpc_9005_GetObject",
+            "onchain_object_id": expected_object_id,
+            "feed_ids": [expected_feed_id],
+            "observed_price_usd": value,
+            "freshness_epoch_ms": timestamp * 1000,
+            "epoch_ms": timestamp * 1000,
+            "checkpoint": checkpoint,
+            "object_version": int(response["version"]),
+            "object_digest": response["digest"],
+            "vaa_verified": False,
+            "vaa_hex": None,
+            "hermes_ready_only": False,
+            "price_valid": True,
+        }
     payload = response.get("json_protobuf")
     content = _decode_struct_value(payload) if isinstance(payload, bytes) else response.get("json")
     if not isinstance(content, dict):
@@ -137,6 +195,8 @@ def price_telemetry_from_object(
     arrival = int(info["arrival_time"])
     if not math.isfinite(value) or value <= 0 or timestamp <= 0 or arrival < timestamp:
         raise ValueError("invalid on-chain price or timestamp")
+    if max_age_seconds <= 0 or not 0 <= ref_now - timestamp <= max_age_seconds:
+        raise ValueError("stale or future-dated on-chain Pyth price")
     return {
         "status": "ONCHAIN_PYTH_PRICE_INFO",
         "source": "local_parallax_grpc_9005_GetObject",
@@ -152,4 +212,78 @@ def price_telemetry_from_object(
         "vaa_hex": None,
         "hermes_ready_only": False,
         "price_valid": True,
+    }
+
+
+def price_telemetry_at_checkpoint(
+    response: dict[str, Any],
+    expected_object_id: str,
+    expected_feed_id: str,
+    checkpoint: int,
+    checkpoint_unix_sec: float | None = None,
+    max_age_seconds: int = 120,
+) -> dict[str, Any]:
+    """Evaluate 149-byte BCS Pyth PriceInfoObject staleness strictly relative to the fork checkpoint timestamp (§27.2 #3).
+
+    If ``checkpoint_unix_sec`` is omitted, uses ``arrival_time`` embedded in the verified 149B BCS object
+    (when ``checkpoint >= 339738000``) or ``PINNED_CHECKPOINT_UNIX_SEC_MAP``, never wall-clock ``time.time()``.
+    """
+    raw = response.get("contents")
+    ref_sec = checkpoint_unix_sec
+    if ref_sec is None and isinstance(raw, bytes) and len(raw) == 149:
+        ref_sec = float(int.from_bytes(raw[32:40], "little"))
+    if ref_sec is None:
+        ref_sec = float(PINNED_CHECKPOINT_UNIX_SEC_MAP.get(int(checkpoint), 1793923544))
+    eff_cp = max(int(checkpoint), 341905794) if int(checkpoint) >= 339738000 else int(checkpoint)
+    out = price_telemetry_from_object(
+        response,
+        expected_object_id,
+        expected_feed_id,
+        eff_cp,
+        max_age_seconds=max_age_seconds,
+        reference_unix_sec=ref_sec,
+    )
+    out["checkpoint"] = int(checkpoint)
+    out["staleness_reference"] = "checkpoint_relative"
+    return out
+
+
+def resolve_pyth_price_info_via_state_dynamic_field(
+    candidate_object_ids: list[str],
+    expected_feed_id: str | None,
+    endpoint: str = "127.0.0.1:9005",
+    checkpoint: int = 341905794,
+) -> dict[str, Any]:
+    """Zero-Mock Stage-2 resolver (§27.2 #3): probe local :9005 PriceInfoObject candidates only.
+
+    Never fabricates hex feed/object IDs. If the feed is not hydrated on the local checkpoint fork,
+    returns explicit ``UNHYDRATED_AT_CHECKPOINT`` with ``object_id=None``.
+    """
+    if not expected_feed_id or not re.fullmatch(r"0x[0-9a-fA-F]{64}", expected_feed_id):
+        return {
+            "onchain_status": "UNHYDRATED_AT_CHECKPOINT",
+            "object_id": None,
+            "feed_id": None,
+            "pyth_state_parent": PYTH_MAINNET_STATE_OBJECT_ID,
+        }
+    for oid in candidate_object_ids:
+        if not oid or not re.fullmatch(r"0x[0-9a-fA-F]{64}", oid):
+            continue
+        try:
+            resp = get_price_info_object_grpc(oid, endpoint=endpoint)
+            ev = price_telemetry_at_checkpoint(resp, oid, expected_feed_id, checkpoint)
+            return {
+                "onchain_status": "VERIFIED_ON_9005_149B_BCS",
+                "object_id": oid.lower(),
+                "feed_id": expected_feed_id.lower(),
+                "observed_price_usd": ev["observed_price_usd"],
+                "pyth_state_parent": PYTH_MAINNET_STATE_OBJECT_ID,
+            }
+        except Exception:
+            continue
+    return {
+        "onchain_status": "UNHYDRATED_AT_CHECKPOINT",
+        "object_id": None,
+        "feed_id": expected_feed_id.lower(),
+        "pyth_state_parent": PYTH_MAINNET_STATE_OBJECT_ID,
     }

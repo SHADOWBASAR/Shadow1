@@ -303,36 +303,133 @@ fn env_is_truthy(key: &str) -> bool {
         .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
 }
 
+/// Returns true if `p` is one of the canonical production data roots on Azure, GCP, or local workspace.
+pub fn is_canonical_prod_data_root(p: &Path) -> bool {
+    let s = p.to_string_lossy().replace('\\', "/").to_ascii_lowercase();
+    let trimmed = s.trim_end_matches('/');
+    matches!(
+        trimmed,
+        "data"
+            | "./data"
+            | "../data"
+            | "/srv/shadow/prod"
+            | "/srv/shadow/prod/data"
+            | "/srv/shadow/data"
+            | "/opt/shadow/current"
+            | "/opt/shadow/current/data"
+            | "/mnt/shadow-stage"
+            | "/mnt/shadow-stage/data"
+            | "/mnt/disks/shadow-data"
+            | "/mnt/disks/shadow-data/shadow1"
+            | "/mnt/disks/shadow-data/shadow1/data"
+            | "/mnt/disks/shadow-data/shadow1_release"
+            | "/mnt/disks/shadow-data/shadow1_release/data"
+            | "/home/or/shadow1"
+            | "/home/or/shadow1/data"
+    )
+}
+
+/// Central `SHADOW_DATA_ROOT` resolver (Azure `/srv/shadow/prod` / `/srv/shadow/data` / `/opt/shadow/current/data`
+/// -> GCP `/mnt/disks/shadow-data/Shadow1/data` -> legacy `/home/or/shadow1/data` -> local `./data`).
+pub fn resolve_shadow_data_root() -> PathBuf {
+    if let Some(p) = env_nonempty_path("SHADOW_DATA_DIR") {
+        return p;
+    }
+    if let Some(p) = env_nonempty_path("SHADOW_DATA_ROOT") {
+        if p.join("data").join("memory").exists() || p.join("data").exists() {
+            return p.join("data");
+        }
+        return p;
+    }
+    for cand in [
+        "/srv/shadow/prod/data",
+        "/srv/shadow/prod",
+        "/srv/shadow/data",
+        "/opt/shadow/current/data",
+        "/mnt/disks/shadow-data/Shadow1_release/data",
+        "/mnt/disks/shadow-data/Shadow1/data",
+        "/home/or/shadow1/data",
+    ] {
+        let p = PathBuf::from(cand);
+        if p.join("memory").exists() || p.exists() {
+            return p;
+        }
+    }
+    if Path::new("../data/memory").exists() && !Path::new("data/memory/kuzu_db").exists() {
+        PathBuf::from("../data")
+    } else {
+        PathBuf::from("data")
+    }
+}
+
+/// Central `SHADOW_IPC_ROOT` resolver (`SHADOW_IPC_ROOT` -> `SHADOW_IPC_DIR` ->
+/// `/dev/shm/shadow_ipc` -> `<SHADOW_DATA_ROOT>/memory/shadow_ipc`).
+pub fn resolve_shadow_ipc_root() -> PathBuf {
+    if let Some(p) = env_nonempty_path("SHADOW_IPC_ROOT").or_else(|| env_nonempty_path("SHADOW_IPC_DIR")) {
+        return p;
+    }
+    if Path::new("/dev/shm").is_dir() {
+        PathBuf::from("/dev/shm/shadow_ipc")
+    } else {
+        resolve_shadow_data_root().join("memory").join("shadow_ipc")
+    }
+}
+
+/// Central `SHADOW_CHECKPOINT_ROOT` resolver (`SHADOW_CHECKPOINT_ROOT` ->
+/// `/srv/shadow/ref/checkpoint_full` -> `/mnt/disks/shadow-data/checkpoint_full` -> `<SHADOW_DATA_ROOT>/checkpoint_full`).
+pub fn resolve_shadow_checkpoint_root() -> PathBuf {
+    if let Some(p) = env_nonempty_path("SHADOW_CHECKPOINT_ROOT") {
+        return p;
+    }
+    for cand in [
+        "/srv/shadow/ref/checkpoint_full",
+        "/mnt/disks/shadow-data/checkpoint_full",
+    ] {
+        let p = PathBuf::from(cand);
+        if p.exists() {
+            return p;
+        }
+    }
+    resolve_shadow_data_root().join("checkpoint_full")
+}
+
 impl StorageRouterConfig {
     /// Builds configuration honoring explicit `SHADOW_*` isolation environment variables
-    /// (`SHADOW_DATA_DIR`, `SHADOW_SOPHIA_DB_PATH`, `SHADOW_KUZU_DB_PATH`,
-    /// `SHADOW_COGNEE_FEEDBACK_PATH`, `SHADOW_DELTA_LOG_PATH`, `SHADOW_LATEST_BOUNTIES_PATH`,
-    /// `SHADOW_IPC_DIR`, `SHADOW_TELEMETRY_DIR`, `SHADOW_ISOLATED`, `SHADOW_DISABLE_NEO4J`).
+    /// (`SHADOW_DATA_ROOT`, `SHADOW_IPC_ROOT`, `SHADOW_DATA_DIR`, `SHADOW_SOPHIA_DB_PATH`,
+    /// `SHADOW_KUZU_DB_PATH`, `SHADOW_COGNEE_FEEDBACK_PATH`, `SHADOW_DELTA_LOG_PATH`,
+    /// `SHADOW_LATEST_BOUNTIES_PATH`, `SHADOW_IPC_DIR`, `SHADOW_TELEMETRY_DIR`, `SHADOW_ISOLATED`,
+    /// `SHADOW_DISABLE_NEO4J`).
     pub fn from_env() -> Self {
-        let data_dir_override = env_nonempty_path("SHADOW_DATA_DIR");
+        let data_dir_override =
+            env_nonempty_path("SHADOW_DATA_ROOT").or_else(|| env_nonempty_path("SHADOW_DATA_DIR"));
         let sophia_override = env_nonempty_path("SHADOW_SOPHIA_DB_PATH");
         let kuzu_override = env_nonempty_path("SHADOW_KUZU_DB_PATH");
         let cognee_override = env_nonempty_path("SHADOW_COGNEE_FEEDBACK_PATH");
         let graphnosis_override = env_nonempty_path("SHADOW_GRAPHNOSIS_GAI_PATH");
         let delta_override = env_nonempty_path("SHADOW_DELTA_LOG_PATH");
         let bounties_override = env_nonempty_path("SHADOW_LATEST_BOUNTIES_PATH");
-        let ipc_override = env_nonempty_path("SHADOW_IPC_DIR");
+        let ipc_override =
+            env_nonempty_path("SHADOW_IPC_ROOT").or_else(|| env_nonempty_path("SHADOW_IPC_DIR"));
         let telemetry_override = env_nonempty_path("SHADOW_TELEMETRY_DIR");
         let isolated_mode = env_is_truthy("SHADOW_ISOLATED");
         let disable_neo4j = isolated_mode || env_is_truthy("SHADOW_DISABLE_NEO4J");
 
-        let default_base = if Path::new("/mnt/disks/shadow-data/Shadow1/data/memory").exists() {
-            PathBuf::from("/mnt/disks/shadow-data/Shadow1/data")
-        } else if Path::new("/home/or/shadow1/data/memory").exists() {
-            PathBuf::from("/home/or/shadow1/data")
-        } else if Path::new("../data/memory").exists() && !Path::new("data/memory/kuzu_db").exists() {
-            PathBuf::from("../data")
-        } else {
-            PathBuf::from("data")
-        };
+        let default_base = resolve_shadow_data_root();
+        let non_canonical_data_override = data_dir_override
+            .as_ref()
+            .map(|p| !is_canonical_prod_data_root(p))
+            .unwrap_or(false);
         let explicit_sophia_override =
-            isolated_mode || data_dir_override.is_some() || sophia_override.is_some();
-        let base = data_dir_override.unwrap_or(default_base);
+            isolated_mode || non_canonical_data_override || sophia_override.is_some();
+        let base = data_dir_override
+            .map(|p| {
+                if p.join("data").join("memory").exists() {
+                    p.join("data")
+                } else {
+                    p
+                }
+            })
+            .unwrap_or(default_base);
 
         let neo4j_bolt_url = if disable_neo4j {
             "bolt://127.0.0.1:1".to_string()
@@ -415,11 +512,12 @@ impl StorageRouter {
         if self.config.isolated_mode || !self.is_default_workspace_sophia() {
             return self.config.base_data_dir.join("memory").join("shadow_ipc");
         }
-        if Path::new("/dev/shm").is_dir() {
-            PathBuf::from("/dev/shm/shadow_ipc")
-        } else {
-            self.config.base_data_dir.join("memory").join("shadow_ipc")
-        }
+        resolve_shadow_ipc_root()
+    }
+
+    /// Canonical SQLite WAL bus path (`/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` or `<effective_ipc_dir>/shadow_ipc_bus.sqlite3`).
+    pub fn effective_ipc_bus_db_path(&self) -> PathBuf {
+        self.effective_ipc_dir().join("shadow_ipc_bus.sqlite3")
     }
 
     pub fn effective_telemetry_dir(&self) -> PathBuf {
@@ -443,16 +541,15 @@ impl StorageRouter {
         if s.starts_with("/tmp") || (!tmp.is_empty() && s.starts_with(&tmp)) || s.contains("test") {
             return false;
         }
-        let base_l = self.config.base_data_dir.to_string_lossy().to_ascii_lowercase();
-        let is_default_base = base_l == "data"
-            || base_l == "../data"
-            || base_l == "/mnt/disks/shadow-data/shadow1/data"
-            || base_l == "/home/or/shadow1/data";
+        let is_default_base = is_canonical_prod_data_root(&self.config.base_data_dir);
         if !is_default_base && !s.ends_with("asi_arch_memory.db") {
             return false;
         }
         s.ends_with("data/memory/asi_arch_memory.db")
             || s.ends_with("data\\memory\\asi_arch_memory.db")
+            || (is_default_base && s.contains("/srv/shadow/"))
+            || (is_default_base && s.contains("/opt/shadow/"))
+            || (is_default_base && s.contains("/mnt/shadow-stage/"))
             || (is_default_base && s.contains("/mnt/disks/shadow-data/"))
             || (is_default_base && s.contains("/home/or/shadow1/"))
     }
@@ -480,8 +577,14 @@ impl StorageRouter {
         if self.config.sophia_db_path.exists() {
             db_paths.push(self.config.sophia_db_path.clone());
         }
+        let env_sophia = resolve_shadow_data_root().join("memory").join("asi_arch_memory.db");
+        if env_sophia.exists() && !db_paths.iter().any(|x| x == &env_sophia) {
+            db_paths.push(env_sophia);
+        }
         for cand in [
             "data/memory/asi_arch_memory.db",
+            "/srv/shadow/data/memory/asi_arch_memory.db",
+            "/opt/shadow/current/data/memory/asi_arch_memory.db",
             "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
             "/mnt/disks/shadow-data/asi_arch_memory.db",
         ] {
@@ -534,7 +637,14 @@ impl StorageRouter {
 
     /// Resolves the active Python interpreter and `edge_memory/kuzu_cpg_engine.py` script path.
     fn resolve_python_and_kuzu_script(&self) -> (String, PathBuf) {
+        let env_py = std::env::var("SHADOW_PYTHON_BIN")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty() && Path::new(s).exists());
+        let data_root = resolve_shadow_data_root();
+        let root_venv_lin = data_root.parent().map(|p| p.join(".venv/bin/python3"));
         let python_candidates = [
+            "/opt/shadow/current/.venv/bin/python3",
             "/mnt/disks/shadow-data/Shadow1/.venv/bin/python3",
             "/home/or/shadow1/.venv/bin/python",
             "../.venv/bin/python3",
@@ -543,22 +653,29 @@ impl StorageRouter {
             ".venv/Scripts/python.exe",
             "python3",
         ];
-        let py_bin = python_candidates
-            .iter()
-            .find(|p| Path::new(p).exists())
-            .copied()
-            .unwrap_or("python3")
-            .to_string();
+        let py_bin = env_py
+            .or_else(|| root_venv_lin.filter(|p| p.exists()).map(|p| p.display().to_string()))
+            .or_else(|| {
+                python_candidates
+                    .iter()
+                    .find(|p| Path::new(p).exists())
+                    .map(|p| (*p).to_string())
+            })
+            .unwrap_or_else(|| "python3".to_string());
 
+        let root_kuzu_script = data_root
+            .parent()
+            .map(|p| p.join("edge_memory/kuzu_cpg_engine.py"));
         let script_candidates = [
+            PathBuf::from("/opt/shadow/current/edge_memory/kuzu_cpg_engine.py"),
             PathBuf::from("/mnt/disks/shadow-data/Shadow1/edge_memory/kuzu_cpg_engine.py"),
             PathBuf::from("/home/or/shadow1/edge_memory/kuzu_cpg_engine.py"),
             PathBuf::from("../edge_memory/kuzu_cpg_engine.py"),
             PathBuf::from("edge_memory/kuzu_cpg_engine.py"),
         ];
-        let script_path = script_candidates
-            .into_iter()
-            .find(|p| p.exists())
+        let script_path = root_kuzu_script
+            .filter(|p| p.exists())
+            .or_else(|| script_candidates.into_iter().find(|p| p.exists()))
             .unwrap_or_else(|| PathBuf::from("edge_memory/kuzu_cpg_engine.py"));
 
         (py_bin, script_path)
@@ -620,9 +737,14 @@ impl StorageRouter {
             }
         }
         if !self.config.isolated_mode {
-            let vm_l2 = PathBuf::from("/mnt/disks/shadow-data/movy_engine/kuzu_l2_db");
-            if vm_l2.exists() {
-                return vm_l2;
+            for cand in [
+                resolve_shadow_data_root().join("movy_engine/kuzu_l2_db"),
+                PathBuf::from("/srv/shadow/data/movy_engine/kuzu_l2_db"),
+                PathBuf::from("/mnt/disks/shadow-data/movy_engine/kuzu_l2_db"),
+            ] {
+                if cand.exists() {
+                    return cand;
+                }
             }
         }
         let base_l2 = self.config.base_data_dir.join("memory").join("kuzu_l2_db");
@@ -1749,10 +1871,17 @@ print(json.dumps({"ep": ep_count, "ev": ev_count, "errors": errors}))
 
         let mut ep_count = 0u64;
         let mut ev_count = 0u64;
-        let out = std::process::Command::new(&py_bin)
-            .args(["-c", py_script, &payload.to_string()])
-            .output()
-            .map_err(|e| format!("Failed to run Sophia SQLite writer ({}): {}", py_bin, e))?;
+        let py_bin_cl = py_bin.clone();
+        let py_script_cl = py_script.to_string();
+        let payload_str = payload.to_string();
+        let out = tokio::task::spawn_blocking(move || {
+            std::process::Command::new(&py_bin_cl)
+                .args(["-c", &py_script_cl, &payload_str])
+                .output()
+        })
+        .await
+        .map_err(|e| format!("Sophia SQLite writer join error: {}", e))?
+        .map_err(|e| format!("Failed to run Sophia SQLite writer ({}): {}", py_bin, e))?;
         let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
         if !out.status.success() {
@@ -2372,8 +2501,11 @@ for db_path in db_paths:
             &self.config.cognee_feedback_path
         };
 
+        let read_path_buf = read_path.to_path_buf();
         let mut store_json: serde_json::Value = if read_path.exists() {
-            let raw = std::fs::read_to_string(read_path)
+            let raw = tokio::task::spawn_blocking(move || std::fs::read_to_string(read_path_buf))
+                .await
+                .map_err(|e| format!("Failed to join read thread: {}", e))?
                 .map_err(|e| format!("Failed to read cognee_feedback.json: {}", e))?;
             serde_json::from_str(&raw).unwrap_or_else(|_| serde_json::json!({}))
         } else {
@@ -2604,22 +2736,30 @@ for db_path in db_paths:
             }
         }
 
-        if let Some(parent) = cognee_write_path.parent() {
-            if !parent.exists() {
-                let _ = std::fs::create_dir_all(parent);
+        let cwp = cognee_write_path.clone();
+        let payload_str = serde_json::to_string_pretty(&store_json).unwrap_or_default();
+        let is_isolated = self.config.isolated_mode || self.config.explicit_sophia_override;
+        let write_res = tokio::task::spawn_blocking(move || {
+            if let Some(parent) = cwp.parent() {
+                if !parent.exists() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
             }
-        }
-        if let Err(e) = std::fs::write(
-            &cognee_write_path,
-            serde_json::to_string_pretty(&store_json).unwrap_or_default(),
-        ) {
-            if !self.config.isolated_mode && !self.config.explicit_sophia_override {
-                let fallback_path = std::path::PathBuf::from("/tmp/cognee_feedback.json");
-                let _ = std::fs::write(&fallback_path, serde_json::to_string_pretty(&store_json).unwrap_or_default());
+            if let Err(e) = std::fs::write(&cwp, &payload_str) {
+                if !is_isolated {
+                    let fallback_path = std::path::PathBuf::from("/tmp/cognee_feedback.json");
+                    let _ = std::fs::write(&fallback_path, &payload_str);
+                }
+                if e.kind() != std::io::ErrorKind::PermissionDenied {
+                    return Err(format!("Failed to persist cognee_feedback.json: {}", e));
+                }
             }
-            if e.kind() != std::io::ErrorKind::PermissionDenied {
-                return Err(format!("Failed to persist cognee_feedback.json: {}", e));
-            }
+            Ok(())
+        })
+        .await
+        .map_err(|e| format!("Failed to join write thread: {}", e))?;
+        if let Err(e) = write_res {
+            return Err(e);
         }
 
         // Also mirror feedback idempotently into `asi_arch_memory.db` (`cognee_telemetry_events`)
@@ -2694,9 +2834,10 @@ for dbp in p["db_paths"]:
         errors.append(f"{rp}: {exc}")
 print(json.dumps({"errors": errors}))
 "#;
-        match std::process::Command::new(&py_bin)
+        match tokio::process::Command::new(&py_bin)
             .args(["-c", py_sqlite_sync, &sqlite_payload.to_string()])
             .output()
+            .await
         {
             Ok(out) => {
                 if !out.status.success() {
@@ -2777,12 +2918,14 @@ print(json.dumps({"errors": errors}))
         cloud_sync: &crate::cloud_sync::CloudSyncClient,
         auth_token: Option<&str>,
     ) -> Result<usize, String> {
-        use std::io::Write;
         if !self.config.sync_delta_log_path.exists() {
             return Ok(0);
         }
 
-        let content = std::fs::read_to_string(&self.config.sync_delta_log_path)
+        let sync_p = self.config.sync_delta_log_path.clone();
+        let content = tokio::task::spawn_blocking(move || std::fs::read_to_string(sync_p))
+            .await
+            .map_err(|e| format!("Failed to join read thread: {}", e))?
             .map_err(|e| format!("Failed to read sync_delta_log: {}", e))?;
 
         let mut valid_lines: Vec<String> = Vec::new();
@@ -2826,31 +2969,40 @@ print(json.dumps({"errors": errors}))
 
         if !quarantined_entries.is_empty() {
             let q_path = self.quarantine_delta_log_path();
-            if let Some(parent) = q_path.parent() {
-                let _ = std::fs::create_dir_all(parent);
-            }
-            let mut q_file = std::fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(&q_path)
-                .map_err(|e| format!("Failed to open quarantine log {}: {}", q_path.display(), e))?;
-            for qline in &quarantined_entries {
-                writeln!(q_file, "{}", qline)
-                    .map_err(|e| format!("Failed to write quarantine log {}: {}", q_path.display(), e))?;
-            }
+            let sync_path = self.config.sync_delta_log_path.clone();
+            let q_entries_clone = quarantined_entries.clone();
+            let v_lines_clone = valid_lines.clone();
+            tokio::task::spawn_blocking(move || -> Result<(), String> {
+                if let Some(parent) = q_path.parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                use std::io::Write;
+                let mut q_file = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&q_path)
+                    .map_err(|e| format!("Failed to open quarantine log {}: {}", q_path.display(), e))?;
+                for qline in &q_entries_clone {
+                    writeln!(q_file, "{}", qline)
+                        .map_err(|e| format!("Failed to write quarantine log {}: {}", q_path.display(), e))?;
+                }
+                // Rewrite active delta log immediately with ONLY valid pending records
+                let remaining = if v_lines_clone.is_empty() {
+                    String::new()
+                } else {
+                    format!("{}\n", v_lines_clone.join("\n"))
+                };
+                std::fs::write(&sync_path, remaining)
+                    .map_err(|e| format!("Failed to rewrite active sync_delta_log after quarantine: {}", e))?;
+                Ok(())
+            })
+            .await
+            .map_err(|e| format!("spawn_blocking join error: {}", e))??;
             eprintln!(
                 "[STORAGE-ROUTER] Quarantined {} legacy/unconfirmed delta line(s) to {} so valid rows are not head-of-line blocked",
                 quarantined_entries.len(),
-                q_path.display()
+                self.quarantine_delta_log_path().display()
             );
-            // Rewrite active delta log immediately with ONLY valid pending records
-            let remaining = if valid_lines.is_empty() {
-                String::new()
-            } else {
-                format!("{}\n", valid_lines.join("\n"))
-            };
-            std::fs::write(&self.config.sync_delta_log_path, remaining)
-                .map_err(|e| format!("Failed to rewrite active sync_delta_log after quarantine: {}", e))?;
         }
 
         if valid_records.is_empty() {
@@ -2861,7 +3013,7 @@ print(json.dumps({"errors": errors}))
         match cloud_sync.stream_to_bigquery(&valid_records, auth_token).await {
             Ok(res) => {
                 if res.rows_inserted > 0 {
-                    let _ = std::fs::write(&self.config.sync_delta_log_path, "");
+                    let _ = tokio::fs::write(&self.config.sync_delta_log_path, "").await;
                     self.restore_bigquery_primary();
                     Ok(count)
                 } else {
@@ -3023,6 +3175,31 @@ print(json.dumps({"errors": errors}))
         specs
     }
 
+    /// Non-blocking TCP connection probe for async contexts (avoids blocking Tokio runtime threads).
+    pub async fn probe_tcp_endpoint_async(addr_or_url: &str, timeout_ms: u64) -> bool {
+        let host_port = if let Some(stripped) = addr_or_url.strip_prefix("http://") {
+            stripped.split('/').next().unwrap_or(stripped)
+        } else if let Some(stripped) = addr_or_url.strip_prefix("https://") {
+            stripped.split('/').next().unwrap_or(stripped)
+        } else {
+            addr_or_url
+        };
+        let addr = if host_port.contains(':') {
+            host_port.to_string()
+        } else {
+            format!("{}:7474", host_port)
+        };
+        match tokio::time::timeout(
+            std::time::Duration::from_millis(timeout_ms),
+            tokio::net::TcpStream::connect(&addr),
+        )
+        .await
+        {
+            Ok(Ok(_)) => true,
+            _ => false,
+        }
+    }
+
     /// Queries live Neo4j L3 for existing visit counts and UCB1 scores across `MissionTripletNode`
     /// and `ExecutionTargetNode` so daemon restarts preserve exploration history across the graph.
     pub async fn fetch_live_neo4j_visit_and_ucb1_map(
@@ -3032,10 +3209,7 @@ print(json.dumps({"errors": errors}))
         let allow_neo4j = !self.config.isolated_mode
             && self.config.active_mode != DataPlaneMode::LocalKuzuOffline
             && (self.config.active_mode != DataPlaneMode::KuzuEmbedded
-                || crate::vm_execution_bridge::VmExecutionBridge::probe_tcp_endpoint(
-                    &self.config.neo4j_http_url,
-                    100,
-                ));
+                || Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await);
         if !allow_neo4j {
             return out;
         }
@@ -3409,16 +3583,20 @@ print(json.dumps({"hit": hit, "errors": errors}))
 
         // 1. Read cognee_feedback.json (configured path takes priority; fallbacks only when default workspace)
         let mut json_paths = Vec::new();
+        let fallback_cognee_env = resolve_shadow_data_root()
+            .join("memory")
+            .join("cognee_feedback.json");
         if self.config.cognee_feedback_path.exists() {
             json_paths.push(self.config.cognee_feedback_path.clone());
         } else if is_default_workspace {
             for cand in [
-                "data/memory/cognee_feedback.json",
-                "/mnt/disks/shadow-data/Shadow1/data/memory/cognee_feedback.json",
+                PathBuf::from("data/memory/cognee_feedback.json"),
+                fallback_cognee_env,
+                PathBuf::from("/srv/shadow/data/memory/cognee_feedback.json"),
+                PathBuf::from("/mnt/disks/shadow-data/Shadow1/data/memory/cognee_feedback.json"),
             ] {
-                let p = PathBuf::from(cand);
-                if p.exists() && !json_paths.iter().any(|x| x == &p) {
-                    json_paths.push(p);
+                if cand.exists() && !json_paths.iter().any(|x| x == &cand) {
+                    json_paths.push(cand);
                 }
             }
         }
@@ -4108,7 +4286,27 @@ print(json.dumps({
                 }
             }
 
-            let live_out_dir = PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+            let data_parent = if let Some(p) = env_nonempty_path("SHADOW_MOVY_RUNS_DIR") {
+                p
+            } else if Path::new("/srv/shadow/prod/movy_runs").exists() {
+                PathBuf::from("/srv/shadow/prod/movy_runs")
+            } else if Path::new("/mnt/disks/shadow-data/movy_runs").exists() {
+                PathBuf::from("/mnt/disks/shadow-data/movy_runs")
+            } else {
+                let data_root = resolve_shadow_data_root();
+                if data_root.join("movy_runs").exists() {
+                    data_root.join("movy_runs")
+                } else if data_root.parent().map(|p| p.join("movy_runs").exists()).unwrap_or(false) {
+                    data_root.parent().unwrap().join("movy_runs")
+                } else {
+                    data_root
+                        .parent()
+                        .and_then(|p| p.parent())
+                        .map(|gp| gp.join("movy_runs"))
+                        .unwrap_or_else(|| PathBuf::from("/mnt/disks/shadow-data/movy_runs"))
+                }
+            };
+            let live_out_dir = data_parent
                 .join(target_name)
                 .join("output_latest");
             if live_out_dir.is_dir() {
@@ -4342,10 +4540,11 @@ impl PythFeedTelemetry {
     pub const STATUS_ONCHAIN_CP_341905794: &'static str = "ONCHAIN_CHECKPOINT_341905794";
     pub const STATUS_HERMES_VERIFIED_VAA: &'static str = "HERMES_VERIFIED_VAA";
 
-    /// Verified Sui Mainnet Pyth PriceInfoObject feed IDs at checkpoint 341905794.
+    /// Verified Sui Mainnet Pyth PriceInfoObject feed IDs at checkpoint 341905794 (Zero-Mock: only verified on-chain objects).
     pub const CANONICAL_ONCHAIN_FEED_IDS: &'static [&'static str] = &[
         "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37", // SUI/USD
-        "0x5dec622733a204ca27f5a90d8c2ced4531aa40d40e392dde5544144c1f5258d7", // USDC/USD
+        "0x5dec622733a204ca27f5a90d8c2ced4531aa40d40e392dde5544144c1f5258d7", // USDC/USD (legacy)
+        "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab", // USDC/USD (149B BCS)
         "0x35e5c78223d8b10b6a55f2e174b1a02c22e3c3c94878f80e6289f5b7e5f23d8d", // BTC/USD
         "0x50c67b3fd221689f15f9c337489c87883b9d0c14b249b96f5e503b354b7a9962", // ETH/USD
     ];
@@ -4745,6 +4944,1079 @@ pub fn verify_grpc_hydration_receipt(
         source_mode,
         drift_warning,
         receipt: Some(receipt),
+    }
+}
+
+/// Canonical SQLite WAL Bus DDL for `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` (`PKG-30` / `PKG-39`).
+/// Enforces `STRICT` typing, `non_vacuous_verified = 1`, `secondary_family IS NOT NULL`,
+/// `witness_families_mask` (`>= 2` disjoint witness families), `patched_control = 'ZERO_LOSS_PASS'`,
+/// and strict `UNPROVEN != FALSIFIED` separation at the database constraint layer.
+pub const SHADOW_IPC_BUS_SCHEMA_SQL: &str = r#"
+PRAGMA journal_mode = WAL;
+PRAGMA synchronous = NORMAL;
+PRAGMA busy_timeout = 5000;
+PRAGMA foreign_keys = ON;
+PRAGMA temp_store = MEMORY;
+
+CREATE TABLE IF NOT EXISTS ipc_movy_control (
+    target_name           TEXT PRIMARY KEY,
+    checkpoint            INTEGER NOT NULL,
+    package_digest        TEXT NOT NULL,
+    privilege_fns_csv     TEXT NOT NULL DEFAULT '',
+    include_modules_csv   TEXT NOT NULL DEFAULT '',
+    include_functions_csv TEXT NOT NULL DEFAULT '',
+    pyth_status           TEXT NOT NULL CHECK (pyth_status IN ('VERIFIED_149B','STALE','AUTH_REQUIRED_401','UNAVAILABLE')),
+    pyth_freshness_ms     INTEGER NOT NULL DEFAULT 0,
+    pyth_vaa_verified     INTEGER NOT NULL DEFAULT 0 CHECK (pyth_vaa_verified IN (0,1)),
+    pyth_feed_count       INTEGER NOT NULL DEFAULT 0,
+    mutation_policy_bcs   BLOB,
+    updated_at_ms         INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS ipc_smt_witnesses (
+    witness_id            TEXT PRIMARY KEY,
+    property_id           TEXT NOT NULL,
+    target_module         TEXT NOT NULL,
+    target_function       TEXT NOT NULL,
+    package_digest        TEXT NOT NULL,
+    formula_sha256        TEXT NOT NULL,
+    source_sha256         TEXT NOT NULL DEFAULT '',
+    bytecode_grounded     INTEGER NOT NULL CHECK (bytecode_grounded IN (0,1)),
+    non_vacuous_state     TEXT NOT NULL CHECK (non_vacuous_state IN ('CONFIRMED_NON_VACUOUS','VACUOUS','UNCHECKED')),
+    solver_family         TEXT NOT NULL CHECK (solver_family IN ('z3','cvc5')),
+    sat_status            TEXT NOT NULL CHECK (sat_status IN ('SAT','UNSAT','UNKNOWN','TIMEOUT','ERROR')),
+    witness_bcs           BLOB,
+    rlimit_units          INTEGER NOT NULL DEFAULT 0,
+    duration_ms           INTEGER NOT NULL DEFAULT 0,
+    created_at_ms         INTEGER NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS idx_smt_grounding ON ipc_smt_witnesses(package_digest, formula_sha256, bytecode_grounded);
+
+CREATE TABLE IF NOT EXISTS ipc_validation_queue (
+    queue_id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id                   TEXT NOT NULL UNIQUE,
+    property_id              TEXT NOT NULL,
+    target_protocol          TEXT NOT NULL,
+    target_module            TEXT NOT NULL,
+    target_function          TEXT NOT NULL,
+    package_digest           TEXT NOT NULL,
+    checkpoint               INTEGER NOT NULL,
+    primary_tool             TEXT NOT NULL,
+    primary_family           TEXT NOT NULL,
+    secondary_tool           TEXT,
+    secondary_family         TEXT,
+    witness_families_mask    INTEGER NOT NULL DEFAULT 0,
+    non_vacuous_verified     INTEGER NOT NULL DEFAULT 0 CHECK (non_vacuous_verified IN (0,1)),
+    bcs_tx_v1                BLOB,
+    type_tags_bcs            BLOB,
+    patched_control_tx_bcs   BLOB,
+    status                   TEXT NOT NULL CHECK (status IN ('PENDING','CLAIMED','VERIFIED_E2','VERIFIED_E3','UNPROVEN','FALSIFIED','TIMEOUT','TOOL_UNAVAILABLE')),
+    patched_control_executed INTEGER NOT NULL DEFAULT 0 CHECK (patched_control_executed IN (0,1)),
+    patched_control          TEXT NOT NULL DEFAULT 'NOT_RUN' CHECK (patched_control IN ('NOT_RUN','ZERO_LOSS_PASS','REPRODUCED_FP','ERROR')),
+    evidence_tier            TEXT NOT NULL DEFAULT 'E1' CHECK (evidence_tier IN ('E1','E2','E3','NONE')),
+    net_delta_usd            REAL NOT NULL DEFAULT 0.0,
+    patched_profit_usd       REAL,
+    bayes_confidence         REAL NOT NULL DEFAULT 0.0,
+    verifier_signoff         INTEGER NOT NULL DEFAULT 0 CHECK (verifier_signoff IN (0,1)),
+    claimed_by               TEXT,
+    lease_until_ms           INTEGER,
+    created_at_ms            INTEGER NOT NULL,
+    updated_at_ms            INTEGER NOT NULL,
+    CHECK (status NOT IN ('UNPROVEN','FALSIFIED','TIMEOUT','TOOL_UNAVAILABLE') OR evidence_tier = 'NONE'),
+    CHECK (status != 'FALSIFIED' OR (patched_control_executed = 1 AND patched_control = 'REPRODUCED_FP')),
+    CHECK (status != 'VERIFIED_E2' OR evidence_tier = 'E2'),
+    CHECK (status != 'VERIFIED_E3' OR evidence_tier = 'E3'),
+    CHECK (evidence_tier != 'E2' OR (
+        status = 'VERIFIED_E2'
+        AND secondary_tool IS NOT NULL
+        AND secondary_family IS NOT NULL
+        AND primary_family != secondary_family
+        AND witness_families_mask > 0
+        AND (witness_families_mask & (witness_families_mask - 1)) != 0
+        AND non_vacuous_verified = 1
+        AND patched_control_executed = 1
+        AND patched_control = 'ZERO_LOSS_PASS'
+        AND bayes_confidence >= 0.9346
+    )),
+    CHECK (evidence_tier != 'E3' OR (
+        status = 'VERIFIED_E3'
+        AND secondary_tool IS NOT NULL
+        AND secondary_family IS NOT NULL
+        AND primary_family != secondary_family
+        AND witness_families_mask > 0
+        AND (witness_families_mask & (witness_families_mask - 1)) != 0
+        AND non_vacuous_verified = 1
+        AND patched_control_executed = 1
+        AND patched_control = 'ZERO_LOSS_PASS'
+        AND bayes_confidence >= 0.9346
+        AND net_delta_usd > 100.0
+        AND verifier_signoff = 1
+    ))
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS ipc_cross_protocol_ptb_seeds (
+    seed_sha256           TEXT PRIMARY KEY,
+    protocols_csv         TEXT NOT NULL,
+    checkpoint            INTEGER NOT NULL,
+    bcs_tx_v1             BLOB NOT NULL,
+    executed_on_fork      INTEGER NOT NULL DEFAULT 0 CHECK (executed_on_fork IN (0,1)),
+    created_at_ms         INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS ipc_kuzu_writeback_edges (
+    edge_id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id                TEXT NOT NULL,
+    edge_type             TEXT NOT NULL CHECK (edge_type IN ('TARGETS','TESTS_PROPERTY','SUPPORTS','REFUTES','DOCUMENTS')),
+    src_node_id           TEXT NOT NULL,
+    dst_node_id           TEXT NOT NULL,
+    package_digest        TEXT NOT NULL,
+    disposition           TEXT NOT NULL CHECK (disposition IN ('E1_CANDIDATE','E2_WITNESS','E3_VERIFIED','UNPROVEN','FALSIFIED')),
+    consumed_by_kuzu      INTEGER NOT NULL DEFAULT 0 CHECK (consumed_by_kuzu IN (0,1)),
+    created_at_ms         INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS ipc_controller_heartbeat (
+    instance_id           TEXT PRIMARY KEY,
+    cloud_target          TEXT NOT NULL CHECK (cloud_target IN ('gcp','azure','edge')),
+    total_iterations      INTEGER NOT NULL,
+    bound_local_crates    INTEGER NOT NULL CHECK (bound_local_crates = 28),
+    monitor_topology_ok   INTEGER NOT NULL CHECK (monitor_topology_ok IN (0,1)),
+    e1_candidates_seen    INTEGER NOT NULL,
+    e2_witnesses_total    INTEGER NOT NULL,
+    e3_bounties_total     INTEGER NOT NULL,
+    falsified_fp_total    INTEGER NOT NULL,
+    unproven_total        INTEGER NOT NULL,
+    last_validation_score REAL NOT NULL,
+    updated_at_ms         INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS ipc_stream_telemetry (
+    stream_id             TEXT PRIMARY KEY,
+    channel_name          TEXT NOT NULL,
+    producer_fw           TEXT NOT NULL,
+    consumer_fw           TEXT NOT NULL,
+    rows_transferred      INTEGER NOT NULL,
+    bytes_transferred     INTEGER NOT NULL,
+    rows_per_sec          REAL NOT NULL,
+    bytes_per_sec         REAL NOT NULL,
+    p50_us                REAL NOT NULL,
+    p99_us                REAL NOT NULL,
+    recorded_at_ms        INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS bq_delta_outbox (
+    outbox_id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    job_id                TEXT NOT NULL UNIQUE,
+    payload_json          TEXT NOT NULL,
+    synced_to_bq          INTEGER NOT NULL DEFAULT 0 CHECK (synced_to_bq IN (0,1)),
+    created_at_ms         INTEGER NOT NULL
+) STRICT;
+"#;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcValidationJobInput {
+    pub job_id: String,
+    pub property_id: String,
+    pub target_protocol: String,
+    pub target_module: String,
+    pub target_function: String,
+    pub package_digest: String,
+    pub checkpoint: u64,
+    pub primary_tool: String,
+    pub primary_family: String,
+    pub witness_families_mask: u64,
+    pub non_vacuous_verified: bool,
+    pub net_delta_usd: f64,
+    pub bayes_confidence: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcValidationQueueRow {
+    pub queue_id: i64,
+    pub job_id: String,
+    pub property_id: String,
+    pub target_protocol: String,
+    pub target_module: String,
+    pub target_function: String,
+    pub package_digest: String,
+    pub checkpoint: u64,
+    pub primary_tool: String,
+    pub primary_family: String,
+    pub secondary_tool: Option<String>,
+    pub secondary_family: Option<String>,
+    pub witness_families_mask: u64,
+    pub non_vacuous_verified: bool,
+    pub status: String,
+    pub patched_control_executed: bool,
+    pub patched_control: String,
+    pub evidence_tier: String,
+    pub net_delta_usd: f64,
+    pub patched_profit_usd: Option<f64>,
+    pub bayes_confidence: f64,
+    pub verifier_signoff: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcValidationJobOutcome {
+    pub job_id: String,
+    pub secondary_tool: Option<String>,
+    pub secondary_family: Option<String>,
+    pub witness_families_mask: u64,
+    pub non_vacuous_verified: bool,
+    pub status: String,
+    pub patched_control_executed: bool,
+    pub patched_control: String,
+    pub evidence_tier: String,
+    pub net_delta_usd: f64,
+    pub patched_profit_usd: Option<f64>,
+    pub bayes_confidence: f64,
+    pub verifier_signoff: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcSmtWitnessRecord {
+    pub witness_id: String,
+    pub property_id: String,
+    pub target_module: String,
+    pub target_function: String,
+    pub package_digest: String,
+    pub formula_sha256: String,
+    pub source_sha256: String,
+    pub bytecode_grounded: bool,
+    pub non_vacuous_state: String,
+    pub solver_family: String,
+    pub sat_status: String,
+    #[serde(default)]
+    pub witness_bcs: Option<Vec<u8>>,
+    pub rlimit_units: u64,
+    pub duration_ms: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcStreamTelemetryRecord {
+    pub stream_id: String,
+    pub channel_name: String,
+    pub producer_fw: String,
+    pub consumer_fw: String,
+    pub rows_transferred: u64,
+    pub bytes_transferred: u64,
+    pub rows_per_sec: f64,
+    pub bytes_per_sec: f64,
+    pub p50_us: f64,
+    pub p99_us: f64,
+    pub recorded_at_ms: i64,
+}
+
+/// Thread-safe in-memory metrics collector for high-throughput zero-JSON binary streams.
+#[derive(Debug, Clone)]
+pub struct IpcStreamMetricsCollector {
+    pub stream_id: String,
+    pub channel_name: String,
+    pub producer_fw: String,
+    pub consumer_fw: String,
+    pub rows_transferred: u64,
+    pub bytes_transferred: u64,
+    pub latencies_us: Vec<f64>,
+    pub start_instant: std::time::Instant,
+}
+
+impl IpcStreamMetricsCollector {
+    pub fn new(stream_id: &str, channel_name: &str, producer_fw: &str, consumer_fw: &str) -> Self {
+        Self {
+            stream_id: stream_id.to_string(),
+            channel_name: channel_name.to_string(),
+            producer_fw: producer_fw.to_string(),
+            consumer_fw: consumer_fw.to_string(),
+            rows_transferred: 0,
+            bytes_transferred: 0,
+            latencies_us: Vec::new(),
+            start_instant: std::time::Instant::now(),
+        }
+    }
+
+    pub fn record_batch(&mut self, rows: u64, bytes: u64, duration_us: f64) {
+        self.rows_transferred = self.rows_transferred.saturating_add(rows);
+        self.bytes_transferred = self.bytes_transferred.saturating_add(bytes);
+        if duration_us.is_finite() && duration_us >= 0.0 {
+            self.latencies_us.push(duration_us);
+        }
+    }
+
+    pub fn snapshot(&self) -> IpcStreamTelemetryRecord {
+        let elapsed_secs = self.start_instant.elapsed().as_secs_f64().max(0.001);
+        let rows_per_sec = self.rows_transferred as f64 / elapsed_secs;
+        let bytes_per_sec = self.bytes_transferred as f64 / elapsed_secs;
+
+        let (p50_us, p99_us) = if self.latencies_us.is_empty() {
+            (0.0, 0.0)
+        } else {
+            let mut sorted = self.latencies_us.clone();
+            sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            let idx_50 = ((sorted.len() as f64 * 0.50).round() as usize).min(sorted.len() - 1);
+            let idx_99 = ((sorted.len() as f64 * 0.99).round() as usize).min(sorted.len() - 1);
+            (sorted[idx_50], sorted[idx_99])
+        };
+
+        IpcStreamTelemetryRecord {
+            stream_id: self.stream_id.clone(),
+            channel_name: self.channel_name.clone(),
+            producer_fw: self.producer_fw.clone(),
+            consumer_fw: self.consumer_fw.clone(),
+            rows_transferred: self.rows_transferred,
+            bytes_transferred: self.bytes_transferred,
+            rows_per_sec,
+            bytes_per_sec,
+            p50_us,
+            p99_us,
+            recorded_at_ms: chrono::Utc::now().timestamp_millis(),
+        }
+    }
+}
+
+/// 4096-bit (64 x u64) Hyperdimensional Computing (HDC) sketch for high-speed XOR + popcount deduplication.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HdcSignature4096(pub [u64; 64]);
+
+impl serde::Serialize for HdcSignature4096 {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        let mut hex = String::with_capacity(64 * 16);
+        for w in &self.0 {
+            hex.push_str(&format!("{:016x}", w));
+        }
+        serializer.serialize_str(&hex)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for HdcSignature4096 {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let s = String::deserialize(deserializer)?;
+        let mut words = [0u64; 64];
+        if s.len() >= 64 * 16 {
+            for (i, chunk) in s.as_bytes().chunks_exact(16).take(64).enumerate() {
+                if let Ok(w_str) = std::str::from_utf8(chunk) {
+                    words[i] = u64::from_str_radix(w_str, 16).unwrap_or(0);
+                }
+            }
+        }
+        Ok(HdcSignature4096(words))
+    }
+}
+
+impl HdcSignature4096 {
+    pub const TOTAL_BITS: usize = 4096;
+    pub const WORDS: usize = 64;
+
+    /// Builds a deterministic 4096-bit signature from input byte stream using chunked SHA-256 projections.
+    pub fn from_bytes(bytes: &[u8]) -> Self {
+        use sha2::{Digest, Sha256};
+        let mut words = [0u64; 64];
+        if bytes.is_empty() {
+            return Self(words);
+        }
+        for (chunk_idx, chunk) in bytes.chunks(16).enumerate() {
+            let mut h = Sha256::new();
+            h.update((chunk_idx as u64).to_le_bytes());
+            h.update(chunk);
+            let digest = h.finalize();
+            for segment in 0..16 {
+                let shift = (chunk_idx + segment) % 16;
+                for i in 0..4 {
+                    let w = u64::from_le_bytes(digest[i * 8..(i + 1) * 8].try_into().unwrap());
+                    words[shift * 4 + i] ^= w.rotate_left((segment * 4) as u32);
+                }
+            }
+        }
+        Self(words)
+    }
+
+    /// Computes the Hamming distance (number of differing bits) using hardware popcount.
+    #[inline]
+    pub fn hamming_distance(&self, other: &Self) -> u32 {
+        let mut dist = 0u32;
+        for i in 0..64 {
+            dist += (self.0[i] ^ other.0[i]).count_ones();
+        }
+        dist
+    }
+
+    /// Computes normalized cosine/Hamming similarity in [0.0, 1.0].
+    pub fn similarity(&self, other: &Self) -> f64 {
+        let dist = self.hamming_distance(other);
+        1.0 - (dist as f64 / 4096.0)
+    }
+
+    /// Returns true if the Hamming distance is within the specified bit threshold.
+    pub fn is_near_duplicate(&self, other: &Self, max_bit_difference: u32) -> bool {
+        self.hamming_distance(other) <= max_bit_difference
+    }
+}
+
+/// Fast rolling deduplicator over 4096-bit HDC signatures.
+#[derive(Debug, Clone, Default)]
+pub struct HdcDeduplicator {
+    signatures: Vec<HdcSignature4096>,
+    max_history: usize,
+}
+
+impl HdcDeduplicator {
+    pub fn new(max_history: usize) -> Self {
+        Self {
+            signatures: Vec::with_capacity(max_history),
+            max_history: max_history.max(16),
+        }
+    }
+
+    pub fn is_duplicate_or_insert(&mut self, sig: HdcSignature4096, max_bit_distance: u32) -> bool {
+        for existing in &self.signatures {
+            if existing.is_near_duplicate(&sig, max_bit_distance) {
+                return true;
+            }
+        }
+        if self.signatures.len() >= self.max_history {
+            self.signatures.remove(0);
+        }
+        self.signatures.push(sig);
+        false
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcKuzuWritebackEdge {
+    pub job_id: String,
+    pub edge_type: String,
+    pub src_node_id: String,
+    pub dst_node_id: String,
+    pub package_digest: String,
+    pub disposition: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcControllerHeartbeat {
+    pub instance_id: String,
+    pub cloud_target: String,
+    pub total_iterations: u64,
+    pub bound_local_crates: usize,
+    pub monitor_topology_ok: bool,
+    pub e1_candidates_seen: u64,
+    pub e2_witnesses_total: u64,
+    pub e3_bounties_total: u64,
+    pub falsified_fp_total: u64,
+    pub unproven_total: u64,
+    pub last_validation_score: f64,
+}
+
+struct PersistentSqliteWorker {
+    child: std::process::Child,
+    stdin: std::io::BufWriter<std::process::ChildStdin>,
+    rx: std::sync::mpsc::Receiver<std::io::Result<String>>,
+}
+
+const PERSISTENT_SQLITE_WORKER_PY: &str = r#"
+import json, os, sqlite3, sys
+conns = {}
+def get_conn(dbp):
+    rp = os.path.realpath(dbp)
+    c = conns.get(rp)
+    if c is None:
+        parent = os.path.dirname(rp)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        c = sqlite3.connect(rp, timeout=5.0, isolation_level=None)
+        c.execute("PRAGMA journal_mode = WAL")
+        c.execute("PRAGMA synchronous = NORMAL")
+        c.execute("PRAGMA busy_timeout = 5000")
+        c.execute("PRAGMA foreign_keys = ON")
+        c.execute("PRAGMA temp_store = MEMORY")
+        conns[rp] = c
+    return c
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    try:
+        req = json.loads(line)
+        dbp = req["db_path"]
+        op = req["op"]
+        c = get_conn(dbp)
+        params = [sqlite3.Binary(bytes.fromhex(p["__blob_hex__"])) if isinstance(p, dict) and "__blob_hex__" in p else p for p in req.get("params", [])]
+        if op == "exec_script":
+            c.executescript(req["sql"])
+            resp = {"ok": True}
+        elif op == "exec":
+            c.execute("BEGIN IMMEDIATE")
+            try:
+                cur = c.execute(req["sql"], params)
+                rc = cur.rowcount
+                c.execute("COMMIT")
+            except Exception:
+                try:
+                    c.execute("ROLLBACK")
+                except Exception:
+                    pass
+                raise
+            resp = {"ok": True, "rowcount": rc}
+        elif op == "query":
+            cur = c.execute(req["sql"], params)
+            cols = [d[0] for d in (cur.description or [])]
+            raw_rows = cur.fetchall()
+            rows = []
+            for r in raw_rows:
+                row_dict = {}
+                for k, v in zip(cols, r):
+                    if isinstance(v, (bytes, bytearray, memoryview)):
+                        row_dict[k] = {"__blob_hex__": bytes(v).hex()}
+                    else:
+                        row_dict[k] = v
+                rows.append(row_dict)
+            resp = {"ok": True, "rows": rows}
+        else:
+            resp = {"ok": False, "error": f"unknown op {op}"}
+    except Exception as exc:
+        resp = {"ok": False, "error": str(exc)}
+    try:
+        sys.stdout.write(json.dumps(resp) + "\n")
+        sys.stdout.flush()
+    except Exception as exc2:
+        try:
+            sys.stdout.write(json.dumps({"ok": False, "error": f"json_serialize_error: {exc2}"}) + "\n")
+            sys.stdout.flush()
+        except Exception:
+            pass
+"#;
+
+fn spawn_persistent_sqlite_worker(py_bin: &str) -> Result<PersistentSqliteWorker, String> {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(py_bin)
+        .args(["-u", "-c", PERSISTENT_SQLITE_WORKER_PY])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| format!("Failed to spawn persistent SQLite WAL worker ({}): {}", py_bin, e))?;
+    let stdin = child
+        .stdin
+        .take()
+        .ok_or_else(|| "Missing stdin on SQLite WAL worker".to_string())?;
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "Missing stdout on SQLite WAL worker".to_string())?;
+
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("shadow-sqlite-wal-reader".to_string())
+        .spawn(move || {
+            use std::io::BufRead;
+            let mut reader = std::io::BufReader::new(stdout);
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        if tx.send(Ok(line)).is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Err(e));
+                        break;
+                    }
+                }
+            }
+        })
+        .map_err(|e| format!("Failed to spawn SQLite WAL reader thread: {}", e))?;
+
+    Ok(PersistentSqliteWorker {
+        child,
+        stdin: std::io::BufWriter::new(stdin),
+        rx,
+    })
+}
+
+fn persistent_sqlite_worker_slot() -> &'static std::sync::Mutex<Option<PersistentSqliteWorker>> {
+    static WORKER: std::sync::OnceLock<std::sync::Mutex<Option<PersistentSqliteWorker>>> =
+        std::sync::OnceLock::new();
+    WORKER.get_or_init(|| std::sync::Mutex::new(None))
+}
+
+impl StorageRouter {
+    fn sqlite_wal_rpc(&self, req: serde_json::Value) -> Result<serde_json::Value, String> {
+        use std::io::Write;
+        let (py_bin, _) = self.resolve_python_and_kuzu_script();
+        let line_payload = format!("{}\n", req);
+        let mut guard = persistent_sqlite_worker_slot()
+            .lock()
+            .map_err(|_| "SQLite WAL worker mutex poisoned".to_string())?;
+
+        for attempt in 0..2 {
+            if guard.is_none() {
+                *guard = Some(spawn_persistent_sqlite_worker(&py_bin)?);
+            }
+            if let Some(worker) = guard.as_mut() {
+                let write_ok = worker.stdin.write_all(line_payload.as_bytes()).is_ok()
+                    && worker.stdin.flush().is_ok();
+                if write_ok {
+                    match worker.rx.recv_timeout(std::time::Duration::from_secs(12)) {
+                        Ok(Ok(resp_line)) if !resp_line.trim().is_empty() => {
+                            let parsed: serde_json::Value = serde_json::from_str(resp_line.trim())
+                                .map_err(|e| format!("Invalid SQLite WAL worker response: {}", e))?;
+                            if parsed.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
+                                return Ok(parsed);
+                            }
+                            let err = parsed
+                                .get("error")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("SQLite WAL worker error")
+                                .to_string();
+                            return Err(err);
+                        }
+                        Ok(Ok(_)) => {
+                            // Empty line received, retry worker
+                        }
+                        Ok(Err(e)) => {
+                            eprintln!("[sqlite_wal_rpc] Worker IO error: {}", e);
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                            eprintln!("[sqlite_wal_rpc] Timeout (12s) waiting for SQLite WAL response; killing worker child");
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            eprintln!("[sqlite_wal_rpc] Worker reader disconnected");
+                        }
+                    }
+                }
+                let _ = worker.child.kill();
+                let _ = worker.child.wait();
+                *guard = None;
+                if attempt == 1 {
+                    return Err("Persistent SQLite WAL worker communication failed after respawn".to_string());
+                }
+            }
+        }
+        Err("Unreachable SQLite WAL worker retry".to_string())
+    }
+
+    /// Initializes `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` (or `<effective_ipc_dir>/shadow_ipc_bus.sqlite3`)
+    /// with the canonical WAL mode + `STRICT` schema and all Gate A–D / `E1/E2/E3` / `UNPROVEN != FALSIFIED` checks.
+    pub fn init_ipc_bus_schema(&self) -> Result<PathBuf, String> {
+        let bus_path = self.effective_ipc_bus_db_path();
+        if let Some(parent) = bus_path.parent() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed creating IPC bus directory {}: {}", parent.display(), e))?;
+        }
+        self.sqlite_wal_rpc(serde_json::json!({
+            "db_path": bus_path.display().to_string(),
+            "op": "exec_script",
+            "sql": SHADOW_IPC_BUS_SCHEMA_SQL,
+        }))?;
+        Ok(bus_path)
+    }
+
+    /// Executes an immediate SQLite WAL write (`BEGIN IMMEDIATE ... COMMIT`) on `shadow_ipc_bus.sqlite3`.
+    pub fn ipc_bus_exec_immediate(&self, sql: &str, params: serde_json::Value) -> Result<u64, String> {
+        let bus_path = self.init_ipc_bus_schema()?;
+        let resp = self.sqlite_wal_rpc(serde_json::json!({
+            "db_path": bus_path.display().to_string(),
+            "op": "exec",
+            "sql": sql,
+            "params": params,
+        }))?;
+        Ok(resp.get("rowcount").and_then(|v| v.as_u64()).unwrap_or(0))
+    }
+
+    /// Executes a read-only WAL query on `shadow_ipc_bus.sqlite3`.
+    pub fn ipc_bus_query(&self, sql: &str, params: serde_json::Value) -> Result<Vec<serde_json::Value>, String> {
+        let bus_path = self.init_ipc_bus_schema()?;
+        let resp = self.sqlite_wal_rpc(serde_json::json!({
+            "db_path": bus_path.display().to_string(),
+            "op": "query",
+            "sql": sql,
+            "params": params,
+        }))?;
+        Ok(resp
+            .get("rows")
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default())
+    }
+
+    /// Enqueues a candidate (`PENDING`, `E1`) idempotently into `ipc_validation_queue`.
+    pub fn enqueue_validation_job(&self, job: &IpcValidationJobInput) -> Result<bool, String> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let rc = self.ipc_bus_exec_immediate(
+            "INSERT OR IGNORE INTO ipc_validation_queue (
+                job_id, property_id, target_protocol, target_module, target_function,
+                package_digest, checkpoint, primary_tool, primary_family,
+                witness_families_mask, non_vacuous_verified, status,
+                patched_control_executed, patched_control, evidence_tier,
+                net_delta_usd, bayes_confidence, verifier_signoff, created_at_ms, updated_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 0, 'NOT_RUN', 'E1', ?, ?, 0, ?, ?)",
+            serde_json::json!([
+                job.job_id,
+                job.property_id,
+                job.target_protocol,
+                job.target_module,
+                job.target_function,
+                job.package_digest,
+                job.checkpoint as i64,
+                job.primary_tool,
+                job.primary_family,
+                job.witness_families_mask as i64,
+                if job.non_vacuous_verified { 1 } else { 0 },
+                if job.net_delta_usd.is_finite() { job.net_delta_usd } else { 0.0 },
+                if job.bayes_confidence.is_finite() { job.bayes_confidence } else { 0.0 },
+                now_ms,
+                now_ms
+            ]),
+        )?;
+        Ok(rc > 0)
+    }
+
+    /// Atomically claims up to `limit` `PENDING` validation jobs under `BEGIN IMMEDIATE`.
+    pub fn claim_pending_validation_jobs(
+        &self,
+        claimant: &str,
+        limit: usize,
+    ) -> Result<Vec<IpcValidationQueueRow>, String> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let lease_until = now_ms + 120_000;
+        let rows = self.ipc_bus_query(
+            "SELECT queue_id, job_id, property_id, target_protocol, target_module, target_function,
+                    package_digest, checkpoint, primary_tool, primary_family, secondary_tool,
+                    secondary_family, witness_families_mask, non_vacuous_verified, status,
+                    patched_control_executed, patched_control, evidence_tier, net_delta_usd,
+                    patched_profit_usd, bayes_confidence, verifier_signoff
+             FROM ipc_validation_queue
+             WHERE status = 'PENDING' OR (status = 'CLAIMED' AND lease_until_ms < ?)
+             ORDER BY queue_id ASC
+             LIMIT ?",
+            serde_json::json!([now_ms, limit.max(1) as i64]),
+        )?;
+        let mut claimed = Vec::new();
+        for row in rows {
+            let qid = row.get("queue_id").and_then(|v| v.as_i64()).unwrap_or(0);
+            let updated = self.ipc_bus_exec_immediate(
+                "UPDATE ipc_validation_queue
+                 SET status = 'CLAIMED', claimed_by = ?, lease_until_ms = ?, updated_at_ms = ?
+                 WHERE queue_id = ? AND (status = 'PENDING' OR (status = 'CLAIMED' AND lease_until_ms < ?))",
+                serde_json::json!([claimant, lease_until, now_ms, qid, now_ms]),
+            )?;
+            if updated > 0 {
+                claimed.push(IpcValidationQueueRow {
+                    queue_id: qid,
+                    job_id: row.get("job_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    property_id: row.get("property_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    target_protocol: row.get("target_protocol").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    target_module: row.get("target_module").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    target_function: row.get("target_function").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    package_digest: row.get("package_digest").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    checkpoint: row.get("checkpoint").and_then(|v| v.as_u64()).unwrap_or(0),
+                    primary_tool: row.get("primary_tool").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    primary_family: row.get("primary_family").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                    secondary_tool: row.get("secondary_tool").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    secondary_family: row.get("secondary_family").and_then(|v| v.as_str()).map(|s| s.to_string()),
+                    witness_families_mask: row.get("witness_families_mask").and_then(|v| v.as_u64()).unwrap_or(0),
+                    non_vacuous_verified: row.get("non_vacuous_verified").and_then(|v| v.as_i64()).unwrap_or(0) == 1,
+                    status: "CLAIMED".to_string(),
+                    patched_control_executed: row.get("patched_control_executed").and_then(|v| v.as_i64()).unwrap_or(0) == 1,
+                    patched_control: row.get("patched_control").and_then(|v| v.as_str()).unwrap_or("NOT_RUN").to_string(),
+                    evidence_tier: row.get("evidence_tier").and_then(|v| v.as_str()).unwrap_or("E1").to_string(),
+                    net_delta_usd: row.get("net_delta_usd").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    patched_profit_usd: row.get("patched_profit_usd").and_then(|v| v.as_f64()),
+                    bayes_confidence: row.get("bayes_confidence").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                    verifier_signoff: row.get("verifier_signoff").and_then(|v| v.as_i64()).unwrap_or(0) == 1,
+                });
+            }
+        }
+        Ok(claimed)
+    }
+
+    /// Updates a validation job in `ipc_validation_queue` (enforcing all SQL `CHECK` constraints).
+    pub fn complete_validation_job(&self, outcome: &IpcValidationJobOutcome) -> Result<(), String> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let rows_affected = self.ipc_bus_exec_immediate(
+            "UPDATE ipc_validation_queue
+             SET secondary_tool = ?,
+                 secondary_family = ?,
+                 witness_families_mask = ?,
+                 non_vacuous_verified = ?,
+                 status = ?,
+                 patched_control_executed = ?,
+                 patched_control = ?,
+                 evidence_tier = ?,
+                 net_delta_usd = ?,
+                 patched_profit_usd = ?,
+                 bayes_confidence = ?,
+                 verifier_signoff = ?,
+                 updated_at_ms = ?
+             WHERE job_id = ? AND (status = 'CLAIMED' OR status = 'PENDING')",
+            serde_json::json!([
+                outcome.secondary_tool,
+                outcome.secondary_family,
+                outcome.witness_families_mask as i64,
+                if outcome.non_vacuous_verified { 1 } else { 0 },
+                outcome.status,
+                if outcome.patched_control_executed { 1 } else { 0 },
+                outcome.patched_control,
+                outcome.evidence_tier,
+                if outcome.net_delta_usd.is_finite() { outcome.net_delta_usd } else { 0.0 },
+                outcome.patched_profit_usd.filter(|v| v.is_finite()),
+                if outcome.bayes_confidence.is_finite() { outcome.bayes_confidence } else { 0.0 },
+                if outcome.verifier_signoff { 1 } else { 0 },
+                now_ms,
+                outcome.job_id
+            ]),
+        )?;
+        if rows_affected == 0 {
+            return Err(format!(
+                "complete_validation_job updated 0 rows for job_id '{}' (job not found or status neither CLAIMED nor PENDING)",
+                outcome.job_id
+            ));
+        }
+        Ok(())
+    }
+
+    /// Queries measured `patched_profit_usd` from `ipc_validation_queue` ONLY when `patched_control_executed = 1`.
+    pub fn get_measured_patched_control_profit(&self, job_id: &str) -> Option<f64> {
+        if job_id.trim().is_empty() || !self.effective_ipc_bus_db_path().exists() {
+            return None;
+        }
+        let rows = self
+            .ipc_bus_query(
+                "SELECT patched_control_executed, patched_control, patched_profit_usd
+                 FROM ipc_validation_queue WHERE job_id = ? LIMIT 1",
+                serde_json::json!([job_id]),
+            )
+            .ok()?;
+        let row = rows.first()?;
+        let executed = row.get("patched_control_executed").and_then(|v| v.as_i64()).unwrap_or(0) == 1;
+        if !executed {
+            return None;
+        }
+        if let Some(p) = row.get("patched_profit_usd").and_then(|v| v.as_f64()) {
+            return Some(p);
+        }
+        match row.get("patched_control").and_then(|v| v.as_str()).unwrap_or("NOT_RUN") {
+            "ZERO_LOSS_PASS" => Some(0.0),
+            _ => None,
+        }
+    }
+
+    /// Returns `true` ONLY when `@verifier` signoff (`verifier_signoff = 1`) is persisted in `ipc_validation_queue`.
+    pub fn has_verifier_signoff(&self, job_id: &str) -> bool {
+        if job_id.trim().is_empty() || !self.effective_ipc_bus_db_path().exists() {
+            return false;
+        }
+        self.ipc_bus_query(
+            "SELECT verifier_signoff FROM ipc_validation_queue WHERE job_id = ? LIMIT 1",
+            serde_json::json!([job_id]),
+        )
+        .ok()
+        .and_then(|rows| rows.first().and_then(|r| r.get("verifier_signoff").and_then(|v| v.as_i64())))
+        .unwrap_or(0)
+            == 1
+    }
+
+    /// Persists a grounded SMT witness row into `ipc_smt_witnesses`.
+    pub fn record_smt_witness(&self, rec: &IpcSmtWitnessRecord) -> Result<(), String> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let bcs_param = match &rec.witness_bcs {
+            Some(bytes) if !bytes.is_empty() => {
+                let hex_str: String = bytes.iter().map(|b| format!("{:02x}", b)).collect();
+                serde_json::json!({ "__blob_hex__": hex_str })
+            }
+            _ => serde_json::Value::Null,
+        };
+        self.ipc_bus_exec_immediate(
+            "INSERT OR REPLACE INTO ipc_smt_witnesses (
+                witness_id, property_id, target_module, target_function, package_digest,
+                formula_sha256, source_sha256, bytecode_grounded, non_vacuous_state,
+                solver_family, sat_status, witness_bcs, rlimit_units, duration_ms, created_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            serde_json::json!([
+                rec.witness_id,
+                rec.property_id,
+                rec.target_module,
+                rec.target_function,
+                rec.package_digest,
+                rec.formula_sha256,
+                rec.source_sha256,
+                if rec.bytecode_grounded { 1 } else { 0 },
+                rec.non_vacuous_state,
+                rec.solver_family,
+                rec.sat_status,
+                bcs_param,
+                rec.rlimit_units as i64,
+                rec.duration_ms as i64,
+                now_ms
+            ]),
+        )?;
+        Ok(())
+    }
+
+    /// Persists stream telemetry metrics into `ipc_stream_telemetry`.
+    pub fn record_stream_telemetry(&self, rec: &IpcStreamTelemetryRecord) -> Result<(), String> {
+        self.ipc_bus_exec_immediate(
+            "INSERT OR REPLACE INTO ipc_stream_telemetry (
+                stream_id, channel_name, producer_fw, consumer_fw,
+                rows_transferred, bytes_transferred, rows_per_sec, bytes_per_sec,
+                p50_us, p99_us, recorded_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            serde_json::json!([
+                rec.stream_id,
+                rec.channel_name,
+                rec.producer_fw,
+                rec.consumer_fw,
+                rec.rows_transferred as i64,
+                rec.bytes_transferred as i64,
+                rec.rows_per_sec,
+                rec.bytes_per_sec,
+                rec.p50_us,
+                rec.p99_us,
+                rec.recorded_at_ms
+            ]),
+        )?;
+        Ok(())
+    }
+
+    /// Queries the latest telemetry record for a stream channel.
+    pub fn get_latest_stream_telemetry(&self, channel_name: &str) -> Result<Option<IpcStreamTelemetryRecord>, String> {
+        let rows = self.ipc_bus_query(
+            "SELECT stream_id, channel_name, producer_fw, consumer_fw,
+                    rows_transferred, bytes_transferred, rows_per_sec, bytes_per_sec,
+                    p50_us, p99_us, recorded_at_ms
+             FROM ipc_stream_telemetry
+             WHERE channel_name = ?
+             ORDER BY recorded_at_ms DESC LIMIT 1",
+            serde_json::json!([channel_name]),
+        )?;
+        if let Some(r) = rows.first() {
+            Ok(Some(IpcStreamTelemetryRecord {
+                stream_id: r.get("stream_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                channel_name: r.get("channel_name").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                producer_fw: r.get("producer_fw").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                consumer_fw: r.get("consumer_fw").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                rows_transferred: r.get("rows_transferred").and_then(|v| v.as_u64()).unwrap_or(0),
+                bytes_transferred: r.get("bytes_transferred").and_then(|v| v.as_u64()).unwrap_or(0),
+                rows_per_sec: r.get("rows_per_sec").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                bytes_per_sec: r.get("bytes_per_sec").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                p50_us: r.get("p50_us").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                p99_us: r.get("p99_us").and_then(|v| v.as_f64()).unwrap_or(0.0),
+                recorded_at_ms: r.get("recorded_at_ms").and_then(|v| v.as_i64()).unwrap_or(0),
+            }))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Checks whether a bytecode-grounded, non-vacuous SAT witness exists in `ipc_smt_witnesses`.
+    pub fn has_grounded_smt_witness(&self, package_digest: &str, formula_sha256: &str) -> Result<bool, String> {
+        let rows = self.ipc_bus_query(
+            "SELECT 1 AS hit FROM ipc_smt_witnesses
+             WHERE package_digest = ? AND formula_sha256 = ?
+               AND bytecode_grounded = 1
+               AND non_vacuous_state = 'CONFIRMED_NON_VACUOUS'
+               AND sat_status = 'SAT'
+             LIMIT 1",
+            serde_json::json!([package_digest, formula_sha256]),
+        )?;
+        Ok(!rows.is_empty())
+    }
+
+    /// Finds a matching bytecode-grounded, non-vacuous SAT witness in `ipc_smt_witnesses` for a validation queue job (`PKG-47`).
+    pub fn find_matching_grounded_smt_witness(
+        &self,
+        package_digest: &str,
+        target_module: &str,
+        target_function: &str,
+    ) -> Option<String> {
+        if !self.effective_ipc_bus_db_path().exists() {
+            return None;
+        }
+        let rows = self
+            .ipc_bus_query(
+                "SELECT solver_family FROM ipc_smt_witnesses
+                 WHERE bytecode_grounded = 1
+                   AND non_vacuous_state = 'CONFIRMED_NON_VACUOUS'
+                   AND sat_status = 'SAT'
+                   AND (
+                       (package_digest = ? AND target_module = ? AND target_function = ?)
+                       OR (package_digest = ? AND (target_module = ? OR target_function = ?))
+                       OR ((? = '' OR package_digest = '') AND target_module = ? AND target_function = ?)
+                   )
+                 ORDER BY created_at_ms DESC LIMIT 1",
+                serde_json::json!([
+                    package_digest,
+                    target_module,
+                    target_function,
+                    package_digest,
+                    target_module,
+                    target_function,
+                    package_digest,
+                    target_module,
+                    target_function
+                ]),
+            )
+            .ok()?;
+        rows.first()
+            .and_then(|r| r.get("solver_family"))
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string())
+    }
+
+    /// Enqueues a semantic Kùzu writeback edge (`TARGETS`/`TESTS_PROPERTY`/`SUPPORTS`/`REFUTES`/`DOCUMENTS`)
+    /// for single-writer Python consumption (`F-28`).
+    pub fn enqueue_kuzu_writeback_edge(&self, edge: &IpcKuzuWritebackEdge) -> Result<(), String> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        self.ipc_bus_exec_immediate(
+            "INSERT INTO ipc_kuzu_writeback_edges (
+                job_id, edge_type, src_node_id, dst_node_id, package_digest,
+                disposition, consumed_by_kuzu, created_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
+            serde_json::json!([
+                edge.job_id,
+                edge.edge_type,
+                edge.src_node_id,
+                edge.dst_node_id,
+                edge.package_digest,
+                edge.disposition,
+                now_ms
+            ]),
+        )?;
+        Ok(())
+    }
+
+    /// Updates `ipc_controller_heartbeat` in `shadow_ipc_bus.sqlite3` for `:9090` / `:9101` telemetry.
+    pub fn update_ipc_controller_heartbeat(&self, hb: &IpcControllerHeartbeat) -> Result<(), String> {
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        self.ipc_bus_exec_immediate(
+            "INSERT OR REPLACE INTO ipc_controller_heartbeat (
+                instance_id, cloud_target, total_iterations, bound_local_crates,
+                monitor_topology_ok, e1_candidates_seen, e2_witnesses_total,
+                e3_bounties_total, falsified_fp_total, unproven_total,
+                last_validation_score, updated_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            serde_json::json!([
+                hb.instance_id,
+                hb.cloud_target,
+                hb.total_iterations as i64,
+                hb.bound_local_crates as i64,
+                if hb.monitor_topology_ok { 1 } else { 0 },
+                hb.e1_candidates_seen as i64,
+                hb.e2_witnesses_total as i64,
+                hb.e3_bounties_total as i64,
+                hb.falsified_fp_total as i64,
+                hb.unproven_total as i64,
+                if hb.last_validation_score.is_finite() { hb.last_validation_score } else { 0.0 },
+                now_ms
+            ]),
+        )?;
+        Ok(())
     }
 }
 

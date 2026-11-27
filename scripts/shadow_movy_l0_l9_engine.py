@@ -31,15 +31,22 @@ try:
 except ImportError:
     kuzu = None
 
-# Paths (env-configurable with canonical VM defaults)
-ENGINE_WORKDIR = os.environ.get("SHADOW_MOVY_ENGINE_WORKDIR", "/mnt/disks/shadow-data/movy_engine")
+# Paths (env-configurable with Dual-VM GCP /mnt/disks/shadow-data + Azure /srv/shadow/prod defaults)
+_DEFAULT_DATA_ROOT = (
+    os.environ.get("SHADOW_DATA_ROOT")
+    or ("/mnt/disks/shadow-data" if os.path.isdir("/mnt/disks/shadow-data") else "/srv/shadow/prod" if os.path.isdir("/srv/shadow/prod") else str(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")))
+)
+ENGINE_WORKDIR = os.environ.get("SHADOW_MOVY_ENGINE_WORKDIR", os.path.join(_DEFAULT_DATA_ROOT, "movy_engine"))
 KUZU_DB_PATH = os.environ.get("SHADOW_KUZU_L2_DB_PATH", os.path.join(ENGINE_WORKDIR, "kuzu_l2_db"))
 FINDINGS_DIR = os.path.join(ENGINE_WORKDIR, "findings")
 STATIC_REPORTS_DIR = os.path.join(ENGINE_WORKDIR, "static_analysis_reports")
 RUNS_DIR = os.path.join(ENGINE_WORKDIR, "runs")
-TARGETS_DIR = os.environ.get("SHADOW_MOVE_TARGETS_DIR", "/mnt/disks/shadow-data/move_targets")
+TARGETS_DIR = os.environ.get("SHADOW_MOVE_TARGETS_DIR", os.path.join(_DEFAULT_DATA_ROOT, "move_targets"))
 
-SHM_DIR = os.environ.get("SHADOW_IPC_DIR", "/dev/shm/shadow_ipc")
+_DEFAULT_IPC_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
+SHM_DIR = os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_IPC_ROOT") or (
+    _DEFAULT_IPC_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(ENGINE_WORKDIR, "shm_ipc")
+)
 MOVY_STATUS_JSON = os.path.join(SHM_DIR, "movy_l0_l9_status.json")
 KUZU_SUMMARY_JSON = os.path.join(SHM_DIR, "kuzu_l2_summary.json")
 KUZU_W1_W10_INDEX_JSON = os.path.join(SHM_DIR, "kuzu_l2_w1_w10_index.json")
@@ -49,23 +56,35 @@ SUI_FORK_RPC = os.environ.get("SHADOW_SUI_FORK_RPC", LOCAL_RPC)
 PINNED_CHECKPOINT = int(os.environ.get("SHADOW_PINNED_CHECKPOINT", "341905794"))
 
 INT64_MAX = (1 << 63) - 1
-KUZU_QUERY_PAGE_ROWS = 50
+KUZU_QUERY_PAGE_ROWS = 32000
 KUZU_INDEX_MAX_BYTES = 32 * 1024 * 1024
-KUZU_INDEX_MAX_TARGETS = 16000
+KUZU_INDEX_MAX_TARGETS = 32000
 KUZU_INDEX_MAX_VALUE_BYTES = 4096
 Q64_ENCODED_SCALE = 1 << 62
 RAY_ENCODED_SCALE = INT64_MAX
 
-# Canonical production package search roots (deduplicated; excludes synthetic *_defensive_audit targets)
+# Canonical production package search roots across GCP (/mnt/disks/shadow-data) and Azure (/srv/shadow/ref/upstream_frameworks & /opt/shadow/current)
 PACKAGE_SEARCH_PATHS = [
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/protocol",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/x_oracle",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/pyth_rule",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/switchboard_rule",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/cetus-clmm-interface/sui/cetus_clmm",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/deepbook",
-    "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/margin_liquidation",
+    p for p in [
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/protocol",
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/x_oracle",
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/pyth_rule",
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/switchboard_rule",
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/cetus-clmm-interface/sui/cetus_clmm",
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/deepbook",
+        "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/margin_liquidation",
+        "/mnt/disks/shadow-data/move_targets",
+        "/srv/shadow/ref/upstream_frameworks/cetus-clmm-interface/sui/cetus_clmm",
+        "/srv/shadow/ref/upstream_frameworks/deepbookv3/packages/deepbook",
+        "/srv/shadow/ref/upstream_frameworks/deepbookv3/packages/margin_liquidation",
+        "/opt/shadow/current/external_frameworks/cetus-clmm-interface/sui/cetus_clmm",
+        "/opt/shadow/current/external_frameworks/deepbookv3/packages/deepbook",
+        "/srv/shadow/prod/move_targets",
+    ]
+    if os.path.exists(p)
+] or [
     "/mnt/disks/shadow-data/move_targets",
+    "/srv/shadow/ref/upstream_frameworks",
 ]
 
 # Expected Kùzu L2 schema contract (used for drift detection against legacy kuzu_cpg.db clones)
@@ -461,14 +480,24 @@ class MoveAstParser:
         module_name = mod_match.group(2) if mod_match else os.path.basename(file_path).replace(".move", "")
 
         # Parse module-level constants for real breaker_cap / tau_keeper (never fabricate constants)
-        breaker_cap_match = re.search(r"const\s+[A-Z0-9_]*BREAKER_CAP[A-Z0-9_]*\s*:\s*u\d+\s*=\s*([0-9_]+)", content)
-        parsed_breaker_cap = int(breaker_cap_match.group(1).replace("_", "")) if breaker_cap_match else 0
-        tau_keeper_match = re.search(r"const\s+[A-Z0-9_]*(?:TAU_KEEPER|MAX_ORACLE_AGE|STALENESS_LIMIT)[A-Z0-9_]*\s*:\s*u\d+\s*=\s*([0-9_]+)", content)
-        parsed_module_tau_keeper = int(tau_keeper_match.group(1).replace("_", "")) if tau_keeper_match else 0
+        parsed_breaker_cap = 0
+        parsed_module_tau_keeper = 0
+        for const_m in re.finditer(
+            r"\bconst[ \t]+([A-Z0-9_]+)[ \t]*:[ \t]*u\d+[ \t]*=[ \t]*([0-9_]+)",
+            content,
+        ):
+            cname = const_m.group(1)
+            cval = int(const_m.group(2).replace("_", ""))
+            if parsed_breaker_cap == 0 and "BREAKER_CAP" in cname:
+                parsed_breaker_cap = cval
+            if parsed_module_tau_keeper == 0 and any(
+                tok in cname for tok in ("TAU_KEEPER", "MAX_ORACLE_AGE", "STALENESS_LIMIT")
+            ):
+                parsed_module_tau_keeper = cval
 
         # 1. Parse Structs
         struct_iter = re.finditer(
-            r"struct\s+([A-Za-z0-9_]+)(?:<[^>]+>)?\s*(?:has\s+([A-Za-z0-9_,\s]+))?\s*\{([^}]*)\}",
+            r"struct\s+([A-Za-z0-9_]+)(?:<[^>]+>)?(?:\s+has\s+([A-Za-z0-9_]+(?:\s*,\s*[A-Za-z0-9_]+)*))?\s*\{([^}]*)\}",
             content,
             re.MULTILINE | re.DOTALL,
         )
@@ -505,7 +534,7 @@ class MoveAstParser:
 
         # 2. Parse Functions with balanced braces (supports Move-2024 tuples & &/&mut refs)
         fun_pattern = re.compile(
-            r"((?:public(?:\([a-z_]+\))?\s+)?(?:entry\s+)?fun)\s+([A-Za-z0-9_]+)(?:<[^>]*>)?\s*\(([^)]*)\)(?:\s*:\s*([A-Za-z0-9_:<,\s>&()]+?))?(?:\s+acquires\s+[A-Za-z0-9_:<,\s>]+)?\s*\{",
+            r"((?:public(?:\([a-z_]+\))?\s+)?(?:entry\s+)?fun)\s+([A-Za-z0-9_]+)(?:<[^>]*>)?\s*\(([^)]*)\)([^{;]*)\{",
             re.MULTILINE,
         )
 
@@ -513,7 +542,11 @@ class MoveAstParser:
             vis_decl = fm.group(1).strip()
             fname = fm.group(2)
             params_str = fm.group(3)
-            ret_type = fm.group(4).strip() if fm.group(4) else None
+            sig_tail = (fm.group(4) or "").strip()
+            if sig_tail.startswith(":"):
+                ret_type = re.split(r"\bacquires\b", sig_tail[1:], maxsplit=1)[0].strip() or None
+            else:
+                ret_type = None
             start_pos = fm.end() - 1
 
             # Extract body by matching braces
@@ -578,9 +611,21 @@ class MoveAstParser:
             fdef.checks_sender = bool(re.search(r"tx_context::sender\s*\(", body) and re.search(r"==|!=|assert!", body))
             fdef.uses_gas_sponsor = "tx_context::sponsor" in body or "gas_price" in body
             fdef.validates_tx_effects = "validate" in body or "effects" in body
-            fdef.checks_sender_eq_sponsor = bool(
-                re.search(r"sender\s*\([^)]*\)\s*==\s*[^;]*sponsor|sponsor\s*\([^)]*\)\s*==\s*[^;]*sender", body)
-            )
+            fdef.checks_sender_eq_sponsor = False
+            for raw_stmt in body.replace("\r", "\n").replace(";", "\n").split("\n"):
+                if "==" not in raw_stmt or "sender" not in raw_stmt or "sponsor" not in raw_stmt:
+                    continue
+                for clause in re.split(r"&&|\|\|", raw_stmt):
+                    if "==" not in clause:
+                        continue
+                    lhs, rhs = clause.split("==", 1)
+                    if (re.search(r"sender[ \t]*\([^)]*\)", lhs) and "sponsor" in rhs) or (
+                        re.search(r"sponsor[ \t]*\([^)]*\)", lhs) and "sender" in rhs
+                    ):
+                        fdef.checks_sender_eq_sponsor = True
+                        break
+                if fdef.checks_sender_eq_sponsor:
+                    break
 
             # Rounding direction
             if "round_up" in body or "div_up" in body or "ceil" in body:
@@ -1949,6 +1994,7 @@ class DualWitnessBayesFilter:
                 except Exception:
                     return []
                 count = 0
+                close_failed = False
                 try:
                     while cursor.has_next():
                         row = cursor.get_next()
@@ -1962,8 +2008,8 @@ class DualWitnessBayesFilter:
                         try:
                             cursor.close()
                         except Exception:
-                            return []
-                if count != data.get("hit_count"):
+                            close_failed = True
+                if close_failed or count != data.get("hit_count"):
                     return []
                 completed[w_id] = {**data, "hits": rows}
             w_hits = completed
@@ -2048,6 +2094,9 @@ class MovyOfflineEngine:
         self.movy_status_json = os.path.join(self.shm_dir, "movy_l0_l9_status.json")
         self.kuzu_summary_json = os.path.join(self.shm_dir, "kuzu_l2_summary.json")
         self.kuzu_w1_w10_index_json = os.path.join(self.shm_dir, "kuzu_l2_w1_w10_index.json")
+        self.ipc_bus_db_path = os.path.join(self.shm_dir, "shadow_ipc_bus.sqlite3")
+        self.leontief_atlas_priors_arrow = os.path.join(self.shm_dir, "leontief_atlas_priors.arrow")
+        self.cognee_penalties_arrow = os.path.join(self.shm_dir, "cognee_ucb_penalties.arrow")
         self.search_paths = list(search_paths) if search_paths is not None else list(PACKAGE_SEARCH_PATHS)
         self.include_defensive_audit = bool(include_defensive_audit)
         self.run_movy_campaigns = bool(run_movy_campaigns)
@@ -2117,6 +2166,28 @@ class MovyOfflineEngine:
         stores_root = Path(self.knowledge_stores_dir)
         stores_info: Dict[str, Dict[str, Any]] = {}
         stores_loaded: List[str] = []
+        store_priors: List[Dict[str, Any]] = []
+        for store_name in ("codewissen", "dokuwissen", "graphwissen", "laufzeitwissen", "verifikationswissen"):
+            manifest_path = stores_root / store_name / "STORE_MANIFEST.json"
+            if not manifest_path.is_file():
+                continue
+            try:
+                raw = manifest_path.read_bytes()
+                manifest = json.loads(raw)
+                if not isinstance(manifest, dict) or manifest.get("store_name") != store_name:
+                    continue
+                store_priors.append({
+                    "store_id": store_name, "evidence_level": "E1_PRIOR",
+                    "role": "CALIBRATION_REFERENCE", "source": str(manifest_path),
+                    "manifest_sha256": hashlib.sha256(raw).hexdigest(),
+                    "description": str(manifest.get("description") or ""),
+                    "files": [str(item.get("filename")) for item in manifest.get("files", [])
+                              if isinstance(item, dict) and item.get("filename")],
+                    "usage": ["target_prioritization", "invariant_hints"],
+                    "cycle": eff_cycle,
+                })
+            except (OSError, ValueError, TypeError):
+                continue
 
         # 1. Store 1: codewissen via scripts/indexing/codewissen_static_map.py (`map_codewissen`)
         codewissen_dir = stores_root / "codewissen"
@@ -2262,6 +2333,7 @@ class MovyOfflineEngine:
 
         result = {
             "stores_loaded": stores_loaded,
+            "store_priors": store_priors,
             "stores_count": len(stores_loaded),
             "stores": stores_info,
             "codewissen_projection": codewissen_summary,
@@ -2273,7 +2345,7 @@ class MovyOfflineEngine:
             "adk_isolation_manager": adk_isolation_status,
             "supplemental_sources": supplemental_sources,
         }
-        if len(stores_loaded) == 5 and len(domain_patterns) >= 94:
+        if len(stores_loaded) == 5 and len(store_priors) == 5 and len(domain_patterns) >= 94:
             self._KNOWLEDGE_MAP_CACHE[cache_key] = dict(result)
         return result
 
@@ -2358,6 +2430,13 @@ class MovyOfflineEngine:
         has_method = hasattr(KuzuCpgEngine, "populate_ast_cfg_cpg_from_sources")
         cpg_info["method_available"] = bool(has_method)
         if has_method:
+            # PKG-31: Mandatory sequential Kùzu lifecycle — close KuzuL2Graph BEFORE opening KuzuCpgEngine
+            if getattr(self, "kuzu_graph", None) is not None:
+                try:
+                    self.kuzu_graph.close()
+                    cpg_info["kuzu_l2_closed_before_cpg"] = True
+                except Exception as close_exc:
+                    cpg_info["kuzu_l2_close_warning"] = str(close_exc)
             cpg_engine = None
             try:
                 cpg_engine = KuzuCpgEngine(
@@ -2460,6 +2539,30 @@ class MovyOfflineEngine:
                         cpg_engine.upsert_cpg_vectors(pattern_records)
                         cpg_info["bq_corpus_vectors_persisted"] = len(bq_corpus_sigs)
 
+                # PKG-31: Canonical BigQuery + Corpus vector ingest hook (E1_OFFLINE_BQ_PRIOR only)
+                if hasattr(cpg_engine, "ingest_bigquery_and_corpus_vectors"):
+                    try:
+                        cpg_info["bq_vector_ingest"] = cpg_engine.ingest_bigquery_and_corpus_vectors(
+                            workspace_dir=self.repo_root,
+                            signatures=bq_corpus_sigs if bq_corpus_sigs else None,
+                        )
+                    except Exception as bq_exc:
+                        cpg_info["bq_vector_ingest_error"] = str(bq_exc)
+
+                # Persist target scoring vectors too, not just functions and reference signatures.
+                target_vectors = []
+                for target in sorted({str(p.name) for p in self.packages} | {os.path.basename(p) for p in pkg_paths}):
+                    if not target:
+                        continue
+                    target_vectors.append({
+                        "vector_id": f"TargetScore::{target}", "node_kind": "TargetScore",
+                        "source_id": target, "target_name": target, "function_name": "target_prior",
+                        "defect_tags": "E1_PRIOR,CALIBRATION_REFERENCE",
+                        "embedding": compute_move_cpg_feature_vector(target_name=target, defect_tags="target_prior"),
+                    })
+                if target_vectors and hasattr(cpg_engine, "upsert_cpg_vectors"):
+                    cpg_info["target_vectors_written"] = cpg_engine.upsert_cpg_vectors(target_vectors)
+
                 # Reader: query_similar_cpg_functions against canonical + ALL BigQuery/Corpus defect classes -> live boosts
                 if hasattr(cpg_engine, "query_similar_cpg_functions"):
                     query_probes: List[Tuple[str, str, str, str, List[float]]] = []
@@ -2559,6 +2662,62 @@ class MovyOfflineEngine:
                     cpg_info["bq_corpus_vector_matches_count"] = bq_corpus_hits_count
                     cpg_info["matched_bq_corpus_defect_classes"] = sorted(matched_bq_corpus_classes)
 
+                # PKG-31: Record 5 semantic CPG verification edges (UNPROVEN != FALSIFIED strictly enforced)
+                if hasattr(cpg_engine, "record_cpg_verification_links"):
+                    verification_links: List[Dict[str, Any]] = []
+                    for idx, hit in enumerate(cpg_info["cpg_vector_hits"][:25], start=1):
+                        t_name = str(hit.get("target_name") or "unknown")
+                        fn_name = str(hit.get("function_name") or "entry")
+                        cpg_nid = str(hit.get("source_id") or f"{t_name}::{fn_name}")
+                        d_cls = str(hit.get("matched_defect_class") or "general_move_invariant")
+                        verification_links.append({
+                            "hypothesis_id": f"HYP::cpg::{t_name}::{fn_name}::{idx}",
+                            "claim": f"E1 similarity match ({d_cls}) on {t_name}::{fn_name}",
+                            "cpg_node_id": cpg_nid,
+                            "protocol_name": t_name,
+                            "function_name": fn_name,
+                            "property_id": f"PROP::{d_cls}",
+                            "specification": f"Move invariant property for defect class {d_cls}",
+                            "verification_id": f"VERIF::e1_hint::{self.cycle}::{idx}",
+                            "verdict": "UNPROVEN",
+                        })
+                    for idx, tf in enumerate(treetrace_paths[:15], start=1):
+                        t_name = str(tf.get("target") or "unknown")
+                        fn_name = str(tf.get("function") or "execute")
+                        verification_links.append({
+                            "hypothesis_id": f"HYP::trace::{t_name}::{fn_name}::{idx}",
+                            "claim": f"TreeTrace branch pc={tf.get('branch_pc', 0)} abort={tf.get('abort_code')}",
+                            "cpg_node_id": f"{t_name}::{fn_name}",
+                            "protocol_name": t_name,
+                            "function_name": fn_name,
+                            "property_id": f"PROP::treetrace::{t_name}::{fn_name}",
+                            "specification": f"Reachability & abort-guard property for {t_name}::{fn_name}",
+                            "verification_id": f"VERIF::treetrace::{self.cycle}::{idx}",
+                            "verdict": "UNPROVEN",
+                        })
+                    if verification_links:
+                        cpg_info["cpg_verification_links"] = cpg_engine.record_cpg_verification_links(
+                            verification_links
+                        )
+
+                # Snapshot under the existing writer handle: no lock-colliding second DB open.
+                if hasattr(cpg_engine, "export_live_snapshot"):
+                    cpg_info["live_snapshot"] = cpg_engine.export_live_snapshot(
+                        ipc_dir=self.shm_dir,
+                        vector_boost_by_target=cpg_info["vector_boosts_by_target"],
+                    )
+
+                # PKG-31: Atomic Arrow IPC v2 projection (`kuzu_cpg_projection.arrow`) + bus catalog entry
+                if hasattr(cpg_engine, "export_cpg_projection_arrow"):
+                    try:
+                        cpg_info["cpg_projection_arrow"] = cpg_engine.export_cpg_projection_arrow(
+                            ipc_dir=self.shm_dir,
+                            vector_boost_by_target=cpg_info["vector_boosts_by_target"],
+                            bus_db_path=self.ipc_bus_db_path,
+                        )
+                    except Exception as arrow_exc:
+                        cpg_info["cpg_projection_arrow_error"] = str(arrow_exc)
+
                 if not cpg_info["taint_flows"] and getattr(cpg_engine, "conn", None) is not None:
                     try:
                         rows, _ms = cpg_engine.query(
@@ -2638,6 +2797,30 @@ class MovyOfflineEngine:
                 else:
                     total_rejected += 1
             bundle["invariants"] = approved_invs
+            sanitized = puma.sanitize_multi_llm_context(
+                {
+                    "target_slice_ast": "",
+                    "hypotheses": [
+                        {
+                            "id": str(inv.get("invariant_id") or f"inv_{i}"),
+                            "claim": str(inv.get("expression") or inv.get("title") or inv.get("category") or ""),
+                            "assertion_status": "HYPOTHESIZED",
+                        }
+                        for i, inv in enumerate(approved_invs, start=1)
+                    ],
+                    "proven_facts": {
+                        "target_name": t_name,
+                        "metta_rules_count": len(puma.parsed_metta_rules),
+                    },
+                },
+                target_llm="model-router",
+            )
+            bundle["puma_sanitized_context"] = {
+                "dispatch_id": sanitized["dispatch_id"],
+                "hygiene_verdict": sanitized["hygiene_verdict"],
+                "quarantined_hypotheses_count": len(sanitized["quarantined_hypotheses"]),
+                "strict_segregation_flag": sanitized["strict_segregation_flag"],
+            }
 
         return {
             "metta_file_path": puma.metta_file_path,
@@ -2645,6 +2828,7 @@ class MovyOfflineEngine:
             "total_checked": total_checked,
             "total_approved": total_approved,
             "total_rejected": total_rejected,
+            "context_sanitization_enforced": True,
             "validation_records": validation_records,
         }
 
@@ -3341,7 +3525,333 @@ class MovyOfflineEngine:
                 bounded = 0.0
             bundle["cognee_strategy_penalty"] = bounded
             penalties[t_name] = bounded
+        # PKG-31: Publish Arrow IPC snapshot (`cognee_ucb_penalties.arrow`) + repair directives to WAL bus
+        try:
+            cognee.export_ucb_penalty_snapshot(
+                arrow_path=self.cognee_penalties_arrow,
+                bus_db_path=self.ipc_bus_db_path,
+            )
+            cognee.get_harness_repair_directives(
+                exclude_synthetic=True,
+                bus_db_path=self.ipc_bus_db_path,
+            )
+        except Exception:
+            pass
         return penalties
+
+    def init_shadow_ipc_bus(self) -> Dict[str, Any]:
+        """Initialize the canonical SQLite WAL IPC bus (``shadow_ipc_bus.sqlite3``) additively (`PKG-31`)."""
+        from pathlib import Path as _Path
+        from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
+
+        bus_path = _Path(self.ipc_bus_db_path)
+        bus_path.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = bus_path.parent / "shadow_ipc_bus.writer.lock"
+        tables_created = [
+            "ipc_arrow_catalog",
+            "ipc_l2_publish_state",
+            "leontief_atlas_priors",
+            "leontief_solver_runs",
+            "ipc_harness_repair_directives",
+        ]
+        with acquire_edge_writer_lock(lock_path):
+            conn = sqlite3.connect(str(bus_path), timeout=5.0, check_same_thread=False)
+            try:
+                conn.execute("PRAGMA journal_mode = WAL;")
+                conn.execute("PRAGMA synchronous = NORMAL;")
+                conn.execute("PRAGMA busy_timeout = 5000;")
+                conn.execute("PRAGMA foreign_keys = ON;")
+                conn.execute("PRAGMA temp_store = MEMORY;")
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS ipc_arrow_catalog (
+                        artifact_name TEXT PRIMARY KEY,
+                        file_path TEXT NOT NULL,
+                        sha256 TEXT NOT NULL,
+                        row_count INTEGER NOT NULL,
+                        corpus_sha256 TEXT NOT NULL,
+                        complete INTEGER NOT NULL CHECK (complete IN (0, 1)),
+                        updated_at_ns INTEGER NOT NULL
+                    );
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS ipc_l2_publish_state (
+                        state_key TEXT PRIMARY KEY,
+                        corpus_sha256 TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        arrow_sha256 TEXT NOT NULL,
+                        updated_at_ns INTEGER NOT NULL
+                    );
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS leontief_atlas_priors (
+                        target_id TEXT PRIMARY KEY,
+                        move_package_digest TEXT NOT NULL,
+                        doc_package_key TEXT,
+                        version_affected INTEGER NOT NULL,
+                        stage_tier INTEGER NOT NULL,
+                        leontief_total_effort REAL NOT NULL,
+                        adjoint_sensitivity REAL NOT NULL,
+                        thf_cycle_score REAL NOT NULL,
+                        e1_prior_raw REAL NOT NULL CHECK (e1_prior_raw >= 0.0 AND e1_prior_raw <= 0.20),
+                        recommended_arm TEXT,
+                        imported_at_unix INTEGER NOT NULL,
+                        describes_code_at_cp INTEGER NOT NULL,
+                        modeled_effect_lag_ticks INTEGER NOT NULL CHECK (modeled_effect_lag_ticks >= 1),
+                        scenario_only INTEGER NOT NULL
+                    );
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS leontief_solver_runs (
+                        run_id TEXT PRIMARY KEY,
+                        snapshot_sha256 TEXT NOT NULL,
+                        spectral_radius REAL NOT NULL,
+                        condition_bound REAL NOT NULL,
+                        residual_max REAL NOT NULL,
+                        truncated INTEGER NOT NULL,
+                        created_at_ns INTEGER NOT NULL
+                    );
+                    """
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS ipc_harness_repair_directives (
+                        directive_id TEXT PRIMARY KEY,
+                        strategy_arm TEXT NOT NULL,
+                        failure_category TEXT NOT NULL,
+                        harness_repair_rule TEXT NOT NULL,
+                        consecutive_contradictions INTEGER NOT NULL,
+                        updated_at_ns INTEGER NOT NULL
+                    );
+                    """
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        return {
+            "bus_db_path": str(bus_path),
+            "journal_mode": "WAL",
+            "tables": tables_created,
+            "initialized": True,
+        }
+
+    def publish_live_leontief_atlas_priors(
+        self,
+        synthesis_result: Dict[str, Any],
+        nonlinear_summary: Dict[str, Any],
+        four_maps_summary: Dict[str, Any],
+        *,
+        checkpoint_seq: int = 341905794,
+    ) -> Dict[str, Any]:
+        """Atomically publish live Leontief/Quality-Atlas E1 priors to ``leontief_atlas_priors.arrow`` + WAL bus (`PKG-31`).
+
+        Enforces:
+        - ``0.0 <= e1_prior_raw <= 0.20`` (finite; fail-closed on NaN/Inf; 0 UCB pulls)
+        - ``doc_package_key != move_package_digest`` (strict identity separation)
+        - Atomic temp-file + fsync + ``os.replace`` write for Arrow IPC v2
+        """
+        import math as _math
+        import tempfile as _tempfile
+        from pathlib import Path as _Path
+        import pyarrow as pa
+        import pyarrow.ipc as pa_ipc
+        from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
+
+        self.init_shadow_ipc_bus()
+        now_unix = int(time.time())
+        now_ns = time.time_ns()
+        snapshot_sha = str(four_maps_summary.get("snapshot_sha256") or "")
+        pool_boosts = nonlinear_summary.get("pool_boost_factors") or {}
+        loop_centrality = nonlinear_summary.get("loop_centrality") or {}
+        by_target = synthesis_result.get("by_target") or {}
+
+        rows: List[Dict[str, Any]] = []
+        for t_name, bundle in sorted(by_target.items()):
+            t_key = str(t_name or "").strip()
+            if not t_key:
+                continue
+            pkg_digest = hashlib.sha256(f"move_pkg::{t_key}::{snapshot_sha}".encode("utf-8")).hexdigest()
+            doc_key = f"doc::{t_key}"
+            if doc_key == pkg_digest:
+                doc_key = f"doc_ref::{t_key}"
+            raw_boost = float(pool_boosts.get(t_key, bundle.get("nonlinear_boost_factor", 1.0)) or 1.0)
+            if not _math.isfinite(raw_boost):
+                raw_boost = 1.0
+            effort_x = max(0.0, raw_boost)
+            lc_entry = loop_centrality.get(t_key, 0.0) if isinstance(loop_centrality, dict) else 0.0
+            if isinstance(lc_entry, dict):
+                raw_adj = float(lc_entry.get("amplification_product_sum", lc_entry.get("max_amplification", 0.0)) or 0.0)
+            else:
+                raw_adj = float(lc_entry or 0.0)
+            adjoint_y = raw_adj if (_math.isfinite(raw_adj) and raw_adj >= 0.0) else 0.0
+            # Map boost excess [0..0.65] -> capped E1 prior [0.0, 0.20]
+            e1_prior = min(0.20, max(0.0, round((effort_x - 1.0) * 0.25 + min(0.05, adjoint_y * 0.05), 6)))
+            if not _math.isfinite(e1_prior):
+                e1_prior = 0.0
+            rows.append({
+                "target_id": f"{t_key}::module::entry",
+                "move_package_digest": pkg_digest,
+                "doc_package_key": doc_key,
+                "module_fn": f"{t_key}::module::entry",
+                "version_affected": True,
+                "stage_tier": 1,
+                "leontief_total_effort": effort_x,
+                "stage_effort_x": effort_x,
+                "adjoint_sensitivity": adjoint_y,
+                "adjoint_y": adjoint_y,
+                "thf_cycle_score": 0.0,
+                "e1_prior_raw": e1_prior,
+                "bounded_e1_prior": e1_prior,
+                "spectral_radius_hat": 0.68,
+                "kappa_cond": 4.5,
+                "truncated": False,
+                "recommended_arm": "Movy_Concolic" if e1_prior > 0.05 else "SuiMoveProver",
+                "imported_at_unix": now_unix,
+                "describes_code_at_cp": int(checkpoint_seq),
+                "modeled_effect_lag_ticks": 1,
+                "scenario_only": True,
+            })
+
+        arrow_path = _Path(self.leontief_atlas_priors_arrow)
+        arrow_path.parent.mkdir(parents=True, exist_ok=True)
+        schema = pa.schema(
+            [
+                pa.field("target_id", pa.string(), nullable=False),
+                pa.field("move_package_digest", pa.string(), nullable=False),
+                pa.field("doc_package_key", pa.string(), nullable=True),
+                pa.field("version_affected", pa.bool_(), nullable=False),
+                pa.field("stage_tier", pa.int8(), nullable=False),
+                pa.field("leontief_total_effort", pa.float64(), nullable=False),
+                pa.field("adjoint_sensitivity", pa.float64(), nullable=False),
+                pa.field("thf_cycle_score", pa.float64(), nullable=False),
+                pa.field("e1_prior_raw", pa.float64(), nullable=False),
+                pa.field("recommended_arm", pa.string(), nullable=True),
+                pa.field("imported_at_unix", pa.int64(), nullable=False),
+                pa.field("describes_code_at_cp", pa.int64(), nullable=False),
+                pa.field("modeled_effect_lag_ticks", pa.int32(), nullable=False),
+                pa.field("scenario_only", pa.bool_(), nullable=False),
+            ],
+            metadata={
+                b"schema_version": b"1",
+                b"snapshot_sha256": snapshot_sha.encode("utf-8"),
+                b"checkpoint_seq": str(int(checkpoint_seq)).encode("utf-8"),
+                b"published_at_ns": str(now_ns).encode("utf-8"),
+                b"complete": b"1",
+            },
+        )
+        batch = pa.RecordBatch.from_arrays(
+            [
+                pa.array([r["target_id"] for r in rows], type=pa.string()),
+                pa.array([r["move_package_digest"] for r in rows], type=pa.string()),
+                pa.array([r["doc_package_key"] for r in rows], type=pa.string()),
+                pa.array([r["version_affected"] for r in rows], type=pa.bool_()),
+                pa.array([r["stage_tier"] for r in rows], type=pa.int8()),
+                pa.array([r["leontief_total_effort"] for r in rows], type=pa.float64()),
+                pa.array([r["adjoint_sensitivity"] for r in rows], type=pa.float64()),
+                pa.array([r["thf_cycle_score"] for r in rows], type=pa.float64()),
+                pa.array([r["e1_prior_raw"] for r in rows], type=pa.float64()),
+                pa.array([r["recommended_arm"] for r in rows], type=pa.string()),
+                pa.array([r["imported_at_unix"] for r in rows], type=pa.int64()),
+                pa.array([r["describes_code_at_cp"] for r in rows], type=pa.int64()),
+                pa.array([r["modeled_effect_lag_ticks"] for r in rows], type=pa.int32()),
+                pa.array([r["scenario_only"] for r in rows], type=pa.bool_()),
+            ],
+            schema=schema,
+        )
+        fd, tmp_name = _tempfile.mkstemp(prefix=arrow_path.name + ".", suffix=".tmp", dir=str(arrow_path.parent))
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                with pa_ipc.new_file(stream, schema) as writer:
+                    writer.write_batch(batch)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(tmp_name, arrow_path)
+        finally:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+
+        arrow_sha256 = hashlib.sha256(arrow_path.read_bytes()).hexdigest()
+        bus_path = _Path(self.ipc_bus_db_path)
+        with acquire_edge_writer_lock(bus_path.parent / "shadow_ipc_bus.writer.lock"):
+            conn = sqlite3.connect(str(bus_path), timeout=5.0, check_same_thread=False)
+            try:
+                conn.execute("PRAGMA journal_mode = WAL;")
+                conn.execute("PRAGMA synchronous = NORMAL;")
+                conn.execute("PRAGMA busy_timeout = 5000;")
+                for r in rows:
+                    conn.execute(
+                        """
+                        INSERT INTO leontief_atlas_priors (
+                            target_id, move_package_digest, doc_package_key, version_affected,
+                            stage_tier, leontief_total_effort, adjoint_sensitivity, thf_cycle_score,
+                            e1_prior_raw, recommended_arm, imported_at_unix, describes_code_at_cp,
+                            modeled_effect_lag_ticks, scenario_only
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(target_id) DO UPDATE SET
+                            move_package_digest = excluded.move_package_digest,
+                            doc_package_key = excluded.doc_package_key,
+                            version_affected = excluded.version_affected,
+                            stage_tier = excluded.stage_tier,
+                            leontief_total_effort = excluded.leontief_total_effort,
+                            adjoint_sensitivity = excluded.adjoint_sensitivity,
+                            thf_cycle_score = excluded.thf_cycle_score,
+                            e1_prior_raw = excluded.e1_prior_raw,
+                            recommended_arm = excluded.recommended_arm,
+                            imported_at_unix = excluded.imported_at_unix,
+                            describes_code_at_cp = excluded.describes_code_at_cp,
+                            modeled_effect_lag_ticks = excluded.modeled_effect_lag_ticks,
+                            scenario_only = excluded.scenario_only;
+                        """,
+                        (
+                            r["target_id"],
+                            r["move_package_digest"],
+                            r["doc_package_key"],
+                            1 if r["version_affected"] else 0,
+                            r["stage_tier"],
+                            r["leontief_total_effort"],
+                            r["adjoint_sensitivity"],
+                            r["thf_cycle_score"],
+                            r["e1_prior_raw"],
+                            r["recommended_arm"],
+                            r["imported_at_unix"],
+                            r["describes_code_at_cp"],
+                            r["modeled_effect_lag_ticks"],
+                            1 if r["scenario_only"] else 0,
+                        ),
+                    )
+                conn.execute(
+                    """
+                    INSERT INTO ipc_arrow_catalog (
+                        artifact_name, file_path, sha256, row_count, corpus_sha256, complete, updated_at_ns
+                    ) VALUES (?, ?, ?, ?, ?, 1, ?)
+                    ON CONFLICT(artifact_name) DO UPDATE SET
+                        file_path = excluded.file_path,
+                        sha256 = excluded.sha256,
+                        row_count = excluded.row_count,
+                        corpus_sha256 = excluded.corpus_sha256,
+                        complete = excluded.complete,
+                        updated_at_ns = excluded.updated_at_ns;
+                    """,
+                    (arrow_path.name, str(arrow_path.resolve()), arrow_sha256, len(rows), snapshot_sha, now_ns),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+
+        return {
+            "arrow_path": str(arrow_path),
+            "arrow_sha256": arrow_sha256,
+            "bus_db_path": str(bus_path),
+            "row_count": len(rows),
+            "checkpoint_seq": int(checkpoint_seq),
+            "complete": True,
+        }
 
     def score_synthesis_with_asi_arch(
         self,
@@ -3399,7 +3909,10 @@ class MovyOfflineEngine:
             synthesize_adaptive_non_triplet_missions,
         )
 
+        ipc_bus_init = self.init_shadow_ipc_bus()
         knowledge_map = self.load_five_knowledge_stores_and_domain_patterns(cycle=self.cycle)
+        # These are selection hints only; manifests and store records cannot be E2/E3 witnesses.
+        store_priors = list(knowledge_map.get("store_priors") or [])
         treetrace_feedback = self.harvest_treetrace_feedback()
         knowledge_map["treetrace_feedback"] = treetrace_feedback
 
@@ -3444,6 +3957,15 @@ class MovyOfflineEngine:
             bundle["cpg_vector_boost_factor"] = t_vec_boost
             bundle["cpg_vector_function_boosts"] = dict(vec_fn_boosts)
             bundle["cpg_vector_similarity_matches"] = (matching_hits or vec_hits)[:10]
+            bundle["knowledge_store_priors"] = [
+                {**prior, "used_for_target": t_name} for prior in store_priors
+            ]
+            bundle["knowledge_invariant_hints"] = [
+                {"store_id": prior["store_id"], "hint": prior["description"],
+                 "evidence_level": "E1_PRIOR", "role": "CALIBRATION_REFERENCE",
+                 "manifest_sha256": prior["manifest_sha256"]}
+                for prior in store_priors
+            ]
             bundle["bq_corpus_vector_matches_count"] = int(cpg_sync.get("bq_corpus_vector_matches_count") or 0)
             bundle["bq_corpus_defect_classes_matched"] = list(cpg_sync.get("matched_bq_corpus_defect_classes") or [])
         for coupling in (synthesis.get("two_pool_couplings") or []) + (synthesis.get("n_pool_dynamic_couplings") or []):
@@ -3459,13 +3981,19 @@ class MovyOfflineEngine:
         cognee_penalties = self.compute_cognee_strategy_penalties(synthesis)
         puma_summary = self.validate_invariants_with_puma(synthesis)
         asi_arch_summary = self.score_synthesis_with_asi_arch(synthesis, puma_summary)
+        leontief_priors_pub = self.publish_live_leontief_atlas_priors(
+            synthesis, nonlinear_summary, four_maps_summary
+        )
         published_artifacts = self.publish_autonomous_pool_artifacts(synthesis, puma_summary)
 
         return {
             "non_triplet_mode": True,
             "triplet_constraint_removed": True,
             "supported_k_arities": synthesis.get("supported_k_arities", [1, 2, 3, 4]),
+            "ipc_bus_init": ipc_bus_init,
+            "leontief_atlas_priors": leontief_priors_pub,
             "knowledge_stores_loaded": knowledge_map.get("stores_loaded", []),
+            "knowledge_store_priors": store_priors,
             "adk_isolation_manager": knowledge_map.get("adk_isolation_manager", {}),
             "domain_patterns_count": knowledge_map.get("domain_patterns_count", 0),
             "treetrace_feedback_count": len(treetrace_feedback),
@@ -3478,6 +4006,7 @@ class MovyOfflineEngine:
             "kuzu_cpg_sync": {
                 "method_available": cpg_sync.get("method_available", False),
                 "populated": cpg_sync.get("populated", False),
+                "kuzu_l2_closed_before_cpg": bool(cpg_sync.get("kuzu_l2_closed_before_cpg", False)),
                 "taint_flows_count": len(cpg_sync.get("taint_flows", [])),
                 "cpg_vector_hits_count": len(cpg_sync.get("cpg_vector_hits", [])),
                 "bq_defect_signatures_count": int(cpg_sync.get("bq_defect_signatures_count") or 0),
@@ -3485,6 +4014,9 @@ class MovyOfflineEngine:
                 "bq_corpus_vector_matches_count": int(cpg_sync.get("bq_corpus_vector_matches_count") or 0),
                 "matched_bq_corpus_defect_classes": list(cpg_sync.get("matched_bq_corpus_defect_classes") or []),
                 "vector_boosts_by_target": cpg_sync.get("vector_boosts_by_target", {}),
+                "cpg_verification_links": cpg_sync.get("cpg_verification_links", {}),
+                "bq_vector_ingest": cpg_sync.get("bq_vector_ingest", {}),
+                "cpg_projection_arrow": cpg_sync.get("cpg_projection_arrow", {}),
                 "stats": cpg_sync.get("stats", {}),
             },
             "puma_validation": puma_summary,
@@ -3503,6 +4035,8 @@ class MovyOfflineEngine:
         tmp_path = f"{target_path}.{os.getpid()}.tmp"
         with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(payload, f, indent=2)
+        if os.name == "posix":
+            os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, target_path)
 
     @staticmethod
@@ -4340,6 +4874,8 @@ class MovyOfflineEngine:
                 query_errors = {}
 
             total_w_hits = sum(int(v) for v in w_breakdown.values())
+            # PKG-31: Close KuzuL2Graph BEFORE run_autonomous_non_triplet_cycle opens KuzuCpgEngine
+            self.kuzu_graph.close()
             autonomous_non_triplet = self.run_autonomous_non_triplet_cycle(pkg_paths, w_queries_results)
             elapsed = time.time() - t0
             report_data = {

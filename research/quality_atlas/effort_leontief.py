@@ -114,7 +114,7 @@ def solve(components, coefficients):
         for j in range(column, size + 1):
             augmented[column][j] /= divisor
         for row in range(size):
-            if row != column and augmented[row][column] != 0.0:
+            if row != column and abs(augmented[row][column]) > 1e-18:
                 factor = augmented[row][column]
                 for j in range(column, size + 1):
                     augmented[row][j] -= factor * augmented[column][j]
@@ -153,6 +153,37 @@ def solve(components, coefficients):
             for i in range(size)
         ],
     }
+
+
+def solve_primal_and_adjoint(components, coefficients, cost_vector=None):
+    """Solve both primal (I - A) x = d and adjoint (I - A^T) y = c with residual & identity guards."""
+    primal_res = solve(components, coefficients)
+    ids, matrix, _direct = build_system(components, coefficients)
+    size = len(ids)
+    costs = (
+        [1.0] * size
+        if cost_vector is None
+        else [_finite_nonnegative(c, f"cost_vector[{i}]") for i, c in enumerate(cost_vector)]
+    )
+    if len(costs) != size:
+        raise AtlasError("cost_vector length must match components count")
+    transposed_coeffs = [
+        {
+            **coeff,
+            "target": coeff["origin"],
+            "origin": coeff["target"],
+        }
+        for coeff in coefficients
+    ]
+    adjoint_components = [
+        {**comp, "direct_hours": costs[idx]}
+        for idx, comp in enumerate(components)
+    ]
+    adjoint_res = solve(adjoint_components, transposed_coeffs)
+    for idx, row in enumerate(primal_res["rows"]):
+        row["adjoint_sensitivity"] = adjoint_res["rows"][idx]["total_hours"]
+    primal_res["adjoint_residual_max"] = adjoint_res["residual_max"]
+    return primal_res
 
 
 def main(argv=None):

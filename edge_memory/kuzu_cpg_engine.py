@@ -794,22 +794,29 @@ DEFECT_CLASSES_30 = [
     ("F5", "Cross-Chain Message / Replay Digest Forgery", "Nachricht", "monetizer", "Bridge message payload or emitter chain ID lacks replay/domain separation."),
 ]
 
-# 14 Canonical DeFi Protocols
+# 14 Historical Baseline DeFi Protocols (kept at len==14 for v11 compatibility; real 64-hex digests)
 PROTOCOLS_14 = [
-    ("PROTO-NAVI", "NAVI_Prime", "0x5c4794e6", "Tier_1_Lending", True),
-    ("PROTO-CETUS", "Cetus_CLMM", "0x1eabed72", "Tier_1_DEX", True),
-    ("PROTO-DEEPBOOK", "DeepBook_v3", "0xdee9", "Tier_1_CLOB", True),
-    ("PROTO-SUILEND", "Suilend", "0xa9f8", "Tier_1_Lending", True),
-    ("PROTO-SCALLOP", "Scallop", "0xefe8", "Tier_1_Lending", True),
-    ("PROTO-BUCKET", "Bucket_Protocol", "0xce7f", "Tier_2_CDP", True),
-    ("PROTO-PYTH", "Pyth_Network", "0x0040", "Tier_1_Oracle", False),
-    ("PROTO-HAEDAL", "Haedal_LST", "0xbde1", "Tier_2_LST", True),
-    ("PROTO-VOLO", "Volo_LST", "0xvolo", "Tier_2_LST", True),
-    ("PROTO-AFTERMATH", "Aftermath", "0xaftermath", "Tier_1_Perps", True),
-    ("PROTO-BLUEFIN", "Bluefin", "0xbluefin", "Tier_1_DEX", True),
-    ("PROTO-TYPUS", "Typus", "0xtypus", "Tier_2_Options", True),
-    ("PROTO-TURBOS", "Turbos_Finance", "0xturbos", "Tier_2_DEX", True),
-    ("PROTO-KRIYA", "Kriya_DEX", "0xkriya", "Tier_2_DEX", True),
+    ("PROTO-NAVI", "NAVI_Prime", "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca", "Tier_1_Lending", True),
+    ("PROTO-CETUS", "Cetus_CLMM", "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb", "Tier_1_DEX", True),
+    ("PROTO-DEEPBOOK", "DeepBook_v3", "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809", "Tier_1_CLOB", True),
+    ("PROTO-SUILEND", "Suilend", "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf", "Tier_1_Lending", True),
+    ("PROTO-SCALLOP", "Scallop", "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf", "Tier_1_Lending", True),
+    ("PROTO-BUCKET", "Bucket_Protocol", "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2", "Tier_2_CDP", True),
+    ("PROTO-PYTH", "Pyth_Network", "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e", "Tier_1_Oracle", False),
+    ("PROTO-HAEDAL", "Haedal_LST", "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d", "Tier_2_LST", True),
+    ("PROTO-VOLO", "Volo_LST", "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55", "Tier_2_LST", True),
+    ("PROTO-AFTERMATH", "Aftermath", "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c", "Tier_1_Perps", True),
+    ("PROTO-BLUEFIN", "Bluefin", "0x3aa59e9192647d17e01f3738c4c39812e9e9745a4f8b9261654909a7272d06b9", "Tier_1_DEX", True),
+    ("PROTO-TYPUS", "Typus", "0x322ef74c9091a8b67b1a14c2a3a6880886b6476d1564a85a269c0d8d59b99044", "Tier_2_Options", True),
+    ("PROTO-TURBOS", "Turbos_Finance", "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1", "Tier_2_DEX", True),
+    ("PROTO-KRIYA", "Kriya_DEX", "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66", "Tier_2_DEX", True),
+]
+
+# 17 Canonical Production Sui Protocols & Oracle Suite (PKG-49 / §27.1-27.2)
+PROTOCOLS_17 = PROTOCOLS_14 + [
+    ("PROTO-FLOWX", "FlowX_CLMM", "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0", "Tier_2_DEX", True),
+    ("PROTO-NEMO", "Nemo_Yield", "0x46b3b0343a91651e5b27147c8a9198229d3a3a0808b90d35f0b8a8b1a9e77153", "Tier_2_Yield", True),
+    ("PROTO-WORMHOLE", "Wormhole_Bridge", "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a", "Tier_1_Bridge", True),
 ]
 
 # 4 Canonical Oracle Providers
@@ -874,6 +881,8 @@ PRODUCTION_DEFI_PROTOCOL_TOKENS: Tuple[str, ...] = (
     "typus",
     "turbos",
     "kriya",
+    "krya",
+    "flowx",
     "nemo",
     "bridge",
     "wormhole",
@@ -1999,6 +2008,657 @@ class KuzuCpgEngine:
         ]
         self._execute_missing_ddl(cpg_edge_schemas, "CPG Schema Rel")
 
+    def export_live_snapshot(
+        self, ipc_dir: Optional[str] = None, vector_boost_by_target: Optional[Dict[str, float]] = None,
+    ) -> Dict[str, Any]:
+        """Publish measured CPG counts while this process owns the writer; never open a competing RO DB.
+
+        The persistent mirror is usable after an IPC tmpfs restart, but readers must
+        still enforce freshness and an exact DB-path binding before using either copy.
+        """
+        if self.conn is None or self.read_only:
+            raise RuntimeError("CPG snapshot requires the active single writer")
+        tables: Dict[str, str] = {}
+        result = self.conn.execute("CALL SHOW_TABLES() RETURN *;")
+        try:
+            while result.has_next():
+                row = result.get_next()
+                if len(row) >= 3 and str(row[2]).upper() in ("NODE", "REL"):
+                    tables[str(row[1])] = str(row[2]).upper()
+        finally:
+            if hasattr(result, "close"):
+                result.close()
+        required = {"CpgNode", "CPG_CALLS", "CfgBlock", "CFG_NEXT", "AstNode", "CpgVectorNode",
+                    "TARGETS", "TESTS_PROPERTY", "SUPPORTS", "REFUTES", "DOCUMENTS"}
+        counts: Dict[str, int] = {}
+        for name, kind in tables.items():
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", name):
+                raise ValueError(f"unsafe Kuzu table name: {name!r}")
+            query = (f"MATCH (n:`{name}`) RETURN count(n);" if kind == "NODE" else
+                     f"MATCH ()-[r:`{name}`]->() RETURN count(r);")
+            cursor = self.conn.execute(query)
+            try:
+                counts[name] = int(cursor.get_next()[0])
+            finally:
+                if hasattr(cursor, "close"):
+                    cursor.close()
+        boosts = {}
+        for target, value in (vector_boost_by_target or {}).items():
+            if isinstance(value, (int, float)) and math.isfinite(value) and value >= 1.0:
+                boosts[str(target).lower()] = float(value)
+        payload = {
+            "db_path": str(Path(self.db_path).resolve()),
+            "kuzu_nodes": sum(counts[n] for n, kind in tables.items() if kind == "NODE"),
+            "kuzu_edges": sum(counts[n] for n, kind in tables.items() if kind == "REL"),
+            "kuzu_tables": len(tables),
+            "cpg_vector_nodes": counts.get("CpgVectorNode", 0),
+            "cfg_blocks": counts.get("CfgBlock", 0),
+            "ast_nodes": counts.get("AstNode", 0),
+            "schema_tables": sorted(tables),
+            "vector_boost_by_target": boosts,
+            "updated_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "writer_pid": os.getpid(),
+            "schema_verified": required.issubset(tables),
+        }
+        default_ipc = Path(ipc_dir) if ipc_dir else Path(os.environ.get("SHADOW_IPC_DIR") or Path("/", "dev", "shm", "shadow_ipc"))
+        for directory in (Path(self.db_path).parent, default_ipc):
+            if directory.is_symlink():
+                raise ValueError(f"Refusing symlinked IPC directory: {directory}")
+            directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+            target = directory / "kuzu_cpg_live_snapshot.json"
+            fd, tmp = tempfile.mkstemp(prefix=target.name + ".", suffix=".tmp", dir=str(directory))
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as stream:
+                    json.dump(payload, stream, allow_nan=False, sort_keys=True)
+                os.replace(tmp, target)
+            finally:
+                if os.path.exists(tmp):
+                    os.unlink(tmp)
+        return payload
+
+    def record_cpg_verification_links(
+        self,
+        links: Sequence[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Record the 5 canonical CPG semantic verification edges under single-writer lock (`PKG-31`).
+
+        Edges:
+        - ``TARGETS``:        ``HypothesisNode -> CpgNode``
+        - ``TESTS_PROPERTY``: ``HypothesisNode -> PropertySpecNode``
+        - ``SUPPORTS``:       ``VerificationNode -> HypothesisNode`` (confirmed/verified verdicts only)
+        - ``REFUTES``:        ``VerificationNode -> HypothesisNode`` (explicitly falsified/refuted only;
+                               NEVER emitted for ``UNPROVEN``, ``TIMEOUT``, ``ERROR`` or ``UNCHECKED``)
+        - ``DOCUMENTS``:      ``VerificationNode -> PropertySpecNode``
+        """
+        if self.conn is None or self.read_only:
+            raise RuntimeError("record_cpg_verification_links requires the active single writer")
+        if not links:
+            return {
+                "processed": 0,
+                "edges_written": {
+                    "TARGETS": 0,
+                    "TESTS_PROPERTY": 0,
+                    "SUPPORTS": 0,
+                    "REFUTES": 0,
+                    "DOCUMENTS": 0,
+                },
+                "unproven_non_refuting": 0,
+                "skipped": 0,
+            }
+
+        support_verdicts = {
+            "CONFIRMED",
+            "VERIFIED",
+            "SUPPORTED",
+            "PROVED",
+            "E2",
+            "E3",
+            "VERIFIED_E2",
+            "VERIFIED_E3",
+            "SAT_CONFIRMED",
+        }
+        refute_verdicts = {
+            "REFUTED",
+            "FALSIFIED",
+            "CONTRADICTED",
+            "DISPROVED",
+        }
+        unproven_verdicts = {
+            "UNPROVEN",
+            "UNKNOWN",
+            "TIMEOUT",
+            "ERROR",
+            "TOOL_UNAVAILABLE",
+            "UNCHECKED",
+            "INCONCLUSIVE",
+            "SKIPPED",
+            "",
+        }
+
+        edges_written = {
+            "TARGETS": 0,
+            "TESTS_PROPERTY": 0,
+            "SUPPORTS": 0,
+            "REFUTES": 0,
+            "DOCUMENTS": 0,
+        }
+        processed = 0
+        unproven_non_refuting = 0
+        skipped = 0
+
+        with acquire_edge_writer_lock(self.lock_path):
+            self.init_cpg_schema()
+            for item in links:
+                if not isinstance(item, dict):
+                    skipped += 1
+                    continue
+
+                hypothesis_id = str(item.get("hypothesis_id") or "").strip()
+                claim = str(item.get("claim") or item.get("hypothesis_claim") or "")
+                cpg_node_id = str(item.get("cpg_node_id") or item.get("target_node_id") or "").strip()
+                property_id = str(item.get("property_id") or "").strip()
+                specification = str(item.get("specification") or item.get("property_spec") or "")
+                verification_id = str(item.get("verification_id") or "").strip()
+                raw_verdict = str(item.get("verdict") or item.get("status") or "UNPROVEN").strip().upper()
+                if not raw_verdict:
+                    raw_verdict = "UNPROVEN"
+
+                if not any((hypothesis_id, property_id, verification_id)):
+                    skipped += 1
+                    continue
+
+                processed += 1
+
+                if hypothesis_id:
+                    self.conn.execute(
+                        "MERGE (h:HypothesisNode {hypothesis_id: $hid}) SET h.claim = $claim;",
+                        {"hid": hypothesis_id, "claim": claim},
+                    )
+
+                if cpg_node_id:
+                    proto = str(item.get("protocol_name") or item.get("target_name") or "unknown")
+                    mod_id = str(item.get("module_id") or item.get("module_name") or proto)
+                    fn_name = str(item.get("function_name") or cpg_node_id.split("::")[-1])
+                    node_type = str(item.get("node_type") or "function")
+                    is_entry = bool(item.get("is_entry", False))
+                    self.conn.execute(
+                        "MERGE (c:CpgNode {node_id: $cid}) "
+                        "ON CREATE SET c.protocol_name = $proto, c.module_id = $mod, "
+                        "c.function_name = $fn, c.node_type = $ntype, c.is_entry = $is_entry;",
+                        {
+                            "cid": cpg_node_id,
+                            "proto": proto,
+                            "mod": mod_id,
+                            "fn": fn_name,
+                            "ntype": node_type,
+                            "is_entry": is_entry,
+                        },
+                    )
+
+                if property_id:
+                    self.conn.execute(
+                        "MERGE (p:PropertySpecNode {property_id: $pid}) SET p.specification = $spec;",
+                        {"pid": property_id, "spec": specification},
+                    )
+
+                if verification_id:
+                    self.conn.execute(
+                        "MERGE (v:VerificationNode {verification_id: $vid}) SET v.verdict = $verdict;",
+                        {"vid": verification_id, "verdict": raw_verdict},
+                    )
+
+                # 1. TARGETS: HypothesisNode -> CpgNode
+                if hypothesis_id and cpg_node_id:
+                    self.conn.execute(
+                        "MATCH (h:HypothesisNode {hypothesis_id: $hid}), (c:CpgNode {node_id: $cid}) "
+                        "MERGE (h)-[:TARGETS]->(c);",
+                        {"hid": hypothesis_id, "cid": cpg_node_id},
+                    )
+                    edges_written["TARGETS"] += 1
+
+                # 2. TESTS_PROPERTY: HypothesisNode -> PropertySpecNode
+                if hypothesis_id and property_id:
+                    self.conn.execute(
+                        "MATCH (h:HypothesisNode {hypothesis_id: $hid}), (p:PropertySpecNode {property_id: $pid}) "
+                        "MERGE (h)-[:TESTS_PROPERTY]->(p);",
+                        {"hid": hypothesis_id, "pid": property_id},
+                    )
+                    edges_written["TESTS_PROPERTY"] += 1
+
+                # 3 & 4. SUPPORTS / REFUTES: VerificationNode -> HypothesisNode (strict UNPROVEN != FALSIFIED)
+                if verification_id and hypothesis_id:
+                    if raw_verdict in support_verdicts:
+                        self.conn.execute(
+                            "MATCH (v:VerificationNode {verification_id: $vid}), (h:HypothesisNode {hypothesis_id: $hid}) "
+                            "MERGE (v)-[:SUPPORTS]->(h);",
+                            {"vid": verification_id, "hid": hypothesis_id},
+                        )
+                        edges_written["SUPPORTS"] += 1
+                    elif raw_verdict in refute_verdicts:
+                        self.conn.execute(
+                            "MATCH (v:VerificationNode {verification_id: $vid}), (h:HypothesisNode {hypothesis_id: $hid}) "
+                            "MERGE (v)-[:REFUTES]->(h);",
+                            {"vid": verification_id, "hid": hypothesis_id},
+                        )
+                        edges_written["REFUTES"] += 1
+                    else:
+                        # UNPROVEN / TIMEOUT / ERROR / UNKNOWN must NEVER be persisted as REFUTES
+                        if raw_verdict in unproven_verdicts or raw_verdict not in refute_verdicts:
+                            unproven_non_refuting += 1
+
+                # 5. DOCUMENTS: VerificationNode -> PropertySpecNode
+                if verification_id and property_id:
+                    self.conn.execute(
+                        "MATCH (v:VerificationNode {verification_id: $vid}), (p:PropertySpecNode {property_id: $pid}) "
+                        "MERGE (v)-[:DOCUMENTS]->(p);",
+                        {"vid": verification_id, "pid": property_id},
+                    )
+                    edges_written["DOCUMENTS"] += 1
+
+        return {
+            "processed": processed,
+            "edges_written": edges_written,
+            "total_edges_written": sum(edges_written.values()),
+            "unproven_non_refuting": unproven_non_refuting,
+            "skipped": skipped,
+        }
+
+    def ingest_bigquery_and_corpus_vectors(
+        self,
+        *,
+        workspace_dir: Optional[Path | str] = None,
+        signatures: Optional[Sequence[Dict[str, Any]]] = None,
+        backup_root: Optional[Path | str] = None,
+        seed_manifest_path: Optional[Path | str] = None,
+        table: Optional[str] = None,
+        parquet_path: Optional[Path | str] = None,
+        max_vectors: int = 5000,
+    ) -> Dict[str, Any]:
+        """Validate offline BigQuery/corpus priors and upsert 64-dim ``CpgVectorNode`` embeddings (`PKG-31`).
+
+        Strictly bounded to ``E1_OFFLINE_BQ_PRIOR`` / ``E1_CORPUS_PRIOR`` selection hints;
+        never mutates source manifests or promotes hints to E2/E3 evidence.
+        """
+        if self.conn is None or self.read_only:
+            raise RuntimeError("ingest_bigquery_and_corpus_vectors requires the active single writer")
+
+        readback_receipt: Optional[Dict[str, Any]] = None
+        readback_verified = False
+        collected_sigs: List[Dict[str, Any]] = []
+        bq_count = 0
+        corpus_count = 0
+        defect_classes: set[str] = set()
+
+        # Optional fail-closed offline BigQuery readback validation
+        if backup_root is not None and seed_manifest_path is not None and table is not None:
+            from scripts.reports.check_bq_consumer_readback import readback as _bq_readback
+
+            b_root = Path(backup_root)
+            s_path = Path(seed_manifest_path)
+            readback_receipt = _bq_readback(b_root, s_path, table)
+            readback_verified = True
+            export_file = b_root / "bigquery" / (table.replace(".", "__", 1) + ".json")
+            raw_rows = json.loads(export_file.read_text(encoding="utf-8"))
+            if isinstance(raw_rows, list):
+                for idx, row in enumerate(raw_rows[:max_vectors]):
+                    if not isinstance(row, dict):
+                        continue
+                    d_cls = str(
+                        row.get("defect_class")
+                        or row.get("category")
+                        or row.get("vulnerability_class")
+                        or "bq_prior"
+                    )
+                    proto = str(row.get("protocol") or row.get("target_name") or row.get("package_name") or "sui")
+                    mod = str(row.get("module_name") or row.get("module_id") or "")
+                    fn_name = str(row.get("function_name") or row.get("fn_name") or "")
+                    sig_id = str(row.get("signature_id") or row.get("id") or f"BQ::{table}::{idx}")
+                    code_txt = str(row.get("code_text") or row.get("description") or row.get("summary") or "")
+                    collected_sigs.append(
+                        {
+                            "signature_id": sig_id,
+                            "node_kind": "BqDefectSignature",
+                            "source": "bigquery_mirror",
+                            "target_name": proto,
+                            "module_name": mod,
+                            "function_name": fn_name,
+                            "defect_class": d_cls,
+                            "defect_tags": f"E1_OFFLINE_BQ_PRIOR,{d_cls},{proto}",
+                            "code_text": code_txt,
+                            "takes_mut_state": bool(row.get("takes_mut_state", False)),
+                        }
+                    )
+
+        # Optional Arrow/Parquet prior ingestion (zero-JSON path)
+        if parquet_path is not None:
+            import pyarrow as pa
+            import pyarrow.ipc as pa_ipc
+            import pyarrow.parquet as pq
+
+            p_path = Path(parquet_path)
+            if not p_path.is_file():
+                raise FileNotFoundError(f"Parquet/Arrow prior file not found: {p_path}")
+            if p_path.suffix.lower() == ".arrow":
+                with pa.memory_map(str(p_path), "r") as source:
+                    tbl = pa_ipc.open_file(source).read_all()
+            else:
+                tbl = pq.read_table(str(p_path))
+            for idx, row in enumerate(tbl.to_pylist()[:max_vectors]):
+                if not isinstance(row, dict):
+                    continue
+                d_cls = str(row.get("defect_class") or row.get("category") or "bq_prior")
+                proto = str(row.get("target_name") or row.get("protocol") or "sui")
+                sig_id = str(row.get("signature_id") or row.get("vector_id") or f"PARQUET::{p_path.stem}::{idx}")
+                collected_sigs.append(
+                    {
+                        "signature_id": sig_id,
+                        "node_kind": str(row.get("node_kind") or "BqDefectSignature"),
+                        "source": str(row.get("source") or "bigquery_mirror"),
+                        "target_name": proto,
+                        "module_name": str(row.get("module_name") or ""),
+                        "function_name": str(row.get("function_name") or ""),
+                        "defect_class": d_cls,
+                        "defect_tags": str(row.get("defect_tags") or f"E1_OFFLINE_BQ_PRIOR,{d_cls},{proto}"),
+                        "code_text": str(row.get("code_text") or ""),
+                        "embedding": row.get("embedding"),
+                    }
+                )
+
+        if signatures is not None:
+            collected_sigs.extend(sig for sig in signatures if isinstance(sig, dict))
+        elif not collected_sigs and workspace_dir is not None:
+            try:
+                from scripts.movy_dual_solver_sync_orchestrator import load_bq_and_corpus_defect_signatures
+
+                loaded = load_bq_and_corpus_defect_signatures(workspace_dir=Path(workspace_dir))
+                collected_sigs.extend(loaded.get("signatures") or [])
+            except Exception:
+                pass
+
+        records: List[Dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        for sig in collected_sigs[:max_vectors]:
+            sig_id = str(sig.get("signature_id") or sig.get("vector_id") or "").strip()
+            if not sig_id or sig_id in seen_ids:
+                continue
+            seen_ids.add(sig_id)
+            src_kind = str(sig.get("source") or "bigquery_mirror")
+            d_cls = str(sig.get("defect_class") or "general_move_invariant")
+            if d_cls:
+                defect_classes.add(d_cls)
+            if src_kind == "bigquery_mirror":
+                bq_count += 1
+            else:
+                corpus_count += 1
+
+            raw_tags = str(sig.get("defect_tags") or "")
+            tier_tag = "E1_OFFLINE_BQ_PRIOR" if src_kind == "bigquery_mirror" else "E1_CORPUS_PRIOR"
+            tags = raw_tags if tier_tag in raw_tags else (f"{tier_tag},{raw_tags}" if raw_tags else tier_tag)
+
+            emb = sig.get("embedding") or sig.get("_embedding")
+            if not isinstance(emb, (list, tuple)) or len(emb) != CPG_VECTOR_DIM:
+                emb = compute_move_cpg_feature_vector(
+                    function_name=str(sig.get("function_name") or ""),
+                    module_id=str(sig.get("module_name") or ""),
+                    target_name=str(sig.get("target_name") or sig.get("protocol") or ""),
+                    code_text=str(sig.get("code_text") or ""),
+                    defect_tags=tags,
+                    taint_count=2 if src_kind == "bigquery_mirror" else 1,
+                    shared_writes_count=1 if sig.get("takes_mut_state") else 0,
+                )
+
+            records.append(
+                {
+                    "vector_id": sig_id,
+                    "node_kind": str(sig.get("node_kind") or ("BqDefectSignature" if src_kind == "bigquery_mirror" else "CorpusDefectSignature")),
+                    "source_id": sig_id,
+                    "target_name": str(sig.get("target_name") or sig.get("protocol") or ""),
+                    "function_name": str(sig.get("function_name") or ""),
+                    "defect_tags": tags,
+                    "embedding": list(emb),
+                }
+            )
+
+        written = self.upsert_cpg_vectors(records) if records else 0
+        return {
+            "vectors_ingested": written,
+            "bq_count": bq_count,
+            "corpus_count": corpus_count,
+            "defect_classes": sorted(defect_classes),
+            "evidence_tier": "E1_OFFLINE_BQ_PRIOR",
+            "readback_verified": readback_verified,
+            "readback_receipt": readback_receipt,
+        }
+
+    def export_cpg_projection_arrow(
+        self,
+        *,
+        ipc_dir: Optional[Path | str] = None,
+        output_path: Optional[Path | str] = None,
+        vector_boost_by_target: Optional[Dict[str, float]] = None,
+        corpus_sha256: str = "",
+        bus_db_path: Optional[Path | str] = None,
+    ) -> Dict[str, Any]:
+        """Atomically publish ``kuzu_cpg_projection.arrow`` (Arrow IPC v2) with 64-d vectors & semantic link counts."""
+        if self.conn is None or self.read_only:
+            raise RuntimeError("export_cpg_projection_arrow requires the active single writer")
+
+        import pyarrow as pa
+        import pyarrow.ipc as pa_ipc
+
+        target_dir = Path(ipc_dir) if ipc_dir else Path(os.environ.get("SHADOW_IPC_DIR") or Path("/", "dev", "shm", "shadow_ipc"))
+        arrow_path = Path(output_path) if output_path is not None else (target_dir / "kuzu_cpg_projection.arrow")
+        if arrow_path.parent.is_symlink():
+            raise ValueError(f"Refusing symlinked IPC directory: {arrow_path.parent}")
+        arrow_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+        boosts: Dict[str, float] = {}
+        for target, val in (vector_boost_by_target or {}).items():
+            if isinstance(val, (int, float)) and math.isfinite(val) and val >= 1.0:
+                boosts[str(target).strip().lower()] = float(val)
+
+        # Count semantic verification edges per CpgNode (TARGETS) and totals across all 5 rel tables
+        semantic_tables = ("TARGETS", "TESTS_PROPERTY", "SUPPORTS", "REFUTES", "DOCUMENTS")
+        semantic_edge_counts: Dict[str, int] = {name: 0 for name in semantic_tables}
+        existing_tables: set[str] = set()
+        t_res = self.conn.execute("CALL SHOW_TABLES() RETURN *;")
+        try:
+            while t_res.has_next():
+                row = t_res.get_next()
+                if len(row) >= 2:
+                    existing_tables.add(str(row[1]))
+        finally:
+            if hasattr(t_res, "close"):
+                t_res.close()
+
+        for rel_name in semantic_tables:
+            if rel_name in existing_tables:
+                c_res = self.conn.execute(f"MATCH ()-[r:`{rel_name}`]->() RETURN count(r);")
+                try:
+                    semantic_edge_counts[rel_name] = int(c_res.get_next()[0])
+                finally:
+                    if hasattr(c_res, "close"):
+                        c_res.close()
+
+        links_by_cpg_node: Dict[str, int] = {}
+        if "TARGETS" in existing_tables and "CpgNode" in existing_tables:
+            l_res = self.conn.execute(
+                "MATCH (h:HypothesisNode)-[:TARGETS]->(c:CpgNode) "
+                "RETURN c.node_id, count(h);"
+            )
+            try:
+                while l_res.has_next():
+                    row = l_res.get_next()
+                    links_by_cpg_node[str(row[0])] = int(row[1] or 0)
+            finally:
+                if hasattr(l_res, "close"):
+                    l_res.close()
+
+        node_ids: List[str] = []
+        node_kinds: List[str] = []
+        target_keys: List[str] = []
+        function_names: List[str] = []
+        defect_tags_list: List[str] = []
+        embeddings: List[List[float]] = []
+        vector_boosts: List[float] = []
+        semantic_links_col: List[int] = []
+
+        if "CpgVectorNode" in existing_tables:
+            v_res = self.conn.execute(
+                "MATCH (v:CpgVectorNode) "
+                "RETURN v.vector_id, v.node_kind, v.source_id, v.target_name, "
+                "v.function_name, v.defect_tags, v.embedding, v.embedding_json;"
+            )
+            try:
+                while v_res.has_next():
+                    vid, nkind, sid, tname, fname, dtags, emb_arr, emb_json = v_res.get_next()
+                    vec: Optional[List[float]] = None
+                    if isinstance(emb_arr, (list, tuple)) and len(emb_arr) == CPG_VECTOR_DIM:
+                        vec = [float(x) if math.isfinite(float(x)) else 0.0 for x in emb_arr]
+                    elif isinstance(emb_json, str) and emb_json.strip():
+                        try:
+                            parsed = json.loads(emb_json)
+                            if isinstance(parsed, list) and len(parsed) == CPG_VECTOR_DIM:
+                                vec = [float(x) if math.isfinite(float(x)) else 0.0 for x in parsed]
+                        except Exception:
+                            vec = None
+                    if vec is None:
+                        vec = [0.0] * CPG_VECTOR_DIM
+
+                    t_str = str(tname or "")
+                    s_str = str(sid or "")
+                    v_str = str(vid or "")
+                    node_ids.append(v_str)
+                    node_kinds.append(str(nkind or "CpgVectorNode"))
+                    target_keys.append(t_str)
+                    function_names.append(str(fname or ""))
+                    defect_tags_list.append(str(dtags or ""))
+                    embeddings.append(vec)
+                    vector_boosts.append(float(boosts.get(t_str.strip().lower(), 1.0)))
+                    link_cnt = links_by_cpg_node.get(s_str, 0) or links_by_cpg_node.get(v_str, 0)
+                    semantic_links_col.append(int(link_cnt))
+            finally:
+                if hasattr(v_res, "close"):
+                    v_res.close()
+
+        published_at_ns = time.time_ns()
+        metadata = {
+            b"schema_version": b"1",
+            b"db_path": str(Path(self.db_path).resolve()).encode("utf-8"),
+            b"corpus_sha256": str(corpus_sha256 or "").encode("utf-8"),
+            b"published_at_ns": str(published_at_ns).encode("utf-8"),
+            b"writer_pid": str(os.getpid()).encode("utf-8"),
+            b"complete": b"1",
+            b"semantic_edge_counts_json": json.dumps(semantic_edge_counts, sort_keys=True).encode("utf-8"),
+        }
+
+        schema = pa.schema(
+            [
+                pa.field("node_id", pa.string(), nullable=False),
+                pa.field("node_kind", pa.string(), nullable=False),
+                pa.field("target_key", pa.string(), nullable=False),
+                pa.field("function_name", pa.string(), nullable=False),
+                pa.field("defect_tags", pa.string(), nullable=False),
+                pa.field("embedding", pa.list_(pa.float32(), CPG_VECTOR_DIM), nullable=False),
+                pa.field("vector_boost", pa.float32(), nullable=False),
+                pa.field("cpg_semantic_links", pa.uint32(), nullable=False),
+            ],
+            metadata=metadata,
+        )
+
+        flat_floats = [val for vec in embeddings for val in vec]
+        emb_array = pa.FixedSizeListArray.from_arrays(
+            pa.array(flat_floats, type=pa.float32()),
+            CPG_VECTOR_DIM,
+        )
+        batch = pa.RecordBatch.from_arrays(
+            [
+                pa.array(node_ids, type=pa.string()),
+                pa.array(node_kinds, type=pa.string()),
+                pa.array(target_keys, type=pa.string()),
+                pa.array(function_names, type=pa.string()),
+                pa.array(defect_tags_list, type=pa.string()),
+                emb_array,
+                pa.array(vector_boosts, type=pa.float32()),
+                pa.array(semantic_links_col, type=pa.uint32()),
+            ],
+            schema=schema,
+        )
+
+        fd, tmp_name = tempfile.mkstemp(prefix=arrow_path.name + ".", suffix=".tmp", dir=str(arrow_path.parent))
+        try:
+            with os.fdopen(fd, "wb") as raw_stream:
+                with pa_ipc.new_file(raw_stream, schema) as writer:
+                    writer.write_batch(batch)
+                raw_stream.flush()
+                os.fsync(raw_stream.fileno())
+            os.replace(tmp_name, arrow_path)
+        finally:
+            if os.path.exists(tmp_name):
+                os.unlink(tmp_name)
+
+        file_bytes = arrow_path.read_bytes()
+        file_sha256 = hashlib.sha256(file_bytes).hexdigest()
+
+        if bus_db_path is not None:
+            bus_path = Path(bus_db_path)
+            bus_path.parent.mkdir(parents=True, exist_ok=True)
+            lock_path = bus_path.parent / "shadow_ipc_bus.writer.lock"
+            with acquire_edge_writer_lock(lock_path):
+                conn = sqlite3.connect(str(bus_path), timeout=5.0, check_same_thread=False)
+                try:
+                    conn.execute("PRAGMA journal_mode = WAL;")
+                    conn.execute("PRAGMA synchronous = NORMAL;")
+                    conn.execute("PRAGMA busy_timeout = 5000;")
+                    conn.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS ipc_arrow_catalog (
+                            artifact_name TEXT PRIMARY KEY,
+                            file_path TEXT NOT NULL,
+                            sha256 TEXT NOT NULL,
+                            row_count INTEGER NOT NULL,
+                            corpus_sha256 TEXT NOT NULL,
+                            complete INTEGER NOT NULL CHECK (complete IN (0, 1)),
+                            updated_at_ns INTEGER NOT NULL
+                        );
+                        """
+                    )
+                    conn.execute(
+                        """
+                        INSERT INTO ipc_arrow_catalog (
+                            artifact_name, file_path, sha256, row_count, corpus_sha256, complete, updated_at_ns
+                        ) VALUES (?, ?, ?, ?, ?, 1, ?)
+                        ON CONFLICT(artifact_name) DO UPDATE SET
+                            file_path = excluded.file_path,
+                            sha256 = excluded.sha256,
+                            row_count = excluded.row_count,
+                            corpus_sha256 = excluded.corpus_sha256,
+                            complete = excluded.complete,
+                            updated_at_ns = excluded.updated_at_ns;
+                        """,
+                        (
+                            arrow_path.name,
+                            str(arrow_path.resolve()),
+                            file_sha256,
+                            len(node_ids),
+                            str(corpus_sha256 or ""),
+                            published_at_ns,
+                        ),
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+
+        return {
+            "arrow_path": str(arrow_path),
+            "sha256": file_sha256,
+            "byte_size": len(file_bytes),
+            "row_count": len(node_ids),
+            "semantic_edge_counts": semantic_edge_counts,
+            "published_at_ns": published_at_ns,
+            "complete": True,
+        }
+
     def populate_seed_data(
         self,
         domain_catalog_path: Optional[str] = None,
@@ -2496,8 +3156,8 @@ class KuzuCpgEngine:
                 except Exception:
                     pass
 
-        # 2. Canonical 14 DeFi Protocols (idempotent MERGE)
-        for pid, pname, paddr, tvl, is_cross in PROTOCOLS_14:
+        # 2. Canonical 17 Sui DeFi/Bridge Protocols (idempotent MERGE, PKG-49)
+        for pid, pname, paddr, tvl, is_cross in PROTOCOLS_17:
             try:
                 self.conn.execute(
                     "MERGE (p:ProtocolNode {id: $id}) "
@@ -4257,16 +4917,33 @@ def _try_init_tree_sitter_move() -> Any:
         lang_obj = None
 
     if lang_obj is None:
+        repo_root = Path(__file__).resolve().parents[1]
         lib_candidates = [
             os.environ.get("SHADOW_TREE_SITTER_MOVE_LIB", "").strip(),
             "/opt/tree-sitter-move/move.so",
             "/usr/local/lib/tree-sitter-move.so",
+            str(repo_root / "build" / "tree-sitter-move" / "move.so"),
+            str(repo_root / "build" / "tree-sitter-move" / "move.dll"),
         ]
         for lib_path in lib_candidates:
             if lib_path and Path(lib_path).is_file():
                 try:
                     lang_obj = tree_sitter.Language(lib_path, "move")
                     break
+                except TypeError:
+                    try:
+                        import ctypes
+
+                        cdll = ctypes.cdll.LoadLibrary(lib_path)
+                        ts_fn = getattr(cdll, "tree_sitter_move", None)
+                        if ts_fn is not None:
+                            ts_fn.restype = ctypes.c_void_p
+                            ptr = ts_fn()
+                            if ptr:
+                                lang_obj = tree_sitter.Language(ptr)
+                                break
+                    except Exception:
+                        continue
                 except Exception:
                     continue
 
@@ -4530,13 +5207,18 @@ def _load_movy_analysis_items(movy_analysis_json: Any) -> List[Dict[str, Any]]:
             try:
                 dot_txt = p.read_text(encoding="utf-8", errors="ignore")
                 node_labels: Dict[str, str] = {}
-                for nid, lbl in re.findall(r'^\s*"?([A-Za-z0-9_]+)"?\s*\[[^\]]*label\s*=\s*"([^"]+)"', dot_txt, flags=re.M):
-                    node_labels[nid] = lbl
+                dot_label_re = re.compile(r'\blabel[ \t]*=[ \t]*"([^"\r\n]*)"')
+                for nid, attrs in re.findall(r'^[ \t]*"?([A-Za-z0-9_]+)"?[ \t]*\[([^\]\r\n]+)\]', dot_txt, flags=re.M):
+                    lm = dot_label_re.search(attrs)
+                    if lm and lm.group(1):
+                        node_labels[nid] = lm.group(1)
                 dot_edges = []
-                for src, dst, lbl in re.findall(
-                    r'"?([A-Za-z0-9_.:-]+)"?\s*->\s*"?([A-Za-z0-9_.:-]+)"?(?:\s*\[[^\]]*label\s*=\s*"([^"]*)"[^\]]*\])?',
+                for src, dst, attrs in re.findall(
+                    r'"?([A-Za-z0-9_.:-]+)"?[ \t]*->[ \t]*"?([A-Za-z0-9_.:-]+)"?(?:[ \t]*\[([^\]\r\n]*)\])?',
                     dot_txt,
                 ):
+                    lm = dot_label_re.search(attrs) if attrs else None
+                    lbl = lm.group(1) if lm else ""
                     dot_edges.append({
                         "caller": node_labels.get(src, src),
                         "callee": node_labels.get(dst, dst),
@@ -4562,9 +5244,9 @@ def _load_treetrace_items(treetrace_json: Any) -> List[Dict[str, Any]]:
     items: List[Dict[str, Any]] = []
     if treetrace_json is None:
         if os.environ.get("SHADOW_ISOLATED", "").strip().lower() not in ("1", "true", "yes"):
-            shm_ipc = Path(os.environ.get("SHADOW_IPC_DIR", "/dev/shm/shadow_ipc"))
+            shm_ipc = Path(os.environ.get("SHADOW_IPC_DIR") or Path("/", "dev", "shm", "shadow_ipc"))
             candidates: List[Path] = []
-            if shm_ipc.is_dir():
+            if shm_ipc.is_dir() and not shm_ipc.is_symlink():
                 candidates.extend(sorted(shm_ipc.glob("treetrace_*.json"))[:16])
                 tt_dir = shm_ipc / "tree_traces"
                 if tt_dir.is_dir():
@@ -4782,7 +5464,7 @@ def _extract_ast_cfg_cpg_bundle(
 
         # Extract structs & abilities (including Hot Potato detection)
         struct_pat = re.compile(
-            r"(?:public\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)(?:<[^>]*>)?(?:\s+has\s+([A-Za-z0-9_,\s]+))?\s*(?:\{|;)"
+            r"(?:public\s+)?struct\s+([A-Za-z_][A-Za-z0-9_]*)(?:<[^>]*>)?(?:\s+has\s+([A-Za-z0-9_]+(?:\s*,\s*[A-Za-z0-9_]+){0,6}))?\s*(?:\{|;)"
         )
         for s_idx, sm in enumerate(struct_pat.finditer(raw_text)):
             s_name = sm.group(1)
@@ -4808,8 +5490,8 @@ def _extract_ast_cfg_cpg_bundle(
         # Extract functions + signatures + bodies
         fn_pat = re.compile(
             r"(?:(?P<vis>public(?:\s*\(\s*(?:package|friend)\s*\))?)\s+)?(?:(?P<entry>entry)\s+)?fun\s+"
-            r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>]*>)?\s*\((?P<params>[^)]*)\)"
-            r"(?:\s*:\s*(?P<ret>[^{\n]+))?\s*\{"
+            r"(?P<name>[A-Za-z_][A-Za-z0-9_]*)(?:\s*<[^>]*>)?\s*\((?P<params>[^)]*)\)"
+            r"(?:\s*:\s*(?P<ret>[^{\r\n;]+)|\s*)\{"
         )
         for f_idx, fm in enumerate(fn_pat.finditer(raw_text)):
             fn_name = fm.group("name")
@@ -4910,7 +5592,7 @@ def _extract_ast_cfg_cpg_bundle(
 
                 # Control-Flow Graph basic blocks
                 if stmt_kind == "if_statement":
-                    cond_m = re.match(r"^if\s*\((.*?)\)", stmt_txt, flags=re.DOTALL)
+                    cond_m = re.match(r"^if\s*\(([^)]*)\)", stmt_txt, flags=re.DOTALL)
                     cond_expr = cond_m.group(1).strip() if cond_m else "cond"
                     cond_bid = add_cfg_block(next_bid("IF_COND"), fn_cpg_id, module_id, fn_name, "IF_COND", cond_expr, block_counter)
                     then_bid = add_cfg_block(next_bid("IF_THEN"), fn_cpg_id, module_id, fn_name, "IF_THEN", cond_expr, block_counter)
@@ -4928,7 +5610,7 @@ def _extract_ast_cfg_cpg_bundle(
                         add_cfg_next(cond_bid, merge_bid, "false_branch", f"!({cond_expr})")
                     prev_bids = [merge_bid]
                 elif stmt_kind == "while_loop":
-                    cond_m = re.match(r"^while\s*\((.*?)\)", stmt_txt, flags=re.DOTALL)
+                    cond_m = re.match(r"^while\s*\(([^)]*)\)", stmt_txt, flags=re.DOTALL)
                     cond_expr = cond_m.group(1).strip() if cond_m else "loop_cond"
                     hdr_bid = add_cfg_block(next_bid("WHILE_HDR"), fn_cpg_id, module_id, fn_name, "WHILE_HEADER", cond_expr, block_counter)
                     body_bid = add_cfg_block(next_bid("WHILE_BODY"), fn_cpg_id, module_id, fn_name, "WHILE_BODY", cond_expr, block_counter)
@@ -4971,11 +5653,22 @@ def _extract_ast_cfg_cpg_bundle(
 
                 # Dataflow & Taint propagation
                 stmt_low = stmt_txt.lower()
-                if stmt_kind == "let_binding":
-                    let_m = re.match(r"^let\s+(?:mut\s+)?\(?([A-Za-z0-9_,\s]+)\)?(?:\s*:[^=]+)?\s*=\s*(.+)$", stmt_txt, flags=re.DOTALL)
-                    if let_m:
-                        lhs_vars = [v.strip() for v in let_m.group(1).split(",") if v.strip() and v.strip() != "_"]
-                        rhs_expr = let_m.group(2)
+                if stmt_kind == "let_binding" and "=" in stmt_txt:
+                    lhs_raw, rhs_raw = stmt_txt.split("=", 1)
+                    lhs_body = lhs_raw.strip()
+                    rhs_expr = rhs_raw.strip()
+                    if lhs_body.startswith("let") and len(lhs_body) > 3 and lhs_body[3].isspace() and rhs_expr:
+                        lhs_body = lhs_body[3:].strip()
+                        if lhs_body.startswith("mut") and len(lhs_body) > 3 and lhs_body[3].isspace():
+                            lhs_body = lhs_body[3:].strip()
+                        if ":" in lhs_body:
+                            lhs_body = lhs_body.split(":", 1)[0].strip()
+                        lhs_body = lhs_body.strip("() \t\r\n")
+                        lhs_vars = [
+                            v.strip()
+                            for v in lhs_body.split(",")
+                            if v.strip() and v.strip() != "_" and v.strip().replace("_", "").isalnum()
+                        ]
                         rhs_ids = _extract_identifiers(rhs_expr)
                         is_oracle_src = any(ok in rhs_expr.lower() for ok in oracle_keywords)
                         for lv in lhs_vars:

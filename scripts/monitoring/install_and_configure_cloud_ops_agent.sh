@@ -45,12 +45,12 @@ PY
 }
 
 echo "=== [1/4] Checking Google Cloud Ops Agent Installation ==="
-if [ ! -f "${CONFIG_SOURCE}" ]; then
+if [[ ! -f "${CONFIG_SOURCE}" ]]; then
     echo "[-] Error: Config source not found at ${CONFIG_SOURCE}"
     exit 1
 fi
 validate_ops_agent_yaml "${CONFIG_SOURCE}"
-if [ "${DRY_RUN}" -eq 1 ]; then
+if [[ "${DRY_RUN}" -eq 1 ]]; then
     echo "[+] Dry-run complete: validated ${CONFIG_SOURCE} without host changes."
     exit 0
 fi
@@ -71,13 +71,13 @@ else
 fi
 
 echo "=== [2/4] Deploying Zero-Belobog Ops Agent Configuration ==="
-if [ ! -f "${CONFIG_SOURCE}" ]; then
+if [[ ! -f "${CONFIG_SOURCE}" ]]; then
     echo "[-] Error: Config source not found at ${CONFIG_SOURCE}"
     exit 1
 fi
 
 sudo mkdir -p /etc/google-cloud-ops-agent
-if [ -f "${TARGET_CONFIG}" ]; then
+if [[ -f "${TARGET_CONFIG}" ]]; then
     echo "[*] Backing up existing config to ${TARGET_CONFIG}.bak"
     sudo cp -f "${TARGET_CONFIG}" "${TARGET_CONFIG}.bak"
 fi
@@ -98,14 +98,14 @@ if systemctl is-active --quiet google-cloud-ops-agent.service; then
     echo "[+] google-cloud-ops-agent.service is active and running!"
     systemctl status google-cloud-ops-agent.service --no-pager -n 5 || true
     otel_cpu_line="$(ps -C otelopscol -o pid=,pcpu=,comm= --no-headers 2>/dev/null | head -n 1 || true)"
-    if [ -n "${otel_cpu_line}" ]; then
+    if [[ -n "${otel_cpu_line}" ]]; then
         echo "[*] otelopscol process: ${otel_cpu_line}"
         otel_cpu_int="$(printf '%s' "${otel_cpu_line}" | awk '{printf "%d", $2}')"
-        if [ "${otel_cpu_int:-0}" -ge 25 ]; then
+        if [[ "${otel_cpu_int:-0}" -ge 25 ]]; then
             echo "[!] Warning: otelopscol CPU is ${otel_cpu_int}% (>=25%); check metrics pipeline & journal." >&2
         fi
     fi
-    if [ "${SKIP_BILLING_CHECK}" -eq 0 ] && command -v journalctl >/dev/null 2>&1; then
+    if [[ "${SKIP_BILLING_CHECK}" -eq 0 ]] && command -v journalctl >/dev/null 2>&1; then
         if journalctl -u google-cloud-ops-agent-opentelemetry-collector -n 30 --no-pager 2>/dev/null | grep -qiE "PermissionDenied|requires billing to be enabled"; then
             echo "[!] Warning: otelopscol metrics exporter reported PermissionDenied (GCP billing disabled on project); metrics batches will drop until billing is enabled or metrics export is disabled." >&2
         fi

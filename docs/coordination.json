@@ -1,13 +1,16 @@
 {
   "schema_version": 1,
-  "date": "2026-11-22",
-  "updated_at": "2026-11-22T11:56:00+01:00",
+  "date": "2026-11-27",
+  "updated_at": "2026-11-27T18:22:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "integration_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD e9aabd4)",
-    "main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16ba)",
-    "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced 10/10 files from e9aabd4 + verified_findings_bq_mirror.json, controller aa55be98..., movy f83536fa...)"
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 44092ae)",
+    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (detached HEAD 6c1a93d, GitHub PR #2 & GitLab MR !2)",
+    "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16ba)",
+    "azure_staging_and_prod": "40.90.237.97 (/mnt/shadow-stage/Shadow1 -> /opt/shadow/current, /srv/shadow/prod, /dev/shm/shadow_ipc)",
+    "gcp_prod": "shadow-control (/mnt/disks/shadow-data/Shadow1_release, /dev/shm/shadow_ipc)",
+    "canonical_env_matrix": "config/environments.json"
   },
   "project": "SHADOW",
   "source_workspace": "C:/Users/User/Desktop/Shadow1",
@@ -58,7 +61,8 @@
     "azure_aks": "az aks list returned[] for c9d1e8db-5ab9-40b8-bd67-151aa2d7dc4a",
     "gcp_kubernetes": "notclaimed/notverified; migrationowner controlsinfra",
     "gitlab": {
-      "status": "deferred_by_user"
+      "status": "active_verified_mr_2_pipelines_green",
+      "project": "antifalse-group/Shadow1"
     }
   },
   "tracks": [
@@ -287,10 +291,10 @@
       "preserve_existing_claims": true,
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
-    "id": "C-RESTORATION-AND-MASTER-SYNTHESIS-20261121",
-    "updated_at": "2026-11-22T11:56:00+01:00",
+    "id": "C-FULL-ARCHITECTURE-STAGES-1-TO-7-20261127",
+    "updated_at": "2026-11-27T20:18:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "36eed4d",
+    "desktop_head": "44092ae",
     "main_worktree_head": "0ab16ba",
     "vm_checkout": "/mnt/disks/shadow-data/Shadow1 on shadow-control (synced 10/10 files from e9aabd4 + verified_findings_bq_mirror.json, controller aa55be98..., movy f83536fa...)",
     "historical_v13_cutover_commit": "d34bcd9",
@@ -299,14 +303,14 @@
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
     "implementation": "implementation_plan.md#restoration-evidence-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/pkg28c_atlas_leontief_status",
+    "state_pointer": "docs/progress.json#/phase0_5_full_integration_and_dual_vm_rollout_2026_11_27",
     "synthesis_progress_pointer": "docs/progress.json#/master_synthesis_and_execution_first_2026_11_21",
     "historical_p25_state_pointer": "docs/progress.json#/v14_p25_security_witness_honesty_w_hints_dual_graph_2026_detectors_2026_11_20",
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "PKG-28C: reproduce the versioned Quality Atlas and Leontief review scenario; keep production and Azure acceptance separate.",
-    "execution_priority": "PKG-28C Atlas/Leontief; PKG-25C is a dependency, W1 migration is separate.",
+    "next_action": "Phase 0-5 (PKG-44..PKG-53: 17 Sui protocols, 12 Pyth feeds Zero-Mock, 14 frameworks incl. sui-move-lint, 3-Layer Supra-DIIM Leontief + Water-Filling Weight Floor, 6-Graph Arrow-IPC stream separation, ipc_validation_queue drainer, 7 crates in-place, SonarQube QG OK on main & PR #2) verified by 5 Swarm leads (Board #1-#37) and deployed to both Azure 40.90.237.97 (sha256 8901f820...) and GCP shadow-control (9/9 services active). Next: hydrate remaining 8 Pyth feeds on :9005 and drain E1 queue toward first verified E2/E3.",
+    "execution_priority": "Phase 0-5 PKG-44..PKG-53 live on Dual-VM (GCP shadow-control + Azure 40.90.237.97); PKG-28C Atlas/Leontief integrated; W1 migration stays GitHub Copilot.",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
       "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
@@ -979,7 +983,16 @@
       "E3": 0,
       "core_loop_accepted": true,
       "full_loop_accepted": false
-    }
+    },
+    "historical_knowledge_baseline_2026_11_23": {
+      "scope": "Historical baseline separate from canary #326",
+      "pointer": "docs/progress.json#/historical_knowledge_baseline_2026_11_23"
+    },
+    "gate_worktree_head": "6c1a93d",
+    "canonical_master_plan": "shadow1_full_architecture_master_plan.md (§0–§31, 1,468 lines, 12 Mermaid diagrams)",
+    "active_stages_dir": "docs/plans/stages/README.md",
+    "environments_matrix": "config/environments.json",
+    "central_schemas_dir": "schemas/README.md"
   },
   "accepted_plan_claims": {
     "historical_status": "historical_v13_completed_claims_20261119_not_active_coordinator",

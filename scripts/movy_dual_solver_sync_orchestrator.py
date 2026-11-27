@@ -28,6 +28,8 @@ import shlex
 import posixpath
 import subprocess
 import threading
+import tempfile
+import math
 from typing import Any
 import concurrent.futures
 from datetime import datetime, timezone
@@ -55,23 +57,160 @@ if CONFIG_PATH.exists():
     except Exception:
         pass
 
-# Paths
-IS_VM = os.path.exists("/mnt/disks/shadow-data")
-BASE_DIR = "/mnt/disks/shadow-data" if IS_VM else str(WORKSPACE_DIR / "data")
+# Paths (Dual-VM: GCP /mnt/disks/shadow-data AND Azure /srv/shadow/prod)
+_ENV_DATA_ROOT = os.environ.get("SHADOW_DATA_ROOT") or os.environ.get("SHADOW_BASE_DIR")
+if _ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT):
+    IS_VM = True
+    BASE_DIR = _ENV_DATA_ROOT
+elif os.path.exists("/mnt/disks/shadow-data"):
+    IS_VM = True
+    BASE_DIR = "/mnt/disks/shadow-data"
+elif os.path.exists("/srv/shadow/prod"):
+    IS_VM = True
+    BASE_DIR = "/srv/shadow/prod"
+else:
+    IS_VM = False
+    BASE_DIR = str(WORKSPACE_DIR / "data")
+
 MOVY_RUNS = os.path.join(BASE_DIR, "movy_runs")
 SHADOW_UNIFIED_SQLITE = os.path.join(MOVY_RUNS, "shadow_unified_graph.sqlite3")
 MOVY_ANALYSIS_SQLITE = (
     os.path.join(BASE_DIR, "Shadow1/data/movy_analysis.sqlite3")
-    if IS_VM
+    if os.path.exists(os.path.join(BASE_DIR, "Shadow1"))
     else str(WORKSPACE_DIR / "data" / "movy_analysis.sqlite3")
 )
 SOLVER_METRICS = os.path.join(MOVY_RUNS, "solver_racing_metrics.json")
-SOLVER_RACER_PY = os.path.join(BASE_DIR, "real_dual_solver_smt_racer.py") if IS_VM else str(WORKSPACE_DIR / "scripts" / "real_dual_solver_smt_racer.py")
-SHM_IPC = "/dev/shm/shadow_ipc" if os.path.exists("/dev/shm") else os.path.join(BASE_DIR, "shm_ipc")
+SOLVER_RACER_PY = (
+    os.path.join(BASE_DIR, "real_dual_solver_smt_racer.py")
+    if os.path.isfile(os.path.join(BASE_DIR, "real_dual_solver_smt_racer.py"))
+    else str(WORKSPACE_DIR / "scripts" / "real_dual_solver_smt_racer.py")
+)
+_DEFAULT_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
+SHM_IPC = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR") or (
+    _DEFAULT_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(BASE_DIR, "shm_ipc")
+)
 SHM_WITNESSES = os.path.join(SHM_IPC, "solver_witnesses.json")
-KUZU_DIR = os.path.join(BASE_DIR, "Shadow1/data/memory/kuzu_db") if IS_VM else str(WORKSPACE_DIR / "data" / "memory" / "kuzu_db")
-POC_CATALOG_PATH = os.path.join(BASE_DIR, "Shadow1/data/all_preserved_pocs_and_validated_findings.json") if IS_VM else str(WORKSPACE_DIR / "data" / "all_preserved_pocs_and_validated_findings.json")
+KUZU_DIR = (
+    os.path.join(BASE_DIR, "Shadow1/data/memory/kuzu_db")
+    if os.path.exists(os.path.join(BASE_DIR, "Shadow1/data/memory"))
+    else os.path.join(BASE_DIR, "data/memory/kuzu_db")
+    if os.path.exists(os.path.join(BASE_DIR, "data/memory"))
+    else str(WORKSPACE_DIR / "data" / "memory" / "kuzu_db")
+)
+POC_CATALOG_PATH = (
+    os.path.join(BASE_DIR, "Shadow1/data/all_preserved_pocs_and_validated_findings.json")
+    if os.path.exists(os.path.join(BASE_DIR, "Shadow1/data"))
+    else str(WORKSPACE_DIR / "data" / "all_preserved_pocs_and_validated_findings.json")
+)
 STATUS_EXPORT_PATH = os.path.join(MOVY_RUNS, "movy_sync_orchestrator_status.json")
+
+# Offline audit state is deliberately separate from solver witnesses and worker IPC.
+_AUDIT_SOLVERS = ("z3", "cvc5")
+_AUDIT_ANSWERS = {"SAT", "UNSAT"}
+_AUDIT_STATUSES = _AUDIT_ANSWERS | {"ERROR", "TIMEOUT", "UNAVAILABLE"}
+_AUDIT_STATE = WORKSPACE_DIR / "artifacts" / "defensive-invariant-crosscheck.json"
+
+
+def _validated_audit_suite(suite):
+    from src.sui_audit_workflow.combinatorics_engine import build_defensive_invariant_verification_suite
+
+    rows = list(suite)
+    canonical = build_defensive_invariant_verification_suite(
+        {"invariant_id": row["invariant_id"], "kind": row["kind"]} for row in rows)
+    if sorted(rows, key=lambda r: r["invariant_id"]) != canonical:
+        raise ValueError("suite does not match the predefined defensive formulas")
+    return canonical
+
+
+def _run_audit_solver(name, formula, timeout_s):
+    args = ["z3", "-in", "-smt2"] if name == "z3" else ["cvc5", "--lang=smt2"]
+    try:
+        result = subprocess.run(args, input=formula, capture_output=True, text=True,
+                                timeout=timeout_s, check=False)
+    except FileNotFoundError:
+        return "UNAVAILABLE"
+    except subprocess.TimeoutExpired:
+        return "TIMEOUT"
+    answer = result.stdout.strip()
+    return answer.upper() if result.returncode == 0 and answer in ("sat", "unsat") else "ERROR"
+
+
+def _read_audit_state(path):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        data = {"schema": "defensive-audit-v1", "checks": {}}
+    if data.get("schema") != "defensive-audit-v1" or not isinstance(data.get("checks"), dict):
+        raise ValueError("invalid defensive audit state")
+    return data
+
+
+def _previous_audit_results(rows, data):
+    checks = {}
+    for row in rows:
+        ident = row["invariant_id"]
+        old = data["checks"].get(ident, {})
+        results = old.get("results", {}) if old.get("sha256") == row["sha256"] else {}
+        if not isinstance(results, dict) or any(
+                k not in _AUDIT_SOLVERS or v not in _AUDIT_STATUSES for k, v in results.items()):
+            raise ValueError("invalid solver results")
+        checks[ident] = {"sha256": row["sha256"], "results": results}
+    return checks
+
+
+def run_parallel_defensive_invariant_crosscheck(suite, solvers=_AUDIT_SOLVERS, max_workers=2,
+                                                timeout_s=10.0, state_path=_AUDIT_STATE):
+    """Single-writer audit snapshot. Each solver process has its own wall-clock timeout."""
+    solvers = tuple(solvers)
+    if (not solvers or len(set(solvers)) != len(solvers) or set(solvers) - set(_AUDIT_SOLVERS)
+            or type(max_workers) is not int or not 1 <= max_workers <= 2
+            or not math.isfinite(timeout_s) or timeout_s <= 0):
+        raise ValueError("invalid audit solver configuration")
+    rows = _validated_audit_suite(suite)
+    path = Path(state_path)
+    state = _read_audit_state(path)
+    checks = _previous_audit_results(rows, state)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+        jobs = {executor.submit(_run_audit_solver, name, row["smt2"], timeout_s):
+                (row["invariant_id"], name) for row in rows for name in solvers}
+        for future in concurrent.futures.as_completed(jobs):
+            ident, name = jobs[future]
+            try:
+                answer = future.result()
+            except Exception:
+                answer = "ERROR"
+            checks[ident]["results"][name] = answer if answer in _AUDIT_STATUSES else "ERROR"
+
+    for check in checks.values():
+        answers = list(check["results"].values())
+        check["coverage_complete"] = sum(a in _AUDIT_ANSWERS for a in answers) == 2
+        check["status"] = ("MODEL_COUNTEREXAMPLE_REQUIRES_REVIEW" if "SAT" in answers else
+                           "MODEL_UNSAT_CROSSCHECKED" if check["coverage_complete"] else "INCOMPLETE")
+        check["reward"] = 0.0
+    state["checks"].update(checks)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         delete=False) as handle:
+            tmp = Path(handle.name)
+            json.dump(state, handle, sort_keys=True, allow_nan=False)
+        os.replace(tmp, path)
+    finally:
+        if tmp is not None:
+            tmp.unlink(missing_ok=True)
+    return state
+
+
+def schedule_pending_second_solver_checks(suite, state_path=_AUDIT_STATE):
+    """Return coverage gaps only; never run jobs or inspect model values."""
+    checks = _previous_audit_results(_validated_audit_suite(suite), _read_audit_state(state_path))
+    pending = []
+    for ident, check in checks.items():
+        missing = [s for s in _AUDIT_SOLVERS if check["results"].get(s) not in _AUDIT_ANSWERS]
+        if len(missing) == 1:
+            pending.append({"invariant_id": ident, "sha256": check["sha256"], "solver": missing[0]})
+    return pending
 
 # Neo4j configuration
 NEO4J_URI = "bolt://127.0.0.1:7687"
@@ -117,11 +256,27 @@ VERIFIED_ONCHAINS = [
 VERIFIED_PYTH_PRICE_INFO_OBJECTS = {
     "USDC_USD": "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
     "SUI_USD": "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37",
+    "BTC_USD": "0x35e5c78223d8b10b6a55f2e174b1a02c22e3c3c94878f80e6289f5b7e5f23d8d",
+    "ETH_USD": "0x50c67b3fd221689f15f9c337489c87883b9d0c14b249b96f5e503b354b7a9962",
 }
+# Zero-Mock Contract (§27.2 #3): ONLY cryptographically verified official Pyth feed IDs are listed here.
+# Unhydrated feeds remain explicitly None in PYTH_UNHYDRATED_FEEDS until resolved on local :9005 dynamic fields.
 PYTH_CANONICAL_FEED_IDS = {
     "SUI_USD": "0x23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744",
     "USDC_USD": "0xeaa020c61cc479712813461ce153894a96a6c00b21ed0cfc2798d1f9a9e9c94a",
+    "USDT_USD": "0x2b89b9dc8fdf9f34709a5b106b472f0f39bb6ca9ce04b0fd7f2e971688e2e53b",
+    "BTC_USD": "0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
+    "ETH_USD": "0xff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
 }
+PYTH_UNHYDRATED_AT_CHECKPOINT_FEEDS = (
+    "CETUS_USD",
+    "DEEP_USD",
+    "NAVX_USD",
+    "SCA_USD",
+    "BUCK_USD",
+    "HASUI_USD",
+    "VSUI_USD",
+)
 PINNED_CHECKPOINT_UNIX_SEC = 1793923544
 PINNED_CHECKPOINT_EPOCH_MS = PINNED_CHECKPOINT_UNIX_SEC * 1000
 
@@ -512,13 +667,14 @@ def resolve_real_pyth_vaa_hex(
 
 
 def get_target_oracle_extra_sources_arg(target: str, explicit_oracle: str | None = None) -> str:
-    """Return `--extra-sources <path> ` when `/dev/shm/shadow_ipc/oracles/shadow_oracle_<slug>.move`
+    """Return `--extra-sources <path> ` when `<SHM_IPC>/oracles/shadow_oracle_<slug>.move`
     (or an explicit oracle path) exists before launching `movy sui fuzz` (`PKG-03 / F-02`)."""
     slug = _sanitize_oracle_target_slug(target)
     candidates = [explicit_oracle] if explicit_oracle else []
-    ipc_dir = os.environ.get("SHADOW_IPC_DIR") or "/dev/shm/shadow_ipc"
+    ipc_dir = os.environ.get("SHADOW_IPC_DIR") or SHM_IPC
     candidates.append(os.path.join(ipc_dir, "oracles", f"shadow_oracle_{slug}.move"))
-    candidates.append(f"/dev/shm/shadow_ipc/oracles/shadow_oracle_{slug}.move")
+    if ipc_dir != SHM_IPC:
+        candidates.append(os.path.join(SHM_IPC, "oracles", f"shadow_oracle_{slug}.move"))
     if slug != target:
         candidates.append(os.path.join(ipc_dir, "oracles", f"shadow_oracle_{target}.move"))
     for cand in candidates:
@@ -536,82 +692,82 @@ TARGET_COMMANDS = {
         f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('cetus_clmm')} "
         f"{get_target_oracle_extra_sources_arg('cetus_clmm')}"
-        "-o /mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest --time-limit 86400"
+        f"-o {MOVY_RUNS}/cetus_clmm/output_latest --time-limit 86400"
     ),
     "navi_prime": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper navi "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('navi_prime')} "
         f"{get_target_oracle_extra_sources_arg('navi_prime')}"
-        "-o /mnt/disks/shadow-data/movy_runs/navi_prime/output_latest --time-limit 86400"
+        f"-o {MOVY_RUNS}/navi_prime/output_latest --time-limit 86400"
     ),
     "x_oracle": (
         f"/usr/local/bin/movy sui fuzz "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('x_oracle')} "
         f"{get_target_oracle_extra_sources_arg('x_oracle')}"
-        "-o /mnt/disks/shadow-data/movy_runs/x_oracle/output_latest --time-limit 86400"
+        f"-o {MOVY_RUNS}/x_oracle/output_latest --time-limit 86400"
     ),
     "deepbook": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper deepbook "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('deepbook')} "
         f"{get_target_oracle_extra_sources_arg('deepbook')}"
-        "-o /mnt/disks/shadow-data/movy_runs/deepbook/output_latest --time-limit 86400"
+        f"-o {MOVY_RUNS}/deepbook/output_latest --time-limit 86400"
     ),
     "triplet1_cetus_navi_deepbook": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('triplet1_cetus_navi_deepbook')} "
         f"{get_target_oracle_extra_sources_arg('triplet1_cetus_navi_deepbook')}"
-        "-o /mnt/disks/shadow-data/movy_runs/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400"
+        f"-o {MOVY_RUNS}/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400"
     ),
     "scallop_protocol": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper scallop "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('scallop_protocol')} "
         f"{get_target_oracle_extra_sources_arg('scallop_protocol')}"
-        "-o /mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest --time-limit 86400"
+        f"-o {MOVY_RUNS}/scallop_protocol/output_latest --time-limit 86400"
     ),
     "triplet2_scallop_suilend_xoracle": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper scallop "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('triplet2_scallop_suilend_xoracle')} "
         f"{get_target_oracle_extra_sources_arg('triplet2_scallop_suilend_xoracle')}"
-        "-o /mnt/disks/shadow-data/movy_runs/triplet2_scallop_suilend_xoracle/output_latest --time-limit 86400"
+        f"-o {MOVY_RUNS}/triplet2_scallop_suilend_xoracle/output_latest --time-limit 86400"
     ),
     "suilend": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper suilend "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('suilend')} "
         f"{get_target_oracle_extra_sources_arg('suilend')}"
-        "-o /mnt/disks/shadow-data/movy_runs/suilend/output_latest --time-limit 86400"
+        f"-o {MOVY_RUNS}/suilend/output_latest --time-limit 86400"
     ),
     "sui_x_oracle_rules": (
         f"/usr/local/bin/movy sui fuzz "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('sui_x_oracle_rules')} "
         f"{get_target_oracle_extra_sources_arg('sui_x_oracle_rules')}"
-        "-o /mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest --time-limit 86400"
+        f"-o {MOVY_RUNS}/sui_x_oracle_rules/output_latest --time-limit 86400"
     ),
     "turbos_bucket_aftermath": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('turbos_bucket_aftermath')} "
         f"{get_target_oracle_extra_sources_arg('turbos_bucket_aftermath')}"
-        "-o /mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest --time-limit 86400"
+        f"-o {MOVY_RUNS}/turbos_bucket_aftermath/output_latest --time-limit 86400"
     ),
     "w9_clmm_hydrated": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('w9_clmm_hydrated')} "
         f"{get_target_oracle_extra_sources_arg('w9_clmm_hydrated')}"
-        "-o /mnt/disks/shadow-data/movy_runs/w9_clmm_hydrated/output_latest --time-limit 86400"
+        f"-o {MOVY_RUNS}/w9_clmm_hydrated/output_latest --time-limit 86400"
     ),
     "w10_orderbook_hydrated": (
         f"/usr/local/bin/movy sui fuzz "
         f"--flash-wrapper deepbook "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('w10_orderbook_hydrated')} "
         f"{get_target_oracle_extra_sources_arg('w10_orderbook_hydrated')}"
-        "-o /mnt/disks/shadow-data/movy_runs/w10_orderbook_hydrated/output_latest --time-limit 86400"
+        f"-o {MOVY_RUNS}/w10_orderbook_hydrated/output_latest --time-limit 86400"
     ),
 }
 
@@ -884,11 +1040,134 @@ def _enforce_fast_worker_rss_sweep() -> int:
     return recycled
 
 
+# Canonical mutating protocol entrypoints weighted dynamically by Supra-DIIM Leontief (`stage_effort_x * adjoint_y`)
+SUPRA_DIIM_TARGET_ENTRYPOINTS: dict[str, list[tuple[str, str]]] = {
+    "cetus_clmm": [
+        (CETUS_CLMM_PACKAGE_ID, "pool::swap"),
+        (CETUS_CLMM_PACKAGE_ID, "pool::flash_swap"),
+        (CETUS_CLMM_PACKAGE_ID, "pool::repay_flash_swap"),
+    ],
+    "navi_prime": [
+        (NAVI_CORE_PACKAGE_ID, "incentive_v2::entry_borrow"),
+        (NAVI_CORE_PACKAGE_ID, "lending::flash_loan_with_ctx"),
+        (NAVI_ORACLE_PACKAGE_ID, "oracle_pro::update_single_oracle"),
+    ],
+    "deepbook": [
+        (DEEPBOOK_V3_PACKAGE_ID, "pool::borrow_flashloan_base"),
+        (DEEPBOOK_V3_PACKAGE_ID, "pool::borrow_flashloan_quote"),
+        (DEEPBOOK_V3_PACKAGE_ID, "pool::swap_exact_quantity"),
+    ],
+    "scallop_protocol": [
+        (SCALLOP_CORE_PACKAGE_ID, "borrow::borrow"),
+        (SCALLOP_CORE_PACKAGE_ID, "liquidate::liquidate"),
+        (SCALLOP_CORE_PACKAGE_ID, "flash_loan::borrow_flash_loan"),
+    ],
+    "suilend": [
+        (SUILEND_CORE_PACKAGE_ID, "lending_market::liquidate"),
+        (SUILEND_CORE_PACKAGE_ID, "lending_market::borrow_request"),
+    ],
+    "triplet1_cetus_navi_deepbook": [
+        (DEEPBOOK_V3_PACKAGE_ID, "pool::borrow_flashloan_base"),
+        (CETUS_CLMM_PACKAGE_ID, "pool::swap"),
+        (NAVI_CORE_PACKAGE_ID, "incentive_v2::entry_borrow"),
+    ],
+    "triplet2_scallop_suilend_xoracle": [
+        (SCALLOP_CORE_PACKAGE_ID, "flash_loan::borrow_flash_loan"),
+        (SUILEND_CORE_PACKAGE_ID, "lending_market::liquidate"),
+        (XORACLE_RULES_PACKAGE_ID, "x_oracle::price_update_request"),
+    ],
+}
+
+
+def _parse_sbf_priors_scores(sbf_path: str) -> dict[str, int]:
+    import struct
+
+    scores: dict[str, int] = {}
+    data = Path(sbf_path).read_bytes()
+    if len(data) < 68 or data[:16] != b"SHADOW_SBF_V1\x00\x00\x00":
+        return scores
+    _cp, _pub_ns, count = struct.unpack_from("<QQI", data, 48)
+    off = 68
+    for _ in range(min(count, 4096)):
+        if off + 2 > len(data):
+            break
+        (dk_len,) = struct.unpack_from("<H", data, off)
+        off += 2 + dk_len
+        if off + 2 > len(data):
+            break
+        (mp_len,) = struct.unpack_from("<H", data, off)
+        off += 2
+        mp = data[off : off + mp_len].decode("utf-8", errors="ignore").strip().lower()
+        off += mp_len
+        if off + 2 > len(data):
+            break
+        (mf_len,) = struct.unpack_from("<H", data, off)
+        off += 2 + mf_len
+        if off + 41 > len(data):
+            break
+        sx, ay, bonus, _rho, _kappa, _trunc = struct.unpack_from("<dddddB", data, off)
+        off += 41
+        if mp:
+            ps = int(round(500 + 4500 * min(max(bonus / 0.20, 0.0), 1.0) + 150 * min(max(sx * ay, 0.0), 5.0)))
+            scores[mp] = max(100, min(5000, ps))
+    return scores
+
+
+def resolve_supradiim_privilege_selectors(target: str, ipc_dir: str | None = None) -> list[str]:
+    """Read Binary-First `SHADOW_SBF_V1` (`leontief_atlas_priors.sbf`) -> Arrow IPC (`leontief_atlas_priors.arrow`)
+    BEFORE worker launch and compute Supra-DIIM weighted `<pkg>::<module>::<fn>/<score>` privilege selectors."""
+    eff_ipc = ipc_dir or SHM_IPC
+    sbf_candidates = [
+        os.path.join(eff_ipc, "leontief_atlas_priors.sbf"),
+        str(WORKSPACE_DIR / "data" / "memory" / "leontief_atlas_priors.sbf"),
+    ]
+    pkg_scores: dict[str, int] = {}
+    for sp in sbf_candidates:
+        if os.path.isfile(sp):
+            try:
+                pkg_scores = _parse_sbf_priors_scores(sp)
+                if pkg_scores:
+                    break
+            except Exception:
+                continue
+
+    arrow_candidates = [
+        os.path.join(eff_ipc, "leontief_atlas_priors.arrow"),
+        str(WORKSPACE_DIR / "data" / "memory" / "leontief_atlas_priors.arrow"),
+    ]
+    if not pkg_scores:
+        for ap in arrow_candidates:
+            if not os.path.isfile(ap):
+                continue
+            try:
+                import pyarrow as pa
+
+                with pa.memory_map(ap, "r") as source:
+                    tbl = pa.ipc.open_file(source).read_all()
+                for row in tbl.to_pylist():
+                    mp = str(row.get("move_package_digest", "")).strip().lower()
+                    ps = int(row.get("privilege_score_u64") or round(500 + 4500 * float(row.get("bounded_e1_prior", row.get("e1_prior_bonus", 0.1)) / 0.20)))
+                    if mp:
+                        pkg_scores[mp] = max(100, min(5000, ps))
+                if pkg_scores:
+                    break
+            except Exception:
+                continue
+
+    entrypoints = SUPRA_DIIM_TARGET_ENTRYPOINTS.get(target, [])
+    if not entrypoints or not pkg_scores:
+        return []
+    selectors: list[str] = []
+    for pkg_id, mod_fn in entrypoints:
+        score = pkg_scores.get(pkg_id.lower(), 1800)
+        selectors.append(f"{pkg_id}::{mod_fn}/{score}")
+    return selectors
+
+
 def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = None) -> list[str]:
-    """Build worker argv dynamically so `--extra-sources` Move oracles and ONLY real signed
-    `--pyth-vaa-prefix` VAAs (`len >= 128` hex chars) are attached at launch time (`F-47` + `#235`)."""
+    """Build worker argv dynamically so `--extra-sources` Move oracles, Supra-DIIM `--privilege-functions`,
+    and ONLY real signed `--pyth-vaa-prefix` VAAs (`len >= 128` hex chars) are attached at launch time."""
     raw_argv = shlex.split(cmd_str)
-    # Strip any legacy/dummy `--pyth-vaa-prefix <val>` where val is invalid/short (e.g. `504e415501000000`)
     cmd_argv: list[str] = []
     skip_next = False
     for idx, tok in enumerate(raw_argv):
@@ -910,16 +1189,20 @@ def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = No
 
     eff_ipc = ipc_dir or SHM_IPC
     slug = _sanitize_oracle_target_slug(target)
-    oracle_candidates = [
-        os.path.join(eff_ipc, "oracles", f"shadow_oracle_{slug}.move"),
-        f"/dev/shm/shadow_ipc/oracles/shadow_oracle_{slug}.move",
-    ]
+    oracle_candidates = [os.path.join(eff_ipc, "oracles", f"shadow_oracle_{slug}.move")]
+    if eff_ipc != SHM_IPC:
+        oracle_candidates.append(os.path.join(SHM_IPC, "oracles", f"shadow_oracle_{slug}.move"))
     if slug != target:
         oracle_candidates.append(os.path.join(eff_ipc, "oracles", f"shadow_oracle_{target}.move"))
     oracle_path = next((p for p in oracle_candidates if p and os.path.isfile(p)), None)
     extra_flags: list[str] = []
     if oracle_path and "--extra-sources" not in cmd_argv:
         extra_flags.extend(["--extra-sources", oracle_path])
+
+    if "--privilege-functions" not in cmd_argv:
+        priv_sels = resolve_supradiim_privilege_selectors(target, ipc_dir=eff_ipc)
+        if priv_sels:
+            extra_flags.extend(["--privilege-functions", ",".join(priv_sels)])
 
     needs_pyth = any(
         tok in target.lower()
@@ -5258,11 +5541,11 @@ def export_full_status(proc_status, graph_status, solver_status, poc_status, exe
     return full_status
 
 
-SHM_SHADOW_DIR = "/dev/shm/shadow"
-PERSISTENT_ABI_OVERLAY_PATH = "/mnt/disks/shadow-data/shadow_cache/canonical_defi_oracle_abis.json"
+SHM_SHADOW_DIR = os.environ.get("SHADOW_MASTER_ENV_SHM_DIR") or os.path.join(os.path.sep, "dev", "shm", "shadow")
+PERSISTENT_ABI_OVERLAY_PATH = os.path.join(BASE_DIR, "shadow_cache", "canonical_defi_oracle_abis.json")
 PERSISTENT_MASTER_ENV_CANDIDATES = (
-    "/mnt/disks/shadow-data/shadow_cache/master_env.bin",
-    "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin",
+    os.path.join(BASE_DIR, "shadow_cache", "master_env.bin"),
+    os.path.join(MOVY_RUNS, "cetus_clmm", "output_latest", "env.bin"),
 )
 MIN_VERIFIED_MASTER_ENV_BYTES = 10 * 1024 * 1024
 

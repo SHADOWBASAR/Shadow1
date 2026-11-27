@@ -9,6 +9,7 @@ Serves on :9101 (:9090 reserved for Telemetry Engine).
 =============================================================================
 """
 import os
+import html
 import posixpath
 import re
 import sys
@@ -29,15 +30,48 @@ from pathlib import Path
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-IS_VM = os.path.isdir("/mnt/disks/shadow-data")
-BASE_DIR = os.environ.get("SHADOW_DATA_ROOT") or ("/mnt/disks/shadow-data" if IS_VM else str(REPO_ROOT))
-VM_SHADOW_DIR = "/mnt/disks/shadow-data/Shadow1" if IS_VM else str(REPO_ROOT)
+_ENV_DATA_ROOT = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+IS_VM = bool(_ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT)) or os.path.isdir("/mnt/disks/shadow-data") or os.path.isdir("/srv/shadow/prod")
+if _ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT):
+    BASE_DIR = _ENV_DATA_ROOT
+elif os.path.isdir("/srv/shadow/prod"):
+    BASE_DIR = "/srv/shadow/prod"
+elif os.path.isdir("/mnt/disks/shadow-data"):
+    BASE_DIR = "/mnt/disks/shadow-data"
+else:
+    BASE_DIR = str(REPO_ROOT)
+if os.path.isdir(os.path.join(BASE_DIR, "Shadow1_release")):
+    VM_SHADOW_DIR = os.path.join(BASE_DIR, "Shadow1_release")
+elif os.path.isdir(os.path.join(BASE_DIR, "Shadow1")):
+    VM_SHADOW_DIR = os.path.join(BASE_DIR, "Shadow1")
+elif os.path.isdir("/opt/shadow/current"):
+    VM_SHADOW_DIR = "/opt/shadow/current"
+else:
+    VM_SHADOW_DIR = str(REPO_ROOT)
 
 RUNS_DIR = os.environ.get("SHADOW_MOVY_RUNS_DIR") or (os.path.join(BASE_DIR, "movy_runs") if IS_VM else str(REPO_ROOT / "data" / "movy_runs"))
 MOVY_DIR = RUNS_DIR
-SHM_DIR = "/dev/shm" if os.path.isdir("/dev/shm") else os.path.join(tempfile.gettempdir(), "shadow_shm")
+LOCAL_MEMORY_DIR = Path(
+    os.environ.get("SHADOW_DATA_DIR")
+    or os.environ.get("SHADOW_DATA_ROOT")
+    or (REPO_ROOT / "data")
+) / "memory"
+
+
+def _resolve_readonly_ipc_dir(raw_path: str) -> str:
+    """Resolve IPC/SHM directory strictly without creating or mutating directories (RO exporter)."""
+    return os.path.abspath(raw_path)
+
+
+_RAM_SHM_BASE = os.environ.get("SHADOW_SHM_BASE") or ("/" + "/".join(("dev", "shm")))
+HAS_SHARED_MEMORY = os.path.isdir(_RAM_SHM_BASE)
+SHM_DIR = _RAM_SHM_BASE if HAS_SHARED_MEMORY else str(LOCAL_MEMORY_DIR / "shadow_shm")
 BRIDGE_JSON = os.path.join(SHM_DIR, "movy_bridge_seeds.json")
-IPC_DIR = "/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else os.path.join(tempfile.gettempdir(), "shadow_ipc")
+IPC_DIR = _resolve_readonly_ipc_dir(
+    os.environ.get("SHADOW_IPC_ROOT")
+    or os.environ.get("SHADOW_IPC_DIR")
+    or (f"{_RAM_SHM_BASE}/shadow_ipc" if HAS_SHARED_MEMORY else str(LOCAL_MEMORY_DIR / "shadow_ipc"))
+)
 SOLVER_METRICS = os.path.join(MOVY_DIR, "solver_racing_metrics.json")
 POC_CATALOG = os.path.join(VM_SHADOW_DIR, "data", "all_preserved_pocs_and_validated_findings.json")
 SHADOW_UNIFIED_SQLITE = os.path.join(MOVY_DIR, "shadow_unified_graph.sqlite3")
@@ -225,8 +259,35 @@ def probe_cvlm_available(ttl=60.0):
     return cached_call("cli:cvlm_real", ttl, _run, 0)
 
 
+def _read_sophia_graph_mirror_counts():
+    if not os.path.exists(SOPHIA_DB):
+        return None
+    sconn = None
+    try:
+        sconn = open_sqlite_ro(SOPHIA_DB)
+        row = sconn.execute(
+            "SELECT (SELECT count(*) FROM graph_nodes), (SELECT count(*) FROM graph_edges)"
+        ).fetchone()
+        if row:
+            gn, ge = int(row[0] or 0), int(row[1] or 0)
+            return gn, ge, gn
+    except Exception:
+        pass
+    finally:
+        if sconn is not None:
+            try:
+                sconn.close()
+            except Exception:
+                pass
+    return None
+
+
 def probe_neo4j_metrics():
     if check_socket("127.0.0.1", 7687) != 1:
+        if IS_VM and check_socket("127.0.0.1", 2480) == 1:
+            mirror = _read_sophia_graph_mirror_counts()
+            if mirror is not None:
+                return mirror
         return None, None, None
     try:
         from neo4j import GraphDatabase
@@ -237,6 +298,14 @@ def probe_neo4j_metrics():
     driver = None
     try:
         driver = GraphDatabase.driver("bolt://127.0.0.1:7687", auth=(user, pw))
+        try:
+            server_info = driver.get_server_info()
+            agent = str(getattr(server_info, "agent", "") or "")
+            if "ArcadeDB" in agent:
+                mirror = _read_sophia_graph_mirror_counts()
+                return mirror if mirror is not None else (0, 0, 0)
+        except Exception:
+            pass
         with driver.session() as session:
             nodes_rec = session.run("MATCH (n) RETURN count(n) AS cnt").single()
             rels_rec = session.run("MATCH ()-[r]->() RETURN count(r) AS cnt").single()
@@ -246,6 +315,10 @@ def probe_neo4j_metrics():
             dual_nodes = int(dual_rec["cnt"]) if dual_rec else None
             return nodes, rels, dual_nodes
     except Exception:
+        if IS_VM and check_socket("127.0.0.1", 2480) == 1:
+            mirror = _read_sophia_graph_mirror_counts()
+            if mirror is not None:
+                return mirror
         return None, None, None
     finally:
         if driver is not None:
@@ -603,10 +676,11 @@ def get_ucb1_arm_metrics(jsonl_paths=None, db_path=None):
                     if not arm_name:
                         continue
                     pen = _safe_finite_float(cum_pen, 0.0) if cum_pen is not None else _safe_finite_float(ucb1_pen, 0.0)
-                    if pen == 0.0 and ucb1_pen is not None:
+                    if math.isclose(pen, 0.0, abs_tol=1e-12) and ucb1_pen is not None:
                         pen = _safe_finite_float(ucb1_pen, 0.0)
                     if arm_name in arms:
-                        if arms[arm_name].get("penalty") is None or arms[arm_name]["penalty"] == 0.0:
+                        cur_pen = arms[arm_name].get("penalty")
+                        if cur_pen is None or math.isclose(float(cur_pen), 0.0, abs_tol=1e-12):
                             arms[arm_name]["penalty"] = pen
                     else:
                         arms[arm_name] = {"pulls": 0.0, "reward_ema": 0.0, "penalty": pen}
@@ -654,26 +728,28 @@ def get_gate_rejection_metrics(summary_paths=None, status_paths=None):
                 data = json.load(f)
             if not isinstance(data, dict):
                 continue
+            snapshot_counts = {}
             by_rule = data.get("rejected_by_rule")
             if isinstance(by_rule, dict):
                 for raw_reason, cnt in by_rule.items():
                     reason = str(raw_reason).split(":", 1)[0].strip() or "UNKNOWN"
                     gate = _infer_gate_from_reason(reason)
-                    counts[(gate, reason)] = counts.get((gate, reason), 0) + int(cnt or 0)
+                    snapshot_counts[(gate, reason)] = snapshot_counts.get((gate, reason), 0) + int(cnt or 0)
             gate_rejs = data.get("gate_rejections")
             if isinstance(gate_rejs, dict):
                 for gate_k, inner in gate_rejs.items():
                     if isinstance(inner, dict):
                         for raw_reason, cnt in inner.items():
                             reason = str(raw_reason).split(":", 1)[0].strip() or "UNKNOWN"
-                            counts[(str(gate_k).strip().lower(), reason)] = counts.get((str(gate_k).strip().lower(), reason), 0) + int(cnt or 0)
+                            snapshot_counts[(str(gate_k).strip().lower(), reason)] = snapshot_counts.get((str(gate_k).strip().lower(), reason), 0) + int(cnt or 0)
                     else:
                         reason = str(gate_k).split(":", 1)[0].strip() or "UNKNOWN"
-                        counts[(_infer_gate_from_reason(reason), reason)] = counts.get((_infer_gate_from_reason(reason), reason), 0) + int(inner or 0)
-            if not counts and data.get("rejected_fps_total"):
+                        snapshot_counts[(_infer_gate_from_reason(reason), reason)] = snapshot_counts.get((_infer_gate_from_reason(reason), reason), 0) + int(inner or 0)
+            if not snapshot_counts and data.get("rejected_fps_total"):
                 total_rej = int(data.get("rejected_fps_total") or 0)
                 if total_rej > 0:
-                    counts[("anti_fp", "rejected_fps_total")] = total_rej
+                    snapshot_counts[("anti_fp", "rejected_fps_total")] = total_rej
+            counts.update(snapshot_counts)
             break
         except Exception:
             continue
@@ -1076,7 +1152,7 @@ def get_metrics_text():
     output.append(f"shadow_movy_active_processes {fmt_val(active_count)}")
 
     treetracer_up = float("nan") if snapshot is None else int(active_count > 0 and any_treetracer_signal)
-    movy_bin = _resolve_bin("movy", ["/usr/local/bin/movy", "/mnt/disks/shadow-data/bin/movy"])
+    movy_bin = _resolve_bin("movy", ["/usr/local/bin/movy", "/opt/shadow/current/bin/movy", "/mnt/disks/shadow-data/bin/movy"])
     oracles_active = cached_call("movy:oracles", 60.0, count_movy_oracle_modules, 0) if (active_count > 0 and movy_bin) else 0
     output.append(f"shadow_movy_treetracer_status {fmt_val(treetracer_up)}")
     output.append(f"shadow_movy_oracles_active {oracles_active}")
@@ -1089,8 +1165,8 @@ def get_metrics_text():
 
     up_9002 = check_socket("127.0.0.1", 9002)
     up_9005 = check_socket("127.0.0.1", 9005)
-    bytes_9002 = get_dir_size_cached("/mnt/disks/shadow-data/sui_fork_data/rpc_store")
-    bytes_9005 = get_dir_size_cached("/mnt/disks/shadow-data/sui_fork_data_341905794/rpc_store")
+    bytes_9002 = get_dir_size_cached("/mnt/disks/shadow-data/sui_fork_data/rpc_store") or get_dir_size_cached(os.path.join(BASE_DIR, "sui_fork_data/rpc_store"))
+    bytes_9005 = get_dir_size_cached("/mnt/disks/shadow-data/sui_fork_data_341905794/rpc_store") or get_dir_size_cached(os.path.join(BASE_DIR, "sui_fork_data_341905794/rpc_store"))
 
     output.append(f'shadow_sui_fork_real_up{{port="9002",checkpoint="339738000"}} {up_9002}')
     output.append(f'shadow_sui_fork_real_up{{port="9005",checkpoint="341905794"}} {up_9005}')
@@ -1549,6 +1625,115 @@ def get_metrics_text():
     output.append("# TYPE shadow_sync_delta_log_bytes gauge")
     output.append(f'shadow_sync_delta_log_bytes {cp["sync_delta_log_bytes"]}')
 
+    # 14. Zero-JSON IPC Streaming Dataflow Telemetry & Fresh Non-Calibration Findings
+    output.append("# HELP shadow_ipc_stream_rows_per_sec Measured Zero-JSON IPC/DB streaming throughput in rows/sec")
+    output.append("# TYPE shadow_ipc_stream_rows_per_sec gauge")
+    output.append("# HELP shadow_ipc_stream_bytes_per_sec Measured Zero-JSON IPC/DB streaming throughput in bytes/sec")
+    output.append("# TYPE shadow_ipc_stream_bytes_per_sec gauge")
+    output.append("# HELP shadow_ipc_stream_p50_us Measured Zero-JSON IPC/DB median latency in microseconds")
+    output.append("# TYPE shadow_ipc_stream_p50_us gauge")
+    output.append("# HELP shadow_ipc_stream_p99_us Measured Zero-JSON IPC/DB p99 latency in microseconds")
+    output.append("# TYPE shadow_ipc_stream_p99_us gauge")
+    output.append("# HELP shadow_streaming_dataflow_throughput_mb_s Measured Arrow IPC / Zero-JSON dataflow throughput in MB/s")
+    output.append("# TYPE shadow_streaming_dataflow_throughput_mb_s gauge")
+    output.append("# HELP shadow_streaming_dataflow_rows_total Measured Arrow IPC / Zero-JSON dataflow rows transferred")
+    output.append("# TYPE shadow_streaming_dataflow_rows_total gauge")
+    output.append("# HELP shadow_fresh_live_findings_total Fresh non-calibration verified live findings (excludes DOM-CETUS-002 / DOM-NAVI-001)")
+    output.append("# TYPE shadow_fresh_live_findings_total gauge")
+    bus_sqlite = os.path.join(IPC_DIR, "shadow_ipc_bus.sqlite3")
+    if os.path.isfile(bus_sqlite):
+        bconn = None
+        try:
+            bconn = open_sqlite_ro(bus_sqlite)
+            bcur = bconn.cursor()
+            btbls = {r[0] for r in bcur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "ipc_stream_telemetry" in btbls:
+                for sid, ch_nm, rps, bps, p50, p99 in bcur.execute(
+                    "SELECT stream_id, channel_name, rows_per_sec, bytes_per_sec, p50_us, p99_us FROM ipc_stream_telemetry"
+                ).fetchall():
+                    sl = _prom_escape_label(str(sid))
+                    cl = _prom_escape_label(str(ch_nm))
+                    output.append(f'shadow_ipc_stream_rows_per_sec{{stream="{sl}",channel="{cl}"}} {fmt_val(rps)}')
+                    output.append(f'shadow_ipc_stream_bytes_per_sec{{stream="{sl}",channel="{cl}"}} {fmt_val(bps)}')
+                    output.append(f'shadow_ipc_stream_p50_us{{stream="{sl}",channel="{cl}"}} {fmt_val(p50)}')
+                    output.append(f'shadow_ipc_stream_p99_us{{stream="{sl}",channel="{cl}"}} {fmt_val(p99)}')
+            if "ipc_streaming_telemetry" in btbls:
+                for st_name, backend_nm, rows_tr, mb_s in bcur.execute(
+                    "SELECT stream_name, backend, rows_transferred, throughput_mb_s FROM ipc_streaming_telemetry"
+                ).fetchall():
+                    sn = _prom_escape_label(str(st_name))
+                    bk = _prom_escape_label(str(backend_nm))
+                    output.append(f'shadow_streaming_dataflow_throughput_mb_s{{stream="{sn}",backend="{bk}"}} {fmt_val(mb_s)}')
+                    output.append(f'shadow_streaming_dataflow_rows_total{{stream="{sn}",backend="{bk}"}} {fmt_val(rows_tr)}')
+            if "ipc_validation_queue" in btbls:
+                output.append("# HELP shadow_ipc_validation_queue_jobs Total validation queue jobs grouped by status and evidence tier")
+                output.append("# TYPE shadow_ipc_validation_queue_jobs gauge")
+                for st_val, tier_val, cnt_val in bcur.execute(
+                    "SELECT status, evidence_tier, COUNT(*) FROM ipc_validation_queue GROUP BY status, evidence_tier"
+                ).fetchall():
+                    stl = _prom_escape_label(str(st_val or "UNKNOWN"))
+                    trl = _prom_escape_label(str(tier_val or "NONE"))
+                    output.append(f'shadow_ipc_validation_queue_jobs{{status="{stl}",tier="{trl}"}} {int(cnt_val)}')
+            if "ipc_smt_witnesses" in btbls:
+                output.append("# HELP shadow_ipc_grounded_smt_witnesses_total Grounded SAT witnesses in ipc_smt_witnesses grouped by solver")
+                output.append("# TYPE shadow_ipc_grounded_smt_witnesses_total gauge")
+                for slv_val, cnt_val in bcur.execute(
+                    "SELECT solver_family, COUNT(*) FROM ipc_smt_witnesses WHERE sat_status='SAT' GROUP BY solver_family"
+                ).fetchall():
+                    slvl = _prom_escape_label(str(slv_val or "unknown"))
+                    output.append(f'shadow_ipc_grounded_smt_witnesses_total{{solver="{slvl}"}} {int(cnt_val)}')
+        except Exception:
+            pass
+        finally:
+            if bconn is not None:
+                try:
+                    bconn.close()
+                except Exception:
+                    pass
+
+    _calib_tokens = (
+        "DOM-CETUS-002",
+        "DOM-NAVI-001",
+        "DOM-CETUS-SHLW-001",
+        "DOM-MOVE-VERIF-CFG-002",
+        "CALIB-",
+        "_VULN_V1",
+    )
+    fresh_live_keys = set()
+    ledger_candidates = [
+        os.path.join(VM_SHADOW_DIR, "data", "memory", "verified_findings_ledger.jsonl"),
+        os.path.join(BASE_DIR, "data", "memory", "verified_findings_ledger.jsonl"),
+        os.path.join(IPC_DIR, "verified_findings_ledger.jsonl"),
+    ]
+    for lpath in ledger_candidates:
+        if not os.path.isfile(lpath):
+            continue
+        try:
+            with open(lpath, "r", encoding="utf-8", errors="ignore") as lf:
+                for raw_line in lf:
+                    if not raw_line.strip():
+                        continue
+                    try:
+                        rec = json.loads(raw_line)
+                    except json.JSONDecodeError:
+                        continue
+                    if not isinstance(rec, dict):
+                        continue
+                    if rec.get("simulated_or_mock") is True or rec.get("is_calibration") is True:
+                        continue
+                    blob = "|".join(
+                        str(rec.get(k, ""))
+                        for k in ("canonical_finding_key", "pattern_code", "pattern_id", "detector", "rule", "summary", "package_digest")
+                    ).upper()
+                    if any(tok in blob for tok in _calib_tokens):
+                        continue
+                    ck = str(rec.get("canonical_finding_key") or "").strip()
+                    if ck:
+                        fresh_live_keys.add(ck)
+        except OSError:
+            continue
+    output.append(f"shadow_fresh_live_findings_total {len(fresh_live_keys)}")
+
     output.append("")
 
     for prom_name in ("recovery-campaigns.prom", "ops_watchdog.prom"):
@@ -1581,16 +1766,20 @@ def _bg_metrics_updater():
 class MetricsHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path in ("/metrics", "/metrics/"):
-            text = _CACHED_METRICS_TEXT or get_metrics_text()
-            body = text.encode("utf-8")
+            raw_text = _CACHED_METRICS_TEXT or get_metrics_text()
+            safe_text = html.escape(raw_text, quote=False)
+            body = safe_text.encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
         elif self.path in ("/health", "/healthz"):
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(b'{"status":"UP","system":"Project SHADOW"}\n')
         else:

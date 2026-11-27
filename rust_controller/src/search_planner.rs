@@ -198,6 +198,47 @@ impl SearchPlanner {
         (spec_model, bundle)
     }
 
+    /// Evaluates a combined Quality-Atlas 4-Maps + Supra-DIIM Leontief Mission Prior (`PKG-46 / PKG-52`)
+    /// with red-herring sink distance barrier (`beta_sink = 0.25`) and Prequential Hedge calibration.
+    pub fn evaluate_atlas_leontief_mission_prior(
+        mission_id: &str,
+        doc_package_key: &str,
+        move_package_digest: &str,
+        stage_effort_x: f64,
+        adjoint_y: f64,
+        bounded_e1_prior: f64,
+        sink_distance_hops: u32,
+        visits: u64,
+    ) -> (shadow_search_planner::AtlasLeontiefMissionPrior, f64, shadow_scheduler::ParetoFitness10D) {
+        let prior = shadow_search_planner::AtlasLeontiefMissionPrior {
+            mission_id: mission_id.to_string(),
+            doc_package_key: doc_package_key.to_string(),
+            move_package_digest: move_package_digest.to_string(),
+            stage_effort_x,
+            adjoint_y,
+            bounded_e1_prior,
+            sink_distance_hops,
+        };
+        let mut hedge = shadow_scheduler::PrequentialHedgeCalibrator::new(4, 0.95, 2.0, 0.08, 0.05);
+        let eff = prior.effective_prior(0.25, visits);
+        let _weights = hedge.update(&[stage_effort_x, adjoint_y, bounded_e1_prior, eff], eff);
+        let pareto10 = shadow_scheduler::ParetoFitness10D {
+            dimensions: [
+                stage_effort_x,
+                adjoint_y,
+                bounded_e1_prior,
+                eff,
+                1.0 / (1.0 + sink_distance_hops as f64),
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+            ],
+        };
+        (prior, eff, pareto10)
+    }
+
     /// Partitions loaded `ConcreteExecutionSeed4D` candidates into the 3 operational cascade tiers:
     /// - Tier 1 (up to 96): Same-Channel high-impact DeFi/Math/Oracle/Flash targets
     /// - Tier 2 (up to 300): Causal Producer->Propagator->Monetizer chains (multi-step PTB / lower 400 triples)
@@ -329,6 +370,8 @@ impl SearchPlanner {
         }
     }
 }
+
+pub const CANONICAL_MULTI_DEFECT_COMBOS_489: usize = 489;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Synthesized4DMission {

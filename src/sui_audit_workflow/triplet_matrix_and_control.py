@@ -779,7 +779,7 @@ class ContextualBanditScheduler:
             "history": list(self.history[-200:]),
             "arm_provenance": {
                 arm_id: {
-                    "is_prior_only": stats["empirical_pulls"] == 0.0,
+                    "is_prior_only": abs(stats["empirical_pulls"]) <= 1e-12,
                     "prior_pulls": stats["prior_pulls"],
                     "empirical_pulls": stats["empirical_pulls"],
                     "empirical_mean_reward": (

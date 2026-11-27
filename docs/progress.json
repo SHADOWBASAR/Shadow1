@@ -1503,5 +1503,95 @@
     "E3": 0,
     "core_loop_accepted": true,
     "full_loop_accepted": false
+  },
+  "historical_knowledge_baseline_2026_11_23": {
+    "scope": "Historical data inventory; #326 is runtime evidence only, not architecture acceptance.",
+    "historical_master": "cd0094a:00-MASTER-ARCHITECTURE-PLAN.md",
+    "time_series_spec": {
+      "windows": 5,
+      "accumulation_metrics": 10
+    },
+    "knowledge_json": {
+      "root": "data/knowledge",
+      "parsed": 32,
+      "catalog_patterns": 94,
+      "taxonomy_weaknesses": 37,
+      "calibration_records": 64,
+      "telemetry_runs_in_one_snapshot": 5
+    },
+    "backup_export_rows": {
+      "root": "data/cloud_results_backup/bigquery",
+      "move_defect_classes_30": 30,
+      "combinatorics_4060_full_space": 4060,
+      "combinatorics_485_multi_defect_catalog": 485,
+      "combinatorics_multi_defect_matrix": 796
+    },
+    "limits": "Distinct units, not additive. Catalog entries are not verified findings; one telemetry snapshot does not establish historical time-series coverage. No DB restore or execution implied.",
+    "recovery_reference": "docs/58_BACKUP_TIME_SERIES_RECOVERY_EVIDENCE_MATRIX.md",
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
+  },
+  "phase0_5_full_integration_and_dual_vm_rollout_2026_11_27": {
+    "updated_at": "2026-11-27T20:18:00+01:00",
+    "conversation_id": "0c5ec553-ae9e-4738-aead-7f562b3ab4c4",
+    "board_range": "#1..#37",
+    "master_section": "docs/00-MASTER-ARCHITECTURE-PLAN.md#phase0-5-dual-vm-and-sonarqube-synthesis-20261127",
+    "communication_entry": "docs/00-AGENT-COMMUNICATION.md#A-20261127-2018-01",
+    "packages_verified": [
+      "PKG-44",
+      "PKG-45A",
+      "PKG-45B",
+      "PKG-46",
+      "PKG-47",
+      "PKG-48",
+      "PKG-49",
+      "PKG-50",
+      "PKG-51",
+      "PKG-52",
+      "PKG-53"
+    ],
+    "swarm_department_signoffs": {
+      "abt1_fw_leiter": "#29, #37 PASS (17 Sui protocols, 12 Pyth feeds Zero-Mock 4 verified 149B BCS + 8 unhydrated, 14 frameworks incl. sui-move-lint, 27/27 Rust + 40/40 pytest)",
+      "abt2_rust_leiter": "#33 PASS (ipc_validation_queue drainer, 4D/10D MAP-Elites, 4096-bit HDC, 7 crates in-place, bound_local_crates_count==28, 104/104 lib + 28/28 pkg30 + 6/6 pkg18)",
+      "abt3_graph_leiter": "#34 PASS (dual_graph_projection_stream.arrow separated from kuzu_cpg_projection.arrow, HelixDB/ArcadeDB full un-truncated sync, cost_c_dynamic adjoint feedback, :9101 queue & witness metrics, 40/40 + 16/16 pytest)",
+      "abt4_math_leiter": "#21, #36 PASS (3-Layer Supra-DIIM gamma_crit=0.5114, Eisenberg-Noe, Sherman-Morrison-Woodbury, Max-Plus h-hop, Red-Herring barrier, Water-Filling weight floor 589fffe, 26/26 pytest + 8 subtests)",
+      "abt5_azure_deploy_sync": "#23, #31 PASS (config/azure-targets.json 6 systemd_units, .gitlab-ci.yml 5 stages, shadow_dataflow_analytics.py IG/s, SonarQube QG main=OK & PR #2=OK)"
+    },
+    "sonarqube_verification": {
+      "main_quality_gate": "OK",
+      "pr_2_quality_gate": "OK",
+      "pr_2_blocker_critical": 0,
+      "pr_2_major_fixed_in_code": [
+        "shell:S7688 in scripts/monitoring/install_and_configure_cloud_ops_agent.sh",
+        "python:S8786 in scripts/ops/build_lossless_master_router.py:192",
+        "python:S8786 in edge_memory/kuzu_cpg_engine.py:5210,5461,5489,5652",
+        "python:S8786 in scripts/shadow_movy_l0_l9_engine.py:483,485,601",
+        "python:S1244 in src/sui_audit_workflow/triplet_matrix_and_control.py:782"
+      ]
+    },
+    "dual_vm_live_state": {
+      "azure_heavy_vm": {
+        "host": "40.90.237.97 (Standard_E8ds_v4, 8 vCPU / 64 GiB RAM, 60.6 GiB free)",
+        "controller_binary_sha256": "8901f820367c6e720b6c85931e92c1cc49703765bd7f25aba941a786d3207cdb",
+        "services_active": [
+          "shadow-rust-controller.service",
+          "shadow-prometheus-exporter.service (:9101 shadow_neo4j_up=1)",
+          "shadow-arcadedb.service (:2480/:7687)"
+        ],
+        "grounded_smt_witnesses": "72 SAT (49 cvc5 + 23 z3)"
+      },
+      "gcp_master_vm": {
+        "host": "shadow-control (shadow-511912, europe-west3-a, 12 vCPU / 96 GiB RAM, 52.6 GiB free)",
+        "services_active": "9/9 active (incl. sui-fork-339738000 :9002 & sui-fork-341905794 :9005 + 12 movy workers)",
+        "grounded_smt_witnesses": "116 SAT (94 cvc5 + 22 z3)",
+        "validation_queue_metrics_9101": "PENDING=287, CLAIMED=24, UNPROVEN=184 (draining live)"
+      }
+    },
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
   }
 }

@@ -6,6 +6,31 @@ pub const TIER1_SAME_CHANNEL: u32 = 96;
 pub const TIER2_CAUSAL_CHAINS: u32 = 300;
 pub const TIER3_CROSS_PROTOCOL: u32 = 400;
 pub const FOCUSED_MISSION_SPACE: u32 = 796;
+pub const MULTI_DEFECT_COMBO_SPACE: u32 = 489;
+
+/// Combined Quality-Atlas 4-Maps + Supra-DIIM Leontief Mission Prior (`PKG-46 / PKG-52`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AtlasLeontiefMissionPrior {
+    pub mission_id: String,
+    pub doc_package_key: String,
+    pub move_package_digest: String,
+    pub stage_effort_x: f64,
+    pub adjoint_y: f64,
+    pub bounded_e1_prior: f64,
+    pub sink_distance_hops: u32,
+}
+
+impl AtlasLeontiefMissionPrior {
+    pub fn effective_prior(&self, beta_sink: f64, visits: u64) -> f64 {
+        if !self.bounded_e1_prior.is_finite() || self.bounded_e1_prior <= 0.0 {
+            return 0.0;
+        }
+        let visit_cap = 0.20 / (1.0 + (visits as f64));
+        let base = self.bounded_e1_prior.clamp(0.0, 0.20).min(visit_cap);
+        let sink_decay = (-beta_sink.max(0.0) * (self.sink_distance_hops as f64)).exp();
+        base * sink_decay
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum SearchTier {

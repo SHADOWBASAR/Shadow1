@@ -478,6 +478,12 @@ impl UnifiedFrameworkController {
             ("supra_oracle", "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321"),
             ("x_oracle", "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6"),
             ("x_oracle_published_at", "0xbf926dd6ecdd3bb5231659b739e20cf864dc12f13c5b4c8b939d00fa70350b3a"),
+            ("typus_dov", "0x322ef74c9091a8b67b1a14c2a3a6880886b6476d1564a85a269c0d8d59b99044"),
+            ("nemo_yield", "0x46b3b0343a91651e5b27147c8a9198229d3a3a0808b90d35f0b8a8b1a9e77153"),
+            ("haedal_lst", "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d"),
+            ("volo_lst", "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55"),
+            ("bluefin_perps", "0x3aa59e9192647d17e01f3738c4c39812e9e9745a4f8b9261654909a7272d06b9"),
+            ("flowx_clmm", "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0"),
         ]
     }
 
