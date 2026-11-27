@@ -502,9 +502,9 @@ pub(crate) async fn prepare_fuzz_context(
     let master_env_path = std::path::Path::new("/dev/shm/shadow/master_env.bin");
     let fallback_master =
         std::path::Path::new("/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin");
-    let chosen_master = if master_env_path.exists() {
+    let chosen_master = if tokio::fs::try_exists(master_env_path).await.unwrap_or(false) {
         Some(master_env_path)
-    } else if fallback_master.exists() {
+    } else if tokio::fs::try_exists(fallback_master).await.unwrap_or(false) {
         Some(fallback_master)
     } else {
         None
@@ -514,13 +514,22 @@ pub(crate) async fn prepare_fuzz_context(
             "Pre-seeding base environment from master snapshot {}",
             mp.display()
         );
-        if let Ok(base_snap) =
-            crate::sui::utils::read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(mp)
+        let mp_owned = mp.to_path_buf();
+        if let Ok(Ok(base_snap)) = tokio::task::spawn_blocking(move || {
+            crate::sui::utils::read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(
+                &mp_owned,
+            )
+        })
+        .await
         {
             env.restore_snapshot(base_snap);
             tracing::info!("Successfully restored master snapshot into base CachedStore");
         }
     }
+    let chosen_master_canon = match chosen_master {
+        Some(mp) => tokio::fs::canonicalize(mp).await.ok(),
+        None => None,
+    };
     for extra_snap_str in [
         "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
         "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/env.bin",
@@ -534,18 +543,23 @@ pub(crate) async fn prepare_fuzz_context(
         "/dev/shm/shadow/checkpoint_full/env_snapshots/movy_triplet2_scallop_suilend_xoracle_live/env.bin",
     ] {
         let ep = std::path::Path::new(extra_snap_str);
-        if ep.exists()
-            && chosen_master
-                .is_none_or(|mp| std::fs::canonicalize(mp).ok() != std::fs::canonicalize(ep).ok())
-        {
-            if let Ok(extra_snap) =
-                crate::sui::utils::read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(ep)
-            {
-                env.restore_snapshot(extra_snap);
-                tracing::info!(
-                    "Merged additional protocol snapshot {} into base CachedStore",
-                    ep.display()
-                );
+        if tokio::fs::try_exists(ep).await.unwrap_or(false) {
+            let ep_canon = tokio::fs::canonicalize(ep).await.ok();
+            if chosen_master_canon.is_none() || chosen_master_canon != ep_canon {
+                let ep_owned = ep.to_path_buf();
+                if let Ok(Ok(extra_snap)) = tokio::task::spawn_blocking(move || {
+                    crate::sui::utils::read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(
+                        &ep_owned,
+                    )
+                })
+                .await
+                {
+                    env.restore_snapshot(extra_snap);
+                    tracing::info!(
+                        "Merged additional protocol snapshot {} into base CachedStore",
+                        ep.display()
+                    );
+                }
             }
         }
     }

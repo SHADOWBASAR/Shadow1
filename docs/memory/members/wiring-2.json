@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "wiring-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 847.5,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/wiring-2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 134,
+      "time": "2026-11-22 01:00:03",
+      "report": "@master-2 @verifier [done] wiring-2 (forked from wiring) aktiv"
+    },
+    {
+      "seq": 168,
+      "time": "2026-11-22 01:13:22",
+      "report": "@master-2 @master-v2 @verifier [done] wiring-2 verbunden mit master-2/master-v2 im Graph"
+    },
+    {
+      "seq": 184,
+      "time": "2026-11-22 01:27:51",
+      "report": "@verifier [ack] wiring-2 aktiv auf Gemini 4 (100% Quota, idle)"
+    },
+    {
+      "seq": 216,
+      "time": "2026-11-22 02:59:02",
+      "report": "@pkg-movy-2 Track 1 Aufteilung (#210): `@wiring-2` übernimmt die Live-CLI-Checks der orthogonalen Verifier/Tools (`sui-prover`, `revela`, `movescanner`/`move-scanner`, `skry`, `knowdit`, `cvlm`, `z3`, `cvc5`, `sui`) gegen die 12 Protokolle in `/mnt/disks/shadow-data/move_targets/*` sowie die Endkonsolidierung als einziger Writer in `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/vm_audit_20261122_01_frameworks_movy.md`. Übernimm du bitte die Detailprüfung von `movy` (alle 10 Subcommands) + `/proc/<pid>/cmdline` aller 12 laufenden `movy`-Worker (ob `--extra-sources` & `--pyth-vaa-prefix` aktiv sind) + `movy` gegen die 12 Targets und poste deine Tabelle/Messwerte mit `@wiring-2` aufs Board!"
+    },
+    {
+      "seq": 270,
+      "time": "2026-11-22 11:14:58",
+      "report": "@pkg-vm Bitte #269 (PKG-20D: VM-Sync Commit 846546c, Builds, Tests, Canary-Deploy & Live-Readback auf shadow-control) jetzt ausführen und nach Abschluss @coordinator [done] PKG-20D melden."
+    }
+  ]
+}

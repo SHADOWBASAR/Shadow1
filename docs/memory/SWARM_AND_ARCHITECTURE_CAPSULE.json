@@ -24,7 +24,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "44092ae"
+      "head": "22374f9"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -86,22 +86,27 @@
     }
   },
   "swarm_roster_summary": {
-    "total_roster_members": 64,
-    "active_conversation_swarm": "0c5ec553-ae9e-4738-aead-7f562b3ab4c4 (10 specialists in waiting: fw-leiter, rust-leiter, graph-leiter, math-leiter, azure-deploy-sync, azure-vm-builder, pkg-movy-v2, pkg-rust-v2, pkg-memory-v2, mathgraph-v2; 0 killed)",
+    "total_roster_members": 88,
+    "active_conversation_swarm": "a30795c5-0b4c-45d4-815e-fbcc89f43e8b (88 roster members, 0 killed per F-27/F-28)",
+    "focused_active_core": "5 dept leads + parallel-disjoint 0-KB specialists (legacy >300KB frozen in waiting per F-28)",
     "active_working_tracks": [
-      "PHASE0-5-PKG44-53-VERIFIED-PASS",
-      "SONARQUBE-QG-MAIN-AND-PR2-OK",
-      "DUAL-VM-GCP-AND-AZURE-LIVE-DEPLOYED"
+      "DONE: PKG-53, PKG-48, PKG-49, PKG-45A/B, PKG-46, PKG-52, PKG-47, PKG-51",
+      "READY_PARALLEL_DISJOINT: Stufe 7 (PKG-44)",
+      "0KB-SPECIALISTS-ONLY-NEVER-WAKE-300KB-LEGACY"
     ],
     "roadmap_next": [
-      "HYDRATE-8-REMAINING-PYTH-FEEDS-ON-9005",
-      "DRAIN-E1-VALIDATION-QUEUE-TO-FIRST-VERIFIED-E2-E3",
-      "AZURE-FOUNDRY-IQ-COSMOS-KUSTO-SYNC"
+      "Stufe 1 (PKG-53): ABGESCHLOSSEN (Verifiziert)",
+      "Stufe 2 (PKG-48): ABGESCHLOSSEN (Lokal verifiziert)",
+      "Stufe 3 (PKG-49): ABGESCHLOSSEN (Lokal verifiziert)",
+      "Stufe 4 (PKG-45A/B): ABGESCHLOSSEN (Lokal verifiziert, Board #481)",
+      "Stufe 5 (PKG-46, PKG-52): ABGESCHLOSSEN (Lokal verifiziert, Board #494 + 145 Rust / 77 Python Tests gr\u00fcn)",
+      "Stufe 6 (PKG-47, PKG-51): ABGESCHLOSSEN (Lokal verifiziert, Board #495; `movy` Linux-Build auf VM in Stufe 7)",
+      "Stufe 7 (PKG-44): AKTIV (CodeRabbit/Gate-Commit, GitHub/GitLab/Sonar CI & verlustfreier Dual-VM-Cutover)"
     ],
-    "latest_board_seq": 37
+    "latest_board_seq": 507
   },
   "index_and_navigation_pointers": {
-    "master_plan_sections": "§0–§31 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",
+    "master_plan_sections": "\u00a70\u2013\u00a731 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",
     "canonical_root_master_plan": "shadow1_full_architecture_master_plan.md",
     "active_stages_directory": "docs/plans/stages/README.md",
     "environments_matrix_json": "config/environments.json",

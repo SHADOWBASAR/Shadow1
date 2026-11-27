@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "desk-pdf-md",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 407.1,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/desk-pdf-md.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 114,
+      "time": "2026-11-22 00:33:25",
+      "report": "@coordinator [done] Vollständiges READ-ONLY-Audit aller Desktop-PDFs/MDs/SVGs und Unterordner (`early_findings_extract_20261114/`, `FATMA_BACKUP_20261114/`, `haki-sui-shadow/`, `shadowworktree/`) abgeschlossen (0 Credential-Dateien gelesen, 0 Änderungen an Repo/DBs). Bericht: `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/10_desktop_pdf_md_graph_audit.md`.\n\n**Kernbefunde (Was in Master §49 fehlte vs. `Shadow1`-Code):**\n1. **PDF- & Volltext-Fund:** `audit bericht frameowrk funtkone.pdf` (7,5 MB, 31 S.) ist der Print von `70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md` **§0–§7.4**; die vollständigen **§8–§12** (Sophia System 3 Persistent-POMDP `arXiv:2512.18202`, Entangled Cycle `Cognitiv 1->2->Exec->3` + 4 Zero-Drop Hooks, 6 BQ-TVFs, 21 `sui.rpc.v2` gRPC-Methoden & Anti-Hallucination Address Guard) liegen in `shadowworktree/70_VM_...md`. `DISSERTATION...md` & `- Kopie.md` sind byte-identisch (`8adab8f0f3b3`); `implementation_plan33.md` (383 KB, Kap. 1–31) ist vollständiges Superset von `implementation_plan alt.md`.\n2. **`23.880`-Check:** Exakt **`0` Treffer** in allen Desktop-`.md`-Dateien (außerhalb `Shadow1`); Desktop nutzt durchgängig `373.740` (`12.458 × 30`) und `4.060 -> 796` (plus $\\Omega_{4\\text{D}}=16^3=4.096$).\n3. **Bereits in `Shadow1` behoben (nicht erneut aufreißen):** `accumulation_engine.rs` (`SignedU256`), `scheduler.rs` (kein `-18.0`), `scheduler_mmode.rs:425-596` (Dirichlet `transition_matrix` + strikte `MarkovCampaignMachine::transition()`-Validierung), `infinite_loop.rs` (`*target <= pc` + Stdlib-Filter + `done_execution` clear), `sui_fuzz.rs:675-748` (`FlashWrapper` & Pyth-Prefix aktiv), `vm_execution_bridge.rs:4019` (echter `tonic` gRPC), sowie `PKG-13`/`PKG-14` (`#112`).\n4. **Noch offen im Code & fehlend in Master §49 (Nachintegrationsbedarf):**\n   - **Kùzu Semantic Loop (`plan33 §13.4`):** `edge_memory/kuzu_cpg_engine.py` fehlen die 4 wissenschaftlichen Loop-Kanten (`TARGETS`, `TESTS_PROPERTY`, `SUPPORTS`/`REFUTES`, `DOCUMENTS` mit `provenance`/`revision`/`scope`) und enthält noch 4 String-Heuristiken (`\"&mut\" in` Z. `1753,1773,3838`, `\"cap\" in` Z. `1809`).\n   - **4D MAP-Elites (`scheduler_mmode.rs:117`):** `MapElitesArchive::grid` ist noch 3D `HashMap<(usize, usize, usize), ParetoTrace>` neben `missions_4d`.\n   - **Denksystem- & Forschungs-Spezifikationen (fehlen in §49):** Sophia System 3 Persistent-POMDP + 4 Zero-Drop Hooks, ASI-Arch Dual-Circle Separation + 5 Eiserne Verbote (Ho"
+    }
+  ]
+}

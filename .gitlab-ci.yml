@@ -22,17 +22,18 @@ index-and-guards:
   timeout: 10m
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
-    - python -m pip install --quiet pytest==9.0.2 jsonschema z3-solver
+    - python -m pip install --quiet pytest==9.0.2 pytest-cov jsonschema z3-solver
   script:
     - python scripts/release/gitops_guard.py check-protection --root .
     - python scripts/release/gitops_guard.py check-doc-integrity --root .
     - python scripts/indexing/build_system_index.py --strict-python
-    - python -m pytest -q -p no:cacheprovider tests/test_gitops_guard.py tests/test_worktree_ast_4tables_query.py tests/test_pkg40_five_checkers_self_audit.py
+    - 'COV_ARGS=""; if python -c "import pytest_cov" 2>/dev/null; then COV_ARGS="--cov=src/sui_audit_workflow --cov=edge_memory --cov=research --cov=scripts --cov-report=xml:coverage.xml"; fi; python -m pytest -q -p no:cacheprovider $COV_ARGS tests/test_gitops_guard.py tests/test_worktree_ast_4tables_query.py tests/test_pkg40_five_checkers_self_audit.py'
   artifacts:
     when: always
     expire_in: 7 days
     paths:
       - artifacts/system-index/
+      - coverage.xml
 
 multi-graph-and-leontief-parity:
   stage: verify

@@ -72,6 +72,7 @@ def analyze_synthetic_dependency_amplification(
     condition = float(np.linalg.cond(system))
     if not math.isfinite(condition) or condition > 1e12:
         raise ValueError("ill-conditioned dependency system")
+    cond_warn_e1 = bool(condition > 1e6)
     inverse = np.linalg.inv(system)
     if not np.isfinite(inverse).all() or float(np.min(inverse)) < -1e-9:
         raise ValueError("non-finite or negative Leontief inverse")
@@ -95,6 +96,7 @@ def analyze_synthetic_dependency_amplification(
         walk(i, [label], 1.0)
     return {"node_labels": labels, "leontief_matrix": inverse.tolist(),
             "spectral_radius": radius, "condition_number": condition,
+            "cond_warn_e1": cond_warn_e1,
             "orientation": orientation, "paths": paths}
 
 
@@ -309,6 +311,7 @@ def solve_sparse_leontief_and_adjoint(
     cond_bound = sys_linf * inv_linf
     if not math.isfinite(cond_bound) or cond_bound > 1e12:
         raise ValueError(f"Guard 2 failed: condition_bound={cond_bound:.3e} > 1e12")
+    cond_warn_e1 = bool(cond_bound > 1e6)
 
     # Primal solve: (I - alpha A) x = d
     x, primal_iters, primal_rel_l1, primal_rel_linf, first_order, second_order = _solve_neumann_operator(
@@ -331,6 +334,7 @@ def solve_sparse_leontief_and_adjoint(
         "alpha": alpha,
         "spectral_radius": rho_hat,
         "condition_bound": cond_bound,
+        "cond_warn_e1": cond_warn_e1,
         "primal_iters": primal_iters,
         "adjoint_iters": adjoint_iters,
         "primal_rel_l1": primal_rel_l1,
@@ -542,19 +546,31 @@ class NonlinearGraphEngine:
     ]
     DEFAULT_SOLVENCY_RESERVES: Dict[str, float] = {
         "Cetus": 25_000_000.0,
+        "Cetus_CLMM": 25_000_000.0,
         "Scallop": 15_000_000.0,
         "Suilend": 12_000_000.0,
         "NAVI_Prime": 30_000_000.0,
         "DeepBook_v3": 8_000_000.0,
         "Haedal": 10_000_000.0,
+        "Haedal_LST": 10_000_000.0,
         "Kriya": 10_000_000.0,
+        "Kriya_DEX": 10_000_000.0,
         "Nemo": 8_000_000.0,
+        "Nemo_Yield": 8_000_000.0,
         "Typus": 8_000_000.0,
         "Wormhole_Bridge": 50_000_000.0,
         "Pyth_Oracle": 50_000_000.0,
+        "Pyth_Network": 50_000_000.0,
         "Aftermath": 12_000_000.0,
         "Bucket": 10_000_000.0,
+        "Bucket_Protocol": 10_000_000.0,
         "Turbos": 10_000_000.0,
+        "Turbos_Finance": 10_000_000.0,
+        "Volo": 10_000_000.0,
+        "Volo_LST": 10_000_000.0,
+        "Bluefin": 12_000_000.0,
+        "FlowX": 10_000_000.0,
+        "FlowX_CLMM": 10_000_000.0,
     }
     TARGET_ALIASES = {
         "cetus_clmm": "Cetus", "scallop_protocol": "Scallop", "navi_prime": "NAVI_Prime",
@@ -627,14 +643,17 @@ class NonlinearGraphEngine:
         if not math.isfinite(radius) or radius >= 1.0 - 1e-10:
             raise ValueError(f"Unstable or singular contagion matrix (spectral radius={radius})")
         identity_minus_a = np.eye(len(protocols)) - a
-        if np.linalg.cond(identity_minus_a) > 1e12:
+        cond_val = float(np.linalg.cond(identity_minus_a))
+        if not math.isfinite(cond_val) or cond_val > 1e12:
             raise ValueError("Ill-conditioned contagion matrix")
+        cond_warn_e1 = bool(cond_val > 1e6)
         leontief = np.linalg.solve(identity_minus_a, np.eye(len(protocols)))
         if not np.all(np.isfinite(leontief)) or (leontief.size and float(np.min(leontief)) < -1e-9):
             raise ValueError("Non-finite or negative contagion inverse")
         _check_norm_consistent_residuals(identity_minus_a @ leontief - np.eye(len(protocols)), np.eye(len(protocols)))
         return {"protocols": protocols, "adjacency_matrix": a.tolist(),
                 "leontief_matrix": leontief.tolist(), "spectral_radius": radius,
+                "condition_number": cond_val, "cond_warn_e1": cond_warn_e1,
                 "orientation": "A[target, source]"}
 
     def compute_sparse_leontief_and_adjoint(
@@ -934,51 +953,199 @@ def sherman_morrison_woodbury_update(
     v_row: np.ndarray,
     *,
     alpha: float = 0.85,
+    rhs_d: Optional[Sequence[float]] = None,
+    update_count: int = 1,
+    max_rank1_updates: int = 16,
+    tol: float = 1e-9,
+    auto_fallback: bool = True,
 ) -> Dict[str, Any]:
-    """Rank-1 Sherman-Morrison-Woodbury update x(t+1) = x(t) + alpha*y*(1 - alpha*v^T y)^{-1} (v^T x(t)) in < 1 ms."""
+    """Rank-1 Sherman-Morrison-Woodbury update with |denom| >= 1e-6, Guard 4 (||r||_inf <= 1e-9), and M=16 re-solve."""
+    if not (math.isfinite(alpha) and 0.0 < alpha <= 1.0):
+        raise ValueError(f"alpha must be in (0, 1], got {alpha}")
+    if int(max_rank1_updates) < 1 or int(update_count) < 1:
+        raise ValueError("update_count and max_rank1_updates must be >= 1")
+    if not (math.isfinite(tol) and tol > 0.0):
+        raise ValueError(f"tol must be positive and finite, got {tol}")
+
     x0 = np.asarray(x_prev, dtype=np.float64).ravel()
     u = np.asarray(u_col, dtype=np.float64).ravel()
     v = np.asarray(v_row, dtype=np.float64).ravel()
     n = x0.size
-    if u.size != n or v.size != n:
-        raise ValueError("Sherman-Morrison vectors x_prev, u_col, v_row must have length n")
+    if a_csr.shape != (n, n) or u.size != n or v.size != n:
+        raise ValueError("Sherman-Morrison vectors x_prev, u_col, v_row must match square a_csr dimension")
+    if not (np.all(np.isfinite(x0)) and np.all(np.isfinite(u)) and np.all(np.isfinite(v))):
+        raise ValueError("Sherman-Morrison inputs must be finite")
 
-    # Solve (I - alpha A) y = u via fast truncated Neumann series (12 steps for sub-ms response)
+    alpha_f = float(alpha)
+    if rhs_d is None:
+        d_vec = x0 - alpha_f * a_csr.matvec(x0)
+    else:
+        d_vec = np.asarray(rhs_d, dtype=np.float64).ravel()
+        if d_vec.shape != (n,) or not np.all(np.isfinite(d_vec)):
+            raise ValueError("rhs_d must match dimension n and be finite")
+
+    def _perturbed_matvec(z: np.ndarray) -> np.ndarray:
+        return a_csr.matvec(z) + u * float(np.dot(v, z))
+
+    # Solve (I - alpha A) y = u via matrix-free truncated Neumann series
     y = u.copy()
     term = u.copy()
-    for _ in range(16):
-        term = float(alpha) * a_csr.matvec(term)
+    for _ in range(64):
+        term = alpha_f * a_csr.matvec(term)
         y = y + term
-        if float(np.max(np.abs(term))) <= 1e-10:
+        if y.size == 0 or float(np.max(np.abs(term))) <= 1e-13:
             break
 
-    denom = 1.0 - float(alpha) * float(np.dot(v, y))
-    if abs(denom) <= 1e-9:
-        denom = 1e-9 if denom >= 0.0 else -1e-9
-    scale = (float(alpha) * float(np.dot(v, x0))) / denom
-    x_next = np.maximum(0.0, x0 + scale * y)
+    denom = 1.0 - alpha_f * float(np.dot(v, y))
+    denom_ok = math.isfinite(denom) and abs(denom) >= 1e-6
+    rank1_limit_hit = int(update_count) >= int(max_rank1_updates)
+
+    x_next = x0.copy()
+    r_linf = float("inf")
+    rel_linf = float("inf")
+    guard4_ok = False
+    d_linf = max(float(np.max(np.abs(d_vec))) if d_vec.size else 0.0, 1.0)
+
+    if denom_ok and not rank1_limit_hit:
+        scale = (alpha_f * float(np.dot(v, x0))) / denom
+        x_cand = x0 + scale * y
+        if np.all(np.isfinite(x_cand)) and (x_cand.size == 0 or float(np.min(x_cand)) >= -1e-9):
+            x_next = np.where((x_cand < 0.0) & (x_cand >= -1e-9), 0.0, x_cand)
+            residual = (x_next - alpha_f * _perturbed_matvec(x_next)) - d_vec
+            r_linf = float(np.max(np.abs(residual))) if residual.size else 0.0
+            rel_linf = r_linf / d_linf
+            guard4_ok = math.isfinite(rel_linf) and (rel_linf <= tol)
+
+    needs_sparse_resolve = bool((not denom_ok) or rank1_limit_hit or (not guard4_ok))
+    sparse_resolved = False
+
+    if needs_sparse_resolve and auto_fallback:
+        x_next, _, _, rel_linf, _, _ = _solve_neumann_operator(
+            _perturbed_matvec,
+            d_vec,
+            alpha=alpha_f,
+            max_iters=200,
+            tol=tol,
+        )
+        if not np.all(np.isfinite(x_next)) or (x_next.size and float(np.min(x_next)) < -1e-9):
+            raise ValueError("Guard 3 failed in Sherman-Morrison sparse CSR fallback")
+        x_next = np.where((x_next < 0.0) & (x_next >= -1e-9), 0.0, x_next)
+        residual = (x_next - alpha_f * _perturbed_matvec(x_next)) - d_vec
+        r_linf = float(np.max(np.abs(residual))) if residual.size else 0.0
+        rel_linf = r_linf / d_linf
+        guard4_ok = math.isfinite(rel_linf) and (rel_linf <= tol)
+        sparse_resolved = True
+
     return {
         "x_updated": x_next,
         "delta_x": x_next - x0,
         "woodbury_denom": denom,
+        "residual_linf": r_linf,
+        "residual_rel_linf": rel_linf,
+        "guard_4_passed": guard4_ok,
+        "needs_sparse_resolve": needs_sparse_resolve,
+        "sparse_resolved": sparse_resolved,
+        "update_count": int(update_count),
+        "max_rank1_updates": int(max_rank1_updates),
     }
 
 
+def _extract_csr_edges_for_max_plus(weights_matrix: Any) -> Tuple[int, np.ndarray, np.ndarray, np.ndarray]:
+    """Extract (n, row_idx, col_idx, vals) from either SparseCsrMatrix or 2D ndarray."""
+    if isinstance(weights_matrix, SparseCsrMatrix):
+        n, m = weights_matrix.shape
+        if n != m:
+            raise ValueError("SparseCsrMatrix must be square for Max-Plus closure")
+        data = np.asarray(weights_matrix.data, dtype=np.float64)
+        if np.any(np.isnan(data)) or np.any(np.isposinf(data)):
+            raise ValueError("weights_matrix must not contain NaN or +inf")
+        row_nnz = np.diff(np.asarray(weights_matrix.indptr, dtype=np.int64))
+        r_all = np.repeat(np.arange(n, dtype=np.int64), row_nnz)
+        c_all = np.asarray(weights_matrix.indices, dtype=np.int64)
+        active = np.isfinite(data) & (data > -1e8)
+        return n, r_all[active], c_all[active], data[active]
+
+    w = np.asarray(weights_matrix, dtype=np.float64)
+    if w.ndim != 2 or w.shape[0] != w.shape[1]:
+        raise ValueError("weights_matrix must be square 2D array or SparseCsrMatrix")
+    if np.any(np.isnan(w)) or np.any(np.isposinf(w)):
+        raise ValueError("weights_matrix must not contain NaN or +inf")
+    n = int(w.shape[0])
+    active_mask = np.isfinite(w) & (w > -1e8)
+    r_idx, c_idx = np.nonzero(active_mask)
+    return n, r_idx.astype(np.int64), c_idx.astype(np.int64), w[r_idx, c_idx].astype(np.float64)
+
+
 def compute_max_plus_h_hop_closure(
-    weights_matrix: np.ndarray,
+    weights_matrix: Any,
     *,
     max_hops: int = 4,
 ) -> np.ndarray:
-    """Max-Plus (tropical) h-hop path algebra: (W^{otimes h})_{ij} = max_k (W^{otimes(h-1)}_{ik} + W_{kj})."""
-    w = np.asarray(weights_matrix, dtype=np.float64)
-    if w.ndim != 2 or w.shape[0] != w.shape[1]:
-        raise ValueError("weights_matrix must be square 2D array")
-    acc = w.copy()
-    best = w.copy()
-    for _ in range(2, max(2, int(max_hops) + 1)):
-        # Broadcasted max-plus product: max_k (acc[i, k] + w[k, j])
-        acc = np.max(acc[:, :, None] + w[None, :, :], axis=1)
-        best = np.maximum(best, acc)
+    """Sparse O(h * |E|) CSR Max-Plus (tropical) h-hop path algebra for 2D-ndarray or SparseCsrMatrix."""
+    hops = int(max_hops)
+    if hops < 1:
+        raise ValueError(f"max_hops must be >= 1, got {max_hops}")
+
+    n, r_idx, c_idx, vals = _extract_csr_edges_for_max_plus(weights_matrix)
+    best = np.full((n, n), -np.inf, dtype=np.float64)
+    if n == 0 or vals.size == 0:
+        return best
+
+    best[r_idx, c_idx] = vals
+    if hops == 1:
+        return best
+
+    # Zero-weight self-loops are already captured by best[i, i] = 0.0; omit from edge expansion
+    prop_mask = ~((r_idx == c_idx) & (vals == 0.0))
+    r_e = r_idx[prop_mask]
+    c_e = c_idx[prop_mask]
+    v_e = vals[prop_mask]
+    if v_e.size == 0:
+        return best
+
+    # Ensure row-major CSR order for propagation edges
+    if r_e.size > 1 and np.any(r_e[1:] < r_e[:-1]):
+        edge_order = np.argsort(r_e * n + c_e, kind="mergesort")
+        r_e, c_e, v_e = r_e[edge_order], c_e[edge_order], v_e[edge_order]
+
+    counts = np.bincount(r_e, minlength=n)
+    indptr = np.zeros(n + 1, dtype=np.int64)
+    np.cumsum(counts, out=indptr[1:])
+
+    acc_r, acc_c, acc_v = r_e, c_e, v_e
+    for _ in range(2, hops + 1):
+        if acc_r.size == 0:
+            break
+        starts = indptr[acc_c]
+        deg = indptr[acc_c + 1] - starts
+        nz = deg > 0
+        if not np.any(nz):
+            break
+        r_nz = acc_r[nz]
+        v_nz = acc_v[nz]
+        s_nz = starts[nz]
+        d_nz = deg[nz]
+        total = int(np.sum(d_nz))
+        out_r = np.repeat(r_nz, d_nz)
+        cum = np.cumsum(d_nz)
+        offsets = np.arange(total, dtype=np.int64) - np.repeat(cum - d_nz, d_nz) + np.repeat(s_nz, d_nz)
+        out_c = c_e[offsets]
+        out_v = np.repeat(v_nz, d_nz) + v_e[offsets]
+
+        keys = out_r * n + out_c
+        order = np.argsort(keys, kind="mergesort")
+        ks = keys[order]
+        vs = out_v[order]
+        same = np.ones(ks.size, dtype=bool)
+        if ks.size > 1:
+            same[1:] = ks[1:] != ks[:-1]
+        uniq = np.flatnonzero(same)
+        uk = ks[uniq]
+        acc_r = uk // n
+        acc_c = uk % n
+        acc_v = np.maximum.reduceat(vs, uniq)
+        best[acc_r, acc_c] = np.maximum(best[acc_r, acc_c], acc_v)
+
     return best
 
 
@@ -997,4 +1164,11 @@ def apply_red_herring_sink_distance_barrier(
     finite_mask = np.isfinite(d) & (d >= 0.0)
     out[finite_mask] = p[finite_mask] * np.exp(-float(beta_sink) * d[finite_mask])
     return out
+
+
+def write_canonical_leontief_sbf_and_arrow(*args: Any, **kwargs: Any) -> Dict[str, Any]:
+    """Delegate to the single canonical SBF/Arrow encoder in research.quality_atlas.release_learning."""
+    from research.quality_atlas.release_learning import write_canonical_leontief_sbf_and_arrow as _encoder
+
+    return _encoder(*args, **kwargs)
 

@@ -3802,8 +3802,9 @@ def recompute_leontief_priors_from_graph(
     dg_nodes: List[Dict[str, Any]],
     dg_edges: List[Dict[str, Any]],
 ) -> Dict[str, Any]:
-    """Proactive 3-Layer Supra-DIIM Primal + Adjoint Leontief solve -> Arrow IPC (with generation metadata) + Binary SBF + HDC."""
-    import struct
+    """Proactive 5-Solver (Sparse-Leontief, 3-Layer Supra-DIIM, Eisenberg-Noe, SMW, CSR-Max-Plus + THF + Hedge) -> Canonical SBF/Arrow."""
+    from datetime import datetime, timezone
+    import importlib.util
     import numpy as np
 
     safe_mem = Path(memory_dir).resolve()
@@ -3813,32 +3814,77 @@ def recompute_leontief_priors_from_graph(
     n = len(protocols)
     idx_by_proto = {p.lower(): idx for idx, p in enumerate(protocols)}
 
+    _CANONICAL_MOD_FN = {
+        "navi_prime": "incentive_v2::entry_borrow",
+        "cetus_clmm": "pool::swap",
+        "deepbook_v3": "pool::borrow_flashloan_base",
+        "suilend": "lending_market::borrow_request",
+        "scallop": "borrow::borrow",
+        "bucket_protocol": "buck::borrow",
+        "pyth_network": "price_info::update_price_feeds",
+        "haedal_lst": "staking::request_stake_coin",
+        "volo_lst": "stake_pool::stake",
+        "aftermath": "pool::swap_exact_in",
+        "bluefin": "perpetuals::trade",
+        "typus": "vault::deposit",
+        "turbos_finance": "pool::swap",
+        "kriya_dex": "spot_dex::swap_token_x",
+        "flowx_clmm": "pool::swap_exact_input",
+        "nemo_yield": "market::mint_sy",
+        "wormhole_bridge": "publish_message::publish_message",
+    }
+
     mat = np.zeros((n, n), dtype=np.float64)
+    mat_orc = np.zeros((n, n), dtype=np.float64)
+    mat_obj = np.zeros((n, n), dtype=np.float64)
     node_proto: Dict[str, int] = {}
+    proto_mod_fn: Dict[int, str] = {}
     for row in dg_nodes:
         nid = str(row.get("node_id", ""))
         pname = str(row.get("protocol_name", "")).lower()
         for pk, pidx in idx_by_proto.items():
             if pk in pname or pk in nid.lower():
                 node_proto[nid] = pidx
+                mod_n = str(row.get("module_name", "")).strip()
+                fn_n = str(row.get("function_name", "")).strip()
+                if pidx not in proto_mod_fn and (mod_n or fn_n):
+                    proto_mod_fn[pidx] = f"{mod_n or 'core'}::{fn_n or 'entry'}"
                 break
 
     for erow in dg_edges:
         s_idx = node_proto.get(str(erow.get("source_id", "")))
         t_idx = node_proto.get(str(erow.get("target_id", "")))
         if s_idx is not None and t_idx is not None and s_idx != t_idx:
-            mat[t_idx, s_idx] += 0.08
+            w_val = float(erow.get("weight", 0.08) or 0.08)
+            w_val = max(0.0, min(1.5, w_val))
+            etype = str(erow.get("edge_type", "")).upper()
+            mat[t_idx, s_idx] += w_val
+            if "ORACLE" in etype or "TIME" in etype:
+                mat_orc[t_idx, s_idx] += w_val
+            elif "OBJ" in etype or "COLLATERAL" in etype:
+                mat_obj[t_idx, s_idx] += w_val
+
     for i in range(n):
         nxt = (i + 1) % n
         mat[nxt, i] = max(mat[nxt, i], 0.12)
+    mat_raw = mat.copy()
+    mat_orc = np.maximum(mat_orc, mat * 0.5)
+    mat_obj = np.maximum(mat_obj, mat * 0.25)
 
-    col_sums = np.sum(mat, axis=0)
-    max_col = float(np.max(col_sums)) if col_sums.size else 0.0
-    if max_col >= 0.85:
-        mat = mat * (0.80 / max_col)
+    def _scale_subspectral(layer_mat: np.ndarray) -> np.ndarray:
+        c_sums = np.sum(layer_mat, axis=0)
+        m_col = float(np.max(c_sums)) if c_sums.size else 0.0
+        if m_col >= 0.85:
+            return layer_mat * (0.80 / m_col)
+        return layer_mat
+
+    mat = _scale_subspectral(mat)
+    mat_orc = _scale_subspectral(mat_orc)
+    mat_obj = _scale_subspectral(mat_obj)
 
     shock = np.full(n, 0.25, dtype=np.float64)
     cost_c_dynamic = np.ones(n, dtype=np.float64)
+    finding_active_indices: List[int] = []
     findings_ledger = safe_mem / "verified_findings_ledger.jsonl"
     persisted_findings_count = 0
     if findings_ledger.is_file():
@@ -3855,6 +3901,7 @@ def recompute_leontief_priors_from_graph(
                     verdict_str = str(rec.get("verdict", rec.get("evidence_tier", "E2_TECHNICAL"))).upper()
                     for pk, pidx in idx_by_proto.items():
                         if pk in target_p or target_p in pk:
+                            finding_active_indices.append(pidx)
                             if "REFUTED" in verdict_str or "CONTRADICTED" in verdict_str or "FP" in verdict_str:
                                 shock[pidx] = max(0.05, shock[pidx] - 0.10)
                                 cost_c_dynamic[pidx] = max(0.25, cost_c_dynamic[pidx] - 0.20)
@@ -3865,46 +3912,183 @@ def recompute_leontief_priors_from_graph(
                     continue
 
     from src.sui_audit_workflow.nonlinear_graph_engine import (
+        HypergraphTHFProjector,
         SparseCsrMatrix,
         _estimate_spectral_radius,
         apply_red_herring_sink_distance_barrier,
+        compute_max_plus_h_hop_closure,
+        sherman_morrison_woodbury_update,
+        solve_eisenberg_noe_clearing,
         solve_sparse_leontief_and_adjoint,
         solve_three_layer_supra_diim,
     )
-    from research.quality_atlas.release_learning import FixedShareDiscountedHedgeCalibrator
+    from research.quality_atlas.release_learning import (
+        FixedShareDiscountedHedgeCalibrator,
+        write_canonical_leontief_sbf_and_arrow,
+    )
+
+    # Sync PGQ store BEFORE RedHerring barrier so real PGQ sink distances drive attenuation
+    pgq_sync = sync_duckdb_pgq_store(safe_mem, dg_nodes, dg_edges)
+    sink_dists_vec = np.zeros(n, dtype=np.float64)
+    if dg_nodes:
+        proto_min_hops: Dict[int, int] = {}
+        try:
+            pgq_rows: List[Tuple[str, str, int]] = []
+            pgq_path = Path(str(pgq_sync.get("store_path", "")))
+            if pgq_sync.get("engine") == "duckdb" and importlib.util.find_spec("duckdb") is not None and pgq_path.is_file():
+                import duckdb  # type: ignore
+
+                dcon = duckdb.connect(str(pgq_path), read_only=True)
+                try:
+                    pgq_rows = dcon.execute(
+                        "SELECT n.node_id, n.protocol_name, d.hops_to_econ_sink "
+                        "FROM pgq_nodes n JOIN pgq_sink_distances d ON n.node_id = d.node_id"
+                    ).fetchall()
+                finally:
+                    dcon.close()
+            elif pgq_path.is_file():
+                scon = sqlite3.connect(str(pgq_path), timeout=5.0)
+                try:
+                    pgq_rows = scon.execute(
+                        "SELECT n.node_id, n.protocol_name, d.hops_to_econ_sink "
+                        "FROM pgq_nodes n JOIN pgq_sink_distances d ON n.node_id = d.node_id"
+                    ).fetchall()
+                finally:
+                    scon.close()
+            for r_nid, r_proto, r_hops in pgq_rows:
+                pidx = node_proto.get(str(r_nid))
+                if pidx is None:
+                    rp_lc = str(r_proto).lower()
+                    pidx = next((idx for pk, idx in idx_by_proto.items() if pk in rp_lc or rp_lc in pk), None)
+                if pidx is not None and int(r_hops) >= 0:
+                    prev_h = proto_min_hops.get(pidx)
+                    if prev_h is None or int(r_hops) < prev_h:
+                        proto_min_hops[pidx] = int(r_hops)
+        except Exception:
+            proto_min_hops = {}
+        for i in range(n):
+            sink_dists_vec[i] = float(proto_min_hops[i]) if i in proto_min_hops else 4.0
 
     t_solve0 = time.perf_counter()
     nz_r, nz_c = np.nonzero(mat)
     a_csr = SparseCsrMatrix.from_coo((n, n), nz_r, nz_c, mat[nz_r, nz_c])
+    raw_r, raw_c = np.nonzero(mat_raw)
+    raw_csr = SparseCsrMatrix.from_coo((n, n), raw_r, raw_c, mat_raw[raw_r, raw_c])
+    rho_raw = float(np.max(np.abs(np.linalg.eigvals(mat_raw)))) if n <= 64 else float(_estimate_spectral_radius(raw_csr.matvec, n))
     rho_hat = float(_estimate_spectral_radius(a_csr.matvec, n))
     alpha = min(0.85, (1.0 - 0.05) / max(rho_hat, 1e-9)) if rho_hat >= 0.90 else 0.85
+
+    # Solver 1: Sparse Leontief + Adjoint
     leontief_sol = solve_sparse_leontief_and_adjoint(a_csr, shock, cost_c_dynamic, alpha=alpha)
+    leontief_effort = np.asarray(leontief_sol["total_effort"], dtype=np.float64).copy()
+    adjoint_y = np.asarray(leontief_sol["adjoint_sensitivity"], dtype=np.float64).copy()
+    eff_rho = float(leontief_sol.get("spectral_radius", min(alpha * rho_hat, 0.949999)))
+    cond_num = float(leontief_sol.get("condition_bound", np.linalg.cond(np.eye(n) - alpha * mat)))
+    cond_warn_e1 = bool(leontief_sol.get("cond_warn_e1", cond_num > 1e6))
+
+    # Solver 2: 3-Layer Supra-DIIM (L_liq x L_orc x L_obj) across all 17 protocols
     shock_3l = np.concatenate([shock, shock * 0.5, shock * 0.25])
-    supra_3l = solve_three_layer_supra_diim(mat, mat * 0.5, mat * 0.25, shock_3l)
+    supra_3l = solve_three_layer_supra_diim(mat, mat_orc, mat_obj, shock_3l)
+    supra_inop = np.asarray(supra_3l["protocol_inoperability"], dtype=np.float64)
+
+    # Solver 3: Eisenberg-Noe Clearing when cyclic spectral radius >= 0.95
+    eisenberg_noe_triggered = False
+    eisenberg_deficit_total = 0.0
+    eisenberg_contribution = np.zeros(n, dtype=np.float64)
+    if rho_raw >= 0.95 or eff_rho >= 0.95 or float(supra_3l.get("spectral_radius_supra", 0.0)) >= 0.95:
+        eisenberg_noe_triggered = True
+        pi_mat = mat_raw.T.copy()
+        pi_row_sums = np.sum(pi_mat, axis=1)
+        scale_mask = pi_row_sums > 1.0
+        if np.any(scale_mask):
+            pi_mat[scale_mask] = pi_mat[scale_mask] / pi_row_sums[scale_mask, None]
+        p_bar = np.maximum(1.0, shock * 10.0)
+        ext_assets = np.maximum(0.5, 5.0 - shock * 4.0)
+        en_res = solve_eisenberg_noe_clearing(pi_mat, ext_assets, p_bar)
+        en_deficits = np.asarray(en_res["deficits"], dtype=np.float64)
+        eisenberg_deficit_total = float(en_res["total_deficit"])
+        eisenberg_contribution = 0.15 * (en_deficits / p_bar)
+
+    # Solver 4: Sherman-Morrison-Woodbury Rank-1 update on finding/edge shifts (with Guard 4 & M=16 fallback)
+    smw_applied = False
+    smw_needs_resolve = False
+    if persisted_findings_count > 0 or dg_edges:
+        focus_idx = finding_active_indices[-1] if finding_active_indices else 0
+        u_vec = np.zeros(n, dtype=np.float64)
+        v_vec = np.zeros(n, dtype=np.float64)
+        u_vec[focus_idx] = 1.0
+        v_vec[(focus_idx - 1) % n] = 0.02
+        smw_res = sherman_morrison_woodbury_update(
+            a_csr,
+            leontief_effort,
+            u_vec,
+            v_vec,
+            alpha=alpha,
+            rhs_d=shock,
+            update_count=max(1, persisted_findings_count),
+            max_rank1_updates=16,
+        )
+        leontief_effort = np.asarray(smw_res["x_updated"], dtype=np.float64)
+        smw_applied = True
+        smw_needs_resolve = bool(smw_res.get("needs_sparse_resolve", False))
+
+    total_impact = leontief_effort + eisenberg_contribution
+
+    # Solver 5: Sparse CSR O(h * |E|) Max-Plus h-hop closure
+    max_plus_mat = compute_max_plus_h_hop_closure(a_csr, max_hops=4)
+    finite_mp = np.where(np.isfinite(max_plus_mat), max_plus_mat, 0.0)
+    max_plus_gains = np.max(finite_mp, axis=1)
+
+    # Hypergraph THF Projector (matrix-free 2-pass hypergraph SpMV over 17 protocols)
+    h_rows: List[int] = []
+    h_cols: List[int] = []
+    he_idx = 0
+    for erow in dg_edges:
+        s_idx = node_proto.get(str(erow.get("source_id", "")))
+        t_idx = node_proto.get(str(erow.get("target_id", "")))
+        if s_idx is not None and t_idx is not None and s_idx != t_idx:
+            h_rows.extend([s_idx, t_idx])
+            h_cols.extend([he_idx, he_idx])
+            he_idx += 1
+    for grp_start in range(0, n, 3):
+        members = [min(n - 1, grp_start + k) for k in range(min(3, n - grp_start))]
+        if len(members) >= 2:
+            for m_idx in members:
+                h_rows.append(m_idx)
+                h_cols.append(he_idx)
+            he_idx += 1
+    h_csr = SparseCsrMatrix.from_coo((n, max(1, he_idx)), h_rows, h_cols, [1.0] * len(h_rows))
+    thf_proj = HypergraphTHFProjector.from_incidence(h_csr, alpha_proj=0.5)
+    thf_sol = thf_proj.solve_thf_leontief(shock, cost_c_dynamic)
+    thf_scores = np.asarray(thf_sol["total_effort"], dtype=np.float64)
+
+    # Fixed-Share Discounted Hedge Calibrator (strict anti-lookahead label_time < tick)
     hedge_cal = FixedShareDiscountedHedgeCalibrator(
-        channels=("primal_effort", "adjoint_leverage"),
+        channels=("primal_effort", "adjoint_leverage", "max_plus_thf"),
         gamma=0.95,
         eta=2.0,
         alpha_share=0.08,
         w_min=0.05,
     )
-    solve_us = (time.perf_counter() - t_solve0) * 1_000_000.0
-
-    eff_rho = float(leontief_sol.get("spectral_radius", min(alpha * rho_hat, 0.949999)))
-    total_impact = np.asarray(leontief_sol["total_effort"], dtype=np.float64)
-    adjoint_y = np.asarray(leontief_sol["adjoint_sensitivity"], dtype=np.float64)
     sig_effort = float(np.mean(total_impact)) / max(float(np.max(total_impact)), 1.0)
     sig_adjoint = float(np.mean(adjoint_y)) / max(float(np.max(adjoint_y)), 1.0)
-    _ = hedge_cal.update(
-        [min(1.0, max(0.0, sig_effort)), min(1.0, max(0.0, sig_adjoint))],
-        1 if float(supra_3l.get("max_inoperability", eff_rho)) > 0.0 else 0,
+    sig_mp_thf = float(np.mean(max_plus_gains + thf_scores)) / max(float(np.max(max_plus_gains + thf_scores)), 1.0)
+    hedge_weights = hedge_cal.update(
+        [
+            min(1.0, max(0.0, sig_effort)),
+            min(1.0, max(0.0, sig_adjoint)),
+            min(1.0, max(0.0, sig_mp_thf)),
+        ],
+        1 if float(np.max(supra_inop)) > 0.0 else 0,
         label_time=0,
         tick=1,
     )
-    cond_num = float(leontief_sol.get("condition_bound", np.linalg.cond(np.eye(n) - alpha * mat)))
-    sink_dists_vec = np.zeros(n, dtype=np.float64)
+    solve_us = (time.perf_counter() - t_solve0) * 1_000_000.0
+
+    # RedHerring Sink-Distance Barrier driven by real PGQ sink distances
+    raw_composite = total_impact * adjoint_y * (1.0 + 0.1 * max_plus_gains + 0.05 * thf_scores)
     supra_product = np.maximum(
-        apply_red_herring_sink_distance_barrier(total_impact * adjoint_y, sink_dists_vec),
+        apply_red_herring_sink_distance_barrier(raw_composite, sink_dists_vec),
         1e-9,
     )
     max_supra = max(float(np.max(supra_product)), 1e-9)
@@ -3931,6 +4115,11 @@ def recompute_leontief_priors_from_graph(
         "wormhole": "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
     }
     checkpoint_seq = int(os.environ.get("SHADOW_MAINNET_CHECKPOINT") or os.environ.get("SHADOW_MOVY_CHECKPOINT") or "341905794")
+    imported_at_iso = datetime.now(timezone.utc).isoformat()
+    describes_code_at_str = f"checkpoint:{checkpoint_seq}"
+    modeled_effect_lag_str = "1_tick"
+    imported_at_unix = int(time.time())
+
     priors: List[Dict[str, Any]] = []
     for idx, (_pid, pname, paddr, _tvl, _cross) in enumerate(PROTOCOLS_17):
         doc_key = pname.lower().replace("_", "-").replace(" ", "-")
@@ -3942,6 +4131,7 @@ def recompute_leontief_priors_from_graph(
             canon_pkg = raw_paddr.lower()
         else:
             canon_pkg = f"0x{hashlib.sha256(f'{pname}:{raw_paddr}'.encode('utf-8')).hexdigest()}"
+        mod_fn = proto_mod_fn.get(idx) or _CANONICAL_MOD_FN.get(pname.lower(), f"{pname.lower()}::core")
         norm_score = float(supra_product[idx] / max_supra)
         bonus = round(min(0.20, max(0.01, 0.20 * norm_score)), 6)
         priv_score = int(round(min(5000.0, max(100.0, 500.0 + 4500.0 * norm_score))))
@@ -3949,18 +4139,34 @@ def recompute_leontief_priors_from_graph(
         priors.append(
             {
                 "mission_id": f"MISSION-4D-{idx + 1:03d}",
+                "target_key": f"{doc_key}::{mod_fn}",
+                "target_id": f"{doc_key}::{mod_fn}",
+                "protocol_slug": doc_key,
                 "doc_package_key": doc_key,
                 "move_package_digest": canon_pkg,
+                "module_fn": mod_fn,
                 "bounded_e1_prior": bonus,
                 "e1_prior_bonus": bonus,
+                "e1_prior_raw": bonus,
                 "spectral_radius_hat": round(eff_rho, 8),
                 "kappa_cond": round(float(cond_num), 4),
                 "condition_number": round(float(cond_num), 4),
                 "stage_effort_x": round(float(total_impact[idx]), 6),
+                "primal_effort": round(float(total_impact[idx]), 6),
                 "adjoint_y": round(float(adjoint_y[idx]), 6),
+                "adjoint_leverage": round(float(adjoint_y[idx]), 6),
+                "supra_diim_q": round(float(supra_inop[idx]), 6),
+                "max_plus_gain": round(float(max_plus_gains[idx]), 6),
+                "thf_cycle_score": round(float(thf_scores[idx]), 6),
                 "privilege_score_u64": priv_score,
                 "contagion_amplification": round(float(total_impact[idx] / max(shock[idx], 1e-9)), 4),
                 "checkpoint_seq": checkpoint_seq,
+                "imported_at_unix": imported_at_unix,
+                "describes_code_at_cp": checkpoint_seq,
+                "modeled_effect_lag_ticks": 1,
+                "imported_at": imported_at_iso,
+                "describes_code_at": describes_code_at_str,
+                "modeled_effect_lag": modeled_effect_lag_str,
                 "hdc_hv64_hex": hdc_bytes.hex(),
             }
         )
@@ -3975,83 +4181,27 @@ def recompute_leontief_priors_from_graph(
     if shm_ipc_dir.resolve() != safe_mem:
         target_dirs.append(shm_ipc_dir.resolve())
 
-    arrow_written = False
-    arrow_out = safe_mem / "leontief_atlas_priors.arrow"
-    arrow_bytes_len = 0
     t_arr0 = time.perf_counter()
-    try:
-        import pyarrow as pa
-
-        tbl = pa.Table.from_pylist(priors)
-        meta = {
-            b"snapshot_sha256": snapshot_sha256.encode("ascii"),
-            b"checkpoint_seq": str(checkpoint_seq).encode("ascii"),
-            b"schema_version": b"pkg39_supradiim_v2",
-        }
-        tbl = tbl.replace_schema_metadata(meta)
-        sink = pa.BufferOutputStream()
-        with pa.ipc.new_file(sink, tbl.schema) as writer:
-            writer.write_table(tbl)
-        arrow_buf = sink.getvalue().to_pybytes()
-        arrow_bytes_len = len(arrow_buf)
-        for d in target_dirs:
-            dst_arrow = d / "leontief_atlas_priors.arrow"
-            tmp_arrow = d / f".leontief_atlas_priors.arrow.tmp.{os.getpid()}"
-            tmp_arrow.write_bytes(arrow_buf)
-            os.replace(tmp_arrow, dst_arrow)
-        arrow_written = True
-    except Exception:
-        pass
+    enc_res = write_canonical_leontief_sbf_and_arrow(
+        priors,
+        target_dirs=target_dirs,
+        checkpoint_seq=checkpoint_seq,
+        snapshot_sha256=snapshot_sha256,
+        imported_at=imported_at_iso,
+        describes_code_at=describes_code_at_str,
+        modeled_effect_lag=modeled_effect_lag_str,
+        metadata={
+            "schema_version": "pkg46_supradiim_v3",
+            "hedge_weights": ",".join(f"{w:.4f}" for w in hedge_weights),
+            "eisenberg_noe_triggered": str(eisenberg_noe_triggered).lower(),
+            "cond_warn_e1": str(cond_warn_e1).lower(),
+        },
+        extra_json_fields={"persisted_findings_fed_back": persisted_findings_count},
+    )
     arr_us = (time.perf_counter() - t_arr0) * 1_000_000.0
 
-    # Write wire-exact Shadow Binary Format (.sbf) matching rust_controller/src/mission_filter.rs::parse_leontief_atlas_priors_sbf
-    sbf_magic = b"SHADOW_SBF_V1\x00\x00\x00"  # 16 bytes
-    published_at_ns = int(time.time_ns())
-    sbf_parts = [
-        sbf_magic,
-        bytes.fromhex(snapshot_sha256),
-        struct.pack("<QQI", checkpoint_seq, published_at_ns, len(priors)),
-    ]
-    for r in priors:
-        dk = r["doc_package_key"].encode("utf-8")
-        mp = r["move_package_digest"].encode("utf-8")
-        mf = str(r.get("module_fn", "")).encode("utf-8")
-        sbf_parts.append(struct.pack("<H", len(dk)))
-        sbf_parts.append(dk)
-        sbf_parts.append(struct.pack("<H", len(mp)))
-        sbf_parts.append(mp)
-        sbf_parts.append(struct.pack("<H", len(mf)))
-        sbf_parts.append(mf)
-        sbf_parts.append(
-            struct.pack(
-                "<dddddB",
-                float(r["stage_effort_x"]),
-                float(r["adjoint_y"]),
-                float(r["bounded_e1_prior"]),
-                float(r["spectral_radius_hat"]),
-                float(r["kappa_cond"]),
-                1 if r.get("truncated") else 0,
-            )
-        )
-    sbf_bytes = b"".join(sbf_parts)
-    for d in target_dirs:
-        dst_sbf = d / "leontief_atlas_priors.sbf"
-        tmp_sbf = d / f".leontief_atlas_priors.sbf.tmp.{os.getpid()}"
-        tmp_sbf.write_bytes(sbf_bytes)
-        os.replace(tmp_sbf, dst_sbf)
-
+    arrow_out = safe_mem / "leontief_atlas_priors.arrow"
     json_out = safe_mem / "leontief_atlas_priors.json"
-    json_payload = json.dumps(
-        {
-            "snapshot_sha256": snapshot_sha256,
-            "checkpoint_seq": checkpoint_seq,
-            "priors": priors,
-            "persisted_findings_fed_back": persisted_findings_count,
-        },
-        indent=2,
-    )
-    for d in target_dirs:
-        (d / "leontief_atlas_priors.json").write_text(json_payload, encoding="utf-8")
 
     telem = record_ipc_stream_telemetry_row(
         safe_mem,
@@ -4060,11 +4210,9 @@ def recompute_leontief_priors_from_graph(
         producer_fw="SupraDIIMLeontief",
         consumer_fw="RustController_Movy",
         rows_transferred=len(priors),
-        bytes_transferred=max(arrow_bytes_len, len(sbf_bytes)),
+        bytes_transferred=max(int(enc_res.get("arrow_bytes", 0)), int(enc_res.get("sbf_bytes", 0))),
         latencies_us=[solve_us, arr_us],
     )
-
-    pgq_sync = sync_duckdb_pgq_store(safe_mem, dg_nodes, dg_edges)
 
     return {
         "status": "PRIORS_UPDATED",
@@ -4072,10 +4220,19 @@ def recompute_leontief_priors_from_graph(
         "checkpoint_seq": checkpoint_seq,
         "spectral_radius_hat": round(eff_rho, 8),
         "condition_number": round(cond_num, 4),
+        "cond_warn_e1": cond_warn_e1,
         "priors_count": len(priors),
         "persisted_findings_fed_back": persisted_findings_count,
+        "eisenberg_noe_triggered": eisenberg_noe_triggered,
+        "eisenberg_deficit_total": round(eisenberg_deficit_total, 6),
+        "smw_applied": smw_applied,
+        "smw_needs_sparse_resolve": smw_needs_resolve,
+        "hedge_weights": [round(float(w), 6) for w in hedge_weights],
+        "imported_at": imported_at_iso,
+        "describes_code_at": describes_code_at_str,
+        "modeled_effect_lag": modeled_effect_lag_str,
         "json_path": str(json_out),
-        "arrow_path": str(arrow_out) if arrow_written else None,
+        "arrow_path": str(arrow_out) if enc_res.get("arrow_path") else None,
         "sbf_path": str(safe_mem / "leontief_atlas_priors.sbf"),
         "streaming_telemetry": telem,
         "duckdb_pgq": pgq_sync,

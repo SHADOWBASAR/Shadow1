@@ -1,3 +1,10 @@
+<!-- SHADOW-MEMORY-AND-ROUTER-20261123 BEGIN -->
+> **O(1) Anti-Compact Einstieg & Vollarchitektur-Weiterleitung (`2026-11-23`, 0 % Kürzung):**
+> 1. **Sofort-Kontext nach `/compact` (`< 120` Zeilen):** [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) + Schwarm-Backup via `python scripts/ops/sync_swarm_and_architecture_memory.py --backup-swarm --build-capsule`.
+> 2. **Gesamter Master (`§1–§49`, `4640` Zeilen) gezielt statt nur `ab Zeile 4000`:** Nutze [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) und den [Master-Kopfrouter (`L1–L20`)](00-MASTER-ARCHITECTURE-PLAN.md#L1-L20) für Vision/Evolution/4-Maps/Atlas (`L21–L909`), 5 Wissensklassen & 8 Frameworks (`L910–L2152`), Mathematik/Leontief/UCB1/4D (`L2153–L2761`), Multi-Graph/CPG/Cloud (`L2762–L3679`) und Ist-Synthese `§49` (`L3680–L4640`).
+> 3. **Cloud-Wissensabfrage & Portale:** Azure Cosmos DB (`shadow-memory-cosmos`, DB `agent-memory`), Azure AI Search / Foundry IQ (`shadow-memory-search`, Index `shadow-plan`, `1536`-d `text-embedding-3-small`), [DevOps/GitHub-Wiki-Portal](wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md), [PKG-28C Übergabe](reports/PKG-28C-SCHWARM-UEBERGABE.md) sowie der aktive Vollarchitekturplan (`PKG-29..PKG-36`, Azure `40.90.237.97` `Standard_E8ds_v4` + GCP `shadow-control`).
+<!-- SHADOW-MEMORY-AND-ROUTER-20261123 END -->
+
 <!-- CODEX-COMPACT-HANDOFF-BEGIN -->
 
 <!-- SHADOW-AUDIT-20261119 BEGIN -->
@@ -164,6 +171,12 @@ Ergebnisse im vorhandenen Progress/Coordination und `00-AGENT-COMMUNICATION.md` 
 
 <!-- SHADOW-CURRENT-ENTRY BEGIN -->
 <a id="current-dispatch"></a>
+
+## Aktueller Kanonischer Dispatch (`2026-11-27` — `shadow1_full_architecture_master_plan.md` `§0–§31` & `Stufe 1–7`)
+
+- **Einziger maßgeblicher Hauptplan & Stufen-Ordner:** [`shadow1_full_architecture_master_plan.md`](../shadow1_full_architecture_master_plan.md) (`§0–§31`, `1.468` Zeilen, `12` Zeichnungen) -> aufgeteilt in **7 kompakte 1-Slot-Ausführungsdateien (`~70` Zeilen/Stufe)** unter **[`docs/plans/stages/README.md`](plans/stages/README.md)** (`PKG-53 -> PKG-48 -> PKG-49 -> PKG-45A/B -> PKG-46/52 -> PKG-47/51 -> PKG-44`).
+- **Strikte Umgebungs- & Schema-Wahrheit (`DEV != GATE/CI != STAGING != PRODUCTION`):** [`config/environments.json`](../config/environments.json) und [`schemas/README.md`](../schemas/README.md).
+- **Maschinenlesbarer Zeiger:** [`docs/coordination.json#/current_execution`](coordination.json) (Coordinator: `Carbon` / `shadow-coordinator`, 10-Spezialisten-Kern auf Board `a30795c5` `#469` + `OpenClaw :18790`, `F-27` & `F-28` strikt aktiv). Die nachfolgenden Einträge vom `21.11.2026` (`PKG-01..PKG-12`) bleiben als historische Baseline erhalten:
 
 **Owner-Auftrag vom 21.11.2026 (`EXECUTION-FIRST-20261121`, Vertrag A–J & Master-Synthese §49):** Verbindliche Arbeitsgrundlage sind [Master §49 (`#master-synthesis-20261121`)](00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121) und der [Wiederherstellungsvertrag A–J](../implementation_plan.md#restoration-evidence-contract). Keine erneuten Gesamt-Audits; bereits verifizierte Fakten nicht neu prüfen; jeweils nur den für das aktuelle Paket benötigten Master-Abschnitt laden. Der frühere P3-Zeiger vom 20.11. bleibt historischer Nachweis und ist **kein** Startsignal. Vorhandene Datei-Claims und fremde Dirty-Änderungen (`docs/coordination.json#/current_execution/active_implementation_queue_20261121`) strikt wahren.
 

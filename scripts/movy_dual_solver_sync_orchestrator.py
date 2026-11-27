@@ -4467,6 +4467,153 @@ def _filter_nonzero_magic_list(raw_vals: list) -> list[str]:
     return out
 
 
+_LEONTIEF_FED_KEYS_LOCK = threading.Lock()
+_LEONTIEF_FED_KEYS: set[str] = set()
+
+
+def _resolve_leontief_memory_dir(memory_dir: str | Path | None = None) -> Path:
+    if memory_dir is not None:
+        return Path(memory_dir).resolve()
+    return Path(KUZU_DIR).resolve().parent
+
+
+def _build_leontief_finding_record(
+    *,
+    protocol: str,
+    module: str,
+    function: str,
+    detector: str,
+    evidence_tier: str,
+    frameworks: list[str],
+    summary: str,
+    canonical_finding_key: str | None = None,
+    net_extraction_usd: float = 0.0,
+) -> dict[str, Any]:
+    proto_clean = str(protocol or "unknown").strip() or "unknown"
+    mod_clean = str(module or "core").strip() or "core"
+    fn_clean = str(function or "entry").strip() or "entry"
+    det_clean = str(detector or "invariant_check").strip() or "invariant_check"
+    canon_key = canonical_finding_key or hashlib.sha256(
+        f"{proto_clean}|{mod_clean}|{fn_clean}|{det_clean}".encode("utf-8")
+    ).hexdigest()
+    return {
+        "canonical_finding_key": canon_key,
+        "evidence_tier": str(evidence_tier or "E2_TECHNICAL"),
+        "protocol": proto_clean,
+        "module": mod_clean,
+        "function": fn_clean,
+        "detector": det_clean,
+        "frameworks": list(frameworks),
+        "net_extraction_usd": float(net_extraction_usd or 0.0),
+        "simulated_or_mock": False,
+        "summary": str(summary or "")[:500],
+    }
+
+
+def feed_new_findings_to_leontief_priors(
+    findings: list[dict[str, Any]],
+    *,
+    memory_dir: str | Path | None = None,
+    ipc_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Feed new non-mock, non-calibration findings into live t->t+1 Leontief prior recomputation.
+
+    Calls ``ingest_verified_finding_and_recompute_priors()`` inside a strict error guard so
+    daemons never crash on transient I/O or IPC issues, while atomically updating
+    ``leontief_atlas_priors.{sbf,arrow}`` in the active SHM/memory directories.
+    """
+    if not findings:
+        return {"status": "NO_NEW_FINDINGS", "ingested_count": 0, "skipped_count": 0, "errors": 0}
+
+    try:
+        from edge_memory.sync_unified_multi_graph import (
+            ingest_verified_finding_and_recompute_priors,
+            is_calibration_finding_record,
+        )
+    except Exception as imp_exc:
+        log(f"[Leontief t->t+1] Import guard skipped recompute: {imp_exc}")
+        return {"status": "IMPORT_GUARD_SKIPPED", "ingested_count": 0, "skipped_count": len(findings), "errors": 1}
+
+    mem_dir = _resolve_leontief_memory_dir(memory_dir)
+    eff_ipc = Path(ipc_dir or SHM_IPC).resolve()
+    ledger_path = mem_dir / "verified_findings_ledger.jsonl"
+
+    known_keys: set[str] = set()
+    try:
+        if ledger_path.is_file():
+            for line in ledger_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    rec = json.loads(line)
+                    ck = rec.get("canonical_finding_key")
+                    if ck:
+                        known_keys.add(str(ck))
+                except Exception:
+                    continue
+    except Exception as exc:
+        log(f"[Leontief t->t+1] Warning reading ledger {ledger_path}: {exc}")
+
+    ingested_count = 0
+    skipped_count = 0
+    errors = 0
+    last_recompute: dict[str, Any] | None = None
+
+    prev_ipc_root = os.environ.get("SHADOW_IPC_ROOT")
+    prev_ipc_dir = os.environ.get("SHADOW_IPC_DIR")
+    override_ipc = ipc_dir is not None or (prev_ipc_root is None and prev_ipc_dir is None)
+    if override_ipc:
+        os.environ["SHADOW_IPC_ROOT"] = str(eff_ipc)
+        os.environ["SHADOW_IPC_DIR"] = str(eff_ipc)
+    try:
+        for raw_f in findings:
+            if not isinstance(raw_f, dict):
+                skipped_count += 1
+                continue
+            if raw_f.get("simulated_or_mock") is True or is_calibration_finding_record(raw_f):
+                skipped_count += 1
+                continue
+            key_mat = (
+                f"{raw_f.get('protocol', '')}|{raw_f.get('module', '')}|"
+                f"{raw_f.get('function', '')}|{raw_f.get('detector', raw_f.get('rule', ''))}"
+            )
+            canon_key = str(raw_f.get("canonical_finding_key") or hashlib.sha256(key_mat.encode("utf-8")).hexdigest())
+            with _LEONTIEF_FED_KEYS_LOCK:
+                if canon_key in known_keys or canon_key in _LEONTIEF_FED_KEYS:
+                    skipped_count += 1
+                    continue
+            try:
+                res = ingest_verified_finding_and_recompute_priors(mem_dir, raw_f)
+                with _LEONTIEF_FED_KEYS_LOCK:
+                    _LEONTIEF_FED_KEYS.add(canon_key)
+                known_keys.add(canon_key)
+                ingested_count += 1
+                last_recompute = res.get("leontief_recompute") if isinstance(res, dict) else None
+            except Exception as exc:
+                errors += 1
+                log(f"[Leontief t->t+1] Guarded ingest error for {canon_key[:12]}: {exc}")
+    finally:
+        if override_ipc:
+            if prev_ipc_root is None:
+                os.environ.pop("SHADOW_IPC_ROOT", None)
+            else:
+                os.environ["SHADOW_IPC_ROOT"] = prev_ipc_root
+            if prev_ipc_dir is None:
+                os.environ.pop("SHADOW_IPC_DIR", None)
+            else:
+                os.environ["SHADOW_IPC_DIR"] = prev_ipc_dir
+
+    return {
+        "status": "PRIORS_UPDATED" if ingested_count > 0 else ("ERROR_GUARDED" if errors > 0 else "UNCHANGED"),
+        "memory_dir": str(mem_dir),
+        "ipc_dir": str(eff_ipc),
+        "ingested_count": ingested_count,
+        "skipped_count": skipped_count,
+        "errors": errors,
+        "last_recompute": last_recompute,
+    }
+
+
 def inject_smt_witnesses_into_ipc_and_queues():
     """Read strictly grounded cvc5/Z3 SAT witnesses and inject balanced per-target witnesses into
     /dev/shm/shadow_ipc and target solver_witnesses/ dirs. NEVER emits empty MakeMoveVec-only queue seeds."""
@@ -4589,6 +4736,23 @@ def inject_smt_witnesses_into_ipc_and_queues():
                 pass
 
     log(f"Successfully injected {injected_count} grounded SAT witness records into solver_witnesses/ and {SHM_IPC}.")
+    if balanced_shm:
+        try:
+            smt_findings = [
+                _build_leontief_finding_record(
+                    protocol=str(r.get("target") or "multi_target"),
+                    module="smt2_obligation",
+                    function=str(r.get("predicate") or r.get("obligation") or "grounded_smt"),
+                    detector=f"DUAL_SOLVER_{str(r.get('winner') or 'SAT').upper()}",
+                    evidence_tier="E2_TECHNICAL",
+                    frameworks=[fw for fw in ("z3", "cvc5") if (r.get(fw) or {}).get("status") == "SAT"] or ["z3", "cvc5"],
+                    summary=f"Grounded Dual-Solver SAT witness for {r.get('predicate') or r.get('obligation')}",
+                )
+                for r in balanced_shm
+            ]
+            feed_new_findings_to_leontief_priors(smt_findings)
+        except Exception as exc:
+            log(f"[Leontief t->t+1] Guarded SMT witness sync error: {exc}")
     return injected_count
 
 
@@ -4621,6 +4785,7 @@ def consolidate_all_crashes_and_pocs() -> dict:
 
     new_pocs_count = 0
     updated_pocs_count = 0
+    new_poc_findings: list[dict[str, Any]] = []
 
     for cpath in all_crash_files:
         try:
@@ -4707,6 +4872,18 @@ def consolidate_all_crashes_and_pocs() -> dict:
         if digest not in existing_pocs:
             existing_pocs[digest] = poc_record
             new_pocs_count += 1
+            new_poc_findings.append(
+                _build_leontief_finding_record(
+                    protocol=target,
+                    module=defect_class,
+                    function=base_id[:64],
+                    detector=oracle_info,
+                    evidence_tier="E2_TECHNICAL",
+                    frameworks=["movy"],
+                    summary=f"Movy crash/objective {oracle_info} on {target}: {loc_info[:180]}",
+                    canonical_finding_key=digest,
+                )
+            )
         else:
             existing_pocs[digest]["location_details"] = loc_info
             updated_pocs_count += 1
@@ -4734,6 +4911,11 @@ def consolidate_all_crashes_and_pocs() -> dict:
     os.replace(temp_path, POC_CATALOG_PATH)
 
     log(f"Consolidated catalog saved to {POC_CATALOG_PATH}. Total PoCs: {len(existing_pocs)} (New: {new_pocs_count}).")
+    if new_poc_findings:
+        try:
+            feed_new_findings_to_leontief_priors(new_poc_findings)
+        except Exception as exc:
+            log(f"[Leontief t->t+1] Guarded Movy PoC sync error: {exc}")
     return {
         "total_pocs": len(existing_pocs),
         "new_pocs": new_pocs_count,
@@ -4902,6 +5084,25 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
         races.append(race_record)
 
     log(f"Grounded Dual-Solver Race completed: {len(races)} obligations, {sat_count} SAT, {witnesses_recorded} witnesses recorded.")
+    if sat_count > 0:
+        try:
+            sat_findings = [
+                _build_leontief_finding_record(
+                    protocol=Path(movy_run_dir).name or "multi_target",
+                    module="smt2_race",
+                    function=str(r.get("obligation") or "grounded_smt"),
+                    detector=f"SMT_RACE_{str(r.get('winner') or 'SAT').upper()}",
+                    evidence_tier="E2_TECHNICAL",
+                    frameworks=[fw for fw in ("z3", "cvc5") if (r.get(fw) or {}).get("status") == "SAT"] or ["z3", "cvc5"],
+                    summary=f"Grounded SMT2 race SAT for {r.get('obligation')}",
+                )
+                for r in races
+                if r.get("z3", {}).get("status") == "SAT" or r.get("cvc5", {}).get("status") == "SAT"
+            ]
+            if sat_findings:
+                feed_new_findings_to_leontief_priors(sat_findings)
+        except Exception as exc:
+            log(f"[Leontief t->t+1] Guarded SMT2 race sync error: {exc}")
     return {
         "status": "COMPLETED_GROUNDED",
         "smt_files_generated": 0,
@@ -5334,7 +5535,124 @@ def forward_movy_candidates_to_orthogonal_frameworks(
     results["Skry"] = results["skry_datalog"]
     results["Revela"] = results["revela_decompiler"]
 
+    if run_cli and not skip_kuzu_ingest:
+        try:
+            orth_findings = _collect_orthogonal_scan_findings(Path(target_dir).name or target_dir, results)
+            if orth_findings:
+                feed_new_findings_to_leontief_priors(orth_findings)
+        except Exception as exc:
+            log(f"[Leontief t->t+1] Guarded orthogonal scan sync error: {exc}")
+
     return results
+
+
+def _collect_orthogonal_scan_findings(target_name: str, scan_res: dict[str, Any]) -> list[dict[str, Any]]:
+    """Convert MoveScanner / Skry / Knowdit / SuiProver detections into canonical Leontief findings."""
+    findings: list[dict[str, Any]] = []
+    if not isinstance(scan_res, dict):
+        return findings
+
+    ms = scan_res.get("move_scanner") or {}
+    ms_list = ms.get("findings") or []
+    for idx, item in enumerate(ms_list[:10]):
+        det = str(item.get("detector") or item.get("rule") or item.get("id") or f"MOVESCANNER_FINDING_{idx}") if isinstance(item, dict) else f"MOVESCANNER_FINDING_{idx}"
+        msg = str(item.get("line") or item.get("message") or item)[:200] if isinstance(item, dict) else str(item)[:200]
+        findings.append(
+            _build_leontief_finding_record(
+                protocol=target_name,
+                module="move_scanner",
+                function=str(item.get("function", "scan")) if isinstance(item, dict) else "scan",
+                detector=det,
+                evidence_tier="E1_STATIC",
+                frameworks=["move_scanner"],
+                summary=msg,
+            )
+        )
+    if not ms_list and int(ms.get("findings_count") or 0) > 0:
+        findings.append(
+            _build_leontief_finding_record(
+                protocol=target_name,
+                module="move_scanner",
+                function="scan",
+                detector="MOVESCANNER_CLI_FINDING",
+                evidence_tier="E1_STATIC",
+                frameworks=["move_scanner"],
+                summary=f"MoveScanner reported {ms.get('findings_count')} findings on {target_name}",
+            )
+        )
+
+    skry_info = scan_res.get("skry_datalog") or {}
+    skry_list = skry_info.get("cli_findings") or []
+    for idx, item in enumerate(skry_list[:10]):
+        det = str(item.get("detector") or item.get("rule") or f"SKRY_VIOLATION_{idx}") if isinstance(item, dict) else f"SKRY_VIOLATION_{idx}"
+        msg = str(item.get("line") or item.get("message") or item)[:200] if isinstance(item, dict) else str(item)[:200]
+        findings.append(
+            _build_leontief_finding_record(
+                protocol=target_name,
+                module="skry_datalog",
+                function="analyze",
+                detector=det,
+                evidence_tier="E1_STATIC",
+                frameworks=["skry"],
+                summary=msg,
+            )
+        )
+    if not skry_list and int(skry_info.get("violations_found") or 0) > 0:
+        findings.append(
+            _build_leontief_finding_record(
+                protocol=target_name,
+                module="skry_datalog",
+                function="analyze",
+                detector="SKRY_DATALOG_VIOLATION",
+                evidence_tier="E1_STATIC",
+                frameworks=["skry"],
+                summary=f"Skry reported {skry_info.get('violations_found')} violations on {target_name}",
+            )
+        )
+
+    knowdit_info = scan_res.get("knowdit") or {}
+    kd_list = knowdit_info.get("findings") or []
+    for idx, item in enumerate(kd_list[:10]):
+        det = str(item.get("detector") or item.get("rule") or f"KNOWDIT_FINDING_{idx}") if isinstance(item, dict) else f"KNOWDIT_FINDING_{idx}"
+        findings.append(
+            _build_leontief_finding_record(
+                protocol=target_name,
+                module="knowdit",
+                function=str(item.get("function", "analyze")) if isinstance(item, dict) else "analyze",
+                detector=det,
+                evidence_tier="E1_STATIC",
+                frameworks=["knowdit"],
+                summary=str(item)[:200],
+            )
+        )
+    if not kd_list and int(knowdit_info.get("findings_count") or 0) > 0:
+        findings.append(
+            _build_leontief_finding_record(
+                protocol=target_name,
+                module="knowdit",
+                function="analyze",
+                detector="KNOWDIT_STATIC_FINDING",
+                evidence_tier="E1_STATIC",
+                frameworks=["knowdit"],
+                summary=f"Knowdit reported {knowdit_info.get('findings_count')} findings on {target_name}",
+            )
+        )
+
+    sp_info = scan_res.get("sui_prover") or {}
+    if sp_info.get("status") == "COUNTEREXAMPLE_FOUND":
+        findings.append(
+            _build_leontief_finding_record(
+                protocol=target_name,
+                module="sui_prover",
+                function="ensures_check",
+                detector="SUI_PROVER_COUNTEREXAMPLE",
+                evidence_tier="E2_TECHNICAL",
+                frameworks=["sui_prover"],
+                summary=str(sp_info.get("stdout_excerpt") or f"sui-prover counterexample on {target_name}")[:200],
+            )
+        )
+
+    return findings
 
 
 _LAST_ORTHOGONAL_SCAN_AT = 0.0
@@ -5364,6 +5682,7 @@ def run_parallel_orthogonal_scans(force: bool = False) -> dict:
     summary = {}
     batch_skry_edges = []
     seen_skry_edges = set()
+    batch_orth_findings: list[dict[str, Any]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
         futs = {
             pool.submit(forward_movy_candidates_to_orthogonal_frameworks, td, None, True, True): os.path.basename(td)
@@ -5379,12 +5698,14 @@ def run_parallel_orthogonal_scans(force: bool = False) -> dict:
                     if edge_key not in seen_skry_edges:
                         seen_skry_edges.add(edge_key)
                         batch_skry_edges.append(edge)
+                batch_orth_findings.extend(_collect_orthogonal_scan_findings(tname, res))
                 summary[tname] = {
                     "move_files": ms.get("scanned_files", 0),
                     "bytecode_files": ms.get("scanned_bytecode_files", 0),
                     "move_scanner_findings": ms.get("findings_count", 0),
                     "move_scanner_cli": ms.get("cli_status", "unknown"),
                     "skry_edges": skry_info.get("edges_derived", 0),
+                    "skry_violations": skry_info.get("violations_found", 0),
                     "skry_status": skry_info.get("status", "HEURISTIC_SOURCE_PARSE_ONLY"),
                     "skry_binary_executed": bool(skry_info.get("skry_binary_executed", False)),
                     "revela_status": (res.get("revela_decompiler") or {}).get("status", "ToolUnavailable"),
@@ -5397,12 +5718,20 @@ def run_parallel_orthogonal_scans(force: bool = False) -> dict:
         {"db_path": str(KUZU_DIR), "skry_edges": batch_skry_edges},
         timeout_secs=25.0,
     )
+    leontief_sync: dict[str, Any] = {"status": "NO_NEW_FINDINGS", "ingested_count": 0}
+    if batch_orth_findings:
+        try:
+            leontief_sync = feed_new_findings_to_leontief_priors(batch_orth_findings)
+        except Exception as exc:
+            leontief_sync = {"status": "ERROR_GUARDED", "error": str(exc)}
+            log(f"[Leontief t->t+1] Guarded batch orthogonal scan sync error: {exc}")
     _LAST_ORTHOGONAL_SCAN_AT = now
     payload = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "targets_scanned": len(summary),
         "max_workers": max_workers,
         "kuzu_batch_ingest": kuzu_batch_ingest,
+        "leontief_sync": leontief_sync,
         "targets": summary,
     }
     try:

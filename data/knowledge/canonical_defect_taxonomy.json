@@ -1,0 +1,270 @@
+{
+  "version": "1.0.0",
+  "taxonomy_id": "SHADOW_CANONICAL_DEFECT_TAXONOMY_V1",
+  "channels": [
+    "Betrag",
+    "Position",
+    "Berechtigung",
+    "Objekt",
+    "Zeit",
+    "Nachricht"
+  ],
+  "roles": [
+    "Produzent",
+    "Propagierer",
+    "Monetarisierer"
+  ],
+  "causal_edges": [
+    "PRODUCES_MISPRICING",
+    "PROPAGATES_ACCOUNTING_DRIFT",
+    "ENABLES_CAPITAL_AMPLIFICATION",
+    "MONETIZES_VIA_LIQUIDATION",
+    "MONETIZES_VIA_FLASH_LOAN",
+    "MASKS_WITH_DUST"
+  ],
+  "oracle_holes": [
+    {
+      "id": 1,
+      "framework": "Revela",
+      "hole": "Reine Syntax ohne Versions-Diff & Ökonomie",
+      "mitigation": "Digest-Cache <pkg_digest> -> dual_graph::diff_cross_package_upgrade (V1 vs V2) + Kartierung in die 4 Maps (D2/D5)"
+    },
+    {
+      "id": 2,
+      "framework": "MoveScanner / Skry / Knowdit",
+      "hole": "Keine Ausbeutbarkeitsprüfung / FP-Flut",
+      "mitigation": "Triage über Sophia III + automatische Stage-2-Vorfütterung (--include-functions an Movy & --functions an sui-prover)"
+    },
+    {
+      "id": 3,
+      "framework": "Asymptotic sui-prover",
+      "hole": "Fehlende ökonomische Spezifikation (ensures war leer)",
+      "mitigation": "Vorfüttern mit nicht-tautologischen #[ext(spec)]-Blöcken aus sui-specs (B1/B3/B5 Share/Reserve-Erhaltung) + Eiger Mutations-Check"
+    },
+    {
+      "id": 4,
+      "framework": "Certora Sui Prover (cvlm)",
+      "hole": "Leeres Regelwerk / Binary-Verfügbarkeit",
+      "mitigation": "Fail-closed (unavailable=True) solange Binary fehlt; Vorfüttern mit Kausalgraph-Solvenzregeln"
+    },
+    {
+      "id": 5,
+      "framework": "Z3 + cvc5 (QF_BV)",
+      "hole": "Algebraische Gleichungen ohne MoveVM-Kontext",
+      "mitigation": "Vorfüttern mit [BYTECODE_GROUNDED_SMT2] aus Bytecode/OpenMath-1.5B (A1/A2/A5) -> SAT-Modell als BCS-Startup-Seed"
+    },
+    {
+      "id": 6,
+      "framework": "Movy v0.0.4",
+      "hole": "Standard-Loop ohne durchgängige BV256-Stack-Symbolik & ohne konservierte Flash-Seeds",
+      "mitigation": "Vorfüttern mit movy_pre_*/post_*-Invarianthooks, :9005 Objekt-Mappings, SMT-Startup-Seeds & 4 In-Tree-Fixes"
+    },
+    {
+      "id": 7,
+      "framework": "Belobog (ISSTA '26) + PARALLAX (:9002/:9005)",
+      "hole": "Belobog prüft nur Validität/Aborts & wuchs auf 81 GB; PARALLAX blind zu teuer",
+      "mitigation": "Symbiotisches Tandem (64-Slot/4-MiB-Ringpuffer) + typisierte Multi-Step-BCS-PTBs & 149B Pyth-USD-Messung"
+    }
+  ],
+  "accumulation_metrics": [
+    "cumulative_value_delta",
+    "cumulative_reserve_delta",
+    "cumulative_share_drift",
+    "cumulative_debt_drift",
+    "oracle_age_and_deviation",
+    "rounding_remainder_sum",
+    "unique_state_transitions",
+    "version_mix",
+    "cross_protocol_path_count",
+    "reproducibility_score"
+  ],
+  "time_windows": [
+    "within_ptb",
+    "few_checkpoints",
+    "medium_term_drift",
+    "upgrade_boundary",
+    "cross_protocol"
+  ],
+  "classes": {
+    "A1": {
+      "channel": "Betrag",
+      "role": "Produzent",
+      "name": "u256/u128 Shift/Overflow (Cetus-Klasse)",
+      "description": "Arithmetischer Überlauf oder Bit-Shift-Fehler in Integer-Berechnungen (z.B. checked_shlw Defekt in Cetus)."
+    },
+    "A2": {
+      "channel": "Betrag",
+      "role": "Produzent",
+      "name": "Div-vor-Mul Präzisionsverlust",
+      "description": "Verfrühter Rundungs- oder Präzisionsverlust durch Division vor Multiplikation."
+    },
+    "A3": {
+      "channel": "Betrag",
+      "role": "Produzent",
+      "name": "Coin<T>-Dezimal-Drift",
+      "description": "Inkonsistente Dezimalstellen-Konvertierung zwischen verschiedenen Coin-Typen oder internen Buchhaltungseinheiten."
+    },
+    "A4": {
+      "channel": "Betrag",
+      "role": "Monetarisierer",
+      "name": "Micro-Drain Mint/Redeem",
+      "description": "Systematische Akkumulation von Rundungsresten oder Minimaldifferenzen durch repetitives Mint/Redeem."
+    },
+    "A5": {
+      "channel": "Betrag",
+      "role": "Produzent",
+      "name": "Zero-Share / First-Depositor Inflation",
+      "description": "Share-Verwässerung oder Manipulierbarkeit des Wechselkurses bei Initial-/Null-Einlagen in Vaults oder Pools."
+    },
+    "B1": {
+      "channel": "Betrag",
+      "role": "Propagierer",
+      "name": "Share/Asset-Drift",
+      "description": "Auseinanderdriften des tatsächlichen Tokenbestands und der ausgegebenen Pool-/Vault-Shares."
+    },
+    "B2": {
+      "channel": "Betrag",
+      "role": "Monetarisierer",
+      "name": "Fee/Rabatt an Solvenz vorbei",
+      "description": "Abschöpfung von Gebühren oder Rabatten entgegen der tatsächlichen Liquidations- oder Solvenzlage."
+    },
+    "B3": {
+      "channel": "Position",
+      "role": "Propagierer",
+      "name": "Zinsindex vs. Collateral",
+      "description": "Fehlerhafte oder verzögerte Fortschreibung von Zinsindizes im Verhältnis zu Sicherheiten."
+    },
+    "B4": {
+      "channel": "Position",
+      "role": "Propagierer",
+      "name": "Doppel-Collateral",
+      "description": "Mehrfache Anrechnung oder Beleihung derselben hinterlegten Sicherheit über mehrere Positionen."
+    },
+    "B5": {
+      "channel": "Position",
+      "role": "Propagierer",
+      "name": "Stale Virtual Reserves in PTB",
+      "description": "Innerhalb einer PTB nicht aktualisierte virtuelle Reserven nach vorangehenden Swaps oder Operationen."
+    },
+    "C1": {
+      "channel": "Berechtigung",
+      "role": "Produzent",
+      "name": "Fehlendes Capability-Check (Missing Cap)",
+      "description": "Admin- oder Steuerfunktionen ohne Prüfung der erforderlichen Berechtigungs-Capability."
+    },
+    "C2": {
+      "channel": "Berechtigung",
+      "role": "Produzent",
+      "name": "Capability-Leak mit store",
+      "description": "Ungewollter Transfer oder Persistierung von Capabilities mit 'store'-Fähigkeit an unautorisierte Akteure."
+    },
+    "C3": {
+      "channel": "Berechtigung",
+      "role": "Produzent",
+      "name": "public(package)-Reachability",
+      "description": "Übermäßige Sichtbarkeit oder Aufrufbarkeit paketinterner Funktionen über ungesicherte Einstiegspunkte."
+    },
+    "C4": {
+      "channel": "Berechtigung",
+      "role": "Propagierer",
+      "name": "Witness-Spoofing",
+      "description": "Täuschung oder Fälschung eines One-Time-Witness (OTW) oder Typ-Witnesses in Multi-Token-Modulen."
+    },
+    "C5": {
+      "channel": "Berechtigung",
+      "role": "Propagierer",
+      "name": "Asymmetrisches Pause / Unbalanced Pause",
+      "description": "Notstopp oder Pause-Mechanismus blockiert Auszahlungen/Liquidationen, erlaubt aber weiterhin risikobehaftete Aktionen."
+    },
+    "D1": {
+      "channel": "Objekt",
+      "role": "Produzent",
+      "name": "Ungebundene Hot-Potato",
+      "description": "Struktur ohne Fähigkeiten (Hot Potato) kann unzulässig umgangen oder ohne vollständige Invariantenauflösung konsumiert werden."
+    },
+    "D2": {
+      "channel": "Objekt",
+      "role": "Propagierer",
+      "name": "Fehlender Version-Check auf Shared Object",
+      "description": "Verwendung veralteter oder inkompatibler Shared Object Instanzen ohne strikte Versionsprüfung."
+    },
+    "D3": {
+      "channel": "Objekt",
+      "role": "Propagierer",
+      "name": "Dynamic-Field-Kollision / Waisen",
+      "description": "Namenskollision oder unvollständige Bereinigung dynamischer Objektfelder bei Mutationen oder Upgrades."
+    },
+    "D4": {
+      "channel": "Objekt",
+      "role": "Propagierer",
+      "name": "Shared-Object-Starvation",
+      "description": "Gezielte Blockade oder Verlangsamung von Shared Objects durch sequenzielle Lock-Auslastung."
+    },
+    "D5": {
+      "channel": "Objekt",
+      "role": "Produzent",
+      "name": "Upgrade-Schema-Bruch",
+      "description": "Layout-Inkompatibilität oder Feld-Verlagerung zwischen Paketversionen (z.B. V1 vs V2 Skew)."
+    },
+    "E1": {
+      "channel": "Zeit",
+      "role": "Produzent",
+      "name": "Oracle-Staleness vs. 0x6 Clock (Lag-Arbitrage)",
+      "description": "Veraltete Orakel-Preisdaten im Vergleich zur aktuellen Sui 0x6 Clock, ausnutzbar für Lag-Arbitrage."
+    },
+    "E2": {
+      "channel": "Zeit",
+      "role": "Propagierer",
+      "name": "Pyth-Konfidenz als Spot",
+      "description": "Fälschliche Verwendung des Pyth-Preises ohne Berücksichtigung des Konfidenzintervalls (Confidence Interval Ignored)."
+    },
+    "E3": {
+      "channel": "Zeit",
+      "role": "Produzent",
+      "name": "Epochengrenze / Epoch Boundary",
+      "description": "Inkonsistente Abrechnung oder Zustandsübergänge bei Epochenwechseln im Sui-Netzwerk."
+    },
+    "E4": {
+      "channel": "Zeit",
+      "role": "Produzent",
+      "name": "TWAP-Priming",
+      "description": "Gezielte Vorbereitung oder Manipulation zeitgewichteter Durchschnittspreise über mehrere Blöcke/Transaktionen."
+    },
+    "E5": {
+      "channel": "Zeit",
+      "role": "Produzent",
+      "name": "Zeit-Monotonie / Div0 bei dt=0",
+      "description": "Fehlende Prüfung auf strikte Zeitmonotonie oder Division durch Null bei identischen Zeitstempeln (dt=0)."
+    },
+    "F1": {
+      "channel": "Betrag",
+      "role": "Monetarisierer",
+      "name": "Zero-Principal Flash-Loan",
+      "description": "Finanzierung des Exploits über Blitzkredite ohne Bereitstellung eigenen Kapitals."
+    },
+    "F2": {
+      "channel": "Position",
+      "role": "Monetarisierer",
+      "name": "Bad-Debt Dust-Bypass",
+      "description": "Aushebelung von Liquidationsgrenzen durch Hinterlassen unvollständig liquidierbarer Kleinstschulden (Dust)."
+    },
+    "F3": {
+      "channel": "Position",
+      "role": "Monetarisierer",
+      "name": "Cross-Protocol DEX -> Vault -> Lending",
+      "description": "Protokollübergreifende Kaskadierung von Preismanipulation über DEX, Vault-Bewertung und Lending-Kollateral."
+    },
+    "F4": {
+      "channel": "Nachricht",
+      "role": "Monetarisierer",
+      "name": "Wrapper/Bridged Fee-on-Transfer / Depeg",
+      "description": "Ausnutzung von Gebührenabzügen beim Token-Transfer oder Kursdifferenzen synthetischer/gebrückter Assets."
+    },
+    "F5": {
+      "channel": "Nachricht",
+      "role": "Monetarisierer",
+      "name": "Bridge-Replay-Digest / Cross-Chain Replay",
+      "description": "Wiederverwendung oder fehlerhafte Entwertung kryptografischer Signaturen oder Cross-Chain-Nachrichten."
+    }
+  }
+}

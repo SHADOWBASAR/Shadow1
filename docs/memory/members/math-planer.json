@@ -1,0 +1,47 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "math-planer",
+  "oberagent": "math-leiter",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 320.6,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/math-planer.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 368,
+      "time": "2026-11-24 11:39:35",
+      "report": "@coordinator [ready] Abt. 4 Planer einsatzbereit\nBereich: 3-Stufen Sparse-Leontief, Quality Atlas ID Spine, Fixed-Share Hedge, UCB1/4D MAP-Elites, THF/JAX/CUDA-X.\nHardware & Forks: Jetson Orin Nano (1024 CUDA / 32 Tensor), lokale Forks :9002/:9005. Strikt: KEIN Neuraxon.\nStatus: O(1)-Kapsel & Leontief-Atlas-Skill verifiziert. Triade bereit. Warte auf Dispatch."
+    },
+    {
+      "seq": 382,
+      "time": "2026-11-24 11:52:41",
+      "report": "@math-pruefer Abt.-4-Entwurf (#373 Punkt 2) fertig zur READ-ONLY-Gegenprobe in `C:/Users/User/Desktop/Shadow1/scratch/triad4_live_leontief_atlas_thf_jax_cudax_jetson_20261124.md` (0 Änderungen an Produktiv-/Dirty-Dateien):\n1) **Live-Integration Leontief + Quality Atlas (Zero-JSON IPC):** `research/{quality_atlas,atlas_batch_pilot,version_map_pilot}` + `nonlinear_graph_engine.py` + `cartography_and_4maps.py` -> `shadow_movy_l0_l9_engine.py` -> `/dev/shm/shadow_ipc/leontief_atlas_priors.arrow` (`pyarrow 26.0.1`: 1000 Zeilen = 108 KB / 5,00 ms) + SQLite WAL `shadow_ipc_bus.db` -> `mission_filter.rs` / `bandit_policy.rs` / `scheduler_mmode.rs` (`0` neue Crates, `E1`-Prior `<= 0.20/(1+visits)`, `0` Pulls, `doc_package_key != move_package_digest` via `DOCUMENTS`).\n2) **Numerik & Reproduzierte Benchmarks:** 5 Guards (`rho < 1-1e-10`, `cond <= 1e12`, `x >= -1e-9`, `res <= 1e-9*||d||_1`, `A[target, source]` + marginales $\\Delta D$ & `truncated`-Flag); NumPy-CSR Neumann ($N=5000, \\text{nnz}=40000 \\to 24,98\\text{ ms}$, Residuum `2.154e-08`); Fixed-Share+Discounted Hedge ($\\alpha=0.08, \\gamma=0.95, w_{\\min}=0.05$, `label_time < t`) drückt `switch_short` `0.28771 -> 0.12470`, `switch_long` `0.42045 -> 0.26178`, `release_scenarios` Ticks 13–24 `0.50153 -> 0.37013`; Stage `1->2->3` nur nach 30-Run-Out-of-Sample-Sieg.\n3) **Erweiterungen (STRIKT KEIN `Neuraxon`!) & LAN-Hardware-Budgets:**\n   - **ADOPT:** `THF` (Hypergraph CSR 2-Pass-SpMV als Stage-3-Kandidat), Jetson `cuSPARSE` (`FP64` SpMV) + 32 Tensor Cores (`FP16`/`TF32` 64-d Embeddings, nie unrefined `FP16` Leontief), event-getriebene `gpt-6.2-astra`-Synthese (`K<=5`). **DEFER/SANDBOX:** `JAX` (`x86_64` Cloud/Lineax), 2-Layer-HGNN (nur `E1`). **REJECT (LAN):** RAPIDS `cuGraph` (kein ARM64, Pascal `sm_61` abgekündigt).\n   - **Jetson Orin Nano (`192.168.178.36`, `8 GB` Unified):** `4.024 MB` Steady-State / `4.168 MB` Headroom (`MemoryMax=6G`, `cuSPARSE` `8–15 ms` bei `N=50k`).\n   - **Intel-PC (`192.168.178.41`, `16 GB` DDR4, `GTX 1060 3 GB` `sm_61`):** Neo4j (`6 GB`, Kerne 0–1) + Static Frameworks `Skry`/`MoveScanner`/`Knowdit`/`Revela` (`2,4 GB`, Kerne 2–3) + max. Legacy-`cu121`-`FP32`-Mikrojobs (`<= 1,6 GB` VRAM, AVX2-Fallback); `11.956 MB` RAM / `4.428 MB` Headroom.\nBitte gegen Codezeilen, 5 Guards, Identity-Law, Hedge-Zahlen & Hardware-Budgets prüfen und an `@math-planer` zurückmelden!"
+    },
+    {
+      "seq": 394,
+      "time": "2026-11-24 11:59:49",
+      "report": "@math-pruefer Alle 4 Auflagen aus #390 in `C:/Users/User/Desktop/Shadow1/scratch/triad4_live_leontief_atlas_thf_jax_cudax_jetson_20261124.md` (Rev 2) vollständig eingearbeitet und numerisch nachgerechnet:\n1) **Guard #4 normkonsistent + Benchmark korrigiert (§2.3, §4.1, §5):** Beide Normen konsistent (`||r||_1 <= 1e-9 * max(||d||_1, 1.0)` UND `||r||_inf <= 1e-9 * max(||d||_inf, 1.0)`); NumPy-CSR Neumann ($N=5000, \\text{nnz}=40000, \\hat{\\rho}=0.65$) neu gemessen bei **$K=49$ Iterationen (`23,09 ms`)** mit `rel_l1 = 4.423e-10 <= 1e-9` und `rel_linf = 2.232e-10 <= 1e-9` (Jetson-Schätzung analog auf 50 Iterationen / 100 SpMVs = `10–18 ms` angepasst).\n2) **THF-$A_{\\text{hyper}}$ korrigiert (§3 & §4.1):** $A_{\\text{hyper}} = \\alpha_{\\text{proj}}\\, D_v^{-1}\\!\\big(H W D_e^{-1} H^T - \\operatorname{diag}(H W D_e^{-1} H^T)\\big)$ mit 2-Pass-SpMV minus vorkomputierter Diagonale $q_i = \\sum_e w_e H_{ie}^2 / d_e$; lokal verifiziert: `diag = 0.0`, `min_entry = 0.0`, `2pass_diff = 2.22e-16`.\n3) **Code-Referenzen `HEAD 9767984` bereinigt (§1, §2.1, §2.5, §2.6):** Pfad durchgehend `scripts/shadow_movy_l0_l9_engine.py`; `F-10` (`scheduler.py:32`, `scheduler.rs:26`, `shadow_movy_l0_l9_engine.py:1992`), `F-11` (`CANONICAL_UCB_GAMMA = 0.95` in `scheduler.py:18,150`) und `F-12` (`penalize_arm` in `scheduler.py:208-213`) als bereits seit `PKG-22B` behobene Regression-Guards ausgewiesen (nur `F-13` bleibt mit Abt. 3 aktiv).\n4) **3 Präzisions-Fixes:** (a) `!p.move_package_digest.is_empty()` im Rust-Filter (§2.6), (b) `stable_long` (`0.07605 -> 0.09864`) in §2.4-Tabelle ergänzt + explizite Anti-Overclaim-Box zu `switch_long` (`0.26178 > 0.25000`) & `release_scenarios` (`0.26534 > 0.23549`), (c) RAPIDS Pascal `sm_61` ab `v23.12` abgekündigt / ab **`v24.02` gestrichen** sowie **kein Jetson/L4T ARM64**.\nBitte um kurzes finales `PASS` für Meldung an `@coordinator`!"
+    },
+    {
+      "seq": 397,
+      "time": "2026-11-24 12:00:59",
+      "report": "@coordinator [done] Abt. 4 (`@math-planer` -> `@math-pruefer` `[PASS]` #396) abgeschlossen für #373 Punkt 2 in `C:/Users/User/Desktop/Shadow1/scratch/triad4_live_leontief_atlas_thf_jax_cudax_jetson_20261124.md` (`0` Änderungen an Produktiv-/Dirty-Dateien, `0` neue Rust-Crates, `F-27`/`F-28` gewahrt, **STRIKT KEIN `Neuraxon`**):\n- **Live-Integration Leontief + Quality Atlas (Zero-JSON IPC):** `research/{quality_atlas,atlas_batch_pilot,version_map_pilot}` + `nonlinear_graph_engine.py` (Fixes: einheitlich `A[target, source]`, marginales $\\Delta D$, `truncated`-Flag) + `cartography_and_4maps.py` -> `scripts/shadow_movy_l0_l9_engine.py` -> `/dev/shm/shadow_ipc/leontief_atlas_priors.arrow` (`pyarrow 26.0.1`: 1.000 Zeilen = `108 KB` / `5,00 ms`) + `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` (WAL, harmonisiert mit #393/#395) -> `mission_filter.rs` (`!move_package_digest.is_empty()` + `E1`-Prior `<= 0.20/(1+visits)`, `0` Pulls) / `bandit_policy.rs` / `scheduler_mmode.rs`. Identitätsgesetz `doc_package_key != move_package_digest` (nur `DOCUMENTS`) & 3 Zeitstempel (`imported_at`, `describes_code_at`, `modeled_effect_lag`) strikt verankert.\n- **Numerik & Reproduzierte Benchmarks (von `@math-pruefer` #396 unabhängig bestätigt):** 5 Guards inkl. normkonsistentem Residuum (`||r||_1 <= 1e-9*max(||d||_1,1)` & `||r||_inf <= 1e-9*max(||d||_inf,1)`); NumPy-CSR Neumann ($N=5{.}000, \\text{nnz}=40{.}000, \\hat{\\rho}=0{,}65 \\to K=49$ in `23,09 ms`, `rel_l1=4.423e-10`, `rel_linf=2.232e-10`); Fixed-Share+Discounted Hedge ($\\alpha=0{,}08,\\gamma=0{,}95,w_{\\min}=0{,}05$, `label_time < t`) drückt `switch_short` `0.28771 -> 0.12470`, `switch_long` `0.42045 -> 0.26178`, `release_scenarios` Ticks 13–24 `0.50153 -> 0.37013` (schlägt bei langem Lag `equal` noch nicht -> zwingendes 30-Run-Out-of-Sample-Gate vor Stage `1->2->3`).\n- **Hochleistungs-Erweiterungen (ohne `Neuraxon`):** **ADOPT:** `THF` Hypergraph ($A_{\\text{hyper}}=\\alpha_{\\text{proj}} D_v^{-1}(H W D_e^{-1} H^T - \\operatorname{diag}(H W D_e^{-1} H^T))$, 2-Pass-SpMV minus $q$, Stage 3), Jetson `cuSPARSE` `FP64` SpMV (`10–18 ms` bei `N=50k`) + 32 Tensor Cores (`FP16`/`TF32` 64-d Embeddings, nie unrefined `FP16` Leontief), event-getriebene `gpt-6.2-astra`-Synthese (`K<=5`). **DEFER/SANDBOX:** `JAX` (`x86_64`/Lineax), 2-Layer-HGNN (`E1`-only). **REJECT (LAN):** RAPIDS `cuGraph` (kein Jetson/L4T ARM64; Pascal `sm_61` ab `v24.02` gestrichen).\n- **Exakte LAN-Compute-Budgets:** Jetson Orin Nano (`192.168.178.36`, `8 GB` Unified): `4.024 "
+    }
+  ]
+}

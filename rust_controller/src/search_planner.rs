@@ -293,7 +293,7 @@ impl SearchPlanner {
     /// - `1,188` Group 1 Findings (`domain_group1_move_findings`)
     /// - `20` Group 2 PropertySpec Templates (`property_spec_templates`)
     /// - `16` Group 3 Calibration Pairs (`domain_group3_calibration_pairs`)
-    /// - `485` Multi-Defect Combinations (`combinatorics_485_multi_defect_catalog`)
+    /// - `489` Multi-Defect Combinations (`CANONICAL_MULTI_DEFECT_COMBOS_489`)
     pub fn compute_4layer_search_plan() -> FourLayerSearchPlanSummary {
         let (l1, l2, l3, total_3tier) = Self::compute_cascade_reduction();
         let adaptive_combos = Self::synthesize_adaptive_defect_combinations(None);
@@ -362,7 +362,7 @@ impl SearchPlanner {
             layer2_causal_chains: l2,
             layer3_cross_protocol: l3,
             focused_3tier_total: total_3tier,
-            layer4_multi_defect_485: 485,
+            layer4_multi_defect_485: CANONICAL_MULTI_DEFECT_COMBOS_489,
             group1_findings_indexed: 1188,
             group2_templates_compiled: 20,
             group3_calibration_pairs_anchored: 16,
@@ -371,7 +371,8 @@ impl SearchPlanner {
     }
 }
 
-pub const CANONICAL_MULTI_DEFECT_COMBOS_489: usize = 489;
+pub const CANONICAL_MULTI_DEFECT_COMBOS_489: usize =
+    shadow_search_planner::MULTI_DEFECT_COMBO_SPACE as usize;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Synthesized4DMission {
@@ -1078,6 +1079,10 @@ mod tests {
         assert_eq!(spec_model.property_id, "PROP_CETUS_SHLW");
         assert_eq!(bundle.property_id, "PROP_CETUS_SHLW");
         assert!(bundle.sui_prover_spec.code_or_payload.contains("spec"));
+
+        let plan = SearchPlanner::compute_4layer_search_plan();
+        assert_eq!(plan.layer4_multi_defect_485, CANONICAL_MULTI_DEFECT_COMBOS_489);
+        assert_eq!(plan.layer4_multi_defect_485, 489);
     }
 }
 

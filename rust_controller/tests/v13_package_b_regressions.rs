@@ -490,13 +490,14 @@ async fn test_v13_b2_cognee_idempotency_penalty_clamp_and_sqlite_bandit_persiste
     // Verify strategy_bandit_history rows exist in SQLite
     let py = resolve_python_bin();
     let db_path = tmp.join("memory/asi_arch_memory.db");
-    let out = std::process::Command::new(&py)
+    let out = tokio::process::Command::new(&py)
         .args([
             "-c",
             "import sqlite3, sys; c=sqlite3.connect(sys.argv[1]); print(c.execute('SELECT COUNT(*) FROM strategy_bandit_history').fetchone()[0])",
             db_path.to_str().unwrap(),
         ])
         .output()
+        .await
         .expect("python sqlite check");
     let hist_count: u64 = String::from_utf8_lossy(&out.stdout).trim().parse().unwrap_or(0);
     assert_eq!(
@@ -572,13 +573,14 @@ async fn test_v13_b3_six_tuple_mission_key_cache_hit_provenance_and_invalidation
     // 3. Verify sophia_episode_provenance is populated before upgrade
     let py = resolve_python_bin();
     let db_path = tmp.join("memory/asi_arch_memory.db");
-    let check_prov = std::process::Command::new(&py)
+    let check_prov = tokio::process::Command::new(&py)
         .args([
             "-c",
             "import json, sqlite3, sys; c=sqlite3.connect(sys.argv[1]); r=c.execute('SELECT package_digest, package_version, object_id, tool_version, assertion_status FROM sophia_episode_provenance').fetchall(); print(json.dumps(r))",
             db_path.to_str().unwrap(),
         ])
         .output()
+        .await
         .expect("check provenance");
     let prov_rows: serde_json::Value =
         serde_json::from_str(String::from_utf8_lossy(&check_prov.stdout).trim()).unwrap();
@@ -614,7 +616,7 @@ async fn test_v13_b3_six_tuple_mission_key_cache_hit_provenance_and_invalidation
         !router.is_sophia_mission_negative_cached(&base_mk),
         "Old negative-cache entry must be marked superseded_by_upgrade / STALE after package upgrade"
     );
-    let check_stale = std::process::Command::new(&py)
+    let check_stale = tokio::process::Command::new(&py)
         .args([
             "-c",
             "import json, sqlite3, sys; c=sqlite3.connect(sys.argv[1]); r=c.execute(\"SELECT e.verdict, e.negative_cache, p.assertion_status, p.superseded_by FROM sophia_episodes e JOIN sophia_episode_provenance p ON e.episode_id = p.episode_id WHERE p.package_digest = ?\", (sys.argv[2],)).fetchone(); print(json.dumps(r))",
@@ -622,6 +624,7 @@ async fn test_v13_b3_six_tuple_mission_key_cache_hit_provenance_and_invalidation
             &base_mk.package_digest,
         ])
         .output()
+        .await
         .expect("check stale provenance");
     let stale_row: serde_json::Value =
         serde_json::from_str(String::from_utf8_lossy(&check_stale.stdout).trim()).unwrap();

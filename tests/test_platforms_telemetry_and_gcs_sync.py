@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextlib import ExitStack
 import importlib.util
 import json
+import os
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -24,6 +25,27 @@ def _load_module(name: str, rel_path: str):
     assert spec is not None and spec.loader is not None
     spec.loader.exec_module(module)
     return module
+
+
+@pytest.mark.parametrize("has_shared_memory", [False, True])
+def test_exporter_uses_controller_ipc_paths(tmp_path: Path, monkeypatch, has_shared_memory: bool) -> None:
+    data_dir = tmp_path / "data"
+    monkeypatch.setenv("SHADOW_DATA_DIR", str(data_dir))
+    monkeypatch.delenv("SHADOW_IPC_DIR", raising=False)
+    monkeypatch.delenv("SHADOW_IPC_ROOT", raising=False)
+    monkeypatch.delenv("SHADOW_SHM_BASE", raising=False)
+    real_isdir = os.path.isdir
+
+    def has_directory(path):
+        norm = str(path).replace("\\", "/")
+        return has_shared_memory if norm == "/dev/shm" else real_isdir(path)
+
+    monkeypatch.setattr(os.path, "isdir", has_directory)
+    exporter = _load_module(f"prom_exp_default_ipc_{has_shared_memory}", "scripts/monitoring/shadow_prometheus_exporter.py")
+    expected_ipc = os.path.abspath("/dev/shm/shadow_ipc") if has_shared_memory else os.path.abspath(str(data_dir / "memory" / "shadow_ipc"))
+    assert exporter.IPC_DIR == expected_ipc
+    # Strictly read-only: importing the exporter must NOT create data_dir/memory/shadow_ipc
+    assert not (data_dir / "memory" / "shadow_ipc").exists()
 
 
 def test_prometheus_exporter_consumer_metrics_fail_closed_fc_fd_and_backlog(tmp_path: Path) -> None:

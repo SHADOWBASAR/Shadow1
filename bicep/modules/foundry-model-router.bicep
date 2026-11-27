@@ -10,6 +10,27 @@ param routerDeploymentName string = 'model-router'
 @description('TPM capacity allocated to the Model Router deployment')
 param routerCapacity int = 500
 
+@allowed([
+  'Disabled'
+  'Enabled'
+])
+// Default remains 'Enabled' with parameterized networkAcls so existing callers without a Private Endpoint (e.g. bicep/main.bicep) do not break; pass 'Disabled' or 'Deny' + explicit ACLs in hardened deployments.
+@description('Public network access setting (Enabled by default for backward compatibility with callers without Private Endpoints; set Disabled or restrict via networkAcls in hardened deployments)')
+param publicNetworkAccess string = 'Enabled'
+
+@allowed([
+  'Deny'
+  'Allow'
+])
+@description('Default network ACL action (Allow by default for callers without Private Endpoints; set Deny with allowedIpRules/allowedVirtualNetworkRules in hardened deployments)')
+param networkAclDefaultAction string = 'Allow'
+
+@description('Optional CIDR IP rules allowed when networkAcls.defaultAction is Deny')
+param allowedIpRules array = []
+
+@description('Optional VNet subnet resource IDs allowed when networkAcls.defaultAction is Deny')
+param allowedVirtualNetworkRules array = []
+
 resource aiAccount 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
   name: accountName
   location: location
@@ -22,9 +43,11 @@ resource aiAccount 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
   }
   properties: {
     customSubDomainName: toLower(accountName)
-    publicNetworkAccess: 'Enabled'
+    publicNetworkAccess: publicNetworkAccess
     networkAcls: {
-      defaultAction: 'Allow'
+      defaultAction: networkAclDefaultAction
+      ipRules: allowedIpRules
+      virtualNetworkRules: allowedVirtualNetworkRules
     }
   }
 }

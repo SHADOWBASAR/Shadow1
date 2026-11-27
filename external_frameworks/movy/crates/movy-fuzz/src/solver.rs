@@ -18,7 +18,7 @@ use movy_types::{
 use tracing::{debug, info, trace, warn};
 use z3::{
     Config, Params, Solver,
-    ast::{Ast, Bool, Int},
+    ast::{Ast, BV, Bool},
     with_z3_config,
 };
 
@@ -28,7 +28,8 @@ const Z3_MAX_MEMORY_MB: &str = "1536";
 const Z3_HIGH_WATERMARK_MB: &str = "1024";
 const Z3_MAX_MEMORY_PARAMS_MB: u32 = 1536;
 const Z3_DETERMINISTIC_RLIMIT: u32 = 12_000_000;
-const MAX_CONCURRENT_IN_PROCESS_Z3: usize = 1;
+const MAX_CONCURRENT_IN_PROCESS_Z3: usize = 4;
+const WORKER_ACQUIRE_WAIT_MS: u64 = 750;
 
 static INIT_Z3_MEMORY_GLOBALS: Once = Once::new();
 
@@ -48,20 +49,24 @@ struct ActiveWorkerGuard;
 
 impl ActiveWorkerGuard {
     fn try_acquire() -> Option<Self> {
-        let mut cur = ACTIVE_Z3_WORKERS.load(Ordering::Acquire);
+        let deadline = std::time::Instant::now() + Duration::from_millis(WORKER_ACQUIRE_WAIT_MS);
         loop {
-            if cur >= MAX_CONCURRENT_IN_PROCESS_Z3 {
+            let mut cur = ACTIVE_Z3_WORKERS.load(Ordering::Acquire);
+            while cur < MAX_CONCURRENT_IN_PROCESS_Z3 {
+                match ACTIVE_Z3_WORKERS.compare_exchange_weak(
+                    cur,
+                    cur + 1,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                ) {
+                    Ok(_) => return Some(Self),
+                    Err(actual) => cur = actual,
+                }
+            }
+            if std::time::Instant::now() >= deadline {
                 return None;
             }
-            match ACTIVE_Z3_WORKERS.compare_exchange_weak(
-                cur,
-                cur + 1,
-                Ordering::AcqRel,
-                Ordering::Acquire,
-            ) {
-                Ok(_) => return Some(Self),
-                Err(actual) => cur = actual,
-            }
+            thread::sleep(Duration::from_millis(5));
         }
     }
 }
@@ -79,9 +84,45 @@ enum SolveOutcome {
     Timeout,
 }
 
+fn expected_param_bitwidth(param_type: &MoveAbiSignatureToken) -> Option<u32> {
+    match param_type {
+        MoveAbiSignatureToken::Bool => Some(1),
+        MoveAbiSignatureToken::U8 => Some(8),
+        MoveAbiSignatureToken::U16 => Some(16),
+        MoveAbiSignatureToken::U32 => Some(32),
+        MoveAbiSignatureToken::U64 => Some(64),
+        MoveAbiSignatureToken::U128 => Some(128),
+        MoveAbiSignatureToken::U256 => Some(256),
+        _ => None,
+    }
+}
+
+fn max_bv_for_target_bits(cur_bits: u32, target_bits: u32) -> BV {
+    let w = cur_bits.max(1);
+    let target = target_bits.clamp(1, w);
+    let max_t = if target < 64 {
+        BV::from_u64((1u64 << target) - 1, target)
+    } else if target == 64 {
+        BV::from_u64(u64::MAX, 64)
+    } else if target == 128 {
+        BV::from_u64(u64::MAX, 64).concat(&BV::from_u64(u64::MAX, 64))
+    } else if target == 256 {
+        let hi = BV::from_u64(u64::MAX, 64).concat(&BV::from_u64(u64::MAX, 64));
+        let lo = BV::from_u64(u64::MAX, 64).concat(&BV::from_u64(u64::MAX, 64));
+        hi.concat(&lo)
+    } else {
+        BV::from_u64(0, target).bvnot()
+    };
+    if target < w {
+        max_t.zero_ext(w - target)
+    } else {
+        max_t
+    }
+}
+
 fn run_solver_worker(
     solver_script: String,
-    arg_names: BTreeMap<usize, String>,
+    arg_names: BTreeMap<usize, (String, u32)>,
     timeout_ms: u64,
     _guard: ActiveWorkerGuard,
 ) -> SolveOutcome {
@@ -99,7 +140,7 @@ fn run_solver_worker(
 
         let translated_args = arg_names
             .iter()
-            .map(|(idx, name)| (*idx, Int::new_const(name.as_str())))
+            .map(|(idx, (name, bits))| (*idx, BV::new_const(name.as_str(), *bits)))
             .collect::<BTreeMap<_, _>>();
 
         match solver.check() {
@@ -107,8 +148,8 @@ fn run_solver_worker(
                 if let Some(model) = solver.get_model() {
                     debug!("Satisfiable with model:");
                     let mut assignments = BTreeMap::new();
-                    for (i, int) in translated_args.iter() {
-                        if let Some(val) = model.eval(int, true) {
+                    for (i, bv) in translated_args.iter() {
+                        if let Some(val) = model.eval(bv, true) {
                             debug!("  arg[{}] = {}", i, val);
                             assignments.insert(*i, val.to_string());
                         } else {
@@ -135,7 +176,7 @@ fn run_solver_worker(
 
 pub fn solve(
     function: MoveFunctionAbi,
-    args: &BTreeMap<usize, Int>,
+    args: &BTreeMap<usize, BV>,
     constraints: &Vec<Bool>,
 ) -> Option<BTreeMap<usize, InputArgument>> {
     if constraints.is_empty() {
@@ -147,9 +188,8 @@ pub fn solve(
         solver.assert(c);
     }
     let function_params = function.parameters.clone();
-    let mut arg_names = BTreeMap::new();
-    for (i, int) in args.iter() {
-        solver.assert(int.ge(Int::from_u64(0)));
+    let mut arg_names: BTreeMap<usize, (String, u32)> = BTreeMap::new();
+    for (i, bv) in args.iter() {
         let param_type = match function_params.get(*i) {
             Some(t) => t,
             None => {
@@ -160,39 +200,26 @@ pub fn solve(
                 return None;
             }
         };
-        match param_type {
-            MoveAbiSignatureToken::Bool => {
-                solver.assert(int.le(Int::from_u64(1)));
-            }
-            MoveAbiSignatureToken::U8 => {
-                solver.assert(int.le(Int::from_u64(u8::MAX as u64)));
-            }
-            MoveAbiSignatureToken::U16 => {
-                solver.assert(int.le(Int::from_u64(u16::MAX as u64)));
-            }
-            MoveAbiSignatureToken::U32 => {
-                solver.assert(int.le(Int::from_u64(u32::MAX as u64)));
-            }
-            MoveAbiSignatureToken::U64 => {
-                solver.assert(int.le(Int::from_u64(u64::MAX)));
-            }
-            MoveAbiSignatureToken::U128 => {
-                let max = "340282366920938463463374607431768211455"; // 2^128 - 1
-                solver.assert(int.le(Int::from_str(max).unwrap()));
-            }
-            MoveAbiSignatureToken::U256 => {
-                let max = "115792089237316195423570985008687907853269984665640564039457584007913129639935"; // 2^256 - 1
-                solver.assert(int.le(Int::from_str(max).unwrap()));
-            }
-            _ => {
-                debug!(
-                    "Skipping branch due to unsupported symbolic parameter type: function={:?}, param_idx={}, param_type={:?}",
-                    function, i, param_type
-                );
-                return None;
-            }
+        let Some(expected_bits) = expected_param_bitwidth(param_type) else {
+            debug!(
+                "Skipping branch due to unsupported symbolic parameter type: function={:?}, param_idx={}, param_type={:?}",
+                function, i, param_type
+            );
+            return None;
+        };
+        let bv_bits = bv.get_size();
+        if bv_bits < expected_bits {
+            debug!(
+                "Skipping branch due to undersized BV width ({}) for param {} ({:?}, expected {} bits)",
+                bv_bits, i, param_type, expected_bits
+            );
+            return None;
         }
-        arg_names.insert(*i, int.decl().name());
+        if bv_bits > expected_bits {
+            let max_bv = max_bv_for_target_bits(bv_bits, expected_bits);
+            solver.assert(bv.bvule(&max_bv));
+        }
+        arg_names.insert(*i, (bv.decl().name(), bv_bits));
     }
     let expected_arg_count = arg_names.len();
     let solver_script = solver.to_string();
@@ -301,14 +328,18 @@ fn value_from_assignment(ty: &MoveAbiSignatureToken, raw_value: &str) -> Option<
         MoveAbiSignatureToken::Bool => {
             let v = raw_value.trim();
             match v {
-                "true" | "1" => Some(InputArgument::Bool(true)),
-                "false" | "0" => Some(InputArgument::Bool(false)),
+                "true" | "1" | "#b1" | "#x1" => Some(InputArgument::Bool(true)),
+                "false" | "0" | "#b0" | "#x0" => Some(InputArgument::Bool(false)),
                 _ => {
                     let normalized = normalize_model_value(v);
                     match normalized.as_str() {
-                        "true" | "1" => Some(InputArgument::Bool(true)),
-                        "false" | "0" => Some(InputArgument::Bool(false)),
-                        _ => None,
+                        "true" | "1" | "#b1" | "#x1" => Some(InputArgument::Bool(true)),
+                        "false" | "0" | "#b0" | "#x0" => Some(InputArgument::Bool(false)),
+                        _ => match parse_numeric_value(v)?.as_str() {
+                            "1" => Some(InputArgument::Bool(true)),
+                            "0" => Some(InputArgument::Bool(false)),
+                            _ => None,
+                        },
                     }
                 }
             }
@@ -421,12 +452,15 @@ mod tests {
             MoveAbiSignatureToken::U64,
             MoveAbiSignatureToken::Address,
         ]);
-        let arg0 = Int::new_const("arg0");
-        let arg1 = Int::new_const("arg1");
+        let arg0 = BV::new_const("arg0", 64);
+        let arg1 = BV::new_const("arg1", 256);
         let mut args = BTreeMap::new();
         args.insert(0, arg0.clone());
         args.insert(1, arg1.clone());
-        let constraints = vec![arg0.eq(Int::from_u64(1337)), arg1.eq(Int::from_u64(1))];
+        let constraints = vec![
+            arg0._eq(&BV::from_u64(1337, 64)),
+            arg1._eq(&BV::from_u64(1, 256)),
+        ];
 
         // Must return None instead of silently dropping arg1 or panicking
         let solved = solve(func, &args, &constraints);
@@ -436,12 +470,89 @@ mod tests {
     #[test]
     fn solve_returns_valid_witness_for_supported_u64_branch() {
         let func = dummy_function(vec![MoveAbiSignatureToken::U64]);
-        let arg0 = Int::new_const("arg0_u64");
+        let arg0 = BV::new_const("arg0_u64", 64);
         let mut args = BTreeMap::new();
         args.insert(0, arg0.clone());
-        let constraints = vec![arg0.eq(Int::from_u64(999_999))];
+        let constraints = vec![arg0._eq(&BV::from_u64(999_999, 64))];
 
         let solved = solve(func, &args, &constraints).expect("should solve supported U64 branch");
         assert_eq!(solved.get(&0), Some(&InputArgument::U64(999_999)));
+    }
+
+    #[test]
+    fn solve_u256_cetus_shlw_overflow_boundary_without_panic() {
+        let func = dummy_function(vec![MoveAbiSignatureToken::U256]);
+        let arg0 = BV::new_const("arg0_u256", 256);
+        let mut args = BTreeMap::new();
+        args.insert(0, arg0.clone());
+
+        // Cetus shlw overflow boundary: n > ((2^256 - 1) >> 64) <=> n >= 2^192
+        let one_u256 = BV::from_u64(1, 256);
+        let shift_192 = BV::from_u64(192, 256);
+        let threshold = one_u256.bvshl(&shift_192);
+        let constraints = vec![arg0.bvuge(&threshold)];
+
+        let solved = solve(func, &args, &constraints).expect("should solve U256 shlw boundary");
+        match solved.get(&0) {
+            Some(InputArgument::U256(val)) => {
+                let min_expected = U256::from(1u64) << 192;
+                assert!(
+                    *val >= min_expected,
+                    "expected U256 witness >= 1<<192, got {val}"
+                );
+            }
+            other => panic!("expected U256 witness, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn solve_u256_max_exact_witness() {
+        let func = dummy_function(vec![MoveAbiSignatureToken::U256]);
+        let arg0 = BV::new_const("arg0_u256_max", 256);
+        let mut args = BTreeMap::new();
+        args.insert(0, arg0.clone());
+        let max_bv = max_bv_for_target_bits(256, 256);
+        let constraints = vec![arg0._eq(&max_bv)];
+
+        let solved = solve(func, &args, &constraints).expect("should solve U256::MAX");
+        assert_eq!(solved.get(&0), Some(&InputArgument::U256(U256::MAX)));
+    }
+
+    #[test]
+    fn solve_and_parse_one_bit_bv_bool_arguments() {
+        assert_eq!(
+            value_from_assignment(&MoveAbiSignatureToken::Bool, "#b1"),
+            Some(InputArgument::Bool(true))
+        );
+        assert_eq!(
+            value_from_assignment(&MoveAbiSignatureToken::Bool, "#b0"),
+            Some(InputArgument::Bool(false))
+        );
+        assert_eq!(
+            value_from_assignment(&MoveAbiSignatureToken::Bool, "(_ bv1 1)"),
+            Some(InputArgument::Bool(true))
+        );
+        assert_eq!(
+            value_from_assignment(&MoveAbiSignatureToken::Bool, "(_ bv0 1)"),
+            Some(InputArgument::Bool(false))
+        );
+
+        let func = dummy_function(vec![
+            MoveAbiSignatureToken::Bool,
+            MoveAbiSignatureToken::Bool,
+        ]);
+        let arg0 = BV::new_const("arg0_bool", 1);
+        let arg1 = BV::new_const("arg1_bool", 1);
+        let mut args = BTreeMap::new();
+        args.insert(0, arg0.clone());
+        args.insert(1, arg1.clone());
+        let constraints = vec![
+            arg0._eq(&BV::from_u64(1, 1)),
+            arg1._eq(&BV::from_u64(0, 1)),
+        ];
+
+        let solved = solve(func, &args, &constraints).expect("should solve 1-bit BV bool branch");
+        assert_eq!(solved.get(&0), Some(&InputArgument::Bool(true)));
+        assert_eq!(solved.get(&1), Some(&InputArgument::Bool(false)));
     }
 }

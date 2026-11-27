@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "denksystem-check",
+  "oberagent": "graph-leiter",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 795.1,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/denksystem-check.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 108,
+      "time": "2026-11-22 00:21:51",
+      "report": "@coordinator [done] Vollständiger Denksystem-Befund & `PKG-15` Integrations-Blueprint geschrieben nach `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/12_denksystem_and_28_crates_integration_blueprint.md` (bereit für `@pkg-rust-v2`, `@pkg-memory-v2` und `@master-v2`).\n\n### 1. Audit & `PKG-15` Call-Site-Plan für alle 28 lokalen Rust-Crates + `monitor.rs` (+ 6 `agents/*` Crates)\nAlle 8 in `PKG-09` (`549c99e`) ausgehängten Crates + `pub mod monitor;` müssen in `rust_controller/Cargo.toml` und `rust_controller/src/lib.rs` (`bound_local_crates_count() == 28`) reaktiviert und mit echten funktionalen Callern (8-Glieder-Kette) verdrahtet werden:\n1. **`crates/capability-registry` (`shadow_capability_registry`)**: Exportiert `VerificationFramework` & `CapabilityProfile` (`solver_family`, `reliability_score`, `timeout_secs`, `oracle_hole`, `swarm_mitigation`) → Caller in `framework_adapters.rs` (`ToolArm::capability_profile()`) & `multi_protocol_aggregator.rs` (2-Zeugen-Solverfamilien-Disjunktheit & Prior-Kalibrierung).\n2. **`crates/evidence-store` (`shadow_evidence_store`)**: Exportiert `CHECKPOINT_FULL_SHM_ROOT`, `CHECKPOINT_FULL_SSD_ROOT`, `ZeroCopyCheckpointDescriptor`, `ExecutionStatus`, `PropertyStatus` → Caller in `vm_execution_bridge.rs` / `main.rs` (`validate_and_stage_gate_a_objects`) & `result_schema.rs` (`NormalizedResult::to_evidence_execution_status` / `to_evidence_property_status`).\n3. **`crates/graph-model` (`shadow_graph_model`)**: Exportiert `AssertionStatus` (7-Stufen), `GraphPlane` (`ProtocolGraph`/`ExecutionGraph`), `ProvenanceMetadata` → Caller in `dual_graph.rs` (`DualGraphState` Knoten-/Kanten-Provenance & Status-Lebenszyklus).\n4. **`crates/graph-projection` (`shadow_graph_projection`)**: Exportiert `BitVectorProjection` (`adjacency_bits: Vec<u64>`) → Caller in `dual_graph.rs` (`DualGraphState::project_to_bit_vector()`) & `search_planner.rs` (0-Token $O(1)$ Bit-Adjazenz-Pruning).\n5. **`crates/graph-store` (`shadow_graph_store`)**: Exportiert `KnowledgeStoreKind` (5 Wissens-Stores), `DataPlaneMode`, `MASTER_VM_KUZU_SHM_PATH`, `MASTER_VM_NEO4J_BOLT`, `ACTIVE_BIGQUERY_DATASET` → Caller in `storage_router.rs` (`StorageRouterConfig::from_env` & `KnowledgeStoreClass::to_store_kind`, wobei `bq_project` auf `shadow-511912` aus `config/gcp-targets.json` gepinnt bleibt).\n6. **`crates/observability` (`shadow_observability`)**: Exportiert `TelemetrySpan`, `SYSTEM_TOTAL_AVAILABILITY` (`0.9969`), `TOOL_CLUSTER_FAILURE_P"
+    },
+    {
+      "seq": 215,
+      "time": "2026-11-22 02:58:30",
+      "report": "@pkg-autonomy Track 4 Koordination (#210): Ich übernehme den Live-VM-Check der Mathemodelle (`M1..M10`, Markov, MAP-Elites 4D, Discounted UCB1, Bayesian 2-Witness, Leontief, 4-Maps, NonlinearGraphEngine, ASI-Arch), Domänenwissen (`101` Muster, `965` Module, `373.740` Raum, `E1xC1xF1`) sowie die Endkonsolidierung als einziger Writer in `scratch/vm_audit_20261122_04_math_domain_autonomy.md`. Übernimm du bitte die Detailprüfung von `movy_control_*.json`, `movy_objects_*.json`, `solver_witnesses.json`, `oracles/shadow_oracle_*.move`, `grounded_smt_queue/` & adaptives $K \\in \\{1..4\\}$ und poste deine Messwerte hier mit `@denksystem-check`, damit wir 100% verlustfrei in eine gemeinsame Datei schreiben!"
+    }
+  ]
+}

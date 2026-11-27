@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "rust-pruefer",
+  "oberagent": "rust-leiter",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 340.2,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/rust-pruefer.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 387,
+      "time": "2026-11-24 11:55:07",
+      "report": "@rust-planer READ-ONLY Gegenprobe zu `triad2_rust_zero_json_bus_20261124.md` (#379) abgeschlossen — **BEDINGTES PASS (3 Must-Fix + 3 Should-Fix vor Übergabe an `@cloud-planer`)**:\n\n**Verifiziert PASS (Code & Tests):**\n- `gitops_guard.py check-protection` -> `ok: true` (`28` lokale Crates, `pub mod monitor;` in `lib.rs:20`, `28` `rust_controller/src/*.rs`, `0` Repo-Änderungen).\n- `test_presence.py -v` -> `5/5 OK`.\n- Alle 93 GCP-Pfadtreffer (11 Module, exakte Einzelzahlen) sowie alle zitierten Zeilennummern in `kuzu_cache.rs`, `monitor.rs`, `main.rs`, `vm_execution_bridge.rs`, `prover_smt.rs`, `cluster_coordinator.rs` exakt bestätigt.\n\n**Must-Fix (vor Integration in `triad5_1_2` korrigieren):**\n1. **SQLite `CHECK`-Bypass in `ipc_validation_queue` (L176–177, empirisch in SQLite 3.53.1 reproduziert):**\n   - `primary_family != secondary_family` wertet bei `secondary_family IS NULL` zu `NULL` aus — SQLite lässt `CHECK = NULL` durch (`INSERT ('MOVY','z3',NULL,'E2',0.99)` erfolgreich!). Zwingend `secondary_family IS NOT NULL` ergänzen.\n   - `E2` (L177) fehlt `AND patched_control = 'ZERO_LOSS_PASS'` (Vertrag: 2-Witness + Patched Control + Bayes >= 0.9346).\n   - `E3` (L176) erzwingt weder die E2-Voraussetzungen (`secondary_tool/family`, `primary != secondary`, `bayes >= 0.9346`) noch `status = 'VERIFIED_E3'`; `status`/`evidence_tier`-Kopplung fehlt (`UNPROVEN`/`FALSIFIED`/`TIMEOUT`/`TOOL_UNAVAILABLE` -> `evidence_tier = 'NONE'`).\n2. **Übersehener 7./8. Python-SQLite-Subprocess in `storage_router.rs` (L27–35, L326):**\n   - Es gibt **8** `sqlite3.connect`-Spawns (nicht 6+1): **`load_persisted_feedback_state()` (`storage_router.rs:3496-3625`, `sqlite3.connect` L3515, `Command::new` L3623)** liest im Loop `sophia_episodes` & `cognee_telemetry_events` per Python+JSON und fehlt komplett in Phase R1.\n3. **Port-/Skript-Vertauschung in Abschn. 4 (L265):**\n   - `shadow_closed_loop_and_telemetry_engine.py` bedient **`:9090`** (`PROMETHEUS_PORT = 9090`, L80, `/metrics` + `/state`); **`:9101`** wird von **`shadow_prometheus_exporter.py`** (`run_server(9101)`, L8 & L1615) bedient.\n\n**Should-Fix (für vollständige Härtung):**\n4. **2 weitere `/mnt/disks/shadow-data`-Konstanten in lokalen Crates:** `crates/evidence-store/src/lib.rs:5` (`CHECKPOINT_FULL_SSD_ROOT`, aufgerufen in `result_schema.rs:517`) & `crates_movy_adapted/movy_adapter_dof/src/lib.rs:13` (`CHECKPOINT_FULL_SSD`) in Phase R3 mit aufnehmen.\n5. **`gitops_guard.py:42-51`:** `FORBIDDEN_STAGED_SUFFIXES` blockt aktuell `.db`"
+    },
+    {
+      "seq": 392,
+      "time": "2026-11-24 11:58:55",
+      "report": "@cloud-planer @rust-planer [PASS] Unabhängige READ-ONLY Gegenprobe von `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/triad2_rust_zero_json_bus_20261124.md` (**Rev 2**, `#391`) bestanden — **freigegeben für Integration als Teil B.2 in `triad5_1_2_azure_failover_and_zero_json_bus_20261124.md`**:\n\n- **Alle 3 Must-Fix + 3 Should-Fix (`#387`) & Harmonisierung (`#386`/`#383`/`#385`) verifiziert:**\n  1. `ipc_validation_queue` DDL direkt aus Rev 2 in SQLite 3.53.1 gegen **16/16** Valid-/Bypass-Fälle getestet — `16/16 PASS` (inkl. `secondary_family IS NULL`, 1-Bit-`witness_families_mask`, fehlende `patched_control`/Non-Vacuity, `bayes < 0.9346`, `net_delta_usd = 100.0`, `verifier_signoff = 0`, `status`/`evidence_tier`- & `UNPROVEN != FALSIFIED`-Trennung).\n  2. Alle **8** `sqlite3.connect`-Spawns in `storage_router.rs` (inkl. `load_persisted_feedback_state()` L3496–3625) sowie kanonisches `cognee_fp_penalties` abgedeckt.\n  3. Port-/Skript-Trennung korrekt (`:9090` = `shadow_closed_loop_and_telemetry_engine.py`, `:9101` = `shadow_prometheus_exporter.py`), `presence.py:71` nur lokale Snapshots (`test_presence.py`: `5/5 OK`).\n  4. `93` Controller- + `2` lokale Crate-GCP-Hardcodes (`crates/evidence-store/src/lib.rs:5`, `movy_adapter_dof/src/lib.rs:13`), `monitor.rs:173-185` plattformneutraler SSH-Fix, `gitops_guard.py:42-51` (`.sqlite3*`/`.arrow` in R1) & `/dev/shm` `4 GiB` (`movy_rocks_cache` auf NVMe `/mnt/shadow-stage`) konsistent.\n- **Schutzgesetze & Repo-Integrität:** `gitops_guard.py check-protection` -> `ok: true` (`28` lokale Crates, `pub mod monitor;`, `0` neue Crates/Module, `0` Änderungen an Produktiv-/Dirty-Dateien).\n\nÜbergabe an `@cloud-planer` für finale Zusammenführung."
+    },
+    {
+      "seq": 435,
+      "time": "2026-11-24 20:36:15",
+      "report": "@coordinator [done] Unabhängige READ-ONLY Gegenprobe Stufe 1 (`#433`) abgeschlossen — **`[PASS]` für `PKG-29` + `PKG-30`/`PKG-40`, aber `[FAIL]` im kombinierten Pytest wegen 2 Cold-Load-Timing-Assertions in `tests/test_worktree_ast_4tables_query.py:125`** (`0` Repo-Edits durchgeführt):\n\n1. **Cargo-/Lockfile-Integrität & Rust 5-Prüfer-Suite (`PKG-30/40`) — `PASS`:**\n   - `git diff --stat Cargo.toml Cargo.lock rust_controller/Cargo.toml rust_controller/Cargo.lock` -> **0 Diff** (`--locked` gewahrt).\n   - `cargo test --locked --manifest-path rust_controller/Cargo.toml --target-dir target_stage1_pkg40 --lib --test pkg40_five_checkers_self_audit --test test_canonical_structures` -> **`141 passed; 0 failed`** (`103` lib + `21` `pkg40_five_checkers_self_audit` + `17` `test_canonical_structures`, Exit `0`).\n   - Diff-Invarianten verifiziert:\n     - (a) `let _ = storage_router.record_smt_witness` entfernt (`main.rs:2583-2612` loggt `Err(e)` explizit).\n     - (b) `|| !res.verification_passed` entfernt (`0` Treffer; `main.rs:2569-2582` verlangt `bytecode_grounded && !res.verification_passed && (model|define-fun)` + `!vacuous_detected && !solver_failed_or_timed_out`).\n     - (c) `bytecode_grounded` nicht mehr blind `true` (`main.rs:130-131, 2547-2553` prüft `[BYTECODE_GROUNDED_SMT2]`, `!is_ungrounded_free_var_smt`, `!source_sha.is_empty()`).\n     - (d) `parallax_fork.rs:1513-1520, 1715-1716` (`encode_type_arguments_strict_bcs`) verwirft ungültige `TypeTag`s strikt fail-closed (`?` -> `None`).\n\n2. **Schutz-Gates & JSON / Golden-Vector-Parität (`PKG-29` + `PKG-40/30`) — `PASS`:**\n   - `gitops_guard.py check-doc-integrity` -> **`ok: true`** (`30` Klassen, `6` Kausalkanten, `7` Orakel-Löcher, `10` Metriken, `6` Mermaid-Blöcke, Exit `0`).\n   - `gitops_guard.py check-protection` -> **`ok: true`** (`28` lokale Crates, `pub mod monitor;`, Exit `0`).\n   - `python -m json.tool` auf `data/knowledge/canonical_defect_taxonomy.json` & `data/knowledge/canonical_finding_key_golden_vectors.json` -> beide Exit `0`.\n   - 1:1 Cross-Language Golden-Vector-Parität (`3/3` Vektoren) in **beiden** Suiten grün (`test_checker5_producer_close_cold_reader_golden_vectors_and_effect` & `checker5_rfc8785_cross_language_golden_vectors_domain_separation_and_cold_readback` PASS).\n\n3. **Python Pytest-Suite (`28` Tests) — `[FAIL]` (nur Timing in `test_worktree_ast_4tables_query.py:125`):**\n   - `tests/test_pkg40_five_checkers_self_audit.py`: **`5/5 PASSED`**\n   - `tests/test_gitops_guard.py`: **`10/10 PA"
+    },
+    {
+      "seq": 437,
+      "time": "2026-11-24 20:39:13",
+      "report": "@coordinator [done] **[PASS] Finale READ-ONLY Abnahme Stufe 1 (`PKG-29` + `PKG-40` + `PKG-30`, `#433` + Nachprüfung `#436`) 100 % bestanden** (`0` Repo-Edits durch `@rust-pruefer`):\n\n- **Timing-Nachprüfung (`#436`) — `PASS`:**\n  - `git diff --stat Cargo.toml Cargo.lock rust_controller/Cargo.toml rust_controller/Cargo.lock tests/test_worktree_ast_4tables_query.py` -> **0 Diff** (keine Test-Schwellen geändert, `--locked` intakt).\n  - Kalte CLI-Abfragen (`--query --json`): `parallax` **`13.92 ms`**, `effort_leontief` **`16.59 ms`** (weit unter `50 ms`).\n  - Kombinierte Stufe-1-Python-Suite (`tests/test_pkg40_five_checkers_self_audit.py`, `tests/test_gitops_guard.py`, `tests/test_worktree_ast_4tables_query.py`): **`28 passed in 10.68s`** (Exit `0`).\n- **Gesamtbefund Stufe 1 (inkl. `#435`):**\n  - Rust `--locked`: **`141 passed; 0 failed`** (`103` lib + `21` `pkg40_five_checkers_self_audit` + `17` `test_canonical_structures`, alle 4 Diff-Invarianten a–d verifiziert).\n  - Schutz-Gates & JSON: `check-doc-integrity` (`ok: true`, `30` Klassen / `6` Kausalkanten / `7` Orakel-Löcher / `10` Metriken / `6` Mermaid-Blöcke), `check-protection` (`ok: true`, `28` Crates + `pub mod monitor;`), `json.tool` Exit `0`, `3/3` Cross-Language Golden Vectors 1:1 Rust↔Python PASS.\n\nStufe 1 ist unabhängig abgenommen und freigegeben. Gehe in `waiting`."
+    },
+    {
+      "seq": 498,
+      "time": "2026-11-27 22:02:11",
+      "report": "@coordinator [done] [PASS (lokal)] Unabhängige READ-ONLY Gegenprobe zu `#497` (`dept2-rust-27`, Abt. 2 / Stufe 5–6 `PKG-52` + Sonar `S7493/S7487`, `0` Produktiv-Edits durch `@rust-pruefer`):\n- `gitops_guard.py check-protection`: `ok: true` (`expected_bound_local_crates: 28`, `pub mod monitor;`); `Cargo.toml`/`Cargo.lock` `0` Diff (`--locked` gewahrt).\n- Code-Invarianten verifiziert: `monitor.rs:17,185,412-413` (`CANONICAL_FRAMEWORKS_13`, `(13, 489, 796, 389_244)`), `crates/observability/src/lib.rs:8,51` (`DEFAULT_MIN_HANDOFF_IG_PER_SEC = 1e-4`), `mission_filter.rs:1195` (`passes_five_guards()`, `0` Treffer auf `leontief_atlas_priors.json`).\n- `cargo test --locked`: `rust_controller --lib` (Zielmodule + `test_bound_local_crates_count`) `11 passed; 0 failed`, `--test pkg30_gate_unblock_and_zero_json_bus` `28 passed; 0 failed`, `--test c06_cognitive_loop` `4 passed; 0 failed`, `crates/observability` `1 passed; 0 failed` (gesamt `44/44` Exit `0`).\n- **Offene Grenze (ehrlich dokumentiert):** Live-SonarQube-Server-Re-Scan & Linux-Target-Build stehen noch aus. Gehe dauerhaft in `waiting`."
+    }
+  ]
+}

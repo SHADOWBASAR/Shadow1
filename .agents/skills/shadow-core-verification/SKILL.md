@@ -4,8 +4,10 @@ description: Canonical workflow for Project SHADOW's Zero-Belobog Sui Move verif
 ---
 
 <!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Baseline & Auftrag (`EXECUTION-FIRST-20261121`):**
-- **Baseline:** [Master §49](../../../docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121) (keine erneuten Gesamt-Audits; nur den nötigen §-Teil lesen; verifizierte Fakten nicht neu prüfen).
+**Baseline, Kompletter Worktree-AST & Auftrag (`2026-11-24`):**
+- **Sofort-Blueprint (zuerst lesen — ~3.400 Tokens):** [`docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md`](../../../docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md) + maschinenlesbarer AST/Caller-Index [`docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`](../../../docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json) (`28` Controller-Module, `36`/`28` Crates, `10` Movy-Crates, `25` Workflow- + `11` Edge-Memory- + `5` Atlas-Module, `38` aktive vs. `141` gesperrte Alt-Skripte — niemals ein 180. Ad-hoc-Skript anlegen!).
+- **Baseline & Gesamter Master (`L1–L4607`, `§1–§49.20`):** [`docs/00-MASTER-INDEX.json`](../../../docs/00-MASTER-INDEX.json) + [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](../../../docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json). Schutzgesetze **`F-27` / `F-28`** strikt einhalten (`bound_local_crates_count()==28` + `pub mod monitor;`, niemals `swarm kill`, keine eigenmächtige Kürzung von Plänen/Leontief/Atlas-Modellen; alle Mehrpfad-/Replay-Prüfungen laufen lokal auf `:9002/:9005`).
+- **Volle Recherche-Werkzeuge aktiv nutzen:** `search_web` (aktuelle Spezifikationen/Forschung), `context7_context7` (exakte Crate-/Python-Docs) und `azureMcpServer` (`shadow-memory-search` Foundry IQ / `shadow-memory-cosmos`).
 - **Einziger Auftragszeiger:** `docs/coordination.json#/current_execution` ([Aktueller Dispatch](../../../docs/00-EDITOR-HANDOFF.md#current-dispatch), [Hub `#task-routing`](../../../docs/00-NAVIGATION-HUB.md#task-routing)).
 <!-- SHADOW-SINGLE-DISPATCH END -->
 

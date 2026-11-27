@@ -53,12 +53,12 @@ impl ExportRepoInfoArgs {
             if !clean_path.is_empty() && clean_path != ":memory:" {
                 let db_path = std::path::Path::new(clean_path);
                 if let Some(parent) = db_path.parent() {
-                    let _ = std::fs::create_dir_all(parent);
+                    let _ = tokio::fs::create_dir_all(parent).await;
                 }
-                if db_path.is_file() {
-                    let _ = std::fs::remove_file(db_path);
-                    let _ = std::fs::remove_file(format!("{}-wal", clean_path));
-                    let _ = std::fs::remove_file(format!("{}-shm", clean_path));
+                if tokio::fs::try_exists(db_path).await.unwrap_or(false) {
+                    let _ = tokio::fs::remove_file(db_path).await;
+                    let _ = tokio::fs::remove_file(format!("{}-wal", clean_path)).await;
+                    let _ = tokio::fs::remove_file(format!("{}-shm", clean_path)).await;
                 }
             }
         }

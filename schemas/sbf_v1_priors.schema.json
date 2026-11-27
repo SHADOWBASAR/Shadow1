@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shadow.internal/schemas/sbf_v1_priors.schema.json",
+  "title": "SHADOW_SBF_V1 Leontief & Supra-DIIM Binary Priors Contract",
+  "description": "Canonical binary wire contract for /dev/shm/shadow_ipc/leontief_atlas_priors.sbf (ERR-BUS-02 fix, Master Plan §28.2 & §29.1).",
+  "type": "object",
+  "required": [
+    "magic",
+    "header_bytes",
+    "record_tail_bytes",
+    "trailer_bytes",
+    "numerical_guards",
+    "record_layout"
+  ],
+  "properties": {
+    "magic": {
+      "const": "SHADOW_SBF_V1\\x00\\x00\\x00"
+    },
+    "header_bytes": {
+      "const": 68,
+      "description": "16B magic + u32 version(1) + u32 flags + u64 checkpoint_seq + 32B snapshot_sha256 + u32 record_count (little-endian)."
+    },
+    "record_tail_bytes": {
+      "const": 41,
+      "description": "u16 key_len + UTF-8 key ('<protocol_slug>' or '<protocol_slug>::<module>::<fn>') + 5 x f64 (primal_effort, adjoint_leverage, spectral_radius_hat, kappa_cond, hedge_cost_c) + u8 guard_flags."
+    },
+    "trailer_bytes": {
+      "const": 40,
+      "description": "8B end sentinel ('SBF_END1') + 32B SHA-256 over [0 .. file_len - 32]."
+    },
+    "atomic_publication_rule": {
+      "const": "Write to leontief_atlas_priors.sbf.tmp.<pid>, fsync, atomic os.replace; reader fails closed (Vec::new()) on SHA/magic/guard violation without JSON fallback."
+    },
+    "numerical_guards": {
+      "type": "object",
+      "required": [
+        "guard_1_spectral_radius_lt",
+        "guard_2_kappa_1_max",
+        "guard_3_min_value_floor",
+        "guard_4_dual_residual_rel_max",
+        "guard_5_orientation"
+      ],
+      "properties": {
+        "guard_1_spectral_radius_lt": { "const": 0.9999999999 },
+        "guard_2_kappa_1_max": { "const": 1000000000000.0 },
+        "guard_3_min_value_floor": { "const": -1e-9 },
+        "guard_4_dual_residual_rel_max": { "const": 1e-9 },
+        "guard_5_orientation": { "const": "A[target, source] && doc_package_key != move_package_digest" }
+      }
+    },
+    "record_layout": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "const": [
+        "target_or_fn_key:utf8",
+        "primal_effort_x:f64",
+        "adjoint_leverage_y:f64",
+        "spectral_radius_hat:f64",
+        "kappa_cond_1norm:f64",
+        "hedge_cost_c:f64",
+        "guard_mask:u8"
+      ]
+    }
+  }
+}

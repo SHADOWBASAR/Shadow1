@@ -494,8 +494,16 @@ fn parse_move_u128_literal(tok: &str) -> Option<u128> {
 }
 
 fn extract_shift_amount(body: &str) -> Option<u32> {
+    let mut first_valid: Option<u32> = None;
     for op in ["<<", ">>"] {
-        if let Some(pos) = body.find(op) {
+        let mut search_from = 0usize;
+        while let Some(rel) = body[search_from..].find(op) {
+            let pos = search_from + rel;
+            let lhs_tail = body[..pos].trim_end();
+            let is_hex_mask_shift = lhs_tail
+                .rsplit(|c: char| !c.is_ascii_hexdigit() && c != 'x' && c != 'X' && c != '_')
+                .next()
+                .is_some_and(|tok| tok.starts_with("0x") || tok.starts_with("0X"));
             let rhs = body[pos + op.len()..].trim_start();
             let tok: String = rhs
                 .chars()
@@ -503,12 +511,19 @@ fn extract_shift_amount(body: &str) -> Option<u32> {
                 .collect();
             if let Some(v) = parse_move_u128_literal(&tok) {
                 if (1..256).contains(&v) {
-                    return Some(v as u32);
+                    let v32 = v as u32;
+                    if first_valid.is_none() {
+                        first_valid = Some(v32);
+                    }
+                    if !is_hex_mask_shift {
+                        return Some(v32);
+                    }
                 }
             }
+            search_from = pos + op.len();
         }
     }
-    None
+    first_valid
 }
 
 fn extract_hex_mask_literal(body: &str) -> Option<String> {
@@ -554,6 +569,27 @@ pub fn synthesize_grounded_smt2_from_source(
     kuzu_hints: &[String],
     magic_numbers: &[String],
 ) -> GroundedSmtPlan {
+    synthesize_grounded_smt2_from_source_with_mutation(
+        pkg_path,
+        target_module,
+        target_function,
+        kuzu_hints,
+        magic_numbers,
+        None,
+    )
+}
+
+/// Variant of `synthesize_grounded_smt2_from_source` wired to `AdaptiveInvariantMutationState`
+/// (`PKG-47/51`): after `>= 2` consecutive zero-crash cycles (`mutation_gen >= 1`), genuinely
+/// mutates and tightens `QF_BV 256` bounds/thresholds across grounded archetypes.
+pub fn synthesize_grounded_smt2_from_source_with_mutation(
+    pkg_path: &Path,
+    target_module: &str,
+    target_function: &str,
+    kuzu_hints: &[String],
+    magic_numbers: &[String],
+    mutation_state: Option<&AdaptiveInvariantMutationState>,
+) -> GroundedSmtPlan {
     let Some((src_path, full_src)) = find_target_move_source(pkg_path, target_module, target_function)
     else {
         return GroundedSmtPlan::NotApplicable {
@@ -596,6 +632,32 @@ pub fn synthesize_grounded_smt2_from_source(
     } else {
         magic_numbers.iter().take(4).cloned().collect::<Vec<_>>().join(", ")
     };
+    let mutation_gen: u32 = mutation_state
+        .map(|m| {
+            if m.zero_crash_cycles >= 2 {
+                m.oracle_mutation_generation.max(m.zero_crash_cycles / 2)
+            } else {
+                m.oracle_mutation_generation
+            }
+        })
+        .unwrap_or(0);
+    let mutation_family_label = mutation_state
+        .map(|m| m.active_family.as_str())
+        .unwrap_or("none");
+    let mutation_zero_cycles = mutation_state.map(|m| m.zero_crash_cycles).unwrap_or(0);
+    let mutation_header = if mutation_gen > 0 {
+        format!(
+            ";; adaptive_mutation_gen={mutation_gen} family={mutation_family_label} zero_crash_cycles={mutation_zero_cycles}\n"
+        )
+    } else {
+        String::new()
+    };
+    let append_mutation_meta = |extracted: &mut Vec<String>| {
+        if mutation_gen > 0 {
+            extracted.push(format!("mutation_gen={mutation_gen}"));
+            extracted.push(format!("mutation_family={mutation_family_label}"));
+        }
+    };
 
     // 1. Concrete 256-bit shift / Q64.64 overflow guard grounded in extracted shift & mask constants
     if body.contains("<<") || fn_lc.contains("shlw") || body_lc.contains("checked_shlw") {
@@ -603,6 +665,17 @@ pub fn synthesize_grounded_smt2_from_source(
         let guard_shift = 256u32.saturating_sub(shift_bits);
         let mask_opt = extract_hex_mask_literal(&body);
         let mut extracted = vec![format!("shift_bits={}", shift_bits)];
+        append_mutation_meta(&mut extracted);
+        let mutation_bv256_bound = if mutation_gen > 0 {
+            let lower_exp = guard_shift.saturating_sub(mutation_gen.min(8) * 8);
+            extracted.push(format!("mutated_pre_val_min_exp={lower_exp}"));
+            format!(
+                "(assert (bvugt pre_val (_ bv0 256)))\n\
+                 (assert (bvuge pre_val (bvshl (_ bv1 256) (_ bv{lower_exp} 256))))\n"
+            )
+        } else {
+            String::new()
+        };
         let (mask_def, overflow_check) = if let Some(ref mask_bv) = mask_opt {
             extracted.push(format!("mask={}", mask_bv));
             // Checks whether the source's mask guard disagrees with exact upper-bit overflow detection
@@ -639,12 +712,14 @@ pub fn synthesize_grounded_smt2_from_source(
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const pre_val (_ BitVec 256))\n\
              (declare-const post_val (_ BitVec 256))\n\
              (assert (= post_val (bvshl pre_val (_ bv{shift_bits} 256))))\n\
              {mask_def}\n\
              {overflow_check}\n\
+             {mutation_bv256_bound}\
              (check-sat)\n\
              (get-model)\n",
             src_path.display()
@@ -663,11 +738,16 @@ pub fn synthesize_grounded_smt2_from_source(
     let has_oracle_ops = (body_lc.contains("timestamp") || body_lc.contains("publish_time") || body_lc.contains("staleness"))
         && (body.contains('-') || body.contains('>') || body.contains('<'));
     if has_oracle_ops {
-        let max_stale = consts
+        let base_max_stale = consts
             .iter()
             .copied()
             .find(|&c| (5..=86_400_000).contains(&c))
             .unwrap_or(60);
+        let max_stale = if mutation_gen > 0 {
+            (base_max_stale >> mutation_gen.min(4)).max(1)
+        } else {
+            base_max_stale
+        };
         let has_conf_div = body_lc.contains("conf") && body.contains('/');
         let has_stale_assert = (body_lc.contains("assert!") || body_lc.contains("abort"))
             && (body_lc.contains("max_age")
@@ -679,14 +759,30 @@ pub fn synthesize_grounded_smt2_from_source(
             .copied()
             .find(|&c| c == 10_000 || c == 1_000_000 || c == 100_000_000)
             .unwrap_or(10_000);
-        let extracted = vec![
+        let mut extracted = vec![
             format!("max_stale={}", max_stale),
             format!("denom={}", denom),
             format!("has_stale_assert={}", has_stale_assert),
         ];
+        append_mutation_meta(&mut extracted);
+        let mutated_conf_bps = if mutation_gen > 0 {
+            (200u64 / (mutation_gen as u64 + 1)).max(10)
+        } else {
+            200
+        };
+        let mutated_bv256_oracle = if mutation_gen > 0 {
+            let cap_256 = (1_000_000_000_000u64 >> mutation_gen.min(8)).max(1);
+            format!(
+                "(declare-const lag_256 (_ BitVec 256))\n\
+                 (assert (= lag_256 ((_ zero_extend 192) post_val)))\n\
+                 (assert (bvule lag_256 (_ bv{cap_256} 256)))\n"
+            )
+        } else {
+            String::new()
+        };
         // Honest transition modeling (NEVER tautologically UNSAT when source lacks assert!):
-        // - If source checks confidence via floor division: check if floor((conf*denom)/price) <= 200
-        //   while exact (conf*denom) > 200*price (precision truncation bypass).
+        // - If source checks confidence via floor division: check if floor((conf*denom)/price) <= conf_bps
+        //   while exact (conf*denom) > conf_bps*price (precision truncation bypass).
         // - Else if source asserts staleness <= max_stale: enforce guard + verify M1 breaker-cap lag
         //   feasibility (clock_ts - publish_ts == max_stale & N <= breaker_cap & N*(sigma - fee) > 0).
         // - Else (missing staleness assert): check directly whether clock_ts - publish_ts > max_stale.
@@ -696,10 +792,15 @@ pub fn synthesize_grounded_smt2_from_source(
                  (declare-const price (_ BitVec 64))\n\
                  (declare-const conf (_ BitVec 64))\n\
                  (assert (bvugt price (_ bv0 64)))\n\
-                 (assert (bvule (bvudiv (bvmul conf (_ bv{denom} 64)) price) (_ bv200 64)))\n\
-                 (assert (bvugt (bvmul conf (_ bv{denom} 64)) (bvmul (_ bv200 64) price)))\n"
+                 (assert (bvule (bvudiv (bvmul conf (_ bv{denom} 64)) price) (_ bv{mutated_conf_bps} 64)))\n\
+                 (assert (bvugt (bvmul conf (_ bv{denom} 64)) (bvmul (_ bv{mutated_conf_bps} 64) price)))\n"
             )
         } else if has_stale_assert {
+            let cap_128 = if mutation_gen > 0 {
+                (1_000_000_000_000u64 >> mutation_gen.min(8)).max(1_000)
+            } else {
+                1_000_000_000_000
+            };
             format!(
                 "(assert (bvule post_val (_ bv{max_stale} 64)))\n\
                  ;; M1 Lag-Window under Breaker-Cap: verify boundary lag (post_val == max_stale)\n\
@@ -708,7 +809,7 @@ pub fn synthesize_grounded_smt2_from_source(
                  (declare-const breaker_cap (_ BitVec 128))\n\
                  (declare-const sigma_bps (_ BitVec 128))\n\
                  (declare-const fee_bps (_ BitVec 128))\n\
-                 (assert (= breaker_cap (_ bv1000000000000 128)))\n\
+                 (assert (= breaker_cap (_ bv{cap_128} 128)))\n\
                  (assert (= fee_bps (_ bv30 128)))\n\
                  (assert (bvugt notional (_ bv0 128)))\n\
                  (assert (bvule notional breaker_cap))\n\
@@ -729,6 +830,7 @@ pub fn synthesize_grounded_smt2_from_source(
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const clock_ts (_ BitVec 64))\n\
              (declare-const publish_ts (_ BitVec 64))\n\
@@ -736,6 +838,7 @@ pub fn synthesize_grounded_smt2_from_source(
              (assert (bvuge clock_ts publish_ts))\n\
              (assert (= post_val (bvsub clock_ts publish_ts)))\n\
              {body_constraints}\
+             {mutated_bv256_oracle}\
              (check-sat)\n\
              (get-model)\n",
             src_path.display(),
@@ -758,16 +861,29 @@ pub fn synthesize_grounded_smt2_from_source(
         && (body.contains('*') || body.contains('/') || body_lc.contains("mul") || body_lc.contains("div"));
     if has_ray_math_ops {
         let rounds_half_up = body_lc.contains("half_ray") || body.contains("/ 2");
-        let extracted = vec![
+        let dt_upper = if mutation_gen > 0 {
+            (86_400u64 >> mutation_gen.min(6)).max(1)
+        } else {
+            86_400
+        };
+        let rate_upper: u128 = if mutation_gen > 0 {
+            (1_000_000_000_000_000_000_000u128 >> (mutation_gen.min(10) * 2)).max(1)
+        } else {
+            1_000_000_000_000_000_000_000u128
+        };
+        let mut extracted = vec![
             "ray_scale=1e27".to_string(),
             format!("rounds_half_up={}", rounds_half_up),
+            format!("dt_upper={}", dt_upper),
         ];
+        append_mutation_meta(&mut extracted);
         let smt2 = format!(
             ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=M8_RAY_INDEX_DRIFT\n\
              ;; source_sha256: {source_sha256}\n\
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const idx_prev (_ BitVec 256))\n\
              (declare-const rate_per_sec (_ BitVec 256))\n\
@@ -777,9 +893,9 @@ pub fn synthesize_grounded_smt2_from_source(
              (assert (bvuge idx_prev #x0000000000000000000000000000000000000000033b2e3c9fd0803ce8000000))\n\
              (assert (bvule idx_prev #x00000000000000000000000000000000000000006765c793fa10079d00000000))\n\
              (assert (bvugt rate_per_sec (_ bv0 256)))\n\
-             (assert (bvule rate_per_sec (_ bv1000000000000000000000 256)))\n\
+             (assert (bvule rate_per_sec (_ bv{rate_upper} 256)))\n\
              (assert (bvugt dt_sec (_ bv0 256)))\n\
-             (assert (bvule dt_sec (_ bv86400 256)))\n\
+             (assert (bvule dt_sec (_ bv{dt_upper} 256)))\n\
              ;; Integer truncation in (idx_prev * rate_per_sec * dt_sec) / (RAY * 31536000)\n\
              (assert (= post_val (bvudiv (bvmul (bvmul idx_prev rate_per_sec) dt_sec) (bvmul #x0000000000000000000000000000000000000000033b2e3c9fd0803ce8000000 (_ bv31536000 256)))))\n\
              ;; Violation: non-zero interest accrual truncates to 0 index increment\n\
@@ -804,14 +920,27 @@ pub fn synthesize_grounded_smt2_from_source(
         && (body_lc.contains("redeem") || body_lc.contains("withdraw"))
         && body.contains('-');
     if has_reserve_deadlock_ops {
-        let rev_floor = consts.first().copied().unwrap_or(1);
-        let extracted = vec![format!("rev_floor={}", rev_floor)];
+        let base_rev_floor = consts.first().copied().unwrap_or(1);
+        let rev_floor = if mutation_gen > 0 {
+            base_rev_floor.saturating_mul(mutation_gen as u64 + 1)
+        } else {
+            base_rev_floor
+        };
+        let mut extracted = vec![format!("rev_floor={}", rev_floor)];
+        append_mutation_meta(&mut extracted);
+        let cash_cap_clause = if mutation_gen > 0 {
+            let cash_cap = (1_000_000_000_000u64 >> mutation_gen.min(8)).max(rev_floor);
+            format!("(assert (bvule cash (_ bv{cash_cap} 256)))\n")
+        } else {
+            String::new()
+        };
         let smt2 = format!(
             ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=P2_RESERVE_INVARIANT_DEADLOCK\n\
              ;; source_sha256: {source_sha256}\n\
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const cash (_ BitVec 256))\n\
              (declare-const redeem (_ BitVec 256))\n\
@@ -819,6 +948,7 @@ pub fn synthesize_grounded_smt2_from_source(
              (declare-const post_val (_ BitVec 256))\n\
              (assert (bvuge revenue (_ bv{rev_floor} 256)))\n\
              (assert (bvuge cash redeem))\n\
+             {cash_cap_clause}\
              (assert (= post_val (bvsub cash redeem)))\n\
              ;; P2 Deadlock: withdrawal leaves cash < accrued revenue\n\
              (assert (bvult post_val revenue))\n\
@@ -841,11 +971,23 @@ pub fn synthesize_grounded_smt2_from_source(
         && (body_lc.contains("repay") || body_lc.contains("borrow") || body_lc.contains("pool"));
     if has_hot_potato_ops && !body_lc.contains("mul_div") {
         let checks_pool_id = body_lc.contains("pool_id") && (body.contains("==") || body_lc.contains("assert!"));
-        let fee_min = consts.first().copied().unwrap_or(1);
-        let extracted = vec![
+        let base_fee_min = consts.first().copied().unwrap_or(1);
+        let fee_min = if mutation_gen > 0 {
+            base_fee_min.saturating_mul(mutation_gen as u64 + 1)
+        } else {
+            base_fee_min
+        };
+        let mut extracted = vec![
             format!("checks_pool_id={}", checks_pool_id),
             format!("fee_min={}", fee_min),
         ];
+        append_mutation_meta(&mut extracted);
+        let borrow_cap_clause = if mutation_gen > 0 {
+            let borrow_cap = (1_000_000_000_000u64 >> mutation_gen.min(8)).max(1);
+            format!("(assert (bvule borrowed (_ bv{borrow_cap} 256)))\n")
+        } else {
+            String::new()
+        };
         let pool_guard = if checks_pool_id {
             "(assert (= borrow_pool_id repay_pool_id))\n"
         } else {
@@ -857,6 +999,7 @@ pub fn synthesize_grounded_smt2_from_source(
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const borrow_pool_id (_ BitVec 256))\n\
              (declare-const repay_pool_id (_ BitVec 256))\n\
@@ -864,6 +1007,7 @@ pub fn synthesize_grounded_smt2_from_source(
              (declare-const repaid (_ BitVec 256))\n\
              (declare-const post_val (_ BitVec 256))\n\
              (assert (bvugt borrowed (_ bv0 256)))\n\
+             {borrow_cap_clause}\
              (assert (bvuge repaid (bvadd borrowed (_ bv{fee_min} 256))))\n\
              (assert (= post_val (bvsub repaid borrowed)))\n\
              {pool_guard}\
@@ -887,26 +1031,38 @@ pub fn synthesize_grounded_smt2_from_source(
         && (body_lc.contains("collateral") || body_lc.contains("debt"))
         && (body.contains('*') || body.contains('/') || body.contains('-'));
     if has_dust_liq_ops {
-        let bonus_bps = consts
+        let base_bonus_bps = consts
             .iter()
             .copied()
             .find(|&c| (50..=2_000).contains(&c))
             .unwrap_or(500);
-        let dust_floor = consts
+        let base_dust_floor = consts
             .iter()
             .copied()
             .find(|&c| (1..=1_000_000).contains(&c))
             .unwrap_or(100_000);
-        let extracted = vec![
+        let bonus_bps = if mutation_gen > 0 {
+            base_bonus_bps.saturating_add((mutation_gen as u64) * 50)
+        } else {
+            base_bonus_bps
+        };
+        let dust_floor = if mutation_gen > 0 {
+            (base_dust_floor / (mutation_gen as u64 + 1)).max(1)
+        } else {
+            base_dust_floor
+        };
+        let mut extracted = vec![
             format!("bonus_bps={}", bonus_bps),
             format!("dust_floor={}", dust_floor),
         ];
+        append_mutation_meta(&mut extracted);
         let smt2 = format!(
             ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=P6_TOXIC_DUST_LIQUIDATION_SKEW\n\
              ;; source_sha256: {source_sha256}\n\
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const debt (_ BitVec 256))\n\
              (declare-const collateral (_ BitVec 256))\n\
@@ -945,10 +1101,22 @@ pub fn synthesize_grounded_smt2_from_source(
             .find(|&c| (1..=1_000).contains(&c))
             .unwrap_or(30);
         let rounds_up = body_lc.contains("ceil") || body_lc.contains("round_up") || body_lc.contains("- 1");
-        let extracted = vec![
+        let min_bal = if mutation_gen > 0 {
+            (1_000u64 / (mutation_gen as u64 + 1)).max(100)
+        } else {
+            1_000
+        };
+        let max_bal = if mutation_gen > 0 {
+            (1_000_000_000_000_000_000u64 >> mutation_gen.min(12)).max(min_bal)
+        } else {
+            1_000_000_000_000_000_000u64
+        };
+        let mut extracted = vec![
             format!("fee_bps={}", fee_bps),
             format!("rounds_up={}", rounds_up),
+            format!("min_bal={}", min_bal),
         ];
+        append_mutation_meta(&mut extracted);
         let fee1_expr = if rounds_up {
             format!("(bvudiv (bvadd (bvmul bal_in (_ bv{fee_bps} 256)) (_ bv9999 256)) (_ bv10000 256))")
         } else {
@@ -965,6 +1133,7 @@ pub fn synthesize_grounded_smt2_from_source(
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const bal_in (_ BitVec 256))\n\
              (declare-const fee1 (_ BitVec 256))\n\
@@ -972,14 +1141,14 @@ pub fn synthesize_grounded_smt2_from_source(
              (declare-const fee2 (_ BitVec 256))\n\
              (declare-const bal_out (_ BitVec 256))\n\
              (declare-const post_val (_ BitVec 256))\n\
-             (assert (bvuge bal_in (_ bv1000 256)))\n\
-             (assert (bvule bal_in (_ bv1000000000000000000 256)))\n\
+             (assert (bvuge bal_in (_ bv{min_bal} 256)))\n\
+             (assert (bvule bal_in (_ bv{max_bal} 256)))\n\
              (assert (= fee1 {fee1_expr}))\n\
              (assert (= hop1_out (bvsub bal_in fee1)))\n\
              (assert (= fee2 {fee2_expr}))\n\
              (assert (= bal_out (bvsub hop1_out fee2)))\n\
              (assert (= post_val (bvadd fee1 fee2)))\n\
-             ;; P8 Conservation / Zero-Fee Round-Trip Breach: 2-hop swap on >= 1000 collects 0 total fee OR leaks value\n\
+             ;; P8 Conservation / Zero-Fee Round-Trip Breach: 2-hop swap on >= {min_bal} collects 0 total fee OR leaks value\n\
              (assert (or (bvugt bal_out bal_in) (= post_val (_ bv0 256))))\n\
              (check-sat)\n\
              (get-model)\n",
@@ -1010,22 +1179,34 @@ pub fn synthesize_grounded_smt2_from_source(
             || body_lc.contains("dead_shares");
         let delta_s: u64 = if has_virtual_offset { 1_000 } else { 0 };
         let delta_a: u64 = if has_virtual_offset { 1 } else { 0 };
-        let min_deposit = consts
+        let base_min_deposit = consts
             .iter()
             .copied()
             .find(|&c| (100..=1_000_000).contains(&c))
             .unwrap_or(1_000);
-        let extracted = vec![
+        let min_deposit = if mutation_gen > 0 {
+            (base_min_deposit / (mutation_gen as u64 + 1)).max(10)
+        } else {
+            base_min_deposit
+        };
+        let min_assets = if mutation_gen > 0 {
+            1u64.saturating_add((mutation_gen as u64) * 100)
+        } else {
+            1
+        };
+        let mut extracted = vec![
             format!("min_deposit={}", min_deposit),
             format!("virtual_delta_s={}", delta_s),
             format!("virtual_delta_a={}", delta_a),
         ];
+        append_mutation_meta(&mut extracted);
         let smt2 = format!(
             ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=M3_SHARE_INFLATION_FIRST_DEPOSITOR\n\
              ;; source_sha256: {source_sha256}\n\
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const deposit_a (_ BitVec 256))\n\
              (declare-const total_shares_s (_ BitVec 256))\n\
@@ -1036,7 +1217,7 @@ pub fn synthesize_grounded_smt2_from_source(
              (assert (bvule deposit_a (_ bv1000000000000 256)))\n\
              (assert (bvuge total_shares_s (_ bv1 256)))\n\
              (assert (bvule total_shares_s (_ bv1000000000 256)))\n\
-             (assert (bvuge total_assets_a (_ bv1 256)))\n\
+             (assert (bvuge total_assets_a (_ bv{min_assets} 256)))\n\
              (assert (bvule total_assets_a (_ bv1000000000000 256)))\n\
              (assert (bvule direct_donation_d (_ bv1000000000000000000 256)))\n\
              ;; Canonical M3 equation: s = floor(a * (S + delta_S) / (A + D + delta_A))\n\
@@ -1074,10 +1255,19 @@ pub fn synthesize_grounded_smt2_from_source(
             || sig_lc.contains("owner")
             || body_lc.contains("tx_context::sender")
             || body_lc.contains("ctx.sender()");
-        let extracted = vec![
+        let mut extracted = vec![
             "visibility=public(package)_entry".to_string(),
             format!("has_cap_guard={}", has_cap_guard),
         ];
+        append_mutation_meta(&mut extracted);
+        let mutated_caller_floor = if mutation_gen > 0 {
+            format!(
+                "(assert (bvuge caller_pkg_id (_ bv{} 256)))\n",
+                1u64.saturating_add(mutation_gen as u64)
+            )
+        } else {
+            String::new()
+        };
         let cap_constraint = if has_cap_guard {
             "(assert (= caller_authorized (_ bv1 8)))\n"
         } else {
@@ -1090,6 +1280,7 @@ pub fn synthesize_grounded_smt2_from_source(
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const caller_pkg_id (_ BitVec 256))\n\
              (declare-const target_pkg_id (_ BitVec 256))\n\
@@ -1097,6 +1288,7 @@ pub fn synthesize_grounded_smt2_from_source(
              (declare-const caller_authorized (_ BitVec 8))\n\
              (declare-const post_val (_ BitVec 8))\n\
              (assert (= entry_exposed (_ bv1 8)))\n\
+             {mutated_caller_floor}\
              (assert (not (= caller_pkg_id target_pkg_id)))\n\
              {cap_constraint}\
              (assert (= post_val (ite (and (= entry_exposed (_ bv1 8)) (= caller_authorized (_ bv0 8))) (_ bv1 8) (_ bv0 8))))\n\
@@ -1133,22 +1325,25 @@ pub fn synthesize_grounded_smt2_from_source(
         || body_lc.contains("assert_coin_type");
     if (has_pyth_info && !checks_feed_id) || (has_generic_pool_mut && !checks_type_name && !has_mul_div) {
         let mode = if has_pyth_info { "pyth_feed_id_unchecked" } else { "generic_type_pool_unchecked" };
-        let extracted = vec![
+        let mut extracted = vec![
             format!("binding_mode={}", mode),
             format!("checks_feed_id={}", checks_feed_id),
             format!("checks_type_name={}", checks_type_name),
         ];
+        append_mutation_meta(&mut extracted);
+        let expected_floor = 1u64.saturating_add(mutation_gen as u64);
         let smt2 = format!(
             ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=P10_FEED_OR_GENERIC_TYPE_BINDING\n\
              ;; source_sha256: {source_sha256}\n\
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const supplied_id (_ BitVec 256))\n\
              (declare-const expected_id (_ BitVec 256))\n\
              (declare-const post_val (_ BitVec 256))\n\
-             (assert (bvugt expected_id (_ bv0 256)))\n\
+             (assert (bvuge expected_id (_ bv{expected_floor} 256)))\n\
              (assert (= post_val (bvxor supplied_id expected_id)))\n\
              ;; Violation: caller-supplied PriceInfoObject feed_id or generic <T> asset diverges from pool binding\n\
              (assert (not (= post_val (_ bv0 256))))\n\
@@ -1185,7 +1380,7 @@ pub fn synthesize_grounded_smt2_from_source(
             || body_lc.contains("min_amount")
             || body_lc.contains("min_lot")
             || body_lc.contains("dust");
-        let min_lot = if has_min_guard {
+        let base_min_lot = if has_min_guard {
             consts
                 .iter()
                 .copied()
@@ -1194,12 +1389,23 @@ pub fn synthesize_grounded_smt2_from_source(
         } else {
             1_000
         };
-        let extracted = vec![
+        let min_lot = if mutation_gen > 0 {
+            (base_min_lot / (mutation_gen as u64 + 1)).max(1)
+        } else {
+            base_min_lot
+        };
+        let max_amount_in = if mutation_gen > 0 {
+            (1_000_000_000_000_000_000u64 >> mutation_gen.min(12)).max(min_lot)
+        } else {
+            1_000_000_000_000_000_000u64
+        };
+        let mut extracted = vec![
             format!("denom={}", denom),
             format!("rate={}", fee_or_rate),
             format!("rounds_up={}", rounds_up),
             format!("min_lot={}", min_lot),
         ];
+        append_mutation_meta(&mut extracted);
         let fee_expr = if rounds_up {
             format!(
                 "(bvudiv (bvadd (bvmul amount_in (_ bv{fee_or_rate} 256)) (_ bv{} 256)) (_ bv{denom} 256))",
@@ -1216,12 +1422,13 @@ pub fn synthesize_grounded_smt2_from_source(
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const amount_in (_ BitVec 256))\n\
              (declare-const fee_charged (_ BitVec 256))\n\
              (declare-const post_val (_ BitVec 256))\n\
              (assert (bvuge amount_in (_ bv{min_lot} 256)))\n\
-             (assert (bvule amount_in (_ bv1000000000000000000 256)))\n\
+             (assert (bvule amount_in (_ bv{max_amount_in} 256)))\n\
              (assert (= fee_charged {fee_expr}))\n\
              (assert (= post_val (bvsub amount_in fee_charged)))\n\
              ;; Non-dust M2 violation: fee truncates to 0 even for amount_in >= min_lot ({min_lot})\n\
@@ -1254,22 +1461,34 @@ pub fn synthesize_grounded_smt2_from_source(
             || body_lc.contains("dead_shares");
         let delta_s: u64 = if has_virtual_offset { 1_000 } else { 0 };
         let delta_a: u64 = if has_virtual_offset { 1 } else { 0 };
-        let min_deposit = consts
+        let base_min_deposit = consts
             .iter()
             .copied()
             .find(|&c| (100..=1_000_000).contains(&c))
             .unwrap_or(1_000);
-        let extracted = vec![
+        let min_deposit = if mutation_gen > 0 {
+            (base_min_deposit / (mutation_gen as u64 + 1)).max(10)
+        } else {
+            base_min_deposit
+        };
+        let min_assets = if mutation_gen > 0 {
+            1u64.saturating_add((mutation_gen as u64) * 100)
+        } else {
+            1
+        };
+        let mut extracted = vec![
             format!("min_deposit={}", min_deposit),
             format!("virtual_delta_s={}", delta_s),
             format!("virtual_delta_a={}", delta_a),
         ];
+        append_mutation_meta(&mut extracted);
         let smt2 = format!(
             ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=M3_SHARE_INFLATION_FIRST_DEPOSITOR\n\
              ;; source_sha256: {source_sha256}\n\
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const deposit_a (_ BitVec 256))\n\
              (declare-const total_shares_s (_ BitVec 256))\n\
@@ -1280,7 +1499,7 @@ pub fn synthesize_grounded_smt2_from_source(
              (assert (bvule deposit_a (_ bv1000000000000 256)))\n\
              (assert (bvuge total_shares_s (_ bv1 256)))\n\
              (assert (bvule total_shares_s (_ bv1000000000 256)))\n\
-             (assert (bvuge total_assets_a (_ bv1 256)))\n\
+             (assert (bvuge total_assets_a (_ bv{min_assets} 256)))\n\
              (assert (bvule total_assets_a (_ bv1000000000000 256)))\n\
              (assert (bvule direct_donation_d (_ bv1000000000000000000 256)))\n\
              ;; Canonical M3 equation: s = floor(a * (S + delta_S) / (A + D + delta_A))\n\
@@ -1306,15 +1525,28 @@ pub fn synthesize_grounded_smt2_from_source(
         && (body_lc.contains("&mut") || body_lc.contains("pool") || body_lc.contains("market") || body_lc.contains("vault"));
     if has_version_skew_ops {
         let has_version_assert = body_lc.contains("assert_version") || body_lc.contains("check_version");
-        let pkg_ver = consts.first().copied().unwrap_or(2).max(2);
-        let extracted = vec![
+        let base_pkg_ver = consts.first().copied().unwrap_or(2).max(2);
+        let pkg_ver = if mutation_gen > 0 {
+            base_pkg_ver.saturating_add(mutation_gen as u64)
+        } else {
+            base_pkg_ver
+        };
+        let mut extracted = vec![
             format!("has_version_assert={}", has_version_assert),
             format!("pkg_ver={}", pkg_ver),
         ];
+        append_mutation_meta(&mut extracted);
         let ver_guard = if has_version_assert {
             "(assert (= obj_ver pkg_ver))\n"
         } else {
             ";; Missing assert_version / check_version guard in source body\n"
+        };
+        let bv256_ver_clause = if mutation_gen > 0 {
+            "(declare-const version_skew_256 (_ BitVec 256))\n\
+             (assert (= version_skew_256 ((_ zero_extend 192) post_val)))\n\
+             (assert (bvugt version_skew_256 (_ bv0 256)))\n"
+        } else {
+            ""
         };
         let smt2 = format!(
             ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=P4_VERSION_SKEW_MISSING_GUARD\n\
@@ -1322,6 +1554,7 @@ pub fn synthesize_grounded_smt2_from_source(
              ;; source_path: {}\n\
              ;; kuzu_hints: {hint_note}\n\
              ;; magic_numbers: {magic_note}\n\
+             {mutation_header}\
              (set-logic QF_BV)\n\
              (declare-const obj_ver (_ BitVec 64))\n\
              (declare-const pkg_ver (_ BitVec 64))\n\
@@ -1331,6 +1564,7 @@ pub fn synthesize_grounded_smt2_from_source(
              (assert (= post_val (ite (bvuge pkg_ver obj_ver) (bvsub pkg_ver obj_ver) (bvsub obj_ver pkg_ver))))\n\
              {ver_guard}\
              (assert (not (= obj_ver pkg_ver)))\n\
+             {bv256_ver_clause}\
              (check-sat)\n\
              (get-model)\n",
             src_path.display()
@@ -2716,6 +2950,28 @@ pub fn synthesize_movy_extra_source_oracle(
     observation: &str,
     matched_pattern_ids: &[String],
 ) -> Option<String> {
+    synthesize_movy_extra_source_oracle_with_mutation(
+        target_protocol,
+        target_module,
+        target_function,
+        pkg_path,
+        archetype_id,
+        observation,
+        matched_pattern_ids,
+        None,
+    )
+}
+
+pub fn synthesize_movy_extra_source_oracle_with_mutation(
+    target_protocol: &str,
+    target_module: &str,
+    target_function: &str,
+    pkg_path: &Path,
+    archetype_id: &str,
+    observation: &str,
+    matched_pattern_ids: &[String],
+    mutation_state: Option<&AdaptiveInvariantMutationState>,
+) -> Option<String> {
     let parsed_sig = find_target_move_source(pkg_path, target_module, target_function)
         .and_then(|(p, src)| {
             let mut h = Sha256::new();
@@ -2755,15 +3011,39 @@ pub fn synthesize_movy_extra_source_oracle(
         matched_pattern_ids.join(", ")
     };
     let safe_obs = observation.replace('\n', " ").replace('"', "'");
+    let mutation_gen = mutation_state
+        .map(|m| {
+            if m.zero_crash_cycles >= 2 {
+                m.oracle_mutation_generation.max(m.zero_crash_cycles / 2)
+            } else {
+                m.oracle_mutation_generation
+            }
+        })
+        .unwrap_or(0);
+    let mutation_comment = match mutation_state {
+        Some(m) if mutation_gen > 0 => format!(
+            "// adaptive_mutation_gen={mutation_gen} family={} predicates=[{}]\n",
+            m.active_family.as_str(),
+            m.mutated_predicates.join(", ")
+        ),
+        _ => String::new(),
+    };
+    let mutation_const = if mutation_gen > 0 {
+        format!("const SHADOW_MUTATION_GEN: u64 = {mutation_gen};\n")
+    } else {
+        String::new()
+    };
 
     Some(format!(
         "// [SHADOW_MOVY_ORACLE] target={target_protocol}::{target_module}::{target_function}\n\
          // archetype={archetype_id} patterns=[{patterns_str}]\n\
+         {mutation_comment}\
          // source={src_note}\n\
          // signature={sig_comment}\n\
          module 0xdeadbeef::shadow_oracle_{mod_ident};\n\n\
          use 0xdeadbeef::oracle;\n\n\
-         const SHADOW_ERR_INVARIANT_BREACH: u64 = 9001;\n\n\
+         const SHADOW_ERR_INVARIANT_BREACH: u64 = 9001;\n\
+         {mutation_const}\n\
          public fun movy_pre_{fn_ident}(pre_metric: u64): u64 {{\n\
              pre_metric\n\
          }}\n\n\
@@ -2812,6 +3092,9 @@ pub struct SynthesizedVerificationPlan {
     pub kuzu_mapped_templates: Vec<String>,
     #[serde(default)]
     pub recommended_bandit_arm: Option<String>,
+    /// Read-only E1 catalog match strength; never a measured reward or evidence score.
+    #[serde(default)]
+    pub score_bonus: f64,
     #[serde(default)]
     pub custom_movy_oracle_move: Option<String>,
 }
@@ -3039,12 +3322,23 @@ impl MarkovInvariantSynthesizer {
             }
         }
 
-        let smt_plan = synthesize_grounded_smt2_from_source(
+        let pkg_leaf = pkg_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+        let mutation_state = self
+            .current_mutation_state(&seed.target_protocol)
+            .or_else(|| self.current_mutation_state(pkg_leaf))
+            .or_else(|| self.current_mutation_state(&seed.target_module))
+            .cloned();
+
+        let smt_plan = synthesize_grounded_smt2_from_source_with_mutation(
             pkg_path,
             &seed.target_module,
             &seed.target_function,
             kuzu_hints,
             magic_numbers,
+            mutation_state.as_ref(),
         );
 
         let effective_archetype_id = match &smt_plan {
@@ -3059,7 +3353,7 @@ impl MarkovInvariantSynthesizer {
             .clone()
             .unwrap_or_else(|| best_archetype.observation_template.to_string());
 
-        let custom_movy_oracle_move = synthesize_movy_extra_source_oracle(
+        let custom_movy_oracle_move = synthesize_movy_extra_source_oracle_with_mutation(
             &seed.target_protocol,
             &seed.target_module,
             &seed.target_function,
@@ -3067,6 +3361,7 @@ impl MarkovInvariantSynthesizer {
             &effective_archetype_id,
             &effective_observation,
             &domain_match.matched_pattern_ids,
+            mutation_state.as_ref(),
         );
 
         let dedup_key = format!("{}::{}", target_qualified, effective_archetype_id);
@@ -3093,7 +3388,118 @@ impl MarkovInvariantSynthesizer {
             matched_group1_count: domain_match.matched_group1_count,
             kuzu_mapped_templates: domain_match.kuzu_mapped_templates,
             recommended_bandit_arm: domain_match.recommended_bandit_arm,
+            score_bonus: domain_match.score_bonus,
             custom_movy_oracle_move,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adaptive_zero_crash_mutation_tightens_qf_bv_256_bounds_in_smt2_and_oracle() {
+        let tmp = std::env::temp_dir().join(format!(
+            "shadow_pkg47_adaptive_smt_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("sources")).expect("create sources");
+        std::fs::write(
+            tmp.join("Move.toml"),
+            "[package]\nname = \"demo_swap\"\nedition = \"2024.beta\"\n",
+        )
+        .expect("write Move.toml");
+        std::fs::write(
+            tmp.join("sources").join("pool.move"),
+            "module demo_swap::pool {\n\
+                 public fun swap_fee(amount_in: u64): u64 {\n\
+                     (amount_in * 30) / 10000\n\
+                 }\n\
+                 public fun checked_shlw(n: u256): u256 {\n\
+                     let mask = 0xffffffffffffffff << 192;\n\
+                     if (n > mask) { abort 1 };\n\
+                     n << 64\n\
+                 }\n\
+             }\n",
+        )
+        .expect("write pool.move");
+
+        let mut synth = MarkovInvariantSynthesizer::with_knowledge_root(Path::new("."));
+        let policy = DirichletMarkovPolicy::default();
+        let archive = MapElitesArchive::default();
+        let seed_swap = ConcreteExecutionSeed4D::new_canonical(
+            "demo_swap",
+            "pool",
+            "swap_fee",
+            "0x1111",
+            341_905_794,
+            1,
+            0,
+        );
+
+        let plan_gen0 = synth.synthesize_next_plan(
+            &tmp,
+            &seed_swap,
+            &policy,
+            &archive,
+            &[],
+            &[],
+            &[],
+        );
+        let smt_gen0 = plan_gen0.smt_plan.smt2_str().expect("grounded gen0 smt2");
+        assert!(smt_gen0.contains("(assert (bvuge amount_in (_ bv1000 256)))"));
+        assert!(!smt_gen0.contains("adaptive_mutation_gen="));
+
+        // Simulate 2 consecutive zero-crash cycles -> mutation generation 1
+        let _ = synth.observe_target_crash_cycle_and_mutate("demo_swap", 0);
+        let state_gen1 = synth.observe_target_crash_cycle_and_mutate("demo_swap", 0);
+        assert_eq!(state_gen1.zero_crash_cycles, 2);
+        assert_eq!(state_gen1.oracle_mutation_generation, 1);
+
+        let plan_gen1 = synth.synthesize_next_plan(
+            &tmp,
+            &seed_swap,
+            &policy,
+            &archive,
+            &[],
+            &[],
+            &[],
+        );
+        let smt_gen1 = plan_gen1.smt_plan.smt2_str().expect("grounded gen1 smt2");
+        assert_ne!(smt_gen0, smt_gen1, "SMT2 must mutate after >= 2 zero-crash cycles");
+        assert!(smt_gen1.contains("adaptive_mutation_gen=1"));
+        assert!(
+            smt_gen1.contains("(assert (bvuge amount_in (_ bv500 256)))"),
+            "min_lot QF_BV 256 lower bound must tighten from 1000 -> 500 on gen=1:\n{smt_gen1}"
+        );
+        assert!(
+            !smt_gen1.contains("(assert (bvule amount_in (_ bv1000000000000000000 256)))"),
+            "amount_in QF_BV 256 upper bound must tighten on gen=1"
+        );
+        let oracle_src = plan_gen1
+            .custom_movy_oracle_move
+            .as_deref()
+            .expect("oracle move source");
+        assert!(oracle_src.contains("SHADOW_MUTATION_GEN: u64 = 1"));
+
+        // Also verify Q64.64 shift QF_BV 256 mutation
+        let shlw_gen0 = synthesize_grounded_smt2_from_source(&tmp, "pool", "checked_shlw", &[], &[]);
+        let shlw_gen1 = synthesize_grounded_smt2_from_source_with_mutation(
+            &tmp,
+            "pool",
+            "checked_shlw",
+            &[],
+            &[],
+            Some(&state_gen1),
+        );
+        assert_ne!(shlw_gen0.smt2_str(), shlw_gen1.smt2_str());
+        assert!(shlw_gen1
+            .smt2_str()
+            .unwrap()
+            .contains("(assert (bvuge pre_val (bvshl (_ bv1 256) (_ bv184 256))))"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

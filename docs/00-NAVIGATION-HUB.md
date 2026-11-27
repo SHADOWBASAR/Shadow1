@@ -1,3 +1,10 @@
+<!-- SHADOW-MEMORY-AND-ROUTER-20261123 BEGIN -->
+> **O(1) Anti-Compact Einstieg & Vollarchitektur-Weiterleitung (`2026-11-23`, 0 % Kürzung):**
+> 1. **Sofort-Kontext nach `/compact` (`< 120` Zeilen):** [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) + Schwarm-Backup via `python scripts/ops/sync_swarm_and_architecture_memory.py --backup-swarm --build-capsule`.
+> 2. **Gesamter Master (`§1–§49`, `4640` Zeilen) gezielt statt nur `ab Zeile 4000`:** Nutze [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) und den [Master-Kopfrouter (`L1–L20`)](00-MASTER-ARCHITECTURE-PLAN.md#L1-L20) für Vision/Evolution/4-Maps/Atlas (`L21–L909`), 5 Wissensklassen & 8 Frameworks (`L910–L2152`), Mathematik/Leontief/UCB1/4D (`L2153–L2761`), Multi-Graph/CPG/Cloud (`L2762–L3679`) und Ist-Synthese `§49` (`L3680–L4640`).
+> 3. **Cloud-Wissensabfrage & Portale:** Azure Cosmos DB (`shadow-memory-cosmos`, DB `agent-memory`), Azure AI Search / Foundry IQ (`shadow-memory-search`, Index `shadow-plan`, `1536`-d `text-embedding-3-small`), [DevOps/GitHub-Wiki-Portal](wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md), [PKG-28C Übergabe](reports/PKG-28C-SCHWARM-UEBERGABE.md) sowie der aktive Vollarchitekturplan (`PKG-29..PKG-36`, Azure `40.90.237.97` `Standard_E8ds_v4` + GCP `shadow-control`).
+<!-- SHADOW-MEMORY-AND-ROUTER-20261123 END -->
+
 <!-- SHADOW-CENTRAL-KNOWLEDGE-20261124 -->
 **Zentrale Wissens-/Graphschicht und gemeinsamer Agentenzugriff:** [Implementierungsplan §31.17.15](../implementation_plan.md#central-knowledge-and-development-plane-20261124) führt Neo4j/weitere Alternativen, wenig maßgebliche Speicher, Code-/Datenflussabfragen, Foundry-Suche sowie Dev/CI/Staging/Produktion zusammen. Das ist ein Architekturvertrag; aktueller Ausführungsstand bleibt bei coordination/progress.
 <!-- /SHADOW-CENTRAL-KNOWLEDGE-20261124 -->
@@ -147,9 +154,10 @@ Der [unveränderte frühere Hub](history/2026-11-13-before-reconciliation/00-NAV
 [Für Grok/Editoren veröffentlichte Wiederherstellungsquellen und Rohbelege](recovery-evidence/README.md).
 
 
-### Planungsimport und Architekturvergleich vom 24.11.2026
+### Planungsimport, Vollarchitektur (`Ebene 1–9` + `S1–S4`) und 6-Stufen-Ausführungsplan vom 24.11.2026 (`§0–§26`)
 
-[Antigravity-Plan §1–§19, datierter Import](plans/antigravity-20261124/shadow1_full_architecture_master_plan.md) · [Quellen und Lesereihenfolge](plans/antigravity-20261124/README.md) · [Implementierungsplan §31.17: Graphen, Datenfluss, Atlas/Leontief, Frameworks und Vergleichsabnahme](../implementation_plan.md#architecture-rebuild-comparison-20261124). Board #417 beschreibt eine neuere Zwei-Knoten-Synthese; deren Widerspruch zum Vier-Knoten-/ArcadeDB-Vertrag muss der bestehende Coordinator explizit auflösen. Dies ersetzt nicht current_execution und ist keine Laufzeitfreigabe.
+[Master-Ausführungsplan `§0–§26` (`PKG-28C → PKG-29..PKG-46`, 41 Atlas-/Proaktiv-Leontief-Dateien, HelixDB/ArcadeDB/LadybugDB/FalkorDB/TD-Hypergraph, 28+28 Rust-Adaption & Vertex AI + Foundry IQ + Kusto)](plans/antigravity-20261124/shadow1_full_architecture_master_plan.md) · [Plan-Einleitung, Quellen & Lesereihenfolge](plans/antigravity-20261124/README.md) · [DevOps/GitHub-Wiki-Portal (`§1–§12`)](wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md) · [Implementierungsplan `§31.17`: Graphen, Datenfluss, Atlas/Leontief, Frameworks und Vergleichsabnahme](../implementation_plan.md#architecture-rebuild-comparison-20261124). Alle früheren Widersprüche (`#413/#417` vs. `§17–§19` sowie lose `P0..P4`-Bezeichnungen) sind in `§20–§26` ausdrücklich aufgelöst; maßgeblicher Live-Status bleibt `coordination.json#/current_execution` und `progress.json` (`full_loop_accepted = false` bis zur verifizierten Abnahme).
+
 
 <a id="formal-research-review-20261124"></a>
 ### Recherchezugang: neue formale Methoden und Gesamtintegration, 24.11.2026

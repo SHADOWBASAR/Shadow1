@@ -990,8 +990,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
 
             let map_elites_archive_path = effective_telemetry_dir.join("map_elites_archive_4d_10d.json");
-            let mut map_elites_archive = if !dry_run && map_elites_archive_path.is_file() {
-                std::fs::read_to_string(&map_elites_archive_path)
+            let mut map_elites_archive = if !dry_run {
+                tokio::fs::read_to_string(&map_elites_archive_path)
+                    .await
                     .ok()
                     .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
                     .and_then(|val| shadow_rust_controller::scheduler_mmode::MapElitesArchive::from_json(&val))
@@ -1118,6 +1119,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut elite_priority_candidates: Vec<String> = Vec::new();
             let mut hotspot_priority_candidates: Vec<String> = Vec::new();
             let mut dynamic_feedback_priorities: Vec<String> = Vec::new();
+            let mut csr_hyperedge_boosts: std::collections::HashMap<String, f64> =
+                std::collections::HashMap::new();
             let mut bq_audit_priorities: Vec<String> = Vec::new();
             let markov_baseline = shadow_campaign_controller::markov::AbsorbingMarkovSystem::compute_statistics();
             let live_monitor = shadow_rust_controller::monitor::LiveMonitor::new(
@@ -1457,6 +1460,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
+                let mut csr_ranked_keys: Vec<(&String, &f64)> = csr_hyperedge_boosts
+                    .iter()
+                    .filter(|(_, v)| v.is_finite() && **v > 0.0)
+                    .collect();
+                csr_ranked_keys.sort_by(|a, b| {
+                    b.1.partial_cmp(a.1)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                        .then_with(|| a.0.cmp(b.0))
+                });
+                for (ck, _) in csr_ranked_keys.into_iter().take(8) {
+                    if !combined_priority_candidates
+                        .iter()
+                        .any(|x| x.eq_ignore_ascii_case(ck))
+                    {
+                        combined_priority_candidates.push(ck.clone());
+                    }
+                }
                 let (bv_projection, combined_priority_candidates) =
                     shadow_rust_controller::search_planner::SearchPlanner::prioritize_from_dual_graph(
                         &dual_graph,
@@ -1503,17 +1523,47 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 last_mission_idx = Some(mission_idx);
                 *node_visit_counts.entry(mission_idx).or_insert(0) += 1;
                 let active_seed = &dynamic_missions[mission_idx];
+                let matched_snapshot = leontief_priors
+                    .iter()
+                    .find(|p| p.move_package_digest.eq_ignore_ascii_case(&active_seed.package_digest))
+                    .map(shadow_rust_controller::mission_filter::to_leontief_prior_snapshot)
+                    .filter(|s| s.passes_five_guards());
+                let mission_priority_boost =
+                    lookup_csr_hyperedge_mission_boost(&csr_hyperedge_boosts, active_seed);
+                let base_atlas_e1_prior = matched_snapshot
+                    .as_ref()
+                    .map(|s| s.bounded_e1_prior)
+                    .unwrap_or(selected_mission_score.clamp(0.0, 0.20));
+                let effective_atlas_e1_prior =
+                    (base_atlas_e1_prior + mission_priority_boost).clamp(0.0, 0.20);
+                let (atlas_prior_cfg, atlas_eff_prior, _atlas_pareto10) =
+                    shadow_rust_controller::search_planner::SearchPlanner::evaluate_atlas_leontief_mission_prior(
+                        &mission_key,
+                        matched_snapshot
+                            .as_ref()
+                            .map(|s| s.doc_package_key.as_str())
+                            .unwrap_or(&active_seed.target_protocol),
+                        &active_seed.package_digest,
+                        matched_snapshot.as_ref().map(|s| s.stage_effort_x).unwrap_or(0.5),
+                        matched_snapshot.as_ref().map(|s| s.adjoint_y).unwrap_or(0.5),
+                        effective_atlas_e1_prior,
+                        0,
+                        selected_mission_visits,
+                    );
                 let mission_reachability =
                     shadow_rust_controller::mission_filter::verify_mission_entrypoint_reachability(
                         active_seed,
                     );
                 println!(
-                    "[CallGraphReachability] outer={} target={} vis={:?} callable={} hops={}",
+                    "[CallGraphReachability] outer={} target={} vis={:?} callable={} hops={} atlas_eff_prior={:.4} csr_boost={:.4} doc_key={}",
                     mission_reachability.outer_entrypoint,
                     mission_reachability.target_helper_function,
                     mission_reachability.target_visibility,
                     mission_reachability.is_externally_callable,
-                    mission_reachability.hop_distance
+                    mission_reachability.hop_distance,
+                    atlas_eff_prior,
+                    mission_priority_boost,
+                    atlas_prior_cfg.doc_package_key
                 );
 
                 // 4b. Target Package Resolution BEFORE SMT grounding & arm eligibility gating
@@ -1799,6 +1849,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             if tokio::fs::write(&tmp_oracle_path, oracle_move_src).await.is_ok()
                                 && tokio::fs::rename(&tmp_oracle_path, &target_oracle_path).await.is_ok()
                             {
+                                std::env::set_var("SHADOW_IPC_DIR", effective_ipc_dir.as_os_str());
                                 emitted_movy_oracle_path = Some(target_oracle_path);
                             }
                         }
@@ -3361,7 +3412,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let slice_d_fut = async {
                         if iter_count % 5 == 0 {
                             let db_path = if storage_isolated {
-                                let _ = std::fs::create_dir_all(&effective_ipc_dir);
+                                let _ = tokio::fs::create_dir_all(&effective_ipc_dir).await;
                                 effective_ipc_dir.join("movy_analysis.sqlite3")
                             } else {
                                 std::path::PathBuf::from("/mnt/disks/shadow-data/Shadow1/data/movy_analysis.sqlite3")
@@ -3393,7 +3444,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
 
                 if let Some(ref spec_dir) = generated_tmp_spec_dir {
-                    let _ = std::fs::remove_dir_all(spec_dir);
+                    let _ = tokio::fs::remove_dir_all(spec_dir).await;
                 }
 
                 let duration_ms = start_exec.elapsed().as_millis().max(1) as u64;
@@ -4783,7 +4834,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = map_elites_archive.insert_10d_pareto_candidate(candidate_10d);
                 if !dry_run {
                     let top_k_json = map_elites_archive.to_top_k_json(128).to_string();
-                    let _ = std::fs::write(&map_elites_archive_path, top_k_json);
+                    let _ = tokio::fs::write(&map_elites_archive_path, top_k_json).await;
                 }
                 let hdc_seed_bytes = format!(
                     "{}|{}|{}|{}",
@@ -4885,6 +4936,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         64,
                     );
                     cross_protocol_window.set_auto_combos(auto_combo_candidates.clone());
+                    let csr_influence_scores = dual_graph.compute_csr_influence_scores(0.85, 3);
+                    let temporal_hyperedges = dual_graph.build_temporal_hyperedges(
+                        &auto_combo_candidates,
+                        resolved_ctx.checkpoint,
+                        Utc::now().timestamp_millis().max(0) as u64,
+                    );
+                    let (new_csr_boosts, csr_priority_tokens) =
+                        compute_csr_hyperedge_priority_boosts(
+                            &csr_influence_scores,
+                            &temporal_hyperedges,
+                        );
+                    for (k, boost) in new_csr_boosts {
+                        let entry = csr_hyperedge_boosts.entry(k).or_insert(0.0);
+                        *entry = (*entry * 0.5 + boost).clamp(0.0, 0.25);
+                    }
+                    let next_mission_priority_boost =
+                        lookup_csr_hyperedge_mission_boost(&csr_hyperedge_boosts, active_seed);
                     if !dry_run {
                         let wb_edge_type = if dg_status == shadow_rust_controller::dual_graph::AssertionStatus::Confirmed {
                             "SUPPORTS"
@@ -4916,7 +4984,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             );
                         }
                     }
-                    for partner in &feedback_partners {
+                    for partner in feedback_partners.iter().chain(csr_priority_tokens.iter()) {
                         let pt = partner.trim();
                         if !pt.is_empty()
                             && !dynamic_feedback_priorities
@@ -4930,12 +4998,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                     println!(
-                        "[DualGraphFeedback] status={:?} exec_nodes={} exec_edges={} proto_edges={} derived_combos={} feedback_priorities={:?}",
+                        "[DualGraphFeedback] status={:?} exec_nodes={} exec_edges={} proto_edges={} derived_combos={} csr_nodes={} thf_hyperedges={} mission_priority_boost={:.4} feedback_priorities={:?}",
                         dg_status,
                         dual_graph.execution_nodes.len(),
                         dual_graph.execution_edges.len(),
                         dual_graph.protocol_edges.len(),
                         derived_cnt,
+                        csr_influence_scores.len(),
+                        temporal_hyperedges.len(),
+                        next_mission_priority_boost,
                         dynamic_feedback_priorities
                     );
                 }
@@ -5035,41 +5106,49 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     duration_ms,
                     timestamp_utc: Utc::now().to_rfc3339(),
                 };
-                if storage_isolated || storage_args.telemetry_dir.is_some() {
-                    if std::fs::create_dir_all(&effective_telemetry_dir).is_ok() {
-                        let _ = telem_row.append_bi_telemetry_jsonl(&effective_telemetry_dir.join("ucb1_bi_telemetry.jsonl"));
-                        if let Ok(ev_line) = serde_json::to_string(&exec_event) {
-                            use std::io::Write;
-                            if let Ok(mut f) = std::fs::OpenOptions::new()
-                                .create(true)
-                                .append(true)
-                                .open(effective_telemetry_dir.join("execution_events.jsonl"))
-                            {
-                                let _ = writeln!(f, "{}", ev_line);
+                {
+                    let telem_row_clone = telem_row.clone();
+                    let ev_line_opt = serde_json::to_string(&exec_event).ok();
+                    let eff_telem_dir = effective_telemetry_dir.clone();
+                    let use_explicit_telem_dir = storage_isolated || storage_args.telemetry_dir.is_some();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        use std::io::Write;
+                        if use_explicit_telem_dir {
+                            if std::fs::create_dir_all(&eff_telem_dir).is_ok() {
+                                let _ = telem_row_clone.append_bi_telemetry_jsonl(&eff_telem_dir.join("ucb1_bi_telemetry.jsonl"));
+                                if let Some(ev_line) = ev_line_opt {
+                                    if let Ok(mut f) = std::fs::OpenOptions::new()
+                                        .create(true)
+                                        .append(true)
+                                        .open(eff_telem_dir.join("execution_events.jsonl"))
+                                    {
+                                        let _ = writeln!(f, "{}", ev_line);
+                                    }
+                                }
+                            }
+                        } else {
+                            let telem_path = if std::path::Path::new("data/memory").exists() {
+                                std::path::Path::new("data/memory/ucb1_bi_telemetry.jsonl")
+                            } else {
+                                std::path::Path::new("../data/memory/ucb1_bi_telemetry.jsonl")
+                            };
+                            let _ = telem_row_clone.append_bi_telemetry_jsonl(telem_path);
+                            let ops_telem_dir = std::path::Path::new("artifacts/telemetry");
+                            if std::fs::create_dir_all(ops_telem_dir).is_ok() {
+                                let _ = telem_row_clone.append_bi_telemetry_jsonl(&ops_telem_dir.join("ucb1_bi_telemetry.jsonl"));
+                                if let Some(ev_line) = ev_line_opt {
+                                    if let Ok(mut f) = std::fs::OpenOptions::new()
+                                        .create(true)
+                                        .append(true)
+                                        .open(ops_telem_dir.join("execution_events.jsonl"))
+                                    {
+                                        let _ = writeln!(f, "{}", ev_line);
+                                    }
+                                }
                             }
                         }
-                    }
-                } else {
-                    let telem_path = if std::path::Path::new("data/memory").exists() {
-                        std::path::Path::new("data/memory/ucb1_bi_telemetry.jsonl")
-                    } else {
-                        std::path::Path::new("../data/memory/ucb1_bi_telemetry.jsonl")
-                    };
-                    let _ = telem_row.append_bi_telemetry_jsonl(telem_path);
-                    let ops_telem_dir = std::path::Path::new("artifacts/telemetry");
-                    if std::fs::create_dir_all(ops_telem_dir).is_ok() {
-                        let _ = telem_row.append_bi_telemetry_jsonl(&ops_telem_dir.join("ucb1_bi_telemetry.jsonl"));
-                        if let Ok(ev_line) = serde_json::to_string(&exec_event) {
-                            use std::io::Write;
-                            if let Ok(mut f) = std::fs::OpenOptions::new()
-                                .create(true)
-                                .append(true)
-                                .open(ops_telem_dir.join("execution_events.jsonl"))
-                            {
-                                let _ = writeln!(f, "{}", ev_line);
-                            }
-                        }
-                    }
+                    })
+                    .await;
                 }
 
                 let neo_entry = neo4j_map.entry(module_id.clone()).or_insert((0, 0.0));
@@ -5171,6 +5250,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     smt_ig_bits.max(coverage_estimate),
                     (duration_ms.max(1) as f64) / 1000.0,
                 );
+                let handoff_ig_per_sec = iter_handoff_span.compute_ig_per_sec();
+                let handoff_early_abort = iter_handoff_span.should_early_abort(
+                    1.0,
+                    shadow_observability::DEFAULT_MIN_HANDOFF_IG_PER_SEC,
+                );
+                if handoff_early_abort {
+                    eprintln!(
+                        "[FrameworkHandoffSpan][EARLY_ABORT] arm={} ig_per_sec={:.6e} < 1e-4 (cpu_s={:.3})",
+                        selected_arm.name(),
+                        handoff_ig_per_sec,
+                        iter_handoff_span.cpu_seconds
+                    );
+                }
                 if !dry_run {
                     let summary_dir = if storage_isolated || storage_args.telemetry_dir.is_some() {
                         effective_telemetry_dir.clone()
@@ -5187,7 +5279,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             "monitor_topology_ok": monitor_topology_ok,
                             "exploration_reserve_ratio": shadow_scheduler::MANDATORY_EXPLORATION_RESERVE,
                             "telemetry_span": iter_telemetry_span,
-                            "handoff_ig_per_sec": iter_handoff_span.compute_ig_per_sec(),
+                            "handoff_ig_per_sec": handoff_ig_per_sec,
+                            "handoff_early_abort": handoff_early_abort,
                             "observability_baseline": live_monitor.system_reliability_baseline(),
                             "pareto_fitness_5d": pareto_fitness_5d,
                             "e3_verified_bounties_count": live_e3_bounties_total,
@@ -5677,12 +5770,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     timestamp_utc: Utc::now().to_rfc3339(),
                 };
                 let telem_path = if storage_args.isolated || storage_args.telemetry_dir.is_some() {
-                    let _ = std::fs::create_dir_all(&audit_telem_dir);
+                    let _ = tokio::fs::create_dir_all(&audit_telem_dir).await;
                     audit_telem_dir.join("ucb1_bi_telemetry.jsonl")
                 } else {
                     std::path::PathBuf::from("data/memory/ucb1_bi_telemetry.jsonl")
                 };
-                let _ = telem_row.append_bi_telemetry_jsonl(&telem_path);
+                let _ = tokio::task::spawn_blocking(move || telem_row.append_bi_telemetry_jsonl(&telem_path)).await;
             } else {
                 for vf in &report.anti_fp_filter_report.passed_verified_findings {
                     let vf_arm = shadow_rust_controller::scheduler::Ucb1Bandit::map_cognee_arm_to_tool_arm(&vf.evaluated_tool)
@@ -5728,12 +5821,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         timestamp_utc: Utc::now().to_rfc3339(),
                     };
                     let telem_path = if storage_args.isolated || storage_args.telemetry_dir.is_some() {
-                        let _ = std::fs::create_dir_all(&audit_telem_dir);
+                        let _ = tokio::fs::create_dir_all(&audit_telem_dir).await;
                         audit_telem_dir.join("ucb1_bi_telemetry.jsonl")
                     } else {
                         std::path::PathBuf::from("data/memory/ucb1_bi_telemetry.jsonl")
                     };
-                    let _ = telem_row.append_bi_telemetry_jsonl(&telem_path);
+                    let _ = tokio::task::spawn_blocking(move || telem_row.append_bi_telemetry_jsonl(&telem_path)).await;
                 }
             }
 
@@ -6630,6 +6723,87 @@ pub fn select_arm_with_catalog_prior(
     catalog: Option<(ToolArm, f64)>,
 ) -> (ToolArm, bool, f64) {
     bandit.select_arm_contextual_scored_with_mask(predicate, shared, oracle, pool_drain, eligible, catalog)
+}
+
+fn compute_csr_hyperedge_priority_boosts(
+    csr_scores: &[(String, f64)],
+    hyperedges: &[shadow_graph_model::TemporalHyperedge],
+) -> (std::collections::HashMap<String, f64>, Vec<String>) {
+    let mut boosts: std::collections::HashMap<String, f64> = std::collections::HashMap::new();
+    for (node_id, score) in csr_scores.iter().take(16) {
+        let key = node_id.trim();
+        if key.is_empty() || !score.is_finite() || *score <= 0.0 {
+            continue;
+        }
+        let delta = (*score * 0.20).clamp(0.0, 0.20);
+        let entry = boosts.entry(key.to_string()).or_insert(0.0);
+        *entry = (*entry + delta).clamp(0.0, 0.25);
+        if let Some(prefix) = key.split("::").next().map(str::trim).filter(|p| !p.is_empty()) {
+            let p_entry = boosts.entry(prefix.to_string()).or_insert(0.0);
+            *p_entry = (*p_entry + delta * 0.5).clamp(0.0, 0.25);
+        }
+    }
+    for he in hyperedges {
+        if !he.weight.is_finite() || he.weight <= 0.0 {
+            continue;
+        }
+        let hw = (he.weight * 0.10).clamp(0.0, 0.15);
+        for node_id in &he.incident_nodes {
+            let key = node_id.trim();
+            if key.is_empty() {
+                continue;
+            }
+            let entry = boosts.entry(key.to_string()).or_insert(0.0);
+            *entry = (*entry + hw).clamp(0.0, 0.25);
+        }
+    }
+    let mut ranked: Vec<(String, f64)> = boosts
+        .iter()
+        .filter(|(_, v)| v.is_finite() && **v > 0.0)
+        .map(|(k, v)| (k.clone(), *v))
+        .collect();
+    ranked.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.0.cmp(&b.0))
+    });
+    let top_tokens = ranked.into_iter().take(8).map(|(k, _)| k).collect();
+    (boosts, top_tokens)
+}
+
+fn lookup_csr_hyperedge_mission_boost(
+    boosts: &std::collections::HashMap<String, f64>,
+    seed: &shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D,
+) -> f64 {
+    if boosts.is_empty() {
+        return 0.0;
+    }
+    let full_key = format!(
+        "{}::{}::{}",
+        seed.target_protocol, seed.target_module, seed.target_function
+    );
+    let mod_fn_key = format!("{}::{}", seed.target_module, seed.target_function);
+    let candidates = [
+        full_key.as_str(),
+        mod_fn_key.as_str(),
+        seed.target_protocol.as_str(),
+        seed.target_module.as_str(),
+        seed.target_function.as_str(),
+    ];
+    let mut best = 0.0f64;
+    for (k, &v) in boosts {
+        if !v.is_finite() || v <= 0.0 {
+            continue;
+        }
+        if candidates.iter().any(|c| {
+            !c.is_empty()
+                && (k.eq_ignore_ascii_case(c)
+                    || k.to_ascii_lowercase().contains(&c.to_ascii_lowercase()))
+        }) {
+            best = best.max(v);
+        }
+    }
+    best.clamp(0.0, 0.20)
 }
 
 fn apply_discounted_arm_tie_breaker(
@@ -8931,5 +9105,38 @@ mod candidate_input_tests {
         assert!(switched, "PKG-21A: discounted_arm_states readback must break UCB1 near-tie");
         assert_eq!(chosen, ToolArm::Z3Cvc5Smt);
         assert!(disc_score.is_finite());
+    }
+
+    #[test]
+    fn test_csr_influence_and_temporal_hyperedges_drive_mission_priority_boost() {
+        let mut dg = shadow_rust_controller::dual_graph::DualGraphState::new();
+        dg.add_protocol_edge("e1", "cetus::pool::swap", "navi::lending::liquidate", "FLOWS_TO");
+        let csr_scores = dg.compute_csr_influence_scores(0.85, 3);
+        let combos = vec![shadow_rust_controller::dual_graph::AutoComboCandidate {
+            producer_id: "cetus::pool::swap".to_string(),
+            propagator_id: "navi::oracle::update".to_string(),
+            monetizer_id: "navi::lending::liquidate".to_string(),
+            seed_evidence: vec!["W4_LAG".to_string()],
+            priority_hint: 0.90,
+        }];
+        let hyperedges = dg.build_temporal_hyperedges(&combos, 341_905_794, 1_700_000_000_000);
+        let (boosts, tokens) = super::compute_csr_hyperedge_priority_boosts(&csr_scores, &hyperedges);
+        assert!(!boosts.is_empty(), "CSR/hyperedge boost map must not be empty");
+        assert!(!tokens.is_empty(), "CSR/hyperedge tokens must be surfaced");
+
+        let seed = shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D::new_canonical(
+            "cetus",
+            "pool",
+            "swap",
+            "0x1eabed72",
+            341_905_794,
+            0,
+            0,
+        );
+        let mission_boost = super::lookup_csr_hyperedge_mission_boost(&boosts, &seed);
+        assert!(
+            mission_boost > 0.0 && mission_boost <= 0.20,
+            "mission_priority_boost must be positive and bounded, got {mission_boost}"
+        );
     }
 }

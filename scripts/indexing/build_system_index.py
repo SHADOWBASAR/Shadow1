@@ -48,9 +48,10 @@ PAYLOAD_DIRS = {
     ".backup_tokens_cleanup_20261029_2024",
     "ARCHITWEKTURIDEEN",
     "ArCHitektur DIAGrAMME",
+    "_archive_202611",
 }
 # Hard-excluded path components, even inside an opt-in curated framework source.
-FRAMEWORK_EXCLUDE_DIRS = {"target", ".git", ".venv", "venv", "__pycache__", ".cargo", "node_modules", "data", "artifacts"}
+FRAMEWORK_EXCLUDE_DIRS = {"target", ".git", ".venv", "venv", "__pycache__", ".cargo", "node_modules", "data", "artifacts", "_archive_202611"}
 FRAMEWORK_SOURCE_EXTENSIONS = {".rs", ".py", ".toml", ".move", ".md"}
 # Hard-excluded by filename, even inside an opt-in curated framework source.
 FRAMEWORK_EXCLUDE_NAMES = (".env", "credential", "secret", "token", ".pem", ".key")
@@ -213,7 +214,11 @@ def build(root: pathlib.Path, out: pathlib.Path, framework_sources: list[str] | 
     tracked = set(filter(None, git(root, "ls-files", "-z").split("\0")))
     untracked = set(filter(None, git(root, "ls-files", "--others", "--exclude-standard", "-z").split("\0")))
     paths = sorted(tracked | untracked)
-    modules = {module_name(p): p for p in paths if p.endswith(".py")}
+    modules = {
+        module_name(p): p
+        for p in paths
+        if p.endswith(".py") and not (set(pathlib.PurePosixPath(p).parts) & PAYLOAD_DIRS)
+    }
     files, symbols, imports, errors = [], [], [], []
     for rel in paths:
         path = root / rel

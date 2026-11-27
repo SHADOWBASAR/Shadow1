@@ -32,6 +32,11 @@ from .defensive_math_and_antifp_guard import (
     FindingInputCandidate,
     GuardRejectionReason,
     GuardVerdict,
+    NonVacuityStatus,
+    compute_artifact_digest_sha256,
+    compute_canonical_finding_key_sha256,
+    normalize_sha256_package_digest,
+    verify_dual_solver_formula_sha256,
 )
 from .scheduler import CANONICAL_GATE_B_THRESHOLD, compute_two_witness_posterior
 
@@ -48,6 +53,7 @@ class AntiFpEvaluationResult:
     is_true_positive: bool
     dedup_hash: str
     details: Dict[str, Any] = field(default_factory=dict)
+    canonical_finding_key: str = ""
 
 
 class AntiFpGate:
@@ -71,6 +77,28 @@ class AntiFpGate:
         self.min_truth_score = min_truth_score
         self.base_gate = BaseAntiFpGate()
         self.truth_validator = AntiFalsePositiveValidator(min_truth_threshold=min_truth_score)
+
+    @staticmethod
+    def check_not_vacuous(requires_spec_smt: Optional[str]) -> NonVacuityStatus:
+        """Delegate tri-state non-vacuity check (CONFIRMED_NON_VACUOUS | VACUOUS | UNCHECKED)."""
+        return BaseAntiFpGate.check_not_vacuous(requires_spec_smt)
+
+    @staticmethod
+    def compute_canonical_finding_key_sha256(
+        defect_class: str,
+        package_digest: str,
+        property_id: str,
+        target_function: str,
+        target_module: str,
+    ) -> str:
+        """Compute cross-language RFC-8785 canonical finding key SHA-256 (Rust/Python parity)."""
+        return compute_canonical_finding_key_sha256(
+            defect_class=defect_class,
+            package_digest=package_digest,
+            property_id=property_id,
+            target_function=target_function,
+            target_module=target_module,
+        )
 
     def evaluate_candidate(self, candidate: Dict[str, Any]) -> AntiFpEvaluationResult:
         finding_id = candidate.get("finding_id", "UNKNOWN-FINDING")
@@ -101,6 +129,17 @@ class AntiFpGate:
         has_2_witnesses = False
         p_norm = primary_solver.strip().upper()
         s_norm = secondary_solver.strip().upper()
+        sha_ok, sha_reason = verify_dual_solver_formula_sha256(
+            primary_solver,
+            secondary_solver,
+            candidate.get("primary_formula_sha256"),
+            candidate.get("secondary_formula_sha256"),
+            candidate.get("formula_sha256"),
+            require_when_both_smt=bool(
+                candidate.get("require_formula_sha256")
+                or ("requires_spec_smt" in candidate and candidate.get("requires_spec_smt") is not None)
+            ),
+        )
         if not p_norm or not s_norm:
             gate_stage_failed = gate_stage_failed or "Gate_B"
             rejection_reasons.append(
@@ -109,6 +148,9 @@ class AntiFpGate:
         elif p_norm == s_norm:
             gate_stage_failed = gate_stage_failed or "Gate_B"
             rejection_reasons.append(f"Same-solver echo rejection: {primary_solver} == {secondary_solver}")
+        elif not sha_ok:
+            gate_stage_failed = gate_stage_failed or "Gate_B"
+            rejection_reasons.append(f"Dual-solver formula_sha256 check failed: {sha_reason}")
         else:
             has_2_witnesses = True
         posterior = compute_two_witness_posterior() if has_2_witnesses else 0.0
@@ -149,10 +191,52 @@ class AntiFpGate:
                 f"Static linter artifact blocked: {target_fn} without economic profit (Rule 7/C)"
             )
 
-        # Rule 3: Vacuous specification (requires false -> trivial pass)
+        # Rule 3: Tri-state Non-Vacuity specification check (never passes when UNCHECKED or VACUOUS)
+        nv_status = NonVacuityStatus.VACUOUS if vacuous_requires else NonVacuityStatus.UNCHECKED
+        nv_rejected = False
         if vacuous_requires:
+            nv_rejected = True
             gate_stage_failed = gate_stage_failed or "Gate_C"
             rejection_reasons.append("Vacuous specification: requires condition evaluates to false (Rule 3/C)")
+        elif "non_vacuous_state" in candidate and candidate.get("non_vacuous_state") is not None:
+            raw_nv = str(candidate.get("non_vacuous_state")).strip().upper()
+            if raw_nv == NonVacuityStatus.VACUOUS.value:
+                nv_status = NonVacuityStatus.VACUOUS
+                nv_rejected = True
+                gate_stage_failed = gate_stage_failed or "Gate_C"
+                rejection_reasons.append("Vacuous specification: non_vacuous_state=VACUOUS (Rule 3/C)")
+            elif raw_nv != NonVacuityStatus.CONFIRMED_NON_VACUOUS.value:
+                nv_status = NonVacuityStatus.UNCHECKED
+                nv_rejected = True
+                gate_stage_failed = gate_stage_failed or "Gate_C"
+                rejection_reasons.append(
+                    f"SMT Non-Vacuity guard failed ({nv_status.value}): requires {NonVacuityStatus.CONFIRMED_NON_VACUOUS.value} (Rule 3/C)"
+                )
+            else:
+                nv_status = NonVacuityStatus.CONFIRMED_NON_VACUOUS
+                if "requires_spec_smt" in candidate or candidate.get("require_non_vacuous_smt"):
+                    nv_status = self.check_not_vacuous(candidate.get("requires_spec_smt"))
+                    if nv_status != NonVacuityStatus.CONFIRMED_NON_VACUOUS:
+                        nv_rejected = True
+                        gate_stage_failed = gate_stage_failed or "Gate_C"
+                        rejection_reasons.append(
+                            f"SMT Non-Vacuity guard failed ({nv_status.value}): requires {NonVacuityStatus.CONFIRMED_NON_VACUOUS.value} (Rule 3/C)"
+                        )
+        elif "requires_spec_smt" in candidate or candidate.get("require_non_vacuous_smt"):
+            nv_status = self.check_not_vacuous(candidate.get("requires_spec_smt"))
+            if nv_status != NonVacuityStatus.CONFIRMED_NON_VACUOUS:
+                nv_rejected = True
+                gate_stage_failed = gate_stage_failed or "Gate_C"
+                rejection_reasons.append(
+                    f"SMT Non-Vacuity guard failed ({nv_status.value}): requires {NonVacuityStatus.CONFIRMED_NON_VACUOUS.value} (Rule 3/C)"
+                )
+
+        if not nv_rejected and nv_status != NonVacuityStatus.CONFIRMED_NON_VACUOUS:
+            gate_stage_failed = gate_stage_failed or "Gate_C"
+            rejection_reasons.append(
+                f"SMT Non-Vacuity guard failed ({nv_status.value}): missing non-vacuity evidence; "
+                f"requires {NonVacuityStatus.CONFIRMED_NON_VACUOUS.value} (Rule 3/C)"
+            )
 
         # Rule 4: Entry abort rate too high (unreachable state)
         if abort_rate >= 0.50:
@@ -167,9 +251,16 @@ class AntiFpGate:
             gate_stage_failed = gate_stage_failed or "Gate_D"
             rejection_reasons.append("Privileged execution path protected by AdminCap/TreasuryCap (Rule 4/D)")
 
-        # Rule 7: Canonical SHA-256 Deduplication
+        # Rule 7: Canonical SHA-256 Deduplication & Cross-Language RFC-8785 Finding Key
         dedup_raw = f"{candidate.get('package_norm', '')}::{candidate.get('target_module', '')}::{target_fn}::{candidate.get('defect_class', '')}::{root_cause}"
         dedup_hash = hashlib.sha256(dedup_raw.encode("utf-8")).hexdigest()
+        canonical_finding_key = compute_canonical_finding_key_sha256(
+            defect_class=str(candidate.get("defect_class", "")),
+            package_digest=normalize_sha256_package_digest(candidate.get("package_digest")),
+            property_id=str(candidate.get("property_id") or finding_id or ""),
+            target_function=target_fn,
+            target_module=str(candidate.get("target_module", "")),
+        )
 
         if dedup_hash in self.base_gate.seen_dedup_hashes:
             gate_stage_failed = gate_stage_failed or "Gate_D"
@@ -235,7 +326,11 @@ class AntiFpGate:
                 "abort_rate": abort_rate,
                 "is_loop_artifact": is_loop_artifact,
                 "is_lint_fp": is_lint_fp,
+                "non_vacuity_status": nv_status.value,
+                "formula_sha256_check": sha_reason,
+                "canonical_finding_key": canonical_finding_key,
             },
+            canonical_finding_key=canonical_finding_key,
         )
 
     def evaluate_batch(self, candidates: List[Dict[str, Any]]) -> List[AntiFpEvaluationResult]:

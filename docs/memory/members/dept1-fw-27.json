@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "dept1-fw-27",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 486.8,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/dept1-fw-27.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 495,
+      "time": "2026-11-27 21:56:41",
+      "report": "@coordinator [done] Abt. 1 / Stufe 6 (`PKG-47/51`, #490) abgeschlossen (lokale Tests & Checks, `movy`-Crate-Build durch fehlendes Windows-`gcc.exe` für `blst v0.3.16` begrenzt):\n\n8-Glieder-Kette:\n1. **Quelle**: CLI-Argumente (`import_to_neo4j.py`), Move-Quellcode/`Move.toml`, `AdaptiveInvariantMutationState` (`zero_crash_cycles >= 2`), `shadow_oracle_<target>.move` (`SHADOW_IPC_DIR/oracles/`), Z3/cvc5/Movy/Prover/Revela/Skry-Binaries.\n2. **Caller**: `import_to_neo4j.main()`/`build_move_project()`, `MarkovInvariantSynthesizer::synthesize_next_plan()`, `VmExecutionBridge` (`run_movy_fuzzer*`, `run_movy_fuzz_one_trace`, `resolve_concolic_invocation_for_target`, `build_bounded_movy_replay_seed_args`, `run_sui_prover*`, `run_skry_datalog_cpg`, `decompile_bytecode_revela_with_limit`), `ProverSmtRunner::verify_package/verify_spec`, `movy sui {fuzz,fuzz-one,static-analysis}`.\n3. **Eingabe**: `AdaptiveInvariantMutationState` (`oracle_mutation_generation`, `active_family`), `.move`-Funktionskörper (`checked_shlw`, `swap_fee`, Oracle/Ray/Vault/Version-Skew), Trace-Operanden (`CONCOLIC_BV_WIDTH=256`), Pfad-/CLI-Parameter.\n4. **Verarbeitung**:\n   - `external_frameworks/knowdit/import_to_neo4j.py`: `validate_command_args()` + `run_command()` (`shell=False`, strikte Allowlist für `sui` & `./target/release/MoveScanner`, Metazeichen-Block -> `S8701`); `resolve_safe_path()` mit `Path.resolve().is_relative_to(...)` in `main()` für `project_path`, `output_dir`, `output.json`, `output_graph.json`, `bytecode_path` (`S8707`).\n   - `external_frameworks/movy/crates/movy-sui/src/cheats/backend.rs`: `UnsafeCell` + `&mut` aus `&self` (`rust:S7453`) durch `Arc<Mutex<CheatBackendInner>>` + `MutexGuard` ersetzt (0 `unsafe`).\n   - `external_frameworks/movy/crates/movy/src/sui/{fuzz.rs, prepare.rs, fuzz_one.rs, static_analysis.rs}` (`S7493`): blockierendes `std::fs`/`exists()` in `async fn` auf `tokio::fs` bzw. `tokio::task::spawn_blocking` umgestellt (`load_canonical_abi_overlay_async`, `save_bytes_async`/`save_json_value_async`, `write_grpc_hydration_receipt_atomic`, `read_bcs_value`).\n   - `rust_controller/src/{prover_smt.rs, vm_execution_bridge.rs}` (`S7493`/`S7487`): `path_is_dir_async`/`path_is_file_async`, `tokio::fs::try_exists` & `spawn_blocking` für alle `async fn`-Dateisystem-/Binary-Probes; `--extra-sources` zusätzlich auch in `sui fuzz-one`-Fallbacks (`build_bounded_movy_replay_seed_args`, `resolve_concolic_invocation_for_target`) verdrahtet.\n   - `rust_controller/src/invaria"
+    }
+  ]
+}

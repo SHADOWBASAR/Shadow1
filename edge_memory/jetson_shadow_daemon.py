@@ -22,6 +22,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -82,12 +83,38 @@ def _resolve_default_base_dir() -> str:
     return str(EDGE_DIR.parent)
 
 
+def _sanitize_cli_path(raw_path: Path | str, *, must_exist: bool = False) -> Path:
+    """Resolve and validate CLI-supplied path against parent traversal (`pythonsecurity:S8707`)."""
+    p = Path(raw_path)
+    if ".." in p.parts:
+        raise ValueError(f"Parent directory traversal ('..') rejected: {raw_path}")
+    resolved = p.resolve()
+    allowed_roots = (
+        EDGE_DIR.parent.resolve(),
+        Path(os.getcwd()).resolve(),
+        Path(tempfile.gettempdir()).resolve(),
+        Path("/home/or/shadow1").resolve(),
+        Path("/mnt/disks/shadow-data").resolve(),
+        Path("/srv/shadow").resolve(),
+        Path("/opt/shadow").resolve(),
+    )
+    if not any(resolved == root or resolved.is_relative_to(root) for root in allowed_roots):
+        raise ValueError(f"Path outside allowed SHADOW roots rejected: {resolved}")
+    if must_exist and not resolved.exists():
+        raise FileNotFoundError(f"Required path does not exist: {resolved}")
+    return resolved
+
+
 def _resolve_gcp_targets(base_dir: Path) -> Dict[str, Any]:
+    safe_base = _sanitize_cli_path(base_dir)
+    repo_root = EDGE_DIR.parent.resolve()
     candidates = [
-        base_dir / "config" / "gcp-targets.json",
-        EDGE_DIR.parent / "config" / "gcp-targets.json",
+        (safe_base, (safe_base / "config" / "gcp-targets.json").resolve()),
+        (repo_root, (repo_root / "config" / "gcp-targets.json").resolve()),
     ]
-    for cand in candidates:
+    for root, cand in candidates:
+        if not cand.is_relative_to(root):
+            continue
         if cand.is_file():
             try:
                 data = json.loads(cand.read_text(encoding="utf-8"))
@@ -116,10 +143,15 @@ class JetsonShadowDaemon:
         self,
         base_dir: Optional[str] = None,
         neo4j_hosts: Optional[List[str]] = None,
-        neo4j_auth: tuple = ("neo4j", "shadow2026!"),
+        neo4j_auth: Optional[tuple] = None,
     ) -> None:
         _ensure_edge_engine_imports()
-        self.base_dir = Path(base_dir if base_dir is not None else _resolve_default_base_dir())
+        if neo4j_auth is None:
+            neo4j_auth = (
+                os.environ.get("NEO4J_USER", "neo4j"),
+                os.environ.get("NEO4J_PASSWORD", ""),
+            )
+        self.base_dir = _sanitize_cli_path(base_dir if base_dir is not None else _resolve_default_base_dir())
         self.data_dir = self.base_dir / "data"
         self.memory_dir = self.data_dir / "memory"
         self.stores_dir = self.data_dir / "knowledge_stores"
@@ -400,21 +432,29 @@ def main():
         if str(EDGE_DIR.parent) not in sys.path:
             sys.path.insert(0, str(EDGE_DIR.parent))
         from edge_memory.recovery_loop import EdgeRecoveryLoop, RecoveryMission, RoleBinding
-        payload = json.loads(Path(args.input).read_text(encoding="utf-8"))
+        safe_input = _sanitize_cli_path(args.input, must_exist=True)
+        payload = json.loads(safe_input.read_text(encoding="utf-8"))
         missions = [RecoveryMission(**item) for item in payload["missions"]]
         by_id = {m.mission_id: m for m in missions}
         if len(by_id) != len(missions):
             parser.error("mission IDs must be unique")
         binding = RoleBinding("edge_supervisor", args.node_id, args.writer_id, args.replacement_for)
-        base = Path(args.base_dir)
-        with EdgeRecoveryLoop(base / "data" / "memory", binding) as loop:
+        base = _sanitize_cli_path(args.base_dir)
+        memory_dir = (base / "data" / "memory").resolve()
+        if not memory_dir.is_relative_to(base):
+            raise ValueError(f"Path outside base directory rejected: {memory_dir}")
+        with EdgeRecoveryLoop(memory_dir, binding) as loop:
             recorded = [loop.record(by_id[item["mission_id"]], item) for item in payload.get("results", [])]
             upgrade = loop.invalidate_upgrade(**payload["upgrade"]) if payload.get("upgrade") else None
             report = loop.select(missions)
             report.update(recorded=recorded, upgrade=upgrade)
-            output = base / "data" / "recovery" / "latest-selection.json"
+            output = (base / "data" / "recovery" / "latest-selection.json").resolve()
+            if not output.is_relative_to(base):
+                raise ValueError(f"Path outside base directory rejected: {output}")
             output.parent.mkdir(parents=True, exist_ok=True)
-            temporary = output.with_suffix(".json.tmp")
+            temporary = output.with_suffix(".json.tmp").resolve()
+            if not temporary.is_relative_to(base):
+                raise ValueError(f"Path outside base directory rejected: {temporary}")
             temporary.write_text(json.dumps(report, indent=2), encoding="utf-8")
             temporary.replace(output)
         print(json.dumps(report, indent=2))

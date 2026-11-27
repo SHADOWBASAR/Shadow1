@@ -1,6 +1,6 @@
 {
-  "schema_version": 3,
-  "updated_at": "2026-11-18T17:58:13+01:00",
+  "schema_version": 4,
+  "updated_at": "2026-11-27T18:22:00+01:00",
   "canonical_root": "C:/Users/User/Desktop/Shadow1",
   "canonical_branch": "feat/movy-01-06-integration",
   "observed_source_revision": "c08b45692bce99fc90657f1b6d052d53d6b339f2",
@@ -941,5 +941,36 @@
     "source": "config/gcp-targets.json#/runtime",
     "rule": "Desktop checkout is integration source, not proof of VM deployment or active store placement."
   },
-  "knowledge_routing": "docs/00-EDITOR-HANDOFF.md#knowledge-plane-contract"
+  "knowledge_routing": "docs/00-EDITOR-HANDOFF.md#knowledge-plane-contract",
+  "canonical_environments_matrix": "config/environments.json",
+  "active_worktrees_20261127": [
+    {
+      "role": "DEVELOPMENT",
+      "path": "C:/Users/User/Desktop/Shadow1",
+      "branch": "feat/movy-01-06-integration",
+      "head": "44092ae"
+    },
+    {
+      "role": "GATE_AND_CI",
+      "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
+      "branch": "detached",
+      "head": "6c1a93d"
+    },
+    {
+      "role": "PROTECTED_REFERENCE",
+      "path": "C:/Users/User/Desktop/Shadow1-main",
+      "branch": "main",
+      "head": "0ab16ba"
+    },
+    {
+      "role": "CODEX_ISOLATED_FIX_1",
+      "path": "C:/Users/User/.codex/worktrees/shadow-atlas-floor-review/Shadow1",
+      "head": "ab6ce80"
+    },
+    {
+      "role": "CODEX_ISOLATED_FIX_2",
+      "path": "C:/Users/User/.codex/worktrees/shadow-graph-atlas-validation/Shadow1",
+      "head": "a7c4cd2"
+    }
+  ]
 }

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import importlib.util
+import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -303,8 +305,126 @@ class TestDualSolverSmtRacer(unittest.TestCase):
                 racer.race_smt2 = orig_race
 
             self.assertEqual(res["raced"], 2)
-            self.assertEqual(raced_order[0], "cetus_clmm_primary.smt2")
-            self.assertEqual(raced_order[1], "deepbook_legacy.smt2")
+            self.assertEqual(set(raced_order), {"cetus_clmm_primary.smt2", "deepbook_legacy.smt2"})
+            saved = json.loads(metrics_path.read_text(encoding="utf-8"))
+            recorded_order = [Path(r["seed_path"]).name for r in saved["recent_races"]]
+            self.assertEqual(recorded_order[0], "cetus_clmm_primary.smt2")
+            self.assertEqual(recorded_order[1], "deepbook_legacy.smt2")
+
+    def test_z3_seed_feedback_transmuter_strategies_clamping_and_sqlite_ipc(self) -> None:
+        racer = _load_racer_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            ipc_dir = tdir / "shm_ipc"
+            ipc_dir.mkdir(parents=True, exist_ok=True)
+            db_path = ipc_dir / "shadow_ipc_bus.sqlite3"
+            conn = sqlite3.connect(str(db_path))
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ipc_cross_protocol_ptb_seeds (
+                    seed_sha256           TEXT PRIMARY KEY,
+                    protocols_csv         TEXT NOT NULL,
+                    checkpoint            INTEGER NOT NULL,
+                    bcs_tx_v1             BLOB NOT NULL,
+                    executed_on_fork      INTEGER NOT NULL DEFAULT 0 CHECK (executed_on_fork IN (0,1)),
+                    created_at_ms         INTEGER NOT NULL
+                ) STRICT
+                """
+            )
+            conn.commit()
+            conn.close()
+
+            transmuter = racer.Z3SeedFeedbackTransmuter(checkpoint=341905794)
+            model_values = {
+                "amount_u64": (1 << 64) - 1,
+                "overflow_u256": f"#x{(1 << 192):064x}",
+            }
+            res1 = transmuter.transmute_sat_model_to_movy_seeds(model_values, "cetus_clmm", ipc_dir)
+            res2 = transmuter.transmute_sat_model_to_movy_seeds(model_values, "cetus_clmm", ipc_dir)
+
+            self.assertEqual(res1["seed_sha256"], res2["seed_sha256"])
+            self.assertEqual(res1["json_path"], res2["json_path"])
+            self.assertEqual(res1["bcs_path"], res2["bcs_path"])
+            self.assertTrue(res1["ipc_sqlite_written"])
+
+            json_file = Path(res1["json_path"])
+            bcs_file = Path(res1["bcs_path"])
+            self.assertEqual(json_file.parent.name, "smt_feedback_seeds")
+            self.assertTrue(json_file.is_file())
+            self.assertTrue(bcs_file.is_file())
+
+            payload = json.loads(json_file.read_text(encoding="utf-8"))
+            self.assertEqual(payload["strategies"], ["Exact", "Plus1", "Minus1", "BitFlip", "Dust"])
+            by_var = {}
+            for row in payload["variants"]:
+                by_var.setdefault(row["variable"], {})[row["strategy"]] = row
+
+            self.assertEqual(set(by_var["amount_u64"].keys()), {"Exact", "Plus1", "Minus1", "BitFlip", "Dust"})
+            self.assertEqual(by_var["amount_u64"]["Exact"]["u64_value"], racer.U64_MAX)
+            self.assertEqual(by_var["amount_u64"]["Plus1"]["u64_value"], racer.U64_MAX)
+            self.assertEqual(by_var["amount_u64"]["Minus1"]["u64_value"], racer.U64_MAX - 1)
+            self.assertEqual(by_var["amount_u64"]["BitFlip"]["u64_value"], racer.U64_MAX ^ (1 << 63))
+            self.assertEqual(by_var["amount_u64"]["Dust"]["u64_value"], 1)
+
+            # 2^192 exceeds u64 and u128, so both are clamped deterministically
+            self.assertEqual(by_var["overflow_u256"]["Exact"]["u64_value"], racer.U64_MAX)
+            self.assertEqual(int(by_var["overflow_u256"]["Exact"]["u128_value"]), racer.U128_MAX)
+            self.assertEqual(int(by_var["overflow_u256"]["Plus1"]["u128_value"]), racer.U128_MAX)
+            self.assertEqual(int(by_var["overflow_u256"]["Minus1"]["u128_value"]), racer.U128_MAX - 1)
+
+            conn = sqlite3.connect(str(db_path))
+            rows = conn.execute(
+                "SELECT seed_sha256, protocols_csv, checkpoint, length(bcs_tx_v1), executed_on_fork FROM ipc_cross_protocol_ptb_seeds"
+            ).fetchall()
+            conn.close()
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0][0], res1["seed_sha256"])
+            self.assertEqual(rows[0][1], "cetus_clmm")
+            self.assertEqual(rows[0][2], 341905794)
+            self.assertEqual(rows[0][3], len(bcs_file.read_bytes()))
+            self.assertEqual(rows[0][4], 0)
+
+    def test_grounded_race_cycle_invokes_transmuter_on_sat_counterexample(self) -> None:
+        racer = _load_racer_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            q_dir = tdir / "grounded_smt_queue"
+            shm_dir = tdir / "shm_ipc"
+            legacy_smt = tdir / "smt_queue"
+            runs_dir = tdir / "movy_runs"
+            for d in (q_dir, shm_dir, legacy_smt, runs_dir):
+                d.mkdir(parents=True, exist_ok=True)
+            smt_file = q_dir / "navi_prime_sat.smt2"
+            smt_file.write_text(
+                ";; [BYTECODE_GROUNDED_SMT2] target=navi_prime module=lending function=borrow\n"
+                "(set-logic QF_BV)\n(declare-const x (_ BitVec 64))\n(check-sat)\n",
+                encoding="utf-8",
+            )
+            hex_val = "#x00000000000000000000000000000000000000000000000000000000000186a0"
+            orig_race = racer.race_smt2
+            try:
+                racer.race_smt2 = lambda _p: (
+                    {"solver": "cvc5-1.4.2", "status": "SAT", "elapsed_ms": 1.2, "returncode": 0, "witness_hex": [hex_val], "raw_output": f"sat\n((x {hex_val}))"},
+                    {"solver": "z3-4.11.2", "status": "SAT", "elapsed_ms": 1.5, "returncode": 0, "witness_hex": [hex_val], "raw_output": f"sat\n((x {hex_val}))"},
+                )
+                res = racer.run_grounded_race_cycle(
+                    racer._empty_grounded_metrics("cvc5-test", "z3-test"),
+                    {},
+                    grounded_queue_dir=str(q_dir),
+                    shm_dir=str(shm_dir),
+                    smt_dir=str(legacy_smt),
+                    metrics_path=str(runs_dir / "solver_racing_metrics.json"),
+                    shm_witness_path=str(shm_dir / "solver_witnesses.json"),
+                    movy_runs_dir=str(runs_dir),
+                    now_ts=3000.0,
+                )
+            finally:
+                racer.race_smt2 = orig_race
+
+            self.assertEqual(res["sat_added"], 1)
+            seed_dir = shm_dir / "smt_feedback_seeds"
+            self.assertEqual(len(list(seed_dir.glob("*.json"))), 1)
+            self.assertEqual(len(list(seed_dir.glob("*.bcs"))), 1)
 
 
 if __name__ == "__main__":

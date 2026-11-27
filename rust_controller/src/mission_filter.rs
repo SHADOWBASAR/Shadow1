@@ -634,6 +634,9 @@ pub fn parse_leontief_atlas_priors_sbf(bytes: &[u8]) -> Result<(SbfHeader, Vec<L
     };
 
     let mut offset = 68;
+    if (record_count as usize).saturating_mul(47) > bytes.len().saturating_sub(offset) {
+        return Err("SBF record_count exceeds payload bounds".to_string());
+    }
     let mut records = Vec::with_capacity(record_count as usize);
 
     for _ in 0..record_count {
@@ -892,7 +895,9 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
         }
 
         let meta_start = pos + prefix_len;
-        let meta_end = meta_start + meta_len;
+        let meta_end = meta_start
+            .checked_add(meta_len)
+            .ok_or_else(|| "Arrow metadata length overflow".to_string())?;
         let meta = bytes
             .get(meta_start..meta_end)
             .ok_or_else(|| "Truncated message metadata".to_string())?;
@@ -905,13 +910,19 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
         };
 
         let body_len = if let Some(bl_pos) = get_field_off(meta, root_pos, 3)? {
-            read_i64(meta, bl_pos)? as usize
+            let raw_bl = read_i64(meta, bl_pos)?;
+            if raw_bl < 0 {
+                return Err("Negative Arrow message body length".to_string());
+            }
+            raw_bl as usize
         } else {
             0
         };
 
         let body_start = meta_end;
-        let body_end = body_start + body_len;
+        let body_end = body_start
+            .checked_add(body_len)
+            .ok_or_else(|| "Arrow message body length overflow".to_string())?;
         let body = bytes
             .get(body_start..body_end)
             .ok_or_else(|| "Truncated message body".to_string())?;
@@ -1149,16 +1160,41 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
     Ok((snapshot_sha256, checkpoint_seq, records))
 }
 
+/// Maps a `LeontiefAtlasPrior` into `shadow_graph_projection::LeontiefPriorSnapshot`
+/// to enforce all 5 Fail-Closed Numerical Guards (`passes_five_guards`).
+pub fn to_leontief_prior_snapshot(
+    prior: &LeontiefAtlasPrior,
+) -> shadow_graph_projection::LeontiefPriorSnapshot {
+    let capped_e1 = validate_and_cap_leontief_e1_prior(prior, 0).unwrap_or(0.0);
+    shadow_graph_projection::LeontiefPriorSnapshot {
+        doc_package_key: prior.doc_package_key.clone(),
+        move_package_digest: prior.move_package_digest.clone(),
+        module_fn: prior.module_fn.clone(),
+        stage_effort_x: prior.stage_effort_x,
+        adjoint_y: prior.adjoint_y,
+        bounded_e1_prior: capped_e1,
+        spectral_radius_hat: prior.spectral_radius_hat,
+        kappa_cond: prior.kappa_cond,
+        truncated: prior.truncated,
+    }
+}
+
 pub fn load_leontief_atlas_priors(ipc_dir: &Path) -> Vec<LeontiefAtlasPrior> {
     load_leontief_atlas_priors_with_generation(ipc_dir, None, None)
 }
 
-/// Loads validated Leontief/Atlas priors with explicit generation verification (`snapshot_sha256` / `checkpoint_seq`).
+/// Loads validated Leontief/Atlas priors with explicit generation verification (`snapshot_sha256` / `checkpoint_seq`)
+/// strictly from native `.sbf` or `.arrow` binary buffers (fail-closed `Vec::new()` on corruption, zero JSON fallback).
 pub fn load_leontief_atlas_priors_with_generation(
     ipc_dir: &Path,
     expected_checkpoint_seq: Option<u64>,
     expected_snapshot_sha: Option<&str>,
 ) -> Vec<LeontiefAtlasPrior> {
+    let passes_guards = |p: &LeontiefAtlasPrior| -> bool {
+        to_leontief_prior_snapshot(p).passes_five_guards()
+            && validate_and_cap_leontief_e1_prior(p, 0).is_some()
+    };
+
     // 1. Native Binary Format First: .sbf (Shadow Binary Format)
     let sbf_path = ipc_dir.join("leontief_atlas_priors.sbf");
     if sbf_path.is_file() {
@@ -1184,10 +1220,7 @@ pub fn load_leontief_atlas_priors_with_generation(
                     None => true,
                 };
                 if valid_gen && valid_sha {
-                    return records
-                        .into_iter()
-                        .filter(|p| validate_and_cap_leontief_e1_prior(p, 0).is_some())
-                        .collect();
+                    return records.into_iter().filter(passes_guards).collect();
                 } else {
                     eprintln!(
                         "[Atlas Prior SBF] Generation check failed (cp={}, expected={:?}, sha={}, expected_sha={:?}) - rejecting stale/corrupt generation",
@@ -1203,7 +1236,7 @@ pub fn load_leontief_atlas_priors_with_generation(
         }
     }
 
-    // 2. Arrow Binary Frame Second (.arrow) - Safe Native Rust Reader (Zero Subprocess!)
+    // 2. Arrow Binary Frame Second (.arrow) - Safe Native Rust Reader (Zero Subprocess, Zero JSON Fallback)
     let arrow_path = ipc_dir.join("leontief_atlas_priors.arrow");
     if arrow_path.is_file() {
         let bytes = match std::fs::read(&arrow_path) {
@@ -1232,44 +1265,13 @@ pub fn load_leontief_atlas_priors_with_generation(
                     );
                     return Vec::new();
                 }
-                return records
-                    .into_iter()
-                    .filter(|p| validate_and_cap_leontief_e1_prior(p, 0).is_some())
-                    .collect();
+                return records.into_iter().filter(passes_guards).collect();
             }
             Err(e) => {
                 eprintln!("[Atlas Prior Arrow] Corrupt .arrow file {}: {} (fail-closed)", arrow_path.display(), e);
                 return Vec::new();
             }
         }
-    }
-
-    // 3. Explicit Legacy Fallback ONLY: leontief_atlas_priors.json
-    let json_path = ipc_dir.join("leontief_atlas_priors.json");
-    if json_path.is_file() {
-        eprintln!("[Atlas Prior] Notice: Falling back to explicit legacy JSON: {}", json_path.display());
-        let raw_items: Vec<LeontiefAtlasPrior> = std::fs::read_to_string(&json_path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-            .map(|val| {
-                if let Some(arr) = val.as_array() {
-                    arr.iter()
-                        .filter_map(|item| serde_json::from_value::<LeontiefAtlasPrior>(item.clone()).ok())
-                        .collect()
-                } else if let Some(arr) = val.get("priors").and_then(|v| v.as_array()) {
-                    arr.iter()
-                        .filter_map(|item| serde_json::from_value::<LeontiefAtlasPrior>(item.clone()).ok())
-                        .collect()
-                } else {
-                    Vec::new()
-                }
-            })
-            .unwrap_or_default();
-
-        return raw_items
-            .into_iter()
-            .filter(|p| validate_and_cap_leontief_e1_prior(p, 0).is_some())
-            .collect();
     }
 
     Vec::new()
@@ -1587,5 +1589,49 @@ mod mission_filter_reachability_tests {
             r_dead.target_visibility,
             shadow_search_planner::MoveFunctionVisibility::Private
         );
+    }
+
+    #[test]
+    fn test_to_leontief_prior_snapshot_fail_closed_zero_on_invalid_or_non_finite() {
+        let bad_cases = [
+            (f64::NAN, 0.5, 10.0),
+            (f64::INFINITY, 0.5, 10.0),
+            (-0.15, 0.5, 10.0),
+            (0.95, 1.0, 10.0),
+            (0.18, 0.5, f64::NAN),
+        ];
+        for (raw_e1, rho, kappa) in bad_cases {
+            let prior = LeontiefAtlasPrior {
+                doc_package_key: "cetus_clmm".to_string(),
+                move_package_digest: "0x1eabed72".to_string(),
+                module_fn: "pool::swap".to_string(),
+                stage_effort_x: 0.4,
+                adjoint_y: 0.3,
+                bounded_e1_prior: raw_e1,
+                spectral_radius_hat: rho,
+                kappa_cond: kappa,
+                truncated: false,
+            };
+            let snap = to_leontief_prior_snapshot(&prior);
+            assert_eq!(
+                snap.bounded_e1_prior, 0.0,
+                "invalid prior must fail-closed to 0.0 instead of raw {raw_e1}"
+            );
+        }
+
+        let valid = LeontiefAtlasPrior {
+            doc_package_key: "cetus_clmm".to_string(),
+            move_package_digest: "0x1eabed72".to_string(),
+            module_fn: "pool::swap".to_string(),
+            stage_effort_x: 0.4,
+            adjoint_y: 0.3,
+            bounded_e1_prior: 0.17,
+            spectral_radius_hat: 0.5,
+            kappa_cond: 12.0,
+            truncated: false,
+        };
+        let snap_ok = to_leontief_prior_snapshot(&valid);
+        assert!(snap_ok.passes_five_guards());
+        assert!((snap_ok.bounded_e1_prior - 0.17).abs() < 1e-12);
     }
 }

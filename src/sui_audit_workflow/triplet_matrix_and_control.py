@@ -972,7 +972,7 @@ class ContextualBanditScheduler:
                     "pulls": stats["pulls"],
                     "empirical_pulls": stats["empirical_pulls"],
                     "prior_pulls": stats["prior_pulls"],
-                    "is_prior_only": stats["empirical_pulls"] == 0.0,
+                    "is_prior_only": math.isclose(stats["empirical_pulls"], 0.0, abs_tol=1e-12),
                 }
 
         if zero_pull_arms:
@@ -981,7 +981,11 @@ class ContextualBanditScheduler:
         else:
             chosen_arm = max(bucket.keys(), key=lambda a: all_ucb[a]["ucb_score"])
             chosen_stats = bucket[chosen_arm]
-            mode = "ucb1_with_priors" if chosen_stats["empirical_pulls"] == 0.0 else "ucb1_empirical"
+            mode = (
+                "ucb1_with_priors"
+                if math.isclose(chosen_stats["empirical_pulls"], 0.0, abs_tol=1e-12)
+                else "ucb1_empirical"
+            )
 
         chosen_entry = all_ucb[chosen_arm]
         return {

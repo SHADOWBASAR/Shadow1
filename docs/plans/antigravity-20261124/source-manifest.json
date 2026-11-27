@@ -5,9 +5,9 @@
   "sources": [
     {
       "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\shadow1_full_architecture_master_plan.md",
-      "source_sha256": "f40a690c5711f4d29f004db0caa33395eda4a413551f515e2c33e5e7fe119e09",
+      "source_sha256": "3eb1e952e1d5189d5ebe88e024f0bf5a1788359c207b0f826fbe831fc45cd06d",
       "git_path": "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
-      "git_sha256": "9c45a45e2625eaef881e3dc5e56fae7b0c3f1f77a397dbf0c0dc79b5cd698b46"
+      "git_sha256": "3eb1e952e1d5189d5ebe88e024f0bf5a1788359c207b0f826fbe831fc45cd06d"
     },
     {
       "source_path": "C:\\Users\\User\\.gemini\\antigravity\\brain\\a30795c5-0b4c-45d4-815e-fbcc89f43e8b\\scratch\\plan_track_1_infra_azure_gcp_20261123.md",
@@ -2466,5 +2466,418 @@
       "https://github.com/FalkorDB/FalkorDB",
       "https://docs.nvidia.com/jetson/orin-nano-devkit/user-guide/index.html"
     ]
-  }
+  },
+  "synchronized_plan_directory_20261124_s26": {
+    "synchronized_at": "2026-11-25T19:40:47.566480+00:00",
+    "master_plan_sections": "0..26",
+    "master_plan_sha256": "0038bd48c7e7c060782f5087ef668f1f46628043b4faa8bb9388759270365554",
+    "newly_imported_from_scratch": [
+      {
+        "file": "triad1_fw_zero_json_bus_20261124.md",
+        "source_path": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/triad1_fw_zero_json_bus_20261124.md",
+        "source_sha256": "102bcd20329b8cad40e84a5507053535a4b345e99ebee2c73e7c69b74335827c",
+        "imported_sha256": "102bcd20329b8cad40e84a5507053535a4b345e99ebee2c73e7c69b74335827c",
+        "bytes": 20884
+      },
+      {
+        "file": "triad2_rust_zero_json_bus_20261124.md",
+        "source_path": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/triad2_rust_zero_json_bus_20261124.md",
+        "source_sha256": "d819d3bc0d2a6f74b4bc030bbcb93ae8503512ba5527e46db5d1152d0a1f9aef",
+        "imported_sha256": "d819d3bc0d2a6f74b4bc030bbcb93ae8503512ba5527e46db5d1152d0a1f9aef",
+        "bytes": 39931
+      },
+      {
+        "file": "audit_leontief_atlas_pilots_vs_masterplan_20261124.md",
+        "source_path": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/audit_leontief_atlas_pilots_vs_masterplan_20261124.md",
+        "source_sha256": "ece0bbc63ddafaadbe6c06c90ab4baec5f715f72f9520031a208dfd9cdd73dba",
+        "imported_sha256": "ece0bbc63ddafaadbe6c06c90ab4baec5f715f72f9520031a208dfd9cdd73dba",
+        "bytes": 19697
+      },
+      {
+        "file": "audit_openclaw_missed_atlas_leontief_pilots_20261124.md",
+        "source_path": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/audit_openclaw_missed_atlas_leontief_pilots_20261124.md",
+        "source_sha256": "747ddf7c8df26f85519829ef553a5db612cce9a80824441517568a63e4b88303",
+        "imported_sha256": "747ddf7c8df26f85519829ef553a5db612cce9a80824441517568a63e4b88303",
+        "bytes": 22711
+      },
+      {
+        "file": "audit_and_upload_azure_memory_code_deploy_20261124.md",
+        "source_path": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/audit_and_upload_azure_memory_code_deploy_20261124.md",
+        "source_sha256": "06d510faca971170a98cee2baf79630b6869019faed70c46383afbe4651adfc7",
+        "imported_sha256": "06d510faca971170a98cee2baf79630b6869019faed70c46383afbe4651adfc7",
+        "bytes": 24106
+      },
+      {
+        "file": "openclaw_framework_einzelabnahme_20261124.md",
+        "source_path": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/openclaw_framework_einzelabnahme_20261124.md",
+        "source_sha256": "a211a7c837f98cbb2268c004fb074d60833bb573fae95b4a4f6444780e99b049",
+        "imported_sha256": "a211a7c837f98cbb2268c004fb074d60833bb573fae95b4a4f6444780e99b049",
+        "bytes": 12539
+      },
+      {
+        "file": "openclaw_master_full_L1_L4600_gap_matrix_20261123.md",
+        "source_path": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/openclaw_master_full_L1_L4600_gap_matrix_20261123.md",
+        "source_sha256": "26ae54588c6083071e00ea16c30006c855ccfe983bbdc8813a76ae82a357bf0b",
+        "imported_sha256": "26ae54588c6083071e00ea16c30006c855ccfe983bbdc8813a76ae82a357bf0b",
+        "bytes": 42158
+      },
+      {
+        "file": "openclaw_knowledge_store_audit_20261123.md",
+        "source_path": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/openclaw_knowledge_store_audit_20261123.md",
+        "source_sha256": "77d034dfe1ea01d266596ff7646bf448b24626695e45c8e95463e5d82c5c365f",
+        "imported_sha256": "77d034dfe1ea01d266596ff7646bf448b24626695e45c8e95463e5d82c5c365f",
+        "bytes": 25497
+      }
+    ],
+    "complete_directory_file_count": 33,
+    "complete_directory_files": [
+      {
+        "file": "audit_and_upload_azure_memory_code_deploy_20261124.md",
+        "bytes": 24106,
+        "sha256": "06d510faca971170a98cee2baf79630b6869019faed70c46383afbe4651adfc7"
+      },
+      {
+        "file": "audit_full_worktree_frameworks_adapters_600fns_20261124.md",
+        "bytes": 46816,
+        "sha256": "d67c7e7201755ec50d378515d560acb3c3a1c64f3d081cb66409449f404391e7"
+      },
+      {
+        "file": "audit_leontief_atlas_pilots_vs_masterplan_20261124.md",
+        "bytes": 19697,
+        "sha256": "ece0bbc63ddafaadbe6c06c90ab4baec5f715f72f9520031a208dfd9cdd73dba"
+      },
+      {
+        "file": "audit_master_plan_missing_items_20261124.md",
+        "bytes": 25853,
+        "sha256": "5c27a0ce525e85872efb50e7c25ba0dc104e7fc7916039045a01ade9f7d76007"
+      },
+      {
+        "file": "audit_openclaw_missed_atlas_leontief_pilots_20261124.md",
+        "bytes": 22711,
+        "sha256": "747ddf7c8df26f85519829ef553a5db612cce9a80824441517568a63e4b88303"
+      },
+      {
+        "file": "audit_why_zero_framework_findings_20261124.md",
+        "bytes": 27873,
+        "sha256": "de00e97854a92b6edb470111cebdd2815d0170ada000511ad2cc39845c1fe40e"
+      },
+      {
+        "file": "DISSERTATION_MATH_MODELS_AND_SMT_RACING_BIBLE - Kopie.md",
+        "bytes": 27213,
+        "sha256": "b1be9df460b7873f4baa2640f44c5e36738d11ff2dab0fddc264868fa9e51d3b"
+      },
+      {
+        "file": "FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md",
+        "bytes": 32751,
+        "sha256": "4412f684ff75c6a1ea5fe71a2621c726dbd6d5fbd0f14fd3fc6c490de91862f5"
+      },
+      {
+        "file": "FORSCHUNG SHADOW MIT LEONTIEF ATLAS.md",
+        "bytes": 10526,
+        "sha256": "936579497aa47a4c7c22da39ff83d89eb33e04ca929bfb4456dee4551493be1e"
+      },
+      {
+        "file": "hauptplan zeichung.pdf",
+        "bytes": 9691787,
+        "sha256": "0e9a08384741e9640768c14982b2ad5acd6d85c0321624d9d691d64d275bf086"
+      },
+      {
+        "file": "openclaw_astra_graph_sql_gpu_hardware_20261124.md",
+        "bytes": 13945,
+        "sha256": "d32152e0242e0b970d9adf15a17a04b57d1d28781934e397123a1d1dcf68bc16"
+      },
+      {
+        "file": "openclaw_atlas_leontief_scenarios_analysis_20261123.md",
+        "bytes": 25633,
+        "sha256": "8e945797e130b558e81aa6e5f6a4d2e6bbbe6d7551460dbe19dfcdb5a7fc6d08"
+      },
+      {
+        "file": "openclaw_framework_einzelabnahme_20261124.md",
+        "bytes": 12539,
+        "sha256": "a211a7c837f98cbb2268c004fb074d60833bb573fae95b4a4f6444780e99b049"
+      },
+      {
+        "file": "openclaw_knowledge_store_audit_20261123.md",
+        "bytes": 25497,
+        "sha256": "77d034dfe1ea01d266596ff7646bf448b24626695e45c8e95463e5d82c5c365f"
+      },
+      {
+        "file": "openclaw_master_full_L1_L4600_gap_matrix_20261123.md",
+        "bytes": 42158,
+        "sha256": "26ae54588c6083071e00ea16c30006c855ccfe983bbdc8813a76ae82a357bf0b"
+      },
+      {
+        "file": "Perplexite letzte analyse geminifor.md",
+        "bytes": 21134,
+        "sha256": "a147c76c465f0f324d67671a6a8a53212de5fec2c6a4a3e5c5c081d98914e8f8"
+      },
+      {
+        "file": "Phasenverschobene Multi-Graphen-Kog.md",
+        "bytes": 165254,
+        "sha256": "223584fe99084c79751c88f0cfaf38e060359296df71dcc66e811fca12d99fd6"
+      },
+      {
+        "file": "plan_h1_2node_arcadedb_ladybug_hdc_magma_20261124.md",
+        "bytes": 30675,
+        "sha256": "fea12e978866d771718506230c18da29b5eed40832ddd9c1eaed5eac1d23902b"
+      },
+      {
+        "file": "plan_h2_movy600_supradiim_triofuzz_2node_20261124.md",
+        "bytes": 33285,
+        "sha256": "eff84c92957d4f797e59637180e8803c48c288454e50505cad40406bd84c07c1"
+      },
+      {
+        "file": "plan_track_1_infra_azure_gcp_20261123.md",
+        "bytes": 19193,
+        "sha256": "73485155c3027dbac59dce3aa4b0f4aaeeab3daea33e995fd3212cfddb85cea0"
+      },
+      {
+        "file": "plan_track_2_leontief_atlas_math_20261123.md",
+        "bytes": 26009,
+        "sha256": "41988e9e8eeeff27407d7276ef20106829c406ee99f2b761e984ec476ad64a7e"
+      },
+      {
+        "file": "plan_track_3_memory_graphs_knowledge_20261123.md",
+        "bytes": 22406,
+        "sha256": "62ad2f5dc4e1dca6dcf5fd2e341fb860390c35247de33f3709a90e71511f651f"
+      },
+      {
+        "file": "plan_track_4_frameworks_cartography_movy_20261123.md",
+        "bytes": 17518,
+        "sha256": "f26caf0323fda8c3e3fa784e364ffd29965aab397105066b36f881f674e29825"
+      },
+      {
+        "file": "plan_track_5_rules_gitops_worktrees_20261123.md",
+        "bytes": 22876,
+        "sha256": "c0afc157b8389f3f5c440a4cd632983256ffb10d5d379eb6ac6ab8487857538e"
+      },
+      {
+        "file": "plan_track_6_test_matrix_and_verification_20261123.md",
+        "bytes": 44741,
+        "sha256": "5f0a6513812da0361ef49045dd9a3f9958048d44a5156d85190e7cf34e344088"
+      },
+      {
+        "file": "README.md",
+        "bytes": 25436,
+        "sha256": "89d5cd84630ae05a7b3bc06b2d3b4443d621805b426ed1f4b229758a4bee63c0"
+      },
+      {
+        "file": "shadow1_full_architecture_master_plan.md",
+        "bytes": 216773,
+        "sha256": "0038bd48c7e7c060782f5087ef668f1f46628043b4faa8bb9388759270365554"
+      },
+      {
+        "file": "sonar_dept_fix_matrix_20261124.md",
+        "bytes": 42780,
+        "sha256": "b834b525a07eec3cdbd1a7c69bd6d3ff548c1810e8b426f96368b49160635b70"
+      },
+      {
+        "file": "triad1_fw_zero_json_bus_20261124.md",
+        "bytes": 20884,
+        "sha256": "102bcd20329b8cad40e84a5507053535a4b345e99ebee2c73e7c69b74335827c"
+      },
+      {
+        "file": "triad2_rust_zero_json_bus_20261124.md",
+        "bytes": 39931,
+        "sha256": "d819d3bc0d2a6f74b4bc030bbcb93ae8503512ba5527e46db5d1152d0a1f9aef"
+      },
+      {
+        "file": "triad3_graph_sql_arrow_vs_arcadedb_20261124.md",
+        "bytes": 33657,
+        "sha256": "7ec910d5c9a8b64a11d68447effcbd0cd24ca75ff74aba0d475777e6bc221d35"
+      },
+      {
+        "file": "triad4_live_leontief_atlas_thf_jax_cudax_jetson_20261124.md",
+        "bytes": 35296,
+        "sha256": "1610affe07d7daa88d11aaa02e8cb18c5c0088b6dbbebd9784d115211b296997"
+      },
+      {
+        "file": "triad5_1_2_azure_failover_and_zero_json_bus_20261124.md",
+        "bytes": 38238,
+        "sha256": "6ffa77a9d8774d531a8279e1286ab437a7767b61d2cd6e0b3ceb818f4d737800"
+      }
+    ],
+    "complete_directory_files_count": 33,
+    "manifest_path": "docs/plans/antigravity-20261124/source-manifest.json",
+    "git_head": "44092ae",
+    "git_branch": "feat/movy-01-06-integration",
+    "working_tree_state": "dirty_local_with_untracked_plan_docs",
+    "directory_total_files_including_manifest": 34
+  },
+  "manifest_revision_context": {
+    "manifest_path": "docs/plans/antigravity-20261124/source-manifest.json",
+    "git_head": "44092ae",
+    "git_branch": "feat/movy-01-06-integration",
+    "working_tree_state": "dirty_local_with_untracked_plan_docs",
+    "synchronized_at": "2026-11-25T19:40:47.566480+00:00"
+  },
+  "complete_directory_files_count": 33,
+  "directory_total_files_including_manifest": 34,
+  "complete_directory_files": [
+    {
+      "file": "audit_and_upload_azure_memory_code_deploy_20261124.md",
+      "bytes": 24106,
+      "sha256": "06d510faca971170a98cee2baf79630b6869019faed70c46383afbe4651adfc7"
+    },
+    {
+      "file": "audit_full_worktree_frameworks_adapters_600fns_20261124.md",
+      "bytes": 46816,
+      "sha256": "d67c7e7201755ec50d378515d560acb3c3a1c64f3d081cb66409449f404391e7"
+    },
+    {
+      "file": "audit_leontief_atlas_pilots_vs_masterplan_20261124.md",
+      "bytes": 19697,
+      "sha256": "ece0bbc63ddafaadbe6c06c90ab4baec5f715f72f9520031a208dfd9cdd73dba"
+    },
+    {
+      "file": "audit_master_plan_missing_items_20261124.md",
+      "bytes": 25853,
+      "sha256": "5c27a0ce525e85872efb50e7c25ba0dc104e7fc7916039045a01ade9f7d76007"
+    },
+    {
+      "file": "audit_openclaw_missed_atlas_leontief_pilots_20261124.md",
+      "bytes": 22711,
+      "sha256": "747ddf7c8df26f85519829ef553a5db612cce9a80824441517568a63e4b88303"
+    },
+    {
+      "file": "audit_why_zero_framework_findings_20261124.md",
+      "bytes": 27873,
+      "sha256": "de00e97854a92b6edb470111cebdd2815d0170ada000511ad2cc39845c1fe40e"
+    },
+    {
+      "file": "DISSERTATION_MATH_MODELS_AND_SMT_RACING_BIBLE - Kopie.md",
+      "bytes": 27213,
+      "sha256": "b1be9df460b7873f4baa2640f44c5e36738d11ff2dab0fddc264868fa9e51d3b"
+    },
+    {
+      "file": "FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md",
+      "bytes": 32751,
+      "sha256": "4412f684ff75c6a1ea5fe71a2621c726dbd6d5fbd0f14fd3fc6c490de91862f5"
+    },
+    {
+      "file": "FORSCHUNG SHADOW MIT LEONTIEF ATLAS.md",
+      "bytes": 10526,
+      "sha256": "936579497aa47a4c7c22da39ff83d89eb33e04ca929bfb4456dee4551493be1e"
+    },
+    {
+      "file": "hauptplan zeichung.pdf",
+      "bytes": 9691787,
+      "sha256": "0e9a08384741e9640768c14982b2ad5acd6d85c0321624d9d691d64d275bf086"
+    },
+    {
+      "file": "openclaw_astra_graph_sql_gpu_hardware_20261124.md",
+      "bytes": 13945,
+      "sha256": "d32152e0242e0b970d9adf15a17a04b57d1d28781934e397123a1d1dcf68bc16"
+    },
+    {
+      "file": "openclaw_atlas_leontief_scenarios_analysis_20261123.md",
+      "bytes": 25633,
+      "sha256": "8e945797e130b558e81aa6e5f6a4d2e6bbbe6d7551460dbe19dfcdb5a7fc6d08"
+    },
+    {
+      "file": "openclaw_framework_einzelabnahme_20261124.md",
+      "bytes": 12539,
+      "sha256": "a211a7c837f98cbb2268c004fb074d60833bb573fae95b4a4f6444780e99b049"
+    },
+    {
+      "file": "openclaw_knowledge_store_audit_20261123.md",
+      "bytes": 25497,
+      "sha256": "77d034dfe1ea01d266596ff7646bf448b24626695e45c8e95463e5d82c5c365f"
+    },
+    {
+      "file": "openclaw_master_full_L1_L4600_gap_matrix_20261123.md",
+      "bytes": 42158,
+      "sha256": "26ae54588c6083071e00ea16c30006c855ccfe983bbdc8813a76ae82a357bf0b"
+    },
+    {
+      "file": "Perplexite letzte analyse geminifor.md",
+      "bytes": 21134,
+      "sha256": "a147c76c465f0f324d67671a6a8a53212de5fec2c6a4a3e5c5c081d98914e8f8"
+    },
+    {
+      "file": "Phasenverschobene Multi-Graphen-Kog.md",
+      "bytes": 165254,
+      "sha256": "223584fe99084c79751c88f0cfaf38e060359296df71dcc66e811fca12d99fd6"
+    },
+    {
+      "file": "plan_h1_2node_arcadedb_ladybug_hdc_magma_20261124.md",
+      "bytes": 30675,
+      "sha256": "fea12e978866d771718506230c18da29b5eed40832ddd9c1eaed5eac1d23902b"
+    },
+    {
+      "file": "plan_h2_movy600_supradiim_triofuzz_2node_20261124.md",
+      "bytes": 33285,
+      "sha256": "eff84c92957d4f797e59637180e8803c48c288454e50505cad40406bd84c07c1"
+    },
+    {
+      "file": "plan_track_1_infra_azure_gcp_20261123.md",
+      "bytes": 19193,
+      "sha256": "73485155c3027dbac59dce3aa4b0f4aaeeab3daea33e995fd3212cfddb85cea0"
+    },
+    {
+      "file": "plan_track_2_leontief_atlas_math_20261123.md",
+      "bytes": 26009,
+      "sha256": "41988e9e8eeeff27407d7276ef20106829c406ee99f2b761e984ec476ad64a7e"
+    },
+    {
+      "file": "plan_track_3_memory_graphs_knowledge_20261123.md",
+      "bytes": 22406,
+      "sha256": "62ad2f5dc4e1dca6dcf5fd2e341fb860390c35247de33f3709a90e71511f651f"
+    },
+    {
+      "file": "plan_track_4_frameworks_cartography_movy_20261123.md",
+      "bytes": 17518,
+      "sha256": "f26caf0323fda8c3e3fa784e364ffd29965aab397105066b36f881f674e29825"
+    },
+    {
+      "file": "plan_track_5_rules_gitops_worktrees_20261123.md",
+      "bytes": 22876,
+      "sha256": "c0afc157b8389f3f5c440a4cd632983256ffb10d5d379eb6ac6ab8487857538e"
+    },
+    {
+      "file": "plan_track_6_test_matrix_and_verification_20261123.md",
+      "bytes": 44741,
+      "sha256": "5f0a6513812da0361ef49045dd9a3f9958048d44a5156d85190e7cf34e344088"
+    },
+    {
+      "file": "README.md",
+      "bytes": 25436,
+      "sha256": "89d5cd84630ae05a7b3bc06b2d3b4443d621805b426ed1f4b229758a4bee63c0"
+    },
+    {
+      "file": "shadow1_full_architecture_master_plan.md",
+      "bytes": 222700,
+      "sha256": "33759bdac9b82f6facf8327889badb98ff89cdb9e2cf9118c06be06635d4d25a"
+    },
+    {
+      "file": "sonar_dept_fix_matrix_20261124.md",
+      "bytes": 42780,
+      "sha256": "b834b525a07eec3cdbd1a7c69bd6d3ff548c1810e8b426f96368b49160635b70"
+    },
+    {
+      "file": "triad1_fw_zero_json_bus_20261124.md",
+      "bytes": 20884,
+      "sha256": "102bcd20329b8cad40e84a5507053535a4b345e99ebee2c73e7c69b74335827c"
+    },
+    {
+      "file": "triad2_rust_zero_json_bus_20261124.md",
+      "bytes": 39931,
+      "sha256": "d819d3bc0d2a6f74b4bc030bbcb93ae8503512ba5527e46db5d1152d0a1f9aef"
+    },
+    {
+      "file": "triad3_graph_sql_arrow_vs_arcadedb_20261124.md",
+      "bytes": 33657,
+      "sha256": "7ec910d5c9a8b64a11d68447effcbd0cd24ca75ff74aba0d475777e6bc221d35"
+    },
+    {
+      "file": "triad4_live_leontief_atlas_thf_jax_cudax_jetson_20261124.md",
+      "bytes": 35296,
+      "sha256": "1610affe07d7daa88d11aaa02e8cb18c5c0088b6dbbebd9784d115211b296997"
+    },
+    {
+      "file": "triad5_1_2_azure_failover_and_zero_json_bus_20261124.md",
+      "bytes": 38238,
+      "sha256": "6ffa77a9d8774d531a8279e1286ab437a7767b61d2cd6e0b3ceb818f4d737800"
+    }
+  ]
 }

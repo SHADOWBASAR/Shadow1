@@ -36,9 +36,64 @@ fn store_has_package_bytecode<T>(store: &CachedStore<T>, pkg_id: &MoveAddress) -
         .is_some_and(|obj| obj.data.try_as_package().is_some())
 }
 
+async fn load_canonical_abi_overlay_async() -> Option<CanonicalAbiOverlay> {
+    let overlay_env = std::env::var("SHADOW_CANONICAL_ABIS_PATH").ok();
+    let overlay_candidates = [
+        overlay_env.as_deref(),
+        Some("/dev/shm/shadow/canonical_defi_oracle_abis.json"),
+        Some("/mnt/disks/shadow-data/shadow_cache/canonical_defi_oracle_abis.json"),
+    ];
+    let mut chosen: Option<PathBuf> = None;
+    for cand in overlay_candidates.into_iter().flatten() {
+        let p = PathBuf::from(cand);
+        if tokio::fs::metadata(&p)
+            .await
+            .map(|m| m.is_file())
+            .unwrap_or(false)
+        {
+            chosen = Some(p);
+            break;
+        }
+    }
+    let overlay_path = chosen?;
+    tokio::task::spawn_blocking(move || {
+        let fp = std::fs::File::open(overlay_path).ok()?;
+        let reader = std::io::BufReader::with_capacity(2 * 1024 * 1024, fp);
+        serde_json::from_reader::<_, CanonicalAbiOverlay>(reader).ok()
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+async fn save_bytes_async(
+    output: &Option<PathBuf>,
+    fname: &str,
+    bytes: &[u8],
+) -> Result<(), MovyError> {
+    if let Some(output) = output.as_ref() {
+        let fpath = output.join(fname);
+        tokio::fs::write(&fpath, bytes).await?;
+    }
+    Ok(())
+}
+
+async fn save_json_value_async<V: Serialize>(
+    output: &Option<PathBuf>,
+    fname: &str,
+    val: &V,
+) -> Result<(), MovyError> {
+    if output.is_some() {
+        let payload = serde_json::to_vec_pretty(val)?;
+        save_bytes_async(output, fname, &payload).await?;
+    }
+    Ok(())
+}
+
 fn hydrate_canonical_abis<T>(
     meta: &mut movy_fuzz::meta::FuzzMetadata,
     store: &CachedStore<T>,
+    overlay: Option<CanonicalAbiOverlay>,
 ) -> (usize, usize) {
     // First prune any previously persisted ABIs/targets whose package bytecode is absent in `store`
     // so cached fuzz_meta.json snapshots cannot emit runtime `package missing` log floods.
@@ -101,25 +156,7 @@ fn hydrate_canonical_abis<T>(
         );
     }
 
-    let overlay_env = std::env::var("SHADOW_CANONICAL_ABIS_PATH").ok();
-    let overlay_candidates = [
-        overlay_env.as_deref(),
-        Some("/dev/shm/shadow/canonical_defi_oracle_abis.json"),
-        Some("/mnt/disks/shadow-data/shadow_cache/canonical_defi_oracle_abis.json"),
-    ];
-    let Some(overlay_path) = overlay_candidates
-        .into_iter()
-        .flatten()
-        .map(std::path::Path::new)
-        .find(|p| p.is_file())
-    else {
-        return (0, pruned);
-    };
-    let Ok(fp) = std::fs::File::open(overlay_path) else {
-        return (0, pruned);
-    };
-    let reader = std::io::BufReader::with_capacity(2 * 1024 * 1024, fp);
-    let Ok(overlay) = serde_json::from_reader::<_, CanonicalAbiOverlay>(reader) else {
+    let Some(overlay) = overlay else {
         return (0, pruned);
     };
     let mut added = 0usize;
@@ -193,12 +230,10 @@ fn hydrate_canonical_abis<T>(
 use crate::sui::{
     env::{FuzzTargetArgs, SuiTargetArgs},
     prepare::{
-        hydrate_target_objects_from_grpc, prepare_fuzz_context, write_grpc_hydration_receipt_atomic,
+        GrpcHydrationReceipt, hydrate_target_objects_from_grpc, prepare_fuzz_context,
+        write_grpc_hydration_receipt_atomic,
     },
-    utils::{
-        MovyInitRoles, RngSeed, SuiOnchainArguments, may_save_bytes, may_save_json_value,
-        read_bcs_value,
-    },
+    utils::{MovyInitRoles, RngSeed, SuiOnchainArguments, read_bcs_value},
 };
 
 #[derive(Args, Clone, Debug, Serialize, Deserialize)]
@@ -276,10 +311,10 @@ pub struct SuiFuzzArgs {
 impl SuiFuzzArgs {
     pub async fn run(self) -> Result<(), MovyError> {
         if let Some(output) = &self.output {
-            if output.exists() {
+            if tokio::fs::try_exists(output).await.unwrap_or(false) {
                 if self.force_removal {
                     tracing::info!("Force removal requested, removing {}", output.display());
-                    std::fs::remove_dir_all(output)?;
+                    tokio::fs::remove_dir_all(output).await?;
                 } else {
                     tracing::info!(
                         "Zero-Belobog snapshot protection: Preserving existing directory {}",
@@ -287,54 +322,65 @@ impl SuiFuzzArgs {
                     );
                 }
             }
-            std::fs::create_dir_all(output)?;
+            tokio::fs::create_dir_all(output).await?;
         }
         may_save_json_value(&self.output, "args.json", &self)?;
-        let cached_ready = !self.force_removal
-            && self
-                .output
-                .as_ref()
-                .map(|p| {
-                    let env_p = p.join("env.bin");
-                    let meta_p = p.join("fuzz_meta.json");
-                    env_p.exists()
-                        && meta_p.exists()
-                        && env_p.metadata().map(|m| m.len() > 65_536).unwrap_or(false)
-                        && meta_p
-                            .metadata()
-                            .map(|m2| m2.len() > 65_536)
-                            .unwrap_or(false)
-                })
-                .unwrap_or(false);
+        let cached_ready = if !self.force_removal {
+            if let Some(p) = self.output.as_ref() {
+                let env_p = p.join("env.bin");
+                let meta_p = p.join("fuzz_meta.json");
+                let env_ok = tokio::fs::metadata(&env_p)
+                    .await
+                    .map(|m| m.len() > 65_536)
+                    .unwrap_or(false);
+                let meta_ok = tokio::fs::metadata(&meta_p)
+                    .await
+                    .map(|m| m.len() > 65_536)
+                    .unwrap_or(false);
+                env_ok && meta_ok
+            } else {
+                false
+            }
+        } else {
+            false
+        };
 
         let cached_loaded = if cached_ready {
-            let out_dir = self.output.as_ref().unwrap();
-            let env_p = out_dir.join("env.bin");
-            let meta_p = out_dir.join("fuzz_meta.json");
-            let meta_reader =
-                std::io::BufReader::with_capacity(8 * 1024 * 1024, std::fs::File::open(&meta_p)?);
-            let loaded_meta: movy_fuzz::meta::FuzzMetadata = serde_json::from_reader(meta_reader)?;
-            if cached_snapshot_matches_checkpoint(loaded_meta.checkpoint, self.onchain.checkpoint) {
-                tracing::info!(
-                    "Fast-restoring cached snapshot from {} and {}",
-                    env_p.display(),
-                    meta_p.display()
-                );
-                let env_reader = std::io::BufReader::with_capacity(
+            let out_dir = self.output.as_ref().unwrap().clone();
+            let requested_cp = self.onchain.checkpoint;
+            tokio::task::spawn_blocking(move || -> Result<_, MovyError> {
+                let env_p = out_dir.join("env.bin");
+                let meta_p = out_dir.join("fuzz_meta.json");
+                let meta_reader = std::io::BufReader::with_capacity(
                     8 * 1024 * 1024,
-                    std::fs::File::open(&env_p)?,
+                    std::fs::File::open(&meta_p)?,
                 );
-                let loaded_dump: movy_sui::database::cache::CachedSnapshot =
-                    bcs::from_reader(env_reader)?;
-                Some((loaded_meta, loaded_dump))
-            } else {
-                tracing::warn!(
-                    "Cached snapshot checkpoint {} != requested {:?}; rebuilding FuzzMetadata/CachedSnapshot via prepare_fuzz_context (preserving corpus/crashes)",
-                    loaded_meta.checkpoint,
-                    self.onchain.checkpoint
-                );
-                None
-            }
+                let loaded_meta: movy_fuzz::meta::FuzzMetadata =
+                    serde_json::from_reader(meta_reader)?;
+                if cached_snapshot_matches_checkpoint(loaded_meta.checkpoint, requested_cp) {
+                    tracing::info!(
+                        "Fast-restoring cached snapshot from {} and {}",
+                        env_p.display(),
+                        meta_p.display()
+                    );
+                    let env_reader = std::io::BufReader::with_capacity(
+                        8 * 1024 * 1024,
+                        std::fs::File::open(&env_p)?,
+                    );
+                    let loaded_dump: movy_sui::database::cache::CachedSnapshot =
+                        bcs::from_reader(env_reader)?;
+                    Ok(Some((loaded_meta, loaded_dump)))
+                } else {
+                    tracing::warn!(
+                        "Cached snapshot checkpoint {} != requested {:?}; rebuilding FuzzMetadata/CachedSnapshot via prepare_fuzz_context (preserving corpus/crashes)",
+                        loaded_meta.checkpoint,
+                        requested_cp
+                    );
+                    Ok(None)
+                }
+            })
+            .await
+            .map_err(|e| MovyError::Other(eyre!("cached snapshot load join error: {e}")))??
         } else {
             None
         };
@@ -356,11 +402,18 @@ impl SuiFuzzArgs {
             let testing_env = prepared.env;
             let meta = prepared.meta;
             let hydration_receipt = prepared.hydration_receipt;
-            may_save_json_value(&self.output, "fuzz_meta.json", &meta)?;
-            may_save_json_value(&self.output, "movy_internal_graph.json", &meta)?;
-            may_save_bytes(&self.output, "env.bin", &testing_env.inner().dump().await?)?;
+            require_grpc_hydration_or_explicit_graphql(self.graphql, &hydration_receipt)?;
+            save_json_value_async(&self.output, "fuzz_meta.json", &meta).await?;
+            save_json_value_async(&self.output, "movy_internal_graph.json", &meta).await?;
+            save_bytes_async(&self.output, "env.bin", &testing_env.inner().dump().await?).await?;
             if let Some(out_dir) = &self.output {
-                write_grpc_hydration_receipt_atomic(out_dir, &hydration_receipt)?;
+                let out_owned = out_dir.clone();
+                let receipt_owned = hydration_receipt.clone();
+                tokio::task::spawn_blocking(move || {
+                    write_grpc_hydration_receipt_atomic(&out_owned, &receipt_owned)
+                })
+                .await
+                .map_err(|e| MovyError::Other(eyre!("receipt write join error: {e}")))??;
             }
             let inner = testing_env.into_inner();
             let inner = Arc::try_unwrap(inner).unwrap();
@@ -391,20 +444,23 @@ impl SuiFuzzArgs {
             TrivialBackStore::T2(EmptyStore)
         };
         let store = CachedStore::new(inner);
-        let initial_env_len = self
-            .output
-            .as_ref()
-            .and_then(|p| std::fs::metadata(p.join("env.bin")).ok())
-            .map(|m| m.len())
-            .unwrap_or(0);
+        let initial_env_len = if let Some(p) = self.output.as_ref() {
+            tokio::fs::metadata(p.join("env.bin"))
+                .await
+                .map(|m| m.len())
+                .unwrap_or(0)
+        } else {
+            0
+        };
         let should_merge_master =
             initial_env_len < 100_000_000 && self.time_limit.map(|t| t > 120).unwrap_or(true);
         let mut merged_snapshots_count = 0usize;
         if should_merge_master {
-            let self_env_canon = self
-                .output
-                .as_ref()
-                .and_then(|p| std::fs::canonicalize(p.join("env.bin")).ok());
+            let self_env_canon = if let Some(p) = self.output.as_ref() {
+                tokio::fs::canonicalize(p.join("env.bin")).await.ok()
+            } else {
+                None
+            };
             let mut seen_snaps: Vec<(std::path::PathBuf, u64)> = Vec::new();
             for snap in [
                 "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
@@ -415,17 +471,19 @@ impl SuiFuzzArgs {
                 "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/env.bin",
             ] {
                 let p = std::path::Path::new(snap);
-                if !p.exists() {
+                if !tokio::fs::try_exists(p).await.unwrap_or(false) {
                     continue;
                 }
-                let Ok(meta_fs) = std::fs::metadata(p) else {
+                let Ok(meta_fs) = tokio::fs::metadata(p).await else {
                     continue;
                 };
                 let len = meta_fs.len();
                 if len <= 1_048_576 {
                     continue;
                 }
-                let canon = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+                let canon = tokio::fs::canonicalize(p)
+                    .await
+                    .unwrap_or_else(|_| p.to_path_buf());
                 if self_env_canon.as_ref() == Some(&canon) {
                     continue;
                 }
@@ -436,8 +494,11 @@ impl SuiFuzzArgs {
                 {
                     continue;
                 }
-                if let Ok(base_snap) =
-                    read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(p)
+                let p_owned = p.to_path_buf();
+                if let Ok(Ok(base_snap)) = tokio::task::spawn_blocking(move || {
+                    read_bcs_value::<movy_sui::database::cache::CachedSnapshot>(&p_owned)
+                })
+                .await
                 {
                     tracing::info!(
                         "Pre-seeding CachedStore from hydrated snapshot {} ({} bytes)",
@@ -461,11 +522,19 @@ impl SuiFuzzArgs {
             let receipt =
                 hydrate_target_objects_from_grpc(&self.rpc, &self.target, &store, meta.checkpoint)
                     .await;
+            require_grpc_hydration_or_explicit_graphql(self.graphql, &receipt)?;
             if let Some(out_dir) = &self.output {
-                write_grpc_hydration_receipt_atomic(out_dir, &receipt)?;
+                let out_owned = out_dir.clone();
+                let receipt_owned = receipt.clone();
+                tokio::task::spawn_blocking(move || {
+                    write_grpc_hydration_receipt_atomic(&out_owned, &receipt_owned)
+                })
+                .await
+                .map_err(|e| MovyError::Other(eyre!("receipt write join error: {e}")))??;
             }
         }
-        let (abis_added, abis_pruned) = hydrate_canonical_abis(&mut meta, &store);
+        let canonical_overlay = load_canonical_abi_overlay_async().await;
+        let (abis_added, abis_pruned) = hydrate_canonical_abis(&mut meta, &store, canonical_overlay);
         let is_test_only_helper =
             |name: &str| name.ends_with("_for_testing") || name.contains("_for_testing_");
         let before_targets = meta.target_functions.len();
@@ -495,8 +564,8 @@ impl SuiFuzzArgs {
             {
                 let tmp_p = out_dir.join("fuzz_meta.json.tmp");
                 let dst_p = out_dir.join("fuzz_meta.json");
-                if std::fs::write(&tmp_p, &meta_bytes).is_ok() {
-                    let _ = std::fs::rename(&tmp_p, &dst_p);
+                if tokio::fs::write(&tmp_p, &meta_bytes).await.is_ok() {
+                    let _ = tokio::fs::rename(&tmp_p, &dst_p).await;
                 }
             }
         }
@@ -509,8 +578,8 @@ impl SuiFuzzArgs {
                 if let Ok(merged_bytes) = bcs::to_bytes(&store.dump_snapshot()) {
                     let tmp_p = out_dir.join("env.bin.tmp");
                     let dst_p = out_dir.join("env.bin");
-                    if std::fs::write(&tmp_p, &merged_bytes).is_ok() {
-                        let _ = std::fs::rename(&tmp_p, &dst_p);
+                    if tokio::fs::write(&tmp_p, &merged_bytes).await.is_ok() {
+                        let _ = tokio::fs::rename(&tmp_p, &dst_p).await;
                         tracing::info!(
                             "Persisted merged hydrated snapshot to {} ({} bytes)",
                             dst_p.display(),
@@ -580,9 +649,43 @@ fn should_persist_merged_snapshot(
     output_present && merged_snapshots_count > 0 && initial_env_len < 100_000_000
 }
 
+/// The CLI's --graphql flag is the explicit opt-in to continue with GraphQL
+/// when gRPC supplied none of the requested target objects.
+fn require_grpc_hydration_or_explicit_graphql(
+    graphql: bool,
+    receipt: &GrpcHydrationReceipt,
+) -> Result<(), MovyError> {
+    if !graphql && receipt.requested_count > 0 && receipt.hydrated_count == 0 {
+        return Err(color_eyre::eyre::eyre!(
+            "gRPC hydrated 0/{} requested target objects from {}; retry with a working RPC or explicitly enable --graphql fallback",
+            receipt.requested_count,
+            receipt.rpc_url
+        )
+        .into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod fuzz_checkpoint_and_persist_tests {
     use super::*;
+
+    #[test]
+    fn grpc_hydration_failure_requires_explicit_graphql_fallback() {
+        use crate::sui::prepare::build_grpc_hydration_receipt;
+
+        let empty = build_grpc_hydration_receipt(341_905_794, "http://127.0.0.1:9005", 2, 0, &[]);
+        assert!(require_grpc_hydration_or_explicit_graphql(false, &empty).is_err());
+        assert!(require_grpc_hydration_or_explicit_graphql(true, &empty).is_ok());
+
+        let no_targets =
+            build_grpc_hydration_receipt(341_905_794, "http://127.0.0.1:9005", 0, 0, &[]);
+        assert!(require_grpc_hydration_or_explicit_graphql(false, &no_targets).is_ok());
+
+        let partially_hydrated =
+            build_grpc_hydration_receipt(341_905_794, "http://127.0.0.1:9005", 2, 1, &[]);
+        assert!(require_grpc_hydration_or_explicit_graphql(false, &partially_hydrated).is_ok());
+    }
 
     #[test]
     fn cached_snapshot_rejects_mismatched_checkpoint() {

@@ -72,5 +72,21 @@
     "canonical_projection": "shadow_asi_arch",
     "canonical_projection_status": "incomplete: dual_graph_nodes/edges empty, missions4; do not assume parity",
     "binding_verified_on": "2026-11-13"
-  }
+  },
+  "isolation_layers": {
+    "active_release_path": "/mnt/disks/shadow-data/Shadow1_release",
+    "legacy_checkout_path": "/mnt/disks/shadow-data/Shadow1",
+    "data_root": "/mnt/disks/shadow-data/Shadow1_release/data",
+    "ipc_root_shm": "/dev/shm/shadow_ipc",
+    "checkpoint_root": "/mnt/disks/shadow-data/checkpoint_full",
+    "max_movy_workers": 8
+  },
+  "systemd_units": [
+    "shadow-rust-controller.service",
+    "shadow-movy-orchestrator.service",
+    "shadow-movy-engine.service",
+    "shadow-prometheus-exporter.service",
+    "sui-fork-339738000.service",
+    "sui-fork-341905794.service"
+  ]
 }

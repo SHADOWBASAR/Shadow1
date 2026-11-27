@@ -848,6 +848,141 @@ ORDER BY priority_hint DESC LIMIT 25
         }
         ingested
     }
+
+    /// Exports active (non-`Contradicted`, non-`Stale`) protocol edges as a `shadow_graph_projection::CsrMatrixF64`.
+    pub fn to_csr_adjacency_matrix(&self) -> (Vec<String>, shadow_graph_projection::CsrMatrixF64) {
+        let mut node_ids: Vec<String> = self.protocol_nodes.keys().cloned().collect();
+        for edge in &self.protocol_edges {
+            if matches!(edge.assertion_status, AssertionStatus::Contradicted | AssertionStatus::Stale) {
+                continue;
+            }
+            if !node_ids.iter().any(|x| x == &edge.source_id) {
+                node_ids.push(edge.source_id.clone());
+            }
+            if !node_ids.iter().any(|x| x == &edge.target_id) {
+                node_ids.push(edge.target_id.clone());
+            }
+        }
+        node_ids.sort();
+        node_ids.dedup();
+        let n = node_ids.len();
+        if n == 0 {
+            return (
+                node_ids,
+                shadow_graph_projection::CsrMatrixF64 {
+                    nrows: 0,
+                    ncols: 0,
+                    indptr: vec![0],
+                    indices: Vec::new(),
+                    data: Vec::new(),
+                },
+            );
+        }
+        let idx_map: HashMap<&str, usize> = node_ids.iter().enumerate().map(|(i, s)| (s.as_str(), i)).collect();
+        let mut adj_rows: Vec<Vec<(usize, f64)>> = vec![Vec::new(); n];
+        for edge in &self.protocol_edges {
+            if matches!(edge.assertion_status, AssertionStatus::Contradicted | AssertionStatus::Stale) {
+                continue;
+            }
+            if let (Some(&src), Some(&dst)) = (
+                idx_map.get(edge.source_id.as_str()),
+                idx_map.get(edge.target_id.as_str()),
+            ) {
+                adj_rows[dst].push((src, 1.0));
+            }
+        }
+        let mut indptr = Vec::with_capacity(n + 1);
+        let mut indices = Vec::new();
+        let mut data = Vec::new();
+        indptr.push(0);
+        for mut row in adj_rows {
+            row.sort_by_key(|(c, _)| *c);
+            row.dedup_by_key(|(c, _)| *c);
+            for (c, w) in row {
+                indices.push(c);
+                data.push(w);
+            }
+            indptr.push(indices.len());
+        }
+        (
+            node_ids,
+            shadow_graph_projection::CsrMatrixF64 {
+                nrows: n,
+                ncols: n,
+                indptr,
+                indices,
+                data,
+            },
+        )
+    }
+
+    /// Computes damped Leontief/Supra-DIIM influence propagation scores over `CsrMatrixF64::matvec`.
+    pub fn compute_csr_influence_scores(&self, damping: f64, steps: usize) -> Vec<(String, f64)> {
+        let (node_ids, csr) = self.to_csr_adjacency_matrix();
+        let n = node_ids.len();
+        if n == 0 {
+            return Vec::new();
+        }
+        let alpha = damping.clamp(0.0, 0.99);
+        let mut x = vec![1.0 / (n as f64); n];
+        for _ in 0..steps.max(1) {
+            let ax = csr.matvec(&x);
+            let mut next = vec![0.0; n];
+            let mut norm = 0.0;
+            for i in 0..n {
+                next[i] = (1.0 - alpha) / (n as f64) + alpha * ax[i];
+                norm += next[i].abs();
+            }
+            if norm > 1e-12 {
+                for v in &mut next {
+                    *v /= norm;
+                }
+            }
+            x = next;
+        }
+        let mut out: Vec<(String, f64)> = node_ids.into_iter().zip(x).collect();
+        out.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        out
+    }
+
+    /// Projects active `AutoComboCandidate` causal chains into bitemporal `shadow_graph_model::TemporalHyperedge`s.
+    pub fn build_temporal_hyperedges(
+        &self,
+        combos: &[AutoComboCandidate],
+        valid_from_cp: u64,
+        tx_recorded_ms: u64,
+    ) -> Vec<shadow_graph_model::TemporalHyperedge> {
+        let bitemporal = shadow_graph_model::BitemporalInterval {
+            valid_from_cp,
+            valid_to_cp: None,
+            tx_recorded_ms,
+        };
+        combos
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, combo)| {
+                let incident_nodes: Vec<String> = [
+                    combo.producer_id.trim(),
+                    combo.propagator_id.trim(),
+                    combo.monetizer_id.trim(),
+                ]
+                .into_iter()
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .collect();
+                if incident_nodes.len() < 2 {
+                    return None;
+                }
+                Some(shadow_graph_model::TemporalHyperedge {
+                    hyperedge_id: format!("THF-{}-{}", valid_from_cp, idx),
+                    incident_nodes,
+                    channel: "CAUSAL_3HOP".to_string(),
+                    weight: combo.priority_hint.clamp(0.0, 1.0),
+                    bitemporal,
+                })
+            })
+            .collect()
+    }
 }
 
 /// Typed 3-tuple causal chain candidate returned by the read-only Neo4j self-sorting
@@ -936,5 +1071,26 @@ mod dual_graph_crates_wiring_tests {
         assert_eq!(proj.edge_count, 3);
         assert!(dg.has_bit_vector_reachability("0x1eab::pool::swap", "0x1eab::oracle::get_price"));
         assert!(!dg.has_bit_vector_reachability("0x1eab::pool::swap", "0x1eab::pool::FlashReceipt"));
+
+        let (_ids, csr) = dg.to_csr_adjacency_matrix();
+        assert_eq!(csr.nrows, 5);
+        assert_eq!(csr.indices.len(), 3);
+        let scores = dg.compute_csr_influence_scores(0.85, 3);
+        assert_eq!(scores.len(), 5);
+
+        let hyperedges = dg.build_temporal_hyperedges(
+            &[AutoComboCandidate {
+                producer_id: "0x1eab::pool::swap".to_string(),
+                propagator_id: "0x1eab::flash::borrow".to_string(),
+                monetizer_id: "0x1eab::oracle::get_price".to_string(),
+                seed_evidence: vec!["ev1".to_string()],
+                priority_hint: 0.9,
+            }],
+            341_905_794,
+            1_795_140_000,
+        );
+        assert_eq!(hyperedges.len(), 1);
+        assert_eq!(hyperedges[0].incident_nodes.len(), 3);
+        assert_eq!(hyperedges[0].bitemporal.valid_from_cp, 341_905_794);
     }
 }

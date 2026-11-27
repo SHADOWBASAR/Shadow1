@@ -1,0 +1,76 @@
+{
+  "schema_version": "2026-11-27",
+  "updated_at": "2026-11-27T18:14:00+01:00",
+  "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
+  "canonical_master_plan_sections": "§0–§31 (1,468 lines, 12 Mermaid diagrams)",
+  "active_stage_dir": "docs/plans/stages",
+  "schemas_dir": "schemas",
+  "active_execution_order": [
+    "STAGE-1: PKG-53 (Repo, Schema, Routing & Worktree Foundation — ACTIVE)",
+    "STAGE-2: PKG-48 (Branch Consolidation, SHM Fix ERR-BUS-03 & Real 5-Stage Rust CI)",
+    "STAGE-3: PKG-49 (Full 17-Protocol .mv/Revela Hydration & Zero-Mock 149B Pyth)",
+    "STAGE-4: PKG-45A/B (Move-2024 tree-sitter-move, Arrow Separation ERR-BUS-01 & 6-Engine Multi-Graph)",
+    "STAGE-5: PKG-46 & PKG-52 (Active Nonlinear Solvers t->t+1, Single SBF/Arrow Encoder & 6 Crates)",
+    "STAGE-6: PKG-47 & PKG-51 (--extra-sources, AdaptiveInvariantMutation->SMT, Inline :9005 Drain & IG/s)",
+    "STAGE-7: PKG-44 (Clean Gate Commit, CI/Sonar/CodeRabbit Sign-Off & Dual-VM Rollout)"
+  ],
+  "planes": {
+    "DEVELOPMENT": {
+      "role": "Single-writer code implementation & fast local tests (T0/T1/T2)",
+      "host": "windows-desktop",
+      "path": "C:/Users/User/Desktop/Shadow1",
+      "branch": "feat/movy-01-06-integration",
+      "allowed_mutations": "Disjoint claimed source/schema/doc edits + local pytest/cargo test",
+      "prohibited": "Never SCP raw dirty tarballs directly to Production VMs"
+    },
+    "GATE_AND_CI": {
+      "role": "Clean commit verification, multi-platform CI, SonarQube & CodeRabbit sign-off before any VM sync",
+      "host": "windows-desktop + GitHub/GitLab/SonarCloud/CodeRabbit",
+      "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
+      "verified_head": "6c1a93d7b4f9b9913794a29f03a89915fce12195",
+      "ci_pipelines": {
+        "github_pr": "SHADOWBASAR/Shadow1 PR #2",
+        "gitlab_mr": "antifalse-group/Shadow1 MR !2 (5 stages)",
+        "sonarqube_project": "SHADOWBASAR_Shadow1",
+        "coderabbit_config": ".coderabbit.yaml"
+      },
+      "required_checks": [
+        "python scripts/release/gitops_guard.py check-protection",
+        "python scripts/release/gitops_guard.py check-doc-integrity",
+        "sonar quality-gate status -p SHADOWBASAR_Shadow1 --pull-request 2"
+      ]
+    },
+    "STAGING_AZURE": {
+      "role": "Pre-cutover VM compile, sync-manifest verification & canary check before touching /opt/shadow/current",
+      "host": "azure-shadow-control (40.90.237.97, Standard_E8ds_v4, eastus)",
+      "path": "/mnt/shadow-stage/Shadow1",
+      "sync_mechanism": "git bundle + gitops_guard.py sync-manifest -> verify-sync"
+    },
+    "PRODUCTION_AZURE": {
+      "role": "Active 64-GiB Heavy Verification Node (6 Movy workers + ArcadeDB :2480 + PARALLAX :9002/:9005)",
+      "host": "azure-shadow-control (40.90.237.97)",
+      "active_release_symlink": "/opt/shadow/current",
+      "data_root": "/srv/shadow/prod",
+      "ipc_shm_root": "/dev/shm/shadow_ipc",
+      "readonly_ref_root": "/srv/shadow/ref",
+      "verification_readback": "/proc/<pid>/cwd == realpath(/opt/shadow/current) && /proc/<pid>/exe SHA-256 == staged release binary && kuzu_read_healthy_targets == 12"
+    },
+    "PRODUCTION_GCP": {
+      "role": "Active 96-GiB Control & Verification Node (8 Movy workers + Neo4j :7687 + PARALLAX :9002/:9005)",
+      "host": "gcp-shadow-control (shadow-511912, europe-west3-a, IAP)",
+      "active_release_path": "/mnt/disks/shadow-data/Shadow1_release",
+      "legacy_checkout_note": "/mnt/disks/shadow-data/Shadow1 is historical; verify systemd WorkingDirectory & /proc/<pid>/cwd explicitly",
+      "ipc_shm_root": "/dev/shm/shadow_ipc",
+      "verification_readback": "/proc/<pid>/cwd == /mnt/disks/shadow-data/Shadow1_release && kuzu_read_healthy_targets == 12"
+    },
+    "PROTECTED_REFERENCE": {
+      "role": "Read-only clean main branch & immutable checkpoint/reference corpus (F-28)",
+      "paths": [
+        "C:/Users/User/Desktop/Shadow1-main (branch main @ 0ab16ba)",
+        "azure:/srv/shadow/ref/checkpoint_full",
+        "edge-jetson:192.168.178.36 (optional batch cuSPARSE/HDC co-processor)"
+      ],
+      "allowed_mutations": "NONE until full Dual-VM production sign-off by Owner"
+    }
+  }
+}

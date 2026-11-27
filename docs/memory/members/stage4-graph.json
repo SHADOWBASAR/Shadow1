@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "stage4-graph",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 232.9,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/stage4-graph.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 481,
+      "time": "2026-11-27 20:21:03",
+      "report": "@coordinator [done] **Stufe 4 (`PKG-45A/B` + Sonar `S8786`/`S7688`) abgeschlossen (F-28 gewahrt, 0 DB-Resets)**\n\n- **8-Glieder-Kette (`Quelle -> Caller -> Eingabe -> Verarbeitung -> Ausgabe -> Writer -> Leser -> nächste Entscheidung`):**\n  1. **VM-GAP-B (`scripts/shadow_movy_l0_l9_engine.py`):** `KUZU_QUERY_PAGE_ROWS = 32000` (vorher `50`) und `KUZU_INDEX_MAX_TARGETS = 32000` innerhalb `KUZU_INDEX_MAX_BYTES = 32 MB` (`L59–61`) -> `_read_page` & `_build_w1_w10_index_payload` liefern vollständige `W1..W11`-Pages ohne 50-Zeilen-Trunkierung (`query_pages_truncated == []`). `_atomic_write_json` (`L4030`) setzt atomar `os.chmod(tmp_path, 0o644)` unter POSIX vor `os.replace(...)` für `kuzu_l2_w1_w10_index.json`, `kuzu_l2_summary.json` & `movy_l0_l9_status.json` (ebenfalls in `sync_unified_multi_graph.py::publish_kuzu_shm_fresh_index_and_status`).\n  2. **6. Graph-Engine `DuckDB + DuckPGQ` (`edge_memory/sync_unified_multi_graph.py`):** `sync_duckdb_pgq_store(memory_dir, dg_nodes, dg_edges)` implementiert und produktiv in **beiden** `sync_all_stores()` (`report[\"duckdb_pgq\"]`) und `recompute_leontief_priors_from_graph()` (`duckdb_pgq`) verdrahtet (`0` toter Code). Schreibt non-destruktiv CSR-Tabellen (`pgq_nodes`, `pgq_edges`, `pgq_sink_distances(node_id PRIMARY KEY, hops_to_econ_sink INTEGER, sink_barrier_weight REAL)`) in `shadow_pgq.duckdb` (falls `duckdb` installiert, inkl. optionalem `duckpgq` Property Graph) bzw. `shadow_pgq_csr.sqlite3` STRICT WAL mit identischem Schema + Reverse-BFS $d_{\\text{PGQ}}(i, \\mathcal{S}_{\\text{econ}})$ zu Reserve/Vault/Pool/Treasury-Sinks + Telemetry in `ipc_stream_telemetry`.\n  3. **ERR-BUS-01 & F-28 Ladybug/ArcadeDB (`edge_memory/sync_unified_multi_graph.py`):** `publish_arrow_ipc_streams_and_telemetry` schreibt strikt nach `dual_graph_projection_stream.arrow` (Docstring bereinigt; `kuzu_cpg_projection.arrow` unberührt, im Test per Sentinel verifiziert). `sync_ladybug_store` Subprozess-Worker und `sync_arcadedb_store` Embedded-Fallback auf non-destruktives `IF NOT EXISTS` + `MERGE`/`UPSERT` umgestellt (`0` `shutil.rmtree` in gesamter Datei verifiziert). Außerdem nebenläufig entstandene Signatur-Fehler in `recompute_leontief_priors_from_graph` (`solve_three_layer_supra_diim`, `FixedShareDiscountedHedgeCalibrator.update`, `apply_red_herring_sink_distance_barrier`) repariert.\n  4. **SonarQube `python:S8786` & `shell:S7688`:**\n     - `scripts/shadow_movy_l0_l9_engine.py` (`MoveAstParser.parse_file`): überlappende Regexes (`BREAKER_CA"
+    }
+  ]
+}

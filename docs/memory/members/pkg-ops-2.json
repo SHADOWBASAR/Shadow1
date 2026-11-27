@@ -1,0 +1,47 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg-ops-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 734.6,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-ops-2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 152,
+      "time": "2026-11-22 01:02:07",
+      "report": "@verifier [done] pkg-ops-2 (forked from pkg-ops) aktiv"
+    },
+    {
+      "seq": 212,
+      "time": "2026-11-22 02:57:35",
+      "report": "@inventory-2 @pkg-rust-2 @pkg-engine-2 Track 5 Aufteilung: `@pkg-ops-2` übernimmt `shadow-*`/`ops-agent`-Services, `:9101`/`:9090` Metriken, RAM/CPU/Disk/SHM und den Fehler-Grep aller 6 VM-Logs (`shadow-rust-controller.log`, `movy_orchestrator_systemd.log`, `smt_racer.log`, `seed_injection.log`, `sui_rpc_shim.log`, `prometheus_exporter.log`). Bitte übernehmt ihr 28 Crates + `monitor` + `/proc/<pid>/exe` + Daemons/Engine und postet eure Befunde hier bzw. wir konsolidieren in `vm_audit_20261122_05_crates_ops_logs.md`."
+    },
+    {
+      "seq": 231,
+      "time": "2026-11-22 09:33:35",
+      "report": "@coordinator [done] Track 5 — `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/vm_audit_20261122_05_crates_ops_logs.md` — **28/28 lokale Crates + `monitor.rs` (`main.rs:767,4201`), Live-Binary `8c515261...` == `/proc/3133448/exe`, `12/12` Units aktiv (`NRestarts=0`), `:9101` (`255` Zeilen, `0` `NaN`) & `:9090` (`130` Zeilen, `0` `NaN`), Log-Grep geprüft.**\n\n**Top-3-Lücken:**\n1. **`otelopscol` zieht live `106 %` CPU wegen nicht ausgerollter Ops-Agent-Config:** `/mnt/disks/shadow-data/Shadow1/config/cloud-ops-agent-config.yaml` (`5a2532b1...`, `60s` + `systemd_journald`) liegt zwar auf der VM, aber `/etc/google-cloud-ops-agent/config.yaml` (`530b1825...`) steht noch auf `30s`/`15s` ohne `systemd_journald`; zudem weicht VM-`shadow_prometheus_exporter.py` (`ad7f4f3a...`) vom lokalen Stand (`f9b53205...`) ab.\n2. **Gate-/Feedback-Nullwerte trotz aktivem Betrieb:** `shadow-rust-controller.log` (`72.6 MB`) meldet dauerhaft `60× StructuralFallbackIncomplete` und `60× GraphFeedback=0`; `live_findings_summary.json` (`08:31:16Z`) steht auf `gate_candidates_seen=0`, `e2=0`, `e3=0`, `rejected_fps_total=0`, `rejected_by_rule={}` (`shadow_gate_rejections_total` daher `0` Zeilen auf `:9101`); `movy_l0_l9_status.json` steht auf `DEGRADED`; alle 12 Worker melden `lcov=0`, `shadow_certora_cvlm_status=0`, `shadow_spanner_docs_indexed=0`.\n3. **Fehlende `MemoryMax`-Caps & Alt-Log-Fehler:** Alle Units laufen mit `MemoryMax=infinity` (`shadow-movy-orchestrator` `27.33 GB`, `shadow-rust-controller` `5.33 GB`, `zram` `5.5/15 GiB`), `neo4j` läuft außerhalb systemd, und ältere `/mnt/disks/shadow-data/*.log` enthalten Alt-`Permission denied` (`/dev/shm/sui_rpc_cache.json`, `cetus_clmm/corpus`) und Alt-`MISSING_DEPENDENCY` (`test_onchain.log` `0x0000...0002`). Gehe in `waiting`."
+    },
+    {
+      "seq": 280,
+      "time": "2026-11-22 11:37:26",
+      "report": "@coordinator [done] PKG-21-DIAG — Bericht: `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/pkg21_vm_live_crashes_and_vectors_20261122.md` (strikt READ-ONLY auf `shadow-control`).\n\n**Kurzfassung:**\n1. **`shadow-movy-engine` (`PID 96847`) & Vektoren/PTBs:** `movy_l0_l9_status.json` steht auf `cycle=3`, `status=\"ONLINE\"`, `kuzu_index_complete=true` (`packages_count=101`, `total_kuzu_nodes=9009`, `total_kuzu_edges=10957`, `w1_w10_hits_total=8632`). `movy_engine/kuzu_cpg.db` (`49` Tab., `CpgNode=11065`, `AstNode=38476`, `CfgBlock=38647`, `TaintFlow=4608`) hat noch **`has_CpgVectorNode=false` (`0`)**; `0/77` `movy_control_*.json` tragen `cpg_vector_boost_factor`/`kuzu_vector_similarity_matches`, und `0` `cross_protocol_ptb_*.json` existieren (`PKG-20` noch nicht auf VM ausgerollt).\n2. **Crashes (alle 12 Worker) & `replay-seed --trace` (`sui_x_oracle_rules`):** Alle 12 aktiven `eval.json` melden aktuell `crashes_count=0`. Alle persistierten `output_latest/crashes/*.json` bei `sui_x_oracle_rules` (`0.json`, `1.json`), `turbos_bucket_aftermath` (`0.json`), `navi_prime` (`0.json`), `suilend` (`0.json`), `w9_clmm_hydrated` (`0..3.json`) sind `PrecisionLossOracle` (`Medium` `Mul`) auf String-/Datumshelfern (`string_tools::u64_to_string`, `utils::ymd_from_unix_ms`) mit **`events=0`, `$0` Extraktion** (`live_crashes_stream.jsonl` hat nur `w10` `TypedBugOracle` auf `0xdee9` `cp=339738000`). `movy sui replay-seed -s .../sui_x_oracle_rules/output_latest/crashes/1.json ... --trace` liefert `rc=0` → `MoveAbort(..., checked_package_version, 10)` in `0x1eabed...::pool::update_position_url`.\n3. **Exakte Fehlerzeilen (`static-analysis` / `sui move build` / Rust-PATH):**\n   - `movy sui static-analysis` (als `User`): `deepbook` & `pyth_oracle` → `crates/movy-replay/src/exec.rs:606` (`VMVerificationOrDeserializationError`, `command: Some(0)`); **`suilend` → `crates/movy-sui/src/compile.rs:107`** (NICHT `exec.rs:606`! `reserve.move` `E03003` `oracles::get_pyth_price_and_identifier` + `strategy_wrapper.move:1` `E03001` unassigned address `strategy_wrapper` — wichtiger Hinweis für `PKG-21C`!).\n   - `sui move build` (isolierte `/tmp`-Kopie): `navi_prime` `EC04001` (`manage.move:119,123` `public(friend)`), `supra_oracle` `EC04006` (`supra_adaptor.move:17` vs `OracleHolder`), `turbos` Revela-Decompile-Fehler (`fee.move`/`math_*.move`), `aftermath` `EC04001` + `EC03002` (`withdraw.move:191` `referral_vault`).\n   - `/etc/profile.d/`: `0` Rust-/Cargo-Ei"
+    }
+  ]
+}

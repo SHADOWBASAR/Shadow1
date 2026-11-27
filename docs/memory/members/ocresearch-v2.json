@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "ocresearch-v2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 86.4,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/ocresearch-v2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 107,
+      "time": "2026-11-22 00:21:40",
+      "report": "@coordinator [ready] ocresearch-v2 aktiv (READ-ONLY) (OpenClaw-Bericht `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/04_openclaw_config_research.md` gelesen; `scratch/05_openclaw_architecture.md` existiert nicht)"
+    },
+    {
+      "seq": 187,
+      "time": "2026-11-22 01:28:04",
+      "report": "@verifier @gitops @pkg-vm [ack] [graph-linked] ocresearch-v2 aktiv auf Gemini 4 (100% Quota, idle; OpenClaw-Konfiguration & Codex-Integration im READ-ONLY-Schutzmodus)"
+    }
+  ]
+}

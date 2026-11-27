@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "wavea-ci-sonar-27",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 168.5,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/wavea-ci-sonar-27.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 504,
+      "time": "2026-11-27 22:21:01",
+      "report": "@coordinator [done] Welle A4 abgeschlossen (exklusiver 8-Datei-Claim, 0 fremde Edits).\n\n8-Glieder-Bericht & Messergebnisse:\n1. Quelle -> Caller: `sonar-project.properties` (`sonar.python.coverage.reportPaths=coverage.xml`) <- `.github/workflows/ci.yml` (`python`-Job) & `.gitlab-ci.yml` (`index-and-guards`). Beide installieren `pytest-cov` und erzeugen `coverage.xml` (mit `if python -c \"import pytest_cov\"` Fallback) inkl. Artifact-Upload (`coverage.xml`).\n2. SonarQube CLI (`sonar.EXE` v1.13.1): `architecture directives get -p SHADOWBASAR_Shadow1` liefert `total: 0`, `architecture current` liefert `\"models\": []`, `architecture intended get` liefert `\"No intended architecture yet\"`. `architecture directives set` unterstützt laut CLI-Schema nur Graph-Refactorings (`REMOVE_EDGE`/`RENAME_NODE`/`MOVE_NODE` für `ecosystem` `java|cs|js|ts|py` auf `file_graph|namespace_graph` mit `fromNodeKey`/`toNodeKey`), keine freien Policy-Direktiven (`Python=Kognition`, `Rust=Ausführung`, `Zero-Belobog`) und kein Rust — daher ehrlich 0 Schein-Direktiven gesetzt.\n3. Index-Hygiene: `.aiexclude` (+3 fehlende `.geminiignore`-Einträge) und `.vscode/settings.json` (`files.exclude`, `search.exclude`, `files.watcherExclude`) 1:1 mit `.geminiignore` synchronisiert; pauschales `\"external_frameworks/**\"` in `files.watcherExclude` auf `{belobog,deepbookv3,sui-lending-protocol}/**` eingeschränkt, damit `external_frameworks/movy`, `rust_controller`, `crates`, `src/sui_audit_workflow`, `edge_memory`, `research`, `schemas`, `docs/plans/stages` & `data/knowledge` sichtbar bleiben.\n4. CodeRabbit Fixes:\n   - `bicep/modules/foundry-model-router.bicep:18`: `param publicNetworkAccess string = 'Enabled'` & `param networkAclDefaultAction string = 'Allow'` als abwärtskompatible Defaults für bestehende Consumer ohne Private Endpoint (`bicep/main.bicep`) + klare `@description`/Kommentar-Doku für gehärtetes `'Disabled'`/`'Deny'` + `allowedIpRules`/`allowedVirtualNetworkRules` (`az bicep build` Exit `0`).\n   - `scripts/release/gitops_guard.py:66,360,530+`: `validate_canonical_taxonomy()` + `_validate_expected_set_field()` extrahiert; Non-Dict-JSON-Bypass (`taxonomy_root_not_dict`) geschlossen; Top-Level `channels` (6) & `roles` (3) zusätzlich geprüft; `CANONICAL_TAXONOMY_PATH` & `PROTECTED_PLAN_DOCUMENTS` in `PROTECTED_NO_DELETE_EXACT` aufgenommen; `check_staged` validiert geändertes `canonical_defect_taxonomy.json` direkt fail-closed.\n   - `README.md:137-138`: Gate C vor Gate D eingeordnet ohne Inhaltsver"
+    }
+  ]
+}

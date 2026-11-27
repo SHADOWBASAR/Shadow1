@@ -321,8 +321,16 @@ fn read_move_toml_metadata(package_path: &Path) -> (String, String) {
     };
     let mut name = default_name;
     let mut edition = "unknown".to_string();
+    let mut in_package_section = false;
     for line in raw.lines() {
-        let trimmed = line.trim();
+        let trimmed = line.split('#').next().unwrap_or("").trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_package_section = trimmed == "[package]";
+            continue;
+        }
+        if !in_package_section {
+            continue;
+        }
         if let Some((k, v)) = trimmed.split_once('=') {
             let key = k.trim();
             let val = v.trim().trim_matches(['"', '\'']).to_string();

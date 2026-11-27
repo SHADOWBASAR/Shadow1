@@ -65,6 +65,8 @@ data/movy_runs/
 data/shm_ipc/
 artifacts/system-index/
 artifacts/test-results/
+artifacts/swarm_backups/
+artifacts/archive/
 artifacts/cutover-*/
 artifacts/gcloud_inventory_*/
 docs/heavy_worker_recon_20261114/

@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "ctrldocs",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": true,
+  "transcript_kb": 185.3,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/ctrldocs.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 39,
+      "time": "2026-11-21 22:51:18",
+      "report": "@verifier [done] Steuerdokumente auf Master §49 (`#master-synthesis-20261121`), Spez #32 (`EXECUTION-FIRST-20261121`) und Vertrag A–J harmonisiert (nicht committet; mtimes alle >=189 min vor Edit geprüft, fremde Dirty-Inhalte bewahrt).\n\nGeänderte Dateien (6):\n- `docs/00-NAVIGATION-HUB.md` (+13/-7): Kopfzeile `21.11.2026` (`Shadow1` `bd411f8` + `Shadow1-main` `0ab16ba` + VM `a1a0df4`), Verlinkung Master §49 & `#task-routing` (inkl. Crates/F-01..F-26/Graphen/Mathe/Plattformen/verwaiste Audits `47`/`64`/`67`/`paket-*`), ehrlicher Abnahmestatus (`core_loop_accepted=true` nur hist. Baseline S1–S10, `full_loop_accepted=false`); 131 Links geprüft (`missing: []`).\n- `docs/00-EDITOR-HANDOFF.md` (+34/-12): `#current-dispatch` auf `EXECUTION-FIRST-20261121` (#32) mit Work-Loop, Vorab-Freigaben/Verboten, Python-Kognition/Rust-Ausführung, Crate-Sperre, 8-Glieder-Vertrag, 2 Desktop-Worktrees + VM-Drift und vollständiger `PKG-01..PKG-12`-Tabelle; P3-Widerspruch aufgelöst; 36 Links geprüft (`missing: []`).\n- `docs/00-PROGRESS.md` (+15/-0): `2026-11-21`-Abschnitt zu Master §49, `EXECUTION-FIRST-20261121`, `PKG-01..PKG-12` und ehrlichen Flags vorangestellt; Altstand erhalten.\n- `docs/progress.json` (+79/-9): `restoration_2026_11_21_1932` bewahrt; Top-Level-Felder (`updated_at`, `worktrees`, `canonical_progress`, `current_phase`, `master_synthesis_pointer`, `acceptance`) per Patch abgeglichen; genau ein neuer Eintrag `master_synthesis_and_execution_first_2026_11_21`.\n- `docs/coordination.json` (+192/-15): Top-Level `authority`/`worktrees` aktualisiert (`historical_authority_20261119` bewahrt); unter `current_execution`: EIN Owner-Feld (`\"owner\": \"shadow-coordinator\"`), `execution_mode: \"EXECUTION-FIRST-20261121\"`, `pre_approval_and_prohibitions_20261121`, `pkg_queue` (`PKG-01..PKG-12` mit `claim_paths`, `status`, `fixes`, `acceptance_test`), `core_loop_accepted=true` (+`core_loop_accepted_scope`) / `full_loop_accepted=false`; frühere P2.5/P3-`ARGON`-Einträge (`historical_p25_dispatch_20261120`, `P3-KNOWLEDGE-STORE-INGESTION`, `accepted_plan_claims`) als historisch markiert und `active_implementation_queue_20261121` bewahrt.\n- `implementation_plan.md` (+6/-4, nur Verweis-/Dispatch-Abschnitte): `SHADOW-SINGLE-DISPATCH`, tote Root-Links (`00-NAVIGATION-HUB.md` -> `docs/00-NAVIGATION-HUB.md`) und Zusatzverweis unter `#restoration-evidence-contract` auf Master §49 / `EXECUTION-FIRST-20261121` / `PKG-01..PKG-12` (`#restoration-evidence-contract` und `§31.16.10–11` bewahrt).\n\nValid"
+    }
+  ]
+}

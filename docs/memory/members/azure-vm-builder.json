@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "azure-vm-builder",
+  "oberagent": "azure-deploy-sync",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 344.1,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/azure-vm-builder.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 475,
+      "time": "2026-11-27 19:46:45",
+      "report": "@coordinator [done] **PKG-53 Stufe-1-Bereinigung (`#474` gemäß `#473`) vollständig & verlustfrei abgeschlossen (`0` Produktionslogik-Edits, `0` Skript-Löschungen, `F-27`/`F-28` 100 % gewahrt):**\n\n1. **Claim:** Exklusiver Bereinigungs-Claim in `C:/Users/User/Desktop/Shadow1` (`scripts/`, `cloud_platform/`, `8× target_*`, `knowdit-repo-model-0.6.0`, `scratch/`, `6` Ignore-/Exclude-Configs).\n2. **A. Verlustfreies Skript-Archiv (`200` verschoben, `0` gelöscht):**\n   - `146` Skripte aus `scripts/` -> `scripts/_archive_202611/` & `54` aus `cloud_platform/` -> `cloud_platform/_archive_202611/` (`199` per `git mv`, `1` ungetrackt per `shutil.move`).\n   - Manifest geschrieben: `scripts/_archive_202611/ARCHIVE_MANIFEST.json` (`sha256=31279e298536e092...`, valid JSON).\n   - **Schutz-KEEP gewahrt:** Alle `31` geschützten `zero_caller`-Dateien (`13` `scripts/hooks/*`, `scripts/monitoring/shadow_dataflow_analytics.py`, `scripts/ops/build_lossless_master_router.py`, `16` `cloud_platform/*.sql`) sowie die `5` `.pyc`-only geschützten CI-/Monitoring-/Ops-Skripte (`scripts/ci/validate_repository.py`, `scripts/monitoring/{import_native_movy_graph,inspect_sqlite_graph,patch_legacy_exporter}.py`, `scripts/ops/shadow_ops_auto_error_watchdog.py`) blieben unangetastet an ihrem Platz.\n   - **Verbleibende Dateien in `scripts/`-Root (`19` statt `149`):** `analyze_bigquery_funnel.py`, `ci_stage_summary.py`, `cvlm_honest_wrapper.py`, `generate_all_56_findings_catalog.py`, `ingest_plan_to_cosmos.py`, `inject_kuzu_neo4j_smt_seeds_into_movy_corpus.py`, `install_frameworks.sh`, `knowdit_rex_ityfuzz_graph_engine.py`, `movy_dual_solver_sync_orchestrator.py`, `pyth_price_info_reader.py`, `real_dual_solver_smt_racer.py`, `requirements-memory-mcp.txt`, `shadow_memory_mcp.py`, `shadow_movy_l0_l9_engine.py`, `shadow_pc_node.py`, `swarm_roles.json`, `sync_desktop_ro_objects_and_bq_backup.py`, `sync_pc_jetson_memory.py`, `sync_to_jetson.py`.\n3. **B. Tote Build-Caches entfernt (`28,76 GiB` / `30,88 GB` freigegeben, `69.783` Dateien, alle vorab `0` getrackt geprüft):**\n   - Entfernt: `target_c06_accept` (`2,65`), `target_dept1` (`2,12`), `target_dept1_movy` (`0,94`), `target_dept2` (`5,58`), `target_hydrogen_adapters` (`3,48`), `target_hydrogen_adaptive` (`3,70`), `target_paket_c2` (`3,70`), `target_w2_rust` (`6,36`) + `knowdit-repo-model-0.6.0` (`0,23 GiB`). Aktives `target/` intakt.\n4. **C. Repo-`scratch/` gesplittet (`F-28` intakt):** `24/24` getrackte Dateien unverändert in `scratch/` (`missing=0"
+    }
+  ]
+}

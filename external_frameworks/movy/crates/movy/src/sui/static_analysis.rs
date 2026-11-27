@@ -188,10 +188,10 @@ impl SuiStaticAnalysisArgs {
         let reports = static_sui::run_all(&testing_env, &target_packages).await?;
 
         if let Some(output) = self.output {
-            std::fs::create_dir_all(&output)?;
+            tokio::fs::create_dir_all(&output).await?;
             let analysis_path = output.join("static_analysis.json");
-            let fp = std::fs::File::create(&analysis_path)?;
-            serde_json::to_writer_pretty(fp, &reports)?;
+            let payload = serde_json::to_vec_pretty(&reports)?;
+            tokio::fs::write(&analysis_path, payload).await?;
             println!(
                 "Static analysis finished with {} findings -> {}",
                 reports.len(),

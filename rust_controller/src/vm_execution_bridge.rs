@@ -1227,13 +1227,33 @@ impl VmExecutionBridge {
         })
     }
 
+    async fn path_is_dir_async(path: &Path) -> bool {
+        tokio::fs::metadata(path)
+            .await
+            .map(|m| m.is_dir())
+            .unwrap_or(false)
+    }
+
+    async fn path_is_file_async(path: &Path) -> bool {
+        tokio::fs::metadata(path)
+            .await
+            .map(|m| m.is_file())
+            .unwrap_or(false)
+    }
+
     pub async fn run_z3_solver(smt2_path: &Path) -> Result<SmtSolverResult, std::io::Error> {
-        let z3_bin = resolve_z3_binary("z3");
+        let z3_bin = tokio::task::spawn_blocking(|| resolve_z3_binary("z3"))
+            .await
+            .unwrap_or_else(|_| "z3".to_string());
         Self::run_solver_command(&z3_bin, &["-smt2"], smt2_path, std::time::Duration::from_secs(180)).await
     }
 
     pub async fn run_cvc5_solver(smt2_path: &Path) -> Result<SmtSolverResult, std::io::Error> {
-        let cvc5_bin = resolve_cvc5_binary("cvc5").unwrap_or_else(|| "cvc5".to_string());
+        let cvc5_bin = tokio::task::spawn_blocking(|| resolve_cvc5_binary("cvc5"))
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| "cvc5".to_string());
         match Self::run_solver_command(
             &cvc5_bin,
             &["--lang=smt2", "--bv-sat-solver=cryptominisat", "--produce-models"],
@@ -1310,7 +1330,10 @@ impl VmExecutionBridge {
             extra.push("--lint".to_string());
         }
         extra.extend(extra_args.iter().map(|s| (*s).to_string()));
-        let bin = if Path::new("/usr/local/bin/sui").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/sui")
+            .await
+            .unwrap_or(false)
+        {
             "/usr/local/bin/sui".to_string()
         } else {
             "sui".to_string()
@@ -2001,38 +2024,49 @@ impl VmExecutionBridge {
             .and_then(|s| s.to_str())
             .unwrap_or("pkg")
             .replace(|c: char| !c.is_ascii_alphanumeric() && c != '_', "_");
-        let install_dir = if Path::new("/dev/shm").is_dir() {
+        let install_dir = if Self::path_is_dir_async(Path::new("/dev/shm")).await {
             PathBuf::from(format!("/dev/shm/shadow_prover_install_{}", pkg_slug))
         } else {
             std::env::temp_dir().join(format!("shadow_prover_install_{}", pkg_slug))
         };
 
-        let z3_bin = resolve_z3_binary("/usr/local/bin/z3");
         let dynamic_prover_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "sui-prover");
-        let prover_candidates = [
-            dynamic_prover_bin.as_str(),
-            "/usr/local/bin/sui-prover",
-            "/home/User/.dotnet/tools/sui-prover",
-            "/root/.dotnet/tools/sui-prover",
-            "sui-prover",
-        ];
-        let available_prover = prover_candidates
-            .iter()
-            .copied()
-            .find(|cand| SuiProverAdapter::new(*cand).check_binary_available().is_ok());
+        let (z3_bin, available_prover, resolved_prover_bin) = tokio::task::spawn_blocking(move || {
+            let z3 = resolve_z3_binary("/usr/local/bin/z3");
+            let prover_candidates = [
+                dynamic_prover_bin.as_str(),
+                "/usr/local/bin/sui-prover",
+                "/home/User/.dotnet/tools/sui-prover",
+                "/root/.dotnet/tools/sui-prover",
+                "sui-prover",
+            ];
+            let avail = prover_candidates
+                .iter()
+                .copied()
+                .find(|cand| SuiProverAdapter::new(*cand).check_binary_available().is_ok())
+                .map(str::to_string);
+            let resolved = avail
+                .as_deref()
+                .and_then(|b| SuiProverAdapter::new(b).resolve_binary());
+            (z3, avail, resolved)
+        })
+        .await
+        .unwrap_or_else(|_| ("z3".to_string(), None, None));
 
         let timeout_secs = options.timeout_secs.max(1);
 
         if let Some(prover_bin) = available_prover {
             let precision_args =
                 Self::build_sui_prover_precision_args(resolved_dir, Some(&install_dir), options);
-            if let Some(resolved_bin) = SuiProverAdapter::new(prover_bin).resolve_binary() {
+            if let Some(resolved_bin) = resolved_prover_bin {
                 let mut cmd = tokio::process::Command::new(&resolved_bin);
                 cmd.args(&precision_args)
                     .env("BOOGIE_EXE", "/usr/local/bin/boogie")
                     .env("Z3_EXE", &z3_bin)
                     .kill_on_drop(true);
-                if Path::new("/usr/share/dotnet").is_dir() && std::env::var_os("DOTNET_ROOT").is_none() {
+                if Self::path_is_dir_async(Path::new("/usr/share/dotnet")).await
+                    && std::env::var_os("DOTNET_ROOT").is_none()
+                {
                     cmd.env("DOTNET_ROOT", "/usr/share/dotnet");
                 }
                 if let Ok(Ok(out)) = tokio::time::timeout(
@@ -2123,10 +2157,16 @@ impl VmExecutionBridge {
             };
         }
 
-        let sui_bin = ["/usr/local/bin/sui", "sui"]
-            .iter()
-            .copied()
-            .find(|cand| SuiCompilerAdapter::new(*cand).check_binary_available().is_ok());
+        let sui_bin = tokio::task::spawn_blocking(|| {
+            ["/usr/local/bin/sui", "sui"]
+                .iter()
+                .copied()
+                .find(|cand| SuiCompilerAdapter::new(*cand).check_binary_available().is_ok())
+                .map(str::to_string)
+        })
+        .await
+        .ok()
+        .flatten();
 
         let Some(sui_exe) = sui_bin else {
             return Ok(ProcessRunResult {
@@ -2256,11 +2296,18 @@ impl VmExecutionBridge {
         .await
         .unwrap_or_default();
 
-        let active_spec_dir = match companion_spec_dir {
-            Some(comp) => comp.to_path_buf(),
-            None => Self::resolve_spec_companion_package(package_path),
-        };
-        let provenance = Self::classify_prover_spec_provenance(package_path, &active_spec_dir);
+        let pkg_for_spec = package_path.to_path_buf();
+        let comp_owned = companion_spec_dir.map(|p| p.to_path_buf());
+        let (active_spec_dir, provenance) = tokio::task::spawn_blocking(move || {
+            let active = match comp_owned {
+                Some(comp) => comp,
+                None => Self::resolve_spec_companion_package(&pkg_for_spec),
+            };
+            let prov = Self::classify_prover_spec_provenance(&pkg_for_spec, &active);
+            (active, prov)
+        })
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
 
         let spec_check = active_spec_dir.clone();
         let subpackages = if companion_spec_dir.is_none() {
@@ -2801,7 +2848,7 @@ impl VmExecutionBridge {
         timeout_secs: u64,
         out_dir: &Path,
     ) -> Result<ProcessRunResult, std::io::Error> {
-        let effective_out = if out_dir.exists() {
+        let effective_out = if tokio::fs::try_exists(out_dir).await.unwrap_or(false) {
             let ts = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis())
@@ -2813,7 +2860,10 @@ impl VmExecutionBridge {
         let args = Self::build_movy_sui_fuzz_args(package_path, local_rpc, timeout_secs, &effective_out)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/movy").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/movy")
+            .await
+            .unwrap_or(false)
+        {
             "/usr/local/bin/movy"
         } else {
             "movy"
@@ -2850,7 +2900,10 @@ impl VmExecutionBridge {
         label: &str,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/movy").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/movy")
+            .await
+            .unwrap_or(false)
+        {
             "/usr/local/bin/movy"
         } else {
             "movy"
@@ -3430,10 +3483,16 @@ impl VmExecutionBridge {
         ctx: &ResolvedTargetContext,
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
-        let shm_base = Self::effective_worker_shm_base();
+        let target_name = ctx.target_name.clone();
+        let (shm_base, extra_sources) = tokio::task::spawn_blocking(move || {
+            let base = Self::effective_worker_shm_base();
+            let extra = Self::resolve_extra_oracle_sources_for_target(&target_name, None);
+            (base, extra)
+        })
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
         let _ = tokio::fs::create_dir_all(&shm_base).await;
         let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
-        let extra_sources = Self::resolve_extra_oracle_sources_for_target(&ctx.target_name, None);
         let opts = MovyExecutionOptions {
             rpc_endpoint: Some(ctx.parallax_rpc.clone()),
             checkpoint: Some(ctx.checkpoint),
@@ -3454,7 +3513,10 @@ impl VmExecutionBridge {
         package_path: &Path,
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
-        let install_dir = Some(Self::effective_worker_shm_base().join("movy_test_install"));
+        let shm_base = tokio::task::spawn_blocking(Self::effective_worker_shm_base)
+            .await
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+        let install_dir = Some(shm_base.join("movy_test_install"));
         let opts = MovyExecutionOptions {
             install_dir,
             disable_dependency_checks: true,
@@ -3863,7 +3925,7 @@ impl VmExecutionBridge {
             ];
         }
 
-        vec![
+        let mut fallback_args = vec![
             "sui".to_string(),
             "fuzz-one".to_string(),
             "-r".to_string(),
@@ -3878,7 +3940,12 @@ impl VmExecutionBridge {
             package_path.display().to_string(),
             "--trace".to_string(),
             "--disable-dependency-checks".to_string(),
-        ]
+        ];
+        for src in Self::resolve_extra_oracle_sources_for_target(&ctx.target_name, None) {
+            fallback_args.push("--extra-sources".to_string());
+            fallback_args.push(src.display().to_string());
+        }
+        fallback_args
     }
 
     /// Replays an SMT-generated Move BCS seed using stock Movy v0.0.4 with compact metadata & timeout bounds.
@@ -3892,14 +3959,34 @@ impl VmExecutionBridge {
         meta_path: Option<&Path>,
     ) -> Result<ProcessRunResult, String> {
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/movy").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/movy")
+            .await
+            .unwrap_or(false)
+        {
             "/usr/local/bin/movy"
         } else {
             "movy"
         };
 
-        let json_seed_path = match Self::try_build_movy_fuzz_input_json_seed(seed_path, None, None, None) {
-            Ok(p) => p,
+        let pkg_owned = package_path.to_path_buf();
+        let seed_owned = seed_path.to_path_buf();
+        let env_owned = env_path.map(|p| p.to_path_buf());
+        let meta_owned = meta_path.map(|p| p.to_path_buf());
+        let prep_res = tokio::task::spawn_blocking(move || {
+            let json_seed_path =
+                Self::try_build_movy_fuzz_input_json_seed(&seed_owned, None, None, None)?;
+            Ok::<Vec<String>, String>(Self::build_bounded_movy_replay_seed_args(
+                &pkg_owned,
+                &json_seed_path,
+                env_owned.as_deref(),
+                meta_owned.as_deref(),
+            ))
+        })
+        .await
+        .map_err(|e| format!("replay-seed preparation join error: {e}"))?;
+
+        let args = match prep_res {
+            Ok(args) => args,
             Err(reason) => {
                 return Ok(ProcessRunResult {
                     exit_code: 2,
@@ -3909,12 +3996,6 @@ impl VmExecutionBridge {
                 });
             }
         };
-        let args = Self::build_bounded_movy_replay_seed_args(
-            package_path,
-            &json_seed_path,
-            env_path,
-            meta_path,
-        );
 
         let mut cmd = tokio::process::Command::new(bin);
         cmd.args(&args).kill_on_drop(true);
@@ -4076,7 +4157,10 @@ impl VmExecutionBridge {
         rpc_addr: &str,
     ) -> Result<ProcessRunResult, String> {
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/sui-fork-real").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/sui-fork-real")
+            .await
+            .unwrap_or(false)
+        {
             "/usr/local/bin/sui-fork-real"
         } else {
             "sui-fork-real"
@@ -4205,7 +4289,7 @@ impl VmExecutionBridge {
             }
         };
 
-        let build_dir = if package_path.join("build").is_dir() {
+        let build_dir = if Self::path_is_dir_async(&package_path.join("build")).await {
             package_path.join("build")
         } else {
             package_path.to_path_buf()
@@ -4272,7 +4356,7 @@ impl VmExecutionBridge {
             });
         };
 
-        let build_dir = if package_path.join("build").is_dir() {
+        let build_dir = if Self::path_is_dir_async(&package_path.join("build")).await {
             package_path.join("build")
         } else {
             package_path.to_path_buf()
@@ -4291,7 +4375,7 @@ impl VmExecutionBridge {
 
         let mut cmd = tokio::process::Command::new(bin_name);
         cmd.args(&args).kill_on_drop(true);
-        if package_path.is_dir() {
+        if Self::path_is_dir_async(package_path).await {
             cmd.current_dir(package_path);
         }
 
@@ -4354,7 +4438,7 @@ impl VmExecutionBridge {
             sanitizers: sanitizers.to_vec(),
         };
         let work_dir_owned = working_dir.map(|p| p.to_path_buf());
-        let cargo_bin = if Path::new("/usr/local/bin/cargo").is_file() {
+        let cargo_bin = if Self::path_is_file_async(Path::new("/usr/local/bin/cargo")).await {
             "/usr/local/bin/cargo".to_string()
         } else {
             "cargo".to_string()
@@ -5131,9 +5215,15 @@ impl VmExecutionBridge {
         package_path: &Path,
         detectors: &[crate::framework_adapters::MovyStaticDetector],
     ) -> Result<ProcessRunResult, std::io::Error> {
-        let mut args = Self::build_movy_static_analysis_args(package_path, detectors)
-            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
-        let install_dir = if Path::new("/dev/shm").is_dir() {
+        let pkg_owned = package_path.to_path_buf();
+        let det_owned = detectors.to_vec();
+        let mut args = tokio::task::spawn_blocking(move || {
+            Self::build_movy_static_analysis_args(&pkg_owned, &det_owned)
+        })
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+        let install_dir = if Self::path_is_dir_async(Path::new("/dev/shm")).await {
             PathBuf::from("/dev/shm/shadow_movy_static_install")
         } else {
             std::env::temp_dir().join("shadow_movy_static_install")
@@ -5142,7 +5232,10 @@ impl VmExecutionBridge {
         args.push(install_dir.display().to_string());
 
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/movy").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/movy")
+            .await
+            .unwrap_or(false)
+        {
             "/usr/local/bin/movy"
         } else {
             "movy"
@@ -5395,7 +5488,7 @@ impl VmExecutionBridge {
         branch_offset: u64,
         install_dir: Option<&Path>,
     ) -> Result<ProcessRunResult, std::io::Error> {
-        let default_install = if Path::new("/dev/shm").is_dir() {
+        let default_install = if Self::path_is_dir_async(Path::new("/dev/shm")).await {
             Some(PathBuf::from("/dev/shm/shadow_movy_test_install"))
         } else {
             None
@@ -5403,7 +5496,10 @@ impl VmExecutionBridge {
         let eff_install = install_dir.or(default_install.as_deref());
         let args = Self::build_treetracer_branch_inversion_args(package_path, branch_offset, eff_install);
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/movy").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/movy")
+            .await
+            .unwrap_or(false)
+        {
             "/usr/local/bin/movy"
         } else {
             "movy"
@@ -5652,27 +5748,29 @@ impl VmExecutionBridge {
 
         let install_dir = Self::effective_worker_shm_base().join(format!("concolic_install_{}", ctx.target_name));
 
-        (
-            vec![
-                "sui".to_string(),
-                "fuzz-one".to_string(),
-                "-r".to_string(),
-                ctx.parallax_rpc.clone(),
-                "--checkpoint".to_string(),
-                ctx.checkpoint.to_string(),
-                "--epoch".to_string(),
-                epoch.to_string(),
-                "--epoch-ms".to_string(),
-                epoch_ms.to_string(),
-                "-l".to_string(),
-                ctx.package_path.display().to_string(),
-                "--trace".to_string(),
-                "--disable-dependency-checks".to_string(),
-                "--install-dir".to_string(),
-                install_dir.display().to_string(),
-            ],
-            90,
-        )
+        let mut fuzz_one_args = vec![
+            "sui".to_string(),
+            "fuzz-one".to_string(),
+            "-r".to_string(),
+            ctx.parallax_rpc.clone(),
+            "--checkpoint".to_string(),
+            ctx.checkpoint.to_string(),
+            "--epoch".to_string(),
+            epoch.to_string(),
+            "--epoch-ms".to_string(),
+            epoch_ms.to_string(),
+            "-l".to_string(),
+            ctx.package_path.display().to_string(),
+            "--trace".to_string(),
+            "--disable-dependency-checks".to_string(),
+            "--install-dir".to_string(),
+            install_dir.display().to_string(),
+        ];
+        for src in Self::resolve_extra_oracle_sources_for_target(&ctx.target_name, None) {
+            fuzz_one_args.push("--extra-sources".to_string());
+            fuzz_one_args.push(src.display().to_string());
+        }
+        (fuzz_one_args, 90)
     }
 
     pub fn resolve_concolic_invocation(ctx: &ResolvedTargetContext) -> (Vec<String>, u64) {
@@ -5703,13 +5801,22 @@ impl VmExecutionBridge {
         fallback_timeout_cap_secs: Option<u64>,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let bin = if Path::new("/usr/local/bin/movy").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/movy")
+            .await
+            .unwrap_or(false)
+        {
             "/usr/local/bin/movy"
         } else {
             "movy"
         };
-        let (args, default_timeout_secs) =
-            Self::resolve_concolic_invocation_for_target(ctx, target_module, target_function);
+        let ctx_owned = ctx.clone();
+        let mod_owned = target_module.to_string();
+        let fn_owned = target_function.to_string();
+        let (args, default_timeout_secs) = tokio::task::spawn_blocking(move || {
+            Self::resolve_concolic_invocation_for_target(&ctx_owned, &mod_owned, &fn_owned)
+        })
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
         let is_replay_seed = args.get(1).map(|s| s.as_str()) == Some("replay-seed");
         let timeout_secs = if !is_replay_seed {
             fallback_timeout_cap_secs
@@ -5869,7 +5976,7 @@ impl VmExecutionBridge {
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
         let pkg_or_file = source_file.to_path_buf();
-        if !pkg_or_file.exists() {
+        if !tokio::fs::try_exists(&pkg_or_file).await.unwrap_or(false) {
             return Ok(ProcessRunResult {
                 exit_code: 2,
                 stdout: String::new(),
@@ -5879,12 +5986,16 @@ impl VmExecutionBridge {
         }
 
         // The legacy shared paths may contain facts from another invocation.
-        let output_root = if Path::new("/dev/shm").is_dir() {
+        let output_root = if Self::path_is_dir_async(Path::new("/dev/shm")).await {
             PathBuf::from("/dev/shm")
         } else {
             std::env::temp_dir()
         };
-        let run_dir = match Self::create_skry_run_dir(&output_root) {
+        let root_for_dir = output_root.clone();
+        let run_dir = match tokio::task::spawn_blocking(move || Self::create_skry_run_dir(&root_for_dir))
+            .await
+            .map_err(|e| std::io::Error::other(e.to_string()))?
+        {
             Ok(path) => path,
             Err(e) => return Ok(ProcessRunResult {
                 exit_code: 127,
@@ -5897,7 +6008,10 @@ impl VmExecutionBridge {
         let cap_dir = run_dir.join("cap_graph");
 
         let args = Self::build_skry_full_facts_args(&pkg_or_file, &facts_dir, &cap_dir, edge_filter);
-        let bin = if Path::new("/usr/bin/python3").exists() {
+        let bin = if tokio::fs::try_exists("/usr/bin/python3")
+            .await
+            .unwrap_or(false)
+        {
             "/usr/bin/python3"
         } else {
             "python"
@@ -5916,8 +6030,19 @@ impl VmExecutionBridge {
                 let raw_code = out.status.code().unwrap_or(-1);
                 let stdout = String::from_utf8_lossy(&out.stdout).to_string();
                 let stderr = String::from_utf8_lossy(&out.stderr).to_string();
-                let normalized_code =
-                    Self::classify_skry_exit_with_stdout(raw_code, &facts_dir, &stdout, &stderr);
+                let facts_owned = facts_dir.clone();
+                let stdout_owned = stdout.clone();
+                let stderr_owned = stderr.clone();
+                let normalized_code = tokio::task::spawn_blocking(move || {
+                    Self::classify_skry_exit_with_stdout(
+                        raw_code,
+                        &facts_owned,
+                        &stdout_owned,
+                        &stderr_owned,
+                    )
+                })
+                .await
+                .unwrap_or(raw_code);
                 Ok(ProcessRunResult {
                     exit_code: normalized_code,
                     stdout,
@@ -6094,11 +6219,19 @@ impl VmExecutionBridge {
         source_file: &Path,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let targets: Vec<PathBuf> = if source_file.is_dir() {
-            Self::discover_move_source_files(source_file).into_iter().take(4).collect()
-        } else {
-            vec![source_file.to_path_buf()]
-        };
+        let src_owned = source_file.to_path_buf();
+        let targets: Vec<PathBuf> = tokio::task::spawn_blocking(move || {
+            if src_owned.is_dir() {
+                Self::discover_move_source_files(&src_owned)
+                    .into_iter()
+                    .take(4)
+                    .collect()
+            } else {
+                vec![src_owned]
+            }
+        })
+        .await
+        .unwrap_or_default();
         if targets.is_empty() {
             return Ok(ProcessRunResult {
                 exit_code: 2,
@@ -6108,7 +6241,10 @@ impl VmExecutionBridge {
             });
         }
 
-        let bin = if Path::new("/usr/local/bin/tree-sitter").exists() {
+        let bin = if tokio::fs::try_exists("/usr/local/bin/tree-sitter")
+            .await
+            .unwrap_or(false)
+        {
             "/usr/local/bin/tree-sitter"
         } else {
             "tree-sitter"
@@ -6205,7 +6341,13 @@ impl VmExecutionBridge {
             });
         }
 
-        if let Err(DecompilerStatus::ToolUnavailable(msg)) = adapter_probe.check_binary_available() {
+        let bin_for_probe = bin.clone();
+        let probe_res = tokio::task::spawn_blocking(move || {
+            RevelaDecompilerAdapter::new(bin_for_probe).check_binary_available()
+        })
+        .await
+        .map_err(|e| std::io::Error::other(e.to_string()))?;
+        if let Err(DecompilerStatus::ToolUnavailable(msg)) = probe_res {
             return Ok(ProcessRunResult {
                 exit_code: 127,
                 stdout: String::new(),

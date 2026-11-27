@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shadow.internal/schemas/arrow_ipc_5streams.schema.json",
+  "title": "SHADOW Zero-JSON Arrow IPC 5-Artifact Separation Contract",
+  "description": "Prevents ERR-BUS-01 (Stream overwriting ARROW1 File v2) and ERR-BUS-02 (9-column Rust reader mismatch).",
+  "type": "object",
+  "required": ["ipc_root_default", "streams"],
+  "properties": {
+    "ipc_root_default": {
+      "const": "/dev/shm/shadow_ipc"
+    },
+    "streams": {
+      "type": "object",
+      "required": [
+        "leontief_atlas_priors.arrow",
+        "kuzu_cpg_projection.arrow",
+        "dual_graph_projection_stream.arrow",
+        "kuzu_l2_w1_w10.arrow",
+        "streaming_telemetry.arrow"
+      ],
+      "properties": {
+        "leontief_atlas_priors.arrow": {
+          "type": "object",
+          "properties": {
+            "wire_format": { "const": "ARROW_IPC_FILE_V2_MAGIC_ARROW1" },
+            "sole_writer": { "const": "write_canonical_leontief_sbf_and_arrow()" },
+            "rust_reader": { "const": "rust_controller/src/mission_filter.rs::parse_leontief_atlas_priors_arrow_ipc" },
+            "required_columns": {
+              "const": [
+                "target_key",
+                "protocol_slug",
+                "module_fn",
+                "primal_effort",
+                "adjoint_leverage",
+                "supra_diim_q",
+                "max_plus_gain",
+                "spectral_radius_hat",
+                "kappa_cond"
+              ]
+            }
+          }
+        },
+        "kuzu_cpg_projection.arrow": {
+          "type": "object",
+          "properties": {
+            "wire_format": { "const": "ARROW_IPC_FILE_V2_MAGIC_ARROW1" },
+            "sole_writer": { "const": "edge_memory/kuzu_cpg_engine.py::export_cpg_projection_arrow" },
+            "vector_dim": { "const": 64 },
+            "collision_prohibition": { "const": "NEVER overwrite from sync_unified_multi_graph.py" }
+          }
+        },
+        "dual_graph_projection_stream.arrow": {
+          "type": "object",
+          "properties": {
+            "wire_format": { "const": "ARROW_IPC_STREAM_CONTINUATION_0xFFFFFFFF" },
+            "sole_writer": { "const": "edge_memory/sync_unified_multi_graph.py" },
+            "consumers": { "const": ["LadybugDB subprocess pipe", "DuckPGQ CSR loader"] }
+          }
+        },
+        "kuzu_l2_w1_w10.arrow": {
+          "type": "object",
+          "properties": {
+            "wire_format": { "const": "ARROW_IPC_FILE_V2_MAGIC_ARROW1" },
+            "sole_writer": { "const": "scripts/shadow_movy_l0_l9_engine.py" }
+          }
+        },
+        "streaming_telemetry.arrow": {
+          "type": "object",
+          "properties": {
+            "wire_format": { "const": "ARROW_IPC_STREAM_CONTINUATION_0xFFFFFFFF" },
+            "sole_writer": { "const": "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py" }
+          }
+        }
+      }
+    }
+  }
+}

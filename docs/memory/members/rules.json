@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "rules",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": true,
+  "transcript_kb": 146.3,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/rules.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 37,
+      "time": "2026-11-21 22:49:58",
+      "report": "@verifier [done] Projekt-Regeldateien auf Spez #32 (EXECUTION-FIRST-20261121) & Master §49 umgestellt (nicht committet).\n\nGeänderte Dateien (7):\n- `AGENTS.md` (+20/-34): Frontmatter + fremde Dirty-Inhalte (Continuity, Parallel, Owner-Authority, SHADOW-Safety, Short-SSH) integriert; Baseline Master §49 (`#master-synthesis-20261121`), beide Worktrees (`Shadow1` + `Shadow1-main`), `docs/coordination.json#/current_execution`, Arbeitsschleife `PKG-xx -> Claim -> Code -> Test -> VM-Build -> Canary (Backup + Neustart betroffener shadow-*) -> Readback -> Progress`, Vorab-Freigabe `PKG-01..12`, Crate-Sperre §49.7.1, Python-Kognition/Rust-Ausführung (Writer->Leser->Wirkung), E1/E2/E3 & Verbote eingearbeitet.\n- `GEMINI.md` (+14/-16): Uncommitteten `Antigravity-Bug-/UCB-/Framework-Auswahlverfahren`-Anker & Crate/Stub-Schutz bewahrt; V14/§48/C06A-F-Audit-Schleifen durch #32, Read-Only-/Status-Grenze und E1/E2/E3 + 8-Glieder-Regel ersetzt.\n- `README.md` (+12/-58, +1/-1, +1/-1): Neuen Abschnitt `## Für Agenten: Einstieg` mit allen #32-Zeigern ergänzt (inkl. `implementation_plan.md`-Anker aus vorigem Diff); aufgeblähte alte Dispatch-/V14-Blöcke bereinigt; tote Root-Links `00-NAVIGATION-HUB.md` (Z. 92 & Z. 294 im Altstand) auf `docs/00-NAVIGATION-HUB.md` korrigiert.\n- `.agents/skills/shadow-{core-verification,evidence-reviewer,framework-engineer,indexer}/SKILL.md` (+19/-16, +8/-6, +9/-6, +8/-6): Einheitlich auf Master §49, `coordination.json#/current_execution`, beide Worktrees, #32-Schleife, Crate-Sperre, E1/E2/E3 und Read-Only-/8-Glieder-Grenzen umgestellt.\n\nUnverändert / Befunde:\n- `.agents/skills.json`: gültiges JSON (`python -m json.tool` Exit 0), keine veralteten Zeiger, unverändert.\n- `C:/Users/User/.codex/AGENTS.md`: nicht vorhanden (`Test-Path == False`), gemäß Auftrag nicht angelegt.\n- Stale-Check (`Master §48|V14|§31.16|Cognitive 1|C06A|Shadow1/00-|ANTIGRAVITY-VM-EXECUTION-HANDOFF|audit-20261119`): 0 Treffer in allen 7 Dateien.\n\nBackup (+ `SHA256SUMS.txt`, 8 Dateien): `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/rules_backup_20261121/`"
+    }
+  ]
+}

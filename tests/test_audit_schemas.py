@@ -562,8 +562,8 @@ class AuditArtifactSchemaTests(unittest.TestCase):
 
         # Confirm Tier 2: 9 Producers x 8 Propagators x 7 Monetizers = 504 raw
         self.assertEqual(stats["tier2_raw_producer_propagator_monetizer"], 504)
-        # Filtered Tier-2 causal chains along shared state channels
-        self.assertEqual(stats["tier2_filtered_causal_chains_count"], 389)
+        # Filtered distinct 3-class Tier-2 causal chains along shared state channels (389 - 28 E1==E1 self-overlaps = 361)
+        self.assertEqual(stats["tier2_filtered_causal_chains_count"], 361)
 
         # Confirm overall search space reduction from 4,060 down to ~885 active missions (>75% reduction)
         self.assertGreater(stats["search_space_reduction_pct"], 75.0)
@@ -587,8 +587,8 @@ class AuditArtifactSchemaTests(unittest.TestCase):
         updated = prioritizer.bandit.record_reward(best_arm, 0.95)
         self.assertEqual(updated["pulls"], 2.0)
 
-        # Confirm Framework Capability Registry fills all Orakel-Löcher
-        self.assertEqual(len(FRAMEWORK_CAPABILITY_REGISTRY), 7)
+        # Confirm Framework Capability Registry fills active Zero-Belobog Orakel-Löcher (6 active non-Belobog frameworks)
+        self.assertEqual(len(FRAMEWORK_CAPABILITY_REGISTRY), 6)
         for entry in FRAMEWORK_CAPABILITY_REGISTRY:
             self.assertTrue(entry.oracle_hole)
             self.assertTrue(entry.swarm_contribution)
@@ -644,10 +644,23 @@ class AuditArtifactSchemaTests(unittest.TestCase):
         self.assertGreater(anomalous.net_anomalous_extraction, 1200.0)
         self.assertTrue(anomalous.should_escalate_to_argon())
 
-        # Validate doc_07 Argon Evidence Packet structure
+        # Fail-closed guard: without verified replay_receipt, reproduced_on_fork stays False
+        packet_unverified = anomalous.to_argon_evidence_packet(
+            trigger="anomalous_cumulative_share_and_debt_drift",
+            reproduced_on_fork=True,
+        )
+        self.assertFalse(packet_unverified["reproduced_on_fork"])
+
+        # Validate doc_07 Evidence Packet structure with verified PARALLAX replay receipt
         packet = anomalous.to_argon_evidence_packet(
             trigger="anomalous_cumulative_share_and_debt_drift",
             reproduced_on_fork=True,
+            replay_receipt={
+                "receipt_sha256": "a" * 64,
+                "checkpoint": 239615926,
+                "patched_control_passed": True,
+                "verified": True,
+            },
         )
         self.assertEqual(packet["sequence_family"], "oracle_lag_dust_flash_drain")
         self.assertEqual(packet["temporal_window"], "medium_drift")

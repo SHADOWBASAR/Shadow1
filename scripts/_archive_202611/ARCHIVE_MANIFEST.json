@@ -1,0 +1,1615 @@
+{
+  "schema_version": "1.0",
+  "package": "PKG-53",
+  "generated_utc": "2026-11-27T18:43:53Z",
+  "policy": "Lossless archival via git mv / shutil.move (0 script deletions, F-27/F-28 intact)",
+  "counts": {
+    "total_archived": 200,
+    "scripts_archived": 146,
+    "cloud_platform_archived": 54,
+    "git_mv_tracked": 199,
+    "shutil_move_untracked": 1
+  },
+  "entries": [
+    {
+      "source": "cloud_platform/append_section_18.py",
+      "destination": "cloud_platform/_archive_202611/append_section_18.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 7584,
+      "sha256": "d4ca46ff4fac3ec6f81d547ad1c060f48e91960a639ad27ffa55e68f10519c0c"
+    },
+    {
+      "source": "cloud_platform/append_section_19.py",
+      "destination": "cloud_platform/_archive_202611/append_section_19.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 4681,
+      "sha256": "d4592c199c11dd4d3c6f92a45744052b0bb0e2e542c5fd12528bf311f6c81150"
+    },
+    {
+      "source": "cloud_platform/append_section_20.py",
+      "destination": "cloud_platform/_archive_202611/append_section_20.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 3974,
+      "sha256": "cdefa300df8d2361ac18663998b1c027972b3bd9a3c13c3866cccd6aeeba7fe5"
+    },
+    {
+      "source": "cloud_platform/autonomous_bigquery_ai_edss_engine.py",
+      "destination": "cloud_platform/_archive_202611/autonomous_bigquery_ai_edss_engine.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 12656,
+      "sha256": "16923aa68d9519279e5600b6b011b60ff513c7efe39d667dca0236674367f0cc"
+    },
+    {
+      "source": "cloud_platform/build_registry.py",
+      "destination": "cloud_platform/_archive_202611/build_registry.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 47658,
+      "sha256": "54a8f22a1c4863b846c4e5481a67af787da48896f738a03bdc76b82a28daac8b"
+    },
+    {
+      "source": "cloud_platform/bulk_corpus_bigquery_and_vertex_ingest.py",
+      "destination": "cloud_platform/_archive_202611/bulk_corpus_bigquery_and_vertex_ingest.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 29478,
+      "sha256": "f4dffaedc61eea76282e79c6e0817ffb9a56d2fa96da838901a6b04b2f146298"
+    },
+    {
+      "source": "cloud_platform/check_caps.py",
+      "destination": "cloud_platform/_archive_202611/check_caps.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 881,
+      "sha256": "57d3723c7bf378c91f6a67e99ad891b37336451aa0c65527dfbafd6344257aa6"
+    },
+    {
+      "source": "cloud_platform/check_mutation_edges.py",
+      "destination": "cloud_platform/_archive_202611/check_mutation_edges.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 643,
+      "sha256": "897f9accec2f79343384c7d7e71d2529f3113f80d8963b83f120f31bb764ce7c"
+    },
+    {
+      "source": "cloud_platform/check_ptb_edges.py",
+      "destination": "cloud_platform/_archive_202611/check_ptb_edges.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 673,
+      "sha256": "db42d63c49b9b1e66735905d51a579dcdb705f89f0faed63b5fc265b86d765cc"
+    },
+    {
+      "source": "cloud_platform/cloudcode_probe.py",
+      "destination": "cloud_platform/_archive_202611/cloudcode_probe.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 625,
+      "sha256": "1fbfb7acb5aae17ab853918d09c6901885b6238cb206c044a84cc9dc4775a22e"
+    },
+    {
+      "source": "cloud_platform/create_context_cache.py",
+      "destination": "cloud_platform/_archive_202611/create_context_cache.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 5021,
+      "sha256": "b9f004761cdeeaf3548493ffc16b152a57a624cfde4035dc58b2c48b82f8d5d2"
+    },
+    {
+      "source": "cloud_platform/deploy_adk_agent_engine.py",
+      "destination": "cloud_platform/_archive_202611/deploy_adk_agent_engine.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 10564,
+      "sha256": "54918ad1727c8ac656a1600d4c3ca5698e16ee5270a11db2a7a5fb9f8b2c20f9"
+    },
+    {
+      "source": "cloud_platform/deploy_advanced_graph_functions.py",
+      "destination": "cloud_platform/_archive_202611/deploy_advanced_graph_functions.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 6560,
+      "sha256": "ef99044aa80ab1c9139346c10b3fdbebf3a760e1014d68c1762b6522d0e8e704"
+    },
+    {
+      "source": "cloud_platform/deploy_canonical_12node_graph.py",
+      "destination": "cloud_platform/_archive_202611/deploy_canonical_12node_graph.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 3267,
+      "sha256": "a1ce50f732dcd422fc8186ff70b8911aacad9638272c508e46792592a86f83a7"
+    },
+    {
+      "source": "cloud_platform/deploy_to_shadow_9cd16.py",
+      "destination": "cloud_platform/_archive_202611/deploy_to_shadow_9cd16.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 985,
+      "sha256": "de85289da4de1995c1da382132f037f0fa3d366ce570409651e23f1ae1ac017b"
+    },
+    {
+      "source": "cloud_platform/expand_catalog_and_run_hybrid_ai.py",
+      "destination": "cloud_platform/_archive_202611/expand_catalog_and_run_hybrid_ai.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 36740,
+      "sha256": "dd641bbe78ae27379186d5c18ff2d6b3e1c1160088121d555eaa6672957b3432"
+    },
+    {
+      "source": "cloud_platform/expand_catalog_to_52_and_sync_bq.py",
+      "destination": "cloud_platform/_archive_202611/expand_catalog_to_52_and_sync_bq.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 28686,
+      "sha256": "163391d523b55d842740cd0d7a17edaa98db669b40967e281e997e52f0b993d9"
+    },
+    {
+      "source": "cloud_platform/expand_to_54_patterns_and_sync_bq.py",
+      "destination": "cloud_platform/_archive_202611/expand_to_54_patterns_and_sync_bq.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 67437,
+      "sha256": "0bb6d088632088cf9b347853443db33d49441cc402a85e327f53cbbbc7df546c"
+    },
+    {
+      "source": "cloud_platform/find_working_models.ps1",
+      "destination": "cloud_platform/_archive_202611/find_working_models.ps1",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 760,
+      "sha256": "ab46214643d7adc04bede3596f21e4877d732924e0fc12a8f8d4372a44a519d5"
+    },
+    {
+      "source": "cloud_platform/fix_gemini_enterprise_and_adc.ps1",
+      "destination": "cloud_platform/_archive_202611/fix_gemini_enterprise_and_adc.ps1",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 5027,
+      "sha256": "3b177654e9c466f4fb4e28b19a86b5a4f06a214fd56cdc1c9901261112c52a68"
+    },
+    {
+      "source": "cloud_platform/harvest_and_ingest_knowledge.py",
+      "destination": "cloud_platform/_archive_202611/harvest_and_ingest_knowledge.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 10625,
+      "sha256": "5ffc19f43d5e396b66eb5e52bf0caba9807e6166e8236b23395520d140248269"
+    },
+    {
+      "source": "cloud_platform/harvest_real_online_move_sources_to_bq.py",
+      "destination": "cloud_platform/_archive_202611/harvest_real_online_move_sources_to_bq.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 91345,
+      "sha256": "f7fe56081f25334aa2b9033ba272a99d542c912d1ddf1cb789b246bf1e77cd4d"
+    },
+    {
+      "source": "cloud_platform/index_and_synthesize_10_docs.py",
+      "destination": "cloud_platform/_archive_202611/index_and_synthesize_10_docs.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 10217,
+      "sha256": "b9cd90e36a202dee5d07bb555325a1d87b772b267871dc4814cb9c3daa2f2b25"
+    },
+    {
+      "source": "cloud_platform/ingest_master_plan_to_bigquery.py",
+      "destination": "cloud_platform/_archive_202611/ingest_master_plan_to_bigquery.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 6752,
+      "sha256": "887896188d36c4715bf81b04142e29c3121e8733206dd717c1bb6c9c3f9937f1"
+    },
+    {
+      "source": "cloud_platform/inspect_graph_edges.py",
+      "destination": "cloud_platform/_archive_202611/inspect_graph_edges.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 616,
+      "sha256": "122064cc6926825873fcdce14c991cbcbce567e603a9d9afa59caafbf7b4bdcf"
+    },
+    {
+      "source": "cloud_platform/list_vertex_models.py",
+      "destination": "cloud_platform/_archive_202611/list_vertex_models.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 893,
+      "sha256": "70f6107151b355c8d03251bdda718f2d81d3dd631620397d9ca40e42782f00ec"
+    },
+    {
+      "source": "cloud_platform/live_online_cyber_lake_ingest.py",
+      "destination": "cloud_platform/_archive_202611/live_online_cyber_lake_ingest.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 18506,
+      "sha256": "22e40c4efb60d66be5f44546852a5f927184f815201422474ad96e0aa6a32a5e"
+    },
+    {
+      "source": "cloud_platform/looker_studio_and_federated_db_setup.py",
+      "destination": "cloud_platform/_archive_202611/looker_studio_and_federated_db_setup.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 7662,
+      "sha256": "6f073f2c9ae5fe1db41a45e84775a4032db18424ff8798e81c00e4ae42af718c"
+    },
+    {
+      "source": "cloud_platform/populate_graph_data.py",
+      "destination": "cloud_platform/_archive_202611/populate_graph_data.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 18100,
+      "sha256": "dc984d9ab4674f72668ca7e901eca275e3026fa94357c7d9902cd4448d2e3d11"
+    },
+    {
+      "source": "cloud_platform/probe_sui_endpoints.py",
+      "destination": "cloud_platform/_archive_202611/probe_sui_endpoints.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1207,
+      "sha256": "9d1d5a441d3e85657d100a2aab8d232494db6746f4b8ea4864b73df57c04dd1f"
+    },
+    {
+      "source": "cloud_platform/provision_vertex_rag_and_grounded_search.py",
+      "destination": "cloud_platform/_archive_202611/provision_vertex_rag_and_grounded_search.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 18436,
+      "sha256": "af4c382b93b3328a7c8509184fa8b01a827f836213e4aa82c9410ae3da6291dd"
+    },
+    {
+      "source": "cloud_platform/run_navi_prime_anti_loop_benchmark.py",
+      "destination": "cloud_platform/_archive_202611/run_navi_prime_anti_loop_benchmark.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 17386,
+      "sha256": "1122332903f9879037ecf6128b86cd8f42cb4ba4c7309c1215f198508553f8fc"
+    },
+    {
+      "source": "cloud_platform/setup_oauth_and_codeassist.py",
+      "destination": "cloud_platform/_archive_202611/setup_oauth_and_codeassist.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 7279,
+      "sha256": "42ce32f3823394a4ce5310ab3906f57c3b8a069d4998f392455879a8b1e66f3d"
+    },
+    {
+      "source": "cloud_platform/sui_mainnet_live_harvester.py",
+      "destination": "cloud_platform/_archive_202611/sui_mainnet_live_harvester.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 14351,
+      "sha256": "09882a8109d714debe65ca62bf2db7441bb61bf31049ffb2c280393bfd986197"
+    },
+    {
+      "source": "cloud_platform/sync_all_68_patterns_to_bq.py",
+      "destination": "cloud_platform/_archive_202611/sync_all_68_patterns_to_bq.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 99620,
+      "sha256": "7e27295f797c4cdffdfe2e1ff1e14267550c6caa27fd45b56cccd8d28628de33"
+    },
+    {
+      "source": "cloud_platform/sync_graph_node_edges.py",
+      "destination": "cloud_platform/_archive_202611/sync_graph_node_edges.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 3919,
+      "sha256": "fea725f9aa951a68c5339ddf9b1daa8b54166005777395315ba80db26777dc76"
+    },
+    {
+      "source": "cloud_platform/test_advanced_graph_queries.py",
+      "destination": "cloud_platform/_archive_202611/test_advanced_graph_queries.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 5727,
+      "sha256": "ad6aab4437f1f743fa7d01f2e021410242cca12e037df76cc755489395075a32"
+    },
+    {
+      "source": "cloud_platform/test_canonical_gql.py",
+      "destination": "cloud_platform/_archive_202611/test_canonical_gql.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 825,
+      "sha256": "c00de6c1322d032c1186c7b633eea2e15a29b8197f19b016e4a1c3d2b981fb33"
+    },
+    {
+      "source": "cloud_platform/test_discovery_import.py",
+      "destination": "cloud_platform/_archive_202611/test_discovery_import.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1871,
+      "sha256": "e9eaa431cf204ad36fc58089c948b2906d8afd2ff24d80d5908fec809a0b95b1"
+    },
+    {
+      "source": "cloud_platform/test_env.py",
+      "destination": "cloud_platform/_archive_202611/test_env.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 182,
+      "sha256": "6bbe520cca1431445fea5ad051abc58d2181b9ab1dd3262bd1d422ec8eb555f8"
+    },
+    {
+      "source": "cloud_platform/test_gemini_endpoints.py",
+      "destination": "cloud_platform/_archive_202611/test_gemini_endpoints.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 6974,
+      "sha256": "8393e7797fadf1a71fd358af67765360f39541f5741893924acbb69a2200f1f2"
+    },
+    {
+      "source": "cloud_platform/test_lake_counts.py",
+      "destination": "cloud_platform/_archive_202611/test_lake_counts.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2087,
+      "sha256": "7974d73be2fee41251e4539a50c6fac45dbc7fb6b28be28ba3ba3872b65d4860"
+    },
+    {
+      "source": "cloud_platform/test_model_ddl.py",
+      "destination": "cloud_platform/_archive_202611/test_model_ddl.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1406,
+      "sha256": "c582aded17471fb8e4fb9a68d063861017f1b3930e1543037b809434bc9898b6"
+    },
+    {
+      "source": "cloud_platform/test_sui_gql.py",
+      "destination": "cloud_platform/_archive_202611/test_sui_gql.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 618,
+      "sha256": "83fa0e869b4b2b8564cbd7fc05b52af1fa7ac68c399e5ef470e7fe1778bb7ab2"
+    },
+    {
+      "source": "cloud_platform/test_sui_gql2.py",
+      "destination": "cloud_platform/_archive_202611/test_sui_gql2.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 628,
+      "sha256": "1beda36f7844e75921a757ba04666683f614ee03203c27aecdbf101d28964a95"
+    },
+    {
+      "source": "cloud_platform/test_sui_gql_objects.py",
+      "destination": "cloud_platform/_archive_202611/test_sui_gql_objects.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 998,
+      "sha256": "52aaf83db283eac3dce18afe74665017f7f1358afaf8c05aaf7b2f431ceff1cc"
+    },
+    {
+      "source": "cloud_platform/test_sui_gql_package.py",
+      "destination": "cloud_platform/_archive_202611/test_sui_gql_package.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1010,
+      "sha256": "d60161b124dcc0373b0a5524412ccecc404a8d060a4a004eaa447b360e154fb0"
+    },
+    {
+      "source": "cloud_platform/test_vertex_multimodal.py",
+      "destination": "cloud_platform/_archive_202611/test_vertex_multimodal.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2247,
+      "sha256": "58391af0f8e06022da97d624d39f952a6dfbf4f68c6801f9cf8e70e96aeb06b7"
+    },
+    {
+      "source": "cloud_platform/test_vertex_sdk.py",
+      "destination": "cloud_platform/_archive_202611/test_vertex_sdk.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 650,
+      "sha256": "8c4c83008102f990ba614e186e6954367b9fd8ddbfe8cd06b889d87064649657"
+    },
+    {
+      "source": "cloud_platform/test_view_and_tvf.py",
+      "destination": "cloud_platform/_archive_202611/test_view_and_tvf.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2155,
+      "sha256": "75a5283588e8f5623161e56de2e3323860d3581b3e6f0c2908ab35c3259c3d04"
+    },
+    {
+      "source": "cloud_platform/update_ai_synthesis.py",
+      "destination": "cloud_platform/_archive_202611/update_ai_synthesis.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1427,
+      "sha256": "cf0fc65a7fe613daac981da1e1125f0dee883ebe3832698cbbbe32302ad53395"
+    },
+    {
+      "source": "cloud_platform/upload_and_index_documents.py",
+      "destination": "cloud_platform/_archive_202611/upload_and_index_documents.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 4390,
+      "sha256": "b85d817ae0ce2fe83a147431d86bc4f059b29022a27a9657c2bab16ad9e24ae2"
+    },
+    {
+      "source": "cloud_platform/upload_pdfs.py",
+      "destination": "cloud_platform/_archive_202611/upload_pdfs.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1176,
+      "sha256": "eeacbcd021048c6af600d4363f728f2d1cc7e337105ce661ffa0280978fb5c6d"
+    },
+    {
+      "source": "cloud_platform/verify_e2e_dataflow.py",
+      "destination": "cloud_platform/_archive_202611/verify_e2e_dataflow.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 15240,
+      "sha256": "2ad008be16357d5f65e622cc6753c1e0e05552c55e88322349db0a9e437ca0e8"
+    },
+    {
+      "source": "scripts/add_4_new_zero_days_to_cluster_56.py",
+      "destination": "scripts/_archive_202611/add_4_new_zero_days_to_cluster_56.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 14374,
+      "sha256": "b50a99ad15811513e004f9a760fc5b31cd675a4d761880d765a04af00fb4ef33"
+    },
+    {
+      "source": "scripts/add_4_prime_vault_zero_days_to_cluster.py",
+      "destination": "scripts/_archive_202611/add_4_prime_vault_zero_days_to_cluster.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 12761,
+      "sha256": "13c828374586da162e2a40be2729f6e3f5f5c939015a2b163cadb3b5a7445d04"
+    },
+    {
+      "source": "scripts/add_8_combinatorial_zero_days_to_neo4j.py",
+      "destination": "scripts/_archive_202611/add_8_combinatorial_zero_days_to_neo4j.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 8997,
+      "sha256": "7fc0978b006efaf1c146f0b1643939baf5ec694dbe7fb763d920d02c026f4abc"
+    },
+    {
+      "source": "scripts/add_8_deep_zero_days_to_neo4j.py",
+      "destination": "scripts/_archive_202611/add_8_deep_zero_days_to_neo4j.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 10307,
+      "sha256": "9cf3659e435483f63b965c067efa8f3b13a56935e5d668ca8a370828eef89889"
+    },
+    {
+      "source": "scripts/add_8_new_zero_days_to_cluster.py",
+      "destination": "scripts/_archive_202611/add_8_new_zero_days_to_cluster.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 13243,
+      "sha256": "6a17c7eb9963b7beb8f956e0e1ed326c33380a4d3b46dbf79d81ae78788c50bb"
+    },
+    {
+      "source": "scripts/add_doc_18_to_sync.py",
+      "destination": "scripts/_archive_202611/add_doc_18_to_sync.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 645,
+      "sha256": "8afdac6e798db4085e51991805278aea0b2ae4fc9c8264e5a3b2a146aeccaf06"
+    },
+    {
+      "source": "scripts/add_doc_19_to_sync.py",
+      "destination": "scripts/_archive_202611/add_doc_19_to_sync.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 660,
+      "sha256": "09f29999656fc63c54cdd15eca76eeab9d6f9f2a7ab456be606bc0e709801d3b"
+    },
+    {
+      "source": "scripts/add_multidimensional_zero_days_to_neo4j.py",
+      "destination": "scripts/_archive_202611/add_multidimensional_zero_days_to_neo4j.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 7499,
+      "sha256": "7718b6c6d3bb1f42ac0e9ab217ec77b87f8ca4fe6cd0480ed2cf07404e289a5f"
+    },
+    {
+      "source": "scripts/add_new_zero_days_to_neo4j.py",
+      "destination": "scripts/_archive_202611/add_new_zero_days_to_neo4j.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 5576,
+      "sha256": "c9cc5ea879fbfaddb27f080c25f0f3968a02ca24d664797469ed5211cb140c27"
+    },
+    {
+      "source": "scripts/analyze_all_categories.py",
+      "destination": "scripts/_archive_202611/analyze_all_categories.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2060,
+      "sha256": "6579e3c61fd4c2e67ed8fec8aa10e80e0519833c4e5e4b3c9230c5aca0bd67d5"
+    },
+    {
+      "source": "scripts/analyze_findings_db.py",
+      "destination": "scripts/_archive_202611/analyze_findings_db.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 982,
+      "sha256": "d94665da8d6af24b0e833930fd234797affb34b53ace905a7c9af95ff43f909a"
+    },
+    {
+      "source": "scripts/append_dom_069_to_075.py",
+      "destination": "scripts/_archive_202611/append_dom_069_to_075.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 22206,
+      "sha256": "3791fdc10ac2b50d624831f230315ba1bbe08d70cc146e8ff37047903daaa47c"
+    },
+    {
+      "source": "scripts/asi_swarm.py",
+      "destination": "scripts/_archive_202611/asi_swarm.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 4281,
+      "sha256": "463d070dbfa1dba869f842888ac289d2ea1fd0eedbdaeeaf4d90241c7d91735a"
+    },
+    {
+      "source": "scripts/build_dedup_report.py",
+      "destination": "scripts/_archive_202611/build_dedup_report.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 4536,
+      "sha256": "901504f26fa02dd9a8db63a97d49bbb2ef9f1ae92f12bb737e0011d34ca4cb57"
+    },
+    {
+      "source": "scripts/check_belobog_fuzz_help.py",
+      "destination": "scripts/_archive_202611/check_belobog_fuzz_help.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 608,
+      "sha256": "9b84318fccfe1092b2526e1c68ea1a37008f7370fd91d327bd23ba5af05bc730"
+    },
+    {
+      "source": "scripts/check_belobog_help.py",
+      "destination": "scripts/_archive_202611/check_belobog_help.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 659,
+      "sha256": "d19b16fb896d454a9d6bcc1f2b2c87256efcf163bd552c57c5ada7fbca2fd4f5"
+    },
+    {
+      "source": "scripts/check_belobog_onchain_help.py",
+      "destination": "scripts/_archive_202611/check_belobog_onchain_help.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 517,
+      "sha256": "0a5cdb5a96535177aae14ebeea1c807ac68123eb133a0c726ad63f86533a087e"
+    },
+    {
+      "source": "scripts/check_daemon_subcommands.py",
+      "destination": "scripts/_archive_202611/check_daemon_subcommands.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 702,
+      "sha256": "cbcafcce9736e6faad3b37af97684a077c8177317e5e4ba6519f3f006bc864fa"
+    },
+    {
+      "source": "scripts/check_packages_and_source.py",
+      "destination": "scripts/_archive_202611/check_packages_and_source.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 654,
+      "sha256": "4c08d5199e81171dbe08963258066cc536b3d448c1779b36661d530b464c3365"
+    },
+    {
+      "source": "scripts/check_run_configs.py",
+      "destination": "scripts/_archive_202611/check_run_configs.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 708,
+      "sha256": "0fb6e7a1a847535b95b12764cf955baeb94b5f7ed4bd5e41e4635b50e1d7a8da"
+    },
+    {
+      "source": "scripts/check_rust_controller_help.py",
+      "destination": "scripts/_archive_202611/check_rust_controller_help.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 423,
+      "sha256": "f677e4321f576b1db3d065e4b03abbb152d526987c1645d997877a3eab75a66c"
+    },
+    {
+      "source": "scripts/check_subagents.py",
+      "destination": "scripts/_archive_202611/check_subagents.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1002,
+      "sha256": "d2273122447b2ea53c6383132be13ab1264843d3bce49f9fe3271481e205b93b"
+    },
+    {
+      "source": "scripts/check_sui_fork_start.py",
+      "destination": "scripts/_archive_202611/check_sui_fork_start.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 722,
+      "sha256": "9e09adfd8dc4bd38612057d9da1d8685c355e89e2c6a0a3d3adc7a6c11be732f"
+    },
+    {
+      "source": "scripts/check_tmp_belobog.py",
+      "destination": "scripts/_archive_202611/check_tmp_belobog.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 519,
+      "sha256": "d161b021b914dce2392f6ff02b04fbb062d31b8c4b46747018fe4aba5a805ce7"
+    },
+    {
+      "source": "scripts/check_vm1_fuzzer_status.py",
+      "destination": "scripts/_archive_202611/check_vm1_fuzzer_status.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1010,
+      "sha256": "29ba4a831a5c91ca174715e2371d2b248729c23ecfde638c80cb6fa98b6e63b9"
+    },
+    {
+      "source": "scripts/check_vm1_history_and_db.py",
+      "destination": "scripts/_archive_202611/check_vm1_history_and_db.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 800,
+      "sha256": "0e273de7e38acd92453dec363e184138148a5227969bf59fac137007dce2fd6d"
+    },
+    {
+      "source": "scripts/check_vm_fork.py",
+      "destination": "scripts/_archive_202611/check_vm_fork.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 847,
+      "sha256": "58455f3caa9883301b55226097061bfe00b0b95e976102e65bac999791cc9707"
+    },
+    {
+      "source": "scripts/check_vm_status.py",
+      "destination": "scripts/_archive_202611/check_vm_status.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1147,
+      "sha256": "ab3d011f0e8fc6516de7b2cc302ed4ede0ceeb0893eb1b699c4f8efb2276ce52"
+    },
+    {
+      "source": "scripts/ci_progress_report.py",
+      "destination": "scripts/_archive_202611/ci_progress_report.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1640,
+      "sha256": "c653e080af2d21c374f68ffa1f18570bca25742a5ded9610ad25b12b6797b043"
+    },
+    {
+      "source": "scripts/classify_dom_detailed.py",
+      "destination": "scripts/_archive_202611/classify_dom_detailed.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 4324,
+      "sha256": "5521313ea5f516173d3524dd9e493ce5bb59e1049b781480e89997bf8b24acaf"
+    },
+    {
+      "source": "scripts/clean_spec_remote.py",
+      "destination": "scripts/_archive_202611/clean_spec_remote.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1249,
+      "sha256": "6c3499c89bdf9fdb074c856a2edb6319311e4070d0c4b7df89a301e8496348b0"
+    },
+    {
+      "source": "scripts/cleanup_and_verify_vm1.py",
+      "destination": "scripts/_archive_202611/cleanup_and_verify_vm1.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 707,
+      "sha256": "73e4e40e17d86e80d36582d9303eb2b5dc51d312bd5055ac5f190e6bc8cdef74"
+    },
+    {
+      "source": "scripts/cloud_migration/bq_cutover_20261113.py",
+      "destination": "scripts/_archive_202611/cloud_migration/bq_cutover_20261113.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 12240,
+      "sha256": "be5c1f1477e3cc9aee93e9fd20986c05e1ae0434f1e36d92539d5def9f39bd6e"
+    },
+    {
+      "source": "scripts/cloud_migration/bq_cutover_20261114.py",
+      "destination": "scripts/_archive_202611/cloud_migration/bq_cutover_20261114.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 12895,
+      "sha256": "4b1927d5f499691ece9d1a71802f899d06d166bcd0d6d36718d493cb3bfea472"
+    },
+    {
+      "source": "scripts/cloud_migration/bq_reverse_20261113.py",
+      "destination": "scripts/_archive_202611/cloud_migration/bq_reverse_20261113.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 8994,
+      "sha256": "5008ec91b5cbd38608809d5e999a349bb84f46951824582be8bfe3ed816bcd22"
+    },
+    {
+      "source": "scripts/cloud_migration/bq_reverse_20261114.py",
+      "destination": "scripts/_archive_202611/cloud_migration/bq_reverse_20261114.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 8986,
+      "sha256": "eb7f6b1537201752d9fe1b0a6d3eceb4dd66b553bf23b3728acb514228bf364f"
+    },
+    {
+      "source": "scripts/cloud_migration/compute_cutover_20261113.py",
+      "destination": "scripts/_archive_202611/cloud_migration/compute_cutover_20261113.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 7487,
+      "sha256": "d022d29901634621220c59a4da845fd35e379667a8bfb6f3bc73c7e6165fc289"
+    },
+    {
+      "source": "scripts/cloud_migration/compute_cutover_20261114.py",
+      "destination": "scripts/_archive_202611/cloud_migration/compute_cutover_20261114.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 7647,
+      "sha256": "7fe0a4793a77357d87524e93d8ea3d2092991d4d2994fd26e9bb86c145c1cde3"
+    },
+    {
+      "source": "scripts/cloud_migration/gcs_archive_metadata_511912_20261113.py",
+      "destination": "scripts/_archive_202611/cloud_migration/gcs_archive_metadata_511912_20261113.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 3735,
+      "sha256": "f1370a8df78693a87a0b5bb5225f83945975817076a0c3516b8fecfcfb53d673"
+    },
+    {
+      "source": "scripts/cloud_migration/gcs_cutover_511912_20261113.py",
+      "destination": "scripts/_archive_202611/cloud_migration/gcs_cutover_511912_20261113.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 11086,
+      "sha256": "3672e5f862a183419bb0841eb8e1ae515303a894d0da4de974c7a9cfcde7d955"
+    },
+    {
+      "source": "scripts/cloud_migration/gcs_preserve_softdeleted_511912_20261113.py",
+      "destination": "scripts/_archive_202611/cloud_migration/gcs_preserve_softdeleted_511912_20261113.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 4584,
+      "sha256": "0937018d4d2ba92ca39c37a7b2d7fc2782958c9c94f3d5aeebeae207b301d154"
+    },
+    {
+      "source": "scripts/cloud_migration/gcs_reverse_20261113.py",
+      "destination": "scripts/_archive_202611/cloud_migration/gcs_reverse_20261113.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 10572,
+      "sha256": "0f518f85db42c1b7153f592b9b222aa2ed5c95807d7d189694ccaa6aebaaa509"
+    },
+    {
+      "source": "scripts/cloud_migration/gcs_stage_missing_20261113.py",
+      "destination": "scripts/_archive_202611/cloud_migration/gcs_stage_missing_20261113.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 6031,
+      "sha256": "12ee57e4d81e5d46d32c7c867c89773498775e97e602007dcab5eab6704423a1"
+    },
+    {
+      "source": "scripts/cloud_migration/knowledge_services_cutover_20261113.py",
+      "destination": "scripts/_archive_202611/cloud_migration/knowledge_services_cutover_20261113.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 7905,
+      "sha256": "42b7ca047b0d7a7f848bbaad052c45b0bc3c076bc113f7335577b6a9ec53a2ca"
+    },
+    {
+      "source": "scripts/cloud_migration/spanner_restore_511912.py",
+      "destination": "scripts/_archive_202611/cloud_migration/spanner_restore_511912.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 12953,
+      "sha256": "47088b61e86cfc056b9b13e309e17cd2d1f263a68aa2b59dde0a93f654769336"
+    },
+    {
+      "source": "scripts/cloud_migration/spanner_reverse_20261113.py",
+      "destination": "scripts/_archive_202611/cloud_migration/spanner_reverse_20261113.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 8798,
+      "sha256": "a252f60c45c63f0c00742b6ae7a37175cd5f1f2501aa6b9f3c4e469fd4b8b239"
+    },
+    {
+      "source": "scripts/cluster_return_channel.py",
+      "destination": "scripts/_archive_202611/cluster_return_channel.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 9209,
+      "sha256": "9b0d897ea884fd7c39ec27f6692e9cc2da94ab20c5e3d1e7b869a256537ad8c9"
+    },
+    {
+      "source": "scripts/continuous_worker2_prover_movy_daemon.py",
+      "destination": "scripts/_archive_202611/continuous_worker2_prover_movy_daemon.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 12456,
+      "sha256": "8b1cea488c84e0d08f28d3abe2db7fbc05ceab4a32c95ed14db5201b8c1c370e"
+    },
+    {
+      "source": "scripts/create_heavy_worker.sh",
+      "destination": "scripts/_archive_202611/create_heavy_worker.sh",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1379,
+      "sha256": "6ab52c8b32be7cc7209116bf4a22fb8568288f81852cb0926212a24051050890"
+    },
+    {
+      "source": "scripts/deep_audit_funnel.py",
+      "destination": "scripts/_archive_202611/deep_audit_funnel.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1873,
+      "sha256": "e2d04e675a6bf3cd962a136bcb5004f88661601b716340c966289375c8881f69"
+    },
+    {
+      "source": "scripts/deploy_continuous_heavy_fuzzer.py",
+      "destination": "scripts/_archive_202611/deploy_continuous_heavy_fuzzer.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2863,
+      "sha256": "f2a7fcc31ccef837c2c3ae477947fcca4baa0c9c0ad12857d88bbd7d6dd80ec6"
+    },
+    {
+      "source": "scripts/deploy_heavy_suite_on_vm1.py",
+      "destination": "scripts/_archive_202611/deploy_heavy_suite_on_vm1.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 3397,
+      "sha256": "f95220dbe73613e77a3fdf375b064d79a2d926e17784393fa18adb1accb748db"
+    },
+    {
+      "source": "scripts/detailed_funnel_analysis.py",
+      "destination": "scripts/_archive_202611/detailed_funnel_analysis.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2694,
+      "sha256": "5cc102b4757dd11471f7257b57d91d0859e0f9bab88a30819988f81cf95b8c11"
+    },
+    {
+      "source": "scripts/diagnose_vm1_belobog_fork.py",
+      "destination": "scripts/_archive_202611/diagnose_vm1_belobog_fork.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 990,
+      "sha256": "1def142443116ae6930a47347f13eec745eaedcc401e6d588e18542db94276fa"
+    },
+    {
+      "source": "scripts/export_all_cloud_and_local_results.py",
+      "destination": "scripts/_archive_202611/export_all_cloud_and_local_results.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 14638,
+      "sha256": "5642267637d99c2e44aaa45eb5e3818d8c38334ed2876746853af2e4a8f2b549"
+    },
+    {
+      "source": "scripts/export_all_cloud_and_local_results_v2.py",
+      "destination": "scripts/_archive_202611/export_all_cloud_and_local_results_v2.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 25380,
+      "sha256": "6c057324bf03cf127a12766c6925c9b8e1f6ab857d2591f9a51a48662e2cccee"
+    },
+    {
+      "source": "scripts/export_and_sync_movy_graphs.py",
+      "destination": "scripts/_archive_202611/export_and_sync_movy_graphs.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 25138,
+      "sha256": "be15f2325f655ff444fea81e14537e61967a6ceaceda5bff21524fdbb3d1f636"
+    },
+    {
+      "source": "scripts/export_remaining_tables.py",
+      "destination": "scripts/_archive_202611/export_remaining_tables.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1781,
+      "sha256": "3218e38a6223d3f26719c04a400a7ae1f6ad11665b8c1749797672ba95a384a1"
+    },
+    {
+      "source": "scripts/filter_funnel_deep_dive.py",
+      "destination": "scripts/_archive_202611/filter_funnel_deep_dive.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 6574,
+      "sha256": "ccff9ee9c257b6d490877ed4d19db526db566aad5b69829111d4873c07cc8653"
+    },
+    {
+      "source": "scripts/find_belobog_build.py",
+      "destination": "scripts/_archive_202611/find_belobog_build.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1233,
+      "sha256": "1ce365aac1d505137a7caa679d03973fab20b12bf0a798117e888d2fd045d6b5"
+    },
+    {
+      "source": "scripts/foundry_chat.py",
+      "destination": "scripts/_archive_202611/foundry_chat.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1536,
+      "sha256": "ac9e21577a194b5490e7b2f2a0e185dccf9e51f9b1cd285d0231aad37a6557bd"
+    },
+    {
+      "source": "scripts/foundry_subagent_router.py",
+      "destination": "scripts/_archive_202611/foundry_subagent_router.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 6744,
+      "sha256": "36e0d8904c391eafb830e572aeaf15ac24afb3bd011f892f532af9a26858444e"
+    },
+    {
+      "source": "scripts/full_system_backup_and_resync.py",
+      "destination": "scripts/_archive_202611/full_system_backup_and_resync.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 14917,
+      "sha256": "26c70c77d13e920387a886a8c58d71edbfbd0afbeb7cd962ba0aa547a0973e7e"
+    },
+    {
+      "source": "scripts/generate_final_dedup_report.py",
+      "destination": "scripts/_archive_202611/generate_final_dedup_report.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 25765,
+      "sha256": "76cbabe4aecb848626cee1c060ab7a20f593bf7fe23a349cb01f554d75973f20"
+    },
+    {
+      "source": "scripts/generate_synthesized_missions.py",
+      "destination": "scripts/_archive_202611/generate_synthesized_missions.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 37671,
+      "sha256": "63888edb7ba496f350140dfa3d24bdc6b7c749f8037e45ce488a64364c31d14c"
+    },
+    {
+      "source": "scripts/index_plan_to_search.py",
+      "destination": "scripts/_archive_202611/index_plan_to_search.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 5079,
+      "sha256": "1480735ea8559872baadb32bd4176f42e5580deb3f9248cb9aada3a7f210ddb5"
+    },
+    {
+      "source": "scripts/inspect_clusters.py",
+      "destination": "scripts/_archive_202611/inspect_clusters.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1551,
+      "sha256": "c3907ede900b867f58c7fa196214648af42737256c42307ccfb02f57133f5ecd"
+    },
+    {
+      "source": "scripts/inspect_dom_and_calib.py",
+      "destination": "scripts/_archive_202611/inspect_dom_and_calib.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1473,
+      "sha256": "3119202bc34de7053deb040a2dfa64c3e4e7907d62b816d7f1ba2fed4984d3d8"
+    },
+    {
+      "source": "scripts/inspect_finding_samples.py",
+      "destination": "scripts/_archive_202611/inspect_finding_samples.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1516,
+      "sha256": "825443ca44e31f4b401788969ccf6229665529028763371783d32f0af2398dba"
+    },
+    {
+      "source": "scripts/inspect_jetson_details.py",
+      "destination": "scripts/_archive_202611/inspect_jetson_details.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2508,
+      "sha256": "96fd6338f8c43ba7731ff8e562164296c8eba392f82e4ad0b0b1659cbdfb1901"
+    },
+    {
+      "source": "scripts/inspect_jetson_shadow1.py",
+      "destination": "scripts/_archive_202611/inspect_jetson_shadow1.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 925,
+      "sha256": "86a70a8b156af07906b2ff95f02448dee77f7c7cfeb44f82e62dfa5c47f85242"
+    },
+    {
+      "source": "scripts/inspect_kuzu_details.py",
+      "destination": "scripts/_archive_202611/inspect_kuzu_details.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1294,
+      "sha256": "b576e6d062b93a70cd5cc2428a259e240df2207ee056fe51c7a75b2f4c2bebe3"
+    },
+    {
+      "source": "scripts/inspect_storage_engines.py",
+      "destination": "scripts/_archive_202611/inspect_storage_engines.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2595,
+      "sha256": "c86dc9d35e05d7c052a423c3d34bc1cea396c407170ffaba7a37059f8dd5a213"
+    },
+    {
+      "source": "scripts/inspect_synthesized.py",
+      "destination": "scripts/_archive_202611/inspect_synthesized.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 693,
+      "sha256": "1032a068daf3f0e731283882d34247ee54af2f0a80f7d10dd51751258c63d8b8"
+    },
+    {
+      "source": "scripts/inspect_vm1_heavy_setup.py",
+      "destination": "scripts/_archive_202611/inspect_vm1_heavy_setup.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 817,
+      "sha256": "1965912df0a7b5562ee0bd607b6f2e900cc14f178f688a628cb2de331fe8832f"
+    },
+    {
+      "source": "scripts/launch_belobog_onchain.py",
+      "destination": "scripts/_archive_202611/launch_belobog_onchain.py",
+      "tracked": false,
+      "reason": "audit_zero_caller",
+      "bytes": 3185,
+      "sha256": "ef3ddfaa7aa356ff0718331119f09dea8633aea4c655a43ed230f464b20c33a0"
+    },
+    {
+      "source": "scripts/materialize_full_combinatorics_and_dual_graph_bq.py",
+      "destination": "scripts/_archive_202611/materialize_full_combinatorics_and_dual_graph_bq.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 32442,
+      "sha256": "bf1f398abb296750cad993698c154bce82e8563c58527b374c7860025c1882eb"
+    },
+    {
+      "source": "scripts/migrate_neo4j_to_pc.py",
+      "destination": "scripts/_archive_202611/migrate_neo4j_to_pc.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 12910,
+      "sha256": "05269db045e8d8735d1c940f92b8e08853364eb6824dca15e6dea67d43640833"
+    },
+    {
+      "source": "scripts/movy_crash_verifier_bridge.py",
+      "destination": "scripts/_archive_202611/movy_crash_verifier_bridge.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 4685,
+      "sha256": "df7502aa6a2a6eb37ee2ec0919e21dffa1b5305662ece5182c524643a6b135e2"
+    },
+    {
+      "source": "scripts/multi_framework_prover_orchestrator.py",
+      "destination": "scripts/_archive_202611/multi_framework_prover_orchestrator.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 26279,
+      "sha256": "414219b55243c2aac38b8e6b26afb58d8787d070088d06f00db3733f838e698f"
+    },
+    {
+      "source": "scripts/normalize_neo4j_finding_ids.py",
+      "destination": "scripts/_archive_202611/normalize_neo4j_finding_ids.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1203,
+      "sha256": "ce4924a1bd3c471b80e644b494de6e24c33985c58ccfdfdf61dec493900befd5"
+    },
+    {
+      "source": "scripts/pc_diag.sh",
+      "destination": "scripts/_archive_202611/pc_diag.sh",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1050,
+      "sha256": "aea9a23747ebfbf78cc8519ff26101c3547e4abb507d4107ebb5ee5cd4f3cff4"
+    },
+    {
+      "source": "scripts/phase11_remote_batch_executor.py",
+      "destination": "scripts/_archive_202611/phase11_remote_batch_executor.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 24654,
+      "sha256": "30f13a38ced74bcf379732ebdf2060fe06b7d541f132098bd350b5ed92d15edc"
+    },
+    {
+      "source": "scripts/phase6_test_runner.sh",
+      "destination": "scripts/_archive_202611/phase6_test_runner.sh",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 6139,
+      "sha256": "68735e5f83097c9024ea83a3752e49e0f14c3fdb166ba8b30767e403dbb09ad5"
+    },
+    {
+      "source": "scripts/probe_fork_endpoint.py",
+      "destination": "scripts/_archive_202611/probe_fork_endpoint.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 833,
+      "sha256": "4c324eb657d00f17b85989c92aa618f59f7a1566fa13651a61f49c5d32f85b06"
+    },
+    {
+      "source": "scripts/query_all_16_findings.py",
+      "destination": "scripts/_archive_202611/query_all_16_findings.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1612,
+      "sha256": "b3a857372ec08280b12fb553bcaa3c3782eb0c6a8fc0e519da8210d2e4a8f2d1"
+    },
+    {
+      "source": "scripts/query_bq.sh",
+      "destination": "scripts/_archive_202611/query_bq.sh",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 880,
+      "sha256": "b5d1b6c4a02b3b1db686d1a8805211f0a7ab103fe3b04bf105db5585974bd374"
+    },
+    {
+      "source": "scripts/query_bq_dedup.sh",
+      "destination": "scripts/_archive_202611/query_bq_dedup.sh",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 955,
+      "sha256": "0f6f2ecd246a2f3b52dce0612baab2592d67c10199a2d806336a680a096c1be3"
+    },
+    {
+      "source": "scripts/query_neo4j_findings.py",
+      "destination": "scripts/_archive_202611/query_neo4j_findings.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 849,
+      "sha256": "a141f9a85804208a5236afba0bb4b710627b1c152204e2c8458d7b6e42f73a8d"
+    },
+    {
+      "source": "scripts/read_all_cluster_data.py",
+      "destination": "scripts/_archive_202611/read_all_cluster_data.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 6195,
+      "sha256": "cc8a3034c9e0bc2ab725c479d3c0e0e89333830fe232692185ce566c9b625e35"
+    },
+    {
+      "source": "scripts/remote_jetson_worker.py",
+      "destination": "scripts/_archive_202611/remote_jetson_worker.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2563,
+      "sha256": "3fabbc66bd08f6725317c36e267b349e1d42ab50612894dfb17ac664d2dc42b2"
+    },
+    {
+      "source": "scripts/remote_pc_worker.py",
+      "destination": "scripts/_archive_202611/remote_pc_worker.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2695,
+      "sha256": "4d00462405f709e599d53b68f34c63cb857a3274b791735a25b44246cc81cf43"
+    },
+    {
+      "source": "scripts/run_audit_on_vm2.py",
+      "destination": "scripts/_archive_202611/run_audit_on_vm2.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1391,
+      "sha256": "7e08bb5865c012c407a1fc40cda8d53b3db5102a8ed80943013bf536bca5f1bb"
+    },
+    {
+      "source": "scripts/run_seed_inject.sh",
+      "destination": "scripts/_archive_202611/run_seed_inject.sh",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 108,
+      "sha256": "bf1b7ef2d90075cbde7c6b5e5fb7423e6941432b5f5f81dcf6562008b4755b85"
+    },
+    {
+      "source": "scripts/search_old_belobog_runs.py",
+      "destination": "scripts/_archive_202611/search_old_belobog_runs.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 792,
+      "sha256": "752f0cd60a524169fed7755a05d2e2bc6adfbe522641f053ebee9e23a58effb5"
+    },
+    {
+      "source": "scripts/shadow_telemetry.py",
+      "destination": "scripts/_archive_202611/shadow_telemetry.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 3005,
+      "sha256": "9c8a84a9d7b0cea04a5312455483eb0040ddb5b300a588141eaa3ccebc9ea5fa"
+    },
+    {
+      "source": "scripts/start_heavy_belobog_and_fork.py",
+      "destination": "scripts/_archive_202611/start_heavy_belobog_and_fork.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2122,
+      "sha256": "b879b79a81aab2805e4653aca3141aef8e09a1bdeae31eef0ba754594b7a2938"
+    },
+    {
+      "source": "scripts/sui_rpc_shim.py",
+      "destination": "scripts/_archive_202611/sui_rpc_shim.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 14845,
+      "sha256": "c3abcb722d4c0bef889c3c4f891ab88b80a6354c8fcf06acb11af1008e5f43b0"
+    },
+    {
+      "source": "scripts/sync_all_findings_to_cluster.py",
+      "destination": "scripts/_archive_202611/sync_all_findings_to_cluster.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 13780,
+      "sha256": "e27e4c29b79a2fc1b8c8f851bf35796dff698f8184f4de3a788a08196da3f873"
+    },
+    {
+      "source": "scripts/sync_bigquery_to_neo4j_and_local_stores.py",
+      "destination": "scripts/_archive_202611/sync_bigquery_to_neo4j_and_local_stores.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 30884,
+      "sha256": "27649f285c262b66ee19eaebe7a8c4b53117ec61c464c504150af20360c465ac"
+    },
+    {
+      "source": "scripts/sync_cluster_docs_and_all_bounties.py",
+      "destination": "scripts/_archive_202611/sync_cluster_docs_and_all_bounties.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 15611,
+      "sha256": "affede572a4d518357f43fb8293e4ede35308d0ba2b3739c9bd4607ae1016417"
+    },
+    {
+      "source": "scripts/sync_controller_to_vms.py",
+      "destination": "scripts/_archive_202611/sync_controller_to_vms.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2563,
+      "sha256": "d96135a3b0f573b6f199c0b30b72d0eb1812ae0ff80d36acb564117e99a70e91"
+    },
+    {
+      "source": "scripts/sync_dual_graph_to_neo4j_and_kuzu.py",
+      "destination": "scripts/_archive_202611/sync_dual_graph_to_neo4j_and_kuzu.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 69945,
+      "sha256": "2bb9d671c38c2cb495cbe8bb2ef6ca213f5c6df6d7f3fc34be9986162d3018ee"
+    },
+    {
+      "source": "scripts/test_belobog_addresses.py",
+      "destination": "scripts/_archive_202611/test_belobog_addresses.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1387,
+      "sha256": "de8f7a853b7b302809a1f165f94d537015a721fb019d558eac972084171a514e"
+    },
+    {
+      "source": "scripts/test_belobog_cli_syntax.py",
+      "destination": "scripts/_archive_202611/test_belobog_cli_syntax.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1178,
+      "sha256": "05a0dc212ea932e41cdde3a8d56549b373541a6a3170a87d2ba318f82894b7e7"
+    },
+    {
+      "source": "scripts/test_belobog_cp1.py",
+      "destination": "scripts/_archive_202611/test_belobog_cp1.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 966,
+      "sha256": "91fbf75a8365ac505993dc45a1a66dbcad6f3efbdce550796c4513adcb7c9790"
+    },
+    {
+      "source": "scripts/test_belobog_launch.py",
+      "destination": "scripts/_archive_202611/test_belobog_launch.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1728,
+      "sha256": "f1beaf184ccbb61ad324964d53c0798f6e6316b750fce6e8bb0ed020d9116413"
+    },
+    {
+      "source": "scripts/test_belobog_source_mode.py",
+      "destination": "scripts/_archive_202611/test_belobog_source_mode.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 979,
+      "sha256": "8ab2b6c5b19ad6680b084d381963ea433f8207fb37e56ff7e39f726a25e3220a"
+    },
+    {
+      "source": "scripts/test_edge_and_pc.py",
+      "destination": "scripts/_archive_202611/test_edge_and_pc.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 554,
+      "sha256": "860db1e87e3bb206866f56ca00899fcfbdd62bdf6977fb0eb5feabbbb6c5f07e"
+    },
+    {
+      "source": "scripts/test_jetson_db.py",
+      "destination": "scripts/_archive_202611/test_jetson_db.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 776,
+      "sha256": "b2d175b0766064dd4b4827fcde68e70170f33a4501e8e8f7a4e2db1a10135d27"
+    },
+    {
+      "source": "scripts/test_navi_direct.py",
+      "destination": "scripts/_archive_202611/test_navi_direct.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 994,
+      "sha256": "f7884ffc6dfa7b8ced72b97fbbffd9c2e4a404e1e1dd7b455dfdfdd62149e7ee"
+    },
+    {
+      "source": "scripts/test_rpc_shim_bcs.py",
+      "destination": "scripts/_archive_202611/test_rpc_shim_bcs.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1265,
+      "sha256": "e8466ab445d651ff6c03f0e29885319e00ca6ccb52e6d59d96d849597bad3f4c"
+    },
+    {
+      "source": "scripts/test_rpc_shim_full_resp.py",
+      "destination": "scripts/_archive_202611/test_rpc_shim_full_resp.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 983,
+      "sha256": "dbd75f9de2c88d509fc0f6fa8da76189b94f139a9d2157c709467d048dc59932"
+    },
+    {
+      "source": "scripts/test_sui_fork_9002.py",
+      "destination": "scripts/_archive_202611/test_sui_fork_9002.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1093,
+      "sha256": "13d7cfe88e97921cc5c0ca8b0f934495c2dfa649cddbc5896a482921a8feda1f"
+    },
+    {
+      "source": "scripts/test_sui_fork_exec.py",
+      "destination": "scripts/_archive_202611/test_sui_fork_exec.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 670,
+      "sha256": "ad9de843c0251724db90ae75de30dfe3de58abec15a87e6d427131420d4503d4"
+    },
+    {
+      "source": "scripts/test_sui_graphql.py",
+      "destination": "scripts/_archive_202611/test_sui_graphql.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 519,
+      "sha256": "3db1139b0aa16f448db492d0c722ef9b608c5f13bab3be588687a540cfe60be2"
+    },
+    {
+      "source": "scripts/test_upstream_rpcs.py",
+      "destination": "scripts/_archive_202611/test_upstream_rpcs.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 942,
+      "sha256": "dce710a12fc82ae919bef3b81b61d9aaf5c2348952f7f5b94027abe3e08243ec"
+    },
+    {
+      "source": "scripts/test_vm1_belobog.py",
+      "destination": "scripts/_archive_202611/test_vm1_belobog.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 888,
+      "sha256": "7bf17e0a9deb3791798cd33d7d609a6fdfdfd296723c15b1d484ce32f57bb555"
+    },
+    {
+      "source": "scripts/test_vm1_rpc.py",
+      "destination": "scripts/_archive_202611/test_vm1_rpc.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 422,
+      "sha256": "bb69d59a8da54b2e3edd1bad3fc435685e91681a81e8eaed19b6cf21b1207b99"
+    },
+    {
+      "source": "scripts/test_vm2_cargo.py",
+      "destination": "scripts/_archive_202611/test_vm2_cargo.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 994,
+      "sha256": "6c02964bbbc1aab0dedb250450006658db394277731a30cb8457d7aaf17abe0d"
+    },
+    {
+      "source": "scripts/transfer_vm1_to_vm2.sh",
+      "destination": "scripts/_archive_202611/transfer_vm1_to_vm2.sh",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1925,
+      "sha256": "c34e02e09d3ecdfa413f2fefd617713f47c028048325d42f1e25c45f0c20f37e"
+    },
+    {
+      "source": "scripts/unified_multi_graph_sync_pipeline.py",
+      "destination": "scripts/_archive_202611/unified_multi_graph_sync_pipeline.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 51446,
+      "sha256": "9154c19401a4a9b01691ee1cdcb61e14e77f78262a3f482f020c9d4c423bc2a5"
+    },
+    {
+      "source": "scripts/update_hub.py",
+      "destination": "scripts/_archive_202611/update_hub.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 3532,
+      "sha256": "6a22fc62fe2a28be680a4ee08d5a104905b42905d6b56170e127b1add2e04829"
+    },
+    {
+      "source": "scripts/update_hub_18.py",
+      "destination": "scripts/_archive_202611/update_hub_18.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1158,
+      "sha256": "b253f9d493c716eae16e23bcfe6205a1799dfb3f1d49c4c566fabb2862e7eb7a"
+    },
+    {
+      "source": "scripts/update_hub_19.py",
+      "destination": "scripts/_archive_202611/update_hub_19.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1022,
+      "sha256": "e7f5df98b129d42d3113beeadc4cda50bf012d3e88ec59e1872ade5cf6eb5fb9"
+    },
+    {
+      "source": "scripts/update_hub_23.py",
+      "destination": "scripts/_archive_202611/update_hub_23.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1536,
+      "sha256": "a6ab9566e49b275a6a0e177ad5a6484db5e1bb88583766282bfb4296a1d00a32"
+    },
+    {
+      "source": "scripts/update_hub_24.py",
+      "destination": "scripts/_archive_202611/update_hub_24.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1406,
+      "sha256": "eb27462cf971ea047b7e54a631d037b93aa9dfe90ac3b4d8418c1761854e4477"
+    },
+    {
+      "source": "scripts/update_hub_25.py",
+      "destination": "scripts/_archive_202611/update_hub_25.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1667,
+      "sha256": "449f7782d74b70fc7dc7cf49d378e8c31d59a487976d27cfd1d4db790ba4f6b2"
+    },
+    {
+      "source": "scripts/update_hub_26.py",
+      "destination": "scripts/_archive_202611/update_hub_26.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1972,
+      "sha256": "e6878eda1786885dfd0e189b99a1247cbc09d13cca626d092ae8091b398c5bb8"
+    },
+    {
+      "source": "scripts/update_hub_27.py",
+      "destination": "scripts/_archive_202611/update_hub_27.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 2159,
+      "sha256": "b6d215afbee615c92bde22f8ad2c354799cc587d1d33c166a72474818f39b844"
+    },
+    {
+      "source": "scripts/update_index.py",
+      "destination": "scripts/_archive_202611/update_index.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 410,
+      "sha256": "647fbff0d33917c4a3eaf74145a728486470a8cf2145fe9ba6d806d3dac142dd"
+    },
+    {
+      "source": "scripts/update_worktree.py",
+      "destination": "scripts/_archive_202611/update_worktree.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1442,
+      "sha256": "e20556bc9f0d8f6f08584b197429c16486be96376bbf0df2691c9978a85a521d"
+    },
+    {
+      "source": "scripts/update_worktree_25.py",
+      "destination": "scripts/_archive_202611/update_worktree_25.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 6793,
+      "sha256": "1641b0b3ec678e8628b6218bcc9647285d5b2981a6c2fe2558257cfe9fbf6231"
+    },
+    {
+      "source": "scripts/update_worktree_26.py",
+      "destination": "scripts/_archive_202611/update_worktree_26.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1175,
+      "sha256": "a9f9983ffb9e990e8ff252dab0ada5a5ed4896f059bbeb72ae43710daa9e3e60"
+    },
+    {
+      "source": "scripts/update_worktree_27.py",
+      "destination": "scripts/_archive_202611/update_worktree_27.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1131,
+      "sha256": "7575573c5c54227af5e4969750f7d6f84f7ed75b2e8cfae440754f70d1c6a79e"
+    },
+    {
+      "source": "scripts/verify_all_systems_comprehensive.py",
+      "destination": "scripts/_archive_202611/verify_all_systems_comprehensive.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 11626,
+      "sha256": "b46ebb0d223618a007d66f4351754cc051656ebb7f765beb2f0412be9b1f90d2"
+    },
+    {
+      "source": "scripts/verify_all_vms_and_frameworks.py",
+      "destination": "scripts/_archive_202611/verify_all_vms_and_frameworks.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 4784,
+      "sha256": "e82b743916cd94d49d396218db68933ba97342aac17b249768c46b93cca23fc2"
+    },
+    {
+      "source": "scripts/verify_and_sync_neo4j_dual_graph.py",
+      "destination": "scripts/_archive_202611/verify_and_sync_neo4j_dual_graph.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 16702,
+      "sha256": "a94bc772ade5de2516c241ce3b92b91aa7b03990a5c6641d1750f494f596f7c5"
+    },
+    {
+      "source": "scripts/verify_cluster_5nodes.py",
+      "destination": "scripts/_archive_202611/verify_cluster_5nodes.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 4957,
+      "sha256": "b6fd47049cb8b74dff34e03a7f878d0afa3a66b362b65e8e22ee8a70c361a271"
+    },
+    {
+      "source": "scripts/verify_pc_and_jetson_datafeed.py",
+      "destination": "scripts/_archive_202611/verify_pc_and_jetson_datafeed.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 5363,
+      "sha256": "4becc1df2b99256f8292cd62dc9173eef5187ab06320d8de184277cbcc947817"
+    },
+    {
+      "source": "scripts/verify_real_data_flow_and_performance.py",
+      "destination": "scripts/_archive_202611/verify_real_data_flow_and_performance.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 7287,
+      "sha256": "4979aa0c9b32b044ef20d5a1c1c7380638438a44a47bbc6f6b4f9fd14bf2a49d"
+    },
+    {
+      "source": "scripts/verify_shadow_invariants_dual_solver.py",
+      "destination": "scripts/_archive_202611/verify_shadow_invariants_dual_solver.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 33163,
+      "sha256": "35353bbbca6e79bdd088d2052f4b0c08410cad0b7343d024e4c9d1d00990206f"
+    },
+    {
+      "source": "scripts/vm_clean_specs.py",
+      "destination": "scripts/_archive_202611/vm_clean_specs.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1202,
+      "sha256": "78576f4322560147aa049acf741be1d68dfd3afee13ef40b0fc026668f0da564"
+    },
+    {
+      "source": "scripts/vm_install_frameworks.sh",
+      "destination": "scripts/_archive_202611/vm_install_frameworks.sh",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 1686,
+      "sha256": "9b2de9c5105c4e28a775b1ea6c66c3be749f1ae494dc4ede9c3459235bd85efe"
+    },
+    {
+      "source": "scripts/vm_update_movetoml.py",
+      "destination": "scripts/_archive_202611/vm_update_movetoml.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 437,
+      "sha256": "bf64cb204f88727dfc583dbaed12b50f16a816a34bbbc6007d3ffbbed3d4eec4"
+    },
+    {
+      "source": "scripts/write_cascade_findings_to_neo4j_and_bq.py",
+      "destination": "scripts/_archive_202611/write_cascade_findings_to_neo4j_and_bq.py",
+      "tracked": true,
+      "reason": "audit_zero_caller",
+      "bytes": 10518,
+      "sha256": "8348b8c8f18fdceeea458e4088571541ba2d6c2fef8328ccab708de53c230c8c"
+    }
+  ]
+}

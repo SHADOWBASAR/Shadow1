@@ -10,11 +10,15 @@ An empty input has n=0, forecasts=[], and null Brier scores.
 """
 
 import argparse
+from datetime import datetime, timezone
+import hashlib
 import json
 import math
 import os
 from pathlib import Path
+import struct
 import tempfile
+import time
 from typing import Any, Mapping, Sequence
 
 
@@ -277,146 +281,247 @@ def _atomic_write_bytes(target_path: Path, payload: bytes) -> None:
         raise
 
 
-def export_live_leontief_atlas_priors(
+def _normalize_canonical_prior_rows(
     priors: Sequence[Mapping[str, Any]],
     *,
-    arrow_path: str | Path = DEFAULT_ARROW_PRIORS_PATH,
-    json_compat_path: str | Path | None = None,
-    metadata: Mapping[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Atomically write typed Leontief+Atlas E1 priors to Arrow IPC v2 (+ optional JSON compat).
-
-    Enforces Quality Atlas identity separation (doc_package_key != move_package_digest),
-    bounded E1 prior [0.0, 0.20], finite values, and 3-timestamp fields.
-    """
-    import pyarrow as pa
-    import pyarrow.ipc as pa_ipc
+    checkpoint_seq: int = 0,
+    imported_at: str | None = None,
+    describes_code_at: str | None = None,
+    modeled_effect_lag: str = "1_tick",
+) -> tuple[list[dict[str, Any]], str, str, str, int]:
+    """Normalize and validate Leontief/Supra-DIIM prior rows against Guards 1..5 and 3-timestamp contract."""
+    imp_iso = imported_at or datetime.now(timezone.utc).isoformat()
+    desc_str = describes_code_at or f"checkpoint:{int(checkpoint_seq)}"
+    lag_str = str(modeled_effect_lag or "1_tick").strip() or "1_tick"
+    eff_cp = int(checkpoint_seq)
 
     normalized_rows: list[dict[str, Any]] = []
     for idx, row in enumerate(priors):
-        target_id = str(row.get("target_id", "")).strip()
+        target_key = str(row.get("target_key") or row.get("target_id") or row.get("doc_package_key") or "").strip()
         move_digest = str(row.get("move_package_digest", "")).strip()
         doc_key_raw = row.get("doc_package_key")
         doc_key = str(doc_key_raw).strip() if doc_key_raw is not None and str(doc_key_raw).strip() else None
-        if not target_id or not move_digest:
-            raise InputError(f"prior[{idx}]: target_id and move_package_digest must be non-empty")
+        if not target_key or not move_digest:
+            raise InputError(f"prior[{idx}]: target_key/target_id and move_package_digest must be non-empty")
+        # Guard 5: identity separation doc_package_key != move_package_digest
         if doc_key is not None and doc_key.lower() == move_digest.lower():
-            raise InputError(f"prior[{idx}]: doc_package_key must not equal move_package_digest")
+            raise InputError(f"prior[{idx}]: Guard 5 failed (doc_package_key == move_package_digest)")
 
-        stage_tier = int(row.get("stage_tier", 1))
+        protocol_slug = str(row.get("protocol_slug") or doc_key or target_key).strip()
+        mod_fn = str(row.get("module_fn") if row.get("module_fn") is not None else target_key).strip() or target_key
+        stage_tier = int(row.get("stage_tier", 2))
         if stage_tier not in (1, 2, 3):
             raise InputError(f"prior[{idx}]: stage_tier must be 1, 2, or 3")
 
-        effort = float(row.get("leontief_total_effort", 0.0))
-        adjoint = float(row.get("adjoint_sensitivity", 0.0))
+        primal_effort = float(row.get("primal_effort", row.get("stage_effort_x", row.get("leontief_total_effort", 0.0))))
+        adjoint_leverage = float(row.get("adjoint_leverage", row.get("adjoint_y", row.get("adjoint_sensitivity", 0.0))))
+        supra_diim_q = float(row.get("supra_diim_q", row.get("bounded_e1_prior", row.get("e1_prior_raw", 0.0))))
+        max_plus_gain = float(row.get("max_plus_gain", 0.0))
         thf_score = float(row.get("thf_cycle_score", 0.0))
-        raw_prior = float(row.get("e1_prior_raw", 0.0))
+        raw_prior = float(row.get("e1_prior_raw", row.get("bounded_e1_prior", row.get("e1_prior_bonus", 0.0))))
+
+        # Guard 3: finite, non-negative (>= -1e-9)
         for label, val in (
-            ("leontief_total_effort", effort),
-            ("adjoint_sensitivity", adjoint),
+            ("primal_effort", primal_effort),
+            ("adjoint_leverage", adjoint_leverage),
+            ("supra_diim_q", supra_diim_q),
+            ("max_plus_gain", max_plus_gain),
             ("thf_cycle_score", thf_score),
             ("e1_prior_raw", raw_prior),
         ):
-            if not math.isfinite(val) or val < 0.0:
-                raise InputError(f"prior[{idx}].{label}: expected finite non-negative float, got {val}")
+            if not math.isfinite(val) or val < -1e-9:
+                raise InputError(f"prior[{idx}].{label}: Guard 3 failed (expected finite >= -1e-9, got {val})")
+        primal_effort = max(0.0, primal_effort)
+        adjoint_leverage = max(0.0, adjoint_leverage)
+        supra_diim_q = max(0.0, supra_diim_q)
+        max_plus_gain = max(0.0, max_plus_gain)
+        thf_score = max(0.0, thf_score)
         bounded_prior = min(0.20, max(0.0, raw_prior))
 
-        imported_at = int(row.get("imported_at_unix", 0))
-        code_cp = int(row.get("describes_code_at_cp", 0))
-        effect_lag = int(row.get("modeled_effect_lag_ticks", 1))
-        if effect_lag < 1:
+        # Guard 1 & Guard 2 (fail-closed: never fill missing stability bounds with valid defaults)
+        raw_rho = row.get("spectral_radius_hat")
+        if raw_rho is None or isinstance(raw_rho, bool):
+            raise InputError(f"prior[{idx}].spectral_radius_hat: missing or invalid required value")
+        try:
+            spec_rho = float(raw_rho)
+        except (TypeError, ValueError) as exc:
+            raise InputError(f"prior[{idx}].spectral_radius_hat: invalid numeric value ({raw_rho!r})") from exc
+        if not (math.isfinite(spec_rho) and 0.0 <= spec_rho < 1.0 - 1e-10):
+            raise InputError(f"prior[{idx}].spectral_radius_hat: Guard 1 failed ({spec_rho})")
+
+        raw_kappa = row.get("kappa_cond")
+        if raw_kappa is None:
+            raw_kappa = row.get("condition_number")
+        if raw_kappa is None or isinstance(raw_kappa, bool):
+            raise InputError(f"prior[{idx}].kappa_cond: missing or invalid required value")
+        try:
+            kappa_c = float(raw_kappa)
+        except (TypeError, ValueError) as exc:
+            raise InputError(f"prior[{idx}].kappa_cond: invalid numeric value ({raw_kappa!r})") from exc
+        if not (math.isfinite(kappa_c) and 0.0 < kappa_c <= 1e12):
+            raise InputError(f"prior[{idx}].kappa_cond: Guard 2 failed ({kappa_c})")
+
+        row_cp = int(row.get("checkpoint_seq", row.get("describes_code_at_cp", eff_cp)))
+        imported_unix = int(row.get("imported_at_unix", int(time.time())))
+        code_cp = int(row.get("describes_code_at_cp", row_cp))
+        effect_lag_ticks = int(row.get("modeled_effect_lag_ticks", 1))
+        if effect_lag_ticks < 1:
             raise InputError(f"prior[{idx}].modeled_effect_lag_ticks must be >= 1")
 
         arm_raw = row.get("recommended_arm")
         recommended_arm = str(arm_raw).strip() if arm_raw is not None and str(arm_raw).strip() else None
-        spec_rho = float(row.get("spectral_radius_hat", 0.68))
-        kappa_c = float(row.get("kappa_cond", row.get("condition_number", 4.5)))
-        if not (math.isfinite(spec_rho) and 0.0 <= spec_rho < 1.0 - 1e-10):
-            spec_rho = 0.68
-        if not (math.isfinite(kappa_c) and 0.0 < kappa_c <= 1e12):
-            kappa_c = 4.5
-        mod_fn = str(row.get("module_fn", target_id))
+        priv_score = int(
+            row.get(
+                "privilege_score_u64",
+                round(min(5000.0, max(100.0, 500.0 + 4500.0 * (bounded_prior / 0.20)))),
+            )
+        )
+        contagion_amp = float(row.get("contagion_amplification", 1.0))
+        if not math.isfinite(contagion_amp) or contagion_amp < 0.0:
+            contagion_amp = 1.0
+
         normalized_rows.append(
             {
-                "target_id": target_id,
+                # Rust mission_filter.rs known columns FIRST (to preserve exact FlatBuffer buffer indices)
+                "doc_package_key": doc_key or protocol_slug,
                 "move_package_digest": move_digest,
-                "doc_package_key": doc_key,
                 "module_fn": mod_fn,
-                "version_affected": bool(row.get("version_affected", False)),
-                "stage_tier": stage_tier,
-                "leontief_total_effort": effort,
-                "stage_effort_x": effort,
-                "adjoint_sensitivity": adjoint,
-                "adjoint_y": adjoint,
-                "thf_cycle_score": thf_score,
-                "e1_prior_raw": bounded_prior,
+                "stage_effort_x": primal_effort,
+                "adjoint_y": adjoint_leverage,
                 "bounded_e1_prior": bounded_prior,
+                "e1_prior_bonus": bounded_prior,
                 "spectral_radius_hat": spec_rho,
                 "kappa_cond": kappa_c,
+                "condition_number": kappa_c,
+                "checkpoint_seq": row_cp,
                 "truncated": bool(row.get("truncated", False)),
-                "recommended_arm": recommended_arm,
-                "imported_at_unix": imported_at,
+                # Canonical 9-column contract & numerical fields
+                "primal_effort": primal_effort,
+                "adjoint_leverage": adjoint_leverage,
+                "supra_diim_q": supra_diim_q,
+                "max_plus_gain": max_plus_gain,
+                "leontief_total_effort": primal_effort,
+                "adjoint_sensitivity": adjoint_leverage,
+                "thf_cycle_score": thf_score,
+                "e1_prior_raw": bounded_prior,
+                "stage_tier": stage_tier,
+                "version_affected": bool(row.get("version_affected", False)),
+                "privilege_score_u64": priv_score,
+                "contagion_amplification": contagion_amp,
+                "imported_at_unix": imported_unix,
                 "describes_code_at_cp": code_cp,
-                "modeled_effect_lag_ticks": effect_lag,
+                "modeled_effect_lag_ticks": effect_lag_ticks,
                 "scenario_only": bool(row.get("scenario_only", True)),
+                # Trailing UTF-8 columns (safe after mission_filter.rs known fields)
+                "target_key": target_key,
+                "protocol_slug": protocol_slug,
+                "target_id": str(row.get("target_id", target_key)),
+                "mission_id": str(row.get("mission_id", f"MISSION-4D-{idx + 1:03d}")),
+                "recommended_arm": recommended_arm,
+                "imported_at": str(row.get("imported_at", imp_iso)),
+                "describes_code_at": str(row.get("describes_code_at", desc_str)),
+                "modeled_effect_lag": str(row.get("modeled_effect_lag", lag_str)),
+                "hdc_hv64_hex": str(row.get("hdc_hv64_hex", "")),
             }
         )
+    return normalized_rows, imp_iso, desc_str, lag_str, eff_cp
 
-    schema_meta = {
+
+def write_canonical_leontief_sbf_and_arrow(
+    priors: Sequence[Mapping[str, Any]],
+    *,
+    target_dirs: Sequence[str | Path] | None = None,
+    arrow_path: str | Path | None = None,
+    sbf_path: str | Path | None = None,
+    json_compat_path: str | Path | None = None,
+    checkpoint_seq: int = 0,
+    snapshot_sha256: str | None = None,
+    imported_at: str | None = None,
+    describes_code_at: str | None = None,
+    modeled_effect_lag: str = "1_tick",
+    metadata: Mapping[str, Any] | None = None,
+    extra_json_fields: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Single canonical encoder for Leontief + Supra-DIIM .sbf (SHADOW_SBF_V1) and Arrow IPC v2 (9 columns + 3 timestamps)."""
+    import pyarrow as pa
+    import pyarrow.ipc as pa_ipc
+
+    rows, imp_iso, desc_str, lag_str, eff_cp = _normalize_canonical_prior_rows(
+        priors,
+        checkpoint_seq=checkpoint_seq,
+        imported_at=imported_at,
+        describes_code_at=describes_code_at,
+        modeled_effect_lag=modeled_effect_lag,
+    )
+
+    if snapshot_sha256 and len(snapshot_sha256) == 64:
+        snap_sha = snapshot_sha256.lower()
+    else:
+        canonical_payload_bytes = json.dumps(rows, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        snap_sha = hashlib.sha256(canonical_payload_bytes).hexdigest()
+
+    for r in rows:
+        r["snapshot_sha256"] = snap_sha
+
+    # Build Arrow IPC v2 table (column order keeps Rust mission_filter.rs offsets intact + includes all 9 required cols)
+    schema_meta: dict[bytes, bytes] = {
         b"schema_version": b"1",
-        **{
-            str(k).encode("utf-8"): str(v).encode("utf-8")
-            for k, v in (metadata or {}).items()
-        },
+        b"snapshot_sha256": snap_sha.encode("ascii"),
+        b"checkpoint_seq": str(eff_cp).encode("ascii"),
+        b"imported_at": imp_iso.encode("utf-8"),
+        b"describes_code_at": desc_str.encode("utf-8"),
+        b"modeled_effect_lag": lag_str.encode("utf-8"),
     }
+    if metadata:
+        for k, v in metadata.items():
+            schema_meta[str(k).encode("utf-8")] = str(v).encode("utf-8")
+
     schema = pa.schema(
         [
-            pa.field("target_id", pa.utf8(), nullable=False),
-            pa.field("move_package_digest", pa.utf8(), nullable=False),
             pa.field("doc_package_key", pa.utf8(), nullable=True),
+            pa.field("move_package_digest", pa.utf8(), nullable=False),
             pa.field("module_fn", pa.utf8(), nullable=False),
-            pa.field("version_affected", pa.bool_(), nullable=False),
-            pa.field("stage_tier", pa.int8(), nullable=False),
-            pa.field("leontief_total_effort", pa.float64(), nullable=False),
             pa.field("stage_effort_x", pa.float64(), nullable=False),
-            pa.field("adjoint_sensitivity", pa.float64(), nullable=False),
             pa.field("adjoint_y", pa.float64(), nullable=False),
-            pa.field("thf_cycle_score", pa.float64(), nullable=False),
-            pa.field("e1_prior_raw", pa.float64(), nullable=False),
             pa.field("bounded_e1_prior", pa.float64(), nullable=False),
+            pa.field("e1_prior_bonus", pa.float64(), nullable=False),
             pa.field("spectral_radius_hat", pa.float64(), nullable=False),
             pa.field("kappa_cond", pa.float64(), nullable=False),
+            pa.field("condition_number", pa.float64(), nullable=False),
+            pa.field("checkpoint_seq", pa.int64(), nullable=False),
             pa.field("truncated", pa.bool_(), nullable=False),
-            pa.field("recommended_arm", pa.utf8(), nullable=True),
+            pa.field("primal_effort", pa.float64(), nullable=False),
+            pa.field("adjoint_leverage", pa.float64(), nullable=False),
+            pa.field("supra_diim_q", pa.float64(), nullable=False),
+            pa.field("max_plus_gain", pa.float64(), nullable=False),
+            pa.field("leontief_total_effort", pa.float64(), nullable=False),
+            pa.field("adjoint_sensitivity", pa.float64(), nullable=False),
+            pa.field("thf_cycle_score", pa.float64(), nullable=False),
+            pa.field("e1_prior_raw", pa.float64(), nullable=False),
+            pa.field("stage_tier", pa.int8(), nullable=False),
+            pa.field("version_affected", pa.bool_(), nullable=False),
+            pa.field("privilege_score_u64", pa.int64(), nullable=False),
+            pa.field("contagion_amplification", pa.float64(), nullable=False),
             pa.field("imported_at_unix", pa.int64(), nullable=False),
             pa.field("describes_code_at_cp", pa.int64(), nullable=False),
             pa.field("modeled_effect_lag_ticks", pa.int32(), nullable=False),
             pa.field("scenario_only", pa.bool_(), nullable=False),
+            pa.field("target_key", pa.utf8(), nullable=False),
+            pa.field("protocol_slug", pa.utf8(), nullable=False),
+            pa.field("target_id", pa.utf8(), nullable=False),
+            pa.field("mission_id", pa.utf8(), nullable=False),
+            pa.field("recommended_arm", pa.utf8(), nullable=True),
+            pa.field("imported_at", pa.utf8(), nullable=False),
+            pa.field("describes_code_at", pa.utf8(), nullable=False),
+            pa.field("modeled_effect_lag", pa.utf8(), nullable=False),
+            pa.field("hdc_hv64_hex", pa.utf8(), nullable=False),
+            pa.field("snapshot_sha256", pa.utf8(), nullable=False),
         ],
         metadata=schema_meta,
     )
     arrays = {
-        "target_id": pa.array([r["target_id"] for r in normalized_rows], type=pa.utf8()),
-        "move_package_digest": pa.array([r["move_package_digest"] for r in normalized_rows], type=pa.utf8()),
-        "doc_package_key": pa.array([r["doc_package_key"] for r in normalized_rows], type=pa.utf8()),
-        "module_fn": pa.array([r["module_fn"] for r in normalized_rows], type=pa.utf8()),
-        "version_affected": pa.array([r["version_affected"] for r in normalized_rows], type=pa.bool_()),
-        "stage_tier": pa.array([r["stage_tier"] for r in normalized_rows], type=pa.int8()),
-        "leontief_total_effort": pa.array([r["leontief_total_effort"] for r in normalized_rows], type=pa.float64()),
-        "stage_effort_x": pa.array([r["stage_effort_x"] for r in normalized_rows], type=pa.float64()),
-        "adjoint_sensitivity": pa.array([r["adjoint_sensitivity"] for r in normalized_rows], type=pa.float64()),
-        "adjoint_y": pa.array([r["adjoint_y"] for r in normalized_rows], type=pa.float64()),
-        "thf_cycle_score": pa.array([r["thf_cycle_score"] for r in normalized_rows], type=pa.float64()),
-        "e1_prior_raw": pa.array([r["e1_prior_raw"] for r in normalized_rows], type=pa.float64()),
-        "bounded_e1_prior": pa.array([r["bounded_e1_prior"] for r in normalized_rows], type=pa.float64()),
-        "spectral_radius_hat": pa.array([r["spectral_radius_hat"] for r in normalized_rows], type=pa.float64()),
-        "kappa_cond": pa.array([r["kappa_cond"] for r in normalized_rows], type=pa.float64()),
-        "truncated": pa.array([r["truncated"] for r in normalized_rows], type=pa.bool_()),
-        "recommended_arm": pa.array([r["recommended_arm"] for r in normalized_rows], type=pa.utf8()),
-        "imported_at_unix": pa.array([r["imported_at_unix"] for r in normalized_rows], type=pa.int64()),
-        "describes_code_at_cp": pa.array([r["describes_code_at_cp"] for r in normalized_rows], type=pa.int64()),
-        "modeled_effect_lag_ticks": pa.array([r["modeled_effect_lag_ticks"] for r in normalized_rows], type=pa.int32()),
-        "scenario_only": pa.array([r["scenario_only"] for r in normalized_rows], type=pa.bool_()),
+        field.name: pa.array([r[field.name] for r in rows], type=field.type)
+        for field in schema
     }
     table = pa.table(arrays, schema=schema)
     sink = pa.BufferOutputStream()
@@ -424,31 +529,149 @@ def export_live_leontief_atlas_priors(
         writer.write_table(table)
     arrow_bytes = sink.getvalue().to_pybytes()
 
-    arrow_target = Path(arrow_path)
-    _atomic_write_bytes(arrow_target, arrow_bytes)
+    # Build wire-exact SHADOW_SBF_V1 buffer (68B header + records + 40B trailer 'SBF_END1' + SHA-256)
+    sbf_magic = b"SHADOW_SBF_V1\x00\x00\x00"
+    published_at_ns = int(time.time_ns())
+    sbf_parts = [
+        sbf_magic,
+        bytes.fromhex(snap_sha),
+        struct.pack("<QQI", eff_cp, published_at_ns, len(rows)),
+    ]
+    for r in rows:
+        dk = r["doc_package_key"].encode("utf-8")
+        mp = r["move_package_digest"].encode("utf-8")
+        mf = r["module_fn"].encode("utf-8")
+        sbf_parts.append(struct.pack("<H", len(dk)))
+        sbf_parts.append(dk)
+        sbf_parts.append(struct.pack("<H", len(mp)))
+        sbf_parts.append(mp)
+        sbf_parts.append(struct.pack("<H", len(mf)))
+        sbf_parts.append(mf)
+        sbf_parts.append(
+            struct.pack(
+                "<dddddB",
+                float(r["stage_effort_x"]),
+                float(r["adjoint_y"]),
+                float(r["bounded_e1_prior"]),
+                float(r["spectral_radius_hat"]),
+                float(r["kappa_cond"]),
+                1 if r["truncated"] else 0,
+            )
+        )
+    sbf_body = b"".join(sbf_parts)
+    sbf_trailer = b"SBF_END1" + hashlib.sha256(sbf_body + b"SBF_END1").digest()
+    sbf_bytes = sbf_body + sbf_trailer
+
+    resolved_dirs: list[Path] = []
+    if target_dirs:
+        for d in target_dirs:
+            dp = Path(d).resolve()
+            if dp not in resolved_dirs:
+                resolved_dirs.append(dp)
+
+    arrow_targets: list[Path] = []
+    sbf_targets: list[Path] = []
+    if arrow_path is not None:
+        arrow_targets.append(Path(arrow_path))
+    if sbf_path is not None:
+        sbf_targets.append(Path(sbf_path))
+    for dp in resolved_dirs:
+        ap = dp / "leontief_atlas_priors.arrow"
+        sp = dp / "leontief_atlas_priors.sbf"
+        if ap not in arrow_targets:
+            arrow_targets.append(ap)
+        if sp not in sbf_targets:
+            sbf_targets.append(sp)
+    if not arrow_targets and not sbf_targets:
+        default_dir = DEFAULT_ARROW_PRIORS_PATH.parent
+        arrow_targets.append(DEFAULT_ARROW_PRIORS_PATH)
+        sbf_targets.append(default_dir / "leontief_atlas_priors.sbf")
+
+    for ap in arrow_targets:
+        _atomic_write_bytes(ap, arrow_bytes)
+    for sp in sbf_targets:
+        _atomic_write_bytes(sp, sbf_bytes)
+
+    json_payload_dict: dict[str, Any] = {
+        "schema_version": 1,
+        "snapshot_sha256": snap_sha,
+        "checkpoint_seq": eff_cp,
+        "imported_at": imp_iso,
+        "describes_code_at": desc_str,
+        "modeled_effect_lag": lag_str,
+        "metadata": {k: str(v) for k, v in (metadata or {}).items()},
+        "priors": rows,
+    }
+    if extra_json_fields:
+        json_payload_dict.update(dict(extra_json_fields))
+
+    json_targets: list[Path] = []
+    if json_compat_path is not None:
+        json_targets.append(Path(json_compat_path))
+    if resolved_dirs and json_compat_path is None and extra_json_fields is not None:
+        for dp in resolved_dirs:
+            json_targets.append(dp / "leontief_atlas_priors.json")
 
     json_target_str = None
-    if json_compat_path is not None:
-        json_target = Path(json_compat_path)
-        json_payload = json.dumps(
-            {
-                "schema_version": 1,
-                "metadata": {k: str(v) for k, v in (metadata or {}).items()},
-                "priors": normalized_rows,
-            },
+    if json_targets:
+        json_bytes = json.dumps(
+            json_payload_dict,
             ensure_ascii=False,
             allow_nan=False,
             separators=(",", ":"),
         ).encode("utf-8")
-        _atomic_write_bytes(json_target, json_payload)
-        json_target_str = str(json_target)
+        for jp in json_targets:
+            _atomic_write_bytes(jp, json_bytes)
+        json_target_str = str(json_targets[0])
 
     return {
-        "arrow_path": str(arrow_target),
+        "arrow_path": str(arrow_targets[0]) if arrow_targets else None,
+        "sbf_path": str(sbf_targets[0]) if sbf_targets else None,
         "json_compat_path": json_target_str,
-        "row_count": len(normalized_rows),
+        "snapshot_sha256": snap_sha,
+        "checkpoint_seq": eff_cp,
+        "imported_at": imp_iso,
+        "describes_code_at": desc_str,
+        "modeled_effect_lag": lag_str,
+        "row_count": len(rows),
         "arrow_bytes": len(arrow_bytes),
+        "sbf_bytes": len(sbf_bytes),
         "schema_version": 1,
+        "priors": rows,
+    }
+
+
+def export_live_leontief_atlas_priors(
+    priors: Sequence[Mapping[str, Any]],
+    *,
+    arrow_path: str | Path = DEFAULT_ARROW_PRIORS_PATH,
+    json_compat_path: str | Path | None = None,
+    metadata: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Atomically write typed Leontief+Atlas E1 priors via canonical write_canonical_leontief_sbf_and_arrow."""
+    arrow_p = Path(arrow_path)
+    sbf_p = arrow_p.with_suffix(".sbf")
+    cp = int((metadata or {}).get("checkpoint_seq", 0))
+    sha = str((metadata or {}).get("snapshot_sha256", "")).strip() or None
+    if sha and len(sha) != 64:
+        sha = None
+    res = write_canonical_leontief_sbf_and_arrow(
+        priors,
+        arrow_path=arrow_p,
+        sbf_path=sbf_p,
+        json_compat_path=json_compat_path,
+        checkpoint_seq=cp,
+        snapshot_sha256=sha,
+        metadata=metadata,
+    )
+    return {
+        "arrow_path": res["arrow_path"],
+        "sbf_path": res["sbf_path"],
+        "json_compat_path": res["json_compat_path"],
+        "row_count": res["row_count"],
+        "arrow_bytes": res["arrow_bytes"],
+        "sbf_bytes": res["sbf_bytes"],
+        "schema_version": res["schema_version"],
     }
 
 

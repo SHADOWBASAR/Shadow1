@@ -31,6 +31,7 @@ def test_kuzu_canonical_30_defect_classes_and_14_protocols(tmp_path):
     from edge_memory.kuzu_cpg_engine import (
         DEFECT_CLASSES_30,
         PROTOCOLS_14,
+        PROTOCOLS_17,
         KuzuCpgEngine,
     )
 
@@ -58,7 +59,7 @@ def test_kuzu_canonical_30_defect_classes_and_14_protocols(tmp_path):
 
     engine = KuzuCpgEngine(db_path=str(tmp_path / "kuzu_test_db"))
     stats = engine.populate_seed_data()
-    assert stats["protocols"] == 14
+    assert stats["protocols"] == len(PROTOCOLS_17) == 17
     assert stats["defect_classes"] == 30
 
 

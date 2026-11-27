@@ -10,7 +10,8 @@ def _candidate(**changes):
     candidate = {"finding_id": "f1", "target_function": "pool::swap", "root_cause_ast_sink": "pool::swap",
                  "oracle_triggered": "PrecisionLossOracle", "primary_solver_family": "Z3",
                  "secondary_solver_family": "cvc5", "delta_accum_net": 150.0,
-                 "fork_reproducibility": 1.0, "concrete_witness": True}
+                 "fork_reproducibility": 1.0, "concrete_witness": True,
+                 "non_vacuous_state": "CONFIRMED_NON_VACUOUS"}
     candidate.update(changes)
     return candidate
 

@@ -140,12 +140,11 @@
       "source": "microsoft/azure-skills",
       "sourceType": "github",
       "computedHash": "6ae95192f2670f8d5385f7f1440816debba0382f46b410cfb4f8935a02a5c3d7"
+    },
+    "shadow-coordinator": {
+      "name": "shadow-coordinator",
+      "description": "Coordinate SHADOW project work from canonical handoffs; delegate bounded evidence-based tasks, preserve worktree ownership and separate candidate findings from validated results.",
+      "location": "skills/shadow-coordinator/SKILL.md"
     }
   }
-}
-
-{
-    "name":  "shadow-coordinator",
-    "description":  "Coordinate SHADOW project work from canonical handoffs; delegate bounded evidence-based tasks, preserve worktree ownership and separate candidate findings from validated results.",
-    "location":  "skills/shadow-coordinator/SKILL.md"
 }

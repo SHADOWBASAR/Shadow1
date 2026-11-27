@@ -6,6 +6,9 @@ Read-only verification utility for Project SHADOW repositories:
   monitor invariants, JSON/YAML validity, and secret-leak patterns.
 - `check-protection`: standalone check of F-27/F-28 (`28` local crates + `pub mod monitor;`)
   and control-doc JSON integrity on a checkout.
+- `check-doc-integrity`: fail-closed validation of canonical defect taxonomy (30 classes,
+  6 channels, 3 roles, 6 causal edges, 7 oracle holes, 10 accumulation metrics) and protected
+  plan documents with architecture diagrams.
 - `sync-manifest`: deterministic SHA-256 manifest for a commit range (`base..head`)
   suitable for Desktop -> VM (`shadow-control`) parity verification.
 - `verify-sync`: fail-closed SHA-256 file-for-file verification of a target directory
@@ -19,6 +22,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -33,6 +37,38 @@ except ImportError:  # pragma: no cover - optional dependency fallback
 
 EXPECTED_BOUND_LOCAL_CRATES = 28
 
+EXPECTED_DEFECT_CLASSES = tuple(f"{c}{i}" for c in "ABCDEF" for i in range(1, 6))
+EXPECTED_CHANNELS = ("Betrag", "Position", "Berechtigung", "Objekt", "Zeit", "Nachricht")
+EXPECTED_ROLES = ("Produzent", "Propagierer", "Monetarisierer")
+EXPECTED_CAUSAL_EDGES = (
+    "PRODUCES_MISPRICING",
+    "PROPAGATES_ACCOUNTING_DRIFT",
+    "ENABLES_CAPITAL_AMPLIFICATION",
+    "MONETIZES_VIA_LIQUIDATION",
+    "MONETIZES_VIA_FLASH_LOAN",
+    "MASKS_WITH_DUST",
+)
+EXPECTED_ACCUMULATION_METRICS = (
+    "cumulative_value_delta",
+    "cumulative_reserve_delta",
+    "cumulative_share_drift",
+    "cumulative_debt_drift",
+    "oracle_age_and_deviation",
+    "rounding_remainder_sum",
+    "unique_state_transitions",
+    "version_mix",
+    "cross_protocol_path_count",
+    "reproducibility_score",
+)
+EXPECTED_ORACLE_HOLE_COUNT = 7
+
+PROTECTED_PLAN_DOCUMENTS = (
+    "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+    "implementation_plan.md",
+    "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+)
+CANONICAL_TAXONOMY_PATH = "data/knowledge/canonical_defect_taxonomy.json"
+
 FORBIDDEN_STAGED_PREFIXES = (
     "artifacts/ref-run-2026-11-18/",
     "skills/",
@@ -43,6 +79,10 @@ FORBIDDEN_STAGED_SUFFIXES = (
     ".db",
     ".db-wal",
     ".db-shm",
+    ".sqlite3",
+    ".sqlite3-wal",
+    ".sqlite3-shm",
+    ".arrow",
     ".wal",
     ".pem",
     ".key",
@@ -60,7 +100,8 @@ PROTECTED_NO_DELETE_PREFIXES = (
 )
 
 PROTECTED_NO_DELETE_EXACT = (
-    "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+    *PROTECTED_PLAN_DOCUMENTS,
+    CANONICAL_TAXONOMY_PATH,
     "AGENTS.md",
     "GEMINI.md",
 )
@@ -114,9 +155,39 @@ def safe_resolve_under(root: Path, rel_posix: str) -> Path:
     return candidate
 
 
+def _safe_local_file(candidate: Path) -> str:
+    import tempfile
+    if ".." in Path(candidate).parts or candidate.is_symlink():
+        raise OSError(f"unsafe file path rejected: {candidate}")
+    real = os.path.realpath(os.fspath(candidate))
+    cwd_root = os.path.realpath(os.getcwd())
+    repo_root = os.path.realpath(str(Path(__file__).resolve().parents[2]))
+    tmp_root = os.path.realpath(tempfile.gettempdir())
+    if not (
+        real.startswith(cwd_root + os.sep)
+        or real.startswith(repo_root + os.sep)
+        or real.startswith(tmp_root + os.sep)
+    ):
+        raise OSError(f"path outside allowed workspace/temp roots: {candidate}")
+    return real
+
+
+_SAFE_GIT_ARG_RE = re.compile(r"\A(?::\(literal\)[A-Za-z0-9_./:@+~^{}= ()-]{1,512}|[A-Za-z0-9_./:@+~^{}=-]{1,512})\Z")
+_SAFE_GIT_REF_RE = re.compile(r"\A[A-Za-z0-9_][A-Za-z0-9_./~^-]{0,127}\Z")
+
+
 def run_git(root: Path, *args: str) -> bytes:
+    real_root = os.path.realpath(os.fspath(root))
+    if not os.path.isdir(real_root):
+        raise ValueError(f"git root is not a directory: {real_root}")
+    validated_args: list[str] = []
+    for arg in args:
+        if not _SAFE_GIT_ARG_RE.fullmatch(arg):
+            raise ValueError(f"unsafe git argument rejected: {arg!r}")
+        validated_args.append(arg)
     return subprocess.run(
-        ["git", "-C", str(root), *args],
+        ["git", *validated_args],
+        cwd=real_root,
         check=True,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -288,6 +359,14 @@ def check_staged(
             blob = read_staged_blob(root, path)
             if path.endswith(".json"):
                 errors.extend(validate_control_json(path, blob))
+                if path == CANONICAL_TAXONOMY_PATH:
+                    try:
+                        tax_obj = json.loads(blob.decode("utf-8-sig"))
+                    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                        errors.append(f"invalid_taxonomy_json:{CANONICAL_TAXONOMY_PATH}:{exc}")
+                    else:
+                        tax_errs, _ = validate_canonical_taxonomy(tax_obj)
+                        errors.extend(tax_errs)
             elif path.endswith((".yaml", ".yml")):
                 errors.extend(validate_yaml_bytes(path, blob))
             errors.extend(scan_added_diff_for_secrets(root, path))
@@ -348,6 +427,8 @@ def build_sync_manifest(root: Path, commit_range: str) -> dict[str, Any]:
     if ".." not in commit_range:
         raise ValueError("commit_range must be in '<base>..<head>' form")
     base_ref, head_ref = commit_range.split("..", 1)
+    if not _SAFE_GIT_REF_RE.fullmatch(base_ref) or not _SAFE_GIT_REF_RE.fullmatch(head_ref):
+        raise ValueError("invalid git revision reference in commit_range")
     base_sha = run_git(root, "rev-parse", "--verify", "--end-of-options", f"{base_ref}^{{commit}}").decode().strip()
     head_sha = run_git(root, "rev-parse", "--verify", "--end-of-options", f"{head_ref}^{{commit}}").decode().strip()
 
@@ -446,12 +527,245 @@ def verify_sync_manifest(target_root: Path, manifest: dict[str, Any]) -> dict[st
     }
 
 
+def _validate_expected_set_field(
+    raw_items: Any,
+    expected: tuple[str, ...],
+    field_key: str,
+    errors: list[str],
+) -> int:
+    if not isinstance(raw_items, (list, tuple)) or not all(isinstance(x, str) for x in raw_items):
+        errors.append(f"taxonomy_{field_key}_not_list")
+        return 0
+    found = set(raw_items)
+    expected_set = set(expected)
+    missing = expected_set - found
+    extra = found - expected_set
+    if missing:
+        errors.append(f"taxonomy_missing_{field_key}:{','.join(sorted(missing))}")
+    if extra:
+        errors.append(f"taxonomy_extra_{field_key}:{','.join(sorted(extra))}")
+    return len(raw_items)
+
+
+def validate_canonical_taxonomy(tax_data: Any) -> tuple[list[str], dict[str, int]]:
+    """Validate parsed canonical_defect_taxonomy.json contents fail-closed."""
+    errors: list[str] = []
+    checked_tax: dict[str, int] = {
+        "channels_count": 0,
+        "roles_count": 0,
+        "classes_count": 0,
+        "causal_edges_count": 0,
+        "oracle_holes_count": 0,
+        "accumulation_metrics_count": 0,
+    }
+    if not isinstance(tax_data, dict):
+        errors.append(f"taxonomy_root_not_dict:{CANONICAL_TAXONOMY_PATH}")
+        return errors, checked_tax
+
+    checked_tax["channels_count"] = _validate_expected_set_field(
+        tax_data.get("channels"), EXPECTED_CHANNELS, "channels", errors
+    )
+    checked_tax["roles_count"] = _validate_expected_set_field(
+        tax_data.get("roles"), EXPECTED_ROLES, "roles", errors
+    )
+
+    classes = tax_data.get("classes")
+    if not isinstance(classes, dict):
+        errors.append("taxonomy_classes_not_dict")
+    else:
+        found_classes = set(classes.keys())
+        expected_classes = set(EXPECTED_DEFECT_CLASSES)
+        missing_classes = expected_classes - found_classes
+        extra_classes = found_classes - expected_classes
+        if missing_classes:
+            errors.append(f"taxonomy_missing_classes:{','.join(sorted(missing_classes))}")
+        if extra_classes:
+            errors.append(f"taxonomy_extra_classes:{','.join(sorted(extra_classes))}")
+
+        for cid, cinfo in classes.items():
+            if not isinstance(cinfo, dict):
+                errors.append(f"taxonomy_class_not_dict:{cid}")
+                continue
+            channel = cinfo.get("channel")
+            role = cinfo.get("role")
+            desc = cinfo.get("description")
+            if channel not in EXPECTED_CHANNELS:
+                errors.append(f"taxonomy_class_invalid_channel:{cid}:{channel}")
+            if role not in EXPECTED_ROLES:
+                errors.append(f"taxonomy_class_invalid_role:{cid}:{role}")
+            if not isinstance(desc, str) or not desc.strip():
+                errors.append(f"taxonomy_class_missing_description:{cid}")
+
+        checked_tax["classes_count"] = len(classes)
+
+    checked_tax["causal_edges_count"] = _validate_expected_set_field(
+        tax_data.get("causal_edges"), EXPECTED_CAUSAL_EDGES, "causal_edges", errors
+    )
+
+    holes = tax_data.get("oracle_holes")
+    if not isinstance(holes, list):
+        errors.append("taxonomy_oracle_holes_not_list")
+    else:
+        if len(holes) != EXPECTED_ORACLE_HOLE_COUNT:
+            errors.append(
+                f"taxonomy_oracle_holes_count_mismatch:expected={EXPECTED_ORACLE_HOLE_COUNT},found={len(holes)}"
+            )
+        found_hole_ids: set[int] = set()
+        for idx, h in enumerate(holes):
+            if not isinstance(h, dict):
+                errors.append(f"taxonomy_oracle_hole_not_dict:index={idx}")
+                continue
+            hid = h.get("id")
+            if isinstance(hid, int):
+                found_hole_ids.add(hid)
+            if not h.get("framework") or not str(h.get("framework")).strip():
+                errors.append(f"taxonomy_oracle_hole_missing_framework:index={idx}")
+            if not h.get("hole") or not str(h.get("hole")).strip():
+                errors.append(f"taxonomy_oracle_hole_missing_hole:index={idx}")
+            if not h.get("mitigation") or not str(h.get("mitigation")).strip():
+                errors.append(f"taxonomy_oracle_hole_missing_mitigation:index={idx}")
+        expected_hole_ids = set(range(1, EXPECTED_ORACLE_HOLE_COUNT + 1))
+        if found_hole_ids != expected_hole_ids:
+            errors.append(f"taxonomy_oracle_holes_id_mismatch:{sorted(found_hole_ids)}")
+        checked_tax["oracle_holes_count"] = len(holes)
+
+    checked_tax["accumulation_metrics_count"] = _validate_expected_set_field(
+        tax_data.get("accumulation_metrics"),
+        EXPECTED_ACCUMULATION_METRICS,
+        "accumulation_metrics",
+        errors,
+    )
+    return errors, checked_tax
+
+
+def check_doc_integrity(
+    root: Path,
+    baseline_bytes: Path | dict[str, int] | None = None,
+) -> dict[str, Any]:
+    """Fail-closed validation of canonical defect taxonomy and protected plan documents."""
+    errors: list[str] = []
+    root = root.resolve()
+
+    # 1. Validate canonical defect taxonomy
+    tax_path = root / CANONICAL_TAXONOMY_PATH
+    checked_tax: dict[str, Any] = {
+        "channels_count": 0,
+        "roles_count": 0,
+        "classes_count": 0,
+        "causal_edges_count": 0,
+        "oracle_holes_count": 0,
+        "accumulation_metrics_count": 0,
+    }
+
+    if not tax_path.exists() or not tax_path.is_file():
+        errors.append(f"missing_taxonomy_file:{CANONICAL_TAXONOMY_PATH}")
+    else:
+        try:
+            tax_raw = tax_path.read_text(encoding="utf-8-sig")
+            tax_data = json.loads(tax_raw)
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"invalid_taxonomy_json:{CANONICAL_TAXONOMY_PATH}:{exc}")
+            tax_data = None
+
+        if tax_data is not None:
+            tax_errors, checked_tax = validate_canonical_taxonomy(tax_data)
+            errors.extend(tax_errors)
+
+    # 2. Validate protected plan documents
+    checked_docs: dict[str, int] = {}
+    mermaid_blocks = 0
+    for doc_rel in PROTECTED_PLAN_DOCUMENTS:
+        doc_path = root / doc_rel
+        if not doc_path.exists() or not doc_path.is_file():
+            errors.append(f"missing_protected_doc:{doc_rel}")
+            continue
+        try:
+            content = doc_path.read_text(encoding="utf-8-sig")
+            size = doc_path.stat().st_size
+        except OSError as exc:
+            errors.append(f"unreadable_protected_doc:{doc_rel}:{exc}")
+            continue
+
+        if not content.strip() or size == 0:
+            errors.append(f"empty_protected_doc:{doc_rel}")
+            continue
+
+        checked_docs[doc_rel] = size
+
+        if doc_rel == "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md":
+            m_matches = re.findall(r"```mermaid\b", content)
+            mermaid_blocks = len(m_matches)
+            if mermaid_blocks < 4:
+                errors.append(
+                    f"insufficient_mermaid_blocks:{doc_rel}:expected_at_least=4,found={mermaid_blocks}"
+                )
+            for s in ("S1", "S2", "S3", "S4"):
+                if s not in content:
+                    errors.append(f"missing_architecture_section:{doc_rel}:{s}")
+            for ebene in ("Ebene 1-3", "Ebene 4-6", "Ebene 7-9"):
+                if ebene not in content:
+                    errors.append(f"missing_architecture_layer:{doc_rel}:{ebene}")
+
+    # 3. Optional baseline bytes shrinkage check (> 5% reduction is blocked)
+    baseline_checked: dict[str, Any] = {}
+    if baseline_bytes is not None:
+        if isinstance(baseline_bytes, Path):
+            try:
+                safe_base = _safe_local_file(baseline_bytes)
+                with open(safe_base, encoding="utf-8-sig") as bf:
+                    base_raw = bf.read()
+                base_dict = json.loads(base_raw)
+            except (OSError, json.JSONDecodeError) as exc:
+                errors.append(f"invalid_baseline_bytes_file:{baseline_bytes}:{exc}")
+                base_dict = {}
+        elif isinstance(baseline_bytes, dict):
+            base_dict = baseline_bytes
+        else:
+            errors.append(f"invalid_baseline_bytes_type:{type(baseline_bytes).__name__}")
+            base_dict = {}
+
+        for doc_rel, base_size in base_dict.items():
+            if not isinstance(base_size, (int, float)) or base_size <= 0:
+                continue
+            cur_size = checked_docs.get(doc_rel)
+            if cur_size is None:
+                doc_path = root / doc_rel
+                if doc_path.exists() and doc_path.is_file():
+                    cur_size = doc_path.stat().st_size
+                else:
+                    errors.append(f"baseline_check_missing_doc:{doc_rel}")
+                    continue
+            min_allowed = base_size * 0.95
+            baseline_checked[doc_rel] = {
+                "baseline_bytes": int(base_size),
+                "current_bytes": cur_size,
+                "allowed_min": min_allowed,
+                "ok": cur_size >= min_allowed,
+            }
+            if cur_size < min_allowed:
+                errors.append(
+                    f"plan_shrunk_beyond_tolerance:{doc_rel}:baseline={int(base_size)},current={cur_size},allowed_min={min_allowed:.1f}"
+                )
+
+    return {
+        "ok": not errors,
+        "checked_taxonomy": checked_tax,
+        "checked_documents": checked_docs,
+        "mermaid_blocks_found": mermaid_blocks,
+        "baseline_checked": baseline_checked,
+        "errors": sorted(set(errors)),
+    }
+
+
 def _parse_allow_args(allow: list[str] | None, allow_file: Path | None) -> list[str] | None:
     paths: list[str] = []
     if allow:
         paths.extend(allow)
     if allow_file is not None:
-        for line in allow_file.read_text(encoding="utf-8-sig").splitlines():
+        safe_allow = _safe_local_file(allow_file)
+        with open(safe_allow, encoding="utf-8-sig") as af:
+            raw_lines = af.read().splitlines()
+        for line in raw_lines:
             stripped = line.strip()
             if stripped and not stripped.startswith("#"):
                 paths.append(stripped)
@@ -471,6 +785,15 @@ def main(argv: list[str] | None = None) -> int:
     p_prot.add_argument("--root", type=Path, default=Path("."))
     p_prot.add_argument("--expected-crates", type=int, default=EXPECTED_BOUND_LOCAL_CRATES)
 
+    p_doc = sub.add_parser("check-doc-integrity", help="Validate canonical defect taxonomy and plan doc integrity")
+    p_doc.add_argument("--root", type=Path, default=Path("."))
+    p_doc.add_argument(
+        "--baseline-bytes",
+        type=Path,
+        default=None,
+        help="Optional JSON file mapping relative doc paths to baseline byte counts",
+    )
+
     p_sync = sub.add_parser("sync-manifest", help="Generate deterministic SHA-256 sync manifest for base..head")
     p_sync.add_argument("--root", type=Path, default=Path("."))
     p_sync.add_argument("--range", required=True, dest="commit_range")
@@ -489,6 +812,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if res["ok"] else 1
         if args.cmd == "check-protection":
             res = check_protection(args.root, expected_crates=args.expected_crates)
+            print(json.dumps(res, indent=2, sort_keys=True))
+            return 0 if res["ok"] else 1
+        if args.cmd == "check-doc-integrity":
+            res = check_doc_integrity(args.root, baseline_bytes=args.baseline_bytes)
             print(json.dumps(res, indent=2, sort_keys=True))
             return 0 if res["ok"] else 1
         if args.cmd == "sync-manifest":

@@ -13,6 +13,25 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
+/// All 13 canonical verification frameworks monitored by `LiveMonitor` (`F-28`, zero reduction).
+pub const CANONICAL_FRAMEWORKS_13: [&str; 13] = [
+    "Movy_Fuzzer",
+    "Movy_Concolic",
+    "Sui_Move_Prover",
+    "Certora_cvlm",
+    "Z3_cvc5_SMT",
+    "Revela_Decompiler",
+    "MoveScanner_Templates",
+    "Skry_Datalog_CPG",
+    "Knowdit_Semantics",
+    "PARALLAX_Fork_Replay",
+    "Skry_TreeSitter_CPG",
+    "Sui_EDSS_Sensor",
+    "Cargo_Fuzz_LibFuzzer",
+];
+pub const CANONICAL_MULTI_DEFECT_COMBOS: usize = crate::search_planner::CANONICAL_MULTI_DEFECT_COMBOS_489;
+pub const CANONICAL_FOCUSED_MISSIONS_4D: usize = shadow_search_planner::FOCUSED_MISSION_SPACE as usize;
+
 fn default_cloud_target() -> String {
     "gcp".to_string()
 }
@@ -90,7 +109,7 @@ impl Default for LiveTelemetryConfig {
             spanner_database: "shadow_graph_from_513712".to_string(),
             spanner_doc_table: "ShadowDocumentationIndex".to_string(),
             subagent_model,
-            frameworks_count: 10,
+            frameworks_count: 13,
             verified_shared_objects: vec![
                 "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f".to_string(), // Cetus GlobalConfig
                 "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab".to_string(), // Cetus USDC/SUI
@@ -162,8 +181,17 @@ impl LiveMonitor {
         }
     }
 
+    /// Returns `(frameworks_13, combos_489, missions_796, combos_x_missions)` without reduction (`F-28`).
+    pub fn full_coverage_matrix_dimensions(&self) -> (usize, usize, usize, usize) {
+        let fw = CANONICAL_FRAMEWORKS_13.len();
+        let combos = CANONICAL_MULTI_DEFECT_COMBOS;
+        let missions = CANONICAL_FOCUSED_MISSIONS_4D;
+        (fw, combos, missions, combos * missions)
+    }
+
     /// Exports the 9-link system reliability & Markov cascade baseline from `shadow_observability`.
     pub fn system_reliability_baseline(&self) -> serde_json::Value {
+        let (fw_13, combos_489, missions_796, matrix_cells) = self.full_coverage_matrix_dimensions();
         serde_json::json!({
             "system_total_availability": shadow_observability::SYSTEM_TOTAL_AVAILABILITY,
             "tool_cluster_failure_prob": shadow_observability::TOOL_CLUSTER_FAILURE_PROB,
@@ -175,6 +203,12 @@ impl LiveMonitor {
             "gcp_project": self.config.gcp_project_vm1,
             "vm1_port": self.config.vm1_port,
             "prometheus_port": self.config.prometheus_port,
+            "frameworks_count": self.config.frameworks_count,
+            "canonical_frameworks_13": CANONICAL_FRAMEWORKS_13,
+            "canonical_frameworks_count": fw_13,
+            "multi_defect_combos_489": combos_489,
+            "focused_missions_796": missions_796,
+            "mission_combo_matrix_size": matrix_cells,
         })
     }
 
@@ -374,7 +408,9 @@ mod tests {
     fn test_master_topology_validation() {
         let monitor = LiveMonitor::new(LiveTelemetryConfig::default());
         assert!(monitor.validate_master_topology().is_ok());
-        assert_eq!(monitor.config.frameworks_count, 10);
+        assert_eq!(monitor.config.frameworks_count, 13);
+        assert_eq!(CANONICAL_FRAMEWORKS_13.len(), 13);
+        assert_eq!(monitor.full_coverage_matrix_dimensions(), (13, 489, 796, 389_244));
         assert_eq!(monitor.config.subagent_model, "shadow-foundry/model-router");
         assert_eq!(monitor.config.spanner_doc_table, "ShadowDocumentationIndex");
         assert!(

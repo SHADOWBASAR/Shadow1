@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "verified_on": "2026-11-11",
+  "verified_on": "2026-11-27",
   "subscription_id": "c9d1e8db-5ab9-40b8-bd67-151aa2d7dc4a",
   "resource_group": "shadow",
   "resource": "shadow1-resource",
@@ -17,12 +17,10 @@
     "gpt-6.1-sol",
     "Kimi-K3.1-Pro",
     "DeepSeek-V4.1-Flash",
-    "text-embedding-3-small"
+    "text-embedding-3-small",
+    "gpt-6.2-astra"
   ],
   "visible_agent_objects": 0,
-  "requested_unresolved": [
-    "Astra agent/deployment",
-    "Claude Opus agent/deployment"
-  ],
+  "requested_unresolved": [],
   "knowledge_pack_revision": "7f448e6742c29d219ce7511f46e0ab18d0a70f4eb07f26bd0b643c72d9af82e0"
 }

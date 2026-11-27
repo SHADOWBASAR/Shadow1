@@ -1916,10 +1916,10 @@ print(json.dumps({"ep": ep_count, "ev": ev_count, "errors": errors}))
         let allow_neo4j = !self.config.isolated_mode
             && self.config.active_mode != DataPlaneMode::LocalKuzuOffline
             && (self.config.active_mode != DataPlaneMode::KuzuEmbedded
-                || crate::vm_execution_bridge::VmExecutionBridge::probe_tcp_endpoint(
+                || Self::probe_tcp_endpoint_async(
                     &self.config.neo4j_http_url,
                     100,
-                ));
+                ).await);
 
         let neo4j_ok = if allow_neo4j {
             let (cypher, params) = Self::build_daemon_neo4j_cypher_and_params(
@@ -2445,9 +2445,10 @@ for db_path in db_paths:
     conn.commit()
     conn.close()
 "#;
-            match std::process::Command::new(py_bin)
+            match tokio::process::Command::new(py_bin)
                 .args(["-c", script, &db_list_json, &rec_json])
                 .output()
+                .await
             {
                 Ok(out) if !out.status.success() => {
                     eprintln!(

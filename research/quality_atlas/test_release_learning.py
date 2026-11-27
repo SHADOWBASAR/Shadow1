@@ -1,14 +1,55 @@
 """Black-box CLI contract tests with synthetic documentation examples only."""
 
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+
+from research.quality_atlas.release_learning import (
+    FixedShareDiscountedHedgeCalibrator,
+    InputError,
+    _atomic_write_bytes,
+)
 
 
 SCRIPT = Path(__file__).resolve().with_name("release_learning.py")
+
+
+class ReleaseLearningSnapshotTests(unittest.TestCase):
+    def test_failed_publish_preserves_previous_snapshot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "documentation_snapshot"
+            _atomic_write_bytes(target, b"reference generation 1")
+
+            with patch(
+                "research.quality_atlas.release_learning.os.replace",
+                side_effect=OSError("simulated interruption"),
+            ):
+                with self.assertRaisesRegex(OSError, "simulated interruption"):
+                    _atomic_write_bytes(target, b"reference generation 2")
+
+            self.assertEqual(target.read_bytes(), b"reference generation 1")
+            self.assertEqual(list(target.parent.iterdir()), [target])
+
+
+class ReleaseLearningWeightFloorTests(unittest.TestCase):
+    def test_floor_survives_concentrated_documentation_forecasts(self):
+        calibrator = FixedShareDiscountedHedgeCalibrator(
+            alpha_share=0.0, gamma=1.0, w_min=0.05, eta=100.0
+        )
+        weights = calibrator.update([1.0, 0.0, 0.0], 1, label_time=1, tick=2)
+
+        self.assertAlmostEqual(math.fsum(weights), 1.0)
+        self.assertGreaterEqual(min(weights), 0.05)
+        self.assertAlmostEqual(max(weights), 0.9)
+
+    def test_invalid_floor_above_uniform_rejected(self):
+        with self.assertRaises(InputError):
+            FixedShareDiscountedHedgeCalibrator(w_min=0.34)
 
 
 def event(identifier, t, signals, label_time, y):

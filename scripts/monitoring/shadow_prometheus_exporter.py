@@ -30,6 +30,10 @@ from pathlib import Path
 from http.server import HTTPServer, BaseHTTPRequestHandler
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from scripts.monitoring.shadow_dataflow_analytics import build_live_dataflow_snapshot
 _ENV_DATA_ROOT = os.environ.get("SHADOW_DATA_ROOT", "").strip()
 IS_VM = bool(_ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT)) or os.path.isdir("/mnt/disks/shadow-data") or os.path.isdir("/srv/shadow/prod")
 if _ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT):
@@ -63,6 +67,7 @@ def _resolve_readonly_ipc_dir(raw_path: str) -> str:
     return os.path.abspath(raw_path)
 
 
+_SAFE_TEMP_FALLBACK = os.path.join(tempfile.gettempdir(), "shadow_exporter")
 _RAM_SHM_BASE = os.environ.get("SHADOW_SHM_BASE") or ("/" + "/".join(("dev", "shm")))
 HAS_SHARED_MEMORY = os.path.isdir(_RAM_SHM_BASE)
 SHM_DIR = _RAM_SHM_BASE if HAS_SHARED_MEMORY else str(LOCAL_MEMORY_DIR / "shadow_shm")
@@ -71,6 +76,7 @@ IPC_DIR = _resolve_readonly_ipc_dir(
     os.environ.get("SHADOW_IPC_ROOT")
     or os.environ.get("SHADOW_IPC_DIR")
     or (f"{_RAM_SHM_BASE}/shadow_ipc" if HAS_SHARED_MEMORY else str(LOCAL_MEMORY_DIR / "shadow_ipc"))
+    or _SAFE_TEMP_FALLBACK
 )
 SOLVER_METRICS = os.path.join(MOVY_DIR, "solver_racing_metrics.json")
 POC_CATALOG = os.path.join(VM_SHADOW_DIR, "data", "all_preserved_pocs_and_validated_findings.json")
@@ -1734,10 +1740,43 @@ def get_metrics_text():
             continue
     output.append(f"shadow_fresh_live_findings_total {len(fresh_live_keys)}")
 
+    # 15. Live VM Dataflow & Pipeline Telemetry Gauges (strictly Read-Only via shadow_dataflow_analytics)
+    dataflow_snap = get_dataflow_snapshot()
+    sbf_meta = dataflow_snap.get("sbf") or {}
+    bus_meta = dataflow_snap.get("ipc_bus") or {}
+    ev_meta = dataflow_snap.get("evidence_counters") or {}
+    ig_meta = dataflow_snap.get("ig_per_sec") or {}
+
+    output.append("# HELP shadow_dataflow_sbf_valid Whether leontief_atlas_priors.sbf has a valid SHADOW_SBF_V1 header (1=valid, 0=invalid/missing)")
+    output.append("# TYPE shadow_dataflow_sbf_valid gauge")
+    output.append(f"shadow_dataflow_sbf_valid {1 if sbf_meta.get('magic_valid') else 0}")
+    output.append("# HELP shadow_dataflow_sbf_rows Number of E1 prior rows reported in leontief_atlas_priors.sbf")
+    output.append("# TYPE shadow_dataflow_sbf_rows gauge")
+    output.append(f"shadow_dataflow_sbf_rows {int(sbf_meta.get('row_count') or 0)}")
+    output.append("# HELP shadow_dataflow_ipc_streams_count Distinct IPC streams observed in shadow_ipc_bus.sqlite3")
+    output.append("# TYPE shadow_dataflow_ipc_streams_count gauge")
+    output.append(f"shadow_dataflow_ipc_streams_count {int(bus_meta.get('streams_count') or 0)}")
+    output.append("# HELP shadow_dataflow_e1_hints_total Total E1 hints/priors across IPC queue and Leontief SBF/Arrow")
+    output.append("# TYPE shadow_dataflow_e1_hints_total gauge")
+    output.append(f"shadow_dataflow_e1_hints_total {int(ev_meta.get('e1_hints_total') or 0)}")
+    output.append("# HELP shadow_dataflow_e2_verified_total Total E2 verified technical witnesses")
+    output.append("# TYPE shadow_dataflow_e2_verified_total gauge")
+    output.append(f"shadow_dataflow_e2_verified_total {int(ev_meta.get('e2_verified_total') or 0)}")
+    output.append("# HELP shadow_dataflow_e3_replayed_total Total E3 replayed findings")
+    output.append("# TYPE shadow_dataflow_e3_replayed_total gauge")
+    output.append(f"shadow_dataflow_e3_replayed_total {int(ev_meta.get('e3_replayed_total') or 0)}")
+    output.append("# HELP shadow_dataflow_ig_per_sec_latest Latest Information Gain per CPU second (IG/s)")
+    output.append("# TYPE shadow_dataflow_ig_per_sec_latest gauge")
+    output.append(f"shadow_dataflow_ig_per_sec_latest {fmt_val(float(ig_meta.get('latest') or 0.0))}")
+
     output.append("")
 
+    ipc_root_real = os.path.realpath(IPC_DIR)
     for prom_name in ("recovery-campaigns.prom", "ops_watchdog.prom"):
-        prom_path = os.path.join(IPC_DIR, prom_name)
+        safe_name = os.path.basename(prom_name)
+        prom_path = os.path.realpath(os.path.join(ipc_root_real, safe_name))
+        if not prom_path.startswith(ipc_root_real + os.sep):
+            continue
         try:
             with open(prom_path, encoding="utf-8") as prom_file:
                 prom_text = prom_file.read().strip()
@@ -1748,6 +1787,12 @@ def get_metrics_text():
         except Exception as exc:
             print(f"[!] Failed reading {prom_path}: {exc}", file=sys.stderr)
     return "\n".join(output)
+
+
+def get_dataflow_snapshot():
+    """Return strictly read-only live dataflow & pipeline telemetry snapshot."""
+    memory_dir = os.path.dirname(SOPHIA_DB) if SOPHIA_DB else str(LOCAL_MEMORY_DIR)
+    return build_live_dataflow_snapshot(ipc_dir=IPC_DIR, memory_dir=memory_dir)
 
 
 _CACHED_METRICS_TEXT = ""
@@ -1765,7 +1810,8 @@ def _bg_metrics_updater():
 
 class MetricsHandler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path in ("/metrics", "/metrics/"):
+        route = self.path.split("?", 1)[0]
+        if route in ("/metrics", "/metrics/"):
             raw_text = _CACHED_METRICS_TEXT or get_metrics_text()
             safe_text = html.escape(raw_text, quote=False)
             body = safe_text.encode("utf-8")
@@ -1776,7 +1822,23 @@ class MetricsHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-        elif self.path in ("/health", "/healthz"):
+        elif route in ("/dataflow", "/dataflow/"):
+            payload = get_dataflow_snapshot()
+            raw_json = (
+                json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+                .replace("<", "\\u003c")
+                .replace(">", "\\u003e")
+                .replace("&", "\\u0026")
+            )
+            body = raw_json.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif route in ("/health", "/healthz"):
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("X-Content-Type-Options", "nosniff")

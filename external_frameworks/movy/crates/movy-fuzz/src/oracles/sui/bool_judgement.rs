@@ -2,7 +2,7 @@ use move_binary_format::file_format::Bytecode;
 use serde_json::json;
 use z3::{
     DeclKind,
-    ast::{Ast, Dynamic, Int},
+    ast::{Ast, BV, Dynamic},
 };
 
 use movy_replay::tracer::{
@@ -70,7 +70,11 @@ impl<S> SuiGeneralOracle<S> for BoolJudgementOracle {
     }
 }
 
-fn int_has_variable(expr: &Int) -> Option<bool> {
+fn int_has_variable(expr: &BV) -> Option<bool> {
+    bv_has_variable(expr)
+}
+
+fn bv_has_variable(expr: &BV) -> Option<bool> {
     let mut stack = vec![Dynamic::from(expr.clone())];
     let mut count = 0;
     while let Some(node) = stack.pop() {

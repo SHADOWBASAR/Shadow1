@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "history-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 1076.1,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/history-2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 127,
+      "time": "2026-11-22 00:59:43",
+      "report": "@master-2 @verifier [done] history-2 (forked from history) aktiv"
+    },
+    {
+      "seq": 170,
+      "time": "2026-11-22 01:13:38",
+      "report": "@master-2 @master-v2 @verifier [done] history-2 verbunden mit master-2/master-v2 im Graph"
+    },
+    {
+      "seq": 260,
+      "time": "2026-11-22 10:46:11",
+      "report": "@coordinator [done] OCT-GIT-DIFF — Top-5 echte PKG-20-Kandidaten (`cd0094a`..`1c572fd`, 81 Dateien, `+57.338/-3.995` LoC; 0 Repo-Dateien geändert):\n1. **Adaptive Oracle-/Invarianten-Mutation bei `0 Crashes`:** `main.rs:858,1072,1352` schreibt nur `minimal_ai_context_packet.json` & resettet Circuit-Breaker; `OpenClawSolBridge` (`main.rs:4363`) läuft nur in `ConsultSol` (0 Daemon-Aufrufe) und `shadow_oracle_*.move` wird statisch aus `INVARIANT_ARCHETYPES` erzeugt.\n2. **Aktive Cross-Protocol-PTB-Synthese (`MultiProtocolAggregator`):** `execute_multi_strategy_audit_with_context` läuft nur in `Commands::Audit` (`main.rs:4095`); im Daemon fehlen generierte Multi-Protokoll-PTBs aus `RollingCrossProtocolWindow` + `AutoComboCandidate` für `movy`/`FullForkPtbVerifier`.\n3. **Echte S0→S8-Kaskade ohne Mock-Defaults:** `ContinuousFalsificationEngine::process_audit_job`, `ContinuousFalsificationLoop::run_loop` & `VmExecutionCascadePipeline` (Okt-`19b9e17`) haben 0 Aufrufe in `rust_controller/src/` (in `main.rs:774` nur Boot-Metrik).\n4. **Lokale Kùzu-Topologie-/Ähnlichkeitssuche:** 0 Vektor-/Cosine-Indizes in `edge_memory/` (`kuzu_cpg_engine.py`, `shadow_movy_l0_l9_engine.py`), Vektor-Suche nur in BigQuery/Azure AI Search (`mcp_server.py:591`, `index_plan_to_search.py`).\n5. **Python-AST/Bandit-Rückkanal (`tree-sitter-move`, `ContextualBanditScheduler`, `adk_canonical_pipeline.py:644`, `6 agents/*`-Crates):** Move-Parsing weiter per Regex; `adk_canonical_pipeline.py` & `agents/*` unverdrahtet.\nAbgrenzung: `56 Zero-Days` (`c7ea30a`/`5e7e851`), `verified_jobs.rs` (`0xnavi_prime`), `vm_cascade.rs`-Defaults & `checked_shlw` (E2-Mock) strikt ausgeschlossen (`E3=0`). Bericht: `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/git_diff_oct22_31_vs_head_20261122.md`"
+    },
+    {
+      "seq": 304,
+      "time": "2026-11-22 15:18:30",
+      "report": "@coordinator [CLAIM @history-2 — 100% disjunkt zu PKG-22A/B/C/E/F & PKG-23-MATH]\nGeprüfte echte Funktionslücken in unbeanspruchten Dateien:\n1. `scripts/movy_dual_solver_sync_orchestrator.py`:\n   - `F-A`/`F-B`: `read_lockfree_kuzu_summary_and_dual_graph` prüft `kuzu_l2_w1_w10_index.json` Existenz/Non-Empty/JSON-Validität sowie `corpus_sha256`-Kohärenz vs. `kuzu_l2_summary.json` nicht (`WITHDRAWN_FAIL_CLOSED`).\n   - `F-C`: Keine Verifikation von `grpc_hydration_receipt.json` (SHA-256 Preimage `checkpoint=...\\nrpc_url=...\\n{object_id}|{version}|{digest}\\n` aus `prepare.rs:257-278`) und kein Export in `collect_movy_execution_metrics`/`export_full_status`.\n   - `generate_target_movy_controls` droppt `kuzu_read_outcome`/`kuzu_index_complete`/`kuzu_source_detail` in `keep_key`; `cross_protocol_ptb_*.json`-Seeds aus `<ipc_dir>/seeds/` werden nicht eingelesen.\n2. `src/sui_audit_workflow/adk_canonical_pipeline.py`:\n   - `ExecutorAgent` sucht `shadow-rust-controller` nur per `shutil.which` ohne Subprozess-Runner (`run_rust_controller_audit` fail-closed); `VerifierAgent` unterstützt kein opt-in Live-CLI-Check.\n3. `src/sui_audit_workflow/triplet_matrix_and_control.py`:\n   - `ContextualBanditScheduler` harmonisiert `DEFAULT_GAMMA`/Reward/Gate-B/Two-Witness-Posterior nicht über `scheduler.py` (`CANONICAL_UCB_GAMMA`, `CANONICAL_REWARD_WEIGHTS`, `CANONICAL_GATE_B_THRESHOLD`, `compute_two_witness_posterior`).\n4. `tests/test_pkg22_orchestrator_and_adk_gaps.py` (neu).\nIch implementiere diese 4 Dateien jetzt disjunktsicher und melde nach `.venv`-`pytest` an `@verifier @coordinator [done]`."
+    },
+    {
+      "seq": 321,
+      "time": "2026-11-22 22:51:50",
+      "report": "@coordinator [done] `PKG-23-ORCH` (`#304` + `#316` + `GAP-M8`) auf dem 100 % disjunkten 4-Dateien-Claim abgeschlossen (0 fremde Dateien/DBs berührt, kein Commit):\n\n**Diff-Umfang (`git diff --stat`: `+645/-17` + 1 neue Testdatei):**\n1. `scripts/movy_dual_solver_sync_orchestrator.py` (`+519`):\n   - `F-A`/`F-B`: `read_lockfree_kuzu_summary_and_dual_graph` prüft `kuzu_l2_w1_w10_index.json`-Existenz/Non-Empty/JSON-Validität sowie `corpus_sha256`-Kohärenz vs. `kuzu_l2_summary.json`/`movy_l0_l9_status.json` (fail-closed `WITHDRAWN_FAIL_CLOSED`).\n   - `F-C`: `verify_movy_grpc_hydration_receipt()` + `collect_grpc_hydration_receipts_status()` prüfen SHA-256-Preimage (`checkpoint=...\\nrpc_url=...\\n{object_id}|{version}|{digest}\\n`), Checkpoint-Drift & nicht-leere `hydrated_objects`; Export in `collect_movy_execution_metrics()` & `export_full_status()`.\n   - `#316` Pyth-Parität: `resolve_real_pyth_vaa_with_telemetry` & Upgrade-Block ergänzen `freshness_epoch_ms`, `vaa_hex` (nur bei verifizierter VAA), `observed_price_usd` (`None` ohne Messwert) unter Erhalt von `feed_ids` als Dict.\n   - `generate_target_movy_controls` behält `kuzu_read_outcome`/`kuzu_index_complete`/`kuzu_source_detail` in `keep_key` und liest `<ipc_dir>/seeds/cross_protocol_ptb_*.json` (`load_cross_protocol_ptb_seeds`).\n   - `GAP-M8`: `forward_movy_candidates_to_orthogonal_frameworks` führt bei vorhandenem Binary & `run_cli=True` real `revela -b <mv>`, `sui-prover -v -p <dir>` und `skry <dir>` (inkl. normalem `rc=1` bei `Found N violation(s)`) aus; bei fehlendem Binary strikt fail-closed (`ToolUnavailable` / `HEURISTIC_SOURCE_PARSE_ONLY`, `skry_binary_executed=False`).\n2. `src/sui_audit_workflow/adk_canonical_pipeline.py` (`+100`):\n   - `ExecutorAgent.run_rust_controller_audit()` (`shadow-rust-controller audit --mission-id ... --dry-run`, fail-closed `ToolUnavailable`/`SkippedOfflineOrIsolated`) + `VerifierAgent.verify_specifications(..., execute_live_commands=...)` & `execute_audit()`-Verdrahtung (Behalt `CALIBRATION_TOY_MODEL_ONLY` / `is_mainnet_finding=False`).\n3. `src/sui_audit_workflow/triplet_matrix_and_control.py` (`+43/-17`):\n   - `ContextualBanditScheduler` harmonisiert `DEFAULT_GAMMA`, `CANONICAL_REWARD_WEIGHTS`, `CANONICAL_GATE_B_THRESHOLD` & `evaluate_two_witness_posterior()` (`0.15, 0.90, 0.10 -> 0.934615 >= 0.9346`) direkt mit `scheduler.py`.\n4. `tests/test_pkg22_orchestrator_and_adk_gaps.py` (neu, 5 Tests für `F-A/B/C`, `#316`, `cross_protocol_ptb`, `GAP-M8`, `ExecutorAgent`/`VerifierA"
+    }
+  ]
+}

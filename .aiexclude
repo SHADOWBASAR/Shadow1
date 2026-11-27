@@ -19,11 +19,15 @@ knowdit-repo-model-0.6.0/
 # Large local tools, backups & scratch
 tools/
 scratch/
+scripts/_archive_202611/
+cloud_platform/_archive_202611/
 .backup_tokens_cleanup_20261029_2024/
 .agents/skills_disabled/
 
-# Large external framework checkouts & Move package snapshots
-external_frameworks/
+# Large external vendor checkouts (keep external_frameworks/movy searchable!)
+external_frameworks/belobog/
+external_frameworks/deepbookv3/
+external_frameworks/sui-lending-protocol/
 packages/
 
 # Large runtime databases, corpora & fuzzing outputs
@@ -39,8 +43,13 @@ docs/heavy_worker_recon_20261114/
 docs/FULL_CHAT_AND_BRAIN_BACKUP/
 docs/history/
 docs/recovery-evidence/
+docs/reports/
 ARCHITWEKTURIDEEN/
 ArCHitektur DIAGrAMME/
+Die entscheidende Trennung - Zwei Welten.md
+wichTIg chaTS.md
+um Cross-Package erweitern.ini
+pkg24_*
 .github/schemas/chat.json
 
 # Binary / archive extensions

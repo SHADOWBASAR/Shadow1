@@ -18,6 +18,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -798,7 +799,18 @@ class ExecutorAgent:
                 "reason": "shadow-rust-controller binary missing on host",
             }
 
-        mission_id = f"{target_protocol}::{target_module}"
+        safe_proto = str(target_protocol or "").strip()
+        safe_mod = str(target_module or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}", safe_proto) or not re.fullmatch(
+            r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}", safe_mod
+        ):
+            return {
+                "executed": False,
+                "status": "InvalidTargetIdentifier",
+                "binary": str(rust_ctrl_bin),
+                "reason": "target_protocol and target_module must match [A-Za-z0-9_.:-]+",
+            }
+        mission_id = f"{safe_proto}::{safe_mod}"
         cmd = [str(rust_ctrl_bin), "audit", "--mission-id", mission_id]
         if dry_run:
             cmd.append("--dry-run")
@@ -910,9 +922,10 @@ class VerifierAgent:
             if len(tok) >= 3
         }
 
+        safe_log_proto = re.sub(r"[^A-Za-z0-9_.:-]+", "_", str(target_protocol or ""))[:128]
         logger.info(
-            f"[{self.params.role}] Running Sui/Move Prover + Z3 SMT verification for {target_protocol} "
-            f"with timeout {self.v_params.solver_timeout_ms}ms (graph_nodes={len(graph_items)}, prior_verdicts={len(prior_items)})"
+            f"[{self.params.role}] Running Sui/Move Prover + Z3 SMT verification for {safe_log_proto} "
+            f"with timeout {int(self.v_params.solver_timeout_ms)}ms (graph_nodes={len(graph_items)}, prior_verdicts={len(prior_items)})"
         )
         t0 = time.perf_counter()
         all_proofs = self.runner.verify_all_invariants()

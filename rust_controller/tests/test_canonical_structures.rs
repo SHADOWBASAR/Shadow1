@@ -592,10 +592,10 @@ fn test_cvlm_ityfuzz_4layer_10d_pareto_6stores_and_upgrade_diff() {
     assert_eq!(diff.visibility_widened_functions.len(), 1);
     assert!(diff.regression_risk_score >= 0.70);
 
-    // 3. 4-Layer SearchPlanner (1,188 findings + 20 templates + 16 calibration pairs + 485 combos)
+    // 3. 4-Layer SearchPlanner (1,188 findings + 20 templates + 16 calibration pairs + 489 combos)
     let plan = SearchPlanner::compute_4layer_search_plan();
     assert_eq!(plan.focused_3tier_total, 796);
-    assert_eq!(plan.layer4_multi_defect_485, 485);
+    assert_eq!(plan.layer4_multi_defect_485, 489);
     assert_eq!(plan.group1_findings_indexed, 1188);
     assert_eq!(plan.group2_templates_compiled, 20);
     assert_eq!(plan.group3_calibration_pairs_anchored, 16);
@@ -767,6 +767,7 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
         formal_invariant_violated: true,
         delta_accum_usd: 1500.0,
         gas_cost_usd: 0.10,
+        ..Default::default()
     };
 
     let cloud_sync = CloudSyncClient::new(CloudSyncConfig {

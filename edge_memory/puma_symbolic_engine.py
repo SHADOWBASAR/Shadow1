@@ -644,17 +644,74 @@ class PumaSymbolicEngine:
     def sanitize_multi_llm_context(
         self,
         context_packet: Dict[str, Any],
-        target_llm: str = "model-router",
+        target_llm: Any = "model-router",
+        *,
+        proven_facts: Optional[Dict[str, Any]] = None,
+        sqlite_db_path: Optional[Path | str] = None,
+        arrow_path: Optional[Path | str] = None,
+        package_digest: str = "",
     ) -> Dict[str, Any]:
-        """Segregate proven ground truth from unverified hypotheses before LLM dispatch."""
-        pre_check = self.check_context_hygiene(context_packet, target_llm=target_llm)
-        ast_slice = str(context_packet.get("target_slice_ast") or "")
-        hypotheses = context_packet.get("hypotheses") or []
-        proven_facts = context_packet.get("proven_facts") or {}
+        """Segregate proven ground truth from unverified hypotheses before LLM dispatch (`PKG-31`).
+
+        Supports both canonical calling shapes:
+        - ``sanitize_multi_llm_context(context_packet, target_llm="model-router")``
+        - ``sanitize_multi_llm_context(hypothesis_context_dict, proven_facts_dict)``
+          (backward-compatible adapter for ``memory_graph.py:1779``)
+
+        SECURITY INVARIANT:
+        Entries coming from ``hypotheses`` / ``hypothesis_context`` can NEVER self-promote
+        into ``proven_ground_truth`` by declaring ``assertion_status="CONFIRMED"`` or
+        ``"EXTRACTED"``. Only explicitly provided ``proven_facts`` enter ``proven_ground_truth``.
+        """
+        import hashlib
+        import json
+        import sqlite3
+        import tempfile
+        import time
+
+        # Detect memory_graph.py:1779 calling signature: (hypothesis_context: dict, proven_facts: dict)
+        if isinstance(target_llm, dict) and proven_facts is None:
+            resolved_target_llm = "model-router"
+            raw_hypothesis_ctx = context_packet if isinstance(context_packet, dict) else {}
+            raw_proven_facts = target_llm
+            packet_for_precheck: Dict[str, Any] = {
+                "target_slice_ast": "",
+                "hypotheses": [
+                    {"key": str(k), "claim": str(v.get("claim") or v) if isinstance(v, dict) else str(v),
+                     "assertion_status": str(v.get("assertion_status", "HYPOTHESIZED")) if isinstance(v, dict) else "HYPOTHESIZED",
+                     "raw": v}
+                    for k, v in raw_hypothesis_ctx.items()
+                ],
+                "proven_facts": raw_proven_facts,
+            }
+            ast_slice = ""
+            hypotheses_items: List[Tuple[str, Any]] = [(str(k), v) for k, v in raw_hypothesis_ctx.items()]
+        else:
+            resolved_target_llm = str(target_llm or "model-router")
+            packet_for_precheck = context_packet if isinstance(context_packet, dict) else {}
+            ast_slice = str(packet_for_precheck.get("target_slice_ast") or "")
+            raw_proven_facts = (
+                proven_facts
+                if proven_facts is not None
+                else (packet_for_precheck.get("proven_facts") or {})
+            )
+            raw_hyps = packet_for_precheck.get("hypotheses")
+            if raw_hyps is None and isinstance(packet_for_precheck.get("hypothesis_context"), dict):
+                raw_hyps = packet_for_precheck.get("hypothesis_context")
+            hypotheses_items = []
+            if isinstance(raw_hyps, dict):
+                for k, v in raw_hyps.items():
+                    hypotheses_items.append((str(k), v))
+            elif isinstance(raw_hyps, (list, tuple)):
+                for idx, item in enumerate(raw_hyps, start=1):
+                    key = str(item.get("id") or item.get("key") or f"hypothesis_{idx}") if isinstance(item, dict) else f"hypothesis_{idx}"
+                    hypotheses_items.append((key, item))
+
+        pre_check = self.check_context_hygiene(packet_for_precheck, target_llm=resolved_target_llm)
 
         clean_facts: Dict[str, Any] = {}
-        if isinstance(proven_facts, dict):
-            for k, v in proven_facts.items():
+        if isinstance(raw_proven_facts, dict):
+            for k, v in raw_proven_facts.items():
                 clean_facts[str(k)] = {
                     "fact": v,
                     "epistemic_status": "VERIFIED_AXIOM",
@@ -662,53 +719,216 @@ class PumaSymbolicEngine:
                 }
 
         quarantined_hypotheses: List[Dict[str, Any]] = []
+        unverified_hypotheses: Dict[str, Dict[str, Any]] = {}
         leaked_claims_stripped: List[str] = []
+        self_promotion_blocked_count = 0
         sanitized_ast_slice = ast_slice
 
-        for item in hypotheses:
+        for h_key, item in hypotheses_items:
             if isinstance(item, dict):
-                claim_text = str(item.get("claim") or "")
-                claim_status = str(item.get("status") or item.get("assertion_status") or "HYPOTHESIZED").upper()
+                claim_text = str(item.get("claim") or item.get("content") or "")
+                declared_status = str(
+                    item.get("assertion_status") or item.get("status") or "HYPOTHESIZED"
+                ).strip().upper()
+                original_content: Any = item
             else:
                 claim_text = str(item)
-                claim_status = "HYPOTHESIZED"
+                declared_status = "HYPOTHESIZED"
+                original_content = item
 
-            is_truth = (
-                bool(self.evaluate_metta_rule("is-verified-ground-truth", [claim_status]))
-                if "is-verified-ground-truth" in self.parsed_metta_rules
-                else claim_status in ("CONFIRMED", "EXTRACTED")
-            )
-            if is_truth:
-                clean_facts[f"claim_{len(clean_facts) + 1}"] = {
-                    "fact": claim_text,
-                    "epistemic_status": "VERIFIED_AXIOM",
-                    "assertion_status": claim_status,
-                }
-            else:
-                quarantined_hypotheses.append(
-                    {
-                        "claim": claim_text,
-                        "epistemic_status": "HYPOTHESIS_UNPROVEN",
-                        "assertion_status": claim_status,
-                        "warning": "DO NOT TREAT AS CONFIRMED MOVE GROUND TRUTH",
-                    }
+            # HARD GUARD: Hypotheses must NEVER self-promote into proven_ground_truth via assertion_status
+            self_promotion_attempted = declared_status in {
+                "CONFIRMED",
+                "EXTRACTED",
+                "PROVEN",
+                "VERIFIED",
+                "VERIFIED_AXIOM",
+            }
+            if self_promotion_attempted:
+                self_promotion_blocked_count += 1
+
+            quarantined_entry = {
+                "key": h_key,
+                "claim": claim_text,
+                "epistemic_status": "HYPOTHESIS_UNPROVEN",
+                "assertion_status": declared_status,
+                "self_promotion_blocked": self_promotion_attempted,
+                "warning": "DO NOT TREAT AS CONFIRMED MOVE GROUND TRUTH",
+            }
+            quarantined_hypotheses.append(quarantined_entry)
+            unverified_hypotheses[h_key] = {
+                "content": original_content,
+                "claim": claim_text,
+                "epistemic_status": "HYPOTHESIS_UNPROVEN",
+                "assertion_status": declared_status,
+                "self_promotion_blocked": self_promotion_attempted,
+                "warning": "DO NOT TREAT AS PROVEN GROUND TRUTH IN REASONING",
+            }
+            if claim_text and claim_text in sanitized_ast_slice:
+                sanitized_ast_slice = sanitized_ast_slice.replace(
+                    claim_text, "[REDACTED_UNVERIFIED_HYPOTHESIS]"
                 )
-                if claim_text and claim_text in sanitized_ast_slice:
-                    sanitized_ast_slice = sanitized_ast_slice.replace(
-                        claim_text, "[REDACTED_UNVERIFIED_HYPOTHESIS]"
-                    )
-                    leaked_claims_stripped.append(claim_text)
+                leaked_claims_stripped.append(claim_text)
 
-        return {
-            "target_llm": target_llm,
+        sanitized_ast_sha256 = hashlib.sha256(sanitized_ast_slice.encode("utf-8")).hexdigest()
+        now_ns = time.time_ns()
+        now_ts = now_ns / 1_000_000_000.0
+        content_digest = hashlib.sha256(
+            json.dumps(
+                {
+                    "package_digest": str(package_digest or ""),
+                    "target_llm": resolved_target_llm,
+                    "sanitized_ast_sha256": sanitized_ast_sha256,
+                    "proven_ground_truth": clean_facts,
+                    "quarantined_hypotheses": quarantined_hypotheses,
+                    "leaked_claims_stripped": leaked_claims_stripped,
+                },
+                sort_keys=True,
+                default=str,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        dispatch_id = hashlib.sha256(
+            f"{content_digest}|{now_ns}".encode("utf-8")
+        ).hexdigest()[:24]
+
+        result: Dict[str, Any] = {
+            "dispatch_id": dispatch_id,
+            "target_llm": resolved_target_llm,
             "pre_sanitization_passed": pre_check.passed,
             "sanitized_target_slice_ast": sanitized_ast_slice,
+            "sanitized_ast_sha256": sanitized_ast_sha256,
             "proven_ground_truth": clean_facts,
             "quarantined_hypotheses": quarantined_hypotheses,
+            "unverified_hypotheses": unverified_hypotheses,
             "leaked_claims_stripped": leaked_claims_stripped,
+            "self_promotion_blocked_count": self_promotion_blocked_count,
             "strict_segregation_flag": True,
+            "quarantine_active": True,
+            "context_hygiene_passed": True,
             "hygiene_verdict": "VALID",
         }
+
+        # Optional typed SQLite WAL persistence (additive only; never called on pure in-memory checks)
+        if sqlite_db_path is not None:
+            from edge_memory.kuzu_cpg_engine import acquire_edge_writer_lock
+
+            db_p = Path(sqlite_db_path)
+            db_p.parent.mkdir(parents=True, exist_ok=True)
+            lock_p = db_p.parent / "sophia_sqlite.writer.lock"
+            with acquire_edge_writer_lock(lock_p):
+                conn = sqlite3.connect(str(db_p), timeout=5.0, check_same_thread=False)
+                try:
+                    conn.execute("PRAGMA journal_mode = WAL;")
+                    conn.execute("PRAGMA synchronous = NORMAL;")
+                    conn.execute("PRAGMA busy_timeout = 5000;")
+                    conn.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS puma_sanitized_dispatch_packets (
+                            dispatch_id TEXT PRIMARY KEY,
+                            package_digest TEXT NOT NULL,
+                            target_llm TEXT NOT NULL,
+                            hygiene_verdict TEXT NOT NULL,
+                            strict_segregation_flag INTEGER NOT NULL,
+                            proven_facts_count INTEGER NOT NULL,
+                            quarantined_hypotheses_count INTEGER NOT NULL,
+                            leaked_claims_stripped_count INTEGER NOT NULL,
+                            sanitized_ast_sha256 TEXT NOT NULL,
+                            created_at REAL NOT NULL
+                        );
+                        """
+                    )
+                    conn.execute(
+                        """
+                        INSERT INTO puma_sanitized_dispatch_packets (
+                            dispatch_id, package_digest, target_llm, hygiene_verdict,
+                            strict_segregation_flag, proven_facts_count,
+                            quarantined_hypotheses_count, leaked_claims_stripped_count,
+                            sanitized_ast_sha256, created_at
+                        ) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, ?)
+                        ON CONFLICT(dispatch_id) DO UPDATE SET
+                            hygiene_verdict = excluded.hygiene_verdict,
+                            proven_facts_count = excluded.proven_facts_count,
+                            quarantined_hypotheses_count = excluded.quarantined_hypotheses_count,
+                            leaked_claims_stripped_count = excluded.leaked_claims_stripped_count,
+                            created_at = excluded.created_at;
+                        """,
+                        (
+                            dispatch_id,
+                            str(package_digest or ""),
+                            resolved_target_llm,
+                            "VALID",
+                            len(clean_facts),
+                            len(quarantined_hypotheses),
+                            len(leaked_claims_stripped),
+                            sanitized_ast_sha256,
+                            now_ts,
+                        ),
+                    )
+                    conn.commit()
+                finally:
+                    conn.close()
+            result["sqlite_persisted"] = True
+
+        # Optional Arrow IPC v2 context export (`puma_dispatch_context.arrow`)
+        if arrow_path is not None:
+            import pyarrow as pa
+            import pyarrow.ipc as pa_ipc
+
+            a_path = Path(arrow_path)
+            a_path.parent.mkdir(parents=True, exist_ok=True)
+            item_keys: List[str] = []
+            epistemic_statuses: List[str] = []
+            assertion_statuses: List[str] = []
+            payloads: List[str] = []
+            for fk, fv in clean_facts.items():
+                item_keys.append(fk)
+                epistemic_statuses.append("VERIFIED_AXIOM")
+                assertion_statuses.append("CONFIRMED")
+                payloads.append(json.dumps(fv.get("fact"), sort_keys=True, default=str))
+            for q in quarantined_hypotheses:
+                item_keys.append(str(q["key"]))
+                epistemic_statuses.append("HYPOTHESIS_UNPROVEN")
+                assertion_statuses.append(str(q["assertion_status"]))
+                payloads.append(str(q["claim"]))
+
+            schema = pa.schema(
+                [
+                    pa.field("item_key", pa.string(), nullable=False),
+                    pa.field("epistemic_status", pa.string(), nullable=False),
+                    pa.field("assertion_status", pa.string(), nullable=False),
+                    pa.field("payload", pa.string(), nullable=False),
+                ],
+                metadata={
+                    b"schema_version": b"1",
+                    b"dispatch_id": dispatch_id.encode("utf-8"),
+                    b"target_llm": resolved_target_llm.encode("utf-8"),
+                    b"complete": b"1",
+                },
+            )
+            batch = pa.RecordBatch.from_arrays(
+                [
+                    pa.array(item_keys, type=pa.string()),
+                    pa.array(epistemic_statuses, type=pa.string()),
+                    pa.array(assertion_statuses, type=pa.string()),
+                    pa.array(payloads, type=pa.string()),
+                ],
+                schema=schema,
+            )
+            fd, tmp_name = tempfile.mkstemp(prefix=a_path.name + ".", suffix=".tmp", dir=str(a_path.parent))
+            try:
+                with os.fdopen(fd, "wb") as stream:
+                    with pa_ipc.new_file(stream, schema) as writer:
+                        writer.write_batch(batch)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(tmp_name, a_path)
+            finally:
+                if os.path.exists(tmp_name):
+                    os.unlink(tmp_name)
+            result["arrow_path"] = str(a_path)
+
+        return result
 
     @staticmethod
     def _coerce_abilities(raw: Any) -> Set[str]:

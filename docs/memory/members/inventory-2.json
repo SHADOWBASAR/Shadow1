@@ -1,0 +1,42 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "inventory-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 446.0,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/inventory-2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 130,
+      "time": "2026-11-22 00:59:55",
+      "report": "@master-2 @verifier [done] inventory-2 (forked from inventory) aktiv"
+    },
+    {
+      "seq": 166,
+      "time": "2026-11-22 01:13:17",
+      "report": "@master-2 @master-v2 @verifier [done] inventory-2 verbunden mit master-2/master-v2 im Graph"
+    },
+    {
+      "seq": 342,
+      "time": "2026-11-24 10:44:00",
+      "report": "@coordinator [done] Audit #3 (`#337`, 100 % READ-ONLY, `HEAD c8eaacf`, 0 Repo-Änderungen): `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/audit_full_worktree_frameworks_adapters_600fns_20261124.md` (280 Zeilen, Zahl `8/28` Minimal-Crates im Executive-Summary-Text soeben noch angeglichen).\n\n**Verifizierte Kernzahlen:**\n- **`external_frameworks/*` (9 Ordner):** Blueprint nannte nur `movy`; `sui-prover` (**5 Crates, 58.090 Non-Test-LOC, 1.495 `pub fn`s / 2.359 Fns, 4 Move-Packages, 4 Skills**), `knowdit`, `belobog` (`[? ALTLAST]`), `cvl-move-proto` (`[? MASKIERT]`) & 4 Protokoll-Korpora (`cetus-clmm-interface`, `deepbookv3`, `integer-mate`, `sui-lending-protocol`) fehlten.\n- **Brachliegende Native-Funktionen:**\n  - **`movy` (10 Crates, 30.890 LOC, 488 `pub fn`s / 1.115 Fns):** **15/43 CLI-Flags ungenutzt** (alle 8 Scope-Filter `--include-*`/`--exclude-*` + `--onchain-fallback`, `--unpublished-dependencies`, `--attacker`, `--deployer`, `--env`, `--test-mode`, `--trace-movy-init`); `run_movy_trace_tx` & `run_movy_build_deploy` haben **0 Caller** in `main.rs`.\n  - **`sui-prover`:** **24/31 CLI-Flags ungenutzt** (`--functions`, `--explain`, `--split-paths`, `--use_array_theory`, `--no-bv-int-encoding`, `--dump-bytecode`, `--generate-only`, `--skip-fun-no-abort`) + alle 4 Move-Spec-Packages & 4 offiziellen Prover-Skills ungenutzt.\n- **Lokale Rust-Crates (36 Crates + 1 Virtual Workspace = 37 `Cargo.toml`; `crates/` hat exakt 16, nicht 18):** Von `bound_local_crates_count()==28` sind **18** aktiv `[NATIV-KERN]`, **8** `[NATIV-KERN — MINIMAL/LOG-ONLY]`, **2** `[? ADAPTER / STUB PRÜFEN]` (**0 Laufzeit-Caller aus `main.rs`:** `adapters/rust-fuzz` & `crates/graph-model`); außerhalb der 28 weitere **7** unverdrahtet (`6` `agents/*` + `adapters/belobog`).\n- **Python, Piloten & `data/`:** `src/sui_audit_workflow/*` (25 Dateien, **3** ohne Live-Daemon-Imports: `math_models.py`, `protocol_analyzers.py`, `anti_fp_gate.py`); `edge_memory/*` (12 Dateien inkl. untracked Pilot `offline_timeseries_parity.py`); **`research/*` alle 4 Ordner / 30 Dateien (0 Prod-Imports, 3 Ordner untracked -> `[PILOT — INTEGRIEREN]`)**; `skills/shadow-coordinator/SKILL.md` (untracked); `config/*` (8); `data/knowledge*` (68 Dateien inkl. Altlasten `belobog_type_graph_v4.json`, `shadow_kuzu_v4_db`, `phase1..3`).\n\nGehe in `waiting`."
+    }
+  ]
+}

@@ -4,6 +4,7 @@ import base64
 import io
 import json
 import sys
+import time
 import types
 import urllib.error
 from pathlib import Path
@@ -42,10 +43,10 @@ def _onchain_response(object_id, feed_id):
                 "price": {
                     "price": {"magnitude": "325000000", "negative": False},
                     "expo": {"magnitude": "8", "negative": True},
-                    "timestamp": "1793923544",
+                    "timestamp": str(int(time.time()) - 1),
                 },
             },
-            "arrival_time": "1793923545",
+            "arrival_time": str(int(time.time())),
         }
     }
     value = struct_pb2.Value()
@@ -139,7 +140,7 @@ def test_local_grpc_getobject_decodes_price_and_orchestrator_uses_it(tmp_path, m
     obj = reader.get_price_info_object_grpc(object_id)
     evidence = reader.price_telemetry_from_object(obj, object_id, feed_id, 341905794)
     assert evidence["observed_price_usd"] == pytest.approx(3.25)
-    assert evidence["freshness_epoch_ms"] == 1793923544000
+    assert 0 <= int(time.time() * 1000) - evidence["freshness_epoch_ms"] < 120000
     assert evidence["object_version"] == 42
     assert evidence["vaa_verified"] is False
     assert evidence["price_valid"] is True
@@ -162,3 +163,78 @@ def test_local_grpc_getobject_decodes_price_and_orchestrator_uses_it(tmp_path, m
         reader.price_telemetry_from_object(obj, object_id, feed_id, 341905793)
     with pytest.raises(ValueError, match="only local"):
         reader.get_price_info_object_grpc(object_id, endpoint="public.example:9005")
+
+
+def test_stale_parallax_price_is_not_usable_even_when_bcs_and_feed_match():
+    object_id = orch.VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"]
+    feed_id = orch.PYTH_CANONICAL_FEED_IDS["SUI_USD"]
+    # Observed from actual shadow-control :9005 GetObject at checkpoint 341905794.
+    raw = bytes.fromhex(
+        "801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"
+        "b48ead6a00000000b48ead6a0000000020"
+        "23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744"
+        "00e4e6d10400000000bce1000000000000010800000000000000b08ead6a00000000"
+        "00f0e9c7040000000096f4000000000000010800000000000000b08ead6a00000000"
+    )
+    response = {"objectId": object_id, "version": 1064338720, "digest": "CxxEPC8fJkexo5VJKgjKGDJiPB3zTcGgQYnWB41dDVCg",
+                "objType": orch.PYTH_PRICE_PACKAGE_ID + "::price_info::PriceInfoObject", "contents": raw}
+    with pytest.raises(ValueError, match="stale"):
+        reader.price_telemetry_from_object(response, object_id, feed_id, 341905794)
+
+
+def test_checkpoint_relative_149b_bcs_and_zero_mock_protocols_17():
+    from edge_memory.kuzu_cpg_engine import PROTOCOLS_14, PROTOCOLS_17
+    from scripts.ops.install_and_sync_sui_protocols import (
+        CANONICAL_12_PYTH_FEEDS,
+        CANONICAL_17_SUI_PROTOCOLS,
+        compute_revela_v1_v2_skew_diff,
+        verify_all_protocols_and_feeds,
+    )
+
+    # 1. Checkpoint-relative 149B BCS decoding succeeds on frozen :9005 bytes
+    object_id = orch.VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"]
+    feed_id = orch.PYTH_CANONICAL_FEED_IDS["SUI_USD"]
+    raw = bytes.fromhex(
+        "801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"
+        "b48ead6a00000000b48ead6a0000000020"
+        "23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744"
+        "00e4e6d10400000000bce1000000000000010800000000000000b08ead6a00000000"
+        "00f0e9c7040000000096f4000000000000010800000000000000b08ead6a00000000"
+    )
+    response = {
+        "objectId": object_id,
+        "version": 1064338720,
+        "digest": "CxxEPC8fJkexo5VJKgjKGDJiPB3zTcGgQYnWB41dDVCg",
+        "objType": orch.PYTH_PRICE_PACKAGE_ID + "::price_info::PriceInfoObject",
+        "contents": raw,
+    }
+    ev_cp = reader.price_telemetry_at_checkpoint(response, object_id, feed_id, 341905794)
+    assert ev_cp["price_valid"] is True
+    assert ev_cp["staleness_reference"] == "checkpoint_relative"
+    assert ev_cp["observed_price_usd"] > 0
+
+    # 2. Zero-mock Pyth feeds: no fabricated hex IDs; unhydrated feeds fail closed to None
+    unhyd = reader.resolve_pyth_price_info_via_state_dynamic_field([], None)
+    assert unhyd["onchain_status"] == "UNHYDRATED_AT_CHECKPOINT"
+    assert unhyd["object_id"] is None
+    assert CANONICAL_12_PYTH_FEEDS["VSUI_USD"]["feed_id"] is None
+    assert "VSUI_USD" not in orch.PYTH_CANONICAL_FEED_IDS
+
+    # 3. PROTOCOLS_17 real 64-hex digests & distinct Haedal/Volo/Wormhole IDs
+    assert len(PROTOCOLS_14) == 14
+    assert len(PROTOCOLS_17) == 17
+    for _pid, _name, addr, _tier, _cross in PROTOCOLS_17:
+        assert addr.startswith("0x") and len(addr) == 66
+    assert CANONICAL_17_SUI_PROTOCOLS["haedal"]["mainnet_package_id"] != CANONICAL_17_SUI_PROTOCOLS["wormhole_bridge"]["mainnet_package_id"]
+    assert CANONICAL_17_SUI_PROTOCOLS["volo"]["mainnet_package_id"] != CANONICAL_17_SUI_PROTOCOLS["wormhole_bridge"]["upgraded_package_id"]
+    ver = verify_all_protocols_and_feeds()
+    assert ver["ok"] is True and ver["protocols_count"] == 17
+
+    # 4. Revela V1 -> V2 version-skew detector
+    v1_src = "module pool::vault { struct Pool has key { id: UID, reserve: u64 } public entry fun deposit(p: &mut Pool, amt: u64) {} }"
+    v2_src = "module pool::vault { struct Pool has key { id: UID, reserve: u64, fee_bps: u64 } public entry fun deposit(p: &mut Pool, amt: u128) {} public fun migrate(p: &mut Pool) {} }"
+    skew = compute_revela_v1_v2_skew_diff(v1_src, v2_src)
+    assert skew["has_version_skew"] is True
+    assert skew["added_public_fns"] == ["migrate"]
+    assert skew["signature_drift_fns"] == ["deposit"]
+    assert skew["struct_layout_drift"] == ["Pool"]

@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "platforms",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": true,
+  "transcript_kb": 384.8,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/platforms.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 24,
+      "time": "2026-11-21 21:27:14",
+      "report": "@master [done] Vollständige Plattform-, DevOps-, GCP-, Telemetrie-, Domänenwissensquellen- und MCP-Bestandsaufnahme erstellt: C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/08_platforms_devops_telemetry.md\n\nKernpunkte für Master & Korrekturtabelle:\n1. **Azure DevOps (`shadowbug/shadow`):** Boards W1–W6 aktiv (REST, Tasks #1–#6), Pipeline 2 (`shadow-ci-github`, `azure-pipelines.yml`) auf `61ad7f6`/`9d21b54` grün (5 Live-/Korpus-Tests per `-k` ausgeschlossen), `shadow-azure-devops` TOML/Skill/OpenClaw-Workspace vorhanden; **Wiki ist leer (`wiki_inventory: []`)**, `@azure-devops/mcp` hat keine Pipeline-/Service-Connection-Tools, `az devops` CLI unberechtigt (`TF400813`).\n2. **GitHub / Codespaces / GitLab:** `SHADOWBASAR/Shadow1` (`origin`) + CI `ci.yml`/`frameworks-smoke.yml` aktiv; Copilot hält exklusiv **W1** Migration + `.github/agents/` (11 lokale/offline Agenten); Codespaces-Provisioning (`-m basicLinux32gb`) klappt, Windows-SSH braucht `-o AddressFamily=inet` + `BatchMode=yes`; **GitLab** (`deferred_by_user`) nur ungebundene `.gitlab-ci.yml`.\n3. **GCP (`shadow-511912`, `europe-west3`):** GCE `shadow-control` produktiv (V13 Core-Loop akzeptiert, `full_loop_accepted=false`, aber 1 Movy-OOM bei 71,9 GiB & CPU-PSI 42,74%); BigQuery `shadow_asi_arch` (109 Obj., 907k Zeilen, 3 Property Graphs) aktiv, aber `ucb1_bandit_arm_bi_telemetry=0` Zeilen, `verified_at=NULL` bei 15,6k Live-Zeilen & Workstation-ADC-`403`; Spanner `shadow-spanner-free` (`ShadowUnifiedGraph` 1.670/1.999) läuft **2027-01-20** ab; ADK Agent Engine (`shadow-9cd16`) & Context Cache (TTL 23.10.) sind Altstände; Gemini Enterprise (Plus / ex-Agentspace) `gemini_plus_license: \"not verified\"`.\n4. **Telemetrie (`:9090`, `:9101`, `shadow_runtime_snapshot.py`, Ops-Agent):** Beide Custom-Exporter + Snapshot aktiv, Grafana inaktiv; **es fehlen** Prometheus-Metriken für UCB1-Arm-Auswahl/Rewards, Graph-Hit-Rates/Latenzen, Gate-Rejection-Gründe & funktionierende `movy_coverage_hits`/`lcov` (`=0`); `otelopscol` zieht ~105% CPU, `journald`-Receiver fehlt.\n5. **Wissensquellen & Frameworks:** `advanced_domain_catalog.json` hat **94** Patterns (vs. 68 in `sync_all_68_patterns_to_bq.py` und 75 in `sync_unified_multi_graph.py`); 5 `data/knowledge_stores/*` + `full_sui_move_security_corpus.jsonl` (5.004) + `373740.jsonl.gz` (`.gitignore`) speisen Kùzu/Neo4j/Sophia/Cognee; `certora-cvlm` (`RC=127`), `ityfuzz` (`UNKNOWN_VERSION`), `rex` (ungeklärt) & `Sui-Auditor` (kein eigenes "
+    }
+  ]
+}

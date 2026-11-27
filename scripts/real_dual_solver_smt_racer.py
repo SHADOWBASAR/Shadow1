@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -25,10 +26,24 @@ import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-IS_VM = os.path.exists("/mnt/disks/shadow-data")
-BASE_DIR = os.environ.get("SHADOW_BASE_DIR") or ("/mnt/disks/shadow-data" if IS_VM else str(REPO_ROOT / "data"))
+_ENV_DATA = os.environ.get("SHADOW_DATA_ROOT") or os.environ.get("SHADOW_BASE_DIR")
+if _ENV_DATA and os.path.isdir(_ENV_DATA):
+    IS_VM = True
+    BASE_DIR = _ENV_DATA
+elif os.path.exists("/mnt/disks/shadow-data"):
+    IS_VM = True
+    BASE_DIR = "/mnt/disks/shadow-data"
+elif os.path.exists("/srv/shadow/prod"):
+    IS_VM = True
+    BASE_DIR = "/srv/shadow/prod"
+else:
+    IS_VM = False
+    BASE_DIR = str(REPO_ROOT / "data")
 MOVY_RUNS_DIR = os.path.join(BASE_DIR, "movy_runs")
-SHM_DIR = "/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else os.path.join(BASE_DIR, "shm_ipc")
+_DEFAULT_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
+SHM_DIR = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR") or (
+    _DEFAULT_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(BASE_DIR, "shm_ipc")
+)
 
 
 def _resolve_solver_bin(name: str, env_key: str, extra_candidates: tuple[str, ...]) -> str:
@@ -50,15 +65,38 @@ def _resolve_solver_bin(name: str, env_key: str, extra_candidates: tuple[str, ..
     return extra_candidates[0] if extra_candidates else name
 
 
+_BIN_ROOT = os.environ.get("SHADOW_BIN_ROOT", "").strip()
 CVC5_BIN = _resolve_solver_bin(
     "cvc5",
     "SHADOW_CVC5_BIN",
-    ("/mnt/disks/shadow-data/bin/cvc5", "/usr/local/bin/cvc5", "/usr/bin/cvc5"),
+    tuple(
+        p
+        for p in (
+            os.path.join(_BIN_ROOT, "cvc5") if _BIN_ROOT else "",
+            os.path.join(BASE_DIR, "bin", "cvc5"),
+            "/srv/shadow/prod/bin/cvc5",
+            "/mnt/disks/shadow-data/bin/cvc5",
+            "/usr/local/bin/cvc5",
+            "/usr/bin/cvc5",
+        )
+        if p
+    ),
 )
 Z3_BIN = _resolve_solver_bin(
     "z3",
     "SHADOW_Z3_BIN",
-    ("/mnt/disks/shadow-data/bin/z3", "/usr/local/bin/z3", "/usr/bin/z3"),
+    tuple(
+        p
+        for p in (
+            os.path.join(_BIN_ROOT, "z3") if _BIN_ROOT else "",
+            os.path.join(BASE_DIR, "bin", "z3"),
+            "/srv/shadow/prod/bin/z3",
+            "/mnt/disks/shadow-data/bin/z3",
+            "/usr/local/bin/z3",
+            "/usr/bin/z3",
+        )
+        if p
+    ),
 )
 SMT_DIR = os.path.join(MOVY_RUNS_DIR, "smt_queue")
 GROUNDED_SMT_MARKER = "[BYTECODE_GROUNDED_SMT2]"
@@ -80,6 +118,272 @@ TARGET_CHECKPOINT = int(
 )
 MAX_WITNESSES_PER_TARGET = int(os.environ.get("SHADOW_MAX_WITNESSES_PER_TARGET", "2"))
 MAX_SHM_WITNESSES_TOTAL = int(os.environ.get("SHADOW_MAX_SHM_WITNESSES", "24"))
+U64_MAX = (1 << 64) - 1
+U128_MAX = (1 << 128) - 1
+
+
+def _uleb128(n: int) -> bytes:
+    """Encode non-negative integer `n` in Move/BCS ULEB128."""
+    v = max(0, int(n))
+    out = bytearray()
+    while True:
+        byte = v & 0x7F
+        v >>= 7
+        if v:
+            out.append(byte | 0x80)
+        else:
+            out.append(byte)
+            break
+    return bytes(out)
+
+
+class Z3SeedFeedbackTransmuter:
+    """Transmute Z3/cvc5 SAT counterexample models into deterministic Movy boundary seeds."""
+
+    STRATEGIES: tuple[str, ...] = ("Exact", "Plus1", "Minus1", "BitFlip", "Dust")
+
+    def __init__(self, checkpoint: int = TARGET_CHECKPOINT) -> None:
+        self.checkpoint = int(checkpoint) if int(checkpoint) > 0 else TARGET_CHECKPOINT
+
+    @staticmethod
+    def _parse_int_literal(raw) -> int | None:
+        if isinstance(raw, bool):
+            return 1 if raw else 0
+        if isinstance(raw, int):
+            return raw if raw >= 0 else None
+        s = str(raw or "").strip()
+        if not s:
+            return None
+        m_bv = re.match(r"^\(\s*_\s+bv(\d+)\s+\d+\s*\)$", s)
+        if m_bv:
+            return int(m_bv.group(1))
+        low = s.lower()
+        try:
+            if low.startswith("#x") or low.startswith("0x"):
+                return int(low[2:], 16)
+            if low.startswith("#b") or low.startswith("0b"):
+                return int(low[2:], 2)
+            return int(low, 10)
+        except ValueError:
+            return None
+
+    @classmethod
+    def normalize_model_values(cls, model_values) -> list[tuple[str, int]]:
+        items: list[tuple[str, int]] = []
+        if isinstance(model_values, dict):
+            pairs = sorted(model_values.items(), key=lambda kv: str(kv[0]))
+            for k, v in pairs:
+                parsed = cls._parse_int_literal(v)
+                if parsed is not None and parsed >= 0:
+                    items.append((str(k), parsed))
+        elif isinstance(model_values, (list, tuple)):
+            for idx, v in enumerate(model_values):
+                parsed = cls._parse_int_literal(v)
+                if parsed is not None and parsed >= 0:
+                    items.append((f"arg_{idx}", parsed))
+        return items
+
+    @staticmethod
+    def _clamp_u64(val: int) -> int:
+        return min(max(int(val), 0), U64_MAX)
+
+    @staticmethod
+    def _clamp_u128(val: int) -> int:
+        return min(max(int(val), 0), U128_MAX)
+
+    @classmethod
+    def _build_strategy_variants(cls, var_name: str, raw_val: int) -> list[dict]:
+        exact_u64 = cls._clamp_u64(raw_val)
+        exact_u128 = cls._clamp_u128(raw_val)
+        specs = (
+            ("Exact", exact_u64, exact_u128),
+            ("Plus1", cls._clamp_u64(exact_u64 + 1), cls._clamp_u128(exact_u128 + 1)),
+            ("Minus1", cls._clamp_u64(exact_u64 - 1), cls._clamp_u128(exact_u128 - 1)),
+            ("BitFlip", exact_u64 ^ (1 << 63), exact_u128 ^ (1 << 127)),
+            ("Dust", 1, 1),
+        )
+        out: list[dict] = []
+        for strategy, u64_val, u128_val in specs:
+            bcs_entry = struct.pack("<Q", u64_val) + u128_val.to_bytes(16, "little")
+            out.append(
+                {
+                    "variable": var_name,
+                    "strategy": strategy,
+                    "u64_value": u64_val,
+                    "u128_value": str(u128_val),
+                    "bcs_hex": "0x" + bcs_entry.hex(),
+                    "_bcs_bytes": bcs_entry,
+                }
+            )
+        return out
+
+    @staticmethod
+    def _write_sqlite_ptb_seed(
+        db_path: Path,
+        *,
+        seed_sha256: str,
+        protocols_csv: str,
+        checkpoint: int,
+        bcs_bytes: bytes,
+    ) -> bool:
+        if not db_path.is_file():
+            return False
+        conn = None
+        try:
+            conn = sqlite3.connect(str(db_path), timeout=2.0)
+            cur = conn.cursor()
+            has_table = cur.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ipc_cross_protocol_ptb_seeds'"
+            ).fetchone()
+            if not has_table:
+                return False
+            created_at_ms = int(time.time() * 1000)
+            cur.execute(
+                """
+                INSERT OR IGNORE INTO ipc_cross_protocol_ptb_seeds (
+                    seed_sha256, protocols_csv, checkpoint, bcs_tx_v1, executed_on_fork, created_at_ms
+                ) VALUES (?, ?, ?, ?, 0, ?)
+                """,
+                (seed_sha256, protocols_csv, int(checkpoint), sqlite3.Binary(bcs_bytes), created_at_ms),
+            )
+            conn.commit()
+            return True
+        except sqlite3.Error:
+            return False
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except sqlite3.Error:
+                    pass
+
+    def transmute_sat_model_to_movy_seeds(
+        self,
+        model_values,
+        target_name: str,
+        ipc_dir: str | os.PathLike[str],
+        *,
+        predicate: str = "",
+        module_name: str = "",
+        function_name: str = "",
+        sqlite_db_path: str | os.PathLike[str] | None = None,
+        checkpoint: int | None = None,
+    ) -> dict:
+        parsed = self.normalize_model_values(model_values)
+        eff_target = str(target_name or "unknown").strip() or "unknown"
+        eff_checkpoint = int(checkpoint) if checkpoint and int(checkpoint) > 0 else self.checkpoint
+        safe_target = re.sub(r"[^A-Za-z0-9_.-]+", "_", eff_target).strip("_") or "unknown"
+        out_dir = Path(ipc_dir) / "smt_feedback_seeds"
+
+        if not parsed:
+            return {
+                "target_name": eff_target,
+                "seed_sha256": "",
+                "json_path": "",
+                "bcs_path": "",
+                "ipc_sqlite_written": False,
+                "variants": [],
+            }
+
+        variants_internal: list[dict] = []
+        for var_name, raw_val in parsed:
+            variants_internal.extend(self._build_strategy_variants(var_name, raw_val))
+
+        bcs_payload = bytearray(_uleb128(len(variants_internal)))
+        variants_public: list[dict] = []
+        for v in variants_internal:
+            bcs_payload.extend(v["_bcs_bytes"])
+            variants_public.append({k: val for k, val in v.items() if k != "_bcs_bytes"})
+
+        bcs_bytes = bytes(bcs_payload)
+        canonical_sig = json.dumps(
+            {
+                "target": eff_target,
+                "checkpoint": eff_checkpoint,
+                "model": [[k, str(val)] for k, val in parsed],
+                "bcs_sha256": hashlib.sha256(bcs_bytes).hexdigest(),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        seed_sha256 = hashlib.sha256(canonical_sig.encode("utf-8")).hexdigest()
+        stem = f"{safe_target}_{seed_sha256[:16]}"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        bcs_path = out_dir / f"{stem}.bcs"
+        json_path = out_dir / f"{stem}.json"
+
+        tmp_bcs = out_dir / f".{stem}.bcs.tmp.{os.getpid()}"
+        with open(tmp_bcs, "wb") as bf:
+            bf.write(bcs_bytes)
+            bf.flush()
+            os.fsync(bf.fileno())
+        os.replace(tmp_bcs, bcs_path)
+
+        json_payload = {
+            "schema": "shadow.smt_feedback_seed.v1",
+            "target_name": eff_target,
+            "checkpoint": eff_checkpoint,
+            "predicate": predicate,
+            "target_module": module_name,
+            "target_function": function_name,
+            "seed_sha256": seed_sha256,
+            "bcs_path": str(bcs_path),
+            "bcs_hex": "0x" + bcs_bytes.hex(),
+            "strategies": list(self.STRATEGIES),
+            "model_values": {k: str(val) for k, val in parsed},
+            "variants": variants_public,
+        }
+        _atomic_write_json(str(json_path), json_payload)
+
+        db_candidate = Path(sqlite_db_path) if sqlite_db_path is not None else (Path(ipc_dir) / "shadow_ipc_bus.sqlite3")
+        sqlite_written = self._write_sqlite_ptb_seed(
+            db_candidate,
+            seed_sha256=seed_sha256,
+            protocols_csv=eff_target,
+            checkpoint=eff_checkpoint,
+            bcs_bytes=bcs_bytes,
+        )
+
+        return {
+            "target_name": eff_target,
+            "seed_sha256": seed_sha256,
+            "json_path": str(json_path),
+            "bcs_path": str(bcs_path),
+            "ipc_sqlite_written": sqlite_written,
+            "variants": variants_public,
+        }
+
+
+def _extract_model_values_from_race(
+    r_cvc5: dict,
+    r_z3: dict,
+    witness_hex: list[str],
+    witness_int: list[int],
+) -> dict[str, str]:
+    extracted: dict[str, str] = {}
+    for res in (r_z3, r_cvc5):
+        if res.get("status") != "SAT":
+            continue
+        raw_out = str(res.get("raw_output") or "")
+        for var_name, val_tok in re.findall(
+            r"\(\s*([A-Za-z_][A-Za-z0-9_\-\.]*)\s+(#x[0-9a-fA-F]+|#b[01]+|\(\s*_\s+bv\d+\s+\d+\s*\)|\d+)\s*\)",
+            raw_out,
+        ):
+            if var_name not in extracted:
+                extracted[var_name] = val_tok
+        for var_name, val_tok in re.findall(
+            r"\(\s*define-fun\s+([A-Za-z_][A-Za-z0-9_\-\.]*)\s*\(\s*\)\s*(?:\(\s*_\s+BitVec\s+\d+\s*\)|Int)\s+(#x[0-9a-fA-F]+|#b[01]+|\(\s*_\s+bv\d+\s+\d+\s*\)|\d+)\s*\)",
+            raw_out,
+        ):
+            if var_name not in extracted:
+                extracted[var_name] = val_tok
+    if not extracted:
+        for idx, hx in enumerate(witness_hex or []):
+            extracted[f"arg_{idx}"] = hx
+        if not extracted:
+            for idx, iv in enumerate(witness_int or []):
+                extracted[f"arg_{idx}"] = str(iv)
+    return extracted
 KNOWN_TARGETS = (
     "w10_orderbook_hydrated",
     "w9_clmm_hydrated",
@@ -899,8 +1203,14 @@ def run_grounded_race_cycle(
     eff_q_dir = GROUNDED_SMT_QUEUE_DIR if grounded_queue_dir is None else grounded_queue_dir
     eff_metrics_path = METRICS_PATH if metrics_path is None else metrics_path
     eff_shm_witness = SHM_WITNESS_PATH if shm_witness_path is None else shm_witness_path
+    eff_ipc_dir = (
+        shm_dir
+        if shm_dir is not None
+        else (os.path.dirname(os.path.abspath(eff_shm_witness)) if shm_witness_path is not None else SHM_DIR)
+    )
     eff_runs_dir = MOVY_RUNS_DIR if movy_runs_dir is None else movy_runs_dir
     ts_now = time.time() if now_ts is None else now_ts
+    transmuter = Z3SeedFeedbackTransmuter(checkpoint=TARGET_CHECKPOINT)
 
     grounded_files, rejected_cnt = discover_grounded_smt_files(
         grounded_queue_dir=eff_q_dir,
@@ -1039,6 +1349,27 @@ def run_grounded_race_cycle(
             entry["target_function"] = details["function"]
         if details.get("package_digest"):
             entry["package_digest"] = details["package_digest"]
+
+        if r_cvc5["status"] == "SAT" or r_z3["status"] == "SAT":
+            sat_model_values = _extract_model_values_from_race(
+                r_cvc5,
+                r_z3,
+                witness_hex,
+                r_z3.get("witness_int") or r_cvc5.get("witness_int") or [],
+            )
+            if sat_model_values:
+                transmuted = transmuter.transmute_sat_model_to_movy_seeds(
+                    sat_model_values,
+                    target_hint,
+                    eff_ipc_dir,
+                    predicate=pred,
+                    module_name=details.get("module", ""),
+                    function_name=details.get("function", ""),
+                    checkpoint=TARGET_CHECKPOINT,
+                )
+                if transmuted.get("json_path"):
+                    entry["smt_feedback_seed_json"] = transmuted["json_path"]
+                    entry["smt_feedback_seed_bcs"] = transmuted["bcs_path"]
 
         metrics["recent_races"].append(entry)
         if len(metrics["recent_races"]) > 120:

@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "inventory",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": true,
+  "transcript_kb": 203.1,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/inventory.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 15,
+      "time": "2026-11-21 21:08:06",
+      "report": "@master [done] Inventar Rust-Crates, `rust_controller/src/*.rs` & Wissensdokumente (Checkout `C:/Users/User/Desktop/Shadow1`, `HEAD bd411f8`, READ-ONLY) abgeschlossen.\n- **Crates gesamt:** 36 Crates (+ 1 virtuelles Workspace-Manifest `crates_movy_adapted/Cargo.toml` = 37 `Cargo.toml`): **1** laufendes Binary (`rust_controller`, 36.094 Non-Test-LOC), **19** verdrahtet (**13** substantiell im Daemon-Loop + **6** nur minimal/Startup-Log/CLI-Subcommand), **8** reine Linker-Stubs (`pub use x as _;` in `lib.rs:44-68`, 0 Aufrufe), **8** komplett unverdrahtet (`adapters/belobog`, `adapters/rust-fuzz` mit 0-Caller-Dead-Code-Wrappern entgegen `lib.rs:41`, alle 6 `agents/*`). `external_frameworks/movy` ruft **0** der 36 Crates auf. Empfehlung: 14 Behalten, 2 Neu verdrahten, 10 Nach Python zurück, 10 Archivieren.\n- **`rust_controller/src/*.rs` (28 Dateien):** `main.rs` + `lib.rs` + 25 in `main.rs` referenzierte Module + **1 unverdrahtetes Modul** (`monitor.rs`, 0 Aufrufer); >16k Non-Test-LOC kognitive Logik in Rust dupliziert.\n- **Wissensdokumente in `docs/`:** **341** reale Treffer-Dateien (**54 aktuell** / **287 historisch**: 108 Root, 102 Reports, 17 Recovery/History/gcloud, 60 Heavy-Worker-Recon, 54 Chat/Brain-Backup); zusätzlich 20 fehlplatzierte Cargo-Build-Artefakte unter `docs/reports/_f6_standalone/target/` und 80 reine Substring-Fehlalarme (`ast`) dokumentiert ausgesondert.\n- **Bericht:** `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/03_inventory_crates_docs.md`"
+    }
+  ]
+}

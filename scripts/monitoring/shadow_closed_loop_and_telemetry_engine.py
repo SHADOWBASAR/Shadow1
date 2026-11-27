@@ -7,6 +7,7 @@ Zero-Fake Fallbacks: unknown/failed probes emit Prometheus NaN (and JSON null), 
 Read-Only SQLite & isolated Read-Only Kuzu subprocess for telemetry reads.
 """
 
+import hashlib
 import os
 import sys
 import math
@@ -20,12 +21,21 @@ import subprocess
 import threading
 from datetime import datetime, timezone
 from http.server import HTTPServer, BaseHTTPRequestHandler
+from pathlib import Path
 from urllib.parse import urlparse
+
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
 
 SHM_DIR = "/dev/shm/shadow_ipc"
 METRICS_FILE = os.path.join(SHM_DIR, "metrics.prom")
 LIVE_STATE_FILE = os.path.join(SHM_DIR, "live_state.json")
 KUZU_L2_SUMMARY_FILE = os.path.join(SHM_DIR, "kuzu_l2_summary.json")
+KUZU_CPG_LIVE_SNAPSHOT_FILE = os.environ.get(
+    "SHADOW_KUZU_CPG_SNAPSHOT", os.path.join(SHM_DIR, "kuzu_cpg_live_snapshot.json")
+)
+KUZU_CPG_SNAPSHOT_MAX_AGE_SEC = 300
 
 MOVY_RUNS_DIR = "/mnt/disks/shadow-data/movy_runs"
 DATA_DIR = "/mnt/disks/shadow-data/Shadow1/data"
@@ -417,6 +427,46 @@ def probe_kuzu_counts(kuzu_db_path=None, timeout_sec=None, ttl_sec=None):
     return math.nan, math.nan, math.nan, last_err
 
 
+def probe_kuzu_cpg_live_snapshot(snapshot_path=None, db_path=None, max_age_sec=None):
+    """Trust only a fresh, path-bound and schema-verified single-writer snapshot."""
+    path = snapshot_path or KUZU_CPG_LIVE_SNAPSHOT_FILE
+    expected_db = db_path or os.path.join(MEMORY_DIR, "kuzu_cpg.db")
+    age_limit = KUZU_CPG_SNAPSHOT_MAX_AGE_SEC if max_age_sec is None else max_age_sec
+    try:
+        with open(path, "r", encoding="utf-8") as stream:
+            data = json.load(stream)
+        if os.path.normcase(os.path.abspath(data["db_path"])) != os.path.normcase(os.path.abspath(expected_db)):
+            raise ValueError("db_path_mismatch")
+        if data.get("schema_verified") is not True:
+            raise ValueError("schema_unverified")
+        from datetime import datetime, timezone
+        observed = datetime.fromisoformat(data["updated_at_utc"].replace("Z", "+00:00"))
+        age = (datetime.now(timezone.utc) - observed).total_seconds()
+        if not 0 <= age <= age_limit:
+            raise ValueError(f"stale_or_future:{age:.1f}s")
+        values = tuple(data[key] for key in ("kuzu_nodes", "kuzu_edges", "kuzu_tables"))
+        if any(type(value) is not int or value < 0 for value in values):
+            raise ValueError("invalid_counts")
+        return (*values, data, None)
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        return math.nan, math.nan, math.nan, None, f"cpg_snapshot_unavailable:{exc}"
+
+
+def probe_kuzu_cpg_counts(db_path=None, snapshot_path=None, direct_probe=None, max_age_sec=None):
+    """Prefer a direct RO observation, then use the verified writer snapshot on lock/error."""
+    path = db_path or os.path.join(MEMORY_DIR, "kuzu_cpg.db")
+    probe = direct_probe or probe_kuzu_counts
+    nodes, edges, tables, error = probe(path)
+    if error is None:
+        return nodes, edges, tables, "DIRECT_READ_ONLY", None
+    snap_nodes, snap_edges, snap_tables, _, snap_error = probe_kuzu_cpg_live_snapshot(
+        snapshot_path, path, max_age_sec
+    )
+    if snap_error is None:
+        return snap_nodes, snap_edges, snap_tables, "FRESH_SINGLE_WRITER_SNAPSHOT", None
+    return math.nan, math.nan, math.nan, "UNAVAILABLE", f"{error};{snap_error}"
+
+
 def probe_sui_fork_checkpoint(port=9002):
     listening = check_port_open("127.0.0.1", port)
     if listening is not True:
@@ -799,6 +849,12 @@ def collect_telemetry():
     if kuzu_err:
         probe_errors["kuzu"] = kuzu_err
 
+    # L1 and CPG are distinct databases: never substitute CPG counts for L1.
+    cpg_nodes, cpg_edges, cpg_tables, cpg_source, cpg_err = probe_kuzu_cpg_counts()
+    _, _, _, cpg_snapshot, _ = probe_kuzu_cpg_live_snapshot()
+    if cpg_err:
+        probe_errors["kuzu_cpg_snapshot"] = cpg_err
+
     # Lock-free Kuzu L2 JSON summary emitted by L0-L9 engine.
     kuzu_l2_nodes, kuzu_l2_edges, kuzu_l2_schema_valid, kuzu_l2_err = probe_kuzu_l2_summary(KUZU_L2_SUMMARY_FILE)
     if kuzu_l2_err:
@@ -961,6 +1017,12 @@ def collect_telemetry():
         GLOBAL_STATE["kuzu_nodes"] = kuzu_nodes
         GLOBAL_STATE["kuzu_edges"] = kuzu_edges
         GLOBAL_STATE["kuzu_tables"] = kuzu_tables
+        GLOBAL_STATE["kuzu_cpg_nodes"] = cpg_nodes
+        GLOBAL_STATE["kuzu_cpg_edges"] = cpg_edges
+        GLOBAL_STATE["kuzu_cpg_tables"] = cpg_tables
+        GLOBAL_STATE["kuzu_cpg_snapshot_status"] = cpg_source if not cpg_err else cpg_err
+        GLOBAL_STATE["cpg_vector_nodes"] = cpg_snapshot.get("cpg_vector_nodes") if cpg_snapshot else None
+        GLOBAL_STATE["vector_boost_by_target"] = cpg_snapshot.get("vector_boost_by_target", {}) if cpg_snapshot else {}
         GLOBAL_STATE["kuzu_l2_nodes"] = kuzu_l2_nodes
         GLOBAL_STATE["kuzu_l2_edges"] = kuzu_l2_edges
         GLOBAL_STATE["kuzu_l2_schema_valid"] = kuzu_l2_schema_valid
@@ -1075,6 +1137,11 @@ def write_prometheus_metrics():
     lines.append("# HELP kuzu_tables Real table count in Kuzu L1 (kuzu_db) database via CALL show_tables() (distinct from Kuzu L2; NaN if unavailable)")
     lines.append("# TYPE kuzu_tables gauge")
     lines.append(f'kuzu_tables {fv(st.get("kuzu_tables", math.nan))}')
+    for metric in ("kuzu_cpg_nodes", "kuzu_cpg_edges", "kuzu_cpg_tables", "cpg_vector_nodes"):
+        lines.append(f"# HELP {metric} Kuzu CPG single-writer snapshot; NaN if missing, stale or unverified")
+        lines.append(f"# TYPE {metric} gauge")
+        lines.append(f'{metric} {fv(st.get(metric, math.nan) if st.get(metric) is not None else math.nan)}')
+    lines.append(f'# kuzu_cpg_snapshot_status {str(st.get("kuzu_cpg_snapshot_status", "NOT_PROBED")).replace(chr(10), " ").replace(chr(13), " ")}')
     lines.append("# HELP kuzu_l2_nodes Lock-free Kuzu L2 node count from /dev/shm/shadow_ipc/kuzu_l2_summary.json (NaN if unavailable)")
     lines.append("# TYPE kuzu_l2_nodes gauge")
     lines.append(f'kuzu_l2_nodes {fv(st.get("kuzu_l2_nodes", math.nan))}')
@@ -1262,6 +1329,368 @@ def closed_loop_feedback_cycle():
     }
 
 
+_LEONTIEF_SEEN_KEYS_LOCK = threading.Lock()
+_LEONTIEF_SEEN_KEYS: set[str] = set()
+
+
+def _resolve_active_leontief_memory_dir(memory_dir=None):
+    if memory_dir is not None:
+        return Path(memory_dir).resolve()
+    if os.path.isdir(DATA_DIR):
+        return Path(MEMORY_DIR).resolve()
+    local_mem = Path(_REPO_ROOT) / "data" / "memory"
+    if local_mem.parent.is_dir():
+        return local_mem.resolve()
+    return None
+
+
+def _collect_new_live_findings_for_leontief(
+    *,
+    sqlite_asi_arch=None,
+    sqlite_unified=None,
+    movy_runs_dir=None,
+    verified_crashes_json=None,
+    latest_bounties_json=None,
+    live_findings_summary_json=None,
+):
+    """Read-only collection of non-synthetic Knowdit/Skry/MoveScanner/Movy/SMT findings."""
+    findings = []
+    asi_db = SQLITE_ASI_ARCH if sqlite_asi_arch is None else str(sqlite_asi_arch)
+    uni_db = SQLITE_UNIFIED if sqlite_unified is None else str(sqlite_unified)
+    runs_dir = MOVY_RUNS_DIR if movy_runs_dir is None else str(movy_runs_dir)
+    crashes_p = VERIFIED_CRASHES_JSON if verified_crashes_json is None else str(verified_crashes_json)
+    bounties_p = LATEST_BOUNTIES_JSON if latest_bounties_json is None else str(latest_bounties_json)
+    live_sum_p = LIVE_FINDINGS_SUMMARY_JSON if live_findings_summary_json is None else str(live_findings_summary_json)
+
+    # 1. SQLite asi_arch_memory.db::verified_findings_v4 (read-only)
+    if asi_db and os.path.isfile(asi_db):
+        conn = None
+        try:
+            conn = open_sqlite_ro(asi_db)
+            has_tbl = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='verified_findings_v4'"
+            ).fetchone()
+            if has_tbl:
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(verified_findings_v4)").fetchall()}
+                wanted = [c for c in ("finding_id", "protocol", "affected_target", "target_protocol", "target_module", "gate_status", "bounty_estimate_usd", "tvl_risk_usd") if c in cols]
+                if wanted:
+                    for row in conn.execute(f"SELECT {', '.join(wanted)} FROM verified_findings_v4").fetchall():
+                        rec = dict(zip(wanted, row))
+                        gate = str(rec.get("gate_status") or "").upper()
+                        if gate and gate not in ("WITNESS_CONFIRMED", "E2_TECHNICAL", "E3_VERIFIED", "CONFIRMED"):
+                            continue
+                        blob = " ".join(str(rec.get(k) or "") for k in wanted).lower()
+                        if any(m in blob for m in _SYNTHETIC_FINDING_MARKERS):
+                            continue
+                        proto = str(rec.get("protocol") or rec.get("target_protocol") or rec.get("affected_target") or "unknown")
+                        usd = float(rec.get("bounty_estimate_usd") or rec.get("tvl_risk_usd") or 0.0)
+                        fid = str(rec.get("finding_id") or "")
+                        findings.append(
+                            {
+                                "canonical_finding_key": fid or hashlib.sha256(f"v4|{proto}|{blob}".encode("utf-8")).hexdigest(),
+                                "evidence_tier": "E3_VERIFIED" if usd > 100.0 else "E2_TECHNICAL",
+                                "protocol": proto,
+                                "module": str(rec.get("target_module") or rec.get("affected_target") or "core"),
+                                "function": "verified_finding",
+                                "detector": gate or "VERIFIED_FINDING_V4",
+                                "frameworks": ["rust_controller"],
+                                "net_extraction_usd": usd,
+                                "simulated_or_mock": False,
+                                "summary": f"verified_findings_v4 {fid} ({proto})",
+                            }
+                        )
+        except Exception:
+            pass
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    # 2. SQLite shadow_unified_graph.sqlite3::unified_verified_findings (read-only)
+    if uni_db and os.path.isfile(uni_db):
+        conn = None
+        try:
+            conn = open_sqlite_ro(uni_db)
+            has_tbl = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='unified_verified_findings'"
+            ).fetchone()
+            if has_tbl:
+                cols = [r[1] for r in conn.execute("PRAGMA table_info(unified_verified_findings)").fetchall()]
+                if cols:
+                    sel = cols[:8]
+                    for row in conn.execute(f"SELECT {', '.join(sel)} FROM unified_verified_findings").fetchall():
+                        rec = dict(zip(sel, row))
+                        blob = " ".join(str(v or "") for v in rec.values()).lower()
+                        if any(m in blob for m in _SYNTHETIC_FINDING_MARKERS):
+                            continue
+                        fid = str(rec.get("finding_id") or rec.get("id") or "")
+                        proto = str(rec.get("protocol") or rec.get("target") or "unknown")
+                        findings.append(
+                            {
+                                "canonical_finding_key": fid or hashlib.sha256(f"uni|{proto}|{blob}".encode("utf-8")).hexdigest(),
+                                "evidence_tier": "E2_TECHNICAL",
+                                "protocol": proto,
+                                "module": str(rec.get("module") or "unified_graph"),
+                                "function": str(rec.get("function") or "entry"),
+                                "detector": str(rec.get("detector") or "UNIFIED_VERIFIED"),
+                                "frameworks": ["unified_graph"],
+                                "net_extraction_usd": 0.0,
+                                "simulated_or_mock": False,
+                                "summary": f"unified_verified_findings {fid} ({proto})",
+                            }
+                        )
+        except Exception:
+            pass
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+    # 3. Grounded Dual-Solver SMT races (solver_racing_metrics.json)
+    solver_metrics = os.path.join(runs_dir, "solver_racing_metrics.json") if runs_dir else ""
+    if solver_metrics and os.path.isfile(solver_metrics):
+        try:
+            with open(solver_metrics, "r", encoding="utf-8") as sf:
+                sdata = json.load(sf)
+            for race in sdata.get("recent_races") or []:
+                if not isinstance(race, dict) or race.get("grounded") is not True:
+                    continue
+                z3_sat = (race.get("z3") or {}).get("status") == "SAT"
+                c5_sat = (race.get("cvc5") or {}).get("status") == "SAT"
+                if not (z3_sat or c5_sat):
+                    continue
+                proto = str(race.get("target") or "multi_target")
+                pred = str(race.get("predicate") or race.get("obligation") or "grounded_smt")
+                findings.append(
+                    {
+                        "evidence_tier": "E2_TECHNICAL",
+                        "protocol": proto,
+                        "module": "smt2_race",
+                        "function": pred,
+                        "detector": f"SMT_SAT_{str(race.get('winner') or 'DUAL').upper()}",
+                        "frameworks": [fw for fw, flag in (("z3", z3_sat), ("cvc5", c5_sat)) if flag],
+                        "net_extraction_usd": 0.0,
+                        "simulated_or_mock": False,
+                        "summary": f"Grounded SMT SAT ({proto}::{pred})",
+                    }
+                )
+        except Exception:
+            pass
+
+    # 4. Orthogonal static/formal scan summary (Knowdit / Skry / MoveScanner / SuiProver)
+    orth_summary = os.path.join(runs_dir, "orthogonal_scan_summary.json") if runs_dir else ""
+    if orth_summary and os.path.isfile(orth_summary):
+        try:
+            with open(orth_summary, "r", encoding="utf-8") as of:
+                odata = json.load(of)
+            for tname, tinfo in (odata.get("targets") or {}).items():
+                if not isinstance(tinfo, dict):
+                    continue
+                if int(tinfo.get("move_scanner_findings") or 0) > 0:
+                    findings.append(
+                        {
+                            "evidence_tier": "E1_STATIC",
+                            "protocol": tname,
+                            "module": "move_scanner",
+                            "function": "scan",
+                            "detector": "MOVESCANNER_CLI_FINDING",
+                            "frameworks": ["move_scanner"],
+                            "simulated_or_mock": False,
+                            "summary": f"MoveScanner findings={tinfo.get('move_scanner_findings')} on {tname}",
+                        }
+                    )
+                if int(tinfo.get("skry_violations") or 0) > 0:
+                    findings.append(
+                        {
+                            "evidence_tier": "E1_STATIC",
+                            "protocol": tname,
+                            "module": "skry_datalog",
+                            "function": "analyze",
+                            "detector": "SKRY_DATALOG_VIOLATION",
+                            "frameworks": ["skry"],
+                            "simulated_or_mock": False,
+                            "summary": f"Skry violations={tinfo.get('skry_violations')} on {tname}",
+                        }
+                    )
+                if int(tinfo.get("knowdit_findings") or 0) > 0:
+                    findings.append(
+                        {
+                            "evidence_tier": "E1_STATIC",
+                            "protocol": tname,
+                            "module": "knowdit",
+                            "function": "analyze",
+                            "detector": "KNOWDIT_STATIC_FINDING",
+                            "frameworks": ["knowdit"],
+                            "simulated_or_mock": False,
+                            "summary": f"Knowdit findings={tinfo.get('knowdit_findings')} on {tname}",
+                        }
+                    )
+                if tinfo.get("sui_prover_status") == "COUNTEREXAMPLE_FOUND":
+                    findings.append(
+                        {
+                            "evidence_tier": "E2_TECHNICAL",
+                            "protocol": tname,
+                            "module": "sui_prover",
+                            "function": "ensures_check",
+                            "detector": "SUI_PROVER_COUNTEREXAMPLE",
+                            "frameworks": ["sui_prover"],
+                            "simulated_or_mock": False,
+                            "summary": f"sui-prover counterexample on {tname}",
+                        }
+                    )
+        except Exception:
+            pass
+
+    # 5. JSON finding feeds (verified crashes / bounties / live controller summary)
+    for jpath, fw_name, tier in (
+        (crashes_p, "movy", "E2_TECHNICAL"),
+        (bounties_p, "parallax", "E3_VERIFIED"),
+        (live_sum_p, "rust_controller", "E2_TECHNICAL"),
+    ):
+        if not jpath or not os.path.isfile(jpath):
+            continue
+        try:
+            with open(jpath, "r", encoding="utf-8") as jf:
+                jdata = json.load(jf)
+            items = jdata if isinstance(jdata, list) else (jdata.get("findings") or jdata.get("recent_findings") or jdata.get("crashes") or jdata.get("bounties") or [])
+            for item in items:
+                if not isinstance(item, dict) or item.get("simulated_or_mock") is True:
+                    continue
+                blob = json.dumps(item, sort_keys=True, default=str).lower()
+                if any(m in blob for m in _SYNTHETIC_FINDING_MARKERS):
+                    continue
+                proto = str(item.get("protocol") or item.get("target") or item.get("affected_target") or "unknown")
+                findings.append(
+                    {
+                        "canonical_finding_key": item.get("canonical_finding_key") or item.get("finding_id") or item.get("blake3_digest"),
+                        "evidence_tier": str(item.get("evidence_tier") or tier),
+                        "protocol": proto,
+                        "module": str(item.get("module") or fw_name),
+                        "function": str(item.get("function") or "entry"),
+                        "detector": str(item.get("detector") or item.get("oracle") or f"{fw_name.upper()}_FINDING"),
+                        "frameworks": [fw_name],
+                        "net_extraction_usd": float(item.get("net_extraction_usd") or item.get("bounty_estimate_usd") or 0.0),
+                        "simulated_or_mock": False,
+                        "summary": str(item.get("summary") or f"{fw_name} finding on {proto}")[:300],
+                    }
+                )
+        except Exception:
+            pass
+
+    return findings
+
+
+def sync_live_findings_to_leontief_priors(
+    *,
+    memory_dir=None,
+    ipc_dir=None,
+    movy_runs_dir=None,
+    sqlite_asi_arch=None,
+    sqlite_unified=None,
+    verified_crashes_json=None,
+    latest_bounties_json=None,
+    live_findings_summary_json=None,
+):
+    """Consume new verified findings and trigger t->t+1 Leontief prior recomputation atomically.
+
+    Guarded by try/except so the :9090 daemon never crashes on transient errors.
+    """
+    mem_dir = _resolve_active_leontief_memory_dir(memory_dir)
+    if mem_dir is None:
+        return {"status": "SKIPPED_NO_ACTIVE_MEMORY_DIR", "ingested_count": 0, "errors": 0}
+
+    try:
+        from edge_memory.sync_unified_multi_graph import (
+            ingest_verified_finding_and_recompute_priors,
+            is_calibration_finding_record,
+        )
+    except Exception as imp_exc:
+        return {"status": "IMPORT_GUARD_SKIPPED", "ingested_count": 0, "errors": 1, "error": str(imp_exc)}
+
+    eff_ipc = Path(ipc_dir or os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_IPC_ROOT") or SHM_DIR).resolve()
+    candidates = _collect_new_live_findings_for_leontief(
+        sqlite_asi_arch=sqlite_asi_arch,
+        sqlite_unified=sqlite_unified,
+        movy_runs_dir=movy_runs_dir,
+        verified_crashes_json=verified_crashes_json,
+        latest_bounties_json=latest_bounties_json,
+        live_findings_summary_json=live_findings_summary_json,
+    )
+    if not candidates:
+        return {"status": "NO_NEW_FINDINGS", "memory_dir": str(mem_dir), "ipc_dir": str(eff_ipc), "ingested_count": 0, "errors": 0}
+
+    ledger_path = mem_dir / "verified_findings_ledger.jsonl"
+    known_keys: set[str] = set()
+    try:
+        if ledger_path.is_file():
+            for line in ledger_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+                if not line.strip():
+                    continue
+                try:
+                    ck = json.loads(line).get("canonical_finding_key")
+                    if ck:
+                        known_keys.add(str(ck))
+                except Exception:
+                    continue
+    except Exception:
+        pass
+
+    ingested_count = 0
+    errors = 0
+    last_recompute = None
+
+    prev_ipc_root = os.environ.get("SHADOW_IPC_ROOT")
+    prev_ipc_dir = os.environ.get("SHADOW_IPC_DIR")
+    override_ipc = ipc_dir is not None or (prev_ipc_root is None and prev_ipc_dir is None)
+    if override_ipc:
+        os.environ["SHADOW_IPC_ROOT"] = str(eff_ipc)
+        os.environ["SHADOW_IPC_DIR"] = str(eff_ipc)
+    try:
+        for finding in candidates:
+            if finding.get("simulated_or_mock") is True or is_calibration_finding_record(finding):
+                continue
+            key_mat = (
+                f"{finding.get('protocol', '')}|{finding.get('module', '')}|"
+                f"{finding.get('function', '')}|{finding.get('detector', finding.get('rule', ''))}"
+            )
+            canon_key = str(finding.get("canonical_finding_key") or hashlib.sha256(key_mat.encode("utf-8")).hexdigest())
+            with _LEONTIEF_SEEN_KEYS_LOCK:
+                if canon_key in known_keys or canon_key in _LEONTIEF_SEEN_KEYS:
+                    continue
+            try:
+                res = ingest_verified_finding_and_recompute_priors(mem_dir, finding)
+                with _LEONTIEF_SEEN_KEYS_LOCK:
+                    _LEONTIEF_SEEN_KEYS.add(canon_key)
+                known_keys.add(canon_key)
+                ingested_count += 1
+                last_recompute = res.get("leontief_recompute") if isinstance(res, dict) else None
+            except Exception:
+                errors += 1
+    finally:
+        if override_ipc:
+            if prev_ipc_root is None:
+                os.environ.pop("SHADOW_IPC_ROOT", None)
+            else:
+                os.environ["SHADOW_IPC_ROOT"] = prev_ipc_root
+            if prev_ipc_dir is None:
+                os.environ.pop("SHADOW_IPC_DIR", None)
+            else:
+                os.environ["SHADOW_IPC_DIR"] = prev_ipc_dir
+
+    return {
+        "status": "PRIORS_UPDATED" if ingested_count > 0 else ("ERROR_GUARDED" if errors > 0 else "UNCHANGED"),
+        "memory_dir": str(mem_dir),
+        "ipc_dir": str(eff_ipc),
+        "ingested_count": ingested_count,
+        "errors": errors,
+        "last_recompute": last_recompute,
+    }
+
+
 def run_diagnose():
     init_ipc()
     collect_telemetry()
@@ -1302,6 +1731,10 @@ def main():
 
     collect_telemetry()
     write_prometheus_metrics()
+    try:
+        sync_live_findings_to_leontief_priors()
+    except Exception as leontief_init_err:
+        print(f"[!] Guarded Leontief t->t+1 init sync note: {leontief_init_err}", flush=True)
     print(f"[+] Zero-Copy IPC initialized at {SHM_DIR}", flush=True)
     print(f"[+] Prometheus metrics written to {METRICS_FILE}", flush=True)
 
@@ -1317,6 +1750,10 @@ def main():
             loop_count += 1
             collect_telemetry()
             write_prometheus_metrics()
+            try:
+                sync_live_findings_to_leontief_priors()
+            except Exception as leontief_loop_err:
+                print(f"[!] Guarded Leontief t->t+1 loop sync note: {leontief_loop_err}", flush=True)
 
             if loop_count % 6 == 0:
                 with STATE_LOCK:

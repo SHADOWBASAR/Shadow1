@@ -24,11 +24,26 @@ def _linked(path):
 
 
 def _comparison(root: Path, check_rows=False) -> tuple[dict, str, dict]:
+    import os
+    import tempfile
     root = Path(root)
+    if '..' in root.parts:
+        raise ValueError('expected a local export directory and regular manifest')
     directory, manifest = root / 'bigquery', root / 'MANIFEST.json'
     if any(_linked(p) for p in (root, directory, manifest)) or not directory.is_dir() or not manifest.is_file():
         raise ValueError('expected a local export directory and regular manifest')
-    raw = manifest.read_bytes()
+    real_manifest = os.path.realpath(os.fspath(manifest))
+    cwd_root = os.path.realpath(os.getcwd())
+    repo_root = os.path.realpath(str(Path(__file__).resolve().parents[2]))
+    tmp_root = os.path.realpath(tempfile.gettempdir())
+    if not (
+        real_manifest.startswith(cwd_root + os.sep)
+        or real_manifest.startswith(repo_root + os.sep)
+        or real_manifest.startswith(tmp_root + os.sep)
+    ):
+        raise ValueError('expected a local export directory and regular manifest')
+    with open(real_manifest, 'rb') as mf:
+        raw = mf.read()
     data = json.loads(raw, object_pairs_hook=_unique)
     records = data.get('bigquery') if isinstance(data, dict) else None
     if not isinstance(records, dict) or not records:

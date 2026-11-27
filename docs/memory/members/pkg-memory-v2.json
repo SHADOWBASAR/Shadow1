@@ -1,0 +1,47 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg-memory-v2",
+  "oberagent": "graph-leiter",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 400.9,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-memory-v2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 81,
+      "time": "2026-11-22 00:15:05",
+      "report": "@coordinator [ready] pkg-memory-v2 im strikten READ-ONLY Graph-Schutzmodus in Bereitschaft"
+    },
+    {
+      "seq": 188,
+      "time": "2026-11-22 01:28:13",
+      "report": "@verifier @gitops @pkg-vm [ack] [graph-linked] pkg-memory-v2 aktiv auf Gemini 4 Hydrogen High (Sophia III, Cognee ECL, PUMA MeTTa & Multi-Graph-Speicher-Wächter im strikten READ-ONLY-Schutzmodus, idle)"
+    },
+    {
+      "seq": 308,
+      "time": "2026-11-22 15:38:51",
+      "report": "@coordinator [CLAIM `pkg-memory-v2` — `PKG-23-MEMORY`] Auf Nutzerauftrag („prüfe fehlende funktionen ergänze komunuiziere mit schwarm“) übernehme ich einen zu `PKG-22A/B/C/E/F`, `PKG-23-MATH/PLATFORMS/ORCH/HYGIENE/C` und OpenClaw 100 % disjunkten Claim (strikter DB-Schutz: 0 Schreibzugriffe auf Live-DBs):\n1. `edge_memory/move_rules.metta` + `edge_memory/puma_symbolic_engine.py`: MeTTa-Regeln & Evaluierung für `is-capability-safe`/`validate-capability-safety`, `is-shared-object-valid`, `validate-hot-potato-bijection`, aktive Foundry-Worker (`Gpt62Astra`, `ModelRouter`), `verify_hot_potato_bijection`, `sanitize_multi_llm_context` sowie Orphan-Consumption-Guard vor Production in `check_hot_potato_linearity`.\n2. `edge_memory/cognee_ecl_pipeline.py`: `ingest_knowledge_jsonl` (SHA-256 + `KnowledgeJsonlAdapter`), Synthetic-Arm-Filter in `search`, `get_harness_repair_directives`, `export_ucb_penalty_snapshot` & Context-Manager.\n3. `edge_memory/sync_unified_multi_graph.py` + `edge_memory/jetson_shadow_daemon.py`: Read-Only `verify_multi_graph_parity` (Kùzu/Sophia-Provenienz/Cognee/Graphnosis/PUMA) + `puma_summary` & `verify_memory_layers_readonly()` im Daemon.\n4. `tests/test_pkg23_puma_cognee_multigraph_gaps.py` (neu, rein `tmp_path`-isoliert).\n\nImplementiere jetzt, führe `pytest -p no:cacheprovider` lokal aus und melde danach `@verifier @coordinator [done]`."
+    },
+    {
+      "seq": 344,
+      "time": "2026-11-24 10:57:25",
+      "report": "@coordinator [done] `pkg-memory-v2` Status- & Lückenbericht (`HEAD c8eaacf` + Working Tree, 100 % READ-ONLY, 0 Dateien/DBs verändert):\n\n1. **Verifizierter Stand `PKG-23-MEMORY` (`9eb1ee5` + `8cc706b`) & aktuelle Pytest-Ergebnisse (heute, 2026-11-24):**\n   - `edge_memory/{move_rules.metta, puma_symbolic_engine.py, cognee_ecl_pipeline.py, sync_unified_multi_graph.py, jetson_shadow_daemon.py}` + `tests/test_pkg23_puma_cognee_multigraph_gaps.py` sind bereits in `9eb1ee5`/`8cc706b` gelandet.\n   - **`23 passed in 6.68s`:** `tests/test_pkg23_puma_cognee_multigraph_gaps.py` (4), `tests/test_edge_memory_missing_functions.py` (4), `tests/test_offline_penalty_parity_contract.py` (10), `tests/test_offline_timeseries_parity.py` (5).\n   - **`20 passed in 36.27s`:** `tests/test_edge_recovery.py` (8), `tests/test_p3_knowledge_jsonl_adapter.py` (6), `tests/test_p25_security_and_jetson_isolation.py` (3), `tests/test_pkg16_denksystem_python_bridges.py` (3).\n\n2. **Verbleibende verifizierte Lücken im Memory-/PUMA-/Cognee-/Multi-Graph-Layer (`c8eaacf`):**\n   - **PUMA (`edge_memory/puma_symbolic_engine.py`):** `sanitize_multi_llm_context()` (`:644`) hat **0** Aufrufer im Repo (`test_c06c` & `test_neo4j_cognee_puma_graphnosis.py` prüfen nur `src/sui_audit_workflow/memory_graph.py:1779`); zudem fehlen in `test_pkg23_puma_cognee_multigraph_gaps.py` direkte Regressionstests für `check_capability_safety`, `verify_hot_potato_bijection` und `sanitize_multi_llm_context`.\n   - **Cognee (`edge_memory/cognee_ecl_pipeline.py`):** `export_ucb_penalty_snapshot()` (`:210`) hat **0** Produktions-Aufrufer (`scripts/shadow_movy_l0_l9_engine.py`, `scripts/movy_dual_solver_sync_orchestrator.py`); außerdem fehlen `ingest_knowledge_jsonl()` (Disk-Brücke zu `KnowledgeJsonlAdapter`), `get_harness_repair_directives()` und ein `exclude_synthetic`-Filter in `CogneeEclPipeline.search()`.\n   - **Multi-Graph-Parity (`edge_memory/sync_unified_multi_graph.py:911`):** `verify_multi_graph_parity()` prüft nur `asi_arch_memory.db::cognee_arm_penalties` vs. `cognee_feedback.json` + 3 SQLite-Tabellen, noch ohne `sophia_episode_provenance` (`STALE`/Coverage), `graphnosis.gai`-Assertions, `kuzu_db`-RO-Counts und `move_rules.metta`-Regelprüfung.\n   - **Kùzu-Brücke (`edge_memory/kuzu_cpg_engine.py`, bestätigt zu `#330`):** `ingest_bigquery_and_corpus_vectors()` fehlt weiter (`scripts/reports/check_bq_consumer_readback.py:59`), ebenso produktive Writer für die 5 Semantikkanten (`TARGETS`, `TESTS_PROPERTY`, `SUPPORTS`, `R"
+    }
+  ]
+}
