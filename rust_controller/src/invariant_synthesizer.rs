@@ -1925,17 +1925,23 @@ impl DomainKnowledgeIndex {
         candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1_release"));
         candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1"));
         for c in &candidates {
-            if c.join("data").join("knowledge").is_dir()
-                && c.join("data")
-                    .join("cloud_results_backup")
+            let has_k = c.join("data").join("knowledge").is_dir() || c.join("knowledge").is_dir();
+            let has_bq = c
+                .join("data")
+                .join("cloud_results_backup")
+                .join("bigquery")
+                .join("domain_group1_move_findings.json")
+                .is_file()
+                || c.join("cloud_results_backup")
                     .join("bigquery")
-                    .is_dir()
-            {
+                    .join("domain_group1_move_findings.json")
+                    .is_file();
+            if has_k && has_bq {
                 return c.clone();
             }
         }
         for c in candidates {
-            if c.join("data").join("knowledge").is_dir() {
+            if c.join("data").join("knowledge").is_dir() || c.join("knowledge").is_dir() {
                 return c;
             }
         }
@@ -1965,7 +1971,14 @@ impl DomainKnowledgeIndex {
             loaded_knowledge_stores: Vec::new(),
         };
 
-        let knowledge_dir = root.join("data").join("knowledge");
+        let data_base = if root.join("data").join("knowledge").is_dir() {
+            root.join("data")
+        } else if root.join("knowledge").is_dir() {
+            root.to_path_buf()
+        } else {
+            root.join("data")
+        };
+        let knowledge_dir = data_base.join("knowledge");
 
         // 1. Load canonical 94-pattern catalog via `crates/domain::load_domain_catalog_from_path`
         //    and enrich with protocol/module/function/causal metadata from the same JSON.
@@ -2251,7 +2264,7 @@ impl DomainKnowledgeIndex {
         }
 
         // 5. Load Graphnosis `.gai` security property & assertion graph (`data/memory/graphnosis.gai`).
-        let graphnosis_path = root.join("data").join("memory").join("graphnosis.gai");
+        let graphnosis_path = data_base.join("memory").join("graphnosis.gai");
         if graphnosis_path.is_file() {
             if let Ok(txt) = std::fs::read_to_string(&graphnosis_path) {
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
@@ -2346,6 +2359,7 @@ impl DomainKnowledgeIndex {
 
         let bq_backup_dir = {
             let mut bq_candidates = vec![
+                data_base.join("cloud_results_backup").join("bigquery"),
                 root.join("data").join("cloud_results_backup").join("bigquery"),
                 root.join("cloud_results_backup").join("bigquery"),
             ];
@@ -2361,9 +2375,17 @@ impl DomainKnowledgeIndex {
             bq_candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1_release/data/cloud_results_backup/bigquery"));
             bq_candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1/data/cloud_results_backup/bigquery"));
             bq_candidates
-                .into_iter()
-                .find(|d| d.join("domain_group1_move_findings.json").is_file() || d.is_dir())
-                .unwrap_or_else(|| root.join("data").join("cloud_results_backup").join("bigquery"))
+                .iter()
+                .find(|d| d.join("domain_group1_move_findings.json").is_file())
+                .cloned()
+                .or_else(|| {
+                    bq_candidates
+                        .iter()
+                        .find(|d| d.join("property_spec_templates.json").is_file() || d.join("shadow_asi_arch__combinatorics_multi_defect_matrix.json").is_file())
+                        .cloned()
+                })
+                .or_else(|| bq_candidates.into_iter().find(|d| d.is_dir()))
+                .unwrap_or_else(|| data_base.join("cloud_results_backup").join("bigquery"))
         };
 
         // 6. Load Group 1 Move findings (`domain_group1_move_findings.json` — 1,188 records)
@@ -2494,7 +2516,7 @@ impl DomainKnowledgeIndex {
                 }
             }
         }
-        let ks_root = root.join("data").join("knowledge_stores");
+        let ks_root = data_base.join("knowledge_stores");
         for store_name in [
             "dokuwissen",
             "codewissen",
@@ -2716,11 +2738,28 @@ impl DomainKnowledgeIndex {
             if mod_hit {
                 sc += 3.5;
             }
-            if !proto_norm.is_empty()
+            let proto_hit = !proto_norm.is_empty()
                 && (normalize_protocol_key(&pat.entry_protocol) == proto_norm
-                    || pat.protocols.iter().any(|p| normalize_protocol_key(p) == proto_norm))
-            {
+                    || pat.protocols.iter().any(|p| normalize_protocol_key(p) == proto_norm));
+            if proto_hit {
                 sc += 1.5;
+            }
+            if proto_hit && !kuzu_template_ids.is_empty() {
+                let dc = pat.move_defect_class.to_ascii_uppercase();
+                let kuzu_class_aligned = kuzu_template_ids.iter().any(|tid| match *tid {
+                    "CAP-01" => matches!(dc.as_str(), "C1" | "C2" | "C3" | "C4" | "C5"),
+                    "UPG-09" => matches!(dc.as_str(), "D2" | "D5"),
+                    "ARITH-04" => matches!(dc.as_str(), "A1" | "A2" | "A3" | "A4"),
+                    "ORAC-05" => matches!(dc.as_str(), "E1" | "E2" | "E3" | "E4" | "E5"),
+                    "ECON-11" => matches!(dc.as_str(), "A5" | "B1" | "B2" | "B3" | "B4" | "B5" | "F1" | "F2"),
+                    "TYPE-06" => matches!(dc.as_str(), "C4" | "D5"),
+                    "OBJ-07" => matches!(dc.as_str(), "D3" | "D4"),
+                    "HP-02" => matches!(dc.as_str(), "D1" | "F1"),
+                    _ => false,
+                });
+                if kuzu_class_aligned {
+                    sc += 1.2;
+                }
             }
             let title_lc = pat.entry.title.to_ascii_lowercase();
             let cat_lc = pat.entry.category.to_ascii_lowercase();
@@ -2841,9 +2880,9 @@ impl DomainKnowledgeIndex {
                 let dl = d.to_ascii_lowercase();
                 (dl.contains("oracle") && haystack.contains("oracle"))
                     || (dl.contains("arithmetic") && (haystack.contains("math") || haystack.contains("shlw") || haystack.contains("fee") || haystack.contains("mul")))
-                    || (dl.contains("defi") && (haystack.contains("pool") || haystack.contains("borrow") || haystack.contains("swap") || haystack.contains("liquidat")))
-                    || (dl.contains("shared") && (haystack.contains("shared") || haystack.contains("writes_shared") || haystack.contains("pool")))
-                    || (dl.contains("capability") && (haystack.contains("cap") || haystack.contains("takes_cap") || haystack.contains("admin")))
+                    || (dl.contains("defi") && (haystack.contains("pool") || haystack.contains("borrow") || haystack.contains("swap") || haystack.contains("liquidat") || haystack.contains("deposit") || haystack.contains("balance") || haystack.contains("margin") || haystack.contains("mint") || haystack.contains("withdraw")))
+                    || ((dl.contains("shared") || dl.contains("object_model")) && (haystack.contains("shared") || haystack.contains("writes_shared") || haystack.contains("pool") || haystack.contains("balance_manager") || haystack.contains("wraps")))
+                    || ((dl.contains("capability") || dl.contains("access_control")) && (haystack.contains("cap") || haystack.contains("takes_cap") || haystack.contains("admin") || haystack.contains("mint") || haystack.contains("sender") || haystack.contains("auth")))
                     || (dl.contains("upgrade") && (haystack.contains("upgrade") || haystack.contains("version")))
                     || (dl.contains("ptb") && (haystack.contains("flash") || haystack.contains("receipt")))
                     || (dl.contains("bridge") && (haystack.contains("bridge") || haystack.contains("wormhole")))
@@ -2939,6 +2978,18 @@ impl DomainKnowledgeIndex {
         }
 
         // 9. Link matching canonical 796 3-tier missions (`combinatorics_multi_defect_matrix`)
+        let matched_defect_classes: HashSet<String> = self
+            .catalog_patterns
+            .iter()
+            .filter(|p| {
+                summary
+                    .matched_pattern_ids
+                    .iter()
+                    .any(|pid| pid.eq_ignore_ascii_case(&p.entry.pattern_id))
+            })
+            .map(|p| p.move_defect_class.trim().to_ascii_uppercase())
+            .filter(|c| !c.is_empty())
+            .collect();
         for m796 in &self.triplet_missions_796 {
             let pat_ok = !m796.linked_pattern_code.is_empty()
                 && summary
@@ -2950,12 +3001,33 @@ impl DomainKnowledgeIndex {
                     .matched_template_ids
                     .iter()
                     .any(|tid| tid.eq_ignore_ascii_case(&m796.linked_template_id));
+            let class_ok = !matched_defect_classes.is_empty()
+                && [
+                    m796.producer_class.trim().to_ascii_uppercase(),
+                    m796.propagator_class.trim().to_ascii_uppercase(),
+                    m796.monetizer_class.trim().to_ascii_uppercase(),
+                ]
+                .iter()
+                .any(|c| !c.is_empty() && matched_defect_classes.contains(c));
             let proto_ok = !proto_norm.is_empty()
                 && m796.target_protocols.to_ascii_lowercase().contains(&proto_norm);
-            if pat_ok || (proto_ok && tmpl_ok) {
+            if pat_ok || (proto_ok && (tmpl_ok || class_ok)) {
                 summary.matched_796_combo_ids.push(m796.combo_id.clone());
                 if summary.matched_796_combo_ids.len() >= 4 {
                     break;
+                }
+            }
+        }
+        if summary.matched_796_combo_ids.is_empty()
+            && !proto_norm.is_empty()
+            && (!summary.matched_pattern_ids.is_empty() || !summary.matched_template_ids.is_empty())
+        {
+            for m796 in &self.triplet_missions_796 {
+                if m796.target_protocols.to_ascii_lowercase().contains(&proto_norm) {
+                    summary.matched_796_combo_ids.push(m796.combo_id.clone());
+                    if summary.matched_796_combo_ids.len() >= 4 {
+                        break;
+                    }
                 }
             }
         }
@@ -3547,5 +3619,62 @@ mod tests {
             .contains("(assert (bvuge pre_val (bvshl (_ bv1 256) (_ bv184 256))))"));
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn bq_backup_dir_skips_empty_dir_and_loads_direct_data_root() {
+        let tmp = std::env::temp_dir().join(format!(
+            "shadow_domain_root_direct_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("knowledge").join("seed")).unwrap();
+        std::fs::create_dir_all(tmp.join("cloud_results_backup").join("bigquery")).unwrap();
+        std::fs::write(
+            tmp.join("knowledge").join("seed").join("cap.json"),
+            r#"{"id":"KNOW-CAP-1","kind":"invariant","title":"Cap","summary":"Cap","domains":["access_control"]}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            tmp.join("cloud_results_backup").join("bigquery").join("domain_group1_move_findings.json"),
+            r#"[{"finding_id":"F1","pattern_code":"DOM-CAP-1","protocol_name":"DeepBook_v3","module_name":"balance_manager","function_name":"mint_deposit_cap","move_defect_class":"C1","touch_channel":"Berechtigung","severity":"HIGH","formal_invariant":"check","source_archive":"test"}]"#,
+        )
+        .unwrap();
+
+        let idx = DomainKnowledgeIndex::load_from_root(&tmp);
+        assert_eq!(idx.seed_records.len(), 1);
+        assert_eq!(idx.group1_findings.len(), 1);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn deepbook_mint_deposit_cap_with_kuzu_w1_w6_hints_matches_domain_knowledge() {
+        let root = DomainKnowledgeIndex::resolve_workspace_root(Path::new("."));
+        let idx = DomainKnowledgeIndex::load_from_root(&root);
+        let summary = idx.match_for_target(
+            "DeepBook_v3",
+            "balance_manager",
+            "mint_deposit_cap",
+            &[
+                "W1_UNCHECKED_SHARED_OBJECT:BalanceManager".to_string(),
+                "W6_CAPABILITY_LEAK:DepositCap".to_string(),
+            ],
+        );
+        assert!(
+            !summary.matched_pattern_ids.is_empty(),
+            "Expected catalog pattern match with Kuzu W1/W6 hints, got {:?}",
+            summary.matched_pattern_ids
+        );
+        assert!(
+            summary.recommended_bandit_arm.is_some(),
+            "Expected recommended_bandit_arm for DeepBook_v3::balance_manager::mint_deposit_cap"
+        );
+        assert!(
+            !summary.matched_seed_ids.is_empty(),
+            "Expected matched seed invariants for DeepBook_v3::balance_manager::mint_deposit_cap"
+        );
+        assert!(!summary.matched_template_ids.is_empty());
+        assert!(!summary.matched_796_combo_ids.is_empty());
     }
 }

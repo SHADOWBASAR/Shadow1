@@ -263,3 +263,93 @@ def test_prometheus_xss_header_text_plain(tmp_path: Path, monkeypatch: pytest.Mo
         finally:
             server.shutdown()
             server.server_close()
+
+
+def test_resolve_data_dir_handles_parent_and_direct_data_root(tmp_path: Path) -> None:
+    """_resolve_data_dir must resolve both repo-root/prod and direct .../data layouts."""
+    prod_root = tmp_path / "prod"
+    (prod_root / "data" / "knowledge").mkdir(parents=True)
+    assert hydrate._resolve_data_dir(prod_root) == prod_root / "data"
+
+    direct_data = tmp_path / "custom_data"
+    (direct_data / "knowledge").mkdir(parents=True)
+    assert hydrate._resolve_data_dir(direct_data) == direct_data
+
+
+def test_foundry_iq_pull_fails_soft_offline(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Foundry IQ helper must return [] without raising when credentials/endpoint are absent."""
+    monkeypatch.delenv("AZURE_SEARCH_ENDPOINT", raising=False)
+    monkeypatch.delenv("AZURE_FOUNDRY_SEARCH_ENDPOINT", raising=False)
+    monkeypatch.delenv("AZURE_SEARCH_API_KEY", raising=False)
+    assert hydrate.try_foundry_iq_pull("DeepBook_v3") == []
+
+
+def test_hydrate_materializes_catalogs_and_publishes_kuzu_w_shm_index(tmp_path: Path) -> None:
+    """Offline fallback materializes G1/G2/G3/796/485 catalogs and publishes coherent Kuzu W1..W10 SHM index."""
+    data_dir = tmp_path / "data"
+    k_dir = data_dir / "knowledge"
+    bq_dir = data_dir / "cloud_results_backup" / "bigquery"
+    kuzu_path = data_dir / "memory" / "kuzu_db"
+    ipc_dir = tmp_path / "shm_ipc"
+
+    # Seed an initially WITHDRAWN_FAIL_CLOSED status file to confirm coherent recovery
+    ipc_dir.mkdir(parents=True)
+    (ipc_dir / "movy_l0_l9_status.json").write_text(
+        json.dumps({"index_status": "WITHDRAWN_FAIL_CLOSED", "kuzu_index_complete": False}),
+        encoding="utf-8",
+    )
+
+    counts = hydrate.materialize_domain_catalogs(
+        bq_backup_dir=bq_dir,
+        knowledge_dir=k_dir,
+        pull_bq=False,
+        dry_run=False,
+    )
+    assert counts["domain_group1_move_findings.json"] >= 1100
+    assert counts["property_spec_templates.json"] == 20
+    assert counts["domain_group3_calibration_pairs.json"] == 16
+    assert counts["shadow_asi_arch__combinatorics_multi_defect_matrix.json"] == 796
+    assert counts["combinatorics_485_multi_defect_catalog.json"] >= 485
+    assert (bq_dir / "domain_group1_move_findings.json").is_file()
+    assert (bq_dir / "shadow_asi_arch__combinatorics_multi_defect_matrix.json").is_file()
+
+    triples = hydrate.load_local_defect_triples(k_dir, bq_dir)
+    assert len(triples) >= 796
+
+    targets = hydrate.extract_move_targets_for_kuzu(REPO_ROOT, k_dir, bq_dir)
+    assert any(
+        t["module_name"] == "balance_manager" and t["function_name"] == "mint_deposit_cap"
+        for t in targets
+    ), "Expected DeepBook balance_manager::mint_deposit_cap extracted from Move sources"
+
+    hydrated = hydrate.upsert_kuzu_w_structural_targets(
+        targets, dry_run=False, kuzu_db_path=kuzu_path
+    )
+    assert hydrated >= 12
+
+    # Idempotent second upsert must succeed without resetting DB
+    hydrated_2 = hydrate.upsert_kuzu_w_structural_targets(
+        targets, dry_run=False, kuzu_db_path=kuzu_path
+    )
+    assert hydrated_2 == hydrated
+
+    idx_payload = hydrate.build_kuzu_w1_w10_index_from_db(kuzu_path)
+    assert idx_payload is not None
+    assert idx_payload["stats"]["index_complete"] is True
+    assert idx_payload["stats"]["query_pages_truncated"] == []
+    assert idx_payload["stats"]["populate_errors_count"] == 0
+    assert len(idx_payload["targets"]) >= 12
+    assert "balance_manager::mint_deposit_cap" in idx_payload["by_target"]
+    assert idx_payload["by_target"]["balance_manager::mint_deposit_cap"]["hints"]
+
+    idx_path = hydrate.publish_kuzu_w1_w10_shm_index(
+        idx_payload, ipc_dir=ipc_dir, kuzu_db_path=kuzu_path
+    )
+    assert idx_path.is_file()
+    summary = json.loads((ipc_dir / "kuzu_l2_summary.json").read_text(encoding="utf-8"))
+    status = json.loads((ipc_dir / "movy_l0_l9_status.json").read_text(encoding="utf-8"))
+    assert summary["corpus_sha256"] == idx_payload["corpus_sha256"]
+    assert summary["kuzu_index_complete"] is True
+    assert status["index_status"] == "COMPLETE"
+    assert status["kuzu_index_complete"] is True
+

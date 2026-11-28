@@ -722,7 +722,7 @@ impl StorageRouter {
             .ok()
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
-            .unwrap_or_else(|| "shadow_graph".to_string());
+            .unwrap_or_else(|| "shadow_l3_graph".to_string());
         let user = std::env::var("SHADOW_ARCADEDB_USER")
             .ok()
             .map(|v| v.trim().to_string())

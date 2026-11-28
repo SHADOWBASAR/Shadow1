@@ -174,16 +174,20 @@ def _check_domain_pack_loaded(data_root: Path | None = None) -> bool:
     else:
         candidates = [REPO_ROOT, Path("/" + "/".join(("opt", "shadow", "current")))]
     for root in candidates:
-        try:
-            pack_path = _resolve_contained_path(root, Path("data") / "knowledge" / "domain_live_pack.json")
-        except ValueError:
-            continue
-        if pack_path.is_file():
+        for rel in (
+            Path("data") / "knowledge" / "domain_live_pack.json",
+            Path("knowledge") / "domain_live_pack.json",
+        ):
             try:
-                data = json.loads(pack_path.read_text(encoding="utf-8"))
-                return bool(isinstance(data, dict) and data.get("domain_pack_loaded", False))
-            except (OSError, json.JSONDecodeError):
-                return False
+                pack_path = _resolve_contained_path(root, rel)
+            except ValueError:
+                continue
+            if pack_path.is_file():
+                try:
+                    data = json.loads(pack_path.read_text(encoding="utf-8"))
+                    return bool(isinstance(data, dict) and data.get("domain_pack_loaded", False))
+                except (OSError, json.JSONDecodeError):
+                    return False
     return False
 
 
@@ -244,8 +248,13 @@ def _read_framework_performance(memory_dir: Path) -> dict[str, Any]:
     if runs_dir_env:
         runs_dir = Path(runs_dir_env)
     else:
-        cand = memory_dir.parent / "movy_runs"
-        runs_dir = cand if cand.is_dir() else (REPO_ROOT / "data" / "movy_runs")
+        runs_candidates = [
+            memory_dir.parent / "movy_runs",
+            Path("/" + "/".join(("mnt", "disks", "shadow-data", "movy_runs"))),
+            Path("/" + "/".join(("srv", "shadow", "prod", "movy_runs"))),
+            REPO_ROOT / "data" / "movy_runs",
+        ]
+        runs_dir = next((c for c in runs_candidates if c.is_dir()), REPO_ROOT / "data" / "movy_runs")
 
     summary: dict[str, Any] = {
         "targets_scanned": 0,
