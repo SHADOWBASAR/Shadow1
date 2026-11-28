@@ -1071,6 +1071,15 @@ def publish_kuzu_w1_w10_shm_index(
     now_ts = float(index_payload.get("generated_at") or time.time())
     w_counts = dict(index_payload.get("w1_w10_counts") or {})
     total_edges = int(stats.get("total_l2_edges") or 0)
+    targets_indexed = int(stats.get("targets_indexed") or 0)
+    if targets_indexed == 0 and summary_path.is_file():
+        try:
+            existing = json.loads(summary_path.read_text(encoding="utf-8"))
+            existing_nodes = int(existing.get("nodes") or existing.get("total_nodes") or 0)
+            if existing_nodes > 0:
+                return index_path
+        except (OSError, json.JSONDecodeError, ValueError):
+            pass
 
     summary_payload = {
         "kuzu_db_path": str(kuzu_db_path or KUZU_DB_PATH),
