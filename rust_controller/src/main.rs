@@ -4123,11 +4123,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     && non_vac;
                                 let mut completed = false;
                                 if disjoint_ok {
+                                    let proto_key = if !job.target_protocol.trim().is_empty() {
+                                        job.target_protocol.as_str()
+                                    } else {
+                                        job.target_module.as_str()
+                                    };
                                     let job_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
-                                        &job.target_module,
+                                        proto_key,
                                         std::path::Path::new(&package),
                                     );
-                                    let (ctrl_raw, _) = collect_concrete_candidate_ptb_for_target(&job_ctx);
+                                    let (mut ctrl_raw, _) = collect_concrete_candidate_ptb_for_target(&job_ctx);
+                                    if ctrl_raw.is_none() && proto_key != job.target_module.as_str() {
+                                        let mod_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
+                                            &job.target_module,
+                                            std::path::Path::new(&package),
+                                        );
+                                        ctrl_raw = collect_concrete_candidate_ptb_for_target(&mod_ctx).0;
+                                    }
                                     let ctrl_bcs: Option<Vec<u8>> = ctrl_raw.as_deref().and_then(|raw| {
                                         if ParallaxForkRunner::is_structural_transaction_data_v1(raw) {
                                             Some(raw.to_vec())

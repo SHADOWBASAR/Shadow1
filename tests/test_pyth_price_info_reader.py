@@ -238,3 +238,41 @@ def test_checkpoint_relative_149b_bcs_and_zero_mock_protocols_17():
     assert skew["added_public_fns"] == ["migrate"]
     assert skew["signature_drift_fns"] == ["deposit"]
     assert skew["struct_layout_drift"] == ["Pool"]
+
+
+def test_orchestrator_uses_checkpoint_relative_149b_bcs_when_hermes_401(tmp_path, monkeypatch):
+    """When Hermes returns 401, orchestrator decodes verified 149B BCS on-chain CP 341905794 and exporter marks usable."""
+    from scripts.monitoring import shadow_prometheus_exporter as exporter
+
+    _clean_environment(monkeypatch)
+    object_id = orch.VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"]
+    feed_id = orch.PYTH_CANONICAL_FEED_IDS["SUI_USD"]
+    raw = bytes.fromhex(
+        "801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"
+        "b48ead6a00000000b48ead6a0000000020"
+        "23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744"
+        "00e4e6d10400000000bce1000000000000010800000000000000b08ead6a00000000"
+        "00f0e9c7040000000096f4000000000000010800000000000000b08ead6a00000000"
+    )
+    response = {
+        "objectId": object_id,
+        "version": 1064338720,
+        "digest": "CxxEPC8fJkexo5VJKgjKGDJiPB3zTcGgQYnWB41dDVCg",
+        "objType": orch.PYTH_PRICE_PACKAGE_ID + "::price_info::PriceInfoObject",
+        "contents": raw,
+    }
+
+    def rejected(request, timeout):
+        raise urllib.error.HTTPError(request.full_url, 401, "unauthorized", {}, None)
+
+    monkeypatch.setattr("urllib.request.urlopen", rejected)
+    monkeypatch.setattr(reader, "get_price_info_object_grpc", lambda _oid: response)
+
+    vaa, telemetry = orch.resolve_real_pyth_vaa_with_telemetry(ipc_dir=str(tmp_path), checkpoint=341905794)
+    assert vaa is None
+    assert telemetry["status"] == "ONCHAIN_PYTH_PRICE_INFO"
+    assert telemetry["price_valid"] is True
+    assert telemetry["observed_price_usd"] == pytest.approx(0.80864996)
+    assert telemetry["staleness_reference"] == "checkpoint_relative"
+    assert exporter._is_pyth_telemetry_usable(telemetry) is True
+

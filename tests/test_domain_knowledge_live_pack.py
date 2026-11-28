@@ -353,3 +353,49 @@ def test_hydrate_materializes_catalogs_and_publishes_kuzu_w_shm_index(tmp_path: 
     assert status["index_status"] == "COMPLETE"
     assert status["kuzu_index_complete"] is True
 
+
+def test_build_kuzu_index_supports_lowercase_l2_function_schema(tmp_path: Path) -> None:
+    """build_kuzu_w1_w10_index_from_db must support live kuzu_l2_db Function + lowercase rels schema."""
+    import kuzu
+
+    l2_db_path = tmp_path / "kuzu_l2_db"
+    db = kuzu.Database(str(l2_db_path))
+    conn = kuzu.Connection(db)
+    try:
+        conn.execute(
+            "CREATE NODE TABLE Function (id STRING, package_id STRING, module_name STRING, function_name STRING, PRIMARY KEY (id))"
+        )
+        conn.execute("CREATE NODE TABLE SharedObject (id STRING, PRIMARY KEY (id))")
+        conn.execute("CREATE REL TABLE writes_shared (FROM Function TO SharedObject)")
+        conn.execute(
+            "CREATE (:Function {id: 'cetus::pool::repay_flash_swap', package_id: 'cetus', module_name: 'pool', function_name: 'repay_flash_swap'})"
+        )
+        conn.execute("CREATE (:SharedObject {id: 'SO::Pool'})")
+        conn.execute(
+            "MATCH (f:Function {id: 'cetus::pool::repay_flash_swap'}), (s:SharedObject {id: 'SO::Pool'}) "
+            "CREATE (f)-[:writes_shared]->(s)"
+        )
+    finally:
+        conn.close()
+        db.close()
+
+    idx = hydrate.build_kuzu_w1_w10_index_from_db(l2_db_path)
+    assert idx is not None
+    assert idx["stats"]["index_complete"] is True
+    assert idx["stats"]["targets_indexed"] == 1
+    assert "pool::repay_flash_swap" in idx["by_target"]
+    assert any("W1_UNCHECKED_SHARED_OBJECT" in h for h in idx["by_target"]["pool::repay_flash_swap"]["hints"])
+
+
+def test_resolve_vm_shadow_dir_prefers_freshest_live_memory_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """_resolve_vm_shadow_dir must prefer the checkout with active asi_arch_memory.db over stale release mirror."""
+    monkeypatch.delenv("SHADOW_REPO_DIR", raising=False)
+    rel_dir = tmp_path / "Shadow1_release"
+    live_dir = tmp_path / "Shadow1"
+    (rel_dir / "data" / "memory").mkdir(parents=True)
+    (live_dir / "data" / "memory").mkdir(parents=True)
+    (live_dir / "data" / "memory" / "asi_arch_memory.db").write_bytes(b"sqlite")
+
+    assert exporter._resolve_vm_shadow_dir(str(tmp_path)) == str(live_dir)
+
+

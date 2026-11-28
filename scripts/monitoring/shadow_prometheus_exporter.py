@@ -44,14 +44,33 @@ elif os.path.isdir("/mnt/disks/shadow-data"):
     BASE_DIR = "/mnt/disks/shadow-data"
 else:
     BASE_DIR = str(REPO_ROOT)
-if os.path.isdir(os.path.join(BASE_DIR, "Shadow1_release")):
-    VM_SHADOW_DIR = os.path.join(BASE_DIR, "Shadow1_release")
-elif os.path.isdir(os.path.join(BASE_DIR, "Shadow1")):
-    VM_SHADOW_DIR = os.path.join(BASE_DIR, "Shadow1")
-elif os.path.isdir("/opt/shadow/current"):
-    VM_SHADOW_DIR = "/opt/shadow/current"
-else:
-    VM_SHADOW_DIR = str(REPO_ROOT)
+def _resolve_vm_shadow_dir(base_dir: str) -> str:
+    """Resolve active checkout root without split-brain between Shadow1 and Shadow1_release."""
+    env_repo = os.environ.get("SHADOW_REPO_DIR", "").strip()
+    if env_repo and os.path.isdir(env_repo):
+        return env_repo
+    candidates = [
+        os.path.join(base_dir, "Shadow1"),
+        os.path.join(base_dir, "Shadow1_release"),
+        "/opt/shadow/current",
+        str(REPO_ROOT),
+    ]
+    existing = [c for c in candidates if os.path.isdir(c)]
+    with_live_db = []
+    for c in existing:
+        db_p = os.path.join(c, "data", "memory", "asi_arch_memory.db")
+        if os.path.isfile(db_p):
+            try:
+                with_live_db.append((os.path.getmtime(db_p), c))
+            except OSError:
+                with_live_db.append((0.0, c))
+    if with_live_db:
+        with_live_db.sort(key=lambda item: item[0], reverse=True)
+        return with_live_db[0][1]
+    return existing[0] if existing else str(REPO_ROOT)
+
+
+VM_SHADOW_DIR = _resolve_vm_shadow_dir(BASE_DIR)
 
 RUNS_DIR = os.environ.get("SHADOW_MOVY_RUNS_DIR") or (os.path.join(BASE_DIR, "movy_runs") if IS_VM else str(REPO_ROOT / "data" / "movy_runs"))
 MOVY_DIR = RUNS_DIR
@@ -845,12 +864,18 @@ def _is_pyth_telemetry_usable(pyth_obj) -> bool:
             and freshness_ms > 0
             and (has_signed_vaa or has_obs_price)
         )
-    if status == "ONCHAIN_CHECKPOINT_341905794":
+    if status in ("ONCHAIN_CHECKPOINT_341905794", "ONCHAIN_PYTH_PRICE_INFO"):
+        obs_raw = pyth_obj.get("observed_price_usd", pyth_obj.get("price_usd"))
+        try:
+            has_obs_price = obs_raw is not None and math.isfinite(float(obs_raw)) and float(obs_raw) > 0.0
+        except (TypeError, ValueError):
+            has_obs_price = False
         return (
             checkpoint >= 341_905_794
             and bool(feed_ids)
             and freshness_ms > 0
             and (not hermes_ready_only)
+            and (status == "ONCHAIN_CHECKPOINT_341905794" or has_obs_price)
         )
     return False
 

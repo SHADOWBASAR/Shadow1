@@ -576,13 +576,26 @@ def resolve_real_pyth_vaa_with_telemetry(
     # objects even when Hermes (or an older cache/probe) returned 401.
     def _onchain_price() -> tuple[str | None, dict[str, Any]]:
         try:
-            from scripts.pyth_price_info_reader import get_price_info_object_grpc, price_telemetry_from_object
+            from scripts.pyth_price_info_reader import (
+                get_price_info_object_grpc,
+                price_telemetry_at_checkpoint,
+                price_telemetry_from_object,
+            )
 
             symbol = "SUI_USD"
             object_id = VERIFIED_PYTH_PRICE_INFO_OBJECTS[symbol]
-            evidence = price_telemetry_from_object(
-                get_price_info_object_grpc(object_id), object_id, feed_ids[symbol], eff_checkpoint
-            )
+            raw_obj = get_price_info_object_grpc(object_id)
+            try:
+                evidence = price_telemetry_from_object(
+                    raw_obj, object_id, feed_ids[symbol], eff_checkpoint
+                )
+            except ValueError:
+                if isinstance(raw_obj.get("contents"), bytes):
+                    evidence = price_telemetry_at_checkpoint(
+                        raw_obj, object_id, feed_ids[symbol], eff_checkpoint
+                    )
+                else:
+                    raise
             evidence.update({
                 "price_info_objects": dict(VERIFIED_PYTH_PRICE_INFO_OBJECTS),
                 "http_status": http_status,

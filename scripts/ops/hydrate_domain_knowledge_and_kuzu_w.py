@@ -949,7 +949,7 @@ def build_kuzu_w1_w10_index_from_db(
     kuzu_db_path: pathlib.Path | None = None,
     checkpoint_seq: int = PINNED_CHECKPOINT,
 ) -> dict[str, Any] | None:
-    """Read `kuzu_db` read-only and project `W1..W10` edges into a schema-valid SHM index."""
+    """Read `kuzu_db` or `kuzu_l2_db` read-only and project `W1..W10` edges into a schema-valid SHM index."""
     eff_db = kuzu_db_path if kuzu_db_path is not None else KUZU_DB_PATH
     if not eff_db.exists():
         return None
@@ -961,11 +961,37 @@ def build_kuzu_w1_w10_index_from_db(
     db = kuzu.Database(str(eff_db), read_only=True)
     conn = kuzu.Connection(db)
     try:
-        res = conn.execute(
-            "MATCH (f:FunctionNode)-[r]->(t) "
-            "RETURN DISTINCT f.id, coalesce(f.package_id, ''), coalesce(f.module_name, ''), "
-            "coalesce(f.function_name, ''), label(r);"
-        )
+        node_tables: set[str] = set()
+        rel_tables: set[str] = set()
+        try:
+            tbl_res = conn.execute("CALL show_tables() RETURN *;")
+            while tbl_res.has_next():
+                row = tbl_res.get_next()
+                if len(row) >= 3:
+                    tname = str(row[1] or "").strip()
+                    ttype = str(row[2] or "").strip().upper()
+                    if ttype == "NODE":
+                        node_tables.add(tname)
+                    elif ttype == "REL":
+                        rel_tables.add(tname)
+            tbl_res.close()
+        except Exception:
+            node_tables = {"FunctionNode"}
+            rel_tables = set(_REL_TO_W_HINT.keys())
+
+        schema_specs: list[tuple[str, list[str]]] = []
+        if "Function" in node_tables:
+            l2_rels = [r for r in sorted(rel_tables) if r.upper() in _REL_TO_W_HINT and r.islower()]
+            if l2_rels:
+                schema_specs.append(("Function", l2_rels))
+        if "FunctionNode" in node_tables:
+            canon_rels = [r for r in sorted(rel_tables) if r.upper() in _REL_TO_W_HINT and r.isupper()]
+            if canon_rels:
+                schema_specs.append(("FunctionNode", canon_rels))
+
+        if not schema_specs:
+            return None
+
         by_target: dict[str, dict[str, Any]] = {}
         by_module: dict[str, dict[str, Any]] = {}
         entries_map: dict[tuple[str, str], dict[str, Any]] = {}
@@ -973,52 +999,100 @@ def build_kuzu_w1_w10_index_from_db(
         w_counts: dict[str, int] = {}
         edge_count = 0
 
-        while res.has_next():
-            fid, pkg, mod, fn, rel = (str(x or "").strip() for x in res.get_next())
-            if not fn or not rel:
-                continue
-            edge_count += 1
-            w_prefix = _REL_TO_W_HINT.get(rel, "")
-            hint = f"{w_prefix}:{pkg or mod}" if w_prefix else f"kuzu_rel:{rel}"
-            if w_prefix:
-                w_counts[w_prefix] = w_counts.get(w_prefix, 0) + 1
+        for fn_label, active_rels in schema_specs:
+            fn_cols: set[str] = set()
+            try:
+                ti = conn.execute(f"CALL table_info('{fn_label}') RETURN *;")
+                while ti.has_next():
+                    trow = ti.get_next()
+                    if len(trow) >= 2:
+                        fn_cols.add(str(trow[1] or "").strip())
+                ti.close()
+            except Exception:
+                fn_cols = {"id", "package_id", "module_name", "function_name"}
 
-            key = (mod.lower(), fn.lower())
-            if key not in entries_map:
-                entries_map[key] = {
-                    "module": mod,
-                    "function": fn,
-                    "target": fid,
-                    "hints": [],
-                    "relations": [],
-                }
-            for tkey in (fn.lower(), f"{mod.lower()}::{fn.lower()}"):
-                bucket = by_target.setdefault(tkey, {"hints": [], "relations": []})
-                if hint not in bucket["hints"]:
-                    bucket["hints"].append(hint)
-                if rel.lower() not in bucket["relations"]:
-                    bucket["relations"].append(rel.lower())
+            pkg_expr = "coalesce(f.package_id, '')" if "package_id" in fn_cols else "''"
+            mod_expr = (
+                "coalesce(f.module_name, '')"
+                if "module_name" in fn_cols
+                else ("coalesce(f.module, '')" if "module" in fn_cols else "''")
+            )
+            fn_expr = (
+                "coalesce(f.function_name, '')"
+                if "function_name" in fn_cols
+                else ("coalesce(f.name, '')" if "name" in fn_cols else "coalesce(f.id, '')")
+            )
 
-            if mod:
-                mb = by_module.setdefault(mod.lower(), {"hints": [], "relations": []})
-                if hint not in mb["hints"]:
-                    mb["hints"].append(hint)
-                if rel.lower() not in mb["relations"]:
-                    mb["relations"].append(rel.lower())
+            for rel_name in active_rels:
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", rel_name):
+                    continue
+                try:
+                    res = conn.execute(
+                        f"MATCH (f:{fn_label})-[r:{rel_name}]->(t) "
+                        f"RETURN DISTINCT f.id, {pkg_expr}, {mod_expr}, {fn_expr};"
+                    )
+                except Exception:
+                    continue
+                try:
+                    while res.has_next():
+                        fid, pkg, mod, fn = (str(x or "").strip() for x in res.get_next())
+                        if (not mod or not fn) and "::" in fid:
+                            parts = [p for p in fid.split("::") if p]
+                            if len(parts) >= 3:
+                                pkg = pkg or parts[0]
+                                mod = mod or parts[-2]
+                                fn = fn or parts[-1]
+                            elif len(parts) == 2:
+                                mod = mod or parts[0]
+                                fn = fn or parts[1]
+                        if not fn:
+                            continue
+                        edge_count += 1
+                        rel_upper = rel_name.upper()
+                        w_prefix = _REL_TO_W_HINT.get(rel_upper, "")
+                        hint = f"{w_prefix}:{pkg or mod}" if w_prefix else f"kuzu_rel:{rel_upper}"
+                        if w_prefix:
+                            w_counts[w_prefix] = w_counts.get(w_prefix, 0) + 1
 
-            ent = entries_map[key]
-            if hint not in ent["hints"]:
-                ent["hints"].append(hint)
-            if rel.lower() not in ent["relations"]:
-                ent["relations"].append(rel.lower())
+                        key = (mod.lower(), fn.lower())
+                        if key not in entries_map:
+                            entries_map[key] = {
+                                "module": mod,
+                                "function": fn,
+                                "target": fid,
+                                "hints": [],
+                                "relations": [],
+                            }
+                        for tkey in (fn.lower(), f"{mod.lower()}::{fn.lower()}"):
+                            bucket = by_target.setdefault(tkey, {"hints": [], "relations": []})
+                            if hint not in bucket["hints"]:
+                                bucket["hints"].append(hint)
+                            if rel_name.lower() not in bucket["relations"]:
+                                bucket["relations"].append(rel_name.lower())
 
-            tb = targets_map.setdefault(fid, {"module": mod, "function": fn, "hints": [], "relations": []})
-            if hint not in tb["hints"]:
-                tb["hints"].append(hint)
-            if rel.lower() not in tb["relations"]:
-                tb["relations"].append(rel.lower())
+                        if mod:
+                            mb = by_module.setdefault(mod.lower(), {"hints": [], "relations": []})
+                            if hint not in mb["hints"]:
+                                mb["hints"].append(hint)
+                            if rel_name.lower() not in mb["relations"]:
+                                mb["relations"].append(rel_name.lower())
 
-        res.close()
+                        ent = entries_map[key]
+                        if hint not in ent["hints"]:
+                            ent["hints"].append(hint)
+                        if rel_name.lower() not in ent["relations"]:
+                            ent["relations"].append(rel_name.lower())
+
+                        tb = targets_map.setdefault(
+                            fid, {"module": mod, "function": fn, "hints": [], "relations": []}
+                        )
+                        if hint not in tb["hints"]:
+                            tb["hints"].append(hint)
+                        if rel_name.lower() not in tb["relations"]:
+                            tb["relations"].append(rel_name.lower())
+                finally:
+                    res.close()
+
         if edge_count == 0:
             return None
 

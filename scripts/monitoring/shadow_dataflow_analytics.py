@@ -965,7 +965,7 @@ def build_live_dataflow_snapshot(
             "active_framework_procs": _count_movy_procs(),
         },
         "knowledge_and_graphs": {
-            "domain_pack_loaded": _check_domain_pack_loaded(),
+            "domain_pack_loaded": _check_domain_pack_loaded(eff_memory.parent) or _check_domain_pack_loaded(),
             "kuzu_w_complete": bool(kuzu_summary.get("kuzu_index_complete") is True),
             "duckpgq_nodes": duckpgq_nodes,
             "duckpgq_edges": duckpgq_edges,
