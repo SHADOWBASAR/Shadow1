@@ -1172,3 +1172,173 @@ def write_canonical_leontief_sbf_and_arrow(*args: Any, **kwargs: Any) -> Dict[st
 
     return _encoder(*args, **kwargs)
 
+
+def detect_sparse_gpu_graphblas_backend() -> Dict[str, Any]:
+    """Detect available native Sparse-GPU / GraphBLAS / CUDA-X backends without failing on CPU-only nodes."""
+    backends: Dict[str, bool] = {}
+    for mod_name in ("cupy", "cugraph", "graphblas", "scipy.sparse", "torch"):
+        try:
+            mod = __import__(mod_name.split(".")[0])
+            if mod_name == "torch":
+                backends["torch_cuda"] = bool(getattr(mod, "cuda", None) and mod.cuda.is_available())
+            else:
+                backends[mod_name.replace(".", "_")] = True
+        except Exception:
+            key = "torch_cuda" if mod_name == "torch" else mod_name.replace(".", "_")
+            backends[key] = False
+
+    if backends.get("cupy"):
+        selected = "cupy_cusparse_gpu"
+    elif backends.get("torch_cuda"):
+        selected = "torch_cuda_sparse"
+    elif backends.get("graphblas"):
+        selected = "suitesparse_graphblas"
+    elif backends.get("scipy_sparse"):
+        selected = "scipy_csr_cpu"
+    else:
+        selected = "numpy_csr_cpu"
+
+    return {
+        "selected_backend": selected,
+        "available": backends,
+        "supported_semirings": ["plus_times", "max_plus", "min_plus"],
+    }
+
+
+def three_factor_hebbian_edge_update(
+    a_matrix: np.ndarray,
+    primal_x: np.ndarray,
+    adjoint_y: np.ndarray,
+    modulatory_signal_g: float,
+    *,
+    learning_rate_eta: float = 0.05,
+    oja_decay: float = 0.15,
+    alpha: float = 0.85,
+    max_spectral_bound: float = 0.94,
+    evidence_status: str = "VERIFIED",
+) -> Dict[str, Any]:
+    """Three-Factor Reward-Modulated Hebbian Plasticity (LTP/LTD) with Oja stabilization & Leontief spectral guard.
+
+    Zero-Mock / UNPROVEN!=FALSIFIED law:
+    - Only verified positive evidence (E2/E3 -> g > 0) triggers LTP;
+    - Confirmed FALSIFIED/REPRODUCED_FP (g < 0) triggers anti-Hebbian LTD;
+    - UNPROVEN / TIMEOUT / ERROR / MOCK / UNGROUNDED strictly forces g = 0.0 (zero plasticity).
+    """
+    a0 = np.maximum(0.0, np.asarray(a_matrix, dtype=np.float64))
+    x = np.maximum(0.0, np.asarray(primal_x, dtype=np.float64).ravel())
+    y = np.maximum(0.0, np.asarray(adjoint_y, dtype=np.float64).ravel())
+    n = x.size
+    if a0.shape != (n, n) or y.size != n:
+        raise ValueError("three_factor_hebbian_edge_update requires matching (n, n) and (n,) shapes")
+    if not (np.all(np.isfinite(a0)) and np.all(np.isfinite(x)) and np.all(np.isfinite(y))):
+        raise ValueError("Inputs to three_factor_hebbian_edge_update must be finite")
+
+    status_u = str(evidence_status or "").strip().upper()
+    if any(tok in status_u for tok in ("UNPROVEN", "TIMEOUT", "ERROR", "MOCK", "UNGROUNDED", "NOT_APPLICABLE")):
+        g_eff = 0.0
+    else:
+        g_eff = float(np.clip(modulatory_signal_g, -1.0, 1.0)) if math.isfinite(modulatory_signal_g) else 0.0
+
+    eta = float(np.clip(learning_rate_eta, 0.0, 0.5))
+    decay = float(np.clip(oja_decay, 0.0, 1.0))
+    alpha_f = float(np.clip(alpha, 1e-3, 1.0))
+
+    if abs(g_eff) <= 1e-12 or n == 0:
+        col_max = float(np.max(np.sum(a0, axis=0))) if n > 0 else 0.0
+        return {
+            "a_updated": a0.copy(),
+            "delta_a_frobenius": 0.0,
+            "effective_g": 0.0,
+            "spectral_rescaled": False,
+            "effective_spectral_bound": alpha_f * col_max,
+        }
+
+    # Normalize co-activation so scale-free graphs never explode before Oja damping
+    x_norm = x / max(float(np.linalg.norm(x)), 1e-9)
+    y_norm = y / max(float(np.linalg.norm(y)), 1e-9)
+    hebb_corr = np.outer(y_norm, x_norm)  # A[target, source] orientation
+    oja_term = decay * (y_norm[:, None] ** 2) * a0
+    delta_a = eta * g_eff * (hebb_corr - oja_term)
+
+    # Preserve zero diagonal (no self-amplifying feedback loops) and non-negativity
+    a_next = np.maximum(0.0, a0 + delta_a)
+    np.fill_diagonal(a_next, 0.0)
+
+    # Hard spectral stability guard: alpha * ||A||_1 <= max_spectral_bound < 1
+    col_sums = np.sum(a_next, axis=0)
+    max_col = float(np.max(col_sums)) if col_sums.size else 0.0
+    spectral_rescaled = False
+    max_allowed_col = float(np.clip(max_spectral_bound, 0.1, 0.99)) / alpha_f
+    if max_col > max_allowed_col and max_col > 1e-12:
+        a_next = a_next * (max_allowed_col / max_col)
+        max_col = max_allowed_col
+        spectral_rescaled = True
+
+    return {
+        "a_updated": a_next,
+        "delta_a_frobenius": float(np.linalg.norm(a_next - a0, ord="fro")),
+        "effective_g": g_eff,
+        "spectral_rescaled": spectral_rescaled,
+        "effective_spectral_bound": alpha_f * max_col,
+    }
+
+
+def compute_cellular_sheaf_inconsistency(
+    node_fibers: np.ndarray,
+    edges: Sequence[Tuple[int, int]],
+    restriction_maps: Optional[Sequence[Tuple[np.ndarray, np.ndarray]]] = None,
+    *,
+    prior_cap: float = 0.20,
+) -> Dict[str, Any]:
+    """Cellular Sheaf Laplacian inconsistency detector over multi-dimensional protocol/module fibers.
+
+    For each directed edge e = (u -> v) with restriction maps (F_u, F_v):
+      obstruction(e) = || F_u s_u - F_v s_v ||_2^2
+    High obstruction highlights semantic/type/decimal/upgrade version skew across coupled protocols
+    and emits strictly bounded E1 priors (<= 0.20, never E2/E3).
+    """
+    fibers = np.asarray(node_fibers, dtype=np.float64)
+    if fibers.ndim != 2:
+        raise ValueError("node_fibers must be a 2D array of shape (num_nodes, fiber_dim)")
+    if not np.all(np.isfinite(fibers)):
+        raise ValueError("node_fibers must contain only finite values")
+    n_nodes, d = fibers.shape
+
+    edge_obstructions: List[Dict[str, Any]] = []
+    node_energy = np.zeros(n_nodes, dtype=np.float64)
+    total_energy = 0.0
+
+    for idx, (u, v) in enumerate(edges):
+        ui, vi = int(u), int(v)
+        if not (0 <= ui < n_nodes and 0 <= vi < n_nodes):
+            raise ValueError(f"Edge ({ui}, {vi}) out of bounds for {n_nodes} nodes")
+        if restriction_maps is not None and idx < len(restriction_maps):
+            f_u, f_v = restriction_maps[idx]
+            diff = (np.asarray(f_u, dtype=np.float64) @ fibers[ui]) - (
+                np.asarray(f_v, dtype=np.float64) @ fibers[vi]
+            )
+        else:
+            diff = fibers[ui] - fibers[vi]
+        obs = float(np.dot(diff, diff))
+        total_energy += obs
+        node_energy[ui] += 0.5 * obs
+        node_energy[vi] += 0.5 * obs
+        edge_obstructions.append({"source": ui, "target": vi, "obstruction_energy": obs})
+
+    max_node_e = float(np.max(node_energy)) if n_nodes > 0 else 0.0
+    cap = float(np.clip(prior_cap, 0.0, 0.20))
+    if max_node_e > 1e-12:
+        bounded_priors = np.clip((node_energy / max_node_e) * cap, 0.0, cap)
+    else:
+        bounded_priors = np.zeros(n_nodes, dtype=np.float64)
+
+    edge_obstructions.sort(key=lambda item: item["obstruction_energy"], reverse=True)
+    return {
+        "total_sheaf_dirichlet_energy": total_energy,
+        "node_obstruction_energy": node_energy,
+        "bounded_e1_sheaf_priors": bounded_priors,
+        "edge_obstructions": edge_obstructions,
+        "fiber_dim": d,
+    }
+
+

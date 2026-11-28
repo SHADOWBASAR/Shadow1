@@ -32,11 +32,14 @@ from src.sui_audit_workflow.nonlinear_graph_engine import (
     SparseCsrMatrix,
     analyze_synthetic_dependency_amplification,
     apply_red_herring_sink_distance_barrier,
+    compute_cellular_sheaf_inconsistency,
     compute_max_plus_h_hop_closure,
+    detect_sparse_gpu_graphblas_backend,
     sherman_morrison_woodbury_update,
     solve_eisenberg_noe_clearing,
     solve_sparse_leontief_and_adjoint,
     solve_three_layer_supra_diim,
+    three_factor_hebbian_edge_update,
 )
 from edge_memory.sync_unified_multi_graph import (
     ingest_verified_finding_and_recompute_priors,
@@ -369,3 +372,63 @@ def test_recompute_wiring_all_solvers_9_cols_3_timestamps_and_pgq_sinks(tmp_path
     rows_by_slug = {r["protocol_slug"]: r for r in tbl.to_pylist()}
     # Cetus is at hop=0 (sink), Scallop is at hop=2 -> RedHerring sink distance attenuates Scallop
     assert rows_by_slug["cetus-clmm"]["bounded_e1_prior"] > rows_by_slug["scallop"]["bounded_e1_prior"]
+
+
+def test_sparse_gpu_graphblas_backend_detection() -> None:
+    info = detect_sparse_gpu_graphblas_backend()
+    assert info["selected_backend"] in {
+        "cupy_cusparse_gpu",
+        "torch_cuda_sparse",
+        "suitesparse_graphblas",
+        "scipy_csr_cpu",
+        "numpy_csr_cpu",
+    }
+    assert {"plus_times", "max_plus", "min_plus"} <= set(info["supported_semirings"])
+
+
+def test_three_factor_hebbian_plasticity_ltp_ltd_and_unproven_gate() -> None:
+    a0 = np.array([[0.0, 0.20, 0.0], [0.15, 0.0, 0.25], [0.0, 0.10, 0.0]])
+    x = np.array([1.2, 0.8, 0.3])
+    y = np.array([0.9, 1.5, 0.4])
+
+    # 1. UNPROVEN / TIMEOUT / MOCK must produce strictly zero plasticity
+    for blocked in ("UNPROVEN", "TIMEOUT", "MOCK_CALIBRATION", "UNGROUNDED"):
+        res_zero = three_factor_hebbian_edge_update(a0, x, y, 0.9, evidence_status=blocked)
+        assert res_zero["effective_g"] == pytest.approx(0.0)
+        assert res_zero["delta_a_frobenius"] == pytest.approx(0.0)
+        np.testing.assert_allclose(res_zero["a_updated"], a0)
+
+    # 2. Verified E2/E3 triggers bounded LTP with spectral stability guard
+    res_ltp = three_factor_hebbian_edge_update(a0, x, y, 0.85, evidence_status="VERIFIED_E2")
+    assert res_ltp["effective_g"] == pytest.approx(0.85)
+    assert res_ltp["delta_a_frobenius"] > 0.0
+    assert np.all(res_ltp["a_updated"] >= 0.0)
+    assert np.all(np.diag(res_ltp["a_updated"]) == 0.0)
+    assert res_ltp["effective_spectral_bound"] <= 0.94 + 1e-9
+
+    # 3. Confirmed FALSIFIED triggers anti-Hebbian LTD
+    res_ltd = three_factor_hebbian_edge_update(a0, x, y, -0.85, evidence_status="FALSIFIED")
+    assert res_ltd["effective_g"] == pytest.approx(-0.85)
+    assert res_ltd["a_updated"][1, 0] < a0[1, 0]
+
+
+def test_cellular_sheaf_laplacian_inconsistency_and_bounded_e1_priors() -> None:
+    # 3 protocol nodes with 2D semantic fibers [price_scale, version_epoch]
+    fibers_consistent = np.array([[1.0, 2.0], [2.0, 4.0], [1.0, 2.0]])
+    edges = [(0, 1), (1, 2)]
+    # Restriction maps: node 1 has 2x scale relative to node 0 & 2 -> consistent under F_u=2I, F_v=I
+    maps_ok = [
+        (2.0 * np.eye(2), np.eye(2)),
+        (np.eye(2), 2.0 * np.eye(2)),
+    ]
+    ok_res = compute_cellular_sheaf_inconsistency(fibers_consistent, edges, restriction_maps=maps_ok)
+    assert ok_res["total_sheaf_dirichlet_energy"] == pytest.approx(0.0, abs=1e-12)
+    assert np.all(ok_res["bounded_e1_sheaf_priors"] == 0.0)
+
+    # Introduce V1->V2 / oracle decimal skew on node 1
+    fibers_skew = np.array([[1.0, 2.0], [5.0, 4.0], [1.0, 2.0]])
+    skew_res = compute_cellular_sheaf_inconsistency(fibers_skew, edges, restriction_maps=maps_ok)
+    assert skew_res["total_sheaf_dirichlet_energy"] > 1.0
+    assert np.all(skew_res["bounded_e1_sheaf_priors"] <= 0.20 + 1e-12)
+    assert skew_res["bounded_e1_sheaf_priors"][1] == pytest.approx(0.20)
+
