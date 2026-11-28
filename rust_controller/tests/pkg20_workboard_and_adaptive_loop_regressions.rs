@@ -116,6 +116,7 @@ fn test_pkg20_pyth_status_freshness_propagation_and_placeholder_rejection() {
         hermes_ready_only: true,
         vaa_hex: None,
         observed_price_usd: None,
+        onchain_object_id: None,
     };
     assert!(
         !auth_401.is_price_usable(),
@@ -131,6 +132,7 @@ fn test_pkg20_pyth_status_freshness_propagation_and_placeholder_rejection() {
         hermes_ready_only: false,
         vaa_hex: None,
         observed_price_usd: Some(1.0), // observed checkpoint-price fixture, never inferred from the VAA
+        onchain_object_id: Some("0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37".to_string()),
     };
     assert!(onchain_ok.is_price_usable());
 
