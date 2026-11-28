@@ -1,0 +1,76 @@
+{
+  "schema_version": "shadow.member_capsule.v1",
+  "member": "hydro-jetson-azure-28",
+  "parent": "neon-ober-live-final-28",
+  "commit": "fe5078c6",
+  "stage": "Stufe 13 Live-Deploy & Readback",
+  "updated_at_utc": "2026-11-28T15:32:30Z",
+  "status": "DONE",
+  "azure_vm": {
+    "host": "azureuser@40.90.237.97",
+    "release_dir": "/opt/shadow/releases/fe5078c6",
+    "rollback_target": "/opt/shadow/releases/6f45d4a2",
+    "current_symlink": "/opt/shadow/releases/fe5078c6",
+    "rust_controller_target_dir": "/srv/shadow/build_cache/rm28-movy-target",
+    "rust_controller_binary": "/usr/local/bin/shadow-rust-controller",
+    "rust_controller_binary_backup": "/usr/local/bin/shadow-rust-controller.bak.6f45d4a2",
+    "disk_root": "/dev/root 29G total, 17G used, 12G avail (59%)",
+    "services": {
+      "shadow-rust-controller.service": "active",
+      "shadow-movy-orchestrator.service": "active",
+      "shadow-prometheus-exporter.service": "active",
+      "shadow-arcadedb.service": "active"
+    },
+    "dataflow_readback": {
+      "generated_at_utc": "2026-11-28T15:15:17.053346+00:00",
+      "sbf_present": true,
+      "sbf_row_count": 17,
+      "sbf_bytes": 2542,
+      "arrow_present": true,
+      "arrow_row_count": 17,
+      "arrow_bytes": 34306,
+      "e1_hints_total": 17,
+      "cognee_events_24h_total": 4328,
+      "sophia_episodes_24h_total": 720,
+      "kuzu_l2_nodes": 105,
+      "kuzu_l2_edges": 113,
+      "ig_per_sec": 0.20165799,
+      "vm_load_1m": 2.2,
+      "ram_avail_mb": 60490
+    },
+    "metrics_excerpt": [
+      "shadow_oracle_mutation_generation_max 23",
+      "shadow_ram_used_bytes 3658280960",
+      "shadow_movy_process_probe_up 1"
+    ]
+  },
+  "jetson_orin": {
+    "host": "or@192.168.178.36",
+    "sync_files_transferred": 88,
+    "cuda_worker": {
+      "status": "SUCCESS",
+      "backend": "cuda_13_2_cusparse_fp64",
+      "hardware": "NVIDIA Jetson Orin Nano (ARM64, CUDA 13.2)",
+      "output_dir": "/home/or/shadow1/data/memory/shadow_ipc",
+      "row_count": 17,
+      "all_guards_passed": true,
+      "primal_time_ms": 13.84870433807373,
+      "adjoint_time_ms": 0.30454400181770325,
+      "sheaf_time_ms": 0.27456000447273254,
+      "total_time_ms": 14.427808344364166,
+      "kappa_1": 2.8043725776268014,
+      "rho_hat": 0.0,
+      "sbf_bytes": 2542,
+      "arrow_bytes": 16266,
+      "updated_at": "2026-11-28T15:05:23Z"
+    },
+    "systemd_user_timer": {
+      "timer_unit": "shadow-jetson-leontief.timer",
+      "service_unit": "shadow-jetson-leontief.service",
+      "is_active": "active",
+      "is_enabled": "enabled",
+      "linger": "yes",
+      "schedule": "OnBootSec=1min, OnUnitActiveSec=5min"
+    }
+  }
+}

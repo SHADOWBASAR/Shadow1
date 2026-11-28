@@ -24,7 +24,9 @@ if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
 
 
-def _resolve_env_host(plane_key: str, env_var: str, default: str = "localhost") -> str:
+def _resolve_env_host(
+    plane_key: str, env_var: str, default: str = "localhost", field_key: str = "host"
+) -> str:
     """Resolve host/IP from environment variable or config/environments.json."""
     env_val = os.environ.get(env_var, "").strip()
     if env_val:
@@ -33,7 +35,7 @@ def _resolve_env_host(plane_key: str, env_var: str, default: str = "localhost") 
     if env_file.is_file():
         try:
             data = json.loads(env_file.read_text(encoding="utf-8"))
-            raw_host = str((data.get("planes") or {}).get(plane_key, {}).get("host") or "").strip()
+            raw_host = str((data.get("planes") or {}).get(plane_key, {}).get(field_key) or "").strip()
             if raw_host:
                 return raw_host.split()[0].split("@")[-1].strip()
         except Exception:
@@ -54,7 +56,9 @@ def probe_tcp(host: str, port: int, timeout_sec: float = 1.0) -> bool:
 
 def probe_jetson_hardware() -> Dict[str, Any]:
     lan_ip = _resolve_env_host("EDGE_JETSON_GPU", "SHADOW_JETSON_HOST")
-    usb_ip = os.getenv("SHADOW_JETSON_USB_HOST", "").strip()
+    usb_ip = _resolve_env_host(
+        "EDGE_JETSON_GPU", "SHADOW_JETSON_USB_HOST", default="", field_key="usb_fallback_host"
+    )
     ssh_port = 22
 
     lan_ok = probe_tcp(lan_ip, ssh_port, timeout_sec=0.8)

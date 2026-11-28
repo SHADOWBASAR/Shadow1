@@ -70,6 +70,7 @@
     "EDGE_JETSON_GPU": {
       "role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (offloads 64-GiB Azure VM)",
       "host": "or@192.168.178.36",
+      "usb_fallback_host": "10.42.0.61",
       "active_path": "/home/or/shadow1",
       "verification_readback": "jetson_gpu_telemetry.json all_guards_passed == true && leontief_atlas_priors.sbf row_count == 17"
     },

@@ -565,14 +565,15 @@ def _parse_move_param_list(raw_params: str) -> tuple[MoveParam, ...]:
 def _parse_move_return_types(raw_ret: str) -> tuple[str, ...]:
     """Parse Move return type annotation (`Price` or `(Balance<A>, Balance<B>, Receipt)`)."""
     cleaned = " ".join(raw_ret.split()).strip()
-    if not cleaned:
-        return ()
-    if cleaned.startswith("(") and cleaned.endswith(")"):
-        inner = cleaned[1:-1].strip()
-        if not inner:
-            return ()
-        return tuple(" ".join(p.split()) for p in _split_top_level_balanced(inner, ","))
-    return (cleaned,)
+    parsed: list[str] = []
+    if cleaned:
+        if cleaned.startswith("(") and cleaned.endswith(")"):
+            inner = cleaned[1:-1].strip()
+            if inner:
+                parsed = [" ".join(p.split()) for p in _split_top_level_balanced(inner, ",")]
+        else:
+            parsed = [cleaned]
+    return tuple(parsed)
 
 
 def _extract_called_functions(body_text: str) -> tuple[str, ...]:
