@@ -4475,10 +4475,32 @@ print(json.dumps({
                 "pyth_freshness_epoch_ms".to_string(),
                 serde_json::json!(pyth_tel.freshness_epoch_ms),
             );
-            payload_obj.insert(
-                "pyth_feed_telemetry".to_string(),
-                serde_json::to_value(&pyth_tel).unwrap_or_else(|_| serde_json::json!({})),
-            );
+            let mut pyth_tel_val = serde_json::to_value(&pyth_tel).unwrap_or_else(|_| serde_json::json!({}));
+            if pyth_tel.is_price_usable() {
+                if let serde_json::Value::Object(ref mut pm) = pyth_tel_val {
+                    let obj_id = std::fs::read_to_string(ipc_dir.join("pyth_feed_telemetry.json"))
+                        .ok()
+                        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                        .and_then(|d| {
+                            d.get("onchain_object_id")
+                                .or_else(|| d.get("price_info_object_id"))
+                                .and_then(|v| v.as_str())
+                                .map(str::to_owned)
+                        })
+                        .or_else(|| {
+                            existing_doc_val
+                                .as_ref()
+                                .and_then(|d| d.get("pyth_feed_telemetry"))
+                                .and_then(|d| d.get("onchain_object_id").or_else(|| d.get("price_info_object_id")))
+                                .and_then(|v| v.as_str())
+                                .map(str::to_owned)
+                        });
+                    if let Some(oid) = obj_id {
+                        pm.insert("onchain_object_id".to_string(), serde_json::Value::String(oid));
+                    }
+                }
+            }
+            payload_obj.insert("pyth_feed_telemetry".to_string(), pyth_tel_val);
             if field_is_empty(payload_obj, "extra_oracle_source") {
                 let oracle_candidates = [
                     ipc_dir.join("oracles").join(format!("shadow_oracle_{}.move", target_name)),
@@ -4775,6 +4797,8 @@ pub struct PythFeedTelemetry {
     pub vaa_hex: Option<String>,
     #[serde(default)]
     pub observed_price_usd: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub onchain_object_id: Option<String>,
 }
 
 impl PythFeedTelemetry {
@@ -4868,18 +4892,28 @@ impl PythFeedTelemetry {
                 hermes_ready_only: true,
                 vaa_hex: Some(env_vaa.trim().to_string()),
                 observed_price_usd: None,
+                onchain_object_id: None,
             };
         }
 
-        // Check existing structured telemetry in movy_control, pyth_feed_telemetry.json, or pyth_vaa_cache.json
+        let existing_usable = existing_control
+            .and_then(|d| d.get("pyth_feed_telemetry"))
+            .filter(|c| {
+                !matches!(
+                    c.get("status").and_then(|v| v.as_str()).unwrap_or("").trim(),
+                    "" | Self::STATUS_AUTH_REQUIRED_401 | Self::STATUS_TELEMETRY_MISSING
+                )
+            })
+            .cloned();
         for candidate in [
-            existing_control.and_then(|d| d.get("pyth_feed_telemetry")).cloned(),
+            existing_usable,
             std::fs::read_to_string(ipc_dir.join("pyth_feed_telemetry.json"))
                 .ok()
                 .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()),
             std::fs::read_to_string(ipc_dir.join("pyth_vaa_cache.json"))
                 .ok()
                 .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()),
+            existing_control.and_then(|d| d.get("pyth_feed_telemetry")).cloned(),
         ]
         .into_iter()
         .flatten()
@@ -4954,6 +4988,7 @@ impl PythFeedTelemetry {
                         None
                     },
                     observed_price_usd,
+                    onchain_object_id: None,
                 };
             }
             if st == Self::STATUS_AUTH_REQUIRED_401 {
@@ -4966,12 +5001,16 @@ impl PythFeedTelemetry {
                     hermes_ready_only: true,
                     vaa_hex: None,
                     observed_price_usd: None,
+                    onchain_object_id: None,
                 };
             }
             if st == Self::STATUS_ONCHAIN_CP_341905794 || st == "ONCHAIN_PYTH_PRICE_INFO" {
-                let object_id = candidate.get("onchain_object_id")
+                let onchain_id = candidate.get("onchain_object_id")
                     .or_else(|| candidate.get("price_info_object_id"))
-                    .and_then(|id| id.as_str()).is_some_and(|id| !id.trim().is_empty());
+                    .and_then(|id| id.as_str())
+                    .map(|id| id.trim().to_string())
+                    .filter(|id| !id.is_empty());
+                let object_id = onchain_id.is_some();
                 return Self {
                     status: if object_id { st } else { Self::STATUS_TELEMETRY_MISSING }.to_string(),
                     feed_ids,
@@ -4981,6 +5020,7 @@ impl PythFeedTelemetry {
                     hermes_ready_only,
                     vaa_hex: None,
                     observed_price_usd: if object_id { observed_price_usd } else { None },
+                    onchain_object_id: onchain_id,
                 };
             }
         }
@@ -4996,6 +5036,7 @@ impl PythFeedTelemetry {
                     hermes_ready_only: true,
                     vaa_hex: None,
                     observed_price_usd: None,
+                    onchain_object_id: None,
                 };
             }
         }
@@ -5013,6 +5054,7 @@ impl PythFeedTelemetry {
             hermes_ready_only: true,
             vaa_hex: None,
             observed_price_usd: None,
+            onchain_object_id: None,
         }
     }
 }

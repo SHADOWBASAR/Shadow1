@@ -427,3 +427,60 @@ fn test_pkg22_ucb_and_bayes_single_source_constants_harmony() {
         post
     );
 }
+
+#[test]
+fn test_pkg54_pyth_telemetry_onchain_object_id_roundtrip_preservation() {
+    let tmp = unique_tmp_dir("pkg54_pyth_roundtrip");
+    let path = tmp.join("pyth_feed_telemetry.json");
+
+    // Producer writes onchain telemetry with price_info_object_id
+    std::fs::write(
+        &path,
+        serde_json::json!({
+            "status": "ONCHAIN_PYTH_PRICE_INFO",
+            "checkpoint": 341_905_794u64,
+            "feed_ids": ["0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"],
+            "freshness_epoch_ms": 1_793_923_544_000u64,
+            "price_info_object_id": "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab",
+            "observed_price_usd": 0.80864996
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    // 1. Initial resolution from IPC
+    let resolved = PythFeedTelemetry::resolve_from_ipc_or_env(&tmp, None, 341_905_794);
+    assert!(resolved.is_price_usable());
+    assert_eq!(
+        resolved.onchain_object_id.as_deref(),
+        Some("0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab")
+    );
+
+    // 2. Serialize into movy_control payload (like storage_router::write_movy_control_json)
+    let serialized_json = serde_json::to_value(&resolved).expect("must serialize");
+    assert_eq!(
+        serialized_json.get("onchain_object_id").and_then(|v| v.as_str()),
+        Some("0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab")
+    );
+
+    // 3. Second iteration: read existing_control with the serialized pyth_feed_telemetry
+    let control_doc = serde_json::json!({
+        "pyth_feed_telemetry": serialized_json
+    });
+    // Remove the original pyth_feed_telemetry.json to force resolution exclusively from existing_control!
+    let _ = std::fs::remove_file(&path);
+
+    let roundtripped = PythFeedTelemetry::resolve_from_ipc_or_env(&tmp, Some(&control_doc), 341_905_794);
+    assert!(
+        roundtripped.is_price_usable(),
+        "Must remain usable across daemon iterations without falling back to PYTH_TELEMETRY_MISSING"
+    );
+    assert_eq!(roundtripped.status, "ONCHAIN_PYTH_PRICE_INFO");
+    assert_eq!(
+        roundtripped.onchain_object_id.as_deref(),
+        Some("0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab")
+    );
+    assert_eq!(roundtripped.observed_price_usd, Some(0.80864996));
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

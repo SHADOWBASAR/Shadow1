@@ -1,18 +1,22 @@
 {
-  "schema_version": "2026-11-27",
-  "updated_at": "2026-11-27T18:14:00+01:00",
+  "schema_version": "2026-11-28",
+  "updated_at": "2026-11-28T10:55:00+01:00",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
-  "canonical_master_plan_sections": "§0–§31 (1,468 lines, 12 Mermaid diagrams)",
+  "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams)",
   "active_stage_dir": "docs/plans/stages",
   "schemas_dir": "schemas",
   "active_execution_order": [
-    "STAGE-1: PKG-53 (Repo, Schema, Routing & Worktree Foundation — ACTIVE)",
-    "STAGE-2: PKG-48 (Branch Consolidation, SHM Fix ERR-BUS-03 & Real 5-Stage Rust CI)",
-    "STAGE-3: PKG-49 (Full 17-Protocol .mv/Revela Hydration & Zero-Mock 149B Pyth)",
-    "STAGE-4: PKG-45A/B (Move-2024 tree-sitter-move, Arrow Separation ERR-BUS-01 & 6-Engine Multi-Graph)",
-    "STAGE-5: PKG-46 & PKG-52 (Active Nonlinear Solvers t->t+1, Single SBF/Arrow Encoder & 6 Crates)",
-    "STAGE-6: PKG-47 & PKG-51 (--extra-sources, AdaptiveInvariantMutation->SMT, Inline :9005 Drain & IG/s)",
-    "STAGE-7: PKG-44 (Clean Gate Commit, CI/Sonar/CodeRabbit Sign-Off & Dual-VM Rollout)"
+    "STAGE-1: PKG-53 (Repo, Schema, Routing & Worktree Foundation — DONE)",
+    "STAGE-2: PKG-48 (Branch Consolidation, SHM Fix ERR-BUS-03 & Real 5-Stage Rust CI — DONE)",
+    "STAGE-3: PKG-49 (Full 17-Protocol .mv/Revela Hydration & Zero-Mock 149B Pyth — DONE)",
+    "STAGE-4: PKG-45A/B (Move-2024 tree-sitter-move, Arrow Separation ERR-BUS-01 & 6-Engine Multi-Graph — DONE)",
+    "STAGE-5: PKG-46 & PKG-52 (Active Nonlinear Solvers t->t+1, Single SBF/Arrow Encoder & 6 Crates — DONE)",
+    "STAGE-6: PKG-47 & PKG-51 (--extra-sources, AdaptiveInvariantMutation->SMT, Inline :9005 Drain & IG/s — DONE)",
+    "STAGE-7: PKG-44 (Clean Gate Commit, CI/Sonar/CodeRabbit Sign-Off & Dual-VM Rollout — DONE)",
+    "STAGE-8: PKG-54 (GCP 17-Protocol gRPC/GraphQL/Revela Hydration, Pyth 12/12 Usable & Skry/Knowdit Live Gate — DONE)",
+    "STAGE-9: PKG-55 (Offensive 373,248 Multi-Tier Defect Space, Hebbian-Sheaf-Leontief & Closed-Loop Recombination — DONE)",
+    "STAGE-10: PKG-56A/B (6-Graph Parity Gate incl. LAN-PC Neo4j 192.168.178.41 & Jetson Orin CUDA 13.2 cuSPARSE Offload — DONE)",
+    "STAGE-11: PKG-57 (Overnight VERIFIED_E2 Forensics, SonarQube/GitHub/GitLab CI Gate & 4-Node Rollout — ACTIVE)"
   ],
   "planes": {
     "DEVELOPMENT": {
@@ -62,6 +66,17 @@
       "legacy_checkout_note": "/mnt/disks/shadow-data/Shadow1 is historical; verify systemd WorkingDirectory & /proc/<pid>/cwd explicitly",
       "ipc_shm_root": "/dev/shm/shadow_ipc",
       "verification_readback": "/proc/<pid>/cwd == /mnt/disks/shadow-data/Shadow1_release && kuzu_read_healthy_targets == 12"
+    },
+    "EDGE_JETSON_GPU": {
+      "role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (offloads 64-GiB Azure VM)",
+      "host": "or@192.168.178.36",
+      "active_path": "/home/or/shadow1",
+      "verification_readback": "jetson_gpu_telemetry.json all_guards_passed == true && leontief_atlas_priors.sbf row_count == 17"
+    },
+    "LAN_PC_NEO4J": {
+      "role": "Central L3 Neo4j 5.26 Analytical Projection & Multi-Hop Counter-Verification Node",
+      "host": "192.168.178.41 (:7474 HTTP / :7687 Bolt)",
+      "client_entrypoint": "scripts/shadow_pc_node.py --capabilities"
     },
     "PROTECTED_REFERENCE": {
       "role": "Read-only clean main branch & immutable checkpoint/reference corpus (F-28)",

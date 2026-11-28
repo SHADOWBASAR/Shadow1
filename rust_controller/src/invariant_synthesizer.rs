@@ -3277,6 +3277,49 @@ pub struct AdaptiveInvariantMutationState {
     pub mutated_predicates: Vec<String>,
 }
 
+/// Cross-module sheaf tension hotspot used to steer closed-loop invariant recombination (`PKG-55`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SheafTensionHotspot {
+    pub source_module: String,
+    pub target_module: String,
+    /// One of `Decimals` | `FlashLoan-Receipt` | `Oracle-Timestamp` | `Version-Skew`.
+    pub interface_kind: String,
+    pub tension_score: f64,
+    pub adjoint_sensitivity: f64,
+    #[serde(default)]
+    pub recommended_defect_classes: Vec<String>,
+}
+
+/// Strategy pivot / stagnation telemetry emitted by the closed-loop fuzzing orchestrator (`PKG-55`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct StrategyPivotSignal {
+    pub target: String,
+    pub executions: u64,
+    pub abort_rate: f64,
+    pub coverage_hits: u64,
+    pub ig_per_sec: f64,
+    pub zero_crash_cycles: u32,
+    pub stagnant: bool,
+    #[serde(default)]
+    pub active_strategy_label: String,
+}
+
+/// Recombined multi-tier verification plan combining Move 2024 oracle + grounded `QF_BV` 256-bit SMT2 (`PKG-55`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RecombinedMultiTierPlan {
+    pub recombination_slug: String,
+    /// One of `T1_SAME_CHANNEL` | `T2_CROSS_CHANNEL` | `T3_CROSS_PROTOCOL_FLASH_PTB`.
+    pub tier: String,
+    pub oracle_module_filename: String,
+    pub move_oracle_source: String,
+    pub smt_plan: GroundedSmtPlan,
+    pub composed_predicates: Vec<String>,
+    pub selected_interface: String,
+    pub sheaf_tension_score: f64,
+    pub adjoint_sensitivity: f64,
+    pub skipped_falsified_count: usize,
+}
+
 /// Restored non-repeating invariant synthesizer steered by `DirichletMarkovPolicy`,
 /// `MapElitesArchive`, typed `AutoComboCandidate`s from Neo4j/DualGraph feedback,
 /// and the real `DomainKnowledgeIndex` (`94+12+8+8` + `Graphnosis .gai`).
@@ -3510,6 +3553,644 @@ impl MarkovInvariantSynthesizer {
             custom_movy_oracle_move,
         }
     }
+
+    /// Loads `StrategyPivotSignal` records from a JSONL file line-by-line, skipping invalid lines fail-closed.
+    pub fn load_strategy_pivot_signals(path: &Path) -> Vec<StrategyPivotSignal> {
+        let Ok(file) = std::fs::File::open(path) else {
+            return Vec::new();
+        };
+        let reader = std::io::BufReader::new(file);
+        let mut signals = Vec::new();
+        for line_res in std::io::BufRead::lines(reader) {
+            let Ok(line) = line_res else {
+                continue;
+            };
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if let Ok(sig) = serde_json::from_str::<StrategyPivotSignal>(trimmed) {
+                signals.push(sig);
+            }
+        }
+        signals
+    }
+
+    /// Evaluates a `StrategyPivotSignal` and `SheafTensionHotspot` slice for stagnation,
+    /// escalating `active_family` and incrementing `oracle_mutation_generation` when triggered.
+    pub fn observe_pivot_and_sheaf_hotspots(
+        &mut self,
+        target_name: &str,
+        pivot: &StrategyPivotSignal,
+        hotspots: &[SheafTensionHotspot],
+    ) -> AdaptiveInvariantMutationState {
+        let key = target_name.trim().to_ascii_lowercase();
+        let entry = self
+            .zero_crash_mutation_tracker
+            .entry(key)
+            .or_insert_with(|| AdaptiveInvariantMutationState {
+                target_name: target_name.trim().to_string(),
+                zero_crash_cycles: 0,
+                oracle_mutation_generation: 0,
+                active_family: AdaptiveInvariantFamily::ArithmeticRounding,
+                mutated_predicates: AdaptiveInvariantFamily::ArithmeticRounding.predicates(),
+            });
+
+        entry.zero_crash_cycles = entry.zero_crash_cycles.max(pivot.zero_crash_cycles);
+
+        let should_escalate = pivot.stagnant
+            || pivot.zero_crash_cycles >= 2
+            || (pivot.executions >= 1000 && pivot.abort_rate > 0.95 && pivot.coverage_hits <= 5)
+            || pivot.ig_per_sec < 1e-4;
+
+        if should_escalate {
+            entry.oracle_mutation_generation = entry.oracle_mutation_generation.saturating_add(1);
+            entry.active_family = entry.active_family.next_in_ladder();
+            let mut preds = entry.active_family.predicates();
+            if let Some(top_hotspot) = hotspots.iter().max_by(|a, b| {
+                let sa = a.tension_score * (1.0 + a.adjoint_sensitivity);
+                let sb = b.tension_score * (1.0 + b.adjoint_sensitivity);
+                sa.total_cmp(&sb)
+            }) {
+                for dc in &top_hotspot.recommended_defect_classes {
+                    if !preds.contains(dc) {
+                        preds.push(dc.clone());
+                    }
+                }
+            }
+            entry.mutated_predicates = preds;
+        }
+
+        entry.clone()
+    }
+
+    /// Synthesizes a closed-loop recombined Move-2024 oracle + grounded `QF_BV` 256-bit SMT2 theorem,
+    /// skipping any slug in `falsified_slugs` (`UNPROVEN != FALSIFIED`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn synthesize_recombined_oracle_and_smt2(
+        &mut self,
+        pkg_path: &Path,
+        seed: &ConcreteExecutionSeed4D,
+        pivot: Option<&StrategyPivotSignal>,
+        hotspots: &[SheafTensionHotspot],
+        falsified_slugs: &HashSet<String>,
+        kuzu_hints: &[String],
+        magic_numbers: &[String],
+    ) -> RecombinedMultiTierPlan {
+        let pkg_leaf = pkg_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("");
+
+        let mutation_state = if let Some(p) = pivot {
+            Some(self.observe_pivot_and_sheaf_hotspots(&seed.target_protocol, p, hotspots))
+        } else {
+            self.current_mutation_state(&seed.target_protocol)
+                .or_else(|| self.current_mutation_state(pkg_leaf))
+                .or_else(|| self.current_mutation_state(&seed.target_module))
+                .cloned()
+        };
+
+        let mutation_gen = mutation_state
+            .as_ref()
+            .map(|m| {
+                if m.zero_crash_cycles >= 2 {
+                    m.oracle_mutation_generation.max(m.zero_crash_cycles / 2)
+                } else {
+                    m.oracle_mutation_generation
+                }
+            })
+            .unwrap_or(0);
+
+        let mut skipped_falsified_count = 0usize;
+        let mut ranked_hotspots: Vec<&SheafTensionHotspot> = hotspots.iter().collect();
+        ranked_hotspots.sort_by(|a, b| {
+            let sa = a.tension_score * (1.0 + a.adjoint_sensitivity);
+            let sb = b.tension_score * (1.0 + b.adjoint_sensitivity);
+            sb.total_cmp(&sa)
+        });
+
+        let mut selected: Option<(
+            String,
+            &'static str,
+            String,
+            f64,
+            f64,
+            Vec<String>,
+            String,
+            String,
+        )> = None;
+
+        for h in ranked_hotspots {
+            let iface = normalize_interface_kind(&h.interface_kind);
+            let tier = classify_recombination_tier(
+                &h.source_module,
+                &h.target_module,
+                iface,
+                h.tension_score,
+                h.adjoint_sensitivity,
+                mutation_gen,
+            );
+            let base_slug = build_recombination_base_slug(&h.source_module, &h.target_module, iface);
+            let slug = format!(
+                "{}_{}_g{}",
+                base_slug,
+                tier_short_tag(tier),
+                mutation_gen
+            );
+            if falsified_slugs.contains(&slug) || falsified_slugs.contains(&base_slug) {
+                skipped_falsified_count += 1;
+                continue;
+            }
+            selected = Some((
+                slug,
+                tier,
+                iface.to_string(),
+                h.tension_score,
+                h.adjoint_sensitivity,
+                h.recommended_defect_classes.clone(),
+                h.source_module.clone(),
+                h.target_module.clone(),
+            ));
+            break;
+        }
+
+        let (
+            recombination_slug,
+            tier,
+            selected_interface,
+            sheaf_tension_score,
+            adjoint_sensitivity,
+            hotspot_defects,
+            src_mod,
+            dst_mod,
+        ) = match selected {
+            Some(v) => v,
+            None => {
+                // Fallback to DomainKnowledgeIndex + escalation family, cycling interfaces to avoid falsified_slugs
+                let domain_match = self.knowledge_index.match_for_target(
+                    &seed.target_protocol,
+                    &seed.target_module,
+                    &seed.target_function,
+                    kuzu_hints,
+                );
+                let interfaces = [
+                    "Decimals",
+                    "Oracle-Timestamp",
+                    "FlashLoan-Receipt",
+                    "Version-Skew",
+                ];
+                let start_idx = match mutation_state.as_ref().map(|m| m.active_family) {
+                    Some(AdaptiveInvariantFamily::ArithmeticRounding) | None => 0,
+                    Some(AdaptiveInvariantFamily::OracleStaleness) => 1,
+                    Some(AdaptiveInvariantFamily::FlashLoanSolvency) => 2,
+                    Some(AdaptiveInvariantFamily::SharedObjectVersionSkew) => 3,
+                };
+                let partner_mod = domain_match
+                    .matched_coupling_partners
+                    .first()
+                    .cloned()
+                    .unwrap_or_else(|| seed.target_module.clone());
+                let mut chosen = None;
+                for offset in 0..interfaces.len() {
+                    let iface = interfaces[(start_idx + offset) % interfaces.len()];
+                    let tier = classify_recombination_tier(
+                        &seed.target_module,
+                        &partner_mod,
+                        iface,
+                        0.5,
+                        0.25,
+                        mutation_gen,
+                    );
+                    let base_slug =
+                        build_recombination_base_slug(&seed.target_module, &partner_mod, iface);
+                    let slug = format!(
+                        "{}_{}_g{}",
+                        base_slug,
+                        tier_short_tag(tier),
+                        mutation_gen
+                    );
+                    if falsified_slugs.contains(&slug) || falsified_slugs.contains(&base_slug) {
+                        skipped_falsified_count += 1;
+                        continue;
+                    }
+                    chosen = Some((
+                        slug,
+                        tier,
+                        iface.to_string(),
+                        0.5,
+                        0.25,
+                        domain_match.matched_pattern_ids.clone(),
+                        seed.target_module.clone(),
+                        partner_mod.clone(),
+                    ));
+                    break;
+                }
+                chosen.unwrap_or_else(|| {
+                    let iface = interfaces[start_idx];
+                    let tier = classify_recombination_tier(
+                        &seed.target_module,
+                        &partner_mod,
+                        iface,
+                        0.5,
+                        0.25,
+                        mutation_gen,
+                    );
+                    let base_slug =
+                        build_recombination_base_slug(&seed.target_module, &partner_mod, iface);
+                    let mut suffix = mutation_gen.saturating_add(1);
+                    let mut slug = format!("{}_{}_g{}", base_slug, tier_short_tag(tier), suffix);
+                    while falsified_slugs.contains(&slug) {
+                        skipped_falsified_count += 1;
+                        suffix = suffix.saturating_add(1);
+                        slug = format!("{}_{}_g{}", base_slug, tier_short_tag(tier), suffix);
+                    }
+                    (
+                        slug,
+                        tier,
+                        iface.to_string(),
+                        0.5,
+                        0.25,
+                        domain_match.matched_pattern_ids,
+                        seed.target_module.clone(),
+                        partner_mod,
+                    )
+                })
+            }
+        };
+
+        let mut composed_predicates =
+            interface_predicates(&selected_interface, mutation_state.as_ref());
+        for dc in hotspot_defects {
+            if !composed_predicates.contains(&dc) {
+                composed_predicates.push(dc);
+            }
+        }
+
+        let oracle_module_filename = format!("shadow_oracle_{recombination_slug}.move");
+        let move_oracle_source = build_recombined_move_oracle(
+            seed,
+            &recombination_slug,
+            tier,
+            &selected_interface,
+            &src_mod,
+            &dst_mod,
+            sheaf_tension_score,
+            adjoint_sensitivity,
+            mutation_gen,
+            &composed_predicates,
+        );
+
+        let smt_plan = synthesize_recombined_grounded_smt2(
+            pkg_path,
+            seed,
+            &recombination_slug,
+            tier,
+            &selected_interface,
+            &src_mod,
+            &dst_mod,
+            mutation_gen,
+            &composed_predicates,
+            kuzu_hints,
+            magic_numbers,
+        );
+
+        let dedup_key = format!(
+            "{}::{}::{}::{}",
+            seed.target_protocol.trim(),
+            seed.target_module.trim(),
+            seed.target_function.trim(),
+            recombination_slug
+        );
+        self.emitted_keys.insert(dedup_key);
+
+        RecombinedMultiTierPlan {
+            recombination_slug,
+            tier: tier.to_string(),
+            oracle_module_filename,
+            move_oracle_source,
+            smt_plan,
+            composed_predicates,
+            selected_interface,
+            sheaf_tension_score,
+            adjoint_sensitivity,
+            skipped_falsified_count,
+        }
+    }
+}
+
+fn normalize_interface_kind(raw: &str) -> &'static str {
+    let lc = raw.trim().to_ascii_lowercase();
+    if lc.contains("flash") || lc.contains("receipt") {
+        "FlashLoan-Receipt"
+    } else if lc.contains("oracle") || lc.contains("timestamp") || lc.contains("stale") {
+        "Oracle-Timestamp"
+    } else if lc.contains("version") || lc.contains("skew") {
+        "Version-Skew"
+    } else {
+        "Decimals"
+    }
+}
+
+fn classify_recombination_tier(
+    source_module: &str,
+    target_module: &str,
+    interface_kind: &str,
+    tension_score: f64,
+    adjoint_sensitivity: f64,
+    mutation_gen: u32,
+) -> &'static str {
+    if interface_kind == "FlashLoan-Receipt"
+        || interface_kind == "Version-Skew"
+        || (source_module != target_module
+            && (adjoint_sensitivity >= 0.5 || tension_score >= 0.8 || mutation_gen >= 2))
+    {
+        "T3_CROSS_PROTOCOL_FLASH_PTB"
+    } else if source_module != target_module
+        || interface_kind == "Oracle-Timestamp"
+        || mutation_gen >= 1
+    {
+        "T2_CROSS_CHANNEL"
+    } else {
+        "T1_SAME_CHANNEL"
+    }
+}
+
+fn tier_short_tag(tier: &str) -> &'static str {
+    match tier {
+        "T3_CROSS_PROTOCOL_FLASH_PTB" => "t3",
+        "T2_CROSS_CHANNEL" => "t2",
+        _ => "t1",
+    }
+}
+
+fn build_recombination_base_slug(
+    source_module: &str,
+    target_module: &str,
+    interface_kind: &str,
+) -> String {
+    let s = sanitize_move_ident(source_module);
+    let t = sanitize_move_ident(target_module);
+    let i = sanitize_move_ident(interface_kind);
+    format!("{s}_{t}_{i}")
+}
+
+fn interface_predicates(
+    interface_kind: &str,
+    mutation_state: Option<&AdaptiveInvariantMutationState>,
+) -> Vec<String> {
+    let mut preds = match interface_kind {
+        "FlashLoan-Receipt" => vec![
+            "SHEAF_FLASH_RECEIPT_POOL_ID_BIJECTION".to_string(),
+            "SHEAF_FLASH_REPAY_PRINCIPAL_PLUS_FEE".to_string(),
+        ],
+        "Oracle-Timestamp" => vec![
+            "SHEAF_ORACLE_PUBLISH_CLOCK_STALENESS".to_string(),
+            "SHEAF_ORACLE_CONF_RATIO_BPS_BOUND".to_string(),
+        ],
+        "Version-Skew" => vec![
+            "SHEAF_VERSION_SKEW_V1_V2_ASSERT".to_string(),
+            "SHEAF_SHARED_OBJECT_MIGRATION_GUARD".to_string(),
+        ],
+        _ => vec![
+            "SHEAF_DECIMALS_Q64_64_SCALE_DRIFT".to_string(),
+            "SHEAF_DECIMALS_ROUNDING_CONSERVATION".to_string(),
+        ],
+    };
+    if let Some(ms) = mutation_state {
+        for p in &ms.mutated_predicates {
+            if !preds.contains(p) {
+                preds.push(p.clone());
+            }
+        }
+    }
+    preds
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_recombined_move_oracle(
+    seed: &ConcreteExecutionSeed4D,
+    slug: &str,
+    tier: &str,
+    interface_kind: &str,
+    src_mod: &str,
+    dst_mod: &str,
+    tension_score: f64,
+    adjoint_sensitivity: f64,
+    mutation_gen: u32,
+    composed_predicates: &[String],
+) -> String {
+    let fn_ident = sanitize_move_ident(&seed.target_function);
+    let preds_joined = composed_predicates.join(", ");
+    let (extra_params, interface_check) = match interface_kind {
+        "FlashLoan-Receipt" => (
+            "receipt_pool_id: u64, expected_pool_id: u64, borrowed_amount: u64, repaid_amount: u64, fee_amount: u64",
+            "        if (receipt_pool_id != expected_pool_id || repaid_amount < borrowed_amount + fee_amount) {\n\
+                         oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH);\n\
+                     };",
+        ),
+        "Oracle-Timestamp" => (
+            "clock_ms: u64, publish_ms: u64, max_staleness_ms: u64, conf_bps: u64, max_conf_bps: u64",
+            "        if (clock_ms < publish_ms || (clock_ms - publish_ms) > max_staleness_ms || conf_bps > max_conf_bps) {\n\
+                         oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH);\n\
+                     };",
+        ),
+        "Version-Skew" => (
+            "object_version: u64, expected_package_version: u64, legacy_epoch: u64, current_epoch: u64",
+            "        if (object_version != expected_package_version || legacy_epoch > current_epoch) {\n\
+                         oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH);\n\
+                     };",
+        ),
+        _ => (
+            "q64_scaled_out: u64, expected_scaled_out: u64, scale_drift_bps: u64, max_drift_bps: u64",
+            "        if (q64_scaled_out > expected_scaled_out || scale_drift_bps > max_drift_bps) {\n\
+                         oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH);\n\
+                     };",
+        ),
+    };
+
+    format!(
+        "// [SHADOW_RECOMBINED_MOVY_ORACLE] target={}::{}::{}\n\
+         // slug={slug} tier={tier} interface={interface_kind} edge={src_mod}->{dst_mod}\n\
+         // tension={tension_score:.4} adjoint_sensitivity={adjoint_sensitivity:.4}\n\
+         // predicates=[{preds_joined}]\n\
+         module 0xdeadbeef::shadow_oracle_{slug};\n\n\
+         use 0xdeadbeef::oracle;\n\n\
+         const SHADOW_ERR_INVARIANT_BREACH: u64 = 9001;\n\
+         const SHADOW_MUTATION_GEN: u64 = {mutation_gen};\n\n\
+         public fun movy_pre_{fn_ident}(pre_metric: u64): u64 {{\n\
+             pre_metric\n\
+         }}\n\n\
+         public fun movy_post_{fn_ident}(\n\
+             pre_metric: u64,\n\
+             post_metric: u64,\n\
+             invariant_holds: bool,\n\
+             {extra_params}\n\
+         ) {{\n\
+             if (!invariant_holds || (pre_metric > 0 && post_metric == 0)) {{\n\
+                 oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH);\n\
+             }};\n\
+         {interface_check}\n\
+         }}\n",
+        seed.target_protocol.trim(),
+        seed.target_module.trim(),
+        seed.target_function.trim(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn synthesize_recombined_grounded_smt2(
+    pkg_path: &Path,
+    seed: &ConcreteExecutionSeed4D,
+    slug: &str,
+    tier: &str,
+    interface_kind: &str,
+    src_mod: &str,
+    dst_mod: &str,
+    mutation_gen: u32,
+    composed_predicates: &[String],
+    kuzu_hints: &[String],
+    magic_numbers: &[String],
+) -> GroundedSmtPlan {
+    let Some((src_path, full_src)) =
+        find_target_move_source(pkg_path, &seed.target_module, &seed.target_function)
+    else {
+        return GroundedSmtPlan::NotApplicable {
+            reason: format!(
+                "No target .move source found in '{}' for {}::{}",
+                pkg_path.display(),
+                seed.target_module,
+                seed.target_function
+            ),
+        };
+    };
+
+    let body = match extract_move_function_body(&full_src, &seed.target_function) {
+        Some(b) => b,
+        None => {
+            return GroundedSmtPlan::NotApplicable {
+                reason: format!(
+                    "Function '{}' not found in '{}' (refusing ungrounded fallback template)",
+                    seed.target_function,
+                    src_path.display()
+                ),
+            };
+        }
+    };
+
+    let mut hasher = Sha256::new();
+    hasher.update(full_src.as_bytes());
+    let source_sha256 = format!("{:x}", hasher.finalize());
+    let bound_target = format!(
+        "{}::{}",
+        seed.target_module.trim(),
+        seed.target_function.trim()
+    );
+    let consts = extract_decimal_constants(&body);
+    let mut extracted_consts: Vec<String> = consts
+        .iter()
+        .take(6)
+        .map(|c| format!("const={c}"))
+        .collect();
+    extracted_consts.push(format!("recombination_slug={slug}"));
+    extracted_consts.push(format!("tier={tier}"));
+    extracted_consts.push(format!("interface={interface_kind}"));
+    extracted_consts.push(format!("mutation_gen={mutation_gen}"));
+
+    let hint_note = if kuzu_hints.is_empty() {
+        "none".to_string()
+    } else {
+        kuzu_hints
+            .iter()
+            .take(4)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("; ")
+    };
+    let magic_note = if magic_numbers.is_empty() {
+        "none".to_string()
+    } else {
+        magic_numbers
+            .iter()
+            .take(4)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let preds_note = composed_predicates.join(", ");
+
+    let interface_smt_body = match interface_kind {
+        "FlashLoan-Receipt" => {
+            let fee_bps = consts.iter().copied().find(|&c| c > 0 && c <= 1000).unwrap_or(30);
+            let min_borrow = 1000u64.saturating_sub((mutation_gen as u64).min(5) * 100).max(100);
+            format!(
+                "(declare-const receipt_pool_id (_ BitVec 256))\n\
+                 (declare-const expected_pool_id (_ BitVec 256))\n\
+                 (declare-const borrowed_amount (_ BitVec 256))\n\
+                 (declare-const repaid_amount (_ BitVec 256))\n\
+                 (declare-const fee_amount (_ BitVec 256))\n\
+                 (assert (bvuge borrowed_amount (_ bv{min_borrow} 256)))\n\
+                 (assert (= fee_amount (bvudiv (bvmul borrowed_amount (_ bv{fee_bps} 256)) (_ bv10000 256))))\n\
+                 (assert (or (not (= receipt_pool_id expected_pool_id)) (bvult repaid_amount (bvadd borrowed_amount fee_amount))))\n"
+            )
+        }
+        "Oracle-Timestamp" => {
+            let max_stale = 60_000u64.saturating_sub((mutation_gen as u64).min(5) * 5_000).max(5_000);
+            let max_conf_bps = 200u64.saturating_sub((mutation_gen as u64).min(5) * 20).max(25);
+            format!(
+                "(declare-const clock_ms (_ BitVec 256))\n\
+                 (declare-const publish_ms (_ BitVec 256))\n\
+                 (declare-const conf_bps (_ BitVec 256))\n\
+                 (assert (bvuge clock_ms publish_ms))\n\
+                 (assert (or (bvugt (bvsub clock_ms publish_ms) (_ bv{max_stale} 256)) (bvugt conf_bps (_ bv{max_conf_bps} 256))))\n"
+            )
+        }
+        "Version-Skew" => {
+            let min_ver = 1u64.saturating_add(mutation_gen as u64);
+            format!(
+                "(declare-const object_version (_ BitVec 256))\n\
+                 (declare-const package_version (_ BitVec 256))\n\
+                 (assert (bvuge package_version (_ bv{min_ver} 256)))\n\
+                 (assert (not (= object_version package_version)))\n"
+            )
+        }
+        _ => {
+            let scale_shift = extract_shift_amount(&body).unwrap_or(64).clamp(1, 255);
+            let max_drift_bps = 50u64.saturating_sub((mutation_gen as u64).min(4) * 10).max(5);
+            format!(
+                "(declare-const raw_amount (_ BitVec 256))\n\
+                 (declare-const scaled_amount (_ BitVec 256))\n\
+                 (declare-const expected_scaled (_ BitVec 256))\n\
+                 (assert (bvugt raw_amount (_ bv0 256)))\n\
+                 (assert (= expected_scaled (bvshl raw_amount (_ bv{scale_shift} 256))))\n\
+                 (assert (bvugt (bvsub expected_scaled scaled_amount) (bvudiv (bvmul expected_scaled (_ bv{max_drift_bps} 256)) (_ bv10000 256))))\n"
+            )
+        }
+    };
+
+    let smt2 = format!(
+        ";; [BYTECODE_GROUNDED_SMT2] target={bound_target} archetype=RECOMBINED_{interface_kind}\n\
+         ;; source_sha256: {source_sha256}\n\
+         ;; source_path: {}\n\
+         ;; recombination_slug: {slug} tier={tier} edge={src_mod}->{dst_mod}\n\
+         ;; adaptive_mutation_gen={mutation_gen} predicates=[{preds_note}]\n\
+         ;; kuzu_hints: {hint_note}\n\
+         ;; magic_numbers: {magic_note}\n\
+         (set-logic QF_BV)\n\
+         {interface_smt_body}\
+         (check-sat)\n\
+         (get-model)\n",
+        src_path.display()
+    );
+
+    GroundedSmtPlan::Grounded {
+        smt2,
+        source_sha256,
+        extracted_consts,
+        archetype_id: format!("RECOMBINED_{}", sanitize_move_ident(interface_kind).to_ascii_uppercase()),
+        bound_target,
+        source_path: src_path.display().to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -3676,5 +4357,144 @@ mod tests {
         );
         assert!(!summary.matched_template_ids.is_empty());
         assert!(!summary.matched_796_combo_ids.is_empty());
+    }
+
+    #[test]
+    fn closed_loop_pivot_and_sheaf_recombination_mutates_oracle_and_smt2_and_skips_falsified() {
+        let tmp = std::env::temp_dir().join(format!(
+            "shadow_pkg55_recombine_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("sources")).expect("create sources");
+        std::fs::write(
+            tmp.join("Move.toml"),
+            "[package]\nname = \"scallop_demo\"\nedition = \"2024.beta\"\n",
+        )
+        .expect("write Move.toml");
+        std::fs::write(
+            tmp.join("sources").join("pool.move"),
+            "module scallop_demo::pool {\n\
+                 public fun swap_fee(amount_in: u64): u64 {\n\
+                     (amount_in * 30) / 10000\n\
+                 }\n\
+             }\n",
+        )
+        .expect("write pool.move");
+
+        // Write JSONL pivot file with one invalid line + one valid stagnant line
+        let pivot_path = tmp.join("strategy_pivots.jsonl");
+        std::fs::write(
+            &pivot_path,
+            "{invalid_json}\n\
+             {\"target\":\"scallop_demo\",\"executions\":1500,\"abort_rate\":0.99,\"coverage_hits\":2,\"ig_per_sec\":0.00001,\"zero_crash_cycles\":2,\"stagnant\":true,\"active_strategy_label\":\"fn-filter-swap-borrow\"}\n",
+        )
+        .expect("write pivot jsonl");
+
+        let signals = MarkovInvariantSynthesizer::load_strategy_pivot_signals(&pivot_path);
+        assert_eq!(signals.len(), 1, "invalid JSONL lines must be skipped fail-closed");
+        let pivot = &signals[0];
+
+        let hotspots = vec![
+            SheafTensionHotspot {
+                source_module: "pool".to_string(),
+                target_module: "flash_vault".to_string(),
+                interface_kind: "FlashLoan-Receipt".to_string(),
+                tension_score: 0.92,
+                adjoint_sensitivity: 0.65,
+                recommended_defect_classes: vec!["FLASH_01_HOT_POTATO_EVASION".to_string()],
+            },
+            SheafTensionHotspot {
+                source_module: "pool".to_string(),
+                target_module: "pyth_adapter".to_string(),
+                interface_kind: "Oracle-Timestamp".to_string(),
+                tension_score: 0.78,
+                adjoint_sensitivity: 0.30,
+                recommended_defect_classes: vec!["ORACLE_01_CONFIDENCE_LAG".to_string()],
+            },
+        ];
+
+        let mut synth = MarkovInvariantSynthesizer::with_knowledge_root(Path::new("."));
+        let seed = ConcreteExecutionSeed4D::new_canonical(
+            "scallop_demo",
+            "pool",
+            "swap_fee",
+            "0x2222",
+            341_905_794,
+            1,
+            0,
+        );
+
+        // Baseline Gen0 plan for comparison
+        let gen0_plan = synthesize_grounded_smt2_from_source(&tmp, "pool", "swap_fee", &[], &[]);
+        let gen0_smt = gen0_plan.smt2_str().expect("gen0 smt");
+
+        // First recombined plan (with pivot escalation -> gen1, selects highest tension FlashLoan-Receipt)
+        let falsified_empty = HashSet::new();
+        let plan1 = synth.synthesize_recombined_oracle_and_smt2(
+            &tmp,
+            &seed,
+            Some(pivot),
+            &hotspots,
+            &falsified_empty,
+            &[],
+            &[],
+        );
+        assert_eq!(plan1.selected_interface, "FlashLoan-Receipt");
+        assert_eq!(plan1.tier, "T3_CROSS_PROTOCOL_FLASH_PTB");
+        assert_eq!(plan1.skipped_falsified_count, 0);
+        assert!(plan1.move_oracle_source.contains(&format!("module 0xdeadbeef::shadow_oracle_{};", plan1.recombination_slug)));
+        assert!(plan1.move_oracle_source.contains("SHADOW_MUTATION_GEN: u64 = 1"));
+        assert!(plan1.move_oracle_source.contains("receipt_pool_id != expected_pool_id"));
+
+        let smt1 = plan1.smt_plan.smt2_str().expect("grounded recombined smt1");
+        assert!(smt1.contains(";; [BYTECODE_GROUNDED_SMT2]"));
+        assert!(smt1.contains("(_ BitVec 256)"));
+        assert!(smt1.contains("receipt_pool_id"));
+        assert_ne!(gen0_smt, smt1, "Recombined SMT2 must differ from Gen0 SMT2");
+
+        // Second call: mark plan1's slug as FALSIFIED -> must skip it and pick Oracle-Timestamp hotspot
+        let mut falsified = HashSet::new();
+        falsified.insert(plan1.recombination_slug.clone());
+        let plan2 = synth.synthesize_recombined_oracle_and_smt2(
+            &tmp,
+            &seed,
+            None,
+            &hotspots,
+            &falsified,
+            &[],
+            &[],
+        );
+        assert_ne!(plan2.recombination_slug, plan1.recombination_slug);
+        assert_eq!(plan2.selected_interface, "Oracle-Timestamp");
+        assert_eq!(plan2.skipped_falsified_count, 1);
+        assert!(plan2.move_oracle_source.contains("clock_ms < publish_ms"));
+
+        let smt2 = plan2.smt_plan.smt2_str().expect("grounded recombined smt2");
+        assert!(smt2.contains("clock_ms"));
+        assert_ne!(smt1, smt2);
+
+        // Missing source -> honest NotApplicable (no fake grounding)
+        let missing_seed = ConcreteExecutionSeed4D::new_canonical(
+            "scallop_demo",
+            "nonexistent_mod",
+            "missing_fn",
+            "0x3333",
+            341_905_794,
+            1,
+            0,
+        );
+        let plan_missing = synth.synthesize_recombined_oracle_and_smt2(
+            &tmp,
+            &missing_seed,
+            None,
+            &hotspots,
+            &falsified_empty,
+            &[],
+            &[],
+        );
+        assert!(!plan_missing.smt_plan.is_grounded());
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

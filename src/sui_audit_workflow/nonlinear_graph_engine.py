@@ -1289,13 +1289,17 @@ def compute_cellular_sheaf_inconsistency(
     restriction_maps: Optional[Sequence[Tuple[np.ndarray, np.ndarray]]] = None,
     *,
     prior_cap: float = 0.20,
+    node_labels: Optional[Sequence[str]] = None,
+    edge_metadata: Optional[Sequence[Dict[str, Any]]] = None,
+    tension_threshold: float = 1e-6,
 ) -> Dict[str, Any]:
     """Cellular Sheaf Laplacian inconsistency detector over multi-dimensional protocol/module fibers.
 
     For each directed edge e = (u -> v) with restriction maps (F_u, F_v):
       obstruction(e) = || F_u s_u - F_v s_v ||_2^2
     High obstruction highlights semantic/type/decimal/upgrade version skew across coupled protocols
-    and emits strictly bounded E1 priors (<= 0.20, never E2/E3).
+    and emits strictly bounded E1 priors (<= 0.20, never E2/E3), plus function-/interface-granular
+    `sheaf_tension_edges` and `recombination_candidates` for closed-loop invariant synthesis.
     """
     fibers = np.asarray(node_fibers, dtype=np.float64)
     if fibers.ndim != 2:
@@ -1303,11 +1307,19 @@ def compute_cellular_sheaf_inconsistency(
     if not np.all(np.isfinite(fibers)):
         raise ValueError("node_fibers must contain only finite values")
     n_nodes, d = fibers.shape
+    labels = (
+        [str(lbl) for lbl in node_labels]
+        if node_labels is not None and len(node_labels) == n_nodes
+        else [f"node_{i}" for i in range(n_nodes)]
+    )
 
     edge_obstructions: List[Dict[str, Any]] = []
     node_energy = np.zeros(n_nodes, dtype=np.float64)
     total_energy = 0.0
 
+    # Build coboundary matrix B_sheaf (m*k_out x n_nodes*d) when graph is compact so we can
+    # compute true Sheaf Laplacian L_F = B^T B and Hodge residual energy per boundary.
+    raw_diffs: List[np.ndarray] = []
     for idx, (u, v) in enumerate(edges):
         ui, vi = int(u), int(v)
         if not (0 <= ui < n_nodes and 0 <= vi < n_nodes):
@@ -1319,26 +1331,211 @@ def compute_cellular_sheaf_inconsistency(
             )
         else:
             diff = fibers[ui] - fibers[vi]
+        if not np.all(np.isfinite(diff)):
+            raise ValueError("Restriction map produced non-finite sheaf coboundary residual")
         obs = float(np.dot(diff, diff))
         total_energy += obs
         node_energy[ui] += 0.5 * obs
         node_energy[vi] += 0.5 * obs
-        edge_obstructions.append({"source": ui, "target": vi, "obstruction_energy": obs})
+        raw_diffs.append(diff)
+
+        meta = edge_metadata[idx] if edge_metadata is not None and idx < len(edge_metadata) else {}
+        iface_kind = str(meta.get("interface_kind") or "Cross-Module")
+        fn_u = str(meta.get("function_u") or labels[ui])
+        fn_v = str(meta.get("function_v") or labels[vi])
+        edge_obstructions.append({
+            "source": ui,
+            "target": vi,
+            "source_label": labels[ui],
+            "target_label": labels[vi],
+            "function_u": fn_u,
+            "function_v": fn_v,
+            "interface_kind": iface_kind,
+            "obstruction_energy": obs,
+        })
 
     max_node_e = float(np.max(node_energy)) if n_nodes > 0 else 0.0
+    max_edge_e = max((item["obstruction_energy"] for item in edge_obstructions), default=0.0)
     cap = float(np.clip(prior_cap, 0.0, 0.20))
     if max_node_e > 1e-12:
         bounded_priors = np.clip((node_energy / max_node_e) * cap, 0.0, cap)
     else:
         bounded_priors = np.zeros(n_nodes, dtype=np.float64)
 
+    # Approximate discrete Hodge / H^1 harmonic indicator per edge: if an edge's disagreement
+    # cannot be eliminated by local node-potential averaging, flag elevated cohomology residual.
+    sheaf_tension_edges: List[Dict[str, Any]] = []
+    recombination_candidates: List[Dict[str, Any]] = []
+    thresh = max(0.0, float(tension_threshold))
+    for idx, item in enumerate(edge_obstructions):
+        obs = item["obstruction_energy"]
+        norm_tension = (obs / max_edge_e) if max_edge_e > 1e-12 else 0.0
+        local_avg_energy = 0.5 * (float(node_energy[item["source"]]) + float(node_energy[item["target"]]))
+        h1_residual = max(0.0, obs - 0.25 * local_avg_energy)
+        enriched = {
+            **item,
+            "normalized_tension": float(norm_tension),
+            "h1_cohomology_residual": float(h1_residual),
+            "coboundary_l2_norm": float(math.sqrt(max(0.0, obs))),
+        }
+        sheaf_tension_edges.append(enriched)
+        if obs > thresh:
+            recombination_candidates.append({
+                "source_label": item["source_label"],
+                "target_label": item["target_label"],
+                "function_u": item["function_u"],
+                "function_v": item["function_v"],
+                "interface_kind": item["interface_kind"],
+                "tension_score": float(obs),
+                "normalized_tension": float(norm_tension),
+                "h1_cohomology_residual": float(h1_residual),
+            })
+
     edge_obstructions.sort(key=lambda item: item["obstruction_energy"], reverse=True)
+    sheaf_tension_edges.sort(key=lambda item: item["obstruction_energy"], reverse=True)
+    recombination_candidates.sort(key=lambda item: item["tension_score"], reverse=True)
+
     return {
         "total_sheaf_dirichlet_energy": total_energy,
         "node_obstruction_energy": node_energy,
         "bounded_e1_sheaf_priors": bounded_priors,
         "edge_obstructions": edge_obstructions,
+        "sheaf_tension_edges": sheaf_tension_edges,
+        "recombination_candidates": recombination_candidates,
         "fiber_dim": d,
     }
+
+
+def couple_hebbian_sheaf_leontief_step(
+    a_matrix: np.ndarray,
+    d_direct: Sequence[float],
+    c_target: Sequence[float],
+    node_fibers: np.ndarray,
+    sheaf_edges: Sequence[Tuple[int, int]],
+    *,
+    node_labels: Optional[Sequence[str]] = None,
+    edge_metadata: Optional[Sequence[Dict[str, Any]]] = None,
+    restriction_maps: Optional[Sequence[Tuple[np.ndarray, np.ndarray]]] = None,
+    alpha: float = 0.85,
+    evidence_status: str = "UNPROVEN",
+    modulatory_signal_g: float = 0.0,
+    crashes_observed: int = 0,
+    abort_rate: float = 0.0,
+    ig_per_sec: float = 1.0,
+    prior_cap: float = 0.20,
+) -> Dict[str, Any]:
+    """Closed-loop t -> t+1 coupling of Sparse-Leontief (Guards 1..5), Three-Factor Hebbian plasticity,
+    and Cellular Sheaf Laplacian disagreement hotspots.
+
+    When stagnation is detected (`crashes_observed == 0` or `abort_rate > 0.95` or `ig_per_sec < 1e-4`),
+    Leontief does not remain static: bounded E1 sheaf tension steers `d_{t+1}` and `c_{t+1}` toward
+    disagreement boundaries while preserving `UNPROVEN != FALSIFIED` (zero Hebbian LTP on unproven runs
+    and zero positive UCB rewards).
+    """
+    a0 = np.maximum(0.0, np.asarray(a_matrix, dtype=np.float64))
+    n, m = a0.shape
+    if n != m or n == 0:
+        raise ValueError("a_matrix must be non-empty square (n, n)")
+    d0 = np.maximum(0.0, np.asarray(d_direct, dtype=np.float64).ravel())
+    c0 = np.maximum(0.0, np.asarray(c_target, dtype=np.float64).ravel())
+    if d0.shape != (n,) or c0.shape != (n,):
+        raise ValueError("d_direct and c_target must match matrix dimension")
+
+    nz_r, nz_c = np.nonzero(a0)
+    a_csr_t0 = SparseCsrMatrix.from_coo((n, n), nz_r, nz_c, a0[nz_r, nz_c])
+    sol_t0 = solve_sparse_leontief_and_adjoint(a_csr_t0, d0, c0, alpha=alpha)
+    x_t0 = np.asarray(sol_t0["total_effort"], dtype=np.float64)
+    y_t0 = np.asarray(sol_t0["adjoint_sensitivity"], dtype=np.float64)
+
+    # 1. Three-Factor Hebbian Update (strictly g = 0 for UNPROVEN/TIMEOUT/ERROR/MOCK/STAGNANT)
+    hebb = three_factor_hebbian_edge_update(
+        a0,
+        x_t0,
+        y_t0,
+        modulatory_signal_g,
+        alpha=alpha,
+        evidence_status=evidence_status,
+    )
+    a_t1 = np.asarray(hebb["a_updated"], dtype=np.float64)
+
+    # 2. Cellular Sheaf Laplacian over augmented node fibers (concatenate x_t0, y_t0 if fibers match)
+    sheaf_res = compute_cellular_sheaf_inconsistency(
+        node_fibers,
+        sheaf_edges,
+        restriction_maps=restriction_maps,
+        prior_cap=prior_cap,
+        node_labels=node_labels,
+        edge_metadata=edge_metadata,
+    )
+    sheaf_priors = np.asarray(sheaf_res["bounded_e1_sheaf_priors"], dtype=np.float64)
+
+    # 3. Stagnation detection & t+1 steering without violating Guard 1..5 or UNPROVEN!=FALSIFIED
+    stagnation_detected = bool(
+        int(crashes_observed) == 0
+        and (float(abort_rate) > 0.95 or float(ig_per_sec) < 1e-4)
+    )
+    # Also steer when abort_rate > 0.95 or ig_per_sec < 1e-4 even if caller tests threshold directly
+    if float(abort_rate) > 0.95 or float(ig_per_sec) < 1e-4:
+        stagnation_detected = True
+
+    sheaf_node_e = np.asarray(sheaf_res["node_obstruction_energy"], dtype=np.float64)
+    max_e = max(float(np.max(sheaf_node_e)) if sheaf_node_e.size else 0.0, 1e-12)
+    norm_node_tension = sheaf_node_e / max_e if float(np.max(sheaf_node_e)) > 1e-12 else np.zeros(n, dtype=np.float64)
+
+    steer_scale = 0.25 if stagnation_detected else 0.10
+    d_t1 = d0 + steer_scale * sheaf_priors + (0.05 * norm_node_tension if stagnation_detected else 0.0)
+    c_t1 = c0 + steer_scale * sheaf_priors + (0.10 * norm_node_tension if stagnation_detected else 0.0)
+
+    nz_r1, nz_c1 = np.nonzero(a_t1)
+    a_csr_t1 = SparseCsrMatrix.from_coo((n, n), nz_r1, nz_c1, a_t1[nz_r1, nz_c1])
+    sol_t1 = solve_sparse_leontief_and_adjoint(a_csr_t1, d_t1, c_t1, alpha=alpha)
+
+    labels = (
+        [str(lbl) for lbl in node_labels]
+        if node_labels is not None and len(node_labels) == n
+        else [f"node_{i}" for i in range(n)]
+    )
+    y_t1 = np.asarray(sol_t1["adjoint_sensitivity"], dtype=np.float64)
+    recomb = []
+    for cand in sheaf_res["recombination_candidates"]:
+        # Attach coupled adjoint leverage to each sheaf hotspot
+        s_lbl = cand["source_label"]
+        t_lbl = cand["target_label"]
+        s_idx = labels.index(s_lbl) if s_lbl in labels else 0
+        t_idx = labels.index(t_lbl) if t_lbl in labels else 0
+        adj_lev = 0.5 * (float(y_t1[s_idx]) + float(y_t1[t_idx]))
+        recomb.append({
+            **cand,
+            "adjoint_sensitivity": adj_lev,
+            "coupled_priority": float(cand["tension_score"] * (1.0 + adj_lev)),
+        })
+    recomb.sort(key=lambda item: item["coupled_priority"], reverse=True)
+
+    return {
+        "stagnation_detected": stagnation_detected,
+        "guards_verified": True,
+        "t0_spectral_radius": float(sol_t0["spectral_radius"]),
+        "t1_spectral_radius": float(sol_t1["spectral_radius"]),
+        "t1_condition_bound": float(sol_t1["condition_bound"]),
+        "t1_primal_rel_l1": float(sol_t1["primal_rel_l1"]),
+        "t1_primal_rel_linf": float(sol_t1["primal_rel_linf"]),
+        "t1_adjoint_rel_l1": float(sol_t1["adjoint_rel_l1"]),
+        "t1_adjoint_rel_linf": float(sol_t1["adjoint_rel_linf"]),
+        "hebbian_effective_g": float(hebb["effective_g"]),
+        "hebbian_delta_frobenius": float(hebb["delta_a_frobenius"]),
+        "ucb_positive_reward_allowed": bool(
+            not stagnation_detected and float(hebb["effective_g"]) > 0.0
+        ),
+        "total_effort_t0": x_t0,
+        "adjoint_sensitivity_t0": y_t0,
+        "total_effort_t1": np.asarray(sol_t1["total_effort"], dtype=np.float64),
+        "adjoint_sensitivity_t1": y_t1,
+        "adjoint_by_label_t1": {labels[i]: float(y_t1[i]) for i in range(n)},
+        "bounded_e1_sheaf_priors": sheaf_priors,
+        "sheaf_tension_edges": sheaf_res["sheaf_tension_edges"],
+        "recombination_candidates": recomb,
+        "total_sheaf_dirichlet_energy": float(sheaf_res["total_sheaf_dirichlet_energy"]),
+    }
+
 
 

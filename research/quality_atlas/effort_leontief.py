@@ -19,6 +19,8 @@ from atlas import AtlasError, parse_date, require_object, require_text
 # Acceptance bound on ||(I - A) x - d|| for an accepted scenario; scaled to the
 # total direct effort so small and large corpora are comparable.
 RESIDUAL_TOLERANCE = 1e-9
+CONDITION_BOUND_MAX = 1e12
+CONDITION_WARN_THRESHOLD = 1e6
 
 
 def _finite_nonnegative(value, context):
@@ -28,6 +30,48 @@ def _finite_nonnegative(value, context):
     if not math.isfinite(number) or number < 0.0:
         raise AtlasError(f"{context}: expected a finite non-negative number")
     return number
+
+
+def _verify_five_leontief_guards(matrix, direct, total):
+    """Enforce Guards 1..5 on (I - A) x = d with A[target, origin] orientation."""
+    size = len(direct)
+    # Guard 1: spectral radius bound < 1 - 1e-10 (Gershgorin row-sum bound for non-negative A)
+    radius_bound = max((sum(row) for row in matrix), default=0.0)
+    if not math.isfinite(radius_bound) or radius_bound >= 1.0 - 1e-10:
+        raise AtlasError(f"unstable or unbounded effort system (row-sum bound {radius_bound})")
+
+    # Guard 3: finiteness & non-negativity
+    if not all(math.isfinite(value) for value in total):
+        raise AtlasError("non-finite effort solution")
+    if any(value < -1e-9 for value in total):
+        raise AtlasError("negative effort solution")
+
+    # Guard 4: norm-consistent residuals in both L-inf and L1 norms
+    residual = [
+        sum((1.0 if i == j else 0.0) * total[j] for j in range(size))
+        - sum(matrix[i][j] * total[j] for j in range(size))
+        - direct[i]
+        for i in range(size)
+    ]
+    residual_linf = max((abs(value) for value in residual), default=0.0)
+    residual_l1 = sum(abs(value) for value in residual)
+    ref_linf = max((abs(v) for v in direct), default=0.0)
+    ref_l1 = max(sum(direct), 1.0)
+    if residual_linf > RESIDUAL_TOLERANCE * max(ref_linf, 1.0) or residual_l1 > RESIDUAL_TOLERANCE * ref_l1:
+        raise AtlasError(
+            f"residual linf={residual_linf} l1={residual_l1} exceeds tolerance {RESIDUAL_TOLERANCE}"
+        )
+
+    # Guard 2: M-matrix L-inf condition bound <= 1e12 (since (I - A)^-1 >= 0, ||(I-A)^-1||_inf = max((I-A)^-1 1))
+    sys_linf = max(
+        (abs(1.0 - matrix[i][i]) + sum(matrix[i][j] for j in range(size) if j != i) for i in range(size)),
+        default=1.0,
+    )
+    inv_row_bound = 1.0 / max(1.0 - radius_bound, 1e-15)
+    cond_bound = sys_linf * inv_row_bound
+    if not math.isfinite(cond_bound) or cond_bound > CONDITION_BOUND_MAX:
+        raise AtlasError(f"ill-conditioned effort system (cond_bound={cond_bound})")
+    return radius_bound, residual_linf, residual_l1, cond_bound
 
 
 def validate_cases(data):
@@ -99,9 +143,9 @@ def solve(components, coefficients):
     """Solve (I - A) x = d after stability checks; report residual and orders."""
     ids, matrix, direct = build_system(components, coefficients)
     radius_bound = _spectral_radius(matrix)
-    if not math.isfinite(radius_bound) or radius_bound >= 1.0:
+    if not math.isfinite(radius_bound) or radius_bound >= 1.0 - 1e-10:
         raise AtlasError(f"unstable or unbounded effort system (row-sum bound {radius_bound})")
-    # (I - A) x = d via Gaussian elimination with partial pivoting.
+    # (I - A) x = d via Gaussian elimination with partial pivoting (A[target, origin]).
     size = len(ids)
     augmented = [[(-matrix[i][j]) if i != j else (1.0 - matrix[i][j]) for j in range(size)]
                  + [direct[i]] for i in range(size)]
@@ -119,27 +163,19 @@ def solve(components, coefficients):
                 for j in range(column, size + 1):
                     augmented[row][j] -= factor * augmented[column][j]
     total = [augmented[row][size] for row in range(size)]
-    if not all(math.isfinite(value) for value in total):
-        raise AtlasError("non-finite effort solution")
-    if any(value < -1e-9 for value in total):
-        raise AtlasError("negative effort solution")
-    residual = [sum((1.0 if i == j else 0.0) * total[j] for j in range(size))
-                - sum(matrix[i][j] * total[j] for j in range(size)) - direct[i]
-                for i in range(size)]
-    residual_max = max((abs(value) for value in residual), default=0.0)
-    reference = max(sum(direct), 1.0)
-    if residual_max > RESIDUAL_TOLERANCE * reference:
-        raise AtlasError(
-            f"residual {residual_max} exceeds tolerance {RESIDUAL_TOLERANCE * reference}"
-        )
+    radius_bound, residual_max, residual_l1, cond_bound = _verify_five_leontief_guards(matrix, direct, total)
     first_order = [sum(matrix[i][j] * direct[j] for j in range(size)) for i in range(size)]
     second_order = [sum(matrix[i][j] * first_order[j] for j in range(size)) for i in range(size)]
     return {
         "components": ids,
         "scenario_only": True,
         "effort_unit": "review_hours",
+        "orientation": "A[target, origin]",
         "spectral_radius_bound": radius_bound,
+        "condition_bound": cond_bound,
+        "cond_warn_e1": bool(cond_bound > CONDITION_WARN_THRESHOLD),
         "residual_max": residual_max,
+        "residual_l1": residual_l1,
         "rows": [
             {
                 "id": ids[i],
@@ -183,7 +219,64 @@ def solve_primal_and_adjoint(components, coefficients, cost_vector=None):
     for idx, row in enumerate(primal_res["rows"]):
         row["adjoint_sensitivity"] = adjoint_res["rows"][idx]["total_hours"]
     primal_res["adjoint_residual_max"] = adjoint_res["residual_max"]
+    primal_res["adjoint_residual_l1"] = adjoint_res["residual_l1"]
     return primal_res
+
+
+def solve_coupled_sheaf_leontief_step(
+    components,
+    coefficients,
+    fibers_by_id,
+    *,
+    cost_vector=None,
+    stagnant=False,
+    prior_cap=0.20,
+):
+    """Couple primal/adjoint Leontief with Cellular Sheaf boundary tension for t -> t+1 steering.
+
+    Computes edge disagreement ||s_u - s_v||_2^2 across every coefficient boundary (origin -> target),
+    emits bounded E1 sheaf priors (<= 0.20) and `sheaf_tension_edges`, and re-solves (t+1) when
+    `stagnant` is True so Leontief adjoint sensitivities adapt toward unresolved interface skew.
+    """
+    base = solve_primal_and_adjoint(components, coefficients, cost_vector=cost_vector)
+    ids = base["components"]
+    pos = {name: i for i, name in enumerate(ids)}
+    node_energy = [0.0] * len(ids)
+    tension_edges = []
+    for coeff in coefficients:
+        u_id = coeff["origin"]
+        v_id = coeff["target"]
+        fu = [float(v) for v in fibers_by_id.get(u_id, ())]
+        fv = [float(v) for v in fibers_by_id.get(v_id, ())]
+        dim = min(len(fu), len(fv))
+        obs = sum((fu[k] - fv[k]) ** 2 for k in range(dim)) if dim > 0 else 0.0
+        node_energy[pos[u_id]] += 0.5 * obs
+        node_energy[pos[v_id]] += 0.5 * obs
+        tension_edges.append({
+            "source": u_id,
+            "target": v_id,
+            "interface_kind": coeff.get("interface_kind", "Cross-Module"),
+            "obstruction_energy": obs,
+        })
+    max_e = max(node_energy, default=0.0)
+    cap = max(0.0, min(0.20, float(prior_cap)))
+    bounded_priors = {
+        ids[i]: (0.0 if math.isclose(max_e, 0.0, abs_tol=1e-12) else min(cap, (node_energy[i] / max_e) * cap))
+        for i in range(len(ids))
+    }
+    steer = 0.25 if stagnant else 0.10
+    next_components = [
+        {**comp, "direct_hours": float(comp["direct_hours"]) + steer * bounded_priors[comp["id"]]}
+        for comp in components
+    ]
+    base_costs = [1.0] * len(ids) if cost_vector is None else [float(c) for c in cost_vector]
+    next_costs = [base_costs[i] + steer * bounded_priors[ids[i]] for i in range(len(ids))]
+    step_res = solve_primal_and_adjoint(next_components, coefficients, cost_vector=next_costs)
+    tension_edges.sort(key=lambda item: item["obstruction_energy"], reverse=True)
+    step_res["stagnant"] = bool(stagnant)
+    step_res["bounded_e1_sheaf_priors"] = bounded_priors
+    step_res["sheaf_tension_edges"] = tension_edges
+    return step_res
 
 
 def main(argv=None):

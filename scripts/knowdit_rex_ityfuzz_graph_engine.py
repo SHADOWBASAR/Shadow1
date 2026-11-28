@@ -554,6 +554,80 @@ def update_live_state(analysis: dict[str, Any], snapshot_count: int) -> None:
         logger.warning("IPC live_state update skipped: %s", exc)
 
 
+def run_skry_and_movescanner_gate(
+    package_dir: Path,
+    skry_bin: str | None = None,
+    movescanner_bin: str | None = None,
+    timeout: int = 60,
+) -> dict[str, Any]:
+    """Execute live `skry` and `movescanner` binaries against `package_dir` and report honest counts."""
+    skry_path = skry_bin or shutil.which("skry") or ("/usr/local/bin/skry" if os.path.exists("/usr/local/bin/skry") else None)
+    ms_path = movescanner_bin or shutil.which("movescanner") or ("/usr/local/bin/movescanner" if os.path.exists("/usr/local/bin/movescanner") else None)
+
+    skry_res: dict[str, Any] = {"invoked": False, "binary": skry_path, "status": "UNAVAILABLE", "violations_count": 0, "severity_counts": {}}
+    if skry_path and os.access(skry_path, os.X_OK):
+        skry_res["invoked"] = True
+        env = dict(os.environ)
+        env.setdefault("SKRY_NO_LLM", "1")
+        try:
+            proc = subprocess.run(
+                [skry_path, str(package_dir), "-o", "json"],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                env=env,
+            )
+            stdout_txt = (proc.stdout or "").strip()
+            json_start = stdout_txt.find("{")
+            if json_start >= 0:
+                parsed = json.loads(stdout_txt[json_start:])
+                violations = parsed.get("violations") if isinstance(parsed, dict) else []
+                if isinstance(violations, list):
+                    sev: dict[str, int] = {}
+                    for v in violations:
+                        if isinstance(v, dict):
+                            s = str(v.get("severity") or "unknown").lower()
+                            sev[s] = sev.get(s, 0) + 1
+                    skry_res["status"] = "OK"
+                    skry_res["violations_count"] = len(violations)
+                    skry_res["severity_counts"] = sev
+            if skry_res["status"] != "OK":
+                skry_res["status"] = f"EXIT_{proc.returncode}"
+                skry_res["error"] = (proc.stderr or proc.stdout or "")[:240]
+        except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+            skry_res["status"] = f"ERROR_{exc.__class__.__name__}"
+            skry_res["error"] = str(exc)[:240]
+
+    ms_res: dict[str, Any] = {"invoked": False, "binary": ms_path, "status": "UNAVAILABLE", "findings_count": 0}
+    if ms_path and os.access(ms_path, os.X_OK):
+        ms_res["invoked"] = True
+        try:
+            proc = subprocess.run(
+                [ms_path, "--scan", "--package", str(package_dir)],
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+            combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+            if proc.returncode == 0:
+                ms_res["status"] = "OK"
+                if combined.strip().startswith("{"):
+                    parsed = json.loads(combined.strip())
+                    findings = parsed.get("findings") or parsed.get("violations") or []
+                    ms_res["findings_count"] = len(findings) if isinstance(findings, list) else 0
+            elif "PermissionError" in combined:
+                ms_res["status"] = "PERMISSION_DENIED"
+                ms_res["error"] = combined.strip().splitlines()[-1][:240]
+            else:
+                ms_res["status"] = f"EXIT_{proc.returncode}"
+                ms_res["error"] = combined.strip()[:240]
+        except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+            ms_res["status"] = f"ERROR_{exc.__class__.__name__}"
+            ms_res["error"] = str(exc)[:240]
+
+    return {"skry": skry_res, "movescanner": ms_res}
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="knowdit",
@@ -579,6 +653,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip Neo4j / Sophia III side-effect synchronization",
     )
+    parser.add_argument(
+        "--run-live-gate",
+        action="store_true",
+        help="Also execute live skry and movescanner checks and include honest counts",
+    )
     return parser
 
 
@@ -599,6 +678,9 @@ def main(argv: list[str] | None = None) -> int:
     analysis["ityfuzz_status"] = "UNSUPPORTED_MOVE_V6_V7_BYTECODE"
     analysis["ityfuzz_snapshots_active"] = snapshot_count
     analysis["ityfuzz_snapshot_file"] = snapshot_path
+
+    if args.run_live_gate:
+        analysis["live_gate"] = run_skry_and_movescanner_gate(pkg_dir.resolve())
 
     if not args.no_neo4j:
         analysis["neo4j_synced"] = step_neo4j_sync(analysis)

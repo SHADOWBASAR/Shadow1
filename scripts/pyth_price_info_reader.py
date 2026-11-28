@@ -287,3 +287,183 @@ def resolve_pyth_price_info_via_state_dynamic_field(
         "feed_id": expected_feed_id.lower(),
         "pyth_state_parent": PYTH_MAINNET_STATE_OBJECT_ID,
     }
+
+
+def _atomic_write_json_restricted(target_path: Any, payload: dict[str, Any]) -> None:
+    """Atomically write JSON with 0o640 permissions (Sonar S2612) and no /tmp hardcoding (S5443)."""
+    import json
+    import os
+    from pathlib import Path
+
+    target = Path(target_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = target.with_name(f"{target.name}.tmp.{os.getpid()}")
+    fd = os.open(str(tmp_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2)
+            handle.write("\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+    os.replace(tmp_path, target)
+
+
+def build_canonical_pyth_telemetry(
+    ipc_dir: Any,
+    endpoint: str = "127.0.0.1:9005",
+    checkpoint: int = 341905794,
+    feeds_map: dict[str, dict[str, str | None]] | None = None,
+) -> dict[str, Any]:
+    """Build canonical Pyth telemetry for Rust PythFeedTelemetry and Prometheus exporter.
+
+    Never fabricates hex IDs or prices: unhydrated feeds remain explicitly
+    ``UNHYDRATED_AT_CHECKPOINT`` with ``object_id=None``.
+    """
+    import json
+    from pathlib import Path
+
+    if feeds_map is None:
+        from scripts.ops.install_and_sync_sui_protocols import CANONICAL_12_PYTH_FEEDS
+        feeds_map = CANONICAL_12_PYTH_FEEDS
+
+    ipc_root = Path(ipc_dir).resolve()
+    per_feed_status: dict[str, dict[str, Any]] = {}
+    verified_objects: dict[str, str] = {}
+    verified_feed_ids: list[str] = []
+    primary_evidence: dict[str, Any] | None = None
+
+    for feed_name, meta in feeds_map.items():
+        oid = meta.get("object_id")
+        fid = meta.get("feed_id")
+        if oid and fid:
+            try:
+                resp = get_price_info_object_grpc(oid, endpoint=endpoint)
+                ev = price_telemetry_at_checkpoint(resp, oid, fid, checkpoint)
+                verified_objects[feed_name] = oid
+                if fid not in verified_feed_ids:
+                    verified_feed_ids.append(fid)
+                per_feed_status[feed_name] = {
+                    "onchain_status": "VERIFIED_ON_9005_149B_BCS",
+                    "object_id": oid,
+                    "feed_id": fid,
+                    "observed_price_usd": ev["observed_price_usd"],
+                }
+                if primary_evidence is None or feed_name == "SUI_USD":
+                    primary_evidence = ev
+                continue
+            except Exception:
+                pass
+        per_feed_status[feed_name] = {
+            "onchain_status": "UNHYDRATED_AT_CHECKPOINT",
+            "object_id": None,
+            "feed_id": fid,
+            "observed_price_usd": None,
+        }
+
+    if primary_evidence is not None:
+        primary_evidence["feed_ids"] = verified_feed_ids or primary_evidence["feed_ids"]
+        primary_evidence["price_info_objects"] = verified_objects
+        primary_evidence["price_info_object_id"] = primary_evidence["onchain_object_id"]
+        primary_evidence["per_feed_status"] = per_feed_status
+        return primary_evidence
+
+    # Fallback: reuse existing valid ONCHAIN_PYTH_PRICE_INFO from pyth_feed_telemetry.json if present
+    shm_path = (ipc_root / "pyth_feed_telemetry.json").resolve()
+    if shm_path.is_relative_to(ipc_root) and shm_path.is_file():
+        try:
+            existing = json.loads(shm_path.read_text(encoding="utf-8"))
+            if (
+                isinstance(existing, dict)
+                and existing.get("status") in ("ONCHAIN_PYTH_PRICE_INFO", "ONCHAIN_CHECKPOINT_341905794")
+                and existing.get("onchain_object_id")
+                and existing.get("observed_price_usd") is not None
+                and float(existing["observed_price_usd"]) > 0.0
+                and int(existing.get("freshness_epoch_ms") or 0) > 0
+                and not existing.get("hermes_ready_only", False)
+            ):
+                out = dict(existing)
+                out.setdefault("price_info_object_id", out["onchain_object_id"])
+                out.setdefault("per_feed_status", per_feed_status)
+                return out
+        except Exception:
+            pass
+
+    return {
+        "status": "PYTH_TELEMETRY_MISSING",
+        "source": "local_parallax_grpc_9005_GetObject",
+        "onchain_object_id": None,
+        "price_info_object_id": None,
+        "feed_ids": [],
+        "observed_price_usd": None,
+        "freshness_epoch_ms": 0,
+        "epoch_ms": 0,
+        "checkpoint": int(checkpoint),
+        "vaa_verified": False,
+        "vaa_hex": None,
+        "hermes_ready_only": False,
+        "price_valid": False,
+        "per_feed_status": per_feed_status,
+    }
+
+
+def _needs_pyth_repair(pyth_tel: Any) -> bool:
+    if not isinstance(pyth_tel, dict):
+        return True
+    status = str(pyth_tel.get("status") or "").strip()
+    if status in ("PYTH_TELEMETRY_MISSING", "AUTH_REQUIRED_401", ""):
+        return True
+    if status in ("ONCHAIN_PYTH_PRICE_INFO", "ONCHAIN_CHECKPOINT_341905794"):
+        has_oid = bool(pyth_tel.get("onchain_object_id") or pyth_tel.get("price_info_object_id"))
+        obs = pyth_tel.get("observed_price_usd")
+        has_price = isinstance(obs, (int, float)) and math.isfinite(float(obs)) and float(obs) > 0.0
+        has_feeds = bool(pyth_tel.get("feed_ids"))
+        return not (has_oid and has_price and has_feeds)
+    return False
+
+
+def sync_pyth_telemetry_to_control_files(
+    ipc_dir: Any,
+    endpoint: str = "127.0.0.1:9005",
+    checkpoint: int = 341905794,
+) -> dict[str, Any]:
+    """Propagate verified ONCHAIN_PYTH_PRICE_INFO into all movy_control_*.json files (S8707-contained)."""
+    import json
+    from pathlib import Path
+
+    ipc_root = Path(ipc_dir).resolve()
+    telemetry = build_canonical_pyth_telemetry(ipc_root, endpoint=endpoint, checkpoint=checkpoint)
+    updated_files: list[str] = []
+    control_files = sorted(ipc_root.glob("movy_control_*.json"))
+
+    if telemetry.get("status") == "ONCHAIN_PYTH_PRICE_INFO" and telemetry.get("observed_price_usd"):
+        shm_path = (ipc_root / "pyth_feed_telemetry.json").resolve()
+        if shm_path.is_relative_to(ipc_root):
+            _atomic_write_json_restricted(shm_path, telemetry)
+        for ctrl_path in control_files:
+            resolved_ctrl = ctrl_path.resolve()
+            if not resolved_ctrl.is_relative_to(ipc_root):
+                continue
+            try:
+                data = json.loads(resolved_ctrl.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if not isinstance(data, dict):
+                continue
+            if _needs_pyth_repair(data.get("pyth_feed_telemetry")):
+                data["pyth_feed_telemetry"] = dict(telemetry)
+                data["pyth_freshness_epoch_ms"] = telemetry["freshness_epoch_ms"]
+                _atomic_write_json_restricted(resolved_ctrl, data)
+                updated_files.append(resolved_ctrl.name)
+
+    return {
+        "status": telemetry.get("status"),
+        "observed_price_usd": telemetry.get("observed_price_usd"),
+        "verified_feeds_count": len(telemetry.get("price_info_objects") or {}),
+        "total_control_files": len(control_files),
+        "updated_files_count": len(updated_files),
+        "updated_files": updated_files,
+    }

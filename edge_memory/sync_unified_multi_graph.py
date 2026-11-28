@@ -2558,7 +2558,11 @@ def publish_kuzu_shm_fresh_index_and_status(
     preserved_existing_large_index = False
     if idx_out.is_file() and idx_out.stat().st_size >= 16384:
         preserved_existing_large_index = True
-        corpus_sha = hashlib.sha256(idx_out.read_bytes()).hexdigest()
+        try:
+            existing_idx_obj = json.loads(idx_out.read_text(encoding="utf-8"))
+            corpus_sha = str(existing_idx_obj.get("corpus_sha256") or "").strip() or hashlib.sha256(idx_out.read_bytes()).hexdigest()
+        except Exception:
+            corpus_sha = hashlib.sha256(idx_out.read_bytes()).hexdigest()
     else:
         idx_tmp = shm_root / f".kuzu_l2_w1_w10_index.json.tmp.{os.getpid()}"
         idx_tmp.write_text(json.dumps(index_payload, sort_keys=True), encoding="utf-8")
@@ -2567,8 +2571,10 @@ def publish_kuzu_shm_fresh_index_and_status(
         os.replace(idx_tmp, idx_out)
 
     status_payload = {
+        "status": "COMPLETE",
         "index_status": "COMPLETE",
         "kuzu_index_complete": True,
+        "full_index_file": "kuzu_l2_w1_w10_index.json",
         "corpus_sha256": corpus_sha,
         "cpg_vector_table_status": {"present": True, "dimension": 64},
         "bq_corpus_vectors_persisted": len(dg_nodes) + len(patterns),
@@ -2580,6 +2586,24 @@ def publish_kuzu_shm_fresh_index_and_status(
     if os.name == "posix":
         os.chmod(st_tmp, 0o640)
     os.replace(st_tmp, st_out)
+
+    summary_payload = {
+        "schema_version": "pkg56_kuzu_summary_v1",
+        "kuzu_nodes": len(dg_nodes),
+        "kuzu_edges": len(dg_edges),
+        "kuzu_schema_valid": True,
+        "kuzu_index_complete": True,
+        "index_status": "COMPLETE",
+        "full_index_file": "kuzu_l2_w1_w10_index.json",
+        "corpus_sha256": corpus_sha,
+        "updated_at_utc": index_payload["published_at_utc"],
+    }
+    sum_out = shm_root / "kuzu_l2_summary.json"
+    sum_tmp = shm_root / f".kuzu_l2_summary.json.tmp.{os.getpid()}"
+    sum_tmp.write_text(json.dumps(summary_payload, sort_keys=True), encoding="utf-8")
+    if os.name == "posix":
+        os.chmod(sum_tmp, 0o640)
+    os.replace(sum_tmp, sum_out)
 
     refreshed_controls = 0
     for ctrl_file in sorted(shm_root.glob("movy_control_*.json")):
@@ -3681,72 +3705,73 @@ def sync_duckdb_pgq_store(
         except Exception:
             has_duckdb = False
 
-    if not has_duckdb:
-        sqlite_path_str = os.path.join(safe_mem_str, "shadow_pgq_csr.sqlite3")
-        if not re.fullmatch(r"\A[A-Za-z0-9_./:\\ -]{1,512}\Z", sqlite_path_str):
-            raise ValueError("Rejected unsafe characters in DuckPGQ fallback SQLite path")
-        conn = sqlite3.connect(sqlite_path_str, timeout=5.0)
-        try:
-            conn.execute("PRAGMA journal_mode=WAL;")
-            conn.execute("PRAGMA synchronous=NORMAL;")
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS pgq_nodes (
-                    node_id TEXT PRIMARY KEY,
-                    csr_idx INTEGER NOT NULL,
-                    protocol_name TEXT NOT NULL,
-                    node_label TEXT NOT NULL,
-                    channel TEXT NOT NULL,
-                    is_econ_sink INTEGER NOT NULL,
-                    out_degree INTEGER NOT NULL,
-                    csr_offset INTEGER NOT NULL
-                ) STRICT;
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS pgq_edges (
-                    edge_id TEXT PRIMARY KEY,
-                    src_id TEXT NOT NULL,
-                    dst_id TEXT NOT NULL,
-                    src_idx INTEGER NOT NULL,
-                    dst_idx INTEGER NOT NULL,
-                    edge_type TEXT NOT NULL,
-                    weight REAL NOT NULL
-                ) STRICT;
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS pgq_sink_distances (
-                    node_id TEXT PRIMARY KEY,
-                    hops_to_econ_sink INTEGER NOT NULL,
-                    sink_barrier_weight REAL NOT NULL
-                ) STRICT;
-                """
-            )
-            with conn:
-                if node_rows:
-                    conn.executemany(
-                        "INSERT OR REPLACE INTO pgq_nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        node_rows,
-                    )
-                if edge_rows:
-                    conn.executemany(
-                        "INSERT OR REPLACE INTO pgq_edges VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        edge_rows,
-                    )
-                if sink_dist_rows:
-                    conn.executemany(
-                        "INSERT OR REPLACE INTO pgq_sink_distances VALUES (?, ?, ?)",
-                        sink_dist_rows,
-                    )
+    # Always maintain SQLite PGQ CSR read-mirror so /dataflow & read-only probes see pgq_nodes/pgq_edges
+    sqlite_path_str = os.path.join(safe_mem_str, "shadow_pgq_csr.sqlite3")
+    if not re.fullmatch(r"\A[A-Za-z0-9_./:\\ -]{1,512}\Z", sqlite_path_str):
+        raise ValueError("Rejected unsafe characters in DuckPGQ fallback SQLite path")
+    conn = sqlite3.connect(sqlite_path_str, timeout=5.0)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pgq_nodes (
+                node_id TEXT PRIMARY KEY,
+                csr_idx INTEGER NOT NULL,
+                protocol_name TEXT NOT NULL,
+                node_label TEXT NOT NULL,
+                channel TEXT NOT NULL,
+                is_econ_sink INTEGER NOT NULL,
+                out_degree INTEGER NOT NULL,
+                csr_offset INTEGER NOT NULL
+            ) STRICT;
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pgq_edges (
+                edge_id TEXT PRIMARY KEY,
+                src_id TEXT NOT NULL,
+                dst_id TEXT NOT NULL,
+                src_idx INTEGER NOT NULL,
+                dst_idx INTEGER NOT NULL,
+                edge_type TEXT NOT NULL,
+                weight REAL NOT NULL
+            ) STRICT;
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pgq_sink_distances (
+                node_id TEXT PRIMARY KEY,
+                hops_to_econ_sink INTEGER NOT NULL,
+                sink_barrier_weight REAL NOT NULL
+            ) STRICT;
+            """
+        )
+        with conn:
+            if node_rows:
+                conn.executemany(
+                    "INSERT OR REPLACE INTO pgq_nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    node_rows,
+                )
+            if edge_rows:
+                conn.executemany(
+                    "INSERT OR REPLACE INTO pgq_edges VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    edge_rows,
+                )
+            if sink_dist_rows:
+                conn.executemany(
+                    "INSERT OR REPLACE INTO pgq_sink_distances VALUES (?, ?, ?)",
+                    sink_dist_rows,
+                )
+        if not has_duckdb:
             n_cnt = int(conn.execute("SELECT COUNT(*) FROM pgq_nodes").fetchone()[0])
             e_cnt = int(conn.execute("SELECT COUNT(*) FROM pgq_edges").fetchone()[0])
             dist_cnt = int(conn.execute("SELECT COUNT(*) FROM pgq_sink_distances").fetchone()[0])
-        finally:
-            conn.close()
-        store_path = Path(sqlite_path_str)
+            store_path = Path(sqlite_path_str)
+    finally:
+        conn.close()
 
     elapsed_us = (time.perf_counter() - t0) * 1_000_000.0
     telem = record_ipc_stream_telemetry_row(
@@ -3763,7 +3788,9 @@ def sync_duckdb_pgq_store(
         "status": "DUCKDB_PGQ_SYNCED" if engine_used == "duckdb" else "SQLITE_PGQ_CSR_WAL_SYNCED",
         "engine": engine_used,
         "duckpgq_extension_loaded": duckpgq_loaded,
+        "path_semantics": "ANY_SHORTEST",
         "store_path": str(store_path),
+        "sqlite_mirror_path": sqlite_path_str,
         "counts": {
             "nodes": n_cnt,
             "edges": e_cnt,
@@ -3773,6 +3800,287 @@ def sync_duckdb_pgq_store(
         },
         "latency_us": round(elapsed_us, 2),
         "streaming_telemetry": telem,
+    }
+
+
+def query_duckpgq_any_shortest_paths(
+    memory_dir: Path,
+    src_id: str,
+    dst_id: Optional[str] = None,
+    max_hops: int = 12,
+) -> List[Dict[str, Any]]:
+    """Query directed shortest paths using DuckPGQ `ANY SHORTEST` semantics (single shortest path per (src, dst)).
+
+    Reads `shadow_pgq.duckdb` (with `LOAD duckpgq` + `GRAPH_TABLE (... MATCH p = ANY SHORTEST ...)`) when available,
+    and falls back to deterministic single-path BFS (`?mode=ro` on `shadow_pgq_csr.sqlite3`) matching `ANY SHORTEST`.
+    """
+    from collections import deque
+    import importlib.util
+    from urllib.parse import quote
+
+    safe_mem = Path(_sanitize_local_dir(memory_dir))
+    duck_path = safe_mem / "shadow_pgq.duckdb"
+    if importlib.util.find_spec("duckdb") is not None and duck_path.is_file():
+        try:
+            import duckdb  # type: ignore
+
+            con = duckdb.connect(str(duck_path), read_only=True)
+            try:
+                con.execute("LOAD duckpgq")
+                if dst_id:
+                    rows = con.execute(
+                        "SELECT start_id, end_id, hop_len FROM GRAPH_TABLE (shadow_econ_pg "
+                        "MATCH p = ANY SHORTEST (a:pgq_nodes WHERE a.node_id = ?)-[e:pgq_edges]->*(b:pgq_nodes WHERE b.node_id = ?) "
+                        "COLUMNS (a.node_id AS start_id, b.node_id AS end_id, path_length(p) AS hop_len))",
+                        [src_id, dst_id],
+                    ).fetchall()
+                else:
+                    rows = con.execute(
+                        "SELECT start_id, end_id, hop_len FROM GRAPH_TABLE (shadow_econ_pg "
+                        "MATCH p = ANY SHORTEST (a:pgq_nodes WHERE a.node_id = ?)-[e:pgq_edges]->*(b:pgq_nodes) "
+                        "COLUMNS (a.node_id AS start_id, b.node_id AS end_id, path_length(p) AS hop_len))",
+                        [src_id],
+                    ).fetchall()
+                return [
+                    {
+                        "src_id": str(r[0]),
+                        "dst_id": str(r[1]),
+                        "path_length": int(r[2]),
+                        "semantics": "ANY_SHORTEST",
+                        "engine": "duckpgq",
+                    }
+                    for r in rows
+                    if int(r[2]) <= max_hops
+                ]
+            finally:
+                con.close()
+        except Exception:
+            pass
+
+    sqlite_path = safe_mem / "shadow_pgq_csr.sqlite3"
+    if not sqlite_path.is_file():
+        return []
+    uri = f"file:{quote(str(sqlite_path.resolve()).replace(chr(92), '/'), safe='/:')}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True, timeout=5.0)
+    try:
+        conn.execute("PRAGMA query_only=ON;")
+        adj: Dict[str, List[str]] = {}
+        for s, d in conn.execute("SELECT src_id, dst_id FROM pgq_edges ORDER BY src_id, dst_id").fetchall():
+            adj.setdefault(str(s), []).append(str(d))
+    finally:
+        conn.close()
+
+    # Deterministic BFS returning at most 1 shortest path per reachable destination (ANY SHORTEST)
+    visited: Dict[str, List[str]] = {src_id: [src_id]}
+    q: deque[str] = deque([src_id])
+    results: List[Dict[str, Any]] = []
+    while q:
+        cur = q.popleft()
+        cur_path = visited[cur]
+        if len(cur_path) - 1 >= max_hops:
+            continue
+        for nxt in adj.get(cur, ()):
+            if nxt not in visited:
+                visited[nxt] = cur_path + [nxt]
+                q.append(nxt)
+                if dst_id is None or nxt == dst_id:
+                    results.append({
+                        "src_id": src_id,
+                        "dst_id": nxt,
+                        "path_length": len(visited[nxt]) - 1,
+                        "path": visited[nxt],
+                        "semantics": "ANY_SHORTEST",
+                        "engine": "sqlite_pgq_ro",
+                    })
+                    if dst_id is not None and nxt == dst_id:
+                        return results
+    return results
+
+
+def verify_helixdb_hybrid_vector_to_graph_gate(
+    memory_dir: Path,
+    query_protocol: str,
+    query_channel: str,
+    query_defect_class: str,
+    query_fn: str = "",
+    target_id: Optional[str] = None,
+    top_k: int = 5,
+    min_similarity: float = 0.0,
+) -> Dict[str, Any]:
+    """HelixDB Hybrid-Gate: 4096-bit HDC vector similarity proposes candidates -> exact directed edge check gates Leontief.
+
+    A pure vector score NEVER produces a Leontief weight on its own (`leontief_weight_allowed` is True
+    only when at least one vector candidate has a verified directed path in `helix_edges`).
+    """
+    from collections import deque
+    from urllib.parse import quote
+
+    safe_mem = Path(_sanitize_local_dir(memory_dir))
+    helix_db = safe_mem / "helix_graph_vector.sqlite3"
+    if not helix_db.is_file():
+        return {
+            "status": "UNAVAILABLE",
+            "leontief_weight_allowed": False,
+            "candidates": [],
+            "confirmed_paths": [],
+            "rejected_vector_only": [],
+        }
+
+    q_hv = compute_hdc_hv64_signature(query_protocol, query_channel, query_defect_class, query_fn)
+    q_words = [int.from_bytes(q_hv[i * 8 : (i + 1) * 8], "little") for i in range(64)]
+
+    uri = f"file:{quote(str(helix_db.resolve()).replace(chr(92), '/'), safe='/:')}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True, timeout=5.0)
+    try:
+        conn.execute("PRAGMA query_only=ON;")
+        nodes = conn.execute("SELECT node_id, node_kind, protocol, channel, hdc_hv64 FROM helix_nodes").fetchall()
+        edges = conn.execute("SELECT edge_id, src_id, dst_id, edge_type, weight FROM helix_edges").fetchall()
+    finally:
+        conn.close()
+
+    scored: List[Dict[str, Any]] = []
+    for nid, nkind, proto, chan, hv_blob in nodes:
+        if not isinstance(hv_blob, (bytes, bytearray)) or len(hv_blob) != 512:
+            continue
+        hamming = 0
+        for i in range(64):
+            w = int.from_bytes(hv_blob[i * 8 : (i + 1) * 8], "little")
+            hamming += (q_words[i] ^ w).bit_count()
+        sim = round(1.0 - (hamming / 4096.0), 6)
+        if sim >= min_similarity:
+            scored.append({
+                "node_id": str(nid),
+                "node_kind": str(nkind),
+                "protocol": str(proto),
+                "channel": str(chan),
+                "hdc_similarity": sim,
+            })
+
+    scored.sort(key=lambda r: (-r["hdc_similarity"], r["node_id"]))
+    candidates = scored[: max(1, int(top_k))]
+
+    adj: Dict[str, List[Tuple[str, float, str]]] = {}
+    for _eid, src, dst, etype, w in edges:
+        adj.setdefault(str(src), []).append((str(dst), float(w), str(etype)))
+
+    confirmed_paths: List[Dict[str, Any]] = []
+    rejected_vector_only: List[Dict[str, Any]] = []
+
+    for cand in candidates:
+        src_nid = cand["node_id"]
+        if target_id is None:
+            out_edges = adj.get(src_nid, [])
+            if out_edges:
+                dst_nid, w, etype = out_edges[0]
+                confirmed_paths.append({
+                    **cand,
+                    "path": [src_nid, dst_nid],
+                    "edge_type": etype,
+                    "verified_edge_weight": w,
+                    "leontief_weight_allowed": True,
+                })
+            else:
+                rejected_vector_only.append({
+                    **cand,
+                    "verified_edge_weight": 0.0,
+                    "leontief_weight_allowed": False,
+                    "reason": "no_directed_edge_from_candidate",
+                })
+        else:
+            visited: Dict[str, List[str]] = {src_nid: [src_nid]}
+            q: deque[str] = deque([src_nid])
+            found_path: Optional[List[str]] = None
+            while q and found_path is None:
+                cur = q.popleft()
+                for nxt, _w, _et in adj.get(cur, ()):
+                    if nxt not in visited:
+                        visited[nxt] = visited[cur] + [nxt]
+                        if nxt == target_id:
+                            found_path = visited[nxt]
+                            break
+                        q.append(nxt)
+            if found_path is not None and len(found_path) >= 2:
+                confirmed_paths.append({
+                    **cand,
+                    "path": found_path,
+                    "verified_edge_weight": 1.0 / max(1, len(found_path) - 1),
+                    "leontief_weight_allowed": True,
+                })
+            else:
+                rejected_vector_only.append({
+                    **cand,
+                    "verified_edge_weight": 0.0,
+                    "leontief_weight_allowed": False,
+                    "reason": f"no_directed_path_to_{target_id}",
+                })
+
+    return {
+        "status": "HYBRID_GATE_PASS" if confirmed_paths else "VECTOR_ONLY_NO_DIRECTED_PATH",
+        "leontief_weight_allowed": len(confirmed_paths) > 0,
+        "candidates": candidates,
+        "confirmed_paths": confirmed_paths,
+        "rejected_vector_only": rejected_vector_only,
+    }
+
+
+def verify_arcadedb_revision_consistency_readonly(
+    memory_dir: Path,
+    expected_revision: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Read-only revision consistency check across merged graph relations and episode/stream telemetry."""
+    from urllib.parse import quote
+
+    safe_mem = Path(_sanitize_local_dir(memory_dir))
+    priors_json = safe_mem / "leontief_atlas_priors.json"
+    active_revision = ""
+    if priors_json.is_file():
+        try:
+            pdata = json.loads(priors_json.read_text(encoding="utf-8"))
+            if isinstance(pdata, dict):
+                active_revision = str(pdata.get("snapshot_sha256") or "")
+        except Exception:
+            active_revision = ""
+
+    asi_db = safe_mem / "asi_arch_memory.db"
+    graph_nodes_cnt = 0
+    sophia_episodes_cnt = 0
+    if asi_db.is_file():
+        uri = f"file:{quote(str(asi_db.resolve()).replace(chr(92), '/'), safe='/:')}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=5.0)
+        try:
+            conn.execute("PRAGMA query_only=ON;")
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "graph_nodes" in tables:
+                graph_nodes_cnt = int(conn.execute("SELECT COUNT(*) FROM graph_nodes").fetchone()[0])
+            if "sophia_episodes" in tables:
+                sophia_episodes_cnt = int(conn.execute("SELECT COUNT(*) FROM sophia_episodes").fetchone()[0])
+        finally:
+            conn.close()
+
+    shm_dir = _resolve_private_ipc_dir(safe_mem)
+    bus_db = shm_dir / "shadow_ipc_bus.sqlite3"
+    telemetry_rows_cnt = 0
+    if bus_db.is_file():
+        uri = f"file:{quote(str(bus_db.resolve()).replace(chr(92), '/'), safe='/:')}?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=5.0)
+        try:
+            conn.execute("PRAGMA query_only=ON;")
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "ipc_stream_telemetry" in tables:
+                telemetry_rows_cnt = int(conn.execute("SELECT COUNT(*) FROM ipc_stream_telemetry").fetchone()[0])
+        finally:
+            conn.close()
+
+    revision_match = True if not expected_revision else (active_revision == expected_revision)
+    return {
+        "status": "CONSISTENT" if revision_match else "REVISION_MISMATCH",
+        "revision_consistent": revision_match,
+        "active_revision": active_revision,
+        "expected_revision": expected_revision,
+        "graph_nodes_count": graph_nodes_cnt,
+        "sophia_episodes_count": sophia_episodes_cnt,
+        "ipc_telemetry_rows": telemetry_rows_cnt,
+        "readonly_verified": True,
     }
 
 

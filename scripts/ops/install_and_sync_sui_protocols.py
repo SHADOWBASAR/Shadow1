@@ -19,10 +19,14 @@ canonical Sui DeFi/Bridge protocols and 4 Oracle architectures:
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
+import re
 import sys
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any
 
@@ -123,8 +127,8 @@ CANONICAL_17_SUI_PROTOCOLS: dict[str, dict[str, Any]] = {
         "canonical_slug": "bluefin",
         "aliases": ["bluefin_perps", "bluefin_dex"],
         "category": "perps",
-        "mainnet_package_id": "0x3aa59e9192647d17e01f3738c4c39812e9e9745a4f8b9261654909a7272d06b9",
-        "upgraded_package_id": "0x3aa59e9192647d17e01f3738c4c39812e9e9745a4f8b9261654909a7272d06b9",
+        "mainnet_package_id": "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",
+        "upgraded_package_id": "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",
         "shared_objects": [],
         "local_paths": ["move_targets/bluefin", "packages/bluefin"],
     },
@@ -150,8 +154,8 @@ CANONICAL_17_SUI_PROTOCOLS: dict[str, dict[str, Any]] = {
         "canonical_slug": "typus",
         "aliases": ["typus_dov", "typus_finance"],
         "category": "options_dov",
-        "mainnet_package_id": "0x322ef74c9091a8b67b1a14c2a3a6880886b6476d1564a85a269c0d8d59b99044",
-        "upgraded_package_id": "0x322ef74c9091a8b67b1a14c2a3a6880886b6476d1564a85a269c0d8d59b99044",
+        "mainnet_package_id": "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",
+        "upgraded_package_id": "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",
         "shared_objects": [],
         "local_paths": ["move_targets/typus"],
     },
@@ -159,9 +163,9 @@ CANONICAL_17_SUI_PROTOCOLS: dict[str, dict[str, Any]] = {
         "canonical_slug": "nemo",
         "aliases": ["nemo_yield", "nemo_protocol"],
         "category": "yield_tranching",
-        "mainnet_package_id": "0x46b3b0343a91651e5b27147c8a9198229d3a3a0808b90d35f0b8a8b1a9e77153",
-        "upgraded_package_id": "0x46b3b0343a91651e5b27147c8a9198229d3a3a0808b90d35f0b8a8b1a9e77153",
-        "shared_objects": [],
+        "mainnet_package_id": "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a",
+        "upgraded_package_id": "0x45fe3ef1ed2d9b444b8041a84e426242ad129483bf56000cdd514b8065967f4d",
+        "shared_objects": ["0x6f8c395de3f250e08c01a25500c185d74cb182002d76750189c7e20a514befa8"],
         "local_paths": ["move_targets/nemo"],
     },
     "wormhole_bridge": {
@@ -359,6 +363,343 @@ def hydrate_missing_protocol_from_local_checkpoint(
     }
 
 
+def _safe_target_dir(targets_root: Path, slug: str) -> Path:
+    """Resolve `<targets_root>/<slug>` with strict S8707 path-containment."""
+    if not re.fullmatch(r"[a-z0-9_]+", slug) or slug not in CANONICAL_17_SUI_PROTOCOLS:
+        raise ValueError(f"Invalid or non-canonical protocol slug: {slug!r}")
+    root_resolved = targets_root.resolve()
+    target_resolved = (root_resolved / slug).resolve()
+    if not target_resolved.is_relative_to(root_resolved):
+        raise ValueError(f"Path traversal rejected for slug {slug!r}")
+    return target_resolved
+
+
+def _parse_proto_varint(data: bytes, offset: int) -> tuple[int, int]:
+    value = 0
+    for shift in range(0, 70, 7):
+        if offset >= len(data):
+            raise ValueError("truncated protobuf varint")
+        byte = data[offset]
+        offset += 1
+        value |= (byte & 127) << shift
+        if byte < 128:
+            return value, offset
+    raise ValueError("protobuf varint overflow")
+
+
+def _parse_proto_fields(data: bytes) -> dict[int, list[Any]]:
+    result: dict[int, list[Any]] = {}
+    offset = 0
+    while offset < len(data):
+        tag, offset = _parse_proto_varint(data, offset)
+        field, wire = tag >> 3, tag & 7
+        if field == 0:
+            raise ValueError("invalid protobuf field")
+        if wire == 0:
+            value, offset = _parse_proto_varint(data, offset)
+        elif wire == 2:
+            size, offset = _parse_proto_varint(data, offset)
+            if size > len(data) - offset:
+                raise ValueError("truncated protobuf bytes")
+            value = data[offset : offset + size]
+            offset += size
+        elif wire == 1:
+            value = data[offset : offset + 8]
+            offset += 8
+        elif wire == 5:
+            value = data[offset : offset + 4]
+            offset += 4
+        else:
+            raise ValueError("unsupported protobuf wire type")
+        result.setdefault(field, []).append(value)
+    return result
+
+
+def _parse_bcs_move_package(bcs_bytes: bytes) -> dict[str, Any]:
+    """Parse Sui BCS `Object::Data::Package` (tag 0x01) into version and `{module_name: .mv_bytes}`."""
+    if len(bcs_bytes) < 42 or bcs_bytes[0] != 1:
+        return {"object_id": "", "version": 0, "modules": {}}
+    pkg_id = "0x" + bcs_bytes[1:33].hex()
+    version = int.from_bytes(bcs_bytes[33:41], "little")
+    offset = 41
+    mod_count, offset = _parse_proto_varint(bcs_bytes, offset)
+    modules: dict[str, bytes] = {}
+    for _ in range(mod_count):
+        name_len, offset = _parse_proto_varint(bcs_bytes, offset)
+        mod_name = bcs_bytes[offset : offset + name_len].decode("utf-8", errors="replace")
+        offset += name_len
+        mv_len, offset = _parse_proto_varint(bcs_bytes, offset)
+        mv_bytes = bcs_bytes[offset : offset + mv_len]
+        offset += mv_len
+        if re.fullmatch(r"[A-Za-z0-9_]+", mod_name) and mv_bytes:
+            modules[mod_name] = mv_bytes
+    return {"object_id": pkg_id, "version": version, "modules": modules}
+
+
+def fetch_package_modules_via_grpc(
+    package_id: str,
+    endpoint: str = "127.0.0.1:9005",
+    timeout: float = 10.0,
+) -> dict[str, Any]:
+    """Fetch a Sui MovePackage and its `.mv` module bytes from local PARALLAX gRPC :9005."""
+    import grpc
+    from google.protobuf import field_mask_pb2
+
+    if endpoint not in ("127.0.0.1:9005", "127.0.0.1:9002", "localhost:9005", "localhost:9002"):
+        raise ValueError("Strict offline rule: only local PARALLAX :9002/:9005 endpoints are allowed")
+    if not re.fullmatch(r"0x[0-9a-fA-F]{64}", package_id):
+        raise ValueError(f"Invalid 64-hex package_id: {package_id!r}")
+
+    identifier = package_id.encode("ascii")
+    mask = field_mask_pb2.FieldMask(paths=["object_id", "version", "digest", "package", "bcs"])
+    request = b"\x0a" + bytes([len(identifier)]) + identifier
+    serialized_mask = mask.SerializeToString()
+    request += b"\x1a" + bytes([len(serialized_mask)]) + serialized_mask
+
+    with grpc.insecure_channel(endpoint) as channel:
+        response = channel.unary_unary("/sui.rpc.v2.LedgerService/GetObject")(
+            request, timeout=timeout
+        )
+
+    resp_fields = _parse_proto_fields(response)
+    obj_raw = (resp_fields.get(1) or [b""])[0]
+    if not isinstance(obj_raw, bytes) or not obj_raw:
+        raise ValueError(f"Empty GetObject response for {package_id}")
+    obj_fields = _parse_proto_fields(obj_raw)
+    obj_id = (obj_fields.get(2) or [b""])[0].decode("utf-8", errors="replace")
+    version = int((obj_fields.get(3) or [0])[0])
+    digest = (obj_fields.get(4) or [b""])[0].decode("utf-8", errors="replace")
+
+    modules: dict[str, bytes] = {}
+    # 1. Try sui.rpc.v2.Object.bcs (field 1: Bcs{name="Object", value=bytes})
+    for bcs_blob in obj_fields.get(1, []):
+        if isinstance(bcs_blob, bytes):
+            bcs_fields = _parse_proto_fields(bcs_blob)
+            raw_bcs = (bcs_fields.get(2) or [b""])[0]
+            if isinstance(raw_bcs, bytes) and raw_bcs[:1] == b"\x01":
+                parsed_pkg = _parse_bcs_move_package(raw_bcs)
+                if parsed_pkg["modules"]:
+                    modules.update(parsed_pkg["modules"])
+                    version = version or parsed_pkg["version"]
+                    obj_id = obj_id or parsed_pkg["object_id"]
+
+    # 2. Fallback: sui.rpc.v2.Object.package (field 9)
+    if not modules:
+        for pkg_blob in obj_fields.get(9, []):
+            if not isinstance(pkg_blob, bytes):
+                continue
+            pkg_fields = _parse_proto_fields(pkg_blob)
+            for mod_blob in pkg_fields.get(2, []):
+                if not isinstance(mod_blob, bytes):
+                    continue
+                mod_fields = _parse_proto_fields(mod_blob)
+                mod_name_raw = (mod_fields.get(1) or [b""])[0]
+                mod_bytes = (mod_fields.get(2) or [b""])[0]
+                if isinstance(mod_name_raw, bytes) and isinstance(mod_bytes, bytes) and mod_bytes:
+                    mod_name = mod_name_raw.decode("utf-8", errors="replace")
+                    if re.fullmatch(r"[A-Za-z0-9_]+", mod_name):
+                        modules[mod_name] = mod_bytes
+
+    return {
+        "object_id": obj_id or package_id,
+        "version": version,
+        "digest": digest,
+        "modules": modules,
+    }
+
+
+def fetch_readonly_graphql_package_metadata(
+    package_id: str,
+    graphql_endpoint: str = "https://graphql.mainnet.sui.io/graphql",
+    shared_objects: list[str] | None = None,
+    timeout: float = 8.0,
+) -> dict[str, Any]:
+    """Read-only Sui GraphQL query for MovePackage modules and optional object dynamicFields (0 tx)."""
+    if not re.fullmatch(r"0x[0-9a-fA-F]{64}", package_id):
+        raise ValueError(f"Invalid 64-hex package_id: {package_id!r}")
+    if not graphql_endpoint.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        raise ValueError("Unsupported GraphQL endpoint scheme")
+
+    query = """
+    query ShadowReadOnlyPackage($addr: SuiAddress!) {
+      object(address: $addr) {
+        address
+        version
+        digest
+        asMovePackage {
+          modules(first: 50) {
+            nodes { name }
+          }
+        }
+      }
+    }
+    """.strip()
+    body = json.dumps({"query": query, "variables": {"addr": package_id}}).encode("utf-8")
+    req = urllib.request.Request(
+        graphql_endpoint,
+        data=body,
+        headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "SHADOW-ProtocolHydrator/1.0"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        obj = ((data.get("data") or {}).get("object")) or {}
+        mod_nodes = (((obj.get("asMovePackage") or {}).get("modules") or {}).get("nodes")) or []
+        result: dict[str, Any] = {
+            "ok": True,
+            "address": obj.get("address") or package_id,
+            "version": obj.get("version"),
+            "digest": obj.get("digest"),
+            "module_names": [n.get("name") for n in mod_nodes if isinstance(n, dict) and n.get("name")],
+            "dynamic_fields": {},
+        }
+        for sobj in (shared_objects or [])[:3]:
+            if not re.fullmatch(r"0x[0-9a-fA-F]{64}", sobj):
+                continue
+            df_q = json.dumps({
+                "query": "query ShadowDF($id: SuiAddress!) { object(address: $id) { dynamicFields(first: 10) { nodes { name { type { repr } } } } } }",
+                "variables": {"id": sobj},
+            }).encode("utf-8")
+            df_req = urllib.request.Request(
+                graphql_endpoint,
+                data=df_q,
+                headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "SHADOW-ProtocolHydrator/1.0"},
+                method="POST",
+            )
+            with urllib.request.urlopen(df_req, timeout=timeout) as df_resp:
+                df_data = json.loads(df_resp.read().decode("utf-8"))
+            nodes = ((((df_data.get("data") or {}).get("object") or {}).get("dynamicFields") or {}).get("nodes")) or []
+            result["dynamic_fields"][sobj] = [
+                ((n.get("name") or {}).get("type") or {}).get("repr")
+                for n in nodes if isinstance(n, dict)
+            ]
+        return result
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as exc:
+        return {"ok": False, "error": f"{exc.__class__.__name__}: {exc}"}
+
+
+def _write_restricted_file(path: Path, data: bytes | str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = path.with_name(f"{path.name}.tmp.{os.getpid()}")
+    fd = os.open(str(tmp_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data.encode("utf-8") if isinstance(data, str) else data)
+            handle.flush()
+            os.fsync(handle.fileno())
+    except Exception:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
+        raise
+    os.replace(tmp_path, path)
+
+
+def hydrate_missing_protocols_on_vm(
+    targets_root: Path,
+    grpc_endpoint: str = "127.0.0.1:9005",
+    graphql_endpoint: str | None = None,
+    revela_bin: str | None = None,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Non-destructively hydrate missing canonical Move targets via local :9005 gRPC + Revela.
+
+    Existing protocol directories containing `.move` or `.mv` files are NEVER overwritten.
+    """
+    root_resolved = targets_root.resolve()
+    results: dict[str, dict[str, Any]] = {}
+    hydrated_count = 0
+    preserved_count = 0
+    failed_count = 0
+
+    for slug, meta in CANONICAL_17_SUI_PROTOCOLS.items():
+        target_dir = _safe_target_dir(root_resolved, slug)
+        if target_dir.is_dir() and (any(target_dir.rglob("*.move")) or any(target_dir.rglob("*.mv"))):
+            preserved_count += 1
+            results[slug] = {"status": "EXISTING_PRESERVED", "path": str(target_dir)}
+            continue
+
+        if dry_run:
+            results[slug] = {"status": "DRY_RUN_MISSING", "path": str(target_dir)}
+            continue
+
+        pkg_candidates = []
+        for k in ("upgraded_package_id", "mainnet_package_id"):
+            pid = str(meta.get(k) or "").strip()
+            if pid and pid not in pkg_candidates:
+                pkg_candidates.append(pid)
+
+        fetched: dict[str, Any] | None = None
+        last_err = ""
+        for pid in pkg_candidates:
+            try:
+                cand = fetch_package_modules_via_grpc(pid, endpoint=grpc_endpoint)
+                if cand.get("modules"):
+                    fetched = cand
+                    break
+            except Exception as exc:
+                last_err = f"{exc.__class__.__name__}: {exc}"
+
+        if not fetched or not fetched.get("modules"):
+            failed_count += 1
+            results[slug] = {
+                "status": "GRPC_HYDRATION_FAILED",
+                "error": last_err or "no modules returned",
+                "package_ids_tried": pkg_candidates,
+            }
+            continue
+
+        mv_dir = target_dir / "bytecode_modules"
+        src_dir = target_dir / "sources"
+        mv_dir.mkdir(parents=True, exist_ok=True)
+        for mod_name, mod_bytes in fetched["modules"].items():
+            mv_path = (mv_dir / f"{mod_name}.mv").resolve()
+            if not mv_path.is_relative_to(target_dir):
+                raise ValueError(f"Path traversal rejected for module {mod_name!r}")
+            _write_restricted_file(mv_path, mod_bytes)
+
+        revela_res = decompile_mv_directory_with_revela(mv_dir, src_dir, revela_bin=revela_bin)
+        move_toml_path = (target_dir / "Move.toml").resolve()
+        if move_toml_path.is_relative_to(target_dir) and not move_toml_path.exists():
+            toml_body = (
+                f'[package]\nname = "{slug}"\nversion = "0.0.1"\nedition = "2024.beta"\n\n'
+                f'[addresses]\n{slug} = "{fetched["object_id"]}"\n'
+            )
+            _write_restricted_file(move_toml_path, toml_body)
+
+        gql_meta = None
+        if graphql_endpoint:
+            gql_meta = fetch_readonly_graphql_package_metadata(
+                fetched["object_id"],
+                graphql_endpoint=graphql_endpoint,
+                shared_objects=meta.get("shared_objects"),
+            )
+            meta_path = (target_dir / "graphql_metadata.json").resolve()
+            if meta_path.is_relative_to(target_dir):
+                _write_restricted_file(meta_path, json.dumps(gql_meta, indent=2) + "\n")
+
+        hydrated_count += 1
+        results[slug] = {
+            "status": "HYDRATED_FROM_9005",
+            "package_id": fetched["object_id"],
+            "version": fetched["version"],
+            "mv_count": len(fetched["modules"]),
+            "decompiled_count": revela_res.get("decompiled_count", 0),
+            "revela_status": revela_res.get("status"),
+            "graphql_ok": gql_meta.get("ok") if isinstance(gql_meta, dict) else None,
+        }
+
+    return {
+        "ok": failed_count == 0,
+        "targets_root": str(root_resolved),
+        "total_canonical": len(CANONICAL_17_SUI_PROTOCOLS),
+        "preserved_count": preserved_count,
+        "hydrated_count": hydrated_count,
+        "failed_count": failed_count,
+        "protocols": results,
+    }
+
+
 def verify_all_protocols_and_feeds(root: Path = REPO_ROOT) -> dict[str, Any]:
     errors: list[str] = []
     if len(CANONICAL_17_SUI_PROTOCOLS) != 17:
@@ -421,10 +762,40 @@ def verify_all_protocols_and_feeds(root: Path = REPO_ROOT) -> dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Verify & sync all 17 Sui protocols and 12 Pyth 149B feeds (PKG-49).")
+    parser = argparse.ArgumentParser(description="Verify & sync all 17 Sui protocols and 12 Pyth 149B feeds (PKG-49/PKG-54).")
     parser.add_argument("--verify-all", action="store_true", help="Verify all 17 protocols and 12 Pyth feeds")
+    parser.add_argument("--hydrate-missing-on-vm", action="store_true", help="Hydrate missing canonical protocols via local :9005 gRPC + Revela")
+    parser.add_argument("--targets-root", default=str(REPO_ROOT / "move_targets"), help="Move targets root directory")
+    parser.add_argument("--grpc-endpoint", default="127.0.0.1:9005", help="Local PARALLAX gRPC endpoint")
+    parser.add_argument("--graphql-endpoint", default=None, help="Optional read-only Sui GraphQL endpoint for metadata enrichment")
+    parser.add_argument("--sync-pyth-ipc", default=None, help="Optional SHM IPC dir to sync Pyth telemetry into movy_control_*.json")
+    parser.add_argument("--dry-run", action="store_true", help="Report missing targets without writing")
     parser.add_argument("--root", default=str(REPO_ROOT), help="Workspace root")
     args = parser.parse_args()
+
+    if args.hydrate_missing_on_vm:
+        res = hydrate_missing_protocols_on_vm(
+            Path(args.targets_root),
+            grpc_endpoint=args.grpc_endpoint,
+            graphql_endpoint=args.graphql_endpoint,
+            dry_run=args.dry_run,
+        )
+        if args.sync_pyth_ipc:
+            from scripts.pyth_price_info_reader import sync_pyth_telemetry_to_control_files
+            res["pyth_sync"] = sync_pyth_telemetry_to_control_files(
+                Path(args.sync_pyth_ipc), endpoint=args.grpc_endpoint
+            )
+        print(json.dumps(res, indent=2))
+        return 0 if res["ok"] else 1
+
+    if args.sync_pyth_ipc:
+        from scripts.pyth_price_info_reader import sync_pyth_telemetry_to_control_files
+        res = sync_pyth_telemetry_to_control_files(
+            Path(args.sync_pyth_ipc), endpoint=args.grpc_endpoint
+        )
+        print(json.dumps(res, indent=2))
+        return 0 if res.get("status") == "ONCHAIN_PYTH_PRICE_INFO" else 1
+
     res = verify_all_protocols_and_feeds(Path(args.root))
     print(json.dumps(res, indent=2))
     return 0 if res["ok"] else 1

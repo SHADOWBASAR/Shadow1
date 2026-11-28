@@ -1466,3 +1466,138 @@ flowchart LR
 | **Stufe 5** | **`PKG-46` & `PKG-52` Aktive Nichtlineare Solver-Verdrahtung ($t \to t+1$), Single-Encoder (`ERR-BUS-02`) & 6 Crates** | `@mathgraph-v2` & `@pkg-rust-v2` $\to$ `@math-leiter` & `@rust-leiter` | **Echte Produktions-Verdrahtung** von funktionsgranularem `3-Layer Supra-DIIM`, `Eisenberg-Noe` ($\hat{\rho} \ge 0.95$), periodisch rückverankertem `Woodbury` ($M \le 16$ + `Guard 4`), dünnbesetztem $O(h\cdot|E|)$ `Max-Plus` + `RedHerring` und `FixedShareDiscountedHedgeCalibrator` ($c_i(t+1)$) in `recompute_leontief_priors_from_graph()` über `write_canonical_leontief_sbf_and_arrow()`; aktive Rust-Caller für alle ausgebauten lokalen Crates (`CsrMatrixF64`, `LeontiefPriorSnapshot`, `PrequentialHedgeCalibrator`, `FrameworkHandoffSpan`, `MapElitesArchive`, `HdcDeduplicator`). |
 | **Stufe 6** | **`PKG-47` & `PKG-51` `--extra-sources`, `AdaptiveInvariantMutationState` $\to$ SMT, Inline `:9005` Queue-Drain & `IG/s`** | `@pkg-movy-v2` & `@pkg-rust-v2` $\to$ `@fw-leiter` & `@rust-leiter` | `--extra-sources shadow_oracle_<target>.move` in `Movy v0.0.4`, Rückfluss von `AdaptiveInvariantMutationState` in `synthesize_grounded_smt2_from_source` (`invariant_synthesizer.rs`), Inline-`:9005`-Patched-Control-Drainer für `ipc_validation_queue` (`489` Kombis × `796` 4D-Missionen) und aktive `IG/s`-Frühabbruch-/Handoff-Steuerung (`FrameworkHandoffSpan`). |
 | **Stufe 7** | **`PKG-44` Sauberer Übergabe-Commit, CI/Sonar/CodeRabbit-Gate & Dual-VM-Rollout** | `@azure-deploy-sync` $\to$ `@coordinator` (`Carbon`) + `OpenClaw` | Verifizierter Commit in `Shadow1-PKG28C-Uebergabe` (GitHub PR `#2`, GitLab MR `!2` 5/5 grün, SonarQube `Passed` `A/A`, CodeRabbit `0 issues`) $\to$ `git bundle` + `sync-manifest` Rollout auf **Azure `40.90.237.97`** (`6` Worker + `:9002/:9005`) & **GCP `shadow-control`** (`8` Worker + `:9002/:9005`), `/proc/<pid>/cwd` & `/proc/<pid>/exe` SHA-256 Readback + 8-Glieder-Nachweis in `docs/00-AGENT-COMMUNICATION.md` & `docs/progress.json`. |
+
+
+---
+
+## 32. Phase II Erweiterung (`Stufe 8–11` / `PKG-54..PKG-57`): 17-Protokoll-Vollhydrierung (`gRPC` + `GraphQL` + `Pyth 12/12`), `Skry`/`Knowdit`-Live-Gate, `373.248`-Multi-Tier-Defektraum & 4-Knoten-GPU/Graph-Lastverteilung (`28.11.2026`)
+
+Auf Basis der verifizierten Nacht-Telemetrie vom `28.11.2026` (`shadow_kuzu_read_healthy_targets = 12/12`, `4` neue `VERIFIED_E2`-Jobs in `ipc_validation_queue`, `237` geerdete SAT-SMT-Zeugen, `3` autonome `StrategyPivots`, `ONCHAIN_PYTH_PRICE_INFO = $0.80864996` auf `:9005`) schließt Phase II alle verbleibenden Lücken zwischen Planung und realer 4-Knoten-Ausführung:
+
+### 32.1 17-Protokoll-Vollhydrierung auf GCP (`gRPC :9002/:9005` + `Sui GraphQL` + `Revela`) & `Skry` / `Knowdit` / `MoveScanner` Live-Gate (`PKG-54`)
+
+```mermaid
+flowchart LR
+    subgraph CHAIN["1. LIVE ON-CHAIN & UPSTREAM QUELLEN (ZERO-MAINNET-TX)"]
+        GRPC["Lokale PARALLAX Forks<br/>:9002 (CP 339738000)<br/>:9005 (CP 341905794)<br/>LedgerService/GetObject (.mv + 149B Pyth)"]
+        GQL["Sui GraphQL RPC (Read-Only)<br/>DynamicFields, SharedObjects,<br/>Package-Versionen V1->V2 & TypeTags"]
+        GH["Verifizierte Upstream Move-Repos<br/>(GitHub / arXiv / Audit-Korpus)<br/>DeepBook v3, Cetus, NAVI, Scallop, Suilend,<br/>Kriya, FlowX, Bluefin, Haedal, Volo, Typus, Nemo"]
+    end
+
+    subgraph HYD["2. VOLLSTÄNDIGE 17-PROTOKOLL-HYDRIERUNG AUF GCP (/mnt/disks/shadow-data/move_targets)"]
+        P10["10 vorhandene Quell-/Bytecode-Targets<br/>deepbook | navi_prime | cetus_clmm | turbos<br/>aftermath | scallop_protocol | suilend<br/>bucket | wormhole_bridge | x_oracle (4 Oracles)"]
+        P7["7 nachhydrierte Mainnet-Pakete (PKG-54)<br/>kriya | flowx | bluefin | haedal<br/>volo | typus | nemo<br/>(.mv Bytecode via :9005 + Revela V1->V2)"]
+        PYTH12["12/12 Kanonische Pyth-Feeds<br/>ONCHAIN_PYTH_PRICE_INFO (149B BCS)<br/>Durchreichung observed_price_usd in<br/>alle movy_control_<target>.json"]
+    end
+
+    subgraph STATIC["3. STATISCHE & DATALOG-FAKTEN-GENERATOREN (ECHTES AUSFÜHRUNGS-GATE)"]
+        SKRY["/usr/local/bin/skry<br/>Datalog W1..W10 Fakten<br/>(writes_shared, reads_feed, takes_cap,<br/>checks_sender, wraps_object, upgraded_from)"]
+        KNOW["/usr/local/bin/knowdit<br/>Move Knowledge-Graph &<br/>Cross-Module Call/Taint-Extraktion"]
+        MSCAN["/usr/local/bin/movescanner +<br/>tree-sitter-move (Move 2024 CST)<br/>30 Defektklassen-Detektoren"]
+    end
+
+    GRPC & GQL & GH --> P10 & P7 & PYTH12
+    P10 & P7 --> SKRY & KNOW & MSCAN
+```
+
+1. **Schließung der 7 fehlenden Protokoll-Ordner auf GCP (`kriya`, `flowx`, `bluefin`, `haedal`, `volo`, `typus`, `nemo`):**
+   - Extraktion der realen `.mv`-Module zu allen `17` kanonischen Mainnet-/Upgrade-Package-IDs (`CANONICAL_17_SUI_PROTOCOLS`) direkt über den lokalen `:9005` gRPC-Fork (`GetObject`) ergänzt um Read-Only `Sui GraphQL`-Metadaten (`SharedObject`-Versionen, `DynamicField`-Kinder, Upgrade-Historie `V1 -> V2`) und `revela`-Dekompilation.
+2. **Durchgängige Pyth-Usability (`shadow_pyth_usable_targets: 0 -> 12/12`):**
+   - `movy_dual_solver_sync_orchestrator.py` und `rust_controller/src/storage_router.rs` (`PythFeedTelemetry::resolve_from_ipc_or_env`) übernehmen `observed_price_usd`, `price_valid = true` und `status = "ONCHAIN_PYTH_PRICE_INFO"` verlustfrei in jede `movy_control_<target>.json`-Datei; unhydrierte Feeds bleiben ehrlich als `UNHYDRATED_AT_CHECKPOINT` markiert (`0` Fake-Preise).
+3. **Verbindliches Ausführungs-Gate für `Skry`, `Knowdit` & `MoveScanner`:**
+   - Jedes der drei Binaries (`/usr/local/bin/skry`, `/usr/local/bin/knowdit`, `/usr/local/bin/movescanner`) wird mit realen CLI-Aufrufen gegen die `17` Protokoll-Targets geprüft, die Ausgaben in typisierte Kanten (`W1..W10`, Call-/Taint-Pfade, AST-Treffer) überführt und stille No-Op-/Exit-Fehler als Metrik sichtbar gemacht (`0` positive UCB-Rewards bei Fehlern).
+
+---
+
+## 33. Offensiver `373.248`-Multi-Tier-Defektraum (`4.096` HDC/Klassen × `796` Triples × `489` Combos), Hebbian-Sheaf-Leontief & Autonome Invarianten-Neukombination (`PKG-55`)
+
+```mermaid
+flowchart TB
+    subgraph DOM["1. REALE DOMÄNENWISSENS- & DEFEKTQUELLEN"]
+        K1["Group 1: 1.188 historische Move-Findings<br/>Group 2: 20 PropertySpec-Templates<br/>Group 3: 16 Kalibrierungspaare<br/>167 Clean Move Advisories"]
+        K2["30 kanonische Move-Defektklassen<br/>4.096-Bit HDC / Subklassen-Signaturraum<br/>796 Pareto-Defekt-Triples<br/>485/489 Cross-Protokoll-Kombinationen"]
+        SPACE["Expliziter 373.248 Multi-Tier-Suchraum<br/>Tier 1 (Same-Channel, direkt)<br/>Tier 2 (Cross-Channel, intra-Protokoll)<br/>Tier 3 (Cross-Protocol Flash-PTB, 17 Protokolle)"]
+        K1 & K2 --> SPACE
+    end
+
+    subgraph MATH["2. OFFENSIVER LEONTIEF + HEBBIAN + CELLULAR SHEAF KERN (t -> t+1)"]
+        L5["5 Nichtlineare Graph-Solver<br/>Primal (I-aA)x=d & Adjoint (I-aA^T)y=c<br/>3-Layer Supra-DIIM | Eisenberg-Noe<br/>Woodbury (M<=16) | Sparse Max-Plus"]
+        HEBB["Three-Factor Hebbian Plasticity +<br/>Cellular Sheaf Laplacian (L_F)<br/>Kohomologie-Inkonsistenz deckt<br/>Cross-Module Invarianten-Brüche auf"]
+        SBF["Zero-JSON SBF v1 + Arrow IPC v2<br/>leontief_atlas_priors.{sbf,arrow}<br/>(17 Protokolle + Funktions-Granularität)"]
+        L5 --> HEBB --> SBF
+    end
+
+    subgraph EXEC["3. GESCHLOSSENE RÜCKKOPPLUNG & AUTONOME NEUKOMBINATION BEI STAGNATION"]
+        RUN["Movy v0.0.4 (--extra-sources) +<br/>Z3/cvc5 Dual-Solver + Sui-Prover +<br/>PARALLAX :9005 Replay-Drainer"]
+        CHECK{"Erfolg / Information Gain?<br/>(IG/s >= 1e-4 oder<br/>neuer Crash / SAT-Zeuge?)"}
+        PIVOT["Autonomer Invarianten- & Kombi-Generator<br/>1. Adjoint/Sheaf-Spannungsmaximum wählen<br/>2. Neue T2/T3-Kombination aus 373.248-Raum ziehen<br/>3. Neue Move-Oracle + QF_BV256-SMT-Formel kompilieren"]
+        GATE["Ehrliches E1 -> E2 -> E3 Gate<br/>E2: >=2 disjunkte Familien + Patched-Control=0<br/>E3: Ungepatchter :9005 Replay > $100 + @verifier"]
+        RUN --> CHECK
+        CHECK -->|"Ja: Zeuge gefunden"| GATE
+        CHECK -->|"Nein: 0 Crashes / Abort > 95% / IG/s < 1e-4"| PIVOT
+        PIVOT -->|"Injiziert neue Oracle/SMT/PTB-Seeds"| RUN
+        GATE & PIVOT -->|"Echte Kanten-Gewichte & Negativ-Evidenz (Sophia/Cognee)"| L5
+    end
+
+    SPACE --> L5
+    SBF --> RUN
+```
+
+1. **Mathematische & strukturelle Ausschöpfung des `373.248`-Raums (`72 × 72 × 72` / `30` Klassen × `6` Kanäle × `3` Rollen × Multi-Protokoll-Kopplungen + `4.096`-Bit HDC):**
+   - Statt immer dieselben statischen Seeds abzufragen, indiziert der Generator deterministisch unbesuchte Zellen im `T1/T2/T3`-Raum (`373.248` gerichtete Produzent-Propagierer-Konsument-Kombinationen über die `17` Protokolle), gefiltert durch reale Erreichbarkeit im Call-/SharedObject-Graphen (`BitVec`-Erreichbarkeit + `Kùzu W1..W10`) und priorisiert über `leontief_atlas_priors.sbf`.
+2. **Echte Rücksteuerung über die Graphen bei ausbleibendem Erfolg (`Closed-Loop Invariant Mutation`):**
+   - Bleibt ein Target über `>= 1.000` Executions ohne neuen Coverage-/Crash-Fortschritt (`abort_rate > 0.95` oder `IG/s < 10^{-4}` nach `15 s`), wird die Episode in `Sophia III` (`UNPROVEN` vs. `FALSIFIED` strikt getrennt) und `Cognee` vermerkt, die Three-Factor-Hebbian-Kopplung dämpft unproduktive Kanten, und die **Cellular-Sheaf-Kohomologie** selektiert das Nachbar-Modulpaar mit maximaler Schnittstellen-Diskrepanz (z. B. Rundungs-/Decimals-/Oracle-Staleness-Übergang zwischen zwei Protokollen), um sofort eine **neue zusammengesetzte PropertySpec** (`Move`-Oracle für `--extra-sources` + `QF_BV256`-SMT-Formel + `TransactionData::V1` Flash-PTB-Seed) zu synthetisieren.
+
+---
+
+## 34. 6-Graph-Datenbank-Gating & 4-Knoten-Hardware-Lastverteilung (`GCP` + `Azure` + `Jetson CUDA GPU` + `LAN-PC Neo4j`) (`PKG-56`)
+
+```mermaid
+flowchart TB
+    subgraph N1["KNOTEN 1: GCP shadow-control (96 GiB RAM · 12 vCPU · 242 GiB Disk)"]
+        G_EXEC["Schwere Haupt-Ausführung<br/>6 Movy-Fuzzer (RAM-gecappt) +<br/>PARALLAX :9002/:9005 Forks +<br/>Dual-Solver Z3/cvc5 + Skry/Knowdit"]
+        G_DB["Neo4j L3 (:7687, 49.149 Knoten)<br/>+ Kùzu L2/CPG (/dev/shm/shadow_ipc)<br/>+ Sophia III + SQLite-WAL IPC-Bus"]
+    end
+
+    subgraph N2["KNOTEN 2: AZURE 40.90.237.97 (64 GiB RAM · 8 vCPU · 500 GB /srv/shadow)"]
+        A_EXEC["Formale & Bytecode-Verifikation (entlastet!)<br/>sui-prover + Boogie + Z3/cvc5 +<br/>Revela V1->V2 Skew auf 625 .mv-Modulen<br/>(max. 2-4 leichte Worker, 60 GiB RAM frei)"]
+        A_DB["ArcadeDB L3 (:2480 shadow_l3_graph)<br/>Vereint Graph + SQL + Zeitreihen-Telemetrie<br/>+ Persistenter Kùzu-SHM-Index"]
+    end
+
+    subgraph N3["KNOTEN 3: JETSON ORIN (or@192.168.178.36 · CUDA 13.2 GPU · 275 GiB NVMe)"]
+        J_GPU["Nativer CUDA 13.2 cuSPARSE Coprozessor<br/>FP64 Sparse-Leontief, Supra-DIIM,<br/>Hebbian & Cellular-Sheaf Iterationen<br/>(3,17x GPU-Speedup, Residuum < 1e-13)"]
+        J_DB["Eingebettete Edge-Graphen<br/>LadybugDB 0.15.3 (CSR/Arrow) +<br/>Kùzu 0.11.3 + 4096-Bit HDC-Index"]
+    end
+
+    subgraph N4["KNOTEN 4: LAN GRAPH-PC (192.168.178.41 :7474/:7687) & DESKTOP"]
+        P_DB["Zentraler Analyse- & Gegenproben-Graph<br/>Neo4j 5.26 (:7474/:7687) Projektionen +<br/>DuckDB/DuckPGQ Parquet-Snapshots +<br/>HelixDB Hybrid-Vektor/Graph-Prüfung"]
+    end
+
+    J_GPU -->|"Signierte .sbf/.arrow Priors"| N1 & N2
+    N1 & N2 -->|"Episoden, SAT-Zeugen & Kanten-Deltas"| P_DB & J_DB
+    P_DB -->|"Mehrhop- & GDS/PGQ-Prioritäten"| N1 & N2
+```
+
+| Datenbank / Knoten | Konkrete Rolle in SHADOW1 | Verbindliches Funktions- & Gating-Kriterium (`PKG-56`) |
+| :--- | :--- | :--- |
+| **`Neo4j` (`GCP :7687` & `PC 192.168.178.41:7687`)** | Zentraler L3-Wissens- & Cross-Protokoll-Graph (`49.149` Knoten, `53.112` Kanten) + analytische Mehrhop-/Projektions-Gegenprobe auf dem PC | Authentifizierter Read/Write-Healthcheck, versionierte Code-/Call-/Datenfluss-Projektion ohne Überschreiben von Rohfakten, `0` `NaN`-Metriken. |
+| **`ArcadeDB` (`Azure 127.0.0.1:2480`, `shadow_l3_graph`)** | Konsolidierter Multi-Model-L3-Speicher auf Azure (OpenCypher-Graph + SQL-Join zu Laufzeit-Telemetrie derselben Revision) | `SHADOW_GRAPH_BACKEND=arcadedb`, `neo4j_updated=true` verifiziert, kombinierte Revisions-Abfrage über Graphkanten + Episoden-Zeitreihen. |
+| **`Kùzu 0.11.3` (`L2` + `CPG 64-d`) & `LadybugDB 0.15.3`** | Lock-freier SHM-Strukturindex (`kuzu_l2_w1_w10_index.json`) auf VMs + eingebetteter CSR-/Arrow-Codegraph auf Jetson Orin | `shadow_kuzu_read_healthy_targets == 12/12` auf GCP **und** dauerhaft `> 0` auf Azure (kein Zurückfallen auf `StructuralFallbackIncomplete`); identischer Arrow-Roundtrip zu Leontief. |
+| **`HelixDB` & `DuckDB / DuckPGQ`** | `HelixDB`: `4096-Bit`-HDC-/Vektor-Ähnlichkeitssuche mit anschließender exakter Pfadprüfung; `DuckPGQ`: historische SQL/PGQ-Snapshots (`ANY SHORTEST` Semantik beachtet) | Reproduzierbarer Paritätstest (gefilterte Vektorsuche $\to$ exakte Kantenbestätigung; `duckpgq_nodes > 0` & `duckpgq_edges > 0` in `:9101/dataflow`). |
+| **`Sophia III` & `Cognee` (`asi_arch_memory.db`)** | Episodisches Gedächtnis (`5.716+` Episoden, `3.185` historische Referenzbefunde) & FP-Demotion (`UNPROVEN != FALSIFIED`) | Strikt `?mode=ro` für alle Leser, Single-Writer-Transaktionen, `0` DB-Resets (`F-28`). |
+| **`Jetson Orin GPU` (`or@192.168.178.36`)** | Entlastet Azure (`64 GiB`) und GCP von dichten/iterativen Matrix-Läufen via nativem CUDA `13.2` `cuSPARSE` FP64 Kernel | Synchronisierter Stand unter `/home/or/shadow1`, reproduzierbarer GPU-CSR-Leontief-/Sheaf-Lauf mit Rückspeisung von `leontief_atlas_priors.{sbf,arrow}`. |
+
+---
+
+## 35. Swarm-Oberagenten-Architektur (`@[plugin:swarm]`), Web/GitHub/arXiv-Recherchepflicht & Verbindliche `@sonarqube` / GitHub / GitLab CI-Gates (`PKG-57`)
+
+1. **Führung durch 5 disjunkte `0-KB`-Oberagenten unter `@coordinator` (`F-27`/`F-28` strikt gewahrt):**
+   - Alle älteren Worker (`> 300 KB`) bleiben unangetastet in `waiting` (`0` Kills, `0` Tokenverbrauch).
+   - Jede der 4 neuen Stufen (`Stufe 8–11`) wird von einem dedizierten, frischen **`0-KB`-Oberagenten** mit eigenem Datei-Claim, klarer Abnahmeschwelle und eigenem Eintrag in `.system_generated/swarm/plan.json` verantwortet:
+     1. **`@ober-protokolle-28` (`Stufe 8` / `PKG-54`):** `17` Sui-Protokolle (`7` fehlende Mainnet-Pakete via `:9005` gRPC + Sui GraphQL + Revela nachhydrieren), `12/12` Pyth-Usability in `movy_control_*.json`, reales Ausführungs-Gate für `skry`, `knowdit` & `movescanner` auf GCP.
+     2. **`@ober-leontief-373k-28` (`Stufe 9` / `PKG-55`):** `373.248`-Multi-Tier-Defektgenerator (`T1/T2/T3` × `4.096` HDC × `796` Triples × `489` Combos), offensive Leontief-Hebbian-Sheaf-Kopplung (`ea02ef4b` produktiv verdrahtet) und geschlossene Invarianten-Neukombination bei `0` Crashes / Stagnation.
+     3. **`@ober-multigraph-6db-28` (`Stufe 10A` / `PKG-56A`):** Durchgängiges Gating aller 6 Graph-/Memory-Systeme (`Neo4j` GCP + LAN-PC `192.168.178.41:7687`, `ArcadeDB` Azure OpenCypher+SQL, `LadybugDB`, `HelixDB` Vektor$\to$Pfad, `DuckPGQ` `duckpgq_nodes > 0`, `Sophia III` + persistenter Azure Kùzu-SHM-Index).
+     4. **`@ober-jetson-gpu-28` (`Stufe 10B` / `PKG-56B`):** Synchronisation & Aktivierung von **Jetson Orin (`or@192.168.178.36`)** als CUDA-`13.2`-`cuSPARSE` Sparse-Leontief-/Sheaf- & `LadybugDB`/`Kùzu`-Edge-Coprozessor zur gezielten Entlastung der kleineren Azure-VM.
+     5. **`@ober-ci-vm-rollout-28` (`Stufe 11` / `PKG-57`):** Aktive Nutzung von `@sonarqube` (`sonar analyze secrets`, `sonar quality-gate status -p SHADOWBASAR_Shadow1 --pull-request 3` $\to$ `Passed`), GitHub Actions CI, GitLab 5-Stage CI (`#76+`), koordiniertes Rollout auf GCP + Azure + Jetson + PC-Graph und ehrlicher `E1 -> E2 -> E3` Live-Readback.
+2. **Aktive Forschungs- & Quellenpflicht für die Oberagenten:**
+   - Jeder Oberagent nutzt gezielt `search_web` (GitHub Upstream Move-Repositories, Sui GraphQL/gRPC-Spezifikationen, aktuelle arXiv-/Security-Arbeiten zu Sparse/Sheaf-Laplacians, Datalog-CPG und DeFi-Invariantensynthese), prüft jede Annahme gegen den realen Projektcode und liefert einen vollständigen **8-Glieder-Bericht** (`Quelle -> Caller -> Eingabe -> Verarbeitung -> Ausgabe -> Writer -> Leser -> nächste Entscheidung`).

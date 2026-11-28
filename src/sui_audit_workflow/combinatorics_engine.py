@@ -15,8 +15,11 @@ Implements Layers 3, 4, and 5 of the 10-Layer ASI-Arch Swarm:
 from __future__ import annotations
 
 import hashlib
+import json
+import math
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from .memory_graph import CogneePropertyGraph, ExtractedModuleGraph, SophiaEpisodicMemory
@@ -2411,4 +2414,671 @@ def synthesize_adaptive_non_triplet_missions(
         "domain_patterns_applied_count": len(pattern_list),
         "knowledge_stores_linked": stores_linked,
     }
+
+
+# ---------------------------------------------------------------------------
+# STAGE 9 (PKG-55): Deterministic Stateful 373,248 Multi-Tier Combospace
+# (72^3 = 373,248 over 30 Defect Classes + 20 Templates + 16 Calibration Pairs
+#  + 6 Touch Channels; 4,096-bit HDC; 796 Pareto Triples; 485/489 Combos;
+#  1,188 Group-1 Findings; Leontief Adjoint y_t + Cellular Sheaf Coupling)
+# ---------------------------------------------------------------------------
+
+COMBOSPACE_AXIS_SIZE: int = 72
+COMBOSPACE_TOTAL_CELLS: int = COMBOSPACE_AXIS_SIZE ** 3  # 373,248
+HDC_BIT_WIDTH: int = 4096
+HDC_WORDS_COUNT: int = HDC_BIT_WIDTH // 64  # 64 x u64
+
+CANONICAL_30_DEFECT_CLASSES: tuple[tuple[str, str, str], ...] = (
+    ("A1", "Betrag", "Producer"),
+    ("A2", "Betrag", "Producer"),
+    ("A3", "Betrag", "Producer"),
+    ("A4", "Betrag", "Monetizer"),
+    ("A5", "Betrag", "Producer"),
+    ("B1", "Betrag", "Propagator"),
+    ("B2", "Betrag", "Monetizer"),
+    ("B3", "Position", "Propagator"),
+    ("B4", "Position", "Propagator"),
+    ("B5", "Betrag", "Propagator"),
+    ("C1", "Berechtigung", "Producer"),
+    ("C2", "Berechtigung", "Producer"),
+    ("C3", "Berechtigung", "Producer"),
+    ("C4", "Berechtigung", "Propagator"),
+    ("C5", "Berechtigung", "Monetizer"),
+    ("D1", "Objekt", "Producer"),
+    ("D2", "Objekt", "Propagator"),
+    ("D3", "Objekt", "Propagator"),
+    ("D4", "Objekt", "Monetizer"),
+    ("D5", "Objekt", "Propagator"),
+    ("E1", "Zeit", "Producer"),
+    ("E2", "Zeit", "Propagator"),
+    ("E3", "Zeit", "Propagator"),
+    ("E4", "Zeit", "Monetizer"),
+    ("E5", "Nachricht", "Propagator"),
+    ("F1", "Betrag", "Monetizer"),
+    ("F2", "Position", "Monetizer"),
+    ("F3", "Nachricht", "Monetizer"),
+    ("F4", "Objekt", "Monetizer"),
+    ("F5", "Zeit", "Monetizer"),
+)
+
+CANONICAL_6_TOUCH_CHANNELS: tuple[str, ...] = (
+    "Betrag",
+    "Zeit",
+    "Position",
+    "Objekt",
+    "Berechtigung",
+    "Nachricht",
+)
+
+CHANNEL_TO_INTERFACE: dict[str, str] = {
+    "Betrag": "Decimals",
+    "Zeit": "Oracle-Timestamp",
+    "Position": "FlashLoan-Receipt",
+    "Objekt": "Version-Skew",
+    "Berechtigung": "Version-Skew",
+    "Nachricht": "Oracle-Timestamp",
+}
+
+_TIER_ORDER: dict[str, int] = {
+    "T1_SAME_CHANNEL": 1,
+    "T2_CROSS_CHANNEL": 2,
+    "T3_CROSS_PROTOCOL_FLASH_PTB": 3,
+}
+
+
+def _resolve_contained_path(base_dir: Path, *parts: str) -> Path:
+    """Resolve child path with strict path-containment guard (Sonar S8707)."""
+    base_resolved = base_dir.resolve()
+    candidate = base_resolved.joinpath(*parts).resolve()
+    candidate.relative_to(base_resolved)
+    return candidate
+
+
+def _safe_load_json_list(base_dir: Path, filename: str) -> list[dict[str, Any]]:
+    """Safely load a JSON list inside `base_dir` without path traversal."""
+    try:
+        path = _resolve_contained_path(base_dir, filename)
+    except ValueError:
+        return []
+    if not path.is_file():
+        return []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return []
+    if isinstance(raw, list):
+        return [item for item in raw if isinstance(item, dict)]
+    return []
+
+
+def compute_hdc_4096_signature(tokens: list[str] | tuple[str, ...]) -> tuple[tuple[int, ...], str]:
+    """Deterministically project symbolic defect/interface tokens into a 4,096-bit HDC vector."""
+    counts = [0] * HDC_BIT_WIDTH
+    clean_tokens = [str(tok).strip() for tok in tokens if str(tok).strip()]
+    if not clean_tokens:
+        clean_tokens = ["EMPTY_HDC_TOKEN"]
+    for tok in clean_tokens:
+        for chunk_idx in range(8):
+            digest = hashlib.blake2b(
+                f"{chunk_idx}:{tok}".encode("utf-8"),
+                digest_size=64,
+            ).digest()
+            base_bit = chunk_idx * 512
+            for byte_idx, byte_val in enumerate(digest):
+                bit_base = base_bit + byte_idx * 8
+                for b in range(8):
+                    if (byte_val >> b) & 1:
+                        counts[bit_base + b] += 1
+                    else:
+                        counts[bit_base + b] -= 1
+    words: list[int] = []
+    for w_idx in range(HDC_WORDS_COUNT):
+        word = 0
+        offset = w_idx * 64
+        for bit_idx in range(64):
+            if counts[offset + bit_idx] >= 0:
+                word |= 1 << bit_idx
+        words.append(word)
+    hex_str = "".join(f"{w:016x}" for w in words)
+    return tuple(words), hex_str
+
+
+def hdc_4096_hamming_distance(words_a: tuple[int, ...] | list[int], words_b: tuple[int, ...] | list[int]) -> float:
+    """Normalized Hamming distance in [0.0, 1.0] between two 4,096-bit HDC signatures."""
+    if len(words_a) != HDC_WORDS_COUNT or len(words_b) != HDC_WORDS_COUNT:
+        return 1.0
+    diff_bits = sum((int(a) ^ int(b)).bit_count() for a, b in zip(words_a, words_b))
+    return float(diff_bits) / float(HDC_BIT_WIDTH)
+
+
+def encode_373k_cell_index(i: int, j: int, k: int) -> int:
+    """Encode `(i, j, k)` in `[0, 72)^3` into deterministic cell index in `[0, 373248)`."""
+    if not (0 <= i < COMBOSPACE_AXIS_SIZE and 0 <= j < COMBOSPACE_AXIS_SIZE and 0 <= k < COMBOSPACE_AXIS_SIZE):
+        raise ValueError(f"373k coordinates out of [0, 72): {(i, j, k)}")
+    return (i * COMBOSPACE_AXIS_SIZE * COMBOSPACE_AXIS_SIZE) + (j * COMBOSPACE_AXIS_SIZE) + k
+
+
+def decode_373k_cell_index(cell_index: int) -> tuple[int, int, int]:
+    """Decode deterministic cell index in `[0, 373248)` into `(i, j, k)`."""
+    if not (0 <= cell_index < COMBOSPACE_TOTAL_CELLS):
+        raise ValueError(f"373k cell_index out of [0, {COMBOSPACE_TOTAL_CELLS}): {cell_index}")
+    stride_sq = COMBOSPACE_AXIS_SIZE * COMBOSPACE_AXIS_SIZE
+    i = cell_index // stride_sq
+    rem = cell_index % stride_sq
+    j = rem // COMBOSPACE_AXIS_SIZE
+    k = rem % COMBOSPACE_AXIS_SIZE
+    return i, j, k
+
+
+class MultiTier373kCombospaceGenerator:
+    """Deterministic, stateful Multi-Tier (T1/T2/T3) candidate generator over the 373,248 (72^3) defect space.
+
+    Connects real BigQuery/local domain knowledge sources:
+    - `domain_group1_move_findings.json` (1,188 records)
+    - `property_spec_templates.json` (20 templates)
+    - `domain_group3_calibration_pairs.json` (16 calibration pairs)
+    - `shadow_asi_arch__combinatorics_multi_defect_matrix.json` / `triplet_4d_missions.json` (796 Pareto triples)
+    - `shadow_asi_arch__combinatorics_485_multi_defect_catalog.json` (485/489 multi-defect combos)
+    - 30 canonical defect classes (`A1..F5`) + 6 touch channels + 4,096-bit HDC signatures
+
+    Enforces `UNPROVEN != FALSIFIED`:
+    - `FALSIFIED` / `REPRODUCED_FP` cells are permanently skipped.
+    - `UNPROVEN` / `TIMEOUT` / `ERROR` / `STAGNANT` cells are NOT marked falsified and yield 0
+      positive UCB reward, remaining eligible for escalated cross-tier recombination.
+    """
+
+    def __init__(
+        self,
+        repo_root: str | Path | None = None,
+        *,
+        graph_edges: list[dict[str, Any]] | None = None,
+    ) -> None:
+        base_root = Path(repo_root).resolve() if repo_root is not None else Path(__file__).resolve().parents[2]
+        self.repo_root = base_root
+        bq_dir = base_root / "data" / "cloud_results_backup" / "bigquery"
+        if not bq_dir.is_dir():
+            bq_dir = base_root
+
+        self.group1_findings = _safe_load_json_list(bq_dir, "domain_group1_move_findings.json")
+        self.group2_templates = _safe_load_json_list(bq_dir, "property_spec_templates.json")
+        self.group3_calibrations = _safe_load_json_list(bq_dir, "domain_group3_calibration_pairs.json")
+        self.pareto_triples_796 = _safe_load_json_list(
+            bq_dir, "shadow_asi_arch__combinatorics_multi_defect_matrix.json"
+        )
+        if not self.pareto_triples_796:
+            self.pareto_triples_796 = _safe_load_json_list(bq_dir, "triplet_4d_missions.json")
+        self.combos_485 = _safe_load_json_list(
+            bq_dir, "shadow_asi_arch__combinatorics_485_multi_defect_catalog.json"
+        )
+
+        self.axis_72: list[dict[str, Any]] = self._build_72_axis()
+        self._code_to_axis_idx: dict[str, int] = {}
+        for idx, item in enumerate(self.axis_72):
+            key = str(item["code"]).upper()
+            if key not in self._code_to_axis_idx:
+                self._code_to_axis_idx[key] = idx
+
+        self._group1_by_class: dict[str, int] = {}
+        self._group1_by_protocol: dict[str, int] = {}
+        for f_rec in self.group1_findings:
+            dc = str(f_rec.get("move_defect_class") or "").strip().upper()
+            if dc:
+                self._group1_by_class[dc] = self._group1_by_class.get(dc, 0) + 1
+            pr = str(f_rec.get("protocol_name") or "").strip()
+            if pr:
+                self._group1_by_protocol[pr.lower()] = self._group1_by_protocol.get(pr.lower(), 0) + 1
+
+        self.graph_edges: list[dict[str, Any]] = list(graph_edges or [])
+        self._reachable_pairs: set[tuple[str, str]] = set()
+        self._reachable_nodes: set[str] = set()
+        self._index_graph_reachability(self.graph_edges)
+
+        self.cell_statuses: dict[int, str] = {}
+        self.falsified_cells: set[int] = set()
+        self.unproven_cells: set[int] = set()
+        self.verified_cells: set[int] = set()
+        self.emitted_cells: set[int] = set()
+        self.emitted_hdc_history: list[tuple[int, ...]] = []
+        self.ucb_rewards_by_cell: dict[int, float] = {}
+
+        self._seeded_frontier: list[dict[str, Any]] = self._build_seeded_frontier()
+        self._expansion_cursor: int = 0
+
+    def _build_72_axis(self) -> list[dict[str, Any]]:
+        axis: list[dict[str, Any]] = []
+        for code, channel, role in CANONICAL_30_DEFECT_CLASSES:
+            axis.append({
+                "kind": "defect_class",
+                "code": code,
+                "channel": channel,
+                "role": role,
+                "protocol": "",
+            })
+        for idx in range(20):
+            if idx < len(self.group2_templates):
+                t = self.group2_templates[idx]
+                t_id = str(t.get("template_id") or f"TMPL-{idx+1:02d}")
+                ch = str(t.get("touch_channel") or CANONICAL_6_TOUCH_CHANNELS[idx % 6])
+                dc = str(t.get("move_defect_class") or "A1")
+            else:
+                t_id = f"TMPL-{idx+1:02d}"
+                ch = CANONICAL_6_TOUCH_CHANNELS[idx % 6]
+                dc = "A1"
+            axis.append({
+                "kind": "property_template",
+                "code": t_id,
+                "defect_class": dc,
+                "channel": ch if ch in CANONICAL_6_TOUCH_CHANNELS else CANONICAL_6_TOUCH_CHANNELS[idx % 6],
+                "role": "Propagator",
+                "protocol": "",
+            })
+        for idx in range(16):
+            if idx < len(self.group3_calibrations):
+                c = self.group3_calibrations[idx]
+                c_id = str(c.get("calibration_id") or f"CALIB-{idx+1:02d}")
+                proto = str(c.get("protocol_name") or "Cetus_CLMM")
+            else:
+                c_id = f"CALIB-{idx+1:02d}"
+                proto = "Cetus_CLMM"
+            axis.append({
+                "kind": "calibration_pair",
+                "code": c_id,
+                "channel": CANONICAL_6_TOUCH_CHANNELS[idx % 6],
+                "role": "Monetizer",
+                "protocol": proto,
+            })
+        for ch in CANONICAL_6_TOUCH_CHANNELS:
+            axis.append({
+                "kind": "touch_channel",
+                "code": f"CH_{ch.upper()}",
+                "channel": ch,
+                "role": "Propagator",
+                "protocol": "",
+            })
+        return axis
+
+    def _index_graph_reachability(self, edges: list[dict[str, Any]]) -> None:
+        for edge in edges:
+            src = str(edge.get("source") or edge.get("source_protocol") or edge.get("source_label") or "").strip().lower()
+            dst = str(edge.get("target") or edge.get("target_protocol") or edge.get("target_label") or "").strip().lower()
+            if src:
+                self._reachable_nodes.add(src)
+            if dst:
+                self._reachable_nodes.add(dst)
+            if src and dst:
+                self._reachable_pairs.add((src, dst))
+
+    def set_graph_edges(self, edges: list[dict[str, Any]]) -> None:
+        self.graph_edges = list(edges)
+        self._reachable_pairs.clear()
+        self._reachable_nodes.clear()
+        self._index_graph_reachability(self.graph_edges)
+
+    def _classify_tier(self, channels: tuple[str, ...], protocols: tuple[str, ...], raw_tier: str = "") -> str:
+        raw_u = raw_tier.upper()
+        if "T3" in raw_u or "TIER 3" in raw_u or len(set(p.lower() for p in protocols if p)) >= 2:
+            return "T3_CROSS_PROTOCOL_FLASH_PTB"
+        if "T2" in raw_u or "TIER 2" in raw_u or len(set(channels)) >= 2:
+            return "T2_CROSS_CHANNEL"
+        return "T1_SAME_CHANNEL"
+
+    def _axis_idx_for_token(self, token: str, fallback: int) -> int:
+        tok_u = str(token or "").strip().upper()
+        if tok_u in self._code_to_axis_idx:
+            return self._code_to_axis_idx[tok_u]
+        if tok_u:
+            return sum(ord(ch) for ch in tok_u) % COMBOSPACE_AXIS_SIZE
+        return fallback % COMBOSPACE_AXIS_SIZE
+
+    def _make_cell_payload(
+        self,
+        i: int,
+        j: int,
+        k: int,
+        *,
+        source_tag: str,
+        protocols: tuple[str, ...],
+        base_prior: float,
+        raw_tier: str = "",
+        oracle_spec: str = "",
+        linked_template_id: str = "",
+        multi_defect_id: str = "",
+    ) -> dict[str, Any]:
+        cell_idx = encode_373k_cell_index(i, j, k)
+        a_i, a_j, a_k = self.axis_72[i], self.axis_72[j], self.axis_72[k]
+        channels = (str(a_i["channel"]), str(a_j["channel"]), str(a_k["channel"]))
+        clean_protos = tuple(p for p in protocols if p) or ("Cetus_CLMM",)
+        tier = self._classify_tier(channels, clean_protos, raw_tier=raw_tier)
+        iface = CHANNEL_TO_INTERFACE.get(channels[1], "Decimals")
+        if tier == "T3_CROSS_PROTOCOL_FLASH_PTB" and "FlashLoan-Receipt" not in iface:
+            iface = "FlashLoan-Receipt" if i % 2 == 0 else iface
+
+        slug_raw = f"{tier[:2].lower()}_{a_i['code']}_{a_j['code']}_{a_k['code']}_{clean_protos[0]}"
+        slug = re.sub(r"[^a-z0-9_]+", "_", slug_raw.lower()).strip("_")[:48]
+        tokens = [
+            tier,
+            str(a_i["code"]),
+            str(a_j["code"]),
+            str(a_k["code"]),
+            *channels,
+            *clean_protos,
+            iface,
+        ]
+        hdc_words, hdc_hex = compute_hdc_4096_signature(tokens)
+        g1_support = (
+            self._group1_by_class.get(str(a_i["code"]).upper(), 0)
+            + self._group1_by_class.get(str(a_j["code"]).upper(), 0)
+            + self._group1_by_class.get(str(a_k["code"]).upper(), 0)
+        )
+        return {
+            "cell_index": cell_idx,
+            "space_size": COMBOSPACE_TOTAL_CELLS,
+            "axis_coords": (i, j, k),
+            "tier": tier,
+            "producer_code": str(a_i["code"]),
+            "propagator_code": str(a_j["code"]),
+            "monetizer_code": str(a_k["code"]),
+            "channels": channels,
+            "protocols": clean_protos,
+            "interface_transition": iface,
+            "recombination_slug": slug,
+            "oracle_module_filename": f"shadow_oracle_{slug}.move",
+            "hdc_4096_words": hdc_words,
+            "hdc_4096_hex": hdc_hex,
+            "base_prior": float(base_prior),
+            "source_tag": source_tag,
+            "linked_template_id": linked_template_id,
+            "multi_defect_id": multi_defect_id,
+            "oracle_invariant_spec": oracle_spec,
+            "group1_corroboration": g1_support,
+        }
+
+    def _build_seeded_frontier(self) -> list[dict[str, Any]]:
+        frontier: list[dict[str, Any]] = []
+        seen_cells: set[int] = set()
+
+        for idx, rec in enumerate(self.pareto_triples_796):
+            p_cls = str(rec.get("producer_class") or rec.get("class_1_producer") or "A1")
+            m_cls = str(rec.get("propagator_class") or rec.get("class_2_propagator") or "B1")
+            z_cls = str(rec.get("monetizer_class") or rec.get("class_3_monetizer") or "F1")
+            i = self._axis_idx_for_token(p_cls, idx)
+            j = self._axis_idx_for_token(m_cls, idx + 1)
+            k = self._axis_idx_for_token(z_cls, idx + 2)
+            cell_idx = encode_373k_cell_index(i, j, k)
+            if cell_idx in seen_cells:
+                k = (k + 1 + (idx % 17)) % COMBOSPACE_AXIS_SIZE
+                cell_idx = encode_373k_cell_index(i, j, k)
+            if cell_idx in seen_cells:
+                continue
+            seen_cells.add(cell_idx)
+            raw_p = str(rec.get("target_protocols") or rec.get("target_protocol") or "Cetus_CLMM")
+            protos = tuple(s.strip() for s in re.split(r"[+,>/]+", raw_p) if s.strip()) or ("Cetus_CLMM",)
+            frontier.append(
+                self._make_cell_payload(
+                    i,
+                    j,
+                    k,
+                    source_tag="pareto_796",
+                    protocols=protos,
+                    base_prior=float(rec.get("bounty_quality_score") or 0.75),
+                    raw_tier=str(rec.get("tier") or ""),
+                    oracle_spec=str(rec.get("oracle_invariant_spec") or ""),
+                    linked_template_id=str(rec.get("linked_template_id") or ""),
+                    multi_defect_id=str(rec.get("combo_id") or rec.get("mission_id") or f"P796-{idx}"),
+                )
+            )
+
+        for idx, rec in enumerate(self.combos_485):
+            i = self._axis_idx_for_token(str(rec.get("producer_class") or "A1"), idx + 30)
+            j = self._axis_idx_for_token(str(rec.get("propagator_class") or "D3"), idx + 31)
+            k = self._axis_idx_for_token(str(rec.get("monetizer_class") or "F1"), idx + 32)
+            k = (30 + (k + idx) % 42) % COMBOSPACE_AXIS_SIZE
+            cell_idx = encode_373k_cell_index(i, j, k)
+            if cell_idx in seen_cells:
+                j = (j + 1 + (idx % 19)) % COMBOSPACE_AXIS_SIZE
+                cell_idx = encode_373k_cell_index(i, j, k)
+            if cell_idx in seen_cells:
+                continue
+            seen_cells.add(cell_idx)
+            raw_p = str(rec.get("cross_protocol_chain") or "Cetus_CLMM + DeepBook_v3")
+            protos = tuple(s.strip() for s in re.split(r"[+,>/]+", raw_p) if s.strip()) or ("Cetus_CLMM",)
+            frontier.append(
+                self._make_cell_payload(
+                    i,
+                    j,
+                    k,
+                    source_tag="combo_485_489",
+                    protocols=protos,
+                    base_prior=float(rec.get("p_bounty_score") or 0.80),
+                    raw_tier=str(rec.get("combo_cardinality") or "T3"),
+                    multi_defect_id=str(rec.get("multi_defect_id") or f"MD-{idx}"),
+                )
+            )
+
+        return frontier
+
+    def mark_cell_outcome(
+        self,
+        cell_index: int,
+        status: str,
+        *,
+        ucb_reward: float | None = None,
+    ) -> dict[str, Any]:
+        """Record outcome for `cell_index` while enforcing `UNPROVEN != FALSIFIED`."""
+        status_u = str(status or "").strip().upper()
+        self.cell_statuses[cell_index] = status_u
+        if status_u in {"FALSIFIED", "REPRODUCED_FP"}:
+            self.falsified_cells.add(cell_index)
+            self.unproven_cells.discard(cell_index)
+            eff_reward = 0.0
+        elif any(tok in status_u for tok in ("UNPROVEN", "TIMEOUT", "ERROR", "STAGNANT", "MOCK", "UNGROUNDED")):
+            self.unproven_cells.add(cell_index)
+            eff_reward = 0.0
+        elif "VERIFIED" in status_u:
+            self.verified_cells.add(cell_index)
+            self.unproven_cells.discard(cell_index)
+            eff_reward = float(ucb_reward) if ucb_reward is not None else 1.0
+        else:
+            self.unproven_cells.add(cell_index)
+            eff_reward = 0.0
+        self.ucb_rewards_by_cell[cell_index] = eff_reward
+        return {
+            "cell_index": cell_index,
+            "status": status_u,
+            "is_falsified": cell_index in self.falsified_cells,
+            "is_unproven": cell_index in self.unproven_cells,
+            "ucb_reward": eff_reward,
+        }
+
+    def _is_reachable(self, protocols: tuple[str, ...]) -> bool:
+        if not self._reachable_pairs and not self._reachable_nodes:
+            return True
+        lows = [p.lower() for p in protocols]
+        for idx in range(len(lows) - 1):
+            if (lows[idx], lows[idx + 1]) in self._reachable_pairs:
+                return True
+        return any(p in self._reachable_nodes for p in lows)
+
+    def _score_candidate(
+        self,
+        cand: dict[str, Any],
+        *,
+        adjoint_by_proto: dict[str, float],
+        sheaf_tension_edges: list[dict[str, Any]],
+        tier_preference: str | None,
+        stagnation_mode: bool,
+    ) -> float:
+        score = float(cand["base_prior"])
+        protos_l = [p.lower() for p in cand["protocols"]]
+        adj_vals = [
+            float(v)
+            for k, v in adjoint_by_proto.items()
+            if any(k.lower() in p or p in k.lower() for p in protos_l)
+        ]
+        adjoint_y = max(adj_vals, default=0.0)
+
+        iface = str(cand["interface_transition"]).lower()
+        sheaf_t = 0.0
+        for edge in sheaf_tension_edges:
+            e_iface = str(edge.get("interface_kind") or "").lower()
+            s_lbl = str(edge.get("source_label") or "").lower()
+            t_lbl = str(edge.get("target_label") or "").lower()
+            proto_match = any(p in s_lbl or p in t_lbl for p in protos_l)
+            iface_match = iface in e_iface or e_iface in iface
+            if proto_match or iface_match:
+                val = float(edge.get("obstruction_energy") or edge.get("tension_score") or 0.0)
+                if proto_match and iface_match:
+                    val *= 1.5
+                sheaf_t = max(sheaf_t, val)
+
+        hdc_words = cand["hdc_4096_words"]
+        if self.emitted_hdc_history:
+            min_dist = min(
+                hdc_4096_hamming_distance(hdc_words, prev)
+                for prev in self.emitted_hdc_history[-16:]
+            )
+        else:
+            min_dist = 1.0
+
+        reachable = self._is_reachable(cand["protocols"])
+        reach_bonus = 0.35 if reachable else -0.50
+
+        tier = cand["tier"]
+        tier_bonus = 0.0
+        if tier_preference and tier == tier_preference:
+            tier_bonus += 0.30
+        if stagnation_mode:
+            tier_bonus += 0.25 * float(_TIER_ORDER.get(tier, 1))
+
+        total_score = (
+            score
+            + 0.85 * adjoint_y
+            + 0.75 * sheaf_t
+            + (0.60 if stagnation_mode else 0.20) * min_dist
+            + reach_bonus
+            + tier_bonus
+        )
+        cand["leontief_adjoint_y"] = adjoint_y
+        cand["sheaf_tension"] = sheaf_t
+        cand["hdc_novelty"] = min_dist
+        cand["reachable_in_graph"] = reachable
+        cand["priority_score"] = float(total_score)
+        return float(total_score)
+
+    def _expand_unvisited_373k_candidates(self, limit: int = 128) -> list[dict[str, Any]]:
+        """Deterministically sample unvisited `(i, j, k)` coordinates across the 72^3 = 373,248 space."""
+        generated: list[dict[str, Any]] = []
+        stride = 7919  # coprime to 72^3 = 373,248
+        checked = 0
+        protos_pool = (
+            ("Cetus_CLMM",),
+            ("Cetus_CLMM", "NAVI_Prime"),
+            ("Cetus_CLMM", "x_oracle", "NAVI_Prime"),
+            ("DeepBook_v3", "Scallop", "Suilend"),
+            ("Suilend", "Pyth_Oracle"),
+        )
+        while len(generated) < limit and checked < 4096:
+            cell_idx = (self._expansion_cursor * stride) % COMBOSPACE_TOTAL_CELLS
+            self._expansion_cursor += 1
+            checked += 1
+            if cell_idx in self.falsified_cells or cell_idx in self.emitted_cells:
+                continue
+            i, j, k = decode_373k_cell_index(cell_idx)
+            protos = protos_pool[cell_idx % len(protos_pool)]
+            generated.append(
+                self._make_cell_payload(
+                    i,
+                    j,
+                    k,
+                    source_tag="combospace_373k_expansion",
+                    protocols=protos,
+                    base_prior=0.55,
+                )
+            )
+        return generated
+
+    def next_candidate(
+        self,
+        *,
+        adjoint_sensitivity_by_protocol: dict[str, float] | None = None,
+        sheaf_tension_edges: list[dict[str, Any]] | None = None,
+        tier_preference: str | None = None,
+        stagnation_mode: bool = False,
+        only_reachable: bool = False,
+    ) -> dict[str, Any]:
+        """Select the next highest-priority untested candidate from the 373,248 space, skipping FALSIFIED."""
+        adjoint_map = dict(adjoint_sensitivity_by_protocol or {})
+        tension_edges = list(sheaf_tension_edges or [])
+
+        pool: list[dict[str, Any]] = []
+        for item in self._seeded_frontier:
+            c_idx = item["cell_index"]
+            if c_idx in self.falsified_cells or c_idx in self.emitted_cells:
+                continue
+            if only_reachable and not self._is_reachable(item["protocols"]):
+                continue
+            pool.append(dict(item))
+
+        if not pool or stagnation_mode:
+            for exp in self._expand_unvisited_373k_candidates(limit=96):
+                if only_reachable and not self._is_reachable(exp["protocols"]):
+                    continue
+                pool.append(exp)
+
+        if not pool:
+            for item in self._seeded_frontier:
+                c_idx = item["cell_index"]
+                if c_idx not in self.falsified_cells:
+                    pool.append(dict(item))
+
+        if not pool:
+            raise RuntimeError("No non-falsified candidates remaining in 373,248 space")
+
+        best = max(
+            pool,
+            key=lambda c: (
+                self._score_candidate(
+                    c,
+                    adjoint_by_proto=adjoint_map,
+                    sheaf_tension_edges=tension_edges,
+                    tier_preference=tier_preference,
+                    stagnation_mode=stagnation_mode,
+                ),
+                -c["cell_index"],
+            ),
+        )
+        chosen_idx = int(best["cell_index"])
+        self.emitted_cells.add(chosen_idx)
+        self.emitted_hdc_history.append(best["hdc_4096_words"])
+        best["stagnation_steered"] = bool(stagnation_mode)
+        return best
+
+    def next_batch(
+        self,
+        count: int = 3,
+        **kwargs: Any,
+    ) -> list[dict[str, Any]]:
+        """Draw `count` distinct non-falsified candidates sequentially."""
+        return [self.next_candidate(**kwargs) for _ in range(max(0, int(count)))]
+
+    def stats(self) -> dict[str, Any]:
+        """Return grounded counts of loaded domain catalogs and stateful 373,248 exploration."""
+        return {
+            "space_size": COMBOSPACE_TOTAL_CELLS,
+            "axis_size": COMBOSPACE_AXIS_SIZE,
+            "hdc_bits": HDC_BIT_WIDTH,
+            "defect_classes_count": len(CANONICAL_30_DEFECT_CLASSES),
+            "touch_channels_count": len(CANONICAL_6_TOUCH_CHANNELS),
+            "group1_findings_count": len(self.group1_findings),
+            "group2_templates_count": len(self.group2_templates),
+            "group3_calibration_count": len(self.group3_calibrations),
+            "pareto_triples_count": len(self.pareto_triples_796),
+            "multi_defect_combos_count": len(self.combos_485),
+            "seeded_frontier_count": len(self._seeded_frontier),
+            "emitted_count": len(self.emitted_cells),
+            "falsified_count": len(self.falsified_cells),
+            "unproven_count": len(self.unproven_cells),
+            "verified_count": len(self.verified_cells),
+        }
+
 

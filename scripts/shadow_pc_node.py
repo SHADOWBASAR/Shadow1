@@ -37,9 +37,9 @@ except ImportError:
     requests = None
 
 
-DEFAULT_NEO4J_URI = os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687")
+DEFAULT_NEO4J_URI = os.environ.get("NEO4J_URI", "bolt://192.168.178.41:7687")
 DEFAULT_NEO4J_USER = os.environ.get("NEO4J_USER", "neo4j")
-DEFAULT_NEO4J_PASSWORD = os.environ.get("NEO4J_PASSWORD", "shadow2026!")
+DEFAULT_NEO4J_PASSWORD = os.environ.get("NEO4J_PASSWORD", "")
 LOCAL_KUZU_PATH = os.path.expanduser("~/shadow_kuzu_db")
 
 
@@ -67,14 +67,15 @@ class ShadowPcWorkerNode:
         if GraphDatabase is None:
             raise RuntimeError("neo4j python package not installed.")
 
-        # Try without auth first (open bolt port), then with specified credentials
-        attempts = []
+        # Try without auth first (open bolt port), then with env-provided credentials (if set)
+        attempts: List[Optional[tuple[str, str]]] = []
         if self.auth is not None:
             attempts.append(self.auth)
             attempts.append(None)
         else:
             attempts.append(None)
-            attempts.append((DEFAULT_NEO4J_USER, DEFAULT_NEO4J_PASSWORD))
+            if DEFAULT_NEO4J_PASSWORD:
+                attempts.append((DEFAULT_NEO4J_USER, DEFAULT_NEO4J_PASSWORD))
 
         last_err = None
         for cand_auth in attempts:
@@ -146,6 +147,61 @@ class ShadowPcWorkerNode:
                 "relationship_types": rel_counts,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
+
+    def probe_capabilities_readonly(self) -> Dict[str, Any]:
+        """Execute a strictly read-only version, index, and GDS capability probe against Neo4j."""
+        try:
+            driver = self.get_neo4j_driver()
+        except Exception as exc:
+            msg = str(exc)
+            auth_err = "Unauthorized" in msg or "authentication" in msg.lower() or "401" in msg
+            return {
+                "neo4j_uri": self.neo4j_uri,
+                "status": "AUTH_REQUIRED_OR_UNAUTHORIZED" if auth_err else "CONNECTION_ERROR",
+                "readonly": True,
+                "error": msg,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+
+        components: List[Dict[str, Any]] = []
+        indexes: List[Dict[str, Any]] = []
+        gds_procedures_count = 0
+        with driver.session(default_access_mode="READ") as session:
+            for rec in session.run("CALL dbms.components() YIELD name, versions, edition"):
+                components.append({
+                    "name": rec["name"],
+                    "versions": list(rec["versions"] or []),
+                    "edition": rec["edition"],
+                })
+            try:
+                for rec in session.run("SHOW INDEXES YIELD name, type, entityType, labelsOrTypes, properties, state"):
+                    indexes.append({
+                        "name": rec["name"],
+                        "type": rec["type"],
+                        "entityType": rec["entityType"],
+                        "labelsOrTypes": list(rec["labelsOrTypes"] or []),
+                        "properties": list(rec["properties"] or []),
+                        "state": rec["state"],
+                    })
+            except Exception:
+                indexes = []
+            try:
+                rec_gds = session.run("SHOW PROCEDURES YIELD name WHERE name STARTS WITH 'gds.' RETURN count(name) AS cnt").single()
+                gds_procedures_count = int(rec_gds["cnt"]) if rec_gds else 0
+            except Exception:
+                gds_procedures_count = 0
+
+        return {
+            "neo4j_uri": self.neo4j_uri,
+            "status": "ONLINE_READONLY_CAPABILITY_OK",
+            "readonly": True,
+            "components": components,
+            "indexes_count": len(indexes),
+            "vector_indexes": [ix for ix in indexes if str(ix.get("type", "")).upper() == "VECTOR"],
+            "gds_available": gds_procedures_count > 0,
+            "gds_procedures_count": gds_procedures_count,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
 
     def execute_anti_fp_gate(self, limit: int = 20) -> List[Dict[str, Any]]:
         """Executes the canonical 5-Stage / 7-Rule Anti-False-Positive Cypher Gate.
@@ -356,6 +412,7 @@ def main() -> None:
     parser.add_argument("--neo4j-uri", default=DEFAULT_NEO4J_URI, help="Neo4j Bolt URI")
     parser.add_argument("--ping", action="store_true", help="Ping Neo4j and exit")
     parser.add_argument("--stats", action="store_true", help="Query graph statistics")
+    parser.add_argument("--capabilities", action="store_true", help="Run read-only version/index/GDS capability probe")
     parser.add_argument("--anti-fp", action="store_true", help="Run 5-Stage / 7-Rule Anti-FP Gate")
     parser.add_argument("--bounties", action="store_true", help="Format and print MinimalAiContextPackets")
     parser.add_argument("--dump", type=str, default=None, help="Save verified bounties to JSON path")
@@ -380,6 +437,10 @@ def main() -> None:
                 print(json.dumps(res, indent=2))
             else:
                 print(f"[PC WORKER NODE PING] Status: {res['status']} | Latency: {res['latency_ms']} ms | Role: {res['node_role']}")
+
+        elif args.capabilities:
+            res = worker.probe_capabilities_readonly()
+            print(json.dumps(res, indent=2))
 
         elif args.stats:
             res = worker.get_graph_stats()
