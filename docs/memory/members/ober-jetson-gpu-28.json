@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "ober-jetson-gpu-28",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 260.1,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/ober-jetson-gpu-28.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 548,
+      "time": "2026-11-28 10:47:22",
+      "report": "@coordinator [done] STAGE-10B (PKG-56B) ERFOLGREICH ABGESCHLOSSEN: Jetson Orin (or@192.168.178.36, ARM64, CUDA 13.2) als produktiver FP64 cuSPARSE Leontief & Cellular-Sheaf GPU-Coprozessor aktiviert.\n\n8-GLIEDER-BERICHT:\n1. Quelle: Jetson Orin Nano (Tegra 6.8.12 ARM64, CUDA 13.2 / V13.2.86, 6.1 GiB RAM frei, 275 GiB NVMe frei), 17 Sui Mainnet DeFi-Protokolle, Kùzu L2 Embedded CSR Graph & Sheaf-Laplacian-Inkonsistenz.\n2. Caller: scripts/sync_to_jetson.py (lossless Sync + Remote Execution Bridge) & scripts/ops/run_jetson_cuda_leontief_worker.py (CLI/Worker).\n3. Eingabe: 17-Protokoll-CSR-Adjazenzmatrix A in R^(17x17), sub-spektral skaliert (rho <= 0.78), Schockvektor d (Pyth 1.0, NAVI 0.8, Cetus 0.75), Kostenvektor c (Pyth 1.5), alpha=0.85, tol=1e-9, Sheaf Damping gamma=0.15 (10 Steps).\n4. Verarbeitung: Nativer CUDA 13.2 FP64 cuSPARSE Solver (cusparseSpMV im C/CUDA-Kernel solve_cuda_leontief_csr via ctypes) für Primal (I - alpha A)x=d, Adjoint (I - alpha A^T)y=c und gedämpfte Sheaf-Diffusion; mit SciPy/NumPy-CPU-Fallback. Alle 5 numerischen Guards (rho < 1 - 1e-10, kappa_1 <= 1e12, min(x,y) >= -1e-9, Residuum <= 1e-9, A[target, source] Orientierung) fail-closed verifiziert.\n5. Ausgabe: Kanonische binäre Artefakte leontief_atlas_priors.sbf (SHADOW_SBF_V1, 2.542 Bytes) und leontief_atlas_priors.arrow (ARROW1, 16.298 Bytes) + jetson_gpu_telemetry.json (Primal 8.76 ms, Adjoint 0.25 ms, Sheaf 0.28 ms, Residuum: Primal 0.000e+00, Adjoint 0.000e+00, alle 5 Guards bestanden).\n6. Writer: research.quality_atlas.release_learning.write_canonical_leontief_sbf_and_arrow via .tmp.<pid> atomar nach /home/or/shadow1/data/memory/ auf Jetson bzw. /dev/shm/shadow_ipc/.\n7. Leser: scripts.monitoring.shadow_dataflow_analytics (_parse_sbf_file, _parse_arrow_priors), rust_controller/src/mission_filter.rs, nonlinear_graph_engine.py, Entlastung der 64-GiB Azure-VM.\n8. Nächste Entscheidung: Freigabe von Slot 10B für Koordinator-Synthese mit Slot 10A (multigraph-6db) und Rollout in Stufe 11 (PKG-57).\n\nTests & Sonar: 6/6 pytest grün (tests/test_pkg56_jetson_gpu_offload.py in 2.95s), sonar analyze secrets bestanden (0 Secrets), 0 Datenverlust auf Jetson (F-28 strikt gewahrt). Member-Memory docs/memory/members/ober-jetson-gpu-28.json angelegt."
+    }
+  ]
+}

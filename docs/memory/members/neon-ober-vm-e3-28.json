@@ -1,0 +1,55 @@
+{
+  "member": "neon-ober-vm-e3-28",
+  "model": "gemini-4-neon-medium",
+  "stage": "STAGE-12",
+  "slot": "12C-PKG-59-VM-E3",
+  "updated_at": "2026-11-28T10:36:00Z",
+  "last_seen_board_seq": 553,
+  "status": "DONE",
+  "exclusive_file_claims": [
+    "scripts/ops/verify_e2_ptb_on_parallax_9005.py",
+    "tests/test_pkg59_e2_parallax_ptb_verifier.py",
+    "docs/reports/2026-11-28-neon-stage12-e2-parallax-verification.md",
+    "docs/memory/members/neon-ober-vm-e3-28.json"
+  ],
+  "local_verification": {
+    "pytest_cmd": "pytest -v tests/test_pkg59_e2_parallax_ptb_verifier.py",
+    "pytest_passed": 7,
+    "pytest_failed": 0,
+    "sonar_s5443_hardcoded_shm_or_tmp_count": 0
+  },
+  "gcp_parallax_9005_run": {
+    "host": "shadow-control (shadow-511912, europe-west3-a, IAP)",
+    "endpoint": "127.0.0.1:9005",
+    "server": "sui-fork/1.82.3-bf4073918ed3",
+    "checkpoint_height": 341905794,
+    "epoch": 1302,
+    "sui_price_usd": 0.80864996,
+    "sui_price_source": "live_149b_pyth_9005",
+    "raw_e2_rows": 4,
+    "unique_e2_candidates": 3,
+    "grounded_sat_witnesses_total": 250,
+    "total_simulated": 6,
+    "execution_success_count": 0,
+    "e3_eligible_count": 0,
+    "key_diagnostics": [
+      "Supra::rule::set_price (842,846): GRPC_ERROR Dependent package not found on-chain (0x506a6f14...)",
+      "Switchboard::rule::assert_price_not_stale (884): Move VM FAILURE FunctionNotFound in command 0, gas 1988000 MIST (-$0.001608)",
+      "Pyth::price_info::new_price_info_object (888): Move VM FAILURE ArityMismatch in command 0, gas 1988000 MIST (-$0.001608)",
+      "SAT witnesses (Cetus repay_flash_loan, Pyth update_single_price_feed/create_price_feeds): Move VM FAILURE FunctionNotFound / ArityMismatch, 0 E3"
+    ]
+  },
+  "jetson_cuda_13_2_sync": {
+    "host": "or@192.168.178.36",
+    "commit_source": "66e06e9a",
+    "sha256": "dace96ec50af9eb4602e3981f9619b49bc7a5152748768a28ad9759e4893fe38",
+    "cli_flag_note": "CLI uses --output-dir (not --ipc-dir) with .venv/bin/python3",
+    "status": "SUCCESS",
+    "backend": "cuda_13_2_cusparse_fp64",
+    "row_count": 17,
+    "all_guards_passed": true,
+    "total_time_ms": 9.8036,
+    "sbf_bytes": 2542,
+    "arrow_bytes": 16266
+  }
+}

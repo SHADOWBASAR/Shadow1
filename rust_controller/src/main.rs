@@ -1788,7 +1788,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         Some(parts.join(" && "))
                     }
                 };
-                let (mut active_spec, compiled_artifacts, grounded_smt_plan) =
+                let (mut active_spec, mut compiled_artifacts, mut grounded_smt_plan) =
                     shadow_rust_controller::generated_invariants::synthesize_dynamic_property_spec_for_package(
                         active_seed,
                         custom_obs_owned.as_deref(),
@@ -1829,6 +1829,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     active_spec.preconditions.push(format!("seed_invariant:{}", sid));
                 }
                 active_spec.preconditions.extend(kuzu_hints.clone());
+
+                // PKG-58: Live Closed-Loop Recombiner driven by `strategy_pivots.jsonl`,
+                // `sheaf_tension_hotspots.json`, and `falsified_recombinations.json` in `effective_ipc_dir`.
+                let live_recombined_outcome = apply_live_recombination_step(
+                    &effective_ipc_dir,
+                    pkg_path,
+                    &resolved_ctx.target_name,
+                    active_seed,
+                    &mut invariant_synthesizer,
+                    &kuzu_hints,
+                    &active_seed_magics,
+                    &mut active_spec,
+                    &mut compiled_artifacts,
+                    &mut grounded_smt_plan,
+                    dry_run,
+                );
+                let active_recombination_slug = live_recombined_outcome
+                    .as_ref()
+                    .map(|(plan, _)| plan.recombination_slug.clone());
+
                 let (_prop_spec_model, _compiled_backend_bundle) =
                     shadow_rust_controller::search_planner::SearchPlanner::compile_mission_property_bundle(
                         &compiled_artifacts.property_id,
@@ -1838,7 +1858,38 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
 
                 let mut emitted_movy_oracle_path: Option<std::path::PathBuf> = None;
-                if !dry_run {
+                if let Some((ref recomb_plan, ref emitted_pair)) = live_recombined_outcome {
+                    if let Some((ref slug_oracle_path, ref active_oracle_path)) = emitted_pair {
+                        std::env::set_var("SHADOW_IPC_DIR", effective_ipc_dir.as_os_str());
+                        emitted_movy_oracle_path = Some(slug_oracle_path.clone());
+                        println!(
+                            "[LiveRecombiner] target={} slug={} tier={} iface={} tension={:.3} adjoint={:.3} skipped_falsified={} smt_grounded={} slug_oracle={} active_oracle={}",
+                            resolved_ctx.target_name,
+                            recomb_plan.recombination_slug,
+                            recomb_plan.tier,
+                            recomb_plan.selected_interface,
+                            recomb_plan.sheaf_tension_score,
+                            recomb_plan.adjoint_sensitivity,
+                            recomb_plan.skipped_falsified_count,
+                            recomb_plan.smt_plan.is_grounded(),
+                            slug_oracle_path.display(),
+                            active_oracle_path.display()
+                        );
+                    } else {
+                        println!(
+                            "[LiveRecombiner] target={} slug={} tier={} iface={} tension={:.3} adjoint={:.3} skipped_falsified={} smt_grounded={} (dry_run={})",
+                            resolved_ctx.target_name,
+                            recomb_plan.recombination_slug,
+                            recomb_plan.tier,
+                            recomb_plan.selected_interface,
+                            recomb_plan.sheaf_tension_score,
+                            recomb_plan.adjoint_sensitivity,
+                            recomb_plan.skipped_falsified_count,
+                            recomb_plan.smt_plan.is_grounded(),
+                            dry_run
+                        );
+                    }
+                } else if !dry_run {
                     if let Some(ref oracle_move_src) = markov_plan.custom_movy_oracle_move {
                         let oracle_dir = effective_ipc_dir.join("oracles");
                         if tokio::fs::create_dir_all(&oracle_dir).await.is_ok() {
@@ -3884,6 +3935,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     });
                     let mut cand_refs = real_evidence_refs.clone();
                     cand_refs.push(format!("sha256:{}", exec_event.raw_output_sha256));
+                    if let Some(ref rslug) = active_recombination_slug {
+                        cand_refs.push(format!("recombination_slug:{}", rslug));
+                    }
                     candidate.evidence_refs = cand_refs;
                     let ev_exec_status = candidate.to_evidence_execution_status(duration_ms as f64 / 1000.0);
                     let ev_prop_status = candidate.to_evidence_property_status();
@@ -4450,6 +4504,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         .rejection_reason
                                         .unwrap_or_else(|| "FALSIFIED_REPRODUCED_FP".to_string());
                                     eprintln!("[StrictGateVerdict Falsified] Finding {}: {}", vf.job_id, reason);
+                                    if !dry_run {
+                                        if let Some(falsified_path) =
+                                            record_falsified_recombination_if_applicable(
+                                                &effective_ipc_dir,
+                                                disposition,
+                                                &vf.evidence_refs,
+                                                &active_spec.preconditions,
+                                            )
+                                        {
+                                            eprintln!(
+                                                "[LiveRecombiner Falsified] Persisted falsified recombination slug for {} -> {}",
+                                                vf.job_id,
+                                                falsified_path.display()
+                                            );
+                                        }
+                                    }
                                     rejected_fps.push((vf.job_id, reason));
                                 }
                             }
@@ -7433,6 +7503,377 @@ fn stage_grounded_smt2_to_ipc_queue(
         }
     }
     written
+}
+
+/// Returns `true` when a `StrategyPivotSignal` signals fuzzing stagnation or escalation (`PKG-58`).
+pub fn strategy_pivot_should_escalate(
+    pivot: &shadow_rust_controller::invariant_synthesizer::StrategyPivotSignal,
+) -> bool {
+    pivot.stagnant
+        || pivot.zero_crash_cycles >= 2
+        || (pivot.abort_rate.is_finite() && pivot.abort_rate >= 0.95)
+        || (pivot.executions > 0 && pivot.ig_per_sec.is_finite() && pivot.ig_per_sec < 1e-4)
+}
+
+fn normalized_target_match_tokens(
+    target_name: &str,
+    target_protocol: &str,
+    target_module: &str,
+) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut push_tok = |raw: &str| {
+        let t = raw.trim().to_ascii_lowercase();
+        if t.len() >= 2 && !tokens.contains(&t) {
+            tokens.push(t.clone());
+        }
+        if let Some((stem, _)) = t.split_once('_') {
+            if stem.len() >= 3 && !tokens.iter().any(|x| x == stem) {
+                tokens.push(stem.to_string());
+            }
+        }
+    };
+    push_tok(target_name);
+    push_tok(target_protocol);
+    push_tok(target_module);
+    tokens
+}
+
+/// Fail-closed loader for the most recent `StrategyPivotSignal` matching `target_name` or
+/// `target_protocol` from `<ipc_dir>/strategy_pivots.jsonl` (`PKG-58`).
+pub fn load_matching_strategy_pivot_signal(
+    ipc_dir: &std::path::Path,
+    target_name: &str,
+    target_protocol: &str,
+) -> Option<shadow_rust_controller::invariant_synthesizer::StrategyPivotSignal> {
+    let path = ipc_dir.join("strategy_pivots.jsonl");
+    let signals =
+        shadow_rust_controller::invariant_synthesizer::MarkovInvariantSynthesizer::load_strategy_pivot_signals(
+            &path,
+        );
+    if signals.is_empty() {
+        return None;
+    }
+    let tn_lc = target_name.trim().to_ascii_lowercase();
+    let tp_lc = target_protocol.trim().to_ascii_lowercase();
+    if let Some(exact) = signals.iter().rev().find(|s| {
+        let st = s.target.trim().to_ascii_lowercase();
+        !st.is_empty() && (st == tn_lc || st == tp_lc)
+    }) {
+        return Some(exact.clone());
+    }
+    let tokens = normalized_target_match_tokens(target_name, target_protocol, "");
+    signals.into_iter().rev().find(|s| {
+        let st = s.target.trim().to_ascii_lowercase();
+        !st.is_empty()
+            && tokens.iter().any(|tok| {
+                tok.len() >= 3 && (st.contains(tok.as_str()) || tok.contains(st.as_str()))
+            })
+    })
+}
+
+/// Fail-closed loader for `<ipc_dir>/sheaf_tension_hotspots.json` (`PKG-58`).
+/// Accepts either a raw JSON array (`Vec<SheafTensionHotspot>`) or an object wrapping
+/// `{"hotspots": [...]}` / `{"sheaf_tension_hotspots": [...]}`.
+/// Returns target-matched hotspots when present, otherwise unscoped global hotspots.
+pub fn load_sheaf_tension_hotspots_for_target(
+    ipc_dir: &std::path::Path,
+    target_name: &str,
+    target_protocol: &str,
+    target_module: &str,
+) -> Vec<shadow_rust_controller::invariant_synthesizer::SheafTensionHotspot> {
+    use shadow_rust_controller::invariant_synthesizer::SheafTensionHotspot;
+    let path = ipc_dir.join("sheaf_tension_hotspots.json");
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return Vec::new();
+    };
+    let all_hotspots: Vec<SheafTensionHotspot> =
+        if let Ok(list) = serde_json::from_str::<Vec<SheafTensionHotspot>>(&raw) {
+            list
+        } else if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            let arr_opt = val
+                .as_array()
+                .or_else(|| val.get("hotspots").and_then(|v| v.as_array()))
+                .or_else(|| val.get("sheaf_tension_hotspots").and_then(|v| v.as_array()));
+            match arr_opt {
+                Some(arr) => arr
+                    .iter()
+                    .filter_map(|item| serde_json::from_value::<SheafTensionHotspot>(item.clone()).ok())
+                    .collect(),
+                None => Vec::new(),
+            }
+        } else {
+            return Vec::new();
+        };
+
+    let valid_hotspots: Vec<SheafTensionHotspot> = all_hotspots
+        .into_iter()
+        .filter(|h| {
+            !h.source_module.trim().is_empty()
+                && !h.target_module.trim().is_empty()
+                && h.tension_score.is_finite()
+                && h.adjoint_sensitivity.is_finite()
+        })
+        .collect();
+    if valid_hotspots.is_empty() {
+        return Vec::new();
+    }
+
+    let tokens = normalized_target_match_tokens(target_name, target_protocol, target_module);
+    let matched: Vec<SheafTensionHotspot> = valid_hotspots
+        .iter()
+        .filter(|h| {
+            let src_lc = h.source_module.to_ascii_lowercase();
+            let dst_lc = h.target_module.to_ascii_lowercase();
+            tokens
+                .iter()
+                .any(|tok| src_lc.contains(tok.as_str()) || dst_lc.contains(tok.as_str()))
+        })
+        .cloned()
+        .collect();
+    if !matched.is_empty() {
+        return matched;
+    }
+
+    valid_hotspots
+        .into_iter()
+        .filter(|h| !h.source_module.contains("::") && !h.target_module.contains("::"))
+        .collect()
+}
+
+/// Fail-closed loader for `<ipc_dir>/falsified_recombinations.json` (`PKG-58`).
+/// Accepts either a JSON array of slugs (`["slug1", ...]`) or a JSON object with
+/// `"falsified_slugs": [...]`.
+pub fn load_falsified_recombination_slugs(
+    ipc_dir: &std::path::Path,
+) -> std::collections::HashSet<String> {
+    let path = ipc_dir.join("falsified_recombinations.json");
+    let Ok(raw) = std::fs::read_to_string(&path) else {
+        return std::collections::HashSet::new();
+    };
+    if let Ok(list) = serde_json::from_str::<Vec<String>>(&raw) {
+        return list
+            .into_iter()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+    }
+    let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
+        return std::collections::HashSet::new();
+    };
+    val.get("falsified_slugs")
+        .or_else(|| val.get("slugs"))
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|item| item.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Atomically persists a confirmed `FALSIFIED` recombination slug into
+/// `<ipc_dir>/falsified_recombinations.json` (`PKG-58`, `UNPROVEN != FALSIFIED`).
+pub fn record_falsified_recombination_slug(
+    ipc_dir: &std::path::Path,
+    slug: &str,
+) -> std::io::Result<std::path::PathBuf> {
+    let clean_slug = slug.trim();
+    if clean_slug.is_empty() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "recombination_slug must not be empty",
+        ));
+    }
+    let mut slugs = load_falsified_recombination_slugs(ipc_dir);
+    slugs.insert(clean_slug.to_string());
+    let mut sorted: Vec<String> = slugs.into_iter().collect();
+    sorted.sort();
+    let doc = serde_json::json!({
+        "schema_version": "pkg58-falsified-recombinations-v1",
+        "updated_at": Utc::now().to_rfc3339(),
+        "falsified_slugs": sorted,
+    });
+    let payload = serde_json::to_string_pretty(&doc).map_err(|e| {
+        std::io::Error::new(std::io::ErrorKind::InvalidData, format!("serialize failed: {e}"))
+    })?;
+    let dst = ipc_dir.join("falsified_recombinations.json");
+    atomic_write_json_file(&dst, &payload)?;
+    Ok(dst)
+}
+
+/// Atomically emits the recombined Move-2024 oracle to both
+/// `<ipc_dir>/oracles/shadow_oracle_<target>_<slug>.move` and
+/// `<ipc_dir>/oracles/shadow_oracle_<target>.move` (`PKG-58`).
+pub fn emit_recombined_move_oracle_atomic(
+    ipc_dir: &std::path::Path,
+    target_name: &str,
+    recombination_slug: &str,
+    move_oracle_source: &str,
+) -> std::io::Result<(std::path::PathBuf, std::path::PathBuf)> {
+    let oracle_dir = ipc_dir.join("oracles");
+    std::fs::create_dir_all(&oracle_dir)?;
+    let target_tag = sanitize_seed_tag(target_name);
+    let slug_tag = sanitize_seed_tag(recombination_slug);
+    let slug_oracle_path =
+        oracle_dir.join(format!("shadow_oracle_{}_{}.move", target_tag, slug_tag));
+    let active_oracle_path = oracle_dir.join(format!("shadow_oracle_{}.move", target_tag));
+    atomic_write_json_file(&slug_oracle_path, move_oracle_source)?;
+    atomic_write_json_file(&active_oracle_path, move_oracle_source)?;
+    Ok((slug_oracle_path, active_oracle_path))
+}
+
+/// Extracts `<slug>` from the first `recombination_slug:<slug>` tag in `tags`.
+pub fn extract_recombination_slug_from_tags(tags: &[String]) -> Option<String> {
+    tags.iter().find_map(|t| {
+        t.trim()
+            .strip_prefix("recombination_slug:")
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    })
+}
+
+/// Binds an explicit `QF_BV` `(define-fun ...)` transition alias onto an already
+/// bytecode-grounded recombined SMT2 theorem (`;; [BYTECODE_GROUNDED_SMT2]`) when the
+/// interface template (`FlashLoan-Receipt`, `Oracle-Timestamp`, `Version-Skew`) omits an
+/// explicit `define-fun` / `(= post_val ...)` binding required by `is_ungrounded_free_var_smt`.
+/// Never fabricates grounding for missing/ungrounded SMT2.
+pub fn bind_recombined_grounded_smt2_transition(smt2: &str) -> String {
+    if !is_ungrounded_free_var_smt(smt2) || !smt2.contains("[BYTECODE_GROUNDED_SMT2]") {
+        return smt2.to_string();
+    }
+    let binding = if smt2.contains("receipt_pool_id")
+        && smt2.contains("expected_pool_id")
+        && smt2.contains("borrowed_amount")
+        && smt2.contains("repaid_amount")
+        && smt2.contains("fee_amount")
+    {
+        "(define-fun shadow_recombined_transition () Bool (or (not (= receipt_pool_id expected_pool_id)) (bvult repaid_amount (bvadd borrowed_amount fee_amount))))\n(assert shadow_recombined_transition)\n"
+    } else if smt2.contains("clock_ms") && smt2.contains("publish_ms") {
+        "(define-fun shadow_recombined_elapsed_ms () (_ BitVec 256) (bvsub clock_ms publish_ms))\n(assert (bvuge clock_ms publish_ms))\n"
+    } else if smt2.contains("object_version") && smt2.contains("package_version") {
+        "(define-fun shadow_recombined_version_mismatch () Bool (not (= object_version package_version)))\n(assert shadow_recombined_version_mismatch)\n"
+    } else {
+        return smt2.to_string();
+    };
+    if let Some(idx) = smt2.find("(check-sat)") {
+        let mut out = String::with_capacity(smt2.len() + binding.len());
+        out.push_str(&smt2[..idx]);
+        out.push_str(binding);
+        out.push_str(&smt2[idx..]);
+        out
+    } else {
+        format!("{smt2}\n{binding}")
+    }
+}
+
+/// Executes one live closed-loop recombination step from `ipc_dir` (`strategy_pivots.jsonl`,
+/// `sheaf_tension_hotspots.json`, `falsified_recombinations.json`), updating `active_spec`,
+/// `compiled_artifacts`, `grounded_smt_plan`, and atomically emitting the Move-2024 oracle
+/// files when `dry_run == false` (`PKG-58`).
+#[allow(clippy::too_many_arguments)]
+pub fn apply_live_recombination_step(
+    ipc_dir: &std::path::Path,
+    pkg_path: &std::path::Path,
+    target_name: &str,
+    active_seed: &shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D,
+    invariant_synthesizer: &mut shadow_rust_controller::invariant_synthesizer::MarkovInvariantSynthesizer,
+    kuzu_hints: &[String],
+    active_seed_magics: &[String],
+    active_spec: &mut shadow_rust_controller::property_spec::PropertySpec,
+    compiled_artifacts: &mut shadow_rust_controller::property_spec::CompiledArtifacts,
+    grounded_smt_plan: &mut shadow_rust_controller::invariant_synthesizer::GroundedSmtPlan,
+    dry_run: bool,
+) -> Option<(
+    shadow_rust_controller::invariant_synthesizer::RecombinedMultiTierPlan,
+    Option<(std::path::PathBuf, std::path::PathBuf)>,
+)> {
+    let matching_pivot =
+        load_matching_strategy_pivot_signal(ipc_dir, target_name, &active_seed.target_protocol);
+    let sheaf_hotspots = load_sheaf_tension_hotspots_for_target(
+        ipc_dir,
+        target_name,
+        &active_seed.target_protocol,
+        &active_seed.target_module,
+    );
+    let falsified_slugs = load_falsified_recombination_slugs(ipc_dir);
+
+    let should_recombine = matching_pivot
+        .as_ref()
+        .is_some_and(strategy_pivot_should_escalate)
+        || !sheaf_hotspots.is_empty();
+    if !should_recombine {
+        return None;
+    }
+
+    let mut recomb = invariant_synthesizer.synthesize_recombined_oracle_and_smt2(
+        pkg_path,
+        active_seed,
+        matching_pivot.as_ref(),
+        &sheaf_hotspots,
+        &falsified_slugs,
+        kuzu_hints,
+        active_seed_magics,
+    );
+
+    active_spec
+        .preconditions
+        .push(format!("recombination_slug:{}", recomb.recombination_slug));
+    active_spec
+        .preconditions
+        .push(format!("recombination_tier:{}", recomb.tier));
+    active_spec
+        .preconditions
+        .push(format!("multitier:{}", recomb.tier));
+    active_spec
+        .preconditions
+        .push(format!("sheaf_interface:{}", recomb.selected_interface));
+
+    if let shadow_rust_controller::invariant_synthesizer::GroundedSmtPlan::Grounded {
+        ref mut smt2,
+        ..
+    } = recomb.smt_plan
+    {
+        let bound_smt2 = bind_recombined_grounded_smt2_transition(smt2);
+        if !is_ungrounded_free_var_smt(&bound_smt2) {
+            *smt2 = bound_smt2.clone();
+            compiled_artifacts.smtlib2_qf_bv256_theorem = bound_smt2;
+            *grounded_smt_plan = recomb.smt_plan.clone();
+        }
+    }
+    compiled_artifacts.movy_autonomous_oracle_code = recomb.move_oracle_source.clone();
+
+    let emitted_paths = if !dry_run {
+        emit_recombined_move_oracle_atomic(
+            ipc_dir,
+            target_name,
+            &recomb.recombination_slug,
+            &recomb.move_oracle_source,
+        )
+        .ok()
+    } else {
+        None
+    };
+
+    Some((recomb, emitted_paths))
+}
+
+/// Persists `recombination_slug:<slug>` into `<ipc_dir>/falsified_recombinations.json`
+/// ONLY when `disposition == CandidateGateDisposition::Falsified` (`UNPROVEN != FALSIFIED`).
+pub fn record_falsified_recombination_if_applicable(
+    ipc_dir: &std::path::Path,
+    disposition: CandidateGateDisposition,
+    evidence_refs: &[String],
+    spec_preconditions: &[String],
+) -> Option<std::path::PathBuf> {
+    if disposition != CandidateGateDisposition::Falsified {
+        return None;
+    }
+    let slug = extract_recombination_slug_from_tags(evidence_refs)
+        .or_else(|| extract_recombination_slug_from_tags(spec_preconditions))?;
+    record_falsified_recombination_slug(ipc_dir, &slug).ok()
 }
 
 /// Builds the ordered, deduplicated list of coupled protocols for `ToolArm::ParallaxForkReplay`

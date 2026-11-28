@@ -250,6 +250,17 @@ VERIFIED_ONCHAINS = [
     "0xe6717fb7c9d44706bf8ce8a651e25c0a7902d32cb0ff40c0976251ce8ac25655",
     "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
     "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
+    # Additive canonical package IDs from the 17 Sui protocols (install_and_sync_sui_protocols.py / PKG-58)
+    "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",  # Kriya CLMM
+    "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",  # Turbos CLMM mainnet V1
+    "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",  # FlowX CLMM
+    "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",  # Scallop Lending upgraded
+    "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",  # Bluefin Perps
+    "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",  # Haedal LST (haSUI)
+    "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",   # Volo LST (vSUI)
+    "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",   # Typus DOV
+    "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a",   # Nemo Yield V1
+    "0x45fe3ef1ed2d9b444b8041a84e426242ad129483bf56000cdd514b8065967f4d",   # Nemo Yield upgraded
 ]
 
 # Verified real Sui Mainnet Pyth PriceInfoObject IDs confirmed grpc-status: 0
@@ -6232,7 +6243,15 @@ def collect_movy_execution_metrics(
     return metrics
 
 
-def export_full_status(proc_status, graph_status, solver_status, poc_status, exec_metrics, scan_status=None):
+def export_full_status(
+    proc_status,
+    graph_status,
+    solver_status,
+    poc_status,
+    exec_metrics,
+    scan_status=None,
+    sheaf_373k_status=None,
+):
     """Write comprehensive status to JSON for Coordinator and Lead Architect."""
     hydration_status = collect_grpc_hydration_receipts_status()
     ptb_seeds = load_cross_protocol_ptb_seeds()
@@ -6255,12 +6274,527 @@ def export_full_status(proc_status, graph_status, solver_status, poc_status, exe
             "shm_ipc_witnesses": os.path.exists(SHM_WITNESSES),
             "cross_protocol_ptb_seed_count": len(ptb_seeds),
         },
+        "sheaf_373k_bridge": sheaf_373k_status or {},
         "consolidated_pocs": poc_status,
     }
     with open(STATUS_EXPORT_PATH, "w", encoding="utf-8") as f:
         json.dump(full_status, f, indent=2)
     log(f"Status exported to {STATUS_EXPORT_PATH}")
     return full_status
+
+
+_CANONICAL_SHEAF_INTERFACE_KINDS: tuple[str, ...] = (
+    "Decimals",
+    "FlashLoan-Receipt",
+    "Oracle-Timestamp",
+    "Version-Skew",
+)
+
+_EDGE_TYPE_TO_SHEAF_INTERFACE: dict[str, str] = {
+    "ORACLE_COUPLING": "Oracle-Timestamp",
+    "FLASH_LOAN": "FlashLoan-Receipt",
+    "COLLATERAL_DEBT": "Decimals",
+    "LIQUIDATION_SINK": "Version-Skew",
+}
+
+_SHEAF_INTERFACE_DEFECT_CLASSES: dict[str, tuple[str, ...]] = {
+    "Decimals": ("A1", "A4", "A2"),
+    "FlashLoan-Receipt": ("D1", "F1", "B1"),
+    "Oracle-Timestamp": ("C1", "C3", "C2"),
+    "Version-Skew": ("E1", "E3", "B2"),
+}
+
+_KUZU_W_HINT_DEFECT_CLASSES: dict[str, tuple[str, ...]] = {
+    "W1_UNCHECKED_SHARED_OBJECT": ("B1", "D2"),
+    "W2_VERSION_SKEW": ("E1", "E3"),
+    "W3_ROUNDING_FARM": ("A1", "A4"),
+    "W4_LAG_WINDOW_BREAKER": ("C1", "C3"),
+    "W5_FLASH_LOAN_REENTRANCY": ("D1", "F1"),
+}
+
+_PROTOCOL_MODULE_ANCHORS: dict[str, str] = {
+    "Cetus": "cetus_clmm::pool",
+    "NAVI_Prime": "navi_prime::lending",
+    "Scallop": "scallop_protocol::market",
+    "Suilend": "suilend::lending_market",
+    "DeepBook_v3": "deepbook::pool",
+    "Pyth_Oracle": "x_oracle::price_info",
+    "Wormhole_Bridge": "wormhole_bridge::state",
+    "Turbos": "turbos::pool",
+    "Aftermath": "aftermath::pool",
+    "Bucket": "bucket::buck",
+    "Kriya": "kriya::spot_dex",
+    "Haedal": "haedal::staking",
+    "Nemo": "nemo::market",
+    "Typus": "typus::vault",
+}
+
+_MULTITIER_373K_ORDER: tuple[str, ...] = (
+    "T1_SAME_CHANNEL",
+    "T2_CROSS_CHANNEL",
+    "T3_CROSS_PROTOCOL_FLASH_PTB",
+)
+
+
+def _validate_ipc_dir(ipc_dir: str | Path | None = None) -> Path:
+    """Validate and resolve the IPC directory without hardcoded temp/shm defaults (Sonar S5443/S8707)."""
+    raw_value = ipc_dir if ipc_dir is not None else (
+        os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_IPC_ROOT") or SHM_IPC
+    )
+    raw_str = str(raw_value or "").strip()
+    if not raw_str or "\x00" in raw_str:
+        raise ValueError("Invalid IPC directory: empty or contains null byte")
+    raw_path = Path(raw_str)
+    if ".." in raw_path.parts:
+        raise ValueError(f"Path traversal blocked in IPC directory: {raw_str}")
+    resolved = raw_path.resolve()
+    if resolved == resolved.parent:
+        raise ValueError(f"Refusing filesystem root as IPC directory: {resolved}")
+    resolved.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
+def _resolve_ipc_child_path(ipc_root: Path, filename: str) -> Path:
+    """Resolve a direct child filename inside a validated IPC directory (blocks traversal)."""
+    if not filename or os.path.basename(filename) != filename or ".." in filename or "\x00" in filename:
+        raise ValueError(f"Path traversal blocked for IPC filename: {filename!r}")
+    candidate = (ipc_root / filename).resolve()
+    try:
+        candidate.relative_to(ipc_root)
+    except ValueError as exc:
+        raise ValueError(f"IPC file escapes root directory: {candidate}") from exc
+    return candidate
+
+
+def _atomic_write_json(target_path: Path, payload: Any) -> None:
+    """Atomically write JSON via tempfile.NamedTemporaryFile(dir=target_dir, delete=False) + os.replace."""
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=target_path.parent,
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            json.dump(payload, handle, indent=2, allow_nan=False)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, target_path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
+def _load_falsified_recombination_slugs(
+    ipc_root: Path,
+    extra_slugs: set[str] | list[str] | tuple[str, ...] | None = None,
+) -> set[str]:
+    """Load falsified recombination slugs fail-closed from `<ipc_dir>/falsified_recombinations.json`."""
+    slugs: set[str] = set()
+    for item in extra_slugs or ():
+        tok = str(item or "").strip().lower()
+        if tok:
+            slugs.add(tok)
+
+    falsified_path = _resolve_ipc_child_path(ipc_root, "falsified_recombinations.json")
+    if not falsified_path.is_file():
+        return slugs
+
+    try:
+        parsed = json.loads(falsified_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return slugs
+
+    if isinstance(parsed, list):
+        entries = parsed
+    elif isinstance(parsed, dict):
+        entries = (
+            parsed.get("falsified_slugs")
+            or parsed.get("slugs")
+            or parsed.get("recombinations")
+            or []
+        )
+    else:
+        entries = []
+
+    for entry in entries:
+        if isinstance(entry, str):
+            tok = entry.strip().lower()
+        elif isinstance(entry, dict):
+            tok = str(entry.get("recombination_slug") or entry.get("slug") or "").strip().lower()
+        else:
+            tok = ""
+        if tok:
+            slugs.add(tok)
+    return slugs
+
+
+def _read_live_stagnation_from_ipc(ipc_root: Path) -> tuple[bool, float]:
+    """Inspect `<ipc_dir>/strategy_pivots.jsonl` fail-closed for live stagnation telemetry."""
+    pivot_path = _resolve_ipc_child_path(ipc_root, "strategy_pivots.jsonl")
+    if not pivot_path.is_file():
+        return False, 0.0
+    stagnant = False
+    max_abort = 0.0
+    try:
+        lines = pivot_path.read_text(encoding="utf-8", errors="ignore").splitlines()[-64:]
+        for line in lines:
+            line = line.strip()
+            if not line:
+                continue
+            rec = json.loads(line)
+            if not isinstance(rec, dict):
+                continue
+            ar = float(rec.get("abort_rate") or 0.0)
+            if math.isfinite(ar):
+                max_abort = max(max_abort, ar)
+            if bool(rec.get("stagnant")) or ar >= 0.95 or int(rec.get("zero_crash_cycles") or 0) >= 2:
+                stagnant = True
+    except (OSError, json.JSONDecodeError, ValueError, TypeError):
+        return False, 0.0
+    return stagnant, max_abort
+
+
+def _collect_kuzu_w_index_hints(
+    kuzu_w_hints: dict[str, list[str]] | None = None,
+) -> dict[str, list[str]]:
+    """Aggregate Kùzu W-Index hints (`W1..W10`) per protocol from canonical profiles and optional live overrides."""
+    from src.sui_audit_workflow.combinatorics_engine import CANONICAL_POOL_PROFILES
+
+    hints_by_proto: dict[str, list[str]] = {}
+    alias_to_canonical = {
+        "cetus_clmm": "Cetus",
+        "navi_prime": "NAVI_Prime",
+        "suilend": "Suilend",
+        "scallop_protocol": "Scallop",
+        "x_oracle": "Pyth_Oracle",
+        "deepbook": "DeepBook_v3",
+        "turbos_bucket_aftermath": "Turbos",
+    }
+    for profile_key, profile in CANONICAL_POOL_PROFILES.items():
+        canon = alias_to_canonical.get(profile_key, str(profile.get("protocol") or profile_key))
+        bucket = hints_by_proto.setdefault(canon, [])
+        for h in profile.get("default_kuzu_hints") or ():
+            h_str = str(h).strip()
+            if h_str and h_str not in bucket:
+                bucket.append(h_str)
+
+    for key, values in (kuzu_w_hints or {}).items():
+        canon = alias_to_canonical.get(str(key).lower(), str(key))
+        bucket = hints_by_proto.setdefault(canon, [])
+        for h in values or ():
+            h_str = str(h).strip()
+            if h_str and h_str not in bucket:
+                bucket.append(h_str)
+    return hints_by_proto
+
+
+def _normalize_sheaf_interface_kind(raw: str) -> str:
+    """Normalize interface kind strictly into Rust's 4 canonical `SheafTensionHotspot::interface_kind` variants."""
+    lc = str(raw or "").strip().lower()
+    if "flash" in lc or "receipt" in lc:
+        return "FlashLoan-Receipt"
+    if "oracle" in lc or "timestamp" in lc or "stale" in lc or "lag" in lc:
+        return "Oracle-Timestamp"
+    if "version" in lc or "skew" in lc or "upgrade" in lc:
+        return "Version-Skew"
+    return "Decimals"
+
+
+def _recommended_defects_for_hotspot(
+    interface_kind: str,
+    source_proto: str,
+    target_proto: str,
+    kuzu_hints_by_proto: dict[str, list[str]],
+) -> list[str]:
+    """Derive deterministic defect classes from interface kind + Kùzu W-Index hints."""
+    defects: list[str] = list(_SHEAF_INTERFACE_DEFECT_CLASSES.get(interface_kind, ("A1", "A4")))
+    combined_hints = list(kuzu_hints_by_proto.get(source_proto, ())) + list(
+        kuzu_hints_by_proto.get(target_proto, ())
+    )
+    for hint in combined_hints:
+        prefix = hint.split(":", 1)[0].strip().upper()
+        for dc in _KUZU_W_HINT_DEFECT_CLASSES.get(prefix, ()):
+            if dc not in defects:
+                defects.append(dc)
+    return defects[:6]
+
+
+def publish_sheaf_hotspots_and_373k_batch(
+    ipc_dir: str | Path | None = None,
+    active_targets: list[str] | tuple[str, ...] | None = None,
+    falsified_slugs: set[str] | list[str] | tuple[str, ...] | None = None,
+    *,
+    batch_size: int = 9,
+    kuzu_w_hints: dict[str, list[str]] | None = None,
+    evidence_status: str = "UNPROVEN",
+    modulatory_signal_g: float = 0.0,
+    crashes_observed: int = 0,
+    abort_rate: float = 0.0,
+    ig_per_sec: float = 1.0,
+) -> dict[str, Any]:
+    """Live PKG-58 bridge: couple Hebbian-Sheaf-Leontief (5 Guards) + Kùzu W-Index -> `sheaf_tension_hotspots.json`
+    and draw next T1->T2->T3 Multi-Tier batch from `MultiTier373kCombospaceGenerator` -> `multitier_373k_active_batch.json`.
+    """
+    import numpy as np
+    from src.sui_audit_workflow.combinatorics_engine import MultiTier373kCombospaceGenerator
+    from src.sui_audit_workflow.nonlinear_graph_engine import (
+        NonlinearGraphEngine,
+        couple_hebbian_sheaf_leontief_step,
+    )
+
+    ipc_root = _validate_ipc_dir(ipc_dir)
+    excluded_slugs = _load_falsified_recombination_slugs(ipc_root, extra_slugs=falsified_slugs)
+    live_stagnant, live_abort = _read_live_stagnation_from_ipc(ipc_root)
+    eff_abort_rate = max(float(abort_rate), live_abort if live_stagnant else 0.0)
+
+    engine = NonlinearGraphEngine()
+    protocols = sorted(engine.protocols)
+    n = len(protocols)
+    pos = {p: idx for idx, p in enumerate(protocols)}
+    kuzu_hints = _collect_kuzu_w_index_hints(kuzu_w_hints)
+
+    active_canonical: set[str] = set()
+    for t in active_targets or ():
+        t_low = str(t or "").strip().lower()
+        if not t_low:
+            continue
+        mapped = engine.TARGET_ALIASES.get(t_low, str(t).strip())
+        if mapped in pos:
+            active_canonical.add(mapped)
+
+    # Strict A[target, source] orientation with bounded exposure scaling for Guard 1..5
+    a_matrix = np.zeros((n, n), dtype=np.float64)
+    sheaf_edges: list[tuple[int, int]] = []
+    edge_metadata: list[dict[str, Any]] = []
+    graph_edges_for_373k: list[dict[str, Any]] = []
+
+    for edge in engine.edges:
+        src_idx = pos[edge.source_protocol]
+        dst_idx = pos[edge.target_protocol]
+        if src_idx == dst_idx:
+            continue
+        weight = float(edge.propagation_weight) * float(engine.leontief_exposure_scale)
+        a_matrix[dst_idx, src_idx] += weight
+        iface = _EDGE_TYPE_TO_SHEAF_INTERFACE.get(edge.edge_type, "Decimals")
+        # Elevate Version-Skew when Kùzu W2 hint is present on either endpoint
+        src_hints = kuzu_hints.get(edge.source_protocol, ())
+        dst_hints = kuzu_hints.get(edge.target_protocol, ())
+        if iface == "Decimals" and any("W2_VERSION_SKEW" in h for h in (*src_hints, *dst_hints)):
+            iface = "Version-Skew"
+        sheaf_edges.append((src_idx, dst_idx))
+        edge_metadata.append({
+            "interface_kind": iface,
+            "function_u": _PROTOCOL_MODULE_ANCHORS.get(edge.source_protocol, f"{edge.source_protocol.lower()}::core"),
+            "function_v": _PROTOCOL_MODULE_ANCHORS.get(edge.target_protocol, f"{edge.target_protocol.lower()}::core"),
+        })
+        graph_edges_for_373k.append({
+            "source": edge.source_protocol,
+            "target": edge.target_protocol,
+            "edge_type": edge.edge_type,
+        })
+
+    # Enforce hard column-sum spectral bound before coupling so alpha * rho(A) < 1 - 1e-10
+    alpha = 0.85
+    col_sums = np.sum(a_matrix, axis=0)
+    max_col = float(np.max(col_sums)) if col_sums.size else 0.0
+    if max_col > 0.90 / alpha:
+        a_matrix = a_matrix * ((0.90 / alpha) / max_col)
+
+    # 4D protocol fibers: [Decimals/W3, FlashLoan/W1, Oracle/W4, VersionSkew/W2]
+    node_fibers = np.zeros((n, 4), dtype=np.float64)
+    d_direct = np.ones(n, dtype=np.float64)
+    c_target = np.ones(n, dtype=np.float64)
+    for idx, proto in enumerate(protocols):
+        p_hints = kuzu_hints.get(proto, ())
+        w3_score = 1.0 + 0.5 * sum(1 for h in p_hints if "W3_ROUNDING" in h)
+        w1_score = 0.6 + 0.5 * sum(1 for h in p_hints if "W1_UNCHECKED" in h or "writes_shared" in h)
+        w4_score = 0.4 + 0.6 * sum(1 for h in p_hints if "W4_LAG" in h or "reads_feed" in h)
+        w2_score = 0.3 + 0.7 * sum(1 for h in p_hints if "W2_VERSION_SKEW" in h or "upgraded_from" in h)
+        # Distinct protocol signatures so cross-protocol sheaf coboundary energy is non-trivial & grounded
+        base_phase = float((idx % 5) + 1) * 0.15
+        node_fibers[idx] = np.array(
+            [
+                w3_score + base_phase,
+                w1_score + (0.35 if proto in ("Cetus", "NAVI_Prime", "Scallop") else 0.0),
+                w4_score + (0.60 if "Oracle" in proto or proto in ("Suilend", "NAVI_Prime") else 0.0),
+                w2_score + (0.45 if proto in ("Scallop", "NAVI_Prime", "DeepBook_v3") else 0.0),
+            ],
+            dtype=np.float64,
+        )
+        if proto in active_canonical:
+            d_direct[idx] = 1.5
+            c_target[idx] = 1.5
+
+    coupled = couple_hebbian_sheaf_leontief_step(
+        a_matrix,
+        d_direct,
+        c_target,
+        node_fibers,
+        sheaf_edges,
+        node_labels=protocols,
+        edge_metadata=edge_metadata,
+        alpha=alpha,
+        evidence_status=evidence_status,
+        modulatory_signal_g=modulatory_signal_g,
+        crashes_observed=crashes_observed,
+        abort_rate=eff_abort_rate,
+        ig_per_sec=ig_per_sec,
+    )
+
+    # 1. Build exact Rust-compatible `Vec<SheafTensionHotspot>` payload
+    hotspots: list[dict[str, Any]] = []
+    seen_hotspot_keys: set[tuple[str, str, str]] = set()
+    for cand in coupled["recombination_candidates"]:
+        src_proto = str(cand["source_label"])
+        dst_proto = str(cand["target_label"])
+        iface = _normalize_sheaf_interface_kind(str(cand.get("interface_kind") or "Decimals"))
+        src_mod = str(cand.get("function_u") or _PROTOCOL_MODULE_ANCHORS.get(src_proto, src_proto))
+        dst_mod = str(cand.get("function_v") or _PROTOCOL_MODULE_ANCHORS.get(dst_proto, dst_proto))
+        key = (src_mod, dst_mod, iface)
+        if key in seen_hotspot_keys:
+            continue
+        seen_hotspot_keys.add(key)
+        tension_val = float(cand.get("tension_score") or 0.0)
+        adjoint_val = float(cand.get("adjoint_sensitivity") or 0.0)
+        if not (math.isfinite(tension_val) and math.isfinite(adjoint_val)):
+            continue
+        hotspots.append({
+            "source_module": src_mod,
+            "target_module": dst_mod,
+            "interface_kind": iface,
+            "tension_score": round(max(0.0, tension_val), 6),
+            "adjoint_sensitivity": round(max(0.0, adjoint_val), 6),
+            "recommended_defect_classes": _recommended_defects_for_hotspot(
+                iface, src_proto, dst_proto, kuzu_hints
+            ),
+        })
+
+    if active_canonical:
+        active_prefixes = {
+            _PROTOCOL_MODULE_ANCHORS.get(p, p).split("::", 1)[0].lower() for p in active_canonical
+        }
+        hotspots.sort(
+            key=lambda h: (
+                0
+                if (
+                    h["source_module"].split("::", 1)[0].lower() in active_prefixes
+                    or h["target_module"].split("::", 1)[0].lower() in active_prefixes
+                )
+                else 1,
+                -h["tension_score"] * (1.0 + h["adjoint_sensitivity"]),
+            )
+        )
+
+    hotspots_path = _resolve_ipc_child_path(ipc_root, "sheaf_tension_hotspots.json")
+    _atomic_write_json(hotspots_path, hotspots)
+
+    # 2. Draw next T1 -> T2 -> T3 Multi-Tier batch from MultiTier373kCombospaceGenerator
+    generator = MultiTier373kCombospaceGenerator(
+        repo_root=WORKSPACE_DIR,
+        graph_edges=graph_edges_for_373k,
+    )
+    # Mark any seeded frontier cell matching falsified_recombinations.json as FALSIFIED upfront
+    if excluded_slugs:
+        for seeded in generator._seeded_frontier:
+            if str(seeded.get("recombination_slug") or "").strip().lower() in excluded_slugs:
+                generator.mark_cell_outcome(int(seeded["cell_index"]), "FALSIFIED")
+
+    eff_batch_size = max(1, int(batch_size))
+    per_tier_quota = max(1, eff_batch_size // len(_MULTITIER_373K_ORDER))
+    selected_candidates: list[dict[str, Any]] = []
+    seen_slugs: set[str] = set()
+    stagnation_mode = bool(coupled["stagnation_detected"] or live_stagnant)
+
+    def _draw_non_falsified(tier_pref: str) -> dict[str, Any] | None:
+        for _ in range(32):
+            cand = generator.next_candidate(
+                adjoint_sensitivity_by_protocol=coupled["adjoint_by_label_t1"],
+                sheaf_tension_edges=coupled["sheaf_tension_edges"],
+                tier_preference=tier_pref,
+                stagnation_mode=stagnation_mode,
+            )
+            slug_l = str(cand.get("recombination_slug") or "").strip().lower()
+            if slug_l in excluded_slugs:
+                generator.mark_cell_outcome(int(cand["cell_index"]), "FALSIFIED")
+                continue
+            if slug_l in seen_slugs:
+                continue
+            seen_slugs.add(slug_l)
+            return cand
+        return None
+
+    for tier_name in _MULTITIER_373K_ORDER:
+        for _ in range(per_tier_quota):
+            if len(selected_candidates) >= eff_batch_size:
+                break
+            drawn = _draw_non_falsified(tier_name)
+            if drawn is not None:
+                selected_candidates.append(drawn)
+
+    while len(selected_candidates) < eff_batch_size:
+        drawn = _draw_non_falsified(_MULTITIER_373K_ORDER[len(selected_candidates) % len(_MULTITIER_373K_ORDER)])
+        if drawn is None:
+            break
+        selected_candidates.append(drawn)
+
+    # Order output T1 -> T2 -> T3 while preserving priority within each tier
+    tier_rank = {t: idx for idx, t in enumerate(_MULTITIER_373K_ORDER)}
+    selected_candidates.sort(
+        key=lambda c: (tier_rank.get(str(c.get("tier") or ""), 99), -float(c.get("priority_score") or 0.0))
+    )
+
+    serializable_candidates: list[dict[str, Any]] = []
+    for c in selected_candidates:
+        c_out = dict(c)
+        c_out["axis_coords"] = list(c_out.get("axis_coords") or ())
+        c_out["channels"] = list(c_out.get("channels") or ())
+        c_out["protocols"] = list(c_out.get("protocols") or ())
+        c_out["hdc_4096_words"] = list(c_out.get("hdc_4096_words") or ())
+        serializable_candidates.append(c_out)
+
+    batch_payload = {
+        "schema_version": "pkg58-373k-batch-v1",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "tier_order": list(_MULTITIER_373K_ORDER),
+        "stagnation_detected": stagnation_mode,
+        "leontief_guards_verified": bool(coupled["guards_verified"]),
+        "t0_spectral_radius": float(coupled["t0_spectral_radius"]),
+        "t1_spectral_radius": float(coupled["t1_spectral_radius"]),
+        "t1_condition_bound": float(coupled["t1_condition_bound"]),
+        "t1_primal_rel_l1": float(coupled["t1_primal_rel_l1"]),
+        "t1_primal_rel_linf": float(coupled["t1_primal_rel_linf"]),
+        "t1_adjoint_rel_l1": float(coupled["t1_adjoint_rel_l1"]),
+        "t1_adjoint_rel_linf": float(coupled["t1_adjoint_rel_linf"]),
+        "hebbian_effective_g": float(coupled["hebbian_effective_g"]),
+        "ucb_positive_reward_allowed": bool(coupled["ucb_positive_reward_allowed"]),
+        "excluded_falsified_slugs_count": len(excluded_slugs),
+        "excluded_falsified_slugs": sorted(excluded_slugs),
+        "generator_stats": generator.stats(),
+        "candidates": serializable_candidates,
+    }
+    batch_path = _resolve_ipc_child_path(ipc_root, "multitier_373k_active_batch.json")
+    _atomic_write_json(batch_path, batch_payload)
+
+    return {
+        "ok": True,
+        "ipc_dir": str(ipc_root),
+        "hotspots_path": str(hotspots_path),
+        "hotspots_count": len(hotspots),
+        "batch_path": str(batch_path),
+        "batch_count": len(serializable_candidates),
+        "excluded_falsified_count": len(excluded_slugs),
+        "stagnation_detected": stagnation_mode,
+        "leontief_guards_verified": bool(coupled["guards_verified"]),
+        "t1_spectral_radius": float(coupled["t1_spectral_radius"]),
+        "t1_condition_bound": float(coupled["t1_condition_bound"]),
+        "t1_primal_rel_l1": float(coupled["t1_primal_rel_l1"]),
+        "t1_primal_rel_linf": float(coupled["t1_primal_rel_linf"]),
+        "hebbian_effective_g": float(coupled["hebbian_effective_g"]),
+    }
 
 
 SHM_SHADOW_DIR = os.environ.get("SHADOW_MASTER_ENV_SHM_DIR") or os.path.join(os.path.sep, "dev", "shm", "shadow")
@@ -6347,10 +6881,25 @@ def run_single_pass():
     generate_target_movy_objects()
     generate_target_movy_controls()
     materialize_autocombo_and_elite_ptb_seeds()
+    try:
+        sheaf_373k_status = publish_sheaf_hotspots_and_373k_batch(
+            active_targets=list(TARGET_COMMANDS.keys()),
+        )
+    except Exception as bridge_err:
+        log(f"Warning in publish_sheaf_hotspots_and_373k_batch: {bridge_err}")
+        sheaf_373k_status = {"ok": False, "error": str(bridge_err)}
     scan_status = run_parallel_orthogonal_scans()
     poc_status = consolidate_all_crashes_and_pocs()
     exec_metrics = collect_movy_execution_metrics()
-    full_report = export_full_status(proc_status, graph_status, solver_status, poc_status, exec_metrics, scan_status)
+    full_report = export_full_status(
+        proc_status,
+        graph_status,
+        solver_status,
+        poc_status,
+        exec_metrics,
+        scan_status,
+        sheaf_373k_status=sheaf_373k_status,
+    )
     log("=== PASS COMPLETE ===")
     return full_report
 

@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "ober-e2-ci-audit-28",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-low",
+  "killed": false,
+  "transcript_kb": 71.5,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/ober-e2-ci-audit-28.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 544,
+      "time": "2026-11-28 10:36:22",
+      "report": "@coordinator [done] Stufe 11 (`PKG-57` Vorprüfung) abgeschlossen.\n\n8-Glieder-Bericht (`ober-e2-ci-audit-28`):\n1. Quelle: GCP `shadow-control` (`/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3?mode=ro`, `strategy_pivots.jsonl`, `movy_runs/*/output_latest/`, `ss -tlnp`) + lokales Repo (`sonar`, `gh`, `glab`).\n2. Caller: `ober-e2-ci-audit-28` via `gcloud compute ssh --tunnel-through-iap` (Read-Only) & lokale CLI-Gates.\n3. Eingabe: `4` `VERIFIED_E2`-Zeilen (`queue_id` 842, 846, 884, 888), `247` `ipc_smt_witnesses`, `3` `strategy_pivots.jsonl`-Events, PR `#3` / Branch `feat/movy-01-06-integration`.\n4. Verarbeitung:\n   - `VERIFIED_E2`: `842`/`846` sind Duplikate (`Supra::rule::set_price`, `PROP_DYN_SUPRA_RULE_458`, `Movy`+`z3`, `mask=66`), `884` (`Switchboard::rule::assert_price_not_stale`, `Movy`+`z3`, `mask=66`), `888` (`Pyth::price_info::new_price_info_object`, `MoveScanner`+`cvc5`, `mask=34`). Alle `4` haben `patched_control=ZERO_LOSS_PASS`, `bayes_confidence=0.934615`, aber `net_delta_usd=0.0`, `bcs_tx_v1=null`, `verifier_signoff=0`.\n   - `ipc_smt_witnesses`: `247` SAT (`177 cvc5`, `70 z3`), `bytecode_grounded=1`, `CONFIRMED_NON_VACUOUS`.\n   - `strategy_pivots.jsonl`: `3` Pivots auf `scallop_protocol` (`fn-filter-swap-borrow`, `abort_rate` `0.996->0.997`).\n   - PARALLAX `:9002` & `:9005` lauschen (`LISTEN` auf `127.0.0.1`), aber `E3` ist **nicht bereit** (`net_delta_usd=0.0`, `bcs_tx_v1=null`, `verifier_signoff=0`).\n   - CI/Sonar: SonarQube PR `#3` `Passed`, GitHub Actions `46095142090` `success`, GitLab CI `#3125576314` `success`.\n5. Ausgabe: `docs/reports/2026-11-28-overnight-e2-and-sonar-audit.md` + `docs/memory/members/ober-e2-ci-audit-28.json` (`json.tool` OK, `sonar analyze secrets` 0 Treffer).\n6. Writer: `ober-e2-ci-audit-28` (exklusiver 1-Writer-Claim).\n7. Leser: `@coordinator` für PKG-57 Rollout-Entscheidung.\n8. Nächste Entscheidung: `E2`-Kandidaten bleiben `E2` (keine `E3`-Promotion ohne `bcs_tx_v1` & `net_delta_usd > $100`); CI/Sonar-Gate für 4-Knoten-Rollout ist grün."
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "ober-protokolle-28",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-medium",
+  "killed": false,
+  "transcript_kb": 300.9,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/ober-protokolle-28.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 549,
+      "time": "2026-11-28 10:48:49",
+      "report": "@coordinator [done] STAGE-8 (PKG-54) abgeschlossen — 8-Glieder-Bericht:\n\n1. **Quelle:** PARALLAX gRPC `127.0.0.1:9005` (`GetObject` BCS `MovePackage` + `PriceInfoObject` 149B), Read-Only Sui GraphQL (`https://graphql.mainnet.sui.io/graphql`), `/dev/shm/shadow_ipc/pyth_feed_telemetry.json`, sowie GCP `/usr/local/bin/{revela,skry,knowdit,movescanner}`.\n2. **Caller:** `scripts/ops/install_and_sync_sui_protocols.py` (`--hydrate-missing-on-vm`, `--sync-pyth-ipc`), `scripts/pyth_price_info_reader.py` (`sync_pyth_telemetry_to_control_files`), `scripts/knowdit_rex_ityfuzz_graph_engine.py` (`--run-live-gate` / `run_skry_and_movescanner_gate`).\n3. **Eingabe:** `CANONICAL_17_SUI_PROTOCOLS` (inkl. verifizierter Mainnet-Package-IDs für `bluefin` `0x3492c874...c267`, `typus` `0x321848bf...de3a`, `nemo` `0x454ae856...d32a` / `0x45fe3ef1...7f4d`), `CANONICAL_12_PYTH_FEEDS`, und Move-Target-Verzeichnisse (S8707-contained).\n4. **Verarbeitung:**\n   - 17-Protokoll-Hydrierung auf GCP (`/mnt/disks/shadow-data/move_targets/`): 10 bestehende Ordner unverändert erhalten (`EXISTING_PRESERVED`), alle 7 fehlenden Protokolle via `:9005` BCS + `revela -b` nach `.move` dekompiliert (`kriya`: 3, `flowx`: 8, `haedal`: 9, `volo`: 6, `bluefin`: 13, `typus`: 7, `nemo`: 5; `graphql_ok: true` bei `bluefin`/`typus`/`nemo`).\n   - Pyth-Analyse & Sync: `pyth_price_info_reader.py` schreibt `ONCHAIN_PYTH_PRICE_INFO` inkl. `onchain_object_id`, `price_info_object_id`, `observed_price_usd: 0.80864996`, `feed_ids` und `per_feed_status` (`UNHYDRATED_AT_CHECKPOINT` ohne Fake-Daten) atomar (`0o640`, S2612) in `pyth_feed_telemetry.json` und reparierte auf GCP `22/79` `movy_control_*.json`. **Wichtiger Cross-Layer-Befund:** Der laufende `rust_controller`-Daemon (`storage_router.rs:4971-4984`) prüft beim Lesen `onchain_object_id`, serialisiert das Feld aber nicht zurück in `movy_control_*.json`, weshalb der nächste Rust-Zyklus wieder auf `PYTH_TELEMETRY_MISSING` zurückfällt (`shadow_pyth_usable_targets: 0` auf `:9101`) — benötigt 1-Zeilen-Fix in `PythFeedTelemetry` durch `@rust-leiter`.\n   - Live-Gate auf GCP: `skry` OK (`deepbook`: 40 rules / 21 files; `cetus_clmm`: OK), `knowdit` OK (`cetus_clmm`: 14 modules, 75 structs, 293 functions, 253 call_edges, 351 bytecode_nodes, 458 bytecode_edges), `movescanner` meldet auf GCP ehrlich `PERMISSION_DENIED` auf `/dev/shm/shadow/movescanner_results/movescanner_796_analysis.json` (root-owned).\n5. **Ausgabe:** `install_and_sync_sui_protocols.py --hydrate-missing-on-vm` "
+    }
+  ]
+}
