@@ -86,15 +86,44 @@ def _default_kuzu_db_path(data_root: pathlib.Path) -> pathlib.Path:
     return data_root / "kuzu_db"
 
 
+def _allowed_ipc_roots() -> tuple[pathlib.Path, ...]:
+    """Allowlisted parent roots for S8707-safe IPC directory containment."""
+    roots: list[pathlib.Path] = [
+        REPO_ROOT.resolve(strict=False),
+        _default_data_root().resolve(strict=False),
+        pathlib.Path(tempfile.gettempdir()).resolve(strict=False),
+    ]
+    shm_base = os.environ.get("SHADOW_SHM_BASE", "").strip()
+    if shm_base:
+        roots.append(pathlib.Path(shm_base).resolve(strict=False))
+    dev_shm = pathlib.Path(os.sep, "dev", "shm")
+    if dev_shm.is_dir():
+        roots.append((dev_shm / "shadow_ipc").resolve(strict=False))
+    for key in ("SHADOW_IPC_ROOT", "SHADOW_IPC_DIR"):
+        val = os.environ.get(key, "").strip()
+        if val:
+            roots.append(pathlib.Path(val).resolve(strict=False))
+    return tuple(roots)
+
+
+def _validate_ipc_dir(candidate: pathlib.Path) -> pathlib.Path:
+    """Validate that `candidate` stays strictly within an allowlisted IPC root (S8707)."""
+    resolved = candidate.resolve(strict=False)
+    for root in _allowed_ipc_roots():
+        if resolved == root or resolved.is_relative_to(root):
+            return resolved
+    raise ValueError(f"IPC directory outside allowlisted roots: {resolved}")
+
+
 def _default_ipc_dir() -> pathlib.Path:
     for key in ("SHADOW_IPC_ROOT", "SHADOW_IPC_DIR"):
         val = os.environ.get(key, "").strip()
         if val:
             return pathlib.Path(val)
-    shm_root = pathlib.Path("/dev/shm")
-    if shm_root.is_dir():
-        return shm_root / "shadow_ipc"
-    return pathlib.Path(tempfile.gettempdir()) / "shadow_ipc"
+    shm_base = os.environ.get("SHADOW_SHM_BASE", "").strip()
+    if shm_base:
+        return pathlib.Path(shm_base) / "shadow_ipc"
+    return _resolve_data_dir(_default_data_root()) / "memory" / "shadow_ipc"
 
 
 SHADOW_DATA_ROOT = _default_data_root()
@@ -1135,10 +1164,11 @@ def publish_kuzu_w1_w10_shm_index(
     kuzu_db_path: pathlib.Path | None = None,
 ) -> pathlib.Path:
     """Atomically publish coherent `kuzu_l2_w1_w10_index.json` + `kuzu_l2_summary.json` (+ status if withdrawn)."""
-    ipc_dir.mkdir(parents=True, exist_ok=True)
-    index_path = _resolve_contained_path(ipc_dir, "kuzu_l2_w1_w10_index.json")
-    summary_path = _resolve_contained_path(ipc_dir, "kuzu_l2_summary.json")
-    status_path = _resolve_contained_path(ipc_dir, "movy_l0_l9_status.json")
+    safe_ipc = _validate_ipc_dir(ipc_dir)
+    safe_ipc.mkdir(parents=True, exist_ok=True, mode=0o750)
+    index_path = _resolve_contained_path(safe_ipc, "kuzu_l2_w1_w10_index.json")
+    summary_path = _resolve_contained_path(safe_ipc, "kuzu_l2_summary.json")
+    status_path = _resolve_contained_path(safe_ipc, "movy_l0_l9_status.json")
 
     stats = index_payload.get("stats") or {}
     corpus_sha = str(index_payload.get("corpus_sha256") or "")
@@ -1277,7 +1307,7 @@ def main() -> int:
 
     kuzu_index_published = False
     if args.publish_shm_index and not args.dry_run:
-        eff_ipc = pathlib.Path(args.ipc_dir) if args.ipc_dir.strip() else _default_ipc_dir()
+        eff_ipc = _validate_ipc_dir(pathlib.Path(args.ipc_dir) if args.ipc_dir.strip() else _default_ipc_dir())
         idx_payload = build_kuzu_w1_w10_index_from_db(KUZU_DB_PATH)
         if idx_payload is not None:
             publish_kuzu_w1_w10_shm_index(idx_payload, ipc_dir=eff_ipc, kuzu_db_path=KUZU_DB_PATH)
