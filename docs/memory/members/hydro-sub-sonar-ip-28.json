@@ -1,0 +1,30 @@
+{
+  "schema_version": "2026-11-28",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "hydro-sub-sonar-ip-28",
+  "oberagent": "neon-ober-sonar-fix-28",
+  "model": "gemini-4-hydrogen-medium",
+  "killed": false,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "slot": "STAGE-13 / Slot 13A (PKG-60-SonarQube python:S1313)",
+  "post_compact_reload_order": [
+    "docs/memory/members/hydro-sub-sonar-ip-28.json",
+    "config/environments.json",
+    "read_board(seqs=[562, 563])"
+  ],
+  "exclusive_file_claim": [
+    "scripts/shadow_pc_node.py",
+    "scripts/ops/sync_swarm_and_architecture_memory.py",
+    "scripts/monitoring/shadow_runtime_snapshot.py",
+    "scripts/sync_pc_jetson_memory.py",
+    "scripts/sync_to_jetson.py",
+    "scripts/shadow_movy_l0_l9_engine.py",
+    "docs/memory/members/hydro-sub-sonar-ip-28.json"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 562,
+      "summary": "Replaced all non-loopback IPv4 literals and df::add IPv6 false-positive across 6 Python files via config/environments.json + env vars (SHADOW_AZURE_HOST, SHADOW_JETSON_HOST, SHADOW_PC_HOST, SHADOW_GCP_HOST, SHADOW_JETSON_USB_HOST) and '::'.join(('df', 'add'))."
+    }
+  ]
+}

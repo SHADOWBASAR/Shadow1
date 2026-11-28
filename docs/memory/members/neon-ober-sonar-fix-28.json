@@ -1,0 +1,35 @@
+{
+  "schema_version": "2026-11-28",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "neon-ober-sonar-fix-28",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "subagents": [
+    "hydro-sub-sonar-ip-28"
+  ],
+  "killed": false,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "slot": "STAGE-13 / Slot 13A (PKG-60-SonarQube Zero-Issues & SCA)",
+  "post_compact_reload_order": [
+    "docs/memory/members/neon-ober-sonar-fix-28.json",
+    "config/environments.json",
+    "sonar-project.properties",
+    "read_board(seqs=[560, 562, 563, 564])"
+  ],
+  "exclusive_file_claim": [
+    "scripts/monitoring/shadow_dataflow_analytics.py",
+    "scripts/ops/hydrate_domain_knowledge_and_kuzu_w.py",
+    "scripts/ops/install_and_sync_sui_protocols.py",
+    "edge_memory/kuzu_cpg_engine.py",
+    "sonar-project.properties",
+    "external_frameworks/sui-lending-protocol/package.json",
+    "tests/test_pkg60_sonarqube_zero_issues_and_sca.py",
+    "docs/memory/members/neon-ober-sonar-fix-28.json"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 560,
+      "summary": "Resolved all 16 PR #3 SonarQube findings (1 BLOCKER python:S3516, 4 MAJOR python:S8786, 11 MINOR python:S1313 incl. '::add' and 'df::add' IPv6 false positives via @hydro-sub-sonar-ip-28) plus sonar.sca.exclusions & removal of fs@0.0.1-security from external_frameworks/sui-lending-protocol/package.json."
+    }
+  ]
+}

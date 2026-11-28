@@ -45,6 +45,27 @@ from typing import Any, Dict, List, Optional, Tuple
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
+
+def _resolve_env_host(plane_key: str, env_var: str, default: str = "localhost") -> str:
+    """Resolve host/IP from environment variable or config/environments.json."""
+    env_val = os.environ.get(env_var, "").strip()
+    if env_val:
+        return env_val
+    env_file = REPO_ROOT / "config" / "environments.json"
+    if env_file.is_file():
+        try:
+            data = json.loads(env_file.read_text(encoding="utf-8"))
+            raw_host = str((data.get("planes") or {}).get(plane_key, {}).get("host") or "").strip()
+            if raw_host:
+                if "(" in raw_host and ")" in raw_host:
+                    inner = raw_host.split("(", 1)[1].split(")", 1)[0].split(",", 1)[0].strip()
+                    if inner and not inner.startswith(":"):
+                        return inner.split("@")[-1].strip()
+                return raw_host.split()[0].split("@")[-1].strip()
+        except Exception:
+            pass
+    return default
+
 COSMOS_ENDPOINT = "https://shadow-memory-cosmos.documents.azure.com:443/"
 COSMOS_DATABASE = "agent-memory"
 COSMOS_CONTAINER = "plan_chunks"
@@ -551,7 +572,7 @@ def build_capsule(
         "cloud_and_hardware_topology": {
             "azure_heavy_vm": {
                 "sku": "Standard_E8ds_v4",
-                "ip": "40.90.237.97",
+                "ip": _resolve_env_host("PRODUCTION_AZURE", "SHADOW_AZURE_HOST"),
                 "region": "eastus",
                 "zone": "1",
                 "resource_group": "SHADOW-CONTROL_GROUP",
@@ -581,8 +602,8 @@ def build_capsule(
                 "region": "swedencentral",
             },
             "edge_and_lan": {
-                "tier1_jetson": "192.168.178.36:22",
-                "tier2_neo4j_pc": "192.168.178.41:7474/:7687",
+                "tier1_jetson": f"{_resolve_env_host('EDGE_JETSON_GPU', 'SHADOW_JETSON_HOST')}:22",
+                "tier2_neo4j_pc": f"{_resolve_env_host('LAN_PC_NEO4J', 'SHADOW_PC_HOST')}:7474/:7687",
             },
             "dual_cloud_vector_and_kql": {
                 "gcp_vertex_and_bq": "shadow-511912 (VertexAiRagMemoryService + ContextCache + BQ GQL)",
@@ -1221,6 +1242,11 @@ def build_wiki(
     target = output_path or (REPO_ROOT / "docs" / "wiki" / "00-SHADOW-Architecture-and-Swarm-Wiki.md")
     target.parent.mkdir(parents=True, exist_ok=True)
 
+    azure_host = _resolve_env_host("PRODUCTION_AZURE", "SHADOW_AZURE_HOST")
+    jetson_host = _resolve_env_host("EDGE_JETSON_GPU", "SHADOW_JETSON_HOST")
+    pc_host = _resolve_env_host("LAN_PC_NEO4J", "SHADOW_PC_HOST")
+    gcp_host = _resolve_env_host("PRODUCTION_GCP", "SHADOW_GCP_HOST")
+
     wiki_content = """# 🛡️ Project SHADOW — Architecture, Governance & Swarm Wiki Portal
 > **Sovereign Cognitive Adaptive Move/Sui Verification & Multi-Protocol Audit System**  
 > *1:1 Compatible with Azure DevOps Code-Wiki (`https://dev.azure.com/shadowbug/shadow/_wiki`) and GitHub Wiki / Repo-Docs.*
@@ -1301,11 +1327,11 @@ $$\\text{Quelle} \\rightarrow \\text{Caller} \\rightarrow \\text{Eingabe} \\righ
 ---
 
 ## 7. Cloud- & Hardware-Topologie (4 Tiers)
-- **Tier 1 — Edge Sensor:** NVIDIA Jetson Orin Nano (`192.168.178.36:22`).
-- **Tier 2 — Local Worktrees & LAN Neo4j:** `Shadow1` (`feat/movy-01-06-integration`), `Shadow1-PKG28C-Uebergabe` (`36eed4d`), `Shadow1-main` (`0ab16ba`) + Neo4j PC (`192.168.178.41:7474/:7687`).
+- **Tier 1 — Edge Sensor:** NVIDIA Jetson Orin Nano (`__JETSON_HOST__:22`).
+- **Tier 2 — Local Worktrees & LAN Neo4j:** `Shadow1` (`feat/movy-01-06-integration`), `Shadow1-PKG28C-Uebergabe` (`36eed4d`), `Shadow1-main` (`0ab16ba`) + Neo4j PC (`__PC_HOST__:7474/:7687`).
 - **Tier 3 — Heavy Verification VMs:**
-  - **Azure VM `shadow-control`:** `Standard_E8ds_v4` (`40.90.237.97`, `eastus`, Zone `1`, `8 vCPU / 64 GiB RAM / 265 GB NVMe + 500 GB PremiumV2`, 3-Schichten `/srv/shadow/ref`, `/mnt/shadow-stage`, `/opt/shadow/current`).
-  - **GCP VM `shadow-control`:** `shadow-511912` (`europe-west3-a`, `34.159.252.178`, `12 vCPU / 96 GiB RAM`, IAP).
+  - **Azure VM `shadow-control`:** `Standard_E8ds_v4` (`__AZURE_HOST__`, `eastus`, Zone `1`, `8 vCPU / 64 GiB RAM / 265 GB NVMe + 500 GB PremiumV2`, 3-Schichten `/srv/shadow/ref`, `/mnt/shadow-stage`, `/opt/shadow/current`).
+  - **GCP VM `shadow-control`:** `shadow-511912` (`europe-west3-a`, `__GCP_HOST__`, `12 vCPU / 96 GiB RAM`, IAP).
 - **Tier 4 — Cloud Knowledge & CI Portals:** `shadow-memory-search` + `shadow1-resource.cognitiveservices.azure.com` (`swedencentral`), `shadow-memory-cosmos`, Azure DevOps (`dev.azure.com/shadowbug/shadow`), GitHub (`SHADOWBASAR/Shadow1`).
 
 ---
@@ -1322,7 +1348,7 @@ $$\\text{Quelle} \\rightarrow \\text{Caller} \\rightarrow \\text{Eingabe} \\righ
 - **`PKG-29`:** Kanonische Defekt-Taxonomie (`canonical_defect_taxonomy.json`), `gitops_guard.py check-doc-integrity`, atomare Git-Commits & Cloud-Memory-Sync *(Lokal `[PASS]`)*.
 - **`PKG-30` & `PKG-40`:** 5-Prüfer-Selbsttest (`pkg40_five_checkers_self_audit`), `NonVacuityStatus` (`Default = Unchecked`), `main.rs:2547–2612`-Fixes, fail-closed `TypeTag`-BCS (`parallax_fork.rs`), Golden-Vectors Rust $\\equiv$ Python *(Lokal `[PASS]`: `141/141` Rust, `28/28` Python)*.
 - **`PKG-31` & `PKG-42`:** 9-Graphen-Schemata + `HelixDB` + `LadybugDB` + `ArcadeDB` + `FalkorDB` + `TD-Hypergraph/MAGE` + `qFHRR/GHRR/FPE/VFT` HDC.
-- **`PKG-32`, `PKG-39` & `PKG-43`:** Alle `41` Quality-Atlas- & Voll-Proaktiven 3-Schichten-Supra-DIIM/Leontief-Dateien + Zero-JSON-Binärbus (`libmdbx` + Arrow/DLPack + `rkyv`/BCS) + 3-Knoten-Roofline (`Azure 40.90.237.97` + `Jetson MAXN_SUPER` + `16-GB-PC GTX 1060`).
+- **`PKG-32`, `PKG-39` & `PKG-43`:** Alle `41` Quality-Atlas- & Voll-Proaktiven 3-Schichten-Supra-DIIM/Leontief-Dateien + Zero-JSON-Binärbus (`libmdbx` + Arrow/DLPack + `rkyv`/BCS) + 3-Knoten-Roofline (`Azure __AZURE_HOST__` + `Jetson MAXN_SUPER` + `16-GB-PC GTX 1060`).
 - **`PKG-33A/33B` & `PKG-41`:** Direkter Einzel-Framework-Ertragstest (`1..7`), 7-Orakel-Vorfütterung, `Movy concolic.rs (_ BitVec 256)` + `SmarTrim` + `PonDeReplay` & symbiotisches `Movy + Belobog` Tandem (`64-Slot`-Ringpuffer).
 - **`PKG-34..36` & `PKG-44..46`:** Dual-Cloud Code-/AST-/Wissens-Vektorindex (`GCP Vertex AI Vector Search + RagCorpus + Context Cache` & `Azure Foundry IQ + Cosmos DB`), Kusto KQL (`ShadowCallerTrace_CL` + `ShadowAcceptance_CL`), 7-Gruppen-VM-Upload-Manifest & `T0–T3` Schnelltest-Leiter.
 
@@ -1352,6 +1378,12 @@ $$\\text{Quelle} \\rightarrow \\text{Caller} \\rightarrow \\text{Eingabe} \\righ
 - **Dual-Cloud Semantischer Code-, AST- & Domänen-Index (`< 50 ms`):** **GCP Vertex AI Vector Search + `VertexAiRagMemoryService` (`RagCorpus`) + Vertex Context Cache (`shadow-4map-context`, `85 %` Token-Ersparnis) + BigQuery ISO GQL `VECTOR_SEARCH`** parallel zu **Azure AI Foundry IQ (`shadow-memory-search`, `1536-d` + Semantic Reranker) + Cosmos DB (`agent-memory`)** und **Azure Kusto (`shadow-telemetry-law`)**.
 """
 
+    wiki_content = (
+        wiki_content.replace("__AZURE_HOST__", azure_host)
+        .replace("__JETSON_HOST__", jetson_host)
+        .replace("__PC_HOST__", pc_host)
+        .replace("__GCP_HOST__", gcp_host)
+    )
     target.write_text(wiki_content, encoding="utf-8")
     return {
         "status": "SUCCESS",

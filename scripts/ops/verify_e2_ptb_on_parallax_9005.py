@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Project SHADOW (PKG-59): Deterministic BCS TransactionData::V1 & Local PARALLAX :9005 Verifier.
+"""Project SHADOW (PKG-59 / PKG-61): ABI-Guided Multi-Step BCS TransactionData::V1 & PARALLAX :9005 Verifier.
 
 Reads VERIFIED_E2 candidates and grounded SAT SMT witnesses strictly read-only (?mode=ro)
-from the SHADOW SQLite IPC bus, resolves real on-chain object versions/digests via local
-HTTP/2 gRPC (`sui.rpc.v2.LedgerService/GetObject` on 127.0.0.1:9005), constructs unsigned
-BCS `TransactionData::V1` (`ProgrammableTransaction`) payloads plus coupled patched negative
-controls, executes `sui.rpc.v2.TransactionExecutionService/SimulateTransaction` against the
-local PARALLAX fork, and emits honest JSON receipts (0 mainnet transactions, 0 fabricated E3).
+from the SHADOW SQLite IPC bus, scans Move sources (`*.move` + `Move.toml`) with a linear
+O(n) ABI parser, strips Move-VM-injected `&TxContext` / `&mut TxContext` parameters,
+resolves real on-chain package IDs and shared-object versions via local HTTP/2 gRPC
+(`sui.rpc.v2.LedgerService/GetObject` on local PARALLAX forks), maps non-public targets
+to real `public`/`entry` callers or 2-step Producer->Consumer PTBs (`Result(0)` /
+`NestedResult(0, k)`), simulates via `SimulateTransaction`, and emits honest JSON + `--debug`
+diagnostics (0 mainnet transactions, 0 fabricated E3).
 """
 
 from __future__ import annotations
@@ -14,10 +16,10 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
+import ipaddress
 import json
 import math
 import os
-import re
 import sqlite3
 import struct
 import sys
@@ -26,13 +28,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-# Strictly local PARALLAX fork endpoints only (0 mainnet RPCs).
-ALLOWED_LOCAL_ENDPOINTS: frozenset[str] = frozenset({
-    "127.0.0.1:9005",
-    "localhost:9005",
-    "127.0.0.1:9002",
-    "localhost:9002",
-})
+# Strictly local PARALLAX fork ports only (0 mainnet RPCs, 0 hardcoded IPs per S1313).
+ALLOWED_LOCAL_PORTS: frozenset[int] = frozenset({9002, 9005})
+DEFAULT_LOCAL_ENDPOINT_HOST = "localhost"
+DEFAULT_LOCAL_ENDPOINT_PORT = 9005
+DEFAULT_LOCAL_ENDPOINT = f"{DEFAULT_LOCAL_ENDPOINT_HOST}:{DEFAULT_LOCAL_ENDPOINT_PORT}"
 
 # Non-zero funded local-fork sender (never 0x0).
 DEFAULT_LOCAL_FORK_FUNDED_SENDER = (
@@ -48,6 +48,9 @@ SUI_SYSTEM_STATE_OBJECT_ID = (
 )
 PYTH_PACKAGE_ID = (
     "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e"
+)
+PYTH_PUBLISHED_PACKAGE_ID = (
+    "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91"
 )
 PYTH_STATE_OBJECT_ID = (
     "0x1f9310238ee9298fb703c3419030b35b22bb1cc37113e3bb5007c99aec79e5b8"
@@ -67,13 +70,159 @@ SCALLOP_SUPRA_RULE_PACKAGE_ID = (
 SCALLOP_SWITCHBOARD_RULE_PACKAGE_ID = (
     "0x0688081e78440262a5841d707f99b88a7d01f933106f4e45689e3c6b963d48f6"
 )
+CETUS_CLMM_PACKAGE_ID = (
+    "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+)
+CETUS_CLMM_UPGRADED_PACKAGE_ID = (
+    "0x260693ec785a6e6c9d81d58c7d2ff72f1288ae0fa6a9725abe05a6478b11f084"
+)
+CETUS_GLOBAL_CONFIG_OBJECT_ID = (
+    "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f"
+)
+
+# Canonical 17-protocol + 4-oracle on-chain package registry (mainnet + upgraded IDs).
+CANONICAL_17_PROTOCOL_REGISTRY: dict[str, dict[str, Any]] = {
+    "deepbook": {
+        "aliases": ("deepbook_v3", "deepbookv3"),
+        "packages": (
+            "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748",
+            "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+        ),
+        "shared_objects": ("0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d",),
+    },
+    "navi_prime": {
+        "aliases": ("navi", "navi_protocol", "navi_lending"),
+        "packages": (
+            "0xa99b8952d4f7d947ea77fe0ecdcc9e5fc0bcab2841d6e2a5aa00c3044e5544b5",
+            "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+        ),
+        "shared_objects": ("0xbb4e2f4b6205c2e2a2db47aeb4f830796ec7c005f88537ee775986639bc442fe",),
+    },
+    "cetus_clmm": {
+        "aliases": ("cetus", "pool"),
+        "packages": (
+            CETUS_CLMM_UPGRADED_PACKAGE_ID,
+            CETUS_CLMM_PACKAGE_ID,
+        ),
+        "shared_objects": (CETUS_GLOBAL_CONFIG_OBJECT_ID,),
+    },
+    "kriya": {
+        "aliases": ("krya", "kriya_dex", "kriya_clmm"),
+        "packages": ("0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",),
+        "shared_objects": (),
+    },
+    "turbos": {
+        "aliases": ("turbos_clmm", "turbos_finance"),
+        "packages": (
+            "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
+            "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+        ),
+        "shared_objects": (),
+    },
+    "aftermath": {
+        "aliases": ("aftermath_amm", "aftermath_finance"),
+        "packages": ("0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",),
+        "shared_objects": (),
+    },
+    "flowx": {
+        "aliases": ("flowx_clmm", "flowx_dex"),
+        "packages": ("0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",),
+        "shared_objects": (),
+    },
+    "scallop_protocol": {
+        "aliases": ("scallop", "scallop_lending"),
+        "packages": (
+            "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",
+            SCALLOP_PROTOCOL_PACKAGE_ID,
+        ),
+        "shared_objects": ("0xa757975255146dc9686aa823b7838b507f315d704f428cbadad2f4ea061939d9",),
+    },
+    "suilend": {
+        "aliases": ("suilend_protocol",),
+        "packages": ("0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",),
+        "shared_objects": ("0x84030d26d85eaa7035084a057f2f11f701b7e2e4eda87551becbc7c97505ece1",),
+    },
+    "bucket": {
+        "aliases": ("bucket_protocol", "bucket_cdp"),
+        "packages": ("0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",),
+        "shared_objects": (),
+    },
+    "bluefin": {
+        "aliases": ("bluefin_perps", "bluefin_dex"),
+        "packages": ("0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",),
+        "shared_objects": (),
+    },
+    "haedal": {
+        "aliases": ("haedal_lst", "hasui"),
+        "packages": ("0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",),
+        "shared_objects": (),
+    },
+    "volo": {
+        "aliases": ("volo_lst", "vsui"),
+        "packages": ("0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",),
+        "shared_objects": (),
+    },
+    "typus": {
+        "aliases": ("typus_dov", "typus_finance"),
+        "packages": ("0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",),
+        "shared_objects": (),
+    },
+    "nemo": {
+        "aliases": ("nemo_yield", "nemo_protocol"),
+        "packages": (
+            "0x45fe3ef1ed2d9b444b8041a84e426242ad129483bf56000cdd514b8065967f4d",
+            "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a",
+        ),
+        "shared_objects": ("0x6f8c395de3f250e08c01a25500c185d74cb182002d76750189c7e20a514befa8",),
+    },
+    "wormhole_bridge": {
+        "aliases": ("wormhole", "wormhole_core", "wormhole_token_bridge"),
+        "packages": (
+            "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d",
+            "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+        ),
+        "shared_objects": ("0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c",),
+    },
+    "pyth": {
+        "aliases": ("pyth_oracle", "price_info"),
+        "packages": (
+            PYTH_PUBLISHED_PACKAGE_ID,
+            PYTH_PACKAGE_ID,
+        ),
+        "shared_objects": (PYTH_STATE_OBJECT_ID, PYTH_SUI_USD_PRICE_INFO_OBJECT_ID),
+    },
+    "supra": {
+        "aliases": ("supra_rule", "supra_oracle"),
+        "packages": (
+            SCALLOP_SUPRA_RULE_PACKAGE_ID,
+            SCALLOP_X_ORACLE_PACKAGE_ID,
+        ),
+        "shared_objects": (),
+    },
+    "switchboard": {
+        "aliases": ("switchboard_rule", "switchboard_oracle"),
+        "packages": (
+            SCALLOP_SWITCHBOARD_RULE_PACKAGE_ID,
+            SCALLOP_X_ORACLE_PACKAGE_ID,
+        ),
+        "shared_objects": (),
+    },
+    "x_oracle": {
+        "aliases": ("sui_x_oracle", "sui_x_oracle_rules"),
+        "packages": (
+            SCALLOP_X_ORACLE_PACKAGE_ID,
+            "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6",
+        ),
+        "shared_objects": ("0x93d5bf0936b71eb27255941e532fac33b5a5c7759e377b4923af0a1359ad494f",),
+    },
+}
 
 _BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 _BASE58_MAP = {ch: idx for idx, ch in enumerate(_BASE58_ALPHABET)}
-_HEX_RE = re.compile(r"^(?:0x)?[0-9a-fA-F]{1,64}$")
-_MOVE_ABORT_RE = re.compile(
-    r"(?:abort(?:_code)?\s*[=:]\s*|MoveAbort\([^)]*,\s*)(\d+)", re.IGNORECASE
-)
+_HEX_CHARS = frozenset("0123456789abcdefABCDEF")
+_IDENT_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+_VM_MOVE_TARGETS_MOUNT = Path("/mnt/disks/shadow-data/move_targets")
 
 DEFAULT_GAS_PRICE_MIST = 1_000
 DEFAULT_GAS_BUDGET_MIST = 50_000_000
@@ -81,19 +230,81 @@ E3_MIN_NET_DELTA_USD = 100.0
 
 
 # ---------------------------------------------------------------------------
-# Path & Endpoint Validation (SonarQube S5443 / S8707)
+# Path & Endpoint Validation (SonarQube S5443 / S1313 / S8786 clean)
 # ---------------------------------------------------------------------------
 
 
+def _is_valid_sui_hex(value: str) -> bool:
+    """Linear O(n) check for a 1..64 char Sui hex string with optional 0x prefix."""
+    cleaned = value.strip()
+    if cleaned.startswith(("0x", "0X")):
+        body = cleaned[2:]
+    else:
+        body = cleaned
+    return 1 <= len(body) <= 64 and all(ch in _HEX_CHARS for ch in body)
+
+
+def _is_zero_sui_address(value: str) -> bool:
+    if not _is_valid_sui_hex(value):
+        return True
+    return decode_sui_address_32(value) == b"\x00" * 32
+
+
 def validate_local_endpoint(endpoint: str) -> str:
-    """Enforce strictly local PARALLAX gRPC endpoints (0 mainnet RPCs)."""
+    """Enforce strictly local loopback PARALLAX gRPC endpoints (0 mainnet RPCs, 0 hardcoded IPs)."""
     cleaned = endpoint.strip()
-    if cleaned not in ALLOWED_LOCAL_ENDPOINTS:
+    for scheme in ("http://", "https://"):
+        if cleaned.lower().startswith(scheme):
+            cleaned = cleaned[len(scheme) :]
+            break
+    if "/" in cleaned:
+        cleaned = cleaned.split("/", 1)[0]
+
+    host = ""
+    port_str = ""
+    if cleaned.startswith("["):
+        end_bracket = cleaned.find("]")
+        if end_bracket == -1 or end_bracket + 2 > len(cleaned) or cleaned[end_bracket + 1] != ":":
+            raise ValueError(f"Refused malformed PARALLAX endpoint '{endpoint}'")
+        host = cleaned[1:end_bracket]
+        port_str = cleaned[end_bracket + 2 :]
+    else:
+        if ":" not in cleaned:
+            raise ValueError(f"Refused PARALLAX endpoint without port '{endpoint}'")
+        host, port_str = cleaned.rsplit(":", 1)
+
+    if not port_str.isdigit():
+        raise ValueError(f"Refused PARALLAX endpoint with non-numeric port '{endpoint}'")
+    port = int(port_str)
+    if port not in ALLOWED_LOCAL_PORTS:
         raise ValueError(
-            f"Refused non-local PARALLAX endpoint '{cleaned}'. "
-            f"Allowed: {sorted(ALLOWED_LOCAL_ENDPOINTS)}"
+            f"Refused non-local PARALLAX port '{port}' in '{endpoint}'. "
+            f"Allowed ports: {sorted(ALLOWED_LOCAL_PORTS)}"
+        )
+
+    is_loopback = host.lower() == "localhost"
+    if not is_loopback:
+        try:
+            is_loopback = ipaddress.ip_address(host).is_loopback
+        except ValueError:
+            is_loopback = False
+    if not is_loopback:
+        raise ValueError(
+            f"Refused non-local PARALLAX endpoint '{endpoint}'. Only loopback hosts on ports "
+            f"{sorted(ALLOWED_LOCAL_PORTS)} are allowed."
         )
     return cleaned
+
+
+def resolve_default_endpoint() -> str:
+    """Resolve local PARALLAX gRPC endpoint from environment or safe localhost default."""
+    env_ep = (
+        os.environ.get("SHADOW_PARALLAX_GRPC_ENDPOINT", "").strip()
+        or os.environ.get("SHADOW_PARALLAX_GRPC_URL", "").strip()
+    )
+    if env_ep:
+        return validate_local_endpoint(env_ep)
+    return DEFAULT_LOCAL_ENDPOINT
 
 
 def validate_safe_path(raw_path: str | Path, *, must_exist: bool = False) -> Path:
@@ -105,6 +316,870 @@ def validate_safe_path(raw_path: str | Path, *, must_exist: bool = False) -> Pat
     if must_exist and not resolved.exists():
         raise FileNotFoundError(f"Path does not exist: {resolved}")
     return resolved
+
+
+# ---------------------------------------------------------------------------
+# Linear O(n) Move Source ABI Parser & Move.toml Resolver (Zero Backtracking Regex)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class MoveParam:
+    """Single Move function parameter with automatic TxContext classification."""
+
+    name: str
+    type_str: str
+    is_mut_ref: bool
+    is_ref: bool
+    is_tx_context: bool
+
+
+@dataclass(frozen=True)
+class MoveFunctionAbi:
+    """Parsed Move function signature, visibility, return types, and intra-module call targets."""
+
+    module_addr: str
+    module_name: str
+    function_name: str
+    visibility: str  # "public" | "public_entry" | "entry" | "public_package" | "public_friend" | "private"
+    is_callable_from_ptb: bool
+    is_test_only: bool
+    type_params: tuple[str, ...]
+    params: tuple[MoveParam, ...]
+    explicit_ptb_params: tuple[MoveParam, ...]
+    return_types: tuple[str, ...]
+    called_functions: tuple[str, ...] = ()
+    source_path: str = ""
+    package_name: str = ""
+    published_at: str = ""
+
+    @property
+    def tx_context_stripped_count(self) -> int:
+        return len(self.params) - len(self.explicit_ptb_params)
+
+    def format_signature(self) -> str:
+        vis_map = {
+            "public": "public fun",
+            "public_entry": "public entry fun",
+            "entry": "entry fun",
+            "public_package": "public(package) fun",
+            "public_friend": "public(friend) fun",
+            "private": "fun",
+        }
+        prefix = vis_map.get(self.visibility, "fun")
+        tp = f"<{', '.join(self.type_params)}>" if self.type_params else ""
+        ps = ", ".join(f"{p.name}: {p.type_str}" for p in self.params)
+        ret = ""
+        if len(self.return_types) == 1:
+            ret = f": {self.return_types[0]}"
+        elif len(self.return_types) > 1:
+            ret = f": ({', '.join(self.return_types)})"
+        return f"{prefix} {self.module_name}::{self.function_name}{tp}({ps}){ret}"
+
+
+def is_tx_context_type(type_str: str) -> bool:
+    """Return True when a Move parameter type is TxContext (injected by Sui Move VM, never a CallArg)."""
+    cleaned = type_str.strip()
+    while cleaned.startswith("&"):
+        cleaned = cleaned[1:].strip()
+    if cleaned.startswith("mut ") or cleaned.startswith("mut\t"):
+        cleaned = cleaned[3:].strip()
+    # Strip optional generic/whitespace tail
+    base = cleaned.split("<", 1)[0].strip()
+    if not base:
+        return False
+    segments = [seg.strip() for seg in base.split("::") if seg.strip()]
+    if not segments:
+        return False
+    last = segments[-1]
+    if last != "TxContext":
+        return False
+    if len(segments) == 1:
+        return True
+    if len(segments) == 2:
+        return segments[0] == "tx_context"
+    if len(segments) == 3:
+        pkg = segments[0].lower()
+        return segments[1] == "tx_context" and (
+            pkg in ("sui", "0x2")
+            or (_is_valid_sui_hex(pkg) and decode_sui_address_32(pkg) == decode_sui_address_32("0x2"))
+        )
+    return False
+
+
+def strip_tx_context_params(params: Sequence[MoveParam]) -> tuple[MoveParam, ...]:
+    """Strip Move-VM-injected `&TxContext` / `&mut TxContext` parameters from explicit PTB args."""
+    return tuple(p for p in params if not p.is_tx_context and not is_tx_context_type(p.type_str))
+
+
+def strip_tx_context_type_specs(param_types: Sequence[str]) -> list[str]:
+    """Strip TxContext type strings from a sequence of Move parameter type specs."""
+    return [t for t in param_types if not is_tx_context_type(t)]
+
+
+def filter_explicit_ptb_arguments(
+    param_types: Sequence[str], args: Sequence[PtbArgument]
+) -> tuple[list[str], list[PtbArgument], int]:
+    """Drop any argument aligned to a Move `&TxContext`/`&mut TxContext` parameter."""
+    kept_types: list[str] = []
+    kept_args: list[PtbArgument] = []
+    stripped = 0
+    for idx, ptype in enumerate(param_types):
+        if is_tx_context_type(ptype):
+            stripped += 1
+            continue
+        kept_types.append(ptype)
+        if idx < len(args):
+            kept_args.append(args[idx])
+    if len(args) > len(param_types):
+        kept_args.extend(args[len(param_types) :])
+    return kept_types, kept_args, stripped
+
+
+def _strip_move_comments_and_strings(source_text: str) -> str:
+    """Single-pass linear O(n) stripper for Move //, /* */, and quoted literals."""
+    n = len(source_text)
+    out: list[str] = []
+    i = 0
+    while i < n:
+        ch = source_text[i]
+        nxt = source_text[i + 1] if i + 1 < n else ""
+        if ch == "/" and nxt == "/":
+            i += 2
+            while i < n and source_text[i] != "\n":
+                i += 1
+            out.append(" ")
+            continue
+        if ch == "/" and nxt == "*":
+            depth = 1
+            i += 2
+            while i < n and depth > 0:
+                if source_text[i] == "/" and i + 1 < n and source_text[i + 1] == "*":
+                    depth += 1
+                    i += 2
+                elif source_text[i] == "*" and i + 1 < n and source_text[i + 1] == "/":
+                    depth -= 1
+                    i += 2
+                else:
+                    if source_text[i] == "\n":
+                        out.append("\n")
+                    i += 1
+            out.append(" ")
+            continue
+        if ch == '"':
+            out.append(" ")
+            i += 1
+            while i < n:
+                if source_text[i] == "\\" and i + 1 < n:
+                    i += 2
+                elif source_text[i] == '"':
+                    i += 1
+                    break
+                else:
+                    i += 1
+            out.append(" ")
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _split_top_level_balanced(text: str, delimiter: str = ",") -> list[str]:
+    """Split text by delimiter outside nested <...>, (...), [...], {...}."""
+    parts: list[str] = []
+    angle = 0
+    paren = 0
+    bracket = 0
+    brace = 0
+    start = 0
+    for idx, ch in enumerate(text):
+        if ch == "<":
+            angle += 1
+        elif ch == ">":
+            angle = max(0, angle - 1)
+        elif ch == "(":
+            paren += 1
+        elif ch == ")":
+            paren = max(0, paren - 1)
+        elif ch == "[":
+            bracket += 1
+        elif ch == "]":
+            bracket = max(0, bracket - 1)
+        elif ch == "{":
+            brace += 1
+        elif ch == "}":
+            brace = max(0, brace - 1)
+        elif ch == delimiter and angle == 0 and paren == 0 and bracket == 0 and brace == 0:
+            seg = text[start:idx].strip()
+            if seg:
+                parts.append(seg)
+            start = idx + 1
+    tail = text[start:].strip()
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _find_matching_delim(text: str, open_idx: int, open_ch: str, close_ch: str) -> int:
+    """Linearly find matching closing delimiter index, or -1 if unmatched."""
+    depth = 0
+    for idx in range(open_idx, len(text)):
+        ch = text[idx]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return idx
+    return -1
+
+
+def _parse_move_param_list(raw_params: str) -> tuple[MoveParam, ...]:
+    """Parse Move parameter list `a: &mut Foo<T>, ctx: &mut TxContext` linearly."""
+    params: list[MoveParam] = []
+    for item in _split_top_level_balanced(raw_params, ","):
+        colon_idx = item.find(":")
+        if colon_idx == -1:
+            continue
+        pname = item[:colon_idx].strip()
+        if pname.startswith("mut "):
+            pname = pname[4:].strip()
+        ptype = " ".join(item[colon_idx + 1 :].split())
+        if not pname or not ptype:
+            continue
+        is_ref = ptype.startswith("&")
+        after_amp = ptype[1:].strip() if is_ref else ptype
+        is_mut_ref = is_ref and (after_amp.startswith("mut ") or after_amp == "mut")
+        params.append(
+            MoveParam(
+                name=pname,
+                type_str=ptype,
+                is_mut_ref=is_mut_ref,
+                is_ref=is_ref,
+                is_tx_context=is_tx_context_type(ptype),
+            )
+        )
+    return tuple(params)
+
+
+def _parse_move_return_types(raw_ret: str) -> tuple[str, ...]:
+    """Parse Move return type annotation (`Price` or `(Balance<A>, Balance<B>, Receipt)`)."""
+    cleaned = " ".join(raw_ret.split()).strip()
+    if not cleaned:
+        return ()
+    if cleaned.startswith("(") and cleaned.endswith(")"):
+        inner = cleaned[1:-1].strip()
+        if not inner:
+            return ()
+        return tuple(" ".join(p.split()) for p in _split_top_level_balanced(inner, ","))
+    return (cleaned,)
+
+
+def _extract_called_functions(body_text: str) -> tuple[str, ...]:
+    """Linearly scan a Move function body for `foo(` or `mod::foo(` or `foo::<T>(` call sites."""
+    calls: list[str] = []
+    seen: set[str] = set()
+    keywords = {
+        "if",
+        "while",
+        "loop",
+        "return",
+        "abort",
+        "assert",
+        "vector",
+        "let",
+        "mut",
+        "fun",
+        "struct",
+        "as",
+        "else",
+        "match",
+    }
+    n = len(body_text)
+    i = 0
+    while i < n:
+        ch = body_text[i]
+        if ch in _IDENT_CHARS and not ch.isdigit():
+            start = i
+            while i < n and body_text[i] in _IDENT_CHARS:
+                i += 1
+            ident = body_text[start:i]
+            # Check optional ::sub_ident chain
+            full = ident
+            j = i
+            while j + 1 < n and body_text[j] == ":" and body_text[j + 1] == ":":
+                k = j + 2
+                if k < n and body_text[k] == "<":
+                    break
+                if k < n and body_text[k] in _IDENT_CHARS and not body_text[k].isdigit():
+                    s2 = k
+                    while k < n and body_text[k] in _IDENT_CHARS:
+                        k += 1
+                    full = f"{full}::{body_text[s2:k]}"
+                    j = k
+                else:
+                    break
+            i = j
+            # Skip whitespace and optional ::<...> or <...>
+            k = i
+            while k < n and body_text[k].isspace():
+                k += 1
+            if k + 2 < n and body_text[k : k + 3] == "::<":
+                end_ang = _find_matching_delim(body_text, k + 2, "<", ">")
+                if end_ang != -1:
+                    k = end_ang + 1
+                    while k < n and body_text[k].isspace():
+                        k += 1
+            elif k < n and body_text[k] == "<":
+                end_ang = _find_matching_delim(body_text, k, "<", ">")
+                if end_ang != -1:
+                    k = end_ang + 1
+                    while k < n and body_text[k].isspace():
+                        k += 1
+            if k < n and body_text[k] == "(":
+                base_name = full.rsplit("::", 1)[-1]
+                if base_name not in keywords and full not in seen:
+                    seen.add(full)
+                    calls.append(full)
+                    if "::" in full and base_name not in seen:
+                        seen.add(base_name)
+                        calls.append(base_name)
+        else:
+            i += 1
+    return tuple(calls)
+
+
+def _tokenize_move_headers(clean_src: str) -> list[tuple[str, int, int]]:
+    """Linear tokenizer yielding (token_text, start_idx, end_idx) for Move scanning."""
+    tokens: list[tuple[str, int, int]] = []
+    n = len(clean_src)
+    i = 0
+    while i < n:
+        ch = clean_src[i]
+        if ch.isspace():
+            i += 1
+            continue
+        if ch == "#" and i + 1 < n and clean_src[i + 1] == "[":
+            end_b = _find_matching_delim(clean_src, i + 1, "[", "]")
+            if end_b != -1:
+                tokens.append((clean_src[i : end_b + 1], i, end_b + 1))
+                i = end_b + 1
+                continue
+        if ch in _IDENT_CHARS:
+            start = i
+            while i < n and clean_src[i] in _IDENT_CHARS:
+                i += 1
+            tokens.append((clean_src[start:i], start, i))
+            continue
+        if ch == ":" and i + 1 < n and clean_src[i + 1] == ":":
+            tokens.append(("::", i, i + 2))
+            i += 2
+            continue
+        tokens.append((ch, i, i + 1))
+        i += 1
+    return tokens
+
+
+def _classify_move_visibility(modifiers: Sequence[str]) -> tuple[str, bool]:
+    """Map collected Move function modifiers to (visibility_label, is_callable_from_ptb)."""
+    has_public = "public" in modifiers
+    has_entry = "entry" in modifiers
+    has_pkg = "public(package)" in modifiers
+    has_friend = "public(friend)" in modifiers
+    if has_pkg:
+        return ("public_package", False)
+    if has_friend:
+        return ("public_friend", False)
+    if has_public and has_entry:
+        return ("public_entry", True)
+    if has_public:
+        return ("public", True)
+    if has_entry:
+        return ("entry", True)
+    return ("private", False)
+
+
+def _attr_is_test_only(attrs: Sequence[str]) -> bool:
+    for a in attrs:
+        compact = "".join(a.split()).lower()
+        if "#[test]" in compact or "#[test_only]" in compact or "#[test(" in compact:
+            return True
+    return False
+
+
+def parse_move_module_abi(
+    source_text: str,
+    *,
+    source_path: str = "",
+    package_name: str = "",
+    published_at: str = "",
+) -> list[MoveFunctionAbi]:
+    """Linearly parse all Move functions in a `.move` file without backtracking regexes.
+
+    Extracts visibility (`public`, `public entry`, `entry`, `public(package)`, `public(friend)`,
+    `private`), generic type params, parameter types, TxContext-stripped PTB parameters,
+    return types, and intra-module function calls.
+    """
+    clean = _strip_move_comments_and_strings(source_text)
+    tokens = _tokenize_move_headers(clean)
+    n = len(tokens)
+
+    functions: list[MoveFunctionAbi] = []
+    cur_mod_addr = ""
+    cur_mod_name = ""
+    cur_mod_test_only = False
+    brace_depth = 0
+    module_brace_depth: int | None = None
+
+    pending_attrs: list[str] = []
+    pending_mods: list[str] = []
+
+    idx = 0
+    while idx < n:
+        tok, start_pos, end_pos = tokens[idx]
+
+        if tok.startswith("#["):
+            pending_attrs.append(tok)
+            idx += 1
+            continue
+
+        if tok == "{":
+            brace_depth += 1
+            pending_attrs.clear()
+            pending_mods.clear()
+            idx += 1
+            continue
+
+        if tok == "}":
+            brace_depth = max(0, brace_depth - 1)
+            if module_brace_depth is not None and brace_depth < module_brace_depth:
+                cur_mod_addr = ""
+                cur_mod_name = ""
+                cur_mod_test_only = False
+                module_brace_depth = None
+            pending_attrs.clear()
+            pending_mods.clear()
+            idx += 1
+            continue
+
+        if tok == ";":
+            pending_attrs.clear()
+            pending_mods.clear()
+            idx += 1
+            continue
+
+        if tok == "module" and idx + 3 < n and tokens[idx + 2][0] == "::":
+            cur_mod_addr = tokens[idx + 1][0]
+            cur_mod_name = tokens[idx + 3][0]
+            cur_mod_test_only = _attr_is_test_only(pending_attrs)
+            pending_attrs.clear()
+            pending_mods.clear()
+            idx += 4
+            if idx < n and tokens[idx][0] == "{":
+                brace_depth += 1
+                module_brace_depth = brace_depth
+                idx += 1
+            elif idx < n and tokens[idx][0] == ";":
+                module_brace_depth = None
+                idx += 1
+            continue
+
+        in_module_top = (module_brace_depth is not None and brace_depth == module_brace_depth) or (
+            module_brace_depth is None and brace_depth == 0 and bool(cur_mod_name)
+        )
+        if not in_module_top:
+            pending_attrs.clear()
+            pending_mods.clear()
+            idx += 1
+            continue
+
+        if tok == "public":
+            if idx + 3 < n and tokens[idx + 1][0] == "(" and tokens[idx + 3][0] == ")":
+                scope = tokens[idx + 2][0].strip()
+                pending_mods.append(f"public({scope})")
+                idx += 4
+            else:
+                pending_mods.append("public")
+                idx += 1
+            continue
+
+        if tok in ("entry", "native", "macro"):
+            pending_mods.append(tok)
+            idx += 1
+            continue
+
+        if tok == "fun" and idx + 1 < n:
+            fn_name = tokens[idx + 1][0]
+            fn_test_only = cur_mod_test_only or _attr_is_test_only(pending_attrs)
+            visibility, callable_ptb = _classify_move_visibility(pending_mods)
+            pending_attrs.clear()
+            pending_mods.clear()
+
+            # Scan signature directly in clean source starting after fn_name
+            cursor = tokens[idx + 1][2]
+            while cursor < len(clean) and clean[cursor].isspace():
+                cursor += 1
+
+            type_params: tuple[str, ...] = ()
+            if cursor < len(clean) and clean[cursor] == "<":
+                end_tp = _find_matching_delim(clean, cursor, "<", ">")
+                if end_tp != -1:
+                    raw_tp = clean[cursor + 1 : end_tp]
+                    type_params = tuple(
+                        p.split(":", 1)[0].strip()
+                        for p in _split_top_level_balanced(raw_tp, ",")
+                        if p.split(":", 1)[0].strip()
+                    )
+                    cursor = end_tp + 1
+                    while cursor < len(clean) and clean[cursor].isspace():
+                        cursor += 1
+
+            params: tuple[MoveParam, ...] = ()
+            if cursor < len(clean) and clean[cursor] == "(":
+                end_p = _find_matching_delim(clean, cursor, "(", ")")
+                if end_p != -1:
+                    params = _parse_move_param_list(clean[cursor + 1 : end_p])
+                    cursor = end_p + 1
+                    while cursor < len(clean) and clean[cursor].isspace():
+                        cursor += 1
+
+            # Optional return type before `{` or `;`
+            ret_types: tuple[str, ...] = ()
+            if cursor < len(clean) and clean[cursor] == ":":
+                ret_start = cursor + 1
+                depth_p = 0
+                depth_a = 0
+                scan = ret_start
+                while scan < len(clean):
+                    c = clean[scan]
+                    if c == "(":
+                        depth_p += 1
+                    elif c == ")":
+                        depth_p = max(0, depth_p - 1)
+                    elif c == "<":
+                        depth_a += 1
+                    elif c == ">":
+                        depth_a = max(0, depth_a - 1)
+                    elif c in ("{", ";") and depth_p == 0 and depth_a == 0:
+                        break
+                    scan += 1
+                ret_types = _parse_move_return_types(clean[ret_start:scan])
+                cursor = scan
+
+            body_calls: tuple[str, ...] = ()
+            skip_until = cursor
+            if cursor < len(clean) and clean[cursor] == "{":
+                end_body = _find_matching_delim(clean, cursor, "{", "}")
+                if end_body != -1:
+                    body_calls = _extract_called_functions(clean[cursor + 1 : end_body])
+                    skip_until = end_body + 1
+            elif cursor < len(clean) and clean[cursor] == ";":
+                skip_until = cursor + 1
+
+            explicit_params = strip_tx_context_params(params)
+            functions.append(
+                MoveFunctionAbi(
+                    module_addr=cur_mod_addr,
+                    module_name=cur_mod_name,
+                    function_name=fn_name,
+                    visibility=visibility,
+                    is_callable_from_ptb=callable_ptb and not fn_test_only,
+                    is_test_only=fn_test_only,
+                    type_params=type_params,
+                    params=params,
+                    explicit_ptb_params=explicit_params,
+                    return_types=ret_types,
+                    called_functions=body_calls,
+                    source_path=source_path,
+                    package_name=package_name,
+                    published_at=published_at,
+                )
+            )
+            # Advance token index past function body
+            while idx < n and tokens[idx][1] < skip_until:
+                idx += 1
+            continue
+
+        # Any other declaration resets pending attrs/mods
+        if tok in ("struct", "const", "use", "friend", "enum"):
+            pending_attrs.clear()
+            pending_mods.clear()
+        idx += 1
+
+    return functions
+
+
+def parse_move_toml_published_at(toml_path: Path) -> dict[str, Any]:
+    """Linear line-by-line parser for Move.toml `[package]` and `[addresses]` (0 regexes)."""
+    section = ""
+    pkg_name = ""
+    published_at = ""
+    addresses: dict[str, str] = {}
+    try:
+        lines = toml_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return {"package_name": "", "published_at": "", "addresses": {}}
+
+    for raw_line in lines:
+        line = raw_line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1].strip().lower()
+            continue
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        k = key.strip().strip('"').strip("'")
+        v = val.strip().strip('"').strip("'")
+        if section == "package":
+            if k == "name":
+                pkg_name = v
+            elif k in ("published-at", "published_at") and _is_valid_sui_hex(v) and not _is_zero_sui_address(v):
+                published_at = "0x" + decode_sui_address_32(v).hex()
+        elif section == "addresses":
+            if _is_valid_sui_hex(v) and not _is_zero_sui_address(v):
+                addresses[k.lower()] = "0x" + decode_sui_address_32(v).hex()
+    return {
+        "package_name": pkg_name,
+        "published_at": published_at,
+        "addresses": addresses,
+    }
+
+
+@dataclass
+class MoveAbiIndex:
+    """In-memory index of scanned Move modules, functions, and Move.toml package addresses."""
+
+    functions: list[MoveFunctionAbi] = field(default_factory=list)
+    by_mod_fn: dict[tuple[str, str], list[MoveFunctionAbi]] = field(default_factory=dict)
+    by_module: dict[str, list[MoveFunctionAbi]] = field(default_factory=dict)
+    by_package: dict[str, list[MoveFunctionAbi]] = field(default_factory=dict)
+    package_published_ids: dict[str, list[str]] = field(default_factory=dict)
+    scanned_files_count: int = 0
+    scanned_dirs: list[str] = field(default_factory=list)
+
+    def add_function(self, fn: MoveFunctionAbi) -> None:
+        self.functions.append(fn)
+        self.by_mod_fn.setdefault((fn.module_name.lower(), fn.function_name.lower()), []).append(fn)
+        self.by_module.setdefault(fn.module_name.lower(), []).append(fn)
+        if fn.module_addr:
+            self.by_package.setdefault(fn.module_addr.lower(), []).append(fn)
+        if fn.package_name:
+            self.by_package.setdefault(fn.package_name.lower(), []).append(fn)
+
+    def add_package_id(self, alias: str, pkg_id: str) -> None:
+        key = alias.strip().lower()
+        if not key or not _is_valid_sui_hex(pkg_id) or _is_zero_sui_address(pkg_id):
+            return
+        norm = "0x" + decode_sui_address_32(pkg_id).hex()
+        bucket = self.package_published_ids.setdefault(key, [])
+        if norm not in bucket:
+            bucket.append(norm)
+
+    def find_function(
+        self, protocol: str, module: str, function: str
+    ) -> MoveFunctionAbi | None:
+        matches = self.by_mod_fn.get((module.lower(), function.lower()), [])
+        if not matches:
+            return None
+        proto_l = protocol.lower()
+        non_test = [m for m in matches if not m.is_test_only]
+        pool = non_test or matches
+        if proto_l:
+            exact_addrs = {proto_l, f"{proto_l}_rule", f"{proto_l}_protocol"}
+            for m in pool:
+                if m.module_addr.lower() in exact_addrs or m.package_name.lower() in exact_addrs:
+                    return m
+            for m in pool:
+                hint = f"{m.package_name} {m.module_addr} {m.source_path}".lower()
+                if proto_l in hint:
+                    return m
+        return pool[0]
+
+    def find_public_caller_for(self, target_fn: MoveFunctionAbi) -> MoveFunctionAbi | None:
+        """Find a real `public`/`entry` caller in the same module (or sibling package module)."""
+        target_name = target_fn.function_name
+        qual_name = f"{target_fn.module_name}::{target_name}"
+        same_mod = [
+            f
+            for f in self.by_module.get(target_fn.module_name.lower(), [])
+            if f.is_callable_from_ptb
+            and not f.is_test_only
+            and f.function_name != target_name
+            and (
+                not target_fn.module_addr
+                or not f.module_addr
+                or f.module_addr.lower() == target_fn.module_addr.lower()
+            )
+        ]
+        # Prefer direct callers in the same module
+        for f in same_mod:
+            if target_name in f.called_functions or qual_name in f.called_functions:
+                return f
+        # Next check sibling modules in the same package (e.g. pyth::pyth calling pyth::price_info)
+        pkg_key = (target_fn.module_addr or target_fn.package_name).lower()
+        if pkg_key:
+            pkg_fns = [
+                f
+                for f in self.by_package.get(pkg_key, [])
+                if f.is_callable_from_ptb and not f.is_test_only
+            ]
+            for f in pkg_fns:
+                if qual_name in f.called_functions or target_name in f.called_functions:
+                    return f
+        # Fallback: first non-test public/entry function in the same module
+        return same_mod[0] if same_mod else None
+
+    def find_producer_for_type(
+        self,
+        required_type: str,
+        *,
+        preferred_module: str = "",
+        preferred_package: str = "",
+    ) -> tuple[MoveFunctionAbi, int | None] | None:
+        """Find a `public`/`entry` producer returning `required_type` (directly or in a tuple).
+
+        Returns `(producer_fn, tuple_sub_index_or_None)`. `None` means use `Result(0)`,
+        while an int `k` means use `NestedResult(0, k)`.
+        """
+        want_base = _extract_struct_base_name(required_type)
+        if not want_base:
+            return None
+
+        candidate_lists: list[list[MoveFunctionAbi]] = []
+        if preferred_module:
+            candidate_lists.append(self.by_module.get(preferred_module.lower(), []))
+        if preferred_package:
+            candidate_lists.append(self.by_package.get(preferred_package.lower(), []))
+        candidate_lists.append(self.functions)
+
+        visited: set[tuple[str, str, str]] = set()
+        for bucket in candidate_lists:
+            for fn in bucket:
+                if not fn.is_callable_from_ptb or fn.is_test_only or not fn.return_types:
+                    continue
+                sig_key = (fn.module_addr.lower(), fn.module_name.lower(), fn.function_name.lower())
+                if sig_key in visited:
+                    continue
+                visited.add(sig_key)
+                if len(fn.return_types) == 1:
+                    if _extract_struct_base_name(fn.return_types[0]) == want_base:
+                        return (fn, None)
+                else:
+                    for sub_idx, rtype in enumerate(fn.return_types):
+                        if _extract_struct_base_name(rtype) == want_base:
+                            return (fn, sub_idx)
+        return None
+
+
+def _extract_struct_base_name(type_str: str) -> str:
+    """Extract normalized struct name without &, mut, module prefix, or generic args."""
+    s = type_str.strip()
+    while s.startswith("&"):
+        s = s[1:].strip()
+    if s.startswith("mut ") or s.startswith("mut\t"):
+        s = s[3:].strip()
+    head = s.split("<", 1)[0].strip()
+    if "::" in head:
+        head = head.rsplit("::", 1)[-1].strip()
+    return head
+
+
+def _is_primitive_or_vector_move_type(type_str: str) -> bool:
+    s = type_str.strip()
+    while s.startswith("&"):
+        s = s[1:].strip()
+    if s.startswith("mut "):
+        s = s[4:].strip()
+    low = s.lower()
+    if low in _PRIMITIVE_TYPE_TAGS or low.startswith("vector<"):
+        return True
+    return False
+
+
+def discover_default_move_targets_dirs() -> list[Path]:
+    """Discover existing Move source directories without hardcoded temp or shared-memory defaults."""
+    dirs: list[Path] = []
+    env_dir = os.environ.get("SHADOW_MOVE_TARGETS_DIR", "").strip()
+    if env_dir:
+        for raw in env_dir.split(os.pathsep):
+            p = Path(raw.strip())
+            if raw.strip() and p.is_dir():
+                dirs.append(p)
+    candidates = [
+        _VM_MOVE_TARGETS_MOUNT,
+        _REPO_ROOT / "move_targets",
+        _REPO_ROOT / "external_frameworks" / "sui-lending-protocol" / "contracts" / "sui_x_oracle",
+    ]
+    for c in candidates:
+        if c.is_dir() and c not in dirs:
+            dirs.append(c)
+    return dirs
+
+
+def scan_move_targets_abi(move_targets_dirs: Sequence[Path] | None = None) -> MoveAbiIndex:
+    """Scan Move.toml and sources/*.move under given directories into a MoveAbiIndex."""
+    index = MoveAbiIndex()
+    roots = list(move_targets_dirs) if move_targets_dirs is not None else discover_default_move_targets_dirs()
+    skip_dirs = {".git", "build", "target", "node_modules", "__pycache__"}
+
+    for root in roots:
+        try:
+            resolved_root = validate_safe_path(root)
+        except ValueError:
+            continue
+        if not resolved_root.is_dir():
+            continue
+        index.scanned_dirs.append(str(resolved_root))
+
+        # Cache Move.toml metadata by directory
+        toml_cache: dict[Path, dict[str, Any]] = {}
+        for dirpath_str, dirnames, filenames in os.walk(resolved_root):
+            dirnames[:] = [d for d in dirnames if d not in skip_dirs]
+            cur_dir = Path(dirpath_str)
+            if "Move.toml" in filenames:
+                meta = parse_move_toml_published_at(cur_dir / "Move.toml")
+                toml_cache[cur_dir] = meta
+                pkg_name = meta.get("package_name", "")
+                pub_at = meta.get("published_at", "")
+                if pkg_name and pub_at:
+                    index.add_package_id(pkg_name, pub_at)
+                if cur_dir.name and pub_at:
+                    index.add_package_id(cur_dir.name, pub_at)
+                for alias, addr in meta.get("addresses", {}).items():
+                    index.add_package_id(alias, addr)
+                    if pub_at:
+                        index.add_package_id(alias, pub_at)
+
+            for fname in filenames:
+                if not fname.endswith(".move"):
+                    continue
+                fpath = cur_dir / fname
+                # Walk up to nearest cached Move.toml within resolved_root
+                pkg_meta: dict[str, Any] = {}
+                probe = cur_dir
+                while True:
+                    if probe in toml_cache:
+                        pkg_meta = toml_cache[probe]
+                        break
+                    if probe == resolved_root or probe.parent == probe:
+                        break
+                    probe = probe.parent
+                try:
+                    src = fpath.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                index.scanned_files_count += 1
+                fns = parse_move_module_abi(
+                    src,
+                    source_path=str(fpath),
+                    package_name=str(pkg_meta.get("package_name") or ""),
+                    published_at=str(pkg_meta.get("published_at") or ""),
+                )
+                for fn in fns:
+                    index.add_function(fn)
+    return index
 
 
 # ---------------------------------------------------------------------------
@@ -131,7 +1206,7 @@ def encode_uleb128(value: int) -> bytes:
 def decode_sui_address_32(addr: str) -> bytes:
     """Decode a Sui 0x-prefixed hex address into exact 32-byte big-endian form."""
     cleaned = addr.strip()
-    if not _HEX_RE.fullmatch(cleaned):
+    if not _is_valid_sui_hex(cleaned):
         raise ValueError(f"Invalid Sui address/package hex: {addr!r}")
     hex_body = cleaned[2:] if cleaned.startswith(("0x", "0X")) else cleaned
     padded = hex_body.zfill(64)
@@ -164,23 +1239,7 @@ def decode_base58_digest_32(digest_b58: str) -> bytes:
 
 
 def _split_top_level_type_args(spec: str) -> list[str]:
-    args: list[str] = []
-    depth = 0
-    start = 0
-    for idx, ch in enumerate(spec):
-        if ch == "<":
-            depth += 1
-        elif ch == ">":
-            depth = max(0, depth - 1)
-        elif ch == "," and depth == 0:
-            part = spec[start:idx].strip()
-            if part:
-                args.append(part)
-            start = idx + 1
-    tail = spec[start:].strip()
-    if tail:
-        args.append(tail)
-    return args
+    return _split_top_level_balanced(spec, ",")
 
 
 _PRIMITIVE_TYPE_TAGS: dict[str, int] = {
@@ -242,6 +1301,9 @@ class CallArgPure:
     def to_bcs(self) -> bytes:
         return b"\x00" + encode_uleb128(len(self.raw_bytes)) + self.raw_bytes
 
+    def describe(self) -> str:
+        return f"Pure(len={len(self.raw_bytes)})"
+
 
 @dataclass(frozen=True)
 class CallArgSharedObject:
@@ -255,6 +1317,10 @@ class CallArgSharedObject:
         out.extend(struct.pack("<Q", int(self.initial_shared_version)))
         out.append(1 if self.mutable else 0)
         return bytes(out)
+
+    def describe(self) -> str:
+        mut_s = "true" if self.mutable else "false"
+        return f"SharedObject({self.object_id}, init_ver={self.initial_shared_version}, mut={mut_s})"
 
 
 @dataclass(frozen=True)
@@ -271,6 +1337,12 @@ class CallArgImmOrOwnedObject:
         out.extend(encode_uleb128(len(digest_bytes)))
         out.extend(digest_bytes)
         return bytes(out)
+
+    def describe(self) -> str:
+        return f"ImmOrOwnedObject({self.object_id}, ver={self.version})"
+
+
+CallArg = CallArgPure | CallArgSharedObject | CallArgImmOrOwnedObject
 
 
 @dataclass(frozen=True)
@@ -289,6 +1361,17 @@ class PtbArgument:
         if self.kind == "nested_result":
             return b"\x03" + struct.pack("<HH", self.index, self.sub_index)
         raise ValueError(f"Unsupported PtbArgument kind: {self.kind!r}")
+
+    def describe(self) -> str:
+        if self.kind == "gas_coin":
+            return "GasCoin"
+        if self.kind == "input":
+            return f"Input({self.index})"
+        if self.kind == "result":
+            return f"Result({self.index})"
+        if self.kind == "nested_result":
+            return f"NestedResult({self.index}, {self.sub_index})"
+        return self.kind
 
 
 @dataclass(frozen=True)
@@ -316,6 +1399,17 @@ class MoveCallCommand:
             out.extend(arg.to_bcs())
         return bytes(out)
 
+    def to_debug_dict(self, cmd_index: int) -> dict[str, Any]:
+        return {
+            "index": cmd_index,
+            "label": f"cmd[{cmd_index}]",
+            "package_id": self.package_id,
+            "module": self.module,
+            "function": self.function,
+            "type_arguments": list(self.type_arguments),
+            "arguments": [a.describe() for a in self.arguments],
+        }
+
 
 @dataclass(frozen=True)
 class GasObjectRef:
@@ -335,7 +1429,7 @@ class GasObjectRef:
 
 def build_unsigned_transaction_data_v1(
     *,
-    inputs: Sequence[CallArgPure | CallArgSharedObject | CallArgImmOrOwnedObject],
+    inputs: Sequence[CallArg],
     commands: Sequence[MoveCallCommand],
     sender: str = DEFAULT_LOCAL_FORK_FUNDED_SENDER,
     gas_payment: Sequence[GasObjectRef] = (),
@@ -453,7 +1547,6 @@ def _pb_field_str(field_num: int, text: str) -> bytes:
 
 
 def _pb_field_mask(paths: Sequence[str]) -> bytes:
-    # google.protobuf.FieldMask: repeated string paths = 1
     return b"".join(_pb_field_str(1, p) for p in paths)
 
 
@@ -556,12 +1649,45 @@ def encode_simulate_transaction_request(
 
 
 def parse_abort_code(error_description: str | None) -> int | None:
-    """Extract numeric Move abort code from an ExecutionError description if present."""
+    """Linear O(n) extractor for numeric Move abort code from ExecutionError (0 regexes)."""
     if not error_description:
         return None
-    m = _MOVE_ABORT_RE.search(error_description)
-    if m:
-        return int(m.group(1))
+    low = error_description.lower()
+    for marker in ("abort_code", "abort"):
+        pos = 0
+        while True:
+            idx = low.find(marker, pos)
+            if idx == -1:
+                break
+            scan = idx + len(marker)
+            while scan < len(low) and low[scan].isspace():
+                scan += 1
+            if scan < len(low) and low[scan] in ("=", ":"):
+                scan += 1
+                while scan < len(low) and low[scan].isspace():
+                    scan += 1
+                num_start = scan
+                while scan < len(low) and low[scan].isdigit():
+                    scan += 1
+                if scan > num_start:
+                    return int(low[num_start:scan])
+            pos = idx + len(marker)
+
+    ma_idx = low.find("moveabort(")
+    if ma_idx != -1:
+        end_paren = error_description.find(")", ma_idx)
+        segment = error_description[ma_idx : end_paren if end_paren != -1 else len(error_description)]
+        comma_idx = segment.rfind(",")
+        if comma_idx != -1:
+            tail = segment[comma_idx + 1 :].strip()
+            digits = []
+            for ch in tail:
+                if ch.isdigit():
+                    digits.append(ch)
+                else:
+                    break
+            if digits:
+                return int("".join(digits))
     return None
 
 
@@ -736,8 +1862,8 @@ def compute_sender_net_delta_usd(
 class LocalParallaxGrpcClient:
     """Read-only/simulation HTTP/2 gRPC client restricted to local PARALLAX forks."""
 
-    def __init__(self, endpoint: str = "127.0.0.1:9005", timeout_sec: float = 5.0) -> None:
-        self.endpoint = validate_local_endpoint(endpoint)
+    def __init__(self, endpoint: str | None = None, timeout_sec: float = 5.0) -> None:
+        self.endpoint = validate_local_endpoint(endpoint or resolve_default_endpoint())
         self.timeout_sec = float(timeout_sec)
 
     def _unary(self, method: str, request_bytes: bytes) -> bytes:
@@ -949,25 +2075,556 @@ def load_e2_candidates_readonly(
 
 
 # ---------------------------------------------------------------------------
-# Candidate-Specific PTB + Patched-Control Construction
+# On-Chain Package-ID Resolution, ABI Multi-Step PTB Synthesis & TxContext Stripping
 # ---------------------------------------------------------------------------
 
 
-def _resolve_package_id(candidate: E2Candidate) -> str:
-    """Resolve a 32-byte Sui package ID from candidate metadata or canonical registry."""
-    digest = candidate.package_digest.strip()
-    if digest.startswith("0x") and _HEX_RE.fullmatch(digest):
-        return "0x" + decode_sui_address_32(digest).hex()
+def _registry_packages_for_candidate(candidate: E2Candidate) -> list[str]:
+    """Return ordered canonical on-chain package IDs for a candidate's protocol/module."""
     key = f"{candidate.target_protocol}::{candidate.target_module}::{candidate.target_function}".lower()
-    if "supra" in key:
-        return SCALLOP_SUPRA_RULE_PACKAGE_ID
-    if "switchboard" in key:
-        return SCALLOP_SWITCHBOARD_RULE_PACKAGE_ID
-    if "pyth" in key:
-        return PYTH_PACKAGE_ID
-    if "scallop" in key:
-        return SCALLOP_PROTOCOL_PACKAGE_ID
-    return SCALLOP_X_ORACLE_PACKAGE_ID
+    out: list[str] = []
+    for slug, info in CANONICAL_17_PROTOCOL_REGISTRY.items():
+        tokens = (slug, *info.get("aliases", ()))
+        if any(tok in key for tok in tokens):
+            for pkg in info.get("packages", ()):
+                norm = "0x" + decode_sui_address_32(pkg).hex()
+                if norm not in out:
+                    out.append(norm)
+    if not out:
+        out.append(SCALLOP_X_ORACLE_PACKAGE_ID)
+    return out
+
+
+def _resolve_package_id(candidate: E2Candidate) -> str:
+    """Offline fallback package ID resolver (prefers valid 32B hex digest, else canonical registry)."""
+    digest = candidate.package_digest.strip()
+    if digest.startswith("0x") and _is_valid_sui_hex(digest) and not _is_zero_sui_address(digest):
+        return "0x" + decode_sui_address_32(digest).hex()
+    return _registry_packages_for_candidate(candidate)[0]
+
+
+def resolve_onchain_package_id(
+    candidate: E2Candidate,
+    *,
+    abi_index: MoveAbiIndex | None = None,
+    abi_fn: MoveFunctionAbi | None = None,
+    grpc_client: LocalParallaxGrpcClient | None = None,
+    object_cache: dict[str, dict[str, Any]] | None = None,
+) -> tuple[str, str]:
+    """Resolve the true on-chain Move package ID via GetObject, Move.toml published-at, and 17-protocol registry.
+
+    Returns `(resolved_package_id, resolution_source)`.
+    """
+    candidates_ordered: list[tuple[str, str]] = []
+    seen_ids: set[str] = set()
+
+    def _add(raw_id: str, source: str) -> None:
+        cleaned = raw_id.strip()
+        if not cleaned or not _is_valid_sui_hex(cleaned) or _is_zero_sui_address(cleaned):
+            return
+        norm = "0x" + decode_sui_address_32(cleaned).hex()
+        if norm not in seen_ids:
+            seen_ids.add(norm)
+            candidates_ordered.append((norm, source))
+
+    # 1. Candidate digest (if valid on-chain package)
+    if candidate.package_digest.strip().startswith("0x"):
+        _add(candidate.package_digest, "candidate_digest_verified")
+    # 2. Move.toml published-at from matched ABI function or ABI index
+    if abi_fn is not None and abi_fn.published_at:
+        _add(abi_fn.published_at, "move_toml_published_at")
+    if abi_index is not None:
+        for lookup in (
+            candidate.target_protocol.lower(),
+            candidate.target_module.lower(),
+            f"{candidate.target_protocol.lower()}_rule",
+        ):
+            for pkg_id in abi_index.package_published_ids.get(lookup, []):
+                _add(pkg_id, "move_toml_published_at")
+    # 3. Canonical 17-protocol / 4-oracle registry (upgraded + mainnet)
+    for idx_r, reg_pkg in enumerate(_registry_packages_for_candidate(candidate)):
+        src_label = "registry_upgraded_verified" if idx_r == 0 else "registry_mainnet_verified"
+        _add(reg_pkg, src_label)
+
+    if not candidates_ordered:
+        return SCALLOP_X_ORACLE_PACKAGE_ID, "registry_default"
+
+    if grpc_client is None:
+        return candidates_ordered[0][0], f"{candidates_ordered[0][1]}_offline"
+
+    cache = object_cache if object_cache is not None else {}
+    for pkg_id, source in candidates_ordered:
+        if pkg_id not in cache:
+            cache[pkg_id] = grpc_client.get_object(pkg_id)
+        obj = cache[pkg_id]
+        if obj.get("found"):
+            return pkg_id, source
+
+    return candidates_ordered[0][0], f"{candidates_ordered[0][1]}_unverified"
+
+
+class _PtbInputBuilder:
+    """Deduplicating PTB CallArg builder (promotes shared-object mutability cleanly)."""
+
+    def __init__(self) -> None:
+        self.inputs: list[CallArg] = []
+        self._shared_index: dict[str, int] = {}
+
+    def add_shared(self, object_id: str, initial_shared_version: int, *, mutable: bool) -> PtbArgument:
+        norm = "0x" + decode_sui_address_32(object_id).hex()
+        if norm in self._shared_index:
+            idx = self._shared_index[norm]
+            existing = self.inputs[idx]
+            if isinstance(existing, CallArgSharedObject) and mutable and not existing.mutable:
+                self.inputs[idx] = CallArgSharedObject(
+                    existing.object_id, existing.initial_shared_version, mutable=True
+                )
+            return PtbArgument("input", idx)
+        idx = len(self.inputs)
+        self.inputs.append(
+            CallArgSharedObject(norm, max(1, int(initial_shared_version)), mutable=mutable)
+        )
+        self._shared_index[norm] = idx
+        return PtbArgument("input", idx)
+
+    def add_pure(self, raw_bytes: bytes) -> PtbArgument:
+        idx = len(self.inputs)
+        self.inputs.append(CallArgPure(raw_bytes))
+        return PtbArgument("input", idx)
+
+
+def _encode_pure_value_for_move_type(
+    type_str: str, witness_bytes: bytes, *, patched_control: bool
+) -> bytes:
+    """Deterministically BCS-encode a Pure CallArg matching a Move primitive or vector type."""
+    s = type_str.strip()
+    while s.startswith("&"):
+        s = s[1:].strip()
+    if s.startswith("mut "):
+        s = s[4:].strip()
+    low = s.lower()
+    seed = witness_bytes if (witness_bytes and not patched_control) else b"\x00" * 32
+    seed_pad = (seed + b"\x00" * 32)[:32]
+
+    if low == "bool":
+        return b"\x00" if patched_control else bytes([seed_pad[0] & 1])
+    if low == "u8":
+        return b"\x01" if patched_control else seed_pad[:1]
+    if low == "u16":
+        return struct.pack("<H", 1) if patched_control else seed_pad[:2]
+    if low == "u32":
+        return struct.pack("<I", 1) if patched_control else seed_pad[:4]
+    if low == "u64":
+        return struct.pack("<Q", 1) if patched_control else seed_pad[:8]
+    if low == "u128":
+        return (b"\x01" + b"\x00" * 15) if patched_control else seed_pad[:16]
+    if low == "u256":
+        return (b"\x01" + b"\x00" * 31) if patched_control else seed_pad[:32]
+    if low == "address":
+        return decode_sui_address_32(DEFAULT_LOCAL_FORK_FUNDED_SENDER)
+    if low == "vector<u8>":
+        payload = b"" if patched_control else seed[:32]
+        return encode_uleb128(len(payload)) + payload
+    if low.startswith("vector<"):
+        # Empty BCS vector (0 elements) is structurally valid for any vector<T> Pure/value arg
+        return b"\x00"
+    # Fallback BCS u64 scalar
+    return struct.pack("<Q", 0 if patched_control else int.from_bytes(seed_pad[:8], "little"))
+
+
+def _shared_ver(resolved_objects: Mapping[str, Mapping[str, Any]], label: str) -> int:
+    info = resolved_objects.get(label, {})
+    return max(1, int(info.get("initial_shared_version") or info.get("version") or 1))
+
+
+def _synthesize_arg_for_param(
+    param: MoveParam,
+    *,
+    builder: _PtbInputBuilder,
+    resolved_objects: Mapping[str, Mapping[str, Any]],
+    witness_bytes: bytes,
+    patched_control: bool,
+    produced_by_cmd0: Mapping[str, PtbArgument] | None = None,
+) -> PtbArgument:
+    """Map one non-TxContext Move parameter to a real PTB Argument (Result, GasCoin, SharedObject, or Pure)."""
+    base = _extract_struct_base_name(param.type_str)
+    base_l = base.lower()
+    type_l = param.type_str.lower()
+
+    if produced_by_cmd0 and base in produced_by_cmd0:
+        return produced_by_cmd0[base]
+
+    if base_l == "clock":
+        return builder.add_shared(
+            SUI_CLOCK_OBJECT_ID, _shared_ver(resolved_objects, "clock_0x6"), mutable=False
+        )
+    if base_l == "suisystemstate":
+        return builder.add_shared(
+            SUI_SYSTEM_STATE_OBJECT_ID,
+            _shared_ver(resolved_objects, "sui_system_0x5"),
+            mutable=param.is_mut_ref,
+        )
+    if base_l in ("pythstate", "state") and "worm" not in type_l:
+        return builder.add_shared(
+            PYTH_STATE_OBJECT_ID,
+            _shared_ver(resolved_objects, "pyth_state"),
+            mutable=param.is_mut_ref,
+        )
+    if base_l == "priceinfoobject":
+        return builder.add_shared(
+            PYTH_SUI_USD_PRICE_INFO_OBJECT_ID,
+            _shared_ver(resolved_objects, "pyth_sui_usd"),
+            mutable=param.is_mut_ref,
+        )
+    if base_l == "globalconfig":
+        return builder.add_shared(
+            CETUS_GLOBAL_CONFIG_OBJECT_ID,
+            _shared_ver(resolved_objects, "cetus_global_config"),
+            mutable=param.is_mut_ref,
+        )
+    if base_l == "coin" and "sui" in type_l:
+        return PtbArgument("gas_coin")
+    if _is_primitive_or_vector_move_type(param.type_str):
+        return builder.add_pure(
+            _encode_pure_value_for_move_type(
+                param.type_str, witness_bytes, patched_control=patched_control
+            )
+        )
+    # Fallback: BCS pure bytes for non-shared value structs (never fabricates fake object IDs)
+    return builder.add_pure(
+        _encode_pure_value_for_move_type("vector<u8>", witness_bytes, patched_control=patched_control)
+    )
+
+
+def _default_type_args_for_fn(fn_abi: MoveFunctionAbi) -> tuple[str, ...]:
+    """Supply concrete Sui coin TypeTags matching a Move function's generic arity."""
+    n_tp = len(fn_abi.type_params)
+    if n_tp == 0:
+        return ()
+    defaults = (
+        "0x2::sui::SUI",
+        "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+    )
+    return tuple(defaults[i % len(defaults)] for i in range(n_tp))
+
+
+def _find_unresolvable_non_shared_param(fn_abi: MoveFunctionAbi) -> MoveParam | None:
+    """Return the first non-TxContext parameter that requires an upstream MoveCall producer."""
+    known_shared_or_coin = {
+        "clock",
+        "suisystemstate",
+        "pythstate",
+        "state",
+        "priceinfoobject",
+        "globalconfig",
+        "coin",
+    }
+    for p in fn_abi.explicit_ptb_params:
+        if _is_primitive_or_vector_move_type(p.type_str):
+            continue
+        base = _extract_struct_base_name(p.type_str).lower()
+        if base in known_shared_or_coin:
+            continue
+        return p
+    return None
+
+
+def _build_abi_guided_commands(
+    *,
+    pkg_id: str,
+    target_fn: MoveFunctionAbi,
+    abi_index: MoveAbiIndex,
+    resolved_objects: Mapping[str, Mapping[str, Any]],
+    witness_bytes: bytes,
+    patched_control: bool,
+) -> tuple[list[CallArg], list[MoveCallCommand], dict[str, Any]]:
+    """Build 1-step or 2-step Producer->Consumer PTB commands guided by Move ABI with TxContext stripped."""
+    resolved_fn = target_fn
+    remapped_from: str | None = None
+    if not target_fn.is_callable_from_ptb:
+        pub_caller = abi_index.find_public_caller_for(target_fn)
+        if pub_caller is not None:
+            remapped_from = target_fn.format_signature()
+            resolved_fn = pub_caller
+
+    builder = _PtbInputBuilder()
+    commands: list[MoveCallCommand] = []
+    tx_ctx_stripped = resolved_fn.tx_context_stripped_count
+    multistep_flow: dict[str, Any] | None = None
+
+    # Check if resolved_fn needs a produced argument (HotPotato / Receipt / PriceInfo / UpdateRequest)
+    needed_param = _find_unresolvable_non_shared_param(resolved_fn)
+    producer_match = (
+        abi_index.find_producer_for_type(
+            needed_param.type_str,
+            preferred_module=resolved_fn.module_name,
+            preferred_package=resolved_fn.module_addr or resolved_fn.package_name,
+        )
+        if needed_param is not None
+        else None
+    )
+
+    produced_map: dict[str, PtbArgument] = {}
+    if producer_match is not None and needed_param is not None:
+        prod_fn, sub_idx = producer_match
+        if prod_fn.function_name != resolved_fn.function_name:
+            tx_ctx_stripped += prod_fn.tx_context_stripped_count
+            prod_args = tuple(
+                _synthesize_arg_for_param(
+                    p,
+                    builder=builder,
+                    resolved_objects=resolved_objects,
+                    witness_bytes=witness_bytes,
+                    patched_control=patched_control,
+                )
+                for p in prod_fn.explicit_ptb_params
+            )
+            prod_pkg = prod_fn.published_at or pkg_id
+            commands.append(
+                MoveCallCommand(
+                    package_id=prod_pkg,
+                    module=prod_fn.module_name,
+                    function=prod_fn.function_name,
+                    type_arguments=_default_type_args_for_fn(prod_fn),
+                    arguments=prod_args,
+                )
+            )
+            if len(prod_fn.return_types) == 1:
+                produced_arg = PtbArgument("result", 0)
+                produced_map[_extract_struct_base_name(prod_fn.return_types[0])] = produced_arg
+            else:
+                for r_idx, rtype in enumerate(prod_fn.return_types):
+                    produced_map[_extract_struct_base_name(rtype)] = PtbArgument(
+                        "nested_result", 0, r_idx
+                    )
+            multistep_flow = {
+                "producer": prod_fn.format_signature(),
+                "consumer": resolved_fn.format_signature(),
+                "threaded_type": needed_param.type_str,
+                "threaded_arg": (
+                    f"NestedResult(0, {sub_idx})" if sub_idx is not None else "Result(0)"
+                ),
+            }
+
+    consumer_args = tuple(
+        _synthesize_arg_for_param(
+            p,
+            builder=builder,
+            resolved_objects=resolved_objects,
+            witness_bytes=witness_bytes,
+            patched_control=patched_control,
+            produced_by_cmd0=produced_map,
+        )
+        for p in resolved_fn.explicit_ptb_params
+    )
+    commands.append(
+        MoveCallCommand(
+            package_id=pkg_id,
+            module=resolved_fn.module_name,
+            function=resolved_fn.function_name,
+            type_arguments=_default_type_args_for_fn(resolved_fn),
+            arguments=consumer_args,
+        )
+    )
+
+    plan_meta = {
+        "abi_matched": True,
+        "resolved_move_signature": resolved_fn.format_signature(),
+        "remapped_from_non_public": remapped_from,
+        "tx_context_stripped_count": tx_ctx_stripped,
+        "multistep_flow": multistep_flow,
+        "command_count": len(commands),
+        "template": (
+            f"abi_multistep_{resolved_fn.module_name}_{resolved_fn.function_name}"
+            if len(commands) >= 2
+            else f"abi_single_{resolved_fn.module_name}_{resolved_fn.function_name}"
+        ),
+    }
+    return builder.inputs, commands, plan_meta
+
+
+def _build_builtin_multistep_fallback(
+    candidate: E2Candidate,
+    *,
+    pkg_id: str,
+    resolved_objects: Mapping[str, Mapping[str, Any]],
+    witness_bytes: bytes,
+    patched_control: bool,
+) -> tuple[list[CallArg], list[MoveCallCommand], dict[str, Any]]:
+    """Deterministic fallback templates when Move sources are absent locally, preserving 2-step PTB & TxContext stripping."""
+    clock_ver = _shared_ver(resolved_objects, "clock_0x6")
+    pyth_state_ver = _shared_ver(resolved_objects, "pyth_state")
+    pyth_sui_ver = _shared_ver(resolved_objects, "pyth_sui_usd")
+    cetus_cfg_ver = _shared_ver(resolved_objects, "cetus_global_config")
+    key = f"{candidate.target_protocol}::{candidate.target_module}::{candidate.target_function}".lower()
+    builder = _PtbInputBuilder()
+
+    if "cetus" in key or ("pool" in key and "repay_flash" in key):
+        # 2-step Cetus flash_swap -> repay_flash_swap using NestedResult(0, 0..2)
+        cfg_arg = builder.add_shared(CETUS_GLOBAL_CONFIG_OBJECT_ID, cetus_cfg_ver, mutable=False)
+        clk_arg = builder.add_shared(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False)
+        a2b_arg = builder.add_pure(b"\x01")
+        by_amt_arg = builder.add_pure(b"\x01")
+        amt_arg = builder.add_pure(
+            struct.pack("<Q", 0 if patched_control else max(1, int.from_bytes((witness_bytes + b"\x00" * 8)[:8], "little") % 1000))
+        )
+        sqrt_arg = builder.add_pure((b"\x01" + b"\x00" * 15))
+        targs = (
+            "0x2::sui::SUI",
+            "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
+        )
+        cmd0 = MoveCallCommand(
+            package_id=pkg_id,
+            module="pool",
+            function="flash_swap",
+            type_arguments=targs,
+            arguments=(cfg_arg, a2b_arg, by_amt_arg, amt_arg, sqrt_arg, clk_arg),
+        )
+        cmd1 = MoveCallCommand(
+            package_id=pkg_id,
+            module="pool",
+            function="repay_flash_swap",
+            type_arguments=targs,
+            arguments=(
+                cfg_arg,
+                PtbArgument("nested_result", 0, 0),
+                PtbArgument("nested_result", 0, 1),
+                PtbArgument("nested_result", 0, 2),
+            ),
+        )
+        return builder.inputs, [cmd0, cmd1], {
+            "abi_matched": False,
+            "resolved_move_signature": "public fun pool::flash_swap -> public fun pool::repay_flash_swap",
+            "remapped_from_non_public": None,
+            "tx_context_stripped_count": 0,
+            "multistep_flow": {
+                "producer": "pool::flash_swap",
+                "consumer": "pool::repay_flash_swap",
+                "threaded_arg": "NestedResult(0, 0..2)",
+            },
+            "command_count": 2,
+            "template": "cetus_multistep_flash_swap_repay",
+        }
+
+    if "pyth" in key and "update_single_price_feed" in key:
+        state_arg = builder.add_shared(PYTH_STATE_OBJECT_ID, pyth_state_ver, mutable=False)
+        info_arg = builder.add_shared(PYTH_SUI_USD_PRICE_INFO_OBJECT_ID, pyth_sui_ver, mutable=True)
+        clk_arg = builder.add_shared(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False)
+        vaas_arg = builder.add_pure(b"\x00")
+        cmd0 = MoveCallCommand(
+            package_id=pkg_id,
+            module="pyth",
+            function="create_price_infos_hot_potato",
+            type_arguments=(),
+            arguments=(state_arg, vaas_arg, clk_arg),
+        )
+        cmd1 = MoveCallCommand(
+            package_id=pkg_id,
+            module="pyth",
+            function="update_single_price_feed",
+            type_arguments=(),
+            arguments=(state_arg, PtbArgument("result", 0), info_arg, PtbArgument("gas_coin"), clk_arg),
+        )
+        return builder.inputs, [cmd0, cmd1], {
+            "abi_matched": False,
+            "resolved_move_signature": "public fun pyth::create_price_infos_hot_potato -> public fun pyth::update_single_price_feed",
+            "remapped_from_non_public": None,
+            "tx_context_stripped_count": 0,
+            "multistep_flow": {
+                "producer": "pyth::create_price_infos_hot_potato",
+                "consumer": "pyth::update_single_price_feed",
+                "threaded_arg": "Result(0)",
+            },
+            "command_count": 2,
+            "template": "pyth_multistep_hot_potato_update",
+        }
+
+    if "pyth" in key and ("create_price_feeds" in key or "new_price_info_object" in key):
+        # ctx: &mut TxContext stripped (3 explicit args: pyth_state, verified_vaas, clock)
+        state_arg = builder.add_shared(PYTH_STATE_OBJECT_ID, pyth_state_ver, mutable=True)
+        vaas_arg = builder.add_pure(b"\x00")
+        clk_arg = builder.add_shared(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False)
+        cmd0 = MoveCallCommand(
+            package_id=pkg_id,
+            module="pyth",
+            function="create_price_feeds",
+            type_arguments=(),
+            arguments=(state_arg, vaas_arg, clk_arg),
+        )
+        return builder.inputs, [cmd0], {
+            "abi_matched": False,
+            "resolved_move_signature": "public fun pyth::create_price_feeds(pyth_state: &mut PythState, verified_vaas: vector<VAA>, clock: &Clock, ctx: &mut TxContext)",
+            "remapped_from_non_public": (
+                "public(friend) fun price_info::new_price_info_object"
+                if "new_price_info_object" in key
+                else None
+            ),
+            "tx_context_stripped_count": 1,
+            "multistep_flow": None,
+            "command_count": 1,
+            "template": "pyth_create_price_feeds_txctx_stripped",
+        }
+
+    if "switchboard" in key and "assert_price_not_stale" in key:
+        clk_arg = builder.add_shared(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False)
+        wit_arg = builder.add_pure(struct.pack("<Q", 0) if patched_control else (witness_bytes + b"\x00" * 8)[:8])
+        cmd0 = MoveCallCommand(
+            package_id=pkg_id,
+            module="rule",
+            function="set_price",
+            type_arguments=("0x2::sui::SUI",),
+            arguments=(wit_arg, clk_arg),
+        )
+        return builder.inputs, [cmd0], {
+            "abi_matched": False,
+            "resolved_move_signature": "public fun rule::set_price<CoinType>(...) [caller of private assert_price_not_stale]",
+            "remapped_from_non_public": "fun rule::assert_price_not_stale(updated_time: u64, clock: &Clock)",
+            "tx_context_stripped_count": 0,
+            "multistep_flow": None,
+            "command_count": 1,
+            "template": "switchboard_rule_set_price_public_caller",
+        }
+
+    if "supra" in key and "set_price" in key:
+        clk_arg = builder.add_shared(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False)
+        wit_arg = builder.add_pure(struct.pack("<Q", 1) if patched_control else (witness_bytes + b"\x00" * 8)[:8])
+        cmd0 = MoveCallCommand(
+            package_id=pkg_id,
+            module=candidate.target_module or "rule",
+            function=candidate.target_function or "set_price",
+            type_arguments=("0x2::sui::SUI",),
+            arguments=(clk_arg, wit_arg),
+        )
+        return builder.inputs, [cmd0], {
+            "abi_matched": False,
+            "resolved_move_signature": "public fun rule::set_price<CoinType>(...)",
+            "remapped_from_non_public": None,
+            "tx_context_stripped_count": 0,
+            "multistep_flow": None,
+            "command_count": 1,
+            "template": "supra_rule_set_price",
+        }
+
+    clk_arg = builder.add_shared(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False)
+    args_list: list[PtbArgument] = [clk_arg]
+    if not patched_control:
+        args_list.append(builder.add_pure((witness_bytes + b"\x00" * 8)[:32]))
+    cmd0 = MoveCallCommand(
+        package_id=pkg_id,
+        module=candidate.target_module,
+        function=candidate.target_function,
+        type_arguments=(),
+        arguments=tuple(args_list),
+    )
+    return builder.inputs, [cmd0], {
+        "abi_matched": False,
+        "resolved_move_signature": f"fun {candidate.target_module}::{candidate.target_function}(...)",
+        "remapped_from_non_public": None,
+        "tx_context_stripped_count": 0,
+        "multistep_flow": None,
+        "command_count": 1,
+        "template": "generic_move_call",
+    }
 
 
 def build_candidate_and_control_ptbs(
@@ -975,140 +2632,138 @@ def build_candidate_and_control_ptbs(
     *,
     resolved_objects: Mapping[str, Mapping[str, Any]],
     sender: str = DEFAULT_LOCAL_FORK_FUNDED_SENDER,
+    abi_index: MoveAbiIndex | None = None,
+    grpc_client: LocalParallaxGrpcClient | None = None,
+    package_object_cache: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[bytes, bytes, dict[str, Any]]:
-    """Build (candidate_tx_bcs, patched_control_tx_bcs, build_meta) deterministically."""
-    pkg_id = _resolve_package_id(candidate)
-    clock_info = resolved_objects.get("clock_0x6", {})
-    clock_ver = int(clock_info.get("initial_shared_version") or 1)
-    pyth_state_info = resolved_objects.get("pyth_state", {})
-    pyth_state_ver = int(
-        pyth_state_info.get("initial_shared_version") or pyth_state_info.get("version") or 1
+    """Build (candidate_tx_bcs, patched_control_tx_bcs, build_meta) with ABI & Multi-Step PTB support."""
+    abi_fn = (
+        abi_index.find_function(
+            candidate.target_protocol, candidate.target_module, candidate.target_function
+        )
+        if abi_index is not None
+        else None
     )
-    pyth_sui_info = resolved_objects.get("pyth_sui_usd", {})
-    pyth_sui_ver = int(
-        pyth_sui_info.get("initial_shared_version") or pyth_sui_info.get("version") or 1
+    pkg_id, pkg_source = resolve_onchain_package_id(
+        candidate,
+        abi_index=abi_index,
+        abi_fn=abi_fn,
+        grpc_client=grpc_client,
+        object_cache=package_object_cache,
     )
-
     witness_bytes = (
         bytes.fromhex(candidate.witness_bcs_hex)
         if candidate.witness_bcs_hex
         else struct.pack("<Q", 0)
     )
-    key = f"{candidate.target_protocol}::{candidate.target_module}::{candidate.target_function}".lower()
 
-    if "supra" in key and "set_price" in key:
-        # Supra::rule::set_price(&mut XOraclePriceUpdateRequest<CoinType>, &SupraOracleHolder, &SupraRegistry, &Clock)
-        inputs = [
-            CallArgSharedObject(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False),
-            CallArgPure(witness_bytes[:32]),
-        ]
-        cmd = MoveCallCommand(
-            package_id=pkg_id,
-            module=candidate.target_module or "rule",
-            function=candidate.target_function or "set_price",
-            type_arguments=("0x2::sui::SUI",),
-            arguments=(PtbArgument("input", 0), PtbArgument("input", 1)),
+    if abi_fn is not None and abi_index is not None:
+        cand_inputs, cand_cmds, cand_plan = _build_abi_guided_commands(
+            pkg_id=pkg_id,
+            target_fn=abi_fn,
+            abi_index=abi_index,
+            resolved_objects=resolved_objects,
+            witness_bytes=witness_bytes,
+            patched_control=False,
         )
-        ctrl_inputs = [
-            CallArgSharedObject(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False),
-            CallArgPure(struct.pack("<Q", 1)),
-        ]
-        ctrl_cmd = MoveCallCommand(
-            package_id=pkg_id,
-            module=candidate.target_module or "rule",
-            function=candidate.target_function or "set_price",
-            type_arguments=("0x2::sui::SUI",),
-            arguments=(PtbArgument("input", 0), PtbArgument("input", 1)),
+        ctrl_inputs, ctrl_cmds, _ = _build_abi_guided_commands(
+            pkg_id=pkg_id,
+            target_fn=abi_fn,
+            abi_index=abi_index,
+            resolved_objects=resolved_objects,
+            witness_bytes=witness_bytes,
+            patched_control=True,
         )
-        template = "supra_rule_set_price"
-    elif "switchboard" in key and "assert_price_not_stale" in key:
-        inputs = [
-            CallArgSharedObject(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False),
-            CallArgPure(witness_bytes[:32]),
-        ]
-        cmd = MoveCallCommand(
-            package_id=pkg_id,
-            module=candidate.target_module or "rule",
-            function=candidate.target_function or "assert_price_not_stale",
-            type_arguments=(),
-            arguments=(PtbArgument("input", 0), PtbArgument("input", 1)),
-        )
-        ctrl_inputs = [
-            CallArgSharedObject(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False),
-            CallArgPure(struct.pack("<Q", 0)),
-        ]
-        ctrl_cmd = MoveCallCommand(
-            package_id=pkg_id,
-            module=candidate.target_module or "rule",
-            function=candidate.target_function or "assert_price_not_stale",
-            type_arguments=(),
-            arguments=(PtbArgument("input", 0), PtbArgument("input", 1)),
-        )
-        template = "switchboard_rule_assert_price_not_stale"
-    elif "pyth" in key and "new_price_info_object" in key:
-        inputs = [
-            CallArgSharedObject(PYTH_STATE_OBJECT_ID, pyth_state_ver, mutable=False),
-            CallArgSharedObject(PYTH_SUI_USD_PRICE_INFO_OBJECT_ID, pyth_sui_ver, mutable=False),
-            CallArgSharedObject(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False),
-        ]
-        cmd = MoveCallCommand(
-            package_id=pkg_id,
-            module=candidate.target_module or "price_info",
-            function=candidate.target_function or "new_price_info_object",
-            type_arguments=(),
-            arguments=(PtbArgument("input", 0), PtbArgument("input", 1), PtbArgument("input", 2)),
-        )
-        ctrl_inputs = [
-            CallArgSharedObject(PYTH_STATE_OBJECT_ID, pyth_state_ver, mutable=False),
-            CallArgSharedObject(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False),
-        ]
-        ctrl_cmd = MoveCallCommand(
-            package_id=pkg_id,
-            module=candidate.target_module or "price_info",
-            function=candidate.target_function or "new_price_info_object",
-            type_arguments=(),
-            arguments=(PtbArgument("input", 0), PtbArgument("input", 1)),
-        )
-        template = "pyth_new_price_info_object"
     else:
-        inputs = [
-            CallArgSharedObject(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False),
-            CallArgPure(witness_bytes[:32]),
-        ]
-        cmd = MoveCallCommand(
-            package_id=pkg_id,
-            module=candidate.target_module,
-            function=candidate.target_function,
-            type_arguments=(),
-            arguments=(PtbArgument("input", 0), PtbArgument("input", 1)),
+        cand_inputs, cand_cmds, cand_plan = _build_builtin_multistep_fallback(
+            candidate,
+            pkg_id=pkg_id,
+            resolved_objects=resolved_objects,
+            witness_bytes=witness_bytes,
+            patched_control=False,
         )
-        ctrl_inputs = [
-            CallArgSharedObject(SUI_CLOCK_OBJECT_ID, clock_ver, mutable=False),
-        ]
-        ctrl_cmd = MoveCallCommand(
-            package_id=pkg_id,
-            module=candidate.target_module,
-            function=candidate.target_function,
-            type_arguments=(),
-            arguments=(PtbArgument("input", 0),),
+        ctrl_inputs, ctrl_cmds, _ = _build_builtin_multistep_fallback(
+            candidate,
+            pkg_id=pkg_id,
+            resolved_objects=resolved_objects,
+            witness_bytes=witness_bytes,
+            patched_control=True,
         )
-        template = "generic_move_call"
 
     cand_bcs = build_unsigned_transaction_data_v1(
-        inputs=inputs, commands=[cmd], sender=sender
+        inputs=cand_inputs, commands=cand_cmds, sender=sender
     )
     ctrl_bcs = build_unsigned_transaction_data_v1(
-        inputs=ctrl_inputs, commands=[ctrl_cmd], sender=sender
+        inputs=ctrl_inputs, commands=ctrl_cmds, sender=sender
     )
     meta = {
-        "template": template,
+        "template": cand_plan["template"],
         "resolved_package_id": pkg_id,
+        "published_package_id": pkg_id,
+        "package_resolution_source": pkg_source,
+        "abi_matched": cand_plan["abi_matched"],
+        "resolved_move_signature": cand_plan["resolved_move_signature"],
+        "remapped_from_non_public": cand_plan["remapped_from_non_public"],
+        "tx_context_stripped_count": cand_plan["tx_context_stripped_count"],
+        "multistep_flow": cand_plan["multistep_flow"],
+        "command_count": len(cand_cmds),
+        "commands": [c.to_debug_dict(i) for i, c in enumerate(cand_cmds)],
+        "call_args": [
+            {"index": i, "formatted": arg.describe()} for i, arg in enumerate(cand_inputs)
+        ],
         "candidate_bcs_len": len(cand_bcs),
         "candidate_bcs_sha256": hashlib.sha256(cand_bcs).hexdigest(),
         "patched_control_bcs_len": len(ctrl_bcs),
         "patched_control_bcs_sha256": hashlib.sha256(ctrl_bcs).hexdigest(),
     }
     return cand_bcs, ctrl_bcs, meta
+
+
+def build_debug_trace_entry(receipt: Mapping[str, Any]) -> dict[str, Any]:
+    """Extract structured --debug diagnostic payload for a single simulated candidate."""
+    ptb_build = receipt.get("ptb_build", {})
+    return {
+        "target": receipt.get("target", ""),
+        "resolved_move_signature": ptb_build.get("resolved_move_signature", ""),
+        "remapped_from_non_public": ptb_build.get("remapped_from_non_public"),
+        "published_package_id": ptb_build.get("published_package_id", ""),
+        "package_resolution_source": ptb_build.get("package_resolution_source", ""),
+        "tx_context_stripped_count": ptb_build.get("tx_context_stripped_count", 0),
+        "commands": ptb_build.get("commands", []),
+        "call_args": ptb_build.get("call_args", []),
+        "execution_status": receipt.get("execution_status"),
+        "abort_code": receipt.get("abort_code"),
+        "error_description": receipt.get("error_description"),
+        "gas_used_mist": receipt.get("gas_used_mist", 0),
+    }
+
+
+def format_debug_receipt(receipt: Mapping[str, Any]) -> str:
+    """Format a single receipt's --debug diagnostics cleanly for stderr inspection."""
+    dbg = build_debug_trace_entry(receipt)
+    lines = [
+        f"[DEBUG] target={dbg['target']}",
+        f"  resolved_move_signature: {dbg['resolved_move_signature']}",
+        f"  published_package_id: {dbg['published_package_id']} ({dbg['package_resolution_source']})",
+        f"  tx_context_stripped_count: {dbg['tx_context_stripped_count']}",
+    ]
+    if dbg["remapped_from_non_public"]:
+        lines.append(f"  remapped_from_non_public: {dbg['remapped_from_non_public']}")
+    for arg in dbg["call_args"]:
+        lines.append(f"  input[{arg['index']}]: {arg['formatted']}")
+    for cmd in dbg["commands"]:
+        targs = f"<{', '.join(cmd['type_arguments'])}>" if cmd["type_arguments"] else ""
+        cargs = ", ".join(cmd["arguments"])
+        lines.append(
+            f"  {cmd['label']}: {cmd['package_id']}::{cmd['module']}::{cmd['function']}{targs}({cargs})"
+        )
+    lines.append(
+        f"  result: execution_status={dbg['execution_status']} "
+        f"abort_code={dbg['abort_code']} gas_used_mist={dbg['gas_used_mist']}"
+    )
+    if dbg["error_description"]:
+        lines.append(f"  error_description: {dbg['error_description']}")
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -1119,18 +2774,22 @@ def build_candidate_and_control_ptbs(
 def verify_candidates_on_parallax(
     *,
     db_path: Path,
-    endpoint: str = "127.0.0.1:9005",
+    endpoint: str | None = None,
     sender: str = DEFAULT_LOCAL_FORK_FUNDED_SENDER,
     max_extra_sat: int = 3,
     client: LocalParallaxGrpcClient | None = None,
+    move_targets_dirs: Sequence[Path] | None = None,
+    abi_index: MoveAbiIndex | None = None,
+    debug: bool = False,
 ) -> dict[str, Any]:
     """Run read-only E2 + SAT witness verification against local PARALLAX :9005."""
-    valid_endpoint = validate_local_endpoint(endpoint)
+    valid_endpoint = validate_local_endpoint(endpoint or resolve_default_endpoint())
     grpc_client = client or LocalParallaxGrpcClient(valid_endpoint)
 
     candidates, db_stats = load_e2_candidates_readonly(
         db_path, max_extra_sat_witnesses=max_extra_sat
     )
+    effective_abi = abi_index if abi_index is not None else scan_move_targets_abi(move_targets_dirs)
 
     try:
         service_info = grpc_client.get_service_info()
@@ -1141,16 +2800,21 @@ def verify_candidates_on_parallax(
         "clock_0x6": SUI_CLOCK_OBJECT_ID,
         "sui_system_0x5": SUI_SYSTEM_STATE_OBJECT_ID,
         "pyth_package": PYTH_PACKAGE_ID,
+        "pyth_published_package": PYTH_PUBLISHED_PACKAGE_ID,
         "pyth_state": PYTH_STATE_OBJECT_ID,
         "pyth_sui_usd": PYTH_SUI_USD_PRICE_INFO_OBJECT_ID,
         "scallop_protocol_pkg": SCALLOP_PROTOCOL_PACKAGE_ID,
         "scallop_supra_rule_pkg": SCALLOP_SUPRA_RULE_PACKAGE_ID,
         "scallop_switchboard_rule_pkg": SCALLOP_SWITCHBOARD_RULE_PACKAGE_ID,
+        "cetus_global_config": CETUS_GLOBAL_CONFIG_OBJECT_ID,
     }
     resolved_objects: dict[str, dict[str, Any]] = {}
+    package_object_cache: dict[str, dict[str, Any]] = {}
     for label, oid in probe_ids.items():
         obj = grpc_client.get_object(oid)
         resolved_objects[label] = obj
+        norm_oid = "0x" + decode_sui_address_32(oid).hex()
+        package_object_cache[norm_oid] = obj
 
     pyth_sui_raw = resolved_objects["pyth_sui_usd"].get("contents")
     live_sui_usd = parse_pyth_bcs_149_price_usd(
@@ -1162,7 +2826,12 @@ def verify_candidates_on_parallax(
     receipts: list[dict[str, Any]] = []
     for cand in candidates:
         cand_bcs, ctrl_bcs, build_meta = build_candidate_and_control_ptbs(
-            cand, resolved_objects=resolved_objects, sender=sender
+            cand,
+            resolved_objects=resolved_objects,
+            sender=sender,
+            abi_index=effective_abi,
+            grpc_client=grpc_client,
+            package_object_cache=package_object_cache,
         )
         sim_cand = grpc_client.simulate_transaction(cand_bcs, sender=sender)
         sim_ctrl = grpc_client.simulate_transaction(ctrl_bcs, sender=sender)
@@ -1181,7 +2850,7 @@ def verify_candidates_on_parallax(
             and patched_zero_loss
         )
 
-        receipts.append({
+        rec: dict[str, Any] = {
             "queue_ids": cand.queue_ids,
             "job_id": cand.job_id,
             "source": cand.source,
@@ -1207,17 +2876,25 @@ def verify_candidates_on_parallax(
                 "patched_zero_loss": patched_zero_loss,
             },
             "e3_eligible": e3_eligible,
-        })
+        }
+        if debug:
+            rec["debug_trace"] = build_debug_trace_entry(rec)
+        receipts.append(rec)
 
-    # Strip raw bytes before JSON serialization.
     objects_summary = {
         k: {key: val for key, val in v.items() if key != "contents"}
         for k, v in resolved_objects.items()
     }
     return {
-        "schema_version": "pkg59.parallax_e2_verification.v1",
+        "schema_version": "pkg61.parallax_e2_abi_verification.v2",
         "endpoint": valid_endpoint,
         "sender": sender,
+        "debug_enabled": debug,
+        "abi_scan": {
+            "scanned_dirs": effective_abi.scanned_dirs,
+            "scanned_files_count": effective_abi.scanned_files_count,
+            "indexed_functions_count": len(effective_abi.functions),
+        },
         "sui_price_usd": sui_price_usd,
         "sui_price_source": sui_price_source,
         "service_info": service_info,
@@ -1241,7 +2918,7 @@ def _resolve_default_db_path() -> Path:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="PKG-59: Construct BCS TransactionData::V1 PTBs and simulate E2 candidates on local PARALLAX :9005."
+        description="PKG-61: ABI-guided multi-step BCS TransactionData::V1 PTB verifier on local PARALLAX :9005."
     )
     parser.add_argument(
         "--db-path",
@@ -1252,8 +2929,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--endpoint",
         type=str,
-        default="127.0.0.1:9005",
-        help="Local PARALLAX gRPC endpoint (127.0.0.1:9005 or 127.0.0.1:9002 only).",
+        default=resolve_default_endpoint(),
+        help="Local PARALLAX gRPC endpoint (loopback ports 9005 or 9002 only).",
     )
     parser.add_argument(
         "--sender",
@@ -1268,6 +2945,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Maximum additional grounded SAT witnesses from ipc_smt_witnesses to simulate.",
     )
     parser.add_argument(
+        "--move-targets-dir",
+        type=Path,
+        action="append",
+        default=None,
+        help="Optional Move targets directory containing <proto>/sources/*.move and Move.toml (repeatable).",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Emit structured per-candidate ABI signature, PTB commands, CallArg types, and VM execution diagnostics.",
+    )
+    parser.add_argument(
         "--json-out",
         type=Path,
         default=None,
@@ -1280,7 +2969,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         endpoint=args.endpoint,
         sender=args.sender,
         max_extra_sat=args.max_extra_sat,
+        move_targets_dirs=args.move_targets_dir,
+        debug=bool(args.debug),
     )
+    if args.debug:
+        for receipt in result["receipts"]:
+            print(format_debug_receipt(receipt), file=sys.stderr)
     rendered = json.dumps(result, indent=2)
     if args.json_out is not None:
         out_path = validate_safe_path(args.json_out)

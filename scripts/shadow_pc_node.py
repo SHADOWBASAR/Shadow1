@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Project SHADOW: Ubuntu PC Cluster Worker Node (192.168.178.41).
+"""Project SHADOW: Ubuntu PC Cluster Worker Node.
 
 High-Performance Graph Analytics & Multi-Tier Edge Worker Node.
 Runs on Ubuntu PC (14 GB RAM, 168 GB SSD, Python 3.14).
 Connects to:
-  - Central Neo4j Unified Graph on Windows PC (bolt://192.168.178.69:7687)
+  - Central Neo4j Unified Graph (configured via NEO4J_URI / SHADOW_PC_HOST / config/environments.json)
   - Local Embedded Kùzu CPG Engine (~/shadow_kuzu_db)
   - Direct Return Channel for Anti-FP Verified Bug Bounties
 """
@@ -37,7 +37,26 @@ except ImportError:
     requests = None
 
 
-DEFAULT_NEO4J_URI = os.environ.get("NEO4J_URI", "bolt://192.168.178.41:7687")
+def _resolve_lan_pc_host() -> str:
+    """Resolve LAN Neo4j PC host from environment or config/environments.json."""
+    for key in ("SHADOW_PC_HOST", "LAN_PC_HOST"):
+        val = os.environ.get(key, "").strip()
+        if val:
+            return val
+    env_file = Path(__file__).resolve().parents[1] / "config" / "environments.json"
+    if env_file.is_file():
+        try:
+            data = json.loads(env_file.read_text(encoding="utf-8"))
+            raw_host = str((data.get("planes") or {}).get("LAN_PC_NEO4J", {}).get("host") or "").strip()
+            if raw_host:
+                return raw_host.split()[0].split("@")[-1].strip()
+        except Exception:
+            pass
+    return "localhost"
+
+
+DEFAULT_NEO4J_HOST = _resolve_lan_pc_host()
+DEFAULT_NEO4J_URI = os.environ.get("NEO4J_URI", f"bolt://{DEFAULT_NEO4J_HOST}:7687")
 DEFAULT_NEO4J_USER = os.environ.get("NEO4J_USER", "neo4j")
 DEFAULT_NEO4J_PASSWORD = os.environ.get("NEO4J_PASSWORD", "")
 LOCAL_KUZU_PATH = os.path.expanduser("~/shadow_kuzu_db")
@@ -117,7 +136,7 @@ class ShadowPcWorkerNode:
                 "latency_ms": round(latency_ms, 2),
                 "ping_value": rec["ping_status"] if rec else None,
                 "server_time": str(rec["ts"]) if rec else None,
-                "node_role": "Ubuntu PC Distributed Worker (192.168.178.41)",
+                "node_role": f"Ubuntu PC Distributed Worker ({DEFAULT_NEO4J_HOST})",
                 "python_version": sys.version.split()[0],
             }
 
@@ -351,7 +370,7 @@ class ShadowPcWorkerNode:
         payload = {
             "timestamp_utc": datetime.now(timezone.utc).isoformat(),
             "verified_count": len(bounties),
-            "generated_by": "Ubuntu PC Cluster Node (192.168.178.41)",
+            "generated_by": f"Ubuntu PC Cluster Node ({DEFAULT_NEO4J_HOST})",
             "bounties": bounties,
         }
         with open(out_file, "w", encoding="utf-8") as f:
@@ -407,7 +426,7 @@ class ShadowPcWorkerNode:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Project SHADOW: Ubuntu PC Worker Node (192.168.178.41)"
+        description=f"Project SHADOW: Ubuntu PC Worker Node ({DEFAULT_NEO4J_HOST})"
     )
     parser.add_argument("--neo4j-uri", default=DEFAULT_NEO4J_URI, help="Neo4j Bolt URI")
     parser.add_argument("--ping", action="store_true", help="Ping Neo4j and exit")

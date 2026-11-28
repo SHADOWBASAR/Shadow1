@@ -8,7 +8,9 @@ import argparse
 import datetime
 import base64
 import json
+import os
 from pathlib import Path
+from typing import Optional
 import shutil
 import socket
 import subprocess
@@ -170,15 +172,34 @@ print(json.dumps(out))
 """
 
 
+def _resolve_env_host(plane_key: str, env_var: str, default: str = "localhost") -> str:
+    """Resolve host/IP from environment variable or config/environments.json."""
+    env_val = os.environ.get(env_var, "").strip()
+    if env_val:
+        return env_val
+    env_file = Path(__file__).resolve().parents[2] / "config" / "environments.json"
+    if env_file.is_file():
+        try:
+            data = json.loads(env_file.read_text(encoding="utf-8"))
+            raw_host = str((data.get("planes") or {}).get(plane_key, {}).get("host") or "").strip()
+            if raw_host:
+                return raw_host.split()[0].split("@")[-1].strip()
+        except Exception:
+            pass
+    return default
+
+
 def probe_lan_host_identities(
-    neo4j_host: str = "192.168.178.41",
+    neo4j_host: Optional[str] = None,
     neo4j_http_port: int = 7474,
     neo4j_bolt_port: int = 7687,
-    jetson_host: str = "192.168.178.36",
+    jetson_host: Optional[str] = None,
     jetson_ssh_port: int = 22,
     timeout: float = 2.0,
 ) -> dict:
     """Read-only host identity verification for Ubuntu PC Neo4j and Jetson (no credentials)."""
+    neo4j_host = neo4j_host or _resolve_env_host("LAN_PC_NEO4J", "SHADOW_PC_HOST")
+    jetson_host = jetson_host or _resolve_env_host("EDGE_JETSON_GPU", "SHADOW_JETSON_HOST")
     hosts = {
         "neo4j_pc": {
             "host": neo4j_host,

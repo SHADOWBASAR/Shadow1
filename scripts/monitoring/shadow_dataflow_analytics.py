@@ -191,30 +191,69 @@ def _check_domain_pack_loaded(data_root: Path | None = None) -> bool:
     return False
 
 
+def _count_sqlite_pgq_tables(duck_path: Path) -> tuple[int, int]:
+    """Read pgq_nodes/pgq_edges counts from a SQLite CSR mirror strictly read-only."""
+    nodes = 0
+    edges = 0
+    conn = None
+    try:
+        conn = _open_sqlite_ro(duck_path)
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "pgq_nodes" in tables:
+            nodes = int(conn.execute("SELECT COUNT(*) FROM pgq_nodes").fetchone()[0] or 0)
+        if "pgq_edges" in tables:
+            edges = int(conn.execute("SELECT COUNT(*) FROM pgq_edges").fetchone()[0] or 0)
+    except Exception:
+        nodes = 0
+        edges = 0
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    return nodes, edges
+
+
+def _count_duckdb_pgq_tables(duck_path: Path) -> tuple[int, int]:
+    """Read pgq_nodes/pgq_edges counts from a DuckDB file strictly read-only when duckdb is available."""
+    nodes = 0
+    edges = 0
+    conn = None
+    try:
+        import duckdb  # type: ignore[import-not-found]
+
+        conn = duckdb.connect(str(duck_path), read_only=True)
+        tables = {str(r[0]) for r in conn.execute("SHOW TABLES").fetchall()}
+        if "pgq_nodes" in tables:
+            nodes = int(conn.execute("SELECT COUNT(*) FROM pgq_nodes").fetchone()[0] or 0)
+        if "pgq_edges" in tables:
+            edges = int(conn.execute("SELECT COUNT(*) FROM pgq_edges").fetchone()[0] or 0)
+    except Exception:
+        nodes = 0
+        edges = 0
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+    return nodes, edges
+
+
 def _read_duckpgq_counts(graph_engines: dict[str, Any]) -> tuple[int, int]:
-    """Fail-soft DuckPGQ node/edge count probe (returns (0, 0) when absent or unreadable)."""
+    """Fail-soft DuckPGQ node/edge count probe for SQLite CSR and DuckDB stores."""
     duck_meta = graph_engines.get("duckdb_pgq") or {}
     duck_path_str = duck_meta.get("path")
-    if not duck_meta.get("present") or not duck_path_str:
-        return 0, 0
-    duck_path = Path(str(duck_path_str))
-    if duck_path.suffix == ".sqlite3" and duck_path.is_file():
-        conn = None
-        try:
-            conn = _open_sqlite_ro(duck_path)
-            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
-            nodes = int(conn.execute("SELECT COUNT(*) FROM pgq_nodes").fetchone()[0] or 0) if "pgq_nodes" in tables else 0
-            edges = int(conn.execute("SELECT COUNT(*) FROM pgq_edges").fetchone()[0] or 0) if "pgq_edges" in tables else 0
-            return nodes, edges
-        except Exception:
-            return 0, 0
-        finally:
-            if conn is not None:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
-    return 0, 0
+    duck_path = Path(str(duck_path_str)) if (duck_meta.get("present") and duck_path_str) else None
+    nodes = 0
+    edges = 0
+    if duck_path is not None and duck_path.is_file():
+        if duck_path.suffix == ".sqlite3":
+            nodes, edges = _count_sqlite_pgq_tables(duck_path)
+        elif duck_path.suffix == ".duckdb":
+            nodes, edges = _count_duckdb_pgq_tables(duck_path)
+    return nodes, edges
 
 
 def _count_strategy_pivot_events(ipc_dir: Path, memory_dir: Path) -> int:

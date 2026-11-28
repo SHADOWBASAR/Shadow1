@@ -241,6 +241,63 @@ pub struct MovyJsonSeedEvaluation {
     pub rejected_reason: Option<String>,
 }
 
+/// Move function visibility parsed from `.move` sources (`PKG-61`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MoveFunctionVisibility {
+    Public,
+    PublicEntry,
+    Entry,
+    PublicPackage,
+    PublicFriend,
+    Private,
+}
+
+impl MoveFunctionVisibility {
+    pub fn is_callable_from_ptb(self) -> bool {
+        matches!(
+            self,
+            MoveFunctionVisibility::Public
+                | MoveFunctionVisibility::PublicEntry
+                | MoveFunctionVisibility::Entry
+        )
+    }
+}
+
+/// Parsed Move function parameter (`PKG-61`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MoveParamAbi {
+    pub name: String,
+    pub type_str: String,
+    pub is_mut_ref: bool,
+    pub is_tx_context: bool,
+}
+
+/// Parsed Move function ABI signature (`PKG-61`), separating all declared Move parameters
+/// from `explicit_ptb_params` (which always strips Move-VM-injected `&TxContext`/`&mut TxContext`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MoveFunctionAbi {
+    pub module_name: String,
+    pub function_name: String,
+    pub visibility: MoveFunctionVisibility,
+    pub type_params: Vec<String>,
+    pub params: Vec<MoveParamAbi>,
+    pub explicit_ptb_params: Vec<MoveParamAbi>,
+    pub return_types: Vec<String>,
+}
+
+/// Typed multi-step PTB MoveCall step for ABI-guided BCS construction (`PKG-61`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AbiPtbMoveCallStep {
+    pub package_id: String,
+    pub module: String,
+    pub function: String,
+    pub type_arguments: Vec<String>,
+    /// Declared Move parameter types; any `&TxContext` / `&mut TxContext` entry is automatically stripped.
+    pub param_types: Vec<String>,
+    /// JSON-style PTB argument descriptors (`{"Input": 0}`, `{"Result": 0}`, `{"NestedResult": [0, 2]}`, `"GasCoin"`).
+    pub arguments: Vec<serde_json::Value>,
+}
+
 impl CandidatePtbEncoding {
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -1669,6 +1726,406 @@ impl ParallaxForkRunner {
         kept
     }
 
+    /// Returns `true` if a Move parameter type denotes Sui's Move-VM-injected `TxContext`
+    /// (`&TxContext`, `&mut TxContext`, `tx_context::TxContext`, `sui::tx_context::TxContext`,
+    /// or `0x2::tx_context::TxContext`), which MUST NOT be passed as an explicit PTB `CallArg`.
+    pub fn is_tx_context_param_type(type_str: &str) -> bool {
+        let mut s = type_str.trim();
+        while let Some(rest) = s.strip_prefix('&') {
+            s = rest.trim_start();
+        }
+        if let Some(rest) = s.strip_prefix("mut") {
+            if rest.is_empty() || rest.starts_with(char::is_whitespace) {
+                s = rest.trim_start();
+            }
+        }
+        let base = s.split('<').next().unwrap_or(s).trim();
+        if base.is_empty() {
+            return false;
+        }
+        let segs: Vec<&str> = base.split("::").map(str::trim).filter(|p| !p.is_empty()).collect();
+        if segs.last().copied() != Some("TxContext") {
+            return false;
+        }
+        match segs.as_slice() {
+            ["TxContext"] => true,
+            ["tx_context", "TxContext"] => true,
+            [pkg, "tx_context", "TxContext"] => {
+                pkg.eq_ignore_ascii_case("sui")
+                    || pkg.eq_ignore_ascii_case("0x2")
+                    || Self::decode_sui_address_32(pkg) == Self::decode_sui_address_32("0x2")
+            }
+            _ => false,
+        }
+    }
+
+    /// Strips Move-VM-injected `&TxContext` / `&mut TxContext` entries from Move parameter types.
+    pub fn strip_tx_context_param_types<'a>(param_types: &'a [&'a str]) -> Vec<&'a str> {
+        param_types
+            .iter()
+            .copied()
+            .filter(|t| !Self::is_tx_context_param_type(t))
+            .collect()
+    }
+
+    /// Returns `true` if a JSON PTB argument explicitly represents an injected `TxContext`.
+    pub fn is_tx_context_json_arg(arg: &serde_json::Value) -> bool {
+        if let Some(s) = arg.as_str() {
+            return Self::is_tx_context_param_type(s);
+        }
+        if let Some(obj) = arg.as_object() {
+            if obj.contains_key("TxContext") || obj.contains_key("tx_context") {
+                return true;
+            }
+            for k in ["type", "param_type", "move_type"] {
+                if let Some(ts) = obj.get(k).and_then(|v| v.as_str()) {
+                    if Self::is_tx_context_param_type(ts) {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// Removes `&TxContext` / `&mut TxContext` arguments from a MoveCall's explicit PTB argument
+    /// list (both by explicit JSON marker and by aligned Move `param_types`), preventing
+    /// `ArityMismatch in command 0` on local PARALLAX `:9005`.
+    pub fn strip_tx_context_call_args(
+        args: &[serde_json::Value],
+        param_types: Option<&[String]>,
+    ) -> Vec<serde_json::Value> {
+        args.iter()
+            .enumerate()
+            .filter(|(idx, arg)| {
+                if Self::is_tx_context_json_arg(arg) {
+                    return false;
+                }
+                if let Some(ptypes) = param_types {
+                    if let Some(ts) = ptypes.get(*idx) {
+                        if Self::is_tx_context_param_type(ts) {
+                            return false;
+                        }
+                    }
+                }
+                true
+            })
+            .map(|(_, arg)| arg.clone())
+            .collect()
+    }
+
+    fn find_matching_delim_bytes(bytes: &[u8], open_idx: usize, open_b: u8, close_b: u8) -> Option<usize> {
+        let mut depth = 0usize;
+        for (idx, &b) in bytes.iter().enumerate().skip(open_idx) {
+            if b == open_b {
+                depth += 1;
+            } else if b == close_b {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(idx);
+                }
+            }
+        }
+        None
+    }
+
+    fn strip_move_comments_linear(src: &str) -> String {
+        let bytes = src.as_bytes();
+        let n = bytes.len();
+        let mut out = String::with_capacity(n);
+        let mut i = 0usize;
+        while i < n {
+            if bytes[i] == b'/' && i + 1 < n && bytes[i + 1] == b'/' {
+                i += 2;
+                while i < n && bytes[i] != b'\n' {
+                    i += 1;
+                }
+                out.push(' ');
+            } else if bytes[i] == b'/' && i + 1 < n && bytes[i + 1] == b'*' {
+                let mut depth = 1usize;
+                i += 2;
+                while i < n && depth > 0 {
+                    if bytes[i] == b'/' && i + 1 < n && bytes[i + 1] == b'*' {
+                        depth += 1;
+                        i += 2;
+                    } else if bytes[i] == b'*' && i + 1 < n && bytes[i + 1] == b'/' {
+                        depth -= 1;
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+                out.push(' ');
+            } else if bytes[i] == b'"' {
+                out.push(' ');
+                i += 1;
+                while i < n {
+                    if bytes[i] == b'\\' && i + 1 < n {
+                        i += 2;
+                    } else if bytes[i] == b'"' {
+                        i += 1;
+                        break;
+                    } else {
+                        i += 1;
+                    }
+                }
+            } else {
+                out.push(bytes[i] as char);
+                i += 1;
+            }
+        }
+        out
+    }
+
+    /// Linear O(n) Move source ABI parser extracting function visibility, parameter types,
+    /// TxContext-stripped PTB parameters, and return types (zero backtracking regexes).
+    pub fn parse_move_module_abi(source: &str) -> Vec<MoveFunctionAbi> {
+        let clean = Self::strip_move_comments_linear(source);
+        let bytes = clean.as_bytes();
+        let n = bytes.len();
+        let mut out = Vec::new();
+        let mut current_module = String::new();
+        let mut i = 0usize;
+        let mut pending_public = false;
+        let mut pending_entry = false;
+        let mut pending_pkg = false;
+        let mut pending_friend = false;
+
+        let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+
+        while i < n {
+            if bytes[i].is_ascii_whitespace() {
+                i += 1;
+                continue;
+            }
+            if is_ident(bytes[i]) {
+                let start = i;
+                while i < n && is_ident(bytes[i]) {
+                    i += 1;
+                }
+                let word = &clean[start..i];
+                match word {
+                    "module" => {
+                        while i < n && bytes[i].is_ascii_whitespace() {
+                            i += 1;
+                        }
+                        let mstart = i;
+                        while i < n && (is_ident(bytes[i]) || bytes[i] == b':') {
+                            i += 1;
+                        }
+                        let full = &clean[mstart..i];
+                        current_module = full
+                            .rsplit("::")
+                            .next()
+                            .unwrap_or(full)
+                            .trim()
+                            .to_string();
+                        pending_public = false;
+                        pending_entry = false;
+                        pending_pkg = false;
+                        pending_friend = false;
+                    }
+                    "public" => {
+                        let mut k = i;
+                        while k < n && bytes[k].is_ascii_whitespace() {
+                            k += 1;
+                        }
+                        if k < n && bytes[k] == b'(' {
+                            if let Some(end_p) = Self::find_matching_delim_bytes(bytes, k, b'(', b')') {
+                                let scope = clean[k + 1..end_p].trim();
+                                if scope == "package" {
+                                    pending_pkg = true;
+                                } else if scope == "friend" {
+                                    pending_friend = true;
+                                } else {
+                                    pending_public = true;
+                                }
+                                i = end_p + 1;
+                                continue;
+                            }
+                        }
+                        pending_public = true;
+                    }
+                    "entry" => {
+                        pending_entry = true;
+                    }
+                    "fun" => {
+                        while i < n && bytes[i].is_ascii_whitespace() {
+                            i += 1;
+                        }
+                        let fstart = i;
+                        while i < n && is_ident(bytes[i]) {
+                            i += 1;
+                        }
+                        let fn_name = clean[fstart..i].to_string();
+                        if fn_name.is_empty() {
+                            continue;
+                        }
+                        while i < n && bytes[i].is_ascii_whitespace() {
+                            i += 1;
+                        }
+                        let mut type_params = Vec::new();
+                        if i < n && bytes[i] == b'<' {
+                            if let Some(end_tp) = Self::find_matching_delim_bytes(bytes, i, b'<', b'>') {
+                                for tp in Self::split_top_level_type_args(&clean[i + 1..end_tp]) {
+                                    let name = tp.split(':').next().unwrap_or(tp).trim();
+                                    if !name.is_empty() {
+                                        type_params.push(name.to_string());
+                                    }
+                                }
+                                i = end_tp + 1;
+                                while i < n && bytes[i].is_ascii_whitespace() {
+                                    i += 1;
+                                }
+                            }
+                        }
+                        let mut params = Vec::new();
+                        if i < n && bytes[i] == b'(' {
+                            if let Some(end_p) = Self::find_matching_delim_bytes(bytes, i, b'(', b')') {
+                                for item in Self::split_top_level_type_args(&clean[i + 1..end_p]) {
+                                    if let Some((raw_n, raw_t)) = item.split_once(':') {
+                                        let pname = raw_n.trim().trim_start_matches("mut ").trim().to_string();
+                                        let ptype = raw_t.split_whitespace().collect::<Vec<_>>().join(" ");
+                                        let is_mut = ptype.starts_with("&mut") || ptype.starts_with("& mut");
+                                        let is_tx = Self::is_tx_context_param_type(&ptype);
+                                        if !pname.is_empty() && !ptype.is_empty() {
+                                            params.push(MoveParamAbi {
+                                                name: pname,
+                                                type_str: ptype,
+                                                is_mut_ref: is_mut,
+                                                is_tx_context: is_tx,
+                                            });
+                                        }
+                                    }
+                                }
+                                i = end_p + 1;
+                                while i < n && bytes[i].is_ascii_whitespace() {
+                                    i += 1;
+                                }
+                            }
+                        }
+                        let mut return_types = Vec::new();
+                        if i < n && bytes[i] == b':' {
+                            let rstart = i + 1;
+                            let mut depth_p = 0usize;
+                            let mut depth_a = 0usize;
+                            let mut scan = rstart;
+                            while scan < n {
+                                match bytes[scan] {
+                                    b'(' => depth_p += 1,
+                                    b')' => depth_p = depth_p.saturating_sub(1),
+                                    b'<' => depth_a += 1,
+                                    b'>' => depth_a = depth_a.saturating_sub(1),
+                                    b'{' | b';' if depth_p == 0 && depth_a == 0 => break,
+                                    _ => {}
+                                }
+                                scan += 1;
+                            }
+                            let raw_ret = clean[rstart..scan].split_whitespace().collect::<Vec<_>>().join(" ");
+                            if raw_ret.starts_with('(') && raw_ret.ends_with(')') {
+                                for r in Self::split_top_level_type_args(&raw_ret[1..raw_ret.len() - 1]) {
+                                    if !r.is_empty() {
+                                        return_types.push(r.to_string());
+                                    }
+                                }
+                            } else if !raw_ret.is_empty() {
+                                return_types.push(raw_ret);
+                            }
+                            i = scan;
+                        }
+                        if i < n && bytes[i] == b'{' {
+                            if let Some(end_b) = Self::find_matching_delim_bytes(bytes, i, b'{', b'}') {
+                                i = end_b + 1;
+                            }
+                        }
+
+                        let visibility = if pending_pkg {
+                            MoveFunctionVisibility::PublicPackage
+                        } else if pending_friend {
+                            MoveFunctionVisibility::PublicFriend
+                        } else if pending_public && pending_entry {
+                            MoveFunctionVisibility::PublicEntry
+                        } else if pending_public {
+                            MoveFunctionVisibility::Public
+                        } else if pending_entry {
+                            MoveFunctionVisibility::Entry
+                        } else {
+                            MoveFunctionVisibility::Private
+                        };
+                        let explicit_ptb_params: Vec<MoveParamAbi> =
+                            params.iter().filter(|p| !p.is_tx_context).cloned().collect();
+                        out.push(MoveFunctionAbi {
+                            module_name: current_module.clone(),
+                            function_name: fn_name,
+                            visibility,
+                            type_params,
+                            params,
+                            explicit_ptb_params,
+                            return_types,
+                        });
+                        pending_public = false;
+                        pending_entry = false;
+                        pending_pkg = false;
+                        pending_friend = false;
+                    }
+                    "native" | "macro" => {}
+                    _ => {
+                        pending_public = false;
+                        pending_entry = false;
+                        pending_pkg = false;
+                        pending_friend = false;
+                    }
+                }
+            } else {
+                if matches!(bytes[i], b';' | b'{' | b'}') {
+                    pending_public = false;
+                    pending_entry = false;
+                    pending_pkg = false;
+                    pending_friend = false;
+                }
+                i += 1;
+            }
+        }
+        out
+    }
+
+    /// Builds unsigned BCS `TransactionData::V1` for a typed 1- or multi-step ABI-guided PTB
+    /// (e.g., `cmd[0]` Producer -> `Result(0)` / `NestedResult(0, k)` -> `cmd[1]` Consumer),
+    /// automatically stripping any `&TxContext` / `&mut TxContext` arguments.
+    pub fn build_abi_multistep_ptb_bcs(
+        inputs: &[serde_json::Value],
+        steps: &[AbiPtbMoveCallStep],
+        sender: Option<&str>,
+    ) -> Option<Vec<u8>> {
+        if steps.is_empty() {
+            return None;
+        }
+        let commands: Vec<serde_json::Value> = steps
+            .iter()
+            .map(|step| {
+                serde_json::json!({
+                    "MoveCall": {
+                        "package": step.package_id,
+                        "module": step.module,
+                        "function": step.function,
+                        "type_arguments": step.type_arguments,
+                        "param_types": step.param_types,
+                        "arguments": step.arguments,
+                    }
+                })
+            })
+            .collect();
+        let doc = serde_json::json!({
+            "sender": Self::resolve_funded_fork_sender(sender),
+            "sequence": {
+                "inputs": inputs,
+                "commands": commands,
+            }
+        });
+        let raw = serde_json::to_vec(&doc).ok()?;
+        Self::build_unsigned_bcs_transaction_data_v1_from_seed_json(&raw)
+    }
+
     /// Builds genuine unsigned Sui BCS `TransactionData::V1` (`ProgrammableTransaction`) bytes
     /// from a valid Movy/AutoCombo JSON seed (preferring explicit embedded `tx_bcs_base64` /
     /// `tx_bcs_hex` / `bcs_tx_bytes` when present) (`F-42`, `PKG-33`).
@@ -1770,9 +2227,21 @@ impl ParallaxForkRunner {
                 Vec::new()
             };
 
+            let param_types: Option<Vec<String>> = mc
+                .get("param_types")
+                .or_else(|| mc.get("parameter_types"))
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|v| v.as_str().map(str::to_string))
+                        .collect()
+                });
+
             let mut call_args: Vec<PtbArg> = Vec::new();
-            if let Some(args) = mc.get("arguments").and_then(|v| v.as_array()) {
-                for a in args {
+            if let Some(raw_args) = mc.get("arguments").and_then(|v| v.as_array()) {
+                let sanitized_args =
+                    Self::strip_tx_context_call_args(raw_args, param_types.as_deref());
+                for a in &sanitized_args {
                     if a.as_str().is_some_and(|s| s.eq_ignore_ascii_case("GasCoin"))
                         || a.get("GasCoin").is_some()
                     {

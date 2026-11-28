@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync updated Python, Math, Multi-Graph, and Rust modules to Jetson Orin (192.168.178.36).
+"""Sync updated Python, Math, Multi-Graph, and Rust modules to Jetson Orin.
 
 Strictly lossless (F-28): NEVER overwrites or mutates existing /home/or/shadow1/data
 (Sophia III, Kùzu, Graphnosis, historical bounty datasets remain untouched).
@@ -21,7 +21,24 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-JETSON_IP = os.getenv("SHADOW_JETSON_HOST", "192.168.178.36")
+def _resolve_jetson_host() -> str:
+    """Resolve Jetson host from SHADOW_JETSON_HOST or config/environments.json."""
+    env_val = os.getenv("SHADOW_JETSON_HOST", "").strip()
+    if env_val:
+        return env_val
+    env_file = REPO_ROOT / "config" / "environments.json"
+    if env_file.is_file():
+        try:
+            data = json.loads(env_file.read_text(encoding="utf-8"))
+            raw_host = str((data.get("planes") or {}).get("EDGE_JETSON_GPU", {}).get("host") or "").strip()
+            if raw_host:
+                return raw_host.split()[0].split("@")[-1].strip()
+        except Exception:
+            pass
+    return "localhost"
+
+
+JETSON_IP = _resolve_jetson_host()
 JETSON_USER = os.getenv("SHADOW_JETSON_USER", "or")
 REMOTE_BASE = os.getenv("SHADOW_JETSON_BASE", "/home/or/shadow1")
 

@@ -5213,17 +5213,57 @@ def _load_movy_analysis_items(movy_analysis_json: Any) -> List[Dict[str, Any]]:
                     if lm and lm.group(1):
                         node_labels[nid] = lm.group(1)
                 dot_edges = []
-                for src, dst, attrs in re.findall(
-                    r'"?([A-Za-z0-9_.:-]+)"?[ \t]*->[ \t]*"?([A-Za-z0-9_.:-]+)"?(?:[ \t]*\[([^\]\r\n]*)\])?',
-                    dot_txt,
-                ):
-                    lm = dot_label_re.search(attrs) if attrs else None
-                    lbl = lm.group(1) if lm else ""
-                    dot_edges.append({
-                        "caller": node_labels.get(src, src),
-                        "callee": node_labels.get(dst, dst),
-                        "call_site": lbl or p.stem,
-                    })
+                dot_id_chars = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.:-")
+                for raw_line in dot_txt.splitlines():
+                    if "->" not in raw_line:
+                        continue
+                    line_len = len(raw_line)
+                    search_pos = 0
+                    while True:
+                        arrow_idx = raw_line.find("->", search_pos)
+                        if arrow_idx == -1:
+                            break
+                        search_pos = arrow_idx + 2
+                        # Parse source token left of '->' in O(k) without regex backtracking
+                        left = arrow_idx - 1
+                        while left >= 0 and raw_line[left] in (" ", "\t"):
+                            left -= 1
+                        if left >= 0 and raw_line[left] == '"':
+                            left -= 1
+                        src_end = left + 1
+                        while left >= 0 and raw_line[left] in dot_id_chars:
+                            left -= 1
+                        src = raw_line[left + 1 : src_end]
+                        if not src:
+                            continue
+                        # Parse destination token right of '->'
+                        right = arrow_idx + 2
+                        while right < line_len and raw_line[right] in (" ", "\t"):
+                            right += 1
+                        if right < line_len and raw_line[right] == '"':
+                            right += 1
+                        dst_start = right
+                        while right < line_len and raw_line[right] in dot_id_chars:
+                            right += 1
+                        dst = raw_line[dst_start:right]
+                        if not dst:
+                            continue
+                        if right < line_len and raw_line[right] == '"':
+                            right += 1
+                        while right < line_len and raw_line[right] in (" ", "\t"):
+                            right += 1
+                        attrs = ""
+                        if right < line_len and raw_line[right] == "[":
+                            close_b = raw_line.find("]", right + 1)
+                            if close_b != -1:
+                                attrs = raw_line[right + 1 : close_b]
+                        lm = dot_label_re.search(attrs) if attrs else None
+                        lbl = lm.group(1) if lm else ""
+                        dot_edges.append({
+                            "caller": node_labels.get(src, src),
+                            "callee": node_labels.get(dst, dst),
+                            "call_site": lbl or p.stem,
+                        })
                 if dot_edges:
                     loaded.append({"calls": dot_edges, "dot_source": str(p)})
             except Exception:
@@ -5699,12 +5739,10 @@ def _extract_ast_cfg_cpg_bundle(
                 elif any(mp in stmt_txt for mp in mut_params) and (
                     re.search(r"[.*]\s*[A-Za-z0-9_]+\s*=", stmt_txt)
                     or "borrow_mut" in stmt_low
-                    or "::add" in stmt_low
-                    or "::deposit" in stmt_low
-                    or "::withdraw" in stmt_low
-                    or "::swap" in stmt_low
-                    or "::update" in stmt_low
-                    or "::set_" in stmt_low
+                    or any(
+                        f"::{mut_method}" in stmt_low
+                        for mut_method in ("add", "deposit", "withdraw", "swap", "update", "set_")
+                    )
                 ):
                     sink_kind = "SharedObjectWrite"
                     defect_cls = "B1"

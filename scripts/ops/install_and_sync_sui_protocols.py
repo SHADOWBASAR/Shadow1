@@ -269,21 +269,106 @@ def compute_revela_v1_v2_skew_diff(v1_move_source: str, v2_move_source: str) -> 
     """Compute structural V1 -> V2 Move upgrade version-skew candidates (D2/D5/C6, §27.1-27.2 #2)."""
     import re
 
-    fn_re = re.compile(r"\b(public(?:\s*\(\s*package\s*\))?(?:\s+entry)?|entry)\s+fun\s+([A-Za-z0-9_]+)\s*(?:<[^>]*>)?\s*\(([^)]*)\)")
-    struct_re = re.compile(r"\bstruct\s+([A-Za-z0-9_]+)[^{]*\{([^}]*)\}", re.DOTALL)
+    fn_kw_re = re.compile(r"\b(?:public|entry)\b")
+    struct_kw_re = re.compile(r"\bstruct\b")
+
+    def _is_ident_char(ch: str) -> bool:
+        return ch.isascii() and (ch.isalnum() or ch == "_")
+
+    def _skip_ws(src: str, pos: int) -> int:
+        n = len(src)
+        while pos < n and src[pos].isspace():
+            pos += 1
+        return pos
+
+    def _read_ident(src: str, pos: int) -> tuple[str, int]:
+        n = len(src)
+        start = pos
+        while pos < n and _is_ident_char(src[pos]):
+            pos += 1
+        return src[start:pos], pos
 
     def _parse_fns(src: str) -> dict[str, str]:
-        return {m.group(2): f"{m.group(1)}({re.sub(r'\\s+', ' ', m.group(3).strip())})" for m in fn_re.finditer(src)}
+        out: dict[str, str] = {}
+        n = len(src)
+        consumed_until = 0
+        for m in fn_kw_re.finditer(src):
+            kw_start = m.start()
+            if kw_start < consumed_until:
+                continue
+            kw = m.group(0)
+            pos = m.end()
+            vis_end = pos
+            if kw == "public":
+                ws_pos = _skip_ws(src, pos)
+                if ws_pos < n and src[ws_pos] == "(":
+                    inner = _skip_ws(src, ws_pos + 1)
+                    if src.startswith("package", inner) and (
+                        inner + 7 >= n or not _is_ident_char(src[inner + 7])
+                    ):
+                        close_pkg = _skip_ws(src, inner + 7)
+                        if close_pkg < n and src[close_pkg] == ")":
+                            pos = close_pkg + 1
+                            vis_end = pos
+                ws_after = _skip_ws(src, pos)
+                if ws_after > pos and src.startswith("entry", ws_after) and (
+                    ws_after + 5 >= n or not _is_ident_char(src[ws_after + 5])
+                ):
+                    pos = ws_after + 5
+                    vis_end = pos
+            vis_text = src[kw_start:vis_end]
+            fun_pos = _skip_ws(src, pos)
+            if fun_pos == pos or not src.startswith("fun", fun_pos):
+                continue
+            after_fun = fun_pos + 3
+            if after_fun >= n or not src[after_fun].isspace():
+                continue
+            name_pos = _skip_ws(src, after_fun)
+            fn_name, pos = _read_ident(src, name_pos)
+            if not fn_name:
+                continue
+            pos = _skip_ws(src, pos)
+            if pos < n and src[pos] == "<":
+                gt = src.find(">", pos + 1)
+                if gt == -1:
+                    continue
+                pos = _skip_ws(src, gt + 1)
+            if pos >= n or src[pos] != "(":
+                continue
+            close_p = src.find(")", pos + 1)
+            if close_p == -1:
+                continue
+            params_norm = " ".join(src[pos + 1 : close_p].split())
+            out[fn_name] = f"{vis_text}({params_norm})"
+            consumed_until = close_p + 1
+        return out
 
     def _parse_structs(src: str) -> dict[str, list[str]]:
         out: dict[str, list[str]] = {}
-        for m in struct_re.finditer(src):
+        n = len(src)
+        for m in struct_kw_re.finditer(src):
+            pos = m.end()
+            if pos >= n or not src[pos].isspace():
+                continue
+            name_pos = _skip_ws(src, pos)
+            struct_name, pos = _read_ident(src, name_pos)
+            if not struct_name:
+                continue
+            open_b = src.find("{", pos)
+            if open_b == -1:
+                continue
+            semi = src.find(";", pos)
+            if semi != -1 and semi < open_b:
+                continue
+            close_b = src.find("}", open_b + 1)
+            if close_b == -1:
+                continue
             fields = [
-                re.sub(r"\s+", " ", ln.strip().rstrip(","))
-                for ln in m.group(2).splitlines()
+                " ".join(ln.strip().rstrip(",").split())
+                for ln in src[open_b + 1 : close_b].splitlines()
                 if ":" in ln and not ln.strip().startswith("//")
             ]
-            out[m.group(1)] = fields
+            out[struct_name] = fields
         return out
 
     f1, f2 = _parse_fns(v1_move_source), _parse_fns(v2_move_source)

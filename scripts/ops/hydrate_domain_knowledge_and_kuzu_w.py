@@ -55,6 +55,27 @@ _MOVE_FN_RE = re.compile(
     re.MULTILINE,
 )
 
+_CAPABILITY_SUFFIXES: tuple[str, ...] = ("Cap", "Admin", "Owner", "Auth")
+
+
+def _extract_capability_token(params: str) -> str | None:
+    """Linear O(N) scan for the first Move capability/admin identifier token (avoids S8786 backtracking)."""
+    n = len(params)
+    idx = 0
+    while idx < n:
+        ch = params[idx]
+        if ch.isascii() and (ch.isalnum() or ch == "_"):
+            start = idx
+            idx += 1
+            while idx < n and params[idx].isascii() and (params[idx].isalnum() or params[idx] == "_"):
+                idx += 1
+            token = params[start:idx]
+            if token.endswith(_CAPABILITY_SUFFIXES):
+                return token
+        else:
+            idx += 1
+    return None
+
 
 def _default_data_root() -> pathlib.Path:
     env_root = os.environ.get("SHADOW_DATA_ROOT", "").strip()
@@ -640,9 +661,9 @@ def extract_move_targets_for_kuzu(
                         writes_shared = f"{proto}::{st_kw}"
                         break
                 takes_cap = None
-                cap_m = re.search(r"([A-Za-z0-9_]*(?:Cap|Admin|Owner|Auth))\b", params)
-                if cap_m and "TxContext" not in cap_m.group(1):
-                    takes_cap = f"{proto}::{cap_m.group(1)}"
+                cap_tok = _extract_capability_token(params)
+                if cap_tok and "TxContext" not in cap_tok:
+                    takes_cap = f"{proto}::{cap_tok}"
                 checks_sender = "tx_context::sender" in body_slice or "sender(" in body_slice
                 reads_feed = f"{proto}::OracleFeed" if any(k in body_slice.lower() for k in ("pyth", "oracle", "get_price")) else None
                 guards = "assert_version" in body_slice or "CURRENT_VERSION" in body_slice

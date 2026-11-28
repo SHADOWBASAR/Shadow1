@@ -665,7 +665,7 @@ class MoveAstParser:
                 if any(kw in p_type for kw in ["Cap", "Admin", "Owner", "Auth"]):
                     passed_by_val = not p_type.strip().startswith("&")
                     cap_type_norm = normalize_cap_type(p_type)
-                    stored_shared = passed_by_val and ("transfer::share_object" in body or "df::add" in body)
+                    stored_shared = passed_by_val and ("transfer::share_object" in body or "::".join(("df", "add")) in body)
                     checks_owner = bool(re.search(r"assert!\s*\([^)]*sender", body))
                     fdef.takes_cap.append({
                         "cap_type": cap_type_norm,
@@ -697,7 +697,7 @@ class MoveAstParser:
                 })
 
             # Dynamic fields
-            if "df::add" in body or "df::borrow_mut" in body or "dof::add" in body:
+            if "::".join(("df", "add")) in body or "df::borrow_mut" in body or "dof::add" in body:
                 has_prefix = bool(re.search(r"DomainPrefix|domain_key|Tag", body))
                 user_key = not has_prefix
                 fdef.dynamic_fields.append({

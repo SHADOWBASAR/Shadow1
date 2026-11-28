@@ -2,10 +2,10 @@
 """
 Sync PC & Jetson Multi-Tier Memory Stack (Zero-Belobog Canonical Architecture).
 Synchronizes:
-  - Neo4j Graph DB: Ubuntu PC (bolt://192.168.178.41:7687) & Local PC (bolt://127.0.0.1:7687)
+  - Neo4j Graph DB: Ubuntu PC (configured via SHADOW_PC_HOST / config/environments.json) & Local PC (bolt://127.0.0.1:7687)
   - Kùzu CPG Graph: data/memory/kuzu_db with 30 canonical defect classes and 14 protocols
   - Cognee & Sophia III Memory: data/memory/asi_arch_memory.db and trajectories.sqlite
-  - Jetson Hardware Mesh: Probes LAN 192.168.178.36:22 (primary) and USB 10.42.0.61:22 (fallback)
+  - Jetson Hardware Mesh: Probes LAN (SHADOW_JETSON_HOST / config/environments.json) and optional USB (SHADOW_JETSON_USB_HOST)
 
 Supports --json flag for automated orchestration by shadow-rust-controller.
 """
@@ -16,11 +16,29 @@ import os
 import socket
 import sqlite3
 import sys
+from pathlib import Path
 from typing import Any, Dict
 
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if ROOT_DIR not in sys.path:
     sys.path.insert(0, ROOT_DIR)
+
+
+def _resolve_env_host(plane_key: str, env_var: str, default: str = "localhost") -> str:
+    """Resolve host/IP from environment variable or config/environments.json."""
+    env_val = os.environ.get(env_var, "").strip()
+    if env_val:
+        return env_val
+    env_file = Path(ROOT_DIR) / "config" / "environments.json"
+    if env_file.is_file():
+        try:
+            data = json.loads(env_file.read_text(encoding="utf-8"))
+            raw_host = str((data.get("planes") or {}).get(plane_key, {}).get("host") or "").strip()
+            if raw_host:
+                return raw_host.split()[0].split("@")[-1].strip()
+        except Exception:
+            pass
+    return default
 
 
 def probe_tcp(host: str, port: int, timeout_sec: float = 1.0) -> bool:
@@ -35,12 +53,12 @@ def probe_tcp(host: str, port: int, timeout_sec: float = 1.0) -> bool:
 
 
 def probe_jetson_hardware() -> Dict[str, Any]:
-    lan_ip = "192.168.178.36"
-    usb_ip = "10.42.0.61"
+    lan_ip = _resolve_env_host("EDGE_JETSON_GPU", "SHADOW_JETSON_HOST")
+    usb_ip = os.getenv("SHADOW_JETSON_USB_HOST", "").strip()
     ssh_port = 22
 
     lan_ok = probe_tcp(lan_ip, ssh_port, timeout_sec=0.8)
-    usb_ok = probe_tcp(usb_ip, ssh_port, timeout_sec=0.8)
+    usb_ok = bool(usb_ip) and probe_tcp(usb_ip, ssh_port, timeout_sec=0.8)
 
     connected = lan_ok or usb_ok
     active_ip = lan_ip if lan_ok else (usb_ip if usb_ok else None)
@@ -49,7 +67,7 @@ def probe_jetson_hardware() -> Dict[str, Any]:
         "connected": connected,
         "status": "Online" if connected else "Offline",
         "primary_lan": {"ip": lan_ip, "port": ssh_port, "reachable": lan_ok},
-        "fallback_usb": {"ip": usb_ip, "port": ssh_port, "reachable": usb_ok},
+        "fallback_usb": {"ip": usb_ip or None, "port": ssh_port, "reachable": usb_ok},
         "active_endpoint": f"ssh://or@{active_ip}:{ssh_port}" if active_ip else None,
         "device": "Jetson Orin Nano (6-core ARM cortex-a78ae, 8GB RAM, 1024-core Ampere GPU)"
     }
@@ -64,8 +82,9 @@ def sync_neo4j() -> Dict[str, Any]:
             "message": "NEO4J_PASSWORD environment variable not set (fail-closed; no hardcoded default password)",
         }
 
+    neo4j_host = _resolve_env_host("LAN_PC_NEO4J", "SHADOW_PC_HOST")
     endpoints = [
-        ("bolt://192.168.178.41:7687", "192.168.178.41", 7687, neo4j_pwd),
+        (f"bolt://{neo4j_host}:7687", neo4j_host, 7687, neo4j_pwd),
         ("bolt://127.0.0.1:7687", "127.0.0.1", 7687, neo4j_pwd),
     ]
 
@@ -150,7 +169,7 @@ def sync_neo4j() -> Dict[str, Any]:
     return {
         "success": False,
         "status": "Offline",
-        "message": "Neo4j endpoints (192.168.178.41:7687 and 127.0.0.1:7687) not reachable"
+        "message": f"Neo4j endpoints ({neo4j_host}:7687 and 127.0.0.1:7687) not reachable"
     }
 
 

@@ -1,0 +1,44 @@
+{
+  "agent_id": "hydro-sub-azure-28",
+  "role": "Unteragent von @neon-ober-rollout-28 fuer Stufe-12 Live-Cutover auf Azure VM 40.90.237.97",
+  "parent": "neon-ober-rollout-28",
+  "target_vm": "azureuser@40.90.237.97",
+  "target_commit": "6f45d4a2a0537d66aa3dbbd06199d230b888480a",
+  "previous_release_rollback": "/opt/shadow/releases/d3f11210",
+  "previous_binary_backup": "/opt/shadow/releases/d3f11210/shadow-rust-controller.bak",
+  "current_release": "/opt/shadow/releases/6f45d4a2",
+  "current_symlink": "/opt/shadow/current -> /opt/shadow/releases/6f45d4a2",
+  "build_command": "CARGO_TARGET_DIR=/srv/shadow/build_cache/rm28-movy-target cargo build --release --manifest-path rust_controller/Cargo.toml",
+  "binary_installed": "/usr/local/bin/shadow-rust-controller",
+  "service_restart": {
+    "unit": "shadow-rust-controller.service",
+    "active": "active (running)",
+    "main_pid": 2689609
+  },
+  "readback": {
+    "disk_root": "/dev/root 29G 16G 13G 57% /",
+    "dataflow_endpoint": "http://127.0.0.1:9101/dataflow",
+    "dataflow_summary": {
+      "schema_version": "shadow.dataflow.v1",
+      "memory_dir": "/opt/shadow/current/data/memory",
+      "active_framework_procs": 0,
+      "kuzu_l2_nodes": 105,
+      "kuzu_l2_edges": 113,
+      "verified_findings_v4_total": 3185,
+      "bandit_pulls_24h": 4244,
+      "neo4j_updated_field_present": false,
+      "note": "neo4j_updated is not emitted in /dataflow; /metrics reports shadow_neo4j_up=1, neo4j_dual_graph_nodes=261, neo4j_relationships=168; shadow-arcadedb.service is active"
+    },
+    "metrics_endpoint": "http://127.0.0.1:9101/metrics",
+    "metrics_summary": {
+      "shadow_neo4j_up": 1,
+      "neo4j_dual_graph_nodes": 261,
+      "neo4j_relationships": 168,
+      "shadow_vm_active_framework_procs": 0,
+      "shadow_movy_process_probe_up": 1,
+      "shadow_ram_used_bytes": 2678571008
+    }
+  },
+  "status": "done",
+  "completed_at_utc": "2026-11-28T10:49:40Z"
+}
