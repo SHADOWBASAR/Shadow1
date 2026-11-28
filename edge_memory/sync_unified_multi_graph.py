@@ -3916,11 +3916,14 @@ def recompute_leontief_priors_from_graph(
         SparseCsrMatrix,
         _estimate_spectral_radius,
         apply_red_herring_sink_distance_barrier,
+        compute_cellular_sheaf_inconsistency,
         compute_max_plus_h_hop_closure,
+        detect_sparse_gpu_graphblas_backend,
         sherman_morrison_woodbury_update,
         solve_eisenberg_noe_clearing,
         solve_sparse_leontief_and_adjoint,
         solve_three_layer_supra_diim,
+        three_factor_hebbian_edge_update,
     )
     from research.quality_atlas.release_learning import (
         FixedShareDiscountedHedgeCalibrator,
@@ -4038,6 +4041,25 @@ def recompute_leontief_priors_from_graph(
     max_plus_mat = compute_max_plus_h_hop_closure(a_csr, max_hops=4)
     finite_mp = np.where(np.isfinite(max_plus_mat), max_plus_mat, 0.0)
     max_plus_gains = np.max(finite_mp, axis=1)
+
+    # Solver 6: Three-Factor Reward-Modulated Hebbian Plasticity (LTP on verified E2/E3, LTD on FALSIFIED, 0 on UNPROVEN)
+    hebb_g = 0.25 if persisted_findings_count > 0 else 0.0
+    hebb_res = three_factor_hebbian_edge_update(
+        mat,
+        leontief_effort,
+        adjoint_y,
+        hebb_g,
+        alpha=alpha,
+        evidence_status="VERIFIED_E2" if persisted_findings_count > 0 else "UNPROVEN",
+    )
+
+    # Solver 7: Cellular Sheaf Laplacian Inconsistency over 3D protocol fibers [effort, adjoint, supra_inop]
+    sheaf_fibers = np.column_stack([leontief_effort, adjoint_y, supra_inop])
+    sheaf_edges = [(int(c), int(r)) for r, c in zip(nz_r.tolist(), nz_c.tolist()) if int(r) != int(c)]
+    sheaf_res = compute_cellular_sheaf_inconsistency(sheaf_fibers, sheaf_edges, prior_cap=0.20)
+    sheaf_priors = np.asarray(sheaf_res["bounded_e1_sheaf_priors"], dtype=np.float64)
+    total_impact = total_impact + 0.10 * sheaf_priors + 0.05 * float(hebb_res["delta_a_frobenius"])
+    _sparse_backend_info = detect_sparse_gpu_graphblas_backend()
 
     # Hypergraph THF Projector (matrix-free 2-pass hypergraph SpMV over 17 protocols)
     h_rows: List[int] = []
