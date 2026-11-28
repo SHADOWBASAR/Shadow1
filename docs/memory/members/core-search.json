@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-neon-high",
   "killed": false,
-  "transcript_kb": 534.8,
+  "transcript_kb": 560.6,
   "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
   "post_compact_reload_order": [
     "docs/memory/members/core-search.json",

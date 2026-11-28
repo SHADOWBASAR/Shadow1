@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-neon-high",
   "killed": false,
-  "transcript_kb": 210.2,
+  "transcript_kb": 215.1,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/openclaw-v2.json",

@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-neon-high",
   "killed": false,
-  "transcript_kb": 232.9,
+  "transcript_kb": 234.8,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/stage4-graph.json",

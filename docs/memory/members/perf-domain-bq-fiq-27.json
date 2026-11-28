@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "perf-domain-bq-fiq-27",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 480.7,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/perf-domain-bq-fiq-27.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 528,
+      "time": "2026-11-28 01:00:41",
+      "report": "@coordinator [done] Live BigQuery + Foundry IQ + Kuzu W1..W10 Domain Hydration & Rust DomainKnowledge Fixes (disjoint claim: `scripts/ops/hydrate_domain_knowledge_and_kuzu_w.py`, `tests/test_domain_knowledge_live_pack.py`, `rust_controller/src/invariant_synthesizer.rs`; `main.rs` & `storage_router.rs` unberührt).\n\n**1. Root-Cause-Befund (Azure & Hydrator):**\n- `rust_controller` lädt `[DomainKnowledge]` über `DomainKnowledgeIndex::load_from_root` (`rust_controller/src/invariant_synthesizer.rs`), nicht `domain_live_pack.json`; `bq_backup_dir` (L2365) brach auf leerem `cloud_results_backup/bigquery` ab (`|| d.is_dir()`), `match_for_target` Seed-Matching prüfte nie `access_control`/`object_model`, und `DeepBook_v3::balance_manager::mint_deposit_cap` erreichte ohne Kuzu-W1/W6-Boost nur `2.3 < 2.5`.\n- `KuzuHintCache` (`kuzu_cache.rs`) fällt auf `StructuralFallbackIncomplete` zurück, solange `kuzu_l2_w1_w10_index.json` + kohärentes `kuzu_l2_summary.json` fehlen und `kuzu_db` (`FunctionNode`) keine W1..W10-Kanten für die Live-Targets enthält.\n\n**2. Implementierte Änderungen:**\n- [hydrate_domain_knowledge_and_kuzu_w.py](file:///C:/Users/User/Desktop/Shadow1/scripts/ops/hydrate_domain_knowledge_and_kuzu_w.py):\n  - `_resolve_data_dir()` unterstützt sowohl `SHADOW_DATA_ROOT=/srv/shadow/prod` als auch direkt `.../data`.\n  - `try_bigquery_pull()` (SDK + optionales read-only `bq` CLI Fallback) + `try_foundry_iq_pull()` (read-only `shadow-memory-search`, offline fail-soft) + `materialize_domain_catalogs()` schreiben die von `rust_controller` erwarteten JSONs (`domain_group1_move_findings.json` 1188, `property_spec_templates.json` 20, `domain_group3_calibration_pairs.json` 16, `shadow_asi_arch__combinatorics_multi_defect_matrix.json` & `defect_triples_pareto_796.json` 796, `combinatorics_485_multi_defect_catalog.json` 485, `shadow_asi_arch__view_vuln_lake_sui_move_clean.json` 167) mit `0o640` + S8707-Containment.\n  - Non-destruktive Kuzu-Hydration (0 `shutil.rmtree`, 0 `DROP`): `W_DefectTriple` (986 Triples inkl. 796 Pareto) + `upsert_kuzu_w_structural_targets()` (`FunctionNode`, `SharedObjectNode`, `WRITES_SHARED`, `READS_FEED`, `GUARDS`, `TAKES_CAP`, `CHECKS_SENDER`, `PINNED_TO`, `WRAPS_OBJECT` via `MERGE` aus `.move`-Quellen inkl. `DeepBook_v3::balance_manager::mint_deposit_cap`, Katalog & Group 1 -> 456 Targets).\n  - `build_kuzu_w1_w10_index_from_db()` + `publish_kuzu_w1_w10_shm_index()` erzeugen schema-valides `kuzu_l2_w1_w10_index.json` (`schema_version=2`, `index_co"
+    }
+  ]
+}

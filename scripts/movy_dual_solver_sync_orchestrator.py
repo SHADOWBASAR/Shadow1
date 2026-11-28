@@ -6254,6 +6254,7 @@ def export_full_status(
     graph_analytics_status=None,
     knowdit_skry_ipc_status=None,
     gcp_dynamic_movy17_status=None,
+    leontief_shm_refresh_status=None,
 ):
     """Write comprehensive status to JSON for Coordinator and Lead Architect."""
     hydration_status = collect_grpc_hydration_receipts_status()
@@ -6280,6 +6281,7 @@ def export_full_status(
         },
         "sheaf_373k_bridge": sheaf_373k_status or {},
         "live_graph_analytics": graph_analytics_status or {},
+        "leontief_shm_refresh": leontief_shm_refresh_status or {},
         "gcp_dynamic_movy17": gcp_dynamic_movy17_status or {},
         "consolidated_pocs": poc_status,
     }
@@ -7380,6 +7382,41 @@ def select_gcp_dynamic_knn_movy_targets(
     )
 
 
+def refresh_live_leontief_sbf_and_arrow_to_ipc(
+    ipc_dir: str | Path | None = None,
+    memory_dir: str | Path | None = None,
+) -> dict[str, Any]:
+    """Refresh function-granular 7-solver Leontief priors (`leontief_atlas_priors.{sbf,arrow,json}`)
+    into both `memory_dir` and `ipc_dir` for immediate consumption by the Rust controller (PKG-68)."""
+    from edge_memory.sync_unified_multi_graph import (
+        build_174_dual_graph_nodes_and_99_edges,
+        recompute_leontief_priors_from_graph,
+    )
+
+    ipc_root = _validate_ipc_dir(ipc_dir)
+    if memory_dir is not None:
+        raw_mem = str(memory_dir).strip()
+        if not raw_mem or "\x00" in raw_mem or ".." in Path(raw_mem).parts:
+            raise ValueError(f"Invalid memory_dir: {memory_dir!r}")
+        mem_root = Path(raw_mem).resolve()
+    else:
+        cand_shadow = Path(BASE_DIR) / "Shadow1" / "data" / "memory"
+        mem_root = cand_shadow.resolve() if cand_shadow.is_dir() else (Path(BASE_DIR) / "data" / "memory").resolve()
+    mem_root.mkdir(parents=True, exist_ok=True)
+
+    dg_nodes, dg_edges = build_174_dual_graph_nodes_and_99_edges()
+    result = recompute_leontief_priors_from_graph(
+        mem_root,
+        dg_nodes,
+        dg_edges,
+        ipc_dir=ipc_root,
+    )
+    return {
+        "ok": result.get("status") == "PRIORS_UPDATED",
+        **result,
+    }
+
+
 def run_single_pass():
     log("=== RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===")
     stage_persistent_shm_cache()
@@ -7422,6 +7459,17 @@ def run_single_pass():
         log(f"Warning in run_live_graph_analytics_and_mutation_pass: {ga_err}")
         graph_analytics_status = {"ok": False, "error": str(ga_err)}
     try:
+        live_mem_dir = os.path.join(BASE_DIR, "Shadow1", "data", "memory")
+        if not os.path.isdir(live_mem_dir):
+            live_mem_dir = os.path.join(BASE_DIR, "data", "memory")
+        leontief_shm_refresh_status = refresh_live_leontief_sbf_and_arrow_to_ipc(
+            ipc_dir=SHM_IPC,
+            memory_dir=live_mem_dir,
+        )
+    except Exception as leo_err:
+        log(f"Warning in refresh_live_leontief_sbf_and_arrow_to_ipc: {leo_err}")
+        leontief_shm_refresh_status = {"ok": False, "error": str(leo_err)}
+    try:
         ram_budget = check_system_resource_budget()
         gcp_dynamic_movy17_status = select_gcp_dynamic_knn_movy_targets(
             ipc_dir=SHM_IPC,
@@ -7445,6 +7493,7 @@ def run_single_pass():
         graph_analytics_status=graph_analytics_status,
         knowdit_skry_ipc_status=knowdit_skry_ipc_status,
         gcp_dynamic_movy17_status=gcp_dynamic_movy17_status,
+        leontief_shm_refresh_status=leontief_shm_refresh_status,
     )
     log("=== PASS COMPLETE ===")
     return full_report

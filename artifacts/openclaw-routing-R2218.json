@@ -1,0 +1,68 @@
+﻿{
+    "captured":  "2026-11-23T22:21:19.1920564+01:00",
+    "scope":  "SHADOW configured agents; dispatch receipt not proof of processing",
+    "git_head":  "29dc3427864e5bd07bf1007574e082168af6ed9b",
+    "status_owner":  "shadow-coordinator",
+    "observed_pointer":  "docs/progress.json#/restoration_2026_11_21_1932",
+    "agents":  [
+                   {
+                       "id":  "shadow-gcp-operator",
+                       "receipt":  "local-observer",
+                       "at_dispatch":  "local"
+                   },
+                   {
+                       "id":  "shadow-coordinator",
+                       "receipt":  "00fff0ae-461e-47cc-ae1f-fc14677eb0fe",
+                       "at_dispatch":  "queued"
+                   },
+                   {
+                       "id":  "shadow-framework-engineer",
+                       "receipt":  "04a2976f-a819-4699-9145-18ce4fccf625",
+                       "at_dispatch":  "queued"
+                   },
+                   {
+                       "id":  "shadow-knowledge-engineer",
+                       "receipt":  "d4eeed08-3da6-4dc8-9d01-0372afa226cf",
+                       "at_dispatch":  "queued"
+                   },
+                   {
+                       "id":  "shadow-evidence-reviewer",
+                       "receipt":  "3bafade0-6927-4ada-828d-c35acff71e31",
+                       "at_dispatch":  "queued"
+                   },
+                   {
+                       "id":  "shadow-indexer",
+                       "receipt":  "4487a959-98f4-4b67-97c1-15b621a3000e",
+                       "at_dispatch":  "queued"
+                   },
+                   {
+                       "id":  "shadow-azure-devops",
+                       "receipt":  "d20548d6-6c7c-4955-9d53-704db7cbe890",
+                       "at_dispatch":  "queued"
+                   }
+               ],
+    "board":  {
+                  "done":  3,
+                  "todo":  7,
+                  "blocked":  4,
+                  "total":  14,
+                  "memory_card":  "e2201e4b-5e7a-43e8-acb0-0961e5f71c45",
+                  "sync_card":  "fa5f9e9e-f0e0-413c-b4f5-a776f0926fa8",
+                  "focus":  "PKG-28C"
+              },
+    "memory":  "operator semantic search unavailable: invalid inherited embedding provider",
+    "wiki":  "ready; isolated; bridge disabled",
+    "log_sample":  {
+                       "scope":  "matching lines, not incident counts; not necessarily current runtime",
+                       "lines":  3000,
+                       "name":  "openclaw-2026-11-23.log",
+                       "counts":  {
+                                      "Unknown memory embedding provider":  65,
+                                      "compaction failed":  0,
+                                      "delivery failed":  0,
+                                      "timeout":  2,
+                                      "rate limit":  26
+                                  },
+                       "modified":  "2026-11-23T16:39:43.4350258+01:00"
+                   }
+}

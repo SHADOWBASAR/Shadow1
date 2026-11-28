@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-hydrogen-high",
   "killed": false,
-  "transcript_kb": 168.5,
+  "transcript_kb": 183.3,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/wavea-ci-sonar-27.json",

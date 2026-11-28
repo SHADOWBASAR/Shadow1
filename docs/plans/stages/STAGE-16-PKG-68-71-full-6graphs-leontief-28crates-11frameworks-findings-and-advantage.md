@@ -1,0 +1,20 @@
+# Stufe 16 (`PKG-68..PKG-71`): Vollständige 6-Graphen-Parität, Funktionsgranulares 6-Solver-Leontief (`.sbf`/`.arrow` in SHM), Alle 28 Rust-Kernels, 11-Framework-Voll-Audit (Echte `E1`/`E2`-Funde auf Azure) & Unabhängige Vorteils-Gegenprüfung
+
+- **Referenz-Architektur:** `shadow1_full_architecture_master_plan.md` (`§25–§34`) & `implementation_plan.md` (`Kapitel 2–7`).
+- **Schutz- & Qualitätsgesetze (`F-27`/`F-28`, `E1–E3`, SonarQube `0` Issues):** `bound_local_crates_count() == 28` + `pub mod monitor;`; `0` `swarm(action="kill")`; `0` neue `swarm(action="add")`-Worker (ausschließlich bestehender kompakter Neon+Hydrogen-Pool); `0` Sammel-Mentions; `0` DB-Resets; `0` Mainnet-Tx (strikt defensive Verifikation & lokale Simulation); SonarQube PR `#3` bleibt bei **`0` Issues**.
+
+---
+
+## Aufgedeckte Halbbau-Lücken & Verbindliche Vollschließung
+
+1. **`PKG-68` (`@neon-s15-gcp-orch` — Funktionsgranulares 6-Solver-Leontief -> `/dev/shm/shadow_ipc/*.{sbf,arrow}` & 6-Graph-Brücke):**
+   - `recompute_leontief_priors_from_graph()` rechnete bisher nur auf `17 × 17` Protokollzeilen und schrieb `.sbf`/`.arrow` nur nach `data/memory/`, nicht nach `/dev/shm/shadow_ipc/`.
+   - **Lösung:** Erweiterung auf echte `protocol::module::fn`-Knoten aus `knowdit_facts.json` + `DualGraph` ($N \le 512$ produktive Funktionen + alle `17` kanonischen Protokollanker), Ausführung aller 6 Solver (`Sparse-Leontief Primal & Adjoint`, `3-Layer Supra-DIIM`, `Eisenberg-Noe`, `Woodbury < 1 ms`, `Sparse O(h|E|) Max-Plus`, `RedHerring Sink-Barrier` + `Prequential Hedge` + `Cellular Sheaf`), Prüfung aller `5` Numerik-Guards und atomarer Export von `leontief_atlas_priors.sbf` (`SHADOW_SBF_V1`) + `leontief_atlas_priors.arrow` (`ARROW1 File v2`) direkt in `memory_dir` **und** `/dev/shm/shadow_ipc/` bei jedem Orchestrator-Zyklus.
+2. **`PKG-69` (`@neon-s15-knowdit-rust` — Volltest aller `28` lokalen Rust-Crates & Safe-Rust Kernel-Beweis):**
+   - Ausführung von `cargo test` über alle `28` lokalen Crates (`16 crates/*` + `7 crates_movy_adapted/*` + `5 adapters/*`) sowie End-to-End-Integrationstest `rust_controller/tests/pkg69_all_28_crates_and_sbf_arrow_kernels.rs` über `CsrMatrixF64`, `BitVectorProjection`, `LeontiefPriorSnapshot::passes_five_guards`, nativen `.sbf`/`.arrow`-Parser, `PrequentialHedgeCalibrator`, `AtlasLeontiefMissionPrior`, `CallGraphReachability`, `HdcSignature4096` (`4096-Bit POPCNT`) und `MapElitesGrid4D`.
+3. **`PKG-70` (`@hydro-s15-py-test` — Live-Volllauf aller `6` Graphen + aller `11` Frameworks auf Azure für echte defensive `E1`/`E2`-Funde + Vorteils-Benchmark):**
+   - Neues Modul `scripts/ops/run_full_system_audit_6graphs_leontief_11frameworks.py` + Offline-Testsuite `tests/test_pkg70_full_11frameworks_and_advantage_bench.py`:
+     - Prüft alle **6 Graph-Systeme** (`Kùzu 0.11.3` 4-Format + `64-d Arrow`, Subprozess-isoliertes `LadybugDB 0.15.3` CSR/Arrow, `ArcadeDB :2480` Cypher + SQL/Telemetrie-Konsistenz, `HelixDB` `4096-Bit` HDC Hybrid-Gate, `DuckDB + DuckPGQ` `ANY SHORTEST` + Sink-Distanz $d_{\text{PGQ}}$, `Sophia III / Cognee / Graphnosis / PUMA` + `LAN-PC Neo4j`).
+     - Führt **alle 11 installierten Verifikations-Binaries** (`skry`, `move-scanner`, `knowdit`, `knowdit-parser`, `revela`, `sui move build --lint`, `movy sui static-analysis`, `movy sui fuzz`, `sui-prover`+`boogie`, `z3`+`cvc5` `QF_BV256`, `cvlm`) gegen `/srv/shadow/ref/move_targets` (`1.427` `.move`- & `625` `.mv`-Dateien) auf Azure aus, korroboriert reale Code-Schwachstellen über **`>= 2` unabhängige Verifier-Familien + gekoppelte Patched-Negative-Control (`UNSAT`)** zu ehrlichen defensiven `E2`-Nachweisen (inkl. Remediation) und berechnet den quantitativen **Vorteils-Benchmark** (`Recall@5/10`, `MRR`, `RedHerring`-Einsparung, `Woodbury`-Speedup, FP-Reduktion).
+4. **`PKG-71` (`@verifier` + `egm-codebase-details` — Unabhängige Gegenprüfung auf Korrektheit & Vorteil):**
+   - Unabhängiges Audit der Live-Ergebnisse auf Azure (`40.90.237.97`), Jetson (`192.168.178.36`), den 28 Rust-Crates, den 6 Graphen, der Leontief-Mathematik und den verifizierten Framework-Funden.

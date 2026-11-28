@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-hydrogen-high",
   "killed": false,
-  "transcript_kb": 109.1,
+  "transcript_kb": 129.9,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/prerevert-v2.json",

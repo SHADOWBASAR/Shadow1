@@ -1,0 +1,78 @@
+{
+  "checkpoint": 341905794,
+  "cognee_penalty": 0.0,
+  "defect_triple_id": 19,
+  "disabled_mutators": [],
+  "elite_bonus": 0.15,
+  "flash_venue": "suilend",
+  "function_scores": {
+    "0xdeadbeef0001::isolated_markets::vulnerable_update_reserve_limit": 752,
+    "isolated_markets::vulnerable_update_reserve_limit": 752,
+    "vulnerable_update_reserve_limit": 752
+  },
+  "kuzu_boost": 0,
+  "kuzu_hints": [],
+  "kuzu_hints_count": 0,
+  "magic_numbers": [],
+  "mission_score": 1.15,
+  "neo4j_ucb1": 0.0,
+  "neo4j_visits": 0,
+  "package_digest": "0xdeadbeef0001",
+  "priority_functions": [
+    "isolated_markets::vulnerable_update_reserve_limit",
+    "vulnerable_update_reserve_limit"
+  ],
+  "privilege_functions": [
+    "isolated_markets::vulnerable_update_reserve_limit",
+    "vulnerable_update_reserve_limit"
+  ],
+  "ptb_commands": [
+    "wormhole::parse_and_verify",
+    "pyth::create_price_infos_hot_potato",
+    "pyth::update_single_price_feed",
+    "pyth::destroy",
+    "target::execute_ptb_call"
+  ],
+  "pyth_feed_ids": [],
+  "pyth_feed_status": "PYTH_TELEMETRY_MISSING",
+  "pyth_feed_telemetry": {
+    "checkpoint": 341905794,
+    "feed_ids": [],
+    "freshness_epoch_ms": 0,
+    "hermes_ready_only": true,
+    "observed_price_usd": null,
+    "status": "PYTH_TELEMETRY_MISSING",
+    "vaa_hex": null,
+    "vaa_verified": false
+  },
+  "pyth_freshness_epoch_ms": 0,
+  "schema_version": "shadow-movy-ipc-v1",
+  "selected_arm": "Movy_Fuzzer",
+  "single_target_priority": true,
+  "target_function": "vulnerable_update_reserve_limit",
+  "target_module": "isolated_markets",
+  "target_name": "suilend",
+  "target_protocol": "Suilend",
+  "targets": [
+    {
+      "checkpoint": 341905794,
+      "kuzu_hints": [],
+      "magic_numbers": [],
+      "package_digest": "0xdeadbeef0001",
+      "ptb_commands": [
+        "wormhole::parse_and_verify",
+        "pyth::create_price_infos_hot_potato",
+        "pyth::update_single_price_feed",
+        "pyth::destroy",
+        "target::execute_ptb_call"
+      ],
+      "single_target_priority": true,
+      "target": "isolated_markets::vulnerable_update_reserve_limit",
+      "target_function": "vulnerable_update_reserve_limit",
+      "target_module": "isolated_markets",
+      "target_protocol": "Suilend"
+    }
+  ],
+  "ucb1_score": 1.0,
+  "updated_at_ms": 1795815442413
+}

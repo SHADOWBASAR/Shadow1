@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-hydrogen-high",
   "killed": false,
-  "transcript_kb": 56.8,
+  "transcript_kb": 67.8,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/history-v2.json",

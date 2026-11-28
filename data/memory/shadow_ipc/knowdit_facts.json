@@ -1,0 +1,5149 @@
+{
+  "schema_version": "pkg66-knowdit-facts-v1",
+  "generated_at": "2026-11-28T20:50:15.470133+00:00",
+  "status": "OK",
+  "move_targets_dir": "C:\\Users\\User\\Desktop\\Shadow1\\external_frameworks",
+  "packages_scanned": 38,
+  "protocols_scanned": [
+    "cetus_clmm_interface",
+    "cvl_move_proto",
+    "deepbookv3",
+    "integer_mate",
+    "movy",
+    "sui_lending_protocol",
+    "sui_prover"
+  ],
+  "facts_count": 321,
+  "category_counts": {
+    "shared_object_mutation": 121,
+    "static_defect": 76,
+    "capability_admin": 85,
+    "flashloan_call": 10,
+    "oracle_call": 29
+  },
+  "skry_violations_total": 0,
+  "movescanner_findings_total": 0,
+  "facts": [
+    {
+      "fact_id": "fact_knowdit_f42dba24c2b49cb5",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::acl",
+      "symbol": "set_roles,add_role,remove_role,remove_member",
+      "detail": "mut_fns=4, unguarded=4, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_44f1fe70311103ed",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::clmm_math",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_25db21b3777993ae",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CLMM_07",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::clmm_math",
+      "detail": "static_pattern=CLMM-07",
+      "defect_classes": [
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_08de030750928cf9",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::config",
+      "symbol": "update_protocol_fee_rate,add_fee_tier,delete_fee_tier,update_fee_tier",
+      "detail": "mut_fns=9, unguarded=4, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_25bde40f049121af",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::config",
+      "symbol": "AdminCap,ProtocolFeeClaimCap,SetPackageVersion,add_role",
+      "detail": "cap_symbols=9, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_0eef407a76865cfa",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::factory",
+      "symbol": "is_allowed_coin,add_allowed_list,remove_allowed_list,add_denied_list",
+      "detail": "mut_fns=13, unguarded=10, shared_structs=3",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_63ed4d87a1c7c919",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::factory",
+      "symbol": "PoolCreationCap,mint_pool_creation_cap,register_permission_pair,unregister_permission_pair",
+      "detail": "cap_symbols=4, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_4fbaf94f95909b9c",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::partner",
+      "symbol": "create_partner,update_ref_fee_rate,update_time_range,receive_ref_fee",
+      "detail": "mut_fns=5, unguarded=4, shared_structs=2",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d2b57ddb48c12acb",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::partner",
+      "symbol": "PartnerCap,claim_ref_fee",
+      "detail": "cap_symbols=2, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_8ae9fba0c917b2dc",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::pool",
+      "symbol": "open_position,add_liquidity,add_liquidity_fix_coin,repay_add_liquidity",
+      "detail": "mut_fns=29, unguarded=28, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5d97c6f4abfd880b",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::pool",
+      "symbol": "ProtocolFeeCollectCap,collect_protocol_fee_with_cap",
+      "detail": "cap_symbols=2, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d7a20775f61598b8",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_FLASHLOAN_CALL",
+      "category": "flashloan_call",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::pool",
+      "symbol": "flash_loan,flash_loan_with_partner,flash_swap,flash_swap_with_partner",
+      "detail": "flashloan_calls=8",
+      "defect_classes": [
+        "D1",
+        "F1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a61cb46d88e8ea8c",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CLMM_07",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::pool",
+      "detail": "static_pattern=CLMM-07",
+      "defect_classes": [
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b62b973c6ae5cfca",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::pool_creator",
+      "symbol": "create_pool_v3",
+      "detail": "mut_fns=2, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_4ddee399d5026294",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::pool_creator",
+      "symbol": "create_pool_v3_with_creation_cap",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e36886b0a3924628",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::position_snapshot",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1da26f02027703fb",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CLMM_07",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::position_snapshot",
+      "detail": "static_pattern=CLMM-07",
+      "defect_classes": [
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_25a62a0031abe8b9",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::rewarder",
+      "symbol": "deposit_reward,update_for_swap_test",
+      "detail": "mut_fns=3, unguarded=2, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_ae99ee6fc8c2ca5a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::rewarder",
+      "symbol": "emergent_withdraw",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_2314b06ff83bd651",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::tick",
+      "symbol": "add_ticks_for_test,insert_tick",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_18602f802f4f930d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CLMM_07",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::tick",
+      "detail": "static_pattern=CLMM-07",
+      "defect_classes": [
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_85065d7ff47e2501",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::tick_math",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a3c01e1188d199ee",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CLMM_07",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::tick_math",
+      "detail": "static_pattern=CLMM-07",
+      "defect_classes": [
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_94421ae9f66d3408",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::clmm_vester",
+      "symbol": "redeem",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_9943fc2d1610d521",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::clmm_vester",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_6310fd13dd5c12b7",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::order",
+      "symbol": "open_order,withdraw,cancle_order",
+      "detail": "mut_fns=3, unguarded=3, shared_structs=2",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_cebc313b9c2833ec",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::limit_order",
+      "symbol": "create_rate_orders_indexer,place_limit_order,create_indexer_and_place_limit_order,flash_loan",
+      "detail": "mut_fns=7, unguarded=7, shared_structs=4",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a17221e2aa577b77",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_FLASHLOAN_CALL",
+      "category": "flashloan_call",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::limit_order",
+      "symbol": "flash_loan,repay_flash_loan",
+      "detail": "flashloan_calls=2",
+      "defect_classes": [
+        "D1",
+        "F1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_7ac4d545e56b1545",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::lp_burn",
+      "symbol": "burn_lp,burn,burn_lp_v2,burn_v2",
+      "detail": "mut_fns=7, unguarded=7, shared_structs=2",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_577daa2c5e26401d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::lp_burn",
+      "symbol": "AdminCap",
+      "detail": "cap_symbols=1, admin_defects=[]",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a22e3af9b62a9b36",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "MEDIUM",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::config",
+      "symbol": "add_operator,set_roles,add_role,remove_role",
+      "detail": "mut_fns=7, unguarded=0, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b5b5d08d4cc989ea",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::router",
+      "symbol": "deposit_rewarder,deposit,withdraw,harvest",
+      "detail": "mut_fns=22, unguarded=5, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_eae83324ebaf49bd",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::router",
+      "symbol": "add_liquidity,add_liquidity_fix_coin,add_operator,add_rewarder",
+      "detail": "cap_symbols=17, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_497f612f45a0139b",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CLMM_07",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::router",
+      "detail": "static_pattern=CLMM-07",
+      "defect_classes": [
+        "A1",
+        "A2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_965c482bc28233d3",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::vaults",
+      "symbol": "deposit,deposit_v2,deposit_with_slippage_v2,recharge_harvest_asset",
+      "detail": "mut_fns=18, unguarded=18, shared_structs=2",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_23c98746c7416020",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::vaults",
+      "symbol": "AdminCap",
+      "detail": "cap_symbols=1, admin_defects=[]",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5eb27bc7a8cd2014",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "cetus_clmm_interface",
+      "module_key": "cetus_clmm_interface::vaults",
+      "symbol": "add_coin_info,add_coin_info_use_currency,init_oracle_registry,update_price",
+      "detail": "oracle_calls=6",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d9832b8a434afd30",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_DOF_04",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "cvl_move_proto",
+      "module_key": "cvl_move_proto::sui_dynamic_field_summaries",
+      "detail": "static_pattern=DOF-04",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_67bcd271fb0474f9",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cvl_move_proto",
+      "module_key": "cvl_move_proto::sui_system_sui_system_summaries",
+      "symbol": "load_inner_maybe_upgrade",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_7164d7cd811ec9b1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "cvl_move_proto",
+      "module_key": "cvl_move_proto::ghost",
+      "symbol": "ghost_write",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_6cc2925cd217a928",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::account",
+      "symbol": "generate_auth_as_object,load_account_mut,settle,deposit",
+      "detail": "mut_fns=11, unguarded=11, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_21a639b516db6aa7",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::account",
+      "symbol": "settle,withdraw,withdraw_funds",
+      "detail": "cap_symbols=3, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_7e7ab7c5e89419fe",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_COIN_11",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::account",
+      "detail": "static_pattern=COIN-11",
+      "defect_classes": [
+        "B1",
+        "D1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_f3de856453161525",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::account",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_43fabcb2e5d1744d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::account_registry",
+      "symbol": "new,new_with_referrer,new_self_owned",
+      "detail": "mut_fns=5, unguarded=3, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_79df254ec239ac9b",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::account_registry",
+      "symbol": "AccountAdminCap,authorize_app,deauthorize_app,init",
+      "detail": "cap_symbols=4, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_02978aef346a0eb7",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::balance_manager",
+      "symbol": "mint_trade_cap,mint_deposit_cap,mint_withdraw_cap,revoke_trade_cap",
+      "detail": "mut_fns=20, unguarded=13, shared_structs=3",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_52a4d90072e2f5c3",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::balance_manager",
+      "symbol": "DepositCap,TradeCap,WithdrawCap,deposit_with_cap",
+      "detail": "cap_symbols=23, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_2c7a012a18854759",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::balances",
+      "symbol": "reset,add_balances,add_base,add_quote",
+      "detail": "mut_fns=6, unguarded=6, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_2b55f4650a7ff6ab",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::big_vector",
+      "symbol": "borrow_mut,insert,remove,borrow_slice_mut",
+      "detail": "mut_fns=5, unguarded=5, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_dfa2ecc89175553e",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::book",
+      "symbol": "create_order,cancel_order,modify_order,set_tick_size",
+      "detail": "mut_fns=6, unguarded=6, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5f548c2e1da73763",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::book",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_2c35ffac8b5d6f7e",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::constants",
+      "symbol": "current_version",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_cca2879b3df4d421",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::deep_price",
+      "symbol": "add_price_point",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_03cc7adf1de3b320",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::ewma",
+      "symbol": "update,set_alpha,set_z_score_threshold,set_additional_taker_fee",
+      "detail": "mut_fns=8, unguarded=8, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_54f6bf9becf31718",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::fill",
+      "symbol": "set_fill_maker_fee,set_fill_taker_fee",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_2d979dc3368e3979",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::governance",
+      "symbol": "update,add_proposal,adjust_vote,adjust_voting_power",
+      "detail": "mut_fns=4, unguarded=4, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b6047882a37ca0df",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::history",
+      "symbol": "update,reset_volumes,calculate_rebate_amount,update_historic_median",
+      "detail": "mut_fns=8, unguarded=8, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_3bb4f8d1be2a2b6c",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::order",
+      "symbol": "generate_fill,modify,set_canceled",
+      "detail": "mut_fns=3, unguarded=3, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_19eefc58ad7438fc",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::order_info",
+      "symbol": "set_order_id,set_paid_fees,add_fill,fills_ref",
+      "detail": "mut_fns=9, unguarded=9, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_4c1a8f4c2467bc03",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pool",
+      "symbol": "create_permissionless_pool,place_limit_order,place_post_only_limit_order,place_market_order",
+      "detail": "mut_fns=45, unguarded=35, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_7414d25b3ae6a3e3",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pool",
+      "symbol": "adjust_min_lot_size_admin,adjust_tick_size_admin,burn_deep,claim_pool_referral_rewards",
+      "detail": "cap_symbols=16, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_fd21395ec095c8dd",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_FLASHLOAN_CALL",
+      "category": "flashloan_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pool",
+      "symbol": "borrow_flashloan_base,borrow_flashloan_quote,return_flashloan_base,return_flashloan_quote",
+      "detail": "flashloan_calls=4",
+      "defect_classes": [
+        "D1",
+        "F1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a1e7822130c9421a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::registry",
+      "symbol": "load_inner_mut,register_pool,unregister_pool,add_balance_manager",
+      "detail": "mut_fns=15, unguarded=4, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_be03af6752c45bcc",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::registry",
+      "symbol": "DeepbookAdminCap,DeepbookCorePauseCap,add_stablecoin,authorize_app",
+      "detail": "cap_symbols=15, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d46189d39455a17d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_DOF_04",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::registry",
+      "detail": "static_pattern=DOF-04",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_6f0498de5db1b220",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::state",
+      "symbol": "process_create,withdraw_settled_amounts,process_cancel,process_modify",
+      "detail": "mut_fns=11, unguarded=11, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_0f9ce636e00daadc",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::utils",
+      "symbol": "pop_until,pop_n",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d8173217c055b64d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::utils",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_40bf35ef411feda8",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::vault",
+      "symbol": "settle_balance_manager,settle_balance_manager_permissionless,withdraw_deep_to_burn,borrow_flashloan_base",
+      "detail": "mut_fns=7, unguarded=7, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_52f8d9dac14f1d8d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::vault",
+      "symbol": "settle_balance_manager",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_9235d8a678ef5d2c",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_FLASHLOAN_CALL",
+      "category": "flashloan_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::vault",
+      "symbol": "borrow_flashloan_base,borrow_flashloan_quote,return_flashloan_base,return_flashloan_quote",
+      "detail": "flashloan_calls=4",
+      "defect_classes": [
+        "D1",
+        "F1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1142ae1fe4c20b14",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::account_data",
+      "symbol": "ensure,borrow_mut,balance_manager_mut,generate_trader_proof",
+      "detail": "mut_fns=8, unguarded=8, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_70244089174b162f",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::account_data",
+      "symbol": "ensure,sweep_from_manager,withdraw_all,withdraw_all_of_type",
+      "detail": "cap_symbols=4, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5ec3f666100bb6b9",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::deepbook_core_account",
+      "symbol": "place_limit_order,place_market_order,cancel_live_order,cancel_live_orders",
+      "detail": "mut_fns=6, unguarded=6, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a8d55eee9a5c979f",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::deepbook_core_account",
+      "symbol": "place_limit_order,place_market_order,withdraw_settled_amounts,withdraw_settled_amounts_permissionless",
+      "detail": "cap_symbols=4, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_dada9f26a65bf7f3",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_constants",
+      "symbol": "margin_version",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_17983f3b01e1b426",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_manager",
+      "symbol": "add_conditional_order,cancel_all_conditional_orders,cancel_conditional_order,execute_conditional_orders",
+      "detail": "mut_fns=33, unguarded=33, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b1053b81be41524b",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_manager",
+      "symbol": "liquidate_core,new_margin_manager,repay,withdraw",
+      "detail": "cap_symbols=7, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_7c990ea2daadd626",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_manager",
+      "symbol": "place_triggered_orders",
+      "detail": "oracle_calls=1",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5e5246484f375ed6",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_manager_upgraded",
+      "symbol": "add_conditional_order,execute_conditional_orders_v2,execute_conditional_orders_v3,deposit",
+      "detail": "mut_fns=8, unguarded=8, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_284ac7c077665291",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_manager_upgraded",
+      "symbol": "withdraw",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_9a5ee3fcda72ad9d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_manager_upgraded",
+      "symbol": "oracle::read_price_upgraded,oracle::read_price_upgraded_unsafe",
+      "detail": "oracle_calls=2",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a67e51ec43be98c8",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_pool",
+      "symbol": "mint_supply_referral,withdraw_referral_fees,borrow,repay",
+      "detail": "mut_fns=16, unguarded=5, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_735c49f8b04aa5e7",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_pool",
+      "symbol": "SupplierCap,admin_inject_capital,admin_withdraw_default_referral_fees,create_margin_pool",
+      "detail": "cap_symbols=14, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_64ea546ee3e5297c",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_pool",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_f3b76e962a996c1b",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_registry",
+      "symbol": "update_current_price,add_margin_manager,remove_margin_manager,load_inner_mut",
+      "detail": "mut_fns=22, unguarded=4, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_4495bbfea33d661a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_registry",
+      "symbol": "MaintainerCap,MarginAdminCap,MarginPauseCap,MarginPoolCap",
+      "detail": "cap_symbols=33, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e49e2d34a14ea520",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_registry",
+      "symbol": "assert_price,get_price_bounds",
+      "detail": "oracle_calls=2",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a0f0900c4f6665af",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_state",
+      "symbol": "increase_supply,decrease_supply_shares,increase_supply_absolute,decrease_supply_absolute",
+      "detail": "mut_fns=7, unguarded=7, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_86b753b2145797e4",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::margin_state",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_2c43f96596a5201f",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::oracle",
+      "symbol": "pyth_upgraded_api::get_price_no_older_than,pyth_upgraded_api::get_price_unsafe,read_price_upgraded,read_price_upgraded_unsafe",
+      "detail": "oracle_calls=4",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_7446285c86a7688b",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pool_proxy",
+      "symbol": "update_current_price,update_current_price_core,place_limit_order,place_market_order",
+      "detail": "mut_fns=31, unguarded=31, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_15aabff7d611d311",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pool_proxy",
+      "symbol": "withdraw_settled_amounts,withdraw_settled_amounts_permissionless",
+      "detail": "cap_symbols=2, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_725cc6a88fbdfec1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pool_proxy",
+      "symbol": "oracle::calculate_price",
+      "detail": "oracle_calls=1",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_f5e35229d489b541",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pool_proxy_upgraded",
+      "symbol": "update_current_price,place_limit_order_v2,place_market_order_v2,place_reduce_only_limit_order_v2",
+      "detail": "mut_fns=8, unguarded=8, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_3214bf6a2169895d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pool_proxy_upgraded",
+      "symbol": "oracle::read_price_upgraded",
+      "detail": "oracle_calls=1",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5931530307411342",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::position_manager",
+      "symbol": "increase_user_supply,decrease_user_supply,add_supply_entry",
+      "detail": "mut_fns=3, unguarded=3, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_9237b3f849202deb",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::protocol_config",
+      "symbol": "set_interest_config,set_margin_pool_config",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_6ba68bbcd0dc80fb",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::protocol_fees",
+      "symbol": "mint_supply_referral,increase_fees_accrued,increase_shares,decrease_shares",
+      "detail": "mut_fns=8, unguarded=8, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_0f8c021f1e4daed8",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::rate_limiter",
+      "symbol": "check_and_record_withdrawal,record_deposit,update_config",
+      "detail": "mut_fns=3, unguarded=3, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e05a22dc55924348",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::tpsl",
+      "symbol": "add_conditional_order,cancel_conditional_order,cancel_all_conditional_orders,remove_executed_conditional_order",
+      "detail": "mut_fns=5, unguarded=5, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_9948bdfaad639464",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::math",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_4f7503f39bfa05b1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::liquidation_vault",
+      "symbol": "swap_base_to_quote,swap_quote_to_base,liquidate_base,liquidate_quote",
+      "detail": "mut_fns=10, unguarded=6, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_7c058f3c71075174",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::liquidation_vault",
+      "symbol": "LiquidationAdminCap,authorize_trader,create_admin_cap_for_testing,create_liquidation_vault",
+      "detail": "cap_symbols=12, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1befe5f3738c8aa1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::admin",
+      "symbol": "AdminCap,id,new",
+      "detail": "cap_symbols=3, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_210210b574d9e54f",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::builder_code",
+      "symbol": "claim_all_builder_fees,create_and_share",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_214f16a05bca8c6c",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::builder_code",
+      "symbol": "claim_all_builder_fees",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_9e50a0e86d594f0a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_COIN_11",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::builder_code",
+      "detail": "static_pattern=COIN-11",
+      "defect_classes": [
+        "B1",
+        "D1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_8e42bbc90b2a5acf",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::builder_code",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_f68e1f2a90b143dd",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::config_events",
+      "symbol": "plp_fees_upd",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_3d783e395c180fc0",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::ewma_config",
+      "symbol": "set_params,set_enabled",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_4172ec549aa595db",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::expiry_cash",
+      "symbol": "receive,free_surplus,pay_out,add_impact",
+      "detail": "mut_fns=6, unguarded=6, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_bf4140fbc3677883",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::expiry_market",
+      "symbol": "mint_exact_quantity,mint_exact_amount,mint_exact_cost,redeem_live",
+      "detail": "mut_fns=29, unguarded=28, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_bc0f7b06c9e50efd",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::expiry_market",
+      "symbol": "set_mint_paused,settle_mint_payment",
+      "detail": "cap_symbols=2, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_3a9b67267b2a3dd6",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::expiry_market",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_8e24f1755f6cd7be",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::lp_book",
+      "symbol": "mint_locked,request_supply,request_withdraw,cancel_supply_request",
+      "detail": "mut_fns=6, unguarded=6, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d012ff669131c726",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::lp_book",
+      "symbol": "cancel_withdraw_request,drain,drain_wd,new",
+      "detail": "cap_symbols=11, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_0be30b1f5cfa09b0",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::lp_book",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_026b3d3d97449363",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::lp_book",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d71cfbed90dfcd1e",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::market_lifecycle_cap",
+      "symbol": "MarketLifecycleCap,destroy,id,new",
+      "detail": "cap_symbols=4, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a78125e6807bc2d0",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::market_manager",
+      "symbol": "register_underlying,set_template_cadence_config,note_expiry",
+      "detail": "mut_fns=3, unguarded=3, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_cd73b0bf0680857d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::order_events",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_f3fbaa6d56210220",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pause_cap",
+      "symbol": "PauseCap,destroy,id,new",
+      "detail": "cap_symbols=4, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5a1fa69a4ab7e8dc",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::plp",
+      "symbol": "start_pool_valuation,snapshot_expiry_pricer,seal_valuation_snapshot,value_expiry",
+      "detail": "mut_fns=15, unguarded=13, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1a2138d79b4aaec6",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::plp",
+      "symbol": "cancel_withdraw_request,finish_flush,lock_capital,request_supply",
+      "detail": "cap_symbols=11, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_fca4c4c026a60de1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::plp",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b6651eb026fc22bc",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pool_accounting",
+      "symbol": "register_exp,deactivate,receive_idle,take_idle",
+      "detail": "mut_fns=10, unguarded=10, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_8e9ca34d01d6b946",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pool_valuation_cap",
+      "symbol": "PoolValuationCap,destroy,id,new",
+      "detail": "cap_symbols=4, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_419a3c782cb5612d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::predict_account",
+      "symbol": "set_builder_code,unset_builder_code,add_position,remove_pos",
+      "detail": "mut_fns=4, unguarded=4, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_83414779b35da060",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pricing",
+      "symbol": "chk_oracles",
+      "detail": "oracle_calls=1",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_424f5b4d168f02cc",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pricing",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_da5980959d8ddbab",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pricing_config",
+      "symbol": "set_use_pyth_spot_for_forward,set_pyth_spot_freshness_ms,set_block_scholes_price_freshness_ms,set_block_scholes_svi_freshness_ms",
+      "detail": "mut_fns=4, unguarded=4, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_f2be059fd06866a7",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::protocol_config",
+      "symbol": "add_flush_operator,add_settled_redeem_keeper,bump_version_watermark,new",
+      "detail": "cap_symbols=37, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_469ad7da04a6afc4",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::strike_exposure",
+      "symbol": "start_snap,stop_snap,drop_snap,allocate_mint_order",
+      "detail": "mut_fns=12, unguarded=12, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d71608c026fea04a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::strike_exposure",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_bf7702f763e3ff09",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::strike_exposure_config",
+      "symbol": "set_lambda,set_base_fee,set_min_fee,set_min_prob",
+      "detail": "mut_fns=8, unguarded=8, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_83c9dbb016584ae1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::strike_payout_tree",
+      "symbol": "insert_range,ensure_node,insert_exist,remove_range",
+      "detail": "mut_fns=9, unguarded=9, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1161deb08a051ec9",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::strike_payout_tree",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_2dd90b9005ba07cb",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::vault_events",
+      "symbol": "flush_done,flush_executed_fee_rates",
+      "detail": "cap_symbols=2, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e3bb8138a9660f5b",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::vault_events",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e9970028d73367e5",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::delayed_execution_config",
+      "symbol": "set_timing,set_limits,set_order_fee",
+      "detail": "mut_fns=3, unguarded=3, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d268f7e71bfb83d3",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::delayed_execution_config",
+      "symbol": "set_limits",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_10deb3b2249de834",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::desk",
+      "symbol": "registry_uid_mut",
+      "detail": "mut_fns=5, unguarded=1, shared_structs=2",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1a82510ef99d50d4",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::desk",
+      "symbol": "assert_admin_allowed,bump_version_watermark,set_limits,set_order_fee",
+      "detail": "cap_symbols=5, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d4bbf8d499fb1a50",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::order_flow",
+      "symbol": "admit_mint,admit_sell,commit,try_fill",
+      "detail": "mut_fns=4, unguarded=4, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_854eda085173b241",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::order_queue",
+      "symbol": "receipt_mut,append,close_open_record,take_open_receipt",
+      "detail": "mut_fns=19, unguarded=19, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_90b682873f2f2237",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::order_queue",
+      "symbol": "take_order,take_parked",
+      "detail": "cap_symbols=2, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_45d46fb139f64d26",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::queue",
+      "symbol": "create_and_share,enqueue_exact_quantity,enqueue_exact_amount,enqueue_exact_cost",
+      "detail": "mut_fns=16, unguarded=15, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_21b5e856fb4dba68",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::queue",
+      "symbol": "admin_refund,assert_desk,begin_enqueue,create_and_share",
+      "detail": "cap_symbols=6, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_6f242dadd22b9cff",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::queue",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5c8df77e561f96ca",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::block_scholes_sid",
+      "symbol": "oracle_package_id",
+      "detail": "oracle_calls=1",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_55bf6dc6f1134ea3",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::block_scholes_store",
+      "symbol": "apply_spot_batch,insert_at,apply_forward_batch,apply_svi_batch",
+      "detail": "mut_fns=8, unguarded=8, shared_structs=2",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_4a08a208eb53ba00",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::oracle_lane",
+      "symbol": "update,insert_at",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_3167da708aef5dec",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pyth_feed",
+      "symbol": "update,insert_at,migrate,assign_underlying",
+      "detail": "mut_fns=5, unguarded=5, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_fe9e86d0adf5f7b2",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::pyth_feed",
+      "symbol": "oracle_lane::new,oracle_lane::new_read,oracle_lane::project_read",
+      "detail": "oracle_calls=3",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5d64c9611bf62bd9",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::registry",
+      "symbol": "bind_oracle,canonical_oracle_id,oracle_kind,propbook_oracle_id",
+      "detail": "oracle_calls=6",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_11da1eb1266e056f",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::session_config",
+      "symbol": "set_version_watermark_for_testing",
+      "detail": "mut_fns=2, unguarded=1, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_87789b70697c9205",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::session_config",
+      "symbol": "SessionsAdminCap,bump_version_watermark,create_and_share",
+      "detail": "cap_symbols=3, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_135d2c748c8a0fb6",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::sessions",
+      "symbol": "authorize_session,revoke_session,place_limit_order,place_market_order",
+      "detail": "mut_fns=16, unguarded=16, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_fa97904d8a3a15e1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::sessions",
+      "symbol": "authorize_session,generate_auth_as_session,withdraw_settled_amounts",
+      "detail": "cap_symbols=3, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5f49bfc09593efff",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::sessions",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e446707bfc0cb4a0",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::deep",
+      "symbol": "burn",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b55f78f0edc6bba5",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::deep",
+      "symbol": "borrow_cap,borrow_cap_mut,create_coin,init",
+      "detail": "cap_symbols=4, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_c254e7d629330fec",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_DOF_04",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::deep",
+      "detail": "static_pattern=DOF-04",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_ba6c3f3bac7c5462",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::deep",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_4f01777f47e93082",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::actions",
+      "symbol": "upgrade,commit_upgrade,update_trusted_signer",
+      "detail": "mut_fns=3, unguarded=3, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d2492f38f9be2be5",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::actions",
+      "symbol": "init_lazer",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_69b1d27e796d4e9d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::feed",
+      "symbol": "set_feed_id,set_price,set_best_bid_price,set_best_ask_price",
+      "detail": "mut_fns=15, unguarded=15, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_7404557745c3586d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::feed",
+      "symbol": "parse_from_cursor",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_739f8d5e6b0df595",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::feed",
+      "symbol": "confidence,ema_confidence,new,parse_from_cursor",
+      "detail": "oracle_calls=6",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5e566108e6acad87",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::parser",
+      "symbol": "take_u8,take_u16_be,take_u64_be,take_bytes",
+      "detail": "mut_fns=4, unguarded=4, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_239af763698935bb",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::state",
+      "symbol": "unwrap_ptgm,authorize_upgrade,commit_upgrade,update_trusted_signer",
+      "detail": "mut_fns=4, unguarded=0, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1fe9080f66b0bd56",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "deepbookv3",
+      "module_key": "deepbookv3::state",
+      "symbol": "CurrentCap,authorize_upgrade,commit_upgrade,current_cap",
+      "detail": "cap_symbols=8, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_108fafa227fb600f",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "integer_mate",
+      "module_key": "integer_mate::full_math_u128",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e88fd8ab5fb9deb4",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "integer_mate",
+      "module_key": "integer_mate::full_math_u64",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_17d8669cc3868189",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "integer_mate",
+      "module_key": "integer_mate::math_u128",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_cef4d201f7a0242f",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "integer_mate",
+      "module_key": "integer_mate::math_u256",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_00060fc2d176a4d6",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "movy",
+      "module_key": "movy::context",
+      "symbol": "borrow_mut_state",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_453c772af64e2d3c",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "movy",
+      "module_key": "movy::context",
+      "symbol": "destroy_context",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e1a9669892aec1c8",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "movy",
+      "module_key": "movy::counter",
+      "symbol": "increment",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_0db406df118e96f7",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "movy",
+      "module_key": "movy::math_u256",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b143fcdb540ae95a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "movy",
+      "module_key": "movy::math_u256_oracle",
+      "symbol": "movy::oracle::crash_because",
+      "detail": "oracle_calls=1",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_65eb712f431dbcd6",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "movy",
+      "module_key": "movy::math_u256_oracle",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b3b78f66a9dda49a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::accrue_interest",
+      "symbol": "accrue_interest_for_market,accrue_interest_for_market_and_obligation",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_979c98274fa6b8c3",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::accrue_interest",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b49dafd00d20c4ff",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::apm",
+      "symbol": "refresh_apm_state,set_apm_threshold,record_min_price_history",
+      "detail": "mut_fns=3, unguarded=3, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_cf4d08d1c0ad6ad7",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::apm",
+      "symbol": "apm_test",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_df3afdf1c8d23448",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::apm",
+      "symbol": "is_price_fluctuate,protocol::oracle_t::calc_scaled_price,protocol::oracle_t::init_t,record_min_price_history",
+      "detail": "oracle_calls=5",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_39d931b1a6f21537",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::apm",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_8a2ddd46317ffdd0",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::app",
+      "symbol": "freeze_protocol",
+      "detail": "mut_fns=40, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_32516e72976cf6cf",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::app",
+      "symbol": "AdminCap,add_interest_model,add_limiter,add_lock_key",
+      "detail": "cap_symbols=48, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_05941c4c4ea2eaeb",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_FLASHLOAN_CALL",
+      "category": "flashloan_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::app",
+      "symbol": "protocol::market::set_flash_loan_fee,protocol::reserve::flash_loan_fee_denominator,set_flash_loan_fee",
+      "detail": "flashloan_calls=3",
+      "defect_classes": [
+        "D1",
+        "F1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_26ac0b43a7ab6fb0",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_DOF_04",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::app",
+      "detail": "static_pattern=DOF-04",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_0af024903bcb824f",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::app",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e474e6adff653025",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::app_t",
+      "symbol": "app_init",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b95749c7d8cfa372",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::app_t",
+      "symbol": "app_init",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b8cfb5c01aad3c5b",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::asset_active_state",
+      "symbol": "set_base_asset_active_state,set_collateral_active_state",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_3d08a996bc395b48",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow",
+      "symbol": "borrow_entry,borrow_with_referral,borrow",
+      "detail": "mut_fns=3, unguarded=3, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_0f3a0f22125910ad",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow",
+      "symbol": "borrow_entry,borrow_internal",
+      "detail": "cap_symbols=2, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_706926b3119b7fdb",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_260581670427fe12",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_COIN_11",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow",
+      "detail": "static_pattern=COIN-11",
+      "defect_classes": [
+        "B1",
+        "D1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_21eae89e0dc1d840",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_DOF_04",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow",
+      "detail": "static_pattern=DOF-04",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_7f7f1daeb10bd3dd",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_0748648b63696260",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow_dynamics",
+      "symbol": "register_coin,update_borrow_index,update_interest_rate",
+      "detail": "mut_fns=3, unguarded=3, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a39e573ff687f301",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow_index_test",
+      "symbol": "borrow_index_test",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e573565a7baaafae",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow_index_test",
+      "symbol": "protocol::oracle_t::calc_scaled_price,protocol::oracle_t::init_t,x_oracle::x_oracle::update_price",
+      "detail": "oracle_calls=3",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_819d842d13884131",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow_referral",
+      "symbol": "put_referral_fee,put_referral_fee_v2,increase_borrowed,increase_borrowed_v2",
+      "detail": "mut_fns=8, unguarded=8, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_4780043f4949efc6",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow_referral",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_ad45b060a4257340",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_DOF_04",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow_referral",
+      "detail": "static_pattern=DOF-04",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_6b3c6bb00142f0bf",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow_test",
+      "symbol": "borrow_and_repay_unequal_debt_test,borrow_reached_borrow_limit_test,borrow_test,borrow_two_isolated_asset_error_test",
+      "detail": "cap_symbols=5, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e15046cb5f319ce5",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow_test",
+      "symbol": "protocol::oracle_t::calc_scaled_price,protocol::oracle_t::init_t,x_oracle::x_oracle::update_price",
+      "detail": "oracle_calls=3",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_76c23078af287ada",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow_withdraw_evaluator",
+      "symbol": "max_withdraw_amount",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_da62eafb2d7e8f79",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::borrow_withdraw_evaluator",
+      "symbol": "max_borrow_amount,max_withdraw_amount",
+      "detail": "oracle_calls=2",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_66d68d26647d2651",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::coin_decimals_registry_t",
+      "symbol": "coin_decimals_registry_init",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_abf4dc76de72ea2f",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::collateral_stats",
+      "symbol": "init_collateral_if_none,increase,decrease",
+      "detail": "mut_fns=3, unguarded=3, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_403bfbfe1ecb3595",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::collateral_test",
+      "symbol": "deposit_same_collateral_coin_with_debt_failed_test,withdraw_collateral_more_than_healthy_threshold_error_test,withdraw_collateral_on_locked_obligation_error_test,withdraw_collateral_with_borrowing_test",
+      "detail": "cap_symbols=6, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_da02db55a73ae24b",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::collateral_test",
+      "symbol": "protocol::oracle_t::calc_scaled_price,protocol::oracle_t::init_t,x_oracle::x_oracle::update_price",
+      "detail": "oracle_calls=3",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a4a45caf3077b52c",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::collateral_value",
+      "symbol": "collaterals_value_usd_for_borrow,collaterals_value_usd_for_liquidation",
+      "detail": "oracle_calls=2",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_50dffacbe6a9184e",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::constants",
+      "symbol": "set_borrow_weight",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_ea013296c65846a1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::constants",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_38f975c84aff0e83",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::current_version",
+      "symbol": "current_version",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_7832d145c9b8345a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::debt_value",
+      "symbol": "debts_value_usd,debts_value_usd_with_weight",
+      "detail": "oracle_calls=2",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5fb1aaf572262ea7",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::deposit_collateral",
+      "symbol": "deposit_collateral",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_00840d0bbb3acbd1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::deposit_collateral",
+      "symbol": "deposit_collateral",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_f7e7cd6d3b331f12",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::error",
+      "symbol": "error_code_uniqueness_test",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_de1750625a5861e4",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_FLASHLOAN_CALL",
+      "category": "flashloan_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::error",
+      "symbol": "error_code_uniqueness_test,flash_loan_not_paid_enough,flash_loan_repay_not_enough_error,invalid_flash_loan_fee_discount_error",
+      "detail": "flashloan_calls=4",
+      "defect_classes": [
+        "D1",
+        "F1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_0cecd3230cecc80d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::error",
+      "symbol": "oracle_price_not_found_error,oracle_stale_price_error,oracle_zero_price_error",
+      "detail": "oracle_calls=3",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_8f413ed7e3d7a067",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::error",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_db4094e4507779fb",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::flash_loan",
+      "symbol": "borrow_flash_loan,repay_flash_loan",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b0ef8516a730b423",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::flash_loan",
+      "symbol": "borrow_flash_loan_internal,repay_flash_loan",
+      "detail": "cap_symbols=2, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_001d243778b311b5",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_FLASHLOAN_CALL",
+      "category": "flashloan_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::flash_loan",
+      "symbol": "borrow_flash_loan,borrow_flash_loan_internal,protocol::market::borrow_flash_loan,protocol::market::repay_flash_loan",
+      "detail": "flashloan_calls=7",
+      "defect_classes": [
+        "D1",
+        "F1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a363eb1cdf6ddfcc",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_COIN_11",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::flash_loan",
+      "detail": "static_pattern=COIN-11",
+      "defect_classes": [
+        "B1",
+        "D1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_f93a86afcf89bfed",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_FLASHLOAN_CALL",
+      "category": "flashloan_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::flash_loan_test",
+      "symbol": "flash_loan_on_inactive_base_asset_failed_test,flash_loan_test,protocol::flash_loan::borrow_flash_loan,protocol::flash_loan::repay_flash_loan",
+      "detail": "flashloan_calls=4",
+      "defect_classes": [
+        "D1",
+        "F1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_abe5378b4c1ddff3",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::interest_model",
+      "symbol": "add_interest_model",
+      "detail": "mut_fns=1, unguarded=0, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d8b575788bca0cb1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::interest_model",
+      "symbol": "add_interest_model,create_interest_model_change",
+      "detail": "cap_symbols=2, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_675e10b56de71bc5",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::interest_model",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a3b7526de742bd5b",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::interest_model_t",
+      "symbol": "add_interest_model_t",
+      "detail": "mut_fns=1, unguarded=0, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_24c1523e836d39ed",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::interest_model_t",
+      "symbol": "add_interest_model_t",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_dcb71b1e8c1fd4fa",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::limiter",
+      "symbol": "apply_limiter_limit_change,apply_limiter_params_change,add_limiter,add_outflow",
+      "detail": "mut_fns=5, unguarded=5, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_27a5bdc9647cd497",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::limiter",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_eaea738f3de596a7",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::liquidate",
+      "symbol": "liquidate_entry,liquidate",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_86b8050cf81783c6",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::liquidate",
+      "symbol": "liquidate,liquidate_entry",
+      "detail": "cap_symbols=2, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_8d93f273fd69d2ea",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::liquidate",
+      "symbol": "liquidate,protocol::price::get_price",
+      "detail": "oracle_calls=2",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_88da90dfacdae8c7",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_COIN_11",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::liquidate",
+      "detail": "static_pattern=COIN-11",
+      "defect_classes": [
+        "B1",
+        "D1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_9a6eb72a2d4ec79f",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::liquidate",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e417629c3f6e6b18",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::liquidation_evaluator",
+      "symbol": "calc_liq_exchange_rate,debt_to_collateral_amount,max_repay_amount",
+      "detail": "oracle_calls=3",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b4a8bda8314dbc21",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::liquidation_evaluator",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_960b01891aebb4c8",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::liquidation_test",
+      "symbol": "liquidation_test,liquidation_undercollateralized_test,liquidation_with_borrow_weight_test",
+      "detail": "cap_symbols=3, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_99c73605cf133ec1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::liquidation_test",
+      "symbol": "protocol::oracle_t::calc_scaled_price,protocol::oracle_t::init_t,x_oracle::x_oracle::update_price",
+      "detail": "oracle_calls=3",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_74c90b46370fafa1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::liquidation_test",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_64f57d6a6cc8e0e3",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::lock_obligation",
+      "symbol": "force_unlock_unhealthy,force_unlock",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_031197102f08d75c",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::market",
+      "symbol": "uid_mut_delegated,uid_mut,handle_outflow,handle_inflow",
+      "detail": "mut_fns=29, unguarded=29, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e9859076110fa952",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::market",
+      "symbol": "assert_whitelist_access",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_669ba5d20310b905",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_FLASHLOAN_CALL",
+      "category": "flashloan_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::market",
+      "symbol": "borrow_flash_loan,protocol::reserve::borrow_flash_loan,protocol::reserve::repay_flash_loan,protocol::reserve::set_flash_loan_fee",
+      "detail": "flashloan_calls=6",
+      "defect_classes": [
+        "D1",
+        "F1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_6f3a97d829e51e45",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::market",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_f3bd5bad99564284",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::market_t",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_8436471226972db4",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::mint",
+      "symbol": "mint_entry,mint",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_fc5458fa2e3beee8",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::mint",
+      "symbol": "mint,mint_entry",
+      "detail": "cap_symbols=2, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_12f1e7ca3443a366",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::mint",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a2ddc3e66f3cbaf6",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::obligation",
+      "symbol": "obligation_key_uid_mut_delegated,obligation_uid_mut_delegated,accrue_interests,withdraw_collateral",
+      "detail": "mut_fns=17, unguarded=17, shared_structs=2",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_3cbfe2d113408aad",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::obligation",
+      "symbol": "lock,new,set_lock,set_unlock",
+      "detail": "cap_symbols=5, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_c2114e7b890d6c3c",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::obligation_access",
+      "symbol": "add_lock_key,remove_lock_key,add_reward_key,remove_reward_key",
+      "detail": "mut_fns=4, unguarded=4, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_b14bdc5f703cdc15",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::obligation_collaterals",
+      "symbol": "init_collateral_if_none,increase,decrease",
+      "detail": "mut_fns=3, unguarded=3, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1a6de9da2e0bf81d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::obligation_debts",
+      "symbol": "init_debt,increase,decrease,accrue_interest",
+      "detail": "mut_fns=4, unguarded=4, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_33c1c27bb8111278",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::obligation_key_display",
+      "symbol": "init_display",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_285763c080b63cbd",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::obligation_test",
+      "symbol": "do_action_with_locked_obligation_error_test,do_action_with_unlocked_obligation_test,force_unlock_when_obligation_unhealthy_test,try_lock_obligation_with_unregistered_lock_key_error_test",
+      "detail": "cap_symbols=4, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_4477b5eea87c154d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::obligation_test",
+      "symbol": "protocol::oracle_t::calc_scaled_price,protocol::oracle_t::init_t,x_oracle::x_oracle::update_price",
+      "detail": "oracle_calls=3",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_6d65834b8503a467",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::open_obligation",
+      "symbol": "create_obligation,open_obligation_entry",
+      "detail": "cap_symbols=2, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_3938cf9730bb1110",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::open_obligation_t",
+      "symbol": "open_obligation_t",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_c3537334bd0cf092",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::oracle_t",
+      "symbol": "init_t",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_f45cb5f93ed096e3",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::oracle_t",
+      "symbol": "init_t",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_83da3b38a2d5d2fa",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::oracle_t",
+      "symbol": "x_oracle::x_oracle::init_t",
+      "detail": "oracle_calls=1",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_07ea3b7ba878b498",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::price",
+      "symbol": "get_price,protocol::error::oracle_price_not_found_error,protocol::error::oracle_stale_price_error,protocol::error::oracle_zero_price_error",
+      "detail": "oracle_calls=8",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1e1342312ff9faa8",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::price",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_852f655fe9f12b60",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::redeem",
+      "symbol": "redeem_entry,redeem",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_29c3cf12e9b9abdc",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::redeem",
+      "symbol": "redeem,redeem_entry",
+      "detail": "cap_symbols=2, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e91306fedafc3b0a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::redeem",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_f8d0a27a1d2efd83",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::redeem",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_34cca7db7ea547b1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::redeem_test",
+      "symbol": "redeem_test",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_7e4ee84ae68d73ad",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::redeem_test",
+      "symbol": "protocol::oracle_t::calc_scaled_price,protocol::oracle_t::init_t,x_oracle::x_oracle::update_price",
+      "detail": "oracle_calls=3",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_ab0b8e77a0955ac0",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::redeem_test",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_6ef44d8551748a65",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::redeem_test",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_2fb16e93f56a3fa1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::repay",
+      "symbol": "repay",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_75e102384aa80e26",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::repay",
+      "symbol": "repay",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a2a045d12b9276e9",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_COIN_11",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::repay",
+      "detail": "static_pattern=COIN-11",
+      "defect_classes": [
+        "B1",
+        "D1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_336d9eb1c926fefe",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::repay",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_60ad584268f0aa2a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::repay_test",
+      "symbol": "repay_more_than_debt_test,repay_on_locked_obligation_failed_test,repay_test,repay_zero_coin_failed_test",
+      "detail": "cap_symbols=4, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_285f2b84225da29d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ORACLE_CALL",
+      "category": "oracle_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::repay_test",
+      "symbol": "protocol::oracle_t::calc_scaled_price,protocol::oracle_t::init_t,x_oracle::x_oracle::update_price",
+      "detail": "oracle_calls=3",
+      "defect_classes": [
+        "C1",
+        "C3"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_70fa279573ae1555",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::reserve",
+      "symbol": "register_coin,init_market_coin_price_table,increase_debt,handle_repay",
+      "detail": "mut_fns=15, unguarded=15, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_0f516e4d33c4785a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_FLASHLOAN_CALL",
+      "category": "flashloan_call",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::reserve",
+      "symbol": "borrow_flash_loan,borrow_flash_loan_internal,flash_loan_fee,flash_loan_fee_denominator",
+      "detail": "flashloan_calls=11",
+      "defect_classes": [
+        "D1",
+        "F1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_cede9152a2b204b6",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::reserve",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1c877f1094649fb4",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_DOF_04",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::reserve",
+      "detail": "static_pattern=DOF-04",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_0cd20ab83ee9ea00",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARE_08",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::reserve",
+      "detail": "static_pattern=SHARE-08",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_fad090d71b8195dd",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::risk_model",
+      "symbol": "add_risk_model",
+      "detail": "mut_fns=1, unguarded=0, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_3fa7c37e3ff17232",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::risk_model",
+      "symbol": "add_risk_model,create_risk_model_change",
+      "detail": "cap_symbols=2, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_f7942108bf9071aa",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::risk_model",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_dd98220403d55836",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::risk_model_t",
+      "symbol": "add_risk_model_t",
+      "detail": "mut_fns=1, unguarded=0, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_ade83cd9257eb79a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::risk_model_t",
+      "symbol": "add_risk_model_t",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_9e5aeac37a35c0b5",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::transaction_utils_t",
+      "symbol": "skip_epoch",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_457d8f1b72df7009",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_ARITH_03",
+      "category": "static_defect",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::value_calculator",
+      "detail": "static_pattern=ARITH-03",
+      "defect_classes": [
+        "A1",
+        "A4"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_16ce3ff9944a40d6",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::version",
+      "symbol": "upgrade",
+      "detail": "mut_fns=1, unguarded=0, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1529b87b8da3c665",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::version",
+      "symbol": "VersionCap,create_cap_for_testing,init,upgrade",
+      "detail": "cap_symbols=5, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_ab666ca02a7391e2",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::withdraw_collateral",
+      "symbol": "withdraw_collateral_entry,withdraw_collateral",
+      "detail": "mut_fns=2, unguarded=2, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_fdc9ae089c88dee8",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::withdraw_collateral",
+      "symbol": "withdraw_collateral,withdraw_collateral_entry",
+      "detail": "cap_symbols=2, admin_defects=['CAP-01', 'CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_3446d52062184878",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_TIME_12",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::withdraw_collateral",
+      "detail": "static_pattern=TIME-12",
+      "defect_classes": [
+        "C1",
+        "C2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_839ae92148794f0d",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::protocol_whitelist",
+      "symbol": "add_whitelist_address,remove_whitelist_address,switch_to_whitelist_mode,allow_all",
+      "detail": "mut_fns=5, unguarded=5, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_be56db650b0d70de",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_DOF_04",
+      "category": "static_defect",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::market_query",
+      "detail": "static_pattern=DOF-04",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_c695478fa3da4d4a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::obligation_query",
+      "symbol": "obligation_data",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_e39f742cf3a7fde1",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::btc",
+      "symbol": "mint",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1302f210316edf81",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::btc",
+      "symbol": "init",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5cf7fbc184d52908",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::eth",
+      "symbol": "mint",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_d516ed4aac48ce42",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::eth",
+      "symbol": "init",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_601364c6e70f98fb",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::usdc",
+      "symbol": "mint",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a87a32b2fb4a9b71",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::usdc",
+      "symbol": "init",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_5d9595824cc8a21c",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "HIGH",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::usdt",
+      "symbol": "mint",
+      "detail": "mut_fns=1, unguarded=1, shared_structs=1",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_75e19c23eaa2511a",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_lending_protocol",
+      "module_key": "sui_lending_protocol::usdt",
+      "symbol": "init",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_1c700c3eae00c43f",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_prover",
+      "module_key": "sui_prover::accumulator_spec",
+      "symbol": "emit_withdraw_event_spec",
+      "detail": "cap_symbols=1, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_3d690cdad952f3d4",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "HIGH",
+      "protocol": "sui_prover",
+      "module_key": "sui_prover::funds_accumulator_spec",
+      "symbol": "reserve_object_funds_for_withdrawal_spec,withdraw_from_accumulator_address_spec",
+      "detail": "cap_symbols=2, admin_defects=['CAP-02']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_a2226ff14d3541d2",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_SHARED_OBJECT_MUTATION",
+      "category": "shared_object_mutation",
+      "severity": "MEDIUM",
+      "protocol": "sui_prover",
+      "module_key": "sui_prover::kiosk_spec",
+      "symbol": "has_access_spec",
+      "detail": "mut_fns=1, unguarded=0, shared_structs=0",
+      "defect_classes": [
+        "B1",
+        "D2"
+      ]
+    },
+    {
+      "fact_id": "fact_knowdit_379a4289891c5109",
+      "tool": "knowdit",
+      "rule_id": "KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+      "category": "capability_admin",
+      "severity": "MEDIUM",
+      "protocol": "sui_prover",
+      "module_key": "sui_prover::kiosk_spec",
+      "symbol": "has_access_spec",
+      "detail": "cap_symbols=1, admin_defects=['CAP-01']",
+      "defect_classes": [
+        "B2",
+        "E1"
+      ]
+    }
+  ],
+  "packages": [
+    {
+      "protocol": "cetus_clmm_interface",
+      "rel_path": "cetus-clmm-interface/sui/cetus_clmm",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 13,
+      "functions_count": 284,
+      "facts_emitted": 23
+    },
+    {
+      "protocol": "cetus_clmm_interface",
+      "rel_path": "cetus-clmm-interface/sui/clmm_vester",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 2,
+      "functions_count": 22,
+      "facts_emitted": 2
+    },
+    {
+      "protocol": "cetus_clmm_interface",
+      "rel_path": "cetus-clmm-interface/sui/dca",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 3,
+      "functions_count": 5,
+      "facts_emitted": 1
+    },
+    {
+      "protocol": "cetus_clmm_interface",
+      "rel_path": "cetus-clmm-interface/sui/limit-order",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 3,
+      "functions_count": 11,
+      "facts_emitted": 2
+    },
+    {
+      "protocol": "cetus_clmm_interface",
+      "rel_path": "cetus-clmm-interface/sui/lp_burn",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 1,
+      "functions_count": 9,
+      "facts_emitted": 2
+    },
+    {
+      "protocol": "cetus_clmm_interface",
+      "rel_path": "cetus-clmm-interface/sui/stable_farming",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 5,
+      "functions_count": 114,
+      "facts_emitted": 4
+    },
+    {
+      "protocol": "cetus_clmm_interface",
+      "rel_path": "cetus-clmm-interface/sui/vaults",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 5,
+      "functions_count": 24,
+      "facts_emitted": 3
+    },
+    {
+      "protocol": "cvl_move_proto",
+      "rel_path": "cvl-move-proto/certora_sui_summaries",
+      "depth": 2,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 22,
+      "functions_count": 151,
+      "facts_emitted": 2
+    },
+    {
+      "protocol": "cvl_move_proto",
+      "rel_path": "cvl-move-proto/cvlm",
+      "depth": 2,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 8,
+      "functions_count": 56,
+      "facts_emitted": 1
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/account",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 3,
+      "functions_count": 54,
+      "facts_emitted": 6
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/dbtc",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 1,
+      "functions_count": 1,
+      "facts_emitted": 0
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/deepbook",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 21,
+      "functions_count": 549,
+      "facts_emitted": 26
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/deepbook_core_account",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 2,
+      "functions_count": 28,
+      "facts_emitted": 4
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/deepbook_margin",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 14,
+      "functions_count": 387,
+      "facts_emitted": 26
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/fixed_math",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 2,
+      "functions_count": 34,
+      "facts_emitted": 1
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/margin_liquidation",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 1,
+      "functions_count": 25,
+      "facts_emitted": 2
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/predict",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 29,
+      "functions_count": 878,
+      "facts_emitted": 36
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/predict_math",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 2,
+      "functions_count": 37,
+      "facts_emitted": 0
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/predict_orders",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 6,
+      "functions_count": 248,
+      "facts_emitted": 10
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/propbook",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 6,
+      "functions_count": 160,
+      "facts_emitted": 6
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/sessions",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 2,
+      "functions_count": 29,
+      "facts_emitted": 5
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/token",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 1,
+      "functions_count": 7,
+      "facts_emitted": 4
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/packages/usdc",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 1,
+      "functions_count": 1,
+      "facts_emitted": 0
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/vendor/deep",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 1,
+      "functions_count": 7,
+      "facts_emitted": 0
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/vendor/pyth_lazer",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 12,
+      "functions_count": 127,
+      "facts_emitted": 8
+    },
+    {
+      "protocol": "deepbookv3",
+      "rel_path": "deepbookv3/vendor/pyth_lazer_mainnet",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 14,
+      "functions_count": 140,
+      "facts_emitted": 0
+    },
+    {
+      "protocol": "integer_mate",
+      "rel_path": "integer-mate",
+      "depth": 1,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 8,
+      "functions_count": 129,
+      "facts_emitted": 4
+    },
+    {
+      "protocol": "movy",
+      "rel_path": "movy/move/movy",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 4,
+      "functions_count": 32,
+      "facts_emitted": 2
+    },
+    {
+      "protocol": "movy",
+      "rel_path": "movy/test-data/counter",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 1,
+      "functions_count": 3,
+      "facts_emitted": 1
+    },
+    {
+      "protocol": "movy",
+      "rel_path": "movy/test-data/overflow",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 1,
+      "functions_count": 6,
+      "facts_emitted": 1
+    },
+    {
+      "protocol": "movy",
+      "rel_path": "movy/test-data/overflow_oracle",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 1,
+      "functions_count": 6,
+      "facts_emitted": 2
+    },
+    {
+      "protocol": "sui_lending_protocol",
+      "rel_path": "sui-lending-protocol/contracts/protocol",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 56,
+      "functions_count": 479,
+      "facts_emitted": 122
+    },
+    {
+      "protocol": "sui_lending_protocol",
+      "rel_path": "sui-lending-protocol/contracts/protocol_whitelist",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 1,
+      "functions_count": 5,
+      "facts_emitted": 1
+    },
+    {
+      "protocol": "sui_lending_protocol",
+      "rel_path": "sui-lending-protocol/contracts/query",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 2,
+      "functions_count": 6,
+      "facts_emitted": 2
+    },
+    {
+      "protocol": "sui_lending_protocol",
+      "rel_path": "sui-lending-protocol/contracts/test_coin",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 5,
+      "functions_count": 9,
+      "facts_emitted": 8
+    },
+    {
+      "protocol": "sui_prover",
+      "rel_path": "sui-prover/packages/prover",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 4,
+      "functions_count": 95,
+      "facts_emitted": 0
+    },
+    {
+      "protocol": "sui_prover",
+      "rel_path": "sui-prover/packages/sui-prover",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "NO_MOVE_FILES_FOUND",
+      "modules_count": 0,
+      "functions_count": 0,
+      "facts_emitted": 0
+    },
+    {
+      "protocol": "sui_prover",
+      "rel_path": "sui-prover/packages/sui-specs",
+      "depth": 3,
+      "has_move_toml": true,
+      "status": "OK",
+      "modules_count": 30,
+      "functions_count": 77,
+      "facts_emitted": 4
+    }
+  ]
+}

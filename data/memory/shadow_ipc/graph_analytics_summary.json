@@ -1,0 +1,748 @@
+{
+  "ok": true,
+  "schema_version": "pkg63-live-graph-analytics-v1",
+  "generated_at": "2026-11-28T20:50:27.052642+00:00",
+  "ipc_dir": "C:\\Users\\User\\Desktop\\Shadow1\\data\\memory\\shadow_ipc",
+  "summary_path": "C:\\Users\\User\\Desktop\\Shadow1\\data\\memory\\shadow_ipc\\graph_analytics_summary.json",
+  "pgq_sqlite_path": "C:\\Users\\User\\Desktop\\Shadow1\\data\\memory\\duckpgq_graph.sqlite3",
+  "sources_loaded": {
+    "sheaf_hotspots": 0,
+    "leontief_priors": 17,
+    "static_datalog_facts": 321,
+    "recombined_oracles": 0
+  },
+  "graph_counts": {
+    "protocol_modules": 181,
+    "recombined_oracles": 0,
+    "static_datalog_facts": 321,
+    "total_nodes": 502,
+    "total_edges": 327,
+    "edge_type_counts": {
+      "SHEAF_TENSION": 0,
+      "LEONTIEF_CONTAGION": 6,
+      "GUARDS_MODULE": 0,
+      "FLAGS_MODULE": 321
+    }
+  },
+  "neo4j_status": "AUTH_NOT_CONFIGURED",
+  "neo4j_nodes_merged": 0,
+  "neo4j_edges_merged": 0,
+  "arcadedb_status": "UNAVAILABLE",
+  "arcadedb_nodes_merged": 0,
+  "arcadedb_edges_merged": 0,
+  "pgq_vertices_merged": 502,
+  "pgq_edges_merged": 327,
+  "pgq_total_vertices": 502,
+  "pgq_total_edges": 327,
+  "katz_metrics": {
+    "alpha": 0.85,
+    "spectral_radius": 0.0,
+    "residual_linf": 6.661338147750939e-16
+  },
+  "top_katz_nodes": [
+    {
+      "rank": 1,
+      "module_key": "navi_prime::lending",
+      "protocol": "navi_prime",
+      "katz_score": 2.396215
+    },
+    {
+      "rank": 2,
+      "module_key": "cetus_clmm::pool",
+      "protocol": "cetus_clmm",
+      "katz_score": 2.051837
+    },
+    {
+      "rank": 3,
+      "module_key": "deepbook::pool",
+      "protocol": "deepbook",
+      "katz_score": 1.420461
+    },
+    {
+      "rank": 4,
+      "module_key": "suilend::lending_market",
+      "protocol": "suilend",
+      "katz_score": 1.420254
+    },
+    {
+      "rank": 5,
+      "module_key": "aftermath::pool",
+      "protocol": "aftermath",
+      "katz_score": 1.0
+    },
+    {
+      "rank": 6,
+      "module_key": "bluefin::perpetuals",
+      "protocol": "bluefin",
+      "katz_score": 1.0
+    },
+    {
+      "rank": 7,
+      "module_key": "bucket_protocol::buck",
+      "protocol": "bucket_protocol",
+      "katz_score": 1.0
+    },
+    {
+      "rank": 8,
+      "module_key": "cetus_clmm_interface::acl",
+      "protocol": "cetus_clmm_interface",
+      "katz_score": 1.0
+    },
+    {
+      "rank": 9,
+      "module_key": "cetus_clmm_interface::clmm_math",
+      "protocol": "cetus_clmm_interface",
+      "katz_score": 1.0
+    },
+    {
+      "rank": 10,
+      "module_key": "cetus_clmm_interface::clmm_vester",
+      "protocol": "cetus_clmm_interface",
+      "katz_score": 1.0
+    },
+    {
+      "rank": 11,
+      "module_key": "cetus_clmm_interface::config",
+      "protocol": "cetus_clmm_interface",
+      "katz_score": 1.0
+    },
+    {
+      "rank": 12,
+      "module_key": "cetus_clmm_interface::factory",
+      "protocol": "cetus_clmm_interface",
+      "katz_score": 1.0
+    },
+    {
+      "rank": 13,
+      "module_key": "cetus_clmm_interface::limit_order",
+      "protocol": "cetus_clmm_interface",
+      "katz_score": 1.0
+    },
+    {
+      "rank": 14,
+      "module_key": "cetus_clmm_interface::lp_burn",
+      "protocol": "cetus_clmm_interface",
+      "katz_score": 1.0
+    },
+    {
+      "rank": 15,
+      "module_key": "cetus_clmm_interface::order",
+      "protocol": "cetus_clmm_interface",
+      "katz_score": 1.0
+    }
+  ],
+  "shortest_attack_paths": [],
+  "wcc_count": 175,
+  "largest_wcc_size": 7,
+  "bridges_count": 6,
+  "articulation_points": [
+    "cetus_clmm::pool",
+    "deepbook::pool",
+    "navi_prime::lending",
+    "scallop_protocol::market"
+  ],
+  "bridge_hubs": [
+    {
+      "module_key": "cetus_clmm::pool",
+      "protocol": "cetus_clmm",
+      "degree": 3,
+      "is_articulation_point": true,
+      "incident_bridges": 3,
+      "cross_protocol_neighbors": 3,
+      "bridge_articulation_score": 5.95
+    },
+    {
+      "module_key": "deepbook::pool",
+      "protocol": "deepbook",
+      "degree": 2,
+      "is_articulation_point": true,
+      "incident_bridges": 2,
+      "cross_protocol_neighbors": 2,
+      "bridge_articulation_score": 4.55
+    },
+    {
+      "module_key": "navi_prime::lending",
+      "protocol": "navi_prime",
+      "degree": 2,
+      "is_articulation_point": true,
+      "incident_bridges": 2,
+      "cross_protocol_neighbors": 2,
+      "bridge_articulation_score": 4.3
+    },
+    {
+      "module_key": "scallop_protocol::market",
+      "protocol": "scallop_protocol",
+      "degree": 2,
+      "is_articulation_point": true,
+      "incident_bridges": 2,
+      "cross_protocol_neighbors": 2,
+      "bridge_articulation_score": 4.3
+    },
+    {
+      "module_key": "aftermath::pool",
+      "protocol": "aftermath",
+      "degree": 1,
+      "is_articulation_point": false,
+      "incident_bridges": 1,
+      "cross_protocol_neighbors": 1,
+      "bridge_articulation_score": 1.4
+    },
+    {
+      "module_key": "suilend::lending_market",
+      "protocol": "suilend",
+      "degree": 1,
+      "is_articulation_point": false,
+      "incident_bridges": 1,
+      "cross_protocol_neighbors": 1,
+      "bridge_articulation_score": 1.4
+    },
+    {
+      "module_key": "typus::vault",
+      "protocol": "typus",
+      "degree": 1,
+      "is_articulation_point": false,
+      "incident_bridges": 1,
+      "cross_protocol_neighbors": 1,
+      "bridge_articulation_score": 1.4
+    },
+    {
+      "module_key": "bluefin::perpetuals",
+      "protocol": "bluefin",
+      "degree": 0,
+      "is_articulation_point": false,
+      "incident_bridges": 0,
+      "cross_protocol_neighbors": 0,
+      "bridge_articulation_score": 0.0
+    },
+    {
+      "module_key": "bucket_protocol::buck",
+      "protocol": "bucket_protocol",
+      "degree": 0,
+      "is_articulation_point": false,
+      "incident_bridges": 0,
+      "cross_protocol_neighbors": 0,
+      "bridge_articulation_score": 0.0
+    },
+    {
+      "module_key": "cetus_clmm_interface::acl",
+      "protocol": "cetus_clmm_interface",
+      "degree": 0,
+      "is_articulation_point": false,
+      "incident_bridges": 0,
+      "cross_protocol_neighbors": 0,
+      "bridge_articulation_score": 0.0
+    },
+    {
+      "module_key": "cetus_clmm_interface::clmm_math",
+      "protocol": "cetus_clmm_interface",
+      "degree": 0,
+      "is_articulation_point": false,
+      "incident_bridges": 0,
+      "cross_protocol_neighbors": 0,
+      "bridge_articulation_score": 0.0
+    },
+    {
+      "module_key": "cetus_clmm_interface::clmm_vester",
+      "protocol": "cetus_clmm_interface",
+      "degree": 0,
+      "is_articulation_point": false,
+      "incident_bridges": 0,
+      "cross_protocol_neighbors": 0,
+      "bridge_articulation_score": 0.0
+    },
+    {
+      "module_key": "cetus_clmm_interface::config",
+      "protocol": "cetus_clmm_interface",
+      "degree": 0,
+      "is_articulation_point": false,
+      "incident_bridges": 0,
+      "cross_protocol_neighbors": 0,
+      "bridge_articulation_score": 0.0
+    },
+    {
+      "module_key": "cetus_clmm_interface::factory",
+      "protocol": "cetus_clmm_interface",
+      "degree": 0,
+      "is_articulation_point": false,
+      "incident_bridges": 0,
+      "cross_protocol_neighbors": 0,
+      "bridge_articulation_score": 0.0
+    },
+    {
+      "module_key": "cetus_clmm_interface::limit_order",
+      "protocol": "cetus_clmm_interface",
+      "degree": 0,
+      "is_articulation_point": false,
+      "incident_bridges": 0,
+      "cross_protocol_neighbors": 0,
+      "bridge_articulation_score": 0.0
+    }
+  ],
+  "knn_transfer_targets": [
+    {
+      "target_module": "aftermath::pool",
+      "protocol": "aftermath",
+      "knn_transfer_score": 1.0,
+      "mean_cosine_similarity": 0.936138,
+      "graph_distance": 1,
+      "is_graph_neighbor": true,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.991055,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.924402,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.917106,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.911989,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "suilend::lending_market",
+      "protocol": "suilend",
+      "knn_transfer_score": 1.0,
+      "mean_cosine_similarity": 0.930692,
+      "graph_distance": 1,
+      "is_graph_neighbor": true,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.989371,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.92024,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.907592,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.905564,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "typus::vault",
+      "protocol": "typus",
+      "knn_transfer_score": 1.0,
+      "mean_cosine_similarity": 0.926958,
+      "graph_distance": 1,
+      "is_graph_neighbor": true,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.981221,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.913761,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.909882,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.902969,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "turbos_finance::pool",
+      "protocol": "turbos_finance",
+      "knn_transfer_score": 0.913212,
+      "mean_cosine_similarity": 0.913212,
+      "graph_distance": null,
+      "is_graph_neighbor": false,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.970535,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.904278,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.891648,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.886386,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "bucket_protocol::buck",
+      "protocol": "bucket_protocol",
+      "knn_transfer_score": 0.912549,
+      "mean_cosine_similarity": 0.912549,
+      "graph_distance": null,
+      "is_graph_neighbor": false,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.967879,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.902791,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.890423,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.889104,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "flowx_clmm::pool",
+      "protocol": "flowx_clmm",
+      "knn_transfer_score": 0.912299,
+      "mean_cosine_similarity": 0.912299,
+      "graph_distance": null,
+      "is_graph_neighbor": false,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.970503,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.901618,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.890373,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.8867,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "nemo_yield::market",
+      "protocol": "nemo_yield",
+      "knn_transfer_score": 0.911707,
+      "mean_cosine_similarity": 0.911707,
+      "graph_distance": null,
+      "is_graph_neighbor": false,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.966083,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.90049,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.895185,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.88507,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "volo_lst::stake_pool",
+      "protocol": "volo_lst",
+      "knn_transfer_score": 0.908515,
+      "mean_cosine_similarity": 0.908515,
+      "graph_distance": null,
+      "is_graph_neighbor": false,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.963412,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.89994,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.8864,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.884306,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "kriya_dex::spot_dex",
+      "protocol": "kriya_dex",
+      "knn_transfer_score": 0.826815,
+      "mean_cosine_similarity": 0.826815,
+      "graph_distance": null,
+      "is_graph_neighbor": false,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.882141,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.823899,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.803772,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.797448,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "bluefin::perpetuals",
+      "protocol": "bluefin",
+      "knn_transfer_score": 0.8262,
+      "mean_cosine_similarity": 0.8262,
+      "graph_distance": null,
+      "is_graph_neighbor": false,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.885991,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.820152,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.80992,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.788738,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "haedal_lst::staking",
+      "protocol": "haedal_lst",
+      "knn_transfer_score": 0.826085,
+      "mean_cosine_similarity": 0.826085,
+      "graph_distance": null,
+      "is_graph_neighbor": false,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.881839,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.823203,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.801012,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.798286,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "wormhole_bridge::state",
+      "protocol": "wormhole_bridge",
+      "knn_transfer_score": 0.823863,
+      "mean_cosine_similarity": 0.823863,
+      "graph_distance": null,
+      "is_graph_neighbor": false,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.878307,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.818508,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.80478,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.793859,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "pyth_network::price_info",
+      "protocol": "pyth_network",
+      "knn_transfer_score": 0.759271,
+      "mean_cosine_similarity": 0.759271,
+      "graph_distance": null,
+      "is_graph_neighbor": false,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.811749,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.754711,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.738908,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.731715,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "deepbookv3::market_lifecycle_cap",
+      "protocol": "deepbookv3",
+      "knn_transfer_score": 0.294997,
+      "mean_cosine_similarity": 0.294997,
+      "graph_distance": null,
+      "is_graph_neighbor": false,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.343996,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.334285,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.327984,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.173724,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    },
+    {
+      "target_module": "deepbookv3::market_manager",
+      "protocol": "deepbookv3",
+      "knn_transfer_score": 0.294997,
+      "mean_cosine_similarity": 0.294997,
+      "graph_distance": null,
+      "is_graph_neighbor": false,
+      "nearest_verified_seeds": [
+        {
+          "seed_module": "scallop_protocol::market",
+          "cosine_similarity": 0.343996,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "cetus_clmm::pool",
+          "cosine_similarity": 0.334285,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "deepbook::pool",
+          "cosine_similarity": 0.327984,
+          "evidence_tier": "VERIFIED_E2"
+        },
+        {
+          "seed_module": "navi_prime::lending",
+          "cosine_similarity": 0.173724,
+          "evidence_tier": "VERIFIED_E2"
+        }
+      ],
+      "suggested_defect_classes": []
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "gcp-protocols17-fix-28",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 180.0,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/gcp-protocols17-fix-28.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 535,
+      "time": "2026-11-28 01:26:47",
+      "report": "@dept1-fw-27 [done] Read-Only Diagnose GCP `shadow-control` (`shadow-511912`, `0` Restarts/Edits/DB-Mutationen):\n\n1. **Git-Commit & `PROTOCOLS_17` Import-Guard:**\n   - `/mnt/disks/shadow-data/Shadow1_release` steht auf **`d1cd6dbe`** (weder `273edd18` noch `aefe448c` ausgerollt).\n   - Alle aktiven `shadow-*` Units (`shadow-movy-orchestrator` PID 145320, `shadow-prometheus-exporter` PID 145316, `shadow-rust-controller` PID 145321, `shadow-movy-engine`, `shadow-telemetry-engine`) laufen als `User=User` mit `WorkingDirectory=/mnt/disks/shadow-data/Shadow1` (Commit `a1a0df41`, dirty) ohne `PYTHONPATH`.\n   - **Ursache Import-Guard (`movy_orchestrator_systemd.log`):** `cannot import name 'PROTOCOLS_17'` trat historisch 2x auf (`2026-11-27T23:56:45Z` Z.96164, `2026-11-28T00:01:23Z` Z.96177), danach um `00:12:59Z–00:20:36Z` `cannot import name 'write_canonical_leontief_sbf_and_arrow'` im damals noch alten laufenden Prozess. Um `00:13Z` wurden `kuzu_cpg_engine.py`, `release_learning.py`, `movy_dual_solver_sync_orchestrator.py` (identische SHA-256 zu `Shadow1_release` `d1cd6dbe`, `root:root 0664`) nach `Shadow1/` gespiegelt; seit dem Service-Restart um `00:22:58Z` importiert `PROTOCOLS_17` (`17`) und `write_canonical_leontief_sbf_and_arrow` (L430) fehlerfrei (`0` Import-Guard-Fehler nach `00:22:58Z`).\n   - **Offener Split-Brain:** `/usr/local/bin/shadow-rust-controller` (`Nov 28 00:22`, `13,887,472 B`) vs. `Shadow1_release` (kein `target/release`-Binary); `Shadow1/` ist weiter aktives systemd-`WorkingDirectory`.\n\n2. **`domain_live_pack.json`, `:9101/metrics` & `:9101/dataflow`:**\n   - Aktuell sind beide `domain_live_pack.json` **`User:User 0640`** (`Shadow1` `437 B` `Nov 28 00:09`, `Shadow1_release` `196 B` `Nov 27 23:47`); da `shadow-prometheus-exporter` als `User=User` läuft, liefert `:9101/metrics` jetzt **`shadow_domain_pack_loaded 1.0`** (`knowledge_and_graphs.domain_pack_loaded: true`).\n   - `:9101/dataflow` (`00:24:12Z`) liefert jetzt **`framework_performance.targets_scanned: 12`** (`executions_total: 202172`, `stagnant_targets: 1` `scallop_protocol`).\n   - **Exporter/Controller Split-Brain bleibt aktiv:** `shadow_prometheus_exporter.py` (L47-54) wählt `VM_SHADOW_DIR = .../Shadow1_release`, sodass `:9101/dataflow` `memory_dir=.../Shadow1_release/data/memory` liest (`kuzu_l2_summary.present=false`, `kuzu_w_complete=false`, `duckdb_pgq/ladybug/helix=false`), während der Orchestrator nach `.../Shadow1/data/memory/` schreibt. Zudem meldet `shadow-rust-controller."
+    }
+  ]
+}

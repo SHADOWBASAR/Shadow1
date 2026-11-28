@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "oc-gcp-strategy-28",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 235.8,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/oc-gcp-strategy-28.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 516,
+      "time": "2026-11-28 00:23:35",
+      "report": "@coordinator [done] [OC-B done]\ntask-B1: `StrategyPivotGuard` in `scripts/shadow_movy_l0_l9_engine.py` integriert (`executions >= 1000`, `abort_rate > 0.95`, `coverage_hits <= 5` -> rotiert Movy-Flags deterministisch, schreibt S8707-sicheres `strategy_pivots.jsonl` + additive `ipc_strategy_pivots`-Zeile + `movy_control_<target>.json`; `build_worker_launch_argv` in `scripts/movy_dual_solver_sync_orchestrator.py` übernimmt erlaubte `active_strategy_flags`).\ntask-B2: `RamGuard` (`DEFAULT_MIN_AVAIL_MB=8192`, `DEFAULT_MAX_WORKERS=6`, `/proc/meminfo` `MemAvailable`) in `shadow_movy_l0_l9_engine.py` + `check_system_resource_budget` / `can_spawn_movy_worker` / `SHADOW_MAX_MOVY_WORKERS=6`-Fallback in `movy_dual_solver_sync_orchestrator.py` integriert (alle bestehenden `test_movy_process_supervision.py`-Tests bleiben grün).\ntask-B3: `CrashTriageQueue` in `scripts/movy_dual_solver_sync_orchestrator.py` integriert (Crash-Dedup `.crash`+`.json` -> E1 `crash_triage_queue.jsonl`; `record_e2_verified` erzwingt >=2 unabhängige Solver-Familien + Patched-Negative-Control und exaktes 11-Spalten-`cognee_telemetry_events`-Schema ohne `framework`; `record_e3_replayed` erzwingt >$100 + Replay + Patched-Control + `@verifier`; 0 `shutil.rmtree`, 0 `DROP TABLE`, 0 `== 0.0`, 0 `/tmp/`).\n8-Glieder-Kette:\n1. Quelle: `eval.json` (`executions_total`, `abort_seeds`, `coverage_hits`), `/proc/meminfo`, `crashes/*.crash|*.json`\n2. Caller: `MovyOfflineEngine.publish_autonomous_pool_artifacts`, `check_and_monitor_processes`, `consolidate_all_crashes_and_pocs`\n3. Eingabe: Target-Eval-Metriken, `MemAvailable` + aktive Movy-Worker, rohe Crash-Artefakte & Solver-Familien\n4. Verarbeitung: `StrategyPivotGuard.should_pivot` + Flag-Rotation, `RamGuard.can_spawn_worker`, `CrashTriageQueue.deduplicate_crashes` + `record_e2_verified`/`record_e3_replayed`\n5. Ausgabe: `strategy_pivots.jsonl`, `movy_control_<target>.json`, Worker-Cap/RAM-Gate, `crash_triage_queue.jsonl` (`E1_CANDIDATE`), `cognee_telemetry_events` (`E2_VERIFIED`/`E3_REPLAYED`)\n6. Writer: S8707-contained IPC JSONL/JSON & additive SQLite `INSERT` (explizite Spaltenliste, 0 DB-Resets)\n7. Leser: `build_worker_launch_argv` (Worker-Launch-Flags), Orchestrator Spawn-Budget, Telemetry/Analytics\n8. Nächste Entscheidung: `scallop_protocol` rotiert Strategien statt Blind-Loop; Worker-Spawns respektieren 8192MB/6-Worker-Cap; einzigartige Crashes warten als `E1_CANDIDATE` auf unabhängige Multi-Framework-Verifikation.\ntests: `tests/test_gcp_adaptive_strat"
+    }
+  ]
+}

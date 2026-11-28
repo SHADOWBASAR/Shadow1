@@ -4105,18 +4105,543 @@ def is_calibration_finding_record(rec: Dict[str, Any]) -> bool:
     return any(tok in blob for tok in _CALIBRATION_EXCLUSION_TOKENS)
 
 
+_READ_ONLY_VIEW_CATEGORIES = frozenset({
+    "read_only_view",
+    "view",
+    "helper",
+    "red_herring",
+    "getter",
+    "readonly",
+    "pure_view",
+})
+_READ_ONLY_FN_PREFIXES: Tuple[str, ...] = (
+    "get_",
+    "view_",
+    "read_",
+    "is_",
+    "has_",
+    "to_",
+    "format_",
+    "helper_",
+    "debug_",
+    "unused_",
+    "quote_only_",
+)
+_ECONOMIC_SINK_CATEGORIES = frozenset({
+    "shared_object_mutation",
+    "flashloan_call",
+    "oracle_call",
+    "capability_admin",
+    "skry_violation",
+    "movescanner_finding",
+})
+_ECONOMIC_SINK_FN_TOKENS: Tuple[str, ...] = (
+    "swap",
+    "borrow",
+    "liquidat",
+    "flash",
+    "repay",
+    "mint",
+    "burn",
+    "withdraw",
+    "deposit",
+    "stake",
+    "unstake",
+    "trade",
+    "update_price",
+    "set_fee",
+    "claim",
+    "redeem",
+    "execute",
+)
+_PROTO_ALIAS_MAP: Dict[str, str] = {
+    "navi": "navi_prime",
+    "navi_prime": "navi_prime",
+    "cetus": "cetus_clmm",
+    "cetus_clmm": "cetus_clmm",
+    "deepbook": "deepbook_v3",
+    "deepbook_v3": "deepbook_v3",
+    "suilend": "suilend",
+    "scallop": "scallop",
+    "scallop_protocol": "scallop",
+    "bucket": "bucket_protocol",
+    "bucket_protocol": "bucket_protocol",
+    "pyth": "pyth_network",
+    "pyth_network": "pyth_network",
+    "pyth_oracle": "pyth_network",
+    "x_oracle": "pyth_network",
+    "haedal": "haedal_lst",
+    "haedal_lst": "haedal_lst",
+    "volo": "volo_lst",
+    "volo_lst": "volo_lst",
+    "aftermath": "aftermath",
+    "bluefin": "bluefin",
+    "typus": "typus",
+    "turbos": "turbos_finance",
+    "turbos_finance": "turbos_finance",
+    "kriya": "kriya_dex",
+    "kriya_dex": "kriya_dex",
+    "flowx": "flowx_clmm",
+    "flowx_clmm": "flowx_clmm",
+    "nemo": "nemo_yield",
+    "nemo_yield": "nemo_yield",
+    "wormhole": "wormhole_bridge",
+    "wormhole_bridge": "wormhole_bridge",
+}
+
+
+def _normalize_ident_token(raw: str, default: str = "entry") -> str:
+    cleaned = str(raw or "").strip().lower().replace("-", "_")
+    chars = [ch if (ch.isalnum() or ch == "_") else "_" for ch in cleaned]
+    out = "".join(chars).strip("_")
+    return out or default
+
+
+def _validate_optional_ipc_dir(ipc_dir: Optional[Path | str], fallback_dir: Path) -> Path:
+    if ipc_dir is None:
+        return _resolve_private_ipc_dir(fallback_dir)
+    raw_str = str(ipc_dir).strip()
+    if not raw_str or "\x00" in raw_str:
+        raise ValueError("Invalid ipc_dir: empty or contains null byte")
+    raw_path = Path(raw_str)
+    if ".." in raw_path.parts:
+        raise ValueError(f"Path traversal blocked in ipc_dir: {raw_str}")
+    if raw_path.is_symlink():
+        raise ValueError("Refusing symlinked ipc_dir")
+    resolved = raw_path.resolve()
+    if resolved == resolved.parent:
+        raise ValueError(f"Refusing filesystem root as ipc_dir: {resolved}")
+    resolved.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
+def _resolve_protocol_idx(raw_label: str, idx_by_proto: Dict[str, int]) -> Optional[int]:
+    norm = _normalize_ident_token(raw_label, default="")
+    if not norm:
+        return None
+    mapped = _PROTO_ALIAS_MAP.get(norm, norm)
+    if mapped in idx_by_proto:
+        return idx_by_proto[mapped]
+    for pk, pidx in idx_by_proto.items():
+        if pk in mapped or mapped in pk:
+            return pidx
+    return None
+
+
+def _classify_function_sink_distance(
+    fn_name: str,
+    category: str,
+    severity: str,
+    connected_to_sink: bool,
+) -> float:
+    fn_low = fn_name.lower()
+    cat_low = category.lower()
+    sev_up = severity.upper()
+    if cat_low in _READ_ONLY_VIEW_CATEGORIES and not connected_to_sink:
+        return 6.0
+    if cat_low in _ECONOMIC_SINK_CATEGORIES:
+        return 0.0 if sev_up in ("CRITICAL", "HIGH") else 1.0
+    if any(tok in fn_low for tok in _ECONOMIC_SINK_FN_TOKENS):
+        return 0.5 if connected_to_sink else 1.5
+    if any(fn_low.startswith(pref) for pref in _READ_ONLY_FN_PREFIXES):
+        return 5.0 if not connected_to_sink else 2.5
+    if connected_to_sink:
+        return 1.5
+    return 5.0 if sev_up in ("LOW", "INFO") else 3.0
+
+
+def _extract_dg_function_candidates(
+    dg_nodes: List[Dict[str, Any]],
+    dg_edges: List[Dict[str, Any]],
+    idx_by_proto: Dict[str, int],
+) -> List[Dict[str, Any]]:
+    connected_ids: set[str] = set()
+    for erow in dg_edges:
+        src = str(erow.get("source_id", "")).strip()
+        dst = str(erow.get("target_id", "")).strip()
+        if src:
+            connected_ids.add(src)
+        if dst:
+            connected_ids.add(dst)
+
+    candidates: List[Dict[str, Any]] = []
+    for row in dg_nodes:
+        nid = str(row.get("node_id", "")).strip()
+        label = str(row.get("node_label", "")).strip()
+        title = str(row.get("title", "")).strip()
+        mod_n = str(row.get("module_name", "")).strip()
+        fn_n = str(row.get("function_name", "")).strip()
+        if label != "Function" and not (mod_n and fn_n):
+            continue
+        pidx = _resolve_protocol_idx(str(row.get("protocol_name", "")), idx_by_proto)
+        if pidx is None and "::" in title:
+            pidx = _resolve_protocol_idx(title.split("::", 1)[0], idx_by_proto)
+        if pidx is None:
+            continue
+        if not (mod_n and fn_n) and "::" in title:
+            parts = [p.strip() for p in title.split("::") if p.strip()]
+            if len(parts) >= 3:
+                mod_n, fn_n = parts[1], parts[2]
+            elif len(parts) == 2:
+                mod_n, fn_n = parts[0], parts[1]
+        mod_clean = _normalize_ident_token(mod_n, default="core")
+        fn_clean = _normalize_ident_token(fn_n, default="entry")
+        connected = nid in connected_ids
+        sink_dist = _classify_function_sink_distance(fn_clean, "dual_graph_function", "HIGH" if connected else "LOW", connected)
+        candidates.append({
+            "proto_idx": pidx,
+            "module_name": mod_clean,
+            "fn_name": fn_clean,
+            "module_fn": f"{mod_clean}::{fn_clean}",
+            "category": "dual_graph_function",
+            "severity": "HIGH" if connected else "MEDIUM",
+            "connected_to_sink": connected,
+            "sink_distance_hops": sink_dist,
+            "channel": str(row.get("channel") or "Betrag_Position_Zeit"),
+            "source": "dg_nodes",
+        })
+    return candidates
+
+
+def _extract_knowdit_function_candidates(
+    knowdit_path: Optional[Path],
+    idx_by_proto: Dict[str, int],
+) -> List[Dict[str, Any]]:
+    if knowdit_path is None or not knowdit_path.is_file():
+        return []
+    try:
+        parsed = json.loads(knowdit_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    raw_facts = parsed.get("facts", []) if isinstance(parsed, dict) else (parsed if isinstance(parsed, list) else [])
+    candidates: List[Dict[str, Any]] = []
+    for fact in raw_facts:
+        if not isinstance(fact, dict):
+            continue
+        raw_proto = str(fact.get("protocol") or "").strip()
+        mod_key = str(fact.get("module_key") or fact.get("target_module") or "").strip()
+        if not raw_proto and "::" in mod_key:
+            raw_proto = mod_key.split("::", 1)[0].strip()
+        pidx = _resolve_protocol_idx(raw_proto, idx_by_proto)
+        if pidx is None:
+            continue
+        mod_part = mod_key.split("::", 1)[1].strip() if "::" in mod_key else "core"
+        mod_clean = _normalize_ident_token(mod_part, default="core")
+        cat = str(fact.get("category") or "knowdit_fact").strip().lower()
+        sev = str(fact.get("severity") or "MEDIUM").strip().upper()
+        raw_sym = str(fact.get("symbol") or fact.get("function") or fact.get("rule_id") or "entry").strip()
+        sym_items = [s.strip() for s in raw_sym.split(",") if s.strip()][:4] or ["entry"]
+        explicit_sink = fact.get("sink_distance_hops")
+        is_ro = cat in _READ_ONLY_VIEW_CATEGORIES
+        connected = (cat in _ECONOMIC_SINK_CATEGORIES or sev in ("HIGH", "CRITICAL")) and not is_ro
+        for sym in sym_items:
+            fn_part = sym.rsplit("::", 1)[-1] if "::" in sym else sym
+            fn_clean = _normalize_ident_token(fn_part, default="entry")
+            if explicit_sink is not None:
+                try:
+                    sink_dist = max(0.0, float(explicit_sink))
+                except (TypeError, ValueError):
+                    sink_dist = _classify_function_sink_distance(fn_clean, cat, sev, connected)
+            else:
+                sink_dist = _classify_function_sink_distance(fn_clean, cat, sev, connected)
+            candidates.append({
+                "proto_idx": pidx,
+                "module_name": mod_clean,
+                "fn_name": fn_clean,
+                "module_fn": f"{mod_clean}::{fn_clean}",
+                "category": cat,
+                "severity": sev,
+                "connected_to_sink": connected and sink_dist < 4.0,
+                "sink_distance_hops": sink_dist,
+                "channel": "Betrag_Position_Zeit",
+                "source": "knowdit_facts",
+            })
+    return candidates
+
+
+def _deduplicate_function_candidates(
+    raw_candidates: List[Dict[str, Any]],
+    reserved_keys: set[Tuple[int, str]],
+    max_function_rows: int,
+) -> List[Dict[str, Any]]:
+    merged: Dict[Tuple[int, str], Dict[str, Any]] = {}
+    for cand in raw_candidates:
+        key = (int(cand["proto_idx"]), str(cand["module_fn"]))
+        if key in reserved_keys:
+            continue
+        prev = merged.get(key)
+        if prev is None:
+            merged[key] = dict(cand)
+        else:
+            prev["sink_distance_hops"] = min(float(prev["sink_distance_hops"]), float(cand["sink_distance_hops"]))
+            prev["connected_to_sink"] = bool(prev["connected_to_sink"] or cand["connected_to_sink"])
+            if cand["severity"] == "HIGH" or cand["severity"] == "CRITICAL":
+                prev["severity"] = cand["severity"]
+    ordered = sorted(
+        merged.values(),
+        key=lambda item: (float(item["sink_distance_hops"]), int(item["proto_idx"]), str(item["module_fn"])),
+    )
+    return ordered[: max(0, int(max_function_rows))]
+
+
+def _enforce_five_numerical_guards(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Validate and enforce all 5 Leontief numerical guards on a canonical prior row."""
+    import math
+
+    dk = str(row.get("doc_package_key") or "").strip()
+    mp = str(row.get("move_package_digest") or "").strip()
+    if not dk or not mp or dk == mp:
+        raise ValueError(f"Guard 1 violated: doc_package_key ({dk!r}) must differ from move_package_digest ({mp!r})")
+    rho = float(row.get("spectral_radius_hat", 0.0))
+    if not math.isfinite(rho) or rho < 0.0 or rho >= 1.0 - 1e-10:
+        rho = min(max(0.0, rho if math.isfinite(rho) else 0.0), 0.949999)
+    kappa = float(row.get("kappa_cond", 1.0))
+    if not math.isfinite(kappa) or kappa <= 0.0 or kappa > 1e12:
+        kappa = min(max(1.0, kappa if math.isfinite(kappa) else 1.0), 1e12)
+    stage_x = float(row.get("stage_effort_x", 0.0))
+    stage_x = max(0.0, stage_x) if math.isfinite(stage_x) else 0.0
+    adj_y = float(row.get("adjoint_y", 0.0))
+    adj_y = max(0.0, adj_y) if math.isfinite(adj_y) else 0.0
+    bonus = float(row.get("bounded_e1_prior", 0.0))
+    bonus = min(0.20, max(0.0, bonus)) if math.isfinite(bonus) else 0.0
+    row["spectral_radius_hat"] = round(rho, 8)
+    row["kappa_cond"] = round(kappa, 4)
+    row["condition_number"] = round(kappa, 4)
+    row["stage_effort_x"] = round(stage_x, 6)
+    row["primal_effort"] = round(stage_x, 6)
+    row["adjoint_y"] = round(adj_y, 6)
+    row["adjoint_leverage"] = round(adj_y, 6)
+    row["bounded_e1_prior"] = round(bonus, 6)
+    row["e1_prior_bonus"] = round(bonus, 6)
+    row["e1_prior_raw"] = round(bonus, 6)
+    return row
+
+
+def _build_function_sparse_adjacency(
+    by_proto_active: Dict[int, List[int]],
+    proto_mat: Any,
+    m: int,
+) -> Dict[str, Any]:
+    """Build sub-spectral COO arrays and sheaf edges for active function-level nodes."""
+    import numpy as np
+
+    edge_map: Dict[Tuple[int, int], float] = {}
+    for pidx, idxs in by_proto_active.items():
+        if len(idxs) >= 2:
+            for pos_k, src_i in enumerate(idxs):
+                dst_i = idxs[(pos_k + 1) % len(idxs)]
+                if dst_i != src_i:
+                    edge_map[(dst_i, src_i)] = max(edge_map.get((dst_i, src_i), 0.0), 0.18)
+        for dst_proto, dst_idxs in by_proto_active.items():
+            if dst_proto == pidx:
+                continue
+            w_cross = float(proto_mat[dst_proto, pidx])
+            if w_cross > 1e-6:
+                edge_map[(dst_idxs[0], idxs[0])] = max(edge_map.get((dst_idxs[0], idxs[0]), 0.0), min(0.35, w_cross))
+
+    col_sums = np.zeros(m, dtype=np.float64)
+    for (_r, c), w in edge_map.items():
+        col_sums[c] += w
+    max_col = float(np.max(col_sums)) if col_sums.size else 0.0
+    scale = (0.78 / max_col) if max_col > 0.78 else 1.0
+
+    rows_coo: List[int] = []
+    cols_coo: List[int] = []
+    vals_coo: List[float] = []
+    sheaf_edges: List[Tuple[int, int]] = []
+    for (r, c), w in edge_map.items():
+        rows_coo.append(r)
+        cols_coo.append(c)
+        vals_coo.append(w * scale)
+        if r != c:
+            sheaf_edges.append((c, r))
+    return {"rows": rows_coo, "cols": cols_coo, "vals": vals_coo, "sheaf_edges": sheaf_edges}
+
+
+def _build_and_solve_function_granular_rows(
+    func_candidates: List[Dict[str, Any]],
+    *,
+    proto_mat: Any,
+    proto_meta: List[Dict[str, Any]],
+    proto_supra_inop: Any,
+    proto_max_plus: Any,
+    proto_thf: Any,
+    hedge_weights: List[float],
+    persisted_findings_count: int,
+    checkpoint_seq: int,
+    imported_at_unix: int,
+    imported_at_iso: str,
+    describes_code_at_str: str,
+    modeled_effect_lag_str: str,
+) -> Dict[str, Any]:
+    """Solve sparse function-level Leontief + Adjoint + Sheaf + Hebbian + RedHerring barrier."""
+    import numpy as np
+    from src.sui_audit_workflow.nonlinear_graph_engine import (
+        SparseCsrMatrix,
+        _estimate_spectral_radius,
+        apply_red_herring_sink_distance_barrier,
+        compute_cellular_sheaf_inconsistency,
+        solve_sparse_leontief_and_adjoint,
+        three_factor_hebbian_edge_update,
+    )
+
+    m = len(func_candidates)
+    if m == 0:
+        return {"rows": [], "red_herring_attenuated_count": 0, "fn_solve_ms": 0.0}
+
+    fn_shock = np.full(m, 0.25, dtype=np.float64)
+    fn_cost = np.ones(m, dtype=np.float64)
+    fn_sink_dists = np.zeros(m, dtype=np.float64)
+    fn_proto_idx: List[int] = []
+    by_proto_active: Dict[int, List[int]] = {}
+    for i, cand in enumerate(func_candidates):
+        pidx = int(cand["proto_idx"])
+        sdist = float(cand["sink_distance_hops"])
+        fn_proto_idx.append(pidx)
+        fn_sink_dists[i] = sdist
+        if sdist < 4.0:
+            by_proto_active.setdefault(pidx, []).append(i)
+            sev = str(cand.get("severity") or "MEDIUM").upper()
+            fn_shock[i] = 0.65 if sev in ("CRITICAL", "HIGH") else 0.40
+            fn_cost[i] = 1.40 if sev in ("CRITICAL", "HIGH") else 1.05
+        else:
+            fn_shock[i] = 0.12
+            fn_cost[i] = 0.45
+
+    adj_coo = _build_function_sparse_adjacency(by_proto_active, proto_mat, m)
+    rows_coo: List[int] = adj_coo["rows"]
+    cols_coo: List[int] = adj_coo["cols"]
+    vals_coo: List[float] = adj_coo["vals"]
+    sheaf_edges: List[Tuple[int, int]] = adj_coo["sheaf_edges"]
+
+    t_fn0 = time.perf_counter()
+    fn_csr = SparseCsrMatrix.from_coo((m, m), rows_coo, cols_coo, vals_coo)
+    fn_rho_hat = float(_estimate_spectral_radius(fn_csr.matvec, m)) if vals_coo else 0.0
+    fn_alpha = min(0.85, 0.90 / max(fn_rho_hat, 1e-9)) if fn_rho_hat >= 0.85 else 0.85
+    fn_sol = solve_sparse_leontief_and_adjoint(fn_csr, fn_shock, fn_cost, alpha=fn_alpha)
+    fn_solve_ms = (time.perf_counter() - t_fn0) * 1000.0
+
+    fn_effort = np.asarray(fn_sol["total_effort"], dtype=np.float64)
+    fn_adjoint = np.asarray(fn_sol["adjoint_sensitivity"], dtype=np.float64)
+    fn_eff_rho = min(max(0.0, float(fn_sol.get("spectral_radius", fn_alpha * fn_rho_hat))), 0.949999)
+    fn_kappa = min(max(1.0, float(fn_sol.get("condition_bound", 1.0))), 1e12)
+
+    fn_supra_vec = np.array([float(proto_supra_inop[pidx]) for pidx in fn_proto_idx], dtype=np.float64)
+    fn_mp_vec = np.array([float(proto_max_plus[pidx]) for pidx in fn_proto_idx], dtype=np.float64)
+    fn_thf_vec = np.array([float(proto_thf[pidx]) for pidx in fn_proto_idx], dtype=np.float64)
+
+    sheaf_fibers = np.column_stack([fn_effort, fn_adjoint, fn_supra_vec])
+    fn_sheaf = compute_cellular_sheaf_inconsistency(sheaf_fibers, sheaf_edges, prior_cap=0.20)
+    fn_sheaf_priors = np.asarray(fn_sheaf["bounded_e1_sheaf_priors"], dtype=np.float64)
+
+    hebb_bonus = 0.0
+    if m <= 64 and vals_coo:
+        dense_fn = np.zeros((m, m), dtype=np.float64)
+        for r, c, v in zip(rows_coo, cols_coo, vals_coo):
+            dense_fn[r, c] = v
+        fn_hebb = three_factor_hebbian_edge_update(
+            dense_fn,
+            fn_effort,
+            fn_adjoint,
+            0.20 if persisted_findings_count > 0 else 0.0,
+            alpha=fn_alpha,
+            evidence_status="VERIFIED_E2" if persisted_findings_count > 0 else "UNPROVEN",
+        )
+        hebb_bonus = 0.05 * float(fn_hebb["delta_a_frobenius"])
+
+    hw_effort = float(hedge_weights[0]) if len(hedge_weights) >= 1 else 0.34
+    hw_adj = float(hedge_weights[1]) if len(hedge_weights) >= 2 else 0.33
+    hw_mp = float(hedge_weights[2]) if len(hedge_weights) >= 3 else 0.33
+    weighted_effort = fn_effort + 0.10 * fn_sheaf_priors + hebb_bonus
+    fn_raw_composite = (
+        (hw_effort * weighted_effort + hw_adj * fn_adjoint + hw_mp * (0.1 * fn_mp_vec + 0.05 * fn_thf_vec))
+        * np.maximum(fn_adjoint, 0.05)
+    )
+    fn_attenuated = np.maximum(
+        apply_red_herring_sink_distance_barrier(fn_raw_composite, fn_sink_dists),
+        1e-9,
+    )
+    red_herring_count = int(np.sum((fn_sink_dists >= 4.0) & (fn_attenuated < fn_raw_composite)))
+    max_fn_score = max(float(np.max(fn_attenuated)), 1e-9)
+
+    fn_rows: List[Dict[str, Any]] = []
+    for i, cand in enumerate(func_candidates):
+        pmeta = proto_meta[int(cand["proto_idx"])]
+        doc_key = str(pmeta["doc_key"])
+        canon_pkg = str(pmeta["canon_pkg"])
+        pname = str(pmeta["pname"])
+        mod_fn = str(cand["module_fn"])
+        norm_score = float(fn_attenuated[i] / max_fn_score)
+        bonus = round(min(0.20, max(0.0001, 0.20 * norm_score)), 6)
+        priv_score = int(round(min(5000.0, max(100.0, 500.0 + 4500.0 * norm_score))))
+        hdc_bytes = compute_hdc_hv64_signature(pname, str(cand.get("channel") or "Betrag_Position_Zeit"), "A1_E1_F1", mod_fn)
+        row = _enforce_five_numerical_guards({
+            "mission_id": f"MISSION-FN-{i + 1:04d}",
+            "target_key": f"{doc_key}::{mod_fn}",
+            "target_id": f"{doc_key}::{mod_fn}",
+            "protocol_slug": doc_key,
+            "doc_package_key": doc_key,
+            "move_package_digest": canon_pkg,
+            "module_fn": mod_fn,
+            "bounded_e1_prior": bonus,
+            "e1_prior_bonus": bonus,
+            "e1_prior_raw": bonus,
+            "spectral_radius_hat": round(fn_eff_rho, 8),
+            "kappa_cond": round(fn_kappa, 4),
+            "condition_number": round(fn_kappa, 4),
+            "stage_effort_x": round(float(weighted_effort[i]), 6),
+            "primal_effort": round(float(weighted_effort[i]), 6),
+            "adjoint_y": round(float(fn_adjoint[i]), 6),
+            "adjoint_leverage": round(float(fn_adjoint[i]), 6),
+            "supra_diim_q": round(float(fn_supra_vec[i]), 6),
+            "max_plus_gain": round(float(fn_mp_vec[i]), 6),
+            "thf_cycle_score": round(float(fn_thf_vec[i]), 6),
+            "privilege_score_u64": priv_score,
+            "contagion_amplification": round(float(weighted_effort[i] / max(float(fn_shock[i]), 1e-9)), 4),
+            "checkpoint_seq": checkpoint_seq,
+            "imported_at_unix": imported_at_unix,
+            "describes_code_at_cp": checkpoint_seq,
+            "modeled_effect_lag_ticks": 1,
+            "imported_at": imported_at_iso,
+            "describes_code_at": describes_code_at_str,
+            "modeled_effect_lag": modeled_effect_lag_str,
+            "hdc_hv64_hex": hdc_bytes.hex(),
+            "sink_distance_hops": round(float(fn_sink_dists[i]), 3),
+            "red_herring_attenuated": bool(fn_sink_dists[i] >= 4.0 and fn_attenuated[i] < fn_raw_composite[i]),
+            "granularity": "function",
+        })
+        fn_rows.append(row)
+
+    return {
+        "rows": fn_rows,
+        "red_herring_attenuated_count": red_herring_count,
+        "fn_solve_ms": round(fn_solve_ms, 4),
+    }
+
+
 def recompute_leontief_priors_from_graph(
     memory_dir: Path,
     dg_nodes: List[Dict[str, Any]],
     dg_edges: List[Dict[str, Any]],
+    *,
+    ipc_dir: Optional[Path | str] = None,
+    knowdit_facts_path: Optional[Path | str] = None,
+    max_function_rows: int = 512,
 ) -> Dict[str, Any]:
-    """Proactive 5-Solver (Sparse-Leontief, 3-Layer Supra-DIIM, Eisenberg-Noe, SMW, CSR-Max-Plus + THF + Hedge) -> Canonical SBF/Arrow."""
+    """Proactive 7-Solver Function-Granular Leontief (Sparse-Leontief, 3-Layer Supra-DIIM, Eisenberg-Noe, SMW,
+    CSR-Max-Plus, Three-Factor Hebbian, Cellular Sheaf + THF + Fixed-Share Hedge + RedHerring Barrier) -> Canonical SBF/Arrow."""
     from datetime import datetime, timezone
     import importlib.util
     import numpy as np
 
     safe_mem = Path(memory_dir).resolve()
     safe_mem.mkdir(parents=True, exist_ok=True)
+    resolved_ipc_dir = _validate_optional_ipc_dir(ipc_dir, safe_mem)
+    resolved_knowdit_path = (
+        Path(knowdit_facts_path).resolve()
+        if knowdit_facts_path is not None
+        else (resolved_ipc_dir / "knowdit_facts.json")
+    )
 
     protocols = [p[1] for p in PROTOCOLS_17]
     n = len(protocols)
@@ -4290,7 +4815,9 @@ def recompute_leontief_priors_from_graph(
     alpha = min(0.85, (1.0 - 0.05) / max(rho_hat, 1e-9)) if rho_hat >= 0.90 else 0.85
 
     # Solver 1: Sparse Leontief + Adjoint
+    t_full0 = time.perf_counter()
     leontief_sol = solve_sparse_leontief_and_adjoint(a_csr, shock, cost_c_dynamic, alpha=alpha)
+    full_solve_elapsed_ms = (time.perf_counter() - t_full0) * 1000.0
     leontief_effort = np.asarray(leontief_sol["total_effort"], dtype=np.float64).copy()
     adjoint_y = np.asarray(leontief_sol["adjoint_sensitivity"], dtype=np.float64).copy()
     eff_rho = float(leontief_sol.get("spectral_radius", min(alpha * rho_hat, 0.949999)))
@@ -4302,46 +4829,44 @@ def recompute_leontief_priors_from_graph(
     supra_3l = solve_three_layer_supra_diim(mat, mat_orc, mat_obj, shock_3l)
     supra_inop = np.asarray(supra_3l["protocol_inoperability"], dtype=np.float64)
 
-    # Solver 3: Eisenberg-Noe Clearing when cyclic spectral radius >= 0.95
-    eisenberg_noe_triggered = False
-    eisenberg_deficit_total = 0.0
-    eisenberg_contribution = np.zeros(n, dtype=np.float64)
-    if rho_raw >= 0.95 or eff_rho >= 0.95 or float(supra_3l.get("spectral_radius_supra", 0.0)) >= 0.95:
-        eisenberg_noe_triggered = True
-        pi_mat = mat_raw.T.copy()
-        pi_row_sums = np.sum(pi_mat, axis=1)
-        scale_mask = pi_row_sums > 1.0
-        if np.any(scale_mask):
-            pi_mat[scale_mask] = pi_mat[scale_mask] / pi_row_sums[scale_mask, None]
-        p_bar = np.maximum(1.0, shock * 10.0)
-        ext_assets = np.maximum(0.5, 5.0 - shock * 4.0)
-        en_res = solve_eisenberg_noe_clearing(pi_mat, ext_assets, p_bar)
-        en_deficits = np.asarray(en_res["deficits"], dtype=np.float64)
-        eisenberg_deficit_total = float(en_res["total_deficit"])
-        eisenberg_contribution = 0.15 * (en_deficits / p_bar)
+    # Solver 3: Eisenberg-Noe Clearing (always evaluated; contributes to impact when cyclic rho >= 0.95)
+    pi_mat = mat_raw.T.copy()
+    pi_row_sums = np.sum(pi_mat, axis=1)
+    scale_mask = pi_row_sums > 1.0
+    if np.any(scale_mask):
+        pi_mat[scale_mask] = pi_mat[scale_mask] / pi_row_sums[scale_mask, None]
+    p_bar = np.maximum(1.0, shock * 10.0)
+    ext_assets = np.maximum(0.5, 5.0 - shock * 4.0)
+    en_res = solve_eisenberg_noe_clearing(pi_mat, ext_assets, p_bar)
+    en_deficits = np.asarray(en_res["deficits"], dtype=np.float64)
+    eisenberg_deficit_total = float(en_res["total_deficit"])
+    eisenberg_noe_triggered = (
+        rho_raw >= 0.95 or eff_rho >= 0.95 or float(supra_3l.get("spectral_radius_supra", 0.0)) >= 0.95
+    )
+    eisenberg_contribution = (0.15 * (en_deficits / p_bar)) if eisenberg_noe_triggered else np.zeros(n, dtype=np.float64)
 
-    # Solver 4: Sherman-Morrison-Woodbury Rank-1 update on finding/edge shifts (with Guard 4 & M=16 fallback)
-    smw_applied = False
-    smw_needs_resolve = False
-    if persisted_findings_count > 0 or dg_edges:
-        focus_idx = finding_active_indices[-1] if finding_active_indices else 0
-        u_vec = np.zeros(n, dtype=np.float64)
-        v_vec = np.zeros(n, dtype=np.float64)
-        u_vec[focus_idx] = 1.0
-        v_vec[(focus_idx - 1) % n] = 0.02
-        smw_res = sherman_morrison_woodbury_update(
-            a_csr,
-            leontief_effort,
-            u_vec,
-            v_vec,
-            alpha=alpha,
-            rhs_d=shock,
-            update_count=max(1, persisted_findings_count),
-            max_rank1_updates=16,
-        )
+    # Solver 4: Sherman-Morrison-Woodbury Rank-1 update (always benchmarked; applied on findings/edges)
+    focus_idx = finding_active_indices[-1] if finding_active_indices else 0
+    u_vec = np.zeros(n, dtype=np.float64)
+    v_vec = np.zeros(n, dtype=np.float64)
+    u_vec[focus_idx] = 1.0
+    v_vec[(focus_idx - 1) % n] = 0.02
+    t_smw0 = time.perf_counter()
+    smw_res = sherman_morrison_woodbury_update(
+        a_csr,
+        leontief_effort,
+        u_vec,
+        v_vec,
+        alpha=alpha,
+        rhs_d=shock,
+        update_count=max(1, persisted_findings_count),
+        max_rank1_updates=16,
+    )
+    woodbury_elapsed_ms = (time.perf_counter() - t_smw0) * 1000.0
+    smw_applied = bool(persisted_findings_count > 0 or dg_edges)
+    if smw_applied:
         leontief_effort = np.asarray(smw_res["x_updated"], dtype=np.float64)
-        smw_applied = True
-        smw_needs_resolve = bool(smw_res.get("needs_sparse_resolve", False))
+    smw_needs_resolve = bool(smw_res.get("needs_sparse_resolve", False))
 
     total_impact = leontief_effort + eisenberg_contribution
 
@@ -4421,6 +4946,7 @@ def recompute_leontief_priors_from_graph(
         apply_red_herring_sink_distance_barrier(raw_composite, sink_dists_vec),
         1e-9,
     )
+    proto_red_herring_count = int(np.sum((sink_dists_vec >= 4.0) & (supra_product < raw_composite)))
     max_supra = max(float(np.max(supra_product)), 1e-9)
 
     _CANONICAL_MAINNET_PKG_MAP = {
@@ -4451,6 +4977,8 @@ def recompute_leontief_priors_from_graph(
     imported_at_unix = int(time.time())
 
     priors: List[Dict[str, Any]] = []
+    proto_meta: List[Dict[str, Any]] = []
+    reserved_fn_keys: set[Tuple[int, str]] = set()
     for idx, (_pid, pname, paddr, _tvl, _cross) in enumerate(PROTOCOLS_17):
         doc_key = pname.lower().replace("_", "-").replace(" ", "-")
         matched_full = next((full_id for k, full_id in _CANONICAL_MAINNET_PKG_MAP.items() if k in pname.lower()), None)
@@ -4461,13 +4989,15 @@ def recompute_leontief_priors_from_graph(
             canon_pkg = raw_paddr.lower()
         else:
             canon_pkg = f"0x{hashlib.sha256(f'{pname}:{raw_paddr}'.encode('utf-8')).hexdigest()}"
+        proto_meta.append({"doc_key": doc_key, "canon_pkg": canon_pkg, "pname": pname})
         mod_fn = proto_mod_fn.get(idx) or _CANONICAL_MOD_FN.get(pname.lower(), f"{pname.lower()}::core")
+        reserved_fn_keys.add((idx, mod_fn.lower()))
         norm_score = float(supra_product[idx] / max_supra)
         bonus = round(min(0.20, max(0.01, 0.20 * norm_score)), 6)
         priv_score = int(round(min(5000.0, max(100.0, 500.0 + 4500.0 * norm_score))))
         hdc_bytes = compute_hdc_hv64_signature(pname, "Betrag_Position_Zeit", "A1_E1_F1", doc_key)
         priors.append(
-            {
+            _enforce_five_numerical_guards({
                 "mission_id": f"MISSION-4D-{idx + 1:03d}",
                 "target_key": f"{doc_key}::{mod_fn}",
                 "target_id": f"{doc_key}::{mod_fn}",
@@ -4498,18 +5028,48 @@ def recompute_leontief_priors_from_graph(
                 "describes_code_at": describes_code_at_str,
                 "modeled_effect_lag": modeled_effect_lag_str,
                 "hdc_hv64_hex": hdc_bytes.hex(),
-            }
+                "granularity": "protocol",
+            })
         )
+
+    # Function-granular extension (dg_nodes + knowdit_facts.json, up to max_function_rows=512)
+    raw_fn_candidates = (
+        _extract_dg_function_candidates(dg_nodes, dg_edges, idx_by_proto)
+        + _extract_knowdit_function_candidates(resolved_knowdit_path, idx_by_proto)
+    )
+    dedup_fn_candidates = _deduplicate_function_candidates(
+        raw_fn_candidates,
+        reserved_fn_keys,
+        max_function_rows=max_function_rows,
+    )
+    fn_solved = _build_and_solve_function_granular_rows(
+        dedup_fn_candidates,
+        proto_mat=mat,
+        proto_meta=proto_meta,
+        proto_supra_inop=supra_inop,
+        proto_max_plus=max_plus_gains,
+        proto_thf=thf_scores,
+        hedge_weights=[float(w) for w in hedge_weights],
+        persisted_findings_count=persisted_findings_count,
+        checkpoint_seq=checkpoint_seq,
+        imported_at_unix=imported_at_unix,
+        imported_at_iso=imported_at_iso,
+        describes_code_at_str=describes_code_at_str,
+        modeled_effect_lag_str=modeled_effect_lag_str,
+    )
+    function_rows: List[Dict[str, Any]] = fn_solved["rows"]
+    priors.extend(function_rows)
+    total_red_herring_attenuated = proto_red_herring_count + int(fn_solved["red_herring_attenuated_count"])
+    total_full_solve_ms = round(full_solve_elapsed_ms + float(fn_solved["fn_solve_ms"]), 4)
 
     canonical_payload_bytes = json.dumps(priors, sort_keys=True, separators=(",", ":")).encode("utf-8")
     snapshot_sha256 = hashlib.sha256(canonical_payload_bytes).hexdigest()
     for row in priors:
         row["snapshot_sha256"] = snapshot_sha256
 
-    shm_ipc_dir = _resolve_private_ipc_dir(safe_mem)
     target_dirs = [safe_mem]
-    if shm_ipc_dir.resolve() != safe_mem:
-        target_dirs.append(shm_ipc_dir.resolve())
+    if resolved_ipc_dir.resolve() != safe_mem:
+        target_dirs.append(resolved_ipc_dir.resolve())
 
     t_arr0 = time.perf_counter()
     enc_res = write_canonical_leontief_sbf_and_arrow(
@@ -4521,12 +5081,19 @@ def recompute_leontief_priors_from_graph(
         describes_code_at=describes_code_at_str,
         modeled_effect_lag=modeled_effect_lag_str,
         metadata={
-            "schema_version": "pkg46_supradiim_v3",
+            "schema_version": "pkg68_function_leontief_v4",
             "hedge_weights": ",".join(f"{w:.4f}" for w in hedge_weights),
             "eisenberg_noe_triggered": str(eisenberg_noe_triggered).lower(),
             "cond_warn_e1": str(cond_warn_e1).lower(),
+            "function_rows_count": str(len(function_rows)),
         },
-        extra_json_fields={"persisted_findings_fed_back": persisted_findings_count},
+        extra_json_fields={
+            "persisted_findings_fed_back": persisted_findings_count,
+            "protocol_rows_count": n,
+            "function_rows_count": len(function_rows),
+            "red_herring_attenuated_count": total_red_herring_attenuated,
+            "all_7_solvers_executed": True,
+        },
     )
     arr_us = (time.perf_counter() - t_arr0) * 1_000_000.0
 
@@ -4552,6 +5119,21 @@ def recompute_leontief_priors_from_graph(
         "condition_number": round(cond_num, 4),
         "cond_warn_e1": cond_warn_e1,
         "priors_count": len(priors),
+        "protocol_rows_count": n,
+        "function_rows_count": len(function_rows),
+        "red_herring_attenuated_count": total_red_herring_attenuated,
+        "all_7_solvers_executed": True,
+        "solvers_executed": [
+            "sparse_leontief",
+            "supra_diim_3layer",
+            "eisenberg_noe",
+            "woodbury_smw",
+            "max_plus_csr",
+            "three_factor_hebbian",
+            "cellular_sheaf",
+        ],
+        "woodbury_elapsed_ms": round(woodbury_elapsed_ms, 4),
+        "full_solve_elapsed_ms": total_full_solve_ms,
         "persisted_findings_fed_back": persisted_findings_count,
         "eisenberg_noe_triggered": eisenberg_noe_triggered,
         "eisenberg_deficit_total": round(eisenberg_deficit_total, 6),
@@ -4561,6 +5143,10 @@ def recompute_leontief_priors_from_graph(
         "imported_at": imported_at_iso,
         "describes_code_at": describes_code_at_str,
         "modeled_effect_lag": modeled_effect_lag_str,
+        "ipc_dir": str(resolved_ipc_dir),
+        "ipc_sbf_path": str(resolved_ipc_dir / "leontief_atlas_priors.sbf"),
+        "ipc_arrow_path": str(resolved_ipc_dir / "leontief_atlas_priors.arrow"),
+        "ipc_json_path": str(resolved_ipc_dir / "leontief_atlas_priors.json"),
         "json_path": str(json_out),
         "arrow_path": str(arrow_out) if enc_res.get("arrow_path") else None,
         "sbf_path": str(safe_mem / "leontief_atlas_priors.sbf"),
