@@ -920,12 +920,254 @@ def test_pkg64_hydrated_shared_objects_from_movy_json_bind_directly(tmp_path: Pa
         hydrated_shared_objects=hydrated,
     )
     assert verifier.is_structural_transaction_data_v1(cand_bcs)
-    assert meta["command_count"] == 1
-    assert meta["commands"][0]["function"] == "swap_exact_quote_for_base"
+    # PKG-67: quote_coin: Coin<SUI> prepends SplitCoins(GasCoin, [Input(u64)]) at cmd[0]
+    assert meta["command_count"] == 2
+    assert meta["commands"][0]["function"] == "SplitCoins"
+    assert meta["commands"][1]["function"] == "swap_exact_quote_for_base"
+    assert "NestedResult(0, 0)" in meta["commands"][1]["arguments"]
     assert any(
         f"SharedObject({pool_obj_id}, init_ver=7777, mut=true)" == arg["formatted"]
         for arg in meta["call_args"]
     )
+
+
+# ---------------------------------------------------------------------------
+# 6. PKG-67: SplitCoins BCS, 0x2::coin::zero / balance::zero & SharedObject Auto-Discovery
+# ---------------------------------------------------------------------------
+
+
+def test_pkg67_split_coins_bcs_encoding_and_sui_coin_prep(tmp_path: Path) -> None:
+    # 1. Exact BCS wire encoding for Command::SplitCoins (variant 2: coin: Argument, amounts: vec<Argument>)
+    split_cmd = verifier.SplitCoinsCommand(
+        coin=verifier.PtbArgument("gas_coin"),
+        amounts=(verifier.PtbArgument("input", 0),),
+    )
+    expected_bcs = b"\x02\x00\x01\x01\x00\x00"
+    assert split_cmd.to_bcs() == expected_bcs
+
+    # 2. ABI-guided synthesis for Coin<0x2::sui::SUI> and sui::coin::Coin<sui::sui::SUI>
+    proto_dir = tmp_path / "split_fixture"
+    src_dir = proto_dir / "sources"
+    src_dir.mkdir(parents=True)
+    pkg = "0x260693ec785a6e6c9d81d58c7d2ff72f1288ae0fa6a9725abe05a6478b11f084"
+    (proto_dir / "Move.toml").write_text(
+        f'[package]\nname = "SplitDemo"\npublished-at = "{pkg}"\n',
+        encoding="utf-8",
+    )
+    (src_dir / "vault.move").write_text(
+        """
+        module split_demo::vault {
+            public fun deposit_two_sui(
+                first: Coin<0x2::sui::SUI>,
+                second: sui::coin::Coin<sui::sui::SUI>,
+                ctx: &mut TxContext
+            ) {
+                abort 0
+            }
+        }
+        """,
+        encoding="utf-8",
+    )
+    abi_index = verifier.scan_move_targets_abi([proto_dir])
+    cand = verifier.E2Candidate(
+        queue_ids=[6701],
+        job_id="JOB-SPLIT-SUI",
+        property_id="PROP-SPLIT-SUI",
+        target_protocol="SplitDemo",
+        target_module="vault",
+        target_function="deposit_two_sui",
+        package_digest=pkg,
+        checkpoint=341905794,
+        primary_tool="Movy",
+        secondary_tool="z3",
+        bayes_confidence=0.95,
+    )
+    cand_bcs, ctrl_bcs, meta = verifier.build_candidate_and_control_ptbs(
+        cand,
+        resolved_objects={"clock_0x6": {"found": True, "initial_shared_version": 1}},
+        abi_index=abi_index,
+    )
+    assert verifier.is_structural_transaction_data_v1(cand_bcs)
+    assert verifier.is_structural_transaction_data_v1(ctrl_bcs)
+    assert meta["command_count"] == 3
+    assert meta["commands"][0]["kind"] == "SplitCoins"
+    assert meta["commands"][0]["coin"] == "GasCoin"
+    assert meta["commands"][0]["amounts"] == ["Input(0)"]
+    assert meta["commands"][1]["kind"] == "SplitCoins"
+    assert meta["commands"][1]["amounts"] == ["Input(1)"]
+    assert meta["commands"][2]["function"] == "deposit_two_sui"
+    assert meta["commands"][2]["arguments"] == ["NestedResult(0, 0)", "NestedResult(1, 0)"]
+    # Exact SplitCoins wire bytes and NestedResult(0, 0) / NestedResult(1, 0) bytes in BCS
+    assert b"\x02\x00\x01\x01\x00\x00" in cand_bcs
+    assert b"\x02\x00\x01\x01\x01\x00" in cand_bcs
+    assert b"\x03\x00\x00\x00\x00" in cand_bcs
+    assert b"\x03\x01\x00\x00\x00" in cand_bcs
+
+
+def test_pkg67_coin_zero_and_balance_zero_prep_commands(tmp_path: Path) -> None:
+    proto_dir = tmp_path / "zero_fixture"
+    src_dir = proto_dir / "sources"
+    src_dir.mkdir(parents=True)
+    pkg = "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"
+    (proto_dir / "Move.toml").write_text(
+        f'[package]\nname = "ZeroDemo"\npublished-at = "{pkg}"\n',
+        encoding="utf-8",
+    )
+    (src_dir / "lending.move").write_text(
+        """
+        module zero_demo::lending {
+            public fun repay_mixed<BaseAsset, QuoteAsset>(
+                quote_coin: Coin<QuoteAsset>,
+                sui_bal: Balance<0x2::sui::SUI>,
+                quote_bal: Balance<QuoteAsset>,
+                ctx: &mut TxContext
+            ) {
+                abort 0
+            }
+        }
+        """,
+        encoding="utf-8",
+    )
+    abi_index = verifier.scan_move_targets_abi([proto_dir])
+    cand = verifier.E2Candidate(
+        queue_ids=[6702],
+        job_id="JOB-ZERO-PREP",
+        property_id="PROP-ZERO-PREP",
+        target_protocol="ZeroDemo",
+        target_module="lending",
+        target_function="repay_mixed",
+        package_digest=pkg,
+        checkpoint=341905794,
+        primary_tool="Movy",
+        secondary_tool="z3",
+        bayes_confidence=0.95,
+    )
+    cand_bcs, _, meta = verifier.build_candidate_and_control_ptbs(
+        cand,
+        resolved_objects={"clock_0x6": {"found": True, "initial_shared_version": 1}},
+        abi_index=abi_index,
+    )
+    assert verifier.is_structural_transaction_data_v1(cand_bcs)
+    assert meta["command_count"] == 4
+    # cmd[0]: 0x2::coin::zero<USDC>()
+    assert meta["commands"][0]["package_id"] == verifier.SUI_FRAMEWORK_PACKAGE_ID
+    assert meta["commands"][0]["module"] == "coin"
+    assert meta["commands"][0]["function"] == "zero"
+    assert meta["commands"][0]["type_arguments"] == [verifier.USDC_COIN_TYPE_TAG]
+    # cmd[1]: 0x2::balance::zero<0x2::sui::SUI>()
+    assert meta["commands"][1]["package_id"] == verifier.SUI_FRAMEWORK_PACKAGE_ID
+    assert meta["commands"][1]["module"] == "balance"
+    assert meta["commands"][1]["function"] == "zero"
+    assert meta["commands"][1]["type_arguments"] == [verifier.SUI_COIN_TYPE_TAG]
+    # cmd[2]: 0x2::balance::zero<USDC>()
+    assert meta["commands"][2]["package_id"] == verifier.SUI_FRAMEWORK_PACKAGE_ID
+    assert meta["commands"][2]["module"] == "balance"
+    assert meta["commands"][2]["function"] == "zero"
+    assert meta["commands"][2]["type_arguments"] == [verifier.USDC_COIN_TYPE_TAG]
+    # cmd[3]: target call receives Result(0), Result(1), Result(2)
+    assert meta["commands"][3]["function"] == "repay_mixed"
+    assert meta["commands"][3]["arguments"] == ["Result(0)", "Result(1)", "Result(2)"]
+    assert b"\x02\x00\x00" in cand_bcs and b"\x02\x01\x00" in cand_bcs and b"\x02\x02\x00" in cand_bcs
+
+
+def test_pkg67_movy_runs_shared_object_discovery_and_missing_param_debug(tmp_path: Path) -> None:
+    movy_runs_dir = tmp_path / "movy_runs"
+    run_sub = movy_runs_dir / "run_wormhole_01"
+    run_sub.mkdir(parents=True)
+
+    worm_pkg = "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a"
+    worm_state_id = "0xaeab97f96cf9877fee2883315d459552b2b921edc16d7ceac6eab944dd88919c"
+    guardian_id = "0x22223333444455556666777788889999aaaabbbbccccddddeeeeffff00001111"
+    (run_sub / "movy_objects.json").write_text(
+        json.dumps(
+            [
+                {
+                    "object_id": worm_state_id,
+                    "object_type": f"{worm_pkg}::state::State",
+                    "initial_shared_version": 500,
+                },
+                {
+                    "object_id": guardian_id,
+                    "object_type": f"{worm_pkg}::guardian_set::GuardianSet",
+                    "initial_shared_version": 501,
+                },
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    proto_dir = tmp_path / "worm_fixture"
+    src_dir = proto_dir / "sources"
+    src_dir.mkdir(parents=True)
+    (proto_dir / "Move.toml").write_text(
+        f'[package]\nname = "Wormhole"\npublished-at = "{worm_pkg}"\n',
+        encoding="utf-8",
+    )
+    (src_dir / "guardian_set.move").write_text(
+        """
+        module wormhole::guardian_set {
+            public fun set_expiration(
+                state: &State,
+                guardian_set: &mut GuardianSet,
+                missing_vault: &mut UnhydratedVault,
+                clock: &Clock
+            ) {
+                abort 0
+            }
+        }
+        """,
+        encoding="utf-8",
+    )
+
+    hydrated = verifier.load_hydrated_shared_objects([movy_runs_dir])
+    assert len(hydrated) == 2
+    assert {h["struct_name"] for h in hydrated} == {"State", "GuardianSet"}
+
+    abi_index = verifier.scan_move_targets_abi([proto_dir])
+    cand = verifier.E2Candidate(
+        queue_ids=[6703],
+        job_id="JOB-WORM-GS",
+        property_id="PROP-WORM-GS",
+        target_protocol="Wormhole",
+        target_module="guardian_set",
+        target_function="set_expiration",
+        package_digest=worm_pkg,
+        checkpoint=341905794,
+        primary_tool="Movy",
+        secondary_tool="z3",
+        bayes_confidence=0.95,
+    )
+    cand_bcs, _, meta = verifier.build_candidate_and_control_ptbs(
+        cand,
+        resolved_objects={"clock_0x6": {"found": True, "initial_shared_version": 1}},
+        abi_index=abi_index,
+        hydrated_shared_objects=hydrated,
+    )
+    assert verifier.is_structural_transaction_data_v1(cand_bcs)
+    formatted_args = [a["formatted"] for a in meta["call_args"]]
+    # Both State and GuardianSet must bind to SharedObject (never Pure(len=33))
+    assert f"SharedObject({worm_state_id}, init_ver=500, mut=false)" in formatted_args
+    assert f"SharedObject({guardian_id}, init_ver=501, mut=true)" in formatted_args
+    # UnhydratedVault has no on-chain object -> explicitly marked as missing_onchain_object_for_param
+    missing = meta["missing_onchain_object_for_param"]
+    assert len(missing) == 1
+    assert missing[0]["reason"] == "missing_onchain_object_for_param"
+    assert missing[0]["param_name"] == "missing_vault"
+    assert missing[0]["struct_name"] == "UnhydratedVault"
+
+    fake_receipt = {
+        "target": "Wormhole::guardian_set::set_expiration",
+        "ptb_build": meta,
+        "execution_status": "FAILURE",
+        "abort_code": None,
+        "error_description": "CommandArgumentError",
+        "gas_used_mist": 1_000_000,
+    }
+    dbg = verifier.build_debug_trace_entry(fake_receipt)
+    assert len(dbg["missing_onchain_object_for_param"]) == 1
+    rendered_dbg = verifier.format_debug_receipt(fake_receipt)
+    assert "missing_onchain_object_for_param" in rendered_dbg
+    assert "missing_vault" in rendered_dbg
 
 
 def test_pkg64_pnpm_lock_removed_fs_security_advisory() -> None:

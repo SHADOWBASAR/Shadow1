@@ -1,0 +1,29 @@
+{
+  "member": "neon-s15-knowdit-rust",
+  "stage": "Stufe 15 / Slot 15A",
+  "package": "PKG-65",
+  "model": "gemini-4-neon-high",
+  "role": "Knowdit_Semantics exit=101 fix (resolve_move_package_root_with_manifest + Python Knowdit engine) and closed GraphActionLoop (Katz-Leontief + kNN + Shortest-Attack-Paths + Knowdit + DomainKnowledge -> bounded mission selection & arm choice)",
+  "claimed_files": [
+    "rust_controller/src/main.rs",
+    "rust_controller/src/vm_execution_bridge.rs",
+    "rust_controller/src/mission_filter.rs",
+    "rust_controller/tests/pkg65_knowdit_and_graph_action_loop.rs",
+    "docs/memory/members/neon-s15-knowdit-rust.json"
+  ],
+  "completed_changes": [
+    "Added KnowditEngineSummary, resolve_knowdit_engine_script, resolve_knowdit_python_bin, and build_knowdit_engine_args in rust_controller/src/vm_execution_bridge.rs; updated build_knowdit_parser_args and run_knowdit_cli to resolve nested Move.toml via resolve_move_package_root_with_manifest and invoke scripts/knowdit_rex_ityfuzz_graph_engine.py --package <resolved_pkg> --no-neo4j --run-live-gate first (eliminating Rust knowdit-parser exit=101 panics on monorepos and Move v6/v7 bytecode)",
+    "Added FormalVerdict::NoWitness and updated ToolArm::Knowdit in rust_controller/src/main.rs to resolve nested Move.toml roots, parse KnowditEngineSummary (modules, functions, call_edges, defi_shared_objects, skry_violations, defect_patterns), emit Completed/NoWitness with reward=0.0 when 0 corroborated witnesses exist, and preserve static_structural_hint corroboration",
+    "Added fail-closed IPC loaders load_graph_analytics_summary (<ipc_dir>/graph_analytics_summary.json), load_knowdit_facts_summary (<ipc_dir>/knowdit_facts.json), load_graph_action_context, build_domain_hit_counts_for_seeds, bounded compute_graph_action_boost (0.0..=0.15), format_graph_action_loop_log, and select_next_adaptive_mission_idx_with_graph_action in rust_controller/src/mission_filter.rs",
+    "Wired GraphActionLoop into rust_controller/src/main.rs daemon selection, structured [GraphActionLoop] logging, and bounded catalog_arm_prior arm recommendation coupling",
+    "Added 6 regression tests in rust_controller/tests/pkg65_knowdit_and_graph_action_loop.rs verifying nested Wormhole-style Knowdit execution with exit=0, Completed/NoWitness reward=0.0, fail-closed JSON loading, bounded 0.15 prioritization of typus::vault and scallop->cetus->navi_prime, log format & visit decay, and bound_local_crates_count()==28"
+  ],
+  "verification": {
+    "cargo_test_pkg65": "6 passed, 0 failed (0.98s)",
+    "cargo_check_bin": "ok (0 errors, 0 warnings)",
+    "cargo_test_knowdit_parser_args": "1 passed, 0 failed (0.07s)",
+    "gitops_guard_check_protection": "ok=true, expected_bound_local_crates=28, errors=[]",
+    "sonar_analyze_secrets": "No secrets found"
+  },
+  "last_seen_seq": 592
+}

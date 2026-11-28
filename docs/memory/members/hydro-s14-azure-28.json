@@ -1,0 +1,73 @@
+{
+  "member": "hydro-s14-azure-28",
+  "model": "gemini-4-hydrogen-medium",
+  "stage": "Stufe 14 Live-Cutover",
+  "commit": "d9b373b9",
+  "updated_at": "2026-11-28T17:22:00Z",
+  "status": "done",
+  "azure": {
+    "host": "azureuser@40.90.237.97",
+    "release_path": "/opt/shadow/releases/d9b373b9",
+    "rollback_anchor": "/opt/shadow/releases/fe5078c6",
+    "current_symlink": "/opt/shadow/releases/d9b373b9",
+    "cargo_target_dir": "/srv/shadow/build_cache/rm28-movy-target",
+    "cargo_build_release": "Finished release profile in 1m 01s (14150712 bytes)",
+    "binary_installed": "/usr/local/bin/shadow-rust-controller",
+    "binary_backup": "/usr/local/bin/shadow-rust-controller.bak.fe5078c6",
+    "services": {
+      "shadow-rust-controller": "active (running) PID 3057468",
+      "shadow-movy-orchestrator": "active (running) PID 3057470"
+    },
+    "arcadedb_db": "shadow_l3_graph",
+    "arcadedb_status": "SYNCED",
+    "arcadedb_counts_before": {
+      "ProtocolModuleNode": 0,
+      "RecombinedOracleNode": 0,
+      "StaticDatalogFactNode": 0,
+      "SHEAF_TENSION": 0,
+      "LEONTIEF_CONTAGION": 0,
+      "GUARDS_MODULE": 0,
+      "FLAGS_MODULE": 0
+    },
+    "arcadedb_counts_after": {
+      "ProtocolModuleNode": 24,
+      "RecombinedOracleNode": 1,
+      "StaticDatalogFactNode": 0,
+      "SHEAF_TENSION": 19,
+      "LEONTIEF_CONTAGION": 16,
+      "GUARDS_MODULE": 2,
+      "FLAGS_MODULE": 0
+    },
+    "graph_analytics_summary": {
+      "path": "/dev/shm/shadow_ipc/graph_analytics_summary.json",
+      "ok": true,
+      "pgq_vertices_merged": 25,
+      "pgq_edges_merged": 37,
+      "katz_spectral_radius": 25.14752482,
+      "wcc_count": 10,
+      "largest_wcc_size": 15,
+      "bridges_count": 2,
+      "articulation_points": ["x_oracle::price_info"]
+    },
+    "log_check": {
+      "repo_export_or_revela_exit_101_since_restart": 0,
+      "call_graph_reachability_sbf_e1_prior_verified": true
+    }
+  },
+  "jetson": {
+    "host": "or@192.168.178.36",
+    "sync_script": "scripts/sync_to_jetson.py --sync-only",
+    "files_transferred": 89,
+    "timer": "shadow-jetson-leontief.timer (user) active (waiting), enabled",
+    "telemetry_path": "/home/or/shadow1/data/memory/jetson_gpu_telemetry.json",
+    "telemetry": {
+      "backend": "cuda_13_2_cusparse_fp64",
+      "all_guards_passed": true,
+      "row_count": 17,
+      "total_time_ms": 9.291263937950134,
+      "rho_hat": 0.0,
+      "kappa_1": 2.8043725776268014,
+      "updated_at": "2026-11-28T09:45:22Z"
+    }
+  }
+}

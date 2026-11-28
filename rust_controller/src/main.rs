@@ -598,6 +598,7 @@ pub enum FormalVerdict {
     Verified,
     CounterexampleFound,
     Inconclusive,
+    NoWitness,
     StructuralHintOnly,
     ToolError,
     NotApplicable,
@@ -609,6 +610,7 @@ impl FormalVerdict {
             FormalVerdict::Verified => "Verified",
             FormalVerdict::CounterexampleFound => "CounterexampleFound",
             FormalVerdict::Inconclusive => "Inconclusive",
+            FormalVerdict::NoWitness => "NoWitness",
             FormalVerdict::StructuralHintOnly => "StructuralHintOnly",
             FormalVerdict::ToolError => "ToolError",
             FormalVerdict::NotApplicable => "NotApplicable",
@@ -1202,6 +1204,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 shadow_rust_controller::accumulation_engine::TemporalZoomLevel::ShortTermCheckpoints,
                 "DAEMON-LIVE-ACCUM-M1-M10",
             );
+            let cached_domain_hit_counts =
+                shadow_rust_controller::mission_filter::build_domain_hit_counts_for_seeds(
+                    &dynamic_missions,
+                    &invariant_synthesizer.knowledge_index,
+                );
 
             let mut iter_count = 0u64;
             loop {
@@ -1499,12 +1506,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 let persisted_fb = storage_router.load_persisted_feedback_state();
 
-                // 4. Full-Pool Adaptive 5-Memory-Ring Selection (delegated to mission_filter.rs, honoring neo4j_ucb1 + bounded Leontief/Atlas E1 priors)
+                // 4. Full-Pool Adaptive 5-Memory-Ring Selection (delegated to mission_filter.rs, honoring neo4j_ucb1 + bounded Leontief/Atlas E1 priors + GraphActionLoop boost)
                 let leontief_priors = load_leontief_priors_with_data_fallback(
                     &effective_ipc_dir,
                     &storage_router.config.base_data_dir,
                 );
-                let sel = shadow_rust_controller::mission_filter::select_next_adaptive_mission_idx_with_priors(
+                let graph_action_ctx =
+                    shadow_rust_controller::mission_filter::load_graph_action_context(
+                        &effective_ipc_dir,
+                        Some(cached_domain_hit_counts.clone()),
+                    );
+                let sel = shadow_rust_controller::mission_filter::select_next_adaptive_mission_idx_with_graph_action(
                     &dynamic_missions,
                     &ordered_pools,
                     iter_count,
@@ -1516,6 +1528,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     DAEMON_TOOL_POLICY_VERSION,
                     Some(&neo4j_map),
                     &leontief_priors,
+                    Some(&graph_action_ctx),
                 );
                 let mission_idx = sel.mission_idx;
                 let selected_mission_score = sel.mission_score;
@@ -1933,6 +1946,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .map(|p| p.display().to_string())
                         .unwrap_or_else(|| "none".to_string())
                 );
+                let active_domain_hits = markov_plan.matched_domain_pattern_ids.len()
+                    + markov_plan.matched_group1_count
+                    + markov_plan.matched_coupling_ids.len();
+                let active_graph_breakdown =
+                    shadow_rust_controller::mission_filter::compute_graph_action_boost(
+                        &graph_action_ctx,
+                        active_seed,
+                        selected_mission_visits,
+                        Some(active_domain_hits),
+                    );
+                println!(
+                    "{}",
+                    shadow_rust_controller::mission_filter::format_graph_action_loop_log(
+                        active_seed,
+                        base_atlas_e1_prior,
+                        &active_graph_breakdown,
+                    )
+                );
 
                 let has_grounded_smt = grounded_smt_plan.is_grounded()
                     && !is_ungrounded_free_var_smt(&compiled_artifacts.smtlib2_qf_bv256_theorem);
@@ -2086,9 +2117,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &bandit.adapter_health,
                     bandit.total_steps,
                 );
+                let graph_recommended_arm: Option<&str> =
+                    if markov_plan.recommended_bandit_arm.is_some() {
+                        markov_plan.recommended_bandit_arm.as_deref()
+                    } else if active_graph_breakdown.attack_path > 0.0
+                        || active_graph_breakdown.knn > 0.0
+                    {
+                        Some("Movy_Fuzzer")
+                    } else if active_graph_breakdown.knowdit_flags > 0 {
+                        if has_companion_spec {
+                            Some("Sui_Move_Prover")
+                        } else {
+                            Some("Movy_Fuzzer")
+                        }
+                    } else {
+                        None
+                    };
+                let effective_arm_bonus =
+                    markov_plan.score_bonus + active_graph_breakdown.graph_action_boost;
                 let catalog_prior = shadow_rust_controller::bandit_policy::catalog_arm_prior(
-                    markov_plan.recommended_bandit_arm.as_deref(),
-                    markov_plan.score_bonus,
+                    graph_recommended_arm,
+                    effective_arm_bonus,
                     &markov_plan.matched_domain_pattern_ids,
                 );
                 let (mut selected_arm, mut is_exploration, mut selected_arm_score) =
@@ -3210,7 +3259,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                         ToolArm::Knowdit => {
-                            let knowdit_res = VmExecutionBridge::run_knowdit_cli(pkg_path).await;
+                            let knowdit_pkg_root =
+                                VmExecutionBridge::resolve_move_package_root_with_manifest(pkg_path)
+                                    .unwrap_or_else(|| pkg_path.to_path_buf());
+                            let knowdit_res =
+                                VmExecutionBridge::run_knowdit_cli(&knowdit_pkg_root).await;
                             let prefix = movy_adapter_sequence::build_pyth_pull_oracle_ptb_prefix(
                                 shadow_rust_controller::property_spec::SUI_MAINNET_WORMHOLE_PACKAGE_ID,
                                 shadow_rust_controller::property_spec::SUI_MAINNET_PYTH_PACKAGE_ID,
@@ -3231,11 +3284,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 consumes_hot_potato: None,
                             }];
                             let chain_len = movy_adapter_sequence::validate_multi_hop_suffix_chain(&prefix, &suffix).unwrap_or(0);
-                            let discovered_mv = VmExecutionBridge::discover_move_bytecode_files(pkg_path);
+                            let discovered_mv = VmExecutionBridge::discover_move_bytecode_files(&knowdit_pkg_root);
                             let mods_arg = discovered_mv
                                 .first()
                                 .map(|p| p.display().to_string())
-                                .unwrap_or_else(|| pkg_path.display().to_string());
+                                .unwrap_or_else(|| knowdit_pkg_root.display().to_string());
                             let (cg_out, tg_out) = if storage_isolated {
                                 (
                                     effective_ipc_dir.join("movy_call_graph.dot"),
@@ -3261,25 +3314,43 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     execution_status = st_label.to_string();
                                     exec_status_enum = st_enum;
                                     let tool_text = format!("{}\n{}", k.stdout, k.stderr);
+                                    let knowdit_summary =
+                                        VmExecutionBridge::parse_knowdit_engine_json_summary(&k.stdout);
                                     raw_output = format!(
-                                        "KNOWDIT:\n{}\nSUFFIX_CHAIN_LEN={}\ncall_graph_rc={}, type_graph_rc={}, internal_type_edges={}, static_findings={}",
-                                        tool_text, chain_len, cg_rc, tg_rc, tg_edges, sa_findings
+                                        "KNOWDIT:\n{}\nKNOWDIT_SUMMARY: status={} modules={} functions={} call_edges={} shared_objects={} skry_violations={} defect_patterns={}\nSUFFIX_CHAIN_LEN={}\ncall_graph_rc={}, type_graph_rc={}, internal_type_edges={}, static_findings={}",
+                                        tool_text,
+                                        knowdit_summary.status,
+                                        knowdit_summary.modules_count,
+                                        knowdit_summary.functions_count,
+                                        knowdit_summary.call_edges_count,
+                                        knowdit_summary.shared_objects_count,
+                                        knowdit_summary.skry_violations_count,
+                                        knowdit_summary.defect_patterns_count,
+                                        chain_len, cg_rc, tg_rc, tg_edges, sa_findings
                                     );
                                     // Knowdit static/regex path hits are structural hints ONLY:
                                     // never promote directly to CounterexampleFound without dynamic/formal corroboration.
-                                    if exit_code == 0 && knowdit_output_has_finding(&tool_text) {
-                                        static_structural_hint = true;
-                                        static_hint_source = "Knowdit";
-                                        formal_verdict = FormalVerdict::Inconclusive;
-                                        raw_output.push_str(
-                                            "\n[KnowditStructuralHint] static_graph_match=true (non-witness structural hint; requires dynamic/formal corroboration)",
-                                        );
+                                    // With 0 corroborated witness, honestly report Completed/NoWitness (reward=0.0).
+                                    if exit_code == 0 {
+                                        formal_verdict = FormalVerdict::NoWitness;
+                                        if knowdit_output_has_finding(&tool_text)
+                                            || knowdit_summary.has_static_signal()
+                                        {
+                                            static_structural_hint = true;
+                                            static_hint_source = "Knowdit";
+                                            raw_output.push_str(
+                                                "\n[KnowditStructuralHint] static_graph_match=true (non-witness structural hint; requires dynamic/formal corroboration)",
+                                            );
+                                        }
+                                    } else {
+                                        formal_verdict = FormalVerdict::ToolError;
                                     }
                                 }
                                 Err(e) => {
                                     execution_status = "ToolUnavailable".to_string();
                                     exec_status_enum = ExecutionStatus::Unsupported;
                                     exit_code = 127;
+                                    formal_verdict = FormalVerdict::ToolError;
                                     raw_output = e.to_string();
                                 }
                             }

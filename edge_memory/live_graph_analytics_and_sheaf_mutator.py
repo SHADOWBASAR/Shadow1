@@ -658,6 +658,10 @@ def _normalize_fact_record(raw: dict[str, Any], default_tool: str) -> dict[str, 
     ).strip()
     if not raw_mod:
         return None
+    raw_proto = str(raw.get("protocol") or "").strip()
+    if raw_mod.lower().startswith("0x") and "::" in raw_mod and raw_proto:
+        mod_tail = raw_mod.split("::", 1)[1].strip()
+        raw_mod = f"{raw_proto}::{mod_tail}"
     module_key = _canonicalize_module_key(raw_mod)
     explicit_id = str(raw.get("fact_id") or raw.get("id") or "").strip()
     if explicit_id:
@@ -665,17 +669,35 @@ def _normalize_fact_record(raw: dict[str, Any], default_tool: str) -> dict[str, 
     else:
         digest = hashlib.sha256(f"{tool}|{rule_id}|{module_key}|{severity}".encode(UTF8_ENCODING)).hexdigest()[:16]
         fact_id = f"fact_{tool}_{digest}"
-    return {
+    defect_classes = [
+        str(dc).strip().upper()
+        for dc in (raw.get("defect_classes") or [])
+        if str(dc).strip()
+    ]
+    rec: dict[str, Any] = {
         "fact_id": fact_id,
         "tool": tool,
         "rule_id": rule_id,
         "severity": severity,
         "module_key": module_key,
     }
+    category = str(raw.get("category") or "").strip()
+    if category:
+        rec["category"] = category
+    symbol = str(raw.get("symbol") or "").strip()
+    if symbol:
+        rec["symbol"] = symbol
+    if defect_classes:
+        rec["defect_classes"] = defect_classes
+    return rec
 
 
-def _extract_target_summary_facts(targets: dict[str, Any]) -> list[dict[str, Any]]:
+def _extract_target_summary_facts(
+    targets: dict[str, Any],
+    detailed_pairs: set[tuple[str, str]] | None = None,
+) -> list[dict[str, Any]]:
     facts: list[dict[str, Any]] = []
+    covered = detailed_pairs or set()
     specs = (
         ("skry_violations", "skry", "SKRY_DATALOG_VIOLATION"),
         ("move_scanner_findings", "move_scanner", "MOVESCANNER_FINDING"),
@@ -686,6 +708,8 @@ def _extract_target_summary_facts(targets: dict[str, Any]) -> list[dict[str, Any
             continue
         mod_key = _canonicalize_module_key(str(tinfo.get("module_key") or target_name))
         for count_key, tool_name, rule_name in specs:
+            if (tool_name, mod_key) in covered:
+                continue
             cnt = int(_safe_float(tinfo.get(count_key), 0.0))
             if cnt <= 0:
                 continue
@@ -703,7 +727,11 @@ def _extract_target_summary_facts(targets: dict[str, Any]) -> list[dict[str, Any
     return facts
 
 
-def _extract_facts_from_gate_payload(parsed: Any, default_tool: str) -> list[dict[str, Any]]:
+def _extract_facts_from_gate_payload(
+    parsed: Any,
+    default_tool: str,
+    existing_pairs: set[tuple[str, str]] | None = None,
+) -> list[dict[str, Any]]:
     facts: list[dict[str, Any]] = []
     if isinstance(parsed, list):
         for item in parsed:
@@ -716,6 +744,7 @@ def _extract_facts_from_gate_payload(parsed: Any, default_tool: str) -> list[dic
     if not isinstance(parsed, dict):
         return facts
 
+    detailed_pairs: set[tuple[str, str]] = set(existing_pairs or ())
     for list_key, tool_hint in (
         ("facts", default_tool),
         ("findings", default_tool),
@@ -731,28 +760,46 @@ def _extract_facts_from_gate_payload(parsed: Any, default_tool: str) -> list[dic
                 norm = _normalize_fact_record(entry, tool_hint)
                 if norm is not None:
                     facts.append(norm)
+                    detailed_pairs.add((norm["tool"], norm["module_key"]))
+
+    packages = parsed.get("packages")
+    if isinstance(packages, list):
+        for pkg in packages:
+            if not isinstance(pkg, dict):
+                continue
+            pkg_facts = pkg.get("facts")
+            if not isinstance(pkg_facts, list):
+                continue
+            for entry in pkg_facts:
+                if isinstance(entry, dict):
+                    norm = _normalize_fact_record(entry, default_tool)
+                    if norm is not None:
+                        facts.append(norm)
+                        detailed_pairs.add((norm["tool"], norm["module_key"]))
 
     targets = parsed.get("targets")
     if isinstance(targets, dict):
-        facts.extend(_extract_target_summary_facts(targets))
+        facts.extend(_extract_target_summary_facts(targets, detailed_pairs=detailed_pairs))
     return facts
 
 
 def _read_static_datalog_facts(ipc_root: Path) -> list[dict[str, Any]]:
     facts: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
+    covered_pairs: set[tuple[str, str]] = set()
     candidate_files = (
-        ("skry_movescanner_gate_status.json", "skry"),
         ("knowdit_facts.json", "knowdit"),
         ("knowdit_static_facts.json", "knowdit"),
+        ("skry_movescanner_gate_status.json", "skry"),
     )
     for filename, default_tool in candidate_files:
         parsed = _read_json_file(_resolve_child_file(ipc_root, filename))
         if parsed is None:
             continue
-        for rec in _extract_facts_from_gate_payload(parsed, default_tool):
+        for rec in _extract_facts_from_gate_payload(parsed, default_tool, existing_pairs=covered_pairs):
             if rec["fact_id"] not in seen_ids:
                 seen_ids.add(rec["fact_id"])
+                covered_pairs.add((rec["tool"], rec["module_key"]))
                 facts.append(rec)
     return facts
 
@@ -984,6 +1031,8 @@ def build_live_graph_payload(
     for fact in facts:
         mod_node = _ensure_module_node(payload.protocol_modules, fact["module_key"])
         mod_node["static_flag_count"] += 1
+        for dc in fact.get("defect_classes") or ():
+            _append_unique(mod_node["defect_classes"], dc)
         payload.static_facts.append(fact)
         payload.flags_edges.append({
             "fact_id": fact["fact_id"],

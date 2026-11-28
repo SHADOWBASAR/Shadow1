@@ -40,6 +40,14 @@ DEFAULT_LOCAL_FORK_FUNDED_SENDER = (
 )
 
 # Canonical Sui system & protocol object / package IDs on Mainnet checkpoints.
+SUI_FRAMEWORK_PACKAGE_ID = (
+    "0x0000000000000000000000000000000000000000000000000000000000000002"
+)
+SUI_COIN_TYPE_TAG = "0x2::sui::SUI"
+USDC_COIN_TYPE_TAG = (
+    "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC"
+)
+DEFAULT_SPLIT_COIN_AMOUNT_MIST = 1_000
 SUI_CLOCK_OBJECT_ID = (
     "0x0000000000000000000000000000000000000000000000000000000000000006"
 )
@@ -231,6 +239,7 @@ _HEX_CHARS = frozenset("0123456789abcdefABCDEF")
 _IDENT_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _VM_MOVE_TARGETS_MOUNT = Path("/mnt/disks/shadow-data/move_targets")
+_VM_MOVY_RUNS_MOUNT = Path("/mnt/disks/shadow-data/movy_runs")
 
 DEFAULT_GAS_PRICE_MIST = 1_000
 DEFAULT_GAS_BUDGET_MIST = 50_000_000
@@ -1526,12 +1535,47 @@ class MoveCallCommand:
         return {
             "index": cmd_index,
             "label": f"cmd[{cmd_index}]",
+            "kind": "MoveCall",
             "package_id": self.package_id,
             "module": self.module,
             "function": self.function,
             "type_arguments": list(self.type_arguments),
             "arguments": [a.describe() for a in self.arguments],
         }
+
+
+@dataclass(frozen=True)
+class SplitCoinsCommand:
+    """Sui PTB Command::SplitCoins (BCS enum variant 2: coin: Argument, amounts: vector<Argument>)."""
+
+    coin: PtbArgument
+    amounts: tuple[PtbArgument, ...]
+
+    def to_bcs(self) -> bytes:
+        out = bytearray([0x02])  # Command::SplitCoins
+        out.extend(self.coin.to_bcs())
+        out.extend(encode_uleb128(len(self.amounts)))
+        for amt in self.amounts:
+            out.extend(amt.to_bcs())
+        return bytes(out)
+
+    def to_debug_dict(self, cmd_index: int) -> dict[str, Any]:
+        amt_strs = [a.describe() for a in self.amounts]
+        return {
+            "index": cmd_index,
+            "label": f"cmd[{cmd_index}]",
+            "kind": "SplitCoins",
+            "package_id": "",
+            "module": "ptb",
+            "function": "SplitCoins",
+            "type_arguments": [],
+            "coin": self.coin.describe(),
+            "amounts": amt_strs,
+            "arguments": [self.coin.describe(), f"[{', '.join(amt_strs)}]"],
+        }
+
+
+PtbCommand = MoveCallCommand | SplitCoinsCommand
 
 
 @dataclass(frozen=True)
@@ -1553,7 +1597,7 @@ class GasObjectRef:
 def build_unsigned_transaction_data_v1(
     *,
     inputs: Sequence[CallArg],
-    commands: Sequence[MoveCallCommand],
+    commands: Sequence[PtbCommand],
     sender: str = DEFAULT_LOCAL_FORK_FUNDED_SENDER,
     gas_payment: Sequence[GasObjectRef] = (),
     gas_price: int = DEFAULT_GAS_PRICE_MIST,
@@ -2479,7 +2523,7 @@ def resolve_onchain_package_id(
 
 
 def discover_ipc_dirs(db_path: Path | None = None, ipc_dir: Path | None = None) -> list[Path]:
-    """Discover existing IPC directories for `movy_objects_*.json` without hardcoded temp paths."""
+    """Discover existing IPC & Movy-run directories for `movy_objects*.json` without hardcoded temp paths."""
     dirs: list[Path] = []
     raw_candidates: list[Path] = []
     if ipc_dir is not None:
@@ -2487,9 +2531,13 @@ def discover_ipc_dirs(db_path: Path | None = None, ipc_dir: Path | None = None) 
     env_ipc = os.environ.get("SHADOW_IPC_DIR", "").strip()
     if env_ipc:
         raw_candidates.append(Path(env_ipc))
+    env_movy_runs = os.environ.get("SHADOW_MOVY_RUNS_DIR", "").strip()
+    if env_movy_runs:
+        raw_candidates.append(Path(env_movy_runs))
     if db_path is not None:
         raw_candidates.append(db_path.parent)
         raw_candidates.append(db_path.parent / "shadow_ipc")
+    raw_candidates.append(_VM_MOVY_RUNS_MOUNT)
     for cand in raw_candidates:
         try:
             resolved = validate_safe_path(cand)
@@ -2541,23 +2589,36 @@ def load_hydrated_shared_objects(
             raw_by_id[norm] = meta
             ordered_ids.append(norm)
 
+    seen_json_files: set[Path] = set()
     for ipc_dir in ipc_dirs:
         if not ipc_dir.is_dir():
             continue
-        for json_file in sorted(ipc_dir.glob("movy_objects_*.json")):
+        matched_files = sorted(
+            set(ipc_dir.glob("movy_objects*.json")).union(ipc_dir.glob("*/movy_objects*.json"))
+        )
+        for json_file in matched_files:
+            resolved_json = json_file.resolve()
+            if resolved_json in seen_json_files or not json_file.is_file():
+                continue
+            seen_json_files.add(resolved_json)
             try:
                 parsed = json.loads(json_file.read_text(encoding="utf-8", errors="replace"))
             except (OSError, ValueError):
                 continue
             for entry in _extract_object_entries_from_movy_json(parsed):
-                oid = str(entry.get("object_id") or entry.get("id") or "").strip()
+                oid = str(
+                    entry.get("object_id") or entry.get("id") or entry.get("objectId") or ""
+                ).strip()
                 if not oid:
                     continue
                 _register(
                     oid,
                     {
                         "object_type": str(
-                            entry.get("object_type") or entry.get("type") or ""
+                            entry.get("object_type")
+                            or entry.get("type")
+                            or entry.get("objectType")
+                            or ""
                         ).strip(),
                         "initial_shared_version": int(
                             entry.get("initial_shared_version")
@@ -2613,14 +2674,28 @@ def load_hydrated_shared_objects(
     return hydrated
 
 
+def _object_matches_package_id(obj: Mapping[str, Any], preferred_package_id: str) -> bool:
+    """Return True when `obj['object_type']` starts with the normalized `preferred_package_id`."""
+    if not preferred_package_id or not _is_valid_sui_hex(preferred_package_id):
+        return False
+    obj_type = str(obj.get("object_type") or "").strip()
+    if "::" not in obj_type:
+        return False
+    obj_pkg = obj_type.split("::", 1)[0].strip()
+    if not _is_valid_sui_hex(obj_pkg):
+        return False
+    return decode_sui_address_32(obj_pkg) == decode_sui_address_32(preferred_package_id)
+
+
 def find_hydrated_shared_object(
     hydrated_objects: Sequence[Mapping[str, Any]],
     param_type_str: str,
     *,
     preferred_module: str = "",
     struct_module_map: Mapping[str, str] | None = None,
+    preferred_package_id: str = "",
 ) -> Mapping[str, Any] | None:
-    """Find a real hydrated SharedObject matching `param_type_str` by exact `module::Struct`."""
+    """Find a real hydrated SharedObject matching `param_type_str` by exact `module::Struct` or known singleton."""
     if not hydrated_objects:
         return None
     want_mod, want_struct = _extract_qualified_struct_name(
@@ -2630,30 +2705,55 @@ def find_hydrated_shared_object(
     )
     if not want_struct:
         return None
-    # 1. Exact module_name::StructName match
+    # 1. Exact module_name::StructName match (preferring same package ID first)
+    if preferred_package_id:
+        for obj in hydrated_objects:
+            got_mod = str(obj.get("module_name") or "").lower()
+            got_struct = str(obj.get("struct_name") or "")
+            if _struct_types_module_match(want_mod, want_struct, got_mod, got_struct) and (
+                _object_matches_package_id(obj, preferred_package_id)
+            ):
+                return obj
     for obj in hydrated_objects:
         got_mod = str(obj.get("module_name") or "").lower()
         got_struct = str(obj.get("struct_name") or "")
         if _struct_types_module_match(want_mod, want_struct, got_mod, got_struct):
             return obj
-    # 2. Fallback for well-known singleton shared objects imported without explicit `use`
-    #    (never matches Pool across different modules such as clob_v2::Pool vs clob::Pool!)
+    # 2. Fallback for well-known singleton/protocol shared objects imported without explicit `use`
+    #    (never matches Pool across conflicting modules such as clob_v2::Pool vs clob::Pool!)
     safe_singletons = {
         "State",
         "PythState",
         "PriceInfoObject",
         "Market",
         "Version",
+        "GuardianSet",
         "OracleHolder",
         "Aggregator",
         "GlobalConfig",
         "XOracle",
         "SupraRegistry",
         "SwitchboardRegistry",
+        "LendingMarket",
+        "BalanceManager",
+        "EwmaState",
     }
     if want_struct in safe_singletons:
+        if preferred_package_id:
+            for obj in hydrated_objects:
+                if str(obj.get("struct_name") or "") == want_struct and _object_matches_package_id(
+                    obj, preferred_package_id
+                ):
+                    return obj
         for obj in hydrated_objects:
             if str(obj.get("struct_name") or "") == want_struct:
+                return obj
+    # 3. Same-package Pool fallback (e.g. helper module referencing `&mut Pool` of the same package)
+    if want_struct == "Pool" and preferred_package_id:
+        for obj in hydrated_objects:
+            if str(obj.get("struct_name") or "") == "Pool" and _object_matches_package_id(
+                obj, preferred_package_id
+            ):
                 return obj
     return None
 
@@ -2732,6 +2832,63 @@ def _shared_ver(resolved_objects: Mapping[str, Mapping[str, Any]], label: str) -
     return max(1, int(info.get("initial_shared_version") or info.get("version") or 1))
 
 
+def _extract_generic_inner_type(type_str: str) -> str:
+    """Extract the first top-level generic type argument inside `<...>` linearly."""
+    s = type_str.strip()
+    while s.startswith("&"):
+        s = s[1:].strip()
+    if s.startswith("mut ") or s.startswith("mut\t"):
+        s = s[3:].strip()
+    lt_idx = s.find("<")
+    if lt_idx == -1:
+        return ""
+    gt_idx = _find_matching_delim(s, lt_idx, "<", ">")
+    if gt_idx == -1:
+        return ""
+    inner_parts = _split_top_level_balanced(s[lt_idx + 1 : gt_idx], ",")
+    return inner_parts[0].strip() if inner_parts else ""
+
+
+def _is_sui_type_tag(type_tag: str) -> bool:
+    """Return True when a Move TypeTag refers to `0x2::sui::SUI`."""
+    cleaned = type_tag.strip()
+    if not cleaned:
+        return False
+    parts = [p.strip() for p in cleaned.split("::")]
+    if len(parts) == 1:
+        return parts[0] == "SUI"
+    if len(parts) == 2:
+        return parts[0].lower() == "sui" and parts[1] == "SUI"
+    if len(parts) == 3:
+        addr_part = parts[0].lower()
+        is_pkg_2 = addr_part in ("sui", "0x2") or (
+            _is_valid_sui_hex(addr_part)
+            and decode_sui_address_32(addr_part) == decode_sui_address_32("0x2")
+        )
+        return is_pkg_2 and parts[1].lower() == "sui" and parts[2] == "SUI"
+    return False
+
+
+def _resolve_concrete_coin_type_tag(
+    inner_raw: str, type_param_map: Mapping[str, str] | None = None
+) -> str:
+    """Resolve an inner `Coin<T>` / `Balance<T>` type into a concrete BCS-encodable TypeTag."""
+    cleaned = inner_raw.strip()
+    if type_param_map and cleaned in type_param_map:
+        cleaned = type_param_map[cleaned].strip()
+    if not cleaned or _is_sui_type_tag(cleaned):
+        return SUI_COIN_TYPE_TAG
+    parts = [p.strip() for p in cleaned.split("::")]
+    if len(parts) == 3 and parts[1] and parts[2]:
+        if _is_valid_sui_hex(parts[0]):
+            return cleaned
+        if parts[0].lower() == "sui":
+            return f"0x2::{parts[1]}::{parts[2]}"
+    if cleaned.upper() == "USDC" or cleaned.lower().endswith("::usdc::usdc"):
+        return USDC_COIN_TYPE_TAG
+    return USDC_COIN_TYPE_TAG
+
+
 def _synthesize_arg_for_param(
     param: MoveParam,
     *,
@@ -2742,9 +2899,15 @@ def _synthesize_arg_for_param(
     produced_by_cmd0: Mapping[tuple[str, str], PtbArgument] | None = None,
     hydrated_shared_objects: Sequence[Mapping[str, Any]] = (),
     owner_module: str = "",
+    owner_function: str = "",
     struct_module_map: Mapping[str, str] | None = None,
+    commands: list[PtbCommand] | None = None,
+    type_param_map: Mapping[str, str] | None = None,
+    preferred_package_id: str = "",
+    param_index: int = 0,
+    missing_onchain_objects: list[dict[str, Any]] | None = None,
 ) -> PtbArgument:
-    """Map one non-TxContext Move parameter to a real PTB Argument (Result, GasCoin, SharedObject, or Pure)."""
+    """Map one non-TxContext Move parameter to a real PTB Argument (SplitCoins, coin/balance::zero, SharedObject, or Pure)."""
     want_mod, base = _extract_qualified_struct_name(
         param.type_str,
         default_module=owner_module,
@@ -2772,12 +2935,13 @@ def _synthesize_arg_for_param(
             mutable=param.is_mut_ref,
         )
 
-    # Prefer real hydrated on-chain SharedObjects from movy_objects_*.json / :9005 GetObject
+    # Prefer real hydrated on-chain SharedObjects from movy_objects*.json / :9005 GetObject
     hydrated_match = find_hydrated_shared_object(
         hydrated_shared_objects,
         param.type_str,
         preferred_module=owner_module,
         struct_module_map=struct_module_map,
+        preferred_package_id=preferred_package_id,
     )
     if hydrated_match is not None:
         return builder.add_shared(
@@ -2804,13 +2968,62 @@ def _synthesize_arg_for_param(
             _shared_ver(resolved_objects, "cetus_global_config"),
             mutable=param.is_mut_ref,
         )
-    if base_l == "coin" and "sui" in type_l:
-        return PtbArgument("gas_coin")
+    if base_l == "coin":
+        inner_raw = _extract_generic_inner_type(param.type_str)
+        coin_tag = _resolve_concrete_coin_type_tag(inner_raw, type_param_map)
+        if _is_sui_type_tag(coin_tag):
+            if not param.is_ref and commands is not None:
+                amt_mist = 0 if patched_control else DEFAULT_SPLIT_COIN_AMOUNT_MIST
+                amt_arg = builder.add_pure(struct.pack("<Q", amt_mist))
+                split_cmd_idx = len(commands)
+                commands.append(
+                    SplitCoinsCommand(coin=PtbArgument("gas_coin"), amounts=(amt_arg,))
+                )
+                return PtbArgument("nested_result", split_cmd_idx, 0)
+            return PtbArgument("gas_coin")
+        if not param.is_ref and commands is not None:
+            zero_cmd_idx = len(commands)
+            commands.append(
+                MoveCallCommand(
+                    package_id=SUI_FRAMEWORK_PACKAGE_ID,
+                    module="coin",
+                    function="zero",
+                    type_arguments=(coin_tag,),
+                    arguments=(),
+                )
+            )
+            return PtbArgument("result", zero_cmd_idx)
+    if base_l == "balance" and not param.is_ref and commands is not None:
+        inner_raw = _extract_generic_inner_type(param.type_str)
+        bal_tag = _resolve_concrete_coin_type_tag(inner_raw, type_param_map)
+        zero_cmd_idx = len(commands)
+        commands.append(
+            MoveCallCommand(
+                package_id=SUI_FRAMEWORK_PACKAGE_ID,
+                module="balance",
+                function="zero",
+                type_arguments=(bal_tag,),
+                arguments=(),
+            )
+        )
+        return PtbArgument("result", zero_cmd_idx)
     if _is_primitive_or_vector_move_type(param.type_str):
         return builder.add_pure(
             _encode_pure_value_for_move_type(
                 param.type_str, witness_bytes, patched_control=patched_control
             )
+        )
+    if param.is_ref and missing_onchain_objects is not None:
+        missing_onchain_objects.append(
+            {
+                "reason": "missing_onchain_object_for_param",
+                "function": f"{owner_module}::{owner_function}" if owner_function else owner_module,
+                "param_index": param_index,
+                "param_name": param.name,
+                "param_type": param.type_str,
+                "is_mut_ref": param.is_mut_ref,
+                "struct_name": base,
+            }
         )
     # Fallback: BCS pure bytes for non-shared value structs (never fabricates fake object IDs)
     return builder.add_pure(
@@ -2823,10 +3036,7 @@ def _default_type_args_for_fn(fn_abi: MoveFunctionAbi) -> tuple[str, ...]:
     n_tp = len(fn_abi.type_params)
     if n_tp == 0:
         return ()
-    defaults = (
-        "0x2::sui::SUI",
-        "0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC",
-    )
+    defaults = (SUI_COIN_TYPE_TAG, USDC_COIN_TYPE_TAG)
     return tuple(defaults[i % len(defaults)] for i in range(n_tp))
 
 
@@ -2834,6 +3044,7 @@ def _find_unresolvable_non_shared_param(
     fn_abi: MoveFunctionAbi,
     *,
     hydrated_shared_objects: Sequence[Mapping[str, Any]] = (),
+    preferred_package_id: str = "",
 ) -> MoveParam | None:
     """Return the first non-TxContext parameter that requires an upstream MoveCall producer."""
     known_shared_or_coin = {
@@ -2852,12 +3063,15 @@ def _find_unresolvable_non_shared_param(
         base = _extract_struct_base_name(p.type_str).lower()
         if base in known_shared_or_coin:
             continue
+        if base == "balance" and not p.is_ref:
+            continue
         if (
             find_hydrated_shared_object(
                 hydrated_shared_objects,
                 p.type_str,
                 preferred_module=fn_abi.module_name,
                 struct_module_map=fn_smap,
+                preferred_package_id=preferred_package_id,
             )
             is not None
         ):
@@ -2877,8 +3091,8 @@ def _build_abi_guided_commands(
     hydrated_shared_objects: Sequence[Mapping[str, Any]] = (),
     grpc_client: LocalParallaxGrpcClient | None = None,
     package_object_cache: dict[str, dict[str, Any]] | None = None,
-) -> tuple[list[CallArg], list[MoveCallCommand], dict[str, Any]]:
-    """Build 1-step or 2-step Producer->Consumer PTB commands guided by Move ABI with TxContext stripped."""
+) -> tuple[list[CallArg], list[PtbCommand], dict[str, Any]]:
+    """Build 1-step or multi-step PTB commands (SplitCoins, coin/balance::zero, Producer->Consumer)."""
     resolved_fn = target_fn
     remapped_from: str | None = None
     if not target_fn.is_callable_from_ptb:
@@ -2888,14 +3102,17 @@ def _build_abi_guided_commands(
             resolved_fn = pub_caller
 
     builder = _PtbInputBuilder()
-    commands: list[MoveCallCommand] = []
+    commands: list[PtbCommand] = []
+    missing_onchain_objects: list[dict[str, Any]] = []
     tx_ctx_stripped = resolved_fn.tx_context_stripped_count
     multistep_flow: dict[str, Any] | None = None
     consumer_smap = dict(resolved_fn.struct_module_map) if resolved_fn.struct_module_map else None
 
     # Check if resolved_fn needs a produced argument (HotPotato / Receipt / PriceInfo / UpdateRequest)
     needed_param = _find_unresolvable_non_shared_param(
-        resolved_fn, hydrated_shared_objects=hydrated_shared_objects
+        resolved_fn,
+        hydrated_shared_objects=hydrated_shared_objects,
+        preferred_package_id=pkg_id,
     )
     producer_match = (
         abi_index.find_producer_for_type(
@@ -2914,19 +3131,6 @@ def _build_abi_guided_commands(
         if prod_fn.function_name != resolved_fn.function_name:
             tx_ctx_stripped += prod_fn.tx_context_stripped_count
             prod_smap = dict(prod_fn.struct_module_map) if prod_fn.struct_module_map else None
-            prod_args = tuple(
-                _synthesize_arg_for_param(
-                    p,
-                    builder=builder,
-                    resolved_objects=resolved_objects,
-                    witness_bytes=witness_bytes,
-                    patched_control=patched_control,
-                    hydrated_shared_objects=hydrated_shared_objects,
-                    owner_module=prod_fn.module_name,
-                    struct_module_map=prod_smap,
-                )
-                for p in prod_fn.explicit_ptb_params
-            )
             prod_pkg = prod_fn.published_at or pkg_id
             if grpc_client is not None:
                 prod_cand = E2Candidate(
@@ -2951,12 +3155,34 @@ def _build_abi_guided_commands(
                     target_module=prod_fn.module_name,
                     target_function=prod_fn.function_name,
                 )
+            prod_type_args = _default_type_args_for_fn(prod_fn)
+            prod_type_map = dict(zip(prod_fn.type_params, prod_type_args))
+            prod_args = tuple(
+                _synthesize_arg_for_param(
+                    p,
+                    builder=builder,
+                    resolved_objects=resolved_objects,
+                    witness_bytes=witness_bytes,
+                    patched_control=patched_control,
+                    hydrated_shared_objects=hydrated_shared_objects,
+                    owner_module=prod_fn.module_name,
+                    owner_function=prod_fn.function_name,
+                    struct_module_map=prod_smap,
+                    commands=commands,
+                    type_param_map=prod_type_map,
+                    preferred_package_id=prod_pkg,
+                    param_index=p_idx,
+                    missing_onchain_objects=missing_onchain_objects,
+                )
+                for p_idx, p in enumerate(prod_fn.explicit_ptb_params)
+            )
+            prod_cmd_idx = len(commands)
             commands.append(
                 MoveCallCommand(
                     package_id=prod_pkg,
                     module=prod_fn.module_name,
                     function=prod_fn.function_name,
-                    type_arguments=_default_type_args_for_fn(prod_fn),
+                    type_arguments=prod_type_args,
                     arguments=prod_args,
                 )
             )
@@ -2966,7 +3192,7 @@ def _build_abi_guided_commands(
                     default_module=prod_fn.module_name,
                     struct_module_map=prod_smap,
                 )
-                produced_map[ret_key] = PtbArgument("result", 0)
+                produced_map[ret_key] = PtbArgument("result", prod_cmd_idx)
             else:
                 for r_idx, rtype in enumerate(prod_fn.return_types):
                     ret_key = _extract_qualified_struct_name(
@@ -2974,16 +3200,20 @@ def _build_abi_guided_commands(
                         default_module=prod_fn.module_name,
                         struct_module_map=prod_smap,
                     )
-                    produced_map[ret_key] = PtbArgument("nested_result", 0, r_idx)
+                    produced_map[ret_key] = PtbArgument("nested_result", prod_cmd_idx, r_idx)
             multistep_flow = {
                 "producer": prod_fn.format_signature(),
                 "consumer": resolved_fn.format_signature(),
                 "threaded_type": needed_param.type_str,
                 "threaded_arg": (
-                    f"NestedResult(0, {sub_idx})" if sub_idx is not None else "Result(0)"
+                    f"NestedResult({prod_cmd_idx}, {sub_idx})"
+                    if sub_idx is not None
+                    else f"Result({prod_cmd_idx})"
                 ),
             }
 
+    consumer_type_args = _default_type_args_for_fn(resolved_fn)
+    consumer_type_map = dict(zip(resolved_fn.type_params, consumer_type_args))
     consumer_args = tuple(
         _synthesize_arg_for_param(
             p,
@@ -2994,16 +3224,22 @@ def _build_abi_guided_commands(
             produced_by_cmd0=produced_map,
             hydrated_shared_objects=hydrated_shared_objects,
             owner_module=resolved_fn.module_name,
+            owner_function=resolved_fn.function_name,
             struct_module_map=consumer_smap,
+            commands=commands,
+            type_param_map=consumer_type_map,
+            preferred_package_id=pkg_id,
+            param_index=p_idx,
+            missing_onchain_objects=missing_onchain_objects,
         )
-        for p in resolved_fn.explicit_ptb_params
+        for p_idx, p in enumerate(resolved_fn.explicit_ptb_params)
     )
     commands.append(
         MoveCallCommand(
             package_id=pkg_id,
             module=resolved_fn.module_name,
             function=resolved_fn.function_name,
-            type_arguments=_default_type_args_for_fn(resolved_fn),
+            type_arguments=consumer_type_args,
             arguments=consumer_args,
         )
     )
@@ -3014,6 +3250,7 @@ def _build_abi_guided_commands(
         "remapped_from_non_public": remapped_from,
         "tx_context_stripped_count": tx_ctx_stripped,
         "multistep_flow": multistep_flow,
+        "missing_onchain_object_for_param": missing_onchain_objects,
         "command_count": len(commands),
         "template": (
             f"abi_multistep_{resolved_fn.module_name}_{resolved_fn.function_name}"
@@ -3304,6 +3541,7 @@ def build_candidate_and_control_ptbs(
         "remapped_from_non_public": cand_plan["remapped_from_non_public"],
         "tx_context_stripped_count": cand_plan["tx_context_stripped_count"],
         "multistep_flow": cand_plan["multistep_flow"],
+        "missing_onchain_object_for_param": cand_plan.get("missing_onchain_object_for_param", []),
         "command_count": len(cand_cmds),
         "commands": [c.to_debug_dict(i) for i, c in enumerate(cand_cmds)],
         "call_args": [
@@ -3327,6 +3565,7 @@ def build_debug_trace_entry(receipt: Mapping[str, Any]) -> dict[str, Any]:
         "published_package_id": ptb_build.get("published_package_id", ""),
         "package_resolution_source": ptb_build.get("package_resolution_source", ""),
         "tx_context_stripped_count": ptb_build.get("tx_context_stripped_count", 0),
+        "missing_onchain_object_for_param": ptb_build.get("missing_onchain_object_for_param", []),
         "commands": ptb_build.get("commands", []),
         "call_args": ptb_build.get("call_args", []),
         "execution_status": receipt.get("execution_status"),
@@ -3347,14 +3586,23 @@ def format_debug_receipt(receipt: Mapping[str, Any]) -> str:
     ]
     if dbg["remapped_from_non_public"]:
         lines.append(f"  remapped_from_non_public: {dbg['remapped_from_non_public']}")
+    for missing in dbg.get("missing_onchain_object_for_param", []):
+        lines.append(
+            f"  missing_onchain_object_for_param: param[{missing.get('param_index')}] "
+            f"{missing.get('param_name')} ({missing.get('param_type')})"
+        )
     for arg in dbg["call_args"]:
         lines.append(f"  input[{arg['index']}]: {arg['formatted']}")
     for cmd in dbg["commands"]:
-        targs = f"<{', '.join(cmd['type_arguments'])}>" if cmd["type_arguments"] else ""
-        cargs = ", ".join(cmd["arguments"])
-        lines.append(
-            f"  {cmd['label']}: {cmd['package_id']}::{cmd['module']}::{cmd['function']}{targs}({cargs})"
-        )
+        if cmd.get("kind") == "SplitCoins":
+            cargs = ", ".join(cmd["arguments"])
+            lines.append(f"  {cmd['label']}: SplitCoins({cargs})")
+        else:
+            targs = f"<{', '.join(cmd['type_arguments'])}>" if cmd["type_arguments"] else ""
+            cargs = ", ".join(cmd["arguments"])
+            lines.append(
+                f"  {cmd['label']}: {cmd['package_id']}::{cmd['module']}::{cmd['function']}{targs}({cargs})"
+            )
     lines.append(
         f"  result: execution_status={dbg['execution_status']} "
         f"abort_code={dbg['abort_code']} gas_used_mist={dbg['gas_used_mist']}"

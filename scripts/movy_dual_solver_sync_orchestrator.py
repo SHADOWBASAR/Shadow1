@@ -6252,6 +6252,8 @@ def export_full_status(
     scan_status=None,
     sheaf_373k_status=None,
     graph_analytics_status=None,
+    knowdit_skry_ipc_status=None,
+    gcp_dynamic_movy17_status=None,
 ):
     """Write comprehensive status to JSON for Coordinator and Lead Architect."""
     hydration_status = collect_grpc_hydration_receipts_status()
@@ -6267,6 +6269,7 @@ def export_full_status(
         "resource_budget": check_system_resource_budget(),
         "processes": proc_status,
         "execution_metrics": exec_metrics,
+        "knowdit_skry_ipc": knowdit_skry_ipc_status or {},
         "orthogonal_scans": scan_status or {},
         "graph_synchronization": graph_status,
         "grpc_hydration": hydration_status,
@@ -6277,6 +6280,7 @@ def export_full_status(
         },
         "sheaf_373k_bridge": sheaf_373k_status or {},
         "live_graph_analytics": graph_analytics_status or {},
+        "gcp_dynamic_movy17": gcp_dynamic_movy17_status or {},
         "consolidated_pocs": poc_status,
     }
     with open(STATUS_EXPORT_PATH, "w", encoding="utf-8") as f:
@@ -6874,6 +6878,508 @@ def stage_persistent_shm_cache(
     return result
 
 
+_GCP_MOVY17_PROTOCOL_ALIASES: dict[str, str] = {
+    "deepbook": "deepbook",
+    "deepbook_v3": "deepbook",
+    "deepbookv3": "deepbook",
+    "navi": "navi_prime",
+    "navi_prime": "navi_prime",
+    "navi_protocol": "navi_prime",
+    "cetus": "cetus_clmm",
+    "cetus_clmm": "cetus_clmm",
+    "kriya": "kriya",
+    "krya": "kriya",
+    "kriya_dex": "kriya",
+    "kriya_clmm": "kriya",
+    "turbos": "turbos",
+    "turbos_clmm": "turbos",
+    "turbos_finance": "turbos",
+    "aftermath": "aftermath",
+    "aftermath_amm": "aftermath",
+    "aftermath_finance": "aftermath",
+    "flowx": "flowx",
+    "flowx_clmm": "flowx",
+    "flowx_dex": "flowx",
+    "scallop": "scallop_protocol",
+    "scallop_protocol": "scallop_protocol",
+    "scallop_lending": "scallop_protocol",
+    "suilend": "suilend",
+    "suilend_protocol": "suilend",
+    "bucket": "bucket",
+    "bucket_protocol": "bucket",
+    "bucket_cdp": "bucket",
+    "bluefin": "bluefin",
+    "bluefin_perps": "bluefin",
+    "bluefin_dex": "bluefin",
+    "haedal": "haedal",
+    "haedal_lst": "haedal",
+    "hasui": "haedal",
+    "volo": "volo",
+    "volo_lst": "volo",
+    "vsui": "volo",
+    "typus": "typus",
+    "typus_dov": "typus",
+    "typus_finance": "typus",
+    "nemo": "nemo",
+    "nemo_yield": "nemo",
+    "wormhole": "wormhole",
+    "wormhole_bridge": "wormhole",
+    "x_oracle": "x_oracle",
+    "pyth": "x_oracle",
+    "pyth_oracle": "x_oracle",
+    "sui_x_oracle_rules": "x_oracle",
+}
+
+_GCP_MOVY17_PACKAGE_IDS: dict[str, str] = {
+    "deepbook": DEEPBOOK_V3_PACKAGE_ID,
+    "navi_prime": NAVI_CORE_PACKAGE_ID,
+    "cetus_clmm": CETUS_CLMM_PACKAGE_ID,
+    "kriya": "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+    "turbos": "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+    "aftermath": AFTERMATH_CORE_PACKAGE_ID,
+    "flowx": "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",
+    "scallop_protocol": SCALLOP_CORE_PACKAGE_ID,
+    "suilend": SUILEND_CORE_PACKAGE_ID,
+    "bucket": BUCKET_CORE_PACKAGE_ID,
+    "bluefin": "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",
+    "haedal": "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
+    "volo": "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
+    "typus": "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",
+    "nemo": "0x454ae856685130db7e5f86851add03d8252cebddbaff59db196548f3bd93d32a",
+    "wormhole": "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+    "x_oracle": XORACLE_RULES_PACKAGE_ID,
+}
+
+GCP_DYNAMIC_MOVY17_MIN_RAM_MB = 24000
+GCP_DYNAMIC_MOVY17_RUNS_FILENAME = "gcp_dynamic_movy17_runs.json"
+
+
+def _normalize_gcp_rotation_protocol(raw: str) -> str | None:
+    text = str(raw or "").strip().lower()
+    if not text:
+        return None
+    if "::" in text:
+        text = text.split("::", 1)[0].strip()
+    cleaned = "".join(ch if (ch.isalnum() or ch == "_") else "_" for ch in text.replace("-", "_")).strip("_")
+    if not cleaned or _is_excluded_target_name(cleaned):
+        return None
+    return _GCP_MOVY17_PROTOCOL_ALIASES.get(cleaned, cleaned)
+
+
+def _probe_local_fork_reachable(fork_url: str, timeout_s: float = 0.5) -> bool:
+    import socket
+    import urllib.parse
+
+    parsed = urllib.parse.urlparse(str(fork_url or PARALLAX_RPC))
+    host = parsed.hostname or "127.0.0.1"
+    port = int(parsed.port or 9005)
+    try:
+        with socket.create_connection((host, port), timeout=timeout_s):
+            return True
+    except OSError:
+        return False
+
+
+def _dir_has_hydrated_move_content(candidate: Path) -> bool:
+    if not candidate.is_dir():
+        return False
+    if (candidate / "Move.toml").is_file():
+        return True
+    if any(candidate.glob("*.move")) or any(candidate.glob("*.mv")):
+        return True
+    if (candidate / "sources").is_dir() and any((candidate / "sources").glob("*.move")):
+        return True
+    if (candidate / "bytecode_modules").is_dir() and any((candidate / "bytecode_modules").glob("*.mv")):
+        return True
+    for child in sorted(candidate.iterdir(), key=lambda p: p.name):
+        if child.is_dir() and (child / "Move.toml").is_file():
+            return True
+    return False
+
+
+def _resolve_hydrated_protocol_dir(move_targets_root: Path, canonical_slug: str) -> Path | None:
+    if not move_targets_root.is_dir():
+        return None
+    candidates = [canonical_slug]
+    for alias, mapped in _GCP_MOVY17_PROTOCOL_ALIASES.items():
+        if mapped == canonical_slug and alias not in candidates:
+            candidates.append(alias)
+    for name in candidates:
+        cand = (move_targets_root / name).resolve()
+        try:
+            cand.relative_to(move_targets_root)
+        except ValueError:
+            continue
+        if _dir_has_hydrated_move_content(cand):
+            return cand
+    return None
+
+
+def _resolve_dynamic_target_oracle(ipc_root: Path, canonical_slug: str) -> str | None:
+    oracles_dir = (ipc_root / "oracles").resolve()
+    if not oracles_dir.is_dir():
+        return None
+    slug = _sanitize_oracle_target_slug(canonical_slug)
+    exact = (oracles_dir / f"shadow_oracle_{slug}.move").resolve()
+    if exact.is_file():
+        return str(exact)
+    for entry in sorted(oracles_dir.iterdir(), key=lambda p: p.name):
+        if not entry.is_file():
+            continue
+        low = entry.name.lower()
+        if low.startswith("shadow_oracle_") and low.endswith(".move") and slug in low:
+            return str(entry.resolve())
+    return None
+
+
+def _collect_active_running_protocols(
+    active_targets: set[str] | list[str] | tuple[str, ...] | None,
+) -> set[str]:
+    active_norm: set[str] = set()
+    if active_targets is not None:
+        for item in active_targets:
+            norm = _normalize_gcp_rotation_protocol(str(item))
+            if norm:
+                active_norm.add(norm)
+        return active_norm
+    if not IS_VM:
+        return active_norm
+    try:
+        ps_out = subprocess.check_output(["ps", "-eo", "pid,user,%cpu,%mem,etime,args"], text=True, timeout=5)
+        for proc in _native_movy_processes(ps_out.splitlines()).values():
+            out_dir = str(proc.get("output_dir") or "")
+            parts = [p for p in out_dir.split("/") if p]
+            if len(parts) >= 2 and parts[-1] == "output_latest":
+                norm = _normalize_gcp_rotation_protocol(parts[-2])
+                if norm:
+                    active_norm.add(norm)
+    except (OSError, subprocess.SubprocessError):
+        return active_norm
+    return active_norm
+
+
+def _accumulate_attack_path_scores(
+    summary: dict[str, Any],
+    scores_by_proto: dict[str, dict[str, Any]],
+) -> None:
+    for path_item in summary.get("shortest_attack_paths") or []:
+        if not isinstance(path_item, dict):
+            continue
+        risk = float(path_item.get("path_risk_score") or 0.0)
+        if not math.isfinite(risk):
+            risk = 0.0
+        endpoints: list[str] = []
+        for key in ("source", "target"):
+            if path_item.get(key):
+                endpoints.append(str(path_item[key]))
+        for node in path_item.get("path") or []:
+            endpoints.append(str(node))
+        for raw_ep in endpoints:
+            proto = _normalize_gcp_rotation_protocol(raw_ep)
+            if not proto:
+                continue
+            entry = scores_by_proto.setdefault(proto, {
+                "protocol": proto,
+                "knn_score": 0.0,
+                "attack_path_risk": 0.0,
+                "is_graph_neighbor": False,
+                "sources": [],
+                "modules": [],
+            })
+            entry["attack_path_risk"] = max(entry["attack_path_risk"], max(0.0, risk))
+            if "shortest_attack_paths" not in entry["sources"]:
+                entry["sources"].append("shortest_attack_paths")
+            if raw_ep not in entry["modules"]:
+                entry["modules"].append(raw_ep)
+
+
+def _rank_knn_and_attack_path_protocols(
+    summary: dict[str, Any],
+    active_norm: set[str],
+    move_targets_root: Path,
+) -> list[dict[str, Any]]:
+    scores_by_proto: dict[str, dict[str, Any]] = {}
+    for item in summary.get("knn_transfer_targets") or []:
+        if not isinstance(item, dict):
+            continue
+        raw_proto = str(item.get("protocol") or item.get("target_module") or "")
+        proto = _normalize_gcp_rotation_protocol(raw_proto)
+        if not proto:
+            continue
+        knn_val = float(item.get("knn_transfer_score") or 0.0)
+        if not math.isfinite(knn_val):
+            knn_val = 0.0
+        entry = scores_by_proto.setdefault(proto, {
+            "protocol": proto,
+            "knn_score": 0.0,
+            "attack_path_risk": 0.0,
+            "is_graph_neighbor": False,
+            "sources": [],
+            "modules": [],
+        })
+        entry["knn_score"] = max(entry["knn_score"], max(0.0, knn_val))
+        entry["is_graph_neighbor"] = bool(entry["is_graph_neighbor"] or item.get("is_graph_neighbor"))
+        if "knn_transfer_targets" not in entry["sources"]:
+            entry["sources"].append("knn_transfer_targets")
+        tmod = str(item.get("target_module") or "")
+        if tmod and tmod not in entry["modules"]:
+            entry["modules"].append(tmod)
+
+    _accumulate_attack_path_scores(summary, scores_by_proto)
+
+    ranked: list[dict[str, Any]] = []
+    for proto, entry in scores_by_proto.items():
+        if proto in active_norm:
+            continue
+        pkg_dir = _resolve_hydrated_protocol_dir(move_targets_root, proto)
+        if pkg_dir is None:
+            continue
+        neighbor_bonus = 0.10 if entry["is_graph_neighbor"] else 0.0
+        combined = round(entry["knn_score"] + 0.35 * entry["attack_path_risk"] + neighbor_bonus, 6)
+        ranked.append({
+            "protocol": proto,
+            "package_dir": str(pkg_dir),
+            "package_id": _GCP_MOVY17_PACKAGE_IDS.get(proto, ""),
+            "combined_score": combined,
+            "knn_score": round(entry["knn_score"], 6),
+            "attack_path_risk": round(entry["attack_path_risk"], 6),
+            "is_graph_neighbor": bool(entry["is_graph_neighbor"]),
+            "sources": entry["sources"],
+            "modules": entry["modules"][:6],
+        })
+
+    ranked.sort(key=lambda item: (-item["combined_score"], -item["knn_score"], item["protocol"]))
+    return ranked
+
+
+def _resolve_movy_binary(explicit_bin: str | None = None) -> str | None:
+    candidates = [
+        explicit_bin or "",
+        os.environ.get("SHADOW_MOVY_BIN", ""),
+        shutil.which("movy") or "",
+        "/usr/local/bin/movy",
+        os.path.join(BASE_DIR, "bin", "movy"),
+    ]
+    for cand in candidates:
+        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
+
+
+def _run_bounded_movy_command(argv: list[str], timeout_s: int) -> dict[str, Any]:
+    started = time.monotonic()
+    try:
+        proc = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=max(5, int(timeout_s)),
+            check=False,
+        )
+        return {
+            "returncode": int(proc.returncode),
+            "timed_out": False,
+            "duration_s": round(time.monotonic() - started, 3),
+            "stdout_tail": (proc.stdout or "").strip()[-240:],
+            "stderr_tail": (proc.stderr or "").strip()[-240:],
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "returncode": 124,
+            "timed_out": True,
+            "duration_s": round(time.monotonic() - started, 3),
+            "stdout_tail": "",
+            "stderr_tail": f"timeout after {timeout_s}s",
+        }
+    except OSError as exc:
+        return {
+            "returncode": 127,
+            "timed_out": False,
+            "duration_s": round(time.monotonic() - started, 3),
+            "stdout_tail": "",
+            "stderr_tail": str(exc)[:240],
+        }
+
+
+def _execute_bounded_movy_target_run(
+    candidate: dict[str, Any],
+    *,
+    ipc_root: Path,
+    movy_binary: str,
+    fork_url: str,
+    fuzz_time_limit_s: int,
+    command_runner: Any,
+) -> dict[str, Any]:
+    proto = candidate["protocol"]
+    pkg_dir = candidate["package_dir"]
+    pkg_id = candidate["package_id"]
+    oracle_path = _resolve_dynamic_target_oracle(ipc_root, proto)
+    out_dir = Path(MOVY_RUNS) / f"gcp_knn_{proto}" / "output_latest"
+    onchains_val = pkg_id or ",".join(VERIFIED_ONCHAINS[:4])
+
+    static_cmd = [
+        movy_binary, "sui", "static-analysis",
+        "-r", fork_url,
+        "--checkpoint", str(MAINNET_LATEST_CHECKPOINT),
+        "--epoch", str(MAINNET_LATEST_EPOCH),
+        "--epoch-ms", str(MAINNET_LATEST_EPOCH_MS),
+        "--onchains", onchains_val,
+    ]
+    if (Path(pkg_dir) / "Move.toml").is_file():
+        static_cmd.extend(["-l", pkg_dir])
+
+    fuzz_cmd = [
+        movy_binary, "sui", "fuzz",
+        "-r", fork_url,
+        "--checkpoint", str(MAINNET_LATEST_CHECKPOINT),
+        "--epoch", str(MAINNET_LATEST_EPOCH),
+        "--epoch-ms", str(MAINNET_LATEST_EPOCH_MS),
+        "--onchains", onchains_val,
+        "--histories", onchains_val,
+        "--time-limit", str(max(10, int(fuzz_time_limit_s))),
+        "-o", str(out_dir),
+    ]
+    if oracle_path:
+        fuzz_cmd.extend(["--extra-sources", oracle_path])
+
+    static_res = command_runner(static_cmd, max(30, int(fuzz_time_limit_s) + 15))
+    fuzz_res = command_runner(fuzz_cmd, max(30, int(fuzz_time_limit_s) + 20))
+    ok = (int(static_res.get("returncode", 1)) == 0) or (int(fuzz_res.get("returncode", 1)) == 0)
+    return {
+        "protocol": proto,
+        "package_dir": pkg_dir,
+        "package_id": pkg_id,
+        "oracle_path": oracle_path,
+        "combined_score": candidate["combined_score"],
+        "sources": candidate["sources"],
+        "status": "EXECUTED_OK" if ok else "EXECUTED_NONZERO",
+        "static_analysis": {"argv": static_cmd, **static_res},
+        "fuzz": {"argv": fuzz_cmd, **fuzz_res},
+    }
+
+
+def select_gcp_dynamic_knn_movy_targets(
+    ipc_dir: str | Path | None = None,
+    move_targets_dir: str | Path | None = None,
+    ram_avail_mb: int | None = None,
+    *,
+    active_targets: set[str] | list[str] | tuple[str, ...] | None = None,
+    max_targets: int = 2,
+    min_ram_avail_mb: int = GCP_DYNAMIC_MOVY17_MIN_RAM_MB,
+    execute_runs: bool = True,
+    fuzz_time_limit_s: int = 45,
+    movy_bin: str | None = None,
+    fork_url: str | None = None,
+    fork_probe_fn: Any = None,
+    command_runner: Any = None,
+) -> dict[str, Any]:
+    """RAM-guarded (`ram_avail_mb >= 24000` & local `:9005` fork reachable) GCP rotation selecting Top-2
+    non-running hydrated protocols from `graph_analytics_summary.json` (`knn_transfer_targets` +
+    `shortest_attack_paths`), running bounded `movy sui static-analysis` / `movy sui fuzz --time-limit 45
+    [--extra-sources <oracle>]`, and atomically writing `<ipc_dir>/gcp_dynamic_movy17_runs.json`."""
+    ipc_root = _validate_ipc_dir(ipc_dir)
+    runs_path = _resolve_ipc_child_path(ipc_root, GCP_DYNAMIC_MOVY17_RUNS_FILENAME)
+    eff_fork_url = str(fork_url or PARALLAX_RPC).strip()
+    eff_ram_mb = (
+        int(check_system_resource_budget().get("ram_avail_mb", 0))
+        if ram_avail_mb is None
+        else int(ram_avail_mb)
+    )
+    eff_min_ram = max(1, int(min_ram_avail_mb))
+    generated_at = datetime.now(timezone.utc).isoformat()
+
+    def _finalize(status: str, **extra: Any) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "schema_version": "pkg66-gcp-dynamic-movy17-v1",
+            "generated_at": generated_at,
+            "status": status,
+            "ipc_dir": str(ipc_root),
+            "runs_path": str(runs_path),
+            "ram_avail_mb": eff_ram_mb,
+            "min_ram_avail_mb": eff_min_ram,
+            "fork_url": eff_fork_url,
+            "fork_reachable": False,
+            "selected_targets": [],
+            "runs": [],
+        }
+        payload.update(extra)
+        _atomic_write_json(runs_path, payload)
+        return payload
+
+    if eff_ram_mb < eff_min_ram:
+        return _finalize("SKIPPED_LOW_RAM")
+
+    probe = fork_probe_fn or _probe_local_fork_reachable
+    if not bool(probe(eff_fork_url)):
+        return _finalize("SKIPPED_FORK_UNREACHABLE", fork_reachable=False)
+
+    summary_path = _resolve_ipc_child_path(ipc_root, "graph_analytics_summary.json")
+    if not summary_path.is_file():
+        return _finalize("SKIPPED_NO_GRAPH_ANALYTICS_SUMMARY", fork_reachable=True)
+    try:
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return _finalize("SKIPPED_INVALID_GRAPH_ANALYTICS_SUMMARY", fork_reachable=True)
+    if not isinstance(summary, dict):
+        return _finalize("SKIPPED_INVALID_GRAPH_ANALYTICS_SUMMARY", fork_reachable=True)
+
+    raw_mt = move_targets_dir if move_targets_dir is not None else os.path.join(BASE_DIR, "move_targets")
+    mt_root = Path(str(raw_mt)).resolve()
+    if not mt_root.is_dir():
+        return _finalize("SKIPPED_NO_MOVE_TARGETS_DIR", fork_reachable=True, move_targets_dir=str(mt_root))
+
+    active_norm = _collect_active_running_protocols(active_targets)
+    ranked = _rank_knn_and_attack_path_protocols(summary, active_norm, mt_root)
+    selected = ranked[: max(1, int(max_targets))]
+    if not selected:
+        return _finalize(
+            "NO_ELIGIBLE_HYDRATED_TARGETS",
+            fork_reachable=True,
+            move_targets_dir=str(mt_root),
+            active_protocols=sorted(active_norm),
+        )
+
+    if not execute_runs:
+        return _finalize(
+            "SELECTED_DRY_RUN",
+            fork_reachable=True,
+            move_targets_dir=str(mt_root),
+            active_protocols=sorted(active_norm),
+            selected_targets=selected,
+        )
+
+    runner = command_runner or _run_bounded_movy_command
+    resolved_movy = movy_bin or _resolve_movy_binary()
+    if not resolved_movy and command_runner is None:
+        return _finalize(
+            "MOVY_BINARY_UNAVAILABLE",
+            fork_reachable=True,
+            move_targets_dir=str(mt_root),
+            active_protocols=sorted(active_norm),
+            selected_targets=selected,
+        )
+    eff_movy_bin = resolved_movy or "/usr/local/bin/movy"
+    runs = [
+        _execute_bounded_movy_target_run(
+            cand,
+            ipc_root=ipc_root,
+            movy_binary=eff_movy_bin,
+            fork_url=eff_fork_url,
+            fuzz_time_limit_s=fuzz_time_limit_s,
+            command_runner=runner,
+        )
+        for cand in selected
+    ]
+    return _finalize(
+        "OK",
+        fork_reachable=True,
+        move_targets_dir=str(mt_root),
+        active_protocols=sorted(active_norm),
+        selected_targets=selected,
+        runs=runs,
+    )
+
+
 def run_single_pass():
     log("=== RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===")
     stage_persistent_shm_cache()
@@ -6883,6 +7389,19 @@ def run_single_pass():
     generate_target_movy_objects()
     generate_target_movy_controls()
     materialize_autocombo_and_elite_ptb_seeds()
+    move_targets_dir = os.path.join(BASE_DIR, "move_targets")
+    try:
+        from scripts.knowdit_rex_ityfuzz_graph_engine import scan_all_move_targets_to_ipc
+
+        knowdit_skry_ipc_status = scan_all_move_targets_to_ipc(
+            move_targets_dir=move_targets_dir,
+            ipc_dir=SHM_IPC,
+            run_live_skry=True,
+            max_skry_targets=6,
+        )
+    except Exception as kd_err:
+        log(f"Warning in scan_all_move_targets_to_ipc: {kd_err}")
+        knowdit_skry_ipc_status = {"ok": False, "error": str(kd_err)}
     try:
         sheaf_373k_status = publish_sheaf_hotspots_and_373k_batch(
             active_targets=list(TARGET_COMMANDS.keys()),
@@ -6890,7 +7409,6 @@ def run_single_pass():
     except Exception as bridge_err:
         log(f"Warning in publish_sheaf_hotspots_and_373k_batch: {bridge_err}")
         sheaf_373k_status = {"ok": False, "error": str(bridge_err)}
-    scan_status = run_parallel_orthogonal_scans()
     try:
         from edge_memory.live_graph_analytics_and_sheaf_mutator import (
             run_live_graph_analytics_and_mutation_pass,
@@ -6903,6 +7421,17 @@ def run_single_pass():
     except Exception as ga_err:
         log(f"Warning in run_live_graph_analytics_and_mutation_pass: {ga_err}")
         graph_analytics_status = {"ok": False, "error": str(ga_err)}
+    try:
+        ram_budget = check_system_resource_budget()
+        gcp_dynamic_movy17_status = select_gcp_dynamic_knn_movy_targets(
+            ipc_dir=SHM_IPC,
+            move_targets_dir=move_targets_dir,
+            ram_avail_mb=int(ram_budget.get("ram_avail_mb", 0)),
+        )
+    except Exception as gcp_err:
+        log(f"Warning in select_gcp_dynamic_knn_movy_targets: {gcp_err}")
+        gcp_dynamic_movy17_status = {"status": "ERROR", "error": str(gcp_err)}
+    scan_status = run_parallel_orthogonal_scans()
     poc_status = consolidate_all_crashes_and_pocs()
     exec_metrics = collect_movy_execution_metrics()
     full_report = export_full_status(
@@ -6914,6 +7443,8 @@ def run_single_pass():
         scan_status,
         sheaf_373k_status=sheaf_373k_status,
         graph_analytics_status=graph_analytics_status,
+        knowdit_skry_ipc_status=knowdit_skry_ipc_status,
+        gcp_dynamic_movy17_status=gcp_dynamic_movy17_status,
     )
     log("=== PASS COMPLETE ===")
     return full_report

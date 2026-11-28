@@ -49,6 +49,110 @@ pub struct ParallelSliceDOutcome {
     pub stderr: String,
 }
 
+/// Structured summary extracted from `scripts/knowdit_rex_ityfuzz_graph_engine.py` JSON stdout.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct KnowditEngineSummary {
+    pub status: String,
+    pub modules_count: usize,
+    pub functions_count: usize,
+    pub call_edges_count: usize,
+    pub shared_objects_count: usize,
+    pub skry_violations_count: usize,
+    pub defect_patterns_count: usize,
+    pub skry_status: String,
+}
+
+impl KnowditEngineSummary {
+    /// Parses the JSON object emitted by `knowdit_rex_ityfuzz_graph_engine.py` fail-closed.
+    pub fn parse_from_output(output: &str) -> Self {
+        let trimmed = output.trim();
+        let json_slice = if trimmed.starts_with('{') {
+            Some(trimmed)
+        } else if let (Some(start), Some(end)) = (trimmed.find('{'), trimmed.rfind('}')) {
+            (start < end).then(|| &trimmed[start..=end])
+        } else {
+            None
+        };
+
+        let Some(raw_json) = json_slice else {
+            return Self::default();
+        };
+        let Ok(val) = serde_json::from_str::<serde_json::Value>(raw_json) else {
+            return Self::default();
+        };
+
+        let summary_obj = val.get("summary").and_then(|s| s.as_object());
+        let array_or_summary_count = |arr_key: &str, sum_key: &str| -> usize {
+            val.get(arr_key)
+                .and_then(|v| v.as_array())
+                .map(|a| a.len())
+                .or_else(|| {
+                    summary_obj
+                        .and_then(|s| s.get(sum_key))
+                        .and_then(|v| v.as_u64())
+                        .map(|n| n as usize)
+                })
+                .unwrap_or(0)
+        };
+
+        let mut defect_patterns_count = val
+            .get("defect_patterns")
+            .map(|v| {
+                v.as_array()
+                    .map(|a| a.len())
+                    .or_else(|| v.as_object().map(|o| o.len()))
+                    .unwrap_or(0)
+            })
+            .unwrap_or(0);
+        if let Some(funcs) = val.get("functions").and_then(|v| v.as_array()) {
+            for f in funcs {
+                if let Some(d) = f.get("defects").and_then(|v| v.as_array()) {
+                    defect_patterns_count = defect_patterns_count.saturating_add(d.len());
+                }
+            }
+        }
+
+        let skry_obj = val
+            .get("live_gate")
+            .and_then(|g| g.get("skry"))
+            .and_then(|s| s.as_object());
+        let skry_violations_count = skry_obj
+            .and_then(|s| s.get("violations_count"))
+            .and_then(|v| v.as_u64())
+            .map(|n| n as usize)
+            .unwrap_or(0);
+        let skry_status = skry_obj
+            .and_then(|s| s.get("status"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("UNAVAILABLE")
+            .to_string();
+
+        Self {
+            status: val
+                .get("status")
+                .and_then(|v| v.as_str())
+                .unwrap_or("UNKNOWN")
+                .to_string(),
+            modules_count: array_or_summary_count("modules", "modules_count"),
+            functions_count: array_or_summary_count("functions", "functions_count"),
+            call_edges_count: array_or_summary_count("call_edges", "call_edges_count"),
+            shared_objects_count: array_or_summary_count(
+                "defi_shared_objects",
+                "shared_objects_count",
+            ),
+            skry_violations_count,
+            defect_patterns_count,
+            skry_status,
+        }
+    }
+
+    /// Returns true if Knowdit or its live Skry gate surfaced static structural signals
+    /// (non-witness hints that require dynamic/formal corroboration).
+    pub fn has_static_signal(&self) -> bool {
+        self.skry_violations_count > 0 || self.defect_patterns_count > 0
+    }
+}
+
 /// Wire-exact `sui.rpc.v2` Prost message definitions matching MystenLabs `sui-rpc` (`aef7655`)
 /// and live `sui-fork-real` (`sui-fork/1.82.3`) on `:9002` / `:9005`.
 pub mod proto {
@@ -5611,7 +5715,7 @@ impl VmExecutionBridge {
         args
     }
 
-    /// Resolves compiled bytecode directory (`<pkg>/build/**/bytecode_modules`, fallback `<pkg>`)
+    /// Resolves compiled bytecode directory (`<pkg>/build/**/bytecode_modules`, fallback `<resolved_pkg>`)
     /// and builds CLI arguments for `knowdit-parser --path <compiled_bytecode_dir> detector`.
     pub fn build_knowdit_parser_args(package_path: &Path) -> Vec<String> {
         let pkg = if package_path.is_file() {
@@ -5619,9 +5723,15 @@ impl VmExecutionBridge {
         } else {
             package_path
         };
-        let mut bytecode_dir = pkg.to_path_buf();
-        if let Some(first_mv) = Self::discover_move_bytecode_files(pkg).into_iter().next() {
-            if let Some(parent) = first_mv.parent() {
+        let resolved_pkg = Self::resolve_move_package_root_with_manifest(pkg)
+            .unwrap_or_else(|| pkg.to_path_buf());
+        let mut bytecode_dir = resolved_pkg.clone();
+        let first_mv = Self::discover_move_bytecode_files(pkg)
+            .into_iter()
+            .next()
+            .or_else(|| Self::discover_move_bytecode_files(&resolved_pkg).into_iter().next());
+        if let Some(mv_file) = first_mv {
+            if let Some(parent) = mv_file.parent() {
                 bytecode_dir = parent.to_path_buf();
             }
         }
@@ -5632,90 +5742,211 @@ impl VmExecutionBridge {
         ]
     }
 
-    /// Executes Knowdit (`knowdit-parser --path <compiled_bytecode_dir> detector`, fallback to `knowdit` / python engine).
+    /// Resolves the canonical Python Knowdit engine script (`scripts/knowdit_rex_ityfuzz_graph_engine.py`)
+    /// across environment overrides, GCP/Azure production layouts, and local workspace checkouts.
+    pub fn resolve_knowdit_engine_script() -> Option<PathBuf> {
+        if let Ok(explicit) = std::env::var("SHADOW_KNOWDIT_SCRIPT") {
+            let trimmed = explicit.trim();
+            if !trimmed.is_empty() {
+                let p = PathBuf::from(trimmed);
+                if p.is_file() {
+                    return Some(p);
+                }
+            }
+        }
+
+        let data_root = Self::resolve_shadow_data_root();
+        let mut candidates = vec![
+            PathBuf::from(Self::join_shadow_root(
+                &data_root,
+                "Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py",
+            )),
+            PathBuf::from(Self::join_shadow_root(
+                &data_root,
+                "scripts/knowdit_rex_ityfuzz_graph_engine.py",
+            )),
+            PathBuf::from("/mnt/disks/shadow-data/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py"),
+            PathBuf::from("/opt/shadow/current/scripts/knowdit_rex_ityfuzz_graph_engine.py"),
+            PathBuf::from("/srv/shadow/prod/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py"),
+        ];
+
+        if let Ok(cwd) = std::env::current_dir() {
+            candidates.push(cwd.join("scripts").join("knowdit_rex_ityfuzz_graph_engine.py"));
+            if let Some(parent) = cwd.parent() {
+                candidates.push(parent.join("scripts").join("knowdit_rex_ityfuzz_graph_engine.py"));
+            }
+        }
+
+        let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+        if let Some(repo_root) = manifest_dir.parent() {
+            candidates.push(repo_root.join("scripts").join("knowdit_rex_ityfuzz_graph_engine.py"));
+        }
+
+        candidates.into_iter().find(|p| p.is_file())
+    }
+
+    /// Resolves a working Python 3 executable for invoking the Knowdit Python engine.
+    pub fn resolve_knowdit_python_bin() -> String {
+        if let Ok(explicit) = std::env::var("SHADOW_PYTHON_BIN") {
+            let trimmed = explicit.trim();
+            if !trimmed.is_empty() && Path::new(trimmed).is_file() {
+                return trimmed.to_string();
+            }
+        }
+
+        let mut venv_candidates: Vec<PathBuf> = Vec::new();
+        if let Ok(cwd) = std::env::current_dir() {
+            venv_candidates.push(cwd.join(".venv").join("Scripts").join("python.exe"));
+            venv_candidates.push(cwd.join(".venv").join("bin").join("python3"));
+            if let Some(parent) = cwd.parent() {
+                venv_candidates.push(parent.join(".venv").join("Scripts").join("python.exe"));
+                venv_candidates.push(parent.join(".venv").join("bin").join("python3"));
+            }
+        }
+        if let Some(repo_root) = Path::new(env!("CARGO_MANIFEST_DIR")).parent() {
+            venv_candidates.push(repo_root.join(".venv").join("Scripts").join("python.exe"));
+            venv_candidates.push(repo_root.join(".venv").join("bin").join("python3"));
+        }
+        venv_candidates.push(PathBuf::from("/opt/shadow/current/.venv/bin/python3"));
+        venv_candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1/.venv/bin/python3"));
+        venv_candidates.push(PathBuf::from("/mnt/disks/shadow-data/.venv/bin/python3"));
+        venv_candidates.push(PathBuf::from("/usr/bin/python3"));
+
+        for cand in venv_candidates {
+            if cand.is_file() {
+                return cand.display().to_string();
+            }
+        }
+
+        if cfg!(windows) {
+            "python".to_string()
+        } else {
+            "python3".to_string()
+        }
+    }
+
+    /// Resolves nested `Move.toml` package root via `resolve_move_package_root_with_manifest`
+    /// and builds CLI arguments for `scripts/knowdit_rex_ityfuzz_graph_engine.py`.
+    pub fn build_knowdit_engine_args(
+        package_path: &Path,
+        include_live_gate: bool,
+    ) -> (PathBuf, Vec<String>) {
+        let pkg = if package_path.is_file() {
+            package_path.parent().unwrap_or(package_path)
+        } else {
+            package_path
+        };
+        let resolved_pkg = Self::resolve_move_package_root_with_manifest(pkg)
+            .unwrap_or_else(|| pkg.to_path_buf());
+        let mut args = vec![
+            "--package".to_string(),
+            resolved_pkg.display().to_string(),
+            "--no-neo4j".to_string(),
+        ];
+        if include_live_gate {
+            args.push("--run-live-gate".to_string());
+        }
+        (resolved_pkg, args)
+    }
+
+    /// Structured summary parsed from `knowdit_rex_ityfuzz_graph_engine.py` JSON output.
+    pub fn parse_knowdit_engine_json_summary(output: &str) -> KnowditEngineSummary {
+        KnowditEngineSummary::parse_from_output(output)
+    }
+
+    /// Executes Knowdit via `resolve_move_package_root_with_manifest` + Python Knowdit engine
+    /// (`knowdit_rex_ityfuzz_graph_engine.py --package <resolved_pkg> --no-neo4j --run-live-gate`),
+    /// preventing Rust `knowdit-parser` exit=101 panics on nested monorepos and Move v6/v7 bytecode.
+    /// Falls back to native `knowdit-parser` (only when compiled `.mv` files exist) or `knowdit`.
     pub async fn run_knowdit_cli(package_path: &Path) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
-        let pkg = if package_path.is_file() {
-            package_path.parent().unwrap_or(package_path).to_path_buf()
-        } else {
-            package_path.to_path_buf()
-        };
+        let pkg_input = package_path.to_path_buf();
 
-        let pkg_for_args = pkg.clone();
-        let parser_args = tokio::task::spawn_blocking(move || {
-            Self::build_knowdit_parser_args(&pkg_for_args)
-        })
-        .await
-        .unwrap_or_else(|_| vec!["--path".to_string(), pkg.display().to_string(), "detector".to_string()]);
+        let (resolved_pkg, engine_args, parser_args, has_compiled_mv, script_opt, py_bin) =
+            tokio::task::spawn_blocking(move || {
+                let (resolved, e_args) = Self::build_knowdit_engine_args(&pkg_input, true);
+                let p_args = Self::build_knowdit_parser_args(&resolved);
+                let has_mv = !Self::discover_move_bytecode_files(&resolved).is_empty();
+                let script = Self::resolve_knowdit_engine_script();
+                let py = Self::resolve_knowdit_python_bin();
+                (resolved, e_args, p_args, has_mv, script, py)
+            })
+            .await
+            .unwrap_or_else(|_| {
+                let fallback = package_path.to_path_buf();
+                let e_args = vec![
+                    "--package".to_string(),
+                    fallback.display().to_string(),
+                    "--no-neo4j".to_string(),
+                    "--run-live-gate".to_string(),
+                ];
+                let p_args = vec![
+                    "--path".to_string(),
+                    fallback.display().to_string(),
+                    "detector".to_string(),
+                ];
+                (fallback, e_args, p_args, false, None, Self::resolve_knowdit_python_bin())
+            });
 
         let bin_root = Self::resolve_shadow_bin_root();
         let dynamic_parser_bin = Self::join_shadow_root(&bin_root, "knowdit-parser");
         let dynamic_bin = Self::join_shadow_root(&bin_root, "knowdit");
-        let dynamic_script = Self::join_shadow_root(
-            &Self::resolve_shadow_data_root(),
-            "Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py",
-        );
 
         let fut = async {
-            if tokio::fs::try_exists(&dynamic_parser_bin).await.unwrap_or(false) {
-                tokio::process::Command::new(&dynamic_parser_bin)
-                    .args(&parser_args)
-                    .kill_on_drop(true)
-                    .output()
-                    .await
-            } else if tokio::fs::try_exists("/usr/local/bin/knowdit-parser").await.unwrap_or(false) {
-                tokio::process::Command::new("/usr/local/bin/knowdit-parser")
-                    .args(&parser_args)
-                    .kill_on_drop(true)
-                    .output()
-                    .await
-            } else if tokio::fs::try_exists(&dynamic_bin).await.unwrap_or(false) {
+            // 1. Primary path: Unified Python Knowdit engine (wraps knowdit-parser safely + Move AST + Skry gate).
+            if let Some(ref script_path) = script_opt {
+                let mut cmd = tokio::process::Command::new(&py_bin);
+                cmd.arg(script_path)
+                    .args(&engine_args)
+                    .env("SKRY_NO_LLM", "1")
+                    .kill_on_drop(true);
+                match cmd.output().await {
+                    Ok(out) => return Ok(out),
+                    Err(_) => {
+                        // Fall through to native binaries if Python runtime failed to spawn.
+                    }
+                }
+            }
+
+            // 2. Fallback: Native `knowdit-parser` ONLY when compiled `.mv` bytecode exists under resolved_pkg.
+            if has_compiled_mv {
+                if tokio::fs::try_exists(&dynamic_parser_bin).await.unwrap_or(false) {
+                    return tokio::process::Command::new(&dynamic_parser_bin)
+                        .args(&parser_args)
+                        .kill_on_drop(true)
+                        .output()
+                        .await;
+                }
+                if tokio::fs::try_exists("/usr/local/bin/knowdit-parser").await.unwrap_or(false) {
+                    return tokio::process::Command::new("/usr/local/bin/knowdit-parser")
+                        .args(&parser_args)
+                        .kill_on_drop(true)
+                        .output()
+                        .await;
+                }
+            }
+
+            // 3. Fallback: Native `knowdit` CLI wrapper with resolved Move.toml root.
+            let pkg_str = resolved_pkg.display().to_string();
+            if tokio::fs::try_exists(&dynamic_bin).await.unwrap_or(false) {
                 tokio::process::Command::new(&dynamic_bin)
-                    .args(["--package", &pkg.display().to_string()])
+                    .args(["--package", &pkg_str, "--no-neo4j"])
                     .kill_on_drop(true)
                     .output()
                     .await
             } else if tokio::fs::try_exists("/usr/local/bin/knowdit").await.unwrap_or(false) {
                 tokio::process::Command::new("/usr/local/bin/knowdit")
-                    .args(["--package", &pkg.display().to_string()])
+                    .args(["--package", &pkg_str, "--no-neo4j"])
                     .kill_on_drop(true)
                     .output()
                     .await
-            } else if tokio::fs::try_exists(&dynamic_script).await.unwrap_or(false) {
-                let py_bin = if tokio::fs::try_exists("/usr/bin/python3").await.unwrap_or(false) {
-                    "/usr/bin/python3"
-                } else {
-                    "python3"
-                };
-                tokio::process::Command::new(py_bin)
-                    .args([&dynamic_script, "--package", &pkg.display().to_string()])
+            } else if has_compiled_mv
+                && tokio::process::Command::new("knowdit-parser")
+                    .arg("--help")
                     .kill_on_drop(true)
                     .output()
                     .await
-            } else if tokio::fs::try_exists("/mnt/disks/shadow-data/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py")
-                .await
-                .unwrap_or(false)
-            {
-                let py_bin = if tokio::fs::try_exists("/usr/bin/python3").await.unwrap_or(false) {
-                    "/usr/bin/python3"
-                } else {
-                    "python3"
-                };
-                tokio::process::Command::new(py_bin)
-                    .args([
-                        "/mnt/disks/shadow-data/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py",
-                        "--package",
-                        &pkg.display().to_string(),
-                    ])
-                    .kill_on_drop(true)
-                    .output()
-                    .await
-            } else if tokio::process::Command::new("knowdit-parser")
-                .arg("--help")
-                .kill_on_drop(true)
-                .output()
-                .await
-                .is_ok()
+                    .is_ok()
             {
                 tokio::process::Command::new("knowdit-parser")
                     .args(&parser_args)
@@ -5724,14 +5955,14 @@ impl VmExecutionBridge {
                     .await
             } else {
                 tokio::process::Command::new("knowdit")
-                    .args(["--package", &pkg.display().to_string()])
+                    .args(["--package", &pkg_str, "--no-neo4j"])
                     .kill_on_drop(true)
                     .output()
                     .await
             }
         };
 
-        match tokio::time::timeout(std::time::Duration::from_secs(30), fut).await {
+        match tokio::time::timeout(std::time::Duration::from_secs(45), fut).await {
             Ok(Ok(out)) => Ok(ProcessRunResult {
                 exit_code: out.status.code().unwrap_or(-1),
                 stdout: String::from_utf8_lossy(&out.stdout).to_string(),
@@ -5747,7 +5978,7 @@ impl VmExecutionBridge {
             Err(_) => Ok(ProcessRunResult {
                 exit_code: 124,
                 stdout: String::new(),
-                stderr: "Timeout: knowdit exceeded 30s".to_string(),
+                stderr: "Timeout: knowdit exceeded 45s".to_string(),
                 duration_ms: start.elapsed().as_millis() as u64,
             }),
         }
