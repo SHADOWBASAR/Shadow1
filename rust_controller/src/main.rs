@@ -1500,8 +1500,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let persisted_fb = storage_router.load_persisted_feedback_state();
 
                 // 4. Full-Pool Adaptive 5-Memory-Ring Selection (delegated to mission_filter.rs, honoring neo4j_ucb1 + bounded Leontief/Atlas E1 priors)
-                let leontief_priors =
-                    shadow_rust_controller::mission_filter::load_leontief_atlas_priors(&effective_ipc_dir);
+                let leontief_priors = load_leontief_priors_with_data_fallback(
+                    &effective_ipc_dir,
+                    &storage_router.config.base_data_dir,
+                );
                 let sel = shadow_rust_controller::mission_filter::select_next_adaptive_mission_idx_with_priors(
                     &dynamic_missions,
                     &ordered_pools,
@@ -3413,6 +3415,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     };
                     let slice_d_fut = async {
+                        let has_mv = !VmExecutionBridge::discover_move_bytecode_files(pkg_path).is_empty();
                         if iter_count % 5 == 0 {
                             let db_path = if storage_isolated {
                                 let _ = tokio::fs::create_dir_all(&effective_ipc_dir).await;
@@ -3427,10 +3430,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             let db_url = format!("sqlite://{}?mode=rwc", db_path.display());
                             match VmExecutionBridge::run_movy_analysis_export_repo_info(pkg_path, &db_url).await {
                                 Ok(res) if res.exit_code == 0 => Some(res),
-                                _ => VmExecutionBridge::decompile_bytecode_revela(pkg_path).await.ok(),
+                                _ if has_mv => VmExecutionBridge::decompile_bytecode_revela(pkg_path).await.ok(),
+                                Ok(res) => Some(res),
+                                Err(_) => None,
                             }
-                        } else {
+                        } else if has_mv {
                             VmExecutionBridge::decompile_bytecode_revela(pkg_path).await.ok()
+                        } else {
+                            None
                         }
                     };
 
@@ -5564,7 +5571,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         );
                     let empty_visits = std::collections::HashMap::new();
                     let effective_ipc_dir = shadow_rust_controller::storage_router::resolve_shadow_ipc_root();
-                    let leontief_priors = shadow_rust_controller::mission_filter::load_leontief_atlas_priors(&effective_ipc_dir);
+                    let data_root = shadow_rust_controller::storage_router::resolve_shadow_data_root();
+                    let leontief_priors = load_leontief_priors_with_data_fallback(&effective_ipc_dir, &data_root);
                     let sel = shadow_rust_controller::mission_filter::select_next_adaptive_mission_idx_with_priors(
                         &dynamic_missions,
                         &[("Tier1", &t1), ("Tier2", &t2), ("Tier3", &t3)],
@@ -6778,6 +6786,26 @@ fn compute_csr_hyperedge_priority_boosts(
     (boosts, top_tokens)
 }
 
+/// Loads Leontief/Atlas priors from `effective_ipc_dir` first, falling back read-only to
+/// `base_data_dir/memory` when SHM is empty/restarted and `SHADOW_DATA_ROOT` was not set.
+fn load_leontief_priors_with_data_fallback(
+    effective_ipc_dir: &std::path::Path,
+    base_data_dir: &std::path::Path,
+) -> Vec<shadow_rust_controller::bandit_policy::LeontiefAtlasPrior> {
+    let priors = shadow_rust_controller::mission_filter::load_leontief_atlas_priors(effective_ipc_dir);
+    if !priors.is_empty() {
+        return priors;
+    }
+    let memory_dir = base_data_dir.join("memory");
+    if memory_dir != effective_ipc_dir {
+        let fallback = shadow_rust_controller::mission_filter::load_leontief_atlas_priors(&memory_dir);
+        if !fallback.is_empty() {
+            return fallback;
+        }
+    }
+    priors
+}
+
 fn lookup_csr_hyperedge_mission_boost(
     boosts: &std::collections::HashMap<String, f64>,
     seed: &shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D,
@@ -6790,10 +6818,13 @@ fn lookup_csr_hyperedge_mission_boost(
         seed.target_protocol, seed.target_module, seed.target_function
     );
     let mod_fn_key = format!("{}::{}", seed.target_module, seed.target_function);
+    let norm_protocol =
+        shadow_rust_controller::mission_filter::normalize_leontief_doc_key(&seed.target_protocol);
     let candidates = [
         full_key.as_str(),
         mod_fn_key.as_str(),
         seed.target_protocol.as_str(),
+        norm_protocol.as_str(),
         seed.target_module.as_str(),
         seed.target_function.as_str(),
     ];
@@ -6802,10 +6833,17 @@ fn lookup_csr_hyperedge_mission_boost(
         if !v.is_finite() || v <= 0.0 {
             continue;
         }
+        let k_low = k.to_ascii_lowercase();
+        let k_norm = shadow_rust_controller::mission_filter::normalize_leontief_doc_key(k);
         if candidates.iter().any(|c| {
-            !c.is_empty()
-                && (k.eq_ignore_ascii_case(c)
-                    || k.to_ascii_lowercase().contains(&c.to_ascii_lowercase()))
+            if c.is_empty() {
+                return false;
+            }
+            let c_low = c.to_ascii_lowercase();
+            let c_norm = shadow_rust_controller::mission_filter::normalize_leontief_doc_key(c);
+            k.eq_ignore_ascii_case(c)
+                || k_low.contains(&c_low)
+                || (!c_norm.is_empty() && (k_norm == c_norm || k_norm.contains(&c_norm)))
         }) {
             best = best.max(v);
         }

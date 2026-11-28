@@ -261,11 +261,45 @@ pub fn read_resolved_bq_project() -> String {
     resolve_canonical_bq_project()
 }
 
-fn resolve_canonical_neo4j_http() -> String {
-    if let Ok(val) = std::env::var("NEO4J_HTTP_URL") {
-        if !val.trim().is_empty() {
-            return val;
+/// Explicit L3 graph backend selection from `SHADOW_GRAPH_BACKEND`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GraphBackendMode {
+    Auto,
+    Neo4j,
+    ArcadeDb,
+    Disabled,
+}
+
+/// Parses `SHADOW_GRAPH_BACKEND` (`arcadedb`, `neo4j`, `none`/`kuzu`/`disabled`/`offline`, or `Auto`).
+pub fn resolve_graph_backend_mode() -> GraphBackendMode {
+    match std::env::var("SHADOW_GRAPH_BACKEND")
+        .ok()
+        .map(|v| v.trim().to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("arcadedb") | Some("arcade") => GraphBackendMode::ArcadeDb,
+        Some("neo4j") => GraphBackendMode::Neo4j,
+        Some("none") | Some("kuzu") | Some("kuzu_embedded") | Some("disabled") | Some("offline") => {
+            GraphBackendMode::Disabled
         }
+        _ => GraphBackendMode::Auto,
+    }
+}
+
+fn resolve_canonical_neo4j_http() -> String {
+    for env_key in ["SHADOW_NEO4J_HTTP_URL", "NEO4J_HTTP_URL"] {
+        if let Ok(val) = std::env::var(env_key) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                return trimmed.to_string();
+            }
+        }
+    }
+    if matches!(
+        resolve_graph_backend_mode(),
+        GraphBackendMode::ArcadeDb | GraphBackendMode::Disabled
+    ) {
+        return "http://127.0.0.1:1".to_string();
     }
     if let Ok(bolt) = std::env::var("NEO4J_URI") {
         let host = bolt
@@ -287,7 +321,7 @@ fn resolve_canonical_neo4j_http() -> String {
     if crate::vm_execution_bridge::VmExecutionBridge::probe_tcp_endpoint("http://127.0.0.1:7474", 150) {
         return "http://127.0.0.1:7474".to_string();
     }
-    // Fail closed to local loopback when NEO4J_HTTP_URL / NEO4J_URI is unset;
+    // Fail closed to local loopback when SHADOW_NEO4J_HTTP_URL / NEO4J_HTTP_URL / NEO4J_URI is unset;
     // legacy home-LAN endpoints (e.g. 192.168.178.41) are never probed by default.
     "http://127.0.0.1:7474".to_string()
 }
@@ -771,6 +805,68 @@ impl StorageRouter {
         }))
     }
 
+    /// Returns true when L3 graph sync (Neo4j / ArcadeDB) is disabled by mode or `SHADOW_GRAPH_BACKEND`.
+    pub fn is_l3_graph_disabled(&self) -> bool {
+        self.config.isolated_mode
+            || matches!(
+                self.config.active_mode,
+                DataPlaneMode::KuzuEmbedded | DataPlaneMode::LocalKuzuOffline
+            )
+            || resolve_graph_backend_mode() == GraphBackendMode::Disabled
+    }
+
+    /// Returns the human-readable L3 graph endpoint URL selected by `SHADOW_GRAPH_BACKEND` and env config.
+    pub fn active_l3_endpoint_label(&self) -> String {
+        match resolve_graph_backend_mode() {
+            GraphBackendMode::ArcadeDb => self
+                .resolve_arcadedb_http_url()
+                .unwrap_or_else(|| "http://127.0.0.1:2480".to_string()),
+            GraphBackendMode::Disabled => "disabled".to_string(),
+            GraphBackendMode::Neo4j => self.config.neo4j_http_url.clone(),
+            GraphBackendMode::Auto => {
+                if let Some(arcade) = self.resolve_arcadedb_http_url() {
+                    if self.config.neo4j_http_url == "http://127.0.0.1:1" {
+                        return arcade;
+                    }
+                }
+                self.config.neo4j_http_url.clone()
+            }
+        }
+    }
+
+    /// Probes the configured L3 graph backend (`Neo4j` or `ArcadeDB`) without touching `:7474` when
+    /// `SHADOW_GRAPH_BACKEND=arcadedb` or disabled. Returns `(reachable, endpoint_label)`.
+    pub async fn resolve_reachable_l3_target(&self) -> (bool, String) {
+        if self.is_l3_graph_disabled() {
+            return (false, "disabled".to_string());
+        }
+        match resolve_graph_backend_mode() {
+            GraphBackendMode::Disabled => (false, "disabled".to_string()),
+            GraphBackendMode::ArcadeDb => {
+                let arcade = self
+                    .resolve_arcadedb_http_url()
+                    .unwrap_or_else(|| "http://127.0.0.1:2480".to_string());
+                (Self::probe_tcp_endpoint_async(&arcade, 100).await, arcade)
+            }
+            GraphBackendMode::Neo4j => (
+                Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await,
+                self.config.neo4j_http_url.clone(),
+            ),
+            GraphBackendMode::Auto => {
+                if Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await {
+                    return (true, self.config.neo4j_http_url.clone());
+                }
+                let arcade = self
+                    .resolve_arcadedb_http_url()
+                    .unwrap_or_else(|| "http://127.0.0.1:2480".to_string());
+                if Self::probe_tcp_endpoint_async(&arcade, 100).await {
+                    return (true, arcade);
+                }
+                (false, format!("{} / {}", self.config.neo4j_http_url, arcade))
+            }
+        }
+    }
+
     /// Executes a real Cypher query against the Neo4j HTTP Transactional Endpoint (`:7474/db/neo4j/tx/commit`),
     /// routing automatically to ArcadeDB OpenCypher (`:2480`) when configured or when Neo4j is absent on Azure.
     pub async fn query_neo4j_cypher(
@@ -778,17 +874,50 @@ impl StorageRouter {
         statement: &str,
         parameters: serde_json::Value,
     ) -> Result<serde_json::Value, String> {
-        let explicit_arcade = self.resolve_arcadedb_http_url();
-        let neo4j_reachable = Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await;
-        if let Some(arcade_url) = explicit_arcade {
-            if !neo4j_reachable || std::env::var("SHADOW_GRAPH_BACKEND").ok().is_some_and(|v| v.trim().eq_ignore_ascii_case("arcadedb")) {
-                return self.query_arcadedb_opencypher(&arcade_url, statement, parameters).await;
+        match resolve_graph_backend_mode() {
+            GraphBackendMode::Disabled => {
+                return Err("L3 graph backend disabled via SHADOW_GRAPH_BACKEND".to_string());
             }
-        } else if !neo4j_reachable && Self::probe_tcp_endpoint_async("http://127.0.0.1:2480", 100).await {
-            return self.query_arcadedb_opencypher("http://127.0.0.1:2480", statement, parameters).await;
-        }
-        if !neo4j_reachable {
-            return Err(format!("Neo4j TCP endpoint unreachable: {}", self.config.neo4j_http_url));
+            GraphBackendMode::ArcadeDb => {
+                let arcade_url = self
+                    .resolve_arcadedb_http_url()
+                    .unwrap_or_else(|| "http://127.0.0.1:2480".to_string());
+                return self
+                    .query_arcadedb_opencypher(&arcade_url, statement, parameters)
+                    .await;
+            }
+            GraphBackendMode::Neo4j => {
+                if !Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await {
+                    return Err(format!(
+                        "Neo4j TCP endpoint unreachable: {}",
+                        self.config.neo4j_http_url
+                    ));
+                }
+            }
+            GraphBackendMode::Auto => {
+                let explicit_arcade = self.resolve_arcadedb_http_url();
+                let neo4j_reachable =
+                    Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await;
+                if let Some(arcade_url) = explicit_arcade {
+                    if !neo4j_reachable {
+                        return self
+                            .query_arcadedb_opencypher(&arcade_url, statement, parameters)
+                            .await;
+                    }
+                } else if !neo4j_reachable
+                    && Self::probe_tcp_endpoint_async("http://127.0.0.1:2480", 100).await
+                {
+                    return self
+                        .query_arcadedb_opencypher("http://127.0.0.1:2480", statement, parameters)
+                        .await;
+                }
+                if !neo4j_reachable {
+                    return Err(format!(
+                        "Neo4j TCP endpoint unreachable: {}",
+                        self.config.neo4j_http_url
+                    ));
+                }
+            }
         }
 
         let payload = serde_json::json!({
@@ -2017,11 +2146,13 @@ print(json.dumps({"ep": ep_count, "ev": ev_count, "errors": errors}))
             }
         }
 
-        let l3_reachable = Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await
-            || self.has_live_arcadedb().await;
-        let allow_neo4j = !self.config.isolated_mode
-            && self.config.active_mode != DataPlaneMode::LocalKuzuOffline
-            && l3_reachable;
+        let l3_disabled = self.is_l3_graph_disabled();
+        let (l3_reachable, l3_endpoint) = if l3_disabled {
+            (false, "disabled".to_string())
+        } else {
+            self.resolve_reachable_l3_target().await
+        };
+        let allow_neo4j = !l3_disabled && l3_reachable;
 
         let neo4j_ok = if allow_neo4j {
             let (cypher, params) = Self::build_daemon_neo4j_cypher_and_params(
@@ -2044,20 +2175,17 @@ print(json.dumps({"ep": ep_count, "ev": ev_count, "errors": errors}))
                     if !NEO4J_L3_UNAVAILABLE_LOGGED.swap(true, Ordering::Relaxed) {
                         eprintln!(
                             "[NEO4J-L3] Failed to update episode metrics at {} (suppressing repeats): {}",
-                            self.config.neo4j_http_url, err
+                            l3_endpoint, err
                         );
                     }
                     false
                 }
             }
         } else {
-            if !self.config.isolated_mode
-                && self.config.active_mode != DataPlaneMode::LocalKuzuOffline
-                && !NEO4J_L3_UNAVAILABLE_LOGGED.swap(true, Ordering::Relaxed)
-            {
+            if !l3_disabled && !NEO4J_L3_UNAVAILABLE_LOGGED.swap(true, Ordering::Relaxed) {
                 eprintln!(
-                    "[NEO4J-L3] Graph L3 endpoint unreachable ({} and ArcadeDB :2480) — fail-soft active (suppressing repeats)",
-                    self.config.neo4j_http_url
+                    "[NEO4J-L3] Graph L3 endpoint unreachable ({}) — fail-soft active (suppressing repeats)",
+                    l3_endpoint
                 );
             }
             false
@@ -2458,9 +2586,7 @@ print(json.dumps({"state": found, "errors": errors}))
             "proto_state_id": proto_state_id
         });
 
-        let neo4j_ok = if self.config.active_mode != DataPlaneMode::KuzuEmbedded
-            && self.config.active_mode != DataPlaneMode::LocalKuzuOffline
-        {
+        let neo4j_ok = if !self.is_l3_graph_disabled() {
             match self.query_neo4j_cypher(cypher, params).await {
                 Ok(_) => true,
                 Err(e) => {
@@ -3320,12 +3446,11 @@ print(json.dumps({"errors": errors}))
         &self,
     ) -> std::collections::HashMap<String, (u64, f64)> {
         let mut out = std::collections::HashMap::new();
-        let l3_reachable = Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await
-            || self.has_live_arcadedb().await;
-        let allow_neo4j = !self.config.isolated_mode
-            && self.config.active_mode != DataPlaneMode::LocalKuzuOffline
-            && l3_reachable;
-        if !allow_neo4j {
+        if self.is_l3_graph_disabled() {
+            return out;
+        }
+        let (l3_reachable, l3_endpoint) = self.resolve_reachable_l3_target().await;
+        if !l3_reachable {
             return out;
         }
         let cypher = "MATCH (m:MissionTripletNode) \
@@ -3361,7 +3486,7 @@ print(json.dumps({"errors": errors}))
                 if !NEO4J_L3_UNAVAILABLE_LOGGED.swap(true, Ordering::Relaxed) {
                     eprintln!(
                         "[NEO4J-L3] Failed to hydrate Neo4j visit counts from {} (suppressing repeats): {}",
-                        self.config.neo4j_http_url, err
+                        l3_endpoint, err
                     );
                 }
             }
@@ -3376,17 +3501,11 @@ print(json.dumps({"errors": errors}))
         &self,
     ) -> Vec<crate::dual_graph::AutoComboCandidate> {
         let mut out = Vec::new();
-        if self.config.isolated_mode
-            || matches!(
-                self.config.active_mode,
-                DataPlaneMode::KuzuEmbedded | DataPlaneMode::LocalKuzuOffline
-            )
-        {
+        if self.is_l3_graph_disabled() {
             return out;
         }
-        if !Self::probe_tcp_endpoint_async(&self.config.neo4j_http_url, 100).await
-            && !self.has_live_arcadedb().await
-        {
+        let (l3_reachable, _) = self.resolve_reachable_l3_target().await;
+        if !l3_reachable {
             return out;
         }
         let cypher = crate::dual_graph::DualGraphState::generate_self_sorting_cypher_feedback_query();
