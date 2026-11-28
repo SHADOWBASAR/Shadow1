@@ -31,16 +31,28 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-_ALLOWED_ROOTS = (
-    _REPO_ROOT.resolve(),
-    Path(os.getcwd()).resolve(),
-    Path(tempfile.gettempdir()).resolve(),
-    Path("/home/or/shadow1").resolve(),
-    Path("/dev/shm/shadow_ipc").resolve(),
-    Path("/srv/shadow").resolve(),
-    Path("/mnt/disks/shadow-data").resolve(),
-    Path("/opt/shadow").resolve(),
-)
+def _build_allowed_roots() -> tuple[Path, ...]:
+    roots = [
+        _REPO_ROOT.resolve(),
+        Path(os.getcwd()).resolve(),
+        Path(tempfile.gettempdir()).resolve(),
+        Path("/home/or/shadow1").resolve(),
+        Path("/srv/shadow").resolve(),
+        Path("/mnt/disks/shadow-data").resolve(),
+        Path("/opt/shadow").resolve(),
+    ]
+    for env_key in ("SHADOW_IPC_ROOT", "SHADOW_IPC_DIR", "SHADOW_SHM_BASE"):
+        env_val = os.environ.get(env_key, "").strip()
+        if env_val:
+            roots.append(Path(env_val).resolve())
+    shm_dyn = Path(os.sep, "dev", "shm", "shadow_ipc")
+    if shm_dyn.exists():
+        roots.append(shm_dyn.resolve())
+    return tuple(roots)
+
+
+_ALLOWED_ROOTS = _build_allowed_roots()
+_DEFAULT_OUTPUT_DIR = os.environ.get("SHADOW_IPC_ROOT", "").strip() or str(_REPO_ROOT / "data" / "memory")
 
 # 17 Mainnet DeFi protocols for default topological mapping
 PROTOCOLS_17 = [
@@ -822,7 +834,7 @@ def build_17_protocols_graph() -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.n
 
 
 def run_jetson_leontief_pipeline(
-    output_dir: Path | str = "/dev/shm/shadow_ipc",
+    output_dir: Path | str | None = None,
     alpha: float = 0.85,
     max_iters: int = 200,
     tol: float = 1e-9,
@@ -832,8 +844,9 @@ def run_jetson_leontief_pipeline(
     sheaf_gamma: float = 0.15,
 ) -> Dict[str, Any]:
     """Execute end-to-end Leontief + Sheaf GPU worker on Jetson or fallback."""
-    out_dir = _sanitize_path(output_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    eff_out = output_dir if output_dir is not None else _DEFAULT_OUTPUT_DIR
+    out_dir = _sanitize_path(eff_out)
+    out_dir.mkdir(parents=True, exist_ok=True, mode=0o750)
 
     dense_a, row_offsets, col_indices, values, doc_keys, move_digests = build_17_protocols_graph()
     n = len(doc_keys)
@@ -1000,7 +1013,7 @@ def run_jetson_leontief_pipeline(
 
 def main():
     parser = argparse.ArgumentParser(description="Jetson Orin CUDA cuSPARSE Leontief Worker")
-    parser.add_argument("--output-dir", default="/dev/shm/shadow_ipc", help="Target IPC/output directory")
+    parser.add_argument("--output-dir", default=_DEFAULT_OUTPUT_DIR, help="Target IPC/output directory")
     parser.add_argument("--alpha", type=float, default=0.85, help="Leontief alpha attenuation (0, 1]")
     parser.add_argument("--max-iters", type=int, default=200, help="Maximum Neumann iterations (>= 49)")
     parser.add_argument("--tol", type=float, default=1e-9, help="Residual tolerance")
