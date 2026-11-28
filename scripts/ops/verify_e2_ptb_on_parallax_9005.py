@@ -83,10 +83,18 @@ CETUS_GLOBAL_CONFIG_OBJECT_ID = (
 # Canonical 17-protocol + 4-oracle on-chain package registry (mainnet + upgraded IDs).
 CANONICAL_17_PROTOCOL_REGISTRY: dict[str, dict[str, Any]] = {
     "deepbook": {
-        "aliases": ("deepbook_v3", "deepbookv3"),
+        "aliases": (
+            "deepbook_v3",
+            "deepbookv3",
+            "ewma_config",
+            "deepbook_core_account",
+            "balance_manager",
+            "order_info",
+            "clob",
+        ),
         "packages": (
-            "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748",
             "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+            "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748",
         ),
         "shared_objects": ("0xaf16199a2dff736e9f07a845f23c5da6df6f756eddb631aed9d24a93efc4549d",),
     },
@@ -352,6 +360,7 @@ class MoveFunctionAbi:
     source_path: str = ""
     package_name: str = ""
     published_at: str = ""
+    struct_module_map: tuple[tuple[str, str], ...] = ()
 
     @property
     def tx_context_stripped_count(self) -> int:
@@ -729,6 +738,7 @@ def parse_move_module_abi(
     cur_mod_addr = ""
     cur_mod_name = ""
     cur_mod_test_only = False
+    cur_struct_mods: dict[str, str] = {}
     brace_depth = 0
     module_brace_depth: int | None = None
 
@@ -757,6 +767,7 @@ def parse_move_module_abi(
                 cur_mod_addr = ""
                 cur_mod_name = ""
                 cur_mod_test_only = False
+                cur_struct_mods = {}
                 module_brace_depth = None
             pending_attrs.clear()
             pending_mods.clear()
@@ -773,6 +784,7 @@ def parse_move_module_abi(
             cur_mod_addr = tokens[idx + 1][0]
             cur_mod_name = tokens[idx + 3][0]
             cur_mod_test_only = _attr_is_test_only(pending_attrs)
+            cur_struct_mods = {}
             pending_attrs.clear()
             pending_mods.clear()
             idx += 4
@@ -894,6 +906,7 @@ def parse_move_module_abi(
                     source_path=source_path,
                     package_name=package_name,
                     published_at=published_at,
+                    struct_module_map=tuple(sorted(cur_struct_mods.items())),
                 )
             )
             # Advance token index past function body
@@ -901,8 +914,50 @@ def parse_move_module_abi(
                 idx += 1
             continue
 
+        # Track struct definitions and `use addr::mod::Struct` imports for module-exact matching
+        if tok == "struct" and idx + 1 < n:
+            s_name = tokens[idx + 1][0]
+            if s_name and cur_mod_name and s_name[0].isupper():
+                cur_struct_mods[s_name] = cur_mod_name.lower()
+            pending_attrs.clear()
+            pending_mods.clear()
+            idx += 1
+            continue
+
+        if tok == "use":
+            # Parse up to `;` for `use pkg::mod::Struct` or `use pkg::mod::{A, B}`
+            semi = idx + 1
+            while semi < n and tokens[semi][0] != ";":
+                semi += 1
+            use_toks = [tokens[k][0] for k in range(idx + 1, semi)]
+            if len(use_toks) >= 5 and use_toks[1] == "::" and use_toks[3] == "::":
+                imp_mod = use_toks[2].lower()
+                if use_toks[4] == "{":
+                    k = 5
+                    while k < len(use_toks) and use_toks[k] != "}":
+                        item_tok = use_toks[k]
+                        if item_tok == "as" and k + 1 < len(use_toks):
+                            alias_tok = use_toks[k + 1]
+                            if alias_tok and alias_tok[0].isupper():
+                                cur_struct_mods[alias_tok] = imp_mod
+                            k += 2
+                            continue
+                        if item_tok not in (",", "Self") and item_tok and item_tok[0].isupper():
+                            cur_struct_mods[item_tok] = imp_mod
+                        k += 1
+                else:
+                    sym = use_toks[4]
+                    if len(use_toks) >= 7 and use_toks[5] == "as":
+                        sym = use_toks[6]
+                    if sym and sym[0].isupper():
+                        cur_struct_mods[sym] = imp_mod
+            pending_attrs.clear()
+            pending_mods.clear()
+            idx = semi + 1 if semi < n else n
+            continue
+
         # Any other declaration resets pending attrs/mods
-        if tok in ("struct", "const", "use", "friend", "enum"):
+        if tok in ("const", "friend", "enum"):
             pending_attrs.clear()
             pending_mods.clear()
         idx += 1
@@ -1038,13 +1093,32 @@ class MoveAbiIndex:
         *,
         preferred_module: str = "",
         preferred_package: str = "",
+        consumer_struct_map: Mapping[str, str] | None = None,
     ) -> tuple[MoveFunctionAbi, int | None] | None:
-        """Find a `public`/`entry` producer returning `required_type` (directly or in a tuple).
+        """Find a `public`/`entry` producer returning module-exact `required_type` (directly or in a tuple).
 
-        Returns `(producer_fn, tuple_sub_index_or_None)`. `None` means use `Result(0)`,
-        while an int `k` means use `NestedResult(0, k)`.
+        Enforces exact `module_name::StructName` matching so e.g. `clob_v2::Pool` is never
+        chained into a consumer expecting `clob::Pool`. Returns `(producer_fn, tuple_sub_index_or_None)`.
         """
-        want_base = _extract_struct_base_name(required_type)
+        effective_smap: dict[str, str] = (
+            dict(consumer_struct_map) if consumer_struct_map is not None else {}
+        )
+        if not effective_smap and preferred_module:
+            for mod_fn in self.by_module.get(preferred_module.lower(), []):
+                if preferred_package and (
+                    mod_fn.module_addr.lower() != preferred_package.lower()
+                    and mod_fn.package_name.lower() != preferred_package.lower()
+                ):
+                    continue
+                if mod_fn.struct_module_map:
+                    effective_smap.update(mod_fn.struct_module_map)
+                    break
+
+        want_mod, want_base = _extract_qualified_struct_name(
+            required_type,
+            default_module=preferred_module,
+            struct_module_map=effective_smap or None,
+        )
         if not want_base:
             return None
 
@@ -1064,13 +1138,26 @@ class MoveAbiIndex:
                 if sig_key in visited:
                     continue
                 visited.add(sig_key)
+                fn_smap = dict(fn.struct_module_map) if fn.struct_module_map else None
                 if len(fn.return_types) == 1:
-                    if _extract_struct_base_name(fn.return_types[0]) == want_base:
-                        return (fn, None)
+                    ret_mod, ret_base = _extract_qualified_struct_name(
+                        fn.return_types[0],
+                        default_module=fn.module_name,
+                        struct_module_map=fn_smap,
+                    )
+                    if _struct_types_module_match(want_mod, want_base, ret_mod, ret_base):
+                        result: list[Any] = [fn, None]
+                        return tuple(result)  # type: ignore[return-value]
                 else:
                     for sub_idx, rtype in enumerate(fn.return_types):
-                        if _extract_struct_base_name(rtype) == want_base:
-                            return (fn, sub_idx)
+                        ret_mod, ret_base = _extract_qualified_struct_name(
+                            rtype,
+                            default_module=fn.module_name,
+                            struct_module_map=fn_smap,
+                        )
+                        if _struct_types_module_match(want_mod, want_base, ret_mod, ret_base):
+                            result_nested: list[Any] = [fn, sub_idx]
+                            return tuple(result_nested)  # type: ignore[return-value]
         return None
 
 
@@ -1085,6 +1172,41 @@ def _extract_struct_base_name(type_str: str) -> str:
     if "::" in head:
         head = head.rsplit("::", 1)[-1].strip()
     return head
+
+
+def _extract_qualified_struct_name(
+    type_str: str,
+    *,
+    default_module: str = "",
+    struct_module_map: Mapping[str, str] | None = None,
+) -> tuple[str, str]:
+    """Extract `(module_name_lower, StructName)` for exact module::Struct matching."""
+    s = type_str.strip()
+    while s.startswith("&"):
+        s = s[1:].strip()
+    if s.startswith("mut ") or s.startswith("mut\t"):
+        s = s[3:].strip()
+    head = s.split("<", 1)[0].strip()
+    if not head:
+        return ("", "")
+    parts = [p.strip() for p in head.split("::") if p.strip()]
+    if len(parts) >= 2:
+        return (parts[-2].lower(), parts[-1])
+    struct_name = parts[0]
+    if struct_module_map and struct_name in struct_module_map:
+        return (struct_module_map[struct_name].lower(), struct_name)
+    return (default_module.lower(), struct_name)
+
+
+def _struct_types_module_match(
+    want_mod: str, want_struct: str, got_mod: str, got_struct: str
+) -> bool:
+    """Return True only when both StructName and owning module_name match (when known)."""
+    if not want_struct or want_struct != got_struct:
+        return False
+    if want_mod and got_mod:
+        return want_mod.lower() == got_mod.lower()
+    return True
 
 
 def _is_primitive_or_vector_move_type(type_str: str) -> bool:
@@ -1572,16 +1694,126 @@ def _pb_first_bytes(fields: Mapping[int, list[Any]], tag: int) -> bytes | None:
     return None
 
 
+def _is_valid_move_ident(text: str) -> bool:
+    """Linear O(n) check for a valid Move ASCII identifier."""
+    if not text or text[0].isdigit():
+        return False
+    return all(ch in _IDENT_CHARS for ch in text)
+
+
+def _extract_package_modules_from_proto(pkg_raw: bytes) -> dict[str, bytes]:
+    """Extract `{module_name: mv_bytecode}` from `sui.rpc.v2.Package.modules` (tags 4/3/2)."""
+    try:
+        pkg_fields = _pb_parse_fields(pkg_raw)
+    except ValueError:
+        return {}
+    modules: dict[str, bytes] = {}
+    for candidate_tag in (4, 3, 2):
+        entries = pkg_fields.get(candidate_tag, [])
+        if not entries:
+            continue
+        parsed_any = False
+        for mod_raw in entries:
+            if not isinstance(mod_raw, bytes):
+                continue
+            try:
+                mod_fields = _pb_parse_fields(mod_raw)
+            except ValueError:
+                continue
+            mod_name = _pb_first_str(mod_fields, 1)
+            mod_bytes = _pb_first_bytes(mod_fields, 2)
+            if _is_valid_move_ident(mod_name) and mod_bytes is not None:
+                modules[mod_name] = mod_bytes
+                parsed_any = True
+        if parsed_any:
+            break
+    return modules
+
+
+def _mv_bytecode_contains_identifier(mv_bytes: bytes, ident: str) -> bool:
+    """Check whether `ident` appears as a Move identifier in `.mv` bytecode (ULEB128 or ASCII boundary)."""
+    if not mv_bytes or not ident:
+        return False
+    try:
+        ident_bytes = ident.encode("ascii")
+    except UnicodeEncodeError:
+        return False
+    # 1. Exact Move bytecode identifier table entry: ULEB128(len) + ASCII bytes
+    uleb_prefixed = encode_uleb128(len(ident_bytes)) + ident_bytes
+    if uleb_prefixed in mv_bytes:
+        return True
+    # 2. Bounded ASCII identifier scan (handles synthetic bytecode without ULEB128 prefix)
+    ident_ascii = frozenset(b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
+    start = 0
+    ident_len = len(ident_bytes)
+    total_len = len(mv_bytes)
+    while True:
+        pos = mv_bytes.find(ident_bytes, start)
+        if pos == -1:
+            return False
+        before_ok = pos == 0 or mv_bytes[pos - 1] not in ident_ascii
+        after_pos = pos + ident_len
+        after_ok = after_pos >= total_len or mv_bytes[after_pos] not in ident_ascii
+        if before_ok and after_ok:
+            return True
+        start = pos + 1
+
+
+def package_bytecode_contains_module_and_fn(
+    obj: Mapping[str, Any], module_name: str, function_name: str
+) -> bool | None:
+    """Inspect decoded GetObject `package_modules` for `(module_name, function_name)`.
+
+    Returns:
+      - `True` when `module_name` exists in `package_modules` and `function_name` appears in its `.mv` bytecode.
+      - `False` when `package_modules` is populated (or `object_type == "package"` with modules inspected)
+        and either the module or function identifier is absent.
+      - `None` when bytecode metadata is unavailable (e.g. legacy mock without `package_modules`).
+    """
+    pkg_modules = obj.get("package_modules")
+    if not isinstance(pkg_modules, Mapping) or not pkg_modules:
+        if str(obj.get("object_type") or "").strip().lower() == "package" and isinstance(
+            pkg_modules, Mapping
+        ):
+            return False
+        return None
+    mod_target = module_name.strip()
+    fn_target = function_name.strip()
+    if not mod_target:
+        return None
+    mv_bytes = pkg_modules.get(mod_target)
+    if mv_bytes is None:
+        mod_low = mod_target.lower()
+        for k, v in pkg_modules.items():
+            if str(k).lower() == mod_low:
+                mv_bytes = v
+                break
+    if not isinstance(mv_bytes, (bytes, bytearray)):
+        return False
+    if not fn_target:
+        return True
+    return _mv_bytecode_contains_identifier(bytes(mv_bytes), fn_target)
+
+
 def encode_get_object_request(object_id: str) -> bytes:
-    """Encode sui.rpc.v2.GetObjectRequest."""
+    """Encode sui.rpc.v2.GetObjectRequest including `package` for on-chain `.mv` module inspection."""
     mask = _pb_field_mask(
-        ["object_id", "version", "digest", "owner", "object_type", "contents", "balance"]
+        [
+            "object_id",
+            "version",
+            "digest",
+            "owner",
+            "object_type",
+            "contents",
+            "package",
+            "balance",
+        ]
     )
     return _pb_field_str(1, object_id) + _pb_field_bytes(3, mask)
 
 
 def decode_get_object_response(raw: bytes) -> dict[str, Any]:
-    """Decode sui.rpc.v2.GetObjectResponse into a structured dict."""
+    """Decode sui.rpc.v2.GetObjectResponse into a structured dict (with Package.modules bytecode)."""
     top = _pb_parse_fields(raw)
     obj_raw = _pb_first_bytes(top, 1)
     if obj_raw is None:
@@ -1597,6 +1829,10 @@ def decode_get_object_response(raw: bytes) -> dict[str, Any]:
     if contents_msg is not None:
         c_fields = _pb_parse_fields(contents_msg)
         contents_bytes = _pb_first_bytes(c_fields, 2)
+    pkg_msg = _pb_first_bytes(obj, 9)
+    package_modules: dict[str, bytes] = (
+        _extract_package_modules_from_proto(pkg_msg) if pkg_msg is not None else {}
+    )
     return {
         "found": True,
         "object_id": _pb_first_str(obj, 2),
@@ -1607,6 +1843,8 @@ def decode_get_object_response(raw: bytes) -> dict[str, Any]:
         "balance": _pb_first_int(obj, 101),
         "contents_len": len(contents_bytes) if contents_bytes is not None else 0,
         "contents": contents_bytes,
+        "package_modules": package_modules,
+        "package_module_names": sorted(package_modules.keys()),
     }
 
 
@@ -2104,6 +2342,28 @@ def _resolve_package_id(candidate: E2Candidate) -> str:
     return _registry_packages_for_candidate(candidate)[0]
 
 
+def _all_registry_packages() -> list[str]:
+    """Return deduplicated list of all canonical on-chain package IDs across the 17-protocol registry."""
+    out: list[str] = []
+    for info in CANONICAL_17_PROTOCOL_REGISTRY.values():
+        for pkg in info.get("packages", ()):
+            norm = "0x" + decode_sui_address_32(pkg).hex()
+            if norm not in out:
+                out.append(norm)
+    return out
+
+
+def _all_registry_shared_objects() -> list[str]:
+    """Return deduplicated list of canonical on-chain shared object IDs across the registry."""
+    out: list[str] = []
+    for info in CANONICAL_17_PROTOCOL_REGISTRY.values():
+        for oid in info.get("shared_objects", ()):
+            norm = "0x" + decode_sui_address_32(oid).hex()
+            if norm not in out:
+                out.append(norm)
+    return out
+
+
 def resolve_onchain_package_id(
     candidate: E2Candidate,
     *,
@@ -2111,11 +2371,26 @@ def resolve_onchain_package_id(
     abi_fn: MoveFunctionAbi | None = None,
     grpc_client: LocalParallaxGrpcClient | None = None,
     object_cache: dict[str, dict[str, Any]] | None = None,
+    target_module: str | None = None,
+    target_function: str | None = None,
 ) -> tuple[str, str]:
-    """Resolve the true on-chain Move package ID via GetObject, Move.toml published-at, and 17-protocol registry.
+    """Resolve the true on-chain Move package ID via GetObject + Package.modules `.mv` bytecode inspection.
 
-    Returns `(resolved_package_id, resolution_source)`.
+    Inspects `Package.modules` (`module_name` + `.mv` bytecode ASCII identifier match) on `:9005`
+    so upgraded packages (e.g. DeepBook v3 `0x2c8d603b...` vs DeepBook v2 `0xdee9`, Pyth Base vs
+    Pyth Upgrade) are selected accurately. Returns `(resolved_package_id, resolution_source)`.
     """
+    eff_mod = (
+        target_module
+        or (abi_fn.module_name if abi_fn is not None else "")
+        or candidate.target_module
+    ).strip()
+    eff_fn = (
+        target_function
+        or (abi_fn.function_name if abi_fn is not None else "")
+        or candidate.target_function
+    ).strip()
+
     candidates_ordered: list[tuple[str, str]] = []
     seen_ids: set[str] = set()
 
@@ -2137,6 +2412,7 @@ def resolve_onchain_package_id(
     if abi_index is not None:
         for lookup in (
             candidate.target_protocol.lower(),
+            eff_mod.lower(),
             candidate.target_module.lower(),
             f"{candidate.target_protocol.lower()}_rule",
         ):
@@ -2154,14 +2430,232 @@ def resolve_onchain_package_id(
         return candidates_ordered[0][0], f"{candidates_ordered[0][1]}_offline"
 
     cache = object_cache if object_cache is not None else {}
-    for pkg_id, source in candidates_ordered:
+    first_found_uninspected: tuple[str, str] | None = None
+    first_found_mismatch: tuple[str, str] | None = None
+    saw_bytecode_inspection = False
+
+    def _probe(pkg_id: str) -> dict[str, Any]:
         if pkg_id not in cache:
             cache[pkg_id] = grpc_client.get_object(pkg_id)
-        obj = cache[pkg_id]
-        if obj.get("found"):
-            return pkg_id, source
+        return cache[pkg_id]
 
+    for pkg_id, source in candidates_ordered:
+        obj = _probe(pkg_id)
+        if not obj.get("found"):
+            continue
+        bc_match = package_bytecode_contains_module_and_fn(obj, eff_mod, eff_fn)
+        if bc_match is True:
+            return pkg_id, f"{source}_bytecode_verified"
+        if bc_match is False:
+            saw_bytecode_inspection = True
+            if first_found_mismatch is None:
+                first_found_mismatch = (pkg_id, source)
+            continue
+        if first_found_uninspected is None:
+            first_found_uninspected = (pkg_id, source)
+
+    # Cross-registry bytecode scan when initial candidates did not contain (eff_mod, eff_fn)
+    if saw_bytecode_inspection:
+        for reg_pkg in _all_registry_packages():
+            if reg_pkg in seen_ids:
+                continue
+            seen_ids.add(reg_pkg)
+            obj = _probe(reg_pkg)
+            if not obj.get("found"):
+                continue
+            if package_bytecode_contains_module_and_fn(obj, eff_mod, eff_fn) is True:
+                return reg_pkg, "registry_cross_scan_bytecode_verified"
+
+    if first_found_uninspected is not None:
+        return first_found_uninspected[0], first_found_uninspected[1]
+    if first_found_mismatch is not None:
+        return first_found_mismatch[0], f"{first_found_mismatch[1]}_bytecode_mismatch"
     return candidates_ordered[0][0], f"{candidates_ordered[0][1]}_unverified"
+
+
+# ---------------------------------------------------------------------------
+# Hydrated SharedObject Loader (`movy_objects_*.json` + `:9005` GetObject)
+# ---------------------------------------------------------------------------
+
+
+def discover_ipc_dirs(db_path: Path | None = None, ipc_dir: Path | None = None) -> list[Path]:
+    """Discover existing IPC directories for `movy_objects_*.json` without hardcoded temp paths."""
+    dirs: list[Path] = []
+    raw_candidates: list[Path] = []
+    if ipc_dir is not None:
+        raw_candidates.append(ipc_dir)
+    env_ipc = os.environ.get("SHADOW_IPC_DIR", "").strip()
+    if env_ipc:
+        raw_candidates.append(Path(env_ipc))
+    if db_path is not None:
+        raw_candidates.append(db_path.parent)
+        raw_candidates.append(db_path.parent / "shadow_ipc")
+    for cand in raw_candidates:
+        try:
+            resolved = validate_safe_path(cand)
+        except ValueError:
+            continue
+        if resolved.is_dir() and resolved not in dirs:
+            dirs.append(resolved)
+    return dirs
+
+
+def _extract_object_entries_from_movy_json(payload: Any) -> list[dict[str, Any]]:
+    """Extract raw object records from `movy_objects_*.json` (list or dict formats)."""
+    entries: list[dict[str, Any]] = []
+    if isinstance(payload, list):
+        for item in payload:
+            if isinstance(item, Mapping):
+                entries.append(dict(item))
+    elif isinstance(payload, Mapping):
+        if isinstance(payload.get("objects"), list):
+            for item in payload["objects"]:
+                if isinstance(item, Mapping):
+                    entries.append(dict(item))
+        else:
+            for key, val in payload.items():
+                if isinstance(val, Mapping) and _is_valid_sui_hex(str(key)):
+                    rec = dict(val)
+                    rec.setdefault("object_id", str(key))
+                    entries.append(rec)
+    return entries
+
+
+def load_hydrated_shared_objects(
+    ipc_dirs: Sequence[Path],
+    *,
+    grpc_client: LocalParallaxGrpcClient | None = None,
+    object_cache: dict[str, dict[str, Any]] | None = None,
+    extra_object_ids: Sequence[str] = (),
+) -> list[dict[str, Any]]:
+    """Load real hydrated SharedObject IDs from `movy_objects_*.json` and verify via `:9005` GetObject."""
+    raw_by_id: dict[str, dict[str, Any]] = {}
+    ordered_ids: list[str] = []
+
+    def _register(raw_id: str, meta: dict[str, Any]) -> None:
+        cleaned = raw_id.strip()
+        if not cleaned or not _is_valid_sui_hex(cleaned) or _is_zero_sui_address(cleaned):
+            return
+        norm = "0x" + decode_sui_address_32(cleaned).hex()
+        if norm not in raw_by_id:
+            raw_by_id[norm] = meta
+            ordered_ids.append(norm)
+
+    for ipc_dir in ipc_dirs:
+        if not ipc_dir.is_dir():
+            continue
+        for json_file in sorted(ipc_dir.glob("movy_objects_*.json")):
+            try:
+                parsed = json.loads(json_file.read_text(encoding="utf-8", errors="replace"))
+            except (OSError, ValueError):
+                continue
+            for entry in _extract_object_entries_from_movy_json(parsed):
+                oid = str(entry.get("object_id") or entry.get("id") or "").strip()
+                if not oid:
+                    continue
+                _register(
+                    oid,
+                    {
+                        "object_type": str(
+                            entry.get("object_type") or entry.get("type") or ""
+                        ).strip(),
+                        "initial_shared_version": int(
+                            entry.get("initial_shared_version")
+                            or entry.get("shared_version")
+                            or 0
+                        ),
+                        "source": json_file.name,
+                    },
+                )
+
+    for extra_id in extra_object_ids:
+        _register(
+            extra_id,
+            {"object_type": "", "initial_shared_version": 0, "source": "canonical_registry"},
+        )
+
+    cache = object_cache if object_cache is not None else {}
+    hydrated: list[dict[str, Any]] = []
+    for norm_id in ordered_ids:
+        local_meta = raw_by_id[norm_id]
+        obj_type = str(local_meta.get("object_type") or "")
+        init_ver = int(local_meta.get("initial_shared_version") or 0)
+        source = str(local_meta.get("source") or "movy_objects")
+
+        if grpc_client is not None:
+            if norm_id not in cache:
+                cache[norm_id] = grpc_client.get_object(norm_id)
+            live = cache[norm_id]
+            if not live.get("found"):
+                continue
+            live_type = str(live.get("object_type") or "").strip()
+            live_init = int(live.get("initial_shared_version") or 0)
+            if live_type:
+                obj_type = live_type
+            if live_init > 0:
+                init_ver = live_init
+
+        if init_ver <= 0 or not obj_type or obj_type.lower() == "package":
+            continue
+        mod_name, struct_name = _extract_qualified_struct_name(obj_type)
+        if not struct_name:
+            continue
+        hydrated.append(
+            {
+                "object_id": norm_id,
+                "object_type": obj_type,
+                "initial_shared_version": init_ver,
+                "module_name": mod_name,
+                "struct_name": struct_name,
+                "source": source,
+            }
+        )
+    return hydrated
+
+
+def find_hydrated_shared_object(
+    hydrated_objects: Sequence[Mapping[str, Any]],
+    param_type_str: str,
+    *,
+    preferred_module: str = "",
+    struct_module_map: Mapping[str, str] | None = None,
+) -> Mapping[str, Any] | None:
+    """Find a real hydrated SharedObject matching `param_type_str` by exact `module::Struct`."""
+    if not hydrated_objects:
+        return None
+    want_mod, want_struct = _extract_qualified_struct_name(
+        param_type_str,
+        default_module=preferred_module,
+        struct_module_map=struct_module_map,
+    )
+    if not want_struct:
+        return None
+    # 1. Exact module_name::StructName match
+    for obj in hydrated_objects:
+        got_mod = str(obj.get("module_name") or "").lower()
+        got_struct = str(obj.get("struct_name") or "")
+        if _struct_types_module_match(want_mod, want_struct, got_mod, got_struct):
+            return obj
+    # 2. Fallback for well-known singleton shared objects imported without explicit `use`
+    #    (never matches Pool across different modules such as clob_v2::Pool vs clob::Pool!)
+    safe_singletons = {
+        "State",
+        "PythState",
+        "PriceInfoObject",
+        "Market",
+        "Version",
+        "OracleHolder",
+        "Aggregator",
+        "GlobalConfig",
+        "XOracle",
+        "SupraRegistry",
+        "SwitchboardRegistry",
+    }
+    if want_struct in safe_singletons:
+        for obj in hydrated_objects:
+            if str(obj.get("struct_name") or "") == want_struct:
+                return obj
+    return None
 
 
 class _PtbInputBuilder:
@@ -2245,15 +2739,27 @@ def _synthesize_arg_for_param(
     resolved_objects: Mapping[str, Mapping[str, Any]],
     witness_bytes: bytes,
     patched_control: bool,
-    produced_by_cmd0: Mapping[str, PtbArgument] | None = None,
+    produced_by_cmd0: Mapping[tuple[str, str], PtbArgument] | None = None,
+    hydrated_shared_objects: Sequence[Mapping[str, Any]] = (),
+    owner_module: str = "",
+    struct_module_map: Mapping[str, str] | None = None,
 ) -> PtbArgument:
     """Map one non-TxContext Move parameter to a real PTB Argument (Result, GasCoin, SharedObject, or Pure)."""
-    base = _extract_struct_base_name(param.type_str)
+    want_mod, base = _extract_qualified_struct_name(
+        param.type_str,
+        default_module=owner_module,
+        struct_module_map=struct_module_map,
+    )
     base_l = base.lower()
     type_l = param.type_str.lower()
 
-    if produced_by_cmd0 and base in produced_by_cmd0:
-        return produced_by_cmd0[base]
+    if produced_by_cmd0:
+        if (want_mod, base) in produced_by_cmd0:
+            return produced_by_cmd0[(want_mod, base)]
+        if not want_mod:
+            for (_, p_struct), p_arg in produced_by_cmd0.items():
+                if p_struct == base:
+                    return p_arg
 
     if base_l == "clock":
         return builder.add_shared(
@@ -2265,6 +2771,21 @@ def _synthesize_arg_for_param(
             _shared_ver(resolved_objects, "sui_system_0x5"),
             mutable=param.is_mut_ref,
         )
+
+    # Prefer real hydrated on-chain SharedObjects from movy_objects_*.json / :9005 GetObject
+    hydrated_match = find_hydrated_shared_object(
+        hydrated_shared_objects,
+        param.type_str,
+        preferred_module=owner_module,
+        struct_module_map=struct_module_map,
+    )
+    if hydrated_match is not None:
+        return builder.add_shared(
+            str(hydrated_match["object_id"]),
+            int(hydrated_match["initial_shared_version"]),
+            mutable=param.is_mut_ref,
+        )
+
     if base_l in ("pythstate", "state") and "worm" not in type_l:
         return builder.add_shared(
             PYTH_STATE_OBJECT_ID,
@@ -2309,7 +2830,11 @@ def _default_type_args_for_fn(fn_abi: MoveFunctionAbi) -> tuple[str, ...]:
     return tuple(defaults[i % len(defaults)] for i in range(n_tp))
 
 
-def _find_unresolvable_non_shared_param(fn_abi: MoveFunctionAbi) -> MoveParam | None:
+def _find_unresolvable_non_shared_param(
+    fn_abi: MoveFunctionAbi,
+    *,
+    hydrated_shared_objects: Sequence[Mapping[str, Any]] = (),
+) -> MoveParam | None:
     """Return the first non-TxContext parameter that requires an upstream MoveCall producer."""
     known_shared_or_coin = {
         "clock",
@@ -2320,11 +2845,22 @@ def _find_unresolvable_non_shared_param(fn_abi: MoveFunctionAbi) -> MoveParam | 
         "globalconfig",
         "coin",
     }
+    fn_smap = dict(fn_abi.struct_module_map) if fn_abi.struct_module_map else None
     for p in fn_abi.explicit_ptb_params:
         if _is_primitive_or_vector_move_type(p.type_str):
             continue
         base = _extract_struct_base_name(p.type_str).lower()
         if base in known_shared_or_coin:
+            continue
+        if (
+            find_hydrated_shared_object(
+                hydrated_shared_objects,
+                p.type_str,
+                preferred_module=fn_abi.module_name,
+                struct_module_map=fn_smap,
+            )
+            is not None
+        ):
             continue
         return p
     return None
@@ -2338,6 +2874,9 @@ def _build_abi_guided_commands(
     resolved_objects: Mapping[str, Mapping[str, Any]],
     witness_bytes: bytes,
     patched_control: bool,
+    hydrated_shared_objects: Sequence[Mapping[str, Any]] = (),
+    grpc_client: LocalParallaxGrpcClient | None = None,
+    package_object_cache: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[CallArg], list[MoveCallCommand], dict[str, Any]]:
     """Build 1-step or 2-step Producer->Consumer PTB commands guided by Move ABI with TxContext stripped."""
     resolved_fn = target_fn
@@ -2352,24 +2891,29 @@ def _build_abi_guided_commands(
     commands: list[MoveCallCommand] = []
     tx_ctx_stripped = resolved_fn.tx_context_stripped_count
     multistep_flow: dict[str, Any] | None = None
+    consumer_smap = dict(resolved_fn.struct_module_map) if resolved_fn.struct_module_map else None
 
     # Check if resolved_fn needs a produced argument (HotPotato / Receipt / PriceInfo / UpdateRequest)
-    needed_param = _find_unresolvable_non_shared_param(resolved_fn)
+    needed_param = _find_unresolvable_non_shared_param(
+        resolved_fn, hydrated_shared_objects=hydrated_shared_objects
+    )
     producer_match = (
         abi_index.find_producer_for_type(
             needed_param.type_str,
             preferred_module=resolved_fn.module_name,
             preferred_package=resolved_fn.module_addr or resolved_fn.package_name,
+            consumer_struct_map=consumer_smap,
         )
         if needed_param is not None
         else None
     )
 
-    produced_map: dict[str, PtbArgument] = {}
+    produced_map: dict[tuple[str, str], PtbArgument] = {}
     if producer_match is not None and needed_param is not None:
         prod_fn, sub_idx = producer_match
         if prod_fn.function_name != resolved_fn.function_name:
             tx_ctx_stripped += prod_fn.tx_context_stripped_count
+            prod_smap = dict(prod_fn.struct_module_map) if prod_fn.struct_module_map else None
             prod_args = tuple(
                 _synthesize_arg_for_param(
                     p,
@@ -2377,10 +2921,36 @@ def _build_abi_guided_commands(
                     resolved_objects=resolved_objects,
                     witness_bytes=witness_bytes,
                     patched_control=patched_control,
+                    hydrated_shared_objects=hydrated_shared_objects,
+                    owner_module=prod_fn.module_name,
+                    struct_module_map=prod_smap,
                 )
                 for p in prod_fn.explicit_ptb_params
             )
             prod_pkg = prod_fn.published_at or pkg_id
+            if grpc_client is not None:
+                prod_cand = E2Candidate(
+                    queue_ids=[],
+                    job_id="producer",
+                    property_id="producer",
+                    target_protocol=prod_fn.package_name or prod_fn.module_addr or prod_fn.module_name,
+                    target_module=prod_fn.module_name,
+                    target_function=prod_fn.function_name,
+                    package_digest=prod_pkg,
+                    checkpoint=0,
+                    primary_tool="abi",
+                    secondary_tool="",
+                    bayes_confidence=0.0,
+                )
+                prod_pkg, _ = resolve_onchain_package_id(
+                    prod_cand,
+                    abi_index=abi_index,
+                    abi_fn=prod_fn,
+                    grpc_client=grpc_client,
+                    object_cache=package_object_cache,
+                    target_module=prod_fn.module_name,
+                    target_function=prod_fn.function_name,
+                )
             commands.append(
                 MoveCallCommand(
                     package_id=prod_pkg,
@@ -2391,13 +2961,20 @@ def _build_abi_guided_commands(
                 )
             )
             if len(prod_fn.return_types) == 1:
-                produced_arg = PtbArgument("result", 0)
-                produced_map[_extract_struct_base_name(prod_fn.return_types[0])] = produced_arg
+                ret_key = _extract_qualified_struct_name(
+                    prod_fn.return_types[0],
+                    default_module=prod_fn.module_name,
+                    struct_module_map=prod_smap,
+                )
+                produced_map[ret_key] = PtbArgument("result", 0)
             else:
                 for r_idx, rtype in enumerate(prod_fn.return_types):
-                    produced_map[_extract_struct_base_name(rtype)] = PtbArgument(
-                        "nested_result", 0, r_idx
+                    ret_key = _extract_qualified_struct_name(
+                        rtype,
+                        default_module=prod_fn.module_name,
+                        struct_module_map=prod_smap,
                     )
+                    produced_map[ret_key] = PtbArgument("nested_result", 0, r_idx)
             multistep_flow = {
                 "producer": prod_fn.format_signature(),
                 "consumer": resolved_fn.format_signature(),
@@ -2415,6 +2992,9 @@ def _build_abi_guided_commands(
             witness_bytes=witness_bytes,
             patched_control=patched_control,
             produced_by_cmd0=produced_map,
+            hydrated_shared_objects=hydrated_shared_objects,
+            owner_module=resolved_fn.module_name,
+            struct_module_map=consumer_smap,
         )
         for p in resolved_fn.explicit_ptb_params
     )
@@ -2636,6 +3216,7 @@ def build_candidate_and_control_ptbs(
     abi_index: MoveAbiIndex | None = None,
     grpc_client: LocalParallaxGrpcClient | None = None,
     package_object_cache: dict[str, dict[str, Any]] | None = None,
+    hydrated_shared_objects: Sequence[Mapping[str, Any]] = (),
 ) -> tuple[bytes, bytes, dict[str, Any]]:
     """Build (candidate_tx_bcs, patched_control_tx_bcs, build_meta) with ABI & Multi-Step PTB support."""
     abi_fn = (
@@ -2645,12 +3226,22 @@ def build_candidate_and_control_ptbs(
         if abi_index is not None
         else None
     )
+    effective_fn = abi_fn
+    if abi_fn is not None and not abi_fn.is_callable_from_ptb and abi_index is not None:
+        pub_caller = abi_index.find_public_caller_for(abi_fn)
+        if pub_caller is not None:
+            effective_fn = pub_caller
+
     pkg_id, pkg_source = resolve_onchain_package_id(
         candidate,
         abi_index=abi_index,
-        abi_fn=abi_fn,
+        abi_fn=effective_fn,
         grpc_client=grpc_client,
         object_cache=package_object_cache,
+        target_module=effective_fn.module_name if effective_fn is not None else candidate.target_module,
+        target_function=(
+            effective_fn.function_name if effective_fn is not None else candidate.target_function
+        ),
     )
     witness_bytes = (
         bytes.fromhex(candidate.witness_bcs_hex)
@@ -2666,6 +3257,9 @@ def build_candidate_and_control_ptbs(
             resolved_objects=resolved_objects,
             witness_bytes=witness_bytes,
             patched_control=False,
+            hydrated_shared_objects=hydrated_shared_objects,
+            grpc_client=grpc_client,
+            package_object_cache=package_object_cache,
         )
         ctrl_inputs, ctrl_cmds, _ = _build_abi_guided_commands(
             pkg_id=pkg_id,
@@ -2674,6 +3268,9 @@ def build_candidate_and_control_ptbs(
             resolved_objects=resolved_objects,
             witness_bytes=witness_bytes,
             patched_control=True,
+            hydrated_shared_objects=hydrated_shared_objects,
+            grpc_client=grpc_client,
+            package_object_cache=package_object_cache,
         )
     else:
         cand_inputs, cand_cmds, cand_plan = _build_builtin_multistep_fallback(
@@ -2781,6 +3378,7 @@ def verify_candidates_on_parallax(
     client: LocalParallaxGrpcClient | None = None,
     move_targets_dirs: Sequence[Path] | None = None,
     abi_index: MoveAbiIndex | None = None,
+    ipc_dir: Path | None = None,
     debug: bool = False,
 ) -> dict[str, Any]:
     """Run read-only E2 + SAT witness verification against local PARALLAX :9005."""
@@ -2817,6 +3415,14 @@ def verify_candidates_on_parallax(
         norm_oid = "0x" + decode_sui_address_32(oid).hex()
         package_object_cache[norm_oid] = obj
 
+    ipc_dirs = discover_ipc_dirs(db_path=db_path, ipc_dir=ipc_dir)
+    hydrated_shared_objects = load_hydrated_shared_objects(
+        ipc_dirs,
+        grpc_client=grpc_client,
+        object_cache=package_object_cache,
+        extra_object_ids=_all_registry_shared_objects(),
+    )
+
     pyth_sui_raw = resolved_objects["pyth_sui_usd"].get("contents")
     live_sui_usd = parse_pyth_bcs_149_price_usd(
         pyth_sui_raw if isinstance(pyth_sui_raw, bytes) else None
@@ -2833,6 +3439,7 @@ def verify_candidates_on_parallax(
             abi_index=effective_abi,
             grpc_client=grpc_client,
             package_object_cache=package_object_cache,
+            hydrated_shared_objects=hydrated_shared_objects,
         )
         sim_cand = grpc_client.simulate_transaction(cand_bcs, sender=sender)
         sim_ctrl = grpc_client.simulate_transaction(ctrl_bcs, sender=sender)
@@ -2883,11 +3490,11 @@ def verify_candidates_on_parallax(
         receipts.append(rec)
 
     objects_summary = {
-        k: {key: val for key, val in v.items() if key != "contents"}
+        k: {key: val for key, val in v.items() if key not in ("contents", "package_modules")}
         for k, v in resolved_objects.items()
     }
     return {
-        "schema_version": "pkg61.parallax_e2_abi_verification.v2",
+        "schema_version": "pkg64.parallax_e2_abi_verification.v3",
         "endpoint": valid_endpoint,
         "sender": sender,
         "debug_enabled": debug,
@@ -2896,6 +3503,7 @@ def verify_candidates_on_parallax(
             "scanned_files_count": effective_abi.scanned_files_count,
             "indexed_functions_count": len(effective_abi.functions),
         },
+        "hydrated_shared_objects_count": len(hydrated_shared_objects),
         "sui_price_usd": sui_price_usd,
         "sui_price_source": sui_price_source,
         "service_info": service_info,
@@ -2953,6 +3561,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Optional Move targets directory containing <proto>/sources/*.move and Move.toml (repeatable).",
     )
     parser.add_argument(
+        "--ipc-dir",
+        type=Path,
+        default=None,
+        help="Optional IPC directory containing movy_objects_*.json hydrated SharedObject mappings.",
+    )
+    parser.add_argument(
         "--debug",
         action="store_true",
         help="Emit structured per-candidate ABI signature, PTB commands, CallArg types, and VM execution diagnostics.",
@@ -2971,6 +3585,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         sender=args.sender,
         max_extra_sat=args.max_extra_sat,
         move_targets_dirs=args.move_targets_dir,
+        ipc_dir=args.ipc_dir,
         debug=bool(args.debug),
     )
     if args.debug:

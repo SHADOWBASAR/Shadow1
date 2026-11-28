@@ -330,6 +330,31 @@ pub fn normalize_leontief_doc_key(raw: &str) -> String {
         .replace(' ', "-")
 }
 
+fn strip_0x_prefix(s: &str) -> &str {
+    let trimmed = s.trim();
+    trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+        .unwrap_or(trimmed)
+}
+
+fn module_fn_matches_seed(p_mf: &str, seed_module: &str, seed_function: &str) -> bool {
+    let p_mf_trimmed = p_mf.trim();
+    if p_mf_trimmed.is_empty() {
+        return false;
+    }
+    let seed_mod = seed_module.trim();
+    let seed_fn = seed_function.trim();
+    let mod_fn = format!("{seed_mod}::{seed_fn}");
+    if p_mf_trimmed.eq_ignore_ascii_case(&mod_fn)
+        || (!seed_fn.is_empty() && p_mf_trimmed.eq_ignore_ascii_case(seed_fn))
+    {
+        return true;
+    }
+    let suffix = format!("::{}", mod_fn.to_ascii_lowercase());
+    p_mf_trimmed.to_ascii_lowercase().ends_with(&suffix)
+}
+
 fn pick_best_leontief_prior<'a, F>(
     priors: &'a [LeontiefAtlasPrior],
     mut pred: F,
@@ -340,6 +365,11 @@ where
     let mut best: Option<&'a LeontiefAtlasPrior> = None;
     for p in priors {
         if !pred(p) {
+            continue;
+        }
+        if validate_and_cap_leontief_e1_prior(p, 0).is_none()
+            || !to_leontief_prior_snapshot(p).passes_five_guards()
+        {
             continue;
         }
         best = match best {
@@ -375,18 +405,10 @@ pub fn match_leontief_prior_for_seed<'a>(
     package_digest: &str,
     target_protocol: &str,
 ) -> Option<&'a LeontiefAtlasPrior> {
-    fn strip_0x(s: &str) -> &str {
-        let trimmed = s.trim();
-        trimmed
-            .strip_prefix("0x")
-            .or_else(|| trimmed.strip_prefix("0X"))
-            .unwrap_or(trimmed)
-    }
-
-    let seed_dig = strip_0x(package_digest);
+    let seed_dig = strip_0x_prefix(package_digest);
     if !seed_dig.is_empty() {
         if let Some(hit) = pick_best_leontief_prior(priors, |p| {
-            let p_dig = strip_0x(&p.move_package_digest);
+            let p_dig = strip_0x_prefix(&p.move_package_digest);
             !p_dig.is_empty() && p_dig.eq_ignore_ascii_case(seed_dig)
         }) {
             return Some(hit);
@@ -412,6 +434,55 @@ pub fn match_leontief_prior_for_seed<'a>(
     }
 
     None
+}
+
+/// Matches a [`LeontiefAtlasPrior`] for a full [`ConcreteExecutionSeed4D`]:
+/// 1. Function-specific match on `(move_package_digest | normalize_leontief_doc_key | canonical_protocol_token)`
+///    AND `module_fn`.
+/// 2. Protocol-level fallback via [`match_leontief_prior_for_seed`] when `.sbf` stores only the
+///    protocol's representative entry (e.g. `cetus-clmm::pool::swap` applied to
+///    `Cetus::clmm_math::get_next_sqrt_price_a_up`, or `deepbook-v3::pool::borrow_flashloan_base`
+///    applied to `DeepBook_v3::balance_manager::mint_deposit_cap`).
+pub fn match_leontief_prior_for_seed_with_fn<'a>(
+    priors: &'a [LeontiefAtlasPrior],
+    seed: &ConcreteExecutionSeed4D,
+) -> Option<&'a LeontiefAtlasPrior> {
+    let seed_dig = strip_0x_prefix(&seed.package_digest);
+    let seed_mod = seed.target_module.trim();
+    let seed_fn = seed.target_function.trim();
+
+    if !seed_dig.is_empty() {
+        if let Some(hit) = pick_best_leontief_prior(priors, |p| {
+            let p_dig = strip_0x_prefix(&p.move_package_digest);
+            !p_dig.is_empty()
+                && p_dig.eq_ignore_ascii_case(seed_dig)
+                && module_fn_matches_seed(&p.module_fn, seed_mod, seed_fn)
+        }) {
+            return Some(hit);
+        }
+    }
+
+    let norm_target = normalize_leontief_doc_key(&seed.target_protocol);
+    if !norm_target.is_empty() {
+        if let Some(hit) = pick_best_leontief_prior(priors, |p| {
+            normalize_leontief_doc_key(&p.doc_package_key) == norm_target
+                && module_fn_matches_seed(&p.module_fn, seed_mod, seed_fn)
+        }) {
+            return Some(hit);
+        }
+    }
+
+    let target_tok = canonical_protocol_token(&seed.target_protocol);
+    if !target_tok.is_empty() {
+        if let Some(hit) = pick_best_leontief_prior(priors, |p| {
+            canonical_protocol_token(&p.doc_package_key) == target_tok
+                && module_fn_matches_seed(&p.module_fn, seed_mod, seed_fn)
+        }) {
+            return Some(hit);
+        }
+    }
+
+    match_leontief_prior_for_seed(priors, &seed.package_digest, &seed.target_protocol)
 }
 
 /// Scans `movy_runs_dir` (e.g. `/mnt/disks/shadow-data/movy_runs`) for active Movy workers with
@@ -1401,36 +1472,16 @@ pub fn load_leontief_atlas_priors_with_generation(
 }
 
 /// Computes the bounded E1 Leontief/Atlas prior for `seed` (`<= 0.20 / (1 + visits)`, `0` UCB pulls).
+/// Prefers an exact function-level match when present and falls back cleanly to the protocol-level
+/// SBF prior via `move_package_digest`, `normalize_leontief_doc_key`, or `canonical_protocol_token`.
 pub fn lookup_bounded_leontief_e1_prior(
     priors: &[LeontiefAtlasPrior],
     seed: &ConcreteExecutionSeed4D,
     visits: u64,
 ) -> f64 {
-    let seed_dig = seed.package_digest.trim();
-    if seed_dig.is_empty() {
-        return 0.0;
-    }
-    let norm_seed = seed_dig.strip_prefix("0x").unwrap_or(seed_dig);
-    let mod_fn = format!("{}::{}", seed.target_module.trim(), seed.target_function.trim());
-    let mut best = 0.0f64;
-    for p in priors {
-        let p_dig = p.move_package_digest.trim();
-        let norm_p = p_dig.strip_prefix("0x").unwrap_or(p_dig);
-        if !norm_p.eq_ignore_ascii_case(norm_seed) {
-            continue;
-        }
-        let p_mf = p.module_fn.trim();
-        let matched = p_mf.is_empty()
-            || p_mf.eq_ignore_ascii_case(&mod_fn)
-            || p_mf.eq_ignore_ascii_case(seed.target_function.trim())
-            || p_mf.ends_with(&format!("::{}", mod_fn));
-        if matched {
-            if let Some(val) = validate_and_cap_leontief_e1_prior(p, visits) {
-                best = best.max(val);
-            }
-        }
-    }
-    best
+    match_leontief_prior_for_seed_with_fn(priors, seed)
+        .and_then(|matched| validate_and_cap_leontief_e1_prior(matched, visits))
+        .unwrap_or(0.0)
 }
 
 /// Extended mission selector that additionally incorporates live `neo4j_ucb1` scores (`F-54`).

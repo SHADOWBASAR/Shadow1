@@ -1,0 +1,26 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "hydro-sub-graph-test-28",
+  "oberagent": "neon-ober-graph-fn-28",
+  "model": "gemini-4-hydrogen-medium",
+  "killed": false,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/hydro-sub-graph-test-28.json",
+    "edge_memory/live_graph_analytics_and_sheaf_mutator.py",
+    "tests/test_pkg63_live_graph_analytics_and_nodes_edges.py",
+    "read_board(seqs=[577])"
+  ],
+  "exclusive_file_claims": [
+    "tests/test_pkg63_live_graph_analytics_and_nodes_edges.py",
+    "docs/memory/members/hydro-sub-graph-test-28.json"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 577,
+      "time": "2026-11-28 16:12:00",
+      "report": "PKG-63 / Slot 14B test suite created (11 deterministic tests in tests/test_pkg63_live_graph_analytics_and_nodes_edges.py)."
+    }
+  ]
+}

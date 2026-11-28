@@ -6251,6 +6251,7 @@ def export_full_status(
     exec_metrics,
     scan_status=None,
     sheaf_373k_status=None,
+    graph_analytics_status=None,
 ):
     """Write comprehensive status to JSON for Coordinator and Lead Architect."""
     hydration_status = collect_grpc_hydration_receipts_status()
@@ -6275,6 +6276,7 @@ def export_full_status(
             "cross_protocol_ptb_seed_count": len(ptb_seeds),
         },
         "sheaf_373k_bridge": sheaf_373k_status or {},
+        "live_graph_analytics": graph_analytics_status or {},
         "consolidated_pocs": poc_status,
     }
     with open(STATUS_EXPORT_PATH, "w", encoding="utf-8") as f:
@@ -6889,6 +6891,18 @@ def run_single_pass():
         log(f"Warning in publish_sheaf_hotspots_and_373k_batch: {bridge_err}")
         sheaf_373k_status = {"ok": False, "error": str(bridge_err)}
     scan_status = run_parallel_orthogonal_scans()
+    try:
+        from edge_memory.live_graph_analytics_and_sheaf_mutator import (
+            run_live_graph_analytics_and_mutation_pass,
+        )
+
+        graph_analytics_status = run_live_graph_analytics_and_mutation_pass(
+            ipc_dir=SHM_IPC,
+            data_root=BASE_DIR,
+        )
+    except Exception as ga_err:
+        log(f"Warning in run_live_graph_analytics_and_mutation_pass: {ga_err}")
+        graph_analytics_status = {"ok": False, "error": str(ga_err)}
     poc_status = consolidate_all_crashes_and_pocs()
     exec_metrics = collect_movy_execution_metrics()
     full_report = export_full_status(
@@ -6899,6 +6913,7 @@ def run_single_pass():
         exec_metrics,
         scan_status,
         sheaf_373k_status=sheaf_373k_status,
+        graph_analytics_status=graph_analytics_status,
     )
     log("=== PASS COMPLETE ===")
     return full_report

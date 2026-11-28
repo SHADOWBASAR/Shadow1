@@ -616,3 +616,327 @@ def test_sonarqube_hygiene_no_ips_no_tmp_no_regex_import() -> None:
         }
     )
     assert json.loads(json.dumps(sample))["abort_code"] == 1
+
+
+# ---------------------------------------------------------------------------
+# 5. PKG-64: On-Chain Package.modules `.mv` Bytecode, Module-Exact Structs & Hydrated SharedObjects
+# ---------------------------------------------------------------------------
+
+
+def _build_fake_package_get_object_response(
+    object_id: str, modules: dict[str, bytes], *, modules_tag: int = 4
+) -> bytes:
+    """Build wire-exact sui.rpc.v2.GetObjectResponse for a Move package with Package.modules."""
+    pkg_payload = verifier._pb_field_str(1, object_id) + verifier._pb_field_varint(3, 1)
+    for mod_name, mv_bytes in modules.items():
+        mod_msg = verifier._pb_field_str(1, mod_name) + verifier._pb_field_bytes(2, mv_bytes)
+        pkg_payload += verifier._pb_field_bytes(modules_tag, mod_msg)
+    obj_msg = (
+        verifier._pb_field_str(2, object_id)
+        + verifier._pb_field_varint(3, 1)
+        + verifier._pb_field_str(4, "11111111111111111111111111111111")
+        + verifier._pb_field_str(6, "package")
+        + verifier._pb_field_bytes(9, pkg_payload)
+    )
+    return verifier._pb_field_bytes(1, obj_msg)
+
+
+def _fake_mv_bytecode(*identifiers: str) -> bytes:
+    """Build minimal synthetic `.mv` bytecode with 0xA11CEB0B magic and ULEB128-prefixed identifiers."""
+    buf = bytearray(b"\xa1\x1c\xeb\x0b\x06\x00\x00\x00")
+    for ident in identifiers:
+        raw = ident.encode("ascii")
+        buf.extend(verifier.encode_uleb128(len(raw)))
+        buf.extend(raw)
+    return bytes(buf)
+
+
+def test_pkg64_get_object_package_modules_bytecode_and_upgrade_resolution() -> None:
+    deepbook_v2 = "0x" + ("0" * 60) + "dee9"
+    deepbook_v3 = "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"
+
+    # Verify protobuf encode_get_object_request includes `package` in FieldMask
+    req_bytes = verifier.encode_get_object_request(deepbook_v3)
+    assert b"package" in req_bytes
+
+    # Decode GetObjectResponse containing Package.modules
+    raw_v2 = _build_fake_package_get_object_response(
+        deepbook_v2,
+        {"clob_v2": _fake_mv_bytecode("clob_v2", "Pool", "create_pool_with_return")},
+    )
+    raw_v3 = _build_fake_package_get_object_response(
+        deepbook_v3,
+        {
+            "ewma_config": _fake_mv_bytecode("ewma_config", "alpha", "update_ewma"),
+            "deepbook_core_account": _fake_mv_bytecode("deepbook_core_account", "place_limit_order"),
+        },
+    )
+    dec_v2 = verifier.decode_get_object_response(raw_v2)
+    dec_v3 = verifier.decode_get_object_response(raw_v3)
+    assert dec_v2["object_type"] == "package"
+    assert dec_v2["package_module_names"] == ["clob_v2"]
+    assert dec_v3["package_module_names"] == ["deepbook_core_account", "ewma_config"]
+
+    # Bytecode identifier check: exact match vs missing module/function vs substring non-match
+    assert verifier.package_bytecode_contains_module_and_fn(dec_v2, "ewma_config", "alpha") is False
+    assert verifier.package_bytecode_contains_module_and_fn(dec_v3, "ewma_config", "alpha") is True
+    assert verifier.package_bytecode_contains_module_and_fn(dec_v3, "ewma_config", "alph") is False
+
+    class _BytecodeGrpcClient(verifier.LocalParallaxGrpcClient):
+        def __init__(self) -> None:
+            super().__init__("localhost:9005")
+
+        def get_object(self, object_id: str) -> dict[str, Any]:
+            norm = "0x" + verifier.decode_sui_address_32(object_id).hex()
+            if norm == deepbook_v2:
+                return dec_v2
+            if norm == deepbook_v3:
+                return dec_v3
+            if norm == verifier.PYTH_PUBLISHED_PACKAGE_ID:
+                return verifier.decode_get_object_response(
+                    _build_fake_package_get_object_response(
+                        norm,
+                        {"price_info": _fake_mv_bytecode("price_info", "get_price_feed")},
+                    )
+                )
+            if norm == verifier.PYTH_PACKAGE_ID:
+                return verifier.decode_get_object_response(
+                    _build_fake_package_get_object_response(
+                        norm,
+                        {"price_info": _fake_mv_bytecode("price_info", "new", "get_price_feed")},
+                    )
+                )
+            return {"found": False, "object_id": norm}
+
+    client = _BytecodeGrpcClient()
+    cand_ewma = verifier.E2Candidate(
+        queue_ids=[1],
+        job_id="JOB-EWMA",
+        property_id="PROP-EWMA",
+        target_protocol="ewma_config",
+        target_module="ewma_config",
+        target_function="alpha",
+        package_digest=deepbook_v2,
+        checkpoint=341905794,
+        primary_tool="z3",
+        secondary_tool="smt",
+        bayes_confidence=0.9,
+    )
+    resolved_pkg, source = verifier.resolve_onchain_package_id(cand_ewma, grpc_client=client)
+    assert resolved_pkg == deepbook_v3
+    assert source.endswith("_bytecode_verified")
+
+    # Pyth upgrade vs base package resolution via bytecode inspection
+    cand_pyth = verifier.E2Candidate(
+        queue_ids=[2],
+        job_id="JOB-PYTH",
+        property_id="PROP-PYTH",
+        target_protocol="Pyth",
+        target_module="price_info",
+        target_function="new",
+        package_digest=verifier.PYTH_PUBLISHED_PACKAGE_ID,
+        checkpoint=341905794,
+        primary_tool="cvc5",
+        secondary_tool="smt",
+        bayes_confidence=0.9,
+    )
+    pyth_pkg, pyth_src = verifier.resolve_onchain_package_id(cand_pyth, grpc_client=client)
+    assert pyth_pkg == verifier.PYTH_PACKAGE_ID
+    assert pyth_src.endswith("_bytecode_verified")
+
+
+def test_pkg64_module_exact_struct_matching_blocks_clob_v2_to_clob_mismatch(tmp_path: Path) -> None:
+    proto_dir = tmp_path / "deepbook_fixture"
+    src_dir = proto_dir / "sources"
+    src_dir.mkdir(parents=True)
+    (src_dir / "clob_v2.move").write_text(
+        """
+        module deepbook::clob_v2 {
+            public struct Pool<phantom BaseAsset, phantom QuoteAsset> has key, store { id: u64 }
+            public fun create_pool_with_return<BaseAsset, QuoteAsset>(
+                tick_size: u64,
+                lot_size: u64,
+                ctx: &mut TxContext
+            ): Pool<BaseAsset, QuoteAsset> {
+                abort 0
+            }
+        }
+        """,
+        encoding="utf-8",
+    )
+    (src_dir / "clob.move").write_text(
+        """
+        module deepbook::clob {
+            public struct Pool<phantom BaseAsset, phantom QuoteAsset> has key, store { id: u64 }
+            public fun swap_exact_quote_for_base<BaseAsset, QuoteAsset>(
+                pool: &mut Pool<BaseAsset, QuoteAsset>,
+                quantity: u64,
+                clock: &Clock,
+                quote_coin: Coin<SUI>,
+                ctx: &mut TxContext
+            ) {
+                abort 0
+            }
+        }
+        """,
+        encoding="utf-8",
+    )
+    (src_dir / "x_oracle.move").write_text(
+        """
+        module x_oracle::x_oracle {
+            public struct XOraclePriceUpdateRequest<phantom T> has drop { v: u64 }
+            public fun price_update_request<T>(clock: &Clock): XOraclePriceUpdateRequest<T> {
+                abort 0
+            }
+        }
+        """,
+        encoding="utf-8",
+    )
+    (src_dir / "rule.move").write_text(
+        """
+        module supra::rule {
+            use x_oracle::x_oracle::XOraclePriceUpdateRequest;
+            public fun set_price<T>(request: &mut XOraclePriceUpdateRequest<T>, clock: &Clock) {
+                abort 0
+            }
+        }
+        """,
+        encoding="utf-8",
+    )
+
+    abi_index = verifier.scan_move_targets_abi([tmp_path])
+    clob_swap = abi_index.find_function("deepbook", "clob", "swap_exact_quote_for_base")
+    assert clob_swap is not None
+    # clob_v2::Pool MUST NOT match clob::Pool
+    bad_prod = abi_index.find_producer_for_type(
+        "&mut Pool<BaseAsset, QuoteAsset>",
+        preferred_module="clob",
+        preferred_package="deepbook",
+        consumer_struct_map=dict(clob_swap.struct_module_map),
+    )
+    assert bad_prod is None
+
+    # Cross-module imported struct (use x_oracle::x_oracle::XOraclePriceUpdateRequest) MUST still match
+    supra_set = abi_index.find_function("supra", "rule", "set_price")
+    assert supra_set is not None
+    good_prod = abi_index.find_producer_for_type(
+        "&mut XOraclePriceUpdateRequest<T>",
+        preferred_module="rule",
+        preferred_package="supra",
+        consumer_struct_map=dict(supra_set.struct_module_map),
+    )
+    assert good_prod is not None
+    assert good_prod[0].module_name == "x_oracle"
+    assert good_prod[0].function_name == "price_update_request"
+
+
+def test_pkg64_hydrated_shared_objects_from_movy_json_bind_directly(tmp_path: Path) -> None:
+    proto_dir = tmp_path / "deepbook_hydrated"
+    src_dir = proto_dir / "sources"
+    src_dir.mkdir(parents=True)
+    deepbook_v3 = "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809"
+    pool_obj_id = "0x111122223333444455556666777788889999aaaabbbbccccddddeeeeffff0001"
+    (proto_dir / "Move.toml").write_text(
+        f'[package]\nname = "DeepBook"\npublished-at = "{deepbook_v3}"\n',
+        encoding="utf-8",
+    )
+    (src_dir / "clob.move").write_text(
+        """
+        module deepbook::clob {
+            public struct Pool<phantom BaseAsset, phantom QuoteAsset> has key, store { id: u64 }
+            public fun swap_exact_quote_for_base<BaseAsset, QuoteAsset>(
+                pool: &mut Pool<BaseAsset, QuoteAsset>,
+                quantity: u64,
+                clock: &Clock,
+                quote_coin: Coin<SUI>,
+                ctx: &mut TxContext
+            ) {
+                abort 0
+            }
+        }
+        """,
+        encoding="utf-8",
+    )
+    ipc_dir = tmp_path / "ipc"
+    ipc_dir.mkdir()
+    (ipc_dir / "movy_objects_deepbook.json").write_text(
+        json.dumps([{"object_id": pool_obj_id, "type": f"{deepbook_v3}::clob::Pool<0x2::sui::SUI, 0x2::usdc::USDC>"}]),
+        encoding="utf-8",
+    )
+
+    class _HydratedClient(verifier.LocalParallaxGrpcClient):
+        def __init__(self) -> None:
+            super().__init__("localhost:9005")
+
+        def get_object(self, object_id: str) -> dict[str, Any]:
+            norm = "0x" + verifier.decode_sui_address_32(object_id).hex()
+            if norm == pool_obj_id:
+                return {
+                    "found": True,
+                    "object_id": norm,
+                    "version": 9900,
+                    "initial_shared_version": 7777,
+                    "object_type": f"{deepbook_v3}::clob::Pool<0x2::sui::SUI, 0x2::usdc::USDC>",
+                    "package_modules": {},
+                }
+            return {
+                "found": True,
+                "object_id": norm,
+                "version": 1,
+                "initial_shared_version": 0,
+                "object_type": "package",
+                "package_modules": {
+                    "clob": _fake_mv_bytecode("clob", "swap_exact_quote_for_base"),
+                },
+            }
+
+    client = _HydratedClient()
+    hydrated = verifier.load_hydrated_shared_objects([ipc_dir], grpc_client=client)
+    assert len(hydrated) == 1
+    assert hydrated[0]["object_id"] == pool_obj_id
+    assert hydrated[0]["initial_shared_version"] == 7777
+    assert hydrated[0]["module_name"] == "clob"
+    assert hydrated[0]["struct_name"] == "Pool"
+
+    abi_index = verifier.scan_move_targets_abi([proto_dir])
+    cand = verifier.E2Candidate(
+        queue_ids=[10],
+        job_id="JOB-DB-HYDRATED",
+        property_id="PROP-DB-HYDRATED",
+        target_protocol="DeepBook",
+        target_module="clob",
+        target_function="swap_exact_quote_for_base",
+        package_digest=deepbook_v3,
+        checkpoint=341905794,
+        primary_tool="Movy",
+        secondary_tool="z3",
+        bayes_confidence=0.95,
+    )
+    cand_bcs, _, meta = verifier.build_candidate_and_control_ptbs(
+        cand,
+        resolved_objects={"clock_0x6": {"found": True, "initial_shared_version": 1}},
+        abi_index=abi_index,
+        grpc_client=client,
+        hydrated_shared_objects=hydrated,
+    )
+    assert verifier.is_structural_transaction_data_v1(cand_bcs)
+    assert meta["command_count"] == 1
+    assert meta["commands"][0]["function"] == "swap_exact_quote_for_base"
+    assert any(
+        f"SharedObject({pool_obj_id}, init_ver=7777, mut=true)" == arg["formatted"]
+        for arg in meta["call_args"]
+    )
+
+
+def test_pkg64_pnpm_lock_removed_fs_security_advisory() -> None:
+    lock_path = (
+        Path(__file__).resolve().parents[1]
+        / "external_frameworks"
+        / "sui-lending-protocol"
+        / "pnpm-lock.yaml"
+    )
+    if not lock_path.is_file():
+        pytest.skip("pnpm-lock.yaml not present")
+    text = lock_path.read_text(encoding="utf-8", errors="replace")
+    assert "0.0.1-security" not in text
+    assert "/fs@0.0.1-security" not in text

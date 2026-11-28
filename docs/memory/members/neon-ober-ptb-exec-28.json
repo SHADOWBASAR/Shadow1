@@ -1,0 +1,27 @@
+{
+  "member": "neon-ober-ptb-exec-28",
+  "stage": "STAGE-14",
+  "slot": "14C",
+  "package_id": "PKG-64",
+  "status": "COMPLETED",
+  "updated_at": "2026-11-28T16:06:00Z",
+  "claimed_files": [
+    "scripts/ops/verify_e2_ptb_on_parallax_9005.py",
+    "tests/test_pkg59_e2_parallax_ptb_verifier.py",
+    "external_frameworks/sui-lending-protocol/pnpm-lock.yaml",
+    "docs/memory/members/neon-ober-ptb-exec-28.json"
+  ],
+  "deliverables": {
+    "onchain_package_modules_bytecode_inspection": "encode_get_object_request includes `package` FieldMask; decode_get_object_response parses `Object.package` (tag 9) -> `Package.modules` (tags 4/3/2) `.mv` bytecode; `package_bytecode_contains_module_and_fn` checks module presence + ULEB128/ASCII identifier match; `resolve_onchain_package_id` rejects mismatched/pre-upgrade packages (e.g. DeepBook v2 `0xdee9`) and cross-scans verified registry packages (e.g. DeepBook v3 `0x2c8d603b...`, Pyth Base vs Upgrade).",
+    "module_exact_struct_matching": "parse_move_module_abi collects per-module `struct` declarations and `use pkg::mod::Struct` imports into `MoveFunctionAbi.struct_module_map`; `_extract_qualified_struct_name` + `_struct_types_module_match` enforce exact `module_name::StructName` matching in `find_producer_for_type` and `produced_by_cmd0`, preventing `clob_v2::Pool` != `clob::Pool` TypeMismatch while preserving cross-module imports (`x_oracle::XOraclePriceUpdateRequest`, `hot_potato_vector::HotPotatoVector`).",
+    "hydrated_shared_objects": "`discover_ipc_dirs` + `load_hydrated_shared_objects` + `find_hydrated_shared_object` load real hydrated SharedObject IDs from `<ipc_dir>/movy_objects_*.json` (and canonical registry shared objects), verify `object_type` + `Owner.initial_shared_version` via `:9005` `GetObject`, and bind them directly as `CallArgSharedObject` (`--ipc-dir` CLI option added).",
+    "lockfile_sca_fix": "Removed orphaned `fs@0.0.1-security` (`MAL-2025-21003`) from `external_frameworks/sui-lending-protocol/pnpm-lock.yaml`."
+  },
+  "sonarqube_hygiene": {
+    "no_backtracking_regex_S8786": true,
+    "no_hardcoded_ips_S1313": true,
+    "no_hardcoded_tmp_dev_shm_S5443": true,
+    "no_heterogeneous_tuple_literal_returns_S8495": true,
+    "sonar_analyze_secrets_S2068": "PASS (0 secrets)"
+  }
+}

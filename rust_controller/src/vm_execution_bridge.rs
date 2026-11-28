@@ -35,6 +35,20 @@ pub struct ProcessRunResult {
     pub duration_ms: u64,
 }
 
+/// Structured outcome for Parallel Slice D (`movy analysis export-repo-info` / `revela` fallback).
+/// Guarantees structured skip semantics (`exit_code == 0`, `skipped == true`) instead of propagating
+/// raw Rust panics (`exit=101`) on manifest-less monorepos or missing bytecode/binaries.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ParallelSliceDOutcome {
+    pub mode: &'static str,
+    pub exit_code: i32,
+    pub duration_ms: u64,
+    pub skipped: bool,
+    pub skip_reason: Option<String>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
 /// Wire-exact `sui.rpc.v2` Prost message definitions matching MystenLabs `sui-rpc` (`aef7655`)
 /// and live `sui-fork-real` (`sui-fork/1.82.3`) on `:9002` / `:9005`.
 pub mod proto {
@@ -837,7 +851,9 @@ impl VmExecutionBridge {
             return raw_files;
         }
         if package_path.is_file() {
-            if package_path.extension().and_then(|e| e.to_str()) == Some("mv") {
+            if package_path.extension().and_then(|e| e.to_str()) == Some("mv")
+                && Self::has_valid_move_magic(package_path)
+            {
                 raw_files.push(package_path.to_path_buf());
             }
             return raw_files;
@@ -863,13 +879,136 @@ impl VmExecutionBridge {
         } else if !mainnet_mv.is_empty() {
             combined.extend(mainnet_mv);
         }
-        // Fail closed when neither local nor mainnet target `.mv` bytecodes exist:
-        // NEVER silently fall back to `/mnt/disks/shadow-data/shadow_canary_pkg/build`.
+        // Fail closed when neither local nor mainnet target `.mv` bytecodes pass `0xa11ceb0b` magic:
+        // NEVER fall back to unfiltered/corrupt `raw_files` (which would cause `revela` BAD_MAGIC exit=101)
+        // and NEVER silently fall back to `/mnt/disks/shadow-data/shadow_canary_pkg/build`.
+        combined
+    }
 
-        if !combined.is_empty() {
-            combined
+    /// Resolves the concrete Move package directory containing `Move.toml` for `package_path`.
+    /// Supports monorepo roots (e.g. `deepbookv3/packages/deepbook` or `cetus-clmm-interface/sui/cetus_clmm`)
+    /// up to depth 3 while skipping build/test/fixture/dependency directories.
+    pub fn resolve_move_package_root_with_manifest(package_path: &Path) -> Option<PathBuf> {
+        if !package_path.exists() {
+            return None;
+        }
+        if package_path.is_file() {
+            let parent = package_path.parent()?;
+            return if parent.join("Move.toml").is_file() {
+                Some(parent.to_path_buf())
+            } else {
+                None
+            };
+        }
+        if package_path.join("Move.toml").is_file() {
+            return Some(package_path.to_path_buf());
+        }
+
+        const SKIP_DIRS: &[&str] = &[
+            "build",
+            "target",
+            ".git",
+            "node_modules",
+            "dependencies",
+            "source_maps",
+            "locks",
+            "tests",
+            "test",
+            "mocks",
+            "fixtures",
+            "examples",
+            "docs",
+        ];
+
+        fn walk_for_manifest(
+            dir: &Path,
+            depth: usize,
+            max_depth: usize,
+            out: &mut Vec<(usize, PathBuf)>,
+        ) {
+            if depth > max_depth {
+                return;
+            }
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            let mut subdirs = Vec::new();
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_dir() {
+                    continue;
+                }
+                let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                let lc = name.to_ascii_lowercase();
+                if lc.starts_with('.') || SKIP_DIRS.contains(&lc.as_str()) {
+                    continue;
+                }
+                if path.join("Move.toml").is_file() {
+                    out.push((depth, path.clone()));
+                } else if depth < max_depth {
+                    subdirs.push(path);
+                }
+            }
+            subdirs.sort();
+            for sub in subdirs {
+                walk_for_manifest(&sub, depth + 1, max_depth, out);
+            }
+        }
+
+        let mut found = Vec::new();
+        walk_for_manifest(package_path, 1, 3, &mut found);
+        if found.is_empty() {
+            return None;
+        }
+
+        let root_hint = package_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .collect::<String>();
+
+        found.sort_by(|(da, pa), (db, pb)| {
+            let name_match = |p: &Path| -> bool {
+                if root_hint.is_empty() {
+                    return false;
+                }
+                let seg = p
+                    .file_name()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_ascii_lowercase()
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric())
+                    .collect::<String>();
+                !seg.is_empty() && (root_hint.contains(&seg) || seg.contains(&root_hint))
+            };
+            da.cmp(db)
+                .then_with(|| name_match(pb).cmp(&name_match(pa)))
+                .then_with(|| pa.cmp(pb))
+        });
+
+        found.into_iter().next().map(|(_, p)| p)
+    }
+
+    /// Formats a local SQLite path as an absolute `sqlite:///...?mode=rwc` URL suitable for SQLx/Movy.
+    pub fn format_sqlite_rwc_url(db_path: &Path) -> String {
+        let abs = if db_path.is_absolute() {
+            db_path.to_path_buf()
         } else {
-            raw_files
+            std::env::current_dir()
+                .map(|cwd| cwd.join(db_path))
+                .unwrap_or_else(|_| db_path.to_path_buf())
+        };
+        let normalized = abs.to_string_lossy().replace('\\', "/");
+        if normalized.starts_with('/') {
+            format!("sqlite://{}?mode=rwc", normalized)
+        } else {
+            format!("sqlite:///{}?mode=rwc", normalized)
         }
     }
 
@@ -3528,12 +3667,175 @@ impl VmExecutionBridge {
     }
 
     /// Executes `movy analysis export-repo-info --package <PKG> --database-url <URL>`.
+    /// Resolves nested `Move.toml` package roots before spawning `movy` so manifest-less monorepo
+    /// directories never trigger a `movy` Rust panic (`exit=101`).
     pub async fn run_movy_analysis_export_repo_info(
         package_path: &Path,
         db_url: &str,
     ) -> Result<ProcessRunResult, std::io::Error> {
-        let args = Self::build_movy_analysis_export_repo_info_args(package_path, db_url);
+        let Some(manifest_root) = Self::resolve_move_package_root_with_manifest(package_path) else {
+            return Ok(ProcessRunResult {
+                exit_code: 2,
+                stdout: String::new(),
+                stderr: format!(
+                    "NoMoveManifestFound: no Move.toml found under {}",
+                    package_path.display()
+                ),
+                duration_ms: 0,
+            });
+        };
+        let args = Self::build_movy_analysis_export_repo_info_args(&manifest_root, db_url);
         Self::exec_movy_cmd(&args, 90, "movy analysis export-repo-info").await
+    }
+
+    /// Runs Parallel Slice D (`movy analysis export-repo-info` on `iter_count % 5 == 0`, with
+    /// Revela `.mv` decompiler fallback) while guaranteeing structured skips instead of raw
+    /// Rust panics (`exit=101`).
+    pub async fn run_parallel_slice_d_repo_export_or_revela(
+        pkg_path: &Path,
+        db_path: &Path,
+        iter_count: u64,
+    ) -> ParallelSliceDOutcome {
+        let start = std::time::Instant::now();
+        let has_mv = !Self::discover_move_bytecode_files(pkg_path).is_empty();
+        let manifest_root = Self::resolve_move_package_root_with_manifest(pkg_path);
+
+        let run_revela = |mode_ok: &'static str, fallback_reason: Option<String>| async move {
+            match Self::decompile_bytecode_revela(pkg_path).await {
+                Ok(res) if res.exit_code == 0 => ParallelSliceDOutcome {
+                    mode: mode_ok,
+                    exit_code: 0,
+                    duration_ms: res.duration_ms,
+                    skipped: false,
+                    skip_reason: None,
+                    stdout: res.stdout,
+                    stderr: res.stderr,
+                },
+                Ok(res) => {
+                    let detail = if res.stderr.trim().is_empty() {
+                        format!("revela_exit_{}", res.exit_code)
+                    } else {
+                        res.stderr.trim().lines().next().unwrap_or("revela_unavailable").to_string()
+                    };
+                    let reason = match fallback_reason {
+                        Some(prev) => format!("{prev}; {detail}"),
+                        None => detail,
+                    };
+                    ParallelSliceDOutcome {
+                        mode: "skipped_revela_unavailable",
+                        exit_code: 0,
+                        duration_ms: res.duration_ms,
+                        skipped: true,
+                        skip_reason: Some(reason),
+                        stdout: res.stdout,
+                        stderr: res.stderr,
+                    }
+                }
+                Err(e) => ParallelSliceDOutcome {
+                    mode: "skipped_revela_io_error",
+                    exit_code: 0,
+                    duration_ms: start.elapsed().as_millis() as u64,
+                    skipped: true,
+                    skip_reason: Some(e.to_string()),
+                    stdout: String::new(),
+                    stderr: e.to_string(),
+                },
+            }
+        };
+
+        if iter_count % 5 == 0 {
+            if let Some(root) = manifest_root {
+                if let Some(parent) = db_path.parent() {
+                    let _ = tokio::fs::create_dir_all(parent).await;
+                }
+                let db_url = Self::format_sqlite_rwc_url(db_path);
+                match Self::run_movy_analysis_export_repo_info(&root, &db_url).await {
+                    Ok(res) if res.exit_code == 0 => {
+                        return ParallelSliceDOutcome {
+                            mode: "movy_export_repo_info",
+                            exit_code: 0,
+                            duration_ms: res.duration_ms,
+                            skipped: false,
+                            skip_reason: None,
+                            stdout: res.stdout,
+                            stderr: res.stderr,
+                        };
+                    }
+                    Ok(res) => {
+                        let reason = format!(
+                            "export_repo_info_exit_{}: {}",
+                            res.exit_code,
+                            res.stderr
+                                .trim()
+                                .lines()
+                                .next()
+                                .unwrap_or("export_repo_info_failed")
+                        );
+                        if has_mv {
+                            return run_revela("revela_fallback", Some(reason)).await;
+                        }
+                        return ParallelSliceDOutcome {
+                            mode: "skipped_export_failed_no_mv",
+                            exit_code: 0,
+                            duration_ms: res.duration_ms,
+                            skipped: true,
+                            skip_reason: Some(reason),
+                            stdout: res.stdout,
+                            stderr: res.stderr,
+                        };
+                    }
+                    Err(e) => {
+                        let reason = format!("export_repo_info_io_err: {}", e);
+                        if has_mv {
+                            return run_revela("revela_fallback", Some(reason)).await;
+                        }
+                        return ParallelSliceDOutcome {
+                            mode: "skipped_export_io_error",
+                            exit_code: 0,
+                            duration_ms: start.elapsed().as_millis() as u64,
+                            skipped: true,
+                            skip_reason: Some(reason),
+                            stdout: String::new(),
+                            stderr: e.to_string(),
+                        };
+                    }
+                }
+            } else if has_mv {
+                return run_revela(
+                    "revela_bytecode",
+                    Some("no_move_toml_manifest".to_string()),
+                )
+                .await;
+            } else {
+                return ParallelSliceDOutcome {
+                    mode: "skipped_no_manifest_or_mv",
+                    exit_code: 0,
+                    duration_ms: start.elapsed().as_millis() as u64,
+                    skipped: true,
+                    skip_reason: Some(format!(
+                        "No Move.toml manifest and no valid 0xa11ceb0b .mv bytecode under {}",
+                        pkg_path.display()
+                    )),
+                    stdout: String::new(),
+                    stderr: String::new(),
+                };
+            }
+        } else if has_mv {
+            run_revela("revela_bytecode", None).await
+        } else {
+            ParallelSliceDOutcome {
+                mode: "skipped_no_mv",
+                exit_code: 0,
+                duration_ms: start.elapsed().as_millis() as u64,
+                skipped: true,
+                skip_reason: Some(format!(
+                    "No valid 0xa11ceb0b .mv bytecode under {}",
+                    pkg_path.display()
+                )),
+                stdout: String::new(),
+                stderr: String::new(),
+            }
+        }
     }
 
     /// Executes `movy analysis call-graph --modules <MODULES> --output <OUTPUT>`.
@@ -6320,7 +6622,7 @@ impl VmExecutionBridge {
                     (!in_bytecode_modules, s.into_owned())
                 });
                 discovered.into_iter().take(eff_limit).collect()
-            } else if target_owned.exists() {
+            } else if target_owned.exists() && Self::has_valid_move_magic(&target_owned) {
                 vec![target_owned]
             } else {
                 vec![]
@@ -6413,7 +6715,7 @@ impl VmExecutionBridge {
                     let code = if msg.contains("timed out") {
                         124
                     } else if msg.contains("BAD_MAGIC") {
-                        101
+                        2
                     } else {
                         1
                     };

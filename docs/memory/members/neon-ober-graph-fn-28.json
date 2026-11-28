@@ -1,0 +1,38 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "neon-ober-graph-fn-28",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "subagents": [
+    {
+      "agentId": "hydro-sub-graph-test-28",
+      "model": "gemini-4-hydrogen-medium",
+      "status": "waiting",
+      "board_seq": 578
+    }
+  ],
+  "killed": false,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/neon-ober-graph-fn-28.json",
+    "config/environments.json",
+    "edge_memory/live_graph_analytics_and_sheaf_mutator.py",
+    "tests/test_pkg63_live_graph_analytics_and_nodes_edges.py",
+    "read_board(seqs=[572, 577, 578])"
+  ],
+  "exclusive_file_claims": [
+    "edge_memory/live_graph_analytics_and_sheaf_mutator.py",
+    "scripts/movy_dual_solver_sync_orchestrator.py",
+    "tests/test_pkg63_live_graph_analytics_and_nodes_edges.py",
+    "docs/memory/members/neon-ober-graph-fn-28.json",
+    "docs/memory/members/hydro-sub-graph-test-28.json"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 572,
+      "time": "2026-11-28 16:13:00",
+      "report": "Slot 14B (PKG-63) implemented: edge_memory/live_graph_analytics_and_sheaf_mutator.py (live IPC ingestion, Neo4j UNWIND MERGE, ArcadeDB HTTP OpenCypher, additive SQLite DuckPGQ mirror duckpgq_graph.sqlite3, 4 CSR/adjacency graph analytics functions, atomic graph_analytics_summary.json, CLI), wired into scripts/movy_dual_solver_sync_orchestrator.py (run_single_pass + export_full_status), verified with 11/11 pytest tests by @hydro-sub-graph-test-28 and 0 Sonar secrets/issues."
+    }
+  ]
+}

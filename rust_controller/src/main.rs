@@ -1526,10 +1526,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 *node_visit_counts.entry(mission_idx).or_insert(0) += 1;
                 let active_seed = &dynamic_missions[mission_idx];
                 let matched_snapshot =
-                    shadow_rust_controller::mission_filter::match_leontief_prior_for_seed(
+                    shadow_rust_controller::mission_filter::match_leontief_prior_for_seed_with_fn(
                         &leontief_priors,
-                        &active_seed.package_digest,
-                        &active_seed.target_protocol,
+                        active_seed,
                     )
                     .map(shadow_rust_controller::mission_filter::to_leontief_prior_snapshot)
                     .filter(|s| s.passes_five_guards());
@@ -1560,13 +1559,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         active_seed,
                     );
                 println!(
-                    "[CallGraphReachability] outer={} target={} vis={:?} callable={} hops={} atlas_eff_prior={:.4} csr_boost={:.4} doc_key={}",
+                    "[CallGraphReachability] outer={} target={} vis={:?} callable={} hops={} atlas_eff_prior={:.4} sbf_e1_prior={:.4} visits={} csr_boost={:.4} doc_key={}",
                     mission_reachability.outer_entrypoint,
                     mission_reachability.target_helper_function,
                     mission_reachability.target_visibility,
                     mission_reachability.is_externally_callable,
                     mission_reachability.hop_distance,
                     atlas_eff_prior,
+                    base_atlas_e1_prior,
+                    selected_mission_visits,
                     mission_priority_boost,
                     atlas_prior_cfg.doc_package_key
                 );
@@ -3466,30 +3467,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     };
                     let slice_d_fut = async {
-                        let has_mv = !VmExecutionBridge::discover_move_bytecode_files(pkg_path).is_empty();
-                        if iter_count % 5 == 0 {
-                            let db_path = if storage_isolated {
-                                let _ = tokio::fs::create_dir_all(&effective_ipc_dir).await;
-                                effective_ipc_dir.join("movy_analysis.sqlite3")
-                            } else {
-                                let base_db = storage_router.config.base_data_dir.join("movy_analysis.sqlite3");
-                                if let Some(parent) = base_db.parent() {
-                                    let _ = tokio::fs::create_dir_all(parent).await;
-                                }
-                                base_db
-                            };
-                            let db_url = format!("sqlite://{}?mode=rwc", db_path.display());
-                            match VmExecutionBridge::run_movy_analysis_export_repo_info(pkg_path, &db_url).await {
-                                Ok(res) if res.exit_code == 0 => Some(res),
-                                _ if has_mv => VmExecutionBridge::decompile_bytecode_revela(pkg_path).await.ok(),
-                                Ok(res) => Some(res),
-                                Err(_) => None,
-                            }
-                        } else if has_mv {
-                            VmExecutionBridge::decompile_bytecode_revela(pkg_path).await.ok()
+                        let db_path = if storage_isolated {
+                            let _ = tokio::fs::create_dir_all(&effective_ipc_dir).await;
+                            effective_ipc_dir.join("movy_analysis.sqlite3")
                         } else {
-                            None
-                        }
+                            let base_db = storage_router.config.base_data_dir.join("movy_analysis.sqlite3");
+                            if let Some(parent) = base_db.parent() {
+                                let _ = tokio::fs::create_dir_all(parent).await;
+                            }
+                            base_db
+                        };
+                        VmExecutionBridge::run_parallel_slice_d_repo_export_or_revela(
+                            pkg_path,
+                            &db_path,
+                            iter_count,
+                        )
+                        .await
                     };
 
                     let (_, p_rep, co_res, slice_d_res) = tokio::join!(
@@ -3500,10 +3493,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                     parallax_slice_report = p_rep;
                     precomputed_co_verifier = Some(co_res);
-                    if let Some(d_out) = slice_d_res {
+                    if slice_d_res.skipped {
                         println!(
-                            "[Parallel Slice D] repo_export_or_revela exit={} duration={}ms",
-                            d_out.exit_code, d_out.duration_ms
+                            "[Parallel Slice D] repo_export_or_revela skipped=true mode={} exit={} duration={}ms reason={}",
+                            slice_d_res.mode,
+                            slice_d_res.exit_code,
+                            slice_d_res.duration_ms,
+                            slice_d_res.skip_reason.as_deref().unwrap_or("none")
+                        );
+                    } else {
+                        println!(
+                            "[Parallel Slice D] repo_export_or_revela mode={} exit={} duration={}ms",
+                            slice_d_res.mode, slice_d_res.exit_code, slice_d_res.duration_ms
                         );
                     }
                 }
@@ -8256,7 +8257,7 @@ async fn run_adaptive_movy_intake_for_target(
         std::env::temp_dir()
     };
     let repo_db = shm_dir.join(format!("movy_repo_info_{}.sqlite3", ctx.target_name));
-    let db_url = format!("sqlite://{}?mode=rwc", repo_db.display());
+    let db_url = VmExecutionBridge::format_sqlite_rwc_url(&repo_db);
     if let Ok(rep) =
         VmExecutionBridge::run_movy_analysis_export_repo_info(&ctx.package_path, &db_url).await
     {
