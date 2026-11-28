@@ -1,104 +1,77 @@
 {
   "member": "neon-s14-cutover-28",
   "model": "gemini-4-neon-medium",
-  "stage": "Stufe 14 Live-Cutover, Graph-Analytics, SBF-Priors, :9005 PTB & CI/SonarQube",
-  "commit": "d9b373b9bc36ea34734c22c93efa903ee40203a0",
-  "updated_at": "2026-11-28T17:25:00Z",
+  "stage": "Stufe 14 Live-Cutover (d9b373b9) + Stufe 15 Verification (cab4b230)",
+  "commit": "cab4b230f843c54f3fd17a6d8b14f81b837955f0",
+  "updated_at": "2026-11-28T20:53:00Z",
   "status": "done",
   "helper_member": "hydro-s14-azure-28",
   "report_path": "docs/reports/2026-11-28-stage14-live-graphs-priors-ptb-verification.md",
-  "gcp": {
-    "host": "shadow-control (shadow-511912, europe-west3-a)",
-    "repos_at_commit": [
-      "/mnt/disks/shadow-data/Shadow1",
-      "/mnt/disks/shadow-data/Shadow1_release"
-    ],
-    "db_resets": 0,
-    "cargo_build_release": "Finished release profile in 2m 08s (14166120 bytes)",
-    "binary_installed": "/usr/local/bin/shadow-rust-controller",
-    "binary_backup": "/usr/local/bin/shadow-rust-controller.bak_20261128_pre_d9b373b9",
-    "services": {
-      "shadow-rust-controller.service": "active",
-      "shadow-movy-orchestrator.service": "active"
-    },
-    "call_graph_reachability_sbf_e1_prior": [
-      "DeepBook_v3::order_events::redeemed sbf_e1_prior=0.2000",
-      "NAVI_Prime::lending_pool::checked_shlw_safe sbf_e1_prior=0.1967"
-    ],
-    "neo4j": {
-      "uri": "bolt://localhost:7687",
-      "container": "shadow-neo4j (neo4j:5.26-community)",
-      "status": "SYNCED",
-      "nodes_merged": 257,
-      "edges_merged": 451,
-      "cypher_counts": {
-        "ProtocolModuleNode": 73,
-        "RecombinedOracleNode": 184,
-        "StaticDatalogFactNode": 0,
-        "SHEAF_TENSION": 19,
-        "LEONTIEF_CONTAGION": 16,
-        "GUARDS_MODULE": 416,
-        "FLAGS_MODULE": 0,
-        "total_nodes": 51031,
-        "total_edges": 54708
-      },
-      "pgq_mirror": {
-        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/duckpgq_graph.sqlite3",
-        "vertices": 257,
-        "edges": 451
-      },
-      "analytics": {
-        "katz_alpha": 0.0320332,
-        "katz_spectral_radius": 26.43497028,
-        "katz_top_node": "navi_prime::lending (12.665583)",
-        "shortest_attack_paths_count": 20,
-        "wcc_count": 59,
-        "largest_wcc_size": 15,
-        "bridges_count": 2,
-        "articulation_points": ["x_oracle::price_info"],
-        "knn_transfer_targets_count": 15,
-        "knn_top_target": "typus::vault (score=1.0, mean_cosine=0.922473)"
+  "stage15_verification_cab4b230": {
+    "commit": "cab4b230f843c54f3fd17a6d8b14f81b837955f0",
+    "jetson": {
+      "host": "or@192.168.178.36",
+      "sync_script": "scripts/sync_to_jetson.py --sync-only",
+      "files_transferred": 89,
+      "service_trigger": "systemctl --user start shadow-jetson-leontief.service (rc=0)",
+      "timer_status": "active (waiting), enabled",
+      "memory_free_h": "7.3Gi total, 1.3Gi used, 6.0Gi available (0 OOM)",
+      "telemetry_path": "/home/or/shadow1/data/memory/jetson_gpu_telemetry.json",
+      "telemetry": {
+        "backend": "cuda_13_2_cusparse_fp64",
+        "all_guards_passed": true,
+        "row_count": 17,
+        "total_time_ms": 9.291263937950134,
+        "rho_hat": 0.0,
+        "kappa_1": 2.8043725776268014,
+        "updated_at": "2026-11-28T09:45:22Z"
       }
     },
-    "parallax_9005_ptb_replay": {
-      "endpoint": "localhost:9005",
-      "hydrated_shared_objects_count": 18,
-      "scanned_files_count": 1026,
-      "indexed_functions_count": 13993,
-      "total_simulated": 9,
-      "resolved_onchain_packages": 9,
-      "bytecode_verified_count": 7,
-      "bytecode_mismatch_count": 2,
-      "execution_success_count": 0,
-      "e3_eligible_count": 0
+    "local_knowdit_duckpgq_and_lan_neo4j": {
+      "ipc_dir": "C:/Users/User/Desktop/Shadow1/data/memory/shadow_ipc",
+      "knowdit_scan_status": "OK",
+      "knowdit_facts_count": 321,
+      "static_datalog_fact_nodes": 321,
+      "flags_module_edges": 321,
+      "protocol_module_nodes": 181,
+      "leontief_contagion_edges": 6,
+      "duckpgq_sqlite_path": "C:/Users/User/Desktop/Shadow1/data/memory/duckpgq_graph.sqlite3",
+      "duckpgq_vertices_total": 502,
+      "duckpgq_edges_total": 327,
+      "lan_neo4j_uri": "bolt://192.168.178.41:7687",
+      "lan_neo4j_tcp_7687": "REACHABLE",
+      "lan_neo4j_status": "AUTH_NOT_CONFIGURED"
+    },
+    "gcp_billing_check": {
+      "project": "shadow-511912",
+      "consumer": "projects/303598591671",
+      "status": "CONSUMER_SUSPENDED"
+    },
+    "ci_and_sonarqube": {
+      "github_actions_run_id": 46188211813,
+      "github_actions_sha": "cab4b230f843c54f3fd17a6d8b14f81b837955f0",
+      "github_actions_conclusion": "success",
+      "gitlab_pipeline_id": 3127337270,
+      "gitlab_pipeline_iid": 84,
+      "gitlab_pipeline_sha": "cab4b230f843c54f3fd17a6d8b14f81b837955f0",
+      "gitlab_pipeline_status": "success",
+      "sonarqube_pr": 3,
+      "sonarqube_analysis_id": "257a8033-3007-4a01-9c2c-0dfc0ea5d67a",
+      "sonarqube_commit_sha": "cab4b230f843c54f3fd17a6d8b14f81b837955f0",
+      "sonarqube_quality_gate": "OK",
+      "sonarqube_bugs": 0,
+      "sonarqube_vulnerabilities": 0,
+      "sonarqube_code_smells": 0,
+      "sonarqube_issues_total": 0
     }
   },
-  "azure_and_jetson": {
-    "capsule": "docs/memory/members/hydro-s14-azure-28.json",
-    "azure_release": "/opt/shadow/releases/d9b373b9",
-    "azure_arcadedb_status": "SYNCED",
-    "azure_arcadedb_counts": {
-      "ProtocolModuleNode": 24,
-      "RecombinedOracleNode": 1,
-      "StaticDatalogFactNode": 0,
-      "SHEAF_TENSION": 19,
-      "LEONTIEF_CONTAGION": 16,
-      "GUARDS_MODULE": 2,
-      "FLAGS_MODULE": 0
-    },
-    "azure_exit_101_since_restart": 0,
-    "jetson_files_synced": 89,
-    "jetson_timer": "active (waiting), enabled"
-  },
-  "ci_and_sonarqube": {
-    "github_actions_run_id": 46164555411,
-    "github_actions_conclusion": "success",
-    "gitlab_pipeline_id": 3126952045,
-    "gitlab_pipeline_status": "success",
-    "sonarqube_pr": 3,
-    "sonarqube_commit_sha": "d9b373b9bc36ea34734c22c93efa903ee40203a0",
-    "sonarqube_quality_gate": "OK",
-    "sonarqube_issues_total": 0,
+  "stage14_gcp_d9b373b9": {
+    "commit": "d9b373b9bc36ea34734c22c93efa903ee40203a0",
+    "host": "shadow-control (shadow-511912, europe-west3-a)",
+    "neo4j_status": "SYNCED",
+    "neo4j_nodes_merged": 257,
+    "neo4j_edges_merged": 451,
+    "parallax_9005_hydrated_shared_objects": 18,
     "sonarqube_sca_mal_2025_21003": "FIXED"
   }
 }

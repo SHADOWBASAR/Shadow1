@@ -560,3 +560,24 @@ def test_pkg66_sonarqube_signature_and_path_traversal_compliance(tmp_path: Path)
 
     with pytest.raises(ValueError, match="Path traversal"):
         kd.scan_all_move_targets_to_ipc("../escape_attempt", ipc_dir=tmp_path / "ipc")
+
+
+def test_analyze_move_sources_skips_missing_or_dangling_entries(tmp_path: Path) -> None:
+    pkg_dir = tmp_path / "navi_prime"
+    src_dir = pkg_dir / "sources"
+    src_dir.mkdir(parents=True, exist_ok=True)
+    valid_move = src_dir / "lending.move"
+    valid_move.write_text(
+        "module navi_prime::lending { public struct Market has key { id: UID } }\n",
+        encoding="utf-8",
+    )
+    missing_move = src_dir / "dangling_account.move"
+    parsed = kd.analyze_move_sources(
+        pkg_dir,
+        [missing_move, valid_move],
+        "navi_prime",
+        {"navi_prime": "0xd899"},
+    )
+    assert len(parsed["modules"]) == 1
+    assert parsed["modules"][0]["id"] == "navi_prime::lending"
+

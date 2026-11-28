@@ -321,7 +321,12 @@ def analyze_move_sources(
     defi_shared_objects: list[dict[str, Any]] = []
 
     for mf in move_files:
-        raw_text = mf.read_text(encoding="utf-8", errors="ignore")
+        if not mf.is_file():
+            continue
+        try:
+            raw_text = mf.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
         clean = _strip_comments(raw_text)
         rel_file = os.path.relpath(mf, package_dir)
         mod_match = RE_MODULE.search(clean)
@@ -1194,7 +1199,10 @@ def scan_all_move_targets_to_ipc(
         pkg_dir: Path = pkg_meta["package_dir"]
         protocol: str = pkg_meta["protocol"]
         protocols_seen.add(protocol)
-        analysis = analyze_package(pkg_dir, explicit_protocol=protocol)
+        try:
+            analysis = analyze_package(pkg_dir, explicit_protocol=protocol)
+        except OSError:
+            continue
         pkg_facts = _collect_knowdit_module_facts(protocol, analysis)
 
         first_mod = (
