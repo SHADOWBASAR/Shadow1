@@ -1,0 +1,13 @@
+### ersin@antifalsebounty.de
+ERROR: (gcloud.projects.list) There was a problem refreshing your current auth tokens: Reauthentication failed. cannot prompt during non-interactive execution.
+Please run:
+System.Management.Automation.RemoteException
+  $ gcloud auth login
+System.Management.Automation.RemoteException
+to obtain new credentials.
+System.Management.Automation.RemoteException
+If you have already logged in with a different account, run:
+System.Management.Automation.RemoteException
+  $ gcloud config set account ACCOUNT
+System.Management.Automation.RemoteException
+to select an already authenticated account to use.

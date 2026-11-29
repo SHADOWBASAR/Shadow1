@@ -1,0 +1,12 @@
+DONE Please run:
+DONE System.Management.Automation.RemoteException
+DONE   $ gcloud auth login
+DONE System.Management.Automation.RemoteException
+DONE to obtain new credentials.
+DONE System.Management.Automation.RemoteException
+DONE If you have already logged in with a different account, run:
+DONE System.Management.Automation.RemoteException
+DONE   $ gcloud config set account ACCOUNT
+DONE System.Management.Automation.RemoteException
+DONE to select an already authenticated account to use.
+ALL_DONE

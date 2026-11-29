@@ -1,0 +1,68 @@
+{
+  "schema_version": 1,
+  "description": "EINZIGE Quelle fuer den KI-/Editor-Index von Project SHADOW. Freigabeliste: alles, was hier nicht steht, ist fuer KI-Indexer unsichtbar (Dateien bleiben auf der Platte, F-27/F-28). .aiexclude, .geminiignore und .cursorignore werden daraus mit scripts/indexing/render_ai_ignores.py generiert und nicht von Hand bearbeitet.",
+  "include_root_files": true,
+  "include_dirs": [
+    "rust_controller",
+    "external_frameworks",
+    "docs",
+    "src",
+    "crates",
+    "crates_movy_adapted",
+    "data/knowledge",
+    "data/knowledge_stores"
+  ],
+  "exclude_dirs": [
+    "data/knowledge/kuzu_store",
+    "docs/history"
+  ],
+  "exclude_dir_names": [
+    "target",
+    "node_modules",
+    "__pycache__",
+    ".pytest_cache",
+    ".move",
+    ".move-cache",
+    ".terraform",
+    ".git"
+  ],
+  "exclude_dir_name_prefixes": [
+    "target_"
+  ],
+  "exclude_dir_name_suffixes": [
+    ".egg-info"
+  ],
+  "exclude_file_globs": [
+    ".env",
+    ".env.*",
+    "*.pem",
+    "*.key",
+    "*.p12",
+    "*.pfx",
+    "*.signed-tx",
+    "*.zip",
+    "*.gz",
+    "*.tgz",
+    "*.zst",
+    "*.bundle",
+    "*.db",
+    "*.db-*",
+    "*.sqlite",
+    "*.sqlite3",
+    "*.bin",
+    "*.mv",
+    "*.chk",
+    "*.pdb",
+    "*.rlib",
+    "*.rmeta",
+    "*.so",
+    "*.dll",
+    "*.exe",
+    "*.log"
+  ],
+  "outputs": [
+    ".aiexclude",
+    ".geminiignore",
+    ".cursorignore"
+  ]
+}

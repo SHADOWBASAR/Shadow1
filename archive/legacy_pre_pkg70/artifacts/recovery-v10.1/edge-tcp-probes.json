@@ -1,0 +1,27 @@
+[
+  {
+    "role": "jetson-historical",
+    "host": "192.168.178.36",
+    "port": 22,
+    "tcp_reachable": true
+  },
+  {
+    "role": "ubuntu-graph-historical",
+    "host": "192.168.178.41",
+    "port": 7687,
+    "tcp_reachable": true
+  },
+  {
+    "role": "ubuntu-ssh-historical",
+    "host": "192.168.178.41",
+    "port": 22,
+    "tcp_reachable": true
+  },
+  {
+    "role": "jetson-usb-historical",
+    "host": "10.42.0.61",
+    "port": 22,
+    "tcp_reachable": false,
+    "error_type": "TimeoutError"
+  }
+]
