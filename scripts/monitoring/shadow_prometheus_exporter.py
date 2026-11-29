@@ -928,6 +928,31 @@ def _verify_grpc_hydration_receipt_file(receipt_path: str) -> str:
         return "drift"
 
 
+def _complete_kuzu_l2_index(ipc_dir):
+    """Only a coherent full SHM projection, never a summary/status claim, is complete."""
+    try:
+        with open(os.path.join(ipc_dir, "kuzu_l2_w1_w10_index.json"), "r", encoding="utf-8") as f:
+            index = json.load(f)
+        with open(os.path.join(ipc_dir, "kuzu_l2_summary.json"), "r", encoding="utf-8") as f:
+            summary = json.load(f)
+        if not isinstance(index, dict) or not isinstance(summary, dict):
+            return 0
+        digest = index.get("corpus_sha256")
+        stats = index.get("stats")
+        return int(
+            isinstance(digest, str)
+            and re.fullmatch(r"[0-9a-f]{64}", digest) is not None
+            and summary.get("corpus_sha256") == digest
+            and isinstance(stats, dict)
+            and stats.get("index_complete") is True
+            and stats.get("query_pages_truncated") == []
+            and all(isinstance(index.get(key), kind) for key, kind in
+                    (("by_target", dict), ("by_module", dict), ("entries", list)))
+        )
+    except (OSError, ValueError, TypeError):
+        return 0
+
+
 def get_consumer_pipeline_metrics(
     ipc_dir=None,
     movy_dir=None,
@@ -1011,7 +1036,7 @@ def get_consumer_pipeline_metrics(
             except Exception:
                 pyth_unusable = 1
 
-    l2_index_complete = 0
+    l2_index_complete = _complete_kuzu_l2_index(eff_ipc)
     cpg_vector_table_present = 0
     cpg_bq_vectors_persisted = 0
     if eff_status and os.path.exists(eff_status):
@@ -1019,8 +1044,6 @@ def get_consumer_pipeline_metrics(
             with open(eff_status, "r", encoding="utf-8") as sf:
                 sdata = json.load(sf)
             if isinstance(sdata, dict):
-                if str(sdata.get("index_status") or "").upper() == "COMPLETE" or sdata.get("kuzu_index_complete") is True:
-                    l2_index_complete = 1
                 vec_tbl = sdata.get("cpg_vector_table_status")
                 if isinstance(vec_tbl, dict) and vec_tbl.get("present") is True:
                     cpg_vector_table_present = 1
@@ -1640,7 +1663,7 @@ def get_metrics_text():
     output.append("# HELP shadow_grpc_hydration_drift_targets Targets with invalid, relabeled, or zero-object hydration receipts")
     output.append("# TYPE shadow_grpc_hydration_drift_targets gauge")
     output.append(f'shadow_grpc_hydration_drift_targets {cp["grpc_hydration_drift_targets"]}')
-    output.append("# HELP shadow_kuzu_l2_index_complete Whether movy_l0_l9_status.json reports COMPLETE Kuzu L2 index")
+    output.append("# HELP shadow_kuzu_l2_index_complete Whether a complete Kuzu L2 index projection matches its sibling corpus summary")
     output.append("# TYPE shadow_kuzu_l2_index_complete gauge")
     output.append(f'shadow_kuzu_l2_index_complete {cp["kuzu_l2_index_complete"]}')
     output.append("# HELP shadow_kuzu_cpg_vector_table_present Whether CpgVectorNode table is reported present in kuzu_cpg.db")
