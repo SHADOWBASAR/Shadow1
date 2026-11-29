@@ -35,6 +35,7 @@ from src.sui_audit_workflow.nonlinear_graph_engine import (
     compute_cellular_sheaf_inconsistency,
     compute_max_plus_h_hop_closure,
     detect_sparse_gpu_graphblas_backend,
+    project_decoupled_verifier_search_parameters,
     sherman_morrison_woodbury_update,
     solve_eisenberg_noe_clearing,
     solve_sparse_leontief_and_adjoint,
@@ -167,6 +168,35 @@ def test_effort_leontief_primal_and_adjoint_and_dynamic_feedback(tmp_path: Path)
         for r in json.loads((tmp_path / "leontief_atlas_priors.json").read_text(encoding="utf-8"))["priors"]
     }
     assert any(after_rows[k] > before_rows[k] for k in before_rows)
+
+
+def test_max_plus_parallel_edges_take_max_and_keep_negative_weight() -> None:
+    summed = SparseCsrMatrix.from_coo((2, 2), [0, 0], [1, 1], [2.0, 3.0])
+    assert summed.data.tolist() == [5.0]
+    with pytest.raises(ValueError):
+        SparseCsrMatrix.from_coo((2, 2), [0], [1], [-2.0])
+
+    for weights in ([2.0, 3.0], [3.0, 2.0]):
+        best_edge = SparseCsrMatrix.from_coo(
+            (2, 2), [0, 0], [1, 1], weights, duplicate="max", allow_negative=True
+        )
+        assert best_edge.data.tolist() == [3.0]
+        closed = compute_max_plus_h_hop_closure(best_edge, max_hops=1)
+        assert closed[0, 1] == 3.0
+
+    negative = SparseCsrMatrix.from_coo(
+        (2, 2), [0], [1], [-2.0], duplicate="max", allow_negative=True
+    )
+    closed_neg = compute_max_plus_h_hop_closure(negative, max_hops=1)
+    dense_neg = compute_max_plus_h_hop_closure(
+        np.array([[-np.inf, -2.0], [-np.inf, -np.inf]]), max_hops=1
+    )
+    assert closed_neg[0, 1] == -2.0
+    assert dense_neg[0, 1] == -2.0
+    very_negative = np.full((2, 2), -np.inf)
+    very_negative[0, 1] = -1.0e9
+    kept = compute_max_plus_h_hop_closure(very_negative, max_hops=1)
+    assert kept[0, 1] == -1.0e9
 
 
 def test_sparse_csr_max_plus_n128_speed_memory_and_exact_algebra() -> None:
@@ -431,4 +461,61 @@ def test_cellular_sheaf_laplacian_inconsistency_and_bounded_e1_priors() -> None:
     assert skew_res["total_sheaf_dirichlet_energy"] > 1.0
     assert np.all(skew_res["bounded_e1_sheaf_priors"] <= 0.20 + 1e-12)
     assert skew_res["bounded_e1_sheaf_priors"][1] == pytest.approx(0.20)
+
+
+def test_decoupled_verifier_search_parameters_529_priors_sheaf_and_contagion(tmp_path: Path) -> None:
+    from src.sui_audit_workflow.framework_execution_matrix import build_nonlinear_verification_plan
+
+    # Simulate 529 function-granular priors written offline to JSON + sheaf_tension_hotspots.json
+    priors_529 = [
+        {
+            "protocol_slug": "navi_prime" if i % 3 == 0 else ("cetus_clmm" if i % 3 == 1 else "suilend"),
+            "doc_package_key": "navi_prime" if i % 3 == 0 else ("cetus_clmm" if i % 3 == 1 else "suilend"),
+            "module_fn": f"lending::fn_{i}",
+            "bounded_e1_prior": 0.99 if i == 0 else round(0.01 + (i % 19) * 0.01, 4),
+            "adjoint_y": round(0.5 + (i % 10) * 0.15, 4),
+            "privilege_score_u64": 4800 if i == 0 else 1200 + (i % 50) * 50,
+            "supra_diim_q": 0.62,
+            "max_plus_gain": 2.1,
+        }
+        for i in range(529)
+    ]
+    (tmp_path / "leontief_atlas_priors.json").write_text(
+        json.dumps({"priors": priors_529}),
+        encoding="utf-8",
+    )
+    hotspots = [
+        {
+            "source_module": "cetus::pool",
+            "target_module": "navi_prime::lending",
+            "interface_kind": "Version-Skew",
+            "tension_score": 1.85,
+            "adjoint_sensitivity": 1.4,
+            "recommended_defect_classes": ["D2", "E1"],
+        }
+    ]
+    (tmp_path / "sheaf_tension_hotspots.json").write_text(json.dumps(hotspots), encoding="utf-8")
+
+    proj = project_decoupled_verifier_search_parameters("NAVI_Prime", ipc_dir=tmp_path)
+    assert proj["hot_path_coupled"] is False
+    assert proj["evidence_tier"] == "E1_SEARCH_PRIOR_ONLY"
+    assert proj["total_priors_scanned"] == 529
+    assert proj["matched_priors_count"] > 150
+    assert proj["top_function_priors"][0]["module_fn"] == "lending::fn_0"
+    assert proj["top_function_priors"][0]["bounded_e1_prior"] <= 0.20
+    assert proj["sheaf_inconsistency_hotspots"][0]["interface_kind"] == "Version-Skew"
+    assert proj["cross_protocol_contagion_pairs"]
+    assert set(proj["verifiers"]) == {"movy", "z3_cvc5", "sui_prover", "skry", "knowdit", "revela"}
+    assert proj["verifiers"]["movy"]["privilege_functions"][0]["privilege_score_u64"] == 4800
+    assert proj["verifiers"]["sui_prover"]["version_skew_hotspots"]
+
+    plan = build_nonlinear_verification_plan("NAVI_Prime", ipc_dir=tmp_path)
+    assert plan["verifier_search_parameters"]["total_priors_scanned"] == 529
+    assert plan["nonlinear_stages"][0]["inputs"]["search_parameters"]["version_skew_pairs"]
+    assert plan["nonlinear_stages"][2]["inputs"]["search_parameters"]["privilege_functions"]
+
+    # Graceful zero-coupling fallback when IPC dir has no artifacts
+    empty_plan = build_nonlinear_verification_plan("Cetus_CLMM", ipc_dir=tmp_path / "missing")
+    assert empty_plan["verifier_search_parameters"]["hot_path_coupled"] is False
+    assert empty_plan["verifier_search_parameters"]["cross_protocol_contagion_pairs"]
 

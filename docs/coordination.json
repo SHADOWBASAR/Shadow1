@@ -1,16 +1,18 @@
 {
   "schema_version": 1,
-  "date": "2026-11-27",
-  "updated_at": "2026-11-27T18:22:00+01:00",
+  "date": "2026-11-29",
+  "updated_at": "2026-11-29T20:05:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 44092ae)",
-    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (detached HEAD 6c1a93d, GitHub PR #2 & GitLab MR !2)",
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD d2ac8d90)",
+    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (detached HEAD 52813a8c, GitHub PR #3 & GitLab CI #85)",
     "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16ba)",
-    "azure_staging_and_prod": "40.90.237.97 (/mnt/shadow-stage/Shadow1 -> /opt/shadow/current, /srv/shadow/prod, /dev/shm/shadow_ipc)",
+    "azure_staging_and_prod": "40.90.237.97 (/mnt/shadow-stage/Shadow1 -> /opt/shadow/releases/pkg68_p3_20261129, /srv/shadow/prod, /dev/shm/shadow_ipc)",
     "gcp_prod": "shadow-control (/mnt/disks/shadow-data/Shadow1_release, /dev/shm/shadow_ipc)",
-    "canonical_env_matrix": "config/environments.json"
+    "canonical_env_matrix": "config/environments.json",
+    "edge_jetson_gpu": "or@192.168.178.36 (/home/or/venvs/shadow-gpu-current/bin/python3 -> /home/or/venvs/torch-cu132, sm_87 CUDA 13.2)",
+    "lan_pc_neo4j": "192.168.178.41 (Neo4j 5.26.0 Community :7687/:7474 ONLINE)"
   },
   "project": "SHADOW",
   "source_workspace": "C:/Users/User/Desktop/Shadow1",
@@ -292,7 +294,7 @@
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
     "id": "C-FULL-ARCHITECTURE-STAGES-1-TO-7-20261127",
-    "updated_at": "2026-11-27T20:18:00+01:00",
+    "updated_at": "2026-11-29T20:05:00+01:00",
     "branch": "feat/movy-01-06-integration",
     "desktop_head": "44092ae",
     "main_worktree_head": "0ab16ba",
@@ -992,7 +994,10 @@
     "canonical_master_plan": "shadow1_full_architecture_master_plan.md (§0–§31, 1,468 lines, 12 Mermaid diagrams)",
     "active_stages_dir": "docs/plans/stages/README.md",
     "environments_matrix": "config/environments.json",
-    "central_schemas_dir": "schemas/README.md"
+    "central_schemas_dir": "schemas/README.md",
+    "active_pkg": "PKG-70",
+    "completed_through_pkg": "PKG-69",
+    "git_head": "d2ac8d90"
   },
   "accepted_plan_claims": {
     "historical_status": "historical_v13_completed_claims_20261119_not_active_coordinator",
@@ -1223,5 +1228,9 @@
       "exporter_fix": "deployed to shadow-control (LF-SHA256 ae0f084f...); 26/26 VM pytest passed; :9101 live",
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
-  }
+  },
+  "active_pkg": "PKG-70",
+  "completed_through_pkg": "PKG-69",
+  "git_head": "d2ac8d90",
+  "git_head_full": "d2ac8d9015211f961909cecab0555ce545bcbade"
 }

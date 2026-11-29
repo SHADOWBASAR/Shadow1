@@ -237,36 +237,34 @@ impl ClusterCoordinator {
 
     /// Synchronizes edge memory between PC and Jetson via `.venv` Python `scripts/sync_pc_jetson_memory.py`.
     pub fn sync_pc_and_jetson_edge(&self) -> Result<serde_json::Value, String> {
-        let python_candidates = [
-            ".venv/Scripts/python.exe",
-            ".venv/bin/python3",
-            "../.venv/Scripts/python.exe",
-            "../.venv/bin/python3",
-            "/mnt/disks/shadow-data/Shadow1/.venv/bin/python3",
-            "/home/or/shadow1/.venv/bin/python",
-            "python3",
-            "python",
-        ];
-        let py_bin = python_candidates
-            .iter()
-            .find(|p| std::path::Path::new(p).exists())
-            .copied()
-            .unwrap_or("python");
+        let resolved_py = crate::storage_router::resolve_sqlite_python_bin();
+        let data_root = crate::storage_router::resolve_data_root();
+        let data_root_parent = data_root.parent().unwrap_or(&data_root).to_path_buf();
+        let py_bin = resolved_py.as_str();
 
+        let root_script = data_root_parent
+            .join("scripts")
+            .join("sync_pc_jetson_memory.py");
         let script_candidates = [
             "scripts/sync_pc_jetson_memory.py",
             "../scripts/sync_pc_jetson_memory.py",
-            "/mnt/disks/shadow-data/Shadow1/scripts/sync_pc_jetson_memory.py",
+            "/opt/shadow/current/scripts/sync_pc_jetson_memory.py",
+            "/srv/shadow/prod/Shadow1/scripts/sync_pc_jetson_memory.py",
             "/home/or/shadow1/scripts/sync_pc_jetson_memory.py",
         ];
-        let script_path = script_candidates
-            .iter()
-            .find(|p| std::path::Path::new(p).exists())
-            .copied()
-            .unwrap_or("scripts/sync_pc_jetson_memory.py");
+        let script_path: String = if root_script.is_file() {
+            root_script.to_string_lossy().into_owned()
+        } else {
+            script_candidates
+                .iter()
+                .find(|p| std::path::Path::new(p).exists())
+                .copied()
+                .unwrap_or("scripts/sync_pc_jetson_memory.py")
+                .to_string()
+        };
 
         let output = std::process::Command::new(py_bin)
-            .arg(script_path)
+            .arg(&script_path)
             .output()
             .map_err(|e| format!("Failed to invoke sync_pc_jetson_memory.py: {}", e))?;
 

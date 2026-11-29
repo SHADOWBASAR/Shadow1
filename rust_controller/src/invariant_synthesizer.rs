@@ -1918,12 +1918,16 @@ impl DomainKnowledgeIndex {
                 }
             }
         }
+        let resolved_data = crate::storage_router::resolve_data_root();
+        if let Some(parent) = resolved_data.parent() {
+            candidates.push(parent.to_path_buf());
+        }
+        candidates.push(resolved_data);
         candidates.push(PathBuf::from("."));
         candidates.push(PathBuf::from(".."));
         candidates.push(PathBuf::from("/opt/shadow/current"));
         candidates.push(PathBuf::from("/srv/shadow/prod"));
-        candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1_release"));
-        candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1"));
+        candidates.push(PathBuf::from("/srv/shadow/ref"));
         for c in &candidates {
             let has_k = c.join("data").join("knowledge").is_dir() || c.join("knowledge").is_dir();
             let has_bq = c
@@ -2370,10 +2374,11 @@ impl DomainKnowledgeIndex {
                     bq_candidates.push(p.join("data").join("cloud_results_backup").join("bigquery"));
                 }
             }
+            let resolved_root = crate::storage_router::resolve_data_root();
+            bq_candidates.push(resolved_root.join("cloud_results_backup").join("bigquery"));
             bq_candidates.push(PathBuf::from("/srv/shadow/prod/data/cloud_results_backup/bigquery"));
+            bq_candidates.push(PathBuf::from("/srv/shadow/ref/cloud_results_backup/bigquery"));
             bq_candidates.push(PathBuf::from("/opt/shadow/current/data/cloud_results_backup/bigquery"));
-            bq_candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1_release/data/cloud_results_backup/bigquery"));
-            bq_candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1/data/cloud_results_backup/bigquery"));
             bq_candidates
                 .iter()
                 .find(|d| d.join("domain_group1_move_findings.json").is_file())

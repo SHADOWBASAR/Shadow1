@@ -412,6 +412,193 @@ pub fn resolve_shadow_ipc_root() -> PathBuf {
     }
 }
 
+/// Resolves the canonical memory directory (`SHADOW_MEMORY_DIR` -> `<base_data_dir>/memory`)
+/// for persistent ledgers such as `closed_loop_receipts.jsonl` and `ucb1_bi_telemetry.jsonl`.
+pub fn resolve_shadow_memory_dir(base_data_dir: &Path) -> PathBuf {
+    if let Some(p) = env_nonempty_path("SHADOW_MEMORY_DIR") {
+        return p;
+    }
+    base_data_dir.join("memory")
+}
+
+fn resolve_dir_with_env_candidates(
+    env_var: &str,
+    candidates: &[PathBuf],
+    default_path: &str,
+) -> PathBuf {
+    if let Some(p) = env_nonempty_path(env_var) {
+        return p;
+    }
+    for cand in candidates {
+        if cand.is_dir() {
+            return cand.clone();
+        }
+    }
+    PathBuf::from(default_path)
+}
+
+/// Central `SHADOW_DATA_ROOT` alias returning the canonical data root directory
+/// (`SHADOW_DATA_ROOT` / Azure `/srv/shadow/prod` -> local `./data`).
+pub fn resolve_data_root() -> PathBuf {
+    resolve_shadow_data_root()
+}
+
+/// Central Azure-first Move targets directory resolver (`SHADOW_MOVE_TARGETS_DIR` ->
+/// `/srv/shadow/ref/move_targets` -> `<SHADOW_DATA_ROOT>/move_targets` ->
+/// `/srv/shadow/prod/move_targets` -> `/mnt/disks/shadow-data/move_targets`).
+/// Avoids erroneous `/srv/shadow/prod/data/move_targets` lookups when `SHADOW_DATA_ROOT=/srv/shadow/prod/data`.
+pub fn resolve_move_targets_dir() -> PathBuf {
+    let candidates = [
+        PathBuf::from("/srv/shadow/ref/move_targets"),
+        resolve_shadow_data_root().join("move_targets"),
+        PathBuf::from("/srv/shadow/prod/move_targets"),
+        PathBuf::from("/opt/shadow/current/move_targets"),
+        PathBuf::from("/mnt/disks/shadow-data/move_targets"),
+    ];
+    resolve_dir_with_env_candidates(
+        "SHADOW_MOVE_TARGETS_DIR",
+        &candidates,
+        "/srv/shadow/ref/move_targets",
+    )
+}
+
+/// Central Azure-first binary root resolver (`SHADOW_BIN_DIR` ->
+/// `/usr/local/bin` -> `/srv/shadow/prod/bin` -> `/opt/shadow/current/bin` ->
+/// `<SHADOW_DATA_ROOT>/bin` -> `/mnt/disks/shadow-data/bin`).
+pub fn resolve_bin_dir() -> PathBuf {
+    let candidates = [
+        PathBuf::from("/usr/local/bin"),
+        PathBuf::from("/srv/shadow/prod/bin"),
+        PathBuf::from("/opt/shadow/current/bin"),
+        resolve_shadow_data_root().join("bin"),
+        PathBuf::from("/mnt/disks/shadow-data/bin"),
+    ];
+    resolve_dir_with_env_candidates("SHADOW_BIN_DIR", &candidates, "/usr/local/bin")
+}
+
+/// Central Azure-first `movy_runs` root resolver (`SHADOW_MOVY_RUNS_DIR` ->
+/// `/srv/shadow/prod/movy_runs` -> `<SHADOW_DATA_ROOT>/movy_runs` -> `/mnt/disks/shadow-data/movy_runs`).
+pub fn resolve_movy_runs_dir() -> PathBuf {
+    let candidates = [
+        PathBuf::from("/srv/shadow/prod/movy_runs"),
+        resolve_shadow_data_root().join("movy_runs"),
+        PathBuf::from("/opt/shadow/current/movy_runs"),
+        PathBuf::from("/mnt/disks/shadow-data/movy_runs"),
+    ];
+    resolve_dir_with_env_candidates(
+        "SHADOW_MOVY_RUNS_DIR",
+        &candidates,
+        "/srv/shadow/prod/movy_runs",
+    )
+}
+
+/// Canonical SQLite WAL PRAGMA prelude shared by all inline Python SQLite helpers.
+const PY_SQLITE_WAL_PRELUDE: &str = r#"
+def _shadow_sqlite_connect(db_path, timeout=15):
+    c = sqlite3.connect(db_path, timeout=timeout)
+    for pragma in (
+        "PRAGMA journal_mode = WAL",
+        "PRAGMA synchronous = NORMAL",
+        "PRAGMA busy_timeout = 5000",
+        "PRAGMA wal_autocheckpoint = 0",
+    ):
+        try:
+            c.execute(pragma)
+        except sqlite3.OperationalError:
+            pass
+    return c
+"#;
+
+fn format_python_with_sqlite_wal(script_body: &str) -> String {
+    format!("import sqlite3\n{PY_SQLITE_WAL_PRELUDE}\n{script_body}")
+}
+
+/// Resolves the best available Python interpreter for SQLite / IPC sidecars.
+pub fn resolve_sqlite_python_bin() -> String {
+    if let Some(explicit) = env_nonempty_path("SHADOW_PYTHON_BIN") {
+        if explicit.is_file() {
+            return explicit.display().to_string();
+        }
+    }
+    for cand in [
+        ".venv/Scripts/python.exe",
+        ".venv/bin/python3",
+        "../.venv/Scripts/python.exe",
+        "../.venv/bin/python3",
+        "/opt/shadow/current/.venv/bin/python3",
+        "/srv/shadow/prod/.venv/bin/python3",
+        "/mnt/disks/shadow-data/Shadow1/.venv/bin/python3",
+    ] {
+        let p = Path::new(cand);
+        if p.is_file() {
+            return p.display().to_string();
+        }
+    }
+    if Path::new("/usr/bin/python3").is_file() {
+        "/usr/bin/python3".to_string()
+    } else if cfg!(windows) {
+        "python".to_string()
+    } else {
+        "python3".to_string()
+    }
+}
+
+/// Applies the canonical SQLite WAL hardening PRAGMAs (`journal_mode=WAL`, `synchronous=NORMAL`,
+/// `busy_timeout=5000`, `wal_autocheckpoint=0`) to `db_path` and reads back `(journal_mode, synchronous, wal_autocheckpoint)`.
+pub fn configure_sqlite_wal_connection(db_path: &Path) -> Result<(String, i64, i64), String> {
+    if let Some(parent) = db_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+    }
+    let py_bin = resolve_sqlite_python_bin();
+    let script = format_python_with_sqlite_wal(
+        r#"
+import json, sys
+c = _shadow_sqlite_connect(sys.argv[1], timeout=5)
+jm = str(c.execute("PRAGMA journal_mode").fetchone()[0]).lower()
+sync = int(c.execute("PRAGMA synchronous").fetchone()[0])
+ckpt = int(c.execute("PRAGMA wal_autocheckpoint").fetchone()[0])
+c.commit()
+c.close()
+print(json.dumps({"journal_mode": jm, "synchronous": sync, "wal_autocheckpoint": ckpt}))
+"#,
+    );
+    let mut cmd = std::process::Command::new(&py_bin);
+    cmd.args(["-c", &script, &db_path.display().to_string()]);
+    let out = run_command_with_timeout(cmd, std::time::Duration::from_secs(10))
+        .map_err(|e| format!("configure_sqlite_wal_connection failed ({py_bin}): {e}"))?;
+    if !out.status.success() {
+        return Err(format!(
+            "configure_sqlite_wal_connection exited {}: {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        ));
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let line = stdout
+        .lines()
+        .rev()
+        .find(|l| l.trim().starts_with('{'))
+        .ok_or_else(|| format!("missing JSON response from sqlite WAL probe: {stdout}"))?;
+    let val: serde_json::Value =
+        serde_json::from_str(line).map_err(|e| format!("invalid sqlite WAL probe JSON: {e}"))?;
+    let jm = val
+        .get("journal_mode")
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string();
+    let sync = val
+        .get("synchronous")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(-1);
+    let ckpt = val
+        .get("wal_autocheckpoint")
+        .and_then(|v| v.as_i64())
+        .unwrap_or(-1);
+    Ok((jm, sync, ckpt))
+}
+
 /// Central `SHADOW_CHECKPOINT_ROOT` resolver (`SHADOW_CHECKPOINT_ROOT` ->
 /// `/srv/shadow/ref/checkpoint_full` -> `/mnt/disks/shadow-data/checkpoint_full` -> `<SHADOW_DATA_ROOT>/checkpoint_full`).
 pub fn resolve_shadow_checkpoint_root() -> PathBuf {
@@ -1231,8 +1418,9 @@ except Exception as e:
             .unwrap_or_else(|| Path::new("."))
             .to_path_buf();
 
-        let py_code = r#"
-import json, os, sqlite3, sys
+        let py_code = format_python_with_sqlite_wal(
+            r#"
+import json, os, sys
 from pathlib import Path
 
 sqlite_path = sys.argv[1]
@@ -1247,7 +1435,7 @@ for cand in (repo_root_hint, os.getcwd()):
         sys.path.insert(0, cand)
 
 try:
-    conn = sqlite3.connect(sqlite_path, timeout=5)
+    conn = _shadow_sqlite_connect(sqlite_path, timeout=5)
     cursor = conn.cursor()
     cursor.execute("SELECT name FROM sqlite_master WHERE type='table';")
     tables = [row[0] for row in cursor.fetchall()]
@@ -1420,12 +1608,13 @@ try:
     }))
 except Exception as e:
     print(json.dumps({"status": "error", "kuzu_write_performed": False, "message": str(e)}))
-"#;
+"#,
+        );
 
         let mut cmd = std::process::Command::new(&py_bin);
         cmd.args([
             "-c",
-            py_code,
+            &py_code,
             &sqlite_path.display().to_string(),
             &file_sha256,
             &kuzu_db_path.display().to_string(),
@@ -1880,8 +2069,9 @@ except Exception as e:
             "is_false_positive": is_fp_verdict,
         });
 
-        let py_script = r#"
-import hashlib, json, os, re, sqlite3, sys, time
+        let py_script = format_python_with_sqlite_wal(
+            r#"
+import hashlib, json, os, re, sys, time
 p = json.loads(sys.argv[1])
 ts_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 ep_count = 0
@@ -1902,7 +2092,7 @@ for dbp in p["db_paths"]:
         continue
     seen_real.add(real_p)
     try:
-        conn = sqlite3.connect(real_p, timeout=15)
+        conn = _shadow_sqlite_connect(real_p, timeout=15)
         cur = conn.cursor()
         cur.execute("""CREATE TABLE IF NOT EXISTS sophia_episodes (
             episode_id TEXT PRIMARY KEY,
@@ -2100,7 +2290,8 @@ for dbp in p["db_paths"]:
     except Exception as exc:
         errors.append(f"{real_p}: {exc}")
 print(json.dumps({"ep": ep_count, "ev": ev_count, "errors": errors}))
-"#;
+"#,
+        );
 
         let mut ep_count = 0u64;
         let mut ev_count = 0u64;
@@ -2228,8 +2419,9 @@ print(json.dumps({"ep": ep_count, "ev": ev_count, "errors": errors}))
             "mission_key": mission_key,
             "provenance": provenance,
         });
-        let py_script = r#"
-import json, os, sqlite3, sys, time
+        let py_script = format_python_with_sqlite_wal(
+            r#"
+import json, os, sys, time
 p = json.loads(sys.argv[1])
 now_ts = time.time()
 now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now_ts))
@@ -2244,7 +2436,7 @@ for dbp in p["db_paths"]:
         continue
     seen.add(rp)
     try:
-        conn = sqlite3.connect(rp, timeout=15)
+        conn = _shadow_sqlite_connect(rp, timeout=15)
         cur = conn.cursor()
         cur.execute("""CREATE TABLE IF NOT EXISTS strategy_bandit_state (
             state_id TEXT PRIMARY KEY,
@@ -2298,9 +2490,10 @@ for dbp in p["db_paths"]:
     except Exception as exc:
         errors.append(f"{rp}: {exc}")
 print(json.dumps({"errors": errors}))
-"#;
+"#,
+        );
         let mut cmd = std::process::Command::new(&py_bin);
-        cmd.args(["-c", py_script, &payload.to_string()]);
+        cmd.args(["-c", &py_script, &payload.to_string()]);
         let out = run_command_with_timeout(cmd, std::time::Duration::from_secs(15))
             .map_err(|e| format!("Failed/timed out persisting strategy_bandit_state ({}): {}", py_bin, e))?;
         if !out.status.success() {
@@ -2344,8 +2537,9 @@ print(json.dumps({"errors": errors}))
             "db_paths": existing_dbs,
             "state_id": "rust_ucb1_bandit",
         });
-        let py_script = r#"
-import json, os, sqlite3, sys
+        let py_script = format_python_with_sqlite_wal(
+            r#"
+import json, os, sys
 p = json.loads(sys.argv[1])
 found = None
 errors = []
@@ -2356,7 +2550,7 @@ for dbp in p["db_paths"]:
         continue
     seen.add(rp)
     try:
-        conn = sqlite3.connect(rp, timeout=10)
+        conn = _shadow_sqlite_connect(rp, timeout=10)
         cur = conn.cursor()
         tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if "strategy_bandit_state" in tables:
@@ -2372,9 +2566,10 @@ for dbp in p["db_paths"]:
     except Exception as exc:
         errors.append(f"{rp}: {exc}")
 print(json.dumps({"state": found, "errors": errors}))
-"#;
+"#,
+        );
         let mut cmd = std::process::Command::new(&py_bin);
-        cmd.args(["-c", py_script, &payload.to_string()]);
+        cmd.args(["-c", &py_script, &payload.to_string()]);
         let out = run_command_with_timeout(cmd, std::time::Duration::from_secs(15))
             .map_err(|e| format!("Failed/timed out loading strategy_bandit_state ({}): {}", py_bin, e))?;
         if !out.status.success() {
@@ -2625,8 +2820,9 @@ print(json.dumps({"state": found, "errors": errors}))
                 obj.insert("checkpoint".to_string(), serde_json::json!(finding.target_version));
             }
             let rec_json = sqlite_rec.to_string();
-            let script = r#"
-import hashlib, json, os, sqlite3, sys, time
+            let script = format_python_with_sqlite_wal(
+                r#"
+import hashlib, json, os, sys, time
 db_paths, raw = json.loads(sys.argv[1]), sys.argv[2]
 rec = json.loads(raw)
 ts_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -2637,7 +2833,7 @@ for db_path in db_paths:
     if rp in seen:
         continue
     seen.add(rp)
-    conn = sqlite3.connect(rp, timeout=15)
+    conn = _shadow_sqlite_connect(rp, timeout=15)
     cur = conn.cursor()
     cur.execute("""CREATE TABLE IF NOT EXISTS verified_findings_v4 (
         finding_id TEXT PRIMARY KEY,
@@ -2683,9 +2879,10 @@ for db_path in db_paths:
         cur.execute(f"INSERT OR REPLACE INTO verified_findings_v4 ({keys}) VALUES ({qs})", list(ins.values()))
     conn.commit()
     conn.close()
-"#;
+"#,
+            );
             match tokio::process::Command::new(py_bin)
-                .args(["-c", script, &db_list_json, &rec_json])
+                .args(["-c", &script, &db_list_json, &rec_json])
                 .output()
                 .await
             {
@@ -3021,8 +3218,9 @@ for db_path in db_paths:
             "is_false_positive": if is_contradicted { 1 } else { 0 },
             "harness_fix": harness_rule,
         });
-        let py_sqlite_sync = r#"
-import json, os, sqlite3, sys, time
+        let py_sqlite_sync = format_python_with_sqlite_wal(
+            r#"
+import json, os, sys, time
 p = json.loads(sys.argv[1])
 ts_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 seen = set()
@@ -3036,7 +3234,7 @@ for dbp in p["db_paths"]:
         continue
     seen.add(rp)
     try:
-        conn = sqlite3.connect(rp, timeout=10)
+        conn = _shadow_sqlite_connect(rp, timeout=10)
         cur = conn.cursor()
         cur.execute("""CREATE TABLE IF NOT EXISTS cognee_telemetry_events (
             event_id TEXT PRIMARY KEY,
@@ -3073,9 +3271,10 @@ for dbp in p["db_paths"]:
     except Exception as exc:
         errors.append(f"{rp}: {exc}")
 print(json.dumps({"errors": errors}))
-"#;
+"#,
+        );
         match tokio::process::Command::new(&py_bin)
-            .args(["-c", py_sqlite_sync, &sqlite_payload.to_string()])
+            .args(["-c", &py_sqlite_sync, &sqlite_payload.to_string()])
             .output()
             .await
         {
@@ -3616,15 +3815,16 @@ print(json.dumps({"errors": errors}))
             "topology_hash": topology_hash,
             "digest_or_inv": package_digest_or_inv,
         });
-        let py_script = r#"
-import json, re, sqlite3, sys
+        let py_script = format_python_with_sqlite_wal(
+            r#"
+import json, re, sys
 p = json.loads(sys.argv[1])
 hit = False
 errors = []
 req_arg = str(p.get("digest_or_inv") or "").strip()
 for dbp in p["db_paths"]:
     try:
-        conn = sqlite3.connect(dbp, timeout=5)
+        conn = _shadow_sqlite_connect(dbp, timeout=5)
         cur = conn.cursor()
         tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if "sophia_episodes" not in tables:
@@ -3674,9 +3874,10 @@ for dbp in p["db_paths"]:
     except Exception as exc:
         errors.append(f"{dbp}: {exc}")
 print(json.dumps({"hit": hit, "errors": errors}))
-"#;
+"#,
+        );
         match std::process::Command::new(&py_bin)
-            .args(["-c", py_script, &payload.to_string()])
+            .args(["-c", &py_script, &payload.to_string()])
             .output()
         {
             Ok(out) if out.status.success() => {
@@ -3914,8 +4115,9 @@ print(json.dumps({"hit": hit, "errors": errors}))
         if !existing_dbs.is_empty() {
             let (py_bin, _) = self.resolve_python_and_kuzu_script();
             let payload = serde_json::json!({ "db_paths": existing_dbs });
-            let py_script = r#"
-import json, os, re, sqlite3, sys
+            let py_script = format_python_with_sqlite_wal(
+                r#"
+import json, os, re, sys
 p = json.loads(sys.argv[1])
 target_counts = {}
 target_penalties = {}
@@ -3933,7 +4135,7 @@ for dbp in p["db_paths"]:
         continue
     seen.add(rp)
     try:
-        conn = sqlite3.connect(rp, timeout=5)
+        conn = _shadow_sqlite_connect(rp, timeout=5)
         cur = conn.cursor()
         tables = {r[0] for r in cur.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
         if "sophia_episodes" in tables:
@@ -4040,9 +4242,10 @@ print(json.dumps({
     "ev_loaded": ev_loaded,
     "errors": errors,
 }))
-"#;
+"#,
+            );
             match std::process::Command::new(&py_bin)
-                .args(["-c", py_script, &payload.to_string()])
+                .args(["-c", &py_script, &payload.to_string()])
                 .output()
             {
                 Ok(out) if out.status.success() => {
@@ -4551,26 +4754,7 @@ print(json.dumps({
                 }
             }
 
-            let data_parent = if let Some(p) = env_nonempty_path("SHADOW_MOVY_RUNS_DIR") {
-                p
-            } else if Path::new("/srv/shadow/prod/movy_runs").exists() {
-                PathBuf::from("/srv/shadow/prod/movy_runs")
-            } else if Path::new("/mnt/disks/shadow-data/movy_runs").exists() {
-                PathBuf::from("/mnt/disks/shadow-data/movy_runs")
-            } else {
-                let data_root = resolve_shadow_data_root();
-                if data_root.join("movy_runs").exists() {
-                    data_root.join("movy_runs")
-                } else if data_root.parent().map(|p| p.join("movy_runs").exists()).unwrap_or(false) {
-                    data_root.parent().unwrap().join("movy_runs")
-                } else {
-                    data_root
-                        .parent()
-                        .and_then(|p| p.parent())
-                        .map(|gp| gp.join("movy_runs"))
-                        .unwrap_or_else(|| PathBuf::from("/mnt/disks/shadow-data/movy_runs"))
-                }
-            };
+            let data_parent = resolve_movy_runs_dir();
             let live_out_dir = data_parent
                 .join(target_name)
                 .join("output_latest");
@@ -5240,6 +5424,7 @@ pub const SHADOW_IPC_BUS_SCHEMA_SQL: &str = r#"
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
 PRAGMA busy_timeout = 5000;
+PRAGMA wal_autocheckpoint = 0;
 PRAGMA foreign_keys = ON;
 PRAGMA temp_store = MEMORY;
 
@@ -5395,6 +5580,20 @@ CREATE TABLE IF NOT EXISTS bq_delta_outbox (
     payload_json          TEXT NOT NULL,
     synced_to_bq          INTEGER NOT NULL DEFAULT 0 CHECK (synced_to_bq IN (0,1)),
     created_at_ms         INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS ipc_closed_loop_receipts (
+    run_id                TEXT PRIMARY KEY,
+    target                TEXT NOT NULL,
+    invariant_id          TEXT NOT NULL,
+    leontief_prior        REAL NOT NULL CHECK (leontief_prior >= 0.0 AND leontief_prior <= 0.20),
+    ucb_arm               TEXT NOT NULL,
+    verifier_family       TEXT NOT NULL,
+    verdict               TEXT NOT NULL,
+    patched_control       TEXT NOT NULL CHECK (patched_control IN ('NOT_RUN','ZERO_LOSS_PASS','REPRODUCED_FP','ERROR')),
+    next_decision         TEXT NOT NULL,
+    payload_sha256        TEXT NOT NULL,
+    recorded_at_ms        INTEGER NOT NULL
 ) STRICT;
 "#;
 
@@ -5696,6 +5895,101 @@ pub struct IpcControllerHeartbeat {
     pub last_validation_score: f64,
 }
 
+/// Deterministic end-to-end closed-loop receipt emitted once per controller cycle (`PKG-68`)
+/// linking mission selection (`target`, `invariant_id`, `leontief_prior`) -> execution
+/// (`ucb_arm`, `verifier_family`) -> gate outcome (`verdict`, `patched_control`) -> `next_decision`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ClosedLoopCycleReceipt {
+    pub run_id: String,
+    pub target: String,
+    pub invariant_id: String,
+    pub leontief_prior: f64,
+    pub ucb_arm: String,
+    pub verifier_family: String,
+    pub verdict: String,
+    pub patched_control: String,
+    pub next_decision: String,
+    pub payload_sha256: String,
+    pub recorded_at_ms: i64,
+}
+
+impl ClosedLoopCycleReceipt {
+    /// Builds a deterministic receipt with `leontief_prior` clamped to `[0.0, 0.20]` and
+    /// computes `payload_sha256` over the canonical 9-field payload.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        run_id: impl Into<String>,
+        target: impl Into<String>,
+        invariant_id: impl Into<String>,
+        leontief_prior: f64,
+        ucb_arm: impl Into<String>,
+        verifier_family: impl Into<String>,
+        verdict: impl Into<String>,
+        patched_control: impl Into<String>,
+        next_decision: impl Into<String>,
+        recorded_at_ms: i64,
+    ) -> Self {
+        let clamped_prior = if leontief_prior.is_finite() {
+            leontief_prior.clamp(0.0, 0.20)
+        } else {
+            0.0
+        };
+        let norm_pc = match patched_control.into().trim().to_ascii_uppercase().as_str() {
+            "ZERO_LOSS_PASS" => "ZERO_LOSS_PASS".to_string(),
+            "REPRODUCED_FP" => "REPRODUCED_FP".to_string(),
+            "ERROR" => "ERROR".to_string(),
+            _ => "NOT_RUN".to_string(),
+        };
+        let mut rec = Self {
+            run_id: run_id.into(),
+            target: target.into(),
+            invariant_id: invariant_id.into(),
+            leontief_prior: clamped_prior,
+            ucb_arm: ucb_arm.into(),
+            verifier_family: verifier_family.into(),
+            verdict: verdict.into(),
+            patched_control: norm_pc,
+            next_decision: next_decision.into(),
+            payload_sha256: String::new(),
+            recorded_at_ms,
+        };
+        rec.payload_sha256 = rec.compute_canonical_sha256();
+        rec
+    }
+
+    /// Computes the deterministic SHA-256 hex digest over the 9 canonical receipt fields.
+    pub fn compute_canonical_sha256(&self) -> String {
+        use sha2::{Digest, Sha256};
+        let prior = if self.leontief_prior.is_finite() {
+            self.leontief_prior.clamp(0.0, 0.20)
+        } else {
+            0.0
+        };
+        let canonical = format!(
+            "{}|{}|{}|{:.8}|{}|{}|{}|{}|{}",
+            self.run_id.trim(),
+            self.target.trim(),
+            self.invariant_id.trim(),
+            prior,
+            self.ucb_arm.trim(),
+            self.verifier_family.trim(),
+            self.verdict.trim(),
+            self.patched_control.trim(),
+            self.next_decision.trim(),
+        );
+        let mut hasher = Sha256::new();
+        hasher.update(canonical.as_bytes());
+        format!("{:x}", hasher.finalize())
+    }
+
+    /// Verifies that `payload_sha256` matches the canonical payload digest.
+    pub fn verify_payload_sha256(&self) -> bool {
+        !self.run_id.trim().is_empty()
+            && self.payload_sha256.len() == 64
+            && self.payload_sha256 == self.compute_canonical_sha256()
+    }
+}
+
 struct PersistentSqliteWorker {
     child: std::process::Child,
     stdin: std::io::BufWriter<std::process::ChildStdin>,
@@ -5716,6 +6010,7 @@ def get_conn(dbp):
         c.execute("PRAGMA journal_mode = WAL")
         c.execute("PRAGMA synchronous = NORMAL")
         c.execute("PRAGMA busy_timeout = 5000")
+        c.execute("PRAGMA wal_autocheckpoint = 0")
         c.execute("PRAGMA foreign_keys = ON")
         c.execute("PRAGMA temp_store = MEMORY")
         conns[rp] = c
@@ -6302,6 +6597,93 @@ impl StorageRouter {
             ]),
         )?;
         Ok(())
+    }
+
+    fn parse_closed_loop_receipt_row(r: &serde_json::Value) -> ClosedLoopCycleReceipt {
+        ClosedLoopCycleReceipt {
+            run_id: r.get("run_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            target: r.get("target").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            invariant_id: r.get("invariant_id").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            leontief_prior: r.get("leontief_prior").and_then(|v| v.as_f64()).unwrap_or(0.0),
+            ucb_arm: r.get("ucb_arm").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            verifier_family: r.get("verifier_family").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            verdict: r.get("verdict").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            patched_control: r.get("patched_control").and_then(|v| v.as_str()).unwrap_or("NOT_RUN").to_string(),
+            next_decision: r.get("next_decision").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            payload_sha256: r.get("payload_sha256").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+            recorded_at_ms: r.get("recorded_at_ms").and_then(|v| v.as_i64()).unwrap_or(0),
+        }
+    }
+
+    /// Persists a deterministic `ClosedLoopCycleReceipt` into `ipc_closed_loop_receipts`
+    /// (`shadow_ipc_bus.sqlite3` STRICT WAL) after validating `payload_sha256` (`PKG-68`).
+    pub fn record_closed_loop_receipt(&self, rec: &ClosedLoopCycleReceipt) -> Result<(), String> {
+        if !rec.verify_payload_sha256() {
+            return Err(format!(
+                "ClosedLoopCycleReceipt payload_sha256 mismatch for run_id '{}'",
+                rec.run_id
+            ));
+        }
+        let prior = if rec.leontief_prior.is_finite() {
+            rec.leontief_prior.clamp(0.0, 0.20)
+        } else {
+            0.0
+        };
+        let now_ms = if rec.recorded_at_ms > 0 {
+            rec.recorded_at_ms
+        } else {
+            chrono::Utc::now().timestamp_millis()
+        };
+        self.ipc_bus_exec_immediate(
+            "INSERT OR REPLACE INTO ipc_closed_loop_receipts (
+                run_id, target, invariant_id, leontief_prior, ucb_arm, verifier_family,
+                verdict, patched_control, next_decision, payload_sha256, recorded_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            serde_json::json!([
+                rec.run_id,
+                rec.target,
+                rec.invariant_id,
+                prior,
+                rec.ucb_arm,
+                rec.verifier_family,
+                rec.verdict,
+                rec.patched_control,
+                rec.next_decision,
+                rec.payload_sha256,
+                now_ms
+            ]),
+        )?;
+        Ok(())
+    }
+
+    /// Fetches a persisted `ClosedLoopCycleReceipt` by deterministic `run_id`.
+    pub fn get_closed_loop_receipt(&self, run_id: &str) -> Result<Option<ClosedLoopCycleReceipt>, String> {
+        if run_id.trim().is_empty() || !self.effective_ipc_bus_db_path().exists() {
+            return Ok(None);
+        }
+        let rows = self.ipc_bus_query(
+            "SELECT run_id, target, invariant_id, leontief_prior, ucb_arm, verifier_family,
+                    verdict, patched_control, next_decision, payload_sha256, recorded_at_ms
+             FROM ipc_closed_loop_receipts
+             WHERE run_id = ? LIMIT 1",
+            serde_json::json!([run_id]),
+        )?;
+        Ok(rows.first().map(Self::parse_closed_loop_receipt_row))
+    }
+
+    /// Reads the most recent `limit` `ClosedLoopCycleReceipt` records for closed-loop steering.
+    pub fn list_recent_closed_loop_receipts(&self, limit: usize) -> Result<Vec<ClosedLoopCycleReceipt>, String> {
+        if !self.effective_ipc_bus_db_path().exists() {
+            return Ok(Vec::new());
+        }
+        let rows = self.ipc_bus_query(
+            "SELECT run_id, target, invariant_id, leontief_prior, ucb_arm, verifier_family,
+                    verdict, patched_control, next_decision, payload_sha256, recorded_at_ms
+             FROM ipc_closed_loop_receipts
+             ORDER BY recorded_at_ms DESC LIMIT ?",
+            serde_json::json!([limit.clamp(1, 64) as i64]),
+        )?;
+        Ok(rows.iter().map(Self::parse_closed_loop_receipt_row).collect())
     }
 }
 

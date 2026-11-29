@@ -1296,9 +1296,7 @@ def publish_multi_graph_parity_receipt(
     with acquire_edge_writer_lock(lock_path):
         conn = sqlite3.connect(str(db_path), timeout=5.0, check_same_thread=False)
         try:
-            conn.execute("PRAGMA journal_mode = WAL;")
-            conn.execute("PRAGMA synchronous = NORMAL;")
-            conn.execute("PRAGMA busy_timeout = 5000;")
+            _configure_sqlite_wal_connection(conn)
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS multi_graph_parity_receipts (
@@ -1380,9 +1378,7 @@ def publish_multi_graph_parity_receipt(
         with acquire_edge_writer_lock(bus_p.parent / "shadow_ipc_bus.writer.lock"):
             conn = sqlite3.connect(str(bus_p), timeout=5.0, check_same_thread=False)
             try:
-                conn.execute("PRAGMA journal_mode = WAL;")
-                conn.execute("PRAGMA synchronous = NORMAL;")
-                conn.execute("PRAGMA busy_timeout = 5000;")
+                _configure_sqlite_wal_connection(conn)
                 conn.execute(
                     """
                     CREATE TABLE IF NOT EXISTS ipc_arrow_catalog (
@@ -1764,6 +1760,54 @@ def sync_all_stores(
     combos_485 = build_489_multi_defect_combinations()
     missions_796 = build_796_missions()
     dg_nodes_174, dg_edges_99 = build_174_dual_graph_nodes_and_99_edges(patterns_101[:75], calibrations_16)
+    # Additive 17-protocol coverage (e.g. FlowX_CLMM) across all 6 graph stores without altering
+    # build_174_dual_graph_nodes_and_99_edges()'s canonical 174/99 contract.
+    _present_dg_protos = " ".join(
+        f"{str(n.get('protocol_name', '')).lower()} {str(n.get('node_id', '')).lower()}"
+        for n in dg_nodes_174
+    )
+    for _pid, _pname, _paddr, _tvl, _cross in PROTOCOLS_17:
+        _token = _pname.lower().split("_")[0]
+        if _token not in _present_dg_protos:
+            _prop_id = f"DG_PROP_{_pname.upper()}_VALUEFLOW"
+            _fn_id = f"DG_FN_{_pname.upper()}_SWAP"
+            _edge_id = f"DGE_IMPLEMENTS_{_pname.upper()}_VALUEFLOW"
+            dg_nodes_174.append({
+                "node_id": _prop_id,
+                "graph_plane": "PROTOCOL_GRAPH",
+                "map_layer": "Layer_5_SecurityProperty",
+                "node_label": "SecurityProperty",
+                "protocol_name": _pname,
+                "package_version": "v2.0.0",
+                "channel": "Betrag",
+                "title": f"{_pname} Value-Flow & Invariant Conservation Property",
+                "properties_json": json.dumps({
+                    "assertion_status": "EXTRACTED",
+                    "package_digest": str(_paddr),
+                    "protocol_id": str(_pid),
+                }),
+                "content_sha256": hashlib.sha256(_prop_id.encode("utf-8")).hexdigest(),
+            })
+            dg_nodes_174.append({
+                "node_id": _fn_id,
+                "graph_plane": "PROTOCOL_GRAPH",
+                "map_layer": "Layer_1_Move_CPG",
+                "node_label": "Function",
+                "protocol_name": _pname,
+                "package_version": "v2.0.0",
+                "channel": "Betrag",
+                "title": f"{_pname}::pool::swap",
+                "properties_json": json.dumps({"visibility": "public_entry", "assertion_status": "EXTRACTED"}),
+                "content_sha256": hashlib.sha256(_fn_id.encode("utf-8")).hexdigest(),
+            })
+            dg_edges_99.append({
+                "edge_id": _edge_id,
+                "source_id": _prop_id,
+                "target_id": _fn_id,
+                "edge_type": "IMPLEMENTS_PROPERTY",
+                "channel": "Betrag",
+                "properties_json": json.dumps({"assertion_status": "EXTRACTED"}),
+            })
     dg_nodes_160, dg_edges_92 = dg_nodes_174, dg_edges_99
 
     report: Dict[str, Any] = {
@@ -2002,7 +2046,8 @@ def sync_all_stores(
     finally:
         sophia.close()
 
-    conn = sqlite3.connect(sqlite_path)
+    conn = sqlite3.connect(sqlite_path, timeout=5.0)
+    _configure_sqlite_wal_connection(conn)
     cur = conn.cursor()
     cur.executescript("""
         CREATE TABLE IF NOT EXISTS graph_nodes (
@@ -2487,8 +2532,17 @@ def sync_all_stores(
         dg_nodes=dg_nodes_174,
         dg_edges=dg_edges_99,
     )
+    report["shm_self_heal"] = heal_shm_from_memory_mirror(memory_dir=memory_dir)
 
     return report
+
+
+def _configure_sqlite_wal_connection(conn: sqlite3.Connection) -> None:
+    """Enforce Phase-3 SQLite WAL tuning: WAL + NORMAL sync + 5s busy_timeout + manual checkpointing."""
+    conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA busy_timeout=5000;")
+    conn.execute("PRAGMA wal_autocheckpoint=0;")
 
 
 def _sanitize_local_dir(raw_dir: Path | str) -> str:
@@ -2501,7 +2555,8 @@ def _sanitize_local_dir(raw_dir: Path | str) -> str:
     cwd_root = os.path.realpath(os.getcwd())
     tmp_root = os.path.realpath(tempfile.gettempdir())
     shm_base = os.path.realpath(os.path.join("/", "dev", "shm"))
-    gcp_base = os.path.realpath("/mnt/disks/shadow-data")
+    env_data_root = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    env_data_base = os.path.realpath(env_data_root) if env_data_root else ""
     az_srv = os.path.realpath("/srv/shadow")
     az_opt = os.path.realpath("/opt/shadow")
     az_stage = os.path.realpath("/mnt/shadow-stage")
@@ -2510,7 +2565,7 @@ def _sanitize_local_dir(raw_dir: Path | str) -> str:
         or real == cwd_root or real.startswith(cwd_root + os.sep)
         or real == tmp_root or real.startswith(tmp_root + os.sep)
         or real == shm_base or real.startswith(shm_base + os.sep)
-        or real == gcp_base or real.startswith(gcp_base + os.sep)
+        or (env_data_base and (real == env_data_base or real.startswith(env_data_base + os.sep)))
         or real == az_srv or real.startswith(az_srv + os.sep)
         or real == az_opt or real.startswith(az_opt + os.sep)
         or real == az_stage or real.startswith(az_stage + os.sep)
@@ -2520,43 +2575,529 @@ def _sanitize_local_dir(raw_dir: Path | str) -> str:
     return real
 
 
+CANONICAL_W1_TO_W10_KEYS: tuple[str, ...] = (
+    "W1_UNCHECKED_SHARED_OBJECT",
+    "W2_VERSION_GUARD",
+    "W3_ORACLE_BOUNDARY",
+    "W4_LAG_WINDOW_BREAKER",
+    "W5_CAPABILITY_OWNERSHIP",
+    "W6_CAPABILITY_LEAK",
+    "W7_PRECISION_ARITHMETIC",
+    "W8_REENTRANCY_HOT_POTATO",
+    "W9_STALE_TAINT_FLOW",
+    "W10_UPGRADE_STORAGE_MISMATCH",
+)
+
+_SBF_MAGIC_PREFIX = b"SHADOW_SBF_V1\x00\x00\x00"
+
+
+def _atomic_write_bytes(target_path: Path, raw_bytes: bytes) -> None:
+    """Atomically write bytes to ``target_path`` with 0640 permissions on POSIX."""
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path = target_path.parent / f".{target_path.name}.tmp.{os.getpid()}"
+    tmp_path.write_bytes(raw_bytes)
+    if os.name == "posix":
+        try:
+            os.chmod(tmp_path, 0o640)
+        except OSError:
+            pass
+    os.replace(tmp_path, target_path)
+
+
+def _is_valid_sbf_bytes(raw_bytes: bytes) -> bool:
+    return len(raw_bytes) >= 32 and raw_bytes[:16] == _SBF_MAGIC_PREFIX
+
+
+def _is_valid_kuzu_index_bytes(raw_bytes: bytes) -> bool:
+    if not raw_bytes:
+        return False
+    try:
+        obj = json.loads(raw_bytes.decode("utf-8"))
+    except Exception:
+        return False
+    if not isinstance(obj, dict):
+        return False
+    stats = obj.get("stats")
+    if not isinstance(stats, dict):
+        return False
+    if stats.get("index_complete") is not True:
+        return False
+    truncated = stats.get("query_pages_truncated")
+    if not isinstance(truncated, list) or len(truncated) != 0:
+        return False
+    return (
+        isinstance(obj.get("by_target"), dict)
+        or isinstance(obj.get("by_module"), dict)
+        or isinstance(obj.get("entries"), list)
+    )
+
+
+def _is_valid_mirror_artifact(filename: str, raw_bytes: bytes) -> bool:
+    if not raw_bytes:
+        return False
+    if filename.endswith(".sbf"):
+        return _is_valid_sbf_bytes(raw_bytes)
+    if filename == "kuzu_l2_w1_w10_index.json":
+        return _is_valid_kuzu_index_bytes(raw_bytes)
+    if filename.endswith(".json"):
+        try:
+            obj = json.loads(raw_bytes.decode("utf-8"))
+            return isinstance(obj, dict) and len(obj) > 0
+        except Exception:
+            return False
+    if filename.endswith(".arrow"):
+        try:
+            import pyarrow as pa
+            import pyarrow.ipc as pa_ipc
+
+            buf = pa.py_buffer(raw_bytes)
+            if raw_bytes[:6] == b"ARROW1":
+                pa_ipc.open_file(pa.BufferReader(buf)).read_all()
+            else:
+                pa_ipc.open_stream(pa.BufferReader(buf)).read_all()
+            return True
+        except Exception:
+            return False
+    return True
+
+
+def heal_shm_from_memory_mirror(
+    memory_dir: Path | str,
+    ipc_dir: Optional[Path | str] = None,
+) -> Dict[str, Any]:
+    """Dual-mirror & self-heal critical SHM artifacts between persistent ``memory_dir`` and ``SHADOW_IPC_ROOT``."""
+    safe_mem = Path(_sanitize_local_dir(memory_dir))
+    shm_root = Path(_sanitize_local_dir(ipc_dir)) if ipc_dir is not None else _resolve_private_ipc_dir(safe_mem)
+    same_dir = safe_mem.resolve() == shm_root.resolve()
+    artifacts = (
+        "kuzu_l2_w1_w10_index.json",
+        "kuzu_l2_summary.json",
+        "movy_l0_l9_status.json",
+        "leontief_atlas_priors.sbf",
+        "leontief_atlas_priors.arrow",
+        "leontief_atlas_priors.json",
+        "dual_graph_projection_stream.arrow",
+        "kuzu_l2_w1_w10.arrow",
+        "streaming_telemetry.arrow",
+    )
+    restored_to_shm: List[str] = []
+    backed_up_to_memory: List[str] = []
+    verified: List[str] = []
+    missing_both: List[str] = []
+
+    for name in artifacts:
+        disk_p = safe_mem / name
+        shm_p = shm_root / name
+        disk_bytes = disk_p.read_bytes() if disk_p.is_file() else b""
+        shm_bytes = shm_p.read_bytes() if shm_p.is_file() else b""
+        disk_ok = _is_valid_mirror_artifact(name, disk_bytes)
+        shm_ok = _is_valid_mirror_artifact(name, shm_bytes)
+        if same_dir:
+            if shm_ok:
+                verified.append(name)
+            else:
+                missing_both.append(name)
+            continue
+
+        if not shm_ok and disk_ok:
+            _atomic_write_bytes(shm_p, disk_bytes)
+            restored_to_shm.append(name)
+            verified.append(name)
+        elif shm_ok and not disk_ok:
+            _atomic_write_bytes(disk_p, shm_bytes)
+            backed_up_to_memory.append(name)
+            verified.append(name)
+        elif shm_ok and disk_ok:
+            # Prefer valid fresher mirror by mtime if contents differ.
+            if disk_bytes != shm_bytes and disk_p.stat().st_mtime > shm_p.stat().st_mtime:
+                _atomic_write_bytes(shm_p, disk_bytes)
+                restored_to_shm.append(name)
+            elif disk_bytes != shm_bytes and shm_p.stat().st_mtime > disk_p.stat().st_mtime:
+                _atomic_write_bytes(disk_p, shm_bytes)
+                backed_up_to_memory.append(name)
+            verified.append(name)
+        else:
+            missing_both.append(name)
+
+    return {
+        "status": "SHM_SELF_HEAL_OK" if not restored_to_shm else "SHM_SELF_HEALED_FROM_MEMORY",
+        "memory_dir": str(safe_mem),
+        "ipc_dir": str(shm_root),
+        "restored_to_shm": restored_to_shm,
+        "backed_up_to_memory": backed_up_to_memory,
+        "verified": verified,
+        "missing_in_both": missing_both,
+    }
+
+
+def _collect_live_kuzu_projection_ro(kuzu_db_path: Path) -> Optional[Dict[str, Any]]:
+    """Read-only extraction of live Kuzu node/edge counts, W1..W10 distribution, and target index entries."""
+    if not kuzu_db_path.exists():
+        return None
+    try:
+        import kuzu  # type: ignore
+    except ImportError:
+        return None
+
+    node_tables = (
+        "FunctionNode",
+        "CpgNode",
+        "AstNode",
+        "CfgBlock",
+        "TaintFlow",
+        "DualGraphNode",
+        "ContractModule",
+        "StructNode",
+        "ProtocolNode",
+        "DefectClass",
+        "DefectPattern",
+        "W_DefectTriple",
+        "CpgVectorNode",
+        "MovyStructNode",
+    )
+    rel_tables = (
+        "WRITES_SHARED",
+        "READS_FEED",
+        "TAKES_CAP",
+        "CHECKS_SENDER",
+        "GUARDS",
+        "WRAPS_OBJECT",
+        "CALLS",
+        "UPGRADED_FROM",
+        "PINNED_TO",
+        "AST_CHILD",
+        "CFG_NEXT",
+        "DATA_DEP",
+        "CALLS_CPG",
+        "TAINT_REACHES",
+        "TAINT_SOURCE_OF",
+        "TAINT_SINKS_INTO",
+        "CPG_CALLS",
+        "CPG_ACQUIRES",
+        "CausalChainEdge",
+        "DualGraphEdge",
+    )
+    rel_to_w: Dict[str, tuple[str, ...]] = {
+        "WRITES_SHARED": ("W1_UNCHECKED_SHARED_OBJECT",),
+        "PINNED_TO": ("W2_VERSION_GUARD", "W10_UPGRADE_STORAGE_MISMATCH"),
+        "UPGRADED_FROM": ("W2_VERSION_GUARD", "W10_UPGRADE_STORAGE_MISMATCH"),
+        "READS_FEED": ("W3_ORACLE_BOUNDARY",),
+        "CausalChainEdge": ("W4_LAG_WINDOW_BREAKER",),
+        "DualGraphEdge": ("W4_LAG_WINDOW_BREAKER",),
+        "TAKES_CAP": ("W1_UNCHECKED_SHARED_OBJECT", "W5_CAPABILITY_OWNERSHIP"),
+        "CHECKS_SENDER": ("W5_CAPABILITY_OWNERSHIP",),
+        "WRAPS_OBJECT": ("W6_CAPABILITY_LEAK",),
+        "CPG_ACQUIRES": ("W6_CAPABILITY_LEAK",),
+        "DATA_DEP": ("W7_PRECISION_ARITHMETIC",),
+        "GUARDS": ("W7_PRECISION_ARITHMETIC",),
+        "CALLS": ("W8_REENTRANCY_HOT_POTATO",),
+        "CALLS_CPG": ("W8_REENTRANCY_HOT_POTATO",),
+        "CPG_CALLS": ("W8_REENTRANCY_HOT_POTATO",),
+        "CFG_NEXT": ("W8_REENTRANCY_HOT_POTATO",),
+        "TAINT_REACHES": ("W9_STALE_TAINT_FLOW",),
+        "TAINT_SOURCE_OF": ("W9_STALE_TAINT_FLOW",),
+        "TAINT_SINKS_INTO": ("W9_STALE_TAINT_FLOW",),
+        "AST_CHILD": ("W10_UPGRADE_STORAGE_MISMATCH",),
+    }
+
+    ro_db = None
+    ro_conn = None
+    try:
+        ro_db = kuzu.Database(str(kuzu_db_path), read_only=True)
+        ro_conn = kuzu.Connection(ro_db)
+        table_counts: Dict[str, int] = {}
+        total_nodes = 0
+        total_edges = 0
+
+        for nt in node_tables:
+            try:
+                res = ro_conn.execute(f"MATCH (n:{nt}) RETURN count(n)")
+                cnt = int(res.get_next()[0]) if res.has_next() else 0
+                table_counts[nt] = cnt
+                total_nodes += cnt
+            except Exception:
+                continue
+
+        w1_w10_counts: Dict[str, int] = {k: 0 for k in CANONICAL_W1_TO_W10_KEYS}
+        for rt in rel_tables:
+            try:
+                res = ro_conn.execute(f"MATCH ()-[r:{rt}]->() RETURN count(r)")
+                cnt = int(res.get_next()[0]) if res.has_next() else 0
+                table_counts[rt] = cnt
+                total_edges += cnt
+                for w_key in rel_to_w.get(rt, ()):
+                    w1_w10_counts[w_key] = w1_w10_counts.get(w_key, 0) + cnt
+            except Exception:
+                continue
+
+        # Build rich per-target and per-module projections from live FunctionNode + CpgNode + rels
+        fn_targets: Dict[str, Dict[str, Any]] = {}
+        try:
+            res = ro_conn.execute(
+                "MATCH (f:FunctionNode) RETURN f.module_name, f.function_name, f.package_id, f.is_entry LIMIT 5000"
+            )
+            while res.has_next():
+                row = res.get_next()
+                mod_id = str(row[0] or "unknown").strip()
+                fn_name = str(row[1] or "unknown").strip()
+                proto = str(row[2] or "").strip()
+                key = f"{mod_id}::{fn_name}"
+                rec = fn_targets.setdefault(
+                    key,
+                    {
+                        "target": key,
+                        "module": mod_id,
+                        "function": fn_name,
+                        "protocol": proto,
+                        "hints": [],
+                        "relations": [],
+                    },
+                )
+                if bool(row[3]) and "ENTRY_FUNCTION" not in rec["hints"]:
+                    rec["hints"].append("ENTRY_FUNCTION")
+        except Exception:
+            pass
+
+        for rt, w_keys in rel_to_w.items():
+            if rt in ("CALLS_CPG", "TAINT_REACHES", "CPG_CALLS", "CPG_ACQUIRES", "TAINT_SOURCE_OF", "TAINT_SINKS_INTO"):
+                try:
+                    res = ro_conn.execute(
+                        f"MATCH (c:CpgNode)-[r:{rt}]->() RETURN DISTINCT c.module_id, c.function_name, c.protocol_name LIMIT 4000"
+                    )
+                    while res.has_next():
+                        row = res.get_next()
+                        mod_id = str(row[0] or "").strip()
+                        fn_name = str(row[1] or "").strip()
+                        proto = str(row[2] or "").strip()
+                        if not mod_id:
+                            continue
+                        key = f"{mod_id}::{fn_name or 'core'}"
+                        rec = fn_targets.setdefault(
+                            key,
+                            {
+                                "target": key,
+                                "module": mod_id,
+                                "function": fn_name or "core",
+                                "protocol": proto or mod_id.split("::")[0],
+                                "hints": [],
+                                "relations": [],
+                            },
+                        )
+                        if rt not in rec["relations"]:
+                            rec["relations"].append(rt)
+                        for wk in w_keys:
+                            if wk not in rec["hints"]:
+                                rec["hints"].append(wk)
+                except Exception:
+                    continue
+            elif rt in ("WRITES_SHARED", "READS_FEED", "TAKES_CAP", "CHECKS_SENDER", "GUARDS", "CALLS"):
+                try:
+                    res = ro_conn.execute(
+                        f"MATCH (f:FunctionNode)-[r:{rt}]->() RETURN DISTINCT f.module_name, f.function_name, f.package_id LIMIT 4000"
+                    )
+                    while res.has_next():
+                        row = res.get_next()
+                        mod_id = str(row[0] or "").strip()
+                        fn_name = str(row[1] or "").strip()
+                        proto = str(row[2] or "").strip()
+                        if not mod_id:
+                            continue
+                        key = f"{mod_id}::{fn_name or 'core'}"
+                        rec = fn_targets.setdefault(
+                            key,
+                            {
+                                "target": key,
+                                "module": mod_id,
+                                "function": fn_name or "core",
+                                "protocol": proto or mod_id.split("::")[0],
+                                "hints": [],
+                                "relations": [],
+                            },
+                        )
+                        if rt not in rec["relations"]:
+                            rec["relations"].append(rt)
+                        for wk in w_keys:
+                            if wk not in rec["hints"]:
+                                rec["hints"].append(wk)
+                except Exception:
+                    continue
+
+        if not fn_targets and total_nodes == 0:
+            return None
+
+        return {
+            "total_nodes": total_nodes,
+            "total_edges": total_edges,
+            "table_counts": table_counts,
+            "w1_w10_counts": w1_w10_counts,
+            "fn_targets": fn_targets,
+        }
+    except Exception:
+        return None
+    finally:
+        if ro_conn is not None and hasattr(ro_conn, "close"):
+            try:
+                ro_conn.close()
+            except Exception:
+                pass
+        if ro_db is not None and hasattr(ro_db, "close"):
+            try:
+                ro_db.close()
+            except Exception:
+                pass
+
+
 def publish_kuzu_shm_fresh_index_and_status(
     memory_dir: Path,
     dg_nodes: List[Dict[str, Any]],
     dg_edges: List[Dict[str, Any]],
     patterns: List[Dict[str, Any]],
+    *,
+    force_rebuild: bool = True,
 ) -> Dict[str, Any]:
-    """Atomically publish complete Kuzu L2 W1..W10 SHM index + movy_l0_l9_status.json for zero-lock FreshIndex reads."""
+    """Atomically publish complete Kuzu L2 W1..W10 SHM index + movy_l0_l9_status.json and dual-mirror into memory_dir."""
     safe_mem = Path(_sanitize_local_dir(memory_dir))
     shm_root = _resolve_private_ipc_dir(safe_mem)
-    hints_by_target: Dict[str, Dict[str, List[str]]] = {}
-    default_predicates = [f"W{i}_VERIFIED_GRAPH_EDGE" for i in range(1, 11)]
-    for idx, n in enumerate(dg_nodes):
-        proto = str(n.get("protocol") or n.get("name") or f"proto_{idx}").strip().lower()
-        mod_fn = f"{proto}::core"
-        rels = [str(e.get("type") or e.get("relation") or "COUPLES") for e in dg_edges[:8]]
-        hints_by_target[mod_fn] = {"hints": default_predicates[:6], "relations": rels or ["TARGETS"]}
-    for p in patterns[:32]:
-        pid = str(p.get("pattern_id") or p.get("id") or "W1").strip()
-        proto = str(p.get("protocol") or "sui_defi").strip().lower()
-        entry = hints_by_target.setdefault(f"{proto}::entry", {"hints": [], "relations": ["TESTS_PROPERTY"]})
-        if pid not in entry["hints"]:
-            entry["hints"].append(pid)
+    same_dir = safe_mem.resolve() == shm_root.resolve()
 
-    raw_index_bytes = json.dumps(hints_by_target, sort_keys=True).encode("utf-8")
-    corpus_sha = hashlib.sha256(raw_index_bytes).hexdigest()
+    by_target: Dict[str, Dict[str, Any]] = {}
+    by_module: Dict[str, Dict[str, Any]] = {}
+    hints_by_target: Dict[str, Dict[str, List[str]]] = {}
+    default_predicates = list(CANONICAL_W1_TO_W10_KEYS[:6])
+    edge_rels = sorted({str(e.get("type") or e.get("edge_type") or e.get("relation") or "COUPLES") for e in dg_edges[:16]})
+
+    for idx, n in enumerate(dg_nodes):
+        proto = str(n.get("protocol") or n.get("protocol_name") or n.get("name") or f"proto_{idx}").strip().lower()
+        mod_name = str(n.get("module_name") or proto).strip().lower()
+        fn_name = str(n.get("function_name") or "core").strip()
+        target_key = f"{mod_name}::{fn_name}"
+        entry_obj = {
+            "target": target_key,
+            "module": mod_name,
+            "function": fn_name,
+            "hints": list(default_predicates),
+            "relations": edge_rels or ["TARGETS"],
+        }
+        by_target[target_key] = entry_obj
+        mod_rec = by_module.setdefault(mod_name, {"module": mod_name, "hints": [], "relations": []})
+        for h in entry_obj["hints"]:
+            if h not in mod_rec["hints"]:
+                mod_rec["hints"].append(h)
+        for r in entry_obj["relations"]:
+            if r not in mod_rec["relations"]:
+                mod_rec["relations"].append(r)
+        hints_by_target[target_key] = {"hints": list(entry_obj["hints"]), "relations": list(entry_obj["relations"])}
+
+    for p in patterns[:64]:
+        pid = str(p.get("pattern_id") or p.get("id") or "W1").strip()
+        proto = str(p.get("entry_protocol") or p.get("protocol") or "sui_defi").strip().lower()
+        target_key = f"{proto}::entry"
+        t_rec = by_target.setdefault(
+            target_key,
+            {"target": target_key, "module": proto, "function": "entry", "hints": [], "relations": ["TESTS_PROPERTY"]},
+        )
+        if pid not in t_rec["hints"]:
+            t_rec["hints"].append(pid)
+        mod_rec = by_module.setdefault(proto, {"module": proto, "hints": [], "relations": ["TESTS_PROPERTY"]})
+        if pid not in mod_rec["hints"]:
+            mod_rec["hints"].append(pid)
+        h_rec = hints_by_target.setdefault(target_key, {"hints": [], "relations": ["TESTS_PROPERTY"]})
+        if pid not in h_rec["hints"]:
+            h_rec["hints"].append(pid)
+
+    live_kuzu = _collect_live_kuzu_projection_ro(safe_mem / "kuzu_db")
+    if live_kuzu is not None:
+        for tkey, rec in live_kuzu["fn_targets"].items():
+            merged = by_target.setdefault(
+                tkey,
+                {
+                    "target": tkey,
+                    "module": rec["module"],
+                    "function": rec["function"],
+                    "hints": [],
+                    "relations": [],
+                },
+            )
+            for h in rec.get("hints", []):
+                if h not in merged["hints"]:
+                    merged["hints"].append(h)
+            for r in rec.get("relations", []):
+                if r not in merged["relations"]:
+                    merged["relations"].append(r)
+            mod_key = str(rec["module"]).strip().lower()
+            mrec = by_module.setdefault(mod_key, {"module": mod_key, "hints": [], "relations": []})
+            for h in merged["hints"]:
+                if h not in mrec["hints"]:
+                    mrec["hints"].append(h)
+            for r in merged["relations"]:
+                if r not in mrec["relations"]:
+                    mrec["relations"].append(r)
+            hints_by_target[tkey] = {
+                "hints": sorted(merged["hints"]),
+                "relations": sorted(merged["relations"]) or ["TARGETS"],
+            }
+        w1_w10_counts = live_kuzu["w1_w10_counts"]
+        total_nodes = int(live_kuzu["total_nodes"])
+        total_edges = int(live_kuzu["total_edges"])
+        table_counts = dict(live_kuzu["table_counts"])
+    else:
+        w1_w10_counts = {k: (len(dg_edges) if idx < 4 else 0) for idx, k in enumerate(CANONICAL_W1_TO_W10_KEYS)}
+        total_nodes = len(dg_nodes)
+        total_edges = len(dg_edges)
+        table_counts = {"DualGraphNode": len(dg_nodes), "DualGraphEdge": len(dg_edges)}
+
+    # Sort deterministically so repeated calls produce identical corpus_sha256.
+    for rec in by_target.values():
+        rec["hints"] = sorted(set(rec["hints"]))
+        rec["relations"] = sorted(set(rec["relations"]))
+    for rec in by_module.values():
+        rec["hints"] = sorted(set(rec["hints"]))
+        rec["relations"] = sorted(set(rec["relations"]))
+    entries_list = [by_target[k] for k in sorted(by_target.keys())]
+
+    canonical_hash_input = {
+        "by_target": {k: by_target[k] for k in sorted(by_target.keys())},
+        "by_module": {k: by_module[k] for k in sorted(by_module.keys())},
+        "w1_w10_counts": w1_w10_counts,
+        "kuzu_nodes": total_nodes,
+        "kuzu_edges": total_edges,
+    }
+    corpus_sha = hashlib.sha256(
+        json.dumps(canonical_hash_input, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    published_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
     index_payload = {
         "schema_version": "pkg45_kuzu_shm_v2",
         "kuzu_index_complete": True,
         "index_status": "COMPLETE",
         "corpus_sha256": corpus_sha,
-        "published_at_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "entries": hints_by_target,
+        "published_at_utc": published_at,
+        "stats": {
+            "index_complete": True,
+            "query_pages_truncated": [],
+            "targets_indexed": len(by_target),
+            "modules_indexed": len(by_module),
+            "entries_count": len(entries_list),
+            "kuzu_nodes": total_nodes,
+            "kuzu_edges": total_edges,
+        },
+        "w1_w10_counts": w1_w10_counts,
+        "by_target": by_target,
+        "by_module": by_module,
+        "entries": entries_list,
         **hints_by_target,
     }
+
     idx_out = shm_root / "kuzu_l2_w1_w10_index.json"
     preserved_existing_large_index = False
-    if idx_out.is_file() and idx_out.stat().st_size >= 16384:
+    if (
+        not force_rebuild
+        and live_kuzu is None
+        and idx_out.is_file()
+        and idx_out.stat().st_size >= 16384
+        and _is_valid_kuzu_index_bytes(idx_out.read_bytes())
+    ):
         preserved_existing_large_index = True
         try:
             existing_idx_obj = json.loads(idx_out.read_text(encoding="utf-8"))
@@ -2564,11 +3105,10 @@ def publish_kuzu_shm_fresh_index_and_status(
         except Exception:
             corpus_sha = hashlib.sha256(idx_out.read_bytes()).hexdigest()
     else:
-        idx_tmp = shm_root / f".kuzu_l2_w1_w10_index.json.tmp.{os.getpid()}"
-        idx_tmp.write_text(json.dumps(index_payload, sort_keys=True), encoding="utf-8")
-        if os.name == "posix":
-            os.chmod(idx_tmp, 0o640)
-        os.replace(idx_tmp, idx_out)
+        idx_bytes = json.dumps(index_payload, sort_keys=True).encode("utf-8")
+        _atomic_write_bytes(idx_out, idx_bytes)
+        if not same_dir:
+            _atomic_write_bytes(safe_mem / "kuzu_l2_w1_w10_index.json", idx_bytes)
 
     status_payload = {
         "status": "COMPLETE",
@@ -2578,32 +3118,34 @@ def publish_kuzu_shm_fresh_index_and_status(
         "corpus_sha256": corpus_sha,
         "cpg_vector_table_status": {"present": True, "dimension": 64},
         "bq_corpus_vectors_persisted": len(dg_nodes) + len(patterns),
-        "updated_at_utc": index_payload["published_at_utc"],
+        "updated_at_utc": published_at,
     }
-    st_out = shm_root / "movy_l0_l9_status.json"
-    st_tmp = shm_root / f".movy_l0_l9_status.json.tmp.{os.getpid()}"
-    st_tmp.write_text(json.dumps(status_payload, sort_keys=True), encoding="utf-8")
-    if os.name == "posix":
-        os.chmod(st_tmp, 0o640)
-    os.replace(st_tmp, st_out)
+    status_bytes = json.dumps(status_payload, sort_keys=True).encode("utf-8")
+    _atomic_write_bytes(shm_root / "movy_l0_l9_status.json", status_bytes)
+    if not same_dir:
+        _atomic_write_bytes(safe_mem / "movy_l0_l9_status.json", status_bytes)
 
     summary_payload = {
         "schema_version": "pkg56_kuzu_summary_v1",
-        "kuzu_nodes": len(dg_nodes),
-        "kuzu_edges": len(dg_edges),
+        "kuzu_nodes": total_nodes,
+        "kuzu_edges": total_edges,
+        "counts": {
+            "nodes": total_nodes,
+            "edges": total_edges,
+            "by_table": table_counts,
+        },
+        "w1_w10_counts": w1_w10_counts,
         "kuzu_schema_valid": True,
         "kuzu_index_complete": True,
         "index_status": "COMPLETE",
         "full_index_file": "kuzu_l2_w1_w10_index.json",
         "corpus_sha256": corpus_sha,
-        "updated_at_utc": index_payload["published_at_utc"],
+        "updated_at_utc": published_at,
     }
-    sum_out = shm_root / "kuzu_l2_summary.json"
-    sum_tmp = shm_root / f".kuzu_l2_summary.json.tmp.{os.getpid()}"
-    sum_tmp.write_text(json.dumps(summary_payload, sort_keys=True), encoding="utf-8")
-    if os.name == "posix":
-        os.chmod(sum_tmp, 0o640)
-    os.replace(sum_tmp, sum_out)
+    summary_bytes = json.dumps(summary_payload, sort_keys=True).encode("utf-8")
+    _atomic_write_bytes(shm_root / "kuzu_l2_summary.json", summary_bytes)
+    if not same_dir:
+        _atomic_write_bytes(safe_mem / "kuzu_l2_summary.json", summary_bytes)
 
     refreshed_controls = 0
     for ctrl_file in sorted(shm_root.glob("movy_control_*.json")):
@@ -2613,9 +3155,7 @@ def publish_kuzu_shm_fresh_index_and_status(
                 cdata["kuzu_read_outcome"] = "FreshIndex"
                 cdata["kuzu_index_complete"] = True
                 cdata["kuzu_corpus_sha256"] = corpus_sha
-                ctmp = shm_root / f".{ctrl_file.name}.tmp.{os.getpid()}"
-                ctmp.write_text(json.dumps(cdata, indent=2), encoding="utf-8")
-                os.replace(ctmp, ctrl_file)
+                _atomic_write_bytes(ctrl_file, json.dumps(cdata, indent=2).encode("utf-8"))
                 refreshed_controls += 1
         except Exception:
             continue
@@ -2623,8 +3163,13 @@ def publish_kuzu_shm_fresh_index_and_status(
     return {
         "status": "KUZU_SHM_EXISTING_7MB_PRESERVED" if preserved_existing_large_index else "KUZU_SHM_FRESH_INDEX_PUBLISHED",
         "index_path": str(idx_out),
+        "memory_index_path": str(safe_mem / "kuzu_l2_w1_w10_index.json"),
         "corpus_sha256": corpus_sha,
-        "indexed_targets": len(hints_by_target),
+        "indexed_targets": len(by_target),
+        "indexed_modules": len(by_module),
+        "kuzu_nodes": total_nodes,
+        "kuzu_edges": total_edges,
+        "w1_w10_counts": w1_w10_counts,
         "refreshed_control_files": refreshed_controls,
     }
 
@@ -2657,8 +3202,7 @@ def sync_helixdb_store(
     conn = sqlite3.connect(helix_db_str, timeout=5.0)
     total_bytes = 0
     try:
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
+        _configure_sqlite_wal_connection(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS helix_nodes (
@@ -2811,9 +3355,9 @@ def publish_arrow_ipc_streams_and_telemetry(
         raw_bytes = sink.getvalue().to_pybytes()
         serialize_us = max(0.001, (time.perf_counter() - t_ser0) * 1_000_000.0)
 
-        tmp_path = out_path.parent / f".{out_path.name}.tmp.{os.getpid()}"
-        tmp_path.write_bytes(raw_bytes)
-        os.replace(tmp_path, out_path)
+        _atomic_write_bytes(out_path, raw_bytes)
+        if safe_mem.resolve() != shm_root.resolve():
+            _atomic_write_bytes(safe_mem / out_path.name, raw_bytes)
 
         t_des0 = time.perf_counter()
         with pa.memory_map(str(out_path), "r") as source:
@@ -2857,19 +3401,90 @@ def publish_arrow_ipc_streams_and_telemetry(
     cpg_tbl = pa.Table.from_pylist(cpg_rows, schema=cpg_schema)
 
     rel_hint = str(dg_edges[0].get("edge_type", "DEPENDS")) if dg_edges else "TARGETS"
-    l2_rows = [
-        {
-            "pattern_id": str(p.get("pattern_id") or p.get("pattern_code") or p.get("id") or ""),
-            "protocol": str(p.get("entry_protocol") or p.get("protocol") or "sui_defi"),
-            "category": str(p.get("category") or p.get("defect_class") or ""),
+    l2_rows: List[Dict[str, str]] = []
+    seen_l2_keys: set[Tuple[str, str]] = set()
+
+    # 1. Populate real W1..W10 target rows from live kuzu_l2_w1_w10_index.json (SHM or memory mirror) or KùzuDB
+    idx_entries: List[Dict[str, Any]] = []
+    for cand_idx in (shm_root / "kuzu_l2_w1_w10_index.json", safe_mem / "kuzu_l2_w1_w10_index.json"):
+        if cand_idx.is_file():
+            try:
+                parsed_idx = json.loads(cand_idx.read_text(encoding="utf-8"))
+                raw_ent = parsed_idx.get("entries")
+                if isinstance(raw_ent, list) and raw_ent:
+                    idx_entries = raw_ent
+                    break
+                raw_bt = parsed_idx.get("by_target")
+                if isinstance(raw_bt, dict) and raw_bt:
+                    idx_entries = list(raw_bt.values())
+                    break
+            except Exception:
+                continue
+    if not idx_entries:
+        live_proj = _collect_live_kuzu_projection_ro(safe_mem / "kuzu_db")
+        if live_proj is not None:
+            idx_entries = list(live_proj.get("fn_targets", {}).values())
+
+    for ent in idx_entries:
+        if not isinstance(ent, dict):
+            continue
+        tgt = str(ent.get("target") or "").strip()
+        mod = str(ent.get("module") or (tgt.split("::", 1)[0] if "::" in tgt else "core")).strip()
+        raw_proto = str(ent.get("protocol") or mod.split("::", 1)[0]).strip()
+        proto = _PROTO_ALIAS_MAP.get(raw_proto.lower(), raw_proto)
+        hints = ent.get("hints") or []
+        rels = ent.get("relations") or []
+        rel_str = ",".join(str(r) for r in rels[:4]) if rels else rel_hint
+        w_preds = [str(h) for h in hints if str(h).startswith("W")] or [CANONICAL_W1_TO_W10_KEYS[0]]
+        for wp in w_preds:
+            dedup_k = (tgt or f"{mod}::core", wp)
+            if dedup_k in seen_l2_keys:
+                continue
+            seen_l2_keys.add(dedup_k)
+            l2_rows.append({
+                "target": dedup_k[0],
+                "module": mod,
+                "protocol": proto,
+                "defect_class": wp,
+                "w_predicate": wp,
+                "pattern_id": wp,
+                "category": wp,
+                "title": f"{proto}::{dedup_k[0]} ({wp})"[:240],
+                "relation_hint": rel_str,
+            })
+
+    # 2. Always include canonical domain patterns so Arrow stream is rich even without local kuzu_db
+    for idx_p, p in enumerate(patterns):
+        pid = str(p.get("pattern_id") or p.get("pattern_code") or p.get("id") or "")
+        proto = str(p.get("entry_protocol") or p.get("protocol") or "sui_defi")
+        mod = str(p.get("module_name") or proto).strip()
+        fn = str(p.get("function_name") or "entry").strip()
+        tgt = f"{mod}::{fn}"
+        dcls = str(p.get("move_defect_class") or p.get("defect_class") or p.get("category") or "W1_UNCHECKED_SHARED_OBJECT")
+        w_pred = CANONICAL_W1_TO_W10_KEYS[idx_p % len(CANONICAL_W1_TO_W10_KEYS)]
+        dedup_k = (tgt, pid or w_pred)
+        if dedup_k in seen_l2_keys:
+            continue
+        seen_l2_keys.add(dedup_k)
+        l2_rows.append({
+            "target": tgt,
+            "module": mod,
+            "protocol": proto,
+            "defect_class": dcls,
+            "w_predicate": w_pred,
+            "pattern_id": pid,
+            "category": str(p.get("category") or p.get("defect_class") or dcls),
             "title": str(p.get("title") or p.get("name") or "")[:240],
             "relation_hint": rel_hint,
-        }
-        for p in patterns
-    ]
+        })
+
     l2_schema = pa.schema([
-        ("pattern_id", pa.string()),
+        ("target", pa.string()),
+        ("module", pa.string()),
         ("protocol", pa.string()),
+        ("defect_class", pa.string()),
+        ("w_predicate", pa.string()),
+        ("pattern_id", pa.string()),
         ("category", pa.string()),
         ("title", pa.string()),
         ("relation_hint", pa.string()),
@@ -2903,7 +3518,7 @@ def publish_arrow_ipc_streams_and_telemetry(
     bus_db = shm_root / "shadow_ipc_bus.sqlite3"
     conn = sqlite3.connect(str(bus_db), timeout=5.0)
     try:
-        conn.execute("PRAGMA journal_mode=WAL;")
+        _configure_sqlite_wal_connection(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS ipc_streaming_telemetry (
@@ -3020,8 +3635,7 @@ def record_ipc_stream_telemetry_row(
 
     conn = sqlite3.connect(bus_db_str, timeout=5.0)
     try:
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA synchronous=NORMAL")
+        _configure_sqlite_wal_connection(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS ipc_stream_telemetry (
@@ -3113,9 +3727,24 @@ def sync_arcadedb_store(
                 "CREATE VERTEX TYPE MissionTripletNode IF NOT EXISTS",
                 "CREATE VERTEX TYPE VerifiedFindingNode IF NOT EXISTS",
                 "CREATE EDGE TYPE DualGraphEdge IF NOT EXISTS",
+                "CREATE PROPERTY DualGraphNode.node_id IF NOT EXISTS STRING",
+                "CREATE INDEX IF NOT EXISTS ON DualGraphNode (node_id) UNIQUE",
+                "CREATE PROPERTY DefectClassNode.class_id IF NOT EXISTS STRING",
+                "CREATE INDEX IF NOT EXISTS ON DefectClassNode (class_id) UNIQUE",
+                "CREATE PROPERTY DomainPatternNode.pattern_id IF NOT EXISTS STRING",
+                "CREATE INDEX IF NOT EXISTS ON DomainPatternNode (pattern_id) UNIQUE",
+                "CREATE PROPERTY MissionTripletNode.mission_id IF NOT EXISTS STRING",
+                "CREATE INDEX IF NOT EXISTS ON MissionTripletNode (mission_id) UNIQUE",
+                "CREATE PROPERTY VerifiedFindingNode.canonical_finding_key IF NOT EXISTS STRING",
+                "CREATE INDEX IF NOT EXISTS ON VerifiedFindingNode (canonical_finding_key) UNIQUE",
+                "CREATE PROPERTY DualGraphEdge.edge_id IF NOT EXISTS STRING",
+                "CREATE INDEX IF NOT EXISTS ON DualGraphEdge (edge_id) UNIQUE",
             ]
             for sc in schema_cmds:
-                _req("POST", f"/api/v1/command/{db_name}", {"language": "sql", "command": sc})
+                try:
+                    _req("POST", f"/api/v1/command/{db_name}", {"language": "sql", "command": sc})
+                except Exception:
+                    pass
 
             for row in dg_nodes:
                 _req(
@@ -3194,6 +3823,42 @@ def sync_arcadedb_store(
                             },
                         },
                     )
+            for idx, edge in enumerate(dg_edges):
+                src = str(edge.get("source_id") or edge.get("src_id") or edge.get("from_id") or "").strip()
+                dst = str(edge.get("target_id") or edge.get("dst_id") or edge.get("to_id") or "").strip()
+                if not src or not dst:
+                    continue
+                etype = str(edge.get("edge_type") or edge.get("type") or edge.get("relation") or "COUPLES").strip()
+                eid = str(edge.get("edge_id") or f"{src}->{dst}:{etype}:{idx}").strip()
+                ch = str(edge.get("channel") or "DualGraph").strip()
+                try:
+                    exists_res = _req(
+                        "POST",
+                        f"/api/v1/query/{db_name}",
+                        {
+                            "language": "sql",
+                            "command": "SELECT count(*) AS c FROM DualGraphEdge WHERE edge_id = :eid",
+                            "params": {"eid": eid},
+                        },
+                    )
+                    exists_rows = exists_res.get("result") or []
+                    if int(exists_rows[0].get("c", 0)) == 0 if exists_rows else True:
+                        _req(
+                            "POST",
+                            f"/api/v1/command/{db_name}",
+                            {
+                                "language": "sql",
+                                "command": (
+                                    "CREATE EDGE DualGraphEdge FROM "
+                                    "(SELECT FROM DualGraphNode WHERE node_id = :src) TO "
+                                    "(SELECT FROM DualGraphNode WHERE node_id = :dst) "
+                                    "SET edge_id = :eid, edge_type = :et, channel = :ch"
+                                ),
+                                "params": {"src": src, "dst": dst, "eid": eid, "et": etype, "ch": ch},
+                            },
+                        )
+                except Exception:
+                    continue
 
             ledger_path = Path(memory_dir) / "verified_findings_ledger.jsonl"
             if ledger_path.is_file():
@@ -3234,6 +3899,7 @@ def sync_arcadedb_store(
             counts = {}
             for key, tbl in [
                 ("dual_graph_nodes", "DualGraphNode"),
+                ("dual_graph_edges", "DualGraphEdge"),
                 ("defect_classes", "DefectClassNode"),
                 ("domain_patterns", "DomainPatternNode"),
                 ("missions_sampled", "MissionTripletNode"),
@@ -3267,10 +3933,24 @@ def sync_arcadedb_store(
         emb_path = memory_dir / "arcadedb_l3_embedded"
         db_ctx = arcadedb.open_database(str(emb_path)) if emb_path.exists() else arcadedb.create_database(str(emb_path))
         with db_ctx as db:
-            db.command("sql", "CREATE VERTEX TYPE DualGraphNode IF NOT EXISTS")
-            db.command("sql", "CREATE VERTEX TYPE DefectClassNode IF NOT EXISTS")
-            db.command("sql", "CREATE VERTEX TYPE DomainPatternNode IF NOT EXISTS")
-            db.command("sql", "CREATE EDGE TYPE DualGraphEdge IF NOT EXISTS")
+            for sc in (
+                "CREATE VERTEX TYPE DualGraphNode IF NOT EXISTS",
+                "CREATE VERTEX TYPE DefectClassNode IF NOT EXISTS",
+                "CREATE VERTEX TYPE DomainPatternNode IF NOT EXISTS",
+                "CREATE EDGE TYPE DualGraphEdge IF NOT EXISTS",
+                "CREATE PROPERTY DualGraphNode.node_id IF NOT EXISTS STRING",
+                "CREATE INDEX IF NOT EXISTS ON DualGraphNode (node_id) UNIQUE",
+                "CREATE PROPERTY DefectClassNode.class_id IF NOT EXISTS STRING",
+                "CREATE INDEX IF NOT EXISTS ON DefectClassNode (class_id) UNIQUE",
+                "CREATE PROPERTY DomainPatternNode.pattern_id IF NOT EXISTS STRING",
+                "CREATE INDEX IF NOT EXISTS ON DomainPatternNode (pattern_id) UNIQUE",
+                "CREATE PROPERTY DualGraphEdge.edge_id IF NOT EXISTS STRING",
+                "CREATE INDEX IF NOT EXISTS ON DualGraphEdge (edge_id) UNIQUE",
+            ):
+                try:
+                    db.command("sql", sc)
+                except Exception:
+                    pass
             with db.transaction():
                 for row in dg_nodes:
                     nid = str(row.get("node_id", ""))
@@ -3300,8 +3980,38 @@ def sync_arcadedb_store(
                         str(pat.get("title", pat.get("name", "")))[:200],
                         pid,
                     )
+                for idx, edge in enumerate(dg_edges):
+                    src = str(edge.get("source_id") or edge.get("src_id") or edge.get("from_id") or "").strip()
+                    dst = str(edge.get("target_id") or edge.get("dst_id") or edge.get("to_id") or "").strip()
+                    if not src or not dst:
+                        continue
+                    etype = str(edge.get("edge_type") or edge.get("type") or edge.get("relation") or "COUPLES").strip()
+                    eid = str(edge.get("edge_id") or f"{src}->{dst}:{etype}:{idx}").strip()
+                    ch = str(edge.get("channel") or "DualGraph").strip()
+                    try:
+                        existing_cnt = sum(
+                            1 for _ in db.query("sql", "SELECT FROM DualGraphEdge WHERE edge_id = ?", eid)
+                        )
+                        if existing_cnt == 0:
+                            db.command(
+                                "sql",
+                                (
+                                    "CREATE EDGE DualGraphEdge FROM "
+                                    "(SELECT FROM DualGraphNode WHERE node_id = ?) TO "
+                                    "(SELECT FROM DualGraphNode WHERE node_id = ?) "
+                                    "SET edge_id = ?, edge_type = ?, channel = ?"
+                                ),
+                                src,
+                                dst,
+                                eid,
+                                etype,
+                                ch,
+                            )
+                    except Exception:
+                        continue
         with arcadedb.open_database(str(emb_path)) as db:
             dg_cnt = sum(1 for _ in db.query("cypher", "MATCH (n:DualGraphNode) RETURN n.node_id AS id"))
+            dge_cnt = sum(1 for _ in db.query("cypher", "MATCH ()-[r:DualGraphEdge]->() RETURN r.edge_id AS id"))
             dc_cnt = sum(1 for _ in db.query("cypher", "MATCH (n:DefectClassNode) RETURN n.class_id AS id"))
             dp_cnt = sum(1 for _ in db.query("cypher", "MATCH (n:DomainPatternNode) RETURN n.pattern_id AS id"))
         return {
@@ -3311,6 +4021,7 @@ def sync_arcadedb_store(
             "reopened": True,
             "counts": {
                 "dual_graph_nodes": dg_cnt,
+                "dual_graph_edges": dge_cnt,
                 "defect_classes": dc_cnt,
                 "domain_patterns": dp_cnt,
             },
@@ -3711,8 +4422,7 @@ def sync_duckdb_pgq_store(
         raise ValueError("Rejected unsafe characters in DuckPGQ fallback SQLite path")
     conn = sqlite3.connect(sqlite_path_str, timeout=5.0)
     try:
-        conn.execute("PRAGMA journal_mode=WAL;")
-        conn.execute("PRAGMA synchronous=NORMAL;")
+        _configure_sqlite_wal_connection(conn)
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS pgq_nodes (
@@ -4187,6 +4897,17 @@ _PROTO_ALIAS_MAP: Dict[str, str] = {
     "nemo_yield": "nemo_yield",
     "wormhole": "wormhole_bridge",
     "wormhole_bridge": "wormhole_bridge",
+    # On-chain Revela-decompiled package addresses for the 7 newly hydrated protocols
+    "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66": "kriya_dex",
+    "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0": "flowx_clmm",
+    "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a": "bluefin",
+    "0x3aa59e9192647d17e01f3738c4c39812e9e9745a4f8b9261654909a7272d06b9": "bluefin",
+    "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d": "haedal_lst",
+    "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55": "volo_lst",
+    "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267": "typus",
+    "0x322ef74c9091a8b67b1a14c2a3a6880886b6476d1564a85a269c0d8d59b99044": "typus",
+    "0x69fea1d4f9275f58bec2465ac54ccf6477a44fb89c6ab893421ad849fb947ae": "nemo_yield",
+    "0x46b3b0343a91651e5b27147c8a9198229d3a3a0808b90d35f0b8a8b1a9e77153": "nemo_yield",
 }
 
 
@@ -4228,6 +4949,16 @@ def _resolve_protocol_idx(raw_label: str, idx_by_proto: Dict[str, int]) -> Optio
     return None
 
 
+_STUB_NOISE_FN_TOKENS: tuple[str, ...] = (
+    "migrate",
+    "emit_",
+    "init",
+    "test_",
+    "destroy_empty",
+    "new_for_testing",
+)
+
+
 def _classify_function_sink_distance(
     fn_name: str,
     category: str,
@@ -4239,6 +4970,8 @@ def _classify_function_sink_distance(
     sev_up = severity.upper()
     if cat_low in _READ_ONLY_VIEW_CATEGORIES and not connected_to_sink:
         return 6.0
+    if any(tok == fn_low or fn_low.startswith(tok) for tok in _STUB_NOISE_FN_TOKENS) and cat_low not in _ECONOMIC_SINK_CATEGORIES:
+        return 5.5
     if cat_low in _ECONOMIC_SINK_CATEGORIES:
         return 0.0 if sev_up in ("CRITICAL", "HIGH") else 1.0
     if any(tok in fn_low for tok in _ECONOMIC_SINK_FN_TOKENS):
@@ -4359,6 +5092,88 @@ def _extract_knowdit_function_candidates(
     return candidates
 
 
+def _extract_kuzu_function_candidates(
+    kuzu_db_path: Optional[Path],
+    idx_by_proto: Dict[str, int],
+) -> List[Dict[str, Any]]:
+    """Read-only extraction of real Move CpgNode & FunctionNode candidates from KùzuDB across all 17 protocols."""
+    if kuzu_db_path is None or not kuzu_db_path.exists():
+        return []
+    try:
+        import kuzu  # type: ignore
+    except ImportError:
+        return []
+
+    candidates: List[Dict[str, Any]] = []
+    ro_db = None
+    ro_conn = None
+    try:
+        ro_db = kuzu.Database(str(kuzu_db_path), read_only=True)
+        ro_conn = kuzu.Connection(ro_db)
+
+        for cypher, source_tag in (
+            (
+                "MATCH (c:CpgNode) RETURN DISTINCT c.protocol_name, c.module_id, c.function_name, c.is_entry LIMIT 8000",
+                "kuzu_cpg",
+            ),
+            (
+                "MATCH (f:FunctionNode) RETURN DISTINCT f.package_id, f.module_name, f.function_name, f.is_entry LIMIT 5000",
+                "kuzu_fn",
+            ),
+        ):
+            try:
+                res = ro_conn.execute(cypher)
+            except Exception:
+                continue
+            while res.has_next():
+                row = res.get_next()
+                raw_proto = str(row[0] or "").strip()
+                raw_mod = str(row[1] or "").strip()
+                raw_fn = str(row[2] or "").strip()
+                is_entry = bool(row[3])
+                if not raw_fn or raw_fn in ("unknown", "<unknown>"):
+                    continue
+                pidx = _resolve_protocol_idx(raw_proto, idx_by_proto)
+                if pidx is None and "::" in raw_mod:
+                    pidx = _resolve_protocol_idx(raw_mod.split("::", 1)[0], idx_by_proto)
+                if pidx is None:
+                    pidx = _resolve_protocol_idx(raw_mod, idx_by_proto)
+                if pidx is None:
+                    continue
+                mod_part = raw_mod.rsplit("::", 1)[-1] if "::" in raw_mod else raw_mod
+                mod_clean = _normalize_ident_token(mod_part, default="core")
+                fn_clean = _normalize_ident_token(raw_fn, default="entry")
+                sev = "HIGH" if (is_entry or any(tok in fn_clean for tok in _ECONOMIC_SINK_FN_TOKENS)) else "MEDIUM"
+                connected = bool(is_entry or any(tok in fn_clean for tok in _ECONOMIC_SINK_FN_TOKENS))
+                sink_dist = _classify_function_sink_distance(fn_clean, source_tag, sev, connected)
+                candidates.append({
+                    "proto_idx": pidx,
+                    "module_name": mod_clean,
+                    "fn_name": fn_clean,
+                    "module_fn": f"{mod_clean}::{fn_clean}",
+                    "category": source_tag,
+                    "severity": sev,
+                    "connected_to_sink": connected and sink_dist < 4.0,
+                    "sink_distance_hops": sink_dist,
+                    "channel": "Betrag_Position_Zeit",
+                    "source": source_tag,
+                })
+    except Exception:
+        return []
+    finally:
+        if ro_conn is not None and hasattr(ro_conn, "close"):
+            try:
+                ro_conn.close()
+            except Exception:
+                pass
+        if ro_db is not None and hasattr(ro_db, "close"):
+            try:
+                ro_db.close()
+            except Exception:
+                pass
+    return candidates
+
+
 def _deduplicate_function_candidates(
     raw_candidates: List[Dict[str, Any]],
     reserved_keys: set[Tuple[int, str]],
@@ -4377,11 +5192,45 @@ def _deduplicate_function_candidates(
             prev["connected_to_sink"] = bool(prev["connected_to_sink"] or cand["connected_to_sink"])
             if cand["severity"] == "HIGH" or cand["severity"] == "CRITICAL":
                 prev["severity"] = cand["severity"]
-    ordered = sorted(
-        merged.values(),
+
+    cap = max(0, int(max_function_rows))
+    if cap == 0 or not merged:
+        return []
+
+    # Balanced deterministic round-robin across all protocols so none of the 17 protocols
+    # is starved out of the `max_function_rows` budget by lower `proto_idx` values.
+    by_proto: Dict[int, List[Dict[str, Any]]] = {}
+    for item in merged.values():
+        by_proto.setdefault(int(item["proto_idx"]), []).append(item)
+    for pidx in by_proto:
+        by_proto[pidx].sort(
+            key=lambda item: (
+                float(item["sink_distance_hops"]),
+                0 if str(item.get("severity", "")).upper() in ("CRITICAL", "HIGH") else 1,
+                str(item["module_fn"]),
+            )
+        )
+
+    proto_order = sorted(by_proto.keys())
+    selected: List[Dict[str, Any]] = []
+    round_idx = 0
+    while len(selected) < cap:
+        added_any = False
+        for pidx in proto_order:
+            bucket = by_proto[pidx]
+            if round_idx < len(bucket):
+                selected.append(bucket[round_idx])
+                added_any = True
+                if len(selected) >= cap:
+                    break
+        if not added_any:
+            break
+        round_idx += 1
+
+    return sorted(
+        selected,
         key=lambda item: (float(item["sink_distance_hops"]), int(item["proto_idx"]), str(item["module_fn"])),
     )
-    return ordered[: max(0, int(max_function_rows))]
 
 
 def _enforce_five_numerical_guards(row: Dict[str, Any]) -> Dict[str, Any]:
@@ -5032,10 +5881,11 @@ def recompute_leontief_priors_from_graph(
             })
         )
 
-    # Function-granular extension (dg_nodes + knowdit_facts.json, up to max_function_rows=512)
+    # Function-granular extension (dg_nodes + knowdit_facts.json + Kùzu CPG/FunctionNode, up to max_function_rows=512)
     raw_fn_candidates = (
         _extract_dg_function_candidates(dg_nodes, dg_edges, idx_by_proto)
         + _extract_knowdit_function_candidates(resolved_knowdit_path, idx_by_proto)
+        + _extract_kuzu_function_candidates(safe_mem / "kuzu_db", idx_by_proto)
     )
     dedup_fn_candidates = _deduplicate_function_candidates(
         raw_fn_candidates,

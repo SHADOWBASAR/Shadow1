@@ -458,6 +458,8 @@ def _scan_move_file_for_risks(
     move_file: Path,
     protocol: str,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    if not move_file.is_file():
+        return [], []
     text = move_file.read_text(encoding="utf-8", errors="ignore")
     lines = text.splitlines()
     functions: list[dict[str, Any]] = []
@@ -669,8 +671,14 @@ def audit_eleven_frameworks_and_e2_corroboration(
         "cvc5": shutil.which("cvc5"),
     }
 
+    cvlm_probe = _probe_tool_status("cvlm", ["cvlm"], ["--version"], runner)
+    if cvlm_probe.get("binary"):
+        cvlm_verify = runner([cvlm_probe["binary"], "verify", "--package", str(mt_root)], 10)
+        if cvlm_verify.get("returncode") == 127 or "BLOCKED_BY_MISSING_CERTORA_PROVER" in (cvlm_verify.get("stdout", "") + cvlm_verify.get("stderr", "")):
+            cvlm_probe["status"] = "BLOCKED_BY_MISSING_CERTORA_PROVER"
+
     framework_statuses = [
-        _probe_tool_status("skry", ["skry"], ["--version"], runner),
+        _probe_tool_status("skry", ["skry"], ["--help"], runner),
         _probe_tool_status("move-scanner", ["move-scanner"], ["--version"], runner),
         {"tool": "knowdit", "status": "OK", "binary": "scripts/knowdit_rex_ityfuzz_graph_engine.py"},
         _probe_tool_status("knowdit-parser", ["knowdit-parser"], ["--help"], runner),
@@ -685,7 +693,7 @@ def audit_eleven_frameworks_and_e2_corroboration(
             "z3": bins.get("z3"),
             "cvc5": bins.get("cvc5"),
         },
-        _probe_tool_status("cvlm", ["cvlm"], ["--version"], runner),
+        cvlm_probe,
     ]
 
     scanned_functions: list[dict[str, Any]] = []

@@ -361,6 +361,51 @@ class GitOpsGuardTests(unittest.TestCase):
         exit_code = guard.main(["check-doc-integrity", "--root", str(REPO_ROOT)])
         self.assertEqual(exit_code, 0)
 
+    def test_bundle_backup_tree_kuzu_and_oversized_blobs_blocked(self):
+        self._write("artifacts/release_stage.bundle", "bundle-bytes")
+        self._write("backups/jetson_ro_backup/memory/kuzu_db", "kuzu-bytes")
+        self._write("big_blob.bin", "X" * 2048)
+        self._git(
+            "add",
+            "artifacts/release_stage.bundle",
+            "backups/jetson_ro_backup/memory/kuzu_db",
+            "big_blob.bin",
+        )
+        res = guard.check_staged(self.root, max_blob_bytes=1024)
+        self.assertFalse(res["ok"])
+        joined = "\n".join(res["errors"])
+        self.assertIn("forbidden_suffix:.bundle:artifacts/release_stage.bundle", joined)
+        self.assertIn("forbidden_kuzu_db_path:backups/jetson_ro_backup/memory/kuzu_db", joined)
+        self.assertIn("staged_blob_too_large:big_blob.bin:bytes=2048,limit=1024", joined)
+
+    def test_check_push_safety_detects_oversized_and_forbidden_commits(self):
+        base = self._git("rev-parse", "HEAD").decode().strip()
+        self._write("app.py", "def run():\n    return 7\n")
+        self._git("add", "app.py")
+        self._git("commit", "-qm", "clean-commit")
+        clean_head = self._git("rev-parse", "HEAD").decode().strip()
+
+        clean_res = guard.check_push_safety(self.root, f"{base}..{clean_head}", max_blob_bytes=1024)
+        self.assertTrue(clean_res["ok"], clean_res)
+        self.assertEqual(clean_res["commits_checked"], 1)
+
+        self._write("artifacts/release_bad.bundle", "Y" * 4096)
+        self._git("add", "artifacts/release_bad.bundle")
+        self._git("commit", "-qm", "bad-bundle-commit")
+        bad_head = self._git("rev-parse", "HEAD").decode().strip()
+
+        bad_res = guard.check_push_safety(self.root, f"{base}..{bad_head}", max_blob_bytes=1024)
+        self.assertFalse(bad_res["ok"])
+        joined = "\n".join(bad_res["errors"])
+        self.assertIn("forbidden_suffix:.bundle:artifacts/release_bad.bundle", joined)
+        self.assertIn("oversized_blob_gt_limit:", joined)
+        self.assertEqual(
+            guard.main(
+                ["check-push-safety", "--root", str(self.root), "--range", f"{base}..{bad_head}", "--max-blob-bytes", "1024"]
+            ),
+            1,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,12 +37,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 _CANDIDATE_WORKSPACE = Path(__file__).resolve().parent.parent
-WORKSPACE_DIR = (
-    Path("/mnt/disks/shadow-data/Shadow1")
-    if Path("/mnt/disks/shadow-data/Shadow1/edge_memory").is_dir()
-    and not (_CANDIDATE_WORKSPACE / "edge_memory").is_dir()
-    else _CANDIDATE_WORKSPACE
+_CANDIDATE_SRC = _CANDIDATE_WORKSPACE / "src"
+if _CANDIDATE_SRC.is_dir() and str(_CANDIDATE_SRC) not in sys.path:
+    sys.path.insert(0, str(_CANDIDATE_SRC))
+from sui_audit_workflow.azure_paths import (  # noqa: E402
+    is_azure_or_vm_host,
+    resolve_bin_dir,
+    resolve_data_root,
+    resolve_memory_store_path,
+    resolve_move_targets_dir as _resolve_shared_move_targets_dir,
+    resolve_repo_root,
 )
+
+WORKSPACE_DIR = resolve_repo_root(_CANDIDATE_WORKSPACE, marker_rel="edge_memory")
 if str(WORKSPACE_DIR) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_DIR))
 CONFIG_PATH = WORKSPACE_DIR / "config" / "gcp-targets.json"
@@ -58,28 +65,27 @@ if CONFIG_PATH.exists():
     except Exception:
         pass
 
-# Paths (Dual-VM: GCP /mnt/disks/shadow-data AND Azure /srv/shadow/prod)
-_ENV_DATA_ROOT = os.environ.get("SHADOW_DATA_ROOT") or os.environ.get("SHADOW_BASE_DIR")
-if _ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT):
-    IS_VM = True
-    BASE_DIR = _ENV_DATA_ROOT
-elif os.path.exists("/mnt/disks/shadow-data"):
-    IS_VM = True
-    BASE_DIR = "/mnt/disks/shadow-data"
-elif os.path.exists("/srv/shadow/prod"):
-    IS_VM = True
-    BASE_DIR = "/srv/shadow/prod"
-else:
-    IS_VM = False
-    BASE_DIR = str(WORKSPACE_DIR / "data")
+# Paths (Azure-first: /srv/shadow/prod & /srv/shadow/ref/move_targets, env-overridable)
+IS_VM = is_azure_or_vm_host(WORKSPACE_DIR)
+BASE_DIR = resolve_data_root(WORKSPACE_DIR)
+
+def resolve_move_targets_dir() -> str:
+    """Move packages for Knowdit, Revela, Skry and the Leontief gap pass.
+
+    Azure prefers SHADOW_MOVE_TARGETS_DIR -> /srv/shadow/ref/move_targets.
+    Respects test monkeypatches of `BASE_DIR` when `SHADOW_MOVE_TARGETS_DIR` is unset.
+    """
+    env_dir = (os.environ.get("SHADOW_MOVE_TARGETS_DIR") or "").strip()
+    if env_dir and os.path.isdir(env_dir):
+        return env_dir
+    if BASE_DIR != resolve_data_root(WORKSPACE_DIR):
+        return os.path.join(BASE_DIR, "move_targets")
+    return _resolve_shared_move_targets_dir(WORKSPACE_DIR)
+
 
 MOVY_RUNS = os.path.join(BASE_DIR, "movy_runs")
 SHADOW_UNIFIED_SQLITE = os.path.join(MOVY_RUNS, "shadow_unified_graph.sqlite3")
-MOVY_ANALYSIS_SQLITE = (
-    os.path.join(BASE_DIR, "Shadow1/data/movy_analysis.sqlite3")
-    if os.path.exists(os.path.join(BASE_DIR, "Shadow1"))
-    else str(WORKSPACE_DIR / "data" / "movy_analysis.sqlite3")
-)
+MOVY_ANALYSIS_SQLITE = str(resolve_memory_store_path("movy_analysis.sqlite3", WORKSPACE_DIR))
 SOLVER_METRICS = os.path.join(MOVY_RUNS, "solver_racing_metrics.json")
 SOLVER_RACER_PY = (
     os.path.join(BASE_DIR, "real_dual_solver_smt_racer.py")
@@ -323,6 +329,15 @@ XORACLE_RULES_PACKAGE_ID = "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac53
 TURBOS_CLMM_PACKAGE_ID = "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1"
 BUCKET_CORE_PACKAGE_ID = "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2"
 AFTERMATH_CORE_PACKAGE_ID = "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c"
+WORMHOLE_BRIDGE_PACKAGE_ID = "0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d"
+KRIYA_CLMM_PACKAGE_ID = "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66"
+FLOWX_CLMM_PACKAGE_ID = "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0"
+BLUEFIN_PERPS_PACKAGE_ID = "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267"
+HAEDAL_LST_PACKAGE_ID = "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d"
+VOLO_LST_PACKAGE_ID = "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55"
+TYPUS_DOV_PACKAGE_ID = "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a"
+NEMO_YIELD_PACKAGE_ID = "0x45fe3ef1ed2d9b444b8041a84e426242ad129483bf56000cdd514b8065967f4d"
+WORKER_ROTATION_SECS = int(os.environ.get("SHADOW_WORKER_ROTATION_SECS", "600"))
 
 # Target-scoped `--histories` packages (1-3 relevant packages per worker instead of all 29)
 # to prevent cold-start WAN GraphQL pagination stalls while keeping full `--onchains` bytecode.
@@ -358,15 +373,28 @@ MAINNET_LATEST_EPOCH_MS = int(
 )
 
 
+# Absent on public GraphQL at 2026-11-29. Passing them makes every Movy worker
+# abort in movy-replay env.rs before the first execution.
+_UNRESOLVED_ONCHAIN_PACKAGES = {
+    "0x91bf63da7702f346914d79d9687b576577b3be838f217a660271066926637302",
+    "0x07871c4b3c847a0f674510d4978d5cf6f960452795e8ff6f189fd2088a3f6ac7",
+}
+_UNRESOLVED_ROOT_OBJECTS = {
+    "0x84030d26f9daaa260a9f5d1346fe0aa289873d6b1d6dbca4263720760ab5f381",
+}
+
+
 def get_harvested_onchain_args(target: str | None = None) -> str:
     """Build harvested onchain, history, objects and latest Mainnet checkpoint args without -f.
 
     When `target` is supplied, `--histories` is scoped to `TARGET_HISTORY_PACKAGES[target]`
     (1-3 relevant packages instead of all 29) so cold workers never stall on quadratic WAN history scans.
     """
-    onchains_str = ",".join(VERIFIED_ONCHAINS)
+    live_onchains = [pkg for pkg in VERIFIED_ONCHAINS if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES]
+    onchains_str = ",".join(live_onchains)
     if target and target in TARGET_HISTORY_PACKAGES:
-        histories_str = ",".join(TARGET_HISTORY_PACKAGES[target])
+        histories = [pkg for pkg in TARGET_HISTORY_PACKAGES[target] if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES]
+        histories_str = ",".join(histories) if histories else onchains_str
     else:
         histories_str = onchains_str
     objects_collected = []
@@ -389,8 +417,9 @@ def get_harvested_onchain_args(target: str | None = None) -> str:
         except Exception:
             pass
     for root_obj in CANONICAL_ROOT_OBJECTS:
-        if root_obj not in objects_collected:
+        if root_obj not in objects_collected and root_obj not in _UNRESOLVED_ROOT_OBJECTS:
             objects_collected.append(root_obj)
+    objects_collected = [obj for obj in objects_collected if obj not in _UNRESOLVED_ROOT_OBJECTS]
     objs_str = ",".join(objects_collected)
     args = [
         "--graphql-deployment",
@@ -592,28 +621,39 @@ def resolve_real_pyth_vaa_with_telemetry(
                     get_price_info_object_grpc,
                     price_telemetry_at_checkpoint,
                     price_telemetry_from_object,
+                    read_price_info_object_from_local_snapshots,
                 )
             except ImportError:
                 from pyth_price_info_reader import (
                     get_price_info_object_grpc,
                     price_telemetry_at_checkpoint,
                     price_telemetry_from_object,
+                    read_price_info_object_from_local_snapshots,
                 )
 
             symbol = "SUI_USD"
             object_id = VERIFIED_PYTH_PRICE_INFO_OBJECTS[symbol]
-            raw_obj = get_price_info_object_grpc(object_id)
+            evidence: dict[str, Any] | None = None
             try:
-                evidence = price_telemetry_from_object(
-                    raw_obj, object_id, feed_ids[symbol], eff_checkpoint
-                )
-            except ValueError:
-                if isinstance(raw_obj.get("contents"), bytes):
-                    evidence = price_telemetry_at_checkpoint(
+                raw_obj = get_price_info_object_grpc(object_id)
+                try:
+                    evidence = price_telemetry_from_object(
                         raw_obj, object_id, feed_ids[symbol], eff_checkpoint
                     )
-                else:
+                except ValueError:
+                    if isinstance(raw_obj.get("contents"), bytes):
+                        evidence = price_telemetry_at_checkpoint(
+                            raw_obj, object_id, feed_ids[symbol], eff_checkpoint
+                        )
+                    else:
+                        raise
+            except Exception:
+                evidence = read_price_info_object_from_local_snapshots(
+                    object_id, feed_ids[symbol], checkpoint=eff_checkpoint
+                )
+                if evidence is None:
                     raise
+
             evidence.update({
                 "price_info_objects": dict(VERIFIED_PYTH_PRICE_INFO_OBJECTS),
                 "http_status": http_status,
@@ -803,6 +843,50 @@ TARGET_COMMANDS = {
         f"{get_target_oracle_extra_sources_arg('w10_orderbook_hydrated')}"
         f"-o {MOVY_RUNS}/w10_orderbook_hydrated/output_latest --time-limit 86400"
     ),
+}
+_ORIGINAL_TARGET_COMMANDS_SNAPSHOT = dict(TARGET_COMMANDS)
+
+CANONICAL_17_MOVY_PROTOCOLS: dict[str, dict[str, Any]] = {
+    "cetus_clmm": {"packages": [CETUS_CLMM_PACKAGE_ID], "flash_wrapper": "cetus"},
+    "navi_prime": {"packages": [NAVI_CORE_PACKAGE_ID, NAVI_UPGRADE_PACKAGE_ID, NAVI_ORACLE_PACKAGE_ID], "flash_wrapper": "navi"},
+    "deepbook": {"packages": [DEEPBOOK_V3_PACKAGE_ID], "flash_wrapper": "deepbook"},
+    "scallop_protocol": {"packages": [SCALLOP_CORE_PACKAGE_ID, SCALLOP_MARKET_PACKAGE_ID], "flash_wrapper": "scallop"},
+    "suilend": {"packages": [SUILEND_CORE_PACKAGE_ID], "flash_wrapper": "suilend"},
+    "x_oracle": {"packages": [XORACLE_RULES_PACKAGE_ID, PYTH_CORE_PACKAGE_ID, PYTH_PRICE_PACKAGE_ID], "flash_wrapper": None},
+    "turbos": {"packages": [TURBOS_CLMM_PACKAGE_ID], "flash_wrapper": "cetus"},
+    "bucket": {"packages": [BUCKET_CORE_PACKAGE_ID], "flash_wrapper": "cetus"},
+    "aftermath": {"packages": [AFTERMATH_CORE_PACKAGE_ID], "flash_wrapper": "cetus"},
+    "wormhole_bridge": {"packages": [WORMHOLE_BRIDGE_PACKAGE_ID], "flash_wrapper": None},
+    "kriya": {"packages": [KRIYA_CLMM_PACKAGE_ID], "flash_wrapper": "cetus", "local_dir": "kriya"},
+    "flowx": {"packages": [FLOWX_CLMM_PACKAGE_ID], "flash_wrapper": "cetus"},
+    "bluefin": {"packages": [BLUEFIN_PERPS_PACKAGE_ID], "flash_wrapper": "deepbook"},
+    "haedal": {"packages": [HAEDAL_LST_PACKAGE_ID], "flash_wrapper": "cetus"},
+    "volo": {"packages": [VOLO_LST_PACKAGE_ID], "flash_wrapper": "cetus"},
+    "typus": {"packages": [TYPUS_DOV_PACKAGE_ID], "flash_wrapper": "cetus"},
+    "nemo": {"packages": [NEMO_YIELD_PACKAGE_ID], "flash_wrapper": "nemo"},
+}
+
+CROSS_PROTOCOL_TRIPLET_SPECS: dict[str, dict[str, Any]] = {
+    "triplet1_cetus_navi_deepbook": {
+        "packages": [CETUS_CLMM_PACKAGE_ID, NAVI_CORE_PACKAGE_ID, DEEPBOOK_V3_PACKAGE_ID],
+        "flash_wrapper": "cetus",
+        "leontief_protocol_key": "cetus",
+    },
+    "triplet2_scallop_suilend_xoracle": {
+        "packages": [SCALLOP_CORE_PACKAGE_ID, SUILEND_CORE_PACKAGE_ID, PYTH_PRICE_PACKAGE_ID],
+        "flash_wrapper": "scallop",
+        "leontief_protocol_key": "scallop",
+    },
+    "triplet3_kriya_flowx_bluefin": {
+        "packages": [KRIYA_CLMM_PACKAGE_ID, FLOWX_CLMM_PACKAGE_ID, BLUEFIN_PERPS_PACKAGE_ID],
+        "flash_wrapper": "cetus",
+        "leontief_protocol_key": "kriya",
+    },
+    "triplet4_haedal_volo_nemo_typus": {
+        "packages": [HAEDAL_LST_PACKAGE_ID, VOLO_LST_PACKAGE_ID, NEMO_YIELD_PACKAGE_ID, TYPUS_DOV_PACKAGE_ID],
+        "flash_wrapper": "nemo",
+        "leontief_protocol_key": "nemo",
+    },
 }
 
 
@@ -1147,6 +1231,65 @@ SUPRA_DIIM_TARGET_ENTRYPOINTS: dict[str, list[tuple[str, str]]] = {
         (SUILEND_CORE_PACKAGE_ID, "lending_market::liquidate"),
         (XORACLE_RULES_PACKAGE_ID, "x_oracle::price_update_request"),
     ],
+    "x_oracle": [
+        (XORACLE_RULES_PACKAGE_ID, "x_oracle::price_update_request"),
+        (PYTH_PRICE_PACKAGE_ID, "price_info::update_price_info_object"),
+    ],
+    "turbos": [
+        (TURBOS_CLMM_PACKAGE_ID, "pool::swap"),
+        (TURBOS_CLMM_PACKAGE_ID, "pool::flash_swap"),
+    ],
+    "bucket": [
+        (BUCKET_CORE_PACKAGE_ID, "buck::borrow"),
+        (BUCKET_CORE_PACKAGE_ID, "tank::absorb"),
+    ],
+    "aftermath": [
+        (AFTERMATH_CORE_PACKAGE_ID, "swap::swap_exact_in"),
+        (AFTERMATH_CORE_PACKAGE_ID, "pool::withdraw"),
+    ],
+    "wormhole_bridge": [
+        (WORMHOLE_BRIDGE_PACKAGE_ID, "vaa::parse_and_verify"),
+        (WORMHOLE_BRIDGE_PACKAGE_ID, "complete_transfer::authorize_transfer"),
+    ],
+    "kriya": [
+        (KRIYA_CLMM_PACKAGE_ID, "spot_dex::swap_token_x"),
+        (KRIYA_CLMM_PACKAGE_ID, "spot_dex::swap_token_y"),
+    ],
+    "flowx": [
+        (FLOWX_CLMM_PACKAGE_ID, "router::swap_exact_input"),
+        (FLOWX_CLMM_PACKAGE_ID, "pair::swap"),
+    ],
+    "bluefin": [
+        (BLUEFIN_PERPS_PACKAGE_ID, "exchange::trade"),
+        (BLUEFIN_PERPS_PACKAGE_ID, "margin_bank::withdraw_from_bank"),
+    ],
+    "haedal": [
+        (HAEDAL_LST_PACKAGE_ID, "staking::request_stake_coin"),
+        (HAEDAL_LST_PACKAGE_ID, "staking::request_unstake_instant"),
+    ],
+    "volo": [
+        (VOLO_LST_PACKAGE_ID, "native_pool::stake"),
+        (VOLO_LST_PACKAGE_ID, "native_pool::unstake"),
+    ],
+    "typus": [
+        (TYPUS_DOV_PACKAGE_ID, "typus_dov_single::bid"),
+        (TYPUS_DOV_PACKAGE_ID, "typus_dov_single::exercise"),
+    ],
+    "nemo": [
+        (NEMO_YIELD_PACKAGE_ID, "market::swap_exact_pt_for_sy"),
+        (NEMO_YIELD_PACKAGE_ID, "py::redeem_py"),
+    ],
+    "triplet3_kriya_flowx_bluefin": [
+        (KRIYA_CLMM_PACKAGE_ID, "spot_dex::swap_token_x"),
+        (FLOWX_CLMM_PACKAGE_ID, "router::swap_exact_input"),
+        (BLUEFIN_PERPS_PACKAGE_ID, "exchange::trade"),
+    ],
+    "triplet4_haedal_volo_nemo_typus": [
+        (HAEDAL_LST_PACKAGE_ID, "staking::request_unstake_instant"),
+        (VOLO_LST_PACKAGE_ID, "native_pool::unstake"),
+        (NEMO_YIELD_PACKAGE_ID, "market::swap_exact_pt_for_sy"),
+        (TYPUS_DOV_PACKAGE_ID, "typus_dov_single::exercise"),
+    ],
 }
 
 
@@ -1323,9 +1466,206 @@ def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = No
     return cmd_argv + extra_flags
 
 
-def check_and_monitor_processes() -> dict:
-    """Check status of all configured Movy instances and SMT racer, enforcing per-worker RSS ceiling,
-    eval.json stagnation watchdog, and safe respawn without -f."""
+def _parse_ps_etime_seconds(etime_raw: str) -> int:
+    """Parse POSIX `ps -o etime` strings (`MM:SS`, `HH:MM:SS`, `D-HH:MM:SS`) into seconds."""
+    text = str(etime_raw or "").strip()
+    if not text:
+        return 0
+    days = 0
+    if "-" in text:
+        day_part, text = text.split("-", 1)
+        if not day_part.isdigit():
+            return 0
+        days = int(day_part)
+    parts = text.split(":")
+    if not all(p.isdigit() for p in parts):
+        return 0
+    vals = [int(p) for p in parts]
+    if len(vals) == 2:
+        return days * 86400 + vals[0] * 60 + vals[1]
+    if len(vals) == 3:
+        return days * 86400 + vals[0] * 3600 + vals[1] * 60 + vals[2]
+    return 0
+
+
+def build_rotating_17_plus_triplet_commands(
+    rpc_url: str | None = None,
+    time_limit_secs: int | None = None,
+    move_targets_dir: str | None = None,
+    movy_runs_dir: str | None = None,
+) -> dict[str, str]:
+    """Build bounded-slice `movy sui fuzz` commands across all 17 Sui protocols + 4 cross-protocol triplets."""
+    eff_rpc = rpc_url or PARALLAX_RPC
+    slice_secs = max(60, int(time_limit_secs if time_limit_secs is not None else WORKER_ROTATION_SECS))
+    eff_runs = movy_runs_dir or MOVY_RUNS
+    eff_targets_dir = move_targets_dir or resolve_move_targets_dir()
+    base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
+    root_objs = [obj for obj in CANONICAL_ROOT_OBJECTS if obj not in _UNRESOLVED_ROOT_OBJECTS]
+
+    commands: dict[str, str] = {}
+    specs: dict[str, dict[str, Any]] = {}
+    specs.update(CANONICAL_17_MOVY_PROTOCOLS)
+    specs.update(CROSS_PROTOCOL_TRIPLET_SPECS)
+
+    for target, spec in specs.items():
+        pkgs = [p for p in spec.get("packages", []) if p not in _UNRESOLVED_ONCHAIN_PACKAGES]
+        wrapper = spec.get("flash_wrapper")
+        wrapper_arg = f"--flash-wrapper {wrapper} " if wrapper else ""
+        oracle_arg = get_target_oracle_extra_sources_arg(target)
+        out_dir = os.path.join(eff_runs, target, "output_latest")
+
+        local_rel = spec.get("local_dir")
+        local_pkg_dir = os.path.join(eff_targets_dir, local_rel) if local_rel else None
+        if local_pkg_dir and os.path.isfile(os.path.join(local_pkg_dir, "Move.toml")):
+            install_dir = os.path.join(MOVY_BUILD_ROOT, target)
+            commands[target] = (
+                f"/usr/local/bin/movy sui fuzz "
+                f"{wrapper_arg}-l {local_pkg_dir} --install-dir {install_dir} "
+                f"{oracle_arg}-o {out_dir} --time-limit {slice_secs}"
+            )
+            continue
+
+        histories = ",".join(pkgs) if pkgs else base_onchains
+        onchains_set = ["0x2", "0x1", "0x3"]
+        for p in pkgs:
+            if p not in onchains_set:
+                onchains_set.append(p)
+        onchains_str = base_onchains if target in _ORIGINAL_TARGET_COMMANDS_SNAPSHOT else ",".join(onchains_set)
+        objs_arg = f"--objects {','.join(root_objs)} " if root_objs and target in _ORIGINAL_TARGET_COMMANDS_SNAPSHOT else ""
+        commands[target] = (
+            f"/usr/local/bin/movy sui fuzz "
+            f"{wrapper_arg}-r {eff_rpc} --graphql-deployment "
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
+            f"--onchains {onchains_str} --histories {histories} {objs_arg}"
+            f"{oracle_arg}-o {out_dir} --time-limit {slice_secs}"
+        )
+    return commands
+
+
+def rank_and_rotate_movy_targets(
+    commands: dict[str, str] | None = None,
+    *,
+    ipc_dir: str | None = None,
+    max_workers: int = 4,
+    state_path: str | None = None,
+    now_ts: float | None = None,
+    rotation_interval_secs: int | None = None,
+) -> tuple[list[tuple[str, str]], dict[str, Any]]:
+    """Order 17-protocol + triplet targets by 529 Leontief priors & 7-solver projection, then rotate a bounded window."""
+    pool = dict(commands) if commands is not None else build_rotating_17_plus_triplet_commands()
+    if not pool:
+        return [], {"cursor": 0, "total_targets": 0, "active_targets": [], "rotation_advanced": False}
+
+    eff_ipc = ipc_dir or SHM_IPC
+    eff_now = float(now_ts if now_ts is not None else time.time())
+    rot_secs = max(60, int(rotation_interval_secs if rotation_interval_secs is not None else WORKER_ROTATION_SECS))
+    window = max(1, min(int(max_workers), len(pool)))
+
+    # Read Leontief SBF scores + offline NonlinearGraphEngine projection (bounded <= 0.20, 0 hot-path DB locks)
+    sbf_scores: dict[str, int] = {}
+    for sp in (
+        os.path.join(eff_ipc, "leontief_atlas_priors.sbf"),
+        str(WORKSPACE_DIR / "data" / "memory" / "leontief_atlas_priors.sbf"),
+    ):
+        if os.path.isfile(sp):
+            try:
+                sbf_scores = _parse_sbf_priors_scores(sp)
+                if sbf_scores:
+                    break
+            except Exception:
+                continue
+
+    projector = None
+    try:
+        from src.sui_audit_workflow.nonlinear_graph_engine import project_decoupled_verifier_search_parameters
+        projector = project_decoupled_verifier_search_parameters
+    except Exception:
+        projector = None
+
+    all_specs: dict[str, dict[str, Any]] = {}
+    all_specs.update(CANONICAL_17_MOVY_PROTOCOLS)
+    all_specs.update(CROSS_PROTOCOL_TRIPLET_SPECS)
+
+    scored: list[tuple[float, str, str]] = []
+    for idx, (target, cmd_str) in enumerate(pool.items()):
+        spec = all_specs.get(target, {})
+        pkgs = spec.get("packages", ())
+        score = 1.0 if target.startswith("triplet") else 0.5
+        if pkgs and sbf_scores:
+            pkg_best = max((sbf_scores.get(p.lower(), 0) for p in pkgs), default=0)
+            score += pkg_best / 5000.0
+        if projector is not None:
+            proto_key = str(spec.get("leontief_protocol_key") or target)
+            try:
+                proj = projector(protocol_key=proto_key, ipc_dir=eff_ipc, top_k_functions=3, top_k_contagion_pairs=2)
+                top_fn_priors = proj.get("top_function_priors") or []
+                if top_fn_priors:
+                    score += min(0.20, float(top_fn_priors[0].get("bounded_e1_prior", 0.0)))
+                pairs = proj.get("cross_protocol_contagion_pairs") or []
+                if pairs:
+                    score += min(0.50, float(pairs[0].get("contagion_score", 0.0)) * 0.25)
+            except Exception:
+                pass
+        # Deterministic slight freshness tie-breaker so all 21 stay well-ordered
+        scored.append((round(score, 6), -idx, target))
+
+    scored.sort(key=lambda item: (-item[0], -item[1]))
+    ordered_targets = [(target, pool[target]) for _, _, target in scored]
+
+    eff_state_path = Path(state_path) if state_path else Path(eff_ipc) / "movy_rotation_state.json"
+    cursor = 0
+    last_rotated_ts = 0.0
+    if eff_state_path.is_file():
+        try:
+            loaded = json.loads(eff_state_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                cursor = int(loaded.get("cursor", 0)) % len(ordered_targets)
+                last_rotated_ts = float(loaded.get("last_rotated_ts", 0.0))
+        except Exception:
+            cursor = 0
+            last_rotated_ts = 0.0
+
+    rotation_advanced = False
+    if last_rotated_ts <= 0.0:
+        last_rotated_ts = eff_now
+        rotation_advanced = True
+    elif (eff_now - last_rotated_ts) >= rot_secs:
+        cursor = (cursor + window) % len(ordered_targets)
+        last_rotated_ts = eff_now
+        rotation_advanced = True
+
+    active_slice = [ordered_targets[(cursor + offset) % len(ordered_targets)] for offset in range(window)]
+    meta = {
+        "cursor": cursor,
+        "total_targets": len(ordered_targets),
+        "window_size": window,
+        "rotation_interval_secs": rot_secs,
+        "last_rotated_ts": last_rotated_ts,
+        "rotation_advanced": rotation_advanced,
+        "active_targets": [t for t, _ in active_slice],
+        "ranked_order": [t for t, _ in ordered_targets],
+    }
+    try:
+        eff_state_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_state = eff_state_path.with_name(f"{eff_state_path.name}.tmp.{os.getpid()}")
+        fd = os.open(str(tmp_state), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(meta, handle, indent=2)
+                handle.write("\n")
+        except Exception:
+            if tmp_state.exists():
+                tmp_state.unlink(missing_ok=True)
+            raise
+        os.replace(tmp_state, eff_state_path)
+    except Exception:
+        pass
+    return active_slice, meta
+
+
+def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
+    """Check status of configured Movy instances and SMT racer, enforcing per-worker RSS ceiling,
+    17-protocol Leontief rotation, eval.json stagnation watchdog, and safe respawn without -f."""
     log("Checking health of all Movy instances and Dual-Solver SMT racer...")
     proc_info = {}
     try:
@@ -1376,7 +1716,47 @@ def check_and_monitor_processes() -> dict:
     movy_processes = _native_movy_processes(lines)
     active_count = len(movy_processes)
     now_ts = time.time()
-    for target, cmd_str in TARGET_COMMANDS.items():
+
+    rotation_enabled = (
+        targets is None
+        and TARGET_COMMANDS == _ORIGINAL_TARGET_COMMANDS_SNAPSHOT
+        and os.environ.get("SHADOW_ENABLE_17_ROTATION", "1" if BASE_DIR.startswith("/srv/shadow") else "0") == "1"
+    )
+    if targets is not None:
+        monitored_items = list(targets.items())
+    elif rotation_enabled:
+        rotated_pool = build_rotating_17_plus_triplet_commands()
+        active_slice, rot_meta = rank_and_rotate_movy_targets(
+            rotated_pool,
+            ipc_dir=SHM_IPC,
+            max_workers=MAX_ACTIVE_MOVY_WORKERS,
+            now_ts=now_ts,
+            rotation_interval_secs=WORKER_ROTATION_SECS,
+        )
+        active_out_dirs = {
+            _movy_output_dir(shlex.split(cmd))
+            for _, cmd in active_slice
+        }
+        for pid_key, process in list(movy_processes.items()):
+            proc_out = process.get("output_dir")
+            etime_secs = _parse_ps_etime_seconds(process.get("etime", ""))
+            if proc_out not in active_out_dirs and etime_secs >= rot_meta["rotation_interval_secs"]:
+                old_target = os.path.basename(os.path.dirname(proc_out or "")) or f"pid_{pid_key}"
+                log(
+                    f"[17PROTO_ROTATE_OUT] Worker '{old_target}' (PID {process['pid']}, etime={process.get('etime')}) "
+                    f"yields slot to rotated active slice {rot_meta['active_targets']}"
+                )
+                if _gracefully_recycle_worker(
+                    int(process["pid"]), old_target, f"rotation_slice={rot_meta['rotation_interval_secs']}s"
+                ):
+                    movy_processes.pop(pid_key, None)
+                    active_count = max(0, active_count - 1)
+                    proc_info[old_target] = {"status": "ROTATED_OUT", "pid": int(process["pid"])}
+        monitored_items = active_slice
+    else:
+        monitored_items = list(TARGET_COMMANDS.items())
+
+    for target, cmd_str in monitored_items:
         cmd_argv = shlex.split(cmd_str)
         output_dir = _movy_output_dir(cmd_argv)
         found = False
@@ -1500,11 +1880,11 @@ def check_and_monitor_processes() -> dict:
                     f"(RAM={budget['ram_used_pct']}%, SHM={budget['shm_used_pct']}%, active={active_count})"
                 )
                 continue
-            os.makedirs(f"/mnt/disks/shadow-data/movy_runs/{target}/output_latest", exist_ok=True)
+            os.makedirs(os.path.join(MOVY_RUNS, target, "output_latest"), exist_ok=True)
             os.makedirs(MOVY_BUILD_ROOT, exist_ok=True)
             log(f"WARNING: Movy instance for '{target}' is NOT running! Starting (without -f)...")
             cmd_argv = build_worker_launch_argv(target, cmd_str)
-            log_path = f"/mnt/disks/shadow-data/movy_runs/{target}.log"
+            log_path = os.path.join(MOVY_RUNS, f"{target}.log")
             rotate_worker_log_if_oversized(log_path)
             child_env = dict(os.environ)
             child_env["RUST_LOG"] = WORKER_RUST_LOG
@@ -5552,8 +5932,9 @@ def _discover_move_and_bytecode_files(target_dir: str):
 
 def _find_tool_bin(name: str, win_rel: str = None):
     candidates = [
+        os.path.join(resolve_bin_dir(WORKSPACE_DIR), name),
         f"/usr/local/bin/{name}",
-        f"/mnt/disks/shadow-data/bin/{name}",
+        os.path.join(BASE_DIR, "bin", name),
         shutil.which(name),
     ]
     if win_rel:
@@ -6064,10 +6445,10 @@ ORTHOGONAL_SCAN_SUMMARY_PATH = os.path.join(MOVY_RUNS, "orthogonal_scan_summary.
 
 
 def run_parallel_orthogonal_scans(force: bool = False) -> dict:
-    """Scan all non-empty /mnt/disks/shadow-data/move_targets/* packages in parallel
-    within 12 vCPU / < 75% RAM limits and write orthogonal_scan_summary.json."""
+    """Scan all non-empty hydrated move_targets/* packages in parallel
+    within safe vCPU / < 75% RAM limits and write orthogonal_scan_summary.json."""
     global _LAST_ORTHOGONAL_SCAN_AT
-    move_targets_root = os.path.join(BASE_DIR, "move_targets")
+    move_targets_root = resolve_move_targets_dir()
     if not os.path.isdir(move_targets_root):
         return {"status": "skipped_no_move_targets_dir", "targets": {}}
     now = time.time()
@@ -7325,7 +7706,7 @@ def select_gcp_dynamic_knn_movy_targets(
     if not isinstance(summary, dict):
         return _finalize("SKIPPED_INVALID_GRAPH_ANALYTICS_SUMMARY", fork_reachable=True)
 
-    raw_mt = move_targets_dir if move_targets_dir is not None else os.path.join(BASE_DIR, "move_targets")
+    raw_mt = move_targets_dir if move_targets_dir is not None else resolve_move_targets_dir()
     mt_root = Path(str(raw_mt)).resolve()
     if not mt_root.is_dir():
         return _finalize("SKIPPED_NO_MOVE_TARGETS_DIR", fork_reachable=True, move_targets_dir=str(mt_root))
@@ -7417,6 +7798,161 @@ def refresh_live_leontief_sbf_and_arrow_to_ipc(
     }
 
 
+def publish_e1_candidates_from_knowdit_and_domain(ipc_dir: str | Path | None = None) -> dict[str, Any]:
+    """Write PENDING E1 rows for Knowdit/Skry facts that also match the domain catalog.
+
+    One row per protocol. Status stays E1. E2 still requires a second witness family
+    and a measured patched control, which this writer does not invent.
+    """
+    ipc_root = _validate_ipc_dir(ipc_dir)
+    facts_path = ipc_root / "knowdit_facts.json"
+    bus_path = ipc_root / "shadow_ipc_bus.sqlite3"
+    if not facts_path.is_file():
+        return {"ok": False, "status": "NO_KNOWDIT_FACTS", "bus_path": str(bus_path)}
+    try:
+        payload = json.loads(facts_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"ok": False, "status": "KNOWDIT_UNREADABLE", "error": str(exc)}
+    facts = payload.get("facts") if isinstance(payload, dict) else None
+    if not isinstance(facts, list):
+        return {"ok": False, "status": "KNOWDIT_NO_FACTS", "bus_path": str(bus_path)}
+
+    catalog_paths = [
+        WORKSPACE_DIR / "data" / "knowledge" / "advanced_domain_catalog.json",
+        Path(BASE_DIR) / "data" / "knowledge" / "advanced_domain_catalog.json",
+        Path("/opt/shadow/current/data/knowledge/advanced_domain_catalog.json"),
+    ]
+    catalog_text = ""
+    pattern_count = 0
+    for cand in catalog_paths:
+        if cand.is_file():
+            try:
+                catalog = json.loads(cand.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            patterns = catalog.get("patterns") if isinstance(catalog, dict) else None
+            pattern_count = len(patterns) if isinstance(patterns, list) else 0
+            catalog_text = cand.read_text(encoding="utf-8").lower()
+            break
+
+    ranked: dict[str, dict[str, Any]] = {}
+    severity_rank = {"CRITICAL": 4, "HIGH": 3, "MAJOR": 3, "MEDIUM": 2, "LOW": 1}
+    for fact in facts:
+        if not isinstance(fact, dict):
+            continue
+        protocol = str(fact.get("protocol") or "").strip()
+        module_key = str(fact.get("module_key") or "").strip()
+        if not protocol or not module_key:
+            continue
+        symbol = str(fact.get("symbol") or fact.get("rule_id") or "entry").strip()
+        domain_hit = bool(catalog_text) and any(
+            tok and tok in catalog_text for tok in (protocol.lower(), symbol.lower()[:48])
+        )
+        rank = severity_rank.get(str(fact.get("severity") or "").upper(), 0) + (2 if domain_hit else 0)
+        prev = ranked.get(protocol)
+        if prev is not None and int(prev["rank"]) >= rank:
+            continue
+        module_name, _, fn_name = module_key.partition("::")
+        if not fn_name:
+            module_name, fn_name = module_key, symbol or "entry"
+        ranked[protocol] = {
+            "rank": rank,
+            "protocol": protocol,
+            "module": module_name.split("::")[-1][:120],
+            "function": (symbol or fn_name)[:120],
+            "tool": str(fact.get("tool") or "knowdit"),
+            "rule_id": str(fact.get("rule_id") or "knowdit")[:120],
+            "fact_id": str(fact.get("fact_id") or protocol),
+        }
+
+    selected = list(ranked.values())[:17]
+    if not selected:
+        return {"ok": False, "status": "NO_DOMAIN_OVERLAP", "facts": len(facts), "patterns": pattern_count}
+
+    import sqlite3
+
+    schema = """
+    CREATE TABLE IF NOT EXISTS ipc_validation_queue (
+        queue_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        job_id TEXT NOT NULL UNIQUE,
+        property_id TEXT NOT NULL,
+        target_protocol TEXT NOT NULL,
+        target_module TEXT NOT NULL,
+        target_function TEXT NOT NULL,
+        package_digest TEXT NOT NULL,
+        checkpoint INTEGER NOT NULL,
+        primary_tool TEXT NOT NULL,
+        primary_family TEXT NOT NULL,
+        secondary_tool TEXT,
+        secondary_family TEXT,
+        witness_families_mask INTEGER NOT NULL DEFAULT 0,
+        non_vacuous_verified INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL,
+        patched_control_executed INTEGER NOT NULL DEFAULT 0,
+        patched_control TEXT NOT NULL DEFAULT 'NOT_RUN',
+        evidence_tier TEXT NOT NULL DEFAULT 'E1',
+        net_delta_usd REAL NOT NULL DEFAULT 0.0,
+        patched_profit_usd REAL,
+        bayes_confidence REAL NOT NULL DEFAULT 0.0,
+        verifier_signoff INTEGER NOT NULL DEFAULT 0,
+        claimed_by TEXT,
+        lease_until_ms INTEGER,
+        created_at_ms INTEGER NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+    );
+    """
+    family_for = {"skry": "datalog", "move_scanner": "scanner", "knowdit": "semantics"}
+    tool_for = {"skry": "Skry", "move_scanner": "MoveScanner", "knowdit": "Knowdit"}
+    now_ms = int(time.time() * 1000)
+    inserted = 0
+    try:
+        conn = sqlite3.connect(str(bus_path), timeout=5.0)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.executescript(schema)
+            for row in selected:
+                tool_key = row["tool"].strip().lower()
+                job_id = f"e1-{row['fact_id']}"[:180]
+                cur = conn.execute(
+                    """INSERT OR IGNORE INTO ipc_validation_queue (
+                        job_id, property_id, target_protocol, target_module, target_function,
+                        package_digest, checkpoint, primary_tool, primary_family,
+                        witness_families_mask, non_vacuous_verified, status,
+                        patched_control_executed, patched_control, evidence_tier,
+                        net_delta_usd, bayes_confidence, verifier_signoff, created_at_ms, updated_at_ms
+                    ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 0, 0, 'PENDING', 0, 'NOT_RUN', 'E1', 0.0, 0.0, 0, ?, ?)""",
+                    (
+                        job_id,
+                        row["rule_id"],
+                        row["protocol"],
+                        row["module"],
+                        row["function"],
+                        row["fact_id"],
+                        tool_for.get(tool_key, "Knowdit"),
+                        family_for.get(tool_key, "semantics"),
+                        now_ms,
+                        now_ms,
+                    ),
+                )
+                inserted += int(cur.rowcount or 0)
+            conn.commit()
+            pending = conn.execute(
+                "SELECT COUNT(*) FROM ipc_validation_queue WHERE status = 'PENDING'"
+            ).fetchone()[0]
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        return {"ok": False, "status": "SQL_ERROR", "error": str(exc), "bus_path": str(bus_path)}
+    return {
+        "ok": True,
+        "status": "E1_QUEUED",
+        "inserted": inserted,
+        "pending": int(pending),
+        "patterns": pattern_count,
+        "bus_path": str(bus_path),
+    }
+
+
 def run_single_pass():
     log("=== RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===")
     stage_persistent_shm_cache()
@@ -7426,7 +7962,7 @@ def run_single_pass():
     generate_target_movy_objects()
     generate_target_movy_controls()
     materialize_autocombo_and_elite_ptb_seeds()
-    move_targets_dir = os.path.join(BASE_DIR, "move_targets")
+    move_targets_dir = resolve_move_targets_dir()
     try:
         from scripts.knowdit_rex_ityfuzz_graph_engine import scan_all_move_targets_to_ipc
 
@@ -7470,6 +8006,15 @@ def run_single_pass():
         log(f"Warning in refresh_live_leontief_sbf_and_arrow_to_ipc: {leo_err}")
         leontief_shm_refresh_status = {"ok": False, "error": str(leo_err)}
     try:
+        e1_queue_status = publish_e1_candidates_from_knowdit_and_domain(ipc_dir=SHM_IPC)
+        log(
+            f"[E1Queue] status={e1_queue_status.get('status')} inserted={e1_queue_status.get('inserted')} "
+            f"pending={e1_queue_status.get('pending')} patterns={e1_queue_status.get('patterns')}"
+        )
+    except Exception as e1_err:
+        log(f"Warning in publish_e1_candidates_from_knowdit_and_domain: {e1_err}")
+        e1_queue_status = {"ok": False, "error": str(e1_err)}
+    try:
         ram_budget = check_system_resource_budget()
         gcp_dynamic_movy17_status = select_gcp_dynamic_knn_movy_targets(
             ipc_dir=SHM_IPC,
@@ -7501,8 +8046,11 @@ def run_single_pass():
 
 def main():
     global MAX_ACTIVE_MOVY_WORKERS
-    os.environ.setdefault("SHADOW_MAX_MOVY_WORKERS", str(DEFAULT_SAFE_MOVY_WORKERS))
-    MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", str(DEFAULT_SAFE_MOVY_WORKERS)))
+    host_cpus = os.cpu_count() or 8
+    default_workers = 4 if (host_cpus <= 8 or BASE_DIR.startswith("/srv/shadow")) else DEFAULT_SAFE_MOVY_WORKERS
+    os.environ.setdefault("SHADOW_MAX_MOVY_WORKERS", str(default_workers))
+    os.environ.setdefault("SHADOW_ENABLE_17_ROTATION", "1" if BASE_DIR.startswith("/srv/shadow") else "0")
+    MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", str(default_workers)))
     if "--daemon" in sys.argv:
         log("Starting in continuous 60s daemon mode...")
         while True:

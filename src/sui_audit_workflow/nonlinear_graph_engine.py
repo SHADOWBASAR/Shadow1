@@ -11,9 +11,12 @@ Models non-linear causal feedback loops and systemic insolvency cascading across
 from __future__ import annotations
 
 from collections import deque
+import json
 import math
+import os
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
 
 
 def _check_norm_consistent_residuals(residual: Any, rhs: Any, tol: float = 1e-9) -> Tuple[float, float]:
@@ -116,9 +119,14 @@ class SparseCsrMatrix:
         rows: Sequence[int],
         cols: Sequence[int],
         values: Sequence[float],
+        *,
+        duplicate: str = "sum",
+        allow_negative: bool = False,
     ) -> "SparseCsrMatrix":
         import numpy as np
 
+        if duplicate not in ("sum", "max"):
+            raise ValueError("duplicate must be 'sum' or 'max'")
         n_rows, n_cols = int(shape[0]), int(shape[1])
         r = np.asarray(rows, dtype=np.int64)
         c = np.asarray(cols, dtype=np.int64)
@@ -127,7 +135,9 @@ class SparseCsrMatrix:
             raise ValueError("COO arrays must have identical length")
         if r.size and (np.any(r < 0) or np.any(r >= n_rows) or np.any(c < 0) or np.any(c >= n_cols)):
             raise ValueError("COO index out of bounds")
-        if not np.all(np.isfinite(v)) or np.any(v < 0.0):
+        if not np.all(np.isfinite(v)):
+            raise ValueError("CSR values must be finite")
+        if not allow_negative and np.any(v < 0.0):
             raise ValueError("CSR values must be finite and non-negative")
 
         if r.size == 0:
@@ -139,13 +149,16 @@ class SparseCsrMatrix:
         if r_s.size > 1:
             same_mask[1:] = (r_s[1:] != r_s[:-1]) | (c_s[1:] != c_s[:-1])
         uniq_idx = np.flatnonzero(same_mask)
-        summed_v = np.add.reduceat(v_s, uniq_idx)
+        if duplicate == "max":
+            merged_v = np.maximum.reduceat(v_s, uniq_idx)
+        else:
+            merged_v = np.add.reduceat(v_s, uniq_idx)
         uniq_r = r_s[uniq_idx]
         uniq_c = c_s[uniq_idx]
         counts = np.bincount(uniq_r, minlength=n_rows)
         indptr = np.zeros(n_rows + 1, dtype=np.int64)
         np.cumsum(counts, out=indptr[1:])
-        return cls((n_rows, n_cols), indptr, uniq_c.astype(np.int64), summed_v.astype(np.float64))
+        return cls((n_rows, n_cols), indptr, uniq_c.astype(np.int64), merged_v.astype(np.float64))
 
     def matvec(self, x: Any) -> Any:
         import numpy as np
@@ -1062,7 +1075,7 @@ def _extract_csr_edges_for_max_plus(weights_matrix: Any) -> Tuple[int, np.ndarra
         row_nnz = np.diff(np.asarray(weights_matrix.indptr, dtype=np.int64))
         r_all = np.repeat(np.arange(n, dtype=np.int64), row_nnz)
         c_all = np.asarray(weights_matrix.indices, dtype=np.int64)
-        active = np.isfinite(data) & (data > -1e8)
+        active = np.isfinite(data)
         return n, r_all[active], c_all[active], data[active]
 
     w = np.asarray(weights_matrix, dtype=np.float64)
@@ -1071,7 +1084,7 @@ def _extract_csr_edges_for_max_plus(weights_matrix: Any) -> Tuple[int, np.ndarra
     if np.any(np.isnan(w)) or np.any(np.isposinf(w)):
         raise ValueError("weights_matrix must not contain NaN or +inf")
     n = int(w.shape[0])
-    active_mask = np.isfinite(w) & (w > -1e8)
+    active_mask = np.isfinite(w)
     r_idx, c_idx = np.nonzero(active_mask)
     return n, r_idx.astype(np.int64), c_idx.astype(np.int64), w[r_idx, c_idx].astype(np.float64)
 
@@ -1535,6 +1548,298 @@ def couple_hebbian_sheaf_leontief_step(
         "sheaf_tension_edges": sheaf_res["sheaf_tension_edges"],
         "recombination_candidates": recomb,
         "total_sheaf_dirichlet_energy": float(sheaf_res["total_sheaf_dirichlet_energy"]),
+    }
+
+
+_VERIFIER_PROTOCOL_TOKEN_MAP: Dict[str, Tuple[str, ...]] = {
+    "cetus": ("cetus", "cetus_clmm", "cetus-clmm"),
+    "navi_prime": ("navi", "navi_prime", "navi-prime"),
+    "deepbook_v3": ("deepbook", "deepbook_v3", "deepbook-v3"),
+    "scallop": ("scallop", "scallop_protocol", "scallop-protocol"),
+    "suilend": ("suilend",),
+    "x_oracle": ("x_oracle", "x-oracle", "pyth_oracle", "pyth-oracle", "pyth", "switchboard", "supra"),
+    "pyth_oracle": ("pyth_oracle", "pyth-oracle", "pyth", "x_oracle"),
+    "wormhole_bridge": ("wormhole", "wormhole_bridge", "wormhole-bridge"),
+    "aftermath": ("aftermath",),
+    "bucket": ("bucket", "bucket_protocol"),
+    "turbos": ("turbos",),
+    "kriya": ("kriya", "krya"),
+    "typus": ("typus", "typus_dov"),
+    "haedal": ("haedal", "haedal_lst"),
+    "nemo": ("nemo", "nemo_yield"),
+    "volo": ("volo", "volo_lst"),
+    "bluefin": ("bluefin", "bluefin_perps"),
+    "flowx": ("flowx", "flowx_clmm"),
+}
+
+
+def _protocol_match_tokens(protocol_key: str) -> Tuple[str, ...]:
+    low = str(protocol_key or "").strip().lower()
+    if not low:
+        return ()
+    for canonical, aliases in _VERIFIER_PROTOCOL_TOKEN_MAP.items():
+        if low == canonical or low in aliases:
+            return aliases
+    return (low, low.replace("_", "-"))
+
+
+def _resolve_ipc_child_safe(ipc_dir: Optional[str | Path], filename: str) -> Optional[Path]:
+    """Resolve an IPC artifact path inside `ipc_dir` (or configured env dir) without path traversal."""
+    candidate_dir: Optional[Path] = None
+    if ipc_dir is not None:
+        candidate_dir = Path(ipc_dir)
+    else:
+        env_dir = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR")
+        if env_dir:
+            candidate_dir = Path(env_dir)
+    if candidate_dir is None:
+        return None
+    try:
+        base = candidate_dir.resolve()
+        child = (base / filename).resolve()
+        child.relative_to(base)
+        return child if child.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def _load_decoupled_ipc_priors(ipc_dir: Optional[str | Path]) -> List[Dict[str, Any]]:
+    """Read function-granular priors from Arrow IPC v2 or JSON without hot-path DB/solver locks."""
+    arrow_path = _resolve_ipc_child_safe(ipc_dir, "leontief_atlas_priors.arrow")
+    if arrow_path is not None:
+        try:
+            import pyarrow.ipc as pa_ipc
+
+            with pa_ipc.open_file(arrow_path) as reader:
+                return [dict(r) for r in reader.read_all().to_pylist() if isinstance(r, dict)]
+        except (ImportError, OSError, ValueError):
+            pass
+
+    json_path = _resolve_ipc_child_safe(ipc_dir, "leontief_atlas_priors.json")
+    if json_path is None:
+        return []
+    try:
+        raw = json.loads(json_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return []
+    rows = raw.get("priors", []) if isinstance(raw, dict) else (raw if isinstance(raw, list) else [])
+    return [dict(r) for r in rows if isinstance(r, dict)]
+
+
+def _load_decoupled_sheaf_hotspots(ipc_dir: Optional[str | Path]) -> List[Dict[str, Any]]:
+    """Read exported `sheaf_tension_hotspots.json` artifacts without hot-path solver execution."""
+    hotspots_path = _resolve_ipc_child_safe(ipc_dir, "sheaf_tension_hotspots.json")
+    if hotspots_path is None:
+        return []
+    try:
+        raw = json.loads(hotspots_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return []
+    if not isinstance(raw, list):
+        return []
+    return [dict(item) for item in raw if isinstance(item, dict)]
+
+
+def _compute_cross_protocol_contagion_pairs(
+    tokens: Tuple[str, ...],
+    top_k: int,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """Project cross-protocol contagion pairs via Sparse Max-Plus, Supra-DIIM, and Eisenberg-Noe."""
+    engine = NonlinearGraphEngine()
+    protocols = sorted(engine.protocols)
+    n = len(protocols)
+    pos = {p: idx for idx, p in enumerate(protocols)}
+
+    a_mat = np.zeros((n, n), dtype=np.float64)
+    w_trop = np.full((n, n), -np.inf, dtype=np.float64)
+    np.fill_diagonal(w_trop, 0.0)
+    direct_pairs: Dict[Tuple[int, int], CausalEdge] = {}
+    for edge in engine.edges:
+        s_idx = pos[edge.source_protocol]
+        t_idx = pos[edge.target_protocol]
+        w_scaled = min(0.45, max(0.0, float(edge.propagation_weight) * float(engine.leontief_exposure_scale)))
+        a_mat[t_idx, s_idx] += w_scaled
+        w_trop[s_idx, t_idx] = max(w_trop[s_idx, t_idx], float(edge.propagation_weight) * float(edge.amplification_factor))
+        direct_pairs[(s_idx, t_idx)] = edge
+
+    closure = compute_max_plus_h_hop_closure(w_trop, max_hops=3)
+    col_sums = np.sum(a_mat, axis=0)
+    max_col = float(np.max(col_sums)) if col_sums.size else 0.0
+    a_norm = a_mat * (0.85 / max_col) if max_col >= 0.85 else a_mat
+
+    u_shock = np.zeros(3 * n, dtype=np.float64)
+    for idx, proto in enumerate(protocols):
+        p_low = proto.lower()
+        if any(tok in p_low or p_low in tok for tok in tokens) or proto in ("Cetus", "NAVI_Prime", "DeepBook_v3", "Scallop", "Suilend"):
+            u_shock[idx] = 0.65
+            u_shock[n + idx] = 0.55 if "Oracle" in proto or proto in ("Cetus", "Suilend", "NAVI_Prime") else 0.25
+            u_shock[2 * n + idx] = 0.35
+
+    supra = solve_three_layer_supra_diim(a_norm, a_norm * 0.8, a_norm * 0.6, u_shock, steps=16)
+    supra_inop = np.asarray(supra["protocol_inoperability"], dtype=np.float64)
+
+    row_sums = np.sum(a_mat, axis=1)
+    pi_mat = np.zeros((n, n), dtype=np.float64)
+    for i in range(n):
+        if row_sums[i] > 1e-12:
+            pi_mat[i] = a_mat[i] / row_sums[i]
+    clearing = solve_eisenberg_noe_clearing(
+        pi_mat,
+        np.full(n, 0.35, dtype=np.float64),
+        np.full(n, 1.0, dtype=np.float64),
+        max_iters=64,
+    )
+    deficits = np.asarray(clearing["deficits"], dtype=np.float64)
+
+    pairs: List[Dict[str, Any]] = []
+    for (s_idx, t_idx), edge in direct_pairs.items():
+        s_proto = protocols[s_idx]
+        t_proto = protocols[t_idx]
+        s_low, t_low = s_proto.lower(), t_proto.lower()
+        target_match = any(tok in s_low or tok in t_low or s_low in tok or t_low in tok for tok in tokens)
+        mp_gain = float(closure[s_idx, t_idx]) if math.isfinite(closure[s_idx, t_idx]) else 0.0
+        coupled_inop = float(0.5 * (supra_inop[s_idx] + supra_inop[t_idx]))
+        clearing_def = float(0.5 * (deficits[s_idx] + deficits[t_idx]))
+        score = (1.5 if target_match else 1.0) * (mp_gain + coupled_inop + 0.25 * clearing_def)
+        pairs.append({
+            "source_protocol": s_proto,
+            "target_protocol": t_proto,
+            "edge_type": edge.edge_type,
+            "target_matched": target_match,
+            "max_plus_gain": round(mp_gain, 4),
+            "supra_diim_inoperability": round(coupled_inop, 6),
+            "eisenberg_noe_deficit": round(clearing_def, 6),
+            "contagion_score": round(score, 6),
+        })
+
+    pairs.sort(key=lambda item: (-item["contagion_score"], item["source_protocol"], item["target_protocol"]))
+    summary = {
+        "spectral_radius_supra": round(float(supra["spectral_radius_supra"]), 6),
+        "gamma_crit": SUPRA_DIIM_GAMMA_CRIT,
+        "supercritical_cascade": bool(supra["supercritical_cascade"]),
+        "eisenberg_noe_total_deficit": round(float(clearing["total_deficit"]), 6),
+    }
+    return pairs[: max(1, int(top_k))], summary
+
+
+def project_decoupled_verifier_search_parameters(
+    protocol_key: str = "NAVI_Prime",
+    *,
+    ipc_dir: Optional[str | Path] = None,
+    priors: Optional[Sequence[Mapping[str, Any]]] = None,
+    sheaf_hotspots: Optional[Sequence[Mapping[str, Any]]] = None,
+    top_k_functions: int = 12,
+    top_k_contagion_pairs: int = 6,
+) -> Dict[str, Any]:
+    """Project offline Leontief/Atlas priors, Sheaf scores, and Contagion pairs into verifier search parameters.
+
+    Zero hot-path coupling: reads exported IPC artifacts (or caller-provided snapshots) read-only,
+    strictly caps E1 priors at 0.20, and never triggers DB resets or authoritative E2/E3 promotion.
+    """
+    tokens = _protocol_match_tokens(protocol_key)
+    raw_priors = [dict(r) for r in priors] if priors is not None else _load_decoupled_ipc_priors(ipc_dir)
+    raw_hotspots = [dict(h) for h in sheaf_hotspots] if sheaf_hotspots is not None else _load_decoupled_sheaf_hotspots(ipc_dir)
+
+    matched_rows: List[Dict[str, Any]] = []
+    for row in raw_priors:
+        proto_field = " ".join(
+            str(row.get(k) or "") for k in ("protocol_slug", "doc_package_key", "target_key", "target_id")
+        ).lower()
+        is_match = any(tok in proto_field for tok in tokens) if tokens else True
+        if is_match:
+            prior_val = float(row.get("bounded_e1_prior", row.get("e1_prior_bonus", row.get("e1_prior_raw", 0.0))) or 0.0)
+            prior_val = min(0.20, max(0.0, prior_val)) if math.isfinite(prior_val) else 0.0
+            priv_u64 = int(min(5000, max(100, int(row.get("privilege_score_u64", round(500 + 20000 * prior_val))))))
+            adj_y = float(row.get("adjoint_y", row.get("adjoint_sensitivity", 0.0)) or 0.0)
+            adj_y = max(0.0, adj_y) if math.isfinite(adj_y) else 0.0
+            matched_rows.append({
+                "module_fn": str(row.get("module_fn") or row.get("target_id") or f"{protocol_key.lower()}::core::entry"),
+                "protocol_slug": str(row.get("protocol_slug") or row.get("doc_package_key") or protocol_key.lower()),
+                "bounded_e1_prior": round(prior_val, 6),
+                "adjoint_y": round(adj_y, 6),
+                "privilege_score_u64": priv_u64,
+                "supra_diim_q": round(float(row.get("supra_diim_q", 0.0) or 0.0), 6),
+                "max_plus_gain": round(float(row.get("max_plus_gain", 0.0) or 0.0), 6),
+            })
+
+    matched_rows.sort(key=lambda r: (-r["bounded_e1_prior"], -r["adjoint_y"], r["module_fn"]))
+    top_priors = matched_rows[: max(1, int(top_k_functions))]
+
+    matched_hotspots: List[Dict[str, Any]] = []
+    for hs in raw_hotspots:
+        hs_text = f"{hs.get('source_module', '')} {hs.get('target_module', '')}".lower()
+        if not tokens or any(tok in hs_text for tok in tokens):
+            tension = max(0.0, float(hs.get("tension_score", 0.0) or 0.0))
+            adj_hs = max(0.0, float(hs.get("adjoint_sensitivity", 0.0) or 0.0))
+            matched_hotspots.append({
+                "source_module": str(hs.get("source_module") or ""),
+                "target_module": str(hs.get("target_module") or ""),
+                "interface_kind": str(hs.get("interface_kind") or "Decimals"),
+                "tension_score": round(tension, 6),
+                "adjoint_sensitivity": round(adj_hs, 6),
+                "recommended_defect_classes": list(hs.get("recommended_defect_classes") or ()),
+            })
+    matched_hotspots.sort(key=lambda h: (-h["tension_score"] * (1.0 + h["adjoint_sensitivity"]), h["source_module"]))
+    top_hotspots = matched_hotspots[:6]
+
+    contagion_pairs, supra_summary = _compute_cross_protocol_contagion_pairs(tokens, top_k_contagion_pairs)
+    top_fns = [r["module_fn"] for r in top_priors]
+    defect_hints = sorted({
+        str(d) for hs in top_hotspots for d in hs.get("recommended_defect_classes", ())
+    }) or ["A1", "A2", "B2", "E1", "F1"]
+    pair_labels = [f"{p['source_protocol']}<->{p['target_protocol']}" for p in contagion_pairs]
+
+    return {
+        "protocol": protocol_key,
+        "hot_path_coupled": False,
+        "evidence_tier": "E1_SEARCH_PRIOR_ONLY",
+        "total_priors_scanned": len(raw_priors),
+        "matched_priors_count": len(matched_rows),
+        "top_function_priors": top_priors,
+        "sheaf_inconsistency_hotspots": top_hotspots,
+        "cross_protocol_contagion_pairs": contagion_pairs,
+        "supra_diim_summary": supra_summary,
+        "verifiers": {
+            "movy": {
+                "privilege_functions": [
+                    {"module_fn": r["module_fn"], "privilege_score_u64": r["privilege_score_u64"], "bounded_e1_prior": r["bounded_e1_prior"]}
+                    for r in top_priors
+                ],
+                "cross_protocol_ptb_pairs": pair_labels,
+                "focus_defects": defect_hints,
+            },
+            "z3_cvc5": {
+                "qf_bv_bitwidth": 256,
+                "priority_functions": top_fns,
+                "sheaf_tension_hotspots": top_hotspots,
+                "contagion_pairs": pair_labels,
+                "supra_diim_gamma_crit": SUPRA_DIIM_GAMMA_CRIT,
+            },
+            "sui_prover": {
+                "spec_target_functions": top_fns,
+                "leontief_adjoint_focus": [
+                    {"module_fn": r["module_fn"], "adjoint_y": r["adjoint_y"]} for r in top_priors[:6]
+                ],
+                "version_skew_hotspots": [
+                    hs for hs in top_hotspots if "skew" in hs["interface_kind"].lower()
+                ],
+            },
+            "skry": {
+                "taint_sink_functions": top_fns,
+                "cross_protocol_taint_pairs": pair_labels,
+                "focus_defects": defect_hints,
+            },
+            "knowdit": {
+                "priority_module_fns": top_fns,
+                "sink_distance_cutoff": 4,
+                "contagion_pairs": pair_labels,
+            },
+            "revela": {
+                "decompile_priority_modules": sorted({fn.split("::", 1)[0] for fn in top_fns if fn}),
+                "sheaf_upgrade_hotspots": top_hotspots,
+                "version_skew_pairs": pair_labels,
+            },
+        },
     }
 
 

@@ -1517,6 +1517,8 @@ def sync_live_graph_to_duckpgq_sqlite(
     try:
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA busy_timeout=5000;")
+        conn.execute("PRAGMA wal_autocheckpoint=0;")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS pgq_vertices (

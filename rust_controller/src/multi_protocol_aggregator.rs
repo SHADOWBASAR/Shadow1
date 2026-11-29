@@ -69,6 +69,21 @@ pub struct MovyCrashRecord {
     pub raw_path: String,
 }
 
+/// Distinguishes a finished read with zero crashes from a directory that was never opened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MovyCrashReadStatus {
+    Complete,
+    DirectoryMissing,
+    ReadDirFailed,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MovyCrashIngest {
+    pub records: Vec<MovyCrashRecord>,
+    pub status: MovyCrashReadStatus,
+    pub files_unreadable: usize,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RawFrameworkInputs {
     pub parallax_report: Option<ParallaxReplayReport>,
@@ -1516,8 +1531,11 @@ impl MultiProtocolAggregator {
                 .ok()
                 .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
             if !is_isolated || movy_runs_root_override.is_some() {
-                let movy_root = movy_runs_root_override.unwrap_or("/mnt/disks/shadow-data/movy_runs");
-                let raw_crashes = Self::ingest_live_movy_crashes_and_oracles(movy_root, false);
+                let default_movy_root = crate::storage_router::resolve_movy_runs_dir();
+                let default_movy_root_str = default_movy_root.to_string_lossy();
+                let movy_root = movy_runs_root_override.unwrap_or(default_movy_root_str.as_ref());
+                let raw_ingest = Self::ingest_live_movy_crashes_and_oracles(movy_root, false);
+                let raw_crashes = raw_ingest.records;
                 let proto_lc = concrete_seed.target_protocol.to_ascii_lowercase();
                 let mut seen_sigs = std::collections::HashSet::new();
                 let scoped_crashes: Vec<MovyCrashRecord> = raw_crashes
@@ -1811,8 +1829,11 @@ impl MultiProtocolAggregator {
     /// Strictly filters out local calibration harnesses (`movy_isolated_markets`, `suilend_defensive_audit`,
     /// `navi_prime_defensive_audit`, `shadow_canary_pkg`, `movy_post_*`) as CalibrationHarnessFP,
     /// retaining only verified live Mainnet target modules.
-    pub fn ingest_live_movy_crashes_and_oracles(movy_runs_root: &str, allow_test_fallback: bool) -> Vec<MovyCrashRecord> {
+    ///
+    /// `DirectoryMissing` and `ReadDirFailed` are not the same as `Complete` with zero records.
+    pub fn ingest_live_movy_crashes_and_oracles(movy_runs_root: &str, allow_test_fallback: bool) -> MovyCrashIngest {
         let mut results = Vec::new();
+        let mut files_unreadable: usize = 0;
         let root = std::path::Path::new(movy_runs_root);
 
         let is_calibration_harness = |module: &str, func: &str| -> bool {
@@ -1823,103 +1844,127 @@ impl MultiProtocolAggregator {
                 || func.contains("movy_post_")
         };
 
-        if root.exists() && root.is_dir() {
-            if let Ok(entries) = std::fs::read_dir(root) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
+        let status = if !root.exists() || !root.is_dir() {
+            MovyCrashReadStatus::DirectoryMissing
+        } else {
+            match std::fs::read_dir(root) {
+                Err(_) => MovyCrashReadStatus::ReadDirFailed,
+                Ok(entries) => {
+                    for entry in entries.flatten() {
+                        let path = entry.path();
+                        if !path.is_dir() {
+                            continue;
+                        }
                         let campaign = path
                             .file_name()
                             .and_then(|s| s.to_str())
                             .unwrap_or("unknown")
                             .to_string();
-
                         let crash_dirs = [
                             path.join("output_latest").join("crashes"),
                             path.join("crashes"),
                             path.join("output").join("crashes"),
                         ];
-
                         for cdir in &crash_dirs {
-                            if cdir.exists() && cdir.is_dir() {
-                                if let Ok(c_entries) = std::fs::read_dir(cdir) {
-                                    for c_entry in c_entries.flatten() {
-                                        let cpath = c_entry.path();
-                                        if cpath.is_file() {
-                                            let fname = cpath
-                                                .file_name()
-                                                .and_then(|s| s.to_str())
-                                                .unwrap_or("");
-                                            if (fname.ends_with(".json") && !fname.starts_with('.'))
-                                                || fname.starts_with("crash_")
-                                                || fname.contains("id_")
-                                            {
-                                                if let Ok(content) = std::fs::read_to_string(&cpath) {
-                                                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&content) {
-                                                        let module_name = val
-                                                            .get("module")
-                                                            .or_else(|| val.get("module_name"))
-                                                            .and_then(|v| v.as_str())
-                                                            .unwrap_or("unknown")
-                                                            .to_string();
-                                                        let func_name = val
-                                                            .get("function")
-                                                            .or_else(|| val.get("function_name"))
-                                                            .and_then(|v| v.as_str())
-                                                            .unwrap_or("unknown")
-                                                            .to_string();
-                                                        let oracle_type = val
-                                                            .get("oracle")
-                                                            .or_else(|| val.get("oracle_type"))
-                                                            .and_then(|v| v.as_str())
-                                                            .unwrap_or("TypedBugOracle")
-                                                            .to_string();
-                                                        let abort_code = val.get("abort_code").and_then(|v| v.as_u64());
-
-                                                        if !is_calibration_harness(&module_name, &func_name) {
-                                                            let smt_verified_flag = val
-                                                                .get("smt_verified")
-                                                                .and_then(|v| v.as_bool())
-                                                                .unwrap_or(false);
-                                                            let revela_cfg = val
-                                                                .get("revela_decompiled_cfg")
-                                                                .and_then(|v| v.as_str())
-                                                                .map(|s| s.to_string());
-                                                            let scanner_tpl = val
-                                                                .get("movescanner_template")
-                                                                .and_then(|v| v.as_str())
-                                                                .map(|s| s.to_string());
-                                                            results.push(MovyCrashRecord {
-                                                                campaign: campaign.clone(),
-                                                                crash_id: fname.to_string(),
-                                                                oracle_type,
-                                                                module_name,
-                                                                function_name: func_name,
-                                                                abort_code,
-                                                                revela_decompiled_cfg: revela_cfg,
-                                                                movescanner_template: scanner_tpl,
-                                                                smt_verified: smt_verified_flag,
-                                                                raw_path: cpath.to_string_lossy().to_string(),
-                                                            });
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
+                            if !(cdir.exists() && cdir.is_dir()) {
+                                continue;
+                            }
+                            let c_entries = match std::fs::read_dir(cdir) {
+                                Ok(entries) => entries,
+                                Err(_) => {
+                                    files_unreadable += 1;
+                                    continue;
                                 }
+                            };
+                            for c_entry in c_entries.flatten() {
+                                let cpath = c_entry.path();
+                                if !cpath.is_file() {
+                                    continue;
+                                }
+                                let fname = cpath
+                                    .file_name()
+                                    .and_then(|s| s.to_str())
+                                    .unwrap_or("");
+                                let looks_like_crash = (fname.ends_with(".json") && !fname.starts_with('.'))
+                                    || fname.starts_with("crash_")
+                                    || fname.contains("id_");
+                                if !looks_like_crash {
+                                    continue;
+                                }
+                                let content = match std::fs::read_to_string(&cpath) {
+                                    Ok(content) => content,
+                                    Err(_) => {
+                                        files_unreadable += 1;
+                                        continue;
+                                    }
+                                };
+                                let Ok(val) = serde_json::from_str::<serde_json::Value>(&content) else {
+                                    files_unreadable += 1;
+                                    continue;
+                                };
+                                let module_name = val
+                                    .get("module")
+                                    .or_else(|| val.get("module_name"))
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("unknown")
+                                    .to_string();
+                                let func_name = val
+                                    .get("function")
+                                    .or_else(|| val.get("function_name"))
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("unknown")
+                                    .to_string();
+                                let oracle_type = val
+                                    .get("oracle")
+                                    .or_else(|| val.get("oracle_type"))
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("TypedBugOracle")
+                                    .to_string();
+                                let abort_code = val.get("abort_code").and_then(|v| v.as_u64());
+                                if is_calibration_harness(&module_name, &func_name) {
+                                    continue;
+                                }
+                                let smt_verified_flag = val
+                                    .get("smt_verified")
+                                    .and_then(|v| v.as_bool())
+                                    .unwrap_or(false);
+                                let revela_cfg = val
+                                    .get("revela_decompiled_cfg")
+                                    .and_then(|v| v.as_str())
+                                    .map(|s| s.to_string());
+                                let scanner_tpl = val
+                                    .get("movescanner_template")
+                                    .and_then(|v| v.as_str())
+                                    .map(|s| s.to_string());
+                                results.push(MovyCrashRecord {
+                                    campaign: campaign.clone(),
+                                    crash_id: fname.to_string(),
+                                    oracle_type,
+                                    module_name,
+                                    function_name: func_name,
+                                    abort_code,
+                                    revela_decompiled_cfg: revela_cfg,
+                                    movescanner_template: scanner_tpl,
+                                    smt_verified: smt_verified_flag,
+                                    raw_path: cpath.to_string_lossy().to_string(),
+                                });
                             }
                         }
                     }
+                    MovyCrashReadStatus::Complete
                 }
             }
-        }
+        };
 
         // Zero-Mock cleanup: NEVER silently fall back to hardcoded `canonical_verified_mainnet_movy_crashes()`
         // in production or when `movy_runs_root` has no real crashes on disk.
         let _ = allow_test_fallback;
 
-        results
+        MovyCrashIngest {
+            records: results,
+            status,
+            files_unreadable,
+        }
     }
 
     /// Deprecated empty placeholder kept only for API compatibility; returns no fabricated crash records.
@@ -2360,7 +2405,9 @@ mod tests {
     fn test_ingest_live_movy_crashes_and_filter_calibration_harness() {
         // Non-existent path must return empty (zero hardcoded fallback fabrication).
         let missing = MultiProtocolAggregator::ingest_live_movy_crashes_and_oracles("/non/existent/path/for/test", true);
-        assert!(missing.is_empty(), "Missing crash dir must return empty without hardcoded mocks");
+        assert!(missing.records.is_empty(), "Missing crash dir must return empty without hardcoded mocks");
+        assert_eq!(missing.status, MovyCrashReadStatus::DirectoryMissing);
+        assert_eq!(missing.files_unreadable, 0);
 
         // Real temp crash JSON directory: calibration harnesses are filtered, real DeFi crashes stay unconfirmed until fork replay.
         let tmp = std::env::temp_dir().join(format!("shadow_movy_crash_ingest_{}", std::process::id()));
@@ -2378,17 +2425,18 @@ mod tests {
         )
         .unwrap();
 
-        let crashes = MultiProtocolAggregator::ingest_live_movy_crashes_and_oracles(
+        let ingest = MultiProtocolAggregator::ingest_live_movy_crashes_and_oracles(
             tmp.to_str().unwrap(),
             false,
         );
         let _ = std::fs::remove_dir_all(&tmp);
 
-        assert_eq!(crashes.len(), 1);
-        assert_eq!(crashes[0].module_name, "0xcetus::clmm_math");
-        assert!(!crashes[0].smt_verified, "Raw crash JSON must not blindly set smt_verified=true");
+        assert_eq!(ingest.status, MovyCrashReadStatus::Complete);
+        assert_eq!(ingest.records.len(), 1);
+        assert_eq!(ingest.records[0].module_name, "0xcetus::clmm_math");
+        assert!(!ingest.records[0].smt_verified, "Raw crash JSON must not blindly set smt_verified=true");
 
-        let candidates = MultiProtocolAggregator::convert_movy_crashes_to_candidates(&crashes);
+        let candidates = MultiProtocolAggregator::convert_movy_crashes_to_candidates(&ingest.records);
         assert_eq!(candidates.len(), 1);
         assert_eq!(candidates[0].evaluated_tool, "Movy_Sovereign_Fuzzer");
         assert!(!candidates[0].dual_tool_confirmation);

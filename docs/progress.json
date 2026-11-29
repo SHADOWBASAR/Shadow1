@@ -1,7 +1,33 @@
 {
   "schema_version": 2,
-  "pkg28c_atlas_leontief_status": {"package": "PKG-28C", "scope": "Quality Atlas and Leontief documentation review effort", "owner": "shadow-coordinator", "dependency": "PKG-25C", "board": "fa5f9e9e-f0e0-413c-b4f5-a776f0926fa8", "atlas_code": "29dc342", "handoff": "36eed4d", "observed_origin": "a87fc4d", "gcp_canary_326": "5f5b092", "local_tests_passed": 30, "additional_design_checks_passed": 2, "isolated_vm_scenario_tests_passed": 8, "production_integration_verified": false, "azure_deployment_verified": false, "full_loop_accepted": false},
-  "defref_20261122": {"base":"44ba47f","python_fixture_passed":5,"rust_tcp_fixture_passed":4,"move_fixture":"tests/fixtures/defref_20261122/move","move_executed":false,"grpc_verified":false,"production_readback_verified":false,"workboard":"6013c181-843d-4383-ade1-6eba54670136","next_owner":"shadow-gcp-operator: identify isolated offline test target; record source, logs and exit status; do not use shared production stores"},
+  "pkg28c_atlas_leontief_status": {
+    "package": "PKG-28C",
+    "scope": "Quality Atlas and Leontief documentation review effort",
+    "owner": "shadow-coordinator",
+    "dependency": "PKG-25C",
+    "board": "fa5f9e9e-f0e0-413c-b4f5-a776f0926fa8",
+    "atlas_code": "29dc342",
+    "handoff": "36eed4d",
+    "observed_origin": "a87fc4d",
+    "gcp_canary_326": "5f5b092",
+    "local_tests_passed": 30,
+    "additional_design_checks_passed": 2,
+    "isolated_vm_scenario_tests_passed": 8,
+    "production_integration_verified": false,
+    "azure_deployment_verified": false,
+    "full_loop_accepted": false
+  },
+  "defref_20261122": {
+    "base": "44ba47f",
+    "python_fixture_passed": 5,
+    "rust_tcp_fixture_passed": 4,
+    "move_fixture": "tests/fixtures/defref_20261122/move",
+    "move_executed": false,
+    "grpc_verified": false,
+    "production_readback_verified": false,
+    "workboard": "6013c181-843d-4383-ade1-6eba54670136",
+    "next_owner": "shadow-gcp-operator: identify isolated offline test target; record source, logs and exit status; do not use shared production stores"
+  },
   "restoration_2026_11_21_1932": {
     "contract": "implementation_plan.md#restoration-evidence-contract",
     "status": "local_readback_verified_current_e2e_unbound",
@@ -30,13 +56,13 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-11-22T11:56:00+01:00",
+  "updated_at": "2026-11-29T20:05:00+01:00",
   "worktrees": {
     "integration_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "e9aabd4360b396047ff4012f6952cbd8016c5efd",
-      "note": "Active feature/integration worktree (PKG-01..20 through 0d8d8fb; PKG-21A/B/C e9aabd4 + PKG-21D VM canary #286)."
+      "head": "d2ac8d9015211f961909cecab0555ce545bcbade",
+      "note": "Active feature/integration worktree (PKG-01..69 completed; PKG-70 active at d2ac8d90; Azure live /opt/shadow/releases/pkg68_p3_20261129)."
     },
     "main_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1-main",
@@ -56,7 +82,7 @@
     }
   },
   "canonical_progress": "PKG-21 (commit e9aabd4 + #286) is built, tested, and canary-verified on shadow-control (0 DB resets, 0 laptop cargo builds). Closes all 3 OpenClaw blind-review counterexamples (#1-#3), wires BQ+corpus 64-dim vector bank, discounted shadow-scheduler readback, cloud-ops-agent-config.yaml (cb3c291c...), and Movy static-analysis fallback. VM tests: 142/142 rust_controller, 6/6 movy, 12/12 VM pytest. Live readback: /proc/415727/exe == aa55be98... (controller), /proc/415700/exe == f83536fa... (movy, 0/12 dummy VAA), 8/8 services active; movy_l0_l9_status.json index_status=COMPLETE (101 pkgs/9009 nodes/10957 edges/8632 W1-W10); movy_control_*.json kuzu_read_outcome 0->22 (21 [KuzuCache][FAIL_CLOSED][WORKER_IPC]), cpg_vector_boost_factor 43/77, oracle_mutation_generation 62/77, placeholder_detected 0/77; cross_protocol_ptb_window_pair_cp341905794.json (3119B, 25 emissions); 12/12 grpc_hydration_receipt.json (40 OK); 40 ContinuousFalsificationEngine (S6); solver_witnesses 5626->5636 (0 dummies); journalctl 21 lines/0 errors; 57 GiB RAM free. Honest open items: movy sui static-analysis 6/13 (deepbook/pyth_oracle/suilend panic at move-model/src/model.rs:1706 due to missing transitive deps in GlobalEnv); otelopscol 102% CPU from metrics pipeline (fluent-bit 0.1% CPU); movy_engine/kuzu_cpg.db has_CpgVectorNode=False (Python fallback feeds 43/77; bq_vec=0 awaiting Cycle 1); E2=0, E3=0, core_loop_accepted=true, full_loop_accepted=false.",
-  "current_phase": "EXECUTION_FIRST_20261121_PKG_21_VERIFIED_LIVE_CANARY",
+  "current_phase": "PKG_70_ACTIVE_AZURE_PHASE3_LIVE_JETSON_TORCH_CU132",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
   "master_synthesis_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
   "acceptance": {
@@ -1593,5 +1619,22 @@
     "E3": 0,
     "core_loop_accepted": true,
     "full_loop_accepted": false
+  },
+  "active_pkg": "PKG-70",
+  "completed_through_pkg": "PKG-69",
+  "git_head": "d2ac8d90",
+  "git_head_full": "d2ac8d9015211f961909cecab0555ce545bcbade",
+  "pkg70_anchor_20261129": {
+    "active_pkg": "PKG-70",
+    "completed_through_pkg": "PKG-69",
+    "git_head": "d2ac8d90",
+    "azure_release": "/opt/shadow/releases/pkg68_p3_20261129",
+    "azure_controller_sha256": "b9cc811286fc8fab1c01d7d569f473410f267999a84748d1476e3f8b2e22a6a4",
+    "jetson_canonical_python": "/home/or/venvs/shadow-gpu-current/bin/python3",
+    "jetson_resolved_venv": "/home/or/venvs/torch-cu132",
+    "jetson_verified_stack": "torch 2.15.0+cu132 | warp 1.21.0.dev0 | cupy 14.2.0 | sm_87 (8, 7)",
+    "lan_pc_neo4j": "192.168.178.41:7687 (Neo4j 5.26.0 ONLINE)",
+    "gcp_status": "ERR_HARDWARE_NODE_UNREACHABLE (billing disabled on shadow-511912)",
+    "archive_manifest": "archive/legacy_pre_pkg70/ARCHIVE_MANIFEST_SHA256.json"
   }
 }

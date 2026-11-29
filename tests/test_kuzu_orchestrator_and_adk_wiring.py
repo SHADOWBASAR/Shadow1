@@ -117,7 +117,7 @@ def test_kuzu_tuple_and_dict_skry_edges_and_w1_to_w10_seeds(tmp_path: Path) -> N
                 }
             ],
         )
-        assert seed_stats["protocols"] == 14
+        assert seed_stats["protocols"] == 17
         assert seed_stats["missions"] == 1
 
         mixed_skry = [
@@ -157,7 +157,7 @@ def test_kuzu_tuple_and_dict_skry_edges_and_w1_to_w10_seeds(tmp_path: Path) -> N
     assert not (db_dir.parent / "edge_recovery.writer.lock").exists()
     probe = inspect_kuzu_db_schema_and_counts(db_dir)
     assert probe["status"] == "read_only_verified"
-    assert probe["counts"]["ProtocolNode"] == 16  # 14 canonical + 2 tuple UPGRADED_FROM nodes
+    assert probe["counts"]["ProtocolNode"] == 19  # 17 canonical (PROTOCOLS_17) + 2 tuple UPGRADED_FROM nodes
     assert probe["counts"]["MissionTripletNode"] == 1
     assert probe["counts"]["FunctionNode"] >= 5
 
@@ -483,3 +483,266 @@ def test_starters_quarantine_and_ks1_to_ks5_pending_gate(tmp_path: Path) -> None
     assert approved == []
     assert len(blocked) == 13
     assert sum("human/cloud review is pending" in msg for msg in blocked) == 12
+
+
+# ---------------------------------------------------------------------------
+# 6. Azure-First Path Resolution, SHM Self-Heal & 6-Engine Parity Contracts
+# ---------------------------------------------------------------------------
+
+
+def test_resolve_kuzu_db_targets_azure_first_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from edge_memory.kuzu_cpg_engine import resolve_kuzu_db_targets
+
+    az_root = tmp_path / "srv_shadow_prod"
+    (az_root / "data" / "memory").mkdir(parents=True)
+    monkeypatch.setenv("SHADOW_DATA_ROOT", str(az_root))
+
+    resolved = resolve_kuzu_db_targets()
+    assert resolved["kuzu_db"] == az_root / "data" / "memory" / "kuzu_db"
+    assert resolved["kuzu_cpg.db"] == az_root / "data" / "memory" / "kuzu_cpg.db"
+    assert resolved["kuzu_l2_db"] == az_root / "data" / "memory" / "kuzu_l2_db"
+
+    explicit = tmp_path / "explicit_base"
+    explicit.mkdir()
+    explicit_res = resolve_kuzu_db_targets(explicit)
+    assert explicit_res["kuzu_db"] == explicit / "kuzu_db"
+
+
+def test_publish_kuzu_shm_index_rust_contract_and_self_heal(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+    from edge_memory.sync_unified_multi_graph import (
+        CANONICAL_W1_TO_W10_KEYS,
+        heal_shm_from_memory_mirror,
+        publish_kuzu_shm_fresh_index_and_status,
+    )
+
+    mem_dir = tmp_path / "mem"
+    ipc_dir = tmp_path / "ipc"
+    mem_dir.mkdir()
+    ipc_dir.mkdir()
+    monkeypatch.setenv("SHADOW_IPC_ROOT", str(ipc_dir))
+
+    nodes = [{"node_id": "n1", "protocol_name": "cetus_clmm", "module_name": "pool", "function_name": "swap"}]
+    edges = [{"edge_id": "e1", "source_id": "n1", "target_id": "n1", "edge_type": "READS_FEED"}]
+    patterns = [{"pattern_id": "W3_ORACLE_BOUNDARY", "entry_protocol": "cetus_clmm"}]
+
+    res = publish_kuzu_shm_fresh_index_and_status(mem_dir, nodes, edges, patterns)
+    assert res["indexed_targets"] >= 1
+    assert set(res["w1_w10_counts"].keys()) == set(CANONICAL_W1_TO_W10_KEYS)
+
+    # Verify Rust KuzuHintCache structural contract in BOTH ipc_dir and persistent mem_dir
+    for root in (ipc_dir, mem_dir):
+        idx = json.loads((root / "kuzu_l2_w1_w10_index.json").read_text(encoding="utf-8"))
+        st = json.loads((root / "movy_l0_l9_status.json").read_text(encoding="utf-8"))
+        sm = json.loads((root / "kuzu_l2_summary.json").read_text(encoding="utf-8"))
+        assert isinstance(idx["by_target"], dict) and "pool::swap" in idx["by_target"]
+        assert isinstance(idx["by_module"], dict) and "pool" in idx["by_module"]
+        assert isinstance(idx["entries"], list) and len(idx["entries"]) >= 1
+        assert idx["stats"]["index_complete"] is True
+        assert idx["stats"]["query_pages_truncated"] == []
+        assert idx["corpus_sha256"] == st["corpus_sha256"] == sm["corpus_sha256"]
+        assert sm["counts"]["nodes"] == sm["kuzu_nodes"] == 1
+        assert set(sm["w1_w10_counts"].keys()) == set(CANONICAL_W1_TO_W10_KEYS)
+
+    # Dual-mirror SBF self-heal after SHM wipe
+    sbf_bytes = b"SHADOW_SBF_V1\x00\x00\x00" + b"\xab" * 48
+    (mem_dir / "leontief_atlas_priors.sbf").write_bytes(sbf_bytes)
+    for f in list(ipc_dir.iterdir()):
+        f.unlink()
+
+    heal_res = heal_shm_from_memory_mirror(mem_dir, ipc_dir)
+    assert "kuzu_l2_w1_w10_index.json" in heal_res["restored_to_shm"]
+    assert "kuzu_l2_summary.json" in heal_res["restored_to_shm"]
+    assert "movy_l0_l9_status.json" in heal_res["restored_to_shm"]
+    assert "leontief_atlas_priors.sbf" in heal_res["restored_to_shm"]
+    assert (ipc_dir / "leontief_atlas_priors.sbf").read_bytes() == sbf_bytes
+
+
+def test_publish_kuzu_shm_reads_live_kuzu_w1_w10_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+    from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
+    from edge_memory.sync_unified_multi_graph import (
+        CANONICAL_W1_TO_W10_KEYS,
+        publish_kuzu_shm_fresh_index_and_status,
+    )
+
+    mem_dir = tmp_path / "mem"
+    ipc_dir = tmp_path / "ipc"
+    mem_dir.mkdir()
+    ipc_dir.mkdir()
+    monkeypatch.setenv("SHADOW_IPC_ROOT", str(ipc_dir))
+
+    with KuzuCpgEngine(db_path=str(mem_dir / "kuzu_db"), reset_existing=True) as eng:
+        eng.populate_seed_data()
+
+    res = publish_kuzu_shm_fresh_index_and_status(mem_dir, [], [], [])
+    assert res["kuzu_nodes"] > 0
+    assert res["kuzu_edges"] > 0
+    assert set(res["w1_w10_counts"].keys()) == set(CANONICAL_W1_TO_W10_KEYS)
+    sm = json.loads((ipc_dir / "kuzu_l2_summary.json").read_text(encoding="utf-8"))
+    assert sm["kuzu_nodes"] == res["kuzu_nodes"]
+    assert sm["counts"]["edges"] == res["kuzu_edges"]
+
+
+def test_sync_arcadedb_store_http_mock_upserts_dual_graph_edges(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import io
+    import json
+    import urllib.request
+    from edge_memory.sync_unified_multi_graph import sync_arcadedb_store
+
+    mem_dir = tmp_path / "mem"
+    mem_dir.mkdir()
+    monkeypatch.setenv("SHADOW_ARCADEDB_HTTP_URL", "http://127.0.0.1:2480")
+    monkeypatch.setenv("SHADOW_ARCADEDB_DB", "shadow_l3_graph")
+    monkeypatch.setenv("ARCADEDB_USER", "root")
+    monkeypatch.setenv("ARCADEDB_PASSWORD", "test-secret-only-local")
+
+    commands: list[str] = []
+
+    class _FakeResp:
+        def __init__(self, body: dict) -> None:
+            self._buf = io.BytesIO(json.dumps(body).encode("utf-8"))
+
+        def read(self) -> bytes:
+            return self._buf.read()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args) -> None:
+            return None
+
+    def _fake_urlopen(req, timeout=4.0):
+        raw = req.data.decode("utf-8") if req.data else "{}"
+        payload = json.loads(raw)
+        cmd = str(payload.get("command", ""))
+        commands.append(cmd)
+        if "FROM DualGraphEdge WHERE edge_id" in cmd:
+            return _FakeResp({"result": [{"c": 0}]})
+        if "SELECT count(*) AS c FROM" in cmd:
+            return _FakeResp({"result": [{"c": 2}]})
+        return _FakeResp({"result": []})
+
+    monkeypatch.setattr(urllib.request, "urlopen", _fake_urlopen)
+
+    nodes = [
+        {"node_id": "n1", "protocol_name": "NAVI", "channel": "DualGraph"},
+        {"node_id": "n2", "protocol_name": "Cetus", "channel": "DualGraph"},
+    ]
+    edges = [
+        {"edge_id": "edge_n1_n2", "source_id": "n1", "target_id": "n2", "edge_type": "COUPLES", "channel": "DualGraph"}
+    ]
+    res = sync_arcadedb_store(mem_dir, nodes, edges, [], [])
+    assert res["status"] == "ONLINE_HTTP_SYNCED"
+    assert res["counts"]["dual_graph_edges"] == 2
+    assert any("CREATE EDGE DualGraphEdge FROM" in c for c in commands)
+
+
+def test_leontief_round_robin_covers_all_17_protocols_and_deprioritizes_stubs() -> None:
+    from edge_memory.sync_unified_multi_graph import (
+        _classify_function_sink_distance,
+        _deduplicate_function_candidates,
+    )
+
+    assert _classify_function_sink_distance("migrate", "kuzu_cpg", "HIGH", True) >= 5.0
+    assert _classify_function_sink_distance("emit_price_feed_update", "kuzu_cpg", "HIGH", True) >= 5.0
+    assert _classify_function_sink_distance("flash_swap", "kuzu_cpg", "HIGH", True) <= 1.0
+
+    # Simulate protocol 0 having 100 functions while protocols 10..16 have 3 functions each
+    raw = []
+    for i in range(100):
+        raw.append({
+            "proto_idx": 0,
+            "module_fn": f"pool::swap_{i:03d}",
+            "severity": "HIGH",
+            "connected_to_sink": True,
+            "sink_distance_hops": 0.5,
+        })
+    for pidx in range(10, 17):
+        for j in range(3):
+            raw.append({
+                "proto_idx": pidx,
+                "module_fn": f"dex::swap_{j}",
+                "severity": "HIGH",
+                "connected_to_sink": True,
+                "sink_distance_hops": 0.5,
+            })
+
+    selected = _deduplicate_function_candidates(raw, set(), max_function_rows=32)
+    assert len(selected) == 32
+    by_proto: dict[int, int] = {}
+    for row in selected:
+        by_proto[row["proto_idx"]] = by_proto.get(row["proto_idx"], 0) + 1
+    for pidx in range(10, 17):
+        assert by_proto.get(pidx, 0) == 3, f"protocol {pidx} was starved: {by_proto}"
+
+
+def test_phase3_sqlite_wal_pragmas_arrow_w1_w10_and_zero_gcp_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sqlite3
+    import pyarrow as pa
+    import pyarrow.ipc as pa_ipc
+    from edge_memory.sophia_episodic_memory import SophiaEpisodicMemory
+    from edge_memory.sync_unified_multi_graph import (
+        _configure_sqlite_wal_connection,
+        publish_arrow_ipc_streams_and_telemetry,
+        publish_kuzu_shm_fresh_index_and_status,
+    )
+
+    # 1. Verify SQLite WAL + synchronous=NORMAL (1) + busy_timeout=5000 + wal_autocheckpoint=0
+    db_path = tmp_path / "wal_check.sqlite3"
+    conn = sqlite3.connect(str(db_path), timeout=5.0)
+    try:
+        _configure_sqlite_wal_connection(conn)
+        assert conn.execute("PRAGMA journal_mode;").fetchone()[0].lower() == "wal"
+        assert int(conn.execute("PRAGMA synchronous;").fetchone()[0]) == 1
+        assert int(conn.execute("PRAGMA busy_timeout;").fetchone()[0]) == 5000
+        assert int(conn.execute("PRAGMA wal_autocheckpoint;").fetchone()[0]) == 0
+    finally:
+        conn.close()
+
+    with SophiaEpisodicMemory(db_path=str(tmp_path / "sophia_wal.db")) as sophia:
+        sconn = sophia._get_connection()
+        try:
+            assert sconn.execute("PRAGMA journal_mode;").fetchone()[0].lower() == "wal"
+            assert int(sconn.execute("PRAGMA synchronous;").fetchone()[0]) == 1
+            assert int(sconn.execute("PRAGMA busy_timeout;").fetchone()[0]) == 5000
+            assert int(sconn.execute("PRAGMA wal_autocheckpoint;").fetchone()[0]) == 0
+        finally:
+            sconn.close()
+
+    # 2. Verify kuzu_l2_w1_w10.arrow contains full W1..W10 schema columns for Rust & Python consumers
+    mem_dir = tmp_path / "mem"
+    ipc_dir = tmp_path / "ipc"
+    mem_dir.mkdir()
+    ipc_dir.mkdir()
+    monkeypatch.setenv("SHADOW_IPC_ROOT", str(ipc_dir))
+    dg_nodes = [{"node_id": "n1", "protocol_name": "flowx_clmm", "module_name": "pool", "function_name": "swap"}]
+    dg_edges = [{"edge_id": "e1", "source_id": "n1", "target_id": "n1", "edge_type": "READS_FEED"}]
+    patterns = [{
+        "pattern_id": "DOM-001",
+        "entry_protocol": "kriya_dex",
+        "module_name": "spot_dex",
+        "function_name": "swap_token_x",
+        "move_defect_class": "ARITH-04",
+        "title": "Kriya swap rounding",
+    }]
+    publish_kuzu_shm_fresh_index_and_status(mem_dir, dg_nodes, dg_edges, patterns)
+    publish_arrow_ipc_streams_and_telemetry(mem_dir, dg_nodes, dg_edges, patterns, ipc_dir=ipc_dir)
+
+    arrow_path = ipc_dir / "kuzu_l2_w1_w10.arrow"
+    assert arrow_path.is_file()
+    assert (mem_dir / "kuzu_l2_w1_w10.arrow").is_file()
+    with pa.memory_map(str(arrow_path), "r") as src:
+        tbl = pa_ipc.open_stream(src).read_all()
+    for col in ("target", "module", "protocol", "defect_class", "w_predicate", "pattern_id", "category", "title", "relation_hint"):
+        assert col in tbl.column_names, f"Missing Arrow column: {col}"
+    assert tbl.num_rows >= 2
+
+    # 3. Verify legacy /mnt/disks/shadow-data paths removed from edge_memory core files
+    for rel in (
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sync_unified_multi_graph.py",
+        "edge_memory/jetson_shadow_daemon.py",
+    ):
+        txt = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        assert "/mnt/disks/shadow-data" not in txt, f"Legacy GCP path still present in {rel}"

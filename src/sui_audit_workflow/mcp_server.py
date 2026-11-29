@@ -1323,9 +1323,10 @@ def _resolve_active_sophia_sqlite_path() -> Path:
             target = Path(env_data) / "memory" / "asi_arch_memory.db"
             target.parent.mkdir(parents=True, exist_ok=True)
             return target
+    from .azure_paths import resolve_memory_store_path
+
     candidates = [
-        Path("/mnt/disks/shadow-data/asi_arch_memory.db"),
-        Path("/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db"),
+        resolve_memory_store_path("asi_arch_memory.db", ROOT_DIR),
         ROOT_DIR / "data" / "memory" / "asi_arch_memory.db",
         Path("data/memory/asi_arch_memory.db"),
     ]
@@ -1494,10 +1495,12 @@ def cognee_feedback_update(
         cognee_json_target = Path(env_cognee_json)
         cognee_json_target.parent.mkdir(parents=True, exist_ok=True)
     else:
+        from .azure_paths import resolve_memory_store_path
+
         for cand_path in [
             ROOT_DIR / "data" / "memory" / "cognee_feedback.json",
             Path("data/memory/cognee_feedback.json"),
-            Path("/mnt/disks/shadow-data/Shadow1/data/memory/cognee_feedback.json"),
+            resolve_memory_store_path("cognee_feedback.json", ROOT_DIR),
         ]:
             if cand_path.parent.exists():
                 cognee_json_target = cand_path

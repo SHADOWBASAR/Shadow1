@@ -32,8 +32,25 @@ pub const CANONICAL_FRAMEWORKS_13: [&str; 13] = [
 pub const CANONICAL_MULTI_DEFECT_COMBOS: usize = crate::search_planner::CANONICAL_MULTI_DEFECT_COMBOS_489;
 pub const CANONICAL_FOCUSED_MISSIONS_4D: usize = shadow_search_planner::FOCUSED_MISSION_SPACE as usize;
 
+fn resolve_default_cloud_target(env_host: Option<&str>) -> String {
+    if let Ok(raw) = std::env::var("SHADOW_CLOUD_TARGET") {
+        let norm = raw.trim().to_ascii_lowercase();
+        if matches!(norm.as_str(), "azure" | "gcp" | "edge") {
+            return norm;
+        }
+    }
+    if env_host == Some("40.90.237.97")
+        || std::path::Path::new("/srv/shadow/prod").is_dir()
+        || std::path::Path::new("/opt/shadow/current").exists()
+    {
+        "azure".to_string()
+    } else {
+        "gcp".to_string()
+    }
+}
+
 fn default_cloud_target() -> String {
-    "gcp".to_string()
+    resolve_default_cloud_target(None)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,17 +77,7 @@ impl Default for LiveTelemetryConfig {
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
-        let cloud_target = std::env::var("SHADOW_CLOUD_TARGET")
-            .ok()
-            .map(|s| s.trim().to_ascii_lowercase())
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| {
-                if env_host.as_deref() == Some("40.90.237.97") {
-                    "azure".to_string()
-                } else {
-                    "gcp".to_string()
-                }
-            });
+        let cloud_target = resolve_default_cloud_target(env_host.as_deref());
         let vm1_ip = env_host.unwrap_or_else(|| {
             if cloud_target == "azure" {
                 "40.90.237.97".to_string()
@@ -419,7 +426,11 @@ mod tests {
             monitor.config.vm1_ip
         );
         assert_eq!(monitor.config.vm1_instance_name, "shadow-control");
-        assert_eq!(monitor.config.gcp_project_vm1, "shadow-511912");
+        if monitor.config.cloud_target == "azure" {
+            assert_eq!(monitor.config.gcp_project_vm1, "SHADOW-CONTROL_GROUP");
+        } else {
+            assert_eq!(monitor.config.gcp_project_vm1, "shadow-511912");
+        }
         assert!(monitor.config.verified_shared_objects.len() >= 10);
 
         for active_model in ["shadow-foundry/model-router", "shadow-foundry/gpt-6.2-astra"] {

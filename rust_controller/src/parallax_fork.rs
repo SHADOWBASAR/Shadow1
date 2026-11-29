@@ -3190,11 +3190,11 @@ impl ParallaxForkRunner {
                 checkpoint_base_dirs.push(p.join("Shadow1").join("data").join("checkpoint_full"));
             }
         }
+        let data_root = crate::storage_router::resolve_data_root();
+        checkpoint_base_dirs.push(crate::storage_router::resolve_shadow_checkpoint_root());
+        checkpoint_base_dirs.push(std::path::PathBuf::from("/srv/shadow/ref/checkpoint_full"));
         checkpoint_base_dirs.push(std::path::PathBuf::from("/srv/shadow/prod/checkpoint_full"));
-        checkpoint_base_dirs.push(std::path::PathBuf::from("/mnt/disks/shadow-data/checkpoint_full"));
-        checkpoint_base_dirs.push(std::path::PathBuf::from(
-            "/mnt/disks/shadow-data/Shadow1/data/checkpoint_full",
-        ));
+        checkpoint_base_dirs.push(data_root.join("checkpoint_full"));
 
         for base_dir in checkpoint_base_dirs {
             let so_dir = base_dir.join("shared_objects");

@@ -89,15 +89,19 @@ def _sanitize_cli_path(raw_path: Path | str, *, must_exist: bool = False) -> Pat
     if ".." in p.parts:
         raise ValueError(f"Parent directory traversal ('..') rejected: {raw_path}")
     resolved = p.resolve()
-    allowed_roots = (
+    env_data_root = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    allowed_roots_list = [
         EDGE_DIR.parent.resolve(),
         Path(os.getcwd()).resolve(),
         Path(tempfile.gettempdir()).resolve(),
-        Path("/home/or/shadow1").resolve(),
-        Path("/mnt/disks/shadow-data").resolve(),
         Path("/srv/shadow").resolve(),
         Path("/opt/shadow").resolve(),
-    )
+        Path("/mnt/shadow-stage").resolve(),
+        Path("/home/or/shadow1").resolve(),
+    ]
+    if env_data_root:
+        allowed_roots_list.append(Path(env_data_root).resolve())
+    allowed_roots = tuple(allowed_roots_list)
     if not any(resolved == root or resolved.is_relative_to(root) for root in allowed_roots):
         raise ValueError(f"Path outside allowed SHADOW roots rejected: {resolved}")
     if must_exist and not resolved.exists():

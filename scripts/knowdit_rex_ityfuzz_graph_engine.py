@@ -36,31 +36,16 @@ logging.basicConfig(
 logger = logging.getLogger("KnowditReXItyFuzz")
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
-_ENV_DATA_ROOT = os.getenv("SHADOW_DATA_ROOT") or os.getenv("SHADOW_BASE_DIR") or ""
-if _ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT):
-    DATA_ROOT = _ENV_DATA_ROOT
-elif os.path.isdir("/srv/shadow/prod"):
-    DATA_ROOT = "/srv/shadow/prod"
-elif os.path.isdir("/mnt/disks/shadow-data"):
-    DATA_ROOT = "/mnt/disks/shadow-data"
-else:
-    DATA_ROOT = str(ROOT_DIR / "data")
+if str(ROOT_DIR / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR / "src"))
+from sui_audit_workflow.azure_paths import resolve_bin_dir, resolve_data_root, resolve_memory_store_path  # noqa: E402
+
+DATA_ROOT = resolve_data_root(ROOT_DIR)
 
 NEO4J_URI = os.getenv("SHADOW_NEO4J_URI", "bolt://127.0.0.1:7687")
 NEO4J_USER = os.getenv("SHADOW_NEO4J_USER", "neo4j")
 NEO4J_PASS = os.getenv("SHADOW_NEO4J_PASS", os.getenv("NEO4J_PASSWORD", ""))
-SOPHIA_DB = os.getenv("SHADOW_SOPHIA_DB", str(ROOT_DIR / "data" / "memory" / "asi_arch_memory.db"))
-if not os.path.exists(SOPHIA_DB):
-    for _cand_db in (
-        os.path.join(DATA_ROOT, "Shadow1", "data", "memory", "asi_arch_memory.db"),
-        os.path.join(DATA_ROOT, "data", "memory", "asi_arch_memory.db"),
-        "/srv/shadow/prod/Shadow1/data/memory/asi_arch_memory.db",
-        "/srv/shadow/prod/data/memory/asi_arch_memory.db",
-        "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
-    ):
-        if os.path.exists(_cand_db):
-            SOPHIA_DB = _cand_db
-            break
+SOPHIA_DB = os.getenv("SHADOW_SOPHIA_DB") or str(resolve_memory_store_path("asi_arch_memory.db", ROOT_DIR))
 _SHM_BASE = "/" + "/".join(("dev", "shm"))
 _DEFAULT_SHM_IPC = os.getenv("SHADOW_IPC_ROOT") or (f"{_SHM_BASE}/shadow_ipc" if os.path.isdir(_SHM_BASE) else str(ROOT_DIR / "data" / "shm_ipc"))
 _DEFAULT_SHM_SNAP = f"{_SHM_BASE}/ityfuzz_snapshots" if os.path.isdir(_SHM_BASE) else str(ROOT_DIR / "data" / "shm_ipc" / "ityfuzz_snapshots")
@@ -127,14 +112,13 @@ def _extract_brace_body(text: str, open_brace_idx: int) -> str:
 
 def find_knowdit_parser() -> str | None:
     """Locate compiled `knowdit-parser` (`Sui_Move_to_Knowledge_Graph`) binary."""
-    bin_root = os.environ.get("SHADOW_BIN_ROOT", "").strip()
+    bin_root = resolve_bin_dir(ROOT_DIR)
     candidates = [
         os.environ.get("SHADOW_KNOWDIT_PARSER_BIN", ""),
-        os.path.join(bin_root, "knowdit-parser") if bin_root else "",
+        os.path.join(bin_root, "knowdit-parser"),
         os.path.join(DATA_ROOT, "bin", "knowdit-parser"),
         "/srv/shadow/prod/bin/knowdit-parser",
         "/usr/local/bin/knowdit-parser",
-        "/mnt/disks/shadow-data/bin/knowdit-parser",
         str(ROOT_DIR / "tools" / "bin" / "knowdit-parser"),
         str(ROOT_DIR / "tools" / "bin" / "knowdit-parser.exe"),
         str(ROOT_DIR / "external_frameworks" / "Sui_Move_to_Knowledge_Graph" / "target" / "release" / "knowdit-parser"),

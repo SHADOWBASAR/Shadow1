@@ -601,10 +601,15 @@ def build_capsule(
                 "project": "shadow1",
                 "region": "swedencentral",
             },
-            "edge_and_lan": {
-                "tier1_jetson": f"{_resolve_env_host('EDGE_JETSON_GPU', 'SHADOW_JETSON_HOST')}:22",
-                "tier2_neo4j_pc": f"{_resolve_env_host('LAN_PC_NEO4J', 'SHADOW_PC_HOST')}:7474/:7687",
-            },
+        "edge_and_lan": {
+            "tier1_jetson": f"{_resolve_env_host('EDGE_JETSON_GPU', 'SHADOW_JETSON_HOST')}:22",
+            "edge_jetson_python": "/home/or/venvs/shadow-gpu-current/bin/python3 (resolved_venv: /home/or/venvs/torch-cu132, sm_87 CUDA 13.2)",
+            "tier2_neo4j_pc": f"{_resolve_env_host('LAN_PC_NEO4J', 'SHADOW_PC_HOST')}:7474/:7687",
+        },
+        "pkg_floor": {
+            "active_pkg": "PKG-70",
+            "completed_through_pkg": "PKG-69",
+        },
             "dual_cloud_vector_and_kql": {
                 "gcp_vertex_and_bq": "shadow-511912 (VertexAiRagMemoryService + ContextCache + BQ GQL)",
                 "azure_kusto_law": "shadow-telemetry-law (ShadowAcceptance_CL + ShadowCallerTrace_CL)",
@@ -828,6 +833,55 @@ def extract_code_and_ledger_chunks() -> List[Dict[str, Any]]:
         except Exception:
             pass
 
+    env_path = REPO_ROOT / "config" / "environments.json"
+    if env_path.exists():
+        try:
+            env_body = env_path.read_text(encoding="utf-8")[:3500]
+            cid = hashlib.sha256(b"config|environments.json|edge-jetson|pkg70").hexdigest()[:40]
+            chunks.append(
+                {
+                    "id": cid,
+                    "chunkId": "CONFIG::environments.json::edge-jetson",
+                    "project": "shadow",
+                    "artifact_type": "progress_ledger",
+                    "status": "ACTIVE_CORE",
+                    "title": "Environment Matrix (Azure, GCP, edge-jetson torch-cu132, LAN-PC Neo4j, PKG-70)",
+                    "source": "config/environments.json",
+                    "content": env_body,
+                    "contentHash": sha256_text(env_body),
+                    "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                }
+            )
+        except Exception:
+            pass
+
+    arch_manifest = REPO_ROOT / "archive" / "legacy_pre_pkg70" / "ARCHIVE_MANIFEST_SHA256.json"
+    if arch_manifest.exists():
+        try:
+            m_data = json.loads(arch_manifest.read_text(encoding="utf-8"))
+            summary_body = json.dumps(
+                {k: v for k, v in m_data.items() if k != "entries"},
+                ensure_ascii=False,
+                indent=2,
+            )
+            cid = hashlib.sha256(b"archive|legacy_pre_pkg70|manifest").hexdigest()[:40]
+            chunks.append(
+                {
+                    "id": cid,
+                    "chunkId": "ARCHIVE::legacy_pre_pkg70::manifest",
+                    "project": "shadow",
+                    "artifact_type": "progress_ledger",
+                    "status": "HISTORICAL_ARCHIVED",
+                    "title": "Archived Pre-PKG-70 Legacy Manifest (HISTORICAL_ARCHIVED)",
+                    "source": "archive/legacy_pre_pkg70/ARCHIVE_MANIFEST_SHA256.json",
+                    "content": summary_body,
+                    "contentHash": sha256_text(summary_body),
+                    "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                }
+            )
+        except Exception:
+            pass
+
     ledger_path = REPO_ROOT / "docs" / "memory" / "COMPONENT_AND_PIPELINE_LEDGER.json"
     if ledger_path.exists():
         try:
@@ -985,9 +1039,11 @@ def export_jsonl_chunks(
     all_chunks.extend(extract_code_and_ledger_chunks())
     all_chunks.extend(extract_swarm_decision_chunks())
 
-    with open(out_file, "w", encoding="utf-8") as f:
+    tmp_out = out_file.with_suffix(".jsonl.tmp")
+    with open(tmp_out, "w", encoding="utf-8") as f:
         for chunk in all_chunks:
             f.write(json.dumps(chunk, ensure_ascii=False) + "\n")
+    os.replace(tmp_out, out_file)
 
     type_counts: Dict[str, int] = {}
     for c in all_chunks:
@@ -1035,6 +1091,9 @@ def sync_cosmos(
             staging = Path(export_res["output_path"])
             chunks = [json.loads(l) for l in staging.read_text(encoding="utf-8").splitlines() if l.strip()]
 
+    active_chunks = [c for c in chunks if c.get("status", "ACTIVE_CORE") == "ACTIVE_CORE"]
+    archived_skipped = len(chunks) - len(active_chunks)
+    chunks = active_chunks
     routed_counts: Dict[str, int] = {k: 0 for k in COSMOS_CONTAINERS_PK}
     for item in chunks:
         cname = _target_cosmos_container_for_chunk(item)
@@ -1109,6 +1168,9 @@ def sync_foundry_iq(
             staging = Path(export_res["output_path"])
             chunks = [json.loads(l) for l in staging.read_text(encoding="utf-8").splitlines() if l.strip()]
 
+    active_chunks = [c for c in chunks if c.get("status", "ACTIVE_CORE") == "ACTIVE_CORE"]
+    archived_skipped = len(chunks) - len(active_chunks)
+    chunks = active_chunks
     batch_count = (len(chunks) + 99) // 100
     if dry_run:
         return {

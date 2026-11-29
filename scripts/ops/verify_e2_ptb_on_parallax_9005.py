@@ -240,6 +240,14 @@ _IDENT_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 _VM_MOVE_TARGETS_MOUNT = Path("/mnt/disks/shadow-data/move_targets")
 _VM_MOVY_RUNS_MOUNT = Path("/mnt/disks/shadow-data/movy_runs")
+_AZURE_MOVE_TARGETS_REF = Path("/srv/shadow/ref/move_targets")
+_AZURE_MOVE_TARGETS_DATA = Path("/srv/shadow/prod/data/move_targets")
+_AZURE_MOVY_RUNS_DIR = Path("/srv/shadow/prod/movy_runs")
+_AZURE_IPC_DIR = Path("/srv/shadow/prod/movy_runs/shadow_ipc")
+_AZURE_DATA_IPC_DIR = Path("/srv/shadow/prod/data/ipc")
+PYTH_SUI_USD_FEED_ID = (
+    "0x23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744"
+)
 
 DEFAULT_GAS_PRICE_MIST = 1_000
 DEFAULT_GAS_BUDGET_MIST = 50_000_000
@@ -1240,6 +1248,8 @@ def discover_default_move_targets_dirs() -> list[Path]:
             if raw.strip() and p.is_dir():
                 dirs.append(p)
     candidates = [
+        _AZURE_MOVE_TARGETS_REF,
+        _AZURE_MOVE_TARGETS_DATA,
         _VM_MOVE_TARGETS_MOUNT,
         _REPO_ROOT / "move_targets",
         _REPO_ROOT / "external_frameworks" / "sui-lending-protocol" / "contracts" / "sui_x_oracle",
@@ -2537,7 +2547,14 @@ def discover_ipc_dirs(db_path: Path | None = None, ipc_dir: Path | None = None) 
     if db_path is not None:
         raw_candidates.append(db_path.parent)
         raw_candidates.append(db_path.parent / "shadow_ipc")
-    raw_candidates.append(_VM_MOVY_RUNS_MOUNT)
+    raw_candidates.extend(
+        [
+            _AZURE_IPC_DIR,
+            _AZURE_DATA_IPC_DIR,
+            _AZURE_MOVY_RUNS_DIR,
+            _VM_MOVY_RUNS_MOUNT,
+        ]
+    )
     for cand in raw_candidates:
         try:
             resolved = validate_safe_path(cand)
@@ -3676,6 +3693,25 @@ def verify_candidates_on_parallax(
         pyth_sui_raw if isinstance(pyth_sui_raw, bytes) else None
     )
     sui_price_source = "live_149b_pyth_9005" if live_sui_usd is not None else "fallback_2.15_usd"
+    if live_sui_usd is None:
+        try:
+            from scripts.pyth_price_info_reader import (
+                CANONICAL_PYTH_FEEDS,
+                read_price_info_object_from_local_snapshots,
+            )
+
+            sui_feed = (CANONICAL_PYTH_FEEDS.get("SUI_USD") or {}).get("feed_id") or PYTH_SUI_USD_FEED_ID
+            snap_roots = [p.parent for p in ipc_dirs if p.name == "movy_runs"] or None
+            snap = read_price_info_object_from_local_snapshots(
+                expected_object_id=PYTH_SUI_USD_PRICE_INFO_OBJECT_ID,
+                expected_feed_id=sui_feed,
+                snapshot_roots=snap_roots,
+            )
+            if isinstance(snap, dict) and snap.get("observed_price_usd"):
+                live_sui_usd = float(snap["observed_price_usd"])
+                sui_price_source = "local_env_bin_149b_pyth"
+        except Exception:
+            pass
     sui_price_usd = live_sui_usd if live_sui_usd is not None else 2.15
 
     receipts: list[dict[str, Any]] = []

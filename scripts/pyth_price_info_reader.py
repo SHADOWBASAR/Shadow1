@@ -312,11 +312,90 @@ def _atomic_write_json_restricted(target_path: Any, payload: dict[str, Any]) -> 
     os.replace(tmp_path, target)
 
 
+def _default_local_snapshot_roots() -> list[Any]:
+    import os
+    from pathlib import Path
+
+    candidates: list[Path] = []
+    env_data = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if env_data:
+        candidates.append(Path(env_data))
+    candidates.extend([
+        Path("/srv/shadow/prod/data"),
+        Path("/srv/shadow/prod"),
+        Path(__file__).resolve().parents[1] / "data",
+    ])
+    seen: set[str] = set()
+    out: list[Path] = []
+    for cand in candidates:
+        key = str(cand)
+        if key not in seen and cand.is_dir():
+            seen.add(key)
+            out.append(cand)
+    return out
+
+
+def read_price_info_object_from_local_snapshots(
+    expected_object_id: str,
+    expected_feed_id: str,
+    checkpoint: int = 341905794,
+    snapshot_roots: list[Any] | None = None,
+) -> dict[str, Any] | None:
+    """Read a real 149-byte BCS Pyth PriceInfoObject from local `movy_runs/*/output_latest/env.bin` snapshots."""
+    from pathlib import Path
+
+    if not re.fullmatch(r"0x[0-9a-fA-F]{64}", expected_object_id):
+        return None
+    if not re.fullmatch(r"0x[0-9a-fA-F]{64}", expected_feed_id):
+        return None
+    uid_bytes = bytes.fromhex(expected_object_id[2:].lower())
+    feed_bytes = bytes.fromhex(expected_feed_id[2:].lower())
+    roots = [Path(r) for r in snapshot_roots] if snapshot_roots is not None else _default_local_snapshot_roots()
+
+    env_files: list[Path] = []
+    for root in roots:
+        runs_dir = root / "movy_runs"
+        if not runs_dir.is_dir():
+            continue
+        for env_path in sorted(runs_dir.glob("*/output_latest/env.bin")):
+            if env_path.is_file():
+                env_files.append(env_path)
+
+    for env_path in env_files:
+        try:
+            blob = env_path.read_bytes()
+        except OSError:
+            continue
+        pos = blob.find(uid_bytes)
+        while pos != -1:
+            if pos + 149 <= len(blob):
+                raw = blob[pos:pos + 149]
+                if raw[48] == 32 and raw[49:81] == feed_bytes:
+                    synthetic_resp = {
+                        "objectId": expected_object_id.lower(),
+                        "version": 341905794,
+                        "digest": f"envbin:{env_path.parent.parent.name}",
+                        "objType": "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e::price_info::PriceInfoObject",
+                        "contents": raw,
+                    }
+                    try:
+                        ev = price_telemetry_at_checkpoint(
+                            synthetic_resp, expected_object_id, expected_feed_id, checkpoint
+                        )
+                        ev["source"] = f"local_env_bin_149b_bcs:{env_path.parent.parent.name}"
+                        return ev
+                    except ValueError:
+                        pass
+            pos = blob.find(uid_bytes, pos + 1)
+    return None
+
+
 def build_canonical_pyth_telemetry(
     ipc_dir: Any,
     endpoint: str = "127.0.0.1:9005",
     checkpoint: int = 341905794,
     feeds_map: dict[str, dict[str, str | None]] | None = None,
+    snapshot_roots: list[Any] | None = None,
 ) -> dict[str, Any]:
     """Build canonical Pyth telemetry for Rust PythFeedTelemetry and Prometheus exporter.
 
@@ -340,9 +419,15 @@ def build_canonical_pyth_telemetry(
         oid = meta.get("object_id")
         fid = meta.get("feed_id")
         if oid and fid:
+            ev: dict[str, Any] | None = None
             try:
                 resp = get_price_info_object_grpc(oid, endpoint=endpoint)
                 ev = price_telemetry_at_checkpoint(resp, oid, fid, checkpoint)
+            except Exception:
+                ev = read_price_info_object_from_local_snapshots(
+                    oid, fid, checkpoint=checkpoint, snapshot_roots=snapshot_roots
+                )
+            if ev is not None:
                 verified_objects[feed_name] = oid
                 if fid not in verified_feed_ids:
                     verified_feed_ids.append(fid)
@@ -355,8 +440,6 @@ def build_canonical_pyth_telemetry(
                 if primary_evidence is None or feed_name == "SUI_USD":
                     primary_evidence = ev
                 continue
-            except Exception:
-                pass
         per_feed_status[feed_name] = {
             "onchain_status": "UNHYDRATED_AT_CHECKPOINT",
             "object_id": None,

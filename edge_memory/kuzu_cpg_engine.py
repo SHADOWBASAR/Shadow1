@@ -568,8 +568,10 @@ def _discover_kuzu_helper_python() -> Optional[str]:
         os.environ.get("SHADOW_KUZU_PYTHON", "").strip(),
         str(repo_root / ".venv" / "Scripts" / "python.exe"),
         str(repo_root / ".venv" / "bin" / "python3"),
+        "/opt/shadow/current/.venv/bin/python3",
+        "/opt/shadow/current/.venv/bin/python",
         str(repo_root.parent / "Shadow1_FULL_BACKUP_20261030_PRE_REVERT" / ".venv" / "Scripts" / "python.exe"),
-        "/mnt/disks/shadow-data/Shadow1/.venv/bin/python3",
+        "/home/or/venvs/shadow-gpu-current/bin/python3",
         "/home/or/shadow1/.venv/bin/python",
     ]
     for cand in candidates:
@@ -2610,6 +2612,7 @@ class KuzuCpgEngine:
                     conn.execute("PRAGMA journal_mode = WAL;")
                     conn.execute("PRAGMA synchronous = NORMAL;")
                     conn.execute("PRAGMA busy_timeout = 5000;")
+                    conn.execute("PRAGMA wal_autocheckpoint = 0;")
                     conn.execute(
                         """
                         CREATE TABLE IF NOT EXISTS ipc_arrow_catalog (
@@ -4745,9 +4748,23 @@ class KuzuCpgEngine:
         }
 
 
+def _resolve_default_data_root() -> Optional[Path]:
+    """Resolve Azure-first persistent runtime data root without falling back to legacy GCP paths unless absent."""
+    env_root = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if env_root:
+        p = Path(env_root)
+        if p.exists():
+            return p
+    azure_root = Path("/srv/shadow/prod")
+    if azure_root.exists():
+        return azure_root
+    return None
+
+
 def main_cli() -> None:
     parser = argparse.ArgumentParser(description="KùzuDB CPG & Dual-Graph CLI Bridge")
-    parser.add_argument("--db-path", default="/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db")
+    default_db = str(resolve_kuzu_db_targets()["kuzu_db"])
+    parser.add_argument("--db-path", default=default_db)
     parser.add_argument("--query", default=None, help="Cypher query to execute")
     parser.add_argument("--export-4-formats", default=None, help="Cypher query to export in 4 formats (rows, pandas, arrow, networkx)")
     parser.add_argument("--ingest-movy-sqlite", default=None, help="Path to SQLite DB containing Movy repo-info tables")
@@ -5927,7 +5944,7 @@ def _extract_ast_cfg_cpg_bundle(
 
 
 def resolve_kuzu_db_targets(base_dir: Optional[Path | str] = None) -> Dict[str, Path]:
-    """Resolve canonical paths for `kuzu_db`, `kuzu_cpg.db`, and `kuzu_l2_db` across local and VM layouts."""
+    """Resolve canonical paths for `kuzu_db`, `kuzu_cpg.db`, and `kuzu_l2_db` across local and Azure/VM layouts."""
     if base_dir is not None:
         root = Path(base_dir)
         mem = root / "data" / "memory" if (root / "data").is_dir() else root
@@ -5939,10 +5956,14 @@ def resolve_kuzu_db_targets(base_dir: Optional[Path | str] = None) -> Dict[str, 
         }
 
     repo_root = Path(__file__).resolve().parent.parent
-    vm_root = Path("/mnt/disks/shadow-data")
-    if vm_root.exists():
-        mem = vm_root / "Shadow1" / "data" / "memory"
-        l2 = vm_root / "movy_engine" / "kuzu_l2_db"
+    data_root = _resolve_default_data_root()
+    if data_root is not None:
+        mem = data_root / "data" / "memory"
+        l2 = (
+            data_root / "movy_engine" / "kuzu_l2_db"
+            if (data_root / "movy_engine").exists()
+            else mem / "kuzu_l2_db"
+        )
     else:
         mem = repo_root / "data" / "memory"
         l2 = mem / "kuzu_l2_db"
@@ -6066,7 +6087,11 @@ def extract_cpg_movy_seed_data(max_nodes: int = 250) -> Dict[str, Any]:
     functions_jsonl = repo_root / "data" / "corpus" / "canonical_function_nodes_bulk.jsonl"
     cpg_edges_json = repo_root / "data" / "cloud_results_backup" / "bigquery" / "cpg_edges.json"
     dual_edges_json = repo_root / "data" / "cloud_results_backup" / "bigquery" / "dual_graph_edges.json"
-    vm_sqlite_path = Path("/mnt/disks/shadow-data/movy_runs/shadow_unified_graph.sqlite3")
+    data_root = _resolve_default_data_root()
+    if data_root is not None:
+        vm_sqlite_path = data_root / "movy_runs" / "shadow_unified_graph.sqlite3"
+    else:
+        vm_sqlite_path = repo_root / "data" / "memory" / "shadow_unified_graph.sqlite3"
 
     contracts: List[Dict[str, Any]] = []
     functions: List[Dict[str, Any]] = []

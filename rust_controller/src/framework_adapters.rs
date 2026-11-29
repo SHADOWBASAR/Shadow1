@@ -1040,9 +1040,12 @@ impl Default for MovySnapshotStoreConfig {
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .unwrap_or_else(|| "http://127.0.0.1:9005".to_string());
+        let cetus_out = crate::storage_router::resolve_movy_runs_dir()
+            .join("cetus")
+            .join("output_latest");
         Self {
-            cached_snapshot_path: "/mnt/disks/shadow-data/movy_runs/cetus/output_latest/env.bin".to_string(),
-            fuzz_meta_path: "/mnt/disks/shadow-data/movy_runs/cetus/output_latest/fuzz_meta.json".to_string(),
+            cached_snapshot_path: cetus_out.join("env.bin").display().to_string(),
+            fuzz_meta_path: cetus_out.join("fuzz_meta.json").display().to_string(),
             rocks_store_read_only: true,
             restore_snapshot: true,
             dex_forked_replay: true,

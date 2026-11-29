@@ -140,9 +140,17 @@ def test_harvested_args_select_graphql_once_and_preserve_inputs(supervisor, monk
     assert values["--checkpoint"] == str(supervisor.MAINNET_LATEST_CHECKPOINT)
     assert values["--epoch"] == str(supervisor.MAINNET_LATEST_EPOCH)
     assert values["--epoch-ms"] == str(supervisor.MAINNET_LATEST_EPOCH_MS)
-    assert values["--onchains"].split(",") == supervisor.VERIFIED_ONCHAINS
+    expected_onchains = [
+        pkg for pkg in supervisor.VERIFIED_ONCHAINS
+        if pkg not in supervisor._UNRESOLVED_ONCHAIN_PACKAGES
+    ]
+    assert values["--onchains"].split(",") == expected_onchains
     assert values["--histories"] == values["--onchains"]
-    assert values["--objects"].split(",") == ["0xfeed", "0xbeef", *supervisor.CANONICAL_ROOT_OBJECTS]
+    expected_roots = [
+        obj for obj in supervisor.CANONICAL_ROOT_OBJECTS
+        if obj not in supervisor._UNRESOLVED_ROOT_OBJECTS
+    ]
+    assert values["--objects"].split(",") == ["0xfeed", "0xbeef", *expected_roots]
     supervisor.subprocess.Popen.assert_not_called()
 
 
@@ -879,6 +887,149 @@ def test_hard_rss_ceiling_recycles_immediately_on_first_strike_and_fast_sweep(su
     assert supervisor._enforce_fast_worker_rss_sweep() == 1
     assert len(recycled_calls) == 1
     assert recycled_calls[0][0] == 7102
+
+
+def test_rotating_17_protocols_and_triplets_with_4_worker_window_and_leontief_ranking(
+    supervisor, monkeypatch, tmp_path
+):
+    """Phase-2 rotation: 4-worker window advances cleanly across all 17 Sui protocols + 4 triplets."""
+    move_targets = tmp_path / "move_targets"
+    kriya_dir = move_targets / "kriya"
+    kriya_dir.mkdir(parents=True)
+    (kriya_dir / "Move.toml").write_text('[package]\nname = "kriya"\n', encoding="utf-8")
+
+    movy_runs = tmp_path / "movy_runs"
+    ipc_dir = tmp_path / "ipc"
+    ipc_dir.mkdir(parents=True)
+    movy_runs.mkdir(parents=True)
+
+    priors = [
+        {
+            "protocol_slug": "kriya",
+            "module_fn": "kriya::spot_dex::swap_token_x",
+            "bounded_e1_prior": 0.19,
+            "adjoint_y": 2.4,
+            "privilege_score_u64": 4200,
+        },
+        {
+            "protocol_slug": "flowx",
+            "module_fn": "flowx::router::swap_exact_input",
+            "bounded_e1_prior": 0.16,
+            "adjoint_y": 1.8,
+            "privilege_score_u64": 3600,
+        },
+    ]
+    (ipc_dir / "leontief_atlas_priors.json").write_text(json.dumps({"priors": priors}), encoding="utf-8")
+
+    commands = supervisor.build_rotating_17_plus_triplet_commands(
+        rpc_url="http://127.0.0.1:9005",
+        time_limit_secs=600,
+        move_targets_dir=str(move_targets),
+        movy_runs_dir=str(movy_runs),
+    )
+    assert len(commands) == 21
+    for proto in supervisor.CANONICAL_17_MOVY_PROTOCOLS:
+        assert proto in commands
+    for triplet in supervisor.CROSS_PROTOCOL_TRIPLET_SPECS:
+        assert triplet in commands
+    assert "-f" not in shlex.split(commands["kriya"])
+    assert "--install-dir" in shlex.split(commands["kriya"])
+    assert "--time-limit 600" in commands["flowx"]
+
+    seen_targets = set()
+    state_path = ipc_dir / "movy_rotation_state.json"
+    for step in range(6):
+        active_slice, meta = supervisor.rank_and_rotate_movy_targets(
+            commands,
+            ipc_dir=str(ipc_dir),
+            max_workers=4,
+            state_path=str(state_path),
+            now_ts=1_800_000_000.0 + step * 601.0,
+            rotation_interval_secs=600,
+        )
+        assert len(active_slice) == 4
+        seen_targets.update(t for t, _ in active_slice)
+        assert meta["total_targets"] == 21
+    assert seen_targets == set(commands.keys())
+
+    # Verify check_and_monitor_processes rotates out an expired non-slice worker and uses MOVY_RUNS
+    monkeypatch.setattr(supervisor, "IS_VM", True)
+    monkeypatch.setattr(supervisor, "MOVY_RUNS", str(movy_runs))
+    monkeypatch.setattr(supervisor, "SHM_IPC", str(ipc_dir))
+    monkeypatch.setattr(supervisor, "MAX_ACTIVE_MOVY_WORKERS", 4)
+    monkeypatch.setenv("SHADOW_ENABLE_17_ROTATION", "1")
+    monkeypatch.setenv("SHADOW_WORKER_ROTATION_SECS", "600")
+    monkeypatch.setattr(supervisor.os.path, "exists", lambda p: p == "/usr/local/bin/movy")
+    recycled = []
+    monkeypatch.setattr(
+        supervisor,
+        "_gracefully_recycle_worker",
+        lambda pid, target, reason: (recycled.append((pid, target, reason)), True)[1],
+    )
+    monkeypatch.setattr(supervisor, "check_system_resource_budget", lambda: {
+        "within_budget": True, "ram_used_pct": 25.0, "shm_used_pct": 5.0
+    })
+    stale_cmd = f"/usr/local/bin/movy sui fuzz -o {movy_runs}/legacy_stale_worker/output_latest --time-limit 86400"
+    ps_out = "    PID USER %CPU %MEM ELAPSED COMMAND\n" + f"  8101 azureuser 97.2 0.7 20:00 {stale_cmd}"
+    monkeypatch.setattr(supervisor.subprocess, "check_output", Mock(return_value=ps_out))
+    monkeypatch.setattr(supervisor.subprocess, "Popen", Mock(return_value=Mock(pid=99100)))
+    result = supervisor.check_and_monitor_processes()
+    assert recycled and recycled[0][0] == 8101
+    assert result["legacy_stale_worker"]["status"] == "ROTATED_OUT"
+    assert supervisor.subprocess.Popen.call_count == 4
+
+
+def test_verify_e2_ptb_on_parallax_9005_azure_paths(monkeypatch, tmp_path):
+    """Phase-2 verifier path discovery includes Azure /srv/shadow paths without /tmp or /dev/shm defaults."""
+    import sys as _sys
+    import scripts.ops.verify_e2_ptb_on_parallax_9005 as mod
+
+    az_targets = tmp_path / "az_move_targets"
+    az_targets.mkdir()
+    az_runs = tmp_path / "az_movy_runs"
+    az_runs.mkdir()
+    monkeypatch.setattr(mod, "_AZURE_MOVE_TARGETS_REF", az_targets)
+    monkeypatch.setattr(mod, "_AZURE_MOVY_RUNS_DIR", az_runs)
+    assert az_targets in mod.discover_default_move_targets_dirs()
+    assert az_runs.resolve() in mod.discover_ipc_dirs()
+    assert _sys.modules.get(mod.__name__) is mod
+
+
+def test_azure_first_path_resolvers_and_no_legacy_gcp_defaults(monkeypatch, tmp_path):
+    """Phase-3 resolvers prefer SHADOW_* -> Azure paths and 0 /mnt/disks/shadow-data hits remain."""
+    import sui_audit_workflow.azure_paths as ap
+
+    custom_root = tmp_path / "az_data"
+    custom_targets = tmp_path / "az_ref_targets"
+    custom_bin = tmp_path / "az_bin"
+    custom_root.mkdir()
+    custom_targets.mkdir()
+    custom_bin.mkdir()
+
+    monkeypatch.setenv("SHADOW_DATA_ROOT", str(custom_root))
+    monkeypatch.setenv("SHADOW_MOVE_TARGETS_DIR", str(custom_targets))
+    monkeypatch.setenv("SHADOW_BIN_DIR", str(custom_bin))
+    assert ap.resolve_data_root(tmp_path) == str(custom_root)
+    assert ap.resolve_move_targets_dir(tmp_path) == str(custom_targets)
+    assert ap.resolve_bin_dir(tmp_path) == str(custom_bin)
+    assert ap.resolve_movy_runs_dir(tmp_path) == str(custom_root / "movy_runs")
+
+    root = Path(__file__).resolve().parents[1]
+    cleaned_files = [
+        root / "src" / "sui_audit_workflow" / "azure_paths.py",
+        root / "src" / "sui_audit_workflow" / "real_framework_runner.py",
+        root / "src" / "sui_audit_workflow" / "framework_execution_matrix.py",
+        root / "src" / "sui_audit_workflow" / "mcp_server.py",
+        root / "src" / "sui_audit_workflow" / "adk_canonical_pipeline.py",
+        root / "scripts" / "shadow_movy_l0_l9_engine.py",
+        root / "scripts" / "movy_dual_solver_sync_orchestrator.py",
+        root / "scripts" / "inject_kuzu_neo4j_smt_seeds_into_movy_corpus.py",
+        root / "scripts" / "knowdit_rex_ityfuzz_graph_engine.py",
+        root / "scripts" / "real_dual_solver_smt_racer.py",
+    ]
+    for fp in cleaned_files:
+        text = fp.read_text(encoding="utf-8")
+        assert "/mnt/disks/shadow-data" not in text, f"Legacy GCP path found in {fp}"
 
 
 

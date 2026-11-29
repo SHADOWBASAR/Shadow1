@@ -80,6 +80,7 @@ impl LeontiefPriorSnapshot {
             && self.adjoint_y >= -1e-9
             && self.bounded_e1_prior.is_finite()
             && (0.0..=0.20).contains(&self.bounded_e1_prior)
+            && !self.truncated
     }
 }
 

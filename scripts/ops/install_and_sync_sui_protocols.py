@@ -208,24 +208,24 @@ CANONICAL_12_PYTH_FEEDS: dict[str, dict[str, str | None]] = {
         "onchain_status": "UNHYDRATED_AT_CHECKPOINT",
     },
     "BTC_USD": {
-        "object_id": "0x35e5c78223d8b10b6a55f2e174b1a02c22e3c3c94878f80e6289f5b7e5f23d8d",
+        "object_id": "0x9a62b4863bdeaabdc9500fce769cf7e72d5585eeb28a6d26e4cafadc13f76ab2",
         "feed_id": "0xe62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
         "onchain_status": "VERIFIED_ON_9005_149B_BCS",
     },
     "ETH_USD": {
-        "object_id": "0x50c67b3fd221689f15f9c337489c87883b9d0c14b249b96f5e503b354b7a9962",
+        "object_id": "0x9193fd47f9a0ab99b6e365a464c8a9ae30e6150fc37ed2a89c1586631f6fc4ab",
         "feed_id": "0xff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
         "onchain_status": "VERIFIED_ON_9005_149B_BCS",
     },
     "CETUS_USD": {
-        "object_id": None,
-        "feed_id": None,
-        "onchain_status": "UNHYDRATED_AT_CHECKPOINT",
+        "object_id": "0x24c0247fb22457a719efac7f670cdc79be321b521460bd6bd2ccfa9f80713b14",
+        "feed_id": "0xe5b274b2611143df055d6e7cd8d93fe1961716bcd4dca1cad87a83bc1e78c1ef",
+        "onchain_status": "VERIFIED_ON_9005_149B_BCS",
     },
     "DEEP_USD": {
-        "object_id": None,
-        "feed_id": None,
-        "onchain_status": "UNHYDRATED_AT_CHECKPOINT",
+        "object_id": "0x8c7f3a322b94cc69db2a2ac575cbd94bf5766113324c3a3eceac91e3e88a51ed",
+        "feed_id": "0x29bdd5248234e33bd93d3b81100b5fa32eaa5997843847e2c2cb16d7c6d9f7ff",
+        "onchain_status": "VERIFIED_ON_9005_149B_BCS",
     },
     "NAVX_USD": {
         "object_id": None,
@@ -233,9 +233,9 @@ CANONICAL_12_PYTH_FEEDS: dict[str, dict[str, str | None]] = {
         "onchain_status": "UNHYDRATED_AT_CHECKPOINT",
     },
     "SCA_USD": {
-        "object_id": None,
-        "feed_id": None,
-        "onchain_status": "UNHYDRATED_AT_CHECKPOINT",
+        "object_id": "0xf6de1d3279a269a597d813cbaca59aa906543ab9a8c64e84a4722f1a20863985",
+        "feed_id": "0x7e17f0ac105abe9214deb9944c30264f5986bf292869c6bd8e8da3ccd92d79bc",
+        "onchain_status": "VERIFIED_ON_9005_149B_BCS",
     },
     "BUCK_USD": {
         "object_id": None,
@@ -243,9 +243,29 @@ CANONICAL_12_PYTH_FEEDS: dict[str, dict[str, str | None]] = {
         "onchain_status": "UNHYDRATED_AT_CHECKPOINT",
     },
     "HASUI_USD": {
-        "object_id": None,
-        "feed_id": None,
-        "onchain_status": "UNHYDRATED_AT_CHECKPOINT",
+        "object_id": "0xbc98681c15de1ca1b80a8e26500d43c77f7113368b024de1bf490afcb0387109",
+        "feed_id": "0xe67d98cc1fbd94f569d5ba6c3c3c759eb3ffc5d2b28e64538a53ae13efad8fd1",
+        "onchain_status": "VERIFIED_ON_9005_149B_BCS",
+    },
+    "SOL_USD": {
+        "object_id": "0x9d0d275efbd37d8a8855f6f2c761fa5983293dd8ce202ee5196626de8fcd4469",
+        "feed_id": "0xef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+        "onchain_status": "VERIFIED_ON_9005_149B_BCS",
+    },
+    "FDUSD_USD": {
+        "object_id": "0x5f6583b2b0fe1ecf94aaffeaab8a838794693960cea48c0da282d5f4a24be027",
+        "feed_id": "0xccdc1a08923e2e4f4b1e6ea89de6acbc5fe1948e9706f5604b8cb50bc1ed3979",
+        "onchain_status": "VERIFIED_ON_9005_149B_BCS",
+    },
+    "WAL_USD": {
+        "object_id": "0xeb7e669f74d976c0b99b6ef9801e3a77716a95f1a15754e0f1399ce3fb60973d",
+        "feed_id": "0xeba0732395fae9dec4bae12e52760b35fc1c5671e2da8b449c9af4efe5d54341",
+        "onchain_status": "VERIFIED_ON_9005_149B_BCS",
+    },
+    "MUSD_USD": {
+        "object_id": "0x72fbf053d6009a40cff74d9708592bd7b86673a0e7b252077e1aa53390976584",
+        "feed_id": "0x2ee09cdb656959379b9262f89de5ff3d4dfed0dd34c072b3e22518496a65249c",
+        "onchain_status": "VERIFIED_ON_9005_149B_BCS",
     },
     "VSUI_USD": {
         "object_id": None,
@@ -526,12 +546,14 @@ def fetch_package_modules_via_grpc(
     endpoint: str = "127.0.0.1:9005",
     timeout: float = 10.0,
 ) -> dict[str, Any]:
-    """Fetch a Sui MovePackage and its `.mv` module bytes from local PARALLAX gRPC :9005."""
+    """Fetch a Sui MovePackage and its `.mv` module bytes via read-only gRPC GetObject (0 tx)."""
     import grpc
     from google.protobuf import field_mask_pb2
 
-    if endpoint not in ("127.0.0.1:9005", "127.0.0.1:9002", "localhost:9005", "localhost:9002"):
-        raise ValueError("Strict offline rule: only local PARALLAX :9002/:9005 endpoints are allowed")
+    local_endpoints = ("127.0.0.1:9005", "127.0.0.1:9002", "localhost:9005", "localhost:9002")
+    readonly_mainnet = ("fullnode.mainnet.sui.io:443",)
+    if endpoint not in (*local_endpoints, *readonly_mainnet):
+        raise ValueError("Strict offline rule: only local PARALLAX :9002/:9005 or read-only fullnode.mainnet.sui.io:443 endpoints are allowed")
     if not re.fullmatch(r"0x[0-9a-fA-F]{64}", package_id):
         raise ValueError(f"Invalid 64-hex package_id: {package_id!r}")
 
@@ -541,7 +563,12 @@ def fetch_package_modules_via_grpc(
     serialized_mask = mask.SerializeToString()
     request += b"\x1a" + bytes([len(serialized_mask)]) + serialized_mask
 
-    with grpc.insecure_channel(endpoint) as channel:
+    if endpoint in readonly_mainnet:
+        channel_ctx = grpc.secure_channel(endpoint, grpc.ssl_channel_credentials())
+    else:
+        channel_ctx = grpc.insecure_channel(endpoint)
+
+    with channel_ctx as channel:
         response = channel.unary_unary("/sui.rpc.v2.LedgerService/GetObject")(
             request, timeout=timeout
         )
@@ -680,52 +707,79 @@ def _write_restricted_file(path: Path, data: bytes | str) -> None:
     os.replace(tmp_path, path)
 
 
+def _fetch_package_from_endpoints(
+    meta: dict[str, Any],
+    endpoints: list[str],
+) -> tuple[dict[str, Any] | None, str, list[str]]:
+    pkg_candidates: list[str] = []
+    for k in ("upgraded_package_id", "mainnet_package_id"):
+        pid = str(meta.get(k) or "").strip()
+        if pid and pid not in pkg_candidates:
+            pkg_candidates.append(pid)
+
+    last_err = ""
+    for ep in endpoints:
+        for pid in pkg_candidates:
+            try:
+                cand = fetch_package_modules_via_grpc(pid, endpoint=ep)
+                if cand.get("modules"):
+                    cand["source_endpoint"] = ep
+                    return cand, last_err, pkg_candidates
+            except Exception as exc:
+                last_err = f"{ep} {pid}: {exc.__class__.__name__}: {exc}"
+    return None, last_err, pkg_candidates
+
+
 def hydrate_missing_protocols_on_vm(
     targets_root: Path,
     grpc_endpoint: str = "127.0.0.1:9005",
+    fallback_grpc_endpoint: str | None = None,
     graphql_endpoint: str | None = None,
     revela_bin: str | None = None,
+    populate_missing_mv: bool = False,
     dry_run: bool = False,
 ) -> dict[str, Any]:
-    """Non-destructively hydrate missing canonical Move targets via local :9005 gRPC + Revela.
+    """Non-destructively hydrate missing canonical Move targets (and optional missing .mv) via gRPC + Revela.
 
-    Existing protocol directories containing `.move` or `.mv` files are NEVER overwritten.
+    Existing protocol `.move` sources are NEVER overwritten.
     """
     root_resolved = targets_root.resolve()
+    endpoints = [grpc_endpoint]
+    if fallback_grpc_endpoint and fallback_grpc_endpoint not in endpoints:
+        endpoints.append(fallback_grpc_endpoint)
+
     results: dict[str, dict[str, Any]] = {}
     hydrated_count = 0
     preserved_count = 0
+    mv_populated_count = 0
     failed_count = 0
 
     for slug, meta in CANONICAL_17_SUI_PROTOCOLS.items():
         target_dir = _safe_target_dir(root_resolved, slug)
-        if target_dir.is_dir() and (any(target_dir.rglob("*.move")) or any(target_dir.rglob("*.mv"))):
+        has_move = target_dir.is_dir() and any(target_dir.rglob("*.move"))
+        has_mv = target_dir.is_dir() and any(target_dir.rglob("*.mv"))
+        if has_move and (has_mv or not populate_missing_mv):
             preserved_count += 1
             results[slug] = {"status": "EXISTING_PRESERVED", "path": str(target_dir)}
             continue
 
         if dry_run:
-            results[slug] = {"status": "DRY_RUN_MISSING", "path": str(target_dir)}
+            results[slug] = {
+                "status": "DRY_RUN_MISSING_MV" if has_move else "DRY_RUN_MISSING",
+                "path": str(target_dir),
+            }
             continue
 
-        pkg_candidates = []
-        for k in ("upgraded_package_id", "mainnet_package_id"):
-            pid = str(meta.get(k) or "").strip()
-            if pid and pid not in pkg_candidates:
-                pkg_candidates.append(pid)
-
-        fetched: dict[str, Any] | None = None
-        last_err = ""
-        for pid in pkg_candidates:
-            try:
-                cand = fetch_package_modules_via_grpc(pid, endpoint=grpc_endpoint)
-                if cand.get("modules"):
-                    fetched = cand
-                    break
-            except Exception as exc:
-                last_err = f"{exc.__class__.__name__}: {exc}"
-
+        fetched, last_err, pkg_candidates = _fetch_package_from_endpoints(meta, endpoints)
         if not fetched or not fetched.get("modules"):
+            if has_move:
+                preserved_count += 1
+                results[slug] = {
+                    "status": "EXISTING_MOVE_MV_FETCH_FAILED",
+                    "path": str(target_dir),
+                    "error": last_err or "no modules returned",
+                }
+                continue
             failed_count += 1
             results[slug] = {
                 "status": "GRPC_HYDRATION_FAILED",
@@ -742,6 +796,16 @@ def hydrate_missing_protocols_on_vm(
             if not mv_path.is_relative_to(target_dir):
                 raise ValueError(f"Path traversal rejected for module {mod_name!r}")
             _write_restricted_file(mv_path, mod_bytes)
+
+        if has_move:
+            mv_populated_count += 1
+            results[slug] = {
+                "status": "EXISTING_MOVE_MV_POPULATED",
+                "package_id": fetched["object_id"],
+                "source_endpoint": fetched.get("source_endpoint"),
+                "mv_count": len(fetched["modules"]),
+            }
+            continue
 
         revela_res = decompile_mv_directory_with_revela(mv_dir, src_dir, revela_bin=revela_bin)
         move_toml_path = (target_dir / "Move.toml").resolve()
@@ -767,6 +831,7 @@ def hydrate_missing_protocols_on_vm(
         results[slug] = {
             "status": "HYDRATED_FROM_9005",
             "package_id": fetched["object_id"],
+            "source_endpoint": fetched.get("source_endpoint"),
             "version": fetched["version"],
             "mv_count": len(fetched["modules"]),
             "decompiled_count": revela_res.get("decompiled_count", 0),
@@ -780,6 +845,7 @@ def hydrate_missing_protocols_on_vm(
         "total_canonical": len(CANONICAL_17_SUI_PROTOCOLS),
         "preserved_count": preserved_count,
         "hydrated_count": hydrated_count,
+        "mv_populated_count": mv_populated_count,
         "failed_count": failed_count,
         "protocols": results,
     }
@@ -852,6 +918,8 @@ def main() -> int:
     parser.add_argument("--hydrate-missing-on-vm", action="store_true", help="Hydrate missing canonical protocols via local :9005 gRPC + Revela")
     parser.add_argument("--targets-root", default=str(REPO_ROOT / "move_targets"), help="Move targets root directory")
     parser.add_argument("--grpc-endpoint", default="127.0.0.1:9005", help="Local PARALLAX gRPC endpoint")
+    parser.add_argument("--fallback-grpc-endpoint", default=None, help="Optional read-only fallback gRPC endpoint (e.g. fullnode.mainnet.sui.io:443)")
+    parser.add_argument("--populate-missing-mv", action="store_true", help="Populate missing bytecode_modules/*.mv on existing source targets")
     parser.add_argument("--graphql-endpoint", default=None, help="Optional read-only Sui GraphQL endpoint for metadata enrichment")
     parser.add_argument("--sync-pyth-ipc", default=None, help="Optional SHM IPC dir to sync Pyth telemetry into movy_control_*.json")
     parser.add_argument("--dry-run", action="store_true", help="Report missing targets without writing")
@@ -862,7 +930,9 @@ def main() -> int:
         res = hydrate_missing_protocols_on_vm(
             Path(args.targets_root),
             grpc_endpoint=args.grpc_endpoint,
+            fallback_grpc_endpoint=args.fallback_grpc_endpoint,
             graphql_endpoint=args.graphql_endpoint,
+            populate_missing_mv=args.populate_missing_mv,
             dry_run=args.dry_run,
         )
         if args.sync_pyth_ipc:

@@ -648,10 +648,13 @@ class ExecutorAgent:
             ]
             rust_ctrl_bin = next((c for c in rust_ctrl_candidates if c and Path(c).exists()), None)
 
+            from .azure_paths import resolve_move_targets_dir
+
             proto_slug = proto_name.lower()
+            mt_root = Path(resolve_move_targets_dir(PROJECT_ROOT))
             pkg_candidates = [
                 module_info.get("package_path"),
-                f"/mnt/disks/shadow-data/move_targets/{proto_slug}",
+                str(mt_root / proto_slug),
                 str(PROJECT_ROOT / "packages" / proto_slug),
             ]
             pkg_dir = next((str(p) for p in pkg_candidates if p and Path(str(p)).exists()), None)

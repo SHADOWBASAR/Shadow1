@@ -649,8 +649,10 @@ def resolve_protocol_mv_bytecode(
     move_targets_root: Path | None = None,
 ) -> Path:
     """Resolve the real `.mv` bytecode artifact path across Move package build layouts."""
+    from .azure_paths import resolve_move_targets_dir
+
     proto_slug = protocol_key.lower()
-    base = move_targets_root or Path(os.environ.get("SHADOW_MOVE_TARGETS_DIR", "/mnt/disks/shadow-data/move_targets"))
+    base = move_targets_root or Path(resolve_move_targets_dir())
     slug_candidates = [proto_slug]
     if proto_slug == "deepbook_v3":
         slug_candidates.insert(0, "deepbook")
@@ -675,8 +677,14 @@ def resolve_protocol_mv_bytecode(
     return base / slug_candidates[0] / "build" / slug_candidates[0] / "bytecode_modules" / f"{primary_mod}.mv"
 
 
-def build_nonlinear_verification_plan(protocol_key: str = "NAVI_Prime") -> dict[str, Any]:
+def build_nonlinear_verification_plan(
+    protocol_key: str = "NAVI_Prime",
+    *,
+    ipc_dir: str | Path | None = None,
+) -> dict[str, Any]:
     """Builds a complete non-linear verification DAG for a given Sui protocol."""
+    from .nonlinear_graph_engine import project_decoupled_verifier_search_parameters
+
     registry = load_live_mainnet_registry_overrides()
     profile = registry.get(protocol_key, registry["NAVI_Prime"])
     shared_objs = list(profile.core_shared_objects.values())
@@ -687,13 +695,22 @@ def build_nonlinear_verification_plan(protocol_key: str = "NAVI_Prime") -> dict[
     mv_target = str(resolve_protocol_mv_bytecode(protocol_key, primary_mod=primary_mod))
     parallax_url = os.environ.get("SHADOW_PARALLAX_GRPC_URL", DEFAULT_PARALLAX_GRPC_URL)
     parallax_host_port = parallax_url.replace("https://", "").replace("http://", "").rstrip("/")
+    search_params = project_decoupled_verifier_search_parameters(protocol_key, ipc_dir=ipc_dir)
+    verifiers = search_params["verifiers"]
 
+    from .azure_paths import resolve_movy_runs_dir
+
+    movy_runs_dir = resolve_movy_runs_dir()
     stages = [
         {
             "stage": 1,
             "framework": "revela_decompiler",
             "command": f"revela -b {mv_target}",
-            "inputs": {"package_id": profile.package_id, "bytecode_module": mv_target},
+            "inputs": {
+                "package_id": profile.package_id,
+                "bytecode_module": mv_target,
+                "search_parameters": verifiers["revela"],
+            },
             "feeds_into": ["tree_sitter_move", "movy_sovereign_core", "move_prover"],
         },
         {
@@ -704,6 +721,12 @@ def build_nonlinear_verification_plan(protocol_key: str = "NAVI_Prime") -> dict[
                 "package_id": profile.package_id,
                 "channels": profile.vulnerability_channels,
                 "dom_patterns": profile.associated_dom_patterns,
+                "search_parameters": {
+                    "z3_cvc5": verifiers["z3_cvc5"],
+                    "sui_prover": verifiers["sui_prover"],
+                    "skry": verifiers["skry"],
+                    "knowdit": verifiers["knowdit"],
+                },
             },
             "feeds_into": ["movy_sovereign_core", "move_prover"],
         },
@@ -713,12 +736,13 @@ def build_nonlinear_verification_plan(protocol_key: str = "NAVI_Prime") -> dict[
             "command": (
                 f"movy sui fuzz --rpc {parallax_url} "
                 f"--onchains {profile.package_id} --objects {primary_shared} "
-                f"-o /mnt/disks/shadow-data/movy_runs/{proto_slug}/output_latest --time-limit 300"
+                f"-o {movy_runs_dir}/{proto_slug}/output_latest --time-limit 300"
             ),
             "inputs": {
                 "package_id": profile.package_id,
                 "shared_objects": profile.core_shared_objects,
                 "oracle_feeds": profile.oracle_feeds_consumed,
+                "search_parameters": verifiers["movy"],
             },
             "feeds_into": ["parallax_sui_fork"],
         },
@@ -733,6 +757,7 @@ def build_nonlinear_verification_plan(protocol_key: str = "NAVI_Prime") -> dict[
                 "package_id": profile.package_id,
                 "grpc_endpoint": parallax_url,
                 "entry_functions": profile.primary_entry_functions,
+                "contagion_pairs": search_params["cross_protocol_contagion_pairs"],
             },
             "feeds_into": ["bigquery_spark_analyzer"],
         },
@@ -741,6 +766,7 @@ def build_nonlinear_verification_plan(protocol_key: str = "NAVI_Prime") -> dict[
         "protocol": protocol_key,
         "profile": asdict(profile),
         "framework_count": len(FRAMEWORK_EXECUTION_MATRIX),
+        "verifier_search_parameters": search_params,
         "nonlinear_stages": stages,
     }
 

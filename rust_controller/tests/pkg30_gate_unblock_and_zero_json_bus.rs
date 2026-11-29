@@ -548,7 +548,8 @@ fn test_track_b_sbf_binary_prior_encoding_decoding_and_generation_guard() {
 
     // Matching generation passes
     let loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(40), None);
-    assert_eq!(loaded.len(), 2);
+    assert_eq!(loaded.len(), 1, "truncated prior rows must fail the numerical guard");
+    assert!(!loaded[0].truncated);
 
     // Newer expected checkpoint rejects stale generation (fail-closed)
     let stale_rejected = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(50), None);

@@ -276,3 +276,40 @@ def test_orchestrator_uses_checkpoint_relative_149b_bcs_when_hermes_401(tmp_path
     assert telemetry["staleness_reference"] == "checkpoint_relative"
     assert exporter._is_pyth_telemetry_usable(telemetry) is True
 
+
+def test_local_env_bin_149b_bcs_fallback_recovers_12_feeds_without_401(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """When :9005 is a local genesis node (NOT_FOUND), build_canonical_pyth_telemetry reads 149B BCS from env.bin."""
+    from scripts.monitoring import shadow_prometheus_exporter as exporter
+    from scripts.ops.install_and_sync_sui_protocols import verify_all_protocols_and_feeds
+
+    ver = verify_all_protocols_and_feeds()
+    assert ver["ok"] is True
+    assert ver["verified_149b_bcs_feeds_count"] >= 12
+
+    object_id = "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"
+    raw = bytes.fromhex(
+        "801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"
+        "b48ead6a00000000b48ead6a0000000020"
+        "23d7315113f5b1d3ba7a83604c44b94d79f4fd69af77f804fc7f920a6dc65744"
+        "00e4e6d10400000000bce1000000000000010800000000000000b08ead6a00000000"
+        "00f0e9c7040000000096f4000000000000010800000000000000b08ead6a00000000"
+    )
+    snap_dir = tmp_path / "data" / "movy_runs" / "cetus_clmm" / "output_latest"
+    snap_dir.mkdir(parents=True)
+    (snap_dir / "env.bin").write_bytes(b"PREFIX_PADDING" + raw + b"SUFFIX")
+
+    ipc_dir = tmp_path / "ipc"
+    ipc_dir.mkdir()
+    monkeypatch.setattr(reader, "get_price_info_object_grpc", lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("NOT_FOUND")))
+
+    tel = reader.build_canonical_pyth_telemetry(
+        ipc_dir,
+        snapshot_roots=[tmp_path / "data"],
+    )
+    assert tel["status"] == "ONCHAIN_PYTH_PRICE_INFO"
+    assert tel["onchain_object_id"] == object_id
+    assert tel["observed_price_usd"] == pytest.approx(0.80864996)
+    assert tel["price_valid"] is True
+    assert tel["hermes_ready_only"] is False
+    assert exporter._is_pyth_telemetry_usable(tel) is True
+

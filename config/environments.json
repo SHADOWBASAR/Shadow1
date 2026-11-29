@@ -1,6 +1,8 @@
 {
-  "schema_version": "2026-11-28",
-  "updated_at": "2026-11-28T10:55:00+01:00",
+  "schema_version": "2026-11-29",
+  "updated_at": "2026-11-29T20:05:00+01:00",
+  "active_pkg": "PKG-70",
+  "completed_through_pkg": "PKG-69",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
   "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams)",
   "active_stage_dir": "docs/plans/stages",
@@ -72,6 +74,10 @@
       "host": "or@192.168.178.36",
       "usb_fallback_host": "10.42.0.61",
       "active_path": "/home/or/shadow1",
+      "canonical_python": "/home/or/venvs/shadow-gpu-current/bin/python3",
+      "resolved_venv": "/home/or/venvs/torch-cu132",
+      "runtime_manifest": "/home/or/venvs/JETSON_GPU_RUNTIME.json",
+      "verified_gpu_stack": "torch 2.15.0+cu132 | warp 1.21.0.dev0 | cupy 14.2.0 | sm_87 (8, 7)",
       "verification_readback": "jetson_gpu_telemetry.json all_guards_passed == true && leontief_atlas_priors.sbf row_count == 17"
     },
     "LAN_PC_NEO4J": {

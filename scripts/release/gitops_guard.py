@@ -83,12 +83,18 @@ FORBIDDEN_STAGED_SUFFIXES = (
     ".sqlite3-wal",
     ".sqlite3-shm",
     ".arrow",
+    ".bundle",
+    ".pack",
+    ".idx",
     ".wal",
     ".pem",
     ".key",
     ".p12",
     ".pfx",
 )
+
+MAX_STAGED_BLOB_BYTES = 50 * 1024 * 1024
+GITHUB_HARD_BLOB_LIMIT_BYTES = 100 * 1024 * 1024
 
 FORBIDDEN_EXACT_NAMES = (
     ".env",
@@ -236,8 +242,10 @@ def is_forbidden_staged_path(rel_posix: str, status: str) -> str | None:
             return f"forbidden_prefix:{prefix}:{rel_posix}"
     if lower.startswith("data/memory/") and ".legacy_" in basename:
         return f"forbidden_legacy_backup:{rel_posix}"
-    if lower.startswith("data/memory/kuzu_"):
+    if lower.startswith("data/memory/kuzu_") or basename in ("kuzu_db", "test_kuzu_db"):
         return f"forbidden_kuzu_db_path:{rel_posix}"
+    if "/jetson_ro_backup/" in f"/{lower}":
+        return f"forbidden_backup_tree:{rel_posix}"
     for suffix in FORBIDDEN_STAGED_SUFFIXES:
         if lower.endswith(suffix):
             return f"forbidden_suffix:{suffix}:{rel_posix}"
@@ -330,10 +338,39 @@ def scan_added_diff_for_secrets(root: Path, rel_posix: str) -> list[str]:
     return sorted(set(findings))
 
 
+def _validate_staged_blob_size_and_content(
+    root: Path,
+    path: str,
+    blob: bytes,
+    max_blob_bytes: int,
+) -> list[str]:
+    errors: list[str] = []
+    blob_len = len(blob)
+    if blob_len > GITHUB_HARD_BLOB_LIMIT_BYTES:
+        errors.append(f"github_gh001_blob_gt_100mib:{path}:bytes={blob_len}")
+    if blob_len > max_blob_bytes:
+        errors.append(f"staged_blob_too_large:{path}:bytes={blob_len},limit={max_blob_bytes}")
+    if path.endswith(".json"):
+        errors.extend(validate_control_json(path, blob))
+        if path == CANONICAL_TAXONOMY_PATH:
+            try:
+                tax_obj = json.loads(blob.decode("utf-8-sig"))
+            except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+                errors.append(f"invalid_taxonomy_json:{CANONICAL_TAXONOMY_PATH}:{exc}")
+            else:
+                tax_errs, _ = validate_canonical_taxonomy(tax_obj)
+                errors.extend(tax_errs)
+    elif path.endswith((".yaml", ".yml")):
+        errors.extend(validate_yaml_bytes(path, blob))
+    errors.extend(scan_added_diff_for_secrets(root, path))
+    return errors
+
+
 def check_staged(
     root: Path,
     allowed_paths: list[str] | None = None,
     enforce_f27_on_touch: bool = True,
+    max_blob_bytes: int = MAX_STAGED_BLOB_BYTES,
 ) -> dict[str, Any]:
     root = Path(root).resolve(strict=True)
     entries = get_staged_entries(root)
@@ -357,19 +394,7 @@ def check_staged(
             errors.append(f"outside_allowed_claim:{path}")
         if status != "D":
             blob = read_staged_blob(root, path)
-            if path.endswith(".json"):
-                errors.extend(validate_control_json(path, blob))
-                if path == CANONICAL_TAXONOMY_PATH:
-                    try:
-                        tax_obj = json.loads(blob.decode("utf-8-sig"))
-                    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                        errors.append(f"invalid_taxonomy_json:{CANONICAL_TAXONOMY_PATH}:{exc}")
-                    else:
-                        tax_errs, _ = validate_canonical_taxonomy(tax_obj)
-                        errors.extend(tax_errs)
-            elif path.endswith((".yaml", ".yml")):
-                errors.extend(validate_yaml_bytes(path, blob))
-            errors.extend(scan_added_diff_for_secrets(root, path))
+            errors.extend(_validate_staged_blob_size_and_content(root, path, blob, max_blob_bytes))
 
     if enforce_f27_on_touch and (
         "rust_controller/Cargo.toml" in staged_map or "rust_controller/src/lib.rs" in staged_map
@@ -772,7 +797,103 @@ def _parse_allow_args(allow: list[str] | None, allow_file: Path | None) -> list[
     return paths if (allow is not None or allow_file is not None) else None
 
 
-def main(argv: list[str] | None = None) -> int:
+def _parse_diff_tree_entries(raw: bytes) -> list[tuple[str, str, str]]:
+    """Parse `git diff-tree -r --no-commit-id -z` into (status, new_blob_sha, path)."""
+    if not raw:
+        return []
+    tokens = [tok.decode("utf-8", errors="replace") for tok in raw.split(b"\x00") if tok]
+    entries: list[tuple[str, str, str]] = []
+    idx = 0
+    while idx + 1 < len(tokens):
+        meta = tokens[idx].lstrip(":").split()
+        idx += 1
+        if len(meta) < 5:
+            break
+        new_blob = meta[3]
+        status = meta[4]
+        if status.startswith(("R", "C")):
+            if idx + 1 >= len(tokens):
+                break
+            path = tokens[idx + 1]
+            idx += 2
+        else:
+            path = tokens[idx]
+            idx += 1
+        entries.append((status[0], new_blob, path))
+    return entries
+
+
+def _batch_blob_sizes(root: Path, blob_shas: list[str]) -> dict[str, int]:
+    """Read exact byte lengths of Git object SHAs via `git cat-file --batch-check`."""
+    unique = sorted({sha for sha in blob_shas if sha and not set(sha) == {"0"}})
+    if not unique:
+        return {}
+    real_root = os.path.realpath(os.fspath(root))
+    payload = ("\n".join(unique) + "\n").encode("ascii")
+    out = subprocess.run(
+        ["git", "cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"],
+        cwd=real_root,
+        input=payload,
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    ).stdout.decode("utf-8", errors="replace")
+    sizes: dict[str, int] = {}
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) == 3 and parts[1] == "blob" and parts[2].isdigit():
+            sizes[parts[0]] = int(parts[2])
+    return sizes
+
+
+def check_push_safety(
+    root: Path,
+    commit_range: str,
+    max_blob_bytes: int = MAX_STAGED_BLOB_BYTES,
+) -> dict[str, Any]:
+    """Read-only push-safety audit over `base..head` (GitHub GH001 >100 MiB & forbidden artifacts)."""
+    root = Path(root).resolve(strict=True)
+    if ".." not in commit_range:
+        raise ValueError("commit_range must be in '<base>..<head>' form")
+    base_ref, head_ref = commit_range.split("..", 1)
+    if not _SAFE_GIT_REF_RE.fullmatch(base_ref) or not _SAFE_GIT_REF_RE.fullmatch(head_ref):
+        raise ValueError("invalid git revision reference in commit_range")
+    base_sha = run_git(root, "rev-parse", "--verify", "--end-of-options", f"{base_ref}^{{commit}}").decode().strip()
+    head_sha = run_git(root, "rev-parse", "--verify", "--end-of-options", f"{head_ref}^{{commit}}").decode().strip()
+
+    rev_raw = run_git(root, "rev-list", "--reverse", f"{base_sha}..{head_sha}").decode("utf-8", errors="replace")
+    commits = [c.strip() for c in rev_raw.splitlines() if c.strip()]
+    errors: list[str] = []
+    max_seen = 0
+
+    for commit_sha in commits:
+        short_sha = commit_sha[:8]
+        raw_dt = run_git(root, "diff-tree", "-r", "--no-commit-id", "-z", commit_sha)
+        dt_entries = _parse_diff_tree_entries(raw_dt)
+        blob_sizes = _batch_blob_sizes(root, [sha for st, sha, _ in dt_entries if st != "D"])
+        for status, blob_sha, path in dt_entries:
+            reason = is_forbidden_staged_path(path, status)
+            if reason:
+                errors.append(f"forbidden_in_commit:{short_sha}:{reason}")
+            if status != "D":
+                sz = blob_sizes.get(blob_sha, 0)
+                max_seen = max(max_seen, sz)
+                if sz > GITHUB_HARD_BLOB_LIMIT_BYTES:
+                    errors.append(f"github_gh001_blob_gt_100mib:{short_sha}:{path}:bytes={sz}")
+                elif sz > max_blob_bytes:
+                    errors.append(f"oversized_blob_gt_limit:{short_sha}:{path}:bytes={sz},limit={max_blob_bytes}")
+
+    return {
+        "ok": not errors,
+        "base_commit": base_sha,
+        "head_commit": head_sha,
+        "commits_checked": len(commits),
+        "max_blob_seen_bytes": max_seen,
+        "errors": sorted(set(errors)),
+    }
+
+
+def _build_cli_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
@@ -780,6 +901,7 @@ def main(argv: list[str] | None = None) -> int:
     p_staged.add_argument("--root", type=Path, default=Path("."))
     p_staged.add_argument("--allow", action="append", default=None, help="Explicitly allowed relative POSIX path")
     p_staged.add_argument("--allow-file", type=Path, default=None, help="File listing allowed paths (one per line)")
+    p_staged.add_argument("--max-blob-bytes", type=int, default=MAX_STAGED_BLOB_BYTES)
 
     p_prot = sub.add_parser("check-protection", help="Validate F-27/F-28 28-crate + monitor & JSON invariants")
     p_prot.add_argument("--root", type=Path, default=Path("."))
@@ -794,6 +916,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional JSON file mapping relative doc paths to baseline byte counts",
     )
 
+    p_push = sub.add_parser("check-push-safety", help="Read-only push-safety audit over base..head")
+    p_push.add_argument("--root", type=Path, default=Path("."))
+    p_push.add_argument("--range", required=True, dest="commit_range")
+    p_push.add_argument("--max-blob-bytes", type=int, default=MAX_STAGED_BLOB_BYTES)
+
     p_sync = sub.add_parser("sync-manifest", help="Generate deterministic SHA-256 sync manifest for base..head")
     p_sync.add_argument("--root", type=Path, default=Path("."))
     p_sync.add_argument("--range", required=True, dest="commit_range")
@@ -802,12 +929,16 @@ def main(argv: list[str] | None = None) -> int:
     p_verify = sub.add_parser("verify-sync", help="Verify target checkout parity against sync manifest")
     p_verify.add_argument("--target-root", type=Path, required=True)
     p_verify.add_argument("--manifest", type=Path, required=True)
+    return parser
 
+
+def main(argv: list[str] | None = None) -> int:
+    parser = _build_cli_parser()
     args = parser.parse_args(argv)
     try:
         if args.cmd == "check-staged":
             allow = _parse_allow_args(args.allow, args.allow_file)
-            res = check_staged(args.root, allowed_paths=allow)
+            res = check_staged(args.root, allowed_paths=allow, max_blob_bytes=args.max_blob_bytes)
             print(json.dumps(res, indent=2, sort_keys=True))
             return 0 if res["ok"] else 1
         if args.cmd == "check-protection":
@@ -816,6 +947,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if res["ok"] else 1
         if args.cmd == "check-doc-integrity":
             res = check_doc_integrity(args.root, baseline_bytes=args.baseline_bytes)
+            print(json.dumps(res, indent=2, sort_keys=True))
+            return 0 if res["ok"] else 1
+        if args.cmd == "check-push-safety":
+            res = check_push_safety(args.root, args.commit_range, max_blob_bytes=args.max_blob_bytes)
             print(json.dumps(res, indent=2, sort_keys=True))
             return 0 if res["ok"] else 1
         if args.cmd == "sync-manifest":

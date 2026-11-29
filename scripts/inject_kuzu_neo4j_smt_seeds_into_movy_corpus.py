@@ -11,9 +11,9 @@ Bridging:
 
 Generates 100% schema-valid Movy `Sequence` JSONs with real Multi-Step PTB `commands: [...]`
 and injects them into:
-- /mnt/disks/shadow-data/movy_runs/*/output_latest/queue/
-- /mnt/disks/shadow-data/movy_runs/*/output_latest/corpus/
-- /dev/shm/shadow_ipc/seeds/
+- `<SHADOW_DATA_ROOT>/movy_runs/*/output_latest/queue/`
+- `<SHADOW_DATA_ROOT>/movy_runs/*/output_latest/corpus/`
+- `/dev/shm/shadow_ipc/seeds/`
 """
 
 import os
@@ -27,23 +27,22 @@ import argparse
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 
-# Target paths (env/repo-root aware across local checkout & Cloud VM)
+# Target paths (Azure-first & env-configurable across local checkout & Cloud VM)
 _CANDIDATE_REPO_ROOT = Path(__file__).resolve().parent.parent
-REPO_ROOT = (
-    Path(os.environ["SHADOW_REPO_ROOT"])
-    if os.environ.get("SHADOW_REPO_ROOT") and Path(os.environ["SHADOW_REPO_ROOT"]).is_dir()
-    else (
-        Path("/mnt/disks/shadow-data/Shadow1")
-        if Path("/mnt/disks/shadow-data/Shadow1/data/knowledge_stores").is_dir()
-        and not (_CANDIDATE_REPO_ROOT / "data" / "knowledge_stores").is_dir()
-        else _CANDIDATE_REPO_ROOT
-    )
+if str(_CANDIDATE_REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(_CANDIDATE_REPO_ROOT / "src"))
+from sui_audit_workflow.azure_paths import (  # noqa: E402
+    is_azure_or_vm_host,
+    resolve_data_root,
+    resolve_repo_root,
 )
+
+REPO_ROOT = resolve_repo_root(_CANDIDATE_REPO_ROOT, marker_rel="data/knowledge_stores")
 if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
-IS_VM = os.path.exists("/mnt/disks/shadow-data")
-BASE_DIR = os.environ.get("SHADOW_BASE_DIR") or ("/mnt/disks/shadow-data" if IS_VM else str(REPO_ROOT / "data"))
+IS_VM = is_azure_or_vm_host(REPO_ROOT)
+BASE_DIR = resolve_data_root(REPO_ROOT)
 MOVY_RUNS_DIR = os.path.join(BASE_DIR, "movy_runs")
 SHM_DIR = "/dev/shm/shadow_ipc" if os.path.exists("/dev/shm") else os.path.join(BASE_DIR, "shm_ipc")
 IPC_SEEDS_DIR = os.path.join(SHM_DIR, "seeds")

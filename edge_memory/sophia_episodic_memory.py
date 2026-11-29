@@ -108,9 +108,11 @@ class SophiaEpisodicMemory:
     def _get_connection(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self.db_path, timeout=10.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
-        # Enable WAL mode for high concurrency and ultra-low latency
+        # Enable WAL mode with NORMAL sync, 5s busy timeout, and manual/async checkpointing
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA synchronous=NORMAL;")
+        conn.execute("PRAGMA busy_timeout=5000;")
+        conn.execute("PRAGMA wal_autocheckpoint=0;")
         return conn
 
     def init_db(self) -> None:
@@ -391,6 +393,8 @@ class SophiaEpisodicMemory:
             try:
                 conn.execute("PRAGMA journal_mode=WAL;")
                 conn.execute("PRAGMA synchronous=NORMAL;")
+                conn.execute("PRAGMA busy_timeout=5000;")
+                conn.execute("PRAGMA wal_autocheckpoint=0;")
                 with conn:
                     conn.execute(
                         """

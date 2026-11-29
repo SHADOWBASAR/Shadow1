@@ -812,7 +812,7 @@ impl VmExecutionBridge {
 
     /// Joins a root string (POSIX or native) with a forward-slash relative path without introducing
     /// mixed backslashes into POSIX VM paths during cross-platform tests.
-    fn join_shadow_root(root: &str, rel: &str) -> String {
+    pub fn join_shadow_root(root: &str, rel: &str) -> String {
         let r = root.trim().trim_end_matches(['/', '\\']);
         let sub = rel.trim().trim_start_matches(['/', '\\']);
         if r.starts_with('/') {
@@ -856,20 +856,18 @@ impl VmExecutionBridge {
         Self::join_shadow_root(&Self::resolve_shadow_data_root(), "upstream_frameworks")
     }
 
-    /// Central `SHADOW_BIN_ROOT` resolver (`SHADOW_BIN_ROOT` / `SHADOW_BIN_DIR` -> `/opt/shadow/current/bin` -> `<DATA_ROOT>/bin`).
+    /// Central `SHADOW_BIN_ROOT` resolver (delegating to `storage_router::resolve_bin_dir()` unless `SHADOW_BIN_ROOT` overrides).
     pub fn resolve_shadow_bin_root() -> String {
-        for key in ["SHADOW_BIN_ROOT", "SHADOW_BIN_DIR"] {
-            if let Ok(v) = std::env::var(key) {
-                let trimmed = v.trim();
-                if !trimmed.is_empty() {
-                    return trimmed.trim_end_matches(['/', '\\']).to_string();
-                }
+        if let Ok(v) = std::env::var("SHADOW_BIN_ROOT") {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                return trimmed.trim_end_matches(['/', '\\']).to_string();
             }
         }
-        if Path::new("/opt/shadow/current/bin").is_dir() {
-            return "/opt/shadow/current/bin".to_string();
-        }
-        Self::join_shadow_root(&Self::resolve_shadow_data_root(), "bin")
+        crate::storage_router::resolve_bin_dir()
+            .to_string_lossy()
+            .trim_end_matches(['/', '\\'])
+            .to_string()
     }
 
     /// Central `SHADOW_IPC_ROOT` resolver (`SHADOW_IPC_ROOT` / `SHADOW_IPC_DIR` -> `/dev/shm/shadow_ipc`).
@@ -885,9 +883,9 @@ impl VmExecutionBridge {
         "/dev/shm/shadow_ipc".to_string()
     }
 
-    /// Dynamically resolves compact Movy snapshot directories under `SHADOW_DATA_ROOT` (replacing hardcoded GCP paths).
+    /// Dynamically resolves compact Movy snapshot directories under `resolve_movy_runs_dir()` (Azure-first, no hardcoded GCP paths).
     pub fn resolve_compact_snapshot_dirs() -> Vec<String> {
-        let data_root = Self::resolve_shadow_data_root();
+        let movy_runs_root = crate::storage_router::resolve_movy_runs_dir();
         const TARGETS: [&str; 6] = [
             "navi_prime",
             "scallop_protocol",
@@ -898,13 +896,14 @@ impl VmExecutionBridge {
         ];
         TARGETS
             .iter()
-            .map(|t| Self::join_shadow_root(&data_root, &format!("movy_runs/{}/output_latest", t)))
+            .map(|t| movy_runs_root.join(t).join("output_latest").display().to_string())
             .collect()
     }
 
     /// Discovers compiled Mainnet `*.mv` modules matching the package's protocol prefix inside
-    /// `${SHADOW_DATA_ROOT}/move_targets/defi_mainnet_mv` and `/mnt/ro/heavy100/defi_mainnet_mv`
-    /// (merging both directories and deduplicating by filename), filtering strictly to valid `0xa11ceb0b` Move magic.
+    /// `${SHADOW_MOVE_TARGETS_DIR}/defi_mainnet_mv`, `/srv/shadow/ref/move_targets/defi_mainnet_mv`,
+    /// `${SHADOW_DATA_ROOT}/move_targets/defi_mainnet_mv`, and `/mnt/ro/heavy100/defi_mainnet_mv`
+    /// (merging directories and deduplicating by filename), filtering strictly to valid `0xa11ceb0b` Move magic.
     pub fn discover_mainnet_protocol_bytecodes(package_path: &Path) -> Vec<PathBuf> {
         let prefixes = Self::protocol_mainnet_mv_prefixes(package_path);
         if prefixes.is_empty() {
@@ -912,16 +911,17 @@ impl VmExecutionBridge {
         }
         let mut matched = Vec::new();
         let mut seen_names = std::collections::HashSet::new();
-        let primary_mv_dir = Self::join_shadow_root(
+        let primary_mv_dir = crate::storage_router::resolve_move_targets_dir().join("defi_mainnet_mv");
+        let data_mv_dir = Self::join_shadow_root(
             &Self::resolve_shadow_data_root(),
             "move_targets/defi_mainnet_mv",
         );
-        for dir_str in [
-            primary_mv_dir.as_str(),
-            "/mnt/disks/shadow-data/move_targets/defi_mainnet_mv",
-            "/mnt/ro/heavy100/defi_mainnet_mv",
+        for dir in [
+            primary_mv_dir.as_path(),
+            Path::new("/srv/shadow/ref/move_targets/defi_mainnet_mv"),
+            Path::new(data_mv_dir.as_str()),
+            Path::new("/mnt/ro/heavy100/defi_mainnet_mv"),
         ] {
-            let dir = Path::new(dir_str);
             if !dir.is_dir() {
                 continue;
             }
@@ -1122,10 +1122,7 @@ impl VmExecutionBridge {
         protocol_or_pkg: &str,
         fallback_pkg: &Path,
     ) -> ResolvedTargetContext {
-        let targets_root = PathBuf::from(Self::join_shadow_root(
-            &Self::resolve_shadow_data_root(),
-            "move_targets",
-        ));
+        let targets_root = crate::storage_router::resolve_move_targets_dir();
         Self::resolve_target_package_and_snapshot_with_vm_root(
             protocol_or_pkg,
             fallback_pkg,
@@ -2637,13 +2634,19 @@ impl VmExecutionBridge {
     pub async fn run_certora_cvlm(package_path: &Path, rule: Option<&str>) -> Result<ProcessRunResult, std::io::Error> {
         let start = std::time::Instant::now();
         let dynamic_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "cvlm");
+        let resolved_bin = crate::storage_router::resolve_bin_dir().join("cvlm");
+        let resolved_bin_str = resolved_bin.to_string_lossy();
+        let upstream_cvlm = Self::join_shadow_root(
+            &Self::resolve_shadow_upstream_root(),
+            "cvl-move-proto/target/release/cvlm",
+        );
         let candidates = [
             dynamic_bin.as_str(),
+            resolved_bin_str.as_ref(),
             "/usr/local/bin/cvlm",
             "/usr/local/bin/certoraSuiProver",
             "/usr/local/bin/certoraRun",
-            "/mnt/disks/shadow-data/bin/cvlm",
-            "/mnt/disks/shadow-data/upstream_frameworks/cvl-move-proto/target/release/cvlm",
+            upstream_cvlm.as_str(),
         ];
         let mut bin: Option<String> = None;
         for cand in candidates {
@@ -2966,9 +2969,13 @@ impl VmExecutionBridge {
                 args.push("export-repo-info".to_string());
                 args.push("--package".to_string());
                 args.push(local_package.display().to_string());
-                let db_url = options.database_url.as_deref().unwrap_or(
-                    "sqlite:///mnt/disks/shadow-data/Shadow1/data/movy_analysis.sqlite3?mode=rwc",
+                let default_db_url = format!(
+                    "sqlite://{}?mode=rwc",
+                    crate::storage_router::resolve_data_root()
+                        .join("movy_analysis.sqlite3")
+                        .display()
                 );
+                let db_url = options.database_url.as_deref().unwrap_or(&default_db_url);
                 args.push("--database-url".to_string());
                 args.push(db_url.to_string());
             }
@@ -4175,10 +4182,9 @@ impl VmExecutionBridge {
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| {
-                if Path::new("/mnt/disks/shadow-data/movy_runs").is_dir()
-                    || Path::new("/mnt/disks/shadow-data").is_dir()
-                {
-                    PathBuf::from("/mnt/disks/shadow-data/movy_runs/archived_tree_traces")
+                let movy_runs = crate::storage_router::resolve_movy_runs_dir();
+                if movy_runs.is_dir() {
+                    movy_runs.join("archived_tree_traces")
                 } else if let Ok(ipc) = std::env::var("SHADOW_IPC_DIR") {
                     let t = ipc.trim();
                     if !t.is_empty() {
@@ -5765,9 +5771,9 @@ impl VmExecutionBridge {
                 &data_root,
                 "scripts/knowdit_rex_ityfuzz_graph_engine.py",
             )),
-            PathBuf::from("/mnt/disks/shadow-data/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py"),
             PathBuf::from("/opt/shadow/current/scripts/knowdit_rex_ityfuzz_graph_engine.py"),
             PathBuf::from("/srv/shadow/prod/Shadow1/scripts/knowdit_rex_ityfuzz_graph_engine.py"),
+            PathBuf::from("/srv/shadow/prod/scripts/knowdit_rex_ityfuzz_graph_engine.py"),
         ];
 
         if let Ok(cwd) = std::env::current_dir() {
@@ -5808,8 +5814,8 @@ impl VmExecutionBridge {
             venv_candidates.push(repo_root.join(".venv").join("bin").join("python3"));
         }
         venv_candidates.push(PathBuf::from("/opt/shadow/current/.venv/bin/python3"));
-        venv_candidates.push(PathBuf::from("/mnt/disks/shadow-data/Shadow1/.venv/bin/python3"));
-        venv_candidates.push(PathBuf::from("/mnt/disks/shadow-data/.venv/bin/python3"));
+        venv_candidates.push(PathBuf::from("/srv/shadow/prod/.venv/bin/python3"));
+        venv_candidates.push(PathBuf::from(crate::storage_router::resolve_sqlite_python_bin()));
         venv_candidates.push(PathBuf::from("/usr/bin/python3"));
 
         for cand in venv_candidates {
@@ -6149,14 +6155,6 @@ impl VmExecutionBridge {
         target_function: &str,
     ) -> (Vec<String>, u64) {
         const MAX_COMPACT_FUZZ_META_BYTES: u64 = 50 * 1024 * 1024;
-        const COMPACT_SNAPSHOT_DIRS: &[&str] = &[
-            "/mnt/disks/shadow-data/movy_runs/navi_prime/output_latest",
-            "/mnt/disks/shadow-data/movy_runs/scallop_protocol/output_latest",
-            "/mnt/disks/shadow-data/movy_runs/suilend/output_latest",
-            "/mnt/disks/shadow-data/movy_runs/x_oracle/output_latest",
-            "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest",
-            "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest",
-        ];
 
         let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
 
@@ -6220,18 +6218,17 @@ impl VmExecutionBridge {
             .ok()
             .is_some_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"));
         let target_lc = ctx.target_name.to_lowercase();
-        let ordered_dirs: Vec<&str> = if is_isolated {
+        let ordered_dirs: Vec<String> = if is_isolated {
             Vec::new()
         } else {
-            COMPACT_SNAPSHOT_DIRS
-                .iter()
-                .copied()
+            Self::resolve_compact_snapshot_dirs()
+                .into_iter()
                 .filter(|d| !target_lc.is_empty() && d.to_lowercase().contains(&target_lc))
                 .collect()
         };
 
         for dir_str in ordered_dirs {
-            let dir = Path::new(dir_str);
+            let dir = Path::new(&dir_str);
             let env_bin = dir.join("env.bin");
             let meta = dir.join("fuzz_meta.json");
             let meta_ok = meta.is_file()
@@ -6397,14 +6394,21 @@ impl VmExecutionBridge {
 
         let tmpl = template_id.unwrap_or("CAP-01..TIME-12");
         let dynamic_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "move-scanner");
+        let resolved_bin = crate::storage_router::resolve_bin_dir().join("move-scanner");
+        let resolved_bin_str = resolved_bin.to_string_lossy();
+        let data_root_dir = crate::storage_router::resolve_data_root();
+        let data_parent = data_root_dir.parent().unwrap_or(&data_root_dir);
         let dynamic_script = Self::join_shadow_root(
             &Self::resolve_shadow_data_root(),
             "run_fast_movescanner.py",
         );
+        let parent_script = data_parent.join("run_fast_movescanner.py");
+        let parent_script_str = parent_script.to_string_lossy();
+        let py_bin = crate::storage_router::resolve_sqlite_python_bin();
         let bin_candidates = [
             dynamic_bin.as_str(),
+            resolved_bin_str.as_ref(),
             "/usr/local/bin/move-scanner",
-            "/mnt/disks/shadow-data/bin/move-scanner",
         ];
 
         let mut chosen_bin: Option<String> = None;
@@ -6439,7 +6443,7 @@ impl VmExecutionBridge {
                     .output()
                     .await
             } else if tokio::fs::try_exists(&dynamic_script).await.unwrap_or(false) {
-                tokio::process::Command::new("/usr/bin/python3")
+                tokio::process::Command::new(&py_bin)
                     .args([
                         &dynamic_script,
                         "--package",
@@ -6450,13 +6454,13 @@ impl VmExecutionBridge {
                     .kill_on_drop(true)
                     .output()
                     .await
-            } else if tokio::fs::try_exists("/mnt/disks/shadow-data/run_fast_movescanner.py")
+            } else if tokio::fs::try_exists(parent_script_str.as_ref())
                 .await
                 .unwrap_or(false)
             {
-                tokio::process::Command::new("/usr/bin/python3")
+                tokio::process::Command::new(&py_bin)
                     .args([
-                        "/mnt/disks/shadow-data/run_fast_movescanner.py",
+                        parent_script_str.as_ref(),
                         "--package",
                         &pkg.display().to_string(),
                         "--templates",

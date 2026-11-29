@@ -26,19 +26,12 @@ import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-_ENV_DATA = os.environ.get("SHADOW_DATA_ROOT") or os.environ.get("SHADOW_BASE_DIR")
-if _ENV_DATA and os.path.isdir(_ENV_DATA):
-    IS_VM = True
-    BASE_DIR = _ENV_DATA
-elif os.path.exists("/mnt/disks/shadow-data"):
-    IS_VM = True
-    BASE_DIR = "/mnt/disks/shadow-data"
-elif os.path.exists("/srv/shadow/prod"):
-    IS_VM = True
-    BASE_DIR = "/srv/shadow/prod"
-else:
-    IS_VM = False
-    BASE_DIR = str(REPO_ROOT / "data")
+if str(REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "src"))
+from sui_audit_workflow.azure_paths import is_azure_or_vm_host, resolve_bin_dir, resolve_data_root  # noqa: E402
+
+IS_VM = is_azure_or_vm_host(REPO_ROOT)
+BASE_DIR = resolve_data_root(REPO_ROOT)
 MOVY_RUNS_DIR = os.path.join(BASE_DIR, "movy_runs")
 _DEFAULT_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
 SHM_DIR = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR") or (
@@ -65,17 +58,16 @@ def _resolve_solver_bin(name: str, env_key: str, extra_candidates: tuple[str, ..
     return extra_candidates[0] if extra_candidates else name
 
 
-_BIN_ROOT = os.environ.get("SHADOW_BIN_ROOT", "").strip()
+_BIN_ROOT = resolve_bin_dir(REPO_ROOT)
 CVC5_BIN = _resolve_solver_bin(
     "cvc5",
     "SHADOW_CVC5_BIN",
     tuple(
         p
         for p in (
-            os.path.join(_BIN_ROOT, "cvc5") if _BIN_ROOT else "",
+            os.path.join(_BIN_ROOT, "cvc5"),
             os.path.join(BASE_DIR, "bin", "cvc5"),
             "/srv/shadow/prod/bin/cvc5",
-            "/mnt/disks/shadow-data/bin/cvc5",
             "/usr/local/bin/cvc5",
             "/usr/bin/cvc5",
         )
@@ -88,10 +80,9 @@ Z3_BIN = _resolve_solver_bin(
     tuple(
         p
         for p in (
-            os.path.join(_BIN_ROOT, "z3") if _BIN_ROOT else "",
+            os.path.join(_BIN_ROOT, "z3"),
             os.path.join(BASE_DIR, "bin", "z3"),
             "/srv/shadow/prod/bin/z3",
-            "/mnt/disks/shadow-data/bin/z3",
             "/usr/local/bin/z3",
             "/usr/bin/z3",
         )

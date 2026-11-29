@@ -32,17 +32,24 @@ try:
 except ImportError:
     kuzu = None
 
-# Paths (env-configurable with Dual-VM GCP /mnt/disks/shadow-data + Azure /srv/shadow/prod defaults)
-_DEFAULT_DATA_ROOT = (
-    os.environ.get("SHADOW_DATA_ROOT")
-    or ("/mnt/disks/shadow-data" if os.path.isdir("/mnt/disks/shadow-data") else "/srv/shadow/prod" if os.path.isdir("/srv/shadow/prod") else str(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")))
+# Paths (Azure-first env-configurable defaults via sui_audit_workflow.azure_paths)
+_REPO_ROOT_ENGINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_SRC_DIR_ENGINE = os.path.join(_REPO_ROOT_ENGINE, "src")
+if _SRC_DIR_ENGINE not in sys.path:
+    sys.path.insert(0, _SRC_DIR_ENGINE)
+from sui_audit_workflow.azure_paths import (  # noqa: E402
+    resolve_data_root,
+    resolve_move_targets_dir,
+    resolve_movy_runs_dir,
 )
+
+_DEFAULT_DATA_ROOT = resolve_data_root(_REPO_ROOT_ENGINE)
 ENGINE_WORKDIR = os.environ.get("SHADOW_MOVY_ENGINE_WORKDIR", os.path.join(_DEFAULT_DATA_ROOT, "movy_engine"))
 KUZU_DB_PATH = os.environ.get("SHADOW_KUZU_L2_DB_PATH", os.path.join(ENGINE_WORKDIR, "kuzu_l2_db"))
 FINDINGS_DIR = os.path.join(ENGINE_WORKDIR, "findings")
 STATIC_REPORTS_DIR = os.path.join(ENGINE_WORKDIR, "static_analysis_reports")
 RUNS_DIR = os.path.join(ENGINE_WORKDIR, "runs")
-TARGETS_DIR = os.environ.get("SHADOW_MOVE_TARGETS_DIR", os.path.join(_DEFAULT_DATA_ROOT, "move_targets"))
+TARGETS_DIR = resolve_move_targets_dir(_REPO_ROOT_ENGINE)
 
 _DEFAULT_IPC_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
 SHM_DIR = os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_IPC_ROOT") or (
@@ -64,28 +71,31 @@ KUZU_INDEX_MAX_VALUE_BYTES = 4096
 Q64_ENCODED_SCALE = 1 << 62
 RAY_ENCODED_SCALE = INT64_MAX
 
-# Canonical production package search roots across GCP (/mnt/disks/shadow-data) and Azure (/srv/shadow/ref/upstream_frameworks & /opt/shadow/current)
+# Canonical production package search roots (Azure-first & local checkout)
+_OPT_CURRENT = "/opt/shadow/current"
+_AZURE_REF_UPSTREAM = "/srv/shadow/ref/upstream_frameworks"
 PACKAGE_SEARCH_PATHS = [
     p for p in [
-        "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/protocol",
-        "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/x_oracle",
-        "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/pyth_rule",
-        "/mnt/disks/shadow-data/Shadow1/external_frameworks/sui-lending-protocol/contracts/sui_x_oracle/switchboard_rule",
-        "/mnt/disks/shadow-data/Shadow1/external_frameworks/cetus-clmm-interface/sui/cetus_clmm",
-        "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/deepbook",
-        "/mnt/disks/shadow-data/Shadow1/external_frameworks/deepbookv3/packages/margin_liquidation",
-        "/mnt/disks/shadow-data/move_targets",
-        "/srv/shadow/ref/upstream_frameworks/cetus-clmm-interface/sui/cetus_clmm",
-        "/srv/shadow/ref/upstream_frameworks/deepbookv3/packages/deepbook",
-        "/srv/shadow/ref/upstream_frameworks/deepbookv3/packages/margin_liquidation",
-        "/opt/shadow/current/external_frameworks/cetus-clmm-interface/sui/cetus_clmm",
-        "/opt/shadow/current/external_frameworks/deepbookv3/packages/deepbook",
+        TARGETS_DIR,
+        f"{_AZURE_REF_UPSTREAM}/sui-lending-protocol/contracts/protocol",
+        f"{_AZURE_REF_UPSTREAM}/sui-lending-protocol/contracts/sui_x_oracle/x_oracle",
+        f"{_AZURE_REF_UPSTREAM}/sui-lending-protocol/contracts/sui_x_oracle/pyth_rule",
+        f"{_AZURE_REF_UPSTREAM}/sui-lending-protocol/contracts/sui_x_oracle/switchboard_rule",
+        f"{_AZURE_REF_UPSTREAM}/cetus-clmm-interface/sui/cetus_clmm",
+        f"{_AZURE_REF_UPSTREAM}/deepbookv3/packages/deepbook",
+        f"{_AZURE_REF_UPSTREAM}/deepbookv3/packages/margin_liquidation",
+        f"{_OPT_CURRENT}/external_frameworks/sui-lending-protocol/contracts/protocol",
+        f"{_OPT_CURRENT}/external_frameworks/cetus-clmm-interface/sui/cetus_clmm",
+        f"{_OPT_CURRENT}/external_frameworks/deepbookv3/packages/deepbook",
+        os.path.join(_REPO_ROOT_ENGINE, "external_frameworks", "sui-lending-protocol", "contracts", "protocol"),
+        os.path.join(_REPO_ROOT_ENGINE, "external_frameworks", "cetus-clmm-interface", "sui", "cetus_clmm"),
+        os.path.join(_REPO_ROOT_ENGINE, "external_frameworks", "deepbookv3", "packages", "deepbook"),
         "/srv/shadow/prod/move_targets",
     ]
     if os.path.exists(p)
 ] or [
-    "/mnt/disks/shadow-data/move_targets",
-    "/srv/shadow/ref/upstream_frameworks",
+    TARGETS_DIR,
+    _AZURE_REF_UPSTREAM,
 ]
 
 # Expected Kùzu L2 schema contract (used for drift detection against legacy kuzu_cpg.db clones)
@@ -2214,12 +2224,9 @@ class MovyOfflineEngine:
         self.cognee_feedback_path = cognee_feedback_path
         if movy_runs_dir:
             self.movy_runs_dir = movy_runs_dir
-        elif os.environ.get("SHADOW_MOVY_RUNS_DIR"):
-            self.movy_runs_dir = os.environ["SHADOW_MOVY_RUNS_DIR"]
-        elif os.path.isdir("/mnt/disks/shadow-data/movy_runs"):
-            self.movy_runs_dir = "/mnt/disks/shadow-data/movy_runs"
         else:
-            self.movy_runs_dir = os.path.join(self.workdir, "movy_runs")
+            resolved_runs = resolve_movy_runs_dir(repo_root)
+            self.movy_runs_dir = resolved_runs if os.path.isdir(resolved_runs) else os.path.join(self.workdir, "movy_runs")
 
         self.packages: List[MovePackageInfo] = []
         self.kuzu_graph = KuzuL2Graph(db_path=self.kuzu_db_path)

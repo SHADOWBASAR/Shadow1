@@ -597,11 +597,14 @@ class RealFrameworkRunner:
                 "probe_args": ["--help"],
             },
         }
+        from .azure_paths import resolve_bin_dir, resolve_data_root
+
         venv_bin = str(Path(sys.executable).resolve().parent)
         search_prefixes = (
             venv_bin,
+            resolve_bin_dir(PROJECT_ROOT),
             "/usr/local/bin",
-            "/mnt/disks/shadow-data/bin",
+            os.path.join(resolve_data_root(PROJECT_ROOT), "bin"),
             str(PROJECT_ROOT / "tools" / "bin"),
         )
         out: Dict[str, Any] = {}
@@ -724,9 +727,11 @@ class RealFrameworkRunner:
         except ImportError:
             return {"status": "KUZU_ENGINE_UNAVAILABLE", "queries": {}}
 
+        from .azure_paths import resolve_memory_store_path
+
         candidates = [
             db_path,
-            "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+            str(resolve_memory_store_path("kuzu_db", PROJECT_ROOT)),
             str(PROJECT_ROOT / "data" / "memory" / "kuzu_db"),
         ]
         chosen = next((c for c in candidates if c and Path(c).exists()), None)
@@ -772,7 +777,9 @@ class RealFrameworkRunner:
             top_k=15,
             max_eval_scan=None if full_373k else 25000,
         )
-        target_root = Path(os.environ.get("SHADOW_MOVE_TARGETS_DIR", "/mnt/disks/shadow-data/move_targets")) / "navi_prime"
+        from .azure_paths import resolve_move_targets_dir
+
+        target_root = Path(resolve_move_targets_dir(PROJECT_ROOT)) / "navi_prime"
         # A local defensive audit package is source material, never a hydrated on-chain target.
         source_root = target_root if target_root.is_dir() else NAVI_PRIME_SOURCE_ROOT
         navi_modules = self.parse_package_directory(source_root) if source_root.is_dir() else []

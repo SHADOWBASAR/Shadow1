@@ -740,9 +740,10 @@ impl ArmedSeedDispatcher {
         }
 
         // Live execution: resolve target package, persistent snapshot, and PARALLAX RPC context
+        let move_targets_dir = crate::storage_router::resolve_move_targets_dir();
         let ctx: ResolvedTargetContext = VmExecutionBridge::resolve_target_package_and_snapshot(
             &seed.target_protocol,
-            Path::new("/mnt/disks/shadow-data/move_targets"),
+            &move_targets_dir,
         );
         let pkg = &ctx.package_path;
 
@@ -1651,9 +1652,10 @@ pub fn load_dynamic_5memory_ring_missions(
             eval_space_id,
         );
 
+        let move_targets_dir = crate::storage_router::resolve_move_targets_dir();
         let vm_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
             &mission.target_protocol,
-            Path::new("/mnt/disks/shadow-data/move_targets"),
+            &move_targets_dir,
         );
         if let Some(p) = vm_ctx.env_bin_path {
             mission.env_bin_path = p;

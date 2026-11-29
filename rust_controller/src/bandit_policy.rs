@@ -834,3 +834,54 @@ pub fn apply_structural_fallback_zero_pull_guard(
     }
     false
 }
+
+/// Hard pre-selection UCB1 invariant guardrail (`PKG-68`):
+/// Strips formal-prover arms when neither grounded SMT nor companion spec is available, and
+/// strips catalog steering boost on ungrounded admin/setup targets so UCB1 steers strictly
+/// within verified invariant guardrails.
+pub fn apply_invariant_guardrails_to_mask_and_prior(
+    eligible_arms: &mut HashSet<ToolArm>,
+    catalog_prior: &mut Option<(ToolArm, f64)>,
+    has_grounded_smt: bool,
+    has_companion_spec: bool,
+    is_admin_or_setup: bool,
+) {
+    if !has_grounded_smt {
+        eligible_arms.remove(&ToolArm::Z3Cvc5Smt);
+    }
+    if !has_companion_spec {
+        eligible_arms.remove(&ToolArm::SuiMoveProver);
+        eligible_arms.remove(&ToolArm::CertoraCvlm);
+    }
+    if is_admin_or_setup || (!has_grounded_smt && !has_companion_spec) {
+        *catalog_prior = None;
+    }
+}
+
+/// Hard post-execution UCB1 reward guardrail (`PKG-68`):
+/// Guarantees that ungrounded runs (lacking both grounded SMT and companion spec), unverified
+/// admin/setup targets, or unconfirmed witness claims NEVER earn positive UCB1 reward (`0.0`
+/// barrier, `should_record_pull = false`).
+pub fn enforce_ucb1_invariant_guardrails(
+    bandit: &mut Ucb1Bandit,
+    arm: ToolArm,
+    has_grounded_invariant: bool,
+    is_admin_or_setup: bool,
+    has_verified_witness: bool,
+    decision: &mut BanditOutcomeDecision,
+) -> bool {
+    let unverified_without_grounding = !has_verified_witness && (!has_grounded_invariant || is_admin_or_setup);
+    let spurious_witness_claim = decision.counts_as_witness && !has_verified_witness;
+    if (unverified_without_grounding || spurious_witness_claim)
+        && decision.outcome_class != BanditOutcomeClass::RetroactiveFpRejection
+    {
+        let _ = bandit.cancel_pending_selections(arm);
+        decision.outcome_class = BanditOutcomeClass::StagnantRepeat;
+        decision.reward = 0.0;
+        decision.should_record_pull = false;
+        decision.counts_as_witness = false;
+        decision.net_new_unique_edges_delta = 0;
+        return true;
+    }
+    false
+}

@@ -691,6 +691,8 @@ pub struct AdaptiveMissionSelection {
     pub fb_offset: f64,
     pub sophia_skipped: usize,
     pub graph_action_boost: f64,
+    pub grounded_smt_capable: bool,
+    pub admin_setup_filtered: bool,
 }
 
 /// Hard upper bound on the additive Graph-Analytik + Knowdit + DomainKnowledge action boost.
@@ -2294,6 +2296,197 @@ pub fn select_next_adaptive_mission_idx_with_priors(
     )
 }
 
+/// Canonical lowercased mission lookup key (`protocol::module::function`) for SMT grounding indices.
+pub fn build_grounded_mission_key(protocol: &str, module: &str, function: &str) -> String {
+    format!(
+        "{}::{}::{}",
+        canonical_protocol_token(protocol),
+        module.trim().to_ascii_lowercase(),
+        function.trim().to_ascii_lowercase()
+    )
+}
+
+fn is_non_defi_utility_or_stub_module(mod_leaf_lc: &str) -> bool {
+    matches!(
+        mod_leaf_lc,
+        "migrate"
+            | "migration"
+            | "event"
+            | "events"
+            | "utils"
+            | "util"
+            | "hot_potato_vector"
+            | "parser"
+            | "channel"
+            | "vector"
+            | "table"
+            | "vec_map"
+            | "bcs"
+            | "string"
+            | "ascii"
+            | "option"
+            | "type_name"
+            | "linked_table"
+    )
+}
+
+fn is_non_defi_utility_or_stub_function(fn_lc: &str) -> bool {
+    fn_lc == "migrate"
+        || fn_lc.starts_with("migrate_")
+        || fn_lc.starts_with("emit_")
+        || fn_lc == "init"
+        || fn_lc == "init_module"
+        || fn_lc.starts_with("init_")
+        || fn_lc == "set_price"
+        || fn_lc == "swap_remove"
+        || fn_lc.starts_with("swap_remove_")
+        || fn_lc.starts_with("take_u")
+        || fn_lc == "take_bytes"
+        || fn_lc == "new_real_time"
+}
+
+fn module_leaf_lc(module: &str) -> String {
+    module
+        .trim()
+        .rsplit("::")
+        .next()
+        .unwrap_or(module)
+        .to_ascii_lowercase()
+}
+
+fn has_core_defi_or_oracle_operation(module_lc: &str, fn_lc: &str) -> bool {
+    if fn_lc.is_empty()
+        || is_non_defi_utility_or_stub_module(&module_leaf_lc(module_lc))
+        || is_non_defi_utility_or_stub_function(fn_lc)
+    {
+        return false;
+    }
+    const CORE_OPS: &[&str] = &[
+        "flash_swap",
+        "repay_flash_loan",
+        "flash_loan",
+        "checked_shlw",
+        "update_price",
+        "get_price",
+        "sqrt_price",
+        "health_factor",
+        "swap",
+        "borrow",
+        "repay",
+        "liquidat",
+        "deposit",
+        "withdraw",
+        "redeem",
+        "mint",
+        "burn",
+        "settle",
+        "claim",
+        "accrue",
+    ];
+    CORE_OPS.iter().any(|kw| fn_lc.contains(kw))
+}
+
+/// Identifies pure migration, event-emission, Move-vector/util helper, or `0-.mv` oracle-setter
+/// stubs (`::migrate::`, `::event::emit_*`, `::utils::swap_remove`, `::hot_potato_vector::borrow`,
+/// `::parser::take_u*`, `::channel::new_real_time`, `Supra::rule::set_price`) that waste cycles
+/// with `UNPROVEN` outcomes and must yield to real DeFi/Oracle value-flow hotspots.
+pub fn is_zero_value_migration_or_event_stub(protocol: &str, module: &str, function: &str) -> bool {
+    let mod_leaf = module_leaf_lc(module);
+    let fn_lc = function.trim().to_ascii_lowercase();
+    if fn_lc.is_empty() {
+        return false;
+    }
+    if is_non_defi_utility_or_stub_module(&mod_leaf) || is_non_defi_utility_or_stub_function(&fn_lc) {
+        return true;
+    }
+    canonical_protocol_token(protocol) == "supra"
+        && (mod_leaf == "rule" || fn_lc.starts_with("set_"))
+}
+
+/// Identifies admin/setup/governance endpoints (e.g., `Switchboard::admin::create_aggregator`)
+/// and zero-value migration/event/init stubs that lack DeFi/Oracle financial value flow
+/// and must never displace grounded DeFi/Oracle targets.
+pub fn is_admin_or_setup_non_defi_target(protocol: &str, module: &str, function: &str) -> bool {
+    if is_zero_value_migration_or_event_stub(protocol, module, function) {
+        return true;
+    }
+    let mod_leaf = module
+        .trim()
+        .rsplit("::")
+        .next()
+        .unwrap_or(module)
+        .to_ascii_lowercase();
+    let fn_lc = function.trim().to_ascii_lowercase();
+    if fn_lc.is_empty() {
+        return false;
+    }
+    if matches!(
+        fn_lc.as_str(),
+        "create_aggregator"
+            | "create_feed"
+            | "create_config"
+            | "register_aggregator"
+            | "set_authority"
+            | "set_admin"
+            | "transfer_admin"
+            | "add_admin"
+            | "remove_admin"
+            | "init_module"
+    ) {
+        return true;
+    }
+    let is_admin_mod = matches!(
+        mod_leaf.as_str(),
+        "admin" | "governance" | "acl" | "cap" | "config" | "registry" | "setup" | "initializer" | "factory" | "metadata"
+    );
+    if is_admin_mod && !has_core_defi_or_oracle_operation("", &fn_lc) {
+        return true;
+    }
+    let proto_lc = protocol.trim().to_ascii_lowercase();
+    (proto_lc.contains("switchboard") || mod_leaf.contains("admin"))
+        && (fn_lc.starts_with("create_")
+            || fn_lc.starts_with("init_")
+            || fn_lc.starts_with("set_")
+            || fn_lc.starts_with("add_")
+            || fn_lc.starts_with("remove_")
+            || fn_lc.starts_with("register_")
+            || fn_lc.starts_with("update_config"))
+        && !has_core_defi_or_oracle_operation("", &fn_lc)
+}
+
+/// Identifies high-value DeFi or price-oracle consumption targets across all 17+ hydrated Sui protocols.
+pub fn is_high_value_defi_or_oracle_target(protocol: &str, module: &str, function: &str) -> bool {
+    if is_admin_or_setup_non_defi_target(protocol, module, function) {
+        return false;
+    }
+    let proto_tok = canonical_protocol_token(protocol);
+    let mod_lc = module.trim().to_ascii_lowercase();
+    let fn_lc = function.trim().to_ascii_lowercase();
+    let canonical_defi_oracle = matches!(
+        proto_tok.as_str(),
+        "cetus"
+            | "navi"
+            | "scallop"
+            | "suilend"
+            | "deepbook"
+            | "aftermath"
+            | "bucket"
+            | "turbos"
+            | "wormhole"
+            | "x_oracle"
+            | "pyth"
+            | "kriya"
+            | "bluefin"
+            | "flowx"
+            | "nemo"
+            | "typus"
+            | "haedal"
+            | "volo"
+            | "switchboard"
+    );
+    canonical_defi_oracle && has_core_defi_or_oracle_operation(&mod_lc, &fn_lc)
+}
+
 /// Full mission selector incorporating `neo4j_ucb1`, bounded Leontief/Atlas E1 priors,
 /// and the bounded Graph-Analytik + Knowdit + DomainKnowledge `graph_action_boost` (`0.0..=0.15`).
 #[allow(clippy::too_many_arguments)]
@@ -2311,13 +2504,52 @@ pub fn select_next_adaptive_mission_idx_with_graph_action(
     leontief_priors: &[LeontiefAtlasPrior],
     graph_action_ctx: Option<&GraphActionContext>,
 ) -> AdaptiveMissionSelection {
+    select_next_adaptive_mission_idx_with_grounding(
+        dynamic_missions,
+        ordered_pools,
+        iter_count,
+        last_mission_idx,
+        dry_run,
+        persisted_fb,
+        node_visit_counts,
+        cypher_priority_candidates,
+        tool_policy_version,
+        neo4j_visit_and_ucb1_map,
+        leontief_priors,
+        graph_action_ctx,
+        None,
+    )
+}
+
+/// Grounded mission selector (`PKG-68`): strictly prioritizes SMT-grounded DeFi/Oracle targets
+/// (`grounded_smt=true` + Sophia/Cognee experience + capped Leontief prior `<= 0.20`) ahead of
+/// ungrounded or admin/setup routines (such as `Switchboard::admin::create_aggregator`).
+#[allow(clippy::too_many_arguments)]
+pub fn select_next_adaptive_mission_idx_with_grounding(
+    dynamic_missions: &[ConcreteExecutionSeed4D],
+    ordered_pools: &[(&str, &[usize])],
+    iter_count: u64,
+    last_mission_idx: Option<usize>,
+    dry_run: bool,
+    persisted_fb: &PersistedFeedbackState,
+    node_visit_counts: &HashMap<usize, u64>,
+    cypher_priority_candidates: &[String],
+    tool_policy_version: &str,
+    neo4j_visit_and_ucb1_map: Option<&HashMap<String, (u64, f64)>>,
+    leontief_priors: &[LeontiefAtlasPrior],
+    graph_action_ctx: Option<&GraphActionContext>,
+    grounded_mission_keys: Option<&std::collections::HashSet<String>>,
+) -> AdaptiveMissionSelection {
     const MAX_VISITS_SOFT_CAP: u64 = 3;
     let total_len = dynamic_missions.len().max(1);
     let fallback_rot_idx = ((iter_count.saturating_sub(1)) as usize) % total_len;
     let mut sophia_skipped = 0usize;
 
+    let mut best_grounded_under_cap: Option<AdaptiveMissionSelection> = None;
+    let mut best_grounded_over_cap: Option<AdaptiveMissionSelection> = None;
     let mut best_under_cap: Option<AdaptiveMissionSelection> = None;
     let mut best_over_cap: Option<AdaptiveMissionSelection> = None;
+    let mut best_stub_fallback: Option<AdaptiveMissionSelection> = None;
 
     for (_pool_label, pool_indices) in ordered_pools {
         if pool_indices.is_empty() {
@@ -2425,6 +2657,27 @@ pub fn select_next_adaptive_mission_idx_with_graph_action(
                     | "version"
             );
             let helper_penalty = if is_trivial_helper { 0.35 } else { 0.0 };
+            let is_admin_setup = is_admin_or_setup_non_defi_target(
+                &cand_seed.target_protocol,
+                &cand_seed.target_module,
+                &cand_seed.target_function,
+            );
+            let is_stub = is_admin_setup || is_trivial_helper;
+            let admin_setup_penalty = if is_admin_setup { 1.15 } else { 0.0 };
+            let is_high_value_defi = is_high_value_defi_or_oracle_target(
+                &cand_seed.target_protocol,
+                &cand_seed.target_module,
+                &cand_seed.target_function,
+            );
+            let defi_value_bonus = if is_high_value_defi { 0.35 } else { 0.0 };
+            let grounded_key = build_grounded_mission_key(
+                &cand_seed.target_protocol,
+                &cand_seed.target_module,
+                &cand_seed.target_function,
+            );
+            let is_grounded = grounded_mission_keys
+                .is_some_and(|set| set.contains(&grounded_key));
+            let grounded_bonus = if is_grounded && !is_stub { 0.55 } else { 0.0 };
             let reachability = verify_mission_entrypoint_reachability(cand_seed);
             let reachability_penalty = if !reachability.is_externally_callable {
                 0.45
@@ -2453,6 +2706,11 @@ pub fn select_next_adaptive_mission_idx_with_graph_action(
                 .unwrap_or(0.0);
             let leontief_e1_prior =
                 lookup_bounded_leontief_e1_prior(leontief_priors, cand_seed, total_visits);
+            let sophia_cognee_exp_bonus = if persisted_visits > 0 && fb_offset >= 0.0 {
+                0.08 / (1.0 + (total_visits as f64))
+            } else {
+                0.0
+            };
             let graph_breakdown = graph_action_ctx
                 .map(|ctx| compute_graph_action_boost(ctx, cand_seed, total_visits, None))
                 .unwrap_or_default();
@@ -2463,13 +2721,17 @@ pub fn select_next_adaptive_mission_idx_with_graph_action(
                 + cypher_boost
                 + neo4j_ucb1_bonus
                 + leontief_e1_prior
+                + sophia_cognee_exp_bonus
+                + defi_value_bonus
+                + grounded_bonus
                 + graph_breakdown.graph_action_boost
                 + fb_offset
                 - visit_decay
                 - repeat_penalty
                 - helper_penalty
+                - admin_setup_penalty
                 - reachability_penalty)
-                .clamp(0.02, 2.0);
+                .clamp(0.02, 2.5);
             let cand = AdaptiveMissionSelection {
                 mission_idx: cand_idx,
                 mission_score: cand_score,
@@ -2477,9 +2739,32 @@ pub fn select_next_adaptive_mission_idx_with_graph_action(
                 fb_offset,
                 sophia_skipped,
                 graph_action_boost: graph_breakdown.graph_action_boost,
+                grounded_smt_capable: is_grounded,
+                admin_setup_filtered: is_stub,
             };
 
-            if total_visits < MAX_VISITS_SOFT_CAP {
+            if is_stub {
+                if best_stub_fallback
+                    .as_ref()
+                    .is_none_or(|b| cand.mission_score > b.mission_score)
+                {
+                    best_stub_fallback = Some(cand);
+                }
+            } else if is_grounded {
+                if total_visits < MAX_VISITS_SOFT_CAP {
+                    if best_grounded_under_cap
+                        .as_ref()
+                        .is_none_or(|b| cand.mission_score > b.mission_score)
+                    {
+                        best_grounded_under_cap = Some(cand);
+                    }
+                } else if best_grounded_over_cap
+                    .as_ref()
+                    .is_none_or(|b| cand.mission_score > b.mission_score)
+                {
+                    best_grounded_over_cap = Some(cand);
+                }
+            } else if total_visits < MAX_VISITS_SOFT_CAP {
                 if best_under_cap
                     .as_ref()
                     .is_none_or(|b| cand.mission_score > b.mission_score)
@@ -2493,7 +2778,16 @@ pub fn select_next_adaptive_mission_idx_with_graph_action(
                 best_over_cap = Some(cand);
             }
         }
-        // Found a non-refuted candidate under soft visit cap in this tier -> use it immediately.
+        // Strictly prioritize grounded non-stub DeFi/Oracle targets under soft cap first.
+        if let Some(mut best) = best_grounded_under_cap.take() {
+            best.sophia_skipped = sophia_skipped;
+            return best;
+        }
+        if let Some(mut best) = best_grounded_over_cap.take() {
+            best.sophia_skipped = sophia_skipped;
+            return best;
+        }
+        // Next prefer any non-stub DeFi/Oracle target under soft cap:
         if let Some(mut best) = best_under_cap.take() {
             best.sophia_skipped = sophia_skipped;
             return best;
@@ -2505,6 +2799,11 @@ pub fn select_next_adaptive_mission_idx_with_graph_action(
         return best;
     }
 
+    if let Some(mut best) = best_stub_fallback {
+        best.sophia_skipped = sophia_skipped;
+        return best;
+    }
+
     AdaptiveMissionSelection {
         mission_idx: fallback_rot_idx,
         mission_score: 0.50,
@@ -2512,6 +2811,8 @@ pub fn select_next_adaptive_mission_idx_with_graph_action(
         fb_offset: 0.0,
         sophia_skipped,
         graph_action_boost: 0.0,
+        grounded_smt_capable: false,
+        admin_setup_filtered: false,
     }
 }
 
@@ -2708,5 +3009,241 @@ mod mission_filter_reachability_tests {
             None => std::env::remove_var("SHADOW_DATA_ROOT"),
         }
         let _ = std::fs::remove_dir_all(&base_dir);
+    }
+
+    #[test]
+    fn test_grounded_mission_selection_filters_admin_setup_even_without_grounding_set() {
+        let admin_seed = ConcreteExecutionSeed4D::new_canonical(
+            "switchboard",
+            "admin",
+            "create_aggregator",
+            "0xswb",
+            341_905_794,
+            1,
+            1,
+        );
+        let oracle_seed = ConcreteExecutionSeed4D::new_canonical(
+            "x_oracle",
+            "x_oracle",
+            "get_price",
+            "0xxo",
+            341_905_794,
+            2,
+            2,
+        );
+        let missions = vec![admin_seed, oracle_seed];
+        let pool = [0usize, 1usize];
+        let sel = select_next_adaptive_mission_idx_with_grounding(
+            &missions,
+            &[("Tier1", pool.as_slice())],
+            90,
+            None,
+            false,
+            &PersistedFeedbackState::default(),
+            &HashMap::new(),
+            &["switchboard".to_string()],
+            "FOCUSED_EXP_WEIGHTED",
+            None,
+            &[],
+            None,
+            None,
+        );
+        assert_eq!(sel.mission_idx, 1);
+        assert!(!sel.admin_setup_filtered);
+    }
+
+    #[test]
+    fn test_pyth_migrate_event_and_supra_stubs_lose_to_defi_value_flow_hotspots() {
+        assert!(is_zero_value_migration_or_event_stub("Pyth", "migrate", "migrate"));
+        assert!(is_zero_value_migration_or_event_stub(
+            "Pyth",
+            "event",
+            "emit_price_feed_update"
+        ));
+        assert!(is_zero_value_migration_or_event_stub("Supra", "rule", "set_price"));
+        assert!(!is_zero_value_migration_or_event_stub("kriya", "spot_dex", "swap"));
+
+        let pyth_migrate = ConcreteExecutionSeed4D::new_canonical(
+            "Pyth",
+            "migrate",
+            "migrate",
+            "0xpyth",
+            341_905_794,
+            1,
+            1,
+        );
+        let pyth_event = ConcreteExecutionSeed4D::new_canonical(
+            "Pyth",
+            "event",
+            "emit_price_feed_update",
+            "0xpyth",
+            341_905_794,
+            2,
+            2,
+        );
+        let supra_stub = ConcreteExecutionSeed4D::new_canonical(
+            "Supra",
+            "rule",
+            "set_price",
+            "0xsupra",
+            341_905_794,
+            3,
+            3,
+        );
+        let cetus_flash = ConcreteExecutionSeed4D::new_canonical(
+            "cetus_clmm",
+            "pool",
+            "flash_swap",
+            "0xcetus",
+            341_905_794,
+            4,
+            4,
+        );
+        let kriya_swap = ConcreteExecutionSeed4D::new_canonical(
+            "kriya",
+            "spot_dex",
+            "swap",
+            "0xkriya",
+            341_905_794,
+            5,
+            5,
+        );
+        let navi_withdraw = ConcreteExecutionSeed4D::new_canonical(
+            "navi_prime",
+            "lending",
+            "withdraw",
+            "0xnavi",
+            341_905_794,
+            6,
+            6,
+        );
+        let missions = vec![
+            pyth_migrate,
+            pyth_event,
+            supra_stub,
+            cetus_flash,
+            kriya_swap,
+            navi_withdraw,
+        ];
+        let pool = [0usize, 1, 2, 3, 4, 5];
+        let priors = vec![LeontiefAtlasPrior {
+            doc_package_key: "kriya".to_string(),
+            move_package_digest: "0xkriya".to_string(),
+            module_fn: "spot_dex::swap".to_string(),
+            stage_effort_x: 0.35,
+            adjoint_y: 0.48,
+            bounded_e1_prior: 0.19,
+            spectral_radius_hat: 0.61,
+            kappa_cond: 2.5,
+            truncated: false,
+        }];
+        let sel = select_next_adaptive_mission_idx_with_grounding(
+            &missions,
+            &[("Tier1", pool.as_slice())],
+            1,
+            None,
+            false,
+            &PersistedFeedbackState::default(),
+            &HashMap::new(),
+            &["pyth".to_string(), "supra".to_string()],
+            "FOCUSED_EXP_WEIGHTED",
+            None,
+            &priors,
+            None,
+            None,
+        );
+        assert_eq!(sel.mission_idx, 4);
+        assert!(!sel.admin_setup_filtered);
+    }
+
+    #[test]
+    fn test_move_vector_and_util_helpers_excluded_from_core_defi_targets() {
+        assert!(!is_high_value_defi_or_oracle_target(
+            "Switchboard",
+            "switchboard::utils",
+            "swap_remove"
+        ));
+        assert!(!is_high_value_defi_or_oracle_target(
+            "Pyth",
+            "pyth::hot_potato_vector",
+            "borrow"
+        ));
+        assert!(!is_high_value_defi_or_oracle_target(
+            "Pyth",
+            "pyth::parser",
+            "take_u8"
+        ));
+        assert!(!is_high_value_defi_or_oracle_target(
+            "Pyth",
+            "pyth::channel",
+            "new_real_time"
+        ));
+        assert!(is_zero_value_migration_or_event_stub(
+            "Switchboard",
+            "utils",
+            "swap_remove"
+        ));
+        assert!(is_zero_value_migration_or_event_stub(
+            "Pyth",
+            "hot_potato_vector",
+            "borrow"
+        ));
+        assert!(is_high_value_defi_or_oracle_target(
+            "Cetus_CLMM",
+            "pool",
+            "flash_swap"
+        ));
+        assert!(is_high_value_defi_or_oracle_target(
+            "NAVI_Prime",
+            "lending",
+            "borrow"
+        ));
+
+        let util_swap_remove = ConcreteExecutionSeed4D::new_canonical(
+            "Switchboard",
+            "utils",
+            "swap_remove",
+            "0xswitch",
+            341_905_794,
+            1,
+            1,
+        );
+        let hpv_borrow = ConcreteExecutionSeed4D::new_canonical(
+            "Pyth",
+            "hot_potato_vector",
+            "borrow",
+            "0xpyth",
+            341_905_794,
+            2,
+            2,
+        );
+        let real_cetus = ConcreteExecutionSeed4D::new_canonical(
+            "Cetus_CLMM",
+            "pool",
+            "flash_swap",
+            "0xcetus",
+            341_905_794,
+            3,
+            3,
+        );
+        let missions = vec![util_swap_remove, hpv_borrow, real_cetus];
+        let pool = [0usize, 1, 2];
+        let sel = select_next_adaptive_mission_idx_with_grounding(
+            &missions,
+            &[("Tier1", pool.as_slice())],
+            1,
+            None,
+            false,
+            &PersistedFeedbackState::default(),
+            &HashMap::new(),
+            &["switchboard".to_string(), "pyth".to_string()],
+            "FOCUSED_EXP_WEIGHTED",
+            None,
+            &[],
+            None,
+            None,
+        );
+        assert_eq!(sel.mission_idx, 2);
+        assert!(!sel.admin_setup_filtered);
     }
 }
