@@ -529,18 +529,47 @@ impl NormalizedResult {
     }
 
     /// Builds a `shadow_evidence_store::ZeroCopyCheckpointDescriptor` probing `CHECKPOINT_FULL_SHM_ROOT`
-    /// (`/dev/shm/shadow/checkpoint_full`) with fallback to `CHECKPOINT_FULL_SSD_ROOT` (`/mnt/disks/shadow-data/checkpoint_full`).
+    /// (`/dev/shm/shadow/checkpoint_full`), `resolve_shadow_checkpoint_root()`, and Azure-first
+    /// `AZURE_CHECKPOINT_REF_ROOT` (`/srv/shadow/ref/checkpoint_full`) before legacy GCP `CHECKPOINT_FULL_SSD_ROOT`.
     pub fn build_checkpoint_descriptor(
         checkpoint_seq: u64,
         epoch: u64,
         shared_objects_count: usize,
         dynamic_fields_count: usize,
     ) -> shadow_evidence_store::ZeroCopyCheckpointDescriptor {
-        let resolved_cp_root = crate::storage_router::resolve_shadow_checkpoint_root();
-        let shm_root = if std::path::Path::new(shadow_evidence_store::CHECKPOINT_FULL_SHM_ROOT).exists() {
+        Self::build_checkpoint_descriptor_with_probe(
+            checkpoint_seq,
+            epoch,
+            shared_objects_count,
+            dynamic_fields_count,
+            std::env::var_os("SHADOW_CHECKPOINT_ROOT")
+                .filter(|v| !v.is_empty())
+                .map(std::path::PathBuf::from),
+            std::path::Path::new(shadow_evidence_store::CHECKPOINT_FULL_SHM_ROOT).exists(),
+            std::path::Path::new("/srv/shadow").exists(),
+        )
+    }
+
+    pub(crate) fn build_checkpoint_descriptor_with_probe(
+        checkpoint_seq: u64,
+        epoch: u64,
+        shared_objects_count: usize,
+        dynamic_fields_count: usize,
+        explicit_override: Option<std::path::PathBuf>,
+        shm_exists: bool,
+        azure_root_exists: bool,
+    ) -> shadow_evidence_store::ZeroCopyCheckpointDescriptor {
+        let resolved_cp_root = explicit_override
+            .clone()
+            .unwrap_or_else(crate::storage_router::resolve_shadow_checkpoint_root);
+        let shm_root = if let Some(explicit) = explicit_override {
+            explicit.to_string_lossy().into_owned()
+        } else if shm_exists {
             shadow_evidence_store::CHECKPOINT_FULL_SHM_ROOT.to_string()
         } else if resolved_cp_root.exists() {
             resolved_cp_root.to_string_lossy().into_owned()
+        } else if azure_root_exists {
+            shadow_evidence_store::AZURE_CHECKPOINT_REF_ROOT.to_string()
         } else {
             shadow_evidence_store::CHECKPOINT_FULL_SSD_ROOT.to_string()
         };
@@ -821,6 +850,32 @@ mod evidence_store_wiring_tests {
         assert!(
             desc.shm_root == shadow_evidence_store::CHECKPOINT_FULL_SHM_ROOT
                 || desc.shm_root == shadow_evidence_store::CHECKPOINT_FULL_SSD_ROOT
+                || desc.shm_root == shadow_evidence_store::AZURE_CHECKPOINT_REF_ROOT
         );
+
+        let azure_desc = NormalizedResult::build_checkpoint_descriptor_with_probe(
+            0,
+            0,
+            7,
+            19,
+            None,
+            false,
+            true,
+        );
+        assert_eq!(
+            azure_desc.shm_root,
+            shadow_evidence_store::AZURE_CHECKPOINT_REF_ROOT
+        );
+
+        let override_desc = NormalizedResult::build_checkpoint_descriptor_with_probe(
+            42,
+            9,
+            3,
+            5,
+            Some(std::path::PathBuf::from("/mnt/shadow-stage/cp_canary")),
+            false,
+            true,
+        );
+        assert_eq!(override_desc.shm_root, "/mnt/shadow-stage/cp_canary");
     }
 }
