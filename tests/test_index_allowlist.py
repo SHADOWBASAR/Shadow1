@@ -209,17 +209,28 @@ class RenderAiIgnoresTest(unittest.TestCase):
     def test_repo_allowlist_is_valid_and_covers_requested_scope(self) -> None:
         allow = rai.load_allowlist(REPO_ROOT / "config" / "index_allowlist.json")
         for required in (
-            "rust_controller",
-            "external_frameworks",
-            "docs",
-            "src",
+            "adapters",
+            "agents",
+            "config",
             "crates",
+            "crates_movy_adapted",
             "data/knowledge",
             "data/knowledge_stores",
+            "docs",
+            "edge_memory",
+            "external_frameworks",
+            "research",
+            "rust_controller",
+            "schemas",
+            "scripts",
+            "src",
         ):
             self.assertIn(required, allow.include_dirs)
+        self.assertIn("external_frameworks/belobog", allow.exclude_dirs)
+        self.assertIn("scripts/_archive_202611", allow.exclude_dirs)
         self.assertTrue(allow.include_root_files)
         self.assertNotIn("artifacts", allow.include_dirs)
+        self.assertNotIn("archive", allow.include_dirs)
         self.assertIn(".env", allow.exclude_file_globs)
 
 

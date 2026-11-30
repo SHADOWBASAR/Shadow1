@@ -6087,11 +6087,37 @@ def ingest_verified_finding_and_recompute_priors(
         except Exception:
             arcade_synced = False
 
-    recomp = recompute_leontief_priors_from_graph(memory_dir, [], [])
+    persisted_nodes: List[Dict[str, Any]] = []
+    persisted_edges: List[Dict[str, Any]] = []
+    graph_load_state = "not_loaded"
+    dg_snapshot_path = memory_dir / "dual_graph_state.json"
+    if dg_snapshot_path.is_file():
+        try:
+            snap_obj = json.loads(dg_snapshot_path.read_text(encoding="utf-8"))
+            if isinstance(snap_obj, dict):
+                raw_n = snap_obj.get("nodes") or snap_obj.get("dg_nodes") or []
+                raw_e = snap_obj.get("edges") or snap_obj.get("dg_edges") or []
+                if isinstance(raw_n, list) and isinstance(raw_e, list) and (raw_n or raw_e):
+                    persisted_nodes = list(raw_n)
+                    persisted_edges = list(raw_e)
+                    graph_load_state = "persisted_dual_graph_state"
+        except Exception:
+            graph_load_state = "persisted_dual_graph_corrupt"
+
+    if not persisted_nodes and not persisted_edges:
+        cat_path = ROOT_DIR / "data" / "knowledge" / "advanced_domain_catalog.json"
+        patterns = load_canonical_all_patterns(cat_path) if cat_path.is_file() else []
+        persisted_nodes, persisted_edges = build_174_dual_graph_nodes_and_99_edges(patterns)
+        graph_load_state = "canonical_dual_graph_rehydrated"
+
+    recomp = recompute_leontief_priors_from_graph(memory_dir, persisted_nodes, persisted_edges)
     return {
         "canonical_finding_key": canon_key,
         "appended_to_ledger": appended,
         "arcadedb_synced": arcade_synced,
+        "graph_load_state": graph_load_state,
+        "loaded_nodes_count": len(persisted_nodes),
+        "loaded_edges_count": len(persisted_edges),
         "leontief_recompute": recomp,
     }
 

@@ -1807,6 +1807,25 @@ def project_decoupled_verifier_search_parameters(
                 ],
                 "cross_protocol_ptb_pairs": pair_labels,
                 "focus_defects": defect_hints,
+                "subcommands_active": [
+                    "sui fuzz",
+                    "sui fuzz-one --trace",
+                    "sui replay-seed --trace",
+                    "sui trace-tx",
+                    "sui test",
+                    "sui build-deploy",
+                    "sui static-analysis",
+                    "analysis export-repo-info",
+                    "analysis call-graph",
+                    "analysis type-graph",
+                ],
+            },
+            "parallax": {
+                "unpatched_fork_endpoint": "127.0.0.1:9002",
+                "patched_control_endpoint": "127.0.0.1:9005",
+                "ptb_candidate_pairs": pair_labels,
+                "inline_patched_control_required": True,
+                "coin_construction_mode": "SplitCoins_or_coin_zero_in_cmd0",
             },
             "z3_cvc5": {
                 "qf_bv_bitwidth": 256,
@@ -1841,6 +1860,64 @@ def project_decoupled_verifier_search_parameters(
             },
         },
     }
+
+
+def compute_ordered_8subset_ptb_synergy(
+    subset_payoffs: Mapping[int, float],
+    step_labels: Sequence[str] = ("flash_loan", "oracle_or_swap", "liquidate_or_repay"),
+) -> Dict[str, Any]:
+    """Evaluate all 2^3 = 8 subsets of a fixed-order 3-step PTB candidate (M5: I1 ^ I2 -> bot).
+
+    Bitmask encoding preserves strict execution order (bit 0 = step 0, bit 1 = step 1, bit 2 = step 2):
+    0b000 (0) .. 0b111 (7). Computes pairwise discrete interactions:
+        Delta_ij(S) = v(S u {i, j}) - v(S u {i}) - v(S u {j}) + v(S)
+    and 3-way emergent composition synergy Delta_012, plus Banzhaf marginals.
+    Strictly returns a bounded E1 search prior in [0.0, 0.20] (never an E2/E3 proof).
+    """
+    if len(step_labels) != 3:
+        raise ValueError("Ordered 8-subset synergy requires exactly 3 ordered PTB steps")
+    v: Dict[int, float] = {}
+    for mask in range(8):
+        raw_val = float(subset_payoffs.get(mask, 0.0))
+        if not math.isfinite(raw_val):
+            raise ValueError(f"Non-finite subset payoff at mask {mask:#05b}")
+        v[mask] = raw_val
+
+    # Pairwise discrete synergies Delta_ij(S) for S in {empty, {k}}
+    pairwise: Dict[str, float] = {}
+    pairs = ((0, 1, 2), (0, 2, 1), (1, 2, 0))
+    for i, j, k in pairs:
+        bi, bj, bk = (1 << i), (1 << j), (1 << k)
+        d_empty = v[bi | bj] - v[bi] - v[bj] + v[0]
+        d_with_k = v[bi | bj | bk] - v[bi | bk] - v[bj | bk] + v[bk]
+        pairwise[f"{step_labels[i]}_x_{step_labels[j]}_at_empty"] = d_empty
+        pairwise[f"{step_labels[i]}_x_{step_labels[j]}_with_{step_labels[k]}"] = d_with_k
+
+    # 3-way Möbius / emergent synergy: non-zero only when all 3 steps together break an invariant
+    delta_012 = v[7] - (v[3] + v[5] + v[6]) + (v[1] + v[2] + v[4]) - v[0]
+
+    # Banzhaf marginal contributions across the 4 coalitions without step i
+    banzhaf: Dict[str, float] = {}
+    for i in range(3):
+        bi = 1 << i
+        coalitions = [m for m in range(8) if not (m & bi)]
+        banzhaf[step_labels[i]] = sum(v[m | bi] - v[m] for m in coalitions) / 4.0
+
+    max_emergent = max([0.0, delta_012, *pairwise.values()])
+    scale = max(1.0, abs(v[7]), max(abs(x) for x in v.values()))
+    bounded_e1_prior = min(0.20, max(0.0, 0.20 * (max_emergent / scale)))
+
+    return {
+        "ordered_steps": list(step_labels),
+        "subset_count": 8,
+        "pairwise_interactions": pairwise,
+        "emergent_three_step_synergy": delta_012,
+        "banzhaf_attribution": banzhaf,
+        "is_emergent_composition_break": bool(max_emergent > 1e-9 and max(v[1], v[2], v[4]) <= 1e-9),
+        "bounded_e1_prior": bounded_e1_prior,
+        "evidence_class": "E1_SEARCH_PRIOR_ONLY",
+    }
+
 
 
 

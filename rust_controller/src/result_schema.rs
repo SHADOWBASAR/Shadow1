@@ -599,6 +599,34 @@ impl NormalizedResult {
             checkpoint_seq: if checkpoint_seq == 0 { 341_905_794 } else { checkpoint_seq },
         }
     }
+
+    /// Computes and binds an algorithm-prefixed `sha256:<hex>` digest over exact raw artifact bytes,
+    /// strictly separate from the logical RFC-8785 `canonical_finding_key` (`TGMS` readback integrity).
+    pub fn bind_artifact_bytes_sha256(&mut self, raw_bytes: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(raw_bytes);
+        let tagged = format!("sha256:{:x}", hasher.finalize());
+        self.artifact_digest_sha256 = tagged.clone();
+        tagged
+    }
+
+    /// Fail-closed verification that `raw_bytes` are non-empty and match the bound `artifact_digest_sha256`.
+    /// Any mutated byte is rejected even if `canonical_finding_key` remains unchanged.
+    pub fn verify_artifact_bytes_sha256(&self, raw_bytes: &[u8]) -> bool {
+        if raw_bytes.is_empty() || self.artifact_digest_sha256.is_empty() {
+            return false;
+        }
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(raw_bytes);
+        let computed_hex = format!("{:x}", hasher.finalize());
+        let expected_hex = self
+            .artifact_digest_sha256
+            .strip_prefix("sha256:")
+            .unwrap_or(self.artifact_digest_sha256.as_str());
+        expected_hex.len() == 64 && expected_hex.eq_ignore_ascii_case(&computed_hex)
+    }
 }
 
 /// Applies the canonical Anti-False-Positive Filter ($\Phi_{\text{filter}}$) across a batch of candidate results,
@@ -877,5 +905,12 @@ mod evidence_store_wiring_tests {
             true,
         );
         assert_eq!(override_desc.shm_root, "/mnt/shadow-stage/cp_canary");
+
+        res.canonical_finding_key = "logical_key_unchanged".to_string();
+        let digest = res.bind_artifact_bytes_sha256(b"witness_bcs_payload_v1");
+        assert!(digest.starts_with("sha256:"));
+        assert!(res.verify_artifact_bytes_sha256(b"witness_bcs_payload_v1"));
+        assert!(!res.verify_artifact_bytes_sha256(b"witness_bcs_payload_v2"));
+        assert!(!res.verify_artifact_bytes_sha256(b""));
     }
 }

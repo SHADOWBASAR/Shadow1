@@ -1,4 +1,0 @@
-Command exited with code 0.
-
-Command output:
-VERTEX_LIVE: VERTEX_GEMINI_ENTERPRISE_AKTIV

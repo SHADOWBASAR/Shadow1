@@ -1,20 +1,32 @@
 {
   "schema_version": 1,
-  "description": "EINZIGE Quelle fuer den KI-/Editor-Index von Project SHADOW. Freigabeliste: alles, was hier nicht steht, ist fuer KI-Indexer unsichtbar (Dateien bleiben auf der Platte, F-27/F-28). .aiexclude, .geminiignore und .cursorignore werden daraus mit scripts/indexing/render_ai_ignores.py generiert und nicht von Hand bearbeitet.",
+  "description": "EINZIGE Quelle fuer den KI-/Editor-Index von Project SHADOW. Freigabeliste ueber alle 15 produktiven Kernverzeichnisse; Altbestaende, Backups, Belobog und Datenbanken bleiben auf der Platte erhalten (F-27/F-28), sind aber fuer KI-Indexer unsichtbar. .aiexclude, .geminiignore und .cursorignore werden daraus mit scripts/indexing/render_ai_ignores.py generiert und nicht von Hand bearbeitet.",
   "include_root_files": true,
   "include_dirs": [
-    "rust_controller",
-    "external_frameworks",
-    "docs",
-    "src",
+    "adapters",
+    "agents",
+    "config",
     "crates",
     "crates_movy_adapted",
     "data/knowledge",
-    "data/knowledge_stores"
+    "data/knowledge_stores",
+    "docs",
+    "edge_memory",
+    "external_frameworks",
+    "research",
+    "rust_controller",
+    "schemas",
+    "scripts",
+    "src"
   ],
   "exclude_dirs": [
     "data/knowledge/kuzu_store",
-    "docs/history"
+    "docs/history",
+    "docs/recovery-evidence",
+    "external_frameworks/belobog",
+    "external_frameworks/deepbookv3",
+    "external_frameworks/sui-lending-protocol",
+    "scripts/_archive_202611"
   ],
   "exclude_dir_names": [
     "target",
@@ -49,6 +61,8 @@
     "*.db-*",
     "*.sqlite",
     "*.sqlite3",
+    "*.sqlite3-*",
+    "*.arrow",
     "*.bin",
     "*.mv",
     "*.chk",

@@ -1,7 +1,0 @@
-Command exited with code 1.
-
-Command output:
-  File "<string>", line 3
-    db = rC:\Users\User\.gemini\antigravity\conversation_summaries.db
-           ^
-SyntaxError: invalid syntax

@@ -1,1 +1,0 @@
-Made 1 replacement in C:\Users\User\Desktop\Shadow1\cloud_platform\bigquery_seed_initial_graph.sql starting at line 6 (+4/-4 lines).

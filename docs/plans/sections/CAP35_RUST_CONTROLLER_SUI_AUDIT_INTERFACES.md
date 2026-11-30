@@ -1,121 +1,81 @@
-## Kapitel 35: Vollständige Modul- & Schnittstellenkarte von `rust_controller` (`28` `.rs`-Module), `sui_audit_workflow` (`26` `.py`-Module), `edge_memory` (`12` `.py`-Module) & `OpenClaw` (`:18790`) (`v14.0`)
+## Kapitel 35: Wofür Jedes Modul, Jedes Crate & Jeder Adapter Dient — Vollständige Nutzungs- & Schnittstellenkarte (`rust_controller` `28` `.rs`, `28+6` Crates, `sui_audit_workflow` `26` `.py`, `edge_memory` `12` `.py` & `41` Atlas-Dateien) (`v15.0`)
 
 > **Modulare Einzeldatei für gezielten O(1)-Agenten-Load:** [`docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md`](docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md)  
-> **Zugehörige Verträge & Einstiege:** [`rust_controller/src/lib.rs`](rust_controller/src/lib.rs) &bull; [`src/sui_audit_workflow/mcp_server.py`](src/sui_audit_workflow/mcp_server.py) &bull; [`src/sui_audit_workflow/openclaw_sol_client.py`](src/sui_audit_workflow/openclaw_sol_client.py) &bull; [`schemas/sqlite_ipc_bus_8tables.sql`](schemas/sqlite_ipc_bus_8tables.sql)
+> **Abgeglichene Quellen & Verträge:** [`rust_controller/src/lib.rs`](rust_controller/src/lib.rs) &bull; [`rust_controller/Cargo.toml`](rust_controller/Cargo.toml) &bull; [`shadow1_full_architecture_master_plan.md`](shadow1_full_architecture_master_plan.md) (`§26.1`, `§26.3`) &bull; [`src/sui_audit_workflow/mcp_server.py`](src/sui_audit_workflow/mcp_server.py) &bull; [`src/sui_audit_workflow/openclaw_sol_client.py`](src/sui_audit_workflow/openclaw_sol_client.py)
 
-### § 35.1 Alle `28` Module in `rust_controller/src/*.rs` — Exakte Zeilen-, Struktur- & Schnittstellenmatrix
+### § 35.1 Wofür ist jede Crate-Familie da? — Nutzungsprüfung von `crates/*`, `crates_movy_adapted/*`, `adapters/*` & `agents/*`
 
-Gemäß `AGENTS.md` §2.3 dürfen in `rust_controller/src/` keine ungeprüften Schattenmodule ohne realen Aufrufer, Unit-Test und Coordinator-Freigabe angelegt werden. Alle **28 produktiven `.rs`-Dateien** (`57.068` Zeilen Safe-Rust) greifen über klar definierte Typen ineinander:
+Keines der `28` lokal gebundenen Crates (`F-27`) oder `6` Workspace-Agent-Crates darf ein bloßer Linker-Platzhalter sein; jedes erfüllt eine klar abgegrenzte Systemaufgabe:
 
-| # | Rust-Modul (`rust_controller/src/`) | Umfang | Zentrale Typen & Funktionen (`Zeile`) | Eingabe-Schnittstelle | Ausgabe-Schnittstelle / Consumer |
-| :--- | :--- | :---: | :--- | :--- | :--- |
-| **1** | [`lib.rs`](rust_controller/src/lib.rs) | `89 Z.` | `pub mod monitor;` + Re-Exports aller Module + `bound_local_crates_count() -> 28` | `Cargo.toml` (`28` Pfad-Crates) | Binärziel `main.rs`, Integrationstests & `gitops_guard.py` |
-| **2** | [`main.rs`](rust_controller/src/main.rs) | `10.016 Z.` | Daemon-Hauptschleife `[DAEMON ITERATION k]`, `[Gate-A DOF]` (`L2485`), `[GraphActionLoop]`, `[ClosedLoopReceipt]` | CLI-Flags, `SHADOW_*`-Env, `/dev/shm/shadow_ipc/*` | Steuert alle Subsysteme, schreibt Receipts & Metriken |
-| **3** | [`vm_execution_bridge.rs`](rust_controller/src/vm_execution_bridge.rs) | `7.930 Z.` | `KnowditEngineSummary` (`L54`), Subprozess-Supervisor für `movy`, `sui-prover`, `revela`, `skry`, `knowdit`, `sui` | Aufgelöste Target-Pfade (`/srv/shadow/ref/move_targets`), Tool-Parameter | `NormalizedResult` an `result_schema.rs` & `storage_router.rs` |
-| **4** | [`storage_router.rs`](rust_controller/src/storage_router.rs) | `6.994 Z.` | `SophiaMissionKey` (`L28`), `resolve_shadow_checkpoint_root` (`L604`), `StorageRouterConfig::from_env` (`L626`) | `NormalizedResult`, Episoden, IPC-Events | `shadow_ipc_bus.sqlite3` (WAL), `asi_arch_memory.db`, Telemetrie-Spiegel |
-| **5** | [`invariant_synthesizer.rs`](rust_controller/src/invariant_synthesizer.rs) | `4.505 Z.` | Grounded Move-Spec- & `QF_BV256`-SMT2-Synthesizer (`L565`), `AdaptiveInvariantMutation` | `PropertySpec`, CPG-/Knowdit-Fakten, Gegenbeispiele | Kompilierbare Move-Specs (`sui-prover`) & `.smt2` (`z3`/`cvc5`) |
-| **6** | [`parallax_fork.rs`](rust_controller/src/parallax_fork.rs) | `3.630 Z.` | Signaturfreie BCS `TransactionData::V1`-PTB-Builder, `SplitCoins`/`MergeCoins`, `:9002/:9005` Tonic HTTP/2 gRPC | Multi-Protokoll-Kandidaten, `149B` Pyth-Feeds, Objekt-IDs | Move-VM Execution-Receipts + gekoppelte Patched-Negative-Control |
-| **7** | [`mission_filter.rs`](rust_controller/src/mission_filter.rs) | `3.249 Z.` | `is_rejected_system_or_test_address` (`L120`), `parse_leontief_atlas_priors_sbf`, `match_leontief_prior_for_seed_with_fn` (`L446`) | `leontief_atlas_priors.sbf` / `.arrow`, Mission-Kandidaten | Gefilterte, geerdete Missionen (`GUARDRAIL_BLOCKED` bei ungrounded Targets) |
-| **8** | [`multi_protocol_aggregator.rs`](rust_controller/src/multi_protocol_aggregator.rs) | `2.539 Z.` | `DynamicCascadeParetoReport` (`L127`), `[CrossProtocolPtbSynthesis]` über `17` Protokolle | `codex_model_router_8_couplings_specs.json`, Dual-Graph | Komponierte Flash-Loan $\to$ Oracle $\to$ Lending/DEX PTB-Pläne |
-| **9** | [`scheduler.rs`](rust_controller/src/scheduler.rs) | `2.093 Z.` | `StrategyFamilyBandit` (`L246`), Discounted UCB1 + Informationsgewinn pro Sekunde (`IG/s`) | `bandit_policy.rs`, `cognee_penalty`, `sophia_skipped` | Nächste `(Mission, ToolArm)`-Zuweisung |
-| **10** | [`search_space_4d.rs`](rust_controller/src/search_space_4d.rs) | `1.926 Z.` | `373.248` / `373.740` 4D-Funktions-Defekt-Suchraum (`L79`), `HdcSignature4096`-Nachbarschaft | `advanced_domain_catalog.json`, `canonical_defect_taxonomy.json` | Typgültige `(Funktion x Defektklasse x Kanal x Rolle)`-Koordinaten |
-| **11** | [`framework_adapters.rs`](rust_controller/src/framework_adapters.rs) | `1.700 Z.` | `enum KnowledgeStoreClass` (`L40`), Adapter-Verträge für alle `14` Register-Frameworks | `config/frameworks.json`, `5` Knowledge-Stores | Deterministische CLI-Argumentvektoren & Capability-Masken |
-| **12** | [`generated_invariants.rs`](rust_controller/src/generated_invariants.rs) | `1.437 Z.` | Typgeprüfte Invarianten-Familien (`Conservation`, `Monotonicity`, `NoUnauthorizedDrain`, `RoundingBound`) | Domänenkatalog & Protokollprofile | Parametrisierte `PropertySpec`-Instanzen |
-| **13** | [`kuzu_cache.rs`](rust_controller/src/kuzu_cache.rs) | `1.360 Z.` | `parse_arrow_ipc_string_table` (`L188`), `KuzuHintCache` (`L507`) | `/dev/shm/shadow_ipc/kuzu_l2_w1_w10.arrow` + `kuzu_l2_shm_index.schema.json` | O(1) In-Memory Struktur-Hints (`[KuzuCache] outcome=FreshIndex`) |
-| **14** | [`property_spec.rs`](rust_controller/src/property_spec.rs) | `1.314 Z.` | Kanonische `PropertySpec`-Repräsentation (`L218`), Vor-/Nachbedingungen & Zeugenanforderungen | `generated_invariants.rs`, `agents/specification-author` | Gemeinsame Zwischensprache für `movy`, `sui-prover` und `z3`/`cvc5` |
-| **15** | [`dual_graph.rs`](rust_controller/src/dual_graph.rs) | `1.096 Z.` | Rust-Dual-Graph (`DualGraphNode` / `DualGraphEdge`), liest `dual_graph_projection_stream.arrow` | `/dev/shm/shadow_ipc/dual_graph_projection_stream.arrow` (`174` Rows) | Pfadgewichte & Kopplungsnachbarn für `search_planner.rs` |
-| **16** | [`search_planner.rs`](rust_controller/src/search_planner.rs) | `1.089 Z.` | `compute_cascade_reduction` (`L115`), Interventions- und Ablationsplaner | `dual_graph.rs`, Leontief-Adjoint $y$ | Priorisierte Angriffs-/Verteidigungshypothesen |
-| **17** | [`bandit_policy.rs`](rust_controller/src/bandit_policy.rs) | `887 Z.` | `validate_and_cap_leontief_e1_prior` (`L117`, Cap $\le 0.20$), `0.0`-Reward-Sperre für Fehler/Timeouts | `NormalizedResult`, Leontief-Snapshot, Cognee-Penalties | Verhindert Belohnungs-Halluzination (`record_pull = false` bei Infra-Fehlern) |
-| **18** | [`scheduler_mmode.rs`](rust_controller/src/scheduler_mmode.rs) | `865 Z.` | `MapElitesGrid4D` (`L158`), Qualitäts-Diversitäts-Archiv über Verifikationsmodi | Verifizierte Laufmetriken & Strukturmerkmale | Verhindert Kollaps auf reines Fuzzing („Warum wird fast nur gefuzzt?“-Fix) |
-| **19** | [`prover_smt.rs`](rust_controller/src/prover_smt.rs) | `842 Z.` | Direkte Steuerung von `sui-prover` + `boogie` sowie `z3`/`cvc5` Dual-Solver-Rennen | `invariant_synthesizer.rs` | Formale Beweise (`ProvedUnderAssumptions`) oder konkrete Gegenbeispiele (`Disproved`) |
-| **20** | [`result_schema.rs`](rust_controller/src/result_schema.rs) | `832 Z.` | `NormalizedResult`, `build_checkpoint_descriptor` (`L533`, Azure-first Fix), `apply_phi_anti_fp_filter` (`L577`), `StrictGateVerdict` (`L710`) | Rohe Tool-Ausgaben + Patched-Control-Ergebnis | Strikte Trennung `E1` vs. `E2` (`TECHNICAL_WITNESS_SUB_THRESHOLD`) vs. `E3` (`> $100`) |
-| **21** | [`cloud_sync.rs`](rust_controller/src/cloud_sync.rs) | `655 Z.` | Asynchroner Telemetrie- & Artefakt-Mirror (GCP `shadow-511912` / Azure Log Analytics) | Lokale Outbox-Receipts | Nicht-blockierender Cloud-Export (`0` Hot-Path-Stall) |
-| **22** | [`accumulation_engine.rs`](rust_controller/src/accumulation_engine.rs) | `597 Z.` | Überlaufsichere `SignedU256`- & `Q64.64`-Festkomma-Arithmetik (`L12`), `10` Akkumulationsmetriken | Multi-Step-Rundungs- & Reserve-Deltas | Präzise Drift-Erkennung ohne `i64`-Overflow |
-| **23** | [`monitor.rs`](rust_controller/src/monitor.rs) | `476 Z.` | Geschütztes Laufzeit- & Ressourcen-Monitoring (`pub mod monitor;` unter `F-27`) | Worker-Heartbeats, RSS/SHM-Füllstand | Backpressure, Watchdog-Metriken & Exporter-Signale |
-| **24** | [`offline_poc_bundle.rs`](rust_controller/src/offline_poc_bundle.rs) | `395 Z.` | Reproduzierbarer Offline-PoC-Bundler (Seed + Checkpoint-Deskriptor + Patched-Control-Beweis) | Qualifizierte `E2`/`E3`-Kandidaten | Deterministisch prüfbares Nachweispaket für `@verifier` & Owner |
-| **25** | [`cluster_coordinator.rs`](rust_controller/src/cluster_coordinator.rs) | `349 Z.` | Work-Stealing & Slot-Partitionierung über `PRODUCTION_AZURE` (`6` Worker) & `PRODUCTION_GCP` (`8` Worker) | Aktive Knoten-Profile | Kollisionsfreie Target-Aufteilung |
-| **26** | [`trigger_engine.rs`](rust_controller/src/trigger_engine.rs) | `348 Z.` | Ereignisgesteuerte Eskalation von statischen Hints (`E1`) zu formalen/dynamischen Zweitzeugen | Neue `StaticDatalogFactNode` / Sheaf-Spannungen | Startet gezielte Zweitfamilien-Läufe für `2-Witness`-Prüfung |
-| **27** | [`validation_gate.rs`](rust_controller/src/validation_gate.rs) | `318 Z.` | Vor- und Nachlauf-Validierung (`Gate A` Kalibrier-Trennung, `Rule 8` `balance::join`-Ausschluss, `Gate D` Circuit-Breaker) | `NormalizedResult` + Manifest | Blockiert Schein-Findings vor Persistenz |
-| **28** | [`cross_protocol_correlator.rs`](rust_controller/src/cross_protocol_correlator.rs) | `271 Z.` | `RollingCrossProtocolWindow` (`L60`) für zeitlich/kausal gekoppelte Protokollpfade | `max_plus_gain` & Oracle-Abhängigkeiten | Priorisiert mehrstufige DeFi-Kompositionsrisiken |
+| Schicht & Verzeichnis | Enthaltene Crates (`Anzahl`) | Konkreter Zweck („Wofür ist das da?“) | Produktiver Aufrufer im System |
+| :--- | :--- | :--- | :--- |
+| **1. Domänen- & Kampagnenkern (`crates/*` Teil 1)** | `shadow-domain`, `shadow-campaign-controller`, `shadow-capability-registry`, `shadow-context-builder`, `shadow-model-router` (`5`) | Typsichere Move-/Paket-/Scope-Identitäten, absorbierende `Markov S0..S8`-Zustandsmaschine (`markov.rs`), Registry der `14` Verifier-Fähigkeiten und Routing auf genehmigte Modelle außerhalb der TGMS-Grenze. | `rust_controller/src/{main,framework_adapters,scheduler}.rs` |
+| **2. Graph-, CSR- & HDC-Projektion (`crates/*` Teil 2)** | `shadow-graph-model`, `shadow-graph-store`, `shadow-graph-projection` (`3`) | Bi-temporale Kanten/Hyperkanten (`TemporalHyperedge`, `BitemporalInterval`), `GraphBackend`-Abstraktion, `BitVectorProjection` (`Vec<u64>`), `CsrMatrixF64` (Woodbury/Leontief) und `HdcSignature4096` (`4096-Bit` POPCNT). | `dual_graph.rs`, `mission_filter.rs`, `storage_router.rs`, `pkg69_all_28_crates_and_sbf_arrow_kernels.rs` |
+| **3. Planung, Scheduler & Invarianten (`crates/*` Teil 3)** | `shadow-scheduler`, `shadow-search-planner`, `shadow-property-model`, `shadow-property-backends` (`4`) | `PrequentialHedgeCalibrator`, `ParetoFitness10D`, `AtlasLeontiefMissionPrior` und Übersetzung einer `PropertySpec` in Move-Specs, SMT-LIB `QF_BV256` und Movy-Oracles. | `scheduler.rs`, `scheduler_mmode.rs`, `search_planner.rs`, `property_spec.rs`, `invariant_synthesizer.rs` |
+| **4. Evidenz, Validierung, Replay & Telemetrie (`crates/*` Teil 4)** | `shadow-evidence-store`, `shadow-validators`, `shadow-replay`, `shadow-observability` (`4`) | `ZeroCopyCheckpointDescriptor` (`AZURE_CHECKPOINT_REF_ROOT`), `TgmsTrustBoundaryDescriptor` (`2-Witness + Patched-Control`), Gate-Validatoren, deterministisches Replay und W3C `FrameworkHandoffSpan` (`IG/s` Frühabbruch). | `result_schema.rs`, `validation_gate.rs`, `parallax_fork.rs`, `main.rs`, `monitor.rs` |
+| **5. Movy v0.0.4 Brücken (`crates_movy_adapted/*`)** | `movy_adapter_{dof,flash,graph,oracles,orchestrator,sequence,smt}` (`7`) | Verbindet Dynamic-Object-Fields, Flash-Loan-Wrapper (`Cetus`/`NAVI`/`DeepBook`/`Scallop`/`Suilend`), Call-/Type-Graph, die `7` Sui-Oracles, Worker-Slots, PTB-Sequenzmutatoren und `(_ BitVec 256)`-Concolic ohne Belobog mit dem Controller. | `vm_execution_bridge.rs`, `external_frameworks/movy`, `prover_smt.rs` |
+| **6. Externe CLI-Adapter (`adapters/*`)** | `decompiler` (`Revela`), `rust-fuzz` (`Movy`), `sui-compiler` (`--offline --lint`), `sui-prover` (`Boogie`), `sui-simulation` (`:9002/:9005`) (`5`) | Kapselt Subprozess-Aufrufe, Timeouts (`124`), fehlende Binaries (`127`) und übersetzt Ausgaben verlustfrei in `NormalizedExecutionResult`. | `framework_adapters.rs`, `vm_execution_bridge.rs` |
+| **7. 6-Rollen-Forschungsschwarm (`agents/*`)** | `domain-curator`, `planner`, `specification-author`, `framework-specialist`, `skeptic`, `maintenance` (`6` im Root-Workspace) | Kognitive Aufgabenteilung: Kuratierung $\to$ Hypothesenplanung $\to$ formale Spezifikation $\to$ Werkzeugwahl $\to$ Skeptiker-Gegenkontrolle $\to$ Index-/Wartungsdisziplin. | Workspace-Tests & `asi_arch_swarm.py` |
 
 ---
 
-### § 35.2 Vollständige Python-Kognitionsschicht: `src/sui_audit_workflow/` (`26` Module), `edge_memory/` (`12` Module), `research/quality_atlas/` & `OpenClaw` (`:18790`)
+### § 35.2 Alle `28` Module in `rust_controller/src/*.rs` — Vollständige Aufgaben- & Caller-Karte (`57k` Zeilen Safe-Rust)
 
-Während Rust strikt die deterministische Hochgeschwindigkeits-Ausführung verantwortet, bündelt Python die **Kognition, Multi-Graph-Synchronisation, 7-Solver-Mathematik, MCP-Werkzeuge und OpenClaw-Delegation**:
-
-1. **Kernpaket `src/sui_audit_workflow/` (`26` Module):**
-   - **Pfad- & Umgebungsauflösung:** [`azure_paths.py`](src/sui_audit_workflow/azure_paths.py) (`107 Z.`, `resolve_repo_root`, `resolve_data_root`, `resolve_move_targets_dir` — Azure-first `/srv/shadow/prod` & `/srv/shadow/ref` vor GCP `/mnt/disks/shadow-data`).
-   - **Nichtlineare Mathematik & Suchraum:** [`nonlinear_graph_engine.py`](src/sui_audit_workflow/nonlinear_graph_engine.py) (`1.846 Z.`, 7 Solver + `.sbf`/`.arrow`-Writer + `project_decoupled_verifier_search_parameters`), [`combinatorics_engine.py`](src/sui_audit_workflow/combinatorics_engine.py) (`3.084 Z.`), [`triplet_matrix_and_control.py`](src/sui_audit_workflow/triplet_matrix_and_control.py) (`1.854 Z.`, `30` Defektklassen & 4D-Kontext), [`math_models.py`](src/sui_audit_workflow/math_models.py) (`537 Z.`, Markov/OU/Kelly/Hawkes), [`cartography_and_4maps.py`](src/sui_audit_workflow/cartography_and_4maps.py) (`781 Z.`).
-   - **Anti-FP, Formale Prüfung & Framework-Matrix:** [`defensive_math_and_antifp_guard.py`](src/sui_audit_workflow/defensive_math_and_antifp_guard.py) (`814 Z.`), [`anti_false_positive_validator.py`](src/sui_audit_workflow/anti_false_positive_validator.py) (`368 Z.`), [`anti_fp_gate.py`](src/sui_audit_workflow/anti_fp_gate.py) (`348 Z.`), [`z3_formal_prover.py`](src/sui_audit_workflow/z3_formal_prover.py) (`992 Z.`), [`property_spec.py`](src/sui_audit_workflow/property_spec.py) (`431 Z.`), [`framework_execution_matrix.py`](src/sui_audit_workflow/framework_execution_matrix.py) (`1.016 Z.`), [`real_framework_runner.py`](src/sui_audit_workflow/real_framework_runner.py) (`822 Z.`), [`protocol_analyzers.py`](src/sui_audit_workflow/protocol_analyzers.py) (`412 Z.`), [`scheduler.py`](src/sui_audit_workflow/scheduler.py) (`281 Z.`).
-   - **MCP, Schwarm, Cloud & OpenClaw-Kontingentschonung:** [`mcp_server.py`](src/sui_audit_workflow/mcp_server.py) (`1.729 Z.`, stellt den lokalen MCP-Server `sui-shadow-audit-local` mit `14` Tools bereit), [`adk_canonical_pipeline.py`](src/sui_audit_workflow/adk_canonical_pipeline.py) (`1.347 Z.`), [`memory_graph.py`](src/sui_audit_workflow/memory_graph.py) (`2.070 Z.`), [`gcp_cloud_bridge.py`](src/sui_audit_workflow/gcp_cloud_bridge.py) (`1.070 Z.`), [`asi_arch_swarm.py`](src/sui_audit_workflow/asi_arch_swarm.py) (`868 Z.`), [`search_pipeline.py`](src/sui_audit_workflow/search_pipeline.py) (`205 Z.`), [`knowledge_store.py`](src/sui_audit_workflow/knowledge_store.py) (`72 Z.`), [`cli.py`](src/sui_audit_workflow/cli.py) (`329 Z.`).
-   - **Direkte `OpenClaw`-Nutzung zur Token-/Kontingentschonung ([`openclaw_sol_client.py`](src/sui_audit_workflow/openclaw_sol_client.py), `583 Z.`):** Verbindet lokal auf `127.0.0.1:18790` (`/health` live) ausschließlich gegen die Azure-Foundry-Modelle **`shadow-foundry/gpt-6.2-astra`** und **`shadow-foundry/model-router`** (**0 Gemini-Modelle in OpenClaw**, `timeout_seconds >= 120` über `Start-OpenClawMcp.ps1`). Detaillierte Code-Audits, Spec-Gegenprüfungen und Batch-Analysen werden über `OpenClawSolClient` ausgelagert, um das Antigravity-Editor-Kontingent zu schonen, ohne jemals `.dpapi`-Geheimnisse direkt zu lesen.
-2. **Multi-Graph- & Gedächtnispaket `edge_memory/` (`12` Module):**
-   - [`kuzu_cpg_engine.py`](edge_memory/kuzu_cpg_engine.py) (`6.309 Z.`), [`sync_unified_multi_graph.py`](edge_memory/sync_unified_multi_graph.py) (`6.126 Z.`), [`live_graph_analytics_and_sheaf_mutator.py`](edge_memory/live_graph_analytics_and_sheaf_mutator.py) (`2.393 Z.`), [`puma_symbolic_engine.py`](edge_memory/puma_symbolic_engine.py) (`1.181 Z.`), [`cognee_ecl_pipeline.py`](edge_memory/cognee_ecl_pipeline.py) (`667 Z.`), [`sophia_episodic_memory.py`](edge_memory/sophia_episodic_memory.py) (`567 Z.`), [`jetson_shadow_daemon.py`](edge_memory/jetson_shadow_daemon.py) (`484 Z.`), [`cognee_ecl_feedback.py`](edge_memory/cognee_ecl_feedback.py) (`478 Z.`), [`graphnosis_engine.py`](edge_memory/graphnosis_engine.py) (`453 Z.`), [`init_jetson_edge.py`](edge_memory/init_jetson_edge.py) (`336 Z.`), [`offline_timeseries_parity.py`](edge_memory/offline_timeseries_parity.py) (`190 Z.`), [`recovery_loop.py`](edge_memory/recovery_loop.py) (`137 Z.`).
-3. **4-Maps Quality Atlas `research/quality_atlas/` (`6` Kernmodule + `5` Testsuiten):**
-   - [`atlas.py`](research/quality_atlas/atlas.py) (`159 Z.`), [`effort_leontief.py`](research/quality_atlas/effort_leontief.py) (`310 Z.`), [`evidence_cube.py`](research/quality_atlas/evidence_cube.py) (`63 Z.`), [`five_conditions.py`](research/quality_atlas/five_conditions.py) (`130 Z.`), [`graph_engine_parity_smoke.py`](research/quality_atlas/graph_engine_parity_smoke.py) (`76 Z.`), [`release_learning.py`](research/quality_atlas/release_learning.py) (`704 Z.`, `FixedShareDiscountedHedgeCalibrator`).
+| # | Modul (`rust_controller/src/`) | Zweck („Wofür ist das da?“) | Zentrale Schnittstellen (`Zeile`) | Aktiver Upstream $\to$ Downstream |
+| :---: | :--- | :--- | :--- | :--- |
+| **1** | [`lib.rs`](rust_controller/src/lib.rs) | Exportiert alle `28` Module inkl. `pub mod monitor;` & `bound_local_crates_count() == 28` (`F-27`). | `bound_local_crates_count()` | `Cargo.toml` $\to$ `main.rs`, Tests, `gitops_guard.py` |
+| **2** | [`main.rs`](rust_controller/src/main.rs) | Zentraler `24/7`-Daemon: orchestriert `[DAEMON ITERATION]`, `[Gate-A DOF]`, `[GraphActionLoop]`, Inline-`:9005`-Drain & `[ClosedLoopReceipt]`. | `query_kuzu_w1_w10_structural_hints`, `verify_causal_witness_match` | SHM-Bus $\to$ Verifier $\to$ Receipts |
+| **3** | [`vm_execution_bridge.rs`](rust_controller/src/vm_execution_bridge.rs) | Führt alle installierten Binaries (`movy`, `sui-prover`, `revela`, `skry`, `knowdit`, `sui`) mit aufgelösten Target-Pfaden und `--extra-sources` aus. | `KnowditEngineSummary` (`L54`), `build_movy_fuzz_snapshot_args` | `main.rs` $\to$ `NormalizedResult` |
+| **4** | [`storage_router.rs`](rust_controller/src/storage_router.rs) | Single-Writer für `shadow_ipc_bus.sqlite3` (WAL), `Sophia III`, `HdcDeduplicator`, `enqueue_kuzu_writeback_edge` und Azure/GCP-Pfadauflösung. | `effective_ipc_dir`, `resolve_shadow_checkpoint_root` (`L604`) | Controller $\to$ SQLite WAL / SHM |
+| **5** | [`invariant_synthesizer.rs`](rust_controller/src/invariant_synthesizer.rs) | Kompiliert Move-2024 Oracles (`shadow_oracle_<t>.move`), `#[ext(spec)]` und geerdetes `QF_BV256`-SMT2; rekombiniert bei Stagnation neue `373k`-Invarianten. | `AdaptiveInvariantMutationState`, `synthesize_recombined_oracle_and_smt2` | `PropertySpec` + Sheaf $\to$ `Movy`/`Prover`/`SMT` |
+| **6** | [`parallax_fork.rs`](rust_controller/src/parallax_fork.rs) | Baut signaturfreie BCS `TransactionData::V1`-PTBs (`SplitCoins`, rekursive fail-closed `TypeTag`s) und prüft Unpatched (`:9002`) vs. Patched (`:9005`). | `FullForkPtbVerifier`, `extract_oracle_fields_from_bcs_149` | Kandidaten + `149B` Pyth $\to$ Gate C |
+| **7** | [`mission_filter.rs`](rust_controller/src/mission_filter.rs) | Liest `leontief_atlas_priors.{sbf,arrow}` nativ in Safe-Rust (`0` JSON), prüft `Guard 1..5` und blockiert System-/Test-/Ungrounded-Ziele. | `parse_leontief_atlas_priors_sbf`, `match_leontief_prior_for_seed_with_fn` | `.sbf`/`.arrow` $\to$ `scheduler.rs` |
+| **8** | [`multi_protocol_aggregator.rs`](rust_controller/src/multi_protocol_aggregator.rs) | Synthetisiert mehrstufige DeFi-Kompositionspfade (`FlashLoan -> Oracle -> Lending/DEX`) über alle `17` Protokolle. | `DynamicCascadeParetoReport` (`L127`) | `DualGraph` + `8` Couplings $\to$ `parallax_fork.rs` |
+| **9–10** | [`scheduler.rs`](rust_controller/src/scheduler.rs) & [`scheduler_mmode.rs`](rust_controller/src/scheduler_mmode.rs) | UCB1-Strategie-/Tool-Auswahl (`IG/s`, Event-Soft-Reset) + persistentes `4D/10D MAP-Elites`-Archiv (`from_json` / `to_top_k_json`). | `StrategyFamilyBandit`, `MapElitesGrid4D` | Priors + Penalties $\to$ `(Mission, Arm)` |
+| **11–12** | [`search_space_4d.rs`](rust_controller/src/search_space_4d.rs) & [`search_planner.rs`](rust_controller/src/search_planner.rs) | Verwaltet den `373.248` / `373.740` 4D-Funktions-Defekt-Raum, die `489` Kombinationen und Kaskaden-Reduktionspläne. | `compute_cascade_reduction` (`L115`) | Domänenkatalog $\to$ Scheduler |
+| **13–15** | [`framework_adapters.rs`](rust_controller/src/framework_adapters.rs), [`property_spec.rs`](rust_controller/src/property_spec.rs), [`generated_invariants.rs`](rust_controller/src/generated_invariants.rs) | Übersetzt die `5` `KnowledgeStoreClass`-Speicher und `30` Defektklassen in konkrete `PropertySpec`-Vor-/Nachbedingungen und CLI-Flags. | `KnowledgeStoreClass` (`L40`) | `data/knowledge_stores` $\to$ Synthesizer |
+| **16–17** | [`kuzu_cache.rs`](rust_controller/src/kuzu_cache.rs) & [`dual_graph.rs`](rust_controller/src/dual_graph.rs) | Zero-JSON Arrow-IPC-Stream-Reader für `kuzu_l2_w1_w10.arrow` (`W1..W11` Hints) und `dual_graph_projection_stream.arrow` (`V1->V2` Upgrade-Diff). | `parse_arrow_ipc_string_table` (`L188`), `diff_cross_package_upgrade` | `/dev/shm/shadow_ipc/*.arrow` $\to$ Planer |
+| **18–20** | [`bandit_policy.rs`](rust_controller/src/bandit_policy.rs), [`validation_gate.rs`](rust_controller/src/validation_gate.rs), [`result_schema.rs`](rust_controller/src/result_schema.rs) | Erzwingt `reward = 0.0` bei Fehlern/Timeouts/Ungrounded, `bounded_e1_prior <= 0.20`, `StrictGateVerdict` (`E2 != E3`), RFC-8785 Key & Byte-SHA-256. | `validate_and_cap_leontief_e1_prior`, `bind_artifact_bytes_sha256` | Tool-Runs $\to$ Gate A–D |
+| **21–28** | [`prover_smt.rs`](rust_controller/src/prover_smt.rs), [`accumulation_engine.rs`](rust_controller/src/accumulation_engine.rs), [`monitor.rs`](rust_controller/src/monitor.rs), [`offline_poc_bundle.rs`](rust_controller/src/offline_poc_bundle.rs), [`cloud_sync.rs`](rust_controller/src/cloud_sync.rs), [`cluster_coordinator.rs`](rust_controller/src/cluster_coordinator.rs), [`trigger_engine.rs`](rust_controller/src/trigger_engine.rs), [`cross_protocol_correlator.rs`](rust_controller/src/cross_protocol_correlator.rs) | Steuert `sui-prover`/`Z3`/`cvc5` (`Z3SeedFeedbackTransmuter`), `SignedU256` (`10` Metriken), Watchdog/RSS (`13` Frameworks), Offline-PoC-Bundles, Cloud-Sync, `6+8` Worker-Partitionierung und `E1 -> E2` Zweitzeugen-Trigger. | `SignedU256`, `RollingCrossProtocolWindow` | Kompletter Laufzeit-Lebenszyklus |
 
 ---
 
-### § 35.3 Architekturzeichnungen: Interner Modulfluss in `rust_controller` & Kopplung mit `sui_audit_workflow` / `OpenClaw`
+### § 35.3 Wofür ist `src/sui_audit_workflow/` (`26` `.py`), `edge_memory/` (`12` `.py`) & das `41`-Dateien Quality-Atlas-Ökosystem da?
 
-```mermaid
-flowchart TD
-    subgraph Ingest["SHM-Eingang (/dev/shm/shadow_ipc/)"]
-        I1["kuzu_cache.rs + dual_graph.rs (Arrow Stream Reader)"]
-        I2["mission_filter.rs (SHADOW_SBF_V1 + Ungrounded-Guardrail)"]
-        I3["search_space_4d.rs (373.248 Funktions-Defekt-Raum)"]
-    end
+1. **`src/sui_audit_workflow/` (`26` Module — Kognition, Mathematik, Anti-FP, MCP & OpenClaw):**
+   - **Mathematik & Kartografie:** `nonlinear_graph_engine.py` (`8` Solver + `.sbf`/`.arrow` + Verifier-Parameterprojektion), `cartography_and_4maps.py` (`Program/State/Economic/Causal`-Maps + Receipt-Prüfer), `combinatorics_engine.py` (`373.740 -> 796` Multi-Tier-Generator), `triplet_matrix_and_control.py` (`30` Klassen & 4D-Kontext), `math_models.py` (`Markov S0..S8`, `P1–P8`).
+   - **Anti-False-Positive & Formale Prüfung:** `anti_fp_gate.py` (`Gate A–D`), `defensive_math_and_antifp_guard.py` (Tri-State Non-Vacuity & Dual-Solver-Hashcheck), `anti_false_positive_validator.py`, `z3_formal_prover.py`, `property_spec.py`, `real_framework_runner.py`, `framework_execution_matrix.py`, `protocol_analyzers.py`.
+   - **Infrastruktur, MCP & Kontingentschonung via `OpenClaw` (`:18790`):** `azure_paths.py` (Azure-First-Pfade), `mcp_server.py` (`14` lokale Tools in `sui-shadow-audit-local`), `openclaw_sol_client.py` + native CLI `openclaw agent --model shadow-foundry/gpt-6.2-astra --thinking ultra` / `shadow-foundry/model-router` (**`0 %` Antigravity-Quota** für tiefe Audits!), `gcp_cloud_bridge.py`, `adk_canonical_pipeline.py`, `asi_arch_swarm.py`, `memory_graph.py`, `scheduler.py`, `search_pipeline.py`, `knowledge_store.py`, `cli.py`.
+2. **`edge_memory/` (`12` Module — Graph-Ingestion, Episodengedächtnis & Edge-GPU):**
+   - `kuzu_cpg_engine.py` (Move-2024 CST/AST/CFG/CPG + `64-d` Arrow), `sync_unified_multi_graph.py` (Multi-Graph-Sync + `ingest_verified_finding_and_recompute_priors`), `live_graph_analytics_and_sheaf_mutator.py` (Katz-Leontief, Attack-Paths, kNN-Transfer), `sophia_episodic_memory.py`, `cognee_ecl_feedback.py`, `cognee_ecl_pipeline.py`, `graphnosis_engine.py`, `puma_symbolic_engine.py`, `jetson_shadow_daemon.py`, `init_jetson_edge.py`, `offline_timeseries_parity.py`, `recovery_loop.py`.
+3. **Alle `41` Quality-Atlas- & Proaktiv-Leontief-Dateien (`research/*`):**
+   - `research/quality_atlas/` (`20` Dateien: `atlas.py`, `evidence_cube.py`, `effort_leontief.py`, `five_conditions.py`, `release_learning.py`, `graph_engine_parity_smoke.py` + `9` Szenario-/Design-Dokumente + `5` Testsuiten), `research/atlas_batch_pilot/` (`3`), `research/version_map_pilot/` (`5`), `research/telemetry_presence_check/` (`3`) + die `10` gekoppelten Laufzeitmodule oben.
 
-    subgraph Plan["Planung, Bandit & Invarianten-Synthese"]
-        P1["scheduler.rs + scheduler_mmode.rs + bandit_policy.rs"]
-        P2["search_planner.rs + multi_protocol_aggregator.rs + cross_protocol_correlator.rs"]
-        P3["property_spec.rs + generated_invariants.rs + invariant_synthesizer.rs"]
-    end
+---
 
-    subgraph Run["Deterministische Ausführung & 4-Gate-Prüfung"]
-        R1["framework_adapters.rs + vm_execution_bridge.rs"]
-        R2["prover_smt.rs (sui-prover, Boogie, Z3, cvc5)"]
-        R3["parallax_fork.rs (:9002/:9005 BCS PTB + Patched Control)"]
-        R4["accumulation_engine.rs + validation_gate.rs + result_schema.rs"]
-    end
-
-    subgraph Out["Persistenz, PoC-Bundling & Telemetrie"]
-        O1["storage_router.rs (SQLite WAL + Sophia III)"]
-        O2["offline_poc_bundle.rs + monitor.rs + cloud_sync.rs"]
-    end
-
-    I1 --> P2
-    I2 --> P1
-    I3 --> P1
-    P1 --> P3
-    P2 --> P3
-    P3 --> R1
-    P3 --> R2
-    P3 --> R3
-    R1 --> R4
-    R2 --> R4
-    R3 --> R4
-    R4 --> O1
-    R4 --> O2
-```
+### § 35.4 Architekturzeichnung: Zusammenspiel Python-Kognition (`sui_audit_workflow` + `OpenClaw`) $\leftrightarrow$ Safe-Rust-Ausführung (`rust_controller` + `28` Crates)
 
 ```mermaid
 flowchart LR
-    subgraph PyCog["Python Kognition (sui_audit_workflow + edge_memory + quality_atlas)"]
-        C1["kuzu_cpg_engine.py + sync_unified_multi_graph.py (6 Graphen)"]
-        C2["nonlinear_graph_engine.py + effort_leontief.py + release_learning.py"]
-        C3["mcp_server.py (14 lokale MCP-Tools: sui-shadow-audit-local)"]
-        C4["openclaw_sol_client.py -> 127.0.0.1:18790 (gpt-6.2-astra / model-router)"]
+    subgraph OpenClaw["Kontingentfreie Tiefenanalyse (:18790)"]
+        OC["openclaw agent — shadow-foundry/gpt-6.2-astra (--thinking ultra) & model-router"]
     end
 
-    subgraph RustExec["Safe-Rust Ausführung (rust_controller + 28 Crates)"]
-        E1["main.rs Daemon + 6/8 Movy Worker + 10 Verifier-Binaries"]
+    subgraph PyLayer["Python Kognitions-, Graph- & 8-Solver-Schicht"]
+        QA["research/quality_atlas (41 Dateien) + cartography_and_4maps.py"]
+        EM["edge_memory (12 Module: Kùzu CPG, Sophia III, Cognee, DuckPGQ)"]
+        WF["src/sui_audit_workflow (26 Module: 8-Solver Leontief, 373k Generator, AntiFpGate, MCP)"]
     end
 
-    C1 -->|"Arrow IPC Streams"| E1
-    C2 -->|"SHADOW_SBF_V1 + Arrow File v2"| E1
-    C4 -->|"Kontingentschonende Spec- & Kopplungsanalyse"| C2
-    E1 -->|"shadow_ipc_bus.sqlite3 + asi_arch_memory.db"| C1
-    C3 -.->|"Read-Only Schema- & Telemetrie-Inspektion"| E1
+    subgraph RustLayer["Safe-Rust Ausführungskern (57k LOC, F-27 = 28 Crates)"]
+        CR["16 crates/* + 7 crates_movy_adapted/* + 5 adapters/* + pub mod monitor"]
+        CTL["rust_controller/src/*.rs (28 Module: MissionFilter, Synthesizer, Bridge, PARALLAX, Gate)"]
+    end
+
+    OC -.->|"Read-Only Architektur- & Spec-Gegenprobe"| WF
+    QA --> WF
+    EM --> WF
+    WF -->|"/dev/shm/shadow_ipc/*.{sbf,arrow,sqlite3}"| CTL
+    CR --> CTL
+    CTL -->|"Receipts, Episoden & SUPPORTS/REFUTES"| EM
 ```
