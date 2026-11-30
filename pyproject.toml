@@ -39,6 +39,7 @@ graph = [
     "scipy>=1.13,<2",
     "duckdb>=1.1,<2",
     "polars>=1.0,<2",
+    "tree-sitter>=0.23,<0.26",
 ]
 cosmos-checkpoints = [
     "agent-framework-azure-cosmos==1.0.0b260918",

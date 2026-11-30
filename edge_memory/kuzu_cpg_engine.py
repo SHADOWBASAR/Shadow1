@@ -4957,7 +4957,18 @@ def _try_init_tree_sitter_move() -> Any:
                             ts_fn.restype = ctypes.c_void_p
                             ptr = ts_fn()
                             if ptr:
-                                lang_obj = tree_sitter.Language(ptr)
+                                try:
+                                    lang_obj = tree_sitter.Language(ptr)
+                                except TypeError:
+                                    py_cap_new = ctypes.pythonapi.PyCapsule_New
+                                    py_cap_new.restype = ctypes.py_object
+                                    py_cap_new.argtypes = [
+                                        ctypes.c_void_p,
+                                        ctypes.c_char_p,
+                                        ctypes.c_void_p,
+                                    ]
+                                    cap = py_cap_new(ptr, b"tree_sitter.Language", None)
+                                    lang_obj = tree_sitter.Language(cap)
                                 break
                     except Exception:
                         continue
