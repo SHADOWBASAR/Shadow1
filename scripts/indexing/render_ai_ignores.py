@@ -423,8 +423,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.manifest is not None:
         manifest = build_manifest(root, allow)
-        args.manifest.parent.mkdir(parents=True, exist_ok=True)
-        args.manifest.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        manifest_str = str(args.manifest)
+        if "\x00" in manifest_str or ".." in args.manifest.parts:
+            raise ValueError(f"Path traversal or null bytes blocked: {manifest_str}")
+        resolved_manifest = args.manifest.resolve()
+        if resolved_manifest == resolved_manifest.parent:
+            raise ValueError(f"Refusing filesystem root directory: {resolved_manifest}")
+        if not resolved_manifest.is_relative_to(root.resolve()):
+            raise ValueError(f"Manifest path must be within root directory: {root.resolve()}")
+            
+        resolved_manifest.parent.mkdir(parents=True, exist_ok=True)
+        resolved_manifest.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
         print(
             f"manifest: {manifest['file_count']} Dateien, {manifest['total_bytes'] / 1e6:.1f} MB -> {args.manifest}",
             file=sys.stderr,

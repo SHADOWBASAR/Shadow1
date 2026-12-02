@@ -79,3 +79,24 @@ flowchart LR
     CI6 -->|"git bundle + SHA-256 sync-manifest"| StageAZ
     StageAZ -->|"Backup + ln -sfn + /proc/pid/exe Readback"| Prod
 ```
+
+## PKG-70 Verifizierungs- & Restlücken-Stand (2026-12-01)
+
+### Real Implementierter Stand (Commit `6058a527`)
+- **Architektur & Planung:** Pläne v15.0 in `CAP32-37` konsolidiert, `STAGE-16` formal aufgenommen.
+- **Tree-Sitter:** Tree-Sitter PyCapsule Load-Unterstützung (`move.so`) und Deklaration (>=0.23) implementiert.
+- **Staging Test-Status:** `116/116` Tests auf Azure Staging durchgelaufen. `cargo build --release` für Controller erfolgreich.
+
+### Konkrete Gap-Liste / Restlücken
+
+**P0-Blocker (Cutover & CI-Gate)**
+- **Azure Staging Crash-Loops:** Fehlender `.venv`-Symlink auf dem Ziel (`/mnt/shadow-stage/Shadow1_6594f6ef/.venv`) führt zu `203/EXEC`-Loops für Orchestrator und Prometheus-Exporter.
+- **SonarQube Quality Gate [✗ Failed]:** `pythonsecurity:S8707` (Path Traversal in CLI-Argumenten) in `render_ai_ignores.py` und `run_full_system_audit_6graphs_leontief_11frameworks.py`. Code Duplication (6.5%) zu hoch.
+- **CodeRabbit Limit:** Blockiert bei `rust_controller/src/framework_adapters.rs` durch >100MiB Payload.
+
+**P1-Wirkungs-Lücken (Live-Execution & Verifikation)**
+- **Skry / Sui-Prover Abbrüche:** Live-Fehler bei `Skry_Datalog_CPG` (Code 1) und `Sui_Move_Prover` im Azure-Umfeld.
+- **Leontief-Live-Feedback:** Eingeschränkte Solver-Rückkopplung, Controller fällt auf `0.2000` Default-Priors zurück. 
+
+**P2-Blocker (Infrastruktur)**
+- **GCP-Suspend-Hinweis:** Vollständige Blockade der Ausführung auf GCP (`shadow-control`) durch `CONSUMER_SUSPENDED`.

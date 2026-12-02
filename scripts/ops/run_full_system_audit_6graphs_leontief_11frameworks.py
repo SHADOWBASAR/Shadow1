@@ -166,10 +166,24 @@ def _validate_safe_dir(raw_path: str | Path, *, create: bool = False) -> Path:
 
 
 def _atomic_write_json(target_path: Path, payload: dict[str, Any]) -> None:
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = target_path.with_suffix(target_path.suffix + ".tmp")
-    tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    os.replace(tmp_path, target_path)
+    path_str = str(target_path)
+    if "\x00" in path_str or ".." in target_path.parts:
+        raise ValueError(f"Path traversal or null bytes blocked: {path_str}")
+    resolved = target_path.resolve()
+    if resolved == resolved.parent:
+        raise ValueError(f"Refusing filesystem root directory: {resolved}")
+        
+    tmp_path = resolved.with_suffix(resolved.suffix + ".tmp")
+    tmp_str = str(tmp_path)
+    if "\x00" in tmp_str or ".." in tmp_path.parts:
+        raise ValueError(f"Path traversal or null bytes blocked in tmp: {tmp_str}")
+    resolved_tmp = tmp_path.resolve()
+    if resolved_tmp == resolved_tmp.parent:
+        raise ValueError(f"Refusing filesystem root directory for tmp: {resolved_tmp}")
+
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    resolved_tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    os.replace(resolved_tmp, resolved)
 
 
 def _sample_dual_graph() -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
