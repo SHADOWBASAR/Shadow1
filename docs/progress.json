@@ -56,13 +56,13 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-11-29T20:05:00+01:00",
+  "updated_at": "2026-12-03T23:15:00+01:00",
   "worktrees": {
     "integration_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "d2ac8d9015211f961909cecab0555ce545bcbade",
-      "note": "Active feature/integration worktree (PKG-01..69 completed; PKG-70 active at d2ac8d90; Azure live /opt/shadow/releases/pkg68_p3_20261129)."
+      "head": "d70218055d7ca24c754642a70458a18c9e5a78a2",
+      "note": "Active feature/integration worktree (PKG-01..70 completed, PKG-71 verified on d7021805 across GitHub/GitLab/SonarQube PR #3/CodeRabbit and Azure live /opt/shadow/current -> /mnt/shadow-stage/Shadow1_d7021805)."
     },
     "main_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1-main",
@@ -82,7 +82,7 @@
     }
   },
   "canonical_progress": "PKG-21 (commit e9aabd4 + #286) is built, tested, and canary-verified on shadow-control (0 DB resets, 0 laptop cargo builds). Closes all 3 OpenClaw blind-review counterexamples (#1-#3), wires BQ+corpus 64-dim vector bank, discounted shadow-scheduler readback, cloud-ops-agent-config.yaml (cb3c291c...), and Movy static-analysis fallback. VM tests: 142/142 rust_controller, 6/6 movy, 12/12 VM pytest. Live readback: /proc/415727/exe == aa55be98... (controller), /proc/415700/exe == f83536fa... (movy, 0/12 dummy VAA), 8/8 services active; movy_l0_l9_status.json index_status=COMPLETE (101 pkgs/9009 nodes/10957 edges/8632 W1-W10); movy_control_*.json kuzu_read_outcome 0->22 (21 [KuzuCache][FAIL_CLOSED][WORKER_IPC]), cpg_vector_boost_factor 43/77, oracle_mutation_generation 62/77, placeholder_detected 0/77; cross_protocol_ptb_window_pair_cp341905794.json (3119B, 25 emissions); 12/12 grpc_hydration_receipt.json (40 OK); 40 ContinuousFalsificationEngine (S6); solver_witnesses 5626->5636 (0 dummies); journalctl 21 lines/0 errors; 57 GiB RAM free. Honest open items: movy sui static-analysis 6/13 (deepbook/pyth_oracle/suilend panic at move-model/src/model.rs:1706 due to missing transitive deps in GlobalEnv); otelopscol 102% CPU from metrics pipeline (fluent-bit 0.1% CPU); movy_engine/kuzu_cpg.db has_CpgVectorNode=False (Python fallback feeds 43/77; bq_vec=0 awaiting Cycle 1); E2=0, E3=0, core_loop_accepted=true, full_loop_accepted=false.",
-  "current_phase": "PKG_70_ACTIVE_AZURE_PHASE3_LIVE_JETSON_TORCH_CU132",
+  "current_phase": "PKG_70_71_VERIFIED_AZURE_LIVE_D7021805_SONAR_PR3_PASSED",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
   "master_synthesis_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
   "acceptance": {
@@ -1620,10 +1620,10 @@
     "core_loop_accepted": true,
     "full_loop_accepted": false
   },
-  "active_pkg": "PKG-70",
-  "completed_through_pkg": "PKG-69",
-  "git_head": "d2ac8d90",
-  "git_head_full": "d2ac8d9015211f961909cecab0555ce545bcbade",
+  "active_pkg": "PKG-71",
+  "completed_through_pkg": "PKG-70",
+  "git_head": "d7021805",
+  "git_head_full": "d70218055d7ca24c754642a70458a18c9e5a78a2",
   "pkg70_anchor_20261129": {
     "active_pkg": "PKG-70",
     "completed_through_pkg": "PKG-69",
@@ -1636,5 +1636,87 @@
     "lan_pc_neo4j": "192.168.178.41:7687 (Neo4j 5.26.0 ONLINE)",
     "gcp_status": "ERR_HARDWARE_NODE_UNREACHABLE (billing disabled on shadow-511912)",
     "archive_manifest": "archive/legacy_pre_pkg70/ARCHIVE_MANIFEST_SHA256.json"
+  },
+  "pkg70_71_azure_live_and_ci_verification_2026_12_03": {
+    "updated_at": "2026-12-03T23:15:00+01:00",
+    "active_pkg": "PKG-71",
+    "completed_through_pkg": "PKG-70",
+    "verified_head": "d70218055d7ca24c754642a70458a18c9e5a78a2",
+    "commit_chain": [
+      "e3792f19",
+      "b5cb227d",
+      "769c61ed",
+      "d7021805"
+    ],
+    "verifier_signoffs": [
+      "#52 Milestone 4a CI/Sonar/Worktree/Guards PASS",
+      "#54 Milestone 3 Azure 40.90.237.97 Live Readback & Gate A-D PASS"
+    ],
+    "worktree_and_remote_parity": {
+      "development_checkout": "d70218055d7ca24c754642a70458a18c9e5a78a2 (0 dirty files)",
+      "gate_and_ci_checkout": "d70218055d7ca24c754642a70458a18c9e5a78a2 (0 dirty files)",
+      "protected_main_checkout": "0ab16baa281e94a779c5d07dafffcfbd0cdd3098",
+      "origin_github": "d70218055d7ca24c754642a70458a18c9e5a78a2",
+      "gitlab": "d70218055d7ca24c754642a70458a18c9e5a78a2",
+      "stage0_guards": "check-protection ok=true (28 crates + pub mod monitor), check-doc-integrity ok=true, check-push-safety ok=true (13 commits, max_blob=44,182,791B < 50MB), render_ai_ignores --check 0 issues"
+    },
+    "ci_sonarqube_coderabbit": {
+      "sonarqube_pr3": "PASSED (analysisId=57a8ea4f, 2026-12-03T20:04:56Z, bugs=0, vulnerabilities=0, codeSmells=0, duplication=1.10% <= 3.0% via .sonarcloud.properties)",
+      "sonarqube_pr2_and_main": "PASSED (OK)",
+      "gitlab_ci": "6/6 success (https://gitlab.com/antifalse-group/Shadow1/-/pipelines/3150435481)",
+      "coderabbit": "GitHub PR #3 active (0 >300-file skip); CLI RC=0 (0 >100MiB payload error; all 5 Rust fail-closed findings fixed)"
+    },
+    "azure_live_cutover": {
+      "host": "40.90.237.97 (Standard_E8ds_v4, 8 vCPU / 64 GiB RAM)",
+      "active_release": "/opt/shadow/current -> /mnt/shadow-stage/Shadow1_d7021805",
+      "verify_sync": "ok=true (33/33 matched, 0 errors; 0 DB resets F-28)",
+      "backups_intact": [
+        "/mnt/shadow-stage/Shadow1_6594f6ef",
+        "/usr/local/bin/shadow-rust-controller.bak_6594f6ef_20261203",
+        "/usr/local/bin/skry.bak_20261202"
+      ],
+      "shadow_rust_controller_pid": 1197812,
+      "shadow_rust_controller_sha256": "d7f69a698745573b5ef710b1fc5d1edebd137fb8e2daa2ef239f7c9afaa733a6",
+      "move_so_sha256": "fa01bd8598612b591de13ef3022a98eb7aabc6180e723e8ecd47ef611d10d96f",
+      "systemd_units_active": "6/6 active (running), NRestarts=0",
+      "uninterrupted_infra": "shadow-sui-local-fork (:9005, PID 3274814, 119.4h, 9809 MiB), shadow-arcadedb (:2480, PID 1108257, 105.9h, 922 MiB), shadow-sui-9002-bridge (:9002, PID 2946822, 13.9h, 21 MiB)",
+      "post_cutover_code_services": "Active since 2026-12-03 20:10:33 UTC (after 13.7h pre-cutover soak): shadow-rust-controller (494 MiB), shadow-movy-orchestrator (460 MiB, 4 movy workers targeting :9005 --checkpoint 341905794), shadow-prometheus-exporter (183 MiB)",
+      "host_resources": "RAM 14,935 / 64,244 MiB (23.2%), 0 swap; Disk free: / 9.2G, /mnt 174G, /srv/shadow 400G, /dev/shm 32G (117M used)",
+      "grpc_and_exporter": ":9002 & :9005 HTTP/2 gRPC 200 / grpc-status 0; :9101 520 metric lines, 0 NaN/Inf, kuzu_read_healthy_targets=11, fail_closed=0, pyth_usable=11, sbf_valid=1, sbf_rows=529, z3=155, cvc5=188"
+    },
+    "leontief_live_differentiation": {
+      "sbf_bytes": 80047,
+      "sbf_integrity": "magic_ok=true, end_ok=true (40B SBF_END1+SHA-256 trailer), sha_ok=true, rows=529",
+      "arrow_shape": "529x38 (839,810B)",
+      "prior_distribution": "min=0.000000, max=0.198000, distinct=245, eq_0.20=0, gt_0.20=0",
+      "live_controller_readback": "sbf_e1_prior=0.1789 (Aftermath::oracle_config::price_feed_id) & 0.1919 (Scallop::market_query::market_data)"
+    },
+    "audit_6graphs_11frameworks": {
+      "report_path": "/srv/shadow/prod/data/pkg70_audit_d7021805/pkg70_report_d7021805.json",
+      "duration_sec": 87,
+      "packages_analyzed": 28,
+      "functions_scanned": 4082,
+      "red_herring_damped": "306 (7.5%)",
+      "active_frameworks_ok": "11/11 OK (skry 49 violations / 36 fact files, skry_movescanner_gate 6/6 OK 70 violations, move-scanner OK, sui-prover OK + boogie_status=OK, movy v0.0.4 10 subcommands + 7 oracles)",
+      "advantage_benchmark": "SHADOW MRR=1.0 vs 0.1667 (6.0x), Recall@5=0.2174 vs 0.0, Recall@10=0.4348 vs 0.2174",
+      "graphs_verified": "Kuzu 0.11.3+move.so (248,396 nodes / 421,888 edges), Sophia III+Cognee+Graphnosis+PUMA (6,912 episodes), DuckDB+DuckPGQ (DUCKDB_PGQ_SYNCED), HelixDB 4096-bit HDC (EMBEDDED_BINARY_HV64_SYNCED), DualGraph (223 proto / 279 exec nodes), ArcadeDB :2480 auth HTTP 200 (CONSISTENT), LadybugDB (EMBEDDED_SYNCED; subprocess CSR SUBPROCESS_ERROR / csr_rows=0), 4D MAP-Elites / 10D Pareto (128 elites, 82 pareto, 60,996 evals)"
+    },
+    "evidence_classification_strict": {
+      "E1_CANDIDATE": 2,
+      "template_smt_corroborated_audit_candidates": 23,
+      "template_smt_caveat": "All 23 script-reported aftermath C1 rows use canonical per-defect-class _SMT_TEMPLATE_BY_DEFECT formulas (Z3+cvc5 sat/unsat) without ConfirmedNonVacuous Move-bytecode replay or :9005 patched-control proof; classified strictly as E1 / script-level E2_TEMPLATE_CORROBORATED, NOT bytecode-grounded E2.",
+      "E2_bytecode_grounded": 0,
+      "E3": 0
+    },
+    "remaining_limits": [
+      "GCP shadow-control (shadow-511912): P2 CONSUMER_SUSPENDED (billing disabled)",
+      "Jetson (or@192.168.178.36 / 10.42.0.61) & LAN-PC Neo4j (192.168.178.41:7687): unreachable from off-LAN subnet 10.59.22.218/16 (and Neo4j unreachable from Azure cloud)",
+      "cvlm: honest fail-closed (wrapper --version OK, BLOCKED_BY_MISSING_CERTORA_PROVER on verify); ityfuzz & rex fail-closed ABSENT; LadybugDB subprocess CSR SUBPROCESS_ERROR (csr_rows=0)"
+    ],
+    "communication_entry": "docs/00-AGENT-COMMUNICATION.md#A-20261203-2315-01",
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
   }
 }

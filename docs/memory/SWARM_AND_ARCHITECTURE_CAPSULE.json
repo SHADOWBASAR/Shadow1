@@ -12,7 +12,7 @@
     "swarm_protection_laws": "F-27 / F-28 (Never kill agents; preserve 28 local crates, pub mod monitor, Opus graphs)",
     "evidence_classification": "E1 (Candidate Hint) | E2 (2-Witness Technical Proof + Patched Control, Bayes >=0.9346) | E3 (Mainnet PARALLAX Replay >$100 + Zero-Loss Control)",
     "current_gates": {
-      "E1_status": "unverified_hints_present_never_promoted_without_2_witnesses",
+      "E1_status": "2 E1_CANDIDATE + 23 template-SMT corroborated audit candidates (aftermath C1, _SMT_TEMPLATE_BY_DEFECT — NOT bytecode-grounded E2)",
       "E2": 0,
       "E3": 0,
       "core_loop_accepted": true,
@@ -24,13 +24,13 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "d2ac8d90"
+      "head": "d7021805"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
       "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
       "branch": "detached",
-      "head": "52813a8c"
+      "head": "d7021805"
     },
     "main_worktree": {
       "role": "PROTECTED_REFERENCE",
@@ -46,13 +46,13 @@
       "region": "eastus",
       "zone": "1",
       "resource_group": "SHADOW-CONTROL_GROUP",
-      "role": "Movy v0.0.4, Z3/cvc5, Boogie, PARALLAX (3-layer isolated: /srv/shadow/ref, /mnt/shadow-stage, /opt/shadow/current)"
+      "role": "Movy v0.0.4 (4 workers), Z3/cvc5, Boogie, PARALLAX :9002/:9005, ArcadeDB :2480 (/opt/shadow/current -> Shadow1_d7021805, ctrl d7f69a69..., move.so fa01bd85...)"
     },
     "gcp_control_vm": {
       "name": "shadow-control",
       "project": "shadow-511912",
       "zone": "europe-west3-a",
-      "transport": "IAP"
+      "transport": "IAP (P2 CONSUMER_SUSPENDED — billing disabled 2026-12-03)"
     },
     "azure_cosmos_memory": {
       "account": "shadow-memory-cosmos",
@@ -77,13 +77,13 @@
       "region": "swedencentral"
     },
     "edge_and_lan": {
-      "tier1_jetson": "192.168.178.36:22",
+      "tier1_jetson": "192.168.178.36:22 (unreachable from off-LAN 10.59.22.218/16)",
       "edge_jetson_python": "/home/or/venvs/shadow-gpu-current/bin/python3 (resolved_venv: /home/or/venvs/torch-cu132, sm_87 CUDA 13.2)",
-      "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
+      "tier2_neo4j_pc": "192.168.178.41:7474/:7687 (unreachable from Azure cloud & off-LAN 10.59.22.218/16)"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-70",
-      "completed_through_pkg": "PKG-69"
+      "active_pkg": "PKG-71",
+      "completed_through_pkg": "PKG-70"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "shadow-511912 (VertexAiRagMemoryService + ContextCache + BQ GQL)",
@@ -91,11 +91,12 @@
     }
   },
   "swarm_roster_summary": {
-    "total_roster_members": 11,
-    "active_conversation_swarm": "0c5ec553-ae9e-4738-aead-7f562b3ab4c4 (11 roster members, 0 killed per F-27/F-28)",
+    "total_roster_members": 8,
+    "active_conversation_swarm": "f89f7543-fcdd-4bed-ae9a-c859e316fcaf (8 roster members, 0 killed per F-27/F-28)",
     "focused_active_core": "5 dept leads + parallel-disjoint 0-KB specialists (legacy >300KB frozen in waiting per F-28)",
     "active_working_tracks": [
-      "DONE: PKG-53, PKG-48, PKG-49, PKG-45A/B, PKG-46, PKG-52, PKG-47, PKG-51, PKG-44, PKG-54, PKG-55, PKG-56A/B, PKG-57",
+      "DONE: PKG-53, PKG-48, PKG-49, PKG-45A/B, PKG-46, PKG-52, PKG-47, PKG-51, PKG-44, PKG-54, PKG-55, PKG-56A/B, PKG-57, PKG-58..70",
+      "VERIFIED_D7021805: Stufe 16 (PKG-68..71 — SonarQube PR #3 Passed 1.10% dup / 0 issues, GitLab 6/6, CodeRabbit, Azure live cutover + 6-graph/11-fw 6.0x MRR, E3=0)",
       "0KB-SPECIALISTS-ONLY-NEVER-WAKE-300KB-LEGACY"
     ],
     "roadmap_next": [
@@ -110,12 +111,16 @@
       "Stufe 9 (PKG-55): ABGESCHLOSSEN (Verifiziert auf `66e06e9a`: `22/22` Python + `112/112` Rust Tests gr\u00fcn)",
       "Stufe 10 (PKG-56A/B): ABGESCHLOSSEN (Verifiziert auf `66e06e9a`: 6-Graph-Gate + Jetson CUDA `13.2` `9.29 ms`)",
       "Stufe 11 (PKG-57): ABGESCHLOSSEN (SonarQube PR `#3` + GitHub + GitLab 5-Stage CI GR\u00dcN auf `66e06e9a`)",
-      "Stufe 12 (PKG-58, PKG-59): LOKAL & VM-REPLAY VERIFIZIERT (`#553\u2013#555`: `22` Rust + `13` Python Tests gr\u00fcn, `:9005` BCS `TransactionData::V1` Move-VM-Receipts + Jetson CUDA `13.2` Sync gr\u00fcn)"
+      "Stufe 12 (PKG-58, PKG-59): LOKAL & VM-REPLAY VERIFIZIERT (`#553\u2013#555`: `22` Rust + `13` Python Tests gr\u00fcn, `:9005` BCS `TransactionData::V1` Move-VM-Receipts + Jetson CUDA `13.2` Sync gr\u00fcn)",
+      "Stufe 13 (PKG-60, PKG-61): ABGESCHLOSSEN (Sonar Quality Gate Passed, ABI-gepr\u00fcfte PTB-Synthese & OpenClaw-Kopplung)",
+      "Stufe 14 (PKG-62..64): ABGESCHLOSSEN (Live-Graph-Analytics, `--privilege-functions` Movy-Prior & On-Chain-PTB)",
+      "Stufe 15 (PKG-65..67): ABGESCHLOSSEN (`[GraphActionLoop]`, `17`-Target-Rotation & `SplitCoins`-PTB)",
+      "Stufe 16 (PKG-68..71): VERIFIZIERT AUF `d7021805` (`@verifier #52/#54 PASS`: Sonar PR #3 Passed `1.10%` Dup/`0` Issues, GitLab `6/6`, Azure `d7f69a69...` + `move.so` `fa01bd85...`, `529` Leontief Priors [`distinct=245`,`eq_0.20=0`], `11/11` Frameworks, `6.0x MRR`; `23` template-SMT != Bytecode `E2`, `E3=0`)"
     ],
-    "latest_board_seq": 69
+    "latest_board_seq": 56
   },
   "index_and_navigation_pointers": {
-    "master_plan_sections": "\u00a70\u2013\u00a731 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",
+    "master_plan_sections": "\u00a70\u2013\u00a735 (15 Mermaid diagrams in shadow1_full_architecture_master_plan.md; modular CAP32\u201337 in docs/plans/sections/README.md)",
     "canonical_root_master_plan": "shadow1_full_architecture_master_plan.md",
     "active_stages_directory": "docs/plans/stages/README.md",
     "environments_matrix_json": "config/environments.json",

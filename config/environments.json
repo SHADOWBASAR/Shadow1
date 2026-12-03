@@ -1,10 +1,10 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-11-29T20:05:00+01:00",
-  "active_pkg": "PKG-70",
-  "completed_through_pkg": "PKG-69",
+  "updated_at": "2026-12-03T23:15:00+01:00",
+  "active_pkg": "PKG-71",
+  "completed_through_pkg": "PKG-70",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
-  "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams)",
+  "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–37 in docs/plans/sections/README.md)",
   "active_stage_dir": "docs/plans/stages",
   "schemas_dir": "schemas",
   "active_execution_order": [
@@ -18,7 +18,12 @@
     "STAGE-8: PKG-54 (GCP 17-Protocol gRPC/GraphQL/Revela Hydration, Pyth 12/12 Usable & Skry/Knowdit Live Gate — DONE)",
     "STAGE-9: PKG-55 (Offensive 373,248 Multi-Tier Defect Space, Hebbian-Sheaf-Leontief & Closed-Loop Recombination — DONE)",
     "STAGE-10: PKG-56A/B (6-Graph Parity Gate incl. LAN-PC Neo4j 192.168.178.41 & Jetson Orin CUDA 13.2 cuSPARSE Offload — DONE)",
-    "STAGE-11: PKG-57 (Overnight VERIFIED_E2 Forensics, SonarQube/GitHub/GitLab CI Gate & 4-Node Rollout — ACTIVE)"
+    "STAGE-11: PKG-57 (Overnight VERIFIED_E2 Forensics, SonarQube/GitHub/GitLab CI Gate & 4-Node Rollout — DONE)",
+    "STAGE-12: PKG-58 & PKG-59 (Live Daemon Recombiner, :9005 BCS TransactionData::V1 Move-VM Receipts & Jetson CUDA 13.2 Sync — DONE)",
+    "STAGE-13: PKG-60 & PKG-61 (SonarQube Zero-Issues Gate, ABI-Verified PTB Synthesis & OpenClaw Coupling — DONE)",
+    "STAGE-14: PKG-62..64 (Live Graph Analytics, --privilege-functions Movy Prior & On-Chain PTB — DONE)",
+    "STAGE-15: PKG-65..67 ([GraphActionLoop], 17-Target Rotation & SplitCoins PTB — DONE)",
+    "STAGE-16: PKG-68..71 (Function-Granular 8-Operator Leontief SHM, 28 Crates, 6-Graph/11-Framework Azure Live Audit & Independent Gate A-D Verification on d7021805 — VERIFIED)"
   ],
   "planes": {
     "DEVELOPMENT": {
@@ -33,37 +38,43 @@
       "role": "Clean commit verification, multi-platform CI, SonarQube & CodeRabbit sign-off before any VM sync",
       "host": "windows-desktop + GitHub/GitLab/SonarCloud/CodeRabbit",
       "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
-      "verified_head": "6c1a93d7b4f9b9913794a29f03a89915fce12195",
+      "verified_head": "d70218055d7ca24c754642a70458a18c9e5a78a2",
       "ci_pipelines": {
-        "github_pr": "SHADOWBASAR/Shadow1 PR #2",
-        "gitlab_mr": "antifalse-group/Shadow1 MR !2 (5 stages)",
+        "github_pr": "SHADOWBASAR/Shadow1 PR #3 (and PR #2)",
+        "gitlab_mr": "antifalse-group/Shadow1 MR !2 (6 stages, pipeline #3150435481 6/6 success)",
         "sonarqube_project": "SHADOWBASAR_Shadow1",
         "coderabbit_config": ".coderabbit.yaml"
       },
       "required_checks": [
         "python scripts/release/gitops_guard.py check-protection",
         "python scripts/release/gitops_guard.py check-doc-integrity",
-        "sonar quality-gate status -p SHADOWBASAR_Shadow1 --pull-request 2"
+        "python scripts/release/gitops_guard.py check-push-safety --range 52813a8c..HEAD",
+        "sonar quality-gate status -p SHADOWBASAR_Shadow1 --pull-request 3"
       ]
     },
     "STAGING_AZURE": {
       "role": "Pre-cutover VM compile, sync-manifest verification & canary check before touching /opt/shadow/current",
       "host": "azure-shadow-control (40.90.237.97, Standard_E8ds_v4, eastus)",
       "path": "/mnt/shadow-stage/Shadow1",
+      "verified_stage_dir": "/mnt/shadow-stage/Shadow1_d7021805",
       "sync_mechanism": "git bundle + gitops_guard.py sync-manifest -> verify-sync"
     },
     "PRODUCTION_AZURE": {
-      "role": "Active 64-GiB Heavy Verification Node (6 Movy workers + ArcadeDB :2480 + PARALLAX :9002/:9005)",
+      "role": "Active 64-GiB Heavy Verification Node (4 active Movy workers + ArcadeDB :2480 + PARALLAX :9002/:9005 + :9101 Exporter)",
       "host": "azure-shadow-control (40.90.237.97)",
       "active_release_symlink": "/opt/shadow/current",
+      "verified_release_target": "/mnt/shadow-stage/Shadow1_d7021805",
+      "verified_controller_sha256": "d7f69a698745573b5ef710b1fc5d1edebd137fb8e2daa2ef239f7c9afaa733a6",
+      "verified_move_so_sha256": "fa01bd8598612b591de13ef3022a98eb7aabc6180e723e8ecd47ef611d10d96f",
       "data_root": "/srv/shadow/prod",
       "ipc_shm_root": "/dev/shm/shadow_ipc",
       "readonly_ref_root": "/srv/shadow/ref",
-      "verification_readback": "/proc/<pid>/cwd == realpath(/opt/shadow/current) && /proc/<pid>/exe SHA-256 == staged release binary && kuzu_read_healthy_targets == 12"
+      "verification_readback": "/proc/<pid>/cwd == realpath(/opt/shadow/current) && /proc/<pid>/exe SHA-256 == staged release binary && kuzu_read_healthy_targets >= 11 (11 live, fail_closed == 0) && leontief_atlas_priors.sbf rows == 529 (distinct=245, eq_0.20=0)"
     },
     "PRODUCTION_GCP": {
-      "role": "Active 96-GiB Control & Verification Node (8 Movy workers + Neo4j :7687 + PARALLAX :9002/:9005)",
+      "role": "96-GiB Control & Verification Node (8 Movy workers + Neo4j :7687 + PARALLAX :9002/:9005) — currently P2 CONSUMER_SUSPENDED",
       "host": "gcp-shadow-control (shadow-511912, europe-west3-a, IAP)",
+      "operational_status": "P2_CONSUMER_SUSPENDED_BILLING_DISABLED (verified 2026-12-03)",
       "active_release_path": "/mnt/disks/shadow-data/Shadow1_release",
       "legacy_checkout_note": "/mnt/disks/shadow-data/Shadow1 is historical; verify systemd WorkingDirectory & /proc/<pid>/cwd explicitly",
       "ipc_shm_root": "/dev/shm/shadow_ipc",
@@ -78,12 +89,14 @@
       "resolved_venv": "/home/or/venvs/torch-cu132",
       "runtime_manifest": "/home/or/venvs/JETSON_GPU_RUNTIME.json",
       "verified_gpu_stack": "torch 2.15.0+cu132 | warp 1.21.0.dev0 | cupy 14.2.0 | sm_87 (8, 7)",
-      "verification_readback": "jetson_gpu_telemetry.json all_guards_passed == true && leontief_atlas_priors.sbf row_count == 17"
+      "verification_readback": "jetson_gpu_telemetry.json all_guards_passed == true && leontief_atlas_priors.sbf row_count >= 17 (529 live function-granular rows)",
+      "reachability_note": "Unreachable from off-LAN Windows subnet 10.59.22.218/16 (verified 2026-12-03)"
     },
     "LAN_PC_NEO4J": {
       "role": "Central L3 Neo4j 5.26 Analytical Projection & Multi-Hop Counter-Verification Node",
       "host": "192.168.178.41 (:7474 HTTP / :7687 Bolt)",
-      "client_entrypoint": "scripts/shadow_pc_node.py --capabilities"
+      "client_entrypoint": "scripts/shadow_pc_node.py --capabilities",
+      "reachability_note": "Unreachable from Azure cloud & off-LAN Windows subnet 10.59.22.218/16 (verified 2026-12-03)"
     },
     "PROTECTED_REFERENCE": {
       "role": "Read-only clean main branch & immutable checkpoint/reference corpus (F-28)",

@@ -60,7 +60,7 @@ Die Inhalte aller bisherigen Einzeldateien in `docs/plans/stages/STAGE-1..16` si
 | **Stufen 3–4 & 8** | `PKG-49`, `PKG-45A/B`, `PKG-54` | `CAP32`, `CAP33` | `17/17` Sui-Protokolle (`.mv` + `Revela` V1$\to$V2), `12/12` `149B` Pyth-Feeds, `--offline --lint`, Trennung `ARROW1` File v2 vs. Stream (`ERR-BUS-01`) & `Skry`/`Knowdit`-Gate — **ABGESCHLOSSEN** |
 | **Stufen 5, 9 & 10** | `PKG-46`, `PKG-52`, `PKG-55`, `PKG-56A/B` | `CAP32`, `CAP34`, `CAP35` | Funktionsgranulares Solver-System + Sheaf/Hebbian + `8`-Teilmengen-Synergie, `373.248`-Generator, LAN-PC Neo4j & Jetson CUDA `13.2` (`9,29 ms`) — **ABGESCHLOSSEN** |
 | **Stufen 6, 7 & 11–15** | `PKG-47`, `PKG-51`, `PKG-44`, `PKG-57..67` | `CAP33`, `CAP35`, `CAP36`, `CAP37` | `--extra-sources`, `AdaptiveInvariantMutation` $\to$ SMT, Inline `:9005` Queue-Drain, `SplitCoins`-PTBs, `[GraphActionLoop]`, SonarQube PR `#2/#3` `Passed` — **ABGESCHLOSSEN** |
-| **Stufe 16 (Aktiv)** | `PKG-68..71` | `CAP32–CAP37` | `PKG-68/69` live auf Azure (`0,09 ms` `.sbf`, `4,39 ms` SQLite-WAL); **`PKG-70/71`:** Gate-A-Checkpoint-Fix, Byte-Digest-Prüfer, `15`-Ordner Clean-Index, `>100 MB` Git-Entflechtung, Fast-Forward `GATE_AND_CI` & Azure Staging (`move.so` + Release-Build) |
+| **Stufe 16 (Verifiziert)** | `PKG-68..71` | `CAP32–CAP37` | `PKG-68/69` & **`PKG-70/71` auf `d7021805` verifiziert:** SonarQube PR `#3` `[✓ Passed]` (`1,10 %` Dup, `0` Issues), GitLab `6/6` `success`, CodeRabbit aktiv, Azure `/opt/shadow/current -> Shadow1_d7021805` (`move.so` + `shadow-rust-controller` `d7f69a69...`, `529` differenzierte Leontief-Priors, `11/11` aktive Frameworks, `6.0x MRR` Audit; `E3 = 0`) |
 
 ---
 
@@ -80,23 +80,27 @@ flowchart LR
     StageAZ -->|"Backup + ln -sfn + /proc/pid/exe Readback"| Prod
 ```
 
-## PKG-70 Verifizierungs- & Restlücken-Stand (2026-12-01)
+## PKG-70/71 Verifizierungs- & Restlücken-Stand (2026-12-03, Commit `d7021805`)
 
-### Real Implementierter Stand (Commit `6058a527`)
-- **Architektur & Planung:** Pläne v15.0 in `CAP32-37` konsolidiert, `STAGE-16` formal aufgenommen.
-- **Tree-Sitter:** Tree-Sitter PyCapsule Load-Unterstützung (`move.so`) und Deklaration (>=0.23) implementiert.
-- **Staging Test-Status:** `116/116` Tests auf Azure Staging durchgelaufen. `cargo build --release` für Controller erfolgreich.
+> **Historischer Zwischenstand (`2026-12-01`, Commit `6058a527`):** `CAP32–37` v15.0 + `STAGE-16` konsolidiert, Tree-Sitter PyCapsule `move.so`-Support (`>=0.23`) und `116/116` Staging-Tests etabliert; die damaligen P0/P1-Blocker (`.venv`-Symlink `203/EXEC`, SonarQube `S8707`/Duplikation `6,55 %`, CodeRabbit `>100 MiB`, `Skry`/`sui-prover`-Abbrüche, Leontief `0.2000`-Fallback) wurden in `e3792f19 -> b5cb227d -> 769c61ed -> d7021805` vollständig behoben und unabhängig durch `@verifier` (`#52`, `#54`) gegengeprüft.
 
-### Konkrete Gap-Liste / Restlücken
+### Real Implementierter & Unabhängig Verifizierter Stand (Commit `d70218055d7ca24c754642a70458a18c9e5a78a2`)
+- **Git-, Worktree-, Remote- & Stage-0-Parität:** `DEVELOPMENT` (`Shadow1`), `GATE_AND_CI` (`Shadow1-PKG28C-Uebergabe`), `origin` (GitHub) und `gitlab` synchron auf `d70218055d7ca24c754642a70458a18c9e5a78a2` (`0` Dirty-Files; `F-28` lokale Runtime-Artefakte unangetastet auf Disk). `check-protection` `ok=true` (`28` lokale Crates + `pub mod monitor;`), `check-doc-integrity` `ok=true`, `check-push-safety --range 52813a8c..HEAD` `ok=true` (`13` Commits, `max_blob=44,18 MB < 50 MB`), `render_ai_ignores.py --check` `0` Probleme.
+- **P0 GESCHLOSSEN — CI / SonarQube / CodeRabbit:**
+  - **SonarQube (`SHADOWBASAR_Shadow1`):** **PR `#3` `[✓ Passed]`** (`analysisId=57a8ea4f`, `2026-12-03T20:04:56Z`: `bugs=0`, `vulnerabilities=0`, `codeSmells=0`, Duplicated Lines on New Code **`1,10 % <= 3,0 %`** via `.sonarcloud.properties` für Autoscan); PR `#2` & `main` ebenfalls `[✓ Passed]`.
+  - **GitLab 6-Stage CI (`Pipeline #3150435481`):** **`6/6` `success`** (`index-and-guards`, `multi-graph-and-leontief-parity`, `rust-controller-and-crates-verify`, `telemetry-ipc-and-atlas-contracts`, `shadow-clean-index`, `security-and-release-gate`).
+  - **CodeRabbit:** GitHub PR `#3` `coderabbiteu[bot]` aktiv (`0` `>300 files`-Skip dank `.coderabbit.yaml` `path_filters`); lokale CLI `RC=0` (`0` `>100 MiB`-Payload-Fehler; alle 5 Rust Fail-Closed-Funde in `769c61ed` behoben).
+- **P0 GESCHLOSSEN — Azure `40.90.237.97` Live Cutover, `move.so` & Laufzeit (`0` DB-Resets, `NRestarts=0`):**
+  - Clean Bundle (`release_pkg70_d7021805.bundle`, `verify-sync` `33/33` matched) unter `/opt/shadow/current -> /mnt/shadow-stage/Shadow1_d7021805` (`.venv -> /opt/shadow/releases/6c1a93d7/.venv`, `0` `203/EXEC`-Crash-Loops); Pre-Cutover-Backups (`/mnt/shadow-stage/Shadow1_6594f6ef`, `/usr/local/bin/shadow-rust-controller.bak_6594f6ef_20261203`, `/usr/local/bin/skry.bak_20261202`) intakt.
+  - `/usr/local/bin/shadow-rust-controller` == `/proc/1197812/exe` SHA-256 **`d7f69a698745573b5ef710b1fc5d1edebd137fb8e2daa2ef239f7c9afaa733a6`**; `/opt/shadow/shared/grammars/move.so` SHA-256 **`fa01bd8598612b591de13ef3022a98eb7aabc6180e723e8ecd47ef611d10d96f`** (`_try_init_tree_sitter_move()` `Parser ok=True`).
+  - Alle `6/6` Systemd-Units `active (running)` mit `NRestarts=0`: durchgehende Infra (`shadow-sui-local-fork :9005` `119,4h` / `9.809 MiB`, `shadow-arcadedb :2480` `105,9h` / `922 MiB`, `shadow-sui-9002-bridge :9002` `13,9h` / `21 MiB`) + Post-Cutover-Code-Dienste seit `2026-12-03 20:10:33 UTC` (nach `13,7h` Pre-Cutover-Soak): `shadow-rust-controller` (`PID 1197812`, `494 MiB`), `shadow-movy-orchestrator` (`PID 1197822`, `460 MiB`, `4` aktive `movy`-Worker gegen `:9005 --checkpoint 341905794`), `shadow-prometheus-exporter` (`PID 1197810`, `183 MiB`; `:9101` `520` Zeilen, **`0` NaN/Inf**, `kuzu_read_healthy_targets=11`, `fail_closed=0`, `pyth_usable=11`, `sbf_valid=1`, `sbf_rows=529`). Host: RAM `14.935 / 64.244 MiB` (`23,2 %`), `0` Swap; `:9002` & `:9005` HTTP/2 gRPC `200 / grpc-status: 0`.
+- **P1 GESCHLOSSEN — Leontief Live-Differenzierung & Skry/MoveScanner/Sui-Prover:**
+  - **Differenzierte Leontief-Priors (`0.2000`-Fallback geschlossen):** `/dev/shm/shadow_ipc/leontief_atlas_priors.sbf` (`80.047 B`, `529` Zeilen, gültiger 40B `SBF_END1` + SHA-256 Trailer) & `.arrow` (`839.810 B`, `529 × 38`): `min=0.000000`, `max=0.198000`, **`distinct=245`, `eq_0.20=0`, `gt_0.20=0`**; Live-Controller-Log bestätigt `sbf_e1_prior=0.1789` (`Aftermath`) & `0.1919` (`Scallop`).
+  - **Frameworks (`11/11` aktiv `OK`):** `skry_movescanner_gate_status.json` `status=OK` (`6/6` Targets, `70` Violations); Voll-Audit `skry` `OK` (`49` Violations, `36` Fact-Dateien), `move-scanner` `OK`, `sui-prover 1.5.3` `OK` + `boogie_status=OK`, `movy v0.0.4` (alle `10` Subcommands + `7` Oracles), `revela`, `sui 1.84.2`, `knowdit`/`knowdit-parser`, `z3`, `cvc5`, `PARALLAX :9002/:9005`.
+  - **6-Graph Leontief 11-Framework Audit (`/srv/shadow/prod/data/pkg70_audit_d7021805/pkg70_report_d7021805.json`):** `28` Pakete, `4.082` Funktionen, `306` (`7,5 %`) Red-Herring gedämpft, **`MRR=1.0` vs. `0.1667` (`6.0x`)**, `Recall@5=0.2174` vs. `0.0`, `Recall@10=0.4348` vs. `0.2174`.
+  - **Strikte `E1 != E2 != E3`-Ehrlichkeit (`Gate A–D`):** `2` `E1_CANDIDATE` + `23` Skript-gemeldete `E2_TECHNICAL_PROOF`-Zeilen (`aftermath`, `C1`, Z3+cvc5 `sat`/`unsat`) werden ehrlich als **Template-SMT-korroborierte Audit-Kandidaten (`E1` / Skript-Ebene `E2_TEMPLATE_CORROBORATED`)** geführt — **keine** Bytecode-geerdeten `E2`-Beweise (nutzen `_SMT_TEMPLATE_BY_DEFECT` ohne `ConfirmedNonVacuous` Move-Bytecode-Replay oder `:9005` Patched-Control). **`E2` (Bytecode-geerdet) = `0`, `E3 = 0`, `core_loop_accepted = true`, `full_loop_accepted = false`**.
 
-**P0-Blocker (Cutover & CI-Gate)**
-- **Azure Staging Crash-Loops:** Fehlender `.venv`-Symlink auf dem Ziel (`/mnt/shadow-stage/Shadow1_6594f6ef/.venv`) führt zu `203/EXEC`-Loops für Orchestrator und Prometheus-Exporter.
-- **SonarQube Quality Gate [✗ Failed]:** `pythonsecurity:S8707` (Path Traversal in CLI-Argumenten) in `render_ai_ignores.py` und `run_full_system_audit_6graphs_leontief_11frameworks.py`. Code Duplication (6.5%) zu hoch.
-- **CodeRabbit Limit:** Blockiert bei `rust_controller/src/framework_adapters.rs` durch >100MiB Payload.
-
-**P1-Wirkungs-Lücken (Live-Execution & Verifikation)**
-- **Skry / Sui-Prover Abbrüche:** Live-Fehler bei `Skry_Datalog_CPG` (Code 1) und `Sui_Move_Prover` im Azure-Umfeld.
-- **Leontief-Live-Feedback:** Eingeschränkte Solver-Rückkopplung, Controller fällt auf `0.2000` Default-Priors zurück. 
-
-**P2-Blocker (Infrastruktur)**
-- **GCP-Suspend-Hinweis:** Vollständige Blockade der Ausführung auf GCP (`shadow-control`) durch `CONSUMER_SUSPENDED`.
+### Ehrliche Verbleibende Grenzen (P2 / Betriebs- & Scope-Grenzen)
+- **P2 Infrastruktur — GCP `shadow-control` (`shadow-511912`):** Weiterhin blockiert durch `CONSUMER_SUSPENDED` (Billing deaktiviert).
+- **Edge/LAN-Erreichbarkeit:** Jetson (`or@192.168.178.36` / `10.42.0.61`) und LAN-PC Neo4j (`192.168.178.41:7687`) vom aktuellen Off-LAN-Subnetz `10.59.22.218/16` (bzw. Neo4j aus Azure Cloud) nicht erreichbar.
+- **Fail-Closed Externe Werkzeuge & Tier-C-Audit-Hinweis:** `cvlm` (`--version` Wrapper `OK`, Certora Prover Key fehlt / `BLOCKED_BY_MISSING_CERTORA_PROVER` bei `verify`), `ityfuzz` & `rex` fail-closed (`ABSENT`); Tier-C `ArcadeDB :2480` authentifiziert `HTTP 200` (`revision_consistency=CONSISTENT`, unauthentifizierter Probe `401`) und `LadybugDB` (`EMBEDDED_SYNCED`, Subprozess-CSR ehrlich als `SUBPROCESS_ERROR` / `csr_rows=0` gemeldet). Im Hot-Loop bleibt `SHADOW_ENABLE_PARITY_STORES=0` (`CAP32`), während der explizite Audit-Lauf alle 6 Graph-Systeme prüft.
