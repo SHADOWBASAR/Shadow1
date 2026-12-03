@@ -392,4 +392,33 @@ impl OfflinePocBundleV1 {
             },
         }
     }
+
+    /// Binds deterministic domain-separated SHA-256 over raw artifact bytes onto both the
+    /// primary `bytecode_modules[0]` entry and `execution_trace.raw_output_sha256` (`PKG-72`).
+    pub fn bind_artifact_bytes_sha256(&mut self, raw_bytes: &[u8]) -> String {
+        let digest = crate::result_schema::compute_artifact_digest_sha256(raw_bytes);
+        if let Some(first) = self.bytecode_modules.first_mut() {
+            first.sha256 = digest.clone();
+        }
+        self.execution_trace.raw_output_sha256 = digest.clone();
+        digest
+    }
+
+    /// Deterministically verifies that `raw_bytes` matches the bound domain-separated SHA-256
+    /// digest stored in this `OfflinePocBundleV1` (`PKG-72`).
+    pub fn verify_artifact_bytes_sha256(&self, raw_bytes: &[u8]) -> bool {
+        let computed = crate::result_schema::compute_artifact_digest_sha256(raw_bytes);
+        let expected_trace = self
+            .execution_trace
+            .raw_output_sha256
+            .trim()
+            .strip_prefix("sha256:")
+            .unwrap_or(self.execution_trace.raw_output_sha256.trim());
+        let trace_ok = expected_trace.len() == 64 && expected_trace.eq_ignore_ascii_case(&computed);
+        let mod_ok = self.bytecode_modules.first().is_none_or(|m| {
+            let exp = m.sha256.trim().strip_prefix("sha256:").unwrap_or(m.sha256.trim());
+            exp.len() == 64 && exp.eq_ignore_ascii_case(&computed)
+        });
+        trace_ok && mod_ok
+    }
 }

@@ -3896,15 +3896,17 @@ impl VmExecutionBridge {
         let worker_out = shm_base.join(&ctx.target_name);
         let _ = std::fs::create_dir_all(&worker_out);
         Self::ensure_zero_copy_snapshot_symlinks(&worker_out, ctx);
+        let effective_pkg = Self::resolve_move_package_root_with_manifest(&ctx.package_path)
+            .unwrap_or_else(|| ctx.package_path.clone());
         let priv_funcs = Self::load_and_stage_movy_ipc_privilege_functions_with_hint(
             &ctx.target_name,
             &worker_out,
-            Some(&ctx.package_path),
+            Some(&effective_pkg),
         );
         let (include_functions, history_addresses) = Self::load_movy_ipc_leontief_scope(&ctx.target_name);
         let gate_a_objects = Self::load_gate_a_validated_object_ids(&ctx.target_name);
         let extra_sources = Self::resolve_extra_oracle_sources_for_target(&ctx.target_name, explicit_oracle);
-        let _pkg_bytecode_digest = Self::compute_package_bytecode_digest(&ctx.package_path).ok();
+        let _pkg_bytecode_digest = Self::compute_package_bytecode_digest(&effective_pkg).ok();
         let install_dir = shm_base.join(format!("install_{}", ctx.target_name));
         let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
 
@@ -3928,7 +3930,7 @@ impl VmExecutionBridge {
             pyth_vaa_prefix: Self::derive_pyth_vaa_prefix_for_target(&ctx.target_name),
             ..Default::default()
         };
-        Self::build_movy_cmd_args(MovySubcommand::SuiFuzz, &ctx.package_path, &opts)
+        Self::build_movy_cmd_args(MovySubcommand::SuiFuzz, &effective_pkg, &opts)
     }
 
     /// Executes `movy sui fuzz` using resolved PARALLAX checkpoint/RPC and a stable per-target worker out_dir (NEVER `-f`).
@@ -3953,10 +3955,12 @@ impl VmExecutionBridge {
         timeout_secs: u64,
     ) -> Result<ProcessRunResult, std::io::Error> {
         let target_name = ctx.target_name.clone();
-        let (shm_base, extra_sources) = tokio::task::spawn_blocking(move || {
+        let pkg_raw = ctx.package_path.clone();
+        let (shm_base, extra_sources, effective_pkg) = tokio::task::spawn_blocking(move || {
             let base = Self::effective_worker_shm_base();
             let extra = Self::resolve_extra_oracle_sources_for_target(&target_name, None);
-            (base, extra)
+            let pkg = Self::resolve_move_package_root_with_manifest(&pkg_raw).unwrap_or(pkg_raw);
+            (base, extra, pkg)
         })
         .await
         .map_err(|e| std::io::Error::other(e.to_string()))?;
@@ -3972,7 +3976,7 @@ impl VmExecutionBridge {
             disable_dependency_checks: true,
             ..Default::default()
         };
-        let args = Self::build_movy_cmd_args(MovySubcommand::SuiFuzzOneTrace, &ctx.package_path, &opts)
+        let args = Self::build_movy_cmd_args(MovySubcommand::SuiFuzzOneTrace, &effective_pkg, &opts)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
         Self::exec_movy_cmd(&args, timeout_secs, "movy sui fuzz-one --trace").await
     }

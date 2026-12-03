@@ -453,8 +453,16 @@ impl SuiFuzzArgs {
         } else {
             0
         };
-        let should_merge_master =
-            initial_env_len < 100_000_000 && self.time_limit.map(|t| t > 120).unwrap_or(true);
+        let has_shm_master = tokio::fs::try_exists("/dev/shm/shadow/master_env.bin")
+            .await
+            .unwrap_or(false)
+            || tokio::fs::try_exists("/dev/shm/shadow/hydrated_master_snapshot/env.bin")
+                .await
+                .unwrap_or(false);
+        let should_merge_master = initial_env_len < 100_000_000
+            && (has_shm_master
+                || initial_env_len > 1_048_576
+                || self.time_limit.map(|t| t > 120).unwrap_or(true));
         let mut merged_snapshots_count = 0usize;
         if should_merge_master {
             let self_env_canon = if let Some(p) = self.output.as_ref() {
@@ -466,6 +474,16 @@ impl SuiFuzzArgs {
             for snap in [
                 "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
                 "/dev/shm/shadow/master_env.bin",
+                "/srv/shadow/prod/shadow_cache/master_env.bin",
+                "/srv/shadow/prod/movy_runs/cetus_clmm/output_latest/env.bin",
+                "/srv/shadow/prod/movy_runs/sui_x_oracle_rules/output_latest/env.bin",
+                "/srv/shadow/prod/movy_runs/turbos_bucket_aftermath/output_latest/env.bin",
+                "/srv/shadow/prod/movy_runs/deepbook/output_latest/env.bin",
+                "/srv/shadow/prod/movy_runs/navi_prime/output_latest/env.bin",
+                "/srv/shadow/prod/movy_runs/scallop_protocol/output_latest/env.bin",
+                "/srv/shadow/prod/movy_runs/suilend/output_latest/env.bin",
+                "/srv/shadow/ref/shadow_cache/master_env.bin",
+                "/srv/shadow/ref/movy_runs/cetus_clmm/output_latest/env.bin",
                 "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin",
                 "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/env.bin",
                 "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest/env.bin",

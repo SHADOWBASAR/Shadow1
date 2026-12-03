@@ -6257,6 +6257,56 @@ impl StorageRouter {
         Ok(rc > 0)
     }
 
+    /// Persists a cross-protocol unsigned BCS `TransactionData::V1` PTB seed into
+    /// `ipc_cross_protocol_ptb_seeds` after `HdcSignature4096` POPCNT deduplication
+    /// (strictly outside Gate B/C, `PKG-72`). Returns `Ok(false)` when a near-duplicate
+    /// signature (`hamming_distance < min_hamming_bits`) is already in `seen_hdc_sigs`.
+    pub fn enqueue_cross_protocol_ptb_seed_with_hdc_dedup(
+        &self,
+        protocols: &[String],
+        checkpoint: u64,
+        bcs_tx_v1: &[u8],
+        executed_on_fork: bool,
+        seen_hdc_sigs: &mut Vec<HdcSignature4096>,
+        min_hamming_bits: u32,
+    ) -> Result<bool, String> {
+        if bcs_tx_v1.is_empty() || protocols.is_empty() {
+            return Ok(false);
+        }
+        let mut sig_input = protocols.join(",").into_bytes();
+        sig_input.push(b':');
+        sig_input.extend_from_slice(bcs_tx_v1);
+        let hdc_sig = HdcSignature4096::from_bytes(&sig_input);
+        if seen_hdc_sigs
+            .iter()
+            .any(|prev| prev.hamming_distance(&hdc_sig) < min_hamming_bits)
+        {
+            return Ok(false);
+        }
+        let seed_sha256 = crate::result_schema::compute_artifact_digest_sha256(&sig_input);
+        let protocols_csv = protocols.join(",");
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let bcs_hex: String = bcs_tx_v1.iter().map(|b| format!("{:02x}", b)).collect();
+        let rc = self.ipc_bus_exec_immediate(
+            "INSERT OR IGNORE INTO ipc_cross_protocol_ptb_seeds (
+                seed_sha256, protocols_csv, checkpoint, bcs_tx_v1, executed_on_fork, created_at_ms
+            ) VALUES (?, ?, ?, CAST(? AS BLOB), ?, ?)",
+            serde_json::json!([
+                seed_sha256,
+                protocols_csv,
+                checkpoint as i64,
+                bcs_hex,
+                if executed_on_fork { 1 } else { 0 },
+                now_ms
+            ]),
+        )?;
+        seen_hdc_sigs.push(hdc_sig);
+        if seen_hdc_sigs.len() > 256 {
+            seen_hdc_sigs.remove(0);
+        }
+        Ok(rc > 0)
+    }
+
     /// Atomically claims up to `limit` `PENDING` validation jobs under `BEGIN IMMEDIATE`.
     pub fn claim_pending_validation_jobs(
         &self,

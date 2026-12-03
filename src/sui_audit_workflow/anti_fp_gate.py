@@ -71,7 +71,17 @@ class AntiFpGate:
         "coin::join",
     ]
 
-    PRECISION_UTILITY_NAMES = ("string_tools", "ymd_from_unix_ms")
+    PRECISION_UTILITY_NAMES = (
+        "string_tools",
+        "ymd_from_unix_ms",
+        "u64_to_string",
+        "address_to_hexstring",
+        "u64_to_hexstring",
+        "_to_string",
+        "_to_hexstring",
+        "get_type_string",
+        "get_position_key",
+    )
 
     def __init__(self, min_truth_score: float = 0.85) -> None:
         self.min_truth_score = min_truth_score
@@ -158,9 +168,10 @@ class AntiFpGate:
             gate_stage_failed = gate_stage_failed or "Gate_B"
             rejection_reasons.append("Bayesian two-witness posterior below Gate B threshold 0.9346")
 
-        # Stdlib formatting/calendar utilities do not establish protocol precision loss.
+        # Stdlib & string/hex formatting utilities do not establish protocol precision loss.
         utility_target = target_fn.lower()
-        if "precisionlossoracle" in oracle_triggered.lower() and (
+        oracle_low = oracle_triggered.lower()
+        if ("precisionloss" in oracle_low or "precision_loss" in oracle_low) and (
             utility_target.startswith(("0x1::", "0x2::"))
             or any(name in utility_target or name in root_cause.lower()
                    for name in self.PRECISION_UTILITY_NAMES)

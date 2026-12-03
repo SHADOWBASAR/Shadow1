@@ -1748,11 +1748,13 @@ def sync_all_stores(
     neo4j_uri: str = "bolt://127.0.0.1:7687",
     neo4j_user: str = "neo4j",
     neo4j_password: Optional[str] = None,
+    enable_parity_stores: Optional[bool] = None,
 ) -> Dict[str, Any]:
     memory_dir = Path(_sanitize_local_dir(memory_dir))
     neo4j_uri = _validate_neo4j_uri(neo4j_uri)
     if neo4j_password is None:
         neo4j_password = os.environ.get("NEO4J_PASSWORD", "")
+    parity_enabled = _parity_stores_enabled() if enable_parity_stores is None else bool(enable_parity_stores)
     patterns_101 = load_canonical_101_patterns(catalog_path, memory_dir=memory_dir)
     patterns_75 = patterns_101  # Backwards compatibility alias
     patterns_68 = patterns_101  # Backwards compatibility alias
@@ -2492,7 +2494,7 @@ def sync_all_stores(
             "status": f"OFFLINE_OR_UNAVAILABLE: {last_neo4j_err}",
         }
 
-    if _parity_stores_enabled():
+    if parity_enabled:
         report["arcadedb"] = sync_arcadedb_store(
             memory_dir=memory_dir,
             dg_nodes=dg_nodes_174,
@@ -6135,6 +6137,410 @@ def recompute_leontief_priors_from_graph(
     }
 
 
+def _coerce_rust_dual_graph_node(raw_key: str, raw_node: Dict[str, Any]) -> Dict[str, Any]:
+    """Normalize a Rust `DualGraphNode` dict into the canonical Python DualGraph node schema."""
+    node_id = str(raw_node.get("node_id") or raw_node.get("id") or raw_key).strip()
+    props = raw_node.get("properties") if isinstance(raw_node.get("properties"), dict) else {}
+    label = str(raw_node.get("node_label") or raw_node.get("label") or "ExecutionNode")
+    proto_hint = str(
+        raw_node.get("protocol_name")
+        or props.get("protocol")
+        or props.get("target_protocol")
+        or raw_node.get("source_ref")
+        or label
+    )
+    plane = str(raw_node.get("graph_plane") or "EXECUTION_GRAPH")
+    status = str(raw_node.get("assertion_status") or props.get("assertion_status") or "OBSERVED")
+    merged_props = dict(props)
+    merged_props.setdefault("assertion_status", status)
+    if raw_node.get("package_digest"):
+        merged_props.setdefault("package_digest", str(raw_node["package_digest"]))
+    return {
+        "node_id": node_id,
+        "graph_plane": plane,
+        "map_layer": str(raw_node.get("map_layer") or ("Layer_4_RuntimeExec" if plane == "EXECUTION_GRAPH" else "Layer_1_Move_CPG")),
+        "node_label": label,
+        "protocol_name": proto_hint,
+        "package_version": str(raw_node.get("package_version") or "live"),
+        "channel": str(raw_node.get("channel") or props.get("channel") or "Betrag_Position_Zeit"),
+        "title": str(raw_node.get("title") or label),
+        "properties_json": str(raw_node.get("properties_json") or json.dumps(merged_props, sort_keys=True)),
+        "content_sha256": str(raw_node.get("content_sha256") or hashlib.sha256(node_id.encode("utf-8")).hexdigest()),
+    }
+
+
+def _coerce_rust_dual_graph_edge(raw_edge: Dict[str, Any], idx: int) -> Optional[Dict[str, Any]]:
+    """Normalize a Rust `DualGraphEdge` or Python DualGraph edge dict into canonical schema."""
+    src = str(raw_edge.get("source_id") or "").strip()
+    dst = str(raw_edge.get("target_id") or "").strip()
+    if not src or not dst:
+        return None
+    edge_id = str(raw_edge.get("edge_id") or raw_edge.get("id") or f"DGE_LIVE_{idx}_{src[:24]}_{dst[:24]}")
+    rel = str(raw_edge.get("edge_type") or raw_edge.get("relation") or "RUNTIME_EXEC_FLOW")
+    status = str(raw_edge.get("assertion_status") or "OBSERVED")
+    return {
+        "edge_id": edge_id,
+        "source_id": src,
+        "target_id": dst,
+        "edge_type": rel,
+        "channel": str(raw_edge.get("channel") or "Betrag_Position_Zeit"),
+        "properties_json": str(raw_edge.get("properties_json") or json.dumps({"assertion_status": status}, sort_keys=True)),
+    }
+
+
+def _extract_persisted_dual_graph_entries(snap_obj: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """Extract persisted nodes and edges from either Rust DualGraphState or Python list snapshots."""
+    nodes: List[Dict[str, Any]] = []
+    edges: List[Dict[str, Any]] = []
+
+    for list_key in ("nodes", "dg_nodes"):
+        raw_list = snap_obj.get(list_key)
+        if isinstance(raw_list, list):
+            for idx, item in enumerate(raw_list):
+                if isinstance(item, dict):
+                    nodes.append(_coerce_rust_dual_graph_node(f"py_node_{idx}", item))
+
+    for map_key in ("protocol_nodes", "execution_nodes"):
+        raw_map = snap_obj.get(map_key)
+        if isinstance(raw_map, dict):
+            for k, item in raw_map.items():
+                if isinstance(item, dict):
+                    nodes.append(_coerce_rust_dual_graph_node(str(k), item))
+
+    for edge_key in ("edges", "dg_edges", "protocol_edges", "execution_edges"):
+        raw_edges = snap_obj.get(edge_key)
+        if isinstance(raw_edges, list):
+            for idx, item in enumerate(raw_edges):
+                if isinstance(item, dict):
+                    coerced = _coerce_rust_dual_graph_edge(item, idx)
+                    if coerced is not None:
+                        edges.append(coerced)
+    return nodes, edges
+
+
+def load_and_merge_persisted_dual_graph(
+    memory_dir: Path | str,
+    patterns: Optional[List[Dict[str, Any]]] = None,
+    calibrations: Optional[List[Dict[str, Any]]] = None,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]], Dict[str, Any]]:
+    """Merge canonical 174/99 DualGraph anchors with live persisted `dual_graph_state.json`.
+
+    Never wipes live Rust `execution_nodes`/`execution_edges`/`protocol_nodes`/`protocol_edges`
+    and never drops the 174/99 canonical anchor floor (`F-28`).
+    """
+    safe_mem = Path(_sanitize_local_dir(memory_dir))
+    if patterns is None:
+        cat_path = ROOT_DIR / "data" / "knowledge" / "advanced_domain_catalog.json"
+        patterns = load_canonical_all_patterns(cat_path) if cat_path.is_file() else []
+    base_nodes, base_edges = build_174_dual_graph_nodes_and_99_edges(patterns, calibrations)
+
+    merged_nodes_by_id: Dict[str, Dict[str, Any]] = {}
+    for node in base_nodes:
+        nid = str(node.get("node_id") or "").strip()
+        if nid:
+            merged_nodes_by_id[nid] = dict(node)
+
+    merged_edges_by_id: Dict[str, Dict[str, Any]] = {}
+    for edge in base_edges:
+        eid = str(edge.get("edge_id") or "").strip()
+        if eid:
+            merged_edges_by_id[eid] = dict(edge)
+
+    persisted_nodes_count = 0
+    persisted_edges_count = 0
+    graph_load_state = "canonical_dual_graph_rehydrated"
+    dg_snapshot_path = (safe_mem / "dual_graph_state.json").resolve()
+    if dg_snapshot_path.is_relative_to(safe_mem) and dg_snapshot_path.is_file():
+        try:
+            snap_obj = json.loads(dg_snapshot_path.read_text(encoding="utf-8"))
+            if isinstance(snap_obj, dict):
+                p_nodes, p_edges = _extract_persisted_dual_graph_entries(snap_obj)
+                persisted_nodes_count = len(p_nodes)
+                persisted_edges_count = len(p_edges)
+                for p_node in p_nodes:
+                    nid = str(p_node.get("node_id") or "").strip()
+                    if nid:
+                        merged_nodes_by_id[nid] = p_node
+                for p_edge in p_edges:
+                    eid = str(p_edge.get("edge_id") or "").strip()
+                    if eid:
+                        merged_edges_by_id[eid] = p_edge
+                if persisted_nodes_count > 0 or persisted_edges_count > 0:
+                    graph_load_state = "persisted_dual_graph_merged"
+        except Exception:
+            graph_load_state = "persisted_dual_graph_corrupt"
+
+    merged_nodes = list(merged_nodes_by_id.values())
+    merged_edges = list(merged_edges_by_id.values())
+    stats = {
+        "graph_load_state": graph_load_state,
+        "canonical_anchor_nodes": len(base_nodes),
+        "canonical_anchor_edges": len(base_edges),
+        "persisted_live_nodes": persisted_nodes_count,
+        "persisted_live_edges": persisted_edges_count,
+        "merged_nodes_count": len(merged_nodes),
+        "merged_edges_count": len(merged_edges),
+    }
+    return merged_nodes, merged_edges, stats
+
+
+def _writeback_row_to_cpg_link(row: Tuple[Any, ...]) -> Dict[str, Any]:
+    """Convert a `shadow_ipc_bus.sqlite3::ipc_kuzu_writeback_edges` row into a `record_cpg_verification_links` item."""
+    edge_id, job_id, edge_type, src_node_id, dst_node_id, package_digest, disposition = row
+    disp_up = str(disposition or "UNPROVEN").strip().upper()
+    etype_up = str(edge_type or "TESTS_PROPERTY").strip().upper()
+    verdict_map = {
+        "E3_VERIFIED": "VERIFIED_E3",
+        "E2_WITNESS": "VERIFIED_E2",
+        "FALSIFIED": "FALSIFIED",
+        "E1_CANDIDATE": "UNPROVEN",
+        "UNPROVEN": "UNPROVEN",
+    }
+    verdict = verdict_map.get(disp_up, "UNPROVEN")
+    if etype_up == "REFUTES" and disp_up == "FALSIFIED":
+        verdict = "FALSIFIED"
+    elif etype_up == "SUPPORTS" and disp_up in ("E2_WITNESS", "E3_VERIFIED"):
+        verdict = verdict_map[disp_up]
+
+    parts = [p.strip() for p in str(src_node_id or "").split("::") if p.strip()]
+    proto = parts[0] if parts else "unknown"
+    mod_name = parts[1] if len(parts) >= 2 else proto
+    fn_name = parts[-1] if parts else "unknown"
+    return {
+        "hypothesis_id": f"HYP-{job_id}-{edge_id}",
+        "claim": f"{etype_up}:{disp_up}:{src_node_id}->{dst_node_id}",
+        "cpg_node_id": str(src_node_id or f"{proto}::{mod_name}::{fn_name}"),
+        "protocol_name": proto,
+        "module_id": f"{proto}::{mod_name}",
+        "function_name": fn_name,
+        "property_id": str(dst_node_id or f"PROP-{job_id}"),
+        "specification": f"package_digest={package_digest};edge_type={etype_up}",
+        "verification_id": f"VER-{job_id}-{edge_id}",
+        "verdict": verdict,
+    }
+
+
+def drain_ipc_kuzu_writeback_edges_to_kuzu(
+    memory_dir: Path | str,
+    ipc_dir: Optional[Path | str] = None,
+    kuzu_cpg_db_path: Optional[Path | str] = None,
+    max_batch: int = 256,
+) -> Dict[str, Any]:
+    """Drain pending `ipc_kuzu_writeback_edges` (`consumed_by_kuzu=0`) into `kuzu_cpg.db`
+    and refresh `kuzu_cpg_projection.arrow` + `kuzu_l2_w1_w10.arrow` (`PKG-72`, `F-28` safe)."""
+    safe_mem = Path(_sanitize_local_dir(memory_dir))
+    shm_root = Path(_sanitize_local_dir(ipc_dir)) if ipc_dir is not None else _resolve_private_ipc_dir(safe_mem)
+    bus_path = (shm_root / "shadow_ipc_bus.sqlite3").resolve()
+    if not bus_path.is_relative_to(shm_root) or not bus_path.is_file():
+        return {"ok": True, "status": "NO_IPC_BUS", "drained_count": 0, "bus_path": str(bus_path)}
+
+    limit_n = max(1, min(int(max_batch), 1024))
+    conn = sqlite3.connect(str(bus_path), timeout=5.0, uri=False)
+    try:
+        _configure_sqlite_wal_connection(conn)
+        tbl = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='ipc_kuzu_writeback_edges'"
+        ).fetchone()
+        if not tbl:
+            return {"ok": True, "status": "NO_WRITEBACK_TABLE", "drained_count": 0}
+        pending_rows = conn.execute(
+            """SELECT edge_id, job_id, edge_type, src_node_id, dst_node_id, package_digest, disposition
+               FROM ipc_kuzu_writeback_edges
+               WHERE consumed_by_kuzu = 0
+               ORDER BY edge_id ASC
+               LIMIT ?""",
+            (limit_n,),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    if not pending_rows:
+        return {"ok": True, "status": "NO_PENDING_EDGES", "drained_count": 0}
+
+    links = [_writeback_row_to_cpg_link(r) for r in pending_rows]
+    if kuzu_cpg_db_path is not None:
+        raw_cpg = Path(kuzu_cpg_db_path)
+        if "\x00" in str(raw_cpg) or ".." in raw_cpg.parts:
+            raise ValueError(f"Invalid kuzu_cpg_db_path: {kuzu_cpg_db_path!r}")
+        cpg_parent = Path(_sanitize_local_dir(raw_cpg.parent))
+        cpg_path = (cpg_parent / raw_cpg.name).resolve()
+        if not cpg_path.is_relative_to(cpg_parent):
+            raise ValueError(f"Invalid kuzu_cpg_db_path outside parent: {kuzu_cpg_db_path!r}")
+    else:
+        cpg_path = (safe_mem / "kuzu_cpg.db").resolve()
+    kuzu_stats: Dict[str, Any] = {}
+    cpg_arrow_stats: Dict[str, Any] = {}
+    with KuzuCpgEngine(db_path=str(cpg_path), reset_existing=False, read_only=False) as eng:
+        kuzu_stats = eng.record_cpg_verification_links(links)
+        cpg_arrow_out = (shm_root / "kuzu_cpg_projection.arrow").resolve()
+        if cpg_arrow_out.is_relative_to(shm_root):
+            cpg_arrow_stats = eng.export_cpg_projection_arrow(output_path=str(cpg_arrow_out))
+
+    edge_ids = [int(r[0]) for r in pending_rows]
+    conn_w = sqlite3.connect(str(bus_path), timeout=5.0, uri=False)
+    try:
+        _configure_sqlite_wal_connection(conn_w)
+        conn_w.executemany(
+            "UPDATE ipc_kuzu_writeback_edges SET consumed_by_kuzu = 1 WHERE edge_id = ?",
+            [(eid,) for eid in edge_ids],
+        )
+        conn_w.commit()
+    finally:
+        conn_w.close()
+
+    merged_nodes, merged_edges, _ = load_and_merge_persisted_dual_graph(safe_mem)
+    l2_arrow_stats = publish_arrow_ipc_streams_and_telemetry(
+        memory_dir=safe_mem,
+        dg_nodes=merged_nodes,
+        dg_edges=merged_edges,
+        patterns=[],
+        ipc_dir=shm_root,
+    )
+    return {
+        "ok": True,
+        "status": "WRITEBACK_DRAINED",
+        "drained_count": len(edge_ids),
+        "kuzu_links": kuzu_stats,
+        "cpg_projection_arrow": cpg_arrow_stats,
+        "l2_arrow_streams": l2_arrow_stats.get("streams") if isinstance(l2_arrow_stats, dict) else {},
+    }
+
+
+def _protocol_package_id_lookup() -> Dict[str, str]:
+    """Build normalized protocol token -> canonical 0x package ID map from PROTOCOLS_17."""
+    lookup: Dict[str, str] = {}
+    for _, pname, paddr, _, _ in PROTOCOLS_17:
+        low = pname.lower()
+        lookup[low] = str(paddr)
+        lookup[low.split("_")[0]] = str(paddr)
+    return lookup
+
+
+def emit_cross_protocol_ptb_seeds_from_contagion(
+    ipc_dir: Path | str,
+    memory_dir: Path | str,
+    *,
+    checkpoint: int = 341905794,
+    max_seeds: int = 12,
+) -> Dict[str, Any]:
+    """Emit concrete local-fork cross-protocol PTB seeds from Leontief `cross_protocol_contagion_pairs`
+    into both `shadow_ipc_bus.sqlite3::ipc_cross_protocol_ptb_seeds` and `<ipc_dir>/seeds/` (`PKG-72`)."""
+    from src.sui_audit_workflow.nonlinear_graph_engine import project_decoupled_verifier_search_parameters
+
+    safe_ipc = Path(_sanitize_local_dir(ipc_dir))
+    safe_mem = Path(_sanitize_local_dir(memory_dir))
+    seeds_dir = (safe_ipc / "seeds").resolve()
+    if not seeds_dir.is_relative_to(safe_ipc):
+        raise ValueError("Invalid seeds_dir outside ipc_dir")
+    seeds_dir.mkdir(parents=True, exist_ok=True)
+
+    pkg_lookup = _protocol_package_id_lookup()
+    candidate_pairs: List[Dict[str, Any]] = []
+    seen_pair_keys: set[Tuple[str, str]] = set()
+    for _, pname, _, _, _ in PROTOCOLS_17:
+        proj = project_decoupled_verifier_search_parameters(
+            protocol_key=pname,
+            ipc_dir=safe_ipc,
+            top_k_functions=4,
+            top_k_contagion_pairs=3,
+        )
+        top_fns = proj.get("top_function_priors") or []
+        src_fn = str(top_fns[0].get("module_function") or "pool::swap") if top_fns else "pool::swap"
+        for pair in proj.get("cross_protocol_contagion_pairs") or []:
+            src_p = str(pair.get("source_protocol") or pname).strip()
+            dst_p = str(pair.get("target_protocol") or "").strip()
+            if not src_p or not dst_p or src_p.lower() == dst_p.lower():
+                continue
+            pkey = (src_p.lower(), dst_p.lower())
+            if pkey in seen_pair_keys:
+                continue
+            seen_pair_keys.add(pkey)
+            candidate_pairs.append({
+                "source_protocol": src_p,
+                "target_protocol": dst_p,
+                "source_function": src_fn,
+                "contagion_score": float(pair.get("contagion_score") or 0.0),
+                "bounded_e1_prior": float(pair.get("bounded_e1_prior") or 0.0),
+            })
+
+    candidate_pairs.sort(key=lambda item: (-item["contagion_score"], item["source_protocol"], item["target_protocol"]))
+    selected = candidate_pairs[: max(1, int(max_seeds))]
+    if not selected:
+        return {"ok": True, "status": "NO_CONTAGION_PAIRS", "emitted_count": 0, "sqlite_inserted": 0}
+
+    bus_path = (safe_ipc / "shadow_ipc_bus.sqlite3").resolve()
+    if not bus_path.is_relative_to(safe_ipc):
+        raise ValueError("Invalid shadow_ipc_bus.sqlite3 path")
+
+    now_ms = int(time.time() * 1000)
+    sqlite_inserted = 0
+    emitted_files: List[str] = []
+
+    conn = sqlite3.connect(str(bus_path), timeout=5.0, uri=False)
+    try:
+        _configure_sqlite_wal_connection(conn)
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS ipc_cross_protocol_ptb_seeds (
+                seed_sha256 TEXT PRIMARY KEY,
+                protocols_csv TEXT NOT NULL,
+                checkpoint INTEGER NOT NULL,
+                bcs_tx_v1 BLOB NOT NULL,
+                executed_on_fork INTEGER NOT NULL DEFAULT 0 CHECK (executed_on_fork IN (0,1)),
+                created_at_ms INTEGER NOT NULL
+            ) STRICT"""
+        )
+        for idx, pair in enumerate(selected, 1):
+            src_p = pair["source_protocol"]
+            dst_p = pair["target_protocol"]
+            src_pkg = pkg_lookup.get(src_p.lower()) or pkg_lookup.get(src_p.lower().split("_")[0]) or "0x0"
+            dst_pkg = pkg_lookup.get(dst_p.lower()) or pkg_lookup.get(dst_p.lower().split("_")[0]) or "0x0"
+            protocols_csv = f"{src_p},{dst_p}"
+            seed_obj = {
+                "schema_version": "pkg72-cross-protocol-ptb-seed-v1",
+                "origin": "leontief_contagion_pair",
+                "evidence_tier": "E1_SEARCH_SEED",
+                "local_fork_only": True,
+                "protocol": src_p,
+                "target": src_p.lower(),
+                "protocols": [src_p, dst_p],
+                "protocols_csv": protocols_csv,
+                "checkpoint": int(checkpoint),
+                "contagion_score": round(pair["contagion_score"], 6),
+                "bounded_e1_prior": round(min(0.20, pair["bounded_e1_prior"]), 6),
+                "commands": [
+                    {"step": 1, "protocol": src_p, "package_id": src_pkg, "call": pair["source_function"]},
+                    {"step": 2, "protocol": dst_p, "package_id": dst_pkg, "call": "pool::flash_swap"},
+                ],
+                "created_at_ms": now_ms,
+            }
+            payload_bytes = json.dumps(seed_obj, sort_keys=True).encode("utf-8")
+            seed_sha = hashlib.sha256(payload_bytes).hexdigest()
+            seed_obj["seed_sha256"] = seed_sha
+            cur = conn.execute(
+                """INSERT OR IGNORE INTO ipc_cross_protocol_ptb_seeds
+                   (seed_sha256, protocols_csv, checkpoint, bcs_tx_v1, executed_on_fork, created_at_ms)
+                   VALUES (?, ?, ?, ?, 0, ?)""",
+                (seed_sha, protocols_csv, int(checkpoint), payload_bytes, now_ms),
+            )
+            sqlite_inserted += int(cur.rowcount or 0)
+            seed_path = (seeds_dir / f"cross_protocol_ptb_leontief_{idx:02d}_{seed_sha[:12]}.json").resolve()
+            if seed_path.is_relative_to(seeds_dir):
+                _atomic_write_bytes(seed_path, json.dumps(seed_obj, indent=2, sort_keys=True).encode("utf-8"))
+                emitted_files.append(seed_path.name)
+        conn.commit()
+    finally:
+        conn.close()
+
+    return {
+        "ok": True,
+        "status": "SEEDS_EMITTED",
+        "emitted_count": len(emitted_files),
+        "sqlite_inserted": sqlite_inserted,
+        "seed_files": emitted_files,
+        "memory_dir": str(safe_mem),
+    }
+
+
 def ingest_verified_finding_and_recompute_priors(
     memory_dir: Path,
     finding: Dict[str, Any],
@@ -6219,28 +6625,8 @@ def ingest_verified_finding_and_recompute_priors(
         except Exception:
             arcade_synced = False
 
-    persisted_nodes: List[Dict[str, Any]] = []
-    persisted_edges: List[Dict[str, Any]] = []
-    graph_load_state = "not_loaded"
-    dg_snapshot_path = memory_dir / "dual_graph_state.json"
-    if dg_snapshot_path.is_file():
-        try:
-            snap_obj = json.loads(dg_snapshot_path.read_text(encoding="utf-8"))
-            if isinstance(snap_obj, dict):
-                raw_n = snap_obj.get("nodes") or snap_obj.get("dg_nodes") or []
-                raw_e = snap_obj.get("edges") or snap_obj.get("dg_edges") or []
-                if isinstance(raw_n, list) and isinstance(raw_e, list) and (raw_n or raw_e):
-                    persisted_nodes = list(raw_n)
-                    persisted_edges = list(raw_e)
-                    graph_load_state = "persisted_dual_graph_state"
-        except Exception:
-            graph_load_state = "persisted_dual_graph_corrupt"
-
-    if not persisted_nodes and not persisted_edges:
-        cat_path = ROOT_DIR / "data" / "knowledge" / "advanced_domain_catalog.json"
-        patterns = load_canonical_all_patterns(cat_path) if cat_path.is_file() else []
-        persisted_nodes, persisted_edges = build_174_dual_graph_nodes_and_99_edges(patterns)
-        graph_load_state = "canonical_dual_graph_rehydrated"
+    persisted_nodes, persisted_edges, dg_merge_stats = load_and_merge_persisted_dual_graph(memory_dir)
+    graph_load_state = str(dg_merge_stats.get("graph_load_state") or "canonical_dual_graph_rehydrated")
 
     recomp = recompute_leontief_priors_from_graph(memory_dir, persisted_nodes, persisted_edges)
     return {

@@ -53,6 +53,76 @@ pub fn decayed_catalog_prior(bandit: &Ucb1Bandit, arm: ToolArm, prior: f64) -> f
     prior.min(0.15) / (1.0 + bandit.arms.get(&arm).map_or(0, |s| s.pulls) as f64)
 }
 
+/// Blends a differentiated sub-`0.20` Leontief SBF E1 prior with a CSR/hyperedge mission boost
+/// without ever flattening distinct protocols to `0.2000` (`PKG-72`).
+/// Strictly preserves TGMS cap `< 0.20` and monotonicity in both `base_e1_prior` and `csr_boost`.
+pub fn damped_subcap_leontief_prior(base_e1_prior: f64, csr_boost: f64) -> f64 {
+    let base = if base_e1_prior.is_finite() {
+        base_e1_prior.clamp(0.0, 0.198)
+    } else {
+        0.0
+    };
+    if !csr_boost.is_finite() || csr_boost <= 0.0 {
+        return base;
+    }
+    let headroom = (0.1995 - base).max(0.0);
+    let boost_frac = (csr_boost.clamp(0.0, 1.0) * 0.50).clamp(0.0, 0.50);
+    (base + headroom * boost_frac).min(0.1995)
+}
+
+/// Derives a read-only UCB1 E1 arm prior (`<= 0.15`, `0` pulls, `0` rewards) directly from
+/// Supra-DIIM Leontief `stage_effort_x` (`primal_x`), `adjoint_y`, and 10D Pareto fitness (`PKG-72`).
+/// - High `adjoint_y >= stage_effort_x` (downstream contagion leverage) steers toward formal/concolic
+///   verification (`SuiMoveProver` -> `Z3Cvc5Smt` -> `MovyConcolic` -> `SkryDatalog`).
+/// - High `stage_effort_x > adjoint_y` (direct execution throughput) steers toward dynamic/fork
+///   verification (`ParallaxForkReplay` when `has_live_fork && pareto_scalar >= 0.65`, else `MovyFuzzer`).
+pub fn leontief_arm_prior(
+    stage_effort_x: f64,
+    adjoint_y: f64,
+    pareto10_dims: &[f64; 10],
+    has_grounded_smt: bool,
+    has_companion_spec: bool,
+    has_live_fork: bool,
+    is_admin_or_setup: bool,
+) -> Option<(ToolArm, f64)> {
+    if is_admin_or_setup || !stage_effort_x.is_finite() || !adjoint_y.is_finite() {
+        return None;
+    }
+    let x = stage_effort_x.max(0.0);
+    let y = adjoint_y.max(0.0);
+    if x <= 0.0 && y <= 0.0 {
+        return None;
+    }
+    let active_dims: Vec<f64> = pareto10_dims
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .collect();
+    let pareto_scalar = if active_dims.is_empty() {
+        0.0
+    } else {
+        (active_dims.iter().sum::<f64>() / active_dims.len() as f64).clamp(0.0, 1.0)
+    };
+    let chosen = if y >= x {
+        if has_companion_spec && y >= 0.70 {
+            ToolArm::SuiMoveProver
+        } else if has_grounded_smt {
+            ToolArm::Z3Cvc5Smt
+        } else if has_companion_spec {
+            ToolArm::SuiMoveProver
+        } else {
+            ToolArm::MovyConcolic
+        }
+    } else if has_live_fork && pareto_scalar >= 0.65 {
+        ToolArm::ParallaxForkReplay
+    } else {
+        ToolArm::MovyFuzzer
+    };
+    let drive = (x.max(y) / (1.0 + x.max(y))).clamp(0.0, 1.0);
+    let bonus = (0.03 + 0.09 * drive + 0.03 * pareto_scalar).clamp(0.02, 0.15);
+    Some((chosen, bonus))
+}
+
 #[derive(Debug, Clone, Deserialize)]
 struct LeontiefAtlasPriorWire {
     #[serde(default)]

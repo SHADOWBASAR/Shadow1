@@ -2185,6 +2185,7 @@ impl MultiProtocolAggregator {
             return emitted;
         }
 
+        let mut seen_hdc_sigs: Vec<crate::storage_router::HdcSignature4096> = Vec::new();
         for (tag, protos, calls, mut shared_objs) in candidate_chains.into_iter().take(4) {
             // Pull canonical verified SharedObjects for participating protocols if window lacked them
             if shared_objs.is_empty() {
@@ -2241,6 +2242,12 @@ impl MultiProtocolAggregator {
                 }
             });
             let raw_no_bcs = serde_json::to_vec(&seed_doc).unwrap_or_default();
+            // HdcSignature4096 POPCNT deduplication (strictly outside Gate B/C, PKG-72)
+            let hdc_sig = crate::storage_router::HdcSignature4096::from_bytes(&raw_no_bcs);
+            if seen_hdc_sigs.iter().any(|prev| prev.hamming_distance(&hdc_sig) < 640) {
+                continue;
+            }
+            seen_hdc_sigs.push(hdc_sig);
             let bcs_opt = crate::parallax_fork::ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(&raw_no_bcs);
             let bcs_ready = if let Some(ref bcs) = bcs_opt {
                 let hex_str: String = bcs.iter().map(|b| format!("{:02x}", b)).collect();
@@ -2270,6 +2277,32 @@ impl MultiProtocolAggregator {
             }
         }
         emitted
+    }
+
+    /// Deduplicates synthesized cross-protocol PTB seeds using 4096-bit `HdcSignature4096`
+    /// POPCNT Hamming distance (`min_hamming_bits`, strictly outside Gate B/C, `PKG-72`).
+    pub fn deduplicate_ptb_seeds_with_hdc4096(
+        seeds: Vec<SynthesizedCrossProtocolPtbSeed>,
+        min_hamming_bits: u32,
+    ) -> Vec<SynthesizedCrossProtocolPtbSeed> {
+        let mut seen: Vec<crate::storage_router::HdcSignature4096> = Vec::new();
+        let mut out = Vec::with_capacity(seeds.len());
+        for seed in seeds {
+            let key = format!(
+                "{}|{}|{}|{}",
+                seed.protocols.join(","),
+                seed.checkpoint,
+                seed.command_count,
+                seed.shared_object_ids.join(",")
+            );
+            let sig = crate::storage_router::HdcSignature4096::from_bytes(key.as_bytes());
+            if seen.iter().any(|prev| prev.hamming_distance(&sig) < min_hamming_bits) {
+                continue;
+            }
+            seen.push(sig);
+            out.push(seed);
+        }
+        out
     }
 
     /// Executes a fail-closed `S0..S8` Continuous Falsification State Machine audit transition pass

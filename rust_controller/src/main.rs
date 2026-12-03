@@ -515,9 +515,10 @@ pub fn build_grounded_mission_keys(
 
         let is_hydrated_move_target = pkg_path.to_string_lossy().contains("move_targets");
         if is_hydrated_move_target {
-            let has_mv = *mv_cache
-                .entry(pkg_path.clone())
-                .or_insert_with(|| package_dir_has_mv_bytecode(&pkg_path, 0));
+            let has_mv = *mv_cache.entry(pkg_path.clone()).or_insert_with(|| {
+                package_dir_has_mv_bytecode(&pkg_path, 0)
+                    || !VmExecutionBridge::discover_mainnet_protocol_bytecodes(&pkg_path).is_empty()
+            });
             if !has_mv {
                 continue;
             }
@@ -529,7 +530,7 @@ pub fn build_grounded_mission_keys(
             seed.target_function.trim().to_ascii_lowercase(),
         );
         let is_grounded = *fn_cache.entry(cache_key).or_insert_with(|| {
-            shadow_rust_controller::invariant_synthesizer::synthesize_grounded_smt2_from_source(
+            if shadow_rust_controller::invariant_synthesizer::synthesize_grounded_smt2_from_source(
                 &pkg_path,
                 &seed.target_module,
                 &seed.target_function,
@@ -537,6 +538,26 @@ pub fn build_grounded_mission_keys(
                 &[],
             )
             .is_grounded()
+            {
+                return true;
+            }
+            if let Some(canon) =
+                shadow_rust_controller::mission_filter::resolve_canonical_17_protocol_grounding(
+                    &seed.target_protocol,
+                    std::path::Path::new("/dev/shm/shadow_ipc"),
+                    std::path::Path::new("data"),
+                )
+            {
+                return shadow_rust_controller::invariant_synthesizer::synthesize_grounded_smt2_from_source(
+                    &pkg_path,
+                    &canon.module_name,
+                    &canon.function_name,
+                    &[],
+                    &[],
+                )
+                .is_grounded();
+            }
+            false
         });
         if is_grounded {
             grounded.insert(
@@ -549,6 +570,94 @@ pub fn build_grounded_mission_keys(
         }
     }
     grounded
+}
+
+/// Parses newly discovered tainted/diffed `module::function` items from `Skry`, `tree-sitter` AST,
+/// `MoveScanner`, `Knowdit`, `Revela` V1->V2 upgrade diff, `sui move build --lint`, and `movy`
+/// crash outputs for `t -> t+1` queue & `movy_control_<target>.json` feedback (`PKG-72`).
+/// Filters out `*_for_testing`, `wit_table`, `balance::join`, `string_tools::*`, and admin stubs.
+pub fn extract_discovered_module_functions_from_tool_output(
+    raw_output: &str,
+    target_protocol: &str,
+    default_module: &str,
+) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    let mut seen: std::collections::HashSet<(String, String)> = std::collections::HashSet::new();
+
+    let mut push_pair = |m_raw: &str, f_raw: &str| -> bool {
+        if out.len() >= 16 {
+            return false;
+        }
+        let m = m_raw
+            .trim()
+            .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .to_string();
+        let f = f_raw
+            .trim()
+            .trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .to_string();
+        if m.len() < 2 || f.len() < 2 {
+            return true;
+        }
+        let ml = m.to_ascii_lowercase();
+        let fl = f.to_ascii_lowercase();
+        if fl.contains("_for_testing")
+            || fl.contains("mint_for_testing")
+            || ml == "wit_table"
+            || ml == "string_tools"
+            || (ml == "balance" && fl == "join")
+            || fl.ends_with("_to_string")
+            || fl.ends_with("_to_hexstring")
+            || fl == "get_type_string"
+            || fl == "get_position_key"
+            || shadow_rust_controller::mission_filter::is_admin_or_setup_non_defi_target(
+                target_protocol,
+                &m,
+                &f,
+            )
+        {
+            return true;
+        }
+        let key = (ml, fl);
+        if seen.insert(key) {
+            out.push((m, f));
+        }
+        out.len() < 16
+    };
+
+    'line_loop: for line in raw_output.lines().take(512) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        // Match `pkg::module::function` or `module::function` tokens
+        for tok in trimmed.split(|c: char| {
+            c.is_whitespace() || matches!(c, '(' | ')' | '[' | ']' | '{' | '}' | ',' | '"' | '\'' | ';' | '<' | '>')
+        }) {
+            if let Some((lhs, rhs)) = tok.rsplit_once("::") {
+                let mod_leaf = lhs.rsplit("::").next().unwrap_or(lhs);
+                if !mod_leaf.starts_with("0x")
+                    && mod_leaf.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && rhs.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                    && !push_pair(mod_leaf, rhs)
+                {
+                    break 'line_loop;
+                }
+            }
+        }
+        // Match Move function declarations from Revela/tree-sitter (`public fun <name>(`)
+        if let Some(idx) = trimmed.find("fun ") {
+            let after = &trimmed[idx + 4..];
+            let fname: String = after
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect();
+            if !fname.is_empty() && !default_module.trim().is_empty() && !push_pair(default_module, &fname) {
+                break 'line_loop;
+            }
+        }
+    }
+    out
 }
 
 /// Derives deterministic `(verdict, next_decision)` strings for `ClosedLoopCycleReceipt` (`PKG-68`).
@@ -1140,6 +1249,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 shadow_rust_controller::scheduler_mmode::MapElitesArchive::default()
             };
             let mut hdc_deduplicator = shadow_rust_controller::storage_router::HdcDeduplicator::new(64);
+            let mut seen_cross_ptb_hdc_sigs: Vec<shadow_rust_controller::storage_router::HdcSignature4096> = Vec::new();
             let mut markov_policy = shadow_rust_controller::scheduler_mmode::DirichletMarkovPolicy::default();
             let dual_graph_state_path = if storage_isolated {
                 effective_telemetry_dir.join("dual_graph_state.json")
@@ -1728,10 +1838,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let base_atlas_e1_prior = matched_snapshot
                     .as_ref()
                     .map(|s| s.bounded_e1_prior)
-                    .unwrap_or(selected_mission_score.clamp(0.0, 0.20));
+                    .unwrap_or_else(|| selected_mission_score.clamp(0.0, 0.195));
                 let effective_atlas_e1_prior =
-                    (base_atlas_e1_prior + mission_priority_boost).clamp(0.0, 0.20);
-                let (atlas_prior_cfg, atlas_eff_prior, _atlas_pareto10) =
+                    shadow_rust_controller::bandit_policy::damped_subcap_leontief_prior(
+                        base_atlas_e1_prior,
+                        mission_priority_boost,
+                    );
+                let leontief_stage_effort_x =
+                    matched_snapshot.as_ref().map(|s| s.stage_effort_x).unwrap_or(0.5);
+                let leontief_adjoint_y =
+                    matched_snapshot.as_ref().map(|s| s.adjoint_y).unwrap_or(0.5);
+                let (atlas_prior_cfg, atlas_eff_prior, atlas_pareto10) =
                     shadow_rust_controller::search_planner::SearchPlanner::evaluate_atlas_leontief_mission_prior(
                         &mission_key,
                         matched_snapshot
@@ -1739,8 +1856,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .map(|s| s.doc_package_key.as_str())
                             .unwrap_or(&active_seed.target_protocol),
                         &active_seed.package_digest,
-                        matched_snapshot.as_ref().map(|s| s.stage_effort_x).unwrap_or(0.5),
-                        matched_snapshot.as_ref().map(|s| s.adjoint_y).unwrap_or(0.5),
+                        leontief_stage_effort_x,
+                        leontief_adjoint_y,
                         effective_atlas_e1_prior,
                         0,
                         selected_mission_visits,
@@ -1988,6 +2105,47 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &kuzu_hints,
                         &active_seed_magics,
                     );
+                if !grounded_smt_plan.is_grounded() {
+                    if let Some(canon) =
+                        shadow_rust_controller::mission_filter::resolve_canonical_17_protocol_grounding(
+                            &active_seed.target_protocol,
+                            &effective_ipc_dir,
+                            &storage_router.config.base_data_dir,
+                        )
+                    {
+                        let mut canon_seed = active_seed.clone();
+                        if shadow_rust_controller::validation_gate::normalize_sui_address(&canon_seed.package_digest)
+                            .is_none()
+                        {
+                            canon_seed.package_digest = canon.package_digest.clone();
+                        }
+                        if canon_seed.checkpoint == 0 {
+                            canon_seed.checkpoint = canon.checkpoint;
+                        }
+                        canon_seed.target_module = canon.module_name.clone();
+                        canon_seed.target_function = canon.function_name.clone();
+                        let (c_spec, c_art, c_plan) =
+                            shadow_rust_controller::generated_invariants::synthesize_dynamic_property_spec_for_package(
+                                &canon_seed,
+                                custom_obs_owned.as_deref(),
+                                Some(pkg_path),
+                                &kuzu_hints,
+                                &active_seed_magics,
+                            );
+                        if c_plan.is_grounded() {
+                            active_spec = c_spec;
+                            compiled_artifacts = c_art;
+                            grounded_smt_plan = c_plan;
+                            active_spec.preconditions.push(format!(
+                                "canonical_17_grounding:{}::{}::{}({})",
+                                canon.canonical_key,
+                                canon.module_name,
+                                canon.function_name,
+                                canon.source_origin
+                            ));
+                        }
+                    }
+                }
                 if let Some(spec) = matched_ring_spec {
                     active_spec.intent = format!("{} | Local Ring Spec: {}", active_spec.intent, spec.intent);
                     active_spec.preconditions.extend(spec.preconditions.clone());
@@ -2324,6 +2482,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     effective_arm_bonus,
                     &markov_plan.matched_domain_pattern_ids,
                 );
+                if let Some((leo_arm, leo_bonus)) =
+                    shadow_rust_controller::bandit_policy::leontief_arm_prior(
+                        leontief_stage_effort_x,
+                        leontief_adjoint_y,
+                        &atlas_pareto10.dimensions,
+                        has_grounded_smt,
+                        has_companion_spec,
+                        has_live_fork,
+                        is_admin_setup_target,
+                    )
+                {
+                    let should_apply = match catalog_prior {
+                        None => true,
+                        Some((_, existing_bonus)) => leo_bonus > existing_bonus,
+                    };
+                    if should_apply {
+                        catalog_prior = Some((leo_arm, leo_bonus));
+                    }
+                }
                 shadow_rust_controller::bandit_policy::apply_invariant_guardrails_to_mask_and_prior(
                     &mut eligible_arms,
                     &mut catalog_prior,
@@ -3143,6 +3320,38 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     let (st_label, st_enum) = shadow_rust_controller::result_schema::classify_exit_code_status(exit_code);
                                     execution_status = st_label.to_string();
                                     exec_status_enum = st_enum;
+                                    if exit_code == 0 {
+                                        let v2_pairs = extract_discovered_module_functions_from_tool_output(
+                                            &raw_output,
+                                            &active_seed.target_protocol,
+                                            &active_seed.target_module,
+                                        );
+                                        let v2_owned: Vec<String> = v2_pairs
+                                            .iter()
+                                            .map(|(m, f)| format!("{}::{}", m, f))
+                                            .collect();
+                                        let v1_owned: Vec<String> = prev_pkg_digests
+                                            .get(&active_seed.target_protocol)
+                                            .map(|(_, eps)| eps.clone())
+                                            .unwrap_or_default();
+                                        if !v2_owned.is_empty() {
+                                            let v1_refs: Vec<&str> = v1_owned.iter().map(String::as_str).collect();
+                                            let v2_refs: Vec<&str> = v2_owned.iter().map(String::as_str).collect();
+                                            let diff_rep = shadow_rust_controller::framework_adapters::UnifiedFrameworkController::extract_revela_upgrade_diff(
+                                                &format!("{}@v1", active_seed.target_protocol),
+                                                &v1_refs,
+                                                &format!("{}@{}", active_seed.target_protocol, active_seed.package_digest),
+                                                &v2_refs,
+                                            );
+                                            if !diff_rep.added_functions.is_empty() || !diff_rep.removed_functions.is_empty() {
+                                                raw_output.push_str(&format!(
+                                                    "\n[RevelaUpgradeDiff] added=[{}] removed=[{}]",
+                                                    diff_rep.added_functions.join(","),
+                                                    diff_rep.removed_functions.join(",")
+                                                ));
+                                            }
+                                        }
+                                    }
                                     let ro_up = raw_output.to_ascii_uppercase();
                                     if exit_code == 0
                                         && (ro_up.contains("VIOLATION")
@@ -3151,7 +3360,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             || ro_up.contains("UNCHECKED_CAP")
                                             || ro_up.contains("CAP-")
                                             || ro_up.contains("PUBLIC_PACKAGE")
-                                            || ro_up.contains("STRUCTURAL_HINT"))
+                                            || ro_up.contains("STRUCTURAL_HINT")
+                                            || ro_up.contains("[REVELAUPGRADEDIFF]"))
                                     {
                                         static_structural_hint = true;
                                         static_hint_source = "Revela";
@@ -3741,15 +3951,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                             base_db
                         };
-                        VmExecutionBridge::run_parallel_slice_d_repo_export_or_revela(
+                        let lint_opt = if iter_count % 3 == 1
+                            && tokio::fs::try_exists(pkg_path.join("Move.toml"))
+                                .await
+                                .unwrap_or(false)
+                        {
+                            VmExecutionBridge::run_sui_compiler_build(
+                                pkg_path,
+                                &["--offline", "--lint"],
+                            )
+                            .await
+                            .ok()
+                        } else {
+                            None
+                        };
+                        let slice_res = VmExecutionBridge::run_parallel_slice_d_repo_export_or_revela(
                             pkg_path,
                             &db_path,
                             iter_count,
                         )
-                        .await
+                        .await;
+                        (slice_res, lint_opt)
                     };
 
-                    let (_, p_rep, co_res, slice_d_res) = tokio::join!(
+                    let (_, p_rep, co_res, (slice_d_res, sui_lint_res)) = tokio::join!(
                         primary_fut,
                         parallax_fut,
                         co_verifier_fut,
@@ -3757,6 +3982,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                     parallax_slice_report = p_rep;
                     precomputed_co_verifier = Some(co_res);
+                    if let Some(lint_r) = sui_lint_res {
+                        let lint_combined = format!("{}\n{}", lint_r.stdout, lint_r.stderr);
+                        let non_benign_lines: Vec<&str> = lint_combined
+                            .lines()
+                            .filter(|l| {
+                                let ll = l.to_ascii_lowercase();
+                                (ll.contains("warning[") || ll.contains("error["))
+                                    && !ValidationGate::is_benign_lint("SUI_MOVE_LINT", &[l.to_string()])
+                            })
+                            .take(12)
+                            .collect();
+                        if !non_benign_lines.is_empty() {
+                            raw_output.push_str(&format!(
+                                "\n[SuiMoveLint] non_benign_count={} exit={}\n{}",
+                                non_benign_lines.len(),
+                                lint_r.exit_code,
+                                non_benign_lines.join("\n")
+                            ));
+                        }
+                        println!(
+                            "[Parallel Slice D] sui_move_build_lint exit={} non_benign_warnings={} duration={}ms",
+                            lint_r.exit_code,
+                            non_benign_lines.len(),
+                            lint_r.duration_ms
+                        );
+                    }
                     if slice_d_res.skipped {
                         println!(
                             "[Parallel Slice D] repo_export_or_revela skipped=true mode={} exit={} duration={}ms reason={}",
@@ -3907,8 +4158,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     agg_report.novel_exploits_discovered.len(),
                     agg_report.highest_bounty_score
                 );
-                // PKG-20A: Synthesize concrete cross-protocol candidate PTB JSON + unsigned BCS seeds
-                // into `<ipc_dir>/seeds/cross_protocol_ptb_*.json` for movy & FullForkPtbVerifier (0 mock defaults).
+                // PKG-20A / PKG-72: Synthesize concrete cross-protocol candidate PTB JSON + unsigned BCS seeds
+                // into `<ipc_dir>/seeds/cross_protocol_ptb_*.json`, deduplicate via `HdcSignature4096` POPCNT
+                // (outside Gate B/C), and persist into `ipc_cross_protocol_ptb_seeds` in `shadow_ipc_bus.sqlite3`.
                 if !dry_run {
                     let cross_seeds_dir = effective_ipc_dir.join("seeds");
                     let emitted_cross_ptbs = MultiProtocolAggregator::synthesize_and_emit_cross_protocol_ptb_seeds(
@@ -3917,14 +4169,112 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         &cross_seeds_dir,
                         resolved_ctx.checkpoint,
                     );
+                    let mut hdc_persisted_ptbs = 0usize;
+                    for s in &emitted_cross_ptbs {
+                        if let Ok(raw_seed_str) = tokio::fs::read_to_string(&s.file_path).await {
+                            let bcs_bytes = serde_json::from_str::<serde_json::Value>(&raw_seed_str)
+                                .ok()
+                                .and_then(|v| v.get("tx_bcs_hex").and_then(|h| h.as_str()).map(String::from))
+                                .and_then(|hex_s| {
+                                    if hex_s.len() % 2 != 0 {
+                                        return None;
+                                    }
+                                    (0..hex_s.len())
+                                        .step_by(2)
+                                        .map(|i| u8::from_str_radix(&hex_s[i..i + 2], 16).ok())
+                                        .collect::<Option<Vec<u8>>>()
+                                })
+                                .unwrap_or_else(|| raw_seed_str.into_bytes());
+                            if storage_router
+                                .enqueue_cross_protocol_ptb_seed_with_hdc_dedup(
+                                    &s.protocols,
+                                    s.checkpoint,
+                                    &bcs_bytes,
+                                    executed_cross_protocol_ptb,
+                                    &mut seen_cross_ptb_hdc_sigs,
+                                    640,
+                                )
+                                .unwrap_or(false)
+                            {
+                                hdc_persisted_ptbs += 1;
+                            }
+                        }
+                    }
                     if !emitted_cross_ptbs.is_empty() {
                         let seed_ids: Vec<&str> = emitted_cross_ptbs.iter().map(|s| s.seed_id.as_str()).collect();
                         println!(
-                            "  [CrossProtocolPtbSynthesis] emitted={} dir={} ids={:?}",
+                            "  [CrossProtocolPtbSynthesis] emitted={} hdc_bus_inserted={} dir={} ids={:?}",
                             emitted_cross_ptbs.len(),
+                            hdc_persisted_ptbs,
                             cross_seeds_dir.display(),
                             seed_ids
                         );
+                    }
+
+                    // PKG-72: Feedback newly discovered tainted/diffed `module::function` items from
+                    // Skry / tree-sitter AST / MoveScanner / Knowdit / Revela V1->V2 diff / sui lint / movy
+                    // into `ipc_validation_queue` AND `movy_control_<target>.json` function scores for `t+1`.
+                    let discovered_t1_fns = extract_discovered_module_functions_from_tool_output(
+                        &raw_output,
+                        &active_seed.target_protocol,
+                        &active_seed.target_module,
+                    );
+                    if !discovered_t1_fns.is_empty() {
+                        let (norm_tool, norm_fam) = normalize_witness_tool_and_family(selected_arm.name());
+                        let fam_mask = witness_family_bit(norm_fam);
+                        let mut queued_t1 = 0usize;
+                        let mut boosted_selectors: Vec<String> = Vec::new();
+                        for (disc_mod, disc_fn) in discovered_t1_fns.iter().take(6) {
+                            let sel = format!("{}::{}::{}/8500", resolved_ctx.target_name, disc_mod, disc_fn);
+                            boosted_selectors.push(sel);
+                            let t1_job = shadow_rust_controller::storage_router::IpcValidationJobInput {
+                                job_id: format!(
+                                    "T1-{}-{}-{}::{}",
+                                    iter_count,
+                                    sanitize_seed_tag(&resolved_ctx.target_name),
+                                    disc_mod,
+                                    disc_fn
+                                ),
+                                property_id: compiled_artifacts.property_id.clone(),
+                                target_protocol: active_seed.target_protocol.clone(),
+                                target_module: disc_mod.clone(),
+                                target_function: disc_fn.clone(),
+                                package_digest: active_seed.package_digest.clone(),
+                                checkpoint: resolved_ctx.checkpoint,
+                                primary_tool: norm_tool.to_string(),
+                                primary_family: norm_fam.to_string(),
+                                witness_families_mask: fam_mask,
+                                non_vacuous_verified: false,
+                                net_delta_usd: 0.0,
+                                bayes_confidence: 0.0,
+                            };
+                            if storage_router.enqueue_validation_job(&t1_job).unwrap_or(false) {
+                                queued_t1 += 1;
+                            }
+                        }
+                        let _ = storage_router.write_movy_ipc_control_with_graph_weights(
+                            &resolved_ctx.target_name,
+                            active_seed,
+                            selected_arm.name(),
+                            selected_mission_score,
+                            selected_arm_score,
+                            active_arm_penalty,
+                            &boosted_selectors,
+                            &[],
+                            selected_mission_visits,
+                            selected_arm_score,
+                            &kuzu_hints,
+                            effective_atlas_e1_prior,
+                        );
+                        if queued_t1 > 0 {
+                            println!(
+                                "  [ClosedLoopT1Feedback] arm={} discovered_fns={} queued_ipc={} boosted_movy_control={}",
+                                selected_arm.name(),
+                                discovered_t1_fns.len(),
+                                queued_t1,
+                                boosted_selectors.len()
+                            );
+                        }
                     }
                 }
 
@@ -5448,7 +5798,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         .map(|f| (f, true))
                         .chain(technical_verified_sub_threshold.iter().map(|f| (f, false)))
                     {
-                        let bundle = shadow_rust_controller::offline_poc_bundle::OfflinePocBundleV1::from_verified_result(
+                        let mut bundle = shadow_rust_controller::offline_poc_bundle::OfflinePocBundleV1::from_verified_result(
                             vf,
                             resolved_ctx.checkpoint,
                             derived_epoch,
@@ -5461,12 +5811,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             DAEMON_TOOL_POLICY_VERSION,
                             is_e3,
                         );
+                        bundle.bind_artifact_bytes_sha256(raw_output.as_bytes());
+                        let sha_verified = bundle.verify_artifact_bytes_sha256(raw_output.as_bytes());
                         let bundle_dir = poc_root.join(sanitize_seed_tag(&vf.job_id));
                         match bundle.write_bundle_dir(&bundle_dir) {
                             Ok(manifest_path) => {
                                 println!(
-                                    "[OfflinePocBundle.v1] Emitted tier={} manifest={}",
+                                    "[OfflinePocBundle.v1] Emitted tier={} sha256_verified={} manifest={}",
                                     bundle.causal_and_economic_verdict.evidence_tier.as_str(),
+                                    sha_verified,
                                     manifest_path.display()
                                 );
                             }

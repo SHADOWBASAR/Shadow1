@@ -499,16 +499,23 @@ pub(crate) async fn prepare_fuzz_context(
         TrivialBackStore::T2(EmptyStore)
     };
     let env = CachedStore::new(inner);
-    let master_env_path = std::path::Path::new("/dev/shm/shadow/master_env.bin");
-    let fallback_master =
-        std::path::Path::new("/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin");
-    let chosen_master = if tokio::fs::try_exists(master_env_path).await.unwrap_or(false) {
-        Some(master_env_path)
-    } else if tokio::fs::try_exists(fallback_master).await.unwrap_or(false) {
-        Some(fallback_master)
-    } else {
-        None
-    };
+    let master_candidates = [
+        "/dev/shm/shadow/master_env.bin",
+        "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
+        "/srv/shadow/prod/shadow_cache/master_env.bin",
+        "/srv/shadow/prod/movy_runs/cetus_clmm/output_latest/env.bin",
+        "/srv/shadow/ref/shadow_cache/master_env.bin",
+        "/srv/shadow/ref/movy_runs/cetus_clmm/output_latest/env.bin",
+        "/mnt/disks/shadow-data/movy_runs/cetus_clmm/output_latest/env.bin",
+    ];
+    let mut chosen_master: Option<&std::path::Path> = None;
+    for cand in master_candidates {
+        let p = std::path::Path::new(cand);
+        if tokio::fs::try_exists(p).await.unwrap_or(false) {
+            chosen_master = Some(p);
+            break;
+        }
+    }
     if let Some(mp) = chosen_master {
         tracing::info!(
             "Pre-seeding base environment from master snapshot {}",
@@ -532,6 +539,17 @@ pub(crate) async fn prepare_fuzz_context(
     };
     for extra_snap_str in [
         "/dev/shm/shadow/hydrated_master_snapshot/env.bin",
+        "/srv/shadow/prod/movy_runs/sui_x_oracle_rules/output_latest/env.bin",
+        "/srv/shadow/prod/movy_runs/turbos_bucket_aftermath/output_latest/env.bin",
+        "/srv/shadow/prod/movy_runs/deepbook/output_latest/env.bin",
+        "/srv/shadow/prod/movy_runs/scallop_protocol/output_latest/env.bin",
+        "/srv/shadow/prod/movy_runs/suilend/output_latest/env.bin",
+        "/srv/shadow/prod/movy_runs/navi_prime/output_latest/env.bin",
+        "/srv/shadow/prod/movy_runs/x_oracle/output_latest/env.bin",
+        "/srv/shadow/prod/movy_runs/triplet1_cetus_navi_deepbook/output_latest/env.bin",
+        "/srv/shadow/prod/movy_runs/triplet2_scallop_suilend_xoracle/output_latest/env.bin",
+        "/srv/shadow/ref/movy_runs/sui_x_oracle_rules/output_latest/env.bin",
+        "/srv/shadow/ref/movy_runs/deepbook/output_latest/env.bin",
         "/mnt/disks/shadow-data/movy_runs/sui_x_oracle_rules/output_latest/env.bin",
         "/mnt/disks/shadow-data/movy_runs/turbos_bucket_aftermath/output_latest/env.bin",
         "/mnt/disks/shadow-data/movy_runs/deepbook/output_latest/env.bin",
