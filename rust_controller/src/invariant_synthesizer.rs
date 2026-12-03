@@ -3157,6 +3157,102 @@ pub fn synthesize_movy_extra_source_oracle_with_mutation(
         String::new()
     };
 
+    // ABI-exact hook contract (`external_frameworks/movy/crates/movy-fuzz/src/mutators/sequence/hooks.rs:118-176`):
+    // When the target function has no generic type parameters and all non-TxContext parameters are
+    // Move primitives, mirror the exact parameter signature so Movy attaches `movy_pre_<fn>` / `movy_post_<fn>`
+    // without skipping on arity/type mismatch.
+    let abi_exact_hooks = parsed_sig.as_ref().and_then(|(_, _, sig)| {
+        if !sig.type_params.trim().is_empty() {
+            return None;
+        }
+        let non_ctx_params: Vec<(String, String)> = sig
+            .params
+            .iter()
+            .filter(|(_, ty)| !ty.contains("TxContext"))
+            .map(|(n, ty)| (sanitize_move_ident(n), ty.trim().to_string()))
+            .collect();
+        if non_ctx_params.is_empty() {
+            return None;
+        }
+        let all_primitive = non_ctx_params.iter().all(|(_, ty)| {
+            matches!(
+                ty.as_str(),
+                "bool" | "u8" | "u16" | "u32" | "u64" | "u128" | "u256" | "address"
+            )
+        });
+        if !all_primitive {
+            return None;
+        }
+        let param_list = non_ctx_params
+            .iter()
+            .map(|(n, ty)| format!("{n}: {ty}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let pre_body = non_ctx_params
+            .iter()
+            .map(|(n, _)| format!("    let _ = {n};"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let lower_fn = fn_ident.to_ascii_lowercase();
+        let post_check = if lower_fn.contains("shlw")
+            && non_ctx_params.iter().any(|(_, ty)| ty == "u256")
+        {
+            let u256_name = non_ctx_params
+                .iter()
+                .find(|(_, ty)| ty == "u256")
+                .map(|(n, _)| n.as_str())
+                .unwrap_or("n");
+            format!(
+                "    // Grounded observation: {safe_obs}\n\
+                 \x20   if ((({u256_name} >> 192) != 0u256) && ({u256_name} <= 0xffffffffffffffffffffffffffffffffffffffffffffffff0000000000000000u256)) {{\n\
+                 \x20       oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH);\n\
+                 \x20   }};"
+            )
+        } else if let Some((num_name, num_ty)) = non_ctx_params.iter().find(|(_, ty)| {
+            matches!(ty.as_str(), "u8" | "u16" | "u32" | "u64" | "u128" | "u256")
+        }) {
+            format!(
+                "    // Grounded observation: {safe_obs}\n\
+                 \x20   if ({num_name} == 0{num_ty}) {{\n\
+                 \x20       oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH);\n\
+                 \x20   }};"
+            )
+        } else {
+            format!(
+                "    // Grounded observation: {safe_obs}\n\
+                 \x20   if (false) {{ oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH); }};"
+            )
+        };
+        let post_unused = non_ctx_params
+            .iter()
+            .map(|(n, _)| format!("    let _ = {n};"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        Some(format!(
+            "public fun movy_pre_{fn_ident}({param_list}) {{\n\
+             {pre_body}\n\
+             }}\n\n\
+             public fun movy_post_{fn_ident}({param_list}) {{\n\
+             {post_unused}\n\
+             {post_check}\n\
+             }}\n"
+        ))
+    });
+
+    let hook_fns = abi_exact_hooks.unwrap_or_else(|| {
+        format!(
+            "public fun movy_pre_{fn_ident}(pre_metric: u64): u64 {{\n\
+             \x20   pre_metric\n\
+             }}\n\n\
+             public fun movy_post_{fn_ident}(pre_metric: u64, post_metric: u64, invariant_holds: bool) {{\n\
+             \x20   // Grounded observation: {safe_obs}\n\
+             \x20   if (!invariant_holds || (pre_metric > 0 && post_metric == 0)) {{\n\
+             \x20       oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH);\n\
+             \x20   }}\n\
+             }}\n"
+        )
+    });
+
     Some(format!(
         "// [SHADOW_MOVY_ORACLE] target={target_protocol}::{target_module}::{target_function}\n\
          // archetype={archetype_id} patterns=[{patterns_str}]\n\
@@ -3167,15 +3263,7 @@ pub fn synthesize_movy_extra_source_oracle_with_mutation(
          use 0xdeadbeef::oracle;\n\n\
          const SHADOW_ERR_INVARIANT_BREACH: u64 = 9001;\n\
          {mutation_const}\n\
-         public fun movy_pre_{fn_ident}(pre_metric: u64): u64 {{\n\
-             pre_metric\n\
-         }}\n\n\
-         public fun movy_post_{fn_ident}(pre_metric: u64, post_metric: u64, invariant_holds: bool) {{\n\
-             // Grounded observation: {safe_obs}\n\
-             if (!invariant_holds || (pre_metric > 0 && post_metric == 0)) {{\n\
-                 oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH);\n\
-             }}\n\
-         }}\n"
+         {hook_fns}"
     ))
 }
 

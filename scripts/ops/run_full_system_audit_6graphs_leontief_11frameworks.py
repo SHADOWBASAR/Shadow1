@@ -37,6 +37,7 @@ from edge_memory.sync_unified_multi_graph import (
     verify_helixdb_hybrid_vector_to_graph_gate,
 )
 from scripts.knowdit_rex_ityfuzz_graph_engine import analyze_package
+from src.sui_audit_workflow.azure_paths import resolve_bin_dir
 from src.sui_audit_workflow.nonlinear_graph_engine import (
     SparseCsrMatrix,
     sherman_morrison_woodbury_update,
@@ -44,6 +45,20 @@ from src.sui_audit_workflow.nonlinear_graph_engine import (
 
 SCHEMA_VERSION = "pkg70-full-audit-v1"
 DEFAULT_MAX_PACKAGES = 10
+_ORIG_SHUTIL_WHICH = shutil.which
+_EXTRA_TOOL_BIN_DIRS = (
+    "/usr/local/bin",
+    "/opt/shadow/bin",
+    "/srv/shadow/prod/bin",
+    "/root/.dotnet/tools",
+    "/home/azureuser/.dotnet/tools",
+)
+_SKRY_FATAL_MARKERS = (
+    "[error]",
+    "no rule files found",
+    "traceback (most recent call last)",
+    "fatal",
+)
 
 _SMT_TEMPLATE_BY_DEFECT: dict[str, tuple[str, str, str]] = {
     "A1": (
@@ -525,13 +540,20 @@ def _scan_move_file_for_risks(
 
 def _default_command_runner(argv: list[str], timeout_s: int = 15) -> dict[str, Any]:
     started = time.perf_counter()
+    env = os.environ.copy()
+    if argv and "skry" in Path(argv[0]).name.lower():
+        env["SKRY_NO_LLM"] = "1"
+        env["SKRY_SKIP_LLM"] = "1"
+        env.pop("SKRY_LLM_MODE", None)
     try:
         proc = subprocess.run(
             argv,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=max(1, int(timeout_s)),
             check=False,
+            env=env,
         )
         return {
             "returncode": int(proc.returncode),
@@ -548,27 +570,126 @@ def _default_command_runner(argv: list[str], timeout_s: int = 15) -> dict[str, A
         }
 
 
+def _resolve_tool_binary(bin_candidates: Sequence[str]) -> tuple[str | None, str | None]:
+    extra_dirs = [resolve_bin_dir(REPO_ROOT), *_EXTRA_TOOL_BIN_DIRS]
+    extra_path = os.pathsep.join(d for d in extra_dirs if d and os.path.isdir(d))
+    for cand in bin_candidates:
+        found = shutil.which(cand)
+        if not found and extra_path and shutil.which is _ORIG_SHUTIL_WHICH:
+            found = shutil.which(cand, path=extra_path)
+        if found:
+            return cand, found
+    return None, None
+
+
 def _probe_tool_status(
     tool_name: str,
     bin_candidates: Sequence[str],
     probe_args: Sequence[str],
     runner: Callable[[list[str], int], dict[str, Any]],
+    *,
+    probe_args_by_bin: dict[str, Sequence[str]] | None = None,
 ) -> dict[str, Any]:
-    resolved: str | None = None
-    for cand in bin_candidates:
-        found = shutil.which(cand)
-        if found:
-            resolved = found
-            break
+    matched_cand, resolved = _resolve_tool_binary(bin_candidates)
     if not resolved:
         return {"tool": tool_name, "status": "UNAVAILABLE", "binary": None}
-    res = runner([resolved, *probe_args], 10)
+    args_to_use = (
+        probe_args_by_bin[matched_cand]
+        if (probe_args_by_bin and matched_cand in probe_args_by_bin)
+        else probe_args
+    )
+    res = runner([resolved, *args_to_use], 10)
     return {
         "tool": tool_name,
         "status": "OK" if res.get("returncode", 1) == 0 else "EXECUTED_NONZERO",
         "binary": resolved,
         "duration_ms": res.get("duration_ms", 0.0),
     }
+
+
+def _classify_skry_package_run(
+    res: dict[str, Any],
+    out_dir: Path,
+    facts_dir: Path,
+) -> tuple[bool, int, int]:
+    rc = int(res.get("returncode", 1))
+    combined = f"{res.get('stdout', '')}\n{res.get('stderr', '')}".lower()
+    has_fatal = any(marker in combined for marker in _SKRY_FATAL_MARKERS)
+
+    violations = 0
+    valid_json_found = False
+    if out_dir.is_dir():
+        for jf in sorted(out_dir.glob("OUT-*.json")):
+            try:
+                parsed = json.loads(jf.read_text(encoding="utf-8", errors="ignore"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if isinstance(parsed, dict):
+                valid_json_found = True
+                total_val = parsed.get("total")
+                if isinstance(total_val, int):
+                    violations += total_val
+                elif isinstance(parsed.get("violations"), list):
+                    violations += len(parsed["violations"])
+
+    facts_count = len(list(facts_dir.glob("*.facts.md"))) if facts_dir.is_dir() else 0
+    if rc == 0 and not has_fatal:
+        return True, violations, facts_count
+    if rc == 1 and not has_fatal and (valid_json_found or facts_count > 0):
+        return True, violations, facts_count
+    return False, violations, facts_count
+
+
+def _run_skry_live_audit(
+    skry_probe: dict[str, Any],
+    pkg_dirs: Sequence[Path],
+    ipc_root: Path,
+    runner: Callable[[list[str], int], dict[str, Any]],
+) -> None:
+    skry_bin = skry_probe.get("binary")
+    if not skry_bin or not pkg_dirs:
+        return
+    skry_base = ipc_root / "pkg70_skry"
+    skry_base.mkdir(parents=True, exist_ok=True)
+    scanned = 0
+    total_violations = 0
+    total_facts = 0
+    any_ok = False
+    any_fatal = False
+    for pkg_dir in pkg_dirs[:3]:
+        out_dir = skry_base / pkg_dir.name
+        facts_dir = out_dir / "facts"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        facts_dir.mkdir(parents=True, exist_ok=True)
+        res = runner(
+            [
+                str(skry_bin),
+                "analyze",
+                str(pkg_dir),
+                "-o",
+                "json",
+                "-O",
+                str(out_dir),
+                "--facts-dir",
+                str(facts_dir),
+            ],
+            25,
+        )
+        ok, v_count, f_count = _classify_skry_package_run(res, out_dir, facts_dir)
+        scanned += 1
+        total_violations += v_count
+        total_facts += f_count
+        if ok:
+            any_ok = True
+        else:
+            any_fatal = True
+    skry_probe["packages_scanned"] = scanned
+    skry_probe["violations_count"] = total_violations
+    skry_probe["facts_files_count"] = total_facts
+    if any_fatal and not any_ok:
+        skry_probe["status"] = "EXECUTED_NONZERO"
+    elif any_ok:
+        skry_probe["status"] = "OK"
 
 
 def _evaluate_smt_dual_solver(
@@ -681,8 +802,8 @@ def audit_eleven_frameworks_and_e2_corroboration(
     runner = command_runner or _default_command_runner
 
     bins = solver_bins or {
-        "z3": shutil.which("z3"),
-        "cvc5": shutil.which("cvc5"),
+        "z3": _resolve_tool_binary(["z3"])[1],
+        "cvc5": _resolve_tool_binary(["cvc5"])[1],
     }
 
     cvlm_probe = _probe_tool_status("cvlm", ["cvlm"], ["--version"], runner)
@@ -691,16 +812,23 @@ def audit_eleven_frameworks_and_e2_corroboration(
         if cvlm_verify.get("returncode") == 127 or "BLOCKED_BY_MISSING_CERTORA_PROVER" in (cvlm_verify.get("stdout", "") + cvlm_verify.get("stderr", "")):
             cvlm_probe["status"] = "BLOCKED_BY_MISSING_CERTORA_PROVER"
 
+    skry_probe = _probe_tool_status("skry", ["skry"], ["--help"], runner)
     framework_statuses = [
-        _probe_tool_status("skry", ["skry"], ["--help"], runner),
-        _probe_tool_status("move-scanner", ["move-scanner"], ["--version"], runner),
+        skry_probe,
+        _probe_tool_status("move-scanner", ["move-scanner"], ["--help"], runner),
         {"tool": "knowdit", "status": "OK", "binary": "scripts/knowdit_rex_ityfuzz_graph_engine.py"},
         _probe_tool_status("knowdit-parser", ["knowdit-parser"], ["--help"], runner),
-        _probe_tool_status("revela", ["revela"], ["--version"], runner),
+        _probe_tool_status("revela", ["revela"], ["--help"], runner),
         _probe_tool_status("sui", ["sui"], ["--version"], runner),
-        _probe_tool_status("movy_static_analysis", ["movy"], ["--version"], runner),
-        _probe_tool_status("movy_fuzz", ["movy"], ["--version"], runner),
-        _probe_tool_status("sui-prover", ["sui-prover", "boogie"], ["--version"], runner),
+        _probe_tool_status("movy_static_analysis", ["movy"], ["--help"], runner),
+        _probe_tool_status("movy_fuzz", ["movy"], ["--help"], runner),
+        _probe_tool_status(
+            "sui-prover",
+            ["sui-prover", "boogie"],
+            ["--version"],
+            runner,
+            probe_args_by_bin={"boogie": ["/version"]},
+        ),
         {
             "tool": "z3_cvc5_dual_solver",
             "status": "OK" if (bins.get("z3") and bins.get("cvc5")) else "UNAVAILABLE",
@@ -713,6 +841,7 @@ def audit_eleven_frameworks_and_e2_corroboration(
     scanned_functions: list[dict[str, Any]] = []
     raw_candidates: list[dict[str, Any]] = []
     packages_analyzed = 0
+    pkg_dirs: list[Path] = []
     if mt_root.is_dir():
         pkg_dirs = sorted(
             [p for p in mt_root.iterdir() if p.is_dir() and not p.name.startswith(".")],
@@ -725,6 +854,8 @@ def audit_eleven_frameworks_and_e2_corroboration(
                 fns, cands = _scan_move_file_for_risks(move_file, pkg_dir.name)
                 scanned_functions.extend(fns)
                 raw_candidates.extend(cands)
+
+    _run_skry_live_audit(skry_probe, pkg_dirs, ipc_root, runner)
 
     smt_dir = ipc_root / "pkg70_smt"
     smt_dir.mkdir(parents=True, exist_ok=True)

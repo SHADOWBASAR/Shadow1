@@ -1380,15 +1380,17 @@ impl FullForkPtbVerifier {
             // Fail closed unless concrete structurally-valid BCS TransactionData bytes are supplied.
             if let Some(raw_bytes) = candidate_ptb_bcs {
                 if crate::parallax_fork::ParallaxForkRunner::is_structural_transaction_data_v1(raw_bytes) {
+                    let funded_sender =
+                        crate::parallax_fork::ParallaxForkRunner::resolve_funded_fork_sender(None);
                     let sim_client = SuiSimulationClient::new(endpoint_kind);
                     let _envelope = sim_client.build_replay_payload(
                         raw_bytes,
-                        "0x0000000000000000000000000000000000000000000000000000000000000000",
+                        &funded_sender,
                         50_000_000,
                     );
                     let grpc_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
                         transaction_bytes: raw_bytes.to_vec(),
-                        sender: "0x0000000000000000000000000000000000000000000000000000000000000000".to_string(),
+                        sender: funded_sender.clone(),
                         gas_price: 1_000,
                         gas_budget: 50_000_000,
                     };
@@ -1405,8 +1407,10 @@ impl FullForkPtbVerifier {
                         if status_ok && resp.error_message.is_none() && has_concrete_effects {
                             live_fork_confirmed = true;
                             let sim_ev_usd =
-                                crate::parallax_fork::ParallaxForkRunner::extract_real_extraction_usd_from_events(
+                                crate::parallax_fork::ParallaxForkRunner::extract_net_balance_change_usd_from_events(
                                     &resp.events,
+                                    Some(&funded_sender),
+                                    2.15,
                                 );
                             fork_verified_delta_usd = if sim_ev_usd > 0.0 {
                                 sim_ev_usd

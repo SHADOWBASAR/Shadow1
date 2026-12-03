@@ -578,15 +578,59 @@ def update_live_state(analysis: dict[str, Any], snapshot_count: int) -> None:
         logger.warning("IPC live_state update skipped: %s", exc)
 
 
+def _extract_skry_json_payload(stdout_txt: str, out_dir: Path) -> dict[str, Any] | None:
+    if out_dir.is_dir():
+        for jf in sorted(out_dir.glob("OUT-*.json")):
+            try:
+                parsed = json.loads(jf.read_text(encoding="utf-8", errors="ignore"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if isinstance(parsed, dict):
+                return parsed
+    json_start = stdout_txt.find("{")
+    if json_start >= 0:
+        try:
+            parsed = json.loads(stdout_txt[json_start:])
+        except json.JSONDecodeError:
+            return None
+        if isinstance(parsed, dict):
+            return parsed
+    return None
+
+
+def _normalize_skry_violations(violations: list[Any]) -> tuple[dict[str, int], list[dict[str, Any]]]:
+    sev: dict[str, int] = {}
+    normalized_viols: list[dict[str, Any]] = []
+    for v in violations:
+        if isinstance(v, dict):
+            s = str(v.get("severity") or "unknown").lower()
+            sev[s] = sev.get(s, 0) + 1
+            if len(normalized_viols) < 50:
+                normalized_viols.append({
+                    "rule_id": str(v.get("rule_id") or v.get("detector") or v.get("rule") or "SKRY_VIOLATION").strip(),
+                    "severity": s.upper() if s != "unknown" else "HIGH",
+                    "module": str(v.get("module") or v.get("target_module") or "").strip(),
+                    "file": str(v.get("file") or v.get("path") or "").strip(),
+                    "message": str(v.get("message") or v.get("description") or "")[:200],
+                })
+    return sev, normalized_viols
+
+
 def run_skry_and_movescanner_gate(
     package_dir: Path,
     skry_bin: str | None = None,
     movescanner_bin: str | None = None,
     timeout: int = 60,
 ) -> dict[str, Any]:
-    """Execute live `skry` and `movescanner` binaries against `package_dir` and report honest counts."""
+    """Execute live `skry` and `move-scanner` binaries against `package_dir` and report honest counts."""
     skry_path = skry_bin or shutil.which("skry") or ("/usr/local/bin/skry" if os.path.exists("/usr/local/bin/skry") else None)
-    ms_path = movescanner_bin or shutil.which("movescanner") or ("/usr/local/bin/movescanner" if os.path.exists("/usr/local/bin/movescanner") else None)
+    ms_path = (
+        movescanner_bin
+        or shutil.which("move-scanner")
+        or shutil.which("movescanner")
+        or ("/usr/local/bin/move-scanner" if os.path.exists("/usr/local/bin/move-scanner") else None)
+        or ("/usr/local/bin/movescanner" if os.path.exists("/usr/local/bin/movescanner") else None)
+    )
 
     skry_res: dict[str, Any] = {
         "invoked": False,
@@ -599,42 +643,42 @@ def run_skry_and_movescanner_gate(
     if skry_path and os.access(skry_path, os.X_OK):
         skry_res["invoked"] = True
         env = dict(os.environ)
-        env.setdefault("SKRY_NO_LLM", "1")
+        env["SKRY_NO_LLM"] = "1"
+        env["SKRY_SKIP_LLM"] = "1"
+        env.pop("SKRY_LLM_MODE", None)
         try:
-            proc = subprocess.run(
-                [skry_path, str(package_dir), "-o", "json"],
-                capture_output=True,
-                text=True,
-                timeout=timeout,
-                env=env,
-            )
-            stdout_txt = (proc.stdout or "").strip()
-            json_start = stdout_txt.find("{")
-            if json_start >= 0:
-                parsed = json.loads(stdout_txt[json_start:])
-                violations = parsed.get("violations") if isinstance(parsed, dict) else []
-                if isinstance(violations, list):
-                    sev: dict[str, int] = {}
-                    normalized_viols: list[dict[str, Any]] = []
-                    for v in violations:
-                        if isinstance(v, dict):
-                            s = str(v.get("severity") or "unknown").lower()
-                            sev[s] = sev.get(s, 0) + 1
-                            if len(normalized_viols) < 50:
-                                normalized_viols.append({
-                                    "rule_id": str(v.get("rule_id") or v.get("detector") or v.get("rule") or "SKRY_VIOLATION").strip(),
-                                    "severity": s.upper() if s != "unknown" else "HIGH",
-                                    "module": str(v.get("module") or v.get("target_module") or "").strip(),
-                                    "file": str(v.get("file") or v.get("path") or "").strip(),
-                                    "message": str(v.get("message") or v.get("description") or "")[:200],
-                                })
+            with tempfile.TemporaryDirectory(prefix="shadow_skry_") as tmp_out:
+                out_dir = Path(tmp_out)
+                proc = subprocess.run(
+                    [skry_path, "analyze", str(package_dir), "-o", "json", "-O", str(out_dir)],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout,
+                    env=env,
+                )
+                stdout_txt = (proc.stdout or "").strip()
+                combined_lower = f"{stdout_txt}\n{proc.stderr or ''}".lower()
+                has_fatal = any(
+                    marker in combined_lower
+                    for marker in ("[error]", "no rule files found", "traceback (most recent call last)", "fatal")
+                )
+                parsed = _extract_skry_json_payload(stdout_txt, out_dir)
+                if proc.returncode in (0, 1) and not has_fatal and parsed is not None:
+                    violations = parsed.get("violations")
+                    if not isinstance(violations, list):
+                        violations = []
+                    sev, normalized_viols = _normalize_skry_violations(violations)
+                    total_val = parsed.get("total")
                     skry_res["status"] = "OK"
-                    skry_res["violations_count"] = len(violations)
+                    skry_res["violations_count"] = int(total_val) if isinstance(total_val, int) else len(violations)
                     skry_res["severity_counts"] = sev
                     skry_res["violations"] = normalized_viols
-            if skry_res["status"] != "OK":
-                skry_res["status"] = f"EXIT_{proc.returncode}"
-                skry_res["error"] = (proc.stderr or proc.stdout or "")[:240]
+                elif proc.returncode == 0 and not has_fatal:
+                    skry_res["status"] = "OK"
+                if skry_res["status"] != "OK":
+                    skry_res["status"] = f"EXIT_{proc.returncode}"
+                    skry_res["error"] = (proc.stderr or proc.stdout or "")[:240]
         except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
             skry_res["status"] = f"ERROR_{exc.__class__.__name__}"
             skry_res["error"] = str(exc)[:240]
@@ -651,6 +695,7 @@ def run_skry_and_movescanner_gate(
         try:
             proc = subprocess.run(
                 [ms_path, "--scan", "--package", str(package_dir)],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 timeout=timeout,

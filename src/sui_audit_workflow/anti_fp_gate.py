@@ -243,6 +243,36 @@ class AntiFpGate:
             gate_stage_failed = gate_stage_failed or "Gate_C"
             rejection_reasons.append(f"Unreachable on-chain state: entry abort rate {abort_rate:.1%} >= 50% (Rule 6/C)")
 
+        # Rule 5: Coupled Patched-Negative-Control guard (Gate C/D)
+        patched_fp_count = int(
+            candidate.get("patched_ground_truth_fp_count", candidate.get("patched_gt_false_positives", 0)) or 0
+        )
+        patched_ctrl_passed = candidate.get("patched_control_passed")
+        patched_ctrl_status = str(candidate.get("patched_control", "")).strip().upper()
+        patched_ctrl_failed = (
+            patched_fp_count > 0
+            or patched_ctrl_passed is False
+            or patched_ctrl_status in {"REPRODUCED_FP", "FAILED", "ERROR"}
+        )
+        patched_ctrl_verified = (
+            not patched_ctrl_failed
+            and (
+                patched_ctrl_passed is True
+                or patched_ctrl_status in {"ZERO_LOSS_PASS", "UNSAT"}
+            )
+        )
+        if patched_ctrl_failed:
+            gate_stage_failed = gate_stage_failed or "Gate_C"
+            rejection_reasons.append(
+                f"Coupled Patched-Negative-Control failed: fp_count={patched_fp_count}, "
+                f"patched_control_passed={patched_ctrl_passed}, status={patched_ctrl_status or 'N/A'} (Rule 5/C)"
+            )
+        elif candidate.get("require_patched_control") and not patched_ctrl_verified:
+            gate_stage_failed = gate_stage_failed or "Gate_C"
+            rejection_reasons.append(
+                "Coupled Patched-Negative-Control required but not verified (missing ZERO_LOSS_PASS/UNSAT) (Rule 5/C)"
+            )
+
         # ----------------------------------------------------------------------
         # GATE D: Access-Control & Deduplication Hash
         # ----------------------------------------------------------------------
@@ -327,6 +357,8 @@ class AntiFpGate:
                 "is_loop_artifact": is_loop_artifact,
                 "is_lint_fp": is_lint_fp,
                 "non_vacuity_status": nv_status.value,
+                "patched_control_verified": patched_ctrl_verified,
+                "patched_control_failed": patched_ctrl_failed,
                 "formula_sha256_check": sha_reason,
                 "canonical_finding_key": canonical_finding_key,
             },

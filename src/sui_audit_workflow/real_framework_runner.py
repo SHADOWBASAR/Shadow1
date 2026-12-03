@@ -599,18 +599,45 @@ class RealFrameworkRunner:
         }
         from .azure_paths import resolve_bin_dir, resolve_data_root
 
+        env_bin_overrides = {
+            "movy": "SHADOW_MOVY_BIN",
+            "sui-prover": "SHADOW_SUI_PROVER_BIN",
+            "boogie": "SHADOW_BOOGIE_BIN",
+            "cvlm": "SHADOW_CERTORA_BIN",
+            "z3": "SHADOW_Z3_BIN",
+            "cvc5": "SHADOW_CVC5_BIN",
+            "revela": "SHADOW_REVELA_BIN",
+            "move-scanner": "SHADOW_MOVESCANNER_BIN",
+            "skry": "SHADOW_SKRY_BIN",
+            "knowdit-parser": "SHADOW_KNOWDIT_BIN",
+            "sui-fork-real": "SHADOW_PARALLAX_BIN",
+        }
         venv_bin = str(Path(sys.executable).resolve().parent)
         search_prefixes = (
             venv_bin,
             resolve_bin_dir(PROJECT_ROOT),
             "/usr/local/bin",
+            "/opt/shadow/bin",
+            "/srv/shadow/prod/bin",
+            "/root/.dotnet/tools",
+            "/home/azureuser/.dotnet/tools",
+            str(Path.home() / ".dotnet" / "tools"),
             os.path.join(resolve_data_root(PROJECT_ROOT), "bin"),
             str(PROJECT_ROOT / "tools" / "bin"),
         )
         out: Dict[str, Any] = {}
         for name, cfg in specs.items():
             found_bin = None
-            for b in cfg["bins"]:
+            env_key = env_bin_overrides.get(name)
+            if env_key:
+                env_val = os.environ.get(env_key, "").strip()
+                if env_val and Path(env_val).is_file():
+                    found_bin = env_val
+            if not found_bin and name == "boogie":
+                boogie_env = os.environ.get("BOOGIE_EXE", "").strip()
+                if boogie_env and Path(boogie_env).is_file():
+                    found_bin = boogie_env
+            for b in ([] if found_bin else cfg["bins"]):
                 w = shutil.which(b)
                 if w:
                     found_bin = w
@@ -665,8 +692,19 @@ class RealFrameworkRunner:
                 results[name] = {"status": "ToolUnavailable", "binary_path": None}
                 continue
             cmd = [str(bpath), *list(info.get("probe_args") or ["--version"])]
+            probe_env = dict(os.environ)
+            if name == "skry":
+                probe_env["SKRY_NO_LLM"] = "1"
+                probe_env.pop("SKRY_LLM_MODE", None)
             try:
-                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout_sec)
+                proc = subprocess.run(
+                    cmd,
+                    capture_output=True,
+                    text=True,
+                    stdin=subprocess.DEVNULL,
+                    env=probe_env,
+                    timeout=timeout_sec,
+                )
                 combined = f"{proc.stdout or ''}\n{proc.stderr or ''}".strip()
                 if name == "cvlm" and ("MISSING" in combined or "CERTORAKEY=UNSET" in combined):
                     results[name] = {

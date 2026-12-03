@@ -338,6 +338,12 @@ fn strip_0x_prefix(s: &str) -> &str {
         .unwrap_or(trimmed)
 }
 
+fn normalize_mod_fn_ident(raw: &str) -> String {
+    raw.trim()
+        .to_ascii_lowercase()
+        .replace(['-', ' '], "_")
+}
+
 fn module_fn_matches_seed(p_mf: &str, seed_module: &str, seed_function: &str) -> bool {
     let p_mf_trimmed = p_mf.trim();
     if p_mf_trimmed.is_empty() {
@@ -345,14 +351,28 @@ fn module_fn_matches_seed(p_mf: &str, seed_module: &str, seed_function: &str) ->
     }
     let seed_mod = seed_module.trim();
     let seed_fn = seed_function.trim();
-    let mod_fn = format!("{seed_mod}::{seed_fn}");
-    if p_mf_trimmed.eq_ignore_ascii_case(&mod_fn)
-        || (!seed_fn.is_empty() && p_mf_trimmed.eq_ignore_ascii_case(seed_fn))
-    {
+    if seed_fn.is_empty() {
+        return false;
+    }
+    let p_norm = normalize_mod_fn_ident(p_mf_trimmed);
+    let seed_mod_norm = normalize_mod_fn_ident(seed_mod);
+    let seed_mod_leaf = normalize_mod_fn_ident(
+        seed_mod.rsplit("::").next().unwrap_or(seed_mod),
+    );
+    let seed_fn_norm = normalize_mod_fn_ident(seed_fn);
+
+    let full_mod_fn = format!("{seed_mod_norm}::{seed_fn_norm}");
+    let leaf_mod_fn = format!("{seed_mod_leaf}::{seed_fn_norm}");
+
+    if p_norm == full_mod_fn || p_norm == leaf_mod_fn {
         return true;
     }
-    let suffix = format!("::{}", mod_fn.to_ascii_lowercase());
-    p_mf_trimmed.to_ascii_lowercase().ends_with(&suffix)
+    if !p_norm.contains("::") && p_norm == seed_fn_norm {
+        return true;
+    }
+    let full_suffix = format!("::{full_mod_fn}");
+    let leaf_suffix = format!("::{leaf_mod_fn}");
+    p_norm.ends_with(&full_suffix) || p_norm.ends_with(&leaf_suffix)
 }
 
 fn pick_best_leontief_prior<'a, F>(
@@ -396,10 +416,39 @@ where
     best
 }
 
+/// Picks the protocol-representative baseline prior for non-exact function fallback.
+///
+/// `recompute_leontief_priors_from_graph` always emits the 17 canonical protocol baseline rows
+/// first, followed by function-granular rows. Returning the first valid matching row prevents an
+/// unmatched view/helper function from stealing the highest function-specific spike (`0.2000`)
+/// of another sink function in the same protocol.
+fn pick_protocol_baseline_leontief_prior<'a, F>(
+    priors: &'a [LeontiefAtlasPrior],
+    mut pred: F,
+) -> Option<&'a LeontiefAtlasPrior>
+where
+    F: FnMut(&LeontiefAtlasPrior) -> bool,
+{
+    for p in priors {
+        if !pred(p) {
+            continue;
+        }
+        if validate_and_cap_leontief_e1_prior(p, 0).is_none()
+            || !to_leontief_prior_snapshot(p).passes_five_guards()
+        {
+            continue;
+        }
+        return Some(p);
+    }
+    None
+}
+
 /// Matches a [`LeontiefAtlasPrior`] for a seed/target:
 /// 1. Exact `move_package_digest` match (ignoring optional `0x`/`0X` prefix and ASCII case).
 /// 2. Fallback to normalized `doc_package_key` (`normalize_leontief_doc_key`).
 /// 3. Fallback to `canonical_protocol_token` if non-empty.
+/// 4. For Sui oracle suite peers (`x_oracle`, `switchboard`, `supra`) without a dedicated row,
+///    falls back to the canonical `pyth` oracle cluster baseline row rather than `None` (`0.2000` clamp).
 pub fn match_leontief_prior_for_seed<'a>(
     priors: &'a [LeontiefAtlasPrior],
     package_digest: &str,
@@ -407,7 +456,7 @@ pub fn match_leontief_prior_for_seed<'a>(
 ) -> Option<&'a LeontiefAtlasPrior> {
     let seed_dig = strip_0x_prefix(package_digest);
     if !seed_dig.is_empty() {
-        if let Some(hit) = pick_best_leontief_prior(priors, |p| {
+        if let Some(hit) = pick_protocol_baseline_leontief_prior(priors, |p| {
             let p_dig = strip_0x_prefix(&p.move_package_digest);
             !p_dig.is_empty() && p_dig.eq_ignore_ascii_case(seed_dig)
         }) {
@@ -417,7 +466,7 @@ pub fn match_leontief_prior_for_seed<'a>(
 
     let norm_target = normalize_leontief_doc_key(target_protocol);
     if !norm_target.is_empty() {
-        if let Some(hit) = pick_best_leontief_prior(priors, |p| {
+        if let Some(hit) = pick_protocol_baseline_leontief_prior(priors, |p| {
             normalize_leontief_doc_key(&p.doc_package_key) == norm_target
         }) {
             return Some(hit);
@@ -426,10 +475,17 @@ pub fn match_leontief_prior_for_seed<'a>(
 
     let target_tok = canonical_protocol_token(target_protocol);
     if !target_tok.is_empty() {
-        if let Some(hit) = pick_best_leontief_prior(priors, |p| {
+        if let Some(hit) = pick_protocol_baseline_leontief_prior(priors, |p| {
             canonical_protocol_token(&p.doc_package_key) == target_tok
         }) {
             return Some(hit);
+        }
+        if matches!(target_tok.as_str(), "x_oracle" | "switchboard" | "supra") {
+            if let Some(hit) = pick_protocol_baseline_leontief_prior(priors, |p| {
+                canonical_protocol_token(&p.doc_package_key) == "pyth"
+            }) {
+                return Some(hit);
+            }
         }
     }
 
@@ -1524,6 +1580,10 @@ pub fn encode_leontief_atlas_priors_sbf(
         buf.extend_from_slice(&p.kappa_cond.to_le_bytes());
         buf.push(if p.truncated { 1 } else { 0 });
     }
+    buf.extend_from_slice(b"SBF_END1");
+    let mut trailer_hasher = sha2::Sha256::new();
+    trailer_hasher.update(&buf);
+    buf.extend_from_slice(&trailer_hasher.finalize());
     buf
 }
 
@@ -1616,6 +1676,24 @@ pub fn parse_leontief_atlas_priors_sbf(bytes: &[u8]) -> Result<(SbfHeader, Vec<L
             kappa_cond,
             truncated,
         });
+    }
+
+    if offset < bytes.len() {
+        if bytes.len() != offset + 40 {
+            return Err(format!(
+                "SBF trailing byte count mismatch: expected 40-byte SBF_END1+SHA256 trailer, found {}",
+                bytes.len().saturating_sub(offset)
+            ));
+        }
+        if &bytes[offset..offset + 8] != b"SBF_END1" {
+            return Err("Invalid SBF_END1 trailer sentinel".to_string());
+        }
+        let mut trailer_hasher = sha2::Sha256::new();
+        trailer_hasher.update(&bytes[..offset + 8]);
+        let expected_sha = trailer_hasher.finalize();
+        if expected_sha.as_slice() != &bytes[offset + 8..offset + 40] {
+            return Err("SBF trailer SHA-256 checksum mismatch".to_string());
+        }
     }
 
     Ok((header, records))
@@ -3245,5 +3323,162 @@ mod mission_filter_reachability_tests {
         );
         assert_eq!(sel.mission_idx, 2);
         assert!(!sel.admin_setup_filtered);
+    }
+
+    #[test]
+    fn test_pkg70_differentiated_sbf_priors_qualified_module_matching_and_oracle_cluster() {
+        let priors = vec![
+            // Protocol baseline rows emitted FIRST (matching Python recompute_leontief_priors_from_graph)
+            LeontiefAtlasPrior {
+                doc_package_key: "cetus-clmm".to_string(),
+                move_package_digest:
+                    "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string(),
+                module_fn: "pool::swap".to_string(),
+                stage_effort_x: 0.72,
+                adjoint_y: 1.44,
+                bounded_e1_prior: 0.1412,
+                spectral_radius_hat: 0.42,
+                kappa_cond: 3.1,
+                truncated: false,
+            },
+            LeontiefAtlasPrior {
+                doc_package_key: "deepbook-v3".to_string(),
+                move_package_digest:
+                    "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809".to_string(),
+                module_fn: "pool::place_limit_order".to_string(),
+                stage_effort_x: 0.65,
+                adjoint_y: 1.31,
+                bounded_e1_prior: 0.1285,
+                spectral_radius_hat: 0.42,
+                kappa_cond: 3.1,
+                truncated: false,
+            },
+            LeontiefAtlasPrior {
+                doc_package_key: "pyth-network".to_string(),
+                move_package_digest:
+                    "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e".to_string(),
+                module_fn: "price_info::update_price_feeds".to_string(),
+                stage_effort_x: 0.58,
+                adjoint_y: 1.18,
+                bounded_e1_prior: 0.1140,
+                spectral_radius_hat: 0.42,
+                kappa_cond: 3.1,
+                truncated: false,
+            },
+            // Function-granular rows emitted AFTER protocol baselines
+            LeontiefAtlasPrior {
+                doc_package_key: "cetus-clmm".to_string(),
+                move_package_digest:
+                    "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string(),
+                module_fn: "pool::flash_swap".to_string(),
+                stage_effort_x: 0.94,
+                adjoint_y: 1.82,
+                bounded_e1_prior: 0.1910,
+                spectral_radius_hat: 0.48,
+                kappa_cond: 4.2,
+                truncated: false,
+            },
+            LeontiefAtlasPrior {
+                doc_package_key: "deepbook-v3".to_string(),
+                move_package_digest:
+                    "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809".to_string(),
+                module_fn: "pool::borrow_flashloan_base".to_string(),
+                stage_effort_x: 0.96,
+                adjoint_y: 1.88,
+                bounded_e1_prior: 0.1940,
+                spectral_radius_hat: 0.48,
+                kappa_cond: 4.2,
+                truncated: false,
+            },
+            LeontiefAtlasPrior {
+                doc_package_key: "deepbook-v3".to_string(),
+                move_package_digest:
+                    "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809".to_string(),
+                module_fn: "tick_pricing_reference_data::priced_at_ms".to_string(),
+                stage_effort_x: 0.12,
+                adjoint_y: 0.40,
+                bounded_e1_prior: 0.0185,
+                spectral_radius_hat: 0.48,
+                kappa_cond: 4.2,
+                truncated: false,
+            },
+        ];
+
+        // 1. SBF v1 encode + parse round-trip verifies canonical SBF_END1 + SHA-256 trailer
+        let sbf_bytes = encode_leontief_atlas_priors_sbf(&priors, &[0x77u8; 32], 341_905_794, 42);
+        let (_, decoded) = parse_leontief_atlas_priors_sbf(&sbf_bytes).expect("valid SBF trailer must parse");
+        assert_eq!(decoded.len(), priors.len());
+
+        let mut corrupted = sbf_bytes.clone();
+        let last_idx = corrupted.len() - 1;
+        corrupted[last_idx] ^= 0xFF;
+        assert!(
+            parse_leontief_atlas_priors_sbf(&corrupted).is_err(),
+            "corrupted SBF trailer SHA-256 must fail closed"
+        );
+
+        // 2. Qualified module name ("cetus_clmm::pool") matches leaf SBF row ("pool::flash_swap")
+        let cetus_qualified = ConcreteExecutionSeed4D::new_canonical(
+            "Cetus",
+            "cetus_clmm::pool",
+            "flash_swap",
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            341_905_794,
+            1,
+            0,
+        );
+        let p_cetus = lookup_bounded_leontief_e1_prior(&decoded, &cetus_qualified, 0);
+        assert!((p_cetus - 0.1910).abs() < 1e-6, "got {p_cetus}");
+
+        // 3. Read-only view matches its own attenuated function prior (0.0185), not 0.1940/0.2000
+        let deepbook_view = ConcreteExecutionSeed4D::new_canonical(
+            "DeepBook_v3",
+            "deepbook::tick_pricing_reference_data",
+            "priced_at_ms",
+            "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+            341_905_794,
+            2,
+            0,
+        );
+        let p_view = lookup_bounded_leontief_e1_prior(&decoded, &deepbook_view, 0);
+        assert!((p_view - 0.0185).abs() < 1e-6, "got {p_view}");
+
+        // 4. Unmatched DeepBook function falls back to protocol baseline (0.1285), NOT borrow_flashloan_base (0.1940)
+        let deepbook_unmatched = ConcreteExecutionSeed4D::new_canonical(
+            "DeepBook_v3",
+            "critbit",
+            "borrow_leaf_by_key",
+            "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+            341_905_794,
+            3,
+            0,
+        );
+        let p_unmatched = lookup_bounded_leontief_e1_prior(&decoded, &deepbook_unmatched, 0);
+        assert!((p_unmatched - 0.1285).abs() < 1e-6, "got {p_unmatched}");
+
+        // 5. Sui oracle cluster peer (x_oracle / Switchboard) resolves to pyth-network baseline (0.1140), never None -> 0.2000
+        let x_oracle_seed = ConcreteExecutionSeed4D::new_canonical(
+            "x_oracle",
+            "x_oracle",
+            "get_price",
+            "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6",
+            341_905_794,
+            4,
+            0,
+        );
+        let p_oracle = lookup_bounded_leontief_e1_prior(&decoded, &x_oracle_seed, 0);
+        assert!((p_oracle - 0.1140).abs() < 1e-6, "got {p_oracle}");
+
+        // 6. Unknown protocol still fails closed to 0.0
+        let unknown = ConcreteExecutionSeed4D::new_canonical(
+            "UnregisteredProto",
+            "vault",
+            "withdraw",
+            "0x9999",
+            341_905_794,
+            5,
+            0,
+        );
+        assert_eq!(lookup_bounded_leontief_e1_prior(&decoded, &unknown, 0), 0.0);
     }
 }

@@ -111,6 +111,7 @@ MAX_WITNESSES_PER_TARGET = int(os.environ.get("SHADOW_MAX_WITNESSES_PER_TARGET",
 MAX_SHM_WITNESSES_TOTAL = int(os.environ.get("SHADOW_MAX_SHM_WITNESSES", "24"))
 U64_MAX = (1 << 64) - 1
 U128_MAX = (1 << 128) - 1
+U256_MAX = (1 << 256) - 1
 
 
 def _uleb128(n: int) -> bytes:
@@ -182,27 +183,46 @@ class Z3SeedFeedbackTransmuter:
     def _clamp_u128(val: int) -> int:
         return min(max(int(val), 0), U128_MAX)
 
+    @staticmethod
+    def _clamp_u256(val: int) -> int:
+        return min(max(int(val), 0), U256_MAX)
+
     @classmethod
     def _build_strategy_variants(cls, var_name: str, raw_val: int) -> list[dict]:
         exact_u64 = cls._clamp_u64(raw_val)
         exact_u128 = cls._clamp_u128(raw_val)
+        exact_u256 = cls._clamp_u256(raw_val)
         specs = (
-            ("Exact", exact_u64, exact_u128),
-            ("Plus1", cls._clamp_u64(exact_u64 + 1), cls._clamp_u128(exact_u128 + 1)),
-            ("Minus1", cls._clamp_u64(exact_u64 - 1), cls._clamp_u128(exact_u128 - 1)),
-            ("BitFlip", exact_u64 ^ (1 << 63), exact_u128 ^ (1 << 127)),
-            ("Dust", 1, 1),
+            ("Exact", exact_u64, exact_u128, exact_u256),
+            (
+                "Plus1",
+                cls._clamp_u64(exact_u64 + 1),
+                cls._clamp_u128(exact_u128 + 1),
+                cls._clamp_u256(exact_u256 + 1),
+            ),
+            (
+                "Minus1",
+                cls._clamp_u64(exact_u64 - 1),
+                cls._clamp_u128(exact_u128 - 1),
+                cls._clamp_u256(exact_u256 - 1),
+            ),
+            ("BitFlip", exact_u64 ^ (1 << 63), exact_u128 ^ (1 << 127), exact_u256 ^ (1 << 255)),
+            ("Dust", 1, 1, 1),
         )
         out: list[dict] = []
-        for strategy, u64_val, u128_val in specs:
+        for strategy, u64_val, u128_val, u256_val in specs:
             bcs_entry = struct.pack("<Q", u64_val) + u128_val.to_bytes(16, "little")
+            u256_bcs = u256_val.to_bytes(32, "little")
             out.append(
                 {
                     "variable": var_name,
                     "strategy": strategy,
                     "u64_value": u64_val,
                     "u128_value": str(u128_val),
+                    "u256_value": str(u256_val),
                     "bcs_hex": "0x" + bcs_entry.hex(),
+                    "u256_bcs_hex": "0x" + u256_bcs.hex(),
+                    "u256_bcs_len": len(u256_bcs),
                     "_bcs_bytes": bcs_entry,
                 }
             )

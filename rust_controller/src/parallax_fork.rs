@@ -1704,6 +1704,104 @@ impl ParallaxForkRunner {
         };
 
         for cmd in &mut kept {
+            let sc_opt = if cmd.get("SplitCoins").is_some() {
+                cmd.get_mut("SplitCoins")
+            } else {
+                cmd.get_mut("split_coins")
+            };
+            if let Some(sc) = sc_opt {
+                if let Some(arr) = sc.as_array_mut() {
+                    if let Some(first) = arr.first_mut() {
+                        if let Some(remapped) = remap_arg(first) {
+                            *first = remapped;
+                        }
+                    }
+                    if let Some(amts) = arr.get_mut(1).and_then(|v| v.as_array_mut()) {
+                        let remapped: Vec<serde_json::Value> =
+                            amts.iter().filter_map(remap_arg).collect();
+                        *amts = remapped;
+                    }
+                } else if let Some(obj) = sc.as_object_mut() {
+                    if let Some(coin_val) = obj.get_mut("coin") {
+                        if let Some(remapped) = remap_arg(coin_val) {
+                            *coin_val = remapped;
+                        }
+                    }
+                    if let Some(amts) = obj.get_mut("amounts").and_then(|v| v.as_array_mut()) {
+                        let remapped: Vec<serde_json::Value> =
+                            amts.iter().filter_map(remap_arg).collect();
+                        *amts = remapped;
+                    }
+                }
+                continue;
+            }
+            let mc_opt = if cmd.get("MergeCoins").is_some() {
+                cmd.get_mut("MergeCoins")
+            } else {
+                cmd.get_mut("merge_coins")
+            };
+            if let Some(mc_obj) = mc_opt {
+                if let Some(arr) = mc_obj.as_array_mut() {
+                    if let Some(first) = arr.first_mut() {
+                        if let Some(remapped) = remap_arg(first) {
+                            *first = remapped;
+                        }
+                    }
+                    if let Some(srcs) = arr.get_mut(1).and_then(|v| v.as_array_mut()) {
+                        let remapped: Vec<serde_json::Value> =
+                            srcs.iter().filter_map(remap_arg).collect();
+                        *srcs = remapped;
+                    }
+                } else if let Some(obj) = mc_obj.as_object_mut() {
+                    let dst_opt = if obj.contains_key("destination") {
+                        obj.get_mut("destination")
+                    } else {
+                        obj.get_mut("coin")
+                    };
+                    if let Some(dst) = dst_opt {
+                        if let Some(remapped) = remap_arg(dst) {
+                            *dst = remapped;
+                        }
+                    }
+                    if let Some(srcs) = obj.get_mut("sources").and_then(|v| v.as_array_mut()) {
+                        let remapped: Vec<serde_json::Value> =
+                            srcs.iter().filter_map(remap_arg).collect();
+                        *srcs = remapped;
+                    }
+                }
+                continue;
+            }
+            let tr_opt = if cmd.get("TransferObjects").is_some() {
+                cmd.get_mut("TransferObjects")
+            } else {
+                cmd.get_mut("transfer_objects")
+            };
+            if let Some(tr) = tr_opt {
+                if let Some(arr) = tr.as_array_mut() {
+                    if let Some(objs) = arr.first_mut().and_then(|v| v.as_array_mut()) {
+                        let remapped: Vec<serde_json::Value> =
+                            objs.iter().filter_map(remap_arg).collect();
+                        *objs = remapped;
+                    }
+                    if let Some(addr) = arr.get_mut(1) {
+                        if let Some(remapped) = remap_arg(addr) {
+                            *addr = remapped;
+                        }
+                    }
+                } else if let Some(obj) = tr.as_object_mut() {
+                    if let Some(objs) = obj.get_mut("objects").and_then(|v| v.as_array_mut()) {
+                        let remapped: Vec<serde_json::Value> =
+                            objs.iter().filter_map(remap_arg).collect();
+                        *objs = remapped;
+                    }
+                    if let Some(addr) = obj.get_mut("address") {
+                        if let Some(remapped) = remap_arg(addr) {
+                            *addr = remapped;
+                        }
+                    }
+                }
+                continue;
+            }
             let target_obj = if cmd.get("MoveCall").is_some() {
                 cmd.get_mut("MoveCall")
             } else if cmd.get("Call").is_some() {
@@ -2141,7 +2239,7 @@ impl ParallaxForkRunner {
         }
 
         let eval = Self::evaluate_movy_json_seed_payload(raw_bytes);
-        if eval.rejected_reason.is_some() || eval.move_call_targets.is_empty() {
+        if eval.rejected_reason.is_some() {
             return None;
         }
 
@@ -2153,14 +2251,156 @@ impl ParallaxForkRunner {
             NestedResult(u16, u16),
         }
 
+        enum PtbCmd {
+            MoveCall {
+                package: [u8; 32],
+                module: String,
+                function: String,
+                type_args: Vec<Vec<u8>>,
+                args: Vec<PtbArg>,
+            },
+            TransferObjects {
+                objects: Vec<PtbArg>,
+                address: PtbArg,
+            },
+            SplitCoins {
+                coin: PtbArg,
+                amounts: Vec<PtbArg>,
+            },
+            MergeCoins {
+                destination: PtbArg,
+                sources: Vec<PtbArg>,
+            },
+        }
+
+        let parse_ptb_arg = |a: &serde_json::Value| -> Option<PtbArg> {
+            if a.as_str().is_some_and(|s| s.eq_ignore_ascii_case("GasCoin"))
+                || a.get("GasCoin").is_some()
+            {
+                return Some(PtbArg::GasCoin);
+            }
+            if let Some(idx) = a
+                .get("Input")
+                .or_else(|| a.get("input"))
+                .and_then(|v| v.as_u64())
+                .and_then(|n| u16::try_from(n).ok())
+            {
+                return Some(PtbArg::Input(idx));
+            }
+            if let Some(cmd_idx) = a
+                .get("Result")
+                .or_else(|| a.get("result"))
+                .and_then(|v| v.as_u64())
+                .and_then(|n| u16::try_from(n).ok())
+            {
+                return Some(PtbArg::Result(cmd_idx));
+            }
+            if let Some(nr) = a.get("NestedResult").or_else(|| a.get("nested_result")) {
+                if let Some(arr) = nr.as_array() {
+                    if arr.len() >= 2 {
+                        if let (Some(c), Some(r)) = (
+                            arr[0].as_u64().and_then(|n| u16::try_from(n).ok()),
+                            arr[1].as_u64().and_then(|n| u16::try_from(n).ok()),
+                        ) {
+                            return Some(PtbArg::NestedResult(c, r));
+                        }
+                    }
+                } else if let Some(obj) = nr.as_object() {
+                    if let (Some(c), Some(r)) = (
+                        obj.get("cmd")
+                            .or_else(|| obj.get("command"))
+                            .and_then(|v| v.as_u64())
+                            .and_then(|n| u16::try_from(n).ok()),
+                        obj.get("result")
+                            .or_else(|| obj.get("index"))
+                            .and_then(|v| v.as_u64())
+                            .and_then(|n| u16::try_from(n).ok()),
+                    ) {
+                        return Some(PtbArg::NestedResult(c, r));
+                    }
+                }
+            }
+            None
+        };
+
         let raw_cmds = doc
             .pointer("/sequence/commands")
             .or_else(|| doc.get("commands"))
             .and_then(|v| v.as_array())?;
         let cleaned_cmds = Self::strip_hooks_only(raw_cmds);
 
-        let mut parsed_calls: Vec<([u8; 32], String, String, Vec<Vec<u8>>, Vec<PtbArg>)> = Vec::new();
+        let mut parsed_cmds: Vec<PtbCmd> = Vec::new();
         for cmd in &cleaned_cmds {
+            if let Some(sc) = cmd.get("SplitCoins").or_else(|| cmd.get("split_coins")) {
+                let (coin_val, amts_arr) = if let Some(arr) = sc.as_array() {
+                    if arr.len() < 2 {
+                        return None;
+                    }
+                    (&arr[0], arr[1].as_array()?)
+                } else if let Some(obj) = sc.as_object() {
+                    (obj.get("coin")?, obj.get("amounts")?.as_array()?)
+                } else {
+                    return None;
+                };
+                let coin = parse_ptb_arg(coin_val)?;
+                let mut amounts = Vec::with_capacity(amts_arr.len());
+                for av in amts_arr {
+                    amounts.push(parse_ptb_arg(av)?);
+                }
+                if amounts.is_empty() {
+                    return None;
+                }
+                parsed_cmds.push(PtbCmd::SplitCoins { coin, amounts });
+                continue;
+            }
+            if let Some(mc_obj) = cmd.get("MergeCoins").or_else(|| cmd.get("merge_coins")) {
+                let (dst_val, srcs_arr) = if let Some(arr) = mc_obj.as_array() {
+                    if arr.len() < 2 {
+                        return None;
+                    }
+                    (&arr[0], arr[1].as_array()?)
+                } else if let Some(obj) = mc_obj.as_object() {
+                    (
+                        obj.get("destination").or_else(|| obj.get("coin"))?,
+                        obj.get("sources")?.as_array()?,
+                    )
+                } else {
+                    return None;
+                };
+                let destination = parse_ptb_arg(dst_val)?;
+                let mut sources = Vec::with_capacity(srcs_arr.len());
+                for sv in srcs_arr {
+                    sources.push(parse_ptb_arg(sv)?);
+                }
+                if sources.is_empty() {
+                    return None;
+                }
+                parsed_cmds.push(PtbCmd::MergeCoins { destination, sources });
+                continue;
+            }
+            if let Some(tr) = cmd.get("TransferObjects").or_else(|| cmd.get("transfer_objects")) {
+                let (objs_arr, addr_val) = if let Some(arr) = tr.as_array() {
+                    if arr.len() < 2 {
+                        return None;
+                    }
+                    (arr[0].as_array()?, &arr[1])
+                } else if let Some(obj) = tr.as_object() {
+                    (obj.get("objects")?.as_array()?, obj.get("address")?)
+                } else {
+                    return None;
+                };
+                let mut objects = Vec::with_capacity(objs_arr.len());
+                for ov in objs_arr {
+                    objects.push(parse_ptb_arg(ov)?);
+                }
+                let address = parse_ptb_arg(addr_val)?;
+                if objects.is_empty() {
+                    return None;
+                }
+                parsed_cmds.push(PtbCmd::TransferObjects { objects, address });
+                continue;
+            }
+
             let mc = cmd
                 .get("MoveCall")
                 .or_else(|| cmd.get("Call"))
@@ -2242,57 +2482,21 @@ impl ParallaxForkRunner {
                 let sanitized_args =
                     Self::strip_tx_context_call_args(raw_args, param_types.as_deref());
                 for a in &sanitized_args {
-                    if a.as_str().is_some_and(|s| s.eq_ignore_ascii_case("GasCoin"))
-                        || a.get("GasCoin").is_some()
-                    {
-                        call_args.push(PtbArg::GasCoin);
-                    } else if let Some(idx) = a
-                        .get("Input")
-                        .or_else(|| a.get("input"))
-                        .and_then(|v| v.as_u64())
-                        .and_then(|n| u16::try_from(n).ok())
-                    {
-                        call_args.push(PtbArg::Input(idx));
-                    } else if let Some(cmd_idx) = a
-                        .get("Result")
-                        .or_else(|| a.get("result"))
-                        .and_then(|v| v.as_u64())
-                        .and_then(|n| u16::try_from(n).ok())
-                    {
-                        call_args.push(PtbArg::Result(cmd_idx));
-                    } else if let Some(nr) =
-                        a.get("NestedResult").or_else(|| a.get("nested_result"))
-                    {
-                        if let Some(arr) = nr.as_array() {
-                            if arr.len() >= 2 {
-                                if let (Some(c), Some(r)) = (
-                                    arr[0].as_u64().and_then(|n| u16::try_from(n).ok()),
-                                    arr[1].as_u64().and_then(|n| u16::try_from(n).ok()),
-                                ) {
-                                    call_args.push(PtbArg::NestedResult(c, r));
-                                }
-                            }
-                        } else if let Some(obj) = nr.as_object() {
-                            if let (Some(c), Some(r)) = (
-                                obj.get("cmd")
-                                    .or_else(|| obj.get("command"))
-                                    .and_then(|v| v.as_u64())
-                                    .and_then(|n| u16::try_from(n).ok()),
-                                obj.get("result")
-                                    .or_else(|| obj.get("index"))
-                                    .and_then(|v| v.as_u64())
-                                    .and_then(|n| u16::try_from(n).ok()),
-                            ) {
-                                call_args.push(PtbArg::NestedResult(c, r));
-                            }
-                        }
+                    if let Some(pa) = parse_ptb_arg(a) {
+                        call_args.push(pa);
                     }
                 }
             }
-            parsed_calls.push((pkg_bytes, module, func, encoded_type_args, call_args));
+            parsed_cmds.push(PtbCmd::MoveCall {
+                package: pkg_bytes,
+                module,
+                function: func,
+                type_args: encoded_type_args,
+                args: call_args,
+            });
         }
 
-        if parsed_calls.is_empty() {
+        if parsed_cmds.is_empty() {
             return None;
         }
 
@@ -2367,6 +2571,30 @@ impl ParallaxForkRunner {
             }
         }
 
+        let encode_ptb_arg = |arg: PtbArg, out: &mut Vec<u8>| match arg {
+            PtbArg::GasCoin => out.push(0x00),
+            PtbArg::Input(idx) => {
+                out.push(0x01); // Argument::Input(u16)
+                out.extend_from_slice(&idx.to_le_bytes());
+            }
+            PtbArg::Result(c) => {
+                out.push(0x02); // Argument::Result(u16)
+                out.extend_from_slice(&c.to_le_bytes());
+            }
+            PtbArg::NestedResult(c, r) => {
+                out.push(0x03); // Argument::NestedResult(u16, u16)
+                out.extend_from_slice(&c.to_le_bytes());
+                out.extend_from_slice(&r.to_le_bytes());
+            }
+        };
+        let is_arg_in_bounds = |arg: PtbArg, cmd_idx: usize, inputs_len: usize| -> bool {
+            match arg {
+                PtbArg::GasCoin => true,
+                PtbArg::Input(idx) => (idx as usize) < inputs_len,
+                PtbArg::Result(c) | PtbArg::NestedResult(c, _) => (c as usize) < cmd_idx,
+            }
+        };
+
         let mut bcs = Vec::with_capacity(256);
         bcs.push(0x00); // TransactionData::V1
         bcs.push(0x00); // TransactionKind::ProgrammableTransaction
@@ -2378,49 +2606,86 @@ impl ParallaxForkRunner {
         }
 
         // ProgrammableTransaction.commands
-        Self::encode_bcs_uleb128(parsed_calls.len() as u64, &mut bcs);
-        for (cmd_idx, (pkg_bytes, module, func, type_args_bcs, call_args)) in
-            parsed_calls.iter().enumerate()
-        {
-            bcs.push(0x00); // Command::MoveCall
-            bcs.extend_from_slice(pkg_bytes);
-            Self::encode_bcs_uleb128(module.len() as u64, &mut bcs);
-            bcs.extend_from_slice(module.as_bytes());
-            Self::encode_bcs_uleb128(func.len() as u64, &mut bcs);
-            bcs.extend_from_slice(func.as_bytes());
+        Self::encode_bcs_uleb128(parsed_cmds.len() as u64, &mut bcs);
+        for (cmd_idx, ptb_cmd) in parsed_cmds.iter().enumerate() {
+            match ptb_cmd {
+                PtbCmd::MoveCall {
+                    package,
+                    module,
+                    function,
+                    type_args,
+                    args,
+                } => {
+                    bcs.push(0x00); // Command::MoveCall
+                    bcs.extend_from_slice(package);
+                    Self::encode_bcs_uleb128(module.len() as u64, &mut bcs);
+                    bcs.extend_from_slice(module.as_bytes());
+                    Self::encode_bcs_uleb128(function.len() as u64, &mut bcs);
+                    bcs.extend_from_slice(function.as_bytes());
 
-            // type_arguments: Vec<TypeTag>
-            Self::encode_bcs_uleb128(type_args_bcs.len() as u64, &mut bcs);
-            for tag_bytes in type_args_bcs {
-                bcs.extend_from_slice(tag_bytes);
-            }
+                    // type_arguments: Vec<TypeTag>
+                    Self::encode_bcs_uleb128(type_args.len() as u64, &mut bcs);
+                    for tag_bytes in type_args {
+                        bcs.extend_from_slice(tag_bytes);
+                    }
 
-            // arguments: Vec<Argument>
-            let valid_args: Vec<PtbArg> = call_args
-                .iter()
-                .copied()
-                .filter(|arg| match *arg {
-                    PtbArg::GasCoin => true,
-                    PtbArg::Input(idx) => (idx as usize) < encoded_inputs.len(),
-                    PtbArg::Result(c) | PtbArg::NestedResult(c, _) => (c as usize) < cmd_idx,
-                })
-                .collect();
-            Self::encode_bcs_uleb128(valid_args.len() as u64, &mut bcs);
-            for arg in valid_args {
-                match arg {
-                    PtbArg::GasCoin => bcs.push(0x00),
-                    PtbArg::Input(idx) => {
-                        bcs.push(0x01); // Argument::Input(u16)
-                        bcs.extend_from_slice(&idx.to_le_bytes());
+                    // arguments: Vec<Argument>
+                    let valid_args: Vec<PtbArg> = args
+                        .iter()
+                        .copied()
+                        .filter(|arg| is_arg_in_bounds(*arg, cmd_idx, encoded_inputs.len()))
+                        .collect();
+                    Self::encode_bcs_uleb128(valid_args.len() as u64, &mut bcs);
+                    for arg in valid_args {
+                        encode_ptb_arg(arg, &mut bcs);
                     }
-                    PtbArg::Result(c) => {
-                        bcs.push(0x02); // Argument::Result(u16)
-                        bcs.extend_from_slice(&c.to_le_bytes());
+                }
+                PtbCmd::TransferObjects { objects, address } => {
+                    if !is_arg_in_bounds(*address, cmd_idx, encoded_inputs.len())
+                        || !objects
+                            .iter()
+                            .all(|o| is_arg_in_bounds(*o, cmd_idx, encoded_inputs.len()))
+                    {
+                        return None;
                     }
-                    PtbArg::NestedResult(c, r) => {
-                        bcs.push(0x03); // Argument::NestedResult(u16, u16)
-                        bcs.extend_from_slice(&c.to_le_bytes());
-                        bcs.extend_from_slice(&r.to_le_bytes());
+                    bcs.push(0x01); // Command::TransferObjects(Vec<Argument>, Argument)
+                    Self::encode_bcs_uleb128(objects.len() as u64, &mut bcs);
+                    for obj in objects {
+                        encode_ptb_arg(*obj, &mut bcs);
+                    }
+                    encode_ptb_arg(*address, &mut bcs);
+                }
+                PtbCmd::SplitCoins { coin, amounts } => {
+                    if !is_arg_in_bounds(*coin, cmd_idx, encoded_inputs.len())
+                        || !amounts
+                            .iter()
+                            .all(|a| is_arg_in_bounds(*a, cmd_idx, encoded_inputs.len()))
+                    {
+                        return None;
+                    }
+                    bcs.push(0x02); // Command::SplitCoins(Argument, Vec<Argument>)
+                    encode_ptb_arg(*coin, &mut bcs);
+                    Self::encode_bcs_uleb128(amounts.len() as u64, &mut bcs);
+                    for amt in amounts {
+                        encode_ptb_arg(*amt, &mut bcs);
+                    }
+                }
+                PtbCmd::MergeCoins {
+                    destination,
+                    sources,
+                } => {
+                    if !is_arg_in_bounds(*destination, cmd_idx, encoded_inputs.len())
+                        || !sources
+                            .iter()
+                            .all(|s| is_arg_in_bounds(*s, cmd_idx, encoded_inputs.len()))
+                    {
+                        return None;
+                    }
+                    bcs.push(0x03); // Command::MergeCoins(Argument, Vec<Argument>)
+                    encode_ptb_arg(*destination, &mut bcs);
+                    Self::encode_bcs_uleb128(sources.len() as u64, &mut bcs);
+                    for src in sources {
+                        encode_ptb_arg(*src, &mut bcs);
                     }
                 }
             }

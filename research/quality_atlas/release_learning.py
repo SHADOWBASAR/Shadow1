@@ -295,6 +295,21 @@ def _normalize_canonical_prior_rows(
     lag_str = str(modeled_effect_lag or "1_tick").strip() or "1_tick"
     eff_cp = int(checkpoint_seq)
 
+    raw_priors_all: list[float] = []
+    for row in priors:
+        rv = float(row.get("e1_prior_raw", row.get("bounded_e1_prior", row.get("e1_prior_bonus", 0.0))))
+        if math.isfinite(rv) and rv >= 0.0:
+            raw_priors_all.append(rv)
+    max_raw_prior = max(raw_priors_all, default=0.0)
+    min_raw_prior = min(raw_priors_all, default=0.0)
+    over_cap_count = sum(1 for rv in raw_priors_all if rv > 0.20 + 1e-12)
+    rescale_oversaturated_batch = (
+        len(raw_priors_all) > 1
+        and over_cap_count >= 2
+        and max_raw_prior > 0.20 + 1e-12
+        and (max_raw_prior - min_raw_prior) > 1e-12
+    )
+
     normalized_rows: list[dict[str, Any]] = []
     for idx, row in enumerate(priors):
         target_key = str(row.get("target_key") or row.get("target_id") or row.get("doc_package_key") or "").strip()
@@ -336,7 +351,13 @@ def _normalize_canonical_prior_rows(
         supra_diim_q = max(0.0, supra_diim_q)
         max_plus_gain = max(0.0, max_plus_gain)
         thf_score = max(0.0, thf_score)
-        bounded_prior = min(0.20, max(0.0, raw_prior))
+        if rescale_oversaturated_batch:
+            # Preserve strict rank differentiation strictly within TGMS E1 cap (<= 0.20)
+            # instead of hard-clipping multiple unscaled inputs (> 0.20) to uniform 0.2000.
+            norm_rank = max(0.0, raw_prior) / max_raw_prior
+            bounded_prior = round(min(0.20, max(0.0, 0.195 * norm_rank)), 6)
+        else:
+            bounded_prior = min(0.20, max(0.0, raw_prior))
 
         # Guard 1 & Guard 2 (fail-closed: never fill missing stability bounds with valid defaults)
         raw_rho = row.get("spectral_radius_hat")

@@ -4936,7 +4936,9 @@ def _try_init_tree_sitter_move() -> Any:
     if lang_obj is None:
         repo_root = Path(__file__).resolve().parents[1]
         lib_candidates = [
+            os.environ.get("SHADOW_TREE_SITTER_MOVE_SO", "").strip(),
             os.environ.get("SHADOW_TREE_SITTER_MOVE_LIB", "").strip(),
+            "/opt/shadow/shared/grammars/move.so",
             "/opt/tree-sitter-move/move.so",
             "/usr/local/lib/tree-sitter-move.so",
             str(repo_root / "build" / "tree-sitter-move" / "move.so"),

@@ -129,8 +129,30 @@ def _validated_audit_suite(suite):
     return canonical
 
 
+def _resolve_audit_solver_bin(name: str) -> str:
+    env_key = "SHADOW_Z3_BIN" if name == "z3" else "SHADOW_CVC5_BIN"
+    alt_env = "Z3_EXE" if name == "z3" else "CVC5_EXE"
+    for key in (env_key, alt_env):
+        val = (os.environ.get(key) or "").strip()
+        if val and os.path.isfile(val):
+            return val
+    bin_dir = resolve_bin_dir(WORKSPACE_DIR)
+    for cand in (
+        os.path.join(bin_dir, name),
+        os.path.join(bin_dir, f"{name}.exe"),
+        f"/usr/local/bin/{name}",
+        f"/srv/shadow/prod/bin/{name}",
+        f"/opt/shadow/bin/{name}",
+        shutil.which(name) or "",
+    ):
+        if cand and os.path.isfile(cand):
+            return cand
+    return name
+
+
 def _run_audit_solver(name, formula, timeout_s):
-    args = ["z3", "-in", "-smt2"] if name == "z3" else ["cvc5", "--lang=smt2"]
+    exe = _resolve_audit_solver_bin(name)
+    args = [exe, "-in", "-smt2"] if name == "z3" else [exe, "--lang=smt2"]
     try:
         result = subprocess.run(args, input=formula, capture_output=True, text=True,
                                 timeout=timeout_s, check=False)

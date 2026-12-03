@@ -1573,14 +1573,14 @@ _VERIFIER_PROTOCOL_TOKEN_MAP: Dict[str, Tuple[str, ...]] = {
 }
 
 
-def _protocol_match_tokens(protocol_key: str) -> Tuple[str, ...]:
+def _protocol_match_tokens(protocol_key: str) -> List[str]:
     low = str(protocol_key or "").strip().lower()
     if not low:
-        return ()
+        return []
     for canonical, aliases in _VERIFIER_PROTOCOL_TOKEN_MAP.items():
         if low == canonical or low in aliases:
-            return aliases
-    return (low, low.replace("_", "-"))
+            return list(aliases)
+    return [low, low.replace("_", "-")]
 
 
 def _resolve_ipc_child_safe(ipc_dir: Optional[str | Path], filename: str) -> Optional[Path]:
@@ -1641,7 +1641,7 @@ def _load_decoupled_sheaf_hotspots(ipc_dir: Optional[str | Path]) -> List[Dict[s
 
 
 def _compute_cross_protocol_contagion_pairs(
-    tokens: Tuple[str, ...],
+    tokens: Sequence[str],
     top_k: int,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """Project cross-protocol contagion pairs via Sparse Max-Plus, Supra-DIIM, and Eisenberg-Noe."""

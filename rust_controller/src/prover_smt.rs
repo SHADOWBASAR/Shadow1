@@ -151,6 +151,89 @@ pub fn resolve_cvc5_binary(configured: &str) -> Option<String> {
         .clone()
 }
 
+/// Dynamic resolution of the Boogie verifier binary (`BOOGIE_EXE` / `SHADOW_BOOGIE_BIN` / bin dirs / dotnet tools / PATH).
+pub fn resolve_boogie_binary(configured: &str) -> Option<String> {
+    for env_key in ["BOOGIE_EXE", "SHADOW_BOOGIE_BIN"] {
+        if let Ok(val) = std::env::var(env_key) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() && Path::new(trimmed).is_file() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    let cfg_trim = configured.trim();
+    if !cfg_trim.is_empty() && Path::new(cfg_trim).is_file() {
+        return Some(cfg_trim.to_string());
+    }
+    let bin_dir = crate::storage_router::resolve_bin_dir();
+    let mut candidates: Vec<std::path::PathBuf> = vec![
+        bin_dir.join("boogie"),
+        bin_dir.join("boogie.exe"),
+        std::path::PathBuf::from("/usr/local/bin/boogie"),
+        std::path::PathBuf::from("/opt/shadow/bin/boogie"),
+        std::path::PathBuf::from("/srv/shadow/prod/bin/boogie"),
+        std::path::PathBuf::from("/root/.dotnet/tools/boogie"),
+        std::path::PathBuf::from("/home/azureuser/.dotnet/tools/boogie"),
+        std::path::PathBuf::from("/home/User/.dotnet/tools/boogie"),
+    ];
+    if let Ok(home) = std::env::var("HOME") {
+        let h = home.trim();
+        if !h.is_empty() {
+            candidates.push(Path::new(h).join(".dotnet").join("tools").join("boogie"));
+        }
+    }
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            candidates.push(dir.join("boogie"));
+            #[cfg(windows)]
+            candidates.push(dir.join("boogie.exe"));
+        }
+    }
+    candidates
+        .into_iter()
+        .find(|p| p.is_file())
+        .map(|p| p.display().to_string())
+}
+
+/// Dynamic resolution of the Asymptotic `sui-prover` binary (`SHADOW_SUI_PROVER_BIN` / bin dirs / dotnet / cargo / PATH).
+pub fn resolve_sui_prover_binary() -> Option<String> {
+    if let Ok(val) = std::env::var("SHADOW_SUI_PROVER_BIN") {
+        let trimmed = val.trim();
+        if !trimmed.is_empty() && Path::new(trimmed).is_file() {
+            return Some(trimmed.to_string());
+        }
+    }
+    let bin_dir = crate::storage_router::resolve_bin_dir();
+    let mut candidates: Vec<std::path::PathBuf> = vec![
+        bin_dir.join("sui-prover"),
+        bin_dir.join("sui-prover.exe"),
+        std::path::PathBuf::from("/usr/local/bin/sui-prover"),
+        std::path::PathBuf::from("/opt/shadow/bin/sui-prover"),
+        std::path::PathBuf::from("/srv/shadow/prod/bin/sui-prover"),
+        std::path::PathBuf::from("/home/azureuser/.dotnet/tools/sui-prover"),
+        std::path::PathBuf::from("/home/User/.dotnet/tools/sui-prover"),
+        std::path::PathBuf::from("/root/.dotnet/tools/sui-prover"),
+    ];
+    if let Ok(home) = std::env::var("HOME") {
+        let h = home.trim();
+        if !h.is_empty() {
+            candidates.push(Path::new(h).join(".cargo").join("bin").join("sui-prover"));
+            candidates.push(Path::new(h).join(".dotnet").join("tools").join("sui-prover"));
+        }
+    }
+    if let Some(path_var) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_var) {
+            candidates.push(dir.join("sui-prover"));
+            #[cfg(windows)]
+            candidates.push(dir.join("sui-prover.exe"));
+        }
+    }
+    candidates
+        .into_iter()
+        .find(|p| p.is_file())
+        .map(|p| p.display().to_string())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProverSmtConfig {
     pub boogie_path: String,
@@ -165,8 +248,10 @@ impl Default for ProverSmtConfig {
     fn default() -> Self {
         let z3 = resolve_z3_binary("/usr/local/bin/z3");
         let cvc5 = resolve_cvc5_binary("cvc5").unwrap_or_else(|| "cvc5".to_string());
+        let boogie = resolve_boogie_binary("/usr/local/bin/boogie")
+            .unwrap_or_else(|| "/usr/local/bin/boogie".to_string());
         Self {
-            boogie_path: "/usr/local/bin/boogie".to_string(),
+            boogie_path: boogie,
             z3_path: z3,
             cvc5_path: cvc5,
             revela_path: "/usr/local/bin/revela".to_string(),
@@ -183,6 +268,10 @@ impl ProverSmtConfig {
 
     pub fn resolve_cvc5(&self) -> Option<String> {
         resolve_cvc5_binary(&self.cvc5_path)
+    }
+
+    pub fn resolve_boogie(&self) -> Option<String> {
+        resolve_boogie_binary(&self.boogie_path)
     }
 }
 
@@ -239,30 +328,50 @@ impl ProverSmtRunner {
     /// Run formal verification on a Move package specs directory using the real sui-prover binary.
     pub async fn verify_package(&self, package_path: &Path) -> Result<ProverVerificationReport, String> {
         let start = std::time::Instant::now();
-        let prover_bin = if tokio::fs::try_exists("/usr/local/bin/sui-prover")
-            .await
-            .unwrap_or(false)
-        {
-            "/usr/local/bin/sui-prover"
-        } else {
-            "sui-prover"
-        };
-
         let cfg_clone = self.config.clone();
-        let resolved_z3 = tokio::task::spawn_blocking(move || cfg_clone.resolve_z3())
-            .await
-            .unwrap_or_else(|_| self.config.z3_path.clone());
-        let output = match tokio::process::Command::new(prover_bin)
+        let (prover_bin, resolved_z3, resolved_boogie) = tokio::task::spawn_blocking(move || {
+            let p_bin = resolve_sui_prover_binary().unwrap_or_else(|| "sui-prover".to_string());
+            let z3 = cfg_clone.resolve_z3();
+            let boogie = cfg_clone.resolve_boogie();
+            (p_bin, z3, boogie)
+        })
+        .await
+        .unwrap_or_else(|_| {
+            (
+                "sui-prover".to_string(),
+                self.config.z3_path.clone(),
+                None,
+            )
+        });
+
+        let timeout_secs = self.config.prover_timeout_secs.max(1);
+        let mut cmd = tokio::process::Command::new(&prover_bin);
+        cmd.arg("--skip-fetch-latest-git-deps")
             .arg("-v")
+            .arg("-t")
+            .arg(timeout_secs.to_string())
             .arg("-p")
             .arg(package_path)
-            .env("BOOGIE_EXE", &self.config.boogie_path)
             .env("Z3_EXE", &resolved_z3)
-            .output()
-            .await
+            .kill_on_drop(true);
+        if let Some(ref boogie_bin) = resolved_boogie {
+            cmd.env("BOOGIE_EXE", boogie_bin);
+        }
+        let output = match tokio::time::timeout(
+            std::time::Duration::from_secs(timeout_secs.saturating_add(5)),
+            cmd.output(),
+        )
+        .await
         {
-            Ok(out) => out,
-            Err(e) => return Err(format!("sui-prover could not execute: {e}")),
+            Ok(Ok(out)) => out,
+            Ok(Err(e)) => return Err(format!("sui-prover could not execute: {e}")),
+            Err(_) => {
+                return Err(format!(
+                    "sui-prover timed out after {}s on {}",
+                    timeout_secs,
+                    package_path.display()
+                ));
+            }
         };
 
         let duration_ms = start.elapsed().as_millis() as u64;
@@ -287,11 +396,14 @@ impl ProverSmtRunner {
         };
 
         let rlimit = Self::parse_rlimit_units(&combined);
+        let boogie_label = resolved_boogie
+            .as_deref()
+            .unwrap_or(self.config.boogie_path.as_str());
 
         Ok(ProverVerificationReport {
             module_id: package_path.to_string_lossy().to_string(),
             spec_name: "package_verification".to_string(),
-            prover_backend: format!("Asymptotic sui-prover (Boogie {} + Z3 {})", &self.config.boogie_path, &resolved_z3),
+            prover_backend: format!("Asymptotic sui-prover (Boogie {} + Z3 {})", boogie_label, &resolved_z3),
             verification_passed,
             counterexample_trace,
             z3_resource_units: rlimit,

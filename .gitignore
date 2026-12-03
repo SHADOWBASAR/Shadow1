@@ -89,6 +89,9 @@ scripts/launch_belobog_onchain.py
 *.bundle
 data/memory/*.legacy_*
 data/memory/shadow_pgq_csr.sqlite3
+data/memory/*.sqlite3*
+data/memory/*.arrow
+data/memory/*.sbf
 docs/memory/members/openclaw.json
 artifacts/ref-run-2026-11-18/
 archive/legacy_pre_pkg70/clutter_20261130/*

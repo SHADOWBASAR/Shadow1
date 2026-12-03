@@ -253,3 +253,108 @@ def test_sonarqube_compliance_and_path_traversal_guard(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="Path traversal"):
         pkg70.audit_six_graph_engines("../escape", tmp_path / "ipc", enable_live_probes=False)
+
+
+def test_skry_rc1_with_valid_json_violations_is_ok_and_error_fails_closed(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mt = _seed_move_targets(tmp_path)
+    mem = _seed_memory_dir(tmp_path)
+    ipc = tmp_path / "ipc"
+    seen_calls: list[list[str]] = []
+
+    monkeypatch.setattr(
+        pkg70.shutil,
+        "which",
+        lambda name: f"/usr/local/bin/{name}" if name in {"skry", "move-scanner", "revela", "movy", "boogie"} else None,
+    )
+
+    def _runner_ok(argv: list[str], timeout_s: int) -> dict[str, Any]:
+        seen_calls.append(list(argv))
+        if argv[0].endswith("skry") and len(argv) > 1 and argv[1] == "analyze":
+            out_idx = argv.index("-O") + 1
+            out_dir = Path(argv[out_idx])
+            (out_dir / "OUT-typus.json").write_text(json.dumps({"total": 4, "violations": []}), encoding="utf-8")
+            return {"returncode": 1, "stdout": "", "stderr": "", "duration_ms": 5.0}
+        return {"returncode": 0, "stdout": "ok\n", "stderr": "", "duration_ms": 1.0}
+
+    sec2 = pkg70.audit_eleven_frameworks_and_e2_corroboration(
+        mt,
+        mem,
+        ipc,
+        command_runner=_runner_ok,
+        solver_bins={"z3": None, "cvc5": None},
+    )
+    by_tool = {f["tool"]: f for f in sec2["frameworks"]}
+    assert by_tool["skry"]["status"] == "OK"
+    assert by_tool["skry"]["violations_count"] == 4
+    assert by_tool["skry"]["packages_scanned"] == 1
+    assert any(c[0].endswith("move-scanner") and "--help" in c for c in seen_calls)
+    assert any(c[0].endswith("revela") and "--help" in c for c in seen_calls)
+    assert any(c[0].endswith("movy") and "--help" in c for c in seen_calls)
+    assert any(c[0].endswith("boogie") and "/version" in c for c in seen_calls)
+
+    # Fail-closed check: RC=1 with [ERROR] and no valid JSON must stay EXECUTED_NONZERO
+    ipc_bad = tmp_path / "ipc_bad"
+
+    def _runner_bad(argv: list[str], timeout_s: int) -> dict[str, Any]:
+        if argv[0].endswith("skry") and len(argv) > 1 and argv[1] == "analyze":
+            return {"returncode": 1, "stdout": "", "stderr": "[ERROR] No rule files found at: ./rules", "duration_ms": 2.0}
+        return {"returncode": 0, "stdout": "ok\n", "stderr": "", "duration_ms": 1.0}
+
+    sec2_bad = pkg70.audit_eleven_frameworks_and_e2_corroboration(
+        mt,
+        mem,
+        ipc_bad,
+        command_runner=_runner_bad,
+        solver_bins={"z3": None, "cvc5": None},
+    )
+    by_tool_bad = {f["tool"]: f for f in sec2_bad["frameworks"]}
+    assert by_tool_bad["skry"]["status"] == "EXECUTED_NONZERO"
+
+
+def test_knowdit_skry_and_movescanner_gate_uses_analyze_and_hyphenated_binary(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from scripts import knowdit_rex_ityfuzz_graph_engine as kge
+
+    mt = _seed_move_targets(tmp_path)
+    pkg_dir = mt / "typus"
+    fake_skry = tmp_path / "skry"
+    fake_ms = tmp_path / "move-scanner"
+    fake_skry.write_text("#!/bin/sh\n", encoding="utf-8")
+    fake_ms.write_text("#!/bin/sh\n", encoding="utf-8")
+
+    monkeypatch.setattr(
+        kge.shutil,
+        "which",
+        lambda name: str(fake_skry) if name == "skry" else (str(fake_ms) if name == "move-scanner" else None),
+    )
+    monkeypatch.setattr(kge.os, "access", lambda _p, _m: True)
+
+    captured_calls: list[dict[str, Any]] = []
+
+    def _fake_subproc_run(argv: list[str], **kwargs: Any) -> Any:
+        captured_calls.append({"argv": list(argv), "stdin": kwargs.get("stdin"), "env": kwargs.get("env")})
+        if argv[0] == str(fake_skry):
+            out_dir = Path(argv[argv.index("-O") + 1])
+            (out_dir / "OUT-typus.json").write_text(
+                json.dumps({"total": 2, "violations": [{"rule_id": "generic-type-mismatch", "severity": "critical"}]}),
+                encoding="utf-8",
+            )
+            return type("P", (), {"returncode": 1, "stdout": "", "stderr": ""})()
+        return type("P", (), {"returncode": 0, "stdout": json.dumps({"findings": [{"rule_id": "MS1", "severity": "HIGH"}]}), "stderr": ""})()
+
+    monkeypatch.setattr(kge.subprocess, "run", _fake_subproc_run)
+    res = kge.run_skry_and_movescanner_gate(pkg_dir)
+
+    assert res["skry"]["status"] == "OK"
+    assert res["skry"]["violations_count"] == 2
+    assert res["movescanner"]["status"] == "OK"
+    assert res["movescanner"]["findings_count"] == 1
+    assert captured_calls[0]["argv"][1] == "analyze"
+    assert captured_calls[0]["stdin"] is kge.subprocess.DEVNULL
+    assert captured_calls[0]["env"]["SKRY_NO_LLM"] == "1"
+    assert "SKRY_LLM_MODE" not in captured_calls[0]["env"]
