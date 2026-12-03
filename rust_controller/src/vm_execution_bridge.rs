@@ -2426,19 +2426,24 @@ impl VmExecutionBridge {
                     .map(|cwd| cwd.join(resolved_dir))
                     .unwrap_or_else(|_| resolved_dir.to_path_buf())
             };
-            let is_companion_spec_pkg = abs_resolved_dir
+            let spec_dir_name_match = abs_resolved_dir
                 .file_name()
                 .and_then(|n| n.to_str())
                 .map(|n| n.starts_with("spec_") || n.contains("shadow_spec"))
-                .unwrap_or(false)
-                || std::fs::read_to_string(abs_resolved_dir.join("Move.toml"))
+                .unwrap_or(false);
+            let is_companion_spec_pkg = if spec_dir_name_match {
+                true
+            } else {
+                tokio::fs::read_to_string(abs_resolved_dir.join("Move.toml"))
+                    .await
                     .map(|c| {
                         c.contains("[TARGET_BOUND_COMPANION_SPEC]")
                             || c.contains("[MODEL_SPEC_BOUND_TO_TARGET_DIGEST]")
                             || c.contains("name = \"shadow_spec_")
                             || c.contains("name = \"spec_")
                     })
-                    .unwrap_or(false);
+                    .unwrap_or(false)
+            };
             let precision_args = Self::build_sui_prover_precision_args(
                 &abs_resolved_dir,
                 Some(&install_dir),

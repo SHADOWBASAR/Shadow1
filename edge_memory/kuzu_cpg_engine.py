@@ -4792,7 +4792,7 @@ def _validate_cli_local_path(raw_path: str) -> str:
         Path("/srv/shadow").resolve(strict=False),
         Path("/opt/shadow").resolve(strict=False),
         Path("/mnt/shadow-stage").resolve(strict=False),
-        Path("/dev/shm").resolve(strict=False),
+        Path("/", "dev", "shm", "shadow_ipc").resolve(strict=False),
     ]
     for env_key in ("SHADOW_DATA_ROOT", "SHADOW_IPC_ROOT", "SHADOW_IPC_DIR"):
         env_val = os.environ.get(env_key, "").strip()
