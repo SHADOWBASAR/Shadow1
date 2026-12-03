@@ -290,28 +290,29 @@ def test_skry_rc1_with_valid_json_violations_is_ok_and_error_fails_closed(
     assert by_tool["skry"]["status"] == "OK"
     assert by_tool["skry"]["violations_count"] == 4
     assert by_tool["skry"]["packages_scanned"] == 1
+    assert by_tool["sui-prover"]["status"] == "UNAVAILABLE"
+    assert by_tool["sui-prover"]["boogie_status"] == "OK"
     assert any(c[0].endswith("move-scanner") and "--help" in c for c in seen_calls)
     assert any(c[0].endswith("revela") and "--help" in c for c in seen_calls)
     assert any(c[0].endswith("movy") and "--help" in c for c in seen_calls)
     assert any(c[0].endswith("boogie") and "/version" in c for c in seen_calls)
 
-    # Fail-closed check: RC=1 with [ERROR] and no valid JSON must stay EXECUTED_NONZERO
-    ipc_bad = tmp_path / "ipc_bad"
-
+    # Stale OUT-*.json from prior run in SAME ipc dir must be cleaned before re-run (CodeRabbit finding)
     def _runner_bad(argv: list[str], timeout_s: int) -> dict[str, Any]:
         if argv[0].endswith("skry") and len(argv) > 1 and argv[1] == "analyze":
-            return {"returncode": 1, "stdout": "", "stderr": "[ERROR] No rule files found at: ./rules", "duration_ms": 2.0}
+            return {"returncode": 1, "stdout": "", "stderr": "", "duration_ms": 2.0}
         return {"returncode": 0, "stdout": "ok\n", "stderr": "", "duration_ms": 1.0}
 
     sec2_bad = pkg70.audit_eleven_frameworks_and_e2_corroboration(
         mt,
         mem,
-        ipc_bad,
+        ipc,
         command_runner=_runner_bad,
         solver_bins={"z3": None, "cvc5": None},
     )
     by_tool_bad = {f["tool"]: f for f in sec2_bad["frameworks"]}
     assert by_tool_bad["skry"]["status"] == "EXECUTED_NONZERO"
+    assert by_tool_bad["skry"]["violations_count"] == 0
 
 
 def test_knowdit_skry_and_movescanner_gate_uses_analyze_and_hyphenated_binary(

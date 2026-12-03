@@ -1412,10 +1412,11 @@ impl FullForkPtbVerifier {
                                     Some(&funded_sender),
                                     2.15,
                                 );
+                            // Fail closed: never fall back to caller-supplied unverified `observed_delta_usd`.
                             fork_verified_delta_usd = if sim_ev_usd > 0.0 {
                                 sim_ev_usd
                             } else {
-                                observed_delta_usd
+                                0.0
                             };
                         }
                     }

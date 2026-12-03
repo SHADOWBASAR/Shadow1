@@ -157,7 +157,7 @@ def test_prometheus_exporter_consumer_metrics_fail_closed_fc_fd_and_backlog(tmp_
         "pyth_unusable_targets": 1,
         "grpc_hydration_valid_targets": 1,
         "grpc_hydration_drift_targets": 1,
-        "kuzu_l2_index_complete": 1,
+        "kuzu_l2_index_complete": 0,
         "kuzu_cpg_vector_table_present": 1,
         "kuzu_cpg_bq_vectors_persisted": 42,
         "cross_protocol_ptb_seeds_total": 2,

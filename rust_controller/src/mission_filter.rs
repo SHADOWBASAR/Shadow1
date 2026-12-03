@@ -1678,22 +1678,20 @@ pub fn parse_leontief_atlas_priors_sbf(bytes: &[u8]) -> Result<(SbfHeader, Vec<L
         });
     }
 
-    if offset < bytes.len() {
-        if bytes.len() != offset + 40 {
-            return Err(format!(
-                "SBF trailing byte count mismatch: expected 40-byte SBF_END1+SHA256 trailer, found {}",
-                bytes.len().saturating_sub(offset)
-            ));
-        }
-        if &bytes[offset..offset + 8] != b"SBF_END1" {
-            return Err("Invalid SBF_END1 trailer sentinel".to_string());
-        }
-        let mut trailer_hasher = sha2::Sha256::new();
-        trailer_hasher.update(&bytes[..offset + 8]);
-        let expected_sha = trailer_hasher.finalize();
-        if expected_sha.as_slice() != &bytes[offset + 8..offset + 40] {
-            return Err("SBF trailer SHA-256 checksum mismatch".to_string());
-        }
+    if bytes.len() != offset + 40 {
+        return Err(format!(
+            "SBF trailing byte count mismatch: expected 40-byte SBF_END1+SHA256 trailer, found {}",
+            bytes.len().saturating_sub(offset)
+        ));
+    }
+    if &bytes[offset..offset + 8] != b"SBF_END1" {
+        return Err("Invalid SBF_END1 trailer sentinel".to_string());
+    }
+    let mut trailer_hasher = sha2::Sha256::new();
+    trailer_hasher.update(&bytes[..offset + 8]);
+    let expected_sha = trailer_hasher.finalize();
+    if expected_sha.as_slice() != &bytes[offset + 8..offset + 40] {
+        return Err("SBF trailer SHA-256 checksum mismatch".to_string());
     }
 
     Ok((header, records))
@@ -3415,6 +3413,11 @@ mod mission_filter_reachability_tests {
         assert!(
             parse_leontief_atlas_priors_sbf(&corrupted).is_err(),
             "corrupted SBF trailer SHA-256 must fail closed"
+        );
+        let stripped_trailer = &sbf_bytes[..sbf_bytes.len() - 40];
+        assert!(
+            parse_leontief_atlas_priors_sbf(stripped_trailer).is_err(),
+            "missing 40-byte SBF_END1+SHA256 trailer at exact record boundary must fail closed"
         );
 
         // 2. Qualified module name ("cetus_clmm::pool") matches leaf SBF row ("pool::flash_swap")

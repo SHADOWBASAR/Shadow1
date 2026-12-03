@@ -242,11 +242,21 @@ def test_pkg70_tier_c_parity_stores_decoupled_via_env_preserving_f28(
     assert sentinel_db.read_bytes() == b"F28_PRESERVED"
 
 
-def test_pkg70_tree_sitter_move_so_discovery_and_sonar_s8495_fix() -> None:
-    """kuzu_cpg_engine checks SHADOW_TREE_SITTER_MOVE_SO and _protocol_match_tokens returns homogeneous list."""
+def test_pkg70_tree_sitter_move_so_discovery_and_sonar_s8495_fix(tmp_path: Path) -> None:
+    """kuzu_cpg_engine checks SHADOW_TREE_SITTER_MOVE_SO, validates CLI paths (S8705/6/7), and _protocol_match_tokens returns homogeneous list."""
     src = inspect.getsource(kuzu_cpg_engine._try_init_tree_sitter_move)
     assert "SHADOW_TREE_SITTER_MOVE_SO" in src
     assert "/opt/shadow/shared/grammars/move.so" in src
+
+    wal_src = inspect.getsource(kuzu_cpg_engine.quarantine_torn_kuzu_wal_if_sigsegv)
+    assert "SHADOW_KUZU_PROBE_PATH" in wal_src
+    assert "sys.argv[1]" not in wal_src
+
+    valid_p = kuzu_cpg_engine._validate_cli_local_path(str(tmp_path / "safe_kuzu.db"))
+    assert Path(valid_p).is_relative_to(tmp_path.resolve())
+    for bad in ("../etc/passwd", "file:foo.db?mode=rw", "bad\x00path", "foo.db?query=1"):
+        with pytest.raises(ValueError):
+            kuzu_cpg_engine._validate_cli_local_path(bad)
 
     assert _protocol_match_tokens("") == []
     assert isinstance(_protocol_match_tokens("cetus"), list)

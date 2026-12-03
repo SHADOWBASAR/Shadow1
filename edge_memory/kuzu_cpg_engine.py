@@ -1251,11 +1251,11 @@ def quarantine_torn_kuzu_wal_if_sigsegv(db_path: str | Path) -> Dict[str, Any]:
 
     env = os.environ.copy()
     env["SHADOW_KUZU_WAL_PROBED"] = "1"
+    env["SHADOW_KUZU_PROBE_PATH"] = str(p)
     probe_cmd = [
         _KUZU_HELPER_PYTHON or sys.executable,
         "-c",
-        "import kuzu, sys; kuzu.Database(sys.argv[1], read_only=True)",
-        str(p),
+        "import kuzu, os; kuzu.Database(os.environ['SHADOW_KUZU_PROBE_PATH'], read_only=True)",
     ]
     try:
         proc = subprocess.run(
@@ -1278,13 +1278,19 @@ def quarantine_torn_kuzu_wal_if_sigsegv(db_path: str | Path) -> Dict[str, Any]:
 
     rc = int(proc.returncode)
     if rc < 0:
+        wal_dir = p.parent.resolve()
+        active_wal_res = active_wal.resolve()
+        if not active_wal_res.is_relative_to(wal_dir):
+            raise ValueError(f"WAL path escapes DB directory: {active_wal_res}")
         ts = int(time.time())
-        quarantined_path = Path(f"{active_wal}.quarantined_{ts}")
+        quarantined_path = (wal_dir / f"{active_wal_res.name}.quarantined_{ts}").resolve()
         suffix_idx = 1
         while quarantined_path.exists():
-            quarantined_path = Path(f"{active_wal}.quarantined_{ts}_{suffix_idx}")
+            quarantined_path = (wal_dir / f"{active_wal_res.name}.quarantined_{ts}_{suffix_idx}").resolve()
             suffix_idx += 1
-        os.replace(str(active_wal), str(quarantined_path))
+        if not quarantined_path.is_relative_to(wal_dir):
+            raise ValueError(f"Quarantined WAL path escapes DB directory: {quarantined_path}")
+        os.replace(str(active_wal_res), str(quarantined_path))
 
         reverify_rc: Optional[int] = None
         reverified = False
@@ -1399,7 +1405,7 @@ class KuzuCpgEngine:
         return 450
 
     @staticmethod
-    def _assert_reset_isolated_test_path(db_path: str) -> None:
+    def _assert_reset_isolated_test_path(db_path: str) -> Path:
         """Permit destructive reset only under an actual pytest temp root, never production."""
         forbidden = RuntimeError("PRODUCTION_DB_RESET_FORBIDDEN")
         try:
@@ -1420,6 +1426,9 @@ class KuzuCpgEngine:
             # Resolve links for the actual directory too; the candidate DB may not exist yet.
             if not path.parent.resolve(strict=True).is_relative_to(temp_root):
                 raise forbidden
+            if not path.is_relative_to(temp_root):
+                raise forbidden
+            return path
         except (OSError, ValueError) as exc:
             raise forbidden from exc
 
@@ -1431,9 +1440,10 @@ class KuzuCpgEngine:
         read_only: bool = False,
     ) -> None:
         self.db_path = str(db_path) if db_path else _default_kuzu_l1_db_path()
+        reset_target: Optional[Path] = None
         if reset_existing:
             # Validate before mkdir, writer lock, WAL quarantine or Kuzu open, even if Kuzu is unavailable.
-            self._assert_reset_isolated_test_path(self.db_path)
+            reset_target = self._assert_reset_isolated_test_path(self.db_path)
         eff_mb = int(max_db_size_mb) if max_db_size_mb is not None else self._detect_default_buffer_mb()
         self.max_db_size_mb = eff_mb
         self.lock_path = Path(self.db_path).parent / "edge_recovery.writer.lock"
@@ -1480,13 +1490,18 @@ class KuzuCpgEngine:
                 self._writer_lock_cm = lock_cm
                 try:
                     # Reset is reachable only after the strict pytest-temp interlock above.
-                    if reset_existing and p.exists():
-                        if p.is_dir():
-                            shutil.rmtree(p)
+                    if reset_target is not None and reset_target.exists():
+                        temp_root_check = Path(tempfile.gettempdir()).resolve(strict=False)
+                        if not reset_target.is_relative_to(temp_root_check):
+                            raise RuntimeError("PRODUCTION_DB_RESET_FORBIDDEN")
+                        if reset_target.is_dir():
+                            shutil.rmtree(reset_target)
                         else:
-                            p.unlink()
-                            for wal in p.parent.glob(p.name + "*"):
-                                wal.unlink(missing_ok=True)
+                            reset_target.unlink()
+                            for wal in reset_target.parent.glob(reset_target.name + "*"):
+                                wal_res = wal.resolve(strict=False)
+                                if wal_res.is_relative_to(temp_root_check):
+                                    wal_res.unlink(missing_ok=True)
                     elif p.exists():
                         self.last_wal_quarantine_report = quarantine_torn_kuzu_wal_if_sigsegv(
                             self.db_path
@@ -4761,6 +4776,33 @@ def _resolve_default_data_root() -> Optional[Path]:
     return None
 
 
+def _validate_cli_local_path(raw_path: str) -> str:
+    """Validate CLI filesystem paths against traversal, URI injection, and out-of-root escapes."""
+    text = str(raw_path or "").strip()
+    if not text or "\x00" in text or "?" in text or text.lower().startswith("file:"):
+        raise ValueError(f"Rejected unsafe CLI path: {raw_path!r}")
+    candidate = Path(text)
+    if ".." in candidate.parts:
+        raise ValueError(f"Parent directory traversal rejected in CLI path: {raw_path!r}")
+    resolved = candidate.resolve(strict=False)
+    allowed_roots = [
+        Path(__file__).resolve().parents[1],
+        Path.cwd().resolve(),
+        Path(tempfile.gettempdir()).resolve(),
+        Path("/srv/shadow").resolve(strict=False),
+        Path("/opt/shadow").resolve(strict=False),
+        Path("/mnt/shadow-stage").resolve(strict=False),
+        Path("/dev/shm").resolve(strict=False),
+    ]
+    for env_key in ("SHADOW_DATA_ROOT", "SHADOW_IPC_ROOT", "SHADOW_IPC_DIR"):
+        env_val = os.environ.get(env_key, "").strip()
+        if env_val:
+            allowed_roots.append(Path(env_val).resolve(strict=False))
+    if not any(resolved.is_relative_to(root) for root in allowed_roots):
+        raise ValueError(f"CLI path outside allowed SHADOW roots rejected: {resolved}")
+    return str(resolved)
+
+
 def main_cli() -> None:
     parser = argparse.ArgumentParser(description="KùzuDB CPG & Dual-Graph CLI Bridge")
     default_db = str(resolve_kuzu_db_targets()["kuzu_db"])
@@ -4779,7 +4821,10 @@ def main_cli() -> None:
         print(json.dumps(build_production_defi_priority_index(top_k=args.top_k), indent=2))
         return
 
-    is_ro_cli = bool(args.query or args.export_4_formats or args.multihop_benchmark) and not bool(args.ingest_movy_sqlite or args.upsert_finding)
+    safe_db_path = _validate_cli_local_path(args.db_path)
+    safe_sqlite_path = _validate_cli_local_path(args.ingest_movy_sqlite) if args.ingest_movy_sqlite else None
+
+    is_ro_cli = bool(args.query or args.export_4_formats or args.multihop_benchmark) and not bool(safe_sqlite_path or args.upsert_finding)
     if is_ro_cli:
         # Strict fail-closed read-only CLI open (NEVER fall back to read_only=False).
         # Retry transiently while a live daemon writer finishes a short transaction on kuzu_db.
@@ -4788,7 +4833,7 @@ def main_cli() -> None:
         while True:
             attempt += 1
             try:
-                engine = KuzuCpgEngine(db_path=args.db_path, reset_existing=False, read_only=True)
+                engine = KuzuCpgEngine(db_path=safe_db_path, reset_existing=False, read_only=True)
                 break
             except RuntimeError as exc:
                 if "Could not set lock on file" in str(exc) and time.monotonic() < ro_deadline:
@@ -4796,7 +4841,7 @@ def main_cli() -> None:
                     continue
                 raise
     else:
-        engine = KuzuCpgEngine(db_path=args.db_path, reset_existing=False, read_only=False)
+        engine = KuzuCpgEngine(db_path=safe_db_path, reset_existing=False, read_only=False)
     try:
         if args.multihop_benchmark:
             print(json.dumps(engine.benchmark_multihop_vs_neo4j(neo4j_uri=args.neo4j_uri), indent=2))
@@ -4814,12 +4859,12 @@ def main_cli() -> None:
                 else:
                     safe_res[k] = v
             print(json.dumps(safe_res, indent=2))
-        elif args.ingest_movy_sqlite:
-            sqlite_path = args.ingest_movy_sqlite
-            if not os.path.exists(sqlite_path):
-                print(json.dumps({"error": f"SQLite not found: {sqlite_path}"}))
+        elif safe_sqlite_path:
+            sqlite_file = Path(safe_sqlite_path)
+            if not sqlite_file.is_file():
+                print(json.dumps({"error": f"SQLite not found: {sqlite_file}"}))
                 return
-            conn = sqlite3.connect(sqlite_path)
+            conn = sqlite3.connect(str(sqlite_file), uri=False)
             cur = conn.cursor()
             contracts, functions, calls, structs = [], [], [], []
             try:

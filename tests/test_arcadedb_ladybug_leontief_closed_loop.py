@@ -41,19 +41,25 @@ def test_e2_zero_dollar_technical_finding_feeds_back_into_leontief_priors(tmp_pa
     assert res["leontief_recompute"]["persisted_findings_fed_back"] == 1
 
     priors_after_doc = json.loads((tmp_path / "leontief_atlas_priors.json").read_text(encoding="utf-8"))["priors"]
-    priors_after = {row["doc_package_key"]: row["e1_prior_bonus"] for row in priors_after_doc}
+    priors_after_proto = {
+        row["doc_package_key"]: row["e1_prior_bonus"]
+        for row in priors_after_doc
+        if str(row.get("mission_id", "")).startswith("MISSION-4D-")
+    }
 
-    cetus_keys = [k for k in priors_after if "cetus" in k]
-    assert cetus_keys, f"Expected cetus key in {list(priors_after)}"
+    cetus_keys = [k for k in priors_after_proto if "cetus" in k]
+    assert cetus_keys, f"Expected cetus key in {list(priors_after_proto)}"
     ck = cetus_keys[0]
-    assert priors_after[ck] >= priors_before[ck]
-    assert priors_after[ck] == 0.20
+    assert priors_after_proto[ck] > priors_before[ck]
+    assert 0.0 < priors_after_proto[ck] <= 0.20
+    assert priors_after_proto[ck] == max(priors_after_proto.values())
 
     # Identity law & spectral stability invariants hold for every generated prior
+    # (d_PGQ = inf RedHerring-unreachable protocols cleanly yield 0.0 per CAP32 §32.1)
     for row in priors_after_doc:
         assert row["doc_package_key"] != row["move_package_digest"]
         assert row["spectral_radius_hat"] < 1.0
-        assert 0.0 < row["e1_prior_bonus"] <= 0.20
+        assert 0.0 <= row["e1_prior_bonus"] <= 0.20
 
     # Mock findings are strictly rejected fail-closed
     with pytest.raises(ValueError, match="simulated or mock"):

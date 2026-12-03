@@ -337,5 +337,84 @@ fn test_abi_exact_movy_hook_synthesis_for_primitive_checked_shlw() {
         acl_oracle
     );
 
+    // CodeRabbit hardening 1a & 1b: preserve &mut TxContext (hooks.rs arity parity) and never false-abort on x==0 or patched shlw
+    assert!(
+        !oracle.contains("n >> 192"),
+        "input-only movy_post_checked_shlw must not false-abort on patched shlw inputs, got:\n{}",
+        oracle
+    );
+    std::fs::write(
+        src_dir.join("tx_prim.move"),
+        "module cetus::tx_prim {\n    public fun mint_zero(amount: u64, ctx: &mut sui::tx_context::TxContext): u64 {\n        let _ = ctx;\n        amount\n    }\n}\n",
+    )
+    .unwrap();
+    let tx_oracle = synthesize_movy_extra_source_oracle_with_mutation(
+        "Cetus_CLMM",
+        "tx_prim",
+        "mint_zero",
+        &tmp,
+        "A2_ZERO_MINT",
+        "zero_amount_must_not_false_abort",
+        &["DOM-ZERO-001".to_string()],
+        None,
+    )
+    .expect("primitive+TxContext oracle synthesized");
+    assert!(
+        tx_oracle.contains("use sui::tx_context::TxContext;"),
+        "must import TxContext when preserving &mut TxContext parameter"
+    );
+    assert!(
+        tx_oracle.contains("public fun movy_pre_mint_zero(amount: u64, ctx: &mut TxContext)"),
+        "must preserve &mut TxContext to match Movy hooks.rs arity, got:\n{}",
+        tx_oracle
+    );
+    assert!(
+        tx_oracle.contains("public fun movy_post_mint_zero(amount: u64, ctx: &mut TxContext)"),
+        "must preserve &mut TxContext on movy_post, got:\n{}",
+        tx_oracle
+    );
+    assert!(
+        !tx_oracle.contains("if (amount == 0u64)"),
+        "must not false-abort on valid x == 0 input, got:\n{}",
+        tx_oracle
+    );
+
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn test_parallax_strip_hooks_only_checked_fails_closed_on_dangling_hook_refs() {
+    // Command 0 is a stripped 0xdeadbeef hook; Command 1 SplitCoins references Result(0) as its coin!
+    let dangling_cmds = vec![
+        serde_json::json!({
+            "MoveCall": {
+                "package": "0x00000000000000000000000000000000000000000000000000000000deadbeef",
+                "module": "oracle",
+                "function": "movy_pre_hook",
+                "type_arguments": [],
+                "arguments": []
+            }
+        }),
+        serde_json::json!({
+            "SplitCoins": [{ "Result": 0 }, [{ "Input": 0 }]]
+        }),
+    ];
+    let err = ParallaxForkRunner::strip_hooks_only_checked(&dangling_cmds)
+        .expect_err("dangling SplitCoins.coin ref to stripped 0xdeadbeef hook must fail closed");
+    assert!(err.contains("SplitCoins.coin"));
+
+    // Unsigned BCS builder must fail closed (None) on the same dangling seed
+    let seed = serde_json::json!({
+        "sequence": {
+            "inputs": [{ "Pure": [1, 0, 0, 0, 0, 0, 0, 0] }],
+            "commands": dangling_cmds
+        }
+    });
+    let bcs = ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(
+        &serde_json::to_vec(&seed).unwrap(),
+    );
+    assert!(
+        bcs.is_none(),
+        "build_unsigned_bcs_transaction_data_v1_from_seed_json must fail closed on dangling hook Result(0)"
+    );
 }

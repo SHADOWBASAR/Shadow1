@@ -1653,9 +1653,13 @@ impl ParallaxForkRunner {
         pkg_str.to_ascii_lowercase().contains("deadbeef")
     }
 
-    /// Removes synthetic `0xdeadbeef::*` Movy fuzzing hook commands prior to BCS serialization
-    /// and remaps surviving `Argument::Result` / `Argument::NestedResult` command indices.
-    pub fn strip_hooks_only(commands: &[serde_json::Value]) -> Vec<serde_json::Value> {
+    /// Fail-closed variant of `strip_hooks_only`: removes synthetic `0xdeadbeef::*` Movy hook
+    /// commands, remaps surviving `Argument::Result` / `Argument::NestedResult` command indices,
+    /// and returns `Err(...)` if ANY surviving command argument references a stripped hook or
+    /// out-of-range command index (never leaves a dangling/stale `Result(idx)` intact).
+    pub fn strip_hooks_only_checked(
+        commands: &[serde_json::Value],
+    ) -> Result<Vec<serde_json::Value>, String> {
         let mut index_map: Vec<Option<u16>> = Vec::with_capacity(commands.len());
         let mut kept: Vec<serde_json::Value> = Vec::new();
         for cmd in commands {
@@ -1703,7 +1707,25 @@ impl ParallaxForkRunner {
             Some(arg.clone())
         };
 
-        for cmd in &mut kept {
+        let remap_vec = |items: &[serde_json::Value],
+                         cmd_idx: usize,
+                         field: &str|
+         -> Result<Vec<serde_json::Value>, String> {
+            let mut out = Vec::with_capacity(items.len());
+            for item in items {
+                match remap_arg(item) {
+                    Some(v) => out.push(v),
+                    None => {
+                        return Err(format!(
+                            "PTB command {cmd_idx} ({field}) references stripped 0xdeadbeef hook or invalid Result index"
+                        ));
+                    }
+                }
+            }
+            Ok(out)
+        };
+
+        for (cmd_idx, cmd) in kept.iter_mut().enumerate() {
             let sc_opt = if cmd.get("SplitCoins").is_some() {
                 cmd.get_mut("SplitCoins")
             } else {
@@ -1712,25 +1734,21 @@ impl ParallaxForkRunner {
             if let Some(sc) = sc_opt {
                 if let Some(arr) = sc.as_array_mut() {
                     if let Some(first) = arr.first_mut() {
-                        if let Some(remapped) = remap_arg(first) {
-                            *first = remapped;
-                        }
+                        *first = remap_arg(first).ok_or_else(|| {
+                            format!("PTB command {cmd_idx} (SplitCoins.coin) references stripped 0xdeadbeef hook or invalid Result index")
+                        })?;
                     }
                     if let Some(amts) = arr.get_mut(1).and_then(|v| v.as_array_mut()) {
-                        let remapped: Vec<serde_json::Value> =
-                            amts.iter().filter_map(remap_arg).collect();
-                        *amts = remapped;
+                        *amts = remap_vec(amts, cmd_idx, "SplitCoins.amounts")?;
                     }
                 } else if let Some(obj) = sc.as_object_mut() {
                     if let Some(coin_val) = obj.get_mut("coin") {
-                        if let Some(remapped) = remap_arg(coin_val) {
-                            *coin_val = remapped;
-                        }
+                        *coin_val = remap_arg(coin_val).ok_or_else(|| {
+                            format!("PTB command {cmd_idx} (SplitCoins.coin) references stripped 0xdeadbeef hook or invalid Result index")
+                        })?;
                     }
                     if let Some(amts) = obj.get_mut("amounts").and_then(|v| v.as_array_mut()) {
-                        let remapped: Vec<serde_json::Value> =
-                            amts.iter().filter_map(remap_arg).collect();
-                        *amts = remapped;
+                        *amts = remap_vec(amts, cmd_idx, "SplitCoins.amounts")?;
                     }
                 }
                 continue;
@@ -1743,14 +1761,12 @@ impl ParallaxForkRunner {
             if let Some(mc_obj) = mc_opt {
                 if let Some(arr) = mc_obj.as_array_mut() {
                     if let Some(first) = arr.first_mut() {
-                        if let Some(remapped) = remap_arg(first) {
-                            *first = remapped;
-                        }
+                        *first = remap_arg(first).ok_or_else(|| {
+                            format!("PTB command {cmd_idx} (MergeCoins.destination) references stripped 0xdeadbeef hook or invalid Result index")
+                        })?;
                     }
                     if let Some(srcs) = arr.get_mut(1).and_then(|v| v.as_array_mut()) {
-                        let remapped: Vec<serde_json::Value> =
-                            srcs.iter().filter_map(remap_arg).collect();
-                        *srcs = remapped;
+                        *srcs = remap_vec(srcs, cmd_idx, "MergeCoins.sources")?;
                     }
                 } else if let Some(obj) = mc_obj.as_object_mut() {
                     let dst_opt = if obj.contains_key("destination") {
@@ -1759,14 +1775,12 @@ impl ParallaxForkRunner {
                         obj.get_mut("coin")
                     };
                     if let Some(dst) = dst_opt {
-                        if let Some(remapped) = remap_arg(dst) {
-                            *dst = remapped;
-                        }
+                        *dst = remap_arg(dst).ok_or_else(|| {
+                            format!("PTB command {cmd_idx} (MergeCoins.destination) references stripped 0xdeadbeef hook or invalid Result index")
+                        })?;
                     }
                     if let Some(srcs) = obj.get_mut("sources").and_then(|v| v.as_array_mut()) {
-                        let remapped: Vec<serde_json::Value> =
-                            srcs.iter().filter_map(remap_arg).collect();
-                        *srcs = remapped;
+                        *srcs = remap_vec(srcs, cmd_idx, "MergeCoins.sources")?;
                     }
                 }
                 continue;
@@ -1779,25 +1793,21 @@ impl ParallaxForkRunner {
             if let Some(tr) = tr_opt {
                 if let Some(arr) = tr.as_array_mut() {
                     if let Some(objs) = arr.first_mut().and_then(|v| v.as_array_mut()) {
-                        let remapped: Vec<serde_json::Value> =
-                            objs.iter().filter_map(remap_arg).collect();
-                        *objs = remapped;
+                        *objs = remap_vec(objs, cmd_idx, "TransferObjects.objects")?;
                     }
                     if let Some(addr) = arr.get_mut(1) {
-                        if let Some(remapped) = remap_arg(addr) {
-                            *addr = remapped;
-                        }
+                        *addr = remap_arg(addr).ok_or_else(|| {
+                            format!("PTB command {cmd_idx} (TransferObjects.address) references stripped 0xdeadbeef hook or invalid Result index")
+                        })?;
                     }
                 } else if let Some(obj) = tr.as_object_mut() {
                     if let Some(objs) = obj.get_mut("objects").and_then(|v| v.as_array_mut()) {
-                        let remapped: Vec<serde_json::Value> =
-                            objs.iter().filter_map(remap_arg).collect();
-                        *objs = remapped;
+                        *objs = remap_vec(objs, cmd_idx, "TransferObjects.objects")?;
                     }
                     if let Some(addr) = obj.get_mut("address") {
-                        if let Some(remapped) = remap_arg(addr) {
-                            *addr = remapped;
-                        }
+                        *addr = remap_arg(addr).ok_or_else(|| {
+                            format!("PTB command {cmd_idx} (TransferObjects.address) references stripped 0xdeadbeef hook or invalid Result index")
+                        })?;
                     }
                 }
                 continue;
@@ -1814,14 +1824,20 @@ impl ParallaxForkRunner {
             if let Some(mc) = target_obj.and_then(|v| v.as_object_mut()) {
                 if let Some(args_val) = mc.get_mut("arguments") {
                     if let Some(arr) = args_val.as_array() {
-                        let remapped: Vec<serde_json::Value> =
-                            arr.iter().filter_map(remap_arg).collect();
+                        let remapped = remap_vec(arr, cmd_idx, "MoveCall.arguments")?;
                         *args_val = serde_json::Value::Array(remapped);
                     }
                 }
             }
         }
-        kept
+        Ok(kept)
+    }
+
+    /// Removes synthetic `0xdeadbeef::*` Movy fuzzing hook commands prior to BCS serialization
+    /// and remaps surviving `Argument::Result` / `Argument::NestedResult` command indices.
+    /// Fails closed (returns empty vec) if any surviving command references a stripped hook.
+    pub fn strip_hooks_only(commands: &[serde_json::Value]) -> Vec<serde_json::Value> {
+        Self::strip_hooks_only_checked(commands).unwrap_or_default()
     }
 
     /// Returns `true` if a Move parameter type denotes Sui's Move-VM-injected `TxContext`
@@ -2327,7 +2343,7 @@ impl ParallaxForkRunner {
             .pointer("/sequence/commands")
             .or_else(|| doc.get("commands"))
             .and_then(|v| v.as_array())?;
-        let cleaned_cmds = Self::strip_hooks_only(raw_cmds);
+        let cleaned_cmds = Self::strip_hooks_only_checked(raw_cmds).ok()?;
 
         let mut parsed_cmds: Vec<PtbCmd> = Vec::new();
         for cmd in &cleaned_cmds {

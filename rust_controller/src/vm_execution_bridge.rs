@@ -2419,8 +2419,28 @@ impl VmExecutionBridge {
             {
                 effective_opts.explain = false;
             }
+            let abs_resolved_dir = if resolved_dir.is_absolute() {
+                resolved_dir.to_path_buf()
+            } else {
+                std::env::current_dir()
+                    .map(|cwd| cwd.join(resolved_dir))
+                    .unwrap_or_else(|_| resolved_dir.to_path_buf())
+            };
+            let is_companion_spec_pkg = abs_resolved_dir
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.starts_with("spec_") || n.contains("shadow_spec"))
+                .unwrap_or(false)
+                || std::fs::read_to_string(abs_resolved_dir.join("Move.toml"))
+                    .map(|c| {
+                        c.contains("[TARGET_BOUND_COMPANION_SPEC]")
+                            || c.contains("[MODEL_SPEC_BOUND_TO_TARGET_DIGEST]")
+                            || c.contains("name = \"shadow_spec_")
+                            || c.contains("name = \"spec_")
+                    })
+                    .unwrap_or(false);
             let precision_args = Self::build_sui_prover_precision_args(
-                resolved_dir,
+                &abs_resolved_dir,
                 Some(&install_dir),
                 &effective_opts,
             );
@@ -2455,14 +2475,17 @@ impl VmExecutionBridge {
                         || !effective_opts.modules.is_empty())
                         && out.status.code().unwrap_or(-1) != 0
                         && combined_lc.contains("does not exist");
-                    if filter_mismatch {
-                        // Companion spec modules (`spec_<prop>`) do not share raw target module/function
-                        // names; retry once unfiltered so the companion package actually verifies.
+                    if filter_mismatch && is_companion_spec_pkg {
+                        // Companion spec modules (`spec_<prop>`) intentionally differ from raw target
+                        // module/function names; retry once unfiltered and tag output explicitly so
+                        // callers never confuse an unfiltered companion run with a filtered target run.
+                        let req_mods = effective_opts.modules.join(",");
+                        let req_fns = effective_opts.functions.join(",");
                         let mut unfiltered_opts = effective_opts.clone();
                         unfiltered_opts.functions.clear();
                         unfiltered_opts.modules.clear();
                         let retry_args = Self::build_sui_prover_precision_args(
-                            resolved_dir,
+                            &abs_resolved_dir,
                             Some(&install_dir),
                             &unfiltered_opts,
                         );
@@ -2495,10 +2518,14 @@ impl VmExecutionBridge {
                             if !r_stderr.to_lowercase().contains("unexpected argument")
                                 && !r_stdout.to_lowercase().contains("unexpected argument")
                             {
+                                let tagged_stderr = format!(
+                                    "[SUI_PROVER_UNFILTERED_COMPANION_RETRY requested_modules={} requested_functions={}]\n{}",
+                                    req_mods, req_fns, r_stderr
+                                );
                                 return Ok(ProcessRunResult {
                                     exit_code: retry_out.status.code().unwrap_or(-1),
                                     stdout: r_stdout,
-                                    stderr: r_stderr,
+                                    stderr: tagged_stderr,
                                     duration_ms: start.elapsed().as_millis() as u64,
                                 });
                             }
@@ -2516,7 +2543,7 @@ impl VmExecutionBridge {
                 }
             }
 
-            let dir_owned = resolved_dir.to_path_buf();
+            let dir_owned = abs_resolved_dir.clone();
             let inst_owned = install_dir.clone();
             let z3_owned = z3_bin.clone();
             let boogie_owned = boogie_bin.clone();

@@ -661,6 +661,10 @@ def _run_skry_live_audit(
         facts_dir = out_dir / "facts"
         out_dir.mkdir(parents=True, exist_ok=True)
         facts_dir.mkdir(parents=True, exist_ok=True)
+        for stale_jf in out_dir.glob("OUT-*.json"):
+            stale_jf.unlink(missing_ok=True)
+        for stale_ff in facts_dir.glob("*.facts.md"):
+            stale_ff.unlink(missing_ok=True)
         res = runner(
             [
                 str(skry_bin),
@@ -812,6 +816,11 @@ def audit_eleven_frameworks_and_e2_corroboration(
         if cvlm_verify.get("returncode") == 127 or "BLOCKED_BY_MISSING_CERTORA_PROVER" in (cvlm_verify.get("stdout", "") + cvlm_verify.get("stderr", "")):
             cvlm_probe["status"] = "BLOCKED_BY_MISSING_CERTORA_PROVER"
 
+    sui_prover_probe = _probe_tool_status("sui-prover", ["sui-prover"], ["--version"], runner)
+    boogie_probe = _probe_tool_status("boogie", ["boogie"], ["/version"], runner)
+    sui_prover_probe["boogie_backend"] = boogie_probe.get("binary")
+    sui_prover_probe["boogie_status"] = boogie_probe.get("status", "UNAVAILABLE")
+
     skry_probe = _probe_tool_status("skry", ["skry"], ["--help"], runner)
     framework_statuses = [
         skry_probe,
@@ -822,13 +831,7 @@ def audit_eleven_frameworks_and_e2_corroboration(
         _probe_tool_status("sui", ["sui"], ["--version"], runner),
         _probe_tool_status("movy_static_analysis", ["movy"], ["--help"], runner),
         _probe_tool_status("movy_fuzz", ["movy"], ["--help"], runner),
-        _probe_tool_status(
-            "sui-prover",
-            ["sui-prover", "boogie"],
-            ["--version"],
-            runner,
-            probe_args_by_bin={"boogie": ["/version"]},
-        ),
+        sui_prover_probe,
         {
             "tool": "z3_cvc5_dual_solver",
             "status": "OK" if (bins.get("z3") and bins.get("cvc5")) else "UNAVAILABLE",
