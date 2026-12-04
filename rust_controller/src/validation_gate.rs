@@ -312,12 +312,12 @@ impl ValidationGate {
             failed_rules.push("R5_GATE_C_NOT_CONFIRMED_NON_VACUOUS".to_string());
         }
 
-        // Rule 6 (Gate C): coupled :9005 Patched-Negative-Control <= $0 / UNSAT
+        // Rule 6 (Gate C): coupled :9005 Patched-Negative-Control <= $0 / UNSAT (reject NaN/Inf!)
         if !input.patched_control_executed {
             failed_rules.push("R6_GATE_C_PATCHED_CONTROL_NOT_EXECUTED".to_string());
         } else if !input.patched_control_clean
-            || (input.patched_control_profit_usd.is_finite()
-                && input.patched_control_profit_usd > 0.0)
+            || !input.patched_control_profit_usd.is_finite()
+            || input.patched_control_profit_usd > 0.0
         {
             failed_rules.push(format!(
                 "R6_GATE_C_PATCHED_CONTROL_REPRODUCED_FP (profit=${:.2})",

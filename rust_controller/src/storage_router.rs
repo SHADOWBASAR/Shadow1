@@ -6290,12 +6290,12 @@ impl StorageRouter {
         let rc = self.ipc_bus_exec_immediate(
             "INSERT OR IGNORE INTO ipc_cross_protocol_ptb_seeds (
                 seed_sha256, protocols_csv, checkpoint, bcs_tx_v1, executed_on_fork, created_at_ms
-            ) VALUES (?, ?, ?, CAST(? AS BLOB), ?, ?)",
+            ) VALUES (?, ?, ?, ?, ?, ?)",
             serde_json::json!([
                 seed_sha256,
                 protocols_csv,
                 checkpoint as i64,
-                bcs_hex,
+                { "__blob_hex__": bcs_hex },
                 if executed_on_fork { 1 } else { 0 },
                 now_ms
             ]),

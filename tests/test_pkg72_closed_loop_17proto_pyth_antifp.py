@@ -176,6 +176,7 @@ def test_pkg72_dual_graph_merge_preserves_rust_execution_edges(tmp_path: Path) -
                 "target_id": "LIVE_EXEC_KRIYA_SWAP",
                 "relation": "CROSS_PROTOCOL_FLASH_FLOW",
                 "assertion_status": "Confirmed",
+                "weight": 0.42,
                 "created_at": 1793923545,
             }
         ],
@@ -192,6 +193,8 @@ def test_pkg72_dual_graph_merge_preserves_rust_execution_edges(tmp_path: Path) -
     assert "LIVE_PROTO_CETUS_POOL" in node_ids
     assert "LIVE_EXEC_KRIYA_SWAP" in node_ids
     assert "LIVE_EDGE_CETUS_TO_KRIYA" in edge_ids
+    live_edge = next(e for e in edges if e["edge_id"] == "LIVE_EDGE_CETUS_TO_KRIYA")
+    assert live_edge.get("weight") == 0.42
 
     res = orch.refresh_live_leontief_sbf_and_arrow_to_ipc(ipc_dir=ipc_dir, memory_dir=mem_dir)
     assert res["ok"] is True
@@ -292,6 +295,15 @@ def test_pkg72_kuzu_writeback_drain_revela_cpg_and_contagion_ptb_seeds(tmp_path:
     assert ptb_res["ok"] is True
     assert ptb_res["emitted_count"] >= 1
     assert ptb_res["sqlite_inserted"] >= 1
+    # Re-emitting with same contagion pairs must deduplicate via deterministic seed_sha (excluding created_at_ms)
+    ptb_res_2 = emit_cross_protocol_ptb_seeds_from_contagion(
+        ipc_dir=ipc_dir,
+        memory_dir=mem_dir,
+        checkpoint=341905794,
+        max_seeds=6,
+    )
+    assert ptb_res_2["ok"] is True
+    assert ptb_res_2["sqlite_inserted"] == 0
 
 
 def test_pkg72_antifp_string_tools_filter_cognition_and_parity_decoupling(tmp_path: Path) -> None:
@@ -367,11 +379,23 @@ def test_pkg72_antifp_string_tools_filter_cognition_and_parity_decoupling(tmp_pa
     vq_conn = sqlite3.connect(str(vq_ipc / "shadow_ipc_bus.sqlite3"), uri=False)
     try:
         row = vq_conn.execute(
-            "SELECT target_protocol, target_module, target_function, primary_tool, status, evidence_tier FROM ipc_validation_queue"
+            "SELECT target_protocol, target_module, target_function, package_digest, primary_tool, status, evidence_tier FROM ipc_validation_queue"
         ).fetchone()
+        ddl_sql = vq_conn.execute(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='ipc_validation_queue'"
+        ).fetchone()[0]
     finally:
         vq_conn.close()
-    assert row == ("triplet3_kriya_flowx_bluefin", "spot_dex", "swap_token_x", "Movy", "PENDING", "E1")
+    assert row == (
+        "triplet3_kriya_flowx_bluefin",
+        "spot_dex",
+        "swap_token_x",
+        orch.KRIYA_CLMM_PACKAGE_ID.lower(),
+        "Movy",
+        "PENDING",
+        "E1",
+    )
+    assert "STRICT" in ddl_sql.upper()
 
     # Run cognition + AntiFpGate triage cycle over synthetic crash JSONs + Skry violations
     ipc_dir = tmp_path / "ipc"

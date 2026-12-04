@@ -103,6 +103,27 @@ fn test_pkg72_canonical_17_protocol_grounding_and_knowdit_enrichment() {
     assert_eq!(kriya.function_name, "swap_token_x");
     assert!(kriya.source_origin.contains("knowdit_facts"));
 
+    // Empty / short / unknown aliases must return None (fail-closed)
+    assert!(resolve_canonical_17_protocol_grounding("", &ipc_dir, &data_dir).is_none());
+    assert!(resolve_canonical_17_protocol_grounding("ab", &ipc_dir, &data_dir).is_none());
+    assert!(resolve_canonical_17_protocol_grounding("unregistered_proto", &ipc_dir, &data_dir).is_none());
+
+    // `facts` array format in knowdit_facts.json must also enrich concrete module::function
+    std::fs::write(
+        ipc_dir.join("knowdit_facts.json"),
+        serde_json::json!({
+            "facts": [
+                { "target": "navi_prime", "module": "lending", "function": "liquidate_position" }
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let navi = resolve_canonical_17_protocol_grounding("navi", &ipc_dir, &data_dir).unwrap();
+    assert_eq!(navi.module_name, "lending");
+    assert_eq!(navi.function_name, "liquidate_position");
+    assert!(navi.source_origin.contains("knowdit_facts"));
+
     let _ = std::fs::remove_dir_all(&tmp);
 }
 
@@ -163,10 +184,18 @@ fn test_pkg72_full_8_rule_phi_filter_gates_a_to_d_and_string_tools_fp_rejection(
     bad_m.bytecode_bytes = Some(&bad_magic);
     assert_eq!(gate.evaluate_full_8_rule_phi_filter(&bad_m).disposition, "REJECTED_FP");
 
-    // 5. Coupled Patched-Negative-Control reproduced profit > $0 -> REJECTED_FP
+    // 5. Coupled Patched-Negative-Control reproduced profit > $0 OR NaN/Inf -> REJECTED_FP
     let mut patched_fp = base.clone();
     patched_fp.patched_control_profit_usd = 25.0;
     assert_eq!(gate.evaluate_full_8_rule_phi_filter(&patched_fp).disposition, "REJECTED_FP");
+
+    let mut patched_nan = base.clone();
+    patched_nan.patched_control_profit_usd = f64::NAN;
+    assert_eq!(
+        gate.evaluate_full_8_rule_phi_filter(&patched_nan).disposition,
+        "REJECTED_FP",
+        "NaN patched_control_profit_usd must fail closed as REJECTED_FP"
+    );
 
     // 6. Dummy Pyth VAA -> REJECTED_FP; wrong Pyth BCS len (not 149B) -> UNPROVEN_E1
     let mut dummy_vaa = base.clone();

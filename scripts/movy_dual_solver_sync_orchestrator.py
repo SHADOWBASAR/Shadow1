@@ -4438,7 +4438,18 @@ def generate_target_movy_controls(
         if t_cand not in target_profiles_to_process:
             target_profiles_to_process[t_cand] = _build_default_control_profile_for_target(t_cand)
 
-    kuzu_l2_index_present = os.path.isfile(os.path.join(eff_ipc, "kuzu_l2_w1_w10_index.json"))
+    kuzu_l2_index_valid = False
+    kuzu_l2_idx_path = os.path.join(eff_ipc, "kuzu_l2_w1_w10_index.json")
+    if os.path.isfile(kuzu_l2_idx_path):
+        try:
+            with open(kuzu_l2_idx_path, "r", encoding="utf-8") as kf:
+                kidx = json.load(kf)
+            if isinstance(kidx, dict) and str(kidx.get("status") or "").upper() != "WITHDRAWN_FAIL_CLOSED":
+                kuzu_l2_index_valid = any(
+                    isinstance(kidx.get(k), (dict, list)) for k in ("by_target", "by_module", "entries")
+                )
+        except Exception:
+            kuzu_l2_index_valid = False
 
     supp_data = load_supplemental_corpus_and_mission_sources()
     cross_ptb_seeds = load_cross_protocol_ptb_seeds(ipc_dir=eff_ipc)
@@ -4641,7 +4652,11 @@ def generate_target_movy_controls(
         ):
             if keep_key in existing:
                 payload[keep_key] = existing[keep_key]
-        if kuzu_l2_index_present and "kuzu_read_outcome" not in payload:
+        if (
+            kuzu_l2_index_valid
+            and "kuzu_read_outcome" not in payload
+            and "kuzu_index_complete" not in payload
+        ):
             payload["kuzu_read_outcome"] = "FreshIndex"
             payload["kuzu_index_complete"] = True
             payload["kuzu_source_detail"] = "kuzu_l2_w1_w10_index.json"
@@ -6528,12 +6543,14 @@ def forward_movy_candidates_to_orthogonal_frameworks(
                 decompiled_failed += 1
                 last_err = str(rev_exc)[:300]
         cpg_ingest_summary: dict[str, Any] = {"status": "SKIPPED_NO_DECOMPILED_FILES"}
-        if persisted_move_files:
+        if persisted_move_files and not skip_kuzu_ingest:
             cpg_ingest_summary = ingest_revela_decompiled_into_kuzu_cpg(
                 revela_dir=revela_out_dir,
                 memory_dir=_resolve_leontief_memory_dir(None),
                 ipc_dir=SHM_IPC,
             )
+        elif persisted_move_files and skip_kuzu_ingest:
+            cpg_ingest_summary = {"status": "SKIPPED_KUZU_INGEST", "move_files": len(persisted_move_files)}
         results["revela_decompiler"] = {
             "status": "EXECUTED" if (decompiled_ok > 0 and decompiled_failed == 0) else "CLI_ERROR",
             "executed": True,
@@ -8101,6 +8118,26 @@ def _extract_module_fn_from_crash(loc_info: str, display: str, fallback_mod: str
     return fallback_mod[:120], fallback_fn[:120]
 
 
+def _resolve_real_package_digest_for_crash(item: dict[str, Any], summary: str) -> str:
+    """Resolve a real 0x Sui Move package ID for a crash candidate (never fall back to a finding-key hash)."""
+    raw_pkg = str(item.get("package_digest") or "").strip()
+    if re.fullmatch(r"0x[0-9a-fA-F]{64}", raw_pkg):
+        return raw_pkg.lower()
+    m_pkg = re.search(r"\b(0x[0-9a-fA-F]{64})::", summary)
+    if m_pkg:
+        return m_pkg.group(1).lower()
+    proto_key = str(item.get("protocol") or "").strip().lower()
+    spec = CANONICAL_17_MOVY_PROTOCOLS.get(proto_key) or CROSS_PROTOCOL_TRIPLET_SPECS.get(proto_key) or {}
+    pkgs = spec.get("packages") or []
+    if pkgs and re.fullmatch(r"0x[0-9a-fA-F]{64}", str(pkgs[0])):
+        return str(pkgs[0]).lower()
+    ctrl_prof = TARGET_CONTROL_PROFILES.get(proto_key) or {}
+    prof_pkg = str(ctrl_prof.get("package_digest") or "").strip()
+    if re.fullmatch(r"0x[0-9a-fA-F]{64}", prof_pkg):
+        return prof_pkg.lower()
+    return "0x0000000000000000000000000000000000000000000000000000000000000000"
+
+
 def enqueue_real_crash_candidates_to_validation_queue(
     crash_candidates: list[dict[str, Any]],
     ipc_dir: str | Path | None = None,
@@ -8135,20 +8172,20 @@ def enqueue_real_crash_candidates_to_validation_queue(
                 secondary_tool TEXT,
                 secondary_family TEXT,
                 witness_families_mask INTEGER NOT NULL DEFAULT 0,
-                non_vacuous_verified INTEGER NOT NULL DEFAULT 0,
+                non_vacuous_verified INTEGER NOT NULL DEFAULT 0 CHECK (non_vacuous_verified IN (0,1)),
                 status TEXT NOT NULL,
-                patched_control_executed INTEGER NOT NULL DEFAULT 0,
+                patched_control_executed INTEGER NOT NULL DEFAULT 0 CHECK (patched_control_executed IN (0,1)),
                 patched_control TEXT NOT NULL DEFAULT 'NOT_RUN',
                 evidence_tier TEXT NOT NULL DEFAULT 'E1',
                 net_delta_usd REAL NOT NULL DEFAULT 0.0,
                 patched_profit_usd REAL,
                 bayes_confidence REAL NOT NULL DEFAULT 0.0,
-                verifier_signoff INTEGER NOT NULL DEFAULT 0,
+                verifier_signoff INTEGER NOT NULL DEFAULT 0 CHECK (verifier_signoff IN (0,1)),
                 claimed_by TEXT,
                 lease_until_ms INTEGER,
                 created_at_ms INTEGER NOT NULL,
                 updated_at_ms INTEGER NOT NULL
-            )"""
+            ) STRICT"""
         )
         for item in crash_candidates:
             oracle = str(item.get("detector") or item.get("oracle") or "MovyCrash")
@@ -8163,6 +8200,7 @@ def enqueue_real_crash_candidates_to_validation_queue(
                 str(item.get("function") or "execute"),
             )
             ckey = str(item.get("canonical_finding_key") or hashlib.sha256(summary.encode("utf-8")).hexdigest())
+            real_pkg_digest = _resolve_real_package_digest_for_crash(item, summary)
             job_id = f"movy-e1-{ckey[:32]}"
             cur = conn.execute(
                 """INSERT OR IGNORE INTO ipc_validation_queue (
@@ -8178,7 +8216,7 @@ def enqueue_real_crash_candidates_to_validation_queue(
                     str(item.get("protocol") or "unknown")[:120],
                     mod_name,
                     fn_name,
-                    str(item.get("package_digest") or ckey[:64]),
+                    real_pkg_digest,
                     int(MAINNET_LATEST_CHECKPOINT),
                     now_ms,
                     now_ms,

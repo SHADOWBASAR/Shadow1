@@ -4190,7 +4190,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     &s.protocols,
                                     s.checkpoint,
                                     &bcs_bytes,
-                                    executed_cross_protocol_ptb,
+                                    false,
                                     &mut seen_cross_ptb_hdc_sigs,
                                     640,
                                 )

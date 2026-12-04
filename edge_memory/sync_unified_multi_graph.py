@@ -6178,7 +6178,7 @@ def _coerce_rust_dual_graph_edge(raw_edge: Dict[str, Any], idx: int) -> Optional
     edge_id = str(raw_edge.get("edge_id") or raw_edge.get("id") or f"DGE_LIVE_{idx}_{src[:24]}_{dst[:24]}")
     rel = str(raw_edge.get("edge_type") or raw_edge.get("relation") or "RUNTIME_EXEC_FLOW")
     status = str(raw_edge.get("assertion_status") or "OBSERVED")
-    return {
+    out: Dict[str, Any] = {
         "edge_id": edge_id,
         "source_id": src,
         "target_id": dst,
@@ -6186,6 +6186,10 @@ def _coerce_rust_dual_graph_edge(raw_edge: Dict[str, Any], idx: int) -> Optional
         "channel": str(raw_edge.get("channel") or "Betrag_Position_Zeit"),
         "properties_json": str(raw_edge.get("properties_json") or json.dumps({"assertion_status": status}, sort_keys=True)),
     }
+    raw_weight = raw_edge.get("weight")
+    if isinstance(raw_weight, (int, float)) and not isinstance(raw_weight, bool) and math.isfinite(float(raw_weight)):
+        out["weight"] = float(raw_weight)
+    return out
 
 
 def _extract_persisted_dual_graph_entries(snap_obj: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -6495,7 +6499,7 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
             src_pkg = pkg_lookup.get(src_p.lower()) or pkg_lookup.get(src_p.lower().split("_")[0]) or "0x0"
             dst_pkg = pkg_lookup.get(dst_p.lower()) or pkg_lookup.get(dst_p.lower().split("_")[0]) or "0x0"
             protocols_csv = f"{src_p},{dst_p}"
-            seed_obj = {
+            seed_canonical = {
                 "schema_version": "pkg72-cross-protocol-ptb-seed-v1",
                 "origin": "leontief_contagion_pair",
                 "evidence_tier": "E1_SEARCH_SEED",
@@ -6511,16 +6515,16 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
                     {"step": 1, "protocol": src_p, "package_id": src_pkg, "call": pair["source_function"]},
                     {"step": 2, "protocol": dst_p, "package_id": dst_pkg, "call": "pool::flash_swap"},
                 ],
-                "created_at_ms": now_ms,
             }
-            payload_bytes = json.dumps(seed_obj, sort_keys=True).encode("utf-8")
-            seed_sha = hashlib.sha256(payload_bytes).hexdigest()
-            seed_obj["seed_sha256"] = seed_sha
+            # Hash deterministic content WITHOUT volatile created_at_ms so INSERT OR IGNORE deduplicates across passes
+            canonical_bytes = json.dumps(seed_canonical, sort_keys=True).encode("utf-8")
+            seed_sha = hashlib.sha256(canonical_bytes).hexdigest()
+            seed_obj = {**seed_canonical, "seed_sha256": seed_sha, "created_at_ms": now_ms}
             cur = conn.execute(
                 """INSERT OR IGNORE INTO ipc_cross_protocol_ptb_seeds
                    (seed_sha256, protocols_csv, checkpoint, bcs_tx_v1, executed_on_fork, created_at_ms)
                    VALUES (?, ?, ?, ?, 0, ?)""",
-                (seed_sha, protocols_csv, int(checkpoint), payload_bytes, now_ms),
+                (seed_sha, protocols_csv, int(checkpoint), canonical_bytes, now_ms),
             )
             sqlite_inserted += int(cur.rowcount or 0)
             seed_path = (seeds_dir / f"cross_protocol_ptb_leontief_{idx:02d}_{seed_sha[:12]}.json").resolve()

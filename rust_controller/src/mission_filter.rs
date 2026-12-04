@@ -2354,15 +2354,39 @@ pub fn resolve_canonical_17_protocol_grounding(
     ipc_dir: &Path,
     data_dir: &Path,
 ) -> Option<CanonicalProtocolGrounding> {
-    let norm = normalize_leontief_doc_key(protocol);
     let proto_lc = protocol.trim().to_ascii_lowercase();
-    let matched = CANONICAL_17_PROTOCOL_GROUNDING.iter().find(|(key, _, _, _, _)| {
+    if proto_lc.is_empty() {
+        return None;
+    }
+    let norm = normalize_leontief_doc_key(&proto_lc);
+    let compact_proto: String = proto_lc
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    if compact_proto.len() < 3 {
+        return None;
+    }
+    let matches_canonical_key = |key: &str| -> bool {
         let kn = normalize_leontief_doc_key(key);
-        kn == norm
-            || proto_lc.contains(key)
-            || key.contains(&proto_lc)
-            || (!norm.is_empty() && (kn.contains(&norm) || norm.contains(&kn)))
-    })?;
+        let key_head = key.split('_').next().unwrap_or(key);
+        let key_compact: String = key.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        (!norm.is_empty() && kn == norm)
+            || proto_lc == key
+            || compact_proto == key_compact
+            || (key_head.len() >= 4
+                && (proto_lc == key_head
+                    || proto_lc.starts_with(&format!("{}_", key_head))
+                    || proto_lc.starts_with(&format!("{}-", key_head))
+                    || compact_proto == key_head))
+            || (key == "x_oracle"
+                && (proto_lc == "xoracle"
+                    || proto_lc == "sui_x_oracle_rules"
+                    || proto_lc.contains("x_oracle")
+                    || proto_lc.contains("xoracle")))
+    };
+    let matched = CANONICAL_17_PROTOCOL_GROUNDING
+        .iter()
+        .find(|(key, _, _, _, _)| matches_canonical_key(key))?;
 
     let mut digest = matched.1.to_string();
     let mut checkpoint = matched.2;
@@ -2385,7 +2409,9 @@ pub fn resolve_canonical_17_protocol_grounding(
                             .and_then(|v| v.as_str())
                             .unwrap_or("");
                         let pnorm = normalize_leontief_doc_key(pname);
-                        if pnorm == norm || pname.to_ascii_lowercase().contains(matched.0) {
+                        if (!norm.is_empty() && pnorm == norm)
+                            || pname.to_ascii_lowercase().contains(matched.0)
+                        {
                             if let Some(pid) = p.get("package_id").and_then(|v| v.as_str()) {
                                 if crate::validation_gate::normalize_sui_address(pid).is_some() {
                                     digest = pid.trim().to_ascii_lowercase();
@@ -2407,6 +2433,27 @@ pub fn resolve_canonical_17_protocol_grounding(
     }
 
     // 2. Concrete module::function enrichment from `knowdit_facts.json`
+    //    Supports both `{targets/packages/functions: {proto: {functions: [...]}}}` AND
+    //    `{facts: [{protocol/target/package, module, function}]}` formats.
+    let try_apply_mod_fn = |m_raw: &str,
+                            fn_raw: &str,
+                            module_name: &mut String,
+                            function_name: &mut String,
+                            origins: &mut Vec<&str>|
+     -> bool {
+        let m_leaf = m_raw.rsplit("::").next().unwrap_or(m_raw).trim();
+        let fn_leaf = fn_raw.trim();
+        if !m_leaf.is_empty()
+            && !fn_leaf.is_empty()
+            && !is_admin_or_setup_non_defi_target(matched.0, m_leaf, fn_leaf)
+        {
+            *module_name = m_leaf.to_string();
+            *function_name = fn_leaf.to_string();
+            origins.push("knowdit_facts");
+            return true;
+        }
+        false
+    };
     for kf_path in [
         ipc_dir.join("knowdit_facts.json"),
         data_dir.join("memory").join("knowdit_facts.json"),
@@ -2414,36 +2461,100 @@ pub fn resolve_canonical_17_protocol_grounding(
     ] {
         if let Ok(raw) = std::fs::read_to_string(&kf_path) {
             if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
-                let entries = val
-                    .get("targets")
-                    .or_else(|| val.get("packages"))
-                    .or_else(|| val.get("functions"));
-                if let Some(obj) = entries.and_then(|v| v.as_object()) {
-                    for (k, v) in obj {
-                        let kn = normalize_leontief_doc_key(k);
-                        if kn == norm || k.to_ascii_lowercase().contains(matched.0) {
-                            if let Some(fns) = v.get("functions").and_then(|f| f.as_array()) {
-                                for f in fns {
-                                    let f_str = f
-                                        .as_str()
-                                        .or_else(|| f.get("name").and_then(|x| x.as_str()))
-                                        .unwrap_or("");
-                                    if let Some((m, fname)) = f_str.rsplit_once("::") {
-                                        let m_leaf = m.rsplit("::").next().unwrap_or(m).trim();
-                                        let fn_leaf = fname.trim();
-                                        if !m_leaf.is_empty()
-                                            && !fn_leaf.is_empty()
-                                            && !is_admin_or_setup_non_defi_target(matched.0, m_leaf, fn_leaf)
-                                        {
-                                            module_name = m_leaf.to_string();
-                                            function_name = fn_leaf.to_string();
-                                            origins.push("knowdit_facts");
-                                            break;
-                                        }
+                let mut enriched = false;
+                if let Some(facts_arr) = val
+                    .get("facts")
+                    .and_then(|v| v.as_array())
+                    .or_else(|| val.as_array())
+                {
+                    for fact in facts_arr {
+                        let fp = fact
+                            .get("protocol")
+                            .or_else(|| fact.get("target"))
+                            .or_else(|| fact.get("package"))
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        let fp_norm = normalize_leontief_doc_key(fp);
+                        let key_head = matched.0.split('_').next().unwrap_or(matched.0);
+                        if (!norm.is_empty() && fp_norm == norm)
+                            || fp.to_ascii_lowercase().contains(matched.0)
+                            || (key_head.len() >= 4 && fp.to_ascii_lowercase().contains(key_head))
+                        {
+                            if let (Some(m), Some(f)) = (
+                                fact.get("module").and_then(|v| v.as_str()),
+                                fact.get("function").and_then(|v| v.as_str()),
+                            ) {
+                                if try_apply_mod_fn(
+                                    m,
+                                    f,
+                                    &mut module_name,
+                                    &mut function_name,
+                                    &mut origins,
+                                ) {
+                                    enriched = true;
+                                    break;
+                                }
+                            } else if let Some(qfn) = fact
+                                .get("qualified_function")
+                                .or_else(|| fact.get("name"))
+                                .and_then(|v| v.as_str())
+                            {
+                                if let Some((m, f)) = qfn.rsplit_once("::") {
+                                    if try_apply_mod_fn(
+                                        m,
+                                        f,
+                                        &mut module_name,
+                                        &mut function_name,
+                                        &mut origins,
+                                    ) {
+                                        enriched = true;
+                                        break;
                                     }
                                 }
                             }
-                            break;
+                        }
+                    }
+                }
+                if !enriched {
+                    let entries = val
+                        .get("targets")
+                        .or_else(|| val.get("packages"))
+                        .or_else(|| val.get("facts"))
+                        .or_else(|| val.get("functions"));
+                    if let Some(obj) = entries.and_then(|v| v.as_object()) {
+                        for (k, v) in obj {
+                            let kn = normalize_leontief_doc_key(k);
+                            let key_head = matched.0.split('_').next().unwrap_or(matched.0);
+                            if (!norm.is_empty() && kn == norm)
+                                || k.to_ascii_lowercase().contains(matched.0)
+                                || (key_head.len() >= 4 && k.to_ascii_lowercase().contains(key_head))
+                            {
+                                let fns_opt = v
+                                    .get("functions")
+                                    .and_then(|f| f.as_array())
+                                    .or_else(|| v.as_array());
+                                if let Some(fns) = fns_opt {
+                                    for f in fns {
+                                        let f_str = f
+                                            .as_str()
+                                            .or_else(|| f.get("name").and_then(|x| x.as_str()))
+                                            .or_else(|| f.get("function").and_then(|x| x.as_str()))
+                                            .unwrap_or("");
+                                        if let Some((m, fname)) = f_str.rsplit_once("::") {
+                                            if try_apply_mod_fn(
+                                                m,
+                                                fname,
+                                                &mut module_name,
+                                                &mut function_name,
+                                                &mut origins,
+                                            ) {
+                                                break;
+                                            }
+                                        }
+                                    }
+                                }
+                                break;
+                            }
                         }
                     }
                 }

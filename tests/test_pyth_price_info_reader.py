@@ -155,7 +155,8 @@ def test_local_grpc_getobject_decodes_price_and_orchestrator_uses_it(tmp_path, m
     assert telemetry["http_status"] == 403
     assert telemetry["observed_price_usd"] == pytest.approx(3.25)
     assert telemetry["vaa_verified"] is False
-    assert len(calls) == 2
+    # 1 direct probe + 12 canonical 149B feeds probed by build_canonical_pyth_telemetry + 1 SUI_USD fallback
+    assert len(calls) == 2 + len(orch.VERIFIED_PYTH_PRICE_INFO_OBJECTS)
 
     with pytest.raises(ValueError, match="feed identifier mismatch"):
         reader.price_telemetry_from_object(obj, object_id, orch.PYTH_CANONICAL_FEED_IDS["USDC_USD"], 341905794)
