@@ -2178,6 +2178,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 for sid in &markov_plan.matched_seed_ids {
                     active_spec.preconditions.push(format!("seed_invariant:{}", sid));
                 }
+                for vid in &markov_plan.matched_verification_rule_ids {
+                    active_spec.preconditions.push(format!("verification_rule:{}", vid));
+                }
                 active_spec.preconditions.extend(kuzu_hints.clone());
 
                 // PKG-58: Live Closed-Loop Recombiner driven by `strategy_pivots.jsonl`,
@@ -2257,6 +2260,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             {
                                 std::env::set_var("SHADOW_IPC_DIR", effective_ipc_dir.as_os_str());
                                 emitted_movy_oracle_path = Some(target_oracle_path);
+                            }
+                        }
+                    }
+                    if let Some(ref stateful_src) = markov_plan.stateful_movy_harness_move {
+                        let oracle_dir = effective_ipc_dir.join("oracles");
+                        if tokio::fs::create_dir_all(&oracle_dir).await.is_ok() {
+                            let tag = sanitize_seed_tag(&resolved_ctx.target_name);
+                            let dst = oracle_dir.join(format!("shadow_stateful_oracle_{}.move", tag));
+                            let tmp = oracle_dir.join(format!(".shadow_stateful_oracle_{}.{}.tmp", tag, std::process::id()));
+                            if tokio::fs::write(&tmp, stateful_src).await.is_ok() {
+                                let _ = tokio::fs::rename(&tmp, &dst).await;
+                            }
+                        }
+                    }
+                    if let Some(ref spec_prove_src) = markov_plan.move2024_spec_prove_module {
+                        let spec_dir = effective_ipc_dir.join("specs");
+                        if tokio::fs::create_dir_all(&spec_dir).await.is_ok() {
+                            let tag = sanitize_seed_tag(&resolved_ctx.target_name);
+                            let dst = spec_dir.join(format!("spec_prove_{}.move", tag));
+                            let tmp = spec_dir.join(format!(".spec_prove_{}.{}.tmp", tag, std::process::id()));
+                            if tokio::fs::write(&tmp, spec_prove_src).await.is_ok() {
+                                let _ = tokio::fs::rename(&tmp, &dst).await;
                             }
                         }
                     }
@@ -4297,6 +4322,46 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         "[FrameworkValidation] witness_candidate digest={} provenance={} (single observations stay E1 until independent evidence)",
                         active_seed.package_digest, spec_provenance
                     );
+                    let e1_dispatch_plan = cross_protocol_window.plan_e1_corroboration_for_anchor(
+                        &trigger_engine,
+                        selected_arm,
+                        &active_seed.target_protocol,
+                        &active_seed.target_module,
+                        &active_seed.target_function,
+                        &active_seed.package_digest,
+                        &anchor_shared_objs,
+                        has_grounded_smt,
+                        has_companion_spec,
+                        has_live_fork,
+                    );
+                    println!(
+                        "[E1->E2 DisjointDispatch] primary={}({}) -> secondary={}({}) disjoint={} patched_control_rpc={} partners={:?}",
+                        e1_dispatch_plan.primary_arm.name(),
+                        e1_dispatch_plan.primary_family,
+                        e1_dispatch_plan.secondary_arm.name(),
+                        e1_dispatch_plan.secondary_family,
+                        e1_dispatch_plan.families_strictly_disjoint,
+                        e1_dispatch_plan.patched_control_rpc,
+                        e1_dispatch_plan.partner_protocols
+                    );
+                    if !dry_run && e1_dispatch_plan.families_strictly_disjoint {
+                        let (prim_canon, prim_fam) =
+                            normalize_witness_tool_and_family(e1_dispatch_plan.primary_arm.name());
+                        let job_input = e1_dispatch_plan.to_initial_e1_validation_job(
+                            format!(
+                                "E1-DISJOINT-{}-{}-{}",
+                                iter_count,
+                                sanitize_seed_tag(&resolved_ctx.target_name),
+                                sanitize_seed_tag(e1_dispatch_plan.secondary_arm.name())
+                            ),
+                            compiled_artifacts.property_id.clone(),
+                            resolved_ctx.checkpoint,
+                            prim_canon,
+                            prim_fam,
+                            witness_family_bit(prim_fam),
+                        );
+                        let _ = storage_router.enqueue_validation_job(&job_input);
+                    }
                 }
                 let mut cycle_witnesses: Vec<(String, String)> = Vec::new();
                 if (witness_present || static_structural_hint)

@@ -64,101 +64,102 @@ def generate_alignment_statements(project_id: str, dataset_id: str, source_datas
     """Generate all idempotent DDL and data-parity statements."""
     statements = []
 
-    # 1. Populate canonical tables from verified 2026-11-14 replica when empty/incomplete
-    statements.append(
-        (
-            "TABLE_SYNC",
-            "dual_graph_nodes",
-            f"""
-            CREATE TABLE IF NOT EXISTS `{project_id}.{dataset_id}.dual_graph_nodes` (
-              node_id STRING,
-              graph_plane STRING,
-              map_layer STRING,
-              node_label STRING,
-              protocol_name STRING,
-              package_version STRING,
-              channel STRING,
-              title STRING,
-              properties_json STRING,
-              content_sha256 STRING,
-              updated_at TIMESTAMP
-            );
-            INSERT INTO `{project_id}.{dataset_id}.dual_graph_nodes` (
-              node_id, graph_plane, map_layer, node_label, protocol_name,
-              package_version, channel, title, properties_json, content_sha256, updated_at
+    # 1. Populate canonical tables from a separate replica dataset when source != target
+    if source_dataset != dataset_id:
+        statements.append(
+            (
+                "TABLE_SYNC",
+                "dual_graph_nodes",
+                f"""
+                CREATE TABLE IF NOT EXISTS `{project_id}.{dataset_id}.dual_graph_nodes` (
+                  node_id STRING,
+                  graph_plane STRING,
+                  map_layer STRING,
+                  node_label STRING,
+                  protocol_name STRING,
+                  package_version STRING,
+                  channel STRING,
+                  title STRING,
+                  properties_json STRING,
+                  content_sha256 STRING,
+                  updated_at TIMESTAMP
+                );
+                INSERT INTO `{project_id}.{dataset_id}.dual_graph_nodes` (
+                  node_id, graph_plane, map_layer, node_label, protocol_name,
+                  package_version, channel, title, properties_json, content_sha256, updated_at
+                )
+                SELECT
+                  s.node_id, s.graph_plane, s.map_layer, s.node_label, s.protocol_name,
+                  s.package_version, s.channel, s.title, s.properties_json, s.content_sha256,
+                  CURRENT_TIMESTAMP()
+                FROM `{project_id}.{source_dataset}.dual_graph_nodes` s
+                WHERE (SELECT COUNT(*) FROM `{project_id}.{dataset_id}.dual_graph_nodes`) = 0;
+                """,
             )
-            SELECT
-              s.node_id, s.graph_plane, s.map_layer, s.node_label, s.protocol_name,
-              s.package_version, s.channel, s.title, s.properties_json, s.content_sha256,
-              CURRENT_TIMESTAMP()
-            FROM `{project_id}.{source_dataset}.dual_graph_nodes` s
-            WHERE (SELECT COUNT(*) FROM `{project_id}.{dataset_id}.dual_graph_nodes`) = 0;
-            """,
         )
-    )
 
-    statements.append(
-        (
-            "TABLE_SYNC",
-            "dual_graph_edges",
-            f"""
-            CREATE TABLE IF NOT EXISTS `{project_id}.{dataset_id}.dual_graph_edges` (
-              edge_id STRING,
-              source_id STRING,
-              target_id STRING,
-              edge_type STRING,
-              channel STRING,
-              properties_json STRING,
-              updated_at TIMESTAMP
-            );
-            INSERT INTO `{project_id}.{dataset_id}.dual_graph_edges` (
-              edge_id, source_id, target_id, edge_type, channel, properties_json, updated_at
+        statements.append(
+            (
+                "TABLE_SYNC",
+                "dual_graph_edges",
+                f"""
+                CREATE TABLE IF NOT EXISTS `{project_id}.{dataset_id}.dual_graph_edges` (
+                  edge_id STRING,
+                  source_id STRING,
+                  target_id STRING,
+                  edge_type STRING,
+                  channel STRING,
+                  properties_json STRING,
+                  updated_at TIMESTAMP
+                );
+                INSERT INTO `{project_id}.{dataset_id}.dual_graph_edges` (
+                  edge_id, source_id, target_id, edge_type, channel, properties_json, updated_at
+                )
+                SELECT
+                  s.edge_id, s.source_id, s.target_id, s.edge_type, s.channel,
+                  s.properties_json, CURRENT_TIMESTAMP()
+                FROM `{project_id}.{source_dataset}.dual_graph_edges` s
+                WHERE (SELECT COUNT(*) FROM `{project_id}.{dataset_id}.dual_graph_edges`) = 0;
+                """,
             )
-            SELECT
-              s.edge_id, s.source_id, s.target_id, s.edge_type, s.channel,
-              s.properties_json, CURRENT_TIMESTAMP()
-            FROM `{project_id}.{source_dataset}.dual_graph_edges` s
-            WHERE (SELECT COUNT(*) FROM `{project_id}.{dataset_id}.dual_graph_edges`) = 0;
-            """,
         )
-    )
 
-    statements.append(
-        (
-            "TABLE_SYNC",
-            "triplet_4d_missions",
-            f"""
-            CREATE OR REPLACE TABLE `{project_id}.{dataset_id}.triplet_4d_missions` AS
-            SELECT * FROM `{project_id}.{source_dataset}.triplet_4d_missions`;
-            """,
+        statements.append(
+            (
+                "TABLE_SYNC",
+                "triplet_4d_missions",
+                f"""
+                CREATE OR REPLACE TABLE `{project_id}.{dataset_id}.triplet_4d_missions` AS
+                SELECT * FROM `{project_id}.{source_dataset}.triplet_4d_missions`;
+                """,
+            )
         )
-    )
 
-    statements.append(
-        (
-            "TABLE_SYNC",
-            "verified_invariants",
-            f"""
-            CREATE TABLE IF NOT EXISTS `{project_id}.{dataset_id}.verified_invariants`
-            AS SELECT * FROM `{project_id}.{source_dataset}.verified_invariants`;
-            """,
+        statements.append(
+            (
+                "TABLE_SYNC",
+                "verified_invariants",
+                f"""
+                CREATE TABLE IF NOT EXISTS `{project_id}.{dataset_id}.verified_invariants`
+                AS SELECT * FROM `{project_id}.{source_dataset}.verified_invariants`;
+                """,
+            )
         )
-    )
 
-    statements.append(
-        (
-            "VIEW",
-            "view_cross_protocol_bug_discovery_4stage",
-            f"""
-            CREATE OR REPLACE VIEW `{project_id}.{dataset_id}.view_cross_protocol_bug_discovery_4stage` AS
-            SELECT
-              * EXCEPT(belobog_oracle_spec, assigned_frameworks),
-              REPLACE(assigned_frameworks, 'Belobog', 'Movy_v0.0.4') AS assigned_frameworks,
-              REPLACE(belobog_oracle_spec, 'belobog', 'movy') AS movy_oracle_spec
-            FROM `{project_id}.{source_dataset}.view_cross_protocol_bug_discovery_4stage`;
-            """,
+        statements.append(
+            (
+                "VIEW",
+                "view_cross_protocol_bug_discovery_4stage",
+                f"""
+                CREATE OR REPLACE VIEW `{project_id}.{dataset_id}.view_cross_protocol_bug_discovery_4stage` AS
+                SELECT
+                  * EXCEPT(belobog_oracle_spec, assigned_frameworks),
+                  REPLACE(assigned_frameworks, 'Belobog', 'Movy_v0.0.4') AS assigned_frameworks,
+                  REPLACE(belobog_oracle_spec, 'belobog', 'movy') AS movy_oracle_spec
+                FROM `{project_id}.{source_dataset}.view_cross_protocol_bug_discovery_4stage`;
+                """,
+            )
         )
-    )
 
     statements.append(
         (
@@ -410,7 +411,7 @@ def generate_alignment_statements(project_id: str, dataset_id: str, source_datas
 
 def main():
     parser = argparse.ArgumentParser(
-        description="Align canonical BigQuery views and 6 TVFs in shadow-511912.shadow_asi_arch."
+        description="Align canonical BigQuery views and 6 TVFs in shadow_asi_arch."
     )
     parser.add_argument(
         "--apply",
@@ -422,11 +423,25 @@ def main():
         action="store_true",
         help="Print planned DDL statements without executing.",
     )
+    parser.add_argument("--project-id", default="", help="Optional destination GCP project override.")
+    parser.add_argument("--dataset-id", default="", help="Optional destination BigQuery dataset override.")
+    parser.add_argument("--source-dataset", default="", help="Optional source BigQuery dataset override.")
+    parser.add_argument("--location", default="", help="Optional BigQuery location override.")
+    parser.add_argument("--account", default="", help="Optional explicit gcloud account for bq CLI.")
     args = parser.parse_args()
 
     apply_mode = args.apply and not args.dry_run
 
     project_id, dataset_id, source_dataset, location = load_gcp_targets()
+    if args.project_id:
+        project_id = args.project_id
+    if args.dataset_id:
+        dataset_id = args.dataset_id
+    if args.source_dataset:
+        source_dataset = args.source_dataset
+    if args.location:
+        location = args.location
+    cli_account = args.account.strip()
 
     print("=" * 80)
     print("Project SHADOW — Canonical BigQuery Views & TVFs Alignment")
@@ -444,32 +459,34 @@ def main():
         print("\n[i] Dry-run completed successfully. Pass --apply to execute statements against BigQuery.")
         return 0
 
-    use_bq_cli = False
-    try:
-        from google.cloud import bigquery
+    use_bq_cli = bool(cli_account)
+    adc_err: Exception | None = None
+    if not use_bq_cli:
+        try:
+            from google.cloud import bigquery
 
-        client = bigquery.Client(project=project_id, location=location)
-        job_cfg = bigquery.QueryJobConfig(labels={"datacloud": "antigravity"})
-        # Probe permission on first query; if local ADC belongs to another account (403), fall back to bq CLI
-        client.query("SELECT 1", job_config=job_cfg).result()
-        print(f"\n[*] Executing {len(stmts)} statements against {project_id}.{dataset_id} via Python SDK...")
+            client = bigquery.Client(project=project_id, location=location)
+            job_cfg = bigquery.QueryJobConfig(labels={"datacloud": "antigravity"})
+            # Probe permission on first query; if local ADC belongs to another account (403), fall back to bq CLI
+            client.query("SELECT 1", job_config=job_cfg).result()
+            print(f"\n[*] Executing {len(stmts)} statements against {project_id}.{dataset_id} via Python SDK...")
 
-        success_count = 0
-        for idx, (kind, name, sql) in enumerate(stmts, 1):
-            print(f"  [{idx:02d}/{len(stmts):02d}] Deploying {kind} {name}...", end=" ", flush=True)
-            try:
-                job = client.query(sql.strip(), job_config=job_cfg)
-                job.result()
-                print("OK")
-                success_count += 1
-            except Exception as ex:
-                print(f"FAIL ({ex})")
+            success_count = 0
+            for idx, (kind, name, sql) in enumerate(stmts, 1):
+                print(f"  [{idx:02d}/{len(stmts):02d}] Deploying {kind} {name}...", end=" ", flush=True)
+                try:
+                    job = client.query(sql.strip(), job_config=job_cfg)
+                    job.result()
+                    print("OK")
+                    success_count += 1
+                except Exception as ex:
+                    print(f"FAIL ({ex})")
 
-        print(f"\n[+] Alignment complete: {success_count}/{len(stmts)} statements succeeded.")
-        return 0 if success_count == len(stmts) else 1
-    except Exception as e:
-        use_bq_cli = True
-        adc_err = e
+            print(f"\n[+] Alignment complete: {success_count}/{len(stmts)} statements succeeded.")
+            return 0 if success_count == len(stmts) else 1
+        except Exception as e:
+            use_bq_cli = True
+            adc_err = e
 
     if use_bq_cli:
         import shutil
@@ -477,8 +494,13 @@ def main():
 
         bq_bin = shutil.which("bq.cmd") or shutil.which("bq")
         if bq_bin:
-            print(f"[*] ADC unavailable/unauthorized ({adc_err.__class__.__name__}); executing via authenticated bq CLI...")
+            reason = f"explicit account={cli_account}" if cli_account else f"ADC unavailable/unauthorized ({adc_err.__class__.__name__})"
+            print(f"[*] Using authenticated bq CLI ({reason})...")
             env = os.environ.copy()
+            env["CLOUDSDK_CORE_DISABLE_PROMPTS"] = "1"
+            if cli_account:
+                env["CLOUDSDK_CORE_ACCOUNT"] = cli_account
+                env["CLOUDSDK_CORE_PROJECT"] = project_id
             existing_attr = env.get("CLOUDSDK_METRICS_ENVIRONMENT", "").strip()
             env["CLOUDSDK_METRICS_ENVIRONMENT"] = f"{existing_attr} datacloud.antigravity".strip()
             success_count = 0

@@ -400,6 +400,49 @@ pub struct TenAccumulationMetrics {
     pub reproducibility_score: f64,
 }
 
+impl TenAccumulationMetrics {
+    /// Projects all 10 accumulation metrics (`M1..M10`) into deterministic exact `SignedU256`
+    /// coordinates (`i128` for discrete MIST/counts, `Q64.64` for fractional share/debt/oracle/repro)
+    /// so `invariant_synthesizer.rs` and `prover_smt.rs` can bind concrete 256-bit micro-drain bounds.
+    pub fn to_signed_u256_vector(&self) -> [SignedU256; 10] {
+        [
+            SignedU256::from_i128(self.cumulative_value_delta as i128),
+            SignedU256::from_i128(self.cumulative_reserve_delta as i128),
+            SignedU256::from_f64_q64_64(self.cumulative_share_drift),
+            SignedU256::from_f64_q64_64(self.cumulative_debt_drift),
+            SignedU256::from_f64_q64_64(self.oracle_age_and_deviation),
+            SignedU256::from_i128(self.rounding_remainder_sum as i128),
+            SignedU256::from_i128(self.unique_state_transitions as i128),
+            SignedU256::from_i128(self.version_mix as i128),
+            SignedU256::from_i128(self.cross_protocol_path_count as i128),
+            SignedU256::from_f64_q64_64(self.reproducibility_score),
+        ]
+    }
+
+    /// Identifies the dominant non-zero micro-drain / drift channel across the 10 `SignedU256` metrics
+    /// for targeted invariant & stateful harness synthesis.
+    pub fn dominant_micro_drain_signal(&self) -> Option<(&'static str, SignedU256)> {
+        let vec = self.to_signed_u256_vector();
+        if self.rounding_remainder_sum.abs() > 0 {
+            Some(("M6_ROUNDING_REMAINDER_MICRO_DRAIN", vec[5]))
+        } else if self.cumulative_share_drift.is_finite() && self.cumulative_share_drift.abs() > 1e-9 {
+            Some(("M3_SHARE_DRIFT_Q64", vec[2]))
+        } else if self.cumulative_debt_drift.is_finite() && self.cumulative_debt_drift.abs() > 1e-9 {
+            Some(("M4_DEBT_DRIFT_Q64", vec[3]))
+        } else if self.oracle_age_and_deviation.is_finite() && self.oracle_age_and_deviation > 0.0 {
+            Some(("M5_ORACLE_AGE_DEVIATION", vec[4]))
+        } else if self.version_mix > 1 {
+            Some(("M8_VERSION_MIX_UPGRADE", vec[7]))
+        } else if self.cross_protocol_path_count > 1 {
+            Some(("M9_CROSS_PROTOCOL_CASCADE", vec[8]))
+        } else if self.cumulative_value_delta != 0 {
+            Some(("M1_VALUE_DELTA_DRAIN", vec[0]))
+        } else {
+            None
+        }
+    }
+}
+
 /// The 6 Dedicated Temporal Accumulation Stores (`doc_06` & `doc_07`):
 /// 1. `intra_ptb_store` (Atomic PTB command sequences up to 1,024 commands)
 /// 2. `short_checkpoint_store` (1–10 checkpoints: Oracle lag & TWAP priming)

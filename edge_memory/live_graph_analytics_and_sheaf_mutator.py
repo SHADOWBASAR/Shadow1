@@ -412,13 +412,26 @@ def _resolve_arcadedb_endpoint(
     }
 
 
-def _is_tcp_port_open(host: str, port: int, timeout_s: float = 0.25) -> bool:
+_TCP_PROBE_CACHE: dict[tuple[str, int], tuple[bool, float]] = {}
+_TCP_PROBE_CACHE_TTL_S = 60.0
+
+
+def _is_tcp_port_open(host: str, port: int, timeout_s: float = 0.15) -> bool:
+    """Fast-fail TCP reachability probe (<200ms) with per-pass circuit-breaker cache for offline LAN peers."""
     if not host or port <= 0:
         return False
+    eff_timeout = min(0.18, max(0.02, float(timeout_s)))
+    key = (str(host).strip().lower(), int(port))
+    now_mono = time.monotonic()
+    cached = _TCP_PROBE_CACHE.get(key)
+    if cached is not None and (now_mono - cached[1]) < _TCP_PROBE_CACHE_TTL_S:
+        return cached[0]
     try:
-        with socket.create_connection((host, port), timeout=timeout_s):
+        with socket.create_connection((host, int(port)), timeout=eff_timeout):
+            _TCP_PROBE_CACHE[key] = (True, now_mono)
             return True
     except OSError:
+        _TCP_PROBE_CACHE[key] = (False, now_mono)
         return False
 
 

@@ -268,4 +268,35 @@ impl RollingCrossProtocolWindow {
             prover_report_passed,
         }
     }
+
+    /// Combines rolling cross-protocol partner resolution with `TriggerEngine` to build an
+    /// automatic `E1 -> E2` disjoint second-family verifier + coupled `:9005` Patched-Negative-Control
+    /// dispatch plan for any genuine `E1` candidate (`#91`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn plan_e1_corroboration_for_anchor(
+        &self,
+        trigger_engine: &crate::trigger_engine::TriggerEngine,
+        primary_arm: crate::scheduler::ToolArm,
+        anchor_protocol: &str,
+        target_module: &str,
+        target_function: &str,
+        package_digest: &str,
+        anchor_shared_objects: &[String],
+        has_grounded_smt: bool,
+        has_companion_spec: bool,
+        has_live_fork: bool,
+    ) -> crate::trigger_engine::DisjointE2DispatchPlan {
+        let partners = self.resolve_partner_protocols(anchor_protocol, anchor_shared_objects);
+        trigger_engine.build_e1_to_e2_disjoint_dispatch_plan(
+            primary_arm,
+            anchor_protocol,
+            target_module,
+            target_function,
+            package_digest,
+            has_grounded_smt,
+            has_companion_spec,
+            has_live_fork,
+            partners,
+        )
+    }
 }

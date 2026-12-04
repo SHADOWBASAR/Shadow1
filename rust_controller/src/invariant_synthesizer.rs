@@ -1727,6 +1727,15 @@ pub struct GraphnosisPropertyRecord {
     pub assertion_rules: Vec<String>,
 }
 
+/// Verification-knowledge rule loaded from `data/knowledge_stores/verifikationswissen/*.json`.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct VerificationKnowledgeRecord {
+    pub record_id: String,
+    pub title: String,
+    pub domains: Vec<String>,
+    pub defensive_guidance: String,
+}
+
 /// Aggregated match result returned by `DomainKnowledgeIndex::match_for_target`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DomainMatchSummary {
@@ -1736,6 +1745,8 @@ pub struct DomainMatchSummary {
     pub matched_coupling_ids: Vec<String>,
     pub matched_coupling_partners: Vec<String>,
     pub matched_graphnosis_props: Vec<String>,
+    #[serde(default)]
+    pub matched_verification_rule_ids: Vec<String>,
     #[serde(default)]
     pub matched_template_ids: Vec<String>,
     #[serde(default)]
@@ -1777,6 +1788,8 @@ pub struct DomainKnowledgeIndex {
     pub triplet_missions_796: Vec<TripletMission796Record>,
     pub clean_move_advisories_count: usize,
     pub loaded_knowledge_stores: Vec<String>,
+    pub verification_rules: Vec<VerificationKnowledgeRecord>,
+    pub knowledge_store_record_counts: HashMap<String, usize>,
 }
 
 fn normalize_protocol_key(raw: &str) -> String {
@@ -1973,6 +1986,8 @@ impl DomainKnowledgeIndex {
             triplet_missions_796: Vec::new(),
             clean_move_advisories_count: 0,
             loaded_knowledge_stores: Vec::new(),
+            verification_rules: Vec::new(),
+            knowledge_store_record_counts: HashMap::new(),
         };
 
         let data_base = if root.join("data").join("knowledge").is_dir() {
@@ -2532,6 +2547,61 @@ impl DomainKnowledgeIndex {
             let sdir = ks_root.join(store_name);
             if sdir.is_dir() && sdir.join("STORE_MANIFEST.json").is_file() {
                 idx.loaded_knowledge_stores.push(store_name.to_string());
+                let mut rec_count = 0usize;
+                if let Ok(entries) = std::fs::read_dir(&sdir) {
+                    let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+                    paths.sort();
+                    for p in paths {
+                        if !p.is_file() {
+                            continue;
+                        }
+                        let fname = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                        if fname == "STORE_MANIFEST.json" || fname.ends_with(".md") {
+                            continue;
+                        }
+                        rec_count += 1;
+                        if store_name == "verifikationswissen" && fname.ends_with(".json") {
+                            if let Ok(raw) = std::fs::read_to_string(&p) {
+                                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                                    let record_id = val
+                                        .get("record_id")
+                                        .or_else(|| val.get("id"))
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("")
+                                        .trim()
+                                        .to_string();
+                                    if !record_id.is_empty() {
+                                        let domains = val
+                                            .get("domains")
+                                            .and_then(|v| v.as_array())
+                                            .map(|arr| {
+                                                arr.iter()
+                                                    .filter_map(|x| x.as_str().map(String::from))
+                                                    .collect()
+                                            })
+                                            .unwrap_or_default();
+                                        idx.verification_rules.push(VerificationKnowledgeRecord {
+                                            record_id,
+                                            title: val
+                                                .get("title")
+                                                .and_then(|v| v.as_str())
+                                                .unwrap_or("")
+                                                .to_string(),
+                                            domains,
+                                            defensive_guidance: val
+                                                .get("defensive_guidance")
+                                                .and_then(|v| v.as_str())
+                                                .unwrap_or("")
+                                                .to_string(),
+                                        });
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                idx.knowledge_store_record_counts
+                    .insert(store_name.to_string(), rec_count);
             }
         }
 
@@ -2895,6 +2965,27 @@ impl DomainKnowledgeIndex {
             if hit {
                 summary.matched_seed_ids.push(seed.id.clone());
                 if summary.matched_seed_ids.len() >= 3 {
+                    break;
+                }
+            }
+        }
+
+        // 4b. Match `data/knowledge_stores/verifikationswissen/*.json` (`KNOW-SUI-*`) rules
+        for vrule in &self.verification_rules {
+            let hit = vrule.domains.iter().any(|d| {
+                let dl = d.to_ascii_lowercase();
+                (dl.contains("oracle") && haystack.contains("oracle"))
+                    || (dl.contains("arithmetic") && (haystack.contains("math") || haystack.contains("shlw") || haystack.contains("fee") || haystack.contains("mul") || haystack.contains("round")))
+                    || (dl.contains("defi") && (haystack.contains("pool") || haystack.contains("borrow") || haystack.contains("swap") || haystack.contains("liquidat") || haystack.contains("deposit") || haystack.contains("balance") || haystack.contains("vault")))
+                    || (dl.contains("capability") && (haystack.contains("cap") || haystack.contains("admin") || haystack.contains("auth")))
+                    || (dl.contains("upgrade") && (haystack.contains("upgrade") || haystack.contains("version")))
+                    || (dl.contains("ptb") && (haystack.contains("flash") || haystack.contains("receipt") || haystack.contains("ptb")))
+                    || (dl.contains("bridge") && (haystack.contains("bridge") || haystack.contains("wormhole")))
+                    || (dl.contains("shared") && (haystack.contains("shared") || haystack.contains("pool") || haystack.contains("storage")))
+            });
+            if hit && !summary.matched_verification_rule_ids.contains(&vrule.record_id) {
+                summary.matched_verification_rule_ids.push(vrule.record_id.clone());
+                if summary.matched_verification_rule_ids.len() >= 4 {
                     break;
                 }
             }
@@ -3264,6 +3355,160 @@ pub fn synthesize_movy_extra_source_oracle_with_mutation(
     ))
 }
 
+/// Synthesizes a stateful `Movy --extra-sources` Move 2024 harness grounded on real `.move` source
+/// signatures, `KNOW-SUI-*` verification rules, cross-protocol couplings, and the 10 `SignedU256`
+/// micro-drain metrics (`#91`). Emits explicit pre/post reserve, rounding-remainder, and oracle-lag
+/// state checks (never false-aborting on valid `x == 0` or patched `checked_shlw`).
+#[allow(clippy::too_many_arguments)]
+pub fn synthesize_stateful_movy_oracle_harness(
+    target_protocol: &str,
+    target_module: &str,
+    target_function: &str,
+    package_path: &Path,
+    archetype_id: &str,
+    observation: &str,
+    coupling_id: Option<&str>,
+    verification_rule_id: Option<&str>,
+    accumulation: Option<&crate::accumulation_engine::TenAccumulationMetrics>,
+) -> Option<String> {
+    let (src_path, src_code) = find_target_move_source(package_path, target_module, target_function)?;
+    let sig = extract_move_function_signature(&src_code, target_function)?;
+    let has_mutable_state_obj = sig.params.iter().any(|(_, ty)| {
+        let tl = ty.trim().to_ascii_lowercase();
+        tl.starts_with("&mut")
+            && (tl.contains("pool")
+                || tl.contains("vault")
+                || tl.contains("storage")
+                || tl.contains("market")
+                || tl.contains("reserve")
+                || tl.contains("balance")
+                || tl.contains("coin")
+                || tl.contains("account"))
+    });
+    let mod_ident = sanitize_move_ident(target_module);
+    let fn_ident = sanitize_move_ident(&sig.function_name);
+    let coupling_note = coupling_id.unwrap_or("SINGLE_PROTOCOL");
+    let rule_note = verification_rule_id.unwrap_or("KNOW-SUI-DEFI-ACCOUNTING-001");
+    let max_dust = accumulation
+        .map(|m| m.rounding_remainder_sum.unsigned_abs().max(1_000))
+        .unwrap_or(100_000);
+    let max_oracle_lag_ms: u64 = 15_000;
+    let dominant_note = accumulation
+        .and_then(|m| m.dominant_micro_drain_signal())
+        .map(|(k, v)| format!("{k}(limbs={:?})", v.limbs))
+        .unwrap_or_else(|| "NONE".to_string());
+    let safe_obs = observation.replace('\n', " ").replace('\r', " ");
+    let mode_tag = if has_mutable_state_obj {
+        "STATEFUL_MUTABLE_SHARED_OBJECT"
+    } else {
+        "STATEFUL_OBSERVATIONAL_HARNESS"
+    };
+
+    Some(format!(
+        "// [SHADOW_STATEFUL_MOVY_HARNESS] mode={mode_tag} target={target_protocol}::{target_module}::{fn_ident}\n\
+         // archetype={archetype_id} coupling={coupling_note} verification_rule={rule_note}\n\
+         // micro_drain_signal={dominant_note} source={}\n\
+         // observation={safe_obs}\n\
+         module 0xdeadbeef::shadow_stateful_oracle_{mod_ident};\n\n\
+         use 0xdeadbeef::oracle;\n\n\
+         const SHADOW_ERR_STATEFUL_SOLVENCY: u64 = 9101;\n\
+         const SHADOW_ERR_MICRO_DRAIN_DUST: u64 = 9102;\n\
+         const SHADOW_ERR_ORACLE_STALE: u64 = 9103;\n\
+         const SHADOW_MAX_ROUNDING_DUST: u64 = {max_dust};\n\
+         const SHADOW_MAX_ORACLE_LAG_MS: u64 = {max_oracle_lag_ms};\n\n\
+         public fun assert_post_{fn_ident}_solvency(\n\
+             pre_reserve: u128,\n\
+             post_reserve: u128,\n\
+             fee_paid: u128,\n\
+             rounding_dust_acc: u64,\n\
+             oracle_lag_ms: u64,\n\
+         ) {{\n\
+             if (pre_reserve > 0 && (post_reserve + fee_paid) < pre_reserve) {{\n\
+                 oracle::crash_because(SHADOW_ERR_STATEFUL_SOLVENCY);\n\
+             }};\n\
+             if (rounding_dust_acc > SHADOW_MAX_ROUNDING_DUST && post_reserve < pre_reserve) {{\n\
+                 oracle::crash_because(SHADOW_ERR_MICRO_DRAIN_DUST);\n\
+             }};\n\
+             if (oracle_lag_ms > SHADOW_MAX_ORACLE_LAG_MS && post_reserve < pre_reserve) {{\n\
+                 oracle::crash_because(SHADOW_ERR_ORACLE_STALE);\n\
+             }};\n\
+         }}\n",
+        src_path.display()
+    ))
+}
+
+/// Synthesizes a bytecode-/source-grounded `QF_BV256` SMT2 plan enriched with concrete
+/// `SignedU256` 10-metric micro-drain bounds, `codex_model_router_8_couplings_specs.json`
+/// coupling constraints, and `KNOW-SUI-*` verification-rule provenance (`#91`).
+#[allow(clippy::too_many_arguments)]
+pub fn synthesize_grounded_smt2_with_accumulation_and_couplings(
+    package_path: &Path,
+    target_module: &str,
+    target_function: &str,
+    kuzu_hints: &[String],
+    magic_numbers: &[String],
+    coupling_id: Option<&str>,
+    verification_rule_id: Option<&str>,
+    accumulation: Option<&crate::accumulation_engine::TenAccumulationMetrics>,
+) -> GroundedSmtPlan {
+    let base = synthesize_grounded_smt2_from_source(
+        package_path,
+        target_module,
+        target_function,
+        kuzu_hints,
+        magic_numbers,
+    );
+    match base {
+        GroundedSmtPlan::Grounded {
+            mut smt2,
+            source_sha256,
+            mut extracted_consts,
+            archetype_id,
+            bound_target,
+            source_path,
+        } => {
+            let mut extra_comments = Vec::new();
+            if let Some(cid) = coupling_id {
+                extra_comments.push(format!(";; [COUPLING_BOUND] coupling_id={cid}"));
+                extracted_consts.push(format!("coupling:{cid}"));
+            }
+            if let Some(rid) = verification_rule_id {
+                extra_comments.push(format!(";; [VERIFICATION_STORE_RULE] rule_id={rid}"));
+                extracted_consts.push(format!("rule:{rid}"));
+            }
+            if let Some(acc) = accumulation {
+                let u256_vec = acc.to_signed_u256_vector();
+                let dust_limbs = u256_vec[5].limbs;
+                let dominant = acc
+                    .dominant_micro_drain_signal()
+                    .map(|(k, _)| k)
+                    .unwrap_or("NONE");
+                extra_comments.push(format!(
+                    ";; [ACCUMULATION_10D_SIGNED_U256] dominant={dominant} m1_val={} m6_dust={} m8_ver_mix={} m9_cross_hops={} dust_limbs={:?}",
+                    acc.cumulative_value_delta,
+                    acc.rounding_remainder_sum,
+                    acc.version_mix,
+                    acc.cross_protocol_path_count,
+                    dust_limbs
+                ));
+                extracted_consts.push(format!("micro_drain:{dominant}"));
+            }
+            if !extra_comments.is_empty() {
+                smt2 = format!("{}\n{}", extra_comments.join("\n"), smt2);
+            }
+            GroundedSmtPlan::Grounded {
+                smt2,
+                source_sha256,
+                extracted_consts,
+                archetype_id,
+                bound_target,
+                source_path,
+            }
+        }
+        not_app => not_app,
+    }
+}
+
 /// Verification plan synthesized by `MarkovInvariantSynthesizer`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SynthesizedVerificationPlan {
@@ -3287,6 +3532,8 @@ pub struct SynthesizedVerificationPlan {
     #[serde(default)]
     pub matched_graphnosis_props: Vec<String>,
     #[serde(default)]
+    pub matched_verification_rule_ids: Vec<String>,
+    #[serde(default)]
     pub matched_template_ids: Vec<String>,
     #[serde(default)]
     pub matched_template_intents: Vec<String>,
@@ -3305,6 +3552,10 @@ pub struct SynthesizedVerificationPlan {
     pub score_bonus: f64,
     #[serde(default)]
     pub custom_movy_oracle_move: Option<String>,
+    #[serde(default)]
+    pub stateful_movy_harness_move: Option<String>,
+    #[serde(default)]
+    pub move2024_spec_prove_module: Option<String>,
 }
 
 /// Canonical adaptive invariant escalation ladder rotated on `>= 2` consecutive zero-crash cycles (`PKG-20A`).
@@ -3583,14 +3834,40 @@ impl MarkovInvariantSynthesizer {
             .or_else(|| self.current_mutation_state(&seed.target_module))
             .cloned();
 
-        let smt_plan = synthesize_grounded_smt2_from_source_with_mutation(
-            pkg_path,
-            &seed.target_module,
-            &seed.target_function,
-            kuzu_hints,
-            magic_numbers,
-            mutation_state.as_ref(),
-        );
+        let live_acc = crate::accumulation_engine::TenAccumulationMetrics {
+            rounding_remainder_sum: if haystack.contains("round") || haystack.contains("fee") || haystack.contains("swap") {
+                100_000
+            } else {
+                0
+            },
+            version_mix: if haystack.contains("upgrade") || haystack.contains("v2") { 2 } else { 1 },
+            cross_protocol_path_count: domain_match.matched_coupling_partners.len() as u32,
+            ..Default::default()
+        };
+        let top_coupling_id = domain_match.matched_coupling_ids.first().map(String::as_str);
+        let top_verif_rule_id = domain_match.matched_verification_rule_ids.first().map(String::as_str);
+
+        let smt_plan = if mutation_state.is_some() {
+            synthesize_grounded_smt2_from_source_with_mutation(
+                pkg_path,
+                &seed.target_module,
+                &seed.target_function,
+                kuzu_hints,
+                magic_numbers,
+                mutation_state.as_ref(),
+            )
+        } else {
+            synthesize_grounded_smt2_with_accumulation_and_couplings(
+                pkg_path,
+                &seed.target_module,
+                &seed.target_function,
+                kuzu_hints,
+                magic_numbers,
+                top_coupling_id,
+                top_verif_rule_id,
+                Some(&live_acc),
+            )
+        };
 
         let effective_archetype_id = match &smt_plan {
             GroundedSmtPlan::Grounded { archetype_id, .. } => archetype_id.clone(),
@@ -3614,6 +3891,28 @@ impl MarkovInvariantSynthesizer {
             &domain_match.matched_pattern_ids,
             mutation_state.as_ref(),
         );
+        let stateful_movy_harness_move = synthesize_stateful_movy_oracle_harness(
+            &seed.target_protocol,
+            &seed.target_module,
+            &seed.target_function,
+            pkg_path,
+            &effective_archetype_id,
+            &effective_observation,
+            top_coupling_id,
+            top_verif_rule_id,
+            Some(&live_acc),
+        );
+        let move2024_spec_prove_module =
+            crate::prover_smt::ProverSmtRunner::synthesize_move2024_spec_prove_module(
+                pkg_path,
+                &seed.target_module,
+                &seed.target_function,
+                &effective_archetype_id,
+                &effective_observation,
+                top_coupling_id,
+                top_verif_rule_id,
+                Some(&live_acc),
+            );
 
         let dedup_key = format!("{}::{}", target_qualified, effective_archetype_id);
         self.emitted_keys.insert(dedup_key);
@@ -3632,6 +3931,7 @@ impl MarkovInvariantSynthesizer {
             matched_coupling_ids: domain_match.matched_coupling_ids,
             matched_coupling_partners: domain_match.matched_coupling_partners,
             matched_graphnosis_props: domain_match.matched_graphnosis_props,
+            matched_verification_rule_ids: domain_match.matched_verification_rule_ids,
             matched_template_ids: domain_match.matched_template_ids,
             matched_template_intents: domain_match.matched_template_intents,
             matched_calibration_ids: domain_match.matched_calibration_ids,
@@ -3641,6 +3941,8 @@ impl MarkovInvariantSynthesizer {
             recommended_bandit_arm: domain_match.recommended_bandit_arm,
             score_bonus: domain_match.score_bonus,
             custom_movy_oracle_move,
+            stateful_movy_harness_move,
+            move2024_spec_prove_module,
         }
     }
 

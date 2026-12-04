@@ -2888,74 +2888,86 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
 
     log(f"Read from shadow_unified_graph.sqlite3: {len(contracts)} contracts, {len(functions)} functions, {len(calls)} calls, {len(structs)} structs.")
 
-    # 1. Sync to Neo4j
+    # 1. Sync to Neo4j / Local ArcadeDB Bolt (<200ms circuit-breaker; zero offline LAN stalls)
     neo4j_synced = False
     neo4j_nodes = 0
     neo4j_rels = 0
+    bolt_route: dict[str, Any] = {"reachable": False, "uri": NEO4J_URI, "backend": "local_duckpgq_kuzu_standalone"}
     try:
-        from neo4j import GraphDatabase
-        driver = GraphDatabase.driver(NEO4J_URI, auth=NEO4J_AUTH, connection_timeout=3.0)
-        with driver.session() as session:
-            try:
-                session.run("DROP CONSTRAINT contract_module_id IF EXISTS")
-            except Exception as ce:
-                log(f"Note dropping legacy constraint: {ce}")
-            session.run("CREATE CONSTRAINT contract_module_name IF NOT EXISTS FOR (c:ContractModule) REQUIRE c.name IS UNIQUE")
-            session.run("CREATE CONSTRAINT move_function_id IF NOT EXISTS FOR (f:MoveFunction) REQUIRE f.id IS UNIQUE")
-            session.run("CREATE CONSTRAINT move_struct_id IF NOT EXISTS FOR (s:MoveStruct) REQUIRE s.id IS UNIQUE")
+        from edge_memory.sync_unified_multi_graph import resolve_standalone_bolt_endpoint
 
-            if contracts:
-                contract_batch = [{"id": int(c[0]), "name": str(c[1]), "path": str(c[2])} for c in contracts]
-                session.run("""
-                    UNWIND $batch AS c
-                    MERGE (m:ContractModule {name: c.name})
-                    SET m.id = c.id, m.path = c.path
-                """, {"batch": contract_batch})
+        bolt_route = resolve_standalone_bolt_endpoint(NEO4J_URI, timeout_s=0.15)
+    except Exception:
+        bolt_route = {"reachable": False, "uri": NEO4J_URI, "backend": "local_duckpgq_kuzu_standalone"}
 
-            if functions:
-                func_batch = [{"id": int(f[0]), "name": str(f[1]), "args": str(f[2]), "path": str(f[3])} for f in functions]
-                session.run("""
-                    UNWIND $batch AS f
-                    MERGE (fn:MoveFunction {id: f.id})
-                    SET fn.name = f.name, fn.args = f.args, fn.path = f.path
-                """, {"batch": func_batch})
+    if bolt_route.get("reachable"):
+        try:
+            from neo4j import GraphDatabase
 
-            if contract_funcs:
-                cf_batch = [{"cid": int(cf[0]), "fid": int(cf[1])} for cf in contract_funcs]
-                session.run("""
-                    UNWIND $batch AS link
-                    MATCH (m:ContractModule {id: link.cid})
-                    MATCH (fn:MoveFunction {id: link.fid})
-                    MERGE (m)-[:CONTAINS_FUNCTION]->(fn)
-                """, {"batch": cf_batch})
+            driver = GraphDatabase.driver(str(bolt_route["uri"]), auth=NEO4J_AUTH, connection_timeout=0.5)
+            with driver.session() as session:
+                try:
+                    session.run("DROP CONSTRAINT contract_module_id IF EXISTS")
+                except Exception as ce:
+                    log(f"Note dropping legacy constraint: {ce}")
+                session.run("CREATE CONSTRAINT contract_module_name IF NOT EXISTS FOR (c:ContractModule) REQUIRE c.name IS UNIQUE")
+                session.run("CREATE CONSTRAINT move_function_id IF NOT EXISTS FOR (f:MoveFunction) REQUIRE f.id IS UNIQUE")
+                session.run("CREATE CONSTRAINT move_struct_id IF NOT EXISTS FOR (s:MoveStruct) REQUIRE s.id IS UNIQUE")
 
-            if calls:
-                calls_batch = [{"caller": int(c[0]), "callee": int(c[1])} for c in calls]
-                session.run("""
-                    UNWIND $batch AS edge
-                    MATCH (f1:MoveFunction {id: edge.caller})
-                    MATCH (f2:MoveFunction {id: edge.callee})
-                    MERGE (f1)-[:CALLS]->(f2)
-                """, {"batch": calls_batch})
+                if contracts:
+                    contract_batch = [{"id": int(c[0]), "name": str(c[1]), "path": str(c[2])} for c in contracts]
+                    session.run("""
+                        UNWIND $batch AS c
+                        MERGE (m:ContractModule {name: c.name})
+                        SET m.id = c.id, m.path = c.path
+                    """, {"batch": contract_batch})
 
-            if structs:
-                struct_batch = [{"id": int(s[0]), "cid": int(s[1]), "name": str(s[2]), "generics": str(s[3]), "fields": str(s[4])} for s in structs]
-                session.run("""
-                    UNWIND $batch AS s
-                    MERGE (st:MoveStruct {id: s.id})
-                    SET st.name = s.name, st.generics = s.generics, st.fields = s.fields
-                    WITH st, s
-                    MATCH (m:ContractModule {id: s.cid})
-                    MERGE (m)-[:CONTAINS_STRUCT]->(st)
-                """, {"batch": struct_batch})
+                if functions:
+                    func_batch = [{"id": int(f[0]), "name": str(f[1]), "args": str(f[2]), "path": str(f[3])} for f in functions]
+                    session.run("""
+                        UNWIND $batch AS f
+                        MERGE (fn:MoveFunction {id: f.id})
+                        SET fn.name = f.name, fn.args = f.args, fn.path = f.path
+                    """, {"batch": func_batch})
 
-            neo4j_nodes = session.run("MATCH (n) RETURN count(n) as total").single()["total"]
-            neo4j_rels = session.run("MATCH ()-[r]->() RETURN count(r) as total").single()["total"]
-            log(f"Neo4j L3 graph sync complete! Total nodes: {neo4j_nodes}, Total relationships: {neo4j_rels}")
-            neo4j_synced = True
-        driver.close()
-    except Exception as e:
-        log(f"Neo4j sync status: offline or withheld ({e.__class__.__name__})")
+                if contract_funcs:
+                    cf_batch = [{"cid": int(cf[0]), "fid": int(cf[1])} for cf in contract_funcs]
+                    session.run("""
+                        UNWIND $batch AS link
+                        MATCH (m:ContractModule {id: link.cid})
+                        MATCH (fn:MoveFunction {id: link.fid})
+                        MERGE (m)-[:CONTAINS_FUNCTION]->(fn)
+                    """, {"batch": cf_batch})
+
+                if calls:
+                    calls_batch = [{"caller": int(c[0]), "callee": int(c[1])} for c in calls]
+                    session.run("""
+                        UNWIND $batch AS edge
+                        MATCH (f1:MoveFunction {id: edge.caller})
+                        MATCH (f2:MoveFunction {id: edge.callee})
+                        MERGE (f1)-[:CALLS]->(f2)
+                    """, {"batch": calls_batch})
+
+                if structs:
+                    struct_batch = [{"id": int(s[0]), "cid": int(s[1]), "name": str(s[2]), "generics": str(s[3]), "fields": str(s[4])} for s in structs]
+                    session.run("""
+                        UNWIND $batch AS s
+                        MERGE (st:MoveStruct {id: s.id})
+                        SET st.name = s.name, st.generics = s.generics, st.fields = s.fields
+                        WITH st, s
+                        MATCH (m:ContractModule {id: s.cid})
+                        MERGE (m)-[:CONTAINS_STRUCT]->(st)
+                    """, {"batch": struct_batch})
+
+                neo4j_nodes = session.run("MATCH (n) RETURN count(n) as total").single()["total"]
+                neo4j_rels = session.run("MATCH ()-[r]->() RETURN count(r) as total").single()["total"]
+                log(f"Neo4j/Bolt L3 graph sync complete ({bolt_route['backend']})! Total nodes: {neo4j_nodes}, Total relationships: {neo4j_rels}")
+                neo4j_synced = True
+            driver.close()
+        except Exception as e:
+            log(f"Neo4j/Bolt sync status: offline or withheld ({e.__class__.__name__})")
+    else:
+        log(f"Neo4j/Bolt fast-fail (<200ms circuit breaker): routed to {bolt_route.get('backend')}")
 
     # 2. Sync to Kùzu (F-38 lock-free kuzu_l2_summary.json + dual_graph_state.json fastpath first,
     #    then isolated subprocess fallback so a concurrent shadow-movy-engine writer never triggers 30s timeouts)
@@ -4452,6 +4464,17 @@ def generate_target_movy_controls(
             kuzu_l2_index_valid = False
 
     supp_data = load_supplemental_corpus_and_mission_sources()
+    vuln_knowledge: dict[str, Any] = {}
+    try:
+        from src.sui_audit_workflow.knowledge_store import (
+            load_unified_vulnerability_knowledge,
+            match_vulnerability_knowledge_for_target,
+        )
+
+        vuln_knowledge = load_unified_vulnerability_knowledge(WORKSPACE_DIR)
+        _match_vuln_knowledge = match_vulnerability_knowledge_for_target
+    except Exception:
+        _match_vuln_knowledge = None
     cross_ptb_seeds = load_cross_protocol_ptb_seeds(ipc_dir=eff_ipc)
     eff_checkpoint = normalize_mainnet_checkpoint(MAINNET_LATEST_CHECKPOINT)
     real_pyth_vaa, global_pyth_telemetry = resolve_real_pyth_vaa_with_telemetry(
@@ -4503,10 +4526,25 @@ def generate_target_movy_controls(
             clean_k = _normalize_movy_score_key_for_target(k, allowed_pkg_norms)
             if clean_k:
                 merged_scores[clean_k] = max(merged_scores.get(clean_k, 0), int(v))
-        for k, v in _collect_target_fuzz_meta_scores(target, allowed_pkg_norms, eff_runs).items():
+        fuzz_meta_scores = _collect_target_fuzz_meta_scores(target, allowed_pkg_norms, eff_runs)
+        for k, v in fuzz_meta_scores.items():
             merged_scores[k] = max(merged_scores.get(k, 0), int(v))
         for k, v in _collect_target_knowdit_and_leontief_scores(target, allowed_pkg_norms, eff_ipc).items():
             merged_scores[k] = max(merged_scores.get(k, 0), int(v))
+
+        vuln_match = (
+            _match_vuln_knowledge(vuln_knowledge, target, str(profile.get("target_module") or ""), str(profile.get("target_function") or ""))
+            if _match_vuln_knowledge is not None and vuln_knowledge
+            else {}
+        )
+        for hk, hv in (vuln_match.get("function_score_hints") or {}).items():
+            clean_hk = _normalize_movy_score_key_for_target(hk, allowed_pkg_norms)
+            if not clean_hk:
+                continue
+            if not fuzz_meta_scores or clean_hk in fuzz_meta_scores or any(
+                fk.endswith(f"::{clean_hk}") for fk in fuzz_meta_scores
+            ):
+                merged_scores[clean_hk] = max(merged_scores.get(clean_hk, 0), int(hv))
 
         magic_numbers: list[str] = []
         for m in list(existing.get("magic_numbers") or []) + witness_magic_by_target.get(target, []):
@@ -4530,8 +4568,20 @@ def generate_target_movy_controls(
         preserved_ptb_commands = _merge_unique_str_list(existing.get("ptb_commands") or [], [])
         existing_hints = list(existing.get("kuzu_hints") or [])
         supp_hints = list(supp_data.get("hints_by_target", {}).get(target) or [])
-        preserved_kuzu_hints = existing_hints if existing_hints else _merge_unique_str_list([], supp_hints)
-        preserved_invariants = _merge_dict_list_by_key(existing.get("invariants") or [], [], "invariant_id")
+        vuln_hints = [
+            f"DOM:{pid}" for pid in (vuln_match.get("matched_pattern_ids") or [])[:8]
+        ] + [
+            f"COUPLING:{cid}" for cid in (vuln_match.get("matched_coupling_ids") or [])[:4]
+        ]
+        preserved_kuzu_hints = _merge_unique_str_list(
+            existing_hints if existing_hints else supp_hints,
+            vuln_hints,
+        )
+        preserved_invariants = _merge_dict_list_by_key(
+            existing.get("invariants") or [],
+            list(vuln_match.get("invariants") or []),
+            "invariant_id",
+        )
         existing_combos = list(existing.get("auto_combos") or [])
         supp_combos = list(supp_data.get("combos_by_target", {}).get(target) or [])
         preserved_auto_combos = existing_combos if existing_combos else _merge_dict_list_by_key([], supp_combos, "combo_id")
@@ -4633,6 +4683,15 @@ def generate_target_movy_controls(
             "auto_combos": preserved_auto_combos,
             "grounded_smt_files": preserved_grounded_smt,
             "pyth_feed_telemetry": target_pyth_telemetry,
+            "vulnerability_knowledge_context": {
+                "domain_patterns_matched": int(vuln_match.get("matched_patterns_count", 0)),
+                "group1_findings_matched": int(vuln_match.get("group1_findings_count", 0)),
+                "defect_classes_matched": list(vuln_match.get("matched_defect_classes") or []),
+                "couplings_matched": list(vuln_match.get("matched_coupling_ids") or []),
+                "knowledge_stores_active": int(vuln_match.get("knowledge_stores_active", 0)),
+                "propertyspec_templates_count": int(vuln_match.get("propertyspec_templates_count", 0)),
+                "calibration_pairs_count": int(vuln_match.get("calibration_pairs_count", 0)),
+            },
             "updated_at_ms": now_ms,
         }
         payload.pop("pyth_vaa_prefix", None)
@@ -8528,14 +8587,22 @@ def refresh_live_leontief_sbf_and_arrow_to_ipc(
 
 
 def publish_e1_candidates_from_knowdit_and_domain(ipc_dir: str | Path | None = None) -> dict[str, Any]:
-    """Write PENDING E1 rows for Knowdit/Skry facts that also match the domain catalog.
+    """Write PENDING E1 rows for Knowdit/Skry facts enriched with all 4 vulnerability catalogs
+    (`DOM-001..101`, 1,188 Group-1 Move findings, 30 defect classes, 8 couplings) and 5 knowledge stores.
 
     One row per protocol. Status stays E1. E2 still requires a second witness family
     and a measured patched control, which this writer does not invent.
     """
+    from src.sui_audit_workflow.knowledge_store import (
+        load_unified_vulnerability_knowledge,
+        match_vulnerability_knowledge_for_target,
+    )
+
     ipc_root = _validate_ipc_dir(ipc_dir)
-    facts_path = ipc_root / "knowdit_facts.json"
-    bus_path = ipc_root / "shadow_ipc_bus.sqlite3"
+    facts_path = (ipc_root / "knowdit_facts.json").resolve()
+    bus_path = (ipc_root / "shadow_ipc_bus.sqlite3").resolve()
+    if not facts_path.is_relative_to(ipc_root) or not bus_path.is_relative_to(ipc_root):
+        return {"ok": False, "status": "INVALID_IPC_PATH", "bus_path": str(bus_path)}
     if not facts_path.is_file():
         return {"ok": False, "status": "NO_KNOWDIT_FACTS", "bus_path": str(bus_path)}
     try:
@@ -8546,23 +8613,9 @@ def publish_e1_candidates_from_knowdit_and_domain(ipc_dir: str | Path | None = N
     if not isinstance(facts, list):
         return {"ok": False, "status": "KNOWDIT_NO_FACTS", "bus_path": str(bus_path)}
 
-    catalog_paths = [
-        WORKSPACE_DIR / "data" / "knowledge" / "advanced_domain_catalog.json",
-        Path(BASE_DIR) / "data" / "knowledge" / "advanced_domain_catalog.json",
-        Path("/opt/shadow/current/data/knowledge/advanced_domain_catalog.json"),
-    ]
-    catalog_text = ""
-    pattern_count = 0
-    for cand in catalog_paths:
-        if cand.is_file():
-            try:
-                catalog = json.loads(cand.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            patterns = catalog.get("patterns") if isinstance(catalog, dict) else None
-            pattern_count = len(patterns) if isinstance(patterns, list) else 0
-            catalog_text = cand.read_text(encoding="utf-8").lower()
-            break
+    vuln_knowledge = load_unified_vulnerability_knowledge(WORKSPACE_DIR)
+    k_counts = vuln_knowledge.get("counts") or {}
+    pattern_count = int(k_counts.get("domain_patterns", 0))
 
     ranked: dict[str, dict[str, Any]] = {}
     severity_rank = {"CRITICAL": 4, "HIGH": 3, "MAJOR": 3, "MEDIUM": 2, "LOW": 1}
@@ -8574,21 +8627,31 @@ def publish_e1_candidates_from_knowdit_and_domain(ipc_dir: str | Path | None = N
         if not protocol or not module_key:
             continue
         symbol = str(fact.get("symbol") or fact.get("rule_id") or "entry").strip()
-        domain_hit = bool(catalog_text) and any(
-            tok and tok in catalog_text for tok in (protocol.lower(), symbol.lower()[:48])
-        )
-        rank = severity_rank.get(str(fact.get("severity") or "").upper(), 0) + (2 if domain_hit else 0)
-        prev = ranked.get(protocol)
-        if prev is not None and int(prev["rank"]) >= rank:
-            continue
         module_name, _, fn_name = module_key.partition("::")
         if not fn_name:
             module_name, fn_name = module_key, symbol or "entry"
+        leaf_mod = module_name.split("::")[-1][:120]
+        leaf_fn = (symbol or fn_name)[:120]
+        vk_match = match_vulnerability_knowledge_for_target(vuln_knowledge, protocol, leaf_mod, leaf_fn)
+        domain_bonus = (
+            (2 if vk_match.get("matched_patterns_count", 0) > 0 else 0)
+            + (1 if vk_match.get("group1_findings_count", 0) > 0 else 0)
+            + (1 if vk_match.get("matched_coupling_ids") else 0)
+        )
+        rank = severity_rank.get(str(fact.get("severity") or "").upper(), 0) + domain_bonus
+        prev = ranked.get(protocol)
+        if prev is not None and int(prev["rank"]) >= rank:
+            continue
+        real_pkg = _resolve_real_package_digest_for_crash(
+            {"protocol": protocol, "package_digest": fact.get("package_digest")},
+            f"{module_key}::{symbol}",
+        )
         ranked[protocol] = {
             "rank": rank,
             "protocol": protocol,
-            "module": module_name.split("::")[-1][:120],
-            "function": (symbol or fn_name)[:120],
+            "module": leaf_mod,
+            "function": leaf_fn,
+            "package_digest": real_pkg,
             "tool": str(fact.get("tool") or "knowdit"),
             "rule_id": str(fact.get("rule_id") or "knowdit")[:120],
             "fact_id": str(fact.get("fact_id") or protocol),
@@ -8597,8 +8660,6 @@ def publish_e1_candidates_from_knowdit_and_domain(ipc_dir: str | Path | None = N
     selected = list(ranked.values())[:17]
     if not selected:
         return {"ok": False, "status": "NO_DOMAIN_OVERLAP", "facts": len(facts), "patterns": pattern_count}
-
-    import sqlite3
 
     schema = """
     CREATE TABLE IF NOT EXISTS ipc_validation_queue (
@@ -8615,27 +8676,27 @@ def publish_e1_candidates_from_knowdit_and_domain(ipc_dir: str | Path | None = N
         secondary_tool TEXT,
         secondary_family TEXT,
         witness_families_mask INTEGER NOT NULL DEFAULT 0,
-        non_vacuous_verified INTEGER NOT NULL DEFAULT 0,
+        non_vacuous_verified INTEGER NOT NULL DEFAULT 0 CHECK (non_vacuous_verified IN (0,1)),
         status TEXT NOT NULL,
-        patched_control_executed INTEGER NOT NULL DEFAULT 0,
+        patched_control_executed INTEGER NOT NULL DEFAULT 0 CHECK (patched_control_executed IN (0,1)),
         patched_control TEXT NOT NULL DEFAULT 'NOT_RUN',
         evidence_tier TEXT NOT NULL DEFAULT 'E1',
         net_delta_usd REAL NOT NULL DEFAULT 0.0,
         patched_profit_usd REAL,
         bayes_confidence REAL NOT NULL DEFAULT 0.0,
-        verifier_signoff INTEGER NOT NULL DEFAULT 0,
+        verifier_signoff INTEGER NOT NULL DEFAULT 0 CHECK (verifier_signoff IN (0,1)),
         claimed_by TEXT,
         lease_until_ms INTEGER,
         created_at_ms INTEGER NOT NULL,
         updated_at_ms INTEGER NOT NULL
-    );
+    ) STRICT;
     """
     family_for = {"skry": "datalog", "move_scanner": "scanner", "knowdit": "semantics"}
     tool_for = {"skry": "Skry", "move_scanner": "MoveScanner", "knowdit": "Knowdit"}
     now_ms = int(time.time() * 1000)
     inserted = 0
     try:
-        conn = sqlite3.connect(str(bus_path), timeout=5.0)
+        conn = sqlite3.connect(str(bus_path), timeout=5.0, uri=False)
         try:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(schema)
@@ -8649,14 +8710,15 @@ def publish_e1_candidates_from_knowdit_and_domain(ipc_dir: str | Path | None = N
                         witness_families_mask, non_vacuous_verified, status,
                         patched_control_executed, patched_control, evidence_tier,
                         net_delta_usd, bayes_confidence, verifier_signoff, created_at_ms, updated_at_ms
-                    ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 0, 0, 'PENDING', 0, 'NOT_RUN', 'E1', 0.0, 0.0, 0, ?, ?)""",
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, 'PENDING', 0, 'NOT_RUN', 'E1', 0.0, 0.0, 0, ?, ?)""",
                     (
                         job_id,
                         row["rule_id"],
                         row["protocol"],
                         row["module"],
                         row["function"],
-                        row["fact_id"],
+                        row["package_digest"],
+                        int(MAINNET_LATEST_CHECKPOINT),
                         tool_for.get(tool_key, "Knowdit"),
                         family_for.get(tool_key, "semantics"),
                         now_ms,
@@ -8678,6 +8740,7 @@ def publish_e1_candidates_from_knowdit_and_domain(ipc_dir: str | Path | None = N
         "inserted": inserted,
         "pending": int(pending),
         "patterns": pattern_count,
+        "knowledge_counts": k_counts,
         "bus_path": str(bus_path),
     }
 

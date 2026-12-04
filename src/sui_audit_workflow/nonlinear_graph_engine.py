@@ -1187,13 +1187,20 @@ def write_canonical_leontief_sbf_and_arrow(*args: Any, **kwargs: Any) -> Dict[st
 
 
 def detect_sparse_gpu_graphblas_backend() -> Dict[str, Any]:
-    """Detect available native Sparse-GPU / GraphBLAS / CUDA-X backends without failing on CPU-only nodes."""
+    """Detect available native Sparse-GPU / GraphBLAS / CPU scipy.sparse FP64 backends without failing on CPU-only VMs."""
     backends: Dict[str, bool] = {}
     for mod_name in ("cupy", "cugraph", "graphblas", "scipy.sparse", "torch"):
         try:
             mod = __import__(mod_name.split(".")[0])
             if mod_name == "torch":
                 backends["torch_cuda"] = bool(getattr(mod, "cuda", None) and mod.cuda.is_available())
+            elif mod_name == "cupy":
+                runtime = getattr(getattr(mod, "cuda", None), "runtime", None)
+                dev_cnt = int(runtime.getDeviceCount()) if runtime is not None and hasattr(runtime, "getDeviceCount") else 0
+                backends["cupy"] = dev_cnt > 0
+            elif mod_name == "scipy.sparse":
+                __import__("scipy.sparse.linalg")
+                backends["scipy_sparse"] = True
             else:
                 backends[mod_name.replace(".", "_")] = True
         except Exception:
@@ -1214,7 +1221,45 @@ def detect_sparse_gpu_graphblas_backend() -> Dict[str, Any]:
     return {
         "selected_backend": selected,
         "available": backends,
+        "fp64_ready": True,
+        "standalone_vm_fastpath": selected in ("scipy_csr_cpu", "numpy_csr_cpu"),
         "supported_semirings": ["plus_times", "max_plus", "min_plus"],
+    }
+
+
+def solve_leontief_csr_fp64_fast(
+    a_matrix: np.ndarray,
+    rhs: np.ndarray,
+    *,
+    alpha: float = 0.85,
+    transpose: bool = False,
+) -> Dict[str, Any]:
+    """Solve `(I - alpha * A) x = rhs` (or transpose adjoint) in FP64 using `scipy.sparse` CSR on standalone CPU VMs."""
+    a_arr = np.asarray(a_matrix, dtype=np.float64)
+    b_vec = np.asarray(rhs, dtype=np.float64).ravel()
+    n = b_vec.size
+    if a_arr.shape != (n, n):
+        raise ValueError("solve_leontief_csr_fp64_fast requires square (n, n) matrix matching rhs")
+    a_eff = a_arr.T if transpose else a_arr
+    backend_used = "numpy_fp64_cpu"
+    try:
+        import scipy.sparse as sp
+        import scipy.sparse.linalg as spla
+
+        sys_mat = (sp.eye(n, format="csr", dtype=np.float64) - float(alpha) * sp.csr_matrix(a_eff, dtype=np.float64)).tocsc()
+        sol = np.asarray(spla.spsolve(sys_mat, b_vec), dtype=np.float64).ravel()
+        backend_used = "scipy_csr_fp64_cpu"
+    except Exception:
+        sys_dense = np.eye(n, dtype=np.float64) - float(alpha) * a_eff
+        sol = np.asarray(np.linalg.solve(sys_dense, b_vec), dtype=np.float64).ravel()
+
+    residual = float(np.linalg.norm((np.eye(n, dtype=np.float64) - float(alpha) * a_eff) @ sol - b_vec, ord=1))
+    denom = max(1e-12, float(np.linalg.norm(b_vec, ord=1)))
+    return {
+        "solution": sol,
+        "backend": backend_used,
+        "relative_residual_l1": residual / denom,
+        "non_negative": bool(np.all(sol >= -1e-9)),
     }
 
 

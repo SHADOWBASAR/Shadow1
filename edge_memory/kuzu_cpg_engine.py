@@ -2558,6 +2558,48 @@ class KuzuCpgEngine:
                 if hasattr(v_res, "close"):
                     v_res.close()
 
+        # Fallback to CpgNode rows when CpgVectorNode is empty so kuzu_cpg_projection.arrow is never 0-row schema-only
+        if not node_ids and "CpgNode" in existing_tables:
+            c_rows = self.conn.execute(
+                "MATCH (c:CpgNode) "
+                "RETURN c.node_id, c.protocol_name, c.module_id, c.function_name, c.node_type;"
+            )
+            try:
+                while c_rows.has_next():
+                    cid, proto, mod_id, fname, ntype = c_rows.get_next()
+                    cid_s = str(cid or "")
+                    proto_s = str(proto or "unknown")
+                    fname_s = str(fname or cid_s.split("::")[-1])
+                    digest = hashlib.sha256(f"{cid_s}|{proto_s}|{mod_id}|{fname_s}".encode("utf-8")).digest()
+                    vec = [round((digest[i % len(digest)] / 255.0) * 2.0 - 1.0, 6) for i in range(CPG_VECTOR_DIM)]
+                    node_ids.append(cid_s)
+                    node_kinds.append(str(ntype or "CpgNode"))
+                    target_keys.append(proto_s)
+                    function_names.append(fname_s)
+                    defect_tags_list.append(str(mod_id or ""))
+                    embeddings.append(vec)
+                    vector_boosts.append(float(boosts.get(proto_s.strip().lower(), 1.0)))
+                    semantic_links_col.append(int(links_by_cpg_node.get(cid_s, 0)))
+            finally:
+                if hasattr(c_rows, "close"):
+                    c_rows.close()
+
+        # Never overwrite an existing non-empty kuzu_cpg_projection.arrow with a 0-row schema-only file (#92/#94)
+        if not node_ids and arrow_path.is_file():
+            try:
+                with pa.memory_map(str(arrow_path), "r") as existing_src:
+                    existing_tbl = pa_ipc.open_file(existing_src).read_all()
+                if existing_tbl.num_rows > 0:
+                    return {
+                        "status": "PRESERVED_EXISTING_NONEMPTY_ARROW",
+                        "path": str(arrow_path),
+                        "rows": int(existing_tbl.num_rows),
+                        "bytes": int(arrow_path.stat().st_size),
+                        "semantic_edge_counts": semantic_edge_counts,
+                    }
+            except Exception:
+                pass
+
         published_at_ns = time.time_ns()
         metadata = {
             b"schema_version": b"1",

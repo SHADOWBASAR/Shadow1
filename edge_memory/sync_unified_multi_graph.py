@@ -32,6 +32,7 @@ import re
 import shutil
 import sqlite3
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -1730,6 +1731,97 @@ class ArcadeDbMultiModelBridge:
         }
 
 
+_TCP_CIRCUIT_BREAKER_CACHE: Dict[Tuple[str, int], Tuple[bool, float]] = {}
+_TCP_CIRCUIT_BREAKER_LOCK = threading.Lock()
+_OFFLINE_LAN_PEER_HOSTS = frozenset({"192.168.178.36", "192.168.178.41", "10.42.0.61"})
+
+
+def reset_tcp_circuit_breaker_cache() -> None:
+    """Clear the per-pass TCP reachability circuit-breaker cache (useful between passes or in tests)."""
+    with _TCP_CIRCUIT_BREAKER_LOCK:
+        _TCP_CIRCUIT_BREAKER_CACHE.clear()
+
+
+def probe_tcp_endpoint_fast(
+    host: str,
+    port: int,
+    *,
+    timeout_s: float = 0.15,
+    cache_ttl_s: float = 60.0,
+) -> bool:
+    """Fast-fail TCP reachability probe (<200ms) with per-pass circuit-breaker cache.
+
+    Prevents multi-second TCP retry stalls on standalone VMs when Jetson (`192.168.178.36`)
+    or LAN-PC Neo4j (`192.168.178.41`) is absent.
+    """
+    import socket
+
+    clean_host = str(host or "").strip().lower()
+    if not clean_host or int(port) <= 0:
+        return False
+    # Strictly enforce <200ms connect ceiling (faster for known offline LAN peers)
+    eff_timeout = min(0.12 if clean_host in _OFFLINE_LAN_PEER_HOSTS else 0.18, max(0.02, float(timeout_s)))
+    key = (clean_host, int(port))
+    now_mono = time.monotonic()
+    with _TCP_CIRCUIT_BREAKER_LOCK:
+        cached = _TCP_CIRCUIT_BREAKER_CACHE.get(key)
+        if cached is not None and (now_mono - cached[1]) < max(1.0, float(cache_ttl_s)):
+            return cached[0]
+    reachable = False
+    try:
+        with socket.create_connection((clean_host, int(port)), timeout=eff_timeout):
+            reachable = True
+    except OSError:
+        reachable = False
+    with _TCP_CIRCUIT_BREAKER_LOCK:
+        _TCP_CIRCUIT_BREAKER_CACHE[key] = (reachable, now_mono)
+    return reachable
+
+
+def resolve_standalone_bolt_endpoint(
+    preferred_uri: str,
+    *,
+    timeout_s: float = 0.15,
+) -> Dict[str, Any]:
+    """Resolve an active L3 Bolt endpoint with <200ms circuit-breaking and local ArcadeDB fallback.
+
+    Checks `preferred_uri` first; if unreachable (e.g. absent LAN-PC `192.168.178.41:7687`),
+    automatically falls back to local `bolt://127.0.0.1:7687` (ArcadeDB Bolt) or reports
+    local HTTP/DuckPGQ/Kuzu standalone routing without blocking.
+    """
+    from urllib.parse import urlparse
+
+    candidates: List[str] = []
+    if preferred_uri:
+        candidates.append(preferred_uri)
+    local_bolt = os.environ.get("SHADOW_ARCADEDB_BOLT_URI") or "bolt://127.0.0.1:7687"
+    if local_bolt not in candidates:
+        candidates.append(local_bolt)
+
+    skipped_unreachable: List[str] = []
+    for cand in candidates:
+        parsed = urlparse(cand)
+        host = parsed.hostname or "127.0.0.1"
+        port = int(parsed.port or 7687)
+        if probe_tcp_endpoint_fast(host, port, timeout_s=timeout_s):
+            return {
+                "reachable": True,
+                "uri": cand,
+                "backend": "local_arcadedb_or_neo4j_bolt" if host in ("127.0.0.1", "localhost") else "remote_bolt",
+                "skipped_unreachable": skipped_unreachable,
+            }
+        skipped_unreachable.append(cand)
+
+    local_http_open = probe_tcp_endpoint_fast("127.0.0.1", 2480, timeout_s=timeout_s)
+    return {
+        "reachable": False,
+        "uri": local_bolt,
+        "backend": "local_arcadedb_http_duckpgq_kuzu" if local_http_open else "local_duckpgq_kuzu_standalone",
+        "local_arcadedb_http_open": local_http_open,
+        "skipped_unreachable": skipped_unreachable,
+    }
+
+
 def _validate_neo4j_uri(uri: str) -> str:
     """Validate Neo4j Bolt/Neo4j URI to prevent connection string injection (S8706)."""
     from urllib.parse import urlparse
@@ -2222,9 +2314,10 @@ def sync_all_stores(
     }
 
     # =========================================================================
-    # 6. Neo4j Synchronization (Bolt :7687 — strictly configured URI / 127.0.0.1 default)
+    # 6. Neo4j / Local ArcadeDB Bolt Synchronization (<200ms circuit-breaker)
     # =========================================================================
-    neo4j_candidates = [neo4j_uri or "bolt://127.0.0.1:7687"]
+    bolt_route = resolve_standalone_bolt_endpoint(neo4j_uri or "bolt://127.0.0.1:7687", timeout_s=0.15)
+    neo4j_candidates = [bolt_route["uri"]] if bolt_route.get("reachable") else []
 
     invariants_verif = load_rescued_verifikationswissen_invariants()
     proto_rows = [
@@ -2491,7 +2584,12 @@ def sync_all_stores(
     if not synced_neo4j:
         report["neo4j"] = {
             "uri": neo4j_uri,
-            "status": f"OFFLINE_OR_UNAVAILABLE: {last_neo4j_err}",
+            "status": (
+                f"FAST_FAIL_STANDALONE_ROUTED: {bolt_route['backend']}"
+                if not bolt_route.get("reachable")
+                else f"OFFLINE_OR_UNAVAILABLE: {last_neo4j_err}"
+            ),
+            "standalone_route": bolt_route,
         }
 
     if parity_enabled:
@@ -6376,6 +6474,10 @@ def drain_ipc_kuzu_writeback_edges_to_kuzu(
     cpg_arrow_stats: Dict[str, Any] = {}
     with KuzuCpgEngine(db_path=str(cpg_path), reset_existing=False, read_only=False) as eng:
         kuzu_stats = eng.record_cpg_verification_links(links)
+        try:
+            eng.sync_cpg_vectors_from_graph()
+        except Exception:
+            pass
         cpg_arrow_out = (shm_root / "kuzu_cpg_projection.arrow").resolve()
         if cpg_arrow_out.is_relative_to(shm_root):
             cpg_arrow_stats = eng.export_cpg_projection_arrow(output_path=str(cpg_arrow_out))
@@ -6428,7 +6530,12 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
     max_seeds: int = 12,
 ) -> Dict[str, Any]:
     """Emit concrete local-fork cross-protocol PTB seeds from Leontief `cross_protocol_contagion_pairs`
-    into both `shadow_ipc_bus.sqlite3::ipc_cross_protocol_ptb_seeds` and `<ipc_dir>/seeds/` (`PKG-72`)."""
+    enriched with all 8 `codex_model_router_8_couplings_specs.json` couplings & 5 knowledge stores
+    into both `shadow_ipc_bus.sqlite3::ipc_cross_protocol_ptb_seeds` and `<ipc_dir>/seeds/` (`PKG-72/73`)."""
+    from src.sui_audit_workflow.knowledge_store import (
+        extract_8_coupling_ptb_pairs,
+        load_unified_vulnerability_knowledge,
+    )
     from src.sui_audit_workflow.nonlinear_graph_engine import project_decoupled_verifier_search_parameters
 
     safe_ipc = Path(_sanitize_local_dir(ipc_dir))
@@ -6437,6 +6544,16 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
     if not seeds_dir.is_relative_to(safe_ipc):
         raise ValueError("Invalid seeds_dir outside ipc_dir")
     seeds_dir.mkdir(parents=True, exist_ok=True)
+
+    vuln_knowledge = load_unified_vulnerability_knowledge(ROOT_DIR)
+    coupling_pairs = extract_8_coupling_ptb_pairs(vuln_knowledge)
+    coupling_by_pair: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    for cp in coupling_pairs:
+        s_tok = str(cp.get("source_protocol") or "").lower().split("_")[0]
+        d_tok = str(cp.get("target_protocol") or "").lower().split("_")[0]
+        if s_tok and d_tok:
+            coupling_by_pair[(s_tok, d_tok)] = cp
+            coupling_by_pair[(d_tok, s_tok)] = cp
 
     pkg_lookup = _protocol_package_id_lookup()
     candidate_pairs: List[Dict[str, Any]] = []
@@ -6459,13 +6576,38 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
             if pkey in seen_pair_keys:
                 continue
             seen_pair_keys.add(pkey)
+            cp_meta = coupling_by_pair.get((src_p.lower().split("_")[0], dst_p.lower().split("_")[0]))
             candidate_pairs.append({
                 "source_protocol": src_p,
                 "target_protocol": dst_p,
                 "source_function": src_fn,
                 "contagion_score": float(pair.get("contagion_score") or 0.0),
                 "bounded_e1_prior": float(pair.get("bounded_e1_prior") or 0.0),
+                "coupling_id": str(cp_meta.get("coupling_id") or "") if cp_meta else "",
+                "defect_triplet": str(cp_meta.get("defect_triplet") or "") if cp_meta else "",
+                "property_id": str(cp_meta.get("property_id") or "") if cp_meta else "",
             })
+
+    # Ensure all 8 canonical cross-protocol couplings are represented as concrete PTB seed candidates
+    for cp in coupling_pairs:
+        src_p = str(cp.get("source_protocol") or "").strip()
+        dst_p = str(cp.get("target_protocol") or "").strip()
+        if not src_p or not dst_p or src_p.lower() == dst_p.lower():
+            continue
+        pkey = (src_p.lower(), dst_p.lower())
+        if pkey in seen_pair_keys:
+            continue
+        seen_pair_keys.add(pkey)
+        candidate_pairs.append({
+            "source_protocol": src_p,
+            "target_protocol": dst_p,
+            "source_function": str(cp.get("source_function") or "pool::swap"),
+            "contagion_score": float(cp.get("contagion_score") or 0.90),
+            "bounded_e1_prior": float(cp.get("bounded_e1_prior") or 0.185),
+            "coupling_id": str(cp.get("coupling_id") or ""),
+            "defect_triplet": str(cp.get("defect_triplet") or ""),
+            "property_id": str(cp.get("property_id") or ""),
+        })
 
     candidate_pairs.sort(key=lambda item: (-item["contagion_score"], item["source_protocol"], item["target_protocol"]))
     selected = candidate_pairs[: max(1, int(max_seeds))]
@@ -6479,6 +6621,7 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
     now_ms = int(time.time() * 1000)
     sqlite_inserted = 0
     emitted_files: List[str] = []
+    couplings_seeded = 0
 
     conn = sqlite3.connect(str(bus_path), timeout=5.0, uri=False)
     try:
@@ -6499,9 +6642,11 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
             src_pkg = pkg_lookup.get(src_p.lower()) or pkg_lookup.get(src_p.lower().split("_")[0]) or "0x0"
             dst_pkg = pkg_lookup.get(dst_p.lower()) or pkg_lookup.get(dst_p.lower().split("_")[0]) or "0x0"
             protocols_csv = f"{src_p},{dst_p}"
+            if pair.get("coupling_id"):
+                couplings_seeded += 1
             seed_canonical = {
-                "schema_version": "pkg72-cross-protocol-ptb-seed-v1",
-                "origin": "leontief_contagion_pair",
+                "schema_version": "pkg73-cross-protocol-ptb-seed-v2",
+                "origin": "leontief_contagion_and_8_couplings",
                 "evidence_tier": "E1_SEARCH_SEED",
                 "local_fork_only": True,
                 "protocol": src_p,
@@ -6511,6 +6656,10 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
                 "checkpoint": int(checkpoint),
                 "contagion_score": round(pair["contagion_score"], 6),
                 "bounded_e1_prior": round(min(0.20, pair["bounded_e1_prior"]), 6),
+                "coupling_id": pair.get("coupling_id") or "",
+                "defect_triplet": pair.get("defect_triplet") or "",
+                "property_id": pair.get("property_id") or "",
+                "knowledge_stores_active": int((vuln_knowledge.get("counts") or {}).get("knowledge_stores_present", 0)),
                 "commands": [
                     {"step": 1, "protocol": src_p, "package_id": src_pkg, "call": pair["source_function"]},
                     {"step": 2, "protocol": dst_p, "package_id": dst_pkg, "call": "pool::flash_swap"},
@@ -6540,6 +6689,8 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
         "status": "SEEDS_EMITTED",
         "emitted_count": len(emitted_files),
         "sqlite_inserted": sqlite_inserted,
+        "couplings_seeded": couplings_seeded,
+        "knowledge_counts": vuln_knowledge.get("counts") or {},
         "seed_files": emitted_files,
         "memory_dir": str(safe_mem),
     }
