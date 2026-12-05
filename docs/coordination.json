@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "date": "2026-12-03",
-  "updated_at": "2026-12-03T23:15:00+01:00",
+  "date": "2026-12-05",
+  "updated_at": "2026-12-05T01:05:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD d7021805)",
-    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (detached HEAD d7021805, GitHub PR #3, SonarQube PR #3 Passed 1.10% dup / 0 issues, GitLab CI #3150435481 6/6 success)",
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 326bb815)",
+    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (detached HEAD 326bb815, GitHub PR #3, SonarQube PR #3 Passed, GitLab CI #3155926793 6/6 success)",
     "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16baa)",
-    "azure_staging_and_prod": "40.90.237.97 (/opt/shadow/current -> /mnt/shadow-stage/Shadow1_d7021805, controller sha256 d7f69a69..., move.so sha256 fa01bd85..., /srv/shadow/prod, /dev/shm/shadow_ipc)",
-    "gcp_prod": "shadow-control (P2 CONSUMER_SUSPENDED — billing disabled on shadow-511912; historical release path /mnt/disks/shadow-data/Shadow1_release)",
+    "azure_staging_and_prod": "40.90.237.97 (/opt/shadow/current -> /mnt/shadow-stage/Shadow1_326bb815, controller sha256 8a86e3bd..., movy sha256 7dd159ee..., move.so sha256 fa01bd85..., /srv/shadow/prod, /dev/shm/shadow_ipc)",
+    "gcp_prod": "shadow-control (P2 CONSUMER_SUSPENDED — billing disabled on shadow-511912; ersin.basar@web.de Spot VM + BQ/GCS migration staged in scripts/cloud_migration/migrate_to_ersin_gcp.py pending owner gcloud auth login)",
     "canonical_env_matrix": "config/environments.json",
     "edge_jetson_gpu": "or@192.168.178.36 (/home/or/venvs/shadow-gpu-current/bin/python3 -> /home/or/venvs/torch-cu132, sm_87 CUDA 13.2; unreachable from off-LAN subnet 10.59.22.218/16)",
     "lan_pc_neo4j": "192.168.178.41 (Neo4j 5.26.0 Community :7687/:7474; unreachable from Azure cloud & off-LAN subnet 10.59.22.218/16)"
@@ -293,26 +293,26 @@
       "preserve_existing_claims": true,
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
-    "id": "C-FULL-ARCHITECTURE-STAGES-1-TO-16-20261203",
-    "updated_at": "2026-12-03T23:15:00+01:00",
+    "id": "C-FULL-ARCHITECTURE-STAGES-1-TO-16-PKG73-20261205",
+    "updated_at": "2026-12-05T01:05:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "d7021805",
+    "desktop_head": "326bb815",
     "main_worktree_head": "0ab16baa",
-    "vm_checkout": "Azure 40.90.237.97 /opt/shadow/current -> /mnt/shadow-stage/Shadow1_d7021805 (controller sha256 d7f69a69..., move.so sha256 fa01bd85..., 33/33 verify-sync OK); GCP shadow-control P2 CONSUMER_SUSPENDED",
+    "vm_checkout": "Azure 40.90.237.97 /opt/shadow/current -> /mnt/shadow-stage/Shadow1_326bb815 (controller sha256 8a86e3bd..., movy sha256 7dd159ee..., move.so sha256 fa01bd85..., 17/17 verify-sync OK); GCP shadow-control P2 CONSUMER_SUSPENDED (ersin.basar@web.de migration staged)",
     "historical_v13_cutover_commit": "d34bcd9",
     "historical_v14_p25_commit": "d560b58",
     "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
     "implementation": "implementation_plan.md#restoration-evidence-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/pkg70_71_azure_live_and_ci_verification_2026_12_03",
+    "state_pointer": "docs/progress.json#/pkg72_73_azure_live_and_gcp_staging_verification_2026_12_05",
     "synthesis_progress_pointer": "docs/progress.json#/master_synthesis_and_execution_first_2026_11_21",
     "historical_p25_state_pointer": "docs/progress.json#/v14_p25_security_witness_honesty_w_hints_dual_graph_2026_detectors_2026_11_20",
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "PKG-70/71 verified on d7021805 (@verifier #52/#54 PASS): SonarQube PR #3 Passed (0 issues, 1.10% dup), GitLab 6/6 #3150435481, CodeRabbit active, Azure 40.90.237.97 live cutover (/opt/shadow/current -> Shadow1_d7021805, NRestarts=0, 529 differentiated Leontief priors [distinct=245, eq_0.20=0], 11/11 active frameworks OK, 6.0x MRR audit). Next: move template-SMT corroborated audit candidates toward bytecode-grounded E2/E3 with ConfirmedNonVacuous + :9005 patched-control, and restore GCP billing / LAN reachability when available.",
-    "execution_priority": "STAGE-16 (PKG-68..71) verified on d7021805 across DEVELOPMENT, GATE_AND_CI, GitHub/GitLab/SonarQube/CodeRabbit, and Azure 40.90.237.97 (0 DB resets F-28, E2 bytecode-grounded=0, E3=0, core_loop_accepted=true, full_loop_accepted=false); GCP P2 CONSUMER_SUSPENDED.",
+    "next_action": "PKG-72 (2f6d3d76) & PKG-73 + GCP Migration Tooling (326bb815) verified across CI/SonarQube PR #3/GitLab 6/6/CodeRabbit and Azure 40.90.237.97 (@verifier #93/#108 PASS: 6/6 movy workers, 12/12 Pyth & Kuzu, 0% ungrounded hold, 5/5 knowledge stores + 8 couplings + [E1->E2 DisjointDispatch] live, 0 offline-LAN stalls). Next: (1) Owner `gcloud auth login ersin.basar@web.de` + billing project to execute `migrate_to_ersin_gcp.py --apply`; (2) add `Knowdit_Semantics` alias to `normalize_witness_tool_and_family` and populate Azure `kuzu_cpg.db` `CpgNode`/`CpgVectorNode` rows.",
+    "execution_priority": "PKG-72 & PKG-73 verified on 326bb815 across DEVELOPMENT, GATE_AND_CI, GitHub/GitLab/SonarQube/CodeRabbit, and Azure 40.90.237.97 (0 DB resets F-28, E2=0, E3=0, core_loop_accepted=true, full_loop_accepted=false); GCP shadow-511912 P2 CONSUMER_SUSPENDED, ersin.basar@web.de migration ready for owner auth.",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
       "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
@@ -1016,14 +1016,47 @@
       "core_loop_accepted": true,
       "full_loop_accepted": false
     },
-    "gate_worktree_head": "d7021805",
+    "pkg72_73_azure_verification_2026_12_05": {
+      "verified_at": "2026-12-05T01:05:00+01:00",
+      "verifier_signoff": "#86 & #93 (PKG-72 2f6d3d76 PASS) + #104 & #108 (PKG-73 + GCP Migration Tooling 326bb815 PASS)",
+      "verified_head": "326bb815d14d169ad2fd13b4add5a237805717c7",
+      "commit_chain": [
+        "52c5d753",
+        "736595be",
+        "2f6d3d76",
+        "326bb815"
+      ],
+      "progress_pointer": "docs/progress.json#/pkg72_73_azure_live_and_gcp_staging_verification_2026_12_05",
+      "azure_release": "/opt/shadow/current -> /mnt/shadow-stage/Shadow1_326bb815 (verify-sync 17/17 OK, 0 DB resets F-28)",
+      "shadow_rust_controller_sha256": "8a86e3bddf428e501a662490f17844e96bc6f33180c0fface3f5f1649b1f9f4f",
+      "shadow_rust_controller_pid": 2054512,
+      "movy_sha256": "7dd159eef3307d581092e63e78a0dff923ca47a58b27ba28cf034a22db055c78",
+      "move_so_sha256": "fa01bd8598612b591de13ef3022a98eb7aabc6180e723e8ecd47ef611d10d96f",
+      "sonarqube_pr3": "PASSED (analysisId=e66c4986-8740-4e37-bd18-818157f87823, bugs=0, vulnerabilities=0, 0 critical/major; 3 non-blocking MINOR python:S1313 in sync_unified_multi_graph.py:1736)",
+      "gitlab_ci": "6/6 success (pipeline #3155926793)",
+      "coderabbit": "PR #3 active (0 skip/payload error)",
+      "azure_live_readback": "6/6 systemd units active (NRestarts=0); 6/6 movy workers (97.8% us), RAM 15,052 / 64,244 MiB (0 swap), /dev/shm/shadow/master_env.bin (9.5 MiB); :9002/:9005 gRPC v2 HTTP/2 200 / grpc-status 0; :9101 pyth_usable=12 (unusable=0), kuzu_read_healthy_targets=12 (fail_closed=0), kuzu_l2_index_complete=1, nan_inf_count=0; offline_lan_stalls=0",
+      "pkg72_73_live_kpis": "HOLD_GUARDRAIL_UNGROUNDED 87.4% -> 0.00%, all 9 UCB1 arms live, string_tools FP filter skipped_fp=456, 5/5 knowledge stores + 82 DOM patterns + 1,188 Group-1 + 30 defect classes + 8 couplings + 10D SignedU256 loaded live, [E1->E2 DisjointDispatch] fired (Knowdit_Semantics -> Z3_cvc5_SMT, disjoint=true, :9005), differentiated priors (0.1788/0.1809), ipc_kuzu_writeback_edges 3,868 drained / 3 pending, ipc_cross_protocol_ptb_seeds 421, kuzu_l2_w1_w10.arrow 13,753 rows (4.88 MB), movy_controls_with_vk 4/35",
+      "strict_evidence_framing": "ipc_validation_queue 9,132 UNPROVEN/NONE, pending_with_2plus_bits=[] (0 Gate-B violations); triplet3 kriya::spot_dex::swap_token_x:410 reverted E1, bucket buck.move:69,85 E1_CANDIDATE; E2=0, E3=0",
+      "gcp_migration_staging": "scripts/cloud_migration/migrate_to_ersin_gcp.py + align_canonical_bq_views_and_tvfs.py + test_migrate_to_ersin_gcp.py (7/7 pytest, --dry-run READY_FOR_APPLY over 97 live shadow-9cd16-513712 BQ tables [896,481 rows / 407.5 MB] + 662 local mirror files [164.76 MB]); blocked on owner `gcloud auth login ersin.basar@web.de` + open billing project",
+      "followup_notes_non_blocking": [
+        "Add `Knowdit_Semantics` alias in `normalize_witness_tool_and_family` so primary_tool/1-bit mask records cleanly instead of ('Unknown','unknown',mask=0)",
+        "Azure kuzu_cpg.db currently has 0 CpgNode/CpgVectorNode rows (kuzu_cpg_projection.arrow 2,746B schema-only)",
+        "staged_stateful_oracles=0 / staged_spec_proves=0 on initial Aftermath::oracle_config cycles (fail-closed None when no matching local .move struct source exists)"
+      ],
+      "E2": 0,
+      "E3": 0,
+      "core_loop_accepted": true,
+      "full_loop_accepted": false
+    },
+    "gate_worktree_head": "326bb815",
     "canonical_master_plan": "shadow1_full_architecture_master_plan.md (§0–§35, 15 Mermaid diagrams; modular CAP32–37 in docs/plans/sections/README.md)",
     "active_stages_dir": "docs/plans/stages/README.md",
     "environments_matrix": "config/environments.json",
     "central_schemas_dir": "schemas/README.md",
-    "active_pkg": "PKG-71",
-    "completed_through_pkg": "PKG-70",
-    "git_head": "d7021805"
+    "active_pkg": "PKG-73",
+    "completed_through_pkg": "PKG-73",
+    "git_head": "326bb815"
   },
   "accepted_plan_claims": {
     "historical_status": "historical_v13_completed_claims_20261119_not_active_coordinator",
@@ -1255,8 +1288,8 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-71",
-  "completed_through_pkg": "PKG-70",
-  "git_head": "d7021805",
-  "git_head_full": "d70218055d7ca24c754642a70458a18c9e5a78a2"
+  "active_pkg": "PKG-73",
+  "completed_through_pkg": "PKG-73",
+  "git_head": "326bb815",
+  "git_head_full": "326bb815d14d169ad2fd13b4add5a237805717c7"
 }
