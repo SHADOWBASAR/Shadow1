@@ -125,10 +125,14 @@ def build_manifest(root, base_commit, inputs, staging=None):
             errors.append("invalid staging hash: " + name)
             continue
         current = records.get(name)
+        if type(frozen.get("bytes")) is not int or frozen["bytes"] < 0:
+            errors.append("missing/invalid/stale staging size: " + name)
         changed = current is None or current["working_sha256"] != frozen["sha256"]
         staging_comparison[name] = {"staging_sha256": frozen["sha256"], "changed_after_staging": changed}
-        if current is None:
-            errors.append("staged file omitted from include: " + name)
+        if current is None or (type(frozen.get("bytes")) is int
+                               and current["working_sha256"] == frozen["sha256"]
+                               and current["bytes"] != frozen["bytes"]):
+            errors.append("staged file omitted or has size mismatch: " + name)
     known = inputs.get("known_differences", [])
     if not isinstance(known, list):
         raise ValueError("known_differences must be a list")

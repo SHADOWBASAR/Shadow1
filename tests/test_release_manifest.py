@@ -76,7 +76,7 @@ class ReleaseManifestTests(unittest.TestCase):
 
     def test_changes_after_staging_and_stale_disposition_block_readiness(self):
         frozen = {"files": {p: {"sha256": r["working_sha256"], "bytes": r["bytes"]} for p, r in self.build()["files"].items()}}
-        (self.root / "source.py").write_bytes(b"later")
+        (self.root / "source.py").write_bytes(b"changed\n\n")
         changed = self.build(frozen)
         self.assertTrue(changed["staging_comparison"]["source.py"]["changed_after_staging"])
         self.assertFalse(changed["release_ready"])
@@ -105,6 +105,18 @@ class ReleaseManifestTests(unittest.TestCase):
     def test_changed_evidence_is_invalid(self):
         (self.root / "test.log").write_bytes(b"rewritten")
         self.assertFalse(self.build()["release_ready"])
+
+    def test_missing_or_wrong_staging_file_size_rejects_readiness(self):
+        record = self.build()["files"]["source.py"]
+        for frozen in (
+            {"sha256": record["working_sha256"]},
+            {"sha256": record["working_sha256"], "bytes": "4"},
+            {"sha256": record["working_sha256"], "bytes": -1},
+            {"sha256": record["working_sha256"], "bytes": record["bytes"] + 1},
+        ):
+            with self.subTest(frozen=frozen):
+                result = self.build({"files": {"source.py": frozen}})
+                self.assertFalse(result["release_ready"])
 
     def test_staged_scope_cannot_be_silently_omitted(self):
         frozen = {"files": {"omitted.py": {"sha256": "0" * 64}}}
