@@ -52,10 +52,17 @@ jobs:
           set -euo pipefail
           python scripts/indexing/render_ai_ignores.py --manifest out/clean_manifest.json
 
+      - name: Index tracked Python definitions from the allowlisted checkout
+        run: |
+          python -m unittest tests.test_editor_python_catalog -v
+          python -m scripts.indexing.build_editor_python_catalog --out out/editor_python_catalog.json
+
       - name: Upload clean index manifest artifact
         uses: actions/upload-artifact@v4
         with:
           name: shadow-clean-index-manifest
-          path: out/clean_manifest.json
+          path: |
+            out/clean_manifest.json
+            out/editor_python_catalog.json
           retention-days: 14
           if-no-files-found: error
