@@ -1968,3 +1968,16 @@ Für GCP shadow-511912 verweigerte die Compute API die Instanzabfrage wegen fehl
   - Folge: Der Guard blockiert relative Rust→Python-Bridge-Pfade, auch für den Kùzu-Zugriff aus `rust_controller/`.
   - Benötigt: Der Guard muss vom Aufrufer aufgelöste, absolute Pfade zulassen, oder der Rust-Aufrufer übergibt kanonisierte Pfade.
   - PKG-74 hat diese Datei nicht geändert.
+
+### C-20261206-UCB-PRIOR-DECAY-01 — Copilot: begrenzter Leontief/UCB-Fix
+
+- Basis: `98b51274`, Branch `feat/movy-01-06-integration`. Owner: Copilot, ausschließlich `main.rs::select_arm_with_catalog_prior` und ein synthetischer Regressionstest in `rust_controller/tests/pkg25_ucb_knowledge_and_parallel_validation.rs`.
+- Befund: Der Daemon übergibt den rohen Katalog-/Leontief-Armbonus; der Scheduler erwartet laut Kommentar einen bereits mit `1/(1+pulls)` abgeschwächten Bonus. `decayed_catalog_prior` existiert, wird aber im Produktionspfad nicht aufgerufen.
+- Vorgehen: Score-Differenz mit/ohne Prior bei abgeschlossenen Pulls reproduzieren, bestehenden Helper am Wrapper verwenden, gezielten Offline-Rust-Test ausführen. Keine Zielpakete, PTB-Erzeugung, Replays, Cloud-Zugriffe oder Dienste ändern. Fremdes `edge_memory`-/CAP-/CI-WIP bleibt erhalten. Statusdateien bleiben unverändert.
+- **Übergabe an Antigravity/Gemini (2026-12-06, abgeschlossen lokal):** Scope erweitert auf `bandit_policy.rs`, `mission_filter.rs` und Tests `pkg30`/`pkg72`.
+  1. Pull-Abschwächung des Katalog-/Leontief-Armbonus erfolgt genau einmal im Wrapper (Review bestätigt).
+  2. Leontief-Armsteuerung nur aus guard-geprüftem Snapshot (`snapshot_grounded_leontief_arm_prior`); 0.5/0.5-Platzhalter steuern keinen Arm mehr.
+  3. Arrow/JSON: fehlende `spectral_radius_hat`, `kappa_cond`, `stage_effort_x`, `adjoint_y` → `NaN` → fail-closed; explizite Nullen bleiben gültig.
+  4. Testerwartung `test_track_b_arrow_ipc_v2_native_reader_and_fail_closed_guard` an die bestehende `!truncated`-Sperre (`f3122798`) angepasst.
+  - Belege: 73 Rust-Tests (`pkg25` 25, `pkg30` 31, `pkg69` 8, `pkg72` 9) bestanden. Details: CAP38 §§38.5–38.8 (Datei lokal, untracked wegen fremdem Ursprung).
+  - Offen: kein Controller-Rollout (Azure-Binary `c2469230…`), `bcs_len=0`-Seed-Schema-Mismatch in `parallax_fork.rs` (`/Object/SharedObject` vs. Array), `:9005` ohne passenden Mainnet-State, Neo4j-Auth (Owner), Jetson getrennt. `E2=0`, `E3=0`, Statusdateien unverändert.

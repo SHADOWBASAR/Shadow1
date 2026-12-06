@@ -2300,29 +2300,30 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                         .get("stage_effort_x")
                         .and_then(|v| v.get(r))
                         .copied()
-                        .unwrap_or(0.0);
+                        .unwrap_or(f64::NAN);
                     let adjoint_y = f64_cols
                         .get("adjoint_y")
                         .and_then(|v| v.get(r))
                         .copied()
-                        .unwrap_or(0.0);
+                        .unwrap_or(f64::NAN);
                     let bounded_e1_prior = f64_cols
                         .get("bounded_e1_prior")
                         .or_else(|| f64_cols.get("e1_prior_bonus"))
                         .and_then(|v| v.get(r))
                         .copied()
                         .unwrap_or(0.0);
+                    // Missing stability columns stay NaN so the five guards reject the row.
                     let spectral_radius_hat = f64_cols
                         .get("spectral_radius_hat")
                         .and_then(|v| v.get(r))
                         .copied()
-                        .unwrap_or(0.0);
+                        .unwrap_or(f64::NAN);
                     let kappa_cond = f64_cols
                         .get("kappa_cond")
                         .or_else(|| f64_cols.get("condition_number"))
                         .and_then(|v| v.get(r))
                         .copied()
-                        .unwrap_or(1.0);
+                        .unwrap_or(f64::NAN);
                     let truncated = bool_cols
                         .get("truncated")
                         .and_then(|v| v.get(r))

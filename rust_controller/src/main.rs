@@ -2520,9 +2520,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &markov_plan.matched_domain_pattern_ids,
                 );
                 if let Some((leo_arm, leo_bonus)) =
-                    shadow_rust_controller::bandit_policy::leontief_arm_prior(
-                        leontief_stage_effort_x,
-                        leontief_adjoint_y,
+                    shadow_rust_controller::bandit_policy::snapshot_grounded_leontief_arm_prior(
+                        matched_snapshot
+                            .as_ref()
+                            .map(|s| (s.stage_effort_x, s.adjoint_y)),
                         &atlas_pareto10.dimensions,
                         has_grounded_smt,
                         has_companion_spec,
@@ -7630,6 +7631,12 @@ pub fn select_arm_with_catalog_prior(
     eligible: &std::collections::HashSet<ToolArm>,
     catalog: Option<(ToolArm, f64)>,
 ) -> (ToolArm, bool, f64) {
+    let catalog = catalog.map(|(arm, prior)| {
+        (
+            arm,
+            shadow_rust_controller::bandit_policy::decayed_catalog_prior(bandit, arm, prior),
+        )
+    });
     bandit.select_arm_contextual_scored_with_mask(predicate, shared, oracle, pool_drain, eligible, catalog)
 }
 

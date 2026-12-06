@@ -123,6 +123,28 @@ pub fn leontief_arm_prior(
     Some((chosen, bonus))
 }
 
+/// Arm prior only from a guard-passing Leontief snapshot `(stage_effort_x, adjoint_y)`.
+/// Missing snapshots yield `None` so neutral placeholders never steer arm selection.
+pub fn snapshot_grounded_leontief_arm_prior(
+    snapshot_effort_adjoint: Option<(f64, f64)>,
+    pareto10_dims: &[f64; 10],
+    has_grounded_smt: bool,
+    has_companion_spec: bool,
+    has_live_fork: bool,
+    is_admin_or_setup: bool,
+) -> Option<(ToolArm, f64)> {
+    let (x, y) = snapshot_effort_adjoint?;
+    leontief_arm_prior(
+        x,
+        y,
+        pareto10_dims,
+        has_grounded_smt,
+        has_companion_spec,
+        has_live_fork,
+        is_admin_or_setup,
+    )
+}
+
 #[derive(Debug, Clone, Deserialize)]
 struct LeontiefAtlasPriorWire {
     #[serde(default)]
@@ -132,9 +154,9 @@ struct LeontiefAtlasPriorWire {
     #[serde(default)]
     module_fn: String,
     #[serde(default)]
-    stage_effort_x: f64,
+    stage_effort_x: Option<f64>,
     #[serde(default)]
-    adjoint_y: f64,
+    adjoint_y: Option<f64>,
     #[serde(default)]
     bounded_e1_prior: Option<f64>,
     #[serde(default)]
@@ -155,8 +177,8 @@ impl From<LeontiefAtlasPriorWire> for LeontiefAtlasPrior {
             doc_package_key: w.doc_package_key,
             move_package_digest: w.move_package_digest,
             module_fn: w.module_fn,
-            stage_effort_x: w.stage_effort_x,
-            adjoint_y: w.adjoint_y,
+            stage_effort_x: w.stage_effort_x.unwrap_or(f64::NAN),
+            adjoint_y: w.adjoint_y.unwrap_or(f64::NAN),
             bounded_e1_prior: w.bounded_e1_prior.or(w.e1_prior_bonus).unwrap_or(f64::NAN),
             spectral_radius_hat: w.spectral_radius_hat.unwrap_or(f64::NAN),
             kappa_cond: w.kappa_cond.or(w.condition_number).unwrap_or(f64::NAN),

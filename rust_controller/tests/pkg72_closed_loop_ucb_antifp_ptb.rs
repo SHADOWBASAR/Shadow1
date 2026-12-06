@@ -2,7 +2,9 @@
 //! 8-Rule `Phi_filter` (Gates A-D + `string_tools` PrecisionLoss Anti-FP), HDC-4096 Cross-Protocol
 //! PTB Deduplication, Deterministic `OfflinePocBundleV1` SHA-256 Verification, and Movy Azure Paths.
 
-use shadow_rust_controller::bandit_policy::{damped_subcap_leontief_prior, leontief_arm_prior};
+use shadow_rust_controller::bandit_policy::{
+    damped_subcap_leontief_prior, leontief_arm_prior, snapshot_grounded_leontief_arm_prior,
+};
 use shadow_rust_controller::mission_filter::{
     resolve_canonical_17_protocol_grounding, CANONICAL_17_PROTOCOL_GROUNDING,
 };
@@ -59,6 +61,48 @@ fn test_pkg72_leontief_subcap_prior_and_arm_steering_primal_vs_adjoint() {
 
     // 4. Admin/setup targets receive None (strict guardrail)
     assert!(leontief_arm_prior(0.95, 0.95, &pareto_fork, true, true, true, true).is_none());
+}
+
+#[test]
+fn test_pkg72_leontief_arm_prior_requires_validated_snapshot() {
+    let pareto = [0.0; 10];
+    // Without a guard-passing snapshot the neutral 0.5/0.5 placeholders must not steer the bandit.
+    assert!(snapshot_grounded_leontief_arm_prior(None, &pareto, true, true, true, false).is_none());
+
+    let grounded =
+        snapshot_grounded_leontief_arm_prior(Some((0.40, 0.88)), &pareto, true, true, true, false);
+    assert_eq!(
+        grounded,
+        leontief_arm_prior(0.40, 0.88, &pareto, true, true, true, false)
+    );
+    assert!(grounded.is_some());
+}
+
+#[test]
+fn leontief_json_requires_both_effort_and_adjoint() {
+    use shadow_rust_controller::bandit_policy::LeontiefAtlasPrior;
+    use shadow_rust_controller::mission_filter::to_leontief_prior_snapshot;
+
+    let complete = serde_json::json!({
+        "doc_package_key": "DOC_SYNTHETIC",
+        "move_package_digest": "0x11112222",
+        "module_fn": "pool::swap",
+        "stage_effort_x": 0.0,
+        "adjoint_y": 0.0,
+        "bounded_e1_prior": 0.1,
+        "spectral_radius_hat": 0.5,
+        "kappa_cond": 10.0,
+        "truncated": false
+    });
+    let prior: LeontiefAtlasPrior = serde_json::from_value(complete.clone()).unwrap();
+    assert!(to_leontief_prior_snapshot(&prior).passes_five_guards());
+
+    for missing in ["stage_effort_x", "adjoint_y"] {
+        let mut row = complete.clone();
+        row.as_object_mut().unwrap().remove(missing);
+        let prior: LeontiefAtlasPrior = serde_json::from_value(row).unwrap();
+        assert!(!to_leontief_prior_snapshot(&prior).passes_five_guards(), "{missing}");
+    }
 }
 
 #[test]

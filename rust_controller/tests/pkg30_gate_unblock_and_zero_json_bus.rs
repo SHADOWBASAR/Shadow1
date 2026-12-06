@@ -834,7 +834,9 @@ with open(sys.argv[1], 'wb') as f:
 
     // 2. High-level loader integration with generation checks (Zero Python subprocess)
     let loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(341905000), Some("abc123sha"));
-    assert_eq!(loaded.len(), 2);
+    // Truncated cascade rows fail the five-guard contract and must not become priors.
+    assert_eq!(loaded.len(), 1);
+    assert_eq!(loaded[0].doc_package_key, "DOC_CETUS_V1");
 
     // Stale checkpoint rejected fail-closed
     let stale_cp = load_leontief_atlas_priors_with_generation(&tmp_dir, Some(341905900), Some("abc123sha"));
@@ -851,6 +853,102 @@ with open(sys.argv[1], 'wb') as f:
     std::fs::write(&arrow_file, b"ARROW1\0\0CORRUPT_FRAME_DATA_GARBAGE_BYTES_ARROW1").unwrap();
     let corrupt_loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, None, None);
     assert!(corrupt_loaded.is_empty(), "Corrupt Arrow file must fail-closed and NEVER fall back to legacy JSON");
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+}
+
+#[test]
+fn test_arrow_ipc_missing_stability_columns_fail_closed() {
+    use shadow_rust_controller::mission_filter::{
+        load_leontief_atlas_priors_with_generation, parse_leontief_atlas_priors_arrow_ipc,
+    };
+
+    let tmp_dir = unique_temp_dir("arrow_ipc_missing_guards");
+    let arrow_file = tmp_dir.join("leontief_atlas_priors.arrow");
+    let py_bin = [
+        "../.venv/Scripts/python.exe",
+        "../.venv/bin/python",
+        "../.venv/bin/python3",
+        ".venv/Scripts/python.exe",
+        ".venv/bin/python",
+        "/mnt/disks/shadow-data/Shadow1/.venv/bin/python",
+        "/srv/shadow/prod/venv/bin/python",
+        "python3",
+    ]
+    .into_iter()
+    .find(|p| std::path::Path::new(p).exists())
+    .unwrap_or("python3");
+
+    let py_script = r#"
+import sys, pyarrow as pa, pyarrow.ipc as ipc
+schema = pa.schema([
+    ('doc_package_key', pa.string()),
+    ('move_package_digest', pa.string()),
+    ('module_fn', pa.string()),
+    ('stage_effort_x', pa.float64()),
+    ('adjoint_y', pa.float64()),
+    ('bounded_e1_prior', pa.float64()),
+    ('truncated', pa.bool_())
+], metadata={'snapshot_sha256': 'abc123sha', 'checkpoint_seq': '341905794'})
+batch = pa.RecordBatch.from_arrays([
+    pa.array(['DOC_CETUS_V1']),
+    pa.array(['0x1111222233334444']),
+    pa.array(['pool::swap']),
+    pa.array([2.5]),
+    pa.array([0.8]),
+    pa.array([0.15]),
+    pa.array([False])
+], schema=schema)
+with open(sys.argv[1], 'wb') as f:
+    writer = ipc.new_file(f, schema)
+    writer.write_batch(batch)
+    writer.close()
+"#;
+    let out = std::process::Command::new(py_bin)
+        .args(["-c", py_script, &arrow_file.to_string_lossy()])
+        .output()
+        .expect("generate test arrow IPC file");
+    assert!(out.status.success(), "PyArrow failed: {}", String::from_utf8_lossy(&out.stderr));
+
+    let bytes = std::fs::read(&arrow_file).expect("read arrow file");
+    let (_, _, records) = parse_leontief_atlas_priors_arrow_ipc(&bytes).expect("parse Arrow IPC v2");
+    assert_eq!(records.len(), 1);
+    assert!(records[0].spectral_radius_hat.is_nan(), "missing rho must not default to a passing value");
+    assert!(records[0].kappa_cond.is_nan(), "missing kappa must not default to a passing value");
+
+    let loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, None, Some("abc123sha"));
+    assert!(loaded.is_empty(), "rows without stability guards must be rejected fail-closed");
+
+    let effort_script = r#"
+import sys, pyarrow as pa, pyarrow.ipc as ipc
+columns = {
+    'doc_package_key': pa.array(['DOC_SYNTHETIC']),
+    'move_package_digest': pa.array(['0x11112222']),
+    'module_fn': pa.array(['pool::swap']),
+    'stage_effort_x': pa.array([0.0]),
+    'adjoint_y': pa.array([0.0]),
+    'bounded_e1_prior': pa.array([0.1]),
+    'spectral_radius_hat': pa.array([0.5]),
+    'kappa_cond': pa.array([10.0]),
+    'truncated': pa.array([False])
+}
+if sys.argv[2] != 'complete':
+    del columns[sys.argv[2]]
+table = pa.table(columns).replace_schema_metadata({
+    'snapshot_sha256': 'abc123sha', 'checkpoint_seq': '341905794'
+})
+with ipc.new_file(sys.argv[1], table.schema) as writer:
+    writer.write_table(table)
+"#;
+    for missing in ["complete", "stage_effort_x", "adjoint_y"] {
+        let out = std::process::Command::new(py_bin)
+            .args(["-c", effort_script, &arrow_file.to_string_lossy(), missing])
+            .output()
+            .expect("generate effort guard fixture");
+        assert!(out.status.success(), "PyArrow failed: {}", String::from_utf8_lossy(&out.stderr));
+        let loaded = load_leontief_atlas_priors_with_generation(&tmp_dir, None, Some("abc123sha"));
+        assert_eq!(loaded.len(), usize::from(missing == "complete"), "{missing}");
+    }
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }

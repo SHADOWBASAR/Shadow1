@@ -36,6 +36,41 @@ fn catalog_preference_changes_near_tie_without_fake_pulls_or_rewards() {
 }
 
 #[test]
+fn catalog_prior_decays_in_actual_selection_after_completed_pulls() {
+    let mut bandit = Ucb1Bandit::default();
+    let arm = ToolArm::SuiMoveProver;
+    let mask: HashSet<_> = [arm].into_iter().collect();
+    for pulls in 0..=4 {
+        let before = (
+            bandit.total_steps,
+            bandit.arms[&arm].pulls,
+            bandit.arms[&arm].total_reward,
+        );
+        let baseline = select_arm_with_catalog_prior(
+            &mut bandit, "MATH", false, false, false, &mask, None,
+        );
+        bandit.cancel_pending_selections(baseline.0);
+        let preferred = select_arm_with_catalog_prior(
+            &mut bandit, "MATH", false, false, false, &mask, Some((arm, 0.15)),
+        );
+        bandit.cancel_pending_selections(preferred.0);
+        assert!(
+            ((preferred.2 - baseline.2) - 0.15 / (1.0 + pulls as f64)).abs() < 1e-9,
+            "actual selection must attenuate the prior using completed pulls"
+        );
+        assert_eq!(
+            before,
+            (
+                bandit.total_steps,
+                bandit.arms[&arm].pulls,
+                bandit.arms[&arm].total_reward,
+            )
+        );
+        bandit.update_reward(arm, 0.0);
+    }
+}
+
+#[test]
 fn unknown_empty_placeholder_and_ineligible_arms_fail_closed() {
     let ids = vec!["DOM-INV-01".to_string()];
     assert!(catalog_arm_prior(Some("unknown"), 1.0, &ids).is_none());
