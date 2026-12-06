@@ -39,7 +39,7 @@ Ziel von `PKG-74` ist die **Wiederherstellung des Durchflusses („Durchfluss st
 
 ### E1–E3: Datenparität & Release-Corpus
 - **E1 (373k Vektor-Corpus):** Aufnahme von `function_defect_eval_space_373740.jsonl.gz` in den kanonischen Azure-Release-Corpus (`/srv/shadow/prod/data/corpus/`).
-- **E2 (Symlink- & Pfad-Reparatur):** Bereinigung der 43 gebrochenen Symlinks und 58 veralteten GCP-Pfade in `Move.toml` unter `/srv/shadow/prod/move_targets` auf Azure.
+- **E2 (Symlink- & Pfad-Reparatur):** Bereinigung der gebrochenen Symlinks (Live-Zählung 2026-12-06: **63**, siehe §4) und 58 veralteten GCP-Pfade in `Move.toml` unter `/srv/shadow/prod/move_targets` auf Azure.
 - **E3 (State-Snapshots):** Bereitstellung und Prüfung von `checkpoint_full` und `shared_objects` im Azure-Laufzeitpfad.
 
 ### F1–F4: Infrastruktur- & Graph-Bereitschaft
@@ -56,3 +56,27 @@ Ziel von `PKG-74` ist die **Wiederherstellung des Durchflusses („Durchfluss st
 2. **Regel-9-Integrität:** Belobog ist unter keinen Umständen Zeuge.
 3. **Ehrlicher Negativbefund:** Sollte trotz Durchfluss-Wiederherstellung kein valider `E2`-Beweis entstehen, wird das Ergebnis ehrlich als `E2 = 0`, `E3 = 0`, `full_loop_accepted = false` dokumentiert — keine Scheinerfolge, keine Mock-Freigaben.
 4. **Qualitäts-Gates:** CI, SonarQube PR `#3` `[✓ Passed]` und `check-protection` bleiben vollständig grün.
+
+---
+
+## 4. Laufbelege 2026-12-06 (read-only, keine Dienst-Neustarts, keine Datenänderung)
+
+### 4.1 Azure `azureuser@40.90.237.97` – Inventar
+| Prüfung | Befund |
+| :--- | :--- |
+| Aktiver Release | `/opt/shadow/current -> /mnt/shadow-stage/Shadow1_326bb815` (PKG-74 **nicht** deployt) |
+| Zielbaum | `SHADOW_MOVE_TARGETS_DIR=/srv/shadow/ref/move_targets`; `87` reguläre `Move.toml`, **`63` defekte Links** (frühere Angabe 64 war Zählung ohne `-xtype`) |
+| Defekte Link-Ziele | `20` -> `/mnt/disks/shadow-data/mainnet_defi_repos/protocol-interface/*`, `23` -> `/mnt/disks/shadow-data/mainnet_defi_repos/suilend/*`, `20` -> `/mnt/ro/heavy100/CodewissenStore/decompiled_sources/*` |
+| Ursache | `/mnt/disks/shadow-data -> /srv/shadow/prod` (GCP-Pfad-Alias vorhanden), aber `mainnet_defi_repos` existiert dort nicht; `/mnt/ro/heavy100` existiert gar nicht (GCP-Read-only-Disk nicht migriert). Teilersatz vorhanden: `move_targets/{suilend,navi_prime}/decompiled_sources` |
+| `checkpoint_full` | `/srv/shadow/ref/checkpoint_full` fehlt; auf `/srv`, `/mnt`, `/opt/shadow` (Tiefe 6) **keine** Kopie gefunden |
+| CPG-Store | `/srv/shadow/prod/data/memory/kuzu_cpg.db` existiert (193 MB, zuletzt geschrieben 2026-12-06 04:29); Schema nicht geöffnet, um den Writer-Lock des laufenden Controllers nicht zu stören |
+| Controller-Env | `SHADOW_MEMORY_DIR=/srv/shadow/prod/data/memory`, `SHADOW_TREE_SITTER_MOVE_SO=/opt/shadow/shared/grammars/move.so`, `SHADOW_GRAPH_BACKEND=arcadedb`, `SHADOW_MAX_MOVY_WORKERS=6`; kein `SHADOW_KUZU_CPG_DB_PATH` -> PKG-74-Writer löst über `kuzu_db_path.parent()/kuzu_cpg.db` korrekt auf |
+
+**Nächster Schritt (Owner-Freigabe nötig):** `mainnet_defi_repos/{protocol-interface,suilend}` und `CodewissenStore/decompiled_sources` aus GCP-Snapshot/Bucket (Projekt `fatmabasar`/`silaeren2018`) nach `/srv/shadow/prod/` zurückholen; erst danach Canary-Deploy von PKG-74 (nur `shadow-rust-controller`, Backup `/usr/local/bin/shadow-rust-controller.bak-326bb815`, Readback der Drop-Telemetrie und `cpg_ast_fact_counts`).
+
+### 4.2 GitHub CI
+- `SHADOW Clean Index Gate` @ `199409b4`: **success**.
+- `CI / python` war seit `b5cb227d` (2026-12-03) durchgehend rot, also **vor** PKG-74: `Path.is_file()` wirft unter Python 3.12 auf dem Runner `PermissionError` für den Suchpfad `/root/.dotnet/tools` in `RealFrameworkRunner.inspect_all_frameworks` (11 Tests). Fix: `OSError` beim Kandidatentest abfangen + Regressionstest `test_inspect_all_frameworks_tolerates_unreadable_search_prefix` (ohne Fix rot, mit Fix grün; die 11 betroffenen Testdateien lokal 66/66 grün).
+
+### 4.3 Evidenzstand
+`E2 = 0`, `E3 = 0`, `full_loop_accepted = false` – unverändert; Statusdateien bleiben bei `PKG-73`.

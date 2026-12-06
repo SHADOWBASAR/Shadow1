@@ -645,7 +645,12 @@ class RealFrameworkRunner:
                 for prefix in search_prefixes:
                     for cand_name in (b, f"{b}.exe"):
                         cand = Path(prefix) / cand_name
-                        if cand.is_file():
+                        try:
+                            # Unreadable prefixes (e.g. /root on CI runners) raise EACCES on Python < 3.14.
+                            cand_is_file = cand.is_file()
+                        except OSError:
+                            cand_is_file = False
+                        if cand_is_file:
                             found_bin = str(cand)
                             break
                     if found_bin:

@@ -65,6 +65,24 @@ def test_adk_verifier_forwards_protocol_graph_and_prior_verdicts() -> None:
     assert res_empty_ctx["graph_context_applied"] is False
 
 
+def test_inspect_all_frameworks_tolerates_unreadable_search_prefix() -> None:
+    from sui_audit_workflow.real_framework_runner import RealFrameworkRunner
+
+    real_is_file = Path.is_file
+
+    def is_file_raising_for_root(self: Path) -> bool:
+        if self.as_posix().startswith("/root/"):
+            raise PermissionError(13, "Permission denied", self.as_posix())
+        return real_is_file(self)
+
+    with mock.patch("shutil.which", return_value=None), mock.patch.object(
+        Path, "is_file", is_file_raising_for_root
+    ):
+        frameworks = RealFrameworkRunner().inspect_all_frameworks()
+
+    assert "movy" in frameworks
+
+
 def test_framework_matrix_has_no_dead_mad_ai_decompiler() -> None:
     from sui_audit_workflow.framework_execution_matrix import FRAMEWORK_EXECUTION_MATRIX
 
