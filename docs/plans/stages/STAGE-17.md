@@ -168,3 +168,29 @@ Ziel von `PKG-74` ist die **Wiederherstellung des Durchflusses („Durchfluss st
 - **Jetson & PC Topologie:** Jetson `192.168.178.36` Warp `1.21.0.dev0` (`196` Knoten, `check_snapshot.py == PASS`) live nach Azure `/dev/shm/shadow_ipc/jetson/` übertragen. PC `192.168.178.41` (`Neo4j 5.26.0` `:7474/:7687`, SSH `:22`) auf LAN offen; externe WAN-IP `195.14.216.165` von Azure aus geschlossen (`Timeout` auf `7687/7474/22`) → Kopplung über Laptop Reverse-SSH-Tunnel + Owner-`NEO4J_PASSWORD` / SSH-Key für `ff@192.168.178.41`.
 - **Offen für `E2 > 0` / `E3 > 0`:** Getrennter ungepatchter Mainnet-State-Fork (`:9002`) vs. gepatchter Kontroll-Fork (`:9005`) statt Genesis `2d126e0d` + TCP-Bridge (`E2 = 0`, `E3 = 0`, `full_loop_accepted = false` unverändert).
 
+
+---
+
+## 9. PKG-78 Live-Rollout Fork 1.85.2 + Movy + Checkpoint-Angleichung (Azure, `2026-12-06` 16:30–16:51 UTC)
+
+Ausgeführt mit Owner-Freigabe („alles voll auf der VM“). Jeder Schritt hat Backup und Readback. Kein Mainnet-Schreibzugriff, kein DB-Reset, keine Credential-Änderung. Evidenzklasse: **Betrieb/Diagnose**. `E2=0`, `E3=0`, `full_loop_accepted=false` bleiben unverändert.
+
+| Schritt | Vorher | Nachher | Rollback |
+|---|---|---|---|
+| sui-fork (GCP-Build, sha256 `79ee8aaf…`, glibc 2.39) | `sui-fork-real` 1.81.0, Panik bei Protokoll 139 während Tx-Ausführung | `sui-fork 1.85.2-e36218779b8c` auf `:9002` und `:9005`, `NRestarts=0`, 0 Paniken | `/usr/local/bin/sui-fork-real.bak_1.81.0_20261206T1730`, Datenverzeichnisse `fork_stores/*.bak_1.81.0_20261206T1730` |
+| Fork-Checkpoint | Forks 337017592, Movy und Pyth-Evidenz 341905794 (Versatz) | beide Forks auf **341905794**, neue Datenverzeichnisse `fork_stores/{unpatched_9002,control_9005}_cp341905794` per Drop-in `zzz-pkg78-checkpoint.conf` | Drop-in löschen; alte Datenverzeichnisse sind unverändert |
+| Readback gRPC | — | `GetServiceInfo`: Chain `4btiuiMP…` mainnet; `GetObject` DeepBook-Pool `0xe05d…4407` → `grpc-status 0` (127 B) auf beiden Ports | — |
+| Movy (GCP-Build PKG-78, sha256 `98aff07d…`, Exit-101-Fix) | `7dd159ee…` | `98aff07d…` | `/usr/local/bin/movy.bak_pkg72_20261206T1745` |
+| Orchestrator-Drop-ins | Workers 4 vs. 6, GraphQL-Seiten 3 vs. 2 (Drossel gewann), RPC `:9005` | einzige Quelle `zzz-pkg78-unified.conf`: Workers 6, GraphQL-Seiten 8, `SHADOW_MOVY_RPC=:9002` (ungepatcht); `zz-graphql-throttle.conf` deaktiviert | `/etc/systemd/backup_20261206T1745/` |
+| Wirkung | Movy-Exit 101, Fork-Panik | 6/6 Worker je ~88 % CPU, RSS ~0,3 GB, Last 9,2, RAM 56/62 GB frei, 0 Fork-Paniken | — |
+
+**Damit ist widerlegt bzw. erledigt:** Die Aussage „`:9005` ist Genesis `2d126e0d`“ aus §7 gilt nicht mehr. Beide Forks liefern Mainnet-State auf dem gemeinsamen Checkpoint.
+
+**Nächster Blocker (Code, nicht Betrieb):** Der Controller meldet weiterhin `[FullForkPtbVerifier] bcs_len=0 status=REJECTED_UNVERIFIED_FORK_REPLAY`. Die Seeds `corpus/sat_bcs_seed_autocombo_*.json` sind strukturiertes Movy-JSON (`sequence.inputs` mit `SharedObject`, `sequence.commands`). `ParallaxForkRunner::extract_movy_crash_ptb_bcs` (`rust_controller/src/parallax_fork.rs:671`) gibt dafür JSON-Bytes zurück, und `build_unsigned_bcs_transaction_data_v1_from_seed_json` (`main.rs:~5000`) erzeugt daraus kein BCS. Fix: Movy-`sequence` → `ProgrammableTransaction` → `TransactionData::V1` (unsigniert), mit Regressionstest auf genau dieses Seed-Format. Danach Controller-Neubau (GCP) und Rollout mit Backup.
+
+**Weiterhin offen:**
+- gepatchter Kontroll-Fork mit echtem Patch-Overlay (`:9005` ist derzeit nur ein zweiter ungepatchter State auf gleichem Checkpoint)
+- `--objects`-Liste und hydrierter Snapshot (`movy_cli_objects_args.txt`, `hydrated_master_snapshot`)
+- Solver meldet häufig `unknown` (Timeout/rlimit)
+- Leontief-Live-Signale und Jetson → Azure-Übertragung
+- Release `411e368e` ausrollen
