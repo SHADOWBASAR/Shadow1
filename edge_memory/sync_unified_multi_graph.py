@@ -36,7 +36,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR))
@@ -2707,40 +2707,53 @@ def _parity_stores_enabled() -> bool:
 
 
 def _configure_sqlite_wal_connection(conn: sqlite3.Connection) -> None:
-    """Enforce Phase-3 SQLite WAL tuning: WAL + NORMAL sync + 5s busy_timeout + manual checkpointing."""
-    conn.execute("PRAGMA journal_mode=WAL;")
-    conn.execute("PRAGMA synchronous=NORMAL;")
+    """Enforce Phase-3 SQLite WAL tuning: 5s busy_timeout first + WAL + NORMAL sync + MEMORY temp_store + manual checkpointing."""
     conn.execute("PRAGMA busy_timeout=5000;")
+    cur_mode = conn.execute("PRAGMA journal_mode;").fetchone()
+    if not cur_mode or str(cur_mode[0]).strip().lower() != "wal":
+        conn.execute("PRAGMA journal_mode=WAL;")
+    conn.execute("PRAGMA synchronous=NORMAL;")
+    conn.execute("PRAGMA temp_store=MEMORY;")
     conn.execute("PRAGMA wal_autocheckpoint=0;")
 
 
-def _sanitize_local_dir(raw_dir: Path | str) -> str:
-    import tempfile
+_STATIC_ALLOWED_LOCAL_ROOTS: Optional[Tuple[str, ...]] = None
 
+
+def _get_static_allowed_local_roots() -> Tuple[str, ...]:
+    global _STATIC_ALLOWED_LOCAL_ROOTS
+    if _STATIC_ALLOWED_LOCAL_ROOTS is None:
+        import tempfile
+
+        _STATIC_ALLOWED_LOCAL_ROOTS = (
+            os.path.realpath(str(ROOT_DIR)),
+            os.path.realpath(tempfile.gettempdir()),
+            os.path.realpath(os.path.join("/", "dev", "shm")),
+            os.path.realpath("/srv/shadow"),
+            os.path.realpath("/opt/shadow"),
+            os.path.realpath("/mnt/shadow-stage"),
+        )
+    return _STATIC_ALLOWED_LOCAL_ROOTS
+
+
+def _sanitize_local_dir(raw_dir: Path | str) -> str:
     if ".." in Path(raw_dir).parts:
         raise ValueError("Parent directory traversal ('..') rejected")
     real = os.path.realpath(os.path.expanduser(os.fspath(raw_dir)))
-    repo_root = os.path.realpath(str(ROOT_DIR))
+    static_roots = _get_static_allowed_local_roots()
     cwd_root = os.path.realpath(os.getcwd())
-    tmp_root = os.path.realpath(tempfile.gettempdir())
-    shm_base = os.path.realpath(os.path.join("/", "dev", "shm"))
     env_data_root = os.environ.get("SHADOW_DATA_ROOT", "").strip()
     env_data_base = os.path.realpath(env_data_root) if env_data_root else ""
-    az_srv = os.path.realpath("/srv/shadow")
-    az_opt = os.path.realpath("/opt/shadow")
-    az_stage = os.path.realpath("/mnt/shadow-stage")
-    if not (
-        real == repo_root or real.startswith(repo_root + os.sep)
-        or real == cwd_root or real.startswith(cwd_root + os.sep)
-        or real == tmp_root or real.startswith(tmp_root + os.sep)
-        or real == shm_base or real.startswith(shm_base + os.sep)
-        or (env_data_base and (real == env_data_base or real.startswith(env_data_base + os.sep)))
-        or real == az_srv or real.startswith(az_srv + os.sep)
-        or real == az_opt or real.startswith(az_opt + os.sep)
-        or real == az_stage or real.startswith(az_stage + os.sep)
-    ):
+    allowed = any(real == root or real.startswith(root + os.sep) for root in static_roots)
+    if not allowed:
+        allowed = (
+            real == cwd_root or real.startswith(cwd_root + os.sep)
+            or bool(env_data_base and (real == env_data_base or real.startswith(env_data_base + os.sep)))
+        )
+    if not allowed:
         raise ValueError(f"Directory outside allowed local roots rejected: {real}")
-    os.makedirs(real, mode=0o700, exist_ok=True)
+    if not os.path.isdir(real):
+        os.makedirs(real, mode=0o700, exist_ok=True)
     return real
 
 
@@ -3805,45 +3818,45 @@ def record_ipc_stream_telemetry_row(
     conn = sqlite3.connect(bus_db_str, timeout=5.0)
     try:
         _configure_sqlite_wal_connection(conn)
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS ipc_stream_telemetry (
-                stream_id TEXT PRIMARY KEY,
-                channel_name TEXT NOT NULL,
-                producer_fw TEXT NOT NULL,
-                consumer_fw TEXT NOT NULL,
-                rows_transferred INTEGER NOT NULL,
-                bytes_transferred INTEGER NOT NULL,
-                rows_per_sec REAL NOT NULL,
-                bytes_per_sec REAL NOT NULL,
-                p50_us REAL NOT NULL,
-                p99_us REAL NOT NULL,
-                recorded_at_ms INTEGER NOT NULL
-            ) STRICT
-            """
-        )
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO ipc_stream_telemetry
-            (stream_id, channel_name, producer_fw, consumer_fw, rows_transferred, bytes_transferred,
-             rows_per_sec, bytes_per_sec, p50_us, p99_us, recorded_at_ms)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                stream_id,
-                channel_name,
-                producer_fw,
-                consumer_fw,
-                int(rows_transferred),
-                int(bytes_transferred),
-                round(rows_per_sec, 3),
-                round(bytes_per_sec, 3),
-                round(p50_us, 3),
-                round(p99_us, 3),
-                now_ms,
-            ),
-        )
-        conn.commit()
+        with conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS ipc_stream_telemetry (
+                    stream_id TEXT PRIMARY KEY,
+                    channel_name TEXT NOT NULL,
+                    producer_fw TEXT NOT NULL,
+                    consumer_fw TEXT NOT NULL,
+                    rows_transferred INTEGER NOT NULL,
+                    bytes_transferred INTEGER NOT NULL,
+                    rows_per_sec REAL NOT NULL,
+                    bytes_per_sec REAL NOT NULL,
+                    p50_us REAL NOT NULL,
+                    p99_us REAL NOT NULL,
+                    recorded_at_ms INTEGER NOT NULL
+                ) STRICT
+                """
+            )
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO ipc_stream_telemetry
+                (stream_id, channel_name, producer_fw, consumer_fw, rows_transferred, bytes_transferred,
+                 rows_per_sec, bytes_per_sec, p50_us, p99_us, recorded_at_ms)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    stream_id,
+                    channel_name,
+                    producer_fw,
+                    consumer_fw,
+                    int(rows_transferred),
+                    int(bytes_transferred),
+                    round(rows_per_sec, 3),
+                    round(bytes_per_sec, 3),
+                    round(p50_us, 3),
+                    round(p99_us, 3),
+                    now_ms,
+                ),
+            )
     finally:
         conn.close()
 
@@ -4380,6 +4393,48 @@ _PGQ_ECON_SINK_TOKENS: Tuple[str, ...] = (
     "econ_sink",
 )
 
+# In-process topology cache keyed by canonical memory_dir path (validated via SHA-256 + file stat)
+_PGQ_TOPOLOGY_CACHE: Dict[str, Dict[str, Any]] = {}
+_DUCKPGQ_EXTENSION_AVAILABLE: Optional[bool] = None
+
+
+def _compute_pgq_topology_sha256(
+    node_rows: Sequence[Tuple[str, int, str, str, str, int, int, int]],
+    edge_rows: Sequence[Tuple[str, str, str, int, int, str, float]],
+) -> str:
+    """Compute a deterministic SHA-256 digest over canonical PGQ CSR nodes and edges."""
+    hasher = hashlib.sha256()
+    hasher.update(f"nodes={len(node_rows)};edges={len(edge_rows)}\n".encode("ascii"))
+    for row in node_rows:
+        hasher.update(f"N|{row[0]}|{row[2]}|{row[3]}|{row[4]}|{row[5]}|{row[6]}|{row[7]}\n".encode("utf-8"))
+    for row in edge_rows:
+        hasher.update(f"E|{row[0]}|{row[1]}|{row[2]}|{row[5]}|{float(row[6]):.8f}\n".encode("utf-8"))
+    return hasher.hexdigest()
+
+
+def _probe_sqlite_pgq_meta_readonly(sqlite_path: Path) -> Optional[Dict[str, str]]:
+    """Read `pgq_sync_meta` from `shadow_pgq_csr.sqlite3` strictly read-only without acquiring a write lock."""
+    from urllib.parse import quote
+
+    if not sqlite_path.is_file():
+        return None
+    uri = f"file:{quote(str(sqlite_path.resolve()).replace(chr(92), '/'), safe='/:')}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True, timeout=5.0)
+    try:
+        conn.execute("PRAGMA busy_timeout=5000;")
+        conn.execute("PRAGMA query_only=ON;")
+        tbl = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='pgq_sync_meta'"
+        ).fetchone()
+        if not tbl:
+            return None
+        rows = conn.execute("SELECT meta_key, meta_value FROM pgq_sync_meta").fetchall()
+        return {str(k): str(v) for k, v in rows}
+    except sqlite3.Error:
+        return None
+    finally:
+        conn.close()
+
 
 def sync_duckdb_pgq_store(
     memory_dir: Path,
@@ -4389,10 +4444,13 @@ def sync_duckdb_pgq_store(
     """Synchronize the 6th Graph Engine: DuckDB + DuckPGQ analytical CSR projection & economic sink distances.
 
     Persists deterministic CSR tables (`pgq_nodes`, `pgq_edges`, `pgq_sink_distances`) non-destructively (F-28):
-    - Uses embedded `duckdb` (`shadow_pgq.duckdb`, loading `duckpgq` when available offline) if installed.
-    - Falls back to `shadow_pgq_csr.sqlite3` STRICT WAL with the identical SQL schema when `duckdb` is absent.
+    - Guards unchanged topologies with an exact SHA-256 digest (`pgq_topology_sha256`) across in-process and
+      read-only SQLite `pgq_sync_meta` checks so unchanged passes complete in < 5 ms with zero write locks.
+    - Uses single-transaction batched `executemany` in both embedded `duckdb` (`shadow_pgq.duckdb`) and
+      `shadow_pgq_csr.sqlite3` STRICT WAL (`busy_timeout=5000`, `WAL`, `synchronous=NORMAL`, `temp_store=MEMORY`).
     Computes exact shortest-path hops $d_{PGQ}(i, S_{econ})$ via reverse BFS from Reserve/Vault/Pool/Treasury sinks.
     """
+    global _DUCKPGQ_EXTENSION_AVAILABLE
     from collections import deque
     import importlib.util
 
@@ -4468,6 +4526,110 @@ def sync_duckdb_pgq_store(
         ))
         csr_offset += out_deg
 
+    pgq_topology_sha256 = _compute_pgq_topology_sha256(node_rows, edge_rows)
+    sqlite_path_str = os.path.join(safe_mem_str, "shadow_pgq_csr.sqlite3")
+    if not re.fullmatch(r"\A[A-Za-z0-9_./:\\ -]{1,512}\Z", sqlite_path_str):
+        raise ValueError("Rejected unsafe characters in DuckPGQ fallback SQLite path")
+    sqlite_path = Path(sqlite_path_str)
+    duck_path = safe_mem / "shadow_pgq.duckdb"
+    total_bytes = sum(len(r[0]) + 48 for r in node_rows) + sum(len(r[0]) + len(r[1]) + len(r[2]) + 32 for r in edge_rows)
+
+    # Fast-path A: In-process SHA-256 topology cache hit (zero DB I/O when backing file is unchanged)
+    cached_entry = _PGQ_TOPOLOGY_CACHE.get(safe_mem_str)
+    if cached_entry is not None and cached_entry.get("pgq_topology_sha256") == pgq_topology_sha256:
+        try:
+            st = sqlite_path.stat()
+            duck_ok = (cached_entry.get("engine") != "duckdb") or duck_path.is_file()
+            if (
+                duck_ok
+                and st.st_mtime_ns == cached_entry.get("sqlite_mtime_ns")
+                and st.st_size == cached_entry.get("sqlite_size")
+            ):
+                elapsed_us = (time.perf_counter() - t0) * 1_000_000.0
+                cached_counts = dict(cached_entry["counts"])
+                rows_total = int(cached_counts["nodes"]) + int(cached_counts["edges"]) + int(cached_counts["sink_distances"])
+                sec = max(elapsed_us / 1_000_000.0, 1e-6)
+                return {
+                    "status": cached_entry["status"],
+                    "engine": cached_entry["engine"],
+                    "duckpgq_extension_loaded": bool(cached_entry["duckpgq_extension_loaded"]),
+                    "path_semantics": "ANY_SHORTEST",
+                    "store_path": cached_entry["store_path"],
+                    "sqlite_mirror_path": sqlite_path_str,
+                    "pgq_topology_sha256": pgq_topology_sha256,
+                    "cache_hit": True,
+                    "counts": cached_counts,
+                    "latency_us": round(elapsed_us, 2),
+                    "streaming_telemetry": {
+                        "stream_id": "multigraph_csr_to_duckpgq",
+                        "channel_name": "duckdb_pgq_csr" if cached_entry["engine"] == "duckdb" else "sqlite_pgq_csr_wal",
+                        "rows_transferred": rows_total,
+                        "bytes_transferred": max(total_bytes, 1),
+                        "rows_per_sec": round(rows_total / sec, 2),
+                        "throughput_mb_s": round((max(total_bytes, 1) / sec) / (1024.0 * 1024.0), 4),
+                        "p50_us": round(max(1.0, elapsed_us), 2),
+                        "p99_us": round(max(1.0, elapsed_us), 2),
+                        "cache_hit": True,
+                    },
+                }
+        except OSError:
+            pass
+
+    has_duckdb = importlib.util.find_spec("duckdb") is not None
+
+    # Fast-path B: Cross-process read-only SQLite metadata cache hit (zero write locks)
+    if sqlite_path.is_file():
+        ro_meta = _probe_sqlite_pgq_meta_readonly(sqlite_path)
+        if ro_meta and ro_meta.get("pgq_topology_sha256") == pgq_topology_sha256:
+            ro_engine = ro_meta.get("engine") or "sqlite_wal_fallback"
+            duck_ready = (ro_engine != "duckdb") or (has_duckdb and duck_path.is_file())
+            if duck_ready and (not has_duckdb or ro_engine == "duckdb"):
+                try:
+                    ro_counts = json.loads(ro_meta.get("counts_json") or "{}")
+                    if all(k in ro_counts for k in ("nodes", "edges", "econ_sinks", "reachable_nodes", "sink_distances")):
+                        ro_duckpgq = ro_meta.get("duckpgq_loaded") == "1"
+                        ro_store_path = str(duck_path) if ro_engine == "duckdb" else sqlite_path_str
+                        ro_status = "DUCKDB_PGQ_SYNCED" if ro_engine == "duckdb" else "SQLITE_PGQ_CSR_WAL_SYNCED"
+                        st = sqlite_path.stat()
+                        _PGQ_TOPOLOGY_CACHE[safe_mem_str] = {
+                            "pgq_topology_sha256": pgq_topology_sha256,
+                            "status": ro_status,
+                            "engine": ro_engine,
+                            "duckpgq_extension_loaded": ro_duckpgq,
+                            "store_path": ro_store_path,
+                            "counts": ro_counts,
+                            "sqlite_mtime_ns": st.st_mtime_ns,
+                            "sqlite_size": st.st_size,
+                        }
+                        elapsed_us = (time.perf_counter() - t0) * 1_000_000.0
+                        rows_total = int(ro_counts["nodes"]) + int(ro_counts["edges"]) + int(ro_counts["sink_distances"])
+                        sec = max(elapsed_us / 1_000_000.0, 1e-6)
+                        return {
+                            "status": ro_status,
+                            "engine": ro_engine,
+                            "duckpgq_extension_loaded": ro_duckpgq,
+                            "path_semantics": "ANY_SHORTEST",
+                            "store_path": ro_store_path,
+                            "sqlite_mirror_path": sqlite_path_str,
+                            "pgq_topology_sha256": pgq_topology_sha256,
+                            "cache_hit": True,
+                            "counts": dict(ro_counts),
+                            "latency_us": round(elapsed_us, 2),
+                            "streaming_telemetry": {
+                                "stream_id": "multigraph_csr_to_duckpgq",
+                                "channel_name": "duckdb_pgq_csr" if ro_engine == "duckdb" else "sqlite_pgq_csr_wal",
+                                "rows_transferred": rows_total,
+                                "bytes_transferred": max(total_bytes, 1),
+                                "rows_per_sec": round(rows_total / sec, 2),
+                                "throughput_mb_s": round((max(total_bytes, 1) / sec) / (1024.0 * 1024.0), 4),
+                                "p50_us": round(max(1.0, elapsed_us), 2),
+                                "p99_us": round(max(1.0, elapsed_us), 2),
+                                "cache_hit": True,
+                            },
+                        }
+                except (ValueError, TypeError, OSError):
+                    pass
+
     # Multi-source reverse BFS from all economic sinks S_econ
     dist_by_id: Dict[str, int] = {}
     queue: deque[str] = deque()
@@ -4495,86 +4657,95 @@ def sync_duckdb_pgq_store(
         sink_dist_rows.append((nid, hops, barrier))
 
     # 3. Persist non-destructively into DuckDB (`shadow_pgq.duckdb`) or SQLite STRICT WAL fallback
-    has_duckdb = importlib.util.find_spec("duckdb") is not None
     engine_used = "sqlite_wal_fallback"
     duckpgq_loaded = False
-    store_path = safe_mem / "shadow_pgq_csr.sqlite3"
-    total_bytes = sum(len(r[0]) + 48 for r in node_rows) + sum(len(r[0]) + len(r[1]) + len(r[2]) + 32 for r in edge_rows)
+    store_path = sqlite_path
+    n_cnt = len(node_rows)
+    e_cnt = len(edge_rows)
+    dist_cnt = len(sink_dist_rows)
 
     if has_duckdb:
         try:
             import duckdb  # type: ignore
 
-            duck_path = safe_mem / "shadow_pgq.duckdb"
             con = duckdb.connect(str(duck_path))
             try:
-                con.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS pgq_nodes (
-                        node_id TEXT PRIMARY KEY,
-                        csr_idx INTEGER NOT NULL,
-                        protocol_name TEXT NOT NULL,
-                        node_label TEXT NOT NULL,
-                        channel TEXT NOT NULL,
-                        is_econ_sink INTEGER NOT NULL,
-                        out_degree INTEGER NOT NULL,
-                        csr_offset INTEGER NOT NULL
-                    )
-                    """
-                )
-                con.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS pgq_edges (
-                        edge_id TEXT PRIMARY KEY,
-                        src_id TEXT NOT NULL,
-                        dst_id TEXT NOT NULL,
-                        src_idx INTEGER NOT NULL,
-                        dst_idx INTEGER NOT NULL,
-                        edge_type TEXT NOT NULL,
-                        weight DOUBLE NOT NULL
-                    )
-                    """
-                )
-                con.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS pgq_sink_distances (
-                        node_id TEXT PRIMARY KEY,
-                        hops_to_econ_sink INTEGER NOT NULL,
-                        sink_barrier_weight DOUBLE NOT NULL
-                    )
-                    """
-                )
-                if node_rows:
-                    con.executemany(
-                        "INSERT OR REPLACE INTO pgq_nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                        node_rows,
-                    )
-                if edge_rows:
-                    con.executemany(
-                        "INSERT OR REPLACE INTO pgq_edges VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        edge_rows,
-                    )
-                if sink_dist_rows:
-                    con.executemany(
-                        "INSERT OR REPLACE INTO pgq_sink_distances VALUES (?, ?, ?)",
-                        sink_dist_rows,
-                    )
+                con.execute("BEGIN TRANSACTION")
                 try:
-                    con.execute("LOAD duckpgq")
                     con.execute(
                         """
-                        CREATE PROPERTY GRAPH IF NOT EXISTS shadow_econ_pg
-                        VERTEX TABLES (pgq_nodes)
-                        EDGE TABLES (
-                            pgq_edges
-                            SOURCE KEY (src_id) REFERENCES pgq_nodes (node_id)
-                            DESTINATION KEY (dst_id) REFERENCES pgq_nodes (node_id)
+                        CREATE TABLE IF NOT EXISTS pgq_nodes (
+                            node_id TEXT PRIMARY KEY,
+                            csr_idx INTEGER NOT NULL,
+                            protocol_name TEXT NOT NULL,
+                            node_label TEXT NOT NULL,
+                            channel TEXT NOT NULL,
+                            is_econ_sink INTEGER NOT NULL,
+                            out_degree INTEGER NOT NULL,
+                            csr_offset INTEGER NOT NULL
                         )
                         """
                     )
-                    duckpgq_loaded = True
+                    con.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS pgq_edges (
+                            edge_id TEXT PRIMARY KEY,
+                            src_id TEXT NOT NULL,
+                            dst_id TEXT NOT NULL,
+                            src_idx INTEGER NOT NULL,
+                            dst_idx INTEGER NOT NULL,
+                            edge_type TEXT NOT NULL,
+                            weight DOUBLE NOT NULL
+                        )
+                        """
+                    )
+                    con.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS pgq_sink_distances (
+                            node_id TEXT PRIMARY KEY,
+                            hops_to_econ_sink INTEGER NOT NULL,
+                            sink_barrier_weight DOUBLE NOT NULL
+                        )
+                        """
+                    )
+                    if node_rows:
+                        con.executemany(
+                            "INSERT OR REPLACE INTO pgq_nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            node_rows,
+                        )
+                    if edge_rows:
+                        con.executemany(
+                            "INSERT OR REPLACE INTO pgq_edges VALUES (?, ?, ?, ?, ?, ?, ?)",
+                            edge_rows,
+                        )
+                    if sink_dist_rows:
+                        con.executemany(
+                            "INSERT OR REPLACE INTO pgq_sink_distances VALUES (?, ?, ?)",
+                            sink_dist_rows,
+                        )
+                    con.execute("COMMIT")
                 except Exception:
-                    duckpgq_loaded = False
+                    con.execute("ROLLBACK")
+                    raise
+                if _DUCKPGQ_EXTENSION_AVAILABLE is not False:
+                    try:
+                        con.execute("LOAD duckpgq")
+                        con.execute(
+                            """
+                            CREATE PROPERTY GRAPH IF NOT EXISTS shadow_econ_pg
+                            VERTEX TABLES (pgq_nodes)
+                            EDGE TABLES (
+                                pgq_edges
+                                SOURCE KEY (src_id) REFERENCES pgq_nodes (node_id)
+                                DESTINATION KEY (dst_id) REFERENCES pgq_nodes (node_id)
+                            )
+                            """
+                        )
+                        duckpgq_loaded = True
+                        _DUCKPGQ_EXTENSION_AVAILABLE = True
+                    except Exception:
+                        duckpgq_loaded = False
+                        _DUCKPGQ_EXTENSION_AVAILABLE = False
                 n_cnt = int(con.execute("SELECT COUNT(*) FROM pgq_nodes").fetchone()[0])
                 e_cnt = int(con.execute("SELECT COUNT(*) FROM pgq_edges").fetchone()[0])
                 dist_cnt = int(con.execute("SELECT COUNT(*) FROM pgq_sink_distances").fetchone()[0])
@@ -4585,50 +4756,55 @@ def sync_duckdb_pgq_store(
         except Exception:
             has_duckdb = False
 
-    # Always maintain SQLite PGQ CSR read-mirror so /dataflow & read-only probes see pgq_nodes/pgq_edges
-    sqlite_path_str = os.path.join(safe_mem_str, "shadow_pgq_csr.sqlite3")
-    if not re.fullmatch(r"\A[A-Za-z0-9_./:\\ -]{1,512}\Z", sqlite_path_str):
-        raise ValueError("Rejected unsafe characters in DuckPGQ fallback SQLite path")
+    # Always maintain SQLite PGQ CSR read-mirror in a single batched transaction
     conn = sqlite3.connect(sqlite_path_str, timeout=5.0)
     try:
         _configure_sqlite_wal_connection(conn)
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS pgq_nodes (
-                node_id TEXT PRIMARY KEY,
-                csr_idx INTEGER NOT NULL,
-                protocol_name TEXT NOT NULL,
-                node_label TEXT NOT NULL,
-                channel TEXT NOT NULL,
-                is_econ_sink INTEGER NOT NULL,
-                out_degree INTEGER NOT NULL,
-                csr_offset INTEGER NOT NULL
-            ) STRICT;
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS pgq_edges (
-                edge_id TEXT PRIMARY KEY,
-                src_id TEXT NOT NULL,
-                dst_id TEXT NOT NULL,
-                src_idx INTEGER NOT NULL,
-                dst_idx INTEGER NOT NULL,
-                edge_type TEXT NOT NULL,
-                weight REAL NOT NULL
-            ) STRICT;
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS pgq_sink_distances (
-                node_id TEXT PRIMARY KEY,
-                hops_to_econ_sink INTEGER NOT NULL,
-                sink_barrier_weight REAL NOT NULL
-            ) STRICT;
-            """
-        )
         with conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS pgq_nodes (
+                    node_id TEXT PRIMARY KEY,
+                    csr_idx INTEGER NOT NULL,
+                    protocol_name TEXT NOT NULL,
+                    node_label TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    is_econ_sink INTEGER NOT NULL,
+                    out_degree INTEGER NOT NULL,
+                    csr_offset INTEGER NOT NULL
+                ) STRICT;
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS pgq_edges (
+                    edge_id TEXT PRIMARY KEY,
+                    src_id TEXT NOT NULL,
+                    dst_id TEXT NOT NULL,
+                    src_idx INTEGER NOT NULL,
+                    dst_idx INTEGER NOT NULL,
+                    edge_type TEXT NOT NULL,
+                    weight REAL NOT NULL
+                ) STRICT;
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS pgq_sink_distances (
+                    node_id TEXT PRIMARY KEY,
+                    hops_to_econ_sink INTEGER NOT NULL,
+                    sink_barrier_weight REAL NOT NULL
+                ) STRICT;
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS pgq_sync_meta (
+                    meta_key TEXT PRIMARY KEY,
+                    meta_value TEXT NOT NULL
+                ) STRICT;
+                """
+            )
             if node_rows:
                 conn.executemany(
                     "INSERT OR REPLACE INTO pgq_nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
@@ -4644,13 +4820,45 @@ def sync_duckdb_pgq_store(
                     "INSERT OR REPLACE INTO pgq_sink_distances VALUES (?, ?, ?)",
                     sink_dist_rows,
                 )
-        if not has_duckdb:
-            n_cnt = int(conn.execute("SELECT COUNT(*) FROM pgq_nodes").fetchone()[0])
-            e_cnt = int(conn.execute("SELECT COUNT(*) FROM pgq_edges").fetchone()[0])
-            dist_cnt = int(conn.execute("SELECT COUNT(*) FROM pgq_sink_distances").fetchone()[0])
-            store_path = Path(sqlite_path_str)
+            if not has_duckdb:
+                n_cnt = int(conn.execute("SELECT COUNT(*) FROM pgq_nodes").fetchone()[0])
+                e_cnt = int(conn.execute("SELECT COUNT(*) FROM pgq_edges").fetchone()[0])
+                dist_cnt = int(conn.execute("SELECT COUNT(*) FROM pgq_sink_distances").fetchone()[0])
+                store_path = sqlite_path
+            counts_payload = {
+                "nodes": n_cnt,
+                "edges": e_cnt,
+                "econ_sinks": len(econ_sinks),
+                "reachable_nodes": reachable_cnt,
+                "sink_distances": dist_cnt,
+            }
+            conn.executemany(
+                "INSERT OR REPLACE INTO pgq_sync_meta (meta_key, meta_value) VALUES (?, ?)",
+                [
+                    ("pgq_topology_sha256", pgq_topology_sha256),
+                    ("counts_json", json.dumps(counts_payload, sort_keys=True, separators=(",", ":"))),
+                    ("engine", engine_used),
+                    ("duckpgq_loaded", "1" if duckpgq_loaded else "0"),
+                ],
+            )
     finally:
         conn.close()
+
+    status_str = "DUCKDB_PGQ_SYNCED" if engine_used == "duckdb" else "SQLITE_PGQ_CSR_WAL_SYNCED"
+    try:
+        st_after = sqlite_path.stat()
+        _PGQ_TOPOLOGY_CACHE[safe_mem_str] = {
+            "pgq_topology_sha256": pgq_topology_sha256,
+            "status": status_str,
+            "engine": engine_used,
+            "duckpgq_extension_loaded": duckpgq_loaded,
+            "store_path": str(store_path),
+            "counts": counts_payload,
+            "sqlite_mtime_ns": st_after.st_mtime_ns,
+            "sqlite_size": st_after.st_size,
+        }
+    except OSError:
+        pass
 
     elapsed_us = (time.perf_counter() - t0) * 1_000_000.0
     telem = record_ipc_stream_telemetry_row(
@@ -4664,19 +4872,15 @@ def sync_duckdb_pgq_store(
         latencies_us=[elapsed_us],
     )
     return {
-        "status": "DUCKDB_PGQ_SYNCED" if engine_used == "duckdb" else "SQLITE_PGQ_CSR_WAL_SYNCED",
+        "status": status_str,
         "engine": engine_used,
         "duckpgq_extension_loaded": duckpgq_loaded,
         "path_semantics": "ANY_SHORTEST",
         "store_path": str(store_path),
         "sqlite_mirror_path": sqlite_path_str,
-        "counts": {
-            "nodes": n_cnt,
-            "edges": e_cnt,
-            "econ_sinks": len(econ_sinks),
-            "reachable_nodes": reachable_cnt,
-            "sink_distances": dist_cnt,
-        },
+        "pgq_topology_sha256": pgq_topology_sha256,
+        "cache_hit": False,
+        "counts": counts_payload,
         "latency_us": round(elapsed_us, 2),
         "streaming_telemetry": telem,
     }
@@ -5587,6 +5791,520 @@ def _build_function_sparse_adjacency(
     return {"rows": rows_coo, "cols": cols_coo, "vals": vals_coo, "sheaf_edges": sheaf_edges}
 
 
+STEP2_DECOUPLED_VERIFIER_HINTS_SCHEMA = "pkg79_step2_2c_verifier_hints_v1"
+_TAXONOMY_30_CACHE: Dict[str, Any] = {"mtime_ns": -1, "classes": {}}
+_DOM_101_CACHE: Dict[str, Any] = {"mtime_ns": -1, "patterns": []}
+_DEFECT_CLASS_TOKEN_RE = re.compile(r"(?<![A-Za-z0-9])([A-F][1-5])(?![A-Za-z0-9])")
+
+
+def build_step2_decoupled_verifier_hints(
+    adaptive_summary: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Build canonical Step 2/2C decoupled framework execution hints for verifier projection metadata."""
+    hints: Dict[str, Any] = {
+        "schema_version": STEP2_DECOUPLED_VERIFIER_HINTS_SCHEMA,
+        "skry_env": {"SKRY_NO_LLM": "1"},
+        "sui_prover_same_fs_tmpdir": True,
+        "smt_racer_workers": 4,
+        "hydrated_master_snapshot_preferred": True,
+    }
+    if adaptive_summary:
+        hints["adaptive_30class_coupling"] = dict(adaptive_summary)
+    return hints
+
+
+def _normalize_causal_role(raw_role: str) -> str:
+    low = str(raw_role or "").strip().lower()
+    if low.startswith("prod"):
+        return "producer"
+    if low.startswith("prop"):
+        return "propagator"
+    if low.startswith("mon"):
+        return "monetizer"
+    return "producer"
+
+
+def _load_canonical_30_defect_taxonomy() -> Dict[str, Dict[str, str]]:
+    """Load the canonical 30 Move defect classes (A1..F5) from `data/knowledge/canonical_defect_taxonomy.json`."""
+    tax_path = (ROOT_DIR / "data" / "knowledge" / "canonical_defect_taxonomy.json").resolve()
+    try:
+        if tax_path.is_file():
+            mtime_ns = tax_path.stat().st_mtime_ns
+            if _TAXONOMY_30_CACHE["mtime_ns"] == mtime_ns and _TAXONOMY_30_CACHE["classes"]:
+                return _TAXONOMY_30_CACHE["classes"]
+            raw = json.loads(tax_path.read_text(encoding="utf-8"))
+            classes_obj = raw.get("classes") if isinstance(raw, dict) else None
+            if isinstance(classes_obj, dict) and classes_obj:
+                parsed: Dict[str, Dict[str, str]] = {}
+                for cid, meta in classes_obj.items():
+                    if not isinstance(meta, dict):
+                        continue
+                    code = str(cid).strip().upper()
+                    parsed[code] = {
+                        "channel": str(meta.get("channel") or "Betrag"),
+                        "role": _normalize_causal_role(str(meta.get("role") or "producer")),
+                        "name": str(meta.get("name") or code),
+                    }
+                if parsed:
+                    _TAXONOMY_30_CACHE["mtime_ns"] = mtime_ns
+                    _TAXONOMY_30_CACHE["classes"] = parsed
+                    return parsed
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
+
+    fallback: Dict[str, Dict[str, str]] = {}
+    for spec in DEFECT_CLASSES:
+        fallback[spec.class_id.upper()] = {
+            "channel": spec.primary_channel,
+            "role": _normalize_causal_role(spec.causal_role),
+            "name": spec.title,
+        }
+    return fallback
+
+
+def _load_dom_001_to_101_patterns() -> List[Dict[str, Any]]:
+    """Load all canonical DOM-001..101 patterns (`advanced_domain_catalog.json` + 7 runtime patterns)."""
+    cat_path = (ROOT_DIR / "data" / "knowledge" / "advanced_domain_catalog.json").resolve()
+    mtime_ns = -1
+    try:
+        if cat_path.is_file():
+            mtime_ns = cat_path.stat().st_mtime_ns
+            if _DOM_101_CACHE["mtime_ns"] == mtime_ns and _DOM_101_CACHE["patterns"]:
+                return _DOM_101_CACHE["patterns"]
+    except OSError:
+        pass
+
+    patterns: List[Dict[str, Any]] = []
+    if cat_path.is_file():
+        try:
+            raw = json.loads(cat_path.read_text(encoding="utf-8"))
+            raw_list = raw.get("patterns", raw if isinstance(raw, list) else [])
+            for item in raw_list:
+                if isinstance(item, dict):
+                    patterns.append(item)
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            patterns = load_canonical_all_patterns(cat_path)
+    seen_ids = {str(p.get("pattern_id") or p.get("pattern_code") or "").strip().upper() for p in patterns}
+    for rt_pat in RUNTIME_DOMAIN_PATTERNS_7:
+        pid = str(rt_pat.get("pattern_id") or "").strip().upper()
+        if pid and pid not in seen_ids:
+            patterns.append(dict(rt_pat))
+            seen_ids.add(pid)
+    _DOM_101_CACHE["mtime_ns"] = mtime_ns
+    _DOM_101_CACHE["patterns"] = patterns
+    return patterns
+
+
+def _extract_30class_codes(text: str, valid_codes: set[str]) -> List[str]:
+    if not text:
+        return []
+    found = _DEFECT_CLASS_TOKEN_RE.findall(str(text).upper())
+    return sorted({c for c in found if c in valid_codes})
+
+
+def _collect_adaptive_30class_protocol_coupling(
+    safe_mem: Path,
+    resolved_ipc_dir: Path,
+    idx_by_proto: Dict[str, int],
+    dg_nodes: List[Dict[str, Any]],
+    dg_edges: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Collect real 30-class (A1..F5) x DOM-001..101 x persisted Sophia/Cognee/Kuzu SUPPORTS/REFUTES signals.
+
+    Strictly read-only (`?mode=ro` SQLite, zero DB resets, zero mock/uniform weights).
+    Boosts corroborated producer->propagator->monetizer chains and attenuates REFUTES/FALSIFIED dead-ends.
+    """
+    from urllib.parse import quote
+
+    n = len(PROTOCOLS_17)
+    taxonomy = _load_canonical_30_defect_taxonomy()
+    valid_codes = set(taxonomy.keys())
+    dom_patterns = _load_dom_001_to_101_patterns()
+
+    proto_dom_pressure = [0.0] * n
+    proto_dom_classes: List[set[str]] = [set() for _ in range(n)]
+    proto_dom_roles: List[set[str]] = [set() for _ in range(n)]
+    proto_supports = [0.0] * n
+    proto_refutes = [0.0] * n
+    proto_supported_roles: List[set[str]] = [set() for _ in range(n)]
+    proto_supported_classes: List[set[str]] = [set() for _ in range(n)]
+    proto_refuted_classes: List[set[str]] = [set() for _ in range(n)]
+
+    fn_dom_classes: Dict[str, set[str]] = {}
+    fn_dom_weight: Dict[str, float] = {}
+    fn_supports: Dict[str, float] = {}
+    fn_refutes: Dict[str, float] = {}
+    class_supports: Dict[str, float] = {}
+    class_refutes: Dict[str, float] = {}
+
+    source_counts: Dict[str, int] = {
+        "sophia_supports": 0,
+        "sophia_refutes": 0,
+        "cognee_supports": 0,
+        "cognee_refutes": 0,
+        "kuzu_supports": 0,
+        "kuzu_refutes": 0,
+        "ledger_supports": 0,
+        "ledger_refutes": 0,
+    }
+    sev_mult_map = {"CRITICAL": 1.35, "HIGH": 1.0, "MEDIUM": 0.65, "LOW": 0.35}
+
+    # 1. Real DOM-001..101 patterns mapped onto PROTOCOLS_17 and 30 defect classes (A1..F5)
+    dom_mapped_count = 0
+    for pat in dom_patterns:
+        raw_cls = str(pat.get("move_defect_class") or "").strip().upper()
+        cls_list = [raw_cls] if raw_cls in valid_codes else _extract_30class_codes(
+            f"{pat.get('causal_chain_mapping', '')} {pat.get('title', '')}", valid_codes
+        )
+        if not cls_list:
+            continue
+        sev = str(pat.get("severity") or "HIGH").strip().upper()
+        sev_w = sev_mult_map.get(sev, 0.75)
+        try:
+            prop_w = float(pat.get("causal_propagation_weight") or 0.72)
+            prop_w = min(1.0, max(0.15, prop_w)) if math.isfinite(prop_w) else 0.72
+        except (ValueError, TypeError):
+            prop_w = 0.72
+        pat_w = 0.045 * sev_w * prop_w
+
+        raw_protos: List[str] = []
+        if pat.get("entry_protocol"):
+            raw_protos.append(str(pat["entry_protocol"]))
+        plist = pat.get("protocols")
+        if isinstance(plist, list):
+            raw_protos.extend(str(p) for p in plist if p)
+
+        matched_pidxs: set[int] = set()
+        for rp in raw_protos:
+            pidx = _resolve_protocol_idx(rp, idx_by_proto)
+            if pidx is not None:
+                matched_pidxs.add(pidx)
+
+        mod_n = str(pat.get("module_name") or pat.get("target_module") or "").strip().lower()
+        fn_n = str(pat.get("function_name") or pat.get("target_function") or "").strip().lower()
+        mod_fn_key = f"{mod_n}::{fn_n}" if (mod_n and fn_n) else ""
+        if matched_pidxs:
+            dom_mapped_count += 1
+        for pidx in matched_pidxs:
+            proto_dom_pressure[pidx] += pat_w
+            for code in cls_list:
+                proto_dom_classes[pidx].add(code)
+                proto_dom_roles[pidx].add(taxonomy[code]["role"])
+            if mod_fn_key:
+                fn_dom_classes.setdefault(mod_fn_key, set()).update(cls_list)
+                fn_dom_weight[mod_fn_key] = fn_dom_weight.get(mod_fn_key, 0.0) + pat_w
+
+    def _record_outcome(
+        *,
+        is_support: bool,
+        weight: float,
+        source_prefix: str,
+        target_text: str,
+        class_codes: List[str],
+        fn_hint: str = "",
+    ) -> None:
+        w = max(0.05, min(2.0, float(weight)))
+        if is_support:
+            source_counts[f"{source_prefix}_supports"] += 1
+        else:
+            source_counts[f"{source_prefix}_refutes"] += 1
+
+        pidx = _resolve_protocol_idx(target_text, idx_by_proto)
+        if pidx is None:
+            low_t = target_text.lower()
+            for pk, cand_idx in idx_by_proto.items():
+                tok = pk.split("_")[0]
+                if pk in low_t or (len(tok) >= 4 and tok in low_t):
+                    pidx = cand_idx
+                    break
+
+        norm_fn = fn_hint.strip().lower()
+        if not norm_fn and "::" in target_text:
+            parts = [p.strip().lower() for p in target_text.split("::") if p.strip()]
+            if len(parts) >= 2:
+                norm_fn = f"{parts[-2]}::{parts[-1]}"
+
+        for code in class_codes:
+            if is_support:
+                class_supports[code] = class_supports.get(code, 0.0) + w
+            else:
+                class_refutes[code] = class_refutes.get(code, 0.0) + w
+
+        if pidx is not None:
+            if is_support:
+                proto_supports[pidx] += w
+                for code in class_codes:
+                    proto_supported_classes[pidx].add(code)
+                    proto_supported_roles[pidx].add(taxonomy[code]["role"])
+            else:
+                proto_refutes[pidx] += w
+                for code in class_codes:
+                    proto_refuted_classes[pidx].add(code)
+
+        if norm_fn:
+            if is_support:
+                fn_supports[norm_fn] = fn_supports.get(norm_fn, 0.0) + w
+            else:
+                fn_refutes[norm_fn] = fn_refutes.get(norm_fn, 0.0) + w
+            if class_codes:
+                fn_dom_classes.setdefault(norm_fn, set()).update(class_codes)
+
+    # 2. Persisted Sophia III (`asi_arch_memory.db::sophia_episodes`) — strictly read-only
+    sophia_db = (safe_mem / "asi_arch_memory.db").resolve()
+    if sophia_db.is_relative_to(safe_mem) and sophia_db.is_file():
+        s_uri = f"file:{quote(str(sophia_db).replace(chr(92), '/'), safe='/:')}?mode=ro"
+        sconn: Optional[sqlite3.Connection] = None
+        try:
+            sconn = sqlite3.connect(s_uri, uri=True, timeout=5.0)
+            sconn.execute("PRAGMA busy_timeout=5000;")
+            sconn.execute("PRAGMA query_only=ON;")
+            tbl = sconn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='sophia_episodes'"
+            ).fetchone()
+            if tbl:
+                ep_rows = sconn.execute(
+                    "SELECT invariant_id, target_descriptor, verdict, confidence, negative_cache, notes "
+                    "FROM sophia_episodes"
+                ).fetchall()
+                for inv_id, target_desc, verdict, conf, neg_cache, notes in ep_rows:
+                    v_up = str(verdict or "").strip().upper()
+                    neg_i = int(neg_cache or 0)
+                    is_ref = neg_i > 0 or any(
+                        tok in v_up for tok in ("REFUTE", "DEAD_END", "CONTRADICT", "FALSIF", "FALSE_POSITIVE")
+                    )
+                    is_sup = (not is_ref) and any(
+                        tok in v_up for tok in ("VERIFIED_PATTERN", "SUPPORT", "VERIFIED_E2", "VERIFIED_E3", "E2_WITNESS", "E3_VERIFIED")
+                    )
+                    if not is_sup and not is_ref:
+                        continue
+                    try:
+                        c_val = float(conf if conf is not None else 0.75)
+                        c_val = min(1.0, max(0.15, c_val)) if math.isfinite(c_val) else 0.75
+                    except (ValueError, TypeError):
+                        c_val = 0.75
+                    blob = f"{inv_id or ''} {target_desc or ''} {notes or ''}"
+                    codes = _extract_30class_codes(blob, valid_codes)
+                    _record_outcome(
+                        is_support=is_sup,
+                        weight=c_val,
+                        source_prefix="sophia",
+                        target_text=f"{target_desc or ''} {inv_id or ''}",
+                        class_codes=codes,
+                    )
+            # Also read persisted Cognee SQLite penalties (`cognee_fp_penalties` / `cognee_arm_penalties`)
+            for pen_tbl in ("cognee_fp_penalties", "cognee_arm_penalties"):
+                ptbl = sconn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (pen_tbl,)
+                ).fetchone()
+                if not ptbl:
+                    continue
+                cols = {str(r[1]) for r in sconn.execute(f"PRAGMA table_info({pen_tbl})").fetchall()}
+                if "strategy_arm" in cols and "cumulative_penalty" in cols:
+                    for arm, pen in sconn.execute(
+                        f"SELECT strategy_arm, cumulative_penalty FROM {pen_tbl}"
+                    ).fetchall():
+                        pen_f = float(pen or 0.0)
+                        if math.isfinite(pen_f) and pen_f < -1e-6:
+                            arm_s = str(arm or "")
+                            _record_outcome(
+                                is_support=False,
+                                weight=min(1.5, abs(pen_f) * 2.0),
+                                source_prefix="cognee",
+                                target_text=arm_s,
+                                class_codes=_extract_30class_codes(arm_s, valid_codes),
+                            )
+                    break
+        except sqlite3.Error:
+            pass
+        finally:
+            if sconn is not None:
+                sconn.close()
+
+    # 3. Persisted Cognee ECL (`cognee_feedback.json`) — strictly read-only
+    cognee_json = (safe_mem / "cognee_feedback.json").resolve()
+    if cognee_json.is_relative_to(safe_mem) and cognee_json.is_file():
+        try:
+            cdata = json.loads(cognee_json.read_text(encoding="utf-8"))
+            if isinstance(cdata, dict):
+                for insight in cdata.get("insights") or []:
+                    if not isinstance(insight, dict):
+                        continue
+                    arm_s = str(insight.get("strategy_arm") or "")
+                    fcat = str(insight.get("failure_category") or "").upper()
+                    expl = str(insight.get("root_cause_explanation") or "")
+                    pen_d = float(insight.get("ucb1_penalty_delta") or 0.0)
+                    is_ref = bool(insight.get("is_contradicted")) or pen_d < -1e-6 or "FP" in fcat or "REFUT" in fcat
+                    is_sup = (not is_ref) and ("VERIFIED" in fcat or "SUPPORT" in fcat)
+                    if is_ref or is_sup:
+                        blob = f"{arm_s} {fcat} {expl}"
+                        _record_outcome(
+                            is_support=is_sup,
+                            weight=max(0.25, min(1.2, abs(pen_d) * 2.5)) if is_ref else 0.70,
+                            source_prefix="cognee",
+                            target_text=blob,
+                            class_codes=_extract_30class_codes(blob, valid_codes),
+                        )
+                strat_pens = cdata.get("strategy_penalties")
+                if isinstance(strat_pens, dict):
+                    for arm_s, pen_v in strat_pens.items():
+                        try:
+                            pf = float(pen_v)
+                        except (ValueError, TypeError):
+                            continue
+                        if math.isfinite(pf) and pf < -1e-6:
+                            _record_outcome(
+                                is_support=False,
+                                weight=min(1.5, abs(pf) * 2.0),
+                                source_prefix="cognee",
+                                target_text=str(arm_s),
+                                class_codes=_extract_30class_codes(str(arm_s), valid_codes),
+                            )
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            pass
+
+    # 4. Persisted Kuzu / IPC writeback (`shadow_ipc_bus.sqlite3::ipc_kuzu_writeback_edges`) + live DualGraph SUPPORTS/REFUTES edges
+    for bus_cand in (resolved_ipc_dir / "shadow_ipc_bus.sqlite3", safe_mem / "shadow_ipc_bus.sqlite3"):
+        bus_res = bus_cand.resolve()
+        if not bus_res.is_file():
+            continue
+        b_uri = f"file:{quote(str(bus_res).replace(chr(92), '/'), safe='/:')}?mode=ro"
+        bconn: Optional[sqlite3.Connection] = None
+        try:
+            bconn = sqlite3.connect(b_uri, uri=True, timeout=5.0)
+            bconn.execute("PRAGMA busy_timeout=5000;")
+            bconn.execute("PRAGMA query_only=ON;")
+            wtbl = bconn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='ipc_kuzu_writeback_edges'"
+            ).fetchone()
+            if wtbl:
+                wrows = bconn.execute(
+                    "SELECT edge_type, src_node_id, dst_node_id, disposition FROM ipc_kuzu_writeback_edges"
+                ).fetchall()
+                for etype, src_nid, dst_nid, disp in wrows:
+                    et_up = str(etype or "").strip().upper()
+                    dp_up = str(disp or "").strip().upper()
+                    is_ref = et_up == "REFUTES" or dp_up in ("FALSIFIED", "CONTRADICTED", "FALSE_POSITIVE")
+                    is_sup = (not is_ref) and (et_up == "SUPPORTS" or dp_up in ("E2_WITNESS", "E3_VERIFIED"))
+                    if not is_sup and not is_ref:
+                        continue
+                    blob = f"{src_nid or ''} {dst_nid or ''}"
+                    _record_outcome(
+                        is_support=is_sup,
+                        weight=1.0 if dp_up == "E3_VERIFIED" else 0.80,
+                        source_prefix="kuzu",
+                        target_text=blob,
+                        class_codes=_extract_30class_codes(blob, valid_codes),
+                    )
+        except sqlite3.Error:
+            pass
+        finally:
+            if bconn is not None:
+                bconn.close()
+        break
+
+    for erow in dg_edges:
+        et_up = str(erow.get("edge_type") or erow.get("relation") or "").strip().upper()
+        if et_up not in ("SUPPORTS", "REFUTES"):
+            continue
+        blob = f"{erow.get('source_id', '')} {erow.get('target_id', '')} {erow.get('properties_json', '')}"
+        _record_outcome(
+            is_support=(et_up == "SUPPORTS"),
+            weight=float(erow.get("weight") or 0.75),
+            source_prefix="kuzu",
+            target_text=blob,
+            class_codes=_extract_30class_codes(blob, valid_codes),
+        )
+
+    # 5. Verified Findings Ledger (`verified_findings_ledger.jsonl`) defect-class coupling
+    findings_ledger = safe_mem / "verified_findings_ledger.jsonl"
+    if findings_ledger.is_file():
+        try:
+            with open(findings_ledger, "r", encoding="utf-8", errors="ignore") as lf:
+                for line in lf:
+                    if not line.strip():
+                        continue
+                    try:
+                        rec = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if is_calibration_finding_record(rec):
+                        continue
+                    verdict_str = str(rec.get("verdict", rec.get("evidence_tier", "E2_TECHNICAL"))).upper()
+                    is_ref = any(tok in verdict_str for tok in ("REFUTED", "CONTRADICTED", "FALSIFIED", "FALSE_POSITIVE", "FP"))
+                    target_p = str(rec.get("protocol") or rec.get("target") or "")
+                    mod_s = str(rec.get("module") or "").strip()
+                    fn_s = str(rec.get("function") or "").strip()
+                    fn_hint = f"{mod_s}::{fn_s}" if (mod_s and fn_s) else ""
+                    blob = f"{rec.get('defect_class', '')} {rec.get('detector', '')} {rec.get('summary', '')} {target_p} {fn_hint}"
+                    _record_outcome(
+                        is_support=(not is_ref),
+                        weight=0.90,
+                        source_prefix="ledger",
+                        target_text=f"{target_p} {fn_hint}",
+                        class_codes=_extract_30class_codes(blob, valid_codes),
+                        fn_hint=fn_hint,
+                    )
+        except OSError:
+            pass
+
+    # 6. Compute per-protocol producer->propagator->monetizer chain corroboration multipliers
+    proto_chain_mult = [1.0] * n
+    corroborated_chain_protocols: List[str] = []
+    attenuated_refuted_protocols: List[str] = []
+    for idx, (_pid, pname, _paddr, _tier, _cross) in enumerate(PROTOCOLS_17):
+        sup_roles = proto_supported_roles[idx]
+        if proto_supports[idx] > 0.0:
+            # Combine explicitly corroborated roles with empirically active DOM roles on the same protocol
+            chain_roles = sup_roles | (proto_dom_roles[idx] if sup_roles else set())
+            if len(sup_roles) >= 3:
+                proto_chain_mult[idx] = 1.38
+            elif len(sup_roles) == 2 or len(chain_roles) >= 3:
+                proto_chain_mult[idx] = 1.24
+            else:
+                proto_chain_mult[idx] = 1.12
+            corroborated_chain_protocols.append(pname.lower())
+        if proto_refutes[idx] > proto_supports[idx]:
+            attenuated_refuted_protocols.append(pname.lower())
+
+    total_supports_events = (
+        source_counts["sophia_supports"]
+        + source_counts["cognee_supports"]
+        + source_counts["kuzu_supports"]
+        + source_counts["ledger_supports"]
+    )
+    total_refutes_events = (
+        source_counts["sophia_refutes"]
+        + source_counts["cognee_refutes"]
+        + source_counts["kuzu_refutes"]
+        + source_counts["ledger_refutes"]
+    )
+    return {
+        "taxonomy": taxonomy,
+        "taxonomy_classes_count": len(taxonomy),
+        "dom_patterns_total": len(dom_patterns),
+        "dom_patterns_mapped": dom_mapped_count,
+        "proto_dom_pressure": proto_dom_pressure,
+        "proto_dom_classes": proto_dom_classes,
+        "proto_dom_roles": proto_dom_roles,
+        "proto_supports": proto_supports,
+        "proto_refutes": proto_refutes,
+        "proto_supported_classes": proto_supported_classes,
+        "proto_refuted_classes": proto_refuted_classes,
+        "proto_chain_mult": proto_chain_mult,
+        "fn_dom_classes": fn_dom_classes,
+        "fn_dom_weight": fn_dom_weight,
+        "fn_supports": fn_supports,
+        "fn_refutes": fn_refutes,
+        "class_supports": class_supports,
+        "class_refutes": class_refutes,
+        "source_counts": source_counts,
+        "total_supports_events": total_supports_events,
+        "total_refutes_events": total_refutes_events,
+        "corroborated_chain_protocols": sorted(corroborated_chain_protocols),
+        "attenuated_refuted_protocols": sorted(attenuated_refuted_protocols),
+    }
+
+
 def _build_and_solve_function_granular_rows(
     func_candidates: List[Dict[str, Any]],
     *,
@@ -5602,6 +6320,7 @@ def _build_and_solve_function_granular_rows(
     imported_at_iso: str,
     describes_code_at_str: str,
     modeled_effect_lag_str: str,
+    adaptive_30class: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Solve sparse function-level Leontief + Adjoint + Sheaf + Hebbian + RedHerring barrier."""
     import numpy as np
@@ -5618,10 +6337,24 @@ def _build_and_solve_function_granular_rows(
     if m == 0:
         return {"rows": [], "red_herring_attenuated_count": 0, "fn_solve_ms": 0.0}
 
+    fn_dom_classes_map: Dict[str, set[str]] = (adaptive_30class or {}).get("fn_dom_classes") or {}
+    fn_dom_weight_map: Dict[str, float] = (adaptive_30class or {}).get("fn_dom_weight") or {}
+    fn_supports_map: Dict[str, float] = (adaptive_30class or {}).get("fn_supports") or {}
+    fn_refutes_map: Dict[str, float] = (adaptive_30class or {}).get("fn_refutes") or {}
+    class_supports_map: Dict[str, float] = (adaptive_30class or {}).get("class_supports") or {}
+    class_refutes_map: Dict[str, float] = (adaptive_30class or {}).get("class_refutes") or {}
+    proto_supports_arr: List[float] = (adaptive_30class or {}).get("proto_supports") or []
+    proto_refutes_arr: List[float] = (adaptive_30class or {}).get("proto_refutes") or []
+    proto_chain_mult_arr: List[float] = (adaptive_30class or {}).get("proto_chain_mult") or []
+    proto_dom_classes_arr: List[set[str]] = (adaptive_30class or {}).get("proto_dom_classes") or []
+    valid_codes = set(((adaptive_30class or {}).get("taxonomy") or {}).keys())
+
     fn_shock = np.full(m, 0.25, dtype=np.float64)
     fn_cost = np.ones(m, dtype=np.float64)
     fn_sink_dists = np.zeros(m, dtype=np.float64)
     fn_proto_idx: List[int] = []
+    fn_matched_classes: List[List[str]] = []
+    fn_evidence_deltas: List[float] = []
     by_proto_active: Dict[int, List[int]] = {}
     for i, cand in enumerate(func_candidates):
         pidx = int(cand["proto_idx"])
@@ -5643,6 +6376,40 @@ def _build_and_solve_function_granular_rows(
         else:
             fn_shock[i] = 0.10 + 0.02 * src_bonus
             fn_cost[i] = 0.40 + 0.05 * src_bonus
+
+        # Adaptive 30-class (A1..F5) x DOM-001..101 x Sophia/Cognee/Kuzu SUPPORTS/REFUTES coupling
+        mod_fn_low = str(cand.get("module_fn") or "").strip().lower()
+        cand_codes = set(fn_dom_classes_map.get(mod_fn_low) or set())
+        if not cand_codes and valid_codes:
+            cand_codes.update(
+                _extract_30class_codes(
+                    f"{cand.get('category', '')} {cand.get('module_fn', '')} {cand.get('defect_class', '')}",
+                    valid_codes,
+                )
+            )
+        if not cand_codes and pidx < len(proto_dom_classes_arr):
+            cand_codes.update(sorted(proto_dom_classes_arr[pidx])[:3])
+        sorted_codes = sorted(cand_codes)
+        fn_matched_classes.append(sorted_codes)
+
+        sup_sig = float(fn_supports_map.get(mod_fn_low, 0.0))
+        ref_sig = float(fn_refutes_map.get(mod_fn_low, 0.0))
+        if pidx < len(proto_supports_arr):
+            sup_sig += 0.35 * float(proto_supports_arr[pidx])
+        if pidx < len(proto_refutes_arr):
+            ref_sig += 0.35 * float(proto_refutes_arr[pidx])
+        for code in sorted_codes:
+            sup_sig += 0.20 * float(class_supports_map.get(code, 0.0))
+            ref_sig += 0.20 * float(class_refutes_map.get(code, 0.0))
+
+        chain_mult = float(proto_chain_mult_arr[pidx]) if pidx < len(proto_chain_mult_arr) else 1.0
+        dom_w = min(0.18, float(fn_dom_weight_map.get(mod_fn_low, 0.0)))
+        boost_mult = 1.0 + dom_w + (0.45 * math.tanh(sup_sig) * chain_mult if sup_sig > 0.0 else 0.0)
+        atten_mult = max(0.14, math.exp(-0.65 * ref_sig)) if ref_sig > 0.0 else 1.0
+        net_mult = boost_mult * atten_mult
+        fn_shock[i] = max(0.02, fn_shock[i] * net_mult)
+        fn_cost[i] = max(0.08, fn_cost[i] * net_mult)
+        fn_evidence_deltas.append(round(net_mult - 1.0, 6))
 
     adj_coo = _build_function_sparse_adjacency(by_proto_active, proto_mat, m, func_candidates=func_candidates)
     rows_coo: List[int] = adj_coo["rows"]
@@ -5715,7 +6482,8 @@ def _build_and_solve_function_granular_rows(
             norm_score = float(fn_attenuated[i] / max_fn_score)
             bonus = round(min(0.20, max(0.0001, fn_prior_cap * norm_score)), 6)
         priv_score = int(round(min(5000.0, max(100.0, 500.0 + 4500.0 * norm_score))))
-        hdc_bytes = compute_hdc_hv64_signature(pname, str(cand.get("channel") or "Betrag_Position_Zeit"), "A1_E1_F1", mod_fn)
+        fn_cls_tag = "_".join(fn_matched_classes[i][:3]) if fn_matched_classes[i] else "A1_E1_F1"
+        hdc_bytes = compute_hdc_hv64_signature(pname, str(cand.get("channel") or "Betrag_Position_Zeit"), fn_cls_tag, mod_fn)
         row = _enforce_five_numerical_guards({
             "mission_id": f"MISSION-FN-{i + 1:04d}",
             "target_key": f"{doc_key}::{mod_fn}",
@@ -5724,6 +6492,8 @@ def _build_and_solve_function_granular_rows(
             "doc_package_key": doc_key,
             "move_package_digest": canon_pkg,
             "module_fn": mod_fn,
+            "defect_classes": fn_matched_classes[i],
+            "adaptive_evidence_delta": fn_evidence_deltas[i],
             "bounded_e1_prior": bonus,
             "e1_prior_bonus": bonus,
             "e1_prior_raw": bonus,
@@ -5890,17 +6660,39 @@ def recompute_leontief_priors_from_graph(
     }
     shock = np.zeros(n, dtype=np.float64)
     cost_c_dynamic = np.zeros(n, dtype=np.float64)
+    adaptive_30class = _collect_adaptive_30class_protocol_coupling(
+        safe_mem,
+        resolved_ipc_dir,
+        idx_by_proto,
+        dg_nodes,
+        dg_edges,
+    )
+    proto_dom_pressure = adaptive_30class["proto_dom_pressure"]
+    proto_supports_arr = adaptive_30class["proto_supports"]
+    proto_refutes_arr = adaptive_30class["proto_refutes"]
+    proto_chain_mult_arr = adaptive_30class["proto_chain_mult"]
+    proto_dom_classes_arr = adaptive_30class["proto_dom_classes"]
     for idx, (_pid, _pname, _paddr, tier_cat, is_cross) in enumerate(PROTOCOLS_17):
         tier_w = _TIER_RISK_WEIGHT.get(str(tier_cat).strip().lower(), 0.55)
         deg_norm = min(1.0, float(proto_node_counts[idx] + proto_edge_counts[idx]) / 16.0)
         cross_bonus = 0.12 if bool(is_cross) else 0.0
-        shock[idx] = 0.16 + 0.24 * tier_w + 0.18 * deg_norm + cross_bonus
-        cost_c_dynamic[idx] = 0.70 + 0.50 * tier_w + 0.35 * deg_norm + (0.15 if bool(is_cross) else 0.0)
-    finding_active_indices: List[int] = []
+        dom_p = min(0.18, float(proto_dom_pressure[idx]))
+        sup_w = float(proto_supports_arr[idx])
+        ref_w = float(proto_refutes_arr[idx])
+        chain_m = float(proto_chain_mult_arr[idx])
+        sup_boost = (0.32 * math.tanh(sup_w) * chain_m) if sup_w > 0.0 else 0.0
+        ref_atten = max(0.18, math.exp(-0.55 * ref_w)) if ref_w > 0.0 else 1.0
+        base_d = 0.16 + 0.24 * tier_w + 0.18 * deg_norm + cross_bonus + dom_p + sup_boost
+        base_c = 0.70 + 0.50 * tier_w + 0.35 * deg_norm + (0.15 if bool(is_cross) else 0.0) + 1.25 * dom_p + 1.40 * sup_boost
+        shock[idx] = max(0.05, min(1.45, base_d * ref_atten))
+        cost_c_dynamic[idx] = max(0.20, min(2.60, base_c * ref_atten))
+    finding_active_indices: List[int] = [
+        i for i in range(n) if (float(proto_supports_arr[i]) > 0.0 or float(proto_refutes_arr[i]) > 0.0)
+    ]
     findings_ledger = safe_mem / "verified_findings_ledger.jsonl"
     persisted_findings_count = 0
-    verified_e2_count = 0
-    falsified_fp_count = 0
+    verified_e2_count = int(adaptive_30class["total_supports_events"]) - int(adaptive_30class["source_counts"]["ledger_supports"])
+    falsified_fp_count = int(adaptive_30class["total_refutes_events"]) - int(adaptive_30class["source_counts"]["ledger_refutes"])
     if findings_ledger.is_file():
         with open(findings_ledger, "r", encoding="utf-8", errors="ignore") as lf:
             for line in lf:
@@ -5925,8 +6717,8 @@ def recompute_leontief_priors_from_graph(
                                 shock[pidx] = max(0.05, shock[pidx] - 0.10)
                                 cost_c_dynamic[pidx] = max(0.25, cost_c_dynamic[pidx] - 0.20)
                             else:
-                                shock[pidx] = min(1.0, shock[pidx] + 0.20)
-                                cost_c_dynamic[pidx] = min(2.0, cost_c_dynamic[pidx] + 0.25)
+                                shock[pidx] = min(1.45, shock[pidx] + 0.15)
+                                cost_c_dynamic[pidx] = min(2.60, cost_c_dynamic[pidx] + 0.20)
                 except Exception:
                     continue
 
@@ -6255,7 +7047,9 @@ def recompute_leontief_priors_from_graph(
             norm_score = float(supra_product[idx] / max_supra)
             bonus = round(min(0.20, max(0.01, proto_prior_cap * norm_score)), 6)
         priv_score = int(round(min(5000.0, max(100.0, 500.0 + 4500.0 * norm_score))))
-        hdc_bytes = compute_hdc_hv64_signature(pname, "Betrag_Position_Zeit", "A1_E1_F1", doc_key)
+        proto_cls_list = sorted(proto_dom_classes_arr[idx])
+        proto_cls_tag = "_".join(proto_cls_list[:3]) if proto_cls_list else "A1_E1_F1"
+        hdc_bytes = compute_hdc_hv64_signature(pname, "Betrag_Position_Zeit", proto_cls_tag, doc_key)
         priors.append(
             _enforce_five_numerical_guards({
                 "mission_id": f"MISSION-4D-{idx + 1:03d}",
@@ -6265,6 +7059,9 @@ def recompute_leontief_priors_from_graph(
                 "doc_package_key": doc_key,
                 "move_package_digest": canon_pkg,
                 "module_fn": mod_fn,
+                "defect_classes": proto_cls_list,
+                "adaptive_supports_weight": round(float(proto_supports_arr[idx]), 6),
+                "adaptive_refutes_weight": round(float(proto_refutes_arr[idx]), 6),
                 "bounded_e1_prior": bonus,
                 "e1_prior_bonus": bonus,
                 "e1_prior_raw": bonus,
@@ -6326,6 +7123,7 @@ def recompute_leontief_priors_from_graph(
         imported_at_iso=imported_at_iso,
         describes_code_at_str=describes_code_at_str,
         modeled_effect_lag_str=modeled_effect_lag_str,
+        adaptive_30class=adaptive_30class,
     )
     function_rows: List[Dict[str, Any]] = fn_solved["rows"]
     priors.extend(function_rows)
@@ -6379,6 +7177,23 @@ def recompute_leontief_priors_from_graph(
     if resolved_ipc_dir.resolve() != safe_mem:
         target_dirs.append(resolved_ipc_dir.resolve())
 
+    adaptive_30class_summary: Dict[str, Any] = {
+        "taxonomy_classes_count": int(adaptive_30class["taxonomy_classes_count"]),
+        "dom_patterns_total": int(adaptive_30class["dom_patterns_total"]),
+        "dom_patterns_mapped": int(adaptive_30class["dom_patterns_mapped"]),
+        "total_supports_events": int(adaptive_30class["total_supports_events"]),
+        "total_refutes_events": int(adaptive_30class["total_refutes_events"]),
+        "source_counts": dict(adaptive_30class["source_counts"]),
+        "corroborated_chain_protocols": list(adaptive_30class["corroborated_chain_protocols"]),
+        "attenuated_refuted_protocols": list(adaptive_30class["attenuated_refuted_protocols"]),
+    }
+    step2_verifier_hints = build_step2_decoupled_verifier_hints(adaptive_30class_summary)
+    verifier_projection_metadata: Dict[str, Any] = {
+        **step2_verifier_hints,
+        "hot_path_coupled": False,
+        "evidence_tier": "E1_SEARCH_PRIOR_ONLY",
+    }
+
     t_arr0 = time.perf_counter()
     enc_res = write_canonical_leontief_sbf_and_arrow(
         priors,
@@ -6389,11 +7204,19 @@ def recompute_leontief_priors_from_graph(
         describes_code_at=describes_code_at_str,
         modeled_effect_lag=modeled_effect_lag_str,
         metadata={
-            "schema_version": "pkg68_function_leontief_v4",
+            "schema_version": "pkg79_adaptive_30class_leontief_v5",
             "hedge_weights": ",".join(f"{w:.4f}" for w in hedge_weights),
             "eisenberg_noe_triggered": str(eisenberg_noe_triggered).lower(),
             "cond_warn_e1": str(cond_warn_e1).lower(),
             "function_rows_count": str(len(function_rows)),
+            "skry_env": json.dumps(step2_verifier_hints["skry_env"], sort_keys=True),
+            "sui_prover_same_fs_tmpdir": "true",
+            "smt_racer_workers": str(step2_verifier_hints["smt_racer_workers"]),
+            "hydrated_master_snapshot_preferred": "true",
+            "adaptive_30class_taxonomy_count": str(adaptive_30class_summary["taxonomy_classes_count"]),
+            "adaptive_dom_patterns_total": str(adaptive_30class_summary["dom_patterns_total"]),
+            "adaptive_supports_events": str(adaptive_30class_summary["total_supports_events"]),
+            "adaptive_refutes_events": str(adaptive_30class_summary["total_refutes_events"]),
         },
         extra_json_fields={
             "persisted_findings_fed_back": persisted_findings_count,
@@ -6404,6 +7227,9 @@ def recompute_leontief_priors_from_graph(
             "all_7_solvers_executed": True,
             "all_8_solvers_executed": True,
             "jetson_warp_blended_count": jetson_warp_blended_count,
+            "adaptive_30class_coupling": adaptive_30class_summary,
+            "step2_2c_verifier_hints": step2_verifier_hints,
+            "verifier_projection_metadata": verifier_projection_metadata,
         },
     )
     arr_us = (time.perf_counter() - t_arr0) * 1_000_000.0
@@ -6468,6 +7294,9 @@ def recompute_leontief_priors_from_graph(
         "sbf_path": str(safe_mem / "leontief_atlas_priors.sbf"),
         "streaming_telemetry": telem,
         "duckdb_pgq": pgq_sync,
+        "adaptive_30class_coupling": adaptive_30class_summary,
+        "step2_2c_verifier_hints": step2_verifier_hints,
+        "verifier_projection_metadata": verifier_projection_metadata,
         "top_decoupling_targets": [p["doc_package_key"] for p in sorted(priors, key=lambda x: x["bounded_e1_prior"], reverse=True)[:4]],
     }
 
@@ -6762,6 +7591,65 @@ def _protocol_package_id_lookup() -> Dict[str, str]:
     return lookup
 
 
+def project_adaptive_decoupled_verifier_parameters(
+    protocol_key: str = "NAVI_Prime",
+    *,
+    ipc_dir: Optional[str | Path] = None,
+    memory_dir: Optional[str | Path] = None,
+    priors: Optional[Sequence[Dict[str, Any]]] = None,
+    sheaf_hotspots: Optional[Sequence[Dict[str, Any]]] = None,
+    top_k_functions: int = 12,
+    top_k_contagion_pairs: int = 6,
+) -> Dict[str, Any]:
+    """Project decoupled Leontief/Sheaf priors enriched with Step 2/2C verifier execution hints and 30-class metadata."""
+    from src.sui_audit_workflow.nonlinear_graph_engine import project_decoupled_verifier_search_parameters
+
+    proj = project_decoupled_verifier_search_parameters(
+        protocol_key=protocol_key,
+        ipc_dir=ipc_dir,
+        priors=priors,
+        sheaf_hotspots=sheaf_hotspots,
+        top_k_functions=top_k_functions,
+        top_k_contagion_pairs=top_k_contagion_pairs,
+    )
+    adaptive_summary: Optional[Dict[str, Any]] = None
+    for cand_dir in (ipc_dir, memory_dir):
+        if not cand_dir:
+            continue
+        try:
+            safe_d = Path(_sanitize_local_dir(cand_dir))
+            pjson = (safe_d / "leontief_atlas_priors.json").resolve()
+            if pjson.is_relative_to(safe_d) and pjson.is_file():
+                payload = json.loads(pjson.read_text(encoding="utf-8"))
+                if isinstance(payload, dict) and isinstance(payload.get("adaptive_30class_coupling"), dict):
+                    adaptive_summary = dict(payload["adaptive_30class_coupling"])
+                    break
+        except (OSError, ValueError, TypeError, json.JSONDecodeError):
+            continue
+
+    step2_hints = build_step2_decoupled_verifier_hints(adaptive_summary)
+    proj["step2_2c_verifier_hints"] = step2_hints
+    proj["verifier_projection_metadata"] = {
+        **step2_hints,
+        "protocol": str(protocol_key),
+        "hot_path_coupled": False,
+        "evidence_tier": "E1_SEARCH_PRIOR_ONLY",
+    }
+    verifiers = proj.get("verifiers")
+    if isinstance(verifiers, dict):
+        if isinstance(verifiers.get("skry"), dict):
+            verifiers["skry"]["env"] = dict(step2_hints["skry_env"])
+        if isinstance(verifiers.get("sui_prover"), dict):
+            verifiers["sui_prover"]["same_fs_tmpdir"] = bool(step2_hints["sui_prover_same_fs_tmpdir"])
+        if isinstance(verifiers.get("z3_cvc5"), dict):
+            verifiers["z3_cvc5"]["smt_racer_workers"] = int(step2_hints["smt_racer_workers"])
+        if isinstance(verifiers.get("parallax"), dict):
+            verifiers["parallax"]["hydrated_master_snapshot_preferred"] = bool(
+                step2_hints["hydrated_master_snapshot_preferred"]
+            )
+    return proj
+
+
 def emit_cross_protocol_ptb_seeds_from_contagion(
     ipc_dir: Path | str,
     memory_dir: Path | str,
@@ -6924,6 +7812,7 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
     finally:
         conn.close()
 
+    step2_hints = build_step2_decoupled_verifier_hints()
     return {
         "ok": True,
         "status": "SEEDS_EMITTED",
@@ -6933,6 +7822,12 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
         "knowledge_counts": vuln_knowledge.get("counts") or {},
         "seed_files": emitted_files,
         "memory_dir": str(safe_mem),
+        "step2_2c_verifier_hints": step2_hints,
+        "verifier_projection_metadata": {
+            **step2_hints,
+            "hot_path_coupled": False,
+            "evidence_tier": "E1_SEARCH_PRIOR_ONLY",
+        },
     }
 
 

@@ -22,9 +22,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,12 +48,16 @@ DEFAULT_REGION = "europe-west3"
 DEFAULT_ZONE = "europe-west3-a"
 DEFAULT_VM_NAME = "shadow-spot-control"
 DEFAULT_DATA_DISK_NAME = "shadow-spot-data"
-DEFAULT_MACHINE_TYPE = "e2-highmem-8"
+DEFAULT_MACHINE_TYPE = "n2-custom-12-114688-ext"
+DEFAULT_FALLBACK_MACHINE_TYPE = "e2-highmem-16"
 DEFAULT_BOOT_DISK_GB = 50
 DEFAULT_DATA_DISK_GB = 200
+DEFAULT_SHM_SIZE_GB = 32
 IAP_SSH_RANGE = "35.235.240.0/20"
 IAP_SSH_TAG = "shadow-iap-ssh"
 IAP_FIREWALL_RULE = "shadow-allow-iap-ssh"
+BILLING_ACTIVATION_URL_TEMPLATE = "https://console.cloud.google.com/billing/linkedaccount?project={project}"
+DRY_RUN_STARTUP_SCRIPT_PLACEHOLDER = "<generated-shadow-spot-startup.sh>"
 
 FLAG_QUIET = "--quiet"
 FLAG_JSON = "--format=json"
@@ -59,6 +65,7 @@ FLAG_EMPTY_BILLING_PROJECT = "--billing-project="
 STATUS_DRY_RUN = "dry_run"
 
 REQUIRED_APIS = (
+    "cloudbilling.googleapis.com",
     "compute.googleapis.com",
     "bigquery.googleapis.com",
     "storage.googleapis.com",
@@ -113,8 +120,10 @@ class MigrationConfig:
     vm_name: str = DEFAULT_VM_NAME
     data_disk_name: str = DEFAULT_DATA_DISK_NAME
     machine_type: str = DEFAULT_MACHINE_TYPE
+    fallback_machine_type: str = DEFAULT_FALLBACK_MACHINE_TYPE
     boot_disk_gb: int = DEFAULT_BOOT_DISK_GB
     data_disk_gb: int = DEFAULT_DATA_DISK_GB
+    shm_size_gb: int = DEFAULT_SHM_SIZE_GB
     no_external_ip: bool = False
     apply: bool = False
     phases: list[str] = field(default_factory=lambda: ["preflight", "apis", "bq", "gcs", "spot-vm"])
@@ -193,10 +202,139 @@ def inventory_local_mirrors() -> dict[str, dict[str, Any]]:
     return summary
 
 
-def build_spot_vm_commands(cfg: MigrationConfig) -> dict[str, list[str]]:
+_GCP_ID_RE = re.compile(r"^[a-z][a-z0-9-]{0,62}$")
+
+
+def _validate_gcp_identifier(label: str, value: str) -> str:
+    """Validate GCP resource/machine identifiers before passing them to CLI flags (S8705)."""
+    if not _GCP_ID_RE.fullmatch(value):
+        raise ValueError(f"Invalid GCP {label}: {value!r}")
+    return value
+
+
+def _write_report(report_path: str, rendered: str) -> None:
+    """Write JSON report only inside WORKSPACE_DIR to prevent path traversal (S8707)."""
+    target = Path(report_path)
+    resolved = target.resolve() if target.is_absolute() else (WORKSPACE_DIR / target).resolve()
+    workspace_root = WORKSPACE_DIR.resolve()
+    if not resolved.is_relative_to(workspace_root):
+        raise ValueError(f"Refusing to write report outside workspace: {report_path!r}")
+    resolved.parent.mkdir(parents=True, exist_ok=True)
+    resolved.write_text(rendered, encoding="utf-8")
+
+
+def _billing_project_flag(project: str | None) -> str:
+    """Return an explicit --billing-project flag so gcloud never falls back to shadow-511912."""
+    if project and not project.startswith("<"):
+        return f"--billing-project={project}"
+    return FLAG_EMPTY_BILLING_PROJECT
+
+
+def _parse_machine_vcpus(machine_type: str) -> tuple[str, int]:
+    """Extract machine family and vCPU count from standard or custom GCE machine types."""
+    custom_match = re.fullmatch(r"([a-z0-9]+)-custom-(\d+)-\d+(?:-ext)?", machine_type)
+    if custom_match:
+        return custom_match.group(1), int(custom_match.group(2))
+    std_match = re.fullmatch(r"([a-z0-9]+)-[a-z]+-(\d+)", machine_type)
+    if std_match:
+        return std_match.group(1), int(std_match.group(2))
+    return "", 0
+
+
+def _normalize_custom_machine_type(machine_type: str) -> str:
+    """Append GCE extended-memory '-ext' suffix when custom memory exceeds 8192 MiB per vCPU."""
+    match = re.fullmatch(r"([a-z0-9]+)-custom-(\d+)-(\d+)", machine_type)
+    if match:
+        family, vcpus_str, mem_mb_str = match.groups()
+        vcpus = int(vcpus_str)
+        mem_mb = int(mem_mb_str)
+        if family in {"n2", "n2d", "e2"} and vcpus > 0 and mem_mb > vcpus * 8192:
+            return f"{machine_type}-ext"
+    return machine_type
+
+
+def select_spot_vm_machine_type(cfg: MigrationConfig, compute_check: dict[str, Any]) -> dict[str, Any]:
+    """Choose primary machine type or fall back to e2-highmem-16 when regional N2_CPUS quota is insufficient."""
+    primary_machine_type = _normalize_custom_machine_type(cfg.machine_type)
+    family, req_vcpus = _parse_machine_vcpus(primary_machine_type)
+    quotas = compute_check.get("quotas", {})
+    if (
+        family == "n2"
+        and req_vcpus > 0
+        and cfg.fallback_machine_type
+        and cfg.fallback_machine_type != primary_machine_type
+        and "N2_CPUS" in quotas
+    ):
+        n2_quota = quotas["N2_CPUS"]
+        limit = float(n2_quota.get("limit") or 0.0)
+        usage = float(n2_quota.get("usage") or 0.0)
+        available = limit - usage
+        if limit < req_vcpus or available < req_vcpus:
+            return {
+                "machine_type": cfg.fallback_machine_type,
+                "fallback_applied": True,
+                "reason": (
+                    f"Regional N2_CPUS quota insufficient for {primary_machine_type} "
+                    f"(available={available:g}, limit={limit:g}, required={req_vcpus})"
+                ),
+            }
+    return {
+        "machine_type": primary_machine_type,
+        "fallback_applied": False,
+        "reason": None,
+    }
+
+
+def build_spot_vm_startup_script(shm_size_gb: int = DEFAULT_SHM_SIZE_GB) -> str:
+    """Build an idempotent POSIX startup script configuring 32G /dev/shm tmpfs and IAP-only SSH."""
+    if shm_size_gb < 1 or shm_size_gb > 512:
+        raise ValueError(f"shm_size_gb must be between 1 and 512, got {shm_size_gb}")
+    size_spec = f"{shm_size_gb}G"
+    fstab_entry = f"tmpfs /dev/shm tmpfs defaults,nosuid,nodev,size={size_spec} 0 0"
+    lines = [
+        "#!/bin/sh",
+        "set -eu",
+        "# Project SHADOW Spot VM bootstrap: 32G /dev/shm tmpfs for Step 2/2C hydrated_master_snapshot",
+        "# Network posture: IAP-only SSH (35.235.240.0/20 tcp:22 via OS Login; 0 public ingress ports).",
+        f"mount -o remount,size={size_spec} /dev/shm || mount -t tmpfs -o defaults,nosuid,nodev,size={size_spec} tmpfs /dev/shm",
+        "if grep -q '[[:space:]]/dev/shm[[:space:]]' /etc/fstab; then",
+        f"  sed -i 's|.*[[:space:]]/dev/shm[[:space:]].*|{fstab_entry}|' /etc/fstab",
+        "else",
+        f"  printf '%s\\n' '{fstab_entry}' >> /etc/fstab",
+        "fi",
+        "mkdir -p /etc/ssh/sshd_config.d",
+        "cat <<'EOF' > /etc/ssh/sshd_config.d/99-shadow-iap-hardening.conf",
+        "PasswordAuthentication no",
+        "KbdInteractiveAuthentication no",
+        "PermitRootLogin no",
+        "EOF",
+        "systemctl reload ssh || systemctl reload sshd || true",
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def build_spot_vm_commands(
+    cfg: MigrationConfig,
+    *,
+    machine_type: str | None = None,
+    startup_script_path: Path | None = None,
+) -> dict[str, list[str]]:
     """Build idempotent gcloud commands for the persistent Spot VM + IAP firewall."""
     gcloud = find_cli("gcloud")
-    base_flags = [FLAG_QUIET, f"--account={cfg.dest_account}", f"--project={cfg.dest_project}"]
+    billing_flag = _billing_project_flag(cfg.dest_project)
+    base_flags = [
+        FLAG_QUIET,
+        f"--account={cfg.dest_account}",
+        f"--project={cfg.dest_project}",
+        billing_flag,
+    ]
+    effective_machine_type = _validate_gcp_identifier(
+        "machine_type", _normalize_custom_machine_type(machine_type or cfg.machine_type)
+    )
+    vm_name = _validate_gcp_identifier("vm_name", cfg.vm_name)
+    data_disk_name = _validate_gcp_identifier("data_disk_name", cfg.data_disk_name)
+    zone = _validate_gcp_identifier("zone", cfg.zone)
+    startup_arg = str(startup_script_path) if startup_script_path is not None else DRY_RUN_STARTUP_SCRIPT_PLACEHOLDER
 
     firewall_cmd = [
         gcloud,
@@ -212,7 +350,7 @@ def build_spot_vm_commands(cfg: MigrationConfig) -> dict[str, list[str]]:
         "--rules=tcp:22",
         f"--source-ranges={IAP_SSH_RANGE}",
         f"--target-tags={IAP_SSH_TAG}",
-        "--description=Allow SSH strictly via Google IAP for SHADOW Spot VM",
+        "--description=Allow SSH strictly via Google IAP for SHADOW Spot VM (0 public ingress ports)",
     ]
 
     disk_cmd = [
@@ -220,9 +358,9 @@ def build_spot_vm_commands(cfg: MigrationConfig) -> dict[str, list[str]]:
         "compute",
         "disks",
         "create",
-        cfg.data_disk_name,
+        data_disk_name,
         *base_flags,
-        f"--zone={cfg.zone}",
+        f"--zone={zone}",
         "--type=pd-ssd",
         f"--size={cfg.data_disk_gb}GB",
         "--description=Persistent SHADOW data disk (survives Spot preemption)",
@@ -233,10 +371,10 @@ def build_spot_vm_commands(cfg: MigrationConfig) -> dict[str, list[str]]:
         "compute",
         "instances",
         "create",
-        cfg.vm_name,
+        vm_name,
         *base_flags,
-        f"--zone={cfg.zone}",
-        f"--machine-type={cfg.machine_type}",
+        f"--zone={zone}",
+        f"--machine-type={effective_machine_type}",
         "--provisioning-model=SPOT",
         "--instance-termination-action=STOP",
         "--maintenance-policy=TERMINATE",
@@ -245,12 +383,13 @@ def build_spot_vm_commands(cfg: MigrationConfig) -> dict[str, list[str]]:
         "--boot-disk-type=pd-ssd",
         f"--boot-disk-size={cfg.boot_disk_gb}GB",
         "--no-boot-disk-auto-delete",
-        f"--disk=name={cfg.data_disk_name},device-name={cfg.data_disk_name},mode=rw,boot=no,auto-delete=no",
+        f"--disk=name={data_disk_name},device-name={data_disk_name},mode=rw,boot=no,auto-delete=no",
         f"--tags={IAP_SSH_TAG}",
         "--shielded-secure-boot",
         "--shielded-vtpm",
         "--shielded-integrity-monitoring",
         "--metadata=enable-oslogin=TRUE",
+        f"--metadata-from-file=startup-script={startup_arg}",
         "--scopes=cloud-platform",
     ]
     if cfg.no_external_ip:
@@ -310,8 +449,9 @@ def check_auth_and_project(cfg: MigrationConfig) -> dict[str, Any]:
     else:
         result["projects_error"] = (proj_proc.stderr or proj_proc.stdout).strip()[:300]
 
+    billing_flag = _billing_project_flag(cfg.dest_project)
     bill_proc = run_cli(
-        [gcloud, "billing", "accounts", "list", FLAG_QUIET, f"--account={cfg.dest_account}", FLAG_EMPTY_BILLING_PROJECT, FLAG_JSON],
+        [gcloud, "billing", "accounts", "list", FLAG_QUIET, f"--account={cfg.dest_account}", billing_flag, FLAG_JSON],
         account=cfg.dest_account,
     )
     if bill_proc.returncode == 0:
@@ -324,6 +464,8 @@ def check_auth_and_project(cfg: MigrationConfig) -> dict[str, Any]:
             ]
         except json.JSONDecodeError:
             result["billing_error"] = bill_proc.stdout[:200]
+    else:
+        result["billing_error"] = (bill_proc.stderr or bill_proc.stdout).strip()[:300]
 
     if cfg.dest_project:
         bdesc = run_cli(
@@ -335,7 +477,7 @@ def check_auth_and_project(cfg: MigrationConfig) -> dict[str, Any]:
                 cfg.dest_project,
                 FLAG_QUIET,
                 f"--account={cfg.dest_account}",
-                FLAG_EMPTY_BILLING_PROJECT,
+                billing_flag,
                 FLAG_JSON,
             ],
             account=cfg.dest_account,
@@ -347,10 +489,15 @@ def check_auth_and_project(cfg: MigrationConfig) -> dict[str, Any]:
                 result["dest_project_billing_account"] = info.get("billingAccountName")
             except json.JSONDecodeError:
                 pass
+        else:
+            result["dest_project_billing_error"] = (bdesc.stderr or bdesc.stdout).strip()[:300]
         if not result["dest_project_billing_enabled"]:
+            activation_url = BILLING_ACTIVATION_URL_TEMPLATE.format(project=cfg.dest_project)
+            result["billing_activation_url"] = activation_url
             result["remediation"].append(
                 f"gcloud billing projects link {cfg.dest_project} --billing-account=<OPEN_BILLING_ACCOUNT_ID> --account={cfg.dest_account}"
             )
+            result["remediation"].append(f"Or activate billing in Console: {activation_url}")
     else:
         result["remediation"].append(
             f"Pass --dest-project <PROJECT_ID> (or create one: gcloud projects create shadow-ersin-prod --account={cfg.dest_account})"
@@ -403,6 +550,7 @@ def execute_enable_apis(cfg: MigrationConfig) -> dict[str, Any]:
         FLAG_QUIET,
         f"--account={cfg.dest_account}",
         f"--project={cfg.dest_project}",
+        _billing_project_flag(cfg.dest_project),
     ]
     if not cfg.apply:
         return {"status": STATUS_DRY_RUN, "command": cmd}
@@ -679,14 +827,25 @@ def execute_gcs_migration(cfg: MigrationConfig) -> dict[str, Any]:
 
 
 def check_compute_quotas_and_instances(cfg: MigrationConfig) -> dict[str, Any]:
-    """Check existing VMs (0 duplicates) and europe-west3 CPU/SSD quotas."""
+    """Check existing VMs (0 duplicates) and europe-west3 CPU/N2/SSD quotas."""
     gcloud = find_cli("gcloud")
     info: dict[str, Any] = {"existing_instances": [], "vm_already_exists": False, "quotas": {}}
     if not cfg.dest_project:
         return info
 
+    billing_flag = _billing_project_flag(cfg.dest_project)
     inst_proc = run_cli(
-        [gcloud, "compute", "instances", "list", FLAG_QUIET, f"--account={cfg.dest_account}", f"--project={cfg.dest_project}", FLAG_JSON],
+        [
+            gcloud,
+            "compute",
+            "instances",
+            "list",
+            FLAG_QUIET,
+            f"--account={cfg.dest_account}",
+            f"--project={cfg.dest_project}",
+            billing_flag,
+            FLAG_JSON,
+        ],
         account=cfg.dest_account,
         project=cfg.dest_project,
     )
@@ -711,6 +870,7 @@ def check_compute_quotas_and_instances(cfg: MigrationConfig) -> dict[str, Any]:
             FLAG_QUIET,
             f"--account={cfg.dest_account}",
             f"--project={cfg.dest_project}",
+            billing_flag,
             FLAG_JSON,
         ],
         account=cfg.dest_account,
@@ -719,7 +879,7 @@ def check_compute_quotas_and_instances(cfg: MigrationConfig) -> dict[str, Any]:
     if q_proc.returncode == 0:
         try:
             reg = json.loads(q_proc.stdout)
-            wanted = {"CPUS", "PREEMPTIBLE_CPUS", "SSD_TOTAL_GB", "DISKS_TOTAL_GB"}
+            wanted = {"CPUS", "N2_CPUS", "PREEMPTIBLE_CPUS", "N2_PREEMPTIBLE_CPUS", "SSD_TOTAL_GB", "DISKS_TOTAL_GB"}
             for q in reg.get("quotas", []):
                 if q.get("metric") in wanted:
                     info["quotas"][q["metric"]] = {"usage": q.get("usage"), "limit": q.get("limit")}
@@ -728,29 +888,36 @@ def check_compute_quotas_and_instances(cfg: MigrationConfig) -> dict[str, Any]:
     return info
 
 
-def execute_spot_vm(cfg: MigrationConfig, compute_check: dict[str, Any]) -> dict[str, Any]:
-    """Provision IAP-only firewall, persistent SSD data disk, and Spot VM (STOP on preemption)."""
-    cmds = build_spot_vm_commands(cfg)
-    if not cfg.apply:
-        return {"status": STATUS_DRY_RUN, "commands": cmds}
+def _is_n2_quota_or_capacity_error(err_text: str) -> bool:
+    upper = err_text.upper()
+    return any(token in upper for token in ("N2_CPUS", "QUOTA_EXCEEDED", "ZONE_RESOURCE_POOL_EXHAUSTED"))
 
-    if compute_check.get("vm_already_exists"):
-        return {"status": "skipped_already_exists", "vm_name": cfg.vm_name}
 
+def _ensure_iap_firewall(cfg: MigrationConfig, cmds: dict[str, list[str]], billing_flag: str) -> str:
     gcloud = find_cli("gcloud")
-    results: dict[str, Any] = {}
-
     fw_check = run_cli(
-        [gcloud, "compute", "firewall-rules", "describe", IAP_FIREWALL_RULE, FLAG_QUIET, f"--account={cfg.dest_account}", f"--project={cfg.dest_project}"],
+        [
+            gcloud,
+            "compute",
+            "firewall-rules",
+            "describe",
+            IAP_FIREWALL_RULE,
+            FLAG_QUIET,
+            f"--account={cfg.dest_account}",
+            f"--project={cfg.dest_project}",
+            billing_flag,
+        ],
         account=cfg.dest_account,
         project=cfg.dest_project,
     )
     if fw_check.returncode == 0:
-        results["firewall"] = "already_exists"
-    else:
-        p = run_cli(cmds["firewall_create"], account=cfg.dest_account, project=cfg.dest_project)
-        results["firewall"] = "created" if p.returncode == 0 else f"error: {p.stderr.strip()[:200]}"
+        return "already_exists"
+    p = run_cli(cmds["firewall_create"], account=cfg.dest_account, project=cfg.dest_project)
+    return "created" if p.returncode == 0 else f"error: {(p.stderr or p.stdout).strip()[:200]}"
 
+
+def _ensure_data_disk(cfg: MigrationConfig, cmds: dict[str, list[str]], billing_flag: str) -> str:
+    gcloud = find_cli("gcloud")
     disk_check = run_cli(
         [
             gcloud,
@@ -761,28 +928,113 @@ def execute_spot_vm(cfg: MigrationConfig, compute_check: dict[str, Any]) -> dict
             FLAG_QUIET,
             f"--account={cfg.dest_account}",
             f"--project={cfg.dest_project}",
+            billing_flag,
             f"--zone={cfg.zone}",
         ],
         account=cfg.dest_account,
         project=cfg.dest_project,
     )
     if disk_check.returncode == 0:
-        results["data_disk"] = "already_exists"
-    else:
-        p = run_cli(cmds["data_disk_create"], account=cfg.dest_account, project=cfg.dest_project)
-        results["data_disk"] = "created" if p.returncode == 0 else f"error: {p.stderr.strip()[:200]}"
+        return "already_exists"
+    p = run_cli(cmds["data_disk_create"], account=cfg.dest_account, project=cfg.dest_project)
+    return "created" if p.returncode == 0 else f"error: {(p.stderr or p.stdout).strip()[:200]}"
 
-    vm_proc = run_cli(cmds["spot_vm_create"], account=cfg.dest_account, project=cfg.dest_project, timeout=240)
-    results["spot_vm"] = "created" if vm_proc.returncode == 0 else f"error: {(vm_proc.stderr or vm_proc.stdout).strip()[:300]}"
-    return results
+
+def execute_spot_vm(cfg: MigrationConfig, compute_check: dict[str, Any]) -> dict[str, Any]:
+    """Provision IAP-only firewall, persistent SSD data disk, and Spot VM (STOP on preemption)."""
+    selection = select_spot_vm_machine_type(cfg, compute_check)
+    startup_script = build_spot_vm_startup_script(cfg.shm_size_gb)
+
+    if not cfg.apply:
+        cmds = build_spot_vm_commands(cfg, machine_type=selection["machine_type"])
+        return {
+            "status": STATUS_DRY_RUN,
+            "selected_machine_type": selection["machine_type"],
+            "fallback_applied": selection["fallback_applied"],
+            "fallback_reason": selection["reason"],
+            "shm_size_gb": cfg.shm_size_gb,
+            "startup_script": startup_script,
+            "commands": cmds,
+        }
+
+    if compute_check.get("vm_already_exists"):
+        return {"status": "skipped_already_exists", "vm_name": cfg.vm_name}
+
+    billing_flag = _billing_project_flag(cfg.dest_project)
+    results: dict[str, Any] = {
+        "selected_machine_type": selection["machine_type"],
+        "fallback_applied": selection["fallback_applied"],
+        "fallback_reason": selection["reason"],
+        "shm_size_gb": cfg.shm_size_gb,
+    }
+
+    with tempfile.TemporaryDirectory(prefix="shadow-spot-vm-") as tmpdir:
+        startup_path = Path(tmpdir) / "shadow-spot-startup.sh"
+        with startup_path.open("w", encoding="utf-8", newline="\n") as handle:
+            handle.write(startup_script)
+
+        cmds = build_spot_vm_commands(
+            cfg,
+            machine_type=selection["machine_type"],
+            startup_script_path=startup_path,
+        )
+        results["firewall"] = _ensure_iap_firewall(cfg, cmds, billing_flag)
+        results["data_disk"] = _ensure_data_disk(cfg, cmds, billing_flag)
+
+        vm_proc = run_cli(cmds["spot_vm_create"], account=cfg.dest_account, project=cfg.dest_project, timeout=240)
+        if vm_proc.returncode == 0:
+            results["spot_vm"] = "created"
+            return results
+
+        err_text = (vm_proc.stderr or vm_proc.stdout).strip()
+        if (
+            not selection["fallback_applied"]
+            and cfg.fallback_machine_type
+            and cfg.fallback_machine_type != selection["machine_type"]
+            and _is_n2_quota_or_capacity_error(err_text)
+        ):
+            results["primary_error"] = err_text[:300]
+            fallback_cmds = build_spot_vm_commands(
+                cfg,
+                machine_type=cfg.fallback_machine_type,
+                startup_script_path=startup_path,
+            )
+            fb_proc = run_cli(
+                fallback_cmds["spot_vm_create"],
+                account=cfg.dest_account,
+                project=cfg.dest_project,
+                timeout=240,
+            )
+            results["selected_machine_type"] = cfg.fallback_machine_type
+            results["fallback_applied"] = True
+            results["fallback_reason"] = f"Runtime fallback after primary machine error: {err_text[:160]}"
+            results["spot_vm"] = (
+                "created" if fb_proc.returncode == 0 else f"error: {(fb_proc.stderr or fb_proc.stdout).strip()[:300]}"
+            )
+            return results
+
+        results["spot_vm"] = f"error: {err_text[:300]}"
+        return results
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Idempotent SHADOW GCP BigQuery/GCS migration & Spot VM provisioner for ersin.basar@web.de."
     )
-    parser.add_argument("--dest-account", default=DEFAULT_DEST_ACCOUNT, help="Authorized destination GCP account.")
-    parser.add_argument("--dest-project", default="", help="Billing-enabled destination GCP project ID.")
+    parser.add_argument(
+        "--dest-account",
+        "--account",
+        dest="dest_account",
+        default=DEFAULT_DEST_ACCOUNT,
+        help="Authorized destination GCP account.",
+    )
+    parser.add_argument(
+        "--dest-project",
+        "--project",
+        dest="dest_project",
+        default="",
+        help="Billing-enabled destination GCP project ID.",
+    )
     parser.add_argument("--region", default=DEFAULT_REGION, help="GCP region (default: europe-west3).")
     parser.add_argument("--zone", default=DEFAULT_ZONE, help="GCP zone (default: europe-west3-a).")
     parser.add_argument("--source-bq-project", default=DEFAULT_SOURCE_BQ_PROJECT, help="Readable source BigQuery project.")
@@ -792,8 +1044,19 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--vm-name", default=DEFAULT_VM_NAME)
     parser.add_argument("--data-disk-name", default=DEFAULT_DATA_DISK_NAME)
     parser.add_argument("--machine-type", default=DEFAULT_MACHINE_TYPE)
+    parser.add_argument(
+        "--fallback-machine-type",
+        default=DEFAULT_FALLBACK_MACHINE_TYPE,
+        help="Fallback machine type when regional N2_CPUS quota is insufficient.",
+    )
     parser.add_argument("--boot-disk-gb", type=int, default=DEFAULT_BOOT_DISK_GB)
     parser.add_argument("--data-disk-gb", type=int, default=DEFAULT_DATA_DISK_GB)
+    parser.add_argument(
+        "--shm-size-gb",
+        type=int,
+        default=DEFAULT_SHM_SIZE_GB,
+        help="Size in GiB for /dev/shm tmpfs configured by Spot VM startup metadata.",
+    )
     parser.add_argument("--no-external-ip", action="store_true", help="Omit external IP (requires Cloud NAT for egress).")
     parser.add_argument(
         "--phase",
@@ -825,8 +1088,10 @@ def main(argv: list[str] | None = None) -> int:
         vm_name=args.vm_name,
         data_disk_name=args.data_disk_name,
         machine_type=args.machine_type,
+        fallback_machine_type=args.fallback_machine_type,
         boot_disk_gb=args.boot_disk_gb,
         data_disk_gb=args.data_disk_gb,
+        shm_size_gb=args.shm_size_gb,
         no_external_ip=args.no_external_ip,
         apply=bool(args.apply and not args.dry_run),
         phases=phases,
@@ -844,14 +1109,17 @@ def main(argv: list[str] | None = None) -> int:
 
     auth_info = check_auth_and_project(cfg)
     report["auth_and_billing"] = auth_info
-    source_probe = probe_source_bq(cfg)
+    source_probe: dict[str, Any] = {"skipped": True, "readable": False}
+    if "preflight" in cfg.phases or "bq" in cfg.phases:
+        source_probe = probe_source_bq(cfg)
     report["source_bq_probe"] = source_probe
 
     if cfg.apply and (not auth_info.get("authenticated") or not auth_info.get("dest_project_billing_enabled")):
         report["status"] = "BLOCKED_AUTH_OR_BILLING"
-        print(json.dumps(report, indent=2))
+        rendered_blocked = json.dumps(report, indent=2)
+        print(rendered_blocked)
         if args.report_path:
-            Path(args.report_path).write_text(json.dumps(report, indent=2), encoding="utf-8")
+            _write_report(args.report_path, rendered_blocked)
         return 2
 
     if not cfg.dest_project:
@@ -872,8 +1140,20 @@ def main(argv: list[str] | None = None) -> int:
         report["compute_preflight"] = compute_check
         report["spot_vm"] = execute_spot_vm(cfg, compute_check)
 
+    apply_failed = False
     if cfg.apply:
-        report["status"] = "COMPLETED"
+        spot_res = report.get("spot_vm")
+        if isinstance(spot_res, dict):
+            for key in ("firewall", "data_disk", "spot_vm"):
+                val = spot_res.get(key)
+                if isinstance(val, str) and val.startswith("error:"):
+                    apply_failed = True
+        api_res = report.get("apis")
+        if isinstance(api_res, dict) and api_res.get("status") == "error":
+            apply_failed = True
+
+    if cfg.apply:
+        report["status"] = "FAILED" if apply_failed else "COMPLETED"
     elif auth_info.get("authenticated") and auth_info.get("dest_project_billing_enabled"):
         report["status"] = "READY_FOR_APPLY"
     else:
@@ -881,8 +1161,8 @@ def main(argv: list[str] | None = None) -> int:
     rendered = json.dumps(report, indent=2)
     print(rendered)
     if args.report_path:
-        Path(args.report_path).write_text(rendered, encoding="utf-8")
-    return 0
+        _write_report(args.report_path, rendered)
+    return 1 if apply_failed else 0
 
 
 if __name__ == "__main__":
