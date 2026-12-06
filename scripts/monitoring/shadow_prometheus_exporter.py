@@ -477,10 +477,33 @@ def count_skry_files():
     return cnt
 
 
-def _collect_movy_target_stats(targets):
+def _target_output_dir(target: str, runs_dir: str, output_dirs=None) -> str:
+    """Resolve the worker's actual output directory without trusting a stale root.
+
+    A live process snapshot is authoritative for path selection.  Matching uses
+    the final exact path components ``<target>/output_latest``; no substring
+    matching or log-derived liveness is used.
+    """
+    if isinstance(output_dirs, dict):
+        candidate = output_dirs.get(target)
+        if candidate:
+            return os.path.normpath(str(candidate))
+    return os.path.normpath(os.path.join(runs_dir, target, "output_latest"))
+
+
+def _collect_movy_target_stats(targets, runs_dir=None, output_dirs=None):
     stats = {}
     now = time.time()
+    effective_runs_dir = MOVY_DIR if runs_dir is None else str(runs_dir)
     for target in targets:
+        output_dir = _target_output_dir(target, effective_runs_dir, output_dirs)
+        target_dir = os.path.dirname(output_dir)
+        target_root = os.path.dirname(target_dir)
+        target_name = os.path.basename(target_dir)
+        if target_name != target:
+            target_root = effective_runs_dir
+        target_runs_dir = target_root
+
         exec_count = 0
         has_eval_exec_total = False
         instructions_sum = 0
@@ -493,9 +516,9 @@ def _collect_movy_target_stats(targets):
         lcov_lines = 0
         eval_fresh = False
 
-        c_dir = os.path.join(MOVY_DIR, target, "output_latest", "crashes")
-        q_dir = os.path.join(MOVY_DIR, target, "output_latest", "queue")
-        lcov_file = os.path.join(MOVY_DIR, target, "lcov.info")
+        c_dir = os.path.join(output_dir, "crashes")
+        q_dir = os.path.join(output_dir, "queue")
+        lcov_file = os.path.join(target_dir, "lcov.info")
         if os.path.exists(c_dir):
             obj_count = len([f for f in glob.glob(os.path.join(c_dir, "*")) if not os.path.basename(f).startswith(".")])
         if os.path.exists(q_dir):
@@ -508,9 +531,9 @@ def _collect_movy_target_stats(targets):
                 pass
 
         # Read eval.json cleanly: NEVER conflate abort_seeds into executions_total
-        eval_f = os.path.join(MOVY_DIR, target, "output_latest", "eval.json")
+        eval_f = os.path.join(output_dir, "eval.json")
         if not os.path.exists(eval_f):
-            eval_f = os.path.join(MOVY_DIR, target, "eval.json")
+            eval_f = os.path.join(target_dir, "eval.json")
         if os.path.exists(eval_f):
             try:
                 mtime = os.path.getmtime(eval_f)
@@ -534,9 +557,9 @@ def _collect_movy_target_stats(targets):
                 pass
 
         # Fallback/supplement from eval.jsonl (last valid JSONL row) for code_fb_edges_hit and missing eval.json fields
-        eval_jl = os.path.join(MOVY_DIR, target, "output_latest", "eval.jsonl")
+        eval_jl = os.path.join(output_dir, "eval.jsonl")
         if not os.path.exists(eval_jl):
-            eval_jl = os.path.join(MOVY_DIR, target, "eval.jsonl")
+            eval_jl = os.path.join(target_dir, "eval.jsonl")
         if (not has_code_fb_edges or not has_eval_exec_total) and os.path.exists(eval_jl):
             try:
                 mtime = os.path.getmtime(eval_jl)
@@ -576,7 +599,7 @@ def _collect_movy_target_stats(targets):
                 pass
 
         # Only if eval.json/eval.jsonl does not yet carry executions_total, check live worker log in movy_runs/{target}.log
-        live_log = os.path.join(MOVY_DIR, f"{target}.log")
+        live_log = os.path.join(target_runs_dir, f"{target}.log")
         if not has_eval_exec_total and os.path.exists(live_log) and os.path.getsize(live_log) > 0:
             try:
                 with open(live_log, "rb") as f:
@@ -1202,8 +1225,17 @@ def get_metrics_text():
     output.append("# HELP shadow_movy_oracles_active Total native oracle modules present while Movy is active")
     output.append("# TYPE shadow_movy_oracles_active gauge")
 
-    movy_stats = get_movy_stats()
     snapshot = get_movy_process_snapshot()
+    live_output_dirs = {}
+    if snapshot is not None:
+        for output_dir in snapshot.values():
+            if not output_dir:
+                continue
+            normalized = os.path.normpath(output_dir)
+            parent = os.path.basename(os.path.dirname(normalized))
+            if parent in MOVY_TARGETS:
+                live_output_dirs[parent] = normalized
+    movy_stats = _collect_movy_target_stats(MOVY_TARGETS, MOVY_DIR, live_output_dirs)
     liveness = get_movy_target_liveness(snapshot, MOVY_DIR, MOVY_TARGETS)
     active_count = len(snapshot) if snapshot is not None else float("nan")
     output.append("# HELP shadow_movy_process_probe_up Whether the native process snapshot is complete")
@@ -1229,7 +1261,7 @@ def get_metrics_text():
     output.append("# TYPE shadow_movy_protocol17_status gauge")
     output.append("# HELP shadow_movy_protocol17_executions_total Total Movy executions across all 17 canonical DeFi protocols")
     output.append("# TYPE shadow_movy_protocol17_executions_total counter")
-    proto17_stats = _collect_movy_target_stats(CANONICAL_PROTOCOLS_17)
+    proto17_stats = _collect_movy_target_stats(CANONICAL_PROTOCOLS_17, MOVY_DIR, live_output_dirs)
     proto17_liveness = get_movy_target_liveness(snapshot, MOVY_DIR, CANONICAL_PROTOCOLS_17)
     for proto in CANONICAL_PROTOCOLS_17:
         p_live = proto17_liveness.get(proto, 0) if isinstance(proto17_liveness, dict) else 0
