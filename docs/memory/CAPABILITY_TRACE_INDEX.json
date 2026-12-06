@@ -14,13 +14,13 @@
       "layer": "Rust/Movy",
       "chain_8_links": {
         "quelle": "external_frameworks/movy/crates/movy-fuzz/src/mutators/arg.rs:150",
-        "caller": "rust_controller/src/main.rs:3458",
-        "eingabe": "rust_controller/src/vm_execution_bridge.rs:6643",
+        "caller": "rust_controller/src/main.rs:3466",
+        "eingabe": "rust_controller/src/vm_execution_bridge.rs:6942",
         "verarbeitung": "external_frameworks/movy/crates/movy-fuzz/src/mutators/arg.rs:166",
-        "ausgabe": "rust_controller/src/main.rs:3465",
-        "writer": "rust_controller/src/main.rs:5487",
-        "leser": "rust_controller/src/main.rs:2537",
-        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1464"
+        "ausgabe": "rust_controller/src/main.rs:3473",
+        "writer": "rust_controller/src/main.rs:5495",
+        "leser": "rust_controller/src/main.rs:2545",
+        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1432"
       },
       "status": "verdrahtet",
       "evidence_level": "E1",
@@ -37,13 +37,13 @@
       "layer": "Rust/Movy",
       "chain_8_links": {
         "quelle": "external_frameworks/movy/crates/movy-replay/src/tracer/tree.rs:13",
-        "caller": "rust_controller/src/main.rs:3458",
-        "eingabe": "rust_controller/src/vm_execution_bridge.rs:6643",
+        "caller": "rust_controller/src/main.rs:3466",
+        "eingabe": "rust_controller/src/vm_execution_bridge.rs:6942",
         "verarbeitung": "rust_controller/src/framework_adapters.rs:783",
-        "ausgabe": "rust_controller/src/main.rs:3465",
-        "writer": "rust_controller/src/main.rs:5487",
-        "leser": "rust_controller/src/main.rs:2537",
-        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1464"
+        "ausgabe": "rust_controller/src/main.rs:3473",
+        "writer": "rust_controller/src/main.rs:5495",
+        "leser": "rust_controller/src/main.rs:2545",
+        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1432"
       },
       "status": "verdrahtet",
       "evidence_level": "E1",
@@ -60,13 +60,13 @@
       "layer": "Rust/Movy",
       "chain_8_links": {
         "quelle": "adapters/decompiler/src/lib.rs:81",
-        "caller": "rust_controller/src/main.rs:3340",
-        "eingabe": "rust_controller/src/vm_execution_bridge.rs:7329",
-        "verarbeitung": "rust_controller/src/vm_execution_bridge.rs:7406",
-        "ausgabe": "rust_controller/src/vm_execution_bridge.rs:7414",
-        "writer": "rust_controller/src/main.rs:3348",
-        "leser": "rust_controller/src/main.rs:2537",
-        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1464"
+        "caller": "rust_controller/src/main.rs:3348",
+        "eingabe": "rust_controller/src/vm_execution_bridge.rs:7667",
+        "verarbeitung": "rust_controller/src/vm_execution_bridge.rs:7744",
+        "ausgabe": "rust_controller/src/vm_execution_bridge.rs:7752",
+        "writer": "rust_controller/src/main.rs:3356",
+        "leser": "rust_controller/src/main.rs:2545",
+        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1432"
       },
       "status": "verdrahtet",
       "evidence_level": "E1",
@@ -107,13 +107,13 @@
       "layer": "Rust/Movy",
       "chain_8_links": {
         "quelle": "FEHLT: Weder move-scanner Binary noch run_fast_movescanner.py existiert im Repo (nur Template in search_planner.rs:497)",
-        "caller": "rust_controller/src/main.rs:3577",
-        "eingabe": "rust_controller/src/vm_execution_bridge.rs:6718",
+        "caller": "rust_controller/src/main.rs:3585",
+        "eingabe": "rust_controller/src/vm_execution_bridge.rs:7017",
         "verarbeitung": "FEHLT: Subprocess scheitert mit Exit 127 (ToolUnavailable), da Binary im Pfad fehlt",
-        "ausgabe": "rust_controller/src/main.rs:3586",
-        "writer": "rust_controller/src/main.rs:5487",
+        "ausgabe": "rust_controller/src/main.rs:3594",
+        "writer": "rust_controller/src/main.rs:5495",
         "leser": "rust_controller/src/bandit_policy.rs:621",
-        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1270"
+        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1738"
       },
       "status": "binary_fehlt",
       "evidence_level": "E0",
@@ -130,13 +130,13 @@
       "layer": "Rust/Movy",
       "chain_8_links": {
         "quelle": "rust_controller/src/vm_execution_bridge.rs:5905",
-        "caller": "rust_controller/src/main.rs:3603",
-        "eingabe": "rust_controller/src/vm_execution_bridge.rs:6840",
-        "verarbeitung": "rust_controller/src/vm_execution_bridge.rs:6901",
-        "ausgabe": "rust_controller/src/vm_execution_bridge.rs:7126",
-        "writer": "rust_controller/src/main.rs:4357",
+        "caller": "rust_controller/src/main.rs:3611",
+        "eingabe": "rust_controller/src/vm_execution_bridge.rs:7139",
+        "verarbeitung": "rust_controller/src/vm_execution_bridge.rs:7200",
+        "ausgabe": "rust_controller/src/vm_execution_bridge.rs:7425",
+        "writer": "rust_controller/src/main.rs:4365",
         "leser": "rust_controller/src/bandit_policy.rs:650",
-        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1273"
+        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1741"
       },
       "status": "verdrahtet",
       "evidence_level": "E1",
@@ -153,13 +153,13 @@
       "layer": "Python",
       "chain_8_links": {
         "quelle": "scripts/knowdit_rex_ityfuzz_graph_engine.py:1",
-        "caller": "rust_controller/src/main.rs:3689",
+        "caller": "rust_controller/src/main.rs:3697",
         "eingabe": "rust_controller/src/vm_execution_bridge.rs:6197",
         "verarbeitung": "rust_controller/src/vm_execution_bridge.rs:6203",
-        "ausgabe": "rust_controller/src/main.rs:3746",
-        "writer": "rust_controller/src/main.rs:5487",
-        "leser": "rust_controller/src/mission_filter.rs:1418",
-        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1522"
+        "ausgabe": "rust_controller/src/main.rs:3754",
+        "writer": "rust_controller/src/main.rs:5495",
+        "leser": "rust_controller/src/mission_filter.rs:1608",
+        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1490"
       },
       "status": "verdrahtet",
       "evidence_level": "E1",
@@ -175,11 +175,11 @@
       "name": "mission_filter / search_space_4d drop path",
       "layer": "Rust/Movy",
       "chain_8_links": {
-        "quelle": "rust_controller/src/mission_filter.rs:34",
-        "caller": "rust_controller/src/search_space_4d.rs:1384",
-        "eingabe": "rust_controller/src/search_space_4d.rs:1382",
-        "verarbeitung": "rust_controller/src/mission_filter.rs:186",
-        "ausgabe": "rust_controller/src/search_space_4d.rs:1391",
+        "quelle": "rust_controller/src/mission_filter.rs:37",
+        "caller": "rust_controller/src/search_space_4d.rs:1453",
+        "eingabe": "rust_controller/src/search_space_4d.rs:1451",
+        "verarbeitung": "rust_controller/src/mission_filter.rs:386",
+        "ausgabe": "rust_controller/src/search_space_4d.rs:1461",
         "writer": "FEHLT: Stummer continue-Drop verwirft echte DeFi-Module (acl, constants, utils, factory) ohne Log und ohne Zähler",
         "leser": "FEHLT: Kein Leser vorhanden, da gedroppte Targets spurlos aus der Pipeline verschwinden",
         "naechste_entscheidung": "FEHLT: Abgewiesene Targets erreichen niemals den Scheduler oder Movy-Runner"
@@ -199,12 +199,12 @@
       "chain_8_links": {
         "quelle": "data/cloud_results_backup/bigquery/shadow_asi_arch__triplet_4d_missions.json:1",
         "caller": "rust_controller/src/invariant_synthesizer.rs:188",
-        "eingabe": "rust_controller/src/search_space_4d.rs:20",
-        "verarbeitung": "rust_controller/src/search_space_4d.rs:1360",
-        "ausgabe": "rust_controller/src/search_space_4d.rs:1410",
-        "writer": "rust_controller/src/main.rs:2480",
-        "leser": "rust_controller/src/main.rs:2485",
-        "naechste_entscheidung": "rust_controller/src/main.rs:2537"
+        "eingabe": "rust_controller/src/search_space_4d.rs:21",
+        "verarbeitung": "rust_controller/src/search_space_4d.rs:1429",
+        "ausgabe": "rust_controller/src/search_space_4d.rs:1481",
+        "writer": "rust_controller/src/main.rs:2488",
+        "leser": "rust_controller/src/main.rs:2493",
+        "naechste_entscheidung": "rust_controller/src/main.rs:2545"
       },
       "status": "verdrahtet",
       "evidence_level": "E1",
@@ -220,13 +220,13 @@
       "layer": "Graph",
       "chain_8_links": {
         "quelle": "data/memory/kuzu_db",
-        "caller": "rust_controller/src/storage_router.rs:3995",
-        "eingabe": "rust_controller/src/storage_router.rs:4000",
+        "caller": "rust_controller/src/storage_router.rs:4408",
+        "eingabe": "rust_controller/src/storage_router.rs:4413",
         "verarbeitung": "rust_controller/src/dual_graph.rs:178",
-        "ausgabe": "rust_controller/src/storage_router.rs:4408",
-        "writer": "rust_controller/src/storage_router.rs:2606",
-        "leser": "rust_controller/src/main.rs:2490",
-        "naechste_entscheidung": "rust_controller/src/main.rs:2537"
+        "ausgabe": "rust_controller/src/storage_router.rs:4821",
+        "writer": "rust_controller/src/storage_router.rs:3019",
+        "leser": "rust_controller/src/main.rs:2498",
+        "naechste_entscheidung": "rust_controller/src/main.rs:2545"
       },
       "status": "verdrahtet",
       "evidence_level": "E1",
@@ -248,7 +248,7 @@
         "ausgabe": "data/cloud_results_backup/bigquery/shadow_asi_arch__triplet_4d_missions.json:1",
         "writer": "FEHLT: Keine Cloud-Schreiboperationen möglich (Billing inaktiv)",
         "leser": "rust_controller/src/invariant_synthesizer.rs:188",
-        "naechste_entscheidung": "rust_controller/src/search_space_4d.rs:1360"
+        "naechste_entscheidung": "rust_controller/src/search_space_4d.rs:1429"
       },
       "status": "bruch_an_glied_4",
       "evidence_level": "E0",
@@ -264,13 +264,13 @@
       "layer": "Python",
       "chain_8_links": {
         "quelle": "src/sui_audit_workflow/nonlinear_graph_engine.py:276",
-        "caller": "rust_controller/src/main.rs:1797",
-        "eingabe": "rust_controller/src/mission_filter.rs:1781",
+        "caller": "rust_controller/src/main.rs:1804",
+        "eingabe": "rust_controller/src/mission_filter.rs:1982",
         "verarbeitung": "rust_controller/src/bandit_policy.rs:187",
-        "ausgabe": "rust_controller/src/mission_filter.rs:2305",
-        "writer": "rust_controller/src/storage_router.rs:5924",
-        "leser": "rust_controller/src/main.rs:2511",
-        "naechste_entscheidung": "rust_controller/src/main.rs:2537"
+        "ausgabe": "rust_controller/src/mission_filter.rs:2506",
+        "writer": "rust_controller/src/storage_router.rs:6337",
+        "leser": "rust_controller/src/main.rs:2519",
+        "naechste_entscheidung": "rust_controller/src/main.rs:2545"
       },
       "status": "verdrahtet",
       "evidence_level": "E1",
@@ -286,13 +286,13 @@
       "layer": "Rust/Movy",
       "chain_8_links": {
         "quelle": "rust_controller/src/bandit_policy.rs:621",
-        "caller": "rust_controller/src/main.rs:5487",
-        "eingabe": "rust_controller/src/main.rs:5436",
-        "verarbeitung": "rust_controller/src/scheduler.rs:925",
-        "ausgabe": "rust_controller/src/main.rs:5503",
-        "writer": "rust_controller/src/main.rs:5493",
-        "leser": "rust_controller/src/scheduler.rs:1464",
-        "naechste_entscheidung": "rust_controller/src/main.rs:2537"
+        "caller": "rust_controller/src/main.rs:5495",
+        "eingabe": "rust_controller/src/main.rs:5444",
+        "verarbeitung": "rust_controller/src/scheduler.rs:930",
+        "ausgabe": "rust_controller/src/main.rs:5511",
+        "writer": "rust_controller/src/main.rs:5501",
+        "leser": "rust_controller/src/scheduler.rs:1432",
+        "naechste_entscheidung": "rust_controller/src/main.rs:2545"
       },
       "status": "verdrahtet",
       "evidence_level": "E1",
@@ -352,13 +352,13 @@
       "layer": "Rust/Movy",
       "chain_8_links": {
         "quelle": "rust_controller/src/parallax_fork.rs:38",
-        "caller": "rust_controller/src/main.rs:3416",
+        "caller": "rust_controller/src/main.rs:3424",
         "eingabe": "rust_controller/src/parallax_fork.rs:2747",
         "verarbeitung": "rust_controller/src/parallax_fork.rs:3541",
         "ausgabe": "rust_controller/src/parallax_fork.rs:188",
-        "writer": "rust_controller/src/main.rs:5487",
-        "leser": "rust_controller/src/main.rs:2472",
-        "naechste_entscheidung": "rust_controller/src/main.rs:5450"
+        "writer": "rust_controller/src/main.rs:5495",
+        "leser": "rust_controller/src/main.rs:2480",
+        "naechste_entscheidung": "rust_controller/src/main.rs:5458"
       },
       "status": "verdrahtet",
       "evidence_level": "E1",
@@ -376,12 +376,12 @@
       "chain_8_links": {
         "quelle": "scripts/ops/run_jetson_cuda_leontief_worker.py:1",
         "caller": "scripts/sync_to_jetson.py:175",
-        "eingabe": "scripts/ops/run_jetson_cuda_leontief_worker.py:1273",
-        "verarbeitung": "scripts/ops/run_jetson_cuda_leontief_worker.py:984",
-        "ausgabe": "scripts/ops/run_jetson_cuda_leontief_worker.py:1465",
-        "writer": "scripts/sync_to_jetson.py:229",
-        "leser": "rust_controller/src/mission_filter.rs:1781",
-        "naechste_entscheidung": "rust_controller/src/main.rs:2537"
+        "eingabe": "scripts/ops/run_jetson_cuda_leontief_worker.py:836",
+        "verarbeitung": "scripts/ops/run_jetson_cuda_leontief_worker.py:581",
+        "ausgabe": "scripts/ops/run_jetson_cuda_leontief_worker.py:956",
+        "writer": "scripts/sync_to_jetson.py:227",
+        "leser": "rust_controller/src/mission_filter.rs:1982",
+        "naechste_entscheidung": "rust_controller/src/main.rs:2545"
       },
       "status": "verdrahtet",
       "evidence_level": "E1",
@@ -390,7 +390,7 @@
         "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
         "docs/plans/sections/CAP32_GRAPHS_ARROW_IPC_MEMORY.md"
       ],
-      "notes": "Native CUDA 13.2 cuSPARSE FP64 Leontief Pipeline auf Jetson Orin Nano (SM 8.7). Lücke: Jetson /home/or/shadow1 hat kein .git und nutzt synthetische 17-Zeilen-Priors statt Release-Daten; Umstellung auf Git-Checkout in Arbeit (PKG-74)."
+      "notes": "Native CUDA 13.2 cuSPARSE FP64 Leontief Pipeline auf Jetson Orin Nano (SM 8.7). Lücke: Jetson /home/or/shadow1 hat kein .git und nutzt synthetische 17-Zeilen-Priors statt Release-Daten; Umstellung auf Git-Checkout in Arbeit (PKG-74). Zeilen auf committeten Stand bezogen; NVIDIA-Warp-Kernel existiert nur als uncommittete Fremdänderung (nicht Teil der Kette)."
     }
   ],
   "nodes": [
