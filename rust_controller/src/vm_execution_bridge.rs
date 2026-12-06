@@ -7461,9 +7461,16 @@ impl VmExecutionBridge {
             }
             false
         };
+        let has_severity_tag = |text: &str| -> bool {
+            ["[critical][", "[high][", "[medium][", "[low]["]
+                .iter()
+                .any(|tag| text.contains(tag))
+        };
         has_found_nonzero_violation(&lower_stdout)
             || has_found_nonzero_violation(&lower_stderr)
             || Self::skry_json_has_violations(stdout)
+            || has_severity_tag(&lower_stdout)
+            || has_severity_tag(&lower_stderr)
             || lower_stdout.contains("rule violation")
             || lower_stdout.contains("rules violated")
             || lower_stderr.contains("rule violation")
@@ -7537,6 +7544,13 @@ impl VmExecutionBridge {
             || Self::skry_json_has_violations(stdout)
             || Self::skry_out_json_dir_has_violations(facts_dir)
         {
+            return 0;
+        }
+
+        let has_severity_tag = ["[critical][", "[high][", "[medium][", "[low]["]
+            .iter()
+            .any(|tag| lower_stdout.contains(tag) || lower_stderr.contains(tag));
+        if has_severity_tag {
             return 0;
         }
 

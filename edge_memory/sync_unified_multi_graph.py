@@ -6329,6 +6329,44 @@ def recompute_leontief_priors_from_graph(
     )
     function_rows: List[Dict[str, Any]] = fn_solved["rows"]
     priors.extend(function_rows)
+
+    # Optional fail-soft Jetson NVIDIA Warp domain-gap coboundary prior blend (Glied 7 Leser)
+    jetson_warp_blended_count = 0
+    jetson_hyp_path = resolved_ipc_dir / "jetson" / "domain_gap_hypotheses.json"
+    if jetson_hyp_path.is_file():
+        try:
+            hyp_payload = json.loads(jetson_hyp_path.read_text(encoding="utf-8"))
+            hyp_items = hyp_payload if isinstance(hyp_payload, list) else (hyp_payload.get("hypotheses") or hyp_payload.get("top_domain_gaps") or [])
+            proto_boost: Dict[str, float] = {}
+            fn_boost: Dict[str, float] = {}
+            for item in hyp_items:
+                if not isinstance(item, dict):
+                    continue
+                score = float(item.get("coboundary_energy") or item.get("domain_gap_score") or item.get("e1_prior_raw") or 0.0)
+                if not math.isfinite(score) or score <= 0.0:
+                    continue
+                delta = min(0.035, max(0.002, 0.15 * min(1.0, score)))
+                pslug = str(item.get("protocol_slug") or item.get("protocol") or "").strip().lower().replace("-", "_")
+                mfn = str(item.get("module_fn") or item.get("target_key") or "").strip().lower()
+                if pslug:
+                    proto_boost[pslug] = max(proto_boost.get(pslug, 0.0), delta)
+                if mfn:
+                    fn_boost[mfn] = max(fn_boost.get(mfn, 0.0), delta)
+            for row in priors:
+                pslug = str(row.get("protocol_slug") or "").strip().lower().replace("-", "_")
+                mfn = str(row.get("module_fn") or "").strip().lower()
+                tkey = str(row.get("target_key") or "").strip().lower()
+                boost = max(fn_boost.get(tkey, 0.0), fn_boost.get(mfn, 0.0), proto_boost.get(pslug, 0.0) * 0.5)
+                if boost > 0.0 and float(row.get("e1_prior_raw") or 0.0) > 0.0:
+                    blended = round(min(0.198, float(row["e1_prior_raw"]) + boost), 6)
+                    if blended > float(row["e1_prior_raw"]):
+                        row["e1_prior_raw"] = blended
+                        row["e1_prior_bonus"] = blended
+                        row["bounded_e1_prior"] = blended
+                        jetson_warp_blended_count += 1
+        except Exception:
+            jetson_warp_blended_count = 0
+
     total_red_herring_attenuated = proto_red_herring_count + int(fn_solved["red_herring_attenuated_count"])
     total_full_solve_ms = round(full_solve_elapsed_ms + float(fn_solved["fn_solve_ms"]), 4)
 
@@ -6365,6 +6403,7 @@ def recompute_leontief_priors_from_graph(
             "duckdb_pgq_barrier_status": pgq_barrier_status,
             "all_7_solvers_executed": True,
             "all_8_solvers_executed": True,
+            "jetson_warp_blended_count": jetson_warp_blended_count,
         },
     )
     arr_us = (time.perf_counter() - t_arr0) * 1_000_000.0
@@ -6394,6 +6433,7 @@ def recompute_leontief_priors_from_graph(
         "protocol_rows_count": n,
         "function_rows_count": len(function_rows),
         "red_herring_attenuated_count": total_red_herring_attenuated,
+        "jetson_warp_blended_count": jetson_warp_blended_count,
         "duckdb_pgq_barrier_status": pgq_barrier_status,
         "duckdb_pgq_unreachable_protocols": pgq_unreachable_protocols,
         "all_7_solvers_executed": True,

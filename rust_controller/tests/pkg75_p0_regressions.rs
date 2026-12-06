@@ -122,3 +122,15 @@ fn test_bit_vector_projection_edges_and_reachability() {
     assert!(!bv.is_reachable(4, 0));
     assert!(!bv.is_reachable(0, 2));
 }
+
+#[test]
+fn test_skry_severity_tag_exit1_classified_as_completed_rule_hit() {
+    use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
+    let sample_out = "\n[LOW][orphan-event][/srv/shadow/ref/move_targets/cetus_clmm/sources/partner.move:53:5] in function 'cetusclmm::partner::CreatePartnerEvent'\n";
+    assert!(VmExecutionBridge::skry_output_has_rule_violations(sample_out, ""));
+    let tmp = std::env::temp_dir();
+    assert_eq!(
+        VmExecutionBridge::classify_skry_exit_with_stdout(1, &tmp, sample_out, ""),
+        0
+    );
+}
