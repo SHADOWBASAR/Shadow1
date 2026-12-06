@@ -1,0 +1,59 @@
+{
+  "task_id": "VM-VERIFY-ANTIFP-01",
+  "observed_date": "2026-12-06",
+  "local_head": "9df0fb54",
+  "nodes": {
+    "gcp": {
+      "reachable": true,
+      "status": "Compute API RUNNING; instance 5391110933730348259, project-6edb9a2f-24f9-4dec-a8c/europe-west3-a; IAP SSH exit 0; four loaded shadow services active/running, NRestarts=0; 10 movy processes; load 13.02/12.52/12.38, memory 110Gi total/101Gi available, /dev/shm 32Gi 1% used, active shadow_ipc files; forks :9002/:9005 HTTP 404 at root with x-sui-chain=mainnet and x-sui-checkpoint-height=341905794 (root 404 is not fork failure). No :9090/:9101 listener; controller launched with --disable-neo4j; Neo4j inactive and no :7687 listener. Read-only journal unavailable to OS Login user.",
+      "error": null
+    },
+    "azure": {
+      "reachable": true,
+      "status": "SSH azureuser@40.90.237.97 exit 0; six loaded shadow services active/running (controller, Movy orchestrator, two forks, exporter, ArcadeDB), sampled NRestarts=0; 8 movy processes, load 11.63/11.47/11.26, 62Gi RAM/52Gi available, /dev/shm 32Gi 4% used; hydrated_master_snapshot and fresh controller cycle 75 emitted=3 seeds in journal. :9002/:9005 reply with x-sui-chain=mainnet and checkpoint 341905794; :9101/metrics responds, :7687 local listener exists, :7474 and :9090 listeners absent. Exporter reports all twelve shadow_movy_status=0 and sampled execution counters=0 despite live processes; service SHADOW_DATA_ROOT=/srv/shadow/prod/data, while fresh eval.json is /srv/shadow/prod/movy_runs/cetus_clmm/output_latest/eval.json and expected /srv/shadow/prod/data/movy_runs/cetus_clmm/output_latest/eval.json absent.",
+      "error": "Exporter telemetry false-zero/path mismatch proven; service itself active, not restarted. Initial SSH default user failed exit 255; azureuser succeeded."
+    },
+    "jetson": {
+      "reachable": false,
+      "status": "Not remotely verifiable",
+      "error": "ssh or@192.168.178.36:22: Connection timed out; SSH exit 255; no inference about timer or GPU worker status."
+    },
+    "pc": {
+      "reachable": false,
+      "status": "LAN :7687 TCP reachable from desktop, SSH TCP reachable; process and Neo4j state not verified",
+      "error": "ssh ff@192.168.178.41: Permission denied (publickey,password); SSH exit 255."
+    }
+  },
+  "services_running": {
+    "gcp_loaded_shadow_units": 4,
+    "gcp_movy_processes": 10,
+    "gcp_forks": [9002, 9005],
+    "azure_loaded_shadow_units": 6,
+    "azure_movy_processes": 8,
+    "azure_forks": [9002, 9005],
+    "azure_exporter": "HTTP responsive but misconfigured/falsely zero; do not treat zero gauges as worker failure",
+    "neo4j_tunnel": "Azure local :7687 listening; GCP no :7687 and --disable-neo4j; external PC Bolt TCP reachable but authentication not tested",
+    "jetson": "unknown",
+    "pc": "unknown"
+  },
+  "antifp": {
+    "e1": "Candidate/hypothesis only; active SHM anti-FP triage files are not findings; no production telemetry-backed finding acceptance verified in this readback.",
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false,
+    "calibration_only_in_prod": false,
+    "calibration_note": "No literal CALIBRATION_ONLY in inspected Rust production files or main scripts; adk_canonical_pipeline.py:1079 does contain OFFLINE_CALIBRATION_ONLY as explicit action when !live_executed, not evidence of a production mock finding. Mock references in Rust include rejection guards; exhaustive runtime proof of no mocks not available.",
+    "mainnet_package_digest": "sui_mainnet_live_registry.json network=sui-mainnet, 42 unique package_id entries (38 full 64-hex IDs, four short system IDs); none include package_digest. Package IDs alone cannot prove bytecode digest or on-chain equivalence; digest validation remains open.",
+    "local_diff_stat": "3 tracked files: .vscode/settings.json 2 lines, docs/00-AGENT-COMMUNICATION.md +4, implementation_plan.md +9; artifacts/inventory_checks/ pre-existing untracked directory preserved. No tracked Rust/production-code edits in this diff."
+  },
+  "repairs_performed": [],
+  "repair_decision": "No loaded shadow-* service demonstrated stopped. Azure exporter is running but demonstrably false-zero; its config change/restart would change an active telemetry service, so no restart under instruction to repair only proven nonrunning services. Do not start unclaimed GCP Neo4j or :9101 since absence of a listener does not prove these are deployed/enabled services.",
+  "blockers": [
+    "Jetson SSH timed out exit 255; Jetson runtime unknown.",
+    "PC SSH authentication denied exit 255; PC service/Neo4j process unknown despite reachable TCP :7687.",
+    "Azure exporter data-root mismatch produces false-zero Movy metrics despite 8 live processes; targeted configuration repair requires owner/service claim and canary/restart authorization beyond nonrunning-only scope.",
+    "GCP OS Login user cannot read system journal (no journal files opened due to insufficient permissions); fresh SHM and services independently observed.",
+    "Mainnet registry has no package_digest entries; E2/E3 and genuine end-to-end patched-negative-control not promoted."
+  ],
+  "safety": "No restart, deploy, DB/graph reset, credential/ACL change, mainnet transaction, push or commit."
+}

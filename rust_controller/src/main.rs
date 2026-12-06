@@ -7853,6 +7853,10 @@ fn push_sat_witness_entry(
     if !(grounded_flag == Some(true) || (grounded_flag.is_none() && has_grounded_prov)) {
         return;
     }
+    // An explicit ungrounded flag cannot be rehabilitated by a historical provenance label.
+    if grounded_flag == Some(false) {
+        return;
+    }
 
     let entry_target = entry
         .get("target")
@@ -7881,7 +7885,7 @@ fn push_sat_witness_entry(
                 || (!proto_lower.is_empty() && entry_seed.contains(proto_lower))))
         || (!proto_lower.is_empty() && entry_target.contains(proto_lower))
         || (!entry_mod.is_empty() && target_lower.contains(&entry_mod));
-    if !matches_scope && out.len() >= 12 {
+    if !matches_scope {
         return;
     }
 
@@ -8003,29 +8007,46 @@ fn collect_sat_magic_numbers(
         let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) else {
             continue;
         };
+        let matching_seed = |item: &serde_json::Value| {
+            let digest_ok = item.get("package_digest").and_then(|v| v.as_str())
+                .is_none_or(|digest| digest.trim().is_empty() || digest.eq_ignore_ascii_case(&seed.package_digest));
+            let module_ok = item.get("target_module").and_then(|v| v.as_str())
+                .is_none_or(|module| module.trim().is_empty() || module.eq_ignore_ascii_case(&seed.target_module));
+            let function_ok = item.get("target_function").and_then(|v| v.as_str())
+                .is_none_or(|function| function.trim().is_empty() || function.eq_ignore_ascii_case(&seed.target_function));
+            digest_ok && module_ok && function_ok
+        };
         if let Some(arr) = val.as_array() {
             for item in arr.iter().rev() {
-                push_sat_witness_entry(item, &target_lower, &proto_lower, &mut out, &mut seen);
+                if matching_seed(item) {
+                    push_sat_witness_entry(item, &target_lower, &proto_lower, &mut out, &mut seen);
+                }
                 if out.len() >= 24 {
                     break;
                 }
             }
         } else if let Some(witnesses) = val.get("witnesses").and_then(|v| v.as_array()) {
             for item in witnesses.iter().rev() {
-                push_sat_witness_entry(item, &target_lower, &proto_lower, &mut out, &mut seen);
+                if matching_seed(item) {
+                    push_sat_witness_entry(item, &target_lower, &proto_lower, &mut out, &mut seen);
+                }
                 if out.len() >= 24 {
                     break;
                 }
             }
         } else if let Some(recent) = val.get("recent_races").and_then(|v| v.as_array()) {
             for item in recent.iter().rev() {
-                push_sat_witness_entry(item, &target_lower, &proto_lower, &mut out, &mut seen);
+                if matching_seed(item) {
+                    push_sat_witness_entry(item, &target_lower, &proto_lower, &mut out, &mut seen);
+                }
                 if out.len() >= 24 {
                     break;
                 }
             }
         } else if val.is_object() {
-            push_sat_witness_entry(&val, &target_lower, &proto_lower, &mut out, &mut seen);
+            if matching_seed(&val) {
+                push_sat_witness_entry(&val, &target_lower, &proto_lower, &mut out, &mut seen);
+            }
         }
     }
 
@@ -8861,7 +8882,8 @@ fn persist_sat_witness_and_replay_seed_in_dirs(
     let ipc_seed_path = effective_ipc_dir.join(format!("sat_bcs_seed_{}.json", prop_tag));
     let ipc_payload = serde_json::json!({
         "grounded": true,
-        "provenance": "BYTECODE_GROUNDED_SMT2",
+        // A TreeTracer inversion is a concrete trace, not a bytecode-grounded SMT proof.
+        "provenance": if property_id.ends_with("_concolic") { "CONCOLIC" } else { "BYTECODE_GROUNDED_SMT2" },
         "target": ctx.target_name,
         "target_protocol": seed.target_protocol,
         "target_module": seed.target_module,
@@ -9828,7 +9850,11 @@ mod candidate_input_tests {
             dir.join("solver_witnesses.json"),
             r#"[
                 {"grounded":true,"provenance":"BYTECODE_GROUNDED_SMT2","target":"cetus_clmm","witness_u64":[424242, 999999],"witness_hex":["0xdeadbeef"]},
-                {"grounded":false,"provenance":"MODEL_TEMPLATE_UNGROUNDED","target":"cetus_clmm","witness_u64":[7777777]}
+                {"grounded":false,"provenance":"MODEL_TEMPLATE_UNGROUNDED","target":"cetus_clmm","witness_u64":[7777777]},
+                {"grounded":false,"provenance":"BYTECODE_GROUNDED_SMT2","target":"cetus_clmm","witness_u64":[2222222]},
+                {"grounded":true,"provenance":"BYTECODE_GROUNDED_SMT2","target":"cetus_clmm","package_digest":"0xdeadbeef","witness_u64":[3333333]},
+                {"grounded":true,"provenance":"BYTECODE_GROUNDED_SMT2","target":"cetus_clmm","target_function":"liquidate","witness_u64":[4444444]},
+                {"grounded":true,"provenance":"BYTECODE_GROUNDED_SMT2","target":"unrelated_target","witness_u64":[5555555]}
             ]"#,
         )
         .unwrap();
@@ -9852,6 +9878,9 @@ mod candidate_input_tests {
         assert!(magics.contains(&"0xdeadbeef".to_string()));
         assert!(magics.contains(&"13371337".to_string()));
         assert!(!magics.contains(&"7777777".to_string()), "ungrounded template witness must be ignored");
+        for unrelated in ["2222222", "3333333", "4444444", "5555555"] {
+            assert!(!magics.contains(&unrelated.to_string()), "unrelated or ungrounded witness {unrelated} must be ignored");
+        }
 
         let _ = std::fs::remove_dir_all(&dir);
     }

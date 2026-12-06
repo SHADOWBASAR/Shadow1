@@ -127,20 +127,24 @@ def _load_5_knowledge_stores(ws: Path) -> dict[str, dict[str, Any]]:
         for entry in manifest_files:
             if not isinstance(entry, dict):
                 continue
-            rel = str(entry.get("file") or entry.get("path") or entry.get("name") or "").strip()
+            rel = str(entry.get("filename") or entry.get("file") or entry.get("path") or entry.get("name") or "").strip()
             exp_sha = str(entry.get("sha256") or "").strip().lower()
-            if not rel:
+            if not rel or len(exp_sha) != 64 or any(c not in "0123456789abcdef" for c in exp_sha):
+                mismatches.append(f"invalid_manifest_entry:{rel}")
                 continue
             fpath = (store_dir / rel).resolve()
             if not fpath.is_relative_to(store_dir) or not fpath.is_file():
                 mismatches.append(f"missing:{rel}")
                 continue
-            if exp_sha and len(exp_sha) == 64:
-                actual_sha = hashlib.sha256(fpath.read_bytes()).hexdigest().lower()
-                if actual_sha != exp_sha:
-                    mismatches.append(f"sha_mismatch:{rel}")
-                else:
-                    verified_count += 1
+            actual_bytes = fpath.read_bytes()
+            if len(actual_bytes) != entry.get("size_bytes"):
+                mismatches.append(f"size_mismatch:{rel}")
+                continue
+            actual_sha = hashlib.sha256(actual_bytes).hexdigest().lower()
+            if actual_sha != exp_sha:
+                mismatches.append(f"sha_mismatch:{rel}")
+            else:
+                verified_count += 1
         topics: list[str] = []
         for jf in sorted(store_dir.glob("*.json")):
             if jf.name == "STORE_MANIFEST.json":
@@ -154,7 +158,7 @@ def _load_5_knowledge_stores(ws: Path) -> dict[str, dict[str, Any]]:
             "present": True,
             "file_count": len(manifest_files) if manifest_files else len(list(store_dir.glob("*"))),
             "topics": topics,
-            "sha256_verified": len(mismatches) == 0,
+            "sha256_verified": bool(manifest_files) and verified_count == len(manifest_files) and not mismatches,
             "sha256_checked_files": verified_count,
             "sha256_mismatches": mismatches,
         }
@@ -263,6 +267,11 @@ def match_vulnerability_knowledge_for_target(
     matched_defects: set[str] = set()
     matched_fn_hints: dict[str, int] = {}
     matched_invariants: list[dict[str, Any]] = []
+    # A manifest-backed store is available to decisions only after all its payload digests pass.
+    verified_stores = sum(
+        bool(store.get("sha256_verified"))
+        for store in (knowledge.get("knowledge_stores_5") or {}).values()
+    )
 
     for pat in knowledge.get("patterns") or []:
         if not isinstance(pat, dict):
@@ -323,7 +332,7 @@ def match_vulnerability_knowledge_for_target(
         "matched_coupling_ids": matched_couplings,
         "function_score_hints": matched_fn_hints,
         "invariants": matched_invariants,
-        "knowledge_stores_active": int((knowledge.get("counts") or {}).get("knowledge_stores_present", 0)),
+        "knowledge_stores_active": verified_stores,
         "propertyspec_templates_count": int((knowledge.get("counts") or {}).get("propertyspec_templates", 0)),
         "calibration_pairs_count": int((knowledge.get("counts") or {}).get("calibration_pairs", 0)),
     }
