@@ -86,15 +86,33 @@ class ShadowPcWorkerNode:
         if GraphDatabase is None:
             raise RuntimeError("neo4j python package not installed.")
 
-        # Try without auth first (open bolt port), then with env-provided credentials (if set)
-        attempts: List[Optional[tuple[str, str]]] = []
+        try:
+            from neo4j import basic_auth
+        except ImportError:
+            basic_auth = None
+
+        # Neo4j 5.x rejects auth=None with Neo.ClientError.Security.Unauthorized: missing key 'scheme'
+        # when authentication is enabled. Resolve explicit credentials fail-closed first.
+        attempts: List[Any] = []
         if self.auth is not None:
-            attempts.append(self.auth)
+            user, pwd = self.auth
+            if not pwd:
+                raise PermissionError(
+                    "MISSING_NEO4J_CREDENTIALS: empty password supplied to ShadowPcWorkerNode"
+                )
+            attempts.append(basic_auth(user, pwd) if basic_auth is not None else (user, pwd))
+        elif DEFAULT_NEO4J_PASSWORD:
+            attempts.append(
+                basic_auth(DEFAULT_NEO4J_USER, DEFAULT_NEO4J_PASSWORD)
+                if basic_auth is not None
+                else (DEFAULT_NEO4J_USER, DEFAULT_NEO4J_PASSWORD)
+            )
+        elif os.environ.get("NEO4J_AUTH", "").strip().lower() == "none":
             attempts.append(None)
         else:
-            attempts.append(None)
-            if DEFAULT_NEO4J_PASSWORD:
-                attempts.append((DEFAULT_NEO4J_USER, DEFAULT_NEO4J_PASSWORD))
+            raise PermissionError(
+                f"MISSING_NEO4J_CREDENTIALS: set NEO4J_PASSWORD (or NEO4J_AUTH=none if disabled) for {self.neo4j_uri}"
+            )
 
         last_err = None
         for cand_auth in attempts:

@@ -192,8 +192,10 @@ def run_jetson_gpu_worker(benchmark: bool = True) -> Dict[str, Any]:
     ssh.exec_command(compile_cmd)
 
     cmd = (
-        f"export PYTHONPATH=\"{REMOTE_BASE}:$PYTHONPATH\"; "
-        f"{REMOTE_BASE}/.venv/bin/python {worker_script} "
+        f"export PYTHONPATH=\"{REMOTE_BASE}:/home/or/venvs/graph-eval-cu13/lib/python3.12/site-packages:$PYTHONPATH\"; "
+        f"PY_BIN=/home/or/venvs/shadow-gpu-current/bin/python3; "
+        f"if [ ! -x \"$PY_BIN\" ]; then PY_BIN=\"{REMOTE_BASE}/.venv/bin/python\"; fi; "
+        f"\"$PY_BIN\" {worker_script} "
         f"--output-dir {target_output_dir} {bench_flag} --json"
     )
 

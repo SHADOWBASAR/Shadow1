@@ -17,6 +17,53 @@ impl BitVectorProjection {
             adjacency_bits: vec![0; words],
         }
     }
+
+    pub fn set_edge(&mut self, src: usize, dst: usize) -> bool {
+        if src >= self.node_count || dst >= self.node_count {
+            return false;
+        }
+        let bit_idx = src * self.node_count + dst;
+        let word = bit_idx / 64;
+        let mask = 1u64 << (bit_idx % 64);
+        if (self.adjacency_bits[word] & mask) == 0 {
+            self.adjacency_bits[word] |= mask;
+            self.edge_count += 1;
+        }
+        true
+    }
+
+    pub fn has_edge(&self, src: usize, dst: usize) -> bool {
+        if src >= self.node_count || dst >= self.node_count {
+            return false;
+        }
+        let bit_idx = src * self.node_count + dst;
+        (self.adjacency_bits[bit_idx / 64] & (1u64 << (bit_idx % 64))) != 0
+    }
+
+    pub fn is_reachable(&self, src: usize, dst: usize) -> bool {
+        if src >= self.node_count || dst >= self.node_count {
+            return false;
+        }
+        if src == dst {
+            return true;
+        }
+        let mut visited = vec![false; self.node_count];
+        let mut queue = std::collections::VecDeque::new();
+        visited[src] = true;
+        queue.push_back(src);
+        while let Some(u) = queue.pop_front() {
+            for v in 0..self.node_count {
+                if !visited[v] && self.has_edge(u, v) {
+                    if v == dst {
+                        return true;
+                    }
+                    visited[v] = true;
+                    queue.push_back(v);
+                }
+            }
+        }
+        false
+    }
 }
 
 /// Compressed Sparse Row (CSR) matrix with `A[target, source]` orientation for Sparse-Leontief & Supra-DIIM.

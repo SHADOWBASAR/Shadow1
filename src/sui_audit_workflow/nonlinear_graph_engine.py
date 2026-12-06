@@ -1089,17 +1089,135 @@ def _extract_csr_edges_for_max_plus(weights_matrix: Any) -> Tuple[int, np.ndarra
     return n, r_idx.astype(np.int64), c_idx.astype(np.int64), w[r_idx, c_idx].astype(np.float64)
 
 
+def solve_sparse_max_plus_tropical(
+    gain_or_weights_matrix: Any,
+    source_vector: Optional[Sequence[float]] = None,
+    *,
+    source_indices: Optional[Sequence[int]] = None,
+    max_hops: int = 4,
+    inputs_are_gains: bool = True,
+) -> Dict[str, Any]:
+    """Sparse O(h * |E|) single-source / row-max Tropical (Max-Plus) solver in O(n) memory (<2 MB).
+
+    Replaces the dense `np.full((n, n), -np.inf)` 1.24 GB OOM allocation at n=12,450 with an O(n)
+    row-max / single-source vector relaxation and mandatory non-positive log-attenuation:
+        W_ij = log(min(max(g_ij, 1e-12), 1.0 - 1e-6)) < 0
+    guaranteeing strictly negative cycle sums (zero positive-cycle blowup), while Multi-Offensive
+    Sparse-Leontief (x, y) + Cellular-Sheaf remain primary.
+    """
+    hops = int(max_hops)
+    if hops < 1:
+        raise ValueError(f"max_hops must be >= 1, got {max_hops}")
+
+    n, r_idx, c_idx, raw_vals = _extract_csr_edges_for_max_plus(gain_or_weights_matrix)
+    if n == 0:
+        empty = np.zeros(0, dtype=np.float64)
+        return {
+            "row_max_log": empty,
+            "attenuated_gains": empty.copy(),
+            "max_edge_log_weight": float("-inf"),
+            "all_edges_non_positive": True,
+            "hops_evaluated": 0,
+            "n_nodes": 0,
+            "nnz_edges": 0,
+        }
+
+    non_diag = r_idx != c_idx
+    r_e = r_idx[non_diag]
+    c_e = c_idx[non_diag]
+    v_raw = raw_vals[non_diag]
+    if v_raw.size == 0:
+        best_log = np.full(n, -np.inf, dtype=np.float64)
+        return {
+            "row_max_log": best_log,
+            "attenuated_gains": np.zeros(n, dtype=np.float64),
+            "max_edge_log_weight": float("-inf"),
+            "all_edges_non_positive": True,
+            "hops_evaluated": 0,
+            "n_nodes": n,
+            "nnz_edges": 0,
+        }
+
+    max_log_cap = math.log(1.0 - 1e-6)
+    min_log_floor = math.log(1e-12)
+    if inputs_are_gains:
+        g_clamped = np.clip(v_raw, 1e-12, 1.0 - 1e-6)
+        w_e = np.log(g_clamped)
+    else:
+        w_e = np.clip(v_raw, min_log_floor, max_log_cap)
+
+    best_log = np.full(n, -np.inf, dtype=np.float64)
+    hops_done = 0
+
+    if source_indices is not None or source_vector is not None:
+        curr = np.full(n, -np.inf, dtype=np.float64)
+        if source_indices is not None:
+            for s_i in source_indices:
+                si = int(s_i)
+                if 0 <= si < n:
+                    curr[si] = 0.0
+        if source_vector is not None:
+            sv = np.asarray(source_vector, dtype=np.float64).ravel()
+            if sv.size != n:
+                raise ValueError(f"source_vector length {sv.size} must equal n={n}")
+            pos_mask = np.isfinite(sv) & (sv > 0.0)
+            if np.any(pos_mask):
+                curr[pos_mask] = np.maximum(
+                    curr[pos_mask],
+                    np.log(np.clip(sv[pos_mask], 1e-12, 1.0)),
+                )
+        for hop in range(1, hops + 1):
+            active = np.isfinite(curr[r_e])
+            if not np.any(active):
+                break
+            hops_done = hop
+            nxt = np.full(n, -np.inf, dtype=np.float64)
+            np.maximum.at(nxt, c_e[active], curr[r_e[active]] + w_e[active])
+            best_log = np.maximum(best_log, nxt)
+            curr = nxt
+    else:
+        curr = np.full(n, -np.inf, dtype=np.float64)
+        np.maximum.at(curr, r_e, w_e)
+        best_log = curr.copy()
+        hops_done = 1
+        for hop in range(2, hops + 1):
+            active = np.isfinite(curr[c_e])
+            if not np.any(active):
+                break
+            hops_done = hop
+            nxt = np.full(n, -np.inf, dtype=np.float64)
+            np.maximum.at(nxt, r_e[active], w_e[active] + curr[c_e[active]])
+            best_log = np.maximum(best_log, nxt)
+            curr = nxt
+
+    attenuated_gains = np.where(np.isfinite(best_log), np.exp(best_log), 0.0)
+    return {
+        "row_max_log": best_log,
+        "attenuated_gains": attenuated_gains,
+        "max_edge_log_weight": float(np.max(w_e)),
+        "all_edges_non_positive": bool(np.all(w_e < 0.0)),
+        "hops_evaluated": hops_done,
+        "n_nodes": n,
+        "nnz_edges": int(w_e.size),
+    }
+
+
 def compute_max_plus_h_hop_closure(
     weights_matrix: Any,
     *,
     max_hops: int = 4,
 ) -> np.ndarray:
-    """Sparse O(h * |E|) CSR Max-Plus (tropical) h-hop path algebra for 2D-ndarray or SparseCsrMatrix."""
+    """Bounded small-graph (n <= 1024) Max-Plus h-hop closure; large graphs MUST use solve_sparse_max_plus_tropical."""
     hops = int(max_hops)
     if hops < 1:
         raise ValueError(f"max_hops must be >= 1, got {max_hops}")
 
     n, r_idx, c_idx, vals = _extract_csr_edges_for_max_plus(weights_matrix)
+    if n > 1024:
+        raise ValueError(
+            f"Dense ({n}, {n}) Max-Plus closure blocked to prevent O(n^2) OOM; "
+            "use solve_sparse_max_plus_tropical for O(n) vector memory"
+        )
     best = np.full((n, n), -np.inf, dtype=np.float64)
     if n == 0 or vals.size == 0:
         return best
@@ -1696,18 +1814,24 @@ def _compute_cross_protocol_contagion_pairs(
     pos = {p: idx for idx, p in enumerate(protocols)}
 
     a_mat = np.zeros((n, n), dtype=np.float64)
-    w_trop = np.full((n, n), -np.inf, dtype=np.float64)
-    np.fill_diagonal(w_trop, 0.0)
+    trop_rows: List[int] = []
+    trop_cols: List[int] = []
+    trop_gains: List[float] = []
     direct_pairs: Dict[Tuple[int, int], CausalEdge] = {}
     for edge in engine.edges:
         s_idx = pos[edge.source_protocol]
         t_idx = pos[edge.target_protocol]
         w_scaled = min(0.45, max(0.0, float(edge.propagation_weight) * float(engine.leontief_exposure_scale)))
         a_mat[t_idx, s_idx] += w_scaled
-        w_trop[s_idx, t_idx] = max(w_trop[s_idx, t_idx], float(edge.propagation_weight) * float(edge.amplification_factor))
+        raw_gain = min(1.0 - 1e-6, max(1e-12, float(edge.propagation_weight) * min(1.0, 0.5 * float(edge.amplification_factor))))
+        trop_rows.append(s_idx)
+        trop_cols.append(t_idx)
+        trop_gains.append(raw_gain)
         direct_pairs[(s_idx, t_idx)] = edge
 
-    closure = compute_max_plus_h_hop_closure(w_trop, max_hops=3)
+    trop_csr = SparseCsrMatrix.from_coo((n, n), trop_rows, trop_cols, trop_gains, duplicate="max")
+    trop_res = solve_sparse_max_plus_tropical(trop_csr, max_hops=3, inputs_are_gains=True)
+    trop_node_gains = np.asarray(trop_res["attenuated_gains"], dtype=np.float64)
     col_sums = np.sum(a_mat, axis=0)
     max_col = float(np.max(col_sums)) if col_sums.size else 0.0
     a_norm = a_mat * (0.85 / max_col) if max_col >= 0.85 else a_mat
@@ -1742,7 +1866,8 @@ def _compute_cross_protocol_contagion_pairs(
         t_proto = protocols[t_idx]
         s_low, t_low = s_proto.lower(), t_proto.lower()
         target_match = any(tok in s_low or tok in t_low or s_low in tok or t_low in tok for tok in tokens)
-        mp_gain = float(closure[s_idx, t_idx]) if math.isfinite(closure[s_idx, t_idx]) else 0.0
+        direct_g = min(1.0 - 1e-6, max(1e-12, float(edge.propagation_weight) * min(1.0, 0.5 * float(edge.amplification_factor))))
+        mp_gain = float(max(direct_g, float(trop_node_gains[s_idx]), float(trop_node_gains[t_idx])))
         coupled_inop = float(0.5 * (supra_inop[s_idx] + supra_inop[t_idx]))
         clearing_def = float(0.5 * (deficits[s_idx] + deficits[t_idx]))
         score = (1.5 if target_match else 1.0) * (mp_gain + coupled_inop + 0.25 * clearing_def)
@@ -1781,7 +1906,9 @@ def project_decoupled_verifier_search_parameters(
     Zero hot-path coupling: reads exported IPC artifacts (or caller-provided snapshots) read-only,
     strictly caps E1 priors at 0.20, and never triggers DB resets or authoritative E2/E3 promotion.
     """
-    tokens = _protocol_match_tokens(protocol_key)
+    protocol_str = str(protocol_key)
+
+    tokens = _protocol_match_tokens(protocol_str)
     raw_priors = [dict(r) for r in priors] if priors is not None else _load_decoupled_ipc_priors(ipc_dir)
     raw_hotspots = [dict(h) for h in sheaf_hotspots] if sheaf_hotspots is not None else _load_decoupled_sheaf_hotspots(ipc_dir)
 
@@ -1798,8 +1925,8 @@ def project_decoupled_verifier_search_parameters(
             adj_y = float(row.get("adjoint_y", row.get("adjoint_sensitivity", 0.0)) or 0.0)
             adj_y = max(0.0, adj_y) if math.isfinite(adj_y) else 0.0
             matched_rows.append({
-                "module_fn": str(row.get("module_fn") or row.get("target_id") or f"{protocol_key.lower()}::core::entry"),
-                "protocol_slug": str(row.get("protocol_slug") or row.get("doc_package_key") or protocol_key.lower()),
+                "module_fn": str(row.get("module_fn") or row.get("target_id") or f"{protocol_str.lower()}::core::entry"),
+                "protocol_slug": str(row.get("protocol_slug") or row.get("doc_package_key") or protocol_str.lower()),
                 "bounded_e1_prior": round(prior_val, 6),
                 "adjoint_y": round(adj_y, 6),
                 "privilege_score_u64": priv_u64,
@@ -1834,8 +1961,70 @@ def project_decoupled_verifier_search_parameters(
     }) or ["A1", "A2", "B2", "E1", "F1"]
     pair_labels = [f"{p['source_protocol']}<->{p['target_protocol']}" for p in contagion_pairs]
 
+    parallax_handoff = {
+        "unpatched_fork_endpoint": "127.0.0.1:9002",
+        "patched_control_endpoint": "127.0.0.1:9005",
+        "ptb_candidate_pairs": pair_labels,
+        "inline_patched_control_required": True,
+        "coin_construction_mode": "SplitCoins_or_coin_zero_in_cmd0",
+    }
+    verifiers_dict: Dict[str, Any] = {
+        "movy": {
+            "privilege_functions": [
+                {"module_fn": r["module_fn"], "privilege_score_u64": r["privilege_score_u64"], "bounded_e1_prior": r["bounded_e1_prior"]}
+                for r in top_priors
+            ],
+            "cross_protocol_ptb_pairs": pair_labels,
+            "focus_defects": defect_hints,
+            "subcommands_active": [
+                "sui fuzz",
+                "sui fuzz-one --trace",
+                "sui replay-seed --trace",
+                "sui trace-tx",
+                "sui test",
+                "sui build-deploy",
+                "sui static-analysis",
+                "analysis export-repo-info",
+                "analysis call-graph",
+                "analysis type-graph",
+            ],
+        },
+        "z3_cvc5": {
+            "qf_bv_bitwidth": 256,
+            "priority_functions": top_fns,
+            "sheaf_tension_hotspots": top_hotspots,
+            "contagion_pairs": pair_labels,
+            "supra_diim_gamma_crit": SUPRA_DIIM_GAMMA_CRIT,
+        },
+        "sui_prover": {
+            "spec_target_functions": top_fns,
+            "leontief_adjoint_focus": [
+                {"module_fn": r["module_fn"], "adjoint_y": r["adjoint_y"]} for r in top_priors[:6]
+            ],
+            "version_skew_hotspots": [
+                hs for hs in top_hotspots if "skew" in hs["interface_kind"].lower()
+            ],
+        },
+        "skry": {
+            "taint_sink_functions": top_fns,
+            "cross_protocol_taint_pairs": pair_labels,
+            "focus_defects": defect_hints,
+        },
+        "knowdit": {
+            "priority_module_fns": top_fns,
+            "sink_distance_cutoff": 4,
+            "contagion_pairs": pair_labels,
+        },
+        "revela": {
+            "decompile_priority_modules": sorted({fn.split("::", 1)[0] for fn in top_fns if fn}),
+            "sheaf_upgrade_hotspots": top_hotspots,
+            "version_skew_pairs": pair_labels,
+        },
+    }
+    verifiers_dict["parallax"] = parallax_handoff
+
     return {
-        "protocol": protocol_key,
+        "protocol": protocol_str,
         "hot_path_coupled": False,
         "evidence_tier": "E1_SEARCH_PRIOR_ONLY",
         "total_priors_scanned": len(raw_priors),
@@ -1844,66 +2033,8 @@ def project_decoupled_verifier_search_parameters(
         "sheaf_inconsistency_hotspots": top_hotspots,
         "cross_protocol_contagion_pairs": contagion_pairs,
         "supra_diim_summary": supra_summary,
-        "verifiers": {
-            "movy": {
-                "privilege_functions": [
-                    {"module_fn": r["module_fn"], "privilege_score_u64": r["privilege_score_u64"], "bounded_e1_prior": r["bounded_e1_prior"]}
-                    for r in top_priors
-                ],
-                "cross_protocol_ptb_pairs": pair_labels,
-                "focus_defects": defect_hints,
-                "subcommands_active": [
-                    "sui fuzz",
-                    "sui fuzz-one --trace",
-                    "sui replay-seed --trace",
-                    "sui trace-tx",
-                    "sui test",
-                    "sui build-deploy",
-                    "sui static-analysis",
-                    "analysis export-repo-info",
-                    "analysis call-graph",
-                    "analysis type-graph",
-                ],
-            },
-            "parallax": {
-                "unpatched_fork_endpoint": "127.0.0.1:9002",
-                "patched_control_endpoint": "127.0.0.1:9005",
-                "ptb_candidate_pairs": pair_labels,
-                "inline_patched_control_required": True,
-                "coin_construction_mode": "SplitCoins_or_coin_zero_in_cmd0",
-            },
-            "z3_cvc5": {
-                "qf_bv_bitwidth": 256,
-                "priority_functions": top_fns,
-                "sheaf_tension_hotspots": top_hotspots,
-                "contagion_pairs": pair_labels,
-                "supra_diim_gamma_crit": SUPRA_DIIM_GAMMA_CRIT,
-            },
-            "sui_prover": {
-                "spec_target_functions": top_fns,
-                "leontief_adjoint_focus": [
-                    {"module_fn": r["module_fn"], "adjoint_y": r["adjoint_y"]} for r in top_priors[:6]
-                ],
-                "version_skew_hotspots": [
-                    hs for hs in top_hotspots if "skew" in hs["interface_kind"].lower()
-                ],
-            },
-            "skry": {
-                "taint_sink_functions": top_fns,
-                "cross_protocol_taint_pairs": pair_labels,
-                "focus_defects": defect_hints,
-            },
-            "knowdit": {
-                "priority_module_fns": top_fns,
-                "sink_distance_cutoff": 4,
-                "contagion_pairs": pair_labels,
-            },
-            "revela": {
-                "decompile_priority_modules": sorted({fn.split("::", 1)[0] for fn in top_fns if fn}),
-                "sheaf_upgrade_hotspots": top_hotspots,
-                "version_skew_pairs": pair_labels,
-            },
-        },
+        "parallax_handoff": parallax_handoff,
+        "verifiers": verifiers_dict,
     }
 
 

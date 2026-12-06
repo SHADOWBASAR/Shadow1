@@ -936,6 +936,34 @@ def _load_verified_e2_seed_modules(
         _collect_ledger_verified_seeds(directory / "verified_findings_ledger.jsonl", seeds)
         _collect_bounty_verified_seeds(directory / "latest_verified_bounties.json", seeds)
 
+    # Also scan historical Group-1 Move security findings (strictly tagged EVIDENCE_GROUP_1, never VERIFIED_E2)
+    bq_dirs = [
+        repo_root / "data" / "cloud_results_backup" / "bigquery",
+    ]
+    if data_root is not None:
+        bq_dirs.insert(0, data_root / "cloud_results_backup" / "bigquery")
+    for fixed_bq in ("/srv/shadow/prod/data/cloud_results_backup/bigquery", "/srv/shadow/ref/data/cloud_results_backup/bigquery"):
+        fp = Path(fixed_bq)
+        if fp.is_dir():
+            bq_dirs.append(fp)
+    for bq_dir in bq_dirs:
+        for fname in ("shadow_asi_arch__domain_group1_move_findings.json", "domain_group1_move_findings.json"):
+            g1_file = bq_dir / fname
+            if not g1_file.is_file():
+                continue
+            g1_rows = _read_json_file(g1_file)
+            if isinstance(g1_rows, list):
+                for item in g1_rows[:256]:
+                    if not isinstance(item, dict):
+                        continue
+                    proto_h = str(item.get("protocol") or item.get("project") or item.get("target_protocol") or "")
+                    mod_h = str(item.get("module") or item.get("module_name") or "")
+                    hint = f"{proto_h} {mod_h}".lower()
+                    for token, anchor in _CANONICAL_PROTOCOL_ANCHORS.items():
+                        if token in hint and anchor not in seeds:
+                            seeds[anchor] = EVIDENCE_GROUP_1
+                break
+
     for mod_key, node in protocol_modules.items():
         if str(node.get("evidence_tier", "")).upper() in _VERIFIED_TIERS:
             seeds[mod_key] = str(node["evidence_tier"]).upper()
@@ -2187,7 +2215,7 @@ def compute_defect_knn_transfer_candidates(
     *,
     verified_modules: dict[str, str] | Sequence[str] | None = None,
     k: int = 5,
-    top_k: int = 15,
+    top_k: int = 64,
 ) -> list[dict[str, Any]]:
     """Rank unproven modules via Feature/Bitvector Cosine-kNN transfer from known VERIFIED_E2 / Group-1 modules."""
     labels = _normalize_node_list(nodes, edges)

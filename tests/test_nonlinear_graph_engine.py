@@ -505,7 +505,7 @@ def test_decoupled_verifier_search_parameters_529_priors_sheaf_and_contagion(tmp
     assert proj["top_function_priors"][0]["bounded_e1_prior"] <= 0.20
     assert proj["sheaf_inconsistency_hotspots"][0]["interface_kind"] == "Version-Skew"
     assert proj["cross_protocol_contagion_pairs"]
-    assert set(proj["verifiers"]) == {"movy", "z3_cvc5", "sui_prover", "skry", "knowdit", "revela"}
+    assert set(proj["verifiers"]) == {"movy", "z3_cvc5", "sui_prover", "skry", "knowdit", "revela", "parallax"}
     assert proj["verifiers"]["movy"]["privilege_functions"][0]["privilege_score_u64"] == 4800
     assert proj["verifiers"]["sui_prover"]["version_skew_hotspots"]
 

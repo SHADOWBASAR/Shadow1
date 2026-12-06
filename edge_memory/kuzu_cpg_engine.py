@@ -2455,6 +2455,7 @@ class KuzuCpgEngine:
         vector_boost_by_target: Optional[Dict[str, float]] = None,
         corpus_sha256: str = "",
         bus_db_path: Optional[Path | str] = None,
+        fallback_vector_db_path: Optional[Path | str] = None,
     ) -> Dict[str, Any]:
         """Atomically publish ``kuzu_cpg_projection.arrow`` (Arrow IPC v2) with 64-d vectors & semantic link counts."""
         if self.conn is None or self.read_only:
@@ -2558,6 +2559,69 @@ class KuzuCpgEngine:
                 if hasattr(v_res, "close"):
                     v_res.close()
 
+        # Merge read-only CpgVectorNode rows from canonical sibling `kuzu_db` (278,554 nodes / 27,829 vectors)
+        # when `kuzu_cpg.db` holds only incremental writeback subsets (`F-28` non-shrinking parity).
+        if len(node_ids) < 2000:
+            cand_fb = (
+                Path(fallback_vector_db_path).resolve()
+                if fallback_vector_db_path is not None
+                else (Path(self.db_path).resolve().parent / "kuzu_db")
+            )
+            if cand_fb.exists() and cand_fb != Path(self.db_path).resolve():
+                seen_vids = set(node_ids)
+                fb_db = None
+                fb_conn = None
+                try:
+                    fb_db = kuzu.Database(str(cand_fb), read_only=True)
+                    fb_conn = kuzu.Connection(fb_db)
+                    fb_res = fb_conn.execute(
+                        "MATCH (v:CpgVectorNode) "
+                        "RETURN v.vector_id, v.node_kind, v.source_id, v.target_name, "
+                        "v.function_name, v.defect_tags, v.embedding, v.embedding_json;"
+                    )
+                    while fb_res.has_next():
+                        vid, nkind, sid, tname, fname, dtags, emb_arr, emb_json = fb_res.get_next()
+                        v_str = str(vid or "")
+                        if not v_str or v_str in seen_vids:
+                            continue
+                        seen_vids.add(v_str)
+                        vec_fb: Optional[List[float]] = None
+                        if isinstance(emb_arr, (list, tuple)) and len(emb_arr) == CPG_VECTOR_DIM:
+                            vec_fb = [float(x) if math.isfinite(float(x)) else 0.0 for x in emb_arr]
+                        elif isinstance(emb_json, str) and emb_json.strip():
+                            try:
+                                parsed = json.loads(emb_json)
+                                if isinstance(parsed, list) and len(parsed) == CPG_VECTOR_DIM:
+                                    vec_fb = [float(x) if math.isfinite(float(x)) else 0.0 for x in parsed]
+                            except Exception:
+                                vec_fb = None
+                        if vec_fb is None:
+                            vec_fb = [0.0] * CPG_VECTOR_DIM
+                        t_str = str(tname or "")
+                        s_str = str(sid or "")
+                        node_ids.append(v_str)
+                        node_kinds.append(str(nkind or "CpgVectorNode"))
+                        target_keys.append(t_str)
+                        function_names.append(str(fname or ""))
+                        defect_tags_list.append(str(dtags or ""))
+                        embeddings.append(vec_fb)
+                        vector_boosts.append(float(boosts.get(t_str.strip().lower(), 1.0)))
+                        link_cnt = links_by_cpg_node.get(s_str, 0) or links_by_cpg_node.get(v_str, 0)
+                        semantic_links_col.append(int(link_cnt))
+                except Exception:
+                    pass
+                finally:
+                    if fb_conn is not None and hasattr(fb_conn, "close"):
+                        try:
+                            fb_conn.close()
+                        except Exception:
+                            pass
+                    if fb_db is not None and hasattr(fb_db, "close"):
+                        try:
+                            fb_db.close()
+                        except Exception:
+                            pass
+
         # Fallback to CpgNode rows when CpgVectorNode is empty so kuzu_cpg_projection.arrow is never 0-row schema-only
         if not node_ids and "CpgNode" in existing_tables:
             c_rows = self.conn.execute(
@@ -2584,12 +2648,12 @@ class KuzuCpgEngine:
                 if hasattr(c_rows, "close"):
                     c_rows.close()
 
-        # Never overwrite an existing non-empty kuzu_cpg_projection.arrow with a 0-row schema-only file (#92/#94)
-        if not node_ids and arrow_path.is_file():
+        # Never overwrite an existing larger valid kuzu_cpg_projection.arrow with a smaller or 0-row subset (#92/#94/PKG-74)
+        if arrow_path.is_file():
             try:
                 with pa.memory_map(str(arrow_path), "r") as existing_src:
                     existing_tbl = pa_ipc.open_file(existing_src).read_all()
-                if existing_tbl.num_rows > 0:
+                if existing_tbl.num_rows > 0 and existing_tbl.num_rows > len(node_ids):
                     return {
                         "status": "PRESERVED_EXISTING_NONEMPTY_ARROW",
                         "path": str(arrow_path),

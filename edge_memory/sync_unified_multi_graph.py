@@ -611,11 +611,42 @@ def build_489_multi_defect_combinations() -> List[Dict[str, Any]]:
     return build_485_multi_defect_combinations(include_job_true=True)
 
 
+def _resolve_multi_root_data_file(rel_subpath: str, *candidate_names: str) -> Optional[Path]:
+    """Resolve data/backup/corpus artifacts across release,SHADOW_DATA_ROOT, and persistent /srv/shadow roots."""
+    roots: List[Path] = []
+    env_data = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if env_data and ".." not in Path(env_data).parts:
+        roots.append(Path(env_data))
+    roots.append(ROOT_DIR / "data")
+    for fixed in ("/srv/shadow/prod/data", "/srv/shadow/ref/data"):
+        p_fixed = Path(fixed)
+        if p_fixed.is_dir():
+            roots.append(p_fixed)
+    for base in roots:
+        sub = base / rel_subpath if rel_subpath else base
+        if not sub.is_dir():
+            continue
+        for name in candidate_names:
+            cand = sub / name
+            if cand.is_file():
+                return cand
+    return None
+
+
 def build_796_missions(missions_json_path: Optional[Path | str] = None) -> List[Dict[str, Any]]:
     """Deterministically load the 796 Pareto-filtered 4D missions from BigQuery export without modulo loops."""
     if missions_json_path is None:
-        missions_json_path = ROOT_DIR / "data" / "cloud_results_backup" / "bigquery" / "shadow_asi_arch__triplet_4d_missions.json"
-    missions_path = Path(missions_json_path)
+        resolved_m = _resolve_multi_root_data_file(
+            "cloud_results_backup/bigquery",
+            "shadow_asi_arch__triplet_4d_missions.json",
+            "triplet_4d_missions.json",
+            "defect_triples_pareto_796.json",
+        )
+        missions_path = resolved_m if resolved_m is not None else (
+            ROOT_DIR / "data" / "cloud_results_backup" / "bigquery" / "shadow_asi_arch__triplet_4d_missions.json"
+        )
+    else:
+        missions_path = Path(missions_json_path)
 
     rank1_mission = {
         "mission_id": "MISSION-RANK1-E1-F2-F1",
@@ -669,7 +700,13 @@ def build_796_missions(missions_json_path: Optional[Path | str] = None) -> List[
             })
 
     if len(missions) < 796:
-        comb_path = ROOT_DIR / "data" / "cloud_results_backup" / "bigquery" / "shadow_asi_arch__combinatorics_4060_full_space.json"
+        comb_path = _resolve_multi_root_data_file(
+            "cloud_results_backup/bigquery",
+            "shadow_asi_arch__combinatorics_4060_full_space.json",
+            "shadow_asi_arch__combinatorics_multi_defect_matrix.json",
+            "combinatorics_485_multi_defect_catalog.json",
+            "shadow_asi_arch__combinatorics_485_multi_defect_catalog.json",
+        ) or (ROOT_DIR / "data" / "cloud_results_backup" / "bigquery" / "shadow_asi_arch__combinatorics_4060_full_space.json")
         if comb_path.exists():
             with open(comb_path, "r", encoding="utf-8") as f:
                 comb_rows = json.load(f)
@@ -712,8 +749,12 @@ def load_373740_function_defect_eval_space(
     import gzip
 
     if corpus_path is None:
-        corpus_path = ROOT_DIR / "data" / "corpus" / "function_defect_eval_space_373740.jsonl.gz"
-    cpath = Path(corpus_path)
+        cpath = _resolve_multi_root_data_file(
+            "corpus",
+            "function_defect_eval_space_373740.jsonl.gz",
+        ) or (ROOT_DIR / "data" / "corpus" / "function_defect_eval_space_373740.jsonl.gz")
+    else:
+        cpath = Path(corpus_path)
     if not cpath.exists():
         return []
 
@@ -744,8 +785,14 @@ def load_373740_function_defect_eval_space(
 
 def load_domain_exploit_and_spec_nodes(path: Optional[Path | str] = None) -> List[Dict[str, Any]]:
     if path is None:
-        path = ROOT_DIR / "data" / "cloud_results_backup" / "bigquery" / "shadow_asi_arch__domain_exploit_and_spec_nodes.json"
-    p = Path(path)
+        p = _resolve_multi_root_data_file(
+            "cloud_results_backup/bigquery",
+            "shadow_asi_arch__domain_exploit_and_spec_nodes.json",
+            "domain_exploit_and_spec_nodes.json",
+            "property_spec_templates.json",
+        ) or (ROOT_DIR / "data" / "cloud_results_backup" / "bigquery" / "shadow_asi_arch__domain_exploit_and_spec_nodes.json")
+    else:
+        p = Path(path)
     if not p.exists():
         return []
     with open(p, "r", encoding="utf-8") as f:
@@ -759,8 +806,13 @@ def load_domain_exploit_and_spec_nodes(path: Optional[Path | str] = None) -> Lis
 
 def load_domain_group1_move_findings(path: Optional[Path | str] = None) -> List[Dict[str, Any]]:
     if path is None:
-        path = ROOT_DIR / "data" / "cloud_results_backup" / "bigquery" / "shadow_asi_arch__domain_group1_move_findings.json"
-    p = Path(path)
+        p = _resolve_multi_root_data_file(
+            "cloud_results_backup/bigquery",
+            "shadow_asi_arch__domain_group1_move_findings.json",
+            "domain_group1_move_findings.json",
+        ) or (ROOT_DIR / "data" / "cloud_results_backup" / "bigquery" / "shadow_asi_arch__domain_group1_move_findings.json")
+    else:
+        p = Path(path)
     if not p.exists():
         return []
     with open(p, "r", encoding="utf-8") as f:
@@ -5165,6 +5217,7 @@ def _extract_dg_function_candidates(
     return candidates
 
 
+
 def _extract_knowdit_function_candidates(
     knowdit_path: Optional[Path],
     idx_by_proto: Dict[str, int],
@@ -5219,6 +5272,7 @@ def _extract_knowdit_function_candidates(
                 "source": "knowdit_facts",
             })
     return candidates
+
 
 
 def _extract_kuzu_function_candidates(
@@ -5312,6 +5366,72 @@ def _extract_kuzu_function_candidates(
     return candidates
 
 
+def _extract_corpus_and_bq_function_candidates(
+    idx_by_proto: Dict[str, int],
+    corpus_limit: int = 4096,
+) -> List[Dict[str, Any]]:
+    """Extract function-granular candidates from the 373,740 corpus and BigQuery Group-1 findings."""
+    candidates: List[Dict[str, Any]] = []
+    for row in load_373740_function_defect_eval_space(limit=corpus_limit, gate_a_only=True, exclude_tests=True):
+        raw_proto = str(row.get("protocol") or row.get("protocol_name") or row.get("package_name") or "").strip()
+        raw_mod = str(row.get("module_name") or row.get("module") or "").strip()
+        raw_fn = str(row.get("function_name") or row.get("function") or "").strip()
+        if not raw_fn:
+            continue
+        pidx = _resolve_protocol_idx(raw_proto, idx_by_proto)
+        if pidx is None and raw_mod:
+            pidx = _resolve_protocol_idx(raw_mod.split("::", 1)[0], idx_by_proto)
+        if pidx is None:
+            continue
+        mod_part = raw_mod.rsplit("::", 1)[-1] if "::" in raw_mod else (raw_mod or "core")
+        mod_clean = _normalize_ident_token(mod_part, default="core")
+        fn_clean = _normalize_ident_token(raw_fn, default="entry")
+        sev = str(row.get("severity") or "HIGH").upper()
+        connected = bool(any(tok in fn_clean for tok in _ECONOMIC_SINK_FN_TOKENS) or sev == "CRITICAL")
+        sink_dist = _classify_function_sink_distance(fn_clean, "corpus_373k", sev, connected)
+        candidates.append({
+            "proto_idx": pidx,
+            "module_name": mod_clean,
+            "fn_name": fn_clean,
+            "module_fn": f"{mod_clean}::{fn_clean}",
+            "category": "corpus_373k",
+            "severity": sev,
+            "connected_to_sink": connected and sink_dist < 4.0,
+            "sink_distance_hops": sink_dist,
+            "channel": str(row.get("channel") or "Betrag_Position_Zeit"),
+            "source": "corpus_373k",
+        })
+
+    for gf in load_domain_group1_move_findings():
+        raw_proto = str(gf.get("protocol") or gf.get("project") or gf.get("target_protocol") or "").strip()
+        raw_mod = str(gf.get("module") or gf.get("module_name") or "").strip()
+        raw_fn = str(gf.get("function") or gf.get("function_name") or "").strip()
+        if not raw_fn or is_test_or_mock_symbol(raw_fn):
+            continue
+        pidx = _resolve_protocol_idx(raw_proto, idx_by_proto)
+        if pidx is None and raw_mod:
+            pidx = _resolve_protocol_idx(raw_mod.split("::", 1)[0], idx_by_proto)
+        if pidx is None:
+            continue
+        mod_part = raw_mod.rsplit("::", 1)[-1] if "::" in raw_mod else (raw_mod or "core")
+        mod_clean = _normalize_ident_token(mod_part, default="core")
+        fn_clean = _normalize_ident_token(raw_fn, default="entry")
+        sink_dist = _classify_function_sink_distance(fn_clean, "bq_group1", "HIGH", True)
+        candidates.append({
+            "proto_idx": pidx,
+            "module_name": mod_clean,
+            "fn_name": fn_clean,
+            "module_fn": f"{mod_clean}::{fn_clean}",
+            "category": "bq_group1",
+            "severity": "HIGH",
+            "connected_to_sink": sink_dist < 4.0,
+            "sink_distance_hops": sink_dist,
+            "channel": "Betrag_Position_Zeit",
+            "source": "bq_group1",
+        })
+    return candidates
+
+
 def _deduplicate_function_candidates(
     raw_candidates: List[Dict[str, Any]],
     reserved_keys: set[Tuple[int, str]],
@@ -5381,10 +5501,10 @@ def _enforce_five_numerical_guards(row: Dict[str, Any]) -> Dict[str, Any]:
         raise ValueError(f"Guard 1 violated: doc_package_key ({dk!r}) must differ from move_package_digest ({mp!r})")
     rho = float(row.get("spectral_radius_hat", 0.0))
     if not math.isfinite(rho) or rho < 0.0 or rho >= 1.0 - 1e-10:
-        rho = min(max(0.0, rho if math.isfinite(rho) else 0.0), 0.949999)
+        raise ValueError(f"Guard 1 violated: spectral_radius_hat={rho!r} must satisfy 0 <= rho < 1 - 1e-10")
     kappa = float(row.get("kappa_cond", 1.0))
     if not math.isfinite(kappa) or kappa <= 0.0 or kappa > 1e12:
-        kappa = min(max(1.0, kappa if math.isfinite(kappa) else 1.0), 1e12)
+        raise ValueError(f"Guard 2 violated: kappa_cond={kappa!r} must satisfy 0 < kappa <= 1e12")
     stage_x = float(row.get("stage_effort_x", 0.0))
     stage_x = max(0.0, stage_x) if math.isfinite(stage_x) else 0.0
     adj_y = float(row.get("adjoint_y", 0.0))
@@ -5408,17 +5528,39 @@ def _build_function_sparse_adjacency(
     by_proto_active: Dict[int, List[int]],
     proto_mat: Any,
     m: int,
+    func_candidates: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
-    """Build sub-spectral COO arrays and sheaf edges for active function-level nodes."""
+    """Build sub-spectral COO arrays and sheaf edges using real module/domain/CPG weights (no uniform ring)."""
     import numpy as np
 
     edge_map: Dict[Tuple[int, int], float] = {}
     for pidx, idxs in by_proto_active.items():
         if len(idxs) >= 2:
-            for pos_k, src_i in enumerate(idxs):
-                dst_i = idxs[(pos_k + 1) % len(idxs)]
-                if dst_i != src_i:
-                    edge_map[(dst_i, src_i)] = max(edge_map.get((dst_i, src_i), 0.0), 0.18)
+            # Group by Move module + semantic coupling (oracle/flash/swap/borrow/upgrade) instead of flat 0.18 ring
+            by_mod: Dict[str, List[int]] = {}
+            for node_i in idxs:
+                mod_name = ""
+                if func_candidates and node_i < len(func_candidates):
+                    mod_fn = str(func_candidates[node_i].get("module_fn") or "")
+                    mod_name = mod_fn.split("::", 1)[0].lower() if "::" in mod_fn else ""
+                by_mod.setdefault(mod_name or f"p{pidx}", []).append(node_i)
+
+            for mod_idxs in by_mod.values():
+                if len(mod_idxs) < 2:
+                    continue
+                hub_i = mod_idxs[0]
+                for other_i in mod_idxs[1:]:
+                    sev_w = 0.24
+                    if func_candidates and other_i < len(func_candidates):
+                        sev = str(func_candidates[other_i].get("severity") or "MEDIUM").upper()
+                        sdist = float(func_candidates[other_i].get("sink_distance_hops", 2.0))
+                        src_t = str(func_candidates[other_i].get("source") or "")
+                        sev_w = (0.30 if sev in ("CRITICAL", "HIGH") else 0.14) / (1.0 + 0.45 * max(0.0, sdist))
+                        if src_t in ("knowdit_facts", "kuzu_cpg"):
+                            sev_w *= 1.25
+                    edge_map[(other_i, hub_i)] = max(edge_map.get((other_i, hub_i), 0.0), min(0.36, sev_w))
+                    edge_map[(hub_i, other_i)] = max(edge_map.get((hub_i, other_i), 0.0), min(0.22, sev_w * 0.55))
+
         for dst_proto, dst_idxs in by_proto_active.items():
             if dst_proto == pidx:
                 continue
@@ -5502,7 +5644,7 @@ def _build_and_solve_function_granular_rows(
             fn_shock[i] = 0.10 + 0.02 * src_bonus
             fn_cost[i] = 0.40 + 0.05 * src_bonus
 
-    adj_coo = _build_function_sparse_adjacency(by_proto_active, proto_mat, m)
+    adj_coo = _build_function_sparse_adjacency(by_proto_active, proto_mat, m, func_candidates=func_candidates)
     rows_coo: List[int] = adj_coo["rows"]
     cols_coo: List[int] = adj_coo["cols"]
     vals_coo: List[float] = adj_coo["vals"]
@@ -5628,13 +5770,19 @@ def recompute_leontief_priors_from_graph(
     *,
     ipc_dir: Optional[Path | str] = None,
     knowdit_facts_path: Optional[Path | str] = None,
-    max_function_rows: int = 512,
+    max_function_rows: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Proactive 7-Solver Function-Granular Leontief (Sparse-Leontief, 3-Layer Supra-DIIM, Eisenberg-Noe, SMW,
     CSR-Max-Plus, Three-Factor Hebbian, Cellular Sheaf + THF + Fixed-Share Hedge + RedHerring Barrier) -> Canonical SBF/Arrow."""
     from datetime import datetime, timezone
     import importlib.util
     import numpy as np
+
+    eff_max_fn_rows = (
+        int(max_function_rows)
+        if max_function_rows is not None
+        else int(os.environ.get("SHADOW_LEONTIEF_MAX_FUNCTION_ROWS", "2048") or "2048")
+    )
 
     safe_mem = Path(memory_dir).resolve()
     safe_mem.mkdir(parents=True, exist_ok=True)
@@ -5751,6 +5899,8 @@ def recompute_leontief_priors_from_graph(
     finding_active_indices: List[int] = []
     findings_ledger = safe_mem / "verified_findings_ledger.jsonl"
     persisted_findings_count = 0
+    verified_e2_count = 0
+    falsified_fp_count = 0
     if findings_ledger.is_file():
         with open(findings_ledger, "r", encoding="utf-8", errors="ignore") as lf:
             for line in lf:
@@ -5763,10 +5913,15 @@ def recompute_leontief_priors_from_graph(
                     persisted_findings_count += 1
                     target_p = str(rec.get("protocol", rec.get("target", ""))).lower()
                     verdict_str = str(rec.get("verdict", rec.get("evidence_tier", "E2_TECHNICAL"))).upper()
+                    is_refuted = any(tok in verdict_str for tok in ("REFUTED", "CONTRADICTED", "FALSIFIED", "FALSE_POSITIVE", "FP"))
+                    if is_refuted:
+                        falsified_fp_count += 1
+                    else:
+                        verified_e2_count += 1
                     for pk, pidx in idx_by_proto.items():
                         if pk in target_p or target_p in pk:
                             finding_active_indices.append(pidx)
-                            if "REFUTED" in verdict_str or "CONTRADICTED" in verdict_str or "FP" in verdict_str:
+                            if is_refuted:
                                 shock[pidx] = max(0.05, shock[pidx] - 0.10)
                                 cost_c_dynamic[pidx] = max(0.25, cost_c_dynamic[pidx] - 0.20)
                             else:
@@ -5781,12 +5936,12 @@ def recompute_leontief_priors_from_graph(
         _estimate_spectral_radius,
         apply_red_herring_sink_distance_barrier,
         compute_cellular_sheaf_inconsistency,
-        compute_max_plus_h_hop_closure,
         compute_ordered_8subset_ptb_synergy,
         detect_sparse_gpu_graphblas_backend,
         sherman_morrison_woodbury_update,
         solve_eisenberg_noe_clearing,
         solve_sparse_leontief_and_adjoint,
+        solve_sparse_max_plus_tropical,
         solve_three_layer_supra_diim,
         three_factor_hebbian_edge_update,
     )
@@ -5918,28 +6073,38 @@ def recompute_leontief_priors_from_graph(
 
     total_impact = leontief_effort + eisenberg_contribution
 
-    # Solver 5: Sparse CSR O(h * |E|) Max-Plus h-hop closure
-    max_plus_mat = compute_max_plus_h_hop_closure(a_csr, max_hops=4)
-    finite_mp = np.where(np.isfinite(max_plus_mat), max_plus_mat, 0.0)
-    max_plus_gains = np.max(finite_mp, axis=1)
+    # Solver 5: Sparse O(h * |E|) Max-Plus Tropical in O(n) memory with strict W_ij = log(g_ij) < 0
+    mp_res = solve_sparse_max_plus_tropical(a_csr, max_hops=4, inputs_are_gains=True)
+    max_plus_gains = np.asarray(mp_res["attenuated_gains"], dtype=np.float64)
 
-    # Solver 6: Three-Factor Reward-Modulated Hebbian Plasticity (LTP on verified E2/E3, LTD on FALSIFIED, 0 on UNPROVEN)
-    hebb_g = 0.25 if persisted_findings_count > 0 else 0.0
+    # Solver 6: Three-Factor Reward-Modulated Hebbian Plasticity (LTP ONLY on verified E2/E3, LTD on FALSIFIED, 0 on UNPROVEN)
+    if verified_e2_count > 0:
+        hebb_g = 0.25
+        hebb_status = "VERIFIED_E2"
+    elif falsified_fp_count > 0:
+        hebb_g = -0.20
+        hebb_status = "FALSIFIED"
+    else:
+        hebb_g = 0.0
+        hebb_status = "UNPROVEN"
     hebb_res = three_factor_hebbian_edge_update(
         mat,
         leontief_effort,
         adjoint_y,
         hebb_g,
         alpha=alpha,
-        evidence_status="VERIFIED_E2" if persisted_findings_count > 0 else "UNPROVEN",
+        evidence_status=hebb_status,
     )
+    if isinstance(hebb_res.get("a_updated"), np.ndarray) and hebb_res["a_updated"].shape == mat.shape:
+        mat = np.asarray(hebb_res["a_updated"], dtype=np.float64)
 
     # Solver 7: Cellular Sheaf Laplacian Inconsistency over 3D protocol fibers [effort, adjoint, supra_inop]
     sheaf_fibers = np.column_stack([leontief_effort, adjoint_y, supra_inop])
     sheaf_edges = [(int(c), int(r)) for r, c in zip(nz_r.tolist(), nz_c.tolist()) if int(r) != int(c)]
     sheaf_res = compute_cellular_sheaf_inconsistency(sheaf_fibers, sheaf_edges, prior_cap=0.20)
     sheaf_priors = np.asarray(sheaf_res["bounded_e1_sheaf_priors"], dtype=np.float64)
-    total_impact = total_impact + 0.10 * sheaf_priors + 0.05 * float(hebb_res["delta_a_frobenius"])
+    hebb_sign = -1.0 if hebb_status == "FALSIFIED" else (1.0 if hebb_status == "VERIFIED_E2" else 0.0)
+    total_impact = np.maximum(0.0, total_impact + 0.10 * sheaf_priors + hebb_sign * 0.05 * float(hebb_res["delta_a_frobenius"]))
     _sparse_backend_info = detect_sparse_gpu_graphblas_backend()
 
     # Hypergraph THF Projector (matrix-free 2-pass hypergraph SpMV over 17 protocols)
@@ -5965,7 +6130,8 @@ def recompute_leontief_priors_from_graph(
     thf_sol = thf_proj.solve_thf_leontief(shock, cost_c_dynamic)
     thf_scores = np.asarray(thf_sol["total_effort"], dtype=np.float64)
 
-    # Fixed-Share Discounted Hedge Calibrator (strict anti-lookahead label_time < tick)
+    # Fixed-Share Discounted Hedge Calibrator (persisted across ticks; updates ONLY on delayed Gate outcomes, never self-labeled)
+    hedge_state_path = safe_mem / "hedge_calibrator_state.json"
     hedge_cal = FixedShareDiscountedHedgeCalibrator(
         channels=("primal_effort", "adjoint_leverage", "max_plus_thf"),
         gamma=0.95,
@@ -5973,19 +6139,41 @@ def recompute_leontief_priors_from_graph(
         alpha_share=0.08,
         w_min=0.05,
     )
+    hedge_tick = 1
+    if hedge_state_path.is_file():
+        try:
+            hs = json.loads(hedge_state_path.read_text(encoding="utf-8"))
+            if isinstance(hs, dict):
+                saved_w = hs.get("weights")
+                if isinstance(saved_w, list) and len(saved_w) == 3 and all(isinstance(v, (int, float)) and math.isfinite(float(v)) for v in saved_w):
+                    hedge_cal.weights = [float(v) for v in saved_w]
+                hedge_tick = max(1, int(hs.get("tick", 0)) + 1)
+        except Exception:
+            pass
     sig_effort = float(np.mean(total_impact)) / max(float(np.max(total_impact)), 1.0)
     sig_adjoint = float(np.mean(adjoint_y)) / max(float(np.max(adjoint_y)), 1.0)
     sig_mp_thf = float(np.mean(max_plus_gains + thf_scores)) / max(float(np.max(max_plus_gains + thf_scores)), 1.0)
-    hedge_weights = hedge_cal.update(
-        [
-            min(1.0, max(0.0, sig_effort)),
-            min(1.0, max(0.0, sig_adjoint)),
-            min(1.0, max(0.0, sig_mp_thf)),
-        ],
-        1 if float(np.max(supra_inop)) > 0.0 else 0,
-        label_time=0,
-        tick=1,
-    )
+    if verified_e2_count > 0 or falsified_fp_count > 0:
+        delayed_y = 1 if verified_e2_count >= falsified_fp_count else 0
+        hedge_weights = hedge_cal.update(
+            [
+                min(1.0, max(0.0, sig_effort)),
+                min(1.0, max(0.0, sig_adjoint)),
+                min(1.0, max(0.0, sig_mp_thf)),
+            ],
+            delayed_y,
+            label_time=max(0, hedge_tick - 1),
+            tick=hedge_tick,
+        )
+        try:
+            _atomic_write_bytes(
+                hedge_state_path,
+                json.dumps({"weights": [float(w) for w in hedge_weights], "tick": hedge_tick}, indent=2).encode("utf-8"),
+            )
+        except OSError:
+            pass
+    else:
+        hedge_weights = list(hedge_cal.weights)
     solve_us = (time.perf_counter() - t_solve0) * 1_000_000.0
 
     # Solver 8: Ordered 8-Subset PTB Synergy (M5: I1 ^ I2 -> bot) across Liquidity x Oracle x Object steps
@@ -6104,16 +6292,25 @@ def recompute_leontief_priors_from_graph(
             })
         )
 
-    # Function-granular extension (dg_nodes + knowdit_facts.json + Kùzu CPG/FunctionNode, up to max_function_rows=512)
+    # Function-granular extension (dg_nodes + knowdit_facts.json + Kùzu 278k AST/CPG;
+    # 373,740 corpus + BQ Group-1 only in live prod/repo trees, never bleeding into isolated tmp_path unit tests)
+    repo_mem_dir = (Path(__file__).resolve().parents[1] / "data" / "memory").resolve()
+    has_live_corpus_context = bool(
+        (resolved_knowdit_path and resolved_knowdit_path.is_file())
+        or (safe_mem / "kuzu_db").exists()
+        or str(safe_mem).replace("\\", "/").startswith("/srv/shadow/")
+        or safe_mem == repo_mem_dir
+    )
     raw_fn_candidates = (
         _extract_dg_function_candidates(dg_nodes, dg_edges, idx_by_proto)
         + _extract_knowdit_function_candidates(resolved_knowdit_path, idx_by_proto)
         + _extract_kuzu_function_candidates(safe_mem / "kuzu_db", idx_by_proto)
+        + (_extract_corpus_and_bq_function_candidates(idx_by_proto) if has_live_corpus_context else [])
     )
     dedup_fn_candidates = _deduplicate_function_candidates(
         raw_fn_candidates,
         reserved_fn_keys,
-        max_function_rows=max_function_rows,
+        max_function_rows=eff_max_fn_rows,
     )
     fn_solved = _build_and_solve_function_granular_rows(
         dedup_fn_candidates,
@@ -6480,7 +6677,10 @@ def drain_ipc_kuzu_writeback_edges_to_kuzu(
             pass
         cpg_arrow_out = (shm_root / "kuzu_cpg_projection.arrow").resolve()
         if cpg_arrow_out.is_relative_to(shm_root):
-            cpg_arrow_stats = eng.export_cpg_projection_arrow(output_path=str(cpg_arrow_out))
+            cpg_arrow_stats = eng.export_cpg_projection_arrow(
+                output_path=str(cpg_arrow_out),
+                fallback_vector_db_path=safe_mem / "kuzu_db",
+            )
 
     edge_ids = [int(r[0]) for r in pending_rows]
     conn_w = sqlite3.connect(str(bus_path), timeout=5.0, uri=False)
@@ -6566,7 +6766,7 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
             top_k_contagion_pairs=3,
         )
         top_fns = proj.get("top_function_priors") or []
-        src_fn = str(top_fns[0].get("module_function") or "pool::swap") if top_fns else "pool::swap"
+        src_fn = str(top_fns[0].get("module_fn") or top_fns[0].get("module_function") or "pool::swap") if top_fns else "pool::swap"
         for pair in proj.get("cross_protocol_contagion_pairs") or []:
             src_p = str(pair.get("source_protocol") or pname).strip()
             dst_p = str(pair.get("target_protocol") or "").strip()

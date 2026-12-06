@@ -250,14 +250,25 @@ impl FiveWindowAccumulator {
 
     pub fn try_record_step_u256(&mut self, window: TemporalZoomLevel, delta: SignedU256) -> Result<(), String> {
         let canon = Self::canonical_window(window);
+        if self.ring_buffer.len() >= self.capacity {
+            if let Some((evicted_win, evicted_delta)) = self.ring_buffer.pop_front() {
+                let ev_canon = Self::canonical_window(evicted_win);
+                let neg_evicted = SignedU256 {
+                    negative: !evicted_delta.negative && !evicted_delta.is_zero(),
+                    limbs: evicted_delta.limbs,
+                };
+                if let Some(ev_curr) = self.window_totals.get_mut(&ev_canon) {
+                    if let Some(subbed) = ev_curr.checked_add(&neg_evicted) {
+                        *ev_curr = subbed;
+                    }
+                }
+            }
+        }
         let curr = self.window_totals.entry(canon).or_insert_with(SignedU256::zero);
         let updated = curr.checked_add(&delta).ok_or_else(|| {
             format!("Overflow in 256-bit accumulator for window {:?}", canon)
         })?;
         *curr = updated;
-        if self.ring_buffer.len() >= self.capacity {
-            self.ring_buffer.pop_front();
-        }
         self.ring_buffer.push_back((window, delta));
         Ok(())
     }
@@ -523,10 +534,12 @@ impl TemporalAccumulationStoreCluster {
         reproduced_on_fork: bool,
     ) {
         let mut net_mist_sum: i128 = 0;
+        let mut recorded_any_nonzero_delta = false;
         for &delta_mist in trace_deltas_mist {
             if delta_mist == 0 {
                 continue;
             }
+            recorded_any_nonzero_delta = true;
             let _ = self.intra_ptb_store.try_record_step(delta_mist, 5_000_000, 0, 0);
             let _ = self.short_checkpoint_store.try_record_step(
                 delta_mist,
@@ -540,7 +553,6 @@ impl TemporalAccumulationStoreCluster {
                 0,
                 rounding_dust_mist,
             );
-            let _ = self.epoch_boundary_store.try_record_step(reserve_delta_mist, 0, 0, 0);
             let version_delta = if version_mix_count > 1 { delta_mist } else { 0 };
             let _ = self.cross_version_store.try_record_step(version_delta, 0, 0, 0);
             if cross_protocol_hops > 1 {
@@ -558,14 +570,19 @@ impl TemporalAccumulationStoreCluster {
                 SignedU256::from_i128(rounding_dust_mist as i128),
             );
             let _ = five_win.try_record_step_u256(
-                TemporalZoomLevel::MediumTermEpochs,
-                SignedU256::from_i128(reserve_delta_mist as i128),
-            );
-            let _ = five_win.try_record_step_u256(
                 TemporalZoomLevel::CrossVersionUpgrade,
                 SignedU256::from_i128(version_delta as i128),
             );
             net_mist_sum = net_mist_sum.saturating_add(delta_mist as i128);
+        }
+
+        // Record round-level reserve delta ONCE per round (never multiplied by trace_deltas.len())
+        if recorded_any_nonzero_delta && reserve_delta_mist != 0 {
+            let _ = self.epoch_boundary_store.try_record_step(reserve_delta_mist, 0, 0, 0);
+            let _ = five_win.try_record_step_u256(
+                TemporalZoomLevel::MediumTermEpochs,
+                SignedU256::from_i128(reserve_delta_mist as i128),
+            );
         }
 
         // Also record non-zero observation windows even when no inline trace_deltas_mist were present

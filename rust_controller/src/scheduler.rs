@@ -1951,13 +1951,13 @@ impl AntiLoopCircuitBreaker {
         error_signature: Option<String>,
     ) -> CircuitBreakerStatus {
         let is_abort = error_signature.as_deref().map(|s| s.to_uppercase().contains("ABORT")).unwrap_or(false);
-        let comparable = (self.has_prior_observation && self.active_tool == Some(tool)) || is_abort;
+        let comparable = self.has_prior_observation && self.active_tool == Some(tool);
         self.active_tool = Some(tool);
 
         let delta_drift = (current_drift - self.last_drift_metric).abs();
         let same_error = match (&self.last_error_signature, &error_signature) {
             (Some(last), Some(curr)) => last == curr,
-            (None, Some(_)) => is_abort,
+            (None, Some(_)) => false,
             _ => false,
         };
 

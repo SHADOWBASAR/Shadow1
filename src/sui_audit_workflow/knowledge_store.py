@@ -105,27 +105,58 @@ def _norm_proto_token(raw: str) -> str:
 
 
 def _load_5_knowledge_stores(ws: Path) -> dict[str, dict[str, Any]]:
+    import hashlib
+
     stores_root = (ws / "data" / "knowledge_stores").resolve()
     summary: dict[str, dict[str, Any]] = {}
     for store_name in CANONICAL_5_KNOWLEDGE_STORES:
         store_dir = (stores_root / store_name).resolve()
         if not store_dir.is_relative_to(stores_root) or not store_dir.is_dir():
-            summary[store_name] = {"present": False, "file_count": 0, "topics": []}
+            summary[store_name] = {
+                "present": False,
+                "file_count": 0,
+                "topics": [],
+                "sha256_verified": False,
+                "sha256_mismatches": [],
+            }
             continue
         manifest = _read_json_safe(store_dir / "STORE_MANIFEST.json")
         manifest_files = manifest.get("files") if isinstance(manifest, dict) and isinstance(manifest.get("files"), list) else []
+        mismatches: list[str] = []
+        verified_count = 0
+        for entry in manifest_files:
+            if not isinstance(entry, dict):
+                continue
+            rel = str(entry.get("file") or entry.get("path") or entry.get("name") or "").strip()
+            exp_sha = str(entry.get("sha256") or "").strip().lower()
+            if not rel:
+                continue
+            fpath = (store_dir / rel).resolve()
+            if not fpath.is_relative_to(store_dir) or not fpath.is_file():
+                mismatches.append(f"missing:{rel}")
+                continue
+            if exp_sha and len(exp_sha) == 64:
+                actual_sha = hashlib.sha256(fpath.read_bytes()).hexdigest().lower()
+                if actual_sha != exp_sha:
+                    mismatches.append(f"sha_mismatch:{rel}")
+                else:
+                    verified_count += 1
         topics: list[str] = []
-        if store_name == "verifikationswissen":
-            for jf in sorted(store_dir.glob("*.json")):
-                if jf.name == "STORE_MANIFEST.json":
-                    continue
-                rec = _read_json_safe(jf)
-                if isinstance(rec, dict):
-                    topics.append(str(rec.get("id") or jf.stem))
+        for jf in sorted(store_dir.glob("*.json")):
+            if jf.name == "STORE_MANIFEST.json":
+                continue
+            rec = _read_json_safe(jf)
+            if isinstance(rec, dict):
+                topics.append(str(rec.get("id") or rec.get("store_class") or jf.stem))
+            elif isinstance(rec, list):
+                topics.append(f"{jf.stem}({len(rec)})")
         summary[store_name] = {
             "present": True,
             "file_count": len(manifest_files) if manifest_files else len(list(store_dir.glob("*"))),
             "topics": topics,
+            "sha256_verified": len(mismatches) == 0,
+            "sha256_checked_files": verified_count,
+            "sha256_mismatches": mismatches,
         }
     return summary
 

@@ -3,8 +3,10 @@
   "description": "EINZIGE Quelle fuer den KI-/Editor-Index von Project SHADOW. Freigabeliste ueber alle 15 produktiven Kernverzeichnisse; Altbestaende, Backups, Belobog und Datenbanken bleiben auf der Platte erhalten (F-27/F-28), sind aber fuer KI-Indexer unsichtbar. .aiexclude, .geminiignore und .cursorignore werden daraus mit scripts/indexing/render_ai_ignores.py generiert und nicht von Hand bearbeitet.",
   "include_root_files": true,
   "include_dirs": [
+    ".github/workflows",
     "adapters",
     "agents",
+    "cloud_platform",
     "config",
     "crates",
     "crates_movy_adapted",
@@ -17,9 +19,11 @@
     "rust_controller",
     "schemas",
     "scripts",
-    "src"
+    "src",
+    "tests"
   ],
   "exclude_dirs": [
+    "cloud_platform/_archive_202611",
     "data/knowledge/kuzu_store",
     "docs/history",
     "docs/recovery-evidence",

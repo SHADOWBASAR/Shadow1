@@ -174,6 +174,26 @@ MOVY_TARGETS = [
     "w10_orderbook_hydrated",
 ]
 
+CANONICAL_PROTOCOLS_17 = [
+    "cetus_clmm",
+    "navi_prime",
+    "deepbook",
+    "scallop_protocol",
+    "suilend",
+    "bucket",
+    "pyth",
+    "haedal",
+    "volo",
+    "aftermath",
+    "bluefin",
+    "typus",
+    "turbos",
+    "kriya",
+    "flowx",
+    "nemo",
+    "wormhole_bridge",
+]
+
 
 def get_ram_used_bytes():
     try:
@@ -457,10 +477,10 @@ def count_skry_files():
     return cnt
 
 
-def get_movy_stats():
+def _collect_movy_target_stats(targets):
     stats = {}
     now = time.time()
-    for target in MOVY_TARGETS:
+    for target in targets:
         exec_count = 0
         has_eval_exec_total = False
         instructions_sum = 0
@@ -586,6 +606,10 @@ def get_movy_stats():
             "eval_fresh": eval_fresh,
         }
     return stats
+
+
+def get_movy_stats():
+    return _collect_movy_target_stats(MOVY_TARGETS)
 
 
 def _prom_escape_label(val):
@@ -1200,6 +1224,18 @@ def get_metrics_text():
         output.append(f'shadow_movy_crashes_total{{target="{target}"}} {st["objectives"]}')
         output.append(f'shadow_movy_queue_seeds{{target="{target}"}} {st["queue"]}')
         output.append(f'shadow_movy_lcov_instrumented_lines{{target="{target}"}} {st["lcov_lines"]}')
+
+    output.append("# HELP shadow_movy_protocol17_status Status of Movy across all 17 canonical DeFi protocols (1=running, 0=idle)")
+    output.append("# TYPE shadow_movy_protocol17_status gauge")
+    output.append("# HELP shadow_movy_protocol17_executions_total Total Movy executions across all 17 canonical DeFi protocols")
+    output.append("# TYPE shadow_movy_protocol17_executions_total counter")
+    proto17_stats = _collect_movy_target_stats(CANONICAL_PROTOCOLS_17)
+    proto17_liveness = get_movy_target_liveness(snapshot, MOVY_DIR, CANONICAL_PROTOCOLS_17)
+    for proto in CANONICAL_PROTOCOLS_17:
+        p_live = proto17_liveness.get(proto, 0) if isinstance(proto17_liveness, dict) else 0
+        p_exec = (proto17_stats.get(proto) or {}).get("executions", 0)
+        output.append(f'shadow_movy_protocol17_status{{protocol="{proto}"}} {fmt_val(p_live)}')
+        output.append(f'shadow_movy_protocol17_executions_total{{protocol="{proto}"}} {p_exec}')
 
     output.append("# HELP shadow_movy_active_processes Total native Movy sui fuzz processes (including unassociated targets)")
     output.append("# TYPE shadow_movy_active_processes gauge")

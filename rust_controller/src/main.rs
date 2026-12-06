@@ -48,7 +48,10 @@ pub struct FrameworkValidationResult {
 
 pub fn normalize_witness_tool_and_family(tool: &str) -> (&'static str, &'static str) {
     let t = tool.trim();
-    if t.eq_ignore_ascii_case("Revela") || t.eq_ignore_ascii_case("Revela_Decompile") {
+    if t.eq_ignore_ascii_case("Revela")
+        || t.eq_ignore_ascii_case("Revela_Decompile")
+        || t.eq_ignore_ascii_case("Revela_Decompiler")
+    {
         ("Revela", "decompiler")
     } else if t.eq_ignore_ascii_case("Z3") || t.eq_ignore_ascii_case("Z3_cvc5_SMT") {
         ("Z3", "smt")
@@ -58,6 +61,7 @@ pub fn normalize_witness_tool_and_family(tool: &str) -> (&'static str, &'static 
         ("Sui-Prover", "prover")
     } else if t.eq_ignore_ascii_case("Skry")
         || t.eq_ignore_ascii_case("Skry_Datalog")
+        || t.eq_ignore_ascii_case("Skry_Datalog_CPG")
         || t.eq_ignore_ascii_case("Skry_TreeSitter")
     {
         ("Skry", "datalog")
@@ -3594,9 +3598,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     if exit_code == 0 && movescanner_has_pattern_finding(&raw_output) {
                                         static_structural_hint = true;
                                         static_hint_source = "MoveScanner";
+                                        formal_verdict = FormalVerdict::StructuralHintOnly;
                                         raw_output.push_str(
                                             "\n[MoveScannerStructuralHint] heuristic_regex_match=true (non-witness structural hint; requires dynamic/formal corroboration)",
                                         );
+                                    } else if exit_code == 0 {
+                                        formal_verdict = FormalVerdict::NoWitness;
                                     }
                                 }
                                 Err(e) => {
@@ -4140,11 +4147,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     raw_output_sha256: raw_output_sha256.clone(),
                 };
 
-                // 6b. Pre-Gate Markov Transition (S3 -> S4 on live witness candidate, else S7)
+                // 6b. Pre-Gate Markov Transition (S3 -> S4 on live witness candidate; S3 -> S7 ONLY on formally verified/refuted safety, NEVER on UNPROVEN/Timeout/Error)
                 if !dry_run && witness_present && exec_status_enum == ExecutionStatus::Completed {
                     let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S4AnomalyFlagged);
                     markov_policy.record_transition(3, 4);
-                } else {
+                } else if !dry_run
+                    && exec_status_enum == ExecutionStatus::Completed
+                    && formal_verdict == FormalVerdict::Verified
+                {
                     let _ = markov_machine.transition(shadow_rust_controller::scheduler_mmode::CampaignState::S7NegativeCache);
                     markov_policy.record_transition(3, 7);
                 }
@@ -9309,13 +9319,22 @@ fn validate_and_stage_gate_a_objects(
     target_name: &str,
     ipc_dir: &std::path::Path,
 ) -> GateASharedObjectSummary {
-    let harvester = movy_adapter_dof::DofCheckpointHarvester::from_canonical_checkpoint();
     validate_and_stage_gate_a_objects_with_dir(
         protocol,
         target_name,
         ipc_dir,
-        &harvester.shared_objects_dir(),
+        &resolve_gate_a_shared_objects_dir(),
     )
+}
+
+/// `/dev/shm` hot copy first, then the central Azure-first checkpoint resolver; the DOF
+/// harvester alone only knows the legacy GCP SSD path and left Gate-A at `validated=0` on Azure.
+fn resolve_gate_a_shared_objects_dir() -> std::path::PathBuf {
+    let shm = std::path::Path::new(movy_adapter_dof::CHECKPOINT_FULL_SHM).join("shared_objects");
+    if shm.is_dir() {
+        return shm;
+    }
+    shadow_rust_controller::storage_router::resolve_shadow_checkpoint_root().join("shared_objects")
 }
 
 fn validate_and_stage_gate_a_objects_with_dir(

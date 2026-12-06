@@ -487,12 +487,25 @@ impl MapElitesArchive {
         });
         front_10d.truncate(k.max(1));
 
+        let missions_4d_json: Vec<serde_json::Value> = self
+            .missions_4d
+            .iter()
+            .take(k.max(1))
+            .map(|(dims, traces)| {
+                serde_json::json!({
+                    "dims": dims,
+                    "traces": traces,
+                })
+            })
+            .collect();
+
         serde_json::json!({
             "schema_version": 2,
             "grid_dimensions": 4,
             "total_evaluations": self.total_evaluations,
             "top_grid_elites": top_grid,
             "pareto_front_10d": front_10d,
+            "missions_4d": missions_4d_json,
         })
     }
 
@@ -534,6 +547,18 @@ impl MapElitesArchive {
                                 .grid
                                 .insert((c0 as usize, c1 as usize, c2 as usize, 0usize), tr);
                         }
+                    }
+                }
+            }
+        }
+        if let Some(m4d_arr) = obj.get("missions_4d").and_then(|v| v.as_array()) {
+            for item in m4d_arr {
+                if let (Some(dims_v), Some(traces_v)) = (item.get("dims"), item.get("traces")) {
+                    if let (Ok(dims), Ok(traces)) = (
+                        serde_json::from_value::<MissionDimensions>(dims_v.clone()),
+                        serde_json::from_value::<Vec<ParetoTrace>>(traces_v.clone()),
+                    ) {
+                        archive.missions_4d.insert(dims, traces);
                     }
                 }
             }

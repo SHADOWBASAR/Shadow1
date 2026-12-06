@@ -1586,7 +1586,19 @@ impl VmExecutionBridge {
         let res = tokio::task::spawn_blocking(move || {
             let adapter = SuiCompilerAdapter::new(bin);
             let refs: Vec<&str> = extra.iter().map(|s| s.as_str()).collect();
-            adapter.execute_build(&pkg, &refs)
+            match adapter.execute_build(&pkg, &refs) {
+                Err(CompilerAdapterStatus::BuildFailed(ref msg))
+                    if msg.contains("unexpected argument '--offline'") =>
+                {
+                    let no_offline: Vec<&str> = extra
+                        .iter()
+                        .filter(|a| a.as_str() != "--offline")
+                        .map(|s| s.as_str())
+                        .collect();
+                    adapter.execute_build(&pkg, &no_offline)
+                }
+                other => other,
+            }
         })
         .await
         .map_err(|e| std::io::Error::other(e.to_string()))?;
