@@ -194,3 +194,5 @@ Ausgeführt mit Owner-Freigabe („alles voll auf der VM“). Jeder Schritt hat 
 - Solver meldet häufig `unknown` (Timeout/rlimit)
 - Leontief-Live-Signale und Jetson → Azure-Übertragung
 - Release `411e368e` ausrollen
+
+> Hinweis: Die kanonische, aktuelle Fassung dieses Abschnitts steht in [CAP38 § 38.5](../sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md). STAGE-17 ist älter und hier nur als Verweis ergänzt.
