@@ -61,7 +61,11 @@ pub fn normalize_witness_tool_and_family(tool: &str) -> (&'static str, &'static 
         || t.eq_ignore_ascii_case("Skry_TreeSitter")
     {
         ("Skry", "datalog")
-    } else if t.eq_ignore_ascii_case("Knowdit") {
+    } else if t.eq_ignore_ascii_case("Knowdit")
+        || t.eq_ignore_ascii_case("Knowdit_Semantics")
+        || t.eq_ignore_ascii_case("knowdit_semantics")
+        || t.eq_ignore_ascii_case("Knowdit_Suffix")
+    {
         ("Knowdit", "semantics")
     } else if t.eq_ignore_ascii_case("MoveScanner")
         || t.eq_ignore_ascii_case("MoveScanner_Templates")
@@ -71,6 +75,9 @@ pub fn normalize_witness_tool_and_family(tool: &str) -> (&'static str, &'static 
     } else if t.eq_ignore_ascii_case("Movy")
         || t.eq_ignore_ascii_case("Movy_Fuzzer")
         || t.eq_ignore_ascii_case("Movy_Concolic")
+        || t.eq_ignore_ascii_case("belobog")
+        || t.eq_ignore_ascii_case("belobog_concolic")
+        || t.eq_ignore_ascii_case("treetracer")
     {
         ("Movy", "fuzzer")
     } else if t.eq_ignore_ascii_case("PARALLAX-Replay")
@@ -1798,11 +1805,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &effective_ipc_dir,
                     &storage_router.config.base_data_dir,
                 );
-                let graph_action_ctx =
+                let mut graph_action_ctx =
                     shadow_rust_controller::mission_filter::load_graph_action_context(
                         &effective_ipc_dir,
                         Some(cached_domain_hit_counts.clone()),
                     );
+                graph_action_ctx.cpg_ast_fact_counts = storage_router.cpg_ast_fact_counts_cached();
                 let sel = shadow_rust_controller::mission_filter::select_next_adaptive_mission_idx_with_grounding(
                     &dynamic_missions,
                     &ordered_pools,
@@ -9428,11 +9436,56 @@ fn validate_and_stage_gate_a_objects_with_dir(
 mod candidate_input_tests {
     use super::{
         classify_sui_prover_execution, collect_sat_magic_numbers,
-        compute_dynamic_extraction_usd, extract_measured_execution_metrics, parse_bounties_json,
+        compute_dynamic_extraction_usd, extract_measured_execution_metrics,
+        normalize_witness_tool_and_family, parse_bounties_json,
         select_next_adaptive_mission_idx, verify_causal_witness_match, FormalVerdict,
     };
     use shadow_rust_controller::scheduler::ToolArm;
     use shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext;
+
+    #[test]
+    fn test_pkg74_normalize_witness_tool_and_family() {
+        assert_eq!(
+            normalize_witness_tool_and_family("Knowdit_Semantics"),
+            ("Knowdit", "semantics")
+        );
+        assert_eq!(
+            normalize_witness_tool_and_family("knowdit_semantics"),
+            ("Knowdit", "semantics")
+        );
+        assert_eq!(
+            normalize_witness_tool_and_family("Knowdit"),
+            ("Knowdit", "semantics")
+        );
+        assert_eq!(
+            normalize_witness_tool_and_family("knowdit"),
+            ("Knowdit", "semantics")
+        );
+        assert_eq!(
+            normalize_witness_tool_and_family("Knowdit_Suffix"),
+            ("Knowdit", "semantics")
+        );
+        assert_eq!(
+            normalize_witness_tool_and_family("belobog"),
+            ("Movy", "fuzzer")
+        );
+        assert_eq!(
+            normalize_witness_tool_and_family("belobog_concolic"),
+            ("Movy", "fuzzer")
+        );
+        assert_eq!(
+            normalize_witness_tool_and_family("Movy_Fuzzer"),
+            ("Movy", "fuzzer")
+        );
+        assert_eq!(
+            normalize_witness_tool_and_family("Z3_cvc5_SMT"),
+            ("Z3", "smt")
+        );
+        assert_eq!(
+            normalize_witness_tool_and_family("NonExistentTool"),
+            ("Unknown", "unknown")
+        );
+    }
 
     #[test]
     fn legacy_bounty_input_cannot_fabricate_confirmation() {

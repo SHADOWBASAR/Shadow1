@@ -103,6 +103,11 @@ impl ToolArm {
             ToolArm::SuiEdssSensor => "Sui_EDSS_Sensor",
         }
     }
+
+    /// Resolves a capability, tool arm name, or legacy alias onto a canonical [`ToolArm`].
+    pub fn canonical_capability_alias(name: &str) -> Option<ToolArm> {
+        canonical_capability_alias(name)
+    }
 }
 
 /// Statistics tracked per tool arm in the UCB1 Bandit.
@@ -968,6 +973,7 @@ impl Ucb1Bandit {
         if !reward.is_finite() {
             return;
         }
+        let reward = reward.clamp(0.0, 1.0);
         let gamma = if self.discount_factor.is_finite() && self.discount_factor > 0.0 && self.discount_factor <= 1.0 {
             self.discount_factor
         } else {
@@ -1243,52 +1249,14 @@ impl Ucb1Bandit {
         self.cognee_penalty_offset.clear();
     }
 
+    /// Canonical capability alias resolver delegating to [`canonical_capability_alias`].
+    pub fn canonical_capability_alias(name: &str) -> Option<ToolArm> {
+        canonical_capability_alias(name)
+    }
+
     /// Maps historical or Cognee ECL arm labels to canonical `ToolArm` variants.
     pub fn map_cognee_arm_to_tool_arm(strategy_arm: &str) -> Option<ToolArm> {
-        let lower = strategy_arm.trim().to_lowercase();
-        if lower.is_empty() || lower == "none" || lower == "unknown" {
-            return None;
-        }
-        if lower.contains("belobog") || lower.contains("concolic") || lower.contains("treetracer") {
-            return Some(ToolArm::MovyConcolic);
-        }
-        if lower.contains("movy") || lower.contains("fuzz") {
-            return Some(ToolArm::MovyFuzzer);
-        }
-        if lower.contains("prover") || lower.contains("boogie") || lower.contains("msl") {
-            return Some(ToolArm::SuiMoveProver);
-        }
-        if lower.contains("certora") || lower.contains("cvlm") || lower.contains("horn") {
-            return Some(ToolArm::CertoraCvlm);
-        }
-        if lower.contains("z3") || lower.contains("cvc5") || lower.contains("smt") {
-            return Some(ToolArm::Z3Cvc5Smt);
-        }
-        if lower.contains("revela") || lower.contains("decompil") {
-            return Some(ToolArm::RevelaDecompile);
-        }
-        if lower.contains("movescanner") || lower.contains("move_scanner") || lower.contains("edss") {
-            return Some(ToolArm::MoveScanner);
-        }
-        if lower.contains("skry") || lower.contains("datalog") || lower.contains("tree_sitter") || lower.contains("treesitter") {
-            return Some(ToolArm::SkryDatalog);
-        }
-        if lower.contains("knowdit") || lower.contains("suffix") || lower.contains("ityfuzz") {
-            return Some(ToolArm::Knowdit);
-        }
-        if lower.contains("parallax") || lower.contains("fork") {
-            return Some(ToolArm::ParallaxForkReplay);
-        }
-        if lower.contains("cetus") || lower.contains("shlw") || lower.contains("arith-03") {
-            return Some(ToolArm::Z3Cvc5Smt);
-        }
-        if lower.contains("cap-01") || lower.contains("capability") {
-            return Some(ToolArm::SuiMoveProver);
-        }
-        if lower.contains("econ-11") || lower.contains("hp-02") || lower.contains("dust") {
-            return Some(ToolArm::MovyConcolic);
-        }
-        None
+        canonical_capability_alias(strategy_arm)
     }
 
     /// Returns `true` for legacy/test Cognee arm keys (`test_*`, `mock_*`, `dummy_*`) that
@@ -1734,6 +1702,63 @@ impl Ucb1Bandit {
     }
 }
 
+/// Canonical mapping from historical capability, Cognee ECL arm labels, or legacy tool names
+/// onto execution [`ToolArm`] variants.
+///
+/// # Zero-Belobog Doctrine
+/// Under the Zero-Belobog doctrine, "belobog" is strictly a historical capability alias;
+/// its concolic execution capability lives in Movy (`MovyConcolic`). Belobog must NEVER
+/// count as an independent witness family for E2 and must NEVER earn witness credit.
+/// Scheduling a 'belobog' request aliases to `ToolArm::MovyConcolic` for execution, but
+/// all resulting witnesses and telemetry MUST be attributed to the Movy family (`fuzzer`),
+/// never to Belobog.
+pub fn canonical_capability_alias(name: &str) -> Option<ToolArm> {
+    let lower = name.trim().to_lowercase();
+    if lower.is_empty() || lower == "none" || lower == "unknown" {
+        return None;
+    }
+    if lower.contains("belobog") || lower.contains("concolic") || lower.contains("treetracer") {
+        return Some(ToolArm::MovyConcolic);
+    }
+    if lower.contains("movy") || lower.contains("fuzz") {
+        return Some(ToolArm::MovyFuzzer);
+    }
+    if lower.contains("prover") || lower.contains("boogie") || lower.contains("msl") {
+        return Some(ToolArm::SuiMoveProver);
+    }
+    if lower.contains("certora") || lower.contains("cvlm") || lower.contains("horn") {
+        return Some(ToolArm::CertoraCvlm);
+    }
+    if lower.contains("z3") || lower.contains("cvc5") || lower.contains("smt") {
+        return Some(ToolArm::Z3Cvc5Smt);
+    }
+    if lower.contains("revela") || lower.contains("decompil") {
+        return Some(ToolArm::RevelaDecompile);
+    }
+    if lower.contains("movescanner") || lower.contains("move_scanner") || lower.contains("edss") {
+        return Some(ToolArm::MoveScanner);
+    }
+    if lower.contains("skry") || lower.contains("datalog") || lower.contains("tree_sitter") || lower.contains("treesitter") {
+        return Some(ToolArm::SkryDatalog);
+    }
+    if lower.contains("knowdit") || lower.contains("suffix") || lower.contains("ityfuzz") {
+        return Some(ToolArm::Knowdit);
+    }
+    if lower.contains("parallax") || lower.contains("fork") {
+        return Some(ToolArm::ParallaxForkReplay);
+    }
+    if lower.contains("cetus") || lower.contains("shlw") || lower.contains("arith-03") {
+        return Some(ToolArm::Z3Cvc5Smt);
+    }
+    if lower.contains("cap-01") || lower.contains("capability") {
+        return Some(ToolArm::SuiMoveProver);
+    }
+    if lower.contains("econ-11") || lower.contains("hp-02") || lower.contains("dust") {
+        return Some(ToolArm::MovyConcolic);
+    }
+    None
+}
+
 /// Zero-mock measured reward computation for bandit feedback clamped to [0.0, 1.0].
 pub fn compute_measured_reward(
     coverage_delta_bps: u32,
@@ -1756,14 +1781,14 @@ pub fn compute_measured_reward(
 ///
 /// MUST return `0.0` (NO `0.05` floor, NO `+0.25` for exit=0 without witness, NO `+0.35` for skipped Z3!)
 /// whenever ANY of the following holds:
-/// - `formal_verdict` is `"NotApplicable"` or `"ToolError"`
-/// - `spec_provenance` is `"MODEL_TEMPLATE_UNGROUNDED"`
-/// - `execution_status != "Completed"` (e.g. `"Timeout"`, `"Failed"`, `"ToolUnavailable"`, `"TargetUnavailable"`)
+/// - `execution_status != "Completed"` (e.g. `"Timeout"`, `"Failed"`, `"ToolUnavailable"`, `"TargetUnavailable"`, `"Error"`)
+/// - `formal_verdict` is `"NotApplicable"`, `"ToolError"`, `"Error"`, `"Unavailable"`, `"Timeout"`, or `"Mock"`
+/// - `spec_provenance` contains `"UNGROUNDED"`, `"MOCK"`, `"TEMPLATE"`, `"SYNTHETIC"`, or `"CALIBRATION"`
 /// - `exit_code != 0`, EXCEPT formal prover `CounterexampleFound` with `exit_code == 1`,
 ///   `execution_status == "Completed"`, `witness_present == true`, and grounded prover spec provenance
-///   (e.g. `"TARGET_BOUND_COMPANION_SPEC"`, `"MODEL_SPEC_BOUND_TO_TARGET_DIGEST"`, `"FORMAL_PROVER_SPEC"`,
-///   `"CERTORA_CVLM_SPEC"` — never `"MODEL_TEMPLATE_UNGROUNDED"` or `"NATIVE_EXECUTION"`)
-/// - `!witness_present`
+///   (e.g. `"TARGET_BOUND_COMPANION_SPEC"`, `"BYTECODE_GROUNDED_SMT2"`, `"MODEL_SPEC_BOUND_TO_TARGET_DIGEST"`,
+///   `"FORMAL_PROVER_SPEC"`, `"CERTORA_CVLM_SPEC"` — never ungrounded or mock)
+/// - `!witness_present` (including all filter drops where findings are rejected or withheld)
 pub fn compute_grounded_execution_reward(
     execution_status: &str,
     exit_code: i32,
@@ -1776,17 +1801,43 @@ pub fn compute_grounded_execution_reward(
     budget_ms: u64,
     fp_penalty: f64,
 ) -> f64 {
+    let es = execution_status.trim();
+    let es_lower = es.to_ascii_lowercase();
+    let fv = formal_verdict.trim();
+    let fv_lower = fv.to_ascii_lowercase();
+    let sp = spec_provenance.trim();
+    let sp_lower = sp.to_ascii_lowercase();
+
+    let is_ungrounded_or_mock = sp_lower.contains("ungrounded")
+        || sp_lower.contains("mock")
+        || sp_lower.contains("template")
+        || sp_lower.contains("synthetic")
+        || sp_lower.contains("calibration");
+
+    let is_timeout_or_error_or_unavailable = !es.eq_ignore_ascii_case("Completed")
+        || es_lower.contains("timeout")
+        || es_lower.contains("error")
+        || es_lower.contains("unavailable")
+        || es_lower.contains("failed")
+        || fv_lower.contains("notapplicable")
+        || fv_lower.contains("not_applicable")
+        || fv_lower.contains("error")
+        || fv_lower.contains("unavailable")
+        || fv_lower.contains("timeout")
+        || fv_lower.contains("mock");
+
     let formal_prover_counterexample_exit = exit_code == 1
-        && formal_verdict.eq_ignore_ascii_case("CounterexampleFound")
-        && (spec_provenance.eq_ignore_ascii_case("TARGET_BOUND_COMPANION_SPEC")
-            || spec_provenance.eq_ignore_ascii_case("MODEL_SPEC_BOUND_TO_TARGET_DIGEST")
-            || spec_provenance.eq_ignore_ascii_case("FORMAL_PROVER_SPEC")
-            || spec_provenance.eq_ignore_ascii_case("CERTORA_CVLM_SPEC"));
-    if !execution_status.eq_ignore_ascii_case("Completed")
+        && fv.eq_ignore_ascii_case("CounterexampleFound")
+        && !is_ungrounded_or_mock
+        && (sp.eq_ignore_ascii_case("TARGET_BOUND_COMPANION_SPEC")
+            || sp.eq_ignore_ascii_case("BYTECODE_GROUNDED_SMT2")
+            || sp.eq_ignore_ascii_case("MODEL_SPEC_BOUND_TO_TARGET_DIGEST")
+            || sp.eq_ignore_ascii_case("FORMAL_PROVER_SPEC")
+            || sp.eq_ignore_ascii_case("CERTORA_CVLM_SPEC"));
+
+    if is_timeout_or_error_or_unavailable
+        || is_ungrounded_or_mock
         || (exit_code != 0 && !formal_prover_counterexample_exit)
-        || formal_verdict.eq_ignore_ascii_case("NotApplicable")
-        || formal_verdict.eq_ignore_ascii_case("ToolError")
-        || spec_provenance.eq_ignore_ascii_case("MODEL_TEMPLATE_UNGROUNDED")
         || !witness_present
     {
         return 0.0;
@@ -1798,7 +1849,7 @@ pub fn compute_grounded_execution_reward(
         duration_ms,
         budget_ms,
         fp_penalty,
-    )
+    ).clamp(0.0, 1.0)
 }
 
 /// Structured BI telemetry row directly serializable to BigQuery `ucb1_bandit_arm_bi_telemetry`.
@@ -1953,6 +2004,26 @@ mod tests {
     #[test]
     fn test_map_cognee_arm_to_tool_arm_zero_belobog() {
         assert_eq!(
+            canonical_capability_alias("belobog"),
+            Some(ToolArm::MovyConcolic)
+        );
+        assert_eq!(
+            canonical_capability_alias("belobog_concolic"),
+            Some(ToolArm::MovyConcolic)
+        );
+        assert_eq!(
+            ToolArm::canonical_capability_alias("treetracer"),
+            Some(ToolArm::MovyConcolic)
+        );
+        assert_eq!(
+            canonical_capability_alias("Knowdit_Semantics"),
+            Some(ToolArm::Knowdit)
+        );
+        assert_eq!(
+            canonical_capability_alias("knowdit"),
+            Some(ToolArm::Knowdit)
+        );
+        assert_eq!(
             Ucb1Bandit::map_cognee_arm_to_tool_arm("belobog_concolic"),
             Some(ToolArm::MovyConcolic)
         );
@@ -1972,6 +2043,85 @@ mod tests {
             Ucb1Bandit::map_cognee_arm_to_tool_arm("Skry_Datalog_CPG"),
             Some(ToolArm::SkryDatalog)
         );
+    }
+
+    #[test]
+    fn test_pkg74_ucb_grounded_reward_zero_on_all_disqualified_outcomes() {
+        // 1. Timeout
+        let r_timeout = compute_grounded_execution_reward(
+            "Timeout", 124, "Timeout", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+        );
+        assert_eq!(r_timeout, 0.0, "Timeout status must yield exactly 0.0 reward");
+
+        // 2. Error (ToolError or exit != 0)
+        let r_err1 = compute_grounded_execution_reward(
+            "Completed", 0, "ToolError", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+        );
+        assert_eq!(r_err1, 0.0, "ToolError verdict must yield exactly 0.0 reward");
+
+        let r_err2 = compute_grounded_execution_reward(
+            "Failed", 2, "Error", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+        );
+        assert_eq!(r_err2, 0.0, "Failed status must yield exactly 0.0 reward");
+
+        // 3. Unavailable (ToolUnavailable, TargetUnavailable)
+        let r_unavail1 = compute_grounded_execution_reward(
+            "ToolUnavailable", 127, "Unavailable", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+        );
+        assert_eq!(r_unavail1, 0.0, "ToolUnavailable must yield exactly 0.0 reward");
+
+        let r_unavail2 = compute_grounded_execution_reward(
+            "Completed", 0, "TargetUnavailable", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+        );
+        assert_eq!(r_unavail2, 0.0, "TargetUnavailable verdict must yield exactly 0.0 reward");
+
+        // 4. NotApplicable
+        let r_na = compute_grounded_execution_reward(
+            "Completed", 0, "NotApplicable", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+        );
+        assert_eq!(r_na, 0.0, "NotApplicable verdict must yield exactly 0.0 reward");
+
+        // 5. Mock
+        let r_mock1 = compute_grounded_execution_reward(
+            "Completed", 0, "Verified", "MOCK_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+        );
+        assert_eq!(r_mock1, 0.0, "MOCK_SPEC provenance must yield exactly 0.0 reward");
+
+        let r_mock2 = compute_grounded_execution_reward(
+            "Completed", 0, "Mock", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+        );
+        assert_eq!(r_mock2, 0.0, "Mock verdict must yield exactly 0.0 reward");
+
+        // 6. Ungrounded
+        let r_ungrounded = compute_grounded_execution_reward(
+            "Completed", 0, "Verified", "MODEL_TEMPLATE_UNGROUNDED", true, 5000, 32.0, 1000, 60_000, 0.0,
+        );
+        assert_eq!(r_ungrounded, 0.0, "Ungrounded provenance must yield exactly 0.0 reward");
+
+        // 7. Filter drop (witness_present == false)
+        let r_drop = compute_grounded_execution_reward(
+            "Completed", 0, "Verified", "TARGET_BOUND_COMPANION_SPEC", false, 5000, 32.0, 1000, 60_000, 0.0,
+        );
+        assert_eq!(r_drop, 0.0, "Filter drop (witness_present=false) must yield exactly 0.0 reward");
+
+        // 8. Grounded valid run with witness present -> strictly positive reward
+        let r_valid = compute_grounded_execution_reward(
+            "Completed", 0, "Verified", "TARGET_BOUND_COMPANION_SPEC", true, 5000, 32.0, 1000, 60_000, 0.0,
+        );
+        assert!(r_valid > 0.0, "Grounded execution with witness must yield positive reward, got {}", r_valid);
+    }
+
+    #[test]
+    fn test_pkg74_record_reward_clamps_negative_and_excessive() {
+        let mut bandit = Ucb1Bandit::default();
+        let arm = ToolArm::MovyFuzzer;
+        bandit.update_reward(arm, -0.5);
+        assert_eq!(bandit.arms[&arm].total_reward, 0.0);
+        assert_eq!(bandit.arms[&arm].empirical_mean, 0.0);
+
+        bandit.update_reward(arm, 1.5);
+        assert_eq!(bandit.arms[&arm].total_reward, 1.0);
+        assert_eq!(bandit.arms[&arm].empirical_mean, 0.5);
     }
 
     #[test]

@@ -216,6 +216,33 @@ impl LiveMonitor {
             "multi_defect_combos_489": combos_489,
             "focused_missions_796": missions_796,
             "mission_combo_matrix_size": matrix_cells,
+            "filter_drops": Self::filter_drop_telemetry(),
+        })
+    }
+
+    /// Production reader for mission-filter and 4D search-space drop counters (PKG-74).
+    pub fn filter_drop_telemetry() -> serde_json::Value {
+        let f = crate::mission_filter::get_filter_drop_stats();
+        let s = crate::search_space_4d::get_search_space_drop_stats();
+        serde_json::json!({
+            "mission_filter": {
+                "empty_target": f.empty_target,
+                "system_or_test_address": f.system_or_test_address,
+                "stdlib_or_compiler_test_package": f.stdlib_or_compiler_test_package,
+                "belobog_target": f.belobog_target,
+                "rejected_exact_module": f.rejected_exact_module,
+                "test_module": f.test_module,
+                "rejected_module_substring": f.rejected_module_substring,
+                "test_function": f.test_function,
+                "unverified_module_hint": f.unverified_module_hint,
+                "total_drops": f.total_drops,
+            },
+            "search_space_4d": {
+                "unmapped_non_defi_module_hint": s.unmapped_non_defi_module_hint,
+                "non_production_defi_target": s.non_production_defi_target,
+                "unmatched_protocol_tuple": s.unmatched_protocol_tuple,
+                "total_drops": s.total_drops,
+            },
         })
     }
 
@@ -472,5 +499,7 @@ mod tests {
         let baseline = monitor.system_reliability_baseline();
         assert!((baseline["system_total_availability"].as_f64().unwrap() - 0.9969).abs() < 1e-6);
         assert!((baseline["cascade_bounty_given_defect_prob"].as_f64().unwrap() - 0.4120).abs() < 1e-6);
+        assert!(baseline["filter_drops"]["mission_filter"]["total_drops"].is_u64());
+        assert!(baseline["filter_drops"]["search_space_4d"]["total_drops"].is_u64());
     }
 }

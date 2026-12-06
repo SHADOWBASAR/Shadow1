@@ -1,0 +1,493 @@
+{
+  "schema_version": "1.0.0",
+  "generated": "2026-12-06T04:20:06.030+01:00",
+  "basis_commit": "b2c8b153",
+  "global_evidence": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
+  },
+  "capabilities": [
+    {
+      "id": "CAP-TRACE-01",
+      "name": "Belobog-Fähigkeit → Movy-Concolic (Branch Inversion & SMT-Solving)",
+      "layer": "Rust/Movy",
+      "chain_8_links": {
+        "quelle": "external_frameworks/movy/crates/movy-fuzz/src/mutators/arg.rs:150",
+        "caller": "rust_controller/src/main.rs:3458",
+        "eingabe": "rust_controller/src/vm_execution_bridge.rs:6643",
+        "verarbeitung": "external_frameworks/movy/crates/movy-fuzz/src/mutators/arg.rs:166",
+        "ausgabe": "rust_controller/src/main.rs:3465",
+        "writer": "rust_controller/src/main.rs:5487",
+        "leser": "rust_controller/src/main.rs:2537",
+        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1464"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md#31",
+        "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md#33"
+      ],
+      "notes": "Belobog-Fähigkeiten (Branch Inversion c.not(), SMT-Solving QF_BV256) vollständig in Movy v0.0.4 Kern + Adaptern erhalten. Belobog ist nach Rule 9 nie Zeuge. Scheduler/Filter-Alias-Bereinigung in Arbeit (PKG-74)."
+    },
+    {
+      "id": "CAP-TRACE-02",
+      "name": "Movy TreeTracer",
+      "layer": "Rust/Movy",
+      "chain_8_links": {
+        "quelle": "external_frameworks/movy/crates/movy-replay/src/tracer/tree.rs:13",
+        "caller": "rust_controller/src/main.rs:3458",
+        "eingabe": "rust_controller/src/vm_execution_bridge.rs:6643",
+        "verarbeitung": "rust_controller/src/framework_adapters.rs:783",
+        "ausgabe": "rust_controller/src/main.rs:3465",
+        "writer": "rust_controller/src/main.rs:5487",
+        "leser": "rust_controller/src/main.rs:2537",
+        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1464"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md#31",
+        "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md#33"
+      ],
+      "notes": "Nativer Movy Hierarchical Call-/Branch-Tracer. Liefert TreeTracerTraceReport mit invertierten Branch-Kandidaten an den UCB1-Bandit."
+    },
+    {
+      "id": "CAP-TRACE-03",
+      "name": "Revela decompiler",
+      "layer": "Rust/Movy",
+      "chain_8_links": {
+        "quelle": "adapters/decompiler/src/lib.rs:81",
+        "caller": "rust_controller/src/main.rs:3340",
+        "eingabe": "rust_controller/src/vm_execution_bridge.rs:7329",
+        "verarbeitung": "rust_controller/src/vm_execution_bridge.rs:7406",
+        "ausgabe": "rust_controller/src/vm_execution_bridge.rs:7414",
+        "writer": "rust_controller/src/main.rs:3348",
+        "leser": "rust_controller/src/main.rs:2537",
+        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1464"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md#33",
+        "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md#351"
+      ],
+      "notes": "Dekomposition und V1->V2 Upgrade-Diff voll im UCB1-Loop verdrahtet. Direkte Kùzu-CPG-AST-Einspeisung fehlt noch (textuelles Funktions-Regex-Scraping)."
+    },
+    {
+      "id": "CAP-TRACE-04",
+      "name": "tree-sitter/Move-AST → CPG",
+      "layer": "Rust/Movy",
+      "chain_8_links": {
+        "quelle": "rust_controller/src/vm_execution_bridge.rs:6324",
+        "caller": "rust_controller/src/main.rs:3604",
+        "eingabe": "rust_controller/src/vm_execution_bridge.rs:7248",
+        "verarbeitung": "rust_controller/src/vm_execution_bridge.rs:7293",
+        "ausgabe": "rust_controller/src/main.rs:3629",
+        "writer": "rust_controller/src/storage_router.rs:1447",
+        "leser": "rust_controller/src/storage_router.rs:1654",
+        "naechste_entscheidung": "rust_controller/src/mission_filter.rs:1653"
+      },
+      "status": "verdrahtet_lokal_getestet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP32_GRAPHS_ARROW_IPC_MEMORY.md#321",
+        "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md#33"
+      ],
+      "notes": "Parser, Kuzu-CPG-Writer und Leser in der Missionsauswahl lokal getestet (nicht deployt). Befund 2026-12-06: lokale data/memory/kuzu_cpg.db hatte nur CpgNode (12 Zeilen), keine AstNode/AST_CHILD-Tabellen; Writer legt sie jetzt additiv per CREATE ... IF NOT EXISTS an (StorageRouter::CPG_AST_SCHEMA_DDL, gespiegelt aus KuzuCpgEngine.init_schema). Live-Roundtrip-Test gegen Legacy-Schema gruen.",
+      "evidence_file": "rust_controller/tests/pkg74_ast_cpg_persistence.rs"
+    },
+    {
+      "id": "CAP-TRACE-05",
+      "name": "MoveScanner",
+      "layer": "Rust/Movy",
+      "chain_8_links": {
+        "quelle": "FEHLT: Weder move-scanner Binary noch run_fast_movescanner.py existiert im Repo (nur Template in search_planner.rs:497)",
+        "caller": "rust_controller/src/main.rs:3577",
+        "eingabe": "rust_controller/src/vm_execution_bridge.rs:6718",
+        "verarbeitung": "FEHLT: Subprocess scheitert mit Exit 127 (ToolUnavailable), da Binary im Pfad fehlt",
+        "ausgabe": "rust_controller/src/main.rs:3586",
+        "writer": "rust_controller/src/main.rs:5487",
+        "leser": "rust_controller/src/bandit_policy.rs:621",
+        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1270"
+      },
+      "status": "binary_fehlt",
+      "evidence_level": "E0",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md#33",
+        "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md#351"
+      ],
+      "notes": "Binary fehlt auf Host; erzeugt deterministisch Exit 127 ToolUnavailable. Gepinntes Deployment auf Azure VM / Jetson vorbereitet in Arbeit (PKG-74)."
+    },
+    {
+      "id": "CAP-TRACE-06",
+      "name": "Skry Datalog",
+      "layer": "Rust/Movy",
+      "chain_8_links": {
+        "quelle": "rust_controller/src/vm_execution_bridge.rs:5905",
+        "caller": "rust_controller/src/main.rs:3603",
+        "eingabe": "rust_controller/src/vm_execution_bridge.rs:6840",
+        "verarbeitung": "rust_controller/src/vm_execution_bridge.rs:6901",
+        "ausgabe": "rust_controller/src/vm_execution_bridge.rs:7126",
+        "writer": "rust_controller/src/main.rs:4357",
+        "leser": "rust_controller/src/bandit_policy.rs:650",
+        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1273"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md#33",
+        "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md#351"
+      ],
+      "notes": "Controller-seitig vollständig implementiert und mit F-53 (Exit 1 Regelhit-Klassifikation) verdrahtet; setzt externe Binary /usr/local/bin/skry auf Host voraus."
+    },
+    {
+      "id": "CAP-TRACE-07",
+      "name": "Knowdit semantics",
+      "layer": "Python",
+      "chain_8_links": {
+        "quelle": "scripts/knowdit_rex_ityfuzz_graph_engine.py:1",
+        "caller": "rust_controller/src/main.rs:3689",
+        "eingabe": "rust_controller/src/vm_execution_bridge.rs:6197",
+        "verarbeitung": "rust_controller/src/vm_execution_bridge.rs:6203",
+        "ausgabe": "rust_controller/src/main.rs:3746",
+        "writer": "rust_controller/src/main.rs:5487",
+        "leser": "rust_controller/src/mission_filter.rs:1418",
+        "naechste_entscheidung": "rust_controller/src/scheduler.rs:1522"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md#341",
+        "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md#351"
+      ],
+      "notes": "Python Knowdit-Engine und knowdit_facts.json vollständig im GraphActionLoop verdrahtet. Alias Knowdit_Semantics in normalize_witness_tool_and_family in Arbeit (PKG-74)."
+    },
+    {
+      "id": "CAP-TRACE-08",
+      "name": "mission_filter / search_space_4d drop path",
+      "layer": "Rust/Movy",
+      "chain_8_links": {
+        "quelle": "rust_controller/src/mission_filter.rs:34",
+        "caller": "rust_controller/src/search_space_4d.rs:1384",
+        "eingabe": "rust_controller/src/search_space_4d.rs:1382",
+        "verarbeitung": "rust_controller/src/mission_filter.rs:186",
+        "ausgabe": "rust_controller/src/search_space_4d.rs:1391",
+        "writer": "FEHLT: Stummer continue-Drop verwirft echte DeFi-Module (acl, constants, utils, factory) ohne Log und ohne Zähler",
+        "leser": "FEHLT: Kein Leser vorhanden, da gedroppte Targets spurlos aus der Pipeline verschwinden",
+        "naechste_entscheidung": "FEHLT: Abgewiesene Targets erreichen niemals den Scheduler oder Movy-Runner"
+      },
+      "status": "bruch_an_glied_6",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md#361"
+      ],
+      "notes": "Bruch an Glied 6 (Writer), 7 (Leser) und 8 (Entscheidung). Stumme continue-Drops in search_space_4d.rs:1392,1641; REJECTED_EXACT_MODULES verwirft cetusclmm::acl, deepbook::constants, deepbook::utils. Filter-Korrektur und Zähler in Arbeit (PKG-74)."
+    },
+    {
+      "id": "CAP-TRACE-09",
+      "name": "Defect combination space 373.740 / 4.060 / 796",
+      "layer": "Graph",
+      "chain_8_links": {
+        "quelle": "data/cloud_results_backup/bigquery/shadow_asi_arch__triplet_4d_missions.json:1",
+        "caller": "rust_controller/src/invariant_synthesizer.rs:188",
+        "eingabe": "rust_controller/src/search_space_4d.rs:20",
+        "verarbeitung": "rust_controller/src/search_space_4d.rs:1360",
+        "ausgabe": "rust_controller/src/search_space_4d.rs:1410",
+        "writer": "rust_controller/src/main.rs:2480",
+        "leser": "rust_controller/src/main.rs:2485",
+        "naechste_entscheidung": "rust_controller/src/main.rs:2537"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md#341"
+      ],
+      "notes": "373.740 Vektoren (data/corpus/function_defect_eval_space_373740.jsonl.gz), 4.060 Roh-Tripletts und 796 Pareto-Missionen lokal in BQ-Mirrors und Kùzu MissionTripletNode exakt belegt. Auf Azure fehlt die gz-Datei im Release-Corpus (in Arbeit (PKG-74))."
+    },
+    {
+      "id": "CAP-TRACE-10",
+      "name": "Kùzu L2 / Neo4j L3 dual graph",
+      "layer": "Graph",
+      "chain_8_links": {
+        "quelle": "data/memory/kuzu_db",
+        "caller": "rust_controller/src/storage_router.rs:3995",
+        "eingabe": "rust_controller/src/storage_router.rs:4000",
+        "verarbeitung": "rust_controller/src/dual_graph.rs:178",
+        "ausgabe": "rust_controller/src/storage_router.rs:4408",
+        "writer": "rust_controller/src/storage_router.rs:2606",
+        "leser": "rust_controller/src/main.rs:2490",
+        "naechste_entscheidung": "rust_controller/src/main.rs:2537"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP32_GRAPHS_ARROW_IPC_MEMORY.md#321"
+      ],
+      "notes": "Kùzu L2 (kuzu_db 106,5 MB, kuzu_cpg.db 15,2 MB) voll verdrahtet. Neo4j L3 auf Ubuntu-PC 192.168.178.41:7687 hat Auth-Fehler (missing key 'scheme') und fungiert als Store-Only."
+    },
+    {
+      "id": "CAP-TRACE-11",
+      "name": "BigQuery / Dataproc (GCP project suspended; mirror only)",
+      "layer": "Cloud",
+      "chain_8_links": {
+        "quelle": "data/cloud_results_backup/bigquery/",
+        "caller": "scripts/cloud_migration/migrate_to_ersin_gcp.py:1",
+        "eingabe": "data/cloud_results_backup/MANIFEST.json:11",
+        "verarbeitung": "FEHLT: Live BigQuery/Dataproc wegen CONSUMER_SUSPENDED (GCP shadow-511912) blockiert; neues GCP-Projekt noch nicht aktiv",
+        "ausgabe": "data/cloud_results_backup/bigquery/shadow_asi_arch__triplet_4d_missions.json:1",
+        "writer": "FEHLT: Keine Cloud-Schreiboperationen möglich (Billing inaktiv)",
+        "leser": "rust_controller/src/invariant_synthesizer.rs:188",
+        "naechste_entscheidung": "rust_controller/src/search_space_4d.rs:1360"
+      },
+      "status": "bruch_an_glied_4",
+      "evidence_level": "E0",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md"
+      ],
+      "notes": "GCP shadow-511912 ist CONSUMER_SUSPENDED. Datenbestand lokal gesichert in data/cloud_results_backup/bigquery/. Neues GCP ersin.basar@web.de wartet auf Owner-Login + Billing (in Arbeit (PKG-74))."
+    },
+    {
+      "id": "CAP-TRACE-12",
+      "name": "Leontief / Quality Atlas",
+      "layer": "Python",
+      "chain_8_links": {
+        "quelle": "src/sui_audit_workflow/nonlinear_graph_engine.py:276",
+        "caller": "rust_controller/src/main.rs:1797",
+        "eingabe": "rust_controller/src/mission_filter.rs:1781",
+        "verarbeitung": "rust_controller/src/bandit_policy.rs:187",
+        "ausgabe": "rust_controller/src/mission_filter.rs:2305",
+        "writer": "rust_controller/src/storage_router.rs:5924",
+        "leser": "rust_controller/src/main.rs:2511",
+        "naechste_entscheidung": "rust_controller/src/main.rs:2537"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md#341"
+      ],
+      "notes": "Sparse-Leontief (I - alpha A) x = d, Adjoint-Vektor y und Quality Atlas 4-Maps mit allen 5 Guards vollständig im Python- und Rust-Stack verdrahtet."
+    },
+    {
+      "id": "CAP-TRACE-13",
+      "name": "UCB reward in rust_controller/src/scheduler.rs (~925/934/967)",
+      "layer": "Rust/Movy",
+      "chain_8_links": {
+        "quelle": "rust_controller/src/bandit_policy.rs:621",
+        "caller": "rust_controller/src/main.rs:5487",
+        "eingabe": "rust_controller/src/main.rs:5436",
+        "verarbeitung": "rust_controller/src/scheduler.rs:925",
+        "ausgabe": "rust_controller/src/main.rs:5503",
+        "writer": "rust_controller/src/main.rs:5493",
+        "leser": "rust_controller/src/scheduler.rs:1464",
+        "naechste_entscheidung": "rust_controller/src/main.rs:2537"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md#351"
+      ],
+      "notes": "update_tracked_reward (:925), cancel_tracked_selection (:934), record_reward (:967). 0.0 Reward für Timeout (124), Unavailable (127), Mock, ungrounded Specs implementiert. Regressionstests in Arbeit (PKG-74)."
+    },
+    {
+      "id": "CAP-TRACE-14",
+      "name": "Sui-Audit-MCP suiAuditLocal (.vscode/mcp.json → src/sui_audit_workflow/mcp_server.py)",
+      "layer": "MCP",
+      "chain_8_links": {
+        "quelle": ".vscode/mcp.json:3",
+        "caller": "src/sui_audit_workflow/mcp_server.py:1",
+        "eingabe": "src/sui_audit_workflow/mcp_server.py:169",
+        "verarbeitung": "src/sui_audit_workflow/mcp_server.py:175",
+        "ausgabe": "src/sui_audit_workflow/mcp_server.py:180",
+        "writer": "FEHLT: Reiner Schema-Validator gegen .github/schemas/; schreibt keine Evidenz-Dateien und generiert keine Befunde",
+        "leser": "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md:1",
+        "naechste_entscheidung": "FEHLT: Menschlicher Auditor entscheidet über externes Disclosure-Paket (keine automatische Verifikations-Entscheidung)"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E0",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md"
+      ],
+      "notes": "Rolle: Schema- und JSON-Validator für externe Disclosure-Pakete, KEINE Evidenz- oder Audit-Engine. Erzeugt keine E2/E3-Befunde."
+    },
+    {
+      "id": "CAP-TRACE-15",
+      "name": "OpenClaw :18790",
+      "layer": "MCP",
+      "chain_8_links": {
+        "quelle": "C:/Users/User/.openclaw/openclaw.json:1",
+        "caller": "C:/Users/User/.codex/config.toml:1",
+        "eingabe": "http://127.0.0.1:18790/v1/chat/completions",
+        "verarbeitung": "C:/Users/User/.codex/openclaw-runtime/node_modules/openclaw/openclaw.mjs:1",
+        "ausgabe": "http://127.0.0.1:18790/health:1",
+        "writer": "C:/Users/User/.openclaw/state/openclaw.sqlite:1",
+        "leser": "docs/reports/2026-12-06-capability-recovery-audit.md:1",
+        "naechste_entscheidung": "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md:1"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md"
+      ],
+      "notes": "Port :18790 aktiv (PID 17244, node.exe openclaw.mjs gateway run --port 18790). Modellkonfiguration: shadow-foundry/gpt-6.2-astra und shadow-foundry/model-router (0 Geminis). Port :18789 inaktiv."
+    },
+    {
+      "id": "CAP-TRACE-16",
+      "name": "PARALLAX forks :9002/:9005 (Azure)",
+      "layer": "Rust/Movy",
+      "chain_8_links": {
+        "quelle": "rust_controller/src/parallax_fork.rs:38",
+        "caller": "rust_controller/src/main.rs:3416",
+        "eingabe": "rust_controller/src/parallax_fork.rs:2747",
+        "verarbeitung": "rust_controller/src/parallax_fork.rs:3541",
+        "ausgabe": "rust_controller/src/parallax_fork.rs:188",
+        "writer": "rust_controller/src/main.rs:5487",
+        "leser": "rust_controller/src/main.rs:2472",
+        "naechste_entscheidung": "rust_controller/src/main.rs:5450"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+        "docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md"
+      ],
+      "notes": "Lokale PARALLAX Forks :9002 (JSON-RPC) und :9005 (gRPC Tonic HTTP/2) für Checkpoint-Replay und PTB-Simulation. Lücke auf Azure: /srv/shadow/ref/checkpoint_full fehlt und 64 gebrochene Symlinks in move_targets (in Arbeit (PKG-74))."
+    },
+    {
+      "id": "CAP-TRACE-17",
+      "name": "Jetson Arrow→cuGraph→Leontief path (docs/memory/JETSON_MODEL_RUNTIME.md)",
+      "layer": "Python",
+      "chain_8_links": {
+        "quelle": "scripts/ops/run_jetson_cuda_leontief_worker.py:1",
+        "caller": "scripts/sync_to_jetson.py:175",
+        "eingabe": "scripts/ops/run_jetson_cuda_leontief_worker.py:1273",
+        "verarbeitung": "scripts/ops/run_jetson_cuda_leontief_worker.py:984",
+        "ausgabe": "scripts/ops/run_jetson_cuda_leontief_worker.py:1465",
+        "writer": "scripts/sync_to_jetson.py:229",
+        "leser": "rust_controller/src/mission_filter.rs:1781",
+        "naechste_entscheidung": "rust_controller/src/main.rs:2537"
+      },
+      "status": "verdrahtet",
+      "evidence_level": "E1",
+      "pkg": "PKG-74",
+      "doc_refs": [
+        "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+        "docs/plans/sections/CAP32_GRAPHS_ARROW_IPC_MEMORY.md"
+      ],
+      "notes": "Native CUDA 13.2 cuSPARSE FP64 Leontief Pipeline auf Jetson Orin Nano (SM 8.7). Lücke: Jetson /home/or/shadow1 hat kein .git und nutzt synthetische 17-Zeilen-Priors statt Release-Daten; Umstellung auf Git-Checkout in Arbeit (PKG-74)."
+    }
+  ],
+  "nodes": [
+    {
+      "id": "NODE-01",
+      "name": "PC (Windows Desktop)",
+      "role": "Entwicklungs-, Audit- und Coordinator-Knoten",
+      "endpoint": "C:/Users/User/Desktop/Shadow1",
+      "status": "online",
+      "basis_commit": "b2c8b153",
+      "details": "Lokale cargo test / pytest Abnahmebasis vor jedem VM-Deploy. OpenClaw Gateway :18790 live (PID 17244). Read-only Modus während Audit."
+    },
+    {
+      "id": "NODE-02",
+      "name": "Azure VM 40.90.237.97",
+      "role": "Heavy Staging & Production Verification Node (64 GiB RAM)",
+      "endpoint": "40.90.237.97:/opt/shadow/current",
+      "status": "live_standalone",
+      "basis_commit": "326bb815",
+      "details": "6/6 Movy-Worker aktiv, 12/12 Pyth+Kùzu, 5/5 Knowledge-Stores, PARALLAX forks :9002/:9005. Lücken: 64 gebrochene Symlinks in /srv/shadow/ref/move_targets (enthalten 58 veraltete GCP-Pfade in Move.toml), /srv/shadow/ref/checkpoint_full fehlt, function_defect_eval_space_373740.jsonl.gz fehlt im Release-Corpus."
+    },
+    {
+      "id": "NODE-03",
+      "name": "Jetson Orin Nano 192.168.178.36",
+      "role": "Edge Supervisor & CUDA 13.2 cuSPARSE Leontief Worker",
+      "endpoint": "192.168.178.36:22",
+      "status": "online_legacy_checkout",
+      "basis_commit": "unversioniert (kein .git)",
+      "details": "ARM64, SM 8.7, 8 GB RAM, PyTorch 2.15+cu132, Interpreter /home/or/venvs/shadow-gpu-current/bin/python3. Lücken: /home/or/shadow1 besitzt kein .git, veraltete Skripte, synthetische 17-Zeilen-Priors statt Release-Daten. Umstellung auf sauberen Git-Checkout vorbereitet."
+    },
+    {
+      "id": "NODE-04",
+      "name": "GCP shadow-511912",
+      "role": "Ehemalige Cloud-Verification / BigQuery Master-Umgebung",
+      "endpoint": "shadow-511912",
+      "status": "CONSUMER_SUSPENDED",
+      "basis_commit": "nicht zutreffend",
+      "details": "Abrechnung inaktiv (CONSUMER_SUSPENDED). Keine Live-Abfragen oder Dataproc-Jobs möglich. Datenbestand am 2026-10-30 vollständig in data/cloud_results_backup/bigquery/ lokal gesichert."
+    },
+    {
+      "id": "NODE-05",
+      "name": "Neues GCP ersin.basar@web.de",
+      "role": "Geplante Cloud-Migrations- und Spot-VM-Umgebung",
+      "endpoint": "shadow-ersin-* (geplant)",
+      "status": "pending_owner_login",
+      "basis_commit": "nicht zutreffend",
+      "details": "Migrations- und Spot-VM-Tooling unter scripts/cloud_migration/migrate_to_ersin_gcp.py geprüft und einsatzbereit. Wartet auf Owner-Aktion: gcloud auth login ersin.basar@web.de und Verknüpfung einer aktiven Billing-Projekt-ID."
+    }
+  ],
+  "claims_0611": [
+    {
+      "id": "CLAIM-01",
+      "claim": "GCP Master-VM 34.107.93.237 ONLINE / Neo4j ACTIVE / 0 % Mocks",
+      "status": "widerlegt",
+      "evidence": "Historischer Stand vor Suspendierung. Aktuell: GCP shadow-511912 ist CONSUMER_SUSPENDED; Neo4j auf PC 192.168.178.41 hat Auth-Fehler (missing key 'scheme'); MoveScanner fehlt auf Host (Exit 127 ToolUnavailable)."
+    },
+    {
+      "id": "CLAIM-02",
+      "claim": "8 reale Upstream-Schwachstellen verankert als E2/E3-Befunde",
+      "status": "unbelegt",
+      "evidence": "Historische Testfälle und synthetische Regressionen; kein E2/E3-Laufbeleg. Globaler Systemstatus ist strikt E2=0, E3=0, full_loop_accepted=false."
+    },
+    {
+      "id": "CLAIM-03",
+      "claim": "BigQuery 373.740 / 4.060 / 796 Zeilen live",
+      "status": "belegt (live 2026-12-06)",
+      "evidence": "bq show (metadata numRows, no job) in project shadow-9cd16-513712 confirms all 11 table counts exactly (lastModified 2026-11-04); local mirrors and Kuzu MissionTripletNode (796) agree. Queries blocked: missing bigquery.jobs.create."
+    },
+    {
+      "id": "CLAIM-04",
+      "claim": "38,11 Milliarden MoveVM-Instruktionen & hunderte Crashes in Belobog",
+      "status": "widerlegt",
+      "evidence": "Forensik in Kap. 16 deckte auf: 15.931 von 15.956 Ordnern in belobog_runs waren komplett leer, 0 echte Crashes (11 Duplikate von abort 0x0). Rein synthetischer Zählerstand ohne Sicherheitsbefunde."
+    },
+    {
+      "id": "CLAIM-05",
+      "claim": "Belobog-Fähigkeiten bei Movy v0.0.4 Umstieg verloren gegangen",
+      "status": "widerlegt",
+      "evidence": "Concolic Branch Inversion (c.not()), SMT QF_BV256 Constraint Solving und alle 10 Orakel sind in Movy v0.0.4 Kern + 7 crates_movy_adapted vollständig vorhanden und im rust_controller aktiv gebunden. TreeTracer ist Movy-nativ."
+    },
+    {
+      "id": "CLAIM-06",
+      "claim": "Vollständiges 40-Subagenten-Ledger (Zero-Subagent-Kill)",
+      "status": "unbelegt",
+      "evidence": "Dokumentenkonstrukt mit toten conversation://-Links ohne Laufzeitgarantie. Reales Modell: 5 Abteilungsleiter + EGM-Gegenprüfer."
+    },
+    {
+      "id": "CLAIM-07",
+      "claim": "Neo4j 5.26+ L3 mit 16.376 Nodes / 173.309 Rels im Closed Loop",
+      "status": "widerlegt",
+      "evidence": "Kapitel 32 entlarvt Neo4j selbst als Tier C Store-Only ohne deterministische Leser im rust_controller. Ein geschlossener UCB-Loop über Neo4j existiert nicht."
+    },
+    {
+      "id": "CLAIM-08",
+      "claim": "Sui-Audit-MCP suiAuditLocal dient als Audit- und Befundnachweis-Engine",
+      "status": "widerlegt",
+      "evidence": "suiAuditLocal (.vscode/mcp.json -> src/sui_audit_workflow/mcp_server.py) ist ein reiner Schema-/JSON-Validator gegen .github/schemas/ für externe Disclosure-Pakete. Liefert keinen E2/E3-Befundnachweis."
+    }
+  ]
+}

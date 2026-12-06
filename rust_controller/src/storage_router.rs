@@ -705,8 +705,21 @@ impl Default for StorageRouterConfig {
     }
 }
 
+/// A fully parameterized Cypher statement with strict parameter binding to prevent injection.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ParameterizedCypherStatement {
+    pub query: String,
+    pub parameters: std::collections::HashMap<String, serde_json::Value>,
+}
+
 pub struct StorageRouter {
     pub config: StorageRouterConfig,
+}
+
+impl Default for StorageRouter {
+    fn default() -> Self {
+        Self::new(StorageRouterConfig::default())
+    }
 }
 
 impl StorageRouter {
@@ -1260,6 +1273,406 @@ except Exception as e:
         let stdout = String::from_utf8_lossy(&out.stdout);
         let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
         serde_json::from_str(last_line).map_err(|e| format!("Failed to parse Kùzu 4-format export JSON: {}", e))
+    }
+
+    /// Resolves the physical path to the embedded Kùzu CPG database (`kuzu_cpg.db`).
+    pub fn resolve_kuzu_cpg_db_path(&self) -> PathBuf {
+        if let Ok(p) = std::env::var("SHADOW_KUZU_CPG_DB_PATH") {
+            let pb = PathBuf::from(p.trim());
+            if pb.exists() {
+                return pb;
+            }
+        }
+        let cand = self.config.kuzu_db_path.parent().map(|p| p.join("kuzu_cpg.db"));
+        if let Some(c) = cand {
+            if c.exists() {
+                return c;
+            }
+        }
+        // Never fall back to the L2 `kuzu_db`: CPG tables must not be created in a foreign store.
+        // A missing CPG store yields a non-existent path so callers fail closed.
+        PathBuf::from("data/memory/kuzu_cpg.db")
+    }
+
+    /// Writes a bridge payload to a temp file; Windows caps argv at ~32 KiB, which large ASTs exceed.
+    fn write_cpg_bridge_payload(payload: &serde_json::Value) -> Result<PathBuf, String> {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "shadow_cpg_payload_{}_{}.json",
+            std::process::id(),
+            seq
+        ));
+        std::fs::write(&path, payload.to_string())
+            .map_err(|e| format!("Failed to write CPG bridge payload {}: {}", path.display(), e))?;
+        Ok(path)
+    }
+
+    /// Pure function producing parameterized Cypher MERGE statements to persist
+    /// parsed tree-sitter AST nodes into Kùzu `CpgNode`, `AstNode`, and `AST_CHILD` tables.
+    /// Strictly uses MERGE/append semantics with zero string interpolation into Cypher.
+    pub fn build_cpg_ast_merge_statements(
+        package_name: &str,
+        module_name: &str,
+        nodes: &[crate::vm_execution_bridge::TreeSitterAstNode],
+    ) -> Vec<ParameterizedCypherStatement> {
+        let mut statements = Vec::new();
+        if nodes.is_empty() {
+            return statements;
+        }
+
+        // Map node ID to enclosing function name by walking parent chain
+        let mut enclosing_fn_map: std::collections::HashMap<usize, String> = std::collections::HashMap::new();
+        for node in nodes {
+            let mut curr_parent = node.parent_id;
+            let mut found_fn = String::new();
+            while let Some(pid) = curr_parent {
+                if let Some(pnode) = nodes.iter().find(|n| n.id == pid) {
+                    if pnode.kind == "function_definition" || pnode.kind == "function" {
+                        if let Some(ref fname) = pnode.name {
+                            found_fn = fname.clone();
+                            break;
+                        }
+                    }
+                    curr_parent = pnode.parent_id;
+                } else {
+                    break;
+                }
+            }
+            if !found_fn.is_empty() {
+                enclosing_fn_map.insert(node.id, found_fn);
+            }
+        }
+
+        // 1. Generate CpgNode MERGE statements for significant definitions (module, function, struct)
+        for node in nodes {
+            let is_significant = node.kind == "module_definition"
+                || node.kind == "module"
+                || node.kind == "function_definition"
+                || node.kind == "function"
+                || node.kind == "struct_definition"
+                || node.kind == "struct";
+
+            if is_significant {
+                let (cpg_node_id, fn_name, is_entry) = match node.kind.as_str() {
+                    "function_definition" | "function" => {
+                        let fname = node.name.as_deref().unwrap_or("anonymous_fn");
+                        let entry = node.text.as_deref().map(|t| t.contains("entry")).unwrap_or(false);
+                        (format!("{}::{}::{}", package_name, module_name, fname), fname.to_string(), entry)
+                    }
+                    "struct_definition" | "struct" => {
+                        let sname = node.name.as_deref().unwrap_or("anonymous_struct");
+                        (format!("{}::{}::{}", package_name, module_name, sname), String::new(), false)
+                    }
+                    _ => (format!("{}::{}", package_name, module_name), String::new(), false),
+                };
+
+                let mut params = std::collections::HashMap::new();
+                params.insert("nid".to_string(), serde_json::json!(cpg_node_id));
+                params.insert("proto".to_string(), serde_json::json!(package_name));
+                params.insert("mod".to_string(), serde_json::json!(module_name));
+                params.insert("fn".to_string(), serde_json::json!(fn_name));
+                params.insert("ntype".to_string(), serde_json::json!(node.kind));
+                params.insert("entry".to_string(), serde_json::json!(is_entry));
+
+                statements.push(ParameterizedCypherStatement {
+                    query: "MERGE (c:CpgNode {node_id: $nid}) SET c.protocol_name = $proto, c.module_id = $mod, c.function_name = $fn, c.node_type = $ntype, c.is_entry = $entry".to_string(),
+                    parameters: params,
+                });
+            }
+        }
+
+        // 2. Generate AstNode MERGE statement for every parsed node
+        for node in nodes {
+            let ast_node_id = format!("{}::{}::ast_{}", package_name, module_name, node.id);
+            let fn_name = enclosing_fn_map.get(&node.id).cloned().unwrap_or_default();
+            let cpg_node_id = if !fn_name.is_empty() {
+                format!("{}::{}::{}", package_name, module_name, fn_name)
+            } else {
+                format!("{}::{}", package_name, module_name)
+            };
+
+            let code_snippet = node
+                .name
+                .as_deref()
+                .or(node.text.as_deref())
+                .unwrap_or("");
+
+            let mut params = std::collections::HashMap::new();
+            params.insert("nid".to_string(), serde_json::json!(ast_node_id));
+            params.insert("cpg".to_string(), serde_json::json!(cpg_node_id));
+            params.insert("mod".to_string(), serde_json::json!(module_name));
+            params.insert("fn".to_string(), serde_json::json!(fn_name));
+            params.insert("kind".to_string(), serde_json::json!(node.kind));
+            params.insert("code".to_string(), serde_json::json!(code_snippet));
+            params.insert("line".to_string(), serde_json::json!(node.start_line as i64));
+
+            statements.push(ParameterizedCypherStatement {
+                query: "MERGE (a:AstNode {node_id: $nid}) SET a.cpg_node_id = $cpg, a.module_id = $mod, a.function_name = $fn, a.ast_kind = $kind, a.code_text = $code, a.line_number = $line".to_string(),
+                parameters: params,
+            });
+        }
+
+        // 3. Generate AST_CHILD relationship statements for edges from parent to child
+        for node in nodes {
+            if let Some(pid) = node.parent_id {
+                let parent_ast_id = format!("{}::{}::ast_{}", package_name, module_name, pid);
+                let child_ast_id = format!("{}::{}::ast_{}", package_name, module_name, node.id);
+                let role = node.field_name.as_deref().unwrap_or("child");
+
+                let mut params = std::collections::HashMap::new();
+                params.insert("src".to_string(), serde_json::json!(parent_ast_id));
+                params.insert("dst".to_string(), serde_json::json!(child_ast_id));
+                params.insert("role".to_string(), serde_json::json!(role));
+                params.insert("idx".to_string(), serde_json::json!(node.id as i64));
+
+                statements.push(ParameterizedCypherStatement {
+                    query: "MATCH (p:AstNode {node_id: $src}), (c:AstNode {node_id: $dst}) MERGE (p)-[r:AST_CHILD {child_role: $role, child_index: $idx}]->(c)".to_string(),
+                    parameters: params,
+                });
+            }
+        }
+
+        statements
+    }
+
+    /// Additive DDL mirroring `KuzuCpgEngine.init_schema` (`edge_memory/kuzu_cpg_engine.py`), because
+    /// older `kuzu_cpg.db` stores predate the `AstNode`/`AST_CHILD` tables. Never drops or resets.
+    pub const CPG_AST_SCHEMA_DDL: [&'static str; 2] = [
+        "CREATE NODE TABLE IF NOT EXISTS AstNode (node_id STRING, cpg_node_id STRING, module_id STRING, function_name STRING, ast_kind STRING, code_text STRING, line_number INT64, PRIMARY KEY (node_id))",
+        "CREATE REL TABLE IF NOT EXISTS AST_CHILD (FROM AstNode TO AstNode, child_role STRING, child_index INT64)",
+    ];
+
+    /// Persists parsed AST nodes via KùzuDB CPG engine bridge with MERGE/append semantics.
+    pub fn persist_cpg_ast_nodes(
+        &self,
+        package_name: &str,
+        module_name: &str,
+        nodes: &[crate::vm_execution_bridge::TreeSitterAstNode],
+    ) -> Result<usize, String> {
+        let statements = Self::build_cpg_ast_merge_statements(package_name, module_name, nodes);
+        if statements.is_empty() {
+            return Ok(0);
+        }
+
+        let cpg_db = self.resolve_kuzu_cpg_db_path();
+        if !cpg_db.exists() {
+            return Err(format!(
+                "Kùzu CPG database not found at {}",
+                cpg_db.display()
+            ));
+        }
+
+        let (py_bin, _) = self.resolve_python_and_kuzu_script();
+        let py_code = r#"
+import sys, json
+try:
+    import kuzu
+    payload = json.load(open(sys.argv[1], encoding="utf-8"))
+    db = kuzu.Database(payload["db_path"])
+    conn = kuzu.Connection(db)
+    for ddl in payload["schema"]:
+        conn.execute(ddl)
+    written = 0
+    failed = 0
+    first_error = ""
+    for stmt in payload["statements"]:
+        try:
+            conn.execute(stmt["query"], stmt.get("parameters") or {})
+            written += 1
+        except Exception as e:
+            failed += 1
+            if not first_error:
+                first_error = str(e)
+    print(json.dumps({"written": written, "failed": failed, "first_error": first_error, "status": "ok"}))
+except Exception as e:
+    print(json.dumps({"written": 0, "status": "error", "error": str(e)}))
+"#;
+        let payload = serde_json::json!({
+            "db_path": cpg_db.display().to_string(),
+            "schema": Self::CPG_AST_SCHEMA_DDL,
+            "statements": statements,
+        });
+
+        let payload_path = Self::write_cpg_bridge_payload(&payload)?;
+        let mut cmd = std::process::Command::new(&py_bin);
+        cmd.arg("-c").arg(py_code).arg(&payload_path);
+        let run = run_command_with_timeout(cmd, Self::kuzu_query_timeout());
+        let _ = std::fs::remove_file(&payload_path);
+        let out = run
+            .map_err(|e| format!("Failed to invoke Kùzu CPG persistence bridge ({}): {}", py_bin, e))?;
+
+        if !out.status.success() {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            return Err(format!("Kùzu CPG persistence failed: {}", stderr.trim()));
+        }
+
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
+        let val: serde_json::Value = serde_json::from_str(last_line)
+            .map_err(|e| format!("Failed to parse Kùzu CPG bridge JSON: {}", e))?;
+
+        if val.get("status").and_then(|s| s.as_str()) == Some("error") {
+            let err_msg = val.get("error").and_then(|e| e.as_str()).unwrap_or("unknown error");
+            return Err(format!("Kùzu CPG execution error: {}", err_msg));
+        }
+
+        let written = val.get("written").and_then(|w| w.as_u64()).unwrap_or(0) as usize;
+        let failed = val.get("failed").and_then(|w| w.as_u64()).unwrap_or(0);
+        if written == 0 && failed > 0 {
+            let first = val.get("first_error").and_then(|e| e.as_str()).unwrap_or("");
+            return Err(format!("Kùzu CPG persistence wrote 0/{} statements: {}", failed, first));
+        }
+        Ok(written)
+    }
+
+    /// Pure function building the parameterized Cypher query to count AST/CPG facts for a module.
+    pub fn build_cpg_fact_count_query(
+        package_name: &str,
+        module_name: &str,
+    ) -> ParameterizedCypherStatement {
+        let mut params = std::collections::HashMap::new();
+        params.insert("mod".to_string(), serde_json::json!(module_name));
+        let prefix = format!("{}::{}", package_name, module_name);
+        params.insert("prefix".to_string(), serde_json::json!(prefix));
+        ParameterizedCypherStatement {
+            query: "MATCH (a:AstNode) WHERE a.module_id = $mod OR a.node_id STARTS WITH $prefix RETURN count(a) AS fact_count".to_string(),
+            parameters: params,
+        }
+    }
+
+    /// Reader function that queries Kùzu CPG database for recorded AST facts for a given module.
+    /// Designed for mission selection to query CPG grounding for target modules.
+    pub fn cpg_fact_count_for_module(
+        &self,
+        package_name: &str,
+        module_name: &str,
+    ) -> Result<usize, String> {
+        let stmt = Self::build_cpg_fact_count_query(package_name, module_name);
+        let cpg_db = self.resolve_kuzu_cpg_db_path();
+        if !cpg_db.exists() {
+            return Ok(0);
+        }
+        let (py_bin, _) = self.resolve_python_and_kuzu_script();
+        let py_code = r#"
+import sys, json
+try:
+    import kuzu
+    payload = json.load(open(sys.argv[1], encoding="utf-8"))
+    db = kuzu.Database(payload["db_path"], read_only=True)
+    conn = kuzu.Connection(db)
+    res = conn.execute(payload["query"], payload.get("parameters") or {})
+    cnt = 0
+    if res.has_next():
+        row = res.get_next()
+        cnt = int(row[0])
+    print(json.dumps({"fact_count": cnt}))
+except Exception as e:
+    print(json.dumps({"fact_count": 0, "error": str(e)}))
+"#;
+        let payload = serde_json::json!({
+            "db_path": cpg_db.display().to_string(),
+            "query": stmt.query,
+            "parameters": stmt.parameters,
+        });
+
+        let payload_path = Self::write_cpg_bridge_payload(&payload)?;
+        let mut cmd = std::process::Command::new(&py_bin);
+        cmd.arg("-c").arg(py_code).arg(&payload_path);
+        let run = run_command_with_timeout(cmd, Self::kuzu_query_timeout());
+        let _ = std::fs::remove_file(&payload_path);
+        let out = run.map_err(|e| format!("Failed to query CPG fact count ({}): {}", py_bin, e))?;
+
+        if !out.status.success() {
+            return Ok(0);
+        }
+
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
+        let val: serde_json::Value = serde_json::from_str(last_line)
+            .map_err(|e| format!("Failed to parse CPG fact count JSON: {}", e))?;
+        Ok(val.get("fact_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize)
+    }
+
+    /// Bulk reader: AST fact counts per `module_id` in one read-only Kùzu query.
+    pub fn cpg_ast_fact_counts_by_module(&self) -> Result<std::collections::HashMap<String, usize>, String> {
+        let cpg_db = self.resolve_kuzu_cpg_db_path();
+        if !cpg_db.exists() {
+            return Ok(std::collections::HashMap::new());
+        }
+        let (py_bin, _) = self.resolve_python_and_kuzu_script();
+        let py_code = r#"
+import sys, json
+try:
+    import kuzu
+    payload = json.load(open(sys.argv[1], encoding="utf-8"))
+    db = kuzu.Database(payload["db_path"], read_only=True)
+    conn = kuzu.Connection(db)
+    res = conn.execute("MATCH (a:AstNode) RETURN a.module_id, count(a)")
+    out = {}
+    while res.has_next():
+        row = res.get_next()
+        if row[0]:
+            out[str(row[0])] = int(row[1])
+    print(json.dumps({"counts": out}))
+except Exception as e:
+    print(json.dumps({"counts": {}, "error": str(e)}))
+"#;
+        let payload = serde_json::json!({ "db_path": cpg_db.display().to_string() });
+        let payload_path = Self::write_cpg_bridge_payload(&payload)?;
+        let mut cmd = std::process::Command::new(&py_bin);
+        cmd.arg("-c").arg(py_code).arg(&payload_path);
+        let run = run_command_with_timeout(cmd, Self::kuzu_query_timeout());
+        let _ = std::fs::remove_file(&payload_path);
+        let out = run.map_err(|e| format!("Failed to query CPG module counts ({}): {}", py_bin, e))?;
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
+        let val: serde_json::Value = serde_json::from_str(last_line)
+            .map_err(|e| format!("Failed to parse CPG module counts JSON: {}", e))?;
+        if let Some(err) = val.get("error").and_then(|e| e.as_str()) {
+            return Err(format!("Kùzu CPG module count error: {}", err));
+        }
+        Ok(Self::parse_cpg_module_counts(&val))
+    }
+
+    /// Pure parser for the bulk reader output; keys are normalized like mission module keys.
+    pub fn parse_cpg_module_counts(val: &serde_json::Value) -> std::collections::HashMap<String, usize> {
+        let mut map = std::collections::HashMap::new();
+        if let Some(obj) = val.get("counts").and_then(|c| c.as_object()) {
+            for (k, v) in obj {
+                let key = k.trim().to_ascii_lowercase().replace(['-', ' '], "_");
+                let n = v.as_u64().unwrap_or(0) as usize;
+                if !key.is_empty() && n > 0 {
+                    *map.entry(key).or_insert(0) += n;
+                }
+            }
+        }
+        map
+    }
+
+    /// TTL-cached bulk reader for the per-iteration mission selector (avoids a Kùzu subprocess per iteration).
+    pub fn cpg_ast_fact_counts_cached(&self) -> std::collections::HashMap<String, usize> {
+        static CACHE: std::sync::Mutex<Option<(std::time::Instant, std::collections::HashMap<String, usize>)>> =
+            std::sync::Mutex::new(None);
+        let ttl = Duration::from_secs(300);
+        if let Ok(guard) = CACHE.lock() {
+            if let Some((at, map)) = guard.as_ref() {
+                if at.elapsed() < ttl {
+                    return map.clone();
+                }
+            }
+        }
+        let fresh = match self.cpg_ast_fact_counts_by_module() {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!("[CPG-AST] reader unavailable: {}", e);
+                std::collections::HashMap::new()
+            }
+        };
+        if let Ok(mut guard) = CACHE.lock() {
+            *guard = Some((std::time::Instant::now(), fresh.clone()));
+        }
+        fresh
     }
 
     /// Ingests `<out_dir>/movy_internal_graph.json` (`MoveTypeGraph` producer/consumer edges, `G01`)

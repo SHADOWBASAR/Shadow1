@@ -282,7 +282,14 @@ def check_auth_and_project(cfg: MigrationConfig) -> dict[str, Any]:
             accts = json.loads(auth_proc.stdout)
             names = [a.get("account", "") for a in accts]
             result["credentialed_accounts"] = names
-            result["authenticated"] = any(a.lower() == cfg.dest_account.lower() for a in names)
+            match = next((a for a in names if a.lower() == cfg.dest_account.lower()), None)
+            result["authenticated"] = match is not None
+            if match is not None and match != cfg.dest_account:
+                # gcloud keys credentials by the exact stored spelling (e.g. "Ersin.basar@web.de");
+                # passing a differently-cased --account yields "does not have any valid credentials".
+                result["account_case_normalized_from"] = cfg.dest_account
+                cfg.dest_account = match
+                result["dest_account"] = match
         except json.JSONDecodeError:
             result["auth_parse_error"] = auth_proc.stdout[:200]
 
@@ -865,7 +872,12 @@ def main(argv: list[str] | None = None) -> int:
         report["compute_preflight"] = compute_check
         report["spot_vm"] = execute_spot_vm(cfg, compute_check)
 
-    report["status"] = "READY_FOR_APPLY" if not cfg.apply else "COMPLETED"
+    if cfg.apply:
+        report["status"] = "COMPLETED"
+    elif auth_info.get("authenticated") and auth_info.get("dest_project_billing_enabled"):
+        report["status"] = "READY_FOR_APPLY"
+    else:
+        report["status"] = "DRY_RUN_BLOCKED_AUTH_OR_BILLING"
     rendered = json.dumps(report, indent=2)
     print(rendered)
     if args.report_path:

@@ -1,0 +1,58 @@
+# Stufe 17 (`PKG-74`): Capability-Recovery, Durchfluss-Wiederherstellung, Filter-Korrektur, AST/CPG-Schließung & E2-Zeugenfamilien
+
+- **Referenz-Architektur:** `shadow1_full_architecture_master_plan.md` (`§31–§35`), modulare Kapitel [`docs/plans/sections/README.md`](../sections/README.md) (`CAP32–CAP37`), `docs/reports/2026-12-06-capability-recovery-audit.md` & `implementation_plan.md`.
+- **Status:** **in Arbeit**
+- **Schutz- & Qualitätsgesetze (`F-27`/`F-28`, `E1–E3`, SonarQube `0` Issues):** `bound_local_crates_count() == 28` + `pub mod monitor;`; `0` `swarm(action="kill")`; `0` Sammel-Mentions; `0` DB-Resets; `0` Mainnet-Tx (strikt lokale Forks `:9002/:9005`); SonarQube PR `#3` bleibt `[✓ Passed]`.
+
+---
+
+## 1. Ausgangslage & Zielsetzung (Capability-Recovery nach Audit 2026-12-06)
+
+Das Read-Only-Audit vom 2026-12-06 ergab: Die Systemarchitektur (Movy v0.0.4 mit 10 Crates, 28 Controller-Crates, Kùzu/Neo4j, Leontief, UCB) ist weitgehend vollständig, jedoch ist der **Durchfluss zur E2-Verifikation blockiert** (`E2 = 0`, `E3 = 0`, `full_loop_accepted = false`).
+
+Hauptursachen:
+1. **Filter-Überblockierung:** Stumme Verwerfungen in `search_space_4d.rs` und pauschale Blacklists in `mission_filter.rs` droppen legitime DeFi-Module (`cetusclmm::acl`, `deepbook::constants`, `deepbook::utils`, `cetusclmm::factory`).
+2. **AST-Bruch:** `tree-sitter-move` S-Expressions brechen bei Glied 4/6 ab und werden nicht in `kuzu_cpg.db` persistiert.
+3. **Zeugenfamilien-Inkonsistenz:** Fehlende Binaries (`move-scanner`), unvollständige Aliase (`Knowdit_Semantics`) und Scheduler-Inkonsistenzen blockieren das 2-Zeugen-Gating.
+
+Ziel von `PKG-74` ist die **Wiederherstellung des Durchflusses („Durchfluss statt Neubau“)**, um reale Kandidaten bis Gate B/C/D zu führen.
+
+---
+
+## 2. Arbeitspakete & Detaillierte Ziele
+
+### B1–B5: Filter-Korrektur & Belobog/Concolic-Bereinigung
+- **B1 (Kontextueller Modulfilter):** `REJECTED_EXACT_MODULES` (`acl`, `constants`, `utils`, `factory`) in `mission_filter.rs` strikt auf Core-Systempakete (`0x1..0x8`) beschränken. Für verifizierte Produktions-DeFi-Pakete (`VERIFIED_DEFI_PROTOCOL_TOKENS`) werden diese Module freigegeben.
+- **B2 (Fixture-Token-Bereinigung):** Entfernen der Belobog-Fixture-Tokens (`overflow`, `variant`, `precision_loss`, `transfer_vector`, `mole_oracle`) aus `REJECTED_PACKAGE_TOKENS`, um legitime Move-Module mit diesen Namensbestandteilen nicht pauschal zu sperren.
+- **B3 (Telemetrie statt Silent Drop):** Ersetzen des stummen `continue;` in `search_space_4d.rs:1391-1393, 1640-1642` durch `tracing::debug!(target, reason, "rejected_mission")` und Inkrementierung des Zählers `rejected_missions_total{reason}`.
+- **B4 (Scheduler-Harmonisierung):** Bereinigen der Belobog-Strings in `scheduler.rs:1252` auf kanonisches `MovyConcolic`. Regel 9 bleibt unantastbar: Belobog ist niemals Zeuge (`result_schema.rs:227, 432`).
+- **B5 (UCB-Reward-Audit & Regressionsschutz):** Sicherstellen, dass Timeouts, Unavailable-Tools, Mocks und ungrounded Runs strikt `reward = 0.0` erhalten (`0` positive Belohnung). Aktualisierung der Regressions-Suiten in `rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs`.
+
+### C1–C3: AST- & CPG-Integration (8-Glieder-Kette schließen)
+- **C1 (tree-sitter AST Persistenz):** S-Expressions aus `tree-sitter-move` parsen und als typisierte `CpgNode` und `CpgVectorNode` in `kuzu_cpg.db` schreiben (Glieder 4 und 6 der Kaskade schließen).
+- **C2 (CPG-Leser in Missionsauswahl):** Verbinden der persistierten CPG-Knoten als aktiver Leser in `search_space_4d.rs` / `invariant_synthesizer.rs` für erreichbarkeitsbasierte Defekt-Injektion.
+- **C3 (CPG/CFG Exporter-Telemetrie):** Anbindung an `:9101`, sodass CPG/CFG-Tabellen reale Node- und Edge-Zahlen anstelle von 0 melden.
+
+### D1–D2: Unabhängige Zeugenfamilien & Tool-Verfügbarkeit
+- **D1 (MoveScanner & Skry Binaries):** MoveScanner und Skry mit gepinntem Commit/Hash und Lizenznachweis verankern; bei Fehlen sauberes Abfangen als `ToolUnavailable` statt unkontrolliertem Exit 127 (`ToolCrash`).
+- **D2 (Knowdit-Alias):** Ergänzung des `Knowdit_Semantics`-Alias in `normalize_witness_tool_and_family`, damit Semantik-Funde eine eigene 1-Bit-Zeugenmaske erhalten und mit SMT/Fuzzing zu $\ge 2$ disjunkten Zeugenfamilien kombinierbar sind.
+
+### E1–E3: Datenparität & Release-Corpus
+- **E1 (373k Vektor-Corpus):** Aufnahme von `function_defect_eval_space_373740.jsonl.gz` in den kanonischen Azure-Release-Corpus (`/srv/shadow/prod/data/corpus/`).
+- **E2 (Symlink- & Pfad-Reparatur):** Bereinigung der 43 gebrochenen Symlinks und 58 veralteten GCP-Pfade in `Move.toml` unter `/srv/shadow/prod/move_targets` auf Azure.
+- **E3 (State-Snapshots):** Bereitstellung und Prüfung von `checkpoint_full` und `shared_objects` im Azure-Laufzeitpfad.
+
+### F1–F4: Infrastruktur- & Graph-Bereitschaft
+- **F1 (Neo4j Auth):** Bereitstellung des Basic-Auth-Tokens für Neo4j (`192.168.178.41:7687`) durch den Owner zur Behebung des Fehlers `Unauthorized: missing key 'scheme'`.
+- **F2 (Jetson Git-Parität):** Umstellung von `/home/or/shadow1` auf Orin (`192.168.178.36`) auf einen echten Git-Checkout mit Release-Priors.
+- **F3 (OpenClaw Stabilität):** Laufende Überwachung von `:18790` (`shadow-foundry/gpt-6.2-astra` und `model-router`).
+- **F4 (GCP-Migration):** Idempotente Vorbereitung via `scripts/cloud_migration/migrate_to_ersin_gcp.py` für den Owner-Login `ersin.basar@web.de`.
+
+---
+
+## 3. Akzeptanzkriterien (`G Acceptance`)
+
+1. **E2-Beweiskandidat:** Mindestens $\ge 1$ valider `E2`-Kandidat auf lokalem Fork (`:9002` / `:9005`) mit $\ge 2$ unabhängigen Zeugen-Familien (z. B. `MovyConcolic` + `Z3_cvc5_SMT` oder `Skry_Datalog` + `MovyFuzz`) und erfolgreicher Patched-Negative-Control (`ZERO_LOSS_PASS` auf gepatchtem Bytecode).
+2. **Regel-9-Integrität:** Belobog ist unter keinen Umständen Zeuge.
+3. **Ehrlicher Negativbefund:** Sollte trotz Durchfluss-Wiederherstellung kein valider `E2`-Beweis entstehen, wird das Ergebnis ehrlich als `E2 = 0`, `E3 = 0`, `full_loop_accepted = false` dokumentiert — keine Scheinerfolge, keine Mock-Freigaben.
+4. **Qualitäts-Gates:** CI, SonarQube PR `#3` `[✓ Passed]` und `check-protection` bleiben vollständig grün.

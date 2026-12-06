@@ -6319,7 +6319,24 @@ impl VmExecutionBridge {
             }),
         }
     }
+}
 
+/// Structured AST node parsed from tree-sitter-move S-expression output.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TreeSitterAstNode {
+    pub id: usize,
+    pub parent_id: Option<usize>,
+    pub kind: String,
+    pub name: Option<String>,
+    pub field_name: Option<String>,
+    pub start_line: u32,
+    pub start_col: u32,
+    pub end_line: u32,
+    pub end_col: u32,
+    pub text: Option<String>,
+}
+
+impl VmExecutionBridge {
     /// Builds CLI arguments for tree-sitter-move AST parsing and CST pattern extraction.
     pub fn build_tree_sitter_ast_args(source_file: &Path) -> Vec<String> {
         vec![
@@ -6327,6 +6344,288 @@ impl VmExecutionBridge {
             "parse".to_string(),
             source_file.display().to_string(),
         ]
+    }
+
+    /// Parses tree-sitter-move S-expression output into a structured vector of AST nodes.
+    /// Extracts node kind, field tags, byte/line spans, parent hierarchy, and definition names.
+    /// Robust to malformed or incomplete inputs: returns Err on unbalanced parens or invalid UTF-8, never panics.
+    pub fn parse_tree_sitter_sexp(sexp: &str) -> Result<Vec<TreeSitterAstNode>, String> {
+        let trimmed = sexp.trim();
+        if trimmed.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let bytes = trimmed.as_bytes();
+        let len = bytes.len();
+        let mut i = 0;
+
+        let mut nodes: Vec<TreeSitterAstNode> = Vec::new();
+        let mut stack: Vec<usize> = Vec::new();
+        let mut pending_field: Option<String> = None;
+        let mut last_closed: Option<usize> = None;
+
+        while i < len {
+            // Skip whitespace
+            while i < len && (bytes[i] == b' ' || bytes[i] == b'\t' || bytes[i] == b'\r' || bytes[i] == b'\n') {
+                i += 1;
+            }
+            if i >= len {
+                break;
+            }
+
+            match bytes[i] {
+                b'(' => {
+                    i += 1; // consume '('
+                    while i < len && (bytes[i] == b' ' || bytes[i] == b'\t' || bytes[i] == b'\r' || bytes[i] == b'\n') {
+                        i += 1;
+                    }
+                    if i >= len {
+                        return Err("Malformed S-expression: unclosed '(' at end of input".to_string());
+                    }
+                    if bytes[i] == b')' {
+                        return Err("Malformed S-expression: empty node '()' is not allowed".to_string());
+                    }
+
+                    // Read node kind
+                    let kind_start = i;
+                    while i < len
+                        && bytes[i] != b' '
+                        && bytes[i] != b'\t'
+                        && bytes[i] != b'\r'
+                        && bytes[i] != b'\n'
+                        && bytes[i] != b'('
+                        && bytes[i] != b')'
+                        && bytes[i] != b'['
+                    {
+                        i += 1;
+                    }
+                    let kind = std::str::from_utf8(&bytes[kind_start..i])
+                        .map_err(|e| format!("Invalid UTF-8 in node kind: {}", e))?
+                        .trim()
+                        .to_string();
+
+                    if kind.is_empty() {
+                        return Err("Malformed S-expression: missing node kind after '('".to_string());
+                    }
+
+                    while i < len && (bytes[i] == b' ' || bytes[i] == b'\t' || bytes[i] == b'\r' || bytes[i] == b'\n') {
+                        i += 1;
+                    }
+
+                    // Optional span: [start_row, start_col] - [end_row, end_col] or [start, end]
+                    let mut start_line = 0u32;
+                    let mut start_col = 0u32;
+                    let mut end_line = 0u32;
+                    let mut end_col = 0u32;
+
+                    if i < len && bytes[i] == b'[' {
+                        i += 1; // consume '['
+                        let mut s1 = 0u32;
+                        while i < len && bytes[i].is_ascii_digit() {
+                            s1 = s1.saturating_mul(10).saturating_add((bytes[i] - b'0') as u32);
+                            i += 1;
+                        }
+                        start_line = s1;
+                        while i < len && (bytes[i] == b' ' || bytes[i] == b',') {
+                            i += 1;
+                        }
+                        if i < len && bytes[i].is_ascii_digit() {
+                            let mut s2 = 0u32;
+                            while i < len && bytes[i].is_ascii_digit() {
+                                s2 = s2.saturating_mul(10).saturating_add((bytes[i] - b'0') as u32);
+                                i += 1;
+                            }
+                            start_col = s2;
+                        }
+                        while i < len && bytes[i] != b']' {
+                            i += 1;
+                        }
+                        if i < len && bytes[i] == b']' {
+                            i += 1;
+                        }
+                        while i < len && (bytes[i] == b' ' || bytes[i] == b'-' || bytes[i] == b'\t') {
+                            i += 1;
+                        }
+                        if i < len && bytes[i] == b'[' {
+                            i += 1;
+                            let mut e1 = 0u32;
+                            while i < len && bytes[i].is_ascii_digit() {
+                                e1 = e1.saturating_mul(10).saturating_add((bytes[i] - b'0') as u32);
+                                i += 1;
+                            }
+                            end_line = e1;
+                            while i < len && (bytes[i] == b' ' || bytes[i] == b',') {
+                                i += 1;
+                            }
+                            if i < len && bytes[i].is_ascii_digit() {
+                                let mut e2 = 0u32;
+                                while i < len && bytes[i].is_ascii_digit() {
+                                    e2 = e2.saturating_mul(10).saturating_add((bytes[i] - b'0') as u32);
+                                    i += 1;
+                                }
+                                end_col = e2;
+                            }
+                            while i < len && bytes[i] != b']' {
+                                i += 1;
+                            }
+                            if i < len && bytes[i] == b']' {
+                                i += 1;
+                            }
+                        } else {
+                            end_line = start_line;
+                            end_col = start_col;
+                        }
+                    }
+
+                    let node_id = nodes.len();
+                    let parent_id = stack.last().copied();
+                    let field_name = pending_field.take();
+
+                    nodes.push(TreeSitterAstNode {
+                        id: node_id,
+                        parent_id,
+                        kind,
+                        name: None,
+                        field_name,
+                        start_line,
+                        start_col,
+                        end_line,
+                        end_col,
+                        text: None,
+                    });
+                    stack.push(node_id);
+                    last_closed = None;
+                }
+                b')' => {
+                    i += 1; // consume ')'
+                    if let Some(closed_id) = stack.pop() {
+                        // Propagate extracted name to parent definition if applicable
+                        if let Some(parent_id) = nodes[closed_id].parent_id {
+                            let parent_kind = &nodes[parent_id].kind;
+                            let is_def = parent_kind == "module_definition"
+                                || parent_kind == "function_definition"
+                                || parent_kind == "struct_definition"
+                                || parent_kind == "module"
+                                || parent_kind == "function"
+                                || parent_kind == "struct";
+                            let is_name_child = nodes[closed_id].field_name.as_deref() == Some("name")
+                                || nodes[closed_id].kind.ends_with("_identifier")
+                                || nodes[closed_id].kind == "identifier";
+                            if is_def && is_name_child && nodes[parent_id].name.is_none() {
+                                if let Some(ref n) = nodes[closed_id].name {
+                                    nodes[parent_id].name = Some(n.clone());
+                                }
+                            }
+                        }
+                        last_closed = Some(closed_id);
+                    } else {
+                        return Err("Malformed S-expression: unexpected ')' with no matching '('".to_string());
+                    }
+                }
+                b'"' => {
+                    // String literal
+                    i += 1; // skip opening quote
+                    let str_start = i;
+                    let mut escaped = false;
+                    while i < len {
+                        if escaped {
+                            escaped = false;
+                        } else if bytes[i] == b'\\' {
+                            escaped = true;
+                        } else if bytes[i] == b'"' {
+                            break;
+                        }
+                        i += 1;
+                    }
+                    if i >= len {
+                        return Err("Malformed S-expression: unclosed string literal".to_string());
+                    }
+                    let val = std::str::from_utf8(&bytes[str_start..i])
+                        .map_err(|e| format!("Invalid UTF-8 in string literal: {}", e))?
+                        .to_string();
+                    i += 1; // skip closing quote
+
+                    if let Some(&curr_id) = stack.last() {
+                        nodes[curr_id].text = Some(val.clone());
+                        if nodes[curr_id].name.is_none() {
+                            nodes[curr_id].name = Some(val.clone());
+                        }
+                        if let Some(pid) = nodes[curr_id].parent_id {
+                            let pkind = &nodes[pid].kind;
+                            if (pkind.contains("definition") || pkind == "module" || pkind == "function" || pkind == "struct")
+                                && nodes[pid].name.is_none()
+                            {
+                                nodes[pid].name = Some(val.clone());
+                            }
+                        }
+                    } else if let Some(last_id) = last_closed {
+                        nodes[last_id].text = Some(val.clone());
+                        if nodes[last_id].name.is_none() {
+                            nodes[last_id].name = Some(val.clone());
+                        }
+                        if let Some(pid) = nodes[last_id].parent_id {
+                            if nodes[pid].name.is_none() {
+                                nodes[pid].name = Some(val.clone());
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    let word_start = i;
+                    while i < len
+                        && bytes[i] != b' '
+                        && bytes[i] != b'\t'
+                        && bytes[i] != b'\r'
+                        && bytes[i] != b'\n'
+                        && bytes[i] != b'('
+                        && bytes[i] != b')'
+                    {
+                        i += 1;
+                    }
+                    let word = std::str::from_utf8(&bytes[word_start..i])
+                        .map_err(|e| format!("Invalid UTF-8 in token: {}", e))?
+                        .trim();
+
+                    if word.ends_with(':') && word.len() > 1 {
+                        pending_field = Some(word[..word.len() - 1].to_string());
+                    } else if !word.is_empty() {
+                        if let Some(&curr_id) = stack.last() {
+                            if nodes[curr_id].text.is_none() {
+                                nodes[curr_id].text = Some(word.to_string());
+                            }
+                            if nodes[curr_id].name.is_none()
+                                && (nodes[curr_id].kind.contains("identifier") || nodes[curr_id].kind == "identifier")
+                            {
+                                nodes[curr_id].name = Some(word.to_string());
+                                if let Some(pid) = nodes[curr_id].parent_id {
+                                    if nodes[pid].name.is_none() {
+                                        nodes[pid].name = Some(word.to_string());
+                                    }
+                                }
+                            }
+                        } else if let Some(last_id) = last_closed {
+                            if nodes[last_id].name.is_none() {
+                                nodes[last_id].name = Some(word.to_string());
+                            }
+                            if let Some(pid) = nodes[last_id].parent_id {
+                                if nodes[pid].name.is_none() {
+                                    nodes[pid].name = Some(word.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if !stack.is_empty() {
+            return Err(format!(
+                "Malformed S-expression: unclosed parenthesis (depth: {})",
+                stack.len()
+            ));
+        }
+
+        Ok(nodes)
     }
 
     /// Builds CLI arguments for Movy TreeTracer (`movy sui test --trace --disable-dependency-checks`).
@@ -7297,8 +7596,47 @@ impl VmExecutionBridge {
                     if code != 0 && final_code == 0 {
                         final_code = code;
                     }
-                    combined_out.push_str(&String::from_utf8_lossy(&out.stdout));
+                    let stdout_str = String::from_utf8_lossy(&out.stdout);
+                    combined_out.push_str(&stdout_str);
                     combined_err.push_str(&String::from_utf8_lossy(&out.stderr));
+
+                    // PKG-74: Parse tree-sitter S-expression output into structured AST nodes and persist to CPG
+                    if !stdout_str.trim().is_empty() {
+                        match Self::parse_tree_sitter_sexp(&stdout_str) {
+                            Ok(nodes) => {
+                                combined_err.push_str(&format!(
+                                    "[TREE-SITTER-AST] parsed {} AST nodes for {}\n",
+                                    nodes.len(),
+                                    mv.display()
+                                ));
+                                let package_name = mv
+                                    .parent()
+                                    .and_then(|p| p.parent())
+                                    .and_then(|p| p.file_name())
+                                    .and_then(|s| s.to_str())
+                                    .unwrap_or("unknown_pkg");
+                                let module_name = mv
+                                    .file_stem()
+                                    .and_then(|s| s.to_str())
+                                    .unwrap_or("unknown_mod");
+                                let router = crate::storage_router::StorageRouter::default();
+                                if let Err(e) = router.persist_cpg_ast_nodes(package_name, module_name, &nodes) {
+                                    combined_err.push_str(&format!(
+                                        "[TREE-SITTER-AST] CPG persistence note for {}: {}\n",
+                                        mv.display(),
+                                        e
+                                    ));
+                                }
+                            }
+                            Err(e) => {
+                                combined_err.push_str(&format!(
+                                    "[TREE-SITTER-AST] parse error for {}: {}\n",
+                                    mv.display(),
+                                    e
+                                ));
+                            }
+                        }
+                    }
                 }
                 Ok(Err(e)) => {
                     return Ok(ProcessRunResult {

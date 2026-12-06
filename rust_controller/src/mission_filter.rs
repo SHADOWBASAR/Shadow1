@@ -9,6 +9,7 @@
 use sha2::Digest;
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::bandit_policy::{
     parse_movy_eval_metrics_file, validate_and_cap_leontief_e1_prior, LeontiefAtlasPrior,
@@ -19,6 +20,8 @@ use crate::storage_router::{PersistedFeedbackState, SophiaMissionKey};
 use crate::validation_gate::normalize_sui_address;
 
 /// Known non-DeFi / stdlib / compiler-test / calibration package identifiers.
+/// Generic defect-class tokens (overflow, variant, precision_loss, etc.) are excluded
+/// so that real protocol defect variants remain valid audit targets.
 const REJECTED_PACKAGE_TOKENS: &[&str] = &[
     "std",
     "move_stdlib",
@@ -33,15 +36,13 @@ const REJECTED_PACKAGE_TOKENS: &[&str] = &[
     "hello_dep",
     "mole_oracle",
     "mole_vault",
-    "oracle_sets",
-    "precision_loss",
-    "overflow",
-    "overflow_oracle",
-    "transfer_vector",
-    "variant",
-    "vector_ref",
     "shadow_canary_pkg",
     "movy_isolated_markets",
+    "tests",
+    "test",
+    "fixtures",
+    "fixture",
+    "calibration",
 ];
 
 /// Module substrings that unconditionally indicate test, mock, stdlib, or calibration harnesses.
@@ -62,9 +63,9 @@ const REJECTED_MODULE_SUBSTRINGS: &[&str] = &[
 ];
 
 /// Exact boilerplate / non-DeFi module names excluded from production missions.
+/// Real DeFi modules such as `acl`, `constants`, `utils`, `factory`, `config`
+/// must NOT be rejected merely by module name.
 const REJECTED_EXACT_MODULES: &[&str] = &[
-    "acl",
-    "constants",
     "errors",
     "version",
     "events",
@@ -80,14 +81,124 @@ const REJECTED_EXACT_MODULES: &[&str] = &[
     "hello",
     "hello_dep",
     "mole_oracle",
-    "precision_loss",
-    "overflow",
-    "overflow_oracle",
-    "transfer_vector",
-    "variant",
-    "vector_ref",
     "test_coin",
 ];
+
+/// Explicit observable rejection reason for targets dropped by the production DeFi filter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FilterDropReason {
+    EmptyTarget,
+    SystemOrTestAddress,
+    StdlibOrCompilerTestPackage,
+    BelobogTarget,
+    RejectedExactModule,
+    TestModule,
+    RejectedModuleSubstring,
+    TestFunction,
+    UnverifiedModuleHint,
+}
+
+impl FilterDropReason {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::EmptyTarget => "empty_target",
+            Self::SystemOrTestAddress => "system_or_test_address",
+            Self::StdlibOrCompilerTestPackage => "stdlib_or_compiler_test_package",
+            Self::BelobogTarget => "belobog_target",
+            Self::RejectedExactModule => "rejected_exact_module",
+            Self::TestModule => "test_module",
+            Self::RejectedModuleSubstring => "rejected_module_substring",
+            Self::TestFunction => "test_function",
+            Self::UnverifiedModuleHint => "unverified_module_hint",
+        }
+    }
+}
+
+/// Process-wide drop telemetry snapshot for production DeFi mission filtering.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct FilterDropStats {
+    pub empty_target: u64,
+    pub system_or_test_address: u64,
+    pub stdlib_or_compiler_test_package: u64,
+    pub belobog_target: u64,
+    pub rejected_exact_module: u64,
+    pub test_module: u64,
+    pub rejected_module_substring: u64,
+    pub test_function: u64,
+    pub unverified_module_hint: u64,
+    pub total_drops: u64,
+}
+
+static FILTER_DROPS_EMPTY: AtomicU64 = AtomicU64::new(0);
+static FILTER_DROPS_SYSTEM_ADDR: AtomicU64 = AtomicU64::new(0);
+static FILTER_DROPS_STDLIB_TEST_PKG: AtomicU64 = AtomicU64::new(0);
+static FILTER_DROPS_BELOBOG: AtomicU64 = AtomicU64::new(0);
+static FILTER_DROPS_REJECTED_EXACT_MOD: AtomicU64 = AtomicU64::new(0);
+static FILTER_DROPS_TEST_MOD: AtomicU64 = AtomicU64::new(0);
+static FILTER_DROPS_REJECTED_MOD_SUBSTR: AtomicU64 = AtomicU64::new(0);
+static FILTER_DROPS_TEST_FN: AtomicU64 = AtomicU64::new(0);
+static FILTER_DROPS_UNVERIFIED_HINT: AtomicU64 = AtomicU64::new(0);
+
+pub fn record_filter_drop(reason: FilterDropReason, detail: &str) {
+    let counter = match reason {
+        FilterDropReason::EmptyTarget => &FILTER_DROPS_EMPTY,
+        FilterDropReason::SystemOrTestAddress => &FILTER_DROPS_SYSTEM_ADDR,
+        FilterDropReason::StdlibOrCompilerTestPackage => &FILTER_DROPS_STDLIB_TEST_PKG,
+        FilterDropReason::BelobogTarget => &FILTER_DROPS_BELOBOG,
+        FilterDropReason::RejectedExactModule => &FILTER_DROPS_REJECTED_EXACT_MOD,
+        FilterDropReason::TestModule => &FILTER_DROPS_TEST_MOD,
+        FilterDropReason::RejectedModuleSubstring => &FILTER_DROPS_REJECTED_MOD_SUBSTR,
+        FilterDropReason::TestFunction => &FILTER_DROPS_TEST_FN,
+        FilterDropReason::UnverifiedModuleHint => &FILTER_DROPS_UNVERIFIED_HINT,
+    };
+    let n = counter.fetch_add(1, Ordering::Relaxed) + 1;
+    // Log only on powers of two to keep journald bounded on high-volume corpora.
+    if n.is_power_of_two() {
+        eprintln!("[MissionFilter Drop] reason={} count={} sample_target={}", reason.as_str(), n, detail);
+    }
+}
+
+impl FilterDropStats {
+    pub fn snapshot() -> Self {
+        let empty = FILTER_DROPS_EMPTY.load(Ordering::Relaxed);
+        let sys = FILTER_DROPS_SYSTEM_ADDR.load(Ordering::Relaxed);
+        let stdlib = FILTER_DROPS_STDLIB_TEST_PKG.load(Ordering::Relaxed);
+        let belobog = FILTER_DROPS_BELOBOG.load(Ordering::Relaxed);
+        let exact = FILTER_DROPS_REJECTED_EXACT_MOD.load(Ordering::Relaxed);
+        let test_mod = FILTER_DROPS_TEST_MOD.load(Ordering::Relaxed);
+        let substr = FILTER_DROPS_REJECTED_MOD_SUBSTR.load(Ordering::Relaxed);
+        let test_fn = FILTER_DROPS_TEST_FN.load(Ordering::Relaxed);
+        let hint = FILTER_DROPS_UNVERIFIED_HINT.load(Ordering::Relaxed);
+        Self {
+            empty_target: empty,
+            system_or_test_address: sys,
+            stdlib_or_compiler_test_package: stdlib,
+            belobog_target: belobog,
+            rejected_exact_module: exact,
+            test_module: test_mod,
+            rejected_module_substring: substr,
+            test_function: test_fn,
+            unverified_module_hint: hint,
+            total_drops: empty + sys + stdlib + belobog + exact + test_mod + substr + test_fn + hint,
+        }
+    }
+
+    pub fn reset() {
+        FILTER_DROPS_EMPTY.store(0, Ordering::Relaxed);
+        FILTER_DROPS_SYSTEM_ADDR.store(0, Ordering::Relaxed);
+        FILTER_DROPS_STDLIB_TEST_PKG.store(0, Ordering::Relaxed);
+        FILTER_DROPS_BELOBOG.store(0, Ordering::Relaxed);
+        FILTER_DROPS_REJECTED_EXACT_MOD.store(0, Ordering::Relaxed);
+        FILTER_DROPS_TEST_MOD.store(0, Ordering::Relaxed);
+        FILTER_DROPS_REJECTED_MOD_SUBSTR.store(0, Ordering::Relaxed);
+        FILTER_DROPS_TEST_FN.store(0, Ordering::Relaxed);
+        FILTER_DROPS_UNVERIFIED_HINT.store(0, Ordering::Relaxed);
+    }
+}
+
+pub fn get_filter_drop_stats() -> FilterDropStats {
+    FilterDropStats::snapshot()
+}
 
 /// Canonical Sui DeFi / Oracle / Bridge protocol tokens accepted as verified production targets.
 const VERIFIED_DEFI_PROTOCOL_TOKENS: &[&str] = &[
@@ -142,14 +253,24 @@ pub fn is_sui_stdlib_or_compiler_test_package(pkg_hint: &str) -> bool {
         return true;
     }
     let pkg_l = trimmed.to_ascii_lowercase();
-    if pkg_l.contains("defensive_audit")
-        || pkg_l.contains("_mock")
+    if pkg_l.contains("belobog")
+        || pkg_l.contains("defensive_audit")
+        || pkg_l.contains("mock")
+        || pkg_l.contains("calibration")
         || pkg_l.contains("fixture")
         || pkg_l.contains("test_helper")
         || pkg_l.contains("test_util")
         || pkg_l.contains("for_testing")
         || pkg_l.contains("shadow_canary")
         || pkg_l.contains("isolated_markets")
+        || pkg_l.contains("tests/")
+        || pkg_l.contains("tests\\")
+        || pkg_l.contains("/tests")
+        || pkg_l.contains("\\tests")
+        || pkg_l.contains("fixtures/")
+        || pkg_l.contains("fixtures\\")
+        || pkg_l.contains("/fixtures")
+        || pkg_l.contains("\\fixtures")
         || pkg_l == "specs"
         || pkg_l.ends_with("::specs")
         || pkg_l.ends_with("::0x6")
@@ -173,44 +294,60 @@ pub fn is_sui_stdlib_or_compiler_test_package(pkg_hint: &str) -> bool {
     false
 }
 
-/// Strict production DeFi target filter.
-///
-/// Rejects:
-/// - All Sui stdlib/system/compiler-test packages (`0x1..0x8`, 64-hex padded forms,
-///   `0x42`, `0xdeadbeef`, `::0x6`, `::0x7`, `::specs`).
-/// - Module names containing `defensive_audit`, `mock`, `fixture`, `test_helper`,
-///   `test_util`, `for_testing`, `returnrefs`, `bit_vector`, `display`,
-///   `display_registry`, `sui_system`, or exact boilerplate modules (`acl`,
-///   `constants`, `errors`, `version`, `events`).
-/// - Function names starting with `test_` or ending with `_for_testing` / `_test`.
-pub fn is_verified_production_defi_target(pkg_hint: &str, mod_name: &str, fn_name: &str) -> bool {
+/// Returns Ok(()) if the target passes the production DeFi filter, or Err(reason) describing
+/// why it was rejected.
+pub fn check_production_defi_target(
+    pkg_hint: &str,
+    mod_name: &str,
+    fn_name: &str,
+) -> Result<(), FilterDropReason> {
     let mod_trimmed = mod_name.trim();
     let fn_trimmed = fn_name.trim();
     if mod_trimmed.is_empty() || fn_trimmed.is_empty() {
-        return false;
+        return Err(FilterDropReason::EmptyTarget);
+    }
+
+    let pkg_l = pkg_hint.trim().to_ascii_lowercase();
+    if pkg_l.contains("belobog") {
+        return Err(FilterDropReason::BelobogTarget);
+    }
+
+    if is_rejected_system_or_test_address(pkg_hint.trim()) {
+        return Err(FilterDropReason::SystemOrTestAddress);
     }
 
     if is_sui_stdlib_or_compiler_test_package(pkg_hint) {
-        return false;
+        return Err(FilterDropReason::StdlibOrCompilerTestPackage);
     }
+
     if is_rejected_system_or_test_address(mod_trimmed) {
-        return false;
+        return Err(FilterDropReason::SystemOrTestAddress);
     }
 
     let mod_l = mod_trimmed.to_ascii_lowercase();
     let fn_l = fn_trimmed.to_ascii_lowercase();
 
-    // Check module name segments (handles qualified forms like `0x2::display` or `pkg::acl`).
+    if mod_l.contains("belobog") {
+        return Err(FilterDropReason::BelobogTarget);
+    }
+
+    // Check module name segments (handles qualified forms like `0x2::display` or `pkg::specs`).
     for seg in mod_l.split("::") {
         let s = seg.trim();
         if s.is_empty() {
             continue;
         }
-        if is_rejected_system_or_test_address(s) || REJECTED_EXACT_MODULES.contains(&s) {
-            return false;
+        if is_rejected_system_or_test_address(s) {
+            return Err(FilterDropReason::SystemOrTestAddress);
+        }
+        if s.contains("belobog") {
+            return Err(FilterDropReason::BelobogTarget);
+        }
+        if REJECTED_EXACT_MODULES.contains(&s) {
+            return Err(FilterDropReason::RejectedExactModule);
         }
         if s.ends_with("_tests") || s.ends_with("_test") || s.starts_with("test_") {
-            return false;
+            return Err(FilterDropReason::TestModule);
         }
     }
 
@@ -218,7 +355,7 @@ pub fn is_verified_production_defi_target(pkg_hint: &str, mod_name: &str, fn_nam
         .iter()
         .any(|bad| mod_l.contains(bad))
     {
-        return false;
+        return Err(FilterDropReason::RejectedModuleSubstring);
     }
 
     if fn_l.starts_with("test_")
@@ -228,35 +365,84 @@ pub fn is_verified_production_defi_target(pkg_hint: &str, mod_name: &str, fn_nam
         || fn_l.contains("for_testing")
         || fn_l.contains("movy_post_")
     {
-        return false;
+        return Err(FilterDropReason::TestFunction);
     }
 
-    true
+    Ok(())
+}
+
+/// Strict production DeFi target filter.
+///
+/// Rejects:
+/// - All Sui stdlib/system/compiler-test packages (`0x1..0x8`, 64-hex padded forms,
+///   `0x42`, `0xdeadbeef`, `::0x6`, `::0x7`, `::specs`).
+/// - Module names containing `defensive_audit`, `mock`, `fixture`, `test_helper`,
+///   `test_util`, `for_testing`, `returnrefs`, `bit_vector`, `display`,
+///   `display_registry`, `sui_system`, or exact synthetic test/prover modules.
+/// - Function names starting with `test_` or ending with `_for_testing` / `_test`.
+///
+/// Production DeFi modules such as `acl`, `constants`, `utils`, `factory`, `config`
+/// of real protocols are accepted and not rejected by module name.
+pub fn is_verified_production_defi_target(pkg_hint: &str, mod_name: &str, fn_name: &str) -> bool {
+    match check_production_defi_target(pkg_hint, mod_name, fn_name) {
+        Ok(()) => true,
+        Err(reason) => {
+            let detail = format!("{}::{}::{}", pkg_hint, mod_name, fn_name);
+            record_filter_drop(reason, &detail);
+            false
+        }
+    }
+}
+
+/// Checks whether a raw `module_id` absent from `canonical_module_nodes_bulk.jsonl`
+/// explicitly names a verified production DeFi protocol rather than an internal/audit harness.
+pub fn check_verified_defi_module_id_hint(mod_id: &str) -> Result<(), FilterDropReason> {
+    let trimmed = mod_id.trim();
+    if trimmed.is_empty() {
+        return Err(FilterDropReason::EmptyTarget);
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    if lower.contains("belobog") {
+        return Err(FilterDropReason::BelobogTarget);
+    }
+    if is_rejected_system_or_test_address(trimmed) {
+        return Err(FilterDropReason::SystemOrTestAddress);
+    }
+    if is_sui_stdlib_or_compiler_test_package(trimmed) {
+        return Err(FilterDropReason::StdlibOrCompilerTestPackage);
+    }
+    if REJECTED_MODULE_SUBSTRINGS
+        .iter()
+        .any(|bad| lower.contains(bad))
+    {
+        return Err(FilterDropReason::RejectedModuleSubstring);
+    }
+    if lower.starts_with("mod_")
+        && !VERIFIED_DEFI_PROTOCOL_TOKENS
+            .iter()
+            .any(|tok| lower.contains(tok))
+    {
+        return Err(FilterDropReason::UnverifiedModuleHint);
+    }
+    if !VERIFIED_DEFI_PROTOCOL_TOKENS
+        .iter()
+        .any(|tok| lower.contains(tok))
+    {
+        return Err(FilterDropReason::UnverifiedModuleHint);
+    }
+    Ok(())
 }
 
 /// Checks whether a raw `module_id` absent from `canonical_module_nodes_bulk.jsonl`
 /// explicitly names a verified production DeFi protocol rather than an internal/audit harness.
 pub fn is_verified_defi_module_id_hint(mod_id: &str) -> bool {
-    let trimmed = mod_id.trim();
-    if trimmed.is_empty() {
-        return false;
+    match check_verified_defi_module_id_hint(mod_id) {
+        Ok(()) => true,
+        Err(reason) => {
+            record_filter_drop(reason, mod_id);
+            false
+        }
     }
-    if is_sui_stdlib_or_compiler_test_package(trimmed) {
-        return false;
-    }
-    let lower = trimmed.to_ascii_lowercase();
-    if REJECTED_MODULE_SUBSTRINGS
-        .iter()
-        .any(|bad| lower.contains(bad))
-    {
-        return false;
-    }
-    if lower.starts_with("mod_") && !VERIFIED_DEFI_PROTOCOL_TOKENS.iter().any(|tok| lower.contains(tok)) {
-        return false;
-    }
-    VERIFIED_DEFI_PROTOCOL_TOKENS
-        .iter()
-        .any(|tok| lower.contains(tok))
 }
 
 /// Real measured hotspot record extracted from a live Movy worker's `output_latest/eval.json[l]`.
@@ -818,6 +1004,8 @@ pub struct GraphActionContext {
     pub analytics: GraphAnalyticsSummary,
     pub knowdit_facts: KnowditFactsSummary,
     pub domain_hit_counts: HashMap<String, usize>,
+    /// PKG-74: tree-sitter AST facts per module from `kuzu_cpg.db` (`StorageRouter::cpg_ast_fact_counts_cached`).
+    pub cpg_ast_fact_counts: HashMap<String, usize>,
 }
 
 /// Per-mission component breakdown for `[GraphActionLoop]` logging and bounded scoring.
@@ -829,6 +1017,7 @@ pub struct GraphActionBoostBreakdown {
     pub bridge_hub: f64,
     pub knowdit_flags: usize,
     pub domain_hits: usize,
+    pub cpg_ast_facts: usize,
     pub graph_action_boost: f64,
 }
 
@@ -1294,6 +1483,7 @@ pub fn load_graph_action_context(
         analytics: load_graph_analytics_summary(ipc_dir),
         knowdit_facts: load_knowdit_facts_summary(ipc_dir),
         domain_hit_counts: domain_hit_counts.unwrap_or_default(),
+        cpg_ast_fact_counts: HashMap::new(),
     }
 }
 
@@ -1453,6 +1643,14 @@ pub fn compute_graph_action_boost(
     } else {
         0.0
     };
+    // AST facts prove source grounding, not risk: a fixed, small tie-breaker only.
+    let cpg_ast_facts = ctx
+        .cpg_ast_fact_counts
+        .get(&seed_mod)
+        .or_else(|| ctx.cpg_ast_fact_counts.get(&clean_graph_module_key(&seed.target_module)))
+        .copied()
+        .unwrap_or(0);
+    let cpg_contrib = if cpg_ast_facts > 0 { 0.005 } else { 0.0 };
 
     let visit_decay = 1.0 / (1.0 + 0.35 * (visits as f64));
     let raw_total = (katz_contrib
@@ -1460,7 +1658,8 @@ pub fn compute_graph_action_boost(
         + attack_path_contrib
         + bridge_contrib
         + knowdit_contrib
-        + domain_contrib)
+        + domain_contrib
+        + cpg_contrib)
         * visit_decay;
     let bounded_boost = if raw_total.is_finite() {
         raw_total.clamp(0.0, MAX_GRAPH_ACTION_BOOST)
@@ -1475,6 +1674,7 @@ pub fn compute_graph_action_boost(
         bridge_hub: bridge_signal,
         knowdit_flags,
         domain_hits,
+        cpg_ast_facts,
         graph_action_boost: bounded_boost,
     }
 }
@@ -1486,7 +1686,7 @@ pub fn format_graph_action_loop_log(
     breakdown: &GraphActionBoostBreakdown,
 ) -> String {
     format!(
-        "[GraphActionLoop] target={}::{}::{} sbf_prior={:.4} katz={:.4} knn={:.4} attack_path={:.4} knowdit_flags={} domain_hits={} -> graph_action_boost={:.4}",
+        "[GraphActionLoop] target={}::{}::{} sbf_prior={:.4} katz={:.4} knn={:.4} attack_path={:.4} knowdit_flags={} domain_hits={} cpg_ast_facts={} -> graph_action_boost={:.4}",
         seed.target_protocol,
         seed.target_module,
         seed.target_function,
@@ -1496,6 +1696,7 @@ pub fn format_graph_action_loop_log(
         breakdown.attack_path,
         breakdown.knowdit_flags,
         breakdown.domain_hits,
+        breakdown.cpg_ast_facts,
         breakdown.graph_action_boost,
     )
 }
@@ -2657,8 +2858,6 @@ fn is_non_defi_utility_or_stub_module(mod_leaf_lc: &str) -> bool {
             | "migration"
             | "event"
             | "events"
-            | "utils"
-            | "util"
             | "hot_potato_vector"
             | "parser"
             | "channel"
@@ -2781,7 +2980,7 @@ pub fn is_admin_or_setup_non_defi_target(protocol: &str, module: &str, function:
     }
     let is_admin_mod = matches!(
         mod_leaf.as_str(),
-        "admin" | "governance" | "acl" | "cap" | "config" | "registry" | "setup" | "initializer" | "factory" | "metadata"
+        "admin" | "governance" | "cap" | "registry" | "setup" | "initializer" | "metadata"
     );
     if is_admin_mod && !has_core_defi_or_oracle_operation("", &fn_lc) {
         return true;

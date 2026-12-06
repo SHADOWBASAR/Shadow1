@@ -74,3 +74,28 @@ flowchart TD
     GD -->|"Technisch bewiesen, <= $100"| E2
     GD -->|"> $100 Mainnet-CP Replay"| E3
 ```
+
+---
+
+### § 36.5 Befund Missionsfilter & Stummes Verwerfen von DeFi-Zielen (`mission_filter.rs` & `search_space_4d.rs`) — Korrekturplan (PKG-74)
+
+Im Capability-Recovery-Audit vom 2026-12-06 ([`docs/reports/2026-12-06-capability-recovery-audit.md`](../../reports/2026-12-06-capability-recovery-audit.md), Befund R3/R3b) wurde aufgedeckt, dass der Filtermechanismus des Rust-Controllers produktive DeFi-Module und -Funktionen stumm vor der Ausführung verwirft:
+
+1. **Audit-Befund (Fakt vs. Hypothese):**
+   - **Stumme Verwerfungen (`search_space_4d.rs:1391-1393, 1640-1642`):** In `search_space_4d.rs` werden abgewiesene Missionskandidaten und Seeds über ein einfaches `if !is_production_defi_target(...) { continue; }` **vollständig stumm gedroppt** — es erfolgt weder ein Log-Eintrag (`tracing::debug!`/`warn!`) noch eine Inkrementierung von Telemetriezählern.
+   - **Pauschale Sperre realer DeFi-Module (`mission_filter.rs:34-39, 62-63, 2660, 2774`):**
+     - `cetusclmm::acl` (`external_frameworks/cetus-clmm-interface/sui/cetus_clmm/sources/acl.move:8`) wird durch `REJECTED_EXACT_MODULES` pauschal verworfen, was die Entdeckung von Access-Control- und Privilegien-Eskalationsdefekten blockiert.
+     - `deepbook::constants` (`external_frameworks/deepbookv3/packages/deepbook/sources/helper/constants.move:4`) wird durch `REJECTED_EXACT_MODULES` abgewiesen.
+     - `deepbook::utils` (`.../utils.move:4`) enthält arithmetische Hilfsroutinen wie `encode_order_id` (Bitshift-Arithmetik für Order-IDs/Preise) und wird über `is_non_defi_utility_or_stub_module` (:2660) als vermeintlicher Non-DeFi-Stub verworfen.
+     - `cetusclmm::factory` & `config`: Werden über `is_admin_or_setup_non_defi_target` (:2774) blockiert, sofern kein `CORE_OPS`-Token im Funktionsnamen vorhanden ist.
+     - **Belobog-Fixture-Tokens als Paketsperre:** Die Tokens `mole_oracle`, `precision_loss`, `overflow`, `overflow_oracle`, `variant`, `transfer_vector` (`mission_filter.rs:34-39`) stammen aus Belobog-Testdaten (`external_frameworks/belobog/crates/belobog/test-data/`), sperren aber jedes echte Move-Modul mit den Segmentnamen `overflow` oder `variant`.
+   - **Scheduler- vs. Gate-Inkonsistenz:** `scheduler.rs:1252` mappt `belobog`, `concolic` und `treetracer` auf `ToolArm::MovyConcolic`, während `result_schema.rs:227,432` und `mission_filter.rs:568` dieselben Bezeichner hart als Regel-9-Verstoß ablehnen.
+   - **Hypothese:** Durch diese Filter gehen systematisch legitime Defektvarianten (z. B. Privilege Escalation in ACLs, Precision-Loss in Order-Berechnungen) verloren, bevor sie die Verifikations-Pipeline erreichen können.
+
+2. **Verbindlicher Korrekturplan (PKG-74):**
+   - **Kontextueller Ausschluss:** `REJECTED_EXACT_MODULES` (`acl`, `constants`, `utils`, `factory`) wird strikt auf Systemadressen (`0x1..0x8`) beschränkt; für verifizierte DeFi-Pakete (`VERIFIED_DEFI_PROTOCOL_TOKENS`) werden die Module freigegeben.
+   - **Fixture-Token-Bereinigung:** Die Tokens `overflow`, `variant`, `precision_loss`, `transfer_vector` werden aus `REJECTED_PACKAGE_TOKENS` entfernt, damit Move-Module mit diesen Namen nicht mehr pauschal blockiert werden.
+   - **Telemetrie statt Silent Drop:** Das stumme `continue;` in `search_space_4d.rs:1392, 1641` wird durch `tracing::debug!(target, reason, "rejected_mission")` und einen Metrikzähler `rejected_missions_total{reason=...}` ersetzt.
+   - **Scheduler-Harmonisierung:** Tilgung der Belobog-Strings im Scheduler zugunsten kanonischer `MovyConcolic`-Nomenklatur; Regel 9 (Belobog ist niemals Zeuge) bleibt unantastbar.
+   - **Test-Absicherung:** Anpassung von `rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs`, um Positivtests für `cetusclmm::acl`, `deepbook::utils` und `cetusclmm::factory` zu etablieren.
+

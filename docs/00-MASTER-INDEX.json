@@ -3802,6 +3802,21 @@
         "docs/progress.json",
         "implementation_plan.md"
       ]
+    },
+    {
+      "level": 2,
+      "title": "§49.22 Capability-Recovery-Audit & PKG-74 (`2026-12-06`, in Arbeit, nicht abgenommen)",
+      "start_line": 4645,
+      "end_line": 4661,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "IN_PROGRESS_NOT_ACCEPTED",
+      "code_entrypoints": [
+        "docs/00-CAPABILITY-TRACE-INDEX.md",
+        "docs/memory/CAPABILITY_TRACE_INDEX.json",
+        "docs/plans/stages/STAGE-17.md",
+        "rust_controller/src/mission_filter.rs",
+        "rust_controller/src/storage_router.rs"
+      ]
     }
   ]
 }

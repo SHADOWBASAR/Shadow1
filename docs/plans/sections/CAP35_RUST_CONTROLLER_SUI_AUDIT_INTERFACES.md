@@ -79,3 +79,26 @@ flowchart LR
     CR --> CTL
     CTL -->|"Receipts, Episoden & SUPPORTS/REFUTES"| EM
 ```
+
+---
+
+### § 35.5 Rolle des Sui-Audit-MCP (`suiAuditLocal` / `sui-shadow-audit-local`) & Abgrenzung zu Laufzeit-Evidenz (PKG-74)
+
+1. **Rolle, Schutzgrenzen & Aufgabenbereich:**
+   - Der lokale MCP-Server `suiAuditLocal` (in FastMCP und Konfigurationen auch `sui-shadow-audit-local` genannt, implementiert in [`src/sui_audit_workflow/mcp_server.py`](../../../src/sui_audit_workflow/mcp_server.py)) dient ausschließlich der **Validierung beschränkter JSON-Artefakte gegen `.github/schemas/*.schema.json` für externe Offline-Disclosure-Pakete** (`audit-run.schema.json`, `candidate-finding.schema.json`, `validation-result.schema.json`).
+   - Er besitzt **strikt keine Shell-, Schreib- oder Netzwerk-Fähigkeiten** (reiner In-Memory-Validator).
+   - **Klarstellung der Beweiskraft:** Seine Ausgabe ist **reine Datenintegritätsprüfung** (Schema-Validität). Sie belegt weder eine Autorisierung noch die sachliche Richtigkeit eines Fundes und ist **niemals ein Finding und niemals E1-, E2- oder E3-Evidenz**!
+   - Die internen V13-Laufzeitverträge, Ausführungs-Events und Verifikations-Gates auf GCP/Azure werden separat und verbindlich durch [`config/system-contracts.json`](../../../config/system-contracts.json) geregelt.
+
+2. **Bestandsaufnahme: Vorkommen in `docs/` und `scripts/`, die MCP-Validierung oder -Tools fälschlich als Evidenz/Findings darstellen (Read-Only Scan):**
+   - **`scripts/shadow_pc_node.py` (Zeile 382):** Bettet `"strict_output_schema": "candidate-finding.schema.json"` in MinimalAiContextPackets ein und suggeriert Schemakonformität als Finding-Qualitätskriterium.
+   - **`scripts/_archive_202611/cluster_return_channel.py` (Zeile 226):** Nutzt `"strict_output_schema": "candidate-finding.schema.json"` im Return-Channel für Bounties.
+   - **`scripts/_archive_202611/sync_all_findings_to_cluster.py` (Zeile 232) & `sync_cluster_docs_and_all_bounties.py` (Zeile 232):** Setzen `candidate-finding.schema.json` als Pflichtschema für Cluster-Sync verifizierter Findings.
+   - **`docs/ANLEITUNG_UND_MASTER_ROADMAP.md`:** Stellt Schemavalidierung in `.github/schemas/` als Evidenz-Gating für 4D-Kandidaten dar.
+   - **`docs/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md`:** Beschreibt `sui-shadow-audit-local` mit `get_verified_bounty_candidates` als direkten Abrufkanal verifizierter Bounties.
+   - **`docs/10_DOMAENENWISSEN_SILAEREN_BUCKETS_COGNEE_KUZU_SOPHIA3_NEO4J_BQ_SPANNER_LOOP.md`:** Koppelt `sui-shadow-audit-local` direkt an den Finding-Echtzeit-Regelkreis.
+   - **`docs/48_MASTER_IMPLEMENTATION_PLAN_64GB_VM_CONSOLIDATION_AND_LIVE_MCP_TELEMETRY.md`:** Führt hypothetisches Tool `get_live_vm_and_belobog_telemetry` im MCP-Server als Telemetrie-Beweis.
+   - **`docs/70_VM_COMPLETE_FUNCTION_DATAFLOW_AND_LIVE_FINDINGS_AUDIT.md`:** Behauptet MCP-Tools wie `orchestrate_movy_full_capabilities` und `run_bigquery_ai_ml_suite` als Finding-Generatoren.
+   - **`docs/SWARM_ZERO_SHOT_BOOTSTRAP.md` / `docs/COMPLETE_CONVERSATION_HISTORY.md`:** Verknüpft MCP-Tools mit Zero-Shot-Bootstrap und Fund-Verifikation.
+   - **`docs/Optimierte Move-Verifikations- & Cloud-Pipeline.md`:** Bezeichnet MCP-Host als Pipeline für verifizierte Graph-Knoten.
+

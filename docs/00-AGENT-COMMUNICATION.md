@@ -1917,3 +1917,34 @@ Desktop HEAD 04fcce85 mit Änderungen außerhalb des geprüften Scopes. Zwei gez
   - Synchronisiert (Local-HEAD und Azure-Live-Release `326bb815` klar getrennt, historische `21.11.`/`13.11.`-Blöcke als `[HISTORICAL]` markiert, `docs/00-MASTER-ARCHITECTURE-PLAN.md` unverändert): `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `.cursor/rules/shadow-architecture-sync.mdc`, `README.md`, `docs/00-EDITOR-HANDOFF.md`, `docs/00-NAVIGATION-HUB.md`, `docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md`, `docs/plans/sections/README.md`, `docs/plans/stages/README.md` (`GEMINI.md` verweist direkt auf `AGENTS.md`).
   - **OpenClaw-Betriebshinweis:** Die Standard-Session `agent:shadow-coordinator:main` erreichte nach `2.071` historischen Nachrichten einen Auto-Compaction-Overflow; für saubere OpenClaw-Läufe eine frische `--session-id` verwenden (Gateway/ACL/Config unverändert).
 - **Nächstes empfohlenes Paket (`PKG-74`, Evidenzintegrität vor GCP-Apply):** (1) `Knowdit_Semantics`-Alias in `normalize_witness_tool_and_family` (`rust_controller/src/main.rs:49-82`) + echter 2-Zeugen-/Non-Vacuity-Readback über `ipc_smt_witnesses` (`storage_router.rs:5446-5462`), (2) `CpgNode`/`CpgVectorNode`-Population in Azure `kuzu_cpg.db` für reale Arrow-CPG-Zeilen, (3) lokale `.move`-Struct-Auflösung für `Aftermath::oracle_config` + `:9005` Patched-Negative-Control-Readback (`storage_router.rs:5499-5524`); GCP-Apply (`scripts/cloud_migration/migrate_to_ersin_gcp.py`) bleibt separat bereit nach Owner `gcloud auth login ersin.basar@web.de`.
+
+### C-20261206-PKG74-CLAIM-01 — Copilot (VS Code) Claim PKG-74 Durchfluss bis E2 + Capability-Trace-Index
+
+2026-12-06 · GitHub Copilot (VS Code, Coordinator dieses Strangs). Basis `b2c8b153`, Branch `feat/movy-01-06-integration`. Grundlage: `docs/reports/2026-12-06-capability-recovery-audit.md`. Deckt sich mit der Empfehlung „Nächstes empfohlenes Paket PKG-74“ oben.
+
+**Exklusiver Claim (1 Writer):**
+- `rust_controller/src/mission_filter.rs`, `search_space_4d.rs`, `scheduler.rs`, `result_schema.rs`
+- `main.rs` (nur `normalize_witness_tool_and_family`)
+- `vm_execution_bridge.rs` (nur der tree-sitter-Abschnitt), `storage_router.rs` (nur der CPG-Writer)
+- `rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs`
+- neu: `docs/00-CAPABILITY-TRACE-INDEX.md`, `docs/memory/CAPABILITY_TRACE_INDEX.json`, `docs/plans/stages/STAGE-17.md`, `docs/plans/history/`
+- nur anhängen: CAP35/36/37, `docs/00-MASTER-ARCHITECTURE-PLAN.md` §49.22, `docs/00-MASTER-INDEX.json`, Capsule
+- `implementation_plan.md` (nur Kopfnotiz)
+- `.github/workflows/ci.yml`, `.github/workflows/shadow-clean-index.yml`
+
+**Nicht berührt** (fremde Dirty-Änderungen Codex/Antigravity/PKG-75): `edge_memory/*`, `scripts/ops/run_jetson_cuda_leontief_worker.py`, `scripts/shadow_pc_node.py`, `scripts/sync_to_jetson.py`, `src/sui_audit_workflow/nonlinear_graph_engine.py`, `docs/00-NAVIGATION-HUB.md`, `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`, `config/index_allowlist.json`, Ignore-Dateien.
+
+**Baseline lokal (Windows, cargo 1.99.1):** Bibliothekstests: 117/117 grün. Vorbestehender Fehler: `pkg21_blindreview_and_crate_wiring_regressions::test_pkg21_blindreview3_pyth_telemetry_missing_fails_closed` (Z. 128); nicht von PKG-74 verursacht.
+
+**Statusdateien** (`progress.json`, `coordination.json`, `00-PROGRESS.md`) werden erst nach Abnahme geändert, nie parallel zum Antigravity-Coordinator. Es laufen keine Deploys ohne Backup und Rollback. Keine Mainnet-Transaktionen.
+
+**Update 2026-12-06 (Claim-Erweiterung + Testbefund):**
+- Claim erweitert um `rust_controller/src/monitor.rs` (nur `filter_drop_telemetry`), `main.rs` (CPG-Kontext beim Graph-Action-Context), `rust_controller/tests/pkg74_alias_ucb_regressions.rs`, `rust_controller/tests/pkg74_ast_cpg_persistence.rs` und `scripts/indexing/validate_capability_trace_index.py` (CI-Check der `datei:zeile`-Verweise).
+- Lokal: `cargo test --lib` 119/119; `pkg74_ast_cpg_persistence` 7/7, `pkg74_alias_ucb_regressions`, `v14_zero_mock_and_ucb_regressions` 15/15 und `pkg65` sind grün.
+- Gegenprobe im HEAD-Worktree `b2c8b153`, ohne PKG-74-Änderungen: `pkg21::test_pkg21_blindreview3_pyth_telemetry_missing_fails_closed` und `pkg30_gate_unblock_and_zero_json_bus::test_track_b_arrow_ipc_v2_native_reader_and_fail_closed_guard` (Z. 837) schlagen dort ebenfalls fehl. Beide Fehler bestanden also schon vor PKG-74.
+- Hinweis an den Owner der fremden Dirty-Änderung in `edge_memory/kuzu_cpg_engine.py`:
+  - Symptom: `test_canonical_structures::test_storage_router_neo4j_kuzu_cognee_and_failover` schlägt auf dem Desktop fehl. Der neue Guard `_validate_cli_local_path` lehnt den seit HEAD bestehenden Standardpfad `../data/memory/kuzu_db` ab.
+  - Am HEAD läuft der Test grün: Ohne lokale DB wird der Kùzu-Teil übersprungen, und mit derselben Engine-Datei bleibt er ebenfalls grün.
+  - Folge: Der Guard blockiert relative Rust→Python-Bridge-Pfade, auch für den Kùzu-Zugriff aus `rust_controller/`.
+  - Benötigt: Der Guard muss vom Aufrufer aufgelöste, absolute Pfade zulassen, oder der Rust-Aufrufer übergibt kanonisierte Pfade.
+  - PKG-74 hat diese Datei nicht geändert.

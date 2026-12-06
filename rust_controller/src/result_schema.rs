@@ -239,6 +239,15 @@ impl NormalizedResult {
         let t1 = self.evaluated_tool.trim().to_lowercase();
         let t2 = self.secondary_tool.trim().to_lowercase();
 
+        if t1.contains("belobog") || t2.contains("belobog") {
+            return Err("REJECTED_RULE1_BELOBOG_BLOCKED: 'belobog' is a historical capability alias and cannot serve as an independent witness family for E2; concolic execution belongs to Movy".to_string());
+        }
+        let f1 = self.primary_solver_family.trim().to_lowercase();
+        let f2 = self.secondary_solver_family.trim().to_lowercase();
+        if f1.contains("belobog") || f2.contains("belobog") {
+            return Err("REJECTED_RULE1_BELOBOG_BLOCKED: 'belobog' is a historical capability alias and cannot serve as an independent witness family for E2; concolic execution belongs to Movy".to_string());
+        }
+
         if self.property_status == PropertyStatus::ViolationCandidate
             && (!self.dual_tool_confirmation || t2.is_empty())
         {
@@ -427,9 +436,10 @@ impl NormalizedResult {
         let t = self.evaluated_tool.trim();
         let m = self.target_module.trim();
         let p = self.property_id.trim();
+        let t_lower = t.to_ascii_lowercase();
         t.eq_ignore_ascii_case("none")
             || t.is_empty()
-            || t.eq_ignore_ascii_case("belobog")
+            || t_lower.contains("belobog")
             || m.eq_ignore_ascii_case("n/a")
             || m.eq_ignore_ascii_case("none")
             || p.eq_ignore_ascii_case("none")

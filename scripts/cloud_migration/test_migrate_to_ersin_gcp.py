@@ -86,6 +86,28 @@ def test_apply_fails_closed_when_account_not_authenticated(capsys: pytest.Captur
     assert "gcloud auth login ersin.basar@web.de" in payload["auth_and_billing"]["remediation"]
 
 
+def test_dry_run_reports_blocked_and_normalizes_account_case(capsys: pytest.CaptureFixture[str]) -> None:
+    fake_auth = subprocess.CompletedProcess(
+        args=["gcloud", "auth", "list"],
+        returncode=0,
+        stdout=json.dumps([{"account": "Ersin.basar@web.de", "status": "ACTIVE"}]),
+        stderr="",
+    )
+    empty = subprocess.CompletedProcess(args=["gcloud"], returncode=0, stdout="[]", stderr="")
+    fail = subprocess.CompletedProcess(args=["bq"], returncode=1, stdout="", stderr="not mocked")
+
+    with mock.patch.object(mig, "run_cli", side_effect=[fake_auth, empty, empty] + [fail] * 10) as run:
+        rc = mig.main(["--dest-account=ersin.basar@web.de", "--phase=preflight", "--dry-run"])
+
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["status"] == "DRY_RUN_BLOCKED_AUTH_OR_BILLING"
+    assert payload["auth_and_billing"]["authenticated"] is True
+    assert payload["auth_and_billing"]["dest_account"] == "Ersin.basar@web.de"
+    projects_call = run.call_args_list[1].args[0]
+    assert "--account=Ersin.basar@web.de" in projects_call
+
+
 def test_execute_spot_vm_skips_when_instance_already_exists() -> None:
     cfg = mig.MigrationConfig(dest_project="shadow-ersin-prod", apply=True)
     res = mig.execute_spot_vm(cfg, {"vm_already_exists": True, "existing_instances": [{"name": "shadow-spot-control"}]})

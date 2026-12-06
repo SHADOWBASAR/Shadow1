@@ -105,8 +105,6 @@ fn test_v14_mission_filter_rejects_stdlib_and_defensive_audit_accepts_defi() {
         ("display", "new"),
         ("display_registry", "register"),
         ("sui_system", "request_add_stake"),
-        ("acl", "has_role"),
-        ("constants", "max_bps"),
         ("errors", "invalid_amount"),
         ("version", "assert_current"),
         ("events", "emit_swap"),
@@ -119,7 +117,13 @@ fn test_v14_mission_filter_rejects_stdlib_and_defensive_audit_accepts_defi() {
         );
     }
 
-    // Verified production DeFi targets MUST pass
+    // Verified production DeFi targets MUST pass (including real DeFi `acl` and `constants`)
+    assert!(is_verified_production_defi_target(cetus_pkg, "acl", "has_role"));
+    assert!(is_verified_production_defi_target(cetus_pkg, "constants", "max_bps"));
+    assert!(is_verified_production_defi_target("external_frameworks::deepbook", "constants", "max_bps"));
+    assert!(is_verified_production_defi_target("external_frameworks::deepbook", "utils", "calc_spread"));
+    assert!(is_verified_production_defi_target("external_frameworks::cetusclmm", "factory", "create_pool"));
+    assert!(is_verified_production_defi_target("shadow_packages::scallop", "config", "set_fee"));
     assert!(is_verified_production_defi_target(cetus_pkg, "pool", "swap"));
     assert!(is_production_defi_target(
         "external_frameworks::cetusclmm",
@@ -2345,4 +2349,123 @@ fn test_v14_phase_p25_security_witness_honesty_w_hints_dual_graph_and_2026_detec
     );
 
     let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn test_v14_defect_variant_packages_and_drop_counters() {
+    use shadow_rust_controller::mission_filter::{
+        check_production_defi_target, get_filter_drop_stats, FilterDropReason, FilterDropStats,
+    };
+    use shadow_rust_controller::search_space_4d::{
+        get_search_space_drop_stats, record_search_space_drop, SearchSpaceDropReason,
+        SearchSpaceDropStats,
+    };
+
+    // 1. Generic defect-class tokens (overflow, variant, precision_loss, etc.) must NOT reject a real package
+    for defect_pkg in [
+        "cetus_overflow_variant",
+        "deepbook_precision_loss",
+        "cetus_variant_pool",
+        "scallop_overflow_test_case_patch",
+        "cetusclmm_oracle_sets",
+        "navi_transfer_vector",
+        "bucket_vector_ref",
+    ] {
+        assert!(
+            !is_sui_stdlib_or_compiler_test_package(defect_pkg),
+            "defect-variant package {defect_pkg} must NOT be classified as stdlib or compiler test"
+        );
+        assert!(
+            is_verified_production_defi_target(defect_pkg, "pool", "swap"),
+            "defect-variant package {defect_pkg} must pass production DeFi filter"
+        );
+    }
+
+    // 2. Real DeFi modules (acl, constants, utils, factory, config) must NOT be rejected by name
+    assert!(is_verified_production_defi_target("cetus_clmm", "acl", "has_role"));
+    assert!(is_verified_production_defi_target("deepbook", "constants", "fee_rate"));
+    assert!(is_verified_production_defi_target("deepbook", "utils", "calc_spread"));
+    assert!(is_verified_production_defi_target("cetus", "factory", "create_pool"));
+    assert!(is_verified_production_defi_target("scallop", "config", "set_fee"));
+
+    // 3. Genuine test fixtures / calibration / 0x1..0x8 / belobog remain rejected
+    assert!(is_sui_stdlib_or_compiler_test_package("tests/fixtures/synthetic_pkg"));
+    assert!(is_sui_stdlib_or_compiler_test_package("fixtures/calibration_harness"));
+    assert!(is_sui_stdlib_or_compiler_test_package("pkg::mock_vault"));
+    assert!(is_sui_stdlib_or_compiler_test_package("calibration::runner"));
+    assert!(is_sui_stdlib_or_compiler_test_package("belobog_runner"));
+
+    // 4. Drop counters increment with correct reason
+    FilterDropStats::reset();
+    let stats_before = get_filter_drop_stats();
+    assert_eq!(stats_before.total_drops, 0);
+
+    // Empty target
+    assert_eq!(
+        check_production_defi_target("cetus", "", "swap"),
+        Err(FilterDropReason::EmptyTarget)
+    );
+    assert!(!is_verified_production_defi_target("cetus", "", "swap"));
+
+    // System address
+    assert_eq!(
+        check_production_defi_target("0x2", "coin", "transfer"),
+        Err(FilterDropReason::SystemOrTestAddress)
+    );
+    assert!(!is_verified_production_defi_target("0x2", "coin", "transfer"));
+
+    // Stdlib / test package
+    assert!(!is_verified_production_defi_target("tests/fixtures/mock_pkg", "vault", "borrow"));
+
+    // Belobog target
+    assert_eq!(
+        check_production_defi_target("belobog_harness", "vault", "borrow"),
+        Err(FilterDropReason::BelobogTarget)
+    );
+    assert!(!is_verified_production_defi_target("belobog_harness", "vault", "borrow"));
+
+    // Rejected module substring (mock, fixture, etc.)
+    assert_eq!(
+        check_production_defi_target("cetus", "pool_mock", "swap"),
+        Err(FilterDropReason::RejectedModuleSubstring)
+    );
+    assert!(!is_verified_production_defi_target("cetus", "pool_mock", "swap"));
+
+    // Test module
+    assert_eq!(
+        check_production_defi_target("cetus", "pool_tests", "swap"),
+        Err(FilterDropReason::TestModule)
+    );
+    assert!(!is_verified_production_defi_target("cetus", "pool_tests", "swap"));
+
+    // Test function
+    assert_eq!(
+        check_production_defi_target("cetus", "pool", "test_swap"),
+        Err(FilterDropReason::TestFunction)
+    );
+    assert!(!is_verified_production_defi_target("cetus", "pool", "test_swap"));
+
+    let stats_after = get_filter_drop_stats();
+    assert!(stats_after.empty_target >= 1);
+    assert!(stats_after.system_or_test_address >= 1);
+    assert!(stats_after.belobog_target >= 1);
+    assert!(stats_after.rejected_module_substring >= 1);
+    assert!(stats_after.test_module >= 1);
+    assert!(stats_after.test_function >= 1);
+    assert!(stats_after.total_drops >= 6);
+
+    // 5. Search space drop counters increment correctly
+    SearchSpaceDropStats::reset();
+    let ss_before = get_search_space_drop_stats();
+    assert_eq!(ss_before.total_drops, 0);
+
+    record_search_space_drop(SearchSpaceDropReason::UnmappedNonDefiModuleHint);
+    record_search_space_drop(SearchSpaceDropReason::NonProductionDefiTarget);
+    record_search_space_drop(SearchSpaceDropReason::UnmatchedProtocolTuple);
+
+    let ss_after = get_search_space_drop_stats();
+    assert_eq!(ss_after.unmapped_non_defi_module_hint, 1);
+    assert_eq!(ss_after.non_production_defi_target, 1);
+    assert_eq!(ss_after.unmatched_protocol_tuple, 1);
+    assert_eq!(ss_after.total_drops, 3);
 }

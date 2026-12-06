@@ -41,6 +41,12 @@ jobs:
           set -euo pipefail
           python -m unittest tests.test_index_allowlist -v
 
+      - name: Validate capability trace index references (stdlib only)
+        run: |
+          set -euo pipefail
+          python -m json.tool docs/memory/CAPABILITY_TRACE_INDEX.json > /dev/null
+          python scripts/indexing/validate_capability_trace_index.py
+
       - name: Generate clean index manifest
         run: |
           set -euo pipefail

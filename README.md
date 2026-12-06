@@ -326,6 +326,10 @@ Arbeitsvertrag und Projektpfad stehen in [AGENTS.md](AGENTS.md#shadow-canonical-
 | `google`, `google-pubsub` | Google-Integration beziehungsweise ereignisbasierte Zustellung | Nur für konkret zugeordnete Google-Aufgaben; keine Gemini-Modellnutzung in OpenClaw freigegeben |
 | `advisor`, `google-antigravity-cli` | Zusätzlicher Berater beziehungsweise Antigravity-CLI-Anbindung | Bei der Prüfung deaktiviert; keine aktive Funktion behaupten oder ungeprüft einschalten |
 
+### 11.1 Rolle des Sui-Audit-MCP (suiAuditLocal)
+
+Das lokale `suiAuditLocal`-MCP (`sui-shadow-audit-local`) validiert beschränkte JSON-Artefakte gegen `.github/schemas/*.schema.json` ausschließlich für **externe Offline-Disclosure-Pakete** (`audit-run.schema.json`, `candidate-finding.schema.json`, `validation-result.schema.json`). Es besitzt **strikt keine Shell-, Schreib- oder Netzwerk-Fähigkeiten**. Seine Ausgabe dient **ausschließlich der Datenintegritätsprüfung**, stellt **niemals einen Fund** und **niemals E1-, E2- oder E3-Evidenz** dar. Interne V13-Laufzeitverträge, Ausführungs-Events und Verifikations-Gates werden separat über [`config/system-contracts.json`](config/system-contracts.json) geregelt.
+
 **Werkzeugwahl im Auftrag:** Rolle, benötigte Fähigkeit, konkrete Tools, Claim und Abnahme benennen. Diese Zuordnung begrenzt die Nutzung organisatorisch; sie ist keine technische ACL oder dynamische Plugin-Deaktivierung. Doppelte Speicher-/Indexwege benötigen klare Writer und gemeinsame Quell-IDs. Private Sitzungen, gemeinsamer Projektstatus und SHADOWs fachliche Kuzu-/Neo4j-/Sophia-/Cognee-Speicher bleiben getrennte Zuständigkeiten.
 
 

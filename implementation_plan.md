@@ -1,5 +1,7 @@
 # PROJECT SHADOW — Kanonischer Master-Implementierungs-, Forschungsengine-, Read-Back-Graph-, 14-Framework-, 8-Solver-Leontief-, TGMS/TOKI-Validierungs- & Clean-Worktree/CI-Ausführungsplan (v15.0 — Kapitel 1 bis Kapitel 37 Vollständig)
 
+> **Hinweis zur Planfassung (PKG-74):** Kanonische Fassung = diese Desktop-Datei; Gate-Worktree-Fassung unterscheidet sich nur durch CRLF/LF; historische v13.0 (Kap. 1–31) unter docs/plans/history/implementation_plan_v13.0_ch1-31.md; Navigation über docs/00-CAPABILITY-TRACE-INDEX.md und CAP32–CAP37; Großbehauptungen (z. B. 38 Mrd. Belobog-Instruktionen) sind unbelegt, siehe Audit-Bericht (docs/reports/2026-12-06-capability-recovery-audit.md).
+
 <!-- SHADOW-SINGLE-DISPATCH BEGIN -->
 **O(1)-Einstiegs-Router für KI-Agenten, Editoren & OpenClaw (`Stand 2026-11-30`, `v15.0`, **`0` Vollkontext-Zwang**):**
 Kein Spezialist und kein Editor-Agent muss dieses `> 900 KB`-Gesamtdokument komplett in das Kontextfenster laden! Nutze gezielt diese kanonischen O(1)-Einstiege:

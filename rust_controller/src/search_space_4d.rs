@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use sha2::{Digest, Sha256};
 use flate2::read::GzDecoder;
 use crate::scheduler::ToolArm;
@@ -23,6 +24,74 @@ use crate::result_schema::{ExecutionStatus, FrameworkLogicTelemetry};
 use crate::vm_execution_bridge::{VmExecutionBridge, ResolvedTargetContext};
 use crate::prover_smt::{ProverSmtConfig, ProverSmtRunner};
 use crate::parallax_fork::{ParallaxForkConfig, ParallaxForkRunner};
+
+/// Observable rejection reasons for candidates dropped during 4D search space generation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SearchSpaceDropReason {
+    UnmappedNonDefiModuleHint,
+    NonProductionDefiTarget,
+    UnmatchedProtocolTuple,
+}
+
+impl SearchSpaceDropReason {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::UnmappedNonDefiModuleHint => "unmapped_non_defi_module_hint",
+            Self::NonProductionDefiTarget => "non_production_defi_target",
+            Self::UnmatchedProtocolTuple => "unmatched_protocol_tuple",
+        }
+    }
+}
+
+/// Drop statistics snapshot for 4D search space candidate filtering.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SearchSpaceDropStats {
+    pub unmapped_non_defi_module_hint: u64,
+    pub non_production_defi_target: u64,
+    pub unmatched_protocol_tuple: u64,
+    pub total_drops: u64,
+}
+
+static SEARCH_SPACE_DROPS_UNMAPPED_HINT: AtomicU64 = AtomicU64::new(0);
+static SEARCH_SPACE_DROPS_NON_PRODUCTION: AtomicU64 = AtomicU64::new(0);
+static SEARCH_SPACE_DROPS_UNMATCHED_TUPLE: AtomicU64 = AtomicU64::new(0);
+
+pub fn record_search_space_drop(reason: SearchSpaceDropReason) {
+    let counter = match reason {
+        SearchSpaceDropReason::UnmappedNonDefiModuleHint => &SEARCH_SPACE_DROPS_UNMAPPED_HINT,
+        SearchSpaceDropReason::NonProductionDefiTarget => &SEARCH_SPACE_DROPS_NON_PRODUCTION,
+        SearchSpaceDropReason::UnmatchedProtocolTuple => &SEARCH_SPACE_DROPS_UNMATCHED_TUPLE,
+    };
+    let n = counter.fetch_add(1, Ordering::Relaxed) + 1;
+    // Log only on powers of two to keep journald bounded over the 373k-row corpus.
+    if n.is_power_of_two() {
+        eprintln!("[SearchSpace4D Drop] reason={} count={}", reason.as_str(), n);
+    }
+}
+
+impl SearchSpaceDropStats {
+    pub fn snapshot() -> Self {
+        let unmapped = SEARCH_SPACE_DROPS_UNMAPPED_HINT.load(Ordering::Relaxed);
+        let non_prod = SEARCH_SPACE_DROPS_NON_PRODUCTION.load(Ordering::Relaxed);
+        let unmatched = SEARCH_SPACE_DROPS_UNMATCHED_TUPLE.load(Ordering::Relaxed);
+        Self {
+            unmapped_non_defi_module_hint: unmapped,
+            non_production_defi_target: non_prod,
+            unmatched_protocol_tuple: unmatched,
+            total_drops: unmapped + non_prod + unmatched,
+        }
+    }
+
+    pub fn reset() {
+        SEARCH_SPACE_DROPS_UNMAPPED_HINT.store(0, Ordering::Relaxed);
+        SEARCH_SPACE_DROPS_NON_PRODUCTION.store(0, Ordering::Relaxed);
+        SEARCH_SPACE_DROPS_UNMATCHED_TUPLE.store(0, Ordering::Relaxed);
+    }
+}
+
+pub fn get_search_space_drop_stats() -> SearchSpaceDropStats {
+    SearchSpaceDropStats::snapshot()
+}
 
 /// Total unconstrained 3-defect combinations from 30 security predicates: \binom{30}{3} = 4,060.
 pub const TOTAL_UNCONSTRAINED_DEFECT_TRIPLES: usize = 4060;
@@ -1382,12 +1451,14 @@ fn collect_production_corpus_entries<R: std::io::Read>(
             Some(pair) => pair.clone(),
             None => {
                 if !crate::mission_filter::is_verified_defi_module_id_hint(mod_id) {
+                    record_search_space_drop(SearchSpaceDropReason::UnmappedNonDefiModuleHint);
                     continue;
                 }
                 (mod_id.to_string(), mod_id.to_string())
             }
         };
         if !is_production_defi_target(&pkg_hint, &mod_name, fn_name) {
+            record_search_space_drop(SearchSpaceDropReason::NonProductionDefiTarget);
             continue;
         }
         let (is_entry, takes_mut_state) = fn_meta_map
@@ -1635,9 +1706,11 @@ pub fn load_dynamic_5memory_ring_missions(
             break;
         }
         let Some(proto_tuple) = match_protocol_tuple(&pkg_hint, &mod_name, &target_protocols) else {
+            record_search_space_drop(SearchSpaceDropReason::UnmatchedProtocolTuple);
             continue;
         };
         if !is_production_defi_target(&proto_tuple.0, &mod_name, &fn_name) {
+            record_search_space_drop(SearchSpaceDropReason::NonProductionDefiTarget);
             continue;
         }
         let triple_idx = missions.len() % pareto_triples.len();

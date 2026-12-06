@@ -83,7 +83,8 @@
     },
     "pkg_floor": {
       "active_pkg": "PKG-73",
-      "completed_through_pkg": "PKG-73"
+      "completed_through_pkg": "PKG-73",
+      "in_progress_not_accepted": "PKG-74 capability recovery (Master §49.22, docs/00-CAPABILITY-TRACE-INDEX.md, STAGE-17; E2=0, E3=0)"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "shadow-511912 (VertexAiRagMemoryService + ContextCache + BQ GQL)",

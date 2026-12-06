@@ -131,7 +131,7 @@ jobs:
       - name: Run offline controller tests
         run: |
           set -euo pipefail
-          cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test c06_cognitive_loop --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw
+          cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test c06_cognitive_loop --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw --test v14_zero_mock_and_ucb_regressions --test pkg74_alias_ucb_regressions --test pkg74_ast_cpg_persistence
   rust-movy-adapters:
     runs-on: ubuntu-latest
     timeout-minutes: 30
