@@ -80,3 +80,33 @@ Ziel von `PKG-74` ist die **Wiederherstellung des Durchflusses („Durchfluss st
 
 ### 4.3 Evidenzstand
 `E2 = 0`, `E3 = 0`, `full_loop_accepted = false` – unverändert; Statusdateien bleiben bei `PKG-73`.
+
+---
+
+## 5. Verteilte Topologie: Laptop als einzige Brücke (Live-Prüfung 2026-12-06 06:50, read-only)
+
+**Soll laut Owner und `rust_controller/src/cluster_coordinator.rs`:** Rust-Controller und Frameworks laufen auf der Azure-VM. Leontief/Atlas laufen auf Jetson und PC. Neo4j L3 läuft auf dem PC. Jetson und PC haben **nur interne LAN-IPs**; die VM bekommt keine externe Route. Die Verbindung läuft über den Laptop.
+
+| Knoten | Adresse | erreichbar von Laptop `192.168.178.69` | erreichbar von Azure | Live-Befund |
+| :--- | :--- | :---: | :---: | :--- |
+| Azure-VM | `40.90.237.97` | ja (SSH) | — | Release `326bb815`; `SHADOW_GRAPH_BACKEND=arcadedb`; Bolt `127.0.0.1:7687` gehört zu **ArcadeDB** (java, lokal) |
+| PC Neo4j L3 | `192.168.178.41:7687/:7474` | **ja** | **nein** | Neo4j ist nicht mit Azure verbunden |
+| Jetson Orin | `192.168.178.36` | **ja** | **nein** | User-Timer `shadow-jetson-leontief.timer` (5 min), Backend `cuda_13_2_cusparse_fp64`, **Warp `cpu_fallback`**, Interpreter `/home/or/shadow1/.venv` → `/usr/bin/python3.12` (nicht der kanonische `shadow-gpu-current`) |
+
+**Kausale Lücken (warum es nicht als Ganzes funktioniert):**
+1. **Jetson-Leontief ist eine Insel.** Die Priors (`leontief_atlas_priors.{sbf,arrow,json}`, ~2,5 KB `.sbf`) landen nur in `/home/or/shadow1/data/memory/shadow_ipc`. Auf Azure liegt keine Jetson-Datei in `shadow_ipc`. Azure berechnet `leontief_prior` selbst (z. B. `0.1952` im `ClosedLoopReceipt`). Glied 7 „Leser“ fehlt also für den Jetson-Pfad.
+2. **PC-Neo4j ist eine Insel.** Die Controller-Logzeile `[Sophia III + Cognee + Neo4j L3] … neo4j_updated=true` (`main.rs:6320`) meint die **lokale ArcadeDB** und nicht den PC-Neo4j. Das Etikett ist irreführend; es belegt keine Synchronisation mit `192.168.178.41`.
+3. **Fehlende Brücke.** In `cluster_coordinator.rs:4` ist ein „Reverse SSH Tunnel“ vorgesehen, aber kein Tunnel ist aktiv. Ohne Laptop-Relay bleiben beide LAN-Knoten unerreichbar.
+
+**Brücke (Owner-Freigabe nötig, weil sie Produktionseingaben ändert):**
+- Neo4j: vom Laptop aus `ssh -N -R 127.0.0.1:17687:192.168.178.41:7687 azureuser@40.90.237.97` (bindet nur Loopback der VM, keine NSG/ACL-Änderung). Danach `NEO4J_URI=bolt://127.0.0.1:17687` nur nach Backend-Entscheidung (`arcadedb` vs. `neo4j`) setzen.
+- Jetson-Priors: Laptop-Relay `scp` Jetson `shadow_ipc/leontief_atlas_priors.*` → Azure-Staging `/srv/shadow/prod/data/memory/shadow_ipc/jetson/` (nicht die Live-Datei), dann Leser-Abgleich gegen Azure-eigene Priors, bevor der Controller umgeschaltet wird.
+- Der Laptop ist damit Single Point of Failure. Der Controller muss bei fehlender Brücke fail-soft auf die Azure-eigenen Priors zurückfallen (heutiges Verhalten).
+
+## 6. Koordinationskonflikt mit dem Antigravity-Swarm `f89f7543` (Stand Board `#126`, 01:24)
+
+- Antigravity hat einen eigenen Plan **„PKG-74..79“** dispatcht (`#123–#126`). Die Paketnummer **PKG-74 ist bereits vergeben** (Commits `a26444d5`, `199409b4`, `c6a2935f`). Antigravity-Pakete deshalb ab **PKG-75** führen oder als `PKG-74A/B` eindeutig von diesem Paket abgrenzen.
+- Die uncommitteten Änderungen im Desktop-Worktree (`edge_memory/{sync_unified_multi_graph,kuzu_cpg_engine,live_graph_analytics_and_sheaf_mutator}.py`, `src/sui_audit_workflow/nonlinear_graph_engine.py` mit `solve_sparse_max_plus_tropical`, `scripts/ops/run_jetson_cuda_leontief_worker.py` u. a., 00:07–03:45) sind **Antigravity/Codex-WIP** und von Copilot weder committet noch verändert.
+- Test-Zuordnung: `tests/test_nonlinear_graph_engine.py` + `tests/test_arcadedb_ladybug_leontief_closed_loop.py`: **sauberer HEAD `c6a2935f` 1 Fehler** (vorbestehend: `test_decoupled_verifier_search_parameters_529_priors_sheaf_and_contagion`), **mit WIP 3 Fehler** (zusätzlich `test_recompute_wiring_all_solvers_9_cols_3_timestamps_and_pgq_sinks`, `test_e2_zero_dollar_technical_finding_feeds_back_into_leontief_priors`: `priors_count 21 != 17`). Der WIP darf erst nach grünen Tests committet werden.
+- Tropical Max-Plus: Im WIP ersetzt `solve_sparse_max_plus_tropical` die dichte `n×n`-Matrix (OOM bei n=12.458) durch eine O(n)-Vektorrelaxation; `compute_max_plus_h_hop_closure` blockt n>1024. **Aber** `sync_unified_multi_graph.py:6048` ruft weiterhin die dichte Variante auf. Dieser Aufrufer muss im selben Paket umgestellt werden.
+- `PKG-76` (Azure-Symlink-Hydration) ist **nicht** ausgeführt: `/srv/shadow/prod/move_targets` ist unverändert der Link vom 28.11., und es gibt kein `.symlink_bak_pkg76`.
