@@ -455,7 +455,7 @@ pub struct LiveMovyHotspot {
     pub priority_score: f64,
 }
 
-fn canonical_protocol_token(raw: &str) -> String {
+pub(crate) fn canonical_protocol_token(raw: &str) -> String {
     let alnum: String = raw
         .trim()
         .to_ascii_lowercase()
@@ -1646,8 +1646,7 @@ pub fn compute_graph_action_boost(
     // AST facts prove source grounding, not risk: a fixed, small tie-breaker only.
     let cpg_ast_facts = ctx
         .cpg_ast_fact_counts
-        .get(&seed_mod)
-        .or_else(|| ctx.cpg_ast_fact_counts.get(&clean_graph_module_key(&seed.target_module)))
+        .get(&canonical_mod_key)
         .copied()
         .unwrap_or(0);
     let cpg_contrib = if cpg_ast_facts > 0 { 0.005 } else { 0.0 };

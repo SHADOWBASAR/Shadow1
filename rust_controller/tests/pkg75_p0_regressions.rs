@@ -539,3 +539,117 @@ fn test_pkg80_parallax_movy_object_array_tuple_vector_pure_and_sanitized_classif
         "unsupported_command_variant"
     );
 }
+
+#[test]
+fn test_pkg82_parallax_strips_deadbeef_create_context_and_omits_tx_context_result_arg() {
+    use shadow_rust_controller::parallax_fork::ParallaxForkRunner;
+    // Exact real Movy crash/queue pattern from Azure (`cetus_clmm/output_latest/crashes/1.json`):
+    // Command 0 is `0x0000...deadbeef::context::create_context()` producing synthetic `&mut TxContext`
+    // at Result(0), which subsequent real DeFi MoveCalls pass as `{ "Result": 0 }`.
+    let real_movy_crash_seed = serde_json::json!({
+        "sequence": {
+            "inputs": [
+                {
+                    "Object": [
+                        {
+                            "Struct": {
+                                "address": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+                                "module": "config",
+                                "name": "GlobalConfig",
+                                "tys": []
+                            }
+                        },
+                        {
+                            "SharedObject": {
+                                "id": "0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f",
+                                "initial_shared_version": 1574190,
+                                "mutable": true
+                            }
+                        }
+                    ]
+                },
+                { "U64": 5000 }
+            ],
+            "commands": [
+                {
+                    "Call": {
+                        "module_id": "0x00000000000000000000000000000000000000000000000000000000deadbeef",
+                        "module_name": "context",
+                        "function": "create_context",
+                        "type_arguments": [],
+                        "arguments": []
+                    }
+                },
+                {
+                    "Call": {
+                        "module_id": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+                        "module_name": "pool",
+                        "function": "flash_swap",
+                        "type_arguments": [],
+                        "arguments": [
+                            { "Input": 0 },
+                            { "Input": 1 },
+                            { "Result": 0 }
+                        ]
+                    }
+                },
+                {
+                    "Call": {
+                        "module_id": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+                        "module_name": "pool",
+                        "function": "repay_flash_swap",
+                        "type_arguments": [],
+                        "arguments": [
+                            { "Input": 0 },
+                            { "Result": 1 },
+                            { "Result": 0 }
+                        ]
+                    }
+                }
+            ]
+        }
+    });
+
+    let cmds = real_movy_crash_seed["sequence"]["commands"].as_array().unwrap();
+    let stripped = ParallaxForkRunner::strip_hooks_only_checked(cmds)
+        .expect("0xdeadbeef::context::create_context must be stripped cleanly without rejecting real MoveCalls");
+    assert_eq!(stripped.len(), 2, "only the 2 real DeFi MoveCalls survive");
+    // Command 1 (now index 0) must drop `{Result: 0}` (auto-injected TxContext)
+    assert_eq!(stripped[0]["Call"]["arguments"].as_array().unwrap().len(), 2);
+    // Command 2 (now index 1) must remap `{Result: 1}` -> `{Result: 0}` and drop old TxContext `{Result: 0}`
+    let repay_args = stripped[1]["Call"]["arguments"].as_array().unwrap();
+    assert_eq!(repay_args.len(), 2);
+    assert_eq!(repay_args[1]["Result"], serde_json::json!(0));
+
+    let raw = serde_json::to_vec(&real_movy_crash_seed).unwrap();
+    let bcs = ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(&raw)
+        .expect("real Movy crash seed with create_context hook must encode to non-empty TransactionData::V1 BCS");
+    assert!(ParallaxForkRunner::is_structural_transaction_data_v1(&bcs));
+    assert!(bcs.len() > 64);
+
+    // Non-context synthetic hook (e.g. fake coin mint) must STILL fail closed if referenced
+    let bad_hook_cmds = vec![
+        serde_json::json!({
+            "Call": {
+                "module_id": "0x00000000000000000000000000000000000000000000000000000000deadbeef",
+                "module_name": "fake_mint",
+                "function": "mint_unlimited",
+                "type_arguments": [],
+                "arguments": []
+            }
+        }),
+        serde_json::json!({
+            "Call": {
+                "module_id": "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+                "module_name": "pool",
+                "function": "swap",
+                "type_arguments": [],
+                "arguments": [{ "Result": 0 }]
+            }
+        }),
+    ];
+    assert!(
+        ParallaxForkRunner::strip_hooks_only_checked(&bad_hook_cmds).is_err(),
+        "non-TxContext stripped 0xdeadbeef hook references must still fail closed"
+    );
+}

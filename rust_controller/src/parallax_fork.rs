@@ -1679,17 +1679,57 @@ impl ParallaxForkRunner {
         pkg_str.to_ascii_lowercase().contains("deadbeef")
     }
 
+    /// Returns `true` if a PTB command is Movy's synthetic `0xdeadbeef::context::create_context`
+    /// (or `new_tx_context`) hook that synthesizes a Move `&mut TxContext` value in-process.
+    /// On real Sui forks (`:9002`/`:9005`), `&mut TxContext` is auto-injected by the Move VM and
+    /// MUST be omitted from explicit `MoveCall.arguments` rather than aborting the whole PTB.
+    pub fn is_movy_tx_context_hook_command(cmd: &serde_json::Value) -> bool {
+        if !Self::is_movy_hook_command(cmd) {
+            return false;
+        }
+        let mc = cmd
+            .get("MoveCall")
+            .or_else(|| cmd.get("Call"))
+            .or_else(|| cmd.get("call"))
+            .unwrap_or(cmd);
+        let mod_name = mc
+            .get("module_name")
+            .or_else(|| mc.get("module"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        let fn_name = mc
+            .get("function")
+            .or_else(|| mc.get("func"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .trim()
+            .to_ascii_lowercase();
+        mod_name == "context"
+            && matches!(
+                fn_name.as_str(),
+                "create_context" | "new_tx_context" | "new_context" | "tx_context"
+            )
+    }
+
     /// Fail-closed variant of `strip_hooks_only`: removes synthetic `0xdeadbeef::*` Movy hook
     /// commands, remaps surviving `Argument::Result` / `Argument::NestedResult` command indices,
-    /// and returns `Err(...)` if ANY surviving command argument references a stripped hook or
-    /// out-of-range command index (never leaves a dangling/stale `Result(idx)` intact).
+    /// strips explicit `MoveCall.arguments` referencing `0xdeadbeef::context::create_context`
+    /// (because Sui Move VM auto-injects `&mut TxContext`), and returns `Err(...)` if ANY
+    /// surviving command argument references any other stripped hook or out-of-range index.
     pub fn strip_hooks_only_checked(
         commands: &[serde_json::Value],
     ) -> Result<Vec<serde_json::Value>, String> {
         let mut index_map: Vec<Option<u16>> = Vec::with_capacity(commands.len());
+        let mut tx_ctx_hook_indices: std::collections::HashSet<usize> =
+            std::collections::HashSet::new();
         let mut kept: Vec<serde_json::Value> = Vec::new();
-        for cmd in commands {
+        for (old_idx, cmd) in commands.iter().enumerate() {
             if Self::is_movy_hook_command(cmd) {
+                if Self::is_movy_tx_context_hook_command(cmd) {
+                    tx_ctx_hook_indices.insert(old_idx);
+                }
                 index_map.push(None);
             } else {
                 let new_idx = kept.len() as u16;
@@ -1697,6 +1737,36 @@ impl ParallaxForkRunner {
                 kept.push(cmd.clone());
             }
         }
+
+        let arg_references_tx_ctx_hook = |arg: &serde_json::Value| -> bool {
+            if tx_ctx_hook_indices.is_empty() {
+                return false;
+            }
+            if let Some(old_idx) = arg
+                .get("Result")
+                .or_else(|| arg.get("result"))
+                .and_then(|v| v.as_u64())
+                .map(|n| n as usize)
+            {
+                return tx_ctx_hook_indices.contains(&old_idx);
+            }
+            if let Some(nr) = arg.get("NestedResult").or_else(|| arg.get("nested_result")) {
+                let old_cmd = if let Some(arr) = nr.as_array() {
+                    arr.first().and_then(|v| v.as_u64()).map(|n| n as usize)
+                } else if let Some(obj) = nr.as_object() {
+                    obj.get("cmd")
+                        .or_else(|| obj.get("command"))
+                        .and_then(|v| v.as_u64())
+                        .map(|n| n as usize)
+                } else {
+                    None
+                };
+                if let Some(idx) = old_cmd {
+                    return tx_ctx_hook_indices.contains(&idx);
+                }
+            }
+            false
+        };
 
         let remap_arg = |arg: &serde_json::Value| -> Option<serde_json::Value> {
             if let Some(old_idx) = arg
@@ -1850,7 +1920,12 @@ impl ParallaxForkRunner {
             if let Some(mc) = target_obj.and_then(|v| v.as_object_mut()) {
                 if let Some(args_val) = mc.get_mut("arguments") {
                     if let Some(arr) = args_val.as_array() {
-                        let remapped = remap_vec(arr, cmd_idx, "MoveCall.arguments")?;
+                        let filtered_args: Vec<serde_json::Value> = arr
+                            .iter()
+                            .filter(|arg| !arg_references_tx_ctx_hook(arg))
+                            .cloned()
+                            .collect();
+                        let remapped = remap_vec(&filtered_args, cmd_idx, "MoveCall.arguments")?;
                         *args_val = serde_json::Value::Array(remapped);
                     }
                 }

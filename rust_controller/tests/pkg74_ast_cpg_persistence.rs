@@ -194,12 +194,35 @@ fn test_pkg74_cpg_ast_facts_reach_graph_action_boost() {
     let base = compute_graph_action_boost(&ctx, &seed, 0, Some(0));
     assert_eq!(base.cpg_ast_facts, 0);
     ctx.cpg_ast_fact_counts = StorageRouter::parse_cpg_module_counts(
-        &serde_json::json!({"counts": {"Pool": 42, "unrelated": 3, "empty": 0}}),
+        &serde_json::json!({"counts": {"Cetus_CLMM::Pool": 42, "NAVI_Prime::Pool": 7, "Pool": 100, "cetus::empty": 0}}),
     );
     let grounded = compute_graph_action_boost(&ctx, &seed, 0, Some(0));
     assert_eq!(grounded.cpg_ast_facts, 42);
     assert!(grounded.graph_action_boost > base.graph_action_boost);
-    assert!(!ctx.cpg_ast_fact_counts.contains_key("empty"));
+    assert!(!ctx.cpg_ast_fact_counts.contains_key("cetus::empty"));
+    assert!(!ctx.cpg_ast_fact_counts.contains_key("pool"));
+}
+
+#[test]
+fn test_cpg_ast_facts_do_not_cross_protocol_boundaries() {
+    use shadow_rust_controller::mission_filter::{compute_graph_action_boost, GraphActionContext};
+    use shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D;
+
+    let cetus = ConcreteExecutionSeed4D::new_canonical("cetus", "pool", "inspect", "0xabc", 1, 0, 0);
+    let navi = ConcreteExecutionSeed4D::new_canonical("navi", "pool", "inspect", "0xdef", 1, 0, 0);
+    let ctx = GraphActionContext {
+        cpg_ast_fact_counts: StorageRouter::parse_cpg_module_counts(
+            &serde_json::json!({"counts": {"NAVI_Prime::Pool": 37, "pool": 100}}),
+        ),
+        ..Default::default()
+    };
+
+    let cetus_boost = compute_graph_action_boost(&ctx, &cetus, 0, Some(0));
+    let navi_boost = compute_graph_action_boost(&ctx, &navi, 0, Some(0));
+    assert_eq!(cetus_boost.cpg_ast_facts, 0);
+    assert_eq!(cetus_boost.graph_action_boost, 0.0);
+    assert_eq!(navi_boost.cpg_ast_facts, 37);
+    assert_eq!(navi_boost.graph_action_boost, 0.005);
 }
 
 #[test]
@@ -232,8 +255,11 @@ fn test_pkg74_cpg_writer_migrates_legacy_store_and_reader_sees_facts() {
         eprintln!("skip: no python with kuzu");
         return;
     };
-    let tmp = std::env::temp_dir().join(format!("pkg74_cpg_rt_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let tmp = std::env::temp_dir().join(format!("pkg74_cpg_rt_{}_{}", std::process::id(), nonce));
     std::fs::create_dir_all(tmp.join("kuzu_db")).unwrap();
     let cpg = tmp.join("kuzu_cpg.db");
     let made = std::process::Command::new(py)
@@ -264,8 +290,49 @@ fn test_pkg74_cpg_writer_migrates_legacy_store_and_reader_sees_facts() {
     let written = router.persist_cpg_ast_nodes("demo_pkg", "pool", &nodes).expect("persist into legacy store");
     assert!(written >= nodes.len(), "written={} nodes={}", written, nodes.len());
 
+    router.persist_cpg_ast_nodes("other_pkg", "pool", &nodes).expect("persist same module in another package");
+    let demo_count = router.cpg_fact_count_for_module("demo_pkg", "pool").expect("count demo package");
+    let other_count = router.cpg_fact_count_for_module("other_pkg", "pool").expect("count other package");
+    let absent_count = router.cpg_fact_count_for_module("absent_pkg", "pool").expect("count absent package");
     let counts = router.cpg_ast_fact_counts_by_module().expect("read back");
-    assert_eq!(counts.get("pool").copied(), Some(nodes.len()), "{:?}", counts);
+
+    let broken_root = tmp.join("incompatible_schema");
+    std::fs::create_dir_all(broken_root.join("kuzu_db")).unwrap();
+    let broken_cpg = broken_root.join("kuzu_cpg.db");
+    let made = std::process::Command::new(py)
+        .args([
+            "-c",
+            "import kuzu,sys; c=kuzu.Connection(kuzu.Database(sys.argv[1])); c.execute('CREATE NODE TABLE CpgNode(node_id STRING, PRIMARY KEY(node_id))')",
+            broken_cpg.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    let broken_router = StorageRouter::new(StorageRouterConfig {
+        kuzu_db_path: broken_root.join("kuzu_db"),
+        ..Default::default()
+    });
+    let rejected_write = broken_router.persist_cpg_ast_nodes("demo_pkg", "pool", &nodes);
+    let rejected_reader = broken_router.cpg_ast_fact_counts_by_module();
+    let remaining = std::process::Command::new(py)
+        .args([
+            "-c",
+            "import kuzu,sys; c=kuzu.Connection(kuzu.Database(sys.argv[1], read_only=True)); print(c.execute('MATCH (a:AstNode) RETURN count(a)').get_next()[0])",
+            broken_cpg.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+
     std::env::remove_var("SHADOW_PYTHON_BIN");
-    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::remove_dir_all(&tmp).expect("clean synthetic CPG stores");
+    assert_eq!(demo_count, nodes.len());
+    assert_eq!(other_count, nodes.len());
+    assert_eq!(absent_count, 0);
+    assert_eq!(counts.get("demopkg::pool").copied(), Some(nodes.len()), "{:?}", counts);
+    assert_eq!(counts.get("otherpkg::pool").copied(), Some(nodes.len()), "{:?}", counts);
+    assert!(!counts.contains_key("pool"));
+    assert!(rejected_write.is_err(), "incompatible CPG schema must reject the whole write");
+    assert!(rejected_reader.is_err(), "an incompatible source schema must not report empty success");
+    assert!(remaining.status.success(), "{}", String::from_utf8_lossy(&remaining.stderr));
+    assert_eq!(String::from_utf8_lossy(&remaining.stdout).trim(), "0", "a rejected write must leave no partial AST facts");
 }

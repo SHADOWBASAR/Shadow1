@@ -1474,20 +1474,20 @@ try:
     for ddl in payload["schema"]:
         conn.execute(ddl)
     written = 0
-    failed = 0
-    first_error = ""
-    for stmt in payload["statements"]:
-        try:
+    conn.execute("BEGIN TRANSACTION")
+    try:
+        for stmt in payload["statements"]:
             conn.execute(stmt["query"], stmt.get("parameters") or {})
             written += 1
-        except Exception as e:
-            failed += 1
-            if not first_error:
-                first_error = str(e)
-    print(json.dumps({"written": written, "failed": failed, "first_error": first_error, "status": "ok"}))
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    print(json.dumps({"written": written, "status": "ok"}))
 except Exception as e:
     print(json.dumps({"written": 0, "status": "error", "error": str(e)}))
 "#;
+        let expected_written = statements.len();
         let payload = serde_json::json!({
             "db_path": cpg_db.display().to_string(),
             "schema": Self::CPG_AST_SCHEMA_DDL,
@@ -1517,11 +1517,13 @@ except Exception as e:
             return Err(format!("Kùzu CPG execution error: {}", err_msg));
         }
 
-        let written = val.get("written").and_then(|w| w.as_u64()).unwrap_or(0) as usize;
-        let failed = val.get("failed").and_then(|w| w.as_u64()).unwrap_or(0);
-        if written == 0 && failed > 0 {
-            let first = val.get("first_error").and_then(|e| e.as_str()).unwrap_or("");
-            return Err(format!("Kùzu CPG persistence wrote 0/{} statements: {}", failed, first));
+        let written = val
+            .get("written")
+            .and_then(|w| w.as_u64())
+            .and_then(|w| usize::try_from(w).ok())
+            .ok_or_else(|| "Kùzu CPG persistence response is missing a valid written count".to_string())?;
+        if val.get("status").and_then(|s| s.as_str()) != Some("ok") || written != expected_written {
+            return Err(format!("Kùzu CPG persistence did not commit all statements: {}/{}", written, expected_written));
         }
         Ok(written)
     }
@@ -1532,11 +1534,12 @@ except Exception as e:
         module_name: &str,
     ) -> ParameterizedCypherStatement {
         let mut params = std::collections::HashMap::new();
+        params.insert("pkg".to_string(), serde_json::json!(package_name));
         params.insert("mod".to_string(), serde_json::json!(module_name));
         let prefix = format!("{}::{}", package_name, module_name);
         params.insert("prefix".to_string(), serde_json::json!(prefix));
         ParameterizedCypherStatement {
-            query: "MATCH (a:AstNode) WHERE a.module_id = $mod OR a.node_id STARTS WITH $prefix RETURN count(a) AS fact_count".to_string(),
+            query: "MATCH (a:AstNode), (c:CpgNode) WHERE a.cpg_node_id = c.node_id AND c.protocol_name = $pkg AND (a.module_id = $mod OR a.module_id = $prefix) RETURN count(a) AS fact_count".to_string(),
             parameters: params,
         }
     }
@@ -1551,7 +1554,7 @@ except Exception as e:
         let stmt = Self::build_cpg_fact_count_query(package_name, module_name);
         let cpg_db = self.resolve_kuzu_cpg_db_path();
         if !cpg_db.exists() {
-            return Ok(0);
+            return Err(format!("Kùzu CPG database not found at {}", cpg_db.display()));
         }
         let (py_bin, _) = self.resolve_python_and_kuzu_script();
         let py_code = r#"
@@ -1584,21 +1587,27 @@ except Exception as e:
         let out = run.map_err(|e| format!("Failed to query CPG fact count ({}): {}", py_bin, e))?;
 
         if !out.status.success() {
-            return Ok(0);
+            return Err(format!("Kùzu CPG fact count failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).trim()));
         }
 
         let stdout = String::from_utf8_lossy(&out.stdout);
         let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
         let val: serde_json::Value = serde_json::from_str(last_line)
             .map_err(|e| format!("Failed to parse CPG fact count JSON: {}", e))?;
-        Ok(val.get("fact_count").and_then(|v| v.as_u64()).unwrap_or(0) as usize)
+        if let Some(err) = val.get("error").and_then(|e| e.as_str()) {
+            return Err(format!("Kùzu CPG fact count error: {}", err));
+        }
+        val.get("fact_count")
+            .and_then(|v| v.as_u64())
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or_else(|| "Kùzu CPG fact count response is missing a valid count".to_string())
     }
 
-    /// Bulk reader: AST fact counts per `module_id` in one read-only Kùzu query.
+    /// Bulk reader: AST fact counts qualified by CPG source protocol and module.
     pub fn cpg_ast_fact_counts_by_module(&self) -> Result<std::collections::HashMap<String, usize>, String> {
         let cpg_db = self.resolve_kuzu_cpg_db_path();
         if !cpg_db.exists() {
-            return Ok(std::collections::HashMap::new());
+            return Err(format!("Kùzu CPG database not found at {}", cpg_db.display()));
         }
         let (py_bin, _) = self.resolve_python_and_kuzu_script();
         let py_code = r#"
@@ -1608,12 +1617,16 @@ try:
     payload = json.load(open(sys.argv[1], encoding="utf-8"))
     db = kuzu.Database(payload["db_path"], read_only=True)
     conn = kuzu.Connection(db)
-    res = conn.execute("MATCH (a:AstNode) RETURN a.module_id, count(a)")
+    res = conn.execute("MATCH (a:AstNode), (c:CpgNode) WHERE a.cpg_node_id = c.node_id RETURN c.protocol_name, a.module_id, count(a)")
     out = {}
     while res.has_next():
         row = res.get_next()
-        if row[0]:
-            out[str(row[0])] = int(row[1])
+        protocol = str(row[0] or "").strip()
+        module = str(row[1] or "").rsplit("::", 1)[-1].strip()
+        if not protocol or not module:
+            raise ValueError("CPG AST source identity is missing")
+        key = f"{protocol}::{module}"
+        out[key] = out.get(key, 0) + int(row[2])
     print(json.dumps({"counts": out}))
 except Exception as e:
     print(json.dumps({"counts": {}, "error": str(e)}))
@@ -1625,6 +1638,9 @@ except Exception as e:
         let run = run_command_with_timeout(cmd, Self::kuzu_query_timeout());
         let _ = std::fs::remove_file(&payload_path);
         let out = run.map_err(|e| format!("Failed to query CPG module counts ({}): {}", py_bin, e))?;
+        if !out.status.success() {
+            return Err(format!("Kùzu CPG module count failed ({}): {}", out.status, String::from_utf8_lossy(&out.stderr).trim()));
+        }
         let stdout = String::from_utf8_lossy(&out.stdout);
         let last_line = stdout.lines().rev().find(|l| l.trim().starts_with('{')).unwrap_or(stdout.trim());
         let val: serde_json::Value = serde_json::from_str(last_line)
@@ -1635,15 +1651,21 @@ except Exception as e:
         Ok(Self::parse_cpg_module_counts(&val))
     }
 
-    /// Pure parser for the bulk reader output; keys are normalized like mission module keys.
+    /// Normalizes qualified source keys for constant-time mission lookup; unqualified facts are rejected.
     pub fn parse_cpg_module_counts(val: &serde_json::Value) -> std::collections::HashMap<String, usize> {
         let mut map = std::collections::HashMap::new();
         if let Some(obj) = val.get("counts").and_then(|c| c.as_object()) {
             for (k, v) in obj {
-                let key = k.trim().to_ascii_lowercase().replace(['-', ' '], "_");
+                let Some((protocol, module)) = k.split_once("::") else {
+                    eprintln!("[CPG-AST] rejected unqualified module count");
+                    continue;
+                };
+                let protocol = crate::mission_filter::canonical_protocol_token(protocol);
+                let module = module.trim().to_ascii_lowercase().replace(['-', ' '], "_");
                 let n = v.as_u64().unwrap_or(0) as usize;
-                if !key.is_empty() && n > 0 {
-                    *map.entry(key).or_insert(0) += n;
+                if !protocol.is_empty() && !module.is_empty() && n > 0 {
+                    let count = map.entry(format!("{protocol}::{module}")).or_insert(0usize);
+                    *count = count.saturating_add(n);
                 }
             }
         }
