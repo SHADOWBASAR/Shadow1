@@ -4613,3 +4613,54 @@ flowchart LR
     CI6 -->|"git bundle + SHA-256 sync-manifest"| StageAZ
     StageAZ -->|"Backup + ln -sfn + /proc/pid/exe Readback"| Prod
 ```
+
+
+---
+
+<a id="chapter-38-multinode-gcp12-step2c-wal-adaptive-loop-20261206"></a>
+## Kapitel 38: 4-Knoten-Hochleistungsverbund (`12-vCPU / 112-GiB` GCP Spot + `64-GiB` Azure + Jetson CUDA `13.2` + PC Heavy Prover), `Step 2/2C` Hydrierte Multi-Worker-Ausführung, `< 50 ms` SQLite/DuckPGQ-WAL, `20`-Artefakt-Graph-Konsolidierung & Adaptiver `30`-Defektklassen-Leontief/UCB-Loop (`PKG-74..79`, `v16.0`)
+
+> **Modulare Einzeldatei für gezielten O(1)-Agenten-Load:** [`docs/plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md`](docs/plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md)  
+> **Abgeglichene Quellen & Live-Sensoren:** [`docs/plans/stages/STAGE-17.md`](docs/plans/stages/STAGE-17.md) &bull; [`config/environments.json`](config/environments.json) &bull; [`scripts/ops/shadow_overwatch_status.py`](scripts/ops/shadow_overwatch_status.py) &bull; [`scripts/cloud_migration/migrate_to_ersin_gcp.py`](scripts/cloud_migration/migrate_to_ersin_gcp.py) &bull; [`edge_memory/sync_unified_multi_graph.py`](edge_memory/sync_unified_multi_graph.py) &bull; [`scripts/ops/run_jetson_29k_cpg_warp_leontief.py`](scripts/ops/run_jetson_29k_cpg_warp_leontief.py)
+
+### § 38.1 Verifizierter 4-Knoten-Hardwareverbund (`GCP 12-vCPU / 112-GiB Spot` + `Azure 64-GiB` + `Jetson Orin GPU` + `Ubuntu PC Prover`)
+
+1. **`shadow-spot-control` (GCP `europe-west3-a`, Projekt `project-6edb9a2f-24f9-4dec-a8c`, Konto `Ersin.basar@web.de`, Billing `01CC6C-ADC4A8-15BAA5` OPEN):**
+   - Live provisioniert & per IAP-SSH gegengeprüft (`id: 5391110933730348259`): **`n2-custom-12-114688-ext` (`12 vCPU`, `112 GiB = 120,26 GB` RAM, `108 GiB` frei)**, `provisioningModel=SPOT`, `instanceTerminationAction=STOP`, `50 GB pd-ssd` Boot + `200 GB pd-ssd` `shadow-spot-data`, **`/dev/shm = 32 GiB` tmpfs** für `Step 2/2C` (`hydrated_master_snapshot` + bis zu `10` hydrierte `movy`-Worker + `4`-parallelen `real_dual_solver_smt_racer.py`).
+2. **Azure `40.90.237.97` (`Standard_E8ds_v4`, `8 vCPU`, `64 GiB` RAM, `57 GiB` frei):**
+   - Zwei getrennte Mainnet-`sui-fork-real`-Instanzen (`1.81.0`, Checkpoint `337017592`, Chain-ID `35834a8a`) auf **`:9002`** & **`:9005`**, `6/6` fokussierte Movy-Worker (`--include-packages` Zielprotokoll, `--exclude-packages 0x1,0x2,0x3`, `--exclude-modules 0x2::object_bag,0x2::kiosk` + `fuzz.rs` Cache-Filterung), `Gate-A validated=3`, `:9101` `17/17` Protokoll-Metriken.
+3. **Jetson Orin (`or@192.168.178.36`, Ampere `sm_87`, `CUDA 13.2`):**
+   - Führt alle 5 Minuten via `shadow-jetson-leontief.timer` den vollen **`8`-Operator-Proaktiv-Leontief-Kern** auf `29.196` realen CPG-Knoten / `112.182` Kanten in **`1.575,84 ms`** aus (**`MRR = 0,9870`** vs. `0,9125` Leontief-Only / `0,8462` Uniform / `0,7857` Degree; `100 %` Utility-Noise-Unterdrückung über `1.263` Knoten).
+4. **Ubuntu PC (`ff@192.168.178.41`, `16 GB` RAM):**
+   - Primärrolle als **Heavy Formal Prover & Witness Worker** (`sui-prover` + Boogie, `Z3/cvc5` `QF_BV256` Batches, Bau gepatchter Negativkontroll-Pakete für `Gate C`), während `Neo4j 5.26` (`:7474/:7687`) optionales visuelles LAN-Analyse-UI bleibt.
+
+```mermaid
+flowchart LR
+    GCP["GCP shadow-spot-control (12 vCPU, 112 GiB RAM, 32G /dev/shm) — Step 2/2C: 10 Movy + 4x SMT + Skry/Prover"]
+    AZ["Azure 40.90.237.97 (8 vCPU, 64 GiB RAM) — Dual Mainnet sui-fork-real :9002/:9005 CP 337017592 + Controller + 6 Movy"]
+    JET["Jetson Orin (192.168.178.36, CUDA 13.2) — 8-Op Leontief/Sheaf/Synergie auf 29.196 CPG-Knoten (1,58s)"]
+    PC["Ubuntu PC (192.168.178.41) — Heavy Prover/Boogie/Witness Worker (+ opt. Neo4j 5.26 UI)"]
+    LAP["Windows Laptop DEVELOPMENT/GATE — Overwatch Sensor + OpenClaw :18790 + Git/CI/Sonar Gate"]
+
+    JET -->|"8-Op Priors (MRR=0,987)"| LAP --> AZ
+    AZ -->|"29.196-Row CPG Arrow"| LAP --> JET
+    GCP <-->|"Bundle / Witness / Corpus Sync"| LAP <--> AZ
+    PC <-->|"Prover & Patched-Control Jobs"| LAP
+```
+
+### § 38.2 `Step 2/2C` Ausführungs-Garantien, `< 50 ms` WAL-Fastpath (`8.154 ms -> 2,07 ms`) & Adaptiver `30`-Klassen-Loop
+
+- **`Step 2/2C` vollständig erhalten & in Verifier-Projektionen verdrahtet:** `/dev/shm/shadow/hydrated_master_snapshot/{env.bin,fuzz_meta.json}` (`w9_clmm_hydrated`, `w10_orderbook_hydrated`), `4`-Worker `real_dual_solver_smt_racer.py`, `skry` mit `SKRY_NO_LLM=1` + `/dev/shm/skry_llm_cache` + `F-53`, `sui-prover` Same-FS-`TMPDIR` (`0` `EXDEV`) + Companion-`*_specs`, `Movy` `exit=101`-Normalisierung (`E1_TRACE_ONLY` vs. Setup-Panic `reward=0.0`).
+- **`8,15 s` SQLite/DuckPGQ-WAL-Bremse eliminiert (`PKG-79`):** Durch `pgq_topology_sha256` + `pgq_sync_meta` (`?mode=ro`), Einzeltransaktions-`executemany` (statt `1.150` Einzel-Autocommits) und `busy_timeout=5000` *vor* `journal_mode=WAL` + `synchronous=NORMAL` + `temp_store=MEMORY` sinkt `sync_duckdb_pgq_store` von **`8.154,00 ms` auf `33,30 ms` kalt / `7,52 ms` Cross-Process-RO / `2,07 ms` warm (`3.939×` schneller)**.
+- **Adaptiver `30`-Defektklassen- (`A1..F5`) $\times$ `DOM-001..101` $\times$ `Sophia`/`Cognee`/`Kùzu` Closed-Loop:** `_collect_adaptive_30class_protocol_coupling` moduliert in jedem Zyklus real `(d_t, c_t)` der `8` Leontief-Operatoren anhand bestätigter/widerlegter Episoden (`0` uniforme Mock-Gewichte); **Leontief läuft zwingend MIT UCB1 (`<= 0.20/(1+visits)`), Pflicht-Gates (`Gate A–D`, `sui move build --lint`) laufen bedingungslos**.
+- **20-Artefakt-Graph-Ordnung (`F-28` ohne Löschung):** `8` aktive `Tier-A/B` Entscheidungs-Stores (`kuzu_cpg.db`, `kuzu_l2_w1_w10.arrow`, `kuzu_cpg_projection.arrow`, `leontief_atlas_priors.{sbf,arrow}`, `shadow_pgq_csr.sqlite3`, `dual_graph_state.json`+`4096-Bit HDC`, `Sophia III` Negativcache, `Cognee ECL`+`5` Knowledge-Stores) sind scharf getrennt von entkoppelten Offline-/Parity-Stores (`PUMA` `.metta` offline, `Graphnosis` Tag-Only, `LadybugDB`/`HelixDB SQLite`/`dual_graph_projection_stream.arrow` deaktiviert via `enable_parity_stores=False`, `suiAuditLocal` MCP Read-Only-gegatet).
+- **OpenClaw (`:18790`) & Evidenz-Disziplin:** Transparente defensive Prüfung über `openclaw_gateway_stdio` (`shadow-foundry/model-router` & `gpt-6.2-astra` live bestätigt; `0` Guardrail-Umgehung, `0` Mainnet-Tx). Aktueller ehrlicher Abnahmestand: **`E2 = 0`, `E3 = 0`, `core_loop_accepted = true`, `full_loop_accepted = false`**.
+
+> **PKG-78C Live-Rollout + Read-only Atlas-Abgleich Azure (`2026-12-06`):** sui-fork 1.85.2 auf `:9002`/`:9005`, beide Forks und Movy auf Checkpoint `341905794`, Movy `98aff07d`, vereinheitlichte Orchestrator-Drop-ins, 6/6 Worker. Details, Rollback, `bcs_len=0`-Diagnose und aktuelle Leontief/UCB/Kùzu-Messwerte siehe [CAP38 §§ 38.5–38.6](docs/plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md). `E2 = 0`, `E3 = 0`.
+> **Lokale Leontief/UCB-Korrekturen:** einmalige Pull-Abschwächung, Armsteuerung nur aus validem Snapshot und Fail-closed-Arrow/JSON-Pflichtgrößen; 73 Rust-Tests bestanden. Belege in [CAP38 §§ 38.7–38.8](docs/plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md). Noch kein Controller-Rollout und kein neuer E2/E3-Nachweis.
+
+### § 38.3 Vollständige Forensik aller Frameworks (`external_frameworks/*` vs. Upstream/Azure), Compiler-Warnungen & `PKG-80` Copilot/Codex-Integration (`d5d4f426`)
+
+- **`external_frameworks/movy` vs. Upstream `BitsLabSec/movy` (`5f95c15`, v0.0.4):** **`0` fehlende Upstream-Dateien**, alle `10/10` Crates, `10/10` CLI-Subcommands, `7/7` dynamische Sui-Oracles (`BoolJudgement`, `InfiniteLoop`, `PrecisionLoss`, `Proceeds`, `Overflow`, `TypeConversion`, `TypedBug`) und `8/8` statische Detektoren aktiv + `44` gezielte SHADOW-Erweiterungen (`+8.574 / -990` Zeilen). `0` Compiler-Warnungen in `rust_controller` & den `27` SHADOW-Crates; `40/42` Movy-Warnungen sind Upstream-Altlasten (`move-disassembler`/`axum`/`jsonrpsee` unbenutzte Manifest-Deps, `Checkpoint.sequence_number` im GraphQL-Wrapper wegen autoritativem BCS-Decode ungelesen, `input_display` Feature-Flag in `movy-fuzz/Cargo.toml` nicht deklariert).
+- **Ehrliche Einordnung der übrigen Frameworks (`#159`):** `sui-prover 1.5.3` + `boogie` + `z3` + `cvc5` und `revela 1.0.1-alpha` sind **100 % echte Upstream-ELFs (`0` Kürzungen)**; `skry` (`nowarp/skry`) führt unter `SKRY_NO_LLM=1` `37/45` deterministische Hy-Regeln aus (`8/45` LLM-Regeln unterdrückt); `external_frameworks/knowdit` ist `Idealist17/Sui_Move_to_Knowledge_Graph` (detektor-bereinigter `MoveScanner`-Graph-Fork) + Python-Bridge; `/usr/local/bin/move-scanner` ist ein lokales `12`-Regex-Python-Skript (kein Upstream-ELF, strikt `E1`-gedeckelt); `cvlm` hat `34` `.move`-Summaries ohne Certora-Binary (`exit=127`); `ityfuzz` & `rex` fehlen (`0` Binary). **Wichtig für Cetus:** `cetus-clmm-interface` / `move_targets/cetus_clmm/sources/pool.move` besteht zu `80/84` aus `abort 0`-Interface-Stubs — echte Cetus-Analyse muss zwingend auf `bytecode_modules/*.mv` (`19.381 B`) + `revela -b` und On-Chain-State laufen!
+- **`PKG-80` Schließung der VS-Code-Copilot- & Codex-Übergabe (`cd0e5e5d` + `d5d4f426`):** Copilot-Rollout von `sui-fork 1.85.2` (`79ee8aaf...`) + `movy` (`98aff07d...`) auf Checkpoint `341905794` sowie UCB-Pull-Decay- & Fail-Closed-Fixes (`cd0e5e5d`, `73/73` Rust-Tests) vollständig integriert; ergänzt um `parallax_fork.rs` `Object`-Array-Tupel-Parser (`[{"Struct":...},{"SharedObject":...}]`) + sanitisierte `bcs_len=0`-Diagnose, `LIVE_FORK_FALLBACK_CHECKPOINT = 341_905_794`, `kuzu_cpg_engine.py` Relativpfad-Auflösung (`17/17` `test_canonical_structures` grün) und unabhängige Bestätigung von `C-20261206-SENSOR-REFERENCE-01/02` (`0` Abweichungen). Details: [`CAP38 §§38.5–38.9`](docs/plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md).

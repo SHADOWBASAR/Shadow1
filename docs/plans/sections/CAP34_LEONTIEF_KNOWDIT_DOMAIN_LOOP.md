@@ -23,7 +23,7 @@ Alle mathematischen Modelle aus [`docs/06`](docs/06_MATHEMATICAL_MODELS_AND_VERI
 | **5** | **Dünnbesetztes $O(h\|E\|)$ Tropisches Max-Plus $(\max, +)$** | $(W^{\otimes h})_{ij} = \max_k ((W^{\otimes(h-1)})_{ik} + W_{kj})$ mit $W_{ij} = \log g_{ij}$ für $h = 1 \dots 8$ | `nonlinear_graph_engine.py:L1092` $\leftrightarrow$ `cross_protocol_correlator.rs:L60` | **Kein dichtes $O(N^3)$-NumPy (`15 TB` OOM)!** Rein dünnbesetztes CSR-Bellman-Ford (`< 2 MB RAM`, `< 3 ms`), konvergiert ohne $\rho < 1$. |
 | **6** | **`RedHerring` Sink-Distanz-Barriere ($d_{\text{PGQ}}$)** | $p_i^{\text{eff}}(t) = p_i(t)\cdot\exp(-\beta_{\text{sink}}\cdot d_{\text{PGQ}}(i, \mathcal{S}_{\text{econ}}))$, $d = \infty \implies p_i^{\text{eff}} = 0$ | `nonlinear_graph_engine.py:L1165` $\leftrightarrow$ `mission_filter.rs:L120` | Trennt Distanz `0`, `unreachable` und `query_failed`; blockiert Decoy-Helper ohne Pfad zu `Coin`/`Balance`/`AdminCap`. |
 | **7** | **Cellular-Sheaf-Laplacian $\Delta_{\mathcal{F}}$ + Three-Factor Hebbian + Fixed-Share Hedge** | Kohomologie-Spannung an Modulgrenzen + $w_m(t+1)$ mit Excess-Mass Floor $w_{\min} \le 1/K$ (`Commit 589fffe`) | `nonlinear_graph_engine.py:L1221, 1299, 1422`, `release_learning.py:L103` $\leftrightarrow$ `bandit_policy.rs:L117` | Anti-Lookahead (`label_time < tick`), Brier-Gate (`brier_adaptive <= brier_equal`), strikte Kappung **`bounded_e1_prior <= 0.20` (`E1_SEARCH_PRIOR_ONLY`)**. |
-| **8** | **Geordnete `8`-Teilmengen-PTB-Synergie & Banzhaf-Attribution (`M5: I1 ^ I2 -> bot`)** *(NEU verankert!)* | Wertet für geordnete 3-Step-PTBs (`Flash -> Oracle/Swap -> Liquidate/Repay`) alle $2^3 = 8$ Teilmengen aus: $\Delta_{ij}(S) = v(S\cup\{i,j\}) - v(S\cup\{i\}) - v(S\cup\{j\}) + v(S)$ + $\Delta_{012}$ | `nonlinear_graph_engine.py:L1860` (`compute_ordered_8subset_ptb_synergy`) | **Strikte Reihenfolge-Bindung** (8 Teilmengen bei fixierter Call-Ordnung, keine kommutative Mengenannahme!); entlarvt emergente Kompositions-Brüche, bei denen jeder Einzel-Call sicher scheint (`bounded_e1_prior <= 0.20`). |
+| **8** | **Geordnete `8`-Teilmengen-PTB-Synergie & Banzhaf-Attribution (`M5: I1 ^ I2 -> bot`)** *(NEU verankert!)* | Wertet für geordnete 3-Step-PTBs (`Flash -> Oracle/Swap -> Liquidate/Repay`) alle $2^3 = 8$ Teilmengen aus: $\Delta_{ij}(S) = v(S\cup\{i,j\}) - v(S\cup\{i\}) - v(S\cup\{j\}) + v(S)$ + $\Delta_{012}$ | `nonlinear_graph_engine.py:L2041-2095` (`compute_ordered_8subset_ptb_synergy`), `run_jetson_29k_cpg_warp_leontief.py:L672-736,1313-1328` | **Strikte Reihenfolge-Bindung** (8 Teilmengen bei fixierter Call-Ordnung, keine kommutative Mengenannahme!); entlarvt emergente Kompositions-Brüche, bei denen jeder Einzel-Call sicher scheint (`bounded_e1_prior <= 0.20`). |
 
 ---
 
@@ -80,3 +80,16 @@ flowchart LR
     KS --> S2
     S1 --> S2 --> S3 --> BUS --> ACT --> FB --> S1
 ```
+
+---
+
+### § 34.5 `PKG-78` Live-Beweis auf Jetson Orin (`29.196` CPG-Knoten, alle `8` Operatoren gemeinsam vs. Baselines & Gesetz „Leontief MIT UCB“)
+
+1. **Verbindliches Steuerungsgesetz:** **Leontief MIT UCB (niemals statt UCB)** — Leontief berechnet kausale Ausbreitung und Eingabesensitivität (*Welche Folgen hat Orakel-Lag / Liquiditätsschock / Codeänderung, und welche Annahme dominiert?*), während UCB das begrenzte Verifikationsbudget unter Unsicherheit auf Ziel-$\times$-Verifier-Arme verteilt. **Pflicht-Gates (`Gate A–D`, `sui move build --lint`) laufen bedingungslos unabhängig von beiden Modellen.**
+2. **Reale GPU-Messung auf Jetson Orin (`or@192.168.178.36`, `cuda_13_2_cusparse_fp64_8op`, [`run_jetson_29k_cpg_warp_leontief.py`](../../../scripts/ops/run_jetson_29k_cpg_warp_leontief.py)):**
+   - **Snapshot:** `N = 29.196` reale CPG-Knoten, `nnz = 112.182`, Checkpoint `337017592` (`SHA-256: 1776335c...`), alle `8` Operatoren gemeinsam auf demselben datierten Snapshot in **`1.575,84 ms`** (`Op1 Primal 79,89 ms / Adjoint 25,81 ms`, `Op2 Supra-DIIM 131,59 ms`, `Op3 Eisenberg-Noe 80,48 ms`, `Op4 Woodbury 46,48 ms`, `Op5 Max-Plus 11,01 ms`, `Op6 Barriere 76,48 ms`, `Op7 3D-Sheaf+Hebbian+Hedge 43,22 ms`, `Op8 8-Subset-Synergie 10,11 ms`; `all_guards_passed=true`, `L1 <= 2,01e-12`, `Linf <= 7,23e-10`).
+   - **Baseline-Vergleich (`top_k = 64`, `scenario_only = true`, `E1_SEARCH_PRIOR_ONLY`):**
+     - `degree`: `MRR = 0,7857` | `Global First-Hit RR = 0,0037` | `Precision@10 = 0,00` | `Noise-Suppression = 0,0000`
+     - `uniform`: `MRR = 0,8462` | `Global First-Hit RR = 0,7042` | `Precision@10 = 0,62` | `Noise-Suppression = 0,9539`
+     - `leontief_only` (`Op1`): `MRR = 0,9125` | `Global First-Hit RR = 1,0000` | `Precision@10 = 1,00` | `Noise-Suppression = 1,0000`
+     - **`combined_8op` (Alle `8` Operatoren):** **`MRR = 0,9870`** (**`+0,0745` ggü. Leontief-Only**, **`+0,1408` ggü. Uniform**, **`+0,2013` ggü. Degree**), `Precision@10 = 1,00`, `Noise-Suppression = 1,0000` (`1.263` Utility-Knoten gedämpft), gekoppelt an den 5-Minuten-systemd-Timer auf Orin und in `1.811` Azure-Priors (`881` geblendet) rückgespeist.

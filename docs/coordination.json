@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
   "date": "2026-12-06",
-  "updated_at": "2026-12-06T13:55:00+01:00",
+  "updated_at": "2026-12-06T20:48:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 4ec09353)",
-    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (detached HEAD 4ec09353, GitHub CI #47648790655 4/4, GitLab CI #3160454977 6/6, SonarQube PR #3 Passed)",
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 2bc08046)",
+    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (synced to 2bc08046, GitHub CI, GitLab 6-Stage CI, SonarQube PR #3)",
     "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16baa)",
-    "azure_staging_and_prod": "40.90.237.97 (/opt/shadow/current -> /mnt/shadow-stage/Shadow1_4ec09353, controller sha256 c2469230..., 1802 Leontief rows / 1797 Jetson Warp blended, 28762 CPG rows, Gate-A validated=3)",
-    "gcp_prod": "shadow-control (P2 CONSUMER_SUSPENDED — billing disabled on shadow-511912; ersin.basar@web.de Spot VM + BQ/GCS migration staged in scripts/cloud_migration/migrate_to_ersin_gcp.py pending owner gcloud auth login)",
+    "azure_staging_and_prod": "40.90.237.97 (/opt/shadow/current -> /mnt/shadow-stage/Shadow1_e75bc594 @ 2bc08046, ctrl 2a7e6317..., movy 98aff07d..., sui-fork 1.85.2 CP 341905794, 37GB kuzu_db + 217MB kuzu_cpg.db, 18 Revela protocols, 8 persistent workers 14400s, 12/12 Pyth+Kuzu)",
+    "gcp_prod": "shadow-spot-control (org Ersin-basar-org 432621964961, project-6edb9a2f-24f9-4dec-a8c, Ersin.basar@web.de, europe-west3-a, n2-custom-12-114688-ext 12 vCPU / 112 GiB / 32 GiB /dev/shm @ 2bc08046, ctrl a32e47cf..., movy 98aff07d..., sui-fork 1.85.2 CP 341905794, Z3 4.15.3, Boogie 3.5.8, tree-sitter 0.25.3, Revela + Sui-Prover, 10 persistent workers 14400s; legacy GCP accounts retired)",
     "canonical_env_matrix": "config/environments.json",
     "edge_jetson_gpu": "or@192.168.178.36 (/home/or/venvs/shadow-gpu-current/bin/python3 --domain-graph, CUDA 13.2 + Warp 1.21.0.dev0 live 5m timer, bridged to Azure /dev/shm/shadow_ipc/jetson/)",
     "lan_pc_neo4j": "ff@192.168.178.41 (LAN :22/:7474/:7687 Neo4j 5.26.0 open; WAN 195.14.216.165 closed -> Reverse-SSH :17687 pending Owner NEO4J_PASSWORD & SSH pubkey)"

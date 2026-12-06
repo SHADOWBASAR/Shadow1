@@ -86,7 +86,7 @@ flowchart LR
 
 1. **Rolle, Schutzgrenzen & Aufgabenbereich:**
    - Der lokale MCP-Server `suiAuditLocal` (in FastMCP und Konfigurationen auch `sui-shadow-audit-local` genannt, implementiert in [`src/sui_audit_workflow/mcp_server.py`](../../../src/sui_audit_workflow/mcp_server.py)) dient ausschließlich der **Validierung beschränkter JSON-Artefakte gegen `.github/schemas/*.schema.json` für externe Offline-Disclosure-Pakete** (`audit-run.schema.json`, `candidate-finding.schema.json`, `validation-result.schema.json`).
-   - Er besitzt **strikt keine Shell-, Schreib- oder Netzwerk-Fähigkeiten** (reiner In-Memory-Validator).
+   - Er besitzt im Standardbetrieb **strikt keine Shell-, Schreib- oder Netzwerk-Fähigkeiten**: [`_require_mcp_mutation_or_network_opt_in`](../../../src/sui_audit_workflow/mcp_server.py#L133-L174) (`SHADOW_MCP_READONLY_DEFAULT`, `PKG-78C`) blockiert technisch alle `7` mutierenden/Netzwerk-/Pipeline-MCP-Tools fail-closed, solange nicht explizit `SHADOW_MCP_ALLOW_MUTATIONS=1` gesetzt ist; für den autonomen internen Python-/Rust-Regelkreis wird `suiAuditLocal` zu **`0 %`** benötigt (`0` Aufrufer im Hot-Path).
    - **Klarstellung der Beweiskraft:** Seine Ausgabe ist **reine Datenintegritätsprüfung** (Schema-Validität). Sie belegt weder eine Autorisierung noch die sachliche Richtigkeit eines Fundes und ist **niemals ein Finding und niemals E1-, E2- oder E3-Evidenz**!
    - Die internen V13-Laufzeitverträge, Ausführungs-Events und Verifikations-Gates auf GCP/Azure werden separat und verbindlich durch [`config/system-contracts.json`](../../../config/system-contracts.json) geregelt.
 

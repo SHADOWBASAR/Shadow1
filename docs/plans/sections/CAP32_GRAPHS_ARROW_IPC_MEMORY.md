@@ -99,3 +99,20 @@ flowchart LR
     RC --> SC
     K -.->|"Optionaler Snapshot-Vergleich ohne Hot-Path-Bremse"| PAR
 ```
+
+---
+
+### § 32.6 Verbindliche 10-Graph-/Gedächtnis-Bilanz & Neue Rolle für Ubuntu PC (`192.168.178.41`) (`PKG-78`)
+
+Das vollständige Code- & Laufzeit-Audit (`#136`, unabhängig gegengeprüft in `#139`/`#144`, maschinenlesbar erzwungen durch [`scripts/ops/shadow_overwatch_status.py`](../../../scripts/ops/shadow_overwatch_status.py)) klärt verbindlich für alle KI-Editoren:
+
+1. **Was bringt echten Entscheidungsmehrwert (`Tier A/B`) vs. was nicht (`Tier C`)?**
+   - **`Sophia III` (`asi_arch_memory.db`):** **JA (`Tier A` Pflicht)** — negativer episodischer Cache (`sophia_skipped` + Visit-Decay in `mission_filter.rs:3132-3267`). Verhindert, dass der Controller bereits widerlegte `Paket × Funktion × Defekt`-Topologien endlos neu prüft.
+   - **`Cognee ECL` (`cognee_feedback.json`):** **JA (`Tier A` Pflicht)** — dämpft fehlgeschlagene UCB1-Bandit-Arme direkt (`scheduler.rs:1299`, `bandit_policy.rs:511`).
+   - **`Kùzu CPG/L2 Arrow` + `DuckPGQ CSR` + `DualGraphState` + `In-Memory 4096-Bit HDC`:** **JA (`Tier A/B` Pflicht)** — liefern AST/CFG/W1..W10-Fakten, Sink-Distanzen ($d_{\text{PGQ}}$), Upgrade-Diffs und PTB-Seed-Deduplizierung.
+   - **`Graphnosis` (`graphnosis.gai`):** **GERING (`Tier B` Tag-Only)** — hängt `graphnosis:<prop>` an `active_spec.preconditions` an (`main.rs:2187`), verändert aber kein Missions-Ranking und keine Bandit-Gewichte.
+   - **`PUMA` (`move_rules.metta` / `puma_symbolic_engine.py`):** **KEIN Hot-Path-Nutzen (`Tier B/C` Offline-Only)** — **`0` Leser** von `move_rules.metta` in `rust_controller` (dort nur String-Hygiene-Check `verify_puma_context_hygiene` bei `main.rs:364`) und `0` Leser im Live-Orchestrator; filtert lediglich Kandidaten im Offline-Pass `shadow_movy_l0_l9_engine.py:2913`. Bleibt gemäß `F-28` erhalten (`0` Laufzeitkosten), erhält aber keinen weiteren Ausbau.
+   - **`LadybugDB`, `HelixDB SQLite` & `dual_graph_projection_stream.arrow`:** **`Tier C` Store-Only (`0` Laufzeit-Leser)** — im Live-Betrieb per `enable_parity_stores=False` (`orchestrator.py:8533`) deaktiviert.
+2. **Ubuntu PC (`ff@192.168.178.41`) — Heavy Prover & Witness Worker statt 10. Pflicht-Graph:**
+   - Auf Azure übernimmt lokal `ArcadeDB :2480` + `/dev/shm` Arrow IPC (`< 1 ms`) den L3-Fallback (`storage_router.rs:1081`); ein erzwungener WAN-Reverse-Tunnel zu `Neo4j 5.26` bringt für den Azure-Hot-Loop keinen Geschwindigkeitsvorteil.
+   - **Primärrolle PC `192.168.178.41`:** Auslagerung rechenintensiver formaler Beweise und Gegenkontrollen (**`sui-prover` + Boogie**, **`Z3`/`cvc5` `QF_BV256` Batch-Solving**, kompilierte `skry`-Läufe und Bau gepatchter Negativkontroll-Pakete für `Gate C` auf `:9005`), damit Azures `6` Movy-Worker ungebremst fuzzen können. `Neo4j 5.26` (`:7474/:7687`) bleibt rein optionales visuelles Analyse-UI im Heim-LAN.

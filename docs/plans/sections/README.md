@@ -1,10 +1,10 @@
-# Modulare Master-Plan-Kapitel (`docs/plans/sections/`) — Kanonische Einzelstufen für O(1)-Agenten-Load (`v15.0`)
+# Modulare Master-Plan-Kapitel (`docs/plans/sections/`) — Kanonische Einzelstufen für O(1)-Agenten-Load (`v16.0`)
 
 > [!IMPORTANT]
-> **Einzige modulare Plan-Wahrheit (`Kapitel 32–37`):**
-> Diese sechs `CAP`-Dokumente führen [`implementation_plan.md`](../../../implementation_plan.md) (`Kapitel 1–37`, `> 900 KB`), [`shadow1_full_architecture_master_plan.md`](../../../shadow1_full_architecture_master_plan.md) (`§0–§35`), [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](../../00-MASTER-ARCHITECTURE-PLAN.md) (`§1–§49`), [`docs/06`](../../06_MATHEMATICAL_MODELS_AND_VERIFICATION_MATRIX.md), [`docs/13`](../../13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md) sowie **alle bisherigen Einzelstufen aus [`docs/plans/stages/STAGE-1..16`](../stages/README.md)** vollständig zusammen. Kein KI-Agent und kein `OpenClaw`-Lauf (`127.0.0.1:18790`) muss mehr `900 KB` auf einmal lesen — lade gezielt das passende `CAP`-Kapitel (`je ~100–130 Zeilen`)!
+> **Einzige modulare Plan-Wahrheit (`Kapitel 32–38`):**
+> Diese sieben `CAP`-Dokumente führen [`implementation_plan.md`](../../../implementation_plan.md) (`Kapitel 1–38`, `> 900 KB`), [`shadow1_full_architecture_master_plan.md`](../antigravity-20261124/shadow1_full_architecture_master_plan.md) (`§0–§35`), [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](../../00-MASTER-ARCHITECTURE-PLAN.md) (`§1–§49`), [`docs/06`](../../06_MATHEMATICAL_MODELS_AND_VERIFICATION_MATRIX.md), [`docs/13`](../../13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md) sowie **alle Einzelstufen aus [`docs/plans/stages/STAGE-1..17`](../stages/README.md)** vollständig zusammen. Kein KI-Agent und kein `OpenClaw`-Lauf (`127.0.0.1:18790`) muss mehr `900 KB` auf einmal lesen — lade gezielt das passende `CAP`-Kapitel (`je ~100–130 Zeilen`)!
 
-## Kanonische Kapitel-Matrix (`Kapitel 32–37`)
+## Kanonische Kapitel-Matrix (`Kapitel 32–38`)
 
 | Kapitel | Kanonische `CAP`-Datei (`O(1)`-Load) | Vollständig abgedeckter Systembereich | Zentrale Code- & Schema-Anker |
 | :--- | :--- | :--- | :--- |
@@ -14,6 +14,7 @@
 | **Kapitel 35** | [`CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md`](CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md) | **Wofür jedes Modul/Crate/Adapter dient: `28` `rust_controller/*.rs`, `28+6` Crates, `26` `sui_audit_workflow/*.py`, `12` `edge_memory/*.py`, `41` Atlas-Dateien & `OpenClaw :18790`** | [`rust_controller/src/lib.rs`](../../../rust_controller/src/lib.rs), [`mcp_server.py`](../../../src/sui_audit_workflow/mcp_server.py), [`openclaw_sol_client.py`](../../../src/sui_audit_workflow/openclaw_sol_client.py) |
 | **Kapitel 36** | [`CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md`](CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md) | **Validierungs- & Anti-False-Positive-Loop (`TGMS` Trust Boundary, gehärtetes `TOKI` + `AGM`, `ReplaySCM`, `8-Regel Φ_filter`, `5-Prüfer` & P0-Schließung)** | [`anti_fp_gate.py`](../../../src/sui_audit_workflow/anti_fp_gate.py), [`defensive_math_and_antifp_guard.py`](../../../src/sui_audit_workflow/defensive_math_and_antifp_guard.py), [`result_schema.rs`](../../../rust_controller/src/result_schema.rs) |
 | **Kapitel 37** | [`CAP37_CLEAN_INDEX_WORKTREES_CI_SONAR_STAGES.md`](CAP37_CLEAN_INDEX_WORKTREES_CI_SONAR_STAGES.md) | **`15`-Ordner Clean-Index, Archiv-Ordnung, `>100 MB` Git-Entflechtung, 6-Zonen-Worktrees, Dependencies, 6-Stufen GitHub/GitLab/SonarQube-Tests & alle `STAGE-1..16` (`PKG-01..73`)** | [`config/index_allowlist.json`](../../../config/index_allowlist.json), [`config/environments.json`](../../../config/environments.json), [`.gitlab-ci.yml`](../../../.gitlab-ci.yml), [`pyproject.toml`](../../../pyproject.toml) |
+| **Kapitel 38** | [`CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md`](CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md) | **4-Knoten-Mesh (`12-vCPU/112-GiB` GCP Spot + Azure Dual-Fork + Jetson `8-Op` GPU + PC Prover), `Step 2/2C`, `< 50 ms` WAL (`8,15s -> 2,07ms`), `20`-Graph-Ordnung & Adaptiver `30`-Klassen-Loop (`PKG-74..79`)** | [`shadow_overwatch_status.py`](../../../scripts/ops/shadow_overwatch_status.py), [`migrate_to_ersin_gcp.py`](../../../scripts/cloud_migration/migrate_to_ersin_gcp.py), [`sync_unified_multi_graph.py`](../../../edge_memory/sync_unified_multi_graph.py), [`run_jetson_29k_cpg_warp_leontief.py`](../../../scripts/ops/run_jetson_29k_cpg_warp_leontief.py) |
 
 ## Direkte Navigations-Anker
 - **Gesamter Master-Implementierungsplan (`Kapitel 1–37`):** [`implementation_plan.md`](../../../implementation_plan.md)

@@ -56,13 +56,34 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-06T13:55:00+01:00",
+  "updated_at": "2026-12-06T20:49:00+01:00",
+  "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
+    "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
+    "copilot_cpg_attribution_integrated": true,
+    "rust_regressions_verified": "24/24 (pkg74_alias_ucb 5/5 + pkg74_ast_cpg_persistence 9/9 + pkg75_p0_regressions 10/10)",
+    "azure_controller_sha256": "2a7e631714def0cfcea347cab0ac776f85d7b3bd2a334215938584b2c0c3f662",
+    "gcp_spot_controller_sha256": "a32e47cfb4012c2c924fbecaa29c888998dc948769e5ff4abe169fc5390ac352",
+    "movy_sha256": "98aff07d26566618776e7786f9811e633a38eab0ef0a8150c9c6c64c3c30c9f5",
+    "sui_fork_real_sha256": "79ee8aaf6f136ba1713cffffe59c831e13bc41286abe4570f64d5a7845507e99",
+    "mainnet_fork_checkpoint": 341905794,
+    "azure_kuzu_db_bytes_human": "37G (+ 217M kuzu_cpg.db symlinked to /opt/shadow/current/data/memory)",
+    "revela_decompiled_protocols": 18,
+    "revela_decompiled_modules": 269,
+    "duckdb_arrow_bulk_cold_ms": 99.61,
+    "duckdb_arrow_bulk_warm_ms": 3.65,
+    "jetson_8op_29k_cpg_mrr": 0.9870,
+    "gcp_spot_vm": "shadow-spot-control (org Ersin-basar-org 432621964961, project-6edb9a2f-24f9-4dec-a8c, Ersin.basar@web.de, europe-west3-a, n2-custom-12-114688-ext 12 vCPU / 112 GiB RAM / 32 GiB /dev/shm)",
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
+  },
   "worktrees": {
     "integration_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "326bb815d14d169ad2fd13b4add5a237805717c7",
-      "note": "Active feature/integration worktree (PKG-01..73 completed & verified on 326bb815 across GitHub/GitLab/SonarQube PR #3/CodeRabbit and Azure live /opt/shadow/current -> /mnt/shadow-stage/Shadow1_326bb815)."
+      "head": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
+      "note": "Active feature/integration worktree (PKG-01..82 verified across Azure 64GiB + GCP 12-vCPU/112GiB Spot + Jetson 8-Op GPU + PC Prover)."
     },
     "main_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1-main",
