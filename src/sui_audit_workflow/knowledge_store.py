@@ -218,6 +218,10 @@ def load_unified_vulnerability_knowledge(
     # 6. All 5 data/knowledge_stores/
     stores_5 = _load_5_knowledge_stores(ws)
 
+    # A source inventory is not a runtime load. Keep full-corpus scanning an
+    # explicit operation; matching a single target must not hydrate 373k rows.
+    corpus_path = ws / "data" / "corpus" / "function_defect_eval_space_373740.jsonl.gz"
+
     # Pre-index Group-1 findings by normalized protocol token for O(1) lookup
     g1_by_proto: dict[str, list[dict[str, Any]]] = {}
     for row in group1_findings:
@@ -237,6 +241,13 @@ def load_unified_vulnerability_knowledge(
         "propertyspec_templates_20": templates_20,
         "calibration_pairs_16": calibrations_16,
         "knowledge_stores_5": stores_5,
+        "function_defect_source": {
+            "path": str(corpus_path),
+            "present": corpus_path.is_file(),
+            "runtime_rows_loaded": 0,
+            "runtime_rows_used_by_target_match": 0,
+            "source_rows": None,
+        },
         "counts": {
             "domain_patterns": len(patterns),
             "group1_findings": len(group1_findings),
@@ -335,6 +346,7 @@ def match_vulnerability_knowledge_for_target(
         "knowledge_stores_active": verified_stores,
         "propertyspec_templates_count": int((knowledge.get("counts") or {}).get("propertyspec_templates", 0)),
         "calibration_pairs_count": int((knowledge.get("counts") or {}).get("calibration_pairs", 0)),
+        "function_defect_runtime_rows_used": 0,
     }
 
 

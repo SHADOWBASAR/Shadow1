@@ -28,8 +28,17 @@ from src.sui_audit_workflow.nonlinear_graph_engine import (
 )
 
 
-def test_pkg73_standalone_vm_circuit_breaker_fast_fails_offline_lan_under_200ms() -> None:
-    """Offline Jetson (192.168.178.36) and LAN-PC (192.168.178.41) must fast-fail <200ms and cache per pass."""
+def test_pkg73_standalone_vm_circuit_breaker_fast_fails_offline_lan_under_200ms(monkeypatch) -> None:
+    """A simulated TCP refusal fast-fails; live LAN availability is not a test fixture."""
+    import socket
+
+    attempts = []
+
+    def refused(address, timeout=None):
+        attempts.append(address)
+        raise ConnectionRefusedError("offline LAN fixture")
+
+    monkeypatch.setattr(socket, "create_connection", refused)
     reset_tcp_circuit_breaker_cache()
     t0 = time.perf_counter()
     ok_lan = probe_tcp_endpoint_fast("192.168.178.41", 7687, timeout_s=0.12)
@@ -37,12 +46,12 @@ def test_pkg73_standalone_vm_circuit_breaker_fast_fails_offline_lan_under_200ms(
     assert ok_lan is False
     assert dt_first_ms < 250.0, f"First offline LAN probe took too long: {dt_first_ms:.1f}ms"
 
-    # Cached repeat call must complete in sub-millisecond / <15ms with zero TCP retry
     t1 = time.perf_counter()
     ok_lan_cached = probe_tcp_endpoint_fast("192.168.178.41", 7687, timeout_s=0.12)
     dt_cached_ms = (time.perf_counter() - t1) * 1000.0
     assert ok_lan_cached is False
     assert dt_cached_ms < 15.0
+    assert attempts.count(("192.168.178.41", 7687)) == 1
 
     route = resolve_standalone_bolt_endpoint("bolt://192.168.178.41:7687", timeout_s=0.10)
     assert "bolt://192.168.178.41:7687" in route["skipped_unreachable"]

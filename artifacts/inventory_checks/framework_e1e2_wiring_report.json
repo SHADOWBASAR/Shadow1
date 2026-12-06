@@ -1,0 +1,39 @@
+{
+  "task_id": "FRAMEWORK-E1E2-WIRING-03",
+  "scope": "Desktop source audit and local tests only; no VM restart/deploy, no production DB or status edits",
+  "source_head_at_start": "7e7302f3",
+  "files_changed": ["rust_controller/src/main.rs", "artifacts/inventory_checks/framework_e1e2_wiring_report.json"],
+  "framework_flow": {
+    "runner": "rust_controller/src/vm_execution_bridge.rs: Movy v0.0.4 CLI, sui-prover, QF_BV solver orchestration, Revela, Skry, MoveScanner, Knowdit and native replay adapters; rust_controller/src/main.rs dispatches arms and collects observed output",
+    "normalized_result": "rust_controller/src/main.rs builds NormalizedResult after secondary causal alignment and real candidate replay; result_schema.rs:62 aliases NormalizedExecutionResult; result_schema.rs explain_gate_verdict rejects incomplete, static-only, same backend, vacuous, missing witness, unsupported and mock cases",
+    "gates": "validation_gate.rs checks target isolation and full 8-rule Gates A-D; main.rs evaluate_finding_with_validation_gate + aggregate_framework_validation + classify_gate_disposition decide evidence tier; storage_router writes later outcomes/feedback",
+    "limitations": "Source-level call sites and local fixtures, not end-to-end VM proof. Witness_digests in aggregate_framework_validation are reconstructed from normalized metadata; do not interpret witness labels or dispatch plans as independently observed execution receipts. Audit branch does not execute coupled patched control and now retains E1 only."
+  },
+  "findings_repaired": [
+    "classify_gate_disposition previously treated missing real_gate as passing E2/E3 via Option::is_none_or; now missing evidence is Unproven",
+    "pending validation queue previously raised measured Bayesian confidence to 0.934615 on disjoint witness label; now retains actual posterior and checks finite threshold",
+    "pending queue patched-control replay path previously promoted E2 below Bayesian threshold; now checks measured finite posterior >=0.9346 and finite replay delta",
+    "daemon E3 previously could combine upstream estimated extraction and resolved checkpoint with fork reproduction; now E3 economic amount/checkpoint come from measured full-fork verdict, nonfinite/failed replay cannot supply profit",
+    "Movy crash counter called rejected-unverified target verified; now accepts only confirmed Gate-A targets",
+    "Audit branch formerly wrote economic_verified findings on strict arithmetic verdict alone without independent replay/patched control; now retains advisory E1, with no verified writeback",
+    "sui-prover exit 0 formerly meant FormalVerdict::Verified even with zero verified_targets or vacuous requires; now requires parsed telemetry is_non_vacuous_proof"
+  ],
+  "inventory_checks": {
+    "local_crates_bound": 28,
+    "monitor_module": "rust_controller/src/lib.rs:20 pub mod monitor; tested in 119 library tests",
+    "framework_tools": ["Movy v0.0.4/TreeTracer", "Sui-Prover/Boogie", "Z3/cvc5 QF_BV256", "Revela", "Skry", "MoveScanner", "Knowdit", "PARALLAX fork"],
+    "verified_targets_mismatch": "adapters/sui-prover/src/lib.rs parses verified_targets and exposes is_non_vacuous_proof; main.rs classifier previously bypassed this on exit=0; local guard now consumes adapter telemetry. No live prover count asserted."
+  },
+  "tests": {
+    "cargo_check": "PASS after final patch",
+    "cargo_test_lib": "119 passed, 0 failed (before final main.rs-only additions; library unchanged)",
+    "cargo_test_bin_before_prover_guard": "19 passed, 0 failed",
+    "focused_prover_guard_after_final_patch": "1 passed, 0 failed",
+    "focused_missing_evidence_regression": "PASS (new test; also compiled in integration test include of main.rs)",
+    "focused_existing_evidence_gate": "1 passed, 0 failed",
+    "crate_direct_integration": "pkg69_all_28_crates_and_sbf_arrow_kernels: 8 passed, 0 failed",
+    "git_diff_check": "PASS, only line-ending warnings"
+  },
+  "evidence_state": {"e1": "candidate and dispatch only unless corroborated", "e2": "requires independent witnessed families, non-vacuity and patched negative control; local source tests are not live proof", "e3": 0, "full_loop_accepted": false},
+  "blockers": ["Live framework execution, VM release tests, exact process revisions, target-bound witness receipt and independent verifier sign-off require shadow-gcp-operator; not executed in this assignment.", "Other components (notably adapter/parser and storage router outside write claim) can require independent follow-up audit; no unclaimed files modified."]
+}

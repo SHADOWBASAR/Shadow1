@@ -1,0 +1,51 @@
+{
+  "task_id": "DOMAIN-373K-FEEDBACK-03",
+  "observed_head": "7e7302f3",
+  "mode": "local_read_only_source_and_stores_plus_temporary_sqlite_replay",
+  "corpus": {
+    "path": "data/corpus/function_defect_eval_space_373740.jsonl.gz",
+    "sha256": "74a5af2915382a84929918729b914031da23d045c86e8fe28adac5c3730f4759",
+    "source_rows": 373740,
+    "unique_eval_vector_ids": 373740,
+    "duplicate_eval_vector_ids": 0,
+    "source_defect_class_count": 30,
+    "source_defect_class_namespace": "A1_UNCHECKED_RETURN_VALUE etc., NOT canonical economic A1..F5",
+    "production_non_test_rows": 324990,
+    "gate_a_rows_before_non_test_filter": 336366,
+    "source_status_counts": {"PENDING": 373705, "VERIFIED_DEFECT": 35},
+    "runtime_unified_knowledge_rows_loaded": 0,
+    "runtime_unified_target_match_rows_used": 0,
+    "runtime_leontief_corpus_loader_cap": 4096,
+    "observed_bounded_gate_a_loader_rows": 4096,
+    "actual_live_vm_runtime_use_verified": false,
+    "note": "Source VERIFIED_DEFECT labels are catalog fields, not E2/E3 proof or verified bounties. 4096 is the bounded reader size, not proof of 4096 mapped function rows."
+  },
+  "local_knowledge": {
+    "domain_patterns_unified": 101,
+    "group1_bigquery_local_mirror_rows": 1188,
+    "canonical_economic_defect_classes": 30,
+    "causal_roles": {"producer": 13, "propagator": 10, "monetizer": 7},
+    "eight_couplings": 8,
+    "propertyspec_templates": 20,
+    "calibration_pairs": 16,
+    "five_store_manifests_verified": ["codewissen", "dokuwissen", "graphwissen", "laufzeitwissen", "verifikationswissen"]
+  },
+  "real_readback": {
+    "kuzu_db_read_only": {"MissionTripletNode": 796, "DomainPatternNode": 101, "DefectClassNode": 30},
+    "sophia_sqlite_uri_mode_ro": {"sophia_episodes": 5418, "sophia_episode_provenance": 0, "domain_patterns": 101, "multi_defect_combinations": 489, "graph_nodes": 261, "graph_edges": 168, "strategy_bandit_history": 4, "bandit_history_sum_clipped_reward": 2.4},
+    "graphnosis_gai_local": {"nodes": 160, "edges": 92, "assertions": 16},
+    "leontief_atlas_priors_local": {"rows": 17, "checkpoint_seq": 341905794, "historical_snapshot_not_fresh_runtime_effect": true},
+    "adaptive_feedback_read_only_replay_without_graph_edges": {"sophia_supports": 16, "sophia_refutes": 1, "cognee_supports": 0, "cognee_refutes": 69, "kuzu_supports": 0, "kuzu_refutes": 0, "ledger_supports": 0, "ledger_refutes": 0, "dom_patterns_total": 101, "dom_patterns_mapped": 84},
+    "neo4j": "not queried; NEO4J_PASSWORD absent in process environment",
+    "bigquery": "cloud not queried; GOOGLE_APPLICATION_CREDENTIALS absent; 1188 is local BQ mirror only"
+  },
+  "regression": {
+    "final_command": "C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_domain_373k_feedback_replay.py tests/test_pkg79_wal_fastpath_and_30class_adaptive.py tests/test_kg_dualgraph_manifest_and_dedup.py tests/test_kg_dualgraph_local_flow.py",
+    "passed": 10,
+    "failed": 0,
+    "initial_broad_suite": {"passed": 9, "failed": 3, "resolved_in_owned_test": 1, "pre_existing_environment_or_unrelated_failures": ["test_pkg73_standalone_vm_circuit_breaker_fast_fails_offline_lan_under_200ms: LAN PC is reachable, test assumes offline", "test_pkg73_knowledge_feeds_e1_queue_ptb_seeds_and_movy_controls: couplings_seeded=0, unrelated IPC/fixture behavior"]}
+  },
+  "changes": ["Streaming full-source inventory distinguishes source IDs/classes from runtime bounded reader", "Unify Sophia, IPC and ledger feedback classification to reject CALIBRATION_ONLY and attenuate dead_end_refuted", "Correct canonical seven monetizer IDs to include F5 and exclude producer E1", "Expose zero 373k rows loaded/used by the unified target matcher", "Real SQLite temporary-store feedback and catalog regression tests"],
+  "safety": {"production_database_resets": 0, "mainnet_transactions": 0, "E2_upgraded": false, "E3": 0, "full_loop_accepted": false},
+  "limitations": ["Local Sophia provenance table is empty despite 5418 episode rows: cannot claim provenance-complete episodes.", "No authenticated Neo4j or cloud BigQuery readback in this run; Graphnosis/Kuzu and BQ mirror are local readbacks.", "No VM deployment or live post-change effect proven; Leontief/UCB reader code and historical local snapshots are not a live 373740-row ingestion proof."]
+}

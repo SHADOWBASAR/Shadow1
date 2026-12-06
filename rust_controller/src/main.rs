@@ -206,8 +206,10 @@ pub fn classify_gate_disposition(
     if strict_verdict.gate_a_quarantine_reason.is_some() || patched_control_reproduced_fp {
         return CandidateGateDisposition::Falsified;
     }
-    let tier_e3 = real_gate.is_none_or(|g| g.tier == "E3");
-    let tier_e2_or_e3 = real_gate.is_none_or(|g| g.tier == "E2" || g.tier == "E3");
+    // A strict arithmetic verdict alone cannot attest an independently measured
+    // framework witness or patched negative control.
+    let tier_e3 = real_gate.is_some_and(|g| g.tier == "E3");
+    let tier_e2_or_e3 = real_gate.is_some_and(|g| g.tier == "E2" || g.tier == "E3");
     if strict_verdict.economic_bounty_eligible && tier_e3 {
         CandidateGateDisposition::VerifiedE3
     } else if strict_verdict.technical_verified && tier_e2_or_e3 {
@@ -1674,10 +1676,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             &cr.oracle_type,
                             &[],
                         );
-                        if matches!(
+                        if !matches!(
                             verdict,
-                            TargetIsolationVerdict::RejectedBenignLint { .. }
-                                | TargetIsolationVerdict::CalibrationOnly { .. }
+                            TargetIsolationVerdict::ConfirmedMainnet
+                                | TargetIsolationVerdict::ConfirmedExternalFramework
                         ) {
                             continue;
                         }
@@ -4819,12 +4821,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         && sec_fam.as_deref().is_some_and(|sf| sf != job.primary_family)
                                         && mask.count_ones() >= 2
                                         && non_vac;
-                                    let eff_bayes = if disjoint_ok {
-                                        job.bayes_confidence.max(0.934615)
-                                    } else {
-                                        job.bayes_confidence
-                                    };
-                                    if disjoint_ok && eff_bayes >= 0.9346 {
+                                    // A second witness is not a measured posterior update.
+                                    let eff_bayes = job.bayes_confidence;
+                                    if disjoint_ok && eff_bayes.is_finite() && eff_bayes >= 0.9346 {
                                         let _ = storage_router.complete_validation_job(
                                             &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
                                                 job_id: job.job_id.clone(),
@@ -4943,7 +4942,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                     },
                                                 );
                                                 completed = true;
-                                            } else if !ctrl_verdict.economic_bounty_eligible && mask.count_ones() >= 2 {
+                                            } else if !ctrl_verdict.economic_bounty_eligible
+                                                && ctrl_verdict.net_balance_delta_usd.is_finite()
+                                                && job.bayes_confidence.is_finite()
+                                                && job.bayes_confidence >= 0.9346
+                                                && mask.count_ones() >= 2 {
                                                 let _ = storage_router.complete_validation_job(
                                                     &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
                                                         job_id: job.job_id.clone(),
@@ -4957,7 +4960,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                         evidence_tier: "E2".to_string(),
                                                         net_delta_usd: job.net_delta_usd,
                                                         patched_profit_usd: Some(0.0),
-                                                        bayes_confidence: job.bayes_confidence.max(0.934615),
+                                                        bayes_confidence: job.bayes_confidence,
                                                         verifier_signoff: false,
                                                     },
                                                 );
@@ -5019,11 +5022,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             gate_candidate_bcs.as_deref(),
                         )
                         .await;
-                    if full_fork_verdict.technical_verified {
+                    if full_fork_verdict.technical_verified && full_fork_verdict.net_balance_delta_usd.is_finite() {
                         vf.reproduced_on_fork = true;
-                        if full_fork_verdict.net_balance_delta_usd > 0.0 {
-                            vf.delta_accum_usd = full_fork_verdict.net_balance_delta_usd;
-                        }
+                        // Never retain an upstream estimated profit as a measured E3 replay.
+                        vf.delta_accum_usd = full_fork_verdict.net_balance_delta_usd;
+                    } else {
+                        vf.delta_accum_usd = 0.0;
                     }
                     let mut witness_digests: Vec<(String, String)> = vec![
                         (vf.evaluated_tool.clone(), vf.package_digest.clone()),
@@ -5031,7 +5035,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if vf.dual_tool_confirmation && !vf.secondary_tool.trim().is_empty() && vf.secondary_tool != "None" {
                         witness_digests.push((vf.secondary_tool.clone(), vf.package_digest.clone()));
                     }
-                    if full_fork_verdict.technical_verified {
+                    if full_fork_verdict.technical_verified && full_fork_verdict.net_balance_delta_usd.is_finite() {
                         witness_digests.push(("PARALLAX-Replay".to_string(), vf.package_digest.clone()));
                     }
                     let mut measured_patched_profit = if !dry_run {
@@ -5051,7 +5055,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 gate_candidate_bcs.as_deref(),
                             )
                             .await;
-                        if patched_ctrl_verdict.verified_at_checkpoint > 0 {
+                        if patched_ctrl_verdict.verified_at_checkpoint > 0
+                            && patched_ctrl_verdict.net_balance_delta_usd.is_finite() {
                             if patched_ctrl_verdict.net_balance_delta_usd > 0.0 {
                                 measured_patched_profit = Some(patched_ctrl_verdict.net_balance_delta_usd);
                             } else if !patched_ctrl_verdict.economic_bounty_eligible {
@@ -5064,14 +5069,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         false
                     };
-                    let measured_checkpoint = if full_fork_verdict.verified_at_checkpoint > 0 {
-                        Some(full_fork_verdict.verified_at_checkpoint)
-                    } else if resolved_ctx.checkpoint > 0 {
-                        Some(resolved_ctx.checkpoint)
-                    } else {
-                        None
-                    };
-                    let unpatched_profit = if vf.delta_accum_usd.is_finite() && vf.delta_accum_usd > 0.0 {
+                    let measured_checkpoint = (full_fork_verdict.verified_at_checkpoint > 0)
+                        .then_some(full_fork_verdict.verified_at_checkpoint);
+                    let unpatched_profit = if full_fork_verdict.technical_verified
+                        && vf.delta_accum_usd.is_finite() && vf.delta_accum_usd > 0.0 {
                         Some(vf.delta_accum_usd)
                     } else {
                         None
@@ -5083,8 +5084,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             witness_digests,
                             patched_profit_usd: measured_patched_profit,
                             unpatched_profit_usd: unpatched_profit,
-                            parallax_mainnet_fork_reproduced: vf.reproduced_on_fork
-                                || full_fork_verdict.technical_verified,
+                            parallax_mainnet_fork_reproduced: full_fork_verdict.technical_verified
+                                && full_fork_verdict.net_balance_delta_usd.is_finite(),
                             verifier_signed_off,
                             checkpoint: measured_checkpoint,
                             provenance: spec_provenance.clone(),
@@ -5137,6 +5138,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 let (mut sec_canon, mut sec_fam_norm) = normalize_witness_tool_and_family(&vf.secondary_tool);
                                 if (sec_canon == "Unknown" || sec_fam_norm == prim_fam_norm)
                                     && full_fork_verdict.technical_verified
+                                    && full_fork_verdict.net_balance_delta_usd.is_finite()
                                     && prim_fam_norm != "parallax"
                                 {
                                     sec_canon = "PARALLAX-Replay";
@@ -5146,7 +5148,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 if sec_fam_norm != "unknown" {
                                     mask |= witness_family_bit(sec_fam_norm);
                                 }
-                                if full_fork_verdict.technical_verified {
+                                if full_fork_verdict.technical_verified
+                                    && full_fork_verdict.net_balance_delta_usd.is_finite() {
                                     mask |= witness_family_bit("parallax");
                                 }
                                 let has_disjoint_second = sec_canon != "Unknown"
@@ -5157,6 +5160,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 let sql_patched_zero_ok = measured_patched_profit.is_some_and(|p| p.is_finite() && p <= 0.0);
                                 let sql_e2_ready = has_disjoint_second
                                     && sql_patched_zero_ok
+                                    && vf.p_bounty_score.is_finite()
                                     && vf.p_bounty_score >= 0.9346;
                                 let (bus_status, bus_tier, bus_pc, bus_pc_exec, non_vac) = match disposition {
                                     CandidateGateDisposition::VerifiedE3
@@ -6412,12 +6416,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .unwrap_or_else(|| audit_cfg.base_data_dir.join("memory"));
             let mut storage_router =
                 shadow_rust_controller::storage_router::StorageRouter::new(audit_cfg);
-            let cloud_sync = CloudSyncClient::new(CloudSyncConfig {
-                gcp_project: project.clone(),
-                dry_run: dry_run || storage_args.isolated,
-                ..Default::default()
-            });
-
             let mut bandit = shadow_rust_controller::scheduler::Ucb1Bandit::default();
             let mut selected_seed: Option<
                 shadow_rust_controller::search_space_4d::ConcreteExecutionSeed4D,
@@ -6509,9 +6507,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             // Phase-4 Closed-Loop Feedback
-            let mut strictly_verified_ids = std::collections::HashSet::new();
+            let strictly_verified_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
             let mut strict_rejected_fps: Vec<(String, String)> = Vec::new();
-            let mut first_strict_bounty_score: Option<f64> = None;
             let audit_validation_gate = ValidationGate::from_registry_file(
                 std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
             )
@@ -6527,15 +6524,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             "[Audit StrictGateVerdict] Finding {} verified={}: {:?}",
                             vf.job_id, strict_verdict.overall_verified, strict_verdict.rejection_reason
                         );
-                        if strict_verdict.economic_bounty_eligible {
-                            let _ = storage_router.write_verified_finding(vf, &cloud_sync, None).await;
-                            strictly_verified_ids.insert(vf.job_id.clone());
-                            if first_strict_bounty_score.is_none() {
-                                first_strict_bounty_score = Some(vf.p_bounty_score);
-                            }
-                        } else if strict_verdict.is_technical_witness_sub_threshold() {
+                        // Audit does not execute the independent witnesses and coupled patched
+                        // replay required for E2/E3. Its arithmetic gate is advisory only.
+                        if strict_verdict.technical_verified {
                             println!(
-                                "[Audit TechnicalWitnessE2] Finding {} technically verified (non-bounty <= $100, net=${:.2}); NOT pushed to rejected FPs",
+                                "[Audit UnprovenE1] Finding {} passed arithmetic gates (net=${:.2}); awaiting independent witnesses and patched control",
                                 vf.job_id, strict_verdict.gate_c_net_extraction_usd
                             );
                         } else {
@@ -6645,7 +6638,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         summary.selected_arm.name(),
                         summary.selected_arm.name(),
                         summary.measured_reward,
-                        first_strict_bounty_score.unwrap_or(summary.measured_reward),
+                        summary.measured_reward,
                         &witness_status,
                         &summary.package_digest,
                     )
@@ -6700,7 +6693,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let vf_status = if strictly_verified_ids.contains(&vf.job_id) {
                         "PASSED_STRICT_GATES".to_string()
                     } else {
-                        "WITNESS_REJECTED_FP".to_string()
+                        "UNPROVEN_E1".to_string()
                     };
                     let telem_row = Ucb1BiTelemetryRow {
                         run_id: format!("RUN-AUDIT-{}", Utc::now().timestamp_millis()),
@@ -7316,7 +7309,9 @@ pub fn classify_sui_prover_execution(
         );
     }
 
-    if raw_exit_code == 0 && !is_build_or_cli_error {
+    let (prover_telemetry, verification_passed, _, _) =
+        shadow_adapter_sui_prover::SuiProverAdapter::parse_prover_output(raw_exit_code, stdout, stderr);
+    if verification_passed && prover_telemetry.is_non_vacuous_proof() {
         return (raw_exit_code, FormalVerdict::Verified, false, None, spec_provenance);
     }
 
@@ -9710,6 +9705,17 @@ mod candidate_input_tests {
         assert_eq!(rc_real_ce, 1);
         assert_eq!(verd_real_ce, FormalVerdict::CounterexampleFound);
 
+        // Zero verified targets or vacuous requirements cannot become a Verified proof.
+        let (_, empty_verdict, empty_witness, _, _) = classify_sui_prover_execution(
+            0, "verification successful\nNo specifications found", "",
+        );
+        assert_eq!(empty_verdict, FormalVerdict::ToolError);
+        assert!(!empty_witness);
+        let (_, vacuous_verdict, _, _, _) = classify_sui_prover_execution(
+            0, "verification successful\nverified_targets: 1\nvacuous requires", "",
+        );
+        assert_eq!(vacuous_verdict, FormalVerdict::ToolError);
+
         // 4. Measured metrics must read real eval.json and return 0.0/0 when no coverage artifact exists
         let tmp_snap = std::env::temp_dir().join(format!("shadow_f3_eval_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp_snap);
@@ -10390,6 +10396,21 @@ mod candidate_input_tests {
         assert!(!v.economic_bounty_eligible);
         assert!(v.is_technical_witness_sub_threshold());
         assert!(!v.is_false_positive_rejection());
+    }
+
+    #[test]
+    fn test_framework_disposition_requires_actual_evidence_result() {
+        use super::{classify_gate_disposition, CandidateGateDisposition, FrameworkValidationResult};
+        use shadow_rust_controller::result_schema::StrictGateVerdict;
+
+        let verdict = StrictGateVerdict::evaluate(None, 0.99, false, 250.0, 0.0);
+        assert!(verdict.economic_bounty_eligible);
+        assert_eq!(classify_gate_disposition(&verdict, None, false), CandidateGateDisposition::Unproven);
+        let advisory_only = FrameworkValidationResult {
+            tier: "E1", real_validation_score: 0.3, reward: 0.0,
+            independent_witnesses: 1, parallel_verifier_dispatch: vec!["Z3"],
+        };
+        assert_eq!(classify_gate_disposition(&verdict, Some(&advisory_only), false), CandidateGateDisposition::Unproven);
     }
 
     #[test]

@@ -103,7 +103,7 @@ DEFECT_CLASSES_30: Tuple[DefectClassSpec, ...] = (
 
 PRODUCER_IDS = ("A1", "A2", "A3", "A5", "D1", "D5", "E1", "E4", "C3")
 PROPAGATOR_IDS = ("B1", "B3", "B4", "B5", "D2", "D3", "C4", "E2")
-MONETIZER_IDS = ("F1", "F2", "F3", "F4", "B2", "A4", "E1")
+MONETIZER_IDS = ("F1", "F2", "F3", "F4", "F5", "B2", "A4")
 
 
 def generate_dedup_hash(raw_url: str, raw_title: str) -> str:
@@ -781,6 +781,54 @@ def load_373740_function_defect_eval_space(
             if limit is not None and len(records) >= limit:
                 break
     return records
+
+
+def inventory_373740_function_defect_eval_space(
+    corpus_path: Optional[Path | str] = None,
+) -> Dict[str, Any]:
+    """Stream the entire source catalog; never equate it with a bounded runtime load.
+
+    The source's defect_class_id namespace is distinct from the 30 economic
+    A1..F5 classes. Counting IDs rather than materializing rows bounds memory.
+    """
+    import gzip
+    from collections import Counter
+
+    path = Path(corpus_path) if corpus_path is not None else (
+        _resolve_multi_root_data_file("corpus", "function_defect_eval_space_373740.jsonl.gz")
+        or ROOT_DIR / "data" / "corpus" / "function_defect_eval_space_373740.jsonl.gz"
+    )
+    if not path.is_file():
+        return {"status": "UNAVAILABLE", "source_rows": 0, "source_path": str(path)}
+    sha = hashlib.sha256(path.read_bytes()).hexdigest()
+    classes: Counter[str] = Counter()
+    statuses: Counter[str] = Counter()
+    ids: set[str] = set()
+    source_rows = gate_a_rows = production_rows = 0
+    with gzip.open(path, "rt", encoding="utf-8") as source:
+        for line in source:
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            source_rows += 1
+            eid = str(row.get("eval_vector_id") or "")
+            if eid:
+                ids.add(eid)
+            classes[str(row.get("defect_class_id") or "UNKNOWN")] += 1
+            statuses[str(row.get("status") or "UNKNOWN")] += 1
+            if not is_test_or_mock_symbol(str(row.get("function_name") or "")):
+                production_rows += 1
+            if str(row.get("severity") or "").upper() in ("HIGH", "CRITICAL") and float(row.get("priority_weight") or 0) >= 0.25:
+                gate_a_rows += 1
+    return {
+        "status": "SOURCE_READ_ONLY", "source_path": str(path), "source_sha256": sha,
+        "source_rows": source_rows, "unique_eval_vector_ids": len(ids),
+        "duplicate_eval_vector_ids": source_rows - len(ids),
+        "source_defect_class_count": len(classes),
+        "source_defect_class_counts": dict(sorted(classes.items())),
+        "source_status_counts": dict(sorted(statuses.items())),
+        "production_non_test_rows": production_rows, "gate_a_rows_before_non_test_filter": gate_a_rows,
+    }
 
 
 def load_domain_exploit_and_spec_nodes(path: Optional[Path | str] = None) -> List[Dict[str, Any]]:
@@ -5244,13 +5292,31 @@ _CALIBRATION_EXCLUSION_TOKENS = (
 
 def is_calibration_finding_record(rec: Dict[str, Any]) -> bool:
     """Return True if a finding record belongs to pre-baked calibration benchmarks rather than fresh live discovery."""
-    if rec.get("simulated_or_mock") is True or rec.get("is_calibration") is True:
+    if rec.get("simulated_or_mock") is True or rec.get("is_calibration") is True or str(rec.get("evidence_tier") or "").upper() == "CALIBRATION_ONLY":
         return True
     blob = "|".join(
         str(rec.get(k, ""))
         for k in ("canonical_finding_key", "pattern_code", "pattern_id", "detector", "rule", "summary", "package_digest")
     ).upper()
     return any(tok in blob for tok in _CALIBRATION_EXCLUSION_TOKENS)
+
+
+def _classify_feedback_outcome(
+    verdict: Any, *, negative_cache: bool = False, calibration: bool = False,
+) -> Optional[bool]:
+    """True=support, False=refutation, None=non-evidence.
+
+    Exact tier/status exclusions precede positive substring matching: a
+    calibration or dead-end must never reward a producer/propagator/monetizer.
+    """
+    v = str(verdict or "").strip().upper()
+    if calibration or "CALIBRATION_ONLY" in v or not v:
+        return None
+    if negative_cache or any(t in v for t in ("REFUT", "DEAD_END", "CONTRADICT", "FALSIF", "FALSE_POSITIVE")):
+        return False
+    if any(t in v for t in ("VERIFIED_PATTERN", "SUPPORT", "VERIFIED_E2", "VERIFIED_E3", "E2_WITNESS", "E3_VERIFIED")):
+        return True
+    return None
 
 
 _READ_ONLY_VIEW_CATEGORIES = frozenset({
@@ -6132,15 +6198,8 @@ def _collect_adaptive_30class_protocol_coupling(
                     "FROM sophia_episodes"
                 ).fetchall()
                 for inv_id, target_desc, verdict, conf, neg_cache, notes in ep_rows:
-                    v_up = str(verdict or "").strip().upper()
-                    neg_i = int(neg_cache or 0)
-                    is_ref = neg_i > 0 or any(
-                        tok in v_up for tok in ("REFUTE", "DEAD_END", "CONTRADICT", "FALSIF", "FALSE_POSITIVE")
-                    )
-                    is_sup = (not is_ref) and any(
-                        tok in v_up for tok in ("VERIFIED_PATTERN", "SUPPORT", "VERIFIED_E2", "VERIFIED_E3", "E2_WITNESS", "E3_VERIFIED")
-                    )
-                    if not is_sup and not is_ref:
+                    outcome = _classify_feedback_outcome(verdict, negative_cache=bool(neg_cache))
+                    if outcome is None:
                         continue
                     try:
                         c_val = float(conf if conf is not None else 0.75)
@@ -6150,7 +6209,7 @@ def _collect_adaptive_30class_protocol_coupling(
                     blob = f"{inv_id or ''} {target_desc or ''} {notes or ''}"
                     codes = _extract_30class_codes(blob, valid_codes)
                     _record_outcome(
-                        is_support=is_sup,
+                        is_support=outcome,
                         weight=c_val,
                         source_prefix="sophia",
                         target_text=f"{target_desc or ''} {inv_id or ''}",
@@ -6200,6 +6259,8 @@ def _collect_adaptive_30class_protocol_coupling(
                     pen_d = float(insight.get("ucb1_penalty_delta") or 0.0)
                     is_ref = bool(insight.get("is_contradicted")) or pen_d < -1e-6 or "FP" in fcat or "REFUT" in fcat
                     is_sup = (not is_ref) and ("VERIFIED" in fcat or "SUPPORT" in fcat)
+                    if "CALIBRATION_ONLY" in fcat:
+                        continue
                     if is_ref or is_sup:
                         blob = f"{arm_s} {fcat} {expl}"
                         _record_outcome(
@@ -6248,6 +6309,8 @@ def _collect_adaptive_30class_protocol_coupling(
                 for etype, src_nid, dst_nid, disp in wrows:
                     et_up = str(etype or "").strip().upper()
                     dp_up = str(disp or "").strip().upper()
+                    if "CALIBRATION_ONLY" in dp_up or "CALIBRATION_ONLY" in et_up:
+                        continue
                     is_ref = et_up == "REFUTES" or dp_up in ("FALSIFIED", "CONTRADICTED", "FALSE_POSITIVE")
                     is_sup = (not is_ref) and (et_up == "SUPPORTS" or dp_up in ("E2_WITNESS", "E3_VERIFIED"))
                     if not is_sup and not is_ref:
@@ -6270,6 +6333,8 @@ def _collect_adaptive_30class_protocol_coupling(
     for erow in dg_edges:
         et_up = str(erow.get("edge_type") or erow.get("relation") or "").strip().upper()
         if et_up not in ("SUPPORTS", "REFUTES"):
+            continue
+        if is_calibration_finding_record(erow) or "CALIBRATION_ONLY" in str(erow.get("properties_json") or "").upper():
             continue
         blob = f"{erow.get('source_id', '')} {erow.get('target_id', '')} {erow.get('properties_json', '')}"
         _record_outcome(
@@ -6294,15 +6359,17 @@ def _collect_adaptive_30class_protocol_coupling(
                         continue
                     if is_calibration_finding_record(rec):
                         continue
-                    verdict_str = str(rec.get("verdict", rec.get("evidence_tier", "E2_TECHNICAL"))).upper()
-                    is_ref = any(tok in verdict_str for tok in ("REFUTED", "CONTRADICTED", "FALSIFIED", "FALSE_POSITIVE", "FP"))
+                    verdict_str = str(rec.get("verdict") or rec.get("evidence_tier") or "").upper()
+                    outcome = _classify_feedback_outcome(verdict_str)
+                    if outcome is None:
+                        continue
                     target_p = str(rec.get("protocol") or rec.get("target") or "")
                     mod_s = str(rec.get("module") or "").strip()
                     fn_s = str(rec.get("function") or "").strip()
                     fn_hint = f"{mod_s}::{fn_s}" if (mod_s and fn_s) else ""
                     blob = f"{rec.get('defect_class', '')} {rec.get('detector', '')} {rec.get('summary', '')} {target_p} {fn_hint}"
                     _record_outcome(
-                        is_support=(not is_ref),
+                        is_support=outcome,
                         weight=0.90,
                         source_prefix="ledger",
                         target_text=f"{target_p} {fn_hint}",
@@ -6767,10 +6834,13 @@ def recompute_leontief_priors_from_graph(
                     rec = json.loads(line)
                     if is_calibration_finding_record(rec):
                         continue
-                    persisted_findings_count += 1
                     target_p = str(rec.get("protocol", rec.get("target", ""))).lower()
-                    verdict_str = str(rec.get("verdict", rec.get("evidence_tier", "E2_TECHNICAL"))).upper()
-                    is_refuted = any(tok in verdict_str for tok in ("REFUTED", "CONTRADICTED", "FALSIFIED", "FALSE_POSITIVE", "FP"))
+                    verdict_str = str(rec.get("verdict") or rec.get("evidence_tier") or "").upper()
+                    outcome = _classify_feedback_outcome(verdict_str)
+                    if outcome is None:
+                        continue
+                    persisted_findings_count += 1
+                    is_refuted = not outcome
                     if is_refuted:
                         falsified_fp_count += 1
                     else:
@@ -7803,7 +7873,13 @@ def emit_cross_protocol_ptb_seeds_from_contagion(
         })
 
     candidate_pairs.sort(key=lambda item: (-item["contagion_score"], item["source_protocol"], item["target_protocol"]))
-    selected = candidate_pairs[: max(1, int(max_seeds))]
+    # Preserve real catalog-coupling provenance within the bounded candidate window;
+    # otherwise many slightly higher-scored graph pairs can crowd out all 8 explicit
+    # cross-protocol relationships before the consumer ever observes one.
+    limit = max(1, int(max_seeds))
+    catalog_pairs = [pair for pair in candidate_pairs if pair.get("coupling_id")]
+    other_pairs = [pair for pair in candidate_pairs if not pair.get("coupling_id")]
+    selected = (catalog_pairs + other_pairs)[:limit]
     if not selected:
         return {"ok": True, "status": "NO_CONTAGION_PAIRS", "emitted_count": 0, "sqlite_inserted": 0}
 

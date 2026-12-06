@@ -1374,9 +1374,9 @@ def inspect_framework_logic_graph(
         fw = str(rec.get("framework", "")).lower()
         pe = int(rec.get("paths_explored", 0))
         ear = float(rec.get("entry_abort_rate", 0.0))
-        vt = int(rec.get("verified_targets", 1))
+        vt = int(rec.get("verified_targets") or 0)
         vac = bool(rec.get("vacuous_requires_check", False))
-        oac = int(rec.get("oracle_assertions_checked", 1))
+        oac = int(rec.get("oracle_assertions_checked") or 0)
         if ("movy" in fw or "fuzz" in fw) and pe <= 1 and ear > 0.98:
             diagnostics.append({"exec_id": rec.get("exec_id"), "diagnosis": "HARNESS_TYPE_BLOCK", "action": "Trigger Hot-Potato/SharedObject setup via Movy type-graph"})
         elif "movy" in fw and oac == 0:
