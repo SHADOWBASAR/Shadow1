@@ -4,11 +4,17 @@
 
 # Project SHADOW: Sui Move Autonomous Formal Verification & Bug Bounty Engine
 
-> **SOFORT-EINSTIEG FÜR ALLE AGENTEN & ENTWICKLER (`2026-12-05`, `PKG-73` live auf Azure `326bb815`):**
-> - **0. Aktiver Dispatch, Umgebungen & Modulare `CAP32–CAP37`-Kapitel:** [AGENTS.md](AGENTS.md) · [docs/coordination.json](docs/coordination.json) (`#/current_execution`) · [docs/progress.json](docs/progress.json) (`#/pkg72_73_azure_live_and_gcp_staging_verification_2026_12_05`) · [config/environments.json](config/environments.json) · [docs/plans/sections/README.md](docs/plans/sections/README.md) (`CAP32–CAP37`) · [docs/plans/stages/README.md](docs/plans/stages/README.md) (`STAGE-1..16`).
-> - **1. Kompletter Worktree-AST, Module, Crates, alle Framework-/Sui-CLIs, Dataflow & Test-Kombinationen:** [docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md](docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md) · maschinenlesbar: [docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json](docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json) (`28` Controller-Module, `36` Workspace-Crates / `28` direkt gebunden, `10` Movy-Crates, `25` Workflow- + `11` Edge-Memory- + `5` Atlas-Module, `38` aktive Skripte).
-> - **2. O(1) Post-Compact-Gedächtnis & Schwarm-Synthese:** [docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json](docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) · [docs/memory/SWARM_BOARD_AND_WIRING_DIGEST.md](docs/memory/SWARM_BOARD_AND_WIRING_DIGEST.md) · [docs/00-MASTER-INDEX.json](docs/00-MASTER-INDEX.json) (`L1–L4607`, `§1–§49.20`).
-> - **3. 3 Worktrees, Live-VM, CI & Cloud-Migration:** `Shadow1` (`feat/movy-01-06-integration`), `Shadow1-PKG28C-Uebergabe` (Gate/CI-Worktree; SonarQube PR `#3` `[Passed]`, GitLab `6/6` CI grün), `Shadow1-main` (`main`, geschützte Referenz); **Azure `40.90.237.97`** (`Standard_E8ds_v4`, Standalone live auf `326bb815`: `6/6` Movy-Worker, `12/12` Pyth+Kùzu, `5/5` Knowledge-Stores, `[E1->E2 DisjointDispatch]`, **`E2=0`, `E3=0`, `full_loop_accepted=false`**); **GCP** (`shadow-511912` P2 `CONSUMER_SUSPENDED` $\to$ `ersin.basar@web.de` Spot-VM/BQ/GCS-Tooling unter `scripts/cloud_migration/migrate_to_ersin_gcp.py` gestagt); Azure Foundry IQ (`shadow-memory-search`) + Cosmos DB (`shadow-memory-cosmos`) + [Wiki-Portal](docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md).
+> **SOFORT-EINSTIEG FÜR ALLE AGENTEN & ENTWICKLER (`2026-12-06`, `PKG-75/76/77` live auf Azure `4ec09353`):**
+> - **0. Aktiver Dispatch, Umgebungen & Modulare `CAP32–CAP37`-Kapitel:** [AGENTS.md](AGENTS.md) · [docs/coordination.json](docs/coordination.json) (`#/current_execution`) · [docs/progress.json](docs/progress.json) · [config/environments.json](config/environments.json) · [docs/plans/sections/README.md](docs/plans/sections/README.md) (`CAP32–CAP37`) · [docs/plans/stages/README.md](docs/plans/stages/README.md) (`STAGE-1..17`).
+> - **1. Kompletter Worktree-AST, Module, Crates, alle Framework-/Sui-CLIs, Dataflow & Atlas (`31` Research-Dateien):** [docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md](docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md) · maschinenlesbar: [docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json](docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json) (`28` Controller-Module, `36` Workspace-Crates / `28` direkt gebunden, `10` Movy-Crates, `26` Workflow- + `12` Edge-Memory- + `31` `research/*` Atlas/Leontief-Dateien, `38` aktive Skripte).
+> - **2. O(1) Post-Compact-Gedächtnis & Schwarm-Synthese:** [docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json](docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) · [docs/memory/SWARM_BOARD_AND_WIRING_DIGEST.md](docs/memory/SWARM_BOARD_AND_WIRING_DIGEST.md) · [docs/00-MASTER-INDEX.json](docs/00-MASTER-INDEX.json) (`L1–L4607`, `§1–§49.22`).
+> - **3. 3 Worktrees, 4-Node-Topologie & CI (`GitHub 4/4` · `GitLab 6/6` · `SonarQube PR #3 [✓ Passed]`):**
+>   - `Shadow1` (`feat/movy-01-06-integration`), `Shadow1-PKG28C-Uebergabe` (Gate/CI-Worktree), `Shadow1-main` (`main`, geschützte Referenz).
+>   - **Azure `40.90.237.97`** (`Standard_E8ds_v4`, `/opt/shadow/current -> Shadow1_4ec09353`, `6/6` Dienste `active`, `6/6` Movy-Worker, `17/17` `:9101`-Metriken, `1.802` Leontief-Priors mit `1.797` Jetson-Warp-Blend, `28.762` CPG-Arrow-Zeilen, `Gate-A validated=3`, `sui-fork-real` im Build).
+>   - **Jetson Orin `or@192.168.178.36`** (`sm_87`, CUDA `13.2`, `torch 2.15.0+cu132`, **NVIDIA Warp `1.21.0.dev0`**, `cupy 14.2.0`, 5-Minuten-Timer auf `shadow-gpu-current` + `--domain-gap-mode`, per Laptop-Brücke nach Azure `/dev/shm/shadow_ipc/jetson/` gespeist).
+>   - **Ubuntu PC `ff@192.168.178.41`** (`Neo4j 5.26.0` `:7474/:7687` & SSH `:22` auf LAN offen; WAN `195.14.216.165` extern geschlossen → Kopplung per Laptop-Reverse-SSH-Tunnel `:17687` + Owner-`NEO4J_PASSWORD`).
+>   - **GCP:** `shadow-511912` P2 `CONSUMER_SUSPENDED`; `0` neue GCP-VMs angelegt; Migrationsskript unter `scripts/cloud_migration/migrate_to_ersin_gcp.py` geparkt.
+>   - **Evidenzstand:** **`E2 = 0`, `E3 = 0`, `core_loop_accepted = true`, `full_loop_accepted = false`**.
 
 ## Für Agenten: Einstieg
 
@@ -243,16 +249,39 @@ C:\Users\User\Desktop\Shadow1
 │   ├── graphnosis_engine.py & puma_symbolic_engine.py  # .gai Engramme & move_rules.metta Vorprüfung
 │   └── sync_unified_multi_graph.py & recovery_loop.py  # L1/L2/Neo4j/SQLite Synchronisation & WAL-Schutz
 │
-├── research/quality_atlas/          # Quality Atlas, Evidence Cube, Review-Leontief & Prequential Hedge (5 Module + Tests)
-├── scripts/                         # 38 Aktive Kanonische Betriebs-, Monitoring-, Indexing- & Release-Engines
+├── research/                        # 31 Eigenständige Quality-Atlas-, Leontief- & Pilot-Dateien (CAP34/CAP35)
+│   ├── quality_atlas/               # 20 Dateien: atlas.py, effort_leontief.py, evidence_cube.py, five_conditions.py,
+│   │                                # release_learning.py (LIVE SBF/Arrow-Encoder & Fixed-Share Hedge), Tests & Szenarien
+│   ├── atlas_batch_pilot/           # 3 Dateien: batch.py, bench.py, test_batch.py (Vektorisierte Batch-Leontief-Solver)
+│   ├── version_map_pilot/           # 5 Dateien: pilot.py, cases.json, test_pilot.py (V1->V2 Upgrade-Version-Map)
+│   └── telemetry_presence_check/    # 3 Dateien: presence.py, test_presence.py (Laufzeit-Telemetrie-Prüfung)
+├── docs/plans/                      # Kanonische Pläne: CAP32..CAP37 (sections/) & STAGE-1..17 (stages/)
+├── scripts/                         # Aktive Betriebs-, GPU-, Monitoring-, Indexing- & Release-Engines
 │   ├── shadow_movy_l0_l9_engine.py  # L0-L9 Kùzu L2/CPG Single-Writer, Vektor-Boost & Cognition-Control-Producer
-│   ├── movy_dual_solver_sync_orchestrator.py # 12/6-Worker Movy-Supervisor, Dual-Solver & Orthogonale Scanner
+│   ├── movy_dual_solver_sync_orchestrator.py # 6-Worker Movy-Supervisor (17 Protokolle + Triplets), Dual-Solver & Scanner
+│   ├── ops/run_jetson_cuda_leontief_worker.py # Jetson Orin CUDA 13.2 cuSPARSE + NVIDIA Warp 1.21 Domain-Gap Worker
+│   ├── shadow_pc_node.py & sync_pc_jetson_memory.py # LAN-PC Neo4j 5.26 (:7687) & Jetson-Bridge Client
 │   ├── real_dual_solver_smt_racer.py & pyth_price_info_reader.py # Grounded Z3/cvc5 Racer & :9005 149B BCS Reader
-│   ├── monitoring/                  # shadow_closed_loop_and_telemetry_engine.py (:9090) & shadow_prometheus_exporter.py (:9101)
-│   ├── indexing/ & ops/ & release/  # AST-Indexer, Verified-Store-Reader, Lossless-Router, Memory-Sync & gitops_guard.py
+│   ├── monitoring/                  # shadow_closed_loop_and_telemetry_engine.py (:9090) & shadow_prometheus_exporter.py (:9101, 17 Protokolle)
+│   └── indexing/ & ops/ & release/  # AST-Indexer, S8707-geschützter Capability-Trace-Validator, Memory-Sync & gitops_guard.py
 ├── cloud_platform/                  # BigQuery Graph-TVFs (advanced_graph_functions.sql), ADK-App & Cloud-Sync
-├── data/knowledge/ & data/knowledge_stores/ # 5 Wissens-Stores, 42-Pkg Mainnet-Registry & 114-Tabellen BQ-Manifest
-└── tests/ (80 Pytest-Dateien) + rust_controller/tests/ (25 Suiten) # 182 Testdateien / 957 automatisierte Tests
+├── data/knowledge/ & data/knowledge_stores/ # 5 SHA-256-geprüfte Wissens-Stores (code/doku/graph/laufzeit/verifikation), 17-Protokoll-Registry
+└── tests/ (80+ Pytest-Dateien) + rust_controller/tests/ (26+ Suiten inkl. pkg74 & pkg75_p0_regressions)
+```
+
+### 8.1 Vollständige 4-Node- & 17-Protokoll-Architekturkarte (`2026-12-06`)
+```mermaid
+flowchart LR
+    JET["Jetson Orin (192.168.178.36)<br/>CUDA 13.2 cuSPARSE + NVIDIA Warp 1.21<br/>Domain-Gap Coboundary (5m Timer)"]
+    PC["Ubuntu PC (ff@192.168.178.41)<br/>Neo4j 5.26 L3 (:7687/:7474)<br/>Reverse-SSH-Tunnel via Laptop"]
+    LAP["Laptop Bridge (192.168.178.69)<br/>Shadow1 + Gate + CI/Sonar/GitLab"]
+    AZ["Azure Heavy VM (40.90.237.97)<br/>rust_controller (28 Crates) + 6 Movy-Worker<br/>Skry / Knowdit / MoveScanner / Revela / Z3+cvc5 / sui-prover<br/>PARALLAX sui-fork-real (:9002 unpatched / :9005 patched)"]
+    P17["17 Sui DeFi Protokolle<br/>Cetus, DeepBook, Scallop, NAVI, Suilend, Bucket, Pyth,<br/>Haedal, Volo, Aftermath, Bluefin, Typus, Turbos, Kriya, FlowX, Nemo, Wormhole"]
+
+    JET -->|"SBF/Arrow + domain_gap_hypotheses.json"| LAP
+    LAP -->|"SSH/IPC -> /dev/shm/shadow_ipc/jetson/"| AZ
+    PC <-->|"Reverse-SSH :17687 (Owner NEO4J_PASSWORD)"| LAP
+    AZ <-->|"Leontief (1802 Priors) + CPG (28762) + Gate-A..D"| P17
 ```
 
 ---

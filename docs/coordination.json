@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
-  "date": "2026-12-05",
-  "updated_at": "2026-12-05T01:05:00+01:00",
+  "date": "2026-12-06",
+  "updated_at": "2026-12-06T13:36:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 326bb815)",
-    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (detached HEAD 326bb815, GitHub PR #3, SonarQube PR #3 Passed, GitLab CI #3155926793 6/6 success)",
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 4ec09353)",
+    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (detached HEAD 4ec09353, GitHub CI #47648790655 4/4, GitLab CI #3160454977 6/6, SonarQube PR #3 Passed)",
     "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16baa)",
-    "azure_staging_and_prod": "40.90.237.97 (/opt/shadow/current -> /mnt/shadow-stage/Shadow1_326bb815, controller sha256 8a86e3bd..., movy sha256 7dd159ee..., move.so sha256 fa01bd85..., /srv/shadow/prod, /dev/shm/shadow_ipc)",
+    "azure_staging_and_prod": "40.90.237.97 (/opt/shadow/current -> /mnt/shadow-stage/Shadow1_4ec09353, controller sha256 c2469230..., 1802 Leontief rows / 1797 Jetson Warp blended, 28762 CPG rows, Gate-A validated=3)",
     "gcp_prod": "shadow-control (P2 CONSUMER_SUSPENDED — billing disabled on shadow-511912; ersin.basar@web.de Spot VM + BQ/GCS migration staged in scripts/cloud_migration/migrate_to_ersin_gcp.py pending owner gcloud auth login)",
     "canonical_env_matrix": "config/environments.json",
-    "edge_jetson_gpu": "or@192.168.178.36 (/home/or/venvs/shadow-gpu-current/bin/python3 -> /home/or/venvs/torch-cu132, sm_87 CUDA 13.2; unreachable from off-LAN subnet 10.59.22.218/16)",
-    "lan_pc_neo4j": "192.168.178.41 (Neo4j 5.26.0 Community :7687/:7474; unreachable from Azure cloud & off-LAN subnet 10.59.22.218/16)"
+    "edge_jetson_gpu": "or@192.168.178.36 (/home/or/venvs/shadow-gpu-current/bin/python3 --domain-graph, CUDA 13.2 + Warp 1.21.0.dev0 live 5m timer, bridged to Azure /dev/shm/shadow_ipc/jetson/)",
+    "lan_pc_neo4j": "ff@192.168.178.41 (LAN :22/:7474/:7687 Neo4j 5.26.0 open; WAN 195.14.216.165 closed -> Reverse-SSH :17687 pending Owner NEO4J_PASSWORD & SSH pubkey)"
   },
   "project": "SHADOW",
   "source_workspace": "C:/Users/User/Desktop/Shadow1",
@@ -294,9 +294,9 @@
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
     "id": "C-FULL-ARCHITECTURE-STAGES-1-TO-16-PKG73-20261205",
-    "updated_at": "2026-12-05T01:05:00+01:00",
+    "updated_at": "2026-12-06T13:36:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "326bb815",
+    "desktop_head": "4ec09353",
     "main_worktree_head": "0ab16baa",
     "vm_checkout": "Azure 40.90.237.97 /opt/shadow/current -> /mnt/shadow-stage/Shadow1_326bb815 (controller sha256 8a86e3bd..., movy sha256 7dd159ee..., move.so sha256 fa01bd85..., 17/17 verify-sync OK); GCP shadow-control P2 CONSUMER_SUSPENDED (ersin.basar@web.de migration staged)",
     "historical_v13_cutover_commit": "d34bcd9",
@@ -1049,14 +1049,28 @@
       "core_loop_accepted": true,
       "full_loop_accepted": false
     },
-    "gate_worktree_head": "326bb815",
+    "gate_worktree_head": "4ec09353",
     "canonical_master_plan": "shadow1_full_architecture_master_plan.md (§0–§35, 15 Mermaid diagrams; modular CAP32–37 in docs/plans/sections/README.md)",
     "active_stages_dir": "docs/plans/stages/README.md",
     "environments_matrix": "config/environments.json",
     "central_schemas_dir": "schemas/README.md",
-    "active_pkg": "PKG-73",
-    "completed_through_pkg": "PKG-73",
-    "git_head": "326bb815"
+    "active_pkg": "PKG-77",
+    "completed_through_pkg": "PKG-77",
+    "git_head": "4ec09353",
+    "pkg75_77_azure_jetson_warp_and_ci_2026_12_06": {
+      "head": "4ec093534476ea0e6b8ee73ee1d37316ebbc2b90",
+      "github_ci": "47648790655 (4/4 success + Clean Index Gate)",
+      "gitlab_ci": "3160454977 (#98, 6/6 success)",
+      "sonarqube_pr3": "PASSED (S8707 resolved)",
+      "azure_live": "Shadow1_4ec09353 (sha256 c2469230..., 6/6 services active, 1802 priors / 1797 Warp blended, 28762 CPG rows, Gate-A validated=3, sui-fork-real compiling)",
+      "jetson_live": "or@192.168.178.36 shadow-jetson-leontief.service on shadow-gpu-current --domain-graph (196 nodes, Warp 1.21.0.dev0, all_guards_passed=true)",
+      "evidence": {
+        "E2": 0,
+        "E3": 0,
+        "core_loop_accepted": true,
+        "full_loop_accepted": false
+      }
+    }
   },
   "accepted_plan_claims": {
     "historical_status": "historical_v13_completed_claims_20261119_not_active_coordinator",
@@ -1288,8 +1302,8 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-73",
-  "completed_through_pkg": "PKG-73",
-  "git_head": "326bb815",
-  "git_head_full": "326bb815d14d169ad2fd13b4add5a237805717c7"
+  "active_pkg": "PKG-77",
+  "completed_through_pkg": "PKG-77",
+  "git_head": "4ec09353",
+  "git_head_full": "4ec093534476ea0e6b8ee73ee1d37316ebbc2b90"
 }

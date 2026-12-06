@@ -56,7 +56,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-05T01:05:00+01:00",
+  "updated_at": "2026-12-06T13:36:00+01:00",
   "worktrees": {
     "integration_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1",
@@ -1803,5 +1803,55 @@
     "E3": 0,
     "core_loop_accepted": true,
     "full_loop_accepted": false
+  },
+  "pkg75_77_azure_jetson_warp_and_ci_verification_2026_12_06": {
+    "date": "2026-12-06",
+    "head": "4ec093534476ea0e6b8ee73ee1d37316ebbc2b90",
+    "ci_gates": {
+      "github_actions": "47648790655 (4/4 success) + Clean Index Gate",
+      "gitlab_ci": "3160454977 (#98, 6/6 success)",
+      "sonarqube_pr3": "PASSED"
+    },
+    "azure_40_90_237_97": {
+      "release": "/mnt/shadow-stage/Shadow1_4ec09353",
+      "controller_sha256": "c2469230dfe2ee448bfebd873846101138d790d8770d5e021994c144823f9c73",
+      "backup_326bb815_sha256": "8a86e3bddf428e501a662490f17844e96bc6f33180c0fface3f5f1649b1f9f4f",
+      "services_active": "6/6 (NRestarts=0)",
+      "movy_workers": 6,
+      "leontief_priors_rows": 1802,
+      "leontief_distinct_priors": 281,
+      "jetson_warp_blended_rows": 1797,
+      "kuzu_cpg_arrow_rows": 28762,
+      "gate_a_dof_validated": 3,
+      "broken_symlinks_reduced": "63 -> 9 (plus test_coin + sui_framework_mainnet linked)",
+      "sui_fork_real_status": "compiling from /home/azureuser/.move/.../crates/sui-fork"
+    },
+    "jetson_192_168_178_36": {
+      "service": "shadow-jetson-leontief.service (5m timer on /home/or/venvs/shadow-gpu-current/bin/python3 --domain-graph --max-domain-nodes 529)",
+      "stack": "torch 2.15.0+cu132, warp 1.21.0.dev0, cupy 14.2.0, sm_87",
+      "domain_gap_rows": 196,
+      "all_guards_passed": true
+    },
+    "pc_192_168_178_41": {
+      "lan_ports_open": [
+        22,
+        7474,
+        7687
+      ],
+      "neo4j_version": "5.26.0 Community",
+      "wan_ip": "195.14.216.165 (external ports 7687/7474/22 closed from Azure)",
+      "pending_owner_inputs": [
+        "NEO4J_PASSWORD",
+        "SSH pubkey for ff@192.168.178.41"
+      ]
+    },
+    "evidence": {
+      "E2": 0,
+      "E3": 0,
+      "core_loop_accepted": true,
+      "full_loop_accepted": false,
+      "raw_movy_crash_jsons_on_disk": 954,
+      "raw_crash_triage_note": "Includes real swaps (triplet3 spot_dex::swap_token_x) mixed with utility noise (string_tools, table_queue, object_bag); real Mainnet fork (:9002/:9005 sui-fork-real) required for E2/E3 replay."
+    }
   }
 }
