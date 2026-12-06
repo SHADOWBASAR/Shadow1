@@ -81,13 +81,13 @@ GRAPH_AND_MEMORY_TIERS: tuple[dict[str, Any], ...] = (
     },
     {
         "id": "duckdb_duckpgq",
-        "name": "DuckDB+DuckPGQ (`shadow_pgq_csr.sqlite3` WAL fallback)",
+        "name": "DuckDB+DuckPGQ (`shadow_pgq.duckdb` Arrow bulk-upsert + `shadow_pgq_csr.sqlite3` WAL)",
         "category": "graph",
         "tier": "Tier-A",
-        "readback_status": "LIVE_READBACK_SQLITE_FALLBACK",
+        "readback_status": "LIVE_READBACK_ARROW_BULK_AND_SHA256_CACHE",
         "changes_next_decision": True,
-        "verdict": "Tier-A live read-back (via SQLite WAL fallback when `duckdb` package is absent): `hops_to_econ_sink` drives Red-Herring barrier in `leontief_atlas_priors.{sbf,arrow}`.",
-        "writer": "edge_memory/sync_unified_multi_graph.py:4384,5955 (`sync_duckdb_pgq_store`)",
+        "verdict": "Tier-A live sub-50ms read-back (Arrow bulk-insert cold + SHA-256 warm cache ~2ms + SQLite WAL mirror): `hops_to_econ_sink` drives Red-Herring barrier in `leontief_atlas_priors.{sbf,arrow}`.",
+        "writer": "edge_memory/sync_unified_multi_graph.py:4384,4667 (`sync_duckdb_pgq_store`)",
         "reader": "edge_memory/sync_unified_multi_graph.py:5963-6009 -> `leontief_atlas_priors` -> mission_filter.rs:3251 & orchestrator.py:1660",
     },
     {
@@ -210,9 +210,9 @@ NODE_ROLE_RECOMMENDATIONS: dict[str, dict[str, Any]] = {
         "reachability_model": "Home LAN 192.168.178.x (:22/:7474/:7687); WAN closed from Azure (Laptop bridge/reverse tunnel only)",
     },
     "gcp_control_vm": {
-        "host": "shadow-control (shadow-511912)",
-        "role": "Suspended (P2 CONSUMER_SUSPENDED); Spot VM + BQ/GCS migration staged in scripts/cloud_migration/migrate_to_ersin_gcp.py",
-        "reachability_model": "Unavailable pending owner billing/account migration",
+        "host": "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, org Ersin-basar-org 432621964961, Ersin.basar@web.de, europe-west3-a)",
+        "role": "Active 12-vCPU / 112-GiB RAM GCP Spot Heavy Verification & Step 2/2C Node (n2-custom-12-114688-ext, 32 GiB /dev/shm, 200 GB /srv/shadow, movy + sui-fork 1.85.2 + shadow-rust-controller; legacy GCP accounts retired)",
+        "reachability_model": "IAP SSH tunnel (--account=Ersin.basar@web.de --project=project-6edb9a2f-24f9-4dec-a8c --zone=europe-west3-a --tunnel-through-iap)",
     },
 }
 
@@ -502,10 +502,12 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
         )
 
     pc_info = (report.get("node_roles") or {}).get("lan_pc_worker") or {}
+    gcp_info = (report.get("node_roles") or {}).get("gcp_control_vm") or {}
     lines.extend([
         "",
         "## Node Role Guidance",
         f"- **Azure (`40.90.237.97`):** {(report.get('node_roles') or {}).get('azure_heavy_vm', {}).get('role', '')}",
+        f"- **GCP Spot (`shadow-spot-control`, `project-6edb9a2f-24f9-4dec-a8c`):** {gcp_info.get('role', '')}",
         f"- **Jetson (`or@192.168.178.36`):** {(report.get('node_roles') or {}).get('jetson_edge_gpu', {}).get('role', '')}",
         f"- **PC (`192.168.178.41`):** **Primary:** {pc_info.get('recommended_primary_role', '')} | **Secondary:** {pc_info.get('optional_secondary_role', '')}",
     ])

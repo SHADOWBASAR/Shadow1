@@ -4668,6 +4668,48 @@ def sync_duckdb_pgq_store(
         try:
             import duckdb  # type: ignore
 
+            def _duckdb_bulk_upsert(
+                db_con: Any,
+                table_name: str,
+                col_names: Tuple[str, ...],
+                rows_batch: Sequence[Tuple[Any, ...]],
+            ) -> None:
+                if not rows_batch:
+                    return
+                try:
+                    import pyarrow as pa  # type: ignore
+
+                    arrow_tbl = pa.Table.from_pydict(
+                        {
+                            col: [row[idx] for row in rows_batch]
+                            for idx, col in enumerate(col_names)
+                        }
+                    )
+                    tmp_view = f"_tmp_bulk_{table_name}"
+                    db_con.register(tmp_view, arrow_tbl)
+                    try:
+                        db_con.execute(
+                            f"INSERT OR REPLACE INTO {table_name} SELECT * FROM {tmp_view}"
+                        )
+                    finally:
+                        try:
+                            db_con.unregister(tmp_view)
+                        except Exception:
+                            pass
+                    return
+                except Exception:
+                    pass
+                row_ph = "(" + ", ".join("?" for _ in col_names) + ")"
+                chunk_sz = 250
+                for offset in range(0, len(rows_batch), chunk_sz):
+                    chunk = rows_batch[offset : offset + chunk_sz]
+                    vals_sql = ", ".join(row_ph for _ in chunk)
+                    flat_vals = [item for tup in chunk for item in tup]
+                    db_con.execute(
+                        f"INSERT OR REPLACE INTO {table_name} VALUES {vals_sql}",
+                        flat_vals,
+                    )
+
             con = duckdb.connect(str(duck_path))
             try:
                 con.execute("BEGIN TRANSACTION")
@@ -4708,26 +4750,49 @@ def sync_duckdb_pgq_store(
                         )
                         """
                     )
-                    if node_rows:
-                        con.executemany(
-                            "INSERT OR REPLACE INTO pgq_nodes VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                            node_rows,
-                        )
-                    if edge_rows:
-                        con.executemany(
-                            "INSERT OR REPLACE INTO pgq_edges VALUES (?, ?, ?, ?, ?, ?, ?)",
-                            edge_rows,
-                        )
-                    if sink_dist_rows:
-                        con.executemany(
-                            "INSERT OR REPLACE INTO pgq_sink_distances VALUES (?, ?, ?)",
-                            sink_dist_rows,
-                        )
+                    _duckdb_bulk_upsert(
+                        con,
+                        "pgq_nodes",
+                        (
+                            "node_id",
+                            "csr_idx",
+                            "protocol_name",
+                            "node_label",
+                            "channel",
+                            "is_econ_sink",
+                            "out_degree",
+                            "csr_offset",
+                        ),
+                        node_rows,
+                    )
+                    _duckdb_bulk_upsert(
+                        con,
+                        "pgq_edges",
+                        (
+                            "edge_id",
+                            "src_id",
+                            "dst_id",
+                            "src_idx",
+                            "dst_idx",
+                            "edge_type",
+                            "weight",
+                        ),
+                        edge_rows,
+                    )
+                    _duckdb_bulk_upsert(
+                        con,
+                        "pgq_sink_distances",
+                        ("node_id", "hops_to_econ_sink", "sink_barrier_weight"),
+                        sink_dist_rows,
+                    )
                     con.execute("COMMIT")
                 except Exception:
                     con.execute("ROLLBACK")
                     raise
-                if _DUCKPGQ_EXTENSION_AVAILABLE is not False:
+                if (
+                    _DUCKPGQ_EXTENSION_AVAILABLE is not False
+                    and os.environ.get("SHADOW_ENABLE_DUCKPGQ_EXT") == "1"
+                ):
                     try:
                         con.execute("LOAD duckpgq")
                         con.execute(
