@@ -26,6 +26,7 @@ import ast
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import time
 from typing import Any
@@ -932,6 +933,24 @@ def _build_blast_radius_view(
     ]
 
 
+def _source_revision(repo_root: Path, output_path: Path) -> dict[str, Any]:
+    git = ["git", "-C", str(repo_root)]
+    paths = ["."]
+    for generated in (repo_root / OUT_JSON.relative_to(REPO_ROOT), output_path):
+        relative = generated.resolve().relative_to(repo_root.resolve()) if generated.resolve().is_relative_to(repo_root.resolve()) else None
+        if relative is not None:
+            paths.append(":(exclude,literal)" + relative.as_posix())
+    try:
+        commit = subprocess.check_output([*git, "rev-parse", "--verify", "HEAD"], stderr=subprocess.DEVNULL)
+        status = subprocess.check_output(
+            [*git, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", *paths],
+            stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return {"commit": None, "worktree_dirty": None}
+    return {"commit": commit.decode("ascii").strip(), "worktree_dirty": bool(status)}
+
+
 def build_index(repo_root: Path = REPO_ROOT, output_path: Path = OUT_JSON) -> dict[str, Any]:
     bound_dirs = _bound_crate_dirs(repo_root)
     symbols_catalog: list[dict[str, Any]] = []
@@ -1145,6 +1164,7 @@ def build_index(repo_root: Path = REPO_ROOT, output_path: Path = OUT_JSON) -> di
 
     payload: dict[str, Any] = {
         "schema_version": "2026-11-24-4tables",
+        "source_revision": _source_revision(repo_root, output_path),
         "purpose": "Deterministic 4-Table Worktree AST, Crate, Module, Dataflow & Blast-Radius Index — query via --query <term>",
         "counts": {
             "rust_controller_src_modules": len(rust_controller_modules),
