@@ -499,14 +499,14 @@ pub struct GrpcCheckpointSubscriptionEvent {
     pub transaction_count: usize,
 }
 
-/// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 337017592 (live `:9002` fallback).
+/// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 341905794 (live `:9002` fork).
 pub const CANONICAL_GRPC_PORT_9002: &str = "http://127.0.0.1:9002";
 /// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 341905794 (live production default).
 pub const CANONICAL_GRPC_PORT_9005: &str = "http://127.0.0.1:9005";
 /// Canonical primary Sui gRPC endpoint for local replay & simulation (`F-45`: `:9005` / `cp=341905794`).
 pub const CANONICAL_GRPC_DEFAULT: &str = CANONICAL_GRPC_PORT_9005;
-/// Live `:9002/:9005` fallback checkpoint (`PKG-78B`) used whenever a caller passes `0` or no canonical checkpoint.
-pub const LIVE_FORK_FALLBACK_CHECKPOINT: u64 = 337_017_592;
+/// Live `:9002/:9005` fallback checkpoint (`PKG-80`, `CAP38 §38.5`) used whenever a caller passes `0` or no canonical checkpoint.
+pub const LIVE_FORK_FALLBACK_CHECKPOINT: u64 = 341_905_794;
 
 /// All 10 canonical Movy v0.0.4 CLI subcommands (7 `SuiSubcommand` + 3 `AnalysisSubcommand`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -3930,7 +3930,7 @@ impl VmExecutionBridge {
         (include_functions, history_addresses)
     }
 
-    /// Returns `LIVE_FORK_FALLBACK_CHECKPOINT` (`337_017_592`) whenever `checkpoint == 0`.
+    /// Returns `LIVE_FORK_FALLBACK_CHECKPOINT` (`341_905_794`) whenever `checkpoint == 0`.
     pub fn effective_live_checkpoint(checkpoint: u64) -> u64 {
         if checkpoint == 0 {
             LIVE_FORK_FALLBACK_CHECKPOINT

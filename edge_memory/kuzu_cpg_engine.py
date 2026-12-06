@@ -4883,16 +4883,19 @@ def _resolve_default_data_root() -> Optional[Path]:
 
 
 def _validate_cli_local_path(raw_path: str) -> str:
-    """Validate CLI filesystem paths against traversal, URI injection, and out-of-root escapes."""
+    """Validate CLI filesystem paths against URI injection and out-of-root escapes (`S8707`/`S5443`)."""
     text = str(raw_path or "").strip()
     if not text or "\x00" in text or "?" in text or text.lower().startswith("file:"):
         raise ValueError(f"Rejected unsafe CLI path: {raw_path!r}")
-    candidate = Path(text)
-    if ".." in candidate.parts:
-        raise ValueError(f"Parent directory traversal rejected in CLI path: {raw_path!r}")
-    resolved = candidate.resolve(strict=False)
+    raw_candidate = Path(text)
+    resolved = (
+        raw_candidate.resolve(strict=False)
+        if raw_candidate.is_absolute()
+        else (Path.cwd() / raw_candidate).resolve(strict=False)
+    )
+    repo_root = Path(__file__).resolve().parents[1]
     allowed_roots = [
-        Path(__file__).resolve().parents[1],
+        repo_root,
         Path.cwd().resolve(),
         Path(tempfile.gettempdir()).resolve(),
         Path("/srv/shadow").resolve(strict=False),

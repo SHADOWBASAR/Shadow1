@@ -1248,6 +1248,31 @@ impl ParallaxForkRunner {
 
         if let Some(inputs) = doc.pointer("/sequence/inputs").and_then(|v| v.as_array()) {
             for inp in inputs {
+                if let Some((variant, payload)) = Self::extract_object_input_variant(inp) {
+                    match variant {
+                        "SharedObject" => {
+                            if let Some(id_s) = payload.get("id").and_then(|v| v.as_str()) {
+                                push_hex_obj(&mut eval.shared_object_ids, id_s);
+                            }
+                        }
+                        "ImmOrOwnedObject" | "Receiving" => {
+                            if let Some(id_s) = payload
+                                .as_array()
+                                .and_then(|arr| arr.first())
+                                .and_then(|v| v.as_str())
+                                .or_else(|| {
+                                    payload
+                                        .get("objectId")
+                                        .or_else(|| payload.get("id"))
+                                        .and_then(|v| v.as_str())
+                                })
+                            {
+                                push_hex_obj(&mut eval.shared_object_ids, id_s);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
                 for ptr in [
                     "/SharedObject/id",
                     "/Object/SharedObject/id",
@@ -1595,6 +1620,7 @@ impl ParallaxForkRunner {
                     .or_else(|| st.get("type_args"))
                     .or_else(|| st.get("type_arguments"))
                     .or_else(|| st.get("type_parameters"))
+                    .or_else(|| st.get("tys"))
                     .and_then(|v| v.as_array())
                     .map(|a| a.as_slice())
                     .unwrap_or(&[]);
@@ -2240,6 +2266,482 @@ impl ParallaxForkRunner {
         Self::build_unsigned_bcs_transaction_data_v1_from_seed_json(&raw)
     }
 
+    /// Decodes a Bitcoin/Sui Base58 string into an exact 32-byte digest (pure Rust, zero deps).
+    fn decode_base58_32(s: &str) -> Option<[u8; 32]> {
+        const ALPHABET: &[u8; 58] = b"123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+        let trimmed = s.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        let mut bytes: Vec<u8> = vec![0u8];
+        for ch in trimmed.bytes() {
+            let val = ALPHABET.iter().position(|&b| b == ch)? as u32;
+            let mut carry = val;
+            for b in bytes.iter_mut().rev() {
+                let x = (*b as u32) * 58 + carry;
+                *b = (x & 0xff) as u8;
+                carry = x >> 8;
+            }
+            while carry > 0 {
+                bytes.insert(0, (carry & 0xff) as u8);
+                carry >>= 8;
+            }
+        }
+        let leading_zeros = trimmed.bytes().take_while(|&b| b == b'1').count();
+        let first_nz = bytes.iter().position(|&b| b != 0).unwrap_or(bytes.len());
+        let mut decoded = vec![0u8; leading_zeros];
+        decoded.extend_from_slice(&bytes[first_nz..]);
+        if decoded.len() != 32 {
+            return None;
+        }
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&decoded);
+        Some(out)
+    }
+
+    /// Parses a 32-byte Sui `ObjectDigest` from hex, Base58, or a 32-element JSON byte array.
+    fn decode_object_digest_32(val: &serde_json::Value) -> [u8; 32] {
+        if let Some(s) = val.as_str() {
+            if let Some(hex_bytes) = Self::decode_sui_address_32(s) {
+                return hex_bytes;
+            }
+            if let Some(b58_bytes) = Self::decode_base58_32(s) {
+                return b58_bytes;
+            }
+        } else if let Some(arr) = val.as_array() {
+            if arr.len() == 32 {
+                let mut out = [0u8; 32];
+                if arr
+                    .iter()
+                    .enumerate()
+                    .all(|(i, v)| match v.as_u64().and_then(|n| u8::try_from(n).ok()) {
+                        Some(b) => {
+                            out[i] = b;
+                            true
+                        }
+                        None => false,
+                    })
+                {
+                    return out;
+                }
+            }
+        }
+        [0u8; 32]
+    }
+
+    /// Parses a Movy `U128` JSON value (u64, decimal string, or `0x...` hex string).
+    fn decode_u128_json(val: &serde_json::Value) -> Option<u128> {
+        if let Some(n) = val.as_u64() {
+            return Some(n as u128);
+        }
+        let s = val.as_str()?.trim();
+        if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+            u128::from_str_radix(hex, 16).ok()
+        } else {
+            s.parse::<u128>().ok()
+        }
+    }
+
+    /// Parses a Movy `U256` JSON value (u64, `0x...` hex string, or decimal string) into 32 LE bytes.
+    fn decode_u256_le_bytes(val: &serde_json::Value) -> Option<[u8; 32]> {
+        if let Some(n) = val.as_u64() {
+            let mut out = [0u8; 32];
+            out[..8].copy_from_slice(&n.to_le_bytes());
+            return Some(out);
+        }
+        let s = val.as_str()?.trim();
+        if let Some(hex) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+            if hex.is_empty() || hex.len() > 64 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+                return None;
+            }
+            let padded = format!("{:0>64}", hex);
+            let mut be = [0u8; 32];
+            for i in 0..32 {
+                be[i] = u8::from_str_radix(&padded[2 * i..2 * i + 2], 16).ok()?;
+            }
+            be.reverse();
+            return Some(be);
+        }
+        if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let mut limbs = [0u8; 32]; // little-endian base-256
+        for b in s.bytes() {
+            let mut carry = (b - b'0') as u16;
+            for slot in &mut limbs {
+                let prod = (*slot as u16) * 10 + carry;
+                *slot = (prod & 0xff) as u8;
+                carry = prod >> 8;
+            }
+            if carry != 0 {
+                return None;
+            }
+        }
+        Some(limbs)
+    }
+
+    /// Extracts `(variant_name, payload)` from either legacy object-map inputs
+    /// (`{"SharedObject": ...}`, `{"Object": {"SharedObject": ...}}`,
+    /// `{"Object": {"ImmOrOwnedObject": ...}}`, `{"Object": {"Receiving": ...}}`)
+    /// OR Movy's `serde` array-tuple `InputArgument::Object(MoveTypeTag, SuiObjectInputArgument)`
+    /// (`{"Object": [{"Struct": ...}, {"SharedObject": ...}]}`,
+    /// `{"Object": [{"Struct": ...}, {"ImmOrOwnedObject": ...}]}`,
+    /// `{"Object": [{"Receiving": ...}]}`).
+    pub fn extract_object_input_variant<'a>(
+        inp: &'a serde_json::Value,
+    ) -> Option<(&'static str, &'a serde_json::Value)> {
+        let match_obj_map = |v: &'a serde_json::Value| -> Option<(&'static str, &'a serde_json::Value)> {
+            if let Some(shared) = v.get("SharedObject").or_else(|| v.get("shared_object")) {
+                return Some(("SharedObject", shared));
+            }
+            if let Some(owned) = v.get("ImmOrOwnedObject") {
+                return Some(("ImmOrOwnedObject", owned));
+            }
+            if let Some(recv) = v.get("Receiving") {
+                return Some(("Receiving", recv));
+            }
+            None
+        };
+        if let Some(found) = match_obj_map(inp) {
+            return Some(found);
+        }
+        if let Some(obj_val) = inp.get("Object") {
+            match obj_val {
+                serde_json::Value::Object(_) => return match_obj_map(obj_val),
+                serde_json::Value::Array(arr) => {
+                    for elem in arr {
+                        if let Some(found) = match_obj_map(elem) {
+                            return Some(found);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// Recursively BCS-encodes a Movy pure/primitive `InputArgument` (`Bool`, `U8`..`U256`,
+    /// `Address`, `Signer`, or a pure/empty `Vector(MoveTypeTag, Vec<InputArgument>)`) into raw
+    /// BCS bytes suitable for wrapping in `CallArg::Pure`. Fails closed (`None`) on non-pure
+    /// variants (e.g., `Vector` of `Object`).
+    fn encode_movy_pure_value_bcs(val: &serde_json::Value, out: &mut Vec<u8>) -> Option<()> {
+        let map = val.as_object()?;
+        if let Some(b) = map.get("Bool").and_then(|v| v.as_bool()) {
+            out.push(u8::from(b));
+            return Some(());
+        }
+        if let Some(n) = map
+            .get("U8")
+            .and_then(|v| v.as_u64())
+            .and_then(|n| u8::try_from(n).ok())
+        {
+            out.push(n);
+            return Some(());
+        }
+        if let Some(n) = map
+            .get("U16")
+            .and_then(|v| v.as_u64())
+            .and_then(|n| u16::try_from(n).ok())
+        {
+            out.extend_from_slice(&n.to_le_bytes());
+            return Some(());
+        }
+        if let Some(n) = map
+            .get("U32")
+            .and_then(|v| v.as_u64())
+            .and_then(|n| u32::try_from(n).ok())
+        {
+            out.extend_from_slice(&n.to_le_bytes());
+            return Some(());
+        }
+        if let Some(v) = map.get("U64") {
+            let n = v
+                .as_u64()
+                .or_else(|| v.as_str().and_then(|s| s.trim().parse::<u64>().ok()))?;
+            out.extend_from_slice(&n.to_le_bytes());
+            return Some(());
+        }
+        if let Some(v) = map.get("U128") {
+            let n = Self::decode_u128_json(v)?;
+            out.extend_from_slice(&n.to_le_bytes());
+            return Some(());
+        }
+        if let Some(v) = map.get("U256") {
+            let le = Self::decode_u256_le_bytes(v)?;
+            out.extend_from_slice(&le);
+            return Some(());
+        }
+        if let Some(addr_str) = map
+            .get("Address")
+            .or_else(|| map.get("Signer"))
+            .and_then(|v| v.as_str())
+        {
+            let bytes = Self::decode_sui_address_32(addr_str)?;
+            out.extend_from_slice(&bytes);
+            return Some(());
+        }
+        if let Some(vec_val) = map.get("Vector") {
+            let elems: &[serde_json::Value] = if let Some(arr) = vec_val.as_array() {
+                if arr.len() == 2 && arr[1].is_array() {
+                    arr[1].as_array()?.as_slice()
+                } else {
+                    return None;
+                }
+            } else {
+                return None;
+            };
+            let mut body = Vec::new();
+            Self::encode_bcs_uleb128(elems.len() as u64, &mut body);
+            for elem in elems {
+                Self::encode_movy_pure_value_bcs(elem, &mut body)?;
+            }
+            out.extend_from_slice(&body);
+            return Some(());
+        }
+        None
+    }
+
+    /// Encodes a single `sequence.inputs[i]` entry into a Sui BCS `CallArg`.
+    fn encode_seed_input_call_arg(inp: &serde_json::Value) -> Option<Vec<u8>> {
+        if let Some((variant, payload)) = Self::extract_object_input_variant(inp) {
+            match variant {
+                "SharedObject" => {
+                    let id_bytes = payload
+                        .get("id")
+                        .and_then(|v| v.as_str())
+                        .and_then(Self::decode_sui_address_32)?;
+                    let ver = payload
+                        .get("initial_shared_version")
+                        .and_then(|v| {
+                            v.as_u64()
+                                .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+                        })
+                        .unwrap_or(1);
+                    let mutable = payload
+                        .get("mutable")
+                        .and_then(|v| v.as_bool())
+                        .or_else(|| {
+                            payload
+                                .get("mutability")
+                                .and_then(|v| v.as_str())
+                                .map(|s| !s.eq_ignore_ascii_case("Immutable"))
+                        })
+                        .unwrap_or(true);
+                    let mut arg = Vec::with_capacity(43);
+                    arg.push(0x01); // CallArg::Object
+                    arg.push(0x01); // ObjectArg::SharedObject
+                    arg.extend_from_slice(&id_bytes);
+                    arg.extend_from_slice(&ver.to_le_bytes());
+                    arg.push(u8::from(mutable));
+                    return Some(arg);
+                }
+                "ImmOrOwnedObject" | "Receiving" => {
+                    let (id_bytes, ver, digest_bytes) = if let Some(arr) = payload.as_array() {
+                        if arr.len() < 3 {
+                            return None;
+                        }
+                        let id_bytes = arr[0].as_str().and_then(Self::decode_sui_address_32)?;
+                        let ver = arr[1].as_u64().or_else(|| {
+                            arr[1].as_str().and_then(|s| s.parse::<u64>().ok())
+                        })?;
+                        let digest_bytes = Self::decode_object_digest_32(&arr[2]);
+                        (id_bytes, ver, digest_bytes)
+                    } else if let Some(obj) = payload.as_object() {
+                        let id_bytes = obj
+                            .get("objectId")
+                            .or_else(|| obj.get("id"))
+                            .and_then(|v| v.as_str())
+                            .and_then(Self::decode_sui_address_32)?;
+                        let ver = obj
+                            .get("version")
+                            .and_then(|v| {
+                                v.as_u64()
+                                    .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
+                            })?;
+                        let digest_bytes = obj
+                            .get("digest")
+                            .map(Self::decode_object_digest_32)
+                            .unwrap_or([0u8; 32]);
+                        (id_bytes, ver, digest_bytes)
+                    } else {
+                        return None;
+                    };
+                    let mut arg = Vec::with_capacity(75);
+                    arg.push(0x01); // CallArg::Object
+                    arg.push(if variant == "Receiving" { 0x02 } else { 0x00 });
+                    arg.extend_from_slice(&id_bytes);
+                    arg.extend_from_slice(&ver.to_le_bytes());
+                    Self::encode_bcs_uleb128(32, &mut arg);
+                    arg.extend_from_slice(&digest_bytes);
+                    return Some(arg);
+                }
+                _ => return None,
+            }
+        }
+        if let Some(pure_arr) = inp.get("Pure").and_then(|v| v.as_array()) {
+            let bytes: Option<Vec<u8>> = pure_arr
+                .iter()
+                .map(|n| n.as_u64().and_then(|u| u8::try_from(u).ok()))
+                .collect();
+            let b = bytes?;
+            let mut arg = Vec::with_capacity(2 + b.len());
+            arg.push(0x00); // CallArg::Pure
+            Self::encode_bcs_uleb128(b.len() as u64, &mut arg);
+            arg.extend_from_slice(&b);
+            return Some(arg);
+        }
+        let mut pure_bcs = Vec::new();
+        if Self::encode_movy_pure_value_bcs(inp, &mut pure_bcs).is_some() {
+            let mut arg = Vec::with_capacity(2 + pure_bcs.len());
+            arg.push(0x00); // CallArg::Pure
+            Self::encode_bcs_uleb128(pure_bcs.len() as u64, &mut arg);
+            arg.extend_from_slice(&pure_bcs);
+            return Some(arg);
+        }
+        None
+    }
+
+    /// Sanitized diagnostic classifier for why a Movy/AutoCombo seed JSON would yield `bcs_len=0`
+    /// (`CAP38 §38.5`). Returns ONLY compile-time static category tags — NEVER raw seed payloads,
+    /// object IDs, keys, or serialized transaction bytes.
+    pub fn classify_seed_bcs_rejection_reason(doc: &serde_json::Value) -> &'static str {
+        if let Some(explicit) = Self::extract_explicit_bcs_from_json(doc) {
+            if Self::is_structural_transaction_data_v1(&explicit) {
+                return "ok";
+            }
+        }
+
+        if let Ok(raw_bytes) = serde_json::to_vec(doc) {
+            let eval = Self::evaluate_movy_json_seed_payload(&raw_bytes);
+            if let Some(ref reason) = eval.rejected_reason {
+                return match reason.as_str() {
+                    "MOCK_OR_CALIBRATION_SEED" => "rejected_mock_or_calibration",
+                    "STDLIB_INFINITE_LOOP_FP" => "rejected_stdlib_fp",
+                    _ => "rejected_seed_eval",
+                };
+            }
+        }
+
+        let Some(raw_cmds) = doc
+            .pointer("/sequence/commands")
+            .or_else(|| doc.get("commands"))
+            .and_then(|v| v.as_array())
+        else {
+            return "missing_sequence";
+        };
+        if raw_cmds.is_empty() {
+            return "empty_commands";
+        }
+
+        let Ok(cleaned_cmds) = Self::strip_hooks_only_checked(raw_cmds) else {
+            return "hook_result_dangling";
+        };
+        if cleaned_cmds.is_empty() {
+            return "hook_filtered_empty";
+        }
+
+        let mut recognized_cmds = 0usize;
+        for cmd in &cleaned_cmds {
+            if cmd.get("SplitCoins").is_some()
+                || cmd.get("split_coins").is_some()
+                || cmd.get("MergeCoins").is_some()
+                || cmd.get("merge_coins").is_some()
+                || cmd.get("TransferObjects").is_some()
+                || cmd.get("transfer_objects").is_some()
+            {
+                recognized_cmds += 1;
+                continue;
+            }
+            if cmd.get("Publish").is_some()
+                || cmd.get("Upgrade").is_some()
+                || cmd.get("MakeMoveVec").is_some()
+            {
+                return "unsupported_command_variant";
+            }
+            let mc = cmd
+                .get("MoveCall")
+                .or_else(|| cmd.get("Call"))
+                .or_else(|| cmd.get("call"))
+                .unwrap_or(cmd);
+            let (pkg_str, mod_from_id) = match mc.get("package").or_else(|| mc.get("module_id")) {
+                Some(serde_json::Value::String(s)) => {
+                    if let Some((a, m)) = s.trim().split_once("::") {
+                        (a.trim().to_string(), m.trim().to_string())
+                    } else {
+                        (s.trim().to_string(), String::new())
+                    }
+                }
+                Some(serde_json::Value::Object(mobj)) => (
+                    mobj.get("address")
+                        .or_else(|| mobj.get("package"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string(),
+                    mobj.get("name")
+                        .or_else(|| mobj.get("module_name"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim()
+                        .to_string(),
+                ),
+                _ => (String::new(), String::new()),
+            };
+            let module = mc
+                .get("module")
+                .or_else(|| mc.get("module_name"))
+                .and_then(|v| v.as_str())
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(mod_from_id);
+            let func = mc
+                .get("function")
+                .or_else(|| mc.get("function_name"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .trim();
+            if Self::decode_sui_address_32(&pkg_str).is_none() || module.is_empty() || func.is_empty()
+            {
+                return "unsupported_command_variant";
+            }
+            if let Some(targs_val) = mc
+                .get("type_arguments")
+                .or_else(|| mc.get("type_args"))
+                .or_else(|| mc.get("ty_args"))
+                .or_else(|| mc.get("type_parameters"))
+            {
+                if !targs_val.is_null() {
+                    let Some(targs) = targs_val.as_array() else {
+                        return "unsupported_type_argument";
+                    };
+                    if Self::encode_type_arguments_strict_bcs(targs).is_none() {
+                        return "unsupported_type_argument";
+                    }
+                }
+            }
+            recognized_cmds += 1;
+        }
+        if recognized_cmds == 0 {
+            return "unsupported_command_variant";
+        }
+
+        if let Some(inputs) = doc.pointer("/sequence/inputs").and_then(|v| v.as_array()) {
+            for inp in inputs {
+                if Self::encode_seed_input_call_arg(inp).is_none() {
+                    return "unsupported_input_variant";
+                }
+            }
+        }
+
+        if let Ok(raw_bytes) = serde_json::to_vec(doc) {
+            if Self::build_unsigned_bcs_transaction_data_v1_from_seed_json(&raw_bytes).is_some() {
+                return "ok";
+            }
+        }
+        "malformed_command_args"
+    }
+
     /// Builds genuine unsigned Sui BCS `TransactionData::V1` (`ProgrammableTransaction`) bytes
     /// from a valid Movy/AutoCombo JSON seed (preferring explicit embedded `tx_bcs_base64` /
     /// `tx_bcs_hex` / `bcs_tx_bytes` when present) (`F-42`, `PKG-33`).
@@ -2516,74 +3018,12 @@ impl ParallaxForkRunner {
             return None;
         }
 
-        // Encode `inputs: Vec<CallArg>`
+        // Encode `inputs: Vec<CallArg>` (preserving 1-to-1 `Input(idx)` alignment; fail-closed on unsupported input variants)
         let mut encoded_inputs: Vec<Vec<u8>> = Vec::new();
         if let Some(inputs) = doc.pointer("/sequence/inputs").and_then(|v| v.as_array()) {
             for inp in inputs {
-                if let Some(shared) = inp
-                    .get("SharedObject")
-                    .or_else(|| inp.pointer("/Object/SharedObject"))
-                    .or_else(|| inp.get("shared_object"))
-                {
-                    if let Some(id_bytes) = shared
-                        .get("id")
-                        .and_then(|v| v.as_str())
-                        .and_then(Self::decode_sui_address_32)
-                    {
-                        let ver = shared
-                            .get("initial_shared_version")
-                            .and_then(|v| v.as_u64())
-                            .unwrap_or(1);
-                        let mutable = shared
-                            .get("mutable")
-                            .and_then(|v| v.as_bool())
-                            .unwrap_or(true);
-                        let mut arg = Vec::with_capacity(43);
-                        arg.push(0x01); // CallArg::Object
-                        arg.push(0x01); // ObjectArg::SharedObject
-                        arg.extend_from_slice(&id_bytes);
-                        arg.extend_from_slice(&ver.to_le_bytes());
-                        arg.push(u8::from(mutable));
-                        encoded_inputs.push(arg);
-                    }
-                } else if let Some(owned) = inp
-                    .get("ImmOrOwnedObject")
-                    .or_else(|| inp.pointer("/Object/ImmOrOwnedObject"))
-                {
-                    if let Some(arr) = owned.as_array() {
-                        if arr.len() >= 3 {
-                            if let (Some(id_bytes), Some(ver)) = (
-                                arr[0].as_str().and_then(Self::decode_sui_address_32),
-                                arr[1].as_u64(),
-                            ) {
-                                let digest_bytes = arr[2]
-                                    .as_str()
-                                    .and_then(Self::decode_sui_address_32)
-                                    .unwrap_or([0u8; 32]);
-                                let mut arg = Vec::with_capacity(75);
-                                arg.push(0x01); // CallArg::Object
-                                arg.push(0x00); // ObjectArg::ImmOrOwnedObject
-                                arg.extend_from_slice(&id_bytes);
-                                arg.extend_from_slice(&ver.to_le_bytes());
-                                Self::encode_bcs_uleb128(32, &mut arg);
-                                arg.extend_from_slice(&digest_bytes);
-                                encoded_inputs.push(arg);
-                            }
-                        }
-                    }
-                } else if let Some(pure_arr) = inp.get("Pure").and_then(|v| v.as_array()) {
-                    let bytes: Option<Vec<u8>> = pure_arr
-                        .iter()
-                        .map(|n| n.as_u64().and_then(|u| u8::try_from(u).ok()))
-                        .collect();
-                    if let Some(b) = bytes {
-                        let mut arg = Vec::with_capacity(2 + b.len());
-                        arg.push(0x00); // CallArg::Pure
-                        Self::encode_bcs_uleb128(b.len() as u64, &mut arg);
-                        arg.extend_from_slice(&b);
-                        encoded_inputs.push(arg);
-                    }
-                }
+                let encoded = Self::encode_seed_input_call_arg(inp)?;
+                encoded_inputs.push(encoded);
             }
         }
 
@@ -3027,6 +3467,20 @@ impl ParallaxForkRunner {
                 // F-42: Build genuine unsigned BCS TransactionData::V1 from parsed seed/AutoCombo
                 // (or embedded tx_bcs_base64/tx_bcs_hex/bcs_tx_bytes) and pass Some(&bcs) — never None!
                 let seed_bcs_opt = Self::build_unsigned_bcs_transaction_data_v1_from_seed_json(&built_ptb_bytes);
+                let bcs_reject_reason = if seed_bcs_opt.is_none() {
+                    let reason = serde_json::from_slice::<serde_json::Value>(&built_ptb_bytes)
+                        .ok()
+                        .map(|doc| Self::classify_seed_bcs_rejection_reason(&doc))
+                        .unwrap_or("malformed_json");
+                    eprintln!(
+                        "[PARALLAX][SeedBCS] bcs_len=0 reason={} move_calls={}",
+                        reason,
+                        eval.move_call_targets.len()
+                    );
+                    reason
+                } else {
+                    "ok"
+                };
                 let full_fork_rec =
                     crate::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs(
                         mission_id,
@@ -3046,13 +3500,14 @@ impl ParallaxForkRunner {
                     Ok(info) => {
                         grpc_status_recorded = Some("OK".to_string());
                         grpc_message_recorded = Some(format!(
-                            "movy_json_seed_cp={}_chain={}_shared_objs_verified={}/{}_move_calls={}_bcs_len={}_full_fork={}",
+                            "movy_json_seed_cp={}_chain={}_shared_objs_verified={}/{}_move_calls={}_bcs_len={}_bcs_reason={}_full_fork={}",
                             info.checkpoint_height,
                             info.chain,
                             verified_seed_objs,
                             eval.shared_object_ids.len(),
                             eval.move_call_targets.len(),
                             seed_bcs_opt.as_ref().map(|b| b.len()).unwrap_or(0),
+                            bcs_reject_reason,
                             full_fork_rec.execution_status
                         ));
                         let all_objs_checked = eval.shared_object_ids.is_empty() || verified_seed_objs > 0;

@@ -141,9 +141,10 @@ fn test_pkg78b_live_checkpoint_fallback_and_movy_fuzzer_onchain_scoping() {
         ResolvedTargetContext, VmExecutionBridge, LIVE_FORK_FALLBACK_CHECKPOINT,
     };
 
-    assert_eq!(LIVE_FORK_FALLBACK_CHECKPOINT, 337_017_592);
-    assert_eq!(VmExecutionBridge::effective_live_checkpoint(0), 337_017_592);
+    assert_eq!(LIVE_FORK_FALLBACK_CHECKPOINT, 341_905_794);
+    assert_eq!(VmExecutionBridge::effective_live_checkpoint(0), 341_905_794);
     assert_eq!(VmExecutionBridge::effective_live_checkpoint(341_905_794), 341_905_794);
+    assert_eq!(VmExecutionBridge::effective_live_checkpoint(337_017_592), 337_017_592);
 
     // Named selectors must be filtered out when running onchain-scoped targets (prevents exit 101)
     let filtered = VmExecutionBridge::filter_named_package_selectors_for_onchain(vec![
@@ -172,7 +173,7 @@ fn test_pkg78b_live_checkpoint_fallback_and_movy_fuzzer_onchain_scoping() {
     let args = VmExecutionBridge::build_movy_fuzzer_args_for_context(&ctx, 30, None)
         .expect("build_movy_fuzzer_args_for_context should succeed");
 
-    assert!(args.windows(2).any(|w| w == ["--checkpoint", "337017592"]));
+    assert!(args.windows(2).any(|w| w == ["--checkpoint", "341905794"]));
     assert!(args.iter().any(|a| a == "--graphql"));
     assert!(args.iter().any(|a| a == "--graphql-deployment"));
     assert!(args.windows(2).any(|w| {
@@ -254,7 +255,7 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
         VmExecutionBridge::resolve_concolic_invocation_for_target(&ctx, "pool", "swap");
     assert_eq!(fuzz_one_args.get(1).map(|s| s.as_str()), Some("fuzz-one"));
     assert!(fuzz_one_args.iter().any(|a| a == "--graphql-deployment"));
-    assert!(fuzz_one_args.windows(2).any(|w| w == ["--checkpoint", "337017592"]));
+    assert!(fuzz_one_args.windows(2).any(|w| w == ["--checkpoint", "341905794"]));
     assert!(fuzz_one_args
         .windows(2)
         .any(|w| w[0] == "-l" && w[1].ends_with("isolated_unit_test_clmm")));
@@ -290,4 +291,251 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
     assert!(!build_panic.stdout.contains("[E1_MOVY_FUZZ_ONE_DIAGNOSTIC]"));
 
     let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn test_pkg80_parallax_movy_object_array_tuple_vector_pure_and_sanitized_classifier() {
+    use shadow_rust_controller::parallax_fork::ParallaxForkRunner;
+
+    // 1. Exact Movy/AutoCombo serde array-tuple Object schema + Vector + Call + MoveStructTag("tys")
+    let autocombo_array_seed = serde_json::json!({
+        "sender": "0x000000000000000000000000000000000000000000000000000000000000cafe",
+        "sequence": {
+            "inputs": [
+                {
+                    "Object": [
+                        {
+                            "Struct": {
+                                "address": "0xa0eba10b173538c8fecca1dff298e4854029cc5b149b537ba731dd20964803bc",
+                                "module": "spot_dex",
+                                "name": "Pool",
+                                "tys": [
+                                    {
+                                        "Struct": {
+                                            "address": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                                            "module": "sui",
+                                            "name": "SUI",
+                                            "tys": []
+                                        }
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "SharedObject": {
+                                "id": "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
+                                "initial_shared_version": 234567,
+                                "mutable": true
+                            }
+                        }
+                    ]
+                },
+                {
+                    "Object": [
+                        {
+                            "Struct": {
+                                "address": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                                "module": "coin",
+                                "name": "Coin",
+                                "tys": []
+                            }
+                        },
+                        {
+                            "ImmOrOwnedObject": [
+                                "0x1111111111111111111111111111111111111111111111111111111111111111",
+                                42,
+                                "0x2222222222222222222222222222222222222222222222222222222222222222"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "Object": [
+                        {
+                            "Receiving": [
+                                "0x3333333333333333333333333333333333333333333333333333333333333333",
+                                7,
+                                "0x4444444444444444444444444444444444444444444444444444444444444444"
+                            ]
+                        }
+                    ]
+                },
+                {
+                    "Vector": [
+                        "U8",
+                        [
+                            { "U8": 1 },
+                            { "U8": 2 },
+                            { "U8": 3 }
+                        ]
+                    ]
+                },
+                { "U64": 1000 }
+            ],
+            "commands": [
+                {
+                    "Call": {
+                        "module_id": "0xa0eba10b173538c8fecca1dff298e4854029cc5b149b537ba731dd20964803bc",
+                        "module_name": "spot_dex",
+                        "function": "swap_token_x",
+                        "type_arguments": [
+                            {
+                                "Struct": {
+                                    "address": "0x0000000000000000000000000000000000000000000000000000000000000002",
+                                    "module": "sui",
+                                    "name": "SUI",
+                                    "tys": []
+                                }
+                            }
+                        ],
+                        "arguments": [
+                            { "Input": 0 },
+                            { "Input": 1 },
+                            { "Input": 2 },
+                            { "Input": 3 },
+                            { "Input": 4 }
+                        ]
+                    }
+                }
+            ]
+        }
+    });
+
+    assert_eq!(
+        ParallaxForkRunner::classify_seed_bcs_rejection_reason(&autocombo_array_seed),
+        "ok"
+    );
+    let raw = serde_json::to_vec(&autocombo_array_seed).unwrap();
+    let eval = ParallaxForkRunner::evaluate_movy_json_seed_payload(&raw);
+    assert!(eval.rejected_reason.is_none());
+    assert_eq!(
+        eval.shared_object_ids.len(),
+        3,
+        "array-tuple Object inputs (SharedObject, ImmOrOwnedObject, Receiving) must populate object IDs"
+    );
+
+    let bcs = ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(&raw)
+        .expect("Movy array-tuple Object + Vector + Call seed must encode to TransactionData::V1 BCS");
+    assert!(ParallaxForkRunner::is_structural_transaction_data_v1(&bcs));
+    // Verify ProgrammableTransaction.inputs count == 5 (byte index 2 right after [0x00, 0x00])
+    assert_eq!(bcs[2], 5, "all 5 sequence.inputs must be encoded without shifting indices");
+    // Verify swap_token_x encoded with all 5 explicit Input arguments
+    let fn_needle = b"swap_token_x";
+    let fn_pos = bcs
+        .windows(fn_needle.len())
+        .position(|w| w == fn_needle)
+        .expect("swap_token_x function name must appear in BCS");
+    // Ensure Input(4) ([0x01, 0x04, 0x00]) is preserved inside the command args
+    assert!(
+        bcs[fn_pos..].windows(3).any(|w| w == [0x01, 0x04, 0x00]),
+        "Input(4) must survive bounds check when all 5 inputs are encoded"
+    );
+
+    // 2. Legacy object-map form {"Object": {"SharedObject": ...}} remains supported
+    let legacy_map_seed = serde_json::json!({
+        "sequence": {
+            "inputs": [
+                {
+                    "Object": {
+                        "SharedObject": {
+                            "id": "0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab",
+                            "initial_shared_version": 1,
+                            "mutable": true
+                        }
+                    }
+                }
+            ],
+            "commands": [
+                {
+                    "Call": {
+                        "module_id": "0xa0eba10b173538c8fecca1dff298e4854029cc5b149b537ba731dd20964803bc",
+                        "module_name": "spot_dex",
+                        "function": "swap_token_y",
+                        "type_arguments": [],
+                        "arguments": [{ "Input": 0 }]
+                    }
+                }
+            ]
+        }
+    });
+    assert_eq!(
+        ParallaxForkRunner::classify_seed_bcs_rejection_reason(&legacy_map_seed),
+        "ok"
+    );
+    let legacy_bcs = ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(
+        &serde_json::to_vec(&legacy_map_seed).unwrap(),
+    )
+    .expect("legacy Object map form must keep working");
+    assert_eq!(legacy_bcs[2], 1);
+
+    // 3. Sanitized classifier returns ONLY short static category tags (never raw payload values)
+    let missing_seq = serde_json::json!({ "meta": "sensitive_token_xyz" });
+    assert_eq!(
+        ParallaxForkRunner::classify_seed_bcs_rejection_reason(&missing_seq),
+        "missing_sequence"
+    );
+
+    let hook_only = serde_json::json!({
+        "sequence": {
+            "inputs": [],
+            "commands": [
+                {
+                    "Call": {
+                        "module_id": "0x00000000000000000000000000000000000000000000000000000000deadbeef",
+                        "module_name": "hook",
+                        "function": "pre_call",
+                        "type_arguments": [],
+                        "arguments": []
+                    }
+                }
+            ]
+        }
+    });
+    assert_eq!(
+        ParallaxForkRunner::classify_seed_bcs_rejection_reason(&hook_only),
+        "hook_filtered_empty"
+    );
+
+    let unsupported_inp = serde_json::json!({
+        "sequence": {
+            "inputs": [
+                { "UnknownSecretVariant": "0xdead_secret_payload" }
+            ],
+            "commands": [
+                {
+                    "Call": {
+                        "module_id": "0xa0eba10b173538c8fecca1dff298e4854029cc5b149b537ba731dd20964803bc",
+                        "module_name": "spot_dex",
+                        "function": "swap_token_x",
+                        "type_arguments": [],
+                        "arguments": [{ "Input": 0 }]
+                    }
+                }
+            ]
+        }
+    });
+    assert_eq!(
+        ParallaxForkRunner::classify_seed_bcs_rejection_reason(&unsupported_inp),
+        "unsupported_input_variant"
+    );
+    assert!(
+        ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(
+            &serde_json::to_vec(&unsupported_inp).unwrap()
+        )
+        .is_none(),
+        "unsupported input variant must fail closed instead of shifting Input(idx)"
+    );
+
+    let unsupported_cmd = serde_json::json!({
+        "sequence": {
+            "inputs": [],
+            "commands": [
+                { "MakeMoveVec": ["U8", []] }
+            ]
+        }
+    });
+    assert_eq!(
+        ParallaxForkRunner::classify_seed_bcs_rejection_reason(&unsupported_cmd),
+        "unsupported_command_variant"
+    );
 }
