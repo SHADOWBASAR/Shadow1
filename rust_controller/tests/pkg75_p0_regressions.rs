@@ -134,3 +134,154 @@ fn test_skry_severity_tag_exit1_classified_as_completed_rule_hit() {
         0
     );
 }
+
+#[test]
+fn test_pkg78b_live_checkpoint_fallback_and_movy_fuzzer_onchain_scoping() {
+    use shadow_rust_controller::vm_execution_bridge::{
+        ResolvedTargetContext, VmExecutionBridge, LIVE_FORK_FALLBACK_CHECKPOINT,
+    };
+
+    assert_eq!(LIVE_FORK_FALLBACK_CHECKPOINT, 337_017_592);
+    assert_eq!(VmExecutionBridge::effective_live_checkpoint(0), 337_017_592);
+    assert_eq!(VmExecutionBridge::effective_live_checkpoint(341_905_794), 341_905_794);
+
+    // Named selectors must be filtered out when running onchain-scoped targets (prevents exit 101)
+    let filtered = VmExecutionBridge::filter_named_package_selectors_for_onchain(vec![
+        "cetus_clmm::pool::swap/1500".to_string(),
+        "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb::pool::swap/2000"
+            .to_string(),
+        "navi::lending::borrow".to_string(),
+    ]);
+    assert_eq!(filtered.len(), 1);
+    assert!(filtered[0].starts_with("0x1eabed72"));
+
+    let base = std::env::temp_dir().join(format!("shadow_pkg78b_fuzz_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+
+    let ctx = ResolvedTargetContext {
+        target_name: "cetus_clmm".to_string(),
+        package_path: base.clone(),
+        snapshot_dir: None,
+        env_bin_path: None,
+        fuzz_meta_path: None,
+        seed_path: None,
+        parallax_rpc: "http://127.0.0.1:9005".to_string(),
+        checkpoint: 0,
+    };
+    let args = VmExecutionBridge::build_movy_fuzzer_args_for_context(&ctx, 30, None)
+        .expect("build_movy_fuzzer_args_for_context should succeed");
+
+    assert!(args.windows(2).any(|w| w == ["--checkpoint", "337017592"]));
+    assert!(args.iter().any(|a| a == "--graphql"));
+    assert!(args.iter().any(|a| a == "--graphql-deployment"));
+    assert!(args.windows(2).any(|w| {
+        w[0] == "--onchains"
+            && w[1].contains("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb")
+            && !w[1].split(',').any(|p| matches!(p, "0x1" | "0x2" | "0x3"))
+    }));
+    assert!(args.windows(2).any(|w| w == ["--exclude-packages", "0x1,0x2,0x3"]));
+    assert!(args.windows(2).any(|w| w == ["--exclude-modules", "0x2::object_bag,0x2::kiosk"]));
+    // Without Move.toml in package_path and with onchains populated, omit broken `-l`
+    assert!(!args.iter().any(|a| a == "-l"));
+
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization() {
+    use shadow_rust_controller::vm_execution_bridge::{
+        ProcessRunResult, ResolvedTargetContext, VmExecutionBridge,
+    };
+
+    let base = std::env::temp_dir().join(format!("shadow_pkg78b_concolic_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let crashes = base.join("snap").join("crashes");
+    let nested_pkg = base.join("repo").join("packages").join("cetus_clmm");
+    std::fs::create_dir_all(&crashes).unwrap();
+    std::fs::create_dir_all(&nested_pkg).unwrap();
+    std::fs::write(nested_pkg.join("Move.toml"), "[package]\nname = \"cetus_clmm\"\n").unwrap();
+
+    // Non-MoveFuzzInput files must be rejected so replay-seed never panics with exit 101
+    std::fs::write(
+        crashes.join("fuzz_meta.json"),
+        r#"{"target_functions":["pool::swap"],"checkpoint":337017592,"pad":"1234567890"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        crashes.join("crash_summary.json"),
+        r#"{"module":"pool","function":"swap","summary":"not a MoveFuzzInput"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        crashes.join("not_json.txt"),
+        "pool swap arbitrary plain text trace longer than 32 bytes",
+    )
+    .unwrap();
+    assert!(
+        VmExecutionBridge::find_compact_replay_seed_for_target(&base.join("snap"), "pool", "swap")
+            .is_none(),
+        "Invalid non-MoveFuzzInput files must be rejected"
+    );
+
+    // Valid MoveFuzzInput JSON must be accepted
+    std::fs::write(
+        crashes.join("valid_seed.json"),
+        r#"{"sequence":{"inputs":[],"commands":[]},"display":"pool::swap"}"#,
+    )
+    .unwrap();
+    let matched =
+        VmExecutionBridge::find_compact_replay_seed_for_target(&base.join("snap"), "pool", "swap")
+            .expect("Valid MoveFuzzInput JSON must match");
+    assert_eq!(matched.file_name().and_then(|s| s.to_str()), Some("valid_seed.json"));
+
+    // fuzz-one fallback must resolve nested Move.toml root & attach --graphql-deployment
+    let ctx = ResolvedTargetContext {
+        target_name: "cetus_clmm".to_string(),
+        package_path: base.join("repo"),
+        snapshot_dir: None,
+        env_bin_path: None,
+        fuzz_meta_path: None,
+        seed_path: None,
+        parallax_rpc: "http://127.0.0.1:9005".to_string(),
+        checkpoint: 0,
+    };
+    let (fuzz_one_args, _) =
+        VmExecutionBridge::resolve_concolic_invocation_for_target(&ctx, "pool", "swap");
+    assert_eq!(fuzz_one_args.get(1).map(|s| s.as_str()), Some("fuzz-one"));
+    assert!(fuzz_one_args.iter().any(|a| a == "--graphql-deployment"));
+    assert!(fuzz_one_args.windows(2).any(|w| w == ["--checkpoint", "337017592"]));
+    assert!(fuzz_one_args.windows(2).any(|w| w[0] == "-l" && w[1].ends_with("cetus_clmm")));
+
+    // fuzz-one exit 101 on ExecutionFailure / OracleCrash normalizes to E1 trace diagnostic
+    let exec_fail = VmExecutionBridge::normalize_movy_fuzz_one_exit_101(ProcessRunResult {
+        exit_code: 101,
+        stdout: "Trace:\n  pool::swap\n".to_string(),
+        stderr: "thread 'main' panicked at sui command failed: pool::swap: execution failed (status: MoveAbort(1))".to_string(),
+        duration_ms: 42,
+    });
+    assert_eq!(exec_fail.exit_code, 0);
+    assert!(exec_fail.stdout.contains("[E1_MOVY_FUZZ_ONE_DIAGNOSTIC] kind=ExecutionFailure"));
+    assert!(exec_fail.stdout.contains("promote_e2_e3=false"));
+
+    let oracle_crash = VmExecutionBridge::normalize_movy_fuzz_one_exit_101(ProcessRunResult {
+        exit_code: 101,
+        stdout: "Trace:\n".to_string(),
+        stderr: "sui command failed: pool::swap: oracle crash: OverflowOracle".to_string(),
+        duration_ms: 55,
+    });
+    assert_eq!(oracle_crash.exit_code, 0);
+    assert!(oracle_crash.stdout.contains("[E1_MOVY_FUZZ_ONE_DIAGNOSTIC] kind=OracleCrash"));
+
+    // Setup/build panics MUST stay exit 101 (0 positive UCB reward)
+    let build_panic = VmExecutionBridge::normalize_movy_fuzz_one_exit_101(ProcessRunResult {
+        exit_code: 101,
+        stdout: String::new(),
+        stderr: "sui command failed: Unknown package name cetus_clmm".to_string(),
+        duration_ms: 15,
+    });
+    assert_eq!(build_panic.exit_code, 101);
+    assert!(!build_panic.stdout.contains("[E1_MOVY_FUZZ_ONE_DIAGNOSTIC]"));
+
+    let _ = std::fs::remove_dir_all(&base);
+}

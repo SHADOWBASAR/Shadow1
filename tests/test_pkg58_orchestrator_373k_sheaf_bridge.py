@@ -188,10 +188,11 @@ def test_verified_onchains_contains_all_17_canonical_sui_protocols() -> None:
             if pkg_id and pkg_id not in onchains_set:
                 missing.append((slug, pkg_id))
     assert missing == [], f"Missing canonical 17-protocol package IDs in VERIFIED_ONCHAINS: {missing}"
-    # Existing core Sui framework & Cetus/DeepBook entries must remain preserved
-    assert "0x2" in onchains_set
+    # Core Sui stdlib/framework (0x1/0x2/0x3) are loaded via std_abi and excluded from VERIFIED_ONCHAINS
+    # (PKG-78B) so Movy does not fuzz object_bag/kiosk/table_queue utility modules; Cetus/DeepBook remain preserved.
+    assert {"0x1", "0x2", "0x3"}.isdisjoint(onchains_set)
     assert "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb" in onchains_set
-    assert len(orch.VERIFIED_ONCHAINS) >= 40
+    assert len(orch.VERIFIED_ONCHAINS) >= 37
 
 
 def test_run_single_pass_invokes_sheaf_373k_bridge() -> None:

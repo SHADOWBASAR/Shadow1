@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import time
@@ -21,10 +22,15 @@ except ModuleNotFoundError:
         def __init__(self, name: str, **kwargs: Any) -> None:
             self.name = name
             self.kwargs = kwargs
+            self._registered_tools: dict[str, Any] = {}
 
         def tool(self, *args: Any, **kwargs: Any) -> Any:
+            tool_name = kwargs.get("name")
+
             def _decorator(fn: Any) -> Any:
+                self._registered_tools[str(tool_name or fn.__name__)] = fn
                 return fn
+
             return _decorator
 
         def run(self, *args: Any, **kwargs: Any) -> None:
@@ -100,6 +106,72 @@ except ModuleNotFoundError:
 MAX_ARTIFACT_BYTES = 1_000_000
 ROOT_DIR = Path(__file__).resolve().parents[2]
 mcp = _create_fastmcp_server()
+
+_MCP_READONLY_DEFAULT_TOOLS: frozenset[str] = frozenset({
+    "check_schemas",
+    "validate_artifact_json",
+    "query_defensive_knowledge",
+    "sophia_memory_status",
+    "export_bigquery_graph_ddl",
+    "get_swarm_bootstrap_and_4d_matrix",
+    "inspect_framework_logic_graph",
+    "get_verified_bounty_candidates",
+    "get_live_verified_bounty_and_framework_graph",
+})
+
+_MCP_MUTATION_OR_NETWORK_TOOLS: frozenset[str] = frozenset({
+    "cognee_feedback_update",
+    "dispatch_cloud_worker_and_search",
+    "steer_cloud_code_assist_and_router",
+    "query_bigquery_nonlinear_graph_and_ai",
+    "run_heavy_verification_pipeline",
+    "get_live_vm_and_belobog_telemetry",
+    "analyze_move_modules_asi_arch",
+})
+
+
+def _require_mcp_mutation_or_network_opt_in(tool_name: str) -> dict[str, Any] | None:
+    """Gate mutating, network, or heavy pipeline MCP tools behind explicit opt-in.
+
+    By default (`SHADOW_MCP_ALLOW_MUTATIONS != "1"`), suiAuditLocal permits only
+    local read-only schema and inspection tools (`README.md §11.1`).
+    """
+    if os.environ.get("SHADOW_MCP_ALLOW_MUTATIONS", "0").strip() == "1":
+        return None
+    return {
+        "ok": False,
+        "status": "blocked",
+        "tool": str(tool_name),
+        "blocked_by": "SHADOW_MCP_READONLY_DEFAULT",
+        "reason": (
+            f"MCP tool '{tool_name}' is blocked by default because suiAuditLocal operates "
+            "in strict read-only local mode (README.md §11.1). Set SHADOW_MCP_ALLOW_MUTATIONS=1 "
+            "to explicitly opt in to mutating, network, or heavy pipeline MCP tools."
+        ),
+        "opt_in_env": "SHADOW_MCP_ALLOW_MUTATIONS=1",
+    }
+
+
+def _mcp_guarded_tool() -> Any:
+    """Register a mutating/network/pipeline tool on FastMCP with the read-only default guard.
+
+    Preserves direct Python module calls (e.g. `cli.py:record_cognee_feedback` and unit tests)
+    while enforcing `_require_mcp_mutation_or_network_opt_in` whenever invoked through MCP.
+    """
+    def _decorator(fn: Any) -> Any:
+        tool_name = str(fn.__name__)
+
+        @functools.wraps(fn)
+        def _mcp_wrapper(*args: Any, **kwargs: Any) -> Any:
+            blocked = _require_mcp_mutation_or_network_opt_in(tool_name)
+            if blocked is not None:
+                return blocked
+            return fn(*args, **kwargs)
+
+        mcp.tool(name=tool_name, description=fn.__doc__)(_mcp_wrapper)
+        return fn
+
+    return _decorator
 
 _SWARM_INSTANCE: ASIArchSwarmCoordinator | None = None
 
@@ -230,7 +302,7 @@ def query_defensive_knowledge(query: str, top_k: int = 3) -> dict[str, Any]:
     }
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def analyze_move_modules_asi_arch(
     move_files_json: str,
     run_id: str = "RUN-ASI-ARCH-001",
@@ -291,7 +363,7 @@ def get_swarm_bootstrap_and_4d_matrix() -> dict[str, Any]:
     return bundle
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def dispatch_cloud_worker_and_search(
     task_prompt: str,
     backend: Literal["azure_model_router", "vertex_gemini_flash", "vertex_gemini_pro", "vertex_ai_search"] = "azure_model_router",
@@ -308,7 +380,7 @@ def dispatch_cloud_worker_and_search(
     )
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def steer_cloud_code_assist_and_router(
     task: Literal["rust_kernel", "move_harness", "terraform_adc", "invariant_synthesis"],
     prompt: str,
@@ -533,7 +605,7 @@ def _inspect_adc_project_and_account() -> tuple[str | None, str | None, str | No
     return adc_project, active_account, adc_error
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def query_bigquery_nonlinear_graph_and_ai(
     query_type: Literal["iso_gql_attack_chain", "cyclic_feedback_loop", "graph_table_ai_generate", "custom_gql"] = "graph_table_ai_generate",
     custom_query: str | None = None,
@@ -695,7 +767,7 @@ LIMIT {limit};"""
         }
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def run_heavy_verification_pipeline(
     pipeline_mode: Literal["all", "z3_formal_proofs", "move_auditor", "movy_concolic", "adk_canonical", "kuzu_multihop", "parallax_simulation"] = "all",
     target_protocol: str = "NAVI_Prime / Cetus / Suilend / Bucket",
@@ -1341,7 +1413,7 @@ def _resolve_active_sophia_sqlite_path() -> Path:
     return default_target
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def cognee_feedback_update(
     pattern_or_module_id: str,
     verdict: Literal["CONTRADICTED", "HARNESS_TYPE_BLOCK", "CONFIRMED"],
@@ -1622,7 +1694,7 @@ def get_verified_bounty_candidates(
     }
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def get_live_vm_and_belobog_telemetry(
     include_graph_storage_status: bool = True,
     vm_name: str = os.getenv("SHADOW_MASTER_VM", "shadow-control"),

@@ -1,5 +1,10 @@
-use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    sync::Arc,
+};
 
+use crate::sui::utils::may_save_json_value;
 use clap::Args;
 use color_eyre::eyre::eyre;
 use movy_fuzz::operations::sui_fuzz;
@@ -16,7 +21,6 @@ use movy_types::{
     input::{FunctionIdent, MoveAddress},
 };
 use serde::{Deserialize, Serialize};
-use crate::sui::utils::may_save_json_value;
 
 #[derive(Debug, Default, Deserialize)]
 struct CanonicalAbiOverlay {
@@ -229,13 +233,149 @@ fn hydrate_canonical_abis<T>(
 }
 
 use crate::sui::{
-    env::{FuzzTargetArgs, SuiTargetArgs},
+    env::{FuzzTargetArgs, PackageRef, SuiTargetArgs},
     prepare::{
         GrpcHydrationReceipt, hydrate_target_objects_from_grpc, prepare_fuzz_context,
         write_grpc_hydration_receipt_atomic,
     },
     utils::{MovyInitRoles, RngSeed, SuiOnchainArguments, read_bcs_value},
 };
+
+/// Re-applies CLI `FuzzTargetArgs` (`--include-packages`, `--exclude-packages`, `--include-modules`,
+/// `--exclude-modules`, `--include-functions`, `--exclude-functions`) onto a fast-restored cached
+/// `FuzzMetadata` so stale snapshots cannot resurrect `0x1`/`0x2`/`0x3` or excluded utility modules.
+fn apply_cli_filters_to_cached_metadata(
+    meta: &mut movy_fuzz::meta::FuzzMetadata,
+    filters: &FuzzTargetArgs,
+) -> usize {
+    let include_pkgs: Option<BTreeSet<MoveAddress>> =
+        filters.include_packages.as_ref().map(|list| {
+            list.iter()
+                .filter_map(|sel| match sel.0 {
+                    PackageRef::Address(addr) => Some(addr),
+                    PackageRef::Named(_) => None,
+                })
+                .collect()
+        });
+    let exclude_pkgs: Option<BTreeSet<MoveAddress>> =
+        filters.exclude_packages.as_ref().map(|list| {
+            list.iter()
+                .filter_map(|sel| match sel.0 {
+                    PackageRef::Address(addr) => Some(addr),
+                    PackageRef::Named(_) => None,
+                })
+                .collect()
+        });
+    let include_mods: Option<BTreeSet<(MoveAddress, String)>> =
+        filters.include_modules.as_ref().map(|list| {
+            list.iter()
+                .filter_map(|sel| match sel.package {
+                    PackageRef::Address(addr) => Some((addr, sel.module.clone())),
+                    PackageRef::Named(_) => None,
+                })
+                .collect()
+        });
+    let exclude_mods: Option<BTreeSet<(MoveAddress, String)>> =
+        filters.exclude_modules.as_ref().map(|list| {
+            list.iter()
+                .filter_map(|sel| match sel.package {
+                    PackageRef::Address(addr) => Some((addr, sel.module.clone())),
+                    PackageRef::Named(_) => None,
+                })
+                .collect()
+        });
+    let include_funcs: Option<BTreeSet<(MoveAddress, String, String)>> =
+        filters.include_functions.as_ref().map(|list| {
+            list.iter()
+                .filter_map(|sel| match sel.package {
+                    PackageRef::Address(addr) => {
+                        Some((addr, sel.module.clone(), sel.function.clone()))
+                    }
+                    PackageRef::Named(_) => None,
+                })
+                .collect()
+        });
+    let exclude_funcs: Option<BTreeSet<(MoveAddress, String, String)>> =
+        filters.exclude_functions.as_ref().map(|list| {
+            list.iter()
+                .filter_map(|sel| match sel.package {
+                    PackageRef::Address(addr) => {
+                        Some((addr, sel.module.clone(), sel.function.clone()))
+                    }
+                    PackageRef::Named(_) => None,
+                })
+                .collect()
+        });
+
+    let has_any_filter = include_pkgs.as_ref().is_some_and(|s| !s.is_empty())
+        || exclude_pkgs.as_ref().is_some_and(|s| !s.is_empty())
+        || include_mods.as_ref().is_some_and(|s| !s.is_empty())
+        || exclude_mods.as_ref().is_some_and(|s| !s.is_empty())
+        || include_funcs.as_ref().is_some_and(|s| !s.is_empty())
+        || exclude_funcs.as_ref().is_some_and(|s| !s.is_empty());
+    if !has_any_filter {
+        return 0;
+    }
+
+    let mod_to_pkg = meta.base.module_address_to_package.clone();
+    let keep_fn = |f: &FunctionIdent| -> bool {
+        let mod_addr = f.0.module_address;
+        let resolved_pkg = mod_to_pkg.get(&mod_addr).copied().unwrap_or(mod_addr);
+        if let Some(set) = &include_pkgs
+            && !set.is_empty()
+            && !set.contains(&mod_addr)
+            && !set.contains(&resolved_pkg)
+        {
+            return false;
+        }
+        if let Some(set) = &exclude_pkgs
+            && (set.contains(&mod_addr) || set.contains(&resolved_pkg))
+        {
+            return false;
+        }
+        if let Some(set) = &include_mods
+            && !set.is_empty()
+            && !set.contains(&(mod_addr, f.0.module_name.clone()))
+            && !set.contains(&(resolved_pkg, f.0.module_name.clone()))
+        {
+            return false;
+        }
+        if let Some(set) = &exclude_mods
+            && (set.contains(&(mod_addr, f.0.module_name.clone()))
+                || set.contains(&(resolved_pkg, f.0.module_name.clone())))
+        {
+            return false;
+        }
+        if let Some(set) = &include_funcs
+            && !set.is_empty()
+            && !set.contains(&(mod_addr, f.0.module_name.clone(), f.1.clone()))
+            && !set.contains(&(resolved_pkg, f.0.module_name.clone(), f.1.clone()))
+        {
+            return false;
+        }
+        if let Some(set) = &exclude_funcs
+            && (set.contains(&(mod_addr, f.0.module_name.clone(), f.1.clone()))
+                || set.contains(&(resolved_pkg, f.0.module_name.clone(), f.1.clone())))
+        {
+            return false;
+        }
+        true
+    };
+
+    let before_targets = meta.target_functions.len();
+    meta.target_functions.retain(|f| keep_fn(f));
+    meta.function_scores.retain(|f, _| keep_fn(f));
+    meta.specific_function_scores.retain(|f, _| keep_fn(f));
+    if let Some(set) = &include_pkgs
+        && !set.is_empty()
+    {
+        meta.target_packages.retain(|p| set.contains(p));
+    }
+    if let Some(set) = &exclude_pkgs {
+        meta.target_packages.retain(|p| !set.contains(p));
+    }
+    before_targets.saturating_sub(meta.target_functions.len())
+}
 
 #[derive(Args, Clone, Debug, Serialize, Deserialize)]
 pub struct SuiFuzzArgs {
@@ -349,6 +489,7 @@ impl SuiFuzzArgs {
         let cached_loaded = if cached_ready {
             let out_dir = self.output.as_ref().unwrap().clone();
             let requested_cp = self.onchain.checkpoint;
+            let cached_filters = self.filters.clone();
             tokio::task::spawn_blocking(move || -> Result<_, MovyError> {
                 let env_p = out_dir.join("env.bin");
                 let meta_p = out_dir.join("fuzz_meta.json");
@@ -356,9 +497,18 @@ impl SuiFuzzArgs {
                     8 * 1024 * 1024,
                     std::fs::File::open(&meta_p)?,
                 );
-                let loaded_meta: movy_fuzz::meta::FuzzMetadata =
+                let mut loaded_meta: movy_fuzz::meta::FuzzMetadata =
                     serde_json::from_reader(meta_reader)?;
                 if cached_snapshot_matches_checkpoint(loaded_meta.checkpoint, requested_cp) {
+                    let pruned_by_filters =
+                        apply_cli_filters_to_cached_metadata(&mut loaded_meta, &cached_filters);
+                    if pruned_by_filters > 0 {
+                        tracing::info!(
+                            "Re-applied CLI TargetFilters to cached fuzz_meta.json: pruned {} functions (remaining={})",
+                            pruned_by_filters,
+                            loaded_meta.target_functions.len()
+                        );
+                    }
                     tracing::info!(
                         "Fast-restoring cached snapshot from {} and {}",
                         env_p.display(),
@@ -370,7 +520,7 @@ impl SuiFuzzArgs {
                     );
                     let loaded_dump: movy_sui::database::cache::CachedSnapshot =
                         bcs::from_reader(env_reader)?;
-                    Ok(Some((loaded_meta, loaded_dump)))
+                    Ok(Some((loaded_meta, loaded_dump, pruned_by_filters)))
                 } else {
                     tracing::warn!(
                         "Cached snapshot checkpoint {} != requested {:?}; rebuilding FuzzMetadata/CachedSnapshot via prepare_fuzz_context (preserving corpus/crashes)",
@@ -387,40 +537,42 @@ impl SuiFuzzArgs {
         };
 
         let cached_used = cached_loaded.is_some();
-        let (mut meta, dump) = if let Some((loaded_meta, loaded_dump)) = cached_loaded {
-            (loaded_meta, loaded_dump)
-        } else {
-            let prepared = prepare_fuzz_context(
-                &self.roles,
-                &self.rpc,
-                &self.seed,
-                self.graphql_deployment,
-                &self.onchain,
-                &self.target,
-                &self.filters,
-            )
-            .await?;
-            let testing_env = prepared.env;
-            let meta = prepared.meta;
-            let hydration_receipt = prepared.hydration_receipt;
-            require_grpc_hydration_or_explicit_graphql(self.graphql, &hydration_receipt)?;
-            save_json_value_async(&self.output, "fuzz_meta.json", &meta).await?;
-            save_json_value_async(&self.output, "movy_internal_graph.json", &meta).await?;
-            save_bytes_async(&self.output, "env.bin", &testing_env.inner().dump().await?).await?;
-            if let Some(out_dir) = &self.output {
-                let out_owned = out_dir.clone();
-                let receipt_owned = hydration_receipt.clone();
-                tokio::task::spawn_blocking(move || {
-                    write_grpc_hydration_receipt_atomic(&out_owned, &receipt_owned)
-                })
-                .await
-                .map_err(|e| MovyError::Other(eyre!("receipt write join error: {e}")))??;
-            }
-            let inner = testing_env.into_inner();
-            let inner = Arc::try_unwrap(inner).unwrap();
-            let dump = inner.inner.take();
-            (meta, dump)
-        };
+        let (mut meta, dump, cached_filter_pruned) =
+            if let Some((loaded_meta, loaded_dump, pruned_cnt)) = cached_loaded {
+                (loaded_meta, loaded_dump, pruned_cnt)
+            } else {
+                let prepared = prepare_fuzz_context(
+                    &self.roles,
+                    &self.rpc,
+                    &self.seed,
+                    self.graphql_deployment,
+                    &self.onchain,
+                    &self.target,
+                    &self.filters,
+                )
+                .await?;
+                let testing_env = prepared.env;
+                let meta = prepared.meta;
+                let hydration_receipt = prepared.hydration_receipt;
+                require_grpc_hydration_or_explicit_graphql(self.graphql, &hydration_receipt)?;
+                save_json_value_async(&self.output, "fuzz_meta.json", &meta).await?;
+                save_json_value_async(&self.output, "movy_internal_graph.json", &meta).await?;
+                save_bytes_async(&self.output, "env.bin", &testing_env.inner().dump().await?)
+                    .await?;
+                if let Some(out_dir) = &self.output {
+                    let out_owned = out_dir.clone();
+                    let receipt_owned = hydration_receipt.clone();
+                    tokio::task::spawn_blocking(move || {
+                        write_grpc_hydration_receipt_atomic(&out_owned, &receipt_owned)
+                    })
+                    .await
+                    .map_err(|e| MovyError::Other(eyre!("receipt write join error: {e}")))??;
+                }
+                let inner = testing_env.into_inner();
+                let inner = Arc::try_unwrap(inner).unwrap();
+                let dump = inner.inner.take();
+                (meta, dump, 0usize)
+            };
         let lcov = self
             .lcov
             .as_ref()
@@ -553,7 +705,8 @@ impl SuiFuzzArgs {
             }
         }
         let canonical_overlay = load_canonical_abi_overlay_async().await;
-        let (abis_added, abis_pruned) = hydrate_canonical_abis(&mut meta, &store, canonical_overlay);
+        let (abis_added, abis_pruned) =
+            hydrate_canonical_abis(&mut meta, &store, canonical_overlay);
         let is_test_only_helper =
             |name: &str| name.ends_with("_for_testing") || name.contains("_for_testing_");
         let before_targets = meta.target_functions.len();
@@ -570,7 +723,11 @@ impl SuiFuzzArgs {
                 meta.target_functions.len()
             );
         }
-        if abis_added > 0 || abis_pruned > 0 || scrubbed_test_helpers > 0 {
+        if abis_added > 0
+            || abis_pruned > 0
+            || scrubbed_test_helpers > 0
+            || cached_filter_pruned > 0
+        {
             tracing::info!(
                 "Canonical ABI sync complete: hydrated={}, pruned_missing_bytecode={}, testing_abis={}, abis={}",
                 abis_added,

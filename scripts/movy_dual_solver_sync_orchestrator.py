@@ -248,9 +248,10 @@ NEO4J_AUTH = ("neo4j", "shadow2026!")
 OBJECTS_ARGS_FILE = os.path.join(MOVY_RUNS, "movy_cli_objects_args.txt")
 
 VERIFIED_ONCHAINS = [
-    "0x2",
-    "0x1",
-    "0x3",
+    # PKG-78B: `0x1`, `0x2`, `0x3` are intentionally excluded from `--onchains` because
+    # `movy` (`prepare.rs:621-622`) already loads Move/Sui stdlib ABIs via `movy_sui_stds::std_abi`.
+    # Including `0x1/0x2/0x3` in `--onchains` turns stdlib/framework (`object_bag`, `kiosk`,
+    # `table_queue`) into fuzz targets and pollutes raw crashes.
     "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
     "0x75b2e9ecad34944b8d0c874e568c90db0cf9437f0d7392abfd4cb902972f3e40",
     "0x260693ec785a6e6c9d81d58c7d2ff72f1288ae0fa6a9725abe05a6478b11f084",
@@ -466,6 +467,10 @@ def get_harvested_onchain_args(target: str | None = None) -> str:
     ]
     if objs_str:
         args.append(f"--objects {objs_str}")
+    if histories_str:
+        args.append(f"--include-packages {histories_str}")
+    args.append("--exclude-packages 0x1,0x2,0x3")
+    args.append("--exclude-modules 0x2::object_bag,0x2::kiosk")
     return " ".join(args)
 
 
@@ -1594,12 +1599,18 @@ def build_rotating_17_plus_triplet_commands(
             out_dir = os.path.join(eff_runs, target, "output_hydrated")
 
         histories = ",".join(pkgs) if pkgs else base_onchains
-        onchains_set = ["0x2", "0x1", "0x3"]
+        onchains_set: list[str] = []
         for p in pkgs:
             if p not in onchains_set:
                 onchains_set.append(p)
         onchains_str = base_onchains if target in _ORIGINAL_TARGET_COMMANDS_SNAPSHOT else ",".join(onchains_set)
         objs_arg = f"--objects {','.join(root_objs)} " if root_objs and target in _ORIGINAL_TARGET_COMMANDS_SNAPSHOT else ""
+        scope_parts: list[str] = []
+        if histories:
+            scope_parts.append(f"--include-packages {histories}")
+        scope_parts.append("--exclude-packages 0x1,0x2,0x3")
+        scope_parts.append("--exclude-modules 0x2::object_bag,0x2::kiosk")
+        scope_filter_arg = " ".join(scope_parts) + " "
 
         local_rel = spec.get("local_dir")
         local_pkg_dir = os.path.join(eff_targets_dir, local_rel) if local_rel else None
@@ -1608,7 +1619,7 @@ def build_rotating_17_plus_triplet_commands(
             onchain_hydration_arg = (
                 f"-r {eff_rpc} --graphql-deployment "
                 f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
-                f"--onchains {onchains_str} --histories {histories} "
+                f"--onchains {onchains_str} --histories {histories} {scope_filter_arg}"
                 if pkgs
                 else ""
             )
@@ -1624,7 +1635,7 @@ def build_rotating_17_plus_triplet_commands(
             f"/usr/local/bin/movy sui fuzz "
             f"{wrapper_arg}-r {eff_rpc} --graphql-deployment "
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
-            f"--onchains {onchains_str} --histories {histories} {objs_arg}"
+            f"--onchains {onchains_str} --histories {histories} {objs_arg}{scope_filter_arg}"
             f"{oracle_arg}-o {out_dir} --time-limit {slice_secs}"
         )
     return commands
@@ -8289,11 +8300,18 @@ def enqueue_real_crash_candidates_to_validation_queue(
 
 
 def _is_benign_utility_precision_loss_crash(oracle_info: str, loc_info: str, display: str) -> bool:
-    """Detect benign stdlib/string-formatting PrecisionLoss crashes (e.g. string_tools::u64_to_string)."""
+    """Detect benign stdlib/utility crashes (string_tools::, table_queue::, object_bag::, kiosk::)."""
     oracle_low = str(oracle_info or "").lower()
+    haystack = f"{loc_info} {display}".lower()
+    framework_utility_markers = (
+        "table_queue::",
+        "object_bag::",
+        "kiosk::",
+    )
+    if any(marker in haystack for marker in framework_utility_markers):
+        return True
     if "precisionloss" not in oracle_low and "precision_loss" not in oracle_low:
         return False
-    haystack = f"{loc_info} {display}".lower()
     utility_markers = (
         "string_tools::",
         "u64_to_string",
@@ -8304,6 +8322,9 @@ def _is_benign_utility_precision_loss_crash(oracle_info: str, loc_info: str, dis
         "get_type_string",
         "get_position_key",
         "ymd_from_unix_ms",
+        "table_queue::",
+        "object_bag::",
+        "kiosk::",
     )
     return any(marker in haystack for marker in utility_markers)
 

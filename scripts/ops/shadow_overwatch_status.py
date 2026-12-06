@@ -1,0 +1,588 @@
+#!/usr/bin/env python3
+"""Cross-Node & CI Overwatch Sensor for Project SHADOW (`PKG-78C`).
+
+Supports two strictly read-only inspection modes:
+- `--offline-ci`: Deterministic local/CI verification with zero SSH or network I/O.
+  Validates `config/environments.json`, `docs/coordination.json`, `docs/progress.json`,
+  `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `gitops_guard` F-27/F-28 crate count
+  (`bound_local_crates_count() == 28` + `pub mod monitor;`), `suiAuditLocal` read-only
+  default guard status, and the canonical 10-graph/memory Tier-A/B/C wiring audit.
+- `--live`: Optional bounded-timeout TCP (and optional `--ssh`) probes for Azure
+  (`40.90.237.97`), Jetson (`or@192.168.178.36`), and LAN PC (`192.168.178.41:22/7474/7687`),
+  emitting JSON (`--json-out`) and concise Markdown (`--md-out`).
+
+Read-only contract: never mutates Git state, databases, or status ledgers.
+"""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import time
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+
+# Canonical 10-Graph & Memory Tier-A/B/C Classification (verified against HEAD aa332260)
+GRAPH_AND_MEMORY_TIERS: tuple[dict[str, Any], ...] = (
+    {
+        "id": "kuzu_cpg_db",
+        "name": "Kuzu CPG (`kuzu_cpg.db`)",
+        "category": "graph",
+        "tier": "Tier-A",
+        "readback_status": "LIVE_READBACK",
+        "changes_next_decision": True,
+        "verdict": "Tier-A live read-back: tree-sitter AST fact counts feed `graph_action_boost` in `rust_controller` and IPC writeback edges drain back into `kuzu_cpg.db`.",
+        "writer": "edge_memory/sync_unified_multi_graph.py:6712 (`drain_ipc_kuzu_writeback_edges_to_kuzu`)",
+        "reader": "rust_controller/src/storage_router.rs:1654 (`cpg_ast_fact_counts_cached`) -> main.rs:1817 -> mission_filter.rs:1648",
+    },
+    {
+        "id": "kuzu_l2_arrow",
+        "name": "Kuzu L2 (`kuzu_l2_db` + `kuzu_l2_w1_w10.arrow`)",
+        "category": "graph",
+        "tier": "Tier-A",
+        "readback_status": "LIVE_READBACK",
+        "changes_next_decision": True,
+        "verdict": "Tier-A live lock-free read-back: primary SHM Arrow IPC v2 source for `W1..W10` structural hints into DualGraph, Markov synthesis, and SMT.",
+        "writer": "scripts/shadow_movy_l0_l9_engine.py:4697 + edge_memory/sync_unified_multi_graph.py:3665",
+        "reader": "rust_controller/src/kuzu_cache.rs:1063 (`lookup_arrow_only`) -> main.rs:1947,2090,2117",
+    },
+    {
+        "id": "kuzu_db_cpg_projection",
+        "name": "Kuzu Canonical (`kuzu_db` + `kuzu_cpg_projection.arrow` 29k)",
+        "category": "graph",
+        "tier": "Tier-B",
+        "readback_status": "INDIRECT_OFFLOAD_READBACK",
+        "changes_next_decision": True,
+        "verdict": "Tier-B indirect read-back: `kuzu_cpg_projection.arrow` feeds Jetson 29k-node GPU Sparse-Leontief/Sheaf offload blended into `leontief_atlas_priors`, not read directly per-step by Rust.",
+        "writer": "edge_memory/kuzu_cpg_engine.py:2460 (`export_cpg_projection_arrow`)",
+        "reader": "scripts/ops/run_jetson_29k_cpg_warp_leontief.py:865,892 -> Azure `leontief_atlas_priors`",
+    },
+    {
+        "id": "dual_graph",
+        "name": "DualGraph (`dual_graph.rs` / `dual_graph_state.json`; stream `.arrow` unused)",
+        "category": "graph",
+        "tier": "Tier-A",
+        "readback_status": "LIVE_READBACK_STATE_ONLY",
+        "changes_next_decision": True,
+        "verdict": "Tier-A for `DualGraphState` (`dual_graph_state.json` drives `prioritize_from_dual_graph` and Leontief priors); `dual_graph_projection_stream.arrow` is Tier-C write-only.",
+        "writer": "rust_controller/src/main.rs:5819 (`dual_graph.save_atomic`); arrow: sync_unified_multi_graph.py:3664",
+        "reader": "rust_controller/src/main.rs:1271,1771 -> search_planner.rs:149; orchestrator.py:8575",
+    },
+    {
+        "id": "duckdb_duckpgq",
+        "name": "DuckDB+DuckPGQ (`shadow_pgq_csr.sqlite3` WAL fallback)",
+        "category": "graph",
+        "tier": "Tier-A",
+        "readback_status": "LIVE_READBACK_SQLITE_FALLBACK",
+        "changes_next_decision": True,
+        "verdict": "Tier-A live read-back (via SQLite WAL fallback when `duckdb` package is absent): `hops_to_econ_sink` drives Red-Herring barrier in `leontief_atlas_priors.{sbf,arrow}`.",
+        "writer": "edge_memory/sync_unified_multi_graph.py:4384,5955 (`sync_duckdb_pgq_store`)",
+        "reader": "edge_memory/sync_unified_multi_graph.py:5963-6009 -> `leontief_atlas_priors` -> mission_filter.rs:3251 & orchestrator.py:1660",
+    },
+    {
+        "id": "arcadedb",
+        "name": "ArcadeDB (`:2480` OpenCypher / `:7687` Bolt)",
+        "category": "graph",
+        "tier": "Tier-A/C",
+        "readback_status": "LIVE_AZURE_L3_FALLBACK_PARITY_DISABLED",
+        "changes_next_decision": True,
+        "verdict": "Tier-A Azure L3 fallback when `:2480` is live (`storage_router.rs:1081-1113`); bulk parity sync (`sync_arcadedb_store`) is disabled (`enable_parity_stores=False` at `orchestrator.py:8533`).",
+        "writer": "edge_memory/live_graph_analytics_and_sheaf_mutator.py:2322 (`sync_live_graph_to_arcadedb`)",
+        "reader": "rust_controller/src/storage_router.rs:949,1081-1113 (`query_arcadedb_opencypher`)",
+    },
+    {
+        "id": "pc_neo4j",
+        "name": "PC Neo4j 5.26 (`192.168.178.41:7687`)",
+        "category": "graph",
+        "tier": "Disconnected-LAN",
+        "readback_status": "DISCONNECTED_FROM_AZURE_LAN_ONLY",
+        "changes_next_decision": False,
+        "verdict": "Disconnected from Azure standalone (WAN closed; fast-fail <200ms). Recommended primary role for PC `192.168.178.41`: Heavy Prover/Witness Worker (`sui-prover`/Boogie/Z3/cvc5) rather than mandatory Neo4j UI.",
+        "writer": "edge_memory/sync_unified_multi_graph.py:2411; orchestrator.py:2899",
+        "reader": "rust_controller/src/storage_router.rs:1072,4057,4112 (only when LAN/tunnel reachable)",
+    },
+    {
+        "id": "helixdb",
+        "name": "HelixDB (`helix_graph_vector.sqlite3`, 512-bit `hdc_hv64`)",
+        "category": "graph",
+        "tier": "Tier-C",
+        "readback_status": "STORE_ONLY",
+        "changes_next_decision": False,
+        "verdict": "Tier-C store-only (0 readers in `rust_controller` or `orchestrator.py`). Separate in-memory 4096-bit HDC dedup (`storage_router.rs:6272`) IS Tier-A.",
+        "writer": "edge_memory/sync_unified_multi_graph.py:3346 (`sync_helixdb_store`)",
+        "reader": "scripts/ops/run_full_system_audit_6graphs_leontief_11frameworks.py:445 (audit script only)",
+    },
+    {
+        "id": "ladybugdb",
+        "name": "LadybugDB (`ladybug_cpg_db`)",
+        "category": "graph",
+        "tier": "Tier-C",
+        "readback_status": "ABSENT_OR_DISABLED",
+        "changes_next_decision": False,
+        "verdict": "Tier-C absent/disabled (`enable_parity_stores=False` in `orchestrator.py:8533`, `real_ladybug` not installed locally, 0 hot-path readers).",
+        "writer": "edge_memory/sync_unified_multi_graph.py:4206 (skipped when parity disabled)",
+        "reader": "None in production runtime",
+    },
+    {
+        "id": "bigquery_and_5_stores",
+        "name": "BigQuery Local Mirrors (`373,740` + `1,188` Group-1 + `94` DOM) & `5` Knowledge Stores",
+        "category": "knowledge",
+        "tier": "Tier-A",
+        "readback_status": "LOCAL_MIRRORS_LIVE_CLOUD_BQ_SUSPENDED",
+        "changes_next_decision": True,
+        "verdict": "Cloud BigQuery is disconnected (GCP P2 `CONSUMER_SUSPENDED`); local mirrors + 5 `data/knowledge_stores/` are Tier-A live read-back driving 4D missions, E1 ranking, and invariant preconditions.",
+        "writer": "Curated local corpora (`data/corpus/`, `data/cloud_results_backup/bigquery/`, `data/knowledge_stores/`)",
+        "reader": "rust_controller/src/invariant_synthesizer.rs:2004,2411,2539; scripts/movy_dual_solver_sync_orchestrator.py:4282,8616",
+    },
+    {
+        "id": "sophia_iii",
+        "name": "Sophia III (`asi_arch_memory.db`)",
+        "category": "memory",
+        "tier": "Tier-A",
+        "readback_status": "LIVE_READBACK_NEGATIVE_EPISODIC_CACHE",
+        "changes_next_decision": True,
+        "verdict": "Tier-A negative episodic cache: directly skips refuted topologies (`sophia_skipped`) and adjusts visit decay in `mission_filter.rs:3132-3267`.",
+        "writer": "rust_controller/src/storage_router.rs:2053 (`record_sophia_episode_cli`); sync_unified_multi_graph.py:2174",
+        "reader": "rust_controller/src/storage_router.rs:4429,4521 (`load_persisted_feedback_state`) -> mission_filter.rs:3132-3267",
+    },
+    {
+        "id": "cognee_ecl",
+        "name": "Cognee ECL (`cognee_feedback.json` + SQLite `cognee_*`)",
+        "category": "memory",
+        "tier": "Tier-A",
+        "readback_status": "LIVE_READBACK_BANDIT_PENALTY",
+        "changes_next_decision": True,
+        "verdict": "Tier-A bandit penalty: directly updates UCB1 arm penalties (`bandit_policy.rs:511,813`) and mission `fb_offset` (`mission_filter.rs:3271`).",
+        "writer": "rust_controller/src/storage_router.rs:3335 (`apply_cognee_feedback`); main.rs:5861,6294,6567,6624",
+        "reader": "rust_controller/src/scheduler.rs:1299 (`sync_penalties_from_cognee_json`); storage_router.rs:4446",
+    },
+    {
+        "id": "graphnosis",
+        "name": "Graphnosis (`graphnosis.gai`)",
+        "category": "memory",
+        "tier": "Tier-B",
+        "readback_status": "TAG_ONLY_SPEC_PRECONDITION",
+        "changes_next_decision": False,
+        "verdict": "Tier-B tag-only: matched property IDs are appended as `graphnosis:<prop>` preconditions (`main.rs:2187-2189`), but do not change mission ranking or bandit arms.",
+        "writer": "edge_memory/sync_unified_multi_graph.py:2126-2162",
+        "reader": "rust_controller/src/invariant_synthesizer.rs:2285-2374,2926 -> main.rs:2187-2189",
+    },
+    {
+        "id": "puma",
+        "name": "PUMA (`move_rules.metta` / `puma_symbolic_engine.py`)",
+        "category": "memory",
+        "tier": "Tier-B/C",
+        "readback_status": "OFFLINE_ONLY",
+        "changes_next_decision": False,
+        "verdict": "Tier-B/C offline-only: filters candidate invariants inside `shadow_movy_l0_l9_engine.py:2879,4211`; `rust_controller` never reads `move_rules.metta` (only prompt hygiene check at `main.rs:364,374`).",
+        "writer": "edge_memory/sync_unified_multi_graph.py:2349-2366",
+        "reader": "scripts/shadow_movy_l0_l9_engine.py:2879-2947,4211 (offline/engine pass only)",
+    },
+)
+
+
+NODE_ROLE_RECOMMENDATIONS: dict[str, dict[str, Any]] = {
+    "azure_heavy_vm": {
+        "host": "40.90.237.97",
+        "role": "Active 64-GiB Standalone Heavy Verification Node (dual sui-fork-real :9002/:9005, 6 Movy workers, ArcadeDB :2480, :9101 exporter)",
+        "reachability_model": "Public SSH / primary autonomous execution plane",
+    },
+    "jetson_edge_gpu": {
+        "host": "or@192.168.178.36",
+        "role": "Active ARM64 CUDA 13.2 29k-node Sparse-Leontief/Sheaf Co-Processor (bridged to Azure via Laptop)",
+        "reachability_model": "Home LAN 192.168.178.x (Laptop bridge required for Azure sync)",
+    },
+    "lan_pc_worker": {
+        "host": "192.168.178.41",
+        "recommended_primary_role": "Heavy Prover/Witness Worker (sui-prover / Boogie / Z3 / cvc5 / secondary Movy witness runs)",
+        "optional_secondary_role": "Optional LAN Neo4j 5.26 UI (:7474/:7687) — NOT required on Azure hot path",
+        "reachability_model": "Home LAN 192.168.178.x (:22/:7474/:7687); WAN closed from Azure (Laptop bridge/reverse tunnel only)",
+    },
+    "gcp_control_vm": {
+        "host": "shadow-control (shadow-511912)",
+        "role": "Suspended (P2 CONSUMER_SUSPENDED); Spot VM + BQ/GCS migration staged in scripts/cloud_migration/migrate_to_ersin_gcp.py",
+        "reachability_model": "Unavailable pending owner billing/account migration",
+    },
+}
+
+
+def _load_json_checked(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {"ok": False, "exists": False, "path": str(path), "error": "missing"}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            return {"ok": False, "exists": True, "path": str(path), "error": "root_not_object"}
+        return {"ok": True, "exists": True, "path": str(path), "data": data}
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"ok": False, "exists": True, "path": str(path), "error": str(exc)}
+
+
+def _check_gitops_protection(repo_root: Path) -> dict[str, Any]:
+    try:
+        from scripts.release.gitops_guard import (
+            BOUND_CRATES_COUNT_RE,
+            PUB_MOD_MONITOR_RE,
+            check_protection,
+        )
+
+        res = check_protection(repo_root)
+        lib_path = repo_root / "rust_controller" / "src" / "lib.rs"
+        observed_crates: int | None = None
+        monitor_present = False
+        if lib_path.is_file():
+            lib_text = lib_path.read_text(encoding="utf-8", errors="replace")
+            m = BOUND_CRATES_COUNT_RE.search(lib_text)
+            if m:
+                observed_crates = int(m.group(1))
+            monitor_present = bool(PUB_MOD_MONITOR_RE.search(lib_text))
+        return {
+            "ok": bool(res.get("ok")),
+            "source": "scripts.release.gitops_guard.check_protection",
+            "expected_bound_local_crates": res.get("expected_bound_local_crates", 28),
+            "observed_bound_local_crates": observed_crates,
+            "monitor_module_present": monitor_present,
+            "errors": list(res.get("errors") or []),
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "source": "scripts.release.gitops_guard.check_protection",
+            "errors": [f"gitops_guard_import_or_exec_error: {exc}"],
+        }
+
+
+def _check_mcp_readonly_guard(repo_root: Path) -> dict[str, Any]:
+    mcp_path = repo_root / "src" / "sui_audit_workflow" / "mcp_server.py"
+    if not mcp_path.is_file():
+        return {"ok": False, "present": False, "path": str(mcp_path)}
+    try:
+        text = mcp_path.read_text(encoding="utf-8")
+        has_helper = "_require_mcp_mutation_or_network_opt_in" in text
+        has_env = "SHADOW_MCP_ALLOW_MUTATIONS" in text
+        has_block_code = "SHADOW_MCP_READONLY_DEFAULT" in text
+        return {
+            "ok": bool(has_helper and has_env and has_block_code),
+            "present": True,
+            "path": str(mcp_path),
+            "readonly_default_enforced": bool(has_helper and has_env and has_block_code),
+            "opt_in_env": "SHADOW_MCP_ALLOW_MUTATIONS=1",
+            "hot_path_required": False,
+        }
+    except OSError as exc:
+        return {"ok": False, "present": True, "path": str(mcp_path), "error": str(exc)}
+
+
+def _probe_tcp(host: str, port: int, timeout_s: float = 1.5) -> dict[str, Any]:
+    t0 = time.perf_counter()
+    try:
+        with socket.create_connection((host, port), timeout=timeout_s):
+            latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            return {"host": host, "port": port, "reachable": True, "latency_ms": latency_ms, "error": None}
+    except OSError as exc:
+        latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return {
+            "host": host,
+            "port": port,
+            "reachable": False,
+            "latency_ms": latency_ms,
+            "error": type(exc).__name__,
+        }
+
+
+def _probe_ssh_readonly(target: str, timeout_s: float = 4.0) -> dict[str, Any]:
+    ssh_bin = shutil.which("ssh")
+    if not ssh_bin:
+        return {"target": target, "ok": False, "status": "SSH_BINARY_MISSING"}
+    cmd = [
+        ssh_bin,
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "StrictHostKeyChecking=accept-new",
+        "-o",
+        f"ConnectTimeout={max(1, int(timeout_s))}",
+        target,
+        "hostname && uname -m",
+    ]
+    t0 = time.perf_counter()
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=max(2.0, timeout_s + 2.0),
+            check=False,
+        )
+        elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        if proc.returncode == 0:
+            return {
+                "target": target,
+                "ok": True,
+                "status": "ONLINE",
+                "latency_ms": elapsed_ms,
+                "output": " | ".join(line.strip() for line in proc.stdout.splitlines() if line.strip())[:160],
+            }
+        return {
+            "target": target,
+            "ok": False,
+            "status": "UNREACHABLE_OR_AUTH_REQUIRED",
+            "latency_ms": elapsed_ms,
+            "returncode": proc.returncode,
+            "error": (proc.stderr or proc.stdout).strip()[:160],
+        }
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return {
+            "target": target,
+            "ok": False,
+            "status": "TIMEOUT_OR_ERROR",
+            "error": type(exc).__name__,
+        }
+
+
+def collect_offline_ci_report(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
+    """Run deterministic offline CI Overwatch checks (zero SSH/network calls)."""
+    root = Path(repo_root).resolve()
+    env_res = _load_json_checked(root / "config" / "environments.json")
+    coord_res = _load_json_checked(root / "docs" / "coordination.json")
+    prog_res = _load_json_checked(root / "docs" / "progress.json")
+    cap_res = _load_json_checked(root / "docs" / "memory" / "SWARM_AND_ARCHITECTURE_CAPSULE.json")
+    prot_res = _check_gitops_protection(root)
+    mcp_res = _check_mcp_readonly_guard(root)
+
+    env_data = env_res.get("data") or {}
+    coord_data = coord_res.get("data") or {}
+    prog_data = prog_res.get("data") or {}
+    cap_data = cap_res.get("data") or {}
+    gates = (cap_data.get("governance_and_protection") or {}).get("current_gates") or {}
+
+    checks = {
+        "config_environments_json": {
+            "ok": env_res["ok"],
+            "active_pkg": env_data.get("active_pkg"),
+            "completed_through_pkg": env_data.get("completed_through_pkg"),
+            "planes_count": len(env_data.get("planes") or {}),
+            "azure_checkpoint": ((env_data.get("planes") or {}).get("PRODUCTION_AZURE") or {}).get(
+                "verified_mainnet_fork_checkpoint"
+            ),
+            "error": env_res.get("error"),
+        },
+        "docs_coordination_json": {
+            "ok": coord_res["ok"],
+            "updated_at": coord_data.get("updated_at"),
+            "tracks_count": len(coord_data.get("tracks") or []),
+            "error": coord_res.get("error"),
+        },
+        "docs_progress_json": {
+            "ok": prog_res["ok"],
+            "updated_at": prog_data.get("updated_at"),
+            "current_phase": prog_data.get("current_phase"),
+            "error": prog_res.get("error"),
+        },
+        "swarm_memory_capsule_json": {
+            "ok": cap_res["ok"],
+            "e2_count": gates.get("E2"),
+            "e3_count": gates.get("E3"),
+            "core_loop_accepted": gates.get("core_loop_accepted"),
+            "full_loop_accepted": gates.get("full_loop_accepted"),
+            "error": cap_res.get("error"),
+        },
+        "gitops_protection_f27_f28": prot_res,
+        "mcp_sui_audit_local_guard": mcp_res,
+    }
+
+    tier_counts: dict[str, int] = {}
+    for entry in GRAPH_AND_MEMORY_TIERS:
+        tier = str(entry["tier"])
+        tier_counts[tier] = tier_counts.get(tier, 0) + 1
+
+    all_ok = all(bool(v.get("ok")) for v in checks.values())
+    return {
+        "schema_version": "pkg78c-overwatch-v1",
+        "mode": "offline-ci",
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "repo_root": str(root),
+        "overall_ok": all_ok,
+        "network_calls_executed": 0,
+        "checks": checks,
+        "graph_and_memory_summary": {
+            "total_entries": len(GRAPH_AND_MEMORY_TIERS),
+            "tier_counts": tier_counts,
+            "tier_a_decision_changers": [
+                e["id"] for e in GRAPH_AND_MEMORY_TIERS if e["changes_next_decision"] and str(e["tier"]).startswith("Tier-A")
+            ],
+            "entries": list(GRAPH_AND_MEMORY_TIERS),
+        },
+        "node_roles": NODE_ROLE_RECOMMENDATIONS,
+    }
+
+
+def collect_live_probes(
+    *,
+    azure_host: str = "40.90.237.97",
+    jetson_host: str = "192.168.178.36",
+    pc_host: str = "192.168.178.41",
+    probe_timeout_s: float = 1.5,
+    enable_ssh: bool = False,
+    azure_ssh_target: str | None = None,
+    jetson_ssh_target: str = "or@192.168.178.36",
+    pc_ssh_target: str = "ff@192.168.178.41",
+) -> dict[str, Any]:
+    """Run strictly read-only bounded-timeout TCP (and optional SSH) probes across active SHADOW nodes."""
+    tcp_probes = {
+        "azure_ssh_22": _probe_tcp(azure_host, 22, timeout_s=probe_timeout_s),
+        "jetson_ssh_22": _probe_tcp(jetson_host, 22, timeout_s=probe_timeout_s),
+        "pc_ssh_22": _probe_tcp(pc_host, 22, timeout_s=probe_timeout_s),
+        "pc_neo4j_http_7474": _probe_tcp(pc_host, 7474, timeout_s=probe_timeout_s),
+        "pc_neo4j_bolt_7687": _probe_tcp(pc_host, 7687, timeout_s=probe_timeout_s),
+    }
+    ssh_probes: dict[str, Any] = {}
+    if enable_ssh:
+        az_target = azure_ssh_target or os.environ.get("SHADOW_AZURE_SSH_TARGET", f"azureuser@{azure_host}")
+        if tcp_probes["azure_ssh_22"]["reachable"]:
+            ssh_probes["azure"] = _probe_ssh_readonly(az_target, timeout_s=max(2.0, probe_timeout_s))
+        else:
+            ssh_probes["azure"] = {"target": az_target, "ok": False, "status": "SKIPPED_TCP_22_UNREACHABLE"}
+        if tcp_probes["jetson_ssh_22"]["reachable"]:
+            ssh_probes["jetson"] = _probe_ssh_readonly(jetson_ssh_target, timeout_s=max(2.0, probe_timeout_s))
+        else:
+            ssh_probes["jetson"] = {"target": jetson_ssh_target, "ok": False, "status": "SKIPPED_TCP_22_UNREACHABLE"}
+        if tcp_probes["pc_ssh_22"]["reachable"]:
+            ssh_probes["pc"] = _probe_ssh_readonly(pc_ssh_target, timeout_s=max(2.0, probe_timeout_s))
+        else:
+            ssh_probes["pc"] = {"target": pc_ssh_target, "ok": False, "status": "SKIPPED_TCP_22_UNREACHABLE"}
+
+    return {
+        "probed_at": datetime.now(timezone.utc).isoformat(),
+        "probe_timeout_s": probe_timeout_s,
+        "ssh_enabled": enable_ssh,
+        "tcp": tcp_probes,
+        "ssh": ssh_probes,
+    }
+
+
+def render_markdown_summary(report: dict[str, Any]) -> str:
+    """Render a concise Markdown Overwatch report."""
+    lines = [
+        f"# SHADOW Overwatch Status (`{report.get('mode')}`)",
+        "",
+        f"- **Generated (UTC):** `{report.get('generated_at')}`",
+        f"- **Overall Offline CI Check:** `{'PASS' if report.get('overall_ok') else 'FAIL'}`",
+        f"- **Network Calls Executed:** `{report.get('network_calls_executed', 0)}`",
+        "",
+        "## Core Checks",
+        "| Check | Status | Summary |",
+        "|---|---|---|",
+    ]
+    for name, info in (report.get("checks") or {}).items():
+        ok_txt = "PASS" if info.get("ok") else "FAIL"
+        detail = json.dumps({k: v for k, v in info.items() if k != "ok"}, ensure_ascii=False)
+        lines.append(f"| `{name}` | **{ok_txt}** | `{detail[:140]}` |")
+
+    lines.extend([
+        "",
+        "## Graph & Memory Tier Matrix (Honest Read-Back Classification)",
+        "| Component | Tier | Changes Next Decision | Honest Verdict |",
+        "|---|---|---|---|",
+    ])
+    for entry in (report.get("graph_and_memory_summary") or {}).get("entries") or []:
+        lines.append(
+            f"| {entry['name']} | **{entry['tier']}** | `{'YES' if entry['changes_next_decision'] else 'NO'}` | {entry['verdict']} |"
+        )
+
+    pc_info = (report.get("node_roles") or {}).get("lan_pc_worker") or {}
+    lines.extend([
+        "",
+        "## Node Role Guidance",
+        f"- **Azure (`40.90.237.97`):** {(report.get('node_roles') or {}).get('azure_heavy_vm', {}).get('role', '')}",
+        f"- **Jetson (`or@192.168.178.36`):** {(report.get('node_roles') or {}).get('jetson_edge_gpu', {}).get('role', '')}",
+        f"- **PC (`192.168.178.41`):** **Primary:** {pc_info.get('recommended_primary_role', '')} | **Secondary:** {pc_info.get('optional_secondary_role', '')}",
+    ])
+
+    live = report.get("live_probes")
+    if isinstance(live, dict):
+        lines.extend([
+            "",
+            "## Live Probes",
+            "| Endpoint | Reachable | Latency (ms) | Detail |",
+            "|---|---|---|---|",
+        ])
+        for label, probe in (live.get("tcp") or {}).items():
+            lines.append(
+                f"| `{label}` (`{probe.get('host')}:{probe.get('port')}`) | `{probe.get('reachable')}` | `{probe.get('latency_ms')}` | `{probe.get('error') or 'OK'}` |"
+            )
+
+    return "\n".join(lines) + "\n"
+
+
+def _validate_output_path(raw_path: str) -> Path:
+    if "\x00" in raw_path or ".." in Path(raw_path).parts:
+        raise ValueError(f"Unsafe output path rejected: {raw_path!r}")
+    return Path(raw_path).resolve()
+
+
+def _atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp.{os.getpid()}")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def build_arg_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="SHADOW Cross-Node & CI Overwatch Sensor (read-only).")
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
+        "--offline-ci",
+        action="store_true",
+        help="Run deterministic offline CI checks only (0 SSH/network calls; default).",
+    )
+    mode_group.add_argument(
+        "--live",
+        action="store_true",
+        help="Run offline checks plus bounded-timeout TCP/optional SSH live probes.",
+    )
+    parser.add_argument("--ssh", action="store_true", help="With --live, also run read-only BatchMode SSH probes.")
+    parser.add_argument("--probe-timeout", type=float, default=1.5, help="Per-endpoint TCP probe timeout in seconds.")
+    parser.add_argument("--repo-root", type=str, default=str(REPO_ROOT), help="Repository root directory.")
+    parser.add_argument("--json-out", type=str, default=None, help="Optional atomic JSON output file path.")
+    parser.add_argument("--md-out", type=str, default=None, help="Optional atomic Markdown output file path.")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_arg_parser()
+    args = parser.parse_args(argv)
+    report = collect_offline_ci_report(Path(args.repo_root))
+    if args.live:
+        report["mode"] = "live"
+        live_res = collect_live_probes(
+            probe_timeout_s=max(0.2, float(args.probe_timeout)),
+            enable_ssh=bool(args.ssh),
+        )
+        report["live_probes"] = live_res
+        report["network_calls_executed"] = len(live_res.get("tcp") or {}) + len(live_res.get("ssh") or {})
+
+    if args.json_out:
+        out_json = _validate_output_path(args.json_out)
+        _atomic_write_text(out_json, json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+    if args.md_out:
+        out_md = _validate_output_path(args.md_out)
+        _atomic_write_text(out_md, render_markdown_summary(report))
+
+    print(json.dumps(report, indent=2, ensure_ascii=False))
+    return 0 if report.get("overall_ok") else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

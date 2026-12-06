@@ -80,9 +80,13 @@ jobs:
             tests/test_telemetry_and_storage_resync.py \
             tests/test_dual_solver_smt_racer.py \
             tests/test_movy_process_supervision.py \
+            tests/test_pkg78_8op_proactive_leontief.py \
+            tests/test_pkg78_movy_scope_pruning.py \
+            tests/test_pkg78_mcp_guard_and_overwatch.py \
             -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
             --junitxml=artifacts/test-results/python.xml \
             "${COV_ARGS[@]}"
+          python scripts/ops/shadow_overwatch_status.py --offline-ci
 
       - name: Publish source index and test evidence
         if: always()

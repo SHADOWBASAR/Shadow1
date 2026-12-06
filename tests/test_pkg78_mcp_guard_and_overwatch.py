@@ -1,0 +1,256 @@
+"""PKG-78C unit tests: suiAuditLocal read-only default guard, watchdog path resolution, and Overwatch CLI."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from pathlib import Path
+import sqlite3
+from typing import Any
+
+import pytest
+
+from scripts.ops import shadow_ops_auto_error_watchdog as watchdog
+from scripts.ops import shadow_overwatch_status as overwatch
+from sui_audit_workflow import mcp_server
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def _call_mcp_tool_json(tool_name: str, arguments: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Invoke a registered FastMCP tool and decode its JSON text response."""
+    res = asyncio.run(mcp_server.mcp.call_tool(tool_name, arguments or {}))
+    # FastMCP returns either (content_list, structured_dict) or [TextContent(...)] depending on version
+    if isinstance(res, tuple) and len(res) >= 1:
+        content = res[0]
+    else:
+        content = res
+    assert content, f"Empty MCP response for {tool_name}"
+    text = getattr(content[0], "text", "")
+    return json.loads(text)
+
+
+# ---------------------------------------------------------------------------
+# 1. suiAuditLocal Read-Only Default Guard
+# ---------------------------------------------------------------------------
+
+
+def test_require_mcp_opt_in_helper_blocks_by_default_and_allows_on_opt_in(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SHADOW_MCP_ALLOW_MUTATIONS", raising=False)
+    blocked = mcp_server._require_mcp_mutation_or_network_opt_in("cognee_feedback_update")
+    assert blocked is not None
+    assert blocked["ok"] is False
+    assert blocked["blocked_by"] == "SHADOW_MCP_READONLY_DEFAULT"
+    assert blocked["tool"] == "cognee_feedback_update"
+
+    monkeypatch.setenv("SHADOW_MCP_ALLOW_MUTATIONS", "0")
+    blocked_zero = mcp_server._require_mcp_mutation_or_network_opt_in("dispatch_cloud_worker_and_search")
+    assert blocked_zero is not None
+    assert blocked_zero["blocked_by"] == "SHADOW_MCP_READONLY_DEFAULT"
+
+    monkeypatch.setenv("SHADOW_MCP_ALLOW_MUTATIONS", "1")
+    assert mcp_server._require_mcp_mutation_or_network_opt_in("cognee_feedback_update") is None
+
+
+def test_mcp_readonly_tools_work_by_default_while_mutating_tools_are_blocked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SHADOW_MCP_ALLOW_MUTATIONS", raising=False)
+
+    # Pure local read-only schema tool works by default
+    schema_res = _call_mcp_tool_json("check_schemas", {})
+    assert schema_res.get("all_valid") is True
+
+    # Every mutating / network / pipeline tool is fail-closed blocked via MCP dispatch
+    gated_calls: list[tuple[str, dict[str, Any]]] = [
+        (
+            "cognee_feedback_update",
+            {
+                "pattern_or_module_id": "Test::mod::fn",
+                "verdict": "CONTRADICTED",
+                "failure_reason": "guard check",
+            },
+        ),
+        ("dispatch_cloud_worker_and_search", {"task_prompt": "test"}),
+        ("steer_cloud_code_assist_and_router", {"task": "rust_kernel", "prompt": "test"}),
+        ("query_bigquery_nonlinear_graph_and_ai", {"protocol_focus": "NAVI_Prime"}),
+        ("run_heavy_verification_pipeline", {"pipeline_mode": "z3_formal_proofs"}),
+        ("get_live_vm_and_belobog_telemetry", {"include_graph_storage_status": False}),
+        ("analyze_move_modules_asi_arch", {"move_files_json": "[]"}),
+    ]
+    for tool_name, args in gated_calls:
+        payload = _call_mcp_tool_json(tool_name, args)
+        assert payload["ok"] is False, f"{tool_name} must be blocked by default"
+        assert payload["blocked_by"] == "SHADOW_MCP_READONLY_DEFAULT"
+        assert payload["tool"] == tool_name
+
+
+def test_mcp_cognee_feedback_allowed_when_opted_in_and_direct_helper_works_without_opt_in(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "asi_arch_memory.db"
+    json_path = tmp_path / "cognee_feedback.json"
+    monkeypatch.setenv("SHADOW_SOPHIA_DB_PATH", str(db_path))
+    monkeypatch.setenv("SHADOW_COGNEE_FEEDBACK_PATH", str(json_path))
+    monkeypatch.setenv("SHADOW_ISOLATED", "true")
+    monkeypatch.setenv("SHADOW_DISABLE_NEO4J", "true")
+
+    # Direct Python helper works even with default read-only MCP setting
+    monkeypatch.delenv("SHADOW_MCP_ALLOW_MUTATIONS", raising=False)
+    direct_res = mcp_server.record_cognee_feedback(
+        pattern_or_module_id="DirectHelper::pool::swap",
+        verdict="CONTRADICTED",
+        failure_reason="direct CLI path",
+    )
+    assert direct_res["status"] == "success"
+    assert db_path.is_file()
+    assert json_path.is_file()
+
+    # Opt-in allows MCP tool wrapper execution too
+    monkeypatch.setenv("SHADOW_MCP_ALLOW_MUTATIONS", "1")
+    mcp_res = _call_mcp_tool_json(
+        "cognee_feedback_update",
+        {
+            "pattern_or_module_id": "McpOptIn::pool::swap",
+            "verdict": "CONTRADICTED",
+            "failure_reason": "opt-in MCP path",
+        },
+    )
+    assert mcp_res["status"] == "success"
+    assert mcp_res["sqlite_synced"] is True
+    assert mcp_res["cognee_json_synced"] is True
+
+
+# ---------------------------------------------------------------------------
+# 2. Watchdog Azure / GCP Auto-Detection & Env Overrides
+# ---------------------------------------------------------------------------
+
+
+def test_watchdog_env_overrides_and_azure_default_resolution(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    custom_runs = tmp_path / "custom_movy_runs"
+    custom_db = tmp_path / "custom_asi.db"
+    custom_shm = tmp_path / "custom_shm"
+    monkeypatch.setenv("SHADOW_MOVY_RUNS", str(custom_runs))
+    monkeypatch.setenv("SHADOW_ASI_MEMORY_DB", str(custom_db))
+    monkeypatch.setenv("SHADOW_IPC_DIR", str(custom_shm))
+
+    assert watchdog.resolve_movy_runs_dir() == str(custom_runs)
+    assert watchdog.resolve_asi_memory_db_path() == str(custom_db)
+    assert watchdog.resolve_shm_ipc_dir() == str(custom_shm)
+
+    # Without env overrides and when Azure/GCP paths do not exist, falls back cleanly
+    monkeypatch.delenv("SHADOW_MOVY_RUNS", raising=False)
+    monkeypatch.delenv("SHADOW_ASI_MEMORY_DB", raising=False)
+    monkeypatch.delenv("SHADOW_SOPHIA_DB_PATH", raising=False)
+    monkeypatch.setattr(watchdog.os.path, "exists", lambda _p: False)
+    assert watchdog.resolve_movy_runs_dir() == "/srv/shadow/prod/movy_runs"
+    assert watchdog.resolve_asi_memory_db_path() == "/opt/shadow/current/data/memory/asi_arch_memory.db"
+
+
+def test_watchdog_sqlite_ro_check_and_atomic_iteration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    db_path = tmp_path / "asi_arch_memory.db"
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("CREATE TABLE t (id INTEGER PRIMARY KEY)")
+    conn.commit()
+    conn.close()
+
+    assert watchdog.inspect_sqlite(str(db_path), force=True) == []
+    missing_alerts = watchdog.inspect_sqlite(str(tmp_path / "missing.db"), force=True)
+    assert len(missing_alerts) == 1
+    assert missing_alerts[0]["severity"] == "CRITICAL"
+
+    shm_dir = tmp_path / "shm"
+    runs_dir = tmp_path / "runs"
+    runs_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setattr(watchdog, "SHM_IPC", str(shm_dir))
+    monkeypatch.setattr(watchdog, "ALERTS_JSON", str(shm_dir / "ops_watchdog_alerts.json"))
+    monkeypatch.setattr(watchdog, "METRICS_PROM", str(shm_dir / "ops_watchdog.prom"))
+    monkeypatch.setattr(watchdog, "MOVY_RUNS", str(runs_dir))
+    monkeypatch.setattr(watchdog, "SQLITE_DB", str(db_path))
+    monkeypatch.setattr(watchdog, "_LAST_SQLITE_CHECK_TS", 0.0)
+    monkeypatch.setattr(watchdog, "check_port", lambda _h, _p, timeout=1.0: True)
+
+    doc = watchdog.run_watchdog_iteration()
+    assert doc["total_alerts"] == 0
+    assert doc["resolved_paths"]["sqlite_db"] == str(db_path)
+    assert (shm_dir / "ops_watchdog_alerts.json").is_file()
+    assert (shm_dir / "ops_watchdog.prom").is_file()
+
+
+# ---------------------------------------------------------------------------
+# 3. Cross-Node & CI Overwatch Sensor
+# ---------------------------------------------------------------------------
+
+
+def test_overwatch_offline_ci_report_and_honest_graph_verdicts(tmp_path: Path) -> None:
+    json_out = tmp_path / "overwatch.json"
+    md_out = tmp_path / "overwatch.md"
+
+    rc = overwatch.main(
+        [
+            "--offline-ci",
+            "--repo-root",
+            str(REPO_ROOT),
+            "--json-out",
+            str(json_out),
+            "--md-out",
+            str(md_out),
+        ]
+    )
+    assert rc == 0
+    assert json_out.is_file()
+    assert md_out.is_file()
+
+    report = json.loads(json_out.read_text(encoding="utf-8"))
+    assert report["mode"] == "offline-ci"
+    assert report["overall_ok"] is True
+    assert report["network_calls_executed"] == 0
+    assert report["checks"]["gitops_protection_f27_f28"]["ok"] is True
+    assert report["checks"]["gitops_protection_f27_f28"]["expected_bound_local_crates"] == 28
+    assert report["checks"]["mcp_sui_audit_local_guard"]["readonly_default_enforced"] is True
+
+    by_id = {e["id"]: e for e in report["graph_and_memory_summary"]["entries"]}
+    assert by_id["sophia_iii"]["tier"] == "Tier-A"
+    assert by_id["sophia_iii"]["changes_next_decision"] is True
+    assert by_id["cognee_ecl"]["tier"] == "Tier-A"
+    assert by_id["cognee_ecl"]["changes_next_decision"] is True
+    assert by_id["graphnosis"]["tier"] == "Tier-B"
+    assert by_id["graphnosis"]["changes_next_decision"] is False
+    assert by_id["puma"]["tier"] == "Tier-B/C"
+    assert by_id["puma"]["changes_next_decision"] is False
+    assert "Heavy Prover/Witness Worker" in report["node_roles"]["lan_pc_worker"]["recommended_primary_role"]
+
+    md_text = md_out.read_text(encoding="utf-8")
+    assert "SHADOW Overwatch Status" in md_text
+    assert "192.168.178.41" in md_text
+
+
+def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _fake_probe(host: str, port: int, timeout_s: float = 1.5) -> dict[str, Any]:
+        return {
+            "host": host,
+            "port": port,
+            "reachable": host == "40.90.237.97",
+            "latency_ms": 12.5,
+            "error": None if host == "40.90.237.97" else "TimeoutError",
+        }
+
+    monkeypatch.setattr(overwatch, "_probe_tcp", _fake_probe)
+    json_out = tmp_path / "live_overwatch.json"
+    rc = overwatch.main(["--live", "--repo-root", str(REPO_ROOT), "--json-out", str(json_out)])
+    assert rc == 0
+    report = json.loads(json_out.read_text(encoding="utf-8"))
+    assert report["mode"] == "live"
+    assert report["live_probes"]["tcp"]["azure_ssh_22"]["reachable"] is True
+    assert report["live_probes"]["tcp"]["pc_neo4j_bolt_7687"]["reachable"] is False
+
+    with pytest.raises(ValueError):
+        overwatch._validate_output_path("../escape.json")

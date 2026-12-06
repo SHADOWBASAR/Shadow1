@@ -499,12 +499,14 @@ pub struct GrpcCheckpointSubscriptionEvent {
     pub transaction_count: usize,
 }
 
-/// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 339738000 (legacy fallback).
+/// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 337017592 (live `:9002` fallback).
 pub const CANONICAL_GRPC_PORT_9002: &str = "http://127.0.0.1:9002";
 /// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 341905794 (live production default).
 pub const CANONICAL_GRPC_PORT_9005: &str = "http://127.0.0.1:9005";
 /// Canonical primary Sui gRPC endpoint for local replay & simulation (`F-45`: `:9005` / `cp=341905794`).
 pub const CANONICAL_GRPC_DEFAULT: &str = CANONICAL_GRPC_PORT_9005;
+/// Live `:9002/:9005` fallback checkpoint (`PKG-78B`) used whenever a caller passes `0` or no canonical checkpoint.
+pub const LIVE_FORK_FALLBACK_CHECKPOINT: u64 = 337_017_592;
 
 /// All 10 canonical Movy v0.0.4 CLI subcommands (7 `SuiSubcommand` + 3 `AnalysisSubcommand`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -622,6 +624,15 @@ pub struct MovyExecutionOptions {
     /// `--include-functions <fn1,fn2>` scope filter for `movy sui fuzz` (`PKG-33`).
     #[serde(default)]
     pub include_functions: Vec<String>,
+    /// `--include-packages <pkg1,pkg2>` scope filter for `movy sui fuzz` (`PKG-78B`).
+    #[serde(default)]
+    pub include_packages: Vec<String>,
+    /// `--exclude-packages <pkg1,pkg2>` scope filter for `movy sui fuzz` (`PKG-78B`).
+    #[serde(default)]
+    pub exclude_packages: Vec<String>,
+    /// `--exclude-modules <mod1,mod2>` scope filter for `movy sui fuzz` (`PKG-78B`).
+    #[serde(default)]
+    pub exclude_modules: Vec<String>,
 }
 
 /// Precision CLI options for Asymptotic `sui-prover` (`PKG-33`).
@@ -1159,9 +1170,11 @@ impl VmExecutionBridge {
             if default_rpc.ends_with(":9002") {
                 GrpcEndpointKind::Checkpoint339738000Port9002
                     .canonical_checkpoint()
-                    .unwrap_or(339_738_000)
+                    .unwrap_or(LIVE_FORK_FALLBACK_CHECKPOINT)
             } else {
-                ep_9005.canonical_checkpoint().unwrap_or(341_905_794)
+                ep_9005
+                    .canonical_checkpoint()
+                    .unwrap_or(LIVE_FORK_FALLBACK_CHECKPOINT)
             }
         });
         // NEVER silently redirect production `navi_prime` / `suilend` to synthetic `*_defensive_audit` harnesses!
@@ -3013,9 +3026,21 @@ impl VmExecutionBridge {
         if options.disable_dependency_checks {
             args.push("--disable-dependency-checks".to_string());
         }
+        if !options.include_packages.is_empty() {
+            args.push("--include-packages".to_string());
+            args.push(options.include_packages.join(","));
+        }
+        if !options.exclude_packages.is_empty() {
+            args.push("--exclude-packages".to_string());
+            args.push(options.exclude_packages.join(","));
+        }
         if !options.include_modules.is_empty() {
             args.push("--include-modules".to_string());
             args.push(options.include_modules.join(","));
+        }
+        if !options.exclude_modules.is_empty() {
+            args.push("--exclude-modules".to_string());
+            args.push(options.exclude_modules.join(","));
         }
         if !options.include_functions.is_empty() {
             args.push("--include-functions".to_string());
@@ -3111,8 +3136,10 @@ impl VmExecutionBridge {
                         args.push(vaa.to_string());
                     }
                 }
-                args.push("-l".to_string());
-                args.push(local_package.display().to_string());
+                if options.onchain_packages.is_empty() || local_package.join("Move.toml").is_file() {
+                    args.push("-l".to_string());
+                    args.push(local_package.display().to_string());
+                }
             }
             MovySubcommand::SuiTest => {
                 args.push("sui".to_string());
@@ -3133,8 +3160,10 @@ impl VmExecutionBridge {
                         args.push("--machine-output-full-trace".to_string());
                     }
                 }
-                args.push("-l".to_string());
-                args.push(local_package.display().to_string());
+                if options.onchain_packages.is_empty() || local_package.join("Move.toml").is_file() {
+                    args.push("-l".to_string());
+                    args.push(local_package.display().to_string());
+                }
             }
             MovySubcommand::SuiFuzzOne => {
                 args.push("sui".to_string());
@@ -3145,8 +3174,10 @@ impl VmExecutionBridge {
                 }
                 Self::append_common_sui_target_flags(&mut args, options);
                 args.push("--trace".to_string());
-                args.push("-l".to_string());
-                args.push(local_package.display().to_string());
+                if options.onchain_packages.is_empty() || local_package.join("Move.toml").is_file() {
+                    args.push("-l".to_string());
+                    args.push(local_package.display().to_string());
+                }
             }
             MovySubcommand::SuiBuildDeploy => {
                 // Strictly local/offline test context (`EmptyStore`), never public chain deployment!
@@ -3171,8 +3202,10 @@ impl VmExecutionBridge {
                     args.push("--lcov".to_string());
                     args.push(lcov.display().to_string());
                 }
-                args.push("-l".to_string());
-                args.push(local_package.display().to_string());
+                if options.onchain_packages.is_empty() || local_package.join("Move.toml").is_file() {
+                    args.push("-l".to_string());
+                    args.push(local_package.display().to_string());
+                }
             }
             MovySubcommand::SuiReplaySeed => {
                 // `movy sui replay-seed` requires -s <seed> -e <env.bin> [-m <fuzz_meta.json>];
@@ -3192,8 +3225,10 @@ impl VmExecutionBridge {
                     args.push("-o".to_string());
                     args.push(out.display().to_string());
                 }
-                args.push("-l".to_string());
-                args.push(local_package.display().to_string());
+                if options.onchain_packages.is_empty() || local_package.join("Move.toml").is_file() {
+                    args.push("-l".to_string());
+                    args.push(local_package.display().to_string());
+                }
             }
             MovySubcommand::AnalysisExportRepoInfo => {
                 args.push("analysis".to_string());
@@ -3895,8 +3930,118 @@ impl VmExecutionBridge {
         (include_functions, history_addresses)
     }
 
+    /// Returns `LIVE_FORK_FALLBACK_CHECKPOINT` (`337_017_592`) whenever `checkpoint == 0`.
+    pub fn effective_live_checkpoint(checkpoint: u64) -> u64 {
+        if checkpoint == 0 {
+            LIVE_FORK_FALLBACK_CHECKPOINT
+        } else {
+            checkpoint
+        }
+    }
+
+    /// Resolves canonical mainnet onchain package IDs for `target_name` + valid hex `history_addresses`,
+    /// strictly excluding Move/Sui framework stdlib addresses (`0x1`, `0x2`, `0x3`).
+    pub fn resolve_target_onchain_packages(
+        target_name: &str,
+        history_addresses: &[String],
+    ) -> Vec<String> {
+        fn is_stdlib_addr(addr: &str) -> bool {
+            let trimmed = addr.trim().to_ascii_lowercase();
+            let stripped = trimmed.strip_prefix("0x").unwrap_or(&trimmed);
+            let compact = stripped.trim_start_matches('0');
+            matches!(compact, "1" | "2" | "3")
+        }
+
+        let lower = target_name.trim().to_ascii_lowercase();
+        let mut pkgs: Vec<String> = Vec::new();
+        let mut push_unique = |pkg: &str| {
+            let clean = pkg.trim().to_ascii_lowercase();
+            if clean.starts_with("0x")
+                && clean.len() > 2
+                && clean[2..].chars().all(|c| c.is_ascii_hexdigit())
+                && !is_stdlib_addr(&clean)
+                && !pkgs.iter().any(|p| p == &clean)
+            {
+                pkgs.push(clean);
+            }
+        };
+
+        if lower.contains("cetus") || lower.contains("clmm") {
+            push_unique("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb");
+        }
+        if lower.contains("navi") {
+            push_unique("0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca");
+            push_unique("0x81c408448d0d57b3e371ea94de1d40bf852784d3e225de1e74acab3e8395c18f");
+        }
+        if lower.contains("deepbook") || lower.contains("orderbook") {
+            push_unique("0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809");
+        }
+        if lower.contains("scallop") {
+            push_unique("0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf");
+            push_unique("0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748");
+        }
+        if lower.contains("suilend") {
+            push_unique("0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf");
+        }
+        if lower.contains("x_oracle") || lower.contains("oracle") || lower.contains("pyth") {
+            push_unique("0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302");
+            push_unique("0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e");
+        }
+        if lower.contains("turbos") {
+            push_unique("0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1");
+        }
+        if lower.contains("bucket") {
+            push_unique("0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2");
+        }
+        if lower.contains("aftermath") {
+            push_unique("0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c");
+        }
+        if lower.contains("kriya") {
+            push_unique("0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66");
+        }
+        if lower.contains("flowx") {
+            push_unique("0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0");
+        }
+        if lower.contains("bluefin") {
+            push_unique("0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267");
+        }
+        if lower.contains("haedal") {
+            push_unique("0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d");
+        }
+        if lower.contains("volo") {
+            push_unique("0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55");
+        }
+        if lower.contains("typus") {
+            push_unique("0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a");
+        }
+        if lower.contains("nemo") {
+            push_unique("0x45fe3ef1ed2d9b444b8041a84e426242ad129483bf56000cdd514b8065967f4d");
+        }
+        if lower.contains("wormhole") {
+            push_unique("0x26efee2b51c911237888e5dc6702868abca3c7ac12c53f76ef8eba0697695e3d");
+        }
+        for addr in history_addresses {
+            push_unique(addr);
+        }
+        pkgs
+    }
+
+    /// Filters out `PackageRef::Named` selectors (`<pkg_name>::<mod>::<fn>[/<score>]`) when running
+    /// onchain-scoped targets where `local_name_map` does not contain the package name (prevents Movy exit `101`).
+    pub fn filter_named_package_selectors_for_onchain(selectors: Vec<String>) -> Vec<String> {
+        selectors
+            .into_iter()
+            .filter(|sel| {
+                let head = sel.split("::").next().unwrap_or("").trim();
+                head.starts_with("0x")
+                    && head.len() > 2
+                    && head[2..].chars().all(|c| c.is_ascii_hexdigit())
+            })
+            .collect()
+    }
+
     /// Builds the `movy sui fuzz` CLI argument list for `ctx`, automatically attaching `--extra-sources <path>`,
-    /// `--include-functions`, `--privilege-functions`, `--histories`, and `--flash-wrapper` (`PKG-03 / F-02 / PKG-33`).
+    /// `--include-functions`, `--privilege-functions`, `--histories`, `--onchains`, and `--flash-wrapper` (`PKG-03 / F-02 / PKG-33 / PKG-78B`).
     pub fn build_movy_fuzzer_args_for_context(
         ctx: &ResolvedTargetContext,
         timeout_secs: u64,
@@ -3910,21 +4055,55 @@ impl VmExecutionBridge {
         Self::ensure_zero_copy_snapshot_symlinks(&worker_out, ctx);
         let effective_pkg = Self::resolve_move_package_root_with_manifest(&ctx.package_path)
             .unwrap_or_else(|| ctx.package_path.clone());
-        let priv_funcs = Self::load_and_stage_movy_ipc_privilege_functions_with_hint(
+        let raw_priv_funcs = Self::load_and_stage_movy_ipc_privilege_functions_with_hint(
             &ctx.target_name,
             &worker_out,
             Some(&effective_pkg),
         );
-        let (include_functions, history_addresses) = Self::load_movy_ipc_leontief_scope(&ctx.target_name);
+        let (raw_include_functions, history_addresses) = Self::load_movy_ipc_leontief_scope(&ctx.target_name);
+        let onchain_packages =
+            Self::resolve_target_onchain_packages(&ctx.target_name, &history_addresses);
+        let onchain_scoped = !onchain_packages.is_empty();
+        let priv_funcs = if onchain_scoped {
+            Self::filter_named_package_selectors_for_onchain(raw_priv_funcs)
+        } else {
+            raw_priv_funcs
+        };
+        let include_functions = if onchain_scoped {
+            Self::filter_named_package_selectors_for_onchain(raw_include_functions)
+        } else {
+            raw_include_functions
+        };
+        let effective_histories = if history_addresses.is_empty() && onchain_scoped {
+            onchain_packages.clone()
+        } else {
+            history_addresses
+        };
+        let include_packages = if onchain_scoped {
+            onchain_packages.clone()
+        } else {
+            Vec::new()
+        };
+        let exclude_packages = if onchain_scoped {
+            vec!["0x1".to_string(), "0x2".to_string(), "0x3".to_string()]
+        } else {
+            Vec::new()
+        };
+        let exclude_modules = if onchain_scoped {
+            vec!["0x2::object_bag".to_string(), "0x2::kiosk".to_string()]
+        } else {
+            Vec::new()
+        };
         let gate_a_objects = Self::load_gate_a_validated_object_ids(&ctx.target_name);
         let extra_sources = Self::resolve_extra_oracle_sources_for_target(&ctx.target_name, explicit_oracle);
         let _pkg_bytecode_digest = Self::compute_package_bytecode_digest(&effective_pkg).ok();
         let install_dir = shm_base.join(format!("install_{}", ctx.target_name));
-        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
+        let effective_cp = Self::effective_live_checkpoint(ctx.checkpoint);
+        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(effective_cp);
 
         let opts = MovyExecutionOptions {
             rpc_endpoint: Some(ctx.parallax_rpc.clone()),
-            checkpoint: Some(ctx.checkpoint),
+            checkpoint: Some(effective_cp),
             epoch: Some(epoch),
             epoch_ms: Some(epoch_ms),
             time_limit_secs: Some(timeout_secs),
@@ -3933,10 +4112,15 @@ impl VmExecutionBridge {
             extra_sources,
             privilege_functions: priv_funcs,
             include_functions,
-            history_addresses,
+            onchain_packages,
+            include_packages,
+            exclude_packages,
+            exclude_modules,
+            history_addresses: effective_histories,
             object_addresses: gate_a_objects,
             typed_bug_abort: false,
             disable_dependency_checks: true,
+            graphql: true,
             graphql_deployment: true,
             flash_wrapper: Self::derive_flash_wrapper_for_target(&ctx.target_name),
             pyth_vaa_prefix: Self::derive_pyth_vaa_prefix_for_target(&ctx.target_name),
@@ -5822,7 +6006,7 @@ impl VmExecutionBridge {
         let cp = if snapshot.sui_grpc_client_endpoint.contains(":9005") || rpc_clean.contains(":9005") {
             Some(341905794)
         } else {
-            Some(339738000)
+            Some(LIVE_FORK_FALLBACK_CHECKPOINT)
         };
 
         let target_hint = local_package
@@ -6714,6 +6898,60 @@ impl VmExecutionBridge {
             || lower_text.contains("shadow_canary")
     }
 
+    /// Validates that `bytes` parses as a Movy `MoveFuzzInput` JSON payload (`{"sequence":{"inputs":[...],"commands":[...]}}`),
+    /// strictly rejecting `fuzz_meta.json`, summary JSONs, `.tree.json`, or arbitrary text files that would cause
+    /// `movy sui replay-seed` to panic with exit code `101` (`PKG-78B`).
+    pub fn is_valid_movy_fuzz_input_json(bytes: &[u8]) -> bool {
+        let Ok(val) = serde_json::from_slice::<serde_json::Value>(bytes) else {
+            return false;
+        };
+        let Some(obj) = val.as_object() else {
+            return false;
+        };
+        let Some(seq) = obj.get("sequence").and_then(|v| v.as_object()) else {
+            return false;
+        };
+        seq.get("inputs").is_some_and(|v| v.is_array())
+            && seq.get("commands").is_some_and(|v| v.is_array())
+    }
+
+    /// Normalizes `movy sui fuzz-one` exit `101` when `fuzz_one.rs:94-121` returned `Err` solely due to a
+    /// structured `ExecutionFailure` or `OracleCrash` trace (never masking build/setup/CLI panics, never
+    /// promoting to E2/E3, and keeping 0 positive UCB reward on setup/build errors).
+    pub fn normalize_movy_fuzz_one_exit_101(mut res: ProcessRunResult) -> ProcessRunResult {
+        if res.exit_code != 101 {
+            return res;
+        }
+        let combined_lc = format!("{}\n{}", res.stdout, res.stderr).to_ascii_lowercase();
+        let is_setup_or_build_error = combined_lc.contains("unknown package name")
+            || combined_lc.contains("failed to build")
+            || combined_lc.contains("move.toml")
+            || combined_lc.contains("no such file")
+            || combined_lc.contains("cannot open")
+            || combined_lc.contains("invalididentifier")
+            || combined_lc.contains("grpc hydration failed")
+            || combined_lc.contains("missing required argument")
+            || combined_lc.contains("failed to deserialize");
+        if is_setup_or_build_error {
+            return res;
+        }
+        let kind = if combined_lc.contains("oracle crash:") {
+            Some("OracleCrash")
+        } else if combined_lc.contains("execution failed (status:") {
+            Some("ExecutionFailure")
+        } else {
+            None
+        };
+        if let Some(diag_kind) = kind {
+            res.exit_code = 0;
+            res.stdout.push_str(&format!(
+                "\n[E1_MOVY_FUZZ_ONE_DIAGNOSTIC] kind={} evidence_tier=E1_TRACE_ONLY promote_e2_e3=false",
+                diag_kind
+            ));
+        }
+        res
+    }
+
     pub fn find_compact_replay_seed_for_target(
         snapshot_dir: &Path,
         target_module: &str,
@@ -6733,9 +6971,15 @@ impl VmExecutionBridge {
                 .map(|e| e.path())
                 .filter(|p| {
                     let fname = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                    let fname_lc = fname.to_ascii_lowercase();
                     !fname.starts_with('.')
-                        && !fname.ends_with(".tmp")
-                        && !fname.ends_with(".lock")
+                        && !fname_lc.ends_with(".tmp")
+                        && !fname_lc.ends_with(".lock")
+                        && !fname_lc.ends_with(".tree.json")
+                        && fname_lc != "fuzz_meta.json"
+                        && fname_lc != "args.json"
+                        && fname_lc != "movy_internal_graph.json"
+                        && !fname_lc.contains("summary")
                         && p.is_file()
                         && std::fs::metadata(p).map(|m| m.len() >= 32).unwrap_or(false)
                 })
@@ -6745,6 +6989,9 @@ impl VmExecutionBridge {
                 let Ok(bytes) = std::fs::read(&cand) else {
                     continue;
                 };
+                if !Self::is_valid_movy_fuzz_input_json(&bytes) {
+                    continue;
+                }
                 let preview = String::from_utf8_lossy(&bytes[..bytes.len().min(32 * 1024)]).to_lowercase();
                 if Self::is_calibration_seed_payload(&preview) {
                     continue;
@@ -6797,7 +7044,8 @@ impl VmExecutionBridge {
     ) -> (Vec<String>, u64) {
         const MAX_COMPACT_FUZZ_META_BYTES: u64 = 50 * 1024 * 1024;
 
-        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(ctx.checkpoint);
+        let effective_cp = Self::effective_live_checkpoint(ctx.checkpoint);
+        let (epoch, epoch_ms) = Self::derive_epoch_for_checkpoint(effective_cp);
 
         if let Some(env_bin) = &ctx.env_bin_path {
             let matched_seed = ctx
@@ -6807,7 +7055,9 @@ impl VmExecutionBridge {
                 .or_else(|| ctx.seed_path.clone());
             if let Some(seed) = matched_seed {
                 let seed_ok = seed.is_file()
-                    && std::fs::metadata(&seed).map(|m| m.len() >= 32).unwrap_or(false);
+                    && std::fs::read(&seed)
+                        .ok()
+                        .is_some_and(|b| b.len() >= 32 && Self::is_valid_movy_fuzz_input_json(&b));
                 if env_bin.is_file() && seed_ok {
                     let meta_ok = ctx
                         .fuzz_meta_path
@@ -6841,7 +7091,7 @@ impl VmExecutionBridge {
                                 "-e".to_string(),
                                 env_bin.display().to_string(),
                                 "--checkpoint".to_string(),
-                                ctx.checkpoint.to_string(),
+                                effective_cp.to_string(),
                                 "--epoch".to_string(),
                                 epoch.to_string(),
                                 "--epoch-ms".to_string(),
@@ -6903,7 +7153,7 @@ impl VmExecutionBridge {
                                 "-e".to_string(),
                                 env_bin.display().to_string(),
                                 "--checkpoint".to_string(),
-                                ctx.checkpoint.to_string(),
+                                effective_cp.to_string(),
                                 "--epoch".to_string(),
                                 epoch.to_string(),
                                 "--epoch-ms".to_string(),
@@ -6918,20 +7168,23 @@ impl VmExecutionBridge {
         }
 
         let install_dir = Self::effective_worker_shm_base().join(format!("concolic_install_{}", ctx.target_name));
+        let effective_pkg = Self::resolve_move_package_root_with_manifest(&ctx.package_path)
+            .unwrap_or_else(|| ctx.package_path.clone());
 
         let mut fuzz_one_args = vec![
             "sui".to_string(),
             "fuzz-one".to_string(),
             "-r".to_string(),
             ctx.parallax_rpc.clone(),
+            "--graphql-deployment".to_string(),
             "--checkpoint".to_string(),
-            ctx.checkpoint.to_string(),
+            effective_cp.to_string(),
             "--epoch".to_string(),
             epoch.to_string(),
             "--epoch-ms".to_string(),
             epoch_ms.to_string(),
             "-l".to_string(),
-            ctx.package_path.display().to_string(),
+            effective_pkg.display().to_string(),
             "--trace".to_string(),
             "--disable-dependency-checks".to_string(),
             "--install-dir".to_string(),
@@ -7000,12 +7253,19 @@ impl VmExecutionBridge {
         let mut cmd = tokio::process::Command::new(bin);
         cmd.args(&args).kill_on_drop(true);
         match tokio::time::timeout(std::time::Duration::from_secs(timeout_secs), cmd.output()).await {
-            Ok(Ok(out)) => Ok(ProcessRunResult {
-                exit_code: out.status.code().unwrap_or(-1),
-                stdout: String::from_utf8_lossy(&out.stdout).to_string(),
-                stderr: String::from_utf8_lossy(&out.stderr).to_string(),
-                duration_ms: start.elapsed().as_millis() as u64,
-            }),
+            Ok(Ok(out)) => {
+                let raw_res = ProcessRunResult {
+                    exit_code: out.status.code().unwrap_or(-1),
+                    stdout: String::from_utf8_lossy(&out.stdout).to_string(),
+                    stderr: String::from_utf8_lossy(&out.stderr).to_string(),
+                    duration_ms: start.elapsed().as_millis() as u64,
+                };
+                if is_replay_seed {
+                    Ok(raw_res)
+                } else {
+                    Ok(Self::normalize_movy_fuzz_one_exit_101(raw_res))
+                }
+            }
             Ok(Err(e)) => Ok(ProcessRunResult {
                 exit_code: 127,
                 stdout: String::new(),
@@ -8251,7 +8511,7 @@ mod tests {
         let compact_meta = base.join("compact_fuzz_meta.json");
         let oversized_meta = base.join("oversized_fuzz_meta.json");
 
-        std::fs::write(&seed, vec![b'a'; 64]).unwrap();
+        std::fs::write(&seed, r#"{"sequence":{"inputs":[],"commands":[]},"display":"test_seed"}"#).unwrap();
         std::fs::write(&env_bin, b"ENV_DATA").unwrap();
         std::fs::write(&compact_meta, b"{\"compact\":true}").unwrap();
         {
@@ -8469,9 +8729,9 @@ mod tests {
         let snap = base.join("snap");
         let crashes = snap.join("crashes");
         std::fs::create_dir_all(&crashes).unwrap();
-        std::fs::write(crashes.join("0.json"), "{\"module\":\"unrelated\",\"fn\":\"noop\",\"pad\":\"1234567890\"}").unwrap();
-        std::fs::write(crashes.join("1.json"), "{\"module\":\"lending_market\",\"fn\":\"liquidate\",\"tag\":\"prod\"}").unwrap();
-        std::fs::write(crashes.join("5578.json"), "{\"module\":\"lending_market\",\"fn\":\"liquidate\",\"suite\":\"isolated_markets\"}").unwrap();
+        std::fs::write(crashes.join("0.json"), r#"{"sequence":{"inputs":[],"commands":[]},"module":"unrelated","fn":"noop","pad":"1234567890"}"#).unwrap();
+        std::fs::write(crashes.join("1.json"), r#"{"sequence":{"inputs":[],"commands":[]},"module":"lending_market","fn":"liquidate","tag":"prod"}"#).unwrap();
+        std::fs::write(crashes.join("5578.json"), r#"{"sequence":{"inputs":[],"commands":[]},"module":"lending_market","fn":"liquidate","suite":"isolated_markets"}"#).unwrap();
 
         let matched = VmExecutionBridge::find_compact_replay_seed_for_target(&snap, "lending_market", "liquidate").unwrap();
         assert_eq!(matched.file_name().and_then(|n| n.to_str()), Some("1.json"));
