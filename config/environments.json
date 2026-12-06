@@ -1,8 +1,8 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-06T13:00:00+01:00",
-  "active_pkg": "PKG-76",
-  "completed_through_pkg": "PKG-76",
+  "updated_at": "2026-12-06T13:55:00+01:00",
+  "active_pkg": "PKG-77",
+  "completed_through_pkg": "PKG-77",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
   "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–37 in docs/plans/sections/README.md)",
   "active_stage_dir": "docs/plans/stages",
@@ -60,17 +60,19 @@
       "sync_mechanism": "git bundle + gitops_guard.py sync-manifest -> verify-sync"
     },
     "PRODUCTION_AZURE": {
-      "role": "Active 64-GiB Heavy Verification Node (6 active Movy workers + ArcadeDB :2480 + PARALLAX :9002/:9005 + :9101 17-Proto Exporter, standalone fast-path)",
+      "role": "Active 64-GiB Heavy Verification Node (2 separate sui-fork-real Mainnet CP 337017592 forks on :9002 & :9005 [Chain-ID 35834a8a] + 6 Movy workers + ArcadeDB :2480 + :9101 17-Proto Exporter; 57 GiB free RAM)",
       "host": "azure-shadow-control (40.90.237.97)",
       "active_release_symlink": "/opt/shadow/current",
-      "verified_release_target": "/mnt/shadow-stage/Shadow1_d37939dd",
-      "verified_controller_sha256": "586b2df3918e1fc94c3e42d1c3cf962827676b658cfa141cc8beb635e180c037",
+      "verified_release_target": "/mnt/shadow-stage/Shadow1_4ec09353",
+      "verified_controller_sha256": "c2469230dfe2ee448bfebd873846101138d790d8770d5e021994c144823f9c73",
       "verified_movy_sha256": "7dd159eef3307d581092e63e78a0dff923ca47a58b27ba28cf034a22db055c78",
       "verified_move_so_sha256": "fa01bd8598612b591de13ef3022a98eb7aabc6180e723e8ecd47ef611d10d96f",
       "data_root": "/srv/shadow/prod",
       "ipc_shm_root": "/dev/shm/shadow_ipc",
       "readonly_ref_root": "/srv/shadow/ref",
-      "verification_readback": "/proc/<pid>/cwd == realpath(/opt/shadow/current) && /proc/<pid>/exe SHA-256 == staged release binary && kuzu_read_healthy_targets == 12 && pyth_usable_targets == 12 && movy_workers == 6"
+      "verification_readback": "/proc/<pid>/cwd == realpath(/opt/shadow/current) && /proc/<pid>/exe SHA-256 == staged release binary && kuzu_read_healthy_targets == 12 && pyth_usable_targets == 12 && movy_workers == 6",
+      "verified_sui_fork_real_sha256": "7b0f41b9b75cb7c9501ce54fe6d1b46f1f129577ad0bfebb2f6b248c0c7a731a",
+      "verified_mainnet_fork_checkpoint": 337017592
     },
     "PRODUCTION_GCP": {
       "role": "96-GiB Control & Verification Node (8 Movy workers + Neo4j :7687 + PARALLAX :9002/:9005) — currently P2 CONSUMER_SUSPENDED; ersin.basar@web.de Spot VM + BQ/GCS migration staged in scripts/cloud_migration/migrate_to_ersin_gcp.py",
@@ -90,7 +92,7 @@
       "resolved_venv": "/home/or/venvs/torch-cu132",
       "runtime_manifest": "/home/or/venvs/JETSON_GPU_RUNTIME.json",
       "verified_gpu_stack": "torch 2.15.0+cu132 | warp 1.21.0.dev0 | cupy 14.2.0 | sm_87 (8, 7)",
-      "verification_readback": "jetson_warp_domain_telemetry.json warp_used == true && all_guards_passed == true && leontief_atlas_priors.sbf check_snapshot PASS (196 domain-gap rows bridged to Azure /dev/shm/shadow_ipc/jetson/)",
+      "verification_readback": "run_jetson_29k_cpg_warp_leontief.py: 29,196 real CPG nodes / 88,445 edges solved 100% GPU in 124.43ms (cuSPARSE FP64 primal 75.74ms Linf=9.71e-12 + adjoint 11.98ms Linf=1.19e-11 + CUDA FP64 Sheaf Coboundary 36.71ms); 1,035/1,802 Azure priors blended",
       "reachability_note": "Reachable on home LAN 192.168.178.x (WAN IP 195.14.216.165 closed externally; bridged to Azure via Laptop 192.168.178.69)"
     },
     "LAN_PC_NEO4J": {

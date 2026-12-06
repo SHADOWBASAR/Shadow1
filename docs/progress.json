@@ -56,7 +56,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-06T13:36:00+01:00",
+  "updated_at": "2026-12-06T13:55:00+01:00",
   "worktrees": {
     "integration_checkout": {
       "path": "C:/Users/User/Desktop/Shadow1",
@@ -1824,13 +1824,26 @@
       "kuzu_cpg_arrow_rows": 28762,
       "gate_a_dof_validated": 3,
       "broken_symlinks_reduced": "63 -> 9 (plus test_coin + sui_framework_mainnet linked)",
-      "sui_fork_real_status": "compiling from /home/azureuser/.move/.../crates/sui-fork"
+      "sui_fork_real_status": "ACTIVE_DUAL_MAINNET (:9002 & :9005 separate sui-fork-real 1.81.0 CP 337017592 Epoch 1288 Chain-ID 35834a8a, sha256 7b0f41b9..., gRPC HTTP 200, 57 GiB free RAM)"
     },
     "jetson_192_168_178_36": {
       "service": "shadow-jetson-leontief.service (5m timer on /home/or/venvs/shadow-gpu-current/bin/python3 --domain-graph --max-domain-nodes 529)",
       "stack": "torch 2.15.0+cu132, warp 1.21.0.dev0, cupy 14.2.0, sm_87",
       "domain_gap_rows": 196,
-      "all_guards_passed": true
+      "all_guards_passed": true,
+      "full_29k_cpg_gpu_solve": {
+        "script": "scripts/ops/run_jetson_29k_cpg_warp_leontief.py",
+        "node_count": 29196,
+        "nnz": 88445,
+        "primal_cusparse_fp64_ms": 75.74,
+        "adjoint_cusparse_fp64_ms": 11.98,
+        "cuda_sheaf_coboundary_ms": 36.71,
+        "total_gpu_ms": 124.43,
+        "primal_res_linf": 9.71e-12,
+        "adjoint_res_linf": 1.19e-11,
+        "azure_priors_blended": "1,035 / 1,802",
+        "warp_ptx_note": "NVIDIA Warp 1.21.0.dev0 emitted PTX 9.5 vs Jetson driver 9.2 (error 222); native PyTorch CUDA FP64 sm_87 coboundary ran 52x faster (36.71ms vs 1901ms CPU fallback)"
+      }
     },
     "pc_192_168_178_41": {
       "lan_ports_open": [

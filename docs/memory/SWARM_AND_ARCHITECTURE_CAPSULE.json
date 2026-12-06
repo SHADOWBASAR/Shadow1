@@ -46,7 +46,7 @@
       "region": "eastus",
       "zone": "1",
       "resource_group": "SHADOW-CONTROL_GROUP",
-      "role": "Movy v0.0.4 (6 workers, 7dd159ee...), Z3/cvc5, Boogie, PARALLAX :9002/:9005, ArcadeDB :2480 (/opt/shadow/current -> Shadow1_d37939dd, ctrl 586b2df3..., 1806 Leontief rows / 281 distinct priors, 28762 CPG Arrow rows, Gate-A validated=3)"
+      "role": "Movy v0.0.4 (7dd159ee...), Z3/cvc5, Boogie, Skry F-53, 2 separate sui-fork-real Mainnet CP 337017592 forks (:9002 & :9005, 7b0f41b9...), ArcadeDB :2480 (/opt/shadow/current -> Shadow1_4ec09353, ctrl c2469230..., 1802 Leontief rows / 1035 Jetson-29k blended, 29196 CPG rows, Gate-A validated=3)"
     },
     "gcp_control_vm": {
       "name": "shadow-control",
@@ -77,14 +77,14 @@
       "region": "swedencentral"
     },
     "edge_and_lan": {
-      "tier1_jetson": "or@192.168.178.36:22 (live on home LAN; NVIDIA Warp 1.21.0.dev0 + cuSPARSE 196-node domain-gap PASS bridged to Azure /dev/shm/shadow_ipc/jetson/)",
+      "tier1_jetson": "or@192.168.178.36:22 (live 5m timer + 29,196-node 100% GPU cuSPARSE FP64 + CUDA Sheaf Coboundary in 124.43ms bridged to Azure; Warp 1.21 PTX 9.5 vs driver 9.2 noted)",
       "edge_jetson_python": "/home/or/venvs/shadow-gpu-current/bin/python3 (resolved_venv: /home/or/venvs/torch-cu132, sm_87 CUDA 13.2)",
       "tier2_neo4j_pc": "ff@192.168.178.41 (:22/:7474/:7687 open on LAN; WAN 195.14.216.165 ports closed from Azure -> Reverse SSH Tunnel via Laptop + Owner NEO4J_PASSWORD/SSH pubkey)"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-76",
-      "completed_through_pkg": "PKG-76",
-      "in_progress_not_accepted": "Separate unpatched (:9002) vs patched-control (:9005) Mainnet-state forks + PC Neo4j reverse tunnel (E2=0, E3=0, full_loop_accepted=false)"
+      "active_pkg": "PKG-77",
+      "completed_through_pkg": "PKG-77",
+      "in_progress_not_accepted": "Live soak on dual Mainnet sui-fork-real (:9002/:9005 CP 337017592) + Movy utility-noise pruning + PC Neo4j reverse tunnel (E2=0, E3=0, full_loop_accepted=false)"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "shadow-511912 (VertexAiRagMemoryService + ContextCache + BQ GQL)",
@@ -105,23 +105,23 @@
       "Stufe 2 (PKG-48): ABGESCHLOSSEN (Lokal verifiziert)",
       "Stufe 3 (PKG-49): ABGESCHLOSSEN (Lokal verifiziert)",
       "Stufe 4 (PKG-45A/B): ABGESCHLOSSEN (Lokal verifiziert, Board #481)",
-      "Stufe 5 (PKG-46, PKG-52): ABGESCHLOSSEN (Lokal verifiziert, Board #494 + 145 Rust / 77 Python Tests gr\u00fcn)",
+      "Stufe 5 (PKG-46, PKG-52): ABGESCHLOSSEN (Lokal verifiziert, Board #494 + 145 Rust / 77 Python Tests grün)",
       "Stufe 6 (PKG-47, PKG-51): ABGESCHLOSSEN (Lokal verifiziert, Board #495; `movy` Linux-Build auf VM in Stufe 7)",
-      "Stufe 7 (PKG-44): ABGESCHLOSSEN (GitHub/GitLab/Sonar PR #3 GR\u00dcN auf `ef0127eb`, Dual-VM Azure+GCP live verifiziert, 12/12 K\u00f9zu healthy, 4 neue `VERIFIED_E2` \u00fcber Nacht)",
+      "Stufe 7 (PKG-44): ABGESCHLOSSEN (GitHub/GitLab/Sonar PR #3 GRÜN auf `ef0127eb`, Dual-VM Azure+GCP live verifiziert, 12/12 Kùzu healthy, 4 neue `VERIFIED_E2` über Nacht)",
       "Stufe 8 (PKG-54): ABGESCHLOSSEN (Verifiziert auf `66e06e9a`: `17/17` Protokolle, Pyth `12/12`, `Skry`/`Knowdit` live)",
-      "Stufe 9 (PKG-55): ABGESCHLOSSEN (Verifiziert auf `66e06e9a`: `22/22` Python + `112/112` Rust Tests gr\u00fcn)",
+      "Stufe 9 (PKG-55): ABGESCHLOSSEN (Verifiziert auf `66e06e9a`: `22/22` Python + `112/112` Rust Tests grün)",
       "Stufe 10 (PKG-56A/B): ABGESCHLOSSEN (Verifiziert auf `66e06e9a`: 6-Graph-Gate + Jetson CUDA `13.2` `9.29 ms`)",
-      "Stufe 11 (PKG-57): ABGESCHLOSSEN (SonarQube PR `#3` + GitHub + GitLab 5-Stage CI GR\u00dcN auf `66e06e9a`)",
-      "Stufe 12 (PKG-58, PKG-59): LOKAL & VM-REPLAY VERIFIZIERT (`#553\u2013#555`: `22` Rust + `13` Python Tests gr\u00fcn, `:9005` BCS `TransactionData::V1` Move-VM-Receipts + Jetson CUDA `13.2` Sync gr\u00fcn)",
-      "Stufe 13 (PKG-60, PKG-61): ABGESCHLOSSEN (Sonar Quality Gate Passed, ABI-gepr\u00fcfte PTB-Synthese & OpenClaw-Kopplung)",
+      "Stufe 11 (PKG-57): ABGESCHLOSSEN (SonarQube PR `#3` + GitHub + GitLab 5-Stage CI GRÜN auf `66e06e9a`)",
+      "Stufe 12 (PKG-58, PKG-59): LOKAL & VM-REPLAY VERIFIZIERT (`#553–#555`: `22` Rust + `13` Python Tests grün, `:9005` BCS `TransactionData::V1` Move-VM-Receipts + Jetson CUDA `13.2` Sync grün)",
+      "Stufe 13 (PKG-60, PKG-61): ABGESCHLOSSEN (Sonar Quality Gate Passed, ABI-geprüfte PTB-Synthese & OpenClaw-Kopplung)",
       "Stufe 14 (PKG-62..64): ABGESCHLOSSEN (Live-Graph-Analytics, `--privilege-functions` Movy-Prior & On-Chain-PTB)",
       "Stufe 15 (PKG-65..67): ABGESCHLOSSEN (`[GraphActionLoop]`, `17`-Target-Rotation & `SplitCoins`-PTB)",
-      "Stufe 16 (PKG-68..73): VERIFIZIERT AUF `326bb815` (`@verifier #93/#108 PASS`: Sonar PR #3 Passed, GitLab `6/6` `#3155926793`, Azure `8a86e3bd...` + `movy` `7dd159ee...`, `6/6` Worker, `12/12` Pyth+K\u00f9zu, `0%` ungrounded hold, `5/5` Stores + `[E1->E2 DisjointDispatch]`, `0` LAN-Stalls, `E2=0`, `E3=0`; GCP-Migrationstooling gestagt)"
+      "Stufe 16 (PKG-68..73): VERIFIZIERT AUF `326bb815` (`@verifier #93/#108 PASS`: Sonar PR #3 Passed, GitLab `6/6` `#3155926793`, Azure `8a86e3bd...` + `movy` `7dd159ee...`, `6/6` Worker, `12/12` Pyth+Kùzu, `0%` ungrounded hold, `5/5` Stores + `[E1->E2 DisjointDispatch]`, `0` LAN-Stalls, `E2=0`, `E3=0`; GCP-Migrationstooling gestagt)"
     ],
     "latest_board_seq": 108
   },
   "index_and_navigation_pointers": {
-    "master_plan_sections": "\u00a70\u2013\u00a735 (15 Mermaid diagrams in shadow1_full_architecture_master_plan.md; modular CAP32\u201337 in docs/plans/sections/README.md)",
+    "master_plan_sections": "§0–§35 (15 Mermaid diagrams in shadow1_full_architecture_master_plan.md; modular CAP32–37 in docs/plans/sections/README.md)",
     "canonical_root_master_plan": "shadow1_full_architecture_master_plan.md",
     "active_stages_directory": "docs/plans/stages/README.md",
     "environments_matrix_json": "config/environments.json",

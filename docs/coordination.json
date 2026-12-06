@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "date": "2026-12-06",
-  "updated_at": "2026-12-06T13:36:00+01:00",
+  "updated_at": "2026-12-06T13:55:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
@@ -294,7 +294,7 @@
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
     "id": "C-FULL-ARCHITECTURE-STAGES-1-TO-16-PKG73-20261205",
-    "updated_at": "2026-12-06T13:36:00+01:00",
+    "updated_at": "2026-12-06T13:55:00+01:00",
     "branch": "feat/movy-01-06-integration",
     "desktop_head": "4ec09353",
     "main_worktree_head": "0ab16baa",
@@ -1069,6 +1069,13 @@
         "E3": 0,
         "core_loop_accepted": true,
         "full_loop_accepted": false
+      },
+      "sui_fork_real_dual_mainnet": {
+        "binary": "/usr/local/bin/sui-fork-real (sui-fork 1.81.0-a30b3efcfaa3, sha256 7b0f41b9...)",
+        "port_9002": "active Mainnet CP 337017592 Epoch 1288 Chain-ID 35834a8a (HTTP/2 gRPC 200)",
+        "port_9005": "active separate Mainnet CP 337017592 Epoch 1288 Chain-ID 35834a8a (control fork; Genesis backup intact)",
+        "azure_free_ram": "57 GiB available (5.3 GiB used / 62 GiB)",
+        "jetson_29k_gpu": "29,196 nodes / 88,445 edges solved in 124.43ms 100% GPU -> 1,035/1,802 Azure priors blended"
       }
     }
   },
