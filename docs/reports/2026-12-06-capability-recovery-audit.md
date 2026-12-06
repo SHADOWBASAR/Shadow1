@@ -39,3 +39,11 @@ Stand: `E2=0`, `E3=0`, `full_loop_accepted=false`.
 6. **Neo4j / Jetson**: Auth-Konfiguration durch den Owner (keine Credential-Änderung durch Agenten). Jetson auf einen Git-Checkout umstellen.
 
 Abnahme: ein Kandidat mit 2 Familien plus Patched-Negative-Control auf lokalem Fork (`:9002`/`:9005`) ergibt E2 ≥ 1. Erst danach dürfen Statusdateien aktualisiert werden.
+
+## Nachtrag: Live-Diagnose Azure 06:15–06:40 UTC (read-only)
+
+Details und Tageszählung: [STAGE-17 §7](../plans/stages/STAGE-17.md#7-live-diagnose-warum-0-funde-azure-2026-12-06-0615-0640-utc-read-only).
+
+- Alle 6 Dienste und alle 9 Arme laufen. `move-scanner`, `skry`, `knowdit` und `sui-prover` sind auf der VM vorhanden; R4 „MoveScanner fehlt“ gilt für Azure **nicht**.
+- Am 01./02.12. gab es 37 bzw. 93 `E2_technical=true`, am 05.12. 40. Alle sind `TECHNICAL_WITNESS_SUB_THRESHOLD` mit `$0.00` und `patched_control=NOT_RUN`. Auch der als „voll funktionsfähig“ erinnerte Zustand hatte **0** angenommene Funde.
+- **Hauptursache:** `:9005` ist eine lokale Genesis (Chain-ID `2d126e0d`), kein Mainnet-State. Der DeepBook-Pool `0xe05d…4407` fehlt dort. `checkpoint_full` fehlt, Gate-A meldet an allen 7 Tagen `validated=0`, und `:9002` ist nur eine TCP-Brücke auf `:9005`. Patched- und Unpatched-Lauf treffen dieselbe Kette.

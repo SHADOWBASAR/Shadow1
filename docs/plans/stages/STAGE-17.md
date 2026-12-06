@@ -110,3 +110,51 @@ Ziel von `PKG-74` ist die **Wiederherstellung des Durchflusses („Durchfluss st
 - Test-Zuordnung: `tests/test_nonlinear_graph_engine.py` + `tests/test_arcadedb_ladybug_leontief_closed_loop.py`: **sauberer HEAD `c6a2935f` 1 Fehler** (vorbestehend: `test_decoupled_verifier_search_parameters_529_priors_sheaf_and_contagion`), **mit WIP 3 Fehler** (zusätzlich `test_recompute_wiring_all_solvers_9_cols_3_timestamps_and_pgq_sinks`, `test_e2_zero_dollar_technical_finding_feeds_back_into_leontief_priors`: `priors_count 21 != 17`). Der WIP darf erst nach grünen Tests committet werden.
 - Tropical Max-Plus: Im WIP ersetzt `solve_sparse_max_plus_tropical` die dichte `n×n`-Matrix (OOM bei n=12.458) durch eine O(n)-Vektorrelaxation; `compute_max_plus_h_hop_closure` blockt n>1024. **Aber** `sync_unified_multi_graph.py:6048` ruft weiterhin die dichte Variante auf. Dieser Aufrufer muss im selben Paket umgestellt werden.
 - `PKG-76` (Azure-Symlink-Hydration) ist **nicht** ausgeführt: `/srv/shadow/prod/move_targets` ist unverändert der Link vom 28.11., und es gibt kein `.symlink_bak_pkg76`.
+
+## 7. Live-Diagnose „Warum 0 Funde?“ (Azure, 2026-12-06 06:15–06:40 UTC, read-only)
+
+**Methode:** `journalctl -u shadow-rust-controller` und `-u shadow-movy-orchestrator`, pro Kalendertag 2026-11-30 bis 2026-12-06 ausgezählt. Dazu RPC-/`sui client`-Probe des Forks und Codepfad `rust_controller/src/main.rs:4982-5170`. Kein Neustart, keine Datenänderung.
+
+### 7.1 Was auf der VM real läuft
+| Komponente | Live-Zustand |
+| :--- | :--- |
+| Dienste | `shadow-{arcadedb,movy-orchestrator,prometheus-exporter,rust-controller,sui-9002-bridge,sui-local-fork}` alle `active/running` |
+| Controller-Binary | `/usr/local/bin/shadow-rust-controller` vom 2026-12-04 23:56, `--package /srv/shadow/ref/move_targets/deepbookv3`, `SHADOW_MAX_MOVY_WORKERS=6`, `SHADOW_ENABLE_PARITY_STORES=0` |
+| Framework-Binaries | `movy`, `revela`, `move-scanner`, `skry`, `knowdit`, `sui`, `sui-prover`, `boogie`, `z3`, `cvc5` in `/usr/local/bin` vorhanden; `certoraSuiProver` fehlt (bleibt maskiert) |
+| Arme pro Tag | Alle 9 Arme laufen (Knowdit, MoveScanner, PARALLAX, Revela, Movy Concolic/Fuzzer, Z3/cvc5, Prover, Skry); Orchestrator je Tag 200–520 `sat`, 130–350 Crashes |
+| Wissen/Graph | `DomainKnowledge`-Treffer 1.300–1.900/Tag, `KuzuCache hints>0` 1.000–2.500/Tag – die Wissensschicht erreicht den Controller |
+
+### 7.2 Tagesverlauf (Zählung aus dem Journal)
+| Tag | `E2_technical=true` | `CounterexampleFound` | `accepted_bounty=true` | `Gate-A validated>0` | Bemerkung |
+| :--- | ---: | ---: | ---: | ---: | :--- |
+| 11-30 | 0 | 0 | 0 | 0 / 2.511 | Knowdit-lastig |
+| 12-01 | 37 | 222 | 0 | 0 / 2.846 | |
+| 12-02 | 93 | 242 | 0 | 0 / 2.507 | stärkster Tag |
+| 12-03 | 0 | 0 | 0 | 0 / 2.372 | Einbruch: 2.240 `GUARDRAIL_BLOCKED` (`HOLD_GUARDRAIL_UNGROUNDED`), Releases `6594f6ef`/`d7021805` |
+| 12-04 | 2 | 49 | 0 | 0 / 2.235 | 1.792 × MoveScanner dominiert den Bandit |
+| 12-05 | 40 | 250 | 0 | 0 / 1.826 | nach Binary vom 12-04 23:56 wieder auf 12-01/02-Niveau; 913 `E1->E2 DisjointDispatch` |
+| 12-06 (bis 06:15) | 13 | 68 | 0 | 0 / 473 | |
+
+**Folgerung:** Das System liefert heute wieder dieselbe Klasse von Ergebnissen wie am 01./02.12. Auch damals entstand **kein** angenommener Fund: Alle `E2_technical=true` waren `TECHNICAL_WITNESS_SUB_THRESHOLD` mit `net extraction $0.00` und `patched_control=NOT_RUN`. Der Einbruch am 03./04.12. war eine Regression, die mit dem Binary vom 04.12. 23:56 behoben ist.
+
+### 7.3 Kausale Ursachen für `E2=0` / `E3=0` (bestätigt)
+1. **Der „Fork“ ist kein Mainnet-Fork.** `shadow-sui-local-fork` startet `sui start --network.config /srv/shadow/prod/sui_local_fork` (Genesis vom 28.11., 37 GB). Chain-ID **`2d126e0d`** (Mainnet: `35834a8a`). Der vom Controller benutzte DeepBook-Pool `0xe05dafb5…4407` ist dort `not found`; `0xdee9` existiert nur als Genesis-Systempaket v1. Jeder PARALLAX-Replay läuft also gegen leeren Zustand → `paths=0`, `$0.00` → `FORK_REPLAY_UNCONFIRMED` bzw. `GATE_C_NET_EXTRACTION_LOW`.
+2. **Keine Objekt-Hydration.** An allen 7 Tagen hat jede Gate-A-Zeile `validated=0 objects_json=none checkpoint_root=/srv/shadow/ref/checkpoint_full`; das Verzeichnis existiert nicht. Die einzige Spur auf der VM sind `layer2_state_and_shared_objects.json` in alten Release-Archiven unter `/opt/shadow/releases/*/data.git_archive/`. Diese Datei wird nicht geladen. Zusätzlich `CHECKPOINT_DRIFT(receipt_cp=341905794 != fork_cp=339738000)`.
+3. **Patched-Control ohne getrennte Kette.** `main.rs:5031-5049` startet die Patched-Control nur bei `witness_digests.len() >= 2 && gate_candidate_bcs.is_some()` und schickt sie an `http://127.0.0.1:9005`. Der „unpatched“-Lauf nutzt `SHADOW_PARALLAX_GRPC_URL=http://127.0.0.1:9002`; das ist jedoch nur `shadow-sui-9002-bridge` (TCP → `:9005`). Ungepatchte und gepatchte Seite treffen **dieselbe** Kette, und es gibt keine gepatchte Paketvariante. Dadurch bleibt `patched_control=NOT_RUN`, und `sql_e2_ready` (`main.rs:5147`) wird nie wahr.
+4. **Verteilte Knoten getrennt** (siehe §5): Jetson-Leontief und PC-Neo4j liefern nichts an den Controller.
+
+### 7.4 Was lokal existiert, aber auf der VM nicht geladen/gestartet ist
+| Lokal / Plan | VM-Stand |
+| :--- | :--- |
+| 91 Mainnet-Shared-Objects (Plan §5.2, früher `/mnt/disks/shadow-data` auf GCP) | nicht vorhanden; `checkpoint_full` fehlt |
+| Mainnet-Fork mit State (Plan „PARALLAX“) | lokale Genesis ohne DeFi-State |
+| PKG-74-Commits `a26444d5`…`e073fa8c` (Filter, AST→CPG, UCB-Reward 0) | nicht deployt (Release `326bb815`) |
+| `mainnet_defi_repos`, `heavy100/CodewissenStore` | 63 defekte Links (§4.1) |
+| Jetson-Priors, PC-Neo4j | nicht erreichbar (§5) |
+| Parity-Stores | per `SHADOW_ENABLE_PARITY_STORES=0` aus |
+
+### 7.5 Wiederherstellungsreihenfolge (jeder Schritt braucht Owner-Freigabe, weil er Produktionseingaben ändert)
+1. **State-Snapshot statt Genesis:** Shared Objects der Zielprotokolle zu einem festen Checkpoint als **lokalen Snapshot** materialisieren (aus GCP-Snapshot/Bucket `fatmabasar`/`silaeren2018` oder den archivierten `layer2_state_and_shared_objects.json`). Kein Mainnet-Write. Danach `checkpoint_full/shared_objects` befüllen, sodass Gate-A `validated>0` meldet.
+2. **Zwei getrennte Fork-Instanzen:** `:9002` mit dem ungepatchten State, `:9005` mit der gepatchten Paketvariante (heute TCP-Brücke). Erst dann misst die Patched-Control etwas.
+3. **PKG-74 per Canary deployen** (Backup des Binaries + Readback), danach PKG-76-Links reparieren.
+4. **Abnahme:** ≥1 Kandidat mit 2 Familien, ungepatcht Delta > 0 und gepatcht `ZERO_LOSS_PASS` → `VERIFIED_E2`. Erst danach die Statusdateien ändern.
