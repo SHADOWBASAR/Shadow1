@@ -26,12 +26,16 @@ def _pick_existing_path(candidates: list[str], default: str) -> str:
 
 
 def resolve_shm_ipc_dir() -> str:
-    """Resolve SHM IPC directory from env override, Linux `/dev/shm/shadow_ipc`, or local repo fallback."""
+    """Resolve IPC directory from env override, user-owned runtime dir, or local repo fallback."""
     env_dir = (os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_SHM_IPC") or "").strip()
     if env_dir:
+        candidate = Path(env_dir)
+        if "\x00" in env_dir or ".." in candidate.parts:
+            raise ValueError(f"Unsafe IPC directory path rejected: {env_dir!r}")
         return env_dir
-    if os.path.isdir("/dev/shm"):
-        return "/dev/shm/shadow_ipc"
+    xdg_runtime = (os.environ.get("XDG_RUNTIME_DIR") or "").strip()
+    if xdg_runtime and "\x00" not in xdg_runtime and ".." not in Path(xdg_runtime).parts and os.path.isdir(xdg_runtime):
+        return str(Path(xdg_runtime) / "shadow_ipc")
     return str(REPO_ROOT / "data" / "memory" / "shadow_ipc")
 
 

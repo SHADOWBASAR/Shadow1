@@ -39,13 +39,29 @@ def build(repo):
             'missing_tracked_python': sorted(p for p in tracked if not (repo / p).exists())}
 
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _resolve_within_root(path: Path, root: Path = REPO_ROOT) -> Path:
+    root_resolved = root.resolve()
+    if "\x00" in str(path) or ".." in path.parts:
+        raise ValueError(f"Unsafe path traversal rejected: {path}")
+    candidate = path if path.is_absolute() else (root_resolved / path)
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(root_resolved):
+        raise ValueError(f"Path outside repository root: {path}")
+    return resolved
+
+
 if __name__ == '__main__':
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--out', type=Path, required=True)
     args = ap.parse_args()
-    doc = build(Path(__file__).resolve().parents[2]); files = doc['files']
-    errors = [p for p,v in files.items() if 'error' in v]
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(doc,ensure_ascii=True,separators=(',',':'))+'\n',encoding='utf8')
+    out_path = _resolve_within_root(args.out, REPO_ROOT)
+    doc = build(REPO_ROOT)
+    files = doc['files']
+    errors = [p for p, v in files.items() if 'error' in v]
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(doc, ensure_ascii=True, separators=(',', ':')) + '\n', encoding='utf8')
     print(f'{len(files)} files; {sum(len(v["definitions"]) for v in files.values())} definitions; parse errors: {errors}; missing tracked: {len(doc["missing_tracked_python"])}')
     raise SystemExit(int(not files or bool(errors) or bool(doc['missing_tracked_python'])))

@@ -33,6 +33,18 @@ except ModuleNotFoundError:
 
             return _decorator
 
+        async def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> list[Any]:
+            from types import SimpleNamespace
+
+            fn = self._registered_tools.get(str(name))
+            if fn is None:
+                raise KeyError(f"Unknown MCP tool: {name}")
+            out = fn(**(arguments or {}))
+            if hasattr(out, "__await__"):
+                out = await out
+            text = out if isinstance(out, str) else json.dumps(out)
+            return [SimpleNamespace(text=text)]
+
         def run(self, *args: Any, **kwargs: Any) -> None:
             raise RuntimeError("mcp package is not installed in this Python environment")
 

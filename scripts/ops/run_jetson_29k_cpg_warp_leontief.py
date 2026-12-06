@@ -38,6 +38,7 @@ import math
 import os
 import pathlib
 import sys
+import tempfile
 import time
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
@@ -862,6 +863,29 @@ def _compute_baseline_comparison(
     }
 
 
+def _allowed_path_roots() -> Tuple[pathlib.Path, ...]:
+    """Explicit allowlisted root directories for CLI/IO path containment (`pythonsecurity:S8707`)."""
+    return (
+        _REPO_ROOT.resolve(),
+        pathlib.Path("/home/or/shadow1").resolve(),
+        pathlib.Path("/srv/shadow").resolve(),
+        pathlib.Path("/opt/shadow").resolve(),
+        pathlib.Path(tempfile.gettempdir()).resolve(),
+    )
+
+
+def _resolve_allowed_path(path: pathlib.Path) -> pathlib.Path:
+    """Resolve and validate a path against directory traversal (`pythonsecurity:S8707`)."""
+    candidate = pathlib.Path(path)
+    if "\x00" in str(candidate) or ".." in candidate.parts:
+        raise ValueError(f"Unsafe path traversal rejected: {path}")
+    resolved = candidate.resolve()
+    for base in _allowed_path_roots():
+        if resolved.is_relative_to(base):
+            return resolved
+    raise ValueError(f"Path outside allowed roots rejected: {path}")
+
+
 def solve_cpg_gpu_leontief(
     cpg_arrow_path: pathlib.Path,
     output_path: pathlib.Path,
@@ -882,8 +906,8 @@ def solve_cpg_gpu_leontief(
 ) -> Dict[str, Any]:
     """Run all 8 coupled proactive operators on a single dated CPG Arrow snapshot in O(N + |E|) memory."""
     t_total0 = time.perf_counter()
-    cpg_arrow_path = pathlib.Path(cpg_arrow_path)
-    output_path = pathlib.Path(output_path)
+    cpg_arrow_path = _resolve_allowed_path(cpg_arrow_path)
+    output_path = _resolve_allowed_path(output_path)
 
     raw_arrow_bytes = cpg_arrow_path.read_bytes()
     snapshot_sha256 = hashlib.sha256(raw_arrow_bytes).hexdigest()
@@ -1222,7 +1246,7 @@ def solve_cpg_gpu_leontief(
     t_op6 = time.perf_counter()
     econ_sink_mask = (~is_noise) & (is_value | has_defect | (req_masks > 0))
     sink_dists = _compute_reverse_bfs_sink_distances(rows_np, cols_np, n, econ_sink_mask)
-    direct_sink_count = int(np.sum(sink_dists == 0.0))
+    direct_sink_count = int(np.sum(np.isclose(sink_dists, 0.0, atol=1e-12)))
     finite_reachable_count = int(np.sum(np.isfinite(sink_dists) & (sink_dists > 0.0)))
     unreachable_count = int(np.sum(~np.isfinite(sink_dists)))
     t_op6_ms = (time.perf_counter() - t_op6) * 1000.0
@@ -1585,9 +1609,11 @@ def main() -> None:
     parser.add_argument("--checkpoint-seq", type=int, default=None)
     parser.add_argument("--max-plus-hops", type=int, default=4)
     args = parser.parse_args()
+    safe_cpg_arrow = _resolve_allowed_path(args.cpg_arrow)
+    safe_output = _resolve_allowed_path(args.output)
     res = solve_cpg_gpu_leontief(
-        args.cpg_arrow,
-        args.output,
+        safe_cpg_arrow,
+        safe_output,
         alpha=args.alpha,
         top_k=args.top_k,
         checkpoint_seq=args.checkpoint_seq,

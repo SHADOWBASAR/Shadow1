@@ -197,10 +197,14 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
     let base = std::env::temp_dir().join(format!("shadow_pkg78b_concolic_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let crashes = base.join("snap").join("crashes");
-    let nested_pkg = base.join("repo").join("packages").join("cetus_clmm");
+    let nested_pkg = base.join("repo").join("packages").join("isolated_unit_test_clmm");
     std::fs::create_dir_all(&crashes).unwrap();
     std::fs::create_dir_all(&nested_pkg).unwrap();
-    std::fs::write(nested_pkg.join("Move.toml"), "[package]\nname = \"cetus_clmm\"\n").unwrap();
+    std::fs::write(
+        nested_pkg.join("Move.toml"),
+        "[package]\nname = \"isolated_unit_test_clmm\"\n",
+    )
+    .unwrap();
 
     // Non-MoveFuzzInput files must be rejected so replay-seed never panics with exit 101
     std::fs::write(
@@ -237,7 +241,7 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
 
     // fuzz-one fallback must resolve nested Move.toml root & attach --graphql-deployment
     let ctx = ResolvedTargetContext {
-        target_name: "cetus_clmm".to_string(),
+        target_name: "isolated_unit_test_clmm".to_string(),
         package_path: base.join("repo"),
         snapshot_dir: None,
         env_bin_path: None,
@@ -251,7 +255,9 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
     assert_eq!(fuzz_one_args.get(1).map(|s| s.as_str()), Some("fuzz-one"));
     assert!(fuzz_one_args.iter().any(|a| a == "--graphql-deployment"));
     assert!(fuzz_one_args.windows(2).any(|w| w == ["--checkpoint", "337017592"]));
-    assert!(fuzz_one_args.windows(2).any(|w| w[0] == "-l" && w[1].ends_with("cetus_clmm")));
+    assert!(fuzz_one_args
+        .windows(2)
+        .any(|w| w[0] == "-l" && w[1].ends_with("isolated_unit_test_clmm")));
 
     // fuzz-one exit 101 on ExecutionFailure / OracleCrash normalizes to E1 trace diagnostic
     let exec_fail = VmExecutionBridge::normalize_movy_fuzz_one_exit_101(ProcessRunResult {

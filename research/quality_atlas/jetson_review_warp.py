@@ -2,10 +2,31 @@
 import argparse
 import hashlib
 import json
+import tempfile
 from pathlib import Path
 
 import numpy as np
 import warp as wp
+
+_HERE = Path(__file__).resolve()
+REPO_ROOT = _HERE.parents[2] if len(_HERE.parents) > 2 else _HERE.parent
+
+
+def _resolve_within_allowed_roots(path: Path) -> Path:
+    """Resolve and validate snapshot path against traversal (`pythonsecurity:S8707`)."""
+    candidate = Path(path)
+    if "\x00" in str(candidate) or ".." in candidate.parts:
+        raise ValueError(f"Unsafe path traversal rejected: {path}")
+    resolved = candidate.resolve()
+    allowed_roots = (
+        REPO_ROOT.resolve(),
+        Path("/home/or").resolve(),
+        Path(tempfile.gettempdir()).resolve(),
+    )
+    for root in allowed_roots:
+        if resolved.is_relative_to(root):
+            return resolved
+    raise ValueError(f"Path outside allowed roots rejected: {path}")
 
 
 @wp.kernel
@@ -21,7 +42,8 @@ def step(offset: wp.array(dtype=wp.int32), col: wp.array(dtype=wp.int32),
 
 
 def check(snapshot):
-    raw = snapshot.read_bytes()
+    safe_snapshot = _resolve_within_allowed_roots(Path(snapshot))
+    raw = safe_snapshot.read_bytes()
     doc = json.loads(raw)
     nodes = doc['nodes']
     if doc['schema'] != 'atlas-review-imports/v1' or not 1 <= len(nodes) <= 64 or len(set(nodes)) != len(nodes):
@@ -56,4 +78,5 @@ def check(snapshot):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('snapshot', type=Path)
-    print(json.dumps(check(p.parse_args().snapshot), sort_keys=True))
+    safe_snapshot = _resolve_within_allowed_roots(p.parse_args().snapshot)
+    print(json.dumps(check(safe_snapshot), sort_keys=True))

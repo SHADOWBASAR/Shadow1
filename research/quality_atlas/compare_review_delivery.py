@@ -3,18 +3,47 @@ import argparse
 import hashlib
 import json
 import re
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
+_HERE = Path(__file__).resolve()
+REPO_ROOT = _HERE.parents[2] if len(_HERE.parents) > 2 else _HERE.parent
+
+
+def _resolve_within_allowed_roots(path: Path) -> Path:
+    """Resolve and validate directory path against traversal (`pythonsecurity:S8707`)."""
+    candidate = Path(path)
+    if "\x00" in str(candidate) or ".." in candidate.parts:
+        raise ValueError(f"Unsafe path traversal rejected: {path}")
+    resolved = candidate.resolve()
+    allowed_roots = (
+        REPO_ROOT.resolve(),
+        Path("/home/or").resolve(),
+        Path(tempfile.gettempdir()).resolve(),
+    )
+    for root in allowed_roots:
+        if resolved.is_relative_to(root):
+            return resolved
+    raise ValueError(f"Path outside allowed roots rejected: {path}")
+
+
+def _resolve_child(base: Path, filename: str) -> Path:
+    """Resolve a known artifact child strictly within `base` (`pythonsecurity:S8707`)."""
+    child = (base / filename).resolve()
+    if not child.is_relative_to(base):
+        raise ValueError(f"Child path escapes base directory: {filename}")
+    return child
+
 
 def receipt(directory):
-    base = Path(directory)
-    meta = base / 'jetson_warp_domain_telemetry.json'
+    base = _resolve_within_allowed_roots(Path(directory))
+    meta = _resolve_child(base, 'jetson_warp_domain_telemetry.json')
     raw = meta.read_bytes()
     data = json.loads(raw)
     files = {}
     for suffix in ('sbf', 'arrow'):
-        path = base / ('leontief_atlas_priors.' + suffix)
+        path = _resolve_child(base, 'leontief_atlas_priors.' + suffix)
         content = path.read_bytes()
         if not content or len(content) != data[suffix + '_bytes']:
             raise ValueError('empty or inconsistent ' + suffix)
@@ -36,7 +65,7 @@ def compare(a, b):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('directories', nargs='+', type=Path)
-    dirs = p.parse_args().directories
+    dirs = [_resolve_within_allowed_roots(d) for d in p.parse_args().directories]
     if len(dirs) == 1:
         print(json.dumps(receipt(dirs[0]), sort_keys=True))
     elif len(dirs) == 2:
