@@ -72,7 +72,18 @@ def _resolve_vm_shadow_dir(base_dir: str) -> str:
 
 VM_SHADOW_DIR = _resolve_vm_shadow_dir(BASE_DIR)
 
-RUNS_DIR = os.environ.get("SHADOW_MOVY_RUNS_DIR") or (os.path.join(BASE_DIR, "movy_runs") if IS_VM else str(REPO_ROOT / "data" / "movy_runs"))
+def _resolve_runs_dir() -> str:
+    """Resolve the Movy runs root without conflating SHADOW_DATA_ROOT with the base dir."""
+    env_dir = os.environ.get("SHADOW_MOVY_RUNS_DIR")
+    if env_dir:
+        return env_dir
+    for cand in ("/srv/shadow/prod/movy_runs", "/srv/shadow/movy_runs"):
+        if os.path.isdir(cand):
+            return cand
+    return os.path.join(BASE_DIR, "movy_runs") if IS_VM else str(REPO_ROOT / "data" / "movy_runs")
+
+
+RUNS_DIR = _resolve_runs_dir()
 MOVY_DIR = RUNS_DIR
 LOCAL_MEMORY_DIR = Path(
     os.environ.get("SHADOW_DATA_DIR")
@@ -1237,6 +1248,9 @@ def get_metrics_text():
                 live_output_dirs[parent] = normalized
     movy_stats = _collect_movy_target_stats(MOVY_TARGETS, MOVY_DIR, live_output_dirs)
     liveness = get_movy_target_liveness(snapshot, MOVY_DIR, MOVY_TARGETS)
+    if snapshot is not None:
+        # Authoritative /proc-derived liveness: exact live worker output dirs (never log-inferred).
+        liveness = {target: int(target in live_output_dirs) for target in MOVY_TARGETS}
     active_count = len(snapshot) if snapshot is not None else float("nan")
     output.append("# HELP shadow_movy_process_probe_up Whether the native process snapshot is complete")
     output.append("# TYPE shadow_movy_process_probe_up gauge")
@@ -1263,6 +1277,8 @@ def get_metrics_text():
     output.append("# TYPE shadow_movy_protocol17_executions_total counter")
     proto17_stats = _collect_movy_target_stats(CANONICAL_PROTOCOLS_17, MOVY_DIR, live_output_dirs)
     proto17_liveness = get_movy_target_liveness(snapshot, MOVY_DIR, CANONICAL_PROTOCOLS_17)
+    if snapshot is not None:
+        proto17_liveness = {proto: int(proto in live_output_dirs) for proto in CANONICAL_PROTOCOLS_17}
     for proto in CANONICAL_PROTOCOLS_17:
         p_live = proto17_liveness.get(proto, 0) if isinstance(proto17_liveness, dict) else 0
         p_exec = (proto17_stats.get(proto) or {}).get("executions", 0)
