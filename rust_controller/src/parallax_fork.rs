@@ -2677,6 +2677,37 @@ impl ParallaxForkRunner {
         None
     }
 
+    /// Resolves either a 32-byte `0x...` hex Sui package ID OR a canonical symbolic protocol slug
+    /// (from SMT `sat_*.movy_input.json` seeds) into its verified Mainnet 32-byte package address.
+    pub fn resolve_symbolic_or_hex_package_32(pkg_or_slug: &str) -> Option<[u8; 32]> {
+        if let Some(bytes) = Self::decode_sui_address_32(pkg_or_slug) {
+            return Some(bytes);
+        }
+        let norm = pkg_or_slug.trim().to_ascii_lowercase();
+        let canonical_hex = match norm.as_str() {
+            "cetus" | "cetus_clmm" | "cetusclmm" => "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            "deepbook" | "deepbook_v3" | "deepbookv3" => "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+            "scallop" | "scallop_protocol" | "scallop_lending" => "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+            "navi" | "navi_prime" | "lending_core" => "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+            "suilend" => "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
+            "aftermath" => "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
+            "turbos" => "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
+            "kriya" => "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+            "flowx" => "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",
+            "bluefin" => "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",
+            "bucket" => "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
+            "pyth" | "pyth_oracle" => "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302",
+            "wormhole" | "wormhole_bridge" => "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
+            "haedal" => "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
+            "volo" => "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
+            "typus" => "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",
+            "nemo" => "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748",
+            "x_oracle" | "sui_x_oracle" | "sui_x_oracle_rules" => "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+            _ => return None,
+        };
+        Self::decode_sui_address_32(canonical_hex)
+    }
+
     /// Sanitized diagnostic classifier for why a Movy/AutoCombo seed JSON would yield `bcs_len=0`
     /// (`CAP38 §38.5`). Returns ONLY compile-time static category tags — NEVER raw seed payloads,
     /// object IDs, keys, or serialized transaction bytes.
@@ -2776,7 +2807,7 @@ impl ParallaxForkRunner {
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .trim();
-            if Self::decode_sui_address_32(&pkg_str).is_none() || module.is_empty() || func.is_empty()
+            if Self::resolve_symbolic_or_hex_package_32(&pkg_str).is_none() || module.is_empty() || func.is_empty()
             {
                 return "unsupported_command_variant";
             }
@@ -3037,7 +3068,7 @@ impl ParallaxForkRunner {
                 .unwrap_or("")
                 .trim()
                 .to_string();
-            let Some(pkg_bytes) = Self::decode_sui_address_32(&pkg_str) else {
+            let Some(pkg_bytes) = Self::resolve_symbolic_or_hex_package_32(&pkg_str) else {
                 continue;
             };
             if module.is_empty() || func.is_empty() {

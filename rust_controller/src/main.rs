@@ -8947,27 +8947,30 @@ fn collect_concrete_candidate_ptb_from_dirs(
     worker_out: &std::path::Path,
     harvested_traces: &[serde_json::Value],
 ) -> (Option<Vec<u8>>, usize) {
-    let mut candidate_dirs = vec![
-        worker_out.join("crashes"),
-        worker_out.join("corpus"),
-        worker_out.join("seeds"),
-    ];
-    if let Some(ref snap_dir) = ctx.snapshot_dir {
-        candidate_dirs.push(snap_dir.join("crashes"));
-        candidate_dirs.push(snap_dir.join("corpus"));
-        candidate_dirs.push(snap_dir.join("seeds"));
-    }
     let isolated_env = cfg!(test)
         || std::env::var("SHADOW_ISOLATED").ok().is_some_and(|v| {
             matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
         });
+    let vm_out_opt = if !isolated_env {
+        Some(
+            shadow_rust_controller::storage_router::resolve_movy_runs_dir()
+                .join(&ctx.target_name)
+                .join("output_latest"),
+        )
+    } else {
+        None
+    };
+    let mut candidate_dirs = Vec::new();
+    for sub in ["crashes", "corpus", "seeds"] {
+        candidate_dirs.push(worker_out.join(sub));
+        if let Some(ref snap_dir) = ctx.snapshot_dir {
+            candidate_dirs.push(snap_dir.join(sub));
+        }
+        if let Some(ref vm_out) = vm_out_opt {
+            candidate_dirs.push(vm_out.join(sub));
+        }
+    }
     if !isolated_env {
-        let vm_out_latest = shadow_rust_controller::storage_router::resolve_movy_runs_dir()
-            .join(&ctx.target_name)
-            .join("output_latest");
-        candidate_dirs.push(vm_out_latest.join("crashes"));
-        candidate_dirs.push(vm_out_latest.join("corpus"));
-        candidate_dirs.push(vm_out_latest.join("seeds"));
         candidate_dirs.push(std::path::PathBuf::from("data/seeds"));
     }
 
@@ -9013,6 +9016,7 @@ fn collect_concrete_candidate_ptb_from_dirs(
         }
     }
 
+    let mut fallback_non_bcs: Option<Vec<u8>> = None;
     for path in candidate_files {
         if let Ok(raw) = std::fs::read_to_string(&path) {
             if is_rejected_mock_or_benign_stdlib_seed(&raw) {
@@ -9020,10 +9024,25 @@ fn collect_concrete_candidate_ptb_from_dirs(
             }
             if let Some(ptb_bytes) = ParallaxForkRunner::extract_movy_crash_ptb_bcs(&raw) {
                 if !ParallaxForkRunner::is_noop_or_empty_candidate_ptb(Some(&ptb_bytes)) {
-                    return (Some(ptb_bytes), harvested_traces.len());
+                    let (_, enc) = ParallaxForkRunner::classify_candidate_ptb(Some(&ptb_bytes));
+                    if enc
+                        == shadow_rust_controller::parallax_fork::CandidatePtbEncoding::ValidBcsTransaction
+                        || ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(
+                            &ptb_bytes,
+                        )
+                        .is_some()
+                    {
+                        return (Some(ptb_bytes), harvested_traces.len());
+                    }
+                    if fallback_non_bcs.is_none() {
+                        fallback_non_bcs = Some(ptb_bytes);
+                    }
                 }
             }
         }
+    }
+    if let Some(fb) = fallback_non_bcs {
+        return (Some(fb), harvested_traces.len());
     }
 
     for trace in harvested_traces.iter().rev() {

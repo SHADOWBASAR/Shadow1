@@ -1701,6 +1701,11 @@ pub fn load_dynamic_5memory_ring_missions(
 
     // 4. Bind ConcreteExecutionSeed4D missions strictly to real verified DeFi Move targets
     //    (ZERO synthetic `eval_fn_{f}_{p}` fallback points and ZERO blind protocol modulo assignment!).
+    let move_targets_dir = crate::storage_router::resolve_move_targets_dir();
+    let mut vm_ctx_cache: std::collections::HashMap<
+        String,
+        crate::vm_execution_bridge::ResolvedTargetContext,
+    > = std::collections::HashMap::new();
     for (eval_space_id, pkg_hint, mod_name, fn_name) in real_corpus_entries {
         if missions.len() >= limit {
             break;
@@ -1725,19 +1730,22 @@ pub fn load_dynamic_5memory_ring_missions(
             eval_space_id,
         );
 
-        let move_targets_dir = crate::storage_router::resolve_move_targets_dir();
-        let vm_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
-            &mission.target_protocol,
-            &move_targets_dir,
-        );
-        if let Some(p) = vm_ctx.env_bin_path {
-            mission.env_bin_path = p;
+        let vm_ctx = vm_ctx_cache
+            .entry(mission.target_protocol.clone())
+            .or_insert_with(|| {
+                VmExecutionBridge::resolve_target_package_and_snapshot(
+                    &mission.target_protocol,
+                    &move_targets_dir,
+                )
+            });
+        if let Some(ref p) = vm_ctx.env_bin_path {
+            mission.env_bin_path = p.clone();
         }
-        if let Some(p) = vm_ctx.fuzz_meta_path {
-            mission.fuzz_meta_path = p;
+        if let Some(ref p) = vm_ctx.fuzz_meta_path {
+            mission.fuzz_meta_path = p.clone();
         }
-        if let Some(p) = vm_ctx.seed_path {
-            mission.seed_path = p;
+        if let Some(ref p) = vm_ctx.seed_path {
+            mission.seed_path = p.clone();
         }
         missions.push(mission);
     }

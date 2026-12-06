@@ -1321,22 +1321,32 @@ impl VmExecutionBridge {
         let fuzz_meta_path = snapshot_dir.as_ref().map(|d| d.join("fuzz_meta.json")).filter(|p| p.exists());
 
         let select_real_seed_in_dir = |sd: &Path| -> Option<PathBuf> {
-            for sub in ["crashes", "seeds", "queue"] {
+            for sub in ["crashes", "corpus", "seeds", "queue"] {
                 let sub_dir = sd.join(sub);
                 if sub_dir.is_dir() {
                     if let Ok(entries) = std::fs::read_dir(&sub_dir) {
-                        let mut paths: Vec<PathBuf> = entries
-                            .flatten()
-                            .map(|e| e.path())
-                            .filter(|p| {
-                                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
-                                p.is_file()
-                                    && !name.starts_with('.')
-                                    && !name.ends_with(".tmp")
-                                    && !name.ends_with(".lock")
-                                    && p.metadata().map(|m| m.len() >= 32).unwrap_or(false)
-                            })
-                            .collect();
+                        let scan_cap = if sub == "queue" { 256usize } else { 1024usize };
+                        let mut paths: Vec<PathBuf> = Vec::new();
+                        for entry in entries.flatten() {
+                            let fname_os = entry.file_name();
+                            let name = fname_os.to_string_lossy();
+                            if name.starts_with('.')
+                                || name.ends_with(".tmp")
+                                || name.ends_with(".lock")
+                                || name.ends_with(".metadata")
+                            {
+                                continue;
+                            }
+                            if !entry.file_type().map(|ft| ft.is_file()).unwrap_or(false) {
+                                continue;
+                            }
+                            if entry.metadata().map(|m| m.len() >= 32).unwrap_or(false) {
+                                paths.push(entry.path());
+                                if paths.len() >= scan_cap {
+                                    break;
+                                }
+                            }
+                        }
                         paths.sort();
                         if let Some(last_seed) = paths.pop() {
                             return Some(last_seed);

@@ -653,3 +653,41 @@ fn test_pkg82_parallax_strips_deadbeef_create_context_and_omits_tx_context_resul
         "non-TxContext stripped 0xdeadbeef hook references must still fail closed"
     );
 }
+
+#[test]
+fn test_pkg83_parallax_resolves_symbolic_protocol_slugs_in_smt_seeds() {
+    use shadow_rust_controller::parallax_fork::ParallaxForkRunner;
+
+    assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("deepbook").is_some());
+    assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("cetus_clmm").is_some());
+    assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("x_oracle").is_some());
+    assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("unknown_fake_proto").is_none());
+
+    let smt_seed = serde_json::json!({
+        "sequence": {
+            "inputs": [
+                { "U64": 1000 }
+            ],
+            "commands": [
+                {
+                    "MoveCall": {
+                        "package": "deepbook",
+                        "module": "pool",
+                        "function": "borrow_flashloan_base",
+                        "type_arguments": [],
+                        "arguments": [{ "Input": 0 }]
+                    }
+                }
+            ]
+        }
+    });
+    assert_eq!(
+        ParallaxForkRunner::classify_seed_bcs_rejection_reason(&smt_seed),
+        "ok"
+    );
+    let raw = serde_json::to_vec(&smt_seed).unwrap();
+    let bcs = ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(&raw)
+        .expect("SMT seed with symbolic 'deepbook' package slug must encode to valid TransactionData::V1 BCS");
+    assert!(ParallaxForkRunner::is_structural_transaction_data_v1(&bcs));
+    assert!(bcs.len() > 64);
+}
