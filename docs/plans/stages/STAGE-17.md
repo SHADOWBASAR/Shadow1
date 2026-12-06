@@ -158,3 +158,13 @@ Ziel von `PKG-74` ist die **Wiederherstellung des Durchflusses („Durchfluss st
 2. **Zwei getrennte Fork-Instanzen:** `:9002` mit dem ungepatchten State, `:9005` mit der gepatchten Paketvariante (heute TCP-Brücke). Erst dann misst die Patched-Control etwas.
 3. **PKG-74 per Canary deployen** (Backup des Binaries + Readback), danach PKG-76-Links reparieren.
 4. **Abnahme:** ≥1 Kandidat mit 2 Familien, ungepatcht Delta > 0 und gepatcht `ZERO_LOSS_PASS` → `VERIFIED_E2`. Erst danach die Statusdateien ändern.
+
+---
+
+## 8. PKG-75 & PKG-76 Ausgeführt & Live Verifiziert (`2026-12-06`, `d37939dd` $\to$ `f69979fd`)
+
+- **Umgesetzt & gepusht (`origin` + `gitlab`, Gate `Shadow1-PKG28C-Uebergabe`):** Multi-Offensive Sparse-Leontief (`O(n)` `solve_sparse_max_plus_tropical`, gewichtete Fn-Kanten, LTP/LTD-Trennung, persistentes Hedge, `kuzu_db`-Fallback `28.762` CPG-Zeilen), Safe-Rust P0-Fixes (`sui 1.84.2` `--offline`-Retry, `resolve_gate_a_shared_objects_dir()`, `AntiLoopCircuitBreaker`, `FiveWindowAccumulator`, `BitVectorProjection`), Jetson NVIDIA Warp `1.21.0.dev0` + `cuSPARSE` Domain-Gap-Worker, `17`-Protokoll-Exporter (`:9101`), `S8707`-Pfad-Guard. **CI:** GitHub `#47646529533` `4/4` grün, GitLab `#3160395356` `6/6` grün.
+- **Azure `40.90.237.97` Live Cutover (`PKG-76`):** `/opt/shadow/current -> /mnt/shadow-stage/Shadow1_d37939dd`, Binary `586b2df3...` (Backup `.bak_326bb815_20261206` `8a86e3bd...`), `6/6` Dienste `active` (`NRestarts=0`), `6/6` Movy-Worker, `leontief_atlas_priors.arrow` = `1.806` Zeilen / `281` verschiedene Priors (live im Controller `0.0816` vs. `0.1949`), `kuzu_cpg_projection.arrow` = `28.762` Zeilen, `[Gate-A DOF]` = `validated=3 rejected=0`, defekte Symlinks `63 -> 9`.
+- **Jetson & PC Topologie:** Jetson `192.168.178.36` Warp `1.21.0.dev0` (`196` Knoten, `check_snapshot.py == PASS`) live nach Azure `/dev/shm/shadow_ipc/jetson/` übertragen. PC `192.168.178.41` (`Neo4j 5.26.0` `:7474/:7687`, SSH `:22`) auf LAN offen; externe WAN-IP `195.14.216.165` von Azure aus geschlossen (`Timeout` auf `7687/7474/22`) → Kopplung über Laptop Reverse-SSH-Tunnel + Owner-`NEO4J_PASSWORD` / SSH-Key für `ff@192.168.178.41`.
+- **Offen für `E2 > 0` / `E3 > 0`:** Getrennter ungepatchter Mainnet-State-Fork (`:9002`) vs. gepatchter Kontroll-Fork (`:9005`) statt Genesis `2d126e0d` + TCP-Bridge (`E2 = 0`, `E3 = 0`, `full_loop_accepted = false` unverändert).
+

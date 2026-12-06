@@ -24,13 +24,13 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "326bb815"
+      "head": "f69979fd"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
       "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
       "branch": "detached",
-      "head": "326bb815"
+      "head": "f69979fd"
     },
     "main_worktree": {
       "role": "PROTECTED_REFERENCE",
@@ -46,7 +46,7 @@
       "region": "eastus",
       "zone": "1",
       "resource_group": "SHADOW-CONTROL_GROUP",
-      "role": "Movy v0.0.4 (6 workers, 7dd159ee...), Z3/cvc5, Boogie, PARALLAX :9002/:9005, ArcadeDB :2480 (/opt/shadow/current -> Shadow1_326bb815, ctrl 8a86e3bd..., 12/12 Pyth & Kuzu)"
+      "role": "Movy v0.0.4 (6 workers, 7dd159ee...), Z3/cvc5, Boogie, PARALLAX :9002/:9005, ArcadeDB :2480 (/opt/shadow/current -> Shadow1_d37939dd, ctrl 586b2df3..., 1806 Leontief rows / 281 distinct priors, 28762 CPG Arrow rows, Gate-A validated=3)"
     },
     "gcp_control_vm": {
       "name": "shadow-control",
@@ -77,14 +77,14 @@
       "region": "swedencentral"
     },
     "edge_and_lan": {
-      "tier1_jetson": "192.168.178.36:22 (unreachable from off-LAN 10.59.22.218/16)",
+      "tier1_jetson": "or@192.168.178.36:22 (live on home LAN; NVIDIA Warp 1.21.0.dev0 + cuSPARSE 196-node domain-gap PASS bridged to Azure /dev/shm/shadow_ipc/jetson/)",
       "edge_jetson_python": "/home/or/venvs/shadow-gpu-current/bin/python3 (resolved_venv: /home/or/venvs/torch-cu132, sm_87 CUDA 13.2)",
-      "tier2_neo4j_pc": "192.168.178.41:7474/:7687 (unreachable from Azure cloud & off-LAN 10.59.22.218/16)"
+      "tier2_neo4j_pc": "ff@192.168.178.41 (:22/:7474/:7687 open on LAN; WAN 195.14.216.165 ports closed from Azure -> Reverse SSH Tunnel via Laptop + Owner NEO4J_PASSWORD/SSH pubkey)"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-73",
-      "completed_through_pkg": "PKG-73",
-      "in_progress_not_accepted": "PKG-74 capability recovery (Master §49.22, docs/00-CAPABILITY-TRACE-INDEX.md, STAGE-17; E2=0, E3=0)"
+      "active_pkg": "PKG-76",
+      "completed_through_pkg": "PKG-76",
+      "in_progress_not_accepted": "Separate unpatched (:9002) vs patched-control (:9005) Mainnet-state forks + PC Neo4j reverse tunnel (E2=0, E3=0, full_loop_accepted=false)"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "shadow-511912 (VertexAiRagMemoryService + ContextCache + BQ GQL)",

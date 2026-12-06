@@ -1,8 +1,8 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-05T01:05:00+01:00",
-  "active_pkg": "PKG-73",
-  "completed_through_pkg": "PKG-73",
+  "updated_at": "2026-12-06T13:00:00+01:00",
+  "active_pkg": "PKG-76",
+  "completed_through_pkg": "PKG-76",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
   "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–37 in docs/plans/sections/README.md)",
   "active_stage_dir": "docs/plans/stages",
@@ -38,10 +38,10 @@
       "role": "Clean commit verification, multi-platform CI, SonarQube & CodeRabbit sign-off before any VM sync",
       "host": "windows-desktop + GitHub/GitLab/SonarCloud/CodeRabbit",
       "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
-      "verified_head": "326bb815d14d169ad2fd13b4add5a237805717c7",
+      "verified_head": "f69979fd32147f1dd4452771c4fa1250f13c5c33",
       "ci_pipelines": {
-        "github_pr": "SHADOWBASAR/Shadow1 PR #3 (and PR #2)",
-        "gitlab_mr": "antifalse-group/Shadow1 MR !2 (6 stages, pipeline #3155926793 6/6 success)",
+        "github_pr": "SHADOWBASAR/Shadow1 PR #3 (CI #47646529533 4/4 success)",
+        "gitlab_mr": "antifalse-group/Shadow1 MR !2 (6 stages, pipeline #3160395356 6/6 success)",
         "sonarqube_project": "SHADOWBASAR_Shadow1",
         "coderabbit_config": ".coderabbit.yaml"
       },
@@ -56,15 +56,15 @@
       "role": "Pre-cutover VM compile, sync-manifest verification & canary check before touching /opt/shadow/current",
       "host": "azure-shadow-control (40.90.237.97, Standard_E8ds_v4, eastus)",
       "path": "/mnt/shadow-stage/Shadow1",
-      "verified_stage_dir": "/mnt/shadow-stage/Shadow1_326bb815",
+      "verified_stage_dir": "/mnt/shadow-stage/Shadow1_d37939dd",
       "sync_mechanism": "git bundle + gitops_guard.py sync-manifest -> verify-sync"
     },
     "PRODUCTION_AZURE": {
-      "role": "Active 64-GiB Heavy Verification Node (6 active Movy workers + ArcadeDB :2480 + PARALLAX :9002/:9005 + :9101 Exporter, standalone fast-path)",
+      "role": "Active 64-GiB Heavy Verification Node (6 active Movy workers + ArcadeDB :2480 + PARALLAX :9002/:9005 + :9101 17-Proto Exporter, standalone fast-path)",
       "host": "azure-shadow-control (40.90.237.97)",
       "active_release_symlink": "/opt/shadow/current",
-      "verified_release_target": "/mnt/shadow-stage/Shadow1_326bb815",
-      "verified_controller_sha256": "8a86e3bddf428e501a662490f17844e96bc6f33180c0fface3f5f1649b1f9f4f",
+      "verified_release_target": "/mnt/shadow-stage/Shadow1_d37939dd",
+      "verified_controller_sha256": "586b2df3918e1fc94c3e42d1c3cf962827676b658cfa141cc8beb635e180c037",
       "verified_movy_sha256": "7dd159eef3307d581092e63e78a0dff923ca47a58b27ba28cf034a22db055c78",
       "verified_move_so_sha256": "fa01bd8598612b591de13ef3022a98eb7aabc6180e723e8ecd47ef611d10d96f",
       "data_root": "/srv/shadow/prod",
@@ -90,14 +90,14 @@
       "resolved_venv": "/home/or/venvs/torch-cu132",
       "runtime_manifest": "/home/or/venvs/JETSON_GPU_RUNTIME.json",
       "verified_gpu_stack": "torch 2.15.0+cu132 | warp 1.21.0.dev0 | cupy 14.2.0 | sm_87 (8, 7)",
-      "verification_readback": "jetson_gpu_telemetry.json all_guards_passed == true && leontief_atlas_priors.sbf row_count >= 17 (529 live function-granular rows)",
-      "reachability_note": "Unreachable from off-LAN Windows subnet 10.59.22.218/16 (verified 2026-12-03)"
+      "verification_readback": "jetson_warp_domain_telemetry.json warp_used == true && all_guards_passed == true && leontief_atlas_priors.sbf check_snapshot PASS (196 domain-gap rows bridged to Azure /dev/shm/shadow_ipc/jetson/)",
+      "reachability_note": "Reachable on home LAN 192.168.178.x (WAN IP 195.14.216.165 closed externally; bridged to Azure via Laptop 192.168.178.69)"
     },
     "LAN_PC_NEO4J": {
-      "role": "Central L3 Neo4j 5.26 Analytical Projection & Multi-Hop Counter-Verification Node",
-      "host": "192.168.178.41 (:7474 HTTP / :7687 Bolt)",
+      "role": "Central L3 Neo4j 5.26.0 Analytical Projection & Multi-Hop Counter-Verification Node (ff@192.168.178.41)",
+      "host": "192.168.178.41 (:22 SSH / :7474 HTTP / :7687 Bolt)",
       "client_entrypoint": "scripts/shadow_pc_node.py --capabilities",
-      "reachability_note": "Unreachable from Azure cloud & off-LAN Windows subnet 10.59.22.218/16 (verified 2026-12-03)"
+      "reachability_note": "Open on home LAN 192.168.178.x; WAN IP 195.14.216.165 ports 7687/7474/22 closed from Azure — requires Reverse SSH Tunnel via Laptop + Owner NEO4J_PASSWORD & SSH pubkey for ff@192.168.178.41"
     },
     "PROTECTED_REFERENCE": {
       "role": "Read-only clean main branch & immutable checkpoint/reference corpus (F-28)",
