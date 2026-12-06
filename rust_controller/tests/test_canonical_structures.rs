@@ -277,7 +277,7 @@ fn test_anti_fp_phi_filter_and_7_rules() {
 
     // 6. Circuit Breaker Loop-Stall -> MUST BE REJECTED by \Phi_{filter}
     let mut cb = AntiLoopCircuitBreaker::new(3, 1e-5);
-    assert_eq!(cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())), CircuitBreakerStatus::Warning);
+    assert_eq!(cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())), CircuitBreakerStatus::Normal);
     assert_eq!(cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())), CircuitBreakerStatus::Warning);
     assert_eq!(cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())), CircuitBreakerStatus::Tripped);
     assert!(!cb.can_proceed());

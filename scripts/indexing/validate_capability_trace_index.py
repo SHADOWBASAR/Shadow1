@@ -53,11 +53,21 @@ class LineCounter:
                 check=False,
             )
             return proc.stdout.count(b"\n") + (0 if proc.stdout.endswith(b"\n") else 1) if proc.returncode == 0 else None
-        target = (self.root / rel).resolve()
-        if not target.is_file():
+        root_resolved = self.root.resolve()
+        target = (root_resolved / rel).resolve()
+        if not target.is_relative_to(root_resolved) or not target.is_file():
             return None
         with target.open("rb") as handle:
             return sum(1 for _ in handle)
+
+
+def _resolve_within_root(path: Path, root: Path) -> Path:
+    root_resolved = root.resolve()
+    candidate = path if path.is_absolute() else (root_resolved / path)
+    resolved = candidate.resolve()
+    if not resolved.is_relative_to(root_resolved):
+        raise ValueError(f"Path outside repository root: {path}")
+    return resolved
 
 
 def check_ref(label: str, rel: str, line: int, count_lines: LineCounter, errors: list[str]) -> None:
@@ -69,11 +79,12 @@ def check_ref(label: str, rel: str, line: int, count_lines: LineCounter, errors:
 
 
 def validate(index_path: Path, root: Path, markdown_path: Path | None = None, git_rev: str | None = None) -> list[str]:
-    data = json.loads(index_path.read_text(encoding="utf-8"))
+    safe_index = _resolve_within_root(index_path, root)
+    data = json.loads(safe_index.read_text(encoding="utf-8"))
     errors: list[str] = []
     capabilities = list(iter_capabilities(data))
     if not capabilities:
-        return [f"{index_path}: no capabilities with chain_8_links found"]
+        return [f"{safe_index}: no capabilities with chain_8_links found"]
     count_lines = LineCounter(root, git_rev)
     for cap in capabilities:
         cap_id = cap["id"]
@@ -84,10 +95,12 @@ def validate(index_path: Path, root: Path, markdown_path: Path | None = None, gi
             match = REF_RE.match(text)
             if match:
                 check_ref(f"{cap_id}.{link}", match.group(1), int(match.group(2)), count_lines, errors)
-    if markdown_path is not None and markdown_path.is_file():
-        for lineno, text in enumerate(markdown_path.read_text(encoding="utf-8").splitlines(), 1):
-            for match in MD_ANCHOR_RE.finditer(text):
-                check_ref(f"{markdown_path.name}:{lineno}", match.group(1), int(match.group(2)), count_lines, errors)
+    if markdown_path is not None:
+        safe_markdown = _resolve_within_root(markdown_path, root)
+        if safe_markdown.is_file():
+            for lineno, text in enumerate(safe_markdown.read_text(encoding="utf-8").splitlines(), 1):
+                for match in MD_ANCHOR_RE.finditer(text):
+                    check_ref(f"{safe_markdown.name}:{lineno}", match.group(1), int(match.group(2)), count_lines, errors)
     return errors
 
 
