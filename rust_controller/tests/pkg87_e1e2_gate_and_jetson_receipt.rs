@@ -144,12 +144,39 @@ fn test_pkg87_load_verified_jetson_leontief_priors_enforces_sha_and_checkpoint()
     };
     let sbf_bytes = encode_leontief_atlas_priors_sbf(&[prior], &[0x33u8; 32], 341_905_794, 100);
     assert_eq!(&sbf_bytes[0..16], SBF_MAGIC);
-    let arrow_bytes = b"ARROW1_JETSON_VALID_MOCK";
     std::fs::write(jetson_dir.join("leontief_atlas_priors.sbf"), &sbf_bytes).unwrap();
-    std::fs::write(jetson_dir.join("leontief_atlas_priors.arrow"), arrow_bytes).unwrap();
+    let arrow_path = jetson_dir.join("leontief_atlas_priors.arrow");
+    let py_bin = [".venv/Scripts/python.exe", "../.venv/Scripts/python.exe", ".venv/bin/python", "../.venv/bin/python", "python3", "python"]
+        .into_iter()
+        .find(|p| std::path::Path::new(p).exists())
+        .unwrap_or("python");
+    let py_script = r#"
+import sys, pyarrow as pa, pyarrow.ipc as ipc
+schema = pa.schema([
+    ('doc_package_key', pa.string()), ('move_package_digest', pa.string()),
+    ('module_fn', pa.string()), ('stage_effort_x', pa.float64()),
+    ('adjoint_y', pa.float64()), ('bounded_e1_prior', pa.float64()),
+    ('spectral_radius_hat', pa.float64()), ('kappa_cond', pa.float64()),
+    ('checkpoint_seq', pa.int64()), ('truncated', pa.bool_())
+], metadata={'snapshot_sha256': '33'*32, 'checkpoint_seq': '341905794'})
+row = pa.RecordBatch.from_arrays([
+    pa.array(['cetus_clmm']), pa.array(['0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb']),
+    pa.array(['pool::flash_swap']), pa.array([0.12]), pa.array([0.19]),
+    pa.array([0.185]), pa.array([0.41]), pa.array([3.2]),
+    pa.array([341905794]), pa.array([False])
+], schema=schema)
+with open(sys.argv[1], 'wb') as f:
+    with ipc.new_file(f, schema) as writer:
+        writer.write_batch(row)
+"#;
+    let build = std::process::Command::new(py_bin)
+        .args(["-c", py_script, &arrow_path.to_string_lossy()])
+        .output().expect("invoke PyArrow fixture writer");
+    assert!(build.status.success(), "PyArrow fixture failed: {}", String::from_utf8_lossy(&build.stderr));
+    let arrow_bytes = std::fs::read(&arrow_path).expect("read real Arrow IPC file");
 
     let sbf_sha = format!("{:x}", Sha256::digest(&sbf_bytes));
-    let arrow_sha = format!("{:x}", Sha256::digest(arrow_bytes));
+    let arrow_sha = format!("{:x}", Sha256::digest(&arrow_bytes));
     std::fs::write(
         jetson_dir.join("jetson_delivery_receipt.json"),
         serde_json::to_string(&json!({
@@ -174,7 +201,22 @@ fn test_pkg87_load_verified_jetson_leontief_priors_enforces_sha_and_checkpoint()
     // Stale checkpoint must fail closed
     assert!(load_verified_jetson_leontief_priors(&ipc_dir, Some(337_017_592)).is_none());
 
-    // Tampered .arrow artifact must fail closed on SHA-256 mismatch
+    // A newly hashed Arrow with the wrong *inner* checkpoint still must fail;
+    // a matching file digest alone cannot certify a same-generation pair.
+    let mixed_script = py_script.replace("'checkpoint_seq': '341905794'", "'checkpoint_seq': '337017592'");
+    let mixed = std::process::Command::new(py_bin)
+        .args(["-c", mixed_script.as_str(), &arrow_path.to_string_lossy()])
+        .output().expect("write mixed-generation Arrow");
+    assert!(mixed.status.success(), "PyArrow mixed fixture failed: {}", String::from_utf8_lossy(&mixed.stderr));
+    let mixed_arrow = std::fs::read(&arrow_path).unwrap();
+    std::fs::write(jetson_dir.join("jetson_delivery_receipt.json"), serde_json::to_string(&json!({
+        "checkpoint": 341_905_794u64, "generation": 43u64,
+        "arrow_sha256": format!("{:x}", Sha256::digest(&mixed_arrow)),
+        "sbf_sha256": sbf_sha,
+    })).unwrap()).unwrap();
+    assert!(load_verified_jetson_leontief_priors(&ipc_dir, Some(341_905_794)).is_none());
+
+    // Tampered .arrow artifact must also fail closed on SHA-256 mismatch.
     std::fs::write(jetson_dir.join("leontief_atlas_priors.arrow"), b"TAMPERED").unwrap();
     assert!(load_verified_jetson_leontief_priors(&ipc_dir, Some(341_905_794)).is_none());
 

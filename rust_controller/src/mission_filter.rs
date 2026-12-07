@@ -3428,7 +3428,26 @@ pub fn load_verified_jetson_leontief_priors(
         return None;
     }
 
-    let (_hdr, records) = parse_leontief_atlas_priors_sbf(&sbf_bytes).ok()?;
+    let (hdr, records) = parse_leontief_atlas_priors_sbf(&sbf_bytes).ok()?;
+    // The delivery receipt binds bytes, but the bytes must also declare the
+    // same checkpoint and snapshot generation as the verified Arrow sibling.
+    // Reject a mixed-generation pair even if both files were individually
+    // hashed in a stale or incorrectly composed receipt.
+    if hdr.checkpoint_seq != cp {
+        return None;
+    }
+    let (arrow_snapshot_sha, arrow_checkpoint, _) =
+        parse_leontief_atlas_priors_arrow_ipc(&arrow_bytes).ok()?;
+    if arrow_checkpoint != Some(cp) {
+        return None;
+    }
+    let sbf_snapshot_sha = hdr.snapshot_sha256.iter().map(|b| format!("{:02x}", b)).collect::<String>();
+    if !arrow_snapshot_sha
+        .as_deref()
+        .is_some_and(|sha| sha.eq_ignore_ascii_case(&sbf_snapshot_sha))
+    {
+        return None;
+    }
     let valid_priors: Vec<LeontiefAtlasPrior> = records
         .into_iter()
         .filter(|p| to_leontief_prior_snapshot(p).passes_five_guards() && validate_and_cap_leontief_e1_prior(p, 0).is_some())
