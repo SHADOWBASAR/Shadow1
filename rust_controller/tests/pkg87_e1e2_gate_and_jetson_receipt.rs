@@ -146,10 +146,20 @@ fn test_pkg87_load_verified_jetson_leontief_priors_enforces_sha_and_checkpoint()
     assert_eq!(&sbf_bytes[0..16], SBF_MAGIC);
     std::fs::write(jetson_dir.join("leontief_atlas_priors.sbf"), &sbf_bytes).unwrap();
     let arrow_path = jetson_dir.join("leontief_atlas_priors.arrow");
-    let py_bin = [".venv/Scripts/python.exe", "../.venv/Scripts/python.exe", ".venv/bin/python", "../.venv/bin/python", "python3", "python"]
+    let configured_python = std::env::var("SHADOW_PYTHON_BIN")
+        .ok()
+        .filter(|p| std::path::Path::new(p).is_file());
+    let py_bin = configured_python.unwrap_or_else(|| {
+        [
+            ".venv/Scripts/python.exe", "../.venv/Scripts/python.exe",
+            ".venv/bin/python", "../.venv/bin/python",
+            "/opt/shadow/current/.venv/bin/python3", "/usr/bin/python3",
+        ]
         .into_iter()
-        .find(|p| std::path::Path::new(p).exists())
-        .unwrap_or("python");
+        .find(|p| std::path::Path::new(p).is_file())
+        .unwrap_or("python3")
+        .to_string()
+    });
     let py_script = r#"
 import sys, pyarrow as pa, pyarrow.ipc as ipc
 schema = pa.schema([
@@ -169,7 +179,7 @@ with open(sys.argv[1], 'wb') as f:
     with ipc.new_file(f, schema) as writer:
         writer.write_batch(row)
 "#;
-    let build = std::process::Command::new(py_bin)
+    let build = std::process::Command::new(&py_bin)
         .args(["-c", py_script, &arrow_path.to_string_lossy()])
         .output().expect("invoke PyArrow fixture writer");
     assert!(build.status.success(), "PyArrow fixture failed: {}", String::from_utf8_lossy(&build.stderr));
@@ -204,7 +214,7 @@ with open(sys.argv[1], 'wb') as f:
     // A newly hashed Arrow with the wrong *inner* checkpoint still must fail;
     // a matching file digest alone cannot certify a same-generation pair.
     let mixed_script = py_script.replace("'checkpoint_seq': '341905794'", "'checkpoint_seq': '337017592'");
-    let mixed = std::process::Command::new(py_bin)
+    let mixed = std::process::Command::new(&py_bin)
         .args(["-c", mixed_script.as_str(), &arrow_path.to_string_lossy()])
         .output().expect("write mixed-generation Arrow");
     assert!(mixed.status.success(), "PyArrow mixed fixture failed: {}", String::from_utf8_lossy(&mixed.stderr));
