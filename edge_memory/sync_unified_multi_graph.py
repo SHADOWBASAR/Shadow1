@@ -5314,7 +5314,7 @@ def _classify_feedback_outcome(
         return None
     if negative_cache or any(t in v for t in ("REFUT", "DEAD_END", "CONTRADICT", "FALSIF", "FALSE_POSITIVE")):
         return False
-    if any(t in v for t in ("VERIFIED_PATTERN", "SUPPORT", "VERIFIED_E2", "VERIFIED_E3", "E2_WITNESS", "E3_VERIFIED")):
+    if any(t in v for t in ("VERIFIED_PATTERN", "SUPPORT", "VERIFIED_E2", "VERIFIED_E3", "E2_WITNESS", "E2_TECHNICAL", "E3_VERIFIED")):
         return True
     return None
 

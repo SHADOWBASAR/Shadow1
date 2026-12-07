@@ -12,7 +12,12 @@ import pyarrow.ipc as ipc
 import pytest
 
 from scripts.ops.sync_jetson_leontief_cross_node import (
+    DEFAULT_RECEIPT_OUT,
     SBF_MAGIC,
+    _resolve_allowed_azure_host,
+    _resolve_allowed_gcp_instance,
+    _resolve_allowed_jetson_host,
+    _resolve_allowed_receipt_out,
     _verify_remote_sha_output,
     build_atomic_bundle_tar,
     sha256_file,
@@ -115,3 +120,19 @@ def test_pkg85_rejects_checkpoint_mismatch_and_sha_mismatch(tmp_path: Path) -> N
             "0" * 64 + "  /dev/shm/shadow_ipc/jetson/leontief_atlas_priors.arrow\n",
             {"leontief_atlas_priors.arrow": "f" * 64},
         )
+
+
+def test_pkg85_rejects_disallowed_hosts_and_receipt_paths(tmp_path: Path) -> None:
+    assert _resolve_allowed_jetson_host("lan") == "or@192.168.178.36"
+    assert _resolve_allowed_azure_host("prod") == "azureuser@40.90.237.97"
+    assert _resolve_allowed_gcp_instance("prod") == "shadow-spot-control"
+    assert _resolve_allowed_receipt_out(str(DEFAULT_RECEIPT_OUT)) == DEFAULT_RECEIPT_OUT
+
+    with pytest.raises(ValueError, match="Unsupported Jetson host"):
+        _resolve_allowed_jetson_host("-oProxyCommand=id")
+    with pytest.raises(ValueError, match="Unsupported Azure host"):
+        _resolve_allowed_azure_host("evil.example.org")
+    with pytest.raises(ValueError, match="Unsupported GCP instance"):
+        _resolve_allowed_gcp_instance("--help")
+    with pytest.raises(ValueError, match="canonical"):
+        _resolve_allowed_receipt_out(str(tmp_path / "outside.json"))

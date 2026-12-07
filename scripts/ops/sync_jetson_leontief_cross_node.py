@@ -28,6 +28,7 @@ from typing import Any
 import pyarrow.ipc as ipc
 
 DEFAULT_JETSON_HOST = "or@192.168.178.36"
+DEFAULT_JETSON_USB_HOST = "or@10.42.0.61"
 DEFAULT_JETSON_IPC_DIR = "/home/or/shadow1/data/memory/shadow_ipc"
 DEFAULT_AZURE_HOST = "azureuser@40.90.237.97"
 DEFAULT_GCP_INSTANCE = "shadow-spot-control"
@@ -36,6 +37,9 @@ DEFAULT_GCP_PROJECT = "project-6edb9a2f-24f9-4dec-a8c"
 DEFAULT_GCP_ACCOUNT = "Ersin.basar@web.de"
 DEFAULT_CHECKPOINT = 341905794
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_RECEIPT_OUT = REPO_ROOT / "artifacts" / "pkg84_89_receipts" / "pkg85_jetson_cross_node_receipt.json"
+
 SBF_MAGIC = b"SHADOW_SBF_V1\x00\x00\x00"
 ARTIFACT_FILES = (
     "leontief_atlas_priors.arrow",
@@ -43,6 +47,34 @@ ARTIFACT_FILES = (
     "leontief_atlas_priors.json",
     "domain_gap_hypotheses.json",
 )
+
+
+def _resolve_allowed_jetson_host(raw: str) -> str:
+    if raw in (DEFAULT_JETSON_HOST, "lan"):
+        return DEFAULT_JETSON_HOST
+    if raw in (DEFAULT_JETSON_USB_HOST, "usb"):
+        return DEFAULT_JETSON_USB_HOST
+    raise ValueError(f"Unsupported Jetson host: {raw}")
+
+
+def _resolve_allowed_azure_host(raw: str) -> str:
+    if raw in (DEFAULT_AZURE_HOST, "prod"):
+        return DEFAULT_AZURE_HOST
+    raise ValueError(f"Unsupported Azure host: {raw}")
+
+
+def _resolve_allowed_gcp_instance(raw: str) -> str:
+    if raw in (DEFAULT_GCP_INSTANCE, "prod"):
+        return DEFAULT_GCP_INSTANCE
+    raise ValueError(f"Unsupported GCP instance: {raw}")
+
+
+def _resolve_allowed_receipt_out(raw: str | None) -> Path:
+    if raw is not None and Path(raw).resolve() != DEFAULT_RECEIPT_OUT.resolve():
+        raise ValueError(
+            "Receipt output must target canonical artifacts/pkg84_89_receipts/pkg85_jetson_cross_node_receipt.json"
+        )
+    return DEFAULT_RECEIPT_OUT
 
 
 def sha256_file(path: Path) -> str:
@@ -173,9 +205,12 @@ def pull_from_jetson(
     jetson_host: str = DEFAULT_JETSON_HOST,
     remote_dir: str = DEFAULT_JETSON_IPC_DIR,
 ) -> None:
+    safe_host = _resolve_allowed_jetson_host(jetson_host)
+    if remote_dir != DEFAULT_JETSON_IPC_DIR:
+        raise ValueError(f"Unsupported remote_dir: {remote_dir}")
     stage_dir.mkdir(parents=True, exist_ok=True)
     for fname in ARTIFACT_FILES:
-        remote_spec = f"{jetson_host}:{remote_dir.rstrip('/')}/{fname}"
+        remote_spec = f"{safe_host}:{DEFAULT_JETSON_IPC_DIR}/{fname}"
         local_tmp = stage_dir / f".{fname}.tmp.{os.getpid()}"
         local_dest = stage_dir / fname
         cmd = [
@@ -184,6 +219,7 @@ def pull_from_jetson(
             "BatchMode=yes",
             "-o",
             "ConnectTimeout=15",
+            "--",
             remote_spec,
             str(local_tmp),
         ]
@@ -219,17 +255,18 @@ def _remote_install_script() -> str:
 
 
 def deliver_to_azure(tar_path: Path, expected_hashes: dict[str, str], host: str = DEFAULT_AZURE_HOST) -> dict[str, Any]:
+    safe_host = _resolve_allowed_azure_host(host)
     subprocess.run(
-        ["scp", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", str(tar_path), f"{host}:/tmp/pkg85_jetson_bundle.tgz"],
+        ["scp", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", str(tar_path), f"{safe_host}:/tmp/pkg85_jetson_bundle.tgz"],
         check=True,
     )
     proc = subprocess.run(
-        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", host, _remote_install_script()],
+        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", safe_host, _remote_install_script()],
         check=True,
         capture_output=True,
         text=True,
     )
-    return _verify_remote_sha_output("azure", host, proc.stdout, expected_hashes)
+    return _verify_remote_sha_output("azure", safe_host, proc.stdout, expected_hashes)
 
 
 def deliver_to_gcp(
@@ -241,26 +278,29 @@ def deliver_to_gcp(
     project: str = DEFAULT_GCP_PROJECT,
     account: str = DEFAULT_GCP_ACCOUNT,
 ) -> dict[str, Any]:
+    safe_instance = _resolve_allowed_gcp_instance(instance)
+    if zone != DEFAULT_GCP_ZONE or project != DEFAULT_GCP_PROJECT or account != DEFAULT_GCP_ACCOUNT:
+        raise ValueError("Unsupported GCP zone/project/account override")
     gcloud_exe = shutil.which("gcloud") or shutil.which("gcloud.cmd") or "gcloud"
     common_flags = [
-        f"--account={account}",
-        f"--project={project}",
-        f"--billing-project={project}",
-        f"--zone={zone}",
+        f"--account={DEFAULT_GCP_ACCOUNT}",
+        f"--project={DEFAULT_GCP_PROJECT}",
+        f"--billing-project={DEFAULT_GCP_PROJECT}",
+        f"--zone={DEFAULT_GCP_ZONE}",
         "--tunnel-through-iap",
         "--quiet",
     ]
     subprocess.run(
-        [gcloud_exe, "compute", "scp", str(tar_path), f"{instance}:/tmp/pkg85_jetson_bundle.tgz", *common_flags],
+        [gcloud_exe, "compute", "scp", str(tar_path), f"{safe_instance}:/tmp/pkg85_jetson_bundle.tgz", *common_flags],
         check=True,
     )
     proc = subprocess.run(
-        [gcloud_exe, "compute", "ssh", instance, *common_flags, f"--command={_remote_install_script()}"],
+        [gcloud_exe, "compute", "ssh", safe_instance, *common_flags, f"--command={_remote_install_script()}"],
         check=True,
         capture_output=True,
         text=True,
     )
-    return _verify_remote_sha_output("gcp", instance, proc.stdout, expected_hashes)
+    return _verify_remote_sha_output("gcp", safe_instance, proc.stdout, expected_hashes)
 
 
 def _verify_remote_sha_output(
@@ -299,13 +339,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--skip-gcp", action="store_true")
     parser.add_argument(
         "--receipt-out",
-        default=str(Path(__file__).resolve().parents[2] / "artifacts" / "pkg84_89_receipts" / "pkg85_jetson_cross_node_receipt.json"),
+        default=str(DEFAULT_RECEIPT_OUT),
     )
     args = parser.parse_args(argv)
 
+    jetson_host = _resolve_allowed_jetson_host(str(args.jetson_host))
+    azure_host = _resolve_allowed_azure_host(str(args.azure_host))
+    gcp_instance = _resolve_allowed_gcp_instance(str(args.gcp_instance))
+    out_path = _resolve_allowed_receipt_out(str(args.receipt_out) if args.receipt_out is not None else None)
+
     with tempfile.TemporaryDirectory(prefix="pkg85_jetson_") as tmp_str:
         stage_dir = Path(tmp_str)
-        pull_from_jetson(stage_dir, jetson_host=args.jetson_host)
+        pull_from_jetson(stage_dir, jetson_host=jetson_host)
         receipt = validate_staged_jetson_artifacts(stage_dir, expected_checkpoint=args.checkpoint)
         receipt_path = write_receipt_atomically(stage_dir, receipt)
         tar_path = stage_dir / "pkg85_jetson_bundle.tgz"
@@ -320,16 +365,15 @@ def main(argv: list[str] | None = None) -> int:
 
         deliveries: dict[str, Any] = {}
         if not args.skip_azure:
-            deliveries["azure"] = deliver_to_azure(tar_path, expected_hashes, host=args.azure_host)
+            deliveries["azure"] = deliver_to_azure(tar_path, expected_hashes, host=azure_host)
         if not args.skip_gcp:
-            deliveries["gcp"] = deliver_to_gcp(tar_path, expected_hashes, instance=args.gcp_instance)
+            deliveries["gcp"] = deliver_to_gcp(tar_path, expected_hashes, instance=gcp_instance)
 
         full_report = {
             "package": "PKG-85",
             "receipt": receipt,
             "deliveries": deliveries,
         }
-        out_path = Path(args.receipt_out)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_tmp = out_path.with_name(f".{out_path.name}.tmp.{os.getpid()}")
         out_tmp.write_text(json.dumps(full_report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
