@@ -4682,3 +4682,21 @@ flowchart LR
 
 - **Modulare Voll-Spezifikation & Stufen-Checkliste:** Siehe [`docs/plans/sections/CAP39_END_TO_END_SWARM_REPAIR_4NODE_RECEIPTS.md`](docs/plans/sections/CAP39_END_TO_END_SWARM_REPAIR_4NODE_RECEIPTS.md) und [`docs/plans/stages/STAGE-18-PKG-84-89-4node-fullpower-e1e2-and-jetson-receipts.md`](docs/plans/stages/STAGE-18-PKG-84-89-4node-fullpower-e1e2-and-jetson-receipts.md).
 - **Verifizierter Deploy- & Prüfnachweis (`13d6ef3cdbfdb28cb0323d23ca6c66e5617ef874`):** Beleg [`artifacts/pkg84_89_receipts/pkg89_independent_verification.json`](artifacts/pkg84_89_receipts/pkg89_independent_verification.json) (`68/68` Rust-Regressionen + `62/62` Python-Regressionen + `24/24` `STORE_MANIFEST.json` SHA-256 auf Azure & GCP + live `[JetsonLeontiefReceipt]` `missions_rescored=796` & `[JetsonReceiptConsumed]` auf beiden VMs + `:9101` `checkpoint="341905794"`). **`E2 = 0`, `E3 = 0`, `core_loop_accepted = true`, `full_loop_accepted = false`**, nächste Pakete ab **`PKG-90`**.
+
+
+---
+
+## Kapitel 40: Vollleistungs-GCP (`12 vCPU / 112 GiB`) + Revela-/Prover-Azure, Fehlerfreie Graph-/Corpus-Parität, Offensiver `8-Op`-Leontief MIT UCB1 & Kombinations-Rückführung sowie Echtzeit-Framework-Debugging (`PKG-90..95`, `v18.0`)
+
+> **Modulare Einzeldatei für gezielten O(1)-Load:** [`docs/plans/sections/CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md`](docs/plans/sections/CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md)  
+> **Ausführungs-Stufe & TODO-Matrix:** [`docs/plans/stages/STAGE-19-PKG-90-95-offensive-leontief-ucb-gcp-parity-and-live-debug.md`](docs/plans/stages/STAGE-19-PKG-90-95-offensive-leontief-ucb-gcp-parity-and-live-debug.md)
+
+### § 40.1 Geschlossene Live-Blocker (`B1–B8`) & 4-Knoten-Vollleistungs-Aufgabenteilung (`2026-12-07`)
+- **GCP `shadow-spot-control` (`12 vCPU / 112 GiB / 32 GiB /dev/shm / 171 GB frei`) als Vollleistungs-Primärknoten:** Einheitlicher Symlink `/opt/shadow/current/data/memory -> /srv/shadow/prod/data/memory` (`B7` Split-Brain behoben), `100 %` Corpus-/Wissens-Parität (`function_defect_eval_space_373740.jsonl.gz` `3,5 MB` + `data/knowledge/kuzu_store/shadow_kuzu_v4_db` + `14` LF-normalisierte JSONs + `24/24` `STORE_MANIFEST.json` SHA-256), `move.so` (`fa01bd85...`) für fehlerfreie `29.196`-Knoten-CPG-/L2-Graphen (ohne `39,6 GB`-Page-Bloat), ungedrosselte Movy-v0.0.4-Worker + 4-parallel Z3/cvc5 + Dual `sui-fork 1.85.2` (`:9002/:9005` CP `341905794`).
+- **Azure `40.90.237.97` (`8 vCPU / 64 GiB`) als Revela-, Formal-/Static- & Telemetrie-Knoten:** `SHADOW_MOVY_WORKER_NICE=10` verhindert `exit=124`-Starvation gegen `Skry`/`Knowdit`/`Sui-Prover` (`B5`); `Revela -b` dekompiliert geschlossene `.mv`-Pakete mit CPG-Rückspeisung.
+- **Rust Controller & Python Offensiver Leontief+UCB-Loop (`PKG-90..93`):**
+  1. `PKG-90` (`B1`, `B6`): `FullForkPtbVerificationRecord` liefert `grpc_status`, `vm_error_detail`, `gas_computation_cost`, `events_count`; [`scripts/ops/stage_patched_control_package.py`](scripts/ops/stage_patched_control_package.py) erzwingt `D_patched != D_unpatched` (SonarQube `S8705`/`S8707`-sauber).
+  2. `PKG-91` (`B3`, `B4`, `B5`): Rotierender, sanitisierter Live-Debug-Trace (`SHADOW_LIVE_DEBUG=1` -> `/dev/shm/shadow_ipc/live_debug_trace.jsonl`, `<= 5 MiB`, `0` Secrets); `Z3_cvc5_SMT` SAT ohne SMT-PTB landet ehrlich in `UNPROVEN` (`SMT_SAT_AWAITING_PTB`, kein falsches FP-Blacklisting); isoliertes `--install-dir /dev/shm/movy_ctrl_tmp/<target>` gegen `exit=101`-Kollisionen.
+  3. `PKG-92` (`B2`, `B8`): `stable_discounted_pulls_and_mean` kappt Discounted-UCB1-Exploration auf `<= 5.0` (nie wieder `arm_score=3.56e9` bei `1e-18`-Unterlauf); `combination_feedback_delta.jsonl` führt geerdete Class-2/3/4/6-UCB-Ergebnisse direkt in `_collect_adaptive_30class_protocol_coupling` (`sync_unified_multi_graph.py`) und die `8-Op`-Leontief-/Jetson-`(d_t, c_t)`-Vektoren zurück (`0` Reward für Timeout/Unproven/`CALIBRATION_ONLY`).
+  4. `PKG-93`: Isolierter `CALIBRATION_ONLY` Positiv-Kontrollbeweis für `D_unpatched != D_patched` ohne Kontamination realer `E2`/`E3`-Zähler.
+- **Schutzgesetze & Verifikation (`PKG-95`):** `bound_local_crates_count() == 28` + `pub mod monitor;`, `0` DB-Resets (`F-28`), `0` Mainnet-Transaktionen, `0` Legacy-Swarm-Wakeups (`OpenClaw :18790` kontingentfrei), GitHub `4/4`, GitLab `6/6`, SonarQube PR `#3` `[✓ Passed]`.

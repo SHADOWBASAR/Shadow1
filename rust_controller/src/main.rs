@@ -673,6 +673,108 @@ pub fn extract_discovered_module_functions_from_tool_output(
     out
 }
 
+/// Appends one sanitized, bounded (`<= 5 MiB` rotating) diagnostic JSONL record to
+/// `<ipc_dir>/live_debug_trace.jsonl` when `SHADOW_LIVE_DEBUG=1` is active (`PKG-91`).
+/// Strictly strips control chars and caps `stderr_tail` to 320 bytes; never logs keys or raw BCS.
+fn append_live_debug_trace_if_enabled(ipc_dir: &std::path::Path, record: &serde_json::Value) {
+    let enabled = std::env::var("SHADOW_LIVE_DEBUG")
+        .map(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"))
+        .unwrap_or(false);
+    if !enabled {
+        return;
+    }
+    let trace_path = ipc_dir.join("live_debug_trace.jsonl");
+    const MAX_LIVE_DEBUG_BYTES: u64 = 5 * 1024 * 1024;
+    if let Ok(meta) = std::fs::metadata(&trace_path) {
+        if meta.len() >= MAX_LIVE_DEBUG_BYTES {
+            let prev_path = ipc_dir.join("live_debug_trace.jsonl.prev");
+            let _ = std::fs::rename(&trace_path, &prev_path);
+        }
+    }
+    if let Ok(line) = serde_json::to_string(record) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&trace_path)
+        {
+            use std::io::Write;
+            let _ = writeln!(f, "{}", line);
+        }
+    }
+}
+
+fn sanitize_debug_stderr_tail(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.len() > 320 {
+        format!("...{}", &collapsed[collapsed.len().saturating_sub(320)..])
+    } else {
+        collapsed
+    }
+}
+
+/// Appends a fail-closed UCB combination feedback record (`PKG-92` B8) to
+/// `<ipc_dir>/combination_feedback_delta.jsonl` strictly for grounded non-timeout outcomes
+/// (`NewRelevantCoverage`, `RefutedByProofOrTrace`, `ConfirmedWitness`, `RetroactiveFpRejection`).
+/// NEVER records positive feedback for timeouts, ungrounded runs, or `CALIBRATION_ONLY` fixtures.
+fn append_ucb_combination_feedback(
+    ipc_dir: &std::path::Path,
+    outcome_class: shadow_rust_controller::bandit_policy::BanditOutcomeClass,
+    run_id: &str,
+    protocol: &str,
+    module_fn: &str,
+    defect_triple_id: &str,
+    strategy_arm: &str,
+    verified_delta: f64,
+    is_calibration: bool,
+) {
+    use shadow_rust_controller::bandit_policy::BanditOutcomeClass;
+    if is_calibration {
+        return;
+    }
+    let (reward_class, is_support, weight) = match outcome_class {
+        BanditOutcomeClass::NewRelevantCoverage => ("CLASS2_COVERAGE", true, 0.25f64),
+        BanditOutcomeClass::RefutedByProofOrTrace => ("CLASS3_REFUTED", false, 0.30f64),
+        BanditOutcomeClass::ConfirmedWitness => ("CLASS4_CONFIRMED", true, 0.90f64),
+        BanditOutcomeClass::RetroactiveFpRejection => ("CLASS6_FALSIFIED_FP", false, 0.35f64),
+        BanditOutcomeClass::TechnicalErrorOrTimeout | BanditOutcomeClass::StagnantRepeat => return,
+    };
+    let fb_path = ipc_dir.join("combination_feedback_delta.jsonl");
+    const MAX_COMBO_FB_BYTES: u64 = 2 * 1024 * 1024;
+    if let Ok(meta) = std::fs::metadata(&fb_path) {
+        if meta.len() >= MAX_COMBO_FB_BYTES {
+            let prev_path = ipc_dir.join("combination_feedback_delta.jsonl.prev");
+            let _ = std::fs::rename(&fb_path, &prev_path);
+        }
+    }
+    let rec = serde_json::json!({
+        "ts_utc": Utc::now().to_rfc3339(),
+        "run_id": run_id,
+        "protocol": protocol,
+        "module_fn": module_fn,
+        "defect_triple_id": defect_triple_id,
+        "strategy_arm": strategy_arm,
+        "reward_class": reward_class,
+        "is_support": is_support,
+        "weight": weight,
+        "verified_delta": if verified_delta.is_finite() { verified_delta } else { 0.0 },
+        "calibration_only": false,
+    });
+    if let Ok(line) = serde_json::to_string(&rec) {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&fb_path)
+        {
+            use std::io::Write;
+            let _ = writeln!(f, "{}", line);
+        }
+    }
+}
+
 /// Derives deterministic `(verdict, next_decision)` strings for `ClosedLoopCycleReceipt` (`PKG-68`).
 pub fn derive_closed_loop_verdict_and_next_decision(
     has_e3: bool,
@@ -5142,11 +5244,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                     last_real_validation_score = last_real_validation_score.max(real_gate.real_validation_score);
                     println!(
-                        "[FullForkPtbVerifier] candidate={} bcs_len={} bcs_reject_reason={} status={} tech={} bounty={} delta_usd={:.2} tier={} witnesses={}",
+                        "[FullForkPtbVerifier] candidate={} bcs_len={} bcs_reject_reason={} status={} grpc_status={} vm_err={} gas={} events={} tech={} bounty={} delta_usd={:.2} tier={} witnesses={}",
                         vf.job_id,
                         gate_candidate_bcs.as_ref().map(|b| b.len()).unwrap_or(0),
                         bcs_reject_reason,
                         full_fork_verdict.execution_status,
+                        full_fork_verdict.grpc_status,
+                        full_fork_verdict.vm_error_detail.as_deref().unwrap_or("none"),
+                        full_fork_verdict.gas_computation_cost,
+                        full_fork_verdict.events_count,
                         full_fork_verdict.technical_verified,
                         full_fork_verdict.economic_bounty_eligible,
                         full_fork_verdict.net_balance_delta_usd,
@@ -5275,24 +5381,38 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     let reason = strict_verdict
                                         .rejection_reason
                                         .unwrap_or_else(|| "FALSIFIED_REPRODUCED_FP".to_string());
-                                    eprintln!("[StrictGateVerdict Falsified] Finding {}: {}", vf.job_id, reason);
-                                    if !dry_run {
-                                        if let Some(falsified_path) =
-                                            record_falsified_recombination_if_applicable(
-                                                &effective_ipc_dir,
-                                                disposition,
-                                                &vf.evidence_refs,
-                                                &active_spec.preconditions,
-                                            )
-                                        {
-                                            eprintln!(
-                                                "[LiveRecombiner Falsified] Persisted falsified recombination slug for {} -> {}",
-                                                vf.job_id,
-                                                falsified_path.display()
-                                            );
+                                    // PKG-91 (B3): A Z3/cvc5 SAT counterexample awaiting an SMT-derived PTB
+                                    // (without patched-control FP reproduction) is UNPROVEN, NOT a Falsified FP!
+                                    let smt_awaiting_ptb = selected_arm == ToolArm::Z3Cvc5Smt
+                                        && !patched_reproduced_fp
+                                        && gate_candidate_bcs.is_none()
+                                        && strict_verdict.gate_a_quarantine_reason.is_none();
+                                    if smt_awaiting_ptb {
+                                        live_unproven_total += 1;
+                                        println!(
+                                            "[StrictGateVerdict Unproven] Finding {}: SMT_SAT_AWAITING_PTB (orig_reason={}, never blacklisted as FP)",
+                                            vf.job_id, reason
+                                        );
+                                    } else {
+                                        eprintln!("[StrictGateVerdict Falsified] Finding {}: {}", vf.job_id, reason);
+                                        if !dry_run {
+                                            if let Some(falsified_path) =
+                                                record_falsified_recombination_if_applicable(
+                                                    &effective_ipc_dir,
+                                                    disposition,
+                                                    &vf.evidence_refs,
+                                                    &active_spec.preconditions,
+                                                )
+                                            {
+                                                eprintln!(
+                                                    "[LiveRecombiner Falsified] Persisted falsified recombination slug for {} -> {}",
+                                                    vf.job_id,
+                                                    falsified_path.display()
+                                                );
+                                            }
                                         }
+                                        rejected_fps.push((vf.job_id, reason));
                                     }
-                                    rejected_fps.push((vf.job_id, reason));
                                 }
                             }
                         }
@@ -6032,6 +6152,47 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     closed_loop_receipt.next_decision,
                     closed_loop_receipt.payload_sha256
                 );
+                append_live_debug_trace_if_enabled(
+                    &effective_ipc_dir,
+                    &serde_json::json!({
+                        "ts_utc": Utc::now().to_rfc3339(),
+                        "run_id": closed_loop_receipt.run_id,
+                        "iter": iter_count,
+                        "arm": selected_arm.name(),
+                        "arm_score": selected_arm_score,
+                        "target": closed_loop_receipt.target,
+                        "defect_triple": active_seed.defect_triple_id,
+                        "execution_status": execution_status,
+                        "exit_code": exit_code,
+                        "duration_ms": duration_ms,
+                        "stderr_tail": sanitize_debug_stderr_tail(&raw_output),
+                        "verdict": closed_loop_receipt.verdict,
+                        "patched_control": closed_loop_receipt.patched_control,
+                        "next_decision": closed_loop_receipt.next_decision,
+                        "bandit_class": bandit_decision.outcome_class.as_str(),
+                        "reward": final_reward,
+                        "leontief_prior": effective_atlas_e1_prior,
+                        "e2_count": technical_verified_sub_threshold.len(),
+                        "e3_count": verified_findings.len(),
+                    }),
+                );
+                if !dry_run {
+                    let is_calib_target = active_seed
+                        .target_protocol
+                        .to_ascii_lowercase()
+                        .contains("calibration");
+                    append_ucb_combination_feedback(
+                        &effective_ipc_dir,
+                        bandit_decision.outcome_class,
+                        &closed_loop_receipt.run_id,
+                        &active_seed.target_protocol,
+                        &format!("{}::{}", active_seed.target_module, active_seed.target_function),
+                        &format!("DT_{}_{}", active_seed.defect_triple_id, pred_label),
+                        selected_arm.name(),
+                        final_reward,
+                        is_calib_target,
+                    );
+                }
 
                 let telem_row = Ucb1BiTelemetryRow {
                     run_id: cycle_run_id,

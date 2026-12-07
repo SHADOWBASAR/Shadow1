@@ -1290,6 +1290,27 @@ pub struct FullForkPtbVerificationRecord {
     pub technical_verified: bool,
     #[serde(default)]
     pub economic_bounty_eligible: bool,
+    #[serde(default)]
+    pub grpc_status: String,
+    #[serde(default)]
+    pub vm_error_detail: Option<String>,
+    #[serde(default)]
+    pub gas_computation_cost: u64,
+    #[serde(default)]
+    pub events_count: usize,
+}
+
+fn sanitize_fork_error_detail(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.len() > 240 {
+        format!("{}...", &collapsed[..240])
+    } else {
+        collapsed
+    }
 }
 
 pub struct FullForkPtbVerifier;
@@ -1376,6 +1397,14 @@ impl FullForkPtbVerifier {
 
         let mut live_fork_confirmed = false;
         let mut fork_verified_delta_usd = 0.0f64;
+        let mut grpc_status = if is_synthetic {
+            "skipped_synthetic_or_short_ptb".to_string()
+        } else {
+            "missing_bcs".to_string()
+        };
+        let mut vm_error_detail: Option<String> = None;
+        let mut gas_computation_cost: u64 = 0;
+        let mut events_count: usize = 0;
         if !is_synthetic {
             // Fail closed unless concrete structurally-valid BCS TransactionData bytes are supplied.
             if let Some(raw_bytes) = candidate_ptb_bcs {
@@ -1395,31 +1424,55 @@ impl FullForkPtbVerifier {
                         gas_budget: 50_000_000,
                     };
                     // Pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`
-                    if let Ok(resp) = crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
+                    match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
                         endpoint,
                         &grpc_req,
                     )
                     .await
                     {
-                        let status_ok = resp.execution_status.eq_ignore_ascii_case("SUCCESS");
-                        let has_concrete_effects =
-                            !resp.events.is_empty() || !resp.return_values.is_empty() || resp.gas_computation_cost > 0;
-                        if status_ok && resp.error_message.is_none() && has_concrete_effects {
-                            live_fork_confirmed = true;
-                            let sim_ev_usd =
-                                crate::parallax_fork::ParallaxForkRunner::extract_net_balance_change_usd_from_events(
-                                    &resp.events,
-                                    Some(&funded_sender),
-                                    2.15,
-                                );
-                            // Fail closed: never fall back to caller-supplied unverified `observed_delta_usd`.
-                            fork_verified_delta_usd = if sim_ev_usd > 0.0 {
-                                sim_ev_usd
+                        Ok(resp) => {
+                            gas_computation_cost = resp.gas_computation_cost;
+                            events_count = resp.events.len();
+                            let status_ok = resp.execution_status.eq_ignore_ascii_case("SUCCESS");
+                            let has_concrete_effects = !resp.events.is_empty()
+                                || !resp.return_values.is_empty()
+                                || resp.gas_computation_cost > 0;
+                            if status_ok && resp.error_message.is_none() && has_concrete_effects {
+                                grpc_status = "vm_success".to_string();
+                                live_fork_confirmed = true;
+                                let sim_ev_usd =
+                                    crate::parallax_fork::ParallaxForkRunner::extract_net_balance_change_usd_from_events(
+                                        &resp.events,
+                                        Some(&funded_sender),
+                                        2.15,
+                                    );
+                                // Fail closed: never fall back to caller-supplied unverified `observed_delta_usd`.
+                                fork_verified_delta_usd = if sim_ev_usd > 0.0 {
+                                    sim_ev_usd
+                                } else {
+                                    0.0
+                                };
+                            } else if !status_ok || resp.error_message.is_some() {
+                                grpc_status = format!("vm_status:{}", sanitize_fork_error_detail(&resp.execution_status));
+                                vm_error_detail = resp
+                                    .error_message
+                                    .as_deref()
+                                    .map(sanitize_fork_error_detail)
+                                    .filter(|s| !s.is_empty())
+                                    .or_else(|| Some(sanitize_fork_error_detail(&resp.execution_status)));
                             } else {
-                                0.0
-                            };
+                                grpc_status = "vm_success_no_effects".to_string();
+                                vm_error_detail = Some("no_events_return_values_or_gas".to_string());
+                            }
+                        }
+                        Err(grpc_err) => {
+                            grpc_status = "grpc_error".to_string();
+                            vm_error_detail = Some(sanitize_fork_error_detail(&grpc_err.to_string()));
                         }
                     }
+                } else {
+                    grpc_status = "invalid_bcs_v1".to_string();
+                    vm_error_detail = Some("failed_is_structural_transaction_data_v1".to_string());
                 }
             }
         }
@@ -1449,6 +1502,10 @@ impl FullForkPtbVerifier {
             verified_at_checkpoint: 341905794,
             technical_verified,
             economic_bounty_eligible,
+            grpc_status,
+            vm_error_detail,
+            gas_computation_cost,
+            events_count,
         }
     }
 

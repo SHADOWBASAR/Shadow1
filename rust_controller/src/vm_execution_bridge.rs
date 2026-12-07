@@ -6064,11 +6064,19 @@ impl VmExecutionBridge {
         .await
         .map_err(|e| std::io::Error::other(e.to_string()))?
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidInput, e))?;
+        let target_tag: String = package_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("pkg")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
         let install_dir = if Self::path_is_dir_async(Path::new("/dev/shm")).await {
-            PathBuf::from("/dev/shm/shadow_movy_static_install")
+            PathBuf::from(format!("/dev/shm/movy_ctrl_tmp/static_{}", target_tag))
         } else {
-            std::env::temp_dir().join("shadow_movy_static_install")
+            std::env::temp_dir().join(format!("movy_ctrl_tmp_static_{}", target_tag))
         };
+        let _ = tokio::fs::create_dir_all(&install_dir).await;
         args.push("--install-dir".to_string());
         args.push(install_dir.display().to_string());
 
@@ -6862,8 +6870,17 @@ impl VmExecutionBridge {
         branch_offset: u64,
         install_dir: Option<&Path>,
     ) -> Result<ProcessRunResult, std::io::Error> {
+        let target_tag: String = package_path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("pkg")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
         let default_install = if Self::path_is_dir_async(Path::new("/dev/shm")).await {
-            Some(PathBuf::from("/dev/shm/shadow_movy_test_install"))
+            let dir = PathBuf::from(format!("/dev/shm/movy_ctrl_tmp/test_{}", target_tag));
+            let _ = tokio::fs::create_dir_all(&dir).await;
+            Some(dir)
         } else {
             None
         };

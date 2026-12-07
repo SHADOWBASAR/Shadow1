@@ -2086,6 +2086,14 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             child_env.setdefault("SHADOW_MAX_MOVY_WORKERS", str(DEFAULT_SAFE_MOVY_WORKERS))
             child_env.setdefault("SHADOW_MOVY_GRAPHQL_MAX_PAGES", "25")
             child_env.setdefault("SHADOW_MOVY_HISTORY_MAX_PAGES", "25")
+            worker_nice = int(os.environ.get("SHADOW_MOVY_WORKER_NICE", "0"))
+            def _movy_worker_preexec() -> None:
+                os.setpgrp()
+                if worker_nice > 0 and hasattr(os, "nice"):
+                    try:
+                        os.nice(min(19, worker_nice))
+                    except OSError:
+                        pass
             with open(log_path, "a", encoding="utf-8") as out_log:
                 proc = subprocess.Popen(
                     cmd_argv,
@@ -2093,7 +2101,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                     env=child_env,
                     stdout=out_log,
                     stderr=subprocess.STDOUT,
-                    preexec_fn=os.setpgrp,
+                    preexec_fn=_movy_worker_preexec,
                 )
             _apply_worker_rlimit_as(proc.pid, target)
             active_count += 1

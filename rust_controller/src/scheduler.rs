@@ -823,7 +823,13 @@ impl Ucb1Bandit {
         let discounted_total: f64 = active_arms
             .iter()
             .filter_map(|a| self.arms.get(a))
-            .map(|s| if s.discounted_pulls > 0.0 { s.discounted_pulls } else { s.pulls as f64 })
+            .map(|s| {
+                if s.discounted_pulls >= 1e-6 {
+                    s.discounted_pulls.max(1.0)
+                } else {
+                    s.pulls as f64
+                }
+            })
             .sum();
         let ln_t = discounted_total.max(1.0).ln();
         let mut best_arm = active_arms[0];
@@ -831,17 +837,8 @@ impl Ucb1Bandit {
 
         for arm in &active_arms {
             if let Some(stats) = self.arms.get(arm) {
-                let n_a = if stats.discounted_pulls > 0.0 {
-                    stats.discounted_pulls
-                } else {
-                    stats.pulls as f64
-                };
-                let exploration_term = self.exploration_c * (ln_t / n_a).sqrt();
-                let mean = if stats.discounted_pulls > 0.0 {
-                    stats.discounted_reward / n_a
-                } else {
-                    stats.empirical_mean
-                };
+                let (n_a, mean) = Self::stable_discounted_pulls_and_mean(stats);
+                let exploration_term = (self.exploration_c * (ln_t.max(0.0) / n_a).sqrt()).min(5.0);
                 let penalty = self.cognee_penalty_offset.get(arm).copied().unwrap_or(0.0);
                 let score = mean + exploration_term + penalty;
 
@@ -986,6 +983,10 @@ impl Ucb1Bandit {
             }
             stats.discounted_pulls *= gamma;
             stats.discounted_reward *= gamma;
+            if stats.discounted_pulls < 1e-9 {
+                stats.discounted_pulls = 0.0;
+                stats.discounted_reward = 0.0;
+            }
         }
 
         self.total_steps += 1;
@@ -1564,23 +1565,20 @@ impl Ucb1Bandit {
         let discounted_total: f64 = active_arms
             .iter()
             .filter_map(|a| self.arms.get(a))
-            .map(|s| if s.discounted_pulls > 0.0 { s.discounted_pulls } else { s.pulls as f64 })
+            .map(|s| {
+                if s.discounted_pulls >= 1e-6 {
+                    s.discounted_pulls.max(1.0)
+                } else {
+                    s.pulls as f64
+                }
+            })
             .sum();
         let ln_t = discounted_total.max(1.0).ln();
 
         let score_for_arm = |arm: ToolArm| -> f64 {
             if let Some(stats) = self.arms.get(&arm) {
-                let n_a = if stats.discounted_pulls > 0.0 {
-                    stats.discounted_pulls
-                } else {
-                    stats.pulls.max(1) as f64
-                };
-                let exploration_term = self.exploration_c * (ln_t / n_a).sqrt();
-                let mean = if stats.discounted_pulls > 0.0 {
-                    stats.discounted_reward / n_a
-                } else {
-                    stats.empirical_mean
-                };
+                let (n_a, mean) = Self::stable_discounted_pulls_and_mean(stats);
+                let exploration_term = (self.exploration_c * (ln_t.max(0.0) / n_a).sqrt()).min(5.0);
                 let penalty = self.cognee_penalty_offset.get(&arm).copied().unwrap_or(0.0);
                 mean + exploration_term + penalty + compute_prior(arm) + catalog_bonus(arm)
             } else {
@@ -1626,8 +1624,30 @@ impl Ucb1Bandit {
         (best_arm, false, highest_score)
     }
 
+    /// Numerically stable `(n_eff, mean)` for Discounted UCB1 (`PKG-92` B2 fix):
+    /// prevents `discounted_pulls` underflow (`~1e-18`) across repeated `record_pull=false`
+    /// timeouts from exploding `sqrt(ln(t) / n_a)` to `3.56e9`.
+    pub fn stable_discounted_pulls_and_mean(stats: &ArmStats) -> (f64, f64) {
+        if stats.discounted_pulls.is_finite() && stats.discounted_pulls >= 1e-6 {
+            let mean = if stats.discounted_reward.is_finite() {
+                (stats.discounted_reward / stats.discounted_pulls).clamp(0.0, 1.0)
+            } else {
+                stats.empirical_mean.clamp(0.0, 1.0)
+            };
+            (stats.discounted_pulls.max(1.0), mean)
+        } else {
+            let n_a = (stats.pulls.max(1)) as f64;
+            let mean = if stats.empirical_mean.is_finite() {
+                stats.empirical_mean.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            (n_a, mean)
+        }
+    }
+
     /// Computes the actual discounted UCB1 exploration bonus `c * sqrt(ln(N_total) / N_arm)`
-    /// for telemetry reporting (never a hardcoded `0.15`/`0.05` constant).
+    /// for telemetry reporting (never a hardcoded `0.15`/`0.05` constant, capped `<= 5.0`).
     pub fn compute_exploration_bonus(&self, arm: ToolArm) -> f64 {
         let active_arms: Vec<ToolArm> = ToolArm::all_arms_with_parallax()
             .iter()
@@ -1638,29 +1658,22 @@ impl Ucb1Bandit {
             .iter()
             .filter_map(|a| self.arms.get(a))
             .map(|s| {
-                if s.discounted_pulls > 0.0 {
-                    s.discounted_pulls
+                if s.discounted_pulls >= 1e-6 {
+                    s.discounted_pulls.max(1.0)
                 } else {
                     s.pulls as f64
                 }
             })
             .sum::<f64>()
             .max(1.0);
-        let arm_pulls = self
-            .arms
-            .get(&arm)
-            .map(|s| {
-                if s.discounted_pulls > 0.0 {
-                    s.discounted_pulls
-                } else {
-                    s.pulls as f64
-                }
-            })
-            .unwrap_or(0.0);
-        if arm_pulls <= 0.0 {
-            return self.exploration_c;
+        let Some(stats) = self.arms.get(&arm) else {
+            return self.exploration_c.min(5.0);
+        };
+        if stats.pulls == 0 && stats.discounted_pulls < 1e-6 {
+            return self.exploration_c.min(5.0);
         }
-        let bonus = self.exploration_c * (discounted_total.ln().max(0.0) / arm_pulls).sqrt();
+        let (arm_pulls, _) = Self::stable_discounted_pulls_and_mean(stats);
+        let bonus = (self.exploration_c * (discounted_total.ln().max(0.0) / arm_pulls).sqrt()).min(5.0);
         if bonus.is_finite() { bonus } else { 0.0 }
     }
 

@@ -1929,5 +1929,60 @@
     "E3": 0,
     "core_loop_accepted": true,
     "full_loop_accepted": false
+  },
+  "pkg90_95_fullpower_gcp_revela_azure_live_debug_2026_12_07": {
+    "date": "2026-12-07",
+    "verification_receipt": "artifacts/pkg90_95_receipts/pkg95_verification.json",
+    "packages_completed": [
+      "PKG-90",
+      "PKG-91",
+      "PKG-92",
+      "PKG-93",
+      "PKG-94",
+      "PKG-95"
+    ],
+    "next_package": "PKG-96",
+    "blockers_closed": [
+      "B1_FullForkPtbVerifier_grpc_vm_diagnostics",
+      "B2_Discounted_UCB1_explosion_fix_max_5_0",
+      "B3_Z3_SAT_awaiting_PTB_not_falsified_FP",
+      "B4_Movy_isolated_install_dir_and_PARALLAX_Completed",
+      "B5_Azure_Movy_nice_10_for_Revela_Skry_Knowdit_Prover",
+      "B6_stage_patched_control_package_py_distinct_digest",
+      "B7_GCP_memory_symlink_373k_corpus_kuzu_store_move_so_parity",
+      "B8_UCB_combination_feedback_to_30class_Leontief"
+    ],
+    "gcp_shadow_spot_control_primary": {
+      "controller_sha256": "17146b153832e5ec47a72efde284fc0a2df563337cc99a1feb59ed94f79c771c",
+      "services_active": "5/5",
+      "memory_symlink": "/srv/shadow/prod/data/memory",
+      "move_so_sha256": "fa01bd8598612b591de13ef3022a98eb7aabc6180e723e8ecd47ef611d10d96f",
+      "corpus_373740_present": true,
+      "kuzu_store_present": true,
+      "active_movy_workers": 12,
+      "live_debug_trace_active": true,
+      "max_observed_arm_score": 1.3869,
+      "jetson_receipt_gen": 1796649205,
+      "jetson_missions_rescored": 796
+    },
+    "azure_40_90_237_97_revela_formal": {
+      "controller_sha256": "7c765d0301d2f29e2498365a2c39d07289b210d9647b883149397e9854d8685d",
+      "services_active": "6/6",
+      "movy_worker_nice": 10,
+      "live_debug_trace_enabled": true,
+      "jetson_receipt_gen": 1796649205,
+      "jetson_missions_rescored": 796
+    },
+    "jetson_192_168_178_36": {
+      "checkpoint_seq": 341905794,
+      "generation": 1796649205,
+      "mrr_combined_8op": 0.986957,
+      "arrow_sha256": "f6a4050b8c91fb5ba5465c4536a3ef1e3144a7440826b9edd55d8d0f640fd2bb",
+      "sbf_sha256": "f23df86b12f2f3de4fa36c253bebcfec27cdab34d20221b1738f24dc4988fb50"
+    },
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
   }
 }

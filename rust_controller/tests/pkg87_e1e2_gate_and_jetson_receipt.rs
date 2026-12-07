@@ -180,3 +180,39 @@ fn test_pkg87_load_verified_jetson_leontief_priors_enforces_sha_and_checkpoint()
 
     let _ = std::fs::remove_dir_all(&ipc_dir);
 }
+
+#[tokio::test]
+async fn test_pkg90_full_fork_verifier_surfaces_grpc_and_bcs_diagnostics() {
+    use shadow_rust_controller::framework_adapters::FullForkPtbVerifier;
+
+    // Missing BCS surfaces explicit diagnostic instead of silent empty status
+    let rec_missing = FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs(
+        "CAND-PKG90-1",
+        "PROP-A1",
+        "A1",
+        2,
+        0.0,
+        "http://127.0.0.1:9",
+        None,
+    )
+    .await;
+    assert_eq!(rec_missing.grpc_status, "missing_bcs");
+    assert!(!rec_missing.technical_verified);
+
+    // Structurally invalid BCS surfaces invalid_bcs_v1 detail
+    let rec_bad = FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs(
+        "CAND-PKG90-2",
+        "PROP-A1",
+        "A1",
+        2,
+        0.0,
+        "http://127.0.0.1:9",
+        Some(b"not_valid_bcs"),
+    )
+    .await;
+    assert_eq!(rec_bad.grpc_status, "invalid_bcs_v1");
+    assert_eq!(
+        rec_bad.vm_error_detail.as_deref(),
+        Some("failed_is_structural_transaction_data_v1")
+    );
+}

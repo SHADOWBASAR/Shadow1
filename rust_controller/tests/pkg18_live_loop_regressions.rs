@@ -314,6 +314,10 @@ fn test_pkg18_f41_f42_f43_autocombo_call_schema_real_bcs_and_fail_closed_gate() 
         verified_at_checkpoint: 341_905_794,
         technical_verified: false,
         economic_bounty_eligible: false,
+        grpc_status: "vm_failed".to_string(),
+        vm_error_detail: Some("MoveAbort(0)".to_string()),
+        gas_computation_cost: 0,
+        events_count: 0,
     };
     FullForkPtbVerifier::enforce_on_strict_gate_verdict(&mut strict, &unconfirmed_fork);
     assert!(

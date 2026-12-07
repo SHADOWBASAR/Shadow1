@@ -1309,8 +1309,8 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-90",
-  "completed_through_pkg": "PKG-89",
-  "git_head": "13d6ef3c",
-  "git_head_full": "13d6ef3cdbfdb28cb0323d23ca6c66e5617ef874"
+  "active_pkg": "PKG-96",
+  "completed_through_pkg": "PKG-95",
+  "git_head": "22a5c1d5",
+  "git_head_full": "22a5c1d55a8b515f105963e6827f10f1dec7153c"
 }

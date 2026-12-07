@@ -6114,6 +6114,8 @@ def _collect_adaptive_30class_protocol_coupling(
         "kuzu_refutes": 0,
         "ledger_supports": 0,
         "ledger_refutes": 0,
+        "ucb_combo_supports": 0,
+        "ucb_combo_refutes": 0,
     }
     sev_mult_map = {"CRITICAL": 1.35, "HIGH": 1.0, "MEDIUM": 0.65, "LOW": 0.35}
 
@@ -6416,6 +6418,53 @@ def _collect_adaptive_30class_protocol_coupling(
         except OSError:
             pass
 
+    # 5b. PKG-92 (B8): UCB combination feedback (`combination_feedback_delta.jsonl`) -> 30-class domain coupling
+    # Fail-closed: strictly accepts grounded Class 2/3/4/6 outcomes and rejects CALIBRATION_ONLY / timeouts.
+    allowed_ucb_combo_classes = {
+        "CLASS2_COVERAGE": True,
+        "CLASS4_CONFIRMED": True,
+        "CLASS3_REFUTED": False,
+        "CLASS6_FALSIFIED_FP": False,
+    }
+    combo_fb_path = resolved_ipc_dir / "combination_feedback_delta.jsonl"
+    if combo_fb_path.is_file():
+        try:
+            with open(combo_fb_path, "r", encoding="utf-8", errors="ignore") as cf:
+                raw_lines = cf.readlines()[-2000:]
+            for line in raw_lines:
+                if not line.strip():
+                    continue
+                try:
+                    rec = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if not isinstance(rec, dict) or rec.get("calibration_only") is True or is_calibration_finding_record(rec):
+                    continue
+                rcls = str(rec.get("reward_class") or "").strip().upper()
+                if rcls not in allowed_ucb_combo_classes:
+                    continue
+                expected_support = allowed_ucb_combo_classes[rcls]
+                is_sup = bool(rec.get("is_support", expected_support)) and expected_support
+                target_p = str(rec.get("protocol") or "")
+                fn_hint = str(rec.get("module_fn") or "").strip()
+                triple_id = str(rec.get("defect_triple_id") or "")
+                blob = f"{triple_id} {target_p} {fn_hint}"
+                try:
+                    raw_w = float(rec.get("weight", 0.25))
+                    w = raw_w if math.isfinite(raw_w) else 0.25
+                except (ValueError, TypeError):
+                    w = 0.25
+                _record_outcome(
+                    is_support=is_sup,
+                    weight=w,
+                    source_prefix="ucb_combo",
+                    target_text=f"{target_p} {fn_hint}",
+                    class_codes=_extract_30class_codes(blob, valid_codes),
+                    fn_hint=fn_hint,
+                )
+        except OSError:
+            pass
+
     # 6. Compute per-protocol producer->propagator->monetizer chain corroboration multipliers
     proto_chain_mult = [1.0] * n
     corroborated_chain_protocols: List[str] = []
@@ -6440,12 +6489,14 @@ def _collect_adaptive_30class_protocol_coupling(
         + source_counts["cognee_supports"]
         + source_counts["kuzu_supports"]
         + source_counts["ledger_supports"]
+        + source_counts["ucb_combo_supports"]
     )
     total_refutes_events = (
         source_counts["sophia_refutes"]
         + source_counts["cognee_refutes"]
         + source_counts["kuzu_refutes"]
         + source_counts["ledger_refutes"]
+        + source_counts["ucb_combo_refutes"]
     )
     return {
         "taxonomy": taxonomy,

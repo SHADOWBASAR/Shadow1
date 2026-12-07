@@ -1,0 +1,65 @@
+{
+  "schema_version": "pkg90_95_verification_v1",
+  "date": "2026-12-07",
+  "packages": ["PKG-90", "PKG-91", "PKG-92", "PKG-93", "PKG-94", "PKG-95"],
+  "local_tests": {
+    "rust_suites": {
+      "pkg25_ucb_knowledge_and_parallel_validation": "26 passed, 0 failed",
+      "pkg72_closed_loop_ucb_antifp_ptb": "9 passed, 0 failed",
+      "pkg75_p0_regressions": "11 passed, 0 failed",
+      "pkg87_e1e2_gate_and_jetson_receipt": "4 passed, 0 failed",
+      "pkg92_ucb_and_combination_feedback": "3 passed, 0 failed",
+      "pkg18_live_loop_regressions": "passed"
+    },
+    "python_suites": {
+      "pkg90_pkg92_pkg84_allowlist": "16 passed, 0 failed"
+    },
+    "guards": {
+      "check_protection_bound_local_crates": 28,
+      "check_doc_integrity_ok": true,
+      "implementation_plan_bytes": 899243,
+      "render_ai_ignores_problems": 0
+    }
+  },
+  "gcp_shadow_spot_control": {
+    "role": "12-vCPU / 112-GiB Primary Full-Power Execution Node",
+    "controller_sha256": "17146b153832e5ec47a72efde284fc0a2df563337cc99a1feb59ed94f79c771c",
+    "proc_exe_match": true,
+    "units_active": "5/5",
+    "memory_symlink": "/srv/shadow/prod/data/memory",
+    "move_so_sha256": "fa01bd8598612b591de13ef3022a98eb7aabc6180e723e8ecd47ef611d10d96f",
+    "tree_sitter_move_loaded": true,
+    "corpus_373740_synced": true,
+    "kuzu_store_synced": true,
+    "active_movy_workers": 12,
+    "live_debug_trace_path": "/dev/shm/shadow_ipc/live_debug_trace.jsonl",
+    "observed_arm_scores_bounded": [1.3869, 1.3407, 1.3136, 1.3257],
+    "parallax_replay_status": "Completed (bcs_len=506, bcs_reason=ok)",
+    "jetson_receipt_verified": {
+      "checkpoint": 341905794,
+      "generation": 1796649205,
+      "arrow_sha256": "f6a4050b8c91fb5ba5465c4536a3ef1e3144a7440826b9edd55d8d0f640fd2bb",
+      "sbf_sha256": "f23df86b12f2f3de4fa36c253bebcfec27cdab34d20221b1738f24dc4988fb50",
+      "missions_rescored": 796
+    }
+  },
+  "azure_40_90_237_97": {
+    "role": "8-vCPU / 64-GiB Dedicated Revela + Formal/Static + Telemetry Node",
+    "controller_sha256": "7c765d0301d2f29e2498365a2c39d07289b210d9647b883149397e9854d8685d",
+    "proc_exe_match": true,
+    "units_active": "6/6",
+    "movy_worker_nice": 10,
+    "live_debug_enabled": true,
+    "jetson_receipt_verified": {
+      "checkpoint": 341905794,
+      "generation": 1796649205,
+      "missions_rescored": 796
+    }
+  },
+  "honest_evidence_verdict": {
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
+  }
+}
