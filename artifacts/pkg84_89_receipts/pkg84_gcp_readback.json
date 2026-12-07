@@ -1,0 +1,114 @@
+{
+  "package": "PKG-84",
+  "timestamp_utc": "2026-12-07T11:09:26Z",
+  "vm": {
+    "name": "shadow-spot-control",
+    "zone": "europe-west3-a",
+    "project": "project-6edb9a2f-24f9-4dec-a8c",
+    "account": "Ersin.basar@web.de",
+    "internal_ip": "10.156.0.2",
+    "external_ip": "34.159.211.156"
+  },
+  "systemd_services": {
+    "shadow-shm-hydrate": {
+      "active": "active",
+      "substate": "exited",
+      "enabled": true,
+      "unit_path": "/etc/systemd/system/shadow-shm-hydrate.service",
+      "script_path": "/usr/local/bin/shadow-shm-hydrate.sh"
+    },
+    "shadow-parallax-fork-9002": {
+      "active": "active",
+      "substate": "running",
+      "checkpoint": 341905794
+    },
+    "shadow-parallax-fork-9005": {
+      "active": "active",
+      "substate": "running",
+      "checkpoint": 341905794
+    },
+    "shadow-movy-orchestrator": {
+      "active": "active",
+      "substate": "running",
+      "worker_rotation_secs": 14400,
+      "max_movy_workers_env": 10,
+      "observed_movy_processes": 11
+    },
+    "shadow-rust-controller": {
+      "active": "active",
+      "substate": "running",
+      "main_pid": 152376,
+      "locked_degraded_since_pid_start": 0
+    }
+  },
+  "logind_ipc_persistence": {
+    "config_path": "/etc/systemd/logind.conf.d/99-shadow-keep-ipc.conf",
+    "remove_ipc": "no",
+    "linger_user": "ersin_basar_web_de",
+    "verified_across_ssh_logout": true
+  },
+  "shm_hydrated_master_snapshot": {
+    "env.bin": {
+      "size_bytes": 9572683,
+      "sha256": "271dff8f31c7e0c768e66843e09025e474fa3f7ac30d01079d4ce5faa244141b"
+    },
+    "fuzz_meta.json": {
+      "size_bytes": 100614729,
+      "sha256": "2ed920ced7277439f945f5150fb4c3009269b9dd07af9929e3234f1c"
+    }
+  },
+  "shm_ipc_arrows_and_artifacts": {
+    "kuzu_cpg_projection.arrow": {
+      "size_bytes": 913842,
+      "sha256": "62354c57523136753bf500df468f7b3bf6f4ccb25568e0742d1960c9ed474348",
+      "row_count": 2273
+    },
+    "kuzu_l2_w1_w10.arrow": {
+      "size_bytes": 845032,
+      "sha256": "6a262de0bef5ded4d7266ea2d15fe09c05f1f461847b301e7c5a5ed142ddb598"
+    },
+    "leontief_atlas_priors.arrow": {
+      "size_bytes": 537306,
+      "sha256": "663c9d64a4404ab2364935ee69e9874d2175ab410dcd99ca2c58014c3285f703"
+    },
+    "kuzu_l2_w1_w10_index.json": {
+      "present": true
+    },
+    "leontief_atlas_priors.sbf": {
+      "present": true
+    },
+    "leontief_atlas_priors.json": {
+      "present": true
+    }
+  },
+  "knowledge_stores": {
+    "root": "/opt/shadow/current/data/knowledge_stores",
+    "manifest_files_checked": 24,
+    "manifest_files_passed": 24,
+    "manifest_mismatches": [],
+    "load_unified_vulnerability_knowledge_counts": {
+      "domain_patterns": 94,
+      "group1_findings": 1188,
+      "defect_classes": 30,
+      "couplings_8": 8,
+      "knowledge_stores_present": 5
+    }
+  },
+  "kuzu_readonly_counts": {
+    "kuzu_db": {
+      "path": "/srv/shadow/prod/data/memory/kuzu_db",
+      "total_nodes": 15020,
+      "total_edges": 2935
+    },
+    "kuzu_cpg_db": {
+      "path": "/srv/shadow/prod/data/memory/kuzu_cpg.db",
+      "total_nodes": 330,
+      "total_edges": 270
+    }
+  },
+  "offline_tests": {
+    "command": "pytest -q tests/test_pkg84_gcp_shm_hydration.py",
+    "passed": 3,
+    "failed": 0
+  }
+}

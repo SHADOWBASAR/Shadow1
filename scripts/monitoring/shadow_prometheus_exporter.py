@@ -1306,7 +1306,14 @@ def get_metrics_text():
     bytes_9002 = get_dir_size_cached("/mnt/disks/shadow-data/sui_fork_data/rpc_store") or get_dir_size_cached(os.path.join(BASE_DIR, "sui_fork_data/rpc_store"))
     bytes_9005 = get_dir_size_cached("/mnt/disks/shadow-data/sui_fork_data_341905794/rpc_store") or get_dir_size_cached(os.path.join(BASE_DIR, "sui_fork_data_341905794/rpc_store"))
 
-    output.append(f'shadow_sui_fork_real_up{{port="9002",checkpoint="339738000"}} {up_9002}')
+    # The configured fork height is independent of socket liveness.
+    raw_checkpoint = os.environ.get("SHADOW_PARALLAX_CHECKPOINT", "").strip()
+    checkpoint_9002 = 341905794
+    if re.fullmatch(r"[0-9]{1,20}", raw_checkpoint):
+        height = int(raw_checkpoint)
+        if height < 1 << 64:
+            checkpoint_9002 = height
+    output.append(f'shadow_sui_fork_real_up{{port="9002",checkpoint="{checkpoint_9002}"}} {up_9002}')
     output.append(f'shadow_sui_fork_real_up{{port="9005",checkpoint="341905794"}} {up_9005}')
     output.append(f'shadow_sui_fork_ssd_bytes{{dir="sui_fork_data"}} {bytes_9002}')
     output.append(f'shadow_sui_fork_ssd_bytes{{dir="sui_fork_data_341905794"}} {bytes_9005}')

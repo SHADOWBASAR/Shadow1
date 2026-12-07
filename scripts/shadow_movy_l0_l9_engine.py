@@ -3602,10 +3602,19 @@ class MovyOfflineEngine:
                         )
 
             pkg_versions = [f"{p.name}:v{p.version}" for p in self.packages] or ["mainnet:v1"]
-            snapshot = cartographer.build_four_maps(extracted_modules, package_versions=pkg_versions)
+            # An aggregate snapshot has no single package version.
+            pkg = self.packages[0] if len(self.packages) == 1 else None
+            records = [r for r in (getattr(self, "version_records", None) or [])
+                       if pkg is not None and r.get("family", pkg.name) == pkg.name]
+            snapshot = cartographer.build_four_maps(
+                extracted_modules, package_versions=pkg_versions,
+                package_version=str(pkg.version) if pkg is not None else None,
+                version_records=records,
+            )
             return {
                 "in_memory_only": True,
                 "snapshot_sha256": snapshot.snapshot_sha256,
+                "version_interval_match": snapshot.program_map.get("version_interval_match"),
                 "module_count": int(snapshot.program_map.get("module_count", 0)),
                 "causal_edges_count": len(snapshot.causal_map.get("causal_edges", [])),
                 "oracle_consumers_count": len(snapshot.economic_map.get("oracle_consumers", [])),

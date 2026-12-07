@@ -533,6 +533,8 @@ class ASIArchSwarmCoordinator:
         legacy_objects: tuple[str, ...] | list[str] | str | None = None,
         strategy_arm: str | None = None,
         update_bandit: bool = True,
+        package_version: str | None = None,
+        version_records: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Run all 4 phase-shifted dimensions of the ASI-Arch Swarm on Move source modules."""
         # Phase A: Cartographer (Cognee ECL Extract & Cognify + 4-Map Mathematical Cartography)
@@ -544,7 +546,18 @@ class ASIArchSwarmCoordinator:
             )
             for item in move_files
         ]
-        four_maps = self.cartographer.build_four_maps(modules=extracted_modules)
+        if package_version is None:
+            # Legacy context labels (e.g. pkg:v18) need not be numeric versions.
+            match = re.fullmatch(r"(?:[^:]+:)?v?([0-9]+(?:\.[0-9]+)*)", new_version)
+            package_version = match[1] if match else None
+        if version_records is None:
+            version_records = getattr(self, "version_records", None) or []
+        families = {module.package_name for module in extracted_modules} or {target_protocol}
+        four_maps = self.cartographer.build_four_maps(
+            modules=extracted_modules, package_version=package_version,
+            version_records=[r for r in version_records if r.get("family") is None
+                             or (len(families) == 1 and r["family"] in families)],
+        )
         ctx_4d = self._build_4d_context(
             extracted_modules,
             old_version=old_version,

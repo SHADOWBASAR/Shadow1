@@ -1641,6 +1641,72 @@ def build_rotating_17_plus_triplet_commands(
     return commands
 
 
+def _observe_jetson_delivery(ipc_root: Path) -> Path | None:
+    """Verify optional local Jetson delivery receipt and return validated directory if SHA-256 matches."""
+    directory = ipc_root.resolve() / "jetson"
+    try:
+        if directory.resolve() != directory:
+            return None
+        receipt = directory / "jetson_delivery_receipt.json"
+        if receipt.resolve() != receipt or not receipt.is_file():
+            return None
+        with receipt.open("rb") as src:
+            raw = src.read(65537)
+        if len(raw) > 65536:
+            return None
+        meta = json.loads(raw)
+        if not isinstance(meta, dict) or meta.get("checkpoint") != 341905794:
+            return None
+        gen = meta.get("generation")
+        if type(gen) is not int or gen < 0:
+            return None
+        for suffix in ("arrow", "sbf"):
+            expected = meta.get(f"{suffix}_sha256")
+            artifact = directory / f"leontief_atlas_priors.{suffix}"
+            if not isinstance(expected, str) or not re.fullmatch("[0-9a-f]{64}", expected):
+                return None
+            if artifact.resolve() != artifact or not artifact.is_file() or not artifact.stat().st_size:
+                return None
+            digest = hashlib.sha256()
+            with artifact.open("rb") as src:
+                for chunk in iter(lambda: src.read(1 << 20), b""):
+                    digest.update(chunk)
+            if digest.hexdigest() != expected:
+                return None
+    except (OSError, ValueError, RecursionError, RuntimeError):
+        return None
+    log(f"[JetsonReceiptConsumed] arrow_sha256={meta['arrow_sha256']} "
+        f"sbf_sha256={meta['sbf_sha256']} cp={meta['checkpoint']} gen={gen}")
+    return directory
+
+
+def _load_jetson_target_priors_bounded(jetson_dir: Path | None) -> dict[str, float]:
+    """Load bounded E1 priors per protocol token/digest from verified Jetson JSON."""
+    if jetson_dir is None:
+        return {}
+    pjson = jetson_dir / "leontief_atlas_priors.json"
+    if not pjson.is_file():
+        return {}
+    try:
+        data = json.loads(pjson.read_text(encoding="utf-8", errors="ignore"))
+        rows = data.get("priors") if isinstance(data, dict) else (data if isinstance(data, list) else [])
+        out: dict[str, float] = {}
+        for row in rows or []:
+            if not isinstance(row, dict):
+                continue
+            raw_p = float(row.get("bounded_e1_prior") or row.get("e1_prior_bonus") or 0.0)
+            if not math.isfinite(raw_p) or raw_p <= 0.0:
+                continue
+            capped = min(0.20, raw_p)
+            for key_field in ("doc_package_key", "move_package_digest"):
+                val = str(row.get(key_field) or "").strip().lower()
+                if val:
+                    out[val] = max(out.get(val, 0.0), capped)
+        return out
+    except Exception:
+        return {}
+
+
 def rank_and_rotate_movy_targets(
     commands: dict[str, str] | None = None,
     *,
@@ -1656,16 +1722,32 @@ def rank_and_rotate_movy_targets(
         return [], {"cursor": 0, "total_targets": 0, "active_targets": [], "rotation_advanced": False}
 
     eff_ipc = ipc_dir or SHM_IPC
+    verified_jetson_dir = _observe_jetson_delivery(Path(eff_ipc))
+    jetson_proto_priors = _load_jetson_target_priors_bounded(verified_jetson_dir)
     eff_now = float(now_ts if now_ts is not None else time.time())
     rot_secs = max(60, int(rotation_interval_secs if rotation_interval_secs is not None else WORKER_ROTATION_SECS))
     window = max(1, min(int(max_workers), len(pool)))
 
+    eff_state_path = Path(state_path) if state_path else Path(eff_ipc) / "movy_rotation_state.json"
+    visit_counts: dict[str, int] = {}
+    if eff_state_path.is_file():
+        try:
+            loaded_st = json.loads(eff_state_path.read_text(encoding="utf-8"))
+            if isinstance(loaded_st, dict) and isinstance(loaded_st.get("visit_counts"), dict):
+                visit_counts = {str(k): max(0, int(v)) for k, v in loaded_st["visit_counts"].items()}
+        except Exception:
+            visit_counts = {}
+
     # Read Leontief SBF scores + offline NonlinearGraphEngine projection (bounded <= 0.20, 0 hot-path DB locks)
-    sbf_scores: dict[str, int] = {}
-    for sp in (
+    sbf_candidates = []
+    if verified_jetson_dir is not None:
+        sbf_candidates.append(str(verified_jetson_dir / "leontief_atlas_priors.sbf"))
+    sbf_candidates.extend([
         os.path.join(eff_ipc, "leontief_atlas_priors.sbf"),
         str(WORKSPACE_DIR / "data" / "memory" / "leontief_atlas_priors.sbf"),
-    ):
+    ])
+    sbf_scores: dict[str, int] = {}
+    for sp in sbf_candidates:
         if os.path.isfile(sp):
             try:
                 sbf_scores = _parse_sbf_priors_scores(sp)
@@ -1693,6 +1775,16 @@ def rank_and_rotate_movy_targets(
         if pkgs and sbf_scores:
             pkg_best = max((sbf_scores.get(p.lower(), 0) for p in pkgs), default=0)
             score += pkg_best / 5000.0
+        if jetson_proto_priors:
+            visits = visit_counts.get(target, 0)
+            raw_j = 0.0
+            for p in pkgs or ():
+                raw_j = max(raw_j, jetson_proto_priors.get(p.lower(), 0.0))
+            proto_key_low = str(spec.get("leontief_protocol_key") or target).lower()
+            for k_j, v_j in jetson_proto_priors.items():
+                if k_j in proto_key_low or proto_key_low.split("_")[0] in k_j:
+                    raw_j = max(raw_j, v_j)
+            score += min(0.20 / (1.0 + visits), raw_j / (1.0 + visits))
         if projector is not None:
             proto_key = str(spec.get("leontief_protocol_key") or target)
             try:
@@ -1711,7 +1803,6 @@ def rank_and_rotate_movy_targets(
     scored.sort(key=lambda item: (-item[0], -item[1]))
     ordered_targets = [(target, pool[target]) for _, _, target in scored]
 
-    eff_state_path = Path(state_path) if state_path else Path(eff_ipc) / "movy_rotation_state.json"
     cursor = 0
     last_rotated_ts = 0.0
     if eff_state_path.is_file():
@@ -1734,6 +1825,8 @@ def rank_and_rotate_movy_targets(
         rotation_advanced = True
 
     active_slice = [ordered_targets[(cursor + offset) % len(ordered_targets)] for offset in range(window)]
+    for act_t, _ in active_slice:
+        visit_counts[act_t] = visit_counts.get(act_t, 0) + 1
     meta = {
         "cursor": cursor,
         "total_targets": len(ordered_targets),
@@ -1743,6 +1836,8 @@ def rank_and_rotate_movy_targets(
         "rotation_advanced": rotation_advanced,
         "active_targets": [t for t, _ in active_slice],
         "ranked_order": [t for t, _ in ordered_targets],
+        "jetson_receipt_consumed": bool(verified_jetson_dir is not None),
+        "visit_counts": visit_counts,
     }
     try:
         eff_state_path.parent.mkdir(parents=True, exist_ok=True)
@@ -3300,8 +3395,8 @@ def _collect_target_knowdit_and_leontief_scores(
             for fact in (kd_data.get("facts") or []) if isinstance(kd_data, dict) else []:
                 if not isinstance(fact, dict):
                     continue
-                proto = str(fact.get("protocol") or "").lower()
-                if target_tok not in proto and proto not in target.lower():
+                proto = str(fact.get("protocol") or "").strip().casefold()
+                if not proto or proto != target.strip().casefold():
                     continue
                 mod_key = str(fact.get("module_key") or "").strip()
                 sym = str(fact.get("symbol") or "").strip()
@@ -3332,11 +3427,121 @@ def _collect_target_knowdit_and_leontief_scores(
                 norm = _normalize_movy_score_key_for_target(mfn, allowed_pkg_norms)
                 if norm:
                     prior_val = float(row.get("bounded_e1_prior") or row.get("e1_prior_bonus") or 0.0)
-                    sc = max(550, min(990, int(round(500.0 + prior_val * 2400.0))))
+                    adj_val = float(row.get("adjoint_y") or row.get("adjoint_value") or 0.0)
+                    eff_val = float(row.get("stage_effort_x") or row.get("effort_x") or 0.0)
+                    sc = max(
+                        550,
+                        min(
+                            998,
+                            int(
+                                round(
+                                    550.0
+                                    + min(0.20, max(0.0, prior_val)) * 1800.0
+                                    + min(0.50, max(0.0, adj_val)) * 140.0
+                                    + min(0.50, max(0.0, eff_val)) * 30.0
+                                )
+                            ),
+                        ),
+                    )
                     scores[norm] = max(scores.get(norm, 0), sc)
         except Exception:
             pass
     return scores
+
+
+def _differentiate_top_function_scores(
+    raw_scores: dict[str, int],
+    rank_signals: dict[str, tuple[float, float, float, float]] | None = None,
+) -> tuple[dict[str, int], list[str]]:
+    """Prevent flat 1000-score clamp ties and preserve strict descending prior ranking in 550..999."""
+    if not raw_scores:
+        return {}, []
+    signals = rank_signals or {}
+    capped = {k: max(1, min(999, int(v))) for k, v in raw_scores.items()}
+    ordered_keys = sorted(
+        capped.keys(),
+        key=lambda k: (
+            -capped[k],
+            -(signals.get(k, (0.0, 0.0, 0.0, 0.0))[1]),
+            -(signals.get(k, (0.0, 0.0, 0.0, 0.0))[2]),
+            -(signals.get(k, (0.0, 0.0, 0.0, 0.0))[3]),
+            k,
+        ),
+    )
+    differentiated: dict[str, int] = {}
+    prev_val = 1000
+    for idx, k in enumerate(ordered_keys):
+        base = capped[k]
+        if idx > 0 and base >= 850 and base >= prev_val:
+            base = max(550, prev_val - 1)
+        differentiated[k] = base
+        prev_val = base
+    return differentiated, ordered_keys
+
+
+def _collect_target_grounded_smt_and_seed_delta(
+    target: str,
+    eff_ipc: str,
+    eff_runs: str,
+    allowed_pkg_norms: set[str],
+    eff_checkpoint: int,
+) -> tuple[list[str], list[str], int]:
+    """Discover target-bound grounded .smt2 files and copy valid target sat_bcs_seed_*.json into worker corpus/."""
+    target_low = target.strip().lower()
+    target_tok = target_low.split("_")[0]
+    smt_dir = Path(eff_ipc) / "grounded_smt_queue"
+    grounded_smt: list[str] = []
+    if smt_dir.is_dir():
+        for smt_f in sorted(smt_dir.glob("*.smt2")):
+            name_low = smt_f.name.lower()
+            if target_low in name_low or (target_tok and target_tok in name_low):
+                grounded_smt.append(str(smt_f))
+                if len(grounded_smt) >= 32:
+                    break
+
+    corpus_dir = Path(eff_runs) / target / "output_latest" / "corpus"
+    seed_sources = [smt_dir, Path(eff_ipc) / "seeds", Path(eff_runs) / target / "output_latest" / "seeds"]
+    seed_digests: list[str] = []
+    seed_delta = 0
+    reject_markers = ("mock", "calibration", "test_coin", "synthetic_only")
+    for sdir in seed_sources:
+        if not sdir.is_dir():
+            continue
+        for seed_f in sorted(sdir.glob("sat_bcs_seed_*.json")):
+            try:
+                raw_bytes = seed_f.read_bytes()
+                raw_txt = raw_bytes.decode("utf-8", errors="ignore")
+                low_txt = raw_txt.lower()
+                if any(mk in low_txt for mk in reject_markers):
+                    continue
+                doc = json.loads(raw_txt)
+                if not isinstance(doc, dict):
+                    continue
+                seed_cp = doc.get("checkpoint")
+                if seed_cp is not None and int(seed_cp) != eff_checkpoint:
+                    continue
+                seed_pkg = str(doc.get("package_digest") or doc.get("package") or "").strip().lower()
+                seed_tgt = str(doc.get("target") or doc.get("protocol") or "").strip().lower()
+                pkg_ok = (not allowed_pkg_norms) or (seed_pkg in allowed_pkg_norms) or any(
+                    pkg in low_txt for pkg in allowed_pkg_norms
+                )
+                tgt_ok = (not seed_tgt) or (seed_tgt == target_low) or (target_tok and target_tok in seed_tgt)
+                if not (pkg_ok and tgt_ok):
+                    continue
+                digest = hashlib.sha256(raw_bytes).hexdigest()
+                if digest not in seed_digests:
+                    seed_digests.append(digest)
+                if (Path(eff_runs) / target / "output_latest").is_dir():
+                    corpus_dir.mkdir(parents=True, exist_ok=True)
+                    dest = corpus_dir / seed_f.name
+                    if not dest.exists():
+                        tmp = corpus_dir / f".{seed_f.name}.tmp.{os.getpid()}"
+                        tmp.write_bytes(raw_bytes)
+                        os.replace(tmp, dest)
+                        seed_delta += 1
+            except Exception:
+                continue
+    return grounded_smt, seed_digests[:32], seed_delta
 
 
 def _build_default_control_profile_for_target(target: str) -> dict[str, Any]:
@@ -4408,6 +4613,7 @@ def generate_target_movy_controls(
     eff_runs = movy_runs_dir or MOVY_RUNS
     eff_wit = solver_witnesses_path or SHM_WITNESSES
     os.makedirs(eff_ipc, exist_ok=True)
+    _observe_jetson_delivery(Path(eff_ipc))
 
     witness_magic_by_target: dict[str, list[str]] = {}
     if eff_wit and os.path.isfile(eff_wit):
@@ -4543,6 +4749,33 @@ def generate_target_movy_controls(
         for k, v in _collect_target_knowdit_and_leontief_scores(target, allowed_pkg_norms, eff_ipc).items():
             merged_scores[k] = max(merged_scores.get(k, 0), int(v))
 
+        # Collect Leontief float priors for strict tie-breaking in function_scores / function_prior_order
+        fn_rank_signals: dict[str, tuple[float, float, float, float]] = {}
+        leo_file = Path(eff_ipc) / "jetson" / "leontief_atlas_priors.json"
+        if not leo_file.is_file():
+            leo_file = Path(eff_ipc) / "leontief_atlas_priors.json"
+        if leo_file.is_file():
+            try:
+                ldata = json.loads(leo_file.read_text(encoding="utf-8", errors="ignore"))
+                lrows = ldata.get("priors") if isinstance(ldata, dict) else (ldata if isinstance(ldata, list) else [])
+                target_tok_low = target.lower().split("_")[0]
+                for lrow in lrows or []:
+                    if not isinstance(lrow, dict):
+                        continue
+                    dkey = str(lrow.get("doc_package_key") or "").lower()
+                    if target_tok_low not in dkey and dkey.split("-")[0] not in target.lower():
+                        continue
+                    ckey = _normalize_movy_score_key_for_target(
+                        str(lrow.get("module_function") or ""), allowed_pkg_norms
+                    )
+                    if ckey:
+                        p_e1 = float(lrow.get("bounded_e1_prior") or lrow.get("e1_prior_bonus") or 0.0)
+                        a_y = float(lrow.get("adjoint_y") or lrow.get("adjoint_value") or 0.0)
+                        s_x = float(lrow.get("stage_effort_x") or lrow.get("effort_x") or 0.0)
+                        fn_rank_signals[ckey] = (float(merged_scores.get(ckey, 0)), p_e1, a_y, s_x)
+            except Exception:
+                pass
+
         vuln_match = (
             _match_vuln_knowledge(vuln_knowledge, target, str(profile.get("target_module") or ""), str(profile.get("target_function") or ""))
             if _match_vuln_knowledge is not None and vuln_knowledge
@@ -4557,6 +4790,10 @@ def generate_target_movy_controls(
             ):
                 merged_scores[clean_hk] = max(merged_scores.get(clean_hk, 0), int(hv))
 
+        merged_scores, function_prior_order = _differentiate_top_function_scores(
+            merged_scores, fn_rank_signals
+        )
+
         magic_numbers: list[str] = []
         for m in list(existing.get("magic_numbers") or []) + witness_magic_by_target.get(target, []):
             ms = str(m).strip()
@@ -4569,13 +4806,13 @@ def generate_target_movy_controls(
                 magic_numbers.append(ms)
         magic_numbers = magic_numbers[:32]
 
-        merged_priv = sorted(
-            set(
-                [_sanitize_function_score_key(k) for k in (existing.get("privilege_functions") or []) if str(k).strip()]
-                + [_sanitize_function_score_key(k) for k in (existing.get("priority_functions") or []) if str(k).strip()]
-                + list(profile["function_scores"].keys())
-            )
+        raw_priv_candidates = (
+            list(function_prior_order[:16])
+            + [_sanitize_function_score_key(k) for k in (existing.get("privilege_functions") or []) if str(k).strip()]
+            + [_sanitize_function_score_key(k) for k in (existing.get("priority_functions") or []) if str(k).strip()]
+            + list(profile["function_scores"].keys())
         )
+        merged_priv = _merge_unique_str_list(raw_priv_candidates, [])
         preserved_ptb_commands = _merge_unique_str_list(existing.get("ptb_commands") or [], [])
         existing_hints = list(existing.get("kuzu_hints") or [])
         supp_hints = list(supp_data.get("hints_by_target", {}).get(target) or [])
@@ -4600,6 +4837,12 @@ def generate_target_movy_controls(
             p for p in _merge_unique_str_list(existing.get("grounded_smt_files") or [], [])
             if "synthetic_hypothesis_queue" not in p
         ]
+        discovered_smt, transmuted_seed_digests, seed_queue_delta = (
+            _collect_target_grounded_smt_and_seed_delta(
+                target, eff_ipc, eff_runs, allowed_pkg_norms, eff_checkpoint
+            )
+        )
+        preserved_grounded_smt = _merge_unique_str_list(preserved_grounded_smt, discovered_smt)
         preserved_synth_smt = _merge_unique_str_list(existing.get("synthetic_hypothesis_smt_files") or [], [])
         preserved_ptb_cmd_objs = list(existing.get("ptb_command_objects") or [])
         preserved_taint_flows = list(existing.get("kuzu_cpg_taint_flows") or [])
@@ -4686,6 +4929,7 @@ def generate_target_movy_controls(
             "epoch": MAINNET_LATEST_EPOCH,
             "rpc_endpoint": PARALLAX_RPC,
             "function_scores": merged_scores,
+            "function_prior_order": function_prior_order,
             "privilege_functions": merged_priv,
             "priority_functions": list(merged_priv),
             "disabled_mutators": list(existing.get("disabled_mutators") or profile["disabled_mutators"]),
@@ -4693,6 +4937,8 @@ def generate_target_movy_controls(
             "invariants": preserved_invariants,
             "auto_combos": preserved_auto_combos,
             "grounded_smt_files": preserved_grounded_smt,
+            "transmuted_bcs_seed_digests": transmuted_seed_digests,
+            "seed_queue_delta": seed_queue_delta,
             "pyth_feed_telemetry": target_pyth_telemetry,
             "vulnerability_knowledge_context": {
                 "domain_patterns_matched": int(vuln_match.get("matched_patterns_count", 0)),

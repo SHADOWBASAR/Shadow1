@@ -3359,6 +3359,155 @@ pub fn select_next_adaptive_mission_idx_with_grounding(
     }
 }
 
+/// Verified cross-node Jetson receipt summary (`PKG-85` / `PKG-87`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JetsonReceiptSummary {
+    pub arrow_sha256: String,
+    pub sbf_sha256: String,
+    pub checkpoint: u64,
+    pub generation: u64,
+}
+
+fn sha256_hex_bytes(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        out.push_str(&format!("{:02x}", b));
+    }
+    out
+}
+
+/// Reads `<ipc_dir>/jetson/jetson_delivery_receipt.json` plus regular `.arrow`/`.sbf` artifacts,
+/// verifies exact SHA-256 checksums, checkpoint alignment, and the 5 stability guards (`fail-closed`).
+pub fn load_verified_jetson_leontief_priors(
+    ipc_dir: &Path,
+    expected_checkpoint: Option<u64>,
+) -> Option<(JetsonReceiptSummary, Vec<LeontiefAtlasPrior>)> {
+    let jetson_dir = ipc_dir.join("jetson");
+    let receipt_path = jetson_dir.join("jetson_delivery_receipt.json");
+    if !receipt_path.is_file() {
+        return None;
+    }
+    let receipt_raw = std::fs::read_to_string(&receipt_path).ok()?;
+    let receipt_val: serde_json::Value = serde_json::from_str(&receipt_raw).ok()?;
+    let cp = receipt_val
+        .get("checkpoint")
+        .or_else(|| receipt_val.get("checkpoint_seq"))
+        .and_then(|v| v.as_u64())?;
+    if let Some(exp_cp) = expected_checkpoint {
+        if cp != exp_cp {
+            return None;
+        }
+    }
+    let generation = receipt_val.get("generation").and_then(|v| v.as_u64())?;
+    let expected_arrow_sha = receipt_val.get("arrow_sha256")?.as_str()?.trim().to_ascii_lowercase();
+    let expected_sbf_sha = receipt_val.get("sbf_sha256")?.as_str()?.trim().to_ascii_lowercase();
+    if expected_arrow_sha.len() != 64 || expected_sbf_sha.len() != 64 {
+        return None;
+    }
+
+    let arrow_path = jetson_dir.join("leontief_atlas_priors.arrow");
+    let sbf_path = jetson_dir.join("leontief_atlas_priors.sbf");
+    let arrow_meta = std::fs::symlink_metadata(&arrow_path).ok()?;
+    let sbf_meta = std::fs::symlink_metadata(&sbf_path).ok()?;
+    if arrow_meta.file_type().is_symlink()
+        || sbf_meta.file_type().is_symlink()
+        || !arrow_meta.is_file()
+        || !sbf_meta.is_file()
+    {
+        return None;
+    }
+
+    let arrow_bytes = std::fs::read(&arrow_path).ok()?;
+    let sbf_bytes = std::fs::read(&sbf_path).ok()?;
+    if arrow_bytes.is_empty()
+        || sha256_hex_bytes(&arrow_bytes) != expected_arrow_sha
+        || sha256_hex_bytes(&sbf_bytes) != expected_sbf_sha
+    {
+        return None;
+    }
+
+    let (_hdr, records) = parse_leontief_atlas_priors_sbf(&sbf_bytes).ok()?;
+    let valid_priors: Vec<LeontiefAtlasPrior> = records
+        .into_iter()
+        .filter(|p| to_leontief_prior_snapshot(p).passes_five_guards() && validate_and_cap_leontief_e1_prior(p, 0).is_some())
+        .collect();
+    if valid_priors.is_empty() {
+        return None;
+    }
+
+    Some((
+        JetsonReceiptSummary {
+            arrow_sha256: expected_arrow_sha,
+            sbf_sha256: expected_sbf_sha,
+            checkpoint: cp,
+            generation,
+        },
+        valid_priors,
+    ))
+}
+
+/// Fail-closed check for a distinct patched control package digest on `:9005` (`PKG-87`).
+/// Never treats `:9005` running the identical unpatched checkpoint state as a valid patched control!
+pub fn resolve_distinct_patched_control_digest(
+    target_name: &str,
+    unpatched_pkg_digest: &str,
+    base_data_dir: &Path,
+) -> Option<String> {
+    let norm_unpatched = unpatched_pkg_digest.trim().to_ascii_lowercase();
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+    if let Ok(env_manifest) = std::env::var("SHADOW_PATCHED_CONTROL_MANIFEST") {
+        let trimmed = env_manifest.trim();
+        if !trimmed.is_empty() {
+            candidates.push(std::path::PathBuf::from(trimmed));
+        }
+    }
+    let safe_target = target_name.trim().replace('/', "_");
+    if !safe_target.is_empty() {
+        candidates.push(
+            base_data_dir
+                .join("patched_controls")
+                .join(&safe_target)
+                .join("manifest.json"),
+        );
+        candidates.push(
+            std::path::PathBuf::from("data")
+                .join("patched_controls")
+                .join(&safe_target)
+                .join("manifest.json"),
+        );
+    }
+
+    for manifest_path in candidates {
+        let Ok(raw) = std::fs::read_to_string(&manifest_path) else {
+            continue;
+        };
+        let Ok(doc) = serde_json::from_str::<serde_json::Value>(&raw) else {
+            continue;
+        };
+        if let Some(m_target) = doc.get("target").and_then(|v| v.as_str()) {
+            if !safe_target.is_empty() && !m_target.trim().eq_ignore_ascii_case(&safe_target) {
+                continue;
+            }
+        }
+        let Some(patched_digest) = doc
+            .get("patched_package_digest")
+            .and_then(|v| v.as_str())
+            .map(|s| s.trim().to_ascii_lowercase())
+        else {
+            continue;
+        };
+        if patched_digest.starts_with("0x")
+            && patched_digest.len() >= 6
+            && patched_digest != norm_unpatched
+        {
+            return Some(patched_digest);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod mission_filter_reachability_tests {
     use super::*;

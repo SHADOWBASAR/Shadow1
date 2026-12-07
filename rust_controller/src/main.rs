@@ -1807,10 +1807,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
-                let leontief_priors = load_leontief_priors_with_data_fallback(
+                let mut leontief_priors = load_leontief_priors_with_data_fallback(
                     &effective_ipc_dir,
                     &storage_router.config.base_data_dir,
                 );
+                if let Some((j_summary, mut j_priors)) =
+                    shadow_rust_controller::mission_filter::load_verified_jetson_leontief_priors(
+                        &effective_ipc_dir,
+                        Some(shadow_rust_controller::vm_execution_bridge::LIVE_FORK_FALLBACK_CHECKPOINT),
+                    )
+                {
+                    let missions_rescored = dynamic_missions
+                        .iter()
+                        .filter(|m| {
+                            shadow_rust_controller::mission_filter::match_leontief_prior_for_seed(
+                                &j_priors,
+                                &m.package_digest,
+                                &m.target_protocol,
+                            )
+                            .is_some()
+                        })
+                        .count();
+                    static LAST_JETSON_GEN: std::sync::atomic::AtomicU64 =
+                        std::sync::atomic::AtomicU64::new(0);
+                    if LAST_JETSON_GEN.swap(j_summary.generation, std::sync::atomic::Ordering::Relaxed)
+                        != j_summary.generation
+                    {
+                        println!(
+                            "[JetsonLeontiefReceipt] arrow_sha256={} sbf_sha256={} cp={} gen={} missions_rescored={}",
+                            j_summary.arrow_sha256,
+                            j_summary.sbf_sha256,
+                            j_summary.checkpoint,
+                            j_summary.generation,
+                            missions_rescored
+                        );
+                    }
+                    j_priors.extend(leontief_priors);
+                    leontief_priors = j_priors;
+                }
                 let mut graph_action_ctx =
                     shadow_rust_controller::mission_filter::load_graph_action_context(
                         &effective_ipc_dir,
@@ -5001,13 +5035,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .unwrap_or_default();
                 let (collected_gate_ptb_raw, _gate_ptb_cnt) =
                     collect_concrete_candidate_ptb_for_target(&resolved_ctx);
-                let gate_candidate_bcs: Option<Vec<u8>> = collected_gate_ptb_raw.as_deref().and_then(|raw| {
-                    if ParallaxForkRunner::is_structural_transaction_data_v1(raw) {
-                        Some(raw.to_vec())
-                    } else {
-                        ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(raw)
-                    }
-                });
+                let (gate_candidate_bcs, bcs_reject_reason) =
+                    ParallaxForkRunner::classify_candidate_bcs_or_reason(
+                        collected_gate_ptb_raw.as_deref(),
+                    );
                 for mut vf in verified_findings {
                     // F-42 / F-43: Pass genuine unsigned BCS TransactionData::V1 bytes (never hardcoded None)
                     // and enforce FullForkPtbVerifier's live verdict directly on StrictGateVerdict!
@@ -5043,7 +5074,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         None
                     };
-                    if !dry_run && measured_patched_profit.is_none() && witness_digests.len() >= 2 && gate_candidate_bcs.is_some() {
+                    let patched_ctrl_digest = if !dry_run {
+                        shadow_rust_controller::mission_filter::resolve_distinct_patched_control_digest(
+                            &resolved_ctx.target_name,
+                            &vf.package_digest,
+                            &storage_router.config.base_data_dir,
+                        )
+                    } else {
+                        None
+                    };
+                    if !dry_run && measured_patched_profit.is_none() && patched_ctrl_digest.is_none() {
+                        cycle_patched_control = "UNPATCHED_CONTROL_STATE_SKIPPED".to_string();
+                    }
+                    if !dry_run
+                        && measured_patched_profit.is_none()
+                        && patched_ctrl_digest.is_some()
+                        && witness_digests.len() >= 2
+                        && gate_candidate_bcs.is_some()
+                    {
                         let patched_ctrl_verdict =
                             shadow_rust_controller::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs(
                                 &format!("{}_patched_ctrl_9005", vf.job_id),
@@ -5094,9 +5142,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                     last_real_validation_score = last_real_validation_score.max(real_gate.real_validation_score);
                     println!(
-                        "[FullForkPtbVerifier] candidate={} bcs_len={} status={} tech={} bounty={} delta_usd={:.2} tier={} witnesses={}",
+                        "[FullForkPtbVerifier] candidate={} bcs_len={} bcs_reject_reason={} status={} tech={} bounty={} delta_usd={:.2} tier={} witnesses={}",
                         vf.job_id,
                         gate_candidate_bcs.as_ref().map(|b| b.len()).unwrap_or(0),
+                        bcs_reject_reason,
                         full_fork_verdict.execution_status,
                         full_fork_verdict.technical_verified,
                         full_fork_verdict.economic_bounty_eligible,
@@ -5107,7 +5156,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let patched_reproduced_fp = measured_patched_profit.is_some_and(|p| p > 0.0);
                     if patched_reproduced_fp {
                         cycle_patched_control = "REPRODUCED_FP".to_string();
-                    } else if measured_patched_profit.is_some_and(|p| p.is_finite() && p <= 0.0)
+                    } else if patched_ctrl_digest.is_some()
+                        && measured_patched_profit.is_some_and(|p| p.is_finite() && p <= 0.0)
                         && cycle_patched_control != "REPRODUCED_FP"
                     {
                         cycle_patched_control = "ZERO_LOSS_PASS".to_string();

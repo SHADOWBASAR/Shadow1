@@ -2848,6 +2848,26 @@ impl ParallaxForkRunner {
         "malformed_command_args"
     }
 
+    /// Attempts to return validated unsigned Sui `TransactionData::V1` BCS bytes from raw candidate
+    /// seed bytes (either pre-serialized BCS or Movy/AutoCombo JSON) paired with a static
+    /// rejection reason tag (`"ok"`, `"no_candidate_seed_file"`, `"invalid_seed_json"`, or
+    /// `classify_seed_bcs_rejection_reason`). Never emits raw PTB payloads, keys, or object IDs.
+    pub fn classify_candidate_bcs_or_reason(raw_opt: Option<&[u8]>) -> (Option<Vec<u8>>, &'static str) {
+        let Some(raw) = raw_opt else {
+            return (None, "no_candidate_seed_file");
+        };
+        if Self::is_structural_transaction_data_v1(raw) {
+            return (Some(raw.to_vec()), "ok");
+        }
+        if let Some(bcs) = Self::build_unsigned_bcs_transaction_data_v1_from_seed_json(raw) {
+            return (Some(bcs), "ok");
+        }
+        match serde_json::from_slice::<serde_json::Value>(raw) {
+            Ok(doc) => (None, Self::classify_seed_bcs_rejection_reason(&doc)),
+            Err(_) => (None, "invalid_seed_json"),
+        }
+    }
+
     /// Builds genuine unsigned Sui BCS `TransactionData::V1` (`ProgrammableTransaction`) bytes
     /// from a valid Movy/AutoCombo JSON seed (preferring explicit embedded `tx_bcs_base64` /
     /// `tx_bcs_hex` / `bcs_tx_bytes` when present) (`F-42`, `PKG-33`).

@@ -1,0 +1,56 @@
+{
+  "deliveries": {
+    "azure": {
+      "node": "azure",
+      "observed_sha256": {
+        "domain_gap_hypotheses.json": "8de3ed24260cda3d39790be353ee2f6667e058aa162c4035f0a0cf1123e73e28",
+        "jetson_delivery_receipt.json": "9ece470499c494b2087f58351320eb97c1218aca32ea8fd4c602072dc2a78624",
+        "leontief_atlas_priors.arrow": "4b2f6887ba1f9b4273fe74e3eaacc6f2c578f6b8cb9a11fc5749b6d1dbd8a99d",
+        "leontief_atlas_priors.sbf": "40b4651066989d865241ca6e671d8eeed36a15f54c98e1a8dc36d25d2d5ed26d"
+      },
+      "sha256_verified": true,
+      "target": "azureuser@40.90.237.97"
+    },
+    "gcp": {
+      "node": "gcp",
+      "observed_sha256": {
+        "domain_gap_hypotheses.json": "8de3ed24260cda3d39790be353ee2f6667e058aa162c4035f0a0cf1123e73e28",
+        "jetson_delivery_receipt.json": "9ece470499c494b2087f58351320eb97c1218aca32ea8fd4c602072dc2a78624",
+        "leontief_atlas_priors.arrow": "4b2f6887ba1f9b4273fe74e3eaacc6f2c578f6b8cb9a11fc5749b6d1dbd8a99d",
+        "leontief_atlas_priors.sbf": "40b4651066989d865241ca6e671d8eeed36a15f54c98e1a8dc36d25d2d5ed26d"
+      },
+      "sha256_verified": true,
+      "target": "shadow-spot-control"
+    }
+  },
+  "package": "PKG-85",
+  "receipt": {
+    "all_8_operators_executed": true,
+    "all_guards_passed": true,
+    "arrow_rows": 196,
+    "arrow_sha256": "4b2f6887ba1f9b4273fe74e3eaacc6f2c578f6b8cb9a11fc5749b6d1dbd8a99d",
+    "checkpoint": 341905794,
+    "checkpoint_seq": 341905794,
+    "delivered_at_utc": "2026-12-07T11:24:40.241465+00:00",
+    "domain_graph_nodes": 196,
+    "generation": 1796642680,
+    "generation_id": "gen-341905794-4b2f6887ba1f",
+    "hypotheses_sha256": "8de3ed24260cda3d39790be353ee2f6667e058aa162c4035f0a0cf1123e73e28",
+    "mrr_combined_8op": 0.986957,
+    "nnz": 112182,
+    "node_count": 29196,
+    "priors_json_sha256": "48c9956a2640af30b83cea02864472c678f81cb25ebc89f606f0ab7333428620",
+    "sbf_checkpoint_seq": 341905794,
+    "sbf_record_count": 196,
+    "sbf_sha256": "40b4651066989d865241ca6e671d8eeed36a15f54c98e1a8dc36d25d2d5ed26d",
+    "schema_version": "pkg85-jetson-delivery-receipt-v1",
+    "sizes_bytes": {
+      "domain_gap_hypotheses.json": 65810,
+      "leontief_atlas_priors.arrow": 103946,
+      "leontief_atlas_priors.json": 255254,
+      "leontief_atlas_priors.sbf": 29525
+    },
+    "source_host": "or@192.168.178.36",
+    "valid_guard_rows": 196
+  }
+}
