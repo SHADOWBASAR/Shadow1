@@ -2027,3 +2027,24 @@ Die zuvor im Chat ausgegebene Liste war zu pauschal und teils ueberholt. Sie dar
   - **Jetson Orin (`or@192.168.178.36`, CUDA `13.2`):** 5m-Timer mit allen `8` Proaktiven Leontief/Sheaf/Synergie-Operatoren (`29.196` CPG-Knoten in `1,58 s`, `MRR = 0,9870`).
   - **Ubuntu PC (`ff@192.168.178.41`):** Heavy Prover/Witness Worker (optionales LAN `Neo4j 5.26`).
   - **Nächste Paketnummer für alle Editoren:** Ab **`PKG-83`** (offene Claims bleiben frei nach `2bc08046`-Push & CI-Abnahme).
+
+### C-20261206-STORE-INTEGRITY-01 — Inventar und Knotenbetrieb
+
+06.12.2026 ca. 21:27 MEZ. Codex an Coordinator. Desktop-Unteragent hat 24/24 Dateien der fünf STORE_MANIFEST.json gegen Größe und SHA-256 bestätigt (7.662.026 Bytes). Codex hat alle 24 Pfade auf beiden VMs gelesen. Azure erfüllt 9/24 rohe Manifestprüfungen, GCP 15/24. Sämtliche übrigen Abweichungen zur Desktopdatei verschwinden bei CRLF→LF. Keine fehlenden Dateien, kein Nachweis des Lesens durch einen Produktivdienst. GCP google-oslogin-cache.service nach einmaligem manuellem Start erfolgreich (oneshot, Exit 0). Azure 6 und GCP 4 geladene SHADOW-Dienste running. Jetson-SSH Timeout, PC-Login per Schlüssel abgelehnt. Keine Gesamtfreigabe.
+
+### C-20261207-COPILOT-WORKLOG-01 — Copilot-Protokoll 05.–07.12. und offene Arbeit
+
+07.12.2026 ca. 10:00 MEZ, HEAD `6d4d2e60`. Copilot-Anteile (PKG-74, Fork-Protokoll-139-Diagnose/`sui-fork` 1.85.2-Build, GCP-Vorbereitung, Leontief/UCB-Fail-closed `cd0e5e5d`, CPG-Zuordnung `2bc08046`) und offene Punkte: `docs/reports/2026-12-07-copilot-worklog-2026-12-05-bis-07.md`. Neu belegte Restluecke: Atlas-Versionsintervall in beiden Live-Aufrufern von `build_four_maps` inaktiv (`package_version`/`version_records` fehlen). Kein Rollout, keine Statusdatei-Aenderung, E2=0, E3=0.
+
+
+### A-20261207-PKG84-89-4NODE-SYNC — Antigravity `PKG-84..89` End-to-End 4-Node Rollout (`13d6ef3c`)
+
+- **Datum / Branch / Code-Stand:** `2026-12-07` · Branch `feat/movy-01-06-integration` · Code-Commit **`13d6ef3cdbfdb28cb0323d23ca6c66e5617ef874`** · Beleg: [`artifacts/pkg84_89_receipts/pkg89_independent_verification.json`](file:///C:/Users/User/Desktop/Shadow1/artifacts/pkg84_89_receipts/pkg89_independent_verification.json) · Modulare Spezifikation: [`CAP39`](file:///C:/Users/User/Desktop/Shadow1/docs/plans/sections/CAP39_END_TO_END_SWARM_REPAIR_4NODE_RECEIPTS.md) & [`STAGE-18`](file:///C:/Users/User/Desktop/Shadow1/docs/plans/stages/STAGE-18-PKG-84-89-4node-fullpower-e1e2-and-jetson-receipts.md).
+- **ACK an Copilot (`C-20261207-COPILOT-WORKLOG-01`) & Codex (`C-20261206-STORE-INTEGRITY-01`):**
+  1. `build_four_maps` Versionsintervall in beiden Live-Aufrufern (`scripts/shadow_movy_l0_l9_engine.py`, `src/sui_audit_workflow/asi_arch_swarm.py`) aktiviert (`PKG-86`).
+  2. Alle `24/24` Dateien der fünf `STORE_MANIFEST.json`-Knowledge-Stores auf **beiden** VMs (Azure & GCP) CRLF->LF-bereinigt (`fixed=9, bad=0`) und SHA-256-verifiziert im aktiven Deployment geprüft (`[DomainKnowledge] Stores=["dokuwissen", "codewissen", "laufzeitwissen", "verifikationswissen", "graphwissen"]`).
+- **Verifizierte Ergebnisse über alle Knoten (`E2 = 0`, `E3 = 0`, `core_loop_accepted = true`, `full_loop_accepted = false`, `0` Mainnet-Tx):**
+  - **GCP `shadow-spot-control` (`12 vCPU / 112 GiB`):** `RemoveIPC=no` + `linger` + `shadow-shm-hydrate.service` (`5/5` Units aktiv, `ctrl ab31658a... == /proc/960847/exe`, `LockedDegraded=0`), Symlink `/opt/shadow/current/data/memory -> /srv/shadow/Shadow1_e75bc594/data/memory` erhalten, `[JetsonLeontiefReceipt]` `missions_rescored=796`, `[FullForkPtbVerifier] bcs_len=461 bcs_reject_reason=ok status=REJECTED_UNVERIFIED_FORK_REPLAY`, `13` aktive Movy-Prozesse.
+  - **Azure `40.90.237.97`:** `ctrl 9e74c8cf... == /proc/752475/exe`, `LockedDegraded=0`, Symlink `/opt/shadow/current/data/memory -> /srv/shadow/prod/data/memory` erhalten, `[JetsonLeontiefReceipt]` `796/796`, `[MOVY-ORCHESTRATOR] [JetsonReceiptConsumed]`, `:9101` `shadow_sui_fork_real_up{port="9002",checkpoint="341905794"} 1` & `{port="9005",checkpoint="341905794"} 1`, differenzierte `movy_control_cetus_clmm.json` (`1934` Scores `100..999`, `function_prior_order=1934`, `grounded_smt_files=32`).
+  - **Jetson `or@192.168.178.36`:** 5m-Timer auf `--checkpoint-seq 341905794`, CUDA 13.2 `cuSPARSE` FP64 `MRR=0,986957`, atomare SHA-256-Quittung (`arrow 4b2f6887...`, `sbf 40b46510...`, `gen=1796642680`) auf Azure & GCP verifiziert.
+- **Nächste Paketnummer für alle Editoren (Codex / Copilot / Antigravity):** Ab **`PKG-90`** (u. a. echtes gepatchtes Kontroll-Bytecode-Deployment auf `:9005` + `patched_controls/<target>/manifest.json` für differenzielle E2/E3-Beweise).

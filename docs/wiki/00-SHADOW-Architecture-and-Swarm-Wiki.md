@@ -2,13 +2,6 @@
 > **Sovereign Cognitive Adaptive Move/Sui Verification & Multi-Protocol Audit System**  
 > *1:1 Compatible with Azure DevOps Code-Wiki (`https://dev.azure.com/shadowbug/shadow/_wiki`) and GitHub Wiki / Repo-Docs.*
 
-> [!IMPORTANT]
-> **Verifizierter Live- & Abnahmestand (`2026-12-05`, `PKG-73` / Azure Release `326bb815`):**
-> - **Einziger maschinenlesbarer Live-Zeiger:** [`docs/coordination.json#/current_execution`](../coordination.json) · [`docs/progress.json#/pkg72_73_azure_live_and_gcp_staging_verification_2026_12_05`](../progress.json) · [`config/environments.json`](../../config/environments.json) · modulare Kapitel [`CAP32–CAP37`](../plans/sections/README.md) & Stufen [`STAGE-1..16`](../plans/stages/README.md).
-> - **Azure `40.90.237.97` (`Standard_E8ds_v4`, Standalone-Betrieb):** `/opt/shadow/current -> /mnt/shadow-stage/Shadow1_326bb815`, `6/6` Systemd-Units (`NRestarts=0`), `6/6` aktive `movy`-Worker, `12/12` Pyth + `12/12` Kùzu (`0` NaN), `5/5` Knowledge-Stores + `1.188` Group-1-Findings + `8` Couplings + `[E1->E2 DisjointDispatch]` aktiv, `0` Offline-LAN-Stalls. **Strikte `Gate A–D`-Ehrlichkeit:** **`E2 = 0`, `E3 = 0`, `core_loop_accepted = true`, `full_loop_accepted = false`** (`verified_findings_v4=3.185` sind Altdaten vom `09.11.`; Post-Cutover-Crashes sind `PrecisionLossOracle`/`TypeConversionOracle`-`E1`-Kandidaten bzw. `UNPROVEN`).
-> - **CI & Cloud-Migration:** SonarQube PR `#3` `[Passed]`, GitLab `6/6` CI (`#3155926793`) grün, CodeRabbit aktiv; GCP `shadow-511912` ist P2 `CONSUMER_SUSPENDED` $\to$ Migrationstooling für `ersin.basar@web.de` (`scripts/cloud_migration/migrate_to_ersin_gcp.py`) getestet & `READY_FOR_APPLY` nach Owner-`gcloud auth login`.
-> - **Hinweis zu §9–§12 unten:** Die Abschnitte `PKG-28C..46` & `§25–§26` dokumentieren das Architektur-/Zielbild und frühere Stufen; maßgeblich für den aktuellen Laufzeit- und Abnahmestand sind stets `docs/progress.json` und `docs/coordination.json`.
-
 ---
 
 ## 📑 Inhaltsverzeichnis (Navigation Portal)
@@ -84,12 +77,12 @@ $$\text{Quelle} \rightarrow \text{Caller} \rightarrow \text{Eingabe} \rightarrow
 
 ---
 
-## 7. Cloud- & Hardware-Topologie (4 Tiers — Abgleich `2026-12-05`)
-- **Tier 1 — Edge Sensor:** NVIDIA Jetson Orin Nano (`192.168.178.36:22`, CUDA `13.2` `/home/or/venvs/shadow-gpu-current/bin/python3`; bei Off-LAN-Unreachability greift der Azure-Standalone-Fast-Path ohne Stalls).
-- **Tier 2 — Local Worktrees & LAN Neo4j:** `Shadow1` (`feat/movy-01-06-integration`), `Shadow1-PKG28C-Uebergabe` (Gate/CI-Worktree synchron zu `Shadow1`), `Shadow1-main` (`main` `0ab16ba`, geschützte Referenz) + LAN Neo4j PC (`192.168.178.41:7474/:7687`, nicht aus Azure Cloud erreichbar).
+## 7. Cloud- & Hardware-Topologie (4 Tiers)
+- **Tier 1 — Edge Sensor:** NVIDIA Jetson Orin Nano (`192.168.178.36:22`).
+- **Tier 2 — Local Worktrees & LAN Neo4j:** `Shadow1` (`feat/movy-01-06-integration`), `Shadow1-PKG28C-Uebergabe` (`36eed4d`), `Shadow1-main` (`0ab16ba`) + Neo4j PC (`192.168.178.41:7474/:7687`).
 - **Tier 3 — Heavy Verification VMs:**
-  - **Azure VM `shadow-control` (PRIMÄR LIVE):** `Standard_E8ds_v4` (`40.90.237.97`, `eastus`, Zone `1`, `8 vCPU / 64 GiB RAM / 265 GB NVMe + 500 GB PremiumV2`, `/opt/shadow/current -> /mnt/shadow-stage/Shadow1_326bb815`).
-  - **GCP VM `shadow-control`:** `shadow-511912` (`europe-west3-a`, P2 `CONSUMER_SUSPENDED` — Billing deaktiviert; Ablösung über `ersin.basar@web.de` Spot-VM + BigQuery/GCS-Import in `scripts/cloud_migration/migrate_to_ersin_gcp.py` gestagt).
+  - **Azure VM `shadow-control`:** `Standard_E8ds_v4` (`40.90.237.97`, `eastus`, Zone `1`, `8 vCPU / 64 GiB RAM / 265 GB NVMe + 500 GB PremiumV2`, 3-Schichten `/srv/shadow/ref`, `/mnt/shadow-stage`, `/opt/shadow/current`).
+  - **GCP VM `shadow-control`:** `shadow-511912` (`europe-west3-a`, `project-6edb9a2f-24f9-4dec-a8c`, `12 vCPU / 96 GiB RAM`, IAP).
 - **Tier 4 — Cloud Knowledge & CI Portals:** `shadow-memory-search` + `shadow1-resource.cognitiveservices.azure.com` (`swedencentral`), `shadow-memory-cosmos`, Azure DevOps (`dev.azure.com/shadowbug/shadow`), GitHub (`SHADOWBASAR/Shadow1`).
 
 ---
@@ -130,7 +123,7 @@ $$\text{Quelle} \rightarrow \text{Caller} \rightarrow \text{Eingabe} \rightarrow
 
 ---
 
-## 12. Architektur-Zielbild & Vollintegration `§25–§26` *(Laufzeit-/Abnahmestand stets aus `docs/progress.json` prüfen!)*
+## 12. Ungebremste Vollintegration `§25–§26`: `33` Plan-Ordner-Dateien, `41` Atlas-/Proaktiv-Leontief-Dateien, Multi-Graph/Hypergraphen, `28+28` Rust-Module & Dual-Cloud Vektorindex
 - **Alle `33` Plan-, Triaden- & Audit-Dokumente synchronisiert:** Vollständig gelistet in [docs/plans/antigravity-20261124/README.md](../plans/antigravity-20261124/README.md) mit SHA-256 in [source-manifest.json](../plans/antigravity-20261124/source-manifest.json).
 - **`41` reale Atlas- & Proaktiv-Leontief-Dateien:** `20` in `research/quality_atlas/`, `11` in `atlas_batch_pilot/`, `version_map_pilot/`, `telemetry_presence_check/` + `10` aktive Laufzeit-Engines; das **3-Schichten-Supra-DIIM** ($L_{\text{liq}} \times L_{\text{orc}} \times L_{\text{obj}}$, $\gamma_{\text{crit}} = 0{,}5114$, Lag $\tau$) + Eisenberg-Noe steuert `Movy` & Prover aktiv vor dem Lauf.
 - **Dual-Cloud Semantischer Code-, AST- & Domänen-Index (`< 50 ms`):** **GCP Vertex AI Vector Search + `VertexAiRagMemoryService` (`RagCorpus`) + Vertex Context Cache (`shadow-4map-context`, `85 %` Token-Ersparnis) + BigQuery ISO GQL `VECTOR_SEARCH`** parallel zu **Azure AI Foundry IQ (`shadow-memory-search`, `1536-d` + Semantic Reranker) + Cosmos DB (`agent-memory`)** und **Azure Kusto (`shadow-telemetry-law`)**.

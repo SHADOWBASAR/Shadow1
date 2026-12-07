@@ -56,7 +56,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-06T20:49:00+01:00",
+  "updated_at": "2026-12-07T12:42:00+01:00",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -1879,7 +1879,7 @@
         "SSH pubkey for ff@192.168.178.41"
       ]
     },
-    "evidence": {
+      "evidence": {
       "E2": 0,
       "E3": 0,
       "core_loop_accepted": true,
@@ -1887,5 +1887,47 @@
       "raw_movy_crash_jsons_on_disk": 954,
       "raw_crash_triage_note": "Includes real swaps (triplet3 spot_dex::swap_token_x) mixed with utility noise (string_tools, table_queue, object_bag); real Mainnet fork (:9002/:9005 sui-fork-real) required for E2/E3 replay."
     }
+  },
+  "pkg84_89_end_to_end_4node_receipts_2026_12_07": {
+    "date": "2026-12-07",
+    "head": "13d6ef3cdbfdb28cb0323d23ca6c66e5617ef874",
+    "verification_receipt": "artifacts/pkg84_89_receipts/pkg89_independent_verification.json",
+    "packages_completed": [
+      "PKG-84",
+      "PKG-85",
+      "PKG-86",
+      "PKG-87",
+      "PKG-88",
+      "PKG-89"
+    ],
+    "next_package": "PKG-90",
+    "azure_40_90_237_97": {
+      "controller_sha256": "9e74c8cf5ef440f5c225364a947fd8d5550548fbfa42efc8a9ad6e6a73a2f60f",
+      "knowledge_stores_checked": "24/24 passed (0 errors)",
+      "jetson_rust_receipt_missions_rescored": 796,
+      "prometheus_9101_fork_checkpoint": 341905794,
+      "movy_control_cetus_scores_range": "100..999 (1934 entries, function_prior_order=1934, grounded_smt=32)"
+    },
+    "gcp_shadow_spot_control": {
+      "controller_sha256": "ab31658a41ad5bea327488e8c92e2c105e005721d53d602b738de171905a2363",
+      "shm_persistence": "RemoveIPC=no + linger + shadow-shm-hydrate.service active",
+      "services_active": "5/5",
+      "knowledge_stores_checked": "24/24 passed (0 errors)",
+      "jetson_rust_receipt_missions_rescored": 796,
+      "ptb_gate_sample": "bcs_len=461 bcs_reject_reason=ok status=REJECTED_UNVERIFIED_FORK_REPLAY",
+      "active_movy_procs": 13
+    },
+    "jetson_192_168_178_36": {
+      "checkpoint_seq": 341905794,
+      "mrr": 0.986957,
+      "all_8_operators_executed": true,
+      "all_guards_passed": true,
+      "arrow_sha256": "4b2f6887ba1f9b4273fe74e3eaacc6f2c578f6b8cb9a11fc5749b6d1dbd8a99d",
+      "sbf_sha256": "40b4651066989d865241ca6e671d8eeed36a15f54c98e1a8dc36d25d2d5ed26d"
+    },
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
   }
 }
