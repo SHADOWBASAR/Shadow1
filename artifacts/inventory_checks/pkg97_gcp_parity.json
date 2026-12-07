@@ -1,0 +1,34 @@
+{
+  "task_id": "PKG97-GCP-PARITY-01",
+  "observed_date": "2026-12-07",
+  "target": "project-6edb9a2f-24f9-4dec-a8c/europe-west3-a/shadow-spot-control",
+  "changed_files": ["artifacts/inventory_checks/pkg97_gcp_parity.json"],
+  "vm_changes": [
+    {
+      "path": "/etc/systemd/system/shadow-prometheus-exporter.service",
+      "action": "Installed and enabled a new dedicated exporter unit using pre-existing release Python and exporter source; started only shadow-prometheus-exporter.service.",
+      "sha256": "240c3985f6d79fe71dd6f8f16145b0403eca9382f206c01ba4e2e570def7570e",
+      "backup": "/srv/shadow/prod/ops_backups/pkg97_exporter/installed_unit.copy",
+      "preinstall_absence_receipt": "/srv/shadow/prod/ops_backups/pkg97_exporter/preinstall_unit.absent",
+      "preinstall_absence_receipt_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "source": "/opt/shadow/current/scripts/monitoring/shadow_prometheus_exporter.py",
+      "source_sha256": "780e2e4bf216e4da19d34027017ee6a80bcace6e033d3737208b949ad14c76e0",
+      "rollback": "Stop and disable only shadow-prometheus-exporter.service; remove its new unit after confirming digest; daemon-reload. Original state was LoadState=not-found and ActiveState=inactive. Preserve the backup/receipt."
+    }
+  ],
+  "tests": [
+    "Desktop release-contract pytest -q tests/test_pkg86_movy_atlas_and_exporter.py -k fork_checkpoint_labels: 5 passed, 25 deselected (exit 0)",
+    "GCP release .venv Python py_compile for exporter and shadow_dataflow_analytics: exit 0",
+    "GCP systemd-analyze verify exporter unit: exit 0; active and enabled checks: exit 0",
+    "Live http://127.0.0.1:9101/metrics HTTP success; shadow_sui_fork_real_up 9002=1 and 9005=1; shadow_movy_process_probe_up=1; shadow_dual_solver_racer_up=1; final checks exit 0",
+    "Controller/orchestrator/forks :9002/:9005 remain active with baseline PIDs 2686313/2686312/734/736 and NRestarts=0; no restart of those services."
+  ],
+  "exit_codes": {"desktop_pytest": 0, "gcp_py_compile": 0, "gcp_systemd_verify": 0, "gcp_exporter_enable_start": 0, "gcp_metrics_readback": 0, "gcp_protected_services_active": 0},
+  "blockers": [
+    "Target path projection deferred: /srv/shadow/ref/move_targets contains 31 physical first-level directories plus symlink entries; /srv/shadow/prod/move_targets absent, but live controller and orchestrator already set SHADOW_MOVE_TARGETS_DIR=/srv/shadow/ref/move_targets. No need to mutate this path without full source manifest/parity and exact consumer necessity.",
+    "/srv/shadow/ref/checkpoint_full and /srv/shadow/prod/checkpoint_full absent; no verified source or isolated control and therefore no checkpoint copy, fork restart or patched-control claim.",
+    "Attempted VM pytest file tests/test_pkg86_movy_atlas_and_exporter.py is absent in deployed release (exit 1); desktop test and GCP code compile plus live exporter readback used instead. A bounded --help probe on exporter starts server rather than showing help, was timeout-terminated; no service was left running by that probe.",
+    "Two initial SSH stdin-install attempts produced a two-byte malformed unit; it was removed after the first attempt and replaced after the second by byte-verified exact unit SHA above. Earlier transient bad-setting messages remain in journal; final unit verify, active service and live metrics succeeded."
+  ],
+  "safety": {"db_resets": 0, "corpus_resets": 0, "credential_acl_network_changes": 0, "fork_restarts": 0, "controller_restarts": 0, "orchestrator_restarts": 0, "e3_claimed": 0, "full_loop_accepted": false}
+}

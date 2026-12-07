@@ -103,3 +103,17 @@ SELECT
     ig_per_sec,
     recorded_at_ms
 FROM ipc_stream_telemetry;
+
+-- PKG-99 additive, isolated framework observation lane. No JSON payloads or
+-- evidence promotion: the framework's measured run is immutable by run_id.
+CREATE TABLE IF NOT EXISTS ipc_framework_observations (
+    run_id TEXT PRIMARY KEY,
+    framework_id TEXT NOT NULL,
+    target_slug TEXT NOT NULL,
+    module_fn TEXT NOT NULL,
+    defect_class TEXT NOT NULL,
+    reward_class TEXT NOT NULL CHECK (reward_class IN ('CLASS2_COVERAGE', 'CLASS3_REFUTED', 'TIMEOUT', 'ERROR', 'UNPROVEN', 'CALIBRATION_ONLY')),
+    observed_delta REAL NOT NULL CHECK (observed_delta >= 0.0),
+    source_sha256 TEXT NOT NULL CHECK (length(source_sha256) = 64),
+    observed_at_ms INTEGER NOT NULL CHECK (observed_at_ms > 0)
+) STRICT;

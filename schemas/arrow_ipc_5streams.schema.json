@@ -4,10 +4,25 @@
   "title": "SHADOW Zero-JSON Arrow IPC 5-Artifact Separation Contract",
   "description": "Prevents ERR-BUS-01 (Stream overwriting ARROW1 File v2) and ERR-BUS-02 (9-column Rust reader mismatch).",
   "type": "object",
-  "required": ["ipc_root_default", "streams"],
+  "required": ["ipc_root_default", "streams", "additive_projections"],
   "properties": {
     "ipc_root_default": {
       "const": "/dev/shm/shadow_ipc"
+    },
+    "additive_projections": {
+      "type": "object",
+      "required": ["framework_observations_pkg99.arrow"],
+      "properties": {
+        "framework_observations_pkg99.arrow": {
+          "type": "object",
+          "properties": {
+            "wire_format": { "const": "ARROW_IPC_FILE_V2_MAGIC_ARROW1" },
+            "sole_writer": { "const": "edge_memory/sync_unified_multi_graph.py::project_framework_observation_arrow_wal" },
+            "source_table": { "const": "ipc_framework_observations" },
+            "evidence_boundary": { "const": "local observation only; never E2 or E3" }
+          }
+        }
+      }
     },
     "streams": {
       "type": "object",

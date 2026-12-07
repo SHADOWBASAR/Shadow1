@@ -2802,6 +2802,101 @@ def _configure_sqlite_wal_connection(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA wal_autocheckpoint=0;")
 
 
+def project_framework_observation_arrow_wal(
+    ipc_dir: Path | str, observation: Dict[str, Any], *, source_path: Path | str,
+) -> Dict[str, Any]:
+    """Project one *observed* framework output into an isolated STRICT WAL bus and Arrow file.
+
+    Caller supplies the actual source file, not a planned invocation. The source
+    digest is checked against its bytes; no production store, legacy JSON bus,
+    or any of the five existing Arrow artifacts is opened for writing.
+    """
+    import pyarrow as pa
+    import pyarrow.ipc as pa_ipc
+    from urllib.parse import quote
+
+    root = Path(_sanitize_local_dir(ipc_dir))
+    source = Path(source_path).resolve(strict=True)
+    if not source.is_file() or source.is_symlink() or source.stat().st_size > 1_048_576:
+        raise ValueError("Framework source must be a regular bounded file")
+    raw = source.read_bytes()
+    digest = hashlib.sha256(raw).hexdigest()
+    if observation.get("source_sha256") != digest:
+        raise ValueError("Framework source digest mismatch")
+    reward = observation.get("reward_class")
+    if reward not in {"CLASS2_COVERAGE", "CLASS3_REFUTED", "TIMEOUT", "ERROR", "UNPROVEN", "CALIBRATION_ONLY"}:
+        raise ValueError("Unsupported observed outcome")
+    delta = float(observation.get("observed_delta", -1))
+    if not math.isfinite(delta) or delta < 0 or (reward != "CLASS2_COVERAGE" and delta != 0):
+        raise ValueError("Non-evidence outcomes cannot yield a positive observation delta")
+    fields = ("run_id", "framework_id", "target_slug", "module_fn", "defect_class")
+    if any(not isinstance(observation.get(k), str) or not observation[k].strip() or len(observation[k]) > 256 for k in fields):
+        raise ValueError("Framework observation identity must be nonempty bounded text")
+    stamp = observation.get("observed_at_ms")
+    if type(stamp) is not int or stamp <= 0:
+        raise ValueError("Invalid observation timestamp")
+
+    bus = root / "shadow_ipc_bus.sqlite3"
+    conn = sqlite3.connect(str(bus), timeout=5.0)
+    try:
+        _configure_sqlite_wal_connection(conn)
+        # Only create our additive table; do not executescript() the canonical
+        # eight-table DDL on an existing live bus (which commits implicitly).
+        conn.execute("""CREATE TABLE IF NOT EXISTS ipc_framework_observations (
+            run_id TEXT PRIMARY KEY, framework_id TEXT NOT NULL, target_slug TEXT NOT NULL,
+            module_fn TEXT NOT NULL, defect_class TEXT NOT NULL,
+            reward_class TEXT NOT NULL CHECK (reward_class IN
+                ('CLASS2_COVERAGE','CLASS3_REFUTED','TIMEOUT','ERROR','UNPROVEN','CALIBRATION_ONLY')),
+            observed_delta REAL NOT NULL CHECK (observed_delta >= 0.0),
+            source_sha256 TEXT NOT NULL CHECK (length(source_sha256) = 64),
+            observed_at_ms INTEGER NOT NULL CHECK (observed_at_ms > 0)
+        ) STRICT""")
+        values = tuple(observation[k] for k in fields) + (reward, delta, digest, stamp)
+        with conn:
+            conn.execute("""INSERT INTO ipc_framework_observations
+                (run_id,framework_id,target_slug,module_fn,defect_class,reward_class,
+                 observed_delta,source_sha256,observed_at_ms) VALUES (?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(run_id) DO NOTHING""", values)
+        persisted = conn.execute("SELECT framework_id,target_slug,module_fn,defect_class,reward_class,observed_delta,source_sha256,observed_at_ms FROM ipc_framework_observations WHERE run_id=?", (observation["run_id"],)).fetchone()
+        if persisted != values[1:]:
+            raise ValueError("Conflicting immutable framework run_id")
+    finally:
+        conn.close()
+
+    # Separate read-only connection proves actual persisted data, not the input dict.
+    uri = f"file:{quote(str(bus.resolve()).replace(chr(92), '/'), safe='/:')}?mode=ro"
+    reader = sqlite3.connect(uri, uri=True, timeout=5.0)
+    try:
+        reader.execute("PRAGMA query_only=ON")
+        rows = reader.execute("""SELECT run_id,framework_id,target_slug,module_fn,defect_class,
+            reward_class,observed_delta,source_sha256,observed_at_ms
+            FROM ipc_framework_observations ORDER BY run_id""").fetchall()
+    finally:
+        reader.close()
+    schema = pa.schema([
+        ("run_id", pa.string()), ("framework_id", pa.string()),
+        ("target_slug", pa.string()), ("module_fn", pa.string()),
+        ("defect_class", pa.string()), ("reward_class", pa.string()),
+        ("observed_delta", pa.float64()), ("source_sha256", pa.string()),
+        ("observed_at_ms", pa.int64()),
+    ])
+    table = pa.Table.from_pylist([dict(zip(schema.names, row)) for row in rows], schema=schema)
+    sink = pa.BufferOutputStream()
+    with pa_ipc.new_file(sink, schema) as writer:
+        writer.write_table(table)
+    arrow = root / "framework_observations_pkg99.arrow"
+    _atomic_write_bytes(arrow, sink.getvalue().to_pybytes())
+    with pa.memory_map(str(arrow), "r") as mapped:
+        projected = pa_ipc.open_file(mapped).read_all()
+    selected = [row for row in projected.to_pylist() if row["run_id"] == observation["run_id"]]
+    if len(selected) != 1 or selected[0]["source_sha256"] != digest:
+        raise ValueError("Arrow readback did not match persisted framework source")
+    return {"status": "OBSERVATION_PROJECTED", "sqlite_rows": len(rows),
+            "arrow_rows": projected.num_rows, "readback": selected[0],
+            "source_sha256": digest, "bus_path": str(bus), "arrow_path": str(arrow),
+            "evidence_tier": "E1_OBSERVATION_ONLY"}
+
+
 _STATIC_ALLOWED_LOCAL_ROOTS: Optional[Tuple[str, ...]] = None
 
 
@@ -4508,11 +4603,6 @@ def _probe_sqlite_pgq_meta_readonly(sqlite_path: Path) -> Optional[Dict[str, str
     try:
         conn.execute("PRAGMA busy_timeout=5000;")
         conn.execute("PRAGMA query_only=ON;")
-        tbl = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='pgq_sync_meta'"
-        ).fetchone()
-        if not tbl:
-            return None
         rows = conn.execute("SELECT meta_key, meta_value FROM pgq_sync_meta").fetchall()
         return {str(k): str(v) for k, v in rows}
     except sqlite3.Error:
