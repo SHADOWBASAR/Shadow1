@@ -198,6 +198,17 @@ pub enum CandidateGateDisposition {
 /// Only genuine Gate-A quarantine (mock/test/calibration) or a measured `REPRODUCED_FP`
 /// patched negative control yields `Falsified`. Missing 2nd witness, low Gate-B posterior,
 /// Gate-D trip, or unexecuted patched control stay `Unproven` (never pushed to FP penalties).
+pub fn is_corroboration_pending_reason(reason: &str) -> bool {
+    [
+        "SINGLE_TOOL_UNCONFIRMED",
+        "SAME_SOLVER_FAMILY",
+        "Z3_SOLVER_ECHO",
+        "STATIC_ONLY",
+    ]
+    .iter()
+    .any(|marker| reason.contains(marker))
+}
+
 pub fn classify_gate_disposition(
     strict_verdict: &StrictGateVerdict,
     real_gate: Option<&FrameworkValidationResult>,
@@ -5391,6 +5402,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         live_unproven_total += 1;
                                         println!(
                                             "[StrictGateVerdict Unproven] Finding {}: SMT_SAT_AWAITING_PTB (orig_reason={}, never blacklisted as FP)",
+                                            vf.job_id, reason
+                                        );
+                                    } else if is_corroboration_pending_reason(&reason)
+                                        && !patched_reproduced_fp
+                                        && strict_verdict.gate_a_quarantine_reason.is_none()
+                                    {
+                                        // PKG-96 C3: a missing independent witness is not a
+                                        // measured false positive. Keep the candidate E1 and
+                                        // let the already queued disjoint verifier decide.
+                                        live_unproven_total += 1;
+                                        println!(
+                                            "[StrictGateVerdict E1_PENDING_CORROBORATION] Finding {}: {} (no FP blacklist)",
                                             vf.job_id, reason
                                         );
                                     } else {
