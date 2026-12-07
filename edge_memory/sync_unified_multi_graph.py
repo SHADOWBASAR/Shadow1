@@ -581,6 +581,43 @@ def build_485_multi_defect_combinations(include_job_true: bool = False) -> List[
             })
             idx += 1
 
+    if len(rows) < 485:
+        two_hop_cands: List[Tuple[int, str, str, str, str, str]] = []
+        for prod_id, prop_id, mon_id in itertools.product(PRODUCER_IDS, PROPAGATOR_IDS, MONETIZER_IDS):
+            if len({prod_id, prop_id, mon_id}) < 3 or (prod_id, prop_id, mon_id) in added_triplets:
+                continue
+            c_prod, c_prop, c_mon = class_map[prod_id], class_map[prop_id], class_map[mon_id]
+            ch_prod = {c_prod.primary_channel, *c_prod.secondary_channels}
+            ch_prop = {c_prop.primary_channel, *c_prop.secondary_channels}
+            ch_mon = {c_mon.primary_channel, *c_mon.secondary_channels}
+            hop1 = sorted(ch_prod & ch_prop)
+            hop2 = sorted(ch_prop & ch_mon)
+            if hop1 and hop2:
+                two_hop_cands.append((0 if mon_id == "F5" else 1, prod_id, prop_id, mon_id, hop1[0], hop2[0]))
+        two_hop_cands.sort()
+        t3_idx = 1
+        for _, prod_id, prop_id, mon_id, s_chan_1, s_chan_2 in two_hop_cands:
+            if len(rows) >= 485:
+                break
+            c_prod, c_prop, c_mon = class_map[prod_id], class_map[prop_id], class_map[mon_id]
+            added_triplets.add((prod_id, prop_id, mon_id))
+            rows.append({
+                "combo_id": f"COMBO-T3-{t3_idx:03d}-{prod_id}-{prop_id}-{mon_id}",
+                "tier": "Tier_3_CrossProtocol",
+                "class_1_producer": prod_id,
+                "class_2_propagator": prop_id,
+                "class_3_monetizer": mon_id,
+                "triplet_signature": f"{prod_id} x {prop_id} x {mon_id}",
+                "shared_channel": f"{s_chan_1}->{s_chan_2}",
+                "target_protocols": "Sui_Bridge + NAVI_Prime + Cetus",
+                "combination_title": f"{c_prod.name} ({prod_id}) -> {c_prop.name} ({prop_id}) -> {c_mon.name} ({mon_id})",
+                "linked_pattern_code": "DOM-SUI-BRIDGE-NONCE-050" if mon_id == "F5" else "DOM-CETUS-SHLW-001",
+                "linked_template_id": "TIME-12" if mon_id == "F5" else "ARITH-03",
+                "bounty_quality_score": round(0.86 + (0.06 if mon_id == "F5" else 0.03), 4),
+                "ucb1_bandit_score": round(1.68 + (0.12 if mon_id == "F5" else 0.06), 4),
+            })
+            t3_idx += 1
+
     if include_job_true:
         job_true_combos = [
             ("COMBO-JOB-TRUE-041", "Tier_2_CausalChain", "D5", "D2", "F1", "Objekt", "Haedal_Volo + NAVI_Prime", "Ubuntu-PC Live Job Combo 041: Schema Desync (D5) -> Version Guard Omission (D2) -> Flash-Loan Drain (F1)", "DOM-HAEDAL-VAULT-LEGACY-041", "UPG-09", 0.945, 1.922),
