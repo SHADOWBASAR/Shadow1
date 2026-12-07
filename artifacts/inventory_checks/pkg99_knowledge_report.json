@@ -1,0 +1,41 @@
+{
+  "task_id": "PKG99-KNOWLEDGE-LOOP-02",
+  "scope": "local read-only five-store/domain/Graphnosis sources; fresh temporary Kuzu CPG, Arrow and STRICT WAL",
+  "repository_head_at_test": "1ef6c910",
+  "source_observations": {
+    "knowledge_stores_manifest_sha256_checked": 5,
+    "domain_catalog_patterns_observed": 94,
+    "domain_vectors_sampled_for_readback": 16,
+    "graphnosis_nodes_observed": 160,
+    "graphnosis_edges_observed": 92,
+    "graphnosis_confirmed_assertions_observed": 16,
+    "framework_receipt": "artifacts/pkg90_95_receipts/pkg95_verification.json",
+    "framework_receipt_sha256": "da2d1e47bda1246a4d7d3eb9d13b3b931a8aedac5809f2a32fd933669faa766a",
+    "receipt_classification": "UNPROVEN; replay receipt is not an independent native witness"
+  },
+  "isolated_test_readback": {
+    "fresh_kuzu_cpg_nodes": 2,
+    "fresh_kuzu_64d_vector_nodes": 2,
+    "fresh_cpg_arrow_vector_rows": 2,
+    "strict_wal_observation_rows": 1,
+    "framework_observation_arrow_rows": 1,
+    "decision": "PRIORITIZE_DOMAIN_VECTOR_REVIEW",
+    "decision_input_generation": "pkg99-da2d1e47bda1246a",
+    "evidence_tier": "E1_SEARCH_PRIOR_ONLY",
+    "reward_delta": 0,
+    "independent_witnesses": 0
+  },
+  "verification": {
+    "command": "C:\\Users\\User\\Desktop\\Shadow1\\.venv\\Scripts\\python.exe -m pytest -q tests/test_pkg99_knowledge_vector_feedback.py tests/test_pkg99_zero_json_arrow_wal_loop.py tests/test_nonlinear_graph_engine.py",
+    "exit_code": 0,
+    "tests_passed": 19,
+    "tests_failed": 0,
+    "git_diff_check_exit_code": 0,
+    "from_coo_duplicate_max_negative": "existing implementation verified with regression; unchanged",
+    "max_plus_n_gt_1024_guard": "existing implementation verified with regression; unchanged"
+  },
+  "limitations": [
+    "Local isolated E1 decision readback only; no production Kuzu/Graphnosis/SQLite mutation or cloud deployment.",
+    "No E2 or E3 finding, patched-control witness, live framework reader effect, or full-loop acceptance is asserted."
+  ]
+}

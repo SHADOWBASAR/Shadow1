@@ -35,6 +35,41 @@ pub struct ProcessRunResult {
     pub duration_ms: u64,
 }
 
+/// One observed E1 process receipt; neither proof nor a second witness.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FrameworkOutputReceipt {
+    pub tool: String,
+    pub tool_version: Option<String>,
+    pub input_sha256: String,
+    pub exit_code: i32,
+    pub verdict: &'static str,
+    pub artifact_sha256: Option<String>,
+}
+
+impl ProcessRunResult {
+    /// Hash exact input and captured stdout bytes. A version must be independently observed;
+    /// do not infer a successful artifact from a failed process or stderr.
+    pub fn framework_receipt(&self, tool: &str, tool_version: Option<&str>, input: &[u8]) -> FrameworkOutputReceipt {
+        use sha2::Digest;
+        let digest = |bytes: &[u8]| format!("{:x}", sha2::Sha256::digest(bytes));
+        FrameworkOutputReceipt {
+            tool: tool.to_string(),
+            tool_version: tool_version.filter(|v| !v.trim().is_empty()).map(str::to_string),
+            input_sha256: digest(input),
+            exit_code: self.exit_code,
+            verdict: match self.exit_code {
+                0 if !self.stdout.is_empty() => "OUTPUT_UNPROVEN",
+                0 => "NO_OUTPUT_UNPROVEN",
+                124 => "TIMEOUT",
+                127 => "TOOL_UNAVAILABLE",
+                _ => "FAILED_UNPROVEN",
+            },
+            artifact_sha256: (self.exit_code == 0 && !self.stdout.is_empty())
+                .then(|| digest(self.stdout.as_bytes())),
+        }
+    }
+}
+
 /// Structured outcome for Parallel Slice D (`movy analysis export-repo-info` / `revela` fallback).
 /// Guarantees structured skip semantics (`exit_code == 0`, `skipped == true`) instead of propagating
 /// raw Rust panics (`exit=101`) on manifest-less monorepos or missing bytecode/binaries.
@@ -6169,6 +6204,37 @@ impl VmExecutionBridge {
             .map(|p| p.display().to_string())
     }
 
+    /// A readable executable path alone does not establish that its runtime dependencies exist.
+    /// In particular, GCP's bash Skry wrapper points to a missing fixed Python venv.
+    pub fn skry_wrapper_interpreter_available(path: &Path) -> bool {
+        let Ok(source) = std::fs::read_to_string(path) else { return false; };
+        let first = source.lines().next().unwrap_or_default();
+        if let Some(shebang) = first.strip_prefix("#!") {
+            if let Some(interpreter) = shebang.split_whitespace().next() {
+                if interpreter.starts_with('/') && !Path::new(interpreter).is_file() {
+                    return false;
+                }
+            }
+        }
+        // Do not guess a different interpreter for an environment-bound wrapper. The fallback
+        // caller uses Skry's real source, or returns ToolUnavailable if source is absent.
+        for quoted in source.split('"').skip(1).step_by(2) {
+            if quoted.starts_with('/') && quoted.contains("/bin/python") && !Path::new(quoted).is_file() {
+                return false;
+            }
+        }
+        if source.contains("SKRY_ROOT=") {
+            for line in source.lines() {
+                if let Some(root) = line.strip_prefix("SKRY_ROOT=\"").and_then(|s| s.strip_suffix('"')) {
+                    if root.starts_with('/') && !Path::new(root).join("src/main.py").is_file() {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    }
+
     /// Resolves the Python executable to run Skry's `src/main.py` (preferring Skry's isolated venv).
     fn resolve_skry_python_bin(skry_root: &Path) -> String {
         for rel in [
@@ -7494,8 +7560,10 @@ impl VmExecutionBridge {
         .await
         .unwrap_or((None, None));
 
+        let wrapper_unavailable = skry_bin_opt.is_some()
+            && !skry_bin_opt.as_deref().is_some_and(|bin| Self::skry_wrapper_interpreter_available(Path::new(bin)));
         let (program, args, pythonpath_opt, used_wrapper_bin): (String, Vec<String>, Option<String>, bool) =
-            if let Some(ref wrapper_bin) = skry_bin_opt {
+            if let Some(ref wrapper_bin) = skry_bin_opt.filter(|bin| Self::skry_wrapper_interpreter_available(Path::new(bin))) {
                 // Prefer the installed `/usr/local/bin/skry` wrapper (`#15`): auto-injects `-r "$SKRY_ROOT/rules" --skip-tests`,
                 // suppresses the 8 `[LLM]` rules when `SKRY_NO_LLM=1`, and writes `OUT-<pkg>.json` + `.facts.md`.
                 let mut w_args = vec![
@@ -7545,7 +7613,8 @@ impl VmExecutionBridge {
                     exit_code: 127,
                     stdout: String::new(),
                     stderr: format!(
-                        "ToolUnavailable: skry binary/source not found (checked SHADOW_SKRY_BIN, /usr/local/bin/skry, SHADOW_SKRY_SRC, /srv/shadow/ref/upstream_frameworks/skry)\nSKRY_RUN_DIR={}",
+                        "ToolUnavailable: skry binary/source unavailable (wrapper_dependency_missing={}, checked SHADOW_SKRY_BIN, /usr/local/bin/skry, SHADOW_SKRY_SRC, /srv/shadow/ref/upstream_frameworks/skry)\nSKRY_RUN_DIR={}",
+                        wrapper_unavailable,
                         run_dir.display()
                     ),
                     duration_ms: start.elapsed().as_millis() as u64,

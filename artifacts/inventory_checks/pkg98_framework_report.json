@@ -1,0 +1,33 @@
+{
+  "task_id": "PKG98-FRAMEWORK-OUTPUT-01",
+  "source_head": "1ef6c910",
+  "date": "2026-12-07",
+  "scope": "local E1 process receipt and fail-closed Skry wrapper preflight; no VM deployment",
+  "files_changed": [
+    "rust_controller/src/vm_execution_bridge.rs",
+    "rust_controller/tests/pkg98_framework_output_receipt.rs",
+    "artifacts/inventory_checks/pkg98_framework_report.json"
+  ],
+  "tests": {
+    "cargo_check_tests_locked_offline_exit": 0,
+    "cargo_test_pkg98_framework_output_receipt_locked_offline_exit": 0,
+    "pkg98_test_count": 3
+  },
+  "live_observations": {
+    "host": "GCP shadow-spot-control, europe-west3-a, read-only SSH on 2026-12-07",
+    "skry_help_exit": 127,
+    "skry_wrapper": "/usr/local/bin/skry starts with bash and sets SKRY_ROOT=/srv/shadow/ref/upstream_frameworks/skry; that root's src/main.py and .venv/bin/python were absent on readback; alternative checked roots also absent",
+    "movy_concolic": "live_debug_trace.jsonl observed iter 60 exit_code=101 Failed TechnicalErrorOrTimeout, iter 59 exit_code=0 Completed StagnantRepeat; no inference that all invocations fail",
+    "knowdit": "live_debug_trace.jsonl observed iter 57 exit_code=0 Completed StagnantRepeat",
+    "revela": "GCP revela --version: move-decompiler 1.0.1-alpha; no bytecode-to-persisted-CPG consumer verification",
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false
+  },
+  "exit_codes": {"skry_help": 127, "movy_concolic_latest_failed_sample": 101, "knowdit_sample": 0, "cargo_check": 0, "cargo_test": 0},
+  "blockers": [
+    "Current GCP Skry installation lacks its source and fixed Python environment; local preflight returns ToolUnavailable rather than masking failure, but operational repair requires GCP operator and source provenance.",
+    "Receipt is an isolated Rust API for observed process output; no production main.rs caller and no runtime persisted receipt or next-decision effect are evidenced under this task's file claim.",
+    "No real Revela .mv -> .move -> CPG writer/reader chain was executed; only version readback and synthetic receipt contract tests. No E2/E3 promotion."
+  ]
+}

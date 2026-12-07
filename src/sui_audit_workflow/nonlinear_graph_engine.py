@@ -11,9 +11,11 @@ Models non-linear causal feedback loops and systemic insolvency cascading across
 from __future__ import annotations
 
 from collections import deque
+import hashlib
 import json
 import math
 import os
+import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple
@@ -1302,6 +1304,101 @@ def write_canonical_leontief_sbf_and_arrow(*args: Any, **kwargs: Any) -> Dict[st
     from research.quality_atlas.release_learning import write_canonical_leontief_sbf_and_arrow as _encoder
 
     return _encoder(*args, **kwargs)
+
+
+def read_pkg99_knowledge_vector_decision(
+    *, store_root: Path | str, domain_catalog: Path | str, graphnosis_path: Path | str,
+    cpg_arrow_path: Path | str, bus_path: Path | str, observation_arrow_path: Path | str,
+    run_id: str, expected_generation: str, expected_source_sha256: str,
+) -> Dict[str, Any]:
+    """Cold read-back of distinct real knowledge/CPG/engram/STRICT-WAL sources.
+
+    Produces a bounded E1 decision input; an observation (including a replay
+    receipt) cannot become an independent native witness or positive reward.
+    """
+    import pyarrow as pa
+    import pyarrow.ipc as ipc
+    from edge_memory.kuzu_cpg_engine import read_verified_five_store_domain_vectors
+
+    if not run_id or not expected_generation or len(expected_source_sha256) != 64:
+        raise ValueError("missing decision identity/provenance")
+    knowledge = read_verified_five_store_domain_vectors(store_root, domain_catalog)
+    cpg_path = Path(cpg_arrow_path)
+    if cpg_path.is_symlink() or not cpg_path.is_file():
+        raise ValueError("CPG Arrow projection absent")
+    cpg_digest = hashlib.sha256(cpg_path.read_bytes()).hexdigest()
+    with pa.memory_map(str(cpg_path), "r") as mapped:
+        cpg = ipc.open_file(mapped).read_all()
+    metadata = cpg.schema.metadata or {}
+    if metadata.get(b"generation", b"").decode() != expected_generation or metadata.get(b"complete") != b"1":
+        raise ValueError("CPG projection generation incomplete or mismatched")
+    if (metadata.get(b"domain_sha256", b"").decode() != knowledge["domain_sha256"] or
+            cpg.num_rows == 0 or "embedding" not in cpg.column_names):
+        raise ValueError("CPG projection missing vectors or domain provenance")
+    for vector in cpg["embedding"]:
+        if len(vector.as_py()) != 64:
+            raise ValueError("CPG projection has non-64-d vector")
+
+    graph_path = Path(graphnosis_path)
+    if graph_path.is_symlink() or not graph_path.is_file():
+        raise ValueError("Graphnosis source absent")
+    graph_bytes = graph_path.read_bytes()
+    graph = json.loads(graph_bytes)
+    if graph.get("format") != "Graphnosis-GAI-v1" or not isinstance(graph.get("nodes"), dict):
+        raise ValueError("Graphnosis format invalid")
+    edges = graph.get("edges")
+    if not isinstance(edges, dict):
+        raise ValueError("Graphnosis edges invalid")
+    confirmed = sum(1 for assertion in graph.get("assertions", {}).values()
+                    if assertion.get("status") == "CONFIRMED")
+
+    bus = Path(bus_path)
+    obs_path = Path(observation_arrow_path)
+    if bus.is_symlink() or obs_path.is_symlink() or not bus.is_file() or not obs_path.is_file():
+        raise ValueError("STRICT WAL observation assets absent")
+    from urllib.parse import quote
+    uri = f"file:{quote(str(bus.resolve()).replace(chr(92), '/'), safe='/:')}?mode=ro"
+    connection = sqlite3.connect(uri, uri=True)
+    try:
+        connection.execute("PRAGMA query_only=ON")
+        mode = connection.execute("PRAGMA journal_mode").fetchone()[0]
+        strict = connection.execute(
+            "SELECT strict FROM pragma_table_list WHERE name='ipc_framework_observations'"
+        ).fetchone()
+        row = connection.execute(
+            "SELECT run_id,source_sha256,reward_class,observed_delta FROM ipc_framework_observations WHERE run_id=?",
+            (run_id,),
+        ).fetchone()
+    finally:
+        connection.close()
+    if mode != "wal" or strict != (1,) or row is None:
+        raise ValueError("STRICT WAL observation unavailable")
+    with pa.memory_map(str(obs_path), "r") as mapped:
+        observations = ipc.open_file(mapped).read_all()
+    matched = [item for item in observations.to_pylist() if item["run_id"] == run_id]
+    if (len(matched) != 1 or row[1] != expected_source_sha256 or
+            matched[0]["source_sha256"] != row[1] or matched[0]["reward_class"] != row[2] or
+            matched[0]["observed_delta"] != row[3]):
+        raise ValueError("STRICT WAL/Arrow observation provenance mismatch")
+    # Never derive a positive reward or independent witness from a receipt.
+    if row[2] not in ("UNPROVEN", "TIMEOUT", "ERROR", "CALIBRATION_ONLY") or row[3] != 0.0:
+        raise ValueError("observation is not eligible for this E1-only decision")
+    decision = "PRIORITIZE_DOMAIN_VECTOR_REVIEW" if confirmed and len(edges) and cpg.num_rows else "HOLD_FOR_INDEPENDENT_REVIEW"
+    return {
+        "decision": decision, "generation": expected_generation, "run_id": run_id,
+        "evidence_tier": "E1_SEARCH_PRIOR_ONLY", "independent_witnesses": 0, "reward_delta": 0.0,
+        "knowledge_store_count": len(knowledge["stores"]),
+        "knowledge_manifest_sha256": {k: v["manifest_sha256"] for k, v in knowledge["stores"].items()},
+        "domain_sha256": knowledge["domain_sha256"],
+        "domain_pattern_count": knowledge["domain_pattern_count"],
+        "domain_vector_count": len(knowledge["vectors"]),
+        "cpg_node_vector_count": cpg.num_rows, "cpg_arrow_sha256": cpg_digest,
+        "graphnosis_nodes": len(graph["nodes"]), "graphnosis_edges": len(edges),
+        "graphnosis_confirmed_assertions": confirmed,
+        "graphnosis_sha256": hashlib.sha256(graph_bytes).hexdigest(),
+        "observation_source_sha256": row[1], "observation_arrow_sha256": hashlib.sha256(obs_path.read_bytes()).hexdigest(),
+        "observed_outcome": row[2],
+    }
 
 
 def detect_sparse_gpu_graphblas_backend() -> Dict[str, Any]:

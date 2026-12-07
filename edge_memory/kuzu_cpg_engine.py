@@ -158,6 +158,83 @@ def compute_move_cpg_feature_vector(
     return [round(float(x / norm), 6) for x in vec]
 
 
+def read_verified_five_store_domain_vectors(
+    store_root: Path | str, domain_catalog: Path | str, *, limit: int = 16,
+) -> Dict[str, Any]:
+    """Read manifest-verified knowledge and domain rows as E1-only 64-d search vectors.
+
+    No store is opened for writing. A manifest mismatch is a hard error, not a
+    reason to silently replace the missing evidence with an unverified proxy.
+    """
+    root = Path(store_root)
+    catalog_path = Path(domain_catalog)
+    if type(limit) is not int or not 1 <= limit <= 256:
+        raise ValueError("limit must be in 1..256")
+    names = ("codewissen", "dokuwissen", "graphwissen", "laufzeitwissen", "verifikationswissen")
+    stores: Dict[str, Any] = {}
+    for name in names:
+        folder = root / name
+        manifest_path = folder / "STORE_MANIFEST.json"
+        if manifest_path.is_symlink() or not manifest_path.is_file():
+            raise ValueError(f"missing regular manifest: {name}")
+        manifest_bytes = manifest_path.read_bytes()
+        manifest = json.loads(manifest_bytes)
+        if manifest.get("store_name") != name or manifest.get("file_count") != len(manifest.get("files", [])):
+            raise ValueError(f"invalid store manifest: {name}")
+        entries = {}
+        for entry in manifest["files"]:
+            filename = entry["filename"]
+            if not isinstance(filename, str) or Path(filename).name != filename:
+                raise ValueError(f"unsafe knowledge filename: {name}")
+            path = folder / filename
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f"missing regular knowledge file: {name}/{filename}")
+            raw = path.read_bytes()
+            digest = hashlib.sha256(raw).hexdigest()
+            if len(raw) != entry["size_bytes"] or digest != entry["sha256"]:
+                raise ValueError(f"knowledge digest mismatch: {name}/{filename}")
+            entries[filename] = {"sha256": digest, "bytes": len(raw)}
+        stores[name] = {"manifest_sha256": hashlib.sha256(manifest_bytes).hexdigest(), "files": entries}
+
+    if catalog_path.is_symlink() or not catalog_path.is_file():
+        raise ValueError("domain catalog must be a regular file")
+    catalog_raw = catalog_path.read_bytes()
+    catalog_sha = hashlib.sha256(catalog_raw).hexdigest()
+    domain_entry = stores["dokuwissen"]["files"].get(catalog_path.name)
+    if domain_entry is None or domain_entry["sha256"] != catalog_sha:
+        raise ValueError("domain catalog not bound to verified dokuwissen manifest")
+    catalog = json.loads(catalog_raw)
+    patterns = catalog.get("patterns", [])
+    if not isinstance(patterns, list) or not patterns:
+        raise ValueError("domain catalog has no patterns")
+    selected = []
+    for item in patterns:
+        if len(selected) >= limit:
+            break
+        if not isinstance(item, dict) or not item.get("pattern_id"):
+            continue
+        selected.append({
+            "source_id": str(item["pattern_id"]),
+            "target_name": str(item.get("entry_protocol") or ""),
+            "function_name": str(item.get("function_name") or ""),
+            "module_id": str(item.get("module_name") or ""),
+            "defect_tags": str(item.get("move_defect_class") or ""),
+            "embedding": compute_move_cpg_feature_vector(
+                function_name=str(item.get("function_name") or ""),
+                module_id=str(item.get("module_name") or ""),
+                target_name=str(item.get("entry_protocol") or ""),
+                defect_tags=str(item.get("move_defect_class") or ""),
+                code_text=str(item.get("formal_invariant") or ""),
+            ),
+            "evidence_tier": "E1_SEARCH_PRIOR_ONLY",
+        })
+    if not selected:
+        raise ValueError("no usable domain pattern rows")
+    return {"stores": stores, "domain_sha256": catalog_sha,
+            "domain_pattern_count": len(patterns), "vectors": selected,
+            "evidence_tier": "E1_SEARCH_PRIOR_ONLY"}
+
+
 # ---------------------------------------------------------------------------
 # Provenance Contract & Strict Store-Role Separation (`PKG-22B`)
 # ---------------------------------------------------------------------------
