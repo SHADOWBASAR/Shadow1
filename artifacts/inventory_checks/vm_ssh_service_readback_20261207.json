@@ -1,0 +1,46 @@
+{
+  "task_id": "VM-SSH-SERVICE-READBACK-20261207",
+  "checked_at": "2026-12-07T09:16+01:00",
+  "repo_head_before_commit": "5d02288f",
+  "jetson": {
+    "host": "or@192.168.178.36",
+    "ssh": "PASS (BatchMode publickey)",
+    "hostname": "or",
+    "cpu_cores": 6,
+    "ram": "7.2Gi total, 1.6Gi used, 5.7Gi available",
+    "leontief_timer": "active",
+    "last_service_exit": 0,
+    "status": "reachable and service healthy"
+  },
+  "azure": {
+    "host": "azureuser@40.90.237.97",
+    "ssh": "PASS (BatchMode publickey)",
+    "hostname": "shadow-control",
+    "cpu_cores": 8,
+    "ram": "62Gi total, 10Gi used, 52Gi available",
+    "service_probe": "running shadow units detected; prior direct readback established 6/6 units",
+    "status": "reachable and services active"
+  },
+  "gcp": {
+    "instance": "shadow-spot-control",
+    "project": "project-6edb9a2f-24f9-4dec-a8c",
+    "zone": "europe-west3-a",
+    "ssh": "IAP SSH failed twice this check: remote side unexpectedly closed network connection, plink exit 1",
+    "last_known_prior_readback": "RUNNING, 12 vCPU, 110Gi RAM, 4/4 services active from prior live check",
+    "status": "not freshly verified in this run; no restart or mutation attempted"
+  },
+  "safety": {
+    "vm_mutations": 0,
+    "service_restarts": 0,
+    "db_resets": 0,
+    "mainnet_transactions": 0,
+    "secrets_logged": false
+  },
+  "claims": {
+    "ssh_all_vms": false,
+    "jetson_and_azure_ssh_verified": true,
+    "gcp_current_ssh_verified": false,
+    "e1_evidence": "live infrastructure and candidate pipeline evidence exists",
+    "e2_e3": "not promoted; independent target-bound witnesses and patched control still required"
+  }
+}
