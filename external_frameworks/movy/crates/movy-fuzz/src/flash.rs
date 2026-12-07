@@ -32,9 +32,9 @@ impl FlashWrapper {
                     package: MoveAddress::from_str("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb").ok()?,
                     coin_a: MoveTypeTag::Struct(usdc_coin.clone()),
                     coin_b: MoveTypeTag::Struct(sui_coin.clone()),
-                    global_config: SuiObjectInputArgument::from_address(MoveAddress::from_str("0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f").ok()?),
+                    global_config: SuiObjectInputArgument::immutable_from_address(MoveAddress::from_str("0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f").ok()?, 1),
                     pool: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab").ok()?),
-                    clock: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x6").ok()?),
+                    clock: SuiObjectInputArgument::immutable_from_address(MoveAddress::from_str("0x6").ok()?, 1),
                 },
                 sui_coin,
                 amount,
@@ -53,13 +53,14 @@ impl FlashWrapper {
                 FlashProvider::Nemo {
                     package: MoveAddress::from_str(&pkg_str).ok()?,
                     coin: MoveTypeTag::Struct(sui_coin.clone()),
-                    version: SuiObjectInputArgument::from_address(
+                    version: SuiObjectInputArgument::immutable_from_address(
                         MoveAddress::from_str(&ver_str).ok()?,
+                        1,
                     ),
                     py_state: SuiObjectInputArgument::from_address(
                         MoveAddress::from_str(&py_state_str).ok()?,
                     ),
-                    clock: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x6").ok()?),
+                    clock: SuiObjectInputArgument::immutable_from_address(MoveAddress::from_str("0x6").ok()?, 1),
                 },
                 sui_coin,
                 amount,

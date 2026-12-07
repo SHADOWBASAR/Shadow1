@@ -2602,7 +2602,10 @@ impl ParallaxForkRunner {
                                 .and_then(|v| v.as_str())
                                 .map(|s| !s.eq_ignore_ascii_case("Immutable"))
                         })
-                        .unwrap_or(true);
+                        // Missing mutability is not proof that a shared object is writable.
+                        // Fail closed: immutable is the safe encoding for system/read-only inputs;
+                        // callers must provide `mutable: true` explicitly for writes.
+                        .unwrap_or(false);
                     let mut arg = Vec::with_capacity(43);
                     arg.push(0x01); // CallArg::Object
                     arg.push(0x01); // ObjectArg::SharedObject
