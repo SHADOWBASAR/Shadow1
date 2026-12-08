@@ -7640,7 +7640,7 @@ impl VmExecutionBridge {
         cmd.args(&args)
             .env("SKRY_NO_LLM", "1")
             .env("SKRY_SKIP_LLM", "1")
-            .env_remove("SKRY_LLM_MODE")
+            .env("SKRY_LLM_MODE", "skip")
             .stdin(std::process::Stdio::null())
             .kill_on_drop(true)
             .current_dir(&run_dir);
@@ -7668,7 +7668,7 @@ impl VmExecutionBridge {
                         .args(["analyze", &abs_target.display().to_string(), "-o", "json"])
                         .env("SKRY_NO_LLM", "1")
                         .env("SKRY_SKIP_LLM", "1")
-                        .env_remove("SKRY_LLM_MODE")
+                        .env("SKRY_LLM_MODE", "skip")
                         .stdin(std::process::Stdio::null())
                         .kill_on_drop(true)
                         .current_dir(&run_dir);

@@ -1470,7 +1470,7 @@ class KuzuCpgEngine:
                 pages = os.sysconf("SC_PHYS_PAGES")
                 psize = os.sysconf("SC_PAGE_SIZE")
                 total_gb = (pages * psize) / (1024 ** 3)
-                return 1024 if total_gb >= 16.0 else 450
+                return 4096 if total_gb >= 16.0 else 450
             if os.path.isfile("/proc/meminfo"):
                 with open("/proc/meminfo", "r", encoding="utf-8", errors="ignore") as mf:
                     for line in mf:

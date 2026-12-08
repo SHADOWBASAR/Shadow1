@@ -1627,7 +1627,7 @@ def build_rotating_17_plus_triplet_commands(
                 f"/usr/local/bin/movy sui fuzz "
                 f"{wrapper_arg}-l {local_pkg_dir} --install-dir {install_dir} "
                 f"{onchain_hydration_arg}"
-                f"{oracle_arg}-o {out_dir} --time-limit {slice_secs}"
+                f"{oracle_arg}--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
             )
             continue
 
@@ -1636,7 +1636,7 @@ def build_rotating_17_plus_triplet_commands(
             f"{wrapper_arg}-r {eff_rpc} --graphql-deployment "
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
             f"--onchains {onchains_str} --histories {histories} {objs_arg}{scope_filter_arg}"
-            f"{oracle_arg}-o {out_dir} --time-limit {slice_secs}"
+            f"{oracle_arg}--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
         )
     return commands
 

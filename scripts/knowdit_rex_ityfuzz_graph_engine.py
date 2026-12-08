@@ -645,7 +645,7 @@ def run_skry_and_movescanner_gate(
         env = dict(os.environ)
         env["SKRY_NO_LLM"] = "1"
         env["SKRY_SKIP_LLM"] = "1"
-        env.pop("SKRY_LLM_MODE", None)
+        env["SKRY_LLM_MODE"] = "skip"
         try:
             with tempfile.TemporaryDirectory(prefix="shadow_skry_") as tmp_out:
                 out_dir = Path(tmp_out)

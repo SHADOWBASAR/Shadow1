@@ -6516,19 +6516,25 @@ def _collect_adaptive_30class_protocol_coupling(
         "CLASS3_REFUTED": False,
         "CLASS6_FALSIFIED_FP": False,
     }
-    combo_fb_path = resolved_ipc_dir / "combination_feedback_delta.jsonl"
+    combo_fb_path = resolved_ipc_dir / "ipc_ucb_combination_feedback.db"
     if combo_fb_path.is_file():
         try:
-            with open(combo_fb_path, "r", encoding="utf-8", errors="ignore") as cf:
-                raw_lines = cf.readlines()[-2000:]
-            for line in raw_lines:
-                if not line.strip():
-                    continue
+            import sqlite3
+            import polars as pl
+            with sqlite3.connect(combo_fb_path) as conn:
+                conn.row_factory = sqlite3.Row
+                cur = conn.cursor()
+                cur.execute("SELECT * FROM ucb_feedback ORDER BY rowid DESC LIMIT 2000")
+                raw_lines = [dict(row) for row in cur.fetchall()]
+            
+            if raw_lines:
                 try:
-                    rec = json.loads(line)
-                except json.JSONDecodeError:
-                    continue
-                if not isinstance(rec, dict) or rec.get("calibration_only") is True or is_calibration_finding_record(rec):
+                    pl.DataFrame(raw_lines).write_ipc(resolved_ipc_dir / "ucb_combination_feedback.arrow")
+                except Exception:
+                    pass
+
+            for rec in raw_lines:
+                if rec.get("calibration_only") == 1 or is_calibration_finding_record(rec):
                     continue
                 rcls = str(rec.get("reward_class") or "").strip().upper()
                 if rcls not in allowed_ucb_combo_classes:

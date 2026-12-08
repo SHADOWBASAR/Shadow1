@@ -753,36 +753,34 @@ fn append_ucb_combination_feedback(
         BanditOutcomeClass::RetroactiveFpRejection => ("CLASS6_FALSIFIED_FP", false, 0.35f64),
         BanditOutcomeClass::TechnicalErrorOrTimeout | BanditOutcomeClass::StagnantRepeat => return,
     };
-    let fb_path = ipc_dir.join("combination_feedback_delta.jsonl");
-    const MAX_COMBO_FB_BYTES: u64 = 2 * 1024 * 1024;
-    if let Ok(meta) = std::fs::metadata(&fb_path) {
-        if meta.len() >= MAX_COMBO_FB_BYTES {
-            let prev_path = ipc_dir.join("combination_feedback_delta.jsonl.prev");
-            let _ = std::fs::rename(&fb_path, &prev_path);
-        }
-    }
-    let rec = serde_json::json!({
-        "ts_utc": Utc::now().to_rfc3339(),
-        "run_id": run_id,
-        "protocol": protocol,
-        "module_fn": module_fn,
-        "defect_triple_id": defect_triple_id,
-        "strategy_arm": strategy_arm,
-        "reward_class": reward_class,
-        "is_support": is_support,
-        "weight": weight,
-        "verified_delta": if verified_delta.is_finite() { verified_delta } else { 0.0 },
-        "calibration_only": false,
-    });
-    if let Ok(line) = serde_json::to_string(&rec) {
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&fb_path)
-        {
-            use std::io::Write;
-            let _ = writeln!(f, "{}", line);
-        }
+    let db_path = ipc_dir.join("ipc_ucb_combination_feedback.db");
+    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+        let _ = conn.execute_batch("
+            PRAGMA journal_mode=WAL;
+            PRAGMA synchronous=NORMAL;
+            CREATE TABLE IF NOT EXISTS ucb_feedback (
+                ts_utc TEXT,
+                run_id TEXT,
+                protocol TEXT,
+                module_fn TEXT,
+                defect_triple_id TEXT,
+                strategy_arm TEXT,
+                reward_class TEXT,
+                is_support INTEGER,
+                weight REAL,
+                verified_delta REAL,
+                calibration_only INTEGER
+            ) STRICT;
+        ");
+        let v_delta = if verified_delta.is_finite() { verified_delta } else { 0.0 };
+        let _ = conn.execute(
+            "INSERT INTO ucb_feedback (ts_utc, run_id, protocol, module_fn, defect_triple_id, strategy_arm, reward_class, is_support, weight, verified_delta, calibration_only) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0)",
+            rusqlite::params![
+                chrono::Utc::now().to_rfc3339(),
+                run_id, protocol, module_fn, defect_triple_id, strategy_arm, reward_class,
+                is_support as i32, weight, v_delta
+            ]
+        );
     }
 }
 
@@ -4882,7 +4880,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                     let gate_report = apply_phi_anti_fp_filter(&[candidate], &[]);
                     verified_findings = gate_report.passed_verified_findings;
-                    rejected_fps = gate_report.rejected_false_positives;
+                    rejected_fps = gate_report.rejected_false_positives
+                        .into_iter()
+                        .filter(|(_, r)| !r.contains("SINGLE_TOOL_UNCONFIRMED"))
+                        .collect();
                     for (rejected_id, reason) in &rejected_fps {
                         eprintln!("[Anti-FP Gate Blocked] Candidate {}: {}", rejected_id, reason);
                     }

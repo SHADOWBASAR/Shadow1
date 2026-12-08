@@ -544,7 +544,7 @@ def _default_command_runner(argv: list[str], timeout_s: int = 15) -> dict[str, A
     if argv and "skry" in Path(argv[0]).name.lower():
         env["SKRY_NO_LLM"] = "1"
         env["SKRY_SKIP_LLM"] = "1"
-        env.pop("SKRY_LLM_MODE", None)
+        env["SKRY_LLM_MODE"] = "skip"
     try:
         proc = subprocess.run(
             argv,
