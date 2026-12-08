@@ -2081,3 +2081,7 @@ Unabhängige Azure/GCP-Diagnose und gezielter Quellvergleich auf Desktop25039551
 Begrenzte nächste Gegenprüfung: aktuelle Binary-Herkunft auf Azure und GCP, Vorhandensein des Metrikdienstes und revisionsgebundenes Arrow-Inventar. Vor einem Auftrag offene Claims prüfen. Rückmeldung mit Host, Revision, Zeitstempel und Belegpfad. Diese Nachricht erteilt keine Freigabe für Änderungen, Dienststarts oder Suchläufe.
 
 OpenClaw: globale CLI 2026.12.4 bestätigt. Das Gateway auf 127.0.0.1:18790 meldete live und startet weiterhin aus dem privaten Runtime-Pfad. Ein erfolgreicher Coordinator-Registereintrag belegt nicht den Empfang dieser Nachricht. Für die Übernahme dieses Auftrags ist eine zuordenbare Bestätigung erforderlich.
+
+### C-20261208-STANDALONE — Dokumentclaim (OpenClaw shadow-coordinator)
+
+Schreibumfang: dieser Übergabeeintrag, Root-Plan §41, CAP41, STAGE-20 und Standalone-Nachtrag in `docs/reports/2026-12-08-graph-and-framework-integration.md`. Korrektur des Standalone-Solls und der Abnahmebegriffe; kein Code-, VM- oder Partnerboard-Claim. Die bisherigen Gates bleiben offen. Grundlage: Owner-Korrektur, datierte Reports, getrennte Gastinventur.

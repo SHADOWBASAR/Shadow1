@@ -7,12 +7,12 @@
 
 ### § 41.1 Voller Ausbau der GCP VM (`12 vCPU / 112 GiB`)
 - **Move Targets & Checkpoint Full:** Transfer aller 33 `move_targets` (aktuell nur auf Azure) sowie des 1.8 GB großen `checkpoint_full` auf die GCP VM.
-- **Port-Korrektur:** `:9005` (Staging) Movy Fuzzer auf `:9002` (Mainnet-Replay) umbiegen.
+- **Dienstgrenzen (Soll):** `:9002` gehört zu PARALLAX. Movy benötigt eigenes GraphQL; Sui CLI benötigt separate konfliktfreie lokale Ports. Vor jeder Zuweisung Listener, Prozess, Protokoll und Erreichbarkeit pro Gast prüfen. `:9005` ist kein pauschaler Ersatz. Kein Portwechsel allein aufgrund dieses Plans.
 - **Exporter:** `:9101` Prometheus Exporter auf GCP analog zu Azure konfigurieren.
 
 ### § 41.2 BigQuery AI Migration & 373k Corpus
 - **Datenmigration:** Vollständige Übertragung des 373.740 Datensatz-Corpus auf BigQuery (`shadow_asi_arch`).
-- **Google Cyber Sources:** Direkte Einspeisung der Cybersicherheitsdaten in BigQuery, unterstützt von Vertex AI für prädiktive Graphanalyse (UCB-gestützt).
+- **Optionaler Entwicklungspfad:** BigQuery-Export und Vertex-Experimente sind vom Kernbetrieb getrennt. Fehlende IAM-Rechte blockieren den Export, nicht automatisch die lokale Ausführung auf einer VM.
 - **Tooling:** Nutzung von `migrate_to_ersin_gcp.py` für den Transfer von `kuzu_store` und Arrow-Graphen.
 
 ### § 41.3 17 Protokolle & Volle Movy CLI Integration
@@ -26,11 +26,11 @@
 - **Rust Controller Update:** Rust-Seite (`scheduler.rs`, `main.rs`) auf HDC Binary-Parser umrüsten.
 
 ### § 41.5 Leontief 8-Op Math + UCB1 Integration
-- **8-Op Leontief auf Jetson:** Die Jetson GPU (CUDA 13.2) berechnet die priorisierten Matrix-Einträge.
+- **Eigenständiger Rechenpfad als Abnahmeziel:** Die Berechnung muss auf jeder Cloud-VM ohne Jetson und PC funktionieren; Jetson-GPU-Ergebnisse allein belegen das nicht.
 - **Controller-Einbindung:** UCB1 muss die Outputs (Reihen A-F) direkt als Pull-Events und Rewards ohne Score-Explosion (`PKG-92` Fix) übernehmen.
 - **Feedback-Verkettung:** Domänenwissen fließt über Kùzu-Graphen und Leontief-Matrizen direkt in die Movy/Revela/Skry-Entscheidungen ein.
 
 ### § 41.6 OpenClaw Delegation (`127.0.0.1:18790`)
-- **Ziel:** Token-Kontingente für Antigravity-Swarm-Agenten schonen.
+- **Geltungsbereich:** OpenClaw dient Entwicklung, Koordination und Prüfung. Weder der Gateway noch ein KI-Modell ist eine Laufzeitvoraussetzung für die eigenständigen Cloud-VMs.
 - **Maßnahme:** Delegierung schwerer oder deterministischer Ausführungs-Aufgaben (`gitops_guard`, Build-Tests, direkte GCP-Deployments) an OpenClaw unter Nutzung der Model Router.
 - **Bedingung:** `F-27` (28 Crates Limit) und `F-28` (0 DB Resets) strikt einhalten. Keine Modifikation von Kùzu AST Worktrees durch unwissende Agenten.

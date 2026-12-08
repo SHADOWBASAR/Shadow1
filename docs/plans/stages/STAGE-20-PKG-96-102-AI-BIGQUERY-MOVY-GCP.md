@@ -7,14 +7,14 @@
 ---
 
 ## 1. Auftrag / Briefing (Was ist zu tun?)
-Die 4-Knoten-Topologie ist etabliert, aber die GCP VM (`shadow-spot-control`) operiert noch mit Lücken (fehlende Targets, falscher Port `:9005` statt `:9002`). Zudem limitiert JSON-Serialisierung den UCB1-Hot-Loop, und Movy wird aktuell nur marginal (Fuzzer) genutzt, obwohl es über 600 Funktionen bietet. Revela und BigQuery AI (für 373k Corpus + Cyber Sources) müssen operativ verankert werden. Die Steuerung schwerer Tasks übernimmt OpenClaw (`:18790`).
+Die historische 4-Knoten-Topologie ist kein Standalone-Nachweis. GCP und Azure sind getrennt abzunehmen, jeweils mit lokalen Daten, Werkzeugen und eigenem Rechenpfad. PC, Jetson, Vertex und OpenClaw dürfen für den Kernbetrieb nicht erforderlich sein. Die BigQuery-Migration ist ein separater Arbeitsstrang.
 
 ## 2. Abnahme-Kriterien (Wann ist es "DONE"?)
 1. **`PKG-96` (Fixes & Parity Prep):** `0x6` Clock Mutability in `parallax_fork.rs` gefixt. Z3 Blacklisting-Fehler in `anti_fp_gate.py` korrigiert.
-2. **`PKG-97` (GCP Vollausbau):** Alle 33 `move_targets`, der 1.8 GB `checkpoint_full`, Kùzu Store und der `:9101` Exporter sind auf der GCP VM lauffähig; Movy zielt auf `:9002`.
+2. **`PKG-97` (GCP Vollausbau):** Alle 33 `move_targets`, der 1.8 GB `checkpoint_full`, Kùzu Store und der `:9101` Exporter sind auf der GCP VM lauffähig; PARALLAX nutzt `:9002`, Movy eigenes GraphQL und Sui CLI eigene freie Ports. Auf jedem Gast `:9005` auf Listener und Protokoll prüfen; ohne Listener ist eine Firewall-Sperre weder bewiesen noch ausgeschlossen.
 3. **`PKG-98` (Movy/Revela Integration):** Rust Controller ruft Movy Hydratisierung und Revela Decompilation für PTB-Generierung auf.
 4. **`PKG-99` (Zero-JSON Hot Loop):** HDC `512 B` POPCNT via Arrow IPC und SQLite STRICT WAL löst JSON ab.
-5. **`PKG-100..102` (BigQuery AI & 17 Protokolle):** Alle 17 Protokolle (inkl. DeepBook v3, Pyth) sind integriert; Google Cyber Sources sind in BigQuery hochgeladen; OpenClaw steuert den Abgleich über GCP.
+5. **`PKG-100..102` (BigQuery AI & 17 Protokolle):** Alle 17 Protokolle (inkl. DeepBook v3, Pyth) sind integriert; Google Cyber Sources sind in BigQuery hochgeladen; die Abnahme des optionalen Cloud-Abgleichs ist von der lokalen Funktionsprüfung getrennt.
 6. **Schutzgesetze (`F-27`, `F-28`):** Keine Kùzu/Neo4j Datenbank wurde resettet (`0` Resets). 28 Crates erhalten.
 7. **CI/CD:** SonarQube PR `#3` ist durchgängig, GitHub Actions / GitLab MR sind grün.
 
