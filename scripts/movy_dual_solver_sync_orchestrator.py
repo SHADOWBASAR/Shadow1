@@ -824,82 +824,82 @@ def get_target_oracle_extra_sources_arg(target: str, explicit_oracle: str | None
 # F-47: NEVER inject 8-byte dummy VAA `504e415501000000`; real VAA (>= 128 hex chars) is attached dynamically if available.
 TARGET_COMMANDS = {
     "cetus_clmm": (
-        f"/usr/local/bin/movy sui fuzz "
+        f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('cetus_clmm')} "
         f"{get_target_oracle_extra_sources_arg('cetus_clmm')}"
         f"-o {MOVY_RUNS}/cetus_clmm/output_latest --time-limit 86400"
     ),
     "navi_prime": (
-        f"/usr/local/bin/movy sui fuzz "
+        f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"--flash-wrapper navi "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('navi_prime')} "
         f"{get_target_oracle_extra_sources_arg('navi_prime')}"
         f"-o {MOVY_RUNS}/navi_prime/output_latest --time-limit 86400"
     ),
     "x_oracle": (
-        f"/usr/local/bin/movy sui fuzz "
+        f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('x_oracle')} "
         f"{get_target_oracle_extra_sources_arg('x_oracle')}"
         f"-o {MOVY_RUNS}/x_oracle/output_latest --time-limit 86400"
     ),
     "deepbook": (
-        f"/usr/local/bin/movy sui fuzz "
+        f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"--flash-wrapper deepbook "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('deepbook')} "
         f"{get_target_oracle_extra_sources_arg('deepbook')}"
         f"-o {MOVY_RUNS}/deepbook/output_latest --time-limit 86400"
     ),
     "triplet1_cetus_navi_deepbook": (
-        f"/usr/local/bin/movy sui fuzz "
+        f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('triplet1_cetus_navi_deepbook')} "
         f"{get_target_oracle_extra_sources_arg('triplet1_cetus_navi_deepbook')}"
         f"-o {MOVY_RUNS}/triplet1_cetus_navi_deepbook/output_latest --time-limit 86400"
     ),
     "scallop_protocol": (
-        f"/usr/local/bin/movy sui fuzz "
+        f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"--flash-wrapper scallop "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('scallop_protocol')} "
         f"{get_target_oracle_extra_sources_arg('scallop_protocol')}"
         f"-o {MOVY_RUNS}/scallop_protocol/output_latest --time-limit 86400"
     ),
     "triplet2_scallop_suilend_xoracle": (
-        f"/usr/local/bin/movy sui fuzz "
+        f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"--flash-wrapper scallop "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('triplet2_scallop_suilend_xoracle')} "
         f"{get_target_oracle_extra_sources_arg('triplet2_scallop_suilend_xoracle')}"
         f"-o {MOVY_RUNS}/triplet2_scallop_suilend_xoracle/output_latest --time-limit 86400"
     ),
     "suilend": (
-        f"/usr/local/bin/movy sui fuzz "
+        f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"--flash-wrapper suilend "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('suilend')} "
         f"{get_target_oracle_extra_sources_arg('suilend')}"
         f"-o {MOVY_RUNS}/suilend/output_latest --time-limit 86400"
     ),
     "sui_x_oracle_rules": (
-        f"/usr/local/bin/movy sui fuzz "
+        f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('sui_x_oracle_rules')} "
         f"{get_target_oracle_extra_sources_arg('sui_x_oracle_rules')}"
         f"-o {MOVY_RUNS}/sui_x_oracle_rules/output_latest --time-limit 86400"
     ),
     "turbos_bucket_aftermath": (
-        f"/usr/local/bin/movy sui fuzz "
+        f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('turbos_bucket_aftermath')} "
         f"{get_target_oracle_extra_sources_arg('turbos_bucket_aftermath')}"
         f"-o {MOVY_RUNS}/turbos_bucket_aftermath/output_latest --time-limit 86400"
     ),
     "w9_clmm_hydrated": (
-        f"/usr/local/bin/movy sui fuzz "
+        f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"--flash-wrapper cetus "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('w9_clmm_hydrated')} "
         f"{get_target_oracle_extra_sources_arg('w9_clmm_hydrated')}"
         f"-o {MOVY_RUNS}/w9_clmm_hydrated/output_latest --time-limit 86400"
     ),
     "w10_orderbook_hydrated": (
-        f"/usr/local/bin/movy sui fuzz "
+        f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
         f"--flash-wrapper deepbook "
         f"-r {PARALLAX_RPC} {get_harvested_onchain_args('w10_orderbook_hydrated')} "
         f"{get_target_oracle_extra_sources_arg('w10_orderbook_hydrated')}"
@@ -1624,7 +1624,7 @@ def build_rotating_17_plus_triplet_commands(
                 else ""
             )
             commands[target] = (
-                f"/usr/local/bin/movy sui fuzz "
+                f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
                 f"{wrapper_arg}-l {local_pkg_dir} --install-dir {install_dir} "
                 f"{onchain_hydration_arg}"
                 f"{oracle_arg}--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
@@ -1632,7 +1632,7 @@ def build_rotating_17_plus_triplet_commands(
             continue
 
         commands[target] = (
-            f"/usr/local/bin/movy sui fuzz "
+            f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
             f"{wrapper_arg}-r {eff_rpc} --graphql-deployment "
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
             f"--onchains {onchains_str} --histories {histories} {objs_arg}{scope_filter_arg}"
@@ -9174,3 +9174,17 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+def build_movy_advanced_commands(target_path: str, pkg_id: str) -> list[str]:
+    # PKG-98: Volle Nutzung der 10 Movy-Subcommands statt nur Fuzzer
+    cmds = []
+    # 1. AST Parsing
+    cmds.append(f"/usr/local/bin/movy sui ast {target_path} --json")
+    # 2. Trace Generation / Hydration
+    cmds.append(f"/usr/local/bin/movy sui trace {pkg_id} --network mainnet --hydrate-cpg")
+    # 3. Programmable Transaction Block (PTB) Synthesis
+    cmds.append(f"/usr/local/bin/movy sui ptb {pkg_id} --compose-all")
+    # 4. Revela Decompilation (V1->V2)
+    cmds.append(f"/usr/local/bin/revela decompile {target_path} --output {target_path}/decompiled_sources")
+    return cmds
