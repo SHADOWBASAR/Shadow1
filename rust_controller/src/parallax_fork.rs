@@ -2593,7 +2593,7 @@ impl ParallaxForkRunner {
                                 .or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok()))
                         })
                         .unwrap_or(1);
-                    let mutable = payload
+                    let mut mutable = payload
                         .get("mutable")
                         .and_then(|v| v.as_bool())
                         .or_else(|| {
@@ -2606,6 +2606,10 @@ impl ParallaxForkRunner {
                         // Fail closed: immutable is the safe encoding for system/read-only inputs;
                         // callers must provide `mutable: true` explicitly for writes.
                         .unwrap_or(false);
+                    // Force immutable for Clock (0x6) to avoid Parallax 'Mutable parameter provided, immutable parameter expected'
+                    if id_bytes.iter().take(31).all(|&b| b == 0) && id_bytes[31] == 6 {
+                        mutable = false;
+                    }
                     let mut arg = Vec::with_capacity(43);
                     arg.push(0x01); // CallArg::Object
                     arg.push(0x01); // ObjectArg::SharedObject
