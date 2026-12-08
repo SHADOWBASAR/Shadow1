@@ -4700,3 +4700,18 @@ flowchart LR
   3. `PKG-92` (`B2`, `B8`): `stable_discounted_pulls_and_mean` kappt Discounted-UCB1-Exploration auf `<= 5.0` (nie wieder `arm_score=3.56e9` bei `1e-18`-Unterlauf); `combination_feedback_delta.jsonl` führt geerdete Class-2/3/4/6-UCB-Ergebnisse direkt in `_collect_adaptive_30class_protocol_coupling` (`sync_unified_multi_graph.py`) und die `8-Op`-Leontief-/Jetson-`(d_t, c_t)`-Vektoren zurück (`0` Reward für Timeout/Unproven/`CALIBRATION_ONLY`).
   4. `PKG-93`: Isolierter `CALIBRATION_ONLY` Positiv-Kontrollbeweis für `D_unpatched != D_patched` ohne Kontamination realer `E2`/`E3`-Zähler.
 - **Schutzgesetze & Verifikation (`PKG-95`):** `bound_local_crates_count() == 28` + `pub mod monitor;`, `0` DB-Resets (`F-28`), `0` Mainnet-Transaktionen, `0` Legacy-Swarm-Wakeups (`OpenClaw :18790` kontingentfrei), GitHub `4/4`, GitLab `6/6`, SonarQube PR `#3` `[✓ Passed]`.
+
+
+<a id="gcp-betriebsabnahme-20261207"></a>
+### Ergänzung zu Kapitel 40 · GCP-Betriebsabnahme vom 7. Dezember 2026
+
+Auf shadow-spot-control zeigt der aktuelle Releasepfad auf /srv/shadow/Shadow1_e75bc594. Der SHA-256-Wert des laufenden Rust-Controllers stimmt mit dem PKG-95-Beleg aus Commit 25039551 überein. Eine eigenständige Zuordnung dieses Binaries zu seinem Build-Quellcommit fehlt. Der Python-Dienst verwendet die Release-venv mit Python 3.12.3. pip check bestand und alle acht Graph-Abhängigkeiten ließen sich importieren. Installiertes pandas 3.1.2 liegt im zulässigen Projektbereich, weicht jedoch vom Referenz-Pin 3.1.1 ab. Die drei übrigen Referenz-Pins stimmen. Der Hydrierungsdienst endete mit Exitcode 0. Die Prometheus-Exporter-Unit wurde auf GCP als not-found gemeldet.
+
+Im isolierten Kùzu-Test blieben drei Knoten, zwei gerichtete gewichtete Kanten und das Arrow-Schema beim Rücklesen erhalten. NumPy und SciPy lieferten [1, 0.5, 0.2] bei absolutem Maximalresiduum 0. Die separate numerische UCB1-Prüfung prüfte 24 Auswahlen. Die beiden gültigen Löser erhielten je zehn positive Rückmeldungen. Das ungültige Ergebnis und der tatsächliche Prozess-Timeout erhielten je zweimal null. Die produktiven Wissensmanifeste bestanden separat mit 24 von 24 exakten Datei- und Hashprüfungen.
+
+Der lokale OpenClaw-Health-Endpunkt meldete live. Die Rohwerte, die fünf Manifest-Hashes und die Abgrenzung des unabhängigen Referenztests stehen im [PKG-95-Nachweis](artifacts/pkg90_95_receipts/pkg95_verification.json).
+
+
+## Kapitel 41: GCP-Vollausbau, BigQuery AI Migration, 17 Protokolle, volle Movy/Revela-Integration & Zero-JSON-Hot-Loop (PKG-96..102, 19.0)
+**Details:** Siehe [docs/plans/sections/CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md](docs/plans/sections/CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md).
+Dieses Kapitel überführt die 4-Knoten-Architektur in die operative GCP-Parität, implementiert die BigQuery AI-Pipeline für den 373k-Corpus, schließt alle 17 Protokolle ein, reizt Movy / Revela voll aus und ersetzt JSON durch Arrow IPC im Hot-Loop.
