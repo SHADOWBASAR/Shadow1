@@ -731,6 +731,9 @@ fn sanitize_debug_stderr_tail(raw: &str) -> String {
 /// `<ipc_dir>/combination_feedback_delta.jsonl` strictly for grounded non-timeout outcomes
 /// (`NewRelevantCoverage`, `RefutedByProofOrTrace`, `ConfirmedWitness`, `RetroactiveFpRejection`).
 /// NEVER records positive feedback for timeouts, ungrounded runs, or `CALIBRATION_ONLY` fixtures.
+use std::fs::OpenOptions;
+use std::io::Write;
+
 fn append_ucb_combination_feedback(
     ipc_dir: &std::path::Path,
     outcome_class: shadow_rust_controller::bandit_policy::BanditOutcomeClass,
@@ -753,36 +756,27 @@ fn append_ucb_combination_feedback(
         BanditOutcomeClass::RetroactiveFpRejection => ("CLASS6_FALSIFIED_FP", false, 0.35f64),
         BanditOutcomeClass::TechnicalErrorOrTimeout | BanditOutcomeClass::StagnantRepeat => return,
     };
-    let db_path = ipc_dir.join("ipc_ucb_combination_feedback.db");
-    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
-        let _ = conn.execute_batch("
-            PRAGMA journal_mode=WAL;
-            PRAGMA synchronous=NORMAL;
-            CREATE TABLE IF NOT EXISTS ucb_feedback (
-                ts_utc TEXT,
-                run_id TEXT,
-                protocol TEXT,
-                module_fn TEXT,
-                defect_triple_id TEXT,
-                strategy_arm TEXT,
-                reward_class TEXT,
-                is_support INTEGER,
-                weight REAL,
-                verified_delta REAL,
-                calibration_only INTEGER
-            ) STRICT;
-        ");
-        let v_delta = if verified_delta.is_finite() { verified_delta } else { 0.0 };
-        let _ = conn.execute(
-            "INSERT INTO ucb_feedback (ts_utc, run_id, protocol, module_fn, defect_triple_id, strategy_arm, reward_class, is_support, weight, verified_delta, calibration_only) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 0)",
-            rusqlite::params![
-                chrono::Utc::now().to_rfc3339(),
-                run_id, protocol, module_fn, defect_triple_id, strategy_arm, reward_class,
-                is_support as i32, weight, v_delta
-            ]
+    
+    // ZERO-JSON & FAST IPC: Append to raw CSV in /dev/shm (or local ipc_dir).
+    // Python (DuckDB/Polars) will read this memory-mapped file natively as Arrow.
+    let csv_path = ipc_dir.join("ipc_ucb_combination_feedback.csv");
+    let v_delta = if verified_delta.is_finite() { verified_delta } else { 0.0 };
+    
+    let needs_header = !csv_path.exists();
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&csv_path) {
+        if needs_header {
+            let _ = writeln!(file, "ts_utc,run_id,protocol,module_fn,defect_triple_id,strategy_arm,reward_class,is_support,weight,verified_delta,calibration_only");
+        }
+        let _ = writeln!(
+            file,
+            "{},{},{},{},{},{},{},{},{},{},0",
+            chrono::Utc::now().to_rfc3339(),
+            run_id, protocol, module_fn, defect_triple_id, strategy_arm, reward_class,
+            is_support as i32, weight, v_delta
         );
     }
 }
+
 
 /// Derives deterministic `(verdict, next_decision)` strings for `ClosedLoopCycleReceipt` (`PKG-68`).
 pub fn derive_closed_loop_verdict_and_next_decision(
@@ -10815,3 +10809,4 @@ mod candidate_input_tests {
         );
     }
 }
+

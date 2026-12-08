@@ -6516,20 +6516,19 @@ def _collect_adaptive_30class_protocol_coupling(
         "CLASS3_REFUTED": False,
         "CLASS6_FALSIFIED_FP": False,
     }
-    combo_fb_path = resolved_ipc_dir / "ipc_ucb_combination_feedback.db"
+    combo_fb_path = resolved_ipc_dir / "ipc_ucb_combination_feedback.csv"
     if combo_fb_path.is_file():
         try:
-            import sqlite3
             import polars as pl
-            with sqlite3.connect(combo_fb_path) as conn:
-                conn.row_factory = sqlite3.Row
-                cur = conn.cursor()
-                cur.execute("SELECT * FROM ucb_feedback ORDER BY rowid DESC LIMIT 2000")
-                raw_lines = [dict(row) for row in cur.fetchall()]
+            # ZERO-JSON / ZERO-SQLITE: Load pure Arrow natively from raw CSV mapped in /dev/shm
+            df = pl.read_csv(combo_fb_path)
+            # Reverse order to mimic DESC LIMIT 2000
+            df = df.tail(2000).reverse()
+            raw_lines = df.to_dicts()
             
             if raw_lines:
                 try:
-                    pl.DataFrame(raw_lines).write_ipc(resolved_ipc_dir / "ucb_combination_feedback.arrow")
+                    df.write_ipc(resolved_ipc_dir / "ucb_combination_feedback.arrow")
                 except Exception:
                     pass
 

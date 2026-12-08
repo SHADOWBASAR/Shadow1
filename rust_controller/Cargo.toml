@@ -45,7 +45,6 @@ tonic = "0.12"
 prost = "0.13"
 prost-types = "0.13"
 flate2 = "1.0"
-rusqlite = { version = "0.31", features = ["bundled"] }
 
 # Local Crates (16 active in crates/*; all 8 Denksystem/Graph crates restored and wired in PKG-15)
 shadow-campaign-controller = { path = "../crates/campaign-controller" }
@@ -88,3 +87,4 @@ path = "src/main.rs"
 [lib]
 name = "shadow_rust_controller"
 path = "src/lib.rs"
+
