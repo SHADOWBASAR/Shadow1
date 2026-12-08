@@ -1,0 +1,21 @@
+{
+  "task_id": "ARROW-FEEDBACK-20261208",
+  "source_head": "c5817c9e",
+  "evidence_tier": "E1_LOCAL_TEMP_FIXTURE",
+  "source_contract": "Rust appends ipc_ucb_combination_feedback.csv (CSV, not zero-copy Arrow). Python validates a bounded, complete CSV generation and atomically publishes filtered Arrow IPC with source_generation_sha256/source_format=CSV; coupling consumes the published Arrow readback. Legacy JSONL fallback is retained only when CSV is absent.",
+  "verification": [
+    {
+      "command": "C:\\Users\\User\\Desktop\\Shadow1\\.venv\\Scripts\\python.exe -m pytest -q -p no:cacheprovider tests/test_arrow_feedback_contract_20261208.py tests/test_pkg92_ucb_combo_domain_loop.py",
+      "first_run_exit_code": 1,
+      "first_run_failure": "Existing PKG92 JSONL compatibility test expected 1 support, got 0; legacy fallback restored.",
+      "final_exit_code": 0,
+      "final_result": "3 passed in 6.27s"
+    }
+  ],
+  "scope": [
+    "edge_memory/sync_unified_multi_graph.py",
+    "tests/test_arrow_feedback_contract_20261208.py",
+    "artifacts/inventory_checks/arrow_feedback_20261208.json"
+  ],
+  "constraints": "No production database opened for writing, reset, deployment, endpoint change or commit. Arrow generation tested through temporary files and real Arrow reopen; full cloud loop not claimed."
+}

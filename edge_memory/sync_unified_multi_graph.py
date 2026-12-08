@@ -23,6 +23,7 @@ Exact Canonical Datasets Synchronized:
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import itertools
 import json
@@ -32,6 +33,7 @@ import re
 import shutil
 import sqlite3
 import sys
+import tempfile
 import threading
 import time
 from dataclasses import dataclass
@@ -6508,8 +6510,8 @@ def _collect_adaptive_30class_protocol_coupling(
         except OSError:
             pass
 
-    # 5b. PKG-92 (B8): UCB combination feedback (`combination_feedback_delta.jsonl`) -> 30-class domain coupling
-    # Fail-closed: strictly accepts grounded Class 2/3/4/6 outcomes and rejects CALIBRATION_ONLY / timeouts.
+    # 5b. Rust appends CSV, NOT Arrow. Snapshot a complete CSV generation,
+    # validate rows before projecting an atomic Arrow IPC reader artifact.
     allowed_ucb_combo_classes = {
         "CLASS2_COVERAGE": True,
         "CLASS4_CONFIRMED": True,
@@ -6519,46 +6521,145 @@ def _collect_adaptive_30class_protocol_coupling(
     combo_fb_path = resolved_ipc_dir / "ipc_ucb_combination_feedback.csv"
     if combo_fb_path.is_file():
         try:
-            import polars as pl
-            # ZERO-JSON / ZERO-SQLITE: Load pure Arrow natively from raw CSV mapped in /dev/shm
-            df = pl.read_csv(combo_fb_path)
-            # Reverse order to mimic DESC LIMIT 2000
-            df = df.tail(2000).reverse()
-            raw_lines = df.to_dicts()
-            
-            if raw_lines:
-                try:
-                    df.write_ipc(resolved_ipc_dir / "ucb_combination_feedback.arrow")
-                except Exception:
-                    pass
+            import pyarrow as pa
+            import pyarrow.ipc as pa_ipc
 
-            for rec in raw_lines:
-                if rec.get("calibration_only") == 1 or is_calibration_finding_record(rec):
+            csv_columns = ("ts_utc", "run_id", "protocol", "module_fn", "defect_triple_id",
+                           "strategy_arm", "reward_class", "is_support", "weight",
+                           "verified_delta", "calibration_only")
+            # A single open descriptor bounds the generation; a concurrent append
+            # cannot add rows beyond the initial size. A changed stat rejects the
+            # entire generation, rather than publishing a mixed/partial snapshot.
+            with combo_fb_path.open("rb") as source:
+                before = os.fstat(source.fileno())
+                snapshot = source.read(before.st_size)
+                after = os.fstat(source.fileno())
+            if (before.st_size != after.st_size or before.st_mtime_ns != after.st_mtime_ns
+                    or len(snapshot) != before.st_size or not snapshot.endswith(b"\n")):
+                raise ValueError("Unstable or incomplete CSV generation")
+            generation = hashlib.sha256(snapshot).hexdigest()
+            lines = snapshot.decode("utf-8", errors="strict").splitlines()
+            rows = csv.reader(lines, strict=True)
+            if tuple(next(rows, ())) != csv_columns:
+                raise ValueError("Unexpected combination feedback CSV schema")
+            parsed = list(rows)
+            if any(len(row) != len(csv_columns) for row in parsed):
+                raise ValueError("Incomplete combination feedback CSV row")
+
+            validated = []
+            for fields in parsed[-2000:][::-1]:
+                rec = dict(zip(csv_columns, fields))
+                if not all(rec[k].strip() for k in ("ts_utc", "run_id", "protocol", "module_fn",
+                                                   "defect_triple_id", "strategy_arm")):
+                    continue
+                if rec["calibration_only"] not in ("0", "1") or rec["is_support"] not in ("0", "1"):
+                    continue
+                if rec["calibration_only"] == "1" or is_calibration_finding_record(rec):
                     continue
                 rcls = str(rec.get("reward_class") or "").strip().upper()
                 if rcls not in allowed_ucb_combo_classes:
                     continue
                 expected_support = allowed_ucb_combo_classes[rcls]
-                is_sup = bool(rec.get("is_support", expected_support)) and expected_support
-                target_p = str(rec.get("protocol") or "")
-                fn_hint = str(rec.get("module_fn") or "").strip()
-                triple_id = str(rec.get("defect_triple_id") or "")
-                blob = f"{triple_id} {target_p} {fn_hint}"
+                is_sup = rec["is_support"] == "1"
+                if is_sup != expected_support:
+                    continue
                 try:
-                    raw_w = float(rec.get("weight", 0.25))
-                    w = raw_w if math.isfinite(raw_w) else 0.25
+                    w = float(rec["weight"])
+                    delta = float(rec["verified_delta"])
                 except (ValueError, TypeError):
-                    w = 0.25
-                _record_outcome(
-                    is_support=is_sup,
-                    weight=w,
-                    source_prefix="ucb_combo",
-                    target_text=f"{target_p} {fn_hint}",
-                    class_codes=_extract_30class_codes(blob, valid_codes),
-                    fn_hint=fn_hint,
-                )
-        except OSError:
-            pass
+                    continue
+                if not math.isfinite(w) or w <= 0 or not math.isfinite(delta) or delta < 0:
+                    continue
+                rec["is_support"] = is_sup
+                rec["calibration_only"] = False
+                rec["weight"] = w
+                rec["verified_delta"] = delta
+                rec["source_generation_sha256"] = generation
+                rec["source_format"] = "CSV"
+                validated.append(rec)
+
+            # Avoid a stale Arrow receipt if the CSV changed during parsing.
+            current = combo_fb_path.stat()
+            if (current.st_size != before.st_size or current.st_mtime_ns != before.st_mtime_ns
+                    or not combo_fb_path.is_file()):
+                raise ValueError("CSV changed during validation")
+            schema = pa.schema([(name, pa.bool_() if name in ("is_support", "calibration_only")
+                                 else pa.float64() if name in ("weight", "verified_delta")
+                                 else pa.string()) for name in csv_columns] +
+                               [("source_generation_sha256", pa.string()), ("source_format", pa.string())])
+            table = pa.Table.from_pylist(validated, schema=schema)
+            arrow_path = resolved_ipc_dir / "ucb_combination_feedback.arrow"
+            fd, temporary = tempfile.mkstemp(prefix=".ucb_combination_feedback.", suffix=".arrow",
+                                             dir=resolved_ipc_dir)
+            try:
+                with os.fdopen(fd, "wb") as sink:
+                    with pa_ipc.new_file(sink, schema) as writer:
+                        writer.write_table(table)
+                    sink.flush()
+                    os.fsync(sink.fileno())
+                current = combo_fb_path.stat()
+                if current.st_size != before.st_size or current.st_mtime_ns != before.st_mtime_ns:
+                    raise ValueError("CSV changed before Arrow publication")
+                os.replace(temporary, arrow_path)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+
+            # Consume exactly the published generation, not the unprojected CSV.
+            with pa.memory_map(str(arrow_path), "r") as mapped:
+                published = pa_ipc.open_file(mapped).read_all().to_pylist()
+            feedback_records = published
+        except (OSError, ValueError, UnicodeError, csv.Error, ImportError):
+            feedback_records = []
+    else:
+        # Compatibility for older controller revisions still emitting JSONL;
+        # never claim that legacy data came through Arrow/CSV.
+        feedback_records = []
+        legacy = resolved_ipc_dir / "combination_feedback_delta.jsonl"
+        if legacy.is_file():
+            try:
+                with legacy.open("r", encoding="utf-8") as source:
+                    for line in source:
+                        if not line.endswith("\n"):
+                            continue
+                        try:
+                            rec = json.loads(line)
+                        except json.JSONDecodeError:
+                            continue
+                        if not isinstance(rec, dict) or rec.get("calibration_only") is not False or is_calibration_finding_record(rec):
+                            continue
+                        reward = str(rec.get("reward_class") or "").upper()
+                        if reward not in allowed_ucb_combo_classes or type(rec.get("is_support")) is not bool:
+                            continue
+                        if rec["is_support"] != allowed_ucb_combo_classes[reward]:
+                            continue
+                        if not all(str(rec.get(key) or "").strip() for key in
+                                   ("run_id", "protocol", "module_fn", "defect_triple_id", "strategy_arm")):
+                            continue
+                        try:
+                            weight = float(rec["weight"])
+                            delta = float(rec["verified_delta"])
+                        except (ValueError, TypeError, KeyError):
+                            continue
+                        if not math.isfinite(weight) or weight <= 0 or not math.isfinite(delta) or delta < 0:
+                            continue
+                        feedback_records.append(rec)
+            except (OSError, UnicodeError):
+                feedback_records = []
+        feedback_records = feedback_records[-2000:][::-1]
+
+    for rec in feedback_records:
+        target_p = rec["protocol"]
+        fn_hint = rec["module_fn"]
+        blob = f"{rec['defect_triple_id']} {target_p} {fn_hint}"
+        _record_outcome(
+            is_support=rec["is_support"],
+            weight=rec["weight"],
+            source_prefix="ucb_combo",
+            target_text=f"{target_p} {fn_hint}",
+            class_codes=_extract_30class_codes(blob, valid_codes),
+            fn_hint=fn_hint,
+        )
 
     # 6. Compute per-protocol producer->propagator->monetizer chain corroboration multipliers
     proto_chain_mult = [1.0] * n
