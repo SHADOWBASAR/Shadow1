@@ -7374,6 +7374,16 @@ impl VmExecutionBridge {
         }
     }
 
+    /// A scanner returning `files=0` did not analyze an existing Move source.
+    pub fn fail_closed_zero_file_move_scan(result: &mut ProcessRunResult, source_files_present: bool) {
+        if result.exit_code == 0 && source_files_present && result.stdout.split_whitespace().any(|token| {
+            token.trim_matches(|c: char| !c.is_ascii_alphanumeric() && c != '=') == "files=0"
+        }) {
+            result.exit_code = 2;
+            result.stderr.push_str("\nNoMoveSourcesScanned: scanner reported files=0 despite existing .move sources");
+        }
+    }
+
     /// Executes MoveScanner 12 canonical security templates (`CAP-01..TIME-12`) on a Move package.
     pub async fn run_movescanner_cli(
         package_path: &Path,
@@ -7385,6 +7395,7 @@ impl VmExecutionBridge {
         } else {
             package_path
         };
+        let source_files_present = !Self::discover_move_source_files(pkg).is_empty();
 
         let tmpl = template_id.unwrap_or("CAP-01..TIME-12");
         let dynamic_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "move-scanner");
@@ -7479,12 +7490,16 @@ impl VmExecutionBridge {
         };
 
         match tokio::time::timeout(std::time::Duration::from_secs(60), fut).await {
-            Ok(Ok(out)) => Ok(ProcessRunResult {
-                exit_code: out.status.code().unwrap_or(-1),
-                stdout: String::from_utf8_lossy(&out.stdout).to_string(),
-                stderr: String::from_utf8_lossy(&out.stderr).to_string(),
-                duration_ms: start.elapsed().as_millis() as u64,
-            }),
+            Ok(Ok(out)) => {
+                let mut result = ProcessRunResult {
+                    exit_code: out.status.code().unwrap_or(-1),
+                    stdout: String::from_utf8_lossy(&out.stdout).to_string(),
+                    stderr: String::from_utf8_lossy(&out.stderr).to_string(),
+                    duration_ms: start.elapsed().as_millis() as u64,
+                };
+                Self::fail_closed_zero_file_move_scan(&mut result, source_files_present);
+                Ok(result)
+            }
             Ok(Err(e)) => Ok(ProcessRunResult {
                 exit_code: 127,
                 stdout: String::new(),

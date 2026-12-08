@@ -44,3 +44,25 @@ fn skry_wrapper_with_missing_root_is_not_runnable() {
     std::fs::remove_file(wrapper).unwrap();
     std::fs::remove_dir(temp).unwrap();
 }
+
+#[test]
+fn move_scanner_zero_file_success_is_not_a_completed_scan() {
+    let mut run = ProcessRunResult {
+        exit_code: 0,
+        stdout: "status=Scanned package=move files=0 findings=0\n".into(),
+        stderr: String::new(),
+        duration_ms: 5,
+    };
+    VmExecutionBridge::fail_closed_zero_file_move_scan(&mut run, true);
+    assert_eq!(run.exit_code, 2);
+    assert!(run.stderr.contains("NoMoveSourcesScanned"));
+    assert_eq!(run.framework_receipt("MoveScanner", Some("1.0.0"), b"Move.toml").artifact_sha256, None);
+
+    let mut real = ProcessRunResult { stdout: "status=Scanned files=1 findings=0".into(), ..run.clone() };
+    real.exit_code = 0;
+    VmExecutionBridge::fail_closed_zero_file_move_scan(&mut real, true);
+    assert_eq!(real.exit_code, 0);
+    let mut nonexistent_source = ProcessRunResult { exit_code: 0, ..run };
+    VmExecutionBridge::fail_closed_zero_file_move_scan(&mut nonexistent_source, false);
+    assert_eq!(nonexistent_source.exit_code, 0);
+}

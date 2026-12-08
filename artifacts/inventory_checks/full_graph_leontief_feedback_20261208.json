@@ -1,0 +1,87 @@
+{
+  "task_id": "FULL-GRAPH-LEONTIEF-08",
+  "date": "2026-12-08",
+  "mode": "isolated_temp_store_tests_plus_readonly_live_assets_no_commit",
+  "repo_head_at_test": "0e5ee3a5",
+  "coordination_state_pointer_resolved": "docs/progress.json#/pkg84_89_end_to_end_4node_receipts_2026_12_07 (historical head 13d6ef3c; pointer stale against current head 0e5ee3a5, as documented by CAP-STAGE-ARCH-READ-02)",
+  "scope": {
+    "claimed_files_written": [
+      "tests/test_full_graph_leontief_feedback.py",
+      "artifacts/inventory_checks/full_graph_leontief_feedback_20261208.json"
+    ],
+    "untouched_per_task": [
+      "rust_controller/src/mission_filter.rs",
+      "rust_controller/src/main.rs",
+      "implementation_plan.md",
+      "docs/progress.json",
+      "docs/coordination.json"
+    ],
+    "live_assets": "read-only observation only; zero DB resets, zero graph store writes, zero VM/deploy actions"
+  },
+  "cap34_8_operators_verified": {
+    "execution_site": "edge_memory/sync_unified_multi_graph.py::recompute_leontief_priors_from_graph on a fresh pytest-tmp memory+IPC dir with the canonical build_174_dual_graph_nodes_and_99_edges() graph",
+    "solvers_executed_and_asserted": [
+      "sparse_leontief (Op1 primal x = (I-alphaA)^-1 d via Neumann series; solve_sparse_leontief_and_adjoint)",
+      "supra_diim_3layer (Op2, gamma_crit=0.5114)",
+      "eisenberg_noe (Op3, Tarski clearing fixed point)",
+      "woodbury_smw (Op4, Sherman-Morrison rank-1, M=16 re-solve)",
+      "max_plus_csr (Op5, tropical O(h|E|))",
+      "red_herring_pgq_barrier (Op6, d_PGQ sink distance)",
+      "cellular_sheaf (Op7, + three-factor Hebbian + fixed-share hedge)",
+      "ordered_8subset_ptb_synergy (Op8, 2^3=8 ordered subsets, Banzhaf, bounded_e1_prior<=0.20)"
+    ],
+    "primal_adjoint_checks": "Small real CSR solved: total_effort=[4,3] (primal (I-0.25*A)x=d) and adjoint_sensitivity=[1.5,2] ((I-alphaA)^T y=c) with orientation 'A[target, source]' asserted; residual guards inside the solver failed-closed contract"
+  },
+  "rust_ucb1_verified": {
+    "gamma": "CANONICAL_UCB_GAMMA = 0.95 (rust_controller/src/scheduler.rs:16), source-inspected",
+    "real_caller": "shadow_rust_controller::scheduler::Ucb1Bandit constructed and consumed in rust_controller/src/main.rs (lines 6653, 10746-10779); Ucb1BiTelemetryRow appends to ucb1_bi_telemetry.jsonl (main.rs:6263-6269, 6881-6954)",
+    "boundary": "gamma verified at source level only; no Rust test executed under this Python-only task claim, so this is not a fresh binary execution proof"
+  },
+  "five_stores_verified": "edge_memory/kuzu_cpg_engine.py::read_verified_five_store_domain_vectors over data/knowledge_stores/{codewissen,dokuwissen,graphwissen,laufzeitwissen,verifikationswissen}: all 5 manifests SHA-256-verified (hard-error on mismatch), domain catalog bound to the dokuwissen manifest; 64-dim vectors computed from typed Move features",
+  "kuzu_ast_cfg_cpg_vector": {
+    "fresh_store": "KuzuCpgEngine on tmp fresh_cpg.db (max_db_size_mb=128), init_cpg_schema + MERGE CpgNode + upsert_cpg_vectors == 2 real rows, reopened via MATCH count == 2",
+    "mature_capability_evidence": "tests/test_pkg13_cpg_treesitter_and_movy_analysis.py covers populate_ast_cfg_cpg_from_sources with AstNode/CfgBlock/TaintFlow and AST_CHILD/CFG_NEXT/DATA_DEP/CALLS_CPG/TAINT_REACHES (already landed, not re-run here)"
+  },
+  "graphnosis": "data/memory/graphnosis.gai (Graphnosis-GAI-v1) cold-read: nodes>0, edges>0, CONFIRMED assertions counted into the E1 decision gate",
+  "neo4j": "L3 dual-graph sync path present at edge_memory/sync_unified_multi_graph.py (sync_all_stores Bolt route, lines ~2454-2727, circuit-breaker, GET vs MERGE separation); NOT executed here because no temp Neo4j was spun up and the live LAN/GCP Neo4j was never written (F-28)",
+  "helix": "sync_helixdb_store on tmp: 3 nodes / 1 edge persisted; verify_helixdb_hybrid_vector_to_graph_gate blocks the vector-only candidate (leontief_weight_allowed=false) and allows the exact-edge candidate (true)",
+  "ladybug": "sync_ladybug_store invoked on tmp: returns UNAVAILABLE (real_ladybug not installed in this venv) or ERROR/OK variants; assertion tolerates the documented enum, no fake success",
+  "duckpgq": "sync_duckdb_pgq_store tmp counts nodes==3, edges==1; query_duckpgq_any_shortest_paths(source->sink) returns exactly 1 ANY_SHORTEST path of length 1; topology-sha unchanged-pass guard documented at lines 4581/4595",
+  "arrow_sbf_sqlite_receipts": {
+    "arrow": "leontief_atlas_priors.arrow written atomically to both tmp memory_dir and private SHADOW_IPC_ROOT ipc_dir, byte-identical, reopened via pyarrow IPC, rows == priors_count, bounded_e1_prior within [0,0.20], schema metadata present",
+    "sbf": "leontief_atlas_priors.sbf canonical v1: magic b'SHADOW_SBF_V1', snapshot_sha256 == result snapshot, SBF_END1 trailer with SHA-256(body+SBF_END1), checkpoint_seq/published_ns/row_count unpacked and equal to result checkpoint_seq/priors_count",
+    "sqlite": "project_framework_observation_arrow_wal created STRICT WAL ipc_framework_observations bus + observation Arrow, cold-read via file:...?mode=ro with PRAGMA query_only=ON; journal_mode=='wal' and strict==(1,) enforced by read_pkg99_knowledge_vector_decision"
+  },
+  "generation_bound_jetson_reader": {
+    "reader": "rust_controller/src/mission_filter.rs::load_verified_jetson_leontief_priors (line ~3386) + JetsonReceiptSummary.generation (line ~3364); binds receipt checkpoint/generation, exact SHA-256 of both bytes, rejects symlinks, rejects checkpoint mismatch, and rejects a mixed-generation Arrow/SBF pair even when both files are individually hashed (mixed-generation negative test at rust_controller/tests/pkg87_e1e2_gate_and_jetson_receipt.rs:215-231)",
+    "main_rs_caller": "'[JetsonLeontiefReceipt]' and 'load_verified_jetson_leontief_priors' present in rust_controller/src/main.rs",
+    "live_receipt_state_20261207": "GCP staged jetson receipt arrow_sha f6a4050b.../sbf f23df86b... generation 1796649205 checkpoint 341905794 (gcp_pkg98_live_report.json); latest Jetson local output SHA dedfc217.../d23d2fb2... DIFFERS, so current cross-node delivery/consumption is not proven",
+    "distinction": "A source catalog / source-level reader is a candidate input; RUNTIME USE is only proven when a deployed reader (live /proc exe) actually consumes the bound bytes and a next-decision effect is recorded. PKG-84..89 progress evidence (796/796 missions_rescored, [JetsonReceiptConsumed] on Azure) documents runtime consumption at the older controller sha 9e74c8cf...; this task did not redeploy or re-observe a fresh live consumption and does not claim one."
+  },
+  "source_catalog_vs_runtime_use": {
+    "source_catalog": "data/knowledge/advanced_domain_catalog.json + data/knowledge_stores/* + graphnosis.gai are hashed catalog inputs, verified read-only",
+    "runtime_use": "not claimed beyond the isolated cold read-back decision loop; live 4-node controller effect remains bound to the PKG-84..89 receipt, not re-proven today"
+  },
+  "verification": {
+    "command": "C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe -m pytest -q tests/test_full_graph_leontief_feedback.py",
+    "exit_code": 0,
+    "tests_passed": 4,
+    "tests_failed": 0,
+    "duration_seconds": 6.44,
+    "final_run_head": "0e5ee3a5 (final run happened after the local head advanced from 1ef6c910 to 0e5ee3a5 via pkg98-99 receipts; no local files were changed by this task other than the two claimed ones)",
+    "git_safety_check": "git status --short -- tests/test_full_graph_leontief_feedback.py artifacts/inventory_checks/full_graph_leontief_feedback_20261208.json: only the two claimed paths; no tracked file modified by this task"
+  },
+  "evidence": {
+    "E1": "1 isolated E1_SEARCH_PRIOR_ONLY decision loop executed end-to-end on fresh temp stores (decision PRIORITIZE_DOMAIN_VECTOR_REVIEW, reward_delta=0, independent_witnesses=0); 8-operator priors bounded <=0.20",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "core_loop_accepted": "not re-adjudicated by this task",
+    "evidence_boundary": "No production Kuzu/Neo4j/SQLite/Graphnosis mutation; no VM deployment; no fresh live reader-effect observation; UCB1 verified at source level only (no cargo test in this claim); LadybugDB not installed locally (UNAVAILABLE is honest, not a pass)."
+  },
+  "limitations": [
+    "Neo4j L3 runtime sync not executed (no temp Neo4j server; live store protected); code path inspected only.",
+    "No E2/E3 promotion, no patched-control witness, no mainnet transaction, no credential/gateway change.",
+    "Historical pointer (13d6ef3c) is older than current head (0e5ee3a5); counts and receipts above are time-bounded observations."
+  ]
+}

@@ -1,0 +1,228 @@
+{
+  "task_id": "FULL-FRAMEWORK-EXECUTION-08",
+  "created_at_local": "2026-12-08T14:12:00+01:00",
+  "author_role": "shadow-framework-engineer (subagent run f6092f4b-b611-4398-a0d7-dfccd823441a)",
+  "local_repo_head": "0e5ee3a5d9a69e817c7abcdad831c0ea19789c35",
+  "local_source_state": {
+    "assigned_files_changed_only": [
+      "rust_controller/src/vm_execution_bridge.rs",
+      "rust_controller/tests/pkg98_framework_output_receipt.rs"
+    ],
+    "framework_adapters_rs_untouched": true,
+    "main_rs_untouched_dirty_owner": "other agents (implementation_plan.md, docs/*, receipts dirty from before run; not modified by this task)",
+    "protected_invariants_confirmed": "bound_local_crates_count()==28 (pkg70 test ok) and pub mod monitor; at rust_controller/src/lib.rs:20 present",
+    "no_commit": true
+  },
+  "repair_summary": {
+    "scope": "source/test wiring only in assigned rust_controller/src/vm_execution_bridge.rs + rust_controller/tests/pkg98_framework_output_receipt.rs",
+    "change": "fail_closed_zero_file_move_scan: MoveScanner exit-0 `files=0` output on an existing .move source is now normalized to exit_code=2 with NoMoveSourcesScanned instead of a fake completed scan; wired into run_movescanner_cli; regression test move_scanner_zero_file_success_is_not_a_completed_scan added (4/4 in pkg98 suite).",
+    "motivation": "Direct bounded VM execution 2026-12-08 showed `move-scanner --scan ... files=0 findings=0` exit 0 on a package whose sources Knowdit parsed as 1 module (scanner source-path mismatch on GCP checkout); without the guard this was a false success.",
+    "no_vm_service_changes": true,
+    "no_db_resets": true,
+    "no_mainnet": true
+  },
+  "gcp_facing_context": {
+    "authorized_read_only_target": "project-6edb9a2f-24f9-4dec-a8c/europe-west3-a/shadow-spot-control (live environments.json PRODUCTION_GCP; historical gcp-targets.json shadow-511912 is billing-disabled and was NOT used)",
+    "vm_source_checkout_observed": "/srv/shadow/Shadow1_e75bc594 (not a git worktree; exact upstream revision not observable on VM)",
+    "vm_executable_sha256": {
+      "movy": "98aff07d26566618776e7786f9811e633a38eab0ef0a8150c9c6c64c3c30c9f5",
+      "revela": "ad09a2e5b1f4aae819ace4280da64fa23fded6de93784c0fcc486ed9baea643d",
+      "skry": "0fc8c1362d65f0351a82d30d86f5ab393e388d43a2bfe1cca53c247197bab355",
+      "knowdit": "edc60778b376ca902b479819bb10f06a9b22e1549cd1178f675a897de2bb43c1",
+      "move-scanner": "f94a464becc94db4e21ce46d955fd6cc90a63416301dde4a57e7045dfd0b34b5",
+      "sui-prover": "8ed8d68afb6a6d97232267e30735a857e39c81b66b73c3b12f825c872d3f5a93",
+      "z3": "80ee070b8ffc2fa964b0b879250b2110c47f84c1256a1f9ab76fc7cf95e46292",
+      "cvc5": "f2f4cc5eea252833c4645072c3de46f2c3d4d56f3107f099383516ee885cee10 (/usr/bin/cvc5)"
+    },
+    "inputs": {
+      "vm_fixture_receipt_move": {
+        "path": "/srv/shadow/Shadow1_e75bc594/tests/fixtures/defref_20261122/move",
+        "sources_receipt_move_sha256": "414cfcef325a706797921b5333cee22c305b98041b023a3ebd02746bef9dc0a5",
+        "move_toml_sha256": "8d6878079d46a1dc7506d70256aedd0b3585cdadf24495e0149ce37d973b3490",
+        "provenance": "VM checkout fixture differs from local HEAD fixture (local receipt.move 045bc853..., local Move.toml 61390f7f...); commands ran against the VM copy, not local HEAD bytes"
+      },
+      "revela_structs_mv": {
+        "path": "/srv/shadow/Shadow1_e75bc594/external_frameworks/knowdit/tests/test_project/build/wallet_staking/bytecode_modules/structs.mv",
+        "sha256": "620d771dd04fdb78e6af54d582d2762d804ad625a0855e87b72f98892d722554",
+        "bytes": 390
+      },
+      "smt2_probe": {
+        "formula": "(set-logic QF_BV)(assert (= #x02 #x02))(check-sat)",
+        "input_sha256": "3d90cd2bfc94b718891f905ff18ad8460bb701416521598f36a96371cd479202",
+        "note": "concrete, non-path, no secrets; invoked via stdin pipe (no file written on VM)"
+      }
+    }
+  },
+  "checks": [
+    {
+      "tool": "Movy",
+      "subcommand": "sui test",
+      "where": "GCP shadow-spot-control",
+      "command": "movy sui test --locals <vm_fixture> --checkpoint 341905794 --rpc http://127.0.0.1:9002 --install-dir /tmp/shadow_full_framework_20261208_movy",
+      "tool_version": "movy binary sha256 98aff07d... (v0.0.4 workspace; exact semver not printed by CLI)",
+      "exit_code": 1,
+      "verdict": "EXECUTED_FAILED_UNPROVEN",
+      "detail": "Real fork-forked run: hydrated 1/1 live objects from :9002, compiled DefRef non-test+test, deployed at 0x0; 4/5 test fns ok, 1/5 FAIL (expected_failure rejected_sum treated as execution failure: MoveAbort code 1 in checked_add); machine panic exit 1 (crates/movy/src/sui/test.rs:184). No witness promotion.",
+      "artifact_digest": "b0b67e4e4c130040d36d31e04f8bbe37fb68336b200048a4596af0c5c2a81758",
+      "artifact_digest_scope": "trimmed stdout capture: ok checked_add lines, FAIL rejected_sum line, summary line (full raw stdout retained only in session transcript, not persisted)",
+      "input_digest": "414cfcef325a706797921b5333cee22c305b98041b023a3ebd02746bef9dc0a5"
+    },
+    {
+      "tool": "Movy",
+      "subcommand": "sui static-analysis",
+      "where": "GCP shadow-spot-control",
+      "command": "movy sui static-analysis --locals <vm_fixture> --checkpoint 341905794 --rpc http://127.0.0.1:9002 --output /tmp/shadow_full_framework_20261208_static --install-dir /tmp/shadow_full_framework_20261208_static_build",
+      "tool_version": "movy binary sha256 98aff07d...",
+      "exit_code": 0,
+      "verdict": "EXECUTED_OUTPUT_UNPROVEN",
+      "detail": "Static analysis finished with 2 findings -> /tmp/shadow_full_framework_20261208_static/static_analysis.json; findings are Minor/Informational structural hints (StaticUncheckedReturn on rejected_sum, StaticUnusedPrivateFunction). E1-candidate-tier only; no dynamic/formal corroboration, no E2/E3.",
+      "artifact_digest": "9178cb9e07454460fb48cfc8538f8a029a2ad452b529ab011a5fcd43fb259cff",
+      "artifact_path_on_vm": "/tmp/shadow_full_framework_20261208_static/static_analysis.json",
+      "input_digest": "414cfcef325a706797921b5333cee22c305b98041b023a3ebd02746bef9dc0a5"
+    },
+    {
+      "tool": "Revela",
+      "subcommand": "-b <single .mv>",
+      "where": "GCP shadow-spot-control",
+      "command": "revela -b /srv/shadow/Shadow1_e75bc594/external_frameworks/knowdit/tests/test_project/build/wallet_staking/bytecode_modules/structs.mv",
+      "tool_version": "move-decompiler 1.0.1-alpha",
+      "exit_code": 0,
+      "verdict": "EXECUTED_OUTPUT_UNPROVEN",
+      "detail": "Real decompilation: emitted Move 2024 source for module 0x0::structs (ResourceStruct/DataStruct/create_and_transfer/create_data/destroy_data) 'decompiled from Move bytecode v6'. stdout-only; no persisted CPG write/read consumer verified in this run, so no CPG-chain claim.",
+      "artifact_digest": null,
+      "artifact_digest_note": "exact full stdout was captured in session but not persisted as a file; digest not claimed rather than fabricated",
+      "input_digest": "620d771dd04fdb78e6af54d582d2762d804ad625a0855e87b72f98892d722554"
+    },
+    {
+      "tool": "Skry",
+      "subcommand": "analyze/--list-rules on fixture",
+      "where": "GCP shadow-spot-control",
+      "command": "skry analyze <vm_fixture receipt.move> -o json --skip-tests; skry --list-rules -r /srv/shadow/ref/upstream_frameworks/skry/rules",
+      "tool_version": "wrapper sha256 0fc8c136... (no --version output)",
+      "exit_code": 1,
+      "verdict": "EXECUTED_FAILED_UNPROVEN",
+      "detail": "Tool starts (help OK; pkg98 report's missing-interpreter state is no longer the blocker), but all 4 Hy rule files fail to load: 'Failed to load Hy rules ... too many values to unpack (expected 1)' -> 'No rules loaded'. No analysis can be trusted until rules parse; no rule output existed to ingest.",
+      "artifact_digest": null,
+      "input_digest": "414cfcef325a706797921b5333cee22c305b98041b023a3ebd02746bef9dc0a5"
+    },
+    {
+      "tool": "Knowdit",
+      "subcommand": "--package <vm_fixture> --no-neo4j",
+      "where": "GCP shadow-spot-control",
+      "command": "knowdit --package /srv/shadow/Shadow1_e75bc594/tests/fixtures/defref_20261122/move --no-neo4j",
+      "tool_version": "wrapper sha256 edc60778... (--version unsupported; help OK)",
+      "exit_code": 0,
+      "verdict": "EXECUTED_OUTPUT_UNPROVEN",
+      "detail": "Parsed 1 Move module (defref::receipt) with 3 functions via move-ast backend; knowdit-parser binary not invoked; ityfuzz_status=UNSUPPORTED_MOVE_V6_V7_BYTECODE; honest zero capabilities/call_edges/bytecode graph; no Neo4j/Sophia sync. Structural output only; no effect claim.",
+      "artifact_digest": null,
+      "artifact_digest_note": "full JSON captured in session transcript; not persisted to avoid unowned artifact; digest not claimed",
+      "input_digest": "414cfcef325a706797921b5333cee22c305b98041b023a3ebd02746bef9dc0a5"
+    },
+    {
+      "tool": "MoveScanner",
+      "subcommand": "--scan --package <vm_fixture> --templates CAP-01..TIME-12",
+      "where": "GCP shadow-spot-control",
+      "command": "move-scanner --scan --package /srv/shadow/Shadow1_e75bc594/tests/fixtures/defref_20261122/move --templates CAP-01..TIME-12",
+      "tool_version": "move-scanner 1.0.0 (CAP-01..TIME-12)",
+      "exit_code": 0,
+      "verdict": "EXECUTED_FALSE_SUCCESS_GUARDED",
+      "detail": "Raw output 'status=Scanned package=move files=0 findings=0' on a package Knowdit parses as 1 module: scanner did not read the .move sources (source-path contract mismatch on VM checkout). Raw run is exit 0, but normalized semantics must be failure; local source wiring now enforces this (fail_closed_zero_file_move_scan).",
+      "artifact_digest": "a37a33d0e43823ce4a4bd088df78ffa0a5e0c4c1421196a3c849a9a060a5e944",
+      "artifact_digest_scope": "exact stdout line 'status=Scanned package=move files=0 findings=0\\n'",
+      "input_digest": "414cfcef325a706797921b5333cee22c305b98041b023a3ebd02746bef9dc0a5"
+    },
+    {
+      "tool": "Sui-Prover",
+      "subcommand": "-p <vm_fixture> -t 60 --functions checked_add",
+      "where": "GCP shadow-spot-control",
+      "command": "sui-prover -p /srv/shadow/Shadow1_e75bc594/tests/fixtures/defref_20261122/move -t 60 --functions checked_add --install-dir /tmp/shadow_full_framework_20261208_prover",
+      "tool_version": "sui-prover 1.5.3",
+      "exit_code": 1,
+      "verdict": "EXECUTED_FAILED_UNPROVEN",
+      "detail": "Aborted before verification: 'Committing lock file ... failed to persist temporary file: Invalid cross-device link (os error 18)' when install-dir /tmp (overlay) is cross-device from the package bind mount. No Boogie/proof ran; nothing proven or refuted.",
+      "artifact_digest": null,
+      "input_digest": "414cfcef325a706797921b5333cee22c305b98041b023a3ebd02746bef9dc0a5"
+    },
+    {
+      "tool": "Z3",
+      "subcommand": "-in (stdin)",
+      "where": "GCP shadow-spot-control",
+      "command": "echo '(set-logic QF_BV)(assert (= #x02 #x02))(check-sat)' | z3 -in",
+      "tool_version": "Z3 4.15.3 - 64 bit",
+      "exit_code": 0,
+      "verdict": "EXECUTED_OUTPUT_UNPROVEN",
+      "detail": "Solver executed a concrete 8-bit bit-vector identity and returned 'sat'. This exercises the z3 pathway only; it is not a Move property proof.",
+      "artifact_digest": "d9dbf94b05b8314af9ca7f2034e92685c33447917605a7243b1099c693a12e5e",
+      "artifact_digest_scope": "exact stdout bytes 'sat\\n'",
+      "input_digest": "3d90cd2bfc94b718891f905ff18ad8460bb701416521598f36a96371cd479202"
+    },
+    {
+      "tool": "cvc5",
+      "subcommand": "--lang=smt2 (stdin)",
+      "where": "GCP shadow-spot-control",
+      "command": "echo '(set-logic QF_BV)(assert (= #x02 #x02))(check-sat)' | cvc5 --lang=smt2",
+      "tool_version": "cvc5 1.1.2",
+      "exit_code": 0,
+      "verdict": "EXECUTED_OUTPUT_UNPROVEN",
+      "detail": "Same concrete formula returned 'sat'. Pathway exercise only; not a Move property proof.",
+      "artifact_digest": "d9dbf94b05b8314af9ca7f2034e92685c33447917605a7243b1099c693a12e5e",
+      "artifact_digest_scope": "exact stdout bytes 'sat\\n'",
+      "input_digest": "3d90cd2bfc94b718891f905ff18ad8460bb701416521598f36a96371cd479202"
+    },
+    {
+      "tool": "PARALLAX (fork reachability lane)",
+      "subcommand": "LedgerService/GetServiceInfo probe on both live forks",
+      "where": "GCP shadow-spot-control",
+      "command": "curl --http2-prior-knowledge http://127.0.0.1:9002/sui.rpc.v2.LedgerService/GetServiceInfo and :9005 equivalent",
+      "tool_version": "forks sui-fork 1.85.2 (per coordination.json VM readback; not re-printed by endpoint)",
+      "exit_code": 0,
+      "verdict": "EXECUTED_REACHABILITY_ONLY",
+      "detail": "Both live local forks answered HTTP 200. No transaction was simulated this run; replay_checkpoints live mode requires the controller context and was not invoked, so no cross-protocol divergence or extraction is claimed.",
+      "artifact_digest": null,
+      "artifact_digest_note": "HTTP 200 codes observed through curl -w; response body discarded with -o /dev/null, so no response-byte digest is claimed.",
+      "input_digest": null
+    }
+  ],
+  "local_build_and_tests": {
+    "cargo_check_rust_controller_locked_offline": { "exit_code": 0, "note": "Finished dev profile 52.84s after repair edit" },
+    "pkg98_framework_output_receipt": { "exit_code": 0, "passed": 4, "failed": 0 },
+    "pkg33_parallax_bcs_and_prover_bridge": { "exit_code": 0, "passed": 6, "failed": 0 },
+    "pkg70_fw_chains_skry_prover_parallax_audit": { "exit_code": 0, "passed": 7, "failed": 0, "note": "includes bound_local_crates_count()==28 F-27 invariant" },
+    "framework_evidence": { "exit_code": 0, "passed": 7, "failed": 0 },
+    "movy_local_unit_tests": {
+      "exit_code": 1,
+      "verdict": "BUILD_ENV_BLOCKED",
+      "detail": "movy-fuzz --lib compile failed before tests: blst 0.3.16 cc-rs cannot find gcc.exe for x86_64-pc-windows-gnu host (ToolNotFound). No Movy library test executed locally; Movy behavior evidence comes from the real VM CLI runs above."
+    }
+  },
+  "availability_matrix": {
+    "executed_on_vm_2026_12_08": ["Movy sui test", "Movy sui static-analysis", "Revela", "Skry (started, rules load failed)", "Knowdit", "MoveScanner (files=0 false-success)", "Sui-Prover (failed on cross-device lock)", "Z3", "cvc5", "PARALLAX fork reachability"],
+    "executed_locally_2026_12_08": ["cargo check", "17 focused rust_controller tests across 4 suites", "attempted movy-fuzz lib tests (blocked by gcc.exe absence)"],
+    "unavailable": [],
+    "timeout": [],
+    "notes": "Prior pkg98 report's GCP Skry 'missing interpreter' condition did not reproduce; today's Skry blocker is Hy rule parsing (exit 1, 'No rules loaded'). Skry on this VM is not tool-unavailable but rule-broken."
+  },
+  "evidence_tiers": {
+    "E1_candidates_observed": null,
+    "E1_detail": "Movy static-analysis 2 outputs (Minor/Informational) on the small VM fixture are uncorroborated static hints. No validated E1 finding count is asserted from this run.",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "promotion_rule": "No verdict was promoted from exit codes or scores; OUTPUT_UNPROVEN/FAILED_UNPROVEN/EXECUTED_* labels retained; no DB, status file, or coordination state was modified."
+  },
+  "safety": {
+    "vm_writes": "Only /tmp/shadow_full_framework_20261208_* scratch dirs and Movy's own /tmp install dirs; no service, config, DB, rule, or repo file changes on VM",
+    "local_writes": "Assigned source+test files only, plus this requested artifact",
+    "mainnet": "none; all fork-facing calls were localhost :9002/:9005 on the VM itself plus checkpoint pin 341905794",
+    "secrets": "none used or stored"
+  },
+  "blockers_and_next_verification": [
+    "GCP Skry Hy rule files fail to parse ('too many values to unpack (expected 1)'); needs upstream Skry source/dependency reconciliation by the VM owner before any Skry-based verdict can exist.",
+    "GCP move-scanner 1.0.0 reports files=0 on a package with existing .move sources; local bridge now fails closed, but the scanner's package-path contract on VM needs repair/repro with its owner.",
+    "sui-prover cross-device lock-file failure (os error 18) needs install-dir colocated with the package bind mount or upstream lockfile handling fix; no proof ran this window.",
+    "VM checkout is not a git worktree, so exact source revision of VM-run fixtures/CLI code cannot be pinned to local HEAD; hash-pinned inputs are recorded instead.",
+    "Movy sui test treats #[expected_failure] as execution failure in this path (1/5 FAIL, exit 1); determine whether --machine-output JSON mode is the intended harness for expected-failure accounting before using it as a gate.",
+    "Revela chain evidence still limited to stdout decompilation; a persisted CPG writer/reader consumer remains unproven.",
+    "Local Movy unit tests require a Windows GNU toolchain (gcc.exe) or VM-side cargo test execution by the build owner."
+  ]
+}
