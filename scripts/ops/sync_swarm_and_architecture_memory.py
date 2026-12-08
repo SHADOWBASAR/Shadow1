@@ -15,7 +15,7 @@ CLI Actions:
                         `docs/memory/SWARM_WORKER_COMPACT_CAPSULES.json`, flagging
                         heavy-context workers (>300 KB) as frozen archives (F-28 safe).
   --build-capsule       Builds `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`
-                        (< 140 lines, valid JSON, zero secrets/PII) as O(1) post-/compact memory.
+                        (< 150 lines, valid JSON, zero secrets/PII) as O(1) post-/compact memory.
   --export-jsonl-chunks Chunks Master Plan, Full Architecture Plan, Worktree AST Blueprint,
                         Code/Framework Module Cards, OpenClaw research pilots, and full
                         Swarm decisions into SHA-256 JSONL records (`status=ACTIVE_CORE`).
@@ -511,7 +511,7 @@ def build_capsule(
     output_path: Optional[Path] = None,
     latest_board_seq: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """Function 2: Build `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` (<140 lines, 0 secrets)."""
+    """Function 2: Build `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` (<150 lines, 0 secrets)."""
     target = output_path or (REPO_ROOT / "docs" / "memory" / "SWARM_AND_ARCHITECTURE_CAPSULE.json")
     target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -643,8 +643,8 @@ def build_capsule(
 
     serialized = json.dumps(capsule, indent=2)
     line_count = len(serialized.splitlines())
-    if line_count >= 140:
-        raise ValueError(f"Capsule line count {line_count} exceeds maximum allowed of 140 lines")
+    if line_count >= 150:
+        raise ValueError(f"Capsule line count {line_count} exceeds maximum allowed of 150 lines")
 
     target.write_text(serialized, encoding="utf-8")
     return {

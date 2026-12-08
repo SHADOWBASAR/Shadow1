@@ -61,5 +61,144 @@
     "E3": 0,
     "core_loop_accepted": true,
     "full_loop_accepted": false
+  },
+  "gcp_operational_acceptance_2026_12_07": {
+    "checked_at_utc": "2026-12-07T14:30:16+00:00",
+    "repository_commit": "250395510649eb7a451a0af0543b3c1a88e1ffcb",
+    "host": "shadow-spot-control",
+    "release_path": "/srv/shadow/Shadow1_e75bc594",
+    "runtime": {
+      "rust": {
+        "pid": 2686313,
+        "sha256": "17146b153832e5ec47a72efde284fc0a2df563337cc99a1feb59ed94f79c771c",
+        "matches_existing_pkg95_receipt": true,
+        "build_source_commit": null
+      },
+      "python": {
+        "pid": 2686312,
+        "argv0": "/opt/shadow/current/.venv/bin/python",
+        "exe": "/usr/bin/python3.12",
+        "version": "3.12.3",
+        "pip_check": "passed"
+      },
+      "hydration_exit_status": 0,
+      "prometheus_unit_on_gcp": "not-found"
+    },
+    "graph_dependency_imports": {
+      "kuzu": "0.11.3",
+      "pandas": "3.1.2",
+      "pyarrow": "26.0.1",
+      "networkx": "3.7",
+      "neo4j": "6.4.1",
+      "z3-solver": "5.5.0.0",
+      "numpy": "2.5.5",
+      "scipy": "1.18.1"
+    },
+    "graph_extra_ranges_passed": 8,
+    "graph_recovery_pins_matching": 3,
+    "graph_recovery_pin_difference": {
+      "pandas_expected": "3.1.1",
+      "pandas_installed": "3.1.2"
+    },
+    "knowledge_manifests": {
+      "codewissen": {
+        "files_verified": 3,
+        "sha256": "8b19ce62bf7c043192d6bdb10871816e1bfb4ede47582978ecbc28372d18994d"
+      },
+      "dokuwissen": {
+        "files_verified": 3,
+        "sha256": "41ea0f2e64fa2e3c3d49471ba260c7ae2c107e1eb641849939faf7627dccf0eb"
+      },
+      "graphwissen": {
+        "files_verified": 2,
+        "sha256": "d6efd77cb6647f1271967c05f1232e3fa4d1321aba2fc5609030d863a4688907"
+      },
+      "laufzeitwissen": {
+        "files_verified": 4,
+        "sha256": "30c119c37f24318c88ee69d027adf1ff7a089d93411ab6367c960cc451a32189"
+      },
+      "verifikationswissen": {
+        "files_verified": 12,
+        "sha256": "fe24edc0b602905a3523816913c23835e26e8f0c83f5abec27e96d602cccf832"
+      }
+    },
+    "isolated_numeric_test": {
+      "store": "Kuzu",
+      "nodes": 3,
+      "weighted_directed_edges": [
+        [
+          0,
+          1,
+          0.5
+        ],
+        [
+          1,
+          2,
+          0.4
+        ]
+      ],
+      "arrow_schema_equal_after_readback": true,
+      "arrow_sha256": "07c3c1f9c977930b3f77b0eda356cb697c7cd1054f3eac410c985385dd57e0a9",
+      "solution": [
+        1,
+        0.5,
+        0.2
+      ],
+      "max_absolute_residual": 0,
+      "ucb_trials": {
+        "numpy": [
+          10,
+          10
+        ],
+        "scipy": [
+          10,
+          10
+        ],
+        "invalid_result": [
+          2,
+          0
+        ],
+        "subprocess_timeout": [
+          2,
+          0
+        ]
+      },
+      "ucb_trial_columns": [
+        "pulls",
+        "reward"
+      ]
+    },
+    "local_openclaw_health": "live"
+  },
+  "dual_vm_neutral_arrow_comparison_2026_12_07": {
+    "hosts": {
+      "azure": "shadow-control",
+      "gcp": "shadow-spot-control"
+    },
+    "pyarrow_versions": {
+      "azure": "20.0.0",
+      "gcp": "26.0.1"
+    },
+    "reference_sha256": "07c3c1f9c977930b3f77b0eda356cb697c7cd1054f3eac410c985385dd57e0a9",
+    "weighted_directed_edges": [
+      [
+        0,
+        1,
+        0.5
+      ],
+      [
+        1,
+        2,
+        0.4
+      ]
+    ],
+    "same_schema_and_values_read_in_fresh_process": true,
+    "solution_each_host": [
+      1.0,
+      0.5,
+      0.2
+    ],
+    "max_absolute_residual_each_host": 0.0,
+    "scope": "neutral isolated Arrow and numerical reference"
   }
 }

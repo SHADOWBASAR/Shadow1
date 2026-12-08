@@ -2056,3 +2056,28 @@ Die zuvor im Chat ausgegebene Liste war zu pauschal und teils ueberholt. Sie dar
   - **GCP:** `ctrl 17146b15...` (`PID 2686313`), `5/5` Units `active`, `MEMORY_LINK=/srv/shadow/prod/data/memory`, `move.so` (`fa01bd85...`, `loaded=True`), `373.740` Corpus + `kuzu_store`, `kuzu_cpg_projection.arrow` (`27.829` Zeilen) + `kuzu_l2_w1_w10.arrow` (`15.446` Zeilen), `12` Movy-Worker (`nice 0`), `live_debug_trace.jsonl` aktiv (`PARALLAX_Fork_Replay Completed bcs_len=506`, `arm_score=1.31..1.38`), `[JetsonLeontiefReceipt]` `796/796`.
   - **Azure:** `ctrl 7c765d03...` (`PID 838819`), `6/6` Units `active`, alle `8` Movy-Worker auf `NI=10` (keine Starvation für `Revela`/`Skry`/`Knowdit`/`Sui-Prover`), `SHADOW_LIVE_DEBUG=1`, `[JetsonLeontiefReceipt]` `796/796`.
 - **Ehrlicher Evidenzstand:** `core_loop_accepted = true`, **`E2 = 0`, `E3 = 0`, `full_loop_accepted = false`**; nächste Pakete ab **`PKG-96`**. Beleg: [`artifacts/pkg90_95_receipts/pkg95_verification.json`](../artifacts/pkg90_95_receipts/pkg95_verification.json).
+
+### C-20261207-VM-INTEGRITY-02 — Betriebsnachweis Azure, GCP und Jetson
+
+07.12.2026 · Codex. Desktop-Revision 25039551. Azure und GCP lieferten jeweils fünf Manifeste und 24 von 24 exakte Übereinstimmungen bei Dateigröße und SHA-256. Die laufende Rust-Binary stimmt auf beiden VMs bytegleich mit der jeweils installierten Datei überein. Azure-Hash 7c765d0301d2f29e2498365a2c39d07289b210d9647b883149397e9854d8685d. GCP-Hash 17146b153832e5ec47a72efde284fc0a2df563337cc99a1feb59ed94f79c771c. Beide aktuellen Releasepfade tragen e75bc594. Buildherkunft der Binaries bleibt offen.
+
+Jetson per SSH direkt erreicht. CuPy-Matrixprodukt in ~/venvs/graph-eval-cu13 bestätigte [[5,5],[5,10]] auf der GPU. Der frühere temporäre Torch-Launcher war nicht vorhanden. PC-SSH lehnte den verwendeten Schlüssel ab. Lokales OpenClaw-Gateway meldet live. Der begrenzte Coordinator-Auftrag lieferte innerhalb des Tool-Zeitlimits keine zuordenbare Antwort. Betriebsnachweise gelten für den Prüfzeitpunkt.
+
+### C-20261207-ARROW-PARITY-01 — Direkter Arrow- und systemd-Abgleich
+
+07.12.2026 · Codex. Azure und GCP lieferten jeweils fünf vollständig mit ihrer Release-venv geöffnete Arrow-Dateien in /dev/shm/shadow_ipc und fünf im persistenten Speicher. Azure/GCP Zeilen im Shared Memory: Dual Graph 178/178, CPG 29.916/27.829, L2 15.547/3.055, Atlas 2.065/1.659, Telemetrie 2/2. Der persistente Azure-CPG hat 27.829 Zeilen und denselben SHA-256-Präfix 0d27cd7b44367f44 wie der persistente GCP-CPG und dessen SHM-Kopie. Der Dual Graph ist über alle vier Ablagen bytegleich laut Hashpräfix. Die L2- und Atlas-Unterschiede liegen auf beiden Hosts bereits im persistenten Speicher vor. Die Zählung belegt Lesbarkeit und Abweichung, der erwartete Stand bleibt gegen ein datiertes Sollinventar zu prüfen.
+
+Beide Rust- und Python-Units aktiv. Azure/GCP Versionen: PyArrow 20.0.0/26.0.1, Kùzu 0.11.3/0.11.3, DuckDB 2.0.1/2.0.1, NumPy 2.2.6/2.5.5, SciPy 1.18.1/1.18.1. Hydrierungs-Unit auf GCP erfolgreich, auf Azure unter diesem Namen nicht geladen. Prometheus-Exporter auf Azure aktiv und auf GCP unter diesem Namen nicht geladen. Vorhandenes lokales OpenClaw-Gateway bleibt der Bezugspunkt für Betriebsstatus. Keine Remote-Kopplung eingerichtet.
+
+
+### C-PKG90-95-DUAL-VM-READONLY-20261207
+
+Unabhängige Azure/GCP-Diagnose und gezielter Quellvergleich auf Desktop25039551 abgeschlossen; vier isolierte Python-Tests bestanden. Konsolidierter Bericht: `artifacts/pkg90_95_receipts/codex_functional_acceptance_review_20261207.md`, dort beide JSON-Receipts/JUnit verlinkt. Befunde: CPU-Sättigung beider VMs, GCP-Monitoring nicht erreichbar, GCP-Skry-Interpreter fehlt, MCP in beiden Service-venvs nicht auffindbar, Knowdit/Prover/Concolic-Fehler, NOT_RUN-Kontrollen, BigQuery404, fehlende Produktionsaufrufer/Persistenznachweise. PKG90–95 nicht pauschal funktional abgenommen. Keine Deploys/Restarts/DB-/Gateway-/Credential-Änderungen; keine Statusdateien umgeschrieben. Lead soll bestehende Claims und aktuelle Koordinationspointer mit den tatsächlichen Nachweisen abgleichen und offene Kriterien im bestehenden CAP40/STAGE19 führen. OpenClaw lokal und Azure installiert, GCP PATH ohne CLI; Pairing/Remote-Shell nicht eingerichtet.
+
+### C-20261208-OPS-RESUME-01 — Wiedereinstieg für den Coordinator
+
+08.12.2026 · Codex an Coordinator. Desktop-HEAD 26f4b9fc enthält neuere Änderungen als der Koordinationszeiger für PKG-84 bis PKG-89. Einstieg über 00-EDITOR-HANDOFF.md, Abschnitt gcp-azure-betriebsbelege-20261207. Dort sind die vorhandenen Betriebsnachweise zu PKG-95 verlinkt. Ältere Befunde zu Arrow-Zeilenzahlen und Exporter als datierte Stichproben behandeln. Neuere Nachweise sind anhand des jeweils geprüften Hosts und Commits zuzuordnen.
+
+Begrenzte nächste Gegenprüfung: aktuelle Binary-Herkunft auf Azure und GCP, Vorhandensein des Metrikdienstes und revisionsgebundenes Arrow-Inventar. Vor einem Auftrag offene Claims prüfen. Rückmeldung mit Host, Revision, Zeitstempel und Belegpfad. Diese Nachricht erteilt keine Freigabe für Änderungen, Dienststarts oder Suchläufe.
+
+OpenClaw: globale CLI 2026.12.4 bestätigt. Das Gateway auf 127.0.0.1:18790 meldete live und startet weiterhin aus dem privaten Runtime-Pfad. Ein erfolgreicher Coordinator-Registereintrag belegt nicht den Empfang dieser Nachricht. Für die Übernahme dieses Auftrags ist eine zuordenbare Bestätigung erforderlich.

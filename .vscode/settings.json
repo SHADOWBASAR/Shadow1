@@ -3,7 +3,7 @@
   "cloudcode.project": "shadow-511912",
   "geminicodeassist.enable": true,
   "geminicodeassist.agentYoloMode": true,
-  "google.cloud.project": "shadow-511912",
+  "google.cloud.project": "project-6edb9a2f-24f9-4dec-a8c",
   "google.cloud.region": "europe-west3",
   "azureMcp.enabledServices": [
     "cosmos",

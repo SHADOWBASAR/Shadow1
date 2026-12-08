@@ -12,7 +12,7 @@
     "swarm_protection_laws": "F-27 / F-28 (Never kill agents; preserve 28 local crates, pub mod monitor, Opus graphs)",
     "evidence_classification": "E1 (Candidate Hint) | E2 (2-Witness Technical Proof + Patched Control, Bayes >=0.9346) | E3 (Mainnet PARALLAX Replay >$100 + Zero-Loss Control)",
     "current_gates": {
-      "E1_status": "E1 hints & template-SMT audit candidates only (0 Gate-B 2-bit pending violations; triplet3 kriya reverted E1, bucket E1_CANDIDATE — NOT bytecode-grounded E2)",
+      "E1_status": "unverified_hints_present_never_promoted_without_2_witnesses",
       "E2": 0,
       "E3": 0,
       "core_loop_accepted": true,
@@ -24,13 +24,13 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "13d6ef3c"
+      "head": "a291a69e"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
       "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
       "branch": "detached",
-      "head": "13d6ef3c"
+      "head": "22a5c1d5"
     },
     "main_worktree": {
       "role": "PROTECTED_REFERENCE",
@@ -46,16 +46,13 @@
       "region": "eastus",
       "zone": "1",
       "resource_group": "SHADOW-CONTROL_GROUP",
-      "role": "2bc08046 LIVE: Movy v0.0.4 (98aff07d..., 8 persistent workers --time-limit 14400), dual sui-fork-real 1.85.2 CP 341905794 (:9002/:9005, 79ee8aaf...), ctrl 2a7e6317... (10/10 pkg75_p0_regressions), 37GB kuzu_db + 217MB kuzu_cpg.db linked, 18 Revela-decompiled protocols (269 .move modules), tree-sitter 0.25.3, Boogie/Z3/cvc5, Skry F-53, DuckDB Arrow-Bulk 99.6ms cold / 3.65ms warm, 61 research/* & 8/8 corpus files, ArcadeDB :2480, :9101 exporter (12/12 Pyth+Kuzu)"
+      "role": "Movy v0.0.4, Z3/cvc5, Boogie, PARALLAX (3-layer isolated: /srv/shadow/ref, /mnt/shadow-stage, /opt/shadow/current)"
     },
     "gcp_control_vm": {
-      "name": "shadow-spot-control",
-      "organization": "Ersin-basar-org (432621964961)",
-      "project": "project-6edb9a2f-24f9-4dec-a8c",
-      "account": "Ersin.basar@web.de",
+      "name": "shadow-control",
+      "project": "shadow-511912",
       "zone": "europe-west3-a",
-      "sku": "n2-custom-12-114688-ext (12 vCPU / 112 GiB RAM / 32 GiB /dev/shm / 200 GB /srv/shadow)",
-      "transport": "IAP LIVE 2bc08046: ctrl a32e47cf... (--mode master --poll 5s), movy 98aff07d... (10 persistent workers --time-limit 14400), dual sui-fork-real 1.85.2 CP 341905794 (:9002/:9005, 12/12 Pyth usable), Z3 4.15.3, cvc5 1.1.2, .NET 8 + Boogie 3.5.8, tree-sitter 0.25.3, Revela + Sui-Prover + Move-Scanner + 18 targets (legacy GCP accounts retired)"
+      "transport": "IAP"
     },
     "azure_cosmos_memory": {
       "account": "shadow-memory-cosmos",
@@ -80,14 +77,13 @@
       "region": "swedencentral"
     },
     "edge_and_lan": {
-      "tier1_jetson": "or@192.168.178.36:22 (live 5m timer + 29,196-node 100% GPU cuSPARSE FP64 + CUDA Sheaf Coboundary in 124.43ms bridged to Azure; Warp 1.21 PTX 9.5 vs driver 9.2 noted)",
+      "tier1_jetson": "192.168.178.36:22",
       "edge_jetson_python": "/home/or/venvs/shadow-gpu-current/bin/python3 (resolved_venv: /home/or/venvs/torch-cu132, sm_87 CUDA 13.2)",
-      "tier2_neo4j_pc": "ff@192.168.178.41 (:22/:7474/:7687 open on LAN; WAN 195.14.216.165 ports closed from Azure -> Reverse SSH Tunnel via Laptop + Owner NEO4J_PASSWORD/SSH pubkey)"
+      "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
-      "pkg_floor": {
-      "active_pkg": "PKG-90",
-      "completed_through_pkg": "PKG-89",
-      "in_progress_not_accepted": "13d6ef3c live on Azure (ctrl 9e74c8cf..., :9101 cp=341905794, movy_control 100..999 + prior_order=1934) & GCP (ctrl ab31658a..., RemoveIPC=no + shadow-shm-hydrate, 5/5 units, bcs_len=461) + Jetson cp=341905794 atomic SHA-256 receipts [JetsonLeontiefReceipt] 796/796; E2=0, E3=0, full_loop_accepted=false"
+    "pkg_floor": {
+      "active_pkg": "PKG-70",
+      "completed_through_pkg": "PKG-69"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "shadow-511912 (VertexAiRagMemoryService + ContextCache + BQ GQL)",
@@ -95,25 +91,39 @@
     }
   },
   "swarm_roster_summary": {
-    "total_roster_members": 8,
-    "active_conversation_swarm": "f89f7543-fcdd-4bed-ae9a-c859e316fcaf (8 roster members, 0 killed per F-27/F-28)",
+    "total_roster_members": 36,
+    "active_conversation_swarm": "f89f7543-fcdd-4bed-ae9a-c859e316fcaf (36 roster members, 0 killed per F-27/F-28)",
     "focused_active_core": "5 dept leads + parallel-disjoint 0-KB specialists (legacy >300KB frozen in waiting per F-28)",
     "active_working_tracks": [
-      "DONE: PKG-53, PKG-48, PKG-49, PKG-45A/B, PKG-46, PKG-52, PKG-47, PKG-51, PKG-44, PKG-54, PKG-55, PKG-56A/B, PKG-57, PKG-58..73",
-      "VERIFIED_326BB815: PKG-72/73 + GCP migration tooling (SonarQube PR #3 Passed, GitLab 6/6 #3155926793, CodeRabbit, Azure 6/6 workers / 12/12 Pyth+Kuzu / 5 stores + E1->E2 correlator / 0 LAN stalls; E2=0, E3=0)",
+      "DONE: PKG-53, PKG-48, PKG-49, PKG-45A/B, PKG-46, PKG-52, PKG-47, PKG-51, PKG-44, PKG-54, PKG-55, PKG-56A/B, PKG-57, PKG-60, PKG-61, PKG-62..64, PKG-65..67, PKG-74..78, PKG-84..89",
+      "READY_PARALLEL_DISJOINT: Stufe 19 (PKG-90..95)",
       "0KB-SPECIALISTS-ONLY-NEVER-WAKE-300KB-LEGACY"
     ],
     "roadmap_next": [
-      "Stufe 1..7 (PKG-53, 48, 49, 45A/B, 46/52, 47/51, 44): ABGESCHLOSSEN & VERIFIZIERT",
-      "Stufe 8..15 (PKG-54..67): ABGESCHLOSSEN (17/17 Protokolle, 12/12 Pyth, Jetson CUDA 13.2, GitHub/GitLab/Sonar GRÜN, SplitCoins/[GraphActionLoop])",
-      "Stufe 16 (PKG-68..73): VERIFIZIERT AUF `326bb815` (Sonar PR #3 Passed, GitLab 6/6, Azure 6/6 Worker, 12/12 Pyth+Kùzu, 5/5 Stores, E2=0, E3=0)",
-      "Stufe 17 (PKG-74..82): LIVE (`2bc08046`): 8-Op Jetson 29k CPG, DuckDB WAL <50ms, 30-Klassen-Loop, Azure + GCP 12-vCPU/112-GiB Spot; E2=0, E3=0",
-      "Stufe 18 (PKG-84..89): VERIFIZIERT LIVE (`13d6ef3c`): GCP Boot-SHM + RemoveIPC=no (5/5 Units), Jetson cp=341905794 SHA-256 Receipt (4b2f6887.../40b46510...) auf Azure + GCP, [JetsonLeontiefReceipt] 796/796 + [JetsonReceiptConsumed], build_four_maps Versionsintervall, Movy 100..999 + function_prior_order, :9101 cp=341905794, Fail-Closed E1->E2 & :9005 Patched-Digest Gate; E2=0, E3=0, nächste Pakete ab PKG-90"
+      "Stufe 1 (PKG-53): ABGESCHLOSSEN (Verifiziert)",
+      "Stufe 2 (PKG-48): ABGESCHLOSSEN (Lokal verifiziert)",
+      "Stufe 3 (PKG-49): ABGESCHLOSSEN (Lokal verifiziert)",
+      "Stufe 4 (PKG-45A/B): ABGESCHLOSSEN (Lokal verifiziert, Board #481)",
+      "Stufe 5 (PKG-46, PKG-52): ABGESCHLOSSEN (Lokal verifiziert, Board #494 + 145 Rust / 77 Python Tests gr\u00fcn)",
+      "Stufe 6 (PKG-47, PKG-51): ABGESCHLOSSEN (Lokal verifiziert, Board #495; `movy` Linux-Build auf VM in Stufe 7)",
+      "Stufe 7 (PKG-44): ABGESCHLOSSEN (GitHub/GitLab/Sonar PR #3 GR\u00dcN auf `ef0127eb`, Dual-VM Azure+GCP live verifiziert, 12/12 K\u00f9zu healthy, 4 neue `VERIFIED_E2` \u00fcber Nacht)",
+      "Stufe 8 (PKG-54): ABGESCHLOSSEN (Verifiziert auf `66e06e9a`: `17/17` Protokolle, Pyth `12/12`, `Skry`/`Knowdit` live)",
+      "Stufe 9 (PKG-55): ABGESCHLOSSEN (Verifiziert auf `66e06e9a`: `22/22` Python + `112/112` Rust Tests gr\u00fcn)",
+      "Stufe 10 (PKG-56A/B): ABGESCHLOSSEN (Verifiziert auf `66e06e9a`: 6-Graph-Gate + Jetson CUDA `13.2` `9.29 ms`)",
+      "Stufe 11 (PKG-57): ABGESCHLOSSEN (SonarQube PR `#3` + GitHub + GitLab 5-Stage CI GR\u00dcN auf `66e06e9a`)",
+      "Stufe 12 (PKG-58, PKG-59): LOKAL & VM-REPLAY VERIFIZIERT (`#553\u2013#555`: `22` Rust + `13` Python Tests gr\u00fcn, `:9005` BCS `TransactionData::V1` Move-VM-Receipts + Jetson CUDA `13.2` Sync gr\u00fcn)",
+      "Stufe 13 (PKG-60, PKG-61): ABGESCHLOSSEN (Sonar Quality Gate Passed, ABI-gepr\u00fcfte PTB-Synthese & OpenClaw-Kopplung)",
+      "Stufe 14 (PKG-62..64): ABGESCHLOSSEN (Live-Graph-Analytics, `--privilege-functions` Movy-Prior & On-Chain-PTB)",
+      "Stufe 15 (PKG-65..67): ABGESCHLOSSEN (`[GraphActionLoop]`, `17`-Target-Rotation & `SplitCoins`-PTB)",
+      "Stufe 16 (PKG-68..73): VERIFIZIERT AUF `326bb815` (`PKG-68..73`: Azure `6/6` Movy-Worker, `12/12` Pyth+K\u00f9zu, `5/5` Stores + `[E1->E2 DisjointDispatch]`, Sonar PR `#3` Passed, GitLab `6/6` CI, GCP-Migration gestagt; `E2=0`, `E3=0`)",
+      "Stufe 17 (PKG-74..78): ABGESCHLOSSEN / VERIFIZIERT (`PKG-74..83`: Dual `sui-fork 1.85.2` `:9002/:9005` CP `341905794`, Jetson `29.196`-Node `8-Op` GPU `MRR=0,9870`, Fail-Closed-Gates `dc2d9825`/`78929f16`, CPG-Attribution `2bc08046`; `E2=0`, `E3=0`)",
+      "Stufe 18 (PKG-84..89): ABGESCHLOSSEN / VERIFIZIERT (`2026-12-07`, `22a5c1d5`: GCP Boot-SHM, kryptographische Jetson-Receipts `796/796`, Fail-Closed `bcs_reject_reason` & `:9005` Patch-Digest-Trennung, GitHub `4/4` + GitLab `6/6` + Sonar PR `#3` Passed; `E2=0`, `E3=0`)",
+      "Stufe 19 (PKG-90..95): AKTIV (`2026-12-07`, `v18.0`: Vollleistungs-GCP `12 vCPU/112 GiB` + Revela-/Prover-Azure, fehlerfreie GCP-Graph-/373k-Corpus-Parit\u00e4t, B1\u2013B8-Schlie\u00dfung, `SHADOW_LIVE_DEBUG=1`, UCB-Kombinations-R\u00fcckf\u00fchrung & Voll-CI/Sonar)"
     ],
-    "latest_board_seq": 169
+    "latest_board_seq": 187
   },
   "index_and_navigation_pointers": {
-    "master_plan_sections": "§0–§35 (15 Mermaid diagrams in shadow1_full_architecture_master_plan.md; modular CAP32–39 in docs/plans/sections/README.md)",
+    "master_plan_sections": "\u00a70\u2013\u00a731 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",
     "canonical_root_master_plan": "shadow1_full_architecture_master_plan.md",
     "active_stages_directory": "docs/plans/stages/README.md",
     "environments_matrix_json": "config/environments.json",
