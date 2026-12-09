@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg84-gcp-fullpower",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-medium",
+  "killed": false,
+  "transcript_kb": 233.7,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg84-gcp-fullpower.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 175,
+      "time": "2026-12-07 12:10:03",
+      "report": "@coordinator [done] PKG-84 complete (exclusive 3 local files + GCP `shadow-spot-control` only).\n\n**Deliverables:**\n- `scripts/cloud_migration/gcp_boot_shm_hydrate.sh` (NEW): idempotent atomic `.tmp.$$ -> mv -f` boot hydration script (0 lock/wal deletions, single-writer guard on `shadow-movy-orchestrator.service`). Installed on GCP as `/usr/local/bin/shadow-shm-hydrate.sh` + `/etc/systemd/system/shadow-shm-hydrate.service` (`Type=oneshot`, `RemainAfterExit=yes`, `Before=shadow-rust-controller.service shadow-movy-orchestrator.service`, enabled & `active (exited)`).\n- `tests/test_pkg84_gcp_shm_hydration.py` (NEW): `pytest -q tests/test_pkg84_gcp_shm_hydration.py` -> `3 passed in 9.88s` (LF, atomic `.tmp.$$ -> mv -f`, lock/wal preservation, idempotent mtime check).\n- `artifacts/pkg84_89_receipts/pkg84_gcp_readback.json` (NEW): validated with `python -m json.tool`.\n\n**GCP Readback (`shadow-spot-control`, `10.156.0.2` / `34.159.211.156`):**\n- **Root-cause `/dev/shm` wipe fixed:** `systemd-logind` `RemoveIPC=yes` was wiping `/dev/shm` on SSH logout; added `/etc/systemd/logind.conf.d/99-shadow-keep-ipc.conf` (`RemoveIPC=no`) + `loginctl enable-linger ersin_basar_web_de` and verified `/dev/shm` persistence across a fresh SSH session.\n- **4/4 Services `active (running)`:** `shadow-parallax-fork-9002` (CP `341905794`), `shadow-parallax-fork-9005` (CP `341905794`), `shadow-movy-orchestrator` (`11` movy worker processes, `SHADOW_WORKER_ROTATION_SECS=14400`), `shadow-rust-controller` (PID `152376`, `0` `LockedDegraded` since start) + `shadow-shm-hydrate` (`active`).\n- **`/dev/shm` Hydrated Artifacts:** `env.bin` (`9,572,683` B, `sha256:271dff8f...141b`), `fuzz_meta.json` (`100,614,729` B, `sha256:2ed920ce...4f1c`), `kuzu_cpg_projection.arrow` (`913,842` B, `2273` rows, `sha256:62354c57...4348`), `kuzu_l2_w1_w10.arrow` (`845,032` B, `sha256:6a262de0...b598`), `leontief_atlas_priors.arrow` (`537,306` B, `sha256:663c9d64...f703`), `kuzu_l2_w1_w10_index.json`, `leontief_atlas_priors.sbf`, `leontief_atlas_priors.json`.\n- **`knowledge_stores` (`24/24` SHA-256 pass):** normalized line endings to match `STORE_MANIFEST.json` (`24/24` payload SHA-256 + `size_bytes` verified, `0` mismatches; `load_unified_vulnerability_knowledge` -> `5` stores, `94` domain patterns, `1188` group1 findings, `30` defect classes, `8` couplings).\n- **Kuzu Read-Only Counts:** `kuzu_db` (`15020` nodes / `2935` edges), `kuzu_cpg.db` (`330` nodes / `270` edges).\n\n**8-Link Proof:**\n`Quelle (/srv/shadow/pro"
+    }
+  ]
+}

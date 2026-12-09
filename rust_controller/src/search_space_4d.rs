@@ -1332,7 +1332,14 @@ fn match_protocol_tuple<'a>(
         let needle = p_norm
             .trim_end_matches("_v3")
             .trim_end_matches("_prime")
-            .trim_end_matches("_protocol");
+            .trim_end_matches("_protocol")
+            .trim_end_matches("_finance")
+            .trim_end_matches("_clmm")
+            .trim_end_matches("_dex")
+            .trim_end_matches("_spot")
+            .trim_end_matches("_staking")
+            .trim_end_matches("_lst")
+            .trim_end_matches("_oracle");
         let addr_match = norm_pkg_addr.is_some()
             && crate::validation_gate::normalize_sui_address(&proto.1) == norm_pkg_addr;
         if addr_match
@@ -1344,15 +1351,23 @@ fn match_protocol_tuple<'a>(
     }
 
     // Explicit verified aliases from corpus packages (`cetusclmm`/`xcetus`/`clmm` -> Cetus,
-    // `external_frameworks::protocol*` / `x_oracle` / `supra` / `switchboard` -> Scallop,
-    // `afsui` -> Aftermath). Unmapped non-DeFi rows strictly return `None` and are dropped!
+    // `external_frameworks::protocol*` / `supra` / `switchboard` -> Scallop,
+    // `afsui` -> Aftermath, `x_oracle` / `xoracle` -> X_Oracle if registered, else Scallop).
+    // Unmapped non-DeFi rows strictly return `None` and are dropped!
     let alias_target = if hay.contains("clmm") || hay.contains("xcetus") {
         Some("cetus")
     } else if hay.contains("afsui") {
         Some("aftermath")
+    } else if hay.contains("x_oracle") || hay.contains("xoracle") {
+        if target_protocols.iter().any(|proto| {
+            let p = proto.0.to_ascii_lowercase();
+            p.contains("x_oracle") || p.contains("xoracle")
+        }) {
+            Some("x_oracle")
+        } else {
+            Some("scallop")
+        }
     } else if hay.contains("external_frameworks::protocol")
-        || hay.contains("x_oracle")
-        || hay.contains("xoracle")
         || hay.contains("supra")
         || hay.contains("switchboard")
     {
@@ -1634,7 +1649,15 @@ pub fn load_dynamic_5memory_ring_missions(
         ("Aftermath", "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c", 341905794u64),
         ("Turbos", "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1", 339738000u64),
         ("Bucket_Protocol", "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2", 341905794u64),
+        ("Kriya_Dex", "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66", 341905794u64),
+        ("Bluefin_Spot", "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267", 341905794u64),
+        ("FlowX_Clmm", "0x25929e7f29e0a30eb4e692952ba1b5b65a3a4d65ab5f2a32e1ba3edcb587f26d", 341905794u64),
+        ("Haedal_Staking", "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d", 341905794u64),
+        ("Volo_Lst", "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55", 341905794u64),
+        ("Nemo_Protocol", "0x0f286ad0042c7e13457249a3a5724831b1a02c78c8b63a35208a0b222019c70e", 341905794u64),
+        ("Typus_Finance", "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a", 341905794u64),
         ("Pyth", "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302", 341905794u64),
+        ("X_Oracle", "0xca9b2f66c5ab734939e048d0732e2a09f486402bb009d88f95c27abe8a4872ee", 341905794u64),
         ("Wormhole", "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a", 341905794u64),
     ];
     for (proto, pkg_id, cp) in canonical_mainnet_protocols {

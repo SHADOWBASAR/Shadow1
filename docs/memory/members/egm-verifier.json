@@ -1,0 +1,38 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "egm-verifier",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/egm-verifier.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "shadow-evidence-reviewer",
+    "shadow-core-verification",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)"
+  ],
+  "verification_scope": {
+    "evidence_hierarchy": "E1 != E2 != E3 strictly enforced",
+    "gate_criteria": {
+      "Gate_A": "Syntax & compiler validity, bytecode deserialization integrity",
+      "Gate_B": "Multi-solver Bayesian consensus (Z3+cvc5 QF_BV racing >= 0.9346) & formula SHA-256 match",
+      "Gate_C": "State-reachability (abort_rate < 0.50), economic profit (delta_accum_net > 0), non-vacuity (CONFIRMED_NON_VACUOUS), coupled Patched-Negative-Control verified (ZERO_LOSS_PASS/UNSAT), anti-heuristic loop & linter FP filters",
+      "Gate_D": "Privileged access rejection (AdminCap/TreasuryCap) & canonical RFC-8785 SHA-256 deduplication"
+    },
+    "current_status": {
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false,
+      "tests_passed": "21/21 in tests/test_egm_verifier_gates_and_evidence.py, 47/47 in gate regression suites"
+    }
+  }
+}

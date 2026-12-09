@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg81-azure-live",
+  "oberagent": "coordinator",
+  "model": "gemini-4-carbon-high",
+  "killed": false,
+  "transcript_kb": 768.5,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg81-azure-live.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 170,
+      "time": "2026-12-06 20:55:54",
+      "report": "@coordinator [done] Full-power rollout & live runtime debug/fix completed on Azure `40.90.237.97` (`/opt/shadow/current -> /mnt/shadow-stage/Shadow1_e75bc594`, base `e75bc594b4b8c62515da190026948c7796fd9051`, `0` local Desktop git/doc edits):\n\n1. **Live Binary SHA-256 & Systemd Readback (`7/7` active, unthrottled)**:\n   - `/proc/2888983/exe` == `/usr/local/bin/shadow-rust-controller`: `eeeb82328c816b1ada8a039fda4ae0a84c6acdbcbde207e4d78f2edee6d016d8` (backup kept at `/usr/local/bin/shadow-rust-controller.bak_c2469230_20261206`; `--poll-interval-secs 5`, `SHADOW_PARALLAX_CHECKPOINT=341905794`, `monitor_ok=true crates=28`)\n   - `/usr/local/bin/movy` (untouched): `98aff07d26566618776e7786f9811e633a38eab0ef0a8150c9c6c64c3c30c9f5` (`8/8` concurrent focused workers active, `0x1,0x2,0x3` excluded)\n   - `/usr/local/bin/sui-fork-real` (untouched `1.85.2` on `:9002` & `:9005` at `CP 341905794`): `79ee8aaf6f136ba1713cffffe59c831e13bc41286abe4570f64d5a7845507e99`\n   - `/usr/local/bin/knowdit` updated to `/opt/shadow/current/.venv/bin/python` (backup `.bak_20261206`); `shadow-prometheus-exporter` (`:9101`) restarted (`55 GiB` RAM available / `62 GiB` total, `0B` swap).\n   - Staged `/tmp/gcp_missing_assets.tar.gz` (`97 MB`: `revela`, `sui-prover`, `boogie`, `sui` + `/srv/shadow/ref/move_targets`) on Azure for GCP `shadow-spot-control`.\n\n2. **DuckDB/PGQ Latency, Data/Memory Unification & Cetus Revela Decompilation**:\n   - Staging `pytest` (`test_pkg79` + `test_pkg78` `13/13` pass; `pkg75_p0_regressions` `10/10` pass): after 1-time DuckDB+PyArrow C++ init (`658 ms`), cold `sync_duckdb_pgq_store` = **`99.61–110.27 ms`** (`< 250 ms`), warm in-memory = **`3.65–3.72 ms`**, warm cross-process RO SQLite = **`3.96–4.04 ms`** (`< 30 ms`).\n   - Unified `/opt/shadow/current/data/memory -> /srv/shadow/prod/data/memory` (backed up `.git_bak_20261206`); `kuzu_cpg.db` (`226 MB`) verified live with all `76` tables (`CpgNode`, `AstNode`, `AST_CHILD`, `CfgBlock`); `leontief_atlas_priors.json` has `2,065/2,065` rows passing `passes_five_guards`. Synced all `61` `research/`, `8` `corpus/`, `39` `knowledge/`, `31` `knowledge_stores/`, `114` `bigquery/` files. Note: linking legacy `Oct 29` `full_sui_move_security_corpus.jsonl` (`41 MB`) in `data/corpus/` slows `load_dynamic_5memory_ring_missions` startup vs `3s` without it.\n   - Backed up `cetus_clmm/sources -> sources.interface_stubs_bak_20261206` (`218` `abort 0` stubs) and decompiled all `13` `bytecode_modules/*.mv` via `/usr/local/bin/rev"
+    },
+    {
+      "seq": 181,
+      "time": "2026-12-07 16:43:32",
+      "report": "@coordinator [Zusatzbericht Azure `40.90.237.97` Read-Only Live-Delta & Root-Cause-Diagnose `2026-12-07 15:42Z / 16:42 CET`] (`0` lokale Datei-/Git-Edits, `0` VM-Mutationen in diesem Diagnose-Turn):\n\n1. **Live-Infrastruktur & Binaries auf Azure `40.90.237.97` (`7/7` `shadow*`-Units `active`)**:\n   - `/opt/shadow/current -> /mnt/shadow-stage/Shadow1_e75bc594` (`HEAD 2bc080466c07021b0d84f9c9a4f4aa76e50c04c9`).\n   - Binaries (SHA-256): `shadow-rust-controller` (`/proc/838819/exe` == `/usr/local/bin/shadow-rust-controller`) = `7c765d0301d2f29e2498365a2c39d07289b210d9647b883149397e9854d8685d` (`DAEMON ITERATION 132+`, RSS `646 MB`); `movy` = `98aff07d...c9f5`; `sui-fork-real` = `79ee8aaf...7e99` (`:9002` PID `2556724`, `:9005` PID `2556725`); `:9101` Exporter & ArcadeDB (`:2480`/`:7687`, PID `1108257`) aktiv.\n   - Ressourcen & Fuzz-Flotte: **`10/10` aktive `movy sui fuzz`-Worker**, `53 GiB / 62 GiB` RAM frei (`0B` Swap), `/dev/shm` `1.2G / 32G (4%)`, `/srv/shadow` `124G / 492G (27%)`. DuckDB/PGQ Arrow-Bulk verifiziert: `99.6–110.3 ms` cold (`< 250 ms`), `3.65–4.04 ms` warm (`< 30 ms`).\n   - Aktive Azure-Movy-Artefakte (`26` Targets): **`634` Crashes / `41` Corpus-Seeds / `13.997` Queue-Seeds** — darunter nicht-triviale Crashes auf `triplet3_kriya_flowx_bluefin=11`, `volo=3`, `cetus_clmm=2`, `gcp_knn_cetus_clmm=1`, `triplet1_cetus_navi_deepbook=1`, `haedal=1`, `wormhole_bridge=1`, `x_oracle=1` (plus `navi_prime=507`, `scallop_protocol=106`).\n\n2. **Exakte Live-Telemetrie der letzten `135` Iterationen (`execution_events.jsonl` vs. `closed_loop_receipts.jsonl`) — Warum `E2=0, E3=0` trotz `16` echter `CounterexampleFound`-Zeugen**:\n   - `execution_events.jsonl` (`N=135`):\n     * **`13x Z3_cvc5_SMT`: `Completed (exit=0), CounterexampleFound, witness_present=True`**\n     * **`3x Movy_Fuzzer`: `Completed (exit=0), CounterexampleFound, witness_present=True`** (`+15x Inconclusive`, `2x exit=101`)\n     * `18x PARALLAX_Fork_Replay`: `Completed (0), NotApplicable` | `16x Revela`: `StructuralHintOnly` | `16x MoveScanner`: `StructuralHintOnly` | `14x Movy_Concolic`: `Inconclusive`\n     * **`12x Knowdit_Semantics`: `Timeout (exit=124), ToolError`** (nur `2x Completed`)\n     * **`12x Skry_Datalog_CPG`: `8x Timeout (exit=124)` + `4x Failed (exit=1)`** (`0x` erfolgreich!)\n     * **`11x Sui_Move_Prover`: `11x Failed (exit=1), ToolError`**\n   - `closed_loop_receipts.jsonl` (`N=135`): **`119x UNPROVEN`** + **`16x FALSIFIED_FP -> PENALIZE_COGNEE_AND_BLACKLIST_SLUG`** (`13x Z3_cvc5_SM"
+    }
+  ]
+}

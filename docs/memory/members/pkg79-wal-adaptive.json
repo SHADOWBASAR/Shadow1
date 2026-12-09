@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg79-wal-adaptive",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 296.8,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg79-wal-adaptive.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 150,
+      "time": "2026-12-06 15:34:11",
+      "report": "@coordinator [done] PKG-79 WAL fast-path, 30-class adaptive Leontief coupling & transparent OpenClaw :18790 verification complete (strictly `edge_memory/sync_unified_multi_graph.py` + `tests/test_pkg79_wal_fastpath_and_30class_adaptive.py`, 0 `S5443`/`S8707`/`S1244` issues):\n1. **8.15s (`8,154,004 us`) DuckPGQ/WAL root cause & fix:** `sync_duckdb_pgq_store` had (a) no topology digest cache (full rewrite on every call incl. duplicate `sync_all_stores` + `recompute_leontief_priors_from_graph`), (b) DuckDB `executemany` outside `BEGIN TRANSACTION`/`COMMIT` (`1,150` per-row autocommit fsyncs for 391n/368e) + repeated `LOAD duckpgq`, (c) `_configure_sqlite_wal_connection` set `busy_timeout=5000` after `journal_mode=WAL`, re-acquired WAL lock on every open, lacked `temp_store=MEMORY`, and `_sanitize_local_dir`/`find_spec(\"duckdb\")` added ~9 ms/call. Added `pgq_topology_sha256` in-process + `?mode=ro` `pgq_sync_meta` cache guard, single-transaction DuckDB & SQLite `executemany`, `busy_timeout=5000` first + conditional `WAL` + `synchronous=NORMAL` + `temp_store=MEMORY`, and static root caching. Measured (391n/368e): **before** `8,154 ms` live Azure (`65.79 ms` cold / `48.12 ms` warm local 212n/118e) -> **after** **`33.30 ms` cold** (`22.94 ms` internal), **`2.07 ms` warm in-process** (`cache_hit=True`), **`7.52 ms` warm cross-process RO** (`cache_hit=True`).\n2. **Adaptive 30-Class (`A1..F5`) × `DOM-001..101` × `Sophia`/`Cognee`/`Kùzu` coupling + Step 2/2C hints:** Added `_load_canonical_30_defect_taxonomy`, `_load_dom_001_to_101_patterns`, `_collect_adaptive_30class_protocol_coupling` (read-only `?mode=ro` across `sophia_episodes`, `cognee_feedback.json`/penalties, `ipc_kuzu_writeback_edges`, `dg_edges`, findings ledger) modulating both protocol `(shock, cost_c_dynamic)` and function `(fn_shock, fn_cost)` (boosts corroborated producer->propagator->monetizer chains, attenuates `REFUTES`/`FALSIFIED` dead-ends; 0 uniform mock weights). Emits `Step 2/2C` hints (`skry_env={\"SKRY_NO_LLM\": \"1\"}`, `sui_prover_same_fs_tmpdir=True`, `smt_racer_workers=4`, `hydrated_master_snapshot_preferred=True`) in Arrow schema metadata, `leontief_atlas_priors.json`, `recompute_leontief_priors_from_graph`, `project_adaptive_decoupled_verifier_parameters`, and `emit_cross_protocol_ptb_seeds_from_contagion`.\n3. **OpenClaw `:18790` transparent defensive probe (`openclaw_sol_client.py`, read-only):** `127.0.0.1:18790/health` `HTTP 200 {\"ok\":true,\"status\":\"live\"}`; unauth `/v1/models` `HTTP 40"
+    }
+  ]
+}

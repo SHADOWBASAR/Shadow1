@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "audit-graphs-maps",
+  "oberagent": "coordinator",
+  "model": "gemini-4-carbon-high",
+  "killed": false,
+  "transcript_kb": 310.1,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/audit-graphs-maps.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 122,
+      "time": "2026-12-06 00:39:30",
+      "report": "@coordinator [done] READ-ONLY AUDIT — Track 2 (All 9 Graphs, 6 Maps/4-Maps, Zero-JSON Bus & 5 Knowledge Stores; 0 file/git/DB writes):\n| GRAPH / MAP / BUS | PLAN SPEC | CODE / VM REALITY | EXACT PHASED FIX |\n|---|---|---|---|\n| **1. Kùzu L1 (`kuzu_db`, 59 tbls / 278k N)** | Unified L1 mission/AST/CPG graph (`796` missions, `489` combos, `101` DOM) -> `kuzu_cache.rs` & `mission_filter.rs`. | `106.5MB` local + `12/12` healthy on Azure, **BUT** split from `kuzu_cpg.db` (`27,829` `CpgVectorNode`s live in `kuzu_db`, only `279` on Azure `:9101`), and `storage_router.rs:1254,1614` still spawns Python subprocesses for Cypher. | **P1:** Land `kuzu_cpg_engine.py` sibling `kuzu_db` RO merge (`+70/-1` diff) & restrict Rust hot-path strictly to SHM Arrow/index (`0` Python spawns). |\n| **2. Kùzu CPG (`kuzu_cpg.db` + `move.so` + `kuzu_cpg_projection.arrow`)** | `move.so` CST + `ARROW1` `64-d` vectors (`CAP32:12,46`) read by `prover_smt.rs`, `invariant_synthesizer.rs`, `mission_filter.rs` + `SUPPORTS/REFUTES` writeback. | `move.so` deployed on Azure (`fa01bd85`, `cfg_nodes=0` in `kuzu_cpg.db`) & **missing locally** (`tree_sitter_move` absent -> regex fallback); **`0` Rust files read `kuzu_cpg_projection.arrow`** (write-only for Rust); `ipc_kuzu_writeback_edges` drain wired (`orchestrator:8757`). | **P0:** Add Safe-Rust `ARROW1` `FixedSizeList<f32,64>` reader in `mission_filter.rs`/`prover_smt.rs` & run incremental `move.so` CPG upsert on Azure. |\n| **3. Kùzu L2 (`kuzu_l2_db` W1..W11 + `kuzu_l2_w1_w10.arrow`)** | Skry+Knowdit 8 relations -> `W1..W11` (`query_pages_truncated==[]`) -> `ARROW1` (`arrow_ipc_5streams.schema.json:63`) vs Stream (`CAP32:45`). | `kuzu_cache.rs:188` parses both `ARROW1` & Stream (`12/12` healthy), **BUT** schema/writer conflict: `shadow_movy_l0_l9_engine.py:3999` writes `new_file` (`ARROW1`) while `sync_unified_multi_graph.py:3665` overwrites with `new_stream` (`0xFFFFFFFF`). | **P0:** Standardize `sync_unified_multi_graph.py:3665` & `CAP32:45` on `ARROW1` File v2 (`pa.ipc.new_file`) matching `schemas/arrow_ipc_5streams.schema.json`. |\n| **4. Quality Atlas 4-Maps (`cartography_and_4maps.py`) + TOKI (Map 1)** | Program/State/Economic/Causal + Upgrade `[first_affected,first_fixed)`, `doc_package_key!=move_package_digest`, TOKI `(t_vs,t_ve,t_ts,t_te)` in SQLite bus. | `orchestrator:8460` checks `validate_atlas_identity_separation`, **BUT** `FourMapCartographer` (`Program/State/Economic/Causal`) & `is_version_in_affected_interval` (`L46`) have `0` live"
+    }
+  ]
+}

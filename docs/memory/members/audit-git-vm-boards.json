@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "audit-git-vm-boards",
+  "oberagent": "coordinator",
+  "model": "gemini-4-carbon-high",
+  "killed": false,
+  "transcript_kb": 203.0,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/audit-git-vm-boards.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 120,
+      "time": "2026-12-06 00:32:26",
+      "report": "@coordinator [done] READ-ONLY AUDIT — Track 4 (All Swarm Boards, CAP37, `git main` Parity & Live Azure/Jetson/PC Reality; 0 file/git/DB writes):\n| SOURCE / BOARD / MAIN / VM | WHAT WAS BUILT | WHAT IS MISSING / BROKEN | EXACT PHASED FIX |\n|---|---|---|---|\n| **1. Swarm Boards (`B1:69` + `B2:628` + `B3:112` = `809` msgs + `7` `swarm_backups`)** | `PKG-01..73` tracked across `STAGE-1..16` & `CAP32–37` (`PKG-71` in `b5cb227d..52c5d753`); **`0` board-built code files were lost in `archive/legacy_pre_pkg70/`**. | `PKG-50` was never allocated (`0` board/git refs); `docs/progress.json` omits structured entries for `45` intermediate PKGs (`03,08..11,13..17,20,23..24,26..27,29..43,54..68`). | **P2:** Document `PKG-50` as unallocated reserved ID in `CAP37` and backfill compact stage-rollup index in `docs/progress.json`. |\n| **2. CAP37 Cleanup (`archive/legacy_pre_pkg70/`, `.gitignore`, `6594f6ef`)** | Archived `0`-reader chat dumps (`FULL_CHAT_AND_BRAIN_BACKUP`), `.github/schemas/chat.json`, Nov-13..19 reports & untangled `>100MB` git blobs (`100%` disk kept per `F-28`). | Stale pointers in `cloud_platform/UNIVERSAL_SWARM_REGISTRY.json:20,1413` (`SWARM_ZERO_SHOT_BOOTSTRAP.md`, `fix_gemini_enterprise_and_adc.ps1`) & doc string in `adk_rust_coding_swarm.py:785`. | **P2:** Repoint `UNIVERSAL_SWARM_REGISTRY.json` to `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` / `archive/legacy_pre_pkg70/root/`. |\n| **3. CAP37 Index Allowlist (`config/index_allowlist.json` -> `.geminiignore`)** | Single-source allowlist over `15` dirs rendered cleanly via `scripts/indexing/render_ai_ignores.py` (`--check` OK). | **`include_dirs` omits `tests`, `cloud_platform`, and `.github/workflows`**, causing `.aiexclude`/`.geminiignore`/`.cursorignore` (`L16,27,51`) to hide all tests, CI workflows & cloud scripts from AI indexers. | **P0:** Add `\"tests\"`, `\"cloud_platform\"` (excluding `cloud_platform/_archive_202611`), and `\".github\"` to `config/index_allowlist.json` and re-run `render_ai_ignores.py --write`. |\n| **4. Local Git Worktrees (`Shadow1`, `Uebergabe`, `2` Codex WTs)** | `Shadow1` & `Shadow1-PKG28C-Uebergabe` & `origin`/`gitlab` `feat/movy-01-06-integration` aligned at `b2c8b153`. | `Shadow1` has `3` uncommitted `edge_memory/*.py` edits; Codex WTs `6d4ebf11` (`run_reference_check.py`, `ab6ce80c` pub-failure test, `6d4ebf11` uncoupled doc-effort) & `a7c4cd20` (`df29f8e1`) remain unmerged (`589fffef` & `SHADOW_IPC_DIR` already in `HEAD`). | **P1:** Review/commit or isolate the `3` dirty"
+    }
+  ]
+}

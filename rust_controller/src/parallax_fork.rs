@@ -3462,12 +3462,12 @@ impl ParallaxForkRunner {
             Vec::new()
         };
 
-        // Classify candidate PTB strictly: only binary BCS `TransactionData` is sent to
+        // Classify candidate PTB strictly: only binary BCS `TransactionData::V1` is sent to
         // `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`. Raw Movy JSON crash seeds,
-        // ASCII Movy traces (`Inputs:`/`Commands:`/`candidate_ptb_*`), and raw 16B/32B SMT scalars
-        // are NEVER passed as BCS bytes to Tonic gRPC `:9002`/`:9005`.
+        // ASCII Movy traces (`Inputs:`/`Commands:`/`candidate_ptb_*`), raw 16B/32B SMT scalars,
+        // and non-structural binary blobs are NEVER passed as BCS bytes to Tonic gRPC `:9002`/`:9005`.
         let (built_ptb_bytes, mut ptb_encoding) =
-            Self::classify_candidate_ptb(candidate_ptb_bytes);
+            Self::classify_candidate_ptb_strict(candidate_ptb_bytes);
         let mut has_concrete_candidate_ptb = matches!(
             ptb_encoding,
             CandidatePtbEncoding::ValidBcsTransaction
@@ -3715,7 +3715,7 @@ impl ParallaxForkRunner {
             status_label = "rejected_raw_scalar_or_malformed_bcs_not_sent_to_grpc".to_string();
         } else if let Some(ptb_b64) = self.config.candidate_ptb_b64.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             let decoded_opt = Self::decode_base64_bcs(ptb_b64);
-            let (_, b64_encoding) = Self::classify_candidate_ptb(
+            let (_, b64_encoding) = Self::classify_candidate_ptb_strict(
                 decoded_opt.as_deref().or(Some(ptb_b64.as_bytes())),
             );
             if b64_encoding == CandidatePtbEncoding::ValidBcsTransaction {
@@ -4142,7 +4142,7 @@ impl ParallaxForkRunner {
         tx_bytes_b64: &str,
     ) -> Result<serde_json::Value, String> {
         let decoded = Self::decode_base64_bcs(tx_bytes_b64).unwrap_or_else(|| tx_bytes_b64.as_bytes().to_vec());
-        let (tx_bytes, encoding) = Self::classify_candidate_ptb(Some(&decoded));
+        let (tx_bytes, encoding) = Self::classify_candidate_ptb_strict(Some(&decoded));
         if encoding != CandidatePtbEncoding::ValidBcsTransaction || tx_bytes.is_empty() {
             return Err(format!(
                 "Refused non-BCS payload ({}) for Tonic gRPC SimulateTransaction",

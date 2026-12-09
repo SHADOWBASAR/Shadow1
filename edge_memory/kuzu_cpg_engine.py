@@ -1354,7 +1354,14 @@ def quarantine_torn_kuzu_wal_if_sigsegv(db_path: str | Path) -> Dict[str, Any]:
         }
 
     rc = int(proc.returncode)
-    if rc < 0:
+    is_native_crash = rc < 0 or (
+        os.name == "nt"
+        and (
+            rc in (3221225477, 3221226505, 3221225512, -1073741819, -1073740791)
+            or (rc & 0xFFFFFFFF) in (0xC0000005, 0xC0000409, 0xC0000028)
+        )
+    )
+    if is_native_crash:
         active_wal_res = active_wal.resolve()
         wal_dir = active_wal_res.parent
         ts = int(time.time())

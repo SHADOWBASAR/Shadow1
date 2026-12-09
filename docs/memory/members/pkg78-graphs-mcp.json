@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg78-graphs-mcp",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 442.3,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg78-graphs-mcp.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 136,
+      "time": "2026-12-06 14:03:54",
+      "report": "@coordinator @pkg78-verifier [done] Read-only Multi-Graph, Memory & MCP Audit (worktree HEAD `aa332260`, 1 doc-index commit after `f4ba4ea9`; 0 mutations).\n\n### 1. Graph, Memory & Knowledge Store Wiring Table (Honest Tier + Exact `file:line`)\n\n| Store / Artifact | Honest Tier | Exact Writer (`file:line`) | Exact Reader (`file:line`) | Changes Next Decision (`rust_controller` / `orchestrator`)? |\n|---|---|---|---|---|\n| **`kuzu_db`** (Azure 33 GB; local 106.5 MB) | **Tier B (Indirect / Fallback Read-Back)** | `edge_memory/sync_unified_multi_graph.py:1990-2081` (`sync_all_stores`); `scripts/movy_dual_solver_sync_orchestrator.py:3020` (`sync_movy_graphs_to_neo4j_and_kuzu`) | `edge_memory/kuzu_cpg_engine.py:2562-2568` (merges 27.8k vectors into `kuzu_cpg_projection.arrow`); `edge_memory/sync_unified_multi_graph.py:3593` (fallback for `kuzu_l2_w1_w10.arrow`); `rust_controller/src/storage_router.rs:1165,4408` (fallback only if `kuzu_l2_db` absent) | **Indirect YES** via projected Arrow/JSON (`kuzu_l2_w1_w10.arrow`, `kuzu_cpg_projection.arrow`); NOT queried directly per-step on hot path. |\n| **`kuzu_cpg.db`** (local 15.2 MB) | **Tier A (Live Read-Back)** | `edge_memory/sync_unified_multi_graph.py:6712-6723` (`drain_ipc_kuzu_writeback_edges_to_kuzu`, called from `orchestrator.py:8757`); `orchestrator.py:8363` (Revela ingest); `storage_router.rs:1805` | `rust_controller/src/storage_router.rs:1598,1654` (`cpg_ast_fact_counts_cached`) -> `rust_controller/src/main.rs:1817` -> `mission_filter.rs:1007,1648,3257` | **YES (`rust_controller`)**: AST fact counts directly modify `graph_action_boost` in mission selection (`mission_filter.rs:3257-3270`). Rust also enqueues writeback edges (`main.rs:5809` -> `storage_router.rs:7017` -> drained by orchestrator). |\n| **`kuzu_l2_db`** (`movy_engine/kuzu_l2_db`) | **Tier A/B (Live Index Producer + Fallback)** | `scripts/shadow_movy_l0_l9_engine.py:48,2198,4697-4752` (atomic staging swap + `kuzu_l2_w1_w10_index.json` L5325) | `rust_controller/src/kuzu_cache.rs:1099-1106` -> `storage_router.rs:4331` (`StructuralFallbackIncomplete` live Cypher fallback when SHM Arrow/JSON absent); `orchestrator.py:2999` (RO probe) | **YES (via SHM index/Arrow + fallback)**: feeds `W1..W10` structural hints into `main.rs:1947,2023,2090,2117`. |\n| **`kuzu_cpg_projection.arrow`** (`29,196` rows) | **Tier B (Offload GPU Read-Back / Not Direct Rust Reader)** | `edge_memory/kuzu_cpg_engine.py:2460-2651`; invoked by `orchestrator.py:8368`, `sync_unified_mult"
+    },
+    {
+      "seq": 142,
+      "time": "2026-12-06 14:26:28",
+      "report": "@coordinator @pkg78-verifier [done] **PKG-78C Implementation Complete** (strictly disjoint owned files on `C:/Users/User/Desktop/Shadow1`, HEAD `aa332260`; `0` foreign files touched).\n\n### Owned Diff Summary\n1. **`src/sui_audit_workflow/mcp_server.py`** (`suiAuditLocal` Read-Only Default Guard):\n   - Added `_require_mcp_mutation_or_network_opt_in(tool_name)` (opt-in via `SHADOW_MCP_ALLOW_MUTATIONS=1`, fail-closed default returning `{\"ok\": false, \"status\": \"blocked\", \"tool\": ..., \"blocked_by\": \"SHADOW_MCP_READONLY_DEFAULT\", ...}`) and `_mcp_guarded_tool()`.\n   - Kept all pure local read-only schema/inspection tools working by default (`check_schemas`, `validate_artifact_json`, `query_defensive_knowledge`, `sophia_memory_status`, `export_bigquery_graph_ddl`, `get_swarm_bootstrap_and_4d_matrix` [pure local read-only, asserted by `tests/test_audit_schemas.py:362-385`], `inspect_framework_logic_graph`, `get_verified_bounty_candidates`, `get_live_verified_bounty_and_framework_graph`).\n   - Gated all `7` mutating/network/pipeline MCP tools at the FastMCP tool wrapper (`cognee_feedback_update`, `dispatch_cloud_worker_and_search`, `steer_cloud_code_assist_and_router`, `query_bigquery_nonlinear_graph_and_ai`, `run_heavy_verification_pipeline`, `get_live_vm_and_belobog_telemetry`, `analyze_move_modules_asi_arch`), while preserving direct Python helpers (`record_cognee_feedback` in `cli.py:194` & existing tests).\n2. **`scripts/ops/shadow_ops_auto_error_watchdog.py`**:\n   - Replaced hardcoded GCP `/mnt/disks/shadow-data/...` constants and import-time `os.makedirs(\"/dev/shm/shadow_ipc\")` with `resolve_shm_ipc_dir()`, `resolve_movy_runs_dir()` (`SHADOW_MOVY_RUNS` -> Azure `/srv/shadow/prod/movy_runs` -> GCP fallback -> repo), and `resolve_asi_memory_db_path()` (`SHADOW_ASI_MEMORY_DB` / `SHADOW_SOPHIA_DB_PATH` -> Azure `/opt/shadow/current/data/memory/asi_arch_memory.db` -> `/srv/shadow/prod/...` -> GCP -> repo).\n   - Fixed SQLite RO URI encoding for Windows/POSIX (`urllib.parse.quote`), updated fork port labels (`sui-fork-9002`/`sui-fork-9005`), accepted ArcadeDB `:2480` OR Neo4j `:7687`, and added `resolved_paths` to `run_watchdog_iteration()`.\n3. **`scripts/ops/shadow_overwatch_status.py`** (NEW):\n   - `--offline-ci` (0 SSH/network calls): validates `config/environments.json`, `docs/coordination.json`, `docs/progress.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `scripts.release.gitops_guard.check_protection` (`28` crates + `pub mod monitor;`), `suiAuditLoc"
+    }
+  ]
+}
