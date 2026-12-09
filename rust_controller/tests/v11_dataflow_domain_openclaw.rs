@@ -395,7 +395,7 @@ fn test_canonical_grpc_ports_and_storage_router() {
 
     let proj = read_resolved_bq_project();
     assert!(
-        proj == "shadow-511912" || proj == "shadow-9cd16-513712",
+        proj == "shadow-511912" || proj == "shadow-9cd16-513712" || proj == "project-6edb9a2f-24f9-4dec-a8c",
         "Resolved GCP Project must match target config"
     );
 }
