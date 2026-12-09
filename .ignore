@@ -1,0 +1,15 @@
+# Project SHADOW Ripgrep / Indexer Exclusions (Phase 3 PKG-70 Hygiene)
+archive/
+artifacts/
+data/cloud_results_backup/
+data/corpus/
+data/movy_runs/
+data/shm_ipc/
+docs/history/
+target/
+**/target/
+**/target_*/
+.venv/
+**/.venv/
+**/__pycache__/
+**/node_modules/

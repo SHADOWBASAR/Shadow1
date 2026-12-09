@@ -55,6 +55,53 @@ impl KnowledgeStoreClass {
             KnowledgeStoreClass::Graphwissen => "graphwissen",
         }
     }
+
+    /// Maps `KnowledgeStoreClass` to the canonical `shadow_graph_store::KnowledgeStoreKind` enum.
+    pub fn to_store_kind(&self) -> shadow_graph_store::KnowledgeStoreKind {
+        match self {
+            KnowledgeStoreClass::Dokuwissen => {
+                shadow_graph_store::KnowledgeStoreKind::DokuwissenStore
+            }
+            KnowledgeStoreClass::Codewissen => {
+                shadow_graph_store::KnowledgeStoreKind::CodewissenStore
+            }
+            KnowledgeStoreClass::Laufzeitwissen => {
+                shadow_graph_store::KnowledgeStoreKind::LaufzeitwissenStore
+            }
+            KnowledgeStoreClass::Verifikationswissen => {
+                shadow_graph_store::KnowledgeStoreKind::VerifikationswissenStore
+            }
+            KnowledgeStoreClass::Graphwissen => {
+                shadow_graph_store::KnowledgeStoreKind::GraphwissenStore
+            }
+        }
+    }
+}
+
+impl ToolArm {
+    /// Maps each canonical ToolArm to its `shadow_capability_registry::VerificationFramework`.
+    pub fn verification_framework(&self) -> shadow_capability_registry::VerificationFramework {
+        use shadow_capability_registry::VerificationFramework;
+        match self {
+            ToolArm::MovyFuzzer => VerificationFramework::MovyFuzzer,
+            ToolArm::MovyConcolic => VerificationFramework::ConcolicConcolic,
+            ToolArm::SuiMoveProver => VerificationFramework::AsymptoticSuiProver,
+            ToolArm::Z3Cvc5Smt => VerificationFramework::BoogieZ3Cvc5Smt,
+            ToolArm::CertoraCvlm => VerificationFramework::CertoraCvlm,
+            ToolArm::RevelaDecompile => VerificationFramework::RevelaSuiDecompiler,
+            ToolArm::ParallaxForkReplay => VerificationFramework::ParallaxSuiFork,
+            ToolArm::SkryTreeSitter | ToolArm::SkryDatalog | ToolArm::Knowdit => {
+                VerificationFramework::SkryTreeSitterMove
+            }
+            ToolArm::SuiEdssSensor | ToolArm::MoveScanner => VerificationFramework::SuiGrpcEdss,
+        }
+    }
+
+    /// Returns the canonical `shadow_capability_registry::CapabilityProfile` (`solver_family`,
+    /// `reliability_score`, `timeout_secs`, `oracle_hole`, `swarm_mitigation`) for this arm.
+    pub fn capability_profile(&self) -> shadow_capability_registry::CapabilityProfile {
+        UnifiedFrameworkController::capability_profile(*self)
+    }
 }
 
 /// Generic execution payload dispatched to a remote or local framework runner.
@@ -117,6 +164,104 @@ impl Default for UnifiedFrameworkController {
 }
 
 impl UnifiedFrameworkController {
+    /// Maps a tool arm to its canonical `shadow_capability_registry::CapabilityProfile`.
+    pub fn capability_profile(tool: ToolArm) -> shadow_capability_registry::CapabilityProfile {
+        use shadow_capability_registry::{CapabilityProfile, VerificationFramework};
+        match tool {
+            ToolArm::MovyFuzzer => CapabilityProfile {
+                framework: VerificationFramework::MovyFuzzer,
+                solver_family: "DYNAMIC_FUZZ_MOVY_V004".to_string(),
+                reliability_score: 0.96,
+                timeout_secs: 60,
+                oracle_hole: "Requires live shared objects & non-stale env.bin checkpoint state".to_string(),
+                swarm_mitigation: "Escalates to MovyConcolic or PARALLAX fork replay with Z3/cvc5 BCS seeds".to_string(),
+            },
+            ToolArm::MovyConcolic => CapabilityProfile {
+                framework: VerificationFramework::ConcolicConcolic,
+                solver_family: "CONCOLIC_TREETRACER_BV256".to_string(),
+                reliability_score: 0.95,
+                timeout_secs: 45,
+                oracle_hole: "Nonlinear U256 shift/division branches require QF_BV256 solver window".to_string(),
+                swarm_mitigation: "Feeds TreeTracer branch constraints to Z3/cvc5 dual-solver racer".to_string(),
+            },
+            ToolArm::SuiMoveProver => CapabilityProfile {
+                framework: VerificationFramework::AsymptoticSuiProver,
+                solver_family: "FORMAL_BOOGIE_SUI_PROVER".to_string(),
+                reliability_score: 0.94,
+                timeout_secs: 45,
+                oracle_hole: "Cross-package dynamic fields require companion spec contracts".to_string(),
+                swarm_mitigation: "Pairs target-bound #[ext(spec)] companion package with PARALLAX replay".to_string(),
+            },
+            ToolArm::Z3Cvc5Smt => CapabilityProfile {
+                framework: VerificationFramework::BoogieZ3Cvc5Smt,
+                solver_family: "SMT_QF_BV256_Z3_CVC5".to_string(),
+                reliability_score: 0.97,
+                timeout_secs: 30,
+                oracle_hole: "Ungrounded free-variable templates produce vacuous SAT witnesses".to_string(),
+                swarm_mitigation: "Enforces [BYTECODE_GROUNDED_SMT2] guard & Z3SeedFeedbackTransmuter replay".to_string(),
+            },
+            ToolArm::CertoraCvlm => CapabilityProfile {
+                framework: VerificationFramework::CertoraCvlm,
+                solver_family: "FORMAL_CERTORA_CVLM".to_string(),
+                reliability_score: 0.91,
+                timeout_secs: 60,
+                oracle_hole: "Parametric CVLM rules require ghost reserve bindings".to_string(),
+                swarm_mitigation: "Falls back to Asymptotic Sui Prover & Z3/cvc5 QF_BV256 when offline".to_string(),
+            },
+            ToolArm::RevelaDecompile => CapabilityProfile {
+                framework: VerificationFramework::RevelaSuiDecompiler,
+                solver_family: "STATIC_BYTECODE_DECOMPILER_REVELA".to_string(),
+                reliability_score: 0.93,
+                timeout_secs: 20,
+                oracle_hole: "Decompiled AST alone is an E1 structural hint without execution witness".to_string(),
+                swarm_mitigation: "Feeds Revela AST into tree-sitter-move Kuzu CPG & Movy fuzzing".to_string(),
+            },
+            ToolArm::ParallaxForkReplay => CapabilityProfile {
+                framework: VerificationFramework::ParallaxSuiFork,
+                solver_family: "FORK_REPLAY_PARALLAX_CHECKPOINT".to_string(),
+                reliability_score: 0.98,
+                timeout_secs: 45,
+                oracle_hole: "Requires concrete candidate PTB and verified mainnet checkpoint state".to_string(),
+                swarm_mitigation: "Combines harvested Movy crash/TreeTracer PTBs with 5-window accumulation".to_string(),
+            },
+            ToolArm::SkryTreeSitter | ToolArm::SkryDatalog | ToolArm::Knowdit => CapabilityProfile {
+                framework: VerificationFramework::SkryTreeSitterMove,
+                solver_family: "STATIC_CPG_SKRY_TREESITTER".to_string(),
+                reliability_score: 0.90,
+                timeout_secs: 25,
+                oracle_hole: "Static taint/CPG reachability cannot confirm dynamic exploitability alone".to_string(),
+                swarm_mitigation: "Routes W1..W11 CPG taint flows into Movy IPC function_scores & Z3 specs".to_string(),
+            },
+            ToolArm::SuiEdssSensor | ToolArm::MoveScanner => CapabilityProfile {
+                framework: VerificationFramework::SuiGrpcEdss,
+                solver_family: "STATIC_EDSS_MOVESCANNER".to_string(),
+                reliability_score: 0.89,
+                timeout_secs: 25,
+                oracle_hole: "Template pattern match requires dynamic or formal second witness".to_string(),
+                swarm_mitigation: "Escalates E1 pattern match to SuiMoveProver, Z3Cvc5Smt, or MovyFuzzer".to_string(),
+            },
+        }
+    }
+
+    /// Checks whether two ToolArms belong to strictly disjoint solver families according to `shadow_capability_registry`.
+    pub fn are_disjoint_solver_families(primary: ToolArm, secondary: ToolArm) -> bool {
+        if primary == secondary {
+            return false;
+        }
+        let p_prof = Self::capability_profile(primary);
+        let s_prof = Self::capability_profile(secondary);
+        p_prof.solver_family != s_prof.solver_family
+    }
+
+    /// Resolves the effective timeout in seconds, falling back to `shadow_capability_registry::CapabilityProfile.timeout_secs`.
+    pub fn effective_timeout_secs(req: &FrameworkExecutionRequest) -> u64 {
+        if req.timeout_seconds == 0 {
+            Self::capability_profile(req.tool).timeout_secs
+        } else {
+            req.timeout_seconds
+        }
+    }
+
     /// Maps a tool arm to its designated primary knowledge store destination.
     pub fn resolve_knowledge_store(tool: ToolArm) -> KnowledgeStoreClass {
         match tool {
@@ -204,11 +349,12 @@ impl UnifiedFrameworkController {
     /// Prepares exact CLI arguments for Movy v0.0.4 execution.
     /// Strictly avoids `-f` (--force-removal), `--object-mapping`, and `--test-ty`.
     pub fn build_movy_cli_args(req: &FrameworkExecutionRequest) -> Vec<String> {
+        let timeout_secs = Self::effective_timeout_secs(req);
         let mut args = vec![
             "sui".to_string(),
             "fuzz".to_string(),
             "--time-limit".to_string(),
-            req.timeout_seconds.to_string(),
+            timeout_secs.to_string(),
             "-o".to_string(),
             format!("/tmp/movy_run_{}", req.job_id),
             "-l".to_string(),
@@ -332,6 +478,12 @@ impl UnifiedFrameworkController {
             ("supra_oracle", "0x506a6f14a5659a4a3f15b79f8b5f58c0a91a9c911678f5c79e0c1b4717a5f321"),
             ("x_oracle", "0x1478a432123e4b3d61878b629f2c692969fdb375644f1251cd278a4b1e7d7cd6"),
             ("x_oracle_published_at", "0xbf926dd6ecdd3bb5231659b739e20cf864dc12f13c5b4c8b939d00fa70350b3a"),
+            ("typus_dov", "0x322ef74c9091a8b67b1a14c2a3a6880886b6476d1564a85a269c0d8d59b99044"),
+            ("nemo_yield", "0x46b3b0343a91651e5b27147c8a9198229d3a3a0808b90d35f0b8a8b1a9e77153"),
+            ("haedal_lst", "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d"),
+            ("volo_lst", "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55"),
+            ("bluefin_perps", "0x3aa59e9192647d17e01f3738c4c39812e9e9745a4f8b9261654909a7272d06b9"),
+            ("flowx_clmm", "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0"),
         ]
     }
 
@@ -445,7 +597,8 @@ impl UnifiedFrameworkController {
         SuiCompilerAdapter::compute_package_digest(module_bytecodes)
     }
 
-    /// Delegates `cargo fuzz` command building to `shadow_adapter_rust_fuzz::RustFuzzRunner`.
+    /// Legacy test compatibility shim (`tests/framework_evidence.rs`); 0 production callers in `main.rs` (`PKG-09 / F-16`).
+    #[doc(hidden)]
     pub fn build_rust_fuzz_adapter_cmd(
         cargo_path: &str,
         config: &RustFuzzTargetConfig,
@@ -453,7 +606,8 @@ impl UnifiedFrameworkController {
         RustFuzzRunner::new(cargo_path).build_command(config)
     }
 
-    /// Verifies `cargo fuzz` availability via `shadow_adapter_rust_fuzz::RustFuzzRunner`.
+    /// Legacy test compatibility shim (`tests/framework_evidence.rs`); 0 production callers in `main.rs` (`PKG-09 / F-16`).
+    #[doc(hidden)]
     pub fn check_rust_fuzz_toolchain(cargo_path: &str) -> Result<(), FuzzAdapterStatus> {
         RustFuzzRunner::new(cargo_path).check_toolchain_available()
     }
@@ -774,24 +928,34 @@ impl MovyOracleRegistry {
     }
 }
 
-/// The 5 Native Movy v0.0.4 Static Analysis Detectors (`movy sui static-analysis`).
+/// The 8 Native Movy v0.0.4 Static Analysis Detectors (`movy sui static-analysis`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MovyStaticDetector {
-    BoolJudgement,   // bool_judgement::analyze
-    InfiniteLoop,    // infinite_loop::analyze
-    PrecisionLoss,   // precision_loss::analyze
-    TypeConversion,  // type_conversion::analyze
-    UncheckedReturn, // unchecked_return::analyze
+    BoolJudgement,    // bool_judgement::analyze
+    InfiniteLoop,     // infinite_loop::analyze
+    PrecisionLoss,    // precision_loss::analyze
+    TypeConversion,   // type_conversion::analyze
+    UncheckedReturn,  // unchecked_return::analyze
+    UnusedConst,      // unused_const::analyze
+    UnusedPrivateFun, // unused_private_fun::analyze
+    UnusedStruct,     // unused_struct::analyze
 }
 
 impl MovyStaticDetector {
-    pub const ALL: [MovyStaticDetector; 5] = [
+    pub const ALL: [MovyStaticDetector; 8] = [
         MovyStaticDetector::BoolJudgement,
         MovyStaticDetector::InfiniteLoop,
         MovyStaticDetector::PrecisionLoss,
         MovyStaticDetector::TypeConversion,
         MovyStaticDetector::UncheckedReturn,
+        MovyStaticDetector::UnusedConst,
+        MovyStaticDetector::UnusedPrivateFun,
+        MovyStaticDetector::UnusedStruct,
     ];
+
+    pub fn all() -> &'static [MovyStaticDetector] {
+        &Self::ALL
+    }
 
     pub fn analyzer_symbol(&self) -> &'static str {
         match self {
@@ -800,6 +964,9 @@ impl MovyStaticDetector {
             MovyStaticDetector::PrecisionLoss => "precision_loss::analyze",
             MovyStaticDetector::TypeConversion => "type_conversion::analyze",
             MovyStaticDetector::UncheckedReturn => "unchecked_return::analyze",
+            MovyStaticDetector::UnusedConst => "unused_const::analyze",
+            MovyStaticDetector::UnusedPrivateFun => "unused_private_fun::analyze",
+            MovyStaticDetector::UnusedStruct => "unused_struct::analyze",
         }
     }
 
@@ -810,11 +977,14 @@ impl MovyStaticDetector {
             MovyStaticDetector::PrecisionLoss => "precision-loss",
             MovyStaticDetector::TypeConversion => "type-conversion",
             MovyStaticDetector::UncheckedReturn => "unchecked-return",
+            MovyStaticDetector::UnusedConst => "unused-const",
+            MovyStaticDetector::UnusedPrivateFun => "unused-private-fun",
+            MovyStaticDetector::UnusedStruct => "unused-struct",
         }
     }
 }
 
-/// Configuration for running Movy's 5 native static analysis detectors.
+/// Configuration for running Movy's 8 native static analysis detectors.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MovyStaticAnalysisConfig {
     pub active_detectors: Vec<MovyStaticDetector>,
@@ -837,6 +1007,17 @@ impl MovyStaticAnalysisConfig {
             local_package.to_string(),
         ]
     }
+
+    pub fn build_cli_args_with_output(&self, local_package: &str, output_path: &str) -> Vec<String> {
+        vec![
+            "sui".to_string(),
+            "static-analysis".to_string(),
+            "-l".to_string(),
+            local_package.to_string(),
+            "-o".to_string(),
+            output_path.to_string(),
+        ]
+    }
 }
 
 /// Configuration for Movy Snapshot and Persistent Storage Backends.
@@ -853,13 +1034,22 @@ pub struct MovySnapshotStoreConfig {
 
 impl Default for MovySnapshotStoreConfig {
     fn default() -> Self {
+        let default_ep = std::env::var("SHADOW_PARALLAX_GRPC_URL")
+            .ok()
+            .or_else(|| std::env::var("SHADOW_PARALLAX_GRPC_ENDPOINT").ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "http://127.0.0.1:9005".to_string());
+        let cetus_out = crate::storage_router::resolve_movy_runs_dir()
+            .join("cetus")
+            .join("output_latest");
         Self {
-            cached_snapshot_path: "/mnt/disks/shadow-data/movy_runs/cetus/output_latest/env.bin".to_string(),
-            fuzz_meta_path: "/mnt/disks/shadow-data/movy_runs/cetus/output_latest/fuzz_meta.json".to_string(),
+            cached_snapshot_path: cetus_out.join("env.bin").display().to_string(),
+            fuzz_meta_path: cetus_out.join("fuzz_meta.json").display().to_string(),
             rocks_store_read_only: true,
             restore_snapshot: true,
             dex_forked_replay: true,
-            sui_grpc_client_endpoint: "http://127.0.0.1:9002".to_string(),
+            sui_grpc_client_endpoint: default_ep,
         }
     }
 }
@@ -1084,7 +1274,7 @@ impl DeepBookFlashLoanPtbBuilder {
     }
 }
 
-/// Gate C Full-Fork PTB Verification Gate.
+/// Gate C Full-Fork PTB Verification Gate (separates E2 technical fork verification from E3 >$100 bounty eligibility).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FullForkPtbVerificationRecord {
     pub candidate_id: String,
@@ -1096,6 +1286,31 @@ pub struct FullForkPtbVerificationRecord {
     pub kuzu_cfg_edge_updated: bool,
     pub cognee_feedback_delta: f64,
     pub verified_at_checkpoint: u64,
+    #[serde(default)]
+    pub technical_verified: bool,
+    #[serde(default)]
+    pub economic_bounty_eligible: bool,
+    #[serde(default)]
+    pub grpc_status: String,
+    #[serde(default)]
+    pub vm_error_detail: Option<String>,
+    #[serde(default)]
+    pub gas_computation_cost: u64,
+    #[serde(default)]
+    pub events_count: usize,
+}
+
+fn sanitize_fork_error_detail(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if collapsed.len() > 240 {
+        format!("{}...", &collapsed[..240])
+    } else {
+        collapsed
+    }
 }
 
 pub struct FullForkPtbVerifier;
@@ -1121,13 +1336,42 @@ impl FullForkPtbVerifier {
         "/sui.rpc.v2.TransactionExecutionService/SimulateTransaction"
     }
 
-    pub async fn verify_candidate_in_full_fork(
+    /// Pure E2 vs E3 classification for full-fork PTB replay outcomes.
+    /// Returns `(technical_verified, economic_bounty_eligible, status, cognee_delta)`.
+    /// Sub-$100 technically confirmed bugs (e.g. DoS/freeze/auth-bypass) are NEVER penalized as False Positives!
+    pub fn classify_fork_replay_outcome(
+        live_fork_confirmed: bool,
+        is_synthetic: bool,
+        ptb_commands_count: usize,
+        observed_delta_usd: f64,
+    ) -> (bool, bool, &'static str, f64) {
+        let technical_verified = !is_synthetic && live_fork_confirmed && ptb_commands_count >= 2;
+        let economic_bounty_eligible =
+            technical_verified && observed_delta_usd.is_finite() && observed_delta_usd > 100.0;
+        let (status, cognee_delta) = if economic_bounty_eligible {
+            ("CONFIRMED_FULL_FORK_PTB_REPLAY_LIVE_GRPC", 0.985)
+        } else if technical_verified {
+            // Technically valid E2 witness below $100 economic bounty threshold (no FP penalty!)
+            ("TECHNICAL_WITNESS_SUB_THRESHOLD", 0.0)
+        } else if !is_synthetic && ptb_commands_count >= 2 {
+            ("REJECTED_UNVERIFIED_FORK_REPLAY", -0.150)
+        } else {
+            ("REJECTED_INSUFFICIENT_DELTA", -0.150)
+        };
+        (technical_verified, economic_bounty_eligible, status, cognee_delta)
+    }
+
+    /// Verifies a candidate PTB against the live PARALLAX gRPC fork ONLY when concrete, structurally
+    /// valid BCS `TransactionData` bytes (`is_structural_transaction_data_v1`) are provided.
+    /// Never synthesizes fake ASCII `candidate_ptb_<id>` bytes for gRPC `SimulateTransaction`.
+    pub async fn verify_candidate_in_full_fork_with_bcs(
         candidate_id: &str,
         property_id: &str,
         signature: &str,
         ptb_commands_count: usize,
         observed_delta_usd: f64,
         fork_url: &str,
+        candidate_ptb_bcs: Option<&[u8]>,
     ) -> FullForkPtbVerificationRecord {
         let defect_class = Self::resolve_bigquery_defect_class(property_id, signature);
         let endpoint_kind = if fork_url.is_empty() || fork_url.contains(":9005") {
@@ -1144,69 +1388,176 @@ impl FullForkPtbVerifier {
         };
         let endpoint = endpoint_owned.as_str();
 
+        // Allow $0.0 non-monetary technical bugs (DoS/freeze/auth-bypass) to run fork replay; only negative/NaN is invalid
         let is_synthetic = candidate_id.trim().is_empty()
             || candidate_id.to_ascii_lowercase().contains("synthetic")
             || ptb_commands_count < 2
             || !observed_delta_usd.is_finite()
-            || observed_delta_usd <= 0.0;
+            || observed_delta_usd < 0.0;
 
         let mut live_fork_confirmed = false;
+        let mut fork_verified_delta_usd = 0.0f64;
+        let mut grpc_status = if is_synthetic {
+            "skipped_synthetic_or_short_ptb".to_string()
+        } else {
+            "missing_bcs".to_string()
+        };
+        let mut vm_error_detail: Option<String> = None;
+        let mut gas_computation_cost: u64 = 0;
+        let mut events_count: usize = 0;
         if !is_synthetic {
-            let sim_client = SuiSimulationClient::new(endpoint_kind);
-            let tx_bytes = format!("candidate_ptb_{}", candidate_id).into_bytes();
-            let _envelope = sim_client.build_replay_payload(
-                &tx_bytes,
-                "0x0000000000000000000000000000000000000000000000000000000000000000",
-                50_000_000,
-            );
-            let grpc_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
-                transaction_bytes: tx_bytes,
-                sender: "0x0000000000000000000000000000000000000000000000000000000000000000".to_string(),
-                gas_price: 1_000,
-                gas_budget: 50_000_000,
-            };
-            // Pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`
-            // (never raw HTTP/2 socket ping alone and never JSON-RPC `sui_dryRunTransactionBlock`).
-            if let Ok(resp) = crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
-                endpoint,
-                &grpc_req,
-            )
-            .await
-            {
-                let status_ok = resp.execution_status.eq_ignore_ascii_case("SUCCESS");
-                let has_concrete_effects =
-                    !resp.events.is_empty() || !resp.return_values.is_empty() || resp.gas_computation_cost > 0;
-                if status_ok && resp.error_message.is_none() && has_concrete_effects {
-                    live_fork_confirmed = true;
+            // Fail closed unless concrete structurally-valid BCS TransactionData bytes are supplied.
+            if let Some(raw_bytes) = candidate_ptb_bcs {
+                if crate::parallax_fork::ParallaxForkRunner::is_structural_transaction_data_v1(raw_bytes) {
+                    let funded_sender =
+                        crate::parallax_fork::ParallaxForkRunner::resolve_funded_fork_sender(None);
+                    let sim_client = SuiSimulationClient::new(endpoint_kind);
+                    let _envelope = sim_client.build_replay_payload(
+                        raw_bytes,
+                        &funded_sender,
+                        50_000_000,
+                    );
+                    let grpc_req = crate::vm_execution_bridge::GrpcSimulateTransactionRequest {
+                        transaction_bytes: raw_bytes.to_vec(),
+                        sender: funded_sender.clone(),
+                        gas_price: 1_000,
+                        gas_budget: 50_000_000,
+                    };
+                    // Pure HTTP/2 Tonic gRPC `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`
+                    match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
+                        endpoint,
+                        &grpc_req,
+                    )
+                    .await
+                    {
+                        Ok(resp) => {
+                            gas_computation_cost = resp.gas_computation_cost;
+                            events_count = resp.events.len();
+                            let status_ok = resp.execution_status.eq_ignore_ascii_case("SUCCESS");
+                            let sim_ev_usd =
+                                crate::parallax_fork::ParallaxForkRunner::extract_net_balance_change_usd_from_events(
+                                    &resp.events,
+                                    Some(&funded_sender),
+                                    2.15,
+                                );
+                            let has_concrete_effects = !resp.events.is_empty()
+                                || !resp.return_values.is_empty()
+                                || sim_ev_usd > 0.0;
+                            if status_ok && resp.error_message.is_none() && has_concrete_effects {
+                                grpc_status = "vm_success".to_string();
+                                live_fork_confirmed = true;
+                                // Fail closed: never fall back to caller-supplied unverified `observed_delta_usd`.
+                                fork_verified_delta_usd = if sim_ev_usd > 0.0 {
+                                    sim_ev_usd
+                                } else {
+                                    0.0
+                                };
+                            } else if !status_ok || resp.error_message.is_some() {
+                                grpc_status = format!("vm_status:{}", sanitize_fork_error_detail(&resp.execution_status));
+                                vm_error_detail = resp
+                                    .error_message
+                                    .as_deref()
+                                    .map(sanitize_fork_error_detail)
+                                    .filter(|s| !s.is_empty())
+                                    .or_else(|| Some(sanitize_fork_error_detail(&resp.execution_status)));
+                            } else {
+                                grpc_status = "vm_success_no_effects".to_string();
+                                vm_error_detail = Some("no_events_return_values_or_state_effects".to_string());
+                            }
+                        }
+                        Err(grpc_err) => {
+                            grpc_status = "grpc_error".to_string();
+                            vm_error_detail = Some(sanitize_fork_error_detail(&grpc_err.to_string()));
+                        }
+                    }
+                } else {
+                    grpc_status = "invalid_bcs_v1".to_string();
+                    vm_error_detail = Some("failed_is_structural_transaction_data_v1".to_string());
                 }
             }
         }
 
-        let is_verified = live_fork_confirmed && observed_delta_usd > 100.0 && ptb_commands_count >= 2;
-        let status = if is_verified {
-            "CONFIRMED_FULL_FORK_PTB_REPLAY_LIVE_GRPC"
-        } else if observed_delta_usd > 100.0 && ptb_commands_count >= 2 {
-            "REJECTED_UNVERIFIED_FORK_REPLAY"
+        let effective_delta_usd = if live_fork_confirmed {
+            fork_verified_delta_usd
         } else {
-            "REJECTED_INSUFFICIENT_DELTA"
+            0.0
         };
-        let cognee_delta = if is_verified {
-            0.985
-        } else {
-            -0.150
-        };
+        let (technical_verified, economic_bounty_eligible, status, cognee_delta) =
+            Self::classify_fork_replay_outcome(
+                live_fork_confirmed,
+                is_synthetic,
+                ptb_commands_count,
+                effective_delta_usd,
+            );
 
         FullForkPtbVerificationRecord {
             candidate_id: candidate_id.to_string(),
             fork_endpoint: endpoint.to_string(),
             defect_class_id: defect_class.to_string(),
             execution_status: status.to_string(),
-            net_balance_delta_usd: observed_delta_usd,
+            net_balance_delta_usd: effective_delta_usd,
             ptb_commands_executed: ptb_commands_count,
-            kuzu_cfg_edge_updated: is_verified,
+            kuzu_cfg_edge_updated: technical_verified,
             cognee_feedback_delta: cognee_delta,
             verified_at_checkpoint: 341905794,
+            technical_verified,
+            economic_bounty_eligible,
+            grpc_status,
+            vm_error_detail,
+            gas_computation_cost,
+            events_count,
         }
+    }
+
+    /// Enforces `FullForkPtbVerifier` confirmation on `StrictGateVerdict` (`F-43`):
+    /// E3 (`economic_bounty_eligible`) stays fail-closed unless `FullForkPtbVerifier` also
+    /// confirmed live fork replay (`economic_bounty_eligible == true`). Technically verified E2
+    /// findings are cleanly downgraded to `TECHNICAL_WITNESS_SUB_THRESHOLD` (never penalized as FP).
+    pub fn enforce_on_strict_gate_verdict(
+        strict_verdict: &mut crate::result_schema::StrictGateVerdict,
+        full_fork_verdict: &FullForkPtbVerificationRecord,
+    ) {
+        if strict_verdict.economic_bounty_eligible && !full_fork_verdict.economic_bounty_eligible {
+            strict_verdict.economic_bounty_eligible = false;
+            strict_verdict.overall_verified = false;
+            strict_verdict.gate_c_passed = false;
+            strict_verdict.gate_c_net_extraction_usd = full_fork_verdict.net_balance_delta_usd;
+            if strict_verdict.technical_verified {
+                strict_verdict.classification = "TECHNICAL_WITNESS_SUB_THRESHOLD".to_string();
+                strict_verdict.rejection_reason = Some(format!(
+                    "TECHNICAL_WITNESS_SUB_THRESHOLD (FULL_FORK_UNCONFIRMED_E3): full_fork_status={} fork_delta_usd={:.2}",
+                    full_fork_verdict.execution_status,
+                    full_fork_verdict.net_balance_delta_usd
+                ));
+            } else {
+                strict_verdict.classification = "REJECTED_FP".to_string();
+                strict_verdict.rejection_reason = Some(format!(
+                    "REJECTED_FULL_FORK_UNCONFIRMED: {}",
+                    full_fork_verdict.execution_status
+                ));
+            }
+        }
+    }
+
+    pub async fn verify_candidate_in_full_fork(
+        candidate_id: &str,
+        property_id: &str,
+        signature: &str,
+        ptb_commands_count: usize,
+        observed_delta_usd: f64,
+        fork_url: &str,
+    ) -> FullForkPtbVerificationRecord {
+        // Without concrete BCS bytes, fail closed rather than fabricating ASCII `candidate_ptb_*` bytes.
+        Self::verify_candidate_in_full_fork_with_bcs(
+            candidate_id,
+            property_id,
+            signature,
+            ptb_commands_count,
+            observed_delta_usd,
+            fork_url,
+            None,
+        )
+        .await
     }
 }
 
@@ -1229,7 +1580,8 @@ mod tests {
     #[test]
     fn test_movy_7_oracles_and_5_detectors() {
         assert_eq!(MovyNativeOracleKind::ALL.len(), 7);
-        assert_eq!(MovyStaticDetector::ALL.len(), 5);
+        assert_eq!(MovyStaticDetector::ALL.len(), 8);
+        assert_eq!(MovyStaticDetector::all().len(), 8);
 
         let registry = MovyOracleRegistry::all_enabled();
         let mut args = Vec::new();
@@ -1371,5 +1723,40 @@ mod tests {
         assert_eq!(record.execution_status, "REJECTED_UNVERIFIED_FORK_REPLAY");
         assert!(!record.kuzu_cfg_edge_updated);
         assert!(record.cognee_feedback_delta < 0.0);
+    }
+
+    #[test]
+    fn test_capability_registry_profiles_and_graph_store_kind_mapping() {
+        let movy_prof = ToolArm::MovyFuzzer.capability_profile();
+        assert_eq!(
+            movy_prof.framework,
+            shadow_capability_registry::VerificationFramework::MovyFuzzer
+        );
+        assert_eq!(movy_prof.solver_family, "DYNAMIC_FUZZ_MOVY_V004");
+        assert!(movy_prof.reliability_score >= 0.90);
+        assert!(movy_prof.timeout_secs >= 30);
+
+        let smt_prof = ToolArm::Z3Cvc5Smt.capability_profile();
+        assert_eq!(
+            smt_prof.framework,
+            shadow_capability_registry::VerificationFramework::BoogieZ3Cvc5Smt
+        );
+        assert!(UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::MovyFuzzer,
+            ToolArm::Z3Cvc5Smt
+        ));
+        assert!(!UnifiedFrameworkController::are_disjoint_solver_families(
+            ToolArm::SkryDatalog,
+            ToolArm::SkryTreeSitter
+        ));
+
+        assert_eq!(
+            KnowledgeStoreClass::Graphwissen.to_store_kind(),
+            shadow_graph_store::KnowledgeStoreKind::GraphwissenStore
+        );
+        assert_eq!(
+            KnowledgeStoreClass::Verifikationswissen.to_store_kind(),
+            shadow_graph_store::KnowledgeStoreKind::VerifikationswissenStore
+        );
     }
 }

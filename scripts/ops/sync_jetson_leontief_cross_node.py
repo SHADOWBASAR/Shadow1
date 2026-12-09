@@ -1,0 +1,386 @@
+"""sync_jetson_leontief_cross_node.py — Project SHADOW (PKG-85).
+
+Pulls Jetson Orin CUDA 13.2 8-Operator Leontief + Domain Knowledge artifacts
+(`leontief_atlas_priors.{arrow,sbf,json}`, `domain_gap_hypotheses.json`),
+verifies Arrow/SBF schemas, 5 stability guards, and checkpoint `341905794`,
+and atomically delivers regular files + `jetson_delivery_receipt.json` to
+Azure (`40.90.237.97`) and GCP (`shadow-spot-control`) with SHA-256 readback.
+"""
+
+from __future__ import annotations
+
+import argparse
+from datetime import datetime, timezone
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+from typing import Any
+
+import pyarrow.ipc as ipc
+
+DEFAULT_JETSON_HOST = "or@192.168.178.36"
+DEFAULT_JETSON_USB_HOST = "or@10.42.0.61"
+DEFAULT_JETSON_IPC_DIR = "/home/or/shadow1/data/memory/shadow_ipc"
+DEFAULT_AZURE_HOST = "azureuser@40.90.237.97"
+DEFAULT_GCP_INSTANCE = "shadow-spot-control"
+DEFAULT_GCP_ZONE = "europe-west3-a"
+DEFAULT_GCP_PROJECT = "project-6edb9a2f-24f9-4dec-a8c"
+DEFAULT_GCP_ACCOUNT = "Ersin.basar@web.de"
+DEFAULT_CHECKPOINT = 341905794
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_RECEIPT_OUT = REPO_ROOT / "artifacts" / "pkg84_89_receipts" / "pkg85_jetson_cross_node_receipt.json"
+
+SBF_MAGIC = b"SHADOW_SBF_V1\x00\x00\x00"
+ARTIFACT_FILES = (
+    "leontief_atlas_priors.arrow",
+    "leontief_atlas_priors.sbf",
+    "leontief_atlas_priors.json",
+    "domain_gap_hypotheses.json",
+)
+
+
+def _resolve_allowed_jetson_host(raw: str) -> str:
+    if raw in (DEFAULT_JETSON_HOST, "lan"):
+        return DEFAULT_JETSON_HOST
+    if raw in (DEFAULT_JETSON_USB_HOST, "usb"):
+        return DEFAULT_JETSON_USB_HOST
+    raise ValueError(f"Unsupported Jetson host: {raw}")
+
+
+def _resolve_allowed_azure_host(raw: str) -> str:
+    if raw in (DEFAULT_AZURE_HOST, "prod"):
+        return DEFAULT_AZURE_HOST
+    raise ValueError(f"Unsupported Azure host: {raw}")
+
+
+def _resolve_allowed_gcp_instance(raw: str) -> str:
+    if raw in (DEFAULT_GCP_INSTANCE, "prod"):
+        return DEFAULT_GCP_INSTANCE
+    raise ValueError(f"Unsupported GCP instance: {raw}")
+
+
+def _resolve_allowed_receipt_out(raw: str | None) -> Path:
+    if raw is not None and Path(raw).resolve() != DEFAULT_RECEIPT_OUT.resolve():
+        raise ValueError(
+            "Receipt output must target canonical artifacts/pkg84_89_receipts/pkg85_jetson_cross_node_receipt.json"
+        )
+    return DEFAULT_RECEIPT_OUT
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as src:
+        while chunk := src.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _passes_five_guards(row: dict[str, Any]) -> bool:
+    try:
+        rho = float(row.get("spectral_radius_hat", float("nan")))
+        kappa = float(row.get("kappa_cond", float("nan")))
+        effort = float(row.get("stage_effort_x", row.get("effort_x", float("nan"))))
+        adj = float(row.get("adjoint_y", row.get("adjoint_value", float("nan"))))
+    except (TypeError, ValueError):
+        return False
+    if not (math.isfinite(rho) and math.isfinite(kappa) and math.isfinite(effort) and math.isfinite(adj)):
+        return False
+    return abs(rho) < (1.0 - 1e-10) and 1.0 <= kappa <= 1e12 and effort >= 0.0 and adj >= 0.0
+
+
+def validate_staged_jetson_artifacts(
+    stage_dir: Path,
+    expected_checkpoint: int = DEFAULT_CHECKPOINT,
+) -> dict[str, Any]:
+    """Validate pulled Jetson artifacts offline/atomically and return receipt metadata."""
+    resolved_dir = stage_dir.resolve()
+    hashes: dict[str, str] = {}
+    sizes: dict[str, int] = {}
+
+    for fname in ARTIFACT_FILES:
+        fpath = resolved_dir / fname
+        if fpath.is_symlink() or not fpath.is_file():
+            raise ValueError(f"Missing or non-regular Jetson artifact: {fpath}")
+        sz = fpath.stat().st_size
+        if sz <= 0:
+            raise ValueError(f"Empty Jetson artifact: {fpath}")
+        sizes[fname] = sz
+        hashes[fname] = sha256_file(fpath)
+
+    # 1. Verify .sbf header & SHA trailer when present
+    sbf_raw = (resolved_dir / "leontief_atlas_priors.sbf").read_bytes()
+    if len(sbf_raw) < 68 or sbf_raw[:16] != SBF_MAGIC:
+        raise ValueError("Invalid SBF_MAGIC header in leontief_atlas_priors.sbf")
+    sbf_cp_seq, _sbf_pub_ns, sbf_rec_cnt = struct.unpack_from("<QQI", sbf_raw, 48)
+    if sbf_rec_cnt == 0:
+        raise ValueError("SBF contains 0 prior records")
+    if len(sbf_raw) >= 108:
+        trailer_tag = sbf_raw[-40:-32]
+        if trailer_tag == b"SBF_END1":
+            expected_body_sha = hashlib.sha256(sbf_raw[:-32]).digest()
+            if sbf_raw[-32:] != expected_body_sha:
+                raise ValueError("SBF_END1 payload SHA-256 mismatch")
+
+    # 2. Verify Arrow IPC readable & non-empty
+    with (resolved_dir / "leontief_atlas_priors.arrow").open("rb") as af:
+        reader = ipc.open_file(af)
+        arrow_table = reader.read_all()
+    if arrow_table.num_rows <= 0:
+        raise ValueError("leontief_atlas_priors.arrow has 0 rows")
+
+    # 3. Verify domain_gap_hypotheses.json checkpoint, 8-op & guards
+    hyp = json.loads((resolved_dir / "domain_gap_hypotheses.json").read_text(encoding="utf-8"))
+    hyp_cp = int(hyp.get("checkpoint_seq") or 0)
+    if hyp_cp != expected_checkpoint:
+        raise ValueError(f"Checkpoint mismatch in domain_gap_hypotheses.json: {hyp_cp} != {expected_checkpoint}")
+    guards_obj = hyp.get("guards") if isinstance(hyp.get("guards"), dict) else {}
+    all_guards_ok = bool(hyp.get("all_guards_passed") or guards_obj.get("all_guards_passed"))
+    if not all_guards_ok or not hyp.get("all_8_operators_executed"):
+        raise ValueError("Jetson domain_gap_hypotheses.json failed 8-op or stability guard check")
+
+    # 4. Verify leontief_atlas_priors.json contains guard-passing rows
+    priors_doc = json.loads((resolved_dir / "leontief_atlas_priors.json").read_text(encoding="utf-8"))
+    rows = priors_doc.get("priors") if isinstance(priors_doc, dict) else priors_doc
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("leontief_atlas_priors.json contains no prior rows")
+    valid_rows = [r for r in rows if isinstance(r, dict) and _passes_five_guards(r)]
+    if not valid_rows:
+        raise ValueError("No rows in leontief_atlas_priors.json passed the 5 stability guards")
+
+    mrr_val = ((hyp.get("mrr_comparison") or {}).get("combined_8op"))
+    if mrr_val is None and isinstance(hyp.get("baseline_comparison"), dict):
+        baselines = hyp["baseline_comparison"].get("baselines") or {}
+        if isinstance(baselines.get("combined_8op"), dict):
+            mrr_val = baselines["combined_8op"].get("mrr")
+
+    now_dt = datetime.now(timezone.utc)
+    generation = int(now_dt.timestamp())
+    return {
+        "schema_version": "pkg85-jetson-delivery-receipt-v1",
+        "source_host": DEFAULT_JETSON_HOST,
+        "checkpoint": expected_checkpoint,
+        "checkpoint_seq": expected_checkpoint,
+        "sbf_checkpoint_seq": int(sbf_cp_seq),
+        "sbf_record_count": int(sbf_rec_cnt),
+        "arrow_rows": int(arrow_table.num_rows),
+        "valid_guard_rows": len(valid_rows),
+        "generation": generation,
+        "generation_id": f"gen-{expected_checkpoint}-{hashes['leontief_atlas_priors.arrow'][:12]}",
+        "arrow_sha256": hashes["leontief_atlas_priors.arrow"],
+        "sbf_sha256": hashes["leontief_atlas_priors.sbf"],
+        "priors_json_sha256": hashes["leontief_atlas_priors.json"],
+        "hypotheses_sha256": hashes["domain_gap_hypotheses.json"],
+        "sizes_bytes": sizes,
+        "node_count": int(hyp.get("node_count") or 0),
+        "nnz": int(hyp.get("nnz") or 0),
+        "all_8_operators_executed": bool(hyp.get("all_8_operators_executed")),
+        "all_guards_passed": all_guards_ok,
+        "domain_graph_nodes": int(priors_doc.get("domain_nodes_count") or len(valid_rows)),
+        "mrr_combined_8op": mrr_val,
+        "delivered_at_utc": now_dt.isoformat(),
+    }
+
+
+def write_receipt_atomically(stage_dir: Path, receipt: dict[str, Any]) -> Path:
+    dest = stage_dir / "jetson_delivery_receipt.json"
+    tmp = stage_dir / f".jetson_delivery_receipt.json.tmp.{os.getpid()}"
+    tmp.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.replace(tmp, dest)
+    return dest
+
+
+def pull_from_jetson(
+    stage_dir: Path,
+    *,
+    jetson_host: str = DEFAULT_JETSON_HOST,
+    remote_dir: str = DEFAULT_JETSON_IPC_DIR,
+) -> None:
+    safe_host = _resolve_allowed_jetson_host(jetson_host)
+    if remote_dir != DEFAULT_JETSON_IPC_DIR:
+        raise ValueError(f"Unsupported remote_dir: {remote_dir}")
+    stage_dir.mkdir(parents=True, exist_ok=True)
+    for fname in ARTIFACT_FILES:
+        remote_spec = f"{safe_host}:{DEFAULT_JETSON_IPC_DIR}/{fname}"
+        local_tmp = stage_dir / f".{fname}.tmp.{os.getpid()}"
+        local_dest = stage_dir / fname
+        cmd = [
+            "scp",
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=15",
+            "--",
+            remote_spec,
+            str(local_tmp),
+        ]
+        subprocess.run(cmd, check=True)
+        os.replace(local_tmp, local_dest)
+
+
+def build_atomic_bundle_tar(stage_dir: Path, tar_path: Path) -> None:
+    with tarfile.open(tar_path, "w:gz") as tf:
+        for fname in (*ARTIFACT_FILES, "jetson_delivery_receipt.json"):
+            fpath = stage_dir / fname
+            tf.add(fpath, arcname=fname)
+
+
+def _remote_install_script() -> str:
+    return (
+        "set -e; "
+        "TMPD=/dev/shm/shadow_ipc/.jetson_stage_$$; "
+        "rm -rf \"$TMPD\" && mkdir -p \"$TMPD\" /dev/shm/shadow_ipc/jetson /srv/shadow/prod/data/memory/jetson_latest; "
+        "tar -xzf /tmp/pkg85_jetson_bundle.tgz -C \"$TMPD\"; "
+        "rm -f /tmp/pkg85_jetson_bundle.tgz; "
+        "chmod 644 \"$TMPD\"/*; "
+        "for f in \"$TMPD\"/*; do "
+        "  base=$(basename \"$f\"); "
+        "  cp -f \"$f\" \"/srv/shadow/prod/data/memory/jetson_latest/.${base}.tmp.$$\"; "
+        "  mv -f \"/srv/shadow/prod/data/memory/jetson_latest/.${base}.tmp.$$\" \"/srv/shadow/prod/data/memory/jetson_latest/${base}\"; "
+        "  mv -f \"$f\" \"/dev/shm/shadow_ipc/jetson/.${base}.tmp.$$\"; "
+        "  mv -f \"/dev/shm/shadow_ipc/jetson/.${base}.tmp.$$\" \"/dev/shm/shadow_ipc/jetson/${base}\"; "
+        "done; "
+        "rm -rf \"$TMPD\"; "
+        "sha256sum /dev/shm/shadow_ipc/jetson/leontief_atlas_priors.arrow /dev/shm/shadow_ipc/jetson/leontief_atlas_priors.sbf /dev/shm/shadow_ipc/jetson/domain_gap_hypotheses.json /dev/shm/shadow_ipc/jetson/jetson_delivery_receipt.json"
+    )
+
+
+def deliver_to_azure(tar_path: Path, expected_hashes: dict[str, str], host: str = DEFAULT_AZURE_HOST) -> dict[str, Any]:
+    safe_host = _resolve_allowed_azure_host(host)
+    subprocess.run(
+        ["scp", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", str(tar_path), f"{safe_host}:/tmp/pkg85_jetson_bundle.tgz"],
+        check=True,
+    )
+    proc = subprocess.run(
+        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", safe_host, _remote_install_script()],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return _verify_remote_sha_output("azure", safe_host, proc.stdout, expected_hashes)
+
+
+def deliver_to_gcp(
+    tar_path: Path,
+    expected_hashes: dict[str, str],
+    *,
+    instance: str = DEFAULT_GCP_INSTANCE,
+    zone: str = DEFAULT_GCP_ZONE,
+    project: str = DEFAULT_GCP_PROJECT,
+    account: str = DEFAULT_GCP_ACCOUNT,
+) -> dict[str, Any]:
+    safe_instance = _resolve_allowed_gcp_instance(instance)
+    if zone != DEFAULT_GCP_ZONE or project != DEFAULT_GCP_PROJECT or account != DEFAULT_GCP_ACCOUNT:
+        raise ValueError("Unsupported GCP zone/project/account override")
+    gcloud_exe = shutil.which("gcloud") or shutil.which("gcloud.cmd") or "gcloud"
+    common_flags = [
+        f"--account={DEFAULT_GCP_ACCOUNT}",
+        f"--project={DEFAULT_GCP_PROJECT}",
+        f"--billing-project={DEFAULT_GCP_PROJECT}",
+        f"--zone={DEFAULT_GCP_ZONE}",
+        "--tunnel-through-iap",
+        "--quiet",
+    ]
+    subprocess.run(
+        [gcloud_exe, "compute", "scp", str(tar_path), f"{safe_instance}:/tmp/pkg85_jetson_bundle.tgz", *common_flags],
+        check=True,
+    )
+    proc = subprocess.run(
+        [gcloud_exe, "compute", "ssh", safe_instance, *common_flags, f"--command={_remote_install_script()}"],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return _verify_remote_sha_output("gcp", safe_instance, proc.stdout, expected_hashes)
+
+
+def _verify_remote_sha_output(
+    node_key: str,
+    target_name: str,
+    stdout_text: str,
+    expected_hashes: dict[str, str],
+) -> dict[str, Any]:
+    observed: dict[str, str] = {}
+    for line in stdout_text.splitlines():
+        parts = line.strip().split()
+        if len(parts) >= 2 and len(parts[0]) == 64:
+            observed[os.path.basename(parts[1])] = parts[0]
+    mismatches = [
+        f"{k}: expected={v} got={observed.get(k)}"
+        for k, v in expected_hashes.items()
+        if observed.get(k) != v
+    ]
+    if mismatches:
+        raise RuntimeError(f"{node_key} SHA-256 verification failed: {mismatches}")
+    return {
+        "node": node_key,
+        "target": target_name,
+        "sha256_verified": True,
+        "observed_sha256": observed,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Atomic Jetson->Azure/GCP Leontief & Domain-Gap cross-node sync")
+    parser.add_argument("--checkpoint", type=int, default=DEFAULT_CHECKPOINT)
+    parser.add_argument("--jetson-host", default=DEFAULT_JETSON_HOST)
+    parser.add_argument("--azure-host", default=DEFAULT_AZURE_HOST)
+    parser.add_argument("--gcp-instance", default=DEFAULT_GCP_INSTANCE)
+    parser.add_argument("--skip-azure", action="store_true")
+    parser.add_argument("--skip-gcp", action="store_true")
+    parser.add_argument(
+        "--receipt-out",
+        default=str(DEFAULT_RECEIPT_OUT),
+    )
+    args = parser.parse_args(argv)
+
+    jetson_host = _resolve_allowed_jetson_host(str(args.jetson_host))
+    azure_host = _resolve_allowed_azure_host(str(args.azure_host))
+    gcp_instance = _resolve_allowed_gcp_instance(str(args.gcp_instance))
+    out_path = _resolve_allowed_receipt_out(str(args.receipt_out) if args.receipt_out is not None else None)
+
+    with tempfile.TemporaryDirectory(prefix="pkg85_jetson_") as tmp_str:
+        stage_dir = Path(tmp_str)
+        pull_from_jetson(stage_dir, jetson_host=jetson_host)
+        receipt = validate_staged_jetson_artifacts(stage_dir, expected_checkpoint=args.checkpoint)
+        receipt_path = write_receipt_atomically(stage_dir, receipt)
+        tar_path = stage_dir / "pkg85_jetson_bundle.tgz"
+        build_atomic_bundle_tar(stage_dir, tar_path)
+
+        expected_hashes = {
+            "leontief_atlas_priors.arrow": receipt["arrow_sha256"],
+            "leontief_atlas_priors.sbf": receipt["sbf_sha256"],
+            "domain_gap_hypotheses.json": receipt["hypotheses_sha256"],
+            "jetson_delivery_receipt.json": sha256_file(receipt_path),
+        }
+
+        deliveries: dict[str, Any] = {}
+        if not args.skip_azure:
+            deliveries["azure"] = deliver_to_azure(tar_path, expected_hashes, host=azure_host)
+        if not args.skip_gcp:
+            deliveries["gcp"] = deliver_to_gcp(tar_path, expected_hashes, instance=gcp_instance)
+
+        full_report = {
+            "package": "PKG-85",
+            "receipt": receipt,
+            "deliveries": deliveries,
+        }
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_tmp = out_path.with_name(f".{out_path.name}.tmp.{os.getpid()}")
+        out_tmp.write_text(json.dumps(full_report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(out_tmp, out_path)
+        print(json.dumps(full_report, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

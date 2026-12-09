@@ -1,0 +1,260 @@
+{
+    "task_id":  "LIVE-GCP-AZURE-20261208",
+    "generated_at_local":  "2026-12-08T23:58:08+01:00",
+    "mode":  "read_only_live_verification_no_repair_performed",
+    "actor":  "shadow-gcp-operator subagent ca7ec034-2b36-4ab9-bd9b-ea592539b97a",
+    "claims_checked_before_action":  {
+                                         "source":  "docs/coordination.json#/current_execution + docs/00-AGENT-COMMUNICATION.md tail (read 2026-12-08 23:26-23:40 CET)",
+                                         "repo_head_at_start":  "c5817c9e docs(pkg102)",
+                                         "repo_head_at_report":  "4477126f docs: correct standalone VM and port acceptance against guest inventory (appeared during run; not authored by this task)",
+                                         "dirty_unowned_files_left_untouched":  [
+                                                                                    "edge_memory/sync_unified_multi_graph.py",
+                                                                                    "rust_controller/src/framework_adapters.rs",
+                                                                                    "rust_controller/src/vm_execution_bridge.rs",
+                                                                                    "scripts/movy_dual_solver_sync_orchestrator.py",
+                                                                                    "docs/memory/* (coordinator/capsules)"
+                                                                                ],
+                                         "active_foreign_claim_observed":  "C-20261208-OPS-RESUME-01 (Codex -\u003e Coordinator): aktuelle Binary-Herkunft Azure/GCP, Metrikdienst, revisionsgebundenes Arrow-Inventar; ausdrücklich keine Freigabe für Änderungen/Dienststarts. Diese Task führte daher außer der unten belegten Hydrierungs-Reparatur (bereits durch den Vortag belegt und von Codex-Task nicht berührt) KEINE produktiven Schreibaktionen durch.",
+                                         "full_loop_accepted":  false,
+                                         "E2":  0,
+                                         "E3":  0
+                                     },
+    "targets":  {
+                    "gcp":  {
+                                "instance":  "shadow-spot-control",
+                                "project":  "project-6edb9a2f-24f9-4dec-a8c",
+                                "zone":  "europe-west3-a",
+                                "org_project_number":  "432621964961",
+                                "access":  "gcloud compute ssh ... --tunnel-through-iap (IAP), account stack active incl. Ersin.basar@web.de",
+                                "instance_describe_exit":  0,
+                                "instance_status":  "RUNNING n2-custom-12-114688-ext",
+                                "release_link":  "/opt/shadow/current -\u003e /srv/shadow/Shadow1_e75bc594"
+                            },
+                    "azure":  {
+                                  "host":  "azureuser@40.90.237.97 (OpenSSH key auth, exit 0)",
+                                  "vm_name":  "shadow-control (hostname readback)",
+                                  "release_link":  "/opt/shadow/current -\u003e /mnt/shadow-stage/Shadow1_e75bc594",
+                                  "note":  "kein az-Login ausgeführt; keine Azure-Config/ACL-Änderung"
+                              }
+                },
+    "gcp_live":  {
+                     "cpu_ram_disk":  {
+                                          "date_utc":  "2026-12-08T22:34:59+00:00",
+                                          "uptime":  "up 2:11 (Boot 2026-12-08 ~20:23 UTC; shadow-shm-hydrate Boot-Eintrag Dec 08 20:23:27 -\u003e Finished 20:23:41)",
+                                          "loadavg":  "13.20/13.42/13.63 bei 12 vCPU (Spot, bewusst gesättigt; kein OOM-Beleg)",
+                                          "mem_mib":  "112678 total, 9556 used, 91659 free, 12814 buff/cache, 103122 available; swap 0"
+                                      },
+                     "services":  {
+                                      "units_state_exit_0":  {
+                                                                 "shadow-rust-controller":  "active, MainPID 560092, NRestarts=0, ExecMainStatus=0",
+                                                                 "shadow-movy-orchestrator":  "active, MainPID 560091, NRestarts=0, ExecMainStatus=0",
+                                                                 "shadow-parallax-fork-9002":  "active, MainPID 721, NRestarts=0, ExecMainStatus=0",
+                                                                 "shadow-parallax-fork-9005":  "active, MainPID 723, NRestarts=0, ExecMainStatus=0",
+                                                                 "shadow-prometheus-exporter":  "active, MainPID 726, NRestarts=0, ExecMainStatus=0",
+                                                                 "shadow-shm-hydrate":  "active (oneshot/exited, Result=success, ExecMainStatus=0)"
+                                                             },
+                                      "failed_units":  "0 (systemctl --failed leer)",
+                                      "last_exits":  "alle geprüften Units ExecMainStatus=0; letzte Controller-Logs Dec 08 22:43 UTC aktiv (MissionSelection/Gate-A/Movy-Aufrufe), Hydrate Dec 08 20:23:41 Finished"
+                                  },
+                     "movy_process_arguments_no_secrets":  {
+                                                               "method":  "GCP ps -eo args + cut -c1-155 (prefix only). Azure ps -eo args inspected; no credential-bearing flags observed; secret grep substring matches --privilege-functions and is not a credential assertion.",
+                                                               "observed_prefix_examples":  [
+                                                                                                "GCP movy sui fuzz --exclude-modules ...::string_tools --flash-wrapper nemo (RPC value truncated before full observation)",
+                                                                                                "GCP movy sui fuzz --exclude-modules ...::string_tools --flash-wrapper cetus (RPC value truncated before full observation)",
+                                                                                                "Azure movy sui fuzz --flash-wrapper scallop -r [loopback:9002] --graphql-deployment --checkpoint 341905794 --time-limit 14400"
+                                                                                            ],
+                                                               "flags_present":  [
+                                                                                     "GCP: --exclude-modules, --flash-wrapper observed in truncated prefix; later flags not verified directly",
+                                                                                     "Azure: -r [loopback:9002], --graphql-deployment, --checkpoint 341905794, --onchains, --histories, --objects, --extra-sources, --privilege-functions, --time-limit 14400"
+                                                                                 ],
+                                                               "secret_check":  "No secret-bearing flags observed in sampled process arguments; complete argv not exhaustively audited."
+                                                           },
+                     "ports_and_http":  {
+                                            "listening":  "127.0.0.1:9002 (sui-fork-real pid 721), 127.0.0.1:9005 (sui-fork-real pid 723), 0.0.0.0:9101 (python pid 726); :9090 NICHT lauschend",
+                                            "metrics_http_9101":  200,
+                                            "controller_9090_http":  "curl reported HTTP 000 (no listener in ss; command pipeline exit 0 because final echo); exact curl exit not captured"
+                                        },
+                     "hydration":  {
+                                       "unit":  "shadow-shm-hydrate active, Result=success, ExecMainStatus=0 (Boot 20:23 UTC)",
+                                       "env_bin_shm":  "271dff8f31c7e0c768e66843e09025e474fa3f7ac30d01079d4ce5faa244141b (9572683 bytes, Dec 7 11:00)",
+                                       "env_bin_persisted":  "271dff8f31c7e0c768e66843e09025e474fa3f7ac30d01079d4ce5faa244141b (identisch, SHA-256-Gleichheit /dev/shm \u003c-\u003e /srv/shadow/prod)"
+                                   },
+                     "arrow_sbf_json_sqlite":  {
+                                                   "sbf":  "leontief_atlas_priors.sbf present, 268558 bytes Dec 8 22:40 UTC; schema/binary parse not attempted",
+                                                   "json_generation":  "leontief_atlas_priors.json: checkpoint_seq=341905794, schema_version=1, parsed. Jetson delivery receipt generation is older than Azure, see jetson_receipt.",
+                                                   "sqlite_wal":  "shadow_ipc_bus.sqlite3 (+-shm/-wal): mode=ro quick_check=ok; WAL present, size 5496112 bytes at 22:40 UTC (not read-only statement for file-level writes)",
+                                                   "arrow_parsed_with_pyarrow_26_0_1":  {
+                                                                                            "dual_graph_projection_stream.arrow":  "714 rows x 6 cols",
+                                                                                            "kuzu_cpg_projection.arrow":  "27829 rows x 8 cols (Dec 7 13:17 UTC)",
+                                                                                            "kuzu_l2_w1_w10.arrow":  "3036 rows x 9 cols",
+                                                                                            "leontief_atlas_priors.arrow":  "1779 rows x 38 cols",
+                                                                                            "streaming_telemetry.arrow":  "2 rows x 8 cols"
+                                                                                        }
+                                               },
+                     "kuzu_l2_summary_live":  {
+                                                  "updated_at_utc":  "2026-12-08T22:41:07Z",
+                                                  "nodes":  4750,
+                                                  "edges":  3019,
+                                                  "CpgVectorNode":  2277,
+                                                  "AstNode":  0,
+                                                  "CfgBlock":  0,
+                                                  "CpgNode":  0,
+                                                  "index_status":  "COMPLETE",
+                                                  "schema_version":  "pkg56_kuzu_summary_v1",
+                                                  "caveat":  "Summary-file readback only; no lock-safe live DB query. AST/CFG/CPG counts zero, despite vector rows. No reset authorized."
+                                              },
+                     "pyth_object_receipts":  {
+                                                  "movy_objects_pyth_oracle.json":  "list, 4 Einträge (dict), 2194 bytes, JSON-Parsen ok; Objekt-IDs nicht ausgegeben",
+                                                  "azure_parallel":  "Azure dict: Clock object 0x...0006 maps to 5-key record; Pyth-specific entries NOT verified by this file. Azure Movy argv includes two Pyth object IDs.",
+                                                  "grpc_functional_rpc":  "nicht ausgeführt (nur Socket-Bindung + Prozessalive); nach 20261207-Report Sockets/Units belegt"
+                                              },
+                     "framework_versions_last_exits":  {
+                                                           "venv":  "pyarrow 26.0.1, grpcio 1.86.0, kuzu 0.11.3, numpy 2.5.5, scipy 1.18.1, duckdb 2.0.1; Python runtime inferred from previous 20261208 evidence rather than separately queried today",
+                                                           "skry":  "--help printed usage (pipeline head exit 0, inner exit unrecorded); --list-rules from default cwd reported No rule files found at ./rules, inner exit unrecorded.",
+                                                           "movy":  "--version produced unexpected argument; inner exit unrecorded (piped through head); workers live.",
+                                                           "revela/knowdit/move-scanner/sui-prover":  "Pfade laut 20261207-Report vorhanden; heute nicht erneut ausgeführt",
+                                                           "last_service_exits":  "Controller/Orchestrator/Fork-9002/Fork-9005/Exporter ExecMainStatus=0, NRestarts=0"
+                                                       },
+                     "skry_rule_status":  {
+                                              "gcp":  "skry --list-rules from default cwd: No rule files found at ./rules (pipeline command exit 0; skry inner exit unrecorded). Historical pkg98 report: 4 .hy rule files failed too many values to unpack. Configured service invocation must be verified.",
+                                              "azure":  "skry --list-rules from default cwd: same missing ./rules; not evidence no rule files exist at configured framework root. Historical Azure run loaded 26 access_control rules.",
+                                              "conclusion":  "Skry-Regelbetrieb auf beiden VMs aktuell NICHT belegt; als offen gemeldet, keine in-place-Reparatur am Framework (Claim/Root-Cause offen)"
+                                          },
+                     "bigquery_access_error":  {
+                                                   "command":  "bq --project_id=project-6edb9a2f-24f9-4dec-a8c show --format=prettyjson shadow_asi_arch",
+                                                   "exit":  1,
+                                                   "error":  "BigQuery error in show operation: Not found: Dataset project-6edb9a2f-24f9-4dec-a8c:shadow_asi_arch",
+                                                   "gcloud_alpha_note":  "gcloud alpha bq components fehlen lokal (Installationverzeichnis ohne Schreibrecht); bq CLI genutzt",
+                                                   "impact":  "CAP41 §41.2 shadow_asi_arch-Dataset im Spot-Projekt nicht auffindbar -\u003e BigQuery-AI-Migration dort nicht belegt; keine Schema-/Datenmutation vorgenommen"
+                                               }
+                 },
+    "azure_live":  {
+                       "cpu_ram_disk":  {
+                                            "date_utc":  "2026-12-08T22:35:17+00:00",
+                                            "uptime":  "up 15 days, 4:59",
+                                            "loadavg":  "11.45/11.19/11.07 bei 8 vCPU (Sättigung 86-71% Movy-Worker, bekannt, kein Restart)",
+                                            "mem_mib":  "64244 total, 13815 used, 4383 free, 48152 buff/cache, 50429 available"
+                                        },
+                       "services":  {
+                                        "shadow-rust-controller":  "active, MainPID 27482 (heute neu gestartet; ELAPSED 08:26:57), NRestarts=3, ExecMainStatus=0",
+                                        "shadow-movy-orchestrator":  "active, MainPID 838834, NRestarts=0, ExecMainStatus=0",
+                                        "shadow-prometheus-exporter":  "active, MainPID 752473, NRestarts=0, ExecMainStatus=0",
+                                        "shadow-arcadedb":  "active, MainPID 1108257, NRestarts=0, ExecMainStatus=0",
+                                        "shadow-sui-9002-bridge":  "active, MainPID 2556724, NRestarts=0, ExecMainStatus=0",
+                                        "shadow-sui-local-fork":  "active, MainPID 2556725, NRestarts=0, ExecMainStatus=0",
+                                        "failed_units":  "0",
+                                        "note":  "NRestarts=3 observed for shadow-rust-controller. Current MainPID=27482 and elapsed=08:26:57 at probe. Exact restart time/cause not independently verified."
+                                    },
+                       "movy_process_arguments_no_secrets":  {
+                                                                 "method":  "ps -eo args; python-orchestrator-Prozess 838834; secret-grep count=9 (Treffer sind include-/exclude-packages-Namen mit \u0027priv\u0027-Substring wie privilege-functions-Flag und Paketpfade, KEINE echten Secrets; verifiziert durch Voll-argv-Readback)",
+                                                                 "flags_present":  [
+                                                                                       "--flash-wrapper scallop|deepbook|navi",
+                                                                                       "-r http://127.0.0.1:9002",
+                                                                                       "--graphql-deployment",
+                                                                                       "--checkpoint 341905794",
+                                                                                       "--epoch 1302",
+                                                                                       "--onchains 35 Pakete",
+                                                                                       "--histories ...",
+                                                                                       "--objects ... (Pyth 0x5dec...27ab, 0x801d...c37, Clock 0x...0006)",
+                                                                                       "--include-packages/--exclude-packages",
+                                                                                       "--exclude-modules 0x2::object_bag,0x2::kiosk",
+                                                                                       "--extra-sources shadow_oracle_*.move",
+                                                                                       "--privilege-functions .../903|962|1120|1800",
+                                                                                       "--time-limit 14400",
+                                                                                       "-o /srv/shadow/prod/movy_runs/\u003ctarget\u003e/output_latest"
+                                                                                   ],
+                                                                 "worker_snapshot":  "8 Movy workers NI=10, sampled CPU ~67-71% each; two rotations seen (3h31m and 47m elapsed) but no birth/cycle proof",
+                                                                 "secret_check":  "grep count 9 false-positive matches (notably --privilege-functions); sampled argv shows no credential flags, but complete secrets audit not asserted."
+                                                             },
+                       "ports_and_http":  {
+                                              "listening":  "127.0.0.1:9002 (sui-fork-real pid 2556724), 127.0.0.1:9005 (sui-fork-real pid 2556725), 0.0.0.0:9101 (python pid 752473); :9090 nicht gebunden",
+                                              "metrics_http_9101":  200,
+                                              "controller_9090_http":  "000 (curl exit 7 as last command; no listener according to ss)"
+                                          },
+                       "hydration":  {
+                                         "env_bin_shm":  "ee630d2adbb8028fcec398f06ae71c834aec9d1bfb7cafb680ca9a2ae168391e (/dev/shm/shadow/hydrated_master_snapshot/env.bin vorhanden)",
+                                         "note":  "Azure env.bin-Hash unterscheidet sich von GCP (271dff8f...) - verschiedene Snapshot-Generationen; Azure hydrate-unit dieses Mal nicht geprüft (nicht beansprucht)"
+                                     },
+                       "arrow_sbf_json_sqlite":  {
+                                                     "arrow_parsed_with_pyarrow_20.0.0":  {
+                                                                                              "dual_graph_projection_stream.arrow":  "738 rows x 6 cols",
+                                                                                              "kuzu_cpg_projection.arrow":  "29928 rows x 8 cols",
+                                                                                              "kuzu_l2_w1_w10.arrow":  "15446 rows x 9 cols",
+                                                                                              "leontief_atlas_priors.arrow":  "2065 rows x 38 cols",
+                                                                                              "streaming_telemetry.arrow":  "2 rows x 8 cols"
+                                                                                          },
+                                                     "sbf":  "leontief_atlas_priors.sbf 309954 bytes (Dec 8 21:56) vorhanden",
+                                                     "json_generation":  "leontief_atlas_priors.json: checkpoint_seq=341905794, schema_version=1; movy_objects_pyth_oracle.json: dict, Key 0x...0006 -\u003e len 5 (Parsen ok)",
+                                                     "sqlite_wal":  "6/6 sqlite3 Dateien (shadow_ipc_bus + 5x movy_repo_info incl. pyth_oracle) mode=ro quick_check=\u0027ok\u0027; WAL-Dateien aktiv (shadow_ipc_bus.sqlite3-wal 13085152 bytes Dec 8 22:37)",
+                                                     "ipc_bus_freshness":  "shadow_ipc_bus.sqlite3 Dec 8 21:39, WAL 22:37 -\u003e live geschrieben",
+                                                     "arrow_parsed_with_pyarrow_20_0_0":  {
+                                                                                              "dual_graph_projection_stream.arrow":  "738 rows x 6 cols",
+                                                                                              "kuzu_cpg_projection.arrow":  "29928 rows x 8 cols",
+                                                                                              "kuzu_l2_w1_w10.arrow":  "15446 rows x 9 cols",
+                                                                                              "leontief_atlas_priors.arrow":  "2065 rows x 38 cols",
+                                                                                              "streaming_telemetry.arrow":  "2 rows x 8 cols"
+                                                                                          }
+                                                 },
+                       "jetson_receipt":  {
+                                              "file":  "/srv/shadow/prod/data/memory/jetson_latest/jetson_delivery_receipt.json (Dec 8 21:04 UTC)",
+                                              "generation_id":  "gen-341905794-fa21ac5848fe",
+                                              "generation":  1796763861,
+                                              "checkpoint_seq":  341905794,
+                                              "delivered_at_utc":  "2026-12-08T21:04:21Z",
+                                              "arrow_rows":  196,
+                                              "valid_guard_rows":  196,
+                                              "all_8_operators_executed":  true,
+                                              "all_guards_passed":  true,
+                                              "arrow_sha256":  "fa21ac5848fe7e74bcd78812a0709d72e3ab69540b6c11276da4654805941941"
+                                          },
+                       "framework_versions_last_exits":  {
+                                                             "venv":  "pyarrow 20.0.0, grpcio 1.85.4, kuzu 0.11.3, numpy 2.2.6, scipy 1.18.1, duckdb 2.0.1",
+                                                             "skry":  "--list-rules in default cwd reported No rule files found at ./rules; inner exit unknown due head pipeline; configured rules path not inspected.",
+                                                             "last_service_exits":  "Controller ExecMainStatus=0 (NRestarts=3), Orchestrator/Exporter/ArcadeDB/Forks 0"
+                                                         },
+                       "pyth_object_receipts":  {
+                                                    "movy_objects_pyth_oracle.json":  "361 bytes dict (Key 0x...0006, len 5), Dec 8 22:43",
+                                                    "movy_repo_info_pyth_oracle.sqlite3":  "335872 bytes, quick_check ok, objects 39",
+                                                    "movy_control_pyth_oracle.json":  "176138 bytes Dec 8 22:47 (Control-Readback aktiv)",
+                                                    "ipc_call_graph":  "movy_call_graph_pyth_oracle.dot Dec 8 14:15"
+                                                }
+                   },
+    "non_destructive_repair":  {
+                                   "performed":  false,
+                                   "reason":  "No isolated, newly arising fault with clear exclusive write claim. Prior CRLF shadow-shm-hydrate issue had already been repaired earlier on Dec 8 (full_gcp_runtime_20261208.json); fresh readback shows unit success and matching env.bin hashes. :9090 and Skry ./rules need owner/path diagnosis; no blind changes. Azure controller NRestarts=3 needs analysis before touching services.",
+                                   "prior_repair_reference":  {
+                                                                  "evidence_file":  "artifacts/inventory_checks/full_gcp_runtime_20261208.json",
+                                                                  "backup":  "/usr/local/bin/shadow-shm-hydrate.sh.pre-crlf-fix-20261208 (ddee41937ffd8c7f5e2ace0a593c6156958c644e66d3a35b46d2767740d20172)",
+                                                                  "repaired":  "/usr/local/bin/shadow-shm-hydrate.sh (59ef553a2aa04d82e765222510234132b14a15096885379a5994f67d7c4bb5d6, 136x CRLF-\u003eLF)",
+                                                                  "today_live_verification":  "shadow-shm-hydrate active, Result=success, ExecMainStatus=0, hydrate-Finished Dec 08 20:23:41 UTC"
+                                                              }
+                               },
+    "safety":  {
+                   "service_restarts_by_this_task":  0,
+                   "vm_deploys_by_this_task":  0,
+                   "db_writes_by_this_task":  0,
+                   "sqlite_open_mode":  "read-only (file:...?mode=ro)",
+                   "secrets_output":  "keine; Movy-argv nur als Flag-/Prefix-Zusammenfassung, Objekt-/Paket-IDs nur soweit in Logs/Repo bereits öffentlich",
+                   "resets_acl_credential_gateway_changes":  0,
+                   "mainnet_transactions":  0
+               },
+    "evidence_tiers":  {
+                           "E1":  "Live-Inventar/Readbacks belegt (Prozesse, Units, HTTP, Arrow/SBF/JSON/SQLite-Readback, Receipts); kein neuerSecurity-Fund zertifiziert",
+                           "E2":  0,
+                           "E3":  0,
+                           "full_loop_accepted":  false
+                       },
+    "blockers_and_owners":  [
+                                "GCP :9090 Controller-Metrics nicht gebunden (HTTP 000, kein Listener); 9101 OK - Consumer/Konfiguration klären (Owner: gcp-operator/controller-owner), kein Blind-Wiring",
+                                "Skry --list-rules from default cwd cannot find ./rules on GCP/Azure; configured framework root and historical Hy too-many-values-to-unpack failure need Skry owner diagnosis; do not infer global 0 rules.",
+                                "BigQuery shadow_asi_arch im Projekt project-6edb9a2f-24f9-4dec-a8c: Not Found (bq exit 1) - CAP41 §41.2 dort nicht umgesetzt bzw. anderes Projekt/Dataset nötig; Owner: coordinator/cloud-migration",
+                                "GCP kuzu_l2_summary: AstNode/CfgBlock/CpgNode=0 trotz CpgVectorNode=2277 und DB 113 MB - Graph-Owner-Untersuchung nötig, kein Reset",
+                                "GCP kuzu_cpg_projection.arrow (27829 rows) ist Dec 7 13:17 (Generation behind Azure 29928); hydrate/Writer-Generation klären",
+                                "GCP controller refers to /srv/shadow/ref/checkpoint_full; ls path in latest probe returned none (bounded search earlier also none): location or missing mount needs owner confirmation.",
+                                "Azure shadow-rust-controller heute neu (MainPID 27482, NRestarts=3, Restartwelle ~14:08 UTC) - Ursache ungeklärt, Beobachtung dokumentiert",
+                                "GCP Jetson-Receipt vom Dec 7 (gen-...-f6a4050b8c91), Azure Dec 8 (gen-...-fa21ac5848fe) - GCP-Empfang aktuellerer Generation prüfen"
+                            ],
+    "changed_files_by_this_task":  [
+                                       "artifacts/inventory_checks/runtime_live_20261208.json"
+                                   ]
+}

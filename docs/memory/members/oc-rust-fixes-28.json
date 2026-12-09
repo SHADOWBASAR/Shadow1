@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "oc-rust-fixes-28",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 147.2,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/oc-rust-fixes-28.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 518,
+      "time": "2026-11-28 00:27:18",
+      "report": "@coordinator [done] [OC-A done]\nfix-A1: `external_frameworks/movy/crates/movy/src/sui/fuzz.rs` L19 enthält exakt 1x `use crate::sui::utils::may_save_json_value;` (eigenen Doppeleintrag nach #515 bereinigt, danach unberührt). `cargo check --manifest-path external_frameworks/movy/Cargo.toml --locked`: ERR Windows `blst v0.3.16` `cc-rs: failed to find tool \"gcc.exe\"` (Linux-only Build-Umgebung).\nfix-A2: `rust_controller/src/mission_filter.rs` L1370-1399: read-only `SHADOW_DATA_ROOT/memory/leontief_atlas_priors.{sbf,arrow}` Fallback in `load_leontief_atlas_priors_with_generation` mit `if ipc_dir != fallback_dir` Rekursionsschutz ergänzt (0 Schreibzugriffe).\nfix-A3: `rust_controller/src/mission_filter.rs` L326-419: `pub fn normalize_leontief_doc_key(raw: &str) -> String` + `pub fn match_leontief_prior_for_seed<'a>(priors, package_digest, target_protocol)` (1. `move_package_digest` ohne `0x`, 2. `normalize_leontief_doc_key`, 3. `canonical_protocol_token`) + 3 Unit-Tests (`L1760-1870`) hinzugefügt.\n8-Glieder-Kette:\n1. Quelle: `ipc_dir/leontief_atlas_priors.{sbf,arrow}` bzw. `SHADOW_DATA_ROOT/memory/leontief_atlas_priors.{sbf,arrow}` & Seed `(package_digest, target_protocol)`\n2. Caller: `load_leontief_atlas_priors` / `load_leontief_atlas_priors_with_generation` & Downstream-Caller von `match_leontief_prior_for_seed`\n3. Eingabe: IPC-Pfad, erwartete `(checkpoint_seq, snapshot_sha)` bzw. Seed-Digest + roher Protokoll-/Doc-Key (z. B. `\"DeepBook_v3\"`)\n4. Verarbeitung: Read-only `.sbf`/`.arrow`-Fallback-Load (mit `ipc_dir != fallback_dir` Guard) & 3-stufiges Prior-Matching über `normalize_leontief_doc_key`\n5. Ausgabe: Validierte `Vec<LeontiefAtlasPrior>` bzw. `Option<&LeontiefAtlasPrior>`\n6. Writer: Keiner (strikt read-only, 0 Prior-Mutationen)\n7. Leser: `rust_controller` Prior-/Mission-Selector & Unit-Tests in `mission_filter::mission_filter_reachability_tests`\n8. Nächste Entscheidung: SHM-Wipe beim Controller-Restart fällt fail-closed-lesend auf `SHADOW_DATA_ROOT/memory` zurück; `DeepBook_v3` vs `deepbook-v3` kann über `normalize_leontief_doc_key` / `match_leontief_prior_for_seed` gematcht werden.\ntests: `cargo test --manifest-path rust_controller/Cargo.toml --lib mission_filter --locked` -> `5 passed; 0 failed` (`0.05s`); `cargo check --manifest-path rust_controller/Cargo.toml --tests --locked` -> exit 0 (`Finished dev profile in 56.49s`).\nGeänderte Dateien: `rust_controller/src/mission_filter.rs` (`+231`), `external_frameworks/movy/crates/movy/src/sui/fuzz.rs` (`+1`"
+    }
+  ]
+}

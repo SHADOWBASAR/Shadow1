@@ -18,7 +18,6 @@
     "@scallop-io/sui-kit": "^1.4.0",
     "@scallop-io/sui-package-kit": "^1.21.3",
     "@switchboard-xyz/sui-sdk": "0.0.15",
-    "fs": "0.0.1-security",
     "path": "^0.12.7"
   },
   "devDependencies": {

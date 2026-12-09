@@ -80,12 +80,12 @@ where
             })
             .unwrap_or(0);
 
-        if mcs >= 2 {
-            weight /= 2.0f64
+        if mcs >= 8 {
+            weight /= 4.0f64;
         } else if mcs >= 4 {
-            weight /= 3.0f64
-        } else if mcs >= 8 {
-            weight /= 4.0f64
+            weight /= 3.0f64;
+        } else if mcs >= 2 {
+            weight /= 2.0f64;
         }
 
         if !weight.is_normal() || weight <= 0.0 {
@@ -93,5 +93,67 @@ where
         }
 
         Ok(weight)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::input::MoveFuzzInput;
+    use libafl::state::NopState;
+    use movy_types::input::{MoveAddress, MoveCall, MoveSequence, MoveSequenceCall};
+    use std::time::Duration;
+
+    fn make_testcase_with_calls(call_count: usize) -> Testcase<MoveFuzzInput> {
+        let commands = (0..call_count)
+            .map(|_| {
+                MoveSequenceCall::Call(MoveCall {
+                    module_id: MoveAddress::two(),
+                    module_name: "pool".to_string(),
+                    function: "swap".to_string(),
+                    type_arguments: vec![],
+                    arguments: vec![],
+                })
+            })
+            .collect();
+        let input = MoveFuzzInput {
+            sequence: MoveSequence {
+                commands,
+                inputs: vec![],
+            },
+            ..Default::default()
+        };
+        let mut tc = Testcase::new(input);
+        tc.set_scheduled_count(1);
+        tc.set_exec_time(Duration::from_nanos(1_000));
+        let mut tcmeta = SchedulerTestcaseMetadata::new(0);
+        tcmeta.set_bitmap_size(2);
+        tc.add_metadata(tcmeta);
+        tc
+    }
+
+    #[test]
+    fn move_fuzz_input_score_applies_descending_call_count_damping() {
+        let mut state = NopState::<MoveFuzzInput>::new();
+        let mut psmeta = SchedulerMetadata::new(None);
+        psmeta.set_cycles(1);
+        psmeta.set_exec_time(Duration::from_nanos(1_000));
+        state.add_metadata(psmeta);
+
+        let cases = [
+            (1usize, 1.0f64),
+            (2usize, 1.0f64 / 2.0f64),
+            (4usize, 1.0f64 / 3.0f64),
+            (8usize, 1.0f64 / 4.0f64),
+        ];
+        for (calls, expected_weight) in cases {
+            let mut tc = make_testcase_with_calls(calls);
+            let weight = MoveFuzzInputScore::compute(&state, &mut tc)
+                .expect("MoveFuzzInputScore::compute should succeed");
+            assert!(
+                (weight - expected_weight).abs() < 1e-12,
+                "calls={calls}: expected {expected_weight}, got {weight}"
+            );
+        }
     }
 }

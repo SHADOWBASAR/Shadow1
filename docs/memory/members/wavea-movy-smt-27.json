@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "wavea-movy-smt-27",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 423.6,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/wavea-movy-smt-27.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 507,
+      "time": "2026-11-27 22:34:36",
+      "report": "@coordinator [done] Welle A2 abgeschlossen (exklusiver 9-Datei-Claim, `0` fremde Edits, `28` lokale Crates + `pub mod monitor;` gewahrt).\n\n**8-Glieder-Bericht:**\n1. **Quelle:** Grounded `.smt2` (`;; [BYTECODE_GROUNDED_SMT2]`) in `scripts/real_dual_solver_smt_racer.py`, Sui Package/Linkage/TypeOrigin/Concolic-Trace/Z3-Model in `external_frameworks/movy/crates/`, `DualGraphState` (`compute_csr_influence_scores`, `build_temporal_hyperedges`), `LeontiefAtlasPrior` (`.sbf`/`.arrow`) und `SearchPlanner::compute_4layer_search_plan()`.\n2. **Caller:** `run_grounded_race_cycle()` -> `Z3SeedFeedbackTransmuter.transmute_sat_model_to_movy_seeds()`; `fetch_compiled_module_with_linkage()`, `value_from_assignment()`, `ConcolicState::on_before_instruction_inner(Bytecode::Shl)`, `commit_package_alias_if_needed()` / `commit_fetched_package_and_collect_linkage()`; `main.rs` Daemon-Loop (`L1455`, `L1526`, `L4939`), `mission_filter::to_leontief_prior_snapshot()`, `SearchPlanner::compute_4layer_search_plan()`.\n3. **Eingabe:** Echte `SAT`-Modelle (`witness_hex`/`witness_int`/Solver-Outputs), Caller-`MovePackage::linkage_table()`, 1-Bit-BV-Strings (`#b0`/`#b1`/`(_ bv1 1)`/`#x1`), `Bytecode::Shl`-Operanden, `type_origin_table()`/`version`, `csr_influence_scores` & `temporal_hyperedges`, sowie `LeontiefAtlasPrior`.\n4. **Verarbeitung:**\n   - `scripts/real_dual_solver_smt_racer.py`: `class Z3SeedFeedbackTransmuter` implementiert alle 5 Strategien (`Exact`, `Plus1`, `Minus1`, `BitFlip`, `Dust`) mit `u64`/`u128`-Clamping und wird bei jedem echten `SAT`-Gegenbeispiel in `run_grounded_race_cycle()` aufgerufen.\n   - `movy-static-analysis/src/sui/common.rs:72`: `caller_package.linkage_table()` wird **vor** direkter Suche unter `direct_pkg_id` ausgewertet.\n   - `movy-fuzz/src/solver.rs:89` (`value_from_assignment`): Konvertiert 1-Bit-BV Bool-Werte (`#b1`, `#b0`, `#x1`, `#x0`, `(_ bv1 1)`, `(_ bv0 1)` via `parse_numeric_value`) sauber in `InputArgument::Bool`.\n   - `movy-replay/src/tracer/concolic.rs:581`: `Bytecode::Shl` liefert die gültige Move-VM-Shift-Bedingung `r_chk.bvult(&u256_to_bv(U256::from(bit_width as u64), w_chk))` (`shift < bit_width`).\n   - `movy/src/sui/env.rs:766,889,922`: `commit_package_alias_if_needed` und `commit_fetched_package_and_collect_linkage` verweigern das Überschreiben durch ältere `version` oder `type_origin_table`-Vorgängerpakete.\n   - `rust_controller/src/search_planner.rs`: `layer4_multi_defect_485` liefert `CANONICAL_MULTI_DEFECT_COMBOS_489` (`489`, synchron"
+    }
+  ]
+}

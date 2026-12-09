@@ -1,0 +1,33 @@
+{
+  "task_id": "MOVY-LEONTIEF-FUNCTION-FEEDBACK-06",
+  "verification_date": "2026-12-06T23:20+01:00",
+  "operator": "shadow-coordinator",
+  "live_azure_control_cetus": {
+    "file": "/dev/shm/shadow_ipc/movy_control_cetus_clmm.json",
+    "function_scores_rows": 1946,
+    "checkpoint": 341905794,
+    "invariants": 16,
+    "auto_combos": 3,
+    "grounded_smt_files_live": 0,
+    "ptb_commands": 5,
+    "kuzu_hints": true,
+    "treetrace_feedback": false,
+    "top_function_scores_all_1000": "ranking within equal 1000 scores is therefore not yet prior-differentiated at the very top (max-cap 1000) and empty grounded_smt_files shows the Z3->BCS transmuted seeds are not yet visible in this control file"
+  },
+  "source_wiring_confirmed": [
+    "scripts/movy_dual_solver_sync_orchestrator.py:1644 rank_and_rotate_movy_targets orders 17+triplet targets by 529 SBF Leontief priors + nonlinear projection bounded 0.20 + contagion*0.25 before worker rotation",
+    "scripts/movy_dual_solver_sync_orchestrator.py:3286 _collect_target_knowdit_and_leontief_scores maps knowdit_facts.json (sev 955/820) and leontief_atlas_priors.json MISSION-FN- rows (550..990 by bounded_e1_prior*2400+500) into function_scores",
+    "scripts/movy_dual_solver_sync_orchestrator.py:4391 generate_target_movy_controls writes movy_control_<target>.json with real package ids, worker_role/search_focus for w9/w10, aligned checkpoint 341905794, non-destructive PKG-14/16 merges"
+  ],
+  "why_top_scores_not_prior_differentiated": [
+    "score cap 990..1000 clamps many priors to the same value; ranking between clamped functions is not influenced by their distinct bounded_e1_prior",
+    "leontief function rows require mission_id prefix MISSION-FN-; leontief_atlas_priors.json on Azure currently carries 2065 rows of protocol/function priors but the live control shows clamped equal 1000 top rows",
+    "grounded_smt_files=0 in live control: the 15 transmuted Z3->BCS seeds from the log (Z3SeedFeedbackTransmuter) did not land in this control file; they are routed via main.rs collect_sat_magic_numbers instead - control-file path is a second, separate consumer that stays empty here"
+  ],
+  "fix_candidates_next": [
+    "inject transmuted seed digests into movy_control ground truth (single writer: orchestrator) so Movy fuzz workers consume Z3/cvc5 witness-guided BCS directly",
+    "differentiate function_scores beyond the 1000 clamp (e.g. keep integer scale but tie-break by bounded_e1_prior decimals) so 1946 function rows rank distinctly",
+    "run Skry/Knowdit arms with longer timeouts or reduced scope (currently exit 124 every cycle) so their witnesses can join the two-family E2 dispatch"
+  ],
+  "e1_e2_status": "E1 candidates real and growing; E2/E3 remain 0 pending second disjoint witness and executed patched negative control"
+}

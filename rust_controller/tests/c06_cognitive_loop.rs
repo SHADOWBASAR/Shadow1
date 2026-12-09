@@ -16,7 +16,6 @@ use sha2::Digest;
 use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use shadow_domain::load_domain_catalog_from_path;
@@ -341,9 +340,13 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
         .expect("write navi ipc control");
     let ipc_dir = router.effective_ipc_dir();
     let ipc_cetus =
-        std::fs::read_to_string(ipc_dir.join("movy_control_cetus_clmm.json")).unwrap();
+        tokio::fs::read_to_string(ipc_dir.join("movy_control_cetus_clmm.json"))
+            .await
+            .unwrap();
     let ipc_navi =
-        std::fs::read_to_string(ipc_dir.join("movy_control_navi_prime.json")).unwrap();
+        tokio::fs::read_to_string(ipc_dir.join("movy_control_navi_prime.json"))
+            .await
+            .unwrap();
     assert_ne!(ipc_cetus, ipc_navi);
     assert!(ipc_cetus.contains("cetus_clmm::clmm_math::checked_shlw/1000"));
     assert!(ipc_navi.contains("navi_prime::oracle_adapter::check_pyth_price_lag/850"));
@@ -420,7 +423,9 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
 (get-model)
 ";
     let smt2_path = tmp.join("checked_shlw_vuln.smt2");
-    std::fs::write(&smt2_path, vuln_smt2).expect("write vuln smt2");
+    tokio::fs::write(&smt2_path, vuln_smt2)
+        .await
+        .expect("write vuln smt2");
     let input_digest = VmExecutionBridge::compute_file_sha256(&smt2_path);
     assert_ne!(input_digest, "unreadable_or_missing");
 
@@ -467,7 +472,7 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
         &tmp.join("smt_seeds"),
     )
     .unwrap_or_else(|e| panic!("generate 32-byte BCS seed failed: {e}; model_output={:?}", solver_res.model_output));
-    let bcs_bytes = std::fs::read(&bcs_seed.bcs_path).unwrap();
+    let bcs_bytes = tokio::fs::read(&bcs_seed.bcs_path).await.unwrap();
     assert!(!bcs_bytes.is_empty() && bcs_bytes.len() % 32 == 0);
     assert!(bcs_seed.bcs_hex.contains_key("n"));
 
@@ -583,19 +588,21 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
 
     // SQLite / JSON / Delta readback
     let py = resolve_test_python();
-    let py_check = Command::new(&py)
+    let py_check = tokio::process::Command::new(&py)
         .args([
             "-c",
             "import json, sqlite3, sys; c=sqlite3.connect(sys.argv[1]); print(json.dumps({'ep': c.execute('SELECT COUNT(*) FROM sophia_episodes').fetchone()[0], 'ev': c.execute('SELECT COUNT(*) FROM cognee_telemetry_events').fetchone()[0]}))",
             &cfg.sophia_db_path.display().to_string(),
         ])
         .output()
+        .await
         .expect("sqlite readback");
     assert!(py_check.status.success());
     let db_counts: serde_json::Value = serde_json::from_slice(&py_check.stdout).unwrap();
     assert!(db_counts["ep"].as_u64().unwrap_or(0) >= 1);
     assert!(db_counts["ev"].as_u64().unwrap_or(0) >= 1);
-    assert!(std::fs::read_to_string(&cfg.sync_delta_log_path)
+    assert!(tokio::fs::read_to_string(&cfg.sync_delta_log_path)
+        .await
         .unwrap()
         .contains("JOB-C06-SHLW-001"));
 
@@ -617,7 +624,7 @@ async fn c06_a_b_c_d_graph_recall_escalation_context_diff_and_restart_shift() {
     assert_eq!(graph.protocol_edges[0].assertion_status, AssertionStatus::Stale);
     assert_eq!(graph.protocol_edges[1].assertion_status, AssertionStatus::Extracted);
 
-    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = tokio::fs::remove_dir_all(&tmp).await;
 }
 
 #[tokio::test]
@@ -728,7 +735,7 @@ async fn c06_calibration_harness_vs_patched_negative_control_and_gate_a_to_d() {
         .1
         .contains("REJECTED_RULE5_SOPHIA_NEGATIVE_CACHE"));
 
-    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = tokio::fs::remove_dir_all(&tmp).await;
 }
 
 #[tokio::test]
@@ -756,7 +763,9 @@ async fn c06_errors_timeouts_missing_binary_and_unexpressible() {
         .is_err());
 
     let dummy_smt = tmp.join("dummy.smt2");
-    std::fs::write(&dummy_smt, "(check-sat)\n").expect("write dummy smt");
+    tokio::fs::write(&dummy_smt, "(check-sat)\n")
+        .await
+        .expect("write dummy smt");
     let timeout_err = VmExecutionBridge::run_solver_command(
         &py,
         &["-c", "import time; time.sleep(5)"],
@@ -810,34 +819,36 @@ async fn c06_errors_timeouts_missing_binary_and_unexpressible() {
         .unwrap_err()
         .contains("REJECTED_RULE1_EXECUTION_INCOMPLETE"));
 
-    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = tokio::fs::remove_dir_all(&tmp).await;
 }
 
-#[test]
-fn c06_non_dry_run_daemon_and_audit_sophia_negative_cache_skip_path() {
+#[tokio::test]
+async fn c06_non_dry_run_daemon_and_audit_sophia_negative_cache_skip_path() {
     let tmp = make_temp_dir("shadow_c06_daemon_sophia");
     let data_dir = tmp.join("data");
     let mem_dir = data_dir.join("memory");
     let pkg_dir = tmp.join("pkg");
     let src_dir = pkg_dir.join("sources");
-    std::fs::create_dir_all(&mem_dir).expect("create mem dir");
-    std::fs::create_dir_all(&src_dir).expect("create src dir");
+    tokio::fs::create_dir_all(&mem_dir).await.expect("create mem dir");
+    tokio::fs::create_dir_all(&src_dir).await.expect("create src dir");
 
-    std::fs::write(
+    tokio::fs::write(
         pkg_dir.join("Move.toml"),
         "[package]\nname = \"c06_iso_pkg\"\nversion = \"0.0.1\"\n",
     )
+    .await
     .expect("write Move.toml");
-    std::fs::write(
+    tokio::fs::write(
         src_dir.join("market.move"),
         "module c06_iso_pkg::market {\n    public fun ping(x: u64): u64 { x }\n}\n",
     )
+    .await
     .expect("write market.move");
 
     let digest_0 = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb";
     let digest_1 = "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf";
     let missions_path = tmp.join("missions.json");
-    std::fs::write(
+    tokio::fs::write(
         &missions_path,
         serde_json::json!([
             {
@@ -861,6 +872,7 @@ fn c06_non_dry_run_daemon_and_audit_sophia_negative_cache_skip_path() {
         ])
         .to_string(),
     )
+    .await
     .expect("write missions.json");
 
     let mut th = sha2::Sha256::new();
@@ -868,7 +880,7 @@ fn c06_non_dry_run_daemon_and_audit_sophia_negative_cache_skip_path() {
     let topo_hex_0 = format!("{:x}", th.finalize());
     let db_path = mem_dir.join("asi_arch_memory.db");
     let py = resolve_test_python();
-    let seed_status = Command::new(&py)
+    let seed_status = tokio::process::Command::new(&py)
         .args([
             "-c",
             r#"
@@ -921,13 +933,14 @@ conn.close()
             digest_0,
         ])
         .status()
+        .await
         .expect("seed isolated sophia db");
     assert!(seed_status.success());
 
     let bin = env!("CARGO_BIN_EXE_shadow-rust-controller");
 
     // 1. `daemon --dry-run`: confirms `if !dry_run` bypasses negative_cache=1 (`sophia_skipped=0`, picks `mission_idx=0`)
-    let dry_out = Command::new(bin)
+    let dry_out = tokio::process::Command::new(bin)
         .args([
             "--isolated",
             "--disable-neo4j",
@@ -947,6 +960,7 @@ conn.close()
             "--dry-run",
         ])
         .output()
+        .await
         .expect("run shadow-rust-controller daemon --dry-run");
     let dry_stdout = String::from_utf8_lossy(&dry_out.stdout);
     assert!(
@@ -962,7 +976,7 @@ conn.close()
     );
 
     // 2. Non-dry-run `daemon`: honors `negative_cache=1` (`sophia_skipped=1`), skips Mission 0, picks Mission 1, and records episode
-    let live_out = Command::new(bin)
+    let live_out = tokio::process::Command::new(bin)
         .args([
             "--isolated",
             "--disable-neo4j",
@@ -981,6 +995,7 @@ conn.close()
             &pkg_dir.display().to_string(),
         ])
         .output()
+        .await
         .expect("run shadow-rust-controller daemon non-dry-run");
     let live_stdout = String::from_utf8_lossy(&live_out.stdout);
     assert!(
@@ -999,7 +1014,7 @@ conn.close()
     );
 
     // 3. Real `audit --isolated --dry-run` entrypoint smoke check
-    let audit_out = Command::new(bin)
+    let audit_out = tokio::process::Command::new(bin)
         .args([
             "--isolated",
             "--disable-neo4j",
@@ -1013,6 +1028,7 @@ conn.close()
             "--dry-run",
         ])
         .output()
+        .await
         .expect("run shadow-rust-controller audit --dry-run");
     let audit_stdout = String::from_utf8_lossy(&audit_out.stdout);
     assert!(
@@ -1023,5 +1039,5 @@ conn.close()
     );
     assert!(audit_stdout.contains("Executing End-to-End Multi-Strategy Audit"));
 
-    let _ = std::fs::remove_dir_all(&tmp);
+    let _ = tokio::fs::remove_dir_all(&tmp).await;
 }

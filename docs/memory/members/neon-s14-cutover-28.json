@@ -1,0 +1,77 @@
+{
+  "member": "neon-s14-cutover-28",
+  "model": "gemini-4-neon-medium",
+  "stage": "Stufe 14 Live-Cutover (d9b373b9) + Stufe 15 Verification (cab4b230)",
+  "commit": "cab4b230f843c54f3fd17a6d8b14f81b837955f0",
+  "updated_at": "2026-11-28T20:53:00Z",
+  "status": "done",
+  "helper_member": "hydro-s14-azure-28",
+  "report_path": "docs/reports/2026-11-28-stage14-live-graphs-priors-ptb-verification.md",
+  "stage15_verification_cab4b230": {
+    "commit": "cab4b230f843c54f3fd17a6d8b14f81b837955f0",
+    "jetson": {
+      "host": "or@192.168.178.36",
+      "sync_script": "scripts/sync_to_jetson.py --sync-only",
+      "files_transferred": 89,
+      "service_trigger": "systemctl --user start shadow-jetson-leontief.service (rc=0)",
+      "timer_status": "active (waiting), enabled",
+      "memory_free_h": "7.3Gi total, 1.3Gi used, 6.0Gi available (0 OOM)",
+      "telemetry_path": "/home/or/shadow1/data/memory/jetson_gpu_telemetry.json",
+      "telemetry": {
+        "backend": "cuda_13_2_cusparse_fp64",
+        "all_guards_passed": true,
+        "row_count": 17,
+        "total_time_ms": 9.291263937950134,
+        "rho_hat": 0.0,
+        "kappa_1": 2.8043725776268014,
+        "updated_at": "2026-11-28T09:45:22Z"
+      }
+    },
+    "local_knowdit_duckpgq_and_lan_neo4j": {
+      "ipc_dir": "C:/Users/User/Desktop/Shadow1/data/memory/shadow_ipc",
+      "knowdit_scan_status": "OK",
+      "knowdit_facts_count": 321,
+      "static_datalog_fact_nodes": 321,
+      "flags_module_edges": 321,
+      "protocol_module_nodes": 181,
+      "leontief_contagion_edges": 6,
+      "duckpgq_sqlite_path": "C:/Users/User/Desktop/Shadow1/data/memory/duckpgq_graph.sqlite3",
+      "duckpgq_vertices_total": 502,
+      "duckpgq_edges_total": 327,
+      "lan_neo4j_uri": "bolt://192.168.178.41:7687",
+      "lan_neo4j_tcp_7687": "REACHABLE",
+      "lan_neo4j_status": "AUTH_NOT_CONFIGURED"
+    },
+    "gcp_billing_check": {
+      "project": "shadow-511912",
+      "consumer": "projects/303598591671",
+      "status": "CONSUMER_SUSPENDED"
+    },
+    "ci_and_sonarqube": {
+      "github_actions_run_id": 46188211813,
+      "github_actions_sha": "cab4b230f843c54f3fd17a6d8b14f81b837955f0",
+      "github_actions_conclusion": "success",
+      "gitlab_pipeline_id": 3127337270,
+      "gitlab_pipeline_iid": 84,
+      "gitlab_pipeline_sha": "cab4b230f843c54f3fd17a6d8b14f81b837955f0",
+      "gitlab_pipeline_status": "success",
+      "sonarqube_pr": 3,
+      "sonarqube_analysis_id": "257a8033-3007-4a01-9c2c-0dfc0ea5d67a",
+      "sonarqube_commit_sha": "cab4b230f843c54f3fd17a6d8b14f81b837955f0",
+      "sonarqube_quality_gate": "OK",
+      "sonarqube_bugs": 0,
+      "sonarqube_vulnerabilities": 0,
+      "sonarqube_code_smells": 0,
+      "sonarqube_issues_total": 0
+    }
+  },
+  "stage14_gcp_d9b373b9": {
+    "commit": "d9b373b9bc36ea34734c22c93efa903ee40203a0",
+    "host": "shadow-control (shadow-511912, europe-west3-a)",
+    "neo4j_status": "SYNCED",
+    "neo4j_nodes_merged": 257,
+    "neo4j_edges_merged": 451,
+    "parallax_9005_hydrated_shared_objects": 18,
+    "sonarqube_sca_mal_2025_21003": "FIXED"
+  }
+}

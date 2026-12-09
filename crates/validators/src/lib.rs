@@ -12,27 +12,32 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AntiFpGateCheck {
+    #[serde(default)]
     pub compiler_supported: bool,
+    #[serde(default)]
     pub primary_completed: bool,
+    #[serde(default)]
     pub secondary_completed: bool,
+    #[serde(default)]
     pub independent_solver_families: bool,
+    #[serde(default)]
     pub vacuous_requires_check_false: bool,
+    #[serde(default)]
     pub patched_ground_truth_zero_fp: bool,
+    #[serde(default)]
     pub fork_reproducibility_score: f64,
+    #[serde(default)]
     pub delta_accum_net: f64,
+    #[serde(default)]
     pub package_digest_matches: bool,
-    #[serde(default = "default_check_true")]
+    #[serde(default)]
     pub reproduced_on_fork: bool,
-    #[serde(default = "default_check_true")]
+    #[serde(default)]
     pub capability_authorization_valid: bool,
     #[serde(default)]
     pub negative_cache_hit: bool,
-    #[serde(default = "default_check_true")]
+    #[serde(default)]
     pub formal_invariant_violated: bool,
-}
-
-fn default_check_true() -> bool {
-    true
 }
 
 impl AntiFpGateCheck {
@@ -175,5 +180,18 @@ mod tests {
         assert!(!report.is_released_for_bounty);
         let r7 = report.rule_evaluations.iter().find(|r| r.rule == ReleaseRule::Rule7ConfidenceThreshold).unwrap();
         assert!(!r7.passed);
+    }
+
+    #[test]
+    fn test_anti_fp_input_fails_closed_on_default_and_empty_json() {
+        let from_json: AntiFpEvaluationInput = serde_json::from_str("{}").unwrap();
+        assert!(!from_json.reproduced_on_fork);
+        assert!(!from_json.capability_authorization_valid);
+        assert!(!from_json.formal_invariant_violated);
+        let r_json = AntiFp5StageGateReport::evaluate(&from_json);
+        assert!(!r_json.is_released_for_bounty);
+
+        let r_def = AntiFp5StageGateReport::evaluate(&AntiFpEvaluationInput::default());
+        assert!(!r_def.is_released_for_bounty);
     }
 }

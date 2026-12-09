@@ -6,6 +6,7 @@ import argparse
 import json
 import re
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -90,7 +91,7 @@ def _parser() -> argparse.ArgumentParser:
         "eval-corpus",
         help="Initialize persistent ASI-Arch Sophia-3/Cognee graph and run labeled calibration synthetic evaluation.",
     )
-    eval_cmd.add_argument("--project-id", default="shadow-511912")
+    eval_cmd.add_argument("--project-id", default="project-6edb9a2f-24f9-4dec-a8c")
 
     fb_cmd = commands.add_parser(
         "record-feedback",
@@ -120,15 +121,36 @@ def _check_schemas() -> int:
     return 0
 
 
+def _sanitize_artifact_path(path: Path) -> Path:
+    """Resolve and validate artifact path against traversal (`pythonsecurity:S8707`)."""
+    candidate = Path(path)
+    if ".." in candidate.parts:
+        raise ValueError(f"Parent directory traversal ('..') rejected: {path}")
+    resolved = candidate.resolve()
+    allowed_roots = (
+        Path.cwd().resolve(),
+        SCHEMA_DIR.parents[1].resolve(),
+        Path(tempfile.gettempdir()).resolve(),
+    )
+    if not any(resolved == root or resolved.is_relative_to(root) for root in allowed_roots):
+        raise ValueError(f"Artifact path outside allowed roots rejected: {resolved}")
+    return resolved
+
+
 def _validate_artifact(artifact: str, path: Path) -> int:
-    schema_path = SCHEMA_DIR / SCHEMA_FILES[artifact]
+    schema_dir = SCHEMA_DIR.resolve()
+    schema_path = (schema_dir / SCHEMA_FILES[artifact]).resolve()
+    if not schema_path.is_relative_to(schema_dir):
+        print("Schema path outside bundled schema directory.", file=sys.stderr)
+        return 2
     try:
+        safe_path = _sanitize_artifact_path(path)
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
-        instance = json.loads(path.read_text(encoding="utf-8"))
+        instance = json.loads(safe_path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         print("Artifact or bundled schema file was not found.", file=sys.stderr)
         return 2
-    except (OSError, json.JSONDecodeError) as error:
+    except (OSError, ValueError, json.JSONDecodeError) as error:
         print(f"Could not read JSON ({type(error).__name__}).", file=sys.stderr)
         return 2
 

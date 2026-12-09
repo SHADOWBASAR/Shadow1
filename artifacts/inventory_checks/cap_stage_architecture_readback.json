@@ -1,0 +1,158 @@
+{
+    "task_id":  "CAP-STAGE-ARCH-READ-02",
+    "mode":  "read_only_sources_single_writer_report_no_commit",
+    "observed_date":  "2026-12-07",
+    "repo":  {
+                 "path":  "C:/Users/User/Desktop/Shadow1",
+                 "branch":  "feat/movy-01-06-integration",
+                 "head":  "1ef6c910ef146f0d59e042e2d9baa5d7f594b43f",
+                 "head_source":  "git worktree list --porcelain and git log -10",
+                 "dirty_preexisting":  true,
+                 "coordination_current_execution":  "C-FULL-ARCHITECTURE-STAGES-1-TO-18-PKG89-20261207",
+                 "coordination_state_pointer":  "docs/progress.json#/pkg84_89_end_to_end_4node_receipts_2026_12_07",
+                 "pointer_is_stale_against_head":  true,
+                 "pointer_head":  "13d6ef3cdbfdb28cb0323d23ca6c66e5617ef874",
+                 "main_worktree":  "C:/Users/User/Desktop/Shadow1-main @ 0ab16baa281e94a779c5d07dafffcfbd0cdd3098"
+             },
+    "path_availability":  {
+                              "implementation_plan_md":  {
+                                                             "exists":  true,
+                                                             "bytes":  900794,
+                                                             "lines":  4712,
+                                                             "latest_chapter":  40,
+                                                             "working_tree_modified_preexisting":  true
+                                                         },
+                              "cap32_to_cap40":  {
+                                                     "exists":  true,
+                                                     "files":  [
+                                                                   "docs/plans/sections/CAP32_GRAPHS_ARROW_IPC_MEMORY.md",
+                                                                   "docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md",
+                                                                   "docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md",
+                                                                   "docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md",
+                                                                   "docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md",
+                                                                   "docs/plans/sections/CAP37_CLEAN_INDEX_WORKTREES_CI_SONAR_STAGES.md",
+                                                                   "docs/plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md",
+                                                                   "docs/plans/sections/CAP39_END_TO_END_SWARM_REPAIR_4NODE_RECEIPTS.md",
+                                                                   "docs/plans/sections/CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md"
+                                                               ]
+                                                 },
+                              "stage17_to_stage19":  {
+                                                         "exists":  true,
+                                                         "files":  [
+                                                                       "docs/plans/stages/STAGE-17.md",
+                                                                       "docs/plans/stages/STAGE-18-PKG-84-89-4node-fullpower-e1e2-and-jetson-receipts.md",
+                                                                       "docs/plans/stages/STAGE-19-PKG-90-95-offensive-leontief-ucb-gcp-parity-and-live-debug.md"
+                                                                   ]
+                                                     },
+                              "user_attached_pkg90_95_plan":  {
+                                                                  "attached_document_available_in_child_context":  false,
+                                                                  "repo_equivalent_available":  "docs/plans/stages/STAGE-19-PKG-90-95-offensive-leontief-ucb-gcp-parity-and-live-debug.md",
+                                                                  "qualification":  "Repository equivalent is not asserted byte-identical to an attachment."
+                                                              },
+                              "user_attached_pkg96_102_plan":  {
+                                                                   "attached_document_available_in_child_context":  false,
+                                                                   "repo_equivalent_available":  false,
+                                                                   "qualification":  "No attachment bytes/path delivered to this child; package 96/97/99 receipts exist, but do not substitute for the PKG96-102 plan."
+                                                               },
+                              "cap41":  {
+                                            "exists_in_current_repo":  false,
+                                            "exists_in_main_worktree_plans":  false
+                                        },
+                              "stage20":  {
+                                              "exists_in_current_repo":  false,
+                                              "exists_in_main_worktree_plans":  false
+                                          },
+                              "antigravity_tracking":  {
+                                                           "path":  "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/.system_generated/swarm/board.jsonl",
+                                                           "exists":  true,
+                                                           "last_modified_local":  "2026-12-03 20:13:55",
+                                                           "members_last_modified_local":  "2026-12-06 02:18:06",
+                                                           "finding":  "Tracked Antigravity board is older than current repo HEAD; no current CAP41/STAGE20 worktree or claim established by board tail or registered git worktrees. Never infer absence of external work from these observations."
+                                                       }
+                          },
+    "architecture_distinction":  {
+                                     "six_maps":  [
+                                                      "Quality Atlas with its four submaps (not four extra engines)",
+                                                      "DualGraph protocol/execution",
+                                                      "BitVector/CSR directed exact graph projection",
+                                                      "HDC 4096-bit approximate signature",
+                                                      "MAP-Elites 4D/10D diversity archive",
+                                                      "S1/S2/S3 phase-oriented workflow map (requested taxonomy; exact attached specification unavailable)"
+                                                  ],
+                                     "six_engines":  [
+                                                         "Kuzu",
+                                                         "LadybugDB",
+                                                         "DuckPGQ",
+                                                         "ArcadeDB",
+                                                         "Neo4j",
+                                                         "HelixDB"
+                                                     ],
+                                     "important_non_equivalence":  "Six conceptual maps are not six physical database engines; CAP32 additionally describes nine specialist schema structures and tier A/B/C roles. HDC similarity cannot establish graph/path or E2 proof. MAP-Elites is a selection archive, not a DB engine.",
+                                     "temporal_phase_shift":  "Source asi_arch_swarm.py:523 executes ordered Phase A cartography, B/C combinatorics/formal synthesis, D falsification. A temporal source/version change also needs explicit as-of version and evidence-time binding; phase orchestration alone does not prove a temporal switch.",
+                                     "delayed_feedback":  "Separate label/effect arrival lag: research/quality_atlas/five_conditions.py:28-39,43-65 varies switch independently from delay=1/8; release_learning.py:388-391 validates modeled_effect_lag_ticks \u003e= 1. No lookahead: decisions at tick t cannot train on labels delivered after t. Do not collapse lag with phase shift."
+                                 },
+    "writer_reader_decision_edges":  [
+                                         {
+                                             "writer":  "research/quality_atlas Atlas/version snapshot",
+                                             "reader":  "mission_filter.rs and bandit_policy.rs, per CAP32:30",
+                                             "decision":  "eligible property/version and bounded mission prior",
+                                             "gap":  "CAP41 S1/S2/S3 attachment absent: require same source_rev, package digest, first_affected/first_fixed and import/effect timestamps at reader"
+                                         },
+                                         {
+                                             "writer":  "edge_memory/kuzu_cpg_engine.py and Kuzu L1/L2",
+                                             "reader":  "kuzu_cache.rs, mission_filter.rs, prover_smt.rs; CAP32:11,27-29",
+                                             "decision":  "structural hints, PropertySpec, sink path",
+                                             "gap":  "Do not count cold parity engine mirrors as independent hot-path decision readers"
+                                         },
+                                         {
+                                             "writer":  "DuckPGQ CSR projection",
+                                             "reader":  "nonlinear_graph_engine.py red-herring sink-distance barrier; CAP32:14",
+                                             "decision":  "distance 0 versus no path versus query unavailable",
+                                             "gap":  "Require matched graph generation and precise semantics before promoting a Tier-C engine"
+                                         },
+                                         {
+                                             "writer":  "Helix HDC signature",
+                                             "reader":  "Rust HdcDeduplicator; CAP32:15",
+                                             "decision":  "near-duplicate seed filtering only",
+                                             "gap":  "Exact directed edge/path and digest verification remain independent"
+                                         },
+                                         {
+                                             "writer":  "PKG92 combination_feedback_delta.jsonl",
+                                             "reader":  "edge_memory/sync_unified_multi_graph.py:6511-6561",
+                                             "decision":  "30-class protocol coupling and subsequent Leontief priors, with Jetson reader named in CAP40:70-81",
+                                             "gap":  "Require source outcome class, artifact digest, checkpoint, generation and observed next-tick decision delta; local PKG99 receipt explicitly not a fresh VM end-to-end loop"
+                                         },
+                                         {
+                                             "writer":  "Jetson leontief_atlas_priors.arrow/.sbf and receipt",
+                                             "reader":  "rust_controller/src/mission_filter.rs:2375-2492; CAP39:52-70",
+                                             "decision":  "mission rescoring and UCB/Movy priority",
+                                             "gap":  "Accept only matching Arrow/SBF generation, SHA-256 and CP; a stale independently valid file is not an atomic pair"
+                                         },
+                                         {
+                                             "writer":  "framework/PARALLAX result",
+                                             "reader":  "isolated SQLite STRICT WAL -\u003e reopened Arrow reader in artifacts/inventory_checks/pkg99_arrow_wal_report.json",
+                                             "decision":  "observed UNPROVEN delta=0",
+                                             "gap":  "Source is checked-in PKG95 receipt, not fresh VM trace; E2/E3 remain zero"
+                                         }
+                                     ],
+    "missed_edges_and_conflicts":  [
+                                       "CAP40:69-81 says combination feedback Class 2/3/4 only and treats Class3 as positive/refuted-proof; current implementation edge_memory/sync_unified_multi_graph.py:6511-6518 accepts 2/3/4/6 but marks Class3 and Class6 as refutations. Implementation-plan chapter40 line 4700 also says 2/3/4/6. Reconcile contracts by typed outcome, never assign positive reward to refutation or calibration.",
+                                       "STAGE19:2 names starting HEAD 22a5c1d5 although 22a5c1d5 predates CAP40/STAGE19 commit 25039551; current HEAD 1ef6c910 and coordination/progress still point at 13d6ef3c, so no phase-20 dispatch can safely rely on these revision labels.",
+                                       "CAP32:17, CAP38:84 intentionally decouple LadybugDB/ArcadeDB parity stores; demanding hot-loop write/read from all six engines would contradict the tier contract and risk duplicate writers.",
+                                       "CAP40 describes patched control, but PKG97 parity receipt reports missing exact checkpoint_full source/control and no patched-control claim; E2=0 E3=0 full_loop_accepted=false must not be promoted on documentation alone.",
+                                       "No attached PKG96-102 plan bytes in this child; CAP41/STAGE20 conceptual S1/S2/S3 precise semantics and acceptance cannot be verified against user attachment. Request parent supply exact attachment path/bytes before claiming plan parity."
+                                   ],
+    "evidence_boundary":  {
+                              "e2":  0,
+                              "e3":  0,
+                              "full_loop_accepted":  false,
+                              "vm_execution_by_this_task":  false,
+                              "shared_plans_modified":  false,
+                              "antigravity_board_modified":  false,
+                              "commit_created":  false
+                          },
+    "verification":  {
+                         "report_json_parse":  "passed",
+                         "exit_code":  0
+                     }
+}

@@ -85,6 +85,35 @@ class MoveFunctionNode:
     content_sha256: str
 
 
+@dataclass(frozen=True)
+class SophiaMissionKey:
+    """Canonical 6-tuple MissionKey matching Rust `storage_router.rs::SophiaMissionKey` (V13).
+
+    Changing ANY of the 6 components produces a distinct cache key and forces re-evaluation
+    while preserving historical episodic knowledge.
+    """
+
+    package_digest: str
+    checkpoint_or_state_hash: str
+    property_id: str
+    object_type_binding_hash: str
+    seed_corpus_digest: str
+    tool_policy_version: str
+
+    def canonical_string(self) -> str:
+        return (
+            f"v13_6tuple|pkg={self.package_digest.strip()}"
+            f"|cp={self.checkpoint_or_state_hash.strip()}"
+            f"|prop={self.property_id.strip()}"
+            f"|obj={self.object_type_binding_hash.strip()}"
+            f"|seed={self.seed_corpus_digest.strip()}"
+            f"|policy={self.tool_policy_version.strip()}"
+        )
+
+    def compute_hash(self) -> str:
+        return hashlib.sha256(self.canonical_string().encode("utf-8")).hexdigest()
+
+
 @dataclass
 class EpisodicRecord:
     """Sophia-3 System-3 episodic memory entry preventing redundant search loops."""
@@ -99,6 +128,8 @@ class EpisodicRecord:
     hit_count: int
     created_at: str
     notes: str
+    cot_trajectory: str = ""
+    negative_cache: int = 0
 
 
 class SophiaEpisodicMemory:
@@ -127,6 +158,8 @@ class SophiaEpisodicMemory:
                     hit_count INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     notes TEXT NOT NULL,
+                    cot_trajectory TEXT DEFAULT '',
+                    negative_cache INTEGER DEFAULT 0,
                     UNIQUE(topology_hash, invariant_id)
                 );
 
@@ -166,6 +199,19 @@ class SophiaEpisodicMemory:
                 );
                 """
             )
+            # Idempotent migration for pre-V13 10-column sophia_episodes databases
+            ep_cols = {
+                row[1]
+                for row in self._conn.execute("PRAGMA table_info(sophia_episodes)").fetchall()
+            }
+            if "cot_trajectory" not in ep_cols:
+                self._conn.execute(
+                    "ALTER TABLE sophia_episodes ADD COLUMN cot_trajectory TEXT DEFAULT ''"
+                )
+            if "negative_cache" not in ep_cols:
+                self._conn.execute(
+                    "ALTER TABLE sophia_episodes ADD COLUMN negative_cache INTEGER DEFAULT 0"
+                )
 
     @staticmethod
     def compute_topology_hash(structural_signature: str) -> str:
@@ -252,23 +298,33 @@ class SophiaEpisodicMemory:
         source_ref: str = "",
         tool_version: str = "",
         assertion_status: str = "CONFIRMED",
+        cot_trajectory: str = "",
+        negative_cache: int | bool | None = None,
     ) -> EpisodicRecord:
         """Store an episodic outcome (with optional version/object provenance) so future runs skip redundant exploration."""
         if assertion_status not in VALID_ASSERTION_STATUSES:
             raise ValueError(f"Unsupported assertion_status: {assertion_status!r}")
         episode_id = f"EP-{hashlib.sha256(f'{topology_hash}:{invariant_id}'.encode()).hexdigest()[:16].upper()}"
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        neg_flag = (
+            int(bool(negative_cache))
+            if negative_cache is not None
+            else (1 if verdict == "dead_end_refuted" else 0)
+        )
         with self._conn:
             self._conn.execute(
                 """
                 INSERT INTO sophia_episodes (
                     episode_id, topology_hash, invariant_id, target_descriptor,
-                    verdict, confidence, tokens_saved_estimate, hit_count, created_at, notes
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
+                    verdict, confidence, tokens_saved_estimate, hit_count, created_at, notes,
+                    cot_trajectory, negative_cache
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
                 ON CONFLICT(topology_hash, invariant_id) DO UPDATE SET
                     verdict = excluded.verdict,
                     confidence = excluded.confidence,
-                    notes = excluded.notes
+                    notes = excluded.notes,
+                    cot_trajectory = CASE WHEN excluded.cot_trajectory != '' THEN excluded.cot_trajectory ELSE sophia_episodes.cot_trajectory END,
+                    negative_cache = excluded.negative_cache
                 """,
                 (
                     episode_id,
@@ -280,6 +336,8 @@ class SophiaEpisodicMemory:
                     tokens_saved_estimate,
                     now,
                     notes,
+                    cot_trajectory,
+                    neg_flag,
                 ),
             )
             self._conn.execute(
@@ -320,6 +378,56 @@ class SophiaEpisodicMemory:
             hit_count=0,
             created_at=now,
             notes=notes,
+            cot_trajectory=cot_trajectory,
+            negative_cache=neg_flag,
+        )
+
+    def lookup_episode_by_mission_key(
+        self,
+        mission_key: SophiaMissionKey,
+        *,
+        include_stale: bool = False,
+    ) -> dict[str, Any] | None:
+        """Query Sophia III using the canonical 6-tuple MissionKey hash (parity with Rust storage_router.rs)."""
+        return self.lookup_episode(
+            mission_key.compute_hash(),
+            mission_key.property_id.strip(),
+            include_stale=include_stale,
+        )
+
+    def record_episode_for_mission_key(
+        self,
+        mission_key: SophiaMissionKey,
+        target_descriptor: str,
+        verdict: str,
+        confidence: float,
+        notes: str,
+        tokens_saved_estimate: int = 1800,
+        *,
+        package_version: str = "",
+        object_id: str = "",
+        source_ref: str = "",
+        assertion_status: str = "CONFIRMED",
+        cot_trajectory: str = "",
+        negative_cache: int | bool | None = None,
+    ) -> EpisodicRecord:
+        """Persist an episode bound to the full 6-tuple SophiaMissionKey (parity with Rust storage_router.rs)."""
+        return self.record_episode(
+            topology_hash=mission_key.compute_hash(),
+            invariant_id=mission_key.property_id.strip(),
+            target_descriptor=target_descriptor,
+            verdict=verdict,
+            confidence=confidence,
+            notes=notes,
+            tokens_saved_estimate=tokens_saved_estimate,
+            package_digest=mission_key.package_digest.strip(),
+            package_version=package_version,
+            object_id=object_id or mission_key.object_type_binding_hash.strip(),
+            source_ref=source_ref,
+            tool_version=mission_key.tool_policy_version.strip(),
+            assertion_status=assertion_status,
+            cot_trajectory=cot_trajectory,
+            negative_cache=negative_cache,
         )
 
     def invalidate_episodes_on_upgrade(
@@ -1386,9 +1494,18 @@ class CogneeFeedbackEngine:
             is_false_positive = True
             fp_reasons.append(f"Low reproducibility score on fork: {reproducibility_score} < 0.95")
 
+        # Strict E2 vs E3 separation (AGENTS.md §4.5): non-positive or <=$100 net economic delta
+        # is recorded as technical E2 sub-threshold rather than suppressed as a False Positive.
+        economic_tier = "E3_BOUNTY_ELIGIBLE" if delta_accum_net > 100.0 else "E2_TECHNICAL_SUB_THRESHOLD"
+        economic_notes: list[str] = []
         if delta_accum_net <= 0.0:
-            is_false_positive = True
-            fp_reasons.append(f"Non-positive net delta accum: {delta_accum_net} <= 0")
+            economic_notes.append(
+                f"Technical E2 sub-threshold net delta accum: {delta_accum_net} <= 0.0 (not marked False Positive)"
+            )
+        elif delta_accum_net <= 100.0:
+            economic_notes.append(
+                f"Technical E2 sub-threshold economic delta: {delta_accum_net} <= 100.0 (below E3 bounty threshold)"
+            )
 
         return {
             "exec_id": exec_id,
@@ -1407,6 +1524,8 @@ class CogneeFeedbackEngine:
             "patched_false_positive_count": patched_false_positive_count,
             "is_false_positive": is_false_positive,
             "fp_reasons": fp_reasons,
+            "economic_tier": economic_tier,
+            "economic_notes": economic_notes,
         }
 
     def cognify_false_positive_and_harness_fix(self, telemetry: dict[str, Any]) -> dict[str, Any]:
@@ -1449,27 +1568,56 @@ class CogneeFeedbackEngine:
         tool_name: str = "",
         solver_family: str = "",
         property_id: str = "",
+        target_key: str = "",
     ) -> CogneePenaltyRecord:
-        """Load phase: update UCB1 penalty in memory; demote automatically after 3x false positives."""
+        """Load phase: update UCB1 penalty in memory idempotently; demote after 3x distinct false positives."""
         now = datetime.now(timezone.utc).isoformat()
+        stable_prop = property_id or "PROP-0"
+        stable_target = target_key or stable_prop
+        event_id = (
+            f"COG-{hashlib.sha256(f'{exec_id}:{pattern_code}:{stable_target}'.encode()).hexdigest()[:16]}"
+            if exec_id
+            else ""
+        )
         with self.memory._conn:
             row = self.memory._conn.execute(
-                "SELECT fp_count, ucb1_penalty, status FROM cognee_fp_penalties WHERE pattern_code = ?",
+                "SELECT fp_count, ucb1_penalty, status, last_updated, last_harness_hint FROM cognee_fp_penalties WHERE pattern_code = ?",
                 (pattern_code,),
             ).fetchone()
+
+            # Idempotent delivery check (AGENTS.md §4.4): duplicate (exec_id, pattern_code, target_key)
+            # must NEVER apply double Cognee penalties.
+            is_duplicate_delivery = False
+            if event_id:
+                existing_evt = self.memory._conn.execute(
+                    "SELECT 1 FROM cognee_telemetry_events WHERE event_id = ? LIMIT 1",
+                    (event_id,),
+                ).fetchone()
+                if existing_evt is not None:
+                    is_duplicate_delivery = True
+
+            if is_duplicate_delivery and row is not None:
+                return CogneePenaltyRecord(
+                    pattern_code=pattern_code,
+                    fp_count=int(row["fp_count"]),
+                    ucb1_penalty=float(row["ucb1_penalty"]),
+                    status=str(row["status"]),
+                    last_updated=str(row["last_updated"]),
+                    last_harness_hint=str(row["last_harness_hint"]),
+                )
 
             if row:
                 current_fp = row["fp_count"] + (1 if is_false_positive else 0)
             else:
                 current_fp = 1 if is_false_positive else 0
 
-            # 3x False Positive automatically demotes in UCB1 scheduler
+            # 3x False Positive automatically demotes in UCB1 scheduler (canonical negative [-0.40, -0.15] convention)
             if current_fp >= 3:
                 status = "DEMOTED_IN_BANDIT"
-                penalty = min(0.95, 0.30 * current_fp)
+                penalty = round(max(-0.40, min(-0.15, -0.15 * current_fp)), 4)
             elif current_fp > 0:
                 status = "WATCHLIST"
-                penalty = 0.15 * current_fp
+                penalty = round(max(-0.40, min(-0.15, -0.15 * current_fp)), 4)
             else:
                 status = "ACTIVE"
                 penalty = 0.0
@@ -1488,11 +1636,10 @@ class CogneeFeedbackEngine:
                 (pattern_code, current_fp, penalty, status, now, harness_fix),
             )
 
-            if exec_id:
-                event_id = f"COG-{hashlib.sha256(f'{exec_id}:{pattern_code}:{now}'.encode()).hexdigest()[:16]}"
+            if event_id:
                 self.memory._conn.execute(
                     """
-                    INSERT OR REPLACE INTO cognee_telemetry_events
+                    INSERT OR IGNORE INTO cognee_telemetry_events
                     (event_id, exec_id, tool_name, solver_family, property_id, pattern_code, execution_status, property_status, is_false_positive, harness_fix, created_at)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
@@ -1501,7 +1648,7 @@ class CogneeFeedbackEngine:
                         exec_id,
                         tool_name or "unknown",
                         solver_family or "unknown",
-                        property_id or "PROP-0",
+                        stable_prop,
                         pattern_code,
                         "COMPLETED",
                         "CONTRADICTED" if is_false_positive else "CONFIRMED",

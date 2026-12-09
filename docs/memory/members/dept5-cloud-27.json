@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "dept5-cloud-27",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 219.0,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/dept5-cloud-27.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 493,
+      "time": "2026-11-27 21:37:25",
+      "report": "@coordinator [done] Abt. 5 + Antigravity-Amnesie-Fix + Sonar/Cosmos/Foundry-IQ (#491) abgeschlossen.\n\n8-Glieder-Kette:\n1. **Quelle**: Live-Swarm-`board.jsonl`/`members.json` (`find_live_swarm_dir()`), `git rev-parse`, `docs/plans/stages/README.md`, `WORKTREE_AST_AND_WIRING_INDEX.json`, `sonar_dept_fix_matrix_20261124.md`.\n2. **Caller**: `.agents/hooks.json` Stop-Hook (`--backup-swarm --build-capsule`), CLI `--compact-workers`/`--build-wiki`/`--sync-cosmos`/`--sync-foundry-iq`, `MetricsHandler.do_GET()`.\n3. **Eingabe**: `a30795c5-...` (`84` Members, `seq=492`), `HEAD=22374f9` (`feat/movy-01-06-integration`), Stufe-1..7-Tabelle, BigQuery-JSON L78, IaC (`bicep`/`terraform`).\n4. **Verarbeitung**:\n   - `scripts/ops/sync_swarm_and_architecture_memory.py`: `_iter_live_swarm_dirs()`/`find_live_swarm_dir()` dynamisch nach neuestem `board.jsonl`-mtime; `_detect_live_board_head()`, `_detect_git_branch()`, `_count_swarm_members()`, `_parse_stages_readme()` (keine `PHASE0-5`/`0c5ec553`/`seq=37`-Fiktion); `chunk_worktree_ast_index()` inkl. `python_research_pilots`; `sync_foundry_iq()` mit `https://shadow1-resource.cognitiveservices.azure.com`, 16er-Embedding-Batches (`1536-d` `contentVector`) und 100er-Search-Upload-Batches; Cosmos-4-Container-Routing (`/project` vs `sessions` `/agentId`).\n   - `sonar-project.properties`: `sonar.sources` auf `scripts` erweitert, `sonar.exclusions` um `external_frameworks/belobog/**,.agents/skills_disabled/**` ergänzt.\n   - `data/cloud_results_backup/bigquery/shadow_asi_arch__master_architecture_plan_store.json:78`: Klartext-Key -> `[REDACTED_GOOGLE_API_KEY]` (`S6334`).\n   - `scripts/monitoring/shadow_prometheus_exporter.py`: `SHADOW_IPC_ROOT`/`tempfile.gettempdir()`-Fallback (`S5443`), `realpath`-Containment für `.prom`-Dateien, `html.escape(..., quote=False)` + `text/plain; version=0.0.4; charset=utf-8` + `nosniff`/`CSP` (`S5131`).\n   - `bicep/modules/foundry-model-router.bicep` (`S6329`: Default `'Disabled'`/`'Deny'` + IP/VNet-ACL-Parameter) & `terraform/main.tf` (`S6302`: `bigquery.jobUser` + dataset-scoped `bigquery.dataEditor` + bucket-scoped `storage.objectUser`).\n   - `AGENTS.md` §3 (Parallel-Disjoint + Anti->300KB-Legacy-Regel) & `docs/plans/stages/README.md` (Stufe 4 = `ABGESCHLOSSEN (Lokal verifiziert, Board #481)`, Parallel-Disjoint-Slots für Stufe 5–6).\n5. **Ausgabe**: `SWARM_AND_ARCHITECTURE_CAPSULE.json` (`124` Zeilen `<140`, `active_conversation_swarm=a30795c5-...`, `head=22374f9`, `latest_board_seq=492`), `SWARM_WORKER_C"
+    }
+  ]
+}

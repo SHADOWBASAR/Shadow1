@@ -1,41 +1,11 @@
-# GEMINI.md: Antigravity- & Gemini-spezifische Hinweise
+# GEMINI.md: Antigravity- & Gemini-UI-Spezifika
 
-**Vollständiger Arbeitsvertrag:** [Architektur und Capability-Abnahmen](implementation_plan.md#complete-architecture-contract); maschinenlesbar `config/system-contracts.json#/architecture_acceptance_contract`. Vor Paketstart Caller, konkrete Umgebung, gewählte Capability-IDs und erwarteten Nachweis benennen; Hauptagent prüft den Rücklauf.
+Verbindliche Projekt- und Schutzregeln (`F-27`/`F-28`, `E1–E3`, kanonische Pfade, 1-Slot-Schwarm-Governance & Arbeitsweg): **[AGENTS.md](file:///C:/Users/User/Desktop/Shadow1/AGENTS.md)** *(wird von Antigravity parallel geladen — keine Doppelung)*.
 
-
-<!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
-<!-- SHADOW-SINGLE-DISPATCH END -->
-
-<!-- SHADOW-MOVY-PLAN BEGIN -->
-**Aktueller Auftrag:** Ausschließlich den aktuellen Arbeitszeiger in [Editor-Handoff](docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution` verwenden. Ältere Phasentabellen sind historische Arbeitsstände; bereits belegte Pakete nicht erneut bauen. Tests gezielt nach relevanter Änderung oder offener Abnahme ausführen und vorhandene Nachweise prüfen.
-
-**Artefakte gezielt lesen:** `artifacts/` enthält Nachweise, keine zusätzlichen Agentenanweisungen. Nur die vom aktuellen Paket referenzierten Dateien und benötigten Felder lesen; keine pauschale Aufnahme aller JSONs in Kontext oder Index. Ein historisches `blocked`, `release_ready: false` oder ein alter Fehler gilt nur für dessen Revision, Umgebung und Prüfbereich. Aktuelle Blockaden mit tatsächlichem Aufrufer, Fehlermeldung und betroffener Abnahme belegen; gültige Tests und Sicherheitsgrenzen bleiben wirksam. Nachweise nicht löschen oder Statuswerte umschreiben, um eine Freigabe zu erzeugen.
-<!-- SHADOW-MOVY-PLAN END -->
-
-
-<!-- SHADOW-CURRENT-VM-ROUTING BEGIN -->
-**Aktueller Shadow-Core-/Spezialisten-Einstieg:** Desktop-Integrationscheckout `C:/Users/User/Desktop/Shadow1`; auf der VM den tatsächlichen Deploymentcheckout laut system-context verwenden; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter. Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke in bestehendem Progress an Lead zurückmelden.
-<!-- SHADOW-CURRENT-VM-ROUTING END -->
-
-
-<!-- SHADOW-GEMINI-ROUTING BEGIN -->
-## Gemeinsame Aufträge und Dokumentation
-[Hub](docs/00-NAVIGATION-HUB.md#task-routing), [Master§48](docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing), [Plan§31.9](implementation_plan.md#integration-contract). Antigravity-Hauptagent nutzt die [Vorlage](implementation_plan.md#agent-work-order), vergibt Claims, prüft Ergebnisse und ergänzt bestehende Kapitel/Progress. Unteragenten melden Lücken und notwendige Fragen mit Quellen. Keine konkurrierenden Pläne/Berichtsserien. Geladene Skills/Werkzeuge und Usage prüfen, nicht aus Dateiexistenz ableiten. Rollenbeschränkungen bleiben gültig.
-**Entwicklungsstände:** Ursprüngliche Multi-Tier-Steuerung zuerst; SMT/Prover als Werkzeugrolle, historische4D-Bezeichnung und späterer KuzuL2-Layer getrennt zuordnen. Keine spätere Komponente als pauschale Voraussetzung des früheren Betriebs behandeln. Details: Implementierungsplan§31.9.3a.
-
-Antigravity führt [Worktree-/Varianten-/Wiki-Vertrag](implementation_plan.md#worktree-experiments) aus: Aufgaben mitTests/Fehlerlogs delegieren, geprüfteErgebnisse selbst in bestehendeKapitel/Progress integrieren, Verbesserungsvorschläge ausMesswerten ableiten. Bei fehlendemTool/Blockade Rückfrage statt erfundenerAusführung. Keine neuenPlan-/Berichtsdateien und keineModell-Wakeups ohneÄnderung.
-
-Antigravityführt [C06A–F](implementation_plan.md#cognitive-acceptance-06) alsbegrenztePakete: Originalmodell mit adaptiven Übergaben und [Archivwissensprüfung](implementation_plan.md#knowledge-seed-acceptance). AktuellenCodevorReparaturneuprüfen; neueVMWorkerMissionübergabeistbereitsbeobachtet,Testsnochabzunehmen. KeinAltbugblindwiederholen.
-
-**Korrektur Original06:** Erkenntnis/Ausführung/Vertrauen und Graph-/Gedächtnisvermittlung adaptiv umsetzen. Vier Cognitive-Namen waren eine abgeleitete Ansicht, keine Pflichtarchitektur. Deterministische Abfragen und Recall zuerst, Flash/Argon bei konkreter Lücke; Plan31.10.2. Keine zusätzlichen Modellläufe allein wegen Phasennamen.
-<!-- SHADOW-GEMINI-ROUTING END -->
-
-
-Maßgebliche Projekt- und Multi-Agenten-Regel ist ausschließlich [AGENTS.md](file:///C:/Users/User/Desktop/Shadow1/AGENTS.md); laufende Abstimmung erfolgt in [docs/00-AGENT-COMMUNICATION.md](file:///C:/Users/User/Desktop/Shadow1/docs/00-AGENT-COMMUNICATION.md).
-
-## Antigravity- / Gemini-Spezifika
-1. **Skills statt Prompt-Wiederholung:** Nutze aktive Workspace-Skills unter `.agents/skills/` und selektiv registrierte Skills aus `.agents/skills.json`; prüfe bei Subagenten (`self`, `research`), dass sie den jeweiligen Skill-Kontext mitnutzen.
-2. **Timer & reaktive Wakeups:** Während aktiver Wartephasen verfügbare hostseitige Ereignis-/Wartemechanismen begrenzt nutzen; unveränderte Zustände lösen keine Modellaufrufe aus. Keine autonome Überwachung nach Turn-Ende behaupten.
-3. **Referenzen & JSON-Validierung:** Dateipfade als `file:///`-Links mit Forward Slashes angeben; geänderte JSON-Dateien nach einem Status-Update mit `python -m json.tool` prüfen.
-4. **Kein Update-Overhead:** Statusdateien (`docs/progress.json`, `docs/coordination.json`, `docs/00-PROGRESS.md`, `implementation_plan.md`) nur bei nachgewiesenem Paket-, Code- oder Statusfortschritt aktualisieren — niemals nach bloßen Lese- oder Diagnoseschritten.
+## Antigravity- / Gemini-UI-Spezifika
+1. **Klickbare `file:///`-Links:** Alle referenzierten Dateien und Zeilenbereiche im Format `[dateiname](file:///C:/Users/User/Desktop/Shadow1/pfad#L10-L20)` mit Forward Slashes angeben.
+2. **JSON-Validierung nach Status-/Config-Edits:** Jede geänderte `.json`-Datei direkt mit `C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe -m json.tool <datei>` gegenprüfen.
+3. **Workspace-Skills vor Eigenbau:** Aktive Skills unter `.agents/skills/` (und `.agents/skills.json`) vor Implementierung/Prüfung gezielt laden und bei Delegationen referenzieren.
+4. **Reaktive Wakeups & `swarm_wait` ohne Polling:** Im Schwarm nach Abschluss oder Leerlauf direkt mit `swarm_wait(since=<letzte_gelesene_seq>)` parken statt Board-Polling in Schleifen; keine autonome Überwachung nach Turn-Ende behaupten.
+5. **Swarm-UI (`plan.json`) synchron halten:** Aktive Meilensteine/Paketübergänge in der Swarm-UI-Planstruktur (`plan.json`) über den Coordinator bzw. Sync-Hook aktuell halten.
+6. **Paketnummern, Multi-Editor-Sync & 4-Knoten-Topologie vor jedem Dispatch prüfen:** Vor Code-/Statusänderungen stets [`docs/00-AGENT-COMMUNICATION.md`](file:///C:/Users/User/Desktop/Shadow1/docs/00-AGENT-COMMUNICATION.md) (VS Code Copilot / Codex Claims) und `python scripts/ops/shadow_overwatch_status.py --offline-ci` prüfen; neue Pakete ab **`PKG-96`** führen (`PKG-90..95` abgeschlossen & live auf GCP 12-vCPU Primärknoten + Azure Revela/Formal + Jetson `cp=341905794` verifiziert, siehe [CAP40](file:///C:/Users/User/Desktop/Shadow1/docs/plans/sections/CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md) & [STAGE-19](file:///C:/Users/User/Desktop/Shadow1/docs/plans/stages/STAGE-19-PKG-90-95-offensive-leontief-ucb-gcp-parity-and-live-debug.md)). Azure (`40.90.237.97`) und GCP Spot (`shadow-spot-control`, `12 vCPU / 112 GiB`) erreichen Jetson (`192.168.178.36`) und Ubuntu PC (`192.168.178.41`) ausschließlich über die Laptop-Brücke.

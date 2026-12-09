@@ -32,7 +32,7 @@ fn discounted_statistics_decay_on_real_observations_only() {
     let mut bandit = Ucb1Bandit::default();
     bandit.update_reward(ToolArm::MovyFuzzer, 1.0);
     bandit.update_reward(ToolArm::Z3Cvc5Smt, 0.0);
-    assert!((bandit.arms[&ToolArm::MovyFuzzer].discounted_pulls - 0.98).abs() < 1e-10);
+    assert!((bandit.arms[&ToolArm::MovyFuzzer].discounted_pulls - 0.95).abs() < 1e-10);
     assert_eq!(bandit.arms[&ToolArm::MovyFuzzer].pulls, 1);
 }
 

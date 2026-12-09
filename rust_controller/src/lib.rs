@@ -8,12 +8,18 @@
 //! - Cloud sync: BigQuery (`shadow-511912.shadow_asi_arch`) & GCS (`gs://shadow-511912-asi-arch-artifacts`).
 
 pub mod accumulation_engine;
+pub mod bandit_policy;
 pub mod cloud_sync;
 pub mod cluster_coordinator;
+pub mod cross_protocol_correlator;
 pub mod dual_graph;
 pub mod framework_adapters;
+pub mod invariant_synthesizer;
+pub mod kuzu_cache;
+pub mod mission_filter;
 pub mod monitor;
 pub mod multi_protocol_aggregator;
+pub mod offline_poc_bundle;
 pub mod parallax_fork;
 pub mod property_spec;
 pub mod prover_smt;
@@ -31,8 +37,8 @@ pub mod vm_execution_bridge;
 #[path = "generated_invariants.rs"]
 pub mod generated_invariants;
 
-/// Explicit bindings ensuring all 28 local path crates are linked and verifiable.
-/// The 5 `shadow_adapter_*` crates are actively wired in `vm_execution_bridge` and `framework_adapters`.
+/// Explicit bindings for all 28 active local workspace, Movy adapter, and tool adapter crates
+/// (16 `crates/*` + 7 `crates_movy_adapted/*` + 5 `adapters/*` = 28, restored and functionally wired in PKG-15).
 #[doc(hidden)]
 #[allow(unused_imports)]
 pub mod _bound_crates {
@@ -43,6 +49,11 @@ pub mod _bound_crates {
     pub use movy_adapter_orchestrator as _;
     pub use movy_adapter_sequence as _;
     pub use movy_adapter_smt as _;
+    pub use shadow_adapter_decompiler as _;
+    pub use shadow_adapter_rust_fuzz as _;
+    pub use shadow_adapter_sui_compiler as _;
+    pub use shadow_adapter_sui_prover as _;
+    pub use shadow_adapter_sui_simulation as _;
     pub use shadow_campaign_controller as _;
     pub use shadow_capability_registry as _;
     pub use shadow_context_builder as _;
@@ -63,7 +74,7 @@ pub mod _bound_crates {
 
 /// Returns the total count of locally bound workspace and adapter crates (28).
 #[inline]
-pub fn bound_local_crates_count() -> usize {
+pub const fn bound_local_crates_count() -> usize {
     28
 }
 

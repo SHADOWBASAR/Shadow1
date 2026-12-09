@@ -32,21 +32,35 @@ impl FlashWrapper {
                     package: MoveAddress::from_str("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb").ok()?,
                     coin_a: MoveTypeTag::Struct(usdc_coin.clone()),
                     coin_b: MoveTypeTag::Struct(sui_coin.clone()),
-                    global_config: SuiObjectInputArgument::from_address(MoveAddress::from_str("0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f").ok()?),
+                    global_config: SuiObjectInputArgument::immutable_from_address(MoveAddress::from_str("0xdaa46292632c3c4d8f31f23ea0f9b36a28ff3677e9684980e4438403a67a3d8f").ok()?, 1),
                     pool: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab").ok()?),
-                    clock: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x6").ok()?),
+                    clock: SuiObjectInputArgument::immutable_from_address(MoveAddress::from_str("0x6").ok()?, 1),
                 },
                 sui_coin,
                 amount,
             ))
         } else if lower.contains("nemo") {
+            let pkg_str = std::env::var("SHADOW_NEMO_PACKAGE").unwrap_or_else(|_| {
+                "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7".to_string()
+            });
+            let ver_str = std::env::var("SHADOW_NEMO_VERSION").unwrap_or_else(|_| {
+                "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e8".to_string()
+            });
+            let py_state_str = std::env::var("SHADOW_NEMO_PY_STATE").unwrap_or_else(|_| {
+                "0x0a1a2add0df5da92dacc11df83559562e64480132bd596162acc4592061231e7".to_string()
+            });
             Some(Self::new(
                 FlashProvider::Nemo {
-                    package: MoveAddress::from_str("0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809").ok()?,
+                    package: MoveAddress::from_str(&pkg_str).ok()?,
                     coin: MoveTypeTag::Struct(sui_coin.clone()),
-                    version: SuiObjectInputArgument::from_address(MoveAddress::from_str("0xe05dafb5133bcffb8d59f4e12465dc0e9faeaa05e3e342a08fe135800e3e4407").ok()?),
-                    py_state: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab").ok()?),
-                    clock: SuiObjectInputArgument::from_address(MoveAddress::from_str("0x6").ok()?),
+                    version: SuiObjectInputArgument::immutable_from_address(
+                        MoveAddress::from_str(&ver_str).ok()?,
+                        1,
+                    ),
+                    py_state: SuiObjectInputArgument::from_address(
+                        MoveAddress::from_str(&py_state_str).ok()?,
+                    ),
+                    clock: SuiObjectInputArgument::immutable_from_address(MoveAddress::from_str("0x6").ok()?, 1),
                 },
                 sui_coin,
                 amount,
@@ -288,6 +302,8 @@ fn shift_existing_commands(commands: &mut [MoveSequenceCall], input_offset: u16,
     }
 }
 
+pub const MIN_VALID_PYTH_VAA_BYTES: usize = 64;
+
 pub fn decode_pyth_vaa_bytes(raw: &str) -> Vec<u8> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -303,6 +319,12 @@ pub fn decode_pyth_vaa_bytes(raw: &str) -> Vec<u8> {
         }
     }
     trimmed.as_bytes().to_vec()
+}
+
+/// Returns `true` only when `raw` decodes to at least `MIN_VALID_PYTH_VAA_BYTES` (64 bytes),
+/// rejecting 8-byte dummy headers like `"504e415501000000"`.
+pub fn is_valid_pyth_vaa_bytes(raw: &str) -> bool {
+    decode_pyth_vaa_bytes(raw).len() >= MIN_VALID_PYTH_VAA_BYTES
 }
 
 pub const CANONICAL_WORMHOLE_PKG: &str =
@@ -408,6 +430,16 @@ pub fn inject_pyth_pull_oracle_ptb_prefix_with_vaa_and_pkg(
     vaa_hex_or_raw: &str,
     pyth_pkg: MoveAddress,
 ) {
+    let decoded_vaa = decode_pyth_vaa_bytes(vaa_hex_or_raw);
+    if decoded_vaa.len() < MIN_VALID_PYTH_VAA_BYTES {
+        tracing::warn!(
+            "Rejecting invalid Pyth VAA payload ({} bytes < {} minimum; e.g. 8-byte dummy header); skipping 4-step Pyth PTB prefix injection",
+            decoded_vaa.len(),
+            MIN_VALID_PYTH_VAA_BYTES
+        );
+        return;
+    }
+
     let wormhole_state_tag = MoveStructTag::from_str(
         "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a::state::State",
     )
@@ -429,7 +461,7 @@ pub fn inject_pyth_pull_oracle_ptb_prefix_with_vaa_and_pkg(
                 .expect("valid price info tag")
             });
 
-    let vaa_bytes = decode_pyth_vaa_bytes(vaa_hex_or_raw)
+    let vaa_bytes = decoded_vaa
         .into_iter()
         .map(InputArgument::U8)
         .collect::<Vec<_>>();
@@ -500,6 +532,23 @@ mod tests {
             FlashWrapper::from_venue("nemo", 1000).map(|w| w.provider),
             Some(FlashProvider::Nemo { .. })
         ));
+        let nemo = FlashWrapper::from_venue("nemo", 1000).expect("nemo flash wrapper");
+        let cetus = FlashWrapper::from_venue("cetus", 1000).expect("cetus flash wrapper");
+        let deepbook = FlashWrapper::from_venue("deepbook", 1000).expect("deepbook flash wrapper");
+        assert_ne!(nemo.package_address(), deepbook.package_address());
+        assert_ne!(nemo.package_address(), cetus.package_address());
+        let clock_addr = MoveAddress::from_str("0x6").unwrap();
+        for obj in nemo.object_addresses() {
+            if obj == clock_addr {
+                continue;
+            }
+            assert!(!cetus.object_addresses().contains(&obj), "nemo must not reuse cetus objects");
+            assert!(!deepbook.object_addresses().contains(&obj), "nemo must not reuse deepbook objects");
+        }
+        assert!(matches!(
+            FlashWrapper::from_venue("suilend", 1000).map(|w| w.provider),
+            Some(FlashProvider::Suilend { .. })
+        ));
         assert!(matches!(
             FlashWrapper::from_venue("deepbook", 1000).map(|w| w.provider),
             Some(FlashProvider::DeepBookV3 { .. })
@@ -527,7 +576,8 @@ mod tests {
                 arguments: vec![SequenceArgument::Input(0), SequenceArgument::Result(0)],
             })],
         };
-        inject_pyth_pull_oracle_ptb_prefix_with_vaa(&mut seq, "0xdeadbeef");
+        let valid_vaa = format!("0x504e4155{}", "ab".repeat(64));
+        inject_pyth_pull_oracle_ptb_prefix_with_vaa(&mut seq, &valid_vaa);
         assert_eq!(seq.inputs.len(), 6);
         assert_eq!(seq.commands.len(), 5);
         match &seq.commands[4] {
@@ -535,6 +585,26 @@ mod tests {
                 assert_eq!(mc.arguments, vec![SequenceArgument::Input(5), SequenceArgument::Result(4)]);
             }
             other => panic!("unexpected command: {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_inject_pyth_prefix_rejects_short_dummy_vaa() {
+        for dummy in ["504e415501000000", "0xdeadbeef", ""] {
+            assert!(!is_valid_pyth_vaa_bytes(dummy));
+            let mut seq = MoveSequence {
+                inputs: vec![InputArgument::U64(42)],
+                commands: vec![MoveSequenceCall::Call(MoveCall {
+                    module_id: MoveAddress::two(),
+                    module_name: "pool".to_string(),
+                    function: "swap".to_string(),
+                    type_arguments: vec![],
+                    arguments: vec![SequenceArgument::Input(0), SequenceArgument::Result(0)],
+                })],
+            };
+            inject_pyth_pull_oracle_ptb_prefix_with_vaa(&mut seq, dummy);
+            assert_eq!(seq.inputs.len(), 1, "dummy VAA '{}' must not mutate inputs", dummy);
+            assert_eq!(seq.commands.len(), 1, "dummy VAA '{}' must not inject commands", dummy);
         }
     }
 }

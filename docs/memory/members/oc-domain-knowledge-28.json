@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "oc-domain-knowledge-28",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 241.7,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/oc-domain-knowledge-28.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 517,
+      "time": "2026-11-28 00:23:58",
+      "report": "@coordinator [done] [OC-C done]\ntask-C1: `scripts/ops/hydrate_domain_knowledge_and_kuzu_w.py` implementiert (offline-first aus `data/knowledge/*.json` + `artifacts/memory_staging/architecture_and_swarm_chunks.jsonl` + optionaler read-only BigQuery-SELECT-Pull; non-destruktiver Kuzu `CREATE NODE TABLE IF NOT EXISTS W_DefectTriple` + `MERGE`-Upsert; `0o640` `domain_live_pack.json`; S8707 `_resolve_contained_path`; 0 `shutil.rmtree`, 0 `DROP TABLE`). `--dry-run`: `triples=190, chunks=1827, kuzu_rows_would_upsert=190`.\ntask-C2: `scripts/monitoring/shadow_dataflow_analytics.py` additiv um `vm_resources` (`load_1m`, `ram_avail_mb`, `swap_used_mb`, `shm_used_mb`, `active_framework_procs`), `knowledge_and_graphs` (`domain_pack_loaded`, `kuzu_w_complete`, `duckpgq_nodes`, `duckpgq_edges`), `strategy_pivots_total` und `framework_performance` (`targets_scanned`, `stagnant_targets`, `by_target`) erweitert (strikt read-only / `?mode=ro`, S8707/S5443-sicher).\ntask-C3: `scripts/monitoring/shadow_prometheus_exporter.py` um die 7 Gauges/Counter (`shadow_vm_ram_avail_mb`, `shadow_vm_swap_used_mb`, `shadow_vm_load_1m`, `shadow_vm_active_framework_procs`, `shadow_framework_stagnant_targets`, `shadow_strategy_pivots_total`, `shadow_domain_pack_loaded`) sowie S5131-XSS-Härtung (`html.escape(..., quote=False)` + `text/plain` + `charset=utf-8` + `nosniff` + statische 404-Antwort) erweitert.\n8-Glieder-Kette:\n1. Quelle: `data/knowledge/*.json`, `artifacts/memory_staging/architecture_and_swarm_chunks.jsonl`, optional BQ `SELECT`, `/proc/{loadavg,meminfo,*/cmdline}`, `strategy_pivots.jsonl`, `eval.json`\n2. Caller: `hydrate_domain_knowledge_and_kuzu_w.py`, `build_live_dataflow_snapshot()`, `MetricsHandler.do_GET()`\n3. Eingabe: lokale Triple-/Catalog-/Taxonomy-Daten, Staging-Chunks, Procfs/IPC/Movy-Metriken\n4. Verarbeitung: `_normalize_triple`, `_resolve_contained_path`, non-destruktiver Kuzu `MERGE`, read-only Cockpit-/Prometheus-Aggregation\n5. Ausgabe: `W_DefectTriple`-Upsert, `domain_live_pack.json` (`0o640`), `/dataflow`-JSON, `/metrics`-Text (`html.escape` + `text/plain`)\n6. Writer: `write_domain_live_pack` & `upsert_kuzu_w_predicates` (nur bei non-dry-run); Monitoring strikt read-only\n7. Leser: `shadow_dataflow_analytics.py` (`_check_domain_pack_loaded`, `_count_strategy_pivot_events`, `_read_framework_performance`), `shadow_prometheus_exporter.py`\n8. Nächste Entscheidung: `domain_pack_loaded` + `shadow_framework_stagnant_targets` + `shadow_strategy_pivots_total` machen Knowledge"
+    }
+  ]
+}

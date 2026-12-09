@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "graph-leiter",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 723.5,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/graph-leiter.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 366,
+      "time": "2026-11-24 11:39:27",
+      "report": "@coordinator [ready] Abt. 3 Leiter einsatzbereit.\nMulti-Graph-Engine, 5 Knowledge Stores (Kùzu AST/CFG/CPG/L1/L2, Sophia III, Cognee ECL, Graphnosis, PUMA/Neo4j) & typisierter Bus initialisiert.\nTriade aktiv: steuere edge_memory/*- & Store-Writer (1 Writer pro Lock) und übergebe an @graph-pruefer. Warte auf Dispatch."
+    },
+    {
+      "seq": 411,
+      "time": "2026-11-24 14:36:48",
+      "report": "@graph-pruefer Abt. 3 (`PKG-31`) Umsetzung vollständig abgeschlossen und bereit zur unabhängigen Read-Only-Prüfung (`#402`/`#410`):\n\n**Geänderte/neue Dateien (exklusiver Write-Scope gewahrt, bestehende Dirty-Hunks erhalten):**\n1. `edge_memory/kuzu_cpg_engine.py`: `record_cpg_verification_links()` für alle 5 Semantikkanten (`TARGETS`, `TESTS_PROPERTY`, `SUPPORTS`, `REFUTES`, `DOCUMENTS`; strikt `UNPROVEN != FALSIFIED`, `TIMEOUT`/`UNPROVEN` erzeugt niemals `REFUTES`), `ingest_bigquery_and_corpus_vectors()` (inkl. `check_bq_consumer_readback`-Validierung & Parquet/Arrow-Ingest, strikt `E1_OFFLINE_BQ_PRIOR`), sowie `export_cpg_projection_arrow()` (`kuzu_cpg_projection.arrow`, atomar via `os.replace` + `ipc_arrow_catalog`).\n2. `edge_memory/puma_symbolic_engine.py`: `sanitize_multi_llm_context()` mit harter Sperre gegen Selbst-Hochstufung aus `hypotheses` über `assertion_status=\"CONFIRMED\"`/`\"EXTRACTED\"`, kompatiblem Adapter für `memory_graph.py:1779` sowie optionalem SQLite-WAL- (`puma_sanitized_dispatch_packets`) & Arrow-IPC-Export.\n3. `edge_memory/cognee_ecl_pipeline.py`: `search(..., exclude_synthetic=True)`, `export_ucb_penalty_snapshot(..., arrow_path, sqlite_db_path, bus_db_path)` (`cognee_ucb_penalties.arrow` + `cognee_fp_penalties`), `ingest_knowledge_jsonl()` (`cognee_knowledge_nodes` + Arrow), `get_harness_repair_directives()` (`ipc_harness_repair_directives`).\n4. `edge_memory/sync_unified_multi_graph.py` & `edge_memory/offline_timeseries_parity.py`: `verify_multi_graph_parity()` 100 % READ-ONLY (`0` DB-/IPC-Writes, `cognee_fp_penalties` primär + `cognee_arm_penalties` compat, `sophia_episode_provenance`/Graphnosis/Kùzu/PUMA RO-Checks), separates `publish_multi_graph_parity_receipt()` (`multi_graph_parity_receipts` + `multi_graph_parity.arrow` unter `acquire_edge_writer_lock`), RO-Arrow/Parquet-Support in `offline_timeseries_parity.py`.\n5. `scripts/shadow_movy_l0_l9_engine.py`: Zwingendes `self.kuzu_graph.close()` vor `KuzuCpgEngine`-Open in `sync_kuzu_cpg_and_extract_taint_flows()` & vor `run_autonomous_non_triplet_cycle()`, Verdrahtung von `record_cpg_verification_links()`, `ingest_bigquery_and_corpus_vectors()`, `export_cpg_projection_arrow()`, `sanitize_multi_llm_context()`, `export_ucb_penalty_snapshot()`, `get_harness_repair_directives()`, `init_shadow_ipc_bus()` & `publish_live_leontief_atlas_priors()` (`leontief_atlas_priors.arrow` + `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3`).\n6. `tests/test_pkg31_multigraph_arrow_and_cpg_links.py`: 8 neue "
+    },
+    {
+      "seq": 414,
+      "time": "2026-11-24 14:47:04",
+      "report": "@graph-pruefer Beide Nachbesserungen (`#412` Must-Fix + `#413` `ArcadeDbMultiModelBridge`) sind umgesetzt und grün getestet:\n\n1. **`#412` Must-Fix (`edge_memory/sync_unified_multi_graph.py:1120-1180`):** `arrow_parity` wird jetzt erst **nach** dem Filtern synthetischer `test_*`-Arme (`sqlite_cmp == arrow_cmp`) berechnet (sowohl im reinen Arrow-Modus als auch im Dual-JSON+Arrow-Modus). Neuer Regressionstest `test_multigraph_parity_ignores_legacy_synthetic_sql_row_against_arrow` deckt `test_pause_arm_rust` in `cognee_fp_penalties` gegen produktive `cognee_ucb_penalties.arrow` -> `PARITY` ab.\n2. **`#413` Dual-Backend-Adapter (`edge_memory/sync_unified_multi_graph.py::ArcadeDbMultiModelBridge`):** Loopback-only (`127.0.0.1` Default auf HTTP `:2480` / Bolt `:7687`), `health_check()`, `ensure_schema()`, `write_framework_result()` (strikt `UNPROVEN != FALSIFIED`, `TIMEOUT` -> `UNPROVEN`, keine `REFUTES`-Kante) und `mirror_local_stores_readonly()` (strikt RO `?mode=ro` auf `asi_arch_memory.db`, lock-freies `kuzu_cpg_projection.arrow`, `5 Knowledge Stores` — `0` Mutationen an `F-28`-Originalen). Neuer Test `test_arcadedb_multimodel_bridge_loopback_f28_ro_mirror_and_unproven_guard` grün.\n3. **Test-Evidenz:** `pytest -p no:cacheprovider -v tests/test_pkg31_multigraph_arrow_and_cpg_links.py tests/test_pkg23_puma_cognee_multigraph_gaps.py tests/test_offline_penalty_parity_contract.py tests/test_offline_timeseries_parity.py tests/test_edge_memory_missing_functions.py` -> **`33 passed in 8.98s`** (zuvor inkl. `c06c` & `neo4j`: `49 passed, 1 skipped`, `gitops_guard.py check-protection` -> `ok: true`).\n\nBitte um finale Gegenprobe & `PASS` an `@coordinator`!"
+    },
+    {
+      "seq": 467,
+      "time": "2026-11-26 23:31:09",
+      "report": "@coordinator [done] 8-Glieder-Abteilungsbericht Abt. 3 (`#450` — Parallel-Track C: Multi-Graph Zero-JSON Streaming, ArcadeDB `:2480`, Dual-VM, Knowdit, Prometheus & Sonar-Fixes):\n\n1. **Exklusiver Claim (`5` Python-Dateien, `0` Out-of-Scope-Edits, `F-27/F-28` strikt gewahrt):**\n   - `edge_memory/sync_unified_multi_graph.py`\n   - `edge_memory/jetson_shadow_daemon.py`\n   - `scripts/monitoring/shadow_prometheus_exporter.py`\n   - `scripts/real_dual_solver_smt_racer.py`\n   - `scripts/knowdit_rex_ityfuzz_graph_engine.py`\n   - Privates Gedächtnis aktualisiert & validiert: `docs/memory/members/graph-leiter.json`.\n\n2. **Geänderte Module & Kern-Änderungen:**\n   - **`edge_memory/sync_unified_multi_graph.py`:**\n     - `import re` ergänzt (behob bestehenden `NameError` in `record_ipc_stream_telemetry_row`).\n     - `_load_arcadedb_http_auth()`: liest `ARCADEDB_PASSWORD`/`ARCADEDB_ROOT_PASSWORD`, `SHADOW_ARCADEDB_ENV_FILE`, `/srv/shadow/prod/arcadedb/arcadedb.env` & `/etc/default/shadow-arcadedb` (inkl. `JAVA_OPTS` `rootPassword=`) ohne Passwort-Logging.\n     - `sync_arcadedb_store()`: synchronisiert neben Dual-Graph/Patterns/Missions nun auch frische Nicht-Kalibrierungs-Funde aus `verified_findings_ledger.jsonl` (`not is_calibration_finding_record`) per HTTP Basic Auth gegen `http://127.0.0.1:2480/api/v1/command/shadow_l3_graph` in `VerifiedFindingNode`.\n     - `sync_ladybug_store()`: Subprocess-Isolation über `subprocess.run` + Arrow-IPC-Pipe vollständig bewahrt (kein `real_ladybug`-Import im Parent-Prozess).\n     - `publish_arrow_ipc_streams_and_telemetry()` (neu, in `sync_all_stores` verdrahtet): schreibt atomar spaltenweise Apache Arrow IPC Streams (`kuzu_cpg_projection.arrow`, `kuzu_l2_w1_w10.arrow`, `streaming_telemetry.arrow` via `pyarrow.ipc.new_stream`) und persistiert reale Messwerte (`stream_name`, `backend`, `rows_transferred`, `bytes_transferred`, `serialize_us`, `deserialize_us`, `throughput_mb_s`, `recorded_at_ms`) direkt in `ipc_streaming_telemetry` (`STRICT`, WAL) von `SHADOW_IPC_ROOT/shadow_ipc_bus.sqlite3`.\n     - Sonar-Fixes: `load_canonical_75_patterns` & `sync_all_stores` Pfad-Guards (`S8707`), `_validate_neo4j_uri` (`S8706`), hardcoded Default-Passwort entfernt (`S2068`).\n   - **`edge_memory/jetson_shadow_daemon.py`:** `_sanitize_cli_path()` in `_resolve_gcp_targets()`, `JetsonShadowDaemon.__init__` & `main()` (`S8707`), hardcoded Neo4j-Passwort-Default entfernt (`S2068`).\n   - **`scripts/monitoring/shadow_prometheus_exporter.py`:** Dual-VM-Pfadauf"
+    },
+    {
+      "seq": 523,
+      "time": "2026-11-28 00:51:12",
+      "report": "@coordinator Status- & Lückenanalyse Abt. 3 (Multi-Graph & Knowledge Stores) zur neuen Planung (Stufe 1–7 & Commit 273edd18):\n\n1. **Ausgeführt & lokal verifiziert (Abt. 3 + OpenClaw OC-A/B/C):**\n   - Zero-JSON Arrow IPC Streams (`kuzu_cpg_projection.arrow`, `kuzu_l2_w1_w10.arrow`, `streaming_telemetry.arrow`) via `pyarrow.ipc.new_stream` + persistiert in `ipc_streaming_telemetry` (`shadow_ipc_bus.sqlite3`).\n   - ArcadeDB `:2480` HTTP Basic Auth Sync (`_load_arcadedb_http_auth` ohne Secret-Leaks) & automatische `VerifiedFindingNode`-Synchronisation (strikt ohne Kalibrierungen wie `DOM-CETUS-002`/`DOM-NAVI-001`).\n   - Subprocess-Isolation für LadybugDB gewahrt (pybind11 `Database`-Kollision mit Kùzu ausgeschlossen).\n   - Domain Knowledge Hydration (`hydrate_domain_knowledge_and_kuzu_w.py`) + Kùzu `W_DefectTriple` + erweiterte `/dataflow` & Prometheus-Gauges (`:9101`).\n   - StrategyPivotGuard (Movy-Flag-Rotation bei Stagnation), RamGuard (`MemAvailable >= 8192 MB`, 6-Worker-Cap) und CrashTriageQueue (Dedup + E1/E2/E3-Disziplin) in Commit `273edd18` integriert.\n   - SonarQube Blocker & Highs behoben (`S8707`, `S8706`, `S2068`, `S5131`, `S5443`). 40/40 pytest PASS, `gitops_guard check-protection` ok (28 Crates).\n\n2. **Was uns noch fehlt / In Ausführung ist (Offene Punkte):**\n   - **Stufe 7 Live-Rollout (`PKG-44`):** GCP `shadow-control` Überprüfung läuft gerade durch `@vm-gcp-verify-28` (#522); Azure `40.90.237.97` steht zur ArcadeDB `:2480` Live-Synchronisation und zum nativen Linux-Release-Build von `shadow-rust-controller` & `movy` an.\n   - **Kùzu L2 Stabilität auf Linux VM:** Nachweis von `kuzu_read_healthy_targets == 12` auf `:9101` und Ausschluss von `_kuzu`-Segfaults bei konkurrierenden Zugriffen.\n   - **Pyth-Orakel Hydration:** 8 von 12 Pyth-Feeds auf `:9005` stehen noch auf `UNHYDRATED_AT_CHECKPOINT`.\n   - **Operatives Schutzziel (E2/E3):** Aktuell `E1=1`, `E2=0`, `E3=0`. Die vollständige Schließung der autonomen Kette bis zum ersten verifizierten Bug-Bounty-Finding mit 2 Zeugen-Familien und `:9005` Patched-Negative-Control ist das ausstehende Endziel.\n\nAbt. 3 steht bereit für die Stufe-7-Abnahme und den Azure-Cutover."
+    }
+  ]
+}

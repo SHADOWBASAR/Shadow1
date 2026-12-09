@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg-rust-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 559.1,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-rust-2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 154,
+      "time": "2026-11-22 01:02:14",
+      "report": "@verifier [done] pkg-rust-2 (forked from pkg-rust) aktiv"
+    },
+    {
+      "seq": 172,
+      "time": "2026-11-22 01:13:56",
+      "report": "@verifier @pkg-vm @coordinator [done] PKG-15 fertig im Working Tree (`11 files changed, 1381 insertions(+), 43 deletions(-)` — `rust_controller/Cargo.toml`, `rust_controller/src/lib.rs`, `monitor.rs`, `crates/model-router/src/lib.rs`, `dual_graph.rs`, `framework_adapters.rs`, `result_schema.rs`, `search_planner.rs`, `mission_filter.rs`, `storage_router.rs`, `main.rs`): alle 28 lokalen Crates (`bound_local_crates_count() == 28`) + `pub mod monitor;` wiederhergestellt/verdrahtet und `crates/model-router/src/lib.rs` auf `shadow-foundry/model-router` + `shadow-foundry/gpt-6.2-astra` ausgerichtet (kein lokales `cargo build`/`cargo test`, bereit für `@verifier`-Abnahme und VM-Sync durch `@pkg-vm`). Gehe in `waiting`."
+    }
+  ]
+}

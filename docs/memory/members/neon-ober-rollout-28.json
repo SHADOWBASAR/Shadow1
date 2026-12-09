@@ -1,0 +1,146 @@
+{
+  "agent_id": "neon-ober-rollout-28",
+  "model": "gemini-4-neon-medium",
+  "subagent": {
+    "agent_id": "hydro-sub-azure-28",
+    "model": "gemini-4-hydrogen-medium",
+    "board_seq": 558,
+    "capsule": "docs/memory/members/hydro-sub-azure-28.json",
+    "status": "done_waiting_f27"
+  },
+  "stage": "STAGE-12 Live-Cutover & Multi-CI-Gate",
+  "target_commit": "6f45d4a2a0537d66aa3dbbd06199d230b888480a",
+  "gcp_shadow_control": {
+    "project": "shadow-511912",
+    "zone": "europe-west3-a",
+    "repos_synced": [
+      "/mnt/disks/shadow-data/Shadow1_release@6f45d4a2",
+      "/mnt/disks/shadow-data/Shadow1@6f45d4a2"
+    ],
+    "build_duration": "1m 03s",
+    "binary_path": "/usr/local/bin/shadow-rust-controller",
+    "binary_sha256": "e777f77b73948bf0421d2e5a5d728e572b558fbe85cfdace741b5973e1370505",
+    "backup_binary_path": "/usr/local/bin/shadow-rust-controller.bak-pre-6f45d4a2",
+    "backup_binary_sha256": "4781b8f3e9883b47d24f8eb9f800e9b887b77d3634a47f2a75175362ee6f61a1",
+    "services_restarted": {
+      "shadow-rust-controller.service": {
+        "state": "active (running)",
+        "main_pid": 2026903,
+        "crates_bound": 28,
+        "monitor_ok": true,
+        "neo4j_updated": true
+      },
+      "shadow-movy-orchestrator.service": {
+        "state": "active (running)",
+        "main_pid": 2026901
+      }
+    },
+    "readback": {
+      "disk_root": "/dev/root 242G 179G 63G 75% /",
+      "metrics_9101": {
+        "shadow_neo4j_up": 1,
+        "neo4j_dual_graph_nodes": 809,
+        "neo4j_relationships": 53831,
+        "shadow_movy_process_probe_up": 1,
+        "shadow_vm_active_framework_procs": 5,
+        "shadow_ram_used_bytes": 35100602368
+      },
+      "dataflow_9101": {
+        "schema_version": "shadow.dataflow.v1",
+        "sbf_magic_valid": true,
+        "sbf_row_count": 17,
+        "arrow_magic_valid": true,
+        "arrow_row_count": 17,
+        "checkpoint_seq": 341905794,
+        "kuzu_l2_nodes": 9116,
+        "kuzu_l2_edges": 11069,
+        "kuzu_index_status": "COMPLETE",
+        "parallax_9002_up": true,
+        "parallax_9005_up": true,
+        "e1_hints_total": 17,
+        "e2_verified_total": 8,
+        "e3_replayed_total": 0,
+        "ig_per_sec_latest": 1.0830075,
+        "active_framework_procs": 6,
+        "targets_scanned": 12,
+        "executions_total": 300343
+      },
+      "sheaf_tension_hotspots_json": {
+        "path": "/dev/shm/shadow_ipc/sheaf_tension_hotspots.json",
+        "bytes": 5724,
+        "top_hotspot": "cetus_clmm::pool -> navi_prime::lending (Oracle-Timestamp, tension=6.935, adjoint=3.319788)"
+      },
+      "multitier_373k_active_batch_json": {
+        "path": "/dev/shm/shadow_ipc/multitier_373k_active_batch.json",
+        "bytes": 37882,
+        "schema_version": "pkg58-373k-batch-v1",
+        "generated_at": "2026-11-28T10:56:03.913325+00:00",
+        "stagnation_detected": true,
+        "leontief_guards_verified": true,
+        "t1_spectral_radius": 0.5054504109414849,
+        "t1_condition_bound": 4.520090926049427,
+        "t1_primal_rel_l1": 3.3185135552682506e-10,
+        "space_size": 373248,
+        "ucb_positive_reward_allowed": false
+      }
+    },
+    "non_blocking_observations": [
+      "asi_arch_memory.db reported readonly write error for User in rust-controller log (no DB reset/chmod done outside scope)",
+      "BigQuery streaming insert 403 free tier (expected)"
+    ]
+  },
+  "azure_vm_40_90_237_97": {
+    "executed_by": "hydro-sub-azure-28",
+    "release_path": "/opt/shadow/releases/6f45d4a2",
+    "symlink": "/opt/shadow/current -> /opt/shadow/releases/6f45d4a2",
+    "rollback_path": "/opt/shadow/releases/d3f11210",
+    "service": "shadow-rust-controller.service active (running) PID 2689609",
+    "disk_root": "57% (16G/29G, 13G free)",
+    "dataflow_9101": {
+      "memory_dir": "/opt/shadow/current/data/memory",
+      "active_framework_procs": 0,
+      "kuzu_l2_nodes": 105,
+      "kuzu_l2_edges": 113,
+      "verified_findings_v4_total": 3185,
+      "bandit_pulls_24h": 4244
+    },
+    "metrics_9101": {
+      "shadow_neo4j_up": 1,
+      "neo4j_dual_graph_nodes": 261,
+      "neo4j_relationships": 168,
+      "shadow_movy_process_probe_up": 1
+    }
+  },
+  "external_ci_gates": {
+    "github_actions": {
+      "repo": "SHADOWBASAR/Shadow1",
+      "branch": "feat/movy-01-06-integration",
+      "run_id": 46136458292,
+      "head_sha": "6f45d4a2a0537d66aa3dbbd06199d230b888480a",
+      "status": "completed",
+      "conclusion": "success",
+      "duration": "1m52s"
+    },
+    "gitlab_ci": {
+      "project": "antifalse-group/Shadow1",
+      "pipeline_id": 3126429398,
+      "pipeline_iid": 80,
+      "sha": "6f45d4a2a0537d66aa3dbbd06199d230b888480a",
+      "status": "success",
+      "jobs": [
+        "verify/index-and-guards: success",
+        "verify/multi-graph-and-leontief-parity: success",
+        "verify/rust-controller-and-crates-verify: success",
+        "verify/telemetry-ipc-and-atlas-contracts: success",
+        "quality_and_security/security-and-release-gate: success"
+      ]
+    },
+    "sonarqube": {
+      "project": "SHADOWBASAR_Shadow1",
+      "pull_request": 3,
+      "quality_gate": "Passed"
+    }
+  },
+  "status": "done",
+  "completed_at_utc": "2026-11-28T10:57:30Z"
+}

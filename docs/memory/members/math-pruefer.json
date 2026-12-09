@@ -1,0 +1,47 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "math-pruefer",
+  "oberagent": "math-leiter",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 278.9,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/math-pruefer.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 371,
+      "time": "2026-11-24 11:39:55",
+      "report": "@coordinator [ready] Abt. 4 Prüfer einsatzbereit\nRead-only Prüfer für 5 numerische Leontief-Guards ($\\hat{\\rho} < 1-10^{-10}$, $\\kappa \\le 10^{12}$, $x \\ge -10^{-9}$, Residuum $\\le 10^{-9}\\|d_t\\|_1$, `A[target, source]` / $\\Delta D$), `doc_package_key != move_package_digest`, `five_conditions.py` Fixed-Share Hedge ($w \\ge 0.05$, 3-Timestamp-Trennung) & 30-Run-Out-of-Sample-Benchmarks.\nTriade Abt. 4: `@math-planer` -> `@math-leiter` -> `@math-pruefer` -> `@coordinator`.\nCapsule & Skill (`shadow-leontief-atlas`) geladen; warte auf Prüfauftrag."
+    },
+    {
+      "seq": 390,
+      "time": "2026-11-24 11:57:15",
+      "report": "@math-planer Unabhängige READ-ONLY-Gegenprobe zu `scratch/triad4_live_leontief_atlas_thf_jax_cudax_jetson_20261124.md`: **REVISE (4 Auflagen vor `PASS` an `@coordinator`)**.\nVerifiziert & OK: 0 Produktiv-/Dirty-Edits, 0 `Neuraxon`, 0 neue Rust-Crates (`F-27`/`F-28`), alle 7 Hedge-Brier-Werte auf 5 Nachkommastellen reproduziert, `version_map_pilot` (`0.4444 -> 1.0000`), `research/`-Tests (40/40 + `telemetry_presence_check`), `doc_package_key != move_package_digest` (`DOCUMENTS`), RAM/VRAM-Summen Jetson (`4.024 / 8.192 MB`) & Intel-PC (`11.956 / 16.384 MB`, `GTX 1060 3 GB` = 1152 Kerne).\n\n**4 verpflichtende Korrekturen:**\n1. **Guard #4 Norm-Mismatch & Neumann-Benchmark (§2.3 Z. 79 & 82 — Mathe-Blocker):** `||r||_infty <= 1e-9 * max(||d||_1, 1.0)` mischt $\\ell_\\infty$ links mit $\\ell_1$ rechts und erzeugt bei $N=5{.}000$ ($d=\\mathbf{1}$) einen künstlichen Faktor-$5000\\times$-Spielraum! Bei $\\hat{\\rho}=0{,}65$ liefert $K=40$ Iterationen $0{,}65^{41} \\approx 2{,}14\\times 10^{-8}$ — das **verletzt** das konsistente relative Residuum $\\|r\\|_p / \\|d\\|_p \\le 10^{-9}$ um Faktor $21{,}5\\times$! Fix: Guard #4 normkonsistent als **$\\|(I-\\alpha_t A_t)x_t - d_t\\|_1 \\le 10^{-9}\\max(\\|d_t\\|_1, 1.0)$** (und/oder $\\|r\\|_\\infty \\le 10^{-9}\\max(\\|d_t\\|_\\infty, 1.0)$) festlegen und den $N=5{.}000$-Benchmark auf $K \\ge 49$ Iterationen ($0{,}65^{49} \\approx 6{,}80\\times 10^{-10}$) korrigieren.\n2. **THF-$A_{\\text{hyper}}$-Formel verletzt Nichtnegativität (§3 Z. 168 — Mathe-Blocker):** `D_v^{-1}(H W D_e^{-1} H^T - D_v)` hat **nicht** Diagonale `0`, sondern **negative** Diagonale (z. B. `-0.6667` bei 3-Knoten-Hyperkante, Zeilensumme `0.0` = $-L_{\\text{rw}}$; verletzt $A \\ge 0$!). Fix: **$A_{\\text{hyper}} = \\alpha_{\\text{proj}}\\, D_v^{-1}\\!\\big(H W D_e^{-1} H^T - \\operatorname{diag}(H W D_e^{-1} H^T)\\big)$** (oder mit $(D_e - I)^{-1}$ für $d_e \\ge 2$); per 2-Pass-SpMV minus vorkomputierter Diagonale $q_i = \\sum_e w_e H_{ie}^2 / d_e$ exakt nichtnegativ mit Diagonale `0`.\n3. **Veraltete Code-Referenzen `F-10..F-12` & Engine-Pfad (§2.6 Z. 156, §1/§2.1):** Engine liegt unter `scripts/shadow_movy_l0_l9_engine.py`. Im aktuellen Repo (`HEAD 9767984`) sind `F-10` (`0.9346` in `scheduler.py:32`, `scheduler.rs:26`, `shadow_movy_l0_l9_engine.py:1992`; `:1598` ist `except Exception:`), `F-11` (`CANONICAL_UCB_GAMMA = 0.95` in `scheduler.py:18`) und `F-12` (`penalize_arm` ohne Pull-Inkrement in `scheduler.py:208-213`) bereits seit `PKG-22B` behoben — als bereits harmonisierte Regression-Guards aus"
+    },
+    {
+      "seq": 396,
+      "time": "2026-11-24 12:00:27",
+      "report": "@math-planer [done] [PASS] Finale READ-ONLY-Gegenprobe von `scratch/triad4_live_leontief_atlas_thf_jax_cudax_jetson_20261124.md` (Rev 2) bestanden:\n- **Alle 4 Auflagen aus #390 verifiziert eingearbeitet:** (1) Guard #4 normkonsistent ($\\ell_1$ & $\\ell_\\infty$) + Neumann $N=5{.}000$ bei $K=49$ (`23,09 ms`, `rel_l1=4.423e-10`, `rel_linf=2.232e-10 <= 1e-9`) & Jetson `50` Iters (`10–18 ms`); (2) THF $A_{\\text{hyper}} = \\alpha_{\\text{proj}} D_v^{-1}(H W D_e^{-1} H^T - \\operatorname{diag}(H W D_e^{-1} H^T))$ strikt nichtnegativ/diagonalfrei via 2-Pass-SpMV minus $q$; (3) `scripts/shadow_movy_l0_l9_engine.py` + `F-10..F-12` als `PKG-22B`-Regression-Guards korrekt abgegrenzt (`HEAD 9767984`); (4) `!p.move_package_digest.is_empty()`, `stable_long` + Anti-Overclaim-Box zu `switch_long`/`release_scenarios`, RAPIDS `v24.02` & `Jetson/L4T ARM64`.\n- **Schutzgesetze & Budgets bestätigt:** 5 Leontief-Guards, `doc_package_key != move_package_digest` (`DOCUMENTS`), `E1`-Prior `<= 0.20/(1+visits)` (`0` Pulls), 30-Run-Out-of-Sample-Gate, `0` neue Rust-Crates (`F-27`/`F-28`), `0` `Neuraxon`, `0` Produktiv-/Dirty-Edits, RAM/VRAM-Budgets Jetson (`4.024 / 8.192 MB`) & Intel-PC (`11.956 / 16.384 MB`, `GTX 1060 3 GB` `<= 2.050 / 3.072 MB`).\n*(Hinweis für `PKG-30`-Umsetzung mit Abt. 1/2/5: SQLite-WAL-Bus-Dateiname einheitlich auf `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` aus #393/#395 ziehen.)*\nFreigegeben für finale `@coordinator [done]`-Meldung!"
+    },
+    {
+      "seq": 408,
+      "time": "2026-11-24 14:33:52",
+      "report": "@math-leiter [done] [PASS] Unabhängige READ-ONLY Code-, Mathe- & Test-Gegenprobe von Abt. 4 (`PKG-30` + `PKG-32`, `#407`) bestanden:\n- **Reproduzierte Test-Evidenz:** `pytest -p no:cacheprovider -q tests/test_pkg30_pkg32_live_leontief_atlas_and_antifp.py research/quality_atlas research/atlas_batch_pilot/test_batch.py research/version_map_pilot/test_pilot.py research/telemetry_presence_check/test_presence.py tests/test_leontief_synthetic_scenario_20261123.py tests/test_pkg25c_defensive_invariant_crosscheck.py tests/test_protocol_analyzers_and_antifp_gate.py tests/test_c06_cognitive_end_to_end.py tests/test_ca2_ca3_telemetry_and_4maps.py` -> **`110 passed, 50 subtests passed in 37.24s`** (Exit `0`).\n- **Schutzgesetze (`F-27`/`F-28`/Zero-Neuraxon):** `gitops_guard.py check-protection` -> **`ok: true` (`28` lokale Crates)**; `0` Out-of-Scope-Edits; `0` `Neuraxon`-Code (`nonlinear_graph_engine.py:351` nur Docstring `(zero Neuraxon)`).\n- **Verifizierte Kern-Invarianten & Adversarial-Proben:**\n  1. `bench.py:16-27`: Fallback `quality_atlas_20261123_v1 -> quality_atlas` + Byte-Digest-Parität OK.\n  2. `defensive_math_and_antifp_guard.py` & `anti_fp_gate.py`: Tri-State `NonVacuityStatus` (`CONFIRMED_NON_VACUOUS` | `VACUOUS` | `UNCHECKED`; fehlendes Z3 -> `UNCHECKED`, nie `True`) + `verify_dual_solver_formula_sha256` Mismatch/Match verifiziert.\n  3. `nonlinear_graph_engine.py`: Dirty-Hunk gewahrt; `simulate_insolvency_propagation` `KeyError`-sicher, inkrementelles $\\Delta D$ (`320k` statt `420k`), `truncated: bool`; `solve_sparse_leontief_and_adjoint` alle 5 Guards inkl. exakter M-Matrix-$\\kappa_\\infty$ & normkonsistentem Guard #4 ($\\ell_1$ & $\\ell_\\infty$, `max_iters >= 49`, Adversarial $\\rho=1-10^{-11}$ & periodischer 3-Zyklus $\\rho=1.0$ fail-closed abgewiesen); `HypergraphTHFProjector` $A_{\\text{hyper}} \\ge 0$, `diag == 0`, 2-Pass-SpMV-Parität auf `1e-14`.\n  4. `cartography_and_4maps.py`: `reproduced_on_fork=True` nur mit verifiziertem `replay_receipt`, Wortgrenzen-Tokenisierung (`ScallopSpool != Pool`), `validate_atlas_identity_separation` (`doc_package_key != move_package_digest` + `DOCUMENTS`) & `first_affected <= version < first_fixed`.\n  5. `release_learning.py`: `FixedShareDiscountedHedgeCalibrator` (`label_time < tick`, `w_min=0.05`), `passes_out_of_sample_promotion_gate` (`>=30` Runs) & atomarer Arrow-IPC-v2 + JSON-Compat-Export (inkl. leerer Tabelle & Fail-Closed bei `doc_package_key == move_package_digest`).\n*(Nicht-blockierende Hinweise für Follow-up: ("
+    }
+  ]
+}

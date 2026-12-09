@@ -24,9 +24,6 @@ dependencies:
   '@switchboard-xyz/sui-sdk':
     specifier: 0.0.15
     version: 0.0.15(patch_hash=fge6p4hhx7tphdzd7ccjoqk7su)(typescript@5.9.2)
-  fs:
-    specifier: 0.0.1-security
-    version: 0.0.1-security
   path:
     specifier: ^0.12.7
     version: 0.12.7
@@ -974,10 +971,6 @@ packages:
 
   /fs.realpath@1.0.0:
     resolution: {integrity: sha512-OO0pH2lK6a0hZnAdau5ItzHPI6pUlvI7jMVnxUQRtw4owF2wk8lOSabtGDCTP4Ggrg2MbGnWO9X8K1t4+fGMDw==}
-    dev: false
-
-  /fs@0.0.1-security:
-    resolution: {integrity: sha512-3XY9e1pP0CVEUCdj5BmfIZxRBTSDycnbqhIOGec9QYtmVH2fbLpj86CFWkrNOkt/Fvty4KZG5lTglL9j/gJ87w==}
     dev: false
 
   /function-bind@1.1.2:

@@ -87,3 +87,59 @@ def test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete(tmp_
     assert res["kuzu_db"]["benchmark"].get("overall_passed", True) is True
     assert res["sophia_sqlite"]["counts"]["domain_patterns"] >= 82
     assert res["sophia_sqlite"]["counts"]["multi_defect_combinations"] == 489
+
+
+def test_kuzu_l1_idempotent_merge_zero_edge_duplication_and_schema_tag(tmp_path):
+    """Paket B: Repeated ingest_movy_repo_graph produces 0 edge duplication across all 9 edge types; detect_kuzu_schema_tag."""
+    from edge_memory.kuzu_cpg_engine import KuzuCpgEngine, detect_kuzu_schema_tag
+    from scripts.shadow_movy_l0_l9_engine import KuzuL2Graph
+
+    l1_path = tmp_path / "l1_kuzu_db"
+    sample_functions = [
+        {"function_id": "pool::guard_swap", "name": "guard_swap", "args": "pool: &mut Pool, clock: &Clock, cap: &AdminCap, ctx: &TxContext", "path": "cetus/pool.move"},
+    ]
+    sample_calls = [("pool::entry", "pool::guard_swap", "swap_site")]
+    sample_structs = [{"id": "1", "contract_name": "pool", "name": "Pool", "fields": "id: UID"}]
+    sample_skry = [
+        ("PROTO-V2", "UPGRADED_FROM", "PROTO-V1"),
+        ("EXEC-1", "PINNED_TO", "PROTO-V2"),
+    ]
+
+    with KuzuCpgEngine(db_path=str(l1_path), max_db_size_mb=64) as eng:
+        assert detect_kuzu_schema_tag(eng.conn) == "l1_cpg"
+        eng.populate_seed_data()
+        # Verify zero synthetic padding nodes/edges exist
+        for forbidden_q in (
+            "MATCH (d:DomainPatternNode) WHERE d.pattern_id STARTS WITH 'DOM-SEED-' RETURN count(d)",
+            "MATCH (c:MultiDefectComboNode) WHERE c.combo_id STARTS WITH 'COMBO-00' RETURN count(c)",
+            "MATCH (e:ExecutionNode {id: 'EXEC-INIT-001'}) RETURN count(e)",
+            "MATCH (p1:ProtocolNode {id: 'PROTO-NAVI'})-[r:UPGRADED_FROM]->(p2:ProtocolNode {id: 'PROTO-CETUS'}) RETURN count(r)",
+        ):
+            rows, _ = eng.query(forbidden_q)
+            assert int(rows[0][0]) == 0, f"Forbidden synthetic artifact found via: {forbidden_q}"
+
+        # Ingest twice -> edge counts MUST remain strictly identical (0 duplication!)
+        eng.ingest_movy_repo_graph(functions=sample_functions, calls=sample_calls, structs=sample_structs, skry_edges=sample_skry)
+        edge_tables = (
+            "WRITES_SHARED", "READS_FEED", "TAKES_CAP", "CHECKS_SENDER",
+            "GUARDS", "CALLS", "WRAPS_OBJECT", "UPGRADED_FROM", "PINNED_TO",
+        )
+        counts_1 = {}
+        for et in edge_tables:
+            r, _ = eng.query(f"MATCH ()-[e:{et}]->() RETURN count(e)")
+            counts_1[et] = int(r[0][0])
+            assert counts_1[et] >= 1, f"Expected >= 1 edge in {et}"
+
+        eng.ingest_movy_repo_graph(functions=sample_functions, calls=sample_calls, structs=sample_structs, skry_edges=sample_skry)
+        counts_2 = {}
+        for et in edge_tables:
+            r, _ = eng.query(f"MATCH ()-[e:{et}]->() RETURN count(e)")
+            counts_2[et] = int(r[0][0])
+        assert counts_2 == counts_1, f"Edge duplication detected: {counts_1} -> {counts_2}"
+
+    # Verify detect_kuzu_schema_tag identifies L2 Movy DB accurately
+    l2_path = tmp_path / "l2_movy_db"
+    with KuzuL2Graph(db_path=str(l2_path)) as g2:
+        assert g2.ensure_open(read_only=False) is True
+        assert detect_kuzu_schema_tag(g2.conn) == "l2_movy"
+    assert detect_kuzu_schema_tag(None) == "unknown"

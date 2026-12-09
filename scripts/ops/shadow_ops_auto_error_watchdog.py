@@ -12,14 +12,71 @@ import socket
 import sqlite3
 import time
 from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import quote
 
-SHM_IPC = "/dev/shm/shadow_ipc"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _pick_existing_path(candidates: list[str], default: str) -> str:
+    for cand in candidates:
+        if cand and os.path.exists(cand):
+            return cand
+    return default
+
+
+def resolve_shm_ipc_dir() -> str:
+    """Resolve IPC directory from env override, user-owned runtime dir, or local repo fallback."""
+    env_dir = (os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_SHM_IPC") or "").strip()
+    if env_dir:
+        candidate = Path(env_dir)
+        if "\x00" in env_dir or ".." in candidate.parts:
+            raise ValueError(f"Unsafe IPC directory path rejected: {env_dir!r}")
+        return env_dir
+    xdg_runtime = (os.environ.get("XDG_RUNTIME_DIR") or "").strip()
+    if xdg_runtime and "\x00" not in xdg_runtime and ".." not in Path(xdg_runtime).parts and os.path.isdir(xdg_runtime):
+        return str(Path(xdg_runtime) / "shadow_ipc")
+    return str(REPO_ROOT / "data" / "memory" / "shadow_ipc")
+
+
+def resolve_movy_runs_dir() -> str:
+    """Auto-detect Movy runs directory: `SHADOW_MOVY_RUNS` -> Azure -> GCP -> local repo."""
+    env_dir = (os.environ.get("SHADOW_MOVY_RUNS") or "").strip()
+    if env_dir:
+        return env_dir
+    return _pick_existing_path(
+        [
+            "/srv/shadow/prod/movy_runs",
+            "/srv/shadow/movy_runs",
+            "/mnt/disks/shadow-data/movy_runs",
+            str(REPO_ROOT / "movy_runs"),
+        ],
+        default="/srv/shadow/prod/movy_runs",
+    )
+
+
+def resolve_asi_memory_db_path() -> str:
+    """Auto-detect Sophia III SQLite DB: `SHADOW_ASI_MEMORY_DB` -> Azure -> GCP -> local repo."""
+    env_db = (os.environ.get("SHADOW_ASI_MEMORY_DB") or os.environ.get("SHADOW_SOPHIA_DB_PATH") or "").strip()
+    if env_db:
+        return env_db
+    return _pick_existing_path(
+        [
+            "/opt/shadow/current/data/memory/asi_arch_memory.db",
+            "/srv/shadow/prod/data/memory/asi_arch_memory.db",
+            "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+            str(REPO_ROOT / "data" / "memory" / "asi_arch_memory.db"),
+        ],
+        default="/opt/shadow/current/data/memory/asi_arch_memory.db",
+    )
+
+
+SHM_IPC = resolve_shm_ipc_dir()
 ALERTS_JSON = os.path.join(SHM_IPC, "ops_watchdog_alerts.json")
 METRICS_PROM = os.path.join(SHM_IPC, "ops_watchdog.prom")
-MOVY_RUNS = "/mnt/disks/shadow-data/movy_runs"
-SQLITE_DB = "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db"
+MOVY_RUNS = resolve_movy_runs_dir()
+SQLITE_DB = resolve_asi_memory_db_path()
 
-os.makedirs(SHM_IPC, exist_ok=True)
 _LAST_SQLITE_CHECK_TS = 0.0
 _LAST_SQLITE_ALERTS: list[dict] = []
 
@@ -40,9 +97,10 @@ def _read_tail_text(path: str, max_bytes: int = 65536) -> str:
         return fb.read().decode("utf-8", errors="ignore")
 
 
-def inspect_logs() -> list[dict]:
+def inspect_logs(movy_runs_dir: str | None = None) -> list[dict]:
     alerts: list[dict] = []
-    log_files = glob.glob(os.path.join(MOVY_RUNS, "*.log"))
+    runs_dir = movy_runs_dir or MOVY_RUNS
+    log_files = glob.glob(os.path.join(runs_dir, "*.log"))
     error_patterns = [
         "error: unexpected argument",
         "panicked at",
@@ -68,9 +126,10 @@ def inspect_logs() -> list[dict]:
     return alerts
 
 
-def inspect_env_and_corpus() -> list[dict]:
+def inspect_env_and_corpus(movy_runs_dir: str | None = None) -> list[dict]:
     alerts: list[dict] = []
-    runs = [d for d in glob.glob(os.path.join(MOVY_RUNS, "*")) if os.path.isdir(d)]
+    runs_dir = movy_runs_dir or MOVY_RUNS
+    runs = [d for d in glob.glob(os.path.join(runs_dir, "*")) if os.path.isdir(d)]
     for r in runs:
         r_name = os.path.basename(r)
         if r_name in ("smt_queue", "tmp") or "belobog" in r_name.lower():
@@ -106,35 +165,43 @@ def inspect_env_and_corpus() -> list[dict]:
     return alerts
 
 
-def inspect_sqlite() -> list[dict]:
+def inspect_sqlite(sqlite_db_path: str | None = None, *, force: bool = False) -> list[dict]:
     global _LAST_SQLITE_CHECK_TS, _LAST_SQLITE_ALERTS
     now = time.time()
-    if now - _LAST_SQLITE_CHECK_TS < 300.0:
+    if not force and sqlite_db_path is None and now - _LAST_SQLITE_CHECK_TS < 300.0:
         return list(_LAST_SQLITE_ALERTS)
-    _LAST_SQLITE_CHECK_TS = now
-    if not os.path.exists(SQLITE_DB):
-        _LAST_SQLITE_ALERTS = [{"source": "sqlite", "severity": "CRITICAL", "issue": "asi_arch_memory.db not found"}]
-        return list(_LAST_SQLITE_ALERTS)
+    db_path = sqlite_db_path or SQLITE_DB
+    if sqlite_db_path is None:
+        _LAST_SQLITE_CHECK_TS = now
+    if not os.path.exists(db_path):
+        alerts = [{"source": "sqlite", "severity": "CRITICAL", "issue": f"asi_arch_memory.db not found at {db_path}"}]
+        if sqlite_db_path is None:
+            _LAST_SQLITE_ALERTS = alerts
+        return list(alerts)
     try:
-        conn = sqlite3.connect(f"file:{SQLITE_DB}?mode=ro", uri=True)
-        cur = conn.cursor()
-        cur.execute("PRAGMA quick_check(1);")
-        res = cur.fetchone()
-        conn.close()
+        db_uri = f"file:{quote(os.path.abspath(db_path).replace(chr(92), '/'), safe='/:')}?mode=ro"
+        conn = sqlite3.connect(db_uri, uri=True, timeout=5.0)
+        try:
+            cur = conn.cursor()
+            cur.execute("PRAGMA quick_check(1);")
+            res = cur.fetchone()
+        finally:
+            conn.close()
         if res and res[0] == "ok":
-            _LAST_SQLITE_ALERTS = []
+            alerts = []
         else:
-            _LAST_SQLITE_ALERTS = [{"source": "sqlite", "severity": "CRITICAL", "issue": f"PRAGMA quick_check failed: {res}"}]
+            alerts = [{"source": "sqlite", "severity": "CRITICAL", "issue": f"PRAGMA quick_check failed: {res}"}]
     except Exception as e:
-        _LAST_SQLITE_ALERTS = [{"source": "sqlite", "severity": "CRITICAL", "issue": f"SQLite read error: {e}"}]
-    return list(_LAST_SQLITE_ALERTS)
+        alerts = [{"source": "sqlite", "severity": "CRITICAL", "issue": f"SQLite read error: {e}"}]
+    if sqlite_db_path is None:
+        _LAST_SQLITE_ALERTS = alerts
+    return list(alerts)
 
 
 def inspect_ports() -> list[dict]:
     port_targets = [
-        ("sui-fork-339738000", "127.0.0.1", 9002),
-        ("sui-fork-341905794", "127.0.0.1", 9005),
-        ("neo4j", "127.0.0.1", 7687),
+        ("sui-fork-9002", "127.0.0.1", 9002),
+        ("sui-fork-9005", "127.0.0.1", 9005),
         ("prometheus_exporter", "127.0.0.1", 9101),
     ]
     alerts = []
@@ -145,10 +212,20 @@ def inspect_ports() -> list[dict]:
                 "severity": "CRITICAL" if port in (9002, 9005) else "WARNING",
                 "issue": f"Port {port} ({name}) is unreachable!",
             })
+    # Azure standalone runs ArcadeDB :2480; GCP/PC runs Neo4j :7687 — warn only if neither local L3 graph is listening
+    if not check_port("127.0.0.1", 2480) and not check_port("127.0.0.1", 7687):
+        alerts.append({
+            "source": "l3_graph_arcadedb_or_neo4j",
+            "severity": "WARNING",
+            "issue": "Neither ArcadeDB (:2480) nor Neo4j (:7687) is reachable locally!",
+        })
     return alerts
 
 
 def _atomic_write_text(path: str, text: str) -> None:
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     tmp = f"{path}.tmp.{os.getpid()}"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
@@ -166,6 +243,11 @@ def run_watchdog_iteration() -> dict:
     all_alerts = log_alerts + env_alerts + sql_alerts + port_alerts
     status_doc = {
         "watchdog_timestamp": datetime.now(timezone.utc).isoformat(),
+        "resolved_paths": {
+            "shm_ipc": SHM_IPC,
+            "movy_runs": MOVY_RUNS,
+            "sqlite_db": SQLITE_DB,
+        },
         "total_alerts": len(all_alerts),
         "critical_count": sum(1 for a in all_alerts if a.get("severity") == "CRITICAL"),
         "warning_count": sum(1 for a in all_alerts if a.get("severity") == "WARNING"),

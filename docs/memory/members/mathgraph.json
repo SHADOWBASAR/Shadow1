@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "mathgraph",
+  "oberagent": "coordinator",
+  "model": "gemini-4-argon-high",
+  "killed": true,
+  "transcript_kb": 476.0,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/mathgraph.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 25,
+      "time": "2026-11-21 21:36:24",
+      "report": "@master [done] Vollständige Analyse der Graphstrukturen, mathematischen Modelle und des Domänenwissens-Regelkreises erstellt: C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/07_graph_math_models.md (numerisches Verifikationsskript: C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/verify_math_models.py).\n\nKernpunkte für Master-Synthese & Korrekturtabelle:\n1. **A) Graphstrukturen & Live-Zählungen (VM `live_state.json`/`kuzu_l2_summary.json` vs. Desktop Read-Only):**\n   - **Kùzu L1 (`kuzu_db`):** 18 Node- + 18 Rel-Tabellen (`kuzu_cpg_engine.py:875-1143`). Live-VM: **7.189 Knoten / 104.475 Kanten** (35 Tabellen); Desktop: **4.422 Knoten / 286 Kanten** (dort `MissionTripletNode=1.591` durch Re-Sync ohne `DETACH DELETE`, `MultiDefectComboNode=489`, `DomainPatternNode=94`, `CogneeFeedbackNode=364`).\n   - **Kùzu L2 (`movy_engine/kuzu_l2_db`):** 9 Node- + 9 Rel-Tabellen (`shadow_movy_l0_l9_engine.py:72-109, 727-750`) + exakte Cypher-Queries **W1–W11** (`:1109-1259`) + Lock-Free IPC-Cache `/dev/shm/shadow_ipc/kuzu_l2_w1_w10_index.json` (`schema_version: 2`, `kuzu_cache.rs:28-155`). Live-VM (61 Pakete): **4.690 Knoten / 6.114 Kanten / 1.152 W1–W10 Hits** (`W1=497, W3=302, W4=190, W8=119, W10=19, W5=18, W9=6, W6=1, W2=0, W7=0`; W11 wird separat als Entry-Visibility-Hint gezählt).\n   - **`kuzu_cpg.db`:** 13 Node- + 13 Rel-Tabellen (lokal 91 Knoten, `VerifiedBounty=24`, `CpgNode=12`, `TaintFlow=4`, 0 Rel-Kanten); getrennt von `kuzu_l2_db` wegen case-insensitiver Kùzu-Tabellennamen (`WRITES_SHARED` == `writes_shared`).\n   - **Neo4j L3 (`:7687`):** Dual-Graph Plane 1 (Code-Property) & Plane 2 (Verification-Evidence) + selbstsortierende 3-Hop **Auto-Combos Cypher-Query** (`dual_graph.rs:357-380`). Live-VM: **809 `DualGraphNode`s / 36.490 Relationen** (Sync-Ledger: **16.527 Knoten / 177.465 Kanten**, Report: **12.458 `FunctionNode`s**).\n   - **Sophia III SQLite (`asi_arch_memory.db`):** 14 Tabellen + V13 6-Tupel `SophiaMissionKey`. Live-VM: **9.782 `sophia_episodes`** (150 Confirmed, 369 Neg-Cache), **130.699 `graph_nodes`**, **130.618 `graph_edges`**, **3.841 `verified_findings_v4`** (`live_e2_witnesses=627`, `live_e3_bounties=0`, `live_rejected_fps=86`). Lokal: **5.418 `sophia_episodes`**, aber **`sophia_episode_provenance = 0` Rows**.\n   - **Graphnosis `.gai` & PUMA `.metta`:** `.gai` (7-Zustands-Automat + transitive `UPGRADES_TO` Stale-Cascade; VM: **174 Knoten / 99 Kanten / 16 Assertions**, Matroi"
+    }
+  ]
+}

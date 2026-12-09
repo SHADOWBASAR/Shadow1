@@ -1,0 +1,49 @@
+{
+  "schema_version": "2026-11-28",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "neon-s15-gcp-orch",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/neon-s15-gcp-orch.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "shadow-core-verification",
+    "shadow-leontief-atlas",
+    "shadow-movy-fuzzer",
+    "shadow-scanner-skry-knowdit"
+  ],
+  "completed_slots": [
+    {
+      "stage": "STAGE-15",
+      "slot": "15B",
+      "package": "PKG-66",
+      "status": "DONE",
+      "files": [
+        "scripts/knowdit_rex_ityfuzz_graph_engine.py",
+        "scripts/movy_dual_solver_sync_orchestrator.py",
+        "edge_memory/live_graph_analytics_and_sheaf_mutator.py",
+        "tests/test_pkg66_knowdit_skry_movy17_gcp_loop.py"
+      ],
+      "verification": "9 passed in tests/test_pkg66_knowdit_skry_movy17_gcp_loop.py; 28 passed in PKG-54/58/60/63 regressions"
+    },
+    {
+      "stage": "STAGE-16",
+      "slot": "16A",
+      "package": "PKG-68",
+      "status": "DONE",
+      "files": [
+        "edge_memory/sync_unified_multi_graph.py",
+        "scripts/movy_dual_solver_sync_orchestrator.py",
+        "tests/test_pkg68_function_leontief_sbf_6graphs.py"
+      ],
+      "summary": "Function-granular 7-solver Leontief + THF + Fixed-Share Hedge + RedHerring Sink-Distance Barrier + dual atomic SBF/Arrow/JSON export to memory_dir & ipc_dir + live orchestrator refresh_live_leontief_sbf_and_arrow_to_ipc."
+    }
+  ]
+}

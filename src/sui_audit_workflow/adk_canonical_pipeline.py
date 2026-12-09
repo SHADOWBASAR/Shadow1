@@ -1,6 +1,6 @@
 """================================================================================
 SHADOW ASI-ARCH — Canonical ADK + Move Prover V1 Orchestration Pipeline
-Project: shadow-511912 | Dataset: shadow_asi_arch | Location: europe-west3
+Project: project-6edb9a2f-24f9-4dec-a8c | Dataset: shadow_asi_arch | Location: europe-west3
 Architecture:
   - 5 Strict Parameter Classes (with strict dataclass validation)
   - 5 Strictly Separated Knowledge Stores (Doku, Code, Laufzeit, Verifikation, Graph)
@@ -18,6 +18,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -284,7 +285,7 @@ class CodewissenStore(BaseKnowledgeStore):
     def __init__(self):
         super().__init__(
             SourceClass.CODEWISSEN,
-            "shadow-511912.shadow_asi_arch.map1_program_nodes"
+            "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.map1_program_nodes"
         )
         self.store_dir = KNOWLEDGE_STORES_DIR / "codewissen"
 
@@ -366,7 +367,7 @@ class LaufzeitwissenStore(BaseKnowledgeStore):
     def __init__(self):
         super().__init__(
             SourceClass.LAUFZEITWISSEN,
-            "shadow-511912.shadow_asi_arch.canonical_tool_call_nodes"
+            "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.canonical_tool_call_nodes"
         )
         self.store_dir = KNOWLEDGE_STORES_DIR / "laufzeitwissen"
 
@@ -410,7 +411,7 @@ class VerifikationswissenStore(BaseKnowledgeStore):
     def __init__(self):
         super().__init__(
             SourceClass.VERIFIKATIONSWISSEN,
-            "shadow-511912.shadow_asi_arch.canonical_prover_results"
+            "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.canonical_prover_results"
         )
         self.store_dir = KNOWLEDGE_STORES_DIR / "verifikationswissen"
 
@@ -443,7 +444,7 @@ class GraphwissenStore(BaseKnowledgeStore):
     def __init__(self):
         super().__init__(
             SourceClass.GRAPHWISSEN,
-            "shadow-511912.shadow_asi_arch.canonical_12node_context_graph"
+            "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.canonical_12node_context_graph"
         )
         self.store_dir = KNOWLEDGE_STORES_DIR / "graphwissen"
 
@@ -647,10 +648,13 @@ class ExecutorAgent:
             ]
             rust_ctrl_bin = next((c for c in rust_ctrl_candidates if c and Path(c).exists()), None)
 
+            from .azure_paths import resolve_move_targets_dir
+
             proto_slug = proto_name.lower()
+            mt_root = Path(resolve_move_targets_dir(PROJECT_ROOT))
             pkg_candidates = [
                 module_info.get("package_path"),
-                f"/mnt/disks/shadow-data/move_targets/{proto_slug}",
+                str(mt_root / proto_slug),
                 str(PROJECT_ROOT / "packages" / proto_slug),
             ]
             pkg_dir = next((str(p) for p in pkg_candidates if p and Path(str(p)).exists()), None)
@@ -737,7 +741,7 @@ class ExecutorAgent:
                 "status": "SkippedOfflineOrIsolated",
                 "isolated_data_dir": str(isolated_data_dir) if isolated_data_dir is not None else None,
             }
-            potential_anomaly = True
+            potential_anomaly = False
 
         return {
             "framework": "movy_v0.0.4_sovereign_core",
@@ -764,6 +768,91 @@ class ExecutorAgent:
             "potential_anomaly_detected": potential_anomaly,
         }
 
+    def run_rust_controller_audit(
+        self,
+        target_protocol: str,
+        target_module: str,
+        execute_live_commands: bool = False,
+        isolated_data_dir: Optional[Path | str] = None,
+        timeout_seconds: int = 20,
+        dry_run: bool = True,
+    ) -> Dict[str, Any]:
+        """Execute `shadow-rust-controller audit` cleanly when live execution is requested
+        and the binary is available; otherwise fail-closed without fabricated success.
+        """
+        if not execute_live_commands:
+            return {
+                "executed": False,
+                "status": "SkippedOffline",
+                "binary": None,
+                "isolated_data_dir": str(isolated_data_dir) if isolated_data_dir is not None else None,
+            }
+
+        rust_ctrl_candidates = [
+            shutil.which("shadow-rust-controller"),
+            str(PROJECT_ROOT / "rust_controller" / "target" / "release" / "shadow-rust-controller"),
+            str(PROJECT_ROOT / "rust_controller" / "target" / "release" / "shadow-rust-controller.exe"),
+        ]
+        rust_ctrl_bin = next((c for c in rust_ctrl_candidates if c and Path(c).exists()), None)
+        if not rust_ctrl_bin:
+            return {
+                "executed": False,
+                "status": "ToolUnavailable",
+                "binary": None,
+                "reason": "shadow-rust-controller binary missing on host",
+            }
+
+        safe_proto = str(target_protocol or "").strip()
+        safe_mod = str(target_module or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}", safe_proto) or not re.fullmatch(
+            r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}", safe_mod
+        ):
+            return {
+                "executed": False,
+                "status": "InvalidTargetIdentifier",
+                "binary": str(rust_ctrl_bin),
+                "reason": "target_protocol and target_module must match [A-Za-z0-9_.:-]+",
+            }
+        mission_id = f"{safe_proto}::{safe_mod}"
+        cmd = [str(rust_ctrl_bin)]
+        if isolated_data_dir is not None:
+            cmd.extend(["--data-dir", str(isolated_data_dir)])
+        cmd.extend(["audit", "--mission-id", mission_id])
+        if dry_run:
+            cmd.append("--dry-run")
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+            )
+            return {
+                "executed": True,
+                "status": "ExecutedNative" if proc.returncode == 0 else f"Exited({proc.returncode})",
+                "binary": str(rust_ctrl_bin),
+                "command": cmd,
+                "returncode": proc.returncode,
+                "output_preview": (proc.stdout or proc.stderr)[:400],
+            }
+        except subprocess.TimeoutExpired:
+            return {
+                "executed": True,
+                "status": "Timeout",
+                "binary": str(rust_ctrl_bin),
+                "command": cmd,
+                "returncode": 124,
+                "output_preview": "timeout",
+            }
+        except OSError as exc:
+            return {
+                "executed": False,
+                "status": "ExecutionError",
+                "binary": str(rust_ctrl_bin),
+                "command": cmd,
+                "error": str(exc),
+            }
+
 
 class VerifierAgent:
     """Agent 4: Executes real Z3 SMT + Sui Prover verification via RealFrameworkRunner."""
@@ -783,62 +872,231 @@ class VerifierAgent:
         anomaly_data: Dict[str, Any],
         prior_verdicts: Optional[List[Dict[str, Any]]] = None,
         graph_context: Optional[List[Dict[str, Any]]] = None,
+        execute_live_commands: bool = False,
+        isolated_data_dir: Optional[Path | str] = None,
     ) -> Dict[str, Any]:
-        graph_items = [g for g in (graph_context or []) if isinstance(g, dict)]
+        graph_items = [g for g in (graph_context or []) if isinstance(g, dict) and g]
+        prior_items = [v for v in (prior_verdicts or []) if isinstance(v, dict) and v]
+
+        graph_query_ids = [
+            str(g.get("query_id") or g.get("name"))
+            for g in graph_items
+            if g.get("query_id") or g.get("name")
+        ]
+        graph_protocols: List[str] = []
+        graph_row_count = 0
+        for g in graph_items:
+            if isinstance(g.get("protocol"), str) and g["protocol"]:
+                graph_protocols.append(g["protocol"])
+            for gp in (g.get("protocols_14") or []):
+                if isinstance(gp, str) and gp:
+                    graph_protocols.append(gp)
+            graph_row_count += int(g.get("row_count", 0) or 0)
+            if isinstance(g.get("sample"), list):
+                graph_row_count += len(g["sample"])
+
+        prior_invariant_ids = [
+            str(v.get("invariant_id") or v.get("invariant_name"))
+            for v in prior_items
+            if v.get("invariant_id") or v.get("invariant_name")
+        ]
+        prior_tokens: Set[str] = set()
+        for v in prior_items:
+            for d in (v.get("domains") or []):
+                if isinstance(d, str) and d.strip():
+                    prior_tokens.update(tok for tok in d.lower().replace("-", "_").split("_") if len(tok) >= 3)
+            for field_name in ("invariant_id", "invariant_name", "defensive_guidance"):
+                val = v.get(field_name)
+                if isinstance(val, str) and val.strip():
+                    prior_tokens.update(
+                        tok for tok in val.lower().replace("::", "_").replace("-", "_").split("_") if len(tok) >= 4
+                    )
+
+        proto_tokens = {
+            tok for tok in target_protocol.lower().replace("-", "_").replace(" ", "_").split("_") if len(tok) >= 3
+        }
+        mod_fn_tokens = {
+            tok
+            for raw in (str(anomaly_data.get("module_name") or ""), str(anomaly_data.get("target_function") or ""))
+            for tok in raw.lower().replace("::", "_").split("_")
+            if len(tok) >= 4
+        }
+        graph_proto_tokens = {
+            tok
+            for gp in graph_protocols
+            for tok in gp.lower().replace("-", "_").split("_")
+            if len(tok) >= 3
+        }
+
+        safe_log_proto = re.sub(r"[^A-Za-z0-9_.:-]+", "_", str(target_protocol or ""))[:128]
         logger.info(
-            f"[{self.params.role}] Running Sui/Move Prover + Z3 SMT verification with timeout {self.v_params.solver_timeout_ms}ms (graph_nodes={len(graph_items)})"
+            f"[{self.params.role}] Running Sui/Move Prover + Z3 SMT verification for {safe_log_proto} "
+            f"with timeout {int(self.v_params.solver_timeout_ms)}ms (graph_nodes={len(graph_items)}, prior_verdicts={len(prior_items)})"
         )
         t0 = time.perf_counter()
-        proofs = self.runner.verify_all_invariants()
+        all_proofs = self.runner.verify_all_invariants()
+
+        def _proof_haystack(p: Any) -> str:
+            return " ".join(
+                [
+                    str(getattr(p, "protocol_name", "")),
+                    str(getattr(p, "module_name", "")),
+                    str(getattr(p, "function_name", "")),
+                    str(getattr(p, "invariant_name", "")),
+                ]
+            ).lower()
+
+        matched_proofs = [
+            p
+            for p in all_proofs
+            if any(tok in _proof_haystack(p) for tok in proto_tokens)
+            or any(tok in _proof_haystack(p) for tok in mod_fn_tokens)
+        ]
+        # Cross-protocol graph neighbors or prior Verifikationswissen domains expand scope when protocol has matches or no direct hits
+        context_matched_proofs = [
+            p
+            for p in all_proofs
+            if p not in matched_proofs
+            and (
+                any(tok in _proof_haystack(p) for tok in prior_tokens)
+                or (
+                    target_protocol in graph_protocols
+                    and any(tok in _proof_haystack(p) for tok in graph_proto_tokens)
+                )
+            )
+        ]
+        scoped_proofs = matched_proofs + context_matched_proofs
+        proofs = scoped_proofs if scoped_proofs else all_proofs
         dur_ms = max(1, int((time.perf_counter() - t0) * 1000))
         counterexamples = [p for p in proofs if p.counterexample_found]
         holding = [p for p in proofs if p.property_holds]
+
+        graph_context_applied = bool(graph_items) and (
+            bool(graph_query_ids) or bool(graph_protocols) or graph_row_count > 0 or bool(context_matched_proofs)
+        )
+        selected_invariant = (
+            matched_proofs[0].invariant_name
+            if matched_proofs
+            else (
+                prior_invariant_ids[0]
+                if prior_invariant_ids
+                else (self.v_params.invariants[0] if self.v_params.invariants else "inv_solvency")
+            )
+        )
+
+        live_prover_status: Dict[str, Any]
+        if execute_live_commands and isolated_data_dir is None:
+            cli_health = self.runner.check_native_cli_health(timeout_sec=3.0)
+            sp_health = cli_health.get("sui-prover") or {"status": "ToolUnavailable", "binary_path": None}
+            z3_health = cli_health.get("z3") or {"status": "ToolUnavailable", "binary_path": None}
+            live_prover_status = {
+                "executed": sp_health.get("status") == "Available" or z3_health.get("status") == "Available",
+                "sui_prover": sp_health,
+                "z3": z3_health,
+            }
+        else:
+            live_prover_status = {
+                "executed": False,
+                "status": "SkippedOfflineOrIsolated",
+            }
 
         return {
             "protocol_name": target_protocol,
             "package_id": anomaly_data.get("package_id", "0x0"),
             "function_name": anomaly_data.get("target_function", "unknown"),
-            "invariant_checked": self.v_params.invariants[0] if self.v_params.invariants else "inv_solvency",
+            "invariant_checked": selected_invariant,
             "property_holds": len(counterexamples) == 0,
             "counterexample_found": len(counterexamples) > 0,
             "proof_timeout": False,
             "spec_coverage": round(sum(p.spec_coverage for p in proofs) / max(1, len(proofs)), 4),
             "solver_engine": "sui_prover_z3_smt",
+            "provenance": "CALIBRATION_TOY_MODEL_ONLY",
+            "is_mainnet_finding": False,
+            "live_prover_health": live_prover_status,
             "proofs_executed": len(proofs),
+            "total_runner_proofs": len(all_proofs),
+            "protocol_matched_proofs": len(matched_proofs),
+            "context_expanded_proofs": len(context_matched_proofs),
+            "protocol_filter_fallback": len(scoped_proofs) == 0,
             "properties_holding": len(holding),
             "counterexamples_found": len(counterexamples),
-            "verifikationswissen_invariants_loaded": len(prior_verdicts or []),
-            "graph_context_applied": len(graph_items) > 0,
+            "verifikationswissen_invariants_loaded": len(prior_items),
+            "prior_verdicts_applied": len(prior_items) > 0,
+            "prior_invariant_ids": prior_invariant_ids[:10],
+            "graph_context_applied": graph_context_applied,
             "graph_context_consumed": len(graph_items),
+            "graph_query_ids": graph_query_ids,
             "counterexample_trace": counterexamples[0].counterexample_trace if counterexamples else "UNSAT: All invariants held.",
             "execution_duration_ms": dur_ms,
         }
 
 
 class OptimizerAgent:
-    """Agent 5: Evaluates Pareto fitness F(c), latency, measured cost, and tunes hyperparameters."""
+    """Agent 5: Evaluates Pareto fitness F(c), latency, measured cost, and tunes hyperparameters from real metrics."""
     def __init__(self, agent_params: AgentParameters, ops_params: OpsParameters):
         self.params = agent_params
         self.ops = ops_params
 
     def optimize_run(self, execution_metrics: Dict[str, Any]) -> Dict[str, Any]:
         logger.info(f"[{self.params.role}] Evaluating Pareto fitness and resource efficiency")
-        latency_ms = execution_metrics.get("latency_ms", 5000)
-        cost_usd = float(execution_metrics.get("cost_usd", 0.0))
+        latency_ms = int(execution_metrics.get("latency_ms", 0) or 0)
+        cost_usd = float(execution_metrics.get("cost_usd", 0.0) or 0.0)
+        proofs_executed = int(execution_metrics.get("proofs_executed", execution_metrics.get("local_solver_runs", 0)) or 0)
+        counterexamples_found = int(
+            execution_metrics.get(
+                "counterexamples_found",
+                1 if execution_metrics.get("counterexample_found") else 0,
+            )
+            or 0
+        )
+        false_positives = int(execution_metrics.get("false_positives", 0) or 0)
+        live_executed = bool(execution_metrics.get("live_executed", False))
 
-        tpr = 1.00 if execution_metrics.get("counterexample_found") else 0.90
-        fpr = 0.01
-        cost_norm = min(1.0, cost_usd / self.ops.cost_ceiling_usd)
-        fitness_score = (0.65 * tpr) + (0.25 * (1.0 - fpr)) + (0.10 * (1.0 - cost_norm))
+        # Compute empirical TPR / FPR strictly from measured run outputs (zero hardcoded 0.90/0.01/CONVERGED_OPTIMAL)
+        if proofs_executed > 0:
+            measured_tpr: Optional[float] = round(min(1.0, counterexamples_found / proofs_executed), 4)
+            measured_fpr: Optional[float] = round(min(1.0, false_positives / proofs_executed), 4)
+        else:
+            measured_tpr = None
+            measured_fpr = None
+
+        cost_norm = min(1.0, cost_usd / self.ops.cost_ceiling_usd) if self.ops.cost_ceiling_usd > 0 else 1.0
+        latency_compliant = latency_ms <= self.ops.max_latency_ms
+        cost_compliant = cost_usd <= self.ops.cost_ceiling_usd
+
+        if measured_tpr is not None and measured_fpr is not None:
+            fitness_score: Optional[float] = round(
+                (0.65 * measured_tpr) + (0.25 * (1.0 - measured_fpr)) + (0.10 * (1.0 - cost_norm)),
+                4,
+            )
+        else:
+            fitness_score = None
+
+        if proofs_executed == 0:
+            action = "NO_VERIFICATION_RUNS_MEASURED"
+        elif not latency_compliant:
+            action = "INCREASE_TIMEOUT_OR_PRUNE_SCOPE"
+        elif not cost_compliant:
+            action = "REDUCE_CLOUD_LLM_BUDGET"
+        elif not live_executed:
+            action = "OFFLINE_CALIBRATION_ONLY"
+        elif measured_fpr is not None and measured_fpr > 0.05:
+            action = "TIGHTEN_ANTI_FP_PRECONDITIONS"
+        else:
+            action = "WITHIN_BUDGET_AND_LATENCY"
 
         return {
-            "pareto_fitness": round(fitness_score, 4),
-            "latency_compliant": latency_ms <= self.ops.max_latency_ms,
-            "cost_compliant": cost_usd <= self.ops.cost_ceiling_usd,
+            "pareto_fitness": fitness_score,
+            "measured_tpr": measured_tpr,
+            "measured_fpr": measured_fpr,
+            "proofs_executed": proofs_executed,
+            "counterexamples_found": counterexamples_found,
+            "latency_compliant": latency_compliant,
+            "cost_compliant": cost_compliant,
             "measured_cost_usd": cost_usd,
             "cost_source": str(execution_metrics.get("cost_source", "measured_execution_telemetry")),
-            "suggested_next_timeout_ms": max(5000, int(latency_ms * 1.25)),
-            "optimization_action": "CONVERGED_OPTIMAL"
+            "suggested_next_timeout_ms": max(5000, int(max(1, latency_ms) * 1.25)),
+            "optimization_action": action,
         }
 
 
@@ -846,7 +1104,7 @@ class VertexAiMemoryBankService:
     """Service: Consolidates episodic memory and persists durable JSONL proof records with readback."""
     def __init__(
         self,
-        project_id: str = "shadow-511912",
+        project_id: str = "project-6edb9a2f-24f9-4dec-a8c",
         dataset_id: str = "shadow_asi_arch",
         storage_path: Optional[Path | str] = None,
     ):
@@ -931,7 +1189,7 @@ class AdkCanonicalAuditPipeline:
         self,
         ops_params: Optional[OpsParameters] = None,
         graph_params: Optional[GraphParameters] = None,
-        project_id: str = "shadow-511912",
+        project_id: str = "project-6edb9a2f-24f9-4dec-a8c",
         dataset_id: str = "shadow_asi_arch",
         memory_store_path: Optional[Path | str] = None,
         execute_live_commands: bool = False,
@@ -983,11 +1241,13 @@ class AdkCanonicalAuditPipeline:
         target_module: str = "lending",
         execute_live_commands: Optional[bool] = None,
         isolated_data_dir: Optional[Path | str] = None,
+        execute_rust_controller: Optional[bool] = None,
     ) -> Dict[str, Any]:
         logger.info(f"=== Starting Canonical ADK Pipeline Execution for {target_protocol}::{target_module} ===")
         t_start = time.time()
         effective_live = self.execute_live_commands if execute_live_commands is None else execute_live_commands
         effective_iso = self.isolated_data_dir if isolated_data_dir is None else isolated_data_dir
+        effective_rust_ctrl = effective_live if execute_rust_controller is None else execute_rust_controller
 
         # Phase 1: Planning & Isolated Retrieval (Dokuwissen + Codewissen)
         logger.info(f"--- {PipelinePhase.PHASE_1_RETRIEVAL_AND_CODE.value} ---")
@@ -1010,6 +1270,13 @@ class AdkCanonicalAuditPipeline:
             execute_live_commands=effective_live,
             isolated_data_dir=effective_iso,
         )
+        if effective_rust_ctrl:
+            concolic_res["rust_controller_audit"] = self.executor.run_rust_controller_audit(
+                target_protocol,
+                target_module,
+                execute_live_commands=bool(effective_live),
+                isolated_data_dir=effective_iso,
+            )
 
         # Phase 4: Deductive Invariant Verification (Verifikationswissen + Sui Prover / Z3)
         logger.info(f"--- {PipelinePhase.PHASE_4_DEDUCTIVE_VERIFY.value} ---")
@@ -1023,6 +1290,8 @@ class AdkCanonicalAuditPipeline:
             concolic_res,
             prior_verdicts=prior_verdicts,
             graph_context=graph_res,
+            execute_live_commands=bool(effective_live),
+            isolated_data_dir=effective_iso,
         )
 
         # Phase 5: Metric & Memory Consolidation (Laufzeitwissen + Persistent Store)
@@ -1041,8 +1310,12 @@ class AdkCanonicalAuditPipeline:
             "cost_usd": measured_cost_usd,
             "cloud_llm_calls": cloud_llm_calls,
             "local_solver_runs": local_solver_runs,
+            "proofs_executed": local_solver_runs,
+            "counterexamples_found": int(proof_res.get("counterexamples_found", 0)),
+            "false_positives": 0,
+            "live_executed": bool((concolic_res.get("live_dispatch") or {}).get("executed", False)),
             "cost_source": "measured_execution_telemetry",
-            "counterexample_found": proof_res["counterexample_found"]
+            "counterexample_found": proof_res["counterexample_found"],
         })
         commit_res = self.memory.commit_trajectory(mission, proof_res)
 

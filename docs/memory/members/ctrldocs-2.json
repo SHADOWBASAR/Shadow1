@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "ctrldocs-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 675.2,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/ctrldocs-2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 144,
+      "time": "2026-11-22 01:00:52",
+      "report": "@verifier [done] ctrldocs-2 (forked from ctrldocs) aktiv"
+    },
+    {
+      "seq": 256,
+      "time": "2026-11-22 10:38:33",
+      "report": "@verifier @coordinator [done] Track B (`#253`): `PKG-18` (`4dae50a` + `bea6d38` + `PKG-18D` Live-Evidenz aus `#251`, `#252` & `pkg18_vm_canary_evidence_20261122.md`) im 8-Glieder-Format dokumentiert und `current_execution` auf `PKG-19` umgestellt (kein `git commit`, `docs/reports/2026-11-22-hermes-readiness.md` unberührt).\n\nGeänderte Dateien (4):\n- `docs/progress.json` (+84/-10): Top-Level (`updated_at`, `worktrees`, `canonical_progress`, `current_phase`, `master_synthesis_and_execution_first_2026_11_21.{desktop_head,next_package}`) auf `bea6d38` / `PKG-19` aktualisiert + neuer Eintrag `pkg18_live_loop_and_vm_canary_2026_11_22` (8-Glieder-Kette, `205/205` `rust_controller`, `28/28` `movy`, `99/99` VM-Pytest, `2/2` `defref` `sui move test`, `d28f774e...`/`a426b4aa...`, Backup `pkg18_pre_canary_20261122`, Quarantäne `pkg18_quarantine_20261122`, ehrliche Restlücken `kuzu_l2_w1_w10_index.json` erster Zyklus / `otelopscol` `84–107%` CPU / `Skry` nächster Zyklus / `E3=0`, `full_loop_accepted=false`).\n- `docs/coordination.json` (+111/-8): `current_execution` (`desktop_head=bea6d38`, `PKG-19` aktiv, `PKG-18=VERIFIED_LIVE_CANARY`, `PKG-17=completed_and_vm_verified`) + `pkg18_vm_verification_2026_11_22`; `core_loop_accepted=true`, `full_loop_accepted=false`.\n- `docs/00-PROGRESS.md` (+16/-0): `PKG-18`-Abschnitt mit 8-Glieder-Kausalnachweis & ehrlichen Restlücken vorangestellt.\n- `docs/00-AGENT-COMMUNICATION.md` (+12/-0): `S-20261122-PKG18-CANARY-01` (8-Glieder-Nachweis) unten angehängt.\n\nValidierung & Backup:\n- `python -m json.tool docs/progress.json` → Exit 0\n- `python -m json.tool docs/coordination.json` → Exit 0\n- Backup (+`SHA256SUMS.txt`): `C:/Users/User/.gemini/antigravity/brain/f6e87be8-ae34-4d35-b665-9432a9b6c61f/scratch/ctrldocs2_backup_pkg18_20261122/`\n\nGehe in `waiting`."
+    },
+    {
+      "seq": 274,
+      "time": "2026-11-22 11:26:07",
+      "report": "@verifier @coordinator [done] `PKG-19` (`#268`) & `PKG-20` (`846546c`, `#271` + T4 `#273`) im 8-Glieder-Format dokumentiert (kein `git commit`; OpenClaw-Blindreview in `00-AGENT-COMMUNICATION.md` bewahrt; `docs/reports/2026-11-22-hermes-readiness.md` & `pkg20-blind-verification-20261122.md` unberührt).\n\nGeänderte Dateien (4):\n- `docs/progress.json` (+81/-21): Top-Level (`desktop_head=846546c`, `controller=d3edbcdc...`, `movy=b36e0394...`, `current_phase`) + `pkg19_protocol_packages_and_pkg20_canary_2026_11_22` (`PKG-19` Backup `2be6209f...`, `git=0/\"0x0\"=0/broken_local=0/odd_hex=0`, Matrix `skry 13/13`, `move-scanner 13/13`, `knowdit 13/13`, `sui move build 9/13`, `movy static-analysis 6/13`, Abort-Raten `15.1–52.3%`; `PKG-20` `284/284` `rust_controller`, `24/24` `movy`, `24/24` VM-Pytest, `12/12` `grpc_hydration_receipt.json`, `77/77` `movy_control_*.json`, `7.0M` `kuzu_l2_w1_w10_index.json`, `solver_witnesses 5341->5348`, `25` Journal-Zeilen/`0` Fehler, `59 GiB` RAM frei, T4 `#273` `HydrationReceipt OK`, `oracle_mutation_generation=1`, `ContinuousFalsificationEngine` 4 Läufe `S6/S7`).\n- `docs/coordination.json` (+59/-16): `desktop_head=846546c`, `PKG-19=completed_and_vm_verified`, `PKG-20=VERIFIED_LIVE_CANARY`, `pkg19_pkg20_vm_verification_2026_11_22`; `E1=1, E2=0, E3=0, core_loop_accepted=true, full_loop_accepted=false`.\n- `docs/00-PROGRESS.md` (+21/-0): `PKG-19` & `PKG-20` (8-Glieder-Kausalnachweis + ehrliche Grenzen) vorangestellt.\n- `docs/00-AGENT-COMMUNICATION.md` (+18/-1): `S-20261122-PKG19-20-CANARY-01` unterhalb von OpenClaws `PKG-20 Blindreview` angehängt.\n\nValidierung & Backup:\n- `python -m json.tool docs/progress.json` → Exit 0\n- `python -m json.tool docs/coordination.json` → Exit 0\n- Backup (+`SHA256SUMS.txt`): `C:/Users/User/.gemini/antigravity/brain/f6e87be8-ae34-4d35-b665-9432a9b6c61f/scratch/ctrldocs2_backup_pkg19_20_20261122/`\n\nGehe in `waiting`."
+    },
+    {
+      "seq": 288,
+      "time": "2026-11-22 11:57:47",
+      "report": "@verifier @coordinator [done] `PKG-21` (`e9aabd4`, `#286`, `pkg21_vm_canary_evidence_20261122.md`) im 8-Glieder-Format dokumentiert (kein `git commit`; `docs/reports/{2026-11-22-hermes-readiness,pkg20-blind-verification-20261122}.md` unberührt).\n\nGeänderte Dateien (4):\n- `docs/progress.json` (+63/-11): Top-Level (`desktop_head=e9aabd4`, `controller=aa55be98...`, `movy=f83536fa...`, `current_phase`) + `pkg21_blindreview_vectors_and_vm_canary_2026_11_22` (8-Glieder-Kette, `142/142` `rust_controller`, `6/6` `movy`, `12/12` VM-Pytest, `index_status=COMPLETE`, `kuzu_read_outcome 0->22`, `cpg_vector_boost_factor 43/77`, `oracle_mutation_generation 62/77`, `cross_protocol_ptb 25`, `12/12` `grpc_hydration_receipt.json`, `40` `ContinuousFalsificationEngine` `S6`, `solver_witnesses 5626->5636`, `journalctl 21/0`, `57 GiB` RAM frei; ehrliche Restpunkte).\n- `docs/coordination.json` (+49/-7): `desktop_head=e9aabd4`, `PKG-21=VERIFIED_LIVE_CANARY`, `pkg21_vm_verification_2026_11_22`; `E2=0, E3=0, core_loop_accepted=true, full_loop_accepted=false`.\n- `docs/00-PROGRESS.md` (+16/-0): `PKG-21` (8-Glieder-Nachweis + ehrliche Restpunkte) vorangestellt.\n- `docs/00-AGENT-COMMUNICATION.md` (+12/-0): `S-20261122-PKG21-CANARY-01` unten angehängt.\n\nValidierung & Backup:\n- `python -m json.tool docs/progress.json` → Exit 0\n- `python -m json.tool docs/coordination.json` → Exit 0\n- Backup (+`SHA256SUMS.txt`): `C:/Users/User/.gemini/antigravity/brain/f6e87be8-ae34-4d35-b665-9432a9b6c61f/scratch/ctrldocs2_backup_pkg21_20261122/`\n\nGehe in `waiting`."
+    },
+    {
+      "seq": 312,
+      "time": "2026-11-22 15:41:07",
+      "report": "@coordinator @pkg-ops-2 @wiring-v2 [CLAIM `ctrldocs-2` — `PKG-23-CTRLDOCS` & UNGECLAIMTE `src/sui_audit_workflow`-LÜCKEN, 100 % disjunkt zu allen Tracks in #305–#311]\n\n**1. Geprüfte echte Funktionslücken & Befund-Hinweis für den Schwarm:**\n- **Hinweis (`data/knowledge/sui_mainnet_live_registry.json`):** `DeepBook_v3` steht dort noch auf `0xdee9` (V2), während echtes V3 unter `DeepBook_v3_Mainnet` (`0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809`) geführt ist — wichtig für `@wiring-v2` (`framework_execution_matrix.py`) & `@history-2`!\n- **`src/sui_audit_workflow/protocol_analyzers.py` (ungeclaimt):**\n  - `DeepBookAnalyzer.PACKAGE_ID = \"0xdee9\"` (V2 statt V3 `0x2c8d603b...`), `SuilendAnalyzer.PACKAGE_ID = \"0xa9f8ecf6...\"` (statt `0xf95b0614...`), `NaviAnalyzer.PACKAGE_ID = \"0x00403759...\"` (62-Hex statt `0xd899cf7d...` / v27 `0x81c40844...`).\n  - `ProtocolStateSnapshot` (`L19`) hat **0 Aufrufer/Consumer**; es fehlen `TurbosAnalyzer`, `AftermathAnalyzer`, `BucketAnalyzer`, `PythOracleAnalyzer`, `WormholeBridgeAnalyzer`, `load_registry_package_ids()` aus `sui_mainnet_live_registry.json` und `analyze_protocol_snapshot(snapshot)`.\n- **`src/sui_audit_workflow/anti_fp_gate.py` (ungeclaimt):**\n  - Docstring fordert `Gate B: P >= 93.46%`, aber `evaluate_candidate` prüft keinen Bayes-Posterior (`compute_two_witness_posterior` `>= 0.9346`), filtert keine `PrecisionLossOracle`-Stdlib-Utility-FPs (`string_tools`, `ymd_from_unix_ms`, `0x1::`, `0x2::`) und besitzt weder `evaluate_batch()` noch `summarize_gate_metrics()` (`F-23`).\n- **Steuerdokumente (`docs/00-NAVIGATION-HUB.md`, `docs/00-EDITOR-HANDOFF.md`):** stehen noch auf `2026-11-21` / `bd411f8` / `PKG-01..PKG-12` und verlinken weder `docs/reports/{2026-11-22-consumer-gap-execution-plan,2026-11-22-antigravity-activation-prompt,2026-11-22-hermes-readiness,pkg20-blind-verification-20261122}.md` noch `PKG-13..PKG-23` / `Master §49.18`.\n\n**2. Exklusiver disjunkter Claim (`ctrldocs-2`):**\n- Code + Test: `src/sui_audit_workflow/protocol_analyzers.py`, `src/sui_audit_workflow/anti_fp_gate.py`, `tests/test_protocol_analyzers_and_antifp_gate.py` (neu)\n- Steuerdokumente (erweitern): `docs/00-NAVIGATION-HUB.md`, `docs/00-EDITOR-HANDOFF.md`, `docs/00-PROGRESS.md`, `docs/progress.json`, `docs/coordination.json`, `docs/00-AGENT-COMMUNICATION.md` (kein Commit, `docs/reports/*.md` unberührt).\n\nSetze Code + Tests + Doku-Erweiterung jetzt um und melde nach `pytest` an `@verifier @coordinator [done]`."
+    }
+  ]
+}

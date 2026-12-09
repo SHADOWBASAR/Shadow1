@@ -11,9 +11,9 @@ Bridging:
 
 Generates 100% schema-valid Movy `Sequence` JSONs with real Multi-Step PTB `commands: [...]`
 and injects them into:
-- /mnt/disks/shadow-data/movy_runs/*/output_latest/queue/
-- /mnt/disks/shadow-data/movy_runs/*/output_latest/corpus/
-- /dev/shm/shadow_ipc/seeds/
+- `<SHADOW_DATA_ROOT>/movy_runs/*/output_latest/queue/`
+- `<SHADOW_DATA_ROOT>/movy_runs/*/output_latest/corpus/`
+- `/dev/shm/shadow_ipc/seeds/`
 """
 
 import os
@@ -27,23 +27,22 @@ import argparse
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 
-# Target paths (env/repo-root aware across local checkout & Cloud VM)
+# Target paths (Azure-first & env-configurable across local checkout & Cloud VM)
 _CANDIDATE_REPO_ROOT = Path(__file__).resolve().parent.parent
-REPO_ROOT = (
-    Path(os.environ["SHADOW_REPO_ROOT"])
-    if os.environ.get("SHADOW_REPO_ROOT") and Path(os.environ["SHADOW_REPO_ROOT"]).is_dir()
-    else (
-        Path("/mnt/disks/shadow-data/Shadow1")
-        if Path("/mnt/disks/shadow-data/Shadow1/data/knowledge_stores").is_dir()
-        and not (_CANDIDATE_REPO_ROOT / "data" / "knowledge_stores").is_dir()
-        else _CANDIDATE_REPO_ROOT
-    )
+if str(_CANDIDATE_REPO_ROOT / "src") not in sys.path:
+    sys.path.insert(0, str(_CANDIDATE_REPO_ROOT / "src"))
+from sui_audit_workflow.azure_paths import (  # noqa: E402
+    is_azure_or_vm_host,
+    resolve_data_root,
+    resolve_repo_root,
 )
+
+REPO_ROOT = resolve_repo_root(_CANDIDATE_REPO_ROOT, marker_rel="data/knowledge_stores")
 if str(REPO_ROOT / "src") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "src"))
 
-IS_VM = os.path.exists("/mnt/disks/shadow-data")
-BASE_DIR = os.environ.get("SHADOW_BASE_DIR") or ("/mnt/disks/shadow-data" if IS_VM else str(REPO_ROOT / "data"))
+IS_VM = is_azure_or_vm_host(REPO_ROOT)
+BASE_DIR = resolve_data_root(REPO_ROOT)
 MOVY_RUNS_DIR = os.path.join(BASE_DIR, "movy_runs")
 SHM_DIR = "/dev/shm/shadow_ipc" if os.path.exists("/dev/shm") else os.path.join(BASE_DIR, "shm_ipc")
 IPC_SEEDS_DIR = os.path.join(SHM_DIR, "seeds")
@@ -110,67 +109,42 @@ WORMHOLE_PKG = "0x00000000000000000000000000000000000000000000000000000000000000
 
 
 def load_solver_witnesses() -> List[Dict[str, Any]]:
-    """Loads SAT witnesses from SHM and solver metrics."""
-    witnesses = []
-    # 1. Check SHM solver_witnesses.json
-    if os.path.exists(SOLVER_WITNESSES_SHM):
-        try:
-            with open(SOLVER_WITNESSES_SHM, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, list):
-                    witnesses.extend(data)
-                elif isinstance(data, dict):
-                    witnesses.extend(data.get("witnesses", []))
-        except Exception:
-            pass
-
-    # 2. Check solver_racing_metrics.json
-    if os.path.exists(SOLVER_METRICS):
-        try:
-            with open(SOLVER_METRICS, "r", encoding="utf-8") as f:
-                metrics = json.load(f)
-                races = metrics.get("recent_races", []) if isinstance(metrics, dict) else []
-                for r in races:
-                    if r.get("sat"):
-                        witnesses.append({
-                            "predicate": r.get("predicate", "ORACLE_PREDICATE"),
-                            "witness_u64": r.get("witness_u64", [8392306668909066111, 65]),
-                            "witness_hex": r.get("witness_hex", ["#xa3bbb39bb3bbbbf9d1ddd9cdd9ddddfce8eeece6eceeeefe747776737677777f"]),
-                            "winner": r.get("winner", "z3-4.11.2"),
-                        })
-        except Exception:
-            pass
-
-    # Fallback high-entropy mathematical seeds if empty
-    if not witnesses:
-        witnesses = [
-            {
-                "predicate": "MOVY_OVERFLOW_ORACLE_CHECKED_SHLW",
-                "witness_u64": [8392306668909066111, 65, 18446744073709551615],
-                "witness_hex": [
-                    "#xa3bbb39bb3bbbbf9d1ddd9cdd9ddddfce8eeece6eceeeefe747776737677777f",
-                    "#x0000000000000000000000000000000000000000000000000000000000000041"
-                ],
-                "winner": "z3-4.11.2"
-            },
-            {
-                "predicate": "MOVY_PRECISION_LOSS_ORACLE_ROUNDING",
-                "witness_u64": [1000000, 1, 999999, 1000000000],
-                "witness_hex": ["#x00000000000000000000000000000000000000000000000000000000000f4240"],
-                "winner": "cvc5-1.4.2"
-            },
-            {
-                "predicate": "MOVY_TYPED_BUG_SHARED_OBJECT_RACE",
-                "witness_u64": [341905794, 1574190, 369861],
-                "witness_hex": ["#x00000000000000000000000000000000000000000000000000000000146059c2"],
-                "winner": "z3-4.11.2"
-            }
-        ]
-    return witnesses
+    """Read only grounded SAT witnesses; missing or malformed evidence produces no seeds."""
+    if not os.path.isfile(SOLVER_WITNESSES_SHM):
+        return []
+    try:
+        with open(SOLVER_WITNESSES_SHM, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict) or data.get("grounded_only") is not True:
+        return []
+    rows = data.get("witnesses")
+    if not isinstance(rows, list):
+        return []
+    # The racer also reports historical counters: these are not evidence for
+    # individual rows and must never synthesize a missing witness.
+    return [
+        row for row in rows
+        if isinstance(row, dict)
+        and row.get("grounded") is True
+        and row.get("provenance") == "BYTECODE_GROUNDED_SMT2"
+        and isinstance(row.get("target"), str) and row["target"].strip()
+        and isinstance(row.get("predicate"), str) and row["predicate"].strip()
+        and isinstance(row.get("checkpoint"), int) and not isinstance(row["checkpoint"], bool)
+        and row["checkpoint"] > 0
+        and any(isinstance(row.get(solver), dict) and row[solver].get("status") == "SAT"
+                for solver in ("z3", "cvc5"))
+        and isinstance(row.get("witness_u64"), list) and row["witness_u64"]
+        and all(isinstance(value, int) and not isinstance(value, bool) and 0 <= value < 2**64
+                for value in row["witness_u64"])
+    ]
 
 
 def generate_multi_hop_ptb_seeds(witnesses: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Synthesizes valid Multi-Hop PTB Sequence JSONs using Knowdit Producer->Propagator->Monetizer patterns."""
+    if not witnesses:
+        return []
     generated_seeds = []
     seed_idx = 0
 

@@ -1,0 +1,27 @@
+{
+  "member": "neon-ober-rust-loop-28",
+  "role": "Stufe 12 / Slot 12A (PKG-58-Rust) Live Closed-Loop Recombiner in rust_controller",
+  "model": "gemini-4-neon-high",
+  "updated_at": "2026-11-28T11:36:00+01:00",
+  "stage": "STAGE-12 (PKG-58-Rust)",
+  "status": "DONE",
+  "exclusive_file_claim": [
+    "rust_controller/src/main.rs",
+    "rust_controller/tests/pkg58_live_daemon_recombiner_and_ptb.rs",
+    "docs/memory/members/neon-ober-rust-loop-28.json"
+  ],
+  "implemented": [
+    "Fail-closed IPC loaders in main.rs: load_matching_strategy_pivot_signal (via MarkovInvariantSynthesizer::load_strategy_pivot_signals), load_sheaf_tension_hotspots_for_target (supports raw Vec and {hotspots:[...]} wrapper, target filter + unscoped global fallback), load_falsified_recombination_slugs (supports raw array and {falsified_slugs:[...]}).",
+    "strategy_pivot_should_escalate (stagnant || zero_crash_cycles>=2 || abort_rate>=0.95 || (executions>0 && ig_per_sec<1e-4)).",
+    "apply_live_recombination_step wired into main target loop (~L1835): invokes synthesize_recombined_oracle_and_smt2, attaches recombination_slug/recombination_tier/multitier/sheaf_interface to active_spec.preconditions, binds QF_BV define-fun transition via bind_recombined_grounded_smt2_transition so FlashLoan-Receipt/Oracle-Timestamp/Version-Skew recombined theorems pass is_ungrounded_free_var_smt and stage cleanly into grounded_smt_queue & SMT racer, and atomically emits both oracles/shadow_oracle_<target>_<slug>.move and oracles/shadow_oracle_<target>.move.",
+    "Candidate evidence_refs carries recombination_slug:<slug>; CandidateGateDisposition::Falsified calls record_falsified_recombination_if_applicable -> record_falsified_recombination_slug (atomic .tmp + rename to falsified_recombinations.json), while UNPROVEN/E2/E3 never write falsified slugs.",
+    "Added 5 PKG-58 integration tests in rust_controller/tests/pkg58_live_daemon_recombiner_and_ptb.rs (22 total tests incl. controller unit suite)."
+  ],
+  "verification": {
+    "cargo_test": "cargo test --manifest-path C:/Users/User/Desktop/Shadow1/rust_controller/Cargo.toml --test pkg58_live_daemon_recombiner_and_ptb -- --nocapture => 22 passed, 0 failed",
+    "cargo_check_bin": "cargo check --manifest-path C:/Users/User/Desktop/Shadow1/rust_controller/Cargo.toml --bin shadow-rust-controller => 0 errors, 0 warnings",
+    "gitops_guard": "python scripts/release/gitops_guard.py check-protection => ok=true, expected_bound_local_crates=28, errors=[]",
+    "f27_f28_bound_crates": 28
+  },
+  "last_board_seq_read": 553
+}

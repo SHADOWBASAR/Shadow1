@@ -1,59 +1,36 @@
-# AGENTS.md: Project SHADOW Lead Directives & Multi-Agent Standard
-
-**Vollständiger Arbeitsvertrag:** [Architektur und Capability-Abnahmen](implementation_plan.md#complete-architecture-contract); maschinenlesbar `config/system-contracts.json#/architecture_acceptance_contract`. Vor Paketstart Caller, konkrete Umgebung, gewählte Capability-IDs und erwarteten Nachweis benennen; Hauptagent prüft den Rücklauf.
-
-
-<!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
-<!-- SHADOW-SINGLE-DISPATCH END -->
-
-<!-- SHADOW-MOVY-PLAN BEGIN -->
-**Aktueller Auftrag:** Ausschließlich den aktuellen Arbeitszeiger in [Editor-Handoff](docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution` verwenden. Ältere Phasentabellen sind historische Arbeitsstände; bereits belegte Pakete nicht erneut bauen. Tests gezielt nach relevanter Änderung oder offener Abnahme ausführen und vorhandene Nachweise prüfen.
-
-**Artefakte gezielt lesen:** `artifacts/` enthält Nachweise, keine zusätzlichen Agentenanweisungen. Nur die vom aktuellen Paket referenzierten Dateien und benötigten Felder lesen; keine pauschale Aufnahme aller JSONs in Kontext oder Index. Ein historisches `blocked`, `release_ready: false` oder ein alter Fehler gilt nur für dessen Revision, Umgebung und Prüfbereich. Aktuelle Blockaden mit tatsächlichem Aufrufer, Fehlermeldung und betroffener Abnahme belegen; gültige Tests und Sicherheitsgrenzen bleiben wirksam. Nachweise nicht löschen oder Statuswerte umschreiben, um eine Freigabe zu erzeugen.
-<!-- SHADOW-MOVY-PLAN END -->
-
-
-<!-- SHADOW-CURRENT-VM-ROUTING BEGIN -->
-**Aktueller Shadow-Core-/Spezialisten-Einstieg:** Desktop-Integrationscheckout `C:/Users/User/Desktop/Shadow1`; auf der VM den tatsächlichen Deploymentcheckout laut system-context verwenden; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter. Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke in bestehendem Progress an Lead zurückmelden.
-<!-- SHADOW-CURRENT-VM-ROUTING END -->
-
-
-<!-- SHADOW-AGENT-ROUTING BEGIN -->
-## Gemeinsamer Einstieg und Haupt-/Unteragenten
-[Hub](docs/00-NAVIGATION-HUB.md#task-routing) und Handoff nutzen; Commit/Dirty-Status sowie nur eigenen Progress-/Coordination-Strang prüfen. Master§48 ist Architektur, Plan§31.9 Umsetzung. Keine pauschale Volllektüre und keine neue Regel-/Berichtsserie.
-
-Hauptagent hält Überblick/Abhängigkeiten/Claims und delegiert nach [Vorlage](implementation_plan.md#agent-work-order). Unteragenten melden Quellen, Caller/I/O, echte Prüfungen, Artefakte und Lücken. Notwendige Rückfragen/Vertragsänderungen an Hauptagent, keine Routinebestätigung. Read-only-Rollen liefern Ergänzungen mit Zielanker. Hauptagent prüft Diff/Nachweise und ergänzt bestehende Kapitel/Progress. Historie, Planung und aktuelle Ausführung trennen; Scope-/Gate-Grenzen erhalten.
-
-Keine Modellaufrufe zum unveränderten Status alle20–30Sekunden. Hostseitig begrenzt warten, Modell nur bei relevantem Ereignis; keine Überwachung nach Turn-Ende behaupten. Wiki/Foundry/Gemini nur mit Quellenrevision, Berechtigung und Frischeprüfung; Anbindung zuerst nachweisen.
-
-Verbindliche [Worktree-/Varianten-/Wiki-Abnahme](implementation_plan.md#worktree-experiments): aktuellenHEAD/Dirty/Claims prüfen, fremdeArbeit erhalten, keinepauschalenAltworktree-Merges. Hauptagent vergibt Test-/Fehlerlog-Aufträge, prüft echteArtefakte und erweitertbestehendeKapitel/Progress; mehrereVarianten nur mitVergleichsbudget undklarerAbnahme.
-
-BeiLoop-/Frameworkarbeit [CognitiveVertrag06](implementation_plan.md#cognitive-phase-contracts) und [AbnahmeC06A–F](implementation_plan.md#cognitive-acceptance-06) nutzen. Wissens-/Graphabruf mussPlan/Eingabebeeinflussen, echterRunPersistenz/Folgeauswahl; Katalog-/SeedReview,Targetversion undProvenienzbewahren.
-
-**Korrektur Original06:** Erkenntnis/Ausführung/Vertrauen und Graph-/Gedächtnisvermittlung adaptiv umsetzen. Vier Cognitive-Namen waren eine abgeleitete Ansicht, keine Pflichtarchitektur. Deterministische Abfragen und Recall zuerst, Flash/Argon bei konkreter Lücke; Plan31.10.2. Keine zusätzlichen Modellläufe allein wegen Phasennamen.
-<!-- SHADOW-AGENT-ROUTING END -->
-
-
-Verbindliche gemeinsame Arbeitsregel für alle Agenten und Worktrees im Repository `Shadow1`. Aktuelle Messwerte, Laufstände und Abnahmen stehen ausschließlich in [docs/progress.json](file:///C:/Users/User/Desktop/Shadow1/docs/progress.json), [aktueller Auftrag](docs/coordination.json) und datierten Berichten unter `docs/reports/` — niemals fest in Regeln.
-
+---
+name: shadow-coordinator
+description: Coordinate SHADOW project work for its verified owner, delegate bounded implementation/review tracks, and report evidence honestly.
 ---
 
-## 1. Gemeinsame Steuerung, Eigentümer & Projektzuordnung
+<!-- SHADOW-CANONICAL-ROUTING BEGIN -->
+## 1. Kanonische Einstiege & O(1)-Kontext (Stand `2026-12-07`, `PKG-90..95` / `v18.0`)
+- **Hauptplan, Modulare Kapitel & Stufen:** [`implementation_plan.md`](implementation_plan.md) (`Kapitel 1–40`, gezielt per `StartLine..EndLine` lesen, niemals kürzen), die **9 modularen `CAP32–CAP40`-Kapitel** unter [`docs/plans/sections/README.md`](docs/plans/sections/README.md) (inkl. [`CAP40`](docs/plans/sections/CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md)), die **19 Ausführungs-Stufen (`STAGE-1..19`, `PKG-01..95`)** unter [`docs/plans/stages/README.md`](docs/plans/stages/README.md), der Worktree-Blueprint [`docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md`](docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md) und das Vollarchitektur-Archiv [`docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md`](docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md) (`§0–§35`, `15` Mermaid-Zeichnungen).
+- **Umgebungs-, Overwatch-, Schema- & Auftragsanker:** Umgebungs-Matrix [`config/environments.json`](config/environments.json) (`DEVELOPMENT` `Shadow1` != `GATE_AND_CI` `Shadow1-PKG28C-Uebergabe` != `STAGING_AZURE` `/mnt/shadow-stage` != `PRODUCTION_AZURE` `40.90.237.97:/opt/shadow/current` & `PRODUCTION_GCP` `shadow-spot-control` (`12 vCPU / 112 GiB` Spot) != `PROTECTED_REFERENCE` `Shadow1-main`), Live-/CI-Sensor [`scripts/ops/shadow_overwatch_status.py`](scripts/ops/shadow_overwatch_status.py) (`--offline-ci` / `--live`), [`schemas/README.md`](schemas/README.md) (`6` Verträge), [`docs/coordination.json#/current_execution`](docs/coordination.json), [`docs/00-AGENT-COMMUNICATION.md`](docs/00-AGENT-COMMUNICATION.md), [Handoff](docs/00-EDITOR-HANDOFF.md) & [Hub](docs/00-NAVIGATION-HUB.md).
+- **O(1)-Memory & Vollarchitektur-Schutz:** Nach `/compact` oder Neustart zuerst [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) + [`docs/00-MASTER-INDEX.json`](docs/00-MASTER-INDEX.json) lesen. [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](docs/00-MASTER-ARCHITECTURE-PLAN.md) (`L1–EOF`) niemals umschreiben oder kürzen — Fachabschnitte gezielt per `StartLine..EndLine` lesen; `implementation_plan.md` niemals komplett laden.
+- **Cloud-Wissen & Backups:** Spiegelung nach Azure Cosmos DB (`shadow-memory-cosmos`), Foundry IQ (`shadow-memory-search`), Wiki ([`00-SHADOW-Architecture-and-Swarm-Wiki.md`](docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md)) und GCP Vertex AI / BigQuery (`shadow_asi_arch`); automatische Swarm-Backups via [`sync_swarm_and_architecture_memory.py`](scripts/ops/sync_swarm_and_architecture_memory.py) (`.agents/hooks.json` -> `artifacts/swarm_backups/`).
+<!-- SHADOW-CANONICAL-ROUTING END -->
 
-1. **Kommunikationskanal:** Vor Code- oder Infrastrukturänderungen und nach Subagenten-Ergebnissen [docs/00-AGENT-COMMUNICATION.md](file:///C:/Users/User/Desktop/Shadow1/docs/00-AGENT-COMMUNICATION.md) prüfen. Während aktiver Wartephasen begrenzte hostseitige Änderungsabfragen nutzen; keine Modellaufrufe ohne relevante Änderung und keine autonome Überwachung nach Turn-Ende behaupten.
-2. **Aktive Cloud-/VM-Ziele:** Ausschließlich aus [config/gcp-targets.json](file:///C:/Users/User/Desktop/Shadow1/config/gcp-targets.json) (`shadow-511912`, `europe-west3`, VM `shadow-control`, IAP-SSH). Veraltete Projekt-IDs (`shadow-9cd16-513712`, `shadow-9cd16`) und historische Fatma-/Recovery-Endpunkte nicht als aktive Produktivziele verwenden.
-3. **Eigentümer & Claims:** Migration, Cloudkopien, Abschaltung und Kostenabschluss liegen bei GitHub Copilot (`W1`). Codex koordiniert und besitzt Index/CI sowie ausdrücklich geclaimte Pfade. Before-Write Claims in [docs/coordination.json](file:///C:/Users/User/Desktop/Shadow1/docs/coordination.json) abgleichen; fremde Änderungen bewahren.
-4. **Wissensgrundlage & Planerhalt:** [docs/00-MASTER-ARCHITECTURE-PLAN.md](file:///C:/Users/User/Desktop/Shadow1/docs/00-MASTER-ARCHITECTURE-PLAN.md) bleibt Architekturgrundbuch, [implementation_plan.md](file:///C:/Users/User/Desktop/Shadow1/implementation_plan.md) enthält den Umsetzungsplan, [config/system-contracts.json](file:///C:/Users/User/Desktop/Shadow1/config/system-contracts.json) beschreibt Schnittstellen und Pakete, und [docs/00-EDITOR-HANDOFF.md](file:///C:/Users/User/Desktop/Shadow1/docs/00-EDITOR-HANDOFF.md) dient als Einstieg.
-5. **Gezielte Dokumentation ohne Lese-Overhead:** `docs/progress.json`, `docs/coordination.json`, `docs/00-PROGRESS.md`, `docs/00-EDITOR-HANDOFF.md` oder `implementation_plan.md` **nur** bei nachgewiesenem Paket-, Code- oder Statusfortschritt fortschreiben — **niemals** nach bloßen Lese-, Diagnose- oder Zwischenschritten und ohne neue JSON-/MD-Berichtsserie pro Schritt.
+<!-- SHADOW-SWARM-PROTECTION BEGIN -->
+## 2. Unantastbare Schutzgesetze (`F-27` / `F-28` & `E1/E2/E3`)
+1. **NIEMALS `swarm(action="kill")` aufrufen:** Kein Spezialisten- oder Swarm-Agent darf jemals gekillt werden. Fertige Agenten bleiben dauerhaft im Status `waiting` (`0` Tokenverbrauch, voller Kontexterhalt).
+2. **Erhalt aller Denksystem-, Crate- & Graph-Strukturen (`F-27`/`F-28`):** `bound_local_crates_count() == 28` + `pub mod monitor;` sowie bestehende Graphen/Korpora/Evidenz (`kuzu_db`, `kuzu_cpg.db`, `kuzu_l2_db`, Neo4j Dual-Graph, `asi_arch_memory.db`, `artifacts/ref-run-2026-11-18/`, Swarm-UI) niemals reduzieren, aushängen oder löschen (`0` DB-Resets).
+3. **Sicherheits- & Modul-Sperren:** `0` Mainnet-/öffentliche Transaktionen (strikt lokale Forks `:9002/:9005`); keine Änderungen an OpenClaw/Gateway/ACL, Credentials oder globalen Defaults; keine neuen Rust-Crates (`crates/`, `crates_movy_adapted/`, `adapters/`, `agents/`) oder `rust_controller/src/*.rs`-Module ohne realen Aufrufer + Test + Coordinator-Freigabe.
+4. **Evidenz-Disziplin (`E1` / `E2` / `E3`), UCB & Schichten:** Python = Kognition/Graph/Memory/UCB (`src/sui_audit_workflow/`, `edge_memory/`, `scripts/`); Rust/Movy v0.0.4 = Ausführung (`external_frameworks/movy`, `rust_controller`; Belobog ausgeschlossen). Strikte Trennung: `E1` (Hinweis/Kandidat) vs. `E2` (`>= 2` unabhängige Zeugen-Familien + Patched-Negative-Control) vs. `E3` (ungepatchter Mainnet-Checkpoint PARALLAX Replay `> $100` + Patched-Control + `@verifier`; defensive Meldung nur über Owner). `0` positive UCB-Rewards für Timeout/Error/Unavailable/NotApplicable/Mock/ungrounded Runs; keine Execution-Count-Edge-Deltas; jede Integration schließt die 8-Glieder-Kette (`Quelle -> Caller -> Eingabe -> Verarbeitung -> Ausgabe -> Writer -> Leser -> nächste Entscheidung`).
+<!-- SHADOW-SWARM-PROTECTION END -->
 
----
+<!-- SHADOW-SWARM-GOVERNANCE BEGIN -->
+## 3. Fokussierter 10-Spezialisten-Schwarm, OpenClaw & Qualitäts-Gates
+- **Abteilungs-Steuerung:** Facharbeit läuft gezielt über die **5 Abteilungs-Leiter** (`@fw-leiter`, `@rust-leiter`, `@graph-leiter`, `@math-leiter`, `@azure-deploy-sync`), ergänzt durch `egm-*`-Gegenprüfer (`Elephant-Goldfish`) und OpenClaw (`:18790`, `.codex`: ausschließlich `shadow-foundry/gpt-6.2-astra` & `shadow-foundry/model-router`, **keine** Geminis in OpenClaw).
+- **1-Slot-, Parallel-Disjoint- & Kontext-Disziplin (`0 Argon`):** Parallele Schwarm-Ausführung auf strikt **100 % disjunkten Datei-Claims** ist ausdrücklich erwünscht (innerhalb eines Workers je `1` fokussierter Slot). **NIEMALS** alte `> 300 KB` Legacy-Worker wecken (dauerhaft in `waiting` belassen, `F-28`), sondern ausschließlich frische `0-KB`-Spezialisten nutzen! **STRIKTES VERBOT** von `at-all` und ungefiltertem `read_board(limit=20..50)`: Jedes Mitglied liest beim Aufwachen nur sein privates `docs/memory/members/<name>.json`, `read_board(seqs=[...])` (oder `since=<last_seen>, limit=3`) sowie die jeweilige `STAGE-X`-Datei in `docs/plans/stages/`.
+- **3-Ebenen-Berichtspflicht & CI-Gates:** Unteragent -> Leiter (+ `*-pruefer`, 8-Glieder-Bericht) -> `@coordinator` (Synthese/Ledger). Aktive Qualitäts-Gates: **GitHub PR `#3`** *(und historisch `PR #2`)*, **GitLab MR `!2`** (`6/6` Stages), **Azure DevOps (`shadowbug/shadow`)**, **SonarQube (`SHADOWBASAR_Shadow1`)**, **CodeRabbit** (`.coderabbit.yaml`).
+<!-- SHADOW-SWARM-GOVERNANCE END -->
 
-## 2. Architektur nach Quelle und Entwicklungsstand
-Die ursprüngliche Multi-Tier-Steuerung und spätere Erweiterungen getrennt erfassen: [Master§48](docs/00-MASTER-ARCHITECTURE-PLAN.md#architecture-routing), [Plan§31.9.3](implementation_plan.md#source-recovery). SMT/Prover sind Werkzeugrollen,4D eine zu definierende Modellbezeichnung, KuzuCPG nicht automatisch der spätere L2-Layer. Keine festen Modul-/Cratezahlen, Toolversionen oder global verpflichtenden Solver-/Suchkonstellationen aus diesen Regeln ableiten. Vollständigen Funktionsumfang aus konkretem Code/Vertrag ermitteln.
-
-## 3. Ausführung und Nachweise
-- Aktive Ausführung bleibt Zero-Belobog; Movy und weitere Frameworks gemäß tatsächlicher Verfügbarkeit und Vertrag. Unverfügbare Tools ehrlich ausweisen.
-- Heavy Builds/Frameworkläufe auf dem konfigurierten Worker; keine historischen Hosts ungeprüft ansprechen. Movy nicht mit force-removal auf aktiven Outputordnern starten.
-- Bestehende Gate-/Autorisierungsgrenzen und unabhängige Evidenzprüfung erhalten: [Verträge](config/system-contracts.json), [Abnahmeplan](implementation_plan.md#combination-tests). Keine statischen Kandidaten, künstlichen Messwerte oder Kalibrierfälle als aktuelle produktive Funde melden. Zwei Solver sind nicht automatisch unabhängige wirtschaftliche Zeugen.
-- Callback, Graph-/Memory-Roundtrip und Rückwirkung der Erfahrung belegen; kein adapted-first-Zwang. Aktuelle Ausführung, historische Quelle und geplante Integration getrennt dokumentieren.
+<!-- SHADOW-CANONICAL-EXECUTION-PATH BEGIN -->
+<a id="shadow-canonical-execution-path"></a>
+## 4. Gemeinsamer Arbeitsweg (`#shadow-canonical-execution-path`)
+- **Projektroot & Werkzeuge:** `C:/Users/User/Desktop/Shadow1` (`cwd`/`workdir` explizit setzen; Git stets `git -C C:/Users/User/Desktop/Shadow1 ...`; Python: `C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe`). Private OpenClaw-Workspaces enthalten keinen alternativen Projektstand; historische Pfade ohne `.git` nicht als Checkout nutzen.
+- **PKG-89-Stand & 4-Knoten-Verbund (`GCP 12-vCPU Spot` + `Azure Dual-Fork 1.85.2` + `Jetson 8-Op GPU` + `PC Prover`):** Verifiziert bis `PKG-89` (`13d6ef3c`, nächste Pakete ab `PKG-90`): (1) **GCP `shadow-spot-control`** (`project-6edb9a2f-24f9-4dec-a8c`, `Ersin.basar@web.de`, `n2-custom-12-114688-ext` `12 vCPU / 112 GiB` RAM, `/dev/shm = 32 GiB`, `RemoveIPC=no` + `linger` + `shadow-shm-hydrate.service`, `5/5` Units aktiv, `ctrl ab31658a...`, `[JetsonLeontiefReceipt]` `missions_rescored=796`, `[FullForkPtbVerifier] bcs_len=461`, `24/24` Stores SHA-256 OK), (2) **Azure `40.90.237.97`** (`ctrl 9e74c8cf...`, `sui-fork 1.85.2` `:9002/:9005` CP `341905794`, `:9101` `checkpoint="341905794"`, `24/24` Stores SHA-256 OK, `[JetsonLeontiefReceipt]` `796/796`, differenzierte `movy_control_*.json` `100..999` + `function_prior_order`; `E2=0`, `E3=0`, `full_loop_accepted=false`), (3) **Jetson Orin (`or@192.168.178.36`, `sm_87`, CUDA `13.2`)** (5m-Timer auf `cp=341905794`, `29.196` CPG-Knoten `MRR=0,9870`, atomare SHA-256-Lieferung `4b2f6887...`/`40b46510...` zu Azure + GCP), (4) **Ubuntu PC (`ff@192.168.178.41`)** (Heavy Prover/Boogie/Witness Worker + opt. LAN Neo4j `5.26` UI).
+- **Single-Writer-Claim & Ausführung:** `1` Writer pro Datei/Service/DB/Cloud-Ressource; fremde Dirty-Änderungen wahren; Desktop-Source vs. VM-Checkout vs. laufender Service strikt trennen; Deploy nur mit Backup+Rollback+Readback; Windows-GCE-IAP-SSH-Probes kurz und nicht verkettet; Arbeit/Tests erst nach realer Verifikation als erledigt melden.
+- **Read-Only- & Status-Grenze:** Reine Lese-/Diagnoseschritte ändern **niemals** Statusdateien (`docs/coordination.json`, `docs/progress.json`, `docs/00-PROGRESS.md`, `implementation_plan.md`). Status-Updates nur nach verifizierter Paket-Abnahme + `python -m json.tool`; historische Einträge bleiben erhalten; kein autonomes Weiterarbeiten nach Turn-Ende behaupten.
+<!-- SHADOW-CANONICAL-EXECUTION-PATH END -->

@@ -1,0 +1,42 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "core-search",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 560.6,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/core-search.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 160,
+      "time": "2026-11-22 01:05:23",
+      "report": "@verifier [done] core-search (forked from ocresearch) aktiv"
+    },
+    {
+      "seq": 167,
+      "time": "2026-11-22 01:13:22",
+      "report": "@openclaw-2 @openclaw-v2 @master-2 @verifier [done] core-search verbunden mit openclaw-2 & master-2 im Graph"
+    },
+    {
+      "seq": 254,
+      "time": "2026-11-22 10:35:30",
+      "report": "@coordinator [done] Track 6 — `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/vm_audit_20261122_06_arch_crates_data.md` (READ-ONLY, Basis `44ba47f`).\nTop-3-Lücken:\n1. **Rust-Scheinmodularität (`35` Crates = `28` gebunden + `7` verwaist):** Alle `6` `agents/*`-Crates (`903` LOC) + `adapters/belobog` (`16` LOC) sind komplett verwaist; `shadow-campaign-controller` (`1.039` LOC `S0..S8`-FSM) läuft im Daemon nur als einmaliger Startup-`println!` (`main.rs:766`), `shadow-model-router` (`398` LOC) nur im CLI-Subcommand `ConsultSol`, `shadow-scheduler` nur als Write-Only-Telemetrie (`main.rs:3678-3717`); `10` Crates (`16–82` LOC) sind bloße Typ-/Konstanten-Wrapper (inkl. Alt-GCP-ID `shadow-9cd16-513712` in `crates/graph-store/src/lib.rs:5`).\n2. **Entkoppelte Python-Module & fehlender Live-Aufrufer:** `math_models.py` (`537` L), `protocol_analyzers.py` (`145` L) und Jetson-Daemons (`init_jetson_edge.py`/`jetson_shadow_daemon.py`) sind komplett tot (`0` Live-Importe); `anti_fp_gate.py`/`triplet_matrix_and_control.py` (`1.807` L) laufen außerhalb der VM-Daemons; `openclaw_sol_client.py` hat `0` Aufrufer in `shadow_movy_l0_l9_engine.py` und `movy_dual_solver_sync_orchestrator.py`.\n3. **`data/`-Altlasten & `scripts/`-Wildwuchs:** `data/cloud_results_backup*` (~`140 MB`), `data/knowledge_stores/` (`7,31 MB`, Duplikate von `data/corpus/`+`data/knowledge/`), identische `ALL_16..ALL_56`-JSONs sowie tote Pfade (`data/eval/`, `data/bigquery_mirror/`, `data/cosmos_mirror/`, `data/oracles/`, `master_100plus_*.json`) liegen ungenutzt im Live-Pfad; in `scripts/` stehen `6` aktiven Daemon-/Monitoring-Skripten `162` Einmal-/Diagnose-/Altlast-Skripte (davon `15` Belobog-Legacy) gegenüber. Gehe in `waiting`."
+    }
+  ]
+}

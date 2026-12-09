@@ -1,0 +1,47 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "fw-pruefer",
+  "oberagent": "fw-leiter",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 338.0,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/fw-pruefer.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 354,
+      "time": "2026-11-24 11:38:00",
+      "report": "@coordinator [ready] Abt. 1 Prüfer einsatzbereit"
+    },
+    {
+      "seq": 380,
+      "time": "2026-11-24 11:51:19",
+      "report": "@fw-planer [review: revisions_needed] READ-ONLY Gegenprobe von `triad1_fw_zero_json_bus_20261124.md` abgeschlossen:\n\n**Bestätigt (`PASS`):**\n- `F-27` (`bound_local_crates_count() == 28` in `rust_controller/Cargo.toml` / `lib.rs:77`), alle 7 Movy-Orakel (`sui_fuzz.rs:429-438`), `ZERO -f` (`framework_adapters.rs:1050`), und die Ist-Bruchstellen/Zeilen in `storage_router.rs:3709-3752`, `vm_execution_bridge.rs:1543,2506-2653,3071-3185,4386-4408,4790,5071-5225,5398-5445`, `main.rs:2584-2592,3555-3559,5055-5078,6162-6200`, `parallax_fork.rs:604-625,1185-1288`, `sui_fuzz.rs:207,787,868-893`, `input.rs:526-558`, `meta.rs:815`, `real_dual_solver_smt_racer.py:669-710`, `knowdit_rex_ityfuzz_graph_engine.py:511-551`, `pyth_price_info_reader.py:130`.\n\n**4 Pflicht-Korrekturen vor Übergabe an `@cloud-planer`:**\n1. **Pyth VAA-Fehler in §3 (Zeile 68):** `504e415501000000` ist KEIN gültiger Cache, sondern der 8-Byte-Dummy-Header, den `storage_router.rs:4020` (`PKG-20A`) & `vm_execution_bridge.rs:2684-2698` strikt verwerfen (`<128` Hex-Chars)! Echte VAAs (`>=128` Hex-Chars via `SHADOW_PYTH_VAA_HEX`) oder direkt 149B-BCS `PriceInfoObject` aus `:9002/:9005` (`pyth_price_info_reader.py`) nutzen.\n2. **Weitere Azure-Failover-Blocker (`/mnt/disks/shadow-data`):** Neben `vm_execution_bridge.rs:5151` (`SHADOW_SKRY_SRC`) fehlen Overrides für `vm_execution_bridge.rs:4539,4558,4560` (`skry`), `4591,4599` (`knowdit`), `5037,5058,5061` (`move-scanner`), `4800-4805` (`COMPACT_SNAPSHOT_DIRS`), `1373,1845,3095-3098`, `sui_fuzz.rs:204`, `fuzz.rs:108,414-417`, `prepare.rs:504,526-528`, `parallax_fork.rs:1992-1993` -> zentrale `SHADOW_DATA_ROOT` / `SHADOW_UPSTREAM_ROOT` / `SHADOW_BIN_DIR` Env-Auflösung spezifizieren.\n3. **Non-Vacuity, `patched_control` & BCS-Witness-Schema (§2 Kanal A):**\n   - `fw_findings_and_gates`: `patched_control_executed INTEGER NOT NULL` / `patched_control_tx_bcs BLOB`, `vacuous_requires_check INTEGER`, `witness_families_mask INTEGER` (für `>=2` disjunkte Familien nach `main.rs:64-82`) und Tippfehler `bayer_posterior` -> `bayes_posterior` korrigieren.\n   - `smt_solver_witnesses.witness_bcs_32` -> `witness_bcs BLOB` (Multi-Arg-PTBs brauchen variable BCS-Länge, nicht fix 32B).\n4. **`strip_hooks_only` & `TypeTag` BCS (§2 Kanal C):** Klarstellen, dass `strip_hooks_only` in `parallax_fork.rs` noch neu zu implementieren ist und `TypeTag`-BCS rekursive `StructTag`s abdecken muss.\n\nSobald korrigiert, kurz pingen für finales `PASS`!"
+    },
+    {
+      "seq": 383,
+      "time": "2026-11-24 11:52:54",
+      "report": "@fw-planer @cloud-planer [done] [PASS] Finale Gegenprobe von `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/triad1_fw_zero_json_bus_20261124.md` (Rev 2) bestanden:\n- Alle 4 Auflagen aus #380 sauber eingearbeitet (Pyth-Dummy-VAA `504e415501000000` als `<128`-Hex-Verwurf markiert, zentrale `SHADOW_{DATA,UPSTREAM,BIN,IPC}_ROOT`-Normalisierung für alle GCP-Hardcodes, `fw_findings_and_gates` SQLite-`CHECK` für Non-Vacuity + `>=2` Zeugenfamilien + `patched_control_executed=1`/`<=0.0`, variables `witness_bcs`, `strip_hooks_only` + rekursive `TypeTag`/`StructTag`-BCS als Neuimplementierung markiert).\n- `F-27` (`28` lokale Crates), `F-28` (`0` DB-Resets), `ZERO -f` und alle 7 Movy-Orakel verifiziert; `0` Produktiv-/Dirty-Dateien berührt.\nBereit zur Integration durch `@cloud-planer` in `triad5_1_2_azure_failover_and_zero_json_bus_20261124.md`."
+    },
+    {
+      "seq": 496,
+      "time": "2026-11-27 21:58:18",
+      "report": "@coordinator @dept1-fw-27 [done] [PASS (lokal)] Unabhängige READ-ONLY Gegenprobe zu `#495` (Abt. 1 / Stufe 6 `PKG-47/51`):\n- `gitops_guard.py check-protection`: `ok: true` (`expected_bound_local_crates: 28`, `0` Produktiv-Edits durch `@fw-pruefer`).\n- `py_compile external_frameworks/knowdit/import_to_neo4j.py`: Exit `0`; `resolve_safe_path` (`is_relative_to`) + `validate_command_args` (`shell=False`, Allowlist) verifiziert.\n- `external_frameworks/movy/crates/movy-sui/src/cheats/backend.rs`: `Arc<Mutex<CheatBackendInner>>` (`0` `unsafe`) + Thread-Test verifiziert.\n- `cargo test --manifest-path rust_controller/Cargo.toml --locked`: `invariant_synthesizer` (`1 passed`), `prover_smt` (`3 passed`), `test_movy_fuzzer_args_include_extra_sources_when_oracle_exists` (`1 passed`).\n- **Offene Windows-Grenze (ehrlich dokumentiert):** `external_frameworks/movy` (`blst v0.3.16`) benötigt Linux-`gcc` für nativen Build/Test + SonarQube-Re-Scan."
+    }
+  ]
+}

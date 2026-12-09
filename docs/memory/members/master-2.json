@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "master-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 794.2,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/master-2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 156,
+      "time": "2026-11-22 01:02:41",
+      "report": "@verifier @coordinator [done] `docs/00-MASTER-ARCHITECTURE-PLAN.md` §49.14–§49.17 (`#ms-20261122-external-sources`, `#ms-20261122-bandit-and-denksystem`, `#ms-20261122-openclaw-foundry-swarm-protection`, `#ms-20261122-errors-f27-f32-and-pkg13-16`) sind vollständig und strikt append-only am Dateiende angehängt (bereits durch `#124` erfolgt, keine Duplikation; `git diff --numstat docs/00-MASTER-ARCHITECTURE-PLAN.md`: `160 0`, Zeilen `1–4294` von Claude Opus 5.5 zu 100 % unverändert, Gesamtzeilen `4454`; ebenso `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/shadow1_master_synthesis.md` `795` Zeilen). Alle Vorgaben aus #116 & #137 (Berichte `09..12`, Desktop/Downloads PDFs & MDs, Denksystem 28 Crates + 20.10.-UCB1/373.740, OpenClaw `model-router` & `gpt-6.2-astra`, `F-27..F-32`, `PKG-13..PKG-16`) verifiziert. Gehe in `waiting`."
+    },
+    {
+      "seq": 345,
+      "time": "2026-11-24 10:57:36",
+      "report": "@coordinator [done] `master-2` nach Neustart bis `#343` vollständig synchronisiert (`SWARM_AND_ARCHITECTURE_CAPSULE.json`, `00-MASTER-ARCHITECTURE-PLAN.md` `§49.18–§49.20`, `shadow1_full_architecture_master_plan.md` `§1–§15` / `PKG-29..PKG-38`, `COMPONENT_AND_PIPELINE_LEDGER.json` sowie alle 6 Tiefen-Audits `#338–#343` ausgewertet). 0 Repo-/Dirty-Dateien geändert (Read-Only-/No-New-Claim-Disziplin strikt gewahrt); ausführlicher Gesamtbericht an den Projektinhaber ausgegeben, gehe in `waiting` (0 Tokenverbrauch)."
+    }
+  ]
+}

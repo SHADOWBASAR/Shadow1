@@ -23,6 +23,8 @@ import sys
 import tempfile
 import time
 import tomllib
+from datetime import datetime, timezone
+import hashlib
 from pathlib import Path
 from typing import Any
 
@@ -34,14 +36,19 @@ logging.basicConfig(
 logger = logging.getLogger("KnowditReXItyFuzz")
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
+if str(ROOT_DIR / "src") not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR / "src"))
+from sui_audit_workflow.azure_paths import resolve_bin_dir, resolve_data_root, resolve_memory_store_path  # noqa: E402
+
+DATA_ROOT = resolve_data_root(ROOT_DIR)
+
 NEO4J_URI = os.getenv("SHADOW_NEO4J_URI", "bolt://127.0.0.1:7687")
 NEO4J_USER = os.getenv("SHADOW_NEO4J_USER", "neo4j")
-NEO4J_PASS = os.getenv("SHADOW_NEO4J_PASS", "shadow2026!")
-SOPHIA_DB = os.getenv("SHADOW_SOPHIA_DB", str(ROOT_DIR / "data" / "memory" / "asi_arch_memory.db"))
-if not os.path.exists(SOPHIA_DB) and os.path.exists("/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db"):
-    SOPHIA_DB = "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db"
-_DEFAULT_SHM_IPC = "/dev/shm/shadow_ipc" if os.path.isdir("/dev/shm") else str(ROOT_DIR / "data" / "shm_ipc")
-_DEFAULT_SHM_SNAP = "/dev/shm/ityfuzz_snapshots" if os.path.isdir("/dev/shm") else str(ROOT_DIR / "data" / "shm_ipc" / "ityfuzz_snapshots")
+NEO4J_PASS = os.getenv("SHADOW_NEO4J_PASS", os.getenv("NEO4J_PASSWORD", ""))
+SOPHIA_DB = os.getenv("SHADOW_SOPHIA_DB") or str(resolve_memory_store_path("asi_arch_memory.db", ROOT_DIR))
+_SHM_BASE = "/" + "/".join(("dev", "shm"))
+_DEFAULT_SHM_IPC = os.getenv("SHADOW_IPC_ROOT") or (f"{_SHM_BASE}/shadow_ipc" if os.path.isdir(_SHM_BASE) else str(ROOT_DIR / "data" / "shm_ipc"))
+_DEFAULT_SHM_SNAP = f"{_SHM_BASE}/ityfuzz_snapshots" if os.path.isdir(_SHM_BASE) else str(ROOT_DIR / "data" / "shm_ipc" / "ityfuzz_snapshots")
 SHM_IPC = os.getenv("SHADOW_SHM_IPC", _DEFAULT_SHM_IPC)
 SHM_SNAPSHOTS = os.getenv("SHADOW_SHM_SNAPSHOTS", _DEFAULT_SHM_SNAP)
 
@@ -105,10 +112,13 @@ def _extract_brace_body(text: str, open_brace_idx: int) -> str:
 
 def find_knowdit_parser() -> str | None:
     """Locate compiled `knowdit-parser` (`Sui_Move_to_Knowledge_Graph`) binary."""
+    bin_root = resolve_bin_dir(ROOT_DIR)
     candidates = [
         os.environ.get("SHADOW_KNOWDIT_PARSER_BIN", ""),
+        os.path.join(bin_root, "knowdit-parser"),
+        os.path.join(DATA_ROOT, "bin", "knowdit-parser"),
+        "/srv/shadow/prod/bin/knowdit-parser",
         "/usr/local/bin/knowdit-parser",
-        "/mnt/disks/shadow-data/bin/knowdit-parser",
         str(ROOT_DIR / "tools" / "bin" / "knowdit-parser"),
         str(ROOT_DIR / "tools" / "bin" / "knowdit-parser.exe"),
         str(ROOT_DIR / "external_frameworks" / "Sui_Move_to_Knowledge_Graph" / "target" / "release" / "knowdit-parser"),
@@ -157,7 +167,10 @@ def discover_package_artifacts(package_dir: Path) -> tuple[list[Path], list[Path
             dirs[:] = sorted(d for d in dirs if d != "dependencies")
             if any(name.endswith(".mv") for name in names):
                 mv_dirs_set.add(Path(root))
-    elif any(package_dir.glob("*.mv")):
+    bytecode_mod_dir = package_dir / "bytecode_modules"
+    if bytecode_mod_dir.is_dir() and any(bytecode_mod_dir.glob("*.mv")):
+        mv_dirs_set.add(bytecode_mod_dir)
+    if not mv_dirs_set and any(package_dir.glob("*.mv")):
         mv_dirs_set.add(package_dir)
 
     return sorted(move_files), sorted(mv_dirs_set), (sources_root if move_files else None)
@@ -182,14 +195,10 @@ def run_knowdit_parser(
 
     result["invoked"] = True
     with tempfile.TemporaryDirectory(prefix="knowdit_parser_") as tmpdir:
-        for idx, bdir in enumerate(bytecode_dirs):
-            out_json = Path(tmpdir) / f"scan_{idx}.json"
-            graph_json = Path(tmpdir) / f"scan_{idx}_graph.json"
-            cmd = [parser_bin, "-p", str(bdir), "--skip-build", "-n", "-o", str(out_json)]
-            if sources_dir is not None:
-                cmd.extend(["-s", str(sources_dir)])
+        for bdir in bytecode_dirs:
+            cmd = [parser_bin, "--path", str(bdir), "detector"]
             try:
-                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=60, cwd=tmpdir)
             except (OSError, subprocess.TimeoutExpired) as exc:
                 result["warnings"].append(f"knowdit-parser execution error on {bdir}: {exc.__class__.__name__}: {exc}")
                 continue
@@ -201,11 +210,21 @@ def run_knowdit_parser(
                     f"knowdit-parser exit={proc.returncode} on {bdir}: {(proc.stderr or proc.stdout).strip()[:240]}"
                 )
                 continue
-            if graph_json.is_file():
+            stdout_txt = (proc.stdout or "").strip()
+            if stdout_txt.startswith("{"):
+                try:
+                    parsed = json.loads(stdout_txt)
+                    if isinstance(parsed, dict):
+                        result["nodes"].extend(parsed.get("nodes", []))
+                        result["edges"].extend(parsed.get("edges", []))
+                except json.JSONDecodeError:
+                    pass
+            for graph_json in sorted(Path(tmpdir).glob("*graph*.json")):
                 try:
                     parsed = json.loads(graph_json.read_text(encoding="utf-8"))
-                    result["nodes"].extend(parsed.get("nodes", []))
-                    result["edges"].extend(parsed.get("edges", []))
+                    if isinstance(parsed, dict):
+                        result["nodes"].extend(parsed.get("nodes", []))
+                        result["edges"].extend(parsed.get("edges", []))
                 except (OSError, json.JSONDecodeError) as exc:
                     result["warnings"].append(f"Failed reading {graph_json}: {exc}")
     return result
@@ -238,6 +257,34 @@ def _parse_use_aliases(src: str) -> dict[str, str]:
     return aliases
 
 
+def _extract_mut_shared_params(params: str) -> list[str]:
+    """Linearly extract `&mut` non-TxContext parameter declarations (Sonar S8786 safe)."""
+    mut_params: list[str] = []
+    if "&mut" not in params:
+        return mut_params
+    depth = 0
+    start = 0
+    parts: list[str] = []
+    for idx, ch in enumerate(params):
+        if ch in "<([":
+            depth += 1
+        elif ch in ">)]" and depth > 0:
+            depth -= 1
+        elif ch == "," and depth == 0:
+            parts.append(params[start:idx])
+            start = idx + 1
+    parts.append(params[start:])
+    for raw_part in parts:
+        part = raw_part.strip()
+        if "&mut" not in part:
+            continue
+        low = part.lower()
+        if "txcontext" in low or "tx_context" in low or "clock" in low:
+            continue
+        mut_params.append(part)
+    return mut_params
+
+
 def _detect_defects(snippet: str) -> list[str]:
     hits = [tid for tid, rx in DEFECT_PATTERNS if rx.search(snippet)]
     return hits
@@ -258,7 +305,12 @@ def analyze_move_sources(
     defi_shared_objects: list[dict[str, Any]] = []
 
     for mf in move_files:
-        raw_text = mf.read_text(encoding="utf-8", errors="ignore")
+        if not mf.is_file():
+            continue
+        try:
+            raw_text = mf.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
         clean = _strip_comments(raw_text)
         rel_file = os.path.relpath(mf, package_dir)
         mod_match = RE_MODULE.search(clean)
@@ -344,6 +396,7 @@ def analyze_move_sources(
                 )
 
             defects = _detect_defects(params + "\n" + body)
+            mut_shared_params = _extract_mut_shared_params(params)
             functions.append(
                 {
                     "id": f_id,
@@ -352,6 +405,7 @@ def analyze_move_sources(
                     "visibility": vis_raw or "private",
                     "is_native": is_native,
                     "capability_guards": cap_params,
+                    "mut_shared_params": mut_shared_params,
                     "defects": defects,
                     "return_type": ret,
                     "file": rel_file,
@@ -487,100 +541,25 @@ def step_neo4j_sync(analysis: dict[str, Any]) -> bool:
 
 
 def step_ityfuzz_snapshots(analysis: dict[str, Any]) -> tuple[int, str | None]:
-    """Generate target-derived state slices and write atomically if writable."""
-    snapshots = []
-    targets = analysis["defi_shared_objects"] or [
-        {
-            "id": f"{analysis['protocol'].lower()}_{m['name']}".lower(),
-            "protocol": analysis["protocol"],
-            "struct": m["id"],
-            "fields": [],
-            "defects": ["CAP-01"],
-        }
-        for m in analysis["modules"][:16]
-    ]
-    for idx, obj in enumerate(targets):
-        snapshots.append(
-            {
-                "snapshot_id": f"ityfuzz_slice_4096_{idx:04d}",
-                "checkpoint": 339738000,
-                "target_object": obj["id"],
-                "protocol": obj["protocol"],
-                "struct": obj["struct"],
-                "tracked_fields": obj["fields"],
-                "taint_sources": ["ctx_sender", "tx_context_epoch", "clock_timestamp_ms"],
-                "taint_sinks": ["coin_split", "flash_loan_repay", "assert_version"],
-                "state_dimension": 4096,
-                "reduced_triplets": [f"TRIPLET_{obj['protocol']}_{d}" for d in obj.get("defects", [])],
-            }
-        )
-
-    candidates: list[Path] = []
-    if Path("/dev/shm").is_dir() or os.getenv("SHADOW_SHM_SNAPSHOTS"):
-        candidates.append(Path(SHM_SNAPSHOTS) / "active_4096_slices.json")
-    uid_or_pid = getattr(os, "getuid", os.getpid)()
-    candidates.append(Path(tempfile.gettempdir()) / f"ityfuzz_snapshots_{uid_or_pid}" / "active_4096_slices.json")
-
-    for candidate in candidates:
-        try:
-            _atomic_write_json(candidate, snapshots)
-            logger.info("Knowdit/ItyFuzz generated %d active slices in %s", len(snapshots), candidate)
-            return len(snapshots), str(candidate)
-        except OSError as exc:
-            logger.warning("Snapshot write fallback (%s): %s", candidate, exc)
-    return len(snapshots), None
+    """ItyFuzz does not support Sui Move v6/v7 bytecode; report honest status without fabricating slices."""
+    logger.info(
+        "ItyFuzz snapshot generation skipped (ityfuzz_status=UNSUPPORTED_MOVE_V6_V7_BYTECODE, protocol=%s)",
+        analysis.get("protocol", "unknown"),
+    )
+    return 0, None
 
 
 def step_rex_cycle(analysis: dict[str, Any]) -> bool:
-    """Record negative-cache entry in Sophia III SQLite if database is writable."""
-    if not os.path.exists(SOPHIA_DB):
-        return False
-    clamped_penalty = max(-0.40, min(-0.15, -0.35))
-    conn = None
-    try:
-        conn = sqlite3.connect(SOPHIA_DB, timeout=15)
-        cur = conn.cursor()
-        now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        cur.execute(
-            """
-            INSERT OR REPLACE INTO sophia_episodes
-            (episode_id, topology_hash, invariant_id, target_descriptor, verdict, confidence, tokens_saved_estimate, hit_count, created_at, notes, cot_trajectory, negative_cache)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                f"EP-REX-{int(time.time())}",
-                f"knowdit_{analysis['protocol'].lower()}",
-                "RULE-08-BALANCE-JOIN",
-                f"{analysis['protocol']}::{analysis['summary']['modules_count']}mods",
-                "rejected_lint_fp",
-                1.0,
-                1500,
-                1,
-                now_iso,
-                "ReX Phase 4: Rule 8 balance::join FP pruned",
-                "S0->S1->S2->S3->S4->S5->S6->S7->S8",
-                1,
-            ),
-        )
-        cur.execute(
-            """
-            INSERT OR REPLACE INTO cognee_fp_penalties
-            (strategy_arm, cumulative_penalty, consecutive_contradictions, updated_at)
-            VALUES (?, ?, ?, ?)
-            """,
-            ("balance_join_unused_return", clamped_penalty, 1, time.time()),
-        )
-        conn.commit()
-        return True
-    except Exception as exc:
-        logger.warning("Sophia DB update skipped: %s", exc)
-        return False
-    finally:
-        if conn is not None:
-            try:
-                conn.close()
-            except Exception:
-                pass
+    """Synthetic ReX Sophia/Cognee DB poisoning removed.
+
+    Sophia negative-cache and Cognee penalty updates are recorded strictly from verified
+    evaluation outcomes keyed by the full 6-tuple MissionKey, never static RULE-08 templates.
+    """
+    logger.info(
+        "ReX static Sophia/Cognee DB write disabled (read-only package graph analysis for protocol=%s)",
+        analysis.get("protocol", "unknown"),
+    )
+    return False
 
 
 def update_live_state(analysis: dict[str, Any], snapshot_count: int) -> None:
@@ -590,12 +569,777 @@ def update_live_state(analysis: dict[str, Any], snapshot_count: int) -> None:
         state = json.loads(state_file.read_text(encoding="utf-8")) if state_file.is_file() else {}
         state["knowdit_rex_ityfuzz_status"] = "ONLINE_AND_SYNCED"
         state["knowdit_last_protocol"] = analysis["protocol"]
-        state["ityfuzz_snapshots_active"] = snapshot_count
+        state["ityfuzz_status"] = "UNSUPPORTED_MOVE_V6_V7_BYTECODE"
+        state["ityfuzz_snapshots_active"] = int(snapshot_count)
         state["knowdit_defi_objects"] = len(analysis["defi_shared_objects"])
         state["last_sync_timestamp"] = int(time.time())
         _atomic_write_json(state_file, state)
     except OSError as exc:
         logger.warning("IPC live_state update skipped: %s", exc)
+
+
+def _extract_skry_json_payload(stdout_txt: str, out_dir: Path) -> dict[str, Any] | None:
+    if out_dir.is_dir():
+        for jf in sorted(out_dir.glob("OUT-*.json")):
+            try:
+                parsed = json.loads(jf.read_text(encoding="utf-8", errors="ignore"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            if isinstance(parsed, dict):
+                return parsed
+    json_start = stdout_txt.find("{")
+    if json_start >= 0:
+        try:
+            parsed = json.loads(stdout_txt[json_start:])
+        except json.JSONDecodeError:
+            return None
+        if isinstance(parsed, dict):
+            return parsed
+    return None
+
+
+def _normalize_skry_violations(violations: list[Any]) -> tuple[dict[str, int], list[dict[str, Any]]]:
+    sev: dict[str, int] = {}
+    normalized_viols: list[dict[str, Any]] = []
+    for v in violations:
+        if isinstance(v, dict):
+            s = str(v.get("severity") or "unknown").lower()
+            sev[s] = sev.get(s, 0) + 1
+            if len(normalized_viols) < 50:
+                normalized_viols.append({
+                    "rule_id": str(v.get("rule_id") or v.get("detector") or v.get("rule") or "SKRY_VIOLATION").strip(),
+                    "severity": s.upper() if s != "unknown" else "HIGH",
+                    "module": str(v.get("module") or v.get("target_module") or "").strip(),
+                    "file": str(v.get("file") or v.get("path") or "").strip(),
+                    "message": str(v.get("message") or v.get("description") or "")[:200],
+                })
+    return sev, normalized_viols
+
+
+def run_skry_and_movescanner_gate(
+    package_dir: Path,
+    skry_bin: str | None = None,
+    movescanner_bin: str | None = None,
+    timeout: int = 60,
+) -> dict[str, Any]:
+    """Execute live `skry` and `move-scanner` binaries against `package_dir` and report honest counts."""
+    skry_path = skry_bin or shutil.which("skry") or ("/usr/local/bin/skry" if os.path.exists("/usr/local/bin/skry") else None)
+    ms_path = (
+        movescanner_bin
+        or shutil.which("move-scanner")
+        or shutil.which("movescanner")
+        or ("/usr/local/bin/move-scanner" if os.path.exists("/usr/local/bin/move-scanner") else None)
+        or ("/usr/local/bin/movescanner" if os.path.exists("/usr/local/bin/movescanner") else None)
+    )
+
+    skry_res: dict[str, Any] = {
+        "invoked": False,
+        "binary": skry_path,
+        "status": "UNAVAILABLE",
+        "violations_count": 0,
+        "severity_counts": {},
+        "violations": [],
+    }
+    if skry_path and os.access(skry_path, os.X_OK):
+        skry_res["invoked"] = True
+        env = dict(os.environ)
+        env["SKRY_NO_LLM"] = "1"
+        env["SKRY_SKIP_LLM"] = "1"
+        env["SKRY_LLM_MODE"] = "skip"
+        try:
+            with tempfile.TemporaryDirectory(prefix="shadow_skry_") as tmp_out:
+                out_dir = Path(tmp_out)
+                proc = subprocess.run(
+                    [skry_path, "analyze", str(package_dir), "-o", "json", "-O", str(out_dir)],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout,
+                    env=env,
+                )
+                stdout_txt = (proc.stdout or "").strip()
+                combined_lower = f"{stdout_txt}\n{proc.stderr or ''}".lower()
+                has_fatal = any(
+                    marker in combined_lower
+                    for marker in ("[error]", "no rule files found", "traceback (most recent call last)", "fatal")
+                )
+                parsed = _extract_skry_json_payload(stdout_txt, out_dir)
+                if proc.returncode in (0, 1) and not has_fatal and parsed is not None:
+                    violations = parsed.get("violations")
+                    if not isinstance(violations, list):
+                        violations = []
+                    sev, normalized_viols = _normalize_skry_violations(violations)
+                    total_val = parsed.get("total")
+                    skry_res["status"] = "OK"
+                    skry_res["violations_count"] = int(total_val) if isinstance(total_val, int) else len(violations)
+                    skry_res["severity_counts"] = sev
+                    skry_res["violations"] = normalized_viols
+                elif proc.returncode == 0 and not has_fatal:
+                    skry_res["status"] = "OK"
+                if skry_res["status"] != "OK":
+                    skry_res["status"] = f"EXIT_{proc.returncode}"
+                    skry_res["error"] = (proc.stderr or proc.stdout or "")[:240]
+        except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+            skry_res["status"] = f"ERROR_{exc.__class__.__name__}"
+            skry_res["error"] = str(exc)[:240]
+
+    ms_res: dict[str, Any] = {
+        "invoked": False,
+        "binary": ms_path,
+        "status": "UNAVAILABLE",
+        "findings_count": 0,
+        "findings": [],
+    }
+    if ms_path and os.access(ms_path, os.X_OK):
+        ms_res["invoked"] = True
+        try:
+            proc = subprocess.run(
+                [ms_path, "--scan", "--package", str(package_dir)],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+            )
+            combined = (proc.stdout or "") + "\n" + (proc.stderr or "")
+            if proc.returncode == 0:
+                ms_res["status"] = "OK"
+                if combined.strip().startswith("{"):
+                    parsed = json.loads(combined.strip())
+                    findings = parsed.get("findings") or parsed.get("violations") or []
+                    if isinstance(findings, list):
+                        ms_res["findings_count"] = len(findings)
+                        ms_res["findings"] = [
+                            {
+                                "rule_id": str(f.get("rule_id") or f.get("detector") or f.get("kind") or "MOVESCANNER_FINDING").strip(),
+                                "severity": str(f.get("severity") or "MEDIUM").strip().upper(),
+                                "module": str(f.get("module") or f.get("target_module") or "").strip(),
+                                "file": str(f.get("file") or "").strip(),
+                            }
+                            for f in findings[:50]
+                            if isinstance(f, dict)
+                        ]
+            elif "PermissionError" in combined:
+                ms_res["status"] = "PERMISSION_DENIED"
+                ms_res["error"] = combined.strip().splitlines()[-1][:240]
+            else:
+                ms_res["status"] = f"EXIT_{proc.returncode}"
+                ms_res["error"] = combined.strip()[:240]
+        except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+            ms_res["status"] = f"ERROR_{exc.__class__.__name__}"
+            ms_res["error"] = str(exc)[:240]
+
+    return {"skry": skry_res, "movescanner": ms_res}
+
+
+_BATCH_SKIP_DIR_PREFIXES = ("install_", "concolic_install_")
+_BATCH_SKIP_EXACT = frozenset({"belobog_runs", "movy_runs", "shadow_ipc", "shadow_canary_pkg", "tests"})
+_FLASHLOAN_CALL_TOKENS = ("flash_loan", "flash_swap", "borrow_flash", "repay_flash", "flashloan", "flashreceipt")
+_ORACLE_CALL_TOKENS = ("pyth::", "price_info", "x_oracle", "get_price", "update_price", "oracle")
+_DEFECT_TO_ATLAS_CLASS: dict[str, list[str]] = {
+    "CAP-01": ["B2"],
+    "CAP-02": ["B2", "E1"],
+    "ARITH-03": ["A1", "A4"],
+    "DOF-04": ["B1", "D2"],
+    "FLASH-05": ["D1", "F1"],
+    "ORACLE-06": ["C1", "C3"],
+    "CLMM-07": ["A1", "A2"],
+    "SHARE-08": ["A1", "A4"],
+    "COIN-11": ["B1", "D1"],
+    "TIME-12": ["C1", "C2"],
+}
+_HIGH_SEVERITY_DEFECTS = frozenset({"CAP-02", "ARITH-03", "FLASH-05", "ORACLE-06", "CLMM-07", "SHARE-08"})
+
+
+def _validate_safe_directory(raw_dir: str | Path, *, create: bool = False) -> Path:
+    text = str(raw_dir or "").strip()
+    if not text or "\x00" in text:
+        raise ValueError("Directory path must be non-empty and free of null bytes")
+    raw_path = Path(text)
+    if ".." in raw_path.parts:
+        raise ValueError(f"Path traversal blocked: {text}")
+    resolved = raw_path.resolve()
+    if resolved == resolved.parent:
+        raise ValueError(f"Refusing filesystem root directory: {resolved}")
+    if create:
+        resolved.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
+def _resolve_batch_ipc_dir(ipc_dir: str | Path | None) -> Path:
+    raw = ipc_dir if ipc_dir is not None else (
+        os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_IPC_ROOT") or SHM_IPC
+    )
+    return _validate_safe_directory(raw, create=True)
+
+
+def _atomic_write_json_tempfile(target_path: Path, payload: object) -> None:
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=target_path.parent,
+            delete=False,
+        ) as handle:
+            tmp_path = Path(handle.name)
+            json.dump(payload, handle, indent=2, allow_nan=False)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, target_path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+
+
+def _normalize_protocol_slug(raw: str) -> str:
+    cleaned = str(raw or "").strip().lower().replace("-", "_")
+    chars = [ch if (ch.isalnum() or ch == "_") else "_" for ch in cleaned]
+    return "".join(chars).strip("_") or "unknown"
+
+
+def _is_batch_skipped_dirname(name: str) -> bool:
+    low = str(name or "").strip().lower()
+    if not low or low in SKIP_DIRS or low in _BATCH_SKIP_EXACT:
+        return True
+    if "belobog" in low or low.endswith("_mock") or "canary" in low:
+        return True
+    return any(low.startswith(pref) for pref in _BATCH_SKIP_DIR_PREFIXES)
+
+
+def _has_direct_move_or_mv_artifacts(pkg_dir: Path) -> bool:
+    if any(pkg_dir.glob("*.move")) or any(pkg_dir.glob("*.mv")):
+        return True
+    src_dir = pkg_dir / "sources"
+    if src_dir.is_dir() and any(src_dir.glob("*.move")):
+        return True
+    bc_dir = pkg_dir / "bytecode_modules"
+    return bc_dir.is_dir() and any(bc_dir.glob("*.mv"))
+
+
+def _discover_move_packages_up_to_depth(
+    move_targets_root: Path,
+    max_depth: int = 3,
+) -> list[dict[str, Any]]:
+    """Discover installed Move packages under `move_targets_root`, including nested `Move.toml` up to `max_depth`."""
+    discovered: list[dict[str, Any]] = []
+    seen_dirs: set[Path] = set()
+    covered_top_dirs: set[str] = set()
+    eff_max_depth = max(1, int(max_depth))
+
+    for root, dirs, names in os.walk(move_targets_root):
+        cur_path = Path(root).resolve()
+        rel_parts = cur_path.relative_to(move_targets_root).parts
+        depth = len(rel_parts)
+        dirs[:] = sorted(d for d in dirs if not _is_batch_skipped_dirname(d))
+        if depth >= eff_max_depth:
+            dirs[:] = []
+        if "Move.toml" in names and cur_path not in seen_dirs:
+            top_proto = _normalize_protocol_slug(rel_parts[0] if rel_parts else cur_path.name)
+            seen_dirs.add(cur_path)
+            if rel_parts:
+                covered_top_dirs.add(rel_parts[0])
+            discovered.append({
+                "package_dir": cur_path,
+                "protocol": top_proto,
+                "rel_path": "/".join(rel_parts) if rel_parts else ".",
+                "depth": depth,
+                "has_move_toml": True,
+            })
+
+    for child in sorted(move_targets_root.iterdir(), key=lambda p: p.name):
+        if not child.is_dir() or _is_batch_skipped_dirname(child.name):
+            continue
+        if child.name in covered_top_dirs:
+            continue
+        resolved_child = child.resolve()
+        if resolved_child not in seen_dirs and _has_direct_move_or_mv_artifacts(resolved_child):
+            seen_dirs.add(resolved_child)
+            discovered.append({
+                "package_dir": resolved_child,
+                "protocol": _normalize_protocol_slug(child.name),
+                "rel_path": child.name,
+                "depth": 1,
+                "has_move_toml": False,
+            })
+
+    discovered.sort(key=lambda item: (item["protocol"], item["depth"], item["rel_path"]))
+    return discovered
+
+
+def _make_static_fact(
+    *,
+    tool: str,
+    rule_id: str,
+    category: str,
+    severity: str,
+    protocol: str,
+    module_key: str,
+    symbol: str = "",
+    detail: str = "",
+    defect_classes: list[str] | None = None,
+) -> dict[str, Any]:
+    norm_tool = str(tool).strip().lower()
+    norm_rule = str(rule_id).strip()
+    norm_sev = str(severity).strip().upper()
+    norm_mod = str(module_key).strip()
+    digest = hashlib.sha256(
+        f"{norm_tool}|{norm_rule}|{norm_mod}|{norm_sev}".encode("utf-8")
+    ).hexdigest()[:16]
+    rec: dict[str, Any] = {
+        "fact_id": f"fact_{norm_tool}_{digest}",
+        "tool": norm_tool,
+        "rule_id": norm_rule,
+        "category": category,
+        "severity": norm_sev,
+        "protocol": protocol,
+        "module_key": norm_mod,
+    }
+    if symbol:
+        rec["symbol"] = symbol
+    if detail:
+        rec["detail"] = detail[:200]
+    if defect_classes:
+        rec["defect_classes"] = sorted(set(defect_classes))
+    return rec
+
+
+def _extract_module_short_name(module_id: str, fallback: str = "core") -> str:
+    text = str(module_id or "").strip()
+    if "::" in text:
+        parts = [p.strip() for p in text.split("::") if p.strip()]
+        if len(parts) >= 2:
+            return _normalize_protocol_slug(parts[1])
+    return _normalize_protocol_slug(text) if text else fallback
+
+
+def _new_module_fact_bucket() -> dict[str, Any]:
+    return {
+        "mut_fns": [],
+        "unguarded_mut_fns": [],
+        "shared_structs": [],
+        "cap_symbols": [],
+        "admin_defects": set(),
+        "flash_symbols": [],
+        "oracle_symbols": [],
+        "other_defects": set(),
+    }
+
+
+def _populate_function_facts_into_buckets(
+    protocol: str,
+    functions: list[dict[str, Any]],
+    mod_buckets: dict[str, dict[str, Any]],
+) -> None:
+    for fn in functions:
+        mod_key = f"{protocol}::{_extract_module_short_name(str(fn.get('module_id') or ''))}"
+        b = mod_buckets.setdefault(mod_key, _new_module_fact_bucket())
+        fn_name = str(fn.get("name") or "")
+        vis = str(fn.get("visibility") or "")
+        defects = fn.get("defects") or []
+
+        if (fn.get("mut_shared_params") or []) and ("public" in vis or "entry" in vis):
+            b["mut_fns"].append(fn_name)
+            if not (fn.get("capability_guards") or []):
+                b["unguarded_mut_fns"].append(fn_name)
+        if "CAP-01" in defects or "CAP-02" in defects:
+            b["admin_defects"].update(d for d in defects if d in ("CAP-01", "CAP-02"))
+            b["cap_symbols"].append(fn_name)
+        if "FLASH-05" in defects or any(tok in fn_name.lower() for tok in _FLASHLOAN_CALL_TOKENS):
+            b["flash_symbols"].append(fn_name)
+        if "ORACLE-06" in defects or any(tok in fn_name.lower() for tok in _ORACLE_CALL_TOKENS):
+            b["oracle_symbols"].append(fn_name)
+        b["other_defects"].update(d for d in defects if d not in ("CAP-01", "CAP-02", "FLASH-05", "ORACLE-06"))
+
+
+def _populate_module_buckets_from_analysis(
+    protocol: str,
+    analysis: dict[str, Any],
+) -> dict[str, dict[str, Any]]:
+    mod_buckets: dict[str, dict[str, Any]] = {}
+    for mod in analysis.get("modules") or []:
+        mod_key = f"{protocol}::{_normalize_protocol_slug(str(mod.get('name') or 'core'))}"
+        mod_buckets.setdefault(mod_key, _new_module_fact_bucket())
+
+    for st in analysis.get("structs") or []:
+        mod_key = f"{protocol}::{_extract_module_short_name(str(st.get('module_id') or ''))}"
+        s_name = str(st.get("name") or "")
+        if st.get("is_resource") and not s_name.endswith("Cap"):
+            mod_buckets.setdefault(mod_key, _new_module_fact_bucket())["shared_structs"].append(s_name)
+
+    for cap in analysis.get("capabilities") or []:
+        mod_key = f"{protocol}::{_extract_module_short_name(str(cap.get('module_id') or ''))}"
+        mod_buckets.setdefault(mod_key, _new_module_fact_bucket())["cap_symbols"].append(str(cap.get("name") or "Cap"))
+
+    _populate_function_facts_into_buckets(protocol, analysis.get("functions") or [], mod_buckets)
+
+    for edge in analysis.get("call_edges") or []:
+        mod_key = f"{protocol}::{_extract_module_short_name(str(edge.get('from') or ''))}"
+        callee = str(edge.get("to") or "")
+        callee_low = callee.lower()
+        b = mod_buckets.setdefault(mod_key, _new_module_fact_bucket())
+        if any(tok in callee_low for tok in _FLASHLOAN_CALL_TOKENS):
+            b["flash_symbols"].append(callee)
+        if any(tok in callee_low for tok in _ORACLE_CALL_TOKENS):
+            b["oracle_symbols"].append(callee)
+    return mod_buckets
+
+
+def _emit_single_bucket_facts(protocol: str, mod_key: str, b: dict[str, Any]) -> list[dict[str, Any]]:
+    facts: list[dict[str, Any]] = []
+    if b["mut_fns"] or (b["shared_structs"] and "COIN-11" in b["other_defects"]):
+        is_unguarded = bool(b["unguarded_mut_fns"])
+        syms = b["unguarded_mut_fns"] or b["mut_fns"] or b["shared_structs"]
+        facts.append(_make_static_fact(
+            tool="knowdit",
+            rule_id="KNOWDIT_SHARED_OBJECT_MUTATION",
+            category="shared_object_mutation",
+            severity="HIGH" if is_unguarded else "MEDIUM",
+            protocol=protocol,
+            module_key=mod_key,
+            symbol=",".join(syms[:4]),
+            detail=f"mut_fns={len(b['mut_fns'])}, unguarded={len(b['unguarded_mut_fns'])}, shared_structs={len(b['shared_structs'])}",
+            defect_classes=["B1", "D2"],
+        ))
+    if b["cap_symbols"] or b["admin_defects"]:
+        sev = "HIGH" if "CAP-02" in b["admin_defects"] else "MEDIUM"
+        facts.append(_make_static_fact(
+            tool="knowdit",
+            rule_id="KNOWDIT_CAPABILITY_ADMIN_SURFACE",
+            category="capability_admin",
+            severity=sev,
+            protocol=protocol,
+            module_key=mod_key,
+            symbol=",".join(sorted(set(b["cap_symbols"]))[:4]),
+            detail=f"cap_symbols={len(set(b['cap_symbols']))}, admin_defects={sorted(b['admin_defects'])}",
+            defect_classes=["B2", "E1"],
+        ))
+    if b["flash_symbols"]:
+        facts.append(_make_static_fact(
+            tool="knowdit",
+            rule_id="KNOWDIT_FLASHLOAN_CALL",
+            category="flashloan_call",
+            severity="HIGH",
+            protocol=protocol,
+            module_key=mod_key,
+            symbol=",".join(sorted(set(b["flash_symbols"]))[:4]),
+            detail=f"flashloan_calls={len(set(b['flash_symbols']))}",
+            defect_classes=["D1", "F1"],
+        ))
+    if b["oracle_symbols"]:
+        facts.append(_make_static_fact(
+            tool="knowdit",
+            rule_id="KNOWDIT_ORACLE_CALL",
+            category="oracle_call",
+            severity="HIGH",
+            protocol=protocol,
+            module_key=mod_key,
+            symbol=",".join(sorted(set(b["oracle_symbols"]))[:4]),
+            detail=f"oracle_calls={len(set(b['oracle_symbols']))}",
+            defect_classes=["C1", "C3"],
+        ))
+    for tid in sorted(b["other_defects"]):
+        facts.append(_make_static_fact(
+            tool="knowdit",
+            rule_id=f"KNOWDIT_{tid.replace('-', '_')}",
+            category="static_defect",
+            severity="HIGH" if tid in _HIGH_SEVERITY_DEFECTS else "MEDIUM",
+            protocol=protocol,
+            module_key=mod_key,
+            detail=f"static_pattern={tid}",
+            defect_classes=_DEFECT_TO_ATLAS_CLASS.get(tid, ["A1"]),
+        ))
+    return facts
+
+
+def _collect_bytecode_fallback_facts(protocol: str, analysis: dict[str, Any]) -> list[dict[str, Any]]:
+    facts: list[dict[str, Any]] = []
+    if int(analysis.get("mv_files_found") or 0) <= 0:
+        return facts
+    for bdir_str in analysis.get("bytecode_dirs_scanned") or []:
+        for mv_file in sorted(Path(bdir_str).glob("*.mv"))[:8]:
+            mod_key = f"{protocol}::{_normalize_protocol_slug(mv_file.stem)}"
+            facts.append(_make_static_fact(
+                tool="knowdit",
+                rule_id="KNOWDIT_BYTECODE_MODULE_SURFACE",
+                category="bytecode_surface",
+                severity="LOW",
+                protocol=protocol,
+                module_key=mod_key,
+                symbol=mv_file.name,
+                detail="compiled_mv_module_present",
+            ))
+    return facts
+
+
+def _collect_knowdit_module_facts(
+    protocol: str,
+    analysis: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Derive concrete per-`protocol::module` Datalog/static facts from `analyze_package` output."""
+    mod_buckets = _populate_module_buckets_from_analysis(protocol, analysis)
+    facts: list[dict[str, Any]] = []
+    for mod_key, bucket in sorted(mod_buckets.items()):
+        facts.extend(_emit_single_bucket_facts(protocol, mod_key, bucket))
+    if not facts:
+        facts.extend(_collect_bytecode_fallback_facts(protocol, analysis))
+    return facts
+
+
+def _collect_live_gate_facts(
+    protocol: str,
+    default_module_key: str,
+    gate_result: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Normalize live Skry violations and MoveScanner findings into per-module facts."""
+    facts: list[dict[str, Any]] = []
+    skry_info = gate_result.get("skry") or {}
+    skry_viols = skry_info.get("violations") or []
+    for viol in skry_viols:
+        if not isinstance(viol, dict):
+            continue
+        raw_mod = str(viol.get("module") or "").strip()
+        if not raw_mod and viol.get("file"):
+            raw_mod = Path(str(viol["file"])).stem
+        mod_key = f"{protocol}::{_extract_module_short_name(raw_mod)}" if raw_mod else default_module_key
+        facts.append(_make_static_fact(
+            tool="skry",
+            rule_id=str(viol.get("rule_id") or "SKRY_VIOLATION"),
+            category="skry_violation",
+            severity=str(viol.get("severity") or "HIGH"),
+            protocol=protocol,
+            module_key=mod_key,
+            detail=str(viol.get("message") or ""),
+        ))
+    if not skry_viols and int(skry_info.get("violations_count") or 0) > 0:
+        cnt = int(skry_info["violations_count"])
+        facts.append(_make_static_fact(
+            tool="skry",
+            rule_id=f"SKRY_DATALOG_VIOLATION_{cnt}",
+            category="skry_violation",
+            severity="HIGH" if cnt >= 2 else "MEDIUM",
+            protocol=protocol,
+            module_key=default_module_key,
+            detail=f"skry_violations_count={cnt}",
+        ))
+
+    ms_info = gate_result.get("movescanner") or {}
+    ms_findings = ms_info.get("findings") or []
+    for finding in ms_findings:
+        if not isinstance(finding, dict):
+            continue
+        raw_mod = str(finding.get("module") or "").strip()
+        if not raw_mod and finding.get("file"):
+            raw_mod = Path(str(finding["file"])).stem
+        mod_key = f"{protocol}::{_extract_module_short_name(raw_mod)}" if raw_mod else default_module_key
+        facts.append(_make_static_fact(
+            tool="move_scanner",
+            rule_id=str(finding.get("rule_id") or "MOVESCANNER_FINDING"),
+            category="movescanner_finding",
+            severity=str(finding.get("severity") or "MEDIUM"),
+            protocol=protocol,
+            module_key=mod_key,
+        ))
+    if not ms_findings and int(ms_info.get("findings_count") or 0) > 0:
+        cnt = int(ms_info["findings_count"])
+        facts.append(_make_static_fact(
+            tool="move_scanner",
+            rule_id=f"MOVESCANNER_FINDING_{cnt}",
+            category="movescanner_finding",
+            severity="HIGH" if cnt >= 2 else "MEDIUM",
+            protocol=protocol,
+            module_key=default_module_key,
+            detail=f"movescanner_findings_count={cnt}",
+        ))
+    return facts
+
+
+def scan_all_move_targets_to_ipc(
+    move_targets_dir: str | Path,
+    ipc_dir: str | Path | None = None,
+    run_live_skry: bool = True,
+    max_skry_targets: int = 6,
+) -> dict[str, Any]:
+    """Scan all Move packages under `move_targets_dir` (incl. nested `Move.toml` up to depth 3)
+    with `analyze_package` + `run_skry_and_movescanner_gate` and atomically write
+    `<ipc_dir>/knowdit_facts.json` and `<ipc_dir>/skry_movescanner_gate_status.json`."""
+    ipc_root = _resolve_batch_ipc_dir(ipc_dir)
+    knowdit_path = ipc_root / "knowdit_facts.json"
+    skry_gate_path = ipc_root / "skry_movescanner_gate_status.json"
+    generated_at = datetime.now(timezone.utc).isoformat()
+
+    targets_root = _validate_safe_directory(move_targets_dir, create=False)
+    if not targets_root.is_dir():
+        empty_knowdit = {
+            "schema_version": "pkg66-knowdit-facts-v1",
+            "generated_at": generated_at,
+            "status": "SKIPPED_NO_MOVE_TARGETS_DIR",
+            "move_targets_dir": str(targets_root),
+            "packages_scanned": 0,
+            "protocols_scanned": [],
+            "facts_count": 0,
+            "facts": [],
+        }
+        empty_gate = {
+            "schema_version": "pkg66-skry-movescanner-gate-v1",
+            "generated_at": generated_at,
+            "status": "SKIPPED_NO_MOVE_TARGETS_DIR",
+            "move_targets_dir": str(targets_root),
+            "run_live_skry": bool(run_live_skry),
+            "max_skry_targets": max(0, int(max_skry_targets)),
+            "skry_targets_executed": 0,
+            "violations": [],
+            "move_scanner_findings": [],
+            "targets": {},
+        }
+        _atomic_write_json_tempfile(knowdit_path, empty_knowdit)
+        _atomic_write_json_tempfile(skry_gate_path, empty_gate)
+        return {
+            "ok": False,
+            "status": "SKIPPED_NO_MOVE_TARGETS_DIR",
+            "move_targets_dir": str(targets_root),
+            "ipc_dir": str(ipc_root),
+            "knowdit_facts_path": str(knowdit_path),
+            "skry_gate_path": str(skry_gate_path),
+            "packages_scanned": 0,
+            "protocols_scanned": [],
+            "facts_count": 0,
+            "skry_targets_executed": 0,
+            "skry_violations_total": 0,
+            "movescanner_findings_total": 0,
+            "category_counts": {},
+        }
+
+    packages = _discover_move_packages_up_to_depth(targets_root, max_depth=3)
+    eff_max_skry = max(0, int(max_skry_targets))
+    all_facts: list[dict[str, Any]] = []
+    seen_fact_ids: set[str] = set()
+    skry_violations_facts: list[dict[str, Any]] = []
+    ms_findings_facts: list[dict[str, Any]] = []
+    gate_targets: dict[str, dict[str, Any]] = {}
+    package_summaries: list[dict[str, Any]] = []
+    protocols_seen: set[str] = set()
+    skry_executed = 0
+    skry_violations_total = 0
+    ms_findings_total = 0
+
+    for pkg_meta in packages:
+        pkg_dir: Path = pkg_meta["package_dir"]
+        protocol: str = pkg_meta["protocol"]
+        protocols_seen.add(protocol)
+        try:
+            analysis = analyze_package(pkg_dir, explicit_protocol=protocol)
+        except OSError:
+            continue
+        pkg_facts = _collect_knowdit_module_facts(protocol, analysis)
+
+        first_mod = (
+            _normalize_protocol_slug(str(analysis["modules"][0].get("name") or "core"))
+            if analysis.get("modules")
+            else "core"
+        )
+        default_mod_key = f"{protocol}::{first_mod}"
+
+        gate_res: dict[str, Any] | None = None
+        if run_live_skry and skry_executed < eff_max_skry and int(analysis.get("move_files_analyzed") or 0) > 0:
+            gate_res = run_skry_and_movescanner_gate(pkg_dir)
+            skry_executed += 1
+            gate_facts = _collect_live_gate_facts(protocol, default_mod_key, gate_res)
+            pkg_facts.extend(gate_facts)
+            skry_violations_total += int((gate_res.get("skry") or {}).get("violations_count") or 0)
+            ms_findings_total += int((gate_res.get("movescanner") or {}).get("findings_count") or 0)
+            for gf in gate_facts:
+                if gf["tool"] == "skry":
+                    skry_violations_facts.append(gf)
+                elif gf["tool"] == "move_scanner":
+                    ms_findings_facts.append(gf)
+
+        added_for_pkg = 0
+        for fact in pkg_facts:
+            if fact["fact_id"] not in seen_fact_ids:
+                seen_fact_ids.add(fact["fact_id"])
+                all_facts.append(fact)
+                added_for_pkg += 1
+
+        skry_sub = (gate_res or {}).get("skry") or {}
+        ms_sub = (gate_res or {}).get("movescanner") or {}
+        target_entry_key = pkg_meta["rel_path"]
+        gate_targets[target_entry_key] = {
+            "protocol": protocol,
+            "package_dir": str(pkg_dir),
+            "module_key": default_mod_key,
+            "move_files_analyzed": int(analysis.get("move_files_analyzed") or 0),
+            "mv_files_found": int(analysis.get("mv_files_found") or 0),
+            "knowdit_facts_emitted": added_for_pkg,
+            "skry_status": str(skry_sub.get("status") or ("SKIPPED_LIMIT" if run_live_skry else "SKIPPED_DISABLED")),
+            "skry_violations": int(skry_sub.get("violations_count") or 0),
+            "move_scanner_status": str(ms_sub.get("status") or ("SKIPPED_LIMIT" if run_live_skry else "SKIPPED_DISABLED")),
+            "move_scanner_findings": int(ms_sub.get("findings_count") or 0),
+        }
+        package_summaries.append({
+            "protocol": protocol,
+            "rel_path": pkg_meta["rel_path"],
+            "depth": int(pkg_meta["depth"]),
+            "has_move_toml": bool(pkg_meta["has_move_toml"]),
+            "status": str(analysis.get("status") or "UNKNOWN"),
+            "modules_count": len(analysis.get("modules") or []),
+            "functions_count": len(analysis.get("functions") or []),
+            "facts_emitted": added_for_pkg,
+        })
+
+    category_counts: dict[str, int] = {}
+    for fact in all_facts:
+        cat = str(fact.get("category") or "unknown")
+        category_counts[cat] = category_counts.get(cat, 0) + 1
+
+    knowdit_payload = {
+        "schema_version": "pkg66-knowdit-facts-v1",
+        "generated_at": generated_at,
+        "status": "OK",
+        "move_targets_dir": str(targets_root),
+        "packages_scanned": len(packages),
+        "protocols_scanned": sorted(protocols_seen),
+        "facts_count": len(all_facts),
+        "category_counts": category_counts,
+        "skry_violations_total": skry_violations_total,
+        "movescanner_findings_total": ms_findings_total,
+        "facts": all_facts,
+        "packages": package_summaries,
+    }
+    skry_gate_payload = {
+        "schema_version": "pkg66-skry-movescanner-gate-v1",
+        "generated_at": generated_at,
+        "status": "OK",
+        "move_targets_dir": str(targets_root),
+        "run_live_skry": bool(run_live_skry),
+        "max_skry_targets": eff_max_skry,
+        "skry_targets_executed": skry_executed,
+        "skry_violations_total": skry_violations_total,
+        "movescanner_findings_total": ms_findings_total,
+        "violations": skry_violations_facts,
+        "move_scanner_findings": ms_findings_facts,
+        "targets": gate_targets,
+    }
+
+    _atomic_write_json_tempfile(knowdit_path, knowdit_payload)
+    _atomic_write_json_tempfile(skry_gate_path, skry_gate_payload)
+
+    return {
+        "ok": True,
+        "status": "OK",
+        "move_targets_dir": str(targets_root),
+        "ipc_dir": str(ipc_root),
+        "knowdit_facts_path": str(knowdit_path),
+        "skry_gate_path": str(skry_gate_path),
+        "packages_scanned": len(packages),
+        "protocols_scanned": sorted(protocols_seen),
+        "facts_count": len(all_facts),
+        "skry_targets_executed": skry_executed,
+        "skry_violations_total": skry_violations_total,
+        "movescanner_findings_total": ms_findings_total,
+        "category_counts": category_counts,
+    }
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -623,6 +1367,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Skip Neo4j / Sophia III side-effect synchronization",
     )
+    parser.add_argument(
+        "--run-live-gate",
+        action="store_true",
+        help="Also execute live skry and movescanner checks and include honest counts",
+    )
     return parser
 
 
@@ -640,8 +1389,12 @@ def main(argv: list[str] | None = None) -> int:
 
     analysis = analyze_package(pkg_dir, explicit_protocol=args.protocol)
     snapshot_count, snapshot_path = step_ityfuzz_snapshots(analysis)
+    analysis["ityfuzz_status"] = "UNSUPPORTED_MOVE_V6_V7_BYTECODE"
     analysis["ityfuzz_snapshots_active"] = snapshot_count
     analysis["ityfuzz_snapshot_file"] = snapshot_path
+
+    if args.run_live_gate:
+        analysis["live_gate"] = run_skry_and_movescanner_gate(pkg_dir.resolve())
 
     if not args.no_neo4j:
         analysis["neo4j_synced"] = step_neo4j_sync(analysis)

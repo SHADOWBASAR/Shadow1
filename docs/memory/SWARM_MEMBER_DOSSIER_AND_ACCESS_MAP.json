@@ -1,0 +1,1826 @@
+{
+  "schema_version": "2026-11-24",
+  "generated_at": "2026-11-24T10:03:30.930451+00:00",
+  "canonical_project_files_for_every_member": {
+    "master_architecture_plan": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+    "master_index_o1": "docs/00-MASTER-INDEX.json",
+    "repo_implementation_plan": "implementation_plan.md",
+    "full_architecture_master_plan": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/shadow1_full_architecture_master_plan.md",
+    "worktree_ast_blueprint": "docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md",
+    "worktree_ast_json": "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    "component_pipeline_ledger": "docs/memory/COMPONENT_AND_PIPELINE_LEDGER.json",
+    "compact_capsule": "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json"
+  },
+  "context_tier_summary": {
+    "GREEN_LIGHT_LT_350KB": 17,
+    "YELLOW_MEDIUM_350_900KB": 21,
+    "RED_HEAVY_GT_900KB": 9,
+    "KILLED_HISTORICAL": 17
+  },
+  "detected_429_or_unanswered_mentions": [
+    {
+      "name": "ctrldocs-2",
+      "kb": 649.6,
+      "last_post": 312,
+      "last_coord_mention": 314,
+      "model": "gemini-4-hydrogen-high"
+    },
+    {
+      "name": "denksystem-check",
+      "kb": 783.7,
+      "last_post": 215,
+      "last_coord_mention": 223,
+      "model": "gemini-4-neon-high"
+    },
+    {
+      "name": "desk-pdf-md",
+      "kb": 401.2,
+      "last_post": 114,
+      "last_coord_mention": 116,
+      "model": "gemini-4-neon-high"
+    },
+    {
+      "name": "dl-pdf-md",
+      "kb": 215.2,
+      "last_post": 85,
+      "last_coord_mention": 116,
+      "model": "gemini-4-neon-high"
+    },
+    {
+      "name": "docsindex-2",
+      "kb": 200.7,
+      "last_post": 164,
+      "last_coord_mention": 334,
+      "model": "gemini-3.8-flash-high"
+    },
+    {
+      "name": "master-v2",
+      "kb": 309.0,
+      "last_post": 306,
+      "last_coord_mention": 313,
+      "model": "gemini-4-neon-high"
+    },
+    {
+      "name": "openclaw-2",
+      "kb": 662.8,
+      "last_post": 155,
+      "last_coord_mention": 163,
+      "model": "gemini-4-neon-high"
+    },
+    {
+      "name": "pkg-cpg-movy",
+      "kb": 503.1,
+      "last_post": 217,
+      "last_coord_mention": 225,
+      "model": "gemini-4-hydrogen-high"
+    },
+    {
+      "name": "pkg-engine-v2",
+      "kb": 2117.1,
+      "last_post": 279,
+      "last_coord_mention": 318,
+      "model": "gemini-4-hydrogen-high"
+    },
+    {
+      "name": "pkg-movy-v2",
+      "kb": 2129.6,
+      "last_post": 328,
+      "last_coord_mention": 341,
+      "model": "gemini-4-hydrogen-high"
+    },
+    {
+      "name": "pkg-ops-2",
+      "kb": 732.7,
+      "last_post": 280,
+      "last_coord_mention": 305,
+      "model": "gemini-4-hydrogen-high"
+    },
+    {
+      "name": "pkg-rust-2",
+      "kb": 552.0,
+      "last_post": 172,
+      "last_coord_mention": 210,
+      "model": "gemini-4-neon-high"
+    },
+    {
+      "name": "pkg-rust-v2",
+      "kb": 1458.1,
+      "last_post": 293,
+      "last_coord_mention": 318,
+      "model": "gemini-4-neon-high"
+    }
+  ],
+  "members": [
+    {
+      "name": "coordinator",
+      "conversation_id": "a30795c5-0b4c-45d4-815e-fbcc89f43e8b",
+      "model": "gemini-4-carbon-high",
+      "killed": false,
+      "context_kb": 4685.1,
+      "estimated_context_tokens": 1171275,
+      "quota_tier": "RED_HEAVY_GT_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 341,
+      "last_coord_mention_seq": 341,
+      "own_board_post_seqs": [
+        313,
+        314,
+        318,
+        319,
+        320,
+        322,
+        325,
+        327,
+        334,
+        336,
+        337,
+        341
+      ],
+      "own_reports": [
+        "docs/reports/2026-11-22-antigravity-activation-prompt.md",
+        "docs/reports/2026-11-22-consumer-gap-execution-plan.md",
+        "docs/reports/2026-11-22-hermes-readiness.md",
+        "docs/reports/2026-11-23-leontief-runtime-gap.md",
+        "docs/reports/2026-11-23-shadow1-implementation-plan-pkg25.md",
+        "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md",
+        "docs/reports/pkg20-blind-verification-20261122.md",
+        "scratch/01_history_working_pipeline.md",
+        "scratch/02_codebase_inventory.md",
+        "scratch/02_current_wiring_gaps.md",
+        "scratch/03_framework_wiring_and_vm_status.md",
+        "scratch/03_inventory_crates_docs.md",
+        "scratch/04_docs_and_reports_synthesis.md",
+        "scratch/04_openclaw_config_research.md",
+        "scratch/05_docs_reports_index.md",
+        "scratch/05_openclaw_architecture.md",
+        "scratch/06_prerevert_docs_00_01_15.md",
+        "scratch/06_prerevert_docs_01_15_synthesis.md",
+        "scratch/07_graph_math_models.md",
+        "scratch/08_platforms_devops_telemetry.md",
+        "scratch/09_frameworks_bq_4d_parallax_checkpoint_audit.md",
+        "scratch/10_desktop_pdf_md_graph_audit.md",
+        "scratch/11_downloads_pdf_md_graph_audit.md",
+        "scratch/12_denksystem_and_28_crates_integration_blueprint.md",
+        "scratch/audit_and_upload_azure_memory_code_deploy_20261124.md",
+        "scratch/audit_full_worktree_frameworks_adapters_600fns_20261124.md",
+        "scratch/audit_leontief_atlas_pilots_vs_masterplan_20261124.md",
+        "scratch/audit_master_plan_missing_items_20261124.md",
+        "scratch/audit_openclaw_missed_atlas_leontief_pilots_20261124.md",
+        "scratch/audit_why_zero_framework_findings_20261124.md",
+        "scratch/git_diff_oct22_31_vs_head_20261122.md",
+        "scratch/pkg18_vm_canary_evidence_20261122.md",
+        "scratch/pkg19_protocol_packages_plan_20261122.md",
+        "scratch/pkg19_vm_protocol_matrix_20261122.md",
+        "scratch/pkg20_vm_canary_evidence_20261122.md",
+        "scratch/pkg21_vm_canary_evidence_20261122.md",
+        "scratch/pkg21_vm_live_crashes_and_vectors_20261122.md",
+        "scratch/pkg22_23_vm_canary_evidence_20261122.md",
+        "scratch/pkg22_host_identity_and_otel_diag_20261122.md",
+        "scratch/vm_audit_20261122_01_frameworks_movy.md",
+        "scratch/vm_audit_20261122_02_ucb_graphs_memory.md",
+        "scratch/vm_audit_20261122_03_parallax_fork_poc.md",
+        "scratch/vm_audit_20261122_04_math_domain_autonomy.md",
+        "scratch/vm_audit_20261122_05_crates_ops_logs.md",
+        "scratch/vm_audit_20261122_06_arch_crates_data.md",
+        "scratch/vm_audit_20261122_07_movy_tracer_pyth_invariants.md",
+        "scratch/vm_audit_20261122_08_oom_jetson_neo4j_pc.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "pkg-movy-v2",
+      "conversation_id": "c9bed98d-e28a-4377-a813-397b862228ce",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 2129.6,
+      "estimated_context_tokens": 532400,
+      "quota_tier": "RED_HEAVY_GT_900KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 328,
+      "last_coord_mention_seq": 341,
+      "own_board_post_seqs": [
+        103,
+        182,
+        227,
+        238,
+        262,
+        278,
+        292,
+        297,
+        303,
+        324,
+        328
+      ],
+      "own_reports": [
+        "scratch/audit_why_zero_framework_findings_20261124.md",
+        "scratch/plan_track_4_frameworks_cartography_movy_20261123.md",
+        "scratch/vm_audit_20261122_07_movy_tracer_pyth_invariants.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-1-FRAMEWORKS",
+        "planer": "fw-planer",
+        "leiter": "fw-leiter",
+        "pruefer": "fw-pruefer"
+      }
+    },
+    {
+      "name": "pkg-engine-v2",
+      "conversation_id": "51b7ef92-47c0-45dd-becc-6870a669879e",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 2117.1,
+      "estimated_context_tokens": 529275,
+      "quota_tier": "RED_HEAVY_GT_900KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 279,
+      "last_coord_mention_seq": 318,
+      "own_board_post_seqs": [
+        105,
+        161,
+        198,
+        202,
+        236,
+        243,
+        264,
+        279
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-3-GRAPHS-MEMORY-5STORES",
+        "planer": "graph-planer",
+        "leiter": "graph-leiter",
+        "pruefer": "graph-pruefer"
+      }
+    },
+    {
+      "name": "verifier",
+      "conversation_id": "c1144081-5da8-4878-8e60-454d8c12a916",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 1796.6,
+      "estimated_context_tokens": 449150,
+      "quota_tier": "RED_HEAVY_GT_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 340,
+      "last_coord_mention_seq": 337,
+      "own_board_post_seqs": [
+        203,
+        209,
+        219,
+        245,
+        252,
+        257,
+        266,
+        275,
+        283,
+        289,
+        331,
+        340
+      ],
+      "own_reports": [
+        "docs/reports/2026-11-22-hermes-readiness.md",
+        "docs/reports/pkg20-blind-verification-20261122.md",
+        "scratch/audit_master_plan_missing_items_20261124.md",
+        "scratch/pkg18_vm_canary_evidence_20261122.md",
+        "scratch/plan_track_6_test_matrix_and_verification_20261123.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "mathgraph-2",
+      "conversation_id": "eec8500a-5094-4caa-99a8-34b590cbe754",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 1538.7,
+      "estimated_context_tokens": 384675,
+      "quota_tier": "RED_HEAVY_GT_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 338,
+      "last_coord_mention_seq": 337,
+      "own_board_post_seqs": [
+        123,
+        171,
+        214,
+        232,
+        332,
+        338
+      ],
+      "own_reports": [
+        "docs/reports/2026-11-23-leontief-runtime-gap.md",
+        "scratch/audit_leontief_atlas_pilots_vs_masterplan_20261124.md",
+        "scratch/plan_track_2_leontief_atlas_math_20261123.md",
+        "scratch/vm_audit_20261122_02_ucb_graphs_memory.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-4-LEONTIEF-ATLAS-MATH",
+        "planer": "math-planer",
+        "leiter": "math-leiter",
+        "pruefer": "math-pruefer"
+      }
+    },
+    {
+      "name": "pkg-rust-v2",
+      "conversation_id": "5664c14e-4ef5-450f-8945-a17851424c2c",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 1458.1,
+      "estimated_context_tokens": 364525,
+      "quota_tier": "RED_HEAVY_GT_900KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 293,
+      "last_coord_mention_seq": 318,
+      "own_board_post_seqs": [
+        80,
+        174,
+        196,
+        240,
+        242,
+        263,
+        281,
+        293
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-2-RUST-CONTROLLER-IPC",
+        "planer": "rust-planer",
+        "leiter": "rust-leiter",
+        "pruefer": "rust-pruefer"
+      }
+    },
+    {
+      "name": "pkg-vm",
+      "conversation_id": "a55a7c11-0679-4460-a7c1-63d5c44d3377",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 1395.2,
+      "estimated_context_tokens": 348800,
+      "quota_tier": "RED_HEAVY_GT_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 333,
+      "last_coord_mention_seq": 327,
+      "own_board_post_seqs": [
+        191,
+        199,
+        211,
+        251,
+        268,
+        271,
+        273,
+        286,
+        323,
+        326,
+        333
+      ],
+      "own_reports": [
+        "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md",
+        "scratch/openclaw_full_vm_health_and_pkg24_canary_20261123.md",
+        "scratch/pkg18_vm_canary_evidence_20261122.md",
+        "scratch/pkg19_vm_protocol_matrix_20261122.md",
+        "scratch/pkg20_vm_canary_evidence_20261122.md",
+        "scratch/pkg21_vm_canary_evidence_20261122.md",
+        "scratch/pkg22_23_stage1_resolution_20261123.md",
+        "scratch/pkg22_23_vm_canary_evidence_20261122.md",
+        "scratch/plan_track_1_infra_azure_gcp_20261123.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "history-2",
+      "conversation_id": "82cef809-72d2-4503-b32e-919632647385",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 1070.1,
+      "estimated_context_tokens": 267525,
+      "quota_tier": "RED_HEAVY_GT_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 321,
+      "last_coord_mention_seq": 320,
+      "own_board_post_seqs": [
+        127,
+        170,
+        260,
+        304,
+        321
+      ],
+      "own_reports": [
+        "scratch/git_diff_oct22_31_vs_head_20261122.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "platforms-2",
+      "conversation_id": "54330d54-0087-4e9f-8ad3-5ea4dde1947c",
+      "model": "gemini-3.8-flash-high",
+      "killed": false,
+      "context_kb": 1053.7,
+      "estimated_context_tokens": 263425,
+      "quota_tier": "RED_HEAVY_GT_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 335,
+      "last_coord_mention_seq": 334,
+      "own_board_post_seqs": [
+        142,
+        229,
+        295,
+        296,
+        309,
+        335
+      ],
+      "own_reports": [
+        "scratch/pkg22_host_identity_and_otel_diag_20261122.md",
+        "scratch/vm_audit_20261122_08_oom_jetson_neo4j_pc.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "wiring-2",
+      "conversation_id": "2301ccc3-9c66-4a85-a6bf-5f2a38e9ba3c",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 846.0,
+      "estimated_context_tokens": 211500,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 270,
+      "last_coord_mention_seq": 225,
+      "own_board_post_seqs": [
+        134,
+        168,
+        184,
+        216,
+        270
+      ],
+      "own_reports": [
+        "scratch/vm_audit_20261122_01_frameworks_movy.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-1-FRAMEWORKS",
+        "planer": "fw-planer",
+        "leiter": "fw-leiter",
+        "pruefer": "fw-pruefer"
+      }
+    },
+    {
+      "name": "denksystem-check",
+      "conversation_id": "5b0aeed4-2643-4891-b622-1a1f4bc6528a",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 783.7,
+      "estimated_context_tokens": 195925,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 215,
+      "last_coord_mention_seq": 223,
+      "own_board_post_seqs": [
+        108,
+        215
+      ],
+      "own_reports": [
+        "scratch/12_denksystem_and_28_crates_integration_blueprint.md",
+        "scratch/vm_audit_20261122_04_math_domain_autonomy.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-2-RUST-CONTROLLER-IPC",
+        "planer": "rust-planer",
+        "leiter": "rust-leiter",
+        "pruefer": "rust-pruefer"
+      }
+    },
+    {
+      "name": "pkg-memory-2",
+      "conversation_id": "c7b9982d-cb99-4b80-8225-b61bffd3527a",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 779.6,
+      "estimated_context_tokens": 194900,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 330,
+      "last_coord_mention_seq": 327,
+      "own_board_post_seqs": [
+        151,
+        298,
+        311,
+        330
+      ],
+      "own_reports": [
+        "scratch/plan_track_3_memory_graphs_knowledge_20261123.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-3-GRAPHS-MEMORY-5STORES",
+        "planer": "graph-planer",
+        "leiter": "graph-leiter",
+        "pruefer": "graph-pruefer"
+      }
+    },
+    {
+      "name": "pkg-ops-2",
+      "conversation_id": "aafefa5c-9229-40af-96bb-8e0865ee8c14",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 732.7,
+      "estimated_context_tokens": 183175,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 280,
+      "last_coord_mention_seq": 305,
+      "own_board_post_seqs": [
+        152,
+        212,
+        231,
+        280
+      ],
+      "own_reports": [
+        "scratch/pkg21_vm_live_crashes_and_vectors_20261122.md",
+        "scratch/vm_audit_20261122_05_crates_ops_logs.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-2-RUST-CONTROLLER-IPC",
+        "planer": "rust-planer",
+        "leiter": "rust-leiter",
+        "pruefer": "rust-pruefer"
+      }
+    },
+    {
+      "name": "fw-bq-check",
+      "conversation_id": "24173695-4117-46fd-bb07-a13e4da84e21",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 731.6,
+      "estimated_context_tokens": 182900,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 230,
+      "last_coord_mention_seq": 226,
+      "own_board_post_seqs": [
+        83,
+        218,
+        221,
+        230
+      ],
+      "own_reports": [
+        "scratch/09_frameworks_bq_4d_parallax_checkpoint_audit.md",
+        "scratch/vm_audit_20261122_03_parallax_fork_poc.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-1-FRAMEWORKS",
+        "planer": "fw-planer",
+        "leiter": "fw-leiter",
+        "pruefer": "fw-pruefer"
+      }
+    },
+    {
+      "name": "pkg-movy-2",
+      "conversation_id": "3e2266ca-629f-4f79-a007-37d0785a5249",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 727.6,
+      "estimated_context_tokens": 181900,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 316,
+      "last_coord_mention_seq": 210,
+      "own_board_post_seqs": [
+        150,
+        316
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-1-FRAMEWORKS",
+        "planer": "fw-planer",
+        "leiter": "fw-leiter",
+        "pruefer": "fw-pruefer"
+      }
+    },
+    {
+      "name": "master-2",
+      "conversation_id": "66cc9342-4c79-4945-8914-08852b247d7d",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 725.6,
+      "estimated_context_tokens": 181400,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 345,
+      "last_coord_mention_seq": 163,
+      "own_board_post_seqs": [
+        156,
+        345
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "wiring-v2",
+      "conversation_id": "e40ec916-24bd-4a77-8543-9cb6b63aee97",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 679.4,
+      "estimated_context_tokens": 169850,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 346,
+      "last_coord_mention_seq": 318,
+      "own_board_post_seqs": [
+        165,
+        179,
+        233,
+        250,
+        307,
+        346
+      ],
+      "own_reports": [
+        "scratch/pkg19_protocol_packages_plan_20261122.md",
+        "scratch/vm_audit_20261122_01_frameworks_movy.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-1-FRAMEWORKS",
+        "planer": "fw-planer",
+        "leiter": "fw-leiter",
+        "pruefer": "fw-pruefer"
+      }
+    },
+    {
+      "name": "openclaw-2",
+      "conversation_id": "627f89b1-c89d-4c6f-893a-3b5e1c8de32d",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 662.8,
+      "estimated_context_tokens": 165700,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 155,
+      "last_coord_mention_seq": 163,
+      "own_board_post_seqs": [
+        155
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "ctrldocs-2",
+      "conversation_id": "f6e87be8-ae34-4d35-b665-9432a9b6c61f",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 649.6,
+      "estimated_context_tokens": 162400,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 312,
+      "last_coord_mention_seq": 314,
+      "own_board_post_seqs": [
+        144,
+        256,
+        274,
+        288,
+        312
+      ],
+      "own_reports": [
+        "docs/reports/2026-11-22-hermes-readiness.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "gitops",
+      "conversation_id": "8a890bc7-5495-4269-9549-1b868187ac23",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 643.8,
+      "estimated_context_tokens": 160950,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 329,
+      "last_coord_mention_seq": 327,
+      "own_board_post_seqs": [
+        204,
+        220,
+        247,
+        255,
+        258,
+        267,
+        276,
+        284,
+        290,
+        299,
+        310,
+        329
+      ],
+      "own_reports": [
+        "docs/reports/2026-11-22-hermes-readiness.md",
+        "docs/reports/pkg20-blind-verification-20261122.md",
+        "scratch/pkg18_vm_canary_evidence_20261122.md",
+        "scratch/plan_track_5_rules_gitops_worktrees_20261123.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-2-RUST-CONTROLLER-IPC",
+        "planer": "rust-planer",
+        "leiter": "rust-leiter",
+        "pruefer": "rust-pruefer"
+      }
+    },
+    {
+      "name": "ocresearch-2",
+      "conversation_id": "cc67f81d-dfb5-46c5-af71-1155d4707f53",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 617.4,
+      "estimated_context_tokens": 154350,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 339,
+      "last_coord_mention_seq": 337,
+      "own_board_post_seqs": [
+        136,
+        169,
+        339
+      ],
+      "own_reports": [
+        "scratch/audit_openclaw_missed_atlas_leontief_pilots_20261124.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-4-LEONTIEF-ATLAS-MATH",
+        "planer": "math-planer",
+        "leiter": "math-leiter",
+        "pruefer": "math-pruefer"
+      }
+    },
+    {
+      "name": "pkg-rust-2",
+      "conversation_id": "e8c993b1-3a01-4366-bdd8-40c5968ecc84",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 552.0,
+      "estimated_context_tokens": 138000,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 172,
+      "last_coord_mention_seq": 210,
+      "own_board_post_seqs": [
+        154,
+        172
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-2-RUST-CONTROLLER-IPC",
+        "planer": "rust-planer",
+        "leiter": "rust-leiter",
+        "pruefer": "rust-pruefer"
+      }
+    },
+    {
+      "name": "core-search",
+      "conversation_id": "702071cd-26c5-4466-8259-debeb2b35dc8",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 528.5,
+      "estimated_context_tokens": 132125,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 254,
+      "last_coord_mention_seq": 223,
+      "own_board_post_seqs": [
+        160,
+        167,
+        254
+      ],
+      "own_reports": [
+        "scratch/vm_audit_20261122_06_arch_crates_data.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-3-GRAPHS-MEMORY-5STORES",
+        "planer": "graph-planer",
+        "leiter": "graph-leiter",
+        "pruefer": "graph-pruefer"
+      }
+    },
+    {
+      "name": "pkg-cpg-movy",
+      "conversation_id": "01f61415-cc86-4061-aede-55db5214b7f1",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 503.1,
+      "estimated_context_tokens": 125775,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 217,
+      "last_coord_mention_seq": 225,
+      "own_board_post_seqs": [
+        86,
+        217
+      ],
+      "own_reports": [
+        "scratch/vm_audit_20261122_03_parallax_fork_poc.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-1-FRAMEWORKS",
+        "planer": "fw-planer",
+        "leiter": "fw-leiter",
+        "pruefer": "fw-pruefer"
+      }
+    },
+    {
+      "name": "pkg-engine-2",
+      "conversation_id": "9b738e6d-959a-4844-8534-880dbc597cf5",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 494.8,
+      "estimated_context_tokens": 123700,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 213,
+      "last_coord_mention_seq": 210,
+      "own_board_post_seqs": [
+        153,
+        213
+      ],
+      "own_reports": [
+        "scratch/vm_audit_20261122_05_crates_ops_logs_python.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-3-GRAPHS-MEMORY-5STORES",
+        "planer": "graph-planer",
+        "leiter": "graph-leiter",
+        "pruefer": "graph-pruefer"
+      }
+    },
+    {
+      "name": "monitor",
+      "conversation_id": "46fc10c0-05bc-4165-b068-e31c3fabda0b",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 485.3,
+      "estimated_context_tokens": 121325,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 190,
+      "last_coord_mention_seq": 121,
+      "own_board_post_seqs": [
+        190
+      ],
+      "own_reports": [
+        "scratch/plan_track_5_rules_gitops_worktrees_20261123.md",
+        "scratch/vm_audit_20261122_05_crates_ops_logs.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-2-RUST-CONTROLLER-IPC",
+        "planer": "rust-planer",
+        "leiter": "rust-leiter",
+        "pruefer": "rust-pruefer"
+      }
+    },
+    {
+      "name": "pkg-autonomy",
+      "conversation_id": "c377820f-42b8-4640-94f8-b997003732d3",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 474.4,
+      "estimated_context_tokens": 118600,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 317,
+      "last_coord_mention_seq": 210,
+      "own_board_post_seqs": [
+        73,
+        189,
+        224,
+        317
+      ],
+      "own_reports": [
+        "scratch/vm_audit_20261122_04_math_domain_autonomy.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-2-RUST-CONTROLLER-IPC",
+        "planer": "rust-planer",
+        "leiter": "rust-leiter",
+        "pruefer": "rust-pruefer"
+      }
+    },
+    {
+      "name": "inventory-2",
+      "conversation_id": "436beb0e-8196-48d8-90b6-a4208e8f7594",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 441.0,
+      "estimated_context_tokens": 110250,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 342,
+      "last_coord_mention_seq": 341,
+      "own_board_post_seqs": [
+        130,
+        166,
+        342
+      ],
+      "own_reports": [
+        "scratch/audit_full_worktree_frameworks_adapters_600fns_20261124.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "desk-pdf-md",
+      "conversation_id": "f1afcf75-3084-46de-a92f-1044176bf663",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 401.2,
+      "estimated_context_tokens": 100300,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 114,
+      "last_coord_mention_seq": 116,
+      "own_board_post_seqs": [
+        114
+      ],
+      "own_reports": [
+        "scratch/10_desktop_pdf_md_graph_audit.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-4-LEONTIEF-ATLAS-MATH",
+        "planer": "math-planer",
+        "leiter": "math-leiter",
+        "pruefer": "math-pruefer"
+      }
+    },
+    {
+      "name": "pkg-memory-v2",
+      "conversation_id": "d3c68175-7178-4237-af65-4f957fbf269d",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 393.1,
+      "estimated_context_tokens": 98275,
+      "quota_tier": "YELLOW_MEDIUM_350_900KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 344,
+      "last_coord_mention_seq": 314,
+      "own_board_post_seqs": [
+        81,
+        188,
+        308,
+        344
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-3-GRAPHS-MEMORY-5STORES",
+        "planer": "graph-planer",
+        "leiter": "graph-leiter",
+        "pruefer": "graph-pruefer"
+      }
+    },
+    {
+      "name": "platforms-v2",
+      "conversation_id": "4030e0b7-e465-4b63-870b-7a7727816bd8",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 338.7,
+      "estimated_context_tokens": 84675,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 315,
+      "last_coord_mention_seq": 314,
+      "own_board_post_seqs": [
+        97,
+        181,
+        302,
+        315
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "prerevert-2",
+      "conversation_id": "822e8216-8c34-4436-9e38-f7d94efc4138",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 314.6,
+      "estimated_context_tokens": 78650,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 141,
+      "last_coord_mention_seq": 133,
+      "own_board_post_seqs": [
+        141
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "master-v2",
+      "conversation_id": "b9d22f37-09b3-4a9b-97ef-b24e23784560",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 309.0,
+      "estimated_context_tokens": 77250,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 306,
+      "last_coord_mention_seq": 313,
+      "own_board_post_seqs": [
+        82,
+        124,
+        306
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "dl-pdf-md",
+      "conversation_id": "2a85aedf-83ea-41d3-862c-37a2e39d08c6",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 215.2,
+      "estimated_context_tokens": 53800,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 85,
+      "last_coord_mention_seq": 116,
+      "own_board_post_seqs": [
+        85
+      ],
+      "own_reports": [
+        "scratch/11_downloads_pdf_md_graph_audit.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-4-LEONTIEF-ATLAS-MATH",
+        "planer": "math-planer",
+        "leiter": "math-leiter",
+        "pruefer": "math-pruefer"
+      }
+    },
+    {
+      "name": "openclaw-v2",
+      "conversation_id": "4099baf0-0fcb-4575-b414-dadfcade7152",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 205.0,
+      "estimated_context_tokens": 51250,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 208,
+      "last_coord_mention_seq": 207,
+      "own_board_post_seqs": [
+        84,
+        173,
+        208
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "docsindex-2",
+      "conversation_id": "ae0d48fc-1400-4046-8ac4-ebfac0a047d3",
+      "model": "gemini-3.8-flash-high",
+      "killed": false,
+      "context_kb": 200.7,
+      "estimated_context_tokens": 50175,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": true,
+      "last_post_seq": 164,
+      "last_coord_mention_seq": 334,
+      "own_board_post_seqs": [
+        132,
+        164
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "azure-deploy-sync",
+      "conversation_id": "f7e7ac3b-b76a-4c12-9127-7a3d852e1789",
+      "model": "gemini-3.8-flash-high",
+      "killed": false,
+      "context_kb": 196.0,
+      "estimated_context_tokens": 49000,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 343,
+      "last_coord_mention_seq": 341,
+      "own_board_post_seqs": [
+        343
+      ],
+      "own_reports": [
+        "scratch/audit_and_upload_azure_memory_code_deploy_20261124.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "rules-2",
+      "conversation_id": "e1ed00e8-df56-4bf3-a5a3-9896de81511a",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 195.0,
+      "estimated_context_tokens": 48750,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 143,
+      "last_coord_mention_seq": 139,
+      "own_board_post_seqs": [
+        143
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "prerevert-v2",
+      "conversation_id": "34f77c2c-4b70-4bb3-91f7-880ac29a78d6",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 101.9,
+      "estimated_context_tokens": 25475,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 186,
+      "last_coord_mention_seq": 177,
+      "own_board_post_seqs": [
+        109,
+        186
+      ],
+      "own_reports": [
+        "scratch/06_prerevert_docs_00_01_15.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "mathgraph-v2",
+      "conversation_id": "3b8b1179-76ad-4073-9994-a19ada0d9acf",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 100.3,
+      "estimated_context_tokens": 25075,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 180,
+      "last_coord_mention_seq": 177,
+      "own_board_post_seqs": [
+        79,
+        180
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-4-LEONTIEF-ATLAS-MATH",
+        "planer": "math-planer",
+        "leiter": "math-leiter",
+        "pruefer": "math-pruefer"
+      }
+    },
+    {
+      "name": "ocresearch-v2",
+      "conversation_id": "b133e4e4-16aa-4847-9c13-9bea02ca5f9c",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 84.9,
+      "estimated_context_tokens": 21225,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 187,
+      "last_coord_mention_seq": 177,
+      "own_board_post_seqs": [
+        107,
+        187
+      ],
+      "own_reports": [
+        "scratch/04_openclaw_config_research.md",
+        "scratch/05_openclaw_architecture.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-4-LEONTIEF-ATLAS-MATH",
+        "planer": "math-planer",
+        "leiter": "math-leiter",
+        "pruefer": "math-pruefer"
+      }
+    },
+    {
+      "name": "inventory-v2",
+      "conversation_id": "4f5df860-8015-4d64-8ffe-31bfe592b871",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 79.2,
+      "estimated_context_tokens": 19800,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 183,
+      "last_coord_mention_seq": 177,
+      "own_board_post_seqs": [
+        104,
+        183
+      ],
+      "own_reports": [
+        "scratch/03_inventory_crates_docs.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "rules-v2",
+      "conversation_id": "3a96a6e8-f41f-41ff-b5ff-88baa63f4c6e",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 71.0,
+      "estimated_context_tokens": 17750,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 117,
+      "last_coord_mention_seq": 115,
+      "own_board_post_seqs": [
+        98,
+        117
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "ctrldocs-v2",
+      "conversation_id": "88f748ac-c8d3-4628-bff5-6f69df1ca27c",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 61.7,
+      "estimated_context_tokens": 15425,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 185,
+      "last_coord_mention_seq": 177,
+      "own_board_post_seqs": [
+        102,
+        185
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "docsindex-v2",
+      "conversation_id": "b3625457-6f65-4f26-9200-92a0ed6c5a84",
+      "model": "gemini-4-neon-high",
+      "killed": false,
+      "context_kb": 58.9,
+      "estimated_context_tokens": 14725,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 120,
+      "last_coord_mention_seq": 118,
+      "own_board_post_seqs": [
+        110,
+        120
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "history-v2",
+      "conversation_id": "02d664f0-efd6-48bf-b8af-af601d66a4ee",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 49.8,
+      "estimated_context_tokens": 12450,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 119,
+      "last_coord_mention_seq": 118,
+      "own_board_post_seqs": [
+        92,
+        119
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "pkg-ops-v2",
+      "conversation_id": "117de0dd-73e1-4e2a-a848-e89d7d13a11d",
+      "model": "gemini-4-hydrogen-high",
+      "killed": false,
+      "context_kb": 38.8,
+      "estimated_context_tokens": 9700,
+      "quota_tier": "GREEN_LIGHT_LT_350KB",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 178,
+      "last_coord_mention_seq": 177,
+      "own_board_post_seqs": [
+        106,
+        178
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-2-RUST-CONTROLLER-IPC",
+        "planer": "rust-planer",
+        "leiter": "rust-leiter",
+        "pruefer": "rust-pruefer"
+      }
+    },
+    {
+      "name": "wiring",
+      "conversation_id": "5a56897c-cc26-4f2c-9885-94f05d5ad146",
+      "model": "gemini-4-hydrogen-high",
+      "killed": true,
+      "context_kb": 619.1,
+      "estimated_context_tokens": 154775,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 13,
+      "last_coord_mention_seq": 2,
+      "own_board_post_seqs": [
+        13
+      ],
+      "own_reports": [
+        "scratch/02_current_wiring_gaps.md",
+        "scratch/pkg19_protocol_packages_plan_20261122.md",
+        "scratch/vm_audit_20261122_01_frameworks_movy.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-1-FRAMEWORKS",
+        "planer": "fw-planer",
+        "leiter": "fw-leiter",
+        "pruefer": "fw-pruefer"
+      }
+    },
+    {
+      "name": "openclaw",
+      "conversation_id": "e8836aec-e996-4cba-bff2-e2e24ed35f8d",
+      "model": "gemini-4-hydrogen-high",
+      "killed": true,
+      "context_kb": 589.2,
+      "estimated_context_tokens": 147300,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 50,
+      "last_coord_mention_seq": 42,
+      "own_board_post_seqs": [
+        10,
+        30,
+        38,
+        50
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "history",
+      "conversation_id": "1aba4e89-4a53-42ba-bf90-0f75e07dc976",
+      "model": "gemini-4-hydrogen-high",
+      "killed": true,
+      "context_kb": 513.2,
+      "estimated_context_tokens": 128300,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 11,
+      "last_coord_mention_seq": 1,
+      "own_board_post_seqs": [
+        11
+      ],
+      "own_reports": [
+        "scratch/01_history_working_pipeline.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "mathgraph",
+      "conversation_id": "bbeff729-7927-49b3-9481-fb4570555207",
+      "model": "gemini-4-argon-high",
+      "killed": true,
+      "context_kb": 476.0,
+      "estimated_context_tokens": 119000,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 25,
+      "last_coord_mention_seq": 19,
+      "own_board_post_seqs": [
+        25
+      ],
+      "own_reports": [
+        "scratch/07_graph_math_models.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-4-LEONTIEF-ATLAS-MATH",
+        "planer": "math-planer",
+        "leiter": "math-leiter",
+        "pruefer": "math-pruefer"
+      }
+    },
+    {
+      "name": "master",
+      "conversation_id": "ab0f575f-6815-4617-b6bb-d7b649f6a58f",
+      "model": "gemini-4-hydrogen-high",
+      "killed": true,
+      "context_kb": 449.7,
+      "estimated_context_tokens": 112425,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 28,
+      "last_coord_mention_seq": 29,
+      "own_board_post_seqs": [
+        26,
+        28
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "pkg-rust",
+      "conversation_id": "caa68d0c-faa4-40de-909b-98efd5f67b69",
+      "model": "gemini-4-argon-high",
+      "killed": true,
+      "context_kb": 422.9,
+      "estimated_context_tokens": 105725,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 57,
+      "last_coord_mention_seq": 56,
+      "own_board_post_seqs": [
+        55,
+        57
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-2-RUST-CONTROLLER-IPC",
+        "planer": "rust-planer",
+        "leiter": "rust-leiter",
+        "pruefer": "rust-pruefer"
+      }
+    },
+    {
+      "name": "platforms",
+      "conversation_id": "8a2d3154-e4b0-4017-a3f4-22d9f7a88604",
+      "model": "gemini-4-hydrogen-high",
+      "killed": true,
+      "context_kb": 384.8,
+      "estimated_context_tokens": 96200,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 24,
+      "last_coord_mention_seq": 21,
+      "own_board_post_seqs": [
+        24
+      ],
+      "own_reports": [
+        "scratch/08_platforms_devops_telemetry.md",
+        "scratch/pkg22_host_identity_and_otel_diag_20261122.md",
+        "scratch/vm_audit_20261122_08_oom_jetson_neo4j_pc.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "pkg-engine",
+      "conversation_id": "5b654795-18fa-4c31-922c-1ccda190f2c1",
+      "model": "gemini-4-argon-high",
+      "killed": true,
+      "context_kb": 359.6,
+      "estimated_context_tokens": 89900,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 58,
+      "last_coord_mention_seq": 53,
+      "own_board_post_seqs": [
+        58
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-3-GRAPHS-MEMORY-5STORES",
+        "planer": "graph-planer",
+        "leiter": "graph-leiter",
+        "pruefer": "graph-pruefer"
+      }
+    },
+    {
+      "name": "pkg-movy",
+      "conversation_id": "53594fda-5143-4f7d-947f-462fa3f860f8",
+      "model": "gemini-4-hydrogen-high",
+      "killed": true,
+      "context_kb": 330.1,
+      "estimated_context_tokens": 82525,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 51,
+      "last_coord_mention_seq": 44,
+      "own_board_post_seqs": [
+        51
+      ],
+      "own_reports": [
+        "scratch/audit_why_zero_framework_findings_20261124.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-1-FRAMEWORKS",
+        "planer": "fw-planer",
+        "leiter": "fw-leiter",
+        "pruefer": "fw-pruefer"
+      }
+    },
+    {
+      "name": "ocresearch",
+      "conversation_id": "061015cc-e568-4b8b-8470-8e503d22791e",
+      "model": "gemini-4-hydrogen-high",
+      "killed": true,
+      "context_kb": 308.1,
+      "estimated_context_tokens": 77025,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 12,
+      "last_coord_mention_seq": 7,
+      "own_board_post_seqs": [
+        12
+      ],
+      "own_reports": [
+        "scratch/04_openclaw_config_research.md",
+        "scratch/audit_openclaw_missed_atlas_leontief_pilots_20261124.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-4-LEONTIEF-ATLAS-MATH",
+        "planer": "math-planer",
+        "leiter": "math-leiter",
+        "pruefer": "math-pruefer"
+      }
+    },
+    {
+      "name": "pkg-memory",
+      "conversation_id": "2919ac33-7039-4c81-ab3d-6e8152cd25b7",
+      "model": "gemini-4-hydrogen-high",
+      "killed": true,
+      "context_kb": 296.2,
+      "estimated_context_tokens": 74050,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 54,
+      "last_coord_mention_seq": 47,
+      "own_board_post_seqs": [
+        54
+      ],
+      "own_reports": [
+        "scratch/plan_track_3_memory_graphs_knowledge_20261123.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-3-GRAPHS-MEMORY-5STORES",
+        "planer": "graph-planer",
+        "leiter": "graph-leiter",
+        "pruefer": "graph-pruefer"
+      }
+    },
+    {
+      "name": "prerevert",
+      "conversation_id": "58ef0f76-faa4-4b88-bea2-9e5c7bf973ae",
+      "model": "gemini-4-hydrogen-high",
+      "killed": true,
+      "context_kb": 287.1,
+      "estimated_context_tokens": 71775,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 23,
+      "last_coord_mention_seq": 18,
+      "own_board_post_seqs": [
+        23
+      ],
+      "own_reports": [
+        "scratch/06_prerevert_docs_00_01_15.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "pkg-ops",
+      "conversation_id": "021f44b6-d9a7-436d-99bb-f064f1b1a5c5",
+      "model": "gemini-4-hydrogen-high",
+      "killed": true,
+      "context_kb": 254.3,
+      "estimated_context_tokens": 63575,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 52,
+      "last_coord_mention_seq": 48,
+      "own_board_post_seqs": [
+        52
+      ],
+      "own_reports": [
+        "scratch/pkg21_vm_live_crashes_and_vectors_20261122.md",
+        "scratch/vm_audit_20261122_05_crates_ops_logs.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-2-RUST-CONTROLLER-IPC",
+        "planer": "rust-planer",
+        "leiter": "rust-leiter",
+        "pruefer": "rust-pruefer"
+      }
+    },
+    {
+      "name": "inventory",
+      "conversation_id": "128452e0-7807-4a33-b95c-79b3172b4e90",
+      "model": "gemini-4-neon-high",
+      "killed": true,
+      "context_kb": 203.1,
+      "estimated_context_tokens": 50775,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 15,
+      "last_coord_mention_seq": 3,
+      "own_board_post_seqs": [
+        15
+      ],
+      "own_reports": [
+        "scratch/03_inventory_crates_docs.md",
+        "scratch/audit_full_worktree_frameworks_adapters_600fns_20261124.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "ctrldocs",
+      "conversation_id": "cd91f84f-e4ba-4039-bb0c-eca846c6d256",
+      "model": "gemini-4-hydrogen-high",
+      "killed": true,
+      "context_kb": 185.3,
+      "estimated_context_tokens": 46325,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 39,
+      "last_coord_mention_seq": 34,
+      "own_board_post_seqs": [
+        39
+      ],
+      "own_reports": [],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "docsindex",
+      "conversation_id": "c119c713-05d2-43d3-ae09-be6f2da6f92b",
+      "model": "gemini-4-neon-high",
+      "killed": true,
+      "context_kb": 159.9,
+      "estimated_context_tokens": 39975,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 14,
+      "last_coord_mention_seq": 8,
+      "own_board_post_seqs": [
+        14
+      ],
+      "own_reports": [
+        "scratch/05_docs_reports_index.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    },
+    {
+      "name": "rules",
+      "conversation_id": "1e13f2c6-3f05-4b37-b6b8-ce45b68a6d05",
+      "model": "gemini-4-hydrogen-high",
+      "killed": true,
+      "context_kb": 146.3,
+      "estimated_context_tokens": 36575,
+      "quota_tier": "KILLED_HISTORICAL",
+      "had_unanswered_mention_or_429_abort": false,
+      "last_post_seq": 37,
+      "last_coord_mention_seq": 327,
+      "own_board_post_seqs": [
+        37
+      ],
+      "own_reports": [
+        "scratch/plan_track_5_rules_gitops_worktrees_20261123.md"
+      ],
+      "department_triad": {
+        "dept_id": "DEPT-5-CLOUD-DEPLOY-GITOPS-DOCS",
+        "planer": "cloud-planer",
+        "leiter": "azure-deploy-sync",
+        "pruefer": "verifier"
+      }
+    }
+  ]
+}

@@ -1,0 +1,3822 @@
+{
+  "schema_version": "2026-11-23",
+  "document": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+  "lossless_guarantee": {
+    "original_body_lines": 4620,
+    "router_header_lines": 20,
+    "total_lines": 4640,
+    "original_body_sha256": "f1728a067c9f7f3885550fde5b3593c24d4b127d68796f159f8ecf51f0657279",
+    "shortened_or_deleted_lines": 0
+  },
+  "quick_entry_anchors": {
+    "compact_memory_capsule": "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "navigation_hub": "docs/00-NAVIGATION-HUB.md",
+    "editor_handoff": "docs/00-EDITOR-HANDOFF.md",
+    "wiki_portal": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
+    "pkg28c_handoff": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md",
+    "full_architecture_master_plan": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/shadow1_full_architecture_master_plan.md"
+  },
+  "cluster_overview": {
+    "A_vision_4maps_atlas_evolution": {
+      "start_line": 21,
+      "end_line": 909
+    },
+    "B_domain_knowledge_8frameworks_5stores": {
+      "start_line": 910,
+      "end_line": 1647
+    },
+    "C_bigquery_edss_storage_topology": {
+      "start_line": 1648,
+      "end_line": 2152
+    },
+    "D_math_leontief_ucb_4d_propertyspec_movy": {
+      "start_line": 2153,
+      "end_line": 2761
+    },
+    "E_cloud_worktrees_cpg_5ring_8link": {
+      "start_line": 2762,
+      "end_line": 3679
+    },
+    "F_verified_synthesis_crates_gaps_packages_49": {
+      "start_line": 3680,
+      "end_line": 4640
+    }
+  },
+  "section_count": 292,
+  "sections": [
+    {
+      "level": 1,
+      "title": "ZUERST LESEN — Intelligenter Gesamtarchitektur-Router (`L1` bis `EOF`, 0 % Kürzung)",
+      "start_line": 2,
+      "end_line": 24,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 1,
+      "title": "00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)",
+      "start_line": 25,
+      "end_line": 4640,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "🧭 EINLEITUNG (LEITGEDANKE, ZWECK, KONTEXT, KERNAUSSAGEN & ZUSAMMENHÄNGENDE DOKUMENTE)",
+      "start_line": 61,
+      "end_line": 248,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "Leitgedanke (Executive Summary)",
+      "start_line": 63,
+      "end_line": 66,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "Zweck des Dokuments",
+      "start_line": 67,
+      "end_line": 74,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "Kontext & Historische Evolution",
+      "start_line": 75,
+      "end_line": 79,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "Kernaussagen (Key Architectural Pillars)",
+      "start_line": 80,
+      "end_line": 89,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "Zusammenhängende Dokumente (Cross-Document Navigation)",
+      "start_line": 90,
+      "end_line": 248,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "Inhaltsverzeichnis",
+      "start_line": 249,
+      "end_line": 292,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "1. Executive Summary & Die „Zwei Welten“-Architektur",
+      "start_line": 293,
+      "end_line": 334,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "Das Prinzip der „Zwei Welten, eine Pipeline“ (`Die entscheidende Trennung - Zwei Welten.md`):",
+      "start_line": 297,
+      "end_line": 334,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "2. Hardware- & Cloud-Topologie (Zero-Desktop-Crash-Garantie)",
+      "start_line": 335,
+      "end_line": 346,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "3. Erschöpfende Dokumenten-Synthese (`doc_01` bis `doc_10`)",
+      "start_line": 347,
+      "end_line": 783,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "3.1 doc_01 & doc_02: Werkzeuge, Abliteration, Move-Domänenschicht & 4 Gedächtnisschichten",
+      "start_line": 349,
+      "end_line": 397,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "3.2 doc_03 & doc_04: Mathematische Kartografie, 4 Maps, MMODE-Solver & Multi-Objective Scheduler",
+      "start_line": 398,
+      "end_line": 447,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "3.3 doc_05: Die 5 Konsolidierungsebenen, 10 Rust-Crates & 10 Codex-Build-Prompts",
+      "start_line": 448,
+      "end_line": 492,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "3.4 doc_06: NAVI Prime Fokus, Asset-Semantik, Root Causes & 8 Cross-Protocol-Kopplungen",
+      "start_line": 493,
+      "end_line": 527,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "3.5 doc_07: Micro-Drains, 5 Zeitfenster, 10 Akkumulationsmetriken & Argon-Evidenzpakete",
+      "start_line": 528,
+      "end_line": 595,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "3.6 doc_08: Jäger-Vergleich, 3 Zeitachsen, High-Value-Suchräume & 7-Faktor Bounty-Gate",
+      "start_line": 596,
+      "end_line": 635,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "3.7 doc_09: System-of-Systems, Build vs. Buy, 3 Speicherschichten & 3-Tier-Search",
+      "start_line": 636,
+      "end_line": 666,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "3.8 doc_10: 4D-Tripel-Matrix, 30 Fehlerklassen, 6 Kausalkanten, 7 Orakel-Löcher & PARALLAX",
+      "start_line": 667,
+      "end_line": 783,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "4. Vollständige Synchronisation aller 16 Legacy-Dokumente (`docs/*.md`)",
+      "start_line": 784,
+      "end_line": 805,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "5. Deklarative Multi-Cloud Terraform-Infrastruktur & Zero-Database-Kosten",
+      "start_line": 806,
+      "end_line": 831,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "5.1 Azure Compute & Heavy Worker Layer (`rg-shadow-sec-prod`)",
+      "start_line": 810,
+      "end_line": 816,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "5.2 Google Cloud Data- & Memory Layer (`shadow-511912`, `europe-west3`)",
+      "start_line": 817,
+      "end_line": 831,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "6. BigQuery Non-Linear 4-Map Property Graph, PySpark Analyzer & AI/ML Verifikation",
+      "start_line": 832,
+      "end_line": 884,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "6.1 BigQuery Enterprise Reservation & ISO GQL Graph",
+      "start_line": 836,
+      "end_line": 851,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "6.2 Dataproc Serverless PySpark Graph Analyzer",
+      "start_line": 852,
+      "end_line": 859,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "6.3 Tri-Engine Hybrid SQL Query (GQL + Vektoren + GenAI)",
+      "start_line": 860,
+      "end_line": 884,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "7. Meta-Evolution, Selbstverbesserung & Algorithmen-Synthese (`ASI-Arch` / `AlphaEvolve`)",
+      "start_line": 885,
+      "end_line": 913,
+      "domain_cluster": "cognitive_vision_evolution_and_4maps_atlas",
+      "status": "ACTIVE_ARCHITECTURAL_VISION",
+      "code_entrypoints": [
+        "research/quality_atlas/",
+        "src/sui_audit_workflow/cartography_and_4maps.py",
+        "scripts/shadow_movy_l0_l9_engine.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "1. Mutations-Bereiche für die Code-Evolution:",
+      "start_line": 900,
+      "end_line": 907,
+      "domain_cluster": "cognitive_vision_evolution_and_4maps_atlas",
+      "status": "ACTIVE_ARCHITECTURAL_VISION",
+      "code_entrypoints": [
+        "research/quality_atlas/",
+        "src/sui_audit_workflow/cartography_and_4maps.py",
+        "scripts/shadow_movy_l0_l9_engine.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "2. Harte Akzeptanzkriterien für evolutionäre Änderungen:",
+      "start_line": 908,
+      "end_line": 913,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "8. Vollständiges Master-Implementierungs- & Operations-Logbuch",
+      "start_line": 914,
+      "end_line": 952,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "Chronologischer Verlauf & Meilensteine:",
+      "start_line": 916,
+      "end_line": 933,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "Befehlsreferenz für den Betrieb:",
+      "start_line": 934,
+      "end_line": 952,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "9. Live Web-Scale Knowledge Harvesting, Discovery Engine & Live GQL Ingestion (`shadow-511912`)",
+      "start_line": 953,
+      "end_line": 1013,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "9.1 GEMINI_API_KEY & Cloud API Gateway Verifikation",
+      "start_line": 957,
+      "end_line": 967,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "9.2 Der 26-Muster Sui Move & DeFi Domänen-Katalog",
+      "start_line": 968,
+      "end_line": 996,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "9.3 Indexierung in Discovery Engine (`shadow-sui-knowledge-store`)",
+      "start_line": 997,
+      "end_line": 1000,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "9.4 BigQuery Non-Linear Property Graph & 768-dim BQML Embeddings",
+      "start_line": 1001,
+      "end_line": 1013,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "10. Multimodale 10-PDF-Synthese, Live Sui Mainnet Harvester & Persistenter Vertex AI Context Cache",
+      "start_line": 1014,
+      "end_line": 1068,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "10.1 Multimodale Vertex AI 10-PDF Analyse & Discovery Engine Indexing",
+      "start_line": 1016,
+      "end_line": 1030,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "10.2 Live Sui Mainnet Harvester (Offizielles Mainnet GraphQL: `https://graphql.mainnet.sui.io/graphql`)",
+      "start_line": 1031,
+      "end_line": 1054,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "10.3 Persistenter Vertex AI Context Cache (`cachedContents`)",
+      "start_line": 1055,
+      "end_line": 1068,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "9. Non-Linear Autonomous Deep Research, Framework Execution Matrix & Multi-Cloud Operations (Live Update 2026-10-22)",
+      "start_line": 1069,
+      "end_line": 1088,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "9.1 Non-Linear Autonomous Deep Research & Active AI Memory Pipeline",
+      "start_line": 1071,
+      "end_line": 1079,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "9.2 Complete Framework Execution Matrix (`src/sui_audit_workflow/framework_execution_matrix.py`)",
+      "start_line": 1080,
+      "end_line": 1082,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "9.3 Antigravity UI & IDE Full MCP Server Restoration",
+      "start_line": 1083,
+      "end_line": 1088,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "11. Real-World Web Research: Framework Internals, Audited Post-Mortem Provenance, Cost/Location Matrix & Gap-Resolution Checklist (2026-10-22)",
+      "start_line": 1089,
+      "end_line": 1262,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "11.1 Real-World Deep Technical Profile of All 7+ Sui/Move Verification Frameworks (Web-Grounded)",
+      "start_line": 1091,
+      "end_line": 1104,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "11.2 Web-Grounded Real-World Sui Post-Mortems & Audit Provenance Catalog",
+      "start_line": 1105,
+      "end_line": 1120,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "11.3 Transparent Cost & Location Breakdown (Azure Heavy VMs vs. GCP Serverless & Data Platform)",
+      "start_line": 1121,
+      "end_line": 1140,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "11.4 Vollständige Status- & Gap-Checkliste (Was ist erledigt vs. Was wird jetzt abgeschlossen)",
+      "start_line": 1141,
+      "end_line": 1153,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "11.5 Live-Materialisierung & Verifikationsergebnisse: 38-Pattern Domänenkatalog, BigQuery Property Graph + Live AI.GENERATE Verdicts",
+      "start_line": 1154,
+      "end_line": 1262,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "12. Canonical BigQuery + BigQuery Graph + Vertex AI Search + ADK + Move Prover V1 Architecture (2026-10-22)",
+      "start_line": 1263,
+      "end_line": 1335,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "12.1 Die 5 Strict Parameter Classes (Python Dataclasses mit Runtime-Validierung)",
+      "start_line": 1268,
+      "end_line": 1278,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "12.2 Die 5 Strikt Getrennten Knowledge Stores (Schutz vor Blending & Halluzination)",
+      "start_line": 1279,
+      "end_line": 1285,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "12.3 6-Agent Belobog/ADK Orchestration Swarm & V1 Tool Matrix",
+      "start_line": 1286,
+      "end_line": 1293,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "12.4 BigQuery Canonical 12-Node Context Graph & Prover Knowledge (Live auf `shadow-511912`)",
+      "start_line": 1294,
+      "end_line": 1300,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "12.5 Live ISO GQL Graph Traversal & Verifikationsergebnisse",
+      "start_line": 1301,
+      "end_line": 1335,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "13. BigQuery Data Volume Telemetry, Strategic Protocol `NAVI Prime` & 3-Iteration Anti-Loop Novel Combination Benchmark (2026-10-22)",
+      "start_line": 1336,
+      "end_line": 1442,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "13.1 Exakte BigQuery Tabellen-, Node- & Edge-Volumentelemetrie",
+      "start_line": 1341,
+      "end_line": 1375,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "13.2 Strategisches Protokoll `NAVI Prime`: Sui Move Package & Formale Spezifikation",
+      "start_line": 1376,
+      "end_line": 1398,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "13.3 Experimenteller 3-Iterationen Sophia-3 Anti-Loop Benchmark & Novel Multi-Protocol Discovery",
+      "start_line": 1399,
+      "end_line": 1433,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "13.4 Neuartige Multi-Protokoll-Ergebnisse in `canonical_prover_results`",
+      "start_line": 1434,
+      "end_line": 1442,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "14. 54-Pattern Elite Domain Catalog (`DOM-001`..`DOM-054`), Live Vertex AI Search (`shadow-sui-move-rag-store`) + Grounded Search & 100% Execution Matrix (2026-10-22)",
+      "start_line": 1443,
+      "end_line": 1507,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "14.1 Die 16 Neuen Elite-Muster (`DOM-039` bis `DOM-054`) im Katalog & BigQuery Graph",
+      "start_line": 1449,
+      "end_line": 1469,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "14.2 Live Vertex AI Search (`shadow-sui-move-rag-store`) & Vertex AI Grounded Google Search",
+      "start_line": 1470,
+      "end_line": 1481,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "14.3 Upgrade des Live ADK Swarm Microservice (`/adk/research-and-verify`)",
+      "start_line": 1482,
+      "end_line": 1489,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "14.4 100% Execution & Verification Matrix (`doc_01` bis `doc_10` + Cloud V1 Extensions)",
+      "start_line": 1490,
+      "end_line": 1507,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "15. Verbindliche Source-of-Truth Matrix (Alle 6 Wissensschichten & 9 Pflichtspalten), 4-Tier Edge/VM Bridge & Multi-Megabyte Corpus (2026-10-22)",
+      "start_line": 1508,
+      "end_line": 1567,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "15.1 Vollständige Source-of-Truth Matrix (9 Pflichtspalten über alle 6 Schichten)",
+      "start_line": 1514,
+      "end_line": 1552,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "15.2 Verifizierte Gesamt-Metriken nach Multi-Megabyte-Ingest & Live-Asset-Sync (Stand: 2026-10-22)",
+      "start_line": 1553,
+      "end_line": 1567,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "16. Live Vulnerability Intelligence Lake (CISA KEV, FIRST EPSS, OSV.dev, 9 Sui Categories, Oracle-Lag Pipeline) & Anti-False-Positive Truth Hierarchy Engine (2026-10-22)",
+      "start_line": 1568,
+      "end_line": 1651,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "16.1 Live-Datenströme & Download-Telemetrie",
+      "start_line": 1573,
+      "end_line": 1584,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "16.2 Die 6 Schichten des BigQuery Vulnerability Intelligence Lake",
+      "start_line": 1585,
+      "end_line": 1596,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "16.3 Die 9 Kanonischen Sui-Sicherheitskategorien (`sui_security_taxonomy_9classes`)",
+      "start_line": 1597,
+      "end_line": 1607,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "16.4 Oracle- & DeFi-Oracle-Lag Pipeline (`vuln_lake_oracle_lag_tracker`)",
+      "start_line": 1608,
+      "end_line": 1613,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "16.5 Anti-False-Positive Validation Engine & Truth Hierarchy Gate",
+      "start_line": 1614,
+      "end_line": 1642,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "16.6 Verifizierte Gesamt-Metriken nach Intelligence Lake Ingestion",
+      "start_line": 1643,
+      "end_line": 1651,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "17. Live End-to-End Verification Audit (All 6 Layers & 7 Defensive Frameworks), Advanced BigQuery Graph Functions & Final 60-Table Inventory (2026-10-22 Finalization)",
+      "start_line": 1652,
+      "end_line": 1825,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "17.1 End-to-End Dataflow Verification Across All 6 Layers (`verify_e2e_dataflow.py`)",
+      "start_line": 1657,
+      "end_line": 1679,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "17.2 Advanced BigQuery Graph Views & Table-Valued Functions (TVFs)",
+      "start_line": 1680,
+      "end_line": 1723,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "17.3 The 7 Defensive Frameworks Status & Expanded 6-Theorem Z3 SMT Prover",
+      "start_line": 1724,
+      "end_line": 1741,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "17.4 Vollständiges 60-Tabellen- & Graph-Inventar im Dataset `shadow_asi_arch`",
+      "start_line": 1742,
+      "end_line": 1815,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "17.5 Multi-Cloud Zero-GCE-VM & Production Assurance",
+      "start_line": 1816,
+      "end_line": 1825,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "18. Live Heavy Solver Execution, Multi-Protocol Composite Combinatorics & Anti-False-Positive Verifier (2026-10-23 Live Operational Benchmark)",
+      "start_line": 1826,
+      "end_line": 1900,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "18.1 Reale Framework-Ausführung auf echten Move-Code-Paketen",
+      "start_line": 1828,
+      "end_line": 1857,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "18.2 Neuartige Multi-Protokoll-Kombinatorik & BigQuery Graph TVFs",
+      "start_line": 1858,
+      "end_line": 1871,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "18.3 Anti-False-Positive Validierungs-Engine & Truth Hierarchy Gate",
+      "start_line": 1872,
+      "end_line": 1882,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "18.4 Status des vollständigen Daten- und Infrastruktur-Mesh",
+      "start_line": 1883,
+      "end_line": 1900,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "19. Sui EDSS 5-Layer Data Mesh, BigQuery Autonomous AI Discovery & Google Threat Intelligence Lake (2026-10-23 Live Operational Integration)",
+      "start_line": 1901,
+      "end_line": 1954,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "19.1 Die 5 Schichten der Sui EDSS Daten- & Sucharchitektur",
+      "start_line": 1903,
+      "end_line": 1918,
+      "domain_cluster": "cognitive_vision_evolution_and_4maps_atlas",
+      "status": "ACTIVE_ARCHITECTURAL_VISION",
+      "code_entrypoints": [
+        "research/quality_atlas/",
+        "src/sui_audit_workflow/cartography_and_4maps.py",
+        "scripts/shadow_movy_l0_l9_engine.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "19.2 BigQuery Built-in AI: Autonome Suche & Strukturierte Wissenseinspeisung",
+      "start_line": 1919,
+      "end_line": 1943,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "19.3 Google Threat Intelligence (GTI), Mandiant & SecOps Lake",
+      "start_line": 1944,
+      "end_line": 1954,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "20. End-to-End Gap Remediation, Apigee API Hub Centralization, Master Plan Vector Lake & Live Swarm Verification (2026-10-23 Final Audit)",
+      "start_line": 1955,
+      "end_line": 1996,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "20.1 Transparenter Defekt- und Behebungs-Statusbericht",
+      "start_line": 1957,
+      "end_line": 1975,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "20.2 Das BigQuery Master-Plan Vektor-Lake Schema",
+      "start_line": 1976,
+      "end_line": 1984,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "20.3 Vollständiges Live-Infrastruktur- & Framework-Inventar",
+      "start_line": 1985,
+      "end_line": 1996,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "22. Complete 10-Framework Technical Specification, Function Matrix & Rust Controller Dataflow",
+      "start_line": 1997,
+      "end_line": 2059,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "22.1 Technische Matrix der 10 Analyse- & Verifikations-Frameworks",
+      "start_line": 1999,
+      "end_line": 2015,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "22.2 Exakte Rust-Controller Integration (`rust_controller`)",
+      "start_line": 2016,
+      "end_line": 2059,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "23. Unified Multi-Tier Storage & Graph Memory Architecture & Autonomous Execution Harness",
+      "start_line": 2060,
+      "end_line": 2156,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "23.1 Die 4-Schichten-Speicher-Hierarchie & Die 5 Wissensspeicher",
+      "start_line": 2062,
+      "end_line": 2096,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "23.2 Mapping auf die 5 Getrennten Wissensspeicher",
+      "start_line": 2097,
+      "end_line": 2116,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "23.3 Autonomer Ausführungs-Harness: Rollenteilung zwischen ADK, OpenClaw & Codex CLI",
+      "start_line": 2117,
+      "end_line": 2156,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "24. Mathematisches Gesamtmodell: Übergangswahrscheinlichkeiten, Kaskaden-Filterung, Systemzuverlässigkeit und monatliche Ertragsverteilung",
+      "start_line": 2157,
+      "end_line": 2466,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "24.1 Kombinatorische Raumreduktion (Tripel-Matrix & Graphfilterung)",
+      "start_line": 2163,
+      "end_line": 2239,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "24.2 Kaskaden-Wahrscheinlichkeitsmodell der Analyse-Pipeline",
+      "start_line": 2240,
+      "end_line": 2290,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "24.3 Zuverlässigkeit der Systemverbindungen (System Reliability & Latencies)",
+      "start_line": 2291,
+      "end_line": 2329,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "24.4 Markov-Ketten-Zustandsmodell des Analyse-Schedulers",
+      "start_line": 2330,
+      "end_line": 2381,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "24.5 Monatliche Ertragswahrscheinlichkeiten & Poisson-Verteilung",
+      "start_line": 2382,
+      "end_line": 2427,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "24.6 Token-, Rechen- & Kosten-Effizienzberechnung",
+      "start_line": 2428,
+      "end_line": 2457,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "24.7 Fazit der mathematischen Modellierung",
+      "start_line": 2458,
+      "end_line": 2466,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "25. Kanonische Synthese: 3-Ebenen-Systemmodell, PropertySpec, Dual-Graph, MMODE-Solver & 16-Crate Workspace (v3.0 Master)",
+      "start_line": 2467,
+      "end_line": 2556,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "25.1 Das 3-Ebenen-Systemmodell & Scharfe Framework-Abgrenzung",
+      "start_line": 2473,
+      "end_line": 2490,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "25.2 Das gemeinsame Eigenschaftsmodell (PropertySpec) & 4-Artefakt-Compiler",
+      "start_line": 2491,
+      "end_line": 2499,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "25.3 Die 6 Kartografieschichten & Dual-Graph mit Provenance",
+      "start_line": 2500,
+      "end_line": 2508,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "25.4 Temporale Akkumulations-Engine & MMODE-Solver-Stack",
+      "start_line": 2509,
+      "end_line": 2514,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "25.5 Die 4 Komplementären Gedächtnisschichten",
+      "start_line": 2515,
+      "end_line": 2520,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "25.6 Erweiterter 16-Crate Rust-Workspace, 10 Trigger-Klassen & Normalisiertes Ergebnis-Schema",
+      "start_line": 2521,
+      "end_line": 2528,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "25.7 Move-Domänenwissen-Inventar & Deterministische Deduplizierung",
+      "start_line": 2529,
+      "end_line": 2534,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "25.8 Geschlossener Datenfluss-Loop: Rust-Controller <-> Remote VMs <-> Lokaler Dual-Graph & 5 Wissensspeicher",
+      "start_line": 2535,
+      "end_line": 2542,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "25.9 Konsolidierte Referenzmatrix aller 9 mathematischen Modelle des Systems",
+      "start_line": 2543,
+      "end_line": 2556,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "26. Live Multi-Framework Verifikation, Echte Sui-Move Exploits & Dual-Tool Konsens (2026-10-30)",
+      "start_line": 2557,
+      "end_line": 2609,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "26.1 Dual-Tool Cross-Validierung: Movy Static & Belobog Concolic",
+      "start_line": 2561,
+      "end_line": 2575,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "26.2 Formaler mathematischer SMT-Gegenbeweis: Asymptotic Sui-Prover & Z3",
+      "start_line": 2576,
+      "end_line": 2590,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "26.3 Live Mainnet State Forking mit `sui-fork`",
+      "start_line": 2591,
+      "end_line": 2596,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "26.4 BigQuery & Neo4j Ingestion-Abschluss",
+      "start_line": 2597,
+      "end_line": 2609,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "27. Plan v8.2 Master-Synthese — Extraktion aus 00_GESAMTPLAN, Reine Movy v0.0.4 (20 Crates) + 8-Framework-Architektur (Zero-Belobog), Direkte PTB-PoC-Validierung, 4D MAP-Elites, KùzuDB 180,5x Multi-Hop, Zeitreihen-Akkumulation & Geschlossener Cognitive 1 × Cognitive 2 × Exec × Cognitive 3 Regelkreis",
+      "start_line": 2610,
+      "end_line": 2765,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "27.1 Reine Movy v0.0.4 (20 Crates) Sovereign Core & 8 Verifikations-Frameworks (Zero-Belobog-Doktrin)",
+      "start_line": 2612,
+      "end_line": 2638,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "27.2 Direkte PTB-PoC-Ausführung, Pyth Hermes 4-Step Pull-Oracle Präfix & Real-Time State Sync",
+      "start_line": 2639,
+      "end_line": 2656,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "27.3 4D MAP-Elites Suchraum ($737.280 \\to 373.520 \\to 796 \\to 1.868$), Multi-Phase Graph-Architektur & Zeitreihen-Akkumulationsmetriken",
+      "start_line": 2657,
+      "end_line": 2684,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "27.4 Der geschlossene Cognitive 1 × Cognitive 2 × Exec × Cognitive 3 Regelkreis",
+      "start_line": 2685,
+      "end_line": 2725,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "27.5 Der 4-Phasen Master-Aktionsplan für den Live-Betrieb",
+      "start_line": 2726,
+      "end_line": 2765,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "28. Fortschritt, Fehler und Arbeitsplan (2026-11-10)",
+      "start_line": 2766,
+      "end_line": 2860,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "28.1 Zweck, Prüfzeitpunkt und Evidenzgrenzen",
+      "start_line": 2768,
+      "end_line": 2779,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "28.2 Heute umgesetzt und tatsächlich geprüft",
+      "start_line": 2780,
+      "end_line": 2797,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "28.3 Fehler, Widersprüche und fehlende Nachweise",
+      "start_line": 2798,
+      "end_line": 2819,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "28.4 Zielarchitektur und klare Zuständigkeiten",
+      "start_line": 2820,
+      "end_line": 2833,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "28.5 Priorisierte Arbeitspakete mit Abnahmekriterien",
+      "start_line": 2834,
+      "end_line": 2854,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "28.6 Pflege und Übergabe an Wissensdienste",
+      "start_line": 2855,
+      "end_line": 2860,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "29. Projekt- und Tokenbericht (2026-11-13)",
+      "start_line": 2861,
+      "end_line": 2929,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "29.1 Messung der Copilot-Sitzung",
+      "start_line": 2863,
+      "end_line": 2893,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "29.2 Arbeitsstand und Grenzen",
+      "start_line": 2894,
+      "end_line": 2910,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "29.3 Nächste Schritte",
+      "start_line": 2911,
+      "end_line": 2929,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "30. Importziel, Backups und Graph-/Wissensspeicher — geprüfter Stand 13.11.2026",
+      "start_line": 2930,
+      "end_line": 2986,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "30.1 Herkunft, Zielkonto und tatsächliche Rechte",
+      "start_line": 2932,
+      "end_line": 2937,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "30.2 BigQuery und Graphmodelle",
+      "start_line": 2938,
+      "end_line": 2953,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "30.3 VM, Sicherungen und Snapshots",
+      "start_line": 2954,
+      "end_line": 2976,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "30.4 Voraussetzungen vor erneutem Sync oder Implementierung",
+      "start_line": 2977,
+      "end_line": 2986,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "31. Verbindliche Korrektur der Kopierrichtung und Projektaufteilung — 13.11.2026",
+      "start_line": 2987,
+      "end_line": 3035,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "31.1 Tatsächliche Importversuche und Ergebnis",
+      "start_line": 2999,
+      "end_line": 3006,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "31.2 Freigegebene Abrechnung und noch erforderlicher Zugriff",
+      "start_line": 3007,
+      "end_line": 3016,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "31.3 Aktualisierung nach erfolgreicher Owner-Anmeldung",
+      "start_line": 3017,
+      "end_line": 3024,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "31.4 Ersin-Anmeldung und Runtime-Projekt geprüft",
+      "start_line": 3025,
+      "end_line": 3030,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "31.5 Leserechte genutzt: fehlende Objekte lokal gesichert",
+      "start_line": 3031,
+      "end_line": 3035,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "32. Wo die Bestände liegen und alternative Protonmail-Ziele — 13.11.2026",
+      "start_line": 3036,
+      "end_line": 3057,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "33. Autorisierte Übernahme nach Protonmail und anschließender Fatma-Kostenstopp — 13.11.2026",
+      "start_line": 3058,
+      "end_line": 3069,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "34. Datenübernahme vor Aktivierung — 13.11.2026",
+      "start_line": 3070,
+      "end_line": 3161,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "34.1 Ziel und aktuelle Prüfung",
+      "start_line": 3078,
+      "end_line": 3091,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "34.2 Datenstand und offene Abnahme",
+      "start_line": 3092,
+      "end_line": 3131,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "34.3 Reihenfolge vor Vollbetrieb",
+      "start_line": 3132,
+      "end_line": 3161,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "35. Lokale Bestände und gemeinsamer Arbeitsstand",
+      "start_line": 3162,
+      "end_line": 3269,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "35.1 Lesende Inventur",
+      "start_line": 3164,
+      "end_line": 3215,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "35.2 Übergabe zwischen Git und Agenten",
+      "start_line": 3216,
+      "end_line": 3269,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "34. Gemeinsamer Main-Stand, Arbeitsverteilung und Cloud-Prüfung — 13.11.2026",
+      "start_line": 3270,
+      "end_line": 3294,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "34.1 Ein gemeinsamer Einstieg",
+      "start_line": 3272,
+      "end_line": 3275,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "34.2 Zuständigkeiten und Plattformen",
+      "start_line": 3276,
+      "end_line": 3281,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "34.3 Synchronisierung auf main",
+      "start_line": 3282,
+      "end_line": 3287,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "34.4 Cloud-Nachweise und Grenzen",
+      "start_line": 3288,
+      "end_line": 3294,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "36. Verbindliche Synchronisation, Funktionsvergleich und Cloudarbeit — 13.11.2026",
+      "start_line": 3295,
+      "end_line": 3317,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "36.1 Grundbuch und aktuelle Quellen",
+      "start_line": 3297,
+      "end_line": 3300,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "36.2 Konten und Ressourcen",
+      "start_line": 3301,
+      "end_line": 3304,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "36.3 Vollständigkeit und Synchronisation",
+      "start_line": 3305,
+      "end_line": 3308,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "36.4 Parallelisierung und Abnahme",
+      "start_line": 3309,
+      "end_line": 3312,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "36.5 Umsetzung und Telemetrie",
+      "start_line": 3313,
+      "end_line": 3317,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "37. Verbindlicher Abgleich mit dem aktuellen Implementierungsplan",
+      "start_line": 3318,
+      "end_line": 3340,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "37.1 Quellen und Zuständigkeit",
+      "start_line": 3320,
+      "end_line": 3323,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "37.2 Vollständiger Funktionsumfang bleibt verbindlich",
+      "start_line": 3324,
+      "end_line": 3327,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "37.3 Gesamter Graph und Speicherloop",
+      "start_line": 3328,
+      "end_line": 3331,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "37.4 Nachweise und nächste offenen Übergänge",
+      "start_line": 3332,
+      "end_line": 3335,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "37.5 Keine erneute Grundaufnahme ohne Anlass",
+      "start_line": 3336,
+      "end_line": 3340,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "38. Vollständige Konsolidierung vom 15.11.2026: 5-Speicher-Ring, 601 Movy-Symbole, PARALLAX Checkpoints, 4D-Suchraum-Arithmetik & Live-VM-Verifikation",
+      "start_line": 3341,
+      "end_line": 3401,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "38.1 Verifizierte Multi-Node Speichertopologie (L1 bis Cloud)",
+      "start_line": 3343,
+      "end_line": 3356,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "38.2 Movy v0.0.4 (601 Public Symbols), PARALLAX Checkpoints & Belobog-Parität",
+      "start_line": 3357,
+      "end_line": 3366,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "38.3 Kombinatorische 4D-Raum-Arithmetik, M1–M8 / P1–P8, W1–W10 & 8 Leitungen (L1–L8)",
+      "start_line": 3367,
+      "end_line": 3401,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "39. Verbindlicher Abgleich v11.2 (15.11.2026): 4-Knoten-Sync-Audit, Belobog-vs-Movy Crash-Forensik, `InfiniteLoopOracle`-Fix, Track-S/M-Trennung & `W1–W6` Koordination",
+      "start_line": 3402,
+      "end_line": 3439,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "39.1 Kryptographische 4-Knoten-Synchronisationswahrheit (Local Windows vs. Git/Codex vs. Cloud-VM `shadow-control` vs. Jetson Orin Nano)",
+      "start_line": 3404,
+      "end_line": 3418,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "39.2 Forensischer Crash-Beweis (`belobog_runs` vs. `movy_runs`) & `InfiniteLoopOracle` Key-Mismatch-Bug (`infinite_loop.rs:31` vs `:56`)",
+      "start_line": 3419,
+      "end_line": 3426,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "39.3 Strikte Trennung Track S (`CALIB-01..16`) vs. Track M (Unmodifizierte Mainnet-Targets) & `W1–W6` Koordination",
+      "start_line": 3427,
+      "end_line": 3439,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§40. Plan v11.3 Forensik-Bereinigung, Observability-Fix & Phased Execution Status (15.11.2026)",
+      "start_line": 3440,
+      "end_line": 3489,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "40.1 Forensischer Konsens Welle 2 & Behebung stiller VM-Fehler (`GAP-OBS-01..06`)",
+      "start_line": 3442,
+      "end_line": 3449,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "40.2 Durchbruch der 75-Muster-/Modulo-Grenze, Kùzu 1,10 GB & 5-Speicher-Topologie",
+      "start_line": 3450,
+      "end_line": 3459,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "40.3 Downloads- & Desktop-Extraktion, PDF-Provenienz & 21.679-Kombinationsmatrix",
+      "start_line": 3460,
+      "end_line": 3466,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "40.4 Codex-Worktree-Harmonisierung & Phasenweiser Ausführungsstatus (Phase 0–5)",
+      "start_line": 3467,
+      "end_line": 3478,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "40.5 Kanonische Welle-2 Berichte (15.11.2026)",
+      "start_line": 3479,
+      "end_line": 3489,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§41. Plan v11.5 — Kùzu L2 CPG/AST/CFG-Vereinheitlichung (`kuzu_db` vs. `kuzu_cpg.db` vs. `kuzu_l2_db`), Cognee-ECL $\\to$ UCB1-Bandit-Steuerung, BigQuery `96`/`109`-Tabellen + 6 Graph-TVFs, Chirurgische Vault-`07.11.`-Crate-Wiederherstellung & Phase-1A/1B-Live-Ergebnisse (15.11.2026)",
+      "start_line": 3490,
+      "end_line": 3521,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "41.1 Aufklärung & Vereinheitlichung der 3 Kùzu-Datenbanken (`edge_memory/kuzu_cpg_engine.py`, `1.287` Zeilen)",
+      "start_line": 3492,
+      "end_line": 3499,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "41.2 Geschlossener Rückkopplungskreis: Kùzu CFG/AST `W1..W10` + Cognee ECL + Sophia III + Neo4j L3 + BigQuery L5 $\\longrightarrow$ 8 UCB1-Bandit-Arme",
+      "start_line": 3500,
+      "end_line": 3505,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "41.3 Chirurgische Wiederherstellung der 5 zurückgesetzten Crates aus `_SHADOW_VAULT_ARCHIVE_20261107` (`07.11.2026`)",
+      "start_line": 3506,
+      "end_line": 3514,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "41.4 Verifizierte Live-Ergebnisse Phase 0, Phase 1A & Phase 1B (15.11.2026)",
+      "start_line": 3515,
+      "end_line": 3521,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "42. Plan v11.6 — Vollständige Cloud-VM Unifikation (`208/208` Rust-Tests, `8/8` Movy-Worker `ZERO_PANICS`, Kùzu L2 `< 2 ms` & Live-Audit, 15.11.2026)",
+      "start_line": 3522,
+      "end_line": 3537,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "43. Plan v11.7 — Live-Crash-Forensik (`5.164` Witnesses), `/usr/local/bin/`-Unifikation, PARALLAX-Replay & OpenClaw Cognitive Telemetry (15.11.2026)",
+      "start_line": 3538,
+      "end_line": 3556,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§44. Plan v11.8 — Echte Closed-Loop Episoden- & Neo4j-Persistenz, `10` Hydrierte Movy-Worker (`52,7 GB` RAM / `29 GB` `/dev/shm`), `4`-fach Paralleler SMT-Racer, `cetus_clmm_specs` Prover & `skry` Datalog-Fakten (16.11.2026)",
+      "start_line": 3557,
+      "end_line": 3577,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§45. Plan v11.9: Vault `32..69b` Wiederherstellung, `/dev/shm` Leak-Fix (`7 %`), `4` RO Recovery Disks, `9`-Arm-Rust-Kernel & Live `shadow-control` Verifikation (Stand 16.11.2026)",
+      "start_line": 3578,
+      "end_line": 3586,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§46. Plan v12.0: Live-Framework- & Anti-FP-Gate-Fixes auf `shadow-control`, `:9000`-Shim, `w9`/`w10`-Worker & `+5` Gate-Verifikationen (Stand 16.11.2026)",
+      "start_line": 3587,
+      "end_line": 3603,
+      "domain_cluster": "frameworks_movy_decompiler_prover",
+      "status": "ACTIVE_ZERO_BELOBOG_CORE",
+      "code_entrypoints": [
+        "external_frameworks/movy/",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "rust_controller/src/prover_smt.rs",
+        "rust_controller/src/parallax_fork.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "Codex-Paketabnahme-Ergänzung — 16.11.2026",
+      "start_line": 3598,
+      "end_line": 3603,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§47. v13-Ausführungsabschluss, Real-Build-Verifikation & CI/DevOps-Protokoll (Stand 17.11.2026)",
+      "start_line": 3604,
+      "end_line": 3611,
+      "domain_cluster": "cloud_azure_gcp_foundry_cosmos_devops",
+      "status": "ACTIVE_DUAL_CLOUD_TOPOLOGY",
+      "code_entrypoints": [
+        "config/gcp-targets.json",
+        "config/foundry-targets.json",
+        "scripts/ops/sync_swarm_and_architecture_memory.py"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§48. Verteilte Wiederherstellung und verbindliche Dokumentnavigation",
+      "start_line": 3612,
+      "end_line": 3683,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.1 Rollen und Quellen",
+      "start_line": 3613,
+      "end_line": 3614,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.2 Graphen und Steuerung",
+      "start_line": 3615,
+      "end_line": 3616,
+      "domain_cluster": "graphs_kuzu_sophia_cognee_neo4j_cloud",
+      "status": "ACTIVE_CORE_WITH_49_5_REFINEMENT",
+      "code_entrypoints": [
+        "edge_memory/kuzu_cpg_engine.py",
+        "edge_memory/sophia_episodic_memory.py",
+        "edge_memory/cognee_ecl_feedback.py",
+        "cloud_platform/advanced_graph_functions.sql"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.2a Entwicklungsstände nicht vermischen",
+      "start_line": 3617,
+      "end_line": 3619,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.2b Fünf fachliche Wissensspeicher und Storage-Router",
+      "start_line": 3620,
+      "end_line": 3634,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.3 Umsetzung finden",
+      "start_line": 3635,
+      "end_line": 3637,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.4 Historische Recovery-Diskverbünde",
+      "start_line": 3638,
+      "end_line": 3640,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.5 cloud_platform als Steuerungs-/Wissensverbindung",
+      "start_line": 3641,
+      "end_line": 3643,
+      "domain_cluster": "five_knowledge_classes_and_domain_sources",
+      "status": "ACTIVE_E1_PRIOR_CORE",
+      "code_entrypoints": [
+        "data/knowledge/advanced_domain_catalog.json",
+        "data/knowledge_stores/",
+        "scripts/indexing/verified_knowledge_store_reader.py",
+        "scripts/indexing/codewissen_selection_reader.py"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.6 Triplet-Kontext und Strategie-UCB",
+      "start_line": 3644,
+      "end_line": 3646,
+      "domain_cluster": "math_leontief_ucb_4d",
+      "status": "ACTIVE_CORE_WITH_49_6_REFINEMENT",
+      "code_entrypoints": [
+        "src/sui_audit_workflow/nonlinear_graph_engine.py",
+        "research/quality_atlas/effort_leontief.py",
+        "rust_controller/src/scheduler_mmode.rs",
+        "rust_controller/src/bandit_policy.rs"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.7 Quellen und reproduzierbareWeiterentwicklung",
+      "start_line": 3647,
+      "end_line": 3649,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.8 GesamteSpezifikation01 und tatsächlicheRückwirkung",
+      "start_line": 3650,
+      "end_line": 3652,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.9 Vollständige06: Originalmodell und adaptive Übergaben",
+      "start_line": 3653,
+      "end_line": 3659,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.10 Parallele Umsetzung und gemeinsamer Integrationspunkt",
+      "start_line": 3660,
+      "end_line": 3663,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.11 Abnahmegrenzen und plattformbezogener Einstieg",
+      "start_line": 3664,
+      "end_line": 3667,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.12 Vollständiger Funktions- und Agentenvertrag",
+      "start_line": 3668,
+      "end_line": 3671,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "48.13 V13-Architekturpräzisierung: 8-Glieder-Übergaben, E2/E3-Trennung, `sui.rpc.v2`-Transport & Topologiegrenzen (`2026-11-19`)",
+      "start_line": 3672,
+      "end_line": 3683,
+      "domain_cluster": "architecture_history_and_traceability",
+      "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
+      "code_entrypoints": [
+        "docs/00-NAVIGATION-HUB.md",
+        "docs/00-EDITOR-HANDOFF.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49. Vollständige Master-Synthese, Forensische Ist-Diagnose, Graph-/Mathe-/Plattform-Referenz, Fehler & Fehlendes (21.11.2026)",
+      "start_line": 3684,
+      "end_line": 3709,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.1 Gesamtdiagnose & Drei-Checkout-Realität (Stand 21.11.2026)",
+      "start_line": 3710,
+      "end_line": 3733,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.2 Funktionierender Stand (Okt/Nov 2026) vs. Heute, Verlorene Verbindungen & Pre-Revert-Abgleich",
+      "start_line": 3734,
+      "end_line": 3775,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.2.1 Was vom 29.10.–08.11.2026 tatsächlich lief (`01_history_working_pipeline.md`)",
+      "start_line": 3736,
+      "end_line": 3746,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.2.2 Pre-Revert-Abgleich (`Shadow1_FULL_BACKUP_20261030_PRE_REVERT`, `cd0094a`, `stash@{0}`) & Docs `00` / `01–15`",
+      "start_line": 3747,
+      "end_line": 3775,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.3 Zielarchitektur: Kognitive Python-Steuerung + Schlanke Rust/Movy-v0.0.4-Ausführung",
+      "start_line": 3776,
+      "end_line": 3840,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.4 Vollständige Fähigkeitsmatrix: Movy v0.0.4, Orthogonale Verifier, Domänenwissensquellen & Graph-Map, Kombinierte Suche",
+      "start_line": 3841,
+      "end_line": 3893,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.4.1 Movy v0.0.4 & In-Tree-Erweiterungen (`02_current_wiring_gaps.md` §2)",
+      "start_line": 3843,
+      "end_line": 3854,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.4.2 Orthogonale Verifikations-Frameworks (`02_current_wiring_gaps.md` & `08_platforms_devops_telemetry.md`)",
+      "start_line": 3855,
+      "end_line": 3867,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.4.3 Domänenwissensquellen & Vollständige Graph-Map (Wohin fließt welches Wissen?)",
+      "start_line": 3868,
+      "end_line": 3880,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.4.4 Kombinierte Suche: Alt-/Neuverträge ($V_1 \\leftrightarrow V_2$ Upgrade-Diffs) & Mehrprotokoll-PTBs (`02_current_wiring_gaps.md` §4)",
+      "start_line": 3881,
+      "end_line": 3893,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.5 Vollständige Graphstrukturen & Schemata (Kùzu L1/L2/CPG, Neo4j L3, Sophia III, Cognee ECL, Graphnosis `.gai`, PUMA `.metta`)",
+      "start_line": 3894,
+      "end_line": 3986,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.5.1 Konsolidierte Live-Zählungen (Live-VM `shadow-control` vs. Desktop-Checkout `Shadow1`)",
+      "start_line": 3898,
+      "end_line": 3912,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.5.2 Kùzu L1 (`data/memory/kuzu_db`) — Exakte 18 Node-Tabellen & 18 Rel-Tabellen",
+      "start_line": 3913,
+      "end_line": 3937,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.5.3 Kùzu L2 (`movy_engine/kuzu_l2_db`), Exakte Cypher-Queries `W1`–`W11` & Lock-Free Cache (`kuzu_cache.rs`)",
+      "start_line": 3938,
+      "end_line": 3966,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.5.4 `kuzu_cpg.db`, Neo4j L3 Dual-Graph, Sophia III SQLite, Graphnosis `.gai` & PUMA `.metta`",
+      "start_line": 3967,
+      "end_line": 3986,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.6 Mathematische Modelle (Doku vs. Code, Numerische Nachrechnung & Entdeckte Modell-/Code-Fehler)",
+      "start_line": 3987,
+      "end_line": 4048,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.6.1 Die 6 UCB1-/Bandit-Varianten im System",
+      "start_line": 3991,
+      "end_line": 4006,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.6.2 Reward-Funktionen, 6-Klassen `BanditPolicy` & Der Penalty-Vorzeichenkonflikt",
+      "start_line": 4007,
+      "end_line": 4017,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.6.3 Zwei-Zeugen-Bayes (Gate B), `p_bounty` & Der `0.9346` vs. `0.935` Rundungsbug",
+      "start_line": 4018,
+      "end_line": 4028,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.6.4 Sophia 9×9 Absorbierende Markov-Kette, Kombinatorik ($4.060 \\to 796$) & SMT `QF_BV256` (`M1`–`M8`)",
+      "start_line": 4029,
+      "end_line": 4048,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.7 Crate- & Modul-Rationalisierung (37 `Cargo.toml` / 36 Crates + 28 `rust_controller/src/*.rs`) & Verbindliche Rust-Crate-Sperre",
+      "start_line": 4049,
+      "end_line": 4093,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.7.1 Verbindliche Rust-Crate-Sperre (Governance-Regel)",
+      "start_line": 4051,
+      "end_line": 4057,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.7.2 Vollständige Klassifikation aller 37 `Cargo.toml` (36 Crates + 1 Virtual Workspace) aus `03_inventory_crates_docs.md`",
+      "start_line": 4058,
+      "end_line": 4068,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.7.3 Klassifikation aller 28 Dateien unter `rust_controller/src/*.rs` (`36.094` Non-Test-LOC)",
+      "start_line": 4069,
+      "end_line": 4093,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.8 Coordinator-Betriebsmodell, Spezialisten-Dispatch, Modellwahl & Antigravity-/OpenClaw-/Codex-Fehlermuster",
+      "start_line": 4094,
+      "end_line": 4146,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.8.1 Coordinator-Betriebsmodell (Aufgabenvergabe, Single-Writer-Claims & 8-Glieder-Abnahme)",
+      "start_line": 4096,
+      "end_line": 4125,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.8.2 Verifizierte OpenClaw- (`v2026.11.5`) & Codex-Konfiguration (`04_openclaw_config_research.md`)",
+      "start_line": 4126,
+      "end_line": 4134,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.8.3 Forensische Fehlermuster von Antigravity, OpenClaw und Codex (`FM-01` bis `FM-05`)",
+      "start_line": 4135,
+      "end_line": 4146,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.9 Plattformen, DevOps (Azure / GitHub / GitLab / GCP), MCP-Server-Matrix & Telemetrie",
+      "start_line": 4147,
+      "end_line": 4188,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.9.1 DevOps- & Code-Plattformen (Azure DevOps, GitHub, GitLab, Azure Foundry)",
+      "start_line": 4151,
+      "end_line": 4159,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.9.2 Google Cloud Platform (`shadow-511912`, Region `europe-west3` vs. Altprojekt `shadow-9cd16`)",
+      "start_line": 4160,
+      "end_line": 4170,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.9.3 MCP-Server-Matrix & Telemetrie-Kette (`:9090` / `:9101` / `shadow_runtime_snapshot.py`)",
+      "start_line": 4171,
+      "end_line": 4188,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.10 Kapitel „Fehler & Fehlendes“ — Vollständiges Register (`F-01` bis `F-26`) mit Beleg, Owner-Vorschlag & Abnahmetest",
+      "start_line": 4189,
+      "end_line": 4225,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.11 Sequenzierte kleine Arbeitspakete (`PKG-01` bis `PKG-12`: 1 Schicht, 1 Writer, 1 Test pro Paket)",
+      "start_line": 4226,
+      "end_line": 4248,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.12 Verbindliche Evidenzregeln (`E1` / `E2` / `E3`), 8-Glieder-Vertrag & Defensive Meldepflicht",
+      "start_line": 4249,
+      "end_line": 4268,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.12.1 Strenge Trennung der Evidenzklassen (`E1` vs. `E2` vs. `E3`)",
+      "start_line": 4251,
+      "end_line": 4258,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.12.2 Der 8-Glieder-Übergabevertrag & Defensive Meldepflicht",
+      "start_line": 4259,
+      "end_line": 4268,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.13 Korrekturtabelle zum bestehenden Master (`§1–§48`), Harmonisierung der 7 Steuerdokumente & Register verwaister Audits",
+      "start_line": 4269,
+      "end_line": 4323,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.13.1 Explizite Korrekturtabelle zu veralteten Aussagen in `docs/00-MASTER-ARCHITECTURE-PLAN.md` (`§1–§48`)",
+      "start_line": 4271,
+      "end_line": 4285,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.13.2 Harmonisierung der 7 Steuerdokumente (`05_docs_reports_index.md` §2 & `scratch/proposed_patches/`)",
+      "start_line": 4286,
+      "end_line": 4299,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.13.3 Register der kritischen verwaisten Audits in `docs/reports/` und `docs/` (`05_docs_reports_index.md` §4.1 & §4.2)",
+      "start_line": 4300,
+      "end_line": 4323,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.14 Vollständige Auswertung der Desktop-, Downloads- & Documents-Quellen (PDFs, Markdowns, Graphen — Stand 22.11.2026, Berichte 10 & 11)",
+      "start_line": 4324,
+      "end_line": 4373,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.14.1 Epistemische Zeitschichten & Kernquellen-Register (Desktop & Downloads)",
+      "start_line": 4333,
+      "end_line": 4347,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.14.2 Verbindliche Ergänzungen zu Mathematik, Graph-Semantik & Evidenzverträgen (aus Berichten 10 & 11)",
+      "start_line": 4348,
+      "end_line": 4373,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.15 Warum der 20.10.–30.10. UCB1-Bandit + 373.740-Raum so mächtig war — und wie unser Denksystem heute mit Movy v0.0.4, PARALLAX, Pyth & allen 28 Crates überlegen wird (Berichte 09 & 12)",
+      "start_line": 4374,
+      "end_line": 4417,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.15.1 Warum das Altsystem (20.10.–05.11.2026) kognitiv so stark war — und wo der Bruch entstand",
+      "start_line": 4378,
+      "end_line": 4388,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.15.2 Wie SHADOW heute durch `PKG-01..PKG-16` dem Altstand systematisch überlegen wird",
+      "start_line": 4389,
+      "end_line": 4398,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.15.3 Vollständige Call-Site-Brücke der 8 wiederhergestellten Crates + `monitor.rs` + 3 Direkt-Crates (`PKG-15`, Bericht `12`)",
+      "start_line": 4399,
+      "end_line": 4417,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.16 OpenClaw-, Azure-Foundry- (`model-router` & `gpt-6.2-astra`) & Schwarm-Schutzarchitektur (Verbindlich ab 22.11.2026)",
+      "start_line": 4418,
+      "end_line": 4449,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.16.1 Aktive OpenClaw- & Azure-Foundry-Modellarchitektur (Korrektur zu §49.8.2)",
+      "start_line": 4420,
+      "end_line": 4436,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.16.2 Verbindliches Agenten-, Graph- & Schwarm-Schutzgesetz (`F-27` / `F-28`)",
+      "start_line": 4437,
+      "end_line": 4449,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.17 Ergänztes Fehlerregister (`F-27` bis `F-32`), Arbeitspakete (`PKG-13` bis `PKG-16`) & Korrektur-Addendum",
+      "start_line": 4450,
+      "end_line": 4484,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.17.1 Ergänztes Fehlerregister (`F-27` bis `F-32`, Stand 22.11.2026)",
+      "start_line": 4452,
+      "end_line": 4462,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.17.2 Erweiterte sequenzierte Arbeitspakete (`PKG-13` bis `PKG-16`, Fortsetzung zu §49.11)",
+      "start_line": 4463,
+      "end_line": 4471,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.17.3 Korrektur-Addendum zu §49.1–§49.13 (ohne Löschung historischer Zeilen `1–4294`)",
+      "start_line": 4472,
+      "end_line": 4484,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.18 Fortschritt `PKG-17` bis `PKG-22` & Live-Code-Audit fehlender Funktionen (`GAP-M1` bis `GAP-M10` — Stand 22.11.2026, 14:50 CET)",
+      "start_line": 4485,
+      "end_line": 4522,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.18.1 Verifizierte Paket-Fortschreibung `PKG-12` & `PKG-17` bis `PKG-22`",
+      "start_line": 4489,
+      "end_line": 4501,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.18.2 Direkt im Code verifiziertes Register noch fehlender Funktionen (`GAP-M1` bis `GAP-M10` — Kandidaten für `PKG-23`)",
+      "start_line": 4502,
+      "end_line": 4522,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.19 Vollständiger Schwarm-Status, Projektzustand, OpenClaw-Abstimmung & Rest-Roadmap (Stand 22.11.2026, 22:15 CET)",
+      "start_line": 4523,
+      "end_line": 4595,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.19.1 Verifizierter Status aller 46 aktiven Schwarm-Agenten (Board `#1..#318`, nach Server-Neustart alle im Ruhezustand `waiting` / `0` Tokenverbrauch)",
+      "start_line": 4527,
+      "end_line": 4557,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.19.2 Gesamt-Projektzustand (`22.11.2026, 22:15 CET`)",
+      "start_line": 4558,
+      "end_line": 4567,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "49.19.3 Exakte Rest-Checkliste — Was noch zu erledigen ist (Priorisierte Reihenfolge für den nächsten Lauf)",
+      "start_line": 4568,
+      "end_line": 4595,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.20 Vollständige Schwarm-Synthese (`#327–#335`), OpenClaw-`PKG-28C`-Abgleich, Dual-Cloud (Azure/GCP), Sparse-Leontief/Atlas & Plattform-Entschlackung (Stand 24.11.2026)",
+      "start_line": 4596,
+      "end_line": 4627,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "Ergänzender Architekturvergleich und Antigravity-Planungsimport (24.11.2026)",
+      "start_line": 4615,
+      "end_line": 4620,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "Forschungsnachtrag 24.11.2026: formale Strukturrevision und vollständiger Quellabgleich",
+      "start_line": 4621,
+      "end_line": 4627,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.21 Vollintegration Phase 0–5 (`PKG-44..PKG-53`), 17 Sui-Protokolle, 3-Layer Supra-DIIM Leontief, 6-Graph Arrow-IPC/SQLite-WAL Bus, SonarQube Gate (`OK`) & Dual-VM Rollout (`2026-11-27`, Board `#1–#37`)",
+      "start_line": 4628,
+      "end_line": 4640,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.22 Capability-Recovery-Audit & PKG-74 (`2026-12-06`, in Arbeit, nicht abgenommen)",
+      "start_line": 4645,
+      "end_line": 4661,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "IN_PROGRESS_NOT_ACCEPTED",
+      "code_entrypoints": [
+        "docs/00-CAPABILITY-TRACE-INDEX.md",
+        "docs/memory/CAPABILITY_TRACE_INDEX.json",
+        "docs/plans/stages/STAGE-17.md",
+        "rust_controller/src/mission_filter.rs",
+        "rust_controller/src/storage_router.rs"
+      ]
+    }
+  ]
+}

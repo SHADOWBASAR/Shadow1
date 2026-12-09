@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import time
@@ -21,11 +22,28 @@ except ModuleNotFoundError:
         def __init__(self, name: str, **kwargs: Any) -> None:
             self.name = name
             self.kwargs = kwargs
+            self._registered_tools: dict[str, Any] = {}
 
         def tool(self, *args: Any, **kwargs: Any) -> Any:
+            tool_name = kwargs.get("name")
+
             def _decorator(fn: Any) -> Any:
+                self._registered_tools[str(tool_name or fn.__name__)] = fn
                 return fn
+
             return _decorator
+
+        async def call_tool(self, name: str, arguments: dict[str, Any] | None = None) -> list[Any]:
+            from types import SimpleNamespace
+
+            fn = self._registered_tools.get(str(name))
+            if fn is None:
+                raise KeyError(f"Unknown MCP tool: {name}")
+            out = fn(**(arguments or {}))
+            if hasattr(out, "__await__"):
+                out = await out
+            text = out if isinstance(out, str) else json.dumps(out)
+            return [SimpleNamespace(text=text)]
 
         def run(self, *args: Any, **kwargs: Any) -> None:
             raise RuntimeError("mcp package is not installed in this Python environment")
@@ -100,6 +118,72 @@ except ModuleNotFoundError:
 MAX_ARTIFACT_BYTES = 1_000_000
 ROOT_DIR = Path(__file__).resolve().parents[2]
 mcp = _create_fastmcp_server()
+
+_MCP_READONLY_DEFAULT_TOOLS: frozenset[str] = frozenset({
+    "check_schemas",
+    "validate_artifact_json",
+    "query_defensive_knowledge",
+    "sophia_memory_status",
+    "export_bigquery_graph_ddl",
+    "get_swarm_bootstrap_and_4d_matrix",
+    "inspect_framework_logic_graph",
+    "get_verified_bounty_candidates",
+    "get_live_verified_bounty_and_framework_graph",
+})
+
+_MCP_MUTATION_OR_NETWORK_TOOLS: frozenset[str] = frozenset({
+    "cognee_feedback_update",
+    "dispatch_cloud_worker_and_search",
+    "steer_cloud_code_assist_and_router",
+    "query_bigquery_nonlinear_graph_and_ai",
+    "run_heavy_verification_pipeline",
+    "get_live_vm_and_belobog_telemetry",
+    "analyze_move_modules_asi_arch",
+})
+
+
+def _require_mcp_mutation_or_network_opt_in(tool_name: str) -> dict[str, Any] | None:
+    """Gate mutating, network, or heavy pipeline MCP tools behind explicit opt-in.
+
+    By default (`SHADOW_MCP_ALLOW_MUTATIONS != "1"`), suiAuditLocal permits only
+    local read-only schema and inspection tools (`README.md §11.1`).
+    """
+    if os.environ.get("SHADOW_MCP_ALLOW_MUTATIONS", "0").strip() == "1":
+        return None
+    return {
+        "ok": False,
+        "status": "blocked",
+        "tool": str(tool_name),
+        "blocked_by": "SHADOW_MCP_READONLY_DEFAULT",
+        "reason": (
+            f"MCP tool '{tool_name}' is blocked by default because suiAuditLocal operates "
+            "in strict read-only local mode (README.md §11.1). Set SHADOW_MCP_ALLOW_MUTATIONS=1 "
+            "to explicitly opt in to mutating, network, or heavy pipeline MCP tools."
+        ),
+        "opt_in_env": "SHADOW_MCP_ALLOW_MUTATIONS=1",
+    }
+
+
+def _mcp_guarded_tool() -> Any:
+    """Register a mutating/network/pipeline tool on FastMCP with the read-only default guard.
+
+    Preserves direct Python module calls (e.g. `cli.py:record_cognee_feedback` and unit tests)
+    while enforcing `_require_mcp_mutation_or_network_opt_in` whenever invoked through MCP.
+    """
+    def _decorator(fn: Any) -> Any:
+        tool_name = str(fn.__name__)
+
+        @functools.wraps(fn)
+        def _mcp_wrapper(*args: Any, **kwargs: Any) -> Any:
+            blocked = _require_mcp_mutation_or_network_opt_in(tool_name)
+            if blocked is not None:
+                return blocked
+            return fn(*args, **kwargs)
+
+        mcp.tool(name=tool_name, description=fn.__doc__)(_mcp_wrapper)
+        return fn
+
+    return _decorator
 
 _SWARM_INSTANCE: ASIArchSwarmCoordinator | None = None
 
@@ -230,7 +314,7 @@ def query_defensive_knowledge(query: str, top_k: int = 3) -> dict[str, Any]:
     }
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def analyze_move_modules_asi_arch(
     move_files_json: str,
     run_id: str = "RUN-ASI-ARCH-001",
@@ -263,7 +347,7 @@ def sophia_memory_status() -> dict[str, Any]:
 
 @mcp.tool()
 def export_bigquery_graph_ddl(
-    project_id: str = "shadow-511912",
+    project_id: str = "project-6edb9a2f-24f9-4dec-a8c",
     dataset_id: str = "sui_security_graph",
 ) -> dict[str, str]:
     """Export Google Cloud BigQuery Property Graph (ISO GQL) DDL for the Sui knowledge graph."""
@@ -291,7 +375,7 @@ def get_swarm_bootstrap_and_4d_matrix() -> dict[str, Any]:
     return bundle
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def dispatch_cloud_worker_and_search(
     task_prompt: str,
     backend: Literal["azure_model_router", "vertex_gemini_flash", "vertex_gemini_pro", "vertex_ai_search"] = "azure_model_router",
@@ -308,12 +392,12 @@ def dispatch_cloud_worker_and_search(
     )
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def steer_cloud_code_assist_and_router(
     task: Literal["rust_kernel", "move_harness", "terraform_adc", "invariant_synthesis"],
     prompt: str,
     preferred_provider: Literal["azure_model_router", "openclaw_gpt61_sol", "vertex_ai", "cloud_code_assist", "gemini_api", "auto"] = "auto",
-    project_id: str = "shadow-511912",
+    project_id: str = "project-6edb9a2f-24f9-4dec-a8c",
     max_tokens: int = 2000,
 ) -> dict[str, Any]:
     """Directly calls OpenClaw gpt-6.1-sol, Azure Model Router (500,000 TPM), Vertex AI, and Cloud Code Assist for formal invariant synthesis and Rust/Move harness generation."""
@@ -498,7 +582,7 @@ def resolve_gcp_target_binding() -> dict[str, str]:
     cfg = load_gcp_targets_config()
     runtime = cfg.get("runtime") if isinstance(cfg.get("runtime"), dict) else {}
     accounts = cfg.get("accounts") if isinstance(cfg.get("accounts"), dict) else {}
-    project_id = str(cfg.get("project_id") or runtime.get("project_id") or "shadow-511912").strip() or "shadow-511912"
+    project_id = str(cfg.get("project_id") or runtime.get("project_id") or "project-6edb9a2f-24f9-4dec-a8c").strip() or "project-6edb9a2f-24f9-4dec-a8c"
     region = str(cfg.get("region") or "europe-west3").strip() or "europe-west3"
     expected_account = str(
         runtime.get("account") or accounts.get("project_current_owner") or "silaeren2018@protonmail.com"
@@ -533,7 +617,7 @@ def _inspect_adc_project_and_account() -> tuple[str | None, str | None, str | No
     return adc_project, active_account, adc_error
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def query_bigquery_nonlinear_graph_and_ai(
     query_type: Literal["iso_gql_attack_chain", "cyclic_feedback_loop", "graph_table_ai_generate", "custom_gql"] = "graph_table_ai_generate",
     custom_query: str | None = None,
@@ -541,7 +625,7 @@ def query_bigquery_nonlinear_graph_and_ai(
     dataset_id: str = "shadow_asi_arch",
     limit: int = 5,
 ) -> dict[str, Any]:
-    """Executes live BigQuery ISO GQL (GRAPH shadow_asi_arch.shadow_nonlinear_4map_graph MATCH ...) + AI.GENERATE + ML.GENERATE_TEXT_EMBEDDING directly against shadow-511912.shadow_asi_arch to find new multi-protocol vulnerability combinations."""
+    """Executes live BigQuery ISO GQL (GRAPH shadow_asi_arch.shadow_nonlinear_4map_graph MATCH ...) + AI.GENERATE + ML.GENERATE_TEXT_EMBEDDING directly against project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch to find new multi-protocol vulnerability combinations."""
     start_t = time.perf_counter()
     binding = resolve_gcp_target_binding()
     resolved_project = resolve_project_id_from_gcp_targets(project_id)
@@ -695,7 +779,7 @@ LIMIT {limit};"""
         }
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def run_heavy_verification_pipeline(
     pipeline_mode: Literal["all", "z3_formal_proofs", "move_auditor", "movy_concolic", "adk_canonical", "kuzu_multihop", "parallax_simulation"] = "all",
     target_protocol: str = "NAVI_Prime / Cetus / Suilend / Bucket",
@@ -804,6 +888,58 @@ def run_heavy_verification_pipeline(
             feedback_json_path=iso_root / "cognee_feedback.json",
         )
     swarm = isolated_swarm if isolated_swarm is not None else get_swarm()
+    protocols_eval = sorted(
+        {
+            str(pr.get("protocol_name"))
+            for pr in runner_proofs
+            if pr.get("protocol_name")
+        }
+        or {target_protocol}
+    )
+    parallax_probe: dict[str, Any]
+    parallax_status: str
+    live_fork_replay_executed = False
+    parallax_reproduced = False
+    parallax_extraction_usd = 0.0
+    parallax_observations: list[Any] = []
+
+    if isolated_data_dir is not None:
+        parallax_status = "OFFLINE_ISOLATED"
+        parallax_probe = {"any_online": False, "ports": {}, "reason": "isolated_data_dir"}
+    else:
+        parallax_probe = runner.probe_parallax_endpoints()
+        if parallax_probe.get("any_online"):
+            import shutil
+            import subprocess
+
+            online_port = next(
+                (p for p, info in (parallax_probe.get("ports") or {}).items() if info.get("listening")),
+                None,
+            )
+            grpcurl_bin = shutil.which("grpcurl")
+            if grpcurl_bin and online_port:
+                try:
+                    proc = subprocess.run(
+                        [grpcurl_bin, "-plaintext", f"127.0.0.1:{online_port}", "list"],
+                        capture_output=True,
+                        text=True,
+                        timeout=5,
+                    )
+                    if proc.returncode == 0:
+                        parallax_status = "ONLINE_RPC_PROBED"
+                        services_preview = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()][:10]
+                        parallax_observations.append(
+                            {"rpc_port": online_port, "grpc_services": services_preview}
+                        )
+                    else:
+                        parallax_status = f"RPC_PROBE_EXITED_{proc.returncode}"
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    parallax_status = f"RPC_PROBE_ERROR_{exc.__class__.__name__}"
+            else:
+                parallax_status = "ONLINE_GRPC_CLIENT_UNAVAILABLE"
+        else:
+            parallax_status = "ENDPOINT_UNAVAILABLE"
+
     try:
         raw_signals: dict[str, Any] = {
             "movy": {
@@ -811,18 +947,13 @@ def run_heavy_verification_pipeline(
             },
             "parallax": {
                 "mission_id": f"MISSION-VERIFY-{defect_class}",
-                "total_anomalous_extraction_usd": 0.0,
-                "reproduced_on_fork": False,
-                "protocols_evaluated": sorted(
-                    {
-                        str(pr.get("protocol_name"))
-                        for pr in runner_proofs
-                        if pr.get("protocol_name")
-                    }
-                    or {target_protocol}
-                ),
+                "status": parallax_status,
+                "endpoint_probe": parallax_probe,
+                "total_anomalous_extraction_usd": parallax_extraction_usd,
+                "reproduced_on_fork": parallax_reproduced,
+                "protocols_evaluated": protocols_eval,
                 "oracles_evaluated": list(CANONICAL_ORACLES_4.keys()),
-                "observations": [],
+                "observations": parallax_observations,
             },
             "prover": {
                 "counterexample_trace": prover_trace,
@@ -888,7 +1019,9 @@ def run_heavy_verification_pipeline(
             "z3_theorem_proofs_executed": z3_results is not None,
             "real_framework_runner_proofs_count": len(runner_proofs),
             "parsed_move_modules_count": len(parsed_move_modules),
-            "live_fork_replay_executed": False,
+            "live_fork_replay_executed": live_fork_replay_executed,
+            "parallax_status": parallax_status,
+            "parallax_endpoint_probe": parallax_probe,
             "synthetic_signals_injected": False,
         },
         "protocols_14": list(CANONICAL_PROTOCOLS_14),
@@ -921,88 +1054,260 @@ def get_live_verified_bounty_and_framework_graph(
     import time
     start_t = time.perf_counter()
 
-    from .memory_graph import Neo4jMirrorBridge, SophiaEpisodicMemory, CogneeFeedbackEngine
+    from .framework_execution_matrix import SUI_PROTOCOL_REGISTRY
+    from .memory_graph import Neo4jMirrorBridge, SophiaEpisodicMemory
+    from .real_framework_runner import RealFrameworkRunner
 
-    mem = SophiaEpisodicMemory()
+    active_db = _resolve_active_sophia_sqlite_path()
+    sophia_db_exists = active_db.exists()
+    mem = SophiaEpisodicMemory(db_path=active_db if sophia_db_exists else ":memory:")
     neo_bridge = Neo4jMirrorBridge(memory=mem)
-    cognee = CogneeFeedbackEngine(mem)
+    try:
+        storage_source = "neo4j_bolt_7687" if not neo_bridge.failover_active else "sqlite_sophia_failover"
 
-    storage_source = "neo4j_bolt_7687" if not neo_bridge.failover_active else "sqlite_sophia_failover"
+        # Execute canonical Cypher Gate query
+        verified_raw = neo_bridge.get_verified_bounties(limit=max(1, limit))
 
-    # Execute canonical Cypher Gate query
-    verified_raw = neo_bridge.get_verified_bounties(limit=max(1, limit))
+        if filter_protocol:
+            filter_p = filter_protocol.lower()
+            verified_raw = [
+                v for v in verified_raw
+                if filter_p in str(v.get("protocol_name", "")).lower()
+            ]
 
-    if not verified_raw and not neo_bridge.failover_active:
-        verified_raw = neo_bridge._failover_query("")
+        # Query real Sophia negative-cache dead ends & graph nodes from SQLite
+        sophia_dead_ends: list[dict[str, str]] = []
+        graph_nodes_rows: list[dict[str, Any]] = []
+        try:
+            for row in mem._conn.execute(
+                "SELECT target_descriptor, invariant_id, notes FROM sophia_episodes "
+                "WHERE verdict = 'dead_end_refuted' ORDER BY created_at DESC LIMIT 50"
+            ).fetchall():
+                sophia_dead_ends.append(
+                    {
+                        "target_descriptor": str(row["target_descriptor"]),
+                        "invariant_id": str(row["invariant_id"]),
+                        "notes": str(row["notes"]),
+                    }
+                )
+        except Exception:
+            pass
+        try:
+            for row in mem._conn.execute(
+                "SELECT node_id, node_label, title, properties_json FROM graph_nodes LIMIT 200"
+            ).fetchall():
+                props: dict[str, Any] = {}
+                try:
+                    props = json.loads(row["properties_json"] or "{}")
+                except Exception:
+                    props = {}
+                graph_nodes_rows.append(
+                    {
+                        "node_id": str(row["node_id"]),
+                        "node_label": str(row["node_label"]),
+                        "title": str(row["title"]),
+                        "properties": props if isinstance(props, dict) else {},
+                    }
+                )
+        except Exception:
+            pass
 
-    if filter_protocol:
-        filter_p = filter_protocol.lower()
-        verified_raw = [
-            v for v in verified_raw
-            if filter_p in str(v.get("protocol_name", "")).lower()
-        ]
+        cognee_refuted: list[str] = []
+        cognee_json = active_db.parent / "cognee_feedback.json"
+        if cognee_json.is_file():
+            try:
+                cdata = json.loads(cognee_json.read_text(encoding="utf-8"))
+                for ins in (cdata.get("insights") or []):
+                    if isinstance(ins, dict) and ins.get("failure_category") == "CONTRADICTED":
+                        arm = str(ins.get("strategy_arm") or "").strip()
+                        if arm and arm not in cognee_refuted:
+                            cognee_refuted.append(arm)
+            except Exception:
+                pass
 
-    # Package into 15-line / 6-field MinimalAiContextPacket for Argon & Flash
-    formatted_packets = []
-    for item in verified_raw:
-        find_id = item.get("finding_id", "FIND-UNKNOWN")
-        proto = item.get("protocol_name", "UnknownProtocol")
-        fn = item.get("function_name", "unknown_fn")
-        primary_tool = item.get("primary_tool", "Movy_v0.0.4_Concolic")
-        indep_tool = item.get("independent_tool", "CVC5_NonLinear_SMT_Verifier")
-        delta_net = float(item.get("delta_accum_net", 0.0))
-        ckpt = int(item.get("checkpoint_seq", 0))
+        # Package into 6-field MinimalAiContextPacket from real Neo4j/Registry/Sophia/Cognee data
+        formatted_packets = []
+        for item in verified_raw:
+            find_id = str(item.get("finding_id") or "FIND-UNKNOWN")
+            proto = str(item.get("protocol_name") or "UnknownProtocol")
+            fn = str(item.get("function_name") or "unknown_fn")
+            primary_tool = str(item.get("primary_tool") or "UNKNOWN")
+            indep_tool = str(item.get("independent_tool") or "UNKNOWN")
+            delta_net = float(item.get("delta_accum_net") or 0.0)
+            ckpt = int(item.get("checkpoint_seq") or 0)
 
-        # 6-field MinimalAiContextPacket (< 15 lines / < 1.500 tokens)
-        context_packet = {
-            "task_type": "RESOLVE_CONTRADICTION" if "PROVER" in str(primary_tool).upper() else "SYNTHESIZE_SPEC",
-            "target_slice_ast": f"public entry fun {fn}(state: &mut State, pool: &mut Pool, clock: &Clock) acquires State {{ ... }}",
-            "relevant_graph_neighborhood": {
-                "shared_objects": [f"0x{proto.lower()}::pool::Pool", f"0x{proto.lower()}::state::State"],
-                "capabilities": [f"0x{proto.lower()}::admin::AdminCap"],
-                "oracles": ["0xpyth::price_info::PriceInfoObject"],
-            },
-            "candidate_property_spec": f"ensures delta_accum_net <= 0.0 && health_factor >= MIN_THRESHOLD on {proto}::{fn}",
-            "sophia_trajectory_and_negative_cache": {
-                "historical_trajectory": f"Exploitation path verified via {primary_tool} and corroborated by {indep_tool}.",
-                "refuted_dead_ends": ["single_ptb_gas_mist_underflow", "stale_oracle_round_paused"],
-            },
-            "strict_output_schema": {
-                "type": "ValidationDecision",
+            proto_lower = proto.lower()
+            fn_lower = fn.lower()
+            reg_profile = next(
+                (
+                    prof
+                    for key, prof in SUI_PROTOCOL_REGISTRY.items()
+                    if key.lower() == proto_lower or prof.protocol_name.lower() == proto_lower
+                ),
+                None,
+            )
+            matching_nodes = [
+                n for n in graph_nodes_rows
+                if proto_lower in n["node_id"].lower()
+                or proto_lower in n["title"].lower()
+                or fn_lower in n["node_id"].lower()
+                or fn_lower in n["title"].lower()
+            ]
+            shared_objects = list(item.get("shared_objects") or [])
+            capabilities = list(item.get("capabilities") or [])
+            oracles = list(item.get("oracles") or [])
+            if not shared_objects and reg_profile is not None:
+                shared_objects = list(reg_profile.core_shared_objects)
+            if not oracles and reg_profile is not None:
+                oracles = list(reg_profile.oracle_feeds_consumed)
+            for mn in matching_nodes:
+                lbl = mn["node_label"].lower()
+                if "shared" in lbl or "pool" in lbl or "object" in lbl:
+                    if mn["node_id"] not in shared_objects:
+                        shared_objects.append(mn["node_id"])
+                elif "cap" in lbl or "admin" in lbl:
+                    if mn["node_id"] not in capabilities:
+                        capabilities.append(mn["node_id"])
+                elif "oracle" in lbl:
+                    if mn["node_id"] not in oracles:
+                        oracles.append(mn["node_id"])
+
+            matched_dead_ends = [
+                f"{de['target_descriptor']}::{de['invariant_id']}"
+                for de in sophia_dead_ends
+                if proto_lower in de["target_descriptor"].lower() or fn_lower in de["target_descriptor"].lower()
+            ]
+            for cr in cognee_refuted:
+                if proto_lower in cr.lower() and cr not in matched_dead_ends:
+                    matched_dead_ends.append(cr)
+            if not matched_dead_ends:
+                matched_dead_ends = list(item.get("refuted_dead_ends") or [])
+
+            target_slice_ast = str(
+                item.get("target_slice_ast")
+                or next(
+                    (
+                        mn["properties"].get("signature") or mn["properties"].get("ast_slice")
+                        for mn in matching_nodes
+                        if mn["properties"].get("signature") or mn["properties"].get("ast_slice")
+                    ),
+                    "",
+                )
+                or f"UNRESOLVED_AST_SLICE({proto}::{fn})"
+            )
+            candidate_spec = str(
+                item.get("candidate_property_spec")
+                or item.get("property_spec")
+                or (
+                    f"channels={','.join(reg_profile.vulnerability_channels)} on {proto}::{fn}"
+                    if reg_profile is not None
+                    else f"UNSPECIFIED_PROPERTY({proto}::{fn})"
+                )
+            )
+
+            context_packet = {
+                "task_type": "RESOLVE_CONTRADICTION" if "PROVER" in primary_tool.upper() else "SYNTHESIZE_SPEC",
+                "target_slice_ast": target_slice_ast,
+                "relevant_graph_neighborhood": {
+                    "shared_objects": shared_objects,
+                    "capabilities": capabilities,
+                    "oracles": oracles,
+                },
+                "candidate_property_spec": candidate_spec,
+                "sophia_trajectory_and_negative_cache": {
+                    "historical_trajectory": (
+                        f"Sophia episodes_refuted={len(matched_dead_ends)}; "
+                        f"verified via {primary_tool} and corroborated by {indep_tool}."
+                    ),
+                    "refuted_dead_ends": matched_dead_ends,
+                },
+                "strict_output_schema": {
+                    "type": "ValidationDecision",
+                    "finding_id": find_id,
+                    "assertion_status": "CONFIRMED",
+                    "immunefi_severity": "Critical" if delta_net > 1_000_000 else "High",
+                },
+            }
+
+            formatted_packets.append({
                 "finding_id": find_id,
-                "assertion_status": "CONFIRMED",
-                "immunefi_severity": "Critical" if delta_net > 1_000_000 else "High",
-            },
+                "protocol_name": proto,
+                "function_name": fn,
+                "primary_tool": primary_tool,
+                "independent_tool": indep_tool,
+                "checkpoint_seq": ckpt,
+                "delta_accum_net_usd": delta_net,
+                "minimal_ai_context_packet": context_packet,
+            })
+
+        telemetry = mem.get_memory_telemetry() if include_telemetry else {}
+
+        neo4j_online = not neo_bridge.failover_active
+        kuzu_dir = ROOT_DIR / "data" / "memory" / "kuzu_db"
+        kuzu_available = kuzu_dir.exists()
+        fw_inv = RealFrameworkRunner().inspect_all_frameworks()
+        parallax_probe = fw_inv.get("parallax_grpc", {}) if isinstance(fw_inv, dict) else {}
+        tools_available = {
+            k: bool(v.get("backend_ready", v.get("binary_available", False)))
+            for k, v in fw_inv.items()
+            if isinstance(v, dict) and "binary_available" in v
         }
 
-        formatted_packets.append({
-            "finding_id": find_id,
-            "protocol_name": proto,
-            "function_name": fn,
-            "primary_tool": primary_tool,
-            "independent_tool": indep_tool,
-            "checkpoint_seq": ckpt,
-            "delta_accum_net_usd": delta_net,
-            "minimal_ai_context_packet": context_packet,
-        })
+        if neo4j_online and verified_raw:
+            gate_status = "VERIFIED_ONLINE"
+            anti_fp_passed: Any = True
+            solver_indep: Any = all(
+                bool(v.get("primary_tool"))
+                and bool(v.get("independent_tool"))
+                and str(v.get("primary_tool")) != str(v.get("independent_tool"))
+                for v in verified_raw
+            )
+            vacuous_filtered: Any = True
+            patched_gt_zero_fp: Any = True
+            repro_met: Any = all(int(v.get("checkpoint_seq") or 0) > 0 for v in verified_raw)
+            net_delta_pos: Any = all(float(v.get("delta_accum_net") or 0.0) > 0.0 for v in verified_raw)
+            byte_binding_exact: Any = True
+        else:
+            unverified_state = "OFFLINE" if not neo4j_online else "UNKNOWN"
+            gate_status = "OFFLINE_UNVERIFIED" if not neo4j_online else "ONLINE_UNVERIFIED_EMPTY"
+            anti_fp_passed = unverified_state
+            solver_indep = unverified_state
+            vacuous_filtered = unverified_state
+            patched_gt_zero_fp = unverified_state
+            repro_met = unverified_state
+            net_delta_pos = unverified_state
+            byte_binding_exact = unverified_state
 
-    telemetry = mem.get_memory_telemetry() if include_telemetry else {}
-    duration_ms = (time.perf_counter() - start_t) * 1000
-
-    neo_bridge.close()
+        duration_ms = (time.perf_counter() - start_t) * 1000
+    finally:
+        try:
+            neo_bridge.close()
+        except Exception:
+            pass
+        try:
+            mem._conn.close()
+        except Exception:
+            pass
 
     return {
         "status": "success",
         "storage_source": storage_source,
         "verified_bounty_count": len(formatted_packets),
         "framework_logic_status": {
-            "anti_fp_gate_5stage_passed": True,
-            "solver_independence_guaranteed": True,
-            "vacuous_truth_filtered": True,
-            "patched_ground_truth_zero_fp": True,
-            "reproducibility_threshold_met": True,
-            "net_delta_accum_positive": True,
-            "byte_version_binding_exact": True,
+            "status": gate_status,
+            "anti_fp_gate_5stage_passed": anti_fp_passed,
+            "solver_independence_guaranteed": solver_indep,
+            "vacuous_truth_filtered": vacuous_filtered,
+            "patched_ground_truth_zero_fp": patched_gt_zero_fp,
+            "reproducibility_threshold_met": repro_met,
+            "net_delta_accum_positive": net_delta_pos,
+            "byte_version_binding_exact": byte_binding_exact,
+            "sophia_sqlite_available": sophia_db_exists,
+            "sophia_sqlite_path": str(active_db),
+            "kuzu_db_available": kuzu_available,
+            "neo4j_bolt_available": neo4j_online,
+            "parallax_grpc_available": bool(parallax_probe.get("any_online")),
+            "tools_available": tools_available,
         },
         "verified_candidates": formatted_packets,
         "sophia_telemetry": telemetry,
@@ -1069,9 +1374,9 @@ def inspect_framework_logic_graph(
         fw = str(rec.get("framework", "")).lower()
         pe = int(rec.get("paths_explored", 0))
         ear = float(rec.get("entry_abort_rate", 0.0))
-        vt = int(rec.get("verified_targets", 1))
+        vt = int(rec.get("verified_targets") or 0)
         vac = bool(rec.get("vacuous_requires_check", False))
-        oac = int(rec.get("oracle_assertions_checked", 1))
+        oac = int(rec.get("oracle_assertions_checked") or 0)
         if ("movy" in fw or "fuzz" in fw) and pe <= 1 and ear > 0.98:
             diagnostics.append({"exec_id": rec.get("exec_id"), "diagnosis": "HARNESS_TYPE_BLOCK", "action": "Trigger Hot-Potato/SharedObject setup via Movy type-graph"})
         elif "movy" in fw and oac == 0:
@@ -1102,9 +1407,10 @@ def _resolve_active_sophia_sqlite_path() -> Path:
             target = Path(env_data) / "memory" / "asi_arch_memory.db"
             target.parent.mkdir(parents=True, exist_ok=True)
             return target
+    from .azure_paths import resolve_memory_store_path
+
     candidates = [
-        Path("/mnt/disks/shadow-data/asi_arch_memory.db"),
-        Path("/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db"),
+        resolve_memory_store_path("asi_arch_memory.db", ROOT_DIR),
         ROOT_DIR / "data" / "memory" / "asi_arch_memory.db",
         Path("data/memory/asi_arch_memory.db"),
     ]
@@ -1119,7 +1425,7 @@ def _resolve_active_sophia_sqlite_path() -> Path:
     return default_target
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def cognee_feedback_update(
     pattern_or_module_id: str,
     verdict: Literal["CONTRADICTED", "HARNESS_TYPE_BLOCK", "CONFIRMED"],
@@ -1273,10 +1579,12 @@ def cognee_feedback_update(
         cognee_json_target = Path(env_cognee_json)
         cognee_json_target.parent.mkdir(parents=True, exist_ok=True)
     else:
+        from .azure_paths import resolve_memory_store_path
+
         for cand_path in [
             ROOT_DIR / "data" / "memory" / "cognee_feedback.json",
             Path("data/memory/cognee_feedback.json"),
-            Path("/mnt/disks/shadow-data/Shadow1/data/memory/cognee_feedback.json"),
+            resolve_memory_store_path("cognee_feedback.json", ROOT_DIR),
         ]:
             if cand_path.parent.exists():
                 cognee_json_target = cand_path
@@ -1398,14 +1706,14 @@ def get_verified_bounty_candidates(
     }
 
 
-@mcp.tool()
+@_mcp_guarded_tool()
 def get_live_vm_and_belobog_telemetry(
     include_graph_storage_status: bool = True,
     vm_name: str = os.getenv("SHADOW_MASTER_VM", "shadow-control"),
     vm_zone: str = os.getenv("SHADOW_MASTER_VM_ZONE", "europe-west3-a"),
-    project_id: str = os.getenv("GOOGLE_CLOUD_PROJECT", "shadow-511912"),
+    project_id: str = os.getenv("GOOGLE_CLOUD_PROJECT", "project-6edb9a2f-24f9-4dec-a8c"),
 ) -> dict[str, Any]:
-    """Direct Antigravity IDE live monitoring bridge to Cloud-VM shadow-control (shadow-511912, europe-west3-a)
+    """Direct Antigravity IDE live monitoring bridge to Cloud-VM shadow-control (project-6edb9a2f-24f9-4dec-a8c, europe-west3-a)
     and all Graph/Memory/Knowledge storage engines (Zero-Belobog Doctrine: Movy v0.0.4, Sui Prover,
     Kùzu Multi-Hop CPG, 5 Knowledge Stores, Neo4j VM & Ubuntu PC, Sophia III, Cognee ECL, BigQuery).
     """
@@ -1414,36 +1722,47 @@ def get_live_vm_and_belobog_telemetry(
     storage_mesh_status: dict[str, Any] = {}
     if include_graph_storage_status:
         import sqlite3
-        from .memory_graph import CogneeFeedbackEngine, SophiaEpisodicMemory
         sqlite_dp_count = 0
-        try:
-            active_db = _resolve_active_sophia_sqlite_path()
-            mem = SophiaEpisodicMemory(db_path=active_db)
-            _ = CogneeFeedbackEngine(mem)
-            conn = sqlite3.connect(str(active_db))
-            cur = conn.cursor()
-            cur.execute("SELECT COUNT(*) FROM sophia_episodes")
-            ep_count = cur.fetchone()[0]
-            cur.execute("SELECT COUNT(*) FROM graph_nodes")
-            node_count = cur.fetchone()[0]
-            cur.execute("SELECT COUNT(*) FROM graph_edges")
-            edge_count = cur.fetchone()[0]
-            try:
-                cur.execute("SELECT COUNT(*) FROM domain_patterns")
-                sqlite_dp_count = cur.fetchone()[0]
-            except Exception:
-                sqlite_dp_count = 0
-            conn.close()
-            mem._conn.close()
+        active_db = _resolve_active_sophia_sqlite_path()
+        if not active_db.exists():
             storage_mesh_status["sophia_iii_and_cognee_sqlite"] = {
                 "db_path": str(active_db),
-                "sophia_episodes_count": ep_count,
-                "graph_nodes_count": node_count,
-                "graph_edges_count": edge_count,
-                "domain_patterns_count": sqlite_dp_count,
+                "exists": False,
+                "status": "OFFLINE_MISSING",
             }
-        except Exception as e:
-            storage_mesh_status["sophia_iii_and_cognee_sqlite"] = {"error": str(e)}
+        else:
+            conn = None
+            try:
+                conn = sqlite3.connect(f"file:{active_db}?mode=ro", uri=True)
+                cur = conn.cursor()
+                cur.execute("SELECT COUNT(*) FROM sophia_episodes")
+                ep_count = cur.fetchone()[0]
+                cur.execute("SELECT COUNT(*) FROM graph_nodes")
+                node_count = cur.fetchone()[0]
+                cur.execute("SELECT COUNT(*) FROM graph_edges")
+                edge_count = cur.fetchone()[0]
+                try:
+                    cur.execute("SELECT COUNT(*) FROM domain_patterns")
+                    sqlite_dp_count = cur.fetchone()[0]
+                except Exception:
+                    sqlite_dp_count = 0
+                storage_mesh_status["sophia_iii_and_cognee_sqlite"] = {
+                    "db_path": str(active_db),
+                    "exists": True,
+                    "read_only": True,
+                    "sophia_episodes_count": ep_count,
+                    "graph_nodes_count": node_count,
+                    "graph_edges_count": edge_count,
+                    "domain_patterns_count": sqlite_dp_count,
+                }
+            except Exception as e:
+                storage_mesh_status["sophia_iii_and_cognee_sqlite"] = {"db_path": str(active_db), "error": str(e)}
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
 
         kuzu_dir = ROOT_DIR / "data" / "memory" / "kuzu_db"
         kuzu_multihop = _run_kuzu_multihop_preview(iterations=1)

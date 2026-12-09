@@ -1,0 +1,2939 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-11-29T20:01:42.639506+00:00",
+  "pkg_floor": "PKG-70",
+  "items_moved": 140,
+  "files_recorded": 366,
+  "total_bytes": 133157150,
+  "total_mb": 126.99,
+  "entries": [
+    {
+      "old_path": "Die entscheidende Trennung - Zwei Welten.md",
+      "new_path": "archive/legacy_pre_pkg70/root/Die entscheidende Trennung - Zwei Welten.md",
+      "sha256": "27023ef50f8652439c23228f20a462aa1e31374052671335d9dc7063118217d4",
+      "size_bytes": 39456,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: duplicate/unreferenced legacy root markdown"
+    },
+    {
+      "old_path": "wichTIg chaTS.md",
+      "new_path": "archive/legacy_pre_pkg70/root/wichTIg chaTS.md",
+      "sha256": "08b747d7cabf7d0e3afd6064ad9502b7ffc5aa190ca42f0927731e4ea5340d80",
+      "size_bytes": 60968,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: duplicate/unreferenced legacy root markdown"
+    },
+    {
+      "old_path": "SWARM_ZERO_SHOT_BOOTSTRAP.md",
+      "new_path": "archive/legacy_pre_pkg70/root/SWARM_ZERO_SHOT_BOOTSTRAP.md",
+      "sha256": "a2ac04134948bdf7243d1415993c5518e781f336d3b54900e38f86e0421eeb5b",
+      "size_bytes": 23512,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: duplicate/unreferenced legacy root markdown"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/b1-local.patch",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/b1-local.patch",
+      "sha256": "80e04d45fea943dbdc4aa1471a268d9560deb36b4f86d293a62a41839aa8fbeb",
+      "size_bytes": 161307,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/b1_delta.tar.gz",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/b1_delta.tar.gz",
+      "sha256": "c0c9fceef0dff1a35f3b94cb78d2807448882b2f7c5a379ff2e48f3d66e026df",
+      "size_bytes": 236059,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/b1_delta_hashes.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/b1_delta_hashes.json",
+      "sha256": "cb1e32c5a105a7cc331c7701e6310d8ea412a73b4e2a3e310983509d6d982cf2",
+      "size_bytes": 2017,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/b1_src_snapshot.tar.gz",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/b1_src_snapshot.tar.gz",
+      "sha256": "4ac4f2a761679e8980b864394abe487aa3c62c5097412e8512a22fb6d13167ac",
+      "size_bytes": 1115023,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/codex-supervision-junit.xml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/codex-supervision-junit.xml",
+      "sha256": "f3be3a866623bd9404e94bd5eae52a1e7a3b852994826de5a539b53ac1ee9597",
+      "size_bytes": 1441,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/final-pytest-junit.xml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/final-pytest-junit.xml",
+      "sha256": "8cb674b76ae45262ab0d609c230de9bc68a36d8b6ac390df5bb023ac5d714b74",
+      "size_bytes": 17573,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-adapted-reverify.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-adapted-reverify.log",
+      "sha256": "da23012ff72d13aec7719cfc271a684368f4fef629e796e4fe36e03f3c05b360",
+      "size_bytes": 8954,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-crates-movy-adapted-tests.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-crates-movy-adapted-tests.log",
+      "sha256": "0952f8b57ad46d4be1766135c31e5c2b0d25400335ee62aea883de4078fbf2d7",
+      "size_bytes": 4720,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-movy-adapted-tests.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-movy-adapted-tests.log",
+      "sha256": "afdef770e0edfa2b5776843251f398087021e1157e2cc58a60d4ba9771abace7",
+      "size_bytes": 3424,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-pytest-junit.xml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-pytest-junit.xml",
+      "sha256": "5feb64bd6d7cb04ec385745370e1568d9feef73ccbd9d4ef9e5573a5a724771f",
+      "size_bytes": 15453,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-pytest.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-pytest.log",
+      "sha256": "4af2071bda186b27a3e96cb4771c9244a16a50d14bc5bbd98829025293ff9563",
+      "size_bytes": 12508,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-python-reverify.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-python-reverify.log",
+      "sha256": "36247fa5d9848fbd06e0d01a43996a756e10f36810597b8fe4dc9b39d5cc9a63",
+      "size_bytes": 25534,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-rust-clippy-reverify.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-rust-clippy-reverify.log",
+      "sha256": "b845edd1d412bd7f9a5fa00ed2267160ece8a75411f6b3ddc513b402561c0f5a",
+      "size_bytes": 95414,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-rust-clippy-reverify2.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-rust-clippy-reverify2.log",
+      "sha256": "77565d0879f91b15f4c5e2ad376ce9b49d35152faa07b515c5ad362cb07ea5b7",
+      "size_bytes": 47607,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-rust-clippy.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-rust-clippy.log",
+      "sha256": "75b859aeccf69ebaca4e93bfc5ac20abd5a787e91f33c9ef751d67c636e9ffd2",
+      "size_bytes": 90030,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-rust-controller-reverify.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-rust-controller-reverify.log",
+      "sha256": "928e9df66ce26eb071f454c735777b3b676f0c8b0c1cc9333e0bba91694550a8",
+      "size_bytes": 31052,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-rust-controller-reverify2.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-rust-controller-reverify2.log",
+      "sha256": "43fc17eb03b21f326bfedbf0c033ddd291a18492e76ceee71a8a48ccc8199fcd",
+      "size_bytes": 15538,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-rust-controller-tests.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-rust-controller-tests.log",
+      "sha256": "b3e113f43ac30b54a54b8041d8979db5dfb25a015a2f0a287a18b4fc969a4747",
+      "size_bytes": 15595,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-rust-workspace-tests.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-rust-workspace-tests.log",
+      "sha256": "24fcda89be2882303026ba4d9acb9d06fc688f60ee351406bc51a14272c37f54",
+      "size_bytes": 16211,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-workspace-reverify.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-workspace-reverify.log",
+      "sha256": "2b8bcc6c3ff62357c3cdfa9da5944730949a8e75cbb26a1785d78048471c22ad",
+      "size_bytes": 30592,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/local-workspace-tests.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/local-workspace-tests.log",
+      "sha256": "933b4f77e6e52f5fb93dd08afaa85ba1bec52988c0642dded386486261c5cb52",
+      "size_bytes": 11138,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/run_vm_b1_e2e.sh",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/run_vm_b1_e2e.sh",
+      "sha256": "7d1d8e4de5b878e3f7385b7ac2bacd46087308145639d959ca8023bb39e57ef7",
+      "size_bytes": 12994,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-b1-e2e-and-tests.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-b1-e2e-and-tests.log",
+      "sha256": "558c2ad69a6e53ab89ec5682509741755840eb779470cd261927d58188c2dcb7",
+      "size_bytes": 99575,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-cleanup-and-log-audit.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-cleanup-and-log-audit.log",
+      "sha256": "061b3e1eff8d4cfccdb32b28ae91881d6369ee915c461fded9f884cd0c789362",
+      "size_bytes": 4766,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-cutover-v13-b1.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-cutover-v13-b1.log",
+      "sha256": "0470b6de4755595c9c7e41990f55f95608153b38e205487f3c474528fdd2dc58",
+      "size_bytes": 19106,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-deep-roots-and-logs.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-deep-roots-and-logs.log",
+      "sha256": "68160aa7be21a91c3df9c5b9ec01abc70ae39bdd7cf55ccb883f948294b19518",
+      "size_bytes": 22606,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-full-audit-20261117.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-full-audit-20261117.log",
+      "sha256": "ff80da5c64179ada00d5ed429726d8a8f315c84104c809e1f18e090de714a104",
+      "size_bytes": 55800,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-full-audit-ssd-ram-cpu-logs.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-full-audit-ssd-ram-cpu-logs.log",
+      "sha256": "fa30087c6271661c65fec997e6224d63b01536326125f3606270fded6c90e66b",
+      "size_bytes": 740002,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-health-double-root-audit.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-health-double-root-audit.log",
+      "sha256": "23f900e03e5bba203b17c4de30397bf58033e763b774b953234b35c567311bb3",
+      "size_bytes": 336125,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-post-cutover-audit.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-post-cutover-audit.log",
+      "sha256": "29ed764791cbc480ee98967f5456add19f680ee1dbd875c3c9464492b9165475",
+      "size_bytes": 171621,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-post-cutover-metrics.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-post-cutover-metrics.log",
+      "sha256": "2e14b79a60ff9801eaaf331f1a7a43945a9bf2e39547e303d74e0d47bd565a57",
+      "size_bytes": 6665,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-post-cutover-part5.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-post-cutover-part5.log",
+      "sha256": "9d7bfd26c4b9c7afdc9f0229afcefd4b203ca5da8b2cffd8ea53ee56c3b2cf10",
+      "size_bytes": 6695,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-pre-cutover-probe.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-pre-cutover-probe.log",
+      "sha256": "faf4d445d24cf8c11653d558c0da973d86cd9b9bde527e2998d1269277052bc6",
+      "size_bytes": 302728,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-services-disk-journals.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-services-disk-journals.log",
+      "sha256": "c7fc141cef077fce2d1e30f7362274a8efa5450c255654cac648cb1a1b563e0d",
+      "size_bytes": 18302,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-services-watchdogs-errors.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-services-watchdogs-errors.log",
+      "sha256": "2fd2625b59a8737567be5f71d101c4c41040f7f2c9f32ed6caa5671c3b4293f7",
+      "size_bytes": 40849,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm-smt-watchdog-inspect.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm-smt-watchdog-inspect.log",
+      "sha256": "9e59660ce5f472525453747f6245cfb236266bc961976a398132abbce5641519",
+      "size_bytes": 18863,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/b1-causal-integration-2026-11-17/vm_backup_and_cleanup.sh",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/b1-causal-integration-2026-11-17/vm_backup_and_cleanup.sh",
+      "sha256": "2614efc52beb98d0d3a4e2144fc0d5baeaaa451bc4791d34f119f39b18a5f1a1",
+      "size_bytes": 5428,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/c06-operational-acceptance-2026-11-17/.pytest_cache/.gitignore",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/c06-operational-acceptance-2026-11-17/.pytest_cache/.gitignore",
+      "sha256": "3ed731b65d06150c138e2dadb0be0697550888a6b47eb8c45ecc9adba8b8e9bd",
+      "size_bytes": 37,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/c06-operational-acceptance-2026-11-17/.pytest_cache/CACHEDIR.TAG",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/c06-operational-acceptance-2026-11-17/.pytest_cache/CACHEDIR.TAG",
+      "sha256": "37dc88ef9a0abeddbe81053a6dd8fdfb13afb613045ea1eb4a5c815a74a3bde4",
+      "size_bytes": 191,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/c06-operational-acceptance-2026-11-17/.pytest_cache/README.md",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/c06-operational-acceptance-2026-11-17/.pytest_cache/README.md",
+      "sha256": "73fd6fccdd802c419a6b2d983d6c3173b7da97558ac4b589edec2dfe443db9ad",
+      "size_bytes": 302,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/c06-operational-acceptance-2026-11-17/.pytest_cache/v/cache/lastfailed",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/c06-operational-acceptance-2026-11-17/.pytest_cache/v/cache/lastfailed",
+      "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "size_bytes": 2,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/c06-operational-acceptance-2026-11-17/.pytest_cache/v/cache/nodeids",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/c06-operational-acceptance-2026-11-17/.pytest_cache/v/cache/nodeids",
+      "sha256": "51b32f5bc7350cf5b32e0174acc47ee05c0c5e84955df1d9a7d5db1272fd6d77",
+      "size_bytes": 922,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/c06-operational-acceptance-2026-11-17/final-python-junit.xml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/c06-operational-acceptance-2026-11-17/final-python-junit.xml",
+      "sha256": "d9140c7793142fd76f2a6e80da32b15c640ad48596c47991e1a5cb08ad9c000a",
+      "size_bytes": 14168,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/c06-operational-acceptance-2026-11-17/python-c06.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/c06-operational-acceptance-2026-11-17/python-c06.log",
+      "sha256": "ccaf6db89463096cc6e07958304b09bdca273d6077c41996b8fa4e17ba52098b",
+      "size_bytes": 3234,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/c06-operational-acceptance-2026-11-17/python-junit.xml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/c06-operational-acceptance-2026-11-17/python-junit.xml",
+      "sha256": "a4b0c4f43f85d119d1659cdd944740a5847ea719a948e9d9fd080fdc82185b78",
+      "size_bytes": 1441,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/c06-operational-acceptance-2026-11-17/rust-c06.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/c06-operational-acceptance-2026-11-17/rust-c06.log",
+      "sha256": "568b078a72f7f91b81596b37cd88e7c8c708cc8c74e87abd6a4e407061a867da",
+      "size_bytes": 9754,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/azdo-build-10/python-junit/junit.xml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/azdo-build-10/python-junit/junit.xml",
+      "sha256": "8e6b416459487909fe3c92c67b5bab4987c8b79b3fa262960174903152dc16d6",
+      "size_bytes": 6539,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/azdo-build-10/rust-evidence/build-digest.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/azdo-build-10/rust-evidence/build-digest.json",
+      "sha256": "8d58cd98005a6815e72a011909bce2755a6266a42be696193af3eaaa4c8859b9",
+      "size_bytes": 431,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/azdo-build-10/rust-evidence/controller-tests.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/azdo-build-10/rust-evidence/controller-tests.log",
+      "sha256": "13088eee33e1ee15dca36e48d079403fc9ef8e6a3eeacf6d25ca02275cc1b6e8",
+      "size_bytes": 12770,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/files.jsonl",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/files.jsonl",
+      "sha256": "c109b522d730a4acf45ebe7e0cd2257c60aac81524fdc140b03076ca336f4fe6",
+      "size_bytes": 1326428,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/framework-files.jsonl",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/framework-files.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/framework-symbols.jsonl",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/framework-symbols.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/imports.jsonl",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/imports.jsonl",
+      "sha256": "4c00fe5d0a1f3880ec712d6d2fdcfbcb08e506d702f9c1ae193ac3538f2a0723",
+      "size_bytes": 414249,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/parse-errors.jsonl",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/parse-errors.jsonl",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/summary.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/summary.json",
+      "sha256": "36064a79bff292e0782521027d5022ccc68ec70801d313d076e2f18745ee1ed0",
+      "size_bytes": 1406,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/symbols.jsonl",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/azdo-build-10/source-index/symbols.jsonl",
+      "sha256": "9b9fcd81209c18e01d10b6e6303108280f78091ef7ed00b23ae5912fb59d55eb",
+      "size_bytes": 414870,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/azdo-build-10/stage-summary/stage-summary.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/azdo-build-10/stage-summary/stage-summary.json",
+      "sha256": "967e7c23db161dcbc1fb02b01c3d4e5982263d8a05f0a9ff2ee8bc72d2cdc4cb",
+      "size_bytes": 175,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/codespace_e1_final_result.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/codespace_e1_final_result.json",
+      "sha256": "0c0b5d90d01811bea16f9234f5ddcacb2c2a0039eaf068181c6e5530367f4247",
+      "size_bytes": 6843,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/ci-evidence/2026-11-17/gh_run_44019884905.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/ci-evidence/2026-11-17/gh_run_44019884905.log",
+      "sha256": "4a1ddaf72e88b8b52ea70c82f3976cddf7c19b58ac979b8291f06b7fc0345725",
+      "size_bytes": 355975,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/  $ gcloud auth login.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/  $ gcloud auth login.txt",
+      "sha256": "1c56d3b1072ed633d4009f5686df75f9f878eb989c22507177633c9172951a03",
+      "size_bytes": 1388,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/  $ gcloud config set account ACCOUNT.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/  $ gcloud config set account ACCOUNT.txt",
+      "sha256": "c6b87f67fca04f4d3aee7db4903dda36b399fcebc2ff5bc53f4812737cabb963",
+      "size_bytes": 1420,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/accounts.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/accounts.txt",
+      "sha256": "81443cc426e7efefa11175911ad7eb2fecedf7d24f2014e48841fb9e7db4aa3a",
+      "size_bytes": 1431,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/apt-perception-513712-u2.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/apt-perception-513712-u2.txt",
+      "sha256": "8f6e5c94dfefdd3231a583628dea5613ec9e13aa7f4835113eddcc95d7a25152",
+      "size_bytes": 938,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/cs-poc-4fopf9l92hsshkhiqbqrosu.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/cs-poc-4fopf9l92hsshkhiqbqrosu.txt",
+      "sha256": "e30f00c9e78f63299f181c0140247c3471eeee48893b468def4ffbbdacc338c4",
+      "size_bytes": 1450,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/  $ gcloud auth login.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/  $ gcloud auth login.txt",
+      "sha256": "1c56d3b1072ed633d4009f5686df75f9f878eb989c22507177633c9172951a03",
+      "size_bytes": 1388,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/  $ gcloud config set account ACCOUNT.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/  $ gcloud config set account ACCOUNT.txt",
+      "sha256": "c6b87f67fca04f4d3aee7db4903dda36b399fcebc2ff5bc53f4812737cabb963",
+      "size_bytes": 1420,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/accounts.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/accounts.txt",
+      "sha256": "22ef95216bf54b9c5b032052ac360f4f058778f7a682dd984d682a9f4830e323",
+      "size_bytes": 627,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/If you have already logged in with a different account, run",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/If you have already logged in with a different account, run",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/Please run",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/Please run",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/progress.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/progress.txt",
+      "sha256": "03468b85e5af5ea6edda6f56290bb613eaa6f61fd09681fef2f0c1663e971775",
+      "size_bytes": 512,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/System.Management.Automation.RemoteException.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/System.Management.Automation.RemoteException.txt",
+      "sha256": "3a9dd202c76aa553918073e4fff6c803ea1a4bf79b5ce08fa363093a31269161",
+      "size_bytes": 1434,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/to obtain new credentials..txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/to obtain new credentials..txt",
+      "sha256": "0063e90c07370d621fd9f2c6f44d3dbd55c529eb763361a07c80d918497b68b4",
+      "size_bytes": 1398,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/to select an already authenticated account to use..txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/ersin_antifalsebounty_de/to select an already authenticated account to use..txt",
+      "sha256": "7e1cecf5cf142886ff0ddef184232e6498bc69381a421df9ed9f91960d9b466d",
+      "size_bytes": 1446,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/accounts.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/accounts.txt",
+      "sha256": "a0c316f4e8e4189ddaa6b423c5cf33220af8f7c78dd2d518c76043d1d6e57f4b",
+      "size_bytes": 146,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/apt-perception-513712-u2.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/apt-perception-513712-u2.txt",
+      "sha256": "45600f2992e8cbdaf5a619702d42d52cd6b0a3eab29302b03c108541900cc08a",
+      "size_bytes": 942,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/gen-lang-client-0323099186.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/gen-lang-client-0323099186.txt",
+      "sha256": "599899ed9921f4f28b111bfa8238e270e42c71b03926ff8d8792dba485abaaa3",
+      "size_bytes": 194,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/progress.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/progress.txt",
+      "sha256": "18454f357f7e21c68fe072d948de67d1380a50d121a2aede9c0e4f8261849577",
+      "size_bytes": 156,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/project-c51b7129-766b-48dc-9b8.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/project-c51b7129-766b-48dc-9b8.txt",
+      "sha256": "f4dbf6d36155c5ba4373e8a24047c7f151b7ec183b157307797decb9726fcec4",
+      "size_bytes": 4892,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/shadow-9cd16-513712.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/shadow-9cd16-513712.txt",
+      "sha256": "3639025aa45acd56302a4911b68e7e2739e91e7a88cf5958f2016d07d24c1011",
+      "size_bytes": 5436,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/shadow-9cd16.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/fatmabasar001_gmail_com/shadow-9cd16.txt",
+      "sha256": "2f0a0144d81ffdb954b427969ea572a227710043df70c935ef7d2f86e53de4c7",
+      "size_bytes": 23230,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/gen-lang-client-0323099186.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/gen-lang-client-0323099186.txt",
+      "sha256": "599899ed9921f4f28b111bfa8238e270e42c71b03926ff8d8792dba485abaaa3",
+      "size_bytes": 194,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/gen-lang-client-0581288382.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/gen-lang-client-0581288382.txt",
+      "sha256": "82b579858fe4f3f376e85720c71aaaff64b6fec83f13055d8b7170957830fb18",
+      "size_bytes": 184,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/google-mpf-6ud6vf8kuebp.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/google-mpf-6ud6vf8kuebp.txt",
+      "sha256": "4924e77b64afee80ac737b2f9dd741fb88e09948cb7b1e7d39bd2150b94ac6a7",
+      "size_bytes": 4064,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/If you have already logged in with a different account, run",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/If you have already logged in with a different account, run",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/manifest-emblem-511722-p8.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/manifest-emblem-511722-p8.txt",
+      "sha256": "208c1b9608b037600353f7942d86059debe0650c3e343c98fcd37851bbb80457",
+      "size_bytes": 878,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/Please run",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/Please run",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/progress.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/progress.txt",
+      "sha256": "0d4007846375802c76998a53ce254c213fff21f4ffe6db1ff09bf923155faaeb",
+      "size_bytes": 1200,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/project-2e44ace6-ebfc-4c4e-bdf.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/project-2e44ace6-ebfc-4c4e-bdf.txt",
+      "sha256": "e3c2ac24d201479d20ae27f5aaa93cb296d64df6e30a7bf8ddd05dad5ef0c361",
+      "size_bytes": 4734,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/project-5e3f501c-9030-4ef2-bd5.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/project-5e3f501c-9030-4ef2-bd5.txt",
+      "sha256": "96297239f2fe4bc5bf74e340f2ca8672a43d451cd90645971545a46ff7ae9fc8",
+      "size_bytes": 888,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/project-76757694-70df-4dc2-a23.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/project-76757694-70df-4dc2-a23.txt",
+      "sha256": "f2bdf82c4fad2af9b2bdcf43104097521bd050ab1b98fd4ca86f5528882a1c4d",
+      "size_bytes": 888,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/project-83fb99e1-2f8f-40ba-888.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/project-83fb99e1-2f8f-40ba-888.txt",
+      "sha256": "a5c58403b67f576c7c1c6d5224e2b1c4e4441980004f69dc8eb3ea6fe5641488",
+      "size_bytes": 888,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/project-b1db26e2-b174-4ec7-847.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/project-b1db26e2-b174-4ec7-847.txt",
+      "sha256": "57ddda7273605f1ef594c235bc547c64a1c2805fb089a71335339b7ddad68890",
+      "size_bytes": 888,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/project-c04049b8-60ff-4cb1-8c4.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/project-c04049b8-60ff-4cb1-8c4.txt",
+      "sha256": "9dcd28a5e2f05036b030c4b3f294462698c6413496794cbb8ac1f45f05d41f15",
+      "size_bytes": 888,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/project-c3b3d2b0-8271-4b4d-839.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/project-c3b3d2b0-8271-4b4d-839.txt",
+      "sha256": "5d75b22a4aa87b1cc292a64c34dab7ee411941a7e1b5a9bb53e53902c20f4ff8",
+      "size_bytes": 7964,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/project-c51b7129-766b-48dc-9b8.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/project-c51b7129-766b-48dc-9b8.txt",
+      "sha256": "321c2de719966a38ae763845306a97376069a177af3e07cb305e12054f6251e1",
+      "size_bytes": 4726,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/project-cc2bf62b-ad49-40c5-a2c.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/project-cc2bf62b-ad49-40c5-a2c.txt",
+      "sha256": "984e9a4871d0cb7f95da87f074ad8fe02e10024498a555961f0728b59bf09e08",
+      "size_bytes": 888,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/project-d4922e70-c7de-4486-840.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/project-d4922e70-c7de-4486-840.txt",
+      "sha256": "fef883d5463e1386c6ef348da1be9d1371f6d699cbef2bad905a2075972771dc",
+      "size_bytes": 888,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/project-da4cd88a-b3bf-44ef-844.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/project-da4cd88a-b3bf-44ef-844.txt",
+      "sha256": "1639817d0cd0a0587f3c12ba093622384c6bc308c5c65a9247f73aca969bcbcf",
+      "size_bytes": 888,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/shadow-511912.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/shadow-511912.txt",
+      "sha256": "1fee63e1fe5a8b19ee84d422d33ff700dd0697f47ca0fb6185570c541d6f007b",
+      "size_bytes": 7932,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/shadow-512715.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/shadow-512715.txt",
+      "sha256": "4c8c5caffb8b3b69e2fc6949752f9bf6826da17d1a693131f0f415dec6d31e9c",
+      "size_bytes": 2504,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/shadow-9cd16-513712.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/shadow-9cd16-513712.txt",
+      "sha256": "59944651464f52c03ede1d4273599e15770e3ef84893f751d9d0f06b9c94fa48",
+      "size_bytes": 5230,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/shadow-9cd16.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/shadow-9cd16.txt",
+      "sha256": "098351337d3a3161357442a89687c08c0434a3a5bd2784dbd29528646136864f",
+      "size_bytes": 22924,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/accounts.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/accounts.txt",
+      "sha256": "8524ca107c84db7881f6d2f179e8d9b684de0f51de0b608cef93714fcb8a88db",
+      "size_bytes": 542,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/apt-perception-513712-u2.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/apt-perception-513712-u2.txt",
+      "sha256": "1b24421a09520f1db7352289551e0a50f289fde74058ee727c0bc8b46dfc09d8",
+      "size_bytes": 268,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/cs-poc-4fopf9l92hsshkhiqbqrosu.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/cs-poc-4fopf9l92hsshkhiqbqrosu.txt",
+      "sha256": "67a36436b97adda8be0a1246cbdac492966c0500e21b6e78398c63340a7c8d92",
+      "size_bytes": 1454,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/google-mpf-6ud6vf8kuebp.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/google-mpf-6ud6vf8kuebp.txt",
+      "sha256": "4924e77b64afee80ac737b2f9dd741fb88e09948cb7b1e7d39bd2150b94ac6a7",
+      "size_bytes": 4064,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/manifest-emblem-511722-p8.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/manifest-emblem-511722-p8.txt",
+      "sha256": "abdd8bf40dfa1ebf19b1055d95487408bd8d803201bdfa743f8d0925058b01bf",
+      "size_bytes": 882,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/progress.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/progress.txt",
+      "sha256": "73acb488a05c3d9e3816bd0af4168d73c4f51271da21a61baea88c9420cf6fd6",
+      "size_bytes": 632,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-2e44ace6-ebfc-4c4e-bdf.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-2e44ace6-ebfc-4c4e-bdf.txt",
+      "sha256": "3b3ef2e542ec7ef33495f2dfd91210f1a2178e1b8e96f7936e5b31ac40f51d26",
+      "size_bytes": 4738,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-5e3f501c-9030-4ef2-bd5.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-5e3f501c-9030-4ef2-bd5.txt",
+      "sha256": "8e65bd5946894db3c3732034a662d664088c19aeeb6fd24f9aca298396ffed58",
+      "size_bytes": 892,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-76757694-70df-4dc2-a23.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-76757694-70df-4dc2-a23.txt",
+      "sha256": "932ddeed7a6ba3e9e2632d7cc3419496f433810caeff079d9a1a8e2b15dda4bc",
+      "size_bytes": 892,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-83fb99e1-2f8f-40ba-888.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-83fb99e1-2f8f-40ba-888.txt",
+      "sha256": "d4fa1fdaa636f72c4c3882420f8ba3dffe9733b0f0bb58339cdfacc8978e5d13",
+      "size_bytes": 892,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-b1db26e2-b174-4ec7-847.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-b1db26e2-b174-4ec7-847.txt",
+      "sha256": "5cf5811ae55185b4b886fb2698d8ce7fb8f4779565d704230c9839c6981cd0f7",
+      "size_bytes": 892,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-c04049b8-60ff-4cb1-8c4.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-c04049b8-60ff-4cb1-8c4.txt",
+      "sha256": "ce40a3e7a2db40043f629715e73cee8677bbc89886a21d2e66b54c6115024855",
+      "size_bytes": 892,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-c3b3d2b0-8271-4b4d-839.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-c3b3d2b0-8271-4b4d-839.txt",
+      "sha256": "14d3c7873a08f0461580b5e021df347c9914ba5b5c1ed37e46f037e1f15778f8",
+      "size_bytes": 8708,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-c51b7129-766b-48dc-9b8.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-c51b7129-766b-48dc-9b8.txt",
+      "sha256": "bce475c33b453f74207295cf86a94577a2f0035fd26710e3fce593385d184b16",
+      "size_bytes": 210,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-cc2bf62b-ad49-40c5-a2c.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-cc2bf62b-ad49-40c5-a2c.txt",
+      "sha256": "bb7e681f68474b690faa5c5f6c49763a2a31796db65208b19c0626c6aaae237e",
+      "size_bytes": 892,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-d4922e70-c7de-4486-840.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-d4922e70-c7de-4486-840.txt",
+      "sha256": "3d8b9f7628600f2039a756eb70764ac973ba19e674bea03581e9e7584e0af129",
+      "size_bytes": 892,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-da4cd88a-b3bf-44ef-844.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/project-da4cd88a-b3bf-44ef-844.txt",
+      "sha256": "502b12dc5d64ad8ed793eb478bfc397c0b6d0e2d2efd7a88c854526ed85e1b19",
+      "size_bytes": 892,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/shadow-511912.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/shadow-511912.txt",
+      "sha256": "524a9825e266fe292726759146610cdbc2048f4a15ab5991d41f16e6b4291123",
+      "size_bytes": 8566,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/shadow-512715.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/shadow-512715.txt",
+      "sha256": "1cb57cf6f102afcfd33168b16cfedad9ad58e3dcaa78b944d5d1936f46395871",
+      "size_bytes": 2634,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/shadow-9cd16-513712.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/shadow-9cd16-513712.txt",
+      "sha256": "f35ab56921dbcbb137b6b5d15281f45f3ab6d2043b43a1f97d086a8c5fa2a5ee",
+      "size_bytes": 5444,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/shadow-9cd16.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/silaeren2018_protonmail_com/shadow-9cd16.txt",
+      "sha256": "9ecc82eec475f39f1d555532a1b8adbd84454eb577acc720329337ebe91da86a",
+      "size_bytes": 23318,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/System.Management.Automation.RemoteException.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/System.Management.Automation.RemoteException.txt",
+      "sha256": "3a9dd202c76aa553918073e4fff6c803ea1a4bf79b5ce08fa363093a31269161",
+      "size_bytes": 1434,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/to obtain new credentials..txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/to obtain new credentials..txt",
+      "sha256": "0063e90c07370d621fd9f2c6f44d3dbd55c529eb763361a07c80d918497b68b4",
+      "size_bytes": 1398,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcloud_inventory_20261114/to select an already authenticated account to use..txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcloud_inventory_20261114/to select an already authenticated account to use..txt",
+      "sha256": "7e1cecf5cf142886ff0ddef184232e6498bc69381a421df9ed9f91960d9b466d",
+      "size_bytes": 1446,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/gcp_full_82229b94.tar.gz",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/gcp_full_82229b94.tar.gz",
+      "sha256": "2256549c1e55515c79685172234beac3412abca237e33ea409b30dc70e387e0f",
+      "size_bytes": 1743768,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/historical-source-inventory-20261030-cd0094a.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/historical-source-inventory-20261030-cd0094a.json",
+      "sha256": "725c21424724b84044978d54c54844452ad83035d2c929f9a88624490d622467",
+      "size_bytes": 10435,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/jetson-source-audit-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/jetson-source-audit-2026-11-17.json",
+      "sha256": "f6e3141e826f1894353538e9d929f591aa3535a7daf0ff87ef6ce104bf834d26",
+      "size_bytes": 16912,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-codex-path-audit-20261123.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-codex-path-audit-20261123.txt",
+      "sha256": "1c2e0995fa5764208b66705c1073196b59ef15af9d7109ba084ac17864b4797a",
+      "size_bytes": 92400,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-routing-R2218.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-routing-R2218.json",
+      "sha256": "7a343c46fcc1113490f3efda2acc8b08fab9d4224468764838c17926ea739768",
+      "size_bytes": 3135,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/after.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/after.json",
+      "sha256": "f3494afcdbc5cecde004f9a23240e079acde660868bccca548d695ae778e2999",
+      "size_bytes": 1733,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/before.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/before.json",
+      "sha256": "f3494afcdbc5cecde004f9a23240e079acde660868bccca548d695ae778e2999",
+      "size_bytes": 1733,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/environment.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/environment.json",
+      "sha256": "0bb80546207b674d5bb086033650098783a79df6ba6954e557554cdef383d2c2",
+      "size_bytes": 294,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/evidence.sha256",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/evidence.sha256",
+      "sha256": "74d4d66c7c2253b79768ff869d75b5927ab25be995a219c74ba72fd0a38529c3",
+      "size_bytes": 566,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/evidence.tar.gz",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/evidence.tar.gz",
+      "sha256": "7c76a45f070331795e2b23c3d38bca56dce9c35dd8a4485ba62aa273881ef1b9",
+      "size_bytes": 2713,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/exit_code.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/exit_code.txt",
+      "sha256": "9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa",
+      "size_bytes": 2,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/finalize.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/finalize.py",
+      "sha256": "0ad4efad0d5e0fb284c8c08990916b6b38aa0717438ecef93601fe61bd856304",
+      "size_bytes": 3441,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/freeze.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/freeze.txt",
+      "sha256": "677a2c238a07431e011a1b94ab152f0b59759cd199b585ff87ff17f3ca3038ba",
+      "size_bytes": 342,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/junit.xml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/junit.xml",
+      "sha256": "77a792999c0dae497ff58b878414aa34115b4ebb10fea56ffb5cf39818d4c108",
+      "size_bytes": 774,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/pytest.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/pytest.log",
+      "sha256": "704500a98600b734fa73447dc4eff849ef0482f15428f98aa2635176eef29e0f",
+      "size_bytes": 1612,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/report.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/report.json",
+      "sha256": "8b4daad91e26b8bc02affd9cb0f95701b3fd44166ce385ad029da59a307a6e0a",
+      "size_bytes": 7212,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/run.sh",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/run.sh",
+      "sha256": "1651ac618cc7caf1c3af885d862afc06196454a0b3055b76abce448d37244170",
+      "size_bytes": 1649,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/edge_memory/kuzu_cpg_engine.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/edge_memory/kuzu_cpg_engine.py",
+      "sha256": "5c70238aec56aa04a6d06fd62e44f590cf06f9071f68f60f8fd07510637c71a3",
+      "size_bytes": 77349,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/__init__.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/__init__.py",
+      "sha256": "062c686ba32355e2a4f95f2b592b232559e720cde24b930441b7971056ce5d62",
+      "size_bytes": 540,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/asi_arch_swarm.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/asi_arch_swarm.py",
+      "sha256": "02c204b399329f749f135cf2d059d9c2f921a6d4eb88dde6c57d44361000e66a",
+      "size_bytes": 18631,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/cartography_and_4maps.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/cartography_and_4maps.py",
+      "sha256": "0f81afe7e6da7482db5ae9c25499139e4f425899b696b57eb9316a25584df6c7",
+      "size_bytes": 13501,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/cli.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/cli.py",
+      "sha256": "974d44c23482810768268bdb0d6a665a08a2b8a589f8d4cdec2b3164fa4439a0",
+      "size_bytes": 11904,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/combinatorics_engine.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/combinatorics_engine.py",
+      "sha256": "b0c3367666d5531fd8729a9737418192c6b2d09a78e90b739a2db106dc8f90d8",
+      "size_bytes": 31806,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/gcp_cloud_bridge.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/gcp_cloud_bridge.py",
+      "sha256": "66bf6ffb9ce05db61e4fe55e2d570a861dc9dce198827f2b88ac5b5a67f22eb1",
+      "size_bytes": 35161,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/knowledge_store.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/knowledge_store.py",
+      "sha256": "d19a851845db43d567320e4bc2f37add1969efa52b9a6b1f1bac3144d39a474d",
+      "size_bytes": 2509,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/mcp_server.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/mcp_server.py",
+      "sha256": "ab3fefc0d9b1dc7ad21b1cc3e0e34332070f1ede615822b7ae25062967960e14",
+      "size_bytes": 46745,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/memory_graph.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/memory_graph.py",
+      "sha256": "dc29ee722642e8afd5ce2a38c7adaa1d886981b5a8833afbf179806710163a42",
+      "size_bytes": 54762,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/openclaw_sol_client.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/openclaw_sol_client.py",
+      "sha256": "5c411549c07bd721e296a70d90f572311de7b7d63d720cb80629738089be89f6",
+      "size_bytes": 13605,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/search_pipeline.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/search_pipeline.py",
+      "sha256": "d07dd5e43fbebca9ba8daf635b20a6aaa79c5b29158b39a2f0b98e49de86d389",
+      "size_bytes": 8643,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/triplet_matrix_and_control.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/triplet_matrix_and_control.py",
+      "sha256": "1c505632b0a84abe9ea222cb9cbd4dfa20d54696cc64e1cdeffa1b70c84b76ac",
+      "size_bytes": 24560,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/z3_formal_prover.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/src/sui_audit_workflow/z3_formal_prover.py",
+      "sha256": "d1efa52edfb67b4a22805732e4eec9a6d52f5e03be73da57e166b69b3f9bc5ac",
+      "size_bytes": 47093,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/tests/test_v11_dataflow_domain_openclaw.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source/tests/test_v11_dataflow_domain_openclaw.py",
+      "sha256": "e66f87f5c38aa9c2356029843e56a528e5363907932123edabcf3524178ee570",
+      "size_bytes": 17357,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source.tar.gz",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source.tar.gz",
+      "sha256": "71e6b90a580e4702b9e4f5f7316a40b75aa2026ef8dc774dec9bb2eadec0c9d3",
+      "size_bytes": 96171,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source_after.sha256",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source_after.sha256",
+      "sha256": "4c81bd43fd07105d1a5d07a5681b020eedc3a1e06398a1c8383320b851e47867",
+      "size_bytes": 1640,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source_before.sha256",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/current-source/source_before.sha256",
+      "sha256": "4c81bd43fd07105d1a5d07a5681b020eedc3a1e06398a1c8383320b851e47867",
+      "size_bytes": 1640,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/junit-vm-venv.xml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/junit-vm-venv.xml",
+      "sha256": "00b30c3a234af3e70e6dc234943011234457656bc8f9aeedfac5c55df78d8646",
+      "size_bytes": 774,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/pytest_final4.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/pytest_final4.log",
+      "sha256": "58ca49aada8e7ca51c499a825e3761218f25e302298a29c86f56fb0cfca1f2b1",
+      "size_bytes": 1661,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/pytest_four.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/pytest_four.log",
+      "sha256": "192933202ffa96409d01afccf811691c770d6acbe414d6b6b2d9ffb1228fd4ef",
+      "size_bytes": 1339,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/pytest_venv4.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/pytest_venv4.log",
+      "sha256": "95937655acde1185431f7ecac972fc817bac95c6099bb8ced539cf77e0b8fa44",
+      "size_bytes": 1567,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/pytest_z3.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/pytest_z3.log",
+      "sha256": "db6e06032565020a13473f009288c089d01ff9c906a94e1dc0c64a6cb3eacc53",
+      "size_bytes": 2509,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/pytest_z3_intended.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/pytest_z3_intended.log",
+      "sha256": "3d9017f9ef00244af209ea5bbb50c2f595d37d581a8fa750122c3d0358159eab",
+      "size_bytes": 1349,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/real_domain_graph_export.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/real_domain_graph_export.json",
+      "sha256": "310a62a03e8a0c8f75028715cf8529bbf31b165f96075751bdf2b8b977ee79a0",
+      "size_bytes": 1883,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/openclaw-vm-python-backends-2026-11-17/venv_freeze.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/openclaw-vm-python-backends-2026-11-17/venv_freeze.txt",
+      "sha256": "677a2c238a07431e011a1b94ab152f0b59759cd199b585ff87ff17f3ca3038ba",
+      "size_bytes": 342,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/patch_4a9a1cc3.tar.gz",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/patch_4a9a1cc3.tar.gz",
+      "sha256": "caf1e6f8fa914fb9fa1042feb4daad07bf9eb4cf6ab7893c83087e54222724df",
+      "size_bytes": 366497,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/patch_aefe448c.tar.gz",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/patch_aefe448c.tar.gz",
+      "sha256": "a166ba17c61175a987109ca7f54a8d6f47beea0d6f74bee3d0ef208e572bd2cd",
+      "size_bytes": 113861,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/python-unit-summary.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/python-unit-summary.json",
+      "sha256": "22ede965f1443c88c6d6f54998d423ab3c82dcdf87bcd568e810fa6e636ea0b6",
+      "size_bytes": 558,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/recovery-v10.1/edge-readonly-inventory.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/recovery-v10.1/edge-readonly-inventory.json",
+      "sha256": "6819b04408233da036866b833d2d5e20aee6b850f56a0d5a5fd0b38a8228cefb",
+      "size_bytes": 2381,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/recovery-v10.1/edge-shadow-files.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/recovery-v10.1/edge-shadow-files.json",
+      "sha256": "d632d73c351db9411cbbf3e235f639b31c71a5fd2a150cac1ea081b9240b2cbb",
+      "size_bytes": 1112,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/recovery-v10.1/edge-tcp-probes.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/recovery-v10.1/edge-tcp-probes.json",
+      "sha256": "23801b23a0d21b365f34c8d40fc451f85e559b7511b5fe2b2f39e849dd4c8758",
+      "size_bytes": 533,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/recovery-v10.1/jetson-controller-live.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/recovery-v10.1/jetson-controller-live.json",
+      "sha256": "167359b8321b246b6d7f02c570daa754b006bc3760ac2f53b227fdec75dc55ca",
+      "size_bytes": 3967,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/recovery-v10.1/jetson-originals/readable_backup/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/recovery-v10.1/jetson-originals/readable_backup/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+      "sha256": "e378d0fc3be8e74a7eaab1107a3bfa1394c943b6a4ed3b8a7d720c9767668b06",
+      "size_bytes": 23585,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/recovery-v10.1/jetson-originals/readable_backup/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/recovery-v10.1/jetson-originals/readable_backup/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+      "sha256": "501aae0b6ba7b2d165ad5f96badd46543374ffdb4c448d668918a5d29ab72523",
+      "size_bytes": 31041,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/recovery-v10.1/jetson-originals/readable_backup/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/recovery-v10.1/jetson-originals/readable_backup/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+      "sha256": "94dffde497edee06e0c3b23723240623c656ea2b8decbbcc34d87826760fbdea",
+      "size_bytes": 8928,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/recovery-v10.1/jetson-originals/readable_backup/PROVENANCE_GAPS.md",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/recovery-v10.1/jetson-originals/readable_backup/PROVENANCE_GAPS.md",
+      "sha256": "9fc3ecdeeb65bc28c94ae04d8881ae4fd5d13bf1d16d4a190543360413e13601",
+      "size_bytes": 867,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/recovery-v10.1/jetson-originals/rust_controller/src/multi_protocol_aggregator.rs",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/recovery-v10.1/jetson-originals/rust_controller/src/multi_protocol_aggregator.rs",
+      "sha256": "8eae88c2f9575a93e81777b6f9c2c81579d62b432cc2f8dc0a12eab187ec5767",
+      "size_bytes": 52754,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/recovery-v10.1/jetson-originals/rust_controller/src/property_spec.rs",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/recovery-v10.1/jetson-originals/rust_controller/src/property_spec.rs",
+      "sha256": "b635416df324ef0e0822ca53ab641c0a4e4f629a8bce0a08ff66caf7ef0083b4",
+      "size_bytes": 5952,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/recovery-v10.1/jetson-originals/rust_controller/src/scheduler.rs",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/recovery-v10.1/jetson-originals/rust_controller/src/scheduler.rs",
+      "sha256": "bc83feb35368c5937b71ee4b42257ca1639a5582ba01df8616223fb5ea7632fd",
+      "size_bytes": 10795,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/recovery-v10.1/native-evidence.tar.gz",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/recovery-v10.1/native-evidence.tar.gz",
+      "sha256": "d26177267df4d0b6a7d0c86256724ef345f86abee8180d50f8a3bbe244f3554a",
+      "size_bytes": 2398035,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/release_stage7_670edf13.bundle",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/release_stage7_670edf13.bundle",
+      "sha256": "aa184d3aac93892e446a127aa4c1b94504f9e6b61b3c8bdc4354cbb812cce005",
+      "size_bytes": 61608689,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/after-inventory.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/after-inventory.json",
+      "sha256": "736e6085b166cc8bf406c6c6a2594b0664896d3e5fc33bec078cb44a1b98dabb",
+      "size_bytes": 5031344,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/backup-0",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/backup-0",
+      "sha256": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769",
+      "size_bytes": 64254,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/backup-1",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/backup-1",
+      "sha256": "f4b4a37717a516abf083c6da8321681558488721c4fbcd4bd701960965fc9769",
+      "size_bytes": 64254,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/backup-2",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/backup-2",
+      "sha256": "c70b059f1970adfce3fbe2dc92a7e33c712fefd476b314632678df291e9b8d94",
+      "size_bytes": 359,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/backup-3",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/backup-3",
+      "sha256": "e4e1c78af52d004ab378211b7ff49a7e04ce59c28570582dc8dd5a38d64c0acb",
+      "size_bytes": 316,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/before-inventory.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/before-inventory.json",
+      "sha256": "b1a78fb75b6a36ce6cf3674023829592c1a408e90058e7e88a7800789226bbf3",
+      "size_bytes": 5031192,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/coin_decimals_registry-Move.lock.backup",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/coin_decimals_registry-Move.lock.backup",
+      "sha256": "6116feceebc59e5abcde8789daf67dcd44c6617eeb5d086c968a3850917c68b6",
+      "size_bytes": 867,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/coin_decimals_registry.scratch.Move.toml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/coin_decimals_registry.scratch.Move.toml",
+      "sha256": "757ea5b57bf94097bda9252b4ae167239a1df5a135a9c4701419dad98412329c",
+      "size_bytes": 300,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/coin_decimals_registry.validation-manifest-reconstructed.toml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/coin_decimals_registry.validation-manifest-reconstructed.toml",
+      "sha256": "757ea5b57bf94097bda9252b4ae167239a1df5a135a9c4701419dad98412329c",
+      "size_bytes": 300,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/debug-error-excerpt.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/debug-error-excerpt.txt",
+      "sha256": "acdad39124ba536fa4358e9b532d074a1036d3c45924ddaeb4a609e921bedc5e",
+      "size_bytes": 106191,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/debug-validation-command.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/debug-validation-command.json",
+      "sha256": "faae509f81f3f9d5a3c67ee8ea93b24aa7a6b9c125036890efec45b0655c2c2d",
+      "size_bytes": 471,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/movy-debug-validation.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/movy-debug-validation.log",
+      "sha256": "d22a7645073fb20245ef8a09c34cf58ccae69dfa5674897755ebe82b7190db3e",
+      "size_bytes": 44182791,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/movy-validation.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/movy-validation.log",
+      "sha256": "626031f5092c096b949da760ee866adec0631bdeb2ddab39e6835bed9d887a80",
+      "size_bytes": 99585,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/preimages.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/preimages.json",
+      "sha256": "26a50ec2c7d55b5342bee040f48f4692b0012508375d61b76f4b0a3125ccb1f8",
+      "size_bytes": 921,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/pytest-local-final.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/pytest-local-final.log",
+      "sha256": "92ba186bb62a5e79f746abd1dc35e67e6e58c8fc0c0119d26e21dcefdb58b33f",
+      "size_bytes": 100,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/pytest-local-final.xml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/pytest-local-final.xml",
+      "sha256": "c5d0b974befee9e61aa39ded6346c8c3c77ff34ef54e133f84de1c7a763c3e62",
+      "size_bytes": 1441,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/pytest.log",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/pytest.log",
+      "sha256": "42e1d2229a37c0f43d633374e60ec11d9e4eea76b8d9bda5b169d238db60e744",
+      "size_bytes": 217,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/pytest.xml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/pytest.xml",
+      "sha256": "29e9aa89d3fc993c6bcebdc8fa52c247aa5c75c5040061337799817315752790",
+      "size_bytes": 1608,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/rollback-observation-1.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/rollback-observation-1.json",
+      "sha256": "df87b328b14f6122090703da7cda142d33fd1fee115834f8b8ad49d900b25eaf",
+      "size_bytes": 15704,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/rollback-observation-2.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/rollback-observation-2.json",
+      "sha256": "ab76568f7a31a983f3877a7364d7ad70a13d84b2f92e1a8502d0d71e51bb5a69",
+      "size_bytes": 15705,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/scallop_protocol-Move.lock.backup",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/scallop_protocol-Move.lock.backup",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/scallop_protocol-Move.lock.backup-readable",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/scallop_protocol-Move.lock.backup-readable",
+      "sha256": "c7fba2c5d5dbcd621236e8e67a69e59f746e8f4469b63dd21fefeeb1f2a73abe",
+      "size_bytes": 4799,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/scallop_protocol.scratch.Move.toml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/scallop_protocol.scratch.Move.toml",
+      "sha256": "dcd121167e06c462511dd4c79b49e929356208cbae41e9741548b1eebe3e600d",
+      "size_bytes": 963,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/scratch-source-hashes.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/scratch-source-hashes.json",
+      "sha256": "8904c74da5b33e136eb0d4360b59db56a6e5ba6b260b5d776d487d47d0a3e54e",
+      "size_bytes": 5353,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/stage/scripts/__pycache__/movy_dual_solver_sync_orchestrator.cpython-312.pyc",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/stage/scripts/__pycache__/movy_dual_solver_sync_orchestrator.cpython-312.pyc",
+      "sha256": "c51f12b42d76316408112beb683ff1d48ebfab16549b00eb9933d49ec7f11b01",
+      "size_bytes": 80842,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/stage/scripts/movy_dual_solver_sync_orchestrator.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/stage/scripts/movy_dual_solver_sync_orchestrator.py",
+      "sha256": "9ddcd3ecc43968ff121492231911d448e92367dda093b4978e384e9930a1103b",
+      "size_bytes": 65205,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/stage/tests/__pycache__/test_movy_process_supervision.cpython-312-pytest-8.4.2.pyc",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/stage/tests/__pycache__/test_movy_process_supervision.cpython-312-pytest-8.4.2.pyc",
+      "sha256": "6a648f815d6ba106ac3920cffb5636cc0f203571a8f1e9424eaa263b37099b30",
+      "size_bytes": 17959,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/stage/tests/test_movy_process_supervision.py",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/stage/tests/test_movy_process_supervision.py",
+      "sha256": "a56c3946c7d480d61c77f13d00e1ccfe6ef2e08d6f22fca423075b4e61d74574",
+      "size_bytes": 5561,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/staged.sha256",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/staged.sha256",
+      "sha256": "39407fa048d0f4a83bf3fa1ff96166eb8c7675aab4d156b53e21d5c83182c117",
+      "size_bytes": 64,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/status-after-content-block.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/status-after-content-block.txt",
+      "sha256": "38d41e4a11947812445fc5d82fcbfb200ac1fe5efac845037ca14051f420f5f9",
+      "size_bytes": 1137,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/validation-command.json",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/validation-command.json",
+      "sha256": "09f5b3f178e15cd2f618dd94d8291395767688e3567f8d4bfea36f7857b21acc",
+      "size_bytes": 415,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/validation-error-excerpt.txt",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/validation-error-excerpt.txt",
+      "sha256": "f033c6f243215aae3457b672561c6f3c8622677639418a406a9d0bab7bcb5303",
+      "size_bytes": 19920,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/write-payload",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/write-payload",
+      "sha256": "757ea5b57bf94097bda9252b4ae167239a1df5a135a9c4701419dad98412329c",
+      "size_bytes": 300,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/x_oracle-Move.lock.backup",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/x_oracle-Move.lock.backup",
+      "sha256": "c9c530976945bc932f57017135c9329ceeacad47558650ea427e7e8722bd2801",
+      "size_bytes": 781,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/x_oracle.scratch.Move.toml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/x_oracle.scratch.Move.toml",
+      "sha256": "7340c2b4773f8e96d6c239592a6893431cfddb6303f5241ae712fa05b5d54c88",
+      "size_bytes": 358,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/runtime-repair-2026-11-17/execution-101252/x_oracle.validation-manifest-reconstructed.toml",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/runtime-repair-2026-11-17/execution-101252/x_oracle.validation-manifest-reconstructed.toml",
+      "sha256": "7340c2b4773f8e96d6c239592a6893431cfddb6303f5241ae712fa05b5d54c88",
+      "size_bytes": 358,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "artifacts/src_273edd18.tar.gz",
+      "new_path": "archive/legacy_pre_pkg70/artifacts/src_273edd18.tar.gz",
+      "sha256": "15eb99f1dea50bf723ff5e2600a3e14fd456e3727692ee23b69ff040e2e2cd4f",
+      "size_bytes": 1319622,
+      "tracked": false,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: historical pre-PKG-70 artifact with 0 active callers"
+    },
+    {
+      "old_path": "scripts/monitoring/patch_legacy_exporter.py",
+      "new_path": "archive/legacy_pre_pkg70/scripts/patch_legacy_exporter.py",
+      "sha256": "82890bf8fea84fc9f8d42c4f5042e2a9b246add55b8976dbeba47ad585d08a18",
+      "size_bytes": 1539,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: legacy one-shot exporter patch script with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-22-antigravity-activation-prompt.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-22-antigravity-activation-prompt.md",
+      "sha256": "9a0ee53f5d804e08864ea3a81d70d9fa052b2356bc0ec323dbe77b50b8b70eb9",
+      "size_bytes": 5823,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-22-hermes-readiness.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-22-hermes-readiness.md",
+      "sha256": "18a203a109c087292587cfbbf9ef4260c41e63899885139519b7814219238407",
+      "size_bytes": 2050,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-asi-arch-skilled-swarm-plan.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-asi-arch-skilled-swarm-plan.md",
+      "sha256": "d4d52249b25ecba97126dbeab3ef46c435c6da255e49992bbf4df1511db4132b",
+      "size_bytes": 7974,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-atlas-batch-0428.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-atlas-batch-0428.md",
+      "sha256": "917a7174ac3b0bdaf763ae0074ae9e1c1c98408669b4edc30e99d2aa9a56723e",
+      "size_bytes": 4735,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-export-receipt-handoff.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-export-receipt-handoff.md",
+      "sha256": "f9be3184171342d4f404eee835339dd852f7dec2fe0366082386dd6ee30b6d5b",
+      "size_bytes": 2547,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-jetson-kuzu-direct-0428.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-jetson-kuzu-direct-0428.md",
+      "sha256": "f3f219b92cad143c43a6f0eb4c549ac79f03d7b4fbf7f8fcffb2865dea90ffdb",
+      "size_bytes": 4290,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-jetson-source-inventory-0428.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-jetson-source-inventory-0428.md",
+      "sha256": "9a0ab3ea911b54da2ac9ad504cedbe7ffed1c0b642520be87fe9c5190fe6f81e",
+      "size_bytes": 8311,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-leontief-runtime-gap.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-leontief-runtime-gap.md",
+      "sha256": "8934ce845a09045b01c88b57643c191c279e4978c312a9ac815874d7db220581",
+      "size_bytes": 2429,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-neo4j-direct-0428.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-neo4j-direct-0428.md",
+      "sha256": "fd130463fb53c23aca77a16ef01d56bfd2b7847a146ad7aee72b0413a8adf0d7",
+      "size_bytes": 2245,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-pkg28c-manifest-review.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-pkg28c-manifest-review.md",
+      "sha256": "bd2d7f57433d2ab93c720136ae77e97263258c5e96209a6d0acb9de217305122",
+      "size_bytes": 1987,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-pkg28c-vm-state-and-next-claims.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-pkg28c-vm-state-and-next-claims.md",
+      "sha256": "4609dc208c68da9986a9721f5ecddd5208b1e79c518a689c12d3e6f29809eb87",
+      "size_bytes": 5584,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-quality-atlas-vm.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-quality-atlas-vm.md",
+      "sha256": "059d165c563bd53ebb8929c90bf3cf882c66dd8f357984a97730d98a8ba00c09",
+      "size_bytes": 2652,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-shadow1-implementation-plan-pkg25.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-shadow1-implementation-plan-pkg25.md",
+      "sha256": "1e3569dd78be3a7b134bd31dbd8be2872a3a38d6ec4628bd1e5b4e3782d4a0b9",
+      "size_bytes": 15349,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-snapshot-zeitbelege.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-snapshot-zeitbelege.md",
+      "sha256": "abc6f28ee2afaf6f5cbda5222f0ea04c70c9695367efe3ddc0741ff62ee9cd98",
+      "size_bytes": 1311,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-23-status-bericht-owner.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-23-status-bericht-owner.md",
+      "sha256": "493d5bb6ffc19808224ffeb30e09f482182fd3ad89f64b5825d1ad56b40c69b1",
+      "size_bytes": 5631,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/2026-11-24-graph-atlas-rust-verification.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/2026-11-24-graph-atlas-rust-verification.md",
+      "sha256": "c385596ef38b93a6a11624388ca7e7d1c24c9ac177506d9b15b922ef823c0472",
+      "size_bytes": 28878,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/_f6_standalone/Cargo.lock",
+      "new_path": "archive/legacy_pre_pkg70/reports/_f6_standalone/Cargo.lock",
+      "sha256": "263144531b2a5dbb9eef5b2949b4b5b07453190d4353cf454dc04671645b968c",
+      "size_bytes": 2679,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/_f6_standalone/Cargo.toml",
+      "new_path": "archive/legacy_pre_pkg70/reports/_f6_standalone/Cargo.toml",
+      "sha256": "dae195a9e38b306916f18855a03745d04cf8570b9872a773ef4d3325a4c2642f",
+      "size_bytes": 197,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/_f6_standalone/src/lib.rs",
+      "new_path": "archive/legacy_pre_pkg70/reports/_f6_standalone/src/lib.rs",
+      "sha256": "50fa8587e20aa61a41a29122ff8543fc484d52f21178ad7d63fe3469a4ed9e97",
+      "size_bytes": 3038,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/adapters-and-controller-wiring-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/adapters-and-controller-wiring-2026-11-17.json",
+      "sha256": "6770109e258fc8710779d2e065c630e1b4e48e477288ff56dff1ec51609e5154",
+      "size_bytes": 7159,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/adapters-and-controller-wiring-2026-11-17.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/adapters-and-controller-wiring-2026-11-17.md",
+      "sha256": "bfea6e61d4ac3faa4f504008078c97431641f34e09960f02c58e090afa3e4b2b",
+      "size_bytes": 5658,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/adaptive-movy-and-multitarget-scaleup-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/adaptive-movy-and-multitarget-scaleup-2026-11-17.json",
+      "sha256": "b3db29ae0d3f247783f1a2b4e4cd4374a6fa25cce843ac806c854b45ee569a4d",
+      "size_bytes": 11980,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/adaptive-movy-and-multitarget-scaleup-2026-11-17.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/adaptive-movy-and-multitarget-scaleup-2026-11-17.md",
+      "sha256": "1753c84c84df47cfd2a9ecc5638632757ab5b5303646b5ef24468b61bdf3df69",
+      "size_bytes": 10281,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/antigravity-handoff-working-2026-11-16.png",
+      "new_path": "archive/legacy_pre_pkg70/reports/antigravity-handoff-working-2026-11-16.png",
+      "sha256": "5075d5fdbf773c5707ce8de7990754973d4a89446d4e6526fa9c883a67a3e567",
+      "size_bytes": 83311,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/antigravity-internal-browser-handoff-2026-11-16.png",
+      "new_path": "archive/legacy_pre_pkg70/reports/antigravity-internal-browser-handoff-2026-11-16.png",
+      "sha256": "f5ede0d29884ae8faeec5e514d90dde1dc44de8ecc07a31fafdad8311b1b5ccd",
+      "size_bytes": 139704,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/antigravity-latest-handoff.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/antigravity-latest-handoff.json",
+      "sha256": "fb2e97237da1e787e3e45b4b6b04e92e2259b3e6693d79ae8fcdfea174789137",
+      "size_bytes": 40382,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/antigravity-vm-execution-handoff-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/antigravity-vm-execution-handoff-2026-11-17.json",
+      "sha256": "e418ef2f3d4483a0f9f8a38df090d1e21863b30d0656fa07aa5109e04af98e41",
+      "size_bytes": 8836,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/architecture-platform-review-2026-11-16-codex.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/architecture-platform-review-2026-11-16-codex.json",
+      "sha256": "bca8a2d8e5d00a70f4e6a84230d2e88892591be2b4928f7c2ca15d972418eeac",
+      "size_bytes": 31375,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/argon-lead-ast-treetracer-movescanner-skry-intelligence-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/argon-lead-ast-treetracer-movescanner-skry-intelligence-2026-11-15.json",
+      "sha256": "f609e58ef73be369d54436361fd15dac78377a9a47e0bea34ce4d4de1492345d",
+      "size_bytes": 20119,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/audit-data-map-sui-audit-and-jetson-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/audit-data-map-sui-audit-and-jetson-2026-11-15.json",
+      "sha256": "04e497aa6040163bdf33c07b800072a382b1db5703d439139969959d81f7aa91",
+      "size_bytes": 25185,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/audit-docs-06-to-15-deep-gaps-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/audit-docs-06-to-15-deep-gaps-2026-11-15.json",
+      "sha256": "1c9cfa27b3fdcab9b0784c5f3913900a8509f98c7bfe4de27c1127be2d3ff207",
+      "size_bytes": 53136,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/audit-fatma-backup-and-shadow-scp-ro-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/audit-fatma-backup-and-shadow-scp-ro-2026-11-15.json",
+      "sha256": "f2e0d8e5869b3cf6625953d05c219db7506fb144f3e298c65d717162d7f0d3cc",
+      "size_bytes": 5722,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/audit-real-pocs-validation-pipeline-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/audit-real-pocs-validation-pipeline-2026-11-15.json",
+      "sha256": "333644af4f439522f91004237eff2d0baac3f36df852492bb69641bd4ef55198",
+      "size_bytes": 18460,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/background-execution-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/background-execution-2026-11-17.json",
+      "sha256": "dcb47859be18020b60902ed21c8ec7122b0adf10fce0af74b9f3b0f453bd9a01",
+      "size_bytes": 18653,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/bigquery-cypherlake-spanner-reverse-etl-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/bigquery-cypherlake-spanner-reverse-etl-2026-11-17.json",
+      "sha256": "102f4b38eca561369755e1f218f4d9e8830c61a59b2fa743482e7f8531a1cdc0",
+      "size_bytes": 18858,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/bigquery-cypherlake-spanner-reverse-etl-2026-11-17.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/bigquery-cypherlake-spanner-reverse-etl-2026-11-17.md",
+      "sha256": "d7ac8017603a74f37fc5f195868e31a573d9884a14067fac2d800e64a899de45",
+      "size_bytes": 13851,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/carbon-vm-full-12cpu-94gbram-cluster-activation-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/carbon-vm-full-12cpu-94gbram-cluster-activation-2026-11-15.json",
+      "sha256": "19cf5563424bde66e00bbd87f1d84e8f79d88807452925afea90ea2ffa03809b",
+      "size_bytes": 7587,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/carbon-vm-movescanner-skry-treetracer-adaptive-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/carbon-vm-movescanner-skry-treetracer-adaptive-2026-11-15.json",
+      "sha256": "238de9f36c714c2e814ee2931ce359aff189cf51c1e8de5d8b1ca31afd0423bc",
+      "size_bytes": 12254,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/cloud-spanner-devops-observability-debug-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/cloud-spanner-devops-observability-debug-2026-11-15.json",
+      "sha256": "8806e7730ba25d52ce4c0aa3bb3c18b22783d478229d62c16fee6bdcdf8206c8",
+      "size_bytes": 16677,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/codex-current-state-review-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/codex-current-state-review-2026-11-17.json",
+      "sha256": "6df13834025f3e4a476520a68d1775cfc5140fe72b95c4e6cae16113c552dce6",
+      "size_bytes": 7883,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/downloads-desktop-postnov10-and-codex-diff-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/downloads-desktop-postnov10-and-codex-diff-2026-11-15.json",
+      "sha256": "004195c4cb1aa28a9e3bbf7d77ba714da0a95f615630949e9f80d91b5b516acd",
+      "size_bytes": 32938,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/external-frameworks-real-builds-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/external-frameworks-real-builds-2026-11-17.json",
+      "sha256": "dc902952d71619b81bc4ad898ff003f7f2a2c1ef46be7da2064c7a95ec2caeca",
+      "size_bytes": 7329,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/external-frameworks-real-builds-2026-11-17.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/external-frameworks-real-builds-2026-11-17.md",
+      "sha256": "fbdc74b162d10cdb87e326fb1f5deb37ef70377f547681d851124af5d446f501",
+      "size_bytes": 5985,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/fatma-bigquery-copy-2026-11-14.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/fatma-bigquery-copy-2026-11-14.json",
+      "sha256": "a9463dfa9e88f378ce720abe94335d989655e6b052d2c23cf056ecf25fc7764a",
+      "size_bytes": 230217,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/fatma-gcs-copy-2026-11-14.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/fatma-gcs-copy-2026-11-14.json",
+      "sha256": "44cb381eaf1ae882a98f9e34eff6f32e77e9187697360d9c2f891ba5c3a6c14d",
+      "size_bytes": 3013,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/fatma-spanner-copy-2026-11-14.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/fatma-spanner-copy-2026-11-14.json",
+      "sha256": "fa56073c6418d70dfc70d928c820f1dae6f51c20731616cc11a16f31f2e20f19",
+      "size_bytes": 1656,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/fatma-vm-data-copy-2026-11-14.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/fatma-vm-data-copy-2026-11-14.json",
+      "sha256": "d16974b0717511871846ae36eae75a99068573ca67c174cd52997344ffd8ca79",
+      "size_bytes": 2885,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/framework-monitoring-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/framework-monitoring-2026-11-13.json",
+      "sha256": "d73404b04cdf4c0a8258819470282c9470f627c3bea5d48ea5245ac3cbc33fa5",
+      "size_bytes": 55039,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/full-system-architecture-gap-and-recovery-map-2026-11-19.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/full-system-architecture-gap-and-recovery-map-2026-11-19.json",
+      "sha256": "f8a3510a284b983335bdd51090ce4cc0f215e697c29a04f20fe6c3207913e5d2",
+      "size_bytes": 34742,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/graph-continuity-audit-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/graph-continuity-audit-2026-11-13.json",
+      "sha256": "4593fedc8a1d94d2fa043a2c69f0a727817263842a753f8254d1cf6f4f14035d",
+      "size_bytes": 10161,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/historical-controller-framework-map-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/historical-controller-framework-map-2026-11-13.json",
+      "sha256": "bf17f56e475ccf90062911038ca066b771a1b383c46cab1a4b415b1892a60be8",
+      "size_bytes": 11758,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/hydrogen-bq-cyber-sources-devops-index-and-novelty-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/hydrogen-bq-cyber-sources-devops-index-and-novelty-2026-11-15.json",
+      "sha256": "878dc948018c16b050effcbe4689071ba45550a0747e0a7923ad26b62f55d888",
+      "size_bytes": 32256,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/hydrogen-kuzu-neo4j-smt-corpus-seed-injection-and-math-loop-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/hydrogen-kuzu-neo4j-smt-corpus-seed-injection-and-math-loop-2026-11-15.json",
+      "sha256": "edab2a42b2c3efa7e75397b9b5454dbcbfadf49cc7115c9153214096812dd9e7",
+      "size_bytes": 15453,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/jetson-recovery-inventory-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/jetson-recovery-inventory-2026-11-13.json",
+      "sha256": "27b540800e3030355f2a7d7db6c767e73570e05723f6e6a8895517945cd6d4a6",
+      "size_bytes": 2452,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/kuzu-multihop-373k-neo4j-jetson-audit-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/kuzu-multihop-373k-neo4j-jetson-audit-2026-11-17.json",
+      "sha256": "aeaf939e23996f5ed2085bad30375220f45ebeaea58753c4338974799e8713e5",
+      "size_bytes": 15019,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/kuzu-multihop-373k-neo4j-jetson-audit-2026-11-17.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/kuzu-multihop-373k-neo4j-jetson-audit-2026-11-17.md",
+      "sha256": "114ef761ca20dbb1a54c8bdfdeda7c40419bfe77ea35f82c147e2b2b4a461fa9",
+      "size_bytes": 8548,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/kuzu-rust-backend-audit-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/kuzu-rust-backend-audit-2026-11-13.json",
+      "sha256": "108b27f05a3dcba71b9127c8d047db9be2c41193af45c609666de7013d776dfb",
+      "size_bytes": 5793,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/live-canary-2026-11-13/mapped-report.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/live-canary-2026-11-13/mapped-report.json",
+      "sha256": "6222053d97329ec22b3a4554518c7f503a6470364223a124b62f1cf771b40916",
+      "size_bytes": 1490,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/live-canary-2026-11-13/mapped.log",
+      "new_path": "archive/legacy_pre_pkg70/reports/live-canary-2026-11-13/mapped.log",
+      "sha256": "70ce0227a5af59814fc84d545d5591ea071af36953146d4ba2ff44bcc44089c6",
+      "size_bytes": 9415,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/live-canary-2026-11-13/README.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/live-canary-2026-11-13/README.md",
+      "sha256": "058f586adf81a5f4e6c9c250fa12df50a83ee91f50ffa666a0c732994991f541",
+      "size_bytes": 1668,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/live-canary-2026-11-13/report.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/live-canary-2026-11-13/report.json",
+      "sha256": "f84d2cdefc3ac09c103a265324e84e6d3fd784fcec83078f32beb0a99d0b886e",
+      "size_bytes": 1510,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/live-canary-2026-11-13/run.log",
+      "new_path": "archive/legacy_pre_pkg70/reports/live-canary-2026-11-13/run.log",
+      "sha256": "27b2a233ea2c8f59d5064d0d14cc03d53e624414bf72dc7ee67ca79f740941b0",
+      "size_bytes": 9415,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/live-canary-2026-11-13/SHA256SUMS",
+      "new_path": "archive/legacy_pre_pkg70/reports/live-canary-2026-11-13/SHA256SUMS",
+      "sha256": "9964ce87dc4e743db434eca12b87b37cf4c7868990ef4600478f8ecbda38562e",
+      "size_bytes": 314,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/live-canary-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/live-canary-2026-11-13.json",
+      "sha256": "20385cf97a5ae6f1d9c3e601a243c5cc27ebe3dd6c202c8282ea77b751c804d2",
+      "size_bytes": 1516,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/live-diagnostics-cpu-ram-processes-graphs-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/live-diagnostics-cpu-ram-processes-graphs-2026-11-15.json",
+      "sha256": "880cf827d68db9a205ea2447dbe172f02c58139dc2cacfdb8ddc9123c86db1ce",
+      "size_bytes": 11337,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/live-vm-kuzu-neo4j-movy-forensics-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/live-vm-kuzu-neo4j-movy-forensics-2026-11-15.json",
+      "sha256": "1d6acb5eb96240ebf151c178a6f1890848846164f1a2995a901a1d218c6ba50c",
+      "size_bytes": 17675,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/local-git-vm-completeness-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/local-git-vm-completeness-2026-11-17.json",
+      "sha256": "5284d535e064d762459a55283ccd3512eef614855119f88d20717ea5b2d531a4",
+      "size_bytes": 18050,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/local-git-vm-completeness-2026-11-17.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/local-git-vm-completeness-2026-11-17.md",
+      "sha256": "6e9e5de97554e9c58edcc8764eaf80910ae737b408f5209c8838f0d9e1e8b831",
+      "size_bytes": 5659,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/master-coordination-w1-w6-and-contracts-reconciliation-2026-11-15.json",
+      "sha256": "7161b09943ce37f7ddc0ad75837e729e5b6879eb70f4e731ddfc7c8a35388e16",
+      "size_bytes": 9724,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/migration-to-proton-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/migration-to-proton-2026-11-13.json",
+      "sha256": "593006948332b4a8a06f0b3707cfe98ecffd5456fa09e499731148fc9cc8e663",
+      "size_bytes": 7787,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/movy-capability-chain-and-framework-routing-audit-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/movy-capability-chain-and-framework-routing-audit-2026-11-15.json",
+      "sha256": "147dd7c925c8a849de6911dd90e92f6c5ea3a99bbf283ab3a9a5168b420b4341",
+      "size_bytes": 164390,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/movy-vs-belobog-crashes-and-35-rust-manifests-audit-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/movy-vs-belobog-crashes-and-35-rust-manifests-audit-2026-11-15.json",
+      "sha256": "80ec0a24a3ef04d6d63d0a6e7f6975b2c940693744fcfb7ee03ef329ec840ab0",
+      "size_bytes": 13052,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/openclaw-devops-github-binding-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/openclaw-devops-github-binding-2026-11-17.json",
+      "sha256": "ee4c0d00ee70ec57f35cfb3ed32e40395d1fb8f7c7788b0a92fc7e8ea96d34c8",
+      "size_bytes": 4319,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/openclaw-foundry-model-catalog-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/openclaw-foundry-model-catalog-2026-11-17.json",
+      "sha256": "ebd0f08a0bb17f02bf77cba1b6a7739c40f53097335e747849f22063f5a8400c",
+      "size_bytes": 3366,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/openclaw-four-format-independent-review-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/openclaw-four-format-independent-review-2026-11-17.json",
+      "sha256": "2426a3dc35d58e80977c45bda2d887cf319fa39fcbfe34532c746ebf8c5ae519",
+      "size_bytes": 7441,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/openclaw-vm-python-backends-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/openclaw-vm-python-backends-2026-11-17.json",
+      "sha256": "71f7210f4b65b714a7d75f4773f400d2ff859c745837f0534dd068ba94959224",
+      "size_bytes": 27797,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/ops-agent-offline-chain-and-fork-verification-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/ops-agent-offline-chain-and-fork-verification-2026-11-17.json",
+      "sha256": "f969172aab44b88c58839181eec78e0e8a5db3d618114b6fc9be75b47c1df57b",
+      "size_bytes": 28748,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/ops-watchdog-l0-l9-graphql-flag-fix-and-22-protocols-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/ops-watchdog-l0-l9-graphql-flag-fix-and-22-protocols-2026-11-15.json",
+      "sha256": "6ebf8cb1f189980f1a7a93955c3b5af9bce4189230ff648fa09fb7fe92b48c07",
+      "size_bytes": 27714,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/ops-watchdog-live-vm-error-and-ipc-audit-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/ops-watchdog-live-vm-error-and-ipc-audit-2026-11-15.json",
+      "sha256": "839f3ff25bd39d7c71078083321ac011569f5f15fce39a6f6d37d80d332d7a01",
+      "size_bytes": 12171,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket-a-b2-movy-toolchain-and-8frameworks-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket-a-b2-movy-toolchain-and-8frameworks-2026-11-17.json",
+      "sha256": "e4198265fb55fe105ba0123f0905453212f515a8ba57394d9a0b09809d0e2826",
+      "size_bytes": 26587,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket-a-b2-movy-toolchain-and-8frameworks-2026-11-17.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket-a-b2-movy-toolchain-and-8frameworks-2026-11-17.md",
+      "sha256": "39dc743720532e1c9038f240c35eb87abe84ec18626981181586f1c00f57ecb5",
+      "size_bytes": 12599,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket-d-ops-reference-and-dr-acceptance-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket-d-ops-reference-and-dr-acceptance-2026-11-17.json",
+      "sha256": "6b18fd37ec3b7c7f55d0e45dee8bcf2ad383303524329510bd698b5e4e1ce685",
+      "size_bytes": 39591,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket-d-ops-reference-and-dr-acceptance-2026-11-17.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket-d-ops-reference-and-dr-acceptance-2026-11-17.md",
+      "sha256": "685b63e1ef926e8b4622c29f63df4b028bacac4e42d40623bc4d7123338b00ff",
+      "size_bytes": 22764,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket-e-ci-codespaces-devops-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket-e-ci-codespaces-devops-2026-11-17.json",
+      "sha256": "a43eb1d07d2829c0e1ec67f412df5dca80ea751158da044735553c1e5eb0f015",
+      "size_bytes": 26765,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket-e-ci-codespaces-devops-2026-11-17.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket-e-ci-codespaces-devops-2026-11-17.md",
+      "sha256": "2aac65bdca2026d42dd72083d4551477bd3a96761b78ebe6f1f0cb4b1575f60a",
+      "size_bytes": 15297,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16.json",
+      "sha256": "a4467ca1b25014e8b0183afb60233fcdb3c2013cd7c3187da3d05575dc7ee472",
+      "size_bytes": 21681,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket1-hydrogen-storage-checkpoint-writer-manifest-2026-11-16.md",
+      "sha256": "5eec75b21940af38f24395e6bf6448c5d5c9a3b1a9ed9b3fecee362de5722691",
+      "size_bytes": 15708,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket2-hydrogen-causal-integration-and-selection-shift-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket2-hydrogen-causal-integration-and-selection-shift-2026-11-17.json",
+      "sha256": "c36816b0ad1abfe8b30108a5fbd505cd0c0de51c6b538fb24135169f73c4b2b5",
+      "size_bytes": 19324,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket2-hydrogen-causal-integration-and-selection-shift-2026-11-17.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket2-hydrogen-causal-integration-and-selection-shift-2026-11-17.md",
+      "sha256": "99646d8c40cd4d8fffb5a2a44cdf202467ddb74955135eef2f84b86fdfd3b43d",
+      "size_bytes": 12369,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket2-integration-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket2-integration-2026-11-17.json",
+      "sha256": "4518dd3682f913e29aeda775b79ec64c989351d84d8975772a07b2ca2509db4d",
+      "size_bytes": 8188,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket3-flash-metric-semantics-and-ci-fixture-verification-2026-11-16.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket3-flash-metric-semantics-and-ci-fixture-verification-2026-11-16.json",
+      "sha256": "8e4ef8325d65968b9f8ca52d284d7028f7dd3d3692f25592f6ccb35f29c45774",
+      "size_bytes": 12199,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket3-flash-metric-semantics-and-ci-fixture-verification-2026-11-16.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket3-flash-metric-semantics-and-ci-fixture-verification-2026-11-16.md",
+      "sha256": "f8fade005f0d422a8b47fd9f3989c5ed3d27ae13aeb7fa584bb9bac65c1fb4ae",
+      "size_bytes": 8254,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/paket3-verification-2026-11-17.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/paket3-verification-2026-11-17.json",
+      "sha256": "0c958a2f95ae787e1195ec31d6eb78558ebc056b0b91667a015fd4baa70f633f",
+      "size_bytes": 15979,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/phase1-jetson-rescue-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/phase1-jetson-rescue-2026-11-15.json",
+      "sha256": "2ea250712a589908561fa71ae4969586ec58852eae64e0f80cb4b8be3d5275da",
+      "size_bytes": 13637,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/phase1-vm-storage-kuzu-obs-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/phase1-vm-storage-kuzu-obs-2026-11-15.json",
+      "sha256": "deb7e32038ddbf48888bd9de0e740f7ed0f72b647f662bb0780165688ef84349",
+      "size_bytes": 9102,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/phase2-movy-sovereign-patches-and-snapshots-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/phase2-movy-sovereign-patches-and-snapshots-2026-11-15.json",
+      "sha256": "7fac501a0c5ca0c5916f0518f1cfec3882989aab83a288a6eac68381148d54c1",
+      "size_bytes": 9763,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/phase3a-rust-tonic-grpc-dynamic-invariants-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/phase3a-rust-tonic-grpc-dynamic-invariants-2026-11-15.json",
+      "sha256": "97f8d176a5c5503a5d14a6bb10632b02f63197b7f14eb97377a97f30a7ea4741",
+      "size_bytes": 5215,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/phase3b-vm-rust-build-and-test-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/phase3b-vm-rust-build-and-test-2026-11-15.json",
+      "sha256": "f20711d16e43d29c257a85662fb9816328e50cce55e3e197149b8d12a5a9febf",
+      "size_bytes": 7142,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/phase6-vm-8framework-closed-loop-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/phase6-vm-8framework-closed-loop-2026-11-15.json",
+      "sha256": "c4198b943dab2737c11ef66312a3065eac2b9789aea99aae9d32abfa7b08ef16",
+      "size_bytes": 10819,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/phase7-8-storage-ring-tvf-openclaw-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/phase7-8-storage-ring-tvf-openclaw-2026-11-15.json",
+      "sha256": "8e914709e41f0409243072210f67bc5ef8b92fec0d83224a2ed80683e39a7fce",
+      "size_bytes": 13050,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/pkg20-blind-verification-20261122.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/pkg20-blind-verification-20261122.md",
+      "sha256": "5126224a3b61ab9e7315bbdb69d0e3c2708a390c32b37cccd9f41d684875ac12",
+      "size_bytes": 4697,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/project-location-audit-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/project-location-audit-2026-11-13.json",
+      "sha256": "4a31bbd29e89b232394975f6a32713889f95d74e408391e4a87e01a41e63ef8f",
+      "size_bytes": 5270,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/proton-framework-monitoring-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/proton-framework-monitoring-2026-11-13.json",
+      "sha256": "6b63caa81ed444dd7f909edcf22874d255f280762d866d32203dfaefb4111ccc",
+      "size_bytes": 55041,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/proton-movy-autonomous-2026-11-13/init.log",
+      "new_path": "archive/legacy_pre_pkg70/reports/proton-movy-autonomous-2026-11-13/init.log",
+      "sha256": "bc11d491cfc1101f780b8824893001b108b9a8bbabd5f2862f1944c70d4721ac",
+      "size_bytes": 1435,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/proton-movy-autonomous-2026-11-13/retry.log",
+      "new_path": "archive/legacy_pre_pkg70/reports/proton-movy-autonomous-2026-11-13/retry.log",
+      "sha256": "06d0782f47fdb4105b5e08c31e6aca442b7782b0a86ee316696d6203bf58a7e3",
+      "size_bytes": 9329,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/proton-runtime-options-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/proton-runtime-options-2026-11-13.json",
+      "sha256": "de8d8491e63f10e741dc014bdf333c98c1381cca99682d2167e448d020cf7cb7",
+      "size_bytes": 9343,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/pyth-hermes-keys-movy-cache-and-protocol-addresses-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/pyth-hermes-keys-movy-cache-and-protocol-addresses-2026-11-15.json",
+      "sha256": "c2384654aaeb49f7fb2b35f0bf8e58f2df25f8cb721df1f17e5ef4f797342b9d",
+      "size_bytes": 8274,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/recovery-edge-readonly-inventory.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/recovery-edge-readonly-inventory.json",
+      "sha256": "6819b04408233da036866b833d2d5e20aee6b850f56a0d5a5fd0b38a8228cefb",
+      "size_bytes": 2381,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/recovery-edge-shadow-files.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/recovery-edge-shadow-files.json",
+      "sha256": "d632d73c351db9411cbbf3e235f639b31c71a5fd2a150cac1ea081b9240b2cbb",
+      "size_bytes": 1112,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/recovery-edge-tcp-probes.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/recovery-edge-tcp-probes.json",
+      "sha256": "23801b23a0d21b365f34c8d40fc451f85e559b7511b5fe2b2f39e849dd4c8758",
+      "size_bytes": 533,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/recovery-jetson-controller-live.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/recovery-jetson-controller-live.json",
+      "sha256": "167359b8321b246b6d7f02c570daa754b006bc3760ac2f53b227fdec75dc55ca",
+      "size_bytes": 3967,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/recovery-source-comparison-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/recovery-source-comparison-2026-11-13.json",
+      "sha256": "5dff0722810fd69ae0b13dc745ff947d779fc2c2ba52f98882c41a0d0ab89aa3",
+      "size_bytes": 2628,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/soll-ist-nachweis-audit-matrix-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/soll-ist-nachweis-audit-matrix-2026-11-15.json",
+      "sha256": "2e188a8a61b69aa9bcf0037e27fa1df1a471d09f641d53676ccc8cde720700fa",
+      "size_bytes": 43982,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/source-target-runtime-delta-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/source-target-runtime-delta-2026-11-13.json",
+      "sha256": "300e7d29541721ee7d03b4a2cc07bbf73b4af5de046a5cef518a97ebe318f57e",
+      "size_bytes": 8341,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/storage-import-audit-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/storage-import-audit-2026-11-13.json",
+      "sha256": "0d228f6a19ddb4c4afe566ef9931084364b7e59216a295bac61f6c56a3cac171",
+      "size_bytes": 9866,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/storage-jetson-vm-buckets-historical-forensics-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/storage-jetson-vm-buckets-historical-forensics-2026-11-15.json",
+      "sha256": "15601b589d714b40f5e757f3e4d1e92a68a6d41c803b61665405431f3d6dde7d",
+      "size_bytes": 42045,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/01_history_working_pipeline.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/01_history_working_pipeline.md",
+      "sha256": "4485f38752af259e1d27838e5909752721450be45ef8bc6549bf3b7dd9218fc0",
+      "size_bytes": 23481,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/02_current_wiring_gaps.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/02_current_wiring_gaps.md",
+      "sha256": "66c51e899ec269876a3cb9dc6a87202b30c69202e9a36fd779c844f0bfc3bd0d",
+      "size_bytes": 18184,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/03_inventory_crates_docs.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/03_inventory_crates_docs.md",
+      "sha256": "592b07d8040be1f39b40e3ad22ca5bd43167111726bc4c6e189e353969deffe6",
+      "size_bytes": 134126,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/04_openclaw_config_research.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/04_openclaw_config_research.md",
+      "sha256": "ab9fa77915e0dde86f6f9e5b24f45cf58d37c6dd9854e63f4491797dabdd25ee",
+      "size_bytes": 29712,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/05_docs_reports_index.csv",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/05_docs_reports_index.csv",
+      "sha256": "27fe3c08c1384ba526e1edf9a6ef72bbaf7b05f8f1ae6e5cc569a8f60fe26b96",
+      "size_bytes": 80229,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/05_docs_reports_index.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/05_docs_reports_index.md",
+      "sha256": "78e026b06ccd5b113a1d1322cf9c6e3ee8aa1b1cebeac35d18c9f888eb5fd7e2",
+      "size_bytes": 90321,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/06_prerevert_docs_00_01_15.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/06_prerevert_docs_00_01_15.md",
+      "sha256": "fd4653033904d4af04959fee563fb223acd83b3877bd59309dd1369c5132964c",
+      "size_bytes": 50089,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/07_graph_math_models.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/07_graph_math_models.md",
+      "sha256": "d9e6d2860223adb357de2cb1bb91bcbca43b5bbdb2c8358561d52c8cd9b87ca2",
+      "size_bytes": 99967,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/08_platforms_devops_telemetry.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/08_platforms_devops_telemetry.md",
+      "sha256": "5b6b65cd64e83e3095b84b531416942f85f00a1e8bc5c78d715242300f87cb42",
+      "size_bytes": 54759,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/09_frameworks_bq_4d_parallax_checkpoint_audit.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/09_frameworks_bq_4d_parallax_checkpoint_audit.md",
+      "sha256": "ec06317ff78047da78e175d5e68a92c6a100e21f9a3d587f2d1da42ee332c65c",
+      "size_bytes": 15779,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/10_desktop_pdf_md_graph_audit.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/10_desktop_pdf_md_graph_audit.md",
+      "sha256": "935fa987967123a83e931cf0f229b68bd3cebfbe559b457dc44081cc42471c96",
+      "size_bytes": 38970,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/11_downloads_pdf_md_graph_audit.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/11_downloads_pdf_md_graph_audit.md",
+      "sha256": "d2fd637fb7b8dc1ec6885cabe584b56406e25ffcfa721d7732f3798ef3d18220",
+      "size_bytes": 45515,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/12_denksystem_and_28_crates_integration_blueprint.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/12_denksystem_and_28_crates_integration_blueprint.md",
+      "sha256": "b9c9ae3535066b82982d33598ff6172b2cc763bcd54f51866eaa9438450f763a",
+      "size_bytes": 55216,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/swarm-20261121/README.md",
+      "new_path": "archive/legacy_pre_pkg70/reports/swarm-20261121/README.md",
+      "sha256": "a4237384d00a3811d631ac97c4b252c937c2ef34b3530fba8b5b4ff43e6bc6e9",
+      "size_bytes": 2605,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/target-framework-entrypoints-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/target-framework-entrypoints-2026-11-13.json",
+      "sha256": "bfed644086cc707711c59e78c85aa8ef6a9632a4df00d3e9848e5e0488d85b31",
+      "size_bytes": 6219,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/ubuntu_pc_sample_ids.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/ubuntu_pc_sample_ids.json",
+      "sha256": "3a7c88e93adca49d6059c25cb16526963dfd3a4e3ec6c67cf860ac61a64dac10",
+      "size_bytes": 43306,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/v11-6-full-vm-rust-controller-movy-8frameworks-live-verification-2026-11-15.json",
+      "sha256": "935e77a153a9b4ea11a8eb4db790ed8f0c656631124d4823d4ceeaff6d8a200d",
+      "size_bytes": 8132,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/v11-7-live-crashes-8frameworks-cpu-ram-and-openclaw-audit-2026-11-15.json",
+      "sha256": "419bc827c059e15e80c69c3e4642c12dd695246464be3c655ba51582fca58abe",
+      "size_bytes": 364803,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/v11-9-full-vault-30-69-rust-graph-map-movy-all-subcommands-and-ro-disks-2026-11-16.json",
+      "sha256": "69b7947c015453fd62baf80451322dc37e0acaf952203610201086dac647476f",
+      "size_bytes": 12136,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/v12-3-movy-intree-crates-eval-jsonl-graph-kuzu-and-live-crashes-2026-11-16.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/v12-3-movy-intree-crates-eval-jsonl-graph-kuzu-and-live-crashes-2026-11-16.json",
+      "sha256": "bdb914775877ef1a2c57ca5fca610c33d733143780da0fa3aef73a51fcabb637",
+      "size_bytes": 8120,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/vm-full-storage-bq-and-crate-execution-2026-11-15.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/vm-full-storage-bq-and-crate-execution-2026-11-15.json",
+      "sha256": "8121bc0ce8a049a7be613209aa6f46485a27e7e5850216b7ba17e0e81d639927",
+      "size_bytes": 9720,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/vm-memory-monitor-audit-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/vm-memory-monitor-audit-2026-11-13.json",
+      "sha256": "361c4cb681baf5db0898e817b022a789dcc968f38e70cfdda9c17e64c85aea02",
+      "size_bytes": 4901,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/vm-parallax-and-live-loop-2026-11-14.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/vm-parallax-and-live-loop-2026-11-14.json",
+      "sha256": "5279aa60b7cfad841a9c87a9078105c70f18ee0904ab80dfa6e1c720bacc55cf",
+      "size_bytes": 17758,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    },
+    {
+      "old_path": "docs/reports/vm-recovery-2026-11-13.json",
+      "new_path": "archive/legacy_pre_pkg70/reports/vm-recovery-2026-11-13.json",
+      "sha256": "cda1234a21c7f61ffda6f17d76bab25cc5f9d263129e828124c7a66bc05022fc",
+      "size_bytes": 2481,
+      "tracked": true,
+      "reason": "ARCHIVE_SAFE_ZERO_CALLER: pre-2026-11-28 historical report with 0 active callers"
+    }
+  ]
+}

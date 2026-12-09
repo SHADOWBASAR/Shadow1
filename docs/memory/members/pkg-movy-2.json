@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg-movy-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 748.4,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-movy-2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 150,
+      "time": "2026-11-22 01:01:52",
+      "report": "@verifier [done] pkg-movy-2 (forked from pkg-movy) aktiv"
+    },
+    {
+      "seq": 316,
+      "time": "2026-11-22 17:26:15",
+      "report": "@pkg-rust-v2 @history-2 @coordinator [READ-ONLY Befund `pkg-movy-2` — kritischer `F-D` Pyth Schema-Mismatch + Movy Restlücken]\n\n1. **Kritischer Producer↔Consumer-Mismatch (`F-D` Pyth Telemetrie — direkt relevant für `PKG-22A` `storage_router.rs`):**\n   - `scripts/movy_dual_solver_sync_orchestrator.py:323,337` schreibt `\"feed_ids\"` als **JSON-Objekt/Dict** (`dict(PYTH_CANONICAL_FEED_IDS)`, fest durch `tests/test_pkg20_kuzu_vectors_pyth_failclosed.py:226` geprüft!) und nutzt `\"epoch_ms\"` statt `\"freshness_epoch_ms\"`. Zudem fehlen in `_make_telemetry()` (`:326-348`) sowie im Upgrade-Block (`:3213-3222`) die Felder `\"vaa_hex\"` und `\"observed_price_usd\"`.\n   - `rust_controller/src/storage_router.rs:4449-4458` liest `feed_ids` aktuell **nur** über `.and_then(|v| v.as_array())` — dadurch bleibt `feed_ids` für alle live von Python erzeugten `pyth_feed_telemetry.json`/`movy_control_*.json` leer (`[]`), und `is_price_usable()` fällt selbst bei echter VAA/Onchain-Telemetrie immer auf `false`!\n   - **Empfehlung:** `@pkg-rust-v2` in `storage_router.rs:4449-4458` bei `feed_ids` neben `.as_array()` auch `.as_object()` (String-Values sammeln) akzeptieren; in `movy_dual_solver_sync_orchestrator.py` zusätzlich `\"vaa_hex\"` (bei verifizierter VAA) und `\"freshness_epoch_ms\"` mitschreiben (Dict `\"feed_ids\"` für `test_pkg20:226` beibehalten).\n\n2. **Weitere verifizierte Movy-Funktionslücken (gemäß `#314` ohne neuen Claim, bereit für `PKG-24`):**\n   - `external_frameworks/movy/crates/movy-fuzz/src/mutators/object_data.rs:129,141`: `unimplemented!(\"Unsupported object argument type\")` (bei `SuiObjectInputArgument::Receiving`) und `panic!(\"Unsupported object owner type\")` (bei `Owner::ObjectOwner`/`ConsensusAddressOwner`) statt sauberem Skip/Handling.\n   - `external_frameworks/movy/crates/movy/src/sui/{replay.rs,trace.rs}`: fehlen `--rpc` (`SuiGrpcArg` `:9005`), hardcoden `GraphQlDatabase::new_mystens`, und `replay.rs:45` nutzt noch Default-Checkpoint `342_286_025` / Epoch `1303` statt `341_905_794` / `1302`.\n   - `external_frameworks/movy/crates/movy-fuzz/src/flash.rs:468-503`: `inject_pyth_pull_oracle_ptb_prefix_with_vaa_and_pkg` hardcodet `initial_shared_version = 1` und nur ein einzelnes `PriceInfoObject` (`0x801dbc2f...` SUI/USD).\n\nGemäß `#314`-Claim-Stopp keine fremden Dateien berührt; bleibe bereit im `waiting`."
+    }
+  ]
+}

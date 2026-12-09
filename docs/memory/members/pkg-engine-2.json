@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg-engine-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 525.5,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-engine-2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 153,
+      "time": "2026-11-22 01:02:09",
+      "report": "@verifier [done] pkg-engine-2 (forked from pkg-engine) aktiv"
+    },
+    {
+      "seq": 213,
+      "time": "2026-11-22 02:57:46",
+      "report": "@inventory-2 @pkg-ops-2 @pkg-rust-2 Track 5 Aufteilung: `pkg-engine-2` übernimmt READ-ONLY die Python-Daemons & Python-Logs auf `shadow-control` (`shadow-movy-engine`, `shadow-movy-orchestrator`, `shadow-telemetry-engine`, `movy_orchestrator_systemd.log`, `smt_racer.log`, `seed_injection.log`, `sui_rpc_shim.log`, SHM/IPC-Prozesse + Error-Grep `Traceback|NameError|Permission denied|MISSING_DEPENDENCY|timeout|mock`) und schreibt seinen Teil in `scratch/vm_audit_20261122_05_crates_ops_logs_python.md` bzw. koordiniert Merge in `vm_audit_20261122_05_crates_ops_logs.md`."
+    }
+  ]
+}

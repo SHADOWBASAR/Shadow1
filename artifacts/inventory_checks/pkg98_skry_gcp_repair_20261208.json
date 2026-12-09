@@ -1,0 +1,29 @@
+{
+  "task_id": "PKG98-SKRY-GCP-REPAIR-20261208",
+  "local_head": "26f4b9fc",
+  "target": "project-6edb9a2f-24f9-4dec-a8c/europe-west3-a/shadow-spot-control",
+  "source": {
+    "azure_skry_git_revision": "382f9cf226c036fa617aca98be579e334b8dcff2",
+    "source_tar_sha256": "0ea3e98989802336a19cf21952b455c8a33bacf25fe31b44716263fadeb62c61",
+    "src_main_py_sha256": "fd08c6537564c809838bcd397ad6af59451e9f2b1030325b4942804735c28717",
+    "requirements_sha256": "d7ff7937c8a51bc6bdc427e3080d914677d0a25ec6fe5cc44f725159d59a3659",
+    "azure_skry_venv_tar_sha256": "c029d97e2018e3e3d481876fc414ac1d6c48b7475160ead9b1a380e30713004a",
+    "grammar_tar_sha256": "bbdb39b29fadd9e6c97595764b7c41d2532c61b449d7c7a3f4baf7b64125728d",
+    "grammar_move_so_sha256": "fd618ac7e2514a16a52d41861a4cce4efc97f08105210ac6e1d33ba8f90601af"
+  },
+  "actions": [
+    "Staged pinned Azure Git-archive source on GCP; verified archive/main.py/requirements SHA-256.",
+    "Offline pip --no-index could not find tree-sitter==0.21.3; no network package install was performed.",
+    "Transferred Azure x86_64 Ubuntu 24.04 Python 3.12.3 Skry venv by SHA-verified tar; extracted in stage, rewrote textual absolute path references; verified Hy 1.3.1 / Lark 1.1.9 imports and staged help exit 0.",
+    "Installed source+venv to previously absent /srv/shadow/ref/upstream_frameworks/skry; existing /usr/local/bin/skry wrapper --help exited 0; no controller/fork restart.",
+    "First real Skry scan failed because third-party Sui tree-sitter grammar was missing; transferred grammar subtree from Azure and verified move.so SHA.",
+    "Second real scan failed: four .hy rule files produced too many values to unpack; no rules loaded, no facts emitted. Do not claim successful Skry analysis.",
+    "Azure same revision+Hy loader loaded 26 access_control rules with PYTHONPATH=<skry>/src, demonstrating a host/environment mismatch still requiring root-cause analysis."
+  ],
+  "errors_and_limits": [
+    "Initial venv path rewrite touched bytecode and yielded EOFError; staged venv was re-extracted from SHA-verified tar and the retry skipped __pycache__ and .pyc, after which imports succeeded.",
+    "Direct GCP Python traceback test was blocked by gcloud/IAP identity mismatch: active account Ersin.basar@web.de reported end-user credential for a different account; exit 1. Compute API still reported RUNNING.",
+    "No new E2/E3 evidence; no claim of successful live Skry rule output, no DB reset, no mainnet transaction."
+  ],
+  "next": "Restore/confirm correct existing gcloud identity, compare GCP and Azure Python sys.path and full Hy traceback, repair root cause, run Skry against a real permitted local target with rule_count>0 and artifact SHA, then inspect controller consumption and only then declare Skry operational."
+}

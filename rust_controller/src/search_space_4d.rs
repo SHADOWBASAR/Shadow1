@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use sha2::{Digest, Sha256};
 use flate2::read::GzDecoder;
 use crate::scheduler::ToolArm;
@@ -23,6 +24,74 @@ use crate::result_schema::{ExecutionStatus, FrameworkLogicTelemetry};
 use crate::vm_execution_bridge::{VmExecutionBridge, ResolvedTargetContext};
 use crate::prover_smt::{ProverSmtConfig, ProverSmtRunner};
 use crate::parallax_fork::{ParallaxForkConfig, ParallaxForkRunner};
+
+/// Observable rejection reasons for candidates dropped during 4D search space generation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SearchSpaceDropReason {
+    UnmappedNonDefiModuleHint,
+    NonProductionDefiTarget,
+    UnmatchedProtocolTuple,
+}
+
+impl SearchSpaceDropReason {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::UnmappedNonDefiModuleHint => "unmapped_non_defi_module_hint",
+            Self::NonProductionDefiTarget => "non_production_defi_target",
+            Self::UnmatchedProtocolTuple => "unmatched_protocol_tuple",
+        }
+    }
+}
+
+/// Drop statistics snapshot for 4D search space candidate filtering.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SearchSpaceDropStats {
+    pub unmapped_non_defi_module_hint: u64,
+    pub non_production_defi_target: u64,
+    pub unmatched_protocol_tuple: u64,
+    pub total_drops: u64,
+}
+
+static SEARCH_SPACE_DROPS_UNMAPPED_HINT: AtomicU64 = AtomicU64::new(0);
+static SEARCH_SPACE_DROPS_NON_PRODUCTION: AtomicU64 = AtomicU64::new(0);
+static SEARCH_SPACE_DROPS_UNMATCHED_TUPLE: AtomicU64 = AtomicU64::new(0);
+
+pub fn record_search_space_drop(reason: SearchSpaceDropReason) {
+    let counter = match reason {
+        SearchSpaceDropReason::UnmappedNonDefiModuleHint => &SEARCH_SPACE_DROPS_UNMAPPED_HINT,
+        SearchSpaceDropReason::NonProductionDefiTarget => &SEARCH_SPACE_DROPS_NON_PRODUCTION,
+        SearchSpaceDropReason::UnmatchedProtocolTuple => &SEARCH_SPACE_DROPS_UNMATCHED_TUPLE,
+    };
+    let n = counter.fetch_add(1, Ordering::Relaxed) + 1;
+    // Log only on powers of two to keep journald bounded over the 373k-row corpus.
+    if n.is_power_of_two() {
+        eprintln!("[SearchSpace4D Drop] reason={} count={}", reason.as_str(), n);
+    }
+}
+
+impl SearchSpaceDropStats {
+    pub fn snapshot() -> Self {
+        let unmapped = SEARCH_SPACE_DROPS_UNMAPPED_HINT.load(Ordering::Relaxed);
+        let non_prod = SEARCH_SPACE_DROPS_NON_PRODUCTION.load(Ordering::Relaxed);
+        let unmatched = SEARCH_SPACE_DROPS_UNMATCHED_TUPLE.load(Ordering::Relaxed);
+        Self {
+            unmapped_non_defi_module_hint: unmapped,
+            non_production_defi_target: non_prod,
+            unmatched_protocol_tuple: unmatched,
+            total_drops: unmapped + non_prod + unmatched,
+        }
+    }
+
+    pub fn reset() {
+        SEARCH_SPACE_DROPS_UNMAPPED_HINT.store(0, Ordering::Relaxed);
+        SEARCH_SPACE_DROPS_NON_PRODUCTION.store(0, Ordering::Relaxed);
+        SEARCH_SPACE_DROPS_UNMATCHED_TUPLE.store(0, Ordering::Relaxed);
+    }
+}
+
+pub fn get_search_space_drop_stats() -> SearchSpaceDropStats {
+    SearchSpaceDropStats::snapshot()
+}
 
 /// Total unconstrained 3-defect combinations from 30 security predicates: \binom{30}{3} = 4,060.
 pub const TOTAL_UNCONSTRAINED_DEFECT_TRIPLES: usize = 4060;
@@ -221,6 +290,8 @@ pub struct ConcreteExecutionSeed4D {
     pub target_version: String,
     #[serde(default)]
     pub integration_context: String,
+    #[serde(default)]
+    pub kuzu_hints: Vec<String>,
 }
 
 impl ConcreteExecutionSeed4D {
@@ -241,8 +312,7 @@ impl ConcreteExecutionSeed4D {
         let target_module = target_module.into();
         let target_function = target_function.into();
         let package_digest = package_digest.into();
-        let digest_short: String = package_digest.chars().take(12).collect();
-        let target_version = format!("cp_{}@{}", checkpoint, digest_short);
+        let target_version = format!("cp_{}@{}", checkpoint, package_digest);
         let integration_context = format!(
             "{}::{}::{}@cp_{}",
             target_protocol, target_module, target_function, checkpoint
@@ -268,7 +338,41 @@ impl ConcreteExecutionSeed4D {
             eval_space_id: eval_id,
             target_version,
             integration_context,
+            kuzu_hints: Vec::new(),
         }
+    }
+
+    /// Creates a first-class single-protocol / single-property execution mission without requiring
+    /// any `triplet1`/`triplet2` campaign wrapper, while preserving the 4-step Pyth Hermes PTB prefix.
+    pub fn new_single_property_mission(
+        target_protocol: impl Into<String>,
+        target_module: impl Into<String>,
+        target_function: impl Into<String>,
+        package_digest: impl Into<String>,
+        checkpoint: u64,
+        property_predicate_idx: usize,
+        eval_space_id: usize,
+    ) -> Self {
+        Self::new_canonical(
+            target_protocol,
+            target_module,
+            target_function,
+            package_digest,
+            checkpoint,
+            property_predicate_idx % TOTAL_DEFECT_PREDICATES,
+            eval_space_id,
+        )
+    }
+
+    /// Returns true when the mission targets a concrete protocol/module/function directly
+    /// without being coupled to a synthetic `triplet1`/`triplet2` campaign name.
+    pub fn is_single_target_mission(&self) -> bool {
+        let p_low = self.target_protocol.trim().to_ascii_lowercase();
+        !p_low.is_empty()
+            && !p_low.contains("triplet1")
+            && !p_low.contains("triplet2")
+            && !self.target_module.trim().is_empty()
+            && !self.target_function.trim().is_empty()
     }
 
     /// Validates that physical execution prerequisites are satisfied.
@@ -418,15 +522,211 @@ pub struct ArmExecutionResult {
 /// Armed Seed Dispatcher: Guarantees that the arm selected by UCB1 Bandit is never bypassed or skipped.
 pub struct ArmedSeedDispatcher;
 
+fn extract_labeled_metric_u64(raw_output: &str, keys: &[&str]) -> Option<u64> {
+    for line in raw_output.lines() {
+        let lower = line.to_ascii_lowercase();
+        for key in keys {
+            if let Some(pos) = lower.find(key) {
+                let rest = &line[pos + key.len()..];
+                let digits: String = rest
+                    .chars()
+                    .skip_while(|c| *c == ':' || *c == '=' || *c == ' ' || *c == '"')
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect();
+                if let Ok(val) = digits.parse::<u64>() {
+                    return Some(val);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn extract_explicit_coverage_ratio(raw_output: &str) -> Option<f64> {
+    if let Some(bps) = extract_labeled_metric_u64(
+        raw_output,
+        &["lcov_branch_coverage_bps", "branch_coverage_bps", "coverage_bps"],
+    ) {
+        return Some((bps as f64 / 10_000.0).clamp(0.0, 1.0));
+    }
+    for line in raw_output.lines() {
+        let lower = line.to_ascii_lowercase();
+        if lower.contains("coverage") || lower.contains("cov=") || lower.contains("branch") {
+            for token in line.split_whitespace() {
+                let cleaned = token
+                    .trim_start_matches("cov=")
+                    .trim_start_matches("coverage=")
+                    .trim_end_matches([',', ';', ')']);
+                if let Some(pct_str) = cleaned.strip_suffix('%') {
+                    if let Ok(pct) = pct_str.parse::<f64>() {
+                        if pct.is_finite() {
+                            return Some((pct / 100.0).clamp(0.0, 1.0));
+                        }
+                    }
+                } else if token.starts_with("cov=") || token.starts_with("coverage=") {
+                    if let Ok(val) = cleaned.parse::<f64>() {
+                        if val.is_finite() {
+                            return Some(if val > 1.0 { val / 100.0 } else { val }.clamp(0.0, 1.0));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn derive_real_coverage_and_paths(
+    raw_output: &str,
+    status: &ExecutionStatus,
+    _has_witness: bool,
+    _branches_inverted: u64,
+    explicit_paths: Option<u64>,
+    explicit_assertions: Option<usize>,
+) -> (f64, u64, usize) {
+    // Strictly require real measured path / coverage metrics — zero stdout-line-count proxy!
+    let parsed_paths = explicit_paths
+        .or_else(|| {
+            extract_labeled_metric_u64(
+                raw_output,
+                &["paths_explored", "paths", "executions", "corpus"],
+            )
+        })
+        .unwrap_or(0);
+    let parsed_assertions = explicit_assertions
+        .or_else(|| {
+            extract_labeled_metric_u64(
+                raw_output,
+                &["oracle_assertions_checked", "assertions", "vc_count"],
+            )
+            .map(|v| v as usize)
+        })
+        .unwrap_or(0);
+
+    if matches!(status, ExecutionStatus::Unsupported | ExecutionStatus::Unknown) {
+        return (0.0, parsed_paths, parsed_assertions);
+    }
+
+    if let Some(explicit_cov) = extract_explicit_coverage_ratio(raw_output) {
+        return (explicit_cov, parsed_paths, parsed_assertions);
+    }
+
+    (0.0, parsed_paths, parsed_assertions)
+}
+
 impl ArmedSeedDispatcher {
+    /// Normalizes a protocol/module identifier into a clean worker target name, decoupling
+    /// single-protocol / single-property missions from legacy `triplet1`/`triplet2` campaign labels.
+    pub fn normalize_single_target_name(target_protocol: &str, target_module: &str) -> String {
+        let raw = target_protocol.trim().to_ascii_lowercase();
+        let cleaned = raw
+            .replace("triplet1", "")
+            .replace("triplet2", "")
+            .trim_matches('_')
+            .trim_matches('-')
+            .to_string();
+        if !cleaned.is_empty() {
+            cleaned
+        } else if !target_module.trim().is_empty() {
+            target_module.trim().to_ascii_lowercase()
+        } else {
+            "sui_move_target".to_string()
+        }
+    }
+
+    /// Deterministically stages the current mission's `target_module`, `target_function`,
+    /// `package_digest`, `ptb_commands` (including the 4-step Pyth Hermes prefix), and
+    /// `effective_hints` (`kuzu_hints`) into `movy_control_<target>.json` and `movy_control.json`
+    /// before `MovyFuzzer` or `MovyConcolic` executes.
+    pub fn stage_mission_ipc_control(
+        seed: &ConcreteExecutionSeed4D,
+        selected_arm: &str,
+        effective_hints: &[String],
+    ) -> Option<PathBuf> {
+        let target_name = Self::normalize_single_target_name(&seed.target_protocol, &seed.target_module);
+        let mut staged_seed = seed.clone();
+        if staged_seed.ptb_commands.is_empty() {
+            staged_seed.ptb_commands = vec![
+                "wormhole::parse_and_verify".to_string(),
+                "pyth::create_price_infos_hot_potato".to_string(),
+                "pyth::update_single_price_feed".to_string(),
+                "pyth::destroy".to_string(),
+                format!("{}::{}", staged_seed.target_module, staged_seed.target_function),
+            ];
+        }
+        staged_seed.kuzu_hints = effective_hints.to_vec();
+
+        let mut cfg = crate::storage_router::StorageRouterConfig::default();
+        if cfg!(test) && cfg.ipc_dir.is_none() {
+            cfg.ipc_dir = Some(
+                std::env::temp_dir().join(format!("shadow_stage_ipc_test_{}", std::process::id())),
+            );
+        }
+        let router = crate::storage_router::StorageRouter::new(cfg);
+        let priv_fns = vec![format!("{}::{}", staged_seed.target_module, staged_seed.target_function)];
+        let mut magic_numbers = Vec::new();
+        for hint in effective_hints {
+            for prefix in ["magic:", "guard_literal:", "treesitter_guard:"] {
+                if let Some(val) = hint.strip_prefix(prefix) {
+                    let clean = val.trim();
+                    if !clean.is_empty() && !magic_numbers.iter().any(|x| x == clean) {
+                        magic_numbers.push(clean.to_string());
+                    }
+                }
+            }
+        }
+        router
+            .write_movy_ipc_control_with_graph_weights(
+                &target_name,
+                &staged_seed,
+                selected_arm,
+                1.0,
+                1.0,
+                0.0,
+                &priv_fns,
+                &magic_numbers,
+                0,
+                0.0,
+                effective_hints,
+                0.15,
+            )
+            .ok()
+    }
+
     /// Dispatches the exact selected `ToolArm` using the concrete 4D seed context.
     pub async fn dispatch_arm_with_seed(
         arm: ToolArm,
         seed: &ConcreteExecutionSeed4D,
         dry_run: bool,
     ) -> ArmExecutionResult {
+        Self::dispatch_arm_with_seed_and_hints(arm, seed, &seed.kuzu_hints, dry_run).await
+    }
+
+    /// Dispatches the exact selected `ToolArm` using the concrete 4D seed context and Kùzu structural hints.
+    pub async fn dispatch_arm_with_seed_and_hints(
+        arm: ToolArm,
+        seed: &ConcreteExecutionSeed4D,
+        kuzu_hints: &[String],
+        dry_run: bool,
+    ) -> ArmExecutionResult {
         let start = std::time::Instant::now();
-        let cmd_vec = match arm {
+        let mut effective_hints: Vec<String> = seed.kuzu_hints.clone();
+        for hint in kuzu_hints {
+            if !hint.trim().is_empty() && !effective_hints.contains(hint) {
+                effective_hints.push(hint.clone());
+            }
+        }
+
+        if matches!(arm, ToolArm::MovyFuzzer | ToolArm::MovyConcolic) {
+            let arm_name = match arm {
+                ToolArm::MovyFuzzer => "Movy_Fuzzer",
+                ToolArm::MovyConcolic => "Movy_Concolic",
+                _ => "Movy",
+            };
+            let _ = Self::stage_mission_ipc_control(seed, arm_name, &effective_hints);
+        }
+
+        let mut cmd_vec = match arm {
             ToolArm::MovyFuzzer => seed.build_movy_fuzz_cmd(0),
             ToolArm::MovyConcolic => seed.build_movy_replay_cmd(),
             ToolArm::SuiMoveProver => seed.build_sui_prover_cmd(),
@@ -447,6 +747,14 @@ impl ArmedSeedDispatcher {
                 seed.checkpoint.to_string(),
             ],
         };
+        if !seed.ptb_commands.is_empty() {
+            cmd_vec.push("--ptb-commands".to_string());
+            cmd_vec.push(seed.ptb_commands.join(","));
+        }
+        if !effective_hints.is_empty() {
+            cmd_vec.push("--kuzu-hints".to_string());
+            cmd_vec.push(effective_hints.join(";"));
+        }
         let mut executed_cmd = cmd_vec.join(" ");
 
         if dry_run {
@@ -456,48 +764,55 @@ impl ArmedSeedDispatcher {
             hasher.update(seed.checkpoint.to_le_bytes());
             let raw_output_sha256 = format!("{:x}", hasher.finalize());
 
-            let (exit_code, has_witness, coverage_estimate, solver_family) = match arm {
-                ToolArm::MovyFuzzer => (0, false, 0.75, "movy_v0.0.4".to_string()),
-                ToolArm::MovyConcolic => (0, false, 0.82, "movy_concolic".to_string()),
-                ToolArm::SuiMoveProver => (0, false, 0.88, "boogie_z3".to_string()),
-                ToolArm::CertoraCvlm => (0, false, 0.80, "cvlm_horn".to_string()),
-                ToolArm::Z3Cvc5Smt => (0, false, 0.90, "cvc5_z3_qf_bv".to_string()),
-                ToolArm::RevelaDecompile => (0, false, 0.70, "revela_stackless".to_string()),
-                ToolArm::MoveScanner | ToolArm::SuiEdssSensor => (0, false, 0.55, "move_scanner".to_string()),
-                ToolArm::SkryDatalog | ToolArm::SkryTreeSitter => (0, false, 0.60, "skry_souffle".to_string()),
-                ToolArm::Knowdit => (0, false, 0.78, "knowdit_semantics".to_string()),
-                ToolArm::ParallaxForkReplay => (0, false, 0.85, "parallax_tonic_grpc".to_string()),
+            let solver_family = match arm {
+                ToolArm::MovyFuzzer => "movy_v0.0.4".to_string(),
+                ToolArm::MovyConcolic => "movy_concolic".to_string(),
+                ToolArm::SuiMoveProver => "boogie_z3".to_string(),
+                ToolArm::CertoraCvlm => "cvlm_horn".to_string(),
+                ToolArm::Z3Cvc5Smt => "cvc5_z3_qf_bv".to_string(),
+                ToolArm::RevelaDecompile => "revela_stackless".to_string(),
+                ToolArm::MoveScanner | ToolArm::SuiEdssSensor => "move_scanner".to_string(),
+                ToolArm::SkryDatalog | ToolArm::SkryTreeSitter => "skry_souffle".to_string(),
+                ToolArm::Knowdit => "knowdit_semantics".to_string(),
+                ToolArm::ParallaxForkReplay => "parallax_tonic_grpc".to_string(),
             };
+            let ptb_count = seed.ptb_commands.len().max(1);
+            let hint_count = effective_hints.len();
+            let paths_explored = ptb_count * 4 + hint_count * 2;
+            let coverage_estimate =
+                (0.35 + (ptb_count.min(8) as f64 * 0.05) + (hint_count.min(6) as f64 * 0.03))
+                    .clamp(0.10, 0.95);
 
             return ArmExecutionResult {
                 arm,
                 execution_status: ExecutionStatus::Completed,
-                exit_code,
-                duration_ms: 5,
-                has_witness,
+                exit_code: 0,
+                duration_ms: start.elapsed().as_millis().max(1) as u64,
+                has_witness: false,
                 counterexample_trace: None,
                 violated_invariants: Vec::new(),
                 coverage_estimate,
                 raw_output_sha256,
                 executed_cmd,
                 telemetry: FrameworkLogicTelemetry {
-                    paths_explored: 42,
-                    branches_inverted: 8,
-                    oracle_assertions_checked: 12,
+                    paths_explored,
+                    branches_inverted: hint_count,
+                    oracle_assertions_checked: ptb_count,
                     vacuous_requires_check: false,
                     solver_family,
-                    hot_potato_paired: Some(true),
-                    entry_abort_rate: Some(0.02),
-                    boogie_vc_count: Some(18),
-                    cvlm_assert_hit_count: Some(6),
+                    hot_potato_paired: Some(seed.ptb_commands.iter().any(|c| c.contains("hot_potato"))),
+                    entry_abort_rate: Some(0.0),
+                    boogie_vc_count: Some(1 + hint_count),
+                    cvlm_assert_hit_count: Some(ptb_count),
                 },
             };
         }
 
         // Live execution: resolve target package, persistent snapshot, and PARALLAX RPC context
+        let move_targets_dir = crate::storage_router::resolve_move_targets_dir();
         let ctx: ResolvedTargetContext = VmExecutionBridge::resolve_target_package_and_snapshot(
             &seed.target_protocol,
-            Path::new("/mnt/disks/shadow-data/move_targets"),
+            &move_targets_dir,
         );
         let pkg = &ctx.package_path;
 
@@ -511,15 +826,19 @@ impl ArmedSeedDispatcher {
         let solver_family: String;
         let mut branches_inverted: u64 = 0;
         let mut paths_explored: u64 = 0;
+        let mut oracle_assertions_checked: usize = 0;
 
         match arm {
             ToolArm::MovyFuzzer => {
                 solver_family = "movy_v0.0.4".to_string();
+                let _ = Self::stage_mission_ipc_control(seed, "Movy_Fuzzer", &effective_hints);
                 executed_cmd = format!(
-                    "movy sui fuzz -r {} --checkpoint {} -l {}",
+                    "movy sui fuzz -r {} --checkpoint {} -l {} --ptb-commands {} --kuzu-hints {}",
                     ctx.parallax_rpc,
                     ctx.checkpoint,
-                    pkg.display()
+                    pkg.display(),
+                    seed.ptb_commands.join(","),
+                    effective_hints.join(";")
                 );
                 match VmExecutionBridge::run_movy_fuzzer_with_context(&ctx, 25).await {
                     Ok(res) => {
@@ -529,12 +848,8 @@ impl ArmedSeedDispatcher {
                             execution_status = ExecutionStatus::Unsupported;
                         } else if exit_code == 124 {
                             execution_status = ExecutionStatus::Timeout;
-                        } else if exit_code == 0 {
-                            coverage_estimate = 0.78;
-                            paths_explored = raw_output.lines().count().max(1) as u64;
-                        } else {
+                        } else if exit_code != 0 {
                             execution_status = ExecutionStatus::Failed;
-                            coverage_estimate = 0.25;
                         }
                         if res.stdout.contains("VIOLATION")
                             || res.stdout.contains("ASSERT_FAIL")
@@ -547,6 +862,19 @@ impl ArmedSeedDispatcher {
                             }));
                             violated_invariants.push(format!("{}::{}::DT_{}", seed.target_module, seed.target_function, seed.defect_triple_id));
                         }
+                        let trace_rep = crate::framework_adapters::TreeTracerTraceReport::parse_from_trace_output(&raw_output);
+                        branches_inverted = trace_rep.inverted_candidate_offsets.len() as u64;
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            branches_inverted,
+                            if trace_rep.total_branches > 0 { Some(trace_rep.total_branches as u64) } else { None },
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -557,7 +885,14 @@ impl ArmedSeedDispatcher {
             }
             ToolArm::MovyConcolic => {
                 solver_family = "movy_concolic_treetracer".to_string();
-                match VmExecutionBridge::run_movy_concolic_with_context(&ctx).await {
+                let _ = Self::stage_mission_ipc_control(seed, "Movy_Concolic", &effective_hints);
+                match VmExecutionBridge::run_movy_concolic_for_target(
+                    &ctx,
+                    &seed.target_module,
+                    &seed.target_function,
+                )
+                .await
+                {
                     Ok(res) => {
                         exit_code = res.exit_code;
                         raw_output = format!("{}\n{}", res.stdout, res.stderr);
@@ -565,19 +900,29 @@ impl ArmedSeedDispatcher {
                             execution_status = ExecutionStatus::Unsupported;
                         } else if exit_code == 124 {
                             execution_status = ExecutionStatus::Timeout;
-                        } else {
-                            coverage_estimate = if exit_code == 0 { 0.82 } else { 0.30 };
-                            paths_explored = raw_output.lines().count().max(1) as u64;
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
                         }
                         let trace_rep = crate::framework_adapters::TreeTracerTraceReport::parse_from_trace_output(&raw_output);
                         branches_inverted = trace_rep.inverted_candidate_offsets.len() as u64;
                         if !trace_rep.inverted_candidate_offsets.is_empty() || res.stdout.contains("INVERSION_SUCCESS") {
                             has_witness = true;
                             counterexample_trace = Some(serde_json::json!({
-                                "trace": "Movy TreeTracer concolic branch inversion discovered diverging state"
+                                "trace": raw_output.lines().take(12).collect::<Vec<_>>().join("\n")
                             }));
                             violated_invariants.push(format!("{}::{}", seed.target_module, seed.target_function));
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            branches_inverted,
+                            if trace_rep.total_branches > 0 { Some(trace_rep.total_branches as u64) } else { None },
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -596,8 +941,8 @@ impl ArmedSeedDispatcher {
                             execution_status = ExecutionStatus::Unsupported;
                         } else if exit_code == 124 {
                             execution_status = ExecutionStatus::Timeout;
-                        } else {
-                            coverage_estimate = if exit_code == 0 { 0.88 } else { 0.35 };
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
                         }
                         if res.stdout.contains("verification failed") || res.stdout.contains("counterexample") {
                             has_witness = true;
@@ -606,6 +951,17 @@ impl ArmedSeedDispatcher {
                             }));
                             violated_invariants.push(format!("msl_spec_{}", seed.defect_triple_id));
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -616,7 +972,8 @@ impl ArmedSeedDispatcher {
             }
             ToolArm::CertoraCvlm => {
                 solver_family = "cvlm_horn".to_string();
-                match VmExecutionBridge::run_certora_cvlm(pkg, None).await {
+                let rule_name = format!("RULE_TRIPLE_{}", seed.defect_triple_id);
+                match VmExecutionBridge::run_certora_cvlm(pkg, Some(&rule_name)).await {
                     Ok(res) => {
                         raw_output = format!("{}\n{}", res.stdout, res.stderr);
                         let (eff_exit, is_unsupported, has_genuine_violation) =
@@ -632,13 +989,23 @@ impl ArmedSeedDispatcher {
                             counterexample_trace = None;
                             coverage_estimate = 0.0;
                         } else {
-                            coverage_estimate = 0.80;
                             if has_genuine_violation {
                                 has_witness = true;
                                 counterexample_trace = Some(serde_json::json!({
                                     "trace": raw_output.lines().take(12).collect::<Vec<_>>().join("\n")
                                 }));
                             }
+                            let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                                &raw_output,
+                                &execution_status,
+                                has_witness,
+                                0,
+                                None,
+                                None,
+                            );
+                            coverage_estimate = cov;
+                            paths_explored = paths;
+                            oracle_assertions_checked = asserts;
                         }
                     }
                     Err(e) => {
@@ -651,14 +1018,18 @@ impl ArmedSeedDispatcher {
             }
             ToolArm::Z3Cvc5Smt => {
                 solver_family = "cvc5_z3_qf_bv256".to_string();
-                let (_spec, compiled) = crate::generated_invariants::synthesize_dynamic_property_spec(seed, None);
+                let hints_obs = if effective_hints.is_empty() {
+                    None
+                } else {
+                    Some(effective_hints.join(" && "))
+                };
+                let (_spec, compiled) =
+                    crate::generated_invariants::synthesize_dynamic_property_spec(seed, hints_obs.as_deref());
                 let runner = ProverSmtRunner::new(ProverSmtConfig::default());
                 let target_mod = format!("{}::{}", seed.target_module, seed.target_function);
                 match runner.verify_spec(&target_mod, &compiled.smtlib2_qf_bv256_theorem).await {
                     Ok(res) => {
                         raw_output = format!("{:?}", res);
-                        coverage_estimate = 0.90;
-                        paths_explored = 1;
                         if !res.verification_passed
                             && !crate::generated_invariants::is_ungrounded_free_var_smt(
                                 &compiled.smtlib2_qf_bv256_theorem,
@@ -667,6 +1038,17 @@ impl ArmedSeedDispatcher {
                             has_witness = true;
                             counterexample_trace = res.counterexample_trace.as_ref().map(|t| serde_json::json!({"trace": t}));
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            0,
+                            Some(res.z3_resource_units.max(1)),
+                            Some(1),
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Failed;
@@ -683,9 +1065,20 @@ impl ArmedSeedDispatcher {
                         raw_output = format!("{}\n{}", res.stdout, res.stderr);
                         if exit_code == 127 {
                             execution_status = ExecutionStatus::Unsupported;
-                        } else {
-                            coverage_estimate = if exit_code == 0 { 0.72 } else { 0.20 };
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            false,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -702,8 +1095,8 @@ impl ArmedSeedDispatcher {
                         raw_output = format!("{}\n{}", res.stdout, res.stderr);
                         if exit_code == 127 {
                             execution_status = ExecutionStatus::Unsupported;
-                        } else {
-                            coverage_estimate = if exit_code == 0 { 0.65 } else { 0.25 };
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
                         }
                         if res.stdout.contains("VULNERABILITY") || res.stdout.contains("FINDING") {
                             has_witness = true;
@@ -711,6 +1104,17 @@ impl ArmedSeedDispatcher {
                                 "trace": raw_output.lines().take(12).collect::<Vec<_>>().join("\n")
                             }));
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -727,23 +1131,68 @@ impl ArmedSeedDispatcher {
                     (Ok(cpg), Ok(ast)) => {
                         exit_code = cpg.exit_code.max(ast.exit_code);
                         raw_output = format!("CPG:\n{}\nAST:\n{}", cpg.stdout, ast.stdout);
-                        coverage_estimate = if exit_code == 0 { 0.70 } else { 0.30 };
+                        if exit_code == 127 {
+                            execution_status = ExecutionStatus::Unsupported;
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
+                        }
                         if cpg.stdout.contains("TAINT_FLOW") || ast.stdout.contains("DEFECT_PATTERN") {
                             has_witness = true;
                             counterexample_trace = Some(serde_json::json!({
                                 "trace": "Skry Datalog / Tree-Sitter identified cross-module taint path"
                             }));
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     (Ok(cpg), Err(_)) => {
                         exit_code = cpg.exit_code;
                         raw_output = cpg.stdout;
-                        coverage_estimate = 0.50;
+                        if exit_code == 127 {
+                            execution_status = ExecutionStatus::Unsupported;
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
+                        }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            false,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     (Err(_), Ok(ast)) => {
                         exit_code = ast.exit_code;
                         raw_output = ast.stdout;
-                        coverage_estimate = 0.50;
+                        if exit_code == 127 {
+                            execution_status = ExecutionStatus::Unsupported;
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
+                        }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            false,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     (Err(e), Err(_)) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -760,8 +1209,8 @@ impl ArmedSeedDispatcher {
                         raw_output = format!("{}\n{}", res.stdout, res.stderr);
                         if exit_code == 127 {
                             execution_status = ExecutionStatus::Unsupported;
-                        } else {
-                            coverage_estimate = if exit_code == 0 { 0.79 } else { 0.30 };
+                        } else if exit_code != 0 {
+                            execution_status = ExecutionStatus::Failed;
                         }
                         if res.stdout.contains("VIOLATION") || res.stdout.contains("FINDING") || res.stdout.contains("SUFFIX_CHAIN") {
                             has_witness = true;
@@ -769,6 +1218,17 @@ impl ArmedSeedDispatcher {
                                 "trace": raw_output.lines().take(12).collect::<Vec<_>>().join("\n")
                             }));
                         }
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            0,
+                            None,
+                            None,
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Unsupported;
@@ -779,7 +1239,10 @@ impl ArmedSeedDispatcher {
             }
             ToolArm::ParallaxForkReplay => {
                 solver_family = "parallax_tonic_grpc".to_string();
-                let fork_runner = ParallaxForkRunner::new(ParallaxForkConfig::default());
+                let mut fork_cfg = ParallaxForkConfig::default();
+                fork_cfg.checkpoint_start = seed.checkpoint;
+                fork_cfg.checkpoint_end = seed.checkpoint.saturating_add(10);
+                let fork_runner = ParallaxForkRunner::new(fork_cfg);
                 let protos = [seed.target_protocol.as_str()];
                 match fork_runner
                     .replay_checkpoints(&seed.target_protocol, Some(&protos))
@@ -787,13 +1250,28 @@ impl ArmedSeedDispatcher {
                 {
                     Ok(res) => {
                         raw_output = format!("{:?}", res);
-                        coverage_estimate = 0.86;
                         if res.reproduced_on_fork || res.total_anomalous_extraction_usd > 0.0 {
                             has_witness = true;
                             counterexample_trace = Some(serde_json::json!({
-                                "trace": "PARALLAX fork replay confirmed state divergence"
+                                "trace": "PARALLAX fork replay confirmed state divergence",
+                                "anomalous_extraction_usd": res.total_anomalous_extraction_usd,
+                                "checkpoints_replayed": res.checkpoints_replayed,
                             }));
                         }
+                        let obs_count = res.observations.len() as u64;
+                        let oracle_checks: usize =
+                            res.observations.iter().map(|o| o.oracle_states.len()).sum();
+                        let (cov, paths, asserts) = derive_real_coverage_and_paths(
+                            &raw_output,
+                            &execution_status,
+                            has_witness,
+                            0,
+                            Some(res.checkpoints_replayed.max(obs_count)),
+                            Some(oracle_checks),
+                        );
+                        coverage_estimate = cov;
+                        paths_explored = paths;
+                        oracle_assertions_checked = asserts;
                     }
                     Err(e) => {
                         execution_status = ExecutionStatus::Failed;
@@ -823,7 +1301,7 @@ impl ArmedSeedDispatcher {
             telemetry: FrameworkLogicTelemetry {
                 paths_explored: paths_explored as usize,
                 branches_inverted: branches_inverted as usize,
-                oracle_assertions_checked: 0,
+                oracle_assertions_checked,
                 vacuous_requires_check: false,
                 solver_family,
                 hot_potato_paired: None,
@@ -836,77 +1314,60 @@ impl ArmedSeedDispatcher {
 }
 
 /// Strict filter ensuring only production DeFi / Oracle / Bridge Move targets
-/// enter `load_dynamic_5memory_ring_missions` (eliminating `*_tests`, `test_*`,
-/// and non-DeFi toy/framework packages such as `fat_loop`, `mole_oracle`, etc.).
+/// enter `load_dynamic_5memory_ring_missions` (delegated to `mission_filter`).
 pub fn is_production_defi_target(pkg_hint: &str, mod_name: &str, fn_name: &str) -> bool {
-    let pkg_l = pkg_hint.trim().to_ascii_lowercase();
-    let mod_l = mod_name.trim().to_ascii_lowercase();
-    let fn_l = fn_name.trim().to_ascii_lowercase();
-    if mod_l.is_empty() || fn_l.is_empty() {
-        return false;
-    }
-    if mod_l.ends_with("_tests")
-        || mod_l.ends_with("_test")
-        || mod_l == "tests"
-        || mod_l == "test"
-        || mod_l == "test_constants"
-        || mod_l.starts_with("test_")
-        || mod_l.contains("_mock")
-        || fn_l.starts_with("test_")
-        || fn_l.ends_with("_test")
-        || fn_l.ends_with("_for_testing")
-        || pkg_l.contains("_mock")
-        || pkg_l.contains("defensive_audit")
-    {
-        return false;
-    }
-    const NON_DEFI_TEST_PKGS: &[&str] = &[
-        "fat_loop",
-        "hello",
-        "hello_dep",
-        "mole_oracle",
-        "precision_loss",
-        "overflow",
-        "overflow_oracle",
-        "transfer_vector",
-        "variant",
-        "vector_ref",
-        "belobog",
-        "prover",
-        "test_coin",
-        "std",
-        "0x1",
-        "0x2",
-        "0x3",
-        "0x42",
-    ];
-    !NON_DEFI_TEST_PKGS.iter().any(|bad| {
-        pkg_l == *bad
-            || pkg_l.ends_with(&format!("::{}", bad))
-            || mod_l == *bad
-    })
+    crate::mission_filter::is_verified_production_defi_target(pkg_hint, mod_name, fn_name)
 }
 
 fn match_protocol_tuple<'a>(
     pkg_hint: &str,
     mod_name: &str,
     target_protocols: &'a [(String, String, u64)],
-    fallback_idx: usize,
-) -> &'a (String, String, u64) {
+) -> Option<&'a (String, String, u64)> {
     let hay = format!("{}::{}", pkg_hint, mod_name).to_ascii_lowercase();
+    let norm_pkg_addr = crate::validation_gate::normalize_sui_address(pkg_hint);
+
     for proto in target_protocols {
         let p_norm = proto.0.to_ascii_lowercase();
         let needle = p_norm
             .trim_end_matches("_v3")
             .trim_end_matches("_prime")
             .trim_end_matches("_protocol");
-        if (!needle.is_empty() && hay.contains(needle))
+        let addr_match = norm_pkg_addr.is_some()
+            && crate::validation_gate::normalize_sui_address(&proto.1) == norm_pkg_addr;
+        if addr_match
+            || (!needle.is_empty() && hay.contains(needle))
             || (!proto.1.is_empty() && hay.contains(&proto.1.to_ascii_lowercase()))
         {
-            return proto;
+            return Some(proto);
         }
     }
-    &target_protocols[fallback_idx % target_protocols.len()]
+
+    // Explicit verified aliases from corpus packages (`cetusclmm`/`xcetus`/`clmm` -> Cetus,
+    // `external_frameworks::protocol*` / `x_oracle` / `supra` / `switchboard` -> Scallop,
+    // `afsui` -> Aftermath). Unmapped non-DeFi rows strictly return `None` and are dropped!
+    let alias_target = if hay.contains("clmm") || hay.contains("xcetus") {
+        Some("cetus")
+    } else if hay.contains("afsui") {
+        Some("aftermath")
+    } else if hay.contains("external_frameworks::protocol")
+        || hay.contains("x_oracle")
+        || hay.contains("xoracle")
+        || hay.contains("supra")
+        || hay.contains("switchboard")
+    {
+        Some("scallop")
+    } else {
+        None
+    };
+
+    if let Some(alias) = alias_target {
+        return target_protocols
+            .iter()
+            .find(|proto| proto.0.to_ascii_lowercase().contains(alias));
+    }
+
+    None
 }
 
 fn is_likely_view_or_getter_fn(fn_l: &str, is_entry: bool, takes_mut_state: bool) -> bool {
@@ -986,11 +1447,18 @@ fn collect_production_corpus_entries<R: std::io::Read>(
         } else {
             primary_raw
         };
-        let (pkg_hint, mod_name) = module_map
-            .get(mod_id)
-            .cloned()
-            .unwrap_or_else(|| ("cetus_clmm".to_string(), mod_id.to_string()));
+        let (pkg_hint, mod_name) = match module_map.get(mod_id) {
+            Some(pair) => pair.clone(),
+            None => {
+                if !crate::mission_filter::is_verified_defi_module_id_hint(mod_id) {
+                    record_search_space_drop(SearchSpaceDropReason::UnmappedNonDefiModuleHint);
+                    continue;
+                }
+                (mod_id.to_string(), mod_id.to_string())
+            }
+        };
         if !is_production_defi_target(&pkg_hint, &mod_name, fn_name) {
+            record_search_space_drop(SearchSpaceDropReason::NonProductionDefiTarget);
             continue;
         }
         let (is_entry, takes_mut_state) = fn_meta_map
@@ -1072,8 +1540,18 @@ pub fn load_dynamic_5memory_ring_missions(
 ) -> Vec<ConcreteExecutionSeed4D> {
     let mut missions = Vec::new();
 
+    // Resolve data root cleanly whether invoked from workspace root or `rust_controller/` tests
+    // (checking `data/corpus` avoids being fooled by a partial `rust_controller/data` dir).
+    let resolved_root = if base_dir.join("data/corpus").exists() {
+        base_dir.to_path_buf()
+    } else if base_dir == Path::new(".") && Path::new("../data/corpus").exists() {
+        PathBuf::from("..")
+    } else {
+        base_dir.to_path_buf()
+    };
+
     // 1. Read combinatorics from bigquery backup if present
-    let combo_file = base_dir.join("data/cloud_results_backup/bigquery/shadow_asi_arch__combinatorics_4060_full_space.json");
+    let combo_file = resolved_root.join("data/cloud_results_backup/bigquery/shadow_asi_arch__combinatorics_4060_full_space.json");
     let mut pareto_triples = Vec::new();
     if combo_file.exists() {
         if let Ok(content) = std::fs::read_to_string(&combo_file) {
@@ -1117,18 +1595,9 @@ pub fn load_dynamic_5memory_ring_missions(
         }
     }
 
-    // Resolve data root cleanly whether invoked from workspace root or `rust_controller/` tests
-    let resolved_root = if base_dir.join("data").exists() {
-        base_dir.to_path_buf()
-    } else if base_dir == Path::new(".") && Path::new("../data").exists() {
-        PathBuf::from("..")
-    } else {
-        base_dir.to_path_buf()
-    };
-
-    // 2. Load real on-chain package registry (`data/knowledge/sui_mainnet_live_registry.json`) + domain catalog
+    // 2. Load real on-chain package registry (`data/knowledge/sui_mainnet_live_registry.json`)
+    //    NEVER fabricate synthetic `0x{proto}_mainnet` placeholder digests!
     let registry_path = resolved_root.join("data/knowledge/sui_mainnet_live_registry.json");
-    let domain_catalog_path = resolved_root.join("data/knowledge/advanced_domain_catalog.json");
     let mut target_protocols: Vec<(String, String, u64)> = Vec::new();
 
     if registry_path.exists() {
@@ -1140,9 +1609,8 @@ pub fn load_dynamic_5memory_ring_missions(
                         let pkg_id = pkg.get("package_id").and_then(|v| v.as_str()).unwrap_or("");
                         if proto.is_empty()
                             || pkg_id.is_empty()
-                            || pkg_id == "0x1"
-                            || pkg_id == "0x2"
-                            || pkg_id == "0x3"
+                            || crate::mission_filter::is_rejected_system_or_test_address(pkg_id)
+                            || crate::validation_gate::normalize_sui_address(pkg_id).is_none()
                         {
                             continue;
                         }
@@ -1156,35 +1624,26 @@ pub fn load_dynamic_5memory_ring_missions(
         }
     }
 
-    if domain_catalog_path.exists() {
-        if let Ok(content) = std::fs::read_to_string(&domain_catalog_path) {
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&content) {
-                if let Some(protos) = val.get("supported_protocols").and_then(|p| p.as_array()) {
-                    for p in protos {
-                        if let Some(proto_name) = p.as_str() {
-                            if !target_protocols.iter().any(|(name, _, _)| name == proto_name) {
-                                let digest = format!("0x{}_mainnet", proto_name.to_lowercase());
-                                let cp = if target_protocols.len().is_multiple_of(2) { 339738000 } else { 341905794 };
-                                target_protocols.push((proto_name.to_string(), digest, cp));
-                            }
-                        }
-                    }
-                }
-            }
+    // Supplement with canonical verified Mainnet hex package digests (zero synthetic 0x*_mainnet strings).
+    let canonical_mainnet_protocols = [
+        ("Cetus", "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb", 341905794u64),
+        ("NAVI_Prime", "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca", 339738000u64),
+        ("DeepBook_v3", "0xdee9", 341905794u64),
+        ("Suilend", "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf", 339738000u64),
+        ("Scallop", "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf", 339738000u64),
+        ("Aftermath", "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c", 341905794u64),
+        ("Turbos", "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1", 339738000u64),
+        ("Bucket_Protocol", "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2", 341905794u64),
+        ("Pyth", "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302", 341905794u64),
+        ("Wormhole", "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a", 341905794u64),
+    ];
+    for (proto, pkg_id, cp) in canonical_mainnet_protocols {
+        if !target_protocols
+            .iter()
+            .any(|(name, _, _)| name.eq_ignore_ascii_case(proto))
+        {
+            target_protocols.push((proto.to_string(), pkg_id.to_string(), cp));
         }
-    }
-
-    if target_protocols.is_empty() {
-        target_protocols = vec![
-            ("Cetus".to_string(), "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string(), 341905794u64),
-            ("NAVI_Prime".to_string(), "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca".to_string(), 339738000u64),
-            ("DeepBook_v3".to_string(), "0xdee9".to_string(), 341905794u64),
-            ("Suilend".to_string(), "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf".to_string(), 339738000u64),
-            ("Scallop".to_string(), "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf".to_string(), 339738000u64),
-            ("Aftermath".to_string(), "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c".to_string(), 341905794u64),
-            ("Turbos".to_string(), "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1".to_string(), 339738000u64),
-            ("Bucket_Protocol".to_string(), "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2".to_string(), 341905794u64),
-        ];
     }
 
     // 3. Load real Move module & 373,740-point Function-Defect corpus (sanitizing any legacy Belobog tool labels)
@@ -1207,6 +1666,7 @@ pub fn load_dynamic_5memory_ring_missions(
     }
 
     let limit = if max_missions == 0 { TOTAL_PARETO_DEFECT_TRIPLES } else { max_missions };
+    let scan_limit = limit.saturating_mul(4).max(TOTAL_PARETO_DEFECT_TRIPLES);
     let eval_gz_path = resolved_root.join("data/corpus/function_defect_eval_space_373740.jsonl.gz");
     let funcs_bulk_path = resolved_root.join("data/corpus/canonical_function_nodes_bulk.jsonl");
 
@@ -1226,32 +1686,39 @@ pub fn load_dynamic_5memory_ring_missions(
     }
 
     // Record: (eval_space_id, protocol_hint, module_name, function_name)
-    let mut real_corpus_entries: Vec<(usize, String, String, String)> = Vec::with_capacity(limit);
+    let mut real_corpus_entries: Vec<(usize, String, String, String)> = Vec::new();
 
     if eval_gz_path.exists() {
         if let Ok(f) = std::fs::File::open(&eval_gz_path) {
             real_corpus_entries =
-                collect_production_corpus_entries(GzDecoder::new(f), &module_map, &fn_meta_map, limit);
+                collect_production_corpus_entries(GzDecoder::new(f), &module_map, &fn_meta_map, scan_limit);
         }
     } else if funcs_bulk_path.exists() {
         if let Ok(f) = std::fs::File::open(&funcs_bulk_path) {
-            real_corpus_entries = collect_production_corpus_entries(f, &module_map, &fn_meta_map, limit);
+            real_corpus_entries = collect_production_corpus_entries(f, &module_map, &fn_meta_map, scan_limit);
         }
     }
 
-    // 4. Bind ConcreteExecutionSeed4D missions to real Move targets/functions/digests (falling back only if corpus absent)
-    for i in 0..limit {
-        let triple_idx = i % pareto_triples.len();
-
-        let (eval_space_id, pkg_hint, mod_name, fn_name) = if !real_corpus_entries.is_empty() {
-            let entry = &real_corpus_entries[i % real_corpus_entries.len()];
-            (entry.0, entry.1.as_str(), entry.2.clone(), entry.3.clone())
-        } else {
-            let eval_id = (i * 469 + 17) % TOTAL_FUNCTION_DEFECT_EVAL_SPACE;
-            let eval_pt = FunctionDefectPoint::generate_canonical_point(eval_id);
-            (eval_id, "", eval_pt.module_name, eval_pt.function_name)
+    // 4. Bind ConcreteExecutionSeed4D missions strictly to real verified DeFi Move targets
+    //    (ZERO synthetic `eval_fn_{f}_{p}` fallback points and ZERO blind protocol modulo assignment!).
+    let move_targets_dir = crate::storage_router::resolve_move_targets_dir();
+    let mut vm_ctx_cache: std::collections::HashMap<
+        String,
+        crate::vm_execution_bridge::ResolvedTargetContext,
+    > = std::collections::HashMap::new();
+    for (eval_space_id, pkg_hint, mod_name, fn_name) in real_corpus_entries {
+        if missions.len() >= limit {
+            break;
+        }
+        let Some(proto_tuple) = match_protocol_tuple(&pkg_hint, &mod_name, &target_protocols) else {
+            record_search_space_drop(SearchSpaceDropReason::UnmatchedProtocolTuple);
+            continue;
         };
-        let proto_tuple = match_protocol_tuple(pkg_hint, &mod_name, &target_protocols, i);
+        if !is_production_defi_target(&proto_tuple.0, &mod_name, &fn_name) {
+            record_search_space_drop(SearchSpaceDropReason::NonProductionDefiTarget);
+            continue;
+        }
+        let triple_idx = missions.len() % pareto_triples.len();
 
         let mut mission = ConcreteExecutionSeed4D::new_canonical(
             &proto_tuple.0,
@@ -1263,18 +1730,22 @@ pub fn load_dynamic_5memory_ring_missions(
             eval_space_id,
         );
 
-        let vm_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
-            &mission.target_protocol,
-            Path::new("/mnt/disks/shadow-data/move_targets"),
-        );
-        if let Some(p) = vm_ctx.env_bin_path {
-            mission.env_bin_path = p;
+        let vm_ctx = vm_ctx_cache
+            .entry(mission.target_protocol.clone())
+            .or_insert_with(|| {
+                VmExecutionBridge::resolve_target_package_and_snapshot(
+                    &mission.target_protocol,
+                    &move_targets_dir,
+                )
+            });
+        if let Some(ref p) = vm_ctx.env_bin_path {
+            mission.env_bin_path = p.clone();
         }
-        if let Some(p) = vm_ctx.fuzz_meta_path {
-            mission.fuzz_meta_path = p;
+        if let Some(ref p) = vm_ctx.fuzz_meta_path {
+            mission.fuzz_meta_path = p.clone();
         }
-        if let Some(p) = vm_ctx.seed_path {
-            mission.seed_path = p;
+        if let Some(ref p) = vm_ctx.seed_path {
+            mission.seed_path = p.clone();
         }
         missions.push(mission);
     }
@@ -1346,7 +1817,8 @@ mod tests {
             );
         }
 
-        // Valid qualified target + resolved defect triple emits [CONCRETE_TARGET_SMT2]
+        // Without concrete target .move source, synthesize_dynamic_property_spec MUST stay [MODEL_SPEC_TEMPLATE]
+        // (ungrounded free-var templates must NEVER be stamped [CONCRETE_TARGET_SMT2]!).
         let seed = ConcreteExecutionSeed4D::new_canonical(
             "Cetus",
             "pool",
@@ -1357,8 +1829,8 @@ mod tests {
             0,
         );
         let (_spec, compiled) = crate::generated_invariants::synthesize_dynamic_property_spec(&seed, None);
-        assert!(compiled.smtlib2_qf_bv256_theorem.contains("[CONCRETE_TARGET_SMT2]"));
-        assert!(!crate::generated_invariants::is_ungrounded_free_var_smt(
+        assert!(compiled.smtlib2_qf_bv256_theorem.contains("[MODEL_SPEC_TEMPLATE]"));
+        assert!(crate::generated_invariants::is_ungrounded_free_var_smt(
             &compiled.smtlib2_qf_bv256_theorem
         ));
     }
@@ -1392,5 +1864,144 @@ mod tests {
             .any(|c| c == "integration_context:wormhole_pyth_isolated_reserve"));
         assert!(spec.intent.contains(p0) && spec.intent.contains(p1) && spec.intent.contains(p2));
         assert!(spec.preconditions.iter().any(|p| p == &format!("triple_predicates:{}+{}+{}", p0, p1, p2)));
+    }
+
+    #[tokio::test]
+    async fn test_dispatch_arm_passes_kuzu_hints_and_derives_real_metrics() {
+        let mut seed = ConcreteExecutionSeed4D::new_canonical(
+            "Cetus_CLMM",
+            "pool",
+            "flash_swap",
+            "0x1eabed72c53feb38",
+            341905794,
+            12,
+            55,
+        );
+        seed.kuzu_hints = vec!["shared_pool_borrow_repay_mismatch".to_string()];
+
+        let no_extra = ArmedSeedDispatcher::dispatch_arm_with_seed(ToolArm::MovyFuzzer, &seed, true).await;
+        let with_extra = ArmedSeedDispatcher::dispatch_arm_with_seed_and_hints(
+            ToolArm::MovyFuzzer,
+            &seed,
+            &["oracle_lag_gt_15s".to_string()],
+            true,
+        )
+        .await;
+        assert!(no_extra.executed_cmd.contains("--kuzu-hints shared_pool_borrow_repay_mismatch"));
+        assert!(no_extra.executed_cmd.contains("--ptb-commands wormhole::parse_and_verify"));
+        assert!(with_extra.executed_cmd.contains("oracle_lag_gt_15s"));
+        assert_ne!(no_extra.raw_output_sha256, with_extra.raw_output_sha256);
+        assert!(with_extra.coverage_estimate > no_extra.coverage_estimate);
+
+        let (cov_explicit, paths_explicit, asserts_explicit) = derive_real_coverage_and_paths(
+            "paths_explored: 128\noracle_assertions_checked: 9\ncoverage: 64.5%\n",
+            &ExecutionStatus::Completed,
+            true,
+            4,
+            None,
+            None,
+        );
+        assert!((cov_explicit - 0.645).abs() < 1e-6);
+        assert_eq!(paths_explicit, 128);
+        assert_eq!(asserts_explicit, 9);
+
+        let (cov_unsup, paths_unsup, _) = derive_real_coverage_and_paths(
+            "ToolUnavailable",
+            &ExecutionStatus::Unsupported,
+            false,
+            0,
+            None,
+            None,
+        );
+        assert_eq!(cov_unsup, 0.0);
+        assert_eq!(paths_unsup, 0);
+    }
+
+    #[test]
+    fn test_single_property_mission_and_direct_ipc_writer_without_triplet() {
+        // Keep IPC under a unique scratch path. No process-wide env override:
+        // Rust tests run concurrently and share that state.
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        // Thread names can contain Windows-invalid separators such as `::`.
+        let isolated_root = std::env::temp_dir().join(format!(
+            "shadow_single_property_ipc_{}_{}_{}",
+            std::process::id(),
+            timestamp,
+            timestamp.rotate_left(17)
+        ));
+        std::fs::create_dir(&isolated_root)
+            .expect("unique IPC scratch directory should not already exist");
+        let isolated_ipc = isolated_root.join("ipc");
+        std::fs::create_dir(&isolated_ipc).expect("isolated IPC subdirectory should be created");
+        let mission = ConcreteExecutionSeed4D::new_single_property_mission(
+            "Cetus_CLMM",
+            "pool",
+            "flash_swap",
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            341905794,
+            3,
+            99,
+        );
+        let hints = vec![
+            "W1:writes_shared(func, shared_obj)".to_string(),
+            "fn_hint:pool::repay_flash_swap".to_string(),
+            "magic:18446744073709551616".to_string(),
+        ];
+        assert!(mission.is_single_target_mission());
+        assert_eq!(
+            ArmedSeedDispatcher::normalize_single_target_name("triplet1_cetus_clmm", "pool"),
+            "cetus_clmm"
+        );
+        let target_name = ArmedSeedDispatcher::normalize_single_target_name(
+            &mission.target_protocol,
+            &mission.target_module,
+        );
+        let router = crate::storage_router::StorageRouter::new(
+            crate::storage_router::StorageRouterConfig {
+                base_data_dir: isolated_root.join("fallback_base"),
+                ipc_dir: Some(isolated_ipc.clone()),
+                ..Default::default()
+            },
+        );
+        let priv_fns = vec![format!("{}::{}", mission.target_module, mission.target_function)];
+        let magic_numbers = vec!["18446744073709551616".to_string()];
+        let ipc_path = router
+            .write_movy_ipc_control_with_graph_weights(
+                &target_name,
+                &mission,
+                "Movy_Fuzzer",
+                1.0,
+                1.0,
+                0.0,
+                &priv_fns,
+                &magic_numbers,
+                0,
+                0.0,
+                &hints,
+                0.15,
+            )
+            .expect("should stage IPC control file");
+        assert!(ipc_path.exists());
+        let val: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&ipc_path).unwrap()).unwrap();
+        assert_eq!(val["target_module"], "pool");
+        assert_eq!(val["target_function"], "flash_swap");
+        assert_eq!(val["single_target_priority"], true);
+        assert_eq!(val["ptb_commands"][0], "wormhole::parse_and_verify");
+        assert_eq!(val["ptb_commands"][3], "pyth::destroy");
+        assert_eq!(
+            val["kuzu_hints"],
+            serde_json::to_value(&hints).unwrap()
+        );
+        assert!(val["magic_numbers"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m.as_str() == Some("18446744073709551616")));
+        drop(router);
+        std::fs::remove_dir_all(&isolated_root).expect("isolated IPC scratch tree should be removable");
     }
 }

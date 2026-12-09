@@ -277,7 +277,7 @@ fn test_anti_fp_phi_filter_and_7_rules() {
 
     // 6. Circuit Breaker Loop-Stall -> MUST BE REJECTED by \Phi_{filter}
     let mut cb = AntiLoopCircuitBreaker::new(3, 1e-5);
-    assert_eq!(cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())), CircuitBreakerStatus::Warning);
+    assert_eq!(cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())), CircuitBreakerStatus::Normal);
     assert_eq!(cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())), CircuitBreakerStatus::Warning);
     assert_eq!(cb.record_step(ToolArm::MovyFuzzer, 0.50, Some("ABORT".to_string())), CircuitBreakerStatus::Tripped);
     assert!(!cb.can_proceed());
@@ -538,7 +538,9 @@ async fn test_end_to_end_multi_strategy_audit_pipeline() {
     assert_eq!(report.anti_fp_filter_report.passed_verified_findings.len(), 10);
     assert_eq!(report.anti_fp_filter_report.rejected_false_positives.len(), 6);
     assert_eq!(report.dual_graph_confirmed_nodes, 10);
-    assert_eq!(report.dual_graph_contradicted_nodes, 6);
+    // Gate rejection is not a disproved hypothesis: without patched-control
+    // evidence the six blocked fixture rows must not become Contradicted.
+    assert_eq!(report.dual_graph_contradicted_nodes, 0);
     assert_eq!(report.bigquery_sync_result.rows_inserted, 10);
     assert_eq!(
         report.bigquery_sync_result.destination_table,
@@ -590,10 +592,10 @@ fn test_cvlm_ityfuzz_4layer_10d_pareto_6stores_and_upgrade_diff() {
     assert_eq!(diff.visibility_widened_functions.len(), 1);
     assert!(diff.regression_risk_score >= 0.70);
 
-    // 3. 4-Layer SearchPlanner (1,188 findings + 20 templates + 16 calibration pairs + 485 combos)
+    // 3. 4-Layer SearchPlanner (1,188 findings + 20 templates + 16 calibration pairs + 489 combos)
     let plan = SearchPlanner::compute_4layer_search_plan();
     assert_eq!(plan.focused_3tier_total, 796);
-    assert_eq!(plan.layer4_multi_defect_485, 485);
+    assert_eq!(plan.layer4_multi_defect_485, 489);
     assert_eq!(plan.group1_findings_indexed, 1188);
     assert_eq!(plan.group2_templates_compiled, 20);
     assert_eq!(plan.group3_calibration_pairs_anchored, 16);
@@ -765,6 +767,7 @@ async fn test_storage_router_neo4j_kuzu_cognee_and_failover() {
         formal_invariant_violated: true,
         delta_accum_usd: 1500.0,
         gas_cost_usd: 0.10,
+        ..Default::default()
     };
 
     let cloud_sync = CloudSyncClient::new(CloudSyncConfig {
@@ -935,6 +938,9 @@ async fn test_live_multi_strategy_audit_zero_fabrication_and_parallax_binding() 
     assert!(report.anti_fp_filter_report.passed_verified_findings.is_empty());
     assert_eq!(report.dual_graph_confirmed_nodes, 0);
     assert_eq!(report.bigquery_sync_result.rows_inserted, 0);
+    assert_eq!(summary.measured_reward, 0.0, "an unverified audit cannot earn coverage reward");
+    assert_eq!(bandit.total_steps, 0, "unverified E1 must not record a UCB pull");
+    assert!(bandit.arms.values().all(|stats| stats.pulls == 0));
     assert_eq!(
         report.bigquery_sync_result.status,
         "skipped_zero_verified_findings"

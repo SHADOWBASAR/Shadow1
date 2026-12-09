@@ -82,14 +82,19 @@ impl Default for ClusterCoordinator {
         );
 
         // 2. GCP Spot VM 1: Heavy Fuzzer (shadow-control)
+        let vm1_host = std::env::var("SHADOW_CONTROL_HOST")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "127.0.0.1".to_string());
         nodes.insert(
             ClusterNodeRole::GcpVm1HeavyFuzzer,
             ClusterNodeInfo {
                 name: "shadow-control (VM 1)".to_string(),
                 role: ClusterNodeRole::GcpVm1HeavyFuzzer,
-                primary_ip: "136.92.3.59".to_string(),
+                primary_ip: vm1_host,
                 vpc_internal_ip: Some("10.156.0.2".to_string()),
-                secondary_ip: Some("35.242.243.240".to_string()),
+                secondary_ip: Some("10.156.0.2".to_string()),
                 port_mappings: [
                     ("tunnel_neo4j_bolt".to_string(), 7687),
                     ("ssh".to_string(), 22),
@@ -102,12 +107,17 @@ impl Default for ClusterCoordinator {
         );
 
         // 3. GCP Spot VM 2: Formal Prover Cluster
+        let vm2_host = std::env::var("SHADOW_PROVER_HOST")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "10.156.0.2".to_string());
         nodes.insert(
             ClusterNodeRole::GcpVm2ProverCluster,
             ClusterNodeInfo {
                 name: "shadow-prover-worker-spot (VM 2)".to_string(),
                 role: ClusterNodeRole::GcpVm2ProverCluster,
-                primary_ip: "35.246.204.23".to_string(),
+                primary_ip: vm2_host,
                 vpc_internal_ip: Some("10.156.0.3".to_string()),
                 secondary_ip: None,
                 port_mappings: [
@@ -227,36 +237,34 @@ impl ClusterCoordinator {
 
     /// Synchronizes edge memory between PC and Jetson via `.venv` Python `scripts/sync_pc_jetson_memory.py`.
     pub fn sync_pc_and_jetson_edge(&self) -> Result<serde_json::Value, String> {
-        let python_candidates = [
-            ".venv/Scripts/python.exe",
-            ".venv/bin/python3",
-            "../.venv/Scripts/python.exe",
-            "../.venv/bin/python3",
-            "/mnt/disks/shadow-data/Shadow1/.venv/bin/python3",
-            "/home/or/shadow1/.venv/bin/python",
-            "python3",
-            "python",
-        ];
-        let py_bin = python_candidates
-            .iter()
-            .find(|p| std::path::Path::new(p).exists())
-            .copied()
-            .unwrap_or("python");
+        let resolved_py = crate::storage_router::resolve_sqlite_python_bin();
+        let data_root = crate::storage_router::resolve_data_root();
+        let data_root_parent = data_root.parent().unwrap_or(&data_root).to_path_buf();
+        let py_bin = resolved_py.as_str();
 
+        let root_script = data_root_parent
+            .join("scripts")
+            .join("sync_pc_jetson_memory.py");
         let script_candidates = [
             "scripts/sync_pc_jetson_memory.py",
             "../scripts/sync_pc_jetson_memory.py",
-            "/mnt/disks/shadow-data/Shadow1/scripts/sync_pc_jetson_memory.py",
+            "/opt/shadow/current/scripts/sync_pc_jetson_memory.py",
+            "/srv/shadow/prod/Shadow1/scripts/sync_pc_jetson_memory.py",
             "/home/or/shadow1/scripts/sync_pc_jetson_memory.py",
         ];
-        let script_path = script_candidates
-            .iter()
-            .find(|p| std::path::Path::new(p).exists())
-            .copied()
-            .unwrap_or("scripts/sync_pc_jetson_memory.py");
+        let script_path: String = if root_script.is_file() {
+            root_script.to_string_lossy().into_owned()
+        } else {
+            script_candidates
+                .iter()
+                .find(|p| std::path::Path::new(p).exists())
+                .copied()
+                .unwrap_or("scripts/sync_pc_jetson_memory.py")
+                .to_string()
+        };
 
         let output = std::process::Command::new(py_bin)
-            .arg(script_path)
+            .arg(&script_path)
             .output()
             .map_err(|e| format!("Failed to invoke sync_pc_jetson_memory.py: {}", e))?;
 

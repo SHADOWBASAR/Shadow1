@@ -1,0 +1,125 @@
+{
+  "task_id": "LIVE-JETSON-GPU-AND-CROSS-VM-WIRING-01",
+  "verification_date": "2026-12-06",
+  "operator": "shadow-coordinator",
+  "jetson": {
+    "host": "or@192.168.178.36",
+    "reachable": true,
+    "ssh_auth": "publickey (BatchMode, no password)",
+    "hostname": "or",
+    "kernel": "6.8.12-1029-tegra aarch64",
+    "cuda_driver": "595.113",
+    "cuda_version": "13.2",
+    "cpu_cores": 6,
+    "ram_total": "7.2Gi",
+    "ram_used": "1.6Gi",
+    "dev_shm": "3.7G tmpfs, 1% used",
+    "gpu_python": "/home/or/venvs/shadow-gpu-current -> torch-cu132",
+    "torch": "2.15.0+cu132",
+    "cupy": "14.2.0",
+    "warp": "1.21.0.dev0",
+    "torch_cuda_available": true,
+    "service": {
+      "unit": "shadow-jetson-leontief.service (user, oneshot)",
+      "loaded": "disabled",
+      "last_run": "2026-12-06T22:31:11+01:00",
+      "last_exit": "0/SUCCESS",
+      "execstart": "run_jetson_cuda_leontief_worker.py --domain-graph --max-domain-nodes 529",
+      "execstartpost": "run_jetson_29k_cpg_warp_leontief.py --cpg-arrow kuzu_cpg_projection.arrow --checkpoint-seq 337017592"
+    },
+    "timer": {
+      "unit": "shadow-jetson-leontief.timer",
+      "enabled": true,
+      "active": "active (waiting)",
+      "schedule": "OnBootSec=1min, OnUnitActiveSec=5min, Persistent=true",
+      "next_trigger": "2026-12-06T22:36:01+01:00 (rotating every 5 min)"
+    },
+    "independent_29k_run": {
+      "backend": "cuda_13_2_cusparse_fp64_8op",
+      "gpu_coboundary": true,
+      "node_count": 29196,
+      "nnz": 112182,
+      "all_8_operators_executed": true,
+      "all_guards_passed": true,
+      "primal_res_linf": 7.053253093343079e-10,
+      "adjoint_res_linf": 7.231224975537555e-10,
+      "total_8op_ms": 1640.75,
+      "snapshot_sha256_prefix": "1776335c1c7a46f2",
+      "mrr": {
+        "combined_8op": 0.986957,
+        "leontief_only": 0.912484,
+        "uniform": 0.846187,
+        "degree": 0.78568
+      },
+      "cpu_fallback_ratio_below_gpu": true
+    },
+    "cpg_arrow_present": "/home/or/shadow1/data/memory/kuzu_cpg_projection.arrow (12.5 MB, 2026-12-06 13:41)"
+  },
+  "pc": {
+    "host": "192.168.178.41",
+    "ssh_22_reachable": true,
+    "ssh_banner": "SSH-2.0-OpenSSH_10.2p1 Ubuntu-2ubuntu3.8",
+    "ssh_auth": "publickey and password both rejected for users ff and or with provided credentials",
+    "neo4j_bolt_7687_reachable": true,
+    "neo4j_http_7474_reachable": true,
+    "neo4j_version": "5.26.0",
+    "neo4j_readback": {
+      "total_nodes": 3126,
+      "total_rels": 659,
+      "node_labels": 22,
+      "top_labels": {
+        "MissionTripletNode": 1596,
+        "MultiDefectComboNode": 489,
+        "CogneeFeedbackNode": 214,
+        "DualGraphNode": 203,
+        "Finding": 202,
+        "FindingCandidateNode": 143,
+        "DomainPatternNode": 96,
+        "ProtocolNode": 32,
+        "DefectClassNode": 30,
+        "VerifiedBounty": 21
+      },
+      "relationship_types": {
+        "GUARDS_PROTOCOL": 192,
+        "DUAL_GRAPH_EDGE": 99,
+        "TARGETS_PROTOCOL": 50,
+        "COMPOSED_INTO": 34,
+        "CAUSAL_SEED_FEED": 30,
+        "DETECTED_BY": 30,
+        "PROVED_BY": 30,
+        "REPRESENTED_IN_DUAL_GRAPH": 29,
+        "CORROBORATES_FINDING": 26,
+        "PRODUCES_CANDIDATE": 21,
+        "PROVED_BY_FUZZER": 7,
+        "DECOMPILED_BY": 14,
+        "CPG_EDGE": 9
+      }
+    }
+  },
+  "gcp": {
+    "instance": "shadow-spot-control",
+    "project": "project-6edb9a2f-24f9-4dec-a8c",
+    "zone": "europe-west3-a",
+    "status": "RUNNING (prior child readback)",
+    "services_active": 4
+  },
+  "azure": {
+    "host": "40.90.237.97",
+    "services_active": 6,
+    "exporter_note": "fixed in commit 3e41062d (live output path resolution)"
+  },
+  "claims_verified": [
+    "Jetson GPU 8-operator Leontief runs live on the real 29,196-node CPG snapshot with all guards passing (independent re-run).",
+    "Jetson 5-minute user timer is active and the last service run exited 0.",
+    "PC Neo4j dual-graph is a real, populated graph (3126 nodes / 659 rels)."
+  ],
+  "claims_refuted": [
+    "Earlier child claim that Jetson SSH was unreachable: the host is reachable via public key (BatchMode).",
+    "Earlier child claim that no Jetson service/timer is running: the user-level timer is active and the oneshot service rotates every 5 minutes."
+  ],
+  "blockers": [
+    "PC interactive SSH login rejected for ff and or with the supplied credentials; only Neo4j ports are usable without a working shell.",
+    "Leontief-driven requeue of 796 triplets / productive job updates not yet observed as a live queue mutation.",
+    "E2/E3 remain 0."
+  ]
+}

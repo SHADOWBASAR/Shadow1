@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shadow.internal/schemas/kuzu_l2_shm_index.schema.json",
+  "title": "Kuzu L2 SHM W1..W11 Coherent Index Contract",
+  "description": "Guarantees shadow_kuzu_read_healthy_targets == 12/12 and prevents IndexUnavailableFailClosed (VM-GAP-B, rust_controller/src/kuzu_cache.rs:325-333).",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "corpus_sha256",
+    "generated_at_utc",
+    "checkpoint_seq",
+    "stats",
+    "targets"
+  ],
+  "properties": {
+    "schema_version": { "type": "integer", "minimum": 1 },
+    "corpus_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "Must match kuzu_l2_summary.json#/corpus_sha256 byte-for-byte."
+    },
+    "generated_at_utc": { "type": "string" },
+    "checkpoint_seq": { "type": "integer", "minimum": 339738000 },
+    "stats": {
+      "type": "object",
+      "required": [
+        "index_complete",
+        "query_pages_truncated",
+        "populate_errors_count",
+        "total_l2_edges"
+      ],
+      "properties": {
+        "index_complete": { "const": true },
+        "query_pages_truncated": {
+          "type": "array",
+          "maxItems": 0,
+          "description": "MUST be empty []; non-empty triggers fail-closed rejection in kuzu_cache.rs."
+        },
+        "populate_errors_count": { "const": 0 },
+        "total_l2_edges": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "targets": {
+      "type": "object",
+      "minProperties": 12
+    }
+  }
+}

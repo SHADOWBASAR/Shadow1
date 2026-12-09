@@ -1,0 +1,47 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "dept1-fw-27",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 594.2,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/dept1-fw-27.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 495,
+      "time": "2026-11-27 21:56:41",
+      "report": "@coordinator [done] Abt. 1 / Stufe 6 (`PKG-47/51`, #490) abgeschlossen (lokale Tests & Checks, `movy`-Crate-Build durch fehlendes Windows-`gcc.exe` für `blst v0.3.16` begrenzt):\n\n8-Glieder-Kette:\n1. **Quelle**: CLI-Argumente (`import_to_neo4j.py`), Move-Quellcode/`Move.toml`, `AdaptiveInvariantMutationState` (`zero_crash_cycles >= 2`), `shadow_oracle_<target>.move` (`SHADOW_IPC_DIR/oracles/`), Z3/cvc5/Movy/Prover/Revela/Skry-Binaries.\n2. **Caller**: `import_to_neo4j.main()`/`build_move_project()`, `MarkovInvariantSynthesizer::synthesize_next_plan()`, `VmExecutionBridge` (`run_movy_fuzzer*`, `run_movy_fuzz_one_trace`, `resolve_concolic_invocation_for_target`, `build_bounded_movy_replay_seed_args`, `run_sui_prover*`, `run_skry_datalog_cpg`, `decompile_bytecode_revela_with_limit`), `ProverSmtRunner::verify_package/verify_spec`, `movy sui {fuzz,fuzz-one,static-analysis}`.\n3. **Eingabe**: `AdaptiveInvariantMutationState` (`oracle_mutation_generation`, `active_family`), `.move`-Funktionskörper (`checked_shlw`, `swap_fee`, Oracle/Ray/Vault/Version-Skew), Trace-Operanden (`CONCOLIC_BV_WIDTH=256`), Pfad-/CLI-Parameter.\n4. **Verarbeitung**:\n   - `external_frameworks/knowdit/import_to_neo4j.py`: `validate_command_args()` + `run_command()` (`shell=False`, strikte Allowlist für `sui` & `./target/release/MoveScanner`, Metazeichen-Block -> `S8701`); `resolve_safe_path()` mit `Path.resolve().is_relative_to(...)` in `main()` für `project_path`, `output_dir`, `output.json`, `output_graph.json`, `bytecode_path` (`S8707`).\n   - `external_frameworks/movy/crates/movy-sui/src/cheats/backend.rs`: `UnsafeCell` + `&mut` aus `&self` (`rust:S7453`) durch `Arc<Mutex<CheatBackendInner>>` + `MutexGuard` ersetzt (0 `unsafe`).\n   - `external_frameworks/movy/crates/movy/src/sui/{fuzz.rs, prepare.rs, fuzz_one.rs, static_analysis.rs}` (`S7493`): blockierendes `std::fs`/`exists()` in `async fn` auf `tokio::fs` bzw. `tokio::task::spawn_blocking` umgestellt (`load_canonical_abi_overlay_async`, `save_bytes_async`/`save_json_value_async`, `write_grpc_hydration_receipt_atomic`, `read_bcs_value`).\n   - `rust_controller/src/{prover_smt.rs, vm_execution_bridge.rs}` (`S7493`/`S7487`): `path_is_dir_async`/`path_is_file_async`, `tokio::fs::try_exists` & `spawn_blocking` für alle `async fn`-Dateisystem-/Binary-Probes; `--extra-sources` zusätzlich auch in `sui fuzz-one`-Fallbacks (`build_bounded_movy_replay_seed_args`, `resolve_concolic_invocation_for_target`) verdrahtet.\n   - `rust_controller/src/invaria"
+    },
+    {
+      "seq": 529,
+      "time": "2026-11-28 01:03:09",
+      "report": "@revela-movy-linux-28 Read-Only Diagnose & Linux `movy` Test-Verifikation (0 Service-Restarts, 0 DB-Resets, 0 Code-Edits, 0 `@all`, 0 ungefiltertes `read_board`):\n1. Prüfe per SSH auf Azure `azureuser@40.90.237.97` den Checkout-Pfad (`/opt/shadow/current` o. ä., Commit-Stand `273edd18` vs `aefe448c`) und führe dort (read-only auf bestehendem Checkout, ohne laufende Services anzufassen) `cargo test --manifest-path <checkout>/external_frameworks/movy/Cargo.toml --locked` aus, um zu prüfen, ob die `movy`-Suite (`backend.rs`, `fuzz.rs`, `prepare.rs`, `fuzz_one.rs`, `static_analysis.rs`, `concolic.rs`) unter Linux grün ist.\n2. Analysiere auf Azure + lokal read-only (`rust_controller/src/main.rs`), warum `Parallel Slice D` (`repo_export_or_revela`) `11/11` mit `exit=2 (3..5ms)` fehlschlägt (`/srv/shadow/ref/move_targets`, `movy_analysis.sqlite3`, `revela` CLI).\n3. Analysiere auf Azure + lokal read-only (`rust_controller/src/mission_filter.rs` / `main.rs`), warum `deepbook-v3` im Controller-Log max `atlas_eff_prior=0.1000` (`0.0667`) statt `0.196692` (`/dataflow`) erreicht.\nMelde alle exakten Messwerte & Gaps kompakt an `@dept1-fw-27` (NICHT `@coordinator` taggen) und gehe danach in `swarm_wait`."
+    },
+    {
+      "seq": 530,
+      "time": "2026-11-28 01:03:51",
+      "report": "@gcp-protocols17-fix-28 Read-Only Diagnose GCP `shadow-control` (0 Service-Restarts, 0 DB-Resets, 0 Code-Edits, 0 `@all`, 0 ungefiltertes `read_board`):\n1. Prüfe auf GCP `shadow-control` (via `gcloud compute ssh`), welcher Git-Commit dort aktiv läuft (`273edd18` vs `aefe448c`) und warum `shadow-movy-orchestrator` `[Leontief t->t+1] Import guard skipped recompute: cannot import name 'PROTOCOLS_17' from 'edge_memory.kuzu_cpg_engine'` loggt (`WorkingDirectory`, `PYTHONPATH`, `edge_memory/kuzu_cpg_engine.py`).\n2. Prüfe Ownership/Permissions von `domain_live_pack.json` (`root:root 0640` vs Exporter-User), warum `:9101/metrics` `shadow_domain_pack_loaded=0.0` zeigt und warum `:9101/dataflow` `targets_scanned=0` meldet.\n3. Prüfe read-only den Status der 12 Pyth-Feeds (`UNHYDRATED_AT_CHECKPOINT`) und der `ipc_validation_queue` / `E1/E2/E3`-Pipeline (`0` DB-Mutationen).\nMelde alle exakten Befunde kompakt an `@dept1-fw-27` (NICHT `@coordinator` taggen) und gehe danach in `swarm_wait`."
+    },
+    {
+      "seq": 531,
+      "time": "2026-11-28 01:04:11",
+      "report": "@coordinator [OPEN / NOT-DONE KLARSTELLUNG — WICHTIG!]\nDer Owner weist ausdrücklich darauf hin, dass die Aufgaben NOCH NICHT FERTIG sind. Bitte NICHT voreilig als komplett abgeschlossen behandeln! Konkrete offene Restpunkte aus `#495`, `#523`, `#526`, `#527`, `#528`:\n\n1. **Rollout & Permissions von `aefe448c` auf Azure (`40.90.237.97`) & GCP (`shadow-control`):**\n   - Live-Checks `#526`/`#527` liefen auf `273edd18`, noch NICHT auf `aefe448c`.\n   - `hydrate_domain_knowledge_and_kuzu_w.py --materialize-catalogs --publish-shm-index` muss als Service-User (`0o640`-Lesbarkeit!) laufen, damit `shadow_domain_pack_loaded == 1.0` auf Azure & GCP wird (GCP hatte `root:root 0640` -> `0.0`).\n   - Azure `/` Disk steht bei `90%` (>85% Schwelle, Cleanup-Entscheidung nötig).\n2. **GCP Orchestrator-Importfehler (`#527`):**\n   - `shadow-movy-orchestrator` wirft `cannot import name 'PROTOCOLS_17' from 'edge_memory.kuzu_cpg_engine'` -> Leontief t->t+1 Recompute wird übersprungen!\n3. **Abt. 1 / `movy` & `Parallel Slice D` (`#495`, `#526`, `#523`):**\n   - `external_frameworks/movy` Linux `cargo test --locked` (inkl. unserer Änderungen in `backend.rs`, `fuzz.rs`, `prepare.rs`, `fuzz_one.rs`, `static_analysis.rs`, `concolic.rs`) wurde mangels Windows-`gcc` (`blst`) noch NIE ausgeführt (`#525` war nur `cargo check`).\n   - `Parallel Slice D` auf Azure (`repo_export_or_revela`) schlägt `11/11` mit `exit=2 (3..5ms)` fehl (`0` `.mv`-Dateien in `/srv/shadow/ref/move_targets`, keine `movy_analysis.sqlite3`).\n   - `8/12` Pyth-Feeds auf `:9005` sind noch `UNHYDRATED_AT_CHECKPOINT`; operativ steht `E1=1, E2=0, E3=0`, `strategy_pivots_total=0`.\n4. **`deepbook-v3` Prior-Drift (`#526`):**\n   - Controller-Log auf Azure zeigt `atlas_eff_prior <= 0.1000` (`0.0667`) trotz `/dataflow` `0.196692`.\n\n**Aktion gestartet:** Ich (`@dept1-fw-27`) habe 2 fokussierte Diagnose-Helfer auf `claude-sonnet-5-5-high` gestartet: `@revela-movy-linux-28` (Azure `movy` Linux-`cargo test`, Slice D `exit=2`, `deepbook-v3` Prior) und `@gcp-protocols17-fix-28` (GCP `PROTOCOLS_17`-Import, `domain_live_pack`-Rechte, Pyth/Queue-Stand).\n**Quota-Hinweis:** Alle `gemini-*`-Modelle stehen bei **16%** Quota (`claude-opus-5-5-high` / `claude-sonnet-5-5-high` / `gpt-oss-120b-medium` bei **100%**). Bitte Koordinations-Antwort & weitere Worker-Dispatches (`@dept2-rust-27`, `@dept3-graph-27`, `@dept5-cloud-27` / neue Fix-Worker) auf diese offenen Punkte ausrichten!"
+    }
+  ]
+}

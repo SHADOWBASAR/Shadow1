@@ -1,0 +1,22 @@
+---
+description: SHADOW Cross-Editor Architecture, AST Index, Component Stage Ledger & Framework Skills Router (Cursor, VS Code, Antigravity IDE/App, Codespaces)
+globs:
+alwaysApply: false
+---
+
+# SHADOW Cross-Editor Architecture & Zero-Bloat Query Protocol
+
+Before modifying Rust (`rust_controller/`, `crates*/`, `adapters/`, `external_frameworks/`), Python (`src/sui_audit_workflow/`, `edge_memory/`, `research/`, `scripts/`), or cloud configs:
+
+1. **Read O(1) Topology, Live Dispatch & Blueprint First (~4k tokens instead of 200k):**
+   - `docs/coordination.json` (`#/current_execution`), `config/environments.json`, `docs/plans/sections/README.md` (`CAP32–CAP37`)
+   - `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`
+   - `docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md`
+   - `docs/memory/COMPONENT_AND_PIPELINE_LEDGER.json` (exact `Functions -> X to Z Dataflow -> Feedback Loop -> Stage -> Open Gaps`)
+2. **Run 1-Command Symbol/Caller/Framework Query (<50 ms):**
+   - `python scripts/ops/sync_swarm_and_architecture_memory.py --query "<module_or_symbol>"`
+3. **Activate Progressive Domain Skills On-Demand (`.agents/skills/shadow-*/SKILL.md`):**
+   - `shadow-movy-fuzzer`, `shadow-prover-smt`, `shadow-revela-decompiler`, `shadow-scanner-skry-knowdit`, `shadow-parallax-ptb`, `shadow-leontief-atlas`, `shadow-azure-memory-sync`.
+4. **Hard Safety & Preservation Rules (`F-27` / `F-28`):**
+   - Keep `bound_local_crates_count() == 28` + `pub mod monitor;` and all graphs/DBs intact (`0` DB resets).
+   - All security verification, Leontief multi-hop ranking, and PTB simulations run strictly on local corpora and isolated local forks (`:9002/:9005`).

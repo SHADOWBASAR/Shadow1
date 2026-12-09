@@ -1,8 +1,15 @@
 # Defensive Sui Move Security Research
 
-Gemeinsamer aktueller Einstieg: `docs/00-EDITOR-HANDOFF.md`. Fatma-Laufzeitbestand ist Wiederherstellungsquelle; aktuelles Ziel, Datasetbindung und Belege aus Konfiguration/Fortschritt lesen.
+## Aktueller Cross-AI Einstieg (Stand `2026-12-05`)
 
-## Gemeinsame Koordination (aktueller Nutzerauftrag, 13.11.2026)
+- **Einziger maßgeblicher Einstieg & Dispatch:** [`AGENTS.md`](../AGENTS.md), [`docs/coordination.json`](../docs/coordination.json) (`#/current_execution`), [`docs/progress.json`](../docs/progress.json) (`#/pkg72_73_azure_live_and_gcp_staging_verification_2026_12_05`), [`config/environments.json`](../config/environments.json) und [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](../docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json).
+- **Aktiver Integrations- & Release-Stand (`PKG-73`):** Desktop `C:/Users/User/Desktop/Shadow1` auf Branch `feat/movy-01-06-integration` (Gate-Worktree `Shadow1-PKG28C-Uebergabe`, geschützte Referenz `Shadow1-main` unverändert lassen); Azure `40.90.237.97` live auf Release `326bb815` (`6/6` Movy-Worker, `12/12` Pyth+Kùzu, `5/5` Knowledge-Stores, `[E1->E2 DisjointDispatch]`, **`E2=0`, `E3=0`, `full_loop_accepted=false`**); SonarQube PR `#3` `[Passed]`, GitLab `6/6` CI grün.
+- **Modulare Plan-Kapitel (`O(1)` statt Volllektüre):** [`docs/plans/sections/README.md`](../docs/plans/sections/README.md) (`CAP32–CAP37`) & [`docs/plans/stages/README.md`](../docs/plans/stages/README.md) (`STAGE-1..16`).
+- **GCP-Migration (`ersin.basar@web.de`):** `shadow-511912` ist `CONSUMER_SUSPENDED` (Billing inaktiv); idempotentes Migrations- & Spot-VM-Tooling liegt geprüft unter `scripts/cloud_migration/migrate_to_ersin_gcp.py` (wartet nur auf Owner `gcloud auth login ersin.basar@web.de` + Billing-Projekt-ID).
+
+## [HISTORICAL 2026-11-13] Frühere Koordination (erhalten als Nachweis)
+
+Gemeinsamer historischer Einstieg: `docs/00-EDITOR-HANDOFF.md`. Fatma-Laufzeitbestand ist Wiederherstellungsquelle; aktuelles Ziel, Datasetbindung und Belege aus `config/environments.json`, `docs/coordination.json` und `docs/progress.json` lesen.
 
 Vor Änderungen `docs/progress.json` und `docs/coordination.json` lesen; anschließend nur den zuständigen Strang in `docs/coordination.json` und relevante Symbole laden. Der Master bleibt Architekturgrundbuch; alte Benchmark-/Erfolgsangaben sind keine aktuellen Laufnachweise. Aktuelle Projekt-/Konto-/Bucket-Zuordnung ausschließlich aus `config/gcp-targets.json`.
 
@@ -36,7 +43,7 @@ Do not claim blanket authorization, legal protection, or a general Microsoft pol
 
 ## Evidence and output
 
-- Use `.github/schemas/audit-run.schema.json`, `.github/schemas/candidate-finding.schema.json`, and `.github/schemas/validation-result.schema.json` for their respective artifacts. Schema validity is data integrity only; it does not prove authorization or a finding.
+- Use `.github/schemas/audit-run.schema.json`, `.github/schemas/candidate-finding.schema.json`, and `.github/schemas/validation-result.schema.json` strictly for **external offline disclosure packets** (closed schemas; never inject unsupported fields such as `needs_sandbox_validation`). Active internal V13 runtime contracts, execution events, and verification gates on GCP `shadow-control` are governed separately by `config/system-contracts.json`. Schema validity is data integrity only; it does not prove authorization or a finding.
 - Cite source paths and lines, pinned commit, exact local command, test output, evidence hashes, assumptions, and reviewer status.
 - Do not promote a pattern match or model output to a confirmed issue without source-level reachability analysis and a local regression test.
 - Describe root cause, violated invariant, bounded impact, safe synthetic validation, and remediation. Separate confirmed behavior from hypotheses and include meaningful counter-evidence.

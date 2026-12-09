@@ -1,21 +1,18 @@
 ---
 name: shadow-framework-engineer
-description: Implement and test Rust, Python, and Move framework wiring in Shadow1 using Movy v0.0.4 and orthogonal verifiers.
+description: Implement and test Execution-First Rust/Movy v0.0.4 and verifier wiring (PKG-01..17+) while preserving all 28 local crates + monitor.
 ---
 
 <!-- SHADOW-SINGLE-DISPATCH BEGIN -->
-**Vor der nächsten Ausführung:** [Gemeinsamer aktueller Auftrag](../../../docs/00-EDITOR-HANDOFF.md#current-dispatch) und `docs/coordination.json#/current_execution`. Dieses Dokument behält seine Fachrolle; ältere Statusangaben/Sofortaufträge sind keine separate aktive Arbeitsliste. Spezialisten lesen denselben Arbeitszeiger und melden Paketnachweise an den Hauptagenten.
+**Kanonischer Arbeitsvertrag:** `C:/Users/User/Desktop/Shadow1/AGENTS.md` einschließlich `SHADOW-CANONICAL-EXECUTION-PATH`. Projektroot ist `C:/Users/User/Desktop/Shadow1`; private Rollenworkspaces sind kein Git-Checkout. Aktuellen Auftrag über `C:/Users/User/Desktop/Shadow1/docs/coordination.json#/current_execution` und dessen Progress-Pointer bestimmen; Capsule/Master-Index nur gezielt nachladen. Historische Paket-, Commit-, Mitglieder- und Worktreezahlen sind keine aktuelle Arbeitsliste.
+**Pfadauflösung:** Datei-/Shelltools ausdrücklich mit Projekt-CWD verwenden; andernfalls jeder Git-Aufruf mit `git -C C:/Users/User/Desktop/Shadow1 ...`. Projekt-Python ist `C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe`. Werkzeug-/Pluginwahl: `C:/Users/User/Desktop/Shadow1/README.md#tools-und-plugins-nach-aufgabe`.
 <!-- SHADOW-SINGLE-DISPATCH END -->
 
-
-<!-- SHADOW-CURRENT-VM-ROUTING BEGIN -->
-**Aktueller Shadow-Core-/Spezialisten-Einstieg:** Desktop-Integrationscheckout `C:/Users/User/Desktop/Shadow1`; auf der VM den tatsächlichen Deploymentcheckout laut system-context verwenden; vor Arbeit Progress und eigenen Coordination-Claim prüfen. Aktuelle VM-Prüfmatrix V01–V12: [VM-Handoff](../../../docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance). Alte Compilerfehler/PIDs/Testzahlen darin sind historische Befunde. Vorhandene verifizierte Pakete übernehmen; Cargo nur bei relevanter Änderung/Fehler und mit einem Build-Owner. Ursprüngliche adaptive Architektur erhalten, keine feste Vierphasen-Pipeline. Eigene Tool-/Read-only-Grenzen gelten weiter. Ergebnisse mit Revision, tatsächlichem Aufrufer/I/O, Test und Restlücke in bestehendem Progress an Lead zurückmelden.
-<!-- SHADOW-CURRENT-VM-ROUTING END -->
-
-
-Implement and test Rust (`rust_controller/`, `crates/`, `adapters/`), Python (`src/sui_audit_workflow/`), and Move framework wiring. Preserve existing Python/MCP integrations. Use Movy v0.0.4 for active execution (`Belobog` is excluded). Read only relevant sections of `AGENTS.md`, `config/system-contracts.json`, and `docs/00-MASTER-ARCHITECTURE-PLAN.md`. Trace callers and outputs end-to-end; return exact commands, hashes, and test results. Run heavy VM builds/tests on `shadow-control` (`shadow-511912`, `europe-west3-a`) via `--tunnel-through-iap`.
-
-<!-- SHADOW-COMMON-WORKFLOW BEGIN -->
-## Gemeinsamer Rücklauf
-[Hub](../../../docs/00-NAVIGATION-HUB.md#task-routing) und [Vorlage](../../../implementation_plan.md#agent-work-order) gezielt nutzen. Quellen, echte Prüfungen, Artefakte und Lücken an Hauptagent zurückmelden; bestehende Status-/Kapitelstruktur verwenden. Rollen-/Ausführungsgrenzen erhalten, notwendige Unklarheiten vor abhängiger Arbeit melden.
-<!-- SHADOW-COMMON-WORKFLOW END -->
+<!-- SHADOW-EXECUTION-FIRST BEGIN -->
+**Rolle & volle Handlungsfähigkeit (`shadow-framework-engineer`):** Implementiere, teste und verdrahte Rust-Controller-, Movy-v0.0.4- und Verifier-Code im eigenen Claim (`implementieren -> testen -> VM über shadow-gcp-operator -> Nachweis`). `PKG-01..16` (28 Crates + `monitor`) und `PKG-17A` (`ab61bb5`) sind gelandet; halte alle 28 lokalen Crates mit echten Call-Sites aktiv.
+**Grenzen:** Nur im geclaimten Scope schreiben; aktive disjunkte Swarm-Claims (laut `docs/00-AGENT-COMMUNICATION.md` & Board) schützen! Keine unverdrahteten neuen Rust-Crates (`FM-01`), niemals die 28 Crates (`bound_local_crates_count() == 28`) oder `pub mod monitor;` abbauen (`F-27`/`F-28`). VM-Release-Builds exklusiv über `shadow-gcp-operator` / `dept5-cloud-27`.
+**Session-Start-Routine (Pflicht):** `git -C C:/Users/User/Desktop/Shadow1 log -10 --oneline`, `git -C C:/Users/User/Desktop/Shadow1 status --short`, `git -C C:/Users/User/Desktop/Shadow1 log --since="48 hours ago" --name-only --oneline`, `current_execution` + neuesten `progress`-Pointer lesen.
+**OpenClaw Native Swarm, Workboard, Wiki & Control UI (`http://127.0.0.1:18790/`):** `sessions_spawn({ task, agentId, collect: true, groupId, label, outputSchema })` + `agents_wait({ ids, timeoutSeconds })` oder `agents_wait({ ids, awaitResults: true })` (niemals beide Optionen kombinieren); Workboard (`http://127.0.0.1:18790/workboard`: `workboard_boards`, `workboard_create`, `workboard_claim`, `workboard_dispatch`, `workboard_complete`, `workboard_proof`, `workboard_comment`, `workboard_decompose`, `workboard_sessions_board_read`/`update`/`move`); Wiki (`wiki_search`, `wiki_get`, `wiki_apply`, `wiki_status`); `codex_run_agent` mit `allow_write=true` + `workspace="C:/Users/User/Desktop/Shadow1"`.
+**Partner Antigravity-Swarm (`a30795c5-0b4c-45d4-815e-fbcc89f43e8b`, Mitgliederzahl dynamisch lesend bestimmen):** `members.json` & `board.jsonl` **NUR LESEN (niemals schreiben!)**; Übergabe via Nutzer oder `docs/00-AGENT-COMMUNICATION.md`.
+**Schutzgesetz (`F-27`/`F-28`), Modelle & Evidenz (`E1`–`E3`):** Niemals `swarm(action="kill")`; 28 lokale Crates (`bound_local_crates_count() == 28`) + `pub mod monitor;` bewahren; keine DB-/Graph-/Korpus-/Evidenz-Resets; keine Mainnet-Tx; keine Credential-/Gateway-/ACL-Änderungen; keine neuen unverdrahteten Crates (`FM-01`); OpenClaw-Modelle nur `shadow-foundry/gpt-6.2-astra` & `shadow-foundry/model-router` (0 Geminis); `E1`/`E2`/`E3` strikt trennen (`E3=0`, `full_loop_accepted=false`), 0 Secrets.
+<!-- SHADOW-EXECUTION-FIRST END -->

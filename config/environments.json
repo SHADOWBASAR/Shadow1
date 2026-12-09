@@ -1,0 +1,122 @@
+{
+  "schema_version": "2026-11-29",
+  "updated_at": "2026-12-07T12:42:00+01:00",
+  "active_pkg": "PKG-90",
+  "completed_through_pkg": "PKG-89",
+  "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
+  "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–39 in docs/plans/sections/README.md)",
+  "active_stage_dir": "docs/plans/stages",
+  "schemas_dir": "schemas",
+  "active_execution_order": [
+    "STAGE-1: PKG-53 (Repo, Schema, Routing & Worktree Foundation — DONE)",
+    "STAGE-2: PKG-48 (Branch Consolidation, SHM Fix ERR-BUS-03 & Real 5-Stage Rust CI — DONE)",
+    "STAGE-3: PKG-49 (Full 17-Protocol .mv/Revela Hydration & Zero-Mock 149B Pyth — DONE)",
+    "STAGE-4: PKG-45A/B (Move-2024 tree-sitter-move, Arrow Separation ERR-BUS-01 & 6-Engine Multi-Graph — DONE)",
+    "STAGE-5: PKG-46 & PKG-52 (Active Nonlinear Solvers t->t+1, Single SBF/Arrow Encoder & 6 Crates — DONE)",
+    "STAGE-6: PKG-47 & PKG-51 (--extra-sources, AdaptiveInvariantMutation->SMT, Inline :9005 Drain & IG/s — DONE)",
+    "STAGE-7: PKG-44 (Clean Gate Commit, CI/Sonar/CodeRabbit Sign-Off & Dual-VM Rollout — DONE)",
+    "STAGE-8: PKG-54 (GCP 17-Protocol gRPC/GraphQL/Revela Hydration, Pyth 12/12 Usable & Skry/Knowdit Live Gate — DONE)",
+    "STAGE-9: PKG-55 (Offensive 373,248 Multi-Tier Defect Space, Hebbian-Sheaf-Leontief & Closed-Loop Recombination — DONE)",
+    "STAGE-10: PKG-56A/B (6-Graph Parity Gate incl. LAN-PC Neo4j 192.168.178.41 & Jetson Orin CUDA 13.2 cuSPARSE Offload — DONE)",
+    "STAGE-11: PKG-57 (Overnight VERIFIED_E2 Forensics, SonarQube/GitHub/GitLab CI Gate & 4-Node Rollout — DONE)",
+    "STAGE-12: PKG-58 & PKG-59 (Live Daemon Recombiner, :9005 BCS TransactionData::V1 Move-VM Receipts & Jetson CUDA 13.2 Sync — DONE)",
+    "STAGE-13: PKG-60 & PKG-61 (SonarQube Zero-Issues Gate, ABI-Verified PTB Synthesis & OpenClaw Coupling — DONE)",
+    "STAGE-14: PKG-62..64 (Live Graph Analytics, --privilege-functions Movy Prior & On-Chain PTB — DONE)",
+    "STAGE-15: PKG-65..67 ([GraphActionLoop], 17-Target Rotation & SplitCoins PTB — DONE)",
+    "STAGE-16: PKG-68..73 (Function-Granular 8-Operator Leontief SHM, 28 Crates, 6/6 Movy Workers, 12/12 Pyth & Kuzu, 5 Knowledge Stores + 10D SignedU256 E1->E2 Correlator, Standalone VM Fast-Path & ersin GCP Migration Tooling — VERIFIED ON 326bb815)",
+    "STAGE-17: PKG-74..82 (4-Node Full-Power GCP 12-vCPU/112-GiB Spot, Azure Dual-Fork 1.85.2 CP 341905794, DuckDB WAL Fastpath, Adaptive 30-Class Loop & Jetson 8-Op 29k CPG — VERIFIED ON 2bc08046)",
+    "STAGE-18: PKG-84..89 (Boot-Resilient GCP /dev/shm & RemoveIPC=no, Jetson cp=341905794 Atomic SHA-256 Receipt, build_four_maps Version-Interval & Movy 100..999 Prior Order, Fail-Closed E1->E2 & :9005 Patched-Digest Gate, Dual-VM Rollout — VERIFIED ON 13d6ef3c)"
+  ],
+  "planes": {
+    "DEVELOPMENT": {
+      "role": "Single-writer code implementation & fast local tests (T0/T1/T2)",
+      "host": "windows-desktop",
+      "path": "C:/Users/User/Desktop/Shadow1",
+      "branch": "feat/movy-01-06-integration",
+      "allowed_mutations": "Disjoint claimed source/schema/doc edits + local pytest/cargo test",
+      "prohibited": "Never SCP raw dirty tarballs directly to Production VMs"
+    },
+    "GATE_AND_CI": {
+      "role": "Clean commit verification, multi-platform CI, SonarQube & CodeRabbit sign-off before any VM sync",
+      "host": "windows-desktop + GitHub/GitLab/SonarCloud/CodeRabbit",
+      "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
+      "verified_head": "f69979fd32147f1dd4452771c4fa1250f13c5c33",
+      "ci_pipelines": {
+        "github_pr": "SHADOWBASAR/Shadow1 PR #3 (CI #47646529533 4/4 success)",
+        "gitlab_mr": "antifalse-group/Shadow1 MR !2 (6 stages, pipeline #3160395356 6/6 success)",
+        "sonarqube_project": "SHADOWBASAR_Shadow1",
+        "coderabbit_config": ".coderabbit.yaml"
+      },
+      "required_checks": [
+        "python scripts/release/gitops_guard.py check-protection",
+        "python scripts/release/gitops_guard.py check-doc-integrity",
+        "python scripts/release/gitops_guard.py check-push-safety --range 52813a8c..HEAD",
+        "sonar quality-gate status -p SHADOWBASAR_Shadow1 --pull-request 3"
+      ]
+    },
+    "STAGING_AZURE": {
+      "role": "Pre-cutover VM compile, sync-manifest verification & canary check before touching /opt/shadow/current",
+      "host": "azure-shadow-control (40.90.237.97, Standard_E8ds_v4, eastus)",
+      "path": "/mnt/shadow-stage/Shadow1",
+      "verified_stage_dir": "/mnt/shadow-stage/Shadow1_d37939dd",
+      "sync_mechanism": "git bundle + gitops_guard.py sync-manifest -> verify-sync"
+    },
+    "PRODUCTION_AZURE": {
+      "role": "Active 64-GiB Heavy Verification Node (2 separate sui-fork-real 1.85.2 Mainnet CP 341905794 forks on :9002 & :9005 + 8 persistent Movy workers --time-limit 14400 + 37GB kuzu_db + 217MB kuzu_cpg.db + 18 Revela-decompiled protocols + tree-sitter 0.25.3 + Boogie/Z3/cvc5 + ArcadeDB :2480 + :9101 exporter)",
+      "host": "azure-shadow-control (40.90.237.97)",
+      "active_release_symlink": "/opt/shadow/current",
+      "verified_release_target": "/opt/shadow/current (data/memory -> /srv/shadow/prod/data/memory)",
+      "verified_commit": "13d6ef3cdbfdb28cb0323d23ca6c66e5617ef874",
+      "verified_controller_sha256": "9e74c8cf5ef440f5c225364a947fd8d5550548fbfa42efc8a9ad6e6a73a2f60f",
+      "verified_movy_sha256": "98aff07d26566618776e7786f9811e633a38eab0ef0a8150c9c6c64c3c30c9f5",
+      "verified_move_so_sha256": "fa01bd8598612b591de13ef3022a98eb7aabc6180e723e8ecd47ef611d10d96f",
+      "data_root": "/srv/shadow/prod",
+      "ipc_shm_root": "/dev/shm/shadow_ipc",
+      "readonly_ref_root": "/srv/shadow/ref",
+      "verification_readback": "/proc/<pid>/exe SHA-256 == 9e74c8cf... && data/memory -> /srv/shadow/prod/data/memory && 24/24 STORE_MANIFEST SHA-256 OK && [JetsonLeontiefReceipt] missions_rescored=796 && [JetsonReceiptConsumed] && :9101 checkpoint=341905794 && movy_control 100..999 + prior_order=1934",
+      "verified_sui_fork_real_sha256": "79ee8aaf6f136ba1713cffffe59c831e13bc41286abe4570f64d5a7845507e99",
+      "verified_mainnet_fork_checkpoint": 341905794
+    },
+    "PRODUCTION_GCP": {
+      "role": "Active 12-vCPU / 112-GiB RAM GCP Spot Heavy Verification & Step 2/2C Node (n2-custom-12-114688-ext, 32 GiB /dev/shm, 200 GB /srv/shadow, dual sui-fork-real 1.85.2 :9002/:9005 CP 341905794, 10 persistent Movy workers --time-limit 14400, Z3 4.15.3, cvc5 1.1.2, .NET 8 + Boogie 3.5.8, tree-sitter 0.25.3, Revela + Sui-Prover + Skry)",
+      "host": "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, org Ersin-basar-org 432621964961, Ersin.basar@web.de, europe-west3-a, IAP)",
+      "operational_status": "ACTIVE_RUNNING_FULL_POWER (legacy GCP accounts incl. shadow-511912 retired/unreachable)",
+      "active_release_path": "/opt/shadow/current",
+      "verified_release_target": "/opt/shadow/current (data/memory -> /srv/shadow/Shadow1_e75bc594/data/memory)",
+      "verified_commit": "13d6ef3cdbfdb28cb0323d23ca6c66e5617ef874",
+      "verified_controller_sha256": "ab31658a41ad5bea327488e8c92e2c105e005721d53d602b738de171905a2363",
+      "verified_movy_sha256": "98aff07d26566618776e7786f9811e633a38eab0ef0a8150c9c6c64c3c30c9f5",
+      "verified_sui_fork_real_sha256": "79ee8aaf6f136ba1713cffffe59c831e13bc41286abe4570f64d5a7845507e99",
+      "verified_mainnet_fork_checkpoint": 341905794,
+      "ipc_shm_root": "/dev/shm/shadow_ipc",
+      "verification_readback": "5/5 systemd units active (incl. shadow-shm-hydrate + RemoveIPC=no + linger), ctrl ab31658a... == /proc/960847/exe, 24/24 STORE_MANIFEST SHA-256 OK, [JetsonLeontiefReceipt] missions_rescored=796, [JetsonReceiptConsumed], [FullForkPtbVerifier] bcs_len=461 bcs_reject_reason=ok, 13 movy procs"
+    },
+    "EDGE_JETSON_GPU": {
+      "role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (offloads 64-GiB Azure VM)",
+      "host": "or@192.168.178.36",
+      "usb_fallback_host": "10.42.0.61",
+      "active_path": "/home/or/shadow1",
+      "canonical_python": "/home/or/venvs/shadow-gpu-current/bin/python3",
+      "resolved_venv": "/home/or/venvs/torch-cu132",
+      "runtime_manifest": "/home/or/venvs/JETSON_GPU_RUNTIME.json",
+      "verified_gpu_stack": "torch 2.15.0+cu132 | warp 1.21.0.dev0 | cupy 14.2.0 | sm_87 (8, 7)",
+      "verification_readback": "run_jetson_29k_cpg_warp_leontief.py: 29,196 real CPG nodes / 88,445 edges solved 100% GPU in 124.43ms (cuSPARSE FP64 primal 75.74ms Linf=9.71e-12 + adjoint 11.98ms Linf=1.19e-11 + CUDA FP64 Sheaf Coboundary 36.71ms); 1,035/1,802 Azure priors blended",
+      "reachability_note": "Reachable on home LAN 192.168.178.x (WAN IP 195.14.216.165 closed externally; bridged to Azure via Laptop 192.168.178.69)"
+    },
+    "LAN_PC_NEO4J": {
+      "role": "Central L3 Neo4j 5.26.0 Analytical Projection & Multi-Hop Counter-Verification Node (ff@192.168.178.41)",
+      "host": "192.168.178.41 (:22 SSH / :7474 HTTP / :7687 Bolt)",
+      "client_entrypoint": "scripts/shadow_pc_node.py --capabilities",
+      "reachability_note": "Open on home LAN 192.168.178.x; WAN IP 195.14.216.165 ports 7687/7474/22 closed from Azure — requires Reverse SSH Tunnel via Laptop + Owner NEO4J_PASSWORD & SSH pubkey for ff@192.168.178.41"
+    },
+    "PROTECTED_REFERENCE": {
+      "role": "Read-only clean main branch & immutable checkpoint/reference corpus (F-28)",
+      "paths": [
+        "C:/Users/User/Desktop/Shadow1-main (branch main @ 0ab16ba)",
+        "azure:/srv/shadow/ref/checkpoint_full",
+        "edge-jetson:192.168.178.36 (optional batch cuSPARSE/HDC co-processor)"
+      ],
+      "allowed_mutations": "NONE until full Dual-VM production sign-off by Owner"
+    }
+  }
+}

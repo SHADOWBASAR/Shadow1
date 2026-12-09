@@ -533,6 +533,8 @@ class ASIArchSwarmCoordinator:
         legacy_objects: tuple[str, ...] | list[str] | str | None = None,
         strategy_arm: str | None = None,
         update_bandit: bool = True,
+        package_version: str | None = None,
+        version_records: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Run all 4 phase-shifted dimensions of the ASI-Arch Swarm on Move source modules."""
         # Phase A: Cartographer (Cognee ECL Extract & Cognify + 4-Map Mathematical Cartography)
@@ -544,7 +546,18 @@ class ASIArchSwarmCoordinator:
             )
             for item in move_files
         ]
-        four_maps = self.cartographer.build_four_maps(modules=extracted_modules)
+        if package_version is None:
+            # Legacy context labels (e.g. pkg:v18) need not be numeric versions.
+            match = re.fullmatch(r"(?:[^:]+:)?v?([0-9]+(?:\.[0-9]+)*)", new_version)
+            package_version = match[1] if match else None
+        if version_records is None:
+            version_records = getattr(self, "version_records", None) or []
+        families = {module.package_name for module in extracted_modules} or {target_protocol}
+        four_maps = self.cartographer.build_four_maps(
+            modules=extracted_modules, package_version=package_version,
+            version_records=[r for r in version_records if r.get("family") is None
+                             or (len(families) == 1 and r["family"] in families)],
+        )
         ctx_4d = self._build_4d_context(
             extracted_modules,
             old_version=old_version,
@@ -788,6 +801,20 @@ class ASIArchSwarmCoordinator:
                 if resolved_arm == "oracle_lag_liquidation_dust_flash"
                 else f"Composed Multi-Protocol Finding ({resolved_arm})"
             )
+            fork_verified = bool(reproduced and anomalous_extraction > 0.0)
+            if fork_verified:
+                bounty_score = round(
+                    min(
+                        0.985,
+                        0.88
+                        + (0.04 if breaches else 0.0)
+                        + (0.025 if counterexample is not None else 0.0)
+                        + (0.02 if anomalous_extraction >= 1000.0 else 0.0),
+                    ),
+                    4,
+                )
+            else:
+                bounty_score = 0.0
             correlated_findings.append({
                 "composite_finding_id": f"COMPOSED-{target_mission}",
                 "strategy_arm": resolved_arm,
@@ -805,8 +832,11 @@ class ASIArchSwarmCoordinator:
                     "prover_counterexample_present": counterexample is not None,
                     "auditor_taint_slice_count": len(auditor.get("taint_slices", [])),
                 },
-                "verified_on_fork": reproduced or anomalous_extraction > 0.0,
-                "bounty_score": 0.945,
+                "verified_on_fork": fork_verified,
+                "bounty_score": bounty_score,
+                "bounty_score_gated_reason": (
+                    None if fork_verified else "requires_reproduced_on_fork_and_positive_extraction"
+                ),
                 "causal_edge_chain": [
                     "PRODUCES_MISPRICING",
                     "PROPAGATES_ACCOUNTING_DRIFT",

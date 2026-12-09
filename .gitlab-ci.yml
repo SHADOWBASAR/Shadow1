@@ -1,22 +1,108 @@
-# Complementary offline source-index check. No native workers or cloud credentials.
-# Run explicitly after GitLab project authentication and runner setup.
+# Project SHADOW — 5-Stage GitLab CI Verification Pipeline (PKG-48 / Revision 7)
+# Stages:
+#   1. index-and-guards (F-27/F-28 28 local crates, 30 defect classes, 4 AST tables)
+#   2. multi-graph-and-leontief-parity (6-Engine Multi-Graph, 3-Layer Supra-DIIM, 5 Fail-Closed Guards, SBF/Arrow Bus)
+#   3. rust-controller-and-crates-verify (Rust Controller & 28 Bound Local Crates syntactic & contract checks)
+#   4. telemetry-ipc-and-atlas-contracts (Prometheus Exporter RO, Quality Atlas Fixed-Share Hedge, Pyth 149B BCS)
+#   5. security-and-release-gate (Zero-Mock E1/E2/E3 Gate & Dual-VM Target Manifest Validation)
 workflow:
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "web"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH =~ /^(review|ci|feat)\//'
+    - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
     - when: never
-stages: [index]
-source-index:
-  stage: index
+
+stages:
+  - verify
+  - quality_and_security
+
+index-and-guards:
+  stage: verify
   image: python:3.12-slim
   timeout: 10m
   before_script:
     - apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+    - python -m pip install --quiet pytest==9.0.2 pytest-cov jsonschema z3-solver
   script:
+    - python scripts/release/gitops_guard.py check-protection --root .
+    - python scripts/release/gitops_guard.py check-doc-integrity --root .
+    - python scripts/ops/shadow_overwatch_status.py --offline-ci
     - python scripts/indexing/build_system_index.py --strict-python
-    - python -c "import json, os, pathlib; p=pathlib.Path('artifacts/gitlab'); p.mkdir(parents=True, exist_ok=True); (p/'revision.json').write_text(json.dumps({'commit':os.environ['CI_COMMIT_SHA'], 'pipeline_id':os.environ['CI_PIPELINE_ID'], 'scope':'offline-source-index'}, indent=2))"
+    - 'COV_ARGS=""; if python -c "import pytest_cov" 2>/dev/null; then COV_ARGS="--cov=src/sui_audit_workflow --cov=edge_memory --cov=research --cov=scripts --cov-report=xml:coverage.xml"; fi; python -m pytest -q -p no:cacheprovider $COV_ARGS tests/test_gitops_guard.py tests/test_worktree_ast_4tables_query.py tests/test_pkg40_five_checkers_self_audit.py'
   artifacts:
     when: always
     expire_in: 7 days
     paths:
       - artifacts/system-index/
-      - artifacts/gitlab/
+      - coverage.xml
+
+multi-graph-and-leontief-parity:
+  stage: verify
+  image: python:3.12-slim
+  timeout: 12m
+  script:
+    - 'python -m pip install --quiet --only-binary=:all: kuzu==0.11.3 real-ladybug==0.15.3 arcadedb==26.11.1.post3 numpy==2.2.6 pyarrow==20.0.0 pytest==9.0.2 jsonschema z3-solver'
+    - mkdir -p artifacts/gitlab-graph-parity
+    - python research/quality_atlas/graph_engine_parity_smoke.py kuzu > artifacts/gitlab-graph-parity/kuzu.json
+    - python research/quality_atlas/graph_engine_parity_smoke.py real-ladybug > artifacts/gitlab-graph-parity/ladybug.json
+    - python research/quality_atlas/graph_engine_parity_smoke.py arcadedb > artifacts/gitlab-graph-parity/arcadedb.json
+    - python -m pytest -q -p no:cacheprovider tests/test_pkg31_multigraph_arrow_and_cpg_links.py tests/test_pkg30_pkg32_live_leontief_atlas_and_antifp.py tests/test_arcadedb_ladybug_leontief_closed_loop.py tests/test_pkg39_zero_json_streaming_supradiim_and_hdc.py research/quality_atlas/test_effort_leontief.py
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - artifacts/gitlab-graph-parity/
+
+rust-controller-and-crates-verify:
+  stage: verify
+  image: rust:bookworm
+  timeout: 25m
+  variables:
+    CARGO_TERM_COLOR: always
+  before_script:
+    - apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev clang z3 python3 python-is-python3 python3-pytest python3-jsonschema && rm -rf /var/lib/apt/lists/*
+  script:
+    - python3 scripts/release/gitops_guard.py check-protection --root .
+    - cargo check --locked --workspace
+    - cargo check --locked --manifest-path rust_controller/Cargo.toml --tests
+    - cargo test --locked --manifest-path rust_controller/Cargo.toml --lib
+
+telemetry-ipc-and-atlas-contracts:
+  stage: verify
+  image: python:3.12-slim
+  timeout: 10m
+  script:
+    - 'python -m pip install --quiet --only-binary=:all: numpy==2.2.6 pyarrow==20.0.0 pytest==9.0.2 jsonschema protobuf requests'
+    - python -m pytest -q -p no:cacheprovider research/quality_atlas/test_release_learning.py tests/test_pyth_price_info_reader.py tests/test_exporter_movy_liveness.py tests/test_platforms_telemetry_and_gcs_sync.py tests/test_exporter_summary_fallback_isolation.py
+
+security-and-release-gate:
+  stage: quality_and_security
+  image: python:3.12-slim
+  timeout: 8m
+  script:
+    - python -m json.tool config/gcp-targets.json > /dev/null
+    - python -m json.tool config/azure-targets.json > /dev/null
+    - python -m json.tool config/environments.json > /dev/null
+    - python -m json.tool config/frameworks.json > /dev/null
+    - for f in schemas/*.json; do python -m json.tool "$f" > /dev/null; done
+    - python scripts/release/gitops_guard.py check-protection --root .
+    - python scripts/release/gitops_guard.py check-doc-integrity --root .
+    - python scripts/ops/shadow_overwatch_status.py --offline-ci
+
+shadow-clean-index:
+  stage: verify
+  image: python:3.12-slim
+  timeout: 5m
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH =~ /^feat\//'
+  script:
+    - python scripts/indexing/render_ai_ignores.py --check
+    - python -m unittest tests.test_index_allowlist -v
+    - python scripts/indexing/render_ai_ignores.py --manifest out/clean_manifest.json
+  artifacts:
+    when: on_success
+    expire_in: 14 days
+    paths:
+      - out/clean_manifest.json

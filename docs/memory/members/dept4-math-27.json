@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "dept4-math-27",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 368.4,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/dept4-math-27.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 494,
+      "time": "2026-11-27 21:44:39",
+      "report": "@coordinator [done] Abt. 4 / Stufe 5 (`PKG-46`, #488) abgeschlossen (lokale Tests & Verification, keine Cloud-Mutationen).\n\n8-Glieder-Kette:\n1. **Quelle**: `PROTOCOLS_17`, `dg_nodes`/`dg_edges`, `verified_findings_ledger.jsonl`, `pgq_sink_distances` (`DuckDB`/`SQLite`) & OpenClaw-Piloten (`version_map_pilot`, `five_conditions`, `atlas_batch_pilot`, `offline_timeseries_parity`, `telemetry_presence_check`).\n2. **Caller**: `recompute_leontief_priors_from_graph()`, `export_live_leontief_atlas_priors()`, `NonlinearGraphEngine`, `ContextualStrategyBandit.select_arm_with_details()`.\n3. **Eingabe**: `SparseCsrMatrix` oder 2D-`ndarray` (`N >= 128` + `A[target, source]`), `17` Protokolle + `module::fn`, Rang-1-Updates (`M = 16`), zyklische SCCs ($\\hat{\\rho} \\ge 0.95$).\n4. **Verarbeitung**:\n   - `src/sui_audit_workflow/nonlinear_graph_engine.py`: `compute_max_plus_h_hop_closure` auf dünnbesetztes $O(h \\cdot |E|)$ CSR-Max-Plus (`_extract_csr_edges_for_max_plus`, `< 3 ms`, `< 2 MB RAM` für `N=128`) umgestellt; `DEFAULT_SOLVENCY_RESERVES` auf alle 17 Protokolle ergänzt + `reserves.get(curr_proto, 0.0)`; `sherman_morrison_woodbury_update` mit `|denom| >= 1e-6`, `Guard 4` (`residual_rel_linf <= 1e-9`) und `M = 16` (`needs_sparse_resolve` + CSR-Fallback); `cond_warn_e1 = cond_bound > 1e6` neben `> 1e12`-Abbruch.\n   - `src/sui_audit_workflow/triplet_matrix_and_control.py`: `empirical_pulls == 0.0` (L975, L984) durch `math.isclose(..., 0.0, abs_tol=1e-12)` ersetzt (`python:S1244`).\n   - `research/quality_atlas/release_learning.py`: Kanonischer Single-Encoder `write_canonical_leontief_sbf_and_arrow()` (Arrow IPC v2 mit allen `9` Pflichtspalten + `imported_at`/`describes_code_at`/`modeled_effect_lag` + `SHADOW_SBF_V1`/`SBF_END1`-SHA256-Trailer; `export_live_leontief_atlas_priors` delegiert dorthin).\n   - `edge_memory/sync_unified_multi_graph.py:recompute_leontief_priors_from_graph`: nur diese Funktion editiert; verdrahtet alle `5` Solver (`solve_sparse_leontief_and_adjoint`, `solve_three_layer_supra_diim` über `17` Protokolle + `module::fn`, `solve_eisenberg_noe_clearing` bei $\\hat{\\rho} \\ge 0.95$, `sherman_morrison_woodbury_update`, CSR `compute_max_plus_h_hop_closure`), `HypergraphTHFProjector`, `FixedShareDiscountedHedgeCalibrator` & `apply_red_herring_sink_distance_barrier` mit echten PGQ-Sink-Distanzen (`sync_duckdb_pgq_store`).\n5. **Ausgabe**: `leontief_atlas_priors.{arrow,sbf,json}` (`17` Zeilen, 9 Pflichtspalten, 3 Zeit-Metadaten, Guard 1..5).\n6. **Writer**: `nonlinear"
+    }
+  ]
+}

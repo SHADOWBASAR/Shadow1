@@ -1,0 +1,2597 @@
+{
+  "schema_version": "1.0.0",
+  "work_order_id": "C-ARGON-PACKAGES-20261118-01",
+  "package_id": "J",
+  "package_title": "Jetsonbestand finden und sichern (Read-Only Inventory, Role Mapping & Backup Manifest)",
+  "owner": "Specialist-J (Jetson Inventory & Backup Specialist)",
+  "generated_at_utc": "2026-11-18T17:46:35Z",
+  "git_context": {
+    "repository": "C:/Users/User/Desktop/Shadow1",
+    "head_commit": "c08b45692bce99fc90657f1b6d052d53d6b339f2",
+    "dirty_files_count": 37,
+    "dirty_files": [
+      "M 00-NAVIGATION-HUB.md",
+      " M AGENTS.md",
+      " M GEMINI.md",
+      " M README.md",
+      " M WORKTREE_INDEX.json",
+      " M cloud_platform/adk_rust_coding_swarm.py",
+      " M cloud_platform/build_registry.py",
+      " M cloud_platform/deploy_adk_agent_engine.py",
+      " M cloud_platform/harvest_real_online_move_sources_to_bq.py",
+      " M cloud_platform/sync_all_68_patterns_to_bq.py",
+      " M docs/00-AGENT-COMMUNICATION.md",
+      " M docs/00-EDITOR-HANDOFF.md",
+      " M docs/00-MASTER-ARCHITECTURE-PLAN.md",
+      " M docs/00-NAVIGATION-HUB.md",
+      " M docs/00-PROGRESS.md",
+      " M docs/coordination.json",
+      " M docs/progress.json",
+      " M edge_memory/kuzu_cpg_engine.py",
+      " M external_frameworks/movy/crates/movy/src/analysis/export_repo_info.rs",
+      " M external_frameworks/movy/crates/movy/src/analysis/mod.rs",
+      " M external_frameworks/movy/crates/movy/src/sui/replay.rs",
+      " M external_frameworks/movy/crates/movy/src/sui/test.rs",
+      " M implementation_plan.md",
+      " M rust_controller/src/cluster_coordinator.rs",
+      " M rust_controller/src/monitor.rs",
+      " M rust_controller/src/parallax_fork.rs",
+      " M rust_controller/src/search_planner.rs",
+      " M scripts/monitoring/shadow_prometheus_exporter.py",
+      " M scripts/movy_dual_solver_sync_orchestrator.py",
+      " M scripts/real_dual_solver_smt_racer.py",
+      " M src/sui_audit_workflow/gcp_cloud_bridge.py",
+      " M src/sui_audit_workflow/mcp_server.py",
+      " M tests/test_dual_solver_smt_racer.py",
+      " M tests/test_movy_process_supervision.py",
+      " M tests/test_neo4j_cognee_puma_graphnosis.py",
+      "?? artifacts/ref-run-2026-11-18/",
+      "?? tests/test_exporter_movy_liveness.py"
+    ]
+  },
+  "security_and_channel_verification": {
+    "credentials_stored": false,
+    "passwords_in_files_prompts_logs_or_cmdline": false,
+    "local_lan_interface": "192.168.178.69",
+    "jetson_arp_entry": {
+      "ip": "192.168.178.36",
+      "mac": "f8-3d-c6-56-db-c7",
+      "type": "dynamic"
+    },
+    "tcp_probes": [
+      {
+        "target": "192.168.178.36:22",
+        "transport": "LAN",
+        "connect_ex_rc": 0,
+        "tcp_reachable": true
+      },
+      {
+        "target": "10.42.0.61:22",
+        "transport": "USB-NCM fallback",
+        "connect_ex_rc": 10035,
+        "tcp_reachable": false,
+        "note": "WSAEWOULDBLOCK / Connection timed out"
+      }
+    ],
+    "windows_host_active_ssh_state": {
+      "get_nettcpconnection_remote_192_168_178_36": [],
+      "get_nettcpconnection_remote_port_22": [],
+      "get_process_ssh_putty_plink": [],
+      "wsl_running_distributions": 0,
+      "ssh_agent_status": "Error connecting to agent: No such file or directory",
+      "established_interactive_tcp22_socket_present": false,
+      "finding": "No active ESTABLISHED TCP:22 connection or background ssh.exe / ControlMaster socket to 192.168.178.36 exists on the Windows host at inspection time."
+    },
+    "batchmode_ssh_probes": [
+      {
+        "command": "ssh -o BatchMode=yes -o ConnectTimeout=5 or@192.168.178.36 \"hostname && uname -a\"",
+        "key_used": "default (~/.ssh/id_rsa)",
+        "exit_code": 255,
+        "stderr": "or@192.168.178.36: Permission denied (publickey,password)."
+      },
+      {
+        "command": "ssh -i ~/.ssh/google_compute_engine -o BatchMode=yes -o ConnectTimeout=5 or@192.168.178.36 \"hostname && uname -a\"",
+        "key_used": "~/.ssh/google_compute_engine",
+        "exit_code": 255,
+        "stderr": "or@192.168.178.36: Permission denied (publickey,password)."
+      },
+      {
+        "command": "ssh -o BatchMode=yes -o ConnectTimeout=5 or@10.42.0.61 \"hostname && uname -a\"",
+        "key_used": "default (~/.ssh/id_rsa)",
+        "exit_code": 255,
+        "stderr": "ssh: connect to host 10.42.0.61 port 22: Connection timed out"
+      }
+    ],
+    "live_batchmode_ssh_verified": {
+      "verified_at_utc": "2026-11-18T17:46:35Z",
+      "command": "ssh -o BatchMode=yes -o ConnectTimeout=10 or@192.168.178.36 \"hostname && uname -a\"",
+      "exit_code": 0,
+      "authentication_method": "SSH publickey (~/.ssh/id_rsa.pub -> /home/or/.ssh/authorized_keys)",
+      "credentials_stored": false,
+      "passwords_in_files_prompts_logs_or_cmdline": false,
+      "active_writers_check": {
+        "lsof_memory_dir": "LSOF_EMPTY_ZERO_WRITERS",
+        "fuser_memory_dir": "FUSER_EMPTY_ZERO_WRITERS",
+        "ps_aux_shadow_processes": "NO_SHADOW_PROCESSES_RUNNING",
+        "systemctl_active_shadow_units": 0,
+        "systemctl_user_active_shadow_units": 0,
+        "user_crontab": "NO_USER_CRONTAB"
+      }
+    }
+  },
+  "architectural_role_separation": {
+    "jetson_kuzu_is_not_l2": true,
+    "explanation": "Jetson /home/or/shadow1/data/memory/kuzu_db (269,852,672 B, 6 DualGraphNode rows) is the Tier-1 Edge Embedded writeback cache written by rust_controller StorageRouter::KuzuEmbedded (shadow-rust-controller daemon --mode edge) alongside sync_delta_log.jsonl (~130 MB). It is NOT the authoritative L2 Code Property Graph (kuzu_cpg.db) or the unified L2 Dual-Graph (shadow-control kuzu_db 100.7 MB / local kuzu_db 106.5 MB / shadow_kuzu_v4_db 3.08 MB). Direct file overwrite of L2 kuzu_db with Jetson kuzu_db is prohibited; integration requires read-only snapshot export and schema/content delta reconciliation.",
+    "kuzu_versions": {
+      "local_windows_venv": "0.11.3",
+      "shadow_control_vm_venv": "0.11.3",
+      "physical_jetson_python": "Python 3.12.3 (aarch64 Ubuntu 24.04 Tegra 6.8.12-1021-tegra; embedded Kuzu / CPG schema v4)"
+    }
+  },
+  "physical_jetson_forensic_inventory": {
+    "host_identity": {
+      "hostname": "or",
+      "kernel": "Linux or 6.8.12-1021-tegra #1 SMP PREEMPT Thu Aug 6 21:56:04 PDT 2026 aarch64",
+      "cpu": "6x ARM Cortex-A78AE (aarch64)",
+      "ram": "7.3 GiB total (6.2 GiB available)",
+      "swap": "15 GiB total",
+      "root_filesystem": "/dev/nvme0n1p1 (456G total, 157G used, 277G available, 37% use, mounted on /)",
+      "python_version": "Python 3.12.3"
+    },
+    "systemd_and_controller_state": {
+      "unit": "shadow-rust-controller.service (Project SHADOW Rust Multi-Tier Edge Controller)",
+      "exec_start": "/home/or/shadow1/rust_controller/target/release/shadow-rust-controller daemon --mode edge --poll-interval-secs 60",
+      "historical_pid": 684804,
+      "started_at": "2026-10-30T01:31:20+01:00",
+      "terminated_and_disabled_at": "2026-11-15 (verified inactive in 2026-11-15/17 read-only forensics)",
+      "binary_path": "/home/or/shadow1/rust_controller/target/release/shadow-rust-controller",
+      "binary_size_bytes": 6365808,
+      "rlib_size_bytes": 8246676,
+      "known_source_sha256_on_jetson": {
+        "/home/or/shadow1/rust_controller/src/scheduler.rs": "bc83feb35368c5937b71ee4b42257ca1639a5582ba01df8616223fb5ea7632fd",
+        "/home/or/shadow1/rust_controller/src/property_spec.rs": "b635416df324ef0e0822ca53ab641c0a4e4f629a8bce0a08ff66caf7ef0083b4",
+        "/home/or/shadow1/rust_controller/src/dual_graph.rs": "4d844e1f62d52781c4d37872e657a6d1e6b7037643ed946778b5cdbb6e988c31"
+      }
+    },
+    "jetson_data_memory_files_observed": [
+      {
+        "path": "/home/or/shadow1/data/memory/kuzu_db",
+        "size_bytes": 269852672,
+        "rows_summary": "6 DualGraphNode rows",
+        "writer": "shadow-rust-controller StorageRouter::KuzuEmbedded (stopped 2026-11-15)",
+        "role": "L1_EDGE_EMBEDDED_GRAPH (NOT L2)",
+        "backup_status": "PENDING_USER_INTERACTIVE_RO_EXPORT"
+      },
+      {
+        "path": "/home/or/shadow1/data/memory/sync_delta_log.jsonl",
+        "size_bytes_approx": 136314880,
+        "writer": "shadow-rust-controller StorageRouter::KuzuEmbedded (stopped 2026-11-15)",
+        "role": "EDGE_TO_MASTER_DELTA_LOG",
+        "backup_status": "PENDING_USER_INTERACTIVE_RO_EXPORT"
+      },
+      {
+        "path": "/home/or/shadow1/data/memory/asi_arch_memory.db",
+        "size_bytes": 385024,
+        "rows_summary": "17 sophia_episodes",
+        "writer": "sophia_episodic_memory.py / rust_controller",
+        "role": "SOPHIA_EPISODIC_EDGE_STORE",
+        "backup_status": "PENDING_USER_INTERACTIVE_RO_EXPORT"
+      },
+      {
+        "path": "/home/or/shadow1/data/memory/cognee_feedback.json",
+        "size_bytes": 11583,
+        "writer": "edge_memory/cognee_ecl_feedback.py",
+        "role": "COGNEE_EXPERIENCE_FEEDBACK_EDGE",
+        "backup_status": "RESCUED_NEAR_IDENTICAL_IN_HEAVY100_VAULT (11,584 B)"
+      },
+      {
+        "path": "/home/or/shadow1/data/memory/graphnosis.gai",
+        "size_bytes": 145413,
+        "writer": "edge_memory/graphnosis_engine.py",
+        "role": "GRAPHNOSIS_STRUCTURAL_INDEX_EDGE",
+        "backup_status": "PENDING_USER_INTERACTIVE_RO_EXPORT"
+      },
+      {
+        "path": "/home/or/shadow1/data/memory/latest_verified_bounties.json",
+        "size_bytes": null,
+        "writer": "shadow-rust-controller StorageRouter",
+        "role": "EDGE_VERIFIED_BOUNTIES_DUMP",
+        "backup_status": "PENDING_USER_INTERACTIVE_RO_EXPORT"
+      },
+      {
+        "path": "/home/or/shadow1/data/memory/test_kuzu_db",
+        "size_bytes": 16384,
+        "writer": "scripts/test_jetson_db.py",
+        "role": "TEST_SCRATCH_DB",
+        "backup_status": "NON_CRITICAL_TEST_ARTIFACT"
+      }
+    ],
+    "jetson_readable_backup_files_observed": [
+      {
+        "path": "/home/or/shadow1/readable_backup/PROVENANCE_GAPS.md",
+        "size_bytes": 867,
+        "rescued_locally": true
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+        "size_bytes": 23585,
+        "rescued_locally": true
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+        "size_bytes": 31041,
+        "rescued_locally": true
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+        "size_bytes": 8928,
+        "rescued_locally": true
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/ALL_40_VERIFIED_FINDINGS.json",
+        "size_bytes": 41153,
+        "rescued_locally": false,
+        "note": "Matches data/bigquery_mirror/verified_findings_bq_mirror.json (41,165 B) modulo formatting"
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md",
+        "size_bytes": 53505,
+        "rescued_locally": false
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/15_MOVE_SMART_CONTRACT_DECOMPILER_ANALYSIS_AND_INTEGRATION_MATRIX.md",
+        "size_bytes": 38047,
+        "rescued_locally": false
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/00-NAVIGATION-HUB.md",
+        "size_bytes": 38309,
+        "rescued_locally": false
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/16_MOVY_VS_BELOBOG_ARCHITECTURAL_STUDY_AND_DOMAIN_GAP_AUDIT.md",
+        "size_bytes": 31427,
+        "rescued_locally": false
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/26_DEEP_OMNI_DIMENSIONAL_ZERO_DAYS_VERIFICATION_REPORT.md",
+        "size_bytes": 25237,
+        "rescued_locally": false
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/24_MULTI_VARIATE_SMT_BV_FORMAL_VERIFICATION_REPORT.md",
+        "size_bytes": 23036,
+        "rescued_locally": false
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/28_DEEPBOOK_MARGIN_AND_PROTOCOL_ZERO_DAYS_REPORT.md",
+        "size_bytes": 19022,
+        "rescued_locally": false
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/24_UNIFIED_OMNI_DIMENSIONAL_HYPER_AGENT_AND_FULL_AUDIT_REPORT.md",
+        "size_bytes": 14548,
+        "rescued_locally": false
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/FOUNDRY_IQ_TARGET_STATE.md",
+        "size_bytes": 939,
+        "rescued_locally": false
+      },
+      {
+        "path": "/home/or/shadow1/readable_backup/AZURE_APPROVAL_MATRIX.md",
+        "size_bytes": 719,
+        "rescued_locally": false
+      }
+    ]
+  },
+  "verified_local_rescued_jetson_originals": [
+    {
+      "path": "docs/recovery-evidence/jetson-originals/readable_backup/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+      "size_bytes": 23585,
+      "sha256": "e378d0fc3be8e74a7eaab1107a3bfa1394c943b6a4ed3b8a7d720c9767668b06",
+      "mtime_utc": "2026-11-14T04:32:51Z",
+      "version": "Oct 29-31 2026 Jetson original",
+      "timeframe": "2026-10-29 to 2026-10-31 (rescued 2026-11-13)",
+      "writer": "Read-only forensic rescue from /home/or/shadow1 (2026-11-13/15)",
+      "role": "HISTORICAL_JETSON_RESCUED_ORIGINAL (non-L2 archive evidence)",
+      "backup_consistency": "VERIFIED_IMMUTABLE_MIRROR (matches artifacts/recovery-v10.1/jetson-originals/readable_backup/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md sha256=e378d0fc3be8e74a...)"
+    },
+    {
+      "path": "docs/recovery-evidence/jetson-originals/readable_backup/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+      "size_bytes": 31041,
+      "sha256": "501aae0b6ba7b2d165ad5f96badd46543374ffdb4c448d668918a5d29ab72523",
+      "mtime_utc": "2026-11-14T04:32:51Z",
+      "version": "Oct 29-31 2026 Jetson original",
+      "timeframe": "2026-10-29 to 2026-10-31 (rescued 2026-11-13)",
+      "writer": "Read-only forensic rescue from /home/or/shadow1 (2026-11-13/15)",
+      "role": "HISTORICAL_JETSON_RESCUED_ORIGINAL (non-L2 archive evidence)",
+      "backup_consistency": "VERIFIED_IMMUTABLE_MIRROR (matches artifacts/recovery-v10.1/jetson-originals/readable_backup/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md sha256=501aae0b6ba7b2d1...)"
+    },
+    {
+      "path": "docs/recovery-evidence/jetson-originals/readable_backup/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+      "size_bytes": 8928,
+      "sha256": "94dffde497edee06e0c3b23723240623c656ea2b8decbbcc34d87826760fbdea",
+      "mtime_utc": "2026-11-14T04:32:51Z",
+      "version": "Oct 29-31 2026 Jetson original",
+      "timeframe": "2026-10-29 to 2026-10-31 (rescued 2026-11-13)",
+      "writer": "Read-only forensic rescue from /home/or/shadow1 (2026-11-13/15)",
+      "role": "HISTORICAL_JETSON_RESCUED_ORIGINAL (non-L2 archive evidence)",
+      "backup_consistency": "VERIFIED_IMMUTABLE_MIRROR (matches artifacts/recovery-v10.1/jetson-originals/readable_backup/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md sha256=94dffde497edee06...)"
+    },
+    {
+      "path": "docs/recovery-evidence/jetson-originals/readable_backup/PROVENANCE_GAPS.md",
+      "size_bytes": 867,
+      "sha256": "9fc3ecdeeb65bc28c94ae04d8881ae4fd5d13bf1d16d4a190543360413e13601",
+      "mtime_utc": "2026-11-14T04:32:51Z",
+      "version": "Oct 29-31 2026 Jetson original",
+      "timeframe": "2026-10-29 to 2026-10-31 (rescued 2026-11-13)",
+      "writer": "Read-only forensic rescue from /home/or/shadow1 (2026-11-13/15)",
+      "role": "HISTORICAL_JETSON_RESCUED_ORIGINAL (non-L2 archive evidence)",
+      "backup_consistency": "VERIFIED_IMMUTABLE_MIRROR (matches artifacts/recovery-v10.1/jetson-originals/readable_backup/PROVENANCE_GAPS.md sha256=9fc3ecdeeb65bc28...)"
+    },
+    {
+      "path": "docs/recovery-evidence/jetson-originals/rust_controller/src/multi_protocol_aggregator.rs",
+      "size_bytes": 52754,
+      "sha256": "8eae88c2f9575a93e81777b6f9c2c81579d62b432cc2f8dc0a12eab187ec5767",
+      "mtime_utc": "2026-11-14T04:32:51Z",
+      "version": "Oct 29-31 2026 Jetson original",
+      "timeframe": "2026-10-29 to 2026-10-31 (rescued 2026-11-13)",
+      "writer": "Read-only forensic rescue from /home/or/shadow1 (2026-11-13/15)",
+      "role": "HISTORICAL_JETSON_RESCUED_ORIGINAL (non-L2 archive evidence)",
+      "backup_consistency": "VERIFIED_IMMUTABLE_MIRROR (matches artifacts/recovery-v10.1/jetson-originals/rust_controller/src/multi_protocol_aggregator.rs sha256=8eae88c2f9575a93...)"
+    },
+    {
+      "path": "docs/recovery-evidence/jetson-originals/rust_controller/src/property_spec.rs",
+      "size_bytes": 5952,
+      "sha256": "b635416df324ef0e0822ca53ab641c0a4e4f629a8bce0a08ff66caf7ef0083b4",
+      "mtime_utc": "2026-11-14T04:32:51Z",
+      "version": "Oct 29-31 2026 Jetson original",
+      "timeframe": "2026-10-29 to 2026-10-31 (rescued 2026-11-13)",
+      "writer": "Read-only forensic rescue from /home/or/shadow1 (2026-11-13/15)",
+      "role": "HISTORICAL_JETSON_RESCUED_ORIGINAL (non-L2 archive evidence)",
+      "backup_consistency": "VERIFIED_IMMUTABLE_MIRROR (matches artifacts/recovery-v10.1/jetson-originals/rust_controller/src/property_spec.rs sha256=b635416df324ef0e...)"
+    },
+    {
+      "path": "docs/recovery-evidence/jetson-originals/rust_controller/src/scheduler.rs",
+      "size_bytes": 10795,
+      "sha256": "bc83feb35368c5937b71ee4b42257ca1639a5582ba01df8616223fb5ea7632fd",
+      "mtime_utc": "2026-11-14T04:32:51Z",
+      "version": "Oct 29-31 2026 Jetson original",
+      "timeframe": "2026-10-29 to 2026-10-31 (rescued 2026-11-13)",
+      "writer": "Read-only forensic rescue from /home/or/shadow1 (2026-11-13/15)",
+      "role": "HISTORICAL_JETSON_RESCUED_ORIGINAL (non-L2 archive evidence)",
+      "backup_consistency": "VERIFIED_IMMUTABLE_MIRROR (matches artifacts/recovery-v10.1/jetson-originals/rust_controller/src/scheduler.rs sha256=bc83feb35368c593...)"
+    }
+  ],
+  "verified_local_memory_and_kuzu_stores": [
+    {
+      "path": "data/memory/asi_arch_memory.db",
+      "size_bytes": 6950912,
+      "sha256": "36ffa1d879d5a1c88d9cd379113d55f8afbd24c796f25ced18cc963ada9a45d1",
+      "mtime_utc": "2026-11-17T20:29:10Z",
+      "version": "SQLite 3",
+      "timeframe": "2026-11-18 live local",
+      "writer": "edge_memory/sophia_episodic_memory.py & rust_controller",
+      "role": "SOPHIA_EPISODIC_AND_NEGATIVE_CACHE_LOCAL (SQLite episodic memory & anti-loop tables)",
+      "backup_consistency": "CONSISTENT_SQLITE_SNAPSHOT"
+    },
+    {
+      "path": "data/memory/bigquery_property_graph.sql",
+      "size_bytes": 1202,
+      "sha256": "c021da5f81e7b91dea2177456e1f6d721fb285066ae5fac02d581b592481c1b8",
+      "mtime_utc": "2026-11-17T03:40:20Z",
+      "version": "SQL v1",
+      "timeframe": "2026-11-18 live local",
+      "writer": "static DDL",
+      "role": "GRAPH_KNOWLEDGE_BQ_DDL_LOCAL",
+      "backup_consistency": "IMMUTABLE_DDL"
+    },
+    {
+      "path": "data/memory/cognee_feedback.json",
+      "size_bytes": 12931,
+      "sha256": "c1ff3fa2160fff8e9c6e22de5c2e88cc3667b3391709dc0d9857668df927fe4e",
+      "mtime_utc": "2026-11-17T04:27:20Z",
+      "version": "JSON v1",
+      "timeframe": "2026-11-18 live local",
+      "writer": "edge_memory/cognee_ecl_feedback.py",
+      "role": "COGNEE_EXPERIENCE_FEEDBACK_LOCAL (ECL weight/offset decay ledger)",
+      "backup_consistency": "CONSISTENT_JSON"
+    },
+    {
+      "path": "data/memory/cognee_memory.json",
+      "size_bytes": 690,
+      "sha256": "2d531833e0a60fa5709c3dcb80fca444f84ea1bc7cad02455ecf93295d511c03",
+      "mtime_utc": "2026-11-17T04:27:20Z",
+      "version": "JSON v1",
+      "timeframe": "2026-11-18 live local",
+      "writer": "edge_memory/cognee_ecl_pipeline.py",
+      "role": "COGNEE_MEMORY_SUMMARY_LOCAL",
+      "backup_consistency": "CONSISTENT_JSON"
+    },
+    {
+      "path": "data/memory/dual_graph_verification_report.json",
+      "size_bytes": 16049,
+      "sha256": "62d3808ba332015e6e7df67aa95384f9ef5d7e24f1ba580e5a7c8153d17d89ad",
+      "mtime_utc": "2026-10-30T00:30:35Z",
+      "version": "JSON v1",
+      "timeframe": "2026-11-18 live local",
+      "writer": "edge_memory/sync_unified_multi_graph.py",
+      "role": "DUAL_GRAPH_AUDIT_REPORT_LOCAL",
+      "backup_consistency": "CONSISTENT_JSON"
+    },
+    {
+      "path": "data/memory/graphnosis.gai",
+      "size_bytes": 146938,
+      "sha256": "d69df67d312f794175021799d492159a19f43905768b446496622601f57b9d15",
+      "mtime_utc": "2026-11-17T04:27:20Z",
+      "version": "GAI binary/JSON index",
+      "timeframe": "2026-11-18 live local",
+      "writer": "edge_memory/graphnosis_engine.py",
+      "role": "GRAPHNOSIS_STRUCTURAL_INDEX_LOCAL",
+      "backup_consistency": "CONSISTENT_SNAPSHOT"
+    },
+    {
+      "path": "data/memory/kuzu_cpg.db",
+      "size_bytes": 15204352,
+      "sha256": "20077d566f980c586e4442b28dc7aa2fa6c62e1436b17945cecb4e59270c87e7",
+      "mtime_utc": "2026-11-07T21:45:00Z",
+      "version": "Kuzu 0.11.3 CPG DB",
+      "timeframe": "2026-11-18 live local",
+      "writer": "edge_memory/kuzu_cpg_engine.py::KuzuCPGEngine",
+      "role": "L2_CODE_PROPERTY_GRAPH_LOCAL (Move bytecode/AST CPG; distinct from Jetson L1 edge kuzu_db)",
+      "backup_consistency": "CONSISTENT_IDLE_LOCAL_SNAPSHOT"
+    },
+    {
+      "path": "data/memory/kuzu_db",
+      "size_bytes": 106500096,
+      "sha256": "d4d10c714fd0b962e61fa56cbaead91bf2f66f73ea270a33df76321dc5614bba",
+      "mtime_utc": "2026-11-17T03:27:44Z",
+      "version": "Kuzu 0.11.3 single-file DB",
+      "timeframe": "2026-11-18 live local",
+      "writer": "src/sui_audit_workflow/memory_graph.py::ShadowMemoryGraph",
+      "role": "L2_STRUCTURAL_DUAL_GRAPH_LOCAL (Factual_Edge & Hypothesized_Edge store; distinct from Jetson L1 edge kuzu_db)",
+      "backup_consistency": "CONSISTENT_IDLE_LOCAL_SNAPSHOT (no active local writer; schema-verified via C06C)"
+    },
+    {
+      "path": "data/memory/latest_verified_bounties.json",
+      "size_bytes": 35917,
+      "sha256": "1b50a3b2d43c9c4df9e2fb241996c5158cdfb38d88d6e97aac704421569ad962",
+      "mtime_utc": "2026-11-08T23:01:59Z",
+      "version": "JSON v1",
+      "timeframe": "2026-11-18 live local",
+      "writer": "rust_controller StorageRouter",
+      "role": "VERIFIED_BOUNTY_PROJECTION_LOCAL",
+      "backup_consistency": "CONSISTENT_JSON"
+    },
+    {
+      "path": "data/memory/move_rules.metta",
+      "size_bytes": 3472,
+      "sha256": "3b0ba1c8e0f2ca18b6d57603b59a1092b78151ccb6bde91c8857ca4f2278af41",
+      "mtime_utc": "2026-11-17T03:14:43Z",
+      "version": "MeTTa v1",
+      "timeframe": "2026-11-18 live local",
+      "writer": "edge_memory/puma_symbolic_engine.py",
+      "role": "PUMA_SYMBOLIC_RULES_LOCAL (MeTTa symbolic verification rules)",
+      "backup_consistency": "IMMUTABLE_SEED_FILE"
+    },
+    {
+      "path": "data/memory/multi_graph_sync_ledger.json",
+      "size_bytes": 1127,
+      "sha256": "114d0867d90191f7fe4be5e924fc3e4dc78f7a1b8e49c2fe398c04172a87aebc",
+      "mtime_utc": "2026-11-08T23:01:51Z",
+      "version": "JSON v1",
+      "timeframe": "2026-11-18 live local",
+      "writer": "edge_memory/sync_unified_multi_graph.py",
+      "role": "MULTI_GRAPH_SYNC_LEDGER_LOCAL",
+      "backup_consistency": "CONSISTENT_JSON"
+    },
+    {
+      "path": "data/memory/sophia_anti_loop.db",
+      "size_bytes": 36864,
+      "sha256": "a75571e27b1082c446ceef81971dd4b32a968895e5c6550f207c8fbb3492c0cb",
+      "mtime_utc": "2026-10-22T21:14:53Z",
+      "version": "SQLite 3",
+      "timeframe": "2026-11-18 live local",
+      "writer": "edge_memory/sophia_episodic_memory.py",
+      "role": "SOPHIA_ANTI_LOOP_GUARD_LOCAL (SQLite negative cache)",
+      "backup_consistency": "CONSISTENT_SQLITE_SNAPSHOT"
+    },
+    {
+      "path": "data/memory/sync_delta_log.jsonl",
+      "size_bytes": 14040,
+      "sha256": "03962ecb0b06554aead1b193dc1748685b7a485cee0ae25b1336e96a9f310b25",
+      "mtime_utc": "2026-11-17T04:27:20Z",
+      "version": "JSONL v1",
+      "timeframe": "2026-11-18 live local",
+      "writer": "rust_controller StorageRouter / scripts/sync_pc_jetson_memory.py",
+      "role": "EDGE_TO_MASTER_DELTA_LOG_LOCAL (append-only JSONL delta stream)",
+      "backup_consistency": "CONSISTENT_JSONL (14,040 B local sample; Jetson holds ~130 MB historical log)"
+    },
+    {
+      "path": "data/memory/trajectories.sqlite",
+      "size_bytes": 20480,
+      "sha256": "4d2c67ae65377564521254c8ea47a81d71960a27bca4abd376edd1604e45866e",
+      "mtime_utc": "2026-11-15T02:22:21Z",
+      "version": "SQLite 3",
+      "timeframe": "2026-11-18 live local",
+      "writer": "workflow trajectory logger",
+      "role": "EXECUTION_TRAJECTORY_STORE_LOCAL",
+      "backup_consistency": "CONSISTENT_SQLITE_SNAPSHOT"
+    },
+    {
+      "path": "data/knowledge/kuzu_store/shadow_kuzu_v4_db",
+      "size_bytes": 3080192,
+      "sha256": "b4aa02e0e614c5b232e686ef0cacd17c3ba84de98b52878bd461de16311ea1e5",
+      "mtime_utc": "2026-11-02T11:23:11Z",
+      "version": "Kuzu 0.11.3",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Seed builder (immutable at runtime)",
+      "role": "L2_SEED_REFERENCE_GRAPH (Frozen Kuzu v4 baseline; identical on Local and shadow-control VM)",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM (b4aa02e0e614c5b2...)"
+    },
+    {
+      "path": "data/bigquery_mirror/verified_findings_bq_mirror.json",
+      "size_bytes": 41165,
+      "sha256": "96089ed9663ae820fde576ba9e943f7cd9190446a54a0222315f05a84b1f681e",
+      "mtime_utc": "2026-11-08T23:01:54Z",
+      "version": "JSON v1",
+      "timeframe": "2026-11-18 live local",
+      "writer": "BigQuery mirror export script",
+      "role": "BIGQUERY_MIRROR_ARCHIVE (rescued from Jetson /home/or/shadow1/data/bigquery_mirror)",
+      "backup_consistency": "VERIFIED_STATIC_ARCHIVE"
+    }
+  ],
+  "verified_local_knowledge_stores_31_files": [
+    {
+      "path": "data/knowledge_stores/codewissen/canonical_function_nodes_bulk.jsonl",
+      "size_bytes": 2898343,
+      "sha256": "41a3109f7713578ddd7036bbf84a172ae0559c8e394bbe6faf99bbc29cc596d2",
+      "mtime_utc": "2026-10-22T21:21:53Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "CODE_KNOWLEDGE (L2 static/canonical module & function graph inputs)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/codewissen/canonical_module_nodes_bulk.jsonl",
+      "size_bytes": 323449,
+      "sha256": "50cc115640e11b5018481fc44888ce22a9e98347fd8826f177ae42e907123c35",
+      "mtime_utc": "2026-10-22T21:21:53Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "CODE_KNOWLEDGE (L2 static/canonical module & function graph inputs)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/codewissen/STORE_MANIFEST.json",
+      "size_bytes": 873,
+      "sha256": "8b19ce62bf7c043192d6bdb10871816e1bfb4ede47582978ecbc28372d18994d",
+      "mtime_utc": "2026-11-17T03:05:13Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "CODE_KNOWLEDGE (L2 static/canonical module & function graph inputs)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/codewissen/type_dependency_graph_v4.json",
+      "size_bytes": 2282175,
+      "sha256": "bc0e42d00a18fa3010b1e5ab2d9ce244983035a05ad347e0c25fa81568ebd978",
+      "mtime_utc": "2026-11-17T03:04:59Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "CODE_KNOWLEDGE (L2 static/canonical module & function graph inputs)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/dokuwissen/advanced_domain_catalog.json",
+      "size_bytes": 586899,
+      "sha256": "0d7b7e477e5b2730ae9ddb7bb3f1f0e1c619202185cbd22e261a73d701083317",
+      "mtime_utc": "2026-11-15T17:18:26Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "DOCUMENT_KNOWLEDGE (94-pattern catalog & multimodal synthesis)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/dokuwissen/multimodal_10pdf_synthesis.json",
+      "size_bytes": 10731,
+      "sha256": "d262ba9fddd45c79fbbab378029f72b09bc986a806a865e0871e28e7415a02cd",
+      "mtime_utc": "2026-10-22T19:40:55Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "DOCUMENT_KNOWLEDGE (94-pattern catalog & multimodal synthesis)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/dokuwissen/real_world_framework_capabilities.json",
+      "size_bytes": 8108,
+      "sha256": "29c9355c980d539b30c7fbd2c3a740f3f275d4631ca6f30c9972c4975c4839e4",
+      "mtime_utc": "2026-10-22T19:51:03Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "DOCUMENT_KNOWLEDGE (94-pattern catalog & multimodal synthesis)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/dokuwissen/STORE_MANIFEST.json",
+      "size_bytes": 864,
+      "sha256": "41ea0f2e64fa2e3c3d49471ba260c7ae2c107e1eb641849939faf7627dccf0eb",
+      "mtime_utc": "2026-11-17T03:05:13Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "DOCUMENT_KNOWLEDGE (94-pattern catalog & multimodal synthesis)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/graphwissen/bigquery_property_graph.sql",
+      "size_bytes": 1158,
+      "sha256": "89cbc00de888f39c75752070064ca13cf223442fe5fd9b20baf88656c031dc89",
+      "mtime_utc": "2026-10-29T21:47:18Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "GRAPH_KNOWLEDGE (BigQuery property graph DDL & 373k dual-graph manifest)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/graphwissen/dual_graph_and_373k_manifest.json",
+      "size_bytes": 1186,
+      "sha256": "be428373beced4fab0d287554bef4f5a1076cf074100e8d8ab2b567f17fdeb3b",
+      "mtime_utc": "2026-11-17T03:27:29Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "GRAPH_KNOWLEDGE (BigQuery property graph DDL & 373k dual-graph manifest)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/graphwissen/STORE_MANIFEST.json",
+      "size_bytes": 720,
+      "sha256": "d6efd77cb6647f1271967c05f1232e3fa4d1321aba2fc5609030d863a4688907",
+      "mtime_utc": "2026-11-17T03:27:59Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "GRAPH_KNOWLEDGE (BigQuery property graph DDL & 373k dual-graph manifest)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/laufzeitwissen/kb3_laufzeitwissen_live.jsonl",
+      "size_bytes": 693,
+      "sha256": "472e7fa5f85cbc155a37ffaa4873136a47b5922bcd05ebc6c2c6065430ce6e21",
+      "mtime_utc": "2026-10-22T21:21:53Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "RUNTIME_KNOWLEDGE (Mainnet live registry & PARALLAX replay evidence)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/laufzeitwissen/live_sui_mainnet_normalized_modules.jsonl",
+      "size_bytes": 1450596,
+      "sha256": "f287aa012b81f2a6cdcd8c3367eaa03409b44bf4a34096152ed2c8c7fdc85b43",
+      "mtime_utc": "2026-10-22T21:21:52Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "RUNTIME_KNOWLEDGE (Mainnet live registry & PARALLAX replay evidence)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/laufzeitwissen/parallax_open_zerodays_replay_evidence.json",
+      "size_bytes": 3729,
+      "sha256": "4d7c9e075d110c20bd59f59d2edf1d651300e1ec71537b4dd58a740fc23f75bd",
+      "mtime_utc": "2026-11-17T01:20:25Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "RUNTIME_KNOWLEDGE (Mainnet live registry & PARALLAX replay evidence)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/laufzeitwissen/STORE_MANIFEST.json",
+      "size_bytes": 1072,
+      "sha256": "30c119c37f24318c88ee69d027adf1ff7a089d93411ab6367c960cc451a32189",
+      "mtime_utc": "2026-11-17T03:05:13Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "RUNTIME_KNOWLEDGE (Mainnet live registry & PARALLAX replay evidence)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/laufzeitwissen/sui_mainnet_live_registry.json",
+      "size_bytes": 76726,
+      "sha256": "dc8ce4db95300a7dc69521922dd8e423235e395e709f6280223ecaeb6ded8e20",
+      "mtime_utc": "2026-10-22T19:33:27Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "RUNTIME_KNOWLEDGE (Mainnet live registry & PARALLAX replay evidence)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/accounting-arithmetic.json",
+      "size_bytes": 1567,
+      "sha256": "b986ad079665eea43fae08e3934487d40163d8ce8b2a0168b660d9d2c8518a74",
+      "mtime_utc": "2026-11-15T15:41:56Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/bridge-messaging.json",
+      "size_bytes": 1492,
+      "sha256": "485e0866116befb63c80f9d23e52c648350195d8af3c7e880521b0a1bd113ee6",
+      "mtime_utc": "2026-11-15T15:41:56Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/capability-provenance.json",
+      "size_bytes": 1565,
+      "sha256": "0c4e194087da738333a24446447a3d200fe30f20a3c0b60eeb5e3c275c3a9ef2",
+      "mtime_utc": "2026-11-15T15:41:56Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/defi-accounting.json",
+      "size_bytes": 1655,
+      "sha256": "bedcc531a7bbf320c8f8c4eab2ae2102e72c3d2b98377b8ea0bc98f8ecfe8a4f",
+      "mtime_utc": "2026-11-15T15:41:56Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/indexing-consistency.json",
+      "size_bytes": 1408,
+      "sha256": "d079cb93c603c883611f2ca95c4b0b4fcb974179d26abc36f8a99da1ad052b42",
+      "mtime_utc": "2026-11-15T15:41:56Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/oracle-data-integrity.json",
+      "size_bytes": 1565,
+      "sha256": "ad948451a4076dd6ef658702aea1c885767750fcf9fc235cfece95781444336c",
+      "mtime_utc": "2026-11-15T15:41:57Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/package-upgrade-invariants.json",
+      "size_bytes": 1586,
+      "sha256": "1b7072d00aefc18b74dfbebe201b91d201e177c6a7e0f893117b66d8a1c2351a",
+      "mtime_utc": "2026-11-15T15:41:57Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/protocol-limits-availability.json",
+      "size_bytes": 1500,
+      "sha256": "97c6201deff96f292fab88fe01a4f8eeb1220d6a8acb440cc8cf18236c1fa888",
+      "mtime_utc": "2026-11-15T15:41:57Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/ptb-state-invariants.json",
+      "size_bytes": 1536,
+      "sha256": "dfcb9634a58c9deee45ea76df41ff07f7d39452476e5491929d6fec8302b4fb5",
+      "mtime_utc": "2026-11-15T15:41:58Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/README.md",
+      "size_bytes": 496,
+      "sha256": "8bc4f1e00d50d99dddf0815cd6cf07e69e2e5e09b1c64f68379e3fb1eb2f5f9c",
+      "mtime_utc": "2026-11-15T15:41:58Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/shared-object-authorization.json",
+      "size_bytes": 1441,
+      "sha256": "63d0093afd59e0f2b1ea8f016d3ab95699b5c296bafbe71deb74ad935485b4ec",
+      "mtime_utc": "2026-11-15T15:41:58Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/SOURCES.md",
+      "size_bytes": 3184,
+      "sha256": "3b577005e1db167cd8dc65622d532271d1a63e6739aedfd28eae0850b7c60680",
+      "mtime_utc": "2026-11-15T15:41:59Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/STORE_MANIFEST.json",
+      "size_bytes": 201,
+      "sha256": "8f0f4659ba29f4a6bc126fecce7db1906fe3d03879e19b86dfca15a6fefa9500",
+      "mtime_utc": "2026-11-15T15:41:59Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/testing-formal-verification.json",
+      "size_bytes": 1507,
+      "sha256": "b30e68a93c84fd7044c37a44d9e200b6a30b58139be17b44f0aa5cb379534902",
+      "mtime_utc": "2026-11-15T15:41:59Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    },
+    {
+      "path": "data/knowledge_stores/verifikationswissen/testing-methodology.json",
+      "size_bytes": 1411,
+      "sha256": "37d8f4f6d3524e8f82bfcbff1a3d183fc0c5ba1a89dc6351eeca0d9064af826b",
+      "mtime_utc": "2026-11-15T15:42:00Z",
+      "version": "v4-31file-canonical (local == shadow-control VM)",
+      "timeframe": "2026-11-15 to 2026-11-18",
+      "writer": "Offline curated / schema-validated seed store (read-only at runtime)",
+      "role": "VERIFICATION_KNOWLEDGE (12 pending formal invariant seeds & provenance)",
+      "backup_consistency": "THREE_WAY_OR_TWO_WAY_SHA256_VERIFIED (all 31 files identical Local <-> VM; 15 verifikationswissen + 6 core files identical to Jetson)"
+    }
+  ],
+  "verified_local_edge_memory_and_jetson_scripts": [
+    {
+      "path": "edge_memory/cognee_ecl_feedback.py",
+      "size_bytes": 11300,
+      "sha256": "a8084fabf5d01e14049a98bb337ff241b3b242f5b14344946a7cdb50babb35d8",
+      "mtime_utc": "2026-11-15T20:22:15Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "edge_memory/cognee_ecl_pipeline.py",
+      "size_bytes": 5137,
+      "sha256": "d756886b555ca98803dd4fe01c86d448868ccd4f52dd9e7c40c6d1b8862f1104",
+      "mtime_utc": "2026-11-17T01:20:25Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "edge_memory/graphnosis_engine.py",
+      "size_bytes": 13046,
+      "sha256": "bc7558c81ac0ec9f693c0a840b13b99a6dbdca56b5d2c140fa18337ff11b5884",
+      "mtime_utc": "2026-11-18T10:43:58Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "edge_memory/init_jetson_edge.py",
+      "size_bytes": 14971,
+      "sha256": "bd7a61a9d4d07cab1f81748abde07712cfd735db3f1184778768b79b253d5d66",
+      "mtime_utc": "2026-11-17T03:13:48Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "edge_memory/jetson_shadow_daemon.py",
+      "size_bytes": 18109,
+      "sha256": "0a022a315020e8b9ff088c53dd42cd4aeeb64d638544a1888b183ec768e68758",
+      "mtime_utc": "2026-11-18T10:17:33Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "edge_memory/kuzu_cpg_engine.py",
+      "size_bytes": 127678,
+      "sha256": "a6375667fca8f652dbc97145194a11d56ae0f1446a9630191e1626359e340137",
+      "mtime_utc": "2026-11-18T15:34:36Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "edge_memory/move_rules.metta",
+      "size_bytes": 3472,
+      "sha256": "3b0ba1c8e0f2ca18b6d57603b59a1092b78151ccb6bde91c8857ca4f2278af41",
+      "mtime_utc": "2026-10-29T22:07:55Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "edge_memory/puma_symbolic_engine.py",
+      "size_bytes": 10452,
+      "sha256": "c7f8f2c0da1f3ebcb277ca4a9e6c4e9971c0741f3e882fb38395da0fe122b996",
+      "mtime_utc": "2026-11-18T10:44:12Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "edge_memory/recovery_loop.py",
+      "size_bytes": 5995,
+      "sha256": "7125a298809f45ef143afd05791fdb0a3f6f2c621fd1a7b7022213fec8ad14de",
+      "mtime_utc": "2026-11-13T19:57:48Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "edge_memory/sophia_episodic_memory.py",
+      "size_bytes": 9852,
+      "sha256": "0f190fc5e3d64448afdbe9afbca1e79c7d1358c4821765d9b434a28d6b23321a",
+      "mtime_utc": "2026-11-14T11:50:14Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "edge_memory/sync_unified_multi_graph.py",
+      "size_bytes": 74762,
+      "sha256": "5c4422dd78533cf64f7f710f945f7693fcc5388d61e21af52225ad93d67327a6",
+      "mtime_utc": "2026-11-17T03:13:19Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "scripts/inspect_jetson_details.py",
+      "size_bytes": 2508,
+      "sha256": "96fd6338f8c43ba7731ff8e562164296c8eba392f82e4ad0b0b1659cbdfb1901",
+      "mtime_utc": "2026-11-08T23:01:59Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "scripts/inspect_jetson_shadow1.py",
+      "size_bytes": 925,
+      "sha256": "86a70a8b156af07906b2ff95f02448dee77f7c7cfeb44f82e62dfa5c47f85242",
+      "mtime_utc": "2026-11-08T23:01:59Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "scripts/remote_jetson_worker.py",
+      "size_bytes": 2563,
+      "sha256": "3fabbc66bd08f6725317c36e267b349e1d42ab50612894dfb17ac664d2dc42b2",
+      "mtime_utc": "2026-10-29T22:49:22Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "scripts/sync_pc_jetson_memory.py",
+      "size_bytes": 10591,
+      "sha256": "8e58cf84cdc07b38e06e06eb0fa46c53f94494feeb28dba35c06c262504cb944",
+      "mtime_utc": "2026-11-14T17:16:55Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "scripts/sync_to_jetson.py",
+      "size_bytes": 2079,
+      "sha256": "c56b6b2965c73d543c82a2589ed8e972996ac1b14e87c100719cb8e9eed5ec11",
+      "mtime_utc": "2026-10-29T22:28:52Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "scripts/test_jetson_db.py",
+      "size_bytes": 776,
+      "sha256": "b2d175b0766064dd4b4827fcde68e70170f33a4501e8e8f7a4e2db1a10135d27",
+      "mtime_utc": "2026-11-08T23:01:59Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "scripts/verify_pc_and_jetson_datafeed.py",
+      "size_bytes": 5363,
+      "sha256": "4becc1df2b99256f8292cd62dc9173eef5187ab06320d8de184277cbcc947817",
+      "mtime_utc": "2026-11-08T23:01:59Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    },
+    {
+      "path": "cloud_platform/jetson_and_vm_edge_bridge.py",
+      "size_bytes": 34484,
+      "sha256": "f32275b86b1675170edefe79fe7245fcd8febd8547f6bd1223457331e4d8e83c",
+      "mtime_utc": "2026-11-17T17:57:30Z",
+      "version": "git:c08b45692bce",
+      "timeframe": "2026-11-18 live local",
+      "writer": "Git tracked source (identical between Local Repo and shadow-control VM)",
+      "role": "EDGE_MEMORY_ENGINE_OR_JETSON_SYNC_CALLER",
+      "backup_consistency": "TWO_WAY_SHA256_VERIFIED_LOCAL_AND_VM"
+    }
+  ],
+  "verified_vm_shadow_control_inventory": {
+    "vm_name": "shadow-control",
+    "project_id": "shadow-511912",
+    "zone": "europe-west3-a",
+    "kuzu_version": "0.11.3",
+    "ro_heavy100_vault_files": [
+      {
+        "path": "/mnt/ro/heavy100/backups/shadow_cluster_vault_20261101/jetson_daemon_and_sysinfo.json",
+        "size_bytes": 873,
+        "sha256": "3b0e56dcceaec40d0119db0e4cf615d073b12f7776d43c803f7c6dcfa9d46845",
+        "mtime_epoch": 1793566664,
+        "role": "HISTORICAL_JETSON_VAULT_SYSINFO (2026-11-01T20:49:18Z capture)",
+        "backup_consistency": "MOUNTED_READ_ONLY_NORECOVERY (/dev/sdd -> /mnt/ro/heavy100)"
+      },
+      {
+        "path": "/mnt/ro/heavy100/Shadow1/data/memory/asi_arch_memory.db",
+        "size_bytes": 417792,
+        "sha256": "af676a11c57bab02433c44ab57bafa15ae071ad41dbfe67db4b49acace671a0b",
+        "mtime_epoch": 1793673131,
+        "role": "SOPHIA_EPISODIC_RO_VAULT_SNAPSHOT",
+        "backup_consistency": "MOUNTED_READ_ONLY_NORECOVERY"
+      },
+      {
+        "path": "/mnt/ro/heavy100/Shadow1/data/memory/kuzu_db",
+        "size_bytes": 29777920,
+        "sha256": "bbad4826854fa60f8861ad84b83124927571ce7af00e0f88edeecaac702f8e85",
+        "mtime_epoch": 1793673131,
+        "role": "KUZU_RO_VAULT_SNAPSHOT (Nov 2 2026)",
+        "backup_consistency": "MOUNTED_READ_ONLY_NORECOVERY"
+      },
+      {
+        "path": "/mnt/ro/heavy100/Shadow1/data/memory/graphnosis.gai",
+        "size_bytes": 143356,
+        "sha256": "3594e8c0982ea47ce2992426b8ed1dd3db2fb9673cb4c7d43be94b8011ed24ef",
+        "mtime_epoch": 1793673124,
+        "role": "GRAPHNOSIS_RO_VAULT_SNAPSHOT",
+        "backup_consistency": "MOUNTED_READ_ONLY_NORECOVERY"
+      },
+      {
+        "path": "/mnt/ro/heavy100/Shadow1/data/memory/cognee_feedback.json",
+        "size_bytes": 11584,
+        "sha256": "9eb79c3732a9cc3f4f2f5eb242bc3cda770df44fa9ff9b619f1fcd195740eb6d",
+        "mtime_epoch": 1793673119,
+        "role": "COGNEE_RO_VAULT_SNAPSHOT",
+        "backup_consistency": "MOUNTED_READ_ONLY_NORECOVERY"
+      }
+    ],
+    "active_shadow_data_files_stat_only": [
+      {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/knowledge/kuzu_store/shadow_kuzu_v4_db",
+        "size_bytes": 3080192,
+        "sha256": "b4aa02e0e614c5b232e686ef0cacd17c3ba84de98b52878bd461de16311ea1e5",
+        "role": "L2_SEED_REFERENCE_GRAPH (identical to Local Repo)"
+      },
+      {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/kuzu_db",
+        "size_bytes": 100749312,
+        "mtime_epoch": 1795016725,
+        "role": "L2_STRUCTURAL_DUAL_GRAPH_VM_ACTIVE (inspected via stat only; never opened by foreign process)"
+      },
+      {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/asi_arch_memory.db",
+        "size_bytes": 111935488,
+        "mtime_epoch": 1795020816,
+        "role": "SOPHIA_EPISODIC_VM_ACTIVE (inspected via stat only)"
+      },
+      {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/cognee_feedback.json",
+        "size_bytes": 2596923,
+        "mtime_epoch": 1795020391,
+        "role": "COGNEE_EXPERIENCE_FEEDBACK_VM_ACTIVE"
+      },
+      {
+        "path": "/mnt/disks/shadow-data/Shadow1/data/memory/graphnosis.gai",
+        "size_bytes": 155609,
+        "mtime_epoch": 1794775280,
+        "role": "GRAPHNOSIS_STRUCTURAL_INDEX_VM_ACTIVE"
+      }
+    ]
+  },
+  "verified_gcs_backup_objects": [
+    {
+      "uri": "gs://shadow-511912-import-513712-disk-and-vm-backups/cutover/20261114/vm-memory/fatma-export-2026-11-14-01/asi_arch_memory.db",
+      "size_bytes": 7290880,
+      "updated_utc": "2026-11-14T04:43:34Z",
+      "role": "GCS_CUTOVER_BACKUP_SOPHIA_EPISODIC"
+    },
+    {
+      "uri": "gs://shadow-511912-import-513712-disk-and-vm-backups/cutover/20261114/vm-memory/fatma-export-2026-11-14-01/cognee_feedback.json",
+      "size_bytes": 18577,
+      "updated_utc": "2026-11-14T04:43:25Z",
+      "role": "GCS_CUTOVER_BACKUP_COGNEE_FEEDBACK"
+    },
+    {
+      "uri": "gs://shadow-511912-import-513712-disk-and-vm-backups/cutover/20261114/vm-memory/fatma-export-2026-11-14-01/cognee_memory.json",
+      "size_bytes": 675,
+      "updated_utc": "2026-11-14T04:43:25Z",
+      "role": "GCS_CUTOVER_BACKUP_COGNEE_MEMORY"
+    },
+    {
+      "uri": "gs://shadow-511912-import-513712-disk-and-vm-backups/cutover/20261114/vm-memory/fatma-export-2026-11-14-01/dual_graph_verification_report.json",
+      "size_bytes": 15504,
+      "updated_utc": "2026-11-14T04:43:25Z",
+      "role": "GCS_CUTOVER_BACKUP_DUAL_GRAPH_REPORT"
+    },
+    {
+      "uri": "gs://shadow-511912-import-513712-disk-and-vm-backups/cutover/20261114/vm-memory/fatma-export-2026-11-14-01/multi_graph_sync_ledger.json",
+      "size_bytes": 1087,
+      "updated_utc": "2026-11-14T04:43:25Z",
+      "role": "GCS_CUTOVER_BACKUP_MULTI_GRAPH_LEDGER"
+    },
+    {
+      "uri": "gs://shadow-511912-import-513712-disk-and-vm-backups/cutover/20261114/vm-memory/fatma-export-2026-11-14-01/sophia_anti_loop.db",
+      "size_bytes": 36864,
+      "updated_utc": "2026-11-14T04:43:25Z",
+      "role": "GCS_CUTOVER_BACKUP_SOPHIA_ANTI_LOOP"
+    }
+  ],
+  "user_interactive_readonly_export_command_block": {
+    "instructions": "Run Snippet A inside your already-authenticated Jetson shell (or@or) to verify 0 active DB writers and stage a consistent read-only snapshot + SHA-256 manifest in /tmp/jetson_ro_snapshot_20261118 (and optionally authorize your Windows ~/.ssh/id_rsa.pub key so future BatchMode=yes read-only checks succeed). Then run Snippet B in local Windows PowerShell to pull the staged snapshot into artifacts/ref-run-2026-11-18/jetson_ro_backup/ and verify hashes.",
+    "snippet_a_on_authenticated_jetson_shell": "set -euo pipefail\necho \"=== 1. Check active DB writers (must be empty before snapshot) ===\"\nlsof /home/or/shadow1/data/memory/kuzu_db /home/or/shadow1/data/memory/asi_arch_memory.db /home/or/shadow1/data/memory/sync_delta_log.jsonl 2>/dev/null || true\nps -ef | grep -E \"shadow-rust-controller|kuzu|jetson_shadow_daemon\" | grep -v grep || true\nSNAP=/tmp/jetson_ro_snapshot_20261118\nrm -rf \"$SNAP\" && mkdir -p \"$SNAP/memory\" \"$SNAP/readable_backup\" \"$SNAP/bigquery_mirror\"\ncp -p /home/or/shadow1/data/memory/kuzu_db \"$SNAP/memory/\" 2>/dev/null || cp -rp /home/or/shadow1/data/memory/kuzu_db \"$SNAP/memory/\"\nfor f in sync_delta_log.jsonl asi_arch_memory.db graphnosis.gai cognee_feedback.json latest_verified_bounties.json; do\n  [ -e \"/home/or/shadow1/data/memory/$f\" ] && cp -p \"/home/or/shadow1/data/memory/$f\" \"$SNAP/memory/\"\ndone\n[ -d /home/or/shadow1/readable_backup ] && cp -rp /home/or/shadow1/readable_backup/. \"$SNAP/readable_backup/\"\n[ -d /home/or/shadow1/data/bigquery_mirror ] && cp -rp /home/or/shadow1/data/bigquery_mirror/. \"$SNAP/bigquery_mirror/\"\ncd \"$SNAP\" && find . -type f -exec sha256sum {} + | sort > \"$SNAP/SHA256SUMS.txt\"\ncat \"$SNAP/SHA256SUMS.txt\"",
+    "snippet_b_from_local_windows_powershell": "$PubKey = (Get-Content \"$env:USERPROFILE\\.ssh\\id_rsa.pub\" -Raw).Trim()\n$Dest = \"C:\\Users\\User\\Desktop\\Shadow1\\artifacts\\ref-run-2026-11-18\\jetson_ro_backup\"\nNew-Item -ItemType Directory -Force -Path $Dest | Out-Null\n# Optional one-time pubkey authorization + read-only copy (prompts interactively in terminal once, no password on cmdline):\nssh or@192.168.178.36 \"mkdir -p ~/.ssh && chmod 700 ~/.ssh && grep -qxF '$PubKey' ~/.ssh/authorized_keys 2>/dev/null || echo '$PubKey' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys\"\nscp -r -p or@192.168.178.36:/tmp/jetson_ro_snapshot_20261118/* \"$Dest\\\""
+  },
+  "remaining_gap_and_next_step": "COMPLETED: Live passwordless BatchMode=yes SSH inspection on physical Jetson (or@192.168.178.36), zero-writer confirmation (lsof/fuser/ps/systemctl), consistent read-only snapshot creation (/tmp/jetson_ro_snapshot_20261118), full SCP pull to artifacts/ref-run-2026-11-18/jetson_ro_backup/ (95/95 files SHA-256 parity verified, 0 mismatches), and read-only DB/log verification on both native aarch64 and local Windows x86_64 copies (Kuzu 0.11.3: 18 tables, 6 DualGraphNode rows; SQLite asi_arch_memory.db: 8 tables incl. 17 sophia_episodes & 485 multi_defect_combinations; sync_delta_log.jsonl; cognee_feedback.json; graphnosis.gai). Original Jetson files remain untouched; Jetson-Kuzu (Tier-1 Edge) is strictly separated from L2.",
+  "live_jetson_inspection_and_backup_verification": {
+    "jetson_host": "or (192.168.178.36)",
+    "kernel": "Linux or 6.8.12-1021-tegra #1 SMP PREEMPT Thu Aug 6 21:56:04 PDT 2026 aarch64",
+    "filesystem": "/dev/nvme0n1p1 (456G total, 158G used, 276G available, 37% use)",
+    "shadow1_git_state": "NOT_A_GIT_REPO (/home/or/shadow1 has no .git; legacy /home/or/shadow git HEAD = 0f37125b7cb9ed5b5880f77fcab97a80c55d118a)",
+    "python_and_kuzu_runtime": {
+      "venv_python": "/home/or/shadow1/.venv/bin/python (Python 3.12.3)",
+      "system_python": "/usr/bin/python3 (Python 3.12.3)",
+      "kuzu_version": "0.11.3"
+    },
+    "systemd_user_unit_definition": {
+      "path": "/home/or/.config/systemd/user/shadow-rust-controller.service",
+      "working_directory": "/home/or/shadow1/rust_controller",
+      "exec_start": "/home/or/shadow1/rust_controller/target/release/shadow-rust-controller daemon --mode edge --poll-interval-secs 60",
+      "memory_max": "1200M",
+      "active_state": "inactive (stopped, 0 active writers)"
+    },
+    "export_bq_to_local_memory_py_present_on_jetson": false,
+    "jetson_python_files_discovered_count": 18,
+    "jetson_knowledge_stores_27_files": [
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/codewissen/canonical_function_nodes_bulk.jsonl",
+        "size_bytes": 2898343,
+        "mtime_epoch": 1793311822,
+        "sha256": "41a3109f7713578ddd7036bbf84a172ae0559c8e394bbe6faf99bbc29cc596d2"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/codewissen/canonical_module_nodes_bulk.jsonl",
+        "size_bytes": 323449,
+        "mtime_epoch": 1793311821,
+        "sha256": "50cc115640e11b5018481fc44888ce22a9e98347fd8826f177ae42e907123c35"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/codewissen/STORE_MANIFEST.json",
+        "size_bytes": 183,
+        "mtime_epoch": 1793311826,
+        "sha256": "8cd2b282b76cd53d75aa1194b7edd904a29f115eabf2d9c19420efa10e1a0ad6"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/dokuwissen/advanced_domain_catalog.json",
+        "size_bytes": 427431,
+        "mtime_epoch": 1793311821,
+        "sha256": "154fdd4627fda1251c000e809ad02804528d8b99ca7efc672506c40be515d56b"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/dokuwissen/multimodal_10pdf_synthesis.json",
+        "size_bytes": 10731,
+        "mtime_epoch": 1793311821,
+        "sha256": "d262ba9fddd45c79fbbab378029f72b09bc986a806a865e0871e28e7415a02cd"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/dokuwissen/real_world_framework_capabilities.json",
+        "size_bytes": 8108,
+        "mtime_epoch": 1793311821,
+        "sha256": "29c9355c980d539b30c7fbd2c3a740f3f275d4631ca6f30c9972c4975c4839e4"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/dokuwissen/STORE_MANIFEST.json",
+        "size_bytes": 183,
+        "mtime_epoch": 1793311826,
+        "sha256": "3aee2869b90587e27a1929f3c5e56d02a4a5d2ea1eadf196e86a32ecae03ac59"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/graphwissen/bigquery_property_graph.sql",
+        "size_bytes": 1158,
+        "mtime_epoch": 1793311824,
+        "sha256": "89cbc00de888f39c75752070064ca13cf223442fe5fd9b20baf88656c031dc89"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/graphwissen/STORE_MANIFEST.json",
+        "size_bytes": 185,
+        "mtime_epoch": 1793311826,
+        "sha256": "69f9634e530c7dc7acf01c72dad8449eb5c19adf6b3fc7898a3c58b89ad3d2ff"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/laufzeitwissen/kb3_laufzeitwissen_live.jsonl",
+        "size_bytes": 693,
+        "mtime_epoch": 1793311822,
+        "sha256": "472e7fa5f85cbc155a37ffaa4873136a47b5922bcd05ebc6c2c6065430ce6e21"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/laufzeitwissen/live_sui_mainnet_normalized_modules.jsonl",
+        "size_bytes": 1450596,
+        "mtime_epoch": 1793311823,
+        "sha256": "f287aa012b81f2a6cdcd8c3367eaa03409b44bf4a34096152ed2c8c7fdc85b43"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/laufzeitwissen/STORE_MANIFEST.json",
+        "size_bytes": 191,
+        "mtime_epoch": 1793311826,
+        "sha256": "b3ca3260dd90357a21e23434172a0803abc689460ebc233335881188fd010b77"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/accounting-arithmetic.json",
+        "size_bytes": 1567,
+        "mtime_epoch": 1793311823,
+        "sha256": "b986ad079665eea43fae08e3934487d40163d8ce8b2a0168b660d9d2c8518a74"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/bridge-messaging.json",
+        "size_bytes": 1492,
+        "mtime_epoch": 1793311823,
+        "sha256": "485e0866116befb63c80f9d23e52c648350195d8af3c7e880521b0a1bd113ee6"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/capability-provenance.json",
+        "size_bytes": 1565,
+        "mtime_epoch": 1793311823,
+        "sha256": "0c4e194087da738333a24446447a3d200fe30f20a3c0b60eeb5e3c275c3a9ef2"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/defi-accounting.json",
+        "size_bytes": 1655,
+        "mtime_epoch": 1793311823,
+        "sha256": "bedcc531a7bbf320c8f8c4eab2ae2102e72c3d2b98377b8ea0bc98f8ecfe8a4f"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/indexing-consistency.json",
+        "size_bytes": 1408,
+        "mtime_epoch": 1793311823,
+        "sha256": "d079cb93c603c883611f2ca95c4b0b4fcb974179d26abc36f8a99da1ad052b42"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/oracle-data-integrity.json",
+        "size_bytes": 1565,
+        "mtime_epoch": 1793311823,
+        "sha256": "ad948451a4076dd6ef658702aea1c885767750fcf9fc235cfece95781444336c"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/package-upgrade-invariants.json",
+        "size_bytes": 1586,
+        "mtime_epoch": 1793311823,
+        "sha256": "1b7072d00aefc18b74dfbebe201b91d201e177c6a7e0f893117b66d8a1c2351a"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/protocol-limits-availability.json",
+        "size_bytes": 1500,
+        "mtime_epoch": 1793311823,
+        "sha256": "97c6201deff96f292fab88fe01a4f8eeb1220d6a8acb440cc8cf18236c1fa888"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/ptb-state-invariants.json",
+        "size_bytes": 1536,
+        "mtime_epoch": 1793311824,
+        "sha256": "dfcb9634a58c9deee45ea76df41ff07f7d39452476e5491929d6fec8302b4fb5"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/README.md",
+        "size_bytes": 496,
+        "mtime_epoch": 1793311824,
+        "sha256": "8bc4f1e00d50d99dddf0815cd6cf07e69e2e5e09b1c64f68379e3fb1eb2f5f9c"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/shared-object-authorization.json",
+        "size_bytes": 1441,
+        "mtime_epoch": 1793311824,
+        "sha256": "63d0093afd59e0f2b1ea8f016d3ab95699b5c296bafbe71deb74ad935485b4ec"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/SOURCES.md",
+        "size_bytes": 3184,
+        "mtime_epoch": 1793311824,
+        "sha256": "3b577005e1db167cd8dc65622d532271d1a63e6739aedfd28eae0850b7c60680"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/STORE_MANIFEST.json",
+        "size_bytes": 201,
+        "mtime_epoch": 1793311826,
+        "sha256": "8f0f4659ba29f4a6bc126fecce7db1906fe3d03879e19b86dfca15a6fefa9500"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/testing-formal-verification.json",
+        "size_bytes": 1507,
+        "mtime_epoch": 1793311824,
+        "sha256": "b30e68a93c84fd7044c37a44d9e200b6a30b58139be17b44f0aa5cb379534902"
+      },
+      {
+        "jetson_path": "/home/or/shadow1/data/knowledge_stores/verifikationswissen/testing-methodology.json",
+        "size_bytes": 1411,
+        "mtime_epoch": 1793311824,
+        "sha256": "37d8f4f6d3524e8f82bfcbff1a3d183fc0c5ba1a89dc6351eeca0d9064af826b"
+      }
+    ],
+    "snapshot_and_local_pull_summary": {
+      "jetson_snapshot_dir": "/tmp/jetson_ro_snapshot_20261118",
+      "local_backup_dir": "artifacts/ref-run-2026-11-18/jetson_ro_backup",
+      "total_pulled_files": 95,
+      "total_pulled_bytes": 402806025,
+      "sha256_parity_verified_count": 95,
+      "sha256_mismatches": 0
+    },
+    "jetson_native_aarch64_ro_verification_on_snapshot": {
+      "sqlite_tables": {
+        "calibration_pairs": 16,
+        "cognee_fp_penalties": 13,
+        "domain_patterns": 68,
+        "graph_edges": 92,
+        "graph_nodes": 160,
+        "multi_defect_combinations": 485,
+        "propertyspec_templates": 20,
+        "sophia_episodes": 17
+      },
+      "kuzu_version": "0.11.3",
+      "kuzu_tables": {
+        "DualGraphNode": {
+          "type": "NODE",
+          "count": 6
+        },
+        "SharedObjectNode": {
+          "type": "NODE",
+          "count": 0
+        },
+        "FunctionNode": {
+          "type": "NODE",
+          "count": 0
+        },
+        "ProtocolNode": {
+          "type": "NODE",
+          "count": 0
+        },
+        "CallsEdge": {
+          "type": "REL",
+          "count": 0
+        },
+        "CalibrationPairNode": {
+          "type": "NODE",
+          "count": 0
+        },
+        "PropertySpecTemplateNode": {
+          "type": "NODE",
+          "count": 0
+        },
+        "CausalChainEdge": {
+          "type": "REL",
+          "count": 0
+        },
+        "MultiDefectComboNode": {
+          "type": "NODE",
+          "count": 0
+        },
+        "DomainPatternNode": {
+          "type": "NODE",
+          "count": 0
+        },
+        "DualGraphEdge": {
+          "type": "REL",
+          "count": 0
+        },
+        "RequiresCapEdge": {
+          "type": "REL",
+          "count": 0
+        },
+        "DefectClassNode": {
+          "type": "NODE",
+          "count": 0
+        },
+        "MutatesSharedEdge": {
+          "type": "REL",
+          "count": 0
+        },
+        "VerifiedByEdge": {
+          "type": "REL",
+          "count": 0
+        },
+        "CogneeFeedbackNode": {
+          "type": "NODE",
+          "count": 0
+        },
+        "ExecutionNode": {
+          "type": "NODE",
+          "count": 0
+        },
+        "MissionTripletNode": {
+          "type": "NODE",
+          "count": 0
+        }
+      },
+      "dual_graph_node_samples": [
+        "{'_id': {'offset': 0, 'table': 6}, '_label': 'DualGraphNode', 'node_id': 'JOB-TRUE-001-E1xF2xF1', 'graph_plane': 'EXECUTION_GRAPH', 'map_layer': 'Layer_6_Finding', 'node_label': 'Finding', 'protocol_name': 'NAVI_Prime', 'package_version': 'v2.0.0', 'channel': 'Betrag', 'title': 'Verified Finding JOB-TRUE-001-E1xF2xF1', 'properties_json': '{\"assertion_status\": \"CONFIRMED\", \"property_id\": \"PROP_E1_F2_F1_ORACLE_DUST_FLASH\", \"delta_accum_net\": 945.0, \"reproducibility_score\": 0.945, \"checkpoint_seq\": 100}', 'content_sha256': 'JOB-TRUE-001-E1xF2xF1'}",
+        "{'_id': {'offset': 1, 'table': 6}, '_label': 'DualGraphNode', 'node_id': 'DG_EXEC_FOR_JOB-TRUE-001-E1xF2xF1', 'graph_plane': 'EXECUTION_GRAPH', 'map_layer': 'Layer_4_ToolExecution', 'node_label': 'ToolExecution', 'protocol_name': 'NAVI_Prime', 'package_version': 'v2.0.0', 'channel': 'Betrag', 'title': 'Execution for JOB-TRUE-001-E1xF2xF1', 'properties_json': '{\"assertion_status\": \"CONFIRMED\", \"property_id\": \"PROP_E1_F2_F1_ORACLE_DUST_FLASH\", \"delta_accum_net\": 945.0, \"reproducibility_score\": 0.945, \"checkpoint_seq\": 100}', 'content_sha256': 'DG_EXEC_FOR_JOB-TRUE-001-E1xF2xF1'}",
+        "{'_id': {'offset': 2, 'table': 6}, '_label': 'DualGraphNode', 'node_id': 'JOB-TRUE-002-A1xD1xF1', 'graph_plane': 'EXECUTION_GRAPH', 'map_layer': 'Layer_6_Finding', 'node_label': 'Finding', 'protocol_name': 'Cetus_CLMM', 'package_version': 'v2.0.0', 'channel': 'Betrag', 'title': 'Verified Finding JOB-TRUE-002-A1xD1xF1', 'properties_json': '{\"assertion_status\": \"CONFIRMED\", \"property_id\": \"PROP_A1_D1_CETUS_SHLW_HOT_POTATO\", \"delta_accum_net\": 962.0, \"reproducibility_score\": 0.962, \"checkpoint_seq\": 100}', 'content_sha256': 'JOB-TRUE-002-A1xD1xF1'}",
+        "{'_id': {'offset': 3, 'table': 6}, '_label': 'DualGraphNode', 'node_id': 'DG_EXEC_FOR_JOB-TRUE-002-A1xD1xF1', 'graph_plane': 'EXECUTION_GRAPH', 'map_layer': 'Layer_4_ToolExecution', 'node_label': 'ToolExecution', 'protocol_name': 'Cetus_CLMM', 'package_version': 'v2.0.0', 'channel': 'Betrag', 'title': 'Execution for JOB-TRUE-002-A1xD1xF1', 'properties_json': '{\"assertion_status\": \"CONFIRMED\", \"property_id\": \"PROP_A1_D1_CETUS_SHLW_HOT_POTATO\", \"delta_accum_net\": 962.0, \"reproducibility_score\": 0.962, \"checkpoint_seq\": 100}', 'content_sha256': 'DG_EXEC_FOR_JOB-TRUE-002-A1xD1xF1'}",
+        "{'_id': {'offset': 4, 'table': 6}, '_label': 'DualGraphNode', 'node_id': 'JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1', 'graph_plane': 'EXECUTION_GRAPH', 'map_layer': 'Layer_6_Finding', 'node_label': 'Finding', 'protocol_name': 'NAVI_Prime x Cetus_CLMM x Bucket', 'package_version': 'v2.0.0', 'channel': 'Betrag', 'title': 'Verified Finding JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1', 'properties_json': '{\"assertion_status\": \"CONFIRMED\", \"property_id\": \"PROP_MEGA_A1xD1xE1xF2xF1\", \"delta_accum_net\": 981.0, \"reproducibility_score\": 0.981, \"checkpoint_seq\": 100}', 'content_sha256': 'JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1'}",
+        "{'_id': {'offset': 5, 'table': 6}, '_label': 'DualGraphNode', 'node_id': 'DG_EXEC_FOR_JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1', 'graph_plane': 'EXECUTION_GRAPH', 'map_layer': 'Layer_4_ToolExecution', 'node_label': 'ToolExecution', 'protocol_name': 'NAVI_Prime x Cetus_CLMM x Bucket', 'package_version': 'v2.0.0', 'channel': 'Betrag', 'title': 'Execution for JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1', 'properties_json': '{\"assertion_status\": \"CONFIRMED\", \"property_id\": \"PROP_MEGA_A1xD1xE1xF2xF1\", \"delta_accum_net\": 981.0, \"reproducibility_score\": 0.981, \"checkpoint_seq\": 100}', 'content_sha256': 'DG_EXEC_FOR_JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1'}"
+      ]
+    },
+    "local_windows_x86_64_ro_verification_on_copy": {
+      "asi_arch_memory_sqlite_ro": {
+        "uri": "file:C:/Users/User/Desktop/Shadow1/artifacts/ref-run-2026-11-18/jetson_ro_backup/memory/asi_arch_memory.db?mode=ro",
+        "mode": "ro",
+        "table_row_counts": {
+          "calibration_pairs": 16,
+          "cognee_fp_penalties": 13,
+          "domain_patterns": 68,
+          "graph_edges": 92,
+          "graph_nodes": 160,
+          "multi_defect_combinations": 485,
+          "propertyspec_templates": 20,
+          "sophia_episodes": 17
+        },
+        "table_columns": {
+          "calibration_pairs": [
+            "calibration_id",
+            "protocol_name",
+            "pattern_code",
+            "template_id",
+            "title",
+            "vuln_package_digest",
+            "patched_package_digest",
+            "historical_loss_usd",
+            "patched_false_positive_count",
+            "phase6_gate_passed"
+          ],
+          "cognee_fp_penalties": [
+            "strategy_arm",
+            "cumulative_penalty",
+            "consecutive_contradictions",
+            "updated_at"
+          ],
+          "domain_patterns": [
+            "pattern_id",
+            "pattern_code",
+            "category",
+            "title",
+            "entry_protocol",
+            "module_name",
+            "function_name",
+            "triplet_channel",
+            "move_defect_class",
+            "severity",
+            "formal_invariant"
+          ],
+          "graph_edges": [
+            "edge_id",
+            "source_id",
+            "target_id",
+            "edge_type",
+            "channel",
+            "properties_json"
+          ],
+          "graph_nodes": [
+            "node_id",
+            "graph_plane",
+            "map_layer",
+            "node_label",
+            "protocol_name",
+            "package_version",
+            "channel",
+            "title",
+            "properties_json",
+            "content_sha256"
+          ],
+          "multi_defect_combinations": [
+            "combo_id",
+            "tier",
+            "class_1_producer",
+            "class_2_propagator",
+            "class_3_monetizer",
+            "triplet_signature",
+            "shared_channel",
+            "target_protocols",
+            "combination_title",
+            "linked_pattern_code",
+            "linked_template_id",
+            "bounty_quality_score",
+            "ucb1_bandit_score"
+          ],
+          "propertyspec_templates": [
+            "template_id",
+            "property_id",
+            "template_name",
+            "touch_channel",
+            "move_defect_class",
+            "transition_scope",
+            "canonical_target_fn",
+            "compiler_status"
+          ],
+          "sophia_episodes": [
+            "episode_id",
+            "topology_hash",
+            "invariant_id",
+            "target_descriptor",
+            "verdict",
+            "confidence",
+            "tokens_saved_estimate",
+            "hit_count",
+            "created_at",
+            "notes",
+            "cot_trajectory",
+            "negative_cache"
+          ]
+        },
+        "matches_jetson_native_sqlite_counts": true
+      },
+      "kuzu_db_ro": {
+        "status": "READ_ONLY_OPEN_AND_QUERY_SUCCEEDED",
+        "local_kuzu_version": "0.11.3",
+        "tables": {
+          "DualGraphEdge": {
+            "type": "REL",
+            "count": 0
+          },
+          "PropertySpecTemplateNode": {
+            "type": "NODE",
+            "count": 0
+          },
+          "RequiresCapEdge": {
+            "type": "REL",
+            "count": 0
+          },
+          "FunctionNode": {
+            "type": "NODE",
+            "count": 0
+          },
+          "MutatesSharedEdge": {
+            "type": "REL",
+            "count": 0
+          },
+          "VerifiedByEdge": {
+            "type": "REL",
+            "count": 0
+          },
+          "CogneeFeedbackNode": {
+            "type": "NODE",
+            "count": 0
+          },
+          "MissionTripletNode": {
+            "type": "NODE",
+            "count": 0
+          },
+          "ExecutionNode": {
+            "type": "NODE",
+            "count": 0
+          },
+          "CallsEdge": {
+            "type": "REL",
+            "count": 0
+          },
+          "ProtocolNode": {
+            "type": "NODE",
+            "count": 0
+          },
+          "SharedObjectNode": {
+            "type": "NODE",
+            "count": 0
+          },
+          "DefectClassNode": {
+            "type": "NODE",
+            "count": 0
+          },
+          "DualGraphNode": {
+            "type": "NODE",
+            "count": 6
+          },
+          "DomainPatternNode": {
+            "type": "NODE",
+            "count": 0
+          },
+          "MultiDefectComboNode": {
+            "type": "NODE",
+            "count": 0
+          },
+          "CausalChainEdge": {
+            "type": "REL",
+            "count": 0
+          },
+          "CalibrationPairNode": {
+            "type": "NODE",
+            "count": 0
+          }
+        },
+        "matches_jetson_native_kuzu_counts": true,
+        "sha256_unchanged_after_ro_read": true
+      },
+      "sync_delta_log_jsonl_ro": {
+        "size_bytes": 130463584,
+        "sha256": "af2a77e45f407cdd88de1a3d9aed246e7d6e2b5bbf60b9f627120aa8574b3e33",
+        "total_lines": 70042,
+        "first_entry_timestamp": null,
+        "last_entry_timestamp": null,
+        "first_entry_job_id": "JOB-TRUE-001-E1xF2xF1",
+        "last_entry_job_id": "JOB-TRUE-003-MEGA-A1xD1xE1xF2xF1"
+      },
+      "cognee_feedback_json_ro": {
+        "size_bytes": 11582,
+        "sha256": "64ee12dd4d70c849b4cbff54f7ed93dfd3e9f7db606ac30c920a49b9997a814e",
+        "top_level_keys": [
+          "format",
+          "timestamp",
+          "strategy_penalties",
+          "consecutive_contradictions",
+          "harness_repair_rules",
+          "total_insights_count",
+          "insights"
+        ],
+        "entry_count": 7
+      },
+      "graphnosis_gai_ro": {
+        "size_bytes": 145413,
+        "sha256": "a56f0a3cbd26e64fde8f4c1efd81bedbb0db030beaafdaca3618813a10f2e73e",
+        "top_level_keys": [
+          "format",
+          "timestamp",
+          "nodes",
+          "edges",
+          "assertions"
+        ],
+        "nodes_count": 163,
+        "edges_count": 94
+      },
+      "latest_verified_bounties_json_ro": {
+        "size_bytes": 3697,
+        "sha256": "122ea2cb91edcbd5c8e6baf3ce769775a90b66910fc367a456f348b4334aa38d",
+        "records_count": 3
+      }
+    },
+    "pulled_files_sha256_manifest": [
+      {
+        "relative_path": "bigquery_mirror/verified_findings_bq_mirror.json",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/bigquery_mirror/verified_findings_bq_mirror.json",
+        "size_bytes": 41165,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "96089ed9663ae820fde576ba9e943f7cd9190446a54a0222315f05a84b1f681e",
+        "local_copy_sha256": "96089ed9663ae820fde576ba9e943f7cd9190446a54a0222315f05a84b1f681e",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "edge_memory/cognee_ecl_feedback.py",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/edge_memory/cognee_ecl_feedback.py",
+        "size_bytes": 10196,
+        "mtime_utc": "2026-10-29T23:02:44Z",
+        "jetson_sha256": "7a1d3e3e63e8d74927989f19fde9714723ee5219aa6d3d6c6b0e037a430beda2",
+        "local_copy_sha256": "7a1d3e3e63e8d74927989f19fde9714723ee5219aa6d3d6c6b0e037a430beda2",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "edge_memory/graphnosis_engine.py",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/edge_memory/graphnosis_engine.py",
+        "size_bytes": 11699,
+        "mtime_utc": "2026-10-29T23:02:44Z",
+        "jetson_sha256": "9c2adb3382f2946efdf192ca7e1f7f6224c6e2ce535ed119781915f69bc586f6",
+        "local_copy_sha256": "9c2adb3382f2946efdf192ca7e1f7f6224c6e2ce535ed119781915f69bc586f6",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "edge_memory/init_jetson_edge.py",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/edge_memory/init_jetson_edge.py",
+        "size_bytes": 14009,
+        "mtime_utc": "2026-10-29T23:02:45Z",
+        "jetson_sha256": "3f7d424e0752e802762cbaefa677bfbc8b409b7d166d2c0ca508480e7ed82186",
+        "local_copy_sha256": "3f7d424e0752e802762cbaefa677bfbc8b409b7d166d2c0ca508480e7ed82186",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "edge_memory/jetson_shadow_daemon.py",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/edge_memory/jetson_shadow_daemon.py",
+        "size_bytes": 10960,
+        "mtime_utc": "2026-10-29T23:02:45Z",
+        "jetson_sha256": "16456767608f44af3d0e478952d72f404e9b34d8652926cbb1a65b64a1f7693d",
+        "local_copy_sha256": "16456767608f44af3d0e478952d72f404e9b34d8652926cbb1a65b64a1f7693d",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "edge_memory/kuzu_cpg_engine.py",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/edge_memory/kuzu_cpg_engine.py",
+        "size_bytes": 24234,
+        "mtime_utc": "2026-10-29T23:02:45Z",
+        "jetson_sha256": "9d685b4a1582bab0b6accc94d2db18ff6e528257ad60fb9a7999e5b216076cb4",
+        "local_copy_sha256": "9d685b4a1582bab0b6accc94d2db18ff6e528257ad60fb9a7999e5b216076cb4",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "edge_memory/move_rules.metta",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/edge_memory/move_rules.metta",
+        "size_bytes": 3472,
+        "mtime_utc": "2026-10-29T23:02:45Z",
+        "jetson_sha256": "3b0ba1c8e0f2ca18b6d57603b59a1092b78151ccb6bde91c8857ca4f2278af41",
+        "local_copy_sha256": "3b0ba1c8e0f2ca18b6d57603b59a1092b78151ccb6bde91c8857ca4f2278af41",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "edge_memory/puma_symbolic_engine.py",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/edge_memory/puma_symbolic_engine.py",
+        "size_bytes": 9032,
+        "mtime_utc": "2026-10-29T23:02:45Z",
+        "jetson_sha256": "8f30a614831c3a3b7fa670ce1589a0f20d13575426026ce483747aa0fa3d0d5d",
+        "local_copy_sha256": "8f30a614831c3a3b7fa670ce1589a0f20d13575426026ce483747aa0fa3d0d5d",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "edge_memory/sophia_episodic_memory.py",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/edge_memory/sophia_episodic_memory.py",
+        "size_bytes": 9319,
+        "mtime_utc": "2026-10-29T23:02:45Z",
+        "jetson_sha256": "7187357f308c9679778275f174411b930e8280c23dd7132c2143704592b35eeb",
+        "local_copy_sha256": "7187357f308c9679778275f174411b930e8280c23dd7132c2143704592b35eeb",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "edge_memory/sync_unified_multi_graph.py",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/edge_memory/sync_unified_multi_graph.py",
+        "size_bytes": 58466,
+        "mtime_utc": "2026-10-29T23:02:45Z",
+        "jetson_sha256": "4fd73d40f2b8b22baf0152a2afd98af4bfbd3b1047f58c9b8b6b0077828eb603",
+        "local_copy_sha256": "4fd73d40f2b8b22baf0152a2afd98af4bfbd3b1047f58c9b8b6b0077828eb603",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "memory/asi_arch_memory.db",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/memory/asi_arch_memory.db",
+        "size_bytes": 385024,
+        "mtime_utc": "2026-11-15T02:05:51Z",
+        "jetson_sha256": "efecb37283fcc26bf2f2d804ae214e25e51e656692f3d873663d88aef443c09c",
+        "local_copy_sha256": "efecb37283fcc26bf2f2d804ae214e25e51e656692f3d873663d88aef443c09c",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "memory/cognee_feedback.json",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/memory/cognee_feedback.json",
+        "size_bytes": 11582,
+        "mtime_utc": "2026-11-15T02:05:30Z",
+        "jetson_sha256": "64ee12dd4d70c849b4cbff54f7ed93dfd3e9f7db606ac30c920a49b9997a814e",
+        "local_copy_sha256": "64ee12dd4d70c849b4cbff54f7ed93dfd3e9f7db606ac30c920a49b9997a814e",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "memory/graphnosis.gai",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/memory/graphnosis.gai",
+        "size_bytes": 145413,
+        "mtime_utc": "2026-10-29T23:54:33Z",
+        "jetson_sha256": "a56f0a3cbd26e64fde8f4c1efd81bedbb0db030beaafdaca3618813a10f2e73e",
+        "local_copy_sha256": "a56f0a3cbd26e64fde8f4c1efd81bedbb0db030beaafdaca3618813a10f2e73e",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "memory/kuzu_db",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/memory/kuzu_db",
+        "size_bytes": 269852672,
+        "mtime_utc": "2026-11-15T15:45:10Z",
+        "jetson_sha256": "158e0de8036ad7b95063c66135ce81d93119454e9ba585a9d36b8940ff7b61f8",
+        "local_copy_sha256": "158e0de8036ad7b95063c66135ce81d93119454e9ba585a9d36b8940ff7b61f8",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "memory/latest_verified_bounties.json",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/memory/latest_verified_bounties.json",
+        "size_bytes": 3697,
+        "mtime_utc": "2026-11-15T15:45:11Z",
+        "jetson_sha256": "122ea2cb91edcbd5c8e6baf3ce769775a90b66910fc367a456f348b4334aa38d",
+        "local_copy_sha256": "122ea2cb91edcbd5c8e6baf3ce769775a90b66910fc367a456f348b4334aa38d",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "memory/move_rules.metta",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/memory/move_rules.metta",
+        "size_bytes": 3472,
+        "mtime_utc": "2026-10-29T23:02:50Z",
+        "jetson_sha256": "3b0ba1c8e0f2ca18b6d57603b59a1092b78151ccb6bde91c8857ca4f2278af41",
+        "local_copy_sha256": "3b0ba1c8e0f2ca18b6d57603b59a1092b78151ccb6bde91c8857ca4f2278af41",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "memory/sync_delta_log.jsonl",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/memory/sync_delta_log.jsonl",
+        "size_bytes": 130463584,
+        "mtime_utc": "2026-11-15T15:45:11Z",
+        "jetson_sha256": "af2a77e45f407cdd88de1a3d9aed246e7d6e2b5bbf60b9f627120aa8574b3e33",
+        "local_copy_sha256": "af2a77e45f407cdd88de1a3d9aed246e7d6e2b5bbf60b9f627120aa8574b3e33",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "memory/test_kuzu_db",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/memory/test_kuzu_db",
+        "size_bytes": 16384,
+        "mtime_utc": "2026-11-07T20:58:53Z",
+        "jetson_sha256": "25f505cb03126f9f25345a7bd24afb14ac0e760a3b2a7dfaa18f4e4f9bb71378",
+        "local_copy_sha256": "25f505cb03126f9f25345a7bd24afb14ac0e760a3b2a7dfaa18f4e4f9bb71378",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/00-NAVIGATION-HUB.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/00-NAVIGATION-HUB.md",
+        "size_bytes": 38309,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "0a1d55fa2e7394527cae42d3adad48a4a8d047f922001213b339e4c9254aaa4e",
+        "local_copy_sha256": "0a1d55fa2e7394527cae42d3adad48a4a8d047f922001213b339e4c9254aaa4e",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md",
+        "size_bytes": 17304,
+        "mtime_utc": "2026-10-30T21:13:02Z",
+        "jetson_sha256": "d5bc36eb07ff2eef91bd6a50f5ae1fc94964a79d62b7748554ade93218f0ee67",
+        "local_copy_sha256": "d5bc36eb07ff2eef91bd6a50f5ae1fc94964a79d62b7748554ade93218f0ee67",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md",
+        "size_bytes": 6985,
+        "mtime_utc": "2026-10-30T21:13:02Z",
+        "jetson_sha256": "5a349a3cc9a382f20d46202e21610265c4107b8989697ee679396b2ae52b838b",
+        "local_copy_sha256": "5a349a3cc9a382f20d46202e21610265c4107b8989697ee679396b2ae52b838b",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md",
+        "size_bytes": 40606,
+        "mtime_utc": "2026-10-30T21:13:02Z",
+        "jetson_sha256": "33cb8a06dc9c1e505fc2a9dae0a151fa43edf6be4fec0512203c578845770fc8",
+        "local_copy_sha256": "33cb8a06dc9c1e505fc2a9dae0a151fa43edf6be4fec0512203c578845770fc8",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/04_ANTIGRAVITY_TUNNELING_SIDECAR_AND_MCP_BRIDGE.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/04_ANTIGRAVITY_TUNNELING_SIDECAR_AND_MCP_BRIDGE.md",
+        "size_bytes": 6371,
+        "mtime_utc": "2026-10-30T21:13:02Z",
+        "jetson_sha256": "1e6d13eb302a36f6330b8f4a42c182925f6b25b74393a5f2300625b5c987d32a",
+        "local_copy_sha256": "1e6d13eb302a36f6330b8f4a42c182925f6b25b74393a5f2300625b5c987d32a",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/05_CHAT_HANDOVER_AND_PROGRESS_LEDGER.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/05_CHAT_HANDOVER_AND_PROGRESS_LEDGER.md",
+        "size_bytes": 9659,
+        "mtime_utc": "2026-10-30T21:13:02Z",
+        "jetson_sha256": "e803fbdac09c5d33d44277aadafccdfba9692bf6cdfc1c38186d43cf354da92a",
+        "local_copy_sha256": "e803fbdac09c5d33d44277aadafccdfba9692bf6cdfc1c38186d43cf354da92a",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md",
+        "size_bytes": 92578,
+        "mtime_utc": "2026-10-30T21:13:02Z",
+        "jetson_sha256": "91b8e1af878b198af22b1f61426c9e86098b33a06a79fd18f9127f1374d4d01c",
+        "local_copy_sha256": "91b8e1af878b198af22b1f61426c9e86098b33a06a79fd18f9127f1374d4d01c",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/07_CODEX_GAP_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/07_CODEX_GAP_REPORT.md",
+        "size_bytes": 33295,
+        "mtime_utc": "2026-10-30T21:13:02Z",
+        "jetson_sha256": "876f6f083ba0bdc0af1fdef16549986735738f3f0bf285c099df73dc521d7ab9",
+        "local_copy_sha256": "876f6f083ba0bdc0af1fdef16549986735738f3f0bf285c099df73dc521d7ab9",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+        "size_bytes": 23585,
+        "mtime_utc": "2026-10-30T21:13:02Z",
+        "jetson_sha256": "e378d0fc3be8e74a7eaab1107a3bfa1394c943b6a4ed3b8a7d720c9767668b06",
+        "local_copy_sha256": "e378d0fc3be8e74a7eaab1107a3bfa1394c943b6a4ed3b8a7d720c9767668b06",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/09_CROSS_PACKAGE_AND_MULTI_TIER_EXECUTION_MASTER_GUIDE.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/09_CROSS_PACKAGE_AND_MULTI_TIER_EXECUTION_MASTER_GUIDE.md",
+        "size_bytes": 14382,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "30b55df780030a844e84566f20c3160fa713ef77f6673f71670b81e7aee7301a",
+        "local_copy_sha256": "30b55df780030a844e84566f20c3160fa713ef77f6673f71670b81e7aee7301a",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md",
+        "size_bytes": 24129,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "358e2471b8a54821573d9be7989c0853150d3281982e36f007eb261af7889925",
+        "local_copy_sha256": "358e2471b8a54821573d9be7989c0853150d3281982e36f007eb261af7889925",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md",
+        "size_bytes": 28412,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "5ebe231ce504c9bbdc11bfd85c188e1dc6bcd97278e0da1a592a01e442889b20",
+        "local_copy_sha256": "5ebe231ce504c9bbdc11bfd85c188e1dc6bcd97278e0da1a592a01e442889b20",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/12_CONSOLIDATED_MATHEMATICAL_MODELS_AND_CROSS_PROTOCOL_SYNTHESIS.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/12_CONSOLIDATED_MATHEMATICAL_MODELS_AND_CROSS_PROTOCOL_SYNTHESIS.md",
+        "size_bytes": 50817,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "14413ccf6e03d6b009a071a40cafab8aaf3fc3444b7b385ad4f6fa53378edec1",
+        "local_copy_sha256": "14413ccf6e03d6b009a071a40cafab8aaf3fc3444b7b385ad4f6fa53378edec1",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md",
+        "size_bytes": 30131,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "98a2777c04b9ce7a7504f5cbace2b76108828a433566d860531da30128f13fef",
+        "local_copy_sha256": "98a2777c04b9ce7a7504f5cbace2b76108828a433566d860531da30128f13fef",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+        "size_bytes": 31041,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "501aae0b6ba7b2d165ad5f96badd46543374ffdb4c448d668918a5d29ab72523",
+        "local_copy_sha256": "501aae0b6ba7b2d165ad5f96badd46543374ffdb4c448d668918a5d29ab72523",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/15_MOVE_SMART_CONTRACT_DECOMPILER_ANALYSIS_AND_INTEGRATION_MATRIX.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/15_MOVE_SMART_CONTRACT_DECOMPILER_ANALYSIS_AND_INTEGRATION_MATRIX.md",
+        "size_bytes": 38047,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "82984e6332b73f6315d93a1a6d0d4f8a5c9bf526b8f6c1067d34215d75f65aff",
+        "local_copy_sha256": "82984e6332b73f6315d93a1a6d0d4f8a5c9bf526b8f6c1067d34215d75f65aff",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/16_MOVY_VS_BELOBOG_ARCHITECTURAL_STUDY_AND_DOMAIN_GAP_AUDIT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/16_MOVY_VS_BELOBOG_ARCHITECTURAL_STUDY_AND_DOMAIN_GAP_AUDIT.md",
+        "size_bytes": 31427,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "f711cecb3b67c9cca81912e40fad09ca1c939d130a45c42c569ef60509e719f5",
+        "local_copy_sha256": "f711cecb3b67c9cca81912e40fad09ca1c939d130a45c42c569ef60509e719f5",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/17_MASTER_CLUSTER_VERIFICATION_AND_ZERO_DAY_DISCOVERY_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/17_MASTER_CLUSTER_VERIFICATION_AND_ZERO_DAY_DISCOVERY_REPORT.md",
+        "size_bytes": 16284,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "0e1b58f66679ceca0f33ab704df895bdea4b192267e7aa83c2f1436823b32c41",
+        "local_copy_sha256": "0e1b58f66679ceca0f33ab704df895bdea4b192267e7aa83c2f1436823b32c41",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/18_INTERCONNECTED_CROSS_PROTOCOL_GRAPH_AND_ZERO_DAY_ACTION_MATRIX.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/18_INTERCONNECTED_CROSS_PROTOCOL_GRAPH_AND_ZERO_DAY_ACTION_MATRIX.md",
+        "size_bytes": 19557,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "5b540626211c411e52f99d0743e73e85abedfed079873e0a7d81bdbf4302c4fb",
+        "local_copy_sha256": "5b540626211c411e52f99d0743e73e85abedfed079873e0a7d81bdbf4302c4fb",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/19_ZERO_DAY_FORMAL_SPECIFICATIONS_AND_FALSIFICATION_PROOFS.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/19_ZERO_DAY_FORMAL_SPECIFICATIONS_AND_FALSIFICATION_PROOFS.md",
+        "size_bytes": 12971,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "da56538f2cdc6ba1dd227e6db96e00165ed3d98a8343bf1672ab1cb098d2db61",
+        "local_copy_sha256": "da56538f2cdc6ba1dd227e6db96e00165ed3d98a8343bf1672ab1cb098d2db61",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md",
+        "size_bytes": 53505,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "2c9256ed84e256df1a569bec1d9d359865db99b1ca34b190d830abf66fb27ba2",
+        "local_copy_sha256": "2c9256ed84e256df1a569bec1d9d359865db99b1ca34b190d830abf66fb27ba2",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+        "size_bytes": 8928,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "94dffde497edee06e0c3b23723240623c656ea2b8decbbcc34d87826760fbdea",
+        "local_copy_sha256": "94dffde497edee06e0c3b23723240623c656ea2b8decbbcc34d87826760fbdea",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/22_AUTONOMOUS_ZERO_DAY_DISCOVERY_AND_CROSS_PROTOCOL_FALSIFICATION_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/22_AUTONOMOUS_ZERO_DAY_DISCOVERY_AND_CROSS_PROTOCOL_FALSIFICATION_REPORT.md",
+        "size_bytes": 17656,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "2beccac9111db20d6c3939cdf396a78971318d5b846647f5fe08c202a6f0c002",
+        "local_copy_sha256": "2beccac9111db20d6c3939cdf396a78971318d5b846647f5fe08c202a6f0c002",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/23_MULTI_DIMENSIONAL_ENTANGLED_ZERO_DAY_DISCOVERY_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/23_MULTI_DIMENSIONAL_ENTANGLED_ZERO_DAY_DISCOVERY_REPORT.md",
+        "size_bytes": 23218,
+        "mtime_utc": "2026-10-30T21:13:03Z",
+        "jetson_sha256": "6bbe2b25fdce93760f2f2a20a72ce8f2a7ae5974ce58a2bfe6bc2f8aac82ed51",
+        "local_copy_sha256": "6bbe2b25fdce93760f2f2a20a72ce8f2a7ae5974ce58a2bfe6bc2f8aac82ed51",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/24_MULTI_VARIATE_SMT_BV_FORMAL_VERIFICATION_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/24_MULTI_VARIATE_SMT_BV_FORMAL_VERIFICATION_REPORT.md",
+        "size_bytes": 23036,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "ac5df9ded29c952ab4efd027607e97889a471c2176f8a5f8cf7a49fcfec7419c",
+        "local_copy_sha256": "ac5df9ded29c952ab4efd027607e97889a471c2176f8a5f8cf7a49fcfec7419c",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/24_UNIFIED_OMNI_DIMENSIONAL_HYPER_AGENT_AND_FULL_AUDIT_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/24_UNIFIED_OMNI_DIMENSIONAL_HYPER_AGENT_AND_FULL_AUDIT_REPORT.md",
+        "size_bytes": 14548,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "4ac73ebf46f24d8448f25d3894ca1b6d2cb26d6ef93a2b63d95c560387d788fb",
+        "local_copy_sha256": "4ac73ebf46f24d8448f25d3894ca1b6d2cb26d6ef93a2b63d95c560387d788fb",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/25_DEFINITIVE_OMNI_DIMENSIONAL_HYPER_VERIFICATION_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/25_DEFINITIVE_OMNI_DIMENSIONAL_HYPER_VERIFICATION_REPORT.md",
+        "size_bytes": 33080,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "d9515db4a47433a0d261850d97e4f1b571e3af89774ba1106d89eff41b73ad72",
+        "local_copy_sha256": "d9515db4a47433a0d261850d97e4f1b571e3af89774ba1106d89eff41b73ad72",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/26_DEEP_OMNI_DIMENSIONAL_ZERO_DAYS_VERIFICATION_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/26_DEEP_OMNI_DIMENSIONAL_ZERO_DAYS_VERIFICATION_REPORT.md",
+        "size_bytes": 25237,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "88518b7ec2d3ff1224844b8564bc37174b530bdc35410efb6324c52f9ddb206c",
+        "local_copy_sha256": "88518b7ec2d3ff1224844b8564bc37174b530bdc35410efb6324c52f9ddb206c",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/27_DEEP_COMBINATORIAL_ORACLE_AND_LENDING_ZERO_DAYS_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/27_DEEP_COMBINATORIAL_ORACLE_AND_LENDING_ZERO_DAYS_REPORT.md",
+        "size_bytes": 13844,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "deb255bfe3c86ba9aa7c117d761bedb591a14d0d8d663a169f777ca3fbbe8c9f",
+        "local_copy_sha256": "deb255bfe3c86ba9aa7c117d761bedb591a14d0d8d663a169f777ca3fbbe8c9f",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/28_DEEPBOOK_MARGIN_AND_PROTOCOL_ZERO_DAYS_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/28_DEEPBOOK_MARGIN_AND_PROTOCOL_ZERO_DAYS_REPORT.md",
+        "size_bytes": 19022,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "9c50f524cb5123a7eefdf455f444d8cb7d43c95877c644b03f2f44905fb00fac",
+        "local_copy_sha256": "9c50f524cb5123a7eefdf455f444d8cb7d43c95877c644b03f2f44905fb00fac",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/29_PRIME_VAULTS_AND_ORACLE_ZERO_DAYS_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/29_PRIME_VAULTS_AND_ORACLE_ZERO_DAYS_REPORT.md",
+        "size_bytes": 14690,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "d8bc91f7ceda3d891bedc1c54c9b4d0a29475596d29ea2af77de315260d67ce9",
+        "local_copy_sha256": "d8bc91f7ceda3d891bedc1c54c9b4d0a29475596d29ea2af77de315260d67ce9",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/agent.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/agent.md",
+        "size_bytes": 1391,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "884777b9a89ad7efd2a90b5cce7a3498826661bd896a317eee8f2cb0d232e611",
+        "local_copy_sha256": "884777b9a89ad7efd2a90b5cce7a3498826661bd896a317eee8f2cb0d232e611",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/ALL_16_VERIFIED_FINDINGS.json",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/ALL_16_VERIFIED_FINDINGS.json",
+        "size_bytes": 41153,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "3f3c10e69328d7198f862349c02d33f11dd98e943b93b90ac922b63eee1ef4c1",
+        "local_copy_sha256": "3f3c10e69328d7198f862349c02d33f11dd98e943b93b90ac922b63eee1ef4c1",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/ALL_32_VERIFIED_FINDINGS.json",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/ALL_32_VERIFIED_FINDINGS.json",
+        "size_bytes": 41153,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "3f3c10e69328d7198f862349c02d33f11dd98e943b93b90ac922b63eee1ef4c1",
+        "local_copy_sha256": "3f3c10e69328d7198f862349c02d33f11dd98e943b93b90ac922b63eee1ef4c1",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/ALL_40_VERIFIED_FINDINGS.json",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/ALL_40_VERIFIED_FINDINGS.json",
+        "size_bytes": 41153,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "3f3c10e69328d7198f862349c02d33f11dd98e943b93b90ac922b63eee1ef4c1",
+        "local_copy_sha256": "3f3c10e69328d7198f862349c02d33f11dd98e943b93b90ac922b63eee1ef4c1",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/ALL_48_VERIFIED_FINDINGS.json",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/ALL_48_VERIFIED_FINDINGS.json",
+        "size_bytes": 41153,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "3f3c10e69328d7198f862349c02d33f11dd98e943b93b90ac922b63eee1ef4c1",
+        "local_copy_sha256": "3f3c10e69328d7198f862349c02d33f11dd98e943b93b90ac922b63eee1ef4c1",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/ANLEITUNG_UND_MASTER_ROADMAP.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/ANLEITUNG_UND_MASTER_ROADMAP.md",
+        "size_bytes": 5483,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "d28872c77a78ae99cac14e12979d3b7e0d22290ff2a09cd8c06c0cf41d816fc8",
+        "local_copy_sha256": "d28872c77a78ae99cac14e12979d3b7e0d22290ff2a09cd8c06c0cf41d816fc8",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/AZURE_APPROVAL_MATRIX.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/AZURE_APPROVAL_MATRIX.md",
+        "size_bytes": 719,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "d80df1433621258d29785f47fc93be5287e40c7971da5fd80c28e7ff7bc51732",
+        "local_copy_sha256": "d80df1433621258d29785f47fc93be5287e40c7971da5fd80c28e7ff7bc51732",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/AZURE_PLATFORM_TODO.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/AZURE_PLATFORM_TODO.md",
+        "size_bytes": 23648,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "258f911fc6d07d415d09c8f8eaee9cf29e7ffffeeebbd8033e24503ef3665ed7",
+        "local_copy_sha256": "258f911fc6d07d415d09c8f8eaee9cf29e7ffffeeebbd8033e24503ef3665ed7",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/CANONICAL_BQ_GRAPH_ADK_V1.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/CANONICAL_BQ_GRAPH_ADK_V1.md",
+        "size_bytes": 16443,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "28e7b8eca5d80e60801a44903e1fd44c63868dc93eb644aeb5bc061c3bff66d6",
+        "local_copy_sha256": "28e7b8eca5d80e60801a44903e1fd44c63868dc93eb644aeb5bc061c3bff66d6",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/COMPLETE_CONVERSATION_HISTORY.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/COMPLETE_CONVERSATION_HISTORY.md",
+        "size_bytes": 198232,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "3b662a024f9923f60bd51374e4c62a014c1715b555d5a9c1906b39a4558f1d9f",
+        "local_copy_sha256": "3b662a024f9923f60bd51374e4c62a014c1715b555d5a9c1906b39a4558f1d9f",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/DOMAIN_KNOWLEDGE_CATALOG.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/DOMAIN_KNOWLEDGE_CATALOG.md",
+        "size_bytes": 11147,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "170ac21da089f9fc0aca3a3215f0b124573d859ff1062873a8a3c62fb7cb7568",
+        "local_copy_sha256": "170ac21da089f9fc0aca3a3215f0b124573d859ff1062873a8a3c62fb7cb7568",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/FOUNDRY_IQ_TARGET_STATE.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/FOUNDRY_IQ_TARGET_STATE.md",
+        "size_bytes": 939,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "ca3ac8b6567fd8fd4a783defaf670abcb976c3f5021a951a44d0444f90ff95ae",
+        "local_copy_sha256": "ca3ac8b6567fd8fd4a783defaf670abcb976c3f5021a951a44d0444f90ff95ae",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/FOUNDRY_MODEL_ROUTER_AUDIT_REPORT.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/FOUNDRY_MODEL_ROUTER_AUDIT_REPORT.md",
+        "size_bytes": 27873,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "cb329c0b5f6e9aa8ab8121927ac5e60fa42c933dcc6ad661b71cd7507395f69b",
+        "local_copy_sha256": "cb329c0b5f6e9aa8ab8121927ac5e60fa42c933dcc6ad661b71cd7507395f69b",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/FREE_TIER_RESEARCH.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/FREE_TIER_RESEARCH.md",
+        "size_bytes": 1056,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "7c1c22196f4ecdb04ae4eb7091ab84718486df99b3eb243ecd4ba381b6bd712e",
+        "local_copy_sha256": "7c1c22196f4ecdb04ae4eb7091ab84718486df99b3eb243ecd4ba381b6bd712e",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/GCLOUD_STUDIO_UND_ADK_PROMPTS.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/GCLOUD_STUDIO_UND_ADK_PROMPTS.md",
+        "size_bytes": 25536,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "dda87780559e24ca8b58166241e536f0cfd6f4d45a56ab3aa9961398f0a4db39",
+        "local_copy_sha256": "dda87780559e24ca8b58166241e536f0cfd6f4d45a56ab3aa9961398f0a4db39",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/GEMINI_ENTERPRISE_CLOUD_CODE_FIX_UND_TERRAFORM.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/GEMINI_ENTERPRISE_CLOUD_CODE_FIX_UND_TERRAFORM.md",
+        "size_bytes": 11966,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "45b87905069ad8cc0ef2de0bfead57ba30d8dfe7df50ce9c448eabdca08f1843",
+        "local_copy_sha256": "45b87905069ad8cc0ef2de0bfead57ba30d8dfe7df50ce9c448eabdca08f1843",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/IMPLEMENTATION_NEXT_STEPS.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/IMPLEMENTATION_NEXT_STEPS.md",
+        "size_bytes": 1626,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "c16afab00305f203cda433f4f52827c8668b92eb9f3fbe8530155870b910a2a3",
+        "local_copy_sha256": "c16afab00305f203cda433f4f52827c8668b92eb9f3fbe8530155870b910a2a3",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/IMPLEMENTATION_STATUS.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/IMPLEMENTATION_STATUS.md",
+        "size_bytes": 808,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "43becfd5cc8ab11cf016f668aca55c1d81324f429bcf1e5cc91516a83b6da304",
+        "local_copy_sha256": "43becfd5cc8ab11cf016f668aca55c1d81324f429bcf1e5cc91516a83b6da304",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/IMPLEMENTATION_TODO.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/IMPLEMENTATION_TODO.md",
+        "size_bytes": 45092,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "d702288d788467940dbdc5a9a4d1dedfcb88b48e8f7a8cbf2e6a2d3e5c5282e9",
+        "local_copy_sha256": "d702288d788467940dbdc5a9a4d1dedfcb88b48e8f7a8cbf2e6a2d3e5c5282e9",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/INSTTRUCTIONEN.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/INSTTRUCTIONEN.md",
+        "size_bytes": 13292,
+        "mtime_utc": "2026-10-30T21:13:04Z",
+        "jetson_sha256": "e6a371715e974276d4a7172b00a245d3abe665c41a405a4e43cd00ad825f91cd",
+        "local_copy_sha256": "e6a371715e974276d4a7172b00a245d3abe665c41a405a4e43cd00ad825f91cd",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/OFFICIAL_SUI_SOURCE_REGISTRY.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/OFFICIAL_SUI_SOURCE_REGISTRY.md",
+        "size_bytes": 1140,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "4e8188d5637210c217fb4150d6973f6124ec7dc3ab602b5829daf3b0a3ac6fc4",
+        "local_copy_sha256": "4e8188d5637210c217fb4150d6973f6124ec7dc3ab602b5829daf3b0a3ac6fc4",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/OPENCLAW_VS_CODEX_CLI_ARCHITECTURE.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/OPENCLAW_VS_CODEX_CLI_ARCHITECTURE.md",
+        "size_bytes": 17437,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "fdcb00cdf0e05d8222cd3bf929f52c3d01e57d8bd193c8c0b613caabee3817c8",
+        "local_copy_sha256": "fdcb00cdf0e05d8222cd3bf929f52c3d01e57d8bd193c8c0b613caabee3817c8",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/PROVENANCE_GAPS.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/PROVENANCE_GAPS.md",
+        "size_bytes": 867,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "9fc3ecdeeb65bc28c94ae04d8881ae4fd5d13bf1d16d4a190543360413e13601",
+        "local_copy_sha256": "9fc3ecdeeb65bc28c94ae04d8881ae4fd5d13bf1d16d4a190543360413e13601",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/README_OFFLINE.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/README_OFFLINE.md",
+        "size_bytes": 695,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "06e949af574fbb422e73fe4a8e7ec8f1f1e0684032a1ef7269cb2e22b3a16a3b",
+        "local_copy_sha256": "06e949af574fbb422e73fe4a8e7ec8f1f1e0684032a1ef7269cb2e22b3a16a3b",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/RESEARCH_AND_ARCHITECTURE.md",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/RESEARCH_AND_ARCHITECTURE.md",
+        "size_bytes": 23789,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "d29aa818b962cfb6e666a5bae4c247dc542929f47f6292fc9c4e71c8630f6c81",
+        "local_copy_sha256": "d29aa818b962cfb6e666a5bae4c247dc542929f47f6292fc9c4e71c8630f6c81",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "readable_backup/WORKTREE_INDEX.json",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/readable_backup/WORKTREE_INDEX.json",
+        "size_bytes": 40438,
+        "mtime_utc": "2026-10-30T21:13:05Z",
+        "jetson_sha256": "72711a7564d378c466367354f632060342ebee404b563dfb652e1d27ce6105bf",
+        "local_copy_sha256": "72711a7564d378c466367354f632060342ebee404b563dfb652e1d27ce6105bf",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/accumulation_engine.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/accumulation_engine.rs",
+        "size_bytes": 8053,
+        "mtime_utc": "2026-10-30T23:01:56Z",
+        "jetson_sha256": "3c3241a1741c66e00dc76f2c45d3595cc5ba3f66cf331f7f92f185315c5243d8",
+        "local_copy_sha256": "3c3241a1741c66e00dc76f2c45d3595cc5ba3f66cf331f7f92f185315c5243d8",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/belobog_runner.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/belobog_runner.rs",
+        "size_bytes": 7903,
+        "mtime_utc": "2026-10-30T23:01:56Z",
+        "jetson_sha256": "55088dd04663a95c9a1b382172dfde47dfd5ab1370ff64c72ad6a94451bee901",
+        "local_copy_sha256": "55088dd04663a95c9a1b382172dfde47dfd5ab1370ff64c72ad6a94451bee901",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/Cargo.toml",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/Cargo.toml",
+        "size_bytes": 2280,
+        "mtime_utc": "2026-10-29T22:15:05Z",
+        "jetson_sha256": "89ba8839d5e4d9056658c3474cde2bf2ae91402bd4d8625288dc53b2cd431e06",
+        "local_copy_sha256": "89ba8839d5e4d9056658c3474cde2bf2ae91402bd4d8625288dc53b2cd431e06",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/cloud_sync.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/cloud_sync.rs",
+        "size_bytes": 14515,
+        "mtime_utc": "2026-10-30T23:01:56Z",
+        "jetson_sha256": "f1e1e43bb0eb703e762372aed78e8298a2d1d5557e68f2d7810642d57ecbee46",
+        "local_copy_sha256": "f1e1e43bb0eb703e762372aed78e8298a2d1d5557e68f2d7810642d57ecbee46",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/dual_graph.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/dual_graph.rs",
+        "size_bytes": 6011,
+        "mtime_utc": "2026-10-30T23:01:56Z",
+        "jetson_sha256": "4d844e1f62d52781c4d37872e657a6d1e6b7037643ed946778b5cdbb6e988c31",
+        "local_copy_sha256": "4d844e1f62d52781c4d37872e657a6d1e6b7037643ed946778b5cdbb6e988c31",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/framework_adapters.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/framework_adapters.rs",
+        "size_bytes": 12985,
+        "mtime_utc": "2026-10-30T23:01:56Z",
+        "jetson_sha256": "3d3f5b84abdc420525394f0f59644d5be824f49a1f717e45af861483fa7f7b9c",
+        "local_copy_sha256": "3d3f5b84abdc420525394f0f59644d5be824f49a1f717e45af861483fa7f7b9c",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/generated_invariants.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/generated_invariants.rs",
+        "size_bytes": 27313,
+        "mtime_utc": "2026-10-30T23:01:56Z",
+        "jetson_sha256": "dbc08a3e11e90541f1a2b3398d60f478826faaf2ce0b1fc17ee1161461b6e805",
+        "local_copy_sha256": "dbc08a3e11e90541f1a2b3398d60f478826faaf2ce0b1fc17ee1161461b6e805",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/lib.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/lib.rs",
+        "size_bytes": 1153,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "5e308cd92cfa5e9dceaf7ecda8976410016a6fa153db6da0022643cd9c700e53",
+        "local_copy_sha256": "5e308cd92cfa5e9dceaf7ecda8976410016a6fa153db6da0022643cd9c700e53",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/main.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/main.rs",
+        "size_bytes": 17776,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "64b900bd6cc09ef6e1e09e5db43c41ee948bbd86b719f2bc6eb9900365f6219a",
+        "local_copy_sha256": "64b900bd6cc09ef6e1e09e5db43c41ee948bbd86b719f2bc6eb9900365f6219a",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/multi_protocol_aggregator.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/multi_protocol_aggregator.rs",
+        "size_bytes": 52754,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "8eae88c2f9575a93e81777b6f9c2c81579d62b432cc2f8dc0a12eab187ec5767",
+        "local_copy_sha256": "8eae88c2f9575a93e81777b6f9c2c81579d62b432cc2f8dc0a12eab187ec5767",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/parallax_fork.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/parallax_fork.rs",
+        "size_bytes": 15600,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "e70df06e573c8906d8578b5bd19338eab6701ecabba4600bec21480577a8ffa3",
+        "local_copy_sha256": "e70df06e573c8906d8578b5bd19338eab6701ecabba4600bec21480577a8ffa3",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/property_spec.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/property_spec.rs",
+        "size_bytes": 5952,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "b635416df324ef0e0822ca53ab641c0a4e4f629a8bce0a08ff66caf7ef0083b4",
+        "local_copy_sha256": "b635416df324ef0e0822ca53ab641c0a4e4f629a8bce0a08ff66caf7ef0083b4",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/prover_smt.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/prover_smt.rs",
+        "size_bytes": 10135,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "c0beec479534b69ab42b93aa4990c73c74d89591c75117b97a0717f664ee47a8",
+        "local_copy_sha256": "c0beec479534b69ab42b93aa4990c73c74d89591c75117b97a0717f664ee47a8",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/result_schema.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/result_schema.rs",
+        "size_bytes": 13250,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "4b331163195ad95d3f62db7ba0d4a27f785bf29ca87c5560d409db6a25e3e8cc",
+        "local_copy_sha256": "4b331163195ad95d3f62db7ba0d4a27f785bf29ca87c5560d409db6a25e3e8cc",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/scheduler_mmode.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/scheduler_mmode.rs",
+        "size_bytes": 8385,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "a2ea5f4e76bb438233d74a973d91027485b84c5fd850888a397739733e61ba2b",
+        "local_copy_sha256": "a2ea5f4e76bb438233d74a973d91027485b84c5fd850888a397739733e61ba2b",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/scheduler.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/scheduler.rs",
+        "size_bytes": 10795,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "bc83feb35368c5937b71ee4b42257ca1639a5582ba01df8616223fb5ea7632fd",
+        "local_copy_sha256": "bc83feb35368c5937b71ee4b42257ca1639a5582ba01df8616223fb5ea7632fd",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/search_planner.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/search_planner.rs",
+        "size_bytes": 10418,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "aa2538cf53011407ca06516f45091d35c34d31e2e06139176d31c13497217e4c",
+        "local_copy_sha256": "aa2538cf53011407ca06516f45091d35c34d31e2e06139176d31c13497217e4c",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/storage_router.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/storage_router.rs",
+        "size_bytes": 28145,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "0556a9e746dd9195f98eac187859c9501a7592306a023f8f083798bc4502d7ca",
+        "local_copy_sha256": "0556a9e746dd9195f98eac187859c9501a7592306a023f8f083798bc4502d7ca",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/trigger_engine.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/trigger_engine.rs",
+        "size_bytes": 12909,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "db64dc1811d92bb00a69e9c132db385269632c25cc3a4add0033783a649f3d04",
+        "local_copy_sha256": "db64dc1811d92bb00a69e9c132db385269632c25cc3a4add0033783a649f3d04",
+        "sha256_match": true
+      },
+      {
+        "relative_path": "rust_controller_src/vm_execution_bridge.rs",
+        "local_copy_path": "artifacts/ref-run-2026-11-18/jetson_ro_backup/rust_controller_src/vm_execution_bridge.rs",
+        "size_bytes": 18430,
+        "mtime_utc": "2026-10-30T23:01:57Z",
+        "jetson_sha256": "cf587b16444dc40df8a26da9f5b105e495120630c31369c2264c95e55829f9ce",
+        "local_copy_sha256": "cf587b16444dc40df8a26da9f5b105e495120630c31369c2264c95e55829f9ce",
+        "sha256_match": true
+      }
+    ]
+  }
+}

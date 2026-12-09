@@ -28,24 +28,77 @@ pub fn weighted_sample<'a, T>(items: &'a [T], weights: &[u64], state: &mut impl 
     );
     assert!(!weights.is_empty(), "Weights cannot be empty");
 
-    let total_weight: u64 = weights.iter().copied().sum();
+    let total_weight: u64 = weights.iter().fold(0u64, |acc, w| acc.saturating_add(*w));
 
     if total_weight == 0 {
         panic!("Total weight cannot be zero");
     }
 
-    let random_number = state.rand_mut().below_or_zero(total_weight as usize) + 1;
+    let random_number = state.rand_mut().below_or_zero(total_weight as usize) as u64;
 
-    let mut cumulative_weight = 0;
+    let mut cumulative_weight = 0u64;
     for (i, &weight) in weights.iter().enumerate() {
-        cumulative_weight += weight;
+        cumulative_weight = cumulative_weight.saturating_add(weight);
 
-        if random_number <= cumulative_weight as usize {
+        if random_number < cumulative_weight {
             return &items[i];
         }
     }
 
     unreachable!();
+}
+
+// ABI signatures in this path contain types, not parameter names. Only mutate when a
+// one-scalar-argument entry point names its guard; never guess from an amount's position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GuardInversionLaw {
+    ClockSkew,
+    MinOut,
+    Branch,
+}
+
+fn guard_inversion_law(function: &str, input: &InputArgument) -> Option<GuardInversionLaw> {
+    let name = function.to_ascii_lowercase();
+    if matches!(input, InputArgument::U64(_))
+        && matches!(
+            name.as_str(),
+            "set_timestamp" | "set_deadline" | "set_epoch_ms"
+        )
+    {
+        Some(GuardInversionLaw::ClockSkew)
+    } else if matches!(input, InputArgument::U64(_))
+        && matches!(
+            name.as_str(),
+            "set_min_out" | "set_minimum_out" | "set_min_amount_out" | "set_min_receive"
+        )
+    {
+        Some(GuardInversionLaw::MinOut)
+    } else if matches!(input, InputArgument::Bool(_))
+        && matches!(
+            name.as_str(),
+            "set_guard_enabled" | "set_guard" | "set_condition" | "set_branch"
+        )
+    {
+        Some(GuardInversionLaw::Branch)
+    } else {
+        None
+    }
+}
+
+fn invert_guard_input(function: &str, input: &mut InputArgument) -> Option<GuardInversionLaw> {
+    let law = guard_inversion_law(function, input)?;
+    match (law, input) {
+        // Law 2: pin the clock-relative input to the preceding millisecond.
+        (GuardInversionLaw::ClockSkew, InputArgument::U64(value)) => {
+            *value = value.saturating_sub(1);
+        }
+        // Law 3: relax a min-out/slippage bound to its lower boundary.
+        (GuardInversionLaw::MinOut, InputArgument::U64(value)) => *value = 0,
+        // Law 4: take the opposite Boolean branch.
+        (GuardInversionLaw::Branch, InputArgument::Bool(value)) => *value = !*value,
+        _ => unreachable!("guard law matched an incompatible input type"),
+    }
+    Some(law)
 }
 
 pub fn append_function<S>(
@@ -360,6 +413,18 @@ where
         }
     };
 
+    // Laws 2-4: only an unambiguous single sampled scalar, freshly added by this call.
+    // Fixed/existing arguments and recursive producer inputs are never rewritten.
+    if function.parameters.len() == 1 && fixed_args.is_empty() && inputs.len() == 1 {
+        if let Some(SequenceArgument::Input(index)) = movecall.arguments.first() {
+            if *index as usize == ptb.inputs.len() {
+                if let Some(law) = invert_guard_input(fname, &mut inputs[0]) {
+                    debug!("Guard inversion {:?} applied to {}", law, fname);
+                }
+            }
+        }
+    }
+
     // after appending sub functions, we need to adjust Input arguments offsets
     let mut remove_idxs = vec![];
     let mut fixed_idxs = vec![];
@@ -439,7 +504,11 @@ where
                 let old_arg =
                     std::mem::replace(arg, SequenceArgument::Result(ptb.commands.len() as u16));
                 // Guard-Inversion Law 1: Modulo-Bounded Coin-Split against E_INSUFFICIENT_BALANCE
-                let split_amount = if let Some(InputArgument::U64(val)) = ptb.inputs.iter().find(|i| matches!(i, InputArgument::U64(_))) {
+                let split_amount = if let Some(InputArgument::U64(val)) = ptb
+                    .inputs
+                    .iter()
+                    .find(|i| matches!(i, InputArgument::U64(_)))
+                {
                     let max_val = (*val).max(1);
                     (state.rand_mut().below_or_zero(max_val as usize) as u64 % max_val) + 1
                 } else {
@@ -489,4 +558,83 @@ where
     ptb.commands.push(cmd);
     ptb.inputs.extend(inputs);
     Some((arguments, returns))
+}
+
+#[cfg(test)]
+mod guard_inversion_tests {
+    use super::{GuardInversionLaw, invert_guard_input};
+    use movy_types::input::InputArgument;
+
+    #[test]
+    fn saturated_weights_do_not_overflow() {
+        let total = [u64::MAX, 1]
+            .iter()
+            .fold(0u64, |acc, w| acc.saturating_add(*w));
+        assert_eq!(total, u64::MAX);
+    }
+
+    #[test]
+    fn law_2_clock_lag_pinning_and_saturation() {
+        let mut timestamp = InputArgument::U64(1_000);
+        assert_eq!(
+            invert_guard_input("set_timestamp", &mut timestamp),
+            Some(GuardInversionLaw::ClockSkew)
+        );
+        assert_eq!(timestamp, InputArgument::U64(999));
+        let mut zero = InputArgument::U64(0);
+        assert_eq!(
+            invert_guard_input("set_deadline", &mut zero),
+            Some(GuardInversionLaw::ClockSkew)
+        );
+        assert_eq!(zero, InputArgument::U64(0));
+    }
+
+    #[test]
+    fn law_3_min_out_relaxation() {
+        let mut min_out = InputArgument::U64(100);
+        assert_eq!(
+            invert_guard_input("set_min_out", &mut min_out),
+            Some(GuardInversionLaw::MinOut)
+        );
+        assert_eq!(min_out, InputArgument::U64(0));
+    }
+
+    #[test]
+    fn law_4_branch_inversion() {
+        let mut branch = InputArgument::Bool(true);
+        assert_eq!(
+            invert_guard_input("set_guard_enabled", &mut branch),
+            Some(GuardInversionLaw::Branch)
+        );
+        assert_eq!(branch, InputArgument::Bool(false));
+        assert_eq!(
+            invert_guard_input("set_guard_enabled", &mut branch),
+            Some(GuardInversionLaw::Branch)
+        );
+        assert_eq!(branch, InputArgument::Bool(true));
+    }
+
+    #[test]
+    fn unrelated_types_and_names_do_not_invert() {
+        let mut amount = InputArgument::U64(100);
+        assert_eq!(invert_guard_input("swap_amount", &mut amount), None);
+        assert_eq!(amount, InputArgument::U64(100));
+        let mut flag = InputArgument::Bool(true);
+        assert_eq!(invert_guard_input("set_timestamp", &mut flag), None);
+        assert_eq!(flag, InputArgument::Bool(true));
+        for function in [
+            "swap_with_deadline",
+            "clockwork_swap",
+            "min_out_swap",
+            "validate_guard",
+            "is_valid_price",
+        ] {
+            let mut amount = InputArgument::U64(100);
+            let mut flag = InputArgument::Bool(true);
+            assert_eq!(invert_guard_input(function, &mut amount), None);
+            assert_eq!(invert_guard_input(function, &mut flag), None);
+            assert_eq!(amount, InputArgument::U64(100));
+            assert_eq!(flag, InputArgument::Bool(true));
+        }
+    }
 }

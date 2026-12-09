@@ -267,6 +267,13 @@
       "source_paths": [],
       "source": null,
       "revision": null,
+      "paper_reference": "https://arxiv.org/abs/2508.17964",
+      "candidate_precursor_repo": "https://github.com/mirjoker/NewMoveScan",
+      "candidate_precursor_ref": "refs/tags/v1.0.0 = 4e40b4976134b0633beb88a1105a7ff8c59b19dd (verified via git ls-remote 2026-12-06)",
+      "candidate_precursor_license": "NONE (GitHub API license=null) - blocks ingestion/installation until owner clarifies",
+      "install_target_azure": "/opt/shadow/tools/bin/move-scanner",
+      "install_target_jetson": "/opt/shadow/tools/bin/move-scanner",
+      "status": "unresolved_license_blocked",
       "blocker": "Exact CAP-01..TIME-12 implementation and canonical repository unresolved. MoveScan inherited by Movy is not proven to be this MoveScanner.",
       "install": "Supply canonical repository, immutable revision, documented entrypoint and template fixtures. No guessed package or URL.",
       "vm_binary": "/mnt/disks/shadow-data/bin/move-scanner",
@@ -285,7 +292,14 @@
       ],
       "source_paths": [],
       "source": "https://github.com/nowarp/skry",
+      "upstream_repo_url": "https://github.com/nowarp/skry",
       "revision": "382f9cf226c036fa617aca98be579e334b8dcff2",
+      "pinned_tag_or_commit": "382f9cf226c036fa617aca98be579e334b8dcff2",
+      "license": "Apache-2.0 (verified via GitHub API 2026-12-06)",
+      "sha256": "TBD-verify-on-download",
+      "install_target_azure": "/opt/shadow/tools/skry",
+      "install_target_jetson": "/opt/shadow/tools/skry",
+      "status": "pinned_not_installed",
       "entrypoints": [
         "python3 src/main.py <source_path> --skip-tests"
       ],
@@ -399,6 +413,33 @@
       "install": "Provide pinned fork source and checkpoint snapshots, then validate offline state and gRPC protocol. Readiness does not start or contact services.",
       "vm_binary": "/usr/local/bin/sui-fork-real",
       "vm_status": "Verified LIVE on `127.0.0.1:9002` (Epoch `1296`, CP `339738000`) and `127.0.0.1:9005` (Epoch `1302`, CP `341905794`); `sui-fork-real status --json` succeeds and both ports complete HTTP/2 Tonic gRPC SETTINGS handshake (`39` bytes), rejecting HTTP/1.1 (`400 Bad Request`)."
+    },
+    {
+      "id": "sui-move-lint",
+      "name": "Sui Move 2024 Compiler Linter (sui move build --offline --lint)",
+      "required": true,
+      "versions": [
+        "1.69.1"
+      ],
+      "binary": "sui",
+      "env": "SHADOW_SUI_BIN",
+      "probe": [
+        "--version"
+      ],
+      "source_paths": [],
+      "integration_paths": [
+        "rust_controller/src/framework_adapters.rs",
+        "rust_controller/src/vm_execution_bridge.rs"
+      ],
+      "source": "https://github.com/MystenLabs/sui",
+      "revision": "1.69.1",
+      "entrypoints": [
+        "sui move build --offline --lint --path <pkg>"
+      ],
+      "blocker": "Requires local pre-fetched Move dependencies for --offline execution across all 17 Sui DeFi protocols.",
+      "install": "Install official MystenLabs sui 1.69.1 CLI binary to /usr/local/bin/sui.",
+      "vm_binary": "/usr/local/bin/sui",
+      "vm_status": "Verified working (`sui 1.69.1`) with `--offline --lint` (W99001..W99011 Move 2024 lint checks) on both GCP shadow-control and Azure 40.90.237.97."
     }
   ]
 }

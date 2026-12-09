@@ -44,6 +44,9 @@ override.tf.json
 *.db-journal
 *.db-wal
 *.db-shm
+*.sqlite3-wal
+*.sqlite3-shm
+*.sqlite3-journal
 
 # Local agent configs with host paths or active API keys
 .agents/mcp_config.json
@@ -65,6 +68,8 @@ data/movy_runs/
 data/shm_ipc/
 artifacts/system-index/
 artifacts/test-results/
+artifacts/swarm_backups/
+artifacts/archive/
 artifacts/cutover-*/
 artifacts/gcloud_inventory_*/
 docs/heavy_worker_recon_20261114/
@@ -79,3 +84,15 @@ data/knowledge/kuzu_store/
 docs/gcloud_inventory_20261114/
 adapters/belobog/
 scripts/launch_belobog_onchain.py
+
+# Untangled >100MB / forbidden runtime & chat-dump blobs (preserved 100% on disk per F-28)
+*.bundle
+data/memory/*.legacy_*
+data/memory/shadow_pgq_csr.sqlite3
+data/memory/*.sqlite3*
+data/memory/*.arrow
+data/memory/*.sbf
+docs/memory/members/openclaw.json
+artifacts/ref-run-2026-11-18/
+archive/legacy_pre_pkg70/clutter_20261130/*
+!archive/legacy_pre_pkg70/clutter_20261130/ARCHIVE_MANIFEST_20261130.json

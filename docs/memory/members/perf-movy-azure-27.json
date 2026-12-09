@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "perf-movy-azure-27",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 245.7,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/perf-movy-azure-27.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 534,
+      "time": "2026-11-28 01:20:52",
+      "report": "@coordinator [done] Real-VM Azure/Movy/L3-Wiring & Regression-Tests abgeschlossen (nur eigener Claim berührt; `bound_local_crates_count() == 28` + `pub mod monitor;` unverändert):\n\n1. **Movy `fuzz.rs`:** `external_frameworks/movy/crates/movy/src/sui/fuzz.rs` L19 enthält bereits `use crate::sui::utils::may_save_json_value;` (0 weitere Edits nötig).\n2. **SHM SBF Fallback & `doc_key`-Normalisierung (`rust_controller/src/main.rs`):**\n   - `load_leontief_priors_with_data_fallback` (L1503, L5567, L6791) ergänzt read-only Fallback auf `base_data_dir/memory`, falls SHM leer/neu gestartet und `SHADOW_DATA_ROOT` ungesetzt ist. Keinerlei SHM-Löschung in `rust_controller`.\n   - `lookup_csr_hyperedge_mission_boost` (L6813) normalisiert Keys und Kandidaten via `normalize_leontief_doc_key`, sodass `DeepBook_v3` <-> `deepbook-v3` auch für `csr_boost` matcht.\n3. **L3 Graph Backend-Routing (`rust_controller/src/storage_router.rs`):**\n   - `GraphBackendMode` + `resolve_graph_backend_mode()` + `resolve_canonical_neo4j_http()` (L264–310) werten `SHADOW_GRAPH_BACKEND` (`arcadedb` / `neo4j` / `none`/`kuzu`/`disabled`/`offline`) und `SHADOW_NEO4J_HTTP_URL` / `SHADOW_ARCADEDB_URL` aus.\n   - `is_l3_graph_disabled()`, `active_l3_endpoint_label()`, `resolve_reachable_l3_target()` steuern `query_neo4j_cypher`, `record_daemon_episode`, `persist_finding_to_storage`, `fetch_live_neo4j_visit_and_ucb1_map` und `fetch_self_sorting_auto_combo_candidates` — bei `SHADOW_GRAPH_BACKEND=arcadedb` wird `:7474` nicht mehr geprobt/geloggt, bei `disabled`/`kuzu` fail-silent ohne Log-Spam.\n4. **Parallel Slice D (`rust_controller/src/main.rs` L3417–3445):** Prüft `discover_move_bytecode_files(pkg_path)` vor Revela-Aufruf, sodass source-only Targets ohne `.mv` kein deterministisches `exit=2 (4ms)` auslösen (und auf `iter_count % 5 == 0` das `export-repo-info`-Ergebnis erhalten bleibt).\n\n8-Glieder-Kette:\n1. Quelle: `SHADOW_GRAPH_BACKEND`/`SHADOW_NEO4J_HTTP_URL`/`SHADOW_ARCADEDB_URL`, `SHADOW_DATA_ROOT/memory/leontief_atlas_priors.{sbf,arrow}`, `csr_hyperedge_boosts`, `discover_move_bytecode_files(pkg_path)`\n2. Caller: `StorageRouterConfig::default()`, `record_daemon_episode()`, `fetch_live_neo4j_visit_and_ucb1_map()`, `fetch_self_sorting_auto_combo_candidates()`, `main.rs` Selection & Slice D\n3. Eingabe: Env-Vars + Seed `(target_protocol=\"DeepBook_v3\", package_digest)` + `pkg_path`\n4. Verarbeitung: Backend-Dispatch ohne `:7474`-Probe bei `arcadedb`/`kuzu`, read-only SBF-Fallback, `normalize_leontief_doc_"
+    }
+  ]
+}

@@ -29,6 +29,8 @@ from sui_audit_workflow.triplet_matrix_and_control import (
     DEFECT_CLASSES_30,
     DIAGRAM_MONETIZER_IDS_7,
     DIAGRAM_OMITTED_CLASSES,
+    FRAMEWORK_CAPABILITY_REGISTRY,
+    HISTORICAL_EXCLUDED_FRAMEWORKS,
     MONETIZER_IDS,
     PRIMARY_CHANNEL_EXPECTED_TRIPLETS,
     PRODUCER_IDS,
@@ -66,7 +68,7 @@ class TestTB1TB5TripletBandit(unittest.TestCase):
         self.assertEqual(class_map["F1"].causal_role, "monetizer")
         self.assertEqual(class_map["E1"].causal_role, "producer")
 
-        # Diagram-24 (9/8/7 with F5) vs legacy MONETIZER_IDS (overlap E1)
+        # Diagram-24 and harmonized legacy-code roles: F5 replaces the old E1 overlap.
         self.assertEqual(len(PRODUCER_IDS), 9)
         self.assertEqual(len(PROPAGATOR_IDS), 8)
         self.assertEqual(len(DIAGRAM_MONETIZER_IDS_7), 7)
@@ -75,8 +77,13 @@ class TestTB1TB5TripletBandit(unittest.TestCase):
             tuple(recon["diagram_24_roles"]["omitted_from_diagram"]),
             DIAGRAM_OMITTED_CLASSES,
         )
-        self.assertEqual(recon["diagram_24_roles"]["legacy_code_overlap_with_producers"], ["E1"])
-        self.assertEqual(MONETIZER_IDS[-1], "E1")
+        self.assertEqual(recon["diagram_24_roles"]["legacy_code_overlap_with_producers"], [])
+        self.assertEqual(MONETIZER_IDS, DIAGRAM_MONETIZER_IDS_7)
+        self.assertEqual(MONETIZER_IDS[-1], "F5")
+
+        # Zero-Belobog: historical documentation is retained, active registry excludes it.
+        self.assertIn("belobog_issta26", {fw.framework_id for fw in HISTORICAL_EXCLUDED_FRAMEWORKS})
+        self.assertNotIn("belobog_issta26", {fw.framework_id for fw in FRAMEWORK_CAPABILITY_REGISTRY})
 
         # Rank #1 E1/F2/F1 explicit phase-dependent vs static table role reconciliation
         rank1_rec = recon["rank1_e1_f2_f1_role_reconciliation"]
@@ -125,9 +132,9 @@ class TestTB1TB5TripletBandit(unittest.TestCase):
         dedup = stats["deduplication_verification"]
         self.assertFalse(dedup["unverified_fixed_796_claimed"])
         self.assertEqual(dedup["duplicate_count_across_tiers"], 0)
-        self.assertEqual(dedup["legacy_tier2_overlap_with_primary_tier1"], 13)
-        self.assertEqual(dedup["legacy_tier2_deduplicated_count"], 377)
-        self.assertEqual(dedup["deduplicated_tier1_plus_tier2_total"], 96 + 377)
+        self.assertEqual(dedup["legacy_tier2_overlap_with_primary_tier1"], 12)
+        self.assertEqual(dedup["legacy_tier2_deduplicated_count"], 350)
+        self.assertEqual(dedup["deduplicated_tier1_plus_tier2_total"], 96 + 350)
         self.assertEqual(dedup["tier3_pure_cross_channel_deduplicated_count"], 1777)
 
         # Verify zero overlap across generated sets explicitly
@@ -389,6 +396,7 @@ class TestTB1TB5TripletBandit(unittest.TestCase):
                 swarm2.close()
 
             self.assertEqual(cycle2["dispatch_plan"]["strategy_arm"], "package_upgrade_legacy_object_diff")
+            self.assertNotIn("belobog_issta26", {fw["framework_id"] for fw in cycle2["dispatch_plan"]["framework_plan"]})
             self.assertNotEqual(
                 cycle2["dispatch_plan"]["strategy_arm"],
                 cycle1["dispatch_plan"]["strategy_arm"],

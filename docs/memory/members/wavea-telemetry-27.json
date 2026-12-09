@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "wavea-telemetry-27",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 269.8,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/wavea-telemetry-27.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 505,
+      "time": "2026-11-27 22:21:32",
+      "report": "@coordinator [done] Welle A3 abgeschlossen (`25 passed in 15.69s`, `py_compile` exit 0 auf alle 6 Claim-Dateien).\n\n**8-Glieder-Kette:**\n1. **Quelle:** `shadow_ipc_bus.sqlite3` (`?mode=ro`), `asi_arch_memory.db` (`?mode=ro`, 24h-Fenster), `leontief_atlas_priors.{sbf,arrow}`, `kuzu_l2_summary.json`, DuckDB-PGQ/LadybugDB/HelixDB-Storepfade, PARALLAX `:9002/:9005`, sowie Kandidaten-Inputs für Gate C & RFC-8785 Key.\n2. **Caller:** `scripts/monitoring/shadow_prometheus_exporter.py` (`get_dataflow_snapshot()`, `MetricsHandler.do_GET /dataflow`, `get_metrics_text()`), `AntiFpGate.evaluate_candidate`, `AntiFalsePositiveAndDuplicateGate.evaluate_candidate`.\n3. **Eingabe:** `ipc_dir`, `memory_dir` (`build_live_dataflow_snapshot(ipc_dir, memory_dir)`); Kandidaten-Dict/`FindingInputCandidate` mit `non_vacuous_state`/`requires_spec_smt` und `package_digest`.\n4. **Verarbeitung:**\n   - `scripts/monitoring/shadow_dataflow_analytics.py`: `build_live_dataflow_snapshot` liest strikt Read-Only (`?mode=ro` + `PRAGMA query_only=ON`), parst SBF (`SHADOW_SBF_V1` + Top-5 Priors) & Arrow IPC v2, `ipc_stream_telemetry` + `ipc_validation_queue`, 24h `cognee_telemetry_events`/`sophia_episodes`/`strategy_bandit_history`, `kuzu_l2_summary.json`, DuckDB/Ladybug/Helix Presence, `IG/s`, `E1/E2/E3` & alle 6 Stufen (`T0_Static -> T1_Graph_Leontief -> T2_Movy_Concolic -> T3_SMT_Prover -> PARALLAX_9002_9005 -> Sophia_Cognee`).\n   - `src/sui_audit_workflow/anti_fp_gate.py:194`: Gate C erzwingt fail-closed (`nv_status != CONFIRMED_NON_VACUOUS` ohne `non_vacuous_state`/`requires_spec_smt` -> `Gate_C`-Reject, `bounty_score=0.0`).\n   - `src/sui_audit_workflow/defensive_math_and_antifp_guard.py:553` (+ `anti_fp_gate.py:257`): `normalize_sha256_package_digest` akzeptiert nur 64-Hex-SHA-256 (opt. `0x`); kein Fallback auf `package_norm`.\n5. **Ausgabe:** `GET /dataflow` liefert `application/json; charset=utf-8` mit `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'` und HTML-escaped JSON (`\\u003c`/`\\u003e`/`\\u0026`, `0` WAL/SHM-Writes); `GET /metrics` exportiert die 7 `shadow_dataflow_*`-Gauges (`sbf_valid`, `sbf_rows`, `ipc_streams_count`, `e1_hints_total`, `e2_verified_total`, `e3_replayed_total`, `ig_per_sec_latest`).\n6. **Writer:** `0` Schreibzugriffe im Exporter/Analytics (strikt RO); Tests in `tests/test_exporter_summary_fallback_isolation.py` und `tests/test_pkg25c_defensive_invariant_crosscheck.py`.\n7. **Leser:** Prometheus `:9101/metrics`, Dataflow-Consumer `:9101/da"
+    }
+  ]
+}

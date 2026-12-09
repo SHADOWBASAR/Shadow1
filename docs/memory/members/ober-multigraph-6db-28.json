@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "ober-multigraph-6db-28",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-medium",
+  "killed": false,
+  "transcript_kb": 158.5,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/ober-multigraph-6db-28.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 545,
+      "time": "2026-11-28 10:36:59",
+      "report": "@coordinator [done] **PKG-56A (6-Graph-Gating & LAN-PC Neo4j) abgeschlossen.**\n\n**8-Glieder-Bericht:**\n1. **Quelle:** Primärdoku (Neo4j 5 Vector+GDS, ArcadeDB OpenCypher/SQL/TS, LadybugDB 0.15 CSR/Arrow, HelixDB Filtered Vector->Graph, DuckPGQ `ANY SHORTEST` vs. `ALL SHORTEST`) + `config/environments.json` + `STAGE-10-PKG-56-*.md` + `edge_memory/sync_unified_multi_graph.py` + `scripts/shadow_pc_node.py`.\n2. **Caller:** `sync_all_stores()` / `recompute_leontief_priors_from_graph()` -> `sync_duckdb_pgq_store()`, `query_duckpgq_any_shortest_paths()`, `verify_helixdb_hybrid_vector_to_graph_gate()`, `verify_arcadedb_revision_consistency_readonly()`, `publish_kuzu_shm_fresh_index_and_status()`, `ShadowPcWorkerNode.probe_capabilities_readonly()`.\n3. **Eingabe:** Kanonische `dg_nodes`/`dg_edges`/Patterns/Missions (0 DB-Resets, SQLite strikt `?mode=ro`, `NEO4J_PASSWORD` nur via Env-Var).\n4. **Verarbeitung:**\n   - **DuckPGQ Hydration:** `sync_duckdb_pgq_store` schreibt `pgq_nodes`/`pgq_edges`/`pgq_sink_distances` sowohl in `shadow_pgq.duckdb` (falls installiert) als auch immer als Read-Mirror in `shadow_pgq_csr.sqlite3` (damit `/dataflow` `duckpgq_nodes > 0`, `duckpgq_edges > 0` liest); `query_duckpgq_any_shortest_paths` erzwingt `ANY_SHORTEST`-Pfadsemantik.\n   - **HelixDB Hybrid-Gate:** `verify_helixdb_hybrid_vector_to_graph_gate` rankt 4096-Bit-HDC-Kandidaten und gibt `leontief_weight_allowed=True` ausschließlich bei verifiziertem gerichtetem Pfad in `helix_edges` frei (`verified_edge_weight=0.0` bei reinem Vektor-Treffer).\n   - **ArcadeDB & Kùzu-SHM:** `verify_arcadedb_revision_consistency_readonly` prüft Revisionskohärenz (`?mode=ro`); `publish_kuzu_shm_fresh_index_and_status` schreibt `kuzu_l2_w1_w10_index.json`, `movy_l0_l9_status.json` UND `kuzu_l2_summary.json` atomar mit identischem `corpus_sha256`.\n   - **LAN-PC Neo4j (`scripts/shadow_pc_node.py`):** Default `bolt://192.168.178.41:7687`, hartkodiertes Passwort entfernt (`os.environ.get(\"NEO4J_PASSWORD\", \"\")`), `probe_capabilities_readonly()` ergänzt.\n5. **Ausgabe & Live-Probe:**\n   - `192.168.178.41:7474` / `:7687`: TCP `UP`. Ohne gesetzte `NEO4J_PASSWORD`-Env meldet `scripts/shadow_pc_node.py --capabilities` ehrlich `AUTH_REQUIRED_OR_UNAUTHORIZED` (`Neo.ClientError.Security.Unauthorized`).\n   - `pytest tests/test_pkg56_multigraph_6db_parity.py -q`: **4 passed in 3.17s** (Mehrhop-Wiederverzweigung `ANY SHORTEST`, Kùzu-SHM-Generationskohärenz, HelixDB Vektor->exakter Pfad-Gate, identischer Arrow-Export + ke"
+    }
+  ]
+}

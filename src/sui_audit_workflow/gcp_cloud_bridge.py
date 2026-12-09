@@ -234,7 +234,7 @@ class CloudCodeAssistConfig:
 
     api_endpoint: str = "cloudaicompanion.googleapis.com"
     service_name: str = "cloud_code_assist"
-    enabled_projects: tuple[str, ...] = ("shadow-511912",)
+    enabled_projects: tuple[str, ...] = ("project-6edb9a2f-24f9-4dec-a8c",)
     features: tuple[str, ...] = (
         "code_generation",
         "code_explanation",
@@ -495,8 +495,8 @@ class ThreeLayerMemoryAndSearchBridge:
         default_project = str(
             self.gcp_targets.get("project_id")
             or os.getenv("GOOGLE_CLOUD_PROJECT")
-            or "shadow-511912"
-        ).strip() or "shadow-511912"
+            or "project-6edb9a2f-24f9-4dec-a8c"
+        ).strip() or "project-6edb9a2f-24f9-4dec-a8c"
         self.gcp_project_primary = (
             str(gcp_project_primary).strip()
             if gcp_project_primary is not None and str(gcp_project_primary).strip()
@@ -857,17 +857,17 @@ class ThreeLayerMemoryAndSearchBridge:
             if not gemini_key and backend == "gemini_studio_api":
                 raise ValueError("GEMINI_API_KEY is not configured.")
             if gemini_key:
-                studio_model = "gemini-3.1-pro-preview" if backend == "vertex_gemini_pro" else "gemini-3.8-flash"
+                studio_model = "gemini-3.1-pro-preview" if backend == "vertex_gemini_pro" else "gemini-2.5-flash"
                 payload_dict = {
                     "systemInstruction": {"parts": [{"text": system_prompt}]},
                     "contents": [{"role": "user", "parts": [{"text": task_prompt}]}],
                     "generationConfig": {"maxOutputTokens": max_tokens},
                 }
                 models_to_try = [studio_model]
-                if studio_model == "gemini-3.8-flash":
-                    models_to_try.extend(["gemini-flash-lite-latest", "gemini-3-flash-preview"])
+                if studio_model == "gemini-2.5-flash":
+                    models_to_try.extend(["gemini-flash-lite-latest", "gemini-2.5-pro"])
                 elif studio_model == "gemini-3.1-pro-preview":
-                    models_to_try.extend(["gemini-3.8-flash", "gemini-flash-lite-latest"])
+                    models_to_try.extend(["gemini-2.5-flash", "gemini-2.5-pro", "gemini-flash-lite-latest"])
 
                 curl_bin = _resolve_curl_binary()
                 for target_model in models_to_try:
@@ -973,7 +973,7 @@ class ThreeLayerMemoryAndSearchBridge:
                         "response": data_g["candidates"][0]["content"]["parts"][0]["text"],
                     }
 
-        vertex_model = "gemini-3.1-pro-preview" if backend == "vertex_gemini_pro" else "gemini-3.8-flash"
+        vertex_model = "gemini-3.1-pro-preview" if backend == "vertex_gemini_pro" else "gemini-2.5-flash"
         vertex_url = (
             f"https://us-central1-aiplatform.googleapis.com/v1/projects/{self.gcp_project_primary}"
             f"/locations/us-central1/publishers/google/models/{vertex_model}:generateContent"

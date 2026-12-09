@@ -56,13 +56,31 @@ pub fn write_dot_may_with_pdf(dot: String, fpath: &Path) -> Result<(), MovyError
 // TODO: Flavor::Aptos
 pub fn glob_modules(pattern: &str) -> Result<Vec<MoveModule>, MovyError> {
     let mut out = vec![];
-    for path in glob::glob(pattern)? {
-        let path = path?;
-        let mut fp = std::fs::File::open(&path)?;
-        let mut buf = vec![];
-        fp.read_to_end(&mut buf)?;
-        let module = MoveModule::from_sui_module_contents(&buf)?;
-        out.push(module);
+    let mut seen = std::collections::BTreeSet::new();
+    for raw_part in pattern.split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        let p = Path::new(raw_part);
+        let patterns: Vec<String> = if p.is_dir() {
+            vec![
+                format!("{}/build/*/bytecode_modules/*.mv", raw_part.trim_end_matches('/')),
+                format!("{}/*.mv", raw_part.trim_end_matches('/')),
+            ]
+        } else {
+            vec![raw_part.to_string()]
+        };
+        for pat in patterns {
+            if let Ok(paths) = glob::glob(&pat) {
+                for entry in paths.flatten() {
+                    if entry.is_file() && seen.insert(entry.clone()) {
+                        let mut fp = std::fs::File::open(&entry)?;
+                        let mut buf = vec![];
+                        fp.read_to_end(&mut buf)?;
+                        if let Ok(module) = MoveModule::from_sui_module_contents(&buf) {
+                            out.push(module);
+                        }
+                    }
+                }
+            }
+        }
     }
     Ok(out)
 }

@@ -1,0 +1,1304 @@
+{
+  "schema_version": 1,
+  "archived_at": "2026-11-30T17:28:00+01:00",
+  "reason": "Move zero-reader chat dumps and root clutter out of active docs/root into non-indexed archive (F-28 lossless)",
+  "file_count": 216,
+  "entries": [
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.agents/agents/shadow-memory-architect/agent.md",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.agents/agents/shadow-memory-architect/agent.md",
+      "bytes": 1281,
+      "sha256": "2378e88e4d88f219ce5bc0ec6f402f46686fbcfb20fef6b7c48daab0bd7c9129"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.agents/agents/shadow-swarm-engineer/agent.md",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.agents/agents/shadow-swarm-engineer/agent.md",
+      "bytes": 1418,
+      "sha256": "ba2dff26144eedfb0919b5da276721b5e1fe26421a2c345d246346868fe7630b"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript/00000000.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript/00000000.jsonl",
+      "bytes": 102443,
+      "sha256": "7cd99c741565f6f7411aa452f45cff557b75a08aeaf63240c3d672715b700d00"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript/00000001.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript/00000001.jsonl",
+      "bytes": 102440,
+      "sha256": "f5bade1774cd53f6a6a2f2b50f29b44ffe4d2ed51ab773eb206206a7b892580d"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript/00000002.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript/00000002.jsonl",
+      "bytes": 102445,
+      "sha256": "0ea90240b42672fbf070d2d1847ba444add7c37f6c9dc0eecf6c0874f01040df"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript/00000003.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript/00000003.jsonl",
+      "bytes": 102453,
+      "sha256": "664a2b14a3669feb9231ed842caca3c9365c5128f8a4d1203320d55bb194a52d"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript/00000004.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript/00000004.jsonl",
+      "bytes": 102440,
+      "sha256": "d6afd5b14d288c18509a56ec1fa4508729dbb29c83c585b2980b2e6816cab842"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript/00000005.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript/00000005.jsonl",
+      "bytes": 102452,
+      "sha256": "76ec09a832f38ab7e32fd24e467f0b87a9ded72d11aaf5ecb09c20a8d8888099"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript/00000006.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript/00000006.jsonl",
+      "bytes": 102446,
+      "sha256": "180b490888deff7f510003bedf435e5732f86ee8fcfa165ae089077636552cb9"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript/00000007.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript/00000007.jsonl",
+      "bytes": 102465,
+      "sha256": "2cd3dedeab0baedf50948824f44b40259c2cf2fce167c34eac065196a11d391a"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript/00000008.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript/00000008.jsonl",
+      "bytes": 102466,
+      "sha256": "5a8301bddf91a064d39113e99f5a7b681097932b48d82c30f6dd4caa706b1278"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript/00000009.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript/00000009.jsonl",
+      "bytes": 40033,
+      "sha256": "af7cd2ee96d0c5e97c67e329a4a32a4ba1f4dedb43fb86e61d1a362ba3e54ae4"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000000.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000000.jsonl",
+      "bytes": 102434,
+      "sha256": "0c2f29ee5f00b2441c451eb56d85b95877de8621b89edcebab1ccc99d7a7474d"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000001.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000001.jsonl",
+      "bytes": 102428,
+      "sha256": "2d568c2574635170e425f022d831f46e727e63c4fef92a3fb213b3b8ff89b432"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000002.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000002.jsonl",
+      "bytes": 102420,
+      "sha256": "0c80a5252a0a83d5ffb295a1ac99c0b1a8788bd863fb2a37766821bf91231242"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000003.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000003.jsonl",
+      "bytes": 102425,
+      "sha256": "10d0fb3473a358a8c943b39f07105485173e2f5e78950f3ad3e3f37cb824e2cb"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000004.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000004.jsonl",
+      "bytes": 102436,
+      "sha256": "c15b5a09fb938881e15f0345f928ecb022c04d16b1c73b0b0c0321e53e3eac81"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000005.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000005.jsonl",
+      "bytes": 102411,
+      "sha256": "b721b70ed41306996ad280bdc7f2df8bb666d274b0bd3f468f760fab831cba74"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000006.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000006.jsonl",
+      "bytes": 102440,
+      "sha256": "fc50c58d7d0dd1cddb9476b31c9d0f65fba15375fbc2eed00c9a3d2d6480e5a4"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000007.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000007.jsonl",
+      "bytes": 102408,
+      "sha256": "3f35981b3dfafbfc0117a6dfa487caea551cf69ed778274004855fc04cbec157"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000008.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000008.jsonl",
+      "bytes": 102409,
+      "sha256": "6567205188fa1e737d907b42bb7747d51b1bd524422a79a34ca416dc1b370bca"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000009.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000009.jsonl",
+      "bytes": 102414,
+      "sha256": "412b2ade7d4a0deaf49d910bbf27d6b6a4ea1a0229aade4bdd986b5fe09b3ccf"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000010.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000010.jsonl",
+      "bytes": 102429,
+      "sha256": "933604d9300bfc8469a8a61277b73413f491872d53487c771addd7004d8a41fb"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000011.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000011.jsonl",
+      "bytes": 102436,
+      "sha256": "3f19db7cf38cb5536aff707f9d876fd0cb382200932668fa34122a2e6e3c6238"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000012.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000012.jsonl",
+      "bytes": 102444,
+      "sha256": "63a8298f482a9c53f4988f2545da86b2e32cb9462c0a6eecc32e0e756f5474b4"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000013.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000013.jsonl",
+      "bytes": 102453,
+      "sha256": "2d9583888f448a028d2b7706b99c2e2e6bfb8432eea921edc3fc94c095e23560"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000014.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000014.jsonl",
+      "bytes": 102447,
+      "sha256": "4cda52073af0f9dc7c5773f8fe9460b747d3b2596c0eefe7fc742ca69e40dfa2"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/chunks/transcript_full/00000015.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/chunks/transcript_full/00000015.jsonl",
+      "bytes": 99587,
+      "sha256": "a4ae5a955d4d33cf43ab1b247b451b7f47c5b1db72c0910d161c096ea3a98eeb"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/transcript.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/transcript.jsonl",
+      "bytes": 962083,
+      "sha256": "38bc04d26350eaacd91f71ea391cd3bb6bc481c45547dde3c226b754cf63429b"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/logs/transcript_full.jsonl",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/logs/transcript_full.jsonl",
+      "bytes": 1636021,
+      "sha256": "f9677fbbf12f3b43eff3232741f8f6cb43a9a8894ef08b03f289c9d8d45ca321"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/1069b62c-1f46-41cc-8649-1c1450c50df4.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/1069b62c-1f46-41cc-8649-1c1450c50df4.json",
+      "bytes": 12997,
+      "sha256": "cdb7157d387488d7ba36bb7e72e7d61e0cc3780e29319800e06adf729197cc66"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/16702fdb-c228-4ea6-8c9d-c623f0c326bc.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/16702fdb-c228-4ea6-8c9d-c623f0c326bc.json",
+      "bytes": 7462,
+      "sha256": "bdf5e38c3179a495e7c1a9a5774c541d3fb2ec6f402d060ae2187ef6910742e8"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/1ec7a7f0-740d-4f29-a2c1-b0c704c00ca3.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/1ec7a7f0-740d-4f29-a2c1-b0c704c00ca3.json",
+      "bytes": 475,
+      "sha256": "a3eb643195c5ad85ea3954ee660fd8ee786d98d04ba3852edef760a33c9fc944"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/23523594-f483-490f-b67e-44f3f3750b4b.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/23523594-f483-490f-b67e-44f3f3750b4b.json",
+      "bytes": 12813,
+      "sha256": "d87717e3340de8058c2634dedd7e7122adf519ed597394e04d2894ad17121dd7"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/24fdd5a8-9c3c-4521-8e1e-700f7a014c24.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/24fdd5a8-9c3c-4521-8e1e-700f7a014c24.json",
+      "bytes": 4710,
+      "sha256": "a29f662512a90505ccec5808fd556b560e4c39640eb7119db5d88385ebe501aa"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/2b30fd8f-c5c6-4fd7-9cc2-143e382b527a.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/2b30fd8f-c5c6-4fd7-9cc2-143e382b527a.json",
+      "bytes": 14234,
+      "sha256": "9806881387e609f608ffff102143320e2aa96e926f0672c8362c9b6b9743eab8"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/2b8b2242-b603-4ebb-a3da-a838f3b9776b.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/2b8b2242-b603-4ebb-a3da-a838f3b9776b.json",
+      "bytes": 3036,
+      "sha256": "28ccd05e825c254d992bdcfccc9e8b2bacd3fedf16ce8c96a27b186f985ff9b7"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/2e886912-2409-4631-b10d-f603ce4a7809.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/2e886912-2409-4631-b10d-f603ce4a7809.json",
+      "bytes": 35034,
+      "sha256": "2b235c908fef98e635912473d07dba17b18f3a26338186d47081bac8d7562530"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/3bea6522-48df-47c6-ae3c-8227ed92f663.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/3bea6522-48df-47c6-ae3c-8227ed92f663.json",
+      "bytes": 9293,
+      "sha256": "815794a7b645b30d6b4f59c46bbadfdca42fb677271ecb62ac37a7a5892e9dea"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/4da59bfb-42aa-47b0-b0a5-c015cf86f163.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/4da59bfb-42aa-47b0-b0a5-c015cf86f163.json",
+      "bytes": 10712,
+      "sha256": "377bb1c944f15b444b437bff694ff44ff596010922501bd035c4920d2364cce7"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/4f67d340-9340-4796-ae90-1edf6f4ef0a7.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/4f67d340-9340-4796-ae90-1edf6f4ef0a7.json",
+      "bytes": 475,
+      "sha256": "3215afd2812d3ff8b7aba1e8c125eacff3b08849db7ad35d6b664a0ab8b0f1d3"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/58bc1472-86b9-4fc3-8fcb-0e65fa042646.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/58bc1472-86b9-4fc3-8fcb-0e65fa042646.json",
+      "bytes": 17897,
+      "sha256": "01108c8a07ae40acd5d9c74c70fc360e6159569bdfcd698f7026538420743f26"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/59ab1c65-6cca-457f-ad62-367cca6e8d1b.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/59ab1c65-6cca-457f-ad62-367cca6e8d1b.json",
+      "bytes": 7041,
+      "sha256": "9ca25918aade61d4c963f2c7015d21f332cd0e8d8533ffd6a5719b4dfd7a306f"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/5d6efb2c-db6d-4d3b-a90f-8190f55d82d9.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/5d6efb2c-db6d-4d3b-a90f-8190f55d82d9.json",
+      "bytes": 2472,
+      "sha256": "02ac567b82d8200af17878d23e772d83a7316ad144a29608090490de5881f8a3"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/725aac8b-536c-47cf-97a3-37b365c76ae4.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/725aac8b-536c-47cf-97a3-37b365c76ae4.json",
+      "bytes": 19290,
+      "sha256": "8bd6219b5ba1b0c29504766c4eaf03a7e7d2e28d5bbdf6d3607e16cc0396fb35"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/72729dde-ac6c-436f-9d05-29dd8aca81dc.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/72729dde-ac6c-436f-9d05-29dd8aca81dc.json",
+      "bytes": 9394,
+      "sha256": "ed59c51d893df78988e6e7bb1be303db6cf7c9c2deb98343ee28acffde4399d2"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/9128e057-7a83-4373-8a3e-24e43d40bb82.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/9128e057-7a83-4373-8a3e-24e43d40bb82.json",
+      "bytes": 475,
+      "sha256": "8ba991aa11ffadf3119122234ea25bedc8e017da5974ba92319b08407141d928"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/a83b9a02-1d59-4769-80bd-9d0c2d20202b.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/a83b9a02-1d59-4769-80bd-9d0c2d20202b.json",
+      "bytes": 3596,
+      "sha256": "8d271e030a2e1b019fdef538b5cde1f7db2a1b27fcaa72218abdf9254887eb96"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/affe67b0-4e75-408f-b1bb-7ef98a5d715b.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/affe67b0-4e75-408f-b1bb-7ef98a5d715b.json",
+      "bytes": 472,
+      "sha256": "8bcf988e76b0010bff128f2c992ca39a6d37a1fda70bf5dd4a7b92e2b34823bd"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/b295f732-1a0d-4c02-9646-d300ae58d5ec.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/b295f732-1a0d-4c02-9646-d300ae58d5ec.json",
+      "bytes": 30978,
+      "sha256": "14f8ab115931365578da95581b3b12d3aa49760da540401efb7c8306b849b96f"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/bd2b0fe4-e9bf-4347-b832-acdc2287b15b.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/bd2b0fe4-e9bf-4347-b832-acdc2287b15b.json",
+      "bytes": 3889,
+      "sha256": "3234fbb1b48de1a4504157a12ae14d51798370c0edd6ffcb7be937f52ff63a1b"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/be236605-7bc2-4655-9a7f-387bc0d007d3.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/be236605-7bc2-4655-9a7f-387bc0d007d3.json",
+      "bytes": 11381,
+      "sha256": "8e3bff2346932ffd6c5bc5a60de4083e24b9a781f3694eb8d5fb7a4090e7a5bb"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/c6232882-db1d-4eb9-9ba4-506f8c9874ab.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/c6232882-db1d-4eb9-9ba4-506f8c9874ab.json",
+      "bytes": 5854,
+      "sha256": "b577e032c32448afbf4b24131f9b4195250893b73feb827dcb8d23d505cd9eb3"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/caf73245-42b1-426c-b1df-db04055a9b9f.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/caf73245-42b1-426c-b1df-db04055a9b9f.json",
+      "bytes": 6071,
+      "sha256": "d35e8b67e365547a556fa8dd420dd6eea86b2802e7371c0a19c3ab66285a3a76"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/ceba0f0c-2c23-496e-959d-f7c43284af85.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/ceba0f0c-2c23-496e-959d-f7c43284af85.json",
+      "bytes": 3883,
+      "sha256": "51aee4708491a3d85f6d96cb9e50f47a852688e71fcbd845565cad50496625ba"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/d79b03ce-4d76-4d88-87e5-cd204a72fcb4.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/d79b03ce-4d76-4d88-87e5-cd204a72fcb4.json",
+      "bytes": 6418,
+      "sha256": "52d965b374d12f2b1fdc7c8d2d797c8a1751425b6e390400b2e16103c1554eee"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/ea5d8060-7674-4512-ae21-96c47a51e89b.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/ea5d8060-7674-4512-ae21-96c47a51e89b.json",
+      "bytes": 10551,
+      "sha256": "b8ec46e67d688221b281db2221a663d74a1583a6080e8059877e3b13789b1726"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/f228ea64-1296-4921-ad0f-f9081b830c2d.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/f228ea64-1296-4921-ad0f-f9081b830c2d.json",
+      "bytes": 5397,
+      "sha256": "86895cac24cc40c764d61ccd679bcb01e21de106b26e60655345ce8785a9ae57"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/f5e90ced-fa8d-4441-a89a-e973d1f7b9ec.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/f5e90ced-fa8d-4441-a89a-e973d1f7b9ec.json",
+      "bytes": 4407,
+      "sha256": "824a0bf79525a97e1cc38de730e34d979a3b7d831461fcb8ee47d4e349a01519"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/messages/read.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/messages/read.json",
+      "bytes": 1277,
+      "sha256": "788452fab4ee0f162dd22ba4f9ad930f945f79a975604b8ef5e86354c8a5b74d"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/100/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/100/output.txt",
+      "bytes": 13404,
+      "sha256": "103155c29cc6f255f07a8672f25a095bedf0d47029fb73ccebddd104c7d0bc25"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/110/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/110/output.txt",
+      "bytes": 380,
+      "sha256": "356c0fd4c36acc4a7ce14fed5360074b1a2d1f856b7638cb99e647875e2b07f0"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/131/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/131/output.txt",
+      "bytes": 301,
+      "sha256": "38452c53cf8d01362d85c57e7373574353d62a41f25307812a0acb4bff8b1f86"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/138/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/138/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/139/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/139/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/140/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/140/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/141/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/141/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/143/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/143/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/144/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/144/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/145/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/145/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/147/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/147/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/150/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/150/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/152/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/152/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/154/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/154/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/156/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/156/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/157/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/157/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/159/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/159/output.txt",
+      "bytes": 3631,
+      "sha256": "589a3cb5b7b23fb106fa45505458b7f6e9e73830c154b1181a92a385d250afa6"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/162/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/162/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/164/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/164/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/165/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/165/output.txt",
+      "bytes": 245,
+      "sha256": "a74d0d46f272aa42916a96622799793075ee40af694d4fc9300b3cf1070fa713"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/170/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/170/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/171/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/171/output.txt",
+      "bytes": 3799,
+      "sha256": "1aa2dabd6309d8b6c652df37b8c40dc42cb377f01ec52dad61fecc371fd145df"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/173/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/173/output.txt",
+      "bytes": 1291,
+      "sha256": "0e4b867e8913cc3c2388da987a1fa0e447badcc5f1a626bd4c1a097a805739c3"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/175/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/175/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/176/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/176/output.txt",
+      "bytes": 2259,
+      "sha256": "82ae3bcbcf13451db818261596a2b158b889c7c32a48e40c4f6e643721f00a17"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/180/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/180/output.txt",
+      "bytes": 4047,
+      "sha256": "0f699028cc32fa20b20799ad2e1f33b4ff90237a56b96c7b5c8a8e086fb15420"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/182/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/182/output.txt",
+      "bytes": 685,
+      "sha256": "0ac730711c4155c03afd2f123656d3135803fb486ec87ca5285ca3aab8b48f1f"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/184/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/184/output.txt",
+      "bytes": 638,
+      "sha256": "0545a169f837f8762c3b0b288f32ce08d1b8efc6baa88ac630561e71b7750056"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/191/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/191/output.txt",
+      "bytes": 436,
+      "sha256": "d78c1a6045e33dcf981164d9f764f49927b0c057591101b48996d46c085f2611"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/208/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/208/output.txt",
+      "bytes": 58439,
+      "sha256": "84cbdc515ffcef9c2670cb7ee8a04208d23d6f54180d76846be71ea5db327734"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/214/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/214/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/216/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/216/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/218/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/218/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/222/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/222/output.txt",
+      "bytes": 127,
+      "sha256": "efff3ef5b7bcb283b961e8ec3d0bd421927a9060da08ddd876be346520d5f199"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/230/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/230/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/234/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/234/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/236/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/236/output.txt",
+      "bytes": 3626,
+      "sha256": "0a3d9948bff2656c7f7665912b65c2458b42f85e17127ca016e868be2d8a904c"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/238/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/238/output.txt",
+      "bytes": 2362,
+      "sha256": "6c5e87be59b7170379dae180d91bd34a088f86f5022bf69c4d9a744de63f1637"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/240/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/240/output.txt",
+      "bytes": 191,
+      "sha256": "e9d7b468ef3720fafc6732f6005a41c95868cc4d004cfbbb77cc4b892b7a94c7"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/242/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/242/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/244/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/244/output.txt",
+      "bytes": 369,
+      "sha256": "ff2cb471fc5cae0c4e8aebc8601acf68a3e6865cd6645e31824a9cbdad9b93a5"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/245/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/245/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/248/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/248/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/249/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/249/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/250/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/250/output.txt",
+      "bytes": 188,
+      "sha256": "d7d83371efcfbde9c2bdbf8e3dd21ec825b009fb12fd6224d09c36339a299cfb"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/252/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/252/output.txt",
+      "bytes": 8273,
+      "sha256": "a334a9155b3776aa0da0733840d00def4e0cbd8d767fc4a1dfffa5140794d20d"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/254/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/254/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/256/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/256/output.txt",
+      "bytes": 1248,
+      "sha256": "9494d532ec7691bdaf93d5eaafeebc97649ec09f2771bbe5e223eef4ff949163"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/259/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/259/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/260/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/260/output.txt",
+      "bytes": 1202,
+      "sha256": "95c869b56326bca54199c3882619cf55a232be0fb68136521ff0253db0fee1bf"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/262/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/262/output.txt",
+      "bytes": 132,
+      "sha256": "603e0d37b2e896aef23040d7d51b3eb9c0f0d5cee1da4986778a55e14eb3ceef"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/264/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/264/output.txt",
+      "bytes": 1240,
+      "sha256": "63bc75d75a3e2e1231bfe0f92780b286e9a803a532c4e827a1b44374c73c443f"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/265/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/265/output.txt",
+      "bytes": 4798,
+      "sha256": "c9132c1adaf1967b5ff646e85bb342b988306be26be4be040d22a2f64a7a9ef7"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/268/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/268/output.txt",
+      "bytes": 1247,
+      "sha256": "d6937b1ab4bfee5a912718494434c9ea6185c3f4ccc6a725be98d9d91c4d6385"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/271/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/271/output.txt",
+      "bytes": 3631,
+      "sha256": "be61b4be83bacc0d0bbd42be742c099b1b6a3f4796231d81665bcd82b47bd3fe"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/277/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/277/output.txt",
+      "bytes": 97,
+      "sha256": "280681e4e9709dd65056578b729306ffc11b4668138d722bb5c1c5294bccb585"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/278/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/278/output.txt",
+      "bytes": 99,
+      "sha256": "9da99a5510a692a54925763f392e122161671a104a69966ff5ad3290dddf531f"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/280/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/280/output.txt",
+      "bytes": 380,
+      "sha256": "ab6f204910e80a1d031586db32318d750d2b86e055243c92b9d4ee5de7f93fce"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/281/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/281/output.txt",
+      "bytes": 380,
+      "sha256": "6092915227f31bce1cd513c99b2e9b249b1a4477036a22de1194095bd3ffd67c"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/30/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/30/output.txt",
+      "bytes": 574,
+      "sha256": "4c1e057598c91655f4127dd43a53b1e1aa79bc45512bc59bba3923a72004645d"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/301/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/301/output.txt",
+      "bytes": 28519,
+      "sha256": "4497ca8c9489e85f541a31dd671d25c5c081ba9101195012142ca8ff736e4fa0"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/303/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/303/output.txt",
+      "bytes": 1248,
+      "sha256": "bda55466223611770d68d36cd7f53ef7931aa6d5ab4df160e4d61a3fd9819dbc"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/306/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/306/output.txt",
+      "bytes": 711,
+      "sha256": "f48b491d76617b3f220dc8984af840925b33b3457555ef23378236f407d7e0b8"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/308/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/308/output.txt",
+      "bytes": 867,
+      "sha256": "c74b127352a446d98237d5b4a50a321dcc275d45e6eb256ce7637046185c0f16"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/312/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/312/output.txt",
+      "bytes": 815,
+      "sha256": "d6a57393dfb57fab82df0cd5bf8869902b20499bf34b7bd29c5eb587461d230f"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/314/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/314/output.txt",
+      "bytes": 992,
+      "sha256": "d95cfe03894b00422cef82cfb8ce967fe4f3631ffc30e9c68739e55ef3aee5ab"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/317/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/317/output.txt",
+      "bytes": 520,
+      "sha256": "decbf06b0d7f45d7c5599a5c174d4658ed5fc4c8094c72b00ee146c485ad3bb5"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/319/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/319/output.txt",
+      "bytes": 310,
+      "sha256": "733ff16da6c517629fa51aad4f9e519c6d87230ec07239aa3c43c74cccc6173f"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/32/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/32/output.txt",
+      "bytes": 15126,
+      "sha256": "35fc3d20b3c95b5afe1a718dd77cb5803274904fe52bff8c8580159933946f03"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/321/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/321/output.txt",
+      "bytes": 1026,
+      "sha256": "7240c4e7e66358b64e4596b878dfb69ef97ddfb266b800873841ca7841f678c0"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/323/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/323/output.txt",
+      "bytes": 528,
+      "sha256": "e90dae8f7fe8afb442d8bb9573441a7e78bb730b8b5135b328c7392918932a2b"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/325/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/325/output.txt",
+      "bytes": 93,
+      "sha256": "561b1569a4e00a5e5db7173773dd718255b95facd1de7069c5d2008094eb1659"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/327/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/327/output.txt",
+      "bytes": 403,
+      "sha256": "b4608bdee03029584f093d658af52a021f9a1ecb9d96bfb6e117249190e514b2"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/329/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/329/output.txt",
+      "bytes": 190,
+      "sha256": "89817060e83ba321838f1a692beac07e34bb731757a43b2e1540c47ed28abdcd"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/333/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/333/output.txt",
+      "bytes": 120,
+      "sha256": "273666e912ad2d3d25f5639f70a780c125a06913851a1b92a7d43f2a55c17e66"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/335/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/335/output.txt",
+      "bytes": 190,
+      "sha256": "79bc49b2236b5d7ea45d2724cac3c68683ef6c46f7984e76f3d205986a420b10"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/341/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/341/output.txt",
+      "bytes": 214,
+      "sha256": "13c2d1d9ac6845e3d5983bfa883d51855765c00f61cece6a3ef46a6593588838"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/343/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/343/output.txt",
+      "bytes": 391,
+      "sha256": "4fa0ee838ff77812d3be3c0898d10f0184a4434ef8ba02a073d552fc1cdec7f8"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/348/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/348/output.txt",
+      "bytes": 448,
+      "sha256": "e5b899d1723e3645d8d38024e08bb966ffbcd3c39271b2961a944138ebab518a"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/350/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/350/output.txt",
+      "bytes": 426,
+      "sha256": "03123b965e469348b864ef27b59532675574c06c6b271cb8e9ffa2b80e20cada"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/354/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/354/output.txt",
+      "bytes": 131,
+      "sha256": "c2ce8ede0bb37ae8fbf9acedde5376346aaa2299d2f86765407c1097749b708e"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/356/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/356/output.txt",
+      "bytes": 130,
+      "sha256": "ee57c904e49b0b3fdcd472e806ab5726cff0d13680195f22c52cfb518306b61b"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/362/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/362/output.txt",
+      "bytes": 63,
+      "sha256": "fbf45acd7e78b0b2f7a307946faa223c75a839b6e86adec8fbfeb9ba1145d406"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/367/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/367/output.txt",
+      "bytes": 153,
+      "sha256": "d7956b94ef523bf09794b004895d9a51ad05a7efad3dfafaf3b84e14974ae4f1"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/372/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/372/output.txt",
+      "bytes": 125,
+      "sha256": "503eebb70119a246d01f99812fd8afffe9fa74780ce01f2c6c3be96adec22c9a"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/377/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/377/output.txt",
+      "bytes": 129,
+      "sha256": "7bb9079a4147e79cc5f5790afac4d3d84f52224556dced17eaaeb3687f286908"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/378/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/378/output.txt",
+      "bytes": 131,
+      "sha256": "bf2754ac568e0a30db3fedaa44524900856f52f3f00ea6d11b300b927f1f0ab5"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/38/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/38/output.txt",
+      "bytes": 3840,
+      "sha256": "8bb7a71ac2b75f6ae7545cf4897eb0a7e2de099e000799940f1e9f50d676b235"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/380/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/380/output.txt",
+      "bytes": 7565,
+      "sha256": "213bb60c351e18ea7c3e52905c91cf4ff3eb83dd211e2c246acc73385598bf0d"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/384/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/384/output.txt",
+      "bytes": 115,
+      "sha256": "a88c577fd1feed3c3906204b66eeef1f9144016daff048f6b97da01425d318e8"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/385/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/385/output.txt",
+      "bytes": 4610,
+      "sha256": "05217f5ee4cb789240adbcb1ac195544a0f55023abc863e3d331cb33aba8fa08"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/389/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/389/output.txt",
+      "bytes": 37443,
+      "sha256": "f683de94ceaabdbad88effb3680f35d0cc588a1ed5cdfd950f27649bccae2537"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/391/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/391/output.txt",
+      "bytes": 169,
+      "sha256": "0e74a5c6d1ebcad5e0802f0882651d451770fa617b4dad23cc3d058d01e48869"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/393/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/393/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/397/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/397/output.txt",
+      "bytes": 288,
+      "sha256": "94ba6db4dd362092775eaa73956ece19b5ad4e4472b07efc14324054eebb3cfa"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/399/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/399/output.txt",
+      "bytes": 226,
+      "sha256": "105cd3bb433bf4dd3df047258f0afaee163bb1ee19051e2f48041daa7bd8781c"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/40/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/40/output.txt",
+      "bytes": 14206,
+      "sha256": "b77b676771e01f52ae5a869b4fc97cc923c1d7aca864d0db14e2fa5bcfae58f6"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/401/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/401/output.txt",
+      "bytes": 111981,
+      "sha256": "ad55f84d8d3de5f5257105e990c6e87ffa7efe46b7947a57728f78e7659bb548"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/403/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/403/output.txt",
+      "bytes": 1251,
+      "sha256": "734da2c29ba97450e015b9752dfd2db2524f2d5b4ec180f7bf3a9ee18cf43754"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/407/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/407/output.txt",
+      "bytes": 260,
+      "sha256": "2b518fbf8d1a7cfa31d8c74b4c64be2d4384b4895cd984b000e5a63102de6b05"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/409/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/409/output.txt",
+      "bytes": 21654,
+      "sha256": "8112c25cd540b65957d8e7afa223f5682b753212e251de3fc243d671d4cc6427"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/411/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/411/output.txt",
+      "bytes": 3819,
+      "sha256": "f156a84b91972678eba9b7afac9586d4467a03aa5efcd74d4b00002b3494386b"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/414/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/414/output.txt",
+      "bytes": 189,
+      "sha256": "fb9343893d4fd934abd0d95345860721df437b3fe1a684b996802bd51943d791"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/416/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/416/output.txt",
+      "bytes": 221,
+      "sha256": "1d8da9342640bf25f670215a7aebab335d9d0ff5ec8e443392791a27b7e4c0ca"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/418/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/418/output.txt",
+      "bytes": 222,
+      "sha256": "a6755bf6a0069b5ace0cb6d0cfe986a941319797f71166168d0a7bcfd6cc6670"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/422/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/422/output.txt",
+      "bytes": 55,
+      "sha256": "72951c796dae0c94aee64d2c5383b0f30f2d120552f66a47ce3adcee79462e0f"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/423/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/423/output.txt",
+      "bytes": 55,
+      "sha256": "c48120cca19a54c5f7a974df6cec6801a1a8c0831eee10e0124998320f44f2fd"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/431/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/431/output.txt",
+      "bytes": 1476,
+      "sha256": "f3a5b74394a0d2845f391d86478ae95934c1e3e0f5d0a0a4b29f1ddcbcc7b93d"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/433/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/433/output.txt",
+      "bytes": 3782,
+      "sha256": "902ec59e5355962c650073674d18513373fc9aebdbf006824bc24ffb04e1d0c1"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/435/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/435/output.txt",
+      "bytes": 55,
+      "sha256": "c48120cca19a54c5f7a974df6cec6801a1a8c0831eee10e0124998320f44f2fd"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/436/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/436/output.txt",
+      "bytes": 55,
+      "sha256": "72951c796dae0c94aee64d2c5383b0f30f2d120552f66a47ce3adcee79462e0f"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/439/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/439/output.txt",
+      "bytes": 199,
+      "sha256": "bc6a2c1c571d20bbd65b6552833d2d9418f289d418a5539956e19fd02744bae6"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/441/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/441/output.txt",
+      "bytes": 3347,
+      "sha256": "5a31286604da81e1f9409b3286cb433e2300046d39ea30e9863822f5683228a9"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/45/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/45/output.txt",
+      "bytes": 2979,
+      "sha256": "b91bca9dc51d0ee46cfd36667e937efd3b3505a95fb4780a30e6451f1915285b"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/47/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/47/output.txt",
+      "bytes": 76994,
+      "sha256": "9ec5590d99f9fcdb153de85490c4905e332dc218f802fa4b9e3773c33bd7fa79"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/49/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/49/output.txt",
+      "bytes": 126,
+      "sha256": "d79d404d7f377eb9b08bf12836722210908b1a67121b9201a1d7d34b83eff7e2"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/50/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/50/output.txt",
+      "bytes": 307166,
+      "sha256": "90cf417a3a07c5585f4caf01555b1eee214d6070085d350b2fa703f26cb430f6"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/52/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/52/output.txt",
+      "bytes": 1238,
+      "sha256": "d276ac83800ec2431b8d7f042fe2416d24b6024bfb09fa3f636ffcf79c95b6c2"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/54/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/54/output.txt",
+      "bytes": 6170,
+      "sha256": "1d40e3c8750ba591fce340d7acab11960504f144ed552d165815af3a306bf986"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/56/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/56/output.txt",
+      "bytes": 5432,
+      "sha256": "0d2a8e2e4c6257af2fabfaf09091a6c38b051dd431f9d36ae716360e43046522"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/58/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/58/output.txt",
+      "bytes": 470,
+      "sha256": "7ecdfef9acdbb6f2c225902db9a485f4e5110df4ad6b6958a040e43604427d8d"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/60/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/60/output.txt",
+      "bytes": 1366,
+      "sha256": "d36155830dea954e062cf2f16d6af9918f8d276cd59f03ab3371b525790c5097"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/67/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/67/output.txt",
+      "bytes": 343,
+      "sha256": "c9fee73437235c36db465df23a00abca7ea533b93a0136203ccc337bc303d997"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/73/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/73/output.txt",
+      "bytes": 4660,
+      "sha256": "ab3294ebf188ed9d436ea5cc8e84cf14beda3fb0ae1b163a878cc850ef58cf85"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/75/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/75/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/76/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/76/output.txt",
+      "bytes": 13,
+      "sha256": "058b59b190e40b8ae40b3c843ad43075fec5ab401c8d203577dba49bdb7f1939"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/79/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/79/output.txt",
+      "bytes": 120,
+      "sha256": "9356797a906de8cc817dd9b1fa47ba3c1f4494dc3ae6a6243c98f60d9b16ed21"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/85/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/85/output.txt",
+      "bytes": 1040,
+      "sha256": "495378ae87351b2213e76919534b8b403af4d7b9566f237c4d6d480d52ad93e5"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/92/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/92/output.txt",
+      "bytes": 9326,
+      "sha256": "6310d5f89ece2530d32132f0ba574a0f1eac90af4599aa4eb22dd0721d13635c"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/94/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/94/output.txt",
+      "bytes": 91,
+      "sha256": "81e5b2f81a5b69899663682e0f4484729458ee805d9ec671ffaf62b1098a88f0"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/steps/96/output.txt",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/steps/96/output.txt",
+      "bytes": 859,
+      "sha256": "e9465e006d1049689d8d4d819bed85572ddbb76d3683ef02991aec0aadda6d8b"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/subagents/60d9c177-177d-4395-9683-6b764905b00f.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/subagents/60d9c177-177d-4395-9683-6b764905b00f.json",
+      "bytes": 209,
+      "sha256": "901efa811027bbc294f3971f6db0aa13cf61fdf4afa9ec9a652edf35f2b1dad2"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/subagents/9fddc9f5-9afc-4b09-bdf7-111190644f61.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/subagents/9fddc9f5-9afc-4b09-bdf7-111190644f61.json",
+      "bytes": 203,
+      "sha256": "50cafbbb45d8dfe6f0b9064cf7926e08fdf3894ae61268a452e51f307553c406"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/subagents/f94f67ea-0aa5-41e2-a828-caa6e36d7f45.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/subagents/f94f67ea-0aa5-41e2-a828-caa6e36d7f45.json",
+      "bytes": 213,
+      "sha256": "f38563bb2af42e155810993b49fbef1fdc097929fa2ffc3cefd8ef75304f4c7c"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-100.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-100.log",
+      "bytes": 13356,
+      "sha256": "ec68bac8120d812a8e5a322f34ffd48a5b33e21e56873cfdca46c83ee85c8454"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-240.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-240.log",
+      "bytes": 143,
+      "sha256": "8069c64de7bf49a3aa650c43a55e7b4787ae9cc1b8810203f677dfd52152f3d9"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-252.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-252.log",
+      "bytes": 8228,
+      "sha256": "f4d6c87658cc836facc9bb5c6566b2038f92ea830f36fd2bfc48862b6e438041"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-260.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-260.log",
+      "bytes": 1157,
+      "sha256": "2181a88f6eee813d91dda847d2fcda4288b4493c36934236e9186fb98ff7b227"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-265.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-265.log",
+      "bytes": 4753,
+      "sha256": "b7194a8246ddbe994501c134ab466512b47d843fdf6524d843a2ed17e0f18787"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-301.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-301.log",
+      "bytes": 28471,
+      "sha256": "5b2a1bc7886355823d9269020af6a1e1d2be711fc707e7156817a9b38705bc2f"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-306.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-306.log",
+      "bytes": 663,
+      "sha256": "55a45bf66475f8ac2defce34626482eba23a1e0ae981c2ca7e2bc0b6d61d9f63"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-312.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-312.log",
+      "bytes": 767,
+      "sha256": "caf3aa1cce25423facd4ee5cf88228224064f577200e662041978d67ca6f36d1"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-327.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-327.log",
+      "bytes": 355,
+      "sha256": "fc8ef80b4c64be2929b7211eeb8777d152882accadeb8992b559b67eeca1ea47"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-333.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-333.log",
+      "bytes": 72,
+      "sha256": "5155ba490985181b97420b5d047fcba185efa706463503a67214d03615f046a6"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-341.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-341.log",
+      "bytes": 166,
+      "sha256": "5b6ab1710c26881e8c203682f3519c89196f63477496ef085485bdc37421eb91"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-358.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-358.log",
+      "bytes": 152,
+      "sha256": "1bd066f2fa089b140adab919eaa293993f4d3b68105ca8c22d1166a845b5e94e"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-38.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-38.log",
+      "bytes": 3792,
+      "sha256": "3583adf0e9ecf712ab6bdd2b7d110b66dbc5d52a2d8210599c91a3f6d2743d99"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-401.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-401.log",
+      "bytes": 111933,
+      "sha256": "4fa16840b5ad1cfdcd885059ee279c5a855b1f442e5f0cd7336e8a088f5ab3ac"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-433.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-433.log",
+      "bytes": 3734,
+      "sha256": "396c9527a833a23d9a4f55e2d62e3300ecf8c80a33fe86396247c1c7e9977bf5"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-441.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-441.log",
+      "bytes": 3299,
+      "sha256": "cc6e46fd2241a82fd919d7152a2aa9b061637242d18cff6e0576813ee5de463a"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-73.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-73.log",
+      "bytes": 4612,
+      "sha256": "04b5e83f980cfd936f18fad6d4794c1d2c74af3b4dc523856ac604f77d793695"
+    },
+    {
+      "original_path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.system_generated/tasks/task-96.log",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/docs_full_chat_and_brain_backup/.system_generated/tasks/task-96.log",
+      "bytes": 811,
+      "sha256": "c0d60425b86019e6ba3dcdf06b2f9982fc7df4a5641de39067a10d4184e166a3"
+    },
+    {
+      "original_path": ".github/schemas/chat.json",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/github_schemas_chat.json",
+      "bytes": 6626581,
+      "sha256": "5fbe155160d3c17f1e9dfbb02502dffe774bf015c493629248050888e859c77f"
+    },
+    {
+      "original_path": "fix_gemini_enterprise_and_adc.ps1",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/fix_gemini_enterprise_and_adc.ps1",
+      "bytes": 2500,
+      "sha256": "6b991b52b0d225d4a4b24888f7652c888a418ccb643d3349d61e0de647667b54"
+    },
+    {
+      "original_path": "um Cross-Package erweitern.ini",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/um_Cross-Package_erweitern.ini",
+      "bytes": 9801,
+      "sha256": "3f10bae4813b2e05422d91980c90b41c2cd65e53bc5e14d8b6e4bf7f1e405b64"
+    },
+    {
+      "original_path": "skills/shadow-coordinator/SKILL.md",
+      "archived_path": "archive/legacy_pre_pkg70/clutter_20261130/root_skills_legacy/shadow-coordinator/SKILL.md",
+      "bytes": 8644,
+      "sha256": "7eae7bd4b2669ffec85da6b13d7b92a383c97a26f77095ad797981628990262d"
+    }
+  ]
+}

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Project SHADOW: Ubuntu PC Cluster Worker Node (192.168.178.41).
+"""Project SHADOW: Ubuntu PC Cluster Worker Node.
 
 High-Performance Graph Analytics & Multi-Tier Edge Worker Node.
 Runs on Ubuntu PC (14 GB RAM, 168 GB SSD, Python 3.14).
 Connects to:
-  - Central Neo4j Unified Graph on Windows PC (bolt://192.168.178.69:7687)
+  - Central Neo4j Unified Graph (configured via NEO4J_URI / SHADOW_PC_HOST / config/environments.json)
   - Local Embedded Kùzu CPG Engine (~/shadow_kuzu_db)
   - Direct Return Channel for Anti-FP Verified Bug Bounties
 """
@@ -37,9 +37,28 @@ except ImportError:
     requests = None
 
 
-DEFAULT_NEO4J_URI = os.environ.get("NEO4J_URI", "bolt://192.168.178.69:7687")
+def _resolve_lan_pc_host() -> str:
+    """Resolve LAN Neo4j PC host from environment or config/environments.json."""
+    for key in ("SHADOW_PC_HOST", "LAN_PC_HOST"):
+        val = os.environ.get(key, "").strip()
+        if val:
+            return val
+    env_file = Path(__file__).resolve().parents[1] / "config" / "environments.json"
+    if env_file.is_file():
+        try:
+            data = json.loads(env_file.read_text(encoding="utf-8"))
+            raw_host = str((data.get("planes") or {}).get("LAN_PC_NEO4J", {}).get("host") or "").strip()
+            if raw_host:
+                return raw_host.split()[0].split("@")[-1].strip()
+        except Exception:
+            pass
+    return "localhost"
+
+
+DEFAULT_NEO4J_HOST = _resolve_lan_pc_host()
+DEFAULT_NEO4J_URI = os.environ.get("NEO4J_URI", f"bolt://{DEFAULT_NEO4J_HOST}:7687")
 DEFAULT_NEO4J_USER = os.environ.get("NEO4J_USER", "neo4j")
-DEFAULT_NEO4J_PASSWORD = os.environ.get("NEO4J_PASSWORD", "shadow2026!")
+DEFAULT_NEO4J_PASSWORD = os.environ.get("NEO4J_PASSWORD", "")
 LOCAL_KUZU_PATH = os.path.expanduser("~/shadow_kuzu_db")
 
 
@@ -67,14 +86,33 @@ class ShadowPcWorkerNode:
         if GraphDatabase is None:
             raise RuntimeError("neo4j python package not installed.")
 
-        # Try without auth first (open bolt port), then with specified credentials
-        attempts = []
+        try:
+            from neo4j import basic_auth
+        except ImportError:
+            basic_auth = None
+
+        # Neo4j 5.x rejects auth=None with Neo.ClientError.Security.Unauthorized: missing key 'scheme'
+        # when authentication is enabled. Resolve explicit credentials fail-closed first.
+        attempts: List[Any] = []
         if self.auth is not None:
-            attempts.append(self.auth)
+            user, pwd = self.auth
+            if not pwd:
+                raise PermissionError(
+                    "MISSING_NEO4J_CREDENTIALS: empty password supplied to ShadowPcWorkerNode"
+                )
+            attempts.append(basic_auth(user, pwd) if basic_auth is not None else (user, pwd))
+        elif DEFAULT_NEO4J_PASSWORD:
+            attempts.append(
+                basic_auth(DEFAULT_NEO4J_USER, DEFAULT_NEO4J_PASSWORD)
+                if basic_auth is not None
+                else (DEFAULT_NEO4J_USER, DEFAULT_NEO4J_PASSWORD)
+            )
+        elif os.environ.get("NEO4J_AUTH", "").strip().lower() == "none":
             attempts.append(None)
         else:
-            attempts.append(None)
-            attempts.append((DEFAULT_NEO4J_USER, DEFAULT_NEO4J_PASSWORD))
+            raise PermissionError(
+                f"MISSING_NEO4J_CREDENTIALS: set NEO4J_PASSWORD (or NEO4J_AUTH=none if disabled) for {self.neo4j_uri}"
+            )
 
         last_err = None
         for cand_auth in attempts:
@@ -116,7 +154,7 @@ class ShadowPcWorkerNode:
                 "latency_ms": round(latency_ms, 2),
                 "ping_value": rec["ping_status"] if rec else None,
                 "server_time": str(rec["ts"]) if rec else None,
-                "node_role": "Ubuntu PC Distributed Worker (192.168.178.41)",
+                "node_role": f"Ubuntu PC Distributed Worker ({DEFAULT_NEO4J_HOST})",
                 "python_version": sys.version.split()[0],
             }
 
@@ -146,6 +184,61 @@ class ShadowPcWorkerNode:
                 "relationship_types": rel_counts,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
+
+    def probe_capabilities_readonly(self) -> Dict[str, Any]:
+        """Execute a strictly read-only version, index, and GDS capability probe against Neo4j."""
+        try:
+            driver = self.get_neo4j_driver()
+        except Exception as exc:
+            msg = str(exc)
+            auth_err = "Unauthorized" in msg or "authentication" in msg.lower() or "401" in msg
+            return {
+                "neo4j_uri": self.neo4j_uri,
+                "status": "AUTH_REQUIRED_OR_UNAUTHORIZED" if auth_err else "CONNECTION_ERROR",
+                "readonly": True,
+                "error": msg,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+            }
+
+        components: List[Dict[str, Any]] = []
+        indexes: List[Dict[str, Any]] = []
+        gds_procedures_count = 0
+        with driver.session(default_access_mode="READ") as session:
+            for rec in session.run("CALL dbms.components() YIELD name, versions, edition"):
+                components.append({
+                    "name": rec["name"],
+                    "versions": list(rec["versions"] or []),
+                    "edition": rec["edition"],
+                })
+            try:
+                for rec in session.run("SHOW INDEXES YIELD name, type, entityType, labelsOrTypes, properties, state"):
+                    indexes.append({
+                        "name": rec["name"],
+                        "type": rec["type"],
+                        "entityType": rec["entityType"],
+                        "labelsOrTypes": list(rec["labelsOrTypes"] or []),
+                        "properties": list(rec["properties"] or []),
+                        "state": rec["state"],
+                    })
+            except Exception:
+                indexes = []
+            try:
+                rec_gds = session.run("SHOW PROCEDURES YIELD name WHERE name STARTS WITH 'gds.' RETURN count(name) AS cnt").single()
+                gds_procedures_count = int(rec_gds["cnt"]) if rec_gds else 0
+            except Exception:
+                gds_procedures_count = 0
+
+        return {
+            "neo4j_uri": self.neo4j_uri,
+            "status": "ONLINE_READONLY_CAPABILITY_OK",
+            "readonly": True,
+            "components": components,
+            "indexes_count": len(indexes),
+            "vector_indexes": [ix for ix in indexes if str(ix.get("type", "")).upper() == "VECTOR"],
+            "gds_available": gds_procedures_count > 0,
+            "gds_procedures_count": gds_procedures_count,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
 
     def execute_anti_fp_gate(self, limit: int = 20) -> List[Dict[str, Any]]:
         """Executes the canonical 5-Stage / 7-Rule Anti-False-Positive Cypher Gate.
@@ -212,18 +305,18 @@ class ShadowPcWorkerNode:
                 RETURN find.finding_id AS finding_id,
                        find.protocol_name AS protocol_name,
                        find.function_name AS function_name,
-                       coalesce(find.primary_tool, exec.tool_name, 'Belobog_Concolic') AS primary_tool,
-                       coalesce(find.independent_tool, 'cvc5_SMT_BV256') AS independent_tool,
-                       coalesce(fork.checkpoint_seq, find.checkpoint_seq, 54000100) AS checkpoint_seq,
-                       coalesce(fork.delta_accum_net, find.delta_accum_net, 844970.0) AS delta_accum_net,
+                       coalesce(find.primary_tool, exec.tool_name, 'unknown_tool') AS primary_tool,
+                       coalesce(find.independent_tool, 'unknown_secondary_tool') AS independent_tool,
+                       coalesce(fork.checkpoint_seq, find.checkpoint_seq) AS checkpoint_seq,
+                       coalesce(fork.delta_accum_net, find.delta_accum_net, 0.0) AS delta_accum_net,
                        find.package_digest AS package_digest
                 LIMIT $limit
                 """
                 for r in session.run(fallback_cypher, limit=limit):
                     results.append({
                         "finding_id": r["finding_id"],
-                        "protocol_name": r["protocol_name"] or "NAVI_Prime",
-                        "function_name": r["function_name"] or "liquidate",
+                        "protocol_name": r["protocol_name"] or "unknown_protocol",
+                        "function_name": r["function_name"] or "unknown_fn",
                         "primary_tool": r["primary_tool"],
                         "independent_tool": r["independent_tool"],
                         "checkpoint_seq": r["checkpoint_seq"],
@@ -239,46 +332,49 @@ class ShadowPcWorkerNode:
         """Formats verified findings into the canonical 6-field MinimalAiContextPacket."""
         packets = []
         for v in verified_bounties:
-            fid = v["finding_id"]
-            proto = v["protocol_name"] or "UnknownProtocol"
-            fn = v["function_name"] or "unknown_fn"
-            primary = v["primary_tool"]
-            indep = v["independent_tool"]
+            fid = v.get("finding_id")
+            proto = v.get("protocol_name") or "UnknownProtocol"
+            fn = v.get("function_name") or "unknown_fn"
+            primary = v.get("primary_tool") or "unknown_tool"
+            indep = v.get("independent_tool") or "unknown_secondary_tool"
             delta = float(v.get("delta_accum_net") or 0.0)
-            ckpt = v.get("checkpoint_seq") or 54000100
+            ckpt = v.get("checkpoint_seq")
+            pkg_digest = v.get("package_digest") or "unknown"
+            source_snippet = str(
+                v.get("target_source_snippet")
+                or v.get("source_snippet")
+                or f"// {proto}::{fn} (source snippet unavailable)"
+            )
 
-            packet = {
-                "task_type": "VERIFIED_BUG_BOUNTY_FINDING",
-                "target_slice_ast": f"{proto}::{fn}",
-                "relevant_graph_neighborhood": [
-                    f"Protocol: {proto}",
-                    f"Digest: {v.get('package_digest', 'sha256_canonical')}",
-                    "Verified Multi-Tool Corroboration",
-                ],
-                "candidate_property_spec": {
+            candidate_spec: Optional[Dict[str, Any]] = None
+            if fid:
+                candidate_spec = {
                     "property_id": f"PROP_{fid}",
-                    "p_bounty_score": 0.965,
                     "primary_tool": primary,
                     "secondary_tool": indep,
-                    "verdict": "ViolationCandidate",
+                    "verdict": str(v.get("verdict") or "ViolationCandidate"),
+                    "delta_accum_net_usd": delta,
+                    "checkpoint_seq": ckpt,
                     "evidence_refs": [f"EVID-{primary}-01", f"EVID-{indep}-02"],
-                },
+                }
+
+            repro_ref = f"checkpoint_{ckpt}" if ckpt is not None else "unknown"
+            packet = {
+                "target_function_signature": f"{proto}::{fn}",
+                "target_source_snippet": source_snippet,
+                "relevant_graph_neighborhood": [
+                    f"Protocol: {proto}",
+                    f"Digest: {pkg_digest}",
+                    f"PrimaryTool: {primary}",
+                    f"SecondaryTool: {indep}",
+                ],
+                "candidate_property_spec": candidate_spec,
                 "sophia_trajectory_and_negative_cache": [
-                    f"reproduction_ref: Some(\"checkpoint_{ckpt}\")",
+                    f"reproduction_ref: {repro_ref}",
                     "patched_gt_false_positives: 0",
                     "vacuous_requires_check: false",
                 ],
                 "strict_output_schema": "candidate-finding.schema.json",
-                "finding_id": fid,
-                "witness": {
-                    "delta_accum_net_usd": delta,
-                    "checkpoint_seq": ckpt,
-                    "solver_independence_confirmed": True,
-                },
-                "telemetry": {
-                    "verified_by_node": "Ubuntu PC (192.168.178.41)",
-                    "execution_engine": "Neo4j Cypher 5.26+ Anti-FP Gate",
-                },
             }
             packets.append(packet)
         return packets
@@ -292,7 +388,7 @@ class ShadowPcWorkerNode:
         payload = {
             "timestamp_utc": datetime.now(timezone.utc).isoformat(),
             "verified_count": len(bounties),
-            "generated_by": "Ubuntu PC Cluster Node (192.168.178.41)",
+            "generated_by": f"Ubuntu PC Cluster Node ({DEFAULT_NEO4J_HOST})",
             "bounties": bounties,
         }
         with open(out_file, "w", encoding="utf-8") as f:
@@ -348,11 +444,12 @@ class ShadowPcWorkerNode:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Project SHADOW: Ubuntu PC Worker Node (192.168.178.41)"
+        description=f"Project SHADOW: Ubuntu PC Worker Node ({DEFAULT_NEO4J_HOST})"
     )
     parser.add_argument("--neo4j-uri", default=DEFAULT_NEO4J_URI, help="Neo4j Bolt URI")
     parser.add_argument("--ping", action="store_true", help="Ping Neo4j and exit")
     parser.add_argument("--stats", action="store_true", help="Query graph statistics")
+    parser.add_argument("--capabilities", action="store_true", help="Run read-only version/index/GDS capability probe")
     parser.add_argument("--anti-fp", action="store_true", help="Run 5-Stage / 7-Rule Anti-FP Gate")
     parser.add_argument("--bounties", action="store_true", help="Format and print MinimalAiContextPackets")
     parser.add_argument("--dump", type=str, default=None, help="Save verified bounties to JSON path")
@@ -377,6 +474,10 @@ def main() -> None:
                 print(json.dumps(res, indent=2))
             else:
                 print(f"[PC WORKER NODE PING] Status: {res['status']} | Latency: {res['latency_ms']} ms | Role: {res['node_role']}")
+
+        elif args.capabilities:
+            res = worker.probe_capabilities_readonly()
+            print(json.dumps(res, indent=2))
 
         elif args.stats:
             res = worker.get_graph_stats()

@@ -1,0 +1,122 @@
+{
+  "nodes": [
+    {
+      "id": "sui-pr-27375",
+      "kind": "change",
+      "label": "MystenLabs/sui PR #27375: correct JSON-RPC migration schedule date in documentation"
+    },
+    {
+      "id": "sui-pr-27375-problem",
+      "kind": "issue",
+      "label": "Editorial summary of PR problem (not a GitHub issue): migration table said week of August 27 rather than week of July 27, 2026"
+    },
+    {
+      "id": "sui-json-rpc-migration-doc",
+      "kind": "component",
+      "label": "Sui docs: docs/content/develop/accessing-data/json-rpc-migration.mdx"
+    },
+    {
+      "id": "sui-pr-26209",
+      "kind": "change",
+      "label": "MystenLabs/sui PR #26209: correct wording and example references in digital-assets docs"
+    },
+    {
+      "id": "sui-pr-26209-problem",
+      "kind": "issue",
+      "label": "Editorial summary of PR problem (not a GitHub issue): digital-assets documentation contained spelling errors and an outdated currency initialization reference"
+    },
+    {
+      "id": "sui-digital-assets-doc",
+      "kind": "component",
+      "label": "Sui docs: docs/content/guides/developer/digital-assets/"
+    },
+    {
+      "id": "move-book-pr-153",
+      "kind": "change",
+      "label": "MystenLabs/move-book PR #153: fix Generics chapter example function name"
+    },
+    {
+      "id": "move-book-pr-153-problem",
+      "kind": "issue",
+      "label": "Editorial summary of PR problem (not a GitHub issue): Generics prose called the example test_generic instead of test_container"
+    },
+    {
+      "id": "move-book-generics-doc",
+      "kind": "component",
+      "label": "Move Book: book/move-basics/generics.md"
+    },
+    {
+      "id": "move-book-pr-210",
+      "kind": "change",
+      "label": "MystenLabs/move-book PR #210: improve Move Book grammar and headings"
+    },
+    {
+      "id": "move-book-pr-210-problem",
+      "kind": "issue",
+      "label": "Editorial summary of PR problem (not a GitHub issue): Move Book basics prose had grammar and heading inconsistencies"
+    },
+    {
+      "id": "move-book-basics-doc",
+      "kind": "component",
+      "label": "Move Book: book/move-basics/"
+    }
+  ],
+  "edges": [
+    {
+      "src": "sui-pr-27375",
+      "rel": "addresses",
+      "dst": "sui-pr-27375-problem",
+      "source": "https://github.com/MystenLabs/sui/pull/27375",
+      "known_at": "2026-11-23"
+    },
+    {
+      "src": "sui-pr-27375",
+      "rel": "touches",
+      "dst": "sui-json-rpc-migration-doc",
+      "source": "https://github.com/MystenLabs/sui/pull/27375",
+      "known_at": "2026-11-23"
+    },
+    {
+      "src": "sui-pr-26209",
+      "rel": "addresses",
+      "dst": "sui-pr-26209-problem",
+      "source": "https://github.com/MystenLabs/sui/pull/26209",
+      "known_at": "2026-11-23"
+    },
+    {
+      "src": "sui-pr-26209",
+      "rel": "touches",
+      "dst": "sui-digital-assets-doc",
+      "source": "https://github.com/MystenLabs/sui/pull/26209",
+      "known_at": "2026-11-23"
+    },
+    {
+      "src": "move-book-pr-153",
+      "rel": "addresses",
+      "dst": "move-book-pr-153-problem",
+      "source": "https://github.com/MystenLabs/move-book/pull/153",
+      "known_at": "2026-11-23"
+    },
+    {
+      "src": "move-book-pr-153",
+      "rel": "touches",
+      "dst": "move-book-generics-doc",
+      "source": "https://github.com/MystenLabs/move-book/pull/153",
+      "known_at": "2026-11-23"
+    },
+    {
+      "src": "move-book-pr-210",
+      "rel": "addresses",
+      "dst": "move-book-pr-210-problem",
+      "source": "https://github.com/MystenLabs/move-book/pull/210",
+      "known_at": "2026-11-23"
+    },
+    {
+      "src": "move-book-pr-210",
+      "rel": "touches",
+      "dst": "move-book-basics-doc",
+      "source": "https://github.com/MystenLabs/move-book/pull/210",
+      "known_at": "2026-11-23"
+    }
+  ]
+}

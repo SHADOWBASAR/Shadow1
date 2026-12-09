@@ -31,6 +31,7 @@ def test_kuzu_canonical_30_defect_classes_and_14_protocols(tmp_path):
     from edge_memory.kuzu_cpg_engine import (
         DEFECT_CLASSES_30,
         PROTOCOLS_14,
+        PROTOCOLS_17,
         KuzuCpgEngine,
     )
 
@@ -58,7 +59,7 @@ def test_kuzu_canonical_30_defect_classes_and_14_protocols(tmp_path):
 
     engine = KuzuCpgEngine(db_path=str(tmp_path / "kuzu_test_db"))
     stats = engine.populate_seed_data()
-    assert stats["protocols"] == 14
+    assert stats["protocols"] == len(PROTOCOLS_17) == 17
     assert stats["defect_classes"] == 30
 
 
@@ -362,12 +363,27 @@ def test_movy_dual_solver_orchestrator(tmp_path):
     movy_run_dir.mkdir()
     smt_out_dir = tmp_path / "smt_out"
 
-    # Create dummy trace log
+    # Create ungrounded trace log -> zero-mock orchestrator must NOT fabricate SMT2 templates
     log_file = movy_run_dir / "run.log"
     log_file.write_text("BRANCH 0x1234 TAKEN condition: (< balance 1000)\nASSERTION_FAILURE at module::withdraw", encoding="utf-8")
 
+    race_ungrounded = extract_movy_traces_to_smt2_and_race(str(movy_run_dir), str(smt_out_dir))
+    assert race_ungrounded["smt_files_generated"] == 0
+    assert "races" in race_ungrounded
+
+    # Provide a genuine grounded [BYTECODE_GROUNDED_SMT2] obligation -> must be collected & raced
+    grounded_smt = movy_run_dir / "cetus_checked_shlw.smt2"
+    grounded_smt.write_text(
+        ";; [BYTECODE_GROUNDED_SMT2]\n"
+        "(set-logic QF_BV)\n"
+        "(declare-const x (_ BitVec 64))\n"
+        "(assert (= x (_ bv42 64)))\n"
+        "(check-sat)\n",
+        encoding="utf-8",
+    )
     race_res = extract_movy_traces_to_smt2_and_race(str(movy_run_dir), str(smt_out_dir))
-    assert race_res["smt_files_generated"] >= 1
+    assert race_res["smt_files_generated"] == 0
+    assert len(race_res["races"]) >= 1
     assert "races" in race_res
 
     # Forwarding test
@@ -442,6 +458,24 @@ def test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index(tmp_path):
 
     eng = KuzuCpgEngine(db_path=str(tmp_path / "kuzu_multihop"))
     eng.populate_seed_data()
+    eng.ingest_movy_repo_graph(
+        calls=[
+            ("FN-entry_router", "FN-pool_swap", "router_swap_call"),
+            ("FN-entry_router", "FN-oracle_read", "router_oracle_call"),
+        ],
+        skry_edges=[
+            ("FN-oracle_read", "READS_FEED", "0x2::clock::Clock"),
+            ("FN-entry_router", "WRITES_SHARED", "OBJ-OUTER-RECEIPT"),
+            ("FN-pool_swap", "READS_FEED", "0x2::clock::Clock"),
+            ("FN-pool_swap", "WRITES_SHARED", "CetusPoolShared"),
+            ("FN-pool_swap", "TAKES_CAP", "AdminCap"),
+            ("FN-pool_swap", "CHECKS_SENDER", "TxSender"),
+            ("FN-pool_swap", "GUARDS", "SlippageGuard"),
+            ("PROTO-CETUS-V2", "UPGRADED_FROM", "PROTO-CETUS-V1"),
+            ("EXEC-V2-CHECK", "PINNED_TO", "PROTO-CETUS-V2"),
+            ("OBJ-OUTER-RECEIPT", "WRAPS_OBJECT", "OBJ-INNER-BALANCE"),
+        ],
+    )
     w_res = eng.run_w1_to_w10_multihop_queries(iterations=2)
     assert w_res["status"] == "OK"
     assert len(w_res["queries"]) == 10

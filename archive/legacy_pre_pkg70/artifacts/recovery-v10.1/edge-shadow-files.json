@@ -1,0 +1,10 @@
+[
+  {
+    "host": "192.168.178.41",
+    "details": "LISTEN 0      50                 *:7474            *:*   \nLISTEN 0      4096               *:7687            *:*   \n"
+  },
+  {
+    "host": "192.168.178.36",
+    "details": "/home/or/shadow1/rust_controller/Cargo.toml 2280 bytes\n/home/or/shadow1/rust_controller/target/release/libshadow_rust_controller.d 1071 bytes\n/home/or/shadow1/rust_controller/target/release/libshadow_rust_controller.rlib 8246676 bytes\n/home/or/shadow1/rust_controller/target/release/shadow-rust-controller 6365808 bytes\n/home/or/shadow1/rust_controller/target/release/shadow-rust-controller.d 1108 bytes\n/home/or/shadow1/edge_memory/__pycache__/cognee_ecl_feedback.cpython-312.pyc 12155 bytes\n/home/or/shadow1/edge_memory/cognee_ecl_feedback.py 10196 bytes\n/home/or/shadow1/data/memory/asi_arch_memory.db 385024 bytes\n/home/or/shadow1/data/memory/cognee_feedback.json 11583 bytes\n/home/or/shadow1/data/memory/graphnosis.gai 145413 bytes\nshadow-rust-controller.service               loaded    active   running Project SHADOW Rust Multi-Tier Edge Controller\n"
+  }
+]

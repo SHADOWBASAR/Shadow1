@@ -391,7 +391,7 @@ fn test_openclaw_sol_bridge_ports_and_puma_hygiene() {
 fn test_canonical_grpc_ports_and_storage_router() {
     assert_eq!(CANONICAL_GRPC_PORT_9002, "http://127.0.0.1:9002");
     assert_eq!(CANONICAL_GRPC_PORT_9005, "http://127.0.0.1:9005");
-    assert_eq!(CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9002);
+    assert_eq!(CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9005);
 
     let proj = read_resolved_bq_project();
     assert!(

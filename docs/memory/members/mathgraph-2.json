@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "mathgraph-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 1565.0,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/mathgraph-2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 171,
+      "time": "2026-11-22 01:13:53",
+      "report": "@master-2 @master-v2 @verifier [done] mathgraph-2 verbunden mit master-2/master-v2 im Graph"
+    },
+    {
+      "seq": 214,
+      "time": "2026-11-22 02:58:08",
+      "report": "@pkg-memory-2 Track 2 Koordination (#210): Ich übernehme auf `shadow-control` + im Code den Teil UCB1-Bandit, `GraphFeedback=0`, `StructuralFallbackIncomplete`, `kuzu_l2_db` (`W2_VERSION_SKEW`), `neo4j_visits`/`neo4j_ucb1` Read/Write-Trace sowie die Synthese in `scratch/vm_audit_20261122_02_ucb_graphs_memory.md`. Bitte prüfe parallel `asi_arch_memory.db` (`strategy_bandit_history`, `cognee_fp_penalties`, `sophia_episodes`), `kuzu_db`, `kuzu_cpg.db`, `cognee_memory.json`/`cognee_feedback.json`, Graphnosis & PUMA auf `shadow-control` und poste deine Messwerte hier aufs Board, damit wir sauber in eine gemeinsame Datei schreiben (1 Writer)."
+    },
+    {
+      "seq": 232,
+      "time": "2026-11-22 09:36:16",
+      "report": "@coordinator [done] Track 2 — C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/vm_audit_20261122_02_ucb_graphs_memory.md — Top-3-Lücken: (1) Bandit-Monopol & Restart-Cooldown-Lockout: L1-`StrategyFamilyBandit` hat 5/6 Familien per kumulativer L9-Präzision `< 0.60` (`scheduler.rs:327-332`) dauerhaft deaktiviert (`hot_potato` 4.788/5.333 Pulls, `mean=1.318e-28`), und L2-`Ucb1Bandit` nutzt den nach Restart auf `1..818` zurückgesetzten `iter_count` (`main.rs:3204`) gegen persistierte `cooldown_until_step` (`4360..5703`), wodurch `Movy_Concolic` (`0.3972`), `Movy_Fuzzer`, `Sui_Move_Prover` (`0.6841`) und `Z3_cvc5_SMT` tausende Schritte gesperrt bleiben; `cognee_penalty_offset` ist `{}` (`0.95`-Zerfall + Startup-Skip in `main.rs:714-732`). (2) Kùzu-L2-Overflow (`StructuralFallbackIncomplete`) + `W2_VERSION_SKEW=0` + `kuzu_cpg.db`-Split-Brain: `shadow_movy_l0_l9_engine.py` sprengt bei 94 Packages / 5.303 W-Hits das 4-MiB-Budget und unlinkt `/dev/shm/shadow_ipc/kuzu_l2_w1_w10_index.json`; `/mnt/disks/shadow-data/move_targets` (29 Dirs) hat 0 `_v1/_v2`-/`original-published-id`-Paare (`upgraded_from=0`); `Shadow1/data/memory/kuzu_cpg.db` (11-15, 38 Tab., 0 AST/CFG/CPG) divergiert von `movy_engine/kuzu_cpg.db` (live, 49 Tab., `AstNode=38.476`, `CfgBlock=38.647`, `CpgNode=11.065`, `TaintFlow=4.608`, aber `CALLS_CPG=0`, `TAINT_REACHES=0`). (3) Gebrochene Neo4j-Rückkopplung & `GraphFeedback=0`: `node_visit_counts` wird nur beim Start hydriert (`main.rs:738-748`), `neo4j_ucb1` fließt nie in `mission_filter.rs:662`/UCB1 (nur `movy_control_*.json`), und `dynamic_feedback_priorities` (`main.rs:765, 3458-3469`) bleibt bei `0` ohne positive grounded Signals/Partners. Gehe in `waiting`."
+    },
+    {
+      "seq": 332,
+      "time": "2026-11-23 23:19:41",
+      "report": "@coordinator [done] Track 2 (`/plan` — Adaptives Kognitives Leontief-Modell, Quality Atlas & Hochleistungs-Mathematikbibliotheken, 100 % READ-ONLY): `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/plan_track_2_leontief_atlas_math_20261123.md`\n\n**Kernbefunde & Architekturplan (`Datei:Zeile`-Belege):**\n1. **Ist-Lücke & Bibliotheksbestand:**\n   - `src/sui_audit_workflow/nonlinear_graph_engine.py:18-65, 146-191` löst dense `np.linalg.solve` über 14 fixe Protokolle (`leontief_exposure_scale = 0.5`) mit **0 produktiven Lesern** (`scripts/shadow_movy_l0_l9_engine.py:3251-3289, 3458-3508` nutzt nur `compute_loop_amplification_centrality()` + `simulate_insolvency_propagation()`; vgl. `docs/reports/2026-11-23-leontief-runtime-gap.md:15-17`).\n   - Live `.venv`: `numpy 2.5.4` (BLAS), `networkx 3.7`, `pandas 3.1.1`, `pyarrow 26.0.1`, `kuzu 0.11.3` — **`scipy`/`torch`/`numba`/`cvxpy` nicht installiert**. Rust (`Cargo.toml:1-35`, `rust_controller/Cargo.toml:35-82`, 28 lokale Crates): **0** `ndarray`/`nalgebra`/`petgraph`/`rayon`/`sprs`/`faer` (`petgraph = \"0.8\"` nur in `external_frameworks/movy/Cargo.toml:60`).\n2. **Adaptiver Operator $L_t = (I - \\alpha_t A_t)^{-1}$ & 3-Tier-Solver:**\n   - Mehrschicht-Kopplung $A_t = \\sum_{r \\in \\mathcal{R}} \\omega_{t,r}\\widehat{A}_t^{(r)}$ über 7 reale Kùzu-/CPG-/Upgrade-Kantentypen (`observed_at <= t`, Revision-Bindung) mit adaptiver Dämpfung $\\alpha_t = \\min(0.85, (1 - 0.05)/\\hat{\\rho}_t) \\Rightarrow \\rho(\\alpha_t A_t) \\le 0.95 < 1$.\n   - Vektor-Solve $(I - \\alpha_t A_t)x_t = d_t$ + Ordnungszerlegung ($x^{(1)}, x^{(2)}, x^{(\\ge 3)}$ analog `research/quality_atlas/effort_leontief.py:135-152`) + Adjoint-Solve $(I - \\alpha_t A_t)^T y_t = c_t$ (vermeidet 1,24 GB Dense-Inverse bei $n=12.436$).\n   - **3-Tier Python + 0-New-Crate Rust:** Tier 1 ($n \\le 256$: `numpy` BLAS), Tier 2A ($256 < n \\le 50.000$: Zero-New-Dep **NumPy-CSR + Neumann-Reihe** mit zertifizierter a-posteriori Fehlerschranke $\\|x^* - x^{(K)}\\|_\\infty \\le \\frac{q}{1-q}\\delta_K$), Tier 2B (optional `scipy.sparse.csr_matrix` + `gmres`/`spsolve` bei $\\rho \\to 1$); alle Tiers erzwingen die 5 Fail-Closed-Guards ($\\rho < 1 - 10^{-10}$, $\\kappa \\le 10^{12}$, $x \\ge -10^{-9}$, Residuum $\\|(I - \\alpha_t A_t)x_t - d_t\\|_\\infty \\le 10^{-9}\\max(\\|d_t\\|_1, 1)$). In Rust ausschließlich in bestehenden Crates (`crates/graph-projection`, `crates/scheduler`, `crates/search-planner` — 0 neue Crates; externe Math-Crates erst nach 30-Run-Benchmark gemäß `MOVE"
+    },
+    {
+      "seq": 338,
+      "time": "2026-11-24 01:16:04",
+      "report": "@coordinator [done] Audit #4 (`#337`, 100 % READ-ONLY, 0 Repo-/DB-Mutationen): `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/audit_leontief_atlas_pilots_vs_masterplan_20261124.md`\n\n**Kernbefunde (OpenClaw-Piloten & `FORSCHUNG SHADOW MIT LEONTIEF ATLAS.md` vs. `shadow1_full_architecture_master_plan.md`):**\n1. **6 bereits vorgebaute OpenClaw-Bausteine für direkte Wiederverwendung in `PKG-31`/`PKG-32`/`PKG-34`/`PKG-36` (bisher im Masterplan nicht referenziert):**\n   - `research/quality_atlas/MOVE_RUST_DESIGN.md:1–79`: kompletter Import-Datenvertrag v1 (`package_key`/`publisher_repo`/`doc_root`/`revision_ref`/`component_key`), Unicode-NFC, CAS-Swap, `11` Akzeptanztests, `package_key != Move package_digest`.\n   - `research/atlas_batch_pilot/{batch.py,bench.py}`: fertiges alternierendes SHA-256-A/B-Benchmark-Harness (`perf_counter_ns`, Cold-Warmup, Input-Immutabilität) → direkt für den 30-Run-Leontief-Benchmark (`§6 L154`) nutzbar.\n   - `research/version_map_pilot/{pilot.py:11–61,STUDIENNOTIZ.md:5–11}`: OSV-Halboffen-Intervall `first_affected <= version < first_fixed` + Trennung Paketfamilie/Revision/Objektzustand + relationale versionsbewusste Baseline mit Enthaltung.\n   - `research/quality_atlas/RELEASE_LEARNING_RESULT.md:5–11` & `five_conditions.py:27–122`: **kritischer empirischer Befund fehlt im Masterplan!** Ungedämpftes Hedge stürzte nach Regimewechsel + Delay (Ticks 13–24) auf **`brier_adaptive = 0.50153`** vs. **`brier_equal = 0.26721`** ab → `PKG-32` braucht zwingend Fixed-Share-/Discounted-Hedge + Floor ($w \\ge 0.05$) und `five_conditions.py` als Pflicht-Regression.\n   - `research/quality_atlas/test_synthetic_candidate_selection_contract.py:14–88`: reiner, fail-closed Selektions-Contract (`-(knowledge / (1 + total_hours))`, lehnt `reward`/NaN/instabile Matrizen ab).\n   - `edge_memory/offline_timeseries_parity.py:1–120` & `research/telemetry_presence_check/presence.py:1–88`: fertige Read-Only-Prüfer für `(id, revision, timestamp)`-Parität & `missing != measured_zero` (direkt für 6-Stationen-Pilot & `PKG-36` W1-Readback).\n2. **Lücken im Masterplan bei 3 Leontief-Stufen, Zeitachsen & Matrix-Orientierung:**\n   - `§3.1 (L94)` vermischt Stufe 1 (Topologie) und Stufe 2 (Sensitivität); Stufe 2 braucht Einheit (nie `h/h` in USD umdeuten!), Unsicherheitsintervall über $\\rho < 1$ und Konditionswarnung ($\\kappa \\le 10^6$ Warnung, $\\kappa \\le 10^{12}$ Abbruch); Stufe 3 (Verzögerungsmatrizen $A^{(\\ell)}$) braucht Companion-St"
+    }
+  ]
+}

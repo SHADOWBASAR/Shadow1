@@ -1,0 +1,79 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: "de-DE"
+early_access: false
+reviews:
+  profile: "assertive"
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: true
+    base_branches:
+      - "main"
+      - "feat/.*"
+  path_filters:
+    - "!archive/**"
+    - "!artifacts/**"
+    - "!docs/**"
+    - "!scripts/_archive_202611/**"
+    - "!scripts/cloud_migration/**"
+    - "!cloud_platform/_archive_202611/**"
+    - "!external_frameworks/deepbookv3/**"
+    - "!external_frameworks/belobog/**"
+    - "!external_frameworks/sui-lending-protocol/**"
+    - "!data/cloud_results_backup/**"
+    - "!data/memory/**"
+    - "!data/corpus/**"
+    - "!data/knowledge/kuzu_store/**"
+    - "!move_targets/**"
+    - "!patches/**"
+    - "!.agents/**"
+    - "!.cursor/**"
+    - "!.devcontainer/**"
+    - "!.vscode/**"
+    - "!**/target/**"
+    - "!target_*/**"
+    - "!**/*.md"
+    - "!**/*.jsonl"
+    - "!**/*.bundle"
+    - "!**/*.lock"
+    - "!*.tar.gz"
+    - "!*.ini"
+    - "!*.ps1"
+    - "!pkg24_*"
+    - "!.aiexclude"
+    - "!.geminiignore"
+    - "!.cursorignore"
+    - "!.ignore"
+    - "!WORKTREE_INDEX.json"
+    - "!skills-lock.json"
+    - "!tests/test_[a-o]*.py"
+    - "!tests/test_q*.py"
+    - "!tests/test_r*.py"
+    - "!tests/test_s*.py"
+    - "!tests/test_t*.py"
+    - "!tests/test_u*.py"
+    - "!tests/test_v*.py"
+    - "!tests/test_w*.py"
+    - "!tests/test_pkg[0-5]*.py"
+    - "!tests/test_pkg6[0-7]*.py"
+    - "!tests/test_phase*.py"
+    - "!rust_controller/tests/pkg[0-5]*.rs"
+    - "!rust_controller/tests/pkg6[0-7]*.rs"
+    - "!rust_controller/tests/v1*.rs"
+  path_instructions:
+    - path: "rust_controller/**"
+      instructions: "Prüfe strikt Zero-Mock-Gates (E1/E2/E3), Fail-Closed-Verhalten bei NaN/Timeout/ToolUnavailable, SQLite-WAL STRICT Zero-JSON IPC, UCB 0-Pull-Guards und Erhalt aller 28 gebundenen lokalen Crates (F-27)."
+    - path: "crates/**"
+      instructions: "Prüfe, dass alle 16 crates/, 6 adapters/ und 6 agents/ echte nicht-tautologische Logik enthalten und keine Mock-Erfolge liefern."
+    - path: "external_frameworks/movy/**"
+      instructions: "Prüfe Fail-Closed-Closure-Guards vor move-model Bytecode-Generierung, QF_BV 256-Bit Semantik und echte Sui-Oracles ohne Testing-Mints."
+    - path: "src/sui_audit_workflow/**"
+      instructions: "Prüfe 3-Stage Sparse-Leontief / Supra-DIIM Numerik (Spektralradius < 1, Konditionszahl, keine Float-Gleichheit), Quality-Atlas Identity-Law (doc_package_key != move_package_digest) und PARALLAX-Receipt-Pflicht."
+    - path: "edge_memory/**"
+      instructions: "Prüfe Multi-Graph-Konsistenz (Kùzu, ArcadeDB, LadybugDB, Graphnosis, Sophia III, Cognee ECL, PUMA) ohne Datenverlust (F-28)."
+chat:
+  auto_reply: true

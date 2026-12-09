@@ -1,0 +1,94 @@
+{
+  "member": "hydro-s14-azure-28",
+  "model": "gemini-4-hydrogen-medium",
+  "stage": "Stufe 15 Live-Cutover",
+  "commit": "cab4b230",
+  "updated_at": "2026-11-28T21:02:00Z",
+  "status": "done",
+  "azure": {
+    "host": "azureuser@40.90.237.97",
+    "release_path": "/opt/shadow/releases/cab4b230",
+    "rollback_anchor": "/opt/shadow/releases/d9b373b9",
+    "current_symlink": "/opt/shadow/releases/cab4b230",
+    "cargo_target_dir": "/srv/shadow/build_cache/rm28-movy-target",
+    "cargo_build_release": "Finished release profile in 1m 02s (14229968 bytes)",
+    "binary_installed": "/usr/local/bin/shadow-rust-controller",
+    "binary_backup": "/usr/local/bin/shadow-rust-controller.bak.d9b373b9",
+    "ram_free_h": {
+      "total": "62Gi",
+      "used": "5.9Gi",
+      "free": "8.8Gi",
+      "available": "56Gi",
+      "oom_sigterm_count": 0
+    },
+    "systemd_dropins": {
+      "shadow-movy-orchestrator": "SHADOW_MAX_MOVY_WORKERS=8, MemoryMax=36G",
+      "shadow-rust-controller": "SHADOW_MAX_MOVY_WORKERS=8, MemoryMax=28G"
+    },
+    "sui_local_fork": {
+      "version": "sui 1.84.2-fdbc1e0e2ed8",
+      "working_dir": "/srv/shadow/prod/sui_local_fork",
+      "ports_listening": ["127.0.0.1:9005", "127.0.0.1:9002"],
+      "services": ["shadow-sui-local-fork.service (active)", "shadow-sui-9002-bridge.service (active)"],
+      "readback": "HTTP/1.1 404 (sui-node/unknown, x-sui-checkpoint-height=1383, gRPC/HTTP2 live)"
+    },
+    "protocols_and_kuzu": {
+      "install_and_sync_sui_protocols": {
+        "total_canonical": 17,
+        "preserved_count": 10,
+        "hydrated_count": 0,
+        "failed_count": 7,
+        "reason": "Local :9005 genesis fork lacks mainnet packages; strict offline rule blocks mainnet gRPC"
+      },
+      "kuzu_l2_w1_w10_index": {
+        "path": "/dev/shm/shadow_ipc/kuzu_l2_w1_w10_index.json",
+        "size": "866K",
+        "kuzu_w_rows_upserted": 1441,
+        "kuzu_index_published": true
+      }
+    },
+    "stage15_live_cycle": {
+      "hotfix_applied_on_azure": "knowdit_rex_ityfuzz_graph_engine.py:324 guarded broken symlinks (if not mf.is_file(): continue)",
+      "scan_all_move_targets_to_ipc": {
+        "packages_scanned": 62,
+        "facts_count": 683
+      },
+      "publish_sheaf_hotspots_and_373k_batch": {
+        "hotspots_count": 19
+      },
+      "arcadedb_shadow_l3_graph": {
+        "status": "SYNCED",
+        "nodes_merged": 1038,
+        "edges_merged": 720,
+        "pgq_vertices_merged": 1038,
+        "pgq_edges_merged": 720,
+        "counts": {
+          "ProtocolModuleNode": 354,
+          "RecombinedOracleNode": 1,
+          "StaticDatalogFactNode": 683,
+          "SHEAF_TENSION": 19,
+          "LEONTIEF_CONTAGION": 16,
+          "GUARDS_MODULE": 2,
+          "FLAGS_MODULE": 683
+        }
+      },
+      "select_gcp_dynamic_knn_movy_targets": {
+        "status": "OK",
+        "runs_path": "/dev/shm/shadow_ipc/gcp_dynamic_movy17_runs.json",
+        "fork_reachable": true,
+        "ram_avail_mb": 52000,
+        "selected": ["scallop_protocol (score 7.273194, fuzz rc=0, 1175 execs, 26.10/s)", "cetus_clmm (score 6.876168, fuzz rc=101)"]
+      },
+      "verify_e2_ptb_on_parallax_9005": {
+        "rc": 1,
+        "reason": "FileNotFoundError: /srv/shadow/prod/data/memory/shadow_ipc_bus.sqlite3 not present on Azure"
+      }
+    },
+    "logs": {
+      "knowdit_semantics_exit_101_count": 0,
+      "knowdit_semantics_sample": "status=Completed, process_exit=0, verdict=NoWitness, duration=326-332ms",
+      "graph_action_loop_sample": "target=DeepBook_v3::tick_pricing_reference_data::priced_at_ms sbf_prior=0.2000 katz=0.2302 attack_path=0.7500 knowdit_flags=162 -> graph_action_boost=0.0798",
+      "active_movy_orchestrator_workers": 8
+    }
+  }
+}

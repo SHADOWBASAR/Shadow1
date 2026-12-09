@@ -1,7 +1,6 @@
 use std::{
-    cell::UnsafeCell,
     collections::{BTreeMap, BTreeSet},
-    sync::Arc,
+    sync::{Arc, Mutex, MutexGuard},
 };
 
 use sui_types::base_types::{MoveObjectType, ObjectID};
@@ -41,38 +40,43 @@ impl CheatBackendInner {
     pub fn reset(&mut self) {}
 }
 
-// Tight wrapper of CheatBackendInner to satisfy the contract of Sui natives
-// Note it is ub to call cheat backend concurrently.
+// Thread-safe wrapper of CheatBackendInner to satisfy the contract of Sui natives
+#[derive(Clone)]
 pub struct CheatBackend {
-    inner: Arc<UnsafeCell<CheatBackendInner>>,
+    inner: Arc<Mutex<CheatBackendInner>>,
 }
-
-impl Clone for CheatBackend {
-    fn clone(&self) -> Self {
-        Self {
-            inner: self.inner.clone(),
-        }
-    }
-}
-
-// SAFETY: We guarantee single-threaded access
-unsafe impl Send for CheatBackend {}
-unsafe impl Sync for CheatBackend {}
 
 impl CheatBackend {
     pub fn new(storage: CachedSnapshot) -> Self {
         Self {
-            inner: Arc::new(UnsafeCell::new(CheatBackendInner::new(storage))),
+            inner: Arc::new(Mutex::new(CheatBackendInner::new(storage))),
         }
     }
 
-    pub fn inner(&self) -> &CheatBackendInner {
-        // SAFETY: No concurrent access exists by design.
-        unsafe { &*self.inner.get() }
+    pub fn inner(&self) -> MutexGuard<'_, CheatBackendInner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    pub fn inner_mut(&self) -> &mut CheatBackendInner {
-        // SAFETY: No concurrent access exists by design.
-        unsafe { &mut *self.inner.get() }
+    pub fn inner_mut(&self) -> MutexGuard<'_, CheatBackendInner> {
+        self.inner()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cheat_backend_is_send_sync_and_mutates_safely() {
+        let backend = CheatBackend::new(CachedSnapshot::default());
+        let cloned = backend.clone();
+        let handle = std::thread::spawn(move || {
+            let mut guard = cloned.inner_mut();
+            guard.taken.insert(ObjectID::ZERO);
+        });
+        handle.join().expect("thread join");
+        assert!(backend.inner().taken.contains(&ObjectID::ZERO));
     }
 }

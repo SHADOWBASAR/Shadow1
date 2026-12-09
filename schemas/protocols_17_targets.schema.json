@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shadow.internal/schemas/protocols_17_targets.schema.json",
+  "title": "SHADOW Canonical PROTOCOLS_17 & 4 Zero-Mock Oracle Contract",
+  "description": "Single schema across vm_execution_bridge.rs, kuzu_cpg_engine.py, and sync_unified_multi_graph.py (§27.1-27.2).",
+  "type": "object",
+  "required": ["protocol_count", "oracle_architecture_count", "protocols", "oracles"],
+  "properties": {
+    "protocol_count": { "const": 17 },
+    "oracle_architecture_count": { "const": 4 },
+    "zero_mock_rule": {
+      "const": "No fabricated hex feed_id/object_id allowed; unhydrated Pyth dynamic fields remain NULL / UNHYDRATED_AT_CHECKPOINT."
+    },
+    "canonical_slugs": {
+      "const": [
+        "deepbook_v3",
+        "cetus_clmm",
+        "kriya_dex",
+        "turbos_finance",
+        "aftermath_amm",
+        "flowx_clmm",
+        "navi_lending",
+        "scallop_protocol",
+        "suilend",
+        "bucket_cdp",
+        "bluefin_perps",
+        "haedal_lst",
+        "volo_lst",
+        "typus_dov",
+        "nemo_yield",
+        "wormhole_bridge",
+        "x_oracle_suite"
+      ]
+    },
+    "protocols": {
+      "type": "array",
+      "minItems": 17,
+      "maxItems": 17,
+      "items": {
+        "type": "object",
+        "required": ["slug", "category", "mainnet_package_id", "hydration_mode"],
+        "properties": {
+          "slug": { "type": "string" },
+          "aliases": { "type": "array", "items": { "type": "string" } },
+          "category": { "enum": ["CLOB_DEX", "LENDING_CDP_PERPS", "LST_DOV_YIELD_BRIDGE", "ORACLE_AGGREGATOR"] },
+          "mainnet_package_id": { "type": "string", "pattern": "^0x[0-9a-f]{64}$" },
+          "upgraded_package_id": { "type": ["string", "null"], "pattern": "^0x[0-9a-f]{64}$" },
+          "hydration_mode": { "enum": ["LOCAL_SOURCE_MOVE2024", "CHECKPOINT_MV_REVELA_DECOMPILE"] }
+        }
+      }
+    },
+    "oracles": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": ["oracle_id", "package_id", "verification_mode"],
+        "properties": {
+          "oracle_id": { "enum": ["pyth_149b_bcs", "supra_dora", "switchboard_v2", "x_oracle_rules"] },
+          "package_id": { "type": "string", "pattern": "^0x[0-9a-f]{64}$" },
+          "verification_mode": { "type": "string" }
+        }
+      }
+    }
+  }
+}

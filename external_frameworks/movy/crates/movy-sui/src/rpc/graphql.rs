@@ -455,6 +455,34 @@ impl Deref for GraphQlClient {
     }
 }
 
+const DEFAULT_GRAPHQL_MAX_PAGES: usize = 25;
+const DEFAULT_GRAPHQL_TIMEOUT_SECS: u64 = 15;
+
+fn resolve_graphql_max_pages() -> usize {
+    std::env::var("SHADOW_MOVY_GRAPHQL_MAX_PAGES")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|&v| v > 0)
+        .unwrap_or(DEFAULT_GRAPHQL_MAX_PAGES)
+}
+
+fn resolve_graphql_timeout_secs() -> u64 {
+    std::env::var("SHADOW_MOVY_GRAPHQL_TIMEOUT_SECS")
+        .ok()
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .filter(|&v| v > 0)
+        .unwrap_or(DEFAULT_GRAPHQL_TIMEOUT_SECS)
+}
+
+fn default_graphql_reqwest_client() -> reqwest::Client {
+    let timeout_secs = resolve_graphql_timeout_secs();
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(timeout_secs.min(10)))
+        .timeout(std::time::Duration::from_secs(timeout_secs))
+        .build()
+        .unwrap_or_else(|_| reqwest::Client::new())
+}
+
 impl GraphQlClient {
     pub fn new(client: reqwest::Client, url: reqwest::Url, concurrent: usize) -> Self {
         Self {
@@ -464,7 +492,7 @@ impl GraphQlClient {
 
     pub fn new_mystens() -> Self {
         Self::new(
-            reqwest::Client::new(),
+            default_graphql_reqwest_client(),
             reqwest::Url::parse("https://graphql.mainnet.sui.io/graphql").unwrap(),
             ASSUMED_GRAPHQL_CONCURRENT,
         )
@@ -491,7 +519,7 @@ impl GraphQlClientInner {
 
     pub fn new_mystens() -> Self {
         Self::new(
-            reqwest::Client::new(),
+            default_graphql_reqwest_client(),
             reqwest::Url::parse("https://graphql.mainnet.sui.io/graphql").unwrap(),
             ASSUMED_GRAPHQL_CONCURRENT,
         )
@@ -507,18 +535,23 @@ impl GraphQlClientInner {
     {
         let _permit = self.control.acquire().await.expect("acquire permit");
         let mut resp_json: Option<GraphQlResponse<T>> = None;
+        let req_timeout = std::time::Duration::from_secs(resolve_graphql_timeout_secs());
 
-        for idx in 0..10 {
+        for idx in 0..5 {
             let resp = self
                 .client
                 .post(self.url.clone())
                 .header(USER_AGENT, "sui-replay-v2")
+                .timeout(req_timeout)
                 .json(&operation)
                 .send()
                 .await
                 .map_err(|e| eyre!("Failed to send GQL query: {}", e))?;
 
-            let resp_bytes = resp.bytes().await?;
+            let resp_bytes = tokio::time::timeout(req_timeout, resp.bytes())
+                .await
+                .map_err(|_| eyre!("GQL response body timed out after {:?}", req_timeout))?
+                .map_err(|e| eyre!("Failed to read GQL response body: {}", e))?;
             match serde_json::from_slice(&resp_bytes) {
                 Ok(v) => {
                     resp_json = Some(v);
@@ -602,10 +635,41 @@ impl GraphQlClientInner {
         owner: Option<String>,
         ty: Option<String>,
     ) -> Result<Vec<Object>, MovyError> {
+        self.filter_objects_with_max_pages(
+            checkpoint,
+            kind,
+            owner,
+            ty,
+            resolve_graphql_max_pages(),
+        )
+        .await
+    }
+
+    pub async fn filter_objects_with_max_pages(
+        &self,
+        checkpoint: u64,
+        kind: Option<OwnerKind>,
+        owner: Option<String>,
+        ty: Option<String>,
+        max_pages: usize,
+    ) -> Result<Vec<Object>, MovyError> {
+        let max_pages = max_pages.max(1);
         let mut out = vec![];
 
         let mut after = None;
+        let mut page_count = 0usize;
         loop {
+            if page_count >= max_pages {
+                tracing::warn!(
+                    "GraphQL filter_objects reached max_pages={} cap (type={:?}, checkpoint={}, objects={}); stopping pagination",
+                    max_pages,
+                    ty,
+                    checkpoint,
+                    out.len()
+                );
+                break;
+            }
+            page_count += 1;
             let query = owned_objects::OwnedObjectFullQuery::build(
                 owned_objects::OwnedObjectFullQueryVariables {
                     owner: owner.as_ref().map(|v| owned_objects::SuiAddress(v.clone())),

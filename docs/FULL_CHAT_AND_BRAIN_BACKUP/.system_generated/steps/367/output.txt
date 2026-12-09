@@ -1,6 +1,0 @@
-Command exited with code 0.
-
-Command output:
-LIVE_STATUS: 200
-ROUTED_MODEL: gpt-6-astra-2026-09-03
-RESPONSE: AZURE_MODEL_ROUTER_500K_TPM_CONNECTED

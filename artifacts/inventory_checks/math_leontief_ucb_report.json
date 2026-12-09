@@ -1,0 +1,61 @@
+{
+  "task_id": "MATH-LEONTIEF-UCB-01",
+  "head": "9df0fb54ddb477eb510ccd168d8939adf291ae01",
+  "leontief_impl": "scripts/ops/run_jetson_29k_cpg_warp_leontief.py:228-302,1016-1117,1126-1185",
+  "real_run": {
+    "host": "cpu-fallback",
+    "exit": 0,
+    "residuum_l1": 0.0,
+    "residuum_linf": 0.0,
+    "mrr": 1.0,
+    "top_k": ["OracleFeed_0", "OracleFeed_1", "OracleFeed_2", "OracleFeed_3", "Protocol_0"],
+    "input": "artifacts/inventory_checks/kuzu_cpg_projection.local.arrow",
+    "input_sha256": "5134cc8f594f32c85bc64383c0b6a36ff3784816eb83ff268bbb099a0cc7e11f",
+    "output": "artifacts/inventory_checks/math_leontief_ucb_cpu_fallback.json",
+    "nodes": 91,
+    "constructed_edges": 0,
+    "mrr_kind": "structural_proxy_scenario_only",
+    "qualification": "Existing graph-derived Arrow stream, but no effective edges: the runner manufactures A from protocol buckets/defect clusters rather than reading native CPG edge identities. Thus zero residual is the identity matrix and MRR=1 is a structural proxy, not validation of real cross-protocol contagion. Not a qualifying real-edge 8-op proof."
+  },
+  "independent_real_graph_diagnostic": {
+    "host": "cpu-fallback",
+    "exit": 0,
+    "script": "artifacts/inventory_checks/math_leontief_ucb_real_edges_check.py",
+    "source": "data/memory/kuzu_db (read_only)",
+    "source_sha256": "d8a494979e15cb379a0a73f0b07637c19ae958419af91b1c0e4ff74a269e9bd9",
+    "nodes": 182,
+    "edges": 128,
+    "cross_protocol_edges": 3,
+    "assumed_uniform_edge_weight": 0.1,
+    "alpha": 0.85,
+    "primal_residuum_l1": 1.5869582323988524e-17,
+    "primal_residuum_linf": 1.1102230246251565e-16,
+    "adjoint_residuum_l1": 2.2670831891412186e-18,
+    "adjoint_residuum_linf": 2.7755575615628914e-17,
+    "top_k": ["DG_FN_AFTERMATH_WITHDRAW_MARGIN", "DG_FN_BUCKET_ABSORB_UNDERCOLLATERALIZED", "DG_FN_CETUS_CHECKED_SHLW", "DG_FN_DEEPBOOK_V3_CANCEL_ORDER", "DG_FN_DEEPBOOK_V3_UPDATE_FEE_TIER"],
+    "diagnostic_priority_update": {"source": "DG_PROP_DOM-AFTERMATH-AF-LP-012", "target": "DG_FN_AFTERMATH_DEPOSIT_AND_WITHDRAW", "edge": "DGE_IMPLEMENTS_DOM-AFTERMATH-AF-LP-012", "direct": 1.0, "after_cascade": 1.0085, "delta": 0.008499999999999952},
+    "qualification": "Genuine existing graph edges and source solver, but edge weights are explicitly hypothetical diagnostic assumptions, not calibrated economic pool/oracle couplings; no writeback or production selection; no independent ground-truth MRR. Do not interpret as a production priority update or eight-operator run."
+  },
+  "ucb_wired": false,
+  "ucb_qualification": "Rust arm-prior selection is wired through main.rs:2522-2553,7634-7640 and bandit_policy.rs:128-145,49-54; gamma=.95 and approximate 15% reserve live in scheduler.rs:16,420-452, not scheduler_mmode.rs. scheduler_mmode.rs:648-760 implements the 7-transient-state fundamental matrix N=(I-Q)^-1 and absorbing probabilities, but contains no P1-P8 or UCB routine. Local 796 MissionTripletNode rows verified read-only; no causal observed score -> 796-triplet reorder -> persisted next-job effect. Therefore requested end-to-end assertion is false/unproven.",
+  "regression_exit": 0,
+  "regression": "C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe -B -m pytest -q -p no:cacheprovider tests/test_pkg78_8op_proactive_leontief.py tests/test_pkg79_wal_fastpath_and_30class_adaptive.py => 13 passed in 5.00s",
+  "blockers": [
+    "Jetson or@192.168.178.36 SSH bounded ConnectTimeout=4 -> exit 255 connection timed out; no Jetson GPU/PyTorch/Warp/CuPy runtime verified in this task.",
+    "Local Arrow has 91 rows but no runner-created edges; local kuzu_cpg.db has only 12 CpgNode and zero CPG_CALLS/CPG_ACQUIRES; cannot truthfully reproduce 29,196-node 8-op GPU run or claimed Jetson L1<=2.01e-12/Linf<=7.23e-10.",
+    "GPU path scripts/ops/run_jetson_29k_cpg_warp_leontief.py:140-153 uses torch tensor allocation/copy; no Warp/CuPy zero-copy interop in that eight-operator runner; independent scripts/ops/run_jetson_cuda_leontief_worker.py:971-1089 contains Warp coboundary and synchronization but not proof of this runner's zero-copy integration.",
+    "Graph-edge diagnostic necessarily uses declared assumed coefficient=0.1 because DualGraphEdge stores relationship labels/provenance, not calibrated economic contagion coefficients. No oracle substitution or graph mutation performed.",
+    "No production priority update for all 796 triplets, no external relevance labels for genuine MRR, and no live future-job readback available."
+  ],
+  "claims_verified": [
+    "Sparse primal/adjoint Neumann solve with normalized residual guards implemented, and 13 targeted regressions pass.",
+    "Read-only local L2 Kuzu contains 796 MissionTripletNode, 182 DualGraphNode and 128 DualGraphEdge including three cross-protocol TESTS edges; independent diagnostic residuals and nonzero within-graph cascade delta computed, not production coefficients.",
+    "Markov N=(I-Q)^-1 implemented in scheduler_mmode.rs:680-734; differentiated Leontief UCB arm prior and discounted exploration policy implemented elsewhere."
+  ],
+  "claims_refuted": [
+    "Eight-operator local fallback proves real pool/oracle-edge contagion: no, nnz=0 in current Arrow input.",
+    "Jetson GPU run or Warp/CuPy zero-copy verified here: no, SSH timed out and eight-operator runner only uses PyTorch CSR.",
+    "scheduler_mmode.rs directly implements P1-P8 and discounted UCB1 15%: no, UCB resides in scheduler.rs/bandit_policy.rs.",
+    "Observed live Leontief-driven reordering of all 796 triplets: not proven."
+  ]
+}

@@ -211,6 +211,12 @@ impl SuiObjectInputArgument {
         Self::shared_object(id, 1, true)
     }
 
+    /// Construct a read-only shared object argument with an explicit initial version.
+    /// System objects and immutable configuration inputs must not be encoded mutable.
+    pub fn immutable_from_address(id: MoveAddress, initial_shared_version: u64) -> Self {
+        Self::shared_object(id, initial_shared_version, false)
+    }
+
     pub fn shared_object(id: MoveAddress, initial_shared_version: u64, mutable: bool) -> Self {
         Self::SharedObject {
             id: id.into(),

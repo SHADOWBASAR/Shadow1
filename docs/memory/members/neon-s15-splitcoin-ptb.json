@@ -1,0 +1,28 @@
+{
+  "member": "neon-s15-splitcoin-ptb",
+  "stage": "Stufe 15 / Slot 15C",
+  "package": "PKG-67",
+  "model": "gemini-4-neon-medium",
+  "role": "Defensive SplitCoins / coin::zero / balance::zero PTB Synthesis & SharedObject Auto-Discovery for local :9005 PARALLAX verifier",
+  "claimed_files": [
+    "scripts/ops/verify_e2_ptb_on_parallax_9005.py",
+    "tests/test_pkg59_e2_parallax_ptb_verifier.py",
+    "docs/memory/members/neon-s15-splitcoin-ptb.json"
+  ],
+  "completed_changes": [
+    "Added Command::SplitCoins (BCS enum variant 2: coin: Argument, amounts: vector<Argument>) via SplitCoinsCommand and PtbCommand union",
+    "Prepended SplitCoins(GasCoin, [Input(amount_u64)]) -> NestedResult(cmd_idx, 0) for by-value Coin<0x2::sui::SUI> / sui::coin::Coin<sui::sui::SUI> parameters",
+    "Prepended 0x0000...0002::coin::zero<T>() -> Result(cmd_idx) for by-value Coin<T> (T != SUI) and 0x0000...0002::balance::zero<T>() -> Result(cmd_idx) for by-value Balance<T>",
+    "Extended SharedObject auto-discovery to scan movy_objects*.json and */movy_objects*.json across --ipc-dir and /mnt/disks/shadow-data/movy_runs, with package-aware matching for Pool/Market/Version/State/GuardianSet/Aggregator/OracleHolder",
+    "Added explicit missing_onchain_object_for_param diagnostics in ptb_build metadata, build_debug_trace_entry, and format_debug_receipt for unresolved struct reference parameters",
+    "Added deterministic unit tests in tests/test_pkg59_e2_parallax_ptb_verifier.py for SplitCoins BCS encoding, coin::zero/balance::zero prep commands, and movy_runs SharedObject discovery + missing_onchain_object_for_param debug output"
+  ],
+  "sonarqube_invariants": {
+    "no_backtracking_regex_S8786": true,
+    "no_hardcoded_non_loopback_ips_S1313": true,
+    "no_hardcoded_tmp_or_dev_shm_S5443": true,
+    "no_heterogeneous_tuple_literal_returns_S8495": true,
+    "no_secrets_S2068": true
+  },
+  "last_seen_seq": 587
+}

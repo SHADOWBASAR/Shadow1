@@ -1,0 +1,39 @@
+{
+  "task_id": "PKG99-ARROW-WAL-01",
+  "scope": "Local observed PKG95 GCP PARALLAX replay receipt -> isolated SQLite STRICT WAL framework observation -> Arrow IPC file -> independently reopened reader effect; no replacement of existing JSON configuration or five Arrow streams",
+  "source": {
+    "path": "artifacts/pkg90_95_receipts/pkg95_verification.json",
+    "observed_framework": "PARALLAX_Fork_Replay",
+    "observed_status": "Completed (bcs_len=506, bcs_reason=ok)",
+    "receipt_e2": 0,
+    "receipt_e3": 0,
+    "note": "A checked-in measured runtime receipt is used as the real-output source; this is not a fresh VM execution or original raw framework log. The local test verifies SHA-256 binding to its actual bytes."
+  },
+  "local_loop_counts": {
+    "before_framework_observation_rows": 0,
+    "after_sqlite_framework_observation_rows": 1,
+    "after_arrow_projected_rows": 1,
+    "after_repeat_sqlite_rows": 1,
+    "after_repeat_arrow_rows": 1,
+    "effect": "Read-only SQLite source_sha256 and reopened Arrow source_sha256 match observed receipt bytes; UNPROVEN has observed_delta=0, no E2/E3 escalation."
+  },
+  "tests": {
+    "pkg99_command": ".venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_pkg99_zero_json_arrow_wal_loop.py",
+    "pkg99_exit_code": 0,
+    "pkg99_passed": 2,
+    "combined_command": ".venv/Scripts/python.exe -m pytest -q -p no:cacheprovider tests/test_pkg99_zero_json_arrow_wal_loop.py tests/test_pkg92_ucb_combo_domain_loop.py tests/test_pkg79_wal_fastpath_and_30class_adaptive.py",
+    "combined_exit_code": 0,
+    "combined_passed": 7,
+    "combined_failed": 0,
+    "earlier_combined_attempts": "Three runs: 6 passed / 1 failed each (PKG79 cross-process read-only 30ms timing threshold measured 34.12ms, 30.34ms, 30.45ms). Simplified redundant SQLite table-existence query in owned sync module; subsequent combined run 7 passed. Isolated original PKG79 suite before query change passed 4/4."
+  },
+  "safety": {
+    "production_database_writes": 0,
+    "existing_arrow_streams_replaced": 0,
+    "json_config_deleted": 0,
+    "e2": 0,
+    "e3": 0,
+    "full_loop_accepted": false,
+    "vm_deployed": false
+  }
+}

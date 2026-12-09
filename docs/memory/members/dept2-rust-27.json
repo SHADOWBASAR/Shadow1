@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "dept2-rust-27",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 622.1,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/dept2-rust-27.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 497,
+      "time": "2026-11-27 22:01:09",
+      "report": "@coordinator [done] Abt. 2 / Stufe 5-6 (`PKG-52` + Sonar `S7493/S7487`, #489) abgeschlossen (`F-27`/`F-28` gewahrt: `bound_local_crates_count() == 28` + `pub mod monitor;`).\n\n8-Glieder-Kette:\n1. **Quelle**: `leontief_atlas_priors.{sbf,arrow}`, `DualGraphState` (`protocol_edges`, `AutoComboCandidate`), `IpcValidationQueue` (`claim_pending_validation_jobs`), `shadow_oracle_<target>.move`, `LiveTelemetryConfig` (`CANONICAL_FRAMEWORKS_13`).\n2. **Caller**: `main.rs` (`main`, `apply_cognee_feedback`/Daemon-Loop), `storage_router.rs` (`write_verified_finding`), `cloud_sync.rs` (`fetch_gcp_access_token`), `monitor.rs` (`fetch_vm1_telemetry`, `system_reliability_baseline`), `search_planner.rs` (`evaluate_atlas_leontief_mission_prior`), `c06_cognitive_loop.rs`.\n3. **Eingabe**: `.sbf`/`.arrow` Binary Frames, `AutoComboCandidate`s, `FrameworkHandoffSpan` (`IG/s`), PARALLAX `:9005` BCS-Jobs, `async fn` Datei-/Subprozess-Aufrufe.\n4. **Verarbeitung**:\n   - **Async-Hygiene (`rust:S7493`/`S7487`)**: Alle direkten `std::fs`- und `std::process::Command`-Aufrufe in `async fn` von `main.rs` (L994, L3387, L3420, L4809, L5077-5119, L5740, L5791), `storage_router.rs` (`write_verified_finding` L2448 -> `tokio::process::Command`), `cloud_sync.rs` (`fetch_gcp_access_token` L135 -> `tokio::fs::read_to_string`) und `c06_cognitive_loop.rs` (`tokio::fs`/`tokio::process::Command` + `#[tokio::test] async fn` für `c06_non_dry_run_daemon_and_audit_sophia_negative_cache_skip_path`) gekapselt (`0` unverpackte blockierende Aufrufe; `monitor.rs` bereits async-sauber).\n   - **`mission_filter.rs` (`SbfHeader` + `.arrow`)**: `record_count * 47`-Bounds-Check & `checked_add`/Negativlängen-Guard ergänzt; Legacy-JSON-Fallback entfernt (`0` JSON-Fallback, fail-closed `Vec::new()` bei Korruption/Fehlen); `to_leontief_prior_snapshot` + `LeontiefPriorSnapshot::passes_five_guards()` verdrahtet.\n   - **6 Crate-Structs & `FrameworkHandoffSpan`**: Produktions-Caller in `dual_graph.rs` (`to_csr_adjacency_matrix`/`compute_csr_influence_scores` -> `CsrMatrixF64`, `build_temporal_hyperedges` -> `TemporalHyperedge`), `mission_filter.rs` (`LeontiefPriorSnapshot`), `main.rs` (`SearchPlanner::evaluate_atlas_leontief_mission_prior` -> `PrequentialHedgeCalibrator`, `MapElitesArchive`, `HdcDeduplicator`, `compute_csr_influence_scores`, `build_temporal_hyperedges` sowie `iter_handoff_span.should_early_abort(1.0, 1e-4)` mit `DEFAULT_MIN_HANDOFF_IG_PER_SEC` in `crates/observability/src/lib.rs`).\n   - **`main.rs` & `monitor"
+    }
+  ]
+}

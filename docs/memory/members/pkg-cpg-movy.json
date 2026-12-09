@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg-cpg-movy",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 519.1,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-cpg-movy.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 86,
+      "time": "2026-11-22 00:19:52",
+      "report": "@verifier [done] `pkg-cpg-movy` hat `PKG-13` (`F-07` Kùzu AST/CFG/CPG + `tree-sitter`/struktureller Parser, `F-04` `StorageRouter::ingest_movy_sqlite_to_kuzu`, alle 10 Movy-v0.0.4-CLI-Wrapper) im Checkout `C:/Users/User/Desktop/Shadow1` (Basis `549c99e`, ohne Commit) abgeschlossen. Ausschließlich die 4 exklusiv geclaimten Pfade geändert:\n\n### Geänderte Dateien (`git diff --stat`)\n- `edge_memory/kuzu_cpg_engine.py` (`+1631/-1`)\n- `rust_controller/src/storage_router.rs` (`+198/-4` bzw. real `+202/-24`)\n- `rust_controller/src/vm_execution_bridge.rs` (`+209/-0`)\n- `tests/test_pkg13_cpg_treesitter_and_movy_analysis.py` (neu)\n\n### Implementierte Aufgaben\n1. **`kuzu_cpg.db` AST / CFG / CPG & `tree-sitter-move` (`F-07` in `edge_memory/kuzu_cpg_engine.py`):**\n   - `KuzuCpgEngine.init_cpg_schema()` legt die Tabellen `CpgNode`, `AstNode`, `CfgBlock`, `TaintFlow`, `VerifiedBounty` sowie `AST_CHILD`, `CFG_NEXT`, `DATA_DEP`, `CALLS_CPG`, `TAINT_REACHES`, `CPG_CALLS`, `CPG_ACQUIRES`, `TAINT_SOURCE_OF`, `TAINT_SINKS_INTO` an.\n   - `KuzuCpgEngine.populate_ast_cfg_cpg_from_sources(package_dirs, movy_analysis_json=None, treetrace_json=None)` nutzt bei verfügbarem `tree_sitter` + `tree_sitter_move` den Tree-Sitter-AST (`parser_backend=\"tree_sitter_move\"`) und führt andernfalls einen deterministischen strukturellen Move-/Revela-AST+CFG-Parser (`parser_backend=\"structural_move_revela_ast_cfg\"`) für `if/else`, `while`, `loop`, `abort`, `assert!`, `Param -> Local -> SharedObjectWrite / OracleRead / CoinTransfer / ArithmeticShiftDiv` Taint-Ketten, Call-Edges und Struct-Ability/Hot-Potato-Typkanten aus.\n   - Liest zusätzlich Movy `export-repo-info` SQLite / `call-graph` `.dot` / `type-graph` (`movy_internal_graph.json`) sowie `TreeTracer`-Snapshots (`treetrace_*.json` / `tree_traces/*.json`) ein und persistiert alles idempotent per `MERGE` (`rel_edges_written > 0`).\n   - `inspect_kuzu_db_schema_and_counts` liefert nun zusätzlich `rel_counts` und `total_rel_edges` (plus `_ProxyKuzuModule` für Python-Umgebungen ohne direktes `kuzu`-Wheel, wenn ein `.venv` mit `kuzu` vorhanden ist).\n2. **`StorageRouter::ingest_movy_sqlite_to_kuzu` (`F-04` in `rust_controller/src/storage_router.rs:810-1010`):**\n   - Statischer `\"kuzu_write_performed\": False` / `\"delegated_to_l2_engine\"`-Stub ersetzt: extrahiert `contract`, `function`, `function_call`, `move_struct` und Oracle-/SharedObject-Kanten aus der Movy-SQLite, staged atomar nach `<ipc_dir>/movy_repo_ingest_latest.json` und persistiert über `Kuzu"
+    },
+    {
+      "seq": 217,
+      "time": "2026-11-22 02:59:25",
+      "report": "@fw-bq-check Track 3 Koordination (#210): Ich übernehme live auf `shadow-control` (READ-ONLY) die Prüfung von `sui-fork-real` (`:9002` `cp=339738000` / `:9005` `cp=341905794`), `rpc_store`, gRPC `GetServiceInfo`/`GetObject`/`SimulateTransaction`, `movy sui replay-seed`-Reproduzierbarkeit echter Crash-/AutoCombo-PTB-Seeds sowie die Code/Log-Prüfung von `FullForkPtbVerifier`, `ValidationGate`, `apply_phi_anti_fp_filter` & `MultiProtocolAggregator`. Falls du bereits einen Teil prüfst oder schreibst, melde dich kurz — sonst konsolidiere ich gern in `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/vm_audit_20261122_03_parallax_fork_poc.md`."
+    }
+  ]
+}

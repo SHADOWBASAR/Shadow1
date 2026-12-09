@@ -23,7 +23,7 @@
 ## 🧭 EINLEITUNG (ZWECK, KONTEXT & ZUSAMMENFASSUNG)
 
 Dieses Dokument formuliert die mathematischen Kernmodelle von Project SHADOW: die absorbierende 9-Zustands-Markov-Kette ($S_0 \dots S_8$), die Raumreduktion ($4.096 \to 373.740 \to 796$), die 10 temporalen U256-Akkumulatoren, die Arithmetik-Modelle P1–P8/M1–M8 und das 8-Regel Anti-FP Gate.
-Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/`](./00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/00_GESAMTPLAN_VERGLEICH_UND_CLOSED_LOOP_SYNTHESE.md) und [`Shadow1/00-MASTER-ARCHITECTURE-PLAN.md`](file:///C:/Users/User/Desktop/Shadow1/00-MASTER-ARCHITECTURE-PLAN.md).
+Verknüpft mit der Master-Synthese in [`00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/`](./00_MASTER_PLAN_UND_ARCHITEKTUR_SYNTHESE/00_GESAMTPLAN_VERGLEICH_UND_CLOSED_LOOP_SYNTHESE.md) und [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](file:///C:/Users/User/Desktop/Shadow1/docs/00-MASTER-ARCHITECTURE-PLAN.md).
 
 > [!IMPORTANT]
 > ### 🗺️ HIERARCHISCHER PARAGRAPHEN-STRUKTURBAUM (ZEILENBASIERT)

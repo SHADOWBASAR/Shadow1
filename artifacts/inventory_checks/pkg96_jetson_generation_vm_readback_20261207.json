@@ -1,0 +1,31 @@
+{
+  "task_id": "PKG96-JETSON-GENERATION-VM-READBACK-20261207",
+  "local_head": "7f800589",
+  "scope": "read-only GCP and Azure receipt parity before deploying the stricter Rust reader",
+  "gcp": {
+    "host": "shadow-spot-control",
+    "arrow_bytes": 103946,
+    "sbf_bytes": 29525,
+    "arrow_sha256_matches_receipt": true,
+    "sbf_sha256_matches_receipt": true,
+    "receipt_checkpoint": 341905794,
+    "sbf_header_checkpoint": 341905794,
+    "generation": 1796649205
+  },
+  "azure": {
+    "host": "shadow-control",
+    "arrow_bytes": 103946,
+    "sbf_bytes": 29525,
+    "arrow_sha256_matches_receipt": true,
+    "sbf_sha256_matches_receipt": true,
+    "receipt_checkpoint": 341905794,
+    "sbf_header_checkpoint": 341905794,
+    "generation": 1796649205
+  },
+  "tests": {
+    "pkg87_e1e2_gate_and_jetson_receipt": "4 passed, exit 0; real PyArrow file, mixed-generation negative test and tamper rejection",
+    "cargo_check_tests_locked_offline": "exit 0"
+  },
+  "evidence_boundary": "Cross-node bytes and receipt metadata verified; production VM binary still older than local commit. No E2/E3 promotion and no proof of regression improvement from structural proxy MRR.",
+  "next": "Build from exact source commit on GCP, backup controller binary, restart only shadow-rust-controller, verify /proc/PID/exe SHA and fresh [JetsonLeontiefReceipt] readback without mismatched-generation acceptance."
+}

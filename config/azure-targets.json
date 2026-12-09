@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "verified_on": "2026-11-27",
+  "cloud_provider": "azure",
+  "resource_group": "SHADOW-CONTROL_GROUP",
+  "region": "eastus",
+  "zone": "1",
+  "vm": {
+    "name": "shadow-control",
+    "sku": "Standard_E8ds_v4",
+    "vcpus": 8,
+    "memory_gib": 64,
+    "public_ip": "40.90.237.97",
+    "ssh_user": "azureuser",
+    "max_movy_workers": 6
+  },
+  "isolation_layers": {
+    "layer_a_ref_readonly": "/srv/shadow/ref",
+    "layer_b_stage_nvme": "/mnt/shadow-stage",
+    "layer_c_active_release": "/opt/shadow/current",
+    "data_root": "/srv/shadow/prod",
+    "ipc_root_shm": "/dev/shm/shadow_ipc",
+    "checkpoint_root": "/srv/shadow/ref/checkpoint_full"
+  },
+  "systemd_units": [
+    "shadow-rust-controller.service",
+    "shadow-prometheus-exporter.service",
+    "shadow-arcadedb.service",
+    "sui-fork-9002.service",
+    "sui-fork-9005.service",
+    "shadow-movy-orchestrator.service"
+  ],
+  "memory_and_ai_fabric": {
+    "cosmos_db_account": "shadow-memory-cosmos",
+    "cosmos_database": "agent-memory",
+    "cosmos_containers": [
+      "plan_chunks",
+      "decisions",
+      "progress",
+      "sessions"
+    ],
+    "ai_search_service": "shadow-memory-search",
+    "ai_search_index": "shadow-plan",
+    "embedding_model": "text-embedding-3-small",
+    "embedding_dimensions": 1536,
+    "foundry_resource": "shadow1-resource",
+    "foundry_project": "shadow1",
+    "foundry_region": "swedencentral",
+    "kusto_law_workspace": "shadow-telemetry-law"
+  }
+}

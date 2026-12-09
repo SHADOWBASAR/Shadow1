@@ -69,18 +69,25 @@ resource "google_project_iam_member" "vertex_ai_user" {
   member  = "serviceAccount:${google_service_account.shadow_swarm_sa.email}"
 }
 
-# BigQuery Admin Role Binding
-resource "google_project_iam_member" "bigquery_admin" {
+# BigQuery Least-Privilege Role Bindings (Job execution + scoped dataset dataEditor)
+resource "google_project_iam_member" "bigquery_job_user" {
   project = var.gcp_project_id
-  role    = "roles/bigquery.admin"
+  role    = "roles/bigquery.jobUser"
   member  = "serviceAccount:${google_service_account.shadow_swarm_sa.email}"
 }
 
-# Storage Object Admin Role Binding
-resource "google_project_iam_member" "storage_admin" {
-  project = var.gcp_project_id
-  role    = "roles/storage.objectAdmin"
-  member  = "serviceAccount:${google_service_account.shadow_swarm_sa.email}"
+resource "google_bigquery_dataset_iam_member" "shadow_asi_arch_data_editor" {
+  project    = var.gcp_project_id
+  dataset_id = google_bigquery_dataset.shadow_asi_arch.dataset_id
+  role       = "roles/bigquery.dataEditor"
+  member     = "serviceAccount:${google_service_account.shadow_swarm_sa.email}"
+}
+
+# Storage Object Least-Privilege Role Binding (Scoped to artifact bucket, no project-wide admin)
+resource "google_storage_bucket_iam_member" "asi_arch_artifacts_object_user" {
+  bucket = google_storage_bucket.asi_arch_artifacts.name
+  role   = "roles/storage.objectUser"
+  member = "serviceAccount:${google_service_account.shadow_swarm_sa.email}"
 }
 
 # 2. BigQuery Dataset & Tables (Memory Layers 1 & 2)

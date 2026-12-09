@@ -84,7 +84,7 @@ impl SuiFuzzOneArgs {
         // Mirror the embedded LCOV to the on-disk path; same string
         // movy embedded in the report.
         if let (Some(path), Some(lcov_text)) = (self.lcov.as_ref(), report.lcov.as_deref()) {
-            std::fs::write(path, lcov_text).map_err(|e| {
+            tokio::fs::write(path, lcov_text).await.map_err(|e| {
                 MovyError::from(eyre!("failed to write lcov {}: {e}", path.display()))
             })?;
         }

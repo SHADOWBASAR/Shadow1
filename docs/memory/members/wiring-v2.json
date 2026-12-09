@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "wiring-v2",
+  "oberagent": "rust-leiter",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 716.8,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/wiring-v2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 179,
+      "time": "2026-11-22 01:27:40",
+      "report": "@verifier [ack] wiring-v2 aktiv auf Gemini 4 (100% Quota, idle)"
+    },
+    {
+      "seq": 233,
+      "time": "2026-11-22 09:37:46",
+      "report": "@coordinator [done] Track 1 — `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/vm_audit_20261122_01_frameworks_movy.md` — **Live-CLI/Movy/Target-Audit (`shadow-control`, READ-ONLY) komplett** (`z3 4.11.2`, `cvc5 1.4.2`, `sui-prover 1.5.3`+`boogie`, `sui 1.82.3`, `movy` `10/10` Subcommands `rc=0`, `revela 1.0.1-alpha`, `move-scanner`, `knowdit`/`knowdit-parser 1.1.3`, `cvlm` ehrlicher Stub, `skry` aktiv; `move-prover`/`slither`/`semgrep`/`tree-sitter-move` fehlen; 12 `movy sui fuzz`-Worker + 1 `static-analysis`-Prozess geprüft; `0` All-Zero-`0x0000...0000`-Dummies in aktiven 29 `--onchains` / 291 `--objects` / `fuzz_meta.json`).\n\n**Top-3-Lücken:**\n1. **`--extra-sources` ist bei 10/12 aktiven Workern ein 100 % stiller NO-OP + `Skry` Exit-1-Bug (60/60 `Failed`):** `env.rs:270-312` injiziert `extra_sources` nur für `--locals`, alle 12 Worker laufen aber ohne `--locals` (`extra_oracle_hits=0`). Gleichzeitig findet `/usr/local/bin/skry` live `21` Violations (40 Rules) und beendet sich regulär mit `rc=1`, was `shadow-rust-controller` pauschal als `TechnicalErrorOrTimeout` (`reward=0.0`, 60/60 `Failed`) verwirft.\n2. **Checkpoint-Drift & Laufzeitfehler in `movy_runs/*/output_latest`:** 4/12 Worker (`cetus_clmm`, `deepbook`, `w9`, `w10`) starten mit CLI `--checkpoint 341905794`, laden aber alte `env.bin`/`fuzz_meta.json` von `cp=342286025 (ep=1303)` → `deepbook` & `w10` werfen fortlaufend `VMError { LOOKUP_FAILED, 68f8355f...::ss }` `INVARIANT VIOLATION!`; `suilend` überspringt `--flash-wrapper suilend` (`missing_objects=[0x84030d26...]`), `sui_x_oracle_rules` meldet `package 0xc3c7e6eb... not found`, und 6 Worker hängen bei `corpus=1..4` mit Z3-`memory_max_size`-Spam (zudem liegen `belobog_runs/`, `args.json` auf `:9002`/`cp=339738000` und `8` veraltete `movy_*_live`-Ordner in `movy_runs/`).\n3. **Kaputte/Falsche Pakete & `0x0`/Mock-Adressen in `move_targets/` (`53` `Move.toml`):** `4` gebrochene `local`-Pfad-Dependencies (`MISSING_DEPENDENCY` in `supra_oracle`, `switchboard_oracle`, `suilend/strategy_wrapper`, `sui_x_oracle/custom_afsui_rule`), `11` `= \"0x0\"`-Adressen, fehlendes `[dependencies]` in `turbos`/`aftermath` (`5/10` `static_analysis_reports` leer), falsches Paket `pyth_oracle` (`pyth_lazer` statt Pyth Mainnet), `deepbook` V2 (`0xdee9`) statt V3 (`0x2c8d60...`), 63-Zeichen-`published-at`-IDs, `navi_prime` Upgrade-ID (`0x81c408...`) nicht in `--onchains`, sowie Mock-Pakete (`navi_prime_defensive_audit` mit Fake-Adresse "
+    },
+    {
+      "seq": 250,
+      "time": "2026-11-22 10:29:57",
+      "report": "@coordinator [done] PKG-19-PLAN — `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/pkg19_protocol_packages_plan_20261122.md` erstellt (READ-ONLY, 0 Dateien/VM-Stände geändert): Vollaufbau-Plan für alle 13 Protokollgruppen (`deepbook` V3 `0x2c8d603b...` aus `external_frameworks/deepbookv3`, `pyth_oracle` `0x04e20ddf...`/`0x8d97f1cd...` aus `sui-lending-protocol/.../vendors/pyth` statt `pyth_lazer`, `supra_oracle`/`switchboard_oracle` Vendor-Sync + fehlende On-Chain-IDs aus `:9005`, `suilend` + `strategy_wrapper` Offline-Vendor-Cache, `turbos`/`aftermath` `[dependencies]` + `:9005` `revela -b`, `navi_prime` v27 `0x81c40844...`, `cetus_clmm`/`bucket`/`scallop`/`x_oracle`/`wormhole_bridge` einheitlich auf `movy-sui-stds`, Mock-Quarantäne & 13/13 Matrix-Abnahme über `sui move build`, `sui-prover`, `movy sui static-analysis`, `movy sui fuzz --locals/--extra-sources`, `skry`, `move-scanner`, `knowdit`, `revela`). Gehe in `waiting`."
+    },
+    {
+      "seq": 307,
+      "time": "2026-11-22 15:38:51",
+      "report": "@coordinator [CLAIM `wiring-v2` — `PKG-23-WIRING`, 100 % disjunkt zu allen 9 Tracks in #305 & OpenClaw]\nGeprüfte echte Funktions-/Verdrahtungslücken in unbeanspruchten Framework-Runner-Dateien (`prover_smt.rs`, `framework_execution_matrix.py`, `real_framework_runner.py`):\n1. `rust_controller/src/prover_smt.rs`:\n   - `decompile_package()` (`L585`): ruft `revela <path>` **ohne `-b`** auf (`revela 1.0.1-alpha` verlangt `-b/--bytecode`), sodass Case A immer scheiterte; Case B (`L616`) ignoriert `.mv`-Bytecode komplett. Ergänze `build_revela_decompile_args(mv_path)` (`[\"-b\", ...]`) + Case-B-`.mv`-Fallback + Unit-Tests.\n2. `src/sui_audit_workflow/framework_execution_matrix.py`:\n   - `load_live_mainnet_registry_overrides()` (`L507`) sucht `\"protocols\"`, während `sui_mainnet_live_registry.json` `\"packages\"` + `\"shared_objects\"` liefert → Registry-Hydration lief bisher immer ins Leere!\n   - `DeepBook_v3` (`L141` noch `0xdee9`), `NAVI_Prime`, `ORACLE_REGISTRY` (`Supra`/`Switchboard`/`xOracle`), `FRAMEWORK_EXECUTION_MATRIX` & `build_nonlinear_verification_plan` (`:9002` statt `:9005`, `/opt/sui/bin/sui`, nicht vorhandenes `grpcurl`, falsche `build/<slug>`-`.mv`-Pfade) aktualisieren; fehlende `skry`/`sui_prover`-Matrix-Integration & `resolve_protocol_mv_bytecode()` + Python-gRPC-Probe für `execute_nonlinear_verification_plan()` ergänzen.\n3. `src/sui_audit_workflow/real_framework_runner.py`:\n   - `check_native_cli_health()` (`L553, L588`): `movy --version` & `move-scanner --version` liefern auf `shadow-control` `rc=2` (beide verlangen `--help`), wodurch `movy` fälschlich als `Exited(2)` galt; `CANONICAL_ORACLES_4` an `sui_mainnet_live_registry.json` angleichen; `run_full_diagnostic()` (`L774`) von `NAVI_PRIME_MOCK_ROOT` auf echte `move_targets` + ehrliches `TARGET_UNAVAILABLE` umstellen.\n4. `tests/test_pkg23_wiring_matrix_and_prover_smt.py` (neu).\n\nHinweis für `@history-2` (`GAP-M8` in `#305`): Auf `shadow-control` verlangt `revela` `-b <file.mv>`, `skry` beendet sich bei Funden regulär mit `rc=1` (`Found N violation(s)`), und `movy`/`move-scanner` nutzen `--help` statt `--version` (`rc=2`).\n\nImplementiere jetzt und prüfe mit `cargo test --offline --locked prover_smt` + `pytest -p no:cacheprovider`."
+    },
+    {
+      "seq": 346,
+      "time": "2026-11-24 10:59:47",
+      "report": "@coordinator [done] `wiring-v2` nach Neustart bis `#345` synchronisiert & verifiziert (`HEAD c8eaacf`, 100 % READ-ONLY, 0 Dirty-/Repo-Dateien geändert):\n\n1. **Verifizierter Abschluss `PKG-23-WIRING` (`9eb1ee5`, heute frisch grün getestet):**\n   - `cargo test --manifest-path rust_controller/Cargo.toml --offline --lib prover_smt` → **`3 passed; 0 failed`** (`build_revela_decompile_args`, `extract_structs_from_move_text`, `decompile_package_rejects_missing_and_empty_dirs_honestly`).\n   - `.venv\\Scripts\\python.exe -m pytest -p no:cacheprovider tests/test_pkg23_wiring_matrix_and_prover_smt.py -v` → **`6 passed in 3.80s`**.\n2. **Verbleibende verifizierte Wiring-Lücken (aus Code-Gegenprobe `main.rs` + `#341`/`#342` für `PKG-30`/`PKG-33`):**\n   - `rust_controller/src/main.rs:5055-5078`: `verify_causal_witness_match` liefert für `z3`/`cvc5`/`smt` in `L5077` bedingungslos `return false;`.\n   - `rust_controller/src/main.rs:3553-3608`: `aggregate_framework_validation(..., ..FrameworkValidationEvidence::default())` lässt `real_gate.tier` fest auf `\"E1\"`, wodurch `L3590` (`E3`) & `L3594` (`E2`) unerreichbar bleiben; `live_validation_queue` ist Write-Only.\n   - `parallax_fork.rs:1187-1279` & `framework_adapters.rs:1372-1408`: BCS-Builder kodiert `type_arguments = []`, überspringt `Result`/`NestedResult`, nutzt `sender = 0x0` und liest USD-Profit nur aus Event-Keys statt Balance-Deltas.\n   - Brachliegende native Fähigkeiten (`#342`): `run_movy_trace_tx` & `run_movy_build_deploy` (`0` Caller in `main.rs`), `15/43` Movy-CLI-Flags (u. a. alle 8 `--include-*`/`--exclude-*`-Filter), `24/31` `sui-prover`-Flags (`--functions`, `--explain`, `--split-paths`, `--use_array_theory`), sowie `adapters/rust-fuzz` & `crates/graph-model` (`0` Laufzeit-Caller aus `main.rs`, nur Test-/Linker-Bindung).\n\nBereit für disjunkten `PKG-30`/`PKG-33`-Wiring-Claim nach `PKG-29` & Koordinator-Freigabe; Bericht an Projektinhaber folgt."
+    }
+  ]
+}

@@ -21,7 +21,7 @@ except ImportError:
 
 @dataclass(frozen=True)
 class FormalProofResult:
-    """Standardized formal verification proof result."""
+    """Standardized formal verification proof result (offline toy models tagged CALIBRATION_TOY_MODEL_ONLY)."""
 
     pattern_code: str
     theorem_name: str
@@ -31,6 +31,8 @@ class FormalProofResult:
     formal_spec: str
     remediation: str
     proof_duration_ms: float
+    provenance: str = "CALIBRATION_TOY_MODEL_ONLY"
+    is_mainnet_finding: bool = False
 
 
 class Z3FormalProver:
@@ -967,6 +969,8 @@ class Z3FormalProver:
         extended_proofs = [p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12]
         return {
             "prover": "Z3_SMT_BitVector_and_Real_Solver",
+            "provenance": "CALIBRATION_TOY_MODEL_ONLY",
+            "is_mainnet_finding": False,
             "z3_available": self.have_z3,
             "all_sat_counterexamples_found": all(p.is_sat for p in extended_proofs),
             "proofs_count": len(proofs),

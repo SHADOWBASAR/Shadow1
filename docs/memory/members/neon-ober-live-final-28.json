@@ -1,0 +1,85 @@
+{
+  "schema_version": "shadow.member_capsule.v1",
+  "member": "neon-ober-live-final-28",
+  "model": "gemini-4-neon-medium",
+  "subagent": {
+    "name": "hydro-jetson-azure-28",
+    "model": "gemini-4-hydrogen-medium",
+    "capsule": "docs/memory/members/hydro-sub-jetson-azure-28.json",
+    "status": "DONE"
+  },
+  "commit": "fe5078c6abc8550afc8f62732a1e2c10623a8aa0",
+  "stage": "Stufe 13 Live --debug Replay, SonarQube PR #3, CI & 4-Node Rollout",
+  "updated_at_utc": "2026-11-28T15:35:00Z",
+  "status": "DONE",
+  "report_path": "docs/reports/2026-11-28-stage13-full-debug-sonar-4node-verification.md",
+  "openclaw_health": {
+    "url": "http://127.0.0.1:18790/health",
+    "ok": true,
+    "status": "live"
+  },
+  "gcp_shadow_control": {
+    "project": "shadow-511912",
+    "zone": "europe-west3-a",
+    "repos_at_commit": [
+      "/mnt/disks/shadow-data/Shadow1_release",
+      "/mnt/disks/shadow-data/Shadow1"
+    ],
+    "rust_build": "release OK (2m08s)",
+    "binary_installed": "/usr/local/bin/shadow-rust-controller",
+    "binary_backup": "/usr/local/bin/shadow-rust-controller.bak-6f45d4a2",
+    "services": {
+      "shadow-rust-controller.service": "active",
+      "shadow-movy-orchestrator.service": "active"
+    },
+    "asi_arch_memory_db_owner": "User:User",
+    "readonly_database_errors_last_200_lines": 0,
+    "sheaf_tension_hotspots_bytes": 5724,
+    "dataflow_sbf_rows": 17,
+    "dataflow_checkpoint_seq": 341905794
+  },
+  "parallax_9005_debug_replay": {
+    "endpoint": "localhost:9005",
+    "chain": "mainnet",
+    "epoch": 1302,
+    "checkpoint_height": 341905794,
+    "sui_price_usd": 0.80864996,
+    "sui_price_source": "live_149b_pyth_9005",
+    "abi_scanned_files": 1026,
+    "abi_indexed_functions": 14136,
+    "total_simulated": 8,
+    "execution_success_count": 0,
+    "e3_eligible_count": 0,
+    "net_delta_usd": 0.0,
+    "failure_breakdown": {
+      "FunctionNotFound": 6,
+      "TypeMismatch": 1,
+      "InvalidUsageOfPureArg": 1
+    }
+  },
+  "ci_verification": {
+    "gitlab_pipeline_id": 3126826044,
+    "gitlab_pipeline_iid": 81,
+    "gitlab_status": "success",
+    "gitlab_duration_sec": 221,
+    "github_run_id": 46157648781,
+    "github_status": "failure",
+    "github_rust_jobs": "3/3 PASS",
+    "github_python_tests": "172/173 PASS (1 fail: test_hardware_mesh_probe_logic fallback_usb.ip=None vs '10.42.0.61')"
+  },
+  "sonarqube_pr3": {
+    "analyzed_sha": "fe5078c6abc8550afc8f62732a1e2c10623a8aa0",
+    "analysis_date": "2026-11-28T15:01:37+0000",
+    "quality_gate": "OK",
+    "bugs": 0,
+    "vulnerabilities": 0,
+    "code_smells": 1,
+    "issues_before": 16,
+    "issues_after": 1,
+    "remaining_issue": "AaIistcJA8dDtxJn3ez4 (MAJOR, python:S8495, scripts/ops/verify_e2_ptb_on_parallax_9005.py:565)",
+    "hotspots_total": 0,
+    "sca_count_without_filters": 201,
+    "sca_mal_2025_21003_present": true,
+    "sca_mal_2025_21003_file": "external_frameworks/sui-lending-protocol/pnpm-lock.yaml"
+  }
+}

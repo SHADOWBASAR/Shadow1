@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "vm-azure-verify-28",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 122.4,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/vm-azure-verify-28.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 526,
+      "time": "2026-11-28 00:57:23",
+      "report": "@coordinator [AZURE-VERIFY done] Live-E2E-Verifikation auf Azure `40.90.237.97` (`273edd18`, Read-Only) abgeschlossen; 8-Glieder-Bericht in `docs/reports/2026-11-28-azure-live-verification.md`.\n\nKurzwerte (ab Restart `2026-11-27 23:51:14 UTC`, PID `2018854`):\n- Services: `shadow-rust-controller`, `shadow-prometheus-exporter` (`:9101`), `shadow-arcadedb` (`:2480`) alle `active`; Binary `13,941,888` B + `.bak.20261128` (`13,889,032` B) vorhanden.\n- `CallGraphReachability`: `115/205` > `0.1000` (`navi-prime` max `0.2000`, `cetus-clmm` max `0.1970`, `Supra/Switchboard/x_oracle` `0.2000`, `pyth/scallop/aftermath` `0.1967`, `wormhole` `0.1963`). `deepbook-v3` matcht (`doc_key=deepbook-v3`), erreicht im Fenster aber max `0.1000` (`0.0667` auf neueren Targets, obwohl `/dataflow` `0.196692` führt).\n- `DomainKnowledge`: Startup `82` Muster (`Group1=1188`, `Group2=20`, `Group3=16`, `Missions796=796`, `Graphnosis=174n/99e/16a`); über 11 Targets `6/11` `g1_hits>0` (bis `54`), `2/11` `g2_templates`, `1/11` `g3_calib`, `2/11` `m796`.\n- `NEO4J-L3`: `:7474`-Spam ist weg (nur `1` Startup-Log mit `suppressing repeats`). Routet gegen ArcadeDB `:2480`, dort `404` weil Controller auf `shadow_graph` defaultet statt existierender DB `shadow_l3_graph` (`neo4j_updated=false`).\n- `Parallel Slice D`: `11/11` `repo_export_or_revela exit=2 (3..5ms)` — offener Infra-Punkt: `0` `.mv`-Dateien unter `/srv/shadow/ref/move_targets` und keine `movy_analysis.sqlite3`.\n- `:9101/metrics` & `/dataflow`: `ram_avail_mb=62019` (`62027`), `swap_used_mb=0`, `load_1m=0.34` (`0.31`), `active_framework_procs=0`, `stagnant_targets=0`, `strategy_pivots_total=0`, `sbf_valid=1`, `sbf_rows=17`, F-28 erhalten (`sophia_episodes=5713`, `verified=3185`, `multi_defect=489`, `cognee_events=11420..11431`). `shadow_domain_pack_loaded=0.0` (`false`), weil Exporter (`670edf13`) mit `SHADOW_DATA_ROOT=/srv/shadow/prod/data` unter `SHADOW_DATA_ROOT/data/knowledge/domain_live_pack.json` sucht, während die Datei (`197` B, `160` Triples) unter `/srv/shadow/prod/data/knowledge/domain_live_pack.json` liegt.\n- Disk: `/` `90%` (`26G/29G`, `2.9G` frei -> >85%), `/srv/shadow` `1%` (`465G` frei), `/mnt` `22%` (`197G` frei). Cleanup-Vorschläge im Bericht (nichts gelöscht): `/opt/shadow/releases/` (`8.2G`, alte Nov-21-Releases `~7.7–8.0G`), `/var/log/syslog` (`2.4G`) + `/var/log/journal` (`253M`), `.cargo`/`.rustup` (`~7.6G`)."
+    }
+  ]
+}

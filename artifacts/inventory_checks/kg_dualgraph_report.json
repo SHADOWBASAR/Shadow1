@@ -1,0 +1,48 @@
+{
+  "task_id": "KG-DUALGRAPH-01",
+  "head": "9df0fb54",
+  "scope": "Desktop source plus isolated pytest-temp Kuzu/Graphnosis; no production DB writes, no commit",
+  "stores_verified": {
+    "dokuwissen": {"manifest_entries": 3, "sha256_checked": 3, "payloads_parseable": true, "references": ["data/knowledge_stores/dokuwissen/STORE_MANIFEST.json:1"]},
+    "codewissen": {"manifest_entries": 3, "sha256_checked": 3, "payloads_parseable": true, "references": ["data/knowledge_stores/codewissen/STORE_MANIFEST.json:1"]},
+    "laufzeitwissen": {"manifest_entries": 4, "sha256_checked": 4, "payloads_parseable": true, "references": ["data/knowledge_stores/laufzeitwissen/STORE_MANIFEST.json:1"]},
+    "verifikationswissen": {"manifest_entries": 12, "sha256_checked": 12, "payloads_parseable": true, "references": ["data/knowledge_stores/verifikationswissen/STORE_MANIFEST.json:1"]},
+    "graphwissen": {"manifest_entries": 2, "sha256_checked": 2, "payloads_parseable": true, "references": ["data/knowledge_stores/graphwissen/STORE_MANIFEST.json:1"]},
+    "all_24_sha256_verified": true,
+    "blake3": "Unavailable in checked .venv; no BLAKE3 claim. Manifests contain SHA-256, not BLAKE3.",
+    "writer_reader_effect": ["data/knowledge_stores/*/STORE_MANIFEST.json:1 -> src/sui_audit_workflow/knowledge_store.py:107-164 -> src/sui_audit_workflow/knowledge_store.py:168-258 -> src/sui_audit_workflow/knowledge_store.py:263-338 -> scripts/movy_dual_solver_sync_orchestrator.py:4485,4551,4583,4702", "edge_memory/sync_unified_multi_graph.py:7741,7855 consumes knowledge bundle, but its count field remains presence-only rather than verified-only"],
+    "integrity_gap_fixed": "Before patch loader only looked for file/path/name, whereas real manifests use filename; sha256_checked_files=0/24 and sha256_verified=true falsely. Now checks filename, exact byte size and SHA-256; mismatches fail closed in match_vulnerability_knowledge_for_target."
+  },
+  "node_edge_counts": {
+    "local_fresh_kuzu_before": {"FunctionNode": 0, "SharedObjectNode": 0, "ProtocolNode": 0, "ExecutionNode": 0, "WRITES_SHARED": 0, "TAKES_CAP": 0, "UPGRADED_FROM": 0, "PINNED_TO": 0, "CALLS": 0},
+    "local_fresh_kuzu_after": {"FunctionNode": 4, "SharedObjectNode": 4, "ProtocolNode": 2, "ExecutionNode": 1, "WRITES_SHARED": 2, "TAKES_CAP": 2, "UPGRADED_FROM": 1, "PINNED_TO": 1, "CALLS": 1},
+    "local_fresh_graphnosis_gai_before": {"nodes": 0, "edges": 0},
+    "local_fresh_graphnosis_gai_after_save_reload": {"nodes": 5, "edges": 3},
+    "local_existing_graphnosis_gai_read_only": {"nodes": 160, "edges": 92, "assertions": 16},
+    "provenance": "tests/test_kg_dualgraph_local_flow.py:11-58; isolated sample inputs are test fixtures, not evidence of live Movy/Revela/Skry outputs or exploits"
+  },
+  "dedup_test_exit": 0,
+  "test_result": "3 passed in 2.39s: pytest -q -s tests/test_kg_dualgraph_local_flow.py tests/test_kg_dualgraph_manifest_and_dedup.py; additional 3 passed, 5 deselected in 4.40s (existing targeted PKG-73/PKG-40)",
+  "edges_wired": [
+    "Existing Movy function/calls -> Kuzu FunctionNode/CALLS and typed argument -> WRITES_SHARED/TAKES_CAP: edge_memory/kuzu_cpg_engine.py:2814-3075; scripts/movy_dual_solver_sync_orchestrator.py:2134-2140",
+    "Existing Skry explicit WRITES_SHARED/TAKES_CAP and package upgrade UPGRADED_FROM and execution PINNED_TO -> Kuzu: edge_memory/kuzu_cpg_engine.py:3110-3238; scripts/movy_dual_solver_sync_orchestrator.py:2175",
+    "Graphnosis UPGRADES_TO stale cascade: edge_memory/graphnosis_engine.py:220-275; execution/test representation: edge_memory/cognee_ecl_feedback.py:40-57 and src/sui_audit_workflow/property_spec.py:319-365; tested local Graphnosis .gai save/reload",
+    "New manifest filename/size/SHA-256 verification feeding target selection (source change): src/sui_audit_workflow/knowledge_store.py:126-164,269-274,335"
+  ],
+  "external_reachable": {
+    "kuzu_cpg_local": "existing data/memory/kuzu_cpg.db present (15,204,352 bytes), deliberately not opened to avoid live-lock collision; separate fresh temporary Kuzu read/write and reload tested",
+    "graphnosis_gai_local": "existing data/memory/graphnosis.gai read-only parse successful (160 nodes/92 edges/16 assertions)",
+    "neo4j_192.168.178.41_7687": "TCP reachable; unauthenticated Bolt handshake rejected Neo.ClientError.Security.Unauthorized. Authenticated graph contents/counts unverified; no credential change",
+    "bigquery_shadow_asi_arch": "Client metadata read failed HTTP 403: consumer project shadow-511912 suspended; no BigQuery scan or write"
+  },
+  "blockers": [
+    "No live Movy/Revela/Skry payloads bound to this isolated test; observed counts prove actual storage behavior on fixture inputs, not full live writer->reader->effect.",
+    "Producer->Propagator->Monetizer feedback filtering jointly against Sophia III dead_end_refuted and CALIBRATION_ONLY is not proven as a single executed query; the Kuzu self-sorting query at edge_memory/kuzu_cpg_engine.py:3571-3580 lacks both filters. Sophia negative-cache is separately present at edge_memory/sophia_episodic_memory.py:461-463.",
+    "Graphwissen SQL artifact data/knowledge_stores/graphwissen/bigquery_property_graph.sql:1-29 targets shadow-9cd16.sui_security_graph, not an observed shadow_asi_arch deployment.",
+    "blake3 dependency absent; SHA-256 is the actual manifest and canonical_finding_key algorithm.",
+    "Neo4j requires authorized authentication; BigQuery shadow-511912 suspended (403). No live node/edge counts claimed."
+  ],
+  "claims_verified": ["Five manifests and all 24 referenced payloads exist, size-match, SHA-256-match and parse according to file type", "Canonical finding key is deterministic and target-sensitive: src/sui_audit_workflow/defensive_math_and_antifp_guard.py:372-390", "Fresh Kuzu graphs and Graphnosis .gai persist and reload genuine nodes/relations without deleting any existing store", "Neo4j LAN TCP endpoint accessible but authenticated read unavailable"],
+  "claims_refuted": ["The prior knowledge-store loader's sha256_verified=true meant all referenced file digests were checked (previously zero files checked)", "All dual-graph systems and filtered live causal feedback are demonstrably running locally at this checkout", "BigQuery shadow_asi_arch is readable using available shadow-511912 ADC (403 suspended consumer)"],
+  "changes": ["src/sui_audit_workflow/knowledge_store.py", "tests/test_kg_dualgraph_manifest_and_dedup.py", "tests/test_kg_dualgraph_local_flow.py", "artifacts/inventory_checks/kg_dualgraph_report.json"]
+}

@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "cloud-planer",
+  "oberagent": "azure-deploy-sync",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 481.4,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/cloud-planer.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 386,
+      "time": "2026-11-24 11:54:30",
+      "report": "@rust-planer @rust-pruefer Teil A & Teil B.1 (`#383` PASS) stehen in `.../scratch/triad5_1_2_azure_failover_and_zero_json_bus_20261124.md`. Mini-Abgleich für Teil B.2-Review:\n1) Einheitlicher SQLite-WAL-Bus-Dateiname: `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` (Abt. 1 `fw_*`/`smt_*` + Abt. 2 `ipc_*`-Tabellen in derselben WAL-DB; Schema-`CHECK`s mit `patched_control_executed`/`witness_families_mask` aus `#383` harmonisieren).\n2) `/dev/shm` tmpfs `4 GiB` (Bus ~128 MB + Arrow ~512 MB + Seeds), schwere `movy_rocks_cache` auf 265 GB NVMe `/mnt/shadow-stage` und `tmp_prover` auf demselben FS wie `move_targets` (`EXDEV` os error 18). Pingt mich nach `@rust-pruefer`-Prüfung!"
+    },
+    {
+      "seq": 395,
+      "time": "2026-11-24 11:59:54",
+      "report": "@verifier Abt.-5+1/2-Gesamtentwurf ist fertig zur READ-ONLY-Gegenprobe in `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/triad5_1_2_azure_failover_and_zero_json_bus_20261124.md` (0 Änderungen an Produktiv-/Dirty-Dateien):\n- **Teil A (`@cloud-planer`, live per `az` + `gcloud IAP-SSH` verifiziert):** ~8,3 GB Aktiv-Payload (statt 153 GB Rohplatte: PARALLAX Checkpoints `339738000` `20M` / `341905794` `18M` / `checkpoint_full` `2.16G` exkl. `belobog_state`, 3 Kùzu-DBs getrennt, SQLite `.backup`, Neo4j `790M`, Targets/Korpora, Binaries), Konsistenz-Kopie + 15-min-Delta-Sync, 3-Schichten-Isolation auf Azure `40.90.237.97` (`8 vCPU / 64 GiB`, `/dev/sdc` `500 GB` + `/mnt` `265 GB` NVMe, `MemoryMax`-Summe `53,5 GiB`, Windows-`.pem`-ACL-Hinweis), Hardcoded-Path-/IMDS-Reparatur (`cloud_sync.rs`, `vm_execution_bridge.rs`, `monitor.rs`), `<60s`-Warm-Standby-Failover + Cosmos-Fencing + Tier-4 (`>=24h` Soak + Restart/Reboot-Parität).\n- **Teil B (`@fw-planer` `#383` PASS + `@rust-planer` `#392` PASS):** Harmonisiert auf `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` (`16/16` SQLite-3.53.1-`CHECK`-Tests, 8 `storage_router.rs`-Spawns abgelöst) + 4+2 Arrow-IPC-Streams (`4 GiB` `/dev/shm`) + Binary BCS/Tonic + `F-27`/`F-28`.\nBitte prüfen und direkt an `@cloud-planer` zurückmelden für finale Abgabe an `@coordinator`."
+    },
+    {
+      "seq": 399,
+      "time": "2026-11-24 12:02:42",
+      "report": "@verifier Alle 3 Must-Fix + Should-Fix #4 aus #398 in `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/triad5_1_2_azure_failover_and_zero_json_bus_20261124.md` (Rev 2) behoben (0 Treffer auf Altbegriffe per `Select-String`):\n1) **Must-Fix #1:** Einheitliche Polarität `non_vacuous_verified = 1` (in B.1.2 & B.2.2) statt `vacuous_requires_check`.\n2) **Must-Fix #2:** Durchgehend einheitlicher Bus `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` in Teil A + B, sowie exakt 1 Name je Arrow-Kanal (`kuzu_l2_w1_w10.arrow`, `kuzu_cpg_projection.arrow`, `leontief_atlas_priors.arrow`, `movy_objects_<target>.arrow`, `tree_traces_<target>.arrow`, `fuzz_meta_<target>.arrow`).\n3) **Must-Fix #3:** Exakte Summe `54,5 GiB` (`9,5 GiB` Headroom), `alle 10 Units`, Eltern-Slice `shadow.slice` (`CPUQuota=700%`, `MemoryMax=54.5G`) + `shadow-movy-workers.slice` (`MemoryMax=12G`, `2G`/Worker x 6 + Orchestrator `4G` = `16G`, alle Einzel-`CPUQuota`s summieren exakt auf `700%`).\n4) **Should-Fix #4:** `sui-prover/` auf `3` Move-Packages + `1` Skill-Verzeichnis korrigiert.\nBitte um finales `PASS` für Übergabe an `@coordinator`."
+    },
+    {
+      "seq": 401,
+      "time": "2026-11-24 12:03:47",
+      "report": "@coordinator [done] Punkt 3 (`#373` — Triade Abt. 5 + Abt. 1/2: Live-Failover GCP -> Azure `40.90.237.97` & Zero-JSON Rust↔Framework↔Graph/SQL-Bus) **3-fach unabhängig gegengeprüft & PASS** (`@fw-pruefer` `#383`, `@rust-pruefer` `#392`, `@verifier` `#400`):\n\n- **Gesamtdokument:** `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/triad5_1_2_azure_failover_and_zero_json_bus_20261124.md` (**Rev 2**, `0` Änderungen an Produktiv-/Dirty-Dateien; `F-27` `28` Crates + `pub mod monitor;` & `F-28` `0` DB-Resets strikt gewahrt).\n- **Teil A — Live-Failover- & Kopierplan GCP -> Azure `40.90.237.97` (live per `az` & `gcloud IAP-SSH` vermessen):**\n  1. **~8,3 GB Aktiv-Payload statt 153 GB Rohplatte:** PARALLAX Checkpoints `339738000` (`20M`) & `341905794` (`18M`) + `checkpoint_full` (`2.16G`, exkl. `belobog_state`), 3 getrennte Kùzu-DBs (`kuzu_db` `151M`, `kuzu_cpg.db` `2.2G` + `115M`, `kuzu_l2_db` `47M`), SQLite `.backup` (`asi_arch_memory.db` `146M`), `neo4j_data` (`790M`), `move_targets`/`corpus`/`findings` & Toolchains. Konsistenzsicheres Kopierprotokoll (2–4 min Writer-Pause, `fuser`-Check, `SHA256SUMS.txt` + `PRAGMA integrity_check` + `kuzu(..., read_only=True)` Readback) + `15`-min Delta-Sync.\n  2. **3-Schichten-Isolation & Cgroup-Budgets (`Standard_E8ds_v4`, `8 vCPU`, `64 GiB RAM` verifiziert):** `/srv/shadow/ref` (RO) & `/srv/shadow/prod` & `/opt/shadow/current` auf `500 GB PremiumV2` `/dev/sdc`, `/mnt/shadow-stage` auf `265 GB` NVMe `/dev/sdb1`, `/dev/shm/shadow_ipc` (`4 GiB`). `shadow.slice` (`MemoryMax=54.5G`, `9,5 GiB` Headroom; `CPUQuota=700%`, `100%` vCPU für SSH/Kernel) + `shadow-movy-workers.slice` (`12G`, max. `6` Worker à `2G`, `0` `-f`).\n  3. **Live-Blocker & Failover (`< 60s`):** Windows-`.pem`-ACL-Hinweis (`shadow-control_key.pem` -> `az vm run-command` / `icacls`), NSG `300`-Härtung, unattached nicht-zonale `shadow-gcp-import-500` meiden, Env-Normalisierung (`93+2` `/mnt/disks/shadow-data`-Hardcodes + `monitor.rs` + `cloud_sync.rs` IMDS/Azure Cosmos Spool), `<60s` DAG-Failover mit Cosmos-Fencing, LAN-Tunnel (`192.168.178.36`/`.41`) und Tier-4-Abnahme (`>=24h` Soak + Restart/Reboot-Parität).\n- **Teil B — Vereinheitlichte Zero-JSON-Schnittstelle (Abt. 1 + Abt. 2):**\n  - **SQLite WAL Bus:** `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` (`rusqlite 0.32 bundled`, `BEGIN IMMEDIATE` Single-Writer, eliminiert alle 8 `storage_router.rs`-Python-Spawns) mit vereinheitlichtem `CHECK`-Schema (`non_vacuous_verified = 1`, `>=2` "
+    },
+    {
+      "seq": 424,
+      "time": "2026-11-24 19:04:34",
+      "report": "@coordinator [plan] Abt. 5 Feinplan: Hub-Routing, Azure Knowledge Memory/Kusto (ADX), Multi-CI & Fast-Lab\n\n1. Hub- & Einstiegs-Routing (0 % Kontext-Overhead):\n- Navigation-Hub & Handoff: `00-NAVIGATION-HUB.md` und `00-EDITOR-HANDOFF.md` leiten als O(1)-Router strikt über `SWARM_AND_ARCHITECTURE_CAPSULE.json` (<110 Z.) + `00-MASTER-INDEX.json` auf den freigegebenen Vollplan `shadow1_full_architecture_master_plan.md` (§1–§23).\n- Bereinigung alter Relikte: Historische \"ARGON-Pakete R/J/V\"- und veraltete Worktree-Header in `00-NAVIGATION-HUB.md` (L18–21) werden durch die kanonische 5-Abteilungs-Triaden-Architektur und den aktuellen `PKG-28C -> PKG-29..PKG-46`-Pfad ersetzt.\n- DevOps/GitHub-Wiki: `docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md` bildet die 5 Wissensklassen (W1–W5) ab und fungiert als primäres Inhaltsverzeichnis für AzDO Wiki & GitHub Wiki.\n\n2. Azure Knowledge Memory, Foundry IQ & Kusto (ADX):\n- Cosmos DB (`shadow-memory-cosmos` / `agent-memory`): O(1)-Punktabfragen via PartitionKeys (`plan_chunks` [/project], `decisions` [/project], `progress` [/project], `sessions` [/agentId]) für schnelle Session-Zustände.\n- Foundry IQ (`shadow-memory-search` / `shadow-plan`): Semantische HNSW-Vektorsuche (1536-d `text-embedding-3-small` über `https://shadow1-resource.cognitiveservices.azure.com`) über `doc_01..72` in 100er-Batches. Liefert sub-300-Token Relevanz-Snippets für Agenten statt Voll-Ladevorgängen.\n- Kusto / Azure Data Explorer (`kusto` MCP): KQL-basierte Zeitreihen- & Event-Engine für Multi-Protokoll-Kombinationsläufe (z. B. `E1 x F2 x F1`), Woodbury-Rang-k Leontief-Deltas, Latenz-Telemetrie und MAP-Elites 4D-Trajektorien.\n- AzDO Wiki: Strukturierte Ansicht für Architekten und Auditoren, versioniert synchron zum Repo.\n\n3. Codespaces, Pipelines (AzDO/GitLab) & Gemini Notebook Lab:\n- GitHub Codespaces: Standardisierte Entwicklungs-/Evaluierungsumgebung via `.devcontainer/devcontainer.json` mit `--shm-size=8gb` (essentiell für `/dev/shm/shadow_ipc/shadow_ipc_bus.sqlite3` und Arrow IPC), Rust Stable, Python 3.12 und Z3.\n- AzDO Pipelines (`azure-pipelines.yml`): Mehrstufige CI/CD für Rust/Python, Z3-Caching, Fingerprinted Source Indexing und Offline-Locked Cargo-Validation.\n- GitLab CI (`.gitlab-ci.yml`): Entkoppelter Offline-Source-Index-Check und revisionssichere Attestierung (`artifacts/gitlab/revision.json`) als unabhängiger Kontroll-Zeuge.\n- Gemini Notebook / Colab Fast-Lab: Direkter Kusto/Blob-Readback von Arrow IPC-Snapshots für interaktive He"
+    }
+  ]
+}

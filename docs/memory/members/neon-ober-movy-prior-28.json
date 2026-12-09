@@ -1,0 +1,28 @@
+{
+  "schema": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "member": "neon-ober-movy-prior-28",
+  "stage": "STAGE-14",
+  "slot": "14A",
+  "package_id": "PKG-62",
+  "status": "COMPLETED",
+  "updated_at": "2026-11-28T16:17:00Z",
+  "claimed_files": [
+    "rust_controller/src/mission_filter.rs",
+    "rust_controller/src/vm_execution_bridge.rs",
+    "rust_controller/src/main.rs",
+    "rust_controller/tests/pkg62_leontief_prior_and_slice_d.rs",
+    "docs/memory/members/neon-ober-movy-prior-28.json"
+  ],
+  "deliverables": {
+    "fix1_leontief_protocol_level_sbf_prior": "Added `match_leontief_prior_for_seed_with_fn` and upgraded `lookup_bounded_leontief_e1_prior` in `rust_controller/src/mission_filter.rs` with 2-tier lookup: exact function-level match first, then protocol-level fallback via `move_package_digest` -> `normalize_leontief_doc_key` -> `canonical_protocol_token` while enforcing the 5 Fail-Closed Numerical Guards (`passes_five_guards` + `validate_and_cap_leontief_e1_prior`, `<= 0.20 / (1 + visits)`). Updated `rust_controller/src/main.rs` `[CallGraphReachability]` to bind via `match_leontief_prior_for_seed_with_fn` and also log `sbf_e1_prior` and `visits` alongside visit-decayed `atlas_eff_prior` (clarifying `visits=3` -> `0.20 / 4 = 0.0500` vs un-decayed SBF prior `0.1965`).",
+    "fix2_parallel_slice_d_no_exit_101": "Fixed all 3 causes of `exit=101` in Parallel Slice D (`rust_controller/src/vm_execution_bridge.rs` + `rust_controller/src/main.rs`): (1) `discover_move_bytecode_files` and `decompile_bytecode_revela_with_limit` now strictly filter to valid `0xa11ceb0b` Move bytecode magic (removing raw invalid-magic fallback and `BAD_MAGIC -> 101` mapping), (2) added `resolve_move_package_root_with_manifest` (monorepo `Move.toml` discovery up to depth 3) + `format_sqlite_rwc_url` and guarded `run_movy_analysis_export_repo_info` against manifest-less directories (`NoMoveManifestFound` instead of `movy` `.expect(\"analysis failed\")` panic `exit=101`), (3) extracted `VmExecutionBridge::run_parallel_slice_d_repo_export_or_revela` returning structured `ParallelSliceDOutcome` (`exit_code=0`, `skipped=true`, explicit `skip_reason`) when neither `export-repo-info` nor `revela` is applicable."
+  },
+  "verification": {
+    "pkg62_tests": "PASS (3/3 in rust_controller/tests/pkg62_leontief_prior_and_slice_d.rs)",
+    "azure_wiring_regression": "PASS (5/5 in rust_controller/tests/test_azure_live_wiring_regression.rs)",
+    "mission_filter_lib_tests": "PASS (5/5 in shadow-rust-controller --lib mission_filter)",
+    "cargo_check_bin": "PASS (0 errors, 0 warnings)",
+    "gitops_guard_check_protection": "PASS (ok=true, expected_bound_local_crates=28, errors=[])",
+    "sonar_analyze_secrets": "PASS (0 secrets across all 4 Rust files + member capsule)"
+  }
+}

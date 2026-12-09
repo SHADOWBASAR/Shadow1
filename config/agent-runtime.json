@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "verified_on": "2026-11-13",
+  "verified_on": "2026-11-27",
   "global_agents_dir": "~/.codex/agents",
   "roles": [
     "shadow-coordinator",
@@ -30,9 +30,10 @@
     },
     "openclaw_run_agent": {
       "backend": "OpenClaw gateway",
-      "status": "health_verified_agent_probe_timed_out",
+      "status": "live_verified_http_200_and_cli_2026_11_7",
       "endpoint": "http://127.0.0.1:18790/v1/chat/completions",
-      "last_successful_agent_date": "2026-11-11"
+      "last_successful_agent_date": "2026-11-11",
+      "cli_invocation": "openclaw agent --model shadow-foundry/model-router --message-file <path>"
     }
   },
   "profiles": {

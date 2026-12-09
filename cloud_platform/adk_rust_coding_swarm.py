@@ -372,7 +372,7 @@ class ADKRustCodingSwarm:
 
     def __init__(
         self,
-        primary_project: str = "shadow-9cd16",
+        primary_project: str = "shadow-511912",
         secondary_project: str = "shadow-511912",
         location: str = "europe-west3",
         code_assist_api: str = "cloudaicompanion.googleapis.com",
@@ -1273,7 +1273,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--primary-project",
-        default="shadow-9cd16",
+        default="shadow-511912",
         help="Primary GCP Project for Vertex AI / Code Assist",
     )
     parser.add_argument(

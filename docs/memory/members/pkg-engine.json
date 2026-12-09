@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg-engine",
+  "oberagent": "coordinator",
+  "model": "gemini-4-argon-high",
+  "killed": true,
+  "transcript_kb": 359.6,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-engine.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 58,
+      "time": "2026-11-21 23:24:06",
+      "report": "@verifier [done] `pkg-engine` hat `PKG-04` Python (`F-10`, `F-11`, `F-12`, `F-13`), `PKG-05` Teil A (`F-14`) und `PKG-06` (`F-05`) im Checkout `C:/Users/User/Desktop/Shadow1` (Basis `4739de4`, ohne Commit) abgeschlossen. Ausschließlich die 5 exklusiv geclaimten Dateien geändert (`5 files changed, 657 insertions(+), 34 deletions(-)`):\n\n1. **PKG-04 Python (`F-10`) — `scripts/shadow_movy_l0_l9_engine.py` (`DualWitnessBayesFilter.filter_candidates`):**\n   - Gate-B-Schwelle von `precision >= 0.935` auf `precision >= 0.9346` korrigiert (synchron zu `round(0.93461538..., 4) == 0.9346` und `result_schema.rs:507`).\n   - `_has_orthogonal_verifier_witness` ermittelt pro Kandidat `cand_independent = True` genau dann, wenn neben dem AST-Muster ein zweiter orthogonaler Verifier-Zeuge (`SMT`/`Z3`/`cvc5`/`Movy`/`Prover`/`Skry`/`Revela`/`PARALLAX`/`Certora`) am Kandidaten oder über `orthogonal_witnesses` / `independent_witness=True` vorliegt (ohne zweiten Zeugen bleibt `same_source_echo=True`, `independent_witnesses=False`, `bayes_precision=None`, `meets_gate_b=False`).\n\n2. **PKG-04 Python (`F-11`, `F-12`) — `src/sui_audit_workflow/scheduler.py` (+43/-10) & `src/sui_audit_workflow/triplet_matrix_and_control.py` (+31/-13):**\n   - Diskontfaktor auf `gamma = 0.95` (`DEFAULT_GAMMA = 0.95`, `self.gamma = 0.95`) in `Ucb1Bandit` (`scheduler.py`) und `ContextualBanditScheduler` (`triplet_matrix_and_control.py`) vereinheitlicht (`discounted_pulls` / `discounted_reward`).\n   - `Ucb1Bandit.penalize_arm(arm, penalty)` in `scheduler.py` passt einen separaten `penalty_offset` (geklemmt auf `[-0.40, 0.0]`) am Arm an, **ohne** `self.update_reward(...)` aufzurufen und **ohne** `pulls` oder `total_steps` zu inkrementieren; `get_arm_ucb_score` und `select_arm` berücksichtigen `stats.penalty_offset`.\n\n3. **PKG-04 Python (`F-13`) — `src/sui_audit_workflow/memory_graph.py` (+3/-3):**\n   - Cognee-FP-Penalty in `CogneeFeedbackEngine.load_ucb1_penalty_and_rules` auf die negative Konvention `[-0.40, -0.15]` normiert (`round(max(-0.40, min(-0.15, -0.15 * current_fp)), 4)` für `WATCHLIST` und `DEMOTED_IN_BANDIT`, `0.0` für `ACTIVE`).\n\n4. **PKG-05 Teil A (`F-14`) — `src/sui_audit_workflow/triplet_matrix_and_control.py` (Z. 142):**\n   - `MONETIZER_IDS = (\"F1\", \"F2\", \"F3\", \"F4\", \"B2\", \"A4\", \"F5\")` enthält `\"F5\"` statt `\"E1\"` (synchron zu `DIAGRAM_MONETIZER_IDS_7`, disjunkt zu `PRODUCER_IDS`).\n\n5. **PKG-06 (`F-05`) — `scripts/shadow_movy_l0_l9_engine.py` (`extract_package_upgrade_metadata`, `resolve_pack"
+    }
+  ]
+}

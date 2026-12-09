@@ -1,0 +1,68 @@
+name: SHADOW Clean Index Gate
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: shadow-clean-index-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  clean-index-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Verify AI ignore files match allowlist
+        run: |
+          set -euo pipefail
+          python scripts/indexing/render_ai_ignores.py --check
+
+      - name: Run allowlist regression tests (stdlib only)
+        run: |
+          set -euo pipefail
+          python -m unittest tests.test_index_allowlist -v
+
+      - name: Validate capability trace index references (stdlib only)
+        run: |
+          set -euo pipefail
+          python -m json.tool docs/memory/CAPABILITY_TRACE_INDEX.json > /dev/null
+          python scripts/indexing/validate_capability_trace_index.py
+
+      - name: Generate clean index manifest
+        run: |
+          set -euo pipefail
+          python scripts/indexing/render_ai_ignores.py --manifest out/clean_manifest.json
+
+      - name: Index tracked Python definitions from the allowlisted checkout
+        run: |
+          python -m unittest tests.test_editor_python_catalog -v
+          python -m scripts.indexing.build_editor_python_catalog --out out/editor_python_catalog.json
+
+      - name: Upload clean index manifest artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: shadow-clean-index-manifest
+          path: |
+            out/clean_manifest.json
+            out/editor_python_catalog.json
+          retention-days: 14
+          if-no-files-found: error

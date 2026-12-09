@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "ocresearch",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": true,
+  "transcript_kb": 308.1,
+  "quota_policy": "HISTORICAL_TERMINATED_PRESERVED_ON_BOARD",
+  "post_compact_reload_order": [
+    "docs/memory/members/ocresearch.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 12,
+      "time": "2026-11-21 21:02:49",
+      "report": "@openclaw [done] `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/04_openclaw_config_research.md` (ergänzend zu #10).\nKernpunkte für Phase 3:\n1. **Subagent-Injektionsregel (v2026.11.5 `docs/concepts/system-prompt.md`):** `sessions_spawn`-Kind-Sessions injizieren **ausschließlich `AGENTS.md`** (`SOUL.md`, `IDENTITY.md`, `USER.md`, `MEMORY.md` werden herausgefiltert; `HEARTBEAT.md` ist abgelöst, `DREAMS.md` ist UI-Tagebuch, `TOOLS.md` = `## Tools` in `AGENTS.md`). Alle Pflichtregeln (beide Worktrees, Master, Hub, `#current-dispatch`/`coordination.json#/current_execution`, Single-Writer, Crate-Sperre, E1/E2/E3) **müssen kompakt in `AGENTS.md`** stehen.\n2. **Limits verifiziert:** Doku-Defaults sind `20000`/`60000`, aber aktive `openclaw.json` setzt `bootstrapMaxChars: 6000`, `bootstrapTotalMaxChars: 16000`, plus hartes `USER.md`-Limit `4000`. Empfehlung: `AGENTS.md` ~2.500–4.500 Z., `SOUL.md` ~1.000–2.000 Z., `IDENTITY+USER` ~400–800 Z.\n3. **CWD & Beschreibungen:** In `openclaw.json` ist für die 7 `agents.entries` kein `cwd`/`repoRoot` gesetzt (Tools starten im OpenClaw-Workspace) und es gibt dort kein `description`-Feld; OpenClaw lädt aber `C:\\Users\\User\\.agents\\skills\\shadow-*\\SKILL.md` über `skills.load.extraDirs` (niedrigste Präzedenz nach `<workspace>/skills/`), während Codex CLI `C:\\Users\\User\\.codex\\agents\\shadow-*.toml` (`description`, `developer_instructions`) + `<worktree>/.codex/config.toml` + Repo-`AGENTS.md` lädt.\n4. **Codex↔OpenClaw-Brücke:** `openclaw-mcp.mjs` routet `openclaw_run_agent` über `POST :18790/v1/chat/completions` mit `x-openclaw-session-key: agent:<id>:delegation:<uuid>` (da `subagent:`/`cron:`/`acp:` per HTTP 400 abgelehnt werden); `codex_run_agent` ist in `shadow-foundry.config.toml` via `disabled_tools` deaktiviert. Legacy `C:\\Users\\User\\.openclaw\\` (Port 18789) strikt meiden."
+    }
+  ]
+}

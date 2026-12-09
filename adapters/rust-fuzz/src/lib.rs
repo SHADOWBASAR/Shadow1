@@ -40,20 +40,21 @@ impl RustFuzzRunner {
         }
     }
 
-    /// Builds the normalized CLI command: `cargo fuzz run <target> -- -max_total_time=<t> -max_len=<len>`.
+    /// Builds the normalized CLI command: `cargo fuzz run <target> [--sanitizer <s>] -- -max_total_time=<t> -max_len=<len>`.
     pub fn build_command(&self, config: &RustFuzzTargetConfig) -> Vec<String> {
         let mut cmd = vec![
             self.cargo_path.clone(),
             "fuzz".to_string(),
             "run".to_string(),
             config.target_name.clone(),
-            "--".to_string(),
-            format!("-max_total_time={}", config.timeout_secs),
-            format!("-max_len={}", config.max_len),
         ];
         for sanitizer in &config.sanitizers {
-            cmd.push(format!("-fsanitize={}", sanitizer));
+            cmd.push("--sanitizer".to_string());
+            cmd.push(sanitizer.clone());
         }
+        cmd.push("--".to_string());
+        cmd.push(format!("-max_total_time={}", config.timeout_secs));
+        cmd.push(format!("-max_len={}", config.max_len));
         cmd
     }
 
@@ -331,10 +332,11 @@ mod tests {
         assert_eq!(cmd[1], "fuzz");
         assert_eq!(cmd[2], "run");
         assert_eq!(cmd[3], "fuzz_property_spec_parser");
-        assert_eq!(cmd[4], "--");
-        assert_eq!(cmd[5], "-max_total_time=60");
-        assert_eq!(cmd[6], "-max_len=4096");
-        assert_eq!(cmd[7], "-fsanitize=address");
+        assert_eq!(cmd[4], "--sanitizer");
+        assert_eq!(cmd[5], "address");
+        assert_eq!(cmd[6], "--");
+        assert_eq!(cmd[7], "-max_total_time=60");
+        assert_eq!(cmd[8], "-max_len=4096");
     }
 
     #[test]

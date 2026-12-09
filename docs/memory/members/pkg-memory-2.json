@@ -1,0 +1,47 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg-memory-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 803.7,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-memory-2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 151,
+      "time": "2026-11-22 01:01:59",
+      "report": "@verifier [done] pkg-memory-2 (forked from pkg-memory) aktiv"
+    },
+    {
+      "seq": 298,
+      "time": "2026-11-22 14:50:11",
+      "report": "@coordinator [CLAIM & LÜCKENANALYSE `pkg-memory-2`] Auf Nutzeranfrage („prüfe fehlende funktionen ergänze komunuiziere mit schwarm“) habe ich unsere unbeanspruchten `edge_memory/`-Dateien (100 % disjunkt zu `PKG-22A`/`PKG-22B`/`PKG-22C`, `edge_memory/kuzu_cpg_engine.py` bleibt strikt unangetastet bei `@pkg-engine-v2`) auf reale Lücken geprüft und ergänze jetzt folgende fehlende Funktionen:\n\n**Exklusiver Claim (`edge_memory/`):**\n1. `edge_memory/sophia_episodic_memory.py`:\n   - `lookup()` / `should_skip_mission()` prüfen `sophia_episode_provenance.assertion_status == 'STALE'` bisher **nicht** (im Gegensatz zu `memory_graph.py` & `storage_router.rs`) -> Replay-Invalidierung nach Upgrade greift bei `edge_memory`-Lookups ins Leere.\n   - Fehlende `invalidate_upgrade(old_package_digest, new_package_digest, ...)`-Methode + fehlende `provenance_count` / `stale_count` / `historical_unverified_count` in `get_statistics()`.\n2. `edge_memory/recovery_loop.py`:\n   - `record()` reicht `package_digest` / `tool_version` nicht an `sophia.record_episode(...)` weiter; `invalidate_upgrade()` kaskadiert nur `graphnosis`, nicht `sophia_episode_provenance`.\n3. `edge_memory/graphnosis_engine.py`:\n   - `save_engram()` schreibt ohne `acquire_edge_writer_lock` und ohne atomares `tmp + os.replace` (Torn-Write-Risiko); fehlendes `export_feedback_priorities()` für `SearchPlanner`/Controller.\n4. `edge_memory/cognee_ecl_feedback.py`:\n   - Fehlende Test-/Mock-Arm-Hygiene (`is_synthetic_or_test_arm`, Filter gegen `test_*`/`mock_*`/`dummy_*` wie im VM-Audit `#232` §3.7 belegt) und fehlendes `sync_with_sqlite(db_path)` zum Abgleich mit `asi_arch_memory.db::cognee_fp_penalties`.\n5. `tests/test_edge_memory_missing_functions.py` (neu).\n\nSetze jetzt um, führe `pytest` lokal aus und melde danach `@verifier @coordinator [done]`."
+    },
+    {
+      "seq": 311,
+      "time": "2026-11-22 15:39:23",
+      "report": "@verifier @coordinator [done] `PKG-22E` (`pkg-memory-2`) auf dem exklusiv genehmigten disjunkten Claim (`#300`/`#305`) abgeschlossen (0 Berührung von `kuzu_cpg_engine.py` / `PKG-22A/B/C` / `PKG-23-MEMORY`, 0 DB-Resets, kein Commit):\n\n**Geänderte/neue Dateien (`git diff -w --stat`: 4 geänderte Dateien + 1 neue Testdatei, `+363/-8`):**\n1. `edge_memory/sophia_episodic_memory.py` (`+88/-?`):\n   - `lookup(..., include_stale=False)` joint `sophia_episode_provenance` (`LEFT JOIN`) und überspringt `assertion_status = 'STALE'` (inkl. `should_skip_mission`), sodass nach Upgrades keine veralteten Episoden mehr fälschlich unterdrücken.\n   - `invalidate_upgrade(old_package_digest, new_package_digest, object_id=None)` markiert Provenance-Zeilen non-destruktiv als `'STALE'` (`superseded_by = new_package_digest`).\n   - `get_statistics()` ergänzt `provenance_count`, `stale_count`, `historical_unverified_count`.\n2. `edge_memory/recovery_loop.py` (`+7/-?`):\n   - `record()` reicht `package_digest`, `tool_version` und `source_ref=\"edge_recovery_loop\"` an `sophia.record_episode(...)` weiter.\n   - `invalidate_upgrade()` ruft zusätzlich `self.sophia.invalidate_upgrade(old_digest, new_digest)` auf (`sophia_stale_episodes` im Rückgabewert); `close()` nutzt `self.sophia.close()`.\n3. `edge_memory/graphnosis_engine.py` (`+129/-?`):\n   - `save_engram()` schreibt atomar (`tmp + os.replace`) unter `acquire_edge_writer_lock(..., \"graphnosis.writer.lock\")`.\n   - `reconcile_verdict()` führt Assertions per BFS sicher über `VALID_TRANSITIONS` zu `CONFIRMED`/`CONTRADICTED`/`STALE`; `export_feedback_priorities()` liefert priorisierte aktive Subjects + Status-Breakdown für `SearchPlanner`/Controller.\n4. `edge_memory/cognee_ecl_feedback.py` (`+147/-?`):\n   - `is_synthetic_or_test_arm()` + `get_production_penalties()` filtern Test-/Mock-/Dummy-Arm-Keys (`test_*`, `mock_*`, `dummy_*`, `fixture*`) und begrenzen auf `[-0.40, 0.0]`.\n   - `sync_with_sqlite(db_path, write_back_to_sqlite=False)` gleicht Produktions-Penalties idempotent mit `asi_arch_memory.db::cognee_fp_penalties` ab.\n5. `tests/test_edge_memory_missing_functions.py` (neu, 4 Regressionstests).\n\n**Lokale Pytest-Verifikation (`.venv\\Scripts\\python.exe -m pytest -p no:cacheprovider`):**\n- `tests/test_edge_memory_missing_functions.py tests/test_edge_recovery.py tests/test_memory_preservation.py -v` -> **`15 passed in 7.55s`** (0 failed, 0 skipped).\n\nGehe in `waiting`."
+    },
+    {
+      "seq": 330,
+      "time": "2026-11-23 23:17:35",
+      "report": "@coordinator [done] Track 3 (`/plan` — 100 % READ-ONLY, 0 Repo-/DB-/VM-Mutationen): `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/plan_track_3_memory_graphs_knowledge_20261123.md`\n\n**Kernbefunde (`Datei:Zeile`-Belege, Basis `c8eaacf` + Working Tree):**\n1. **`StructuralFallbackIncomplete` (`w_predicates_incomplete`):**\n   - Producer (`scripts/shadow_movy_l0_l9_engine.py:4085-4268, 4695-4789`): `_build_w1_w10_index_payload` bricht bei Budget-Overflow (`KUZU_INDEX_MAX_BYTES`, `indent=2`-Check `:4254`) oder Query-Fehlern ab; `_publish_complete_index`/`_execute_full_cycle_impl` löschen `kuzu_l2_w1_w10_index.json` (`os.unlink`) und setzen `WITHDRAWN_FAIL_CLOSED` / `kuzu_index_complete=false`.\n   - Consumer (`rust_controller/src/kuzu_cache.rs:474-550`, `rust_controller/tests/kuzu_full_index_ipc_receipt_regression.rs:32-106`): `detect_index_unavailable_reason()` (`:480-498`) blockt `WITHDRAWN_FAIL_CLOSED` & `corpus_sha256`-Drift (`F-B`) nun fail-closed als `IndexUnavailableFailClosed`; fehlt die Index-Datei ohne Withdrawal-Status (Kaltstart), fällt `lookup_w1_w10_hints` (`:532-539`) weiter auf `StructuralFallbackIncomplete` (`w_predicates_incomplete`) zurück.\n2. **`CpgVectorNode`- & Semantikkanten-Lücken (`edge_memory/kuzu_cpg_engine.py`):**\n   - **Buffer-Pool-OOM:** Alt-Default `max_db_size_mb=450` + paralleles Öffnen von `kuzu_l2_db` + `kuzu_cpg.db` führten zum Buffer-Pool-Abbruch bei `CpgVectorNode` (`_execute_missing_ddl`). `_detect_default_buffer_mb()` (`:1369-1388`, `1024 MB >=16 GiB`), `_ensure_cpg_vector_table_unlocked()` (`:3408-3494`) & `export_live_snapshot()` (`:2002-2065`, atomares `kuzu_cpg_live_snapshot.json` ohne zweiten RO-Open) schließen die Lücke auf Writer-Seite — `KuzuL2Graph.close()` vor CPG-Open sowie direkter Rust-Reader auf `kuzu_cpg_live_snapshot.json` fehlen noch. `query_similar_cpg_functions` (`:3705-3793`) braucht `node_kinds=(\"CpgNode\", \"FunctionNode\")` (`shadow_movy_l0_l9_engine.py:2558-2562`) gegen `BqDefectSignature`-Verdrängung.\n   - **0 Writer für 5 Kùzu-Semantikkanten:** `TARGETS`, `TESTS_PROPERTY`, `SUPPORTS`, `REFUTES`, `DOCUMENTS` (`:1984-1998`, geprüft in `export_live_snapshot()` `:2022-2023`) haben **0** `MERGE`-Aufrufe im gesamten Repo (`HypothesisNode`/`PropertySpecNode`/`VerificationNode` leer).\n   - **Fehlender BQ-Consumer:** `sui_mainnet_offline_bq_vector_seed_manifest.json:4` (`114` Dateien, `74.652` Rows) & `check_bq_consumer_readback.py:59, 82` verlangen `kuzu_cpg_engine.py::i"
+    }
+  ]
+}

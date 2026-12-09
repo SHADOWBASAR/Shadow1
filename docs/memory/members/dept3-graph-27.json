@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "dept3-graph-27",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 178.6,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/dept3-graph-27.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 492,
+      "time": "2026-11-27 21:35:47",
+      "report": "@coordinator [done] Abt. 3 / Stufe 4-5 (#487) abgeschlossen (reiner `E1`/Unit-Test-Scope, 0 DB-Resets):\n\n8-Glieder-Kette:\n1. **Quelle**: `PROTOCOLS_14`/`ORACLES_4` & `PROTOCOLS_17` (`edge_memory/kuzu_cpg_engine.py`), CLI `--base-dir`/`--input`/`artifact path`, `GraphnosisEngine.add_node` Signatur (`edge_memory/graphnosis_engine.py:101-118`).\n2. **Caller**: `init_graphnosis()` (`edge_memory/init_jetson_edge.py`), `main()`/`_resolve_gcp_targets()` (`edge_memory/jetson_shadow_daemon.py`), `_validate_artifact()` (`src/sui_audit_workflow/cli.py`), `recompute_leontief_priors_from_graph()`-Test (`tests/test_pkg39_zero_json_streaming_supradiim_and_hdc.py`).\n3. **Eingabe**: `add_node` ohne ungültige kwargs (`properties={...}`, `package_version=paddr`); CLI-Dateipfade inkl. Traversal-Kandidaten (`..`, outside-root).\n4. **Verarbeitung**: `init_jetson_edge.py` L221-239 geprüft (S930-Fix bereits im Working-Tree bestätigt, alle 4 kwargs in `properties`); `jetson_shadow_daemon.py` `main()` (`L442-459`) um `.resolve().is_relative_to(base)` für `memory_dir`, `output`, `temporary` ergänzt; `cli.py` `_sanitize_artifact_path` + `_validate_artifact` (`L124-156`) mit `..`-Ablehnung & `Path.resolve().is_relative_to(...)` gegen `SCHEMA_DIR`/`cwd`/Repo-Root/`tempdir` gehärtet; `test_pkg39` L66, L83, L97 (`t_row[0]`) auf `17` (`PROTOCOLS_17`) aktualisiert.\n5. **Ausgabe**: `graphnosis.gai` (19 Nodes, 1 `CONFIRMED` Assertion), Exit-Code `2` bzw. `ValueError` bei Traversal, Arrow/SBF/SQLite-Telemetrie mit `17` Zeilen.\n6. **Writer**: `tests/test_init_jetson_edge_s930.py` (neu), `src/sui_audit_workflow/cli.py`, `edge_memory/jetson_shadow_daemon.py`, `tests/test_pkg39_zero_json_streaming_supradiim_and_hdc.py`.\n7. **Leser**: `pytest` & `GraphnosisEngine.get_summary()` / `Draft202012Validator`.\n8. **Nächste Entscheidung**: Bereit für Gate/SonarQube-Server-Re-Scan.\n\nVerifikation (nach letztem Edit):\n- `pytest -p no:cacheprovider -q tests/test_pkg39_zero_json_streaming_supradiim_and_hdc.py tests/test_pkg25_kuzu_ipc_and_knowledge_stores.py tests/test_init_jetson_edge_s930.py` -> **10 passed in 13.95s** (Exit 0).\n- Vorherige Regressionen (nach Code-Edits): `test_edge_recovery.py -k jetson` (1 passed, 7 deselected), `test_audit_schemas.py -k test_cli` (2 passed, 32 deselected), `test_p25_security_and_jetson_isolation.py` (3 passed).\n- `sonar.EXE analyze --file`: `init_jetson_edge.py` & `jetson_shadow_daemon.py` `No secrets found` (lokaler CLI-Run ohne Vortex: `Vortex analysis is not available o"
+    }
+  ]
+}

@@ -1,0 +1,276 @@
+{
+  "scope": "Tracked Markdown under docs/ only; byte inventory, not semantic review",
+  "revision": "cd0094a3dddc50f8eae4feaede7c92f39c69ffbc",
+  "current_master": {
+    "path": "docs\\00-MASTER-ARCHITECTURE-PLAN.md",
+    "sha256": "aeb5f663e57446ced620f79eb1b6d7366abbd4bbae4ea34e2810d31437b146bc",
+    "lines": 4569
+  },
+  "sources": [
+    {
+      "path": "docs/01_ALL_FRAMEWORKS_AND_RUST_CONTROLLER_SPEC.md",
+      "lines": 319,
+      "sha256": "d5bc36eb07ff2eef91bd6a50f5ae1fc94964a79d62b7748554ade93218f0ee67"
+    },
+    {
+      "path": "docs/02_ADK_RAG_AND_FOUNDRY_IQ_MEMORY_ARCHITECTURE.md",
+      "lines": 143,
+      "sha256": "5a349a3cc9a382f20d46202e21610265c4107b8989697ee679396b2ae52b838b"
+    },
+    {
+      "path": "docs/03_SUI_MOVE_REAL_VULNERABILITY_DATABASES.md",
+      "lines": 538,
+      "sha256": "33cb8a06dc9c1e505fc2a9dae0a151fa43edf6be4fec0512203c578845770fc8"
+    },
+    {
+      "path": "docs/04_ANTIGRAVITY_TUNNELING_SIDECAR_AND_MCP_BRIDGE.md",
+      "lines": 82,
+      "sha256": "1e6d13eb302a36f6330b8f4a42c182925f6b25b74393a5f2300625b5c987d32a"
+    },
+    {
+      "path": "docs/05_CHAT_HANDOVER_AND_PROGRESS_LEDGER.md",
+      "lines": 70,
+      "sha256": "1714575f955095c1999d30bd615ee1637f09c531b01e21b60aa2d3755d2cb0d0"
+    },
+    {
+      "path": "docs/06_PROPERTYSPEC_DUAL_GRAPH_MMODE_AND_MATH_MODEL.md",
+      "lines": 1260,
+      "sha256": "91b8e1af878b198af22b1f61426c9e86098b33a06a79fd18f9127f1374d4d01c"
+    },
+    {
+      "path": "docs/07_CODEX_GAP_REPORT.md",
+      "lines": 669,
+      "sha256": "477fed271c18568177c75d99975f037121764cdbc9cc52997ae7f2c37cda944b"
+    },
+    {
+      "path": "docs/08_UNIFIED_GRAPH_STORAGE_AND_ANTIFP_BLUEPRINT.md",
+      "lines": 217,
+      "sha256": "e378d0fc3be8e74a7eaab1107a3bfa1394c943b6a4ed3b8a7d720c9767668b06"
+    },
+    {
+      "path": "docs/09_CROSS_PACKAGE_AND_MULTI_TIER_EXECUTION_MASTER_GUIDE.md",
+      "lines": 184,
+      "sha256": "30b55df780030a844e84566f20c3160fa713ef77f6673f71670b81e7aee7301a"
+    },
+    {
+      "path": "docs/10_DUAL_GRAPH_COMBINATORICS_AND_MARKOV_SYSTEM_VERIFICATION.md",
+      "lines": 349,
+      "sha256": "358e2471b8a54821573d9be7989c0853150d3281982e36f007eb261af7889925"
+    },
+    {
+      "path": "docs/11_EXHAUSTIVE_RESULTS_AND_VULNERABILITY_VERIFICATION_REPORT.md",
+      "lines": 308,
+      "sha256": "5ebe231ce504c9bbdc11bfd85c188e1dc6bcd97278e0da1a592a01e442889b20"
+    },
+    {
+      "path": "docs/12_CONSOLIDATED_MATHEMATICAL_MODELS_AND_CROSS_PROTOCOL_SYNTHESIS.md",
+      "lines": 593,
+      "sha256": "14413ccf6e03d6b009a071a40cafab8aaf3fc3444b7b385ad4f6fa53378edec1"
+    },
+    {
+      "path": "docs/13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md",
+      "lines": 378,
+      "sha256": "98a2777c04b9ce7a7504f5cbace2b76108828a433566d860531da30128f13fef"
+    },
+    {
+      "path": "docs/14_MULTI_TIER_STORAGE_PERSISTENCE_AND_FRAMEWORK_EXPANSION.md",
+      "lines": 364,
+      "sha256": "501aae0b6ba7b2d165ad5f96badd46543374ffdb4c448d668918a5d29ab72523"
+    },
+    {
+      "path": "docs/15_MOVE_SMART_CONTRACT_DECOMPILER_ANALYSIS_AND_INTEGRATION_MATRIX.md",
+      "lines": 527,
+      "sha256": "82984e6332b73f6315d93a1a6d0d4f8a5c9bf526b8f6c1067d34215d75f65aff"
+    },
+    {
+      "path": "docs/16_MOVY_VS_BELOBOG_ARCHITECTURAL_STUDY_AND_DOMAIN_GAP_AUDIT.md",
+      "lines": 372,
+      "sha256": "f711cecb3b67c9cca81912e40fad09ca1c939d130a45c42c569ef60509e719f5"
+    },
+    {
+      "path": "docs/17_MASTER_CLUSTER_VERIFICATION_AND_ZERO_DAY_DISCOVERY_REPORT.md",
+      "lines": 202,
+      "sha256": "0e1b58f66679ceca0f33ab704df895bdea4b192267e7aa83c2f1436823b32c41"
+    },
+    {
+      "path": "docs/18_INTERCONNECTED_CROSS_PROTOCOL_GRAPH_AND_ZERO_DAY_ACTION_MATRIX.md",
+      "lines": 323,
+      "sha256": "5b540626211c411e52f99d0743e73e85abedfed079873e0a7d81bdbf4302c4fb"
+    },
+    {
+      "path": "docs/19_ZERO_DAY_FORMAL_SPECIFICATIONS_AND_FALSIFICATION_PROOFS.md",
+      "lines": 235,
+      "sha256": "da56538f2cdc6ba1dd227e6db96e00165ed3d98a8343bf1672ab1cb098d2db61"
+    },
+    {
+      "path": "docs/20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md",
+      "lines": 1002,
+      "sha256": "cf8c6ac6d94909419ddc88732acc7d95b8e956dcc6e47a9603472f21ecb4c690"
+    },
+    {
+      "path": "docs/21_SYSTEM_OPERATIONS_DISASTER_RECOVERY_AND_RESYNC_GUIDE.md",
+      "lines": 163,
+      "sha256": "94dffde497edee06e0c3b23723240623c656ea2b8decbbcc34d87826760fbdea"
+    },
+    {
+      "path": "docs/22_AUTONOMOUS_ZERO_DAY_DISCOVERY_AND_CROSS_PROTOCOL_FALSIFICATION_REPORT.md",
+      "lines": 222,
+      "sha256": "2beccac9111db20d6c3939cdf396a78971318d5b846647f5fe08c202a6f0c002"
+    },
+    {
+      "path": "docs/23_MULTI_DIMENSIONAL_ENTANGLED_ZERO_DAY_DISCOVERY_REPORT.md",
+      "lines": 288,
+      "sha256": "6bbe2b25fdce93760f2f2a20a72ce8f2a7ae5974ce58a2bfe6bc2f8aac82ed51"
+    },
+    {
+      "path": "docs/24_MULTI_VARIATE_SMT_BV_FORMAL_VERIFICATION_REPORT.md",
+      "lines": 450,
+      "sha256": "ac5df9ded29c952ab4efd027607e97889a471c2176f8a5f8cf7a49fcfec7419c"
+    },
+    {
+      "path": "docs/24_UNIFIED_OMNI_DIMENSIONAL_HYPER_AGENT_AND_FULL_AUDIT_REPORT.md",
+      "lines": 142,
+      "sha256": "4ac73ebf46f24d8448f25d3894ca1b6d2cb26d6ef93a2b63d95c560387d788fb"
+    },
+    {
+      "path": "docs/25_DEFINITIVE_OMNI_DIMENSIONAL_HYPER_VERIFICATION_REPORT.md",
+      "lines": 565,
+      "sha256": "d9515db4a47433a0d261850d97e4f1b571e3af89774ba1106d89eff41b73ad72"
+    },
+    {
+      "path": "docs/26_DEEP_OMNI_DIMENSIONAL_ZERO_DAYS_VERIFICATION_REPORT.md",
+      "lines": 384,
+      "sha256": "88518b7ec2d3ff1224844b8564bc37174b530bdc35410efb6324c52f9ddb206c"
+    },
+    {
+      "path": "docs/27_DEEP_COMBINATORIAL_ORACLE_AND_LENDING_ZERO_DAYS_REPORT.md",
+      "lines": 177,
+      "sha256": "deb255bfe3c86ba9aa7c117d761bedb591a14d0d8d663a169f777ca3fbbe8c9f"
+    },
+    {
+      "path": "docs/28_DEEPBOOK_MARGIN_AND_PROTOCOL_ZERO_DAYS_REPORT.md",
+      "lines": 261,
+      "sha256": "9c50f524cb5123a7eefdf455f444d8cb7d43c95877c644b03f2f44905fb00fac"
+    },
+    {
+      "path": "docs/29_PRIME_VAULTS_AND_ORACLE_ZERO_DAYS_REPORT.md",
+      "lines": 211,
+      "sha256": "1d5e3d0a419404a5f5b4d87ae98d174a09be277aa12747b0f2ceff74b9ff7c43"
+    },
+    {
+      "path": "docs/30_COMPREHENSIVE_EXPANDED_ZERO_DAYS_AND_VM_PERFORMANCE_AUDIT.md",
+      "lines": 267,
+      "sha256": "cdf93350d3c06ad97682d64ea003a0b88e04dc3922a091d423745b17ad6526dd"
+    },
+    {
+      "path": "docs/31_ALL_56_VERIFIED_FINDINGS_COMPREHENSIVE_CATALOG.md",
+      "lines": 1082,
+      "sha256": "bed63cabf31a5c243b3a4b8810de671db583dff624358ce2f54193b8c10a0300"
+    },
+    {
+      "path": "docs/ANLEITUNG_UND_MASTER_ROADMAP.md",
+      "lines": 55,
+      "sha256": "d28872c77a78ae99cac14e12979d3b7e0d22290ff2a09cd8c06c0cf41d816fc8"
+    },
+    {
+      "path": "docs/AZURE_APPROVAL_MATRIX.md",
+      "lines": 29,
+      "sha256": "b81e9988951f59ad2e04e129d4016a36cd71e24fc7e310bd141f6ecdea3c2b83"
+    },
+    {
+      "path": "docs/AZURE_PLATFORM_TODO.md",
+      "lines": 173,
+      "sha256": "92793b517620dbde449d1c1ac7c74bc3126c7d624727ce63c994792d9789438e"
+    },
+    {
+      "path": "docs/CANONICAL_BQ_GRAPH_ADK_V1.md",
+      "lines": 259,
+      "sha256": "28e7b8eca5d80e60801a44903e1fd44c63868dc93eb644aeb5bc061c3bff66d6"
+    },
+    {
+      "path": "docs/COMPLETE_CONVERSATION_HISTORY.md",
+      "lines": 1905,
+      "sha256": "3b662a024f9923f60bd51374e4c62a014c1715b555d5a9c1906b39a4558f1d9f"
+    },
+    {
+      "path": "docs/DOMAIN_KNOWLEDGE_CATALOG.md",
+      "lines": 62,
+      "sha256": "e8bf220cc2ad9ee756e0285b8361eeef1b12627e840502bd56ae2ebad01a48c8"
+    },
+    {
+      "path": "docs/FOUNDRY_IQ_TARGET_STATE.md",
+      "lines": 26,
+      "sha256": "993970a7cba6be6ae7408848ea563bb771989aa19d22ec0ba19fc28f029e4b8b"
+    },
+    {
+      "path": "docs/FOUNDRY_MODEL_ROUTER_AUDIT_REPORT.md",
+      "lines": 579,
+      "sha256": "1028fc45e684336d01a0d0039ca8a6cf1a161cb3de05d3084db8c10723569545"
+    },
+    {
+      "path": "docs/FREE_TIER_RESEARCH.md",
+      "lines": 25,
+      "sha256": "a9a05fb08e126d8b8386563da37c5f75743646b382e93e94dda2cf846c6cfbd7"
+    },
+    {
+      "path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.agents/agents/shadow-memory-architect/agent.md",
+      "lines": 24,
+      "sha256": "9e16a18a2b56cfcd966a518d4368d01febea8d2df8095a755e3d61f9ab252dcf"
+    },
+    {
+      "path": "docs/FULL_CHAT_AND_BRAIN_BACKUP/.agents/agents/shadow-swarm-engineer/agent.md",
+      "lines": 27,
+      "sha256": "884777b9a89ad7efd2a90b5cce7a3498826661bd896a317eee8f2cb0d232e611"
+    },
+    {
+      "path": "docs/GCLOUD_STUDIO_UND_ADK_PROMPTS.md",
+      "lines": 446,
+      "sha256": "dda87780559e24ca8b58166241e536f0cfd6f4d45a56ab3aa9961398f0a4db39"
+    },
+    {
+      "path": "docs/GEMINI_ENTERPRISE_CLOUD_CODE_FIX_UND_TERRAFORM.md",
+      "lines": 175,
+      "sha256": "45b87905069ad8cc0ef2de0bfead57ba30d8dfe7df50ce9c448eabdca08f1843"
+    },
+    {
+      "path": "docs/IMPLEMENTATION_NEXT_STEPS.md",
+      "lines": 36,
+      "sha256": "171b29b5c2c60436016a9b66ca6d64a8e9a9a399605960235f9ed31dd42f918f"
+    },
+    {
+      "path": "docs/IMPLEMENTATION_STATUS.md",
+      "lines": 26,
+      "sha256": "4b434ee6403f173daf54d3bf361c2f2a9d5bc6f1e213d6453c4f891bb7f1c49e"
+    },
+    {
+      "path": "docs/IMPLEMENTATION_TODO.md",
+      "lines": 228,
+      "sha256": "50c6392a1e592b78ff250fd62968cba01b556920ef0a49e18d223a26c568aa87"
+    },
+    {
+      "path": "docs/INSTTRUCTIONEN.md",
+      "lines": 386,
+      "sha256": "4b41dcda03a91ad04e1c5dd6f83036581a5fc29a09349fadc8d74ed8c056c56a"
+    },
+    {
+      "path": "docs/OFFICIAL_SUI_SOURCE_REGISTRY.md",
+      "lines": 30,
+      "sha256": "d58cc3fdcfcebe75ce8212c757547e674407f7d2d116f84e80886363ad885409"
+    },
+    {
+      "path": "docs/OPENCLAW_VS_CODEX_CLI_ARCHITECTURE.md",
+      "lines": 380,
+      "sha256": "fdcb00cdf0e05d8222cd3bf929f52c3d01e57d8bd193c8c0b613caabee3817c8"
+    },
+    {
+      "path": "docs/PROVENANCE_GAPS.md",
+      "lines": 18,
+      "sha256": "c11465bcf6d6c5ad2718d3fc0fffa345cdb7888755979004c60c28566f6b1a6f"
+    },
+    {
+      "path": "docs/RESEARCH_AND_ARCHITECTURE.md",
+      "lines": 111,
+      "sha256": "834dc1b887dc3b7398c86b81178908a97c9f0c798bf1eba1d6569f57cedbf39e"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "domain_prefix_finding_key": "SHADOW_FINDING_KEY_RFC8785_V1:",
+  "domain_prefix_artifact_bytes": "SHADOW_ARTIFACT_BYTES_V1:",
+  "vectors": [
+    {
+      "name": "cetus_a1_checked_shlw",
+      "inputs": {
+        "defect_class": "A1",
+        "package_digest": "0x1EABED72C53FEB3805120A081DC15963C204DC8D091542592ABAF7A35689B2FB",
+        "property_id": "PROP-CETUS-A1-SHLW",
+        "target_function": "checked_shlw",
+        "target_module": "cetus_clmm::clmm_math"
+      },
+      "artifact_raw_utf8": "module cetus_clmm::clmm_math { public fun checked_shlw(n: u256): (u256, bool) }",
+      "canonical_payload_json": "{\"defect_class\":\"A1\",\"package_digest\":\"0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb\",\"property_id\":\"PROP-CETUS-A1-SHLW\",\"target_function\":\"checked_shlw\",\"target_module\":\"cetus_clmm::clmm_math\"}",
+      "expected_finding_key_sha256": "c66d048de3d76663bd0d0ab903c637121f908bc9703f2cbeb9f3ac45a36d9271",
+      "expected_artifact_digest_sha256": "0eef05d2359bfe66d8eb34dbf4042472e36349b955127f6824e0a76a1e4b0cff"
+    },
+    {
+      "name": "navi_prime_e1_whitespace_trim",
+      "inputs": {
+        "defect_class": "  E1  ",
+        "package_digest": "  0xA1B2C3D4E5F60718293A4B5C6D7E8F90112233445566778899AABBCCDDEEFF00  ",
+        "property_id": " PROP-NAVI-ORACLE-LAG ",
+        "target_function": "  liquidate_position ",
+        "target_module": " navi_lending::lending "
+      },
+      "artifact_raw_utf8": "PTB_RECEIPT:checkpoint=341905794;delta_usd=1250.50",
+      "canonical_payload_json": "{\"defect_class\":\"E1\",\"package_digest\":\"0xa1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00\",\"property_id\":\"PROP-NAVI-ORACLE-LAG\",\"target_function\":\"liquidate_position\",\"target_module\":\"navi_lending::lending\"}",
+      "expected_finding_key_sha256": "95b1f383c7d0c74abd4ef52ca414f39929932bd6459eb7a1fef0919ce953ebec",
+      "expected_artifact_digest_sha256": "6138fe9e26364db2f71f459d598901b43241b7a363e2ab85b4bf01027a9769fd"
+    },
+    {
+      "name": "unicode_and_empty_boundary",
+      "inputs": {
+        "defect_class": "D2",
+        "package_digest": "",
+        "property_id": "PROP-ÜBERPRÜFUNG-αβγ",
+        "target_function": "migrate_v2_λ",
+        "target_module": ""
+      },
+      "artifact_raw_utf8": "",
+      "canonical_payload_json": "{\"defect_class\":\"D2\",\"package_digest\":\"\",\"property_id\":\"PROP-ÜBERPRÜFUNG-αβγ\",\"target_function\":\"migrate_v2_λ\",\"target_module\":\"\"}",
+      "expected_finding_key_sha256": "2fc1b8f17026ba210e20561dc4e6a56aa2d40082f4cb0759867fddfd425ea28e",
+      "expected_artifact_digest_sha256": "97251664baf3e0e6ecc5457cd21722d28f2d2f63fd6e789fc71b24aec98fe067"
+    }
+  ]
+}

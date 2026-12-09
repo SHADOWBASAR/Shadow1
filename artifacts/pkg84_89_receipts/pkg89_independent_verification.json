@@ -1,0 +1,152 @@
+{
+  "package": "PKG-89",
+  "verified_at_utc": "2026-12-07T11:41:39Z",
+  "deployed_git_commit": "13d6ef3cdbfdb28cb0323d23ca6c66e5617ef874",
+  "evidence_gate_status": {
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false,
+    "mainnet_transactions_executed": 0,
+    "fail_closed_e2_e3_guards_preserved": true
+  },
+  "offline_verification": {
+    "rust_pkg87_test": {
+      "command": "cargo test --manifest-path rust_controller/Cargo.toml --test pkg87_e1e2_gate_and_jetson_receipt",
+      "passed": 3,
+      "failed": 0,
+      "duration_secs": 0.04
+    },
+    "combined_rust_regressions_verified_before_head": {
+      "suites": [
+        "pkg30_gate_unblock_and_zero_json_bus (32/32)",
+        "pkg72_e2_witness_disjoint_and_corpus_regressions (9/9)",
+        "pkg74_alias_ucb_regressions (5/5)",
+        "pkg74_ast_cpg_persistence (9/9)",
+        "pkg75_p0_regressions (10/10)",
+        "pkg87_e1e2_gate_and_jetson_receipt (3/3)"
+      ],
+      "total_passed": 68,
+      "total_failed": 0
+    },
+    "python_regressions_verified": {
+      "suites": [
+        "test_pkg84_gcp_shm_hydration + test_pkg85_jetson_cross_node_receipt + test_pkg86_movy_atlas_and_exporter + test_pkg78 + test_pkg79 (46/46)",
+        "test_pkg73_standalone_vm_and_vuln_knowledge (5/5)",
+        "tests.test_index_allowlist + tests.test_editor_python_catalog (11/11)"
+      ],
+      "total_passed": 62,
+      "total_failed": 0
+    },
+    "pre_push_guards": {
+      "render_ai_ignores_check": "exit_0",
+      "validate_capability_trace_index": "OK",
+      "gitops_check_protection": "ok=true (28 bound local crates + pub mod monitor)",
+      "gitops_check_doc_integrity": "ok=true (15 mermaid blocks)",
+      "gitops_check_push_safety": "ok=true (max_blob_bytes=547187)",
+      "shadow_overwatch_offline_ci": "overall_ok=true (0 network calls)"
+    }
+  },
+  "jetson_edge_gpu": {
+    "host": "or@192.168.178.36",
+    "systemd_unit": "shadow-jetson-leontief.service (5m timer aligned to --checkpoint-seq 341905794)",
+    "gpu_solver_status": "cuda_13_2_cusparse_fp64 + 529 domain nodes on 29196 CPG nodes / 112182 edges",
+    "all_8_operators_executed": true,
+    "all_guards_passed": true,
+    "mrr": 0.986957,
+    "cross_node_receipt": {
+      "checkpoint": 341905794,
+      "generation": 1796642680,
+      "arrow_sha256": "4b2f6887ba1f9b4273fe74e3eaacc6f2c578f6b8cb9a11fc5749b6d1dbd8a99d",
+      "sbf_sha256": "40b4651066989d865241ca6e671d8eeed36a15f54c98e1a8dc36d25d2d5ed26d",
+      "hypotheses_sha256": "8de3ed24260cda3d39790be353ee2f6667e058aa162c4035f0a0cf1123e73e28",
+      "receipt_sha256": "9ece470499c494b2087f58351320eb97c1218aca32ea8fd4c602072dc2a78624",
+      "sha256_verified_on_azure": true,
+      "sha256_verified_on_gcp": true
+    }
+  },
+  "azure_40_90_237_97": {
+    "release_dir": "/opt/shadow/current",
+    "data_memory_symlink_preserved": "/srv/shadow/prod/data/memory",
+    "knowledge_stores_manifest_check": "24/24 passed (9 LF-normalized, 0 errors)",
+    "rust_controller_binary_sha256": "9e74c8cf5ef440f5c225364a947fd8d5550548fbfa42efc8a9ad6e6a73a2f60f",
+    "rust_controller_proc_exe_match": true,
+    "rust_controller_main_pid": 752475,
+    "locked_degraded_count": 0,
+    "jetson_rust_receipt_logged": "[JetsonLeontiefReceipt] arrow_sha256=4b2f6887...a99d sbf_sha256=40b46510...d26d cp=341905794 gen=1796642680 missions_rescored=796",
+    "jetson_orchestrator_receipt_logged": "[MOVY-ORCHESTRATOR] [JetsonReceiptConsumed] arrow_sha256=4b2f6887...a99d sbf_sha256=40b46510...d26d cp=341905794 gen=1796642680",
+    "active_movy_processes": 10,
+    "fork_listeners": {
+      "9002": "127.0.0.1:9002 sui-fork-real PID 2556724 (cp=341905794)",
+      "9005": "127.0.0.1:9005 sui-fork-real PID 2556725 (cp=341905794)"
+    },
+    "prometheus_9101_fork_metrics": [
+      "shadow_sui_fork_real_up{port=\"9002\",checkpoint=\"341905794\"} 1",
+      "shadow_sui_fork_real_up{port=\"9005\",checkpoint=\"341905794\"} 1",
+      "shadow_movy_process_probe_up 1"
+    ],
+    "movy_control_samples": {
+      "cetus_clmm": {
+        "scores_count": 1934,
+        "score_min": 100,
+        "score_max": 999,
+        "function_prior_order_count": 1934,
+        "grounded_smt_files": 32
+      },
+      "deepbook": {
+        "scores_count": 2510,
+        "score_min": 184,
+        "score_max": 999,
+        "function_prior_order_count": 2510,
+        "grounded_smt_files": 32
+      },
+      "aftermath": {
+        "scores_count": 1637,
+        "score_min": 550,
+        "score_max": 999,
+        "function_prior_order_count": 1637,
+        "grounded_smt_files": 12
+      }
+    }
+  },
+  "gcp_shadow_spot_control": {
+    "project": "project-6edb9a2f-24f9-4dec-a8c",
+    "zone": "europe-west3-a",
+    "account": "Ersin.basar@web.de",
+    "release_dir": "/opt/shadow/current",
+    "data_memory_symlink_preserved": "/srv/shadow/Shadow1_e75bc594/data/memory",
+    "knowledge_stores_manifest_check": "24/24 passed (9 LF-normalized, 0 errors)",
+    "systemd_units_active": {
+      "shadow-shm-hydrate": "active",
+      "shadow-parallax-fork-9002": "active",
+      "shadow-parallax-fork-9005": "active",
+      "shadow-rust-controller": "active",
+      "shadow-movy-orchestrator": "active"
+    },
+    "rust_controller_binary_sha256": "ab31658a41ad5bea327488e8c92e2c105e005721d53d602b738de171905a2363",
+    "rust_controller_proc_exe_match": true,
+    "rust_controller_main_pid": 960847,
+    "locked_degraded_count": 0,
+    "jetson_rust_receipt_logged": "[JetsonLeontiefReceipt] arrow_sha256=4b2f6887...a99d sbf_sha256=40b46510...d26d cp=341905794 gen=1796642680 missions_rescored=796",
+    "jetson_orchestrator_receipt_logged": "[MOVY-ORCHESTRATOR] [JetsonReceiptConsumed] arrow_sha256=4b2f6887...a99d sbf_sha256=40b46510...d26d cp=341905794 gen=1796642680",
+    "ptb_gate_sample": "[FullForkPtbVerifier] candidate=JOB-EXEC-960847-6-1796643517691 bcs_len=461 bcs_reject_reason=ok status=REJECTED_UNVERIFIED_FORK_REPLAY tech=false bounty=false delta_usd=0.00 tier=E1 witnesses=2",
+    "active_movy_processes": 13,
+    "movy_control_samples": {
+      "cetus_clmm": {
+        "scores_count": 222,
+        "score_min": 800,
+        "score_max": 1000,
+        "function_prior_order_count": 0,
+        "grounded_smt_files": 12
+      },
+      "deepbook": {
+        "scores_count": 530,
+        "score_min": 579,
+        "score_max": 1000,
+        "function_prior_order_count": 0,
+        "grounded_smt_files": 2
+      },
+      "note": "GCP orchestrator completed initial 25-target AutoCombo corpus materialization through 11:39:47 UTC; prior_order rotation follows on the next orchestrator control rewrite cycle."
+    }
+  }
+}

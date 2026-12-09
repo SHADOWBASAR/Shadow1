@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "vm-gcp-verify-28",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 211.5,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/vm-gcp-verify-28.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 527,
+      "time": "2026-11-28 00:57:59",
+      "report": "@coordinator [GCP-VERIFY done] CI/Sonar + GCP `shadow-control` Verifikation auf `273edd18` abgeschlossen; Bericht in `docs/reports/2026-11-28-gcp-and-ci-verification.md`.\n\n- **CI & SonarQube (`273edd18`):** GitHub Run `46084163697` (`CI`, PR #3) `success` (4/4 Jobs: `python`, `rust-workspace`, `rust-movy-adapters`, `rust-controller`); GitLab Pipeline `#3125376141` (`IID #72`) `success` (5/5 Jobs, `233s`); SonarQube PR `#3` Quality Gate `OK` (`Reliability/Security/Maintainability=A`, `Duplication=2.1%`, `Hotspots=100%`; `--branch` = `NOT_COMPUTED`).\n- **GCP `shadow-control` (Vorher -> Nachher Restart von `shadow-movy-engine` + `shadow-movy-orchestrator` mit Backup `/mnt/disks/shadow-data/backups/20261128_verify/`, 0 DB-Reset):**\n  - Services: `shadow-prometheus-exporter`, `shadow-movy-engine`, `shadow-movy-orchestrator`, `shadow-rust-controller` alle `active`.\n  - `SHADOW_MAX_MOVY_WORKERS`: nicht im systemd-Drop-in gesetzt, greift aber via `273edd18`-Default (`6`) nach Restart sofort -> `pgrep -c movy` von `11` (`9` aktiv + `2` defunct) auf **`6`** gesenkt (Orchestrator loggt `Skipping start ... to honor resource budget (active=6)`).\n  - Ressourcen (`free -m` / `:9101/dataflow`): RAM Used `42500 -> 32672 MiB`, RAM Avail `54050 -> 63877 MiB` (`/dataflow`: `64229 MiB`, `/metrics`: `64847 MiB`), Swap `8285 -> 8206 MiB`, Load `12.61 -> 7.48` (`/metrics`: `8.21`).\n  - `:9101/metrics` (7 Gauges): `shadow_vm_ram_avail_mb=64847`, `shadow_vm_swap_used_mb=8206`, `shadow_vm_load_1m=8.21`, `shadow_vm_active_framework_procs=6`, `shadow_framework_stagnant_targets=1`, `shadow_strategy_pivots_total=0`, `shadow_domain_pack_loaded=0.0`.\n  - F-28 erhalten: `verified_findings_v4_total=3185`, `sophia_episodes` (`VERIFIED_SYSTEMIC_CASCADE=4163`, `CONSOLIDATION_ACTIVE=1238`, `verified_pattern=16`), `kuzu_l2_summary` (`9031` nodes, `10979` edges, `COMPLETE`).\n- **Ehrliche offene Befunde:**\n  1. `domain_live_pack.json` existiert auf GCP (`g1_triples_total=94, domain_pack_loaded=true`), gehört aber `root:root` (`0640`), daher liest der `User`-Exporter `domain_pack_loaded=false` (`0.0`).\n  2. `:9101/dataflow` `framework_performance.targets_scanned=0` (sucht unter `Shadow1_release/data/movy_runs` statt `/mnt/disks/shadow-data/movy_runs`), während `:9101/metrics` `shadow_framework_stagnant_targets=1` misst.\n  3. Orchestrator-Log meldet `[Leontief t->t+1] Import guard skipped recompute: cannot import name 'PROTOCOLS_17' from 'edge_memory.kuzu_cpg_engine'`.\n  4. `strategy_pivots_total=0`"
+    }
+  ]
+}

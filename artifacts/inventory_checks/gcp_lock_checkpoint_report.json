@@ -1,0 +1,62 @@
+{
+  "task_id": "GCP-LOCK-CHECKPOINT-03",
+  "observed_at_utc": "2026-12-06T21:46:00Z–21:49:34Z",
+  "repo_head": "7e7302f3",
+  "mode": "live read-only diagnostics; no DB, configuration, service or status-file mutation",
+  "gcp": {
+    "instance": "shadow-spot-control",
+    "project": "project-6edb9a2f-24f9-4dec-a8c",
+    "access": "gcloud compute ssh --tunnel-through-iap, exit 0",
+    "services": {
+      "shadow-movy-orchestrator": "active, MainPID 800635, NRestarts 0",
+      "shadow-parallax-fork-9002": "active",
+      "shadow-parallax-fork-9005": "active",
+      "shadow-rust-controller": "active, MainPID 1261471, NRestarts 0"
+    },
+    "resources": "12-vCPU instance; load average 12.21/12.23/12.31; RAM 110 GiB total, 9.5 GiB used, 100 GiB available, swap 0; ten persistent Movy fuzzers, each approximately 97–99% CPU",
+    "fork_rpc": {
+      "9002": "local HTTP/2 200; x-sui-chain mainnet; x-sui-checkpoint-height 341905794",
+      "9005": "local HTTP/2 200; x-sui-chain mainnet; x-sui-checkpoint-height 341905794",
+      "qualification": "Header-only probe used an empty request, not an accepted GetServiceInfo protobuf; successful application-level grpc-status 0 was not asserted. Both service processes and live checkpoint headers were observed."
+    },
+    "kuzu_locked_degraded": {
+      "finding": "The controller's KuzuCache falls back to a live structural Kuzu subprocess because both /dev/shm/shadow_ipc/kuzu_l2_w1_w10.arrow and kuzu_l2_w1_w10_index.json are absent. The explicit LockedDegraded/backoff outcome is the documented fail-closed response to a failed subprocess read; it is not proof of database corruption or a process crash.",
+      "process_evidence": "controller PID 1261471 repeatedly owns child edge_memory/kuzu_cpg_engine.py --db-path /srv/shadow/prod/data/memory/kuzu_db --query ..., which in turn spawns a read_only=True Kuzu probe; observed PID pairs 2769769/2769821 and 2762402/2762494. The orchestrator PID 800635 is separately active. Exact simultaneous Kuzu writer/lock-holder and underlying exception are unconfirmed.",
+      "data_evidence": "kuzu_db is a regular 263766016-byte file (mtime 21:44 UTC), with 15178-byte .wal; no Kuzu-index files were found in SHM. Systemd controller/orchestrator configurations use SHADOW_DATA_ROOT=/srv/shadow/prod and SHADOW_IPC_DIR=/dev/shm/shadow_ipc; thus no observed IPC-root mismatch. No lockfile was deleted or read-only DB connection attempted by this audit.",
+      "source_contract": "rust_controller/src/kuzu_cache.rs lookup_w1_w10_hints: Arrow then complete JSON index then batched subprocess; failed subprocess triggers 30-second lock-backoff and LockedDegraded. edge_memory/kuzu_cpg_engine.py --query attempts read-only connection, with an additional probe path.",
+      "repair_decision": "No live mutation: missing complete index and unidentified lock-holder do not justify deleting locks/WAL, restarting a healthy service or generating an unverified index. Coordinate the Kuzu-index publisher/single writer and capture exact subprocess failure in the existing owner scope."
+    }
+  },
+  "azure": {
+    "host": "azureuser@40.90.237.97",
+    "access": "BatchMode SSH exit 0",
+    "services": ["shadow-arcadedb active", "shadow-movy-orchestrator active", "shadow-prometheus-exporter active, MainPID 3114225, NRestarts 0", "shadow-rust-controller active", "shadow-sui-9002-bridge active, MainPID 2556724, NRestarts 0", "shadow-sui-local-fork active, MainPID 2556725, NRestarts 0"],
+    "resources": "8-vCPU host; load average 11.71/11.27/11.24; RAM 62 GiB total, 9.0 GiB used, 53 GiB available, swap 0; eight Movy fuzz workers approximately 72–74% CPU",
+    "fork_rpc": {
+      "9002": "local HTTP/2 200, x-sui-chain mainnet, x-sui-checkpoint-height 341905794, sui-fork/1.85.2-e36218779b8c",
+      "9005": "local HTTP/2 200, x-sui-chain mainnet, x-sui-checkpoint-height 341905794, sui-fork/1.85.2-e36218779b8c",
+      "units": "Both ExecStart commands specify --checkpoint 341905794 with separate unpatched_9002_cp341905794/control_9005_cp341905794 data directories.",
+      "qualification": "Probe lacked a correctly serialized gRPC request and returned grpc-status 13 (Missing request message). The chain and checkpoint headers are live server readback, but do not establish successful GetServiceInfo grpc-status 0."
+    },
+    "exporter": {
+      "commit_89b04f5f": "Deployed script SHA-256 2d0d69e1876d0e5dd69cf4b73116db1c5e2bfc33a1ba5ad534552d499e66e984 matches local repo; live exporter cwd /mnt/shadow-stage/Shadow1_e75bc594; 9101 reports shadow_movy_active_processes 8 and cetus_clmm/x_oracle status 1.",
+      "confirmed_false_checkpoint_label": "9101 reports shadow_sui_fork_real_up{port=9002,checkpoint=339738000} 1, despite direct live RPC header and unit both showing 341905794. Local and deployed script contains a hardcoded 339738000 label at scripts/monitoring/shadow_prometheus_exporter.py:1309; this is telemetry mislabeling, not a fork checkpoint regression.",
+      "repair_decision": "Did not patch/restart exporter: task restricts local writes to this JSON report, while the exporter source and service have a separate Codex owner. The fix requires its single-writer claim, a backup+SHA-256 and targeted exporter restart with 9101 readback."
+    }
+  },
+  "live_exit_codes": {
+    "gcp_gcloud_iap_resource_services": 0,
+    "azure_ssh_resource_services": 0,
+    "gcp_gcloud_iap_config_cache_probe": 0,
+    "gcp_gcloud_iap_kuzu_directory_probe": 0,
+    "gcp_gcloud_iap_fork_header_probe": 0,
+    "azure_ssh_exporter_sha_metrics": 0,
+    "azure_ssh_fork_unit_probe": 0,
+    "azure_ssh_rpc_checkpoint_headers": 0,
+    "azure_ssh_exporter_checkpoint_label": 0,
+    "probe_mistakes_excluded_from_positive_evidence": ["First Azure quoted shell command produced a local PowerShell systemctl-not-found error, followed by successful targeted retry.", "Malformed HTTP/gRPC request returned grpc-status 13; do not claim grpc-status 0.", "A later Azure Python version helper had remote bash syntax error exit 1 and established no fact."]
+  },
+  "repairs": [],
+  "blockers": ["GCP LockedDegraded root process holding the Kuzu lock and full subprocess error not proven; missing complete SHM Kuzu index is directly observed, requiring index-publisher/single-writer investigation rather than an unsafe reset.", "Azure exporter checkpoint metric on port 9002 is a confirmed stale hardcoded label. Correcting its source/service requires Codex exporter file/service ownership outside this report-only write claim."],
+  "evidence_tiers": {"E1": "Infrastructure/readback evidence only; no new verified vulnerability finding", "E2": 0, "E3": 0, "full_loop_accepted": false}
+}

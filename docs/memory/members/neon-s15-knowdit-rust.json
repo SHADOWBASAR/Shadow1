@@ -1,0 +1,36 @@
+{
+  "member": "neon-s15-knowdit-rust",
+  "stage": "Stufe 16 / Slot 16B (nach Stufe 15 / Slot 15A)",
+  "package": "PKG-69 (plus completed PKG-65)",
+  "model": "gemini-4-neon-high",
+  "role": "Verification of all 28 local Rust crates, SBF-v1/Arrow-IPC-v2/Hedge/UCB/HDC/MAP-Elites/SMT2 Rust kernels, quantitative Recall@5 advantage proof, and Knowdit/GraphActionLoop controller integration",
+  "claimed_files": [
+    "rust_controller/src/main.rs",
+    "rust_controller/src/vm_execution_bridge.rs",
+    "rust_controller/src/mission_filter.rs",
+    "rust_controller/tests/pkg65_knowdit_and_graph_action_loop.rs",
+    "rust_controller/tests/pkg69_all_28_crates_and_sbf_arrow_kernels.rs",
+    "docs/memory/members/neon-s15-knowdit-rust.json"
+  ],
+  "completed_changes": [
+    "PKG-65: Fixed Knowdit_Semantics exit=101 via resolve_move_package_root_with_manifest + Python Knowdit engine and closed GraphActionLoop (bounded 0.0..=0.15 boost + [GraphActionLoop] log + arm coupling); 6 passed",
+    "PKG-69: Executed cargo test across all 28 local crates (16 crates/* = 33 passed, 7 crates_movy_adapted/* = 24 passed, 5 adapters/* = 24 passed; total 28/28 crates OK, 81 passed, 0 failed)",
+    "PKG-69: Created 8-test end-to-end Rust kernel & advantage suite in rust_controller/tests/pkg69_all_28_crates_and_sbf_arrow_kernels.rs covering bound_local_crates_count()==28, CsrMatrixF64::matvec & 5 Leontief guards, native Safe-Rust SBF-v1 & Arrow-IPC-v2 readers with fail-closed SHA/guard rejection, PrequentialHedgeCalibrator & DiscountedUcbArmState & E1PriorWeight decay, AtlasLeontiefMissionPrior sink-distance damping & CallGraphReachability, HdcSignature4096 & MapElitesGrid4D/ParetoFitness10D, grounded QF_BV 256-bit SMT2 synthesis & AdaptiveInvariantMutationState, and quantitative Recall@5==1.00 vs FIFO<=0.20 advantage proof"
+  ],
+  "verification": {
+    "all_28_local_crates_cargo_test": {
+      "crates_ok": "28/28",
+      "crates_16_passed": 33,
+      "crates_movy_adapted_7_passed": 24,
+      "adapters_5_passed": 24,
+      "total_passed": 81,
+      "total_failed": 0
+    },
+    "cargo_test_pkg69": "8 passed, 0 failed (5.71s)",
+    "cargo_test_pkg65": "6 passed, 0 failed (0.98s)",
+    "cargo_check_bin": "ok (0 errors, 0 warnings)",
+    "gitops_guard_check_protection": "ok=true, expected_bound_local_crates=28, errors=[]",
+    "sonar_analyze_secrets": "No secrets found"
+  },
+  "last_seen_seq": 600
+}

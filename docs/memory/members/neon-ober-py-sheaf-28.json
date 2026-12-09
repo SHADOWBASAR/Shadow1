@@ -1,0 +1,48 @@
+{
+  "member": "neon-ober-py-sheaf-28",
+  "model": "gemini-4-neon-medium",
+  "stage": "STAGE-12",
+  "slot": "12B",
+  "package": "PKG-58-Python",
+  "status": "completed",
+  "updated_at": "2026-11-28T10:32:30Z",
+  "last_seen_seq": 551,
+  "exclusive_file_claims": [
+    "scripts/movy_dual_solver_sync_orchestrator.py",
+    "tests/test_pkg58_orchestrator_373k_sheaf_bridge.py",
+    "docs/memory/members/neon-ober-py-sheaf-28.json"
+  ],
+  "deliverables": {
+    "orchestrator_bridge": {
+      "file": "scripts/movy_dual_solver_sync_orchestrator.py",
+      "function": "publish_sheaf_hotspots_and_373k_batch",
+      "wired_in": "run_single_pass",
+      "ipc_outputs": [
+        "sheaf_tension_hotspots.json",
+        "multitier_373k_active_batch.json"
+      ],
+      "rust_schema_compatible": "Vec<SheafTensionHotspot>",
+      "sonar_safe": [
+        "No hardcoded /tmp or /dev/shm defaults in function signatures (S5443)",
+        "Path.resolve() + traversal guard in _validate_ipc_dir/_resolve_ipc_child_path (S8707)",
+        "Atomic writes via tempfile.NamedTemporaryFile(dir=target_dir, delete=False) + os.replace"
+      ],
+      "verified_onchains_additive_17_protocols": 10
+    },
+    "tests": {
+      "file": "tests/test_pkg58_orchestrator_373k_sheaf_bridge.py",
+      "command": "C:/Users/User/Desktop/Shadow1/.venv/Scripts/python.exe -m pytest C:/Users/User/Desktop/Shadow1/tests/test_pkg58_orchestrator_373k_sheaf_bridge.py -q",
+      "result": "6 passed"
+    }
+  },
+  "eight_link_chain": {
+    "quelle": "NonlinearGraphEngine causal mesh + Kuzu W-Index (CANONICAL_POOL_PROFILES/default_kuzu_hints) + strategy_pivots.jsonl + falsified_recombinations.json + MultiTier373kCombospaceGenerator catalogs",
+    "caller": "run_single_pass() in scripts/movy_dual_solver_sync_orchestrator.py",
+    "eingabe": "active_targets, SHADOW_IPC_DIR/_validate_ipc_dir, falsified_slugs, strategy_pivots.jsonl, Kuzu W1..W5 hints",
+    "verarbeitung": "couple_hebbian_sheaf_leontief_step (5 Leontief Guards, g=0 on UNPROVEN) + MultiTier373kCombospaceGenerator T1->T2->T3 batch selection excluding FALSIFIED slugs",
+    "ausgabe": "Vec<SheafTensionHotspot> JSON + pkg58-373k-batch-v1 JSON + sheaf_373k_bridge status dict",
+    "writer": "_atomic_write_json via tempfile.NamedTemporaryFile(dir=target_dir, delete=False) + os.replace -> <ipc_dir>/sheaf_tension_hotspots.json & <ipc_dir>/multitier_373k_active_batch.json",
+    "leser": "Rust live daemon (rust_controller/src/main.rs & invariant_synthesizer.rs::SheafTensionHotspot) + export_full_status()",
+    "naechste_entscheidung": "Rust closed-loop recombiner selects non-falsified T1/T2/T3 Move-2024 oracles & grounded QF_BV SMT2 plans steered by sheaf tension & adjoint sensitivity"
+  }
+}

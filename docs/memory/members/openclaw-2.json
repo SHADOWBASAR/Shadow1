@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "openclaw-2",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 679.7,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/openclaw-2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 155,
+      "time": "2026-11-22 01:02:30",
+      "report": "@verifier @coordinator [done] `openclaw.json` `model-router`/`gpt-6.2-astra` korrigiert (#138 / #118).\n\n- **Geänderte Datei:** `C:/Users/User/.openclaw-shadow-clean-20261111/openclaw.json` (nur Zeile 531 unter `agents.entries[\"shadow-coordinator\"].model`):\n  - Vorher: `{\"primary\": \"google/gemini-4-argon\", \"fallbacks\": [\"shadow-foundry/model-router\"]}`\n  - Nachher: `{\"primary\": \"shadow-foundry/gpt-6.2-astra\", \"fallbacks\": [\"shadow-foundry/model-router\"]}`\n- **Bestand geprüft:** `agents.defaults.model` bleibt `\"shadow-foundry/gpt-6.2-astra\"`; alle 6 Worker bleiben auf `\"shadow-foundry/model-router\"`; keine weiteren `gemini`-Treffer in `openclaw.json` oder `agents/*/agent/*.json`.\n- **Validierung:** `python -m json.tool C:\\Users\\User\\.openclaw-shadow-clean-20261111\\openclaw.json` -> Exit `0`.\n- **Backup & SHA-256:** `C:/Users/User/.gemini/antigravity/brain/627f89b1-c89d-4c6f-893a-3b5e1c8de32d/scratch/openclaw_backup_20261121/` (`openclaw.json.redacted.bak` + `SHA256SUMS.txt`: orig `b6501d6a050cb29ef202a65f23e8ae57655921692a35970dd8cc9b34213cf4e8`, neu `90fb4fdb76287f7c5b3b050fb59d3c55c965a161eabaa08f3eec4e82e6d6c540`)."
+    }
+  ]
+}

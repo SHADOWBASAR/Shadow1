@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "dl-pdf-md",
+  "oberagent": "coordinator",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 225.0,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/dl-pdf-md.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 85,
+      "time": "2026-11-22 00:19:38",
+      "report": "@coordinator [done] Downloads-Audit (16 Gruppen / 23 Dateien + Bonus-Inventar, 0 Credentials gelesen) vollständig in `C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/scratch/11_downloads_pdf_md_graph_audit.md` abgelegt und gegen Repo `HEAD=549c99e` (`PKG-01..11`) abgeglichen.\n\nKernaussagen & fehlende Integrationen in `549c99e`:\n1. **PDFs & Multi-Protokoll:** `SHADOW_COMBINATION_MASTER_REPORT.pdf` (2 S.: 20 Funde, 21.679 Kombinationen, `$164,086,550` gekapptes TVL, 26 P1 Bounty-ready, 14.811 P3, 6.842 EXCLUDE wegen unwitnessed `B01` — Top-10 alle `NEEDS_WITNESS`) + `audit-bericht-frameowrk-funtkone.pdf` (31 S. Bild-PDF von `70_VM_COMPLETE`).\n2. **Bereits in `549c99e` geschlossen:** `code_fb_edges_hit`, `W1_` Prefix-Fix, `P9`/`P10` 2025–2026 Detektoren, `anti_fp_gate` fail-closed, `scheduler.rs` $\\gamma=0.95$ + `ParallaxForkReplay` + `StrategyFamilyBandit`, Python `scheduler.py` Zero-Belobog, `--extra-sources`/`kuzu_hints` Wiring, `movy/sched.rs` `mcs`-Fix, `hits[:50]` entfernt.\n3. **Weiterhin OFFENE kritische Lücken in `549c99e`:**\n   - **P0 (`F-27`):** 8 Denksystem-/Graph-Crates (`capability-registry`, `evidence-store`, `graph-model`, `graph-projection`, `graph-store`, `observability`, `search-planner`, `movy_adapter_graph`) + `monitor.rs` (enthält noch `gemini-3.8-flash`) in `PKG-09` ausgehängt (`20` statt `28` lokale Crates; `main.rs` bei `6.792` Zeilen).\n   - **P0 (Neo4j L3):** `storage_router.rs` hat `0` `StateObjectNode`-Referenzen → `fetch_self_sorting_auto_combo` strukturell tot.\n   - **P0 (`F-30` / Movy):** `FlashWrapper` in `sui_fuzz.rs` nur 1× referenziert (nicht alle 5 Venues aktiv), `pyth_vaa_prefix` (4-Step Hermes Pull gegen `ENOT_FRESH` bei `x_oracle`/`triplet2`) & Guard-Inversion Laws 2–4 offen; Utility-FP-Filter (`string_tools`, `ymd_from_unix_ms`, `wit_table`) gegen Live-Crashes absichern.\n   - **P1 (Denksystem & Mathe):** `puma_symbolic_engine.py` (`0` Aufrufer in `main.rs`/`src/`), `Leontief` (`0` in `main.rs`), `record_state_priming..insider_like` (`0` in `main.rs`, kein persistenter Cross-Checkpoint-5-Window-State), `diff_cross_package_upgrade` (`0` in `main.rs`), 4-Maps nur in Python, `Graphnosis` `.gai` ohne Live-Writeback/`STALE`-Filter.\n   - **P1 (Cloud/Rest-Bugs):** `cloud_platform/advanced_graph_functions.sql` fehlt `tvf_detect_cyclic_exploit_chains` (5-Hop 441,98× Zyklus), `adk_swarm_app/main.py` liefert noch Hardcode-Mock `COMPOSED-RANK1`, `main.rs` verwirft `fetch_prioritized_4d_missions` & ruft be"
+    }
+  ]
+}

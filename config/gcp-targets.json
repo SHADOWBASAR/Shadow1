@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-11-13",
-  "project_id": "shadow-511912",
+  "verified_on": "2026-11-19",
+  "project_id": "project-6edb9a2f-24f9-4dec-a8c",
   "project_number": "303598591671",
   "region": "europe-west3",
   "zone": "europe-west3-a",
@@ -16,7 +16,7 @@
   "vm_name": "shadow-control",
   "source_vm_name": "instance-20261104-130247",
   "runtime": {
-    "project_id": "shadow-511912",
+    "project_id": "project-6edb9a2f-24f9-4dec-a8c",
     "project_number": "303598591671",
     "account": "silaeren2018@protonmail.com",
     "vm_name": "shadow-control",
@@ -24,7 +24,10 @@
     "access_verified": true,
     "ssh_transport": "IAP",
     "billing_enabled": true,
-    "status": "restored VM present; partial guest recovery, full framework pipeline pending"
+    "verified_revision": "d34bcd9",
+    "core_loop_accepted": true,
+    "full_loop_accepted": false,
+    "status": "V13 live cutover verified on revision d34bcd9 (2026-11-19): 8/8 systemd services active (NRestarts=0), 12/12 canonical Movy workers alive, core_loop_accepted=true, full_loop_accepted=false"
   },
   "billing": {
     "linked_account": "01DFDE-35B7F2-8045E3",
@@ -33,17 +36,17 @@
     "billing_enabled_verified": true
   },
   "buckets": {
-    "artifacts": "gs://shadow-511912-import-513712-asi-arch-artifacts",
-    "knowledge": "gs://shadow-511912-import-513712-asi-knowledge",
-    "backups": "gs://shadow-511912-import-513712-disk-and-vm-backups",
-    "knowledge_base": "gs://shadow-511912-import-513712-knowledge-base"
+    "artifacts": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-arch-artifacts",
+    "knowledge": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-knowledge",
+    "backups": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-disk-and-vm-backups",
+    "knowledge_base": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-knowledge-base"
   },
   "migration_status": "in progress: complete migration from Fatma, verify before source cost shutdown",
   "identity_note": "Project identities are explicit. Earlier source/destination assignment is superseded; no defaults changed by migration scripts.",
   "previous_destination_project_id": "shadow-9cd16",
   "cost_cutover": {
     "source_project": "shadow-9cd16-513712",
-    "destination_project": "shadow-511912",
+    "destination_project": "project-6edb9a2f-24f9-4dec-a8c",
     "source_shutdown_authorized_after_verified_migration": true,
     "source_shutdown_performed": false
   },
@@ -69,5 +72,21 @@
     "canonical_projection": "shadow_asi_arch",
     "canonical_projection_status": "incomplete: dual_graph_nodes/edges empty, missions4; do not assume parity",
     "binding_verified_on": "2026-11-13"
-  }
+  },
+  "isolation_layers": {
+    "active_release_path": "/mnt/disks/shadow-data/Shadow1_release",
+    "legacy_checkout_path": "/mnt/disks/shadow-data/Shadow1",
+    "data_root": "/mnt/disks/shadow-data/Shadow1_release/data",
+    "ipc_root_shm": "/dev/shm/shadow_ipc",
+    "checkpoint_root": "/mnt/disks/shadow-data/checkpoint_full",
+    "max_movy_workers": 8
+  },
+  "systemd_units": [
+    "shadow-rust-controller.service",
+    "shadow-movy-orchestrator.service",
+    "shadow-movy-engine.service",
+    "shadow-prometheus-exporter.service",
+    "sui-fork-339738000.service",
+    "sui-fork-341905794.service"
+  ]
 }

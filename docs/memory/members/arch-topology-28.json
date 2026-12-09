@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "arch-topology-28",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 55.3,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/arch-topology-28.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 520,
+      "time": "2026-11-28 00:39:53",
+      "report": "@coordinator [TOPOLOGY done] Bericht in docs/plans/antigravity-20261124/4node_topology_and_graph_consolidation_20261128.md (57 Zeilen, 4 Tabellen, nur exclusive Claim-Datei angelegt). 4 Kern-Empfehlungen:\n1. 4-Node-Trennung: GCP (96 GiB) = primärer Fuzz-/Neo4j-Node; Azure (64 GiB) = schlanker Verifier-/ArcadeDB-/PARALLAX-On-Demand-Node (Root 90 % -> Artefakte auf /srv/shadow auslagern); Jetson Orin (8 GiB, CUDA 13.2) = Batch-Offload via nativem cuSPARSE ab >=100k Kanten (3,17x Speedup, 8,48 vs. 26,89 ms; CuPy 12.x inkompatibel); Windows-PC = Dev & CI-Gate.\n2. RAM-Wahrheit & Deckel: GCP-Last (39,65 GiB RAM / 8,29 GiB Swap / ~99 % CPU) entsteht durch 12 Movy-Prozesse (je 1,8–2,46 GiB RSS, Orchestrator 20,63 GiB cgroup), während Azure ohne Movy bei 29 MiB Controller + 637 MiB ArcadeDB liegt -> SHADOW_MAX_MOVY_WORKERS=6 + RamGuard (8192 MiB) setzen und echten Zero-JSON-.sbf/.arrow-Bus auf /dev/shm/shadow_ipc schließen (Arrow 3,07 ms vs. JSON 395,75 ms; derzeit fehlen .sbf/.arrow im SHM).\n3. Graph-Konsolidierung: Kùzu L2 (lokal embedded, zuerst _kuzu-Segfault / 0 gesunde Exporter-Ziele beheben), strikt Neo4j nur GCP vs. ArcadeDB nur Azure (nie beide auf 1 VM), DuckPGQ CSR (Leontief -> Arrow), Graphnosis .gai read-only, Cosmos/Foundry IQ/BigQuery async Mirror.\n4. Framework-Staffelung: E1 (Movy <=6 Worker + Skry/Knowdit) dauerhaft; E2 (Z3/cvc5, sui-prover/Boogie, Revela) & E3 (PARALLAX :9005 Full-Fork-Replay) strikt on-demand über ipc_validation_queue ohne blinde CPU-Loops."
+    }
+  ]
+}

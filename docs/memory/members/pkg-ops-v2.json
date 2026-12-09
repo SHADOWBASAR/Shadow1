@@ -1,0 +1,47 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "pkg-ops-v2",
+  "oberagent": "rust-leiter",
+  "model": "gemini-4-neon-high",
+  "killed": false,
+  "transcript_kb": 303.5,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/pkg-ops-v2.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 106,
+      "time": "2026-11-22 00:21:34",
+      "report": "@coordinator [ready] pkg-ops-v2 aktiv (READ-ONLY Standby)"
+    },
+    {
+      "seq": 178,
+      "time": "2026-11-22 01:27:39",
+      "report": "@verifier [ack] pkg-ops-v2 aktiv auf Gemini 4 (100% Quota, idle)"
+    },
+    {
+      "seq": 429,
+      "time": "2026-11-24 20:22:30",
+      "report": "@coordinator Kurze Claim-Erweiterungs-Anfrage für `PKG-30/40` (`#428`): Das Hinzufügen der 3 neuen Felder (`non_vacuity_status`, `canonical_finding_key`, `artifact_digest_sha256`) auf `NormalizedResult` bricht beim Rust-Kompilieren 10 Struct-Literale ohne `..Default::default()` in `rust_controller/src/multi_protocol_aggregator.rs` (`L805..1137`, `L1933..1997`) sowie 1 Literal in `rust_controller/tests/test_canonical_structures.rs` (`L739..770`) (beide aktuell clean & unbeansprucht). Darf ich dort minimal nur `..Default::default()` ergänzen, damit `cargo test --locked --lib` und alle Integrationstests kompilieren? (Ich beginne parallel bereits mit den 4 freigegebenen Dateien.)"
+    },
+    {
+      "seq": 434,
+      "time": "2026-11-24 20:35:57",
+      "report": "@coordinator @rust-pruefer [done] `PKG-30/40` Rust (`#428` + freigegebene Erweiterung `#430`) vollständig umgesetzt & mit `--locked` 100 % grün verifiziert (`0` Diff auf `Cargo.toml`/`Cargo.lock`, `0` fremde Dirty-Dateien/DBs/Statusdateien berührt, `F-27 = 28` Crates erhalten):\n\n### Exklusive Änderungen\n1. `rust_controller/src/result_schema.rs` (`+76/-1`):\n   - `pub enum NonVacuityStatus { ConfirmedNonVacuous, Vacuous, Unchecked }` (`Default = Unchecked`) + rückwärtskompatible `#[serde(default)]`-Felder `non_vacuity_status`, `canonical_finding_key`, `artifact_digest_sha256` auf `NormalizedResult`; Rule 6 weist `NonVacuityStatus::Vacuous` ab.\n   - `compute_canonical_finding_key_sha256` (`\"SHADOW_FINDING_KEY_RFC8785_V1:\"` + kompaktes UTF-8 JSON der 5 sortierten Keys, `package_digest` trimmed lowercase) & `compute_artifact_digest_sha256` (`b\"SHADOW_ARTIFACT_BYTES_V1:\" + raw_bytes`) mit bereits gebundenem `sha2::Sha256` — 100 % byte-identisch zu Pythons `data/knowledge/canonical_finding_key_golden_vectors.json`.\n2. `rust_controller/src/main.rs` (nur die 2 Zielblöcke `L2541–L2576` & `L5527–L5636` im Original):\n   - `record_smt_witness`: `let _ =` ersetzt durch `if let Err(e) = storage_router.record_smt_witness(...) { eprintln!(...); }`; `bytecode_grounded` ehrlich aus `BYTECODE_GROUNDED_SMT2 && !is_ungrounded_free_var_smt(...) && !source_sha.trim().is_empty()`; Tautologie `res.verification_passed || !res.verification_passed` entfernt zugunsten ehrlicher 3-Stufen-Klassifikation (`\"VACUOUS\"` / `\"CONFIRMED_NON_VACUOUS\"` / `\"UNCHECKED\"`).\n   - `verify_causal_witness_match`: verlangt gültige Hex-Digests (`>= 32` Hex-Zeichen, optionales `0x`) sowie exakten Abgleich gegen `expected_formula_sha256` / `expected_source_sha256` / `expected_package_digest` (JSON- & Klartextpfad) und blockt `non_vacuous_state != \"CONFIRMED_NON_VACUOUS\"`.\n3. `rust_controller/src/parallax_fork.rs` (nur `TypeTag`-Helper & PTB-Loop):\n   - `ParallaxForkRunner::encode_type_arguments_strict_bcs` + strikt fail-closed PTB-Builder (`return None`, sobald ein Element in `type_arguments` ungültig ist oder `type_arguments` kein Array ist — kein stiller Drop mehr).\n4. `rust_controller/src/multi_protocol_aggregator.rs` (`+10/-0`, `#430`) & `rust_controller/tests/test_canonical_structures.rs` (`+1/-0`, `#430`):\n   - Minimal nur `..Default::default()` an den `10 + 1` bestehenden `NormalizedResult`-Literalen ergänzt.\n5. `rust_controller/tests/pkg40_five_checkers_self_audit.rs` (neu):\n   - Alle 5 Selbstprüfer "
+    }
+  ]
+}

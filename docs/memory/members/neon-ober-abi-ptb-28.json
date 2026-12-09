@@ -1,0 +1,29 @@
+{
+  "member": "neon-ober-abi-ptb-28",
+  "model": "gemini-4-neon-high",
+  "stage": "STAGE-13",
+  "slot": "13B",
+  "package": "PKG-61-ABI-PTB-Debug",
+  "timestamp_utc": "2026-11-28T15:58:00Z",
+  "status": "done_waiting",
+  "exclusive_file_claims": [
+    "scripts/ops/verify_e2_ptb_on_parallax_9005.py",
+    "tests/test_pkg59_e2_parallax_ptb_verifier.py",
+    "rust_controller/src/parallax_fork.rs",
+    "rust_controller/tests/pkg60_abi_multistep_ptb.rs",
+    "docs/memory/members/neon-ober-abi-ptb-28.json"
+  ],
+  "delivered": {
+    "move_source_abi_parser": "Linear O(n) parse_move_module_abi, parse_move_toml_published_at, and scan_move_targets_abi in scripts/ops/verify_e2_ptb_on_parallax_9005.py + ParallaxForkRunner::parse_move_module_abi in rust_controller/src/parallax_fork.rs (0 backtracking regexes / 0 python:S8786, 0 hardcoded IPs / 0 python:S1313, 0 /tmp or /dev/shm defaults / 0 python:S5443).",
+    "tx_context_stripping": "Automatic stripping of &TxContext / &mut TxContext / sui::tx_context::TxContext / 0x2::tx_context::TxContext from explicit PTB CallArgs in both Python (is_tx_context_type, strip_tx_context_params, filter_explicit_ptb_arguments) and Rust (is_tx_context_param_type, strip_tx_context_param_types, strip_tx_context_call_args wired inside build_unsigned_bcs_transaction_data_v1_from_seed_json).",
+    "onchain_package_and_multistep_ptb": "resolve_onchain_package_id verifies candidate digest via GetObject and falls back to Move.toml published-at and CANONICAL_17_PROTOCOL_REGISTRY (upgraded + mainnet); non-public targets auto-remap to real public/entry callers (e.g. Switchboard::rule::assert_price_not_stale -> rule::set_price); 2-step Producer->Consumer PTBs thread Result(0) / NestedResult(0, k) in both Python and Rust (ParallaxForkRunner::build_abi_multistep_ptb_bcs).",
+    "live_debug_mode": "Added --debug and --move-targets-dir CLI flags plus build_debug_trace_entry / format_debug_receipt emitting resolved_move_signature, published_package_id, cmd[0]/cmd[1], SharedObject(id, init_ver, mut) vs Pure(len), execution_status, abort_code, and gas_used_mist."
+  },
+  "verification": {
+    "pytest_pkg59_pkg61": "11 passed in 2.87s",
+    "cargo_test_pkg60_abi_multistep_ptb": "4 passed; 0 failed",
+    "cargo_test_lib_parallax_fork": "7 passed; 0 failed",
+    "sonar_analyze_secrets": "No secrets found (exit 0)",
+    "f27_f28_guards": "28 local crates + pub mod monitor preserved; 0 swarm kill; 0 status file edits; 0 mainnet tx"
+  }
+}

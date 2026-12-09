@@ -1,0 +1,44 @@
+{
+  "task_id": "PKG96-GCP-CANARY-20261207",
+  "source": {
+    "base_commit": "7f800589",
+    "test_fixture_commit": "0db80115",
+    "archive": "git archive HEAD (Rust dependency closure only; Cargo.lock + rust_controller + crates + adapters + agents)",
+    "archive_sha256": "e9ca8ff0152283841f53df973bc666c8d630d21391483f004344925be028d65d",
+    "stage_root": "/srv/shadow/stage/rust_7f800589",
+    "test_fixture_sha256": "5d5befefa00b91ddb819b55327320d54e88e578df5f251e3ca342e7fdeb946d5",
+    "test_fixture_note": "Only the PKG87 PyArrow launcher test file was updated after staging; runtime Rust source stayed exactly 7f800589."
+  },
+  "gcp_tests": {
+    "cargo_check_tests_locked_offline": {"exit_code": 0},
+    "pkg87_e1e2_gate_and_jetson_receipt": {"passed": 4, "exit_code": 0},
+    "pkg96_mutability_and_e1_corroboration": {"passed": 2, "exit_code": 0},
+    "pkg96_single_tool_corroboration": {"passed": 20, "exit_code": 0},
+    "cargo_build_release_locked_offline": {"exit_code": 0, "binary_sha256": "b050cc58241dfa21eadc9b7ac4ed705a6eed82ef6e6811861abf078515320a65"}
+  },
+  "deployment": {
+    "target": "project-6edb9a2f-24f9-4dec-a8c/europe-west3-a/shadow-spot-control",
+    "old_binary_sha256": "17146b153832e5ec47a72efde284fc0a2df563337cc99a1feb59ed94f79c771c",
+    "new_binary_sha256": "b050cc58241dfa21eadc9b7ac4ed705a6eed82ef6e6811861abf078515320a65",
+    "backup": "/srv/shadow/stage/pkg96_controller_7f800589_backup/shadow-rust-controller.before",
+    "service_restarted": "shadow-rust-controller.service only",
+    "new_pid": 2513999,
+    "proc_exe_sha256_matches_new": true,
+    "controller_active": true,
+    "forks_9002_9005_active": true,
+    "movy_orchestrator_active": true
+  },
+  "post_deploy_readback": {
+    "jetson_receipt": {"arrow_sha256": "f6a4050b8c91fb5ba5465c4536a3ef1e3144a7440826b9edd55d8d0f640fd2bb", "sbf_sha256": "f23df86b12f2f3de4fa36c253bebcfec27cdab34d20221b1738f24dc4988fb50", "checkpoint": 341905794, "generation": 1796649205, "missions_rescored": 796},
+    "new_controller_iterations_observed": 6,
+    "next_missions_observed": ["Cetus::tick_math::max_sqrt_price", "Scallop::constants::set_borrow_weight", "Pyth::contract_upgrade::authorize_upgrade", "Scallop::app::update_borrow_fee", "Scallop::liquidation_evaluator::liquidation_amounts"],
+    "selected_arms_observed": ["Knowdit_Semantics", "PARALLAX_Fork_Replay", "Z3_cvc5_SMT", "Movy_Fuzzer"],
+    "e2_e3": "No new E2/E3 promotion claimed; structural_proxy_scenario_only MRR is not an independent finding."
+  },
+  "limits": [
+    "A previous 378 MB full git-archive upload was cancelled at ~25 MB; this left a partial file in staging and did not affect the running release. The bounded 4.43 MB Rust-only archive was SHA-verified and used instead.",
+    "An initial backup-directory attempt under /srv/shadow/prod/ops_backups failed permission before any install; retry used writable /srv/shadow/stage with verified backup.",
+    "The live GCP service still has SHADOW_PARALLAX_GRPC_URL=:9005; this was not changed without a verified patched-control overlay.",
+    "No full regression A/B comparison against Revela/Bytecode/Fork and no current E2/E3 gate acceptance."
+  ]
+}

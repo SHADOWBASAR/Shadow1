@@ -345,4 +345,133 @@ impl TriggerEngine {
             None
         }
     }
+
+    /// Deterministically builds an automatic `E1 -> E2` disjoint second-family corroboration and
+    /// coupled `:9005` Patched-Negative-Control dispatch plan for any genuine `E1` hit (`#91`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn build_e1_to_e2_disjoint_dispatch_plan(
+        &self,
+        primary_arm: crate::scheduler::ToolArm,
+        target_protocol: &str,
+        target_module: &str,
+        target_function: &str,
+        package_digest: &str,
+        has_grounded_smt: bool,
+        has_companion_spec: bool,
+        has_live_fork: bool,
+        partner_protocols: Vec<String>,
+    ) -> DisjointE2DispatchPlan {
+        use crate::framework_adapters::UnifiedFrameworkController;
+        use crate::scheduler::ToolArm;
+
+        let candidates: Vec<ToolArm> = match primary_arm {
+            ToolArm::MovyFuzzer | ToolArm::MovyConcolic | ToolArm::ParallaxForkReplay => {
+                let mut v = Vec::new();
+                if has_grounded_smt {
+                    v.push(ToolArm::Z3Cvc5Smt);
+                }
+                if has_companion_spec {
+                    v.push(ToolArm::SuiMoveProver);
+                }
+                v.push(ToolArm::SkryDatalog);
+                v.push(ToolArm::Knowdit);
+                v
+            }
+            ToolArm::Z3Cvc5Smt | ToolArm::SuiMoveProver | ToolArm::CertoraCvlm => {
+                let mut v = Vec::new();
+                if has_live_fork {
+                    v.push(ToolArm::ParallaxForkReplay);
+                }
+                v.push(ToolArm::MovyFuzzer);
+                v.push(ToolArm::MovyConcolic);
+                v
+            }
+            _ => {
+                let mut v = Vec::new();
+                if has_grounded_smt {
+                    v.push(ToolArm::Z3Cvc5Smt);
+                }
+                if has_companion_spec {
+                    v.push(ToolArm::SuiMoveProver);
+                }
+                if has_live_fork {
+                    v.push(ToolArm::ParallaxForkReplay);
+                }
+                v.push(ToolArm::MovyFuzzer);
+                v
+            }
+        };
+
+        let secondary_arm = candidates
+            .into_iter()
+            .find(|cand| UnifiedFrameworkController::are_disjoint_solver_families(primary_arm, *cand))
+            .unwrap_or(ToolArm::MovyFuzzer);
+        let families_strictly_disjoint =
+            UnifiedFrameworkController::are_disjoint_solver_families(primary_arm, secondary_arm);
+
+        DisjointE2DispatchPlan {
+            target_protocol: target_protocol.to_string(),
+            target_module: target_module.to_string(),
+            target_function: target_function.to_string(),
+            package_digest: package_digest.to_string(),
+            primary_arm,
+            secondary_arm,
+            primary_family: primary_arm.capability_profile().solver_family.to_string(),
+            secondary_family: secondary_arm.capability_profile().solver_family.to_string(),
+            families_strictly_disjoint,
+            require_patched_negative_control: true,
+            patched_control_rpc: "http://127.0.0.1:9005".to_string(),
+            partner_protocols,
+        }
+    }
+}
+
+/// Automatic `E1 -> E2` disjoint second-family verifier + coupled `:9005` Patched-Negative-Control plan.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct DisjointE2DispatchPlan {
+    pub target_protocol: String,
+    pub target_module: String,
+    pub target_function: String,
+    pub package_digest: String,
+    pub primary_arm: crate::scheduler::ToolArm,
+    pub secondary_arm: crate::scheduler::ToolArm,
+    pub primary_family: String,
+    pub secondary_family: String,
+    pub families_strictly_disjoint: bool,
+    pub require_patched_negative_control: bool,
+    pub patched_control_rpc: String,
+    pub partner_protocols: Vec<String>,
+}
+
+impl DisjointE2DispatchPlan {
+    /// Builds the initial `PENDING` `E1` validation queue job for this dispatch plan.
+    /// Gate-B honesty invariant: `witness_families_mask` MUST contain ONLY the already-executed
+    /// `primary_family_bit` (`count_ones() == 1`); the disjoint secondary family bit may only be
+    /// OR'd AFTER `secondary_arm` actually executes and confirms a witness.
+    #[allow(clippy::too_many_arguments)]
+    pub fn to_initial_e1_validation_job(
+        &self,
+        job_id: String,
+        property_id: String,
+        checkpoint: u64,
+        primary_tool_canon: &str,
+        primary_family_canon: &str,
+        primary_family_bit: u64,
+    ) -> crate::storage_router::IpcValidationJobInput {
+        crate::storage_router::IpcValidationJobInput {
+            job_id,
+            property_id,
+            target_protocol: self.target_protocol.clone(),
+            target_module: self.target_module.clone(),
+            target_function: self.target_function.clone(),
+            package_digest: self.package_digest.clone(),
+            checkpoint,
+            primary_tool: primary_tool_canon.to_string(),
+            primary_family: primary_family_canon.to_string(),
+            witness_families_mask: primary_family_bit,
+            non_vacuous_verified: false,
+            net_delta_usd: 0.0,
+            bayes_confidence: 0.0,
+        }
+    }
 }

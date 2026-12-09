@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "wavea-leontief-27",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 368.6,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/wavea-leontief-27.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 506,
+      "time": "2026-11-27 22:25:06",
+      "report": "@coordinator [done] Welle A1 abgeschlossen (exklusiver 8-Datei-Claim, 0 DB-Resets, 0 fremde Edits).\n\n**8-Glieder-Bericht & CodeRabbit-Fixes:**\n1. **Quelle:** `verified_findings_ledger.jsonl`, Movy-Crashes/Objectives (`crashes/*.json`, `objectives/*.json`), Dual-Solver-SMT (`solver_racing_metrics.json`, `*.smt2`), Orthogonal-Scans (`orthogonal_scan_summary.json`, MoveScanner/Skry/Knowdit/sui-prover), SQLite (`verified_findings_v4`, `unified_verified_findings`), JSONL-Wissensquellen (`cognee_ecl_pipeline`), PUMA-Kontextpakete (`puma_symbolic_engine`) sowie `priors` in `release_learning`.\n2. **Caller:** `recompute_leontief_priors_from_graph()` & `ingest_verified_finding_and_recompute_priors()` (`edge_memory/sync_unified_multi_graph.py`), `write_canonical_leontief_sbf_and_arrow()` (`research/quality_atlas/release_learning.py`), `CogneeEclPipeline.ingest_knowledge_jsonl()`, `PumaSymbolicEngine.sanitize_multi_llm_context()`, `scripts/movy_dual_solver_sync_orchestrator.py` (`consolidate_all_crashes_and_pocs`, `inject_smt_witnesses_into_ipc_and_queues`, `extract_movy_traces_to_smt2_and_race`, `forward_movy_candidates_to_orthogonal_frameworks`, `run_parallel_orthogonal_scans` -> `feed_new_findings_to_leontief_priors`), `scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py` (`main()` -> `sync_live_findings_to_leontief_priors`, bei striktem Erhalt von `closed_loop_feedback_cycle() == READ_ONLY_TELEMETRY_MODE`).\n3. **Eingabe:** Graph-Layer `(mat, mat_orc, mat_obj)`, Prior-Dicts (`spectral_radius_hat`, `kappa_cond`), JSONL-Knoten + Source-Provenance, PUMA-Kontext (`clean_facts`, `quarantined_hypotheses`, `leaked_claims_stripped`), und neue nicht-synthetische/nicht-Kalibrierungs-Funde.\n4. **Verarbeitung:**\n   - `edge_memory/sync_unified_multi_graph.py`: `_scale_subspectral()` skaliert `mat`, `mat_orc`, `mat_obj` unabhängig (`max_col >= 0.85 -> * 0.80 / max_col`) ohne `mat_orc`/`mat_obj` mit `mat * 0.5`/`0.25` zu überschreiben; Solver 3 (`eisenberg_contribution`) und Solver 4 (`sherman_morrison_woodbury_update` auf reinem `leontief_effort`) werden getrennt berechnet und danach additiv kombiniert (`total_impact = leontief_effort + eisenberg_contribution`).\n   - `research/quality_atlas/release_learning.py:342`: Fehlende/boolsche/ungültige `spectral_radius_hat` oder `kappa_cond`/`condition_number` schlagen fail-closed mit `InputError` (`ValueError`) fehl statt stiller `0.0`/`1.0`-Defaults.\n   - `edge_memory/cognee_ecl_pipeline.py:373`: `cognee_knowledge_nodes` nutz"
+    }
+  ]
+}

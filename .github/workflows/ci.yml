@@ -41,11 +41,21 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt -r cloud_platform/adk_swarm_app/requirements.txt
+          pip install -r requirements-dev.txt -r cloud_platform/adk_swarm_app/requirements.txt pytest-cov
 
       - name: Run offline Python, graph, scheduler, and MCP tests
         run: |
           set -euo pipefail
+          COV_ARGS=()
+          if python -c "import pytest_cov" 2>/dev/null; then
+            COV_ARGS=(
+              --cov=src/sui_audit_workflow
+              --cov=edge_memory
+              --cov=research
+              --cov=scripts
+              --cov-report=xml:coverage.xml
+            )
+          fi
           # Exclude only live-LAN Neo4j (:7687), local-only uncommitted DB / gitignored 373k .jsonl.gz tests,
           # and the <5ms wall-clock Kuzu microbenchmark (flaky under shared runner load; see paket-e report).
           python -m pytest \
@@ -70,8 +80,21 @@ jobs:
             tests/test_telemetry_and_storage_resync.py \
             tests/test_dual_solver_smt_racer.py \
             tests/test_movy_process_supervision.py \
+            tests/test_pkg78_8op_proactive_leontief.py \
+            tests/test_pkg78_movy_scope_pruning.py \
+            tests/test_pkg78_mcp_guard_and_overwatch.py \
+            tests/test_pkg79_wal_fastpath_and_30class_adaptive.py \
+            tests/test_pkg79_migrate_to_ersin_gcp.py \
+            tests/test_release_manifest.py \
+            tests/test_pkg99_zero_json_arrow_wal_loop.py \
+            tests/test_arrow_feedback_contract_20261208.py \
+            tests/test_arrow_generation_check.py \
+            tests/test_exporter_summary_fallback_isolation.py \
+            tests/test_plan_navigation.py \
             -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
-            --junitxml=artifacts/test-results/python.xml
+            --junitxml=artifacts/test-results/python.xml \
+            "${COV_ARGS[@]}"
+          python scripts/ops/shadow_overwatch_status.py --offline-ci
 
       - name: Publish source index and test evidence
         if: always()
@@ -81,6 +104,7 @@ jobs:
           path: |
             artifacts/system-index
             artifacts/test-results
+            coverage.xml
           if-no-files-found: error
 
   rust-workspace:
@@ -119,7 +143,7 @@ jobs:
       - name: Run offline controller tests
         run: |
           set -euo pipefail
-          cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test c06_cognitive_loop --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw
+          cargo test --locked --manifest-path rust_controller/Cargo.toml --lib --bins --test c06_cognitive_loop --test ci_offline --test framework_evidence --test grpc_replay_guardrails --test math_recovery --test movy_guardrails --test property_restoration --test sync_input --test test_4d_search_space_and_ucb1 --test test_canonical_structures --test ucb1_exploration --test v11_dataflow_domain_openclaw --test v14_zero_mock_and_ucb_regressions --test pkg74_alias_ucb_regressions --test pkg74_ast_cpg_persistence
   rust-movy-adapters:
     runs-on: ubuntu-latest
     timeout-minutes: 30
