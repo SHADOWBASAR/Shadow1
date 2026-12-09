@@ -74,13 +74,13 @@ class SummaryFallbackIsolation(unittest.TestCase):
             bconn.execute(
                 "CREATE TABLE ipc_stream_telemetry (stream_id TEXT, channel_name TEXT, producer_fw TEXT, "
                 "consumer_fw TEXT, rows_transferred INTEGER, bytes_transferred INTEGER, rows_per_sec REAL, "
-                "p50_us REAL, p99_us REAL, recorded_at_ms INTEGER)"
+                "p50_us REAL, p99_us REAL, recorded_at_ms INTEGER, bytes_per_sec REAL DEFAULT 0)"
             )
             bconn.execute(
-                "INSERT INTO ipc_stream_telemetry VALUES ('s1','ch1','T1','T2',100,4096,250.0,12.0,45.0,1000)"
+                "INSERT INTO ipc_stream_telemetry VALUES ('s1','ch1','T1','T2',100,4096,250.0,12.0,45.0,1000,10240)"
             )
             bconn.execute(
-                "INSERT INTO ipc_stream_telemetry VALUES ('s2','ch2','T2','T3',50,2048,125.0,15.0,55.0,1001)"
+                "INSERT INTO ipc_stream_telemetry VALUES ('controller_to_ipc_bus','sqlite_wal_zero_json','T2','T3',50,2048,125.0,25284500,50063310,1001,5120)"
             )
             bconn.execute("CREATE TABLE ipc_validation_queue (status TEXT, evidence_tier TEXT)")
             bconn.executemany(
@@ -162,10 +162,17 @@ class SummaryFallbackIsolation(unittest.TestCase):
                     self.assertIn("\\u003cscript\\u003e", raw_body)
                     parsed = json.loads(raw_body)
                     self.assertEqual(parsed["evidence_counters"]["e3_replayed_total"], 1)
+                    streams = {s['stream_id']: s for s in parsed['ipc_bus']['streams']}
+                    for key, value in [('p50_us', 12.0), ('p99_us', 45.0)]:
+                        self.assertIsNone(streams['controller_to_ipc_bus'][key])
+                        self.assertEqual(streams['s1'][key], value)
 
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=30) as mresp:
                     self.assertEqual(mresp.status, 200)
                     metrics_txt = mresp.read().decode("utf-8")
+                    for metric in ('shadow_ipc_stream_p50_us', 'shadow_ipc_stream_p99_us'):
+                        self.assertNotIn(metric + '{stream="controller_to_ipc_bus"', metrics_txt)
+                        self.assertIn(metric + '{stream="s1",channel="ch1"}', metrics_txt)
                     self.assertIn("shadow_dataflow_sbf_valid 1", metrics_txt)
                     self.assertIn("shadow_dataflow_sbf_rows 2", metrics_txt)
                     self.assertIn("shadow_dataflow_ipc_streams_count 2", metrics_txt)

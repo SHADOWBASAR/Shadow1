@@ -33,7 +33,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from scripts.monitoring.shadow_dataflow_analytics import build_live_dataflow_snapshot
+from scripts.monitoring.shadow_dataflow_analytics import LEGACY_ESTIMATED_STREAM, build_live_dataflow_snapshot
 _ENV_DATA_ROOT = os.environ.get("SHADOW_DATA_ROOT", "").strip()
 IS_VM = bool(_ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT)) or os.path.isdir("/mnt/disks/shadow-data") or os.path.isdir("/srv/shadow/prod")
 if _ENV_DATA_ROOT and os.path.isdir(_ENV_DATA_ROOT):
@@ -1800,6 +1800,8 @@ def get_metrics_text():
                     cl = _prom_escape_label(str(ch_nm))
                     output.append(f'shadow_ipc_stream_rows_per_sec{{stream="{sl}",channel="{cl}"}} {fmt_val(rps)}')
                     output.append(f'shadow_ipc_stream_bytes_per_sec{{stream="{sl}",channel="{cl}"}} {fmt_val(bps)}')
+                    if (sid, ch_nm) == LEGACY_ESTIMATED_STREAM:
+                        continue  # No measured latency distribution for this stream.
                     output.append(f'shadow_ipc_stream_p50_us{{stream="{sl}",channel="{cl}"}} {fmt_val(p50)}')
                     output.append(f'shadow_ipc_stream_p99_us{{stream="{sl}",channel="{cl}"}} {fmt_val(p99)}')
             if "ipc_streaming_telemetry" in btbls:

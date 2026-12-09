@@ -27,6 +27,10 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+# This legacy writer scales one execution duration; it never samples IPC latency.
+LEGACY_ESTIMATED_STREAM = ('controller_to_ipc_bus', 'sqlite_wal_zero_json')
+
+
 def compute_ig_per_cpu_sec(
     prior_prob: float,
     posterior_prob: float,
@@ -558,8 +562,8 @@ def inspect_ipc_bus_readonly(ipc_dir: Path) -> dict[str, Any]:
                         "rows_transferred": int(row[4] or 0),
                         "bytes_transferred": int(row[5] or 0),
                         "rows_per_sec": float(row[6] or 0.0),
-                        "p50_us": float(row[7] or 0.0),
-                        "p99_us": float(row[8] or 0.0),
+                        "p50_us": None if row[:2] == LEGACY_ESTIMATED_STREAM else float(row[7] or 0.0),
+                        "p99_us": None if row[:2] == LEGACY_ESTIMATED_STREAM else float(row[8] or 0.0),
                     })
                 bus_info["streams_count"] = int(
                     conn.execute("SELECT COUNT(DISTINCT stream_id) FROM ipc_stream_telemetry").fetchone()[0] or 0
