@@ -163,6 +163,10 @@ class SummaryFallbackIsolation(unittest.TestCase):
                     parsed = json.loads(raw_body)
                     self.assertEqual(parsed["evidence_counters"]["e3_replayed_total"], 1)
                     streams = {s['stream_id']: s for s in parsed['ipc_bus']['streams']}
+                    self.assertEqual(set(streams), {'s1', 'controller_to_ipc_bus'})
+                    self.assertEqual(streams['controller_to_ipc_bus']['channel_name'], 'sqlite_wal_zero_json')
+                    self.assertEqual(streams['controller_to_ipc_bus']['rows_transferred'], 50)
+                    self.assertEqual(streams['controller_to_ipc_bus']['bytes_transferred'], 2048)
                     for key, value in [('p50_us', 12.0), ('p99_us', 45.0)]:
                         self.assertIsNone(streams['controller_to_ipc_bus'][key])
                         self.assertEqual(streams['s1'][key], value)
@@ -170,9 +174,13 @@ class SummaryFallbackIsolation(unittest.TestCase):
                 with urllib.request.urlopen(f"http://127.0.0.1:{port}/metrics", timeout=30) as mresp:
                     self.assertEqual(mresp.status, 200)
                     metrics_txt = mresp.read().decode("utf-8")
+                    metric_lines = metrics_txt.splitlines()
                     for metric in ('shadow_ipc_stream_p50_us', 'shadow_ipc_stream_p99_us'):
-                        self.assertNotIn(metric + '{stream="controller_to_ipc_bus"', metrics_txt)
-                        self.assertIn(metric + '{stream="s1",channel="ch1"}', metrics_txt)
+                        samples = [line for line in metric_lines if line.startswith(metric + '{')]
+                        self.assertEqual(samples, [metric + '{stream="s1",channel="ch1"} ' +
+                                                   ('12.0' if metric.endswith('p50_us') else '45.0')])
+                    self.assertIn('shadow_ipc_stream_rows_per_sec{stream="controller_to_ipc_bus",channel="sqlite_wal_zero_json"} 125', metrics_txt)
+                    self.assertIn('shadow_ipc_stream_bytes_per_sec{stream="controller_to_ipc_bus",channel="sqlite_wal_zero_json"} 5120', metrics_txt)
                     self.assertIn("shadow_dataflow_sbf_valid 1", metrics_txt)
                     self.assertIn("shadow_dataflow_sbf_rows 2", metrics_txt)
                     self.assertIn("shadow_dataflow_ipc_streams_count 2", metrics_txt)
