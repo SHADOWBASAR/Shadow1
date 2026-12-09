@@ -1351,8 +1351,9 @@ impl FullForkPtbVerifier {
         let (status, cognee_delta) = if economic_bounty_eligible {
             ("CONFIRMED_FULL_FORK_PTB_REPLAY_LIVE_GRPC", 0.985)
         } else if technical_verified {
-            // Technically valid E2 witness below $100 economic bounty threshold (no FP penalty!)
-            ("TECHNICAL_WITNESS_SUB_THRESHOLD", 0.0)
+            // Technically valid E2 witness (unhandled abort, access control break, invariant breach, reentrancy)
+            // Earns positive learning reward (0.750, matching Class 4 ConfirmedWitness in bandit policy)
+            ("TECHNICAL_WITNESS_SUB_THRESHOLD", 0.750)
         } else if !is_synthetic && ptb_commands_count >= 2 {
             ("REJECTED_UNVERIFIED_FORK_REPLAY", -0.150)
         } else {
@@ -1519,10 +1520,11 @@ impl FullForkPtbVerifier {
     ) {
         if strict_verdict.economic_bounty_eligible && !full_fork_verdict.economic_bounty_eligible {
             strict_verdict.economic_bounty_eligible = false;
-            strict_verdict.overall_verified = false;
             strict_verdict.gate_c_passed = false;
             strict_verdict.gate_c_net_extraction_usd = full_fork_verdict.net_balance_delta_usd;
             if strict_verdict.technical_verified {
+                // Technical zero-day (E2 witness) remains overall verified even if economic bounty (> $100) is unconfirmed
+                strict_verdict.overall_verified = true;
                 strict_verdict.classification = "TECHNICAL_WITNESS_SUB_THRESHOLD".to_string();
                 strict_verdict.rejection_reason = Some(format!(
                     "TECHNICAL_WITNESS_SUB_THRESHOLD (FULL_FORK_UNCONFIRMED_E3): full_fork_status={} fork_delta_usd={:.2}",
@@ -1530,6 +1532,7 @@ impl FullForkPtbVerifier {
                     full_fork_verdict.net_balance_delta_usd
                 ));
             } else {
+                strict_verdict.overall_verified = false;
                 strict_verdict.classification = "REJECTED_FP".to_string();
                 strict_verdict.rejection_reason = Some(format!(
                     "REJECTED_FULL_FORK_UNCONFIRMED: {}",

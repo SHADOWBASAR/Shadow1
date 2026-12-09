@@ -28,7 +28,7 @@ index-and-guards:
     - python scripts/release/gitops_guard.py check-doc-integrity --root .
     - python scripts/ops/shadow_overwatch_status.py --offline-ci
     - python scripts/indexing/build_system_index.py --strict-python
-    - 'COV_ARGS=""; if python -c "import pytest_cov" 2>/dev/null; then COV_ARGS="--cov=src/sui_audit_workflow --cov=edge_memory --cov=research --cov=scripts --cov-report=xml:coverage.xml"; fi; python -m pytest -q -p no:cacheprovider $COV_ARGS tests/test_gitops_guard.py tests/test_worktree_ast_4tables_query.py tests/test_pkg40_five_checkers_self_audit.py'
+    - 'COV_ARGS=""; if python -c "import pytest_cov" 2>/dev/null; then COV_ARGS="--cov=src/sui_audit_workflow --cov=edge_memory --cov=research --cov=scripts --cov-report=xml:coverage.xml"; fi; python -m pytest -q -p no:cacheprovider $COV_ARGS tests/test_gitops_guard.py tests/test_worktree_ast_4tables_query.py tests/test_pkg40_five_checkers_self_audit.py tests/test_egm_verifier_gates_and_evidence.py'
   artifacts:
     when: always
     expire_in: 7 days
