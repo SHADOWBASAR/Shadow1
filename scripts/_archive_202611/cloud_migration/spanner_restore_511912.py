@@ -17,7 +17,7 @@ import urllib.error
 import urllib.request
 
 API = "https://spanner.googleapis.com/v1/"
-PROJECT = "shadow-511912"
+PROJECT = "project-6edb9a2f-24f9-4dec-a8c"
 INSTANCE = "shadow-spanner-free"
 ACCOUNT = "silaeren2018@protonmail.com"
 DATABASES = {"cymbal": "cymbal_from_513712", "shadow_unified_graph": "shadow_graph_from_513712"}
@@ -42,7 +42,7 @@ def main() -> int:
     parser.add_argument("--execute", action="store_true")
     args = parser.parse_args()
     source = json.loads((args.export / "manifest.json").read_text(encoding="utf-8"))
-    if not source["complete"] or source["source_project"] != "shadow-9cd16-513712":
+    if not source["complete"] or source["source_project"] != "project-6edb9a2f-24f9-4dec-a8c-513712":
         raise SystemExit("Source export is incomplete or belongs to another project")
     if source["destination_project"] != PROJECT:
         raise SystemExit("Source export destination does not match explicitly selected project")

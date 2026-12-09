@@ -1,6 +1,6 @@
 """================================================================================
 SHADOW ASI-ARCH — Canonical ADK + Move Prover V1 Orchestration Pipeline
-Project: shadow-511912 | Dataset: shadow_asi_arch | Location: europe-west3
+Project: project-6edb9a2f-24f9-4dec-a8c | Dataset: shadow_asi_arch | Location: europe-west3
 Architecture:
   - 5 Strict Parameter Classes (with strict dataclass validation)
   - 5 Strictly Separated Knowledge Stores (Doku, Code, Laufzeit, Verifikation, Graph)
@@ -285,7 +285,7 @@ class CodewissenStore(BaseKnowledgeStore):
     def __init__(self):
         super().__init__(
             SourceClass.CODEWISSEN,
-            "shadow-511912.shadow_asi_arch.map1_program_nodes"
+            "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.map1_program_nodes"
         )
         self.store_dir = KNOWLEDGE_STORES_DIR / "codewissen"
 
@@ -367,7 +367,7 @@ class LaufzeitwissenStore(BaseKnowledgeStore):
     def __init__(self):
         super().__init__(
             SourceClass.LAUFZEITWISSEN,
-            "shadow-511912.shadow_asi_arch.canonical_tool_call_nodes"
+            "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.canonical_tool_call_nodes"
         )
         self.store_dir = KNOWLEDGE_STORES_DIR / "laufzeitwissen"
 
@@ -411,7 +411,7 @@ class VerifikationswissenStore(BaseKnowledgeStore):
     def __init__(self):
         super().__init__(
             SourceClass.VERIFIKATIONSWISSEN,
-            "shadow-511912.shadow_asi_arch.canonical_prover_results"
+            "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.canonical_prover_results"
         )
         self.store_dir = KNOWLEDGE_STORES_DIR / "verifikationswissen"
 
@@ -444,7 +444,7 @@ class GraphwissenStore(BaseKnowledgeStore):
     def __init__(self):
         super().__init__(
             SourceClass.GRAPHWISSEN,
-            "shadow-511912.shadow_asi_arch.canonical_12node_context_graph"
+            "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.canonical_12node_context_graph"
         )
         self.store_dir = KNOWLEDGE_STORES_DIR / "graphwissen"
 
@@ -780,10 +780,10 @@ class ExecutorAgent:
         """Execute `shadow-rust-controller audit` cleanly when live execution is requested
         and the binary is available; otherwise fail-closed without fabricated success.
         """
-        if not execute_live_commands or isolated_data_dir is not None:
+        if not execute_live_commands:
             return {
                 "executed": False,
-                "status": "SkippedOfflineOrIsolated",
+                "status": "SkippedOffline",
                 "binary": None,
                 "isolated_data_dir": str(isolated_data_dir) if isolated_data_dir is not None else None,
             }
@@ -814,7 +814,10 @@ class ExecutorAgent:
                 "reason": "target_protocol and target_module must match [A-Za-z0-9_.:-]+",
             }
         mission_id = f"{safe_proto}::{safe_mod}"
-        cmd = [str(rust_ctrl_bin), "audit", "--mission-id", mission_id]
+        cmd = [str(rust_ctrl_bin)]
+        if isolated_data_dir is not None:
+            cmd.extend(["--data-dir", str(isolated_data_dir)])
+        cmd.extend(["audit", "--mission-id", mission_id])
         if dry_run:
             cmd.append("--dry-run")
         try:
@@ -1101,7 +1104,7 @@ class VertexAiMemoryBankService:
     """Service: Consolidates episodic memory and persists durable JSONL proof records with readback."""
     def __init__(
         self,
-        project_id: str = "shadow-511912",
+        project_id: str = "project-6edb9a2f-24f9-4dec-a8c",
         dataset_id: str = "shadow_asi_arch",
         storage_path: Optional[Path | str] = None,
     ):
@@ -1186,7 +1189,7 @@ class AdkCanonicalAuditPipeline:
         self,
         ops_params: Optional[OpsParameters] = None,
         graph_params: Optional[GraphParameters] = None,
-        project_id: str = "shadow-511912",
+        project_id: str = "project-6edb9a2f-24f9-4dec-a8c",
         dataset_id: str = "shadow_asi_arch",
         memory_store_path: Optional[Path | str] = None,
         execute_live_commands: bool = False,
@@ -1238,12 +1241,13 @@ class AdkCanonicalAuditPipeline:
         target_module: str = "lending",
         execute_live_commands: Optional[bool] = None,
         isolated_data_dir: Optional[Path | str] = None,
-        execute_rust_controller: bool = False,
+        execute_rust_controller: Optional[bool] = None,
     ) -> Dict[str, Any]:
         logger.info(f"=== Starting Canonical ADK Pipeline Execution for {target_protocol}::{target_module} ===")
         t_start = time.time()
         effective_live = self.execute_live_commands if execute_live_commands is None else execute_live_commands
         effective_iso = self.isolated_data_dir if isolated_data_dir is None else isolated_data_dir
+        effective_rust_ctrl = effective_live if execute_rust_controller is None else execute_rust_controller
 
         # Phase 1: Planning & Isolated Retrieval (Dokuwissen + Codewissen)
         logger.info(f"--- {PipelinePhase.PHASE_1_RETRIEVAL_AND_CODE.value} ---")
@@ -1266,7 +1270,7 @@ class AdkCanonicalAuditPipeline:
             execute_live_commands=effective_live,
             isolated_data_dir=effective_iso,
         )
-        if execute_rust_controller:
+        if effective_rust_ctrl:
             concolic_res["rust_controller_audit"] = self.executor.run_rust_controller_audit(
                 target_protocol,
                 target_module,

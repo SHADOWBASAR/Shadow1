@@ -85,6 +85,12 @@ jobs:
             tests/test_pkg78_mcp_guard_and_overwatch.py \
             tests/test_pkg79_wal_fastpath_and_30class_adaptive.py \
             tests/test_pkg79_migrate_to_ersin_gcp.py \
+            tests/test_release_manifest.py \
+            tests/test_pkg99_zero_json_arrow_wal_loop.py \
+            tests/test_arrow_feedback_contract_20261208.py \
+            tests/test_arrow_generation_check.py \
+            tests/test_exporter_summary_fallback_isolation.py \
+            tests/test_plan_navigation.py \
             -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
             --junitxml=artifacts/test-results/python.xml \
             "${COV_ARGS[@]}"

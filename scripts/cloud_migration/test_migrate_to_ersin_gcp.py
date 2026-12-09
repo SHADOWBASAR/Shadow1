@@ -20,8 +20,8 @@ import migrate_to_ersin_gcp as mig  # noqa: E402
 
 
 def test_build_isolated_env_never_inherits_quota_project(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("CLOUDSDK_CORE_PROJECT", "shadow-511912")
-    monkeypatch.setenv("CLOUDSDK_BILLING_QUOTA_PROJECT", "shadow-511912")
+    monkeypatch.setenv("CLOUDSDK_CORE_PROJECT", "project-6edb9a2f-24f9-4dec-a8c")
+    monkeypatch.setenv("CLOUDSDK_BILLING_QUOTA_PROJECT", "project-6edb9a2f-24f9-4dec-a8c")
 
     env = mig.build_isolated_env(account="ersin.basar@web.de", project="shadow-ersin-prod")
     assert env["CLOUDSDK_CORE_DISABLE_PROMPTS"] == "1"
@@ -133,6 +133,6 @@ def test_align_canonical_avoids_self_referential_copy_when_source_equals_target(
     assert len(tvf_names) == 6
 
     cross_ds_stmts = align_mod.generate_alignment_statements(
-        "shadow-511912", "shadow_asi_arch", "shadow_asi_arch_from_513712_20261114"
+        "project-6edb9a2f-24f9-4dec-a8c", "shadow_asi_arch", "shadow_asi_arch_from_513712_20261114"
     )
     assert len(cross_ds_stmts) == len(same_ds_stmts) + 5

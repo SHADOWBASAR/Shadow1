@@ -7723,7 +7723,34 @@ impl VmExecutionBridge {
         result
     }
 
+    fn cleanup_old_skry_run_dirs(root: &Path) {
+        let Ok(entries) = std::fs::read_dir(root) else { return; };
+        let mut skry_dirs: Vec<PathBuf> = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+                    if name.starts_with("shadow_skry_") {
+                        skry_dirs.push(path);
+                    }
+                }
+            }
+        }
+        if skry_dirs.len() > 10 {
+            skry_dirs.sort_by_key(|p| {
+                std::fs::metadata(p)
+                    .and_then(|m| m.modified())
+                    .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
+            });
+            let remove_count = skry_dirs.len().saturating_sub(10);
+            for p in skry_dirs.into_iter().take(remove_count) {
+                let _ = std::fs::remove_dir_all(p);
+            }
+        }
+    }
+
     fn create_skry_run_dir(root: &Path) -> std::io::Result<PathBuf> {
+        Self::cleanup_old_skry_run_dirs(root);
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT_RUN: AtomicU64 = AtomicU64::new(0);
         for _ in 0..16 {

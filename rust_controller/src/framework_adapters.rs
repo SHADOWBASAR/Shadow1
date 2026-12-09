@@ -1434,18 +1434,18 @@ impl FullForkPtbVerifier {
                             gas_computation_cost = resp.gas_computation_cost;
                             events_count = resp.events.len();
                             let status_ok = resp.execution_status.eq_ignore_ascii_case("SUCCESS");
+                            let sim_ev_usd =
+                                crate::parallax_fork::ParallaxForkRunner::extract_net_balance_change_usd_from_events(
+                                    &resp.events,
+                                    Some(&funded_sender),
+                                    2.15,
+                                );
                             let has_concrete_effects = !resp.events.is_empty()
                                 || !resp.return_values.is_empty()
-                                || resp.gas_computation_cost > 0;
+                                || sim_ev_usd > 0.0;
                             if status_ok && resp.error_message.is_none() && has_concrete_effects {
                                 grpc_status = "vm_success".to_string();
                                 live_fork_confirmed = true;
-                                let sim_ev_usd =
-                                    crate::parallax_fork::ParallaxForkRunner::extract_net_balance_change_usd_from_events(
-                                        &resp.events,
-                                        Some(&funded_sender),
-                                        2.15,
-                                    );
                                 // Fail closed: never fall back to caller-supplied unverified `observed_delta_usd`.
                                 fork_verified_delta_usd = if sim_ev_usd > 0.0 {
                                     sim_ev_usd
@@ -1462,7 +1462,7 @@ impl FullForkPtbVerifier {
                                     .or_else(|| Some(sanitize_fork_error_detail(&resp.execution_status)));
                             } else {
                                 grpc_status = "vm_success_no_effects".to_string();
-                                vm_error_detail = Some("no_events_return_values_or_gas".to_string());
+                                vm_error_detail = Some("no_events_return_values_or_state_effects".to_string());
                             }
                         }
                         Err(grpc_err) => {

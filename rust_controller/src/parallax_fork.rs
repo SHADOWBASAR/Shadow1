@@ -1162,7 +1162,7 @@ impl ParallaxForkRunner {
             };
         }
 
-        Self::extract_real_extraction_usd_from_events(events)
+        0.0
     }
 
     pub fn extract_real_extraction_usd_from_events(events: &[serde_json::Value]) -> f64 {
@@ -3096,10 +3096,10 @@ impl ParallaxForkRunner {
                 .trim()
                 .to_string();
             let Some(pkg_bytes) = Self::resolve_symbolic_or_hex_package_32(&pkg_str) else {
-                continue;
+                return None;
             };
             if module.is_empty() || func.is_empty() {
-                continue;
+                return None;
             }
 
             let encoded_type_args: Vec<Vec<u8>> = if let Some(targs_val) = mc
@@ -3133,9 +3133,8 @@ impl ParallaxForkRunner {
                 let sanitized_args =
                     Self::strip_tx_context_call_args(raw_args, param_types.as_deref());
                 for a in &sanitized_args {
-                    if let Some(pa) = parse_ptb_arg(a) {
-                        call_args.push(pa);
-                    }
+                    let pa = parse_ptb_arg(a)?;
+                    call_args.push(pa);
                 }
             }
             parsed_cmds.push(PtbCmd::MoveCall {
@@ -3218,15 +3217,13 @@ impl ParallaxForkRunner {
                         bcs.extend_from_slice(tag_bytes);
                     }
 
-                    // arguments: Vec<Argument>
-                    let valid_args: Vec<PtbArg> = args
-                        .iter()
-                        .copied()
-                        .filter(|arg| is_arg_in_bounds(*arg, cmd_idx, encoded_inputs.len()))
-                        .collect();
-                    Self::encode_bcs_uleb128(valid_args.len() as u64, &mut bcs);
-                    for arg in valid_args {
-                        encode_ptb_arg(arg, &mut bcs);
+                    // arguments: Vec<Argument> (fail-closed if any argument index is invalid/out of bounds)
+                    if !args.iter().all(|arg| is_arg_in_bounds(*arg, cmd_idx, encoded_inputs.len())) {
+                        return None;
+                    }
+                    Self::encode_bcs_uleb128(args.len() as u64, &mut bcs);
+                    for arg in args {
+                        encode_ptb_arg(*arg, &mut bcs);
                     }
                 }
                 PtbCmd::TransferObjects { objects, address } => {
@@ -3511,6 +3508,7 @@ impl ParallaxForkRunner {
             let mut last_sim_err: Option<std::io::Error> = None;
             let mut sim_ok = false;
             for sim_ep in &sim_endpoints {
+                let is_primary = sim_ep == &self.config.grpc_endpoint;
                 match crate::vm_execution_bridge::VmExecutionBridge::simulate_transaction_grpc(
                     sim_ep,
                     &ptb_req,
@@ -3519,45 +3517,57 @@ impl ParallaxForkRunner {
                 {
                     Ok(sim_resp) => {
                         sim_ok = true;
-                        grpc_status_recorded = Some("OK".to_string());
-                        if let Some(ref em) = sim_resp.error_message {
-                            grpc_message_recorded = Some(em.replace(['\r', '\n', ';'], " "));
-                        }
-                        gas_computation_cost_mist = gas_computation_cost_mist.max(sim_resp.gas_computation_cost);
-                        gas_storage_cost_mist = gas_storage_cost_mist.max(sim_resp.gas_storage_cost);
-                        gas_storage_rebate_mist = gas_storage_rebate_mist.max(sim_resp.gas_storage_rebate);
-                        if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") {
-                            observed_sim_events.extend(sim_resp.events.iter().cloned());
-                            let real_extracted = Self::extract_net_balance_change_usd_from_events(
-                                &sim_resp.events,
-                                Some(&default_sender),
-                                2.15,
-                            );
-                            if real_extracted > gross_extraction_usd {
-                                gross_extraction_usd = real_extracted;
-                                status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
-                            } else if gross_extraction_usd <= 0.0 {
-                                status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
+                        if is_primary {
+                            grpc_status_recorded = Some("OK".to_string());
+                            if let Some(ref em) = sim_resp.error_message {
+                                grpc_message_recorded = Some(em.replace(['\r', '\n', ';'], " "));
                             }
-                        } else if Self::classify_dos_or_abort_divergence(
-                            &sim_resp.execution_status,
-                            sim_resp.error_message.as_deref(),
-                            None,
-                            None,
-                        ) {
-                            dos_abort_observed = true;
-                            if gross_extraction_usd <= 0.0 {
+                            gas_computation_cost_mist = sim_resp.gas_computation_cost;
+                            gas_storage_cost_mist = sim_resp.gas_storage_cost;
+                            gas_storage_rebate_mist = sim_resp.gas_storage_rebate;
+                            if sim_resp.execution_status.eq_ignore_ascii_case("SUCCESS") {
+                                observed_sim_events = sim_resp.events.clone();
+                                let real_extracted = Self::extract_net_balance_change_usd_from_events(
+                                    &sim_resp.events,
+                                    Some(&default_sender),
+                                    2.15,
+                                );
+                                if real_extracted > 0.0 {
+                                    gross_extraction_usd = real_extracted;
+                                    status_label = "replayed_candidate_ptb_via_tonic_grpc_extraction_observed".to_string();
+                                } else {
+                                    status_label = "replayed_candidate_ptb_via_tonic_grpc_no_extraction".to_string();
+                                }
+                            } else if Self::classify_dos_or_abort_divergence(
+                                &sim_resp.execution_status,
+                                sim_resp.error_message.as_deref(),
+                                None,
+                                None,
+                            ) {
+                                dos_abort_observed = true;
                                 status_label = format!(
                                     "replayed_candidate_ptb_dos_abort_{}",
                                     sim_resp.execution_status
                                 );
+                            } else if !sim_resp.execution_status.is_empty() {
+                                status_label = format!("replayed_candidate_ptb_status_{}", sim_resp.execution_status);
                             }
-                        } else if !sim_resp.execution_status.is_empty() && gross_extraction_usd <= 0.0 {
-                            status_label = format!("replayed_candidate_ptb_status_{}", sim_resp.execution_status);
+                        } else {
+                            // Secondary endpoint (e.g. patched control): track differential divergence without corrupting primary gas/events
+                            if Self::classify_dos_or_abort_divergence(
+                                &sim_resp.execution_status,
+                                sim_resp.error_message.as_deref(),
+                                None,
+                                None,
+                            ) {
+                                dos_abort_observed = true;
+                            }
                         }
                     }
                     Err(e) => {
-                        last_sim_err = Some(e);
+                        if is_primary {
+                            last_sim_err = Some(e);
+                        }
                     }
                 }
             }

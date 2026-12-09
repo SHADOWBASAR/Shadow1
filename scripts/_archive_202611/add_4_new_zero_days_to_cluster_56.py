@@ -4,7 +4,7 @@ Add 4 New Verified Zero-Days (JOB-TRUE-045 to JOB-TRUE-048) to Project SHADOW Cl
 Total elevated from 52 to 56 Verified Zero-Days ($1,850,386,550.50 USD TVL Risk).
 Persists to:
 1. Master Neo4j on Ubuntu PC (192.168.178.41:7687)
-2. Google Cloud BigQuery (shadow-9cd16.shadow_asi_arch.autonomous_bqai_discovery_findings)
+2. Google Cloud BigQuery (project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.autonomous_bqai_discovery_findings)
 3. Local JSON Catalogs (data/findings/ALL_56_VERIFIED_FINDINGS.json, ALL_52_VERIFIED_FINDINGS.json, data/memory/latest_verified_bounties.json)
 4. Jetson Orin Nano Edge (192.168.178.36:/home/or/shadow1/data/memory/latest_verified_bounties.json)
 """
@@ -20,7 +20,7 @@ from google.cloud import bigquery
 NEO4J_URI = "bolt://192.168.178.41:7687"
 NEO4J_USER = "neo4j"
 NEO4J_PASS = "shadow2026!"
-BQ_PROJECT = "shadow-9cd16"
+BQ_PROJECT = "project-6edb9a2f-24f9-4dec-a8c"
 BQ_DATASET = "shadow_asi_arch"
 BQ_TABLE = "autonomous_bqai_discovery_findings"
 
@@ -159,7 +159,7 @@ def main():
         print(f"  [ERR] Neo4j Sync Error: {e}")
 
     # 3. Update BigQuery shadow_asi_arch
-    print("\n[3/4] Ingesting New Findings to BigQuery (shadow-9cd16.shadow_asi_arch)...")
+    print("\n[3/4] Ingesting New Findings to BigQuery (project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch)...")
     try:
         client = bigquery.Client(project=BQ_PROJECT)
         rows_to_insert = []

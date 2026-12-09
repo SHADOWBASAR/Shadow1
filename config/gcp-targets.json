@@ -1,7 +1,7 @@
 {
   "schema_version": 2,
   "verified_on": "2026-11-19",
-  "project_id": "shadow-511912",
+  "project_id": "project-6edb9a2f-24f9-4dec-a8c",
   "project_number": "303598591671",
   "region": "europe-west3",
   "zone": "europe-west3-a",
@@ -16,7 +16,7 @@
   "vm_name": "shadow-control",
   "source_vm_name": "instance-20261104-130247",
   "runtime": {
-    "project_id": "shadow-511912",
+    "project_id": "project-6edb9a2f-24f9-4dec-a8c",
     "project_number": "303598591671",
     "account": "silaeren2018@protonmail.com",
     "vm_name": "shadow-control",
@@ -36,17 +36,17 @@
     "billing_enabled_verified": true
   },
   "buckets": {
-    "artifacts": "gs://shadow-511912-import-513712-asi-arch-artifacts",
-    "knowledge": "gs://shadow-511912-import-513712-asi-knowledge",
-    "backups": "gs://shadow-511912-import-513712-disk-and-vm-backups",
-    "knowledge_base": "gs://shadow-511912-import-513712-knowledge-base"
+    "artifacts": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-arch-artifacts",
+    "knowledge": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-knowledge",
+    "backups": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-disk-and-vm-backups",
+    "knowledge_base": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-knowledge-base"
   },
   "migration_status": "in progress: complete migration from Fatma, verify before source cost shutdown",
   "identity_note": "Project identities are explicit. Earlier source/destination assignment is superseded; no defaults changed by migration scripts.",
   "previous_destination_project_id": "shadow-9cd16",
   "cost_cutover": {
     "source_project": "shadow-9cd16-513712",
-    "destination_project": "shadow-511912",
+    "destination_project": "project-6edb9a2f-24f9-4dec-a8c",
     "source_shutdown_authorized_after_verified_migration": true,
     "source_shutdown_performed": false
   },

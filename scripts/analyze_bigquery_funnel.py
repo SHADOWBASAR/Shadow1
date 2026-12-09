@@ -17,12 +17,12 @@ from sui_audit_workflow.gcp_cloud_bridge import (  # noqa: E402
 
 
 def resolve_project_id_from_gcp_targets(explicit_project_id: Optional[str] = None) -> str:
-    """Resolve canonical project_id (`shadow-511912`) from `config/gcp-targets.json`."""
+    """Resolve canonical project_id (`project-6edb9a2f-24f9-4dec-a8c`) from `config/gcp-targets.json`."""
     if explicit_project_id and str(explicit_project_id).strip():
         return str(explicit_project_id).strip()
     cfg = load_gcp_targets_config()
     runtime = cfg.get("runtime") if isinstance(cfg.get("runtime"), dict) else {}
-    return str(cfg.get("project_id") or runtime.get("project_id") or "shadow-511912").strip() or "shadow-511912"
+    return str(cfg.get("project_id") or runtime.get("project_id") or "project-6edb9a2f-24f9-4dec-a8c").strip() or "project-6edb9a2f-24f9-4dec-a8c"
 
 
 def create_bigquery_client(

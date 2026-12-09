@@ -1,6 +1,6 @@
 """Copy generation-pinned GCS current/history objects to private archival buckets.
 
-User-authorized source 513712 -> working Protonmail project shadow-511912.
+User-authorized source 513712 -> working Protonmail project project-6edb9a2f-24f9-4dec-a8c.
 No source deletes, target overwrites, public IAM cloning or billing changes.
 """
 from __future__ import annotations
@@ -14,19 +14,19 @@ import urllib.parse
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "artifacts/cutover-2026-11-13"
-SOURCE, TARGET = "shadow-9cd16-513712", "shadow-511912"
+SOURCE, TARGET = "project-6edb9a2f-24f9-4dec-a8c-513712", "project-6edb9a2f-24f9-4dec-a8c"
 TARGET_NUMBER = "303598591671"
 spec = importlib.util.spec_from_file_location("gcs_api", Path(__file__).with_name("gcs_reverse_20261113.py"))
 api = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(api)
 FRIENDLY = {
-    "shadow-513712-asi-arch-artifacts": "shadow-511912-import-513712-asi-arch-artifacts",
-    "shadow-513712-asi-knowledge": "shadow-511912-import-513712-asi-knowledge",
-    "shadow-513712-disk-and-vm-backups": "shadow-511912-import-513712-disk-and-vm-backups",
-    "shadow-knowledge-base-513712": "shadow-511912-import-513712-knowledge-base",
-    "shadow-513712-legacy-ai-platform": "shadow-511912-import-513712-legacy-ai-platform",
-    "shadow-513712-legacy-import-content": "shadow-511912-import-513712-legacy-import-content",
-    "shadow-513712-legacy-videos": "shadow-511912-import-513712-legacy-videos",
+    "shadow-513712-asi-arch-artifacts": "project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-arch-artifacts",
+    "shadow-513712-asi-knowledge": "project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-knowledge",
+    "shadow-513712-disk-and-vm-backups": "project-6edb9a2f-24f9-4dec-a8c-import-513712-disk-and-vm-backups",
+    "shadow-knowledge-base-513712": "project-6edb9a2f-24f9-4dec-a8c-import-513712-knowledge-base",
+    "shadow-513712-legacy-ai-platform": "project-6edb9a2f-24f9-4dec-a8c-import-513712-legacy-ai-platform",
+    "shadow-513712-legacy-import-content": "project-6edb9a2f-24f9-4dec-a8c-import-513712-legacy-import-content",
+    "shadow-513712-legacy-videos": "project-6edb9a2f-24f9-4dec-a8c-import-513712-legacy-videos",
 }
 
 
@@ -42,7 +42,7 @@ def all_objects(token, bucket):
 
 
 def target_bucket(source):
-    return FRIENDLY.get(source, "shadow-511912-import-513712-" + hashlib.sha256(source.encode()).hexdigest()[:12])
+    return FRIENDLY.get(source, "project-6edb9a2f-24f9-4dec-a8c-import-513712-" + hashlib.sha256(source.encode()).hexdigest()[:12])
 
 
 def ensure_bucket(token, source, destination):

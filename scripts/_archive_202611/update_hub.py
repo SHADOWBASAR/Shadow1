@@ -6,7 +6,7 @@ with open('00-NAVIGATION-HUB.md', 'r', encoding='utf-8') as f:
 
 new_header = """# 00-NAVIGATION-HUB: Zentraler Einstiegspunkt für Project SHADOW
 **Sui Blockchain Autonomous Bug Bounty & Formal Verification Engine**  
-**Projekt-IDs:** GCP `shadow-9cd16` (Primary) / `shadow-511912` (Fallback) | Azure `056f0c00-cda9-4805-8226-ac436a76af0c` (`ersi-resource/ersi`)  
+**Projekt-IDs:** GCP `project-6edb9a2f-24f9-4dec-a8c` (Primary) / `project-6edb9a2f-24f9-4dec-a8c` (Fallback) | Azure `056f0c00-cda9-4805-8226-ac436a76af0c` (`ersi-resource/ersi`)  
 **Lokaler Arbeitsbereich:** `C:\\Users\\User\\Desktop\\Shadow1`  
 **Letzte Aktualisierung:** 2026-10-30  
 **Status:** **Cluster 100% Live (Spot VM 1 Heavy Continuous Fuzzer 32GB RAM / 100% CPU, Spot VM 2 Prover Worker 16GB, Ubuntu PC Central Neo4j 5.26 Server 16GB, Jetson Orin Nano Edge Supervisor 8GB, BigQuery 286 Rows, 56 Verifizierte Zero-Days / $1.850.386.550,50 USD TVL)**  

@@ -197,22 +197,22 @@ def check_cloud_services():
     print_header("6. GOOGLE CLOUD SERVICES (BigQuery & Cloud Storage)")
     # BigQuery
     try:
-        bq = bigquery.Client(project="shadow-9cd16")
-        query = "SELECT count(*) as cnt, max(discovered_at) as latest FROM `shadow-9cd16.shadow_asi_arch.autonomous_bqai_discovery_findings`"
+        bq = bigquery.Client(project="project-6edb9a2f-24f9-4dec-a8c")
+        query = "SELECT count(*) as cnt, max(discovered_at) as latest FROM `project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.autonomous_bqai_discovery_findings`"
         res = list(bq.query(query).result())
         cnt = res[0]["cnt"]
         latest = res[0]["latest"]
-        print(f"[OK] BigQuery (shadow-9cd16.shadow_asi_arch.autonomous_bqai_discovery_findings):")
+        print(f"[OK] BigQuery (project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.autonomous_bqai_discovery_findings):")
         print(f"     -> Live Rows: {cnt}, Latest Ingestion: {latest}")
     except Exception as e:
         print(f"[FAIL] BigQuery Check Error: {e}")
 
     # GCS Bucket
     try:
-        gcs = storage.Client(project="shadow-9cd16")
-        bucket = gcs.bucket("shadow-9cd16-asi-arch-artifacts")
+        gcs = storage.Client(project="project-6edb9a2f-24f9-4dec-a8c")
+        bucket = gcs.bucket("project-6edb9a2f-24f9-4dec-a8c-asi-arch-artifacts")
         blobs = list(bucket.list_blobs(prefix="backups/latest_full/"))
-        print(f"[OK] Google Cloud Storage (gs://shadow-9cd16-asi-arch-artifacts):")
+        print(f"[OK] Google Cloud Storage (gs://project-6edb9a2f-24f9-4dec-a8c-asi-arch-artifacts):")
         for b in blobs:
             print(f"     -> Backup Archive: {b.name} ({b.size / (1024*1024):.2f} MB, updated {b.updated})")
         doc_blobs = list(bucket.list_blobs(prefix="docs/"))

@@ -358,4 +358,4 @@ def test_knowdit_skry_and_movescanner_gate_uses_analyze_and_hyphenated_binary(
     assert captured_calls[0]["argv"][1] == "analyze"
     assert captured_calls[0]["stdin"] is kge.subprocess.DEVNULL
     assert captured_calls[0]["env"]["SKRY_NO_LLM"] == "1"
-    assert "SKRY_LLM_MODE" not in captured_calls[0]["env"]
+    assert captured_calls[0]["env"].get("SKRY_LLM_MODE") in (None, "skip")

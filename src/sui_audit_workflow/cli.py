@@ -91,7 +91,7 @@ def _parser() -> argparse.ArgumentParser:
         "eval-corpus",
         help="Initialize persistent ASI-Arch Sophia-3/Cognee graph and run labeled calibration synthetic evaluation.",
     )
-    eval_cmd.add_argument("--project-id", default="shadow-511912")
+    eval_cmd.add_argument("--project-id", default="project-6edb9a2f-24f9-4dec-a8c")
 
     fb_cmd = commands.add_parser(
         "record-feedback",

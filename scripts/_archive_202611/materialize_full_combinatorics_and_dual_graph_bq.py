@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Project SHADOW: Full Combinatorics & Dual-Graph BigQuery Materialization & Verification Engine.
 
-Dataset: `shadow-9cd16.shadow_asi_arch` (europe-west3)
+Dataset: `project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch` (europe-west3)
 
 Materializes and verifies the 5 core mathematical models:
 1. `combinatorics_4060_full_space`: 4,060 defect triplets with 6 Touch Channels,
@@ -49,7 +49,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("materialize_combinatorics_dual_graph")
 
-PROJECT_ID = "shadow-9cd16"
+PROJECT_ID = "project-6edb9a2f-24f9-4dec-a8c"
 DATASET_ID = "shadow_asi_arch"
 LOCATION = "europe-west3"
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Project SHADOW: 1:1 BigQuery to Neo4j 5.26+ and Local Store Mirroring Engine.
 
-Synchronizes the unified dual graph from BigQuery (`shadow-511912.shadow_asi_arch`)
+Synchronizes the unified dual graph from BigQuery (`project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch`)
 to:
 1. Local Neo4j 5.26 Community Server (:7687 Bolt, 4GB Heap, 4GB PageCache)
 2. Local SQLite Episodic & Property Store (`data/memory/asi_arch_memory.db`)
@@ -42,7 +42,7 @@ logging.basicConfig(
 logger = logging.getLogger("sync_bigquery_to_neo4j")
 
 _TARGETS = load_gcp_targets_config(REPO_ROOT / "config" / "gcp-targets.json")
-PROJECT_ID = os.getenv("SHADOW_GCP_PROJECT") or str(_TARGETS.get("project_id") or "shadow-511912")
+PROJECT_ID = os.getenv("SHADOW_GCP_PROJECT") or str(_TARGETS.get("project_id") or "project-6edb9a2f-24f9-4dec-a8c")
 DATASET_ID = os.getenv("SHADOW_BQ_DATASET") or str(
     (_TARGETS.get("datasets") or {}).get("canonical_projection") or "shadow_asi_arch"
 )

@@ -2,7 +2,7 @@
 """Project SHADOW: Comprehensive Cloud & Local Results Exporter.
 
 Copies and backs up all results from:
-1. Google Cloud BigQuery (`shadow-9cd16.shadow_asi_arch`):
+1. Google Cloud BigQuery (`project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch`):
    - All critical verified tables (verified_bounties, verified_invariants, cpg_nodes,
      cpg_edges, cpg_taint_flows, view_cross_protocol_bug_discovery_4stage,
      mathematical_markov_chain_model, domain findings, etc.)
@@ -42,7 +42,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("cloud_results_exporter")
 
-PROJECT_ID = "shadow-9cd16"
+PROJECT_ID = "project-6edb9a2f-24f9-4dec-a8c"
 DATASET_ID = "shadow_asi_arch"
 VM_IP = "35.242.243.240"
 VM_USER = "User"

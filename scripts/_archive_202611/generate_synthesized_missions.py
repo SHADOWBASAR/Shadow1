@@ -77,8 +77,8 @@ def main():
         "total_focused_missions": 796,
         "deterministic_noise_reduction_pct": 80.3941,
         "bigquery_eval_matrix": {
-            "table": "shadow-9cd16.shadow_asi_arch.function_defect_eval_space",
-            "fallback_table": "shadow-511912.shadow_asi_arch.function_defect_eval_space",
+            "table": "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.function_defect_eval_space",
+            "fallback_table": "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.function_defect_eval_space",
             "move_functions_count": 12458,
             "defect_classes_count": 30,
             "total_evaluation_vectors": 373740,
@@ -546,8 +546,8 @@ def main():
         "schema_version": "3.0.0",
         "timestamp_utc": "2026-10-30T12:15:00Z",
         "system_context": {
-            "gcp_project": "shadow-9cd16",
-            "gcp_fallback_project": "shadow-511912",
+            "gcp_project": "project-6edb9a2f-24f9-4dec-a8c",
+            "gcp_fallback_project": "project-6edb9a2f-24f9-4dec-a8c",
             "bigquery_dataset": "shadow_asi_arch",
             "azure_subscription": "056f0c00-cda9-4805-8226-ac436a76af0c",
             "neo4j_endpoint": "bolt://192.168.178.41:7687",

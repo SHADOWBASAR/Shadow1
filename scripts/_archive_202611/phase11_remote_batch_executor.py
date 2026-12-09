@@ -509,7 +509,7 @@ def main():
             "title": "Phase 11: 8-Framework Multi-Protocol Batch Execution, TreeTracer PoCs, Formal Specs & SMT Proofs",
             "timestamp_utc": datetime.now(timezone.utc).isoformat(),
             "execution_node": "shadow-control",
-            "project": "shadow-511912",
+            "project": "project-6edb9a2f-24f9-4dec-a8c",
             "zone": "europe-west3-a",
             "total_execution_time_sec": total_elapsed,
             "zero_belobog_doctrine": "Enforced. Pure Movy v0.0.4 Sovereign Core + 8 Orthogonal Frameworks.",

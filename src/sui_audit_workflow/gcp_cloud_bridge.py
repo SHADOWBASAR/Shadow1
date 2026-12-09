@@ -234,7 +234,7 @@ class CloudCodeAssistConfig:
 
     api_endpoint: str = "cloudaicompanion.googleapis.com"
     service_name: str = "cloud_code_assist"
-    enabled_projects: tuple[str, ...] = ("shadow-511912",)
+    enabled_projects: tuple[str, ...] = ("project-6edb9a2f-24f9-4dec-a8c",)
     features: tuple[str, ...] = (
         "code_generation",
         "code_explanation",
@@ -495,8 +495,8 @@ class ThreeLayerMemoryAndSearchBridge:
         default_project = str(
             self.gcp_targets.get("project_id")
             or os.getenv("GOOGLE_CLOUD_PROJECT")
-            or "shadow-511912"
-        ).strip() or "shadow-511912"
+            or "project-6edb9a2f-24f9-4dec-a8c"
+        ).strip() or "project-6edb9a2f-24f9-4dec-a8c"
         self.gcp_project_primary = (
             str(gcp_project_primary).strip()
             if gcp_project_primary is not None and str(gcp_project_primary).strip()

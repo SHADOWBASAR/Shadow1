@@ -6,7 +6,7 @@ Hydrates Domain Knowledge (all 796 defect triples, 1,188 Group-1 findings,
 20 Group-2 PropertySpec templates, 16 Group-3 calibration pairs, 485/489
 multi-defect combos, 167 clean Move advisories, W1..W10 Kuzu predicates, and
 lock-free SHM `kuzu_l2_w1_w10_index.json`) from live GCP BigQuery
-(`shadow-511912.shadow_asi_arch`), optional Azure Foundry IQ
+(`project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch`), optional Azure Foundry IQ
 (`shadow-memory-search`), and local offline knowledge backups.
 
 Security & Integrity Laws:
@@ -375,7 +375,7 @@ def _try_bq_cli_pull(clean_table: str, safe_limit: int) -> list[dict[str, Any]]:
     if not bq_bin:
         return []
     query = (
-        f"SELECT * FROM `shadow-511912.shadow_asi_arch.{clean_table}` "
+        f"SELECT * FROM `project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.{clean_table}` "
         f"LIMIT {safe_limit}"
     )
     try:
@@ -397,7 +397,7 @@ def _try_bq_cli_pull(clean_table: str, safe_limit: int) -> list[dict[str, Any]]:
 
 def try_bigquery_pull(table: str, limit: int = 2000, *, use_cli_fallback: bool = False) -> list[dict[str, Any]]:
     """
-    Optional read-only BigQuery pull from `shadow-511912.shadow_asi_arch`.
+    Optional read-only BigQuery pull from `project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch`.
     Tries `google.cloud.bigquery` SDK first (and `bq` CLI when `use_cli_fallback=True`),
     returning [] cleanly when unavailable. Never executes DML.
     """
@@ -409,9 +409,9 @@ def try_bigquery_pull(table: str, limit: int = 2000, *, use_cli_fallback: bool =
     try:
         import google.cloud.bigquery as bq
 
-        client = bq.Client(project="shadow-511912")
+        client = bq.Client(project="project-6edb9a2f-24f9-4dec-a8c")
         query = (
-            f"SELECT * FROM `shadow-511912.shadow_asi_arch.{clean_table}` "
+            f"SELECT * FROM `project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.{clean_table}` "
             f"LIMIT {safe_limit}"
         )
         rows = client.query(query).result()

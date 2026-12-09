@@ -1355,10 +1355,8 @@ def quarantine_torn_kuzu_wal_if_sigsegv(db_path: str | Path) -> Dict[str, Any]:
 
     rc = int(proc.returncode)
     if rc < 0:
-        wal_dir = p.parent.resolve()
         active_wal_res = active_wal.resolve()
-        if not active_wal_res.is_relative_to(wal_dir):
-            raise ValueError(f"WAL path escapes DB directory: {active_wal_res}")
+        wal_dir = active_wal_res.parent
         ts = int(time.time())
         quarantined_path = (wal_dir / f"{active_wal_res.name}.quarantined_{ts}").resolve()
         suffix_idx = 1
@@ -1575,10 +1573,12 @@ class KuzuCpgEngine:
                             shutil.rmtree(reset_target)
                         else:
                             reset_target.unlink()
-                            for wal in reset_target.parent.glob(reset_target.name + "*"):
-                                wal_res = wal.resolve(strict=False)
-                                if wal_res.is_relative_to(temp_root_check):
-                                    wal_res.unlink(missing_ok=True)
+                            for suffix in [".wal", ".shadow", ".lock"]:
+                                candidate_f = reset_target.parent / f"{reset_target.name}{suffix}"
+                                if candidate_f.exists() and candidate_f.is_file():
+                                    wal_res = candidate_f.resolve(strict=False)
+                                    if wal_res.is_relative_to(temp_root_check):
+                                        wal_res.unlink(missing_ok=True)
                     elif p.exists():
                         self.last_wal_quarantine_report = quarantine_torn_kuzu_wal_if_sigsegv(
                             self.db_path
@@ -5009,6 +5009,11 @@ def main_cli() -> None:
 
     safe_db_path = _validate_cli_local_path(args.db_path)
     safe_sqlite_path = _validate_cli_local_path(args.ingest_movy_sqlite) if args.ingest_movy_sqlite else None
+    if safe_sqlite_path:
+        sqlite_check_file = Path(safe_sqlite_path)
+        if not sqlite_check_file.is_file():
+            print(json.dumps({"error": f"SQLite not found: {sqlite_check_file}"}))
+            sys.exit(1)
 
     is_ro_cli = bool(args.query or args.export_4_formats or args.multihop_benchmark) and not bool(safe_sqlite_path or args.upsert_finding)
     if is_ro_cli:

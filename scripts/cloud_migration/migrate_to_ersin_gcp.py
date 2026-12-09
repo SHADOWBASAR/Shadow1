@@ -38,10 +38,10 @@ ARTIFACTS_DIR = WORKSPACE_DIR / "artifacts"
 ALIGN_SCRIPT = Path(__file__).resolve().parent / "align_canonical_bq_views_and_tvfs.py"
 
 DEFAULT_DEST_ACCOUNT = "ersin.basar@web.de"
-DEFAULT_SOURCE_BQ_PROJECT = "shadow-9cd16-513712"
+DEFAULT_SOURCE_BQ_PROJECT = "project-6edb9a2f-24f9-4dec-a8c-513712"
 DEFAULT_SOURCE_BQ_ACCOUNT = "Ersin-basar@gmx.de"
 DEFAULT_SOURCE_IAM_ACCOUNT = "fatmabasar001@gmail.com"
-DEFAULT_SUSPENDED_PROJECT = "shadow-511912"
+DEFAULT_SUSPENDED_PROJECT = "project-6edb9a2f-24f9-4dec-a8c"
 DEFAULT_SUSPENDED_ACCOUNT = "silaeren2018@protonmail.com"
 
 DEFAULT_REGION = "europe-west3"
@@ -85,10 +85,10 @@ BUCKET_SUFFIXES = {
 }
 
 SUSPENDED_SOURCE_BUCKETS = {
-    "artifacts": "gs://shadow-511912-import-513712-asi-arch-artifacts",
-    "knowledge": "gs://shadow-511912-import-513712-asi-knowledge",
-    "backups": "gs://shadow-511912-import-513712-disk-and-vm-backups",
-    "knowledge_base": "gs://shadow-511912-import-513712-knowledge-base",
+    "artifacts": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-arch-artifacts",
+    "knowledge": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-knowledge",
+    "backups": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-disk-and-vm-backups",
+    "knowledge_base": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-knowledge-base",
 }
 
 LEGACY_SOURCE_BUCKETS = {
@@ -224,7 +224,7 @@ def _write_report(report_path: str, rendered: str) -> None:
 
 
 def _billing_project_flag(project: str | None) -> str:
-    """Return an explicit --billing-project flag so gcloud never falls back to shadow-511912."""
+    """Return an explicit --billing-project flag so gcloud never falls back to project-6edb9a2f-24f9-4dec-a8c."""
     if project and not project.startswith("<"):
         return f"--billing-project={project}"
     return FLAG_EMPTY_BILLING_PROJECT

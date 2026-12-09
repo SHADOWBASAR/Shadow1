@@ -4,8 +4,8 @@ Full System Backup, BigQuery Resync & Jetson Readable Mirror Script
 1. Syncs all 16 findings to BigQuery and generates a local JSON mirror.
 2. Creates ALL_16_VERIFIED_FINDINGS.md and JSON for human readability.
 3. Uploads full readable backup to Jetson Orin Nano (/home/or/shadow1/readable_backup/ and bigquery_mirror/).
-4. Packages a complete archive and uploads to GCS gs://shadow-9cd16-asi-arch-artifacts/backups/latest_full/.
-5. Copies all markdown docs to GCS gs://shadow-9cd16-asi-arch-artifacts/docs/ for web/cloud readability.
+4. Packages a complete archive and uploads to GCS gs://project-6edb9a2f-24f9-4dec-a8c-asi-arch-artifacts/backups/latest_full/.
+5. Copies all markdown docs to GCS gs://project-6edb9a2f-24f9-4dec-a8c-asi-arch-artifacts/docs/ for web/cloud readability.
 """
 import os
 import sys
@@ -150,7 +150,7 @@ def create_markdown_and_json_findings(findings):
     return md_path, json_path
 
 def sync_to_bigquery(findings):
-    print("[3] Synchronizing findings to BigQuery (shadow-9cd16.shadow_asi_arch)...")
+    print("[3] Synchronizing findings to BigQuery (project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch)...")
     client = bigquery.Client(project=GCP_PROJECT)
     table_id = f"{GCP_PROJECT}.{BQ_DATASET}.autonomous_bqai_discovery_findings"
     

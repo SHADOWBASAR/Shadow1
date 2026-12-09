@@ -2,7 +2,7 @@
 """
 Write Verified Ground-Truth & Cross-Protocol Findings directly to:
 1. Neo4j (configured via NEO4J_URI / NEO4J_USER / NEO4J_PASSWORD)
-2. BigQuery (`shadow-511912.shadow_asi_arch.verified_invariants`, idempotent by job_id)
+2. BigQuery (`project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.verified_invariants`, idempotent by job_id)
 """
 
 from __future__ import annotations
@@ -89,7 +89,7 @@ FINDINGS = [
 
 def resolve_bq_target() -> tuple[str, str, str]:
     targets = load_gcp_targets_config(REPO_ROOT / "config" / "gcp-targets.json")
-    project_id = os.getenv("SHADOW_GCP_PROJECT") or str(targets.get("project_id") or "shadow-511912")
+    project_id = os.getenv("SHADOW_GCP_PROJECT") or str(targets.get("project_id") or "project-6edb9a2f-24f9-4dec-a8c")
     dataset_id = os.getenv("SHADOW_BQ_DATASET") or str(
         (targets.get("datasets") or {}).get("canonical_projection") or "shadow_asi_arch"
     )

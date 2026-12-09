@@ -3,7 +3,7 @@
 scripts/cloud_migration/align_canonical_bq_views_and_tvfs.py
 
 Idempotent additive alignment of canonical BigQuery views, tables, and TVFs
-in shadow-511912.shadow_asi_arch from imported knowledge datasets.
+in project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch from imported knowledge datasets.
 - Creates/aligns tables/views:
   - dual_graph_nodes
   - dual_graph_edges
@@ -30,7 +30,7 @@ from pathlib import Path
 WORKSPACE_DIR = Path(__file__).resolve().parent.parent.parent
 CONFIG_PATH = WORKSPACE_DIR / "config" / "gcp-targets.json"
 
-DEFAULT_PROJECT_ID = "shadow-511912"
+DEFAULT_PROJECT_ID = "project-6edb9a2f-24f9-4dec-a8c"
 DEFAULT_DATASET_ID = "shadow_asi_arch"
 DEFAULT_SOURCE_DATASET = "shadow_asi_arch_from_513712_20261114"
 FALLBACK_SOURCE_DATASET = "shadow_asi_arch_from_513712_20261113"

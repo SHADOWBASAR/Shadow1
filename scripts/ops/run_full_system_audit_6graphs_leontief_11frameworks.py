@@ -36,7 +36,10 @@ from edge_memory.sync_unified_multi_graph import (
     verify_arcadedb_revision_consistency_readonly,
     verify_helixdb_hybrid_vector_to_graph_gate,
 )
-from scripts.knowdit_rex_ityfuzz_graph_engine import analyze_package
+from scripts.knowdit_rex_ityfuzz_graph_engine import (
+    _DEFECT_TO_ATLAS_CLASS,
+    analyze_package,
+)
 from src.sui_audit_workflow.azure_paths import resolve_bin_dir
 from src.sui_audit_workflow.nonlinear_graph_engine import (
     SparseCsrMatrix,
@@ -74,9 +77,11 @@ _SMT_TEMPLATE_BY_DEFECT: dict[str, tuple[str, str, str]] = {
         "(set-logic QF_BV)\n"
         "(declare-const val (_ BitVec 256))\n"
         "(declare-const shift (_ BitVec 256))\n"
+        "(declare-const shift_checked (_ BitVec 256))\n"
         "(assert (bvugt shift (_ bv0 256)))\n"
         "(assert (bvult shift (_ bv256 256)))\n"
-        "(assert (= (bvlshr (bvshl val shift) shift) val))\n"
+        "(assert (=> (= shift_checked (_ bv1 256)) (= (bvlshr (bvshl val shift) shift) val)))\n"
+        "(assert (= shift_checked (_ bv1 256)))\n"
         "(assert (not (= (bvlshr (bvshl val shift) shift) val)))\n"
         "(check-sat)\n",
     ),
@@ -86,10 +91,11 @@ _SMT_TEMPLATE_BY_DEFECT: dict[str, tuple[str, str, str]] = {
         "(declare-const a (_ BitVec 256))\n"
         "(declare-const b (_ BitVec 256))\n"
         "(declare-const c (_ BitVec 256))\n"
-        "(assert (bvugt b (_ bv1 256)))\n"
+        "(assert (= b (_ bv10000 256)))\n"
         "(assert (bvugt c (_ bv1 256)))\n"
+        "(assert (bvult c (_ bv1000 256)))\n"
+        "(assert (bvugt a (_ bv1 256)))\n"
         "(assert (bvult a (_ bv1000000 256)))\n"
-        "(assert (bvult c (_ bv1000000 256)))\n"
         "(assert (bvult (bvmul (bvudiv a b) c) (bvudiv (bvmul a c) b)))\n"
         "(check-sat)\n"
         "(get-value (a b c))\n",
@@ -97,10 +103,13 @@ _SMT_TEMPLATE_BY_DEFECT: dict[str, tuple[str, str, str]] = {
         "(declare-const a (_ BitVec 256))\n"
         "(declare-const b (_ BitVec 256))\n"
         "(declare-const c (_ BitVec 256))\n"
+        "(declare-const res (_ BitVec 256))\n"
+        "(declare-const precision_guarded (_ BitVec 256))\n"
         "(assert (bvugt b (_ bv1 256)))\n"
         "(assert (bvugt c (_ bv1 256)))\n"
-        "(assert (= (bvudiv (bvmul a c) b) (bvudiv (bvmul a c) b)))\n"
-        "(assert (bvult (bvudiv (bvmul a c) b) (bvudiv (bvmul a c) b)))\n"
+        "(assert (=> (= precision_guarded (_ bv1 256)) (= res (bvudiv (bvmul a c) b))))\n"
+        "(assert (= precision_guarded (_ bv1 256)))\n"
+        "(assert (not (= res (bvudiv (bvmul a c) b))))\n"
         "(check-sat)\n",
     ),
     "C1": (
@@ -114,9 +123,11 @@ _SMT_TEMPLATE_BY_DEFECT: dict[str, tuple[str, str, str]] = {
         "(get-value (has_cap mutates_shared))\n",
         "(set-logic QF_BV)\n"
         "(declare-const has_cap (_ BitVec 256))\n"
+        "(declare-const caller_authorized (_ BitVec 256))\n"
         "(declare-const mutates_shared (_ BitVec 256))\n"
+        "(assert (= caller_authorized has_cap))\n"
+        "(assert (=> (= mutates_shared (_ bv1 256)) (= caller_authorized (_ bv1 256))))\n"
         "(assert (= mutates_shared (_ bv1 256)))\n"
-        "(assert (= has_cap (_ bv1 256)))\n"
         "(assert (= has_cap (_ bv0 256)))\n"
         "(check-sat)\n",
     ),
@@ -131,10 +142,14 @@ _SMT_TEMPLATE_BY_DEFECT: dict[str, tuple[str, str, str]] = {
         "(get-value (borrowed repaid))\n",
         "(set-logic QF_BV)\n"
         "(declare-const borrowed (_ BitVec 256))\n"
+        "(declare-const fee (_ BitVec 256))\n"
         "(declare-const repaid (_ BitVec 256))\n"
+        "(declare-const receipt_destroyed (_ BitVec 256))\n"
         "(assert (bvugt borrowed (_ bv0 256)))\n"
-        "(assert (bvuge repaid borrowed))\n"
-        "(assert (bvult repaid borrowed))\n"
+        "(assert (bvuge fee (_ bv0 256)))\n"
+        "(assert (=> (= receipt_destroyed (_ bv1 256)) (bvuge repaid (bvadd borrowed fee))))\n"
+        "(assert (= receipt_destroyed (_ bv1 256)))\n"
+        "(assert (bvult repaid (bvadd borrowed fee)))\n"
         "(check-sat)\n",
     ),
     "E1": (
@@ -152,9 +167,11 @@ _SMT_TEMPLATE_BY_DEFECT: dict[str, tuple[str, str, str]] = {
         "(declare-const now_ms (_ BitVec 256))\n"
         "(declare-const pub_ms (_ BitVec 256))\n"
         "(declare-const max_age (_ BitVec 256))\n"
+        "(declare-const oracle_accepted (_ BitVec 256))\n"
         "(assert (= max_age (_ bv60000 256)))\n"
         "(assert (bvuge now_ms pub_ms))\n"
-        "(assert (bvule (bvsub now_ms pub_ms) max_age))\n"
+        "(assert (=> (= oracle_accepted (_ bv1 256)) (bvule (bvsub now_ms pub_ms) max_age)))\n"
+        "(assert (= oracle_accepted (_ bv1 256)))\n"
         "(assert (bvugt (bvsub now_ms pub_ms) max_age))\n"
         "(check-sat)\n",
     ),
@@ -717,9 +734,15 @@ def _evaluate_smt_dual_solver(
         if not binary:
             return "UNAVAILABLE"
         out = runner([binary, *args], 10)
-        first_line = (out.get("stdout") or "").strip().splitlines()[0].strip().lower() if (out.get("stdout") or "").strip() else ""
-        if first_line in ("sat", "unsat"):
+        stdout = (out.get("stdout") or "").strip()
+        stderr = (out.get("stderr") or "").strip()
+        first_line = stdout.splitlines()[0].strip().lower() if stdout else ""
+        if first_line in ("sat", "unsat", "unknown"):
             return first_line
+        if "timed out" in stderr.lower() or "timeout" in stderr.lower() or "timeout" in stdout.lower():
+            return "timeout"
+        if "unknown" in stdout.lower():
+            return "unknown"
         return "error"
 
     z3_cand = _run_solver(z3_bin, ["-smt2", str(cand_file)])
@@ -852,7 +875,32 @@ def audit_eleven_frameworks_and_e2_corroboration(
         )[: max(1, int(max_packages))]
         for pkg_dir in pkg_dirs:
             packages_analyzed += 1
-            analyze_package(pkg_dir, explicit_protocol=pkg_dir.name)
+            pkg_res = analyze_package(pkg_dir, explicit_protocol=pkg_dir.name)
+            for kfn in pkg_res.get("functions", []):
+                mod = kfn.get("module_id", f"{pkg_dir.name}::{pkg_dir.stem}")
+                fn_name = kfn.get("name", "anonymous")
+                is_view = fn_name.startswith(("get_", "is_", "has_")) or kfn.get("visibility") == "private"
+                scanned_functions.append({
+                    "module": mod,
+                    "function": fn_name,
+                    "file": kfn.get("file", str(pkg_dir)),
+                    "line": 1,
+                    "is_pure_view_or_helper": is_view,
+                    "call_degree": 1 if is_view else 3,
+                })
+                for d in kfn.get("defects", []):
+                    atlas_classes = _DEFECT_TO_ATLAS_CLASS.get(d, [])
+                    for ac in atlas_classes:
+                        if ac in _SMT_TEMPLATE_BY_DEFECT:
+                            raw_candidates.append({
+                                "file": kfn.get("file", str(pkg_dir)),
+                                "protocol": pkg_dir.name,
+                                "module": mod,
+                                "function": fn_name,
+                                "line": 1,
+                                "defect_class": ac,
+                                "snippet": f"knowdit_defect: {d}",
+                            })
             for move_file in sorted(pkg_dir.rglob("*.move"))[:20]:
                 fns, cands = _scan_move_file_for_risks(move_file, pkg_dir.name)
                 scanned_functions.extend(fns)

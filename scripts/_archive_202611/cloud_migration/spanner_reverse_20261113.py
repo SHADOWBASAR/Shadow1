@@ -16,8 +16,8 @@ import tarfile
 import urllib.error
 import urllib.request
 
-SOURCE = "shadow-9cd16-513712"
-DESTINATION = "shadow-9cd16"
+SOURCE = "project-6edb9a2f-24f9-4dec-a8c-513712"
+DESTINATION = "project-6edb9a2f-24f9-4dec-a8c"
 ACCOUNT = "fatmabasar001@gmail.com"
 API = "https://spanner.googleapis.com/v1/"
 

@@ -347,7 +347,7 @@ def sophia_memory_status() -> dict[str, Any]:
 
 @mcp.tool()
 def export_bigquery_graph_ddl(
-    project_id: str = "shadow-511912",
+    project_id: str = "project-6edb9a2f-24f9-4dec-a8c",
     dataset_id: str = "sui_security_graph",
 ) -> dict[str, str]:
     """Export Google Cloud BigQuery Property Graph (ISO GQL) DDL for the Sui knowledge graph."""
@@ -397,7 +397,7 @@ def steer_cloud_code_assist_and_router(
     task: Literal["rust_kernel", "move_harness", "terraform_adc", "invariant_synthesis"],
     prompt: str,
     preferred_provider: Literal["azure_model_router", "openclaw_gpt61_sol", "vertex_ai", "cloud_code_assist", "gemini_api", "auto"] = "auto",
-    project_id: str = "shadow-511912",
+    project_id: str = "project-6edb9a2f-24f9-4dec-a8c",
     max_tokens: int = 2000,
 ) -> dict[str, Any]:
     """Directly calls OpenClaw gpt-6.1-sol, Azure Model Router (500,000 TPM), Vertex AI, and Cloud Code Assist for formal invariant synthesis and Rust/Move harness generation."""
@@ -582,7 +582,7 @@ def resolve_gcp_target_binding() -> dict[str, str]:
     cfg = load_gcp_targets_config()
     runtime = cfg.get("runtime") if isinstance(cfg.get("runtime"), dict) else {}
     accounts = cfg.get("accounts") if isinstance(cfg.get("accounts"), dict) else {}
-    project_id = str(cfg.get("project_id") or runtime.get("project_id") or "shadow-511912").strip() or "shadow-511912"
+    project_id = str(cfg.get("project_id") or runtime.get("project_id") or "project-6edb9a2f-24f9-4dec-a8c").strip() or "project-6edb9a2f-24f9-4dec-a8c"
     region = str(cfg.get("region") or "europe-west3").strip() or "europe-west3"
     expected_account = str(
         runtime.get("account") or accounts.get("project_current_owner") or "silaeren2018@protonmail.com"
@@ -625,7 +625,7 @@ def query_bigquery_nonlinear_graph_and_ai(
     dataset_id: str = "shadow_asi_arch",
     limit: int = 5,
 ) -> dict[str, Any]:
-    """Executes live BigQuery ISO GQL (GRAPH shadow_asi_arch.shadow_nonlinear_4map_graph MATCH ...) + AI.GENERATE + ML.GENERATE_TEXT_EMBEDDING directly against shadow-511912.shadow_asi_arch to find new multi-protocol vulnerability combinations."""
+    """Executes live BigQuery ISO GQL (GRAPH shadow_asi_arch.shadow_nonlinear_4map_graph MATCH ...) + AI.GENERATE + ML.GENERATE_TEXT_EMBEDDING directly against project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch to find new multi-protocol vulnerability combinations."""
     start_t = time.perf_counter()
     binding = resolve_gcp_target_binding()
     resolved_project = resolve_project_id_from_gcp_targets(project_id)
@@ -1711,9 +1711,9 @@ def get_live_vm_and_belobog_telemetry(
     include_graph_storage_status: bool = True,
     vm_name: str = os.getenv("SHADOW_MASTER_VM", "shadow-control"),
     vm_zone: str = os.getenv("SHADOW_MASTER_VM_ZONE", "europe-west3-a"),
-    project_id: str = os.getenv("GOOGLE_CLOUD_PROJECT", "shadow-511912"),
+    project_id: str = os.getenv("GOOGLE_CLOUD_PROJECT", "project-6edb9a2f-24f9-4dec-a8c"),
 ) -> dict[str, Any]:
-    """Direct Antigravity IDE live monitoring bridge to Cloud-VM shadow-control (shadow-511912, europe-west3-a)
+    """Direct Antigravity IDE live monitoring bridge to Cloud-VM shadow-control (project-6edb9a2f-24f9-4dec-a8c, europe-west3-a)
     and all Graph/Memory/Knowledge storage engines (Zero-Belobog Doctrine: Movy v0.0.4, Sui Prover,
     Kùzu Multi-Hop CPG, 5 Knowledge Stores, Neo4j VM & Ubuntu PC, Sophia III, Cognee ECL, BigQuery).
     """

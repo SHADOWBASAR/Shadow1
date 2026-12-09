@@ -9,7 +9,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "artifacts/cutover-2026-11-13"
-BUCKET = "shadow-511912-import-513712-disk-and-vm-backups"
+BUCKET = "project-6edb9a2f-24f9-4dec-a8c-import-513712-disk-and-vm-backups"
 spec = importlib.util.spec_from_file_location("gcs", Path(__file__).with_name("gcs_reverse_20261113.py"))
 api = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(api)
@@ -53,7 +53,7 @@ def main():
     validation = OUT / "spanner-export-validation.json"
     if validation.exists():
         results.append(upload(token, validation, "cutover/spanner"))
-    index = {"target_project": "shadow-511912", "bucket": BUCKET, "proofs": results,
+    index = {"target_project": "project-6edb9a2f-24f9-4dec-a8c", "bucket": BUCKET, "proofs": results,
              "all_cloud_readbacks_verified": True}
     index_path = OUT / "gcs-metadata-archive-index.json"
     index_path.write_text(json.dumps(index, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

@@ -22,7 +22,7 @@ NEO4J_URI = "bolt://192.168.178.41:7687"
 NEO4J_USER = "neo4j"
 NEO4J_PASS = "shadow2026!"
 
-BQ_PROJECT = "shadow-9cd16"
+BQ_PROJECT = "project-6edb9a2f-24f9-4dec-a8c"
 BQ_DATASET = "shadow_asi_arch"
 BQ_TABLE = f"{BQ_PROJECT}.{BQ_DATASET}.autonomous_bqai_discovery_findings"
 

@@ -23,7 +23,7 @@ from pathlib import Path
 WORKSPACE_DIR = Path(__file__).resolve().parent.parent
 CONFIG_PATH = WORKSPACE_DIR / "config" / "gcp-targets.json"
 
-TARGET_PROJECT_ID = "shadow-511912"
+TARGET_PROJECT_ID = "project-6edb9a2f-24f9-4dec-a8c"
 TARGET_DATASET_ID = "shadow_asi_arch"
 if CONFIG_PATH.exists():
     try:

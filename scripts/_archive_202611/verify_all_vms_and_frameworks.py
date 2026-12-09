@@ -79,11 +79,11 @@ def check_neo4j():
 
 def check_bigquery():
     print(f"\n==========================================")
-    print(f"[*] CHECKING GOOGLE CLOUD BIGQUERY (shadow-9cd16)")
+    print(f"[*] CHECKING GOOGLE CLOUD BIGQUERY (project-6edb9a2f-24f9-4dec-a8c)")
     print(f"==========================================")
     try:
-        client = bigquery.Client(project="shadow-9cd16")
-        query = "SELECT count(*) as cnt FROM `shadow-9cd16.shadow_asi_arch.autonomous_bqai_discovery_findings`"
+        client = bigquery.Client(project="project-6edb9a2f-24f9-4dec-a8c")
+        query = "SELECT count(*) as cnt FROM `project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.autonomous_bqai_discovery_findings`"
         query_job = client.query(query)
         res = list(query_job.result())
         cnt = res[0]["cnt"]

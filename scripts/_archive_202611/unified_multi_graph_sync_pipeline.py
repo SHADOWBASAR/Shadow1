@@ -4,7 +4,7 @@ Project SHADOW: Unified Multi-Graph and Memory Synchronization Pipeline.
 Aligns with docs/02, docs/07, docs/08, and docs/10.
 
 Synchronizes and validates consistency across:
-1. BigQuery (shadow-9cd16.shadow_asi_arch):
+1. BigQuery (project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch):
    - verified_invariants (3+ verified invariants)
    - verified_bounties (17 ground truth findings)
    - cpg_nodes (Code Property Graph AST/CFG/DFG nodes, lending_pool call & type graph)
@@ -46,7 +46,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("unified_multi_graph_sync")
 
-PROJECT_ID = "shadow-9cd16"
+PROJECT_ID = "project-6edb9a2f-24f9-4dec-a8c"
 DATASET_ID = "shadow_asi_arch"
 LOCAL_NEO4J_URI = os.getenv("NEO4J_URI", "bolt://127.0.0.1:7687")
 LOCAL_NEO4J_USER = os.getenv("NEO4J_USER", "neo4j")
@@ -422,7 +422,7 @@ def sync_bigquery_tables(client: bigquery.Client) -> Dict[str, Any]:
     """Ensures verified_bounties, cpg_nodes, cpg_edges, and cpg_taint_flows exist
     and are populated with complete, consistent data in BigQuery shadow_asi_arch.
     """
-    logger.info("Synchronizing BigQuery tables in dataset shadow-9cd16.shadow_asi_arch...")
+    logger.info("Synchronizing BigQuery tables in dataset project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch...")
     results = {}
 
     # 1. verified_bounties table DDL & Data

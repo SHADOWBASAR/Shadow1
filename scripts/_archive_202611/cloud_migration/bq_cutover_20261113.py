@@ -1,4 +1,4 @@
-"""Preserve the complete 513712 BigQuery source in Proton's shadow-511912.
+"""Preserve the complete 513712 BigQuery source in Proton's project-6edb9a2f-24f9-4dec-a8c.
 
 Replica datasets only; no source mutation or existing destination replacement.
 Run without --apply to inventory. Credentials never leave process memory.
@@ -18,7 +18,7 @@ import uuid
 SPEC = importlib.util.spec_from_file_location("bq_base", pathlib.Path(__file__).with_name("bq_reverse_20261113.py"))
 bq = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(bq)
-bq.DEST = "shadow-511912"
+bq.DEST = "project-6edb9a2f-24f9-4dec-a8c"
 bq.OUT = pathlib.Path(__file__).resolve().parents[2] / "artifacts/cutover-2026-11-13"
 bq.ACCOUNTS = {bq.SOURCE: "fatmabasar001@gmail.com", bq.DEST: "silaeren2018@protonmail.com"}
 REPLICAS = {ds: ds + "_from_513712_20261113" for ds in bq.DATASETS}

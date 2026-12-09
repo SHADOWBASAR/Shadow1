@@ -14,8 +14,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-SOURCE = "shadow-9cd16-513712"
-TARGET = "shadow-511912"
+SOURCE = "project-6edb9a2f-24f9-4dec-a8c-513712"
+TARGET = "project-6edb9a2f-24f9-4dec-a8c"
 NUMBER = "439916750811"
 REGION = "europe-west3"
 OUT = pathlib.Path(__file__).resolve().parents[2] / "artifacts/cutover-2026-11-13"

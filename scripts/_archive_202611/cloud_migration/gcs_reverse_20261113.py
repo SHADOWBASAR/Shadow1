@@ -16,16 +16,16 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-SOURCE = "shadow-9cd16-513712"
-TARGET = "shadow-9cd16"
+SOURCE = "project-6edb9a2f-24f9-4dec-a8c-513712"
+TARGET = "project-6edb9a2f-24f9-4dec-a8c"
 SOURCE_ACCOUNT = "fatmabasar001@gmail.com"
 TARGET_ACCOUNT = "silaeren2018@protonmail.com"
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OUT = ROOT / "artifacts/reverse-migration-2026-11-13"
 KNOWN = {
-    "shadow-513712-asi-arch-artifacts": "shadow-9cd16-asi-arch-artifacts",
-    "shadow-513712-asi-knowledge": "shadow-9cd16-asi-knowledge",
-    "shadow-513712-disk-and-vm-backups": "shadow-9cd16-disk-and-vm-backups",
+    "shadow-513712-asi-arch-artifacts": "project-6edb9a2f-24f9-4dec-a8c-asi-arch-artifacts",
+    "shadow-513712-asi-knowledge": "project-6edb9a2f-24f9-4dec-a8c-asi-knowledge",
+    "shadow-513712-disk-and-vm-backups": "project-6edb9a2f-24f9-4dec-a8c-disk-and-vm-backups",
     "shadow-knowledge-base-513712": "shadow-knowledge-base-9cd16",
 }
 
@@ -85,7 +85,7 @@ def equal(source, destination):
 
 def new_bucket_name(source_name):
     suffix = hashlib.sha256(source_name.encode()).hexdigest()[:12]
-    return "shadow-9cd16-import-513712-" + suffix
+    return "project-6edb9a2f-24f9-4dec-a8c-import-513712-" + suffix
 
 
 def save(name, data):
@@ -137,7 +137,7 @@ def main():
                 continue
             conflict = bool(present)
             if conflict:
-                target_name = "_imports/shadow-9cd16-513712/20261113/" + original_name
+                target_name = "_imports/project-6edb9a2f-24f9-4dec-a8c-513712/20261113/" + original_name
                 if target_name in target_objects and equal(obj, target_objects[target_name]):
                     mapping["identical"] += 1
                     continue

@@ -11,19 +11,19 @@ c = conn.cursor()
 # 1. Total counts from BQ and SQLite
 funnel_metrics = {
     "step_1_candidate_hypotheses_bq": {
-        "table": "shadow-511912.shadow_asi_arch.autonomous_bqai_discovery_findings",
+        "table": "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.autonomous_bqai_discovery_findings",
         "row_count": 405312,
         "classification": "UNFILTERED_AI_AND_STATIC_CANDIDATE_HYPOTHESES",
         "status": "NOT_VERIFIED_FINDINGS"
     },
     "step_2_evaluation_space_bq": {
-        "table": "shadow-511912.shadow_asi_arch.function_defect_eval_space",
+        "table": "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.function_defect_eval_space",
         "row_count": 373740,
         "derivation": "12,458 Move functions x 30 defect classes (CAP-01..TIME-12)",
         "classification": "CARTESIAN_EVALUATION_GRID"
     },
     "step_3_runtime_invariants_bq": {
-        "table": "shadow-511912.shadow_asi_arch.verified_invariants",
+        "table": "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.verified_invariants",
         "row_count": 52185,
         "distinct_jobs": 50,
         "distinct_properties": 51,
@@ -455,7 +455,7 @@ complete_report = {
     "auditor": "Flash Verification & Deduplication Specialist (Argon / Carbon Coordinated)",
     "verification_target_vm": {
         "instance": "shadow-control",
-        "project": "shadow-511912",
+        "project": "project-6edb9a2f-24f9-4dec-a8c",
         "zone": "europe-west3-a",
         "os": "Ubuntu 22.04 LTS (x86_64)",
         "ports_active": [
@@ -476,19 +476,19 @@ complete_report = {
     "exact_filtering_funnel": {
         "step_1_hypothesis_space": {
             "name": "BigQuery BQAI Raw Candidate Hypotheses",
-            "source": "shadow-511912.shadow_asi_arch.autonomous_bqai_discovery_findings",
+            "source": "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.autonomous_bqai_discovery_findings",
             "count": 405312,
             "description": "Unfiltered static and AI heuristic candidates across the corpus. NOT verified findings; pure search space hypotheses."
         },
         "step_2_defect_evaluation_space": {
             "name": "Cartesian Function-Defect Evaluation Space",
-            "source": "shadow-511912.shadow_asi_arch.function_defect_eval_space",
+            "source": "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.function_defect_eval_space",
             "count": 373740,
             "description": "Exhaustive evaluation points (12,458 Move functions x 30 defect classes CAP-01..TIME-12)."
         },
         "step_3_controller_runtime_invariants": {
             "name": "BigQuery Controller Runtime Invariant Stream",
-            "source": "shadow-511912.shadow_asi_arch.verified_invariants",
+            "source": "project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.verified_invariants",
             "count": 52185,
             "description": "Continuous streaming telemetry across 50 execution jobs and 51 property invariant templates."
         },

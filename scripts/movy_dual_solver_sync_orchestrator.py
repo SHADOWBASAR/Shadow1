@@ -10,7 +10,7 @@ Compliant with:
 - Zero-Fake-Fallback: Honest typed statuses, real witness models, no mock candidate arrays.
 - Pure HTTP/2 Tonic gRPC (:9002/:9005) for Sui state; dead -r http://127.0.0.1:9000 shim removed.
 - CLI flags verified on shadow-control: -l/--locals, -o, --checkpoint, --install-dir (no -f as flash).
-- Project/dataset bindings loaded dynamically from config/gcp-targets.json (shadow-511912.shadow_asi_arch).
+- Project/dataset bindings loaded dynamically from config/gcp-targets.json (project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch).
 """
 
 import os
@@ -54,7 +54,7 @@ if str(WORKSPACE_DIR) not in sys.path:
     sys.path.insert(0, str(WORKSPACE_DIR))
 CONFIG_PATH = WORKSPACE_DIR / "config" / "gcp-targets.json"
 
-TARGET_PROJECT_ID = "shadow-511912"
+TARGET_PROJECT_ID = "project-6edb9a2f-24f9-4dec-a8c"
 TARGET_DATASET_ID = "shadow_asi_arch"
 if CONFIG_PATH.exists():
     try:

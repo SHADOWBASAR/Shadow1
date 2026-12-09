@@ -580,7 +580,7 @@ def build_capsule(
             },
             "gcp_control_vm": {
                 "name": "shadow-control",
-                "project": "shadow-511912",
+                "project": "project-6edb9a2f-24f9-4dec-a8c",
                 "zone": "europe-west3-a",
                 "transport": "IAP",
             },
@@ -611,7 +611,7 @@ def build_capsule(
             "completed_through_pkg": "PKG-69",
         },
             "dual_cloud_vector_and_kql": {
-                "gcp_vertex_and_bq": "shadow-511912 (VertexAiRagMemoryService + ContextCache + BQ GQL)",
+                "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL)",
                 "azure_kusto_law": "shadow-telemetry-law (ShadowAcceptance_CL + ShadowCallerTrace_CL)",
             },
         },
@@ -1393,7 +1393,7 @@ $$\\text{Quelle} \\rightarrow \\text{Caller} \\rightarrow \\text{Eingabe} \\righ
 - **Tier 2 — Local Worktrees & LAN Neo4j:** `Shadow1` (`feat/movy-01-06-integration`), `Shadow1-PKG28C-Uebergabe` (`36eed4d`), `Shadow1-main` (`0ab16ba`) + Neo4j PC (`__PC_HOST__:7474/:7687`).
 - **Tier 3 — Heavy Verification VMs:**
   - **Azure VM `shadow-control`:** `Standard_E8ds_v4` (`__AZURE_HOST__`, `eastus`, Zone `1`, `8 vCPU / 64 GiB RAM / 265 GB NVMe + 500 GB PremiumV2`, 3-Schichten `/srv/shadow/ref`, `/mnt/shadow-stage`, `/opt/shadow/current`).
-  - **GCP VM `shadow-control`:** `shadow-511912` (`europe-west3-a`, `__GCP_HOST__`, `12 vCPU / 96 GiB RAM`, IAP).
+  - **GCP VM `shadow-control`:** `project-6edb9a2f-24f9-4dec-a8c` (`europe-west3-a`, `__GCP_HOST__`, `12 vCPU / 96 GiB RAM`, IAP).
 - **Tier 4 — Cloud Knowledge & CI Portals:** `shadow-memory-search` + `shadow1-resource.cognitiveservices.azure.com` (`swedencentral`), `shadow-memory-cosmos`, Azure DevOps (`dev.azure.com/shadowbug/shadow`), GitHub (`SHADOWBASAR/Shadow1`).
 
 ---

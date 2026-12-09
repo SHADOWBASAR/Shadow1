@@ -1,6 +1,6 @@
 """Additive, resumable BigQuery migration; credentials remain only in memory.
 
-Source: shadow-9cd16-513712. Destination: shadow-9cd16.
+Source: project-6edb9a2f-24f9-4dec-a8c-513712. Destination: project-6edb9a2f-24f9-4dec-a8c.
 No existing destination tables, views, models or routines are replaced.
 """
 from __future__ import annotations
@@ -17,8 +17,8 @@ import urllib.parse
 import urllib.request
 import uuid
 
-SOURCE = "shadow-9cd16-513712"
-DEST = "shadow-9cd16"
+SOURCE = "project-6edb9a2f-24f9-4dec-a8c-513712"
+DEST = "project-6edb9a2f-24f9-4dec-a8c"
 DATASETS = ("shadow_asi_arch", "sui_security_graph")
 REGION = "europe-west3"
 OUT = pathlib.Path(__file__).resolve().parents[2] / "artifacts/reverse-migration-2026-11-13"
@@ -89,7 +89,7 @@ def ensure_dataset(ds):
         if exc.code != 404: raise
     return request(DEST, "POST", f"projects/{DEST}/datasets", {
         "datasetReference": {"projectId": DEST, "datasetId": ds}, "location": REGION,
-        "description": "Preserved source import from shadow-9cd16-513712 on 2026-11-13; original destination objects retained.",
+        "description": "Preserved source import from project-6edb9a2f-24f9-4dec-a8c-513712 on 2026-11-13; original destination objects retained.",
         "labels": {"migration": "from-513712-20261113"}})
 
 

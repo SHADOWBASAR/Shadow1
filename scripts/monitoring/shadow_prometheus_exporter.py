@@ -141,7 +141,7 @@ def _resolve_gcp_targets():
     if not cfg_path.is_file() and os.path.isfile("/mnt/disks/shadow-data/Shadow1/config/gcp-targets.json"):
         cfg_path = Path("/mnt/disks/shadow-data/Shadow1/config/gcp-targets.json")
     defaults = {
-        "project_id": "shadow-511912",
+        "project_id": "project-6edb9a2f-24f9-4dec-a8c",
         "region": "europe-west3",
         "dataset": "shadow_asi_arch",
     }

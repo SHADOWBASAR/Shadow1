@@ -2,7 +2,7 @@
 """
 Add 4 New Verified Zero-Days (JOB-TRUE-041 to JOB-TRUE-044) to Project SHADOW Cluster:
 1. Master Neo4j on Ubuntu PC (192.168.178.41:7687)
-2. Google Cloud BigQuery (shadow-9cd16.shadow_asi_arch.autonomous_bqai_discovery_findings)
+2. Google Cloud BigQuery (project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch.autonomous_bqai_discovery_findings)
 3. Local JSON Catalog (data/findings/ALL_52_VERIFIED_FINDINGS.json)
 4. BigQuery Mirror Dump (data/bigquery_mirror/verified_findings_bq_mirror.json)
 """
@@ -16,7 +16,7 @@ from google.cloud import bigquery
 NEO4J_URI = "bolt://192.168.178.41:7687"
 NEO4J_USER = "neo4j"
 NEO4J_PASS = "shadow2026!"
-BQ_PROJECT = "shadow-9cd16"
+BQ_PROJECT = "project-6edb9a2f-24f9-4dec-a8c"
 BQ_DATASET = "shadow_asi_arch"
 BQ_TABLE = "autonomous_bqai_discovery_findings"
 

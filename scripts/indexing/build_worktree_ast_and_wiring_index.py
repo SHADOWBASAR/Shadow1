@@ -470,7 +470,7 @@ def _build_canonical_call_edges(py_modules: list[dict[str, Any]]) -> list[dict[s
         {
             "id": "edge_reports_bq_readback",
             "caller": "scripts/reports/check_bq_consumer_readback.py",
-            "callee": "bigquery://shadow-511912.shadow_asi_arch",
+            "callee": "bigquery://project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch",
             "edge_type": "cloud_api",
             "mechanism": "Read-only BQ export subset, consumer readback & snapshot timestamp parity",
             "status": "[NATIV-KERN]",
@@ -750,7 +750,7 @@ def _build_dataflow_and_schemas() -> list[dict[str, Any]]:
         {
             "channel_id": "gcp_bigquery_context_graph",
             "kind": "cloud_store",
-            "path_or_endpoint": "bigquery://shadow-511912.shadow_asi_arch",
+            "path_or_endpoint": "bigquery://project-6edb9a2f-24f9-4dec-a8c.shadow_asi_arch",
             "writer": "cloud_platform/multi_layer_bigquery_cosmos_sync.py",
             "readers": [
                 "scripts/reports/check_bq_consumer_readback.py",

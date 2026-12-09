@@ -3302,8 +3302,7 @@ pub fn synthesize_movy_extra_source_oracle_with_mutation(
                 .collect::<Vec<_>>()
                 .join("\n");
             let post_check = format!(
-                "    // Grounded observation (input-only hook: never false-abort on x == 0 or patched shlw): {safe_obs}\n\
-                 \x20   if (false) {{ oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH); }};"
+                "    // Grounded observation (oracle_mode=observational_input_only): {safe_obs}"
             );
             Some((
                 has_tx_ctx,

@@ -57,7 +57,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("cloud_backup_v2")
 
-PROJECT_ID = "shadow-9cd16"
+PROJECT_ID = "project-6edb9a2f-24f9-4dec-a8c"
 VM_IP = "35.242.243.240"
 VM_USER = "User"
 SSH_KEY_PATH = r"C:\Users\User\.ssh\google_compute_engine"
