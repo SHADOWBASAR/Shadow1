@@ -1,10 +1,10 @@
-# Modulare Master-Plan-Kapitel (`docs/plans/sections/`) — Kanonische Einzelstufen für O(1)-Agenten-Load (`v18.0`)
+# Modulare Master-Plan-Kapitel (`docs/plans/sections/`) — Kanonische Einzelstufen für O(1)-Agenten-Load (`v19.0`)
 
 > [!IMPORTANT]
-> **Einzige modulare Plan-Wahrheit (`Kapitel 32–40`):**
-> Diese neun `CAP`-Dokumente führen [`implementation_plan.md`](../../../implementation_plan.md) (`Kapitel 1–40`, `> 880 KB`), [`shadow1_full_architecture_master_plan.md`](../antigravity-20261124/shadow1_full_architecture_master_plan.md) (`§0–§35`), [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](../../00-MASTER-ARCHITECTURE-PLAN.md) (`§1–§49`), [`docs/06`](../../06_MATHEMATICAL_MODELS_AND_VERIFICATION_MATRIX.md), [`docs/13`](../../13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md) sowie **alle Einzelstufen aus [`docs/plans/stages/STAGE-1..19`](../stages/README.md)** vollständig zusammen. Kein KI-Agent und kein `OpenClaw`-Lauf (`127.0.0.1:18790`) muss mehr `900 KB` auf einmal lesen — lade gezielt das passende `CAP`-Kapitel (`je ~100–160 Zeilen`)!
+> **Einzige modulare Plan-Wahrheit (`Kapitel 32–41`):**
+> Diese zehn `CAP`-Dokumente führen [`implementation_plan.md`](../../../implementation_plan.md) (`Kapitel 1–41`, `> 880 KB`), [`shadow1_full_architecture_master_plan.md`](../antigravity-20261124/shadow1_full_architecture_master_plan.md) (`§0–§35`), [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](../../00-MASTER-ARCHITECTURE-PLAN.md) (`§1–§49`), [`docs/06`](../../06_MATHEMATICAL_MODELS_AND_VERIFICATION_MATRIX.md), [`docs/13`](../../13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md) sowie **alle Einzelstufen aus [`docs/plans/stages/STAGE-1..20`](../stages/README.md)** vollständig zusammen. Kein KI-Agent und kein `OpenClaw`-Lauf (`127.0.0.1:18790`) muss mehr `900 KB` auf einmal lesen — lade gezielt das passende `CAP`-Kapitel (`je ~100–160 Zeilen`)!
 
-## Kanonische Kapitel-Matrix (`Kapitel 32–40`)
+## Kanonische Kapitel-Matrix (`Kapitel 32–41`)
 
 | Kapitel | Kanonische `CAP`-Datei (`O(1)`-Load) | Vollständig abgedeckter Systembereich | Zentrale Code- & Schema-Anker |
 | :--- | :--- | :--- | :--- |
@@ -20,7 +20,7 @@
 | **Kapitel 41** | [CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md](CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md) | **GCP-Vollausbau, BigQuery AI Migration, 17 Protokolle, volle Movy/Revela-Integration & Zero-JSON-Hot-Loop (PKG-96..102)** | [STAGE-20](../stages/STAGE-20-PKG-96-102-AI-BIGQUERY-MOVY-GCP.md) |
 
 ## Direkte Navigations-Anker
-- **Gesamter Master-Implementierungsplan (`Kapitel 1–40`):** [`implementation_plan.md`](../../../implementation_plan.md)
+- **Gesamter Master-Implementierungsplan (`Kapitel 1–41`):** [`implementation_plan.md`](../../../implementation_plan.md)
 - **Grundbuch (`§1–§49`, O(1)-Index):** [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](../../00-MASTER-ARCHITECTURE-PLAN.md) ([`docs/00-MASTER-INDEX.json`](../../00-MASTER-INDEX.json))
 - **Vollarchitektur-Synthese (`§0–§35`):** [`shadow1_full_architecture_master_plan.md`](../../../shadow1_full_architecture_master_plan.md)
 - **Zentrale Schemata (`6` Verträge):** [`schemas/README.md`](../../../schemas/README.md) &bull; **Kompaktkapsel:** [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](../../memory/SWARM_AND_ARCHITECTURE_CAPSULE.json)
