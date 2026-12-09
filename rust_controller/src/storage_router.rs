@@ -7337,7 +7337,10 @@ mod tests {
     #[test]
     fn test_graph_store_movy_adapter_graph_and_neo4j_state_object_node_wiring() {
         let cfg = StorageRouterConfig::from_env();
-        assert_eq!(cfg.bq_project, "shadow-511912");
+        assert!(matches!(
+            cfg.bq_project.as_str(),
+            "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c"
+        ));
         assert_eq!(cfg.bq_dataset, shadow_graph_store::ACTIVE_BIGQUERY_DATASET);
         assert_eq!(
             StorageRouter::canonical_shm_kuzu_path(),

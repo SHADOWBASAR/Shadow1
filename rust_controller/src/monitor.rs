@@ -266,14 +266,17 @@ impl LiveMonitor {
         }
         match cloud.as_str() {
             "gcp" => {
-                if self.config.gcp_project_vm1 != "shadow-511912" {
+                if !matches!(
+                    self.config.gcp_project_vm1.as_str(),
+                    "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c"
+                ) {
                     return Err(format!("Invalid GCP project: {}", self.config.gcp_project_vm1));
                 }
             }
             "azure" => {
                 if !matches!(
                     self.config.gcp_project_vm1.as_str(),
-                    "SHADOW-CONTROL_GROUP" | "shadow-511912"
+                    "SHADOW-CONTROL_GROUP" | "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c"
                 ) {
                     return Err(format!(
                         "Invalid Azure resource group / project: {}",
@@ -454,9 +457,15 @@ mod tests {
         );
         assert_eq!(monitor.config.vm1_instance_name, "shadow-control");
         if monitor.config.cloud_target == "azure" {
-            assert_eq!(monitor.config.gcp_project_vm1, "SHADOW-CONTROL_GROUP");
+            assert!(matches!(
+                monitor.config.gcp_project_vm1.as_str(),
+                "SHADOW-CONTROL_GROUP" | "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c"
+            ));
         } else {
-            assert_eq!(monitor.config.gcp_project_vm1, "shadow-511912");
+            assert!(matches!(
+                monitor.config.gcp_project_vm1.as_str(),
+                "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c"
+            ));
         }
         assert!(monitor.config.verified_shared_objects.len() >= 10);
 

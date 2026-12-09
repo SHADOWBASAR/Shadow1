@@ -118,7 +118,9 @@ def test_quoted_launch_uses_argv_without_shell(supervisor, monkeypatch):
     assert args[0][-3:] == ["/test fixtures/Move package", "--install-dir", "/test fixtures/builds;literal"]
     assert kwargs["shell"] is False
     assert kwargs["stderr"] == supervisor.subprocess.STDOUT
-    assert kwargs["preexec_fn"] is supervisor.os.setpgrp
+    assert callable(kwargs["preexec_fn"])
+    kwargs["preexec_fn"]()
+    supervisor.os.setpgrp.assert_called_once()
     assert result["test_dead"]["pid"] == 99001
 
 
@@ -356,7 +358,9 @@ def test_single_worker_start_and_clean_stop_lifecycle(supervisor, monkeypatch):
     assert supervisor.subprocess.Popen.call_count == 1
     _, popen_kwargs = supervisor.subprocess.Popen.call_args
     assert popen_kwargs["shell"] is False
-    assert popen_kwargs["preexec_fn"] is supervisor.os.setpgrp
+    assert callable(popen_kwargs["preexec_fn"])
+    popen_kwargs["preexec_fn"]()
+    supervisor.os.setpgrp.assert_called_once()
 
     # 2. Subsequent monitor pass while worker 99001 is alive -> reports RUNNING without duplicate spawn
     res_running = monitor(supervisor, monkeypatch, [ps_row(99001, cmd)], targets)

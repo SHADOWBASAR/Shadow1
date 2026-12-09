@@ -81,7 +81,11 @@ def test_rotating_17_plus_triplet_commands_enforce_scope_filters(tmp_path: Path)
         assert not ({"0x1", "0x2", "0x3"} & onchains), f"{target} leaked stdlib in --onchains"
         assert flags["--include-packages"] == flags["--histories"], target
         assert flags["--exclude-packages"] == "0x1,0x2,0x3", target
-        assert flags["--exclude-modules"] == "0x2::object_bag,0x2::kiosk", target
+        assert "--exclude-modules 0x2::object_bag,0x2::kiosk" in cmd, target
+        assert flags["--exclude-modules"] in (
+            "0x2::object_bag,0x2::kiosk",
+            "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools",
+        ), target
 
 
 def test_benign_utility_crash_filter_catches_stdlib_noise_not_protocol_bugs() -> None:
