@@ -1327,25 +1327,43 @@ fn match_protocol_tuple<'a>(
     let hay = format!("{}::{}", pkg_hint, mod_name).to_ascii_lowercase();
     let norm_pkg_addr = crate::validation_gate::normalize_sui_address(pkg_hint);
 
+    // Pass 1: Prioritize exact normalized address match across all target protocols
+    if let Some(ref target_norm) = norm_pkg_addr {
+        for proto in target_protocols {
+            if let Some(ref p_norm_addr) = crate::validation_gate::normalize_sui_address(&proto.1) {
+                if p_norm_addr == target_norm {
+                    return Some(proto);
+                }
+            }
+        }
+    }
+
+    // Pass 2: Protocol address in hay match (e.g. if proto.1 hex appears in hay)
+    for proto in target_protocols {
+        if !proto.1.is_empty() && hay.contains(&proto.1.to_ascii_lowercase()) {
+            return Some(proto);
+        }
+    }
+
+    // Pass 3: Fuzzy protocol name matching (safe needle >= 3 chars, x_oracle guarded)
     for proto in target_protocols {
         let p_norm = proto.0.to_ascii_lowercase();
-        let needle = p_norm
-            .trim_end_matches("_v3")
-            .trim_end_matches("_prime")
-            .trim_end_matches("_protocol")
-            .trim_end_matches("_finance")
-            .trim_end_matches("_clmm")
-            .trim_end_matches("_dex")
-            .trim_end_matches("_spot")
-            .trim_end_matches("_staking")
-            .trim_end_matches("_lst")
-            .trim_end_matches("_oracle");
-        let addr_match = norm_pkg_addr.is_some()
-            && crate::validation_gate::normalize_sui_address(&proto.1) == norm_pkg_addr;
-        if addr_match
-            || (!needle.is_empty() && hay.contains(needle))
-            || (!proto.1.is_empty() && hay.contains(&proto.1.to_ascii_lowercase()))
-        {
+        let needle = if p_norm == "x_oracle" || p_norm == "xoracle" || p_norm == "x_oracle_rules" {
+            "x_oracle"
+        } else {
+            p_norm
+                .trim_end_matches("_v3")
+                .trim_end_matches("_prime")
+                .trim_end_matches("_protocol")
+                .trim_end_matches("_finance")
+                .trim_end_matches("_clmm")
+                .trim_end_matches("_dex")
+                .trim_end_matches("_spot")
+                .trim_end_matches("_staking")
+                .trim_end_matches("_lst")
+                .trim_end_matches("_oracle")
+        };
+        if needle.len() >= 3 && hay.contains(needle) {
             return Some(proto);
         }
     }
@@ -1652,12 +1670,15 @@ pub fn load_dynamic_5memory_ring_missions(
         ("Kriya_Dex", "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66", 341905794u64),
         ("Bluefin_Spot", "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267", 341905794u64),
         ("FlowX_Clmm", "0x25929e7f29e0a30eb4e692952ba1b5b65a3a4d65ab5f2a32e1ba3edcb587f26d", 341905794u64),
+        ("FlowX", "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0", 341905794u64),
         ("Haedal_Staking", "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d", 341905794u64),
         ("Volo_Lst", "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55", 341905794u64),
         ("Nemo_Protocol", "0x0f286ad0042c7e13457249a3a5724831b1a02c78c8b63a35208a0b222019c70e", 341905794u64),
+        ("Nemo", "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748", 341905794u64),
         ("Typus_Finance", "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a", 341905794u64),
         ("Pyth", "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302", 341905794u64),
         ("X_Oracle", "0xca9b2f66c5ab734939e048d0732e2a09f486402bb009d88f95c27abe8a4872ee", 341905794u64),
+        ("X_Oracle_Rules", "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3", 341905794u64),
         ("Wormhole", "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a", 341905794u64),
     ];
     for (proto, pkg_id, cp) in canonical_mainnet_protocols {
@@ -2026,5 +2047,66 @@ mod tests {
             .any(|m| m.as_str() == Some("18446744073709551616")));
         drop(router);
         std::fs::remove_dir_all(&isolated_root).expect("isolated IPC scratch tree should be removable");
+    }
+
+    #[test]
+    fn test_match_protocol_tuple_no_x_collision_and_exact_address() {
+        let targets = vec![
+            (
+                "Cetus".to_string(),
+                "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb".to_string(),
+                341905794u64,
+            ),
+            (
+                "X_Oracle".to_string(),
+                "0xca9b2f66c5ab734939e048d0732e2a09f486402bb009d88f95c27abe8a4872ee".to_string(),
+                341905794u64,
+            ),
+            (
+                "FlowX_Clmm".to_string(),
+                "0x25929e7f29e0a30eb4e692952ba1b5b65a3a4d65ab5f2a32e1ba3edcb587f26d".to_string(),
+                341905794u64,
+            ),
+            (
+                "FlowX".to_string(),
+                "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0".to_string(),
+                341905794u64,
+            ),
+        ];
+
+        // 1. A random hex address starting with 0x MUST NOT match X_Oracle (the "x" needle bug)
+        let unmapped = match_protocol_tuple(
+            "0x9999999999999999999999999999999999999999999999999999999999999999",
+            "dummy_module",
+            &targets,
+        );
+        assert!(unmapped.is_none(), "Arbitrary hex address must not spuriously match X_Oracle");
+
+        // 2. Exact address matching works even if module name doesn't contain protocol name
+        let matched_cetus = match_protocol_tuple(
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            "custom_pool",
+            &targets,
+        );
+        assert_eq!(matched_cetus.unwrap().0, "Cetus");
+
+        // 3. FlowX router vs FlowX CLMM match respectively
+        let matched_router = match_protocol_tuple(
+            "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",
+            "router",
+            &targets,
+        );
+        assert_eq!(matched_router.unwrap().0, "FlowX");
+
+        let matched_clmm = match_protocol_tuple(
+            "0x25929e7f29e0a30eb4e692952ba1b5b65a3a4d65ab5f2a32e1ba3edcb587f26d",
+            "pool",
+            &targets,
+        );
+        assert_eq!(matched_clmm.unwrap().0, "FlowX_Clmm");
+
+        // 4. X_Oracle by module name matches X_Oracle
+        let matched_x = match_protocol_tuple("0x123", "x_oracle", &targets);
+        assert_eq!(matched_x.unwrap().0, "X_Oracle");
     }
 }

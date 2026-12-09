@@ -2699,17 +2699,20 @@ impl ParallaxForkRunner {
             "suilend" => "0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",
             "aftermath" => "0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",
             "turbos" => "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
-            "kriya" => "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
+            "kriya" | "kriya_dex" => "0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",
             "flowx" => "0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",
-            "bluefin" => "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",
-            "bucket" => "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
+            "flowx_clmm" => "0x25929e7f29e0a30eb4e692952ba1b5b65a3a4d65ab5f2a32e1ba3edcb587f26d",
+            "bluefin" | "bluefin_spot" => "0x3492c874c1e3b3e2984e8c41b589e642d4d0a5d6459e5a9cfc2d52fd7c89c267",
+            "bucket" | "bucket_protocol" => "0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",
             "pyth" | "pyth_oracle" => "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302",
             "wormhole" | "wormhole_bridge" => "0x5306f64e312b581766351c07af79c72fcb1cd25147157fdc2f8ad76de9a3fb6a",
-            "haedal" => "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
-            "volo" => "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
-            "typus" => "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",
+            "haedal" | "haedal_staking" => "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa4bd3c29f47d",
+            "volo" | "volo_lst" => "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",
+            "typus" | "typus_finance" => "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a",
             "nemo" => "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748",
-            "x_oracle" | "sui_x_oracle" | "sui_x_oracle_rules" => "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
+            "nemo_protocol" => "0x0f286ad0042c7e13457249a3a5724831b1a02c78c8b63a35208a0b222019c70e",
+            "x_oracle" => "0xca9b2f66c5ab734939e048d0732e2a09f486402bb009d88f95c27abe8a4872ee",
+            "sui_x_oracle" | "sui_x_oracle_rules" | "x_oracle_rules" => "0xdfb4f1d4e43e0c3ad834dcd369f0d39005c872e118c9dc1c5da9765bb93ee5f3",
             _ => return None,
         };
         Self::decode_sui_address_32(canonical_hex)
@@ -4505,5 +4508,24 @@ mod tests {
         assert_eq!(ev_real.move_call_targets.len(), 1);
         assert!(ev_real.move_call_targets[0].contains("pool::flash_swap"));
         assert!((ev_real.extracted_usd - 312.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_resolve_symbolic_or_hex_package_32_aliases() {
+        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("flowx").is_some());
+        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("flowx_clmm").is_some());
+        assert_ne!(
+            ParallaxForkRunner::resolve_symbolic_or_hex_package_32("flowx").unwrap(),
+            ParallaxForkRunner::resolve_symbolic_or_hex_package_32("flowx_clmm").unwrap()
+        );
+        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("kriya_dex").is_some());
+        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("nemo_protocol").is_some());
+        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("x_oracle").is_some());
+        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("sui_x_oracle_rules").is_some());
+        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("bluefin_spot").is_some());
+        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("bucket_protocol").is_some());
+        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("haedal_staking").is_some());
+        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("volo_lst").is_some());
+        assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("typus_finance").is_some());
     }
 }
