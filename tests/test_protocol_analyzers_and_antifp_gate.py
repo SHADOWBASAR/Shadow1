@@ -40,7 +40,7 @@ def test_two_distinct_witnesses_required_and_batch_metrics_separate_e2_e3():
     metrics = gate.summarize_gate_metrics(results)
     assert metrics == {"total": 4, "e2_technical_verified": 2, "e3_bounty_eligible": 1,
                        "rejected": 2, "gate_failures": {"Gate_A": 0, "Gate_B": 1, "Gate_C": 1, "Gate_D": 0}}
-    assert results[1].is_true_positive and not results[1].passed
+    assert results[1].is_true_positive and results[1].passed and not results[1].details["e3_bounty_eligible"]
     assert results[3].details["bayes_posterior"] == 0.0
 
 

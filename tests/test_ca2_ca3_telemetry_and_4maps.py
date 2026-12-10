@@ -691,7 +691,8 @@ def test_paket_b_4maps_kuzu_l1_projection_and_workflow_zero_mock_contracts(tmp_p
         "concrete_witness": {"n": 1},
         "non_vacuous_state": "CONFIRMED_NON_VACUOUS",
     })
-    assert e2_sub.passed is False  # Below E3 >$100
+    assert e2_sub.passed is True  # Decoupled: E2 technical pass
+    assert e2_sub.details.get("e3_bounty_eligible", False) is False  # Below E3 >$100
     assert e2_sub.is_true_positive is True  # Valid E2 technical witness, NOT False Positive
     assert e2_sub.details["economic_tier"] == "E2_TECHNICAL_WITNESS_SUB_THRESHOLD"
 

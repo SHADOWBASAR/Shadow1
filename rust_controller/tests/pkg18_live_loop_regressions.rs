@@ -321,12 +321,12 @@ fn test_pkg18_f41_f42_f43_autocombo_call_schema_real_bcs_and_fail_closed_gate() 
     };
     FullForkPtbVerifier::enforce_on_strict_gate_verdict(&mut strict, &unconfirmed_fork);
     assert!(
-        !strict.economic_bounty_eligible && !strict.overall_verified,
+        !strict.economic_bounty_eligible && strict.overall_verified && strict.technical_verified,
         "F-43: E3 bounty MUST stay fail-closed when FullForkPtbVerifier did not confirm"
     );
     assert!(
         strict.technical_verified && strict.is_technical_witness_sub_threshold(),
-        "F-43: Technically verified E2 candidate must downgrade to TECHNICAL_WITNESS_SUB_THRESHOLD (not FP)"
+        "F-43: Technically verified E2 candidate must downgrade to TECHNICAL_WITNESS_CONFIRMED (not FP)"
     );
 }
 

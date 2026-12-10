@@ -1,4 +1,4 @@
-# SHADOW — Kompletter Worktree-AST, Framework-Schnittstellen, Dataflow & Kombinations-Blueprint (`2026-11-24`)
+# SHADOW — Kompletter Worktree-AST, Framework-Schnittstellen, Dataflow & Kombinations-Blueprint (Stand 2026-12-09, v21.0 / PKG-104)
 
 > **Pflicht-Referenz vor JEDER Code-, Test- oder Architekturarbeit (`~3.400` Tokens statt `200.000` Tokens Voll-Scan):**
 > Maschinenlesbarer Voll-AST aller Symbole/Aufrufer: [`docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`](memory/WORKTREE_AST_AND_WIRING_INDEX.json) · O(1) Post-Compact-Kapsel: [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) · Master-Kapitelindex (`L1–L4607`): [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json).
@@ -7,11 +7,15 @@
 
 ## 1. Exakte Worktree- & Codebase-AST-Karte (Gemessener Ist-Stand — Anti-Wildwuchs!)
 
-### 1.1 Die 3 Git-Worktrees & Cloud-Ziele
-- **Primär-Entwicklung:** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration` @ `44092ae`, aktualisiert `2026-11-25`)
+### 1.1 Die 3 Git-Worktrees & 4-Knoten-Topologie
+- **Primär-Entwicklung:** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration`, aktualisiert `2026-12-09`)
 - **Sauberes Prüf-/Gate-Worktree:** `C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe` (`36eed4d`, `0` dirty/`0` untracked)
 - **Historischer Main-Referenzbaum:** `C:/Users/User/Desktop/Shadow1-main` (`main` @ `0ab16ba` — niemals blind mergen!)
-- **Cloud-Laufzeitziele:** Azure `shadow-control` (`40.90.237.97`, `Standard_E8ds_v4`, `eastus`, Zone `1`, 3-Schichten `/srv/shadow/ref`, `/mnt/shadow-stage`, `/opt/shadow/current`) & GCP `shadow-control` (`34.159.252.178`, `shadow-511912`, `europe-west3-a`).
+- **4-Knoten-Topologie & Cloud-Laufzeitziele:**
+  - **GCP Spot Primary:** `shadow-spot-control` (`34.179.193.198`, Projekt `project-6edb9a2f-24f9-4dec-a8c`, `europe-west3-a`, `12 vCPU / 112 GiB`, `/dev/shm = 32 GiB`, Konten `Ersin.basar@web.de` / IAP `sketchupersin85@gmail.com`).
+  - **Azure Graph & Formal Node:** `azure-shadow-control` (`40.90.237.97`, `Standard_E8ds_v4`, `eastus`, Zone `1`, `64 GiB`, Neo4j 5.26 + DuckPGQ BQ-Ersatz + Revela + `sui-prover`/Boogie + Skry + Knowdit + ArcadeDB `:2480`; 3 Schichten: `/srv/shadow/ref`, `/mnt/shadow-stage`, `/opt/shadow/current`).
+  - **Jetson Orin Edge GPU:** `or@192.168.178.36` (CUDA `13.2`, `sm_87`, asynchroner 8-Op Sparse-Leontief Co-Prozessor).
+  - **Ubuntu LAN-PC:** `ff@192.168.178.41` (entkoppelter optionaler Batch-Prover / LAN-UI).
 
 ### 1.2 Vollständiger Modul- & Crate-Baum (`0` neue Skripte oder Crates ohne Auftrag!)
 | Schicht | Gemessene Anzahl | Exakte Pfade & Kernmodule (aus `WORKTREE_AST_AND_WIRING_INDEX.json`) | Verbindliche Regel |
@@ -39,8 +43,8 @@
 ### 3.1 Einzel-Frameworks & Vollständige CLI-Befehlsmatrix (Reale Binaries, `0` Mock!)
 | Framework / Tool | Wichtigkeit | Reale CLI-Befehle & Flags | Caller im Code | Eingabe → Ausgabe (Realer Dataflow) |
 |---|:---:|---|---|---|
-| **`Movy v0.0.4`** (`/usr/local/bin/movy`) | **HOCH** | `movy sui fuzz` (`--extra-sources`, `--rpc 127.0.0.1:9005`, Cognition-Control JSON)<br>`movy sui static-analysis` (8 Detektoren)<br>`movy sui fuzz-one --trace` / `movy sui replay-seed --trace`<br>`movy sui test`<br>`movy analysis export-repo-info` / `call-graph` / `type-graph` | `vm_execution_bridge.rs`, `movy_dual_solver_sync_orchestrator.py`, `main.rs` | Hydrierte Objekte (`:9005`, `grpc_hydration_receipt.json`) + `movy_control_<t>.json` + SMT-Seeds → Coverage, 7 Oracles (`PrecisionLoss`, `Proceeds`, `Overflow`, `TypeConversion`, `BoolJudgement`, `InfiniteLoop`, `TypedBug`), Crashes/PTB-Seeds |
-| **`PARALLAX / sui-fork-real`** (`:9002` / `:9005`) | **HOCH** | HTTP/2 Tonic gRPC `sui.rpc.v2`:<br>• `LedgerService/GetObject` (`read_mask`: `object_id,version,digest,object_type,contents` BCS)<br>• `TransactionExecutionService/SimulateTransaction` (unsigned BCS `TransactionData::V1`) | `parallax_fork.rs`, `vm_execution_bridge.rs`, `pyth_price_info_reader.py`, `movy` (`prepare.rs`) | Reale RocksDB-Checkpoints (`:9002` CP `339738000` Alt / `:9005` CP `341905794` Neu) → deterministische Multi-Protokoll-BCS-Simulation + Patched-Negative-Control + 149-Byte Pyth `PriceInfoObject` BCS |
+| **`Movy v0.0.4`** (`/usr/local/bin/movy`) | **HOCH** | `movy sui fuzz` (`--extra-sources`, `--include-functions`, `--privilege-functions`, öffentliche Sui gRPC/GraphQL-Hydrierung -> `env.bin`, Cognition-Control JSON, :9005 frei)<br>`movy sui static-analysis` (8 Detektoren)<br>`movy sui fuzz-one --trace` / `movy sui replay-seed --trace`<br>`movy sui test`<br>`movy analysis export-repo-info` / `call-graph` / `type-graph` | `vm_execution_bridge.rs`, `movy_dual_solver_sync_orchestrator.py`, `main.rs` | Hydrierte Objekte (`env.bin` via public gRPC/GraphQL + 149B Pyth) + `movy_control_<t>.json` + SMT-Seeds → Coverage, 7 Oracles (`PrecisionLoss`, `Proceeds`, `Overflow`, `TypeConversion`, `BoolJudgement`, `InfiniteLoop`, `TypedBug`), Crashes/PTB-Seeds (`CallArg::Object`) |
+| **`PARALLAX / sui-fork-real`** (`:9002` / `:9006`, `:9005` frei) | **HOCH** | HTTP/2 Tonic gRPC `sui.rpc.v2`:<br>• `LedgerService/GetObject` (`read_mask`: `object_id,version,digest,object_type,contents` BCS)<br>• `TransactionExecutionService/SimulateTransaction` (unsigned BCS `TransactionData::V1`) | `parallax_fork.rs`, `vm_execution_bridge.rs`, `pyth_price_info_reader.py`, `movy` (`prepare.rs`) | Reale RocksDB-Checkpoints (`:9002` CP `341905794` Unpatched via Sui CLI / `:9006` Patched Control `D_patched != D_unpatched` / `:9005` FREI) → deterministische Multi-Protokoll-BCS-Simulation + Patched-Negative-Control + 149-Byte Pyth `PriceInfoObject` BCS |
 | **`Sui CLI`** (`/usr/local/bin/sui`) | **HOCH** | `sui move build --offline` (Quell-Kompilierung)<br>`sui move test` (Move-Unit-/Regressions-Harnesses)<br>`sui move disassemble <module.mv>` (Bytecode-Inspektion)<br>`sui move coverage summary/source`<br>`sui client ptb --preview` / `object` / `dynamic-field` *(nur lokal/read-only gegen lokalen RPC, nie Mainnet-Write!)* | `vm_execution_bridge.rs`, `prover_smt.rs`, `PKG-19` Build-Matrix | `Move.toml` + normalisierte Quellen / `.mv` Bytecode → kompilierte Module, Disassembly, Regressions-Verdicts (nicht-vakuose Assertions!) |
 | **`Z3` + `CVC5` Dual-Solver Racer** | **HOCH** | `z3 -smt2 -T:<sec> <file.smt2>`<br>`cvc5 --lang smt2 --tlimit=<ms> <file.smt2>` (`QF_BV` / 256-Bit `(_ BitVec 256)`) | `real_dual_solver_smt_racer.py`, `prover_smt.rs`, `movy-fuzz/src/solver.rs` | `;; [BYTECODE_GROUNDED_SMT2]` aus `/dev/shm/shadow_ipc/grounded_smt_queue/` + TreeTracer-Pfadbedingungen → `solver_witnesses.json` (`grounded_only=true`, Konkretwerte z. B. `x = 2^192`) |
 | **`Asymptotic sui-prover` + Boogie** | **HOCH** | `sui-prover --path <pkg_dir>` (`#[ext(spec(prove))]` MSL-Invarianten & Abort-Spezifikationen) | `prover_smt.rs`, `main.rs:5258`, `adapters/sui-prover` | Paketquellen + synthetisierte/kuratierte formale `PropertySpec` → formaler Beweis (`UNSAT`/bewiesen) oder konkretes Gegenbeispiel-Trace (unabhängiger 2. Zeuge für `E2`!) |
@@ -52,8 +56,8 @@
 ### 3.2 Hochwertige, zu testende Framework-Kombinationen (Priorisiert)
 | Kombi-ID | Priorität | Kombinierte Kette (Orthogonale Familien!) | Welchen Fehlertyp findet & beweist diese Kombination? |
 |---|:---:|---|---|
-| **COMBO-1** | **HOCH** | `Revela (-b)` → `Kùzu AST/CFG/CPG` + `dual_graph::diff_cross_package_upgrade` → `Movy Laws 2–4` + `PARALLAX (:9002 vs :9005)` | **Upgrade- & Version-Skew-Bugs (`W2_VERSION_SKEW`):** Unversionierte V1-Legacy-Entrypoints, die nach V2-Upgrade Shared Objects unter umgangenen Invarianten mutieren (inkl. Closed-Source-Bytecode!). |
-| **COMBO-2** | **HOCH** | `Sparse-Leontief Multi-Hop + Quality Atlas` → `Contextual UCB1 / 4D MAP-Elites` → `Movy Cross-Protocol PTB` (`:9005` + Pyth 149B BCS) → `FullForkPtbVerifier` (+ Patched Control) | **Multi-Pool- / Cross-Protocol- & Oracle-Lag-Kaskaden:** Gekoppelte Liquiditäts-, Rundungs- und Stale-/Confidence-Ratio-Brüche über 2–3 DeFi-Protokolle auf echtem Checkpoint `341905794`. |
+| **COMBO-1** | **HOCH** | `Revela (-b)` → `Kùzu AST/CFG/CPG` + `dual_graph::diff_cross_package_upgrade` → `Movy Laws 2–4` + `PARALLAX (:9002 vs :9006)` | **Upgrade- & Version-Skew-Bugs (`W2_VERSION_SKEW`):** Unversionierte V1-Legacy-Entrypoints, die nach V2-Upgrade Shared Objects unter umgangenen Invarianten mutieren (inkl. Closed-Source-Bytecode!). |
+| **COMBO-2** | **HOCH** | `Sparse-Leontief Multi-Hop + Quality Atlas` → `Contextual UCB1 / 4D MAP-Elites` → `Movy Cross-Protocol PTB` (`:9002` + Pyth 149B BCS) → `FullForkPtbVerifier` (+ Patched Control `:9006`) | **Multi-Pool- / Cross-Protocol- & Oracle-Lag-Kaskaden:** Gekoppelte Liquiditäts-, Rundungs- und Stale-/Confidence-Ratio-Brüche über 2–3 DeFi-Protokolle auf echtem Checkpoint `341905794`. |
 | **COMBO-3** | **HOCH** | `Kùzu CPG 64-d Vectors + W1..W10` → `Grounded QF_BV256 Z3 + CVC5 Racer` → `Movy Startup Seed Injection` → `sui-prover` Gegenprobe | **Tiefe 256-Bit-Arithmetik-, Shift-/MulDiv- & Bitmasken-Überläufe:** Exakte Grenzwerte (wie `2^192`), an denen reines Zufalls-Fuzzing scheitert, bewiesen durch 2 disjunkte Familien (`Movy` + `SMT/Prover` → `E2`). |
 | **COMBO-4** | **MITTEL–HOCH** | `Skry Datalog` + `movy sui static-analysis` (13/13 Closure) → `PUMA (.metta)` Vorfilter → `sui-prover` / `Movy fuzz-one --trace` | **Capability-Leakage, Hot-Potato-Drop & fehlende Access-Control-Checks** auf Shared Objects (`&mut Pool`, `AdminCap`, Flash-Receipts). |
 | **COMBO-5** | **MITTEL** | `Codewissen (12.436 Fns)` + `94 Domain-Patterns` + `Sophia 6-Tupel Upgrade-Invalidierung` → `Knowdit`/`MoveScanner` → gezielte `PropertySpec`-Synthese | Schnelle Kartografie neu aktualisierter Module und Ausschluss bereits widerlegter Sackgassen (`FALSIFIED`) nach Kaltstart. |
@@ -64,9 +68,9 @@
 
 ```text
 [DATENEINSPEISUNG (Feed-In — Strikt Provenienz- & Hash-gebunden)]
-  • On-Chain Checkpoints (:9002 CP 339738000 | :9005 CP 341905794) + 42 Pakete / 22 Shared Objects (`sui_mainnet_live_registry.json`)
+  • On-Chain Checkpoints (:9002 CP 341905794 Unpatched via Sui CLI | :9006 Patched Overlay | :9005 FREI) + 42 Pakete / 22 Shared Objects (`sui_mainnet_live_registry.json`)
   • 5 Knowledge-Stores (`codewissen` 12.436 Fns, `dokuwissen` 94+7 Muster & 16 Paare, `graphwissen` 373.740/796, `laufzeitwissen`, `verifikationswissen` Hash/Review-gegated)
-  • Offline-BQ-Vektorsaat (`sui_mainnet_offline_bq_vector_seed_manifest.json`, 114 Dateien / 74.652 Zeilen, `E1_OFFLINE_BQ_PRIOR`)
+  • Offline-BQ-Vektorsaat (`sui_mainnet_offline_bq_vector_seed_manifest.json`, 114 Dateien / 74.652 Zeilen, `E1_OFFLINE_BQ_PRIOR` -> Nativer DuckPGQ/Neo4j-Ersatz)
           │
           ▼  (Single-Writer Python Kognition `shadow_movy_l0_l9_engine.py` — schließt `kuzu_l2_db` VOR Öffnen von `kuzu_cpg.db`!)
 [ENTKOPPELTER LOCK-FREIER SHM-IPC-BUS (`/dev/shm/shadow_ipc/` — Atomarer Write via Temp + `os.replace`)]
@@ -77,12 +81,12 @@
   ├─ `grounded_smt_queue/*.smt2` (`;; [BYTECODE_GROUNDED_SMT2]`) ──► `real_dual_solver_smt_racer.py` ──► `solver_witnesses.json`
   └─ `parallel_validation_queue` (in `live_findings_summary.json` / IPC) ──► Orthogonale Zweit-Verifier ──► `FrameworkValidationEvidence`
           │
-          ▼  (Einheitliches Gate A -> B >= 0.9346 -> D -> C > $100 über Daemon, Audit & Sync!)
+          ▼  (Einheitliches Gate A -> B >= 0.9346 -> D -> C: E2_tech voll verifiziert + E3 > $100 über Daemon, Audit & Sync!)
 [ENTKOPPELTE RÜCKSPEISUNG (Feedback Injection in Zyklus t+1 — Strikt 1 Writer je Store)]
   ├─ `UNPROVEN` / `Timeout` / `StructuralFallbackIncomplete`:  0 Pulls, 0.0 Reward, 0.0 Cognee-Penalty, 0 Negativcache!
   ├─ `FALSIFIED` (auf Patched-Control reproduziert / vakuos):  Sophia 6-Tupel Negativcache + Cognee `[-0.40, -0.15]` + Kùzu `REFUTES`
-  ├─ `E2` (>=2 orthogonale Familien + Patched <= $0):          UCB1 Reward `0.75` (`gamma=0.95`) + Kùzu `SUPPORTS` + Graphnosis `CONFIRMED` + Hedge `y=1`
-  └─ `E3` (ungepatchter `:9005`-Fork > $100 + Patched <= $0 + `@verifier`): UCB1 Reward `1.00` + `OfflinePocBundle` (defensive Owner-Meldung)
+  ├─ `E2_TECHNICAL_CONFIRMED` (>=2 orthogonale Familien + Patched-Control verschwindet): UCB1 Reward `0.85` (`gamma=0.95`) + Kùzu `SUPPORTS` + Graphnosis `CONFIRMED` + Hedge `y=1` (alle Defektklassen!)
+  └─ `E3_ECONOMIC_CONFIRMED` (zusätzlicher Replay-Netto-Gewinn > $100 + Patched <= $0 + `@verifier`): UCB1 Reward `1.00` + `OfflinePocBundle` (defensive Owner-Meldung)
 ```
 
 ---
@@ -94,7 +98,7 @@
 ---
 
 ## 6. Reale Protokolle & Live-On-Chain-Objekte (`0` Synthetische Dummy-IDs!)
-Maßgebliche Quelle: [`data/knowledge/sui_mainnet_live_registry.json`](../data/knowledge/sui_mainnet_live_registry.json) (**`42` reale Sui-Mainnet-Pakete** & **`22` verifizierte Shared Objects**, hydratisiert über lokalen PARALLAX `:9005`):
+Maßgebliche Quelle: [`data/knowledge/sui_mainnet_live_registry.json`](../data/knowledge/sui_mainnet_live_registry.json) (**`42` reale Sui-Mainnet-Pakete** & **`22` verifizierte Shared Objects**, hydratisiert über öffentliche Sui gRPC/GraphQL in `env.bin` + lokalen PARALLAX `:9002`):
 - **Abgedeckte Kern-Protokolle:** `Cetus CLMM`, `NAVI Protocol`, `DeepBook v3`, `Scallop`, `Suilend`, `Pyth Oracle` (echte 149-Byte BCS `PriceInfoObject`s via `LedgerService/GetObject`, z. B. `SUI/USD` `0x801dbc2f...`, `USDC/USD` `0x5dec6227...`, 0 Dummy-VAAs!), `Sui xOracle`, `Bluefin`, `Turbos`, `Aftermath`, `Kriya`, `Bucket`, `Haedal`, `AlphaFi` sowie `0x1`/`0x2`/`0x3` System-Packages (`0x6` Clock ist Shared Object, kein `MovePackage`!).
 
 
@@ -139,3 +143,112 @@ Neu erzeugt über `scripts/indexing/build_worktree_ast_and_wiring_index.py` in [
 - **Movy `QF_BV 256` (`z3::ast::BV`) in `external_frameworks/movy`:** `u256_to_bv256` (`concolic.rs:138`), `bv_from_u256` (`concolic.rs:153`), `resize_bv_unsigned` (`concolic.rs:158`), `u256_to_bv` (`concolic.rs:171`), `bv_mask_bits` (`concolic.rs:183`), `max_bv_bits` (`concolic.rs:194`), `solve` (`movy-fuzz/src/solver.rs:171`).
 - **Multi-Graph HDC & IPC-Telemetrie (`edge_memory/sync_unified_multi_graph.py`):** `compute_hdc_hv64_signature` (`:2464`), `record_ipc_stream_telemetry_row` (`:2488`).
 - **Supra-DIIM Privileg-Selektoren (`scripts/movy_dual_solver_sync_orchestrator.py`):** `resolve_supradiim_privilege_selectors` (`:1066`).
+
+
+---
+
+## 9. Mermaid-Architektur- & Topologie-Diagramme (Syntax-Validiert, 0 HTML-Tags)
+
+### 9.1 4-Knoten-Topologie & Cloud-Laufzeitziele
+```mermaid
+flowchart TD
+    subgraph GCP["GCP Spot Primary (shadow-spot-control: 34.179.193.198)"]
+        GCP_OS["12 vCPU / 112 GiB RAM / /dev/shm 32 GiB"]
+        GCP_CTRL["rust_controller (:9090)"]
+        GCP_PROM["Prometheus Exporter (:9101)"]
+        GCP_IPC["SHM-IPC Bus (/dev/shm/shadow_ipc/)"]
+        GCP_MOVY["Movy v0.0.4 Fuzz & SMT Runner"]
+        GCP_CTRL --> GCP_IPC
+        GCP_IPC --> GCP_MOVY
+        GCP_CTRL --> GCP_PROM
+    end
+
+    subgraph AZURE["Azure Graph & Formal Node (azure-shadow-control: 40.90.237.97)"]
+        AZ_NEO["Neo4j 5.26 & DuckPGQ BQ-Replacement"]
+        AZ_FORMAL["Asymptotic sui-prover & Boogie & Z3/CVC5"]
+        AZ_DEC["Revela Decompiler & Skry Datalog & Knowdit"]
+        AZ_FORK_UNP["PARALLAX Fork Unpatched (:9002, CP 341905794)"]
+        AZ_FORK_PATCH["PARALLAX Fork Patched Overlay (:9006)"]
+        AZ_FREE["Port :9005 FREI (fuer Fuzzing entkoppelt)"]
+    end
+
+    subgraph JETSON["Jetson Orin Edge GPU (or@192.168.178.36)"]
+        JT_GPU["sm_87 CUDA 13.2 Co-Prozessor"]
+        JT_LEON["8-Op Sparse-Leontief CsrMatrix Engine"]
+        JT_CPG["29.196 CPG-Knoten MRR 0.9870"]
+        JT_GPU --> JT_LEON
+        JT_LEON --> JT_CPG
+    end
+
+    subgraph PC["Ubuntu Heavy PC (ff@192.168.178.41)"]
+        PC_PROVER["Optional LAN Heavy Prover & SMT Worker"]
+        PC_UI["Optional LAN Neo4j 5.26 Web-UI"]
+    end
+
+    subgraph LAPTOP["Laptop Control Bridge (C:/Users/User/Desktop/Shadow1)"]
+        LT_GIT["Git Working Tree (feat/movy-01-06-integration)"]
+        LT_AGENT["Antigravity Swarm Coordinator & Specialized Agents"]
+        LT_SEEDS["Offline BQ Vector Seeds (114 Dateien / 74.652 Zeilen)"]
+    end
+
+    LAPTOP <-->|IAP SSH / Git / State Sync| GCP
+    LAPTOP <-->|SSH / Bicep / Sync| AZURE
+    LAPTOP <-->|LAN SSH Bridge| JETSON
+    LAPTOP <-->|LAN SSH Bridge| PC
+    JETSON -->|Asynchrone Leontief-Receipts SHA-256| GCP
+    JETSON -->|Asynchrone Leontief-Receipts SHA-256| AZURE
+    AZURE -->|Grounded SMT & Formal Witness Feed| GCP
+```
+
+### 9.2 Port-Entkopplung (:9002 vs :9005 frei vs :9006 patched)
+```mermaid
+flowchart LR
+    SUI_CLI["Sui CLI / Client RPC"] -->|Read-Only RPC / CP 341905794| PORT_9002["Port :9002 (Unpatched RocksDB Fork)"]
+    PORT_9002 -->|SimulateTransaction D_unpatched| PARALLAX_VERIFIER["FullForkPtbVerifier"]
+    
+    MOVY_FUZZ["Movy v0.0.4 Fuzzer"] -->|Entkoppelte Fuzz-Transaktionen| PORT_9005["Port :9005 (FREI / Kein Zwangskanal)"]
+    
+    PATCH_INJECT["Patched Contract Overlay"] -->|Invertierte Guard-Pruefung| PORT_9006["Port :9006 (Patched Control Fork)"]
+    PORT_9006 -->|SimulateTransaction D_patched| PARALLAX_VERIFIER
+    
+    PARALLAX_VERIFIER -->|D_unpatched != D_patched| VERDICT["Gate C/D Verdict: Patched Negative Control BESTAETIGT"]
+```
+
+### 9.3 Geschlossener 9-Glieder-Feedback-Zyklus
+```mermaid
+flowchart TD
+    L1["1. Quelle: On-Chain Checkpoints, Registry, BQ-Seeds, Knowledge-Stores"] --> L2["2. Caller: rust_controller, Movy Engine, SMT-Racer, Leontief Engine"]
+    L2 --> L3["3. Eingabe: env.bin, movy_control.json, PropertySpec, grounded_smt2"]
+    L3 --> L4["4. Verarbeitung: Movy Fuzzing, Z3/CVC5 Race, sui-prover, Revela Decompile"]
+    L4 --> L5["5. Ausgabe: solver_witnesses.json, PTB-Seeds, Datalog Facts, Crashes"]
+    L5 --> L6["6. Writer: Atomarer Write via Temp & os.replace in /dev/shm/shadow_ipc/"]
+    L6 --> L7["7. Leser: ValidationGate, AntiFpGuard, PrequentialHedgeCalibrator"]
+    L7 --> L8["8. Naechste Entscheidung: Gate A -> B -> D -> C (E2_tech vs E3_econ)"]
+    L8 --> L9["9. Rueckkopplung: UCB1 Reward t+1, Sophia Negativcache, Kuzu Semantikkanten"]
+    L9 -->|Zyklus t+1| L1
+```
+
+---
+
+## 10. Native DuckPGQ/Neo4j BigQuery-Ersatzarchitektur & Entkoppeltes Gate C
+
+### 10.1 Vollwertiger BQ-Ersatz via DuckPGQ, Neo4j & Lokale Offline-Vektorsaat
+1. **Unabhängigkeit von Cloud-Egress & BQ-Quotas:** Anstelle von Live-Streaming-Queries gegen Google Cloud BigQuery nutzt SHADOW v21.0 die voraggregierte Offline-BQ-Vektorsaat ([`data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json`](../data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json), `114` Dateien, `74.652` Zeilen Vektoren und Metadaten) in Kombination mit:
+   - **DuckPGQ / Embedded DuckDB:** SQL/PGQ-konforme Graph-Musterabfragen auf tabularisierten Edge-Listen direkt im lokalen Speicher.
+   - **Neo4j 5.26 Dual-Graph:** Auf Azure `40.90.237.97` (und optional LAN PC `:7474`), synchronisiert über `sync_unified_multi_graph.py`.
+   - **Kùzu CPG (`kuzu_cpg.db`):** 64-dimensionale CPG-Vektoren für semantisches Mapping und schnellen Ähnlichkeits-Lookup (`vector_boost_by_target`).
+2. **Kanonische Prioritäts-Einstufung:** BQ-Saatgut dient strikt als Vorfilter (`E1_OFFLINE_BQ_PRIOR`, gedeckelter Bonus `<= 0.15/(1+pulls)`), niemals als eigenständiger Verifikationsbeweis.
+
+### 10.2 Entkoppelte Gate-C-Spezifikation (E2_TECHNICAL_CONFIRMED vs. E3_ECONOMIC_CONFIRMED)
+Um zu verhindern, dass rein technische, schwerwiegende Sicherheitsdefekte (wie Version-Skew `W2_VERSION_SKEW`, ungesicherte AdminCaps, permanente Smart-Contract-Deadlocks oder formale Invariantenbrüche) fälschlicherweise an einer künstlichen `> $100` Finanz-Schranke scheitern, differenziert Gate C ab v21.0 strikt zwei Ausgänge:
+
+1. **`E2_TECHNICAL_CONFIRMED` (Rein technischer Verifikationserfolg):**
+   - **Bedingung:** Mindestens 2 orthogonale Werkzeugfamilien (z. B. Movy-Fuzzer + Z3/CVC5 SMT-Racer ODER Revela-Diff + sui-prover Formal Spec).
+   - **Patched Negative Control:** Der Fehler muss auf dem ungepatchten Stand (:9002 / Source) nachweisbar sein und bei Vorhandensein des Patches (:9006 / Patched Contract) deterministisch verschwinden.
+   - **Finanzkriterium:** **KEINE `> $100`-Bedingung erforderlich!** Pure Invariantenverletzungen, Reentrancy-Muster oder Access-Control-Bypässe erreichen volles `E2_TECHNICAL_CONFIRMED`.
+   - **Rückspeisung:** UCB1 Reward `0.85` (`gamma=0.95`), Kùzu `SUPPORTS`-Kante, Graphnosis `CONFIRMED`, Prequential Hedge `y=1`.
+
+2. **`E3_ECONOMIC_CONFIRMED` (Ökonomisch exploitierbare Schadwirkung):**
+   - **Bedingung:** Alle `E2`-Bedingungen erfüllt PLUS realer, ungepatchter PARALLAX-Replay auf Checkpoint `341905794`, der einen Netto-Finanzvorteil `> $100 USD` (gemessen an echten Pyth 149B BCS-Preisen und tatsächlichen Token-Balance-Deltas) nachweist.
+   - **Patched Negative Control:** Auf dem gepatchten Stand (:9006) ist der Netto-Gewinn `<= $0.00 USD`.
+   - **Rückspeisung:** UCB1 Reward `1.00`, Generierung eines vollständigen `OfflinePocBundle` für die ausschließliche, defensive Übergabe an den Owner.

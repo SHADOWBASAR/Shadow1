@@ -264,6 +264,9 @@ fn test_bandit_zero_pull_guard_and_leontief_priors() {
         spectral_radius_hat: 0.72,
         kappa_cond: 12.5,
         truncated: false,
+        imported_at_unix: 0,
+        describes_code_at_cp: 0,
+        modeled_effect_lag_ticks: 0,
     };
     assert!((validate_and_cap_leontief_e1_prior(&valid_prior, 0).unwrap() - 0.20).abs() < 1e-9);
     assert!((validate_and_cap_leontief_e1_prior(&valid_prior, 3).unwrap() - 0.05).abs() < 1e-9);
@@ -509,6 +512,9 @@ fn test_track_b_sbf_binary_prior_encoding_decoding_and_generation_guard() {
             spectral_radius_hat: 0.72,
             kappa_cond: 450.0,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
         LeontiefAtlasPrior {
             doc_package_key: "DOC-DEEPBOOK-V2".to_string(),
@@ -520,6 +526,9 @@ fn test_track_b_sbf_binary_prior_encoding_decoding_and_generation_guard() {
             spectral_radius_hat: 0.65,
             kappa_cond: 320.0,
             truncated: true,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
     ];
 

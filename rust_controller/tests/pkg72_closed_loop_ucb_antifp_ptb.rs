@@ -201,6 +201,8 @@ fn test_pkg72_full_8_rule_phi_filter_gates_a_to_d_and_string_tools_fp_rejection(
         uses_dummy_vaa: false,
         net_extraction_usd: 450.0,
         verifier_signoff: true,
+        is_technical_defect_witness: false,
+        is_misbound_admin_cap_acl_defect: false,
     };
 
     // 1. All 8 rules pass + >$100 + @verifier signoff -> VERIFIED_E3

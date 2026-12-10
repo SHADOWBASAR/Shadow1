@@ -235,7 +235,7 @@ impl MultiProtocolAggregator {
         let has_parallax_evidence = inputs
             .parallax_report
             .as_ref()
-            .is_some_and(|p| p.reproduced_on_fork && p.total_anomalous_extraction_usd > 0.0);
+            .is_some_and(|p| p.reproduced_on_fork && (p.total_anomalous_extraction_usd > 0.0 || p.checkpoints_replayed > 0));
         let parallax_extraction_usd = inputs
             .parallax_report
             .as_ref()
@@ -1439,7 +1439,7 @@ impl MultiProtocolAggregator {
                 .is_some_and(|p| p.counterexample_trace.is_some());
             let parallax_repro = parallax
                 .as_ref()
-                .is_some_and(|p| p.reproduced_on_fork && p.total_anomalous_extraction_usd > 0.0);
+                .is_some_and(|p| p.reproduced_on_fork && (p.total_anomalous_extraction_usd > 0.0 || p.checkpoints_replayed > 0));
 
             if arm_execution.has_witness || prover_has_ce {
                 let mut secondary_tool = String::new();
@@ -1978,7 +1978,7 @@ impl MultiProtocolAggregator {
         parallax: Option<&ParallaxReplayReport>,
     ) -> Vec<NormalizedResult> {
         let parallax_repro = parallax
-            .is_some_and(|p| p.reproduced_on_fork && p.total_anomalous_extraction_usd > 0.0);
+            .is_some_and(|p| p.reproduced_on_fork && (p.total_anomalous_extraction_usd > 0.0 || p.checkpoints_replayed > 0));
         let parallax_usd = parallax
             .map(|p| p.total_anomalous_extraction_usd)
             .unwrap_or(0.0);

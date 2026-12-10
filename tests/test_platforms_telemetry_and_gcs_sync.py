@@ -224,15 +224,15 @@ def test_sync_to_gcs_resolves_canonical_bucket_and_dry_run_manifest(tmp_path: Pa
     sync_mod = _load_module("sync_to_gcs_pkg23", "cloud_platform/sync_to_gcs.py")
 
     cfg = sync_mod.resolve_gcs_sync_config()
-    assert cfg["project_id"] == "shadow-511912"
-    assert cfg["bucket_name"] == "shadow-511912-import-513712-asi-arch-artifacts"
+    assert cfg["project_id"] == "project-6edb9a2f-24f9-4dec-a8c"
+    assert cfg["bucket_name"] == "project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-arch-artifacts"
 
     summary = sync_mod.sync_artifacts(dry_run=True, strict=True)
     assert summary["dry_run"] is True
-    assert summary["bucket_name"] == "shadow-511912-import-513712-asi-arch-artifacts"
+    assert summary["bucket_name"] == "project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-arch-artifacts"
     assert summary["missing_files"] == []
     assert summary["uploaded_count"] == len(sync_mod.SYNC_SPECS)
-    assert all(item["gcs_uri"].startswith("gs://shadow-511912-import-513712-asi-arch-artifacts/") for item in summary["uploaded"])
+    assert all(item["gcs_uri"].startswith("gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-arch-artifacts/") for item in summary["uploaded"])
 
     with pytest.raises(FileNotFoundError, match="Missing sync artifacts"):
         sync_mod.sync_artifacts(repo_root=tmp_path, dry_run=True, strict=True)

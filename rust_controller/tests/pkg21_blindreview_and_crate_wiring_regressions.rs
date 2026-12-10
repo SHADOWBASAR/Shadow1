@@ -117,6 +117,8 @@ fn test_pkg21_blindreview3_pyth_telemetry_missing_fails_closed() {
         r#"{
             "status": "ONCHAIN_CHECKPOINT_341905794",
             "feed_ids": ["0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"],
+            "onchain_object_id": "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37",
+            "observed_price_usd": 2.15,
             "epoch_ms": 1793923544000,
             "checkpoint": 341905794,
             "vaa_verified": false,

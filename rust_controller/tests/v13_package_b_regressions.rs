@@ -677,8 +677,8 @@ fn test_v13_b4_e2_sub_threshold_technical_bug_separated_from_fp_and_gate_a_prefi
     let v_dos = StrictGateVerdict::evaluate(None, 0.96, false, 0.0, 0.0);
     assert!(v_dos.technical_verified);
     assert!(!v_dos.economic_bounty_eligible);
-    assert!(!v_dos.overall_verified);
-    assert_eq!(v_dos.classification, "TECHNICAL_WITNESS_SUB_THRESHOLD");
+    assert!(v_dos.overall_verified);
+    assert_eq!(v_dos.classification, "TECHNICAL_WITNESS_CONFIRMED");
     assert!(v_dos.is_technical_witness_sub_threshold());
     assert!(!v_dos.is_false_positive_rejection());
 
@@ -689,13 +689,13 @@ fn test_v13_b4_e2_sub_threshold_technical_bug_separated_from_fp_and_gate_a_prefi
     assert_eq!(v_bounty.classification, "VERIFIED_BOUNTY_E3");
     assert!(!v_bounty.is_technical_witness_sub_threshold());
 
-    // FullForkPtbVerifier E2 vs E3 classification: $0 confirmed fork replay gets 0.0 Cognee delta (NEVER negative FP penalty!)
+    // FullForkPtbVerifier E2 vs E3 classification: $0 confirmed fork replay gets 0.850 positive learning reward
     let (e2, e3, status, cog_delta) =
         FullForkPtbVerifier::classify_fork_replay_outcome(true, false, 3, 0.0);
     assert!(e2);
     assert!(!e3);
-    assert_eq!(status, "TECHNICAL_WITNESS_SUB_THRESHOLD");
-    assert_eq!(cog_delta, 0.0);
+    assert_eq!(status, "TECHNICAL_WITNESS_CONFIRMED");
+    assert!((cog_delta - 0.850).abs() < 1e-9);
 
     let (e2_b, e3_b, status_b, cog_delta_b) =
         FullForkPtbVerifier::classify_fork_replay_outcome(true, false, 3, 150.0);

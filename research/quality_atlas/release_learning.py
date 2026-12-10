@@ -19,7 +19,7 @@ from pathlib import Path
 import struct
 import tempfile
 import time
-from typing import Any, Mapping, Sequence
+from typing import Any, Mapping, Optional, Sequence
 
 
 CHANNELS = ("editorial readiness", "documentation integration", "release timing")
@@ -693,6 +693,100 @@ def export_live_leontief_atlas_priors(
         "arrow_bytes": res["arrow_bytes"],
         "sbf_bytes": res["sbf_bytes"],
         "schema_version": res["schema_version"],
+    }
+
+
+def ingest_controller_feedback(
+    calibrator: FixedShareDiscountedHedgeCalibrator,
+    outcomes: Sequence[Mapping[str, Any]],
+    *,
+    default_signals: Sequence[float] | None = None,
+) -> dict[str, Any]:
+    """Ingest live rust controller or audit outcomes into FixedShareDiscountedHedgeCalibrator.
+
+    Processes execution outcomes (Class 2/3/4/6, E2 technical witnesses, E3 bounty eligible findings)
+    and updates channel weights in chronological order.
+    """
+    if not isinstance(calibrator, FixedShareDiscountedHedgeCalibrator):
+        raise InputError("calibrator must be an instance of FixedShareDiscountedHedgeCalibrator")
+
+    k = len(calibrator.channels)
+    base_signals = list(default_signals) if default_signals is not None else [1.0 / k] * k
+    if len(base_signals) != k or not all(map(_probability, base_signals)):
+        base_signals = [1.0 / k] * k
+
+    processed = 0
+    updated_weights: list[float] = list(calibrator.weights)
+
+    for outcome in outcomes:
+        raw_signals = outcome.get("signals")
+        if raw_signals is not None and len(raw_signals) == k and all(map(_probability, raw_signals)):
+            sigs = [float(s) for s in raw_signals]
+        else:
+            sigs = list(base_signals)
+
+        # Enforce fail-closed check FIRST: Timeouts, Errors, ungrounded runs can NEVER bypass with y=1
+        is_to = bool(
+            outcome.get("is_timeout")
+            or outcome.get("solver_timeout")
+            or str(outcome.get("status", "")).upper() == "TIMEOUT"
+            or str(outcome.get("primary_solver_status", "")).upper() == "TIMEOUT"
+            or str(outcome.get("secondary_solver_status", "")).upper() == "TIMEOUT"
+        )
+        is_err = bool(
+            outcome.get("is_error")
+            or outcome.get("ungrounded")
+            or str(outcome.get("status", "")).upper() in {"ERROR", "UNAVAILABLE", "NOT_APPLICABLE", "MOCK"}
+        )
+        if is_to or is_err:
+            y = 0
+        else:
+            raw_y = outcome.get("y")
+            if raw_y is not None and raw_y in (0, 1):
+                y = int(raw_y)
+            else:
+                passed = bool(outcome.get("passed", False))
+                is_tp = bool(outcome.get("is_true_positive", False))
+                is_e2 = bool(outcome.get("e2_technical_verified", False) or outcome.get("evidence_tier") in ("E2_TECHNICAL_PROOF", "E2", "E3"))
+                if not passed and not is_tp and not is_e2:
+                    y = 0
+                else:
+                    y = 1
+
+        label_time = outcome.get("label_time")
+        if label_time is not None:
+            try:
+                label_time = int(float(label_time))
+            except (TypeError, ValueError):
+                label_time = None
+
+        tick = outcome.get("tick", outcome.get("t"))
+        if tick is not None:
+            try:
+                tick = int(float(tick))
+            except (TypeError, ValueError):
+                tick = None
+
+        # Anti-lookahead invariant: label_time < tick must strictly hold; never silently override caller's explicit tick!
+        if label_time is not None and tick is not None:
+            if label_time >= tick:
+                raise InputError(f"anti-lookahead violation: label_time ({label_time}) must be < tick ({tick})")
+        elif label_time is not None and tick is None:
+            tick = label_time + 1
+        elif label_time is None and tick is not None:
+            label_time = tick - 1
+        else:
+            label_time = 1000 + processed * 10
+            tick = label_time + 1
+
+        updated_weights = calibrator.update(sigs, y, label_time=label_time, tick=tick)
+        processed += 1
+
+    return {
+        "updates_applied": calibrator.updates_applied,
+        "final_weights": updated_weights,
+        "processed_count": processed,
+        "channels": list(calibrator.channels),
     }
 
 

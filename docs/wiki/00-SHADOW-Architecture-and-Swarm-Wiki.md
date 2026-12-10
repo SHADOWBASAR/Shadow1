@@ -82,7 +82,7 @@ $$\text{Quelle} \rightarrow \text{Caller} \rightarrow \text{Eingabe} \rightarrow
 - **Tier 2 — Local Worktrees & LAN Neo4j:** `Shadow1` (`feat/movy-01-06-integration`), `Shadow1-PKG28C-Uebergabe` (`36eed4d`), `Shadow1-main` (`0ab16ba`) + Neo4j PC (`192.168.178.41:7474/:7687`).
 - **Tier 3 — Heavy Verification VMs:**
   - **Azure VM `shadow-control`:** `Standard_E8ds_v4` (`40.90.237.97`, `eastus`, Zone `1`, `8 vCPU / 64 GiB RAM / 265 GB NVMe + 500 GB PremiumV2`, 3-Schichten `/srv/shadow/ref`, `/mnt/shadow-stage`, `/opt/shadow/current`).
-  - **GCP VM `shadow-control`:** `shadow-511912` (`europe-west3-a`, `project-6edb9a2f-24f9-4dec-a8c`, `12 vCPU / 96 GiB RAM`, IAP).
+  - **GCP VM `shadow-control`:** `project-6edb9a2f-24f9-4dec-a8c` (`europe-west3-a`, `project-6edb9a2f-24f9-4dec-a8c`, `12 vCPU / 96 GiB RAM`, IAP).
 - **Tier 4 — Cloud Knowledge & CI Portals:** `shadow-memory-search` + `shadow1-resource.cognitiveservices.azure.com` (`swedencentral`), `shadow-memory-cosmos`, Azure DevOps (`dev.azure.com/shadowbug/shadow`), GitHub (`SHADOWBASAR/Shadow1`).
 
 ---

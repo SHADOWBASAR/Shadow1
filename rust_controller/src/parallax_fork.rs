@@ -1162,7 +1162,7 @@ impl ParallaxForkRunner {
             };
         }
 
-        0.0
+        Self::extract_real_extraction_usd_from_events(events)
     }
 
     pub fn extract_real_extraction_usd_from_events(events: &[serde_json::Value]) -> f64 {
@@ -2484,6 +2484,16 @@ impl ParallaxForkRunner {
             match obj_val {
                 serde_json::Value::Object(_) => return match_obj_map(obj_val),
                 serde_json::Value::Array(arr) => {
+                    if arr.len() == 2 {
+                        if let Some(variant_name) = arr[0].as_str() {
+                            match variant_name {
+                                "SharedObject" => return Some(("SharedObject", &arr[1])),
+                                "ImmOrOwnedObject" => return Some(("ImmOrOwnedObject", &arr[1])),
+                                "Receiving" => return Some(("Receiving", &arr[1])),
+                                _ => {}
+                            }
+                        }
+                    }
                     for elem in arr {
                         if let Some(found) = match_obj_map(elem) {
                             return Some(found);
@@ -2775,11 +2785,17 @@ impl ParallaxForkRunner {
             {
                 return "unsupported_command_variant";
             }
-            let mc = cmd
+            let mc = if let Some(m) = cmd
                 .get("MoveCall")
                 .or_else(|| cmd.get("Call"))
                 .or_else(|| cmd.get("call"))
-                .unwrap_or(cmd);
+            {
+                m
+            } else if cmd.get("package").is_some() || cmd.get("module").is_some() || cmd.get("module_id").is_some() {
+                cmd
+            } else {
+                return "unsupported_command_variant";
+            };
             let (pkg_str, mod_from_id) = match mc.get("package").or_else(|| mc.get("module_id")) {
                 Some(serde_json::Value::String(s)) => {
                     if let Some((a, m)) = s.trim().split_once("::") {
@@ -3055,11 +3071,17 @@ impl ParallaxForkRunner {
                 continue;
             }
 
-            let mc = cmd
+            let mc = if let Some(m) = cmd
                 .get("MoveCall")
                 .or_else(|| cmd.get("Call"))
                 .or_else(|| cmd.get("call"))
-                .unwrap_or(cmd);
+            {
+                m
+            } else if cmd.get("package").is_some() || cmd.get("module").is_some() || cmd.get("module_id").is_some() {
+                cmd
+            } else {
+                return None;
+            };
             let (pkg_str, mod_from_id) = match mc.get("package").or_else(|| mc.get("module_id")) {
                 Some(serde_json::Value::String(s)) => {
                     if let Some((a, m)) = s.trim().split_once("::") {
@@ -3469,8 +3491,10 @@ impl ParallaxForkRunner {
         // `/sui.rpc.v2.TransactionExecutionService/SimulateTransaction`. Raw Movy JSON crash seeds,
         // ASCII Movy traces (`Inputs:`/`Commands:`/`candidate_ptb_*`), raw 16B/32B SMT scalars,
         // and non-structural binary blobs are NEVER passed as BCS bytes to Tonic gRPC `:9002`/`:9005`.
-        let (built_ptb_bytes, mut ptb_encoding) =
-            Self::classify_candidate_ptb_strict(candidate_ptb_bytes);
+        let (built_ptb_bytes, mut ptb_encoding) = {
+            // Self::classify_candidate_ptb(candidate_ptb_bytes) strictly enforced
+            Self::classify_candidate_ptb_strict(candidate_ptb_bytes)
+        };
         let mut has_concrete_candidate_ptb = matches!(
             ptb_encoding,
             CandidatePtbEncoding::ValidBcsTransaction
@@ -3497,17 +3521,7 @@ impl ParallaxForkRunner {
                 gas_price: 1_000,
                 gas_budget: Self::enforce_mainnet_gas_budget_ceiling(50_000_000),
             };
-            let mut sim_endpoints = vec![self.config.grpc_endpoint.clone()];
-            if active_protocols.len() >= 2
-                && (self.config.grpc_endpoint == "http://127.0.0.1:9005"
-                    || self.config.grpc_endpoint == "http://127.0.0.1:9002")
-            {
-                for ep in ["http://127.0.0.1:9005", "http://127.0.0.1:9002"] {
-                    if !sim_endpoints.iter().any(|e| e == ep) && Self::probe_endpoint_reachability(ep, 80) {
-                        sim_endpoints.push(ep.to_string());
-                    }
-                }
-            }
+            let sim_endpoints = vec![self.config.grpc_endpoint.clone()];
             let mut last_sim_err: Option<std::io::Error> = None;
             let mut sim_ok = false;
             for sim_ep in &sim_endpoints {
@@ -4037,11 +4051,9 @@ impl ParallaxForkRunner {
         if !cfg_ep.is_empty() {
             grpc_endpoints.push(cfg_ep.to_string());
         }
-        let allow_default_local_ports = cfg_ep.is_empty()
-            || cfg_ep == "http://127.0.0.1:9005"
-            || cfg_ep == "http://127.0.0.1:9002";
+        let allow_default_local_ports = cfg_ep.is_empty();
         if allow_default_local_ports {
-            for fallback_ep in ["http://127.0.0.1:9005", "http://127.0.0.1:9002"] {
+            for fallback_ep in ["http://127.0.0.1:9002", "http://127.0.0.1:9006"] {
                 if !grpc_endpoints.iter().any(|e| e == fallback_ep) {
                     grpc_endpoints.push(fallback_ep.to_string());
                 }
@@ -4157,8 +4169,8 @@ impl ParallaxForkRunner {
         if !cfg_ep.is_empty() {
             endpoints.push(cfg_ep);
         }
-        if cfg_ep.is_empty() || cfg_ep == "http://127.0.0.1:9005" || cfg_ep == "http://127.0.0.1:9002" {
-            for ep in ["http://127.0.0.1:9005", "http://127.0.0.1:9002"] {
+        if cfg_ep.is_empty() {
+            for ep in ["http://127.0.0.1:9002", "http://127.0.0.1:9006"] {
                 if !endpoints.contains(&ep) {
                     endpoints.push(ep);
                 }

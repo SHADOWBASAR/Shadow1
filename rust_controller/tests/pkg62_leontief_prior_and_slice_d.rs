@@ -37,6 +37,9 @@ fn sample_live_sbf_priors() -> Vec<LeontiefAtlasPrior> {
             spectral_radius_hat: 0.102,
             kappa_cond: 1.2272,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
         LeontiefAtlasPrior {
             doc_package_key: "deepbook-v3".to_string(),
@@ -49,6 +52,9 @@ fn sample_live_sbf_priors() -> Vec<LeontiefAtlasPrior> {
             spectral_radius_hat: 0.102,
             kappa_cond: 1.2272,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
         LeontiefAtlasPrior {
             doc_package_key: "suilend".to_string(),
@@ -61,6 +67,9 @@ fn sample_live_sbf_priors() -> Vec<LeontiefAtlasPrior> {
             spectral_radius_hat: 0.102,
             kappa_cond: 1.2272,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
         LeontiefAtlasPrior {
             doc_package_key: "scallop".to_string(),
@@ -73,6 +82,9 @@ fn sample_live_sbf_priors() -> Vec<LeontiefAtlasPrior> {
             spectral_radius_hat: 0.102,
             kappa_cond: 1.2272,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
         LeontiefAtlasPrior {
             doc_package_key: "navi-prime".to_string(),
@@ -85,6 +97,9 @@ fn sample_live_sbf_priors() -> Vec<LeontiefAtlasPrior> {
             spectral_radius_hat: 0.102,
             kappa_cond: 1.2272,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
     ]
 }
@@ -199,6 +214,9 @@ fn test_pkg62_protocol_level_sbf_leontief_prior_for_cetus_and_deepbook() {
         spectral_radius_hat: 0.102,
         kappa_cond: 1.2272,
         truncated: false,
+        imported_at_unix: 0,
+        describes_code_at_cp: 0,
+        modeled_effect_lag_ticks: 0,
     });
     let specific_prior = lookup_bounded_leontief_e1_prior(&with_fn_override, &cetus_seed, 0);
     assert!(

@@ -209,6 +209,9 @@ fn test_pkg69_03_native_sbf_v1_and_arrow_ipc_v2_readers_and_fail_closed_guards()
             spectral_radius_hat: 0.62,
             kappa_cond: 35.0,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
         LeontiefAtlasPrior {
             doc_package_key: "suilend-core".to_string(),
@@ -220,6 +223,9 @@ fn test_pkg69_03_native_sbf_v1_and_arrow_ipc_v2_readers_and_fail_closed_guards()
             spectral_radius_hat: 0.58,
             kappa_cond: 24.0,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
         // Guard violation (spectral_radius_hat >= 1.0): must be filtered fail-closed by loader
         LeontiefAtlasPrior {
@@ -232,6 +238,9 @@ fn test_pkg69_03_native_sbf_v1_and_arrow_ipc_v2_readers_and_fail_closed_guards()
             spectral_radius_hat: 1.05,
             kappa_cond: 10.0,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
     ];
     let sha = [0xab_u8; 32];
@@ -670,6 +679,9 @@ fn test_pkg69_08_quantitative_rust_kernel_advantage_recall_at_5() {
             spectral_radius_hat: 0.45,
             kappa_cond: 5.0,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         });
     }
 
@@ -707,6 +719,9 @@ fn test_pkg69_08_quantitative_rust_kernel_advantage_recall_at_5() {
             spectral_radius_hat: 0.62,
             kappa_cond: 18.0,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         });
     }
     assert_eq!(missions.len(), 30);

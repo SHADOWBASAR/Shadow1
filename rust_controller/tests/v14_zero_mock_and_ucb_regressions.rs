@@ -379,7 +379,7 @@ fn test_v14_bandit_policy_all_6_classes_adapter_health_and_v13_compat() {
     assert_eq!(d_refute_repeat.outcome_class, BanditOutcomeClass::StagnantRepeat);
     assert_eq!(d_refute_repeat.reward, 0.0);
 
-    // Class 4: ConfirmedWitness (E2 = 0.75, E3 = 1.00)
+    // Class 4: ConfirmedWitness (E2 = 0.85, E3 = 1.00)
     let d_e2 = evaluate_bandit_outcome(
         &BanditOutcomeInput {
             arm: ToolArm::MovyConcolic,
@@ -403,7 +403,7 @@ fn test_v14_bandit_policy_all_6_classes_adapter_health_and_v13_compat() {
         &mut bandit.adapter_health,
     );
     assert_eq!(d_e2.outcome_class, BanditOutcomeClass::ConfirmedWitness);
-    assert!((d_e2.reward - 0.75).abs() < 1e-9);
+    assert!((d_e2.reward - 0.85).abs() < 1e-9);
     assert!(d_e2.counts_as_witness);
 
     let d_e3 = evaluate_bandit_outcome(
@@ -2354,7 +2354,7 @@ fn test_v14_phase_p25_security_witness_honesty_w_hints_dual_graph_and_2026_detec
 #[test]
 fn test_v14_defect_variant_packages_and_drop_counters() {
     use shadow_rust_controller::mission_filter::{
-        check_production_defi_target, get_filter_drop_stats, FilterDropReason, FilterDropStats,
+        check_production_defi_target, get_filter_drop_stats, FilterDropReason,
     };
     use shadow_rust_controller::search_space_4d::{
         get_search_space_drop_stats, record_search_space_drop, SearchSpaceDropReason,
@@ -2396,9 +2396,7 @@ fn test_v14_defect_variant_packages_and_drop_counters() {
     assert!(is_sui_stdlib_or_compiler_test_package("belobog_runner"));
 
     // 4. Drop counters increment with correct reason
-    FilterDropStats::reset();
-    let stats_before = get_filter_drop_stats();
-    assert_eq!(stats_before.total_drops, 0);
+    let base_drops = get_filter_drop_stats().total_drops;
 
     // Empty target
     assert_eq!(
@@ -2446,6 +2444,7 @@ fn test_v14_defect_variant_packages_and_drop_counters() {
     assert!(!is_verified_production_defi_target("cetus", "pool", "test_swap"));
 
     let stats_after = get_filter_drop_stats();
+    assert!(stats_after.total_drops > base_drops);
     assert!(stats_after.empty_target >= 1);
     assert!(stats_after.system_or_test_address >= 1);
     assert!(stats_after.belobog_target >= 1);

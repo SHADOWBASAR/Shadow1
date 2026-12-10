@@ -734,7 +734,11 @@ class NonlinearGraphEngine:
 
     def find_all_cycles(self, max_hops: int = 5) -> List[List[CausalEdge]]:
         """Identify all directed closed cycles up to max_hops length."""
-        adj: Dict[str, List[CausalEdge]] = {p: [] for p in self.protocols}
+        all_protos = set(self.protocols)
+        for e in self.edges:
+            all_protos.add(e.source_protocol)
+            all_protos.add(e.target_protocol)
+        adj: Dict[str, List[CausalEdge]] = {p: [] for p in all_protos}
         for e in self.edges:
             adj[e.source_protocol].append(e)
 
@@ -752,7 +756,7 @@ class NonlinearGraphEngine:
                     dfs(start, next_proto, path + [edge], visited)
                     visited.remove(next_proto)
 
-        for p in self.protocols:
+        for p in all_protos:
             dfs(p, p, [], {p})
 
         return cycles
@@ -760,9 +764,13 @@ class NonlinearGraphEngine:
     def compute_loop_amplification_centrality(self) -> Dict[str, Dict[str, float]]:
         """Compute C_loop(v) = Sum_{c in Cycles(v)} Product_{e in c} (w_e * alpha_e)."""
         cycles = self.find_all_cycles(max_hops=5)
+        all_protos = set(self.protocols)
+        for e in self.edges:
+            all_protos.add(e.source_protocol)
+            all_protos.add(e.target_protocol)
         centrality: Dict[str, Dict[str, float]] = {
             p: {"cycle_count": 0, "amplification_product_sum": 0.0, "max_amplification": 0.0}
-            for p in self.protocols
+            for p in all_protos
         }
 
         for c in cycles:
@@ -787,6 +795,8 @@ class NonlinearGraphEngine:
         solvency_reserves: Optional[Dict[str, float]] = None,
         *,
         max_steps: int = 20,
+        min_propagation_usd: float = 0.0,
+        allow_structural_cascade: bool = True,
     ) -> InsolvencyCascadeReport:
         """Simulate non-linear insolvency propagation with incremental delta-D and truncation flag."""
         if solvency_reserves is None:
@@ -830,7 +840,8 @@ class NonlinearGraphEngine:
                 for edge in self.edges:
                     if edge.source_protocol == curr_proto:
                         propagated_loss = delta_deficit * edge.propagation_weight * edge.amplification_factor
-                        if propagated_loss > 50_000:
+                        prune_threshold = min_propagation_usd if min_propagation_usd > 0.0 else (0.0 if allow_structural_cascade else 50_000.0)
+                        if propagated_loss > prune_threshold:
                             queue.append((edge.target_protocol, propagated_loss, f"{path} -> {edge.target_protocol}"))
 
         truncated = bool(queue)
@@ -1287,8 +1298,14 @@ def apply_red_herring_sink_distance_barrier(
     sink_distances: np.ndarray,
     *,
     beta_sink: float = 0.35,
+    structural_targets_mask: Optional[np.ndarray] = None,
+    structural_retention_factor: float = 1.0,
 ) -> np.ndarray:
-    """Dampen priors by distance to economic sinks S_econ: p_eff = p * exp(-beta * d_PGQ(i, S_econ))."""
+    """Dampen priors by distance to economic sinks S_econ: p_eff = p * exp(-beta * d_PGQ(i, S_econ)).
+
+    Preserves verified structural targets (AdminCap, SharedObject, Clock, HotPotato) even when
+    distance to economic sinks is infinite (d_PGQ = inf).
+    """
     p = np.maximum(0.0, np.asarray(priors, dtype=np.float64).ravel())
     d = np.asarray(sink_distances, dtype=np.float64).ravel()
     if p.size != d.size:
@@ -1296,6 +1313,16 @@ def apply_red_herring_sink_distance_barrier(
     out = np.zeros_like(p)
     finite_mask = np.isfinite(d) & (d >= 0.0)
     out[finite_mask] = p[finite_mask] * np.exp(-float(beta_sink) * d[finite_mask])
+    if structural_targets_mask is not None:
+        struct_mask = np.asarray(structural_targets_mask, dtype=bool).ravel()
+        if struct_mask.size != p.size:
+            raise ValueError("structural_targets_mask must have equal length to priors")
+        non_finite_or_damped = ~finite_mask
+        out[non_finite_or_damped & struct_mask] = p[non_finite_or_damped & struct_mask] * float(structural_retention_factor)
+        out[finite_mask & struct_mask] = np.maximum(
+            out[finite_mask & struct_mask],
+            p[finite_mask & struct_mask] * float(structural_retention_factor),
+        )
     return out
 
 

@@ -53,6 +53,9 @@ fn azure_doc_key_normalization_matches_deepbook_v3_variants() {
         spectral_radius_hat: 0.45,
         kappa_cond: 8.0,
         truncated: false,
+        imported_at_unix: 0,
+        describes_code_at_cp: 0,
+        modeled_effect_lag_ticks: 0,
     };
     let priors = vec![prior];
 
@@ -149,6 +152,9 @@ fn leontief_sbf_data_root_fallback_and_effective_prior_nonzero_for_deepbook() {
         spectral_radius_hat: 0.42,
         kappa_cond: 6.5,
         truncated: false,
+        imported_at_unix: 0,
+        describes_code_at_cp: 0,
+        modeled_effect_lag_ticks: 0,
     };
     let sha = [0x22u8; 32];
     let bytes = encode_leontief_atlas_priors_sbf(&[prior], &sha, 341_905_794, 1);

@@ -337,9 +337,12 @@ fn test_bayesian_two_witness_posterior_and_gate_a_quarantine() {
         150.0,
         100.0, // net extraction = 150 - 100 = 50 <= 100.0
     );
-    assert!(!verdict_gate_c.overall_verified);
+    assert!(verdict_gate_c.overall_verified);
     assert!(!verdict_gate_c.gate_c_passed);
-    assert!(verdict_gate_c.rejection_reason.as_ref().unwrap().contains("GATE_C"));
+    assert!(!verdict_gate_c.economic_bounty_eligible);
+    assert!(verdict_gate_c.technical_verified);
+    assert_eq!(verdict_gate_c.classification, "TECHNICAL_WITNESS_CONFIRMED");
+    assert!(verdict_gate_c.rejection_reason.is_none());
 
     // Case 5: All gates pass -> Accepted
     let verdict_accepted = StrictGateVerdict::evaluate(

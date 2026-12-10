@@ -105,6 +105,9 @@ fn test_pkg68_grounded_defi_mission_beats_switchboard_admin_create_aggregator() 
         spectral_radius_hat: 0.72,
         kappa_cond: 3.1,
         truncated: false,
+        imported_at_unix: 0,
+        describes_code_at_cp: 0,
+        modeled_effect_lag_ticks: 0,
     }];
     let capped = lookup_bounded_leontief_e1_prior(&leontief_priors, &defi_seed, 1);
     assert!(capped <= 0.20 / 2.0 + 1e-12, "Leontief prior must remain <= 0.20/(1+visits)");
@@ -352,6 +355,9 @@ fn test_pkg68_pyth_migrate_event_and_supra_lose_to_hydrated_defi_hotspots() {
             spectral_radius_hat: 0.65,
             kappa_cond: 2.0,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
         LeontiefAtlasPrior {
             doc_package_key: "kriya".to_string(),
@@ -363,6 +369,9 @@ fn test_pkg68_pyth_migrate_event_and_supra_lose_to_hydrated_defi_hotspots() {
             spectral_radius_hat: 0.60,
             kappa_cond: 2.1,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
         LeontiefAtlasPrior {
             doc_package_key: "navi_prime".to_string(),
@@ -374,6 +383,9 @@ fn test_pkg68_pyth_migrate_event_and_supra_lose_to_hydrated_defi_hotspots() {
             spectral_radius_hat: 0.62,
             kappa_cond: 2.2,
             truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         },
     ];
     let mut grounded = HashSet::new();

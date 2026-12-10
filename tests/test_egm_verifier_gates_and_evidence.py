@@ -93,7 +93,7 @@ class TestElephantGoldfishEvidenceHierarchy:
         )
         res = gate.evaluate_candidate(e2_sub_threshold)
         assert res.is_true_positive is True
-        assert res.passed is False  # not passed for economic bounty
+        assert res.passed is True  # Decoupled: technical verification passes (E2), while e3_bounty_eligible tracks >$100 bounty
         assert res.details["e2_technical_verified"] is True
         assert res.details["e3_bounty_eligible"] is False
         assert res.details["economic_tier"] == "E2_TECHNICAL_WITNESS_SUB_THRESHOLD"

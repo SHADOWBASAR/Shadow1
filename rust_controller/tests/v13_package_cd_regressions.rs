@@ -647,7 +647,8 @@ async fn test_v13_cd_live_sui_rpc_v2_wire_calls_and_unsilenced_grpc_errors() {
     assert_eq!(streamed[0].epoch, 1302);
 
     // Binary BCS TransactionData payload (non-JSON bytes)
-    let bcs_tx = vec![0x00, 0x01, 0x02, 0xde, 0xad, 0xbe, 0xef];
+    let mut bcs_tx = vec![0x00, 0x00, 0x01, 0xde, 0xad, 0xbe, 0xef];
+    bcs_tx.resize(64, 0x42);
     let report_ok = runner_ok
         .replay_checkpoints_with_candidate_ptb(
             "MISSION-BCS-OK",

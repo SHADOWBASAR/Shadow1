@@ -24,7 +24,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "a291a69e"
+      "head": "c3203611"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -50,7 +50,7 @@
     },
     "gcp_control_vm": {
       "name": "shadow-control",
-      "project": "shadow-511912",
+      "project": "project-6edb9a2f-24f9-4dec-a8c",
       "zone": "europe-west3-a",
       "transport": "IAP"
     },
@@ -86,13 +86,13 @@
       "completed_through_pkg": "PKG-69"
     },
     "dual_cloud_vector_and_kql": {
-      "gcp_vertex_and_bq": "shadow-511912 (VertexAiRagMemoryService + ContextCache + BQ GQL)",
+      "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL)",
       "azure_kusto_law": "shadow-telemetry-law (ShadowAcceptance_CL + ShadowCallerTrace_CL)"
     }
   },
   "swarm_roster_summary": {
-    "total_roster_members": 36,
-    "active_conversation_swarm": "f89f7543-fcdd-4bed-ae9a-c859e316fcaf (36 roster members, 0 killed per F-27/F-28)",
+    "total_roster_members": 12,
+    "active_conversation_swarm": "c2a3ff31-02e6-4333-8719-e1677f155f1a (12 roster members, 0 killed per F-27/F-28)",
     "focused_active_core": "5 dept leads + parallel-disjoint 0-KB specialists (legacy >300KB frozen in waiting per F-28)",
     "active_working_tracks": [
       "DONE: PKG-53, PKG-48, PKG-49, PKG-45A/B, PKG-46, PKG-52, PKG-47, PKG-51, PKG-44, PKG-54, PKG-55, PKG-56A/B, PKG-57, PKG-60, PKG-61, PKG-62..64, PKG-65..67, PKG-74..78, PKG-84..89",
@@ -100,16 +100,7 @@
       "0KB-SPECIALISTS-ONLY-NEVER-WAKE-300KB-LEGACY"
     ],
     "roadmap_next": [
-      "Stufe 1 (PKG-53): ABGESCHLOSSEN (Verifiziert)",
-      "Stufe 2 (PKG-48): ABGESCHLOSSEN (Lokal verifiziert)",
-      "Stufe 3 (PKG-49): ABGESCHLOSSEN (Lokal verifiziert)",
-      "Stufe 4 (PKG-45A/B): ABGESCHLOSSEN (Lokal verifiziert, Board #481)",
-      "Stufe 5 (PKG-46, PKG-52): ABGESCHLOSSEN (Lokal verifiziert, Board #494 + 145 Rust / 77 Python Tests gr\u00fcn)",
-      "Stufe 6 (PKG-47, PKG-51): ABGESCHLOSSEN (Lokal verifiziert, Board #495; `movy` Linux-Build auf VM in Stufe 7)",
-      "Stufe 7 (PKG-44): ABGESCHLOSSEN (GitHub/GitLab/Sonar PR #3 GR\u00dcN auf `ef0127eb`, Dual-VM Azure+GCP live verifiziert, 12/12 K\u00f9zu healthy, 4 neue `VERIFIED_E2` \u00fcber Nacht)",
-      "Stufe 8 (PKG-54): ABGESCHLOSSEN (Verifiziert auf `66e06e9a`: `17/17` Protokolle, Pyth `12/12`, `Skry`/`Knowdit` live)",
-      "Stufe 9 (PKG-55): ABGESCHLOSSEN (Verifiziert auf `66e06e9a`: `22/22` Python + `112/112` Rust Tests gr\u00fcn)",
-      "Stufe 10 (PKG-56A/B): ABGESCHLOSSEN (Verifiziert auf `66e06e9a`: 6-Graph-Gate + Jetson CUDA `13.2` `9.29 ms`)",
+      "Stufen 1\u201310: 10 Stufen ABGESCHLOSSEN",
       "Stufe 11 (PKG-57): ABGESCHLOSSEN (SonarQube PR `#3` + GitHub + GitLab 5-Stage CI GR\u00dcN auf `66e06e9a`)",
       "Stufe 12 (PKG-58, PKG-59): LOKAL & VM-REPLAY VERIFIZIERT (`#553\u2013#555`: `22` Rust + `13` Python Tests gr\u00fcn, `:9005` BCS `TransactionData::V1` Move-VM-Receipts + Jetson CUDA `13.2` Sync gr\u00fcn)",
       "Stufe 13 (PKG-60, PKG-61): ABGESCHLOSSEN (Sonar Quality Gate Passed, ABI-gepr\u00fcfte PTB-Synthese & OpenClaw-Kopplung)",
@@ -118,9 +109,10 @@
       "Stufe 16 (PKG-68..73): VERIFIZIERT AUF `326bb815` (`PKG-68..73`: Azure `6/6` Movy-Worker, `12/12` Pyth+K\u00f9zu, `5/5` Stores + `[E1->E2 DisjointDispatch]`, Sonar PR `#3` Passed, GitLab `6/6` CI, GCP-Migration gestagt; `E2=0`, `E3=0`)",
       "Stufe 17 (PKG-74..78): ABGESCHLOSSEN / VERIFIZIERT (`PKG-74..83`: Dual `sui-fork 1.85.2` `:9002/:9005` CP `341905794`, Jetson `29.196`-Node `8-Op` GPU `MRR=0,9870`, Fail-Closed-Gates `dc2d9825`/`78929f16`, CPG-Attribution `2bc08046`; `E2=0`, `E3=0`)",
       "Stufe 18 (PKG-84..89): ABGESCHLOSSEN / VERIFIZIERT (`2026-12-07`, `22a5c1d5`: GCP Boot-SHM, kryptographische Jetson-Receipts `796/796`, Fail-Closed `bcs_reject_reason` & `:9005` Patch-Digest-Trennung, GitHub `4/4` + GitLab `6/6` + Sonar PR `#3` Passed; `E2=0`, `E3=0`)",
-      "Stufe 19 (PKG-90..95): AKTIV (`2026-12-07`, `v18.0`: Vollleistungs-GCP `12 vCPU/112 GiB` + Revela-/Prover-Azure, fehlerfreie GCP-Graph-/373k-Corpus-Parit\u00e4t, B1\u2013B8-Schlie\u00dfung, `SHADOW_LIVE_DEBUG=1`, UCB-Kombinations-R\u00fcckf\u00fchrung & Voll-CI/Sonar)"
+      "Stufe 19 (PKG-90..95): AKTIV (`2026-12-07`, `v18.0`: Vollleistungs-GCP `12 vCPU/112 GiB` + Revela-/Prover-Azure, fehlerfreie GCP-Graph-/373k-Corpus-Parit\u00e4t, B1\u2013B8-Schlie\u00dfung, `SHADOW_LIVE_DEBUG=1`, UCB-Kombinations-R\u00fcckf\u00fchrung & Voll-CI/Sonar)",
+      "Stufe 20 (PKG-96..102): Standalone-Abnahme je Gast offen; siehe [Pr\u00fcfbericht](../../reports/2026-12-08-graph-and-framework-integration.md)."
     ],
-    "latest_board_seq": 187
+    "latest_board_seq": 46
   },
   "index_and_navigation_pointers": {
     "master_plan_sections": "\u00a70\u2013\u00a731 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",

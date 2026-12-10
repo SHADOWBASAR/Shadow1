@@ -685,7 +685,7 @@ async fn c06_calibration_harness_vs_patched_negative_control_and_gate_a_to_d() {
 
     // Calibration / Patched payout is $0.00 / held
     let calib_strict = StrictGateVerdict::evaluate(None, 0.96, false, 0.0, 0.0);
-    assert!(!calib_strict.gate_c_passed && !calib_strict.overall_verified);
+    assert!(!calib_strict.gate_c_passed && !calib_strict.economic_bounty_eligible && calib_strict.technical_verified && calib_strict.overall_verified);
 
     // Explicit Gate A..D accept & reject boundaries
     assert!(!StrictGateVerdict::evaluate(

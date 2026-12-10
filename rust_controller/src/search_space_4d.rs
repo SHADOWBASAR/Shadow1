@@ -93,6 +93,10 @@ pub fn get_search_space_drop_stats() -> SearchSpaceDropStats {
     SearchSpaceDropStats::snapshot()
 }
 
+pub fn rejected_missions_total() -> u64 {
+    SearchSpaceDropStats::snapshot().total_drops
+}
+
 /// Total unconstrained 3-defect combinations from 30 security predicates: \binom{30}{3} = 4,060.
 pub const TOTAL_UNCONSTRAINED_DEFECT_TRIPLES: usize = 4060;
 

@@ -312,7 +312,7 @@ impl ValidationGate {
             failed_rules.push("R5_GATE_C_NOT_CONFIRMED_NON_VACUOUS".to_string());
         }
 
-        // Rule 6 (Gate C): coupled :9005 Patched-Negative-Control <= $0 / UNSAT (reject NaN/Inf!)
+        // Rule 6 (Gate C): coupled Patched-Negative-Control <= $0 / UNSAT (reject NaN/Inf!)
         if !input.patched_control_executed {
             failed_rules.push("R6_GATE_C_PATCHED_CONTROL_NOT_EXECUTED".to_string());
         } else if !input.patched_control_clean
@@ -326,8 +326,19 @@ impl ValidationGate {
             is_fp_rejection = true;
         }
 
-        // Rule 7 (Gate D): non-AdminCap / non-admin-only entry
-        if input.is_admin_cap_only {
+        // Rule 7 (Gate D): non-AdminCap / non-admin-only entry (unless substantiated misbound AdminCap ACL defect)
+        let has_acl_provenance = input.is_misbound_admin_cap_acl_defect
+            && (input.property_id.to_ascii_uppercase().contains("ACL")
+                || input.property_id.to_ascii_uppercase().contains("CAP")
+                || input.property_id.to_ascii_uppercase().contains("AUTH")
+                || input.trace_text.to_ascii_lowercase().contains("misbound")
+                || input.trace_text.to_ascii_lowercase().contains("acl")
+                || input.trace_text.to_ascii_lowercase().contains("admincap")
+                || input.trace_text.to_ascii_lowercase().contains("authorization"))
+            && unique_families.len() >= 2
+            && formula_valid;
+
+        if input.is_admin_cap_only && !has_acl_provenance {
             failed_rules.push("R7_GATE_D_ADMIN_CAP_ONLY".to_string());
             is_fp_rejection = true;
         }
@@ -393,6 +404,8 @@ pub struct FullGateEvaluationInput<'a> {
     pub uses_dummy_vaa: bool,
     pub net_extraction_usd: f64,
     pub verifier_signoff: bool,
+    pub is_technical_defect_witness: bool,
+    pub is_misbound_admin_cap_acl_defect: bool,
 }
 
 /// Output verdict for `ValidationGate::evaluate_full_8_rule_phi_filter`.

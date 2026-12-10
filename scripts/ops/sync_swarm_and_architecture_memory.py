@@ -238,6 +238,11 @@ def _parse_stages_readme(readme_path: Optional[Path] = None) -> Tuple[List[str],
             completed.append(pkgs)
         elif "BEREIT" in status.upper() or "AKTIV" in status.upper():
             active_or_next.append(f"{stage_label} ({pkgs})")
+    if len(roadmap) > 14:
+        earliest_completed = [r for r in roadmap[:-10] if "ABGESCHLOSSEN" in r]
+        recent_and_active = roadmap[-10:]
+        compact_summary = f"Stufen 1–{len(roadmap)-10}: {len(earliest_completed)} Stufen ABGESCHLOSSEN"
+        roadmap = [compact_summary] + recent_and_active
     tracks: List[str] = []
     if completed:
         tracks.append(f"DONE: {', '.join(completed)}")

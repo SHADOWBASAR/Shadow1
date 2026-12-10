@@ -6138,6 +6138,19 @@ pub struct IpcStreamTelemetryRecord {
     pub recorded_at_ms: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IpcFrameworkObservationRecord {
+    pub run_id: String,
+    pub framework_id: String,
+    pub target_slug: String,
+    pub module_fn: String,
+    pub defect_class: String,
+    pub reward_class: String,
+    pub observed_delta: f64,
+    pub source_sha256: String,
+    pub observed_at_ms: i64,
+}
+
 /// Thread-safe in-memory metrics collector for high-throughput zero-JSON binary streams.
 #[derive(Debug, Clone)]
 pub struct IpcStreamMetricsCollector {
@@ -6961,7 +6974,27 @@ impl StorageRouter {
         Ok(())
     }
 
-    /// Queries the latest telemetry record for a stream channel.
+    /// Persists framework observations into `ipc_framework_observations` STRICT table.
+    pub fn record_framework_observation(&self, rec: &IpcFrameworkObservationRecord) -> Result<(), String> {
+        self.ipc_bus_exec_immediate(
+            "INSERT OR REPLACE INTO ipc_framework_observations (
+                run_id, framework_id, target_slug, module_fn, defect_class,
+                reward_class, observed_delta, source_sha256, observed_at_ms
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            serde_json::json!([
+                rec.run_id,
+                rec.framework_id,
+                rec.target_slug,
+                rec.module_fn,
+                rec.defect_class,
+                rec.reward_class,
+                rec.observed_delta,
+                rec.source_sha256,
+                rec.observed_at_ms
+            ]),
+        )?;
+        Ok(())
+    }
     pub fn get_latest_stream_telemetry(&self, channel_name: &str) -> Result<Option<IpcStreamTelemetryRecord>, String> {
         let rows = self.ipc_bus_query(
             "SELECT stream_id, channel_name, producer_fw, consumer_fw,

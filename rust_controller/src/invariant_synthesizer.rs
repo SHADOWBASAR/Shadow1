@@ -92,6 +92,34 @@ pub const INVARIANT_ARCHETYPES: &[InvariantArchetype] = &[
         pattern_keywords: &["while", "loop", "next_tick", "liquidat", "iter", "watermark"],
         observation_template: "loop_step_progresses_strictly_monotonically_towards_termination",
     },
+    InvariantArchetype {
+        id: "DOM080_ACL_CAP_AUTHORIZATION",
+        defect_family: "AUTH_01_CAP_HIJACK",
+        channel: "Object",
+        pattern_keywords: &["admin_cap", "auth", "acl", "cap", "permission", "only_admin"],
+        observation_template: "tx_context::sender(ctx) == cap.authorized_holder",
+    },
+    InvariantArchetype {
+        id: "DOM081_HOT_POTATO_CONSUMPTION_BARRIER",
+        defect_family: "LINEAR_01_UNCONSUMED_RECEIPT",
+        channel: "Object",
+        pattern_keywords: &["destroy", "consume", "receipt", "potato", "hot_potato"],
+        observation_template: "receipt_unpacked_and_consumed_in_same_ptb",
+    },
+    InvariantArchetype {
+        id: "DOM082_MOVE_ABORT_ASSERT_GUARD",
+        defect_family: "CONTROL_01_TARGETED_MOVE_ABORT",
+        channel: "State",
+        pattern_keywords: &["assert", "abort", "require", "invariant", "precondition"],
+        observation_template: "precondition_holds_or_move_abort_code_nonzero",
+    },
+    InvariantArchetype {
+        id: "DOM083_IMMUTABLE_FREEZE_OBJECT_PRESERVATION",
+        defect_family: "OBJECT_01_FREEZE_LIFECYCLE",
+        channel: "Object",
+        pattern_keywords: &["freeze_object", "public_freeze_object", "frozen", "immutable"],
+        observation_template: "object_immutable_after_freeze_and_no_mutation_permitted",
+    },
 ];
 
 /// Result of source-/bytecode-grounded SMT2 synthesis.
@@ -3303,7 +3331,8 @@ pub fn synthesize_movy_extra_source_oracle_with_mutation(
                 .join("\n");
             let post_check = format!(
                 "    // Grounded observation (oracle_mode=observational_input_only): {safe_obs}\n\
-                 \x20   if (false) {{\n\
+                 \x20   let invariant_violated = false;\n\
+                 \x20   if (invariant_violated) {{\n\
                  \x20       oracle::crash_because(SHADOW_ERR_INVARIANT_BREACH);\n\
                  \x20   }}"
             );

@@ -4715,3 +4715,35 @@ Der lokale OpenClaw-Health-Endpunkt meldete live. Die Rohwerte, die fünf Manife
 ## Kapitel 41: GCP-Vollausbau, BigQuery AI Migration, 17 Protokolle, volle Movy/Revela-Integration & Zero-JSON-Hot-Loop (PKG-96..102, 19.0)
 **Details:** Siehe [docs/plans/sections/CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md](docs/plans/sections/CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md).
 **Abnahmestand: offen (08.12.2026).** Kapitel 32–39 beschreiben Datenwege, Solver, Prüfgates und die historische Arbeitsteilung. Ziel für §41 sind zwei eigenständige Installationen: GCP und Azure müssen den Kernbetrieb jeweils ohne PC, Jetson, OpenClaw oder KI-/Vertex-Dienst nachweisen. PARALLAX `:9002` ersetzt weder Movys eigenes GraphQL noch einen separaten lokalen Sui-CLI-Endpunkt. Belegung und Erreichbarkeit von `:9005` sind getrennt je Gast zu prüfen. Paketcode, ein gestarteter Build und der [Integrationsbericht](docs/reports/2026-12-08-graph-and-framework-integration.md) sind kein Nachweis des laufenden Releases. Paketgrenzen und offene Gastnachweise: [STAGE-20](docs/plans/stages/STAGE-20-PKG-96-102-AI-BIGQUERY-MOVY-GCP.md).
+
+
+## Kapitel 42: Master-Implementierungs-, Vereinheitlichungs- & Vollleistungs-Ausführung v21.0 (PKG-96..104)
+
+> **Modulare Einzeldatei & Referenz:** [`docs/plans/sections/CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md`](docs/plans/sections/CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md) &bull; [`docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md`](docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md)  
+> **Status:** In Ausführung (Stand: 2026-12-09, v21.0) &bull; **Fokus:** 4-Knoten-Topologie, Port-Entkopplung, nativer DuckPGQ/Neo4j BQ-Ersatz, Gate-C-Zweiteilung (`E2_tech` vs. `E3_econ`).
+
+### § 42.1 Master-Vereinheitlichung der 4-Knoten-Topologie & Port-Rollen
+1. **GCP Spot Primary (`shadow-spot-control` / `34.179.193.198` / `project-6edb9a2f-24f9-4dec-a8c`):**
+   - `12 vCPU / 112 GiB RAM`, `/dev/shm = 32 GiB`, Konten `Ersin.basar@web.de` & `sketchupersin85@gmail.com`.
+   - Primärer Ausführungsknoten für `rust_controller` (:9090), Prometheus Exporter (:9101), lock-freien SHM-IPC-Bus und Movy v0.0.4 Fuzz/SMT-Runner.
+2. **Azure Graph & Formal Node (`40.90.237.97`):**
+   - Neo4j 5.26 & DuckPGQ BQ-Ersatz, Asymptotic `sui-prover` + Boogie, Z3/CVC5 SMT-Racer, Revela Decompiler, Skry Datalog und Knowdit.
+   - Dual-Fork-Aufteilung: `:9002` RocksDB CP `341905794` unpatched, `:9006` Patched Control Overlay (`D_patched != D_unpatched`), Port `:9005` ist **vollständig frei** und entkoppelt.
+3. **Jetson Orin Edge GPU (`or@192.168.178.36`):**
+   - Asynchroner 8-Op Sparse-Leontief Co-Prozessor (`sm_87`, CUDA 13.2) für 29.196 CPG-Knoten, liefert kryptographisch signierte SHA-256 Receipts an GCP und Azure.
+4. **Ubuntu Heavy PC (`ff@192.168.178.41`):**
+   - Entkoppelter optionaler LAN Batch-Prover / SMT-Worker und LAN Neo4j Web-UI.
+
+### § 42.2 Nativer BigQuery-Ersatz via DuckPGQ, Neo4j & Offline-Vektorsaat
+- **Kein Cloud-Egress & keine Quota-Limits:** Vollständiger Verzicht auf Live-BigQuery-Streaming im Hot Path.
+- **Offline-Vektorsaat:** `data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json` (`114` Dateien, `74.652` Zeilen Vektoren/Metadaten) als deterministischer `E1_OFFLINE_BQ_PRIOR` (gedeckelt auf `<= 0.15/(1+pulls)`).
+- **Lokale Vektor- & Graph-Engines:** DuckPGQ im In-Memory-Verfahren, Neo4j 5.26 Dual-Graph auf Azure und Kùzu CPG (`kuzu_cpg.db`) mit 64-d HDC-Vektoren.
+
+### § 42.3 Entkoppeltes Gate C: E2_TECHNICAL_CONFIRMED vs. E3_ECONOMIC_CONFIRMED
+- **E2_TECHNICAL_CONFIRMED:** Rein technischer Verifikationserfolg über `>= 2` orthogonale Familien (Movy, SMT, Prover, Revela) mit Patched Negative Control (`D_unpatched != D_patched`). **Keine >$100 Finanzschranke!** Reentrancy, Invariantenbrüche, Version-Skew und Capability-Leaks erreichen volles E2. UCB1 Reward: `0.85`.
+- **E3_ECONOMIC_CONFIRMED:** Reale ökonomische Ausbeutbarkeit mit Netto-Finanzvorteil `> $100 USD` auf unberührtem Checkpoint `341905794` via PARALLAX Replay und echten Pyth 149B BCS-Preisen (Patched Control `<= $0.00 USD`). UCB1 Reward: `1.00`, Erzeugung des `OfflinePocBundle` zur defensiven Owner-Meldung.
+
+### § 42.4 Fortführung & Integration der Pakete PKG-96..104
+- Lückenlose Einbindung aller 17 Kern-Protokolle (`PROTOCOLS_17`) und 42 Packages / 22 Shared Objects der Live-Registry (`0` Dummy-IDs).
+- Erhalt aller 28 lokalen Crates im Rust Controller (`bound_local_crates_count() == 28`, `pub mod monitor;`) und `0` DB-Resets (`F-27`/`F-28`).
+- Striktes 1-Writer-Prinzip auf lock-freien IPC-Dateien unter `/dev/shm/shadow_ipc/`.

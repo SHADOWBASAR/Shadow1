@@ -288,7 +288,8 @@ def test_pkg70_anti_fp_gate_enforces_coupled_patched_negative_control_for_e2() -
     gate = AntiFpGate()
     e2_ok = gate.evaluate_candidate(dict(base))
     assert e2_ok.is_true_positive is True
-    assert e2_ok.passed is False  # strictly not E3 because delta_net <= $100
+    assert e2_ok.passed is True  # Decoupled: E2 technical pass
+    assert e2_ok.details.get("e3_bounty_eligible", False) is False  # strictly not E3 because delta_net <= $100
     assert e2_ok.details["economic_tier"] == "E2_TECHNICAL_WITNESS_SUB_THRESHOLD"
     assert e2_ok.details["patched_control_verified"] is True
 

@@ -402,8 +402,11 @@ def test_populate_cap_pk_dedup_oracles_and_w1_w10_vulnerable_hits(tmp_path: Path
         assert len(gate_b) > 0
 
 
-def test_more_than_fifty_w2_w11_rows_reach_target_index_and_gate_b(tmp_path: Path) -> None:
+def test_more_than_fifty_w2_w11_rows_reach_target_index_and_gate_b(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """The full target-specific L2 result, not an arbitrary first-page sample, feeds SHM/Gate B."""
+    monkeypatch.setattr("scripts.shadow_movy_l0_l9_engine.KUZU_QUERY_PAGE_ROWS", 50)
     old = _build_package_from_source(
         tmp_path,
         "many_old",
@@ -467,6 +470,7 @@ def test_more_than_fifty_w2_w11_rows_reach_target_index_and_gate_b(tmp_path: Pat
 
 def test_large_query_stream_bounded_report_full_late_target_and_overflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Hundreds of real Kuzu rows: pages stay small; full index or explicit overflow."""
+    monkeypatch.setattr("scripts.shadow_movy_l0_l9_engine.KUZU_QUERY_PAGE_ROWS", 50)
     count = 401
     old = _build_package_from_source(
         tmp_path, "stress_old", "module defi::stress {\n" + "\n".join(

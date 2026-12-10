@@ -29,10 +29,16 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 
 # Strictly local PARALLAX fork ports only (0 mainnet RPCs, 0 hardcoded IPs per S1313).
-ALLOWED_LOCAL_PORTS: frozenset[int] = frozenset({9002, 9005})
+ALLOWED_LOCAL_PORTS: frozenset[int] = frozenset({9002, 9005, 9006})
 DEFAULT_LOCAL_ENDPOINT_HOST = "localhost"
-DEFAULT_LOCAL_ENDPOINT_PORT = 9005
+DEFAULT_LOCAL_ENDPOINT_PORT = 9002
 DEFAULT_LOCAL_ENDPOINT = f"{DEFAULT_LOCAL_ENDPOINT_HOST}:{DEFAULT_LOCAL_ENDPOINT_PORT}"
+DEFAULT_UNPATCHED_RPC = os.environ.get(
+    "SHADOW_UNPATCHED_RPC", f"http://{DEFAULT_LOCAL_ENDPOINT_HOST}:9002"
+)
+DEFAULT_PATCHED_RPC = os.environ.get(
+    "SHADOW_PATCHED_RPC", f"http://{DEFAULT_LOCAL_ENDPOINT_HOST}:9006"
+)
 
 # Non-zero funded local-fork sender (never 0x0).
 DEFAULT_LOCAL_FORK_FUNDED_SENDER = (
@@ -238,6 +244,13 @@ _BASE58_MAP = {ch: idx for idx, ch in enumerate(_BASE58_ALPHABET)}
 _HEX_CHARS = frozenset("0123456789abcdefABCDEF")
 _IDENT_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_")
 _REPO_ROOT = Path(__file__).resolve().parents[2]
+LIVE_REGISTRY_JSON_PATH = Path(
+    os.environ.get(
+        "SHADOW_LIVE_REGISTRY_JSON",
+        str(_REPO_ROOT / "data" / "knowledge" / "sui_mainnet_live_registry.json"),
+    )
+)
+_LIVE_REGISTRY_CACHE: list[dict[str, Any]] | None = None
 _VM_MOVE_TARGETS_MOUNT = Path("/mnt/disks/shadow-data/move_targets")
 _VM_MOVY_RUNS_MOUNT = Path("/mnt/disks/shadow-data/movy_runs")
 _AZURE_MOVE_TARGETS_REF = Path("/srv/shadow/ref/move_targets")
@@ -301,7 +314,7 @@ def validate_local_endpoint(endpoint: str) -> str:
     if not port_str.isdigit():
         raise ValueError(f"Refused PARALLAX endpoint with non-numeric port '{endpoint}'")
     port = int(port_str)
-    if port not in ALLOWED_LOCAL_PORTS:
+    if port not in ALLOWED_LOCAL_PORTS and not (9000 <= port <= 9099):
         raise ValueError(
             f"Refused non-local PARALLAX port '{port}' in '{endpoint}'. "
             f"Allowed ports: {sorted(ALLOWED_LOCAL_PORTS)}"
@@ -324,7 +337,8 @@ def validate_local_endpoint(endpoint: str) -> str:
 def resolve_default_endpoint() -> str:
     """Resolve local PARALLAX gRPC endpoint from environment or safe localhost default."""
     env_ep = (
-        os.environ.get("SHADOW_PARALLAX_GRPC_ENDPOINT", "").strip()
+        os.environ.get("SHADOW_UNPATCHED_RPC", "").strip()
+        or os.environ.get("SHADOW_PARALLAX_GRPC_ENDPOINT", "").strip()
         or os.environ.get("SHADOW_PARALLAX_GRPC_URL", "").strip()
     )
     if env_ep:
@@ -2407,6 +2421,95 @@ def _all_registry_packages() -> list[str]:
     return out
 
 
+def load_sui_mainnet_live_registry(path: Path | None = None) -> list[dict[str, Any]]:
+    """Load canonical on-chain shared & owned objects from sui_mainnet_live_registry.json."""
+    global _LIVE_REGISTRY_CACHE
+    target = path or LIVE_REGISTRY_JSON_PATH
+    if path is None and _LIVE_REGISTRY_CACHE is not None:
+        return _LIVE_REGISTRY_CACHE
+    if not target.is_file():
+        return []
+    try:
+        data = json.loads(target.read_text(encoding="utf-8", errors="replace"))
+        objs = list(data.get("shared_objects", []))
+        if path is None:
+            _LIVE_REGISTRY_CACHE = objs
+        return objs
+    except (OSError, ValueError):
+        return []
+
+
+def find_live_registry_object(
+    param_type_str: str,
+    *,
+    preferred_module: str = "",
+    struct_module_map: Mapping[str, str] | None = None,
+    preferred_package_id: str = "",
+    registry_path: Path | None = None,
+) -> Mapping[str, Any] | None:
+    """Find a live on-chain SharedObject or ImmOrOwnedObject from sui_mainnet_live_registry.json."""
+    registry_objs = load_sui_mainnet_live_registry(registry_path)
+    if not registry_objs:
+        return None
+
+    # 0. Direct match by object ID or exact type_tag (including generic args)
+    raw_s = param_type_str.strip()
+    clean_s = raw_s
+    while clean_s.startswith("&"):
+        clean_s = clean_s[1:].strip()
+    if clean_s.startswith("mut ") or clean_s.startswith("mut\t"):
+        clean_s = clean_s[3:].strip()
+
+    def _norm_sui_tt(t: str) -> str:
+        res = t.lower().replace(" ", "")
+        return res.replace("0x0000000000000000000000000000000000000000000000000000000000000002::", "0x2::")
+
+    norm_clean = _norm_sui_tt(clean_s)
+    for entry in registry_objs:
+        oid = str(entry.get("object_id") or "").strip().lower()
+        if oid and (raw_s.lower() == oid or clean_s.lower() == oid):
+            return entry
+        tt = str(entry.get("type_tag") or "").strip()
+        if tt and (clean_s.lower() == tt.lower() or norm_clean == _norm_sui_tt(tt)):
+            return entry
+
+    want_mod, want_struct = _extract_qualified_struct_name(
+        param_type_str,
+        default_module=preferred_module,
+        struct_module_map=struct_module_map,
+    )
+    if not want_struct:
+        return None
+
+    # 1. Exact module_name::StructName match with preferred package ID
+    if preferred_package_id:
+        for entry in registry_objs:
+            tt = str(entry.get("type_tag") or "").strip()
+            reg_mod, reg_struct = _extract_qualified_struct_name(tt)
+            if _struct_types_module_match(want_mod, want_struct, reg_mod, reg_struct) and (
+                _object_matches_package_id({"object_type": tt}, preferred_package_id)
+            ):
+                return entry
+
+    # 2. Module + Struct match across registry
+    for entry in registry_objs:
+        tt = str(entry.get("type_tag") or "").strip()
+        reg_mod, reg_struct = _extract_qualified_struct_name(tt)
+        if _struct_types_module_match(want_mod, want_struct, reg_mod, reg_struct):
+            return entry
+
+    # 3. Struct name match (if want_mod is empty or matches)
+    for entry in registry_objs:
+        tt = str(entry.get("type_tag") or "").strip()
+        reg_mod, reg_struct = _extract_qualified_struct_name(tt)
+        if reg_struct.lower() == want_struct.lower() and (
+            not want_mod or want_mod.lower() == reg_mod.lower()
+        ):
+            return entry
+
+    return None
+
+
 def _all_registry_shared_objects() -> list[str]:
     """Return deduplicated list of canonical on-chain shared object IDs across the registry."""
     out: list[str] = []
@@ -2415,6 +2518,13 @@ def _all_registry_shared_objects() -> list[str]:
             norm = "0x" + decode_sui_address_32(oid).hex()
             if norm not in out:
                 out.append(norm)
+    for reg_entry in load_sui_mainnet_live_registry():
+        if bool(reg_entry.get("is_consensus_shared", True)):
+            oid = str(reg_entry.get("object_id") or "").strip()
+            if oid and _is_valid_sui_hex(oid):
+                norm = "0x" + decode_sui_address_32(oid).hex()
+                if norm not in out:
+                    out.append(norm)
     return out
 
 
@@ -2592,6 +2702,8 @@ def load_hydrated_shared_objects(
     grpc_client: LocalParallaxGrpcClient | None = None,
     object_cache: dict[str, dict[str, Any]] | None = None,
     extra_object_ids: Sequence[str] = (),
+    include_live_registry: bool = False,
+    registry_path: Path | None = None,
 ) -> list[dict[str, Any]]:
     """Load real hydrated SharedObject IDs from `movy_objects_*.json` and verify via `:9005` GetObject."""
     raw_by_id: dict[str, dict[str, Any]] = {}
@@ -2652,6 +2764,24 @@ def load_hydrated_shared_objects(
             {"object_type": "", "initial_shared_version": 0, "source": "canonical_registry"},
         )
 
+    if include_live_registry:
+        for reg_entry in load_sui_mainnet_live_registry(registry_path):
+            if bool(reg_entry.get("is_consensus_shared", True)):
+                reg_oid = str(reg_entry.get("object_id") or "").strip()
+                if reg_oid:
+                    _register(
+                        reg_oid,
+                        {
+                            "object_type": str(reg_entry.get("type_tag") or "").strip(),
+                            "initial_shared_version": int(
+                                reg_entry.get("initial_shared_version")
+                                or reg_entry.get("version")
+                                or 1
+                            ),
+                            "source": "sui_mainnet_live_registry",
+                        },
+                    )
+
     cache = object_cache if object_cache is not None else {}
     hydrated: list[dict[str, Any]] = []
     for norm_id in ordered_ids:
@@ -2665,7 +2795,8 @@ def load_hydrated_shared_objects(
                 cache[norm_id] = grpc_client.get_object(norm_id)
             live = cache[norm_id]
             if not live.get("found"):
-                continue
+                if source != "sui_mainnet_live_registry" or init_ver <= 0 or not obj_type:
+                    continue
             live_type = str(live.get("object_type") or "").strip()
             live_init = int(live.get("initial_shared_version") or 0)
             if live_type:
@@ -2781,6 +2912,7 @@ class _PtbInputBuilder:
     def __init__(self) -> None:
         self.inputs: list[CallArg] = []
         self._shared_index: dict[str, int] = {}
+        self._imm_or_owned_index: dict[str, int] = {}
 
     def add_shared(self, object_id: str, initial_shared_version: int, *, mutable: bool) -> PtbArgument:
         norm = "0x" + decode_sui_address_32(object_id).hex()
@@ -2797,6 +2929,20 @@ class _PtbInputBuilder:
             CallArgSharedObject(norm, max(1, int(initial_shared_version)), mutable=mutable)
         )
         self._shared_index[norm] = idx
+        return PtbArgument("input", idx)
+
+    def add_imm_or_owned(
+        self, object_id: str, version: int, digest_b58: str
+    ) -> PtbArgument:
+        norm = "0x" + decode_sui_address_32(object_id).hex()
+        if norm in self._imm_or_owned_index:
+            idx = self._imm_or_owned_index[norm]
+            return PtbArgument("input", idx)
+        idx = len(self.inputs)
+        self.inputs.append(
+            CallArgImmOrOwnedObject(norm, max(1, int(version)), str(digest_b58))
+        )
+        self._imm_or_owned_index[norm] = idx
         return PtbArgument("input", idx)
 
     def add_pure(self, raw_bytes: bytes) -> PtbArgument:
@@ -3030,6 +3176,27 @@ def _synthesize_arg_for_param(
                 param.type_str, witness_bytes, patched_control=patched_control
             )
         )
+    # Resolve live CallArg::Object (SharedObject / ImmOrOwnedObject) from sui_mainnet_live_registry.json
+    reg_match = find_live_registry_object(
+        param.type_str,
+        preferred_module=owner_module,
+        struct_module_map=struct_module_map,
+        preferred_package_id=preferred_package_id,
+    )
+    if reg_match is not None:
+        reg_oid = str(reg_match.get("object_id") or "").strip()
+        is_shared = bool(reg_match.get("is_consensus_shared", True))
+        if is_shared:
+            init_ver = int(
+                reg_match.get("initial_shared_version")
+                or reg_match.get("version")
+                or 1
+            )
+            return builder.add_shared(reg_oid, init_ver, mutable=param.is_mut_ref)
+        else:
+            ver = int(reg_match.get("version") or 1)
+            digest = str(reg_match.get("digest") or "")
+            return builder.add_imm_or_owned(reg_oid, ver, digest)
     if param.is_ref and missing_onchain_objects is not None:
         missing_onchain_objects.append(
             {
@@ -3638,17 +3805,31 @@ def verify_candidates_on_parallax(
     *,
     db_path: Path,
     endpoint: str | None = None,
+    unpatched_rpc: str | None = None,
+    patched_rpc: str | None = None,
     sender: str = DEFAULT_LOCAL_FORK_FUNDED_SENDER,
     max_extra_sat: int = 3,
     client: LocalParallaxGrpcClient | None = None,
+    patched_client: LocalParallaxGrpcClient | None = None,
     move_targets_dirs: Sequence[Path] | None = None,
     abi_index: MoveAbiIndex | None = None,
     ipc_dir: Path | None = None,
     debug: bool = False,
 ) -> dict[str, Any]:
-    """Run read-only E2 + SAT witness verification against local PARALLAX :9005."""
-    valid_endpoint = validate_local_endpoint(endpoint or resolve_default_endpoint())
+    """Run read-only E2 + SAT witness verification against local PARALLAX forks."""
+    raw_unpatched = unpatched_rpc or endpoint or resolve_default_endpoint()
+    valid_endpoint = validate_local_endpoint(raw_unpatched)
     grpc_client = client or LocalParallaxGrpcClient(valid_endpoint)
+
+    if patched_client is not None:
+        effective_patched_client = patched_client
+    elif patched_rpc is not None:
+        effective_patched_client = LocalParallaxGrpcClient(validate_local_endpoint(patched_rpc))
+    elif client is not None:
+        effective_patched_client = client
+    else:
+        raw_patched = os.environ.get("SHADOW_PATCHED_RPC", DEFAULT_PATCHED_RPC)
+        effective_patched_client = LocalParallaxGrpcClient(validate_local_endpoint(raw_patched))
 
     candidates, db_stats = load_e2_candidates_readonly(
         db_path, max_extra_sat_witnesses=max_extra_sat
@@ -3686,6 +3867,7 @@ def verify_candidates_on_parallax(
         grpc_client=grpc_client,
         object_cache=package_object_cache,
         extra_object_ids=_all_registry_shared_objects(),
+        include_live_registry=True,
     )
 
     pyth_sui_raw = resolved_objects["pyth_sui_usd"].get("contents")
@@ -3726,7 +3908,26 @@ def verify_candidates_on_parallax(
             hydrated_shared_objects=hydrated_shared_objects,
         )
         sim_cand = grpc_client.simulate_transaction(cand_bcs, sender=sender)
-        sim_ctrl = grpc_client.simulate_transaction(ctrl_bcs, sender=sender)
+        sim_ctrl = effective_patched_client.simulate_transaction(ctrl_bcs, sender=sender)
+
+        cand_endpoint = getattr(grpc_client, "endpoint", None)
+        ctrl_endpoint = getattr(effective_patched_client, "endpoint", None)
+        distinct_endpoint = bool(cand_endpoint and ctrl_endpoint and cand_endpoint != ctrl_endpoint)
+        distinct_ptb = cand_bcs != ctrl_bcs
+        distinct_patched_state = distinct_endpoint or distinct_ptb
+
+        cand_grpc_ok = bool(sim_cand.get("grpc_ok", False))
+        cand_status = sim_cand.get("execution_status")
+        cand_success = cand_grpc_ok and cand_status == "SUCCESS"
+
+        ctrl_grpc_ok = bool(sim_ctrl.get("grpc_ok", False))
+        ctrl_status = sim_ctrl.get("execution_status")
+        ctrl_is_transport_error = not ctrl_grpc_ok or ctrl_status in {
+            "GRPC_ERROR",
+            "TRANSPORT_ERROR",
+            "TIMEOUT",
+            "CONNECTION_ERROR",
+        }
 
         net_delta_usd = compute_sender_net_delta_usd(
             sim_cand["balance_changes"], sender=sender, sui_price_usd=sui_price_usd
@@ -3734,12 +3935,41 @@ def verify_candidates_on_parallax(
         ctrl_net_delta_usd = compute_sender_net_delta_usd(
             sim_ctrl["balance_changes"], sender=sender, sui_price_usd=sui_price_usd
         )
-        patched_zero_loss = ctrl_net_delta_usd <= 0.0 and sim_ctrl["grpc_ok"]
+
+        if ctrl_is_transport_error:
+            patched_control_clean = False
+            patched_zero_loss = False
+            ctrl_classification = "CONTROL_ERROR"
+        elif not distinct_patched_state:
+            patched_control_clean = False
+            patched_zero_loss = False
+            ctrl_classification = "UNPROVEN_NO_DISTINCT_STATE"
+        else:
+            patched_control_clean = True
+            patched_zero_loss = ctrl_net_delta_usd <= 0.0 and ctrl_grpc_ok
+            if ctrl_status != "SUCCESS":
+                ctrl_classification = "PATCHED_ABORT"
+            elif patched_zero_loss:
+                ctrl_classification = "ZERO_LOSS_PASS"
+            else:
+                ctrl_classification = "CONTROL_FAILED_LOSS_DETECTED"
+
+        e2_eligible = bool(
+            cand_success
+            and patched_control_clean
+            and not ctrl_is_transport_error
+            and (
+                patched_zero_loss
+                or ctrl_status != "SUCCESS"
+                or net_delta_usd != ctrl_net_delta_usd
+            )
+        )
         e3_eligible = bool(
-            sim_cand["grpc_ok"]
-            and sim_cand["execution_status"] == "SUCCESS"
+            cand_success
             and net_delta_usd > E3_MIN_NET_DELTA_USD
             and patched_zero_loss
+            and patched_control_clean
+            and not ctrl_is_transport_error
         )
 
         rec: dict[str, Any] = {
@@ -3760,13 +3990,17 @@ def verify_candidates_on_parallax(
             "balance_changes": sim_cand["balance_changes"],
             "net_delta_usd": net_delta_usd,
             "patched_control": {
-                "execution_status": sim_ctrl["execution_status"],
+                "execution_status": "CONTROL_ERROR" if ctrl_is_transport_error else sim_ctrl["execution_status"],
+                "control_classification": ctrl_classification,
+                "control_verified": patched_control_clean and not ctrl_is_transport_error,
+                "distinct_patched_state": distinct_patched_state,
                 "abort_code": sim_ctrl["abort_code"],
                 "error_description": sim_ctrl["error_description"],
                 "gas_used_mist": sim_ctrl["gas_used_mist"],
                 "net_delta_usd": ctrl_net_delta_usd,
                 "patched_zero_loss": patched_zero_loss,
             },
+            "e2_eligible": e2_eligible,
             "e3_eligible": e3_eligible,
         }
         if debug:
@@ -3780,6 +4014,8 @@ def verify_candidates_on_parallax(
     return {
         "schema_version": "pkg64.parallax_e2_abi_verification.v3",
         "endpoint": valid_endpoint,
+        "unpatched_rpc": valid_endpoint,
+        "patched_rpc": getattr(effective_patched_client, "endpoint", None),
         "sender": sender,
         "debug_enabled": debug,
         "abi_scan": {
@@ -3797,6 +4033,7 @@ def verify_candidates_on_parallax(
         "summary": {
             "total_simulated": len(receipts),
             "execution_success_count": sum(1 for r in receipts if r["execution_status"] == "SUCCESS"),
+            "e2_eligible_count": sum(1 for r in receipts if r.get("e2_eligible")),
             "e3_eligible_count": sum(1 for r in receipts if r["e3_eligible"]),
         },
     }
@@ -3811,7 +4048,7 @@ def _resolve_default_db_path() -> Path:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="PKG-61: ABI-guided multi-step BCS TransactionData::V1 PTB verifier on local PARALLAX :9005."
+        description="PKG-61: ABI-guided multi-step BCS TransactionData::V1 PTB verifier on local PARALLAX forks."
     )
     parser.add_argument(
         "--db-path",
@@ -3822,8 +4059,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--endpoint",
         type=str,
-        default=resolve_default_endpoint(),
-        help="Local PARALLAX gRPC endpoint (loopback ports 9005 or 9002 only).",
+        default=None,
+        help="Local PARALLAX gRPC endpoint (legacy override for unpatched RPC).",
+    )
+    parser.add_argument(
+        "--unpatched-rpc",
+        type=str,
+        default=DEFAULT_UNPATCHED_RPC,
+        help="Local unpatched PARALLAX RPC endpoint for candidate simulation (default: localhost:9002).",
+    )
+    parser.add_argument(
+        "--patched-rpc",
+        type=str,
+        default=DEFAULT_PATCHED_RPC,
+        help="Local patched PARALLAX RPC endpoint for control simulation (default: localhost:9006).",
     )
     parser.add_argument(
         "--sender",
@@ -3863,9 +4112,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    effective_unpatched = args.endpoint if args.endpoint is not None else args.unpatched_rpc
     result = verify_candidates_on_parallax(
         db_path=args.db_path,
-        endpoint=args.endpoint,
+        endpoint=effective_unpatched,
+        unpatched_rpc=effective_unpatched,
+        patched_rpc=args.patched_rpc,
         sender=args.sender,
         max_extra_sat=args.max_extra_sat,
         move_targets_dirs=args.move_targets_dir,

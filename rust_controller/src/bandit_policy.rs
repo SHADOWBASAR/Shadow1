@@ -169,6 +169,12 @@ struct LeontiefAtlasPriorWire {
     condition_number: Option<f64>,
     #[serde(default)]
     truncated: bool,
+    #[serde(default)]
+    imported_at_unix: Option<u64>,
+    #[serde(default)]
+    describes_code_at_cp: Option<u64>,
+    #[serde(default)]
+    modeled_effect_lag_ticks: Option<u32>,
 }
 
 impl From<LeontiefAtlasPriorWire> for LeontiefAtlasPrior {
@@ -183,6 +189,9 @@ impl From<LeontiefAtlasPriorWire> for LeontiefAtlasPrior {
             spectral_radius_hat: w.spectral_radius_hat.unwrap_or(f64::NAN),
             kappa_cond: w.kappa_cond.or(w.condition_number).unwrap_or(f64::NAN),
             truncated: w.truncated,
+            imported_at_unix: w.imported_at_unix.unwrap_or(0),
+            describes_code_at_cp: w.describes_code_at_cp.unwrap_or(0),
+            modeled_effect_lag_ticks: w.modeled_effect_lag_ticks.unwrap_or(0),
         }
     }
 }
@@ -201,12 +210,46 @@ pub struct LeontiefAtlasPrior {
     pub spectral_radius_hat: f64,
     pub kappa_cond: f64,
     pub truncated: bool,
+    #[serde(default)]
+    pub imported_at_unix: u64,
+    #[serde(default)]
+    pub describes_code_at_cp: u64,
+    #[serde(default)]
+    pub modeled_effect_lag_ticks: u32,
+}
+
+impl Default for LeontiefAtlasPrior {
+    fn default() -> Self {
+        Self {
+            doc_package_key: String::new(),
+            move_package_digest: String::new(),
+            module_fn: String::new(),
+            stage_effort_x: f64::NAN,
+            adjoint_y: f64::NAN,
+            bounded_e1_prior: f64::NAN,
+            spectral_radius_hat: f64::NAN,
+            kappa_cond: f64::NAN,
+            truncated: false,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
+        }
+    }
 }
 
 /// Validates and caps a Leontief/Atlas E1 prior (`<= 0.20 / (1 + visits)`), recording `0` UCB pulls.
 /// Enforces `!move_package_digest.is_empty()`, `doc_package_key != move_package_digest`,
 /// and the numerical Leontief spectral/conditioning bounds (`rho_hat < 1 - 1e-10`, `kappa <= 1e12`).
 pub fn validate_and_cap_leontief_e1_prior(prior: &LeontiefAtlasPrior, visits: u64) -> Option<f64> {
+    validate_and_cap_leontief_e1_prior_with_cp(prior, visits, None)
+}
+
+/// Validates and caps a Leontief/Atlas E1 prior with optional checkpoint anti-lookahead check.
+pub fn validate_and_cap_leontief_e1_prior_with_cp(
+    prior: &LeontiefAtlasPrior,
+    visits: u64,
+    active_cp: Option<u64>,
+) -> Option<f64> {
     let move_dig = prior.move_package_digest.trim();
     if move_dig.is_empty() {
         return None;
@@ -214,6 +257,12 @@ pub fn validate_and_cap_leontief_e1_prior(prior: &LeontiefAtlasPrior, visits: u6
     let doc_key = prior.doc_package_key.trim();
     if !doc_key.is_empty() && doc_key.eq_ignore_ascii_case(move_dig) {
         return None;
+    }
+    // Anti-lookahead: prior describing code at CP cannot exceed active CP
+    if let Some(cp) = active_cp {
+        if prior.describes_code_at_cp > 0 && prior.describes_code_at_cp > cp {
+            return None;
+        }
     }
     if !prior.bounded_e1_prior.is_finite() || prior.bounded_e1_prior <= 0.0 {
         return None;
@@ -669,7 +718,12 @@ pub fn evaluate_bandit_outcome(
     // (`Found N violation(s)`). Classify such runs as Completed + StructuralHintOnly (never TechnicalErrorOrTimeout).
     let skry_structural_hint_exit = input.exit_code == 1
         && matches!(input.arm, ToolArm::SkryDatalog | ToolArm::SkryTreeSitter)
-        && input.formal_verdict.eq_ignore_ascii_case("StructuralHintOnly");
+        && (input.formal_verdict.eq_ignore_ascii_case("StructuralHintOnly") || input.witness_present);
+
+    // Movy exit 1 on detected bug / abort seed is a valid finding witness, not a technical error
+    let movy_finding_exit = input.exit_code == 1
+        && matches!(input.arm, ToolArm::MovyFuzzer | ToolArm::MovyConcolic)
+        && (input.witness_present || input.is_e2_technical_witness);
 
     let is_technical_error = !input.execution_status.eq_ignore_ascii_case("Completed")
         || input.exit_code == 124
@@ -677,7 +731,7 @@ pub fn evaluate_bandit_outcome(
         || input.formal_verdict.eq_ignore_ascii_case("ToolError")
         || input.execution_status.eq_ignore_ascii_case("TargetUnavailable")
         || input.spec_provenance.eq_ignore_ascii_case("MODEL_TEMPLATE_UNGROUNDED")
-        || (input.exit_code != 0 && !formal_prover_ce_exit && !skry_structural_hint_exit);
+        || (input.exit_code != 0 && !formal_prover_ce_exit && !skry_structural_hint_exit && !movy_finding_exit);
 
     // Class 1: TechnicalErrorOrTimeout -> 0.0 reward, DO NOT record pull (caller cancels pending selection!)
     if is_technical_error {
@@ -724,11 +778,19 @@ pub fn evaluate_bandit_outcome(
         };
     }
 
-    // Class 4: ConfirmedWitness (E3 bounty -> 1.00; grounded E2 technical witness <= $100 -> 0.75)
-    if (input.is_e3_bounty || input.is_e2_technical_witness || input.witness_present)
+    // Class 4: ConfirmedWitness (E3 bounty -> 1.00; grounded E2 technical witness <= $100 -> 0.85)
+    // StructuralHintOnly is a static analysis hint, never an execution witness
+    let is_structural_hint_only = input.formal_verdict.eq_ignore_ascii_case("StructuralHintOnly");
+    if (input.is_e3_bounty || input.is_e2_technical_witness || (input.witness_present && !is_structural_hint_only))
         && !is_not_applicable
     {
-        let reward = if input.is_e3_bounty { 1.00 } else { 0.75 };
+        let reward = if input.is_e3_bounty {
+            1.00
+        } else if input.is_e2_technical_witness {
+            0.85
+        } else {
+            0.75
+        };
         return BanditOutcomeDecision {
             outcome_class: BanditOutcomeClass::ConfirmedWitness,
             reward,

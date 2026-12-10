@@ -1,33 +1,36 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-11-19",
+  "verified_on": "2026-12-09",
   "project_id": "project-6edb9a2f-24f9-4dec-a8c",
   "project_number": "303598591671",
   "region": "europe-west3",
   "zone": "europe-west3-a",
+  "external_ip": "34.179.193.198",
   "accounts": {
-    "storage": "silaeren2018@protonmail.com",
-    "project_current_owner": "silaeren2018@protonmail.com",
-    "vm_administration": "ersin@antifalsebounty.de",
-    "migration_source_access": "fatmabasar001@gmail.com"
+    "storage": "Ersin.basar@web.de",
+    "project_current_owner": "Ersin.basar@web.de",
+    "vm_administration": "Ersin.basar@web.de",
+    "live_iap_account": "sketchupersin85@gmail.com",
+    "legacy_migration_source_access": "fatmabasar001@gmail.com"
   },
-  "source_project_id": "shadow-9cd16-513712",
+  "source_project_id": "shadow-9cd16-513712 (RETIRED_HISTORICAL)",
   "source_project_number": "439916750811",
-  "vm_name": "shadow-control",
+  "vm_name": "shadow-spot-control",
   "source_vm_name": "instance-20261104-130247",
   "runtime": {
     "project_id": "project-6edb9a2f-24f9-4dec-a8c",
     "project_number": "303598591671",
-    "account": "silaeren2018@protonmail.com",
-    "vm_name": "shadow-control",
+    "account": "Ersin.basar@web.de",
+    "vm_name": "shadow-spot-control",
+    "external_ip": "34.179.193.198",
     "zone": "europe-west3-a",
     "access_verified": true,
     "ssh_transport": "IAP",
     "billing_enabled": true,
-    "verified_revision": "d34bcd9",
+    "verified_revision": "13d6ef3c",
     "core_loop_accepted": true,
     "full_loop_accepted": false,
-    "status": "V13 live cutover verified on revision d34bcd9 (2026-11-19): 8/8 systemd services active (NRestarts=0), 12/12 canonical Movy workers alive, core_loop_accepted=true, full_loop_accepted=false"
+    "status": "v21.0 live spot verification on project-6edb9a2f-24f9-4dec-a8c (2026-12-09): 6/6 systemd units active, 12-14 Movy workers alive, CP 341905794 on :9002/:9005 (target :9002 PARALLAX, :9005 free, :9006 patched overlay), core_loop_accepted=true, full_loop_accepted=false"
   },
   "billing": {
     "linked_account": "01DFDE-35B7F2-8045E3",
@@ -41,17 +44,23 @@
     "backups": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-disk-and-vm-backups",
     "knowledge_base": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-knowledge-base"
   },
-  "migration_status": "in progress: complete migration from Fatma, verify before source cost shutdown",
-  "identity_note": "Project identities are explicit. Earlier source/destination assignment is superseded; no defaults changed by migration scripts.",
-  "previous_destination_project_id": "shadow-9cd16",
+  "migration_status": "COMPLETED: migrated to project-6edb9a2f-24f9-4dec-a8c (shadow-spot-control); legacy source projects retired",
+  "identity_note": "Project identities are explicit. Destination project-6edb9a2f-24f9-4dec-a8c is active primary; historical source projects retired.",
+  "previous_destination_project_id": "shadow-9cd16 (RETIRED_HISTORICAL)",
   "cost_cutover": {
-    "source_project": "shadow-9cd16-513712",
+    "source_project": "shadow-9cd16-513712 (RETIRED_HISTORICAL)",
     "destination_project": "project-6edb9a2f-24f9-4dec-a8c",
     "source_shutdown_authorized_after_verified_migration": true,
-    "source_shutdown_performed": false
+    "source_shutdown_performed": true
   },
+  "retired_historical_projects": [
+    "shadow-511912",
+    "shadow-9cd16",
+    "shadow-9cd16-513712",
+    "famous-analyzer-512614-f4"
+  ],
   "planned_ersin_runtime": {
-    "project_id": "famous-analyzer-512614-f4",
+    "project_id": "famous-analyzer-512614-f4 (RETIRED_HISTORICAL)",
     "project_number": "464881812046",
     "account": "ersin@antifalsebounty.de",
     "access_verified": true,
@@ -64,7 +73,7 @@
     "other_account_open": false,
     "created_resources": 0,
     "verification_date": "2026-11-13",
-    "status": "authentication verified; provisioning blocked by closed billing accounts"
+    "status": "RETIRED_HISTORICAL: closed billing accounts; superseded by project-6edb9a2f-24f9-4dec-a8c"
   },
   "datasets": {
     "knowledge": "shadow_asi_arch_from_513712_20261113",
@@ -74,19 +83,19 @@
     "binding_verified_on": "2026-11-13"
   },
   "isolation_layers": {
-    "active_release_path": "/mnt/disks/shadow-data/Shadow1_release",
+    "active_release_path": "/opt/shadow/current",
     "legacy_checkout_path": "/mnt/disks/shadow-data/Shadow1",
-    "data_root": "/mnt/disks/shadow-data/Shadow1_release/data",
+    "data_root": "/srv/shadow/prod/data",
     "ipc_root_shm": "/dev/shm/shadow_ipc",
-    "checkpoint_root": "/mnt/disks/shadow-data/checkpoint_full",
-    "max_movy_workers": 8
+    "checkpoint_root": "/srv/shadow/prod/checkpoints",
+    "max_movy_workers": 10
   },
   "systemd_units": [
     "shadow-rust-controller.service",
     "shadow-movy-orchestrator.service",
-    "shadow-movy-engine.service",
     "shadow-prometheus-exporter.service",
-    "sui-fork-339738000.service",
-    "sui-fork-341905794.service"
+    "shadow-shm-hydrate.service",
+    "shadow-parallax-fork-9002.service",
+    "shadow-parallax-fork-9005.service"
   ]
 }

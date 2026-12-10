@@ -1,10 +1,10 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-07T12:42:00+01:00",
-  "active_pkg": "PKG-90",
-  "completed_through_pkg": "PKG-89",
+  "updated_at": "2026-12-09T22:30:00+01:00",
+  "active_pkg": "PKG-104",
+  "completed_through_pkg": "PKG-95",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
-  "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–39 in docs/plans/sections/README.md)",
+  "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–41 in docs/plans/sections/README.md)",
   "active_stage_dir": "docs/plans/stages",
   "schemas_dir": "schemas",
   "active_execution_order": [
@@ -25,7 +25,9 @@
     "STAGE-15: PKG-65..67 ([GraphActionLoop], 17-Target Rotation & SplitCoins PTB — DONE)",
     "STAGE-16: PKG-68..73 (Function-Granular 8-Operator Leontief SHM, 28 Crates, 6/6 Movy Workers, 12/12 Pyth & Kuzu, 5 Knowledge Stores + 10D SignedU256 E1->E2 Correlator, Standalone VM Fast-Path & ersin GCP Migration Tooling — VERIFIED ON 326bb815)",
     "STAGE-17: PKG-74..82 (4-Node Full-Power GCP 12-vCPU/112-GiB Spot, Azure Dual-Fork 1.85.2 CP 341905794, DuckDB WAL Fastpath, Adaptive 30-Class Loop & Jetson 8-Op 29k CPG — VERIFIED ON 2bc08046)",
-    "STAGE-18: PKG-84..89 (Boot-Resilient GCP /dev/shm & RemoveIPC=no, Jetson cp=341905794 Atomic SHA-256 Receipt, build_four_maps Version-Interval & Movy 100..999 Prior Order, Fail-Closed E1->E2 & :9005 Patched-Digest Gate, Dual-VM Rollout — VERIFIED ON 13d6ef3c)"
+    "STAGE-18: PKG-84..89 (Boot-Resilient GCP /dev/shm & RemoveIPC=no, Jetson cp=341905794 Atomic SHA-256 Receipt, build_four_maps Version-Interval & Movy 100..999 Prior Order, Fail-Closed E1->E2 & :9005 Patched-Digest Gate, Dual-VM Rollout — VERIFIED ON 13d6ef3c)",
+    "STAGE-19: PKG-90..95 (Offensive Leontief-UCB GCP Graph Parity & Live Debug — VERIFIED ON 13d6ef3c)",
+    "STAGE-20: PKG-96..104 (Master-Unifikation v21.0: E2_tech Entkopplung ohne >$100 Sperre, Heilung 9 Feedback-Glieder, Port-Entflechtung :9002/:9005 frei/:9006, Nativer DuckPGQ/Neo4j BQ-Ersatz, 4-Knoten-Topologie — AKTIV)"
   ],
   "planes": {
     "DEVELOPMENT": {
@@ -62,7 +64,7 @@
       "sync_mechanism": "git bundle + gitops_guard.py sync-manifest -> verify-sync"
     },
     "PRODUCTION_AZURE": {
-      "role": "Active 64-GiB Heavy Verification Node (2 separate sui-fork-real 1.85.2 Mainnet CP 341905794 forks on :9002 & :9005 + 8 persistent Movy workers --time-limit 14400 + 37GB kuzu_db + 217MB kuzu_cpg.db + 18 Revela-decompiled protocols + tree-sitter 0.25.3 + Boogie/Z3/cvc5 + ArcadeDB :2480 + :9101 exporter)",
+      "role": "Active 64-GiB Heavy Verification, GraphDB & Formal Node (Neo4j 5.26 :7474/:7687, 8-10 GiB + DuckDB/DuckPGQ CSR BQ-replacement + Revela -b all 17+ protocols .mv->.move + sui-prover 1.5.3 + Boogie 3.5.8 + Skry + Knowdit + MoveScanner + ArcadeDB :2480 / Bolt :7688 + :9101 exporter; offloads bulk fuzzing to GCP Spot)",
       "host": "azure-shadow-control (40.90.237.97)",
       "active_release_symlink": "/opt/shadow/current",
       "verified_release_target": "/opt/shadow/current (data/memory -> /srv/shadow/prod/data/memory)",
@@ -78,8 +80,8 @@
       "verified_mainnet_fork_checkpoint": 341905794
     },
     "PRODUCTION_GCP": {
-      "role": "Active 12-vCPU / 112-GiB RAM GCP Spot Heavy Verification & Step 2/2C Node (n2-custom-12-114688-ext, 32 GiB /dev/shm, 200 GB /srv/shadow, dual sui-fork-real 1.85.2 :9002/:9005 CP 341905794, 10 persistent Movy workers --time-limit 14400, Z3 4.15.3, cvc5 1.1.2, .NET 8 + Boogie 3.5.8, tree-sitter 0.25.3, Revela + Sui-Prover + Skry)",
-      "host": "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, org Ersin-basar-org 432621964961, Ersin.basar@web.de, europe-west3-a, IAP)",
+      "role": "Active 12-vCPU / 112-GiB RAM GCP Spot Primary Execution Node (n2-custom-12-114688-ext, 32 GiB /dev/shm, 200 GB /srv/shadow, PARALLAX sui-fork-real 1.85.2 :9002 CP 341905794, :9005 free/decoupled, :9006 patched overlay, 8-10 persistent Movy workers --time-limit 14400, Z3 4.15.3, cvc5 1.1.2, .NET 8 + Boogie 3.5.8, tree-sitter 0.25.3, Revela + Sui-Prover + Skry, :9090 controller telemetry, :9101 prometheus)",
+      "host": "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, live IP 34.179.193.198, Ersin.basar@web.de / sketchupersin85@gmail.com, europe-west3-a, IAP)",
       "operational_status": "ACTIVE_RUNNING_FULL_POWER (legacy GCP accounts incl. shadow-511912 retired/unreachable)",
       "active_release_path": "/opt/shadow/current",
       "verified_release_target": "/opt/shadow/current (data/memory -> /srv/shadow/Shadow1_e75bc594/data/memory)",
@@ -104,7 +106,7 @@
       "reachability_note": "Reachable on home LAN 192.168.178.x (WAN IP 195.14.216.165 closed externally; bridged to Azure via Laptop 192.168.178.69)"
     },
     "LAN_PC_NEO4J": {
-      "role": "Central L3 Neo4j 5.26.0 Analytical Projection & Multi-Hop Counter-Verification Node (ff@192.168.178.41)",
+      "role": "Optional Decoupled Offline Batch Prover / LAN Neo4j UI Node (ff@192.168.178.41, 16 GB RAM — decoupled from cloud hot-path)",
       "host": "192.168.178.41 (:22 SSH / :7474 HTTP / :7687 Bolt)",
       "client_entrypoint": "scripts/shadow_pc_node.py --capabilities",
       "reachability_note": "Open on home LAN 192.168.178.x; WAN IP 195.14.216.165 ports 7687/7474/22 closed from Azure — requires Reverse SSH Tunnel via Laptop + Owner NEO4J_PASSWORD & SSH pubkey for ff@192.168.178.41"

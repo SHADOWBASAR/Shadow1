@@ -1875,6 +1875,9 @@ pub fn parse_leontief_atlas_priors_sbf(bytes: &[u8]) -> Result<(SbfHeader, Vec<L
             spectral_radius_hat,
             kappa_cond,
             truncated,
+            imported_at_unix: 0,
+            describes_code_at_cp: 0,
+            modeled_effect_lag_ticks: 0,
         });
     }
 
@@ -2231,7 +2234,7 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                                 f64_cols.insert(col_name.clone(), col_vals);
                             }
                         }
-                        "checkpoint_seq" => {
+                        "checkpoint_seq" | "imported_at_unix" | "describes_code_at_cp" | "modeled_effect_lag_ticks" => {
                             if buf_idx + 1 < buffers.len() {
                                 let _v_buf = buffers[buf_idx];
                                 let d_buf = buffers[buf_idx + 1];
@@ -2329,6 +2332,25 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                         .copied()
                         .unwrap_or(false);
 
+                    let imported_at_unix = i64_cols
+                        .get("imported_at_unix")
+                        .and_then(|v| v.get(r))
+                        .copied()
+                        .map(|v| v.max(0) as u64)
+                        .unwrap_or(0);
+                    let describes_code_at_cp = i64_cols
+                        .get("describes_code_at_cp")
+                        .and_then(|v| v.get(r))
+                        .copied()
+                        .map(|v| v.max(0) as u64)
+                        .unwrap_or(0);
+                    let modeled_effect_lag_ticks = i64_cols
+                        .get("modeled_effect_lag_ticks")
+                        .and_then(|v| v.get(r))
+                        .copied()
+                        .map(|v| v.max(0) as u32)
+                        .unwrap_or(0);
+
                     records.push(LeontiefAtlasPrior {
                         doc_package_key,
                         move_package_digest,
@@ -2339,6 +2361,9 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                         spectral_radius_hat,
                         kappa_cond,
                         truncated,
+                        imported_at_unix,
+                        describes_code_at_cp,
+                        modeled_effect_lag_ticks,
                     });
                 }
             }
@@ -2765,10 +2790,26 @@ pub fn resolve_canonical_17_protocol_grounding(
     }
 
     // 3. Note `kuzu_l2_w1_w10.arrow` availability for provenance transparency
-    if ipc_dir.join("kuzu_l2_w1_w10.arrow").is_file()
-        || data_dir.join("memory").join("kuzu_l2_w1_w10.arrow").is_file()
-    {
+    let arrow_path = if ipc_dir.join("kuzu_l2_w1_w10.arrow").is_file() {
+        Some(ipc_dir.join("kuzu_l2_w1_w10.arrow"))
+    } else if data_dir.join("memory").join("kuzu_l2_w1_w10.arrow").is_file() {
+        Some(data_dir.join("memory").join("kuzu_l2_w1_w10.arrow"))
+    } else {
+        None
+    };
+    if let Some(ref ap) = arrow_path {
         origins.push("kuzu_l2_w1_w10_arrow");
+        let mut kuzu = crate::kuzu_cache::KuzuHintCache::new(ipc_dir.join("kuzu_l2_w1_w10_index.json"))
+            .with_arrow_path(ap.clone());
+        if let Some(res) = kuzu.lookup_arrow_only(&module_name, &function_name) {
+            if res.outcome == crate::kuzu_cache::KuzuReadOutcome::FreshIndex
+                || res.outcome == crate::kuzu_cache::KuzuReadOutcome::CachedL2
+            {
+                if !res.hints.is_empty() {
+                    origins.push("kuzu_w1_w10_hints");
+                }
+            }
+        }
     }
 
     Some(CanonicalProtocolGrounding {
@@ -2925,8 +2966,44 @@ fn has_core_defi_or_oracle_operation(module_lc: &str, fn_lc: &str) -> bool {
         "settle",
         "claim",
         "accrue",
+        "acl",
+        "cap",
+        "hot_potato",
+        "migrate",
+        "factory",
+        "governance",
+        "authorize",
+        "emergency",
     ];
-    CORE_OPS.iter().any(|kw| fn_lc.contains(kw))
+    CORE_OPS.iter().any(|kw| fn_lc.contains(kw) || module_lc.contains(kw))
+}
+
+/// Identifies whether the given protocol string corresponds to a verified production DeFi or Oracle protocol.
+pub fn is_verified_production_defi_protocol(proto: &str) -> bool {
+    let tok = canonical_protocol_token(proto);
+    matches!(
+        tok.as_str(),
+        "cetus"
+            | "navi"
+            | "scallop"
+            | "suilend"
+            | "deepbook"
+            | "aftermath"
+            | "bucket"
+            | "turbos"
+            | "wormhole"
+            | "x_oracle"
+            | "pyth"
+            | "kriya"
+            | "bluefin"
+            | "flowx"
+            | "nemo"
+            | "typus"
+            | "haedal"
+            | "volo"
+            | "switchboard"
+            | "supra"
+    )
 }
 
 /// Identifies pure migration, event-emission, Move-vector/util helper, or `0-.mv` oracle-setter
@@ -2962,6 +3039,24 @@ pub fn is_admin_or_setup_non_defi_target(protocol: &str, module: &str, function:
     let fn_lc = function.trim().to_ascii_lowercase();
     if fn_lc.is_empty() {
         return false;
+    }
+    // Unblock verified DeFi access-control / governance / cap / hot-potato / migrate / acl / utils / factory
+    if is_verified_production_defi_protocol(protocol) {
+        let is_defi_sec_fn = fn_lc.contains("acl")
+            || fn_lc.contains("cap")
+            || fn_lc.contains("hot_potato")
+            || fn_lc.contains("migrate")
+            || fn_lc.contains("factory")
+            || fn_lc.contains("governance")
+            || fn_lc.contains("authorize")
+            || fn_lc.contains("emergency");
+        let is_defi_sec_mod = matches!(
+            mod_leaf.as_str(),
+            "acl" | "factory" | "utils" | "cap" | "governance"
+        );
+        if is_defi_sec_fn || is_defi_sec_mod || has_core_defi_or_oracle_operation(&mod_leaf, &fn_lc) {
+            return false;
+        }
     }
     if matches!(
         fn_lc.as_str(),
@@ -3590,6 +3685,7 @@ mod mission_filter_reachability_tests {
                 spectral_radius_hat: rho,
                 kappa_cond: kappa,
                 truncated: false,
+                ..Default::default()
             };
             let snap = to_leontief_prior_snapshot(&prior);
             assert_eq!(
@@ -3608,6 +3704,7 @@ mod mission_filter_reachability_tests {
             spectral_radius_hat: 0.5,
             kappa_cond: 12.0,
             truncated: false,
+            ..Default::default()
         };
         let snap_ok = to_leontief_prior_snapshot(&valid);
         assert!(snap_ok.passes_five_guards());
@@ -3636,6 +3733,7 @@ mod mission_filter_reachability_tests {
                 spectral_radius_hat: 0.45,
                 kappa_cond: 8.0,
                 truncated: false,
+                ..Default::default()
             },
             LeontiefAtlasPrior {
                 doc_package_key: "cetus_clmm".to_string(),
@@ -3647,6 +3745,7 @@ mod mission_filter_reachability_tests {
                 spectral_radius_hat: 0.5,
                 kappa_cond: 10.0,
                 truncated: false,
+                ..Default::default()
             },
         ];
 
@@ -3696,6 +3795,7 @@ mod mission_filter_reachability_tests {
             spectral_radius_hat: 0.4,
             kappa_cond: 5.0,
             truncated: false,
+            ..Default::default()
         };
         let sha = [0x22u8; 32];
         let sbf_bytes = encode_leontief_atlas_priors_sbf(&[prior], &sha, 341_905_794, 1);
@@ -3847,6 +3947,7 @@ mod mission_filter_reachability_tests {
             spectral_radius_hat: 0.61,
             kappa_cond: 2.5,
             truncated: false,
+            ..Default::default()
         }];
         let sel = select_next_adaptive_mission_idx_with_grounding(
             &missions,
@@ -3973,6 +4074,7 @@ mod mission_filter_reachability_tests {
                 spectral_radius_hat: 0.42,
                 kappa_cond: 3.1,
                 truncated: false,
+                ..Default::default()
             },
             LeontiefAtlasPrior {
                 doc_package_key: "deepbook-v3".to_string(),
@@ -3985,6 +4087,7 @@ mod mission_filter_reachability_tests {
                 spectral_radius_hat: 0.42,
                 kappa_cond: 3.1,
                 truncated: false,
+                ..Default::default()
             },
             LeontiefAtlasPrior {
                 doc_package_key: "pyth-network".to_string(),
@@ -3997,6 +4100,7 @@ mod mission_filter_reachability_tests {
                 spectral_radius_hat: 0.42,
                 kappa_cond: 3.1,
                 truncated: false,
+                ..Default::default()
             },
             // Function-granular rows emitted AFTER protocol baselines
             LeontiefAtlasPrior {
@@ -4010,6 +4114,7 @@ mod mission_filter_reachability_tests {
                 spectral_radius_hat: 0.48,
                 kappa_cond: 4.2,
                 truncated: false,
+                ..Default::default()
             },
             LeontiefAtlasPrior {
                 doc_package_key: "deepbook-v3".to_string(),
@@ -4022,6 +4127,7 @@ mod mission_filter_reachability_tests {
                 spectral_radius_hat: 0.48,
                 kappa_cond: 4.2,
                 truncated: false,
+                ..Default::default()
             },
             LeontiefAtlasPrior {
                 doc_package_key: "deepbook-v3".to_string(),
@@ -4034,6 +4140,7 @@ mod mission_filter_reachability_tests {
                 spectral_radius_hat: 0.48,
                 kappa_cond: 4.2,
                 truncated: false,
+                ..Default::default()
             },
         ];
 

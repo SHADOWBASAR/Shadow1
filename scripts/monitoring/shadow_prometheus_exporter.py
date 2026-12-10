@@ -642,8 +642,8 @@ def _collect_movy_target_stats(targets, runs_dir=None, output_dirs=None):
     return stats
 
 
-def get_movy_stats():
-    return _collect_movy_target_stats(MOVY_TARGETS)
+def get_movy_stats(live_output_dirs=None):
+    return _collect_movy_target_stats(MOVY_TARGETS, MOVY_DIR, live_output_dirs)
 
 
 def _prom_escape_label(val):
@@ -1246,7 +1246,7 @@ def get_metrics_text():
             parent = os.path.basename(os.path.dirname(normalized))
             if parent in MOVY_TARGETS:
                 live_output_dirs[parent] = normalized
-    movy_stats = _collect_movy_target_stats(MOVY_TARGETS, MOVY_DIR, live_output_dirs)
+    movy_stats = get_movy_stats(live_output_dirs)
     liveness = get_movy_target_liveness(snapshot, MOVY_DIR, MOVY_TARGETS)
     if snapshot is not None:
         # Authoritative /proc-derived liveness: exact live worker output dirs (never log-inferred).

@@ -140,6 +140,65 @@ def select(data, about=None, as_of=None):
     }
 
 
+def ingest_controller_feedback(
+    atlas_data: dict,
+    findings_or_outcomes: list[dict],
+    *,
+    source_url: str = "https://github.com/shadow1/feedback",
+    default_date: str | None = None,
+) -> dict:
+    """Ingest controller findings/outcomes as nodes and edges into the Atlas graph."""
+    if not isinstance(atlas_data, dict) or "nodes" not in atlas_data or "edges" not in atlas_data:
+        raise AtlasError("atlas_data must contain 'nodes' and 'edges'")
+
+    curr_date = default_date or date.today().isoformat()
+    by_id = {node["id"]: node for node in atlas_data.get("nodes", [])}
+    edges = list(atlas_data.get("edges", []))
+
+    for idx, item in enumerate(findings_or_outcomes):
+        finding_id = str(item.get("finding_id") or f"FINDING-{idx+1:03d}")
+        component_id = str(item.get("target_module") or item.get("module") or "unknown_component")
+        protocol = str(item.get("protocol") or item.get("protocol_slug") or "unknown_protocol")
+
+        issue_id = f"issue:{finding_id}"
+        change_id = f"change:{finding_id}"
+        comp_id = f"comp:{protocol}::{component_id}"
+
+        if issue_id not in by_id:
+            node = {"id": issue_id, "kind": "issue", "label": f"Defect: {finding_id}"}
+            by_id[issue_id] = node
+        if change_id not in by_id:
+            node = {"id": change_id, "kind": "change", "label": f"Fix/Mitigation: {finding_id}"}
+            by_id[change_id] = node
+        if comp_id not in by_id:
+            node = {"id": comp_id, "kind": "component", "label": f"Module: {protocol}::{component_id}"}
+            by_id[comp_id] = node
+
+        # change addresses issue
+        edges.append({
+            "src": change_id,
+            "rel": "addresses",
+            "dst": issue_id,
+            "source": source_url,
+            "known_at": curr_date,
+        })
+        # change touches component
+        edges.append({
+            "src": change_id,
+            "rel": "touches",
+            "dst": comp_id,
+            "source": source_url,
+            "known_at": curr_date,
+        })
+
+    updated_data = {
+        "nodes": list(by_id.values()),
+        "edges": edges,
+    }
+    validate(updated_data)
+    return updated_data
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", metavar="INPUT.json", type=Path)

@@ -1580,12 +1580,13 @@ class KuzuCpgEngine:
                             shutil.rmtree(reset_target)
                         else:
                             reset_target.unlink()
-                            for suffix in [".wal", ".shadow", ".lock"]:
-                                candidate_f = reset_target.parent / f"{reset_target.name}{suffix}"
-                                if candidate_f.exists() and candidate_f.is_file():
-                                    wal_res = candidate_f.resolve(strict=False)
-                                    if wal_res.is_relative_to(temp_root_check):
-                                        wal_res.unlink(missing_ok=True)
+                        # Delete ONLY explicit suffixes (.wal, .shadow, .lock) — NO name* prefix glob that could touch backups
+                        for suffix in [".wal", ".shadow", ".lock"]:
+                            candidate_f = reset_target.parent / f"{reset_target.name}{suffix}"
+                            if candidate_f.exists() and candidate_f.is_file():
+                                wal_res = candidate_f.resolve(strict=False)
+                                if wal_res.is_relative_to(temp_root_check):
+                                    wal_res.unlink(missing_ok=True)
                     elif p.exists():
                         self.last_wal_quarantine_report = quarantine_torn_kuzu_wal_if_sigsegv(
                             self.db_path

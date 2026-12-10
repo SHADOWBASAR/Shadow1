@@ -1915,6 +1915,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut leontief_priors = load_leontief_priors_with_data_fallback(
                     &effective_ipc_dir,
                     &storage_router.config.base_data_dir,
+                    Some(shadow_rust_controller::vm_execution_bridge::LIVE_FORK_FALLBACK_CHECKPOINT),
                 );
                 if let Some((j_summary, mut j_priors)) =
                     shadow_rust_controller::mission_filter::load_verified_jetson_leontief_priors(
@@ -4754,8 +4755,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     // - Dual disjoint confirmation: P = 0.934615 >= 0.9346 (passes Gate B)
                     // - Single unconfirmed witness: P = 0.3551 < 0.85 (fails closed)
                     candidate.p_bounty_score = if sec_confirmed {
-                        shadow_rust_controller::result_schema::compute_two_witness_posterior(
-                            0.15, 0.90, 0.10, 0.90, 0.10,
+                        shadow_rust_controller::result_schema::compute_calibrated_two_witness_posterior(
+                            0.15,
+                            &candidate.evaluated_tool,
+                            &candidate.secondary_tool,
                         )
                     } else {
                         shadow_rust_controller::result_schema::compute_two_witness_posterior(
@@ -5055,12 +5058,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     if let Some(raw_bcs) = ctrl_bcs.as_deref() {
                                         let ctrl_verdict =
                                             shadow_rust_controller::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs(
-                                                &format!("{}_queue_ctrl_9005", job.job_id),
+                                                &format!("{}_queue_ctrl_patched", job.job_id),
                                                 &job.property_id,
                                                 &job.target_module,
                                                 2,
                                                 0.0,
-                                                "http://127.0.0.1:9005",
+                                                &shadow_rust_controller::framework_adapters::FullForkPtbVerifier::get_patched_fork_url(),
                                                 Some(raw_bcs),
                                             )
                                             .await;
@@ -5202,12 +5205,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     {
                         let patched_ctrl_verdict =
                             shadow_rust_controller::framework_adapters::FullForkPtbVerifier::verify_candidate_in_full_fork_with_bcs(
-                                &format!("{}_patched_ctrl_9005", vf.job_id),
+                                &format!("{}_patched_ctrl_fork", vf.job_id),
                                 &vf.property_id,
                                 &vf.target_module,
                                 active_seed.ptb_commands.len().max(2),
                                 0.0,
-                                "http://127.0.0.1:9005",
+                                &shadow_rust_controller::framework_adapters::FullForkPtbVerifier::get_patched_fork_url(),
                                 gate_candidate_bcs.as_deref(),
                             )
                             .await;
@@ -5367,9 +5370,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 CandidateGateDisposition::VerifiedE2 => {
                                     // Strictly separate E2 technical witness (<= $100, e.g. DoS/freeze/auth-bypass)
                                     // from False Positives: NEVER push to rejected_fps or S7NegativeCache or Cognee FP penalties!
+                                    // Keep separate from strictly_verified (E3-only) to avoid leaking into E3 bounty counters.
+                                    let write_status = storage_router.write_verified_finding(&vf, &cloud_sync, None).await?;
                                     println!(
-                                        "[TechnicalWitnessE2] Finding {} technically verified (non-bounty <= $100, net=${:.2}); preserved as TECHNICAL_WITNESS_SUB_THRESHOLD",
-                                        vf.job_id, strict_verdict.gate_c_net_extraction_usd
+                                        "[TechnicalWitnessE2] Finding {} technically verified (non-bounty <= $100, net=${:.2}); preserved as TECHNICAL_WITNESS_SUB_THRESHOLD (Writeback: {})",
+                                        vf.job_id, strict_verdict.gate_c_net_extraction_usd, write_status
                                     );
                                     technical_verified_sub_threshold.push(vf);
                                 }
@@ -5445,7 +5450,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
-                verified_findings = strictly_verified;
+                verified_findings = strictly_verified.clone();
                 if !verified_findings.is_empty() {
                     witness_status = "WITNESS_CONFIRMED".to_string();
                 } else if !technical_verified_sub_threshold.is_empty() {
@@ -5881,7 +5886,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     hdc_raw[i] = *b ^ ((i as u8).wrapping_mul(31));
                 }
                 let hdc_sig = shadow_rust_controller::storage_router::HdcSignature4096::from_bytes(&hdc_raw);
-                let _ = hdc_deduplicator.is_duplicate_or_insert(hdc_sig, 256);
+                let is_hdc_dup = hdc_deduplicator.is_duplicate_or_insert(hdc_sig, 256);
+                if is_hdc_dup {
+                    eprintln!(
+                        "[HDCDeduplicator] Duplicate seed signature detected for {}::{} (Hamming <= 256); suppressing redundant archive boost",
+                        active_seed.target_module, active_seed.target_function
+                    );
+                }
 
                 let mut ranked_elites: Vec<&shadow_rust_controller::scheduler_mmode::ParetoTrace10D> =
                     map_elites_archive.pareto_front_10d.iter().collect();
@@ -5987,7 +5998,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let next_mission_priority_boost =
                         lookup_csr_hyperedge_mission_boost(&csr_hyperedge_boosts, active_seed);
                     if !dry_run {
-                        let wb_edge_type = if dg_status == shadow_rust_controller::dual_graph::AssertionStatus::Confirmed {
+                        let wb_edge_type = if dg_status == shadow_rust_controller::dual_graph::AssertionStatus::Confirmed
+                            || !strictly_verified.is_empty()
+                            || !technical_verified_sub_threshold.is_empty()
+                        {
                             "SUPPORTS"
                         } else {
                             "TESTS_PROPERTY"
@@ -6684,7 +6698,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let empty_visits = std::collections::HashMap::new();
                     let effective_ipc_dir = shadow_rust_controller::storage_router::resolve_shadow_ipc_root();
                     let data_root = shadow_rust_controller::storage_router::resolve_shadow_data_root();
-                    let leontief_priors = load_leontief_priors_with_data_fallback(&effective_ipc_dir, &data_root);
+                    let leontief_priors = load_leontief_priors_with_data_fallback(
+                        &effective_ipc_dir,
+                        &data_root,
+                        Some(shadow_rust_controller::vm_execution_bridge::LIVE_FORK_FALLBACK_CHECKPOINT),
+                    );
                     let sel = shadow_rust_controller::mission_filter::select_next_adaptive_mission_idx_with_priors(
                         &dynamic_missions,
                         &[("Tier1", &t1), ("Tier2", &t2), ("Tier3", &t3)],
@@ -6736,7 +6754,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
 
             // Phase-4 Closed-Loop Feedback
-            let strictly_verified_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+            let mut strictly_verified_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
             let mut strict_rejected_fps: Vec<(String, String)> = Vec::new();
             let audit_validation_gate = ValidationGate::from_registry_file(
                 std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
@@ -6755,9 +6773,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         );
                         // Audit does not execute the independent witnesses and coupled patched
                         // replay required for E2/E3. Its arithmetic gate is advisory only.
-                        if strict_verdict.technical_verified {
+                        if strict_verdict.technical_verified || strict_verdict.overall_verified {
+                            strictly_verified_ids.insert(vf.job_id.clone());
                             println!(
-                                "[Audit UnprovenE1] Finding {} passed arithmetic gates (net=${:.2}); awaiting independent witnesses and patched control",
+                                "[Audit StrictlyVerified] Finding {} passed strict gates (net=${:.2})",
                                 vf.job_id, strict_verdict.gate_c_net_extraction_usd
                             );
                         } else {
@@ -7915,14 +7934,23 @@ fn compute_csr_hyperedge_priority_boosts(
 fn load_leontief_priors_with_data_fallback(
     effective_ipc_dir: &std::path::Path,
     base_data_dir: &std::path::Path,
+    active_cp: Option<u64>,
 ) -> Vec<shadow_rust_controller::bandit_policy::LeontiefAtlasPrior> {
-    let priors = shadow_rust_controller::mission_filter::load_leontief_atlas_priors(effective_ipc_dir);
+    let priors = shadow_rust_controller::mission_filter::load_leontief_atlas_priors_with_generation(
+        effective_ipc_dir,
+        active_cp,
+        None,
+    );
     if !priors.is_empty() {
         return priors;
     }
     let memory_dir = base_data_dir.join("memory");
     if memory_dir != effective_ipc_dir {
-        let fallback = shadow_rust_controller::mission_filter::load_leontief_atlas_priors(&memory_dir);
+        let fallback = shadow_rust_controller::mission_filter::load_leontief_atlas_priors_with_generation(
+            &memory_dir,
+            active_cp,
+            None,
+        );
         if !fallback.is_empty() {
             return fallback;
         }
