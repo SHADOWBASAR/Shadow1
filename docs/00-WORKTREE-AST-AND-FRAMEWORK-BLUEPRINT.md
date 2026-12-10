@@ -1,4 +1,4 @@
-# SHADOW — Kompletter Worktree-AST, Framework-Schnittstellen, Dataflow & Kombinations-Blueprint (Stand 2026-12-09, v21.0 / PKG-104)
+# SHADOW — Kompletter Worktree-AST, Framework-Schnittstellen, Dataflow & Kombinations-Blueprint (Stand 2026-12-10, v22.1 / PKG-105+)
 
 > **Pflicht-Referenz vor JEDER Code-, Test- oder Architekturarbeit (`~3.400` Tokens statt `200.000` Tokens Voll-Scan):**
 > Maschinenlesbarer Voll-AST aller Symbole/Aufrufer: [`docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`](memory/WORKTREE_AST_AND_WIRING_INDEX.json) · O(1) Post-Compact-Kapsel: [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) · Master-Kapitelindex (`L1–L4607`): [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json).
@@ -11,9 +11,10 @@
 - **Primär-Entwicklung:** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration`, aktualisiert `2026-12-09`)
 - **Sauberes Prüf-/Gate-Worktree:** `C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe` (`36eed4d`, `0` dirty/`0` untracked)
 - **Historischer Main-Referenzbaum:** `C:/Users/User/Desktop/Shadow1-main` (`main` @ `0ab16ba` — niemals blind mergen!)
-- **4-Knoten-Topologie & Cloud-Laufzeitziele:**
-  - **GCP Spot Primary:** `shadow-spot-control` (`34.179.193.198`, Projekt `project-6edb9a2f-24f9-4dec-a8c`, `europe-west3-a`, `12 vCPU / 112 GiB`, `/dev/shm = 32 GiB`, Konten `Ersin.basar@web.de` / IAP `sketchupersin85@gmail.com`).
-  - **Azure Graph & Formal Node:** `azure-shadow-control` (`40.90.237.97`, `Standard_E8ds_v4`, `eastus`, Zone `1`, `64 GiB`, Neo4j 5.26 + DuckPGQ BQ-Ersatz + Revela + `sui-prover`/Boogie + Skry + Knowdit + ArcadeDB `:2480`; 3 Schichten: `/srv/shadow/ref`, `/mnt/shadow-stage`, `/opt/shadow/current`).
+- **4-Knoten-Topologie & Cloud-Laufzeitziele (Stand 2026-12-10):**
+  - **GCP Spot Primary (Ausführung & 12 Movy-Worker):** `shadow-spot-control` (`34.179.193.198`, Projekt `project-6edb9a2f-24f9-4dec-a8c`, `europe-west3-a`, `12 vCPU / 112 GiB`, `/dev/shm = 32 GiB`, Konten `Ersin.basar@web.de` / IAP `sketchupersin85@gmail.com`).
+  - **GCP Heavy Verifier VM (Formal, Kùzu AST/CFG & Revela — Aktiv ab PKG-96 / v22.1):** `instance-20261210-151437` (`35.234.72.132` / `10.156.0.2`, Projekt `shadow1-517117`, `europe-west3-b`, `8 vCPU / 64 GiB RAM`, Ubuntu 24.04.5 LTS, sui-prover, z3, cvc5, movy v0.0.4, tree-sitter-move AST/CFG Kùzu-Engine, Neo4j 5.26, Patched Fork :9006; ersetzt die deallokierte historische Azure VM).
+  - **Historische Azure-Referenz (Deallokiert / Archiv):** `azure-shadow-control` (`40.90.237.97`, `Standard_E8ds_v4`, deallokiert; Rollen voll durch GCP Heavy Verifier VM übernommen).
   - **Jetson Orin Edge GPU:** `or@192.168.178.36` (CUDA `13.2`, `sm_87`, asynchroner 8-Op Sparse-Leontief Co-Prozessor).
   - **Ubuntu LAN-PC:** `ff@192.168.178.41` (entkoppelter optionaler Batch-Prover / LAN-UI).
 
@@ -149,27 +150,30 @@ Neu erzeugt über `scripts/indexing/build_worktree_ast_and_wiring_index.py` in [
 
 ## 9. Mermaid-Architektur- & Topologie-Diagramme (Syntax-Validiert, 0 HTML-Tags)
 
-### 9.1 4-Knoten-Topologie & Cloud-Laufzeitziele
+### 9.1 4-Knoten-Topologie & Cloud-Laufzeitziele (Dual-GCP Frankfurt v22.1)
 ```mermaid
 flowchart TD
-    subgraph GCP["GCP Spot Primary (shadow-spot-control: 34.179.193.198)"]
+    subgraph GCP_NODE1["GCP Node 1 Primary (shadow-spot-control: 34.179.193.198)"]
         GCP_OS["12 vCPU / 112 GiB RAM / /dev/shm 32 GiB"]
         GCP_CTRL["rust_controller (:9090)"]
         GCP_PROM["Prometheus Exporter (:9101)"]
         GCP_IPC["SHM-IPC Bus (/dev/shm/shadow_ipc/)"]
-        GCP_MOVY["Movy v0.0.4 Fuzz & SMT Runner"]
+        GCP_MOVY["10x Movy v0.0.4 Workers (nice 5) + Online Sui Hydration"]
+        GCP_FORK_UNP["PARALLAX Fork Unpatched (:9002, CP 341905794)"]
+        GCP_FREE["Port :9005 FREI (fuer Fuzzing entkoppelt)"]
         GCP_CTRL --> GCP_IPC
         GCP_IPC --> GCP_MOVY
         GCP_CTRL --> GCP_PROM
+        GCP_CTRL --> GCP_FORK_UNP
     end
 
-    subgraph AZURE["Azure Graph & Formal Node (azure-shadow-control: 40.90.237.97)"]
-        AZ_NEO["Neo4j 5.26 & DuckPGQ BQ-Replacement"]
-        AZ_FORMAL["Asymptotic sui-prover & Boogie & Z3/CVC5"]
-        AZ_DEC["Revela Decompiler & Skry Datalog & Knowdit"]
-        AZ_FORK_UNP["PARALLAX Fork Unpatched (:9002, CP 341905794)"]
-        AZ_FORK_PATCH["PARALLAX Fork Patched Overlay (:9006)"]
-        AZ_FREE["Port :9005 FREI (fuer Fuzzing entkoppelt)"]
+    subgraph GCP_NODE2["GCP Node 2 Heavy Formal & Graph (instance-20261210-151437: 35.234.72.132)"]
+        N2_OS["8 vCPU / 64 GiB RAM / Ubuntu 24.04.5 LTS"]
+        N2_NEO["Neo4j 5.26 Community (:7474/:7687) & DuckPGQ"]
+        N2_FORMAL["Asymptotic sui-prover & Boogie & Z3/cvc5"]
+        N2_DEC["Revela Decompiler & Skry Datalog & Knowdit"]
+        N2_CPG["Kùzu CPG AST Engine (78k AstNodes, 19k CpgNodes)"]
+        N2_FORK_PATCH["PARALLAX Fork Patched Overlay (:9006)"]
     end
 
     subgraph JETSON["Jetson Orin Edge GPU (or@192.168.178.36)"]
@@ -191,25 +195,26 @@ flowchart TD
         LT_SEEDS["Offline BQ Vector Seeds (114 Dateien / 74.652 Zeilen)"]
     end
 
-    LAPTOP <-->|IAP SSH / Git / State Sync| GCP
-    LAPTOP <-->|SSH / Bicep / Sync| AZURE
+    GCP_NODE1 <-->|Frankfurt Inter-VM VPC Tunnel latency lt 1ms| GCP_NODE2
+    LAPTOP <-->|IAP SSH / Git / State Sync| GCP_NODE1
+    LAPTOP <-->|IAP SSH / State Sync| GCP_NODE2
     LAPTOP <-->|LAN SSH Bridge| JETSON
     LAPTOP <-->|LAN SSH Bridge| PC
-    JETSON -->|Asynchrone Leontief-Receipts SHA-256| GCP
-    JETSON -->|Asynchrone Leontief-Receipts SHA-256| AZURE
-    AZURE -->|Grounded SMT & Formal Witness Feed| GCP
+    JETSON -->|Asynchrone Leontief-Receipts SHA-256| GCP_NODE1
+    JETSON -->|Asynchrone Leontief-Receipts SHA-256| GCP_NODE2
+    GCP_NODE2 -->|Grounded SMT & Formal Witness Feed & CPG| GCP_NODE1
 ```
 
-### 9.2 Port-Entkopplung (:9002 vs :9005 frei vs :9006 patched)
+### 9.2 Port-Entkopplung & Online-Hydrierung (:9002 vs :9005 frei vs :9006 patched)
 ```mermaid
 flowchart LR
-    SUI_CLI["Sui CLI / Client RPC"] -->|Read-Only RPC / CP 341905794| PORT_9002["Port :9002 (Unpatched RocksDB Fork)"]
-    PORT_9002 -->|SimulateTransaction D_unpatched| PARALLAX_VERIFIER["FullForkPtbVerifier"]
+    SUI_ONLINE["Public Sui Mainnet RPC/GraphQL"] -->|Deep Hydration / env.bin 83 GiB RAM| MOVY_ONLINE["10x Movy Workers (nice 5)"]
     
-    MOVY_FUZZ["Movy v0.0.4 Fuzzer"] -->|Entkoppelte Fuzz-Transaktionen| PORT_9005["Port :9005 (FREI / Kein Zwangskanal)"]
+    PORT_9002["Port :9002 (Unpatched RocksDB Fork CP 341905794)"] -->|SimulateTransaction D_unpatched| PARALLAX_VERIFIER["FullForkPtbVerifier"]
     
-    PATCH_INJECT["Patched Contract Overlay"] -->|Invertierte Guard-Pruefung| PORT_9006["Port :9006 (Patched Control Fork)"]
-    PORT_9006 -->|SimulateTransaction D_patched| PARALLAX_VERIFIER
+    MOVY_ONLINE -->|Entkoppelte Fuzz-Transaktionen| PORT_9005["Port :9005 (FREI / Kein Zwangskanal)"]
+    
+    PORT_9006["Port :9006 Node 2 (Patched Control Fork)"] -->|SimulateTransaction D_patched| PARALLAX_VERIFIER
     
     PARALLAX_VERIFIER -->|D_unpatched != D_patched| VERDICT["Gate C/D Verdict: Patched Negative Control BESTAETIGT"]
 ```
@@ -235,7 +240,7 @@ flowchart TD
 ### 10.1 Vollwertiger BQ-Ersatz via DuckPGQ, Neo4j & Lokale Offline-Vektorsaat
 1. **Unabhängigkeit von Cloud-Egress & BQ-Quotas:** Anstelle von Live-Streaming-Queries gegen Google Cloud BigQuery nutzt SHADOW v21.0 die voraggregierte Offline-BQ-Vektorsaat ([`data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json`](../data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json), `114` Dateien, `74.652` Zeilen Vektoren und Metadaten) in Kombination mit:
    - **DuckPGQ / Embedded DuckDB:** SQL/PGQ-konforme Graph-Musterabfragen auf tabularisierten Edge-Listen direkt im lokalen Speicher.
-   - **Neo4j 5.26 Dual-Graph:** Auf Azure `40.90.237.97` (und optional LAN PC `:7474`), synchronisiert über `sync_unified_multi_graph.py`.
+   - **Neo4j 5.26 Dual-Graph:** Auf GCP Node 2 (`instance-20261210-151437:7474/:7687`, ersetzt Azure) und optional LAN PC, synchronisiert über `sync_unified_multi_graph.py`.
    - **Kùzu CPG (`kuzu_cpg.db`):** 64-dimensionale CPG-Vektoren für semantisches Mapping und schnellen Ähnlichkeits-Lookup (`vector_boost_by_target`).
 2. **Kanonische Prioritäts-Einstufung:** BQ-Saatgut dient strikt als Vorfilter (`E1_OFFLINE_BQ_PRIOR`, gedeckelter Bonus `<= 0.15/(1+pulls)`), niemals als eigenständiger Verifikationsbeweis.
 

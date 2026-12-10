@@ -1,6 +1,8 @@
 {
   "schema_version": 1,
-  "verified_on": "2026-11-27",
+  "verified_on": "2026-12-10",
+  "status": "DEALLOCATED_ARCHIVE",
+  "archive_note": "VM 40.90.237.97 deallocated and archived; formal verification and database services migrated to GCP Node 2 (instance-20261210-151437) in Frankfurt",
   "cloud_provider": "azure",
   "resource_group": "SHADOW-CONTROL_GROUP",
   "region": "eastus",

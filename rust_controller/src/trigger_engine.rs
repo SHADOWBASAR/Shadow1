@@ -420,7 +420,8 @@ impl TriggerEngine {
             secondary_family: secondary_arm.capability_profile().solver_family.to_string(),
             families_strictly_disjoint,
             require_patched_negative_control: true,
-            patched_control_rpc: "http://127.0.0.1:9005".to_string(),
+            patched_control_rpc: std::env::var("SHADOW_PATCHED_FORK_URL")
+                .unwrap_or_else(|_| "http://127.0.0.1:9006".to_string()),
             partner_protocols,
         }
     }

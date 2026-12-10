@@ -167,15 +167,24 @@ fn test_pkg78b_live_checkpoint_fallback_and_movy_fuzzer_onchain_scoping() {
         env_bin_path: None,
         fuzz_meta_path: None,
         seed_path: None,
-        parallax_rpc: "http://127.0.0.1:9005".to_string(),
+        parallax_rpc: "http://127.0.0.1:9002".to_string(),
         checkpoint: 0,
     };
     let args = VmExecutionBridge::build_movy_fuzzer_args_for_context(&ctx, 30, None)
         .expect("build_movy_fuzzer_args_for_context should succeed");
 
     assert!(args.windows(2).any(|w| w == ["--checkpoint", "341905794"]));
-    assert!(args.iter().any(|a| a == "--graphql"));
-    assert!(args.iter().any(|a| a == "--graphql-deployment"));
+    // On local fork (:9002/:9005/:9006), --graphql and --graphql-deployment are omitted to prevent exit 101
+    assert!(!args.iter().any(|a| a == "--graphql"));
+    assert!(!args.iter().any(|a| a == "--graphql-deployment"));
+
+    // On remote RPC, --graphql-deployment is passed cleanly
+    let mut remote_ctx = ctx.clone();
+    remote_ctx.parallax_rpc = "https://fullnode.mainnet.sui.io:443".to_string();
+    let remote_args = VmExecutionBridge::build_movy_fuzzer_args_for_context(&remote_ctx, 30, None)
+        .expect("build_movy_fuzzer_args_for_context remote should succeed");
+    assert!(remote_args.iter().any(|a| a == "--graphql-deployment"));
+    assert!(!remote_args.iter().any(|a| a == "--graphql"));
     assert!(args.windows(2).any(|w| {
         w[0] == "--onchains"
             && w[1].contains("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb")
@@ -240,7 +249,7 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
             .expect("Valid MoveFuzzInput JSON must match");
     assert_eq!(matched.file_name().and_then(|s| s.to_str()), Some("valid_seed.json"));
 
-    // fuzz-one fallback must resolve nested Move.toml root & attach --graphql-deployment
+    // fuzz-one fallback must resolve nested Move.toml root & omit --graphql-deployment on local fork
     let ctx = ResolvedTargetContext {
         target_name: "isolated_unit_test_clmm".to_string(),
         package_path: base.join("repo"),
@@ -248,17 +257,24 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
         env_bin_path: None,
         fuzz_meta_path: None,
         seed_path: None,
-        parallax_rpc: "http://127.0.0.1:9005".to_string(),
+        parallax_rpc: "http://127.0.0.1:9002".to_string(),
         checkpoint: 0,
     };
     let (fuzz_one_args, _) =
         VmExecutionBridge::resolve_concolic_invocation_for_target(&ctx, "pool", "swap");
     assert_eq!(fuzz_one_args.get(1).map(|s| s.as_str()), Some("fuzz-one"));
-    assert!(fuzz_one_args.iter().any(|a| a == "--graphql-deployment"));
+    assert!(!fuzz_one_args.iter().any(|a| a == "--graphql-deployment"));
     assert!(fuzz_one_args.windows(2).any(|w| w == ["--checkpoint", "341905794"]));
     assert!(fuzz_one_args
         .windows(2)
         .any(|w| w[0] == "-l" && w[1].ends_with("isolated_unit_test_clmm")));
+
+    // fuzz-one on remote RPC attaches --graphql-deployment
+    let mut remote_ctx = ctx.clone();
+    remote_ctx.parallax_rpc = "https://fullnode.mainnet.sui.io:443".to_string();
+    let (fuzz_one_remote_args, _) =
+        VmExecutionBridge::resolve_concolic_invocation_for_target(&remote_ctx, "pool", "swap");
+    assert!(fuzz_one_remote_args.iter().any(|a| a == "--graphql-deployment"));
 
     // fuzz-one exit 101 on ExecutionFailure / OracleCrash normalizes to E1 trace diagnostic
     let exec_fail = VmExecutionBridge::normalize_movy_fuzz_one_exit_101(ProcessRunResult {

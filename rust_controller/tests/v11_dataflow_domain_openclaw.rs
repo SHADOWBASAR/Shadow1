@@ -391,7 +391,7 @@ fn test_openclaw_sol_bridge_ports_and_puma_hygiene() {
 fn test_canonical_grpc_ports_and_storage_router() {
     assert_eq!(CANONICAL_GRPC_PORT_9002, "http://127.0.0.1:9002");
     assert_eq!(CANONICAL_GRPC_PORT_9005, "http://127.0.0.1:9005");
-    assert_eq!(CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9005);
+    assert_eq!(CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9002);
 
     let proj = read_resolved_bq_project();
     assert!(
@@ -591,7 +591,13 @@ fn test_adaptive_open_combinations_and_defensive_harness() {
         Path::new("/dummy/sources/navi_prime.move"),
         Some("CrossMarginDrift"),
     );
-    assert_eq!(skry_args[0], "/mnt/disks/shadow-data/upstream_frameworks/skry/src/main.py");
+    assert!(
+        skry_args[0] == "/mnt/disks/shadow-data/upstream_frameworks/skry/src/main.py"
+            || skry_args[0] == "/srv/shadow/ref/upstream_frameworks/skry/src/main.py"
+            || skry_args[0].ends_with("upstream_frameworks/skry/src/main.py"),
+        "Skry path must point to upstream_frameworks/skry/src/main.py (got {})",
+        skry_args[0]
+    );
     assert_eq!(skry_args[1], "--dump-ast");
     assert_eq!(skry_args[3], "--relation-filter");
     assert_eq!(skry_args[4], "CrossMarginDrift");

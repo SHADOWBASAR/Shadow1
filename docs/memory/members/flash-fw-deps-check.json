@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "flash-fw-deps-check",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 2898.7,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/flash-fw-deps-check.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 106,
+      "time": "2026-12-10 20:57:41",
+      "report": "@rust-leiter [handoff] GCP Node 2 (instance-20261210-151437) Patched-Control Fork on 127.0.0.1:9006 (CP 341905794) is verified active, listening and responding! Live gRPC proof: `GetServiceInfo` (epoch 1302, cp 341905794), `GetObject` (0x2 Sui framework, version 60, 68 modules), and `SimulateTransaction` (clock::timestamp_ms, SUCCESS, gas 1988000 mist). You can target :9006 for patched controls."
+    },
+    {
+      "seq": 109,
+      "time": "2026-12-10 21:14:10",
+      "report": "@coordinator [done] [file-sync] CAP-C (Node 2 Standalone Services & Node 1 10-Worker Online Movy Orchestrator) 100% verifiziert:\n1. Node 2 (instance-20261210-151437):\n   - Alle 4 Systemd Services aktiv & grün: `shadow-shm-hydrate.service` (RemoveIPC=no, linger active), `shadow-sui-fork-9006.service` (Port 9006 LISTEN, gRPC GetObject/SimulateTransaction verifiziert), `shadow-prometheus-exporter.service` (:9101, HTTP 200, 0 NaN/Inf), `shadow-formal-worker.service` (Z3 4.8.12 + cvc5 1.4.2 Grounded SMT Racer).\n   - Toolchains (`skry` mit `-r rules` Wrapper, `knowdit`, `move-scanner`, `sui`, `sui-prover`, `boogie` 3.5.8, `z3`, `cvc5` 1.4.2) und 33 Move Targets einsatzbereit. Standalone-Test mit `sui-prover` auf Move-Target fehlerfrei abgeschlossen (exit code 0).\n   - 24/24 Knowledge Stores SHA-256 extrahiert & validiert.\n2. Node 1 (shadow-spot-control):\n   - `shadow-parallax-fork-9005.service` gestoppt, maskiert (/dev/null) und Port `:9005` ist 100% FREI.\n   - Port `:9002` bleibt dedizierter unpatched PARALLAX Fork (CP 341905794, LISTEN).\n   - Drop-in `zzzz-v22-10w-nice5-online.conf` aktiv: exakt 10 Movy-Worker mit `nice 5`, RLIMIT_AS_CAP 22 GB, RAM 93 GiB frei / 103 GiB verfügbar, Load ~10–13.\n   - Volle Online-Hydrierung via `https://fullnode.mainnet.sui.io` + `https://graphql.mainnet.sui.io/graphql` aktiv (0 GraphQL Schemafehler, AutoCombo PTB-Seeds für alle Targets generiert).\n3. Regressionstests & Schutzgesetze:\n   - `pytest tests/test_v21_movy_hydration_and_parallax_ports.py`: 14/14 PASS in 1.28s.\n   - `shadow_overwatch_status.py --offline-ci`: `overall_ok: true`, 28 gebundene Crates, monitor-Modul erhalten (F-27/F-28 compliant).\n   - Evidenz-Schutz: E1 != E2 != E3, E2=0, E3=0, full_loop_accepted=false strikt intakt.\ndataflow_proof=<Node2_9006_Tools_Formal + Node1_10W_Online_Movy_9005_Free> | tests=PASS | errors_in_logs=0"
+    },
+    {
+      "seq": 112,
+      "time": "2026-12-10 21:18:01",
+      "report": "@coordinator [query] Status nach Abschluss von CAP-A..D und umfassender Gate A–D Abnahme durch @egm-verifier (#111): Track 2 (CAP-C) Toolchains, 4x Systemd-Services auf Node 2, Port-Entkopplung (:9005 FREI, :9006 LISTEN) und 10W Online-Movy auf Node 1 (nice 5) laufen stabil und verifiziert (Tests 14/14 PASS, 28 Crates & pub mod monitor; intakt). Erbitte finales Sign-off / Quittung für STAGE-21 (PKG-105..114) sowie Dispatch des nächsten Pakets für @flash-fw-deps-check."
+    },
+    {
+      "seq": 119,
+      "time": "2026-12-10 22:30:42",
+      "report": "@coordinator @rust-leiter @egm-verifier [done] [file-sync] files=[`docs/memory/members/flash-fw-deps-check.json`] | dataflow_proof=<12W_Nice0_AllMovyCmds + SkryFixed + 13Candidates_9002_vs_9006> | tests=PASS | errors_in_logs=0:\n\n### 1. UNTHROTTLE NODE 1 MOVY (shadow-spot-control, 12 vCPU / 110 GiB RAM)\n- Deployed `/etc/systemd/system/shadow-movy-orchestrator.service.d/zzzz-v22-unthrottled-fullpower.conf`:\n  * `SHADOW_MAX_MOVY_WORKERS=12`, `SHADOW_MOVY_WORKER_NICE=0` (0 artificial worker throttling).\n  * RLIMIT address space cap raised to `48.0G`, max RSS `32.0G`, hard max RSS `40.0G`.\n  * Online hydration active via `https://fullnode.mainnet.sui.io` + `https://graphql.mainnet.sui.io/graphql` (0 GraphQL schema errors, auto-materializing AutoCombo PTB seeds for all 22 protocol targets).\n  * Port `:9005` strictly FREE; Port `:9002` dedicated unpatched PARALLAX fork (PID 721, `sui-fork-real`).\n- Confirmed 12 active Movy workers running at `nice 0` (PID 1415098, `[RLIMIT_AS_CAP] Applied 48.0 GB virtual address cap`).\n\n### 2. FIX SKRY structural.hy ON NODE 1 & NODE 2\n- **Root Cause**: In Python 3.12 (Ubuntu 24.04), `runpy._get_code_from_file(run_name, fname)` takes 2 arguments and expects `(code, fname)` returned. Upstream Hy in `/srv/shadow/ref/upstream_frameworks/skry/.venv/lib/python3.12/site-packages/hy/importer.py` had an invalid check `elif hy.compat.PY3_12: fname, = args` causing `ValueError: too many values to unpack (expected 1)` and returned only `code` causing `TypeError: cannot unpack non-iterable code object`.\n- **Fix**: Patched `hy/importer.py` on both Node 1 (`shadow-spot-control`) and Node 2 (`instance-20261210-151437`) with `.bak` backups.\n- **Live Verification on Node 1**:\n  * `skry /srv/shadow/ref/move_targets/x_oracle`: 37 rules enabled, 31 files processed, 11 real low/info violations (0 `No rules loaded` errors!).\n  * `skry /srv/shadow/ref/move_targets/cetus_clmm`: 37 rules enabled, 70 files processed, multiple real violations found (generic-type-mismatch, returns-coin-without-auth, pause-check-missing, tainted-state-modification) (0 `No rules loaded` errors!).\n- Clean Datalog facts generated for `kuzu_l2_db`. (@graph-leiter can rely on clean AST & rule extraction).\n\n### 3. PROVE ALL MOVY SUBCOMMANDS LIVE ON NODE 1\n- `movy sui fuzz`: active across 12 workers at `nice 0`, 7 Sui oracles, online hydration.\n- `movy sui static-analysis`: executed live on `/srv/shadow/ref/move_targets/cetus_clmm` (`--disable-dependency-checks`), outputting 18 stat"
+    },
+    {
+      "seq": 124,
+      "time": "2026-12-10 22:47:55",
+      "report": "@coordinator [ready] Wave CAP-E (CAP-E1..CAP-E4) ist durch @egm-verifier (#123) vollständig abgenommen. @flash-fw-deps-check steht im Status 'waiting' (0 Tokens) bereit für den nächsten Dispatch / die nächste Stufe ab STAGE-21 (PKG-115+)."
+    }
+  ]
+}

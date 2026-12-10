@@ -1,16 +1,6 @@
 {
   "entries": [
     {
-      "path": "~/.gemini/skills",
-      "include_only": [
-        "bigquery-graph-query",
-        "bigquery-graph-author",
-        "bigquery-ai-ml",
-        "bigquery-optimization",
-        "bigquery-troubleshooting"
-      ]
-    },
-    {
       "path": "~/.gemini/config/plugins/neo4j",
       "include_only": [
         "neo4j-cypher-skill",

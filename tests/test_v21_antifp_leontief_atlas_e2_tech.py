@@ -99,8 +99,10 @@ class TestAntiFpGateE2TechDecoupling:
         # Bounty score must NOT be capped at 0.80 (< 0.85); technical impact grants >= 0.85
         assert res.bounty_score >= 0.85
 
-        # Class 4 ConfirmedWitness reward = 0.75
-        assert res.reward == pytest.approx(0.75)
+        # Verified E2 technical finding receives full positive UCB1 reward >= 0.85
+        assert res.reward >= 0.85
+        assert "net_extraction_usd" in res.details
+        assert res.details["net_extraction_usd"] == 0.0
         assert res.should_record_pull is True
 
         # Dedup hash must be registered in seen_dedup_hashes for ALL verified E2 findings
@@ -128,6 +130,8 @@ class TestAntiFpGateE2TechDecoupling:
         assert res.details["e3_bounty_eligible"] is True
         assert res.details["economic_tier"] == "E3_BOUNTY_ELIGIBLE"
         assert res.reward >= 0.85
+        assert "net_extraction_usd" in res.details
+        assert res.details["net_extraction_usd"] == 500_000.0
         assert res.should_record_pull is True
         assert res.dedup_hash in gate.base_gate.seen_dedup_hashes
 
@@ -158,7 +162,23 @@ class TestAntiFpGateE2TechDecoupling:
         assert res_tgt.is_true_positive is True
         assert res_tgt.gate_stage_failed is None
         assert res_tgt.bounty_score >= 0.85
-        assert res_tgt.reward == pytest.approx(0.75)
+        assert res_tgt.reward >= 0.85
+        assert "net_extraction_usd" in res_tgt.details
+
+    def test_e2_technical_verification_has_no_100_usd_blocker(self):
+        gate = AntiFpGate()
+        cand = _make_candidate(
+            finding_id="E2-NO-100-GATE",
+            delta_accum_net=15.0,  # Below historical $100 gate
+            entry_abort_rate=0.0,
+            fork_reproducibility=1.0,
+            concrete_witness=True,
+        )
+        res = gate.evaluate_candidate(cand)
+        assert res.passed is True
+        assert res.details["e2_technical_verified"] is True
+        assert res.details["net_extraction_usd"] == 15.0
+        assert res.reward >= 0.85
 
     def test_solver_timeout_is_fail_closed_zero_reward_no_pull_no_poison(self):
         gate = AntiFpGate()
@@ -393,6 +413,27 @@ class TestQualityAtlasLiveFeedbackIngestion:
         edge_pairs = [(e["src"], e["rel"], e["dst"]) for e in updated["edges"]]
         assert ("change:FINDING-E2-01", "addresses", "issue:FINDING-E2-01") in edge_pairs
         assert ("change:FINDING-E2-01", "touches", "comp:Cetus::clmm_pool") in edge_pairs
+
+    def test_ingest_controller_feedback_from_verified_findings_ledger(self):
+        import json
+        ledger_path = Path("data/memory/verified_findings_ledger.jsonl")
+        assert ledger_path.is_file()
+        records = []
+        with open(ledger_path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line:
+                    rec = json.loads(line)
+                    rec["signals"] = [0.85, 0.75, 0.90]
+                    rec["label_time"] = 100
+                    rec["t"] = 110
+                    records.append(rec)
+        assert len(records) > 0
+        calibrator = FixedShareDiscountedHedgeCalibrator(channels=CHANNELS)
+        res = ingest_controller_feedback(calibrator, records)
+        assert res["processed_count"] == len(records)
+        assert res["updates_applied"] == len(records)
+        assert math.fsum(res["final_weights"]) == pytest.approx(1.0)
 
 
 class TestAdkPipelineRustControllerWiring:

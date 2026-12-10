@@ -4,7 +4,7 @@
 > **Kernmission & Systemidentität von Project SHADOW (NIEMALS auf `ab Zeile 4000` verengen!):**
 > Project SHADOW ist als **kognitives, adaptives, sich kontinuierlich weiterentwickelndes Verifikations-, Kartografie- und Erkenntnissystem** konzipiert: Es verbindet die Vier-Karten-Kartografie & **Quality Atlas** (kanonisches ID-/Provenienz-Rückgrat), **5 fachliche Wissensklassen** (`codewissen`, `dokuwissen`, `graphwissen`, `laufzeitwissen`, `verifikationswissen`), mehrschichtige **Kùzu-AST/CFG/CPG- & L1/L2-Graphen**, episodisches **Sophia-III**-Gedächtnis, **Cognee-ECL**, **Graphnosis**, **PUMA** (`.metta`), **Neo4j**, **BigQuery/Spanner/Cosmos DB** und **Foundry IQ (`shadow-memory-search`)** mit adaptiver Mathematik (**3-Tier Sparse-Leontief** $L_t=(I-\alpha_t A_t)^{-1}$, **Prequential Hedge**, **Contextual UCB1**, **4D MAP-Elites**) und **8 orthogonalen Verifikations-Frameworks** rund um **`Movy v0.0.4`** (Zero-Belobog). Reale, streng gegatete Sicherheits- und Bug-Bounty-Verifikationen auf Sui & Multi-Protokoll-Systemen bilden die belastbare Evidenz- und Kapitalbasis für den Ausbau zum überlegenen Zukunftssystem.
 >
-> **Kontextsparende Leseregel (Anti-Compact O(1)-Navigation):** Lade **niemals** alle `4640` Zeilen auf einmal und springe **niemals** blind nur ans Dateiende! Lies zuerst `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` (`~100` Zeilen) + `docs/00-MASTER-INDEX.json` und öffne danach gezielt per `StartLine..EndLine` genau die benötigten Abschnitte aus **`§1–§48` (Fundament, Vision, Mathematik, Wissensklassen, Graphen)** UND **`§49` (aktuelle Ist-Synthese & Fehlerregister)**:
+> **Kontextsparende Leseregel (Anti-Compact O(1)-Navigation):** Lade **niemals** alle `4706` Zeilen auf einmal und springe **niemals** blind nur ans Dateiende! Lies zuerst `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` (`~100` Zeilen) + `docs/00-MASTER-INDEX.json` und öffne danach gezielt per `StartLine..EndLine` genau die benötigten Abschnitte aus **`§1–§48` (Fundament, Vision, Mathematik, Wissensklassen, Graphen)** UND **`§49` (aktuelle Ist-Synthese & Fehlerregister)**:
 
 | Themenblock (Gesamtarchitektur `§1–§49`) | Zeilenbereich (exakt) | Wann zwingend mitlesen? | Zentrale JSON-/Code-Anker |
 |---|---|---|---|
@@ -13,7 +13,7 @@
 | **C. BigQuery-TVFs, EDSS-Pipeline, Ausführungsmatrix & Speicher-Topologie (`§17–§23`)** | `L1648–L2152` | Bei SQL-TVFs, parallelisierten 8 Verifiern, 4 Speicherlagen / 5 Klassen | `advanced_graph_functions.sql`, `framework_execution_matrix.py` |
 | **D. Mathematische Modelle (4D-Raum, UCB1, Markov, Leontief) & PropertySpec (`§24–§27`)** | `L2153–L2761` | Bei Leontief, Hedge/Brier, UCB1, 4D MAP-Elites, Movy v0.0.4 & PARALLAX `:9005` | `nonlinear_graph_engine.py`, `scheduler_mmode.rs`, `bandit_policy.rs` |
 | **E. Cloud-Migration, Worktree-Trennung, AST/CFG/CPG & 5-Speicher-Ring (`§28–§48`)** | `L2762–L3679` | Bei Azure/GCP-Topologie, Single-Dispatch, Kùzu CPG/L2, 8-Glieder-Vertrag | `edge_memory/kuzu_cpg_engine.py`, `config/system-contracts.json` |
-| **F. Verifizierte Ist-Synthese, 28-Crate-Schutz, `F-01..F-32` & Rest-Pakete (`§49.1–§49.19`)** | `L3680–L4640` | Vor **jeder** Code-/Test-/Canary-Umsetzung zur Prüfung bereits gelöster Lücken | `docs/coordination.json`, `rust_controller/src/lib.rs` |
+| **F. Verifizierte Ist-Synthese, 28-Crate-Schutz, `F-01..F-32` & Rest-Pakete (`§49.1–§49.19`)** | `L3680–L4706` | Vor **jeder** Code-/Test-/Canary-Umsetzung zur Prüfung bereits gelöster Lücken | `docs/coordination.json`, `rust_controller/src/lib.rs` |
 
 - **Maschinenlesbarer Kapitel-Index (`L1..EOF`):** [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) · **O(1) Post-Compact-Kapsel:** [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) · **Wiki-Portal (DevOps & GitHub):** [`docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md`](wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md) · **Aktiver Vollplan (`PKG-29..PKG-36`):** `shadow1_full_architecture_master_plan.md`.
 <!-- SHADOW-FULL-ARCHITECTURE-ROUTER-20261123 END -->
@@ -4658,4 +4658,49 @@ Navigation: [Capability-Trace-Index](00-CAPABILITY-TRACE-INDEX.md) (maschinenles
 6. **Knoten:** Neues GCP `Ersin.basar@web.de` → Projekt `project-6edb9a2f-24f9-4dec-a8c` vorhanden, `0` offene Billing-Konten → Preflight `DRY_RUN_BLOCKED_AUTH_OR_BILLING` (Owner muss Billing verknüpfen). Azure-Inventar-Reparatur und Jetson-Gegenprobe offen.
 7. **Ehrliche Abnahmegrenze:** **`E2 = 0`**, **`E3 = 0`**, **`full_loop_accepted = false`**; Statusdateien bleiben bis zur Abnahme bei `PKG-73`.
 8. **CPG-Schemabefund:** Die lokale `data/memory/kuzu_cpg.db` enthielt nur `CpgNode` (`12` Zeilen), aber keine `AstNode`/`AST_CHILD`-Tabellen; der AST-Writer wäre im Echtbetrieb gescheitert und der Leser hätte stets leer geliefert. Fix: `StorageRouter::CPG_AST_SCHEMA_DDL` (gespiegelt aus `KuzuCpgEngine.init_schema`) wird additiv per `CREATE ... IF NOT EXISTS` vor den `MERGE`s ausgeführt (kein Reset). Nachweis: `pkg74_ast_cpg_persistence` `8/8` inkl. Live-Roundtrip gegen Legacy-Schema. Auf Azure ist Existenz/Schema der `kuzu_cpg.db` noch zu prüfen.
-<!-- SHADOW-PKG74-CAPABILITY-RECOVERY-20261206 END -->
+4661: <!-- SHADOW-PKG74-CAPABILITY-RECOVERY-20261206 END -->
+
+<!-- SHADOW-V22-DUAL-GCP-FRANKFURT-20261210 BEGIN -->
+## §49.23 Dual-GCP Frankfurt Topologie, 10-Worker Movy & SSOT-Konsolidierung (`2026-12-10`, PKG-105+ / v22.1)
+
+Navigation: [Stage 21](plans/stages/STAGE-21-PKG-105-114-dual-gcp-full-activation-and-ssot.md), [CAP42](plans/sections/CAP42_DUAL_GCP_ONLINE_MOVY_FULL_LIVE_ACTIVATION.md), [Environments](../config/environments.json), [Worktree Blueprint](00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md).
+
+1. **Topologie-Transformation (Dual-GCP Frankfurt `europe-west3`, Latenz < 1ms):**
+   - **Knoten 1 (`shadow-spot-control`, `34.179.193.198`):** Primärer Fuzzing- & Ausführungsknoten (`12 vCPU / 112 GiB RAM`, `32 GiB /dev/shm`), 10 Movy-Worker bei `nice 5`, öffentliche Sui Mainnet gRPC/GraphQL-Hydrierung (`env.bin`), Port `:9002` (unpatched RocksDB Fork CP `341905794`), Port `:9005` vollständig freigegeben.
+   - **Knoten 2 (`instance-20261210-151437`, `35.234.72.132`):** Heavy Formal- & Graph-Knoten (`8 vCPU / 64 GiB RAM`, Ubuntu 24.04.5 LTS), Asymptotic `sui-prover 1.5.3`, `boogie 3.5.8`, `cvc5 1.4.2`, `z3 4.15.3`, `revela 1.0.0`, Kùzu CPG AST Engine (`78.569` AstNodes, `19.063` CpgNodes), Neo4j 5.26 (`:7474/:7687`), Port `:9006` (isolierter Patched-Control Fork).
+   - **Historischer Azure-Knoten (`40.90.237.97`):** Vollständig deallokiert und archiviert; alle Workloads laufen redundant in Frankfurt.
+   - **Jetson Orin Edge GPU (`or@192.168.178.36`):** Asynchroner 8-Op Sparse-Leontief Co-Prozessor (`CUDA 13.2`, `MRR=0.9870`, 29k CPG-Knoten).
+   - **Ubuntu LAN-PC (`ff@192.168.178.41`):** Entkoppelter LAN Heavy Prover / Witness Worker.
+
+2. **Dual-GCP Architektur-Diagramm:**
+```mermaid
+flowchart TD
+    subgraph NODE1["GCP Node 1: shadow-spot-control (34.179.193.198)"]
+        N1_EXEC["10x Movy v0.0.4 Workers (nice 5)"]
+        N1_FORK["PARALLAX Fork Unpatched (:9002, CP 341905794)"]
+        N1_FREE["Port :9005 FREI"]
+        N1_CTRL["rust_controller (:9090)"]
+        N1_SHM["/dev/shm/shadow_ipc (32 GiB)"]
+    end
+
+    subgraph NODE2["GCP Node 2: instance-20261210-151437 (35.234.72.132)"]
+        N2_FORMAL["sui-prover + Boogie + Z3 + cvc5"]
+        N2_GRAPH["Neo4j 5.26 (:7687) + DuckPGQ"]
+        N2_CPG["Kùzu CPG AST Engine (78k AstNodes)"]
+        N2_PATCH["PARALLAX Patched Fork (:9006)"]
+    end
+
+    subgraph EDGE_LAN["Edge & Local Workstations"]
+        JETSON["Jetson Orin (CUDA 13.2 29k Leontief)"]
+        PC["LAN Heavy Prover Worker"]
+    end
+
+    NODE1 <-->|Frankfurt Inter-VM Tunnel latency lt 1ms| NODE2
+    EDGE_LAN -.->|Async Laptop Bridge| NODE1
+    EDGE_LAN -.->|Async Laptop Bridge| NODE2
+```
+
+3. **Ehrliche Verifikations- und Schutzbilanz:**
+   - Schutzgesetze `F-27` / `F-28`: 28 gebundene lokale Crates, `pub mod monitor;` und Graphen/Stores unberührt erhalten.
+   - Evidenzschranke: `E1` (Hinweise/Kandidaten) aktiv; **`E2 = 0`**, **`E3 = 0`**, **`full_loop_accepted = false`**.
+<!-- SHADOW-V22-DUAL-GCP-FRANKFURT-20261210 END -->

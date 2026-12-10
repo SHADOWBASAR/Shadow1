@@ -313,3 +313,246 @@ fn test_wave2c_hardening_validation_gate_patched_profit_and_acl_provenance() {
     assert!(!res_profit.all_8_rules_passed);
     assert!(res_profit.failed_rules.iter().any(|r| r.contains("R6_GATE_C_PATCHED_CONTROL_REPRODUCED_FP")));
 }
+
+#[tokio::test]
+async fn test_cap_d_bigquery_disable_guard() {
+    use shadow_rust_controller::cloud_sync::{CloudSyncClient, CloudSyncConfig};
+    use shadow_rust_controller::storage_router::{StorageRouter, StorageRouterConfig};
+
+    // 1. Explicit disable_bq: true in CloudSyncConfig
+    let cfg = CloudSyncConfig {
+        disable_bq: true,
+        ..Default::default()
+    };
+    let client = CloudSyncClient::new(cfg);
+    assert!(client.is_bq_disabled());
+
+    // 2. Fetching 4D missions immediately returns Ok(empty) without BQ network calls
+    let missions = client.fetch_prioritized_4d_missions(0.85, 10, None).await;
+    assert!(missions.is_ok());
+    assert!(missions.unwrap().is_empty());
+
+    // 3. Streaming rows returns Ok with disabled_by_config status and 0 rows inserted
+    let test_row = serde_json::json!({
+        "status": "CONFIRMED_GROUND_TRUTH",
+        "p_bounty_score": 0.95,
+        "job_id": "test_disable_guard"
+    });
+    let bq_res = client.stream_to_bigquery(&[test_row.clone()], None).await;
+    assert!(bq_res.is_ok());
+    let res = bq_res.unwrap();
+    assert_eq!(res.status, "disabled_by_config");
+    assert_eq!(res.rows_inserted, 0);
+
+    // 4. Failover stream also short-circuits to disabled_by_config
+    let failover_res = client.stream_to_bigquery_with_failover(&[test_row], None).await;
+    assert!(failover_res.is_ok());
+    assert_eq!(failover_res.unwrap().status, "disabled_by_config");
+
+    // 5. StorageRouter replay_delta_log_to_bigquery returns Ok(0) when disable_bq is active
+    let mut storage = StorageRouter::new(StorageRouterConfig::default());
+    let replayed = storage.replay_delta_log_to_bigquery(&client, None).await;
+    assert_eq!(replayed, Ok(0));
+
+    // 6. Environment variable SHADOW_DISABLE_BQ_STREAM=1 enforces disable
+    std::env::set_var("SHADOW_DISABLE_BQ_STREAM", "1");
+    let default_client = CloudSyncClient::new(CloudSyncConfig::default());
+    assert!(default_client.is_bq_disabled());
+    std::env::remove_var("SHADOW_DISABLE_BQ_STREAM");
+}
+
+#[test]
+fn test_cap_d_concolic_seed_commands_schema_and_no_double_graphql() {
+    use shadow_rust_controller::framework_adapters::{
+        FrameworkExecutionRequest, UnifiedFrameworkController,
+    };
+    use shadow_rust_controller::scheduler::ToolArm;
+    use shadow_rust_controller::vm_execution_bridge::{
+        MovyExecutionOptions, MovySubcommand, VmExecutionBridge,
+    };
+    use std::path::Path;
+
+    // 1. Generated concolic seed from try_build_movy_fuzz_input_json_seed uses "Call" variant
+    let temp_dir = std::env::temp_dir().join(format!("shadow_cap_d_test_{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&temp_dir);
+    let bcs_path = temp_dir.join("test_seed.bcs");
+    let _ = std::fs::write(&bcs_path, b"test_raw_pure_bytes_for_concolic_fuzzing");
+
+    let companion = VmExecutionBridge::try_build_movy_fuzz_input_json_seed(
+        &bcs_path,
+        Some("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"),
+        Some("pool"),
+        Some("swap"),
+    )
+    .expect("companion seed build failed");
+
+    let companion_content = std::fs::read_to_string(&companion).expect("failed to read companion");
+    let val: serde_json::Value = serde_json::from_str(&companion_content).expect("invalid json");
+    let cmds = val.pointer("/sequence/commands").and_then(|v| v.as_array()).expect("missing commands");
+    assert!(!cmds.is_empty());
+    assert!(cmds[0].get("Call").is_some(), "Concolic seed must use 'Call' variant for MoveSequenceCall enum");
+    assert!(cmds[0].get("MoveCall").is_none(), "Concolic seed must NOT use 'MoveCall' which causes serde exit 101");
+
+    // 2. In-place normalization: existing seeds with "MoveCall" are normalized to "Call"
+    let legacy_seed_path = temp_dir.join("legacy_seed.json");
+    let legacy_json = serde_json::json!({
+        "sequence": {
+            "inputs": [],
+            "commands": [
+                {
+                    "MoveCall": {
+                        "package": "0x1eab",
+                        "module": "pool",
+                        "function": "swap",
+                        "type_arguments": [],
+                        "arguments": []
+                    }
+                }
+            ]
+        }
+    });
+    std::fs::write(&legacy_seed_path, serde_json::to_string_pretty(&legacy_json).unwrap()).unwrap();
+    let normalized = VmExecutionBridge::try_build_movy_fuzz_input_json_seed(&legacy_seed_path, None, None, None)
+        .expect("normalization failed");
+    let norm_content = std::fs::read_to_string(&normalized).unwrap();
+    let norm_val: serde_json::Value = serde_json::from_str(&norm_content).unwrap();
+    let norm_cmds = norm_val.pointer("/sequence/commands").and_then(|v| v.as_array()).unwrap();
+    assert!(norm_cmds[0].get("Call").is_some(), "Legacy seed must be normalized to 'Call'");
+    assert!(norm_cmds[0].get("MoveCall").is_none());
+
+    // 3. is_valid_movy_fuzz_input_json validates MoveSequenceCall enum variants
+    assert!(VmExecutionBridge::is_valid_movy_fuzz_input_json(norm_content.as_bytes()));
+    let invalid_junk = br#"{"sequence":{"inputs":[],"commands":[{"InvalidUnknownVariant":{}}]}}"#;
+    assert!(!VmExecutionBridge::is_valid_movy_fuzz_input_json(invalid_junk));
+
+    // 4. Movy autonomous CLI args: never passes -g and --graphql-deployment simultaneously
+    let req = FrameworkExecutionRequest {
+        job_id: "test-job-cap-d".to_string(),
+        target_protocol: "cetus".to_string(),
+        target_package_id: "0x1eab".to_string(),
+        target_module: "pool".to_string(),
+        tool: ToolArm::MovyFuzzer,
+        property_spec_id: "CAP_D".to_string(),
+        oracle_harness_path: None,
+        msl_spec_path: None,
+        timeout_seconds: 10,
+        ptb_max_commands: 10,
+        simulated_oracle_lag_ms: 0,
+        custom_cli_flags: vec![],
+    };
+    let args_remote = UnifiedFrameworkController::build_movy_autonomous_cli_args(
+        &req,
+        341905794,
+        "https://fullnode.mainnet.sui.io:443",
+        &[],
+        &[],
+    );
+    assert!(!args_remote.contains(&"-g".to_string()));
+    assert!(args_remote.contains(&"--graphql-deployment".to_string()));
+
+    // 5. Pointing at local 9005: passes neither -g, --graphql, nor --graphql-deployment
+    let args_local_9005 = UnifiedFrameworkController::build_movy_autonomous_cli_args(
+        &req,
+        341905794,
+        "http://127.0.0.1:9005",
+        &[],
+        &[],
+    );
+    assert!(!args_local_9005.contains(&"-g".to_string()));
+    assert!(!args_local_9005.contains(&"--graphql".to_string()));
+    assert!(!args_local_9005.contains(&"--graphql-deployment".to_string()));
+
+    // 6. VmExecutionBridge::build_movy_cmd_args: on remote RPC with both flags enabled, passes only --graphql-deployment
+    let opts = MovyExecutionOptions {
+        rpc_endpoint: Some("https://fullnode.mainnet.sui.io:443".to_string()),
+        graphql: true,
+        graphql_deployment: true,
+        ..Default::default()
+    };
+    let bridge_args = VmExecutionBridge::build_movy_cmd_args(
+        MovySubcommand::SuiFuzz,
+        Path::new("/tmp/test_pkg"),
+        &opts,
+    )
+    .unwrap();
+    assert!(bridge_args.contains(&"--graphql-deployment".to_string()));
+    assert!(!bridge_args.contains(&"--graphql".to_string()));
+
+    // 7. VmExecutionBridge::build_movy_cmd_args: pointing at local forks (:9002 and :9005) passes neither
+    for local_fork in &["http://127.0.0.1:9002", "http://127.0.0.1:9005"] {
+        let opts_local = MovyExecutionOptions {
+            rpc_endpoint: Some(local_fork.to_string()),
+            graphql: true,
+            graphql_deployment: true,
+            ..Default::default()
+        };
+        let bridge_local_args = VmExecutionBridge::build_movy_cmd_args(
+            MovySubcommand::SuiFuzz,
+            Path::new("/tmp/test_pkg"),
+            &opts_local,
+        )
+        .unwrap();
+        assert!(!bridge_local_args.contains(&"--graphql".to_string()));
+        assert!(!bridge_local_args.contains(&"--graphql-deployment".to_string()));
+    }
+
+    let _ = std::fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn test_cap_e1_default_grpc_port_9002_and_disjoint_e2_dispatch_port_9006() {
+    // 1. ParallaxForkConfig defaults to 9002
+    let fork_cfg = shadow_rust_controller::parallax_fork::ParallaxForkConfig::default();
+    assert_eq!(fork_cfg.grpc_endpoint, "http://127.0.0.1:9002");
+
+    // 2. MovySnapshotStoreConfig defaults to 9002
+    let movy_cfg = shadow_rust_controller::framework_adapters::MovySnapshotStoreConfig::default();
+    assert_eq!(movy_cfg.sui_grpc_client_endpoint, "http://127.0.0.1:9002");
+
+    // 3. VmExecutionBridge CANONICAL_GRPC_DEFAULT is 9002
+    assert_eq!(shadow_rust_controller::vm_execution_bridge::CANONICAL_GRPC_DEFAULT, "http://127.0.0.1:9002");
+
+    // 4. DisjointE2DispatchPlan defaults patched control to 9006
+    let engine = shadow_rust_controller::trigger_engine::TriggerEngine::default();
+    let plan = engine.build_e1_to_e2_disjoint_dispatch_plan(
+        shadow_rust_controller::scheduler::ToolArm::MovyFuzzer,
+        "cetus",
+        "pool",
+        "swap",
+        "0x1eab",
+        true,
+        true,
+        true,
+        vec![],
+    );
+    assert_eq!(plan.patched_control_rpc, "http://127.0.0.1:9006");
+}
+
+#[test]
+fn test_cap_e1_e2_technical_witness_zero_dollar_is_verified_e2_and_overall_verified() {
+    use shadow_rust_controller::result_schema::{
+        classify_gate_disposition, CandidateGateDisposition, FrameworkValidationResult,
+    };
+
+    let verdict = StrictGateVerdict::evaluate(
+        None,   // Gate A quarantine = None
+        0.9500, // Gate B posterior >= 0.9346
+        false,  // Gate D tripped = false
+        0.0,    // net extraction = $0.0 (non-monetary technical bug)
+        0.0,
+    );
+    assert!(verdict.technical_verified);
+    assert!(verdict.overall_verified);
+    assert!(!verdict.economic_bounty_eligible);
+
+    let fw_res = FrameworkValidationResult {
+        tier: "E2",
+        real_validation_score: 0.95,
+        reward: 0.85,
+        independent_witnesses: 2,
+        parallel_verifier_dispatch: vec!["Movy", "Sui-Prover"],
+    };
+
+    let disposition = classify_gate_disposition(&verdict, Some(&fw_res), false);
+    assert_eq!(disposition, CandidateGateDisposition::VerifiedE2);
+}

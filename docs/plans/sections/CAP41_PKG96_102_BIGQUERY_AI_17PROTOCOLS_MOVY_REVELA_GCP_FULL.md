@@ -18,7 +18,7 @@
 - **Vollständige Entkopplung von Cloud-Egress & Quotas:** Anstelle fragiler Live-Streaming-Queries gegen BigQuery nutzt das System die voraggregierte Offline-BQ-Vektorsaat ([`data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json`](../../../data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json), `114` Dateien, `74.652` Zeilen Vektoren und Metadaten).
 - **Lokale Graph-Engines:**
   - **DuckPGQ:** SQL/PGQ-konforme Graph-Musterabfragen auf tabularisierten Edge-Listen direkt im lokalen Speicher ohne Netzwerklatenz.
-  - **Neo4j 5.26 Dual-Graph:** Auf Azure `40.90.237.97` (und optional LAN PC `:7474`), synchronisiert über `sync_unified_multi_graph.py`.
+  - **Neo4j 5.26 Dual-Graph:** Auf GCP Node 2 `35.234.72.132` (Frankfurt Tunnel `:7474`/`:7687`) und LAN PC `:7474` (historische Azure-Instanz `40.90.237.97` dealloziiert/archiviert), synchronisiert über `sync_unified_multi_graph.py`.
   - **Kùzu CPG (`kuzu_cpg.db`):** 64-dimensionale CPG-Vektoren für semantisches Mapping (`vector_boost_by_target`).
 - **Prioritäts-Einstufung:** BQ-Saatgut dient strikt als Vorfilter (`E1_OFFLINE_BQ_PRIOR`, gedeckelter Bonus `<= 0.15/(1+pulls)`), niemals als eigenständiger Verifikationsbeweis.
 

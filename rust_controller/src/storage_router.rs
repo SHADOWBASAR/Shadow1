@@ -3149,7 +3149,7 @@ print(json.dumps({"state": found, "errors": errors}))
         });
 
         let mut primary_bq_status: Option<String> = None;
-        if self.config.active_mode == DataPlaneMode::BigQueryPrimary {
+        if self.config.active_mode == DataPlaneMode::BigQueryPrimary && !cloud_sync.is_bq_disabled() {
             match cloud_sync.stream_to_bigquery(&[finding_val.clone()], auth_token).await {
                 Ok(res) => {
                     primary_bq_status = Some(format!("BigQuery: {}", res.status));
@@ -3792,6 +3792,9 @@ print(json.dumps({"errors": errors}))
         cloud_sync: &crate::cloud_sync::CloudSyncClient,
         auth_token: Option<&str>,
     ) -> Result<usize, String> {
+        if cloud_sync.is_bq_disabled() {
+            return Ok(0);
+        }
         if !self.config.sync_delta_log_path.exists() {
             return Ok(0);
         }

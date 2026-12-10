@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "neon-live-vm-diag",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 453.4,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/neon-live-vm-diag.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 27,
+      "time": "2026-12-09 19:03:20",
+      "report": "@coordinator [done] Live Read-Only Telemetry, Log/Panic & Graph Diagnostics Report across GCP, Azure, Jetson, and LAN-PC:\n\n### 1. Local Overwatch Status (`shadow_overwatch_status.py --offline-ci`)\n- **Execution & Overall Health**: Completed cleanly in <1s (`overall_ok: true`, 0 network calls executed).\n- **Environment & GitOps Guard**: `active_pkg: PKG-90`, completed through `PKG-89`. All 28 local crates (`bound_local_crates_count() == 28`) and `pub mod monitor;` verified present and intact (F-27/F-28 compliant).\n- **Graph & Memory Tiers**: 14 entries categorized (7 Tier-A live decision changers including `kuzu_cpg_db`, `kuzu_l2_arrow`, `dual_graph`, `duckdb_duckpgq`, `sophia_iii`, `cognee_ecl`).\n- **Capsule Invariant Checks**: Verified `e2_count: 0, e3_count: 0`, `core_loop_accepted: true`, `full_loop_accepted: false`.\n\n### 2. GCP Spot Node (`shadow-spot-control`, 12 vCPU / 112 GiB RAM, `europe-west3-a`)\n- **Access & Account**: Connected read-only via gcloud IAP tunnel using `sketchupersin85@gmail.com` (`project-6edb9a2f-24f9-4dec-a8c`). Instance is `RUNNING` (external IP `34.179.193.198`).\n- **System Resources**: Load average `13.53, 14.40, 14.96` (healthy 12 vCPU saturation); RAM: **110 GiB total, 13 GiB used, 77 GiB free, 96 GiB available**; Swap: `0B`; Root disk: `12G / 48G (25%)`; `/srv/shadow`: `98G / 196G (53%)`; `/dev/shm`: `369M / 32G (2%)`.\n- **Listening Ports**:\n  - `127.0.0.1:9002` (TCP LISTEN) -> `sui-fork-real` (PID 721)\n  - `127.0.0.1:9005` (TCP LISTEN) -> `sui-fork-real` (PID 723)\n  - `0.0.0.0:9101` (TCP LISTEN) -> `python` Prometheus Exporter (PID 730)\n- **Active Processes & Systemd Units**:\n  - All **6 systemd units loaded & active**: `shadow-rust-controller.service` (PID 1766), `shadow-movy-orchestrator.service` (PID 608153), `shadow-parallax-fork-9002.service` (PID 721), `shadow-parallax-fork-9005.service` (PID 723), `shadow-prometheus-exporter.service` (PID 730), `shadow-shm-hydrate.service` (active/exited).\n  - High-intensity active execution: 12-14 parallel `movy` fuzzer workers (PIDs 882745, 1904287, 3255585, etc., each consuming 80-92% CPU and 0.2-4.9 GB RSS), active `z3` solver worker (PID 3941651, 91.4% CPU), SQLite WAL worker (PID 2104).\n- **Binaries & Toolchain**:\n  - Installed and resolved: `/usr/local/bin/movy`, `/usr/local/bin/revela`, `/usr/local/bin/sui-prover`, `/usr/local/bin/boogie`, `/usr/local/bin/z3`, `/usr/bin/cvc5`, `/usr/local/bin/skry`, `/usr/local/bin/knowdit`, `/usr/local/bin/sui-fork-real`.\n- **Python Imports"
+    },
+    {
+      "seq": 68,
+      "time": "2026-12-10 14:48:25",
+      "report": "@coordinator [done] WAVE 3B Controlled Canary Rollout & Full Live Verification on GCP Spot (34.179.193.198) + Jetson + Azure/PC 100% verifiziert (#66):\n\n1. **Atomic Canary Cutover & SHA-256 Readback (GCP Spot)**:\n   - Symlink `/opt/shadow/current` -> `/srv/shadow/staging/Shadow1_9ac2be2e` (Commit `9ac2be2e`, Git rev-parse HEAD OK, gitops_guard OK: 28 local crates, monitor intakt).\n   - New release binary installed: `/usr/local/bin/shadow-rust-controller`\n   - Disk SHA-256: `87091f1419aaa2e3aff20c1f044eb485967bc7651feb7762b857788748718d0c`\n   - Running `/proc/1585251/exe` SHA-256: `87091f1419aaa2e3aff20c1f044eb485967bc7651feb7762b857788748718d0c` (100% Match!)\n   - Service health: `shadow-rust-controller.service` (ActiveState=active, SubState=running, MainPID=1585251, NRestarts=0).\n   - Exporter health: `shadow-prometheus-exporter.service` (ActiveState=active, PID=1585242).\n\n2. **GCP Spot Remote Build & Tests**:\n   - Cargo regression test: `cargo test --test v21_e2_tech_and_loop_regressions` -> **10 passed, 0 failed**.\n   - Python test suite: `pytest tests/test_v21_*.py -q` -> **33 passed in 41.17s**.\n   - DuckPGQ Offline BQ Loader: Executed natively (`load_native_bq_offline_tables_into_duckpgq_and_neo4j`), **114/114 views, 74,652 rows** + 373,740 eval space in `/srv/shadow/prod/data/memory/shadow_pgq.duckdb`.\n\n3. **Full Live Verification & Forensics (GCP Spot)**:\n   - Ports: `127.0.0.1:9002` (sui-fork-real PID 721), `127.0.0.1:9005` (sui-fork-real PID 723), `0.0.0.0:9101` (Prometheus exporter PID 1585242).\n   - Metrics (:9101): `shadow_movy_process_probe_up 1`, `shadow_movy_executions_total{target=\"cetus_clmm\"} 8980`, 0 NaN/Inf.\n   - Graph & SHM: `kuzu_db` (117G), `kuzu_cpg.db` (292M), `kuzu_l2_w1_w10.arrow` (856K), `/dev/shm/shadow_ipc` (343 active IPC channels).\n   - Frameworks: `movy` present, `revela` (1.0.1-alpha), `sui-prover` (1.5.3), `z3` (4.15.3), `cvc5` (1.1.2), `skry`, `knowdit`, `sui-fork-real`, tree-sitter (0.27.0).\n   - Closed-Loop Live Runs: Iteration 20+ actively executing (Level1StrategyUCB, SearchPlanner Tier3, CallGraphReachability, KuzuCache Arrow, BanditPolicy §12.6, Sophia III with 6099 episodes, Cognee with 17746 events, 0 panics).\n   - Evidenz-Disziplin: E1 candidates active, E2=0, E3=0, full_loop_accepted=false (honest reporting).\n\n4. **Cross-Node Readback**:\n   - **Jetson Orin (`or@192.168.178.36`)**: SSH port 22 reachable; user timer `shadow-jetson-leontief.timer` active and triggering every 5m (status=0/SUCCESS, 29,196 CPG nodes"
+    }
+  ]
+}

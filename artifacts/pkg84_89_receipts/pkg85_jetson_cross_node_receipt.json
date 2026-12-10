@@ -1,26 +1,30 @@
 {
   "deliveries": {
-    "azure": {
-      "node": "azure",
-      "observed_sha256": {
-        "domain_gap_hypotheses.json": "4a4a28319e449b984c21826de015ed92debc053337d7557b28d760d82009af1a",
-        "jetson_delivery_receipt.json": "32917d71a04c562750569a4671b96d7a3d4df7824c467272ceabae11eb405750",
-        "leontief_atlas_priors.arrow": "f6a4050b8c91fb5ba5465c4536a3ef1e3144a7440826b9edd55d8d0f640fd2bb",
-        "leontief_atlas_priors.sbf": "f23df86b12f2f3de4fa36c253bebcfec27cdab34d20221b1738f24dc4988fb50"
-      },
-      "sha256_verified": true,
-      "target": "azureuser@40.90.237.97"
-    },
     "gcp": {
-      "node": "gcp",
-      "observed_sha256": {
-        "domain_gap_hypotheses.json": "4a4a28319e449b984c21826de015ed92debc053337d7557b28d760d82009af1a",
-        "jetson_delivery_receipt.json": "32917d71a04c562750569a4671b96d7a3d4df7824c467272ceabae11eb405750",
-        "leontief_atlas_priors.arrow": "f6a4050b8c91fb5ba5465c4536a3ef1e3144a7440826b9edd55d8d0f640fd2bb",
-        "leontief_atlas_priors.sbf": "f23df86b12f2f3de4fa36c253bebcfec27cdab34d20221b1738f24dc4988fb50"
+      "node": "gcp_dual",
+      "node1": {
+        "node": "gcp",
+        "observed_sha256": {
+          "domain_gap_hypotheses.json": "f3f02a51b6db9ebe7fe302793451b9d9702ba1f102f7aa78a1fdd018d71bea18",
+          "jetson_delivery_receipt.json": "213e6b303ef11d7c8d22d051ab237b6b989285837aa8d9f9d76f1e8cb7f0bc6b",
+          "leontief_atlas_priors.arrow": "d561b231816f6db34367b2128d41ca2175a784bf7d2aa6f14c9be06246da12d4",
+          "leontief_atlas_priors.sbf": "41f9e9d7c0eb1c08dbd19edf1a7004a30a508e7eb51092ddc57c2c7bfa54d455"
+        },
+        "sha256_verified": true,
+        "target": "shadow-spot-control"
       },
-      "sha256_verified": true,
-      "target": "shadow-spot-control"
+      "node2": {
+        "node": "gcp",
+        "observed_sha256": {
+          "domain_gap_hypotheses.json": "f3f02a51b6db9ebe7fe302793451b9d9702ba1f102f7aa78a1fdd018d71bea18",
+          "jetson_delivery_receipt.json": "213e6b303ef11d7c8d22d051ab237b6b989285837aa8d9f9d76f1e8cb7f0bc6b",
+          "leontief_atlas_priors.arrow": "d561b231816f6db34367b2128d41ca2175a784bf7d2aa6f14c9be06246da12d4",
+          "leontief_atlas_priors.sbf": "41f9e9d7c0eb1c08dbd19edf1a7004a30a508e7eb51092ddc57c2c7bfa54d455"
+        },
+        "sha256_verified": true,
+        "target": "instance-20261210-151437"
+      },
+      "sha256_verified": true
     }
   },
   "package": "PKG-85",
@@ -28,24 +32,24 @@
     "all_8_operators_executed": true,
     "all_guards_passed": true,
     "arrow_rows": 196,
-    "arrow_sha256": "f6a4050b8c91fb5ba5465c4536a3ef1e3144a7440826b9edd55d8d0f640fd2bb",
+    "arrow_sha256": "d561b231816f6db34367b2128d41ca2175a784bf7d2aa6f14c9be06246da12d4",
     "checkpoint": 341905794,
     "checkpoint_seq": 341905794,
-    "delivered_at_utc": "2026-12-07T13:13:25.221865+00:00",
+    "delivered_at_utc": "2026-12-10T19:33:33.255264+00:00",
     "domain_graph_nodes": 196,
-    "generation": 1796649205,
-    "generation_id": "gen-341905794-f6a4050b8c91",
-    "hypotheses_sha256": "4a4a28319e449b984c21826de015ed92debc053337d7557b28d760d82009af1a",
+    "generation": 1796931213,
+    "generation_id": "gen-341905794-d561b231816f",
+    "hypotheses_sha256": "f3f02a51b6db9ebe7fe302793451b9d9702ba1f102f7aa78a1fdd018d71bea18",
     "mrr_combined_8op": 0.986957,
     "nnz": 112182,
     "node_count": 29196,
-    "priors_json_sha256": "0e7c922fd1ca9bce36fee4f652fb7a0ee215df51a8f14e97bb1e0e44efd75445",
+    "priors_json_sha256": "906d3a7abcea35cfb701a76a58330be3705739f2883c1b642e25bba3d2cf80bb",
     "sbf_checkpoint_seq": 341905794,
     "sbf_record_count": 196,
-    "sbf_sha256": "f23df86b12f2f3de4fa36c253bebcfec27cdab34d20221b1738f24dc4988fb50",
+    "sbf_sha256": "41f9e9d7c0eb1c08dbd19edf1a7004a30a508e7eb51092ddc57c2c7bfa54d455",
     "schema_version": "pkg85-jetson-delivery-receipt-v1",
     "sizes_bytes": {
-      "domain_gap_hypotheses.json": 65812,
+      "domain_gap_hypotheses.json": 65807,
       "leontief_atlas_priors.arrow": 103946,
       "leontief_atlas_priors.json": 255271,
       "leontief_atlas_priors.sbf": 29525

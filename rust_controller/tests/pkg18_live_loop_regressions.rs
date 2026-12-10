@@ -22,7 +22,7 @@ use shadow_rust_controller::storage_router::{
     PersistedFeedbackState, StorageRouter, StorageRouterConfig,
 };
 use shadow_rust_controller::vm_execution_bridge::{
-    VmExecutionBridge, CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9005,
+    VmExecutionBridge, CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9002, CANONICAL_GRPC_PORT_9005,
 };
 
 fn unique_tmp_dir(label: &str) -> std::path::PathBuf {
@@ -374,21 +374,21 @@ fn test_pkg18_f44_f45_two_witness_posterior_and_9005_default_routing() {
         results[0].p_bounty_score
     );
 
-    // F-45: Default PARALLAX gRPC routing unified on :9005 / cp=341905794
-    assert_eq!(CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9005);
-    assert_eq!(PARALLAX_VM2_GRPC_ENDPOINT, "http://127.0.0.1:9005");
+    // F-45: Default PARALLAX gRPC routing unified on :9002 / cp=341905794
+    assert_eq!(CANONICAL_GRPC_DEFAULT, CANONICAL_GRPC_PORT_9002);
+    assert_eq!(PARALLAX_VM2_GRPC_ENDPOINT, "http://127.0.0.1:9002");
     if std::env::var("SHADOW_PARALLAX_GRPC_URL").is_err()
         && std::env::var("SHADOW_PARALLAX_GRPC_ENDPOINT").is_err()
     {
         assert_eq!(
             MovySnapshotStoreConfig::default().sui_grpc_client_endpoint,
-            "http://127.0.0.1:9005"
+            "http://127.0.0.1:9002"
         );
         let cetus_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
             "cetus_clmm",
             Path::new("packages/cetus_clmm"),
         );
-        assert_eq!(cetus_ctx.parallax_rpc, "http://127.0.0.1:9005");
+        assert_eq!(cetus_ctx.parallax_rpc, "http://127.0.0.1:9002");
         assert_eq!(cetus_ctx.checkpoint, 341_905_794);
     }
 }

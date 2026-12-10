@@ -1,8 +1,9 @@
-# Antigravity-Quellen- & Forschungsarchiv vom 24.11.2026 + Spiegel des Kanonischen Hauptplans (`§0–§31`, `1.468` Zeilen)
+# Antigravity-Quellen- & Forschungsarchiv vom 24.11.2026 + Spiegel des Kanonischen Hauptplans (`§0–§35`) [Stand `2026-12-10`, `PKG-105+` / `v22.1` Dual-GCP Frankfurt]
 
-> **WICHTIGE WEITERLEITUNG FÜR AKTIVE AUSFÜHRUNG (`2026-11-27`):**
-> - **Kanonischer Hauptplan (`§0–§31`, `1.468` Zeilen, `12` Zeichnungen):** [shadow1_full_architecture_master_plan.md](../../../shadow1_full_architecture_master_plan.md) *(bytegleich gespiegelt in [diesem Ordner](shadow1_full_architecture_master_plan.md))*.
-> - **Aktive modulare Ausführungs-Stufen (`Stufe 1–7`, je `~70` Zeilen für Swarm & OpenClaw):** **[docs/plans/stages/README.md](../stages/README.md)** (`PKG-53 -> PKG-48 -> PKG-49 -> PKG-45A/B -> PKG-46/52 -> PKG-47/51 -> PKG-44`).
+> **WICHTIGE WEITERLEITUNG FÜR AKTIVE AUSFÜHRUNG (`2026-12-10`):**
+> - **Kanonischer Hauptplan (`§0–§35`):** [shadow1_full_architecture_master_plan.md](../../../shadow1_full_architecture_master_plan.md) *(bytegleich gespiegelt in [diesem Ordner](shadow1_full_architecture_master_plan.md))*.
+> - **Aktive modulare Ausführungs-Stufen (`STAGE-1..21`, `PKG-01..114`):** **[docs/plans/stages/README.md](../stages/README.md)**.
+> - **Topologie (`v22.1`):** Dual-GCP Frankfurt (Node 1 `shadow-spot-control` `12 vCPU / 112 GiB` + Node 2 `instance-20261210-151437` `8 vCPU / 64 GiB`) + Jetson Orin (`or@192.168.178.36`) + PC (`ff@192.168.178.41`). Azure `40.90.237.97` ist deallokiert / historisches Archiv.
 > - **Umgebungs-Matrix (`DEVELOPMENT != GATE_AND_CI != STAGING != PRODUCTION`):** [config/environments.json](../../../config/environments.json) · **Zentrale Schemata:** [schemas/README.md](../../../schemas/README.md) · **Auftragszeiger:** [docs/coordination.json](../../coordination.json).
 > - **Rolle dieses Ordners (`antigravity-20261124/`):** Unverändertes Quellen-, Forschungs- und Audit-Archiv (`34` Dateien) vom 23./24.11.2026. Agenten lesen für die laufende Implementierung primär ihre jeweilige `STAGE-X`-Datei in [docs/plans/stages/](../stages/README.md) statt alle 34 Archivdateien zu laden.
 
@@ -24,7 +25,7 @@ Originalpfad, Quell-SHA-256 und SHA-256 der importierten Fassung stehen vollstä
 - [hauptplan zeichung.pdf](hauptplan%20zeichung.pdf) (`22` Seiten Originalzeichnung)
 - [Phasenverschobene Multi-Graphen-Kog.md](Phasenverschobene%20Multi-Graphen-Kog.md) (`919` Zeilen: Supra-DIIM, Eisenberg-Noe, `TD-Hypergraph/MAGE`, `qFHRR/GHRR/FPE/VFT`, `FastTENET`, `THF`, `MAGMA`, `ZenBrain`, `HelixDB/ArcadeDB/LadybugDB/FalkorDB`, `SmarTrim`, `Lobster/xlog`)
 - [FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md](FORMAL_METHODS_AND_FULL_STACK_RESEARCH_20261124.md) (`TGMS`, `TOKI`, `ReplaySCM`, `COAT`)
-- [DISSERTATION_MATH_MODELS_AND_SMT_RACING_BIBLE - Kopie.md](DISSERTATION_MATH_MODELS_AND_SMT_RACING_BIBLE%20-%20Kopie.md)
+- [DISSERTATION_MATH_MODELS_AND_SMT_RACING_BIBLE.md](DISSERTATION_MATH_MODELS_AND_SMT_RACING_BIBLE.md)
 - [Perplexite letzte analyse geminifor.md](Perplexite%20letzte%20analyse%20geminifor.md) · [FORSCHUNG SHADOW MIT LEONTIEF ATLAS.md](FORSCHUNG%20SHADOW%20MIT%20LEONTIEF%20ATLAS.md)
 
 **B. Alle 6 Bereichs-Tracks (`23.11.2026`) & Alle 5 Abteilungs-Triaden + `H1/H2` (`24.11.2026`) (`13`):**

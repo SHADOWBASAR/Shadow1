@@ -23,6 +23,8 @@ pub struct CloudSyncConfig {
     pub bigquery_table: String,
     pub gcs_bucket: String,
     pub dry_run: bool,
+    #[serde(default)]
+    pub disable_bq: bool,
 }
 
 impl CloudSyncConfig {
@@ -76,6 +78,9 @@ impl Default for CloudSyncConfig {
     fn default() -> Self {
         let project_id = Self::resolve_project_id_from_targets();
         let gcs_bucket = Self::resolve_artifacts_bucket_from_targets(&project_id);
+        let disable_bq = std::env::var("SHADOW_DISABLE_BQ_STREAM")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
         Self {
             gcp_project: project_id.clone(),
             fallback_gcp_project: "shadow-511912".to_string(),
@@ -83,6 +88,7 @@ impl Default for CloudSyncConfig {
             bigquery_table: "verified_invariants".to_string(),
             gcs_bucket,
             dry_run: false,
+            disable_bq,
         }
     }
 }
@@ -117,6 +123,13 @@ impl CloudSyncClient {
             config,
             client: reqwest::Client::new(),
         }
+    }
+
+    pub fn is_bq_disabled(&self) -> bool {
+        self.config.disable_bq
+            || std::env::var("SHADOW_DISABLE_BQ_STREAM")
+                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                .unwrap_or(false)
     }
 
     /// Automatically fetches GCP access token via env var, token file, in-memory TTL cache, scoped GCE metadata server, or gcloud CLI.
@@ -225,6 +238,9 @@ impl CloudSyncClient {
         max_missions: u32,
         auth_token: Option<&str>,
     ) -> Result<Vec<serde_json::Value>, String> {
+        if self.is_bq_disabled() {
+            return Ok(Vec::new());
+        }
         let resolved_token = match auth_token {
             Some(t) => Some(t.to_string()),
             None => self.fetch_gcp_access_token().await,
@@ -335,6 +351,17 @@ impl CloudSyncClient {
             "{}.{}.{}",
             self.config.gcp_project, self.config.bigquery_dataset, self.config.bigquery_table
         );
+
+        if self.is_bq_disabled() {
+            return Ok(BigQueryStreamResult {
+                destination_table: table_fqn,
+                rows_inserted: 0,
+                row_ids: Vec::new(),
+                dry_run: false,
+                status: "disabled_by_config".to_string(),
+                timestamp: Utc::now().to_rfc3339(),
+            });
+        }
 
         // Strict Anti-FP Filter Barrier: Raw fuzzing traces or unconfirmed Z3 models must NEVER be streamed to BigQuery!
         for row in rows {
@@ -448,6 +475,9 @@ impl CloudSyncClient {
         rows: &[serde_json::Value],
         auth_token: Option<&str>,
     ) -> Result<BigQueryStreamResult, String> {
+        if self.is_bq_disabled() {
+            return self.stream_to_bigquery(rows, auth_token).await;
+        }
         // Attempt Primary (shadow-9cd16)
         match self.stream_to_bigquery(rows, auth_token).await {
             Ok(res) => Ok(res),

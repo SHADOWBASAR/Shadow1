@@ -2,10 +2,10 @@
   "schema_version": "2026-11-23",
   "document": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
   "lossless_guarantee": {
-    "original_body_lines": 4620,
+    "original_body_lines": 4686,
     "router_header_lines": 20,
-    "total_lines": 4640,
-    "original_body_sha256": "f1728a067c9f7f3885550fde5b3593c24d4b127d68796f159f8ecf51f0657279",
+    "total_lines": 4706,
+    "original_body_sha256": "49ac0df34841bfe82e2fc66bc563508c1c564fa65af9c5383872cff0dd880b38",
     "shortened_or_deleted_lines": 0
   },
   "quick_entry_anchors": {
@@ -39,10 +39,10 @@
     },
     "F_verified_synthesis_crates_gaps_packages_49": {
       "start_line": 3680,
-      "end_line": 4640
+      "end_line": 4706
     }
   },
-  "section_count": 292,
+  "section_count": 294,
   "sections": [
     {
       "level": 1,
@@ -60,7 +60,7 @@
       "level": 1,
       "title": "00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)",
       "start_line": 25,
-      "end_line": 4640,
+      "end_line": 4706,
       "domain_cluster": "architecture_history_and_traceability",
       "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
       "code_entrypoints": [
@@ -3794,7 +3794,7 @@
       "level": 2,
       "title": "§49.21 Vollintegration Phase 0–5 (`PKG-44..PKG-53`), 17 Sui-Protokolle, 3-Layer Supra-DIIM Leontief, 6-Graph Arrow-IPC/SQLite-WAL Bus, SonarQube Gate (`OK`) & Dual-VM Rollout (`2026-11-27`, Board `#1–#37`)",
       "start_line": 4628,
-      "end_line": 4640,
+      "end_line": 4644,
       "domain_cluster": "baseline_synthesis_and_packages",
       "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
       "code_entrypoints": [
@@ -3807,15 +3807,26 @@
       "level": 2,
       "title": "§49.22 Capability-Recovery-Audit & PKG-74 (`2026-12-06`, in Arbeit, nicht abgenommen)",
       "start_line": 4645,
-      "end_line": 4661,
+      "end_line": 4663,
       "domain_cluster": "baseline_synthesis_and_packages",
-      "status": "IN_PROGRESS_NOT_ACCEPTED",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
       "code_entrypoints": [
-        "docs/00-CAPABILITY-TRACE-INDEX.md",
-        "docs/memory/CAPABILITY_TRACE_INDEX.json",
-        "docs/plans/stages/STAGE-17.md",
-        "rust_controller/src/mission_filter.rs",
-        "rust_controller/src/storage_router.rs"
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.23 Dual-GCP Frankfurt Topologie, 10-Worker Movy & SSOT-Konsolidierung (`2026-12-10`, PKG-105+ / v22.1)",
+      "start_line": 4664,
+      "end_line": 4706,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
       ]
     }
   ]

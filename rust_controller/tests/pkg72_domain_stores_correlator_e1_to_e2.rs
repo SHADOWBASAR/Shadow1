@@ -252,7 +252,7 @@ fn test_cross_protocol_correlator_and_trigger_engine_e1_to_e2_disjoint_dispatch(
         );
         assert_ne!(plan.primary_family, plan.secondary_family);
         assert!(plan.require_patched_negative_control);
-        assert_eq!(plan.patched_control_rpc, "http://127.0.0.1:9005");
+        assert_eq!(plan.patched_control_rpc, "http://127.0.0.1:9006");
         assert!(plan.partner_protocols.iter().any(|p| p == "Cetus_CLMM"));
 
         // Gate-B honesty regression (#101): initial E1 job MUST carry ONLY 1-bit primary family mask!

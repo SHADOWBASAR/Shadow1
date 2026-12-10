@@ -1544,6 +1544,58 @@ def get_metrics_text():
                     pass
 
     unified_cfg_nodes = contracts_cnt + funcs_cnt + structs_cnt
+    if unified_cfg_nodes == 0:
+        cand_mem_dirs = [
+            "/srv/shadow/prod/data/memory",
+            os.path.join(os.environ.get("SHADOW_DATA_ROOT", ""), "data", "memory"),
+            os.path.join(VM_SHADOW_DIR, "data", "memory"),
+            str(LOCAL_MEMORY_DIR),
+        ]
+        for md in cand_mem_dirs:
+            if not md or not os.path.isdir(md):
+                continue
+            cpg_summary_path = os.path.join(md, "kuzu_l2_summary.json")
+            cpg_db_path = os.path.join(md, "kuzu_cpg.db")
+            if os.path.exists(cpg_summary_path):
+                try:
+                    with open(cpg_summary_path, "r", encoding="utf-8") as csf:
+                        cdata = json.load(csf)
+                    tbls = cdata.get("counts", {}).get("by_table", {})
+                    cfg_blocks = int(tbls.get("CfgBlock") or 0)
+                    funcs = int(tbls.get("FunctionNode") or tbls.get("CpgNode") or 0)
+                    structs = int(tbls.get("StructNode") or 0)
+                    calls_cnt = int(tbls.get("CALLS") or tbls.get("CFG_NEXT") or tbls.get("CALLS_CPG") or 0)
+                    if cfg_blocks > 0 or funcs > 0:
+                        unified_cfg_nodes = cfg_blocks + funcs + structs
+                        break
+                except Exception:
+                    pass
+            if os.path.exists(cpg_db_path):
+                try:
+                    import kuzu
+                    _kdb = kuzu.Database(cpg_db_path, read_only=True)
+                    _kconn = kuzu.Connection(_kdb)
+                    _res_n = _kconn.execute("MATCH (c:CpgNode) RETURN count(c) AS cnt;").get_as_df()
+                    funcs = int(_res_n["cnt"][0])
+                    try:
+                        _res_b = _kconn.execute("MATCH (b:CfgBlock) RETURN count(b) AS cnt;").get_as_df()
+                        cfg_blocks = int(_res_b["cnt"][0])
+                    except Exception:
+                        cfg_blocks = 0
+                    try:
+                        _res_e = _kconn.execute("MATCH ()-[r:CFG_NEXT]->() RETURN count(r) AS cnt;").get_as_df()
+                        calls_cnt = int(_res_e["cnt"][0])
+                    except Exception:
+                        pass
+                    if cfg_blocks > 0 or funcs > 0:
+                        unified_cfg_nodes = cfg_blocks + funcs
+                        del _kconn
+                        del _kdb
+                        break
+                    del _kconn
+                    del _kdb
+                except Exception:
+                    pass
     neo4j_nodes, neo4j_rels, neo4j_dual_nodes = probe_neo4j_metrics()
     output.append(f"sqlite_graph_nodes {sqlite_graph_nodes}")
     output.append(f"sqlite_graph_edges {sqlite_graph_edges}")

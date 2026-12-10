@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-12-09",
+  "verified_on": "2026-12-10",
   "project_id": "project-6edb9a2f-24f9-4dec-a8c",
   "project_number": "303598591671",
   "region": "europe-west3",
@@ -17,6 +17,30 @@
   "source_project_number": "439916750811",
   "vm_name": "shadow-spot-control",
   "source_vm_name": "instance-20261104-130247",
+  "secondary_formal_verifier_vm": {
+    "project_id": "shadow1-517117",
+    "vm_name": "instance-20261210-151437",
+    "zone": "europe-west3-b",
+    "machine_type": "c2d-highmem-8",
+    "external_ip": "35.234.72.132",
+    "internal_ip": "10.156.0.2",
+    "role": "HEAVY_VERIFICATION_AND_FORMAL_PROVER",
+    "status": "ONLINE_VERIFIED",
+    "installed_toolchain": [
+      "rustc 1.100.1",
+      "dotnet 8.0 + boogie 3.5.8",
+      "cvc5 1.4.2",
+      "z3",
+      "movy v0.0.4",
+      "revela 1.0.0",
+      "tree-sitter-move 0.27.0 move.so",
+      "sui-fork-real 1.85.2",
+      "sui-prover 1.5.3",
+      "kuzu 0.11.3",
+      "duckdb 2.0.1",
+      "pyarrow 26.0.1"
+    ]
+  },
   "runtime": {
     "project_id": "project-6edb9a2f-24f9-4dec-a8c",
     "project_number": "303598591671",
@@ -30,7 +54,7 @@
     "verified_revision": "13d6ef3c",
     "core_loop_accepted": true,
     "full_loop_accepted": false,
-    "status": "v21.0 live spot verification on project-6edb9a2f-24f9-4dec-a8c (2026-12-09): 6/6 systemd units active, 12-14 Movy workers alive, CP 341905794 on :9002/:9005 (target :9002 PARALLAX, :9005 free, :9006 patched overlay), core_loop_accepted=true, full_loop_accepted=false"
+    "status": "v22.1 live spot verification on project-6edb9a2f-24f9-4dec-a8c (2026-12-10): 6/6 systemd units active, 10 Movy workers (nice 5) with online Sui hydration, CP 341905794 on :9002 (unpatched), :9005 FREI, :9006 patched overlay on Node 2, core_loop_accepted=true, full_loop_accepted=false"
   },
   "billing": {
     "linked_account": "01DFDE-35B7F2-8045E3",
@@ -96,6 +120,7 @@
     "shadow-prometheus-exporter.service",
     "shadow-shm-hydrate.service",
     "shadow-parallax-fork-9002.service",
-    "shadow-parallax-fork-9005.service"
+    "shadow-parallax-fork-9005.service",
+    "shadow-sui-fork-9006.service"
   ]
 }

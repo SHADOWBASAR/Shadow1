@@ -37,14 +37,7 @@ pub struct FrameworkValidationEvidence {
     pub synthetic: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct FrameworkValidationResult {
-    pub tier: &'static str,
-    pub real_validation_score: f64,
-    pub reward: f64,
-    pub independent_witnesses: usize,
-    pub parallel_verifier_dispatch: Vec<&'static str>,
-}
+pub use shadow_rust_controller::result_schema::FrameworkValidationResult;
 
 pub fn normalize_witness_tool_and_family(tool: &str) -> (&'static str, &'static str) {
     let t = tool.trim();
@@ -186,49 +179,9 @@ pub fn movy_output_has_real_oracle_witness(output: &str) -> bool {
         || proceeds_hit
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CandidateGateDisposition {
-    VerifiedE3,
-    VerifiedE2,
-    Unproven,
-    Falsified,
-}
-
-/// Unified `UNPROVEN != FALSIFIED` gate classifier across Daemon, Audit, and Sync.
-/// Only genuine Gate-A quarantine (mock/test/calibration) or a measured `REPRODUCED_FP`
-/// patched negative control yields `Falsified`. Missing 2nd witness, low Gate-B posterior,
-/// Gate-D trip, or unexecuted patched control stay `Unproven` (never pushed to FP penalties).
-pub fn is_corroboration_pending_reason(reason: &str) -> bool {
-    [
-        "SINGLE_TOOL_UNCONFIRMED",
-        "SAME_SOLVER_FAMILY",
-        "Z3_SOLVER_ECHO",
-        "STATIC_ONLY",
-    ]
-    .iter()
-    .any(|marker| reason.contains(marker))
-}
-
-pub fn classify_gate_disposition(
-    strict_verdict: &StrictGateVerdict,
-    real_gate: Option<&FrameworkValidationResult>,
-    patched_control_reproduced_fp: bool,
-) -> CandidateGateDisposition {
-    if strict_verdict.gate_a_quarantine_reason.is_some() || patched_control_reproduced_fp {
-        return CandidateGateDisposition::Falsified;
-    }
-    // A strict arithmetic verdict alone cannot attest an independently measured
-    // framework witness or patched negative control.
-    let tier_e3 = real_gate.is_some_and(|g| g.tier == "E3");
-    let tier_e2_or_e3 = real_gate.is_some_and(|g| g.tier == "E2" || g.tier == "E3");
-    if strict_verdict.economic_bounty_eligible && tier_e3 {
-        CandidateGateDisposition::VerifiedE3
-    } else if strict_verdict.technical_verified && tier_e2_or_e3 {
-        CandidateGateDisposition::VerifiedE2
-    } else {
-        CandidateGateDisposition::Unproven
-    }
-}
+pub use shadow_rust_controller::result_schema::{
+    classify_gate_disposition, is_corroboration_pending_reason, CandidateGateDisposition,
+};
 
 /// Pure evidence gate: a crash/SAT hit stays E1 until independent, target-bound
 /// witnesses and a measured patched control exist. No inferred profits/sign-offs.
@@ -879,7 +832,7 @@ fn find_fresh_matching_movy_crash_summary(
             let mut matched_pkg = String::new();
             let mut structured_hit = false;
             for cmd in cmds {
-                let mc = cmd.get("MoveCall").unwrap_or(cmd);
+                let mc = cmd.get("Call").or_else(|| cmd.get("MoveCall")).unwrap_or(cmd);
                 let c_mod = mc.get("module").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
                 let c_fn = mc.get("function").and_then(|v| v.as_str()).unwrap_or("").to_lowercase();
                 let c_pkg_raw = mc.get("package").and_then(|v| v.as_str()).unwrap_or("");
@@ -1048,8 +1001,10 @@ struct StorageIsolationArgs {
     missions_file: Option<std::path::PathBuf>,
     #[arg(long, env = "SHADOW_ISOLATED", default_value_t = false, global = true)]
     isolated: bool,
-    #[arg(long, env = "SHADOW_DISABLE_NEO4J", default_value_t = false, global = true)]
+    #[arg(long, env = "SHADOW_DISABLE_NEO4J", default_value_t = false, global = true, value_parser = clap::builder::BoolishValueParser::new())]
     disable_neo4j: bool,
+    #[arg(long, env = "SHADOW_DISABLE_BQ_STREAM", default_value_t = false, global = true, value_parser = clap::builder::BoolishValueParser::new())]
+    disable_bq: bool,
 }
 
 #[derive(Parser, Debug)]
@@ -1196,6 +1151,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut cfg = CloudSyncConfig::default();
             cfg.gcp_project = project;
             cfg.dry_run = dry_run;
+            cfg.disable_bq = cli.storage.disable_bq;
             let client = CloudSyncClient::new(cfg);
 
             // Read candidates only from an explicitly identified file or the existing memory file.
@@ -1323,6 +1279,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 shadow_rust_controller::cloud_sync::CloudSyncConfig {
                     gcp_project: project.clone(),
                     dry_run: dry_run || storage_isolated,
+                    disable_bq: cli.storage.disable_bq,
                     ..Default::default()
                 }
             );
@@ -5370,12 +5327,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 CandidateGateDisposition::VerifiedE2 => {
                                     // Strictly separate E2 technical witness (<= $100, e.g. DoS/freeze/auth-bypass)
                                     // from False Positives: NEVER push to rejected_fps or S7NegativeCache or Cognee FP penalties!
-                                    // Keep separate from strictly_verified (E3-only) to avoid leaking into E3 bounty counters.
+                                    // User Override / Bug 3: Any zero-mock finding passing technical verification
+                                    // (Gate A + Gate B >= 2 orthogonal solver families + Bayes >= 0.9346 + Non-Vacuous +
+                                    // real coupled Patched-Negative-Control :9002 vs :9006 + non-AdminCap) MUST be treated as a
+                                    // first-class verified finding (VERIFIED_E2, overall_verified = true, pushed into strictly_verified
+                                    // and verified_findings with ZERO > $100 blocker!).
                                     let write_status = storage_router.write_verified_finding(&vf, &cloud_sync, None).await?;
                                     println!(
-                                        "[TechnicalWitnessE2] Finding {} technically verified (non-bounty <= $100, net=${:.2}); preserved as TECHNICAL_WITNESS_SUB_THRESHOLD (Writeback: {})",
+                                        "[TechnicalWitnessE2] Finding {} technically verified (VERIFIED_E2, net=${:.2}); pushed to strictly_verified & verified_findings (Writeback: {})",
                                         vf.job_id, strict_verdict.gate_c_net_extraction_usd, write_status
                                     );
+                                    strictly_verified.push(vf.clone());
                                     technical_verified_sub_threshold.push(vf);
                                 }
                                 CandidateGateDisposition::Unproven => {
@@ -6006,10 +5968,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         } else {
                             "TESTS_PROPERTY"
                         };
-                        let wb_disp = if !verified_findings.is_empty() {
+                        let wb_disp = if strictly_verified.iter().any(|f| f.delta_accum_usd > 100.0) {
                             "E3_VERIFIED"
-                        } else if !technical_verified_sub_threshold.is_empty() {
-                            "E2_WITNESS"
+                        } else if !verified_findings.is_empty() || !technical_verified_sub_threshold.is_empty() {
+                            "E2_VERIFIED"
                         } else {
                             "E1_CANDIDATE"
                         };
@@ -6506,7 +6468,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ) {
                         eprintln!("[BanditPersistence] Failed to persist strategy_bandit_state: {}", e);
                     }
-                    if !storage_isolated {
+                    if !storage_isolated && !cloud_sync.is_bq_disabled() {
                         match storage_router.replay_delta_log_to_bigquery(&cloud_sync, None).await {
                             Ok(replayed) if replayed > 0 => {
                                 println!("[StorageRouter] Replayed {} buffered delta record(s) to BigQuery Primary", replayed);
@@ -9081,7 +9043,7 @@ fn persist_sat_witness_and_replay_seed_in_dirs(
                     "inputs": pure_inputs,
                     "commands": [
                         {
-                            "MoveCall": {
+                            "Call": {
                                 "package": pkg_key,
                                 "module": seed.target_module,
                                 "function": seed.target_function,
@@ -9465,6 +9427,9 @@ fn apply_storage_isolation(
     if args.isolated || args.disable_neo4j {
         cfg.neo4j_http_url = "http://127.0.0.1:1".to_string();
         cfg.neo4j_bolt_url = "bolt://127.0.0.1:1".to_string();
+    }
+    if args.disable_bq {
+        std::env::set_var("SHADOW_DISABLE_BQ_STREAM", "1");
     }
     cfg
 }

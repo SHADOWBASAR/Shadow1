@@ -251,7 +251,17 @@ impl LiveMonitor {
     /// `shadow-foundry/gpt-6.2-astra`).
     pub fn validate_master_topology(&self) -> Result<(), String> {
         let cloud = self.config.cloud_target.trim().to_ascii_lowercase();
-        let allowed_hosts = ["10.156.0.2", "127.0.0.1", "shadow-control", "34.159.186.173", "40.90.237.97"];
+        let allowed_hosts = [
+            "10.156.0.2",
+            "127.0.0.1",
+            "shadow-control",
+            "shadow-spot-control",
+            "instance-20261210-151437",
+            "34.159.186.173",
+            "35.234.72.132",
+            "34.179.193.198",
+            "40.90.237.97",
+        ];
         let azure_vnet_ip = std::env::var("SHADOW_AZURE_VNET_IP")
             .ok()
             .map(|s| s.trim().to_string())
@@ -261,14 +271,19 @@ impl LiveMonitor {
         if !host_ok {
             return Err(format!("Invalid master VM IP/host: {}", self.config.vm1_ip));
         }
-        if self.config.vm1_instance_name != "shadow-control" {
+        let allowed_instances = [
+            "shadow-control",
+            "shadow-spot-control",
+            "instance-20261210-151437",
+        ];
+        if !allowed_instances.contains(&self.config.vm1_instance_name.as_str()) {
             return Err(format!("Invalid master VM instance: {}", self.config.vm1_instance_name));
         }
         match cloud.as_str() {
             "gcp" => {
                 if !matches!(
                     self.config.gcp_project_vm1.as_str(),
-                    "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c"
+                    "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c" | "shadow1-517117"
                 ) {
                     return Err(format!("Invalid GCP project: {}", self.config.gcp_project_vm1));
                 }
@@ -276,7 +291,7 @@ impl LiveMonitor {
             "azure" => {
                 if !matches!(
                     self.config.gcp_project_vm1.as_str(),
-                    "SHADOW-CONTROL_GROUP" | "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c"
+                    "SHADOW-CONTROL_GROUP" | "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c" | "shadow1-517117"
                 ) {
                     return Err(format!(
                         "Invalid Azure resource group / project: {}",
@@ -496,6 +511,26 @@ mod tests {
         azure_cfg.gcp_zone_vm1 = "eastus-1".to_string();
         azure_cfg.subagent_model = "shadow-foundry/gpt-6.2-astra".to_string();
         assert!(LiveMonitor::new(azure_cfg.clone()).validate_master_topology().is_ok());
+
+        // Secondary GCP 8-vCPU Heavy Formal Node topology validation
+        let mut gcp_heavy_cfg = LiveTelemetryConfig::default();
+        gcp_heavy_cfg.cloud_target = "gcp".to_string();
+        gcp_heavy_cfg.vm1_ip = "35.234.72.132".to_string();
+        gcp_heavy_cfg.vm1_instance_name = "instance-20261210-151437".to_string();
+        gcp_heavy_cfg.gcp_project_vm1 = "shadow1-517117".to_string();
+        gcp_heavy_cfg.gcp_zone_vm1 = "europe-west3-b".to_string();
+        gcp_heavy_cfg.subagent_model = "shadow-foundry/gpt-6.2-astra".to_string();
+        assert!(LiveMonitor::new(gcp_heavy_cfg.clone()).validate_master_topology().is_ok());
+
+        // GCP Spot 12-vCPU Node topology validation
+        let mut gcp_spot_cfg = LiveTelemetryConfig::default();
+        gcp_spot_cfg.cloud_target = "gcp".to_string();
+        gcp_spot_cfg.vm1_ip = "34.179.193.198".to_string();
+        gcp_spot_cfg.vm1_instance_name = "shadow-spot-control".to_string();
+        gcp_spot_cfg.gcp_project_vm1 = "project-6edb9a2f-24f9-4dec-a8c".to_string();
+        gcp_spot_cfg.gcp_zone_vm1 = "europe-west3-a".to_string();
+        gcp_spot_cfg.subagent_model = "shadow-foundry/model-router".to_string();
+        assert!(LiveMonitor::new(gcp_spot_cfg.clone()).validate_master_topology().is_ok());
 
         let (ssh_key, ssh_target, ssh_cmd) = LiveMonitor::build_ssh_telemetry_command_args(&azure_cfg);
         assert_eq!(ssh_target, "azureuser@40.90.237.97");

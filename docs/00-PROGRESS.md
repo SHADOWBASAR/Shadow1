@@ -1,3 +1,19 @@
+## `PKG-105`..`PKG-114`: Dual-GCP Frankfurt Vollausbau (`Node 1` Spot + `Node 2` Dev/Tooling), SSOT-Konsolidierung (`CAP42` / `STAGE-21`), Jetson Orin `8`-Op GPU Push & Live-Diagnose (`2026-12-10`)
+
+**Verbindlicher aktueller Stand (`2026-12-10`, `DEVELOPMENT`, Dual-GCP Frankfurt `europe-west3`, Node 1 `shadow-spot-control` `34.179.193.198` & Node 2 `instance-20261210-151437` `35.234.72.132`):**
+- **Abnahme-Flags & Evidenz-Grenzen (strikt `Gate A–D`):** **`E2 = 0`**, **`E3 = 0`**, `core_loop_accepted = true`, **`full_loop_accepted = false`**, `0` Mainnet-Transaktionen.
+- **Topologie & Live-Status:**
+  1. **GCP Node 1 (`shadow-spot-control`, `34.179.193.198`, `12 vCPU / 112 GiB RAM`):** Läuft stabil (Iteration 956+, Load 7.5, 100 GiB frei); alle 5 Systemd-Units aktiv (`shadow-rust-controller`, `shadow-movy-orchestrator`, `shadow-parallax-fork-9002`, `shadow-parallax-fork-9005`, `shadow-prometheus-exporter`); `:9002`, `:9005` (CP 341905794) und `:9101` aktiv.
+  2. **GCP Node 2 (`instance-20261210-151437`, `35.234.72.132`, `8 vCPU / 64 GiB RAM`):** Neo4j 5.26, DuckPGQ, Kùzu L2 W1..W10, `skry` mit Rules-Wrapper, 33 `move_targets/` deployed; Patched Fork `:9006` in Bereitstellung; 61 GiB RAM frei.
+  3. **Jetson Orin (`or@192.168.178.36`, `sm_87`, CUDA 13.2):** 8-Op GPU Priors (Checkpoint 341905794, 29.196 Knoten, MRR=0.986957) atomar via SHA-256 an BEIDE GCP Nodes geliefert (`delivered_at_utc: 2026-12-10T19:33:33Z`).
+  4. **Azure `40.90.237.97`:** Als deallokiertes Archiv markiert; vollständiger unterbrechungsfreier Cutover auf Dual-GCP Frankfurt Cluster (<1ms Inter-VM Latenz).
+- **SSOT-Dokumentation & Hygiene (Wave 0 abgeschlossen):**
+  - 38 ungenutzte globale Skills sauber nach `skills_disabled/` verschoben (8 schlanke Skills aktiv).
+  - Globale Regeln (`.gemini/GEMINI.md`), Wiki, Terraform, Worktree-Blueprint und Master-Pläne (`00-MASTER-ARCHITECTURE-PLAN.md` §49.23, `implementation_plan.md` Kapitel 43, `CAP42`, `STAGE-21`) append-only synchronisiert.
+  - JSON-Konfigurationen (`environments.json`, `gcp-targets.json`, `azure-targets.json`, `coordination.json`, `progress.json`) konsistent auf PKG-105+ gesetzt und JSON-validiert.
+
+---
+
 ## `PKG-84`..`PKG-89` (`13d6ef3c`): Boot-resistentes GCP-`/dev/shm`, Jetson-`cp=341905794`-Quittungskette, `build_four_maps`-Versionsintervall, Movy-Prior-Differenzierung & Fail-Closed `E1->E2`-Gate (`2026-12-07`)
 
 **Verbindlicher aktueller Stand (`2026-12-07`, `DEVELOPMENT`, `GATE_AND_CI`, Azure `40.90.237.97` & GCP `shadow-spot-control` auf Commit `13d6ef3cdbfdb28cb0323d23ca6c66e5617ef874`):**

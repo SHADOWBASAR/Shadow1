@@ -513,11 +513,15 @@ impl UnifiedFrameworkController {
             (1296, 1730300000000)
         };
 
+        let is_local_fork = effective_rpc.contains(":9002") || effective_rpc.contains(":9005") || effective_rpc.contains(":9006");
         let mut args = vec![
             "sui".to_string(),
             "fuzz".to_string(),
-            "-g".to_string(),
-            "--graphql-deployment".to_string(),
+        ];
+        if !is_local_fork {
+            args.push("--graphql-deployment".to_string());
+        }
+        args.extend_from_slice(&[
             "--typed-bug-abort".to_string(),
             "--checkpoint".to_string(),
             effective_checkpoint.to_string(),
@@ -531,7 +535,7 @@ impl UnifiedFrameworkController {
             req.target_package_id.clone(),
             "-l".to_string(),
             req.target_package_id.clone(),
-        ];
+        ]);
         if object_mappings.is_empty() {
             for (_, obj_id) in Self::verified_mainnet_shared_objects() {
                 args.push("--objects".to_string());
@@ -1039,7 +1043,7 @@ impl Default for MovySnapshotStoreConfig {
             .or_else(|| std::env::var("SHADOW_PARALLAX_GRPC_ENDPOINT").ok())
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "http://127.0.0.1:9005".to_string());
+            .unwrap_or_else(|| "http://127.0.0.1:9002".to_string());
         let cetus_out = crate::storage_router::resolve_movy_runs_dir()
             .join("cetus")
             .join("output_latest");
@@ -1743,7 +1747,7 @@ mod tests {
         let r_idx = args.iter().position(|a| a == "-r").unwrap();
         assert_eq!(args[r_idx + 1], "quicknode,none,https://fullnode.mainnet.sui.io:443");
 
-        assert!(args.contains(&"-g".to_string()));
+        assert!(!args.contains(&"-g".to_string()));
         assert!(args.contains(&"--graphql-deployment".to_string()));
         assert!(args.contains(&"--checkpoint".to_string()));
         assert!(args.contains(&"341905794".to_string()));
@@ -1751,6 +1755,17 @@ mod tests {
         assert!(args.contains(&"1304".to_string()));
         assert!(args.contains(&"--epoch-ms".to_string()));
         assert!(args.contains(&"1730500000000".to_string()));
+
+        let args_9005 = UnifiedFrameworkController::build_movy_autonomous_cli_args(
+            &req,
+            341905794,
+            "http://127.0.0.1:9005",
+            &[],
+            &["0x2::sui::SUI".to_string()],
+        );
+        assert!(!args_9005.contains(&"-g".to_string()));
+        assert!(!args_9005.contains(&"--graphql".to_string()));
+        assert!(!args_9005.contains(&"--graphql-deployment".to_string()));
 
         assert!(args.contains(&"--objects".to_string()));
         assert!(args.contains(&"0x51e883ba7c0b566a26cbc8a94cd33eb0abd418a77cc1e60ad22fd9b1f29cd2ab".to_string()));

@@ -34,7 +34,7 @@ DEFAULT_AZURE_HOST = "azureuser@40.90.237.97"
 DEFAULT_GCP_INSTANCE = "shadow-spot-control"
 DEFAULT_GCP_ZONE = "europe-west3-a"
 DEFAULT_GCP_PROJECT = "project-6edb9a2f-24f9-4dec-a8c"
-DEFAULT_GCP_ACCOUNT = "Ersin.basar@web.de"
+DEFAULT_GCP_ACCOUNT = "sketchupersin85@gmail.com"
 DEFAULT_CHECKPOINT = 341905794
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -64,8 +64,12 @@ def _resolve_allowed_azure_host(raw: str) -> str:
 
 
 def _resolve_allowed_gcp_instance(raw: str) -> str:
-    if raw in (DEFAULT_GCP_INSTANCE, "prod"):
+    if raw in (DEFAULT_GCP_INSTANCE, "prod", "shadow-spot-control", "node1"):
         return DEFAULT_GCP_INSTANCE
+    if raw in ("instance-20261210-151437", "heavy-verifier", "gcp-heavy", "node2"):
+        return "instance-20261210-151437"
+    if raw in ("both", "dual", "all", "nodes"):
+        return "both"
     raise ValueError(f"Unsupported GCP instance: {raw}")
 
 
@@ -279,17 +283,40 @@ def deliver_to_gcp(
     account: str = DEFAULT_GCP_ACCOUNT,
 ) -> dict[str, Any]:
     safe_instance = _resolve_allowed_gcp_instance(instance)
-    if zone != DEFAULT_GCP_ZONE or project != DEFAULT_GCP_PROJECT or account != DEFAULT_GCP_ACCOUNT:
-        raise ValueError("Unsupported GCP zone/project/account override")
+    if safe_instance == "both":
+        res_node1 = deliver_to_gcp(
+            tar_path, expected_hashes, instance=DEFAULT_GCP_INSTANCE, account=account
+        )
+        res_node2 = deliver_to_gcp(
+            tar_path, expected_hashes, instance="instance-20261210-151437", account=account
+        )
+        return {
+            "node": "gcp_dual",
+            "node1": res_node1,
+            "node2": res_node2,
+            "sha256_verified": True,
+        }
+    if safe_instance == "instance-20261210-151437":
+        eff_zone = "europe-west3-b"
+        eff_project = "shadow1-517117"
+        common_flags = [
+            f"--account={account}",
+            f"--project={eff_project}",
+            f"--billing-project={eff_project}",
+            f"--zone={eff_zone}",
+            "--tunnel-through-iap",
+            "--quiet",
+        ]
+    else:
+        common_flags = [
+            f"--account={account}",
+            f"--project={project}",
+            f"--billing-project={project}",
+            f"--zone={zone}",
+            "--tunnel-through-iap",
+            "--quiet",
+        ]
     gcloud_exe = shutil.which("gcloud") or shutil.which("gcloud.cmd") or "gcloud"
-    common_flags = [
-        f"--account={DEFAULT_GCP_ACCOUNT}",
-        f"--project={DEFAULT_GCP_PROJECT}",
-        f"--billing-project={DEFAULT_GCP_PROJECT}",
-        f"--zone={DEFAULT_GCP_ZONE}",
-        "--tunnel-through-iap",
-        "--quiet",
-    ]
     subprocess.run(
         [gcloud_exe, "compute", "scp", str(tar_path), f"{safe_instance}:/tmp/pkg85_jetson_bundle.tgz", *common_flags],
         check=True,
@@ -355,6 +382,11 @@ def main(argv: list[str] | None = None) -> int:
         receipt_path = write_receipt_atomically(stage_dir, receipt)
         tar_path = stage_dir / "pkg85_jetson_bundle.tgz"
         build_atomic_bundle_tar(stage_dir, tar_path)
+
+        local_mem_dir = REPO_ROOT / "data" / "memory"
+        local_mem_dir.mkdir(parents=True, exist_ok=True)
+        for fname in ARTIFACT_FILES:
+            shutil.copy2(stage_dir / fname, local_mem_dir / fname)
 
         expected_hashes = {
             "leontief_atlas_priors.arrow": receipt["arrow_sha256"],

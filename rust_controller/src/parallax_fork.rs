@@ -28,8 +28,8 @@ pub const SUI_GRPC_MAINNET_ENDPOINT: &str = "https://fullnode.mainnet.sui.io:443
 /// Standard Sui Testnet gRPC Endpoint.
 pub const SUI_GRPC_TESTNET_ENDPOINT: &str = "https://fullnode.testnet.sui.io:443";
 
-/// Internal VM 2 PARALLAX Dedicated gRPC Fork Replay Endpoint (`F-45`: live HTTP/2 Tonic `:9005` / `cp=341905794`).
-pub const PARALLAX_VM2_GRPC_ENDPOINT: &str = "http://127.0.0.1:9005";
+/// Internal VM 2 PARALLAX Dedicated gRPC Fork Replay Endpoint (`F-45`: live HTTP/2 Tonic `:9002` / `cp=341905794`).
+pub const PARALLAX_VM2_GRPC_ENDPOINT: &str = "http://127.0.0.1:9002";
 
 // ============================================================================
 // 1. Sui gRPC Architecture Types (sui.rpc.v2.SubscriptionService)

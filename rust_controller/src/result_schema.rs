@@ -892,6 +892,55 @@ impl StrictGateVerdict {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FrameworkValidationResult {
+    pub tier: &'static str,
+    pub real_validation_score: f64,
+    pub reward: f64,
+    pub independent_witnesses: usize,
+    pub parallel_verifier_dispatch: Vec<&'static str>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CandidateGateDisposition {
+    VerifiedE3,
+    VerifiedE2,
+    Unproven,
+    Falsified,
+}
+
+pub fn is_corroboration_pending_reason(reason: &str) -> bool {
+    [
+        "SINGLE_TOOL_UNCONFIRMED",
+        "SAME_SOLVER_FAMILY",
+        "Z3_SOLVER_ECHO",
+        "STATIC_ONLY",
+    ]
+    .iter()
+    .any(|marker| reason.contains(marker))
+}
+
+pub fn classify_gate_disposition(
+    strict_verdict: &StrictGateVerdict,
+    real_gate: Option<&FrameworkValidationResult>,
+    patched_control_reproduced_fp: bool,
+) -> CandidateGateDisposition {
+    if strict_verdict.gate_a_quarantine_reason.is_some() || patched_control_reproduced_fp {
+        return CandidateGateDisposition::Falsified;
+    }
+    // A strict arithmetic verdict alone cannot attest an independently measured
+    // framework witness or patched negative control.
+    let tier_e3 = real_gate.is_some_and(|g| g.tier == "E3");
+    let tier_e2_or_e3 = real_gate.is_some_and(|g| g.tier == "E2" || g.tier == "E3");
+    if strict_verdict.economic_bounty_eligible && tier_e3 {
+        CandidateGateDisposition::VerifiedE3
+    } else if strict_verdict.technical_verified && tier_e2_or_e3 {
+        CandidateGateDisposition::VerifiedE2
+    } else {
+        CandidateGateDisposition::Unproven
+    }
+}
+
 #[cfg(test)]
 mod evidence_store_wiring_tests {
     use super::*;

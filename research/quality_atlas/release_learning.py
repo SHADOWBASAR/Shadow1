@@ -747,7 +747,12 @@ def ingest_controller_feedback(
             else:
                 passed = bool(outcome.get("passed", False))
                 is_tp = bool(outcome.get("is_true_positive", False))
-                is_e2 = bool(outcome.get("e2_technical_verified", False) or outcome.get("evidence_tier") in ("E2_TECHNICAL_PROOF", "E2", "E3"))
+                is_e2 = bool(
+                    outcome.get("e2_technical_verified", False)
+                    or outcome.get("is_e2_technical_witness", False)
+                    or outcome.get("overall_verified", False)
+                    or outcome.get("evidence_tier") in ("E2_TECHNICAL", "E2_TECHNICAL_PROOF", "E2", "E3")
+                )
                 if not passed and not is_tp and not is_e2:
                     y = 0
                 else:

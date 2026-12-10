@@ -412,11 +412,9 @@ class AntiFpGate:
             should_record_pull = True
         else:
             should_record_pull = True
-            if e3_bounty_eligible:
-                reward = max(0.85, bounty_score)
-            else:
-                # Class 4 ConfirmedWitness = 0.75 Reward for technical E2 hits
-                reward = 0.75
+            # Full positive UCB1 reward (0.85+) for all verified E2 technical defects.
+            # No $100 gate blocks verification or reward; net_extraction_usd is purely informational economic impact.
+            reward = max(0.85, bounty_score)
 
         return AntiFpEvaluationResult(
             finding_id=finding_id,
@@ -435,6 +433,7 @@ class AntiFpGate:
                 "economic_tier": economic_tier,
                 "fork_reproducibility": repro,
                 "delta_net": delta_net,
+                "net_extraction_usd": delta_net,
                 "abort_rate": abort_rate,
                 "is_loop_artifact": is_loop_artifact,
                 "is_lint_fp": is_lint_fp,

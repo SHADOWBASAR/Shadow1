@@ -4726,9 +4726,10 @@ Der lokale OpenClaw-Health-Endpunkt meldete live. Die Rohwerte, die fünf Manife
 1. **GCP Spot Primary (`shadow-spot-control` / `34.179.193.198` / `project-6edb9a2f-24f9-4dec-a8c`):**
    - `12 vCPU / 112 GiB RAM`, `/dev/shm = 32 GiB`, Konten `Ersin.basar@web.de` & `sketchupersin85@gmail.com`.
    - Primärer Ausführungsknoten für `rust_controller` (:9090), Prometheus Exporter (:9101), lock-freien SHM-IPC-Bus und Movy v0.0.4 Fuzz/SMT-Runner.
-2. **Azure Graph & Formal Node (`40.90.237.97`):**
-   - Neo4j 5.26 & DuckPGQ BQ-Ersatz, Asymptotic `sui-prover` + Boogie, Z3/CVC5 SMT-Racer, Revela Decompiler, Skry Datalog und Knowdit.
-   - Dual-Fork-Aufteilung: `:9002` RocksDB CP `341905794` unpatched, `:9006` Patched Control Overlay (`D_patched != D_unpatched`), Port `:9005` ist **vollständig frei** und entkoppelt.
+2. **GCP Heavy Verifier Node (`instance-20261210-151437` / `35.234.72.132` / `10.156.0.2`, `8 vCPU / 64 GiB`, ersetzt offline Azure `40.90.237.97` ab PKG-96):**
+   - Asymptotic `sui-prover` + Boogie, Z3/CVC5 SMT-Racer, Revela Decompiler, Movy v0.0.4, Skry Datalog, Knowdit und Kùzu AST/CFG/CPG Engine (tree-sitter-move).
+   - Nativer DuckPGQ BQ-Ersatz, lock-freie Arrow-Projektionen und Standalone-Formallöser.
+   - Historische Azure-Referenz (`40.90.237.97`) verbleibt als archivierte Staging-Topologie.
 3. **Jetson Orin Edge GPU (`or@192.168.178.36`):**
    - Asynchroner 8-Op Sparse-Leontief Co-Prozessor (`sm_87`, CUDA 13.2) für 29.196 CPG-Knoten, liefert kryptographisch signierte SHA-256 Receipts an GCP und Azure.
 4. **Ubuntu Heavy PC (`ff@192.168.178.41`):**
@@ -4747,3 +4748,54 @@ Der lokale OpenClaw-Health-Endpunkt meldete live. Die Rohwerte, die fünf Manife
 - Lückenlose Einbindung aller 17 Kern-Protokolle (`PROTOCOLS_17`) und 42 Packages / 22 Shared Objects der Live-Registry (`0` Dummy-IDs).
 - Erhalt aller 28 lokalen Crates im Rust Controller (`bound_local_crates_count() == 28`, `pub mod monitor;`) und `0` DB-Resets (`F-27`/`F-28`).
 - Striktes 1-Writer-Prinzip auf lock-freien IPC-Dateien unter `/dev/shm/shadow_ipc/`.
+
+## Kapitel 43: Dual-GCP Frankfurt Topologie, 10-Worker Movy & SSOT-Vollaktivierung v22.1 (PKG-105..114)
+
+> **Modulare Einzeldatei & Referenz:** [`docs/plans/sections/CAP42_DUAL_GCP_ONLINE_MOVY_FULL_LIVE_ACTIVATION.md`](docs/plans/sections/CAP42_DUAL_GCP_ONLINE_MOVY_FULL_LIVE_ACTIVATION.md) &bull; [`docs/plans/stages/STAGE-21-PKG-105-114-dual-gcp-full-activation-and-ssot.md`](docs/plans/stages/STAGE-21-PKG-105-114-dual-gcp-full-activation-and-ssot.md)  
+> **Status:** In Ausführung (Stand: 2026-12-10, v22.1 / PKG-105+) &bull; **Fokus:** Dual-GCP Frankfurt Cluster (<1ms Inter-VM), 10 Movy-Worker bei nice 5 mit Online-Hydrierung, Port :9006 Patched-Control Fork auf Node 2, Port :9005 FREI auf Node 1, Kùzu CPG AST Sync (78k AstNodes) und Neo4j 5.26.
+
+### § 43.1 Dual-GCP Frankfurt Topologie & 4-Knoten-Parität
+1. **GCP Node 1 (`shadow-spot-control` / `34.179.193.198` / `europe-west3-a`):**
+   - `12 vCPU / 112 GiB RAM`, `/dev/shm = 32 GiB`, Ubuntu 24.04.5 LTS.
+   - 10 Movy v0.0.4 Worker bei `nice 5`, Online Sui gRPC/GraphQL-Hydrierung (`env.bin` im 83 GiB freien RAM).
+   - Port `:9002` (unpatched RocksDB Fork CP `341905794`), Port `:9005` vollständig freigegeben, Prometheus `:9101`.
+2. **GCP Node 2 (`instance-20261210-151437` / `35.234.72.132` / `europe-west3-b`):**
+   - `8 vCPU / 64 GiB RAM`, Ubuntu 24.04.5 LTS (< 1ms Inter-VM Latenz zu Node 1).
+   - Heavy Formal Verifier: Asymptotic `sui-prover 1.5.3`, `boogie 3.5.8`, `cvc5 1.4.2`, `z3 4.15.3`, `revela 1.0.0`, `skry`, `knowdit`.
+   - Kùzu CPG AST Engine (78.569 AstNodes, 19.063 CpgNodes), Neo4j 5.26 (`:7474/:7687`), DuckPGQ.
+   - Port `:9006` (isolierter Patched-Control Fork für deterministische `D_unpatched != D_patched` Kontrollen).
+3. **Historischer Azure-Knoten (`40.90.237.97`):**
+   - Deallokiert und archiviert; alle Funktionen und Daten verlustfrei nach Frankfurt migriert.
+4. **Jetson Orin Edge GPU (`or@192.168.178.36`) & LAN PC (`ff@192.168.178.41`):**
+   - Asynchroner 8-Op GPU Leontief Co-Prozessor (`CUDA 13.2`, `MRR=0.9870`) bzw. LAN Heavy Prover Worker.
+
+### § 43.2 Architektur- & Datenfluss-Diagramm
+```mermaid
+flowchart TD
+    subgraph NODE1["GCP Node 1: shadow-spot-control (34.179.193.198)"]
+        N1_MOVY["10x Movy v0.0.4 Workers (nice 5)"]
+        N1_HYDR["Online Sui Mainnet Hydration (env.bin)"]
+        N1_9002["PARALLAX Unpatched Fork (:9002, CP 341905794)"]
+        N1_9005["Port :9005 FREI (entkoppelt)"]
+        N1_CTRL["rust_controller (:9090)"]
+        N1_HYDR --> N1_MOVY
+        N1_CTRL --> N1_MOVY
+        N1_CTRL --> N1_9002
+    end
+
+    subgraph NODE2["GCP Node 2: instance-20261210-151437 (35.234.72.132)"]
+        N2_PROV["sui-prover + Boogie + Z3 + cvc5"]
+        N2_GRAPH["Neo4j 5.26 (:7687) + DuckPGQ"]
+        N2_CPG["Kùzu CPG AST Engine (78k AstNodes)"]
+        N2_9006["PARALLAX Patched Fork (:9006)"]
+    end
+
+    NODE1 <-->|Frankfurt Inter-VM Tunnel latency lt 1ms| NODE2
+    N2_9006 -.->|Patched Control Check| N1_CTRL
+    N2_CPG -.->|AST Facts / Arrow Projection| N1_CTRL
+```
+
+### § 43.3 Disziplin & Schutzgesetze
+- Erhalt aller 28 lokalen Crates (`bound_local_crates_count() == 28`, `pub mod monitor;`) und `0` DB-Resets (`F-27`/`F-28`).
+- Evidenzschranke: `E1` aktiv, **`E2 = 0`**, **`E3 = 0`**, **`full_loop_accepted = false`**.
+

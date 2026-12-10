@@ -538,8 +538,8 @@ pub struct GrpcCheckpointSubscriptionEvent {
 pub const CANONICAL_GRPC_PORT_9002: &str = "http://127.0.0.1:9002";
 /// Canonical Pure HTTP/2 Tonic gRPC endpoint at Checkpoint 341905794 (live production default).
 pub const CANONICAL_GRPC_PORT_9005: &str = "http://127.0.0.1:9005";
-/// Canonical primary Sui gRPC endpoint for local replay & simulation (`F-45`: `:9005` / `cp=341905794`).
-pub const CANONICAL_GRPC_DEFAULT: &str = CANONICAL_GRPC_PORT_9005;
+/// Canonical primary Sui gRPC endpoint for local replay & simulation (`F-45`: `:9002` / `cp=341905794`).
+pub const CANONICAL_GRPC_DEFAULT: &str = CANONICAL_GRPC_PORT_9002;
 /// Live `:9002/:9005` fallback checkpoint (`PKG-80`, `CAP38 §38.5`) used whenever a caller passes `0` or no canonical checkpoint.
 pub const LIVE_FORK_FALLBACK_CHECKPOINT: u64 = 341_905_794;
 
@@ -1190,7 +1190,7 @@ impl VmExecutionBridge {
     ) -> ResolvedTargetContext {
         let norm = protocol_or_pkg.trim().to_lowercase();
         let explicit_audit = norm.contains("defensive_audit") || norm.contains("calibration");
-        let ep_9005 = GrpcEndpointKind::Checkpoint341905794Port9005;
+        let ep_9002 = GrpcEndpointKind::Checkpoint339738000Port9002;
         let env_rpc = std::env::var("SHADOW_PARALLAX_GRPC_URL")
             .ok()
             .or_else(|| std::env::var("SHADOW_PARALLAX_GRPC_ENDPOINT").ok())
@@ -1200,18 +1200,8 @@ impl VmExecutionBridge {
             .ok()
             .and_then(|s| s.trim().parse::<u64>().ok())
             .filter(|&cp| cp > 0);
-        let default_rpc = env_rpc.unwrap_or_else(|| ep_9005.uri());
-        let default_cp = env_cp.unwrap_or_else(|| {
-            if default_rpc.ends_with(":9002") {
-                GrpcEndpointKind::Checkpoint339738000Port9002
-                    .canonical_checkpoint()
-                    .unwrap_or(LIVE_FORK_FALLBACK_CHECKPOINT)
-            } else {
-                ep_9005
-                    .canonical_checkpoint()
-                    .unwrap_or(LIVE_FORK_FALLBACK_CHECKPOINT)
-            }
-        });
+        let default_rpc = env_rpc.unwrap_or_else(|| ep_9002.uri());
+        let default_cp = env_cp.unwrap_or(LIVE_FORK_FALLBACK_CHECKPOINT);
         // NEVER silently redirect production `navi_prime` / `suilend` to synthetic `*_defensive_audit` harnesses!
         let navi_dir = if explicit_audit {
             "navi_prime_defensive_audit"
@@ -3150,11 +3140,13 @@ impl VmExecutionBridge {
                     args.push("--cycle-limit".to_string());
                     args.push(climit.to_string());
                 }
-                if options.graphql {
-                    args.push("--graphql".to_string());
-                }
-                if options.graphql_deployment {
-                    args.push("--graphql-deployment".to_string());
+                let is_local_fork = options.rpc_endpoint.as_ref().is_some_and(|r| r.contains(":9002") || r.contains(":9005") || r.contains(":9006"));
+                if !is_local_fork {
+                    if options.graphql_deployment {
+                        args.push("--graphql-deployment".to_string());
+                    } else if options.graphql {
+                        args.push("--graphql".to_string());
+                    }
                 }
                 // All 7 native oracles stay active unless explicitly disabled.
                 if options.disable_profit_oracle {
@@ -4539,13 +4531,25 @@ impl VmExecutionBridge {
 
         if !is_bcs_ext && bcs_seed_path.is_file() {
             if let Ok(raw) = std::fs::read_to_string(bcs_seed_path) {
-                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
-                    let non_empty_cmds = val
-                        .pointer("/sequence/commands")
-                        .and_then(|v| v.as_array())
-                        .is_some_and(|cmds| !cmds.is_empty());
-                    if non_empty_cmds {
-                        return Ok(bcs_seed_path.to_path_buf());
+                if let Ok(mut val) = serde_json::from_str::<serde_json::Value>(&raw) {
+                    let mut modified = false;
+                    if let Some(cmds) = val.pointer_mut("/sequence/commands").and_then(|v| v.as_array_mut()) {
+                        if !cmds.is_empty() {
+                            for cmd in cmds.iter_mut() {
+                                if let Some(cmd_obj) = cmd.as_object_mut() {
+                                    if let Some(mc) = cmd_obj.remove("MoveCall") {
+                                        cmd_obj.insert("Call".to_string(), mc);
+                                        modified = true;
+                                    }
+                                }
+                            }
+                            if modified {
+                                if let Ok(serialized) = serde_json::to_string_pretty(&val) {
+                                    let _ = std::fs::write(bcs_seed_path, serialized);
+                                }
+                            }
+                            return Ok(bcs_seed_path.to_path_buf());
+                        }
                     }
                 }
             }
@@ -4582,7 +4586,7 @@ impl VmExecutionBridge {
                 "inputs": pure_inputs,
                 "commands": [
                     {
-                        "MoveCall": {
+                        "Call": {
                             "package": pkg,
                             "module": module,
                             "function": func,
@@ -7004,8 +7008,34 @@ impl VmExecutionBridge {
         let Some(seq) = obj.get("sequence").and_then(|v| v.as_object()) else {
             return false;
         };
-        seq.get("inputs").is_some_and(|v| v.is_array())
-            && seq.get("commands").is_some_and(|v| v.is_array())
+        let inputs_ok = seq.get("inputs").is_some_and(|v| v.is_array());
+        let Some(commands) = seq.get("commands").and_then(|v| v.as_array()) else {
+            return false;
+        };
+        if !inputs_ok {
+            return false;
+        }
+        for cmd in commands {
+            let Some(cmd_obj) = cmd.as_object() else {
+                return false;
+            };
+            let valid_variant = cmd_obj.keys().any(|k| {
+                matches!(
+                    k.as_str(),
+                    "Call"
+                        | "TransferObjects"
+                        | "SplitCoins"
+                        | "MergeCoins"
+                        | "Publish"
+                        | "MakeMoveVec"
+                        | "Upgrade"
+                )
+            });
+            if !valid_variant {
+                return false;
+            }
+        }
+        true
     }
 
     /// Normalizes `movy sui fuzz-one` exit `101` when `fuzz_one.rs:94-121` returned `Err` solely due to a
@@ -7264,12 +7294,17 @@ impl VmExecutionBridge {
         let effective_pkg = Self::resolve_move_package_root_with_manifest(&ctx.package_path)
             .unwrap_or_else(|| ctx.package_path.clone());
 
+        let is_local_fork = ctx.parallax_rpc.contains(":9002") || ctx.parallax_rpc.contains(":9005") || ctx.parallax_rpc.contains(":9006");
         let mut fuzz_one_args = vec![
             "sui".to_string(),
             "fuzz-one".to_string(),
             "-r".to_string(),
             ctx.parallax_rpc.clone(),
-            "--graphql-deployment".to_string(),
+        ];
+        if !is_local_fork {
+            fuzz_one_args.push("--graphql-deployment".to_string());
+        }
+        fuzz_one_args.extend_from_slice(&[
             "--checkpoint".to_string(),
             effective_cp.to_string(),
             "--epoch".to_string(),
@@ -7282,7 +7317,7 @@ impl VmExecutionBridge {
             "--disable-dependency-checks".to_string(),
             "--install-dir".to_string(),
             install_dir.display().to_string(),
-        ];
+        ]);
         for src in Self::resolve_extra_oracle_sources_for_target(&ctx.target_name, None) {
             fuzz_one_args.push("--extra-sources".to_string());
             fuzz_one_args.push(src.display().to_string());
@@ -8399,7 +8434,7 @@ mod tests {
     #[test]
     fn test_build_movy_cmd_args_flash_and_pyth_flags() {
         let opts = MovyExecutionOptions {
-            rpc_endpoint: Some("http://127.0.0.1:9002".to_string()),
+            rpc_endpoint: Some("https://fullnode.mainnet.sui.io:443".to_string()),
             time_limit_secs: Some(60),
             out_dir: Some(PathBuf::from("/tmp/flash_test")),
             flash_wrapper: Some("cetus".to_string()),
@@ -8552,13 +8587,13 @@ mod tests {
     fn test_resolve_target_package_and_snapshot_never_uses_mock_or_9000() {
         let cetus = VmExecutionBridge::resolve_target_package_and_snapshot("cetus", Path::new("packages/navi_prime_mock"));
         assert_eq!(cetus.target_name, "cetus_clmm");
-        assert_eq!(cetus.parallax_rpc, "http://127.0.0.1:9005");
+        assert_eq!(cetus.parallax_rpc, "http://127.0.0.1:9002");
         assert_eq!(cetus.checkpoint, 341905794);
         assert!(!cetus.package_path.to_string_lossy().contains("mock"));
 
         let scallop = VmExecutionBridge::resolve_target_package_and_snapshot("scallop", Path::new("packages/shadow_canary_pkg"));
         assert_eq!(scallop.target_name, "scallop_protocol");
-        assert_eq!(scallop.parallax_rpc, "http://127.0.0.1:9005");
+        assert_eq!(scallop.parallax_rpc, "http://127.0.0.1:9002");
         assert_eq!(scallop.checkpoint, 341905794);
         assert!(!scallop.package_path.to_string_lossy().contains("canary"));
     }

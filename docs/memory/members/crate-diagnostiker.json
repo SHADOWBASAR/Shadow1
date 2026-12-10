@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "crate-diagnostiker",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 361.0,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/crate-diagnostiker.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 2,
+      "time": "2026-12-09 03:02:44",
+      "report": "@coordinator [done] Crate- und Datenfluss-Diagnostik abgeschlossen (Safe Rust, 28 Crates, 28 .rs Module, Movy v0.0.4, Sui-Prover/Boogie, Python sui_audit_workflow). Befund R3/R3b vollständig verifiziert: Alle 28 lokalen Crates gebunden und grün (bound_local_crates_count() == 28), Filter in mission_filter.rs für cetusclmm::acl, deepbook::constants, utils (encode_order_id) und factory (create_pool) sind freigegeben, Telemetrie ist aktiv, Scheduler-Harmonisierung (Zero-Belobog Doctrine) greift, und Regressionstest test_v14_defect_variant_packages_and_drop_counters besteht live 1/1 ok. Detaillierter Diagnosebericht liegt vor."
+    },
+    {
+      "seq": 42,
+      "time": "2026-12-09 23:14:55",
+      "report": "@coordinator [done] Wave 2 Independent Rust Verification Report (STRICT READ-ONLY ON CODE):\n\n### 1. Test Suite Results Overview\n- **Root Workspace (`Cargo.toml --workspace`, 27 members across crates/*, adapters/*, agents/*):**\n  - **100% PASSED** (0 failures). Every adapter (decompiler, rust-fuzz, sui-compiler, sui-prover, sui-simulation), every agent, and every workspace crate compiled and passed cleanly.\n- **`crates_movy_adapted` Workspace (`crates_movy_adapted/Cargo.toml`, 7 crates):**\n  - **100% PASSED** (24 passed, 0 failed). `movy_adapter_dof` (3), `movy_adapter_flash` (3), `movy_adapter_graph` (3), `movy_adapter_oracles` (3), `movy_adapter_orchestrator` (4), `movy_adapter_sequence` (3), `movy_adapter_smt` (5).\n- **`rust_controller` Library & Binary Units (`rust_controller/Cargo.toml`):**\n  - `lib.rs`: **121 passed, 0 failed** (including `test_bound_local_crates_count`).\n  - `main.rs`: **19 passed, 0 failed**.\n  - `tests/v21_e2_tech_and_loop_regressions.rs` (Track B verification): **7 passed, 0 failed**.\n- **F-27 Invariants & Protection:**\n  - `scripts/release/gitops_guard.py check-protection --root .`: `{\"errors\": [], \"expected_bound_local_crates\": 28, \"ok\": true}`.\n  - `rust_controller/src/lib.rs`: `pub mod monitor;` present, `bound_local_crates_count() == 28`.\n\n---\n\n### 2. Failing Integration Tests in `rust_controller` (To route to @rust-leiter)\nThe new Track B implementation in `v21_e2_tech_and_loop_regressions.rs` is 100% green. Exactly 7 legacy test targets failed due to contract decoupling (`overall_verified = technical_verified || economic_bounty_eligible`), reward tuning (`0.85` vs old `0.75`), port routing (`:9002` default vs legacy `:9005`), and strict BCS validation:\n\n1. **`tests/c06_cognitive_loop.rs:688:5`**\n   - Test: `c06_calibration_harness_vs_patched_negative_control_and_gate_a_to_d`\n   - Failure: `assertion failed: !calib_strict.gate_c_passed && !calib_strict.overall_verified`\n   - Cause: Track B decoupled `overall_verified = technical_verified || economic_bounty_eligible`. When evaluating calibration ($0.0 extraction, but technical Gate A+B pass), `calib_strict.overall_verified` is now `true`. Legacy test asserted `!calib_strict.overall_verified` under the old coupled definition.\n\n2. **`tests/math_recovery.rs:340:5`**\n   - Test: `test_bayesian_two_witness_posterior_and_gate_a_quarantine`\n   - Failure: `assertion failed: !verdict_gate_c.overall_verified`\n   - Cause: Case 4 evaluates Gate C net extraction <= $100 ($50 net). Because "
+    }
+  ]
+}

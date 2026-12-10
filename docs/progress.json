@@ -56,7 +56,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-07T12:42:00+01:00",
+  "updated_at": "2026-12-10T20:45:00+01:00",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -71,7 +71,7 @@
     "revela_decompiled_modules": 269,
     "duckdb_arrow_bulk_cold_ms": 99.61,
     "duckdb_arrow_bulk_warm_ms": 3.65,
-    "jetson_8op_29k_cpg_mrr": 0.9870,
+    "jetson_8op_29k_cpg_mrr": 0.987,
     "gcp_spot_vm": "shadow-spot-control (org Ersin-basar-org 432621964961, project-6edb9a2f-24f9-4dec-a8c, Ersin.basar@web.de, europe-west3-a, n2-custom-12-114688-ext 12 vCPU / 112 GiB RAM / 32 GiB /dev/shm)",
     "E2": 0,
     "E3": 0,
@@ -1641,8 +1641,8 @@
     "core_loop_accepted": true,
     "full_loop_accepted": false
   },
-  "active_pkg": "PKG-73",
-  "completed_through_pkg": "PKG-73",
+  "active_pkg": "PKG-105",
+  "completed_through_pkg": "PKG-104",
   "git_head": "326bb815",
   "git_head_full": "326bb815d14d169ad2fd13b4add5a237805717c7",
   "pkg70_anchor_20261129": {
@@ -1879,7 +1879,7 @@
         "SSH pubkey for ff@192.168.178.41"
       ]
     },
-      "evidence": {
+    "evidence": {
       "E2": 0,
       "E3": 0,
       "core_loop_accepted": true,
@@ -1979,6 +1979,24 @@
       "mrr_combined_8op": 0.986957,
       "arrow_sha256": "f6a4050b8c91fb5ba5465c4536a3ef1e3144a7440826b9edd55d8d0f640fd2bb",
       "sbf_sha256": "f23df86b12f2f3de4fa36c253bebcfec27cdab34d20221b1738f24dc4988fb50"
+    },
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
+  },
+  "pkg105_114_dual_gcp_full_activation_and_ssot_2026_12_10": {
+    "date": "2026-12-10",
+    "verification_receipt": "artifacts/pkg105_114_receipts/pkg105_ssot_receipt.json",
+    "stage": "STAGE-21",
+    "chapter": "CAP42",
+    "status": "IN_PROGRESS",
+    "wave_0_ssot_status": "COMPLETED",
+    "topology": {
+      "node_1_spot": "shadow-spot-control (34.179.193.198, 12 vCPU / 112 GiB, Frankfurt europe-west3-a, live iteration 956+, ports 9002/9005/9101, 10W online Movy)",
+      "node_2_dev": "instance-20261210-151437 (35.234.72.132, 8 vCPU / 64 GiB, Frankfurt europe-west3-b, Neo4j 5.26, DuckPGQ, Kùzu L2 W1..W10, Skry, Revela, :9006 patched fork)",
+      "jetson_orin": "or@192.168.178.36 (8-Op GPU Priors delivered to Node 1 & Node 2, MRR 0.986957, SHA-256 OK)",
+      "azure_archive": "40.90.237.97 (deallocated archive, clean cutover to Frankfurt Dual-GCP)"
     },
     "E2": 0,
     "E3": 0,

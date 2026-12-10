@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "date": "2026-12-07",
-  "updated_at": "2026-12-07T12:42:00+01:00",
+  "date": "2026-12-10",
+  "updated_at": "2026-12-10T20:45:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
@@ -294,7 +294,7 @@
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
     "id": "C-FULL-ARCHITECTURE-STAGES-1-TO-18-PKG89-20261207",
-    "updated_at": "2026-12-07T12:42:00+01:00",
+    "updated_at": "2026-12-10T20:45:00+01:00",
     "branch": "feat/movy-01-06-integration",
     "desktop_head": "13d6ef3c",
     "main_worktree_head": "0ab16baa",
@@ -1050,12 +1050,12 @@
       "full_loop_accepted": false
     },
     "gate_worktree_head": "4ec09353",
-    "canonical_master_plan": "shadow1_full_architecture_master_plan.md (§0–§35, 15 Mermaid diagrams; modular CAP32–37 in docs/plans/sections/README.md)",
+    "canonical_master_plan": "shadow1_full_architecture_master_plan.md (§0–§35, 15 Mermaid diagrams; modular CAP32–42 in docs/plans/sections/README.md)",
     "active_stages_dir": "docs/plans/stages/README.md",
     "environments_matrix": "config/environments.json",
     "central_schemas_dir": "schemas/README.md",
-    "active_pkg": "PKG-77",
-    "completed_through_pkg": "PKG-77",
+    "active_pkg": "PKG-105",
+    "completed_through_pkg": "PKG-104",
     "git_head": "4ec09353",
     "pkg75_77_azure_jetson_warp_and_ci_2026_12_06": {
       "head": "4ec093534476ea0e6b8ee73ee1d37316ebbc2b90",
@@ -1309,8 +1309,8 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-96",
-  "completed_through_pkg": "PKG-95",
+  "active_pkg": "PKG-105",
+  "completed_through_pkg": "PKG-104",
   "git_head": "22a5c1d5",
   "git_head_full": "22a5c1d55a8b515f105963e6827f10f1dec7153c"
 }
