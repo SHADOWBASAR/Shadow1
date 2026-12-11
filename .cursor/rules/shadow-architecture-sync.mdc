@@ -9,7 +9,7 @@ alwaysApply: false
 Before modifying Rust (`rust_controller/`, `crates*/`, `adapters/`, `external_frameworks/`), Python (`src/sui_audit_workflow/`, `edge_memory/`, `research/`, `scripts/`), or cloud configs:
 
 1. **Read O(1) Topology, Live Dispatch & Blueprint First (~4k tokens instead of 200k):**
-   - `docs/coordination.json` (`#/current_execution`), `config/environments.json`, `docs/plans/sections/README.md` (`CAP32–CAP37`)
+   - `docs/coordination.json` (`#/current_execution`), `config/environments.json`, `docs/plans/sections/README.md`
    - `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`
    - `docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md`
    - `docs/memory/COMPONENT_AND_PIPELINE_LEDGER.json` (exact `Functions -> X to Z Dataflow -> Feedback Loop -> Stage -> Open Gaps`)
