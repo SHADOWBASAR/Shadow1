@@ -1077,7 +1077,7 @@ def _native_movy_processes(lines):
             sub1 = argv[1]
             sub2 = argv[2] if len(argv) > 2 else ""
             is_valid_sub = (
-                (sub1 == "sui" and sub2 in {"fuzz", "replay-seed", "fuzz-one", "static-analysis", "trace-tx", "test"})
+                (sub1 == "sui" and sub2 in {"fuzz", "replay-seed", "static-analysis", "trace-tx", "test"})
                 or (sub1 in {"analysis", "static-analysis"})
             )
             if not is_valid_sub:
@@ -2174,7 +2174,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             child_env = dict(os.environ)
             child_env["RUST_LOG"] = WORKER_RUST_LOG
             child_env["SHADOW_WORKER_TARGET"] = target
-            child_env.setdefault("SHADOW_MAX_MOVY_WORKERS", str(DEFAULT_SAFE_MOVY_WORKERS))
+            child_env.setdefault("SHADOW_MAX_MOVY_WORKERS", str(MAX_ACTIVE_MOVY_WORKERS))
             child_env.setdefault("SHADOW_MOVY_GRAPHQL_MAX_PAGES", "25")
             child_env.setdefault("SHADOW_MOVY_HISTORY_MAX_PAGES", "25")
             worker_nice = int(os.environ.get("SHADOW_MOVY_WORKER_NICE", "0"))
@@ -9557,10 +9557,10 @@ def run_single_pass():
 def main():
     global MAX_ACTIVE_MOVY_WORKERS
     host_cpus = os.cpu_count() or 8
-    default_workers = DEFAULT_SAFE_MOVY_WORKERS if (host_cpus >= 8 or BASE_DIR.startswith("/srv/shadow")) else 4
-    os.environ.setdefault("SHADOW_MAX_MOVY_WORKERS", str(default_workers))
+    calculated_default = 12 if (host_cpus >= 12 and BASE_DIR.startswith("/srv/shadow")) else (DEFAULT_SAFE_MOVY_WORKERS if (host_cpus >= 8 or BASE_DIR.startswith("/srv/shadow")) else 4)
+    os.environ.setdefault("SHADOW_MAX_MOVY_WORKERS", str(calculated_default))
     os.environ.setdefault("SHADOW_ENABLE_17_ROTATION", "1" if BASE_DIR.startswith("/srv/shadow") else "0")
-    MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", str(default_workers)))
+    MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", str(calculated_default)))
     if "--daemon" in sys.argv:
         log("Starting in continuous 60s daemon mode...")
         while True:
