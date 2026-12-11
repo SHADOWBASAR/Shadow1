@@ -136,6 +136,7 @@ def test_kuzu_main_cli_path_validation_and_missing_sqlite(
 
 def test_native_bq_offline_tables_duckdb_ingestion(tmp_path: Path) -> None:
     """Verify native BigQuery offline manifest and 373k eval space load cleanly into DuckDB views and registry."""
+    pytest.importorskip("duckdb")
     duckdb_file = tmp_path / "shadow_pgq.duckdb"
 
     manifest_path = REPO_ROOT / "data" / "knowledge" / "sui_mainnet_offline_bq_vector_seed_manifest.json"
@@ -190,6 +191,7 @@ def test_native_bq_offline_tables_duckdb_ingestion(tmp_path: Path) -> None:
 
 def test_native_bq_offline_tables_graceful_neo4j_fallback(tmp_path: Path) -> None:
     """Verify loader gracefully degrades when Neo4j is offline without raising any exception."""
+    pytest.importorskip("duckdb")
     duckdb_file = tmp_path / "shadow_pgq_fallback.duckdb"
 
     res = load_native_bq_offline_tables_into_duckpgq_and_neo4j(
@@ -207,6 +209,7 @@ def test_native_bq_offline_tables_graceful_neo4j_fallback(tmp_path: Path) -> Non
 
 def test_arrow_parity_non_destructive_invariant(tmp_path: Path) -> None:
     """Verify Arrow IPC parity inspection respects F-28 zero-DB-reset contract."""
+    pytest.importorskip("duckdb")
     res = load_native_bq_offline_tables_into_duckpgq_and_neo4j(
         memory_dir=tmp_path,
         duckdb_path=tmp_path / "shadow_pgq_parity.duckdb",
