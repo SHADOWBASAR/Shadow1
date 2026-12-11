@@ -1,19 +1,44 @@
-# SHADOW — Kompletter Worktree-AST, Framework-Schnittstellen, Dataflow & Kombinations-Blueprint (Stand 2026-12-10, v22.1 / PKG-105+)
+# SHADOW — Kompletter Worktree-AST, Framework-Schnittstellen, Dataflow & Kombinations-Blueprint (Stand 2026-12-11, v23.1 / PKG-125 / HEAD 9b4ceaec)
 
 > **Pflicht-Referenz vor JEDER Code-, Test- oder Architekturarbeit (`~3.400` Tokens statt `200.000` Tokens Voll-Scan):**
-> Maschinenlesbarer Voll-AST aller Symbole/Aufrufer: [`docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`](memory/WORKTREE_AST_AND_WIRING_INDEX.json) · O(1) Post-Compact-Kapsel: [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) · Master-Kapitelindex (`L1–L4607`): [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json).
+> Maschinenlesbarer Voll-AST aller Symbole/Aufrufer: [`docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`](memory/WORKTREE_AST_AND_WIRING_INDEX.json) · O(1) Post-Compact-Kapsel: [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) · Master-Kapitelindex (`L1–L4904`): [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) · Modulare Pläne: [`docs/plans/sections/README.md`](plans/sections/README.md).
+
+---
+
+## 0. Einleitung & Drei-Zonen Lebenszyklus-Architektur (Entwicklung, CI-Gates & Produktion)
+
+Das Gesamtsystem SHADOW ist streng in drei getrennte Lebenszyklus-Zonen unterteilt:
+
+1. **Entwicklungs-Zone (`DEVELOPMENT`):**
+   - Lokaler Windows-Workspace `C:/Users/User/Desktop/Shadow1` auf Branch `feat/movy-01-06-integration`.
+   - Toolchain: Python 3.12 Virtualenv (`.venv`), Rust 1.83+ Workspace mit exakt 28 lokalen Crates und 28 Modulen in `rust_controller/src/` (`bound_local_crates_count() == 28`, `pub mod monitor;`).
+   - Keine Live-Mainnet-Transaktionen (0 unbefugte On-Chain-Writes); RocksDB-Forks laufen ausschließlich lokal (:9002/:9005).
+   - GitOps-Guard (`gitops_guard.py`) und SonarQube Secrets Scanner sichern jeden Commit ab.
+
+2. **Deployment- & CI-Gate-Zone (`GATE_AND_CI`):**
+   - Physisch isolierter Prüfbaum `C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe` (Commit `36eed4d`, 0 dirty / 0 untracked).
+   - Verbundene CI-Pipelines: GitHub PR `#3` (und `#2`), GitLab MR `!2` (6/6 Stages), Azure DevOps (`shadowbug/shadow`), SonarQube (`SHADOWBASAR_Shadow1`), CodeRabbit (`.coderabbit.yaml`).
+   - Pre-Flight Paritätsprüfung: `check_index_source_parity.py` (357 gehashte Symboldateien bit-identisch gegen HEAD `9b4ceaec`) und `validate_capability_trace_index.py` (17 Fähigkeiten, alle 8-Glieder-Ketten fehlerfrei, `RC=0`).
+
+3. **Produktions-Zone (`PRODUCTION_GCP` Frankfurt + Edge + LAN):**
+   - **GCP Node 1 Primary:** `shadow-spot-control` (`34.179.242.246`, intern `10.156.0.4`, Projekt `project-6edb9a2f-24f9-4dec-a8c`, `europe-west3-a`, 12 vCPU / 112 GiB RAM, 32 GiB `/dev/shm`, 10x Movy Worker in 4 Rollen `nice 5`, PARALLAX `:9002` CP `341905794`, Port `:9005` FREI, `rust_controller` :9090 IPC / :9101 Prom).
+   - **GCP Node 2 Heavy Verifier:** `instance-20261210-151437` (`35.234.72.132`, intern `10.156.0.2`, Projekt `shadow1-517117`, `europe-west3-b`, 8 vCPU / 64 GiB RAM, Ubuntu 24.04.5 LTS, `sui-prover + Boogie`, `Z3 + cvc5`, Kùzu CPG AST 78k, Neo4j 5.26 `:7687/:7474`, `Revela`, `Skry Datalog`, `Knowdit`, PARALLAX `:9006` Patched Control Fork). Inter-VM VPC-Latenz < 1 ms.
+   - **Edge Jetson Orin:** `or@192.168.178.36` (sm_87 CUDA 13.2, 8-Op GPU Sparse-Leontief, asynchroner SHA-256 Receipt Push).
+   - **LAN Prover PC:** `ff@192.168.178.41` (Heavy Prover / Witness Worker, offline/LAN).
+   - **Persistentes 15-Minuten Backup:** Systemd `shadow-persistent-backup.timer` mit WAL-safem SQLite `.backup()` spiegelt 6.365 Dateien / 78,07 MB auf zwei permanente SSDs (Node 1 200 GB SSD + Node 2 242 GB SSD).
+   - **Archiv:** Historische Azure VM `40.90.237.97` ist deallokiert; Cosmos DB & Foundry IQ dienen als Offline-Archive.
 
 ---
 
 ## 1. Exakte Worktree- & Codebase-AST-Karte (Gemessener Ist-Stand — Anti-Wildwuchs!)
 
 ### 1.1 Die 3 Git-Worktrees & 4-Knoten-Topologie
-- **Primär-Entwicklung:** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration`, aktualisiert `2026-12-09`)
+- **Primär-Entwicklung:** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration`, aktualisiert `2026-12-11`)
 - **Sauberes Prüf-/Gate-Worktree:** `C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe` (`36eed4d`, `0` dirty/`0` untracked)
 - **Historischer Main-Referenzbaum:** `C:/Users/User/Desktop/Shadow1-main` (`main` @ `0ab16ba` — niemals blind mergen!)
-- **4-Knoten-Topologie & Cloud-Laufzeitziele (Stand 2026-12-10):**
-  - **GCP Spot Primary (Ausführung & 12 Movy-Worker):** `shadow-spot-control` (`34.179.193.198`, Projekt `project-6edb9a2f-24f9-4dec-a8c`, `europe-west3-a`, `12 vCPU / 112 GiB`, `/dev/shm = 32 GiB`, Konten `Ersin.basar@web.de` / IAP `sketchupersin85@gmail.com`).
-  - **GCP Heavy Verifier VM (Formal, Kùzu AST/CFG & Revela — Aktiv ab PKG-96 / v22.1):** `instance-20261210-151437` (`35.234.72.132` / `10.156.0.2`, Projekt `shadow1-517117`, `europe-west3-b`, `8 vCPU / 64 GiB RAM`, Ubuntu 24.04.5 LTS, sui-prover, z3, cvc5, movy v0.0.4, tree-sitter-move AST/CFG Kùzu-Engine, Neo4j 5.26, Patched Fork :9006; ersetzt die deallokierte historische Azure VM).
+- **4-Knoten-Topologie & Cloud-Laufzeitziele (Stand 2026-12-11):**
+  - **GCP Spot Primary (Ausführung & 10 Movy-Worker):** `shadow-spot-control` (`34.179.242.246` / intern `10.156.0.4`, Projekt `project-6edb9a2f-24f9-4dec-a8c`, `europe-west3-a`, `12 vCPU / 112 GiB`, `/dev/shm = 32 GiB`, Konten `Ersin.basar@web.de` / IAP `sketchupersin85@gmail.com`; 200 GB permanente Zusatz-SSD mounted unter `/srv/shadow` auf `/dev/sdb`).
+  - **GCP Heavy Verifier VM (Formal, Kùzu AST/CFG & Revela — Aktiv ab PKG-96 / v22.1 / v23.1):** `instance-20261210-151437` (`35.234.72.132` / `10.156.0.2`, Projekt `shadow1-517117`, `europe-west3-b`, `8 vCPU / 64 GiB RAM`, Ubuntu 24.04.5 LTS, 250 GB pd-ssd, sui-prover, z3, cvc5, movy v0.0.4, tree-sitter-move AST/CFG Kùzu-Engine, Neo4j 5.26, Patched Fork :9006; ersetzt die deallokierte historische Azure VM).
   - **Historische Azure-Referenz (Deallokiert / Archiv):** `azure-shadow-control` (`40.90.237.97`, `Standard_E8ds_v4`, deallokiert; Rollen voll durch GCP Heavy Verifier VM übernommen).
   - **Jetson Orin Edge GPU:** `or@192.168.178.36` (CUDA `13.2`, `sm_87`, asynchroner 8-Op Sparse-Leontief Co-Prozessor).
   - **Ubuntu LAN-PC:** `ff@192.168.178.41` (entkoppelter optionaler Batch-Prover / LAN-UI).
@@ -23,11 +48,12 @@
 |---|---:|---|---|
 | **Rust Controller** | **`28` Module** | `rust_controller/src/`: `main.rs`, `lib.rs` (`bound_local_crates_count()==28`), `monitor.rs`, `bandit_policy.rs`, `scheduler.rs`, `scheduler_mmode.rs`, `mission_filter.rs`, `search_space_4d.rs`, `search_planner.rs`, `invariant_synthesizer.rs`, `property_spec.rs`, `generated_invariants.rs`, `vm_execution_bridge.rs`, `framework_adapters.rs`, `prover_smt.rs`, `parallax_fork.rs`, `kuzu_cache.rs`, `dual_graph.rs`, `storage_router.rs`, `multi_protocol_aggregator.rs`, `validation_gate.rs`, `result_schema.rs`, `offline_poc_bundle.rs`, `cloud_sync.rs` u. a. | **Crate-/Modulsperre (`F-27`):** Keine neuen Module/Crates ohne echten Aufrufer + Test + Owner-Freigabe; nichts aushängen! |
 | **Lokale Denksystem-Crates** | **`36` `Cargo.toml` (`28` direkt in Controller gebunden)** | `crates/` (`graph-projection`, `graph-store`, `scheduler`, `search-planner`, `validators`, `property-backends`, `campaign-controller`, `replay`, `model-router`), `crates_movy_adapted/` (`smt`, `orchestrator`, `dof`, `flash`, `graph`, `oracles`, `sequence`), `adapters/` (`sui-simulation`, `decompiler`, `sui-prover`, `rust-fuzz`, `sui-compiler`), `agents/` (`planner`, `specification-author`, `framework-specialist`, `domain-curator`, `skeptic`, `maintenance`) | Bestehende Crates gezielt erweitern (z. B. `CsrMatrixF64` in `graph-projection`, `PrequentialHedgeCalibrator` in `scheduler`). |
-| **Movy v0.0.4 Core** | **`10` Crates** | `external_frameworks/movy/crates/`: `movy`, `movy-fuzz`, `movy-static-analysis`, `movy-analysis`, `movy-replay`, `movy-sui`, `movy-types`, `movy-sui-stds`, `movy-fork-tests`, `movy-aptos` | Aktiver Zero-Belobog-Ausführungskern; keine `-f`-Löschflags auf aktive Runs! |
-| **Python Kognition & Workflow** | **`25` Module** | `src/sui_audit_workflow/`: `scheduler.py`, `nonlinear_graph_engine.py`, `combinatorics_engine.py`, `cartography_and_4maps.py`, `property_spec.py`, `framework_execution_matrix.py`, `real_framework_runner.py`, `triplet_matrix_and_control.py`, `anti_fp_gate.py`, `defensive_math_and_antifp_guard.py`, `protocol_analyzers.py`, `adk_canonical_pipeline.py`, `knowledge_store.py`, `openclaw_sol_client.py` u. a. | Nur bestehende Module konsistent erweitern; vor Änderung alle Aufrufer im AST-Index prüfen! |
-| **Python Edge-Memory & Graphen** | **`11` Module** | `edge_memory/`: `kuzu_cpg_engine.py`, `sophia_episodic_memory.py`, `cognee_ecl_feedback.py`, `cognee_ecl_pipeline.py`, `graphnosis_engine.py`, `puma_symbolic_engine.py`, `sync_unified_multi_graph.py`, `recovery_loop.py`, `offline_timeseries_parity.py`, `move_rules.metta` | Strikter Single-Writer pro DB (`edge_recovery.writer.lock`, `sophia_sqlite.writer.lock`). |
-| **Quality Atlas & Leontief** | **`6` Module (`10` Pilot-Module in `4` `research/*`-Ordnern)** | `research/quality_atlas/`: `atlas.py`, `evidence_cube.py`, `effort_leontief.py`, `release_learning.py`, `five_conditions.py` u. a. | Kanonisches ID- & Provenienz-Rückgrat (`Quellenstand -> Version -> Snapshot -> Property -> Artefakt -> Status`). |
-| **Skripte (`scripts/`)** | **`38` AKTIV** vs. **`141` ALT/UNREFERENZIERT** | **Kanonisch aktiv:** `scripts/shadow_movy_l0_l9_engine.py`, `scripts/movy_dual_solver_sync_orchestrator.py`, `scripts/real_dual_solver_smt_racer.py`, `scripts/pyth_price_info_reader.py`, `scripts/monitoring/{shadow_prometheus_exporter,shadow_closed_loop_and_telemetry_engine,shadow_runtime_snapshot}.py`, `scripts/indexing/{verified_knowledge_store_reader,codewissen_selection_reader,codewissen_static_map,build_worktree_ast_and_wiring_index}.py`, `scripts/release/{gitops_guard,build_release_manifest}.py`, `scripts/ops/{build_lossless_master_router,sync_swarm_and_architecture_memory}.py` | **STRIKTES VERBOT:** Niemals ein 180. Ad-hoc-Skript anlegen und niemals eines der `141` unreferenzierten Alt-Skripte blind verdrahten! |
+| **Movy v0.0.4 Core** | **`10` Crates** | `external_frameworks/movy/crates/`: `movy`, `movy-fuzz`, `movy-static-analysis`, `movy-analysis`, `movy-replay`, `movy-sui`, `movy-types`, `movy-sui-stds`, `movy-fork-tests`, `movy-aptos` (`491 pub fn`s) | Aktiver Zero-Belobog-Ausführungskern; keine `-f`-Löschflags auf aktive Runs! |
+| **sui-prover Workspace** | **`5` Crates** | `external_frameworks/sui-prover/crates/` (`1.495 pub fn`s) | Formale Verifikation; MSL Spezifikationen & Boogie Modell-Generierung. |
+| **Python Kognition & Workflow** | **`26` Module** | `src/sui_audit_workflow/`: `mcp_server.py`, `adk_canonical_pipeline.py`, `anti_false_positive_validator.py`, `property_spec.py`, `scheduler.py`, `nonlinear_graph_engine.py`, `combinatorics_engine.py`, `cartography_and_4maps.py`, `framework_execution_matrix.py`, `real_framework_runner.py`, `triplet_matrix_and_control.py`, `anti_fp_gate.py`, `defensive_math_and_antifp_guard.py`, `protocol_analyzers.py`, `knowledge_store.py`, `openclaw_sol_client.py` u. a. | Nur bestehende Module konsistent erweitern; vor Änderung alle Aufrufer im AST-Index prüfen! (12 Kat. A, 16 Kat. B, 10 Kat. C). |
+| **Python Edge-Memory & Graphen** | **`12` Module** | `edge_memory/`: `jetson_shadow_daemon.py`, `kuzu_cpg_engine.py`, `sophia_episodic_memory.py`, `cognee_ecl_feedback.py`, `cognee_ecl_pipeline.py`, `graphnosis_engine.py`, `puma_symbolic_engine.py`, `sync_unified_multi_graph.py`, `recovery_loop.py`, `offline_timeseries_parity.py`, `move_rules.metta` u. a. | Strikter Single-Writer pro DB (`edge_recovery.writer.lock`, `sophia_sqlite.writer.lock`). |
+| **Quality Atlas & Leontief** | **`9` Module (`13` Pilot-Module in `4` `research/*`-Ordnern)** | `research/quality_atlas/`: `atlas.py`, `evidence_cube.py`, `effort_leontief.py`, `release_learning.py`, `five_conditions.py` u. a. | Kanonisches ID- & Provenienz-Rückgrat (`Quellenstand -> Version -> Snapshot -> Property -> Artefakt -> Status`). |
+| **Skripte (`scripts/`)** | **`55` AKTIV REFERENZIERT** vs. **`3` UNREFERENZIERT AUXILIARY** | **Kanonisch aktiv:** `scripts/shadow_movy_l0_l9_engine.py`, `scripts/movy_dual_solver_sync_orchestrator.py`, `scripts/real_dual_solver_smt_racer.py`, `scripts/pyth_price_info_reader.py`, `scripts/ops/shadow_persistent_backup.py`, `scripts/monitoring/{shadow_prometheus_exporter,shadow_closed_loop_and_telemetry_engine,shadow_runtime_snapshot}.py`, `scripts/indexing/{verified_knowledge_store_reader,codewissen_selection_reader,codewissen_static_map,build_worktree_ast_and_wiring_index}.py`, `scripts/release/{gitops_guard,build_release_manifest}.py`, `scripts/ops/{build_lossless_master_router,sync_swarm_and_architecture_memory}.py` | **STRIKTES VERBOT:** Niemals neue Ad-hoc-Skripte anlegen und unreferenzierte Alt-Skripte nicht blind verdrahten! |
 
 ---
 
@@ -138,9 +164,16 @@ Maßgebliche Quelle: [`data/knowledge/sui_mainnet_live_registry.json`](../data/k
 
 ---
 
-## 8. Aktualisierter 4-Tabellen-AST-Index & Neue Schlüsselsymbole (`2026-11-25`, `HEAD 44092ae`)
+## 8. Aktualisierter 4-Tabellen-AST-Index & Neue Schlüsselsymbole (`2026-12-11`, `HEAD 9b4ceaec`)
 
-Neu erzeugt über `scripts/indexing/build_worktree_ast_and_wiring_index.py` in [`docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`](memory/WORKTREE_AST_AND_WIRING_INDEX.json) (`3.919` `symbols_catalog`, `55` `call_edges`, `20` `dataflow_and_schemas`, `13` `blast_radius_view`; `movy_pub_fns = 490`, `sui_prover_pub_fns = 1.495`, `bound_in_rust_controller_crates = 28`):
+Neu erzeugt über `scripts/indexing/build_worktree_ast_and_wiring_index.py` in [`docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`](memory/WORKTREE_AST_AND_WIRING_INDEX.json) (`4.862` `symbols_catalog_entries`, `84` `call_edges_entries`, `21` `dataflow_and_schemas_entries`, `13` `blast_radius_view_entries`; `movy_pub_fns = 491`, `sui_prover_pub_fns = 1.495`, `bound_in_rust_controller_crates = 28`):
+- **System-Index (`artifacts/system-index/summary.json`):** `files`: 6.983 | `source_files_hashed`: 1.979 | `symbols`: 6.322 (`python_ast`: 3.698, `rust_lexical`: 2.624) | `local_python_import_edges`: 480 | `parse_errors`: 0.
+- **Paritäts-Prüfung (`check_index_source_parity.py`):** 357 gehashte Symboldateien bit-identisch gegen HEAD `9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0` verifiziert (`changed_since_anchor: []`, `dirty_now: []`, `missing: []`).
+- **Fähigkeiten-Matrix (`validate_capability_trace_index.py`):** 17 Fähigkeiten, alle 8-Glieder-Ketten und Markdown-Anker validiert (`RC=0`).
+- **Python-Wiring Klassifizierung (`artifacts/system-index/PYTHON_WIRING_AUDIT.json`):**
+  * **Kategorie A (12 Module aktiv in Daemons / MCP / Controller):** `src/sui_audit_workflow/mcp_server.py`, `adk_canonical_pipeline.py`, `anti_false_positive_validator.py`, `property_spec.py`, `edge_memory/jetson_shadow_daemon.py`, `cognee_ecl_feedback.py`, `graphnosis_engine.py`, `kuzu_cpg_engine.py`, `puma_symbolic_engine.py`, `recovery_loop.py`, `sophia_episodic_memory.py`, `sync_unified_multi_graph.py`.
+  * **Kategorie B (16 Module für CLI / Ops / Monitoring):** `anti_fp_gate.py`, `asi_arch_swarm.py`, `azure_paths.py`, `cartography_and_4maps.py`, `combinatorics_engine.py`, `defensive_math_and_antifp_guard.py` u. a.
+  * **Kategorie C (10 Prototypen / Offline):** Durch Rust-Controller abgelöst (`real_framework_runner.py`, `scheduler.py`, `z3_formal_prover.py` u. a.).
 - **Movy `QF_BV 256` (`z3::ast::BV`) in `external_frameworks/movy`:** `u256_to_bv256` (`concolic.rs:138`), `bv_from_u256` (`concolic.rs:153`), `resize_bv_unsigned` (`concolic.rs:158`), `u256_to_bv` (`concolic.rs:171`), `bv_mask_bits` (`concolic.rs:183`), `max_bv_bits` (`concolic.rs:194`), `solve` (`movy-fuzz/src/solver.rs:171`).
 - **Multi-Graph HDC & IPC-Telemetrie (`edge_memory/sync_unified_multi_graph.py`):** `compute_hdc_hv64_signature` (`:2464`), `record_ipc_stream_telemetry_row` (`:2488`).
 - **Supra-DIIM Privileg-Selektoren (`scripts/movy_dual_solver_sync_orchestrator.py`):** `resolve_supradiim_privilege_selectors` (`:1066`).
@@ -150,10 +183,10 @@ Neu erzeugt über `scripts/indexing/build_worktree_ast_and_wiring_index.py` in [
 
 ## 9. Mermaid-Architektur- & Topologie-Diagramme (Syntax-Validiert, 0 HTML-Tags)
 
-### 9.1 4-Knoten-Topologie & Cloud-Laufzeitziele (Dual-GCP Frankfurt v22.1)
+### 9.1 4-Knoten-Topologie, Cloud-Laufzeitziele & Persistenter Mirror (Dual-GCP Frankfurt v23.1)
 ```mermaid
 flowchart TD
-    subgraph GCP_NODE1["GCP Node 1 Primary (shadow-spot-control: 34.179.193.198)"]
+    subgraph GCP_NODE1["GCP Node 1 Primary: shadow-spot-control (34.179.242.246)"]
         GCP_OS["12 vCPU / 112 GiB RAM / /dev/shm 32 GiB"]
         GCP_CTRL["rust_controller (:9090)"]
         GCP_PROM["Prometheus Exporter (:9101)"]
@@ -161,18 +194,19 @@ flowchart TD
         GCP_MOVY["10x Movy v0.0.4 Workers (nice 5) + Online Sui Hydration"]
         GCP_FORK_UNP["PARALLAX Fork Unpatched (:9002, CP 341905794)"]
         GCP_FREE["Port :9005 FREI (fuer Fuzzing entkoppelt)"]
+        GCP_DATA_SSD["200 GB Persistent SSD /srv/shadow (/dev/sdb)"]
         GCP_CTRL --> GCP_IPC
         GCP_IPC --> GCP_MOVY
         GCP_CTRL --> GCP_PROM
         GCP_CTRL --> GCP_FORK_UNP
     end
 
-    subgraph GCP_NODE2["GCP Node 2 Heavy Formal & Graph (instance-20261210-151437: 35.234.72.132)"]
-        N2_OS["8 vCPU / 64 GiB RAM / Ubuntu 24.04.5 LTS"]
-        N2_NEO["Neo4j 5.26 Community (:7474/:7687) & DuckPGQ"]
-        N2_FORMAL["Asymptotic sui-prover & Boogie & Z3/cvc5"]
+    subgraph GCP_NODE2["GCP Node 2 Heavy Formal & Graph: instance-20261210-151437 (35.234.72.132)"]
+        N2_OS["8 vCPU / 64 GiB RAM / Ubuntu 24.04.5 LTS / 250 GB pd-ssd"]
+        N2_NEO["Neo4j 5.26 Community (:7474/:7687, Cartesian Fix) & DuckPGQ"]
+        N2_FORMAL["Asymptotic sui-prover & Boogie & Z3/cvc5 SMT Racer"]
         N2_DEC["Revela Decompiler & Skry Datalog & Knowdit"]
-        N2_CPG["Kùzu CPG AST Engine (78k AstNodes, 19k CpgNodes)"]
+        N2_CPG["Kuzu CPG AST Engine (78k AstNodes, 19k CpgNodes)"]
         N2_FORK_PATCH["PARALLAX Fork Patched Overlay (:9006)"]
     end
 
@@ -195,6 +229,14 @@ flowchart TD
         LT_SEEDS["Offline BQ Vector Seeds (114 Dateien / 74.652 Zeilen)"]
     end
 
+    subgraph BACKUP_MIRROR["Persistenter 15-Minuten SSD-Mirror Backup"]
+        BKP_TIMER["shadow-persistent-backup.timer (alle 15 Min)"]
+        SSD1["Node 1 200GB SSD (/srv/shadow/prod/backups/live_state_mirror/)"]
+        SSD2["Node 2 242GB SSD (/srv/shadow/backups/node1_spot_mirror/)"]
+        BKP_TIMER -->|WAL-safe sqlite3 .backup| SSD1
+        BKP_TIMER -->|Inter-VM SCP Mirror| SSD2
+    end
+
     GCP_NODE1 <-->|Frankfurt Inter-VM VPC Tunnel latency lt 1ms| GCP_NODE2
     LAPTOP <-->|IAP SSH / Git / State Sync| GCP_NODE1
     LAPTOP <-->|IAP SSH / State Sync| GCP_NODE2
@@ -203,6 +245,7 @@ flowchart TD
     JETSON -->|Asynchrone Leontief-Receipts SHA-256| GCP_NODE1
     JETSON -->|Asynchrone Leontief-Receipts SHA-256| GCP_NODE2
     GCP_NODE2 -->|Grounded SMT & Formal Witness Feed & CPG| GCP_NODE1
+    GCP_IPC -.->|State Snapshots| BKP_TIMER
 ```
 
 ### 9.2 Port-Entkopplung & Online-Hydrierung (:9002 vs :9005 frei vs :9006 patched)

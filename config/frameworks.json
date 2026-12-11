@@ -1,7 +1,8 @@
 {
   "schema_version": 1,
-  "verified_on": "2026-11-17",
-  "policy": "Zero-Belobog; executable discovery is not a proof or campaign result. Bound to active GCP target shadow-511912. No cloud calls in readiness checks.",
+  "verified_on": "2026-12-11",
+  "updated_at": "2026-12-11",
+  "policy": "Zero-Belobog; executable discovery is not a proof or campaign result. Bound to active GCP Dual-Node target (Node 1 34.179.242.246 / Node 2 35.234.72.132, project-6edb9a2f-24f9-4dec-a8c). No cloud calls in readiness checks.",
   "frameworks": [
     {
       "id": "movy",
@@ -100,7 +101,8 @@
       "vm_installed_binaries": [
         "/usr/local/bin/movy",
         "/mnt/disks/shadow-data/bin/movy"
-      ]
+      ],
+      "live_runtime_status": "Active across 28 DeFi targets on Node 1 (>3M executions, 10 workers nice 5); 0 memory segfaults; benign kriya TypeConversionOracle cast audited."
     },
     {
       "id": "sui-prover",
@@ -126,7 +128,8 @@
       "install": "cargo install --locked --path external_frameworks/sui-prover/crates/sui-prover; vendored source revision follows SHADOW repository commit and Cargo.lock. Requires Boogie and Z3.",
       "vm_binary": "/usr/local/bin/sui-prover",
       "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/sui-prover",
-      "vm_status": "Verified working on shadow-control (`sui-prover 1.5.3` + `boogie 3.5.8.0` + `z3 4.11.2`): real proof pass on spec package with MoveStdlib/Sui/Prover deps and counterexample `n = 1u256` on checked_shlw_spec_Check; in-place run on User-owned `move_targets/cetus_clmm_specs` hits `Move.lock` `0600` permission denied for non-`User` SSH accounts, and explicit `Sui` dependency disables implicit `SuiProver`."
+      "vm_status": "Verified working on shadow-control (`sui-prover 1.5.3` + `boogie 3.5.8.0` + `z3 4.11.2`): real proof pass on spec package with MoveStdlib/Sui/Prover deps and counterexample `n = 1u256` on checked_shlw_spec_Check; in-place run on User-owned `move_targets/cetus_clmm_specs` hits `Move.lock` `0600` permission denied for non-`User` SSH accounts, and explicit `Sui` dependency disables implicit `SuiProver`.",
+      "live_runtime_status": "Scoped rotating stdlib spec verification on Node 2 completes in 1.78s (RC=0, down from >45s timeout)."
     },
     {
       "id": "boogie",
@@ -149,7 +152,8 @@
       "blocker": "Requires .NET 8+ runtime and pinned NuGet tool installation.",
       "install": "dotnet tool install --tool-path <tools>/boogie Boogie --version 3.5.8; expose executable using SHADOW_BOOGIE_BIN and BOOGIE_EXE for the prover.",
       "vm_binary": "/usr/local/bin/boogie",
-      "vm_status": "Verified working (`Boogie program verifier version 3.5.8.0`) as `BOOGIE_EXE` backend for `sui-prover 1.5.3`."
+      "vm_status": "Verified working (`Boogie program verifier version 3.5.8.0`) as `BOOGIE_EXE` backend for `sui-prover 1.5.3`.",
+      "live_runtime_status": "Boogie 3.5.8.0 active as backend for sui-prover on Node 2 (1.78s scoped run)."
     },
     {
       "id": "certora-cvlm",
@@ -252,7 +256,8 @@
       "vm_binary": "/usr/local/bin/revela",
       "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/sui-revela",
       "vm_checkout_revision": "a4b8b2145678e0105a3c5cf85fd8f44126edb2d5",
-      "vm_status": "Verified working (`move-decompiler 1.0.1-alpha`) on canonical mainnet `0xA11CEB0B` `.mv` bytecode: 11/11 Cetus Mainnet modules and 8/8 Sui Bridge modules decompiled (`RC=0`); fails with `BAD_MAGIC` (`RC=101`) on local Move 2024 `deadc0de`-header `.mv` builds."
+      "vm_status": "Verified working (`move-decompiler 1.0.1-alpha`) on canonical mainnet `0xA11CEB0B` `.mv` bytecode: 11/11 Cetus Mainnet modules and 8/8 Sui Bridge modules decompiled (`RC=0`); fails with `BAD_MAGIC` (`RC=101`) on local Move 2024 `deadc0de`-header `.mv` builds.",
+      "live_runtime_status": "Revela v1.0.0 decompilation verified in Node 2 pipeline completing in 1.13ms (RC=0)."
     },
     {
       "id": "movescanner",
@@ -278,7 +283,8 @@
       "install": "Supply canonical repository, immutable revision, documented entrypoint and template fixtures. No guessed package or URL.",
       "vm_binary": "/mnt/disks/shadow-data/bin/move-scanner",
       "vm_binary_sha256": "dd99a8324be9ea474c85091e62cb8dbc123f50bd92369ced2f1e14a67939c7e2",
-      "vm_status": "Custom Python regex 12-template (`CAP-01..TIME-12`) scanner (`MoveScanner_v1.0_12Templates`) verified on shadow-control against cetus_clmm (RC=0, 14 files scanned, 36 Rule-8 `balance::join` lints filtered, 209 findings); writes `/dev/shm/shadow/movescanner_results/movescanner_796_analysis.json`, separates Gate A `gate_a_calibration_only`."
+      "vm_status": "Custom Python regex 12-template (`CAP-01..TIME-12`) scanner (`MoveScanner_v1.0_12Templates`) verified on shadow-control against cetus_clmm (RC=0, 14 files scanned, 36 Rule-8 `balance::join` lints filtered, 209 findings); writes `/dev/shm/shadow/movescanner_results/movescanner_796_analysis.json`, separates Gate A `gate_a_calibration_only`.",
+      "live_runtime_status": "12 Move templates (CAP-01..TIME-12) verified in Node 2 pipeline completing in 0.23s (RC=0)."
     },
     {
       "id": "skry",
@@ -308,7 +314,8 @@
       "vm_binary": "/usr/local/bin/skry",
       "vm_binary_sha256": "40c96d8cbdce60cb7a54214ca27008529d2512cadbade6f31117f473fff9d3a1",
       "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/skry",
-      "vm_status": "VERIFIED WORKING FOR ALL USERS: Replaced restricted symlink `third-party/sui/external-crates -> /home/User/.move/...` with world-readable (`a+rX`) 5.5M copy of `move/tooling/tree-sitter`. Verified both as `User` and non-`User` SSH account on `cetus_clmm` (14 files, 21 LOW violations, `capgraph.mmd` + 15 `.facts.md`, RC=1 on findings) and `deepbook` (21 files, 11 LOW violations, `capgraph.mmd` + 22 `.facts.md`, RC=1 on findings)."
+      "vm_status": "VERIFIED WORKING FOR ALL USERS: Replaced restricted symlink `third-party/sui/external-crates -> /home/User/.move/...` with world-readable (`a+rX`) 5.5M copy of `move/tooling/tree-sitter`. Verified both as `User` and non-`User` SSH account on `cetus_clmm` (14 files, 21 LOW violations, `capgraph.mmd` + 15 `.facts.md`, RC=1 on findings) and `deepbook` (21 files, 11 LOW violations, `capgraph.mmd` + 22 `.facts.md`, RC=1 on findings).",
+      "live_runtime_status": "Non-interactive scoped execution on Node 2 with DEVNULL stdin completes in 0.24s (RC=0); all 154 static violations audited as False Positives."
     },
     {
       "id": "knowdit",
@@ -345,7 +352,8 @@
       "vm_parser_binary": "/usr/local/bin/knowdit-parser",
       "vm_parser_binary_sha256": "dbe68e0c6faeaba341c2f2adeaf957393fb8b38abaf6db78b8c6ca431679ed0c",
       "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/Sui_Move_to_Knowledge_Graph",
-      "vm_status": "VERIFIED WORKING (`RC=0`): `knowdit-parser` compiled cleanly from e106a3a6 + `patches/knowdit_smitkg.patch` and installed to `/usr/local/bin/knowdit-parser` & `/mnt/disks/shadow-data/bin/knowdit-parser`. `scripts/knowdit_rex_ityfuzz_graph_engine.py` analyzes real `--package <dir>` targets (`sudo -u User /usr/local/bin/knowdit --package ...`): `deepbook` (`knowdit-parser+move-ast`: 606 bytecode nodes, 2116 bytecode edges, 21 modules, 549 functions, 1725 call edges, 0 warnings), `navi_prime` (`knowdit-parser+move-ast`: 26 bytecode nodes, 56 bytecode edges, 47 call edges), `cetus_clmm` (`move-ast`: 14 modules, 75 structs, 293 functions, 18 capabilities, 135 call edges, 11 shared objects)."
+      "vm_status": "VERIFIED WORKING (`RC=0`): `knowdit-parser` compiled cleanly from e106a3a6 + `patches/knowdit_smitkg.patch` and installed to `/usr/local/bin/knowdit-parser` & `/mnt/disks/shadow-data/bin/knowdit-parser`. `scripts/knowdit_rex_ityfuzz_graph_engine.py` analyzes real `--package <dir>` targets (`sudo -u User /usr/local/bin/knowdit --package ...`): `deepbook` (`knowdit-parser+move-ast`: 606 bytecode nodes, 2116 bytecode edges, 21 modules, 549 functions, 1725 call edges, 0 warnings), `navi_prime` (`knowdit-parser+move-ast`: 26 bytecode nodes, 56 bytecode edges, 47 call edges), `cetus_clmm` (`move-ast`: 14 modules, 75 structs, 293 functions, 18 capabilities, 135 call edges, 11 shared objects).",
+      "live_runtime_status": "Verified in Node 2 pipeline completing in 0.27s (RC=0)."
     },
     {
       "id": "rex",
@@ -387,7 +395,8 @@
       "vm_binary": "/usr/local/bin/ityfuzz",
       "vm_binary_sha256": "4b63879e7ed2ac09076a00d54c53def70aa00f672a0413dd44e7633b4cd7c2ae",
       "vm_checkout_path": "/mnt/disks/shadow-data/upstream_frameworks/ityfuzz",
-      "vm_status": "COMPILED_CLI_OK_RUNTIME_BYTECODE_VERSION_MISMATCH: `66M` release binary installed (`/usr/local/bin/ityfuzz`, `/mnt/disks/shadow-data/bin/ityfuzz`); `--help` and `move --help` pass (`RC=0`); `ityfuzz move -t <pkg>/build` hits `PartialVMError { major_status: UNKNOWN_VERSION }` (`RC=101`) on current Move v6/v7 packages."
+      "vm_status": "COMPILED_CLI_OK_RUNTIME_BYTECODE_VERSION_MISMATCH: `66M` release binary installed (`/usr/local/bin/ityfuzz`, `/mnt/disks/shadow-data/bin/ityfuzz`); `--help` and `move --help` pass (`RC=0`); `ityfuzz move -t <pkg>/build` hits `PartialVMError { major_status: UNKNOWN_VERSION }` (`RC=101`) on current Move v6/v7 packages.",
+      "live_runtime_status": "Circuit-broken with UNSUPPORTED_MOVE_V6_V7_BYTECODE; bandit policy awards 0 UCB reward."
     },
     {
       "id": "parallax",
@@ -412,7 +421,8 @@
       "blocker": "Exact fork runner implementation/build source and snapshot provenance unresolved. Adapter and historical port claims do not prove local running services.",
       "install": "Provide pinned fork source and checkpoint snapshots, then validate offline state and gRPC protocol. Readiness does not start or contact services.",
       "vm_binary": "/usr/local/bin/sui-fork-real",
-      "vm_status": "Verified LIVE on `127.0.0.1:9002` (Epoch `1296`, CP `339738000`) and `127.0.0.1:9005` (Epoch `1302`, CP `341905794`); `sui-fork-real status --json` succeeds and both ports complete HTTP/2 Tonic gRPC SETTINGS handshake (`39` bytes), rejecting HTTP/1.1 (`400 Bad Request`)."
+      "vm_status": "Verified LIVE on `127.0.0.1:9002` (Epoch `1296`, CP `339738000`) and `127.0.0.1:9005` (Epoch `1302`, CP `341905794`); `sui-fork-real status --json` succeeds and both ports complete HTTP/2 Tonic gRPC SETTINGS handshake (`39` bytes), rejecting HTTP/1.1 (`400 Bad Request`).",
+      "live_runtime_status": "sui-fork-real active on :9002 (unpatched CP 339738000), :9006 (patched overlay on Node 2 via reverse tunnel), and :9005 free in standby."
     },
     {
       "id": "sui-move-lint",
@@ -440,6 +450,19 @@
       "install": "Install official MystenLabs sui 1.69.1 CLI binary to /usr/local/bin/sui.",
       "vm_binary": "/usr/local/bin/sui",
       "vm_status": "Verified working (`sui 1.69.1`) with `--offline --lint` (W99001..W99011 Move 2024 lint checks) on both GCP shadow-control and Azure 40.90.237.97."
+    },
+    {
+      "id": "belobog",
+      "name": "Belobog Concolic Fuzzer (Excluded / Zero-Belobog)",
+      "required": false,
+      "status": "EXCLUDED",
+      "policy": "Zero-Belobog: forbidden by F-27/F-28 invariants; fully replaced by sovereign Movy v0.0.4 + PARALLAX local replay (:9002/:9005). 0 runtime executions.",
+      "versions": [],
+      "binary": null,
+      "env": "SHADOW_BELOBOG_BIN_FORBIDDEN",
+      "probe": [],
+      "source_paths": [],
+      "live_runtime_status": "Strictly excluded from execution path. 0 processes, 0 calls."
     }
   ]
 }

@@ -1996,7 +1996,7 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
     }
 
     let mut pos = 8;
-    let mut schema_fields: Vec<String> = Vec::new();
+    let mut schema_fields: Vec<(String, u8)> = Vec::new();
     let mut snapshot_sha256: Option<String> = None;
     let mut checkpoint_seq: Option<u64> = None;
     let mut records: Vec<LeontiefAtlasPrior> = Vec::new();
@@ -2134,7 +2134,12 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                         let f_pos = f_ref + rel_f;
                         if let Some(name_ref) = get_field_off(meta, f_pos, 0)? {
                             let name = read_string(meta, name_ref)?;
-                            schema_fields.push(name);
+                            let type_id = if let Some(t_pos) = get_field_off(meta, f_pos, 2)? {
+                                *meta.get(t_pos).unwrap_or(&0)
+                            } else {
+                                0
+                            };
+                            schema_fields.push((name, type_id));
                         }
                     }
                 }
@@ -2188,98 +2193,192 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                 let mut bool_cols: std::collections::HashMap<String, Vec<bool>> = std::collections::HashMap::new();
 
                 let mut buf_idx = 0;
-                for col_name in &schema_fields {
+                for (col_name, type_id) in &schema_fields {
+                    // Arrow FlatBuffers Type enum (Schema.fbs):
+                    // 1 = Null (0 buffers)
+                    // 4 = Binary, 5 = Utf8, 19 = LargeBinary, 20 = LargeUtf8 (3 buffers: validity, offsets, data)
+                    // 2 = Int, 3 = FloatingPoint, 6 = Bool, 7 = Decimal, 8 = Date, 9 = Time,
+                    // 10 = Timestamp, 11 = Interval, 15 = FixedSizeBinary, 18 = Duration (2 buffers: validity, data)
+                    let is_var_len = *type_id == 4
+                        || *type_id == 5
+                        || *type_id == 19
+                        || *type_id == 20
+                        || matches!(
+                            col_name.as_str(),
+                            "doc_package_key"
+                                | "move_package_digest"
+                                | "module_fn"
+                                | "target_key"
+                                | "protocol_slug"
+                                | "target_id"
+                                | "mission_id"
+                                | "recommended_arm"
+                                | "imported_at"
+                                | "describes_code_at"
+                                | "modeled_effect_lag"
+                                | "hdc_hv64_hex"
+                                | "snapshot_sha256"
+                        );
+                    let stride = if is_var_len {
+                        3
+                    } else if *type_id == 1 {
+                        0
+                    } else {
+                        2
+                    };
+
+                    if buf_idx + stride > buffers.len() {
+                        return Err(format!(
+                            "Arrow IPC RecordBatch truncated: column '{}' requires {} buffers but only {} remain",
+                            col_name,
+                            stride,
+                            buffers.len().saturating_sub(buf_idx)
+                        ));
+                    }
+
                     match col_name.as_str() {
-                        "doc_package_key" | "move_package_digest" | "module_fn" => {
-                            if buf_idx + 2 < buffers.len() {
-                                let _v_buf = buffers[buf_idx];
-                                let o_buf = buffers[buf_idx + 1];
-                                let d_buf = buffers[buf_idx + 2];
-                                buf_idx += 3;
+                        "doc_package_key" | "move_package_digest" | "module_fn" | "snapshot_sha256" => {
+                            let _v_buf = buffers[buf_idx];
+                            let o_buf = buffers[buf_idx + 1];
+                            let d_buf = buffers[buf_idx + 2];
 
-                                let mut col_vals: Vec<String> = Vec::with_capacity(n_rows);
-                                let offsets_slice = body
-                                    .get(o_buf.0..o_buf.0 + o_buf.1)
-                                    .ok_or_else(|| format!("Offsets buffer out of bounds for column {}", col_name))?;
-                                let data_slice = body
-                                    .get(d_buf.0..d_buf.0 + d_buf.1)
-                                    .ok_or_else(|| format!("Data buffer out of bounds for column {}", col_name))?;
+                            let offsets_slice = body
+                                .get(o_buf.0..o_buf.0 + o_buf.1)
+                                .ok_or_else(|| format!("Offsets buffer out of bounds for column {}", col_name))?;
+                            let data_slice = body
+                                .get(d_buf.0..d_buf.0 + d_buf.1)
+                                .ok_or_else(|| format!("Data buffer out of bounds for column {}", col_name))?;
 
-                                for r in 0..n_rows {
+                            let is_large = *type_id == 20
+                                || (offsets_slice.len() >= (n_rows + 1) * 8
+                                    && offsets_slice.len() != (n_rows + 1) * 4);
+
+                            let mut col_vals: Vec<String> = Vec::with_capacity(n_rows);
+                            for r in 0..n_rows {
+                                let (start, end) = if is_large {
+                                    let start = read_i64(offsets_slice, r * 8)? as usize;
+                                    let end = read_i64(offsets_slice, (r + 1) * 8)? as usize;
+                                    (start, end)
+                                } else {
                                     let start = read_i32(offsets_slice, r * 4)? as usize;
                                     let end = read_i32(offsets_slice, (r + 1) * 4)? as usize;
-                                    let s_bytes = data_slice
-                                        .get(start..end)
-                                        .ok_or_else(|| format!("String offset out of bounds in row {}", r))?;
-                                    col_vals.push(String::from_utf8_lossy(s_bytes).to_string());
+                                    (start, end)
+                                };
+                                if start > end || end > data_slice.len() {
+                                    return Err(format!(
+                                        "String offset out of bounds in row {} of column {} (start={}, end={}, len={})",
+                                        r, col_name, start, end, data_slice.len()
+                                    ));
                                 }
-                                str_cols.insert(col_name.clone(), col_vals);
+                                let s_bytes = &data_slice[start..end];
+                                col_vals.push(String::from_utf8_lossy(s_bytes).to_string());
                             }
+                            str_cols.insert(col_name.clone(), col_vals);
                         }
                         "stage_effort_x" | "adjoint_y" | "bounded_e1_prior" | "e1_prior_bonus"
                         | "spectral_radius_hat" | "kappa_cond" | "condition_number" => {
-                            if buf_idx + 1 < buffers.len() {
-                                let _v_buf = buffers[buf_idx];
-                                let d_buf = buffers[buf_idx + 1];
-                                buf_idx += 2;
+                            let _v_buf = buffers[buf_idx];
+                            let d_buf = buffers[buf_idx + 1];
 
-                                let mut col_vals: Vec<f64> = Vec::with_capacity(n_rows);
-                                let data_slice = body
-                                    .get(d_buf.0..d_buf.0 + d_buf.1)
-                                    .ok_or_else(|| format!("Values buffer out of bounds for column {}", col_name))?;
+                            let data_slice = body
+                                .get(d_buf.0..d_buf.0 + d_buf.1)
+                                .ok_or_else(|| format!("Values buffer out of bounds for column {}", col_name))?;
 
+                            let mut col_vals: Vec<f64> = Vec::with_capacity(n_rows);
+                            if data_slice.len() >= n_rows * 8 {
                                 for r in 0..n_rows {
                                     let val = read_f64(data_slice, r * 8)?;
                                     col_vals.push(val);
                                 }
-                                f64_cols.insert(col_name.clone(), col_vals);
+                            } else if data_slice.len() >= n_rows * 4 {
+                                for r in 0..n_rows {
+                                    let s = data_slice
+                                        .get(r * 4..r * 4 + 4)
+                                        .ok_or_else(|| "Float slice bounds".to_string())?;
+                                    let val = f32::from_le_bytes(s.try_into().unwrap()) as f64;
+                                    col_vals.push(val);
+                                }
+                            } else if n_rows > 0 {
+                                return Err(format!("Values buffer truncated for float column {}", col_name));
                             }
+                            f64_cols.insert(col_name.clone(), col_vals);
                         }
                         "checkpoint_seq" | "imported_at_unix" | "describes_code_at_cp" | "modeled_effect_lag_ticks" => {
-                            if buf_idx + 1 < buffers.len() {
-                                let _v_buf = buffers[buf_idx];
-                                let d_buf = buffers[buf_idx + 1];
-                                buf_idx += 2;
+                            let _v_buf = buffers[buf_idx];
+                            let d_buf = buffers[buf_idx + 1];
 
-                                let mut col_vals: Vec<i64> = Vec::with_capacity(n_rows);
-                                let data_slice = body
-                                    .get(d_buf.0..d_buf.0 + d_buf.1)
-                                    .ok_or_else(|| format!("Values buffer out of bounds for column {}", col_name))?;
+                            let data_slice = body
+                                .get(d_buf.0..d_buf.0 + d_buf.1)
+                                .ok_or_else(|| format!("Values buffer out of bounds for column {}", col_name))?;
 
+                            let mut col_vals: Vec<i64> = Vec::with_capacity(n_rows);
+                            if data_slice.len() >= n_rows * 8 {
                                 for r in 0..n_rows {
                                     let val = read_i64(data_slice, r * 8)?;
                                     col_vals.push(val);
                                 }
-                                i64_cols.insert(col_name.clone(), col_vals);
+                            } else if data_slice.len() >= n_rows * 4 {
+                                for r in 0..n_rows {
+                                    let val = read_i32(data_slice, r * 4)? as i64;
+                                    col_vals.push(val);
+                                }
+                            } else if data_slice.len() >= n_rows * 2 {
+                                for r in 0..n_rows {
+                                    let val = read_u16(data_slice, r * 2)? as i16 as i64;
+                                    col_vals.push(val);
+                                }
+                            } else if data_slice.len() >= n_rows {
+                                for r in 0..n_rows {
+                                    let val = data_slice[r] as i8 as i64;
+                                    col_vals.push(val);
+                                }
+                            } else if n_rows > 0 {
+                                return Err(format!("Values buffer truncated for int column {}", col_name));
                             }
+                            i64_cols.insert(col_name.clone(), col_vals);
                         }
                         "truncated" => {
-                            if buf_idx + 1 < buffers.len() {
-                                let _v_buf = buffers[buf_idx];
-                                let d_buf = buffers[buf_idx + 1];
-                                buf_idx += 2;
+                            let _v_buf = buffers[buf_idx];
+                            let d_buf = buffers[buf_idx + 1];
 
-                                let mut col_vals: Vec<bool> = Vec::with_capacity(n_rows);
-                                let data_slice = body
-                                    .get(d_buf.0..d_buf.0 + d_buf.1)
-                                    .ok_or_else(|| format!("Bitpack buffer out of bounds for column {}", col_name))?;
+                            let data_slice = body
+                                .get(d_buf.0..d_buf.0 + d_buf.1)
+                                .ok_or_else(|| format!("Bitpack buffer out of bounds for column {}", col_name))?;
 
-                                for r in 0..n_rows {
-                                    let byte_idx = r / 8;
-                                    let bit_idx = r % 8;
-                                    let is_set = data_slice
-                                        .get(byte_idx)
-                                        .map(|b| ((b >> bit_idx) & 1) != 0)
-                                        .unwrap_or(false);
-                                    col_vals.push(is_set);
-                                }
-                                bool_cols.insert(col_name.clone(), col_vals);
+                            let needed_bytes = (n_rows + 7) / 8;
+                            if data_slice.len() < needed_bytes {
+                                return Err(format!(
+                                    "Bitpack buffer truncated for bool column {} (needed {}, got {})",
+                                    col_name,
+                                    needed_bytes,
+                                    data_slice.len()
+                                ));
                             }
+
+                            let mut col_vals: Vec<bool> = Vec::with_capacity(n_rows);
+                            for r in 0..n_rows {
+                                let byte_idx = r / 8;
+                                let bit_idx = r % 8;
+                                let is_set = data_slice
+                                    .get(byte_idx)
+                                    .map(|b| ((b >> bit_idx) & 1) != 0)
+                                    .unwrap_or(false);
+                                col_vals.push(is_set);
+                            }
+                            bool_cols.insert(col_name.clone(), col_vals);
                         }
-                        _ => {
-                            buf_idx += 2;
-                        }
+                        _ => {}
                     }
+                    buf_idx += stride;
+                }
+
+                if buf_idx != buffers.len() {
+                    return Err(format!(
+                        "Arrow IPC RecordBatch buffer mismatch: consumed {} buffers across {} fields, but RecordBatch declared {} buffers",
+                        buf_idx,
+                        schema_fields.len(),
+                        buffers.len()
+                    ));
                 }
 
                 // Assemble LeontiefAtlasPrior structs
@@ -2366,6 +2465,22 @@ pub fn parse_leontief_atlas_priors_arrow_ipc(
                         describes_code_at_cp,
                         modeled_effect_lag_ticks,
                     });
+                }
+
+                if checkpoint_seq.is_none() {
+                    checkpoint_seq = i64_cols
+                        .get("checkpoint_seq")
+                        .and_then(|v| v.first())
+                        .copied()
+                        .filter(|&cp| cp > 0)
+                        .map(|cp| cp as u64);
+                }
+                if snapshot_sha256.is_none() {
+                    snapshot_sha256 = str_cols
+                        .get("snapshot_sha256")
+                        .and_then(|v| v.first())
+                        .cloned()
+                        .filter(|s| !s.is_empty());
                 }
             }
         }

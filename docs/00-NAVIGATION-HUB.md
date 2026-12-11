@@ -3,6 +3,16 @@
 
 Mit `git rev-parse --show-toplevel` und `git rev-parse --short HEAD` Checkout und Revision bestimmen. Alle folgenden Pfade beziehen sich auf diesen Checkout.
 
+### Übergabe in Antigravity prüfen
+
+Board-ID aus der geöffneten Sitzung, Request-ID aus der Übergabe und den vollständigen zugehörigen Commit verwenden. Im passenden Checkout ausführen:
+
+```text
+python scripts/indexing/check_editor_handoff.py --board BOARD_UUID --request REQUEST_ID --commit COMMIT_SHA
+```
+
+Der Befehl liest nur das benannte Board. Ein Treffer bestätigt eine Nachricht auf diesem Board mit der genannten Revision. Der fachliche Nachweis steht im zugehörigen Test oder Artefakt. Eine abweichende Revision oder fehlende Nachricht ergibt Exitcode 1. Bei offenen Änderungen zusätzlich den Arbeitsbaum prüfen.
+
 ### Wo suche ich für diese Frage?
 
 | Kernressource | Zweck & Suchfokus | Einstieg |
@@ -10,7 +20,7 @@ Mit `git rev-parse --show-toplevel` und `git rev-parse --short HEAD` Checkout un
 | `README` | Projektzweck, schneller Überblick, lokale Quickstarts | [README.md](../README.md) |
 | `00-Hub` | Orientierung, Komponenten- und Ordnerkarte, Aufgabenrouting | [docs/00-NAVIGATION-HUB.md](00-NAVIGATION-HUB.md) |
 | `00-Master` | Gesamtarchitektur, theoretische Grundlagen, Systemverträge & Synthese | [docs/00-MASTER-ARCHITECTURE-PLAN.md](00-MASTER-ARCHITECTURE-PLAN.md) (Index: [docs/00-MASTER-INDEX.json](00-MASTER-INDEX.json)) |
-| `implementation_plan` | Umsetzungspläne, Capability-Verträge und Stufen | [implementation_plan.md](../implementation_plan.md) (CAPs: [plans/sections/](plans/sections/README.md), Stufen: [plans/stages/](plans/stages/README.md)) |
+| `implementation_plan` | Umsetzungspläne, Capability-Verträge und Stufen | [implementation_plan.md](../implementation_plan.md) (CAPs: [plans/sections/](plans/sections/README.md), Stufen: [plans/stages/](plans/stages/README.md), Brain-Pläne: [plans/canonical_brain_plans/](plans/canonical_brain_plans/README.md)) |
 | `00-AGENT-COMMUNICATION` | Laufende Agentenprotokolle, Übergaben und Abstimmungen | [docs/00-AGENT-COMMUNICATION.md](00-AGENT-COMMUNICATION.md) |
 | `progress.json` | Verifizierter Arbeitsstand, Abnahmestatus und Evidenz | [docs/progress.json](progress.json) / [docs/00-PROGRESS.md](00-PROGRESS.md) |
 | `SWARM_AND_ARCHITECTURE_CAPSULE.json` | O(1)-Sofort-Kontext nach `/compact` (< 120 Zeilen) | [docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) |
@@ -44,7 +54,7 @@ Dynamische Referenzen für Live-Auftrag und Umgebungen:
 >    - **Zone 1: Entwicklung (`DEVELOPMENT`):** Lokaler Arbeits-Worktree (`28` bound Crates + `monitor`, Parität).
 >    - **Zone 2: Deployment & CI-Gates (`GATE_AND_CI`):** CI-Worktree (PR `#3`, GitLab MR `!2` 6/6, Azure DevOps `shadowbug/shadow`, SonarQube `SHADOWBASAR_Shadow1`, CodeRabbit).
 >    - **Zone 3: Infrastruktur & Produktion (`PRODUCTION`):** Endpunkte, Hosts und Remote-Services werden dynamisch über [`config/environments.json`](../config/environments.json) aufgelöst.
-> 3. **Kanonische Vollpläne & Abschnitte:** Nutze [`CAP44`](plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md), [`docs/plans/sections/README.md`](plans/sections/README.md), [`docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md`](00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md), [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) und den [Master-Kopfrouter (`L1–L20`)](00-MASTER-ARCHITECTURE-PLAN.md#L1-L20) (inkl. `§50`).
+> 3. **Kanonische Vollpläne & Abschnitte:** Nutze [`CAP44`](plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md), [`Brain-Pläne Manifest`](plans/canonical_brain_plans/README.md), [`docs/plans/sections/README.md`](plans/sections/README.md), [`docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md`](00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md), [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) und den [Master-Kopfrouter (`L1–L20`)](00-MASTER-ARCHITECTURE-PLAN.md#L1-L20) (inkl. `§50 & §51`, `implementation_plan.md` Kapitel 45 & 46).
 <!-- SHADOW-MEMORY-AND-ROUTER END -->
 
 <!-- SHADOW-CENTRAL-KNOWLEDGE-20261124 -->

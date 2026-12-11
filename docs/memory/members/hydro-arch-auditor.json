@@ -3,9 +3,9 @@
   "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
   "agentId": "hydro-arch-auditor",
   "oberagent": "coordinator",
-  "model": "gemini-4-hydrogen-high",
+  "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 100.3,
+  "transcript_kb": 287.5,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/hydro-arch-auditor.json",
@@ -22,5 +22,11 @@
     "sui-shadow-audit-local",
     ".agents/skills/shadow-*"
   ],
-  "own_recent_reports": []
+  "own_recent_reports": [
+    {
+      "seq": 196,
+      "time": "2026-12-11 18:54:45",
+      "report": "@coordinator [done] Architecture, Blueprint, Config, Gate & Feedback-Loop Audit Report:\n\n1. STALE CONFIGS, IPS & PORT RULES:\n- Stale Spot IP 34.179.242.246 (live is 34.179.193.198): docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json:50, config/environments.json:101, docs/00-MASTER-ARCHITECTURE-PLAN.md:4782.\n- Stale Project ID shadow-511912: config/gcp-targets.json:81 (marked retired), config/environments.json:102, docs/plans/sections/CAP37_CLEAN_INDEX_WORKTREES_CI_SONAR_STAGES.md:104, CAP39_END_TO_END_SWARM_REPAIR_4NODE_RECEIPTS.md:12. Active: project-6edb9a2f-24f9-4dec-a8c (Node 1), shadow1-517117 (Node 2).\n- Stale Hostname shadow-control (live is shadow-spot-control): config/gcp-targets.json:17, config/environments.json:84.\n- Stale Azure Archive IP 40.90.237.97: Correctly marked deallocated archive in config/environments.json:64 and capsule:70, but stale active mentions in CAP37:30, CAP38:15, CAP39:38.\n- Outdated Port Rules: AGENTS.md:20 still cites \":9002/:9005\" instead of :9002 unpatched, :9005 free/decoupled for Movy, :9006 patched control fork. Correct in docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md:48,163.\n\n2. CODE GATE BLOCKERS (NON-MONETARY DEFECT DOWNGRADING):\n- Blocker 1 (Anti-FP Gate): src/sui_audit_workflow/anti_fp_gate.py:382 sets e2_technical_verified = False when delta_net < 0.0 (gas exceeds extraction), stripping E2 from pure technical zero-days (asserts, freezes, DoS).\n- Blocker 2 (PARALLAX E2 Script): scripts/ops/verify_e2_ptb_on_parallax_9005.py:3921,3957 requires cand_status == \"SUCCESS\". A targeted MoveAbort/assertion failure sets cand_success = False and suppresses e2_eligible.\n- Blocker 3 (Rust Controller Main): rust_controller/src/main.rs:5190-5194 sets unpatched_profit to None on non-positive delta; lines 5358-5377 drop sql_e2_ready to false if patched profit is None, classifying defect as UNPROVEN.\n- Non-Monetary Pass Verified in Rust: rust_controller/src/framework_adapters.rs:1348-1420 & 1533-1568 correctly confirm defect_abort; rust_controller/src/result_schema.rs:841-850 sets TECHNICAL_WITNESS_CONFIRMED independently of Gate C ($100); rust_controller/src/bandit_policy.rs:787-793 gives 0.85 reward for is_e2_technical_witness.\n- PTB CallArg Encoding: rust_controller/src/parallax_fork.rs:2624 (SharedObject), 2663 (ImmOrOwnedObject), 2681,2689 (Pure) and scripts/ops/verify_e2_ptb_on_parallax_9005.py:1471,1489 correctly conform to BCS spec (0x00 Pure, 0x01 Object).\n\n3. FEEDBACK-LOOP WIRING TRACE (W1..W10 -> LEONTIEF -> UCB1 -> AGGR"
+    }
+  ]
 }

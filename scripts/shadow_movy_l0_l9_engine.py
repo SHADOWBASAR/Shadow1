@@ -2144,7 +2144,7 @@ class RamGuard:
     """Prüft /proc/meminfo MemAvailable vor Worker-Spawn. Linux-only (kein Windows /proc)."""
 
     DEFAULT_MIN_AVAIL_MB = 8192
-    DEFAULT_MAX_WORKERS = 6
+    DEFAULT_MAX_WORKERS = 12 if ((os.cpu_count() or 8) >= 12 and (os.path.isdir("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1")) else 6
 
     def available_ram_mb(self, meminfo_path: str = "/proc/meminfo") -> int:
         """Liest /proc/meminfo MemAvailable (stdlib only, kein subprocess)."""
@@ -2187,7 +2187,7 @@ class MovyOfflineEngine:
         include_defensive_audit: bool = False,
         run_movy_campaigns: bool = True,
         harvest_artifact_paths: Optional[List[str]] = None,
-        max_campaign_targets: int = 8,
+        max_campaign_targets: int = int(os.environ.get("SHADOW_MAX_CAMPAIGN_TARGETS", "17")),
         knowledge_stores_dir: Optional[str] = None,
         sophia_db_path: Optional[str] = None,
         cognee_feedback_path: Optional[str] = None,

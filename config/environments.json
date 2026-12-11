@@ -1,10 +1,10 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-11T01:00:00+01:00",
-  "active_pkg": "PKG-115",
-  "completed_through_pkg": "PKG-114",
+  "updated_at": "2026-12-11T16:15:00+01:00",
+  "active_pkg": "PKG-125",
+  "completed_through_pkg": "PKG-125",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
-  "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–43 in docs/plans/sections/README.md)",
+  "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–46 in docs/plans/sections/README.md & docs/plans/canonical_brain_plans/README.md)",
   "active_stage_dir": "docs/plans/stages",
   "schemas_dir": "schemas",
   "active_execution_order": [
@@ -29,7 +29,8 @@
     "STAGE-19: PKG-90..95 (Offensive Leontief-UCB GCP Graph Parity & Live Debug — VERIFIED ON 13d6ef3c)",
     "STAGE-20: PKG-96..104 (Master-Unifikation v21.0: E2_tech Entkopplung ohne >$100 Sperre, Heilung 9 Feedback-Glieder, Port-Entflechtung :9002/:9005 frei/:9006, Nativer DuckPGQ/Neo4j BQ-Ersatz, 4-Knoten-Topologie — DONE)",
     "STAGE-21: PKG-105..114 (Dual-GCP Frankfurt Topologie, 10-Worker Movy nice 5 + Online-Hydrierung, :9006 Patched Fork auf Node 2, :9005 FREI auf Node 1, Kùzu CPG AST 78k & Neo4j 5.26, Azure archiviert, SSOT konsolidiert — DONE)",
-    "STAGE-22: PKG-115..124 (Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung für E2_TECHNICAL, RAM-Hydrator, Kùzu/Neo4j Cartesian Fix — ALL TRACKS COMPLETED)"
+    "STAGE-22: PKG-115..124 (Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung für E2_TECHNICAL, RAM-Hydrator, Kùzu/Neo4j Cartesian Fix — VERIFIED & DEPLOYED ON c34dd2a8 / 9b4ceaec)",
+    "STAGE-23: PKG-125 (Voll-Live-Aktivierung v23.1, Persistente SSD-Backups Node 1/2, Paritäts-Audit 6.983 Dateien, Zero-E3 Ehrlichkeit, Timeout-Härtung — COMPLETED & VERIFIED ON 9b4ceaec)"
   ],
   "planes": {
     "DEVELOPMENT": {
@@ -77,27 +78,48 @@
       "host": "instance-20261210-151437 (project shadow1-517117, europe-west3-b, external IP 35.234.72.132, internal IP 10.156.0.2)",
       "active_release_symlink": "/opt/shadow/current",
       "verified_release_target": "/opt/shadow/current -> /srv/shadow/staging/Shadow1",
-      "verified_commit": "9ac2be2e38c92a297eef331f4a4714db2ba58c97",
+      "verified_commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
       "operational_status": "ACTIVE_RUNNING_VERIFIED (Rust toolchain 1.100.1, .NET 8 SDK, Boogie 3.5.8, cvc5 1.4.2, Z3, Movy v0.0.4, Revela 1.0.0, tree-sitter-move 0.27.0 move.so, sui-fork-real 1.85.2, sui-prover 1.5.3, Kuzu 0.11.3, DuckDB 2.0.1, pyarrow 26.0.1)",
       "data_root": "/srv/shadow/prod/data",
       "ipc_shm_root": "/dev/shm/shadow_ipc",
       "verified_sui_fork_real_sha256": "79ee8aaf6f136ba1713cffffe59c831e13bc41286abe4570f64d5a7845507e99",
       "verified_controller_sha256": "87091f1419aaa2e3aff20c1f044eb485967bc7651feb7762b857788748718d0c",
-      "reachability_note": "Reachable via gcloud compute ssh --zone europe-west3-b instance-20261210-151437 --project shadow1-517117"
+      "active_services_and_timers": [
+        "neo4j.service (7,907 nodes / 894 rels, bolt :7687, http :7474)",
+        "shadow-sui-fork-9006.service (patched control fork CP 341905794)",
+        "shadow-formal-worker.service (>15,169 grounded SAT witnesses: 10,746 Z3 + 15,169 cvc5)",
+        "shadow-node2-verifier-pipeline.timer (active, 5 min interval)",
+        "kuzu-cpg-store (canonical kuzu_cpg.db 189,491 nodes / 325,609 edges, 159 MB; kuzu_cpg_projection.arrow 8.0 MB)",
+        "kuzu-l2-store (node2_kuzu_l2_w1_w10.arrow 22 MiB / 79,259 rows mirrored backup)",
+        "shadow-pgq-duckdb (shadow_pgq.duckdb 2.3 MB offline analytical sink)"
+      ],
+      "reachability_note": "Reachable via gcloud compute ssh --zone europe-west3-b instance-20261210-151437 --project shadow1-517117",
+      "verification_readback": "Node 2 verified on commit 9b4ceaec: neo4j (7,907 nodes/894 rels) persistent SSH tunnel from Node 1 (:7687/:7474/:9006), Kùzu CPG (189,491 nodes/325,609 edges), formal worker (>15,169 SAT witnesses), scoped skry & sui-prover timeout hardening verified (0.257s / 1.889s), persistent SSD backup target active (6,365 files / 78.07 MB on /srv/shadow/backups/node1_spot_mirror/)"
     },
     "PRODUCTION_GCP": {
       "role": "Active 12-vCPU / 112-GiB RAM GCP Spot Primary Execution Node (n2-custom-12-114688-ext, 32 GiB /dev/shm, 200 GB /srv/shadow, PARALLAX sui-fork-real 1.85.2 :9002 CP 341905794, :9005 free/decoupled, :9006 patched overlay, 8-10 persistent Movy workers --time-limit 14400, Z3 4.15.3, cvc5 1.1.2, .NET 8 + Boogie 3.5.8, tree-sitter 0.25.3, Revela + Sui-Prover + Skry, :9090 controller telemetry, :9101 prometheus)",
-      "host": "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, live IP 34.179.193.198, Ersin.basar@web.de / sketchupersin85@gmail.com, europe-west3-a, IAP)",
+      "host": "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, live IP 34.179.242.246, Ersin.basar@web.de / sketchupersin85@gmail.com, europe-west3-a, IAP)",
       "operational_status": "ACTIVE_RUNNING_FULL_POWER (legacy GCP accounts incl. shadow-511912 retired/unreachable)",
       "active_release_path": "/opt/shadow/current",
       "verified_release_target": "/opt/shadow/current (data/memory -> /srv/shadow/Shadow1_e75bc594/data/memory)",
-      "verified_commit": "13d6ef3cdbfdb28cb0323d23ca6c66e5617ef874",
+      "verified_commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
       "verified_controller_sha256": "ab31658a41ad5bea327488e8c92e2c105e005721d53d602b738de171905a2363",
       "verified_movy_sha256": "98aff07d26566618776e7786f9811e633a38eab0ef0a8150c9c6c64c3c30c9f5",
       "verified_sui_fork_real_sha256": "79ee8aaf6f136ba1713cffffe59c831e13bc41286abe4570f64d5a7845507e99",
       "verified_mainnet_fork_checkpoint": 341905794,
       "ipc_shm_root": "/dev/shm/shadow_ipc",
-      "verification_readback": "5/5 systemd units active (incl. shadow-shm-hydrate + RemoveIPC=no + linger), ctrl ab31658a... == /proc/960847/exe, 24/24 STORE_MANIFEST SHA-256 OK, [JetsonLeontiefReceipt] missions_rescored=796, [JetsonReceiptConsumed], [FullForkPtbVerifier] bcs_len=461 bcs_reject_reason=ok, 13 movy procs"
+      "active_services_and_timers": [
+        "shadow-rust-controller.service (PID 3647 WAL, iteration 740+)",
+        "shadow-movy-orchestrator.service (10 Movy workers nice 5)",
+        "shadow-parallax-fork-9002.service (sui-fork-real 1.85.2 unpatched CP 341905794)",
+        "shadow-parallax-fork-9005.service (FREI/decoupled)",
+        "shadow-prometheus-exporter.service (:9101)",
+        "shadow-ops-watchdog.service",
+        "shadow-cross-node-bridge.timer (active, 30s interval to Node 2)",
+        "shadow-ptb-verifier.timer (active, 3 min interval)",
+        "shadow-persistent-backup.timer (active, 15 min interval -> 6,365 files / 78.07 MB mirrored to Node 1 200GB SSD + Node 2 242GB SSD)"
+      ],
+      "verification_readback": "9+ systemd units and timers active (incl. shadow-cross-node-bridge.timer 30s, shadow-ptb-verifier.timer 3 min, shadow-ops-watchdog, shadow-persistent-backup.timer 15 min -> 6,365 files / 78.07 MB mirrored to Node 1 200GB SSD + Node 2 242GB SSD), ctrl ab31658a... == /proc/960847/exe, 24/24 STORE_MANIFEST SHA-256 OK, [JetsonLeontiefReceipt] consumed, PARALLAX :9002 unpatched, :9005 frei, live NAT IP 34.179.242.246 verified."
     },
     "EDGE_JETSON_GPU": {
       "role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (offloads 64-GiB Azure VM)",
@@ -108,7 +130,10 @@
       "resolved_venv": "/home/or/venvs/torch-cu132",
       "runtime_manifest": "/home/or/venvs/JETSON_GPU_RUNTIME.json",
       "verified_gpu_stack": "torch 2.15.0+cu132 | warp 1.21.0.dev0 | cupy 14.2.0 | sm_87 (8, 7)",
-      "verification_readback": "run_jetson_29k_cpg_warp_leontief.py: 29,196 real CPG nodes / 88,445 edges solved 100% GPU in 124.43ms (cuSPARSE FP64 primal 75.74ms Linf=9.71e-12 + adjoint 11.98ms Linf=1.19e-11 + CUDA FP64 Sheaf Coboundary 36.71ms); 1,035/1,802 Azure priors blended",
+      "active_services_and_timers": [
+        "shadow-jetson-leontief.timer (active, 5 min interval, loginctl linger active)"
+      ],
+      "verification_readback": "shadow-jetson-leontief.timer (5 min, linger active): CUDA 13.2 FP64 8-op cuSPARSE (29,196 nodes, 112,182 NNZ, MRR 0.986957, 5/5 guards passed); dual-GCP SHA-256 delivery receipt verified on Node 1 & Node 2; fallback to leontief_atlas_priors.sbf active.",
       "reachability_note": "Reachable on home LAN 192.168.178.x (WAN IP 195.14.216.165 closed externally; bridged to Azure via Laptop 192.168.178.69)"
     },
     "LAN_PC_NEO4J": {

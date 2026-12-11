@@ -1,3 +1,15 @@
+## `PKG-125` (`v23.1`): Vollständige Live-Aktivierung, Persistentes SSD-Backup-Mirroring, Voll-Indexierung & 8-Glieder-Framework-/Graph-Audit (`2026-12-11`)
+
+**Verbindlicher aktueller Stand (`2026-12-11`, `DEVELOPMENT` `9b4ceaec`, Dual-GCP Frankfurt Node 1 `34.179.242.246` + Node 2 `35.234.72.132` + Jetson `192.168.178.36`):**
+- **Abnahme-Flags & ehrlicher Live-Fundstand (`Gate A–D`):** **`E1` aktiv** (`168` Skry-Regelverstöße, `831` MoveScanner-Treffer in `cetus_clmm`, `15.169` SAT-Zeugen, `$0.00`), **`E2` technisch** (`3` Read-Only-Getter/Konstruktoren auf `:9002` vs. `:9006` simuliert, `0` Objektmutationen, `$0.00`), **`E3 = 0`**, `core_loop_accepted = true`, `full_loop_accepted = false`, `0` Mainnet-TXs.
+- **Kanonische Voll-Dokumentation & Einleitung (Entwicklung / Deployment / Produktion):** [`CAP44`](plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md), [`implementation_plan.md` Kapitel 45 & 46](../implementation_plan.md), [`00-MASTER-ARCHITECTURE-PLAN.md` §50 & §51](00-MASTER-ARCHITECTURE-PLAN.md), [`Brain-Pläne Manifest`](plans/canonical_brain_plans/README.md), [`00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md`](00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md).
+- **Voll-Indexierung (`9b4ceaec`, 0 Parse-Fehler, 100 % Source-Parity):** `6.983` Dateien, `6.322` Symbole (`3.698` Python AST, `2.624` Rust), `4.862` AST-Katalogeinträge, `84` Call-Edges, `28` gebundene Crates + `pub mod monitor;`, `26` `sui_audit_workflow`- + `12` `edge_memory`-Module (`12` Live-Daemon/MCP-Kategorie A).
+- **Persistentes Disk-Backup gegen Spot-Preemption:** `shadow-persistent-backup.timer` (alle 15 min, WAL-sicheres SQLite `.backup()`) spiegelt **`6.365` Dateien (`78,07 MB`)** auf Node-1-200GB-SSD (`/srv/shadow/prod/backups/live_state_mirror/`) und Node-2-242GB-SSD (`/srv/shadow/backups/node1_spot_mirror/`).
+- **3 Tuning- & Hardening-Punkte verifiziert & behoben:** (1) `mission_filter.rs` 38-Col Arrow String-Buffer-Bug behoben (Stride=3 für Utf8/LargeUtf8/Binary/LargeBinary; `pkg105` 3/3 Regressionstests bestanden, Board #185), (2) Node-1 Kùzu L2 `22 MiB` `kuzu_l2_w1_w10.arrow` im SHM aktiviert (`hints=231, 137...` vs. 7 zuvor, FreshIndex, Board #190), (3) Node-2 Pipeline gehärtet (Option B: entkoppelter 15-min Timer für `shadow-movy-l0-l9-engine`, `node2_verifier_pipeline` 6/6 Engines SUCCESS in 2,51s, Board #190).
+- **Bug-Bounty-Triage (Board #186):** 154 Skry-Regelverstöße und 28 Movy-Fuzzer-Runs detailliert auditiert – 0 Exploits / FP-Nachweis (`E3 = 0`).
+
+---
+
 ## `PKG-105`..`PKG-114`: Dual-GCP Frankfurt Vollausbau (`Node 1` Spot + `Node 2` Dev/Tooling), SSOT-Konsolidierung (`CAP42` / `STAGE-21`), Jetson Orin `8`-Op GPU Push & Live-Diagnose (`2026-12-10`)
 
 **Verbindlicher aktueller Stand (`2026-12-10`, `DEVELOPMENT`, Dual-GCP Frankfurt `europe-west3`, Node 1 `shadow-spot-control` `34.179.193.198` & Node 2 `instance-20261210-151437` `35.234.72.132`):**

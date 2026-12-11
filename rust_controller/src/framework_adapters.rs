@@ -1466,11 +1466,13 @@ impl FullForkPtbVerifier {
         candidate_ptb_bcs: Option<&[u8]>,
     ) -> FullForkPtbVerificationRecord {
         let defect_class = Self::resolve_bigquery_defect_class(property_id, signature);
-        let default_unpatched = "http://127.0.0.1:9002";
+        let default_unpatched = std::env::var("SHADOW_PARALLAX_RPC")
+            .or_else(|_| std::env::var("SHADOW_UNPATCHED_FORK_URL"))
+            .unwrap_or_else(|_| "http://127.0.0.1:9002".to_string());
         let default_patched = std::env::var("SHADOW_PATCHED_FORK_URL")
             .unwrap_or_else(|_| "http://127.0.0.1:9006".to_string());
         let endpoint_owned = if fork_url.is_empty() {
-            default_unpatched.to_string()
+            default_unpatched
         } else if fork_url.contains(":9006") {
             default_patched
         } else {

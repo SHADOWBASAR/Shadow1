@@ -9,6 +9,7 @@
 
 # Local toolchains and generated output
 target/
+out/
 .venv/
 venv/
 __pycache__/

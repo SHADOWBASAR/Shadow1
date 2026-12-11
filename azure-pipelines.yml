@@ -1,10 +1,13 @@
 # Azure DevOps multi-stage pipeline for Project SHADOW.
+# Pipeline Role: Dedicated Azure Cloud Infrastructure (Bicep), Foundry Memory Schema, and Multi-Pool Agent Telemetry.
+# Non-redundancy: Documentation and index checks are strictly handled by GitHub Actions (PR Gate) and GitLab CI (Graph Parity).
+# Safety Boundary: Documentation/index checks are excluded and NEVER trigger Azure pipelines or production rollouts.
 # Hosted pool needs granted parallelism. Select a self-hosted Linux pool when queuing if needed.
 trigger:
   branches:
     include: [main]
   paths:
-    exclude: ['*.md', 'ARCHITWEKTURIDEEN/*', 'docs/*']
+    exclude: ['*.md', 'ARCHITWEKTURIDEEN/*', 'docs/*', 'out/*', '.github/*', '.gitlab-ci.yml']
 
 pr:
   branches:

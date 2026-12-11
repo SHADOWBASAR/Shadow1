@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "jetson-sync-activator",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 148.6,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/jetson-sync-activator.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 167,
+      "time": "2026-12-11 13:28:16",
+      "report": "@coordinator [done] Jetson Orin Nano (`or@192.168.178.36`) CUDA 13.2 FP64 Leontief worker + periodic timer verified and artifacts delivered to Dual-GCP Frankfurt (Node 1 & Node 2):\n\n1. **CUDA 13.2 FP64 Benchmark & 5/5 Mathematical Guards:**\n   - Hardware: NVIDIA Jetson Orin Nano (CUDA 13.2, Warp 1.21.0.dev0, cuSPARSE FP64 8-Operator).\n   - Checkpoint: `341905794`.\n   - Node count: 29,196; NNZ: 112,182; Domain graph: 196 rows / 529 max.\n   - Latency: Primal: 9.40 ms (7 iters, res: 1.77e-10), Adjoint: 0.69 ms (7 iters, res: 8.74e-10), Sheaf: 0.65 ms. Total 8-op pipeline latency: ~1,573 ms.\n   - 5/5 Stability Guards: ALL PASSED (`rho_hat` = 0.0338 / 0.6437 < 1.0, `kappa_1` = 2.769 / 6.427 in [1, 1e12], `min_x` = 0.4529 >= 0, `dual_res` = 1.77e-10/7.05e-10, `orientation` = A[target, source]).\n   - MRR combined 8-op: 0.986957 (MRR delta vs uniform: +0.1408, degree: +0.2013, leontief_only: +0.0745).\n\n2. **Bounded Logging & Timer Persistence:**\n   - Systemd user service `shadow-jetson-leontief.service` configured with bounded logging: `StandardOutput=truncate:/tmp/shadow_jetson_leontief.log`.\n   - Timer `shadow-jetson-leontief.timer` active and running automatically every 5 minutes (user linger enabled, unattended recurring executions verified at 11:34, 12:12 CET).\n\n3. **Dual-GCP Cross-Node Delivery & SHA-256 Readback:**\n   - Executed `scripts/ops/sync_jetson_leontief_cross_node.py --skip-azure --gcp-instance both`.\n   - Delivered into `/dev/shm/shadow_ipc/jetson/` and `/srv/shadow/prod/data/memory/jetson_latest/` on BOTH:\n     * Node 1 (`shadow-spot-control`, `europe-west3-a`, `project-6edb9a2f-24f9-4dec-a8c`)\n     * Node 2 (`instance-20261210-151437`, `europe-west3-b`, `shadow1-517117`)\n   - 100% Matching SHA-256 Readback on Node 1 & Node 2:\n     * `leontief_atlas_priors.arrow`: `0680cc8c14f49ca215551543b6abdf3570b6b2209aa7a950e61eb69ddde3f4d5`\n     * `leontief_atlas_priors.sbf`: `20416cdb6ee985cfe2d87636db09b6f4e75bf25d60a301b9fa5389ada6b75f7a`\n     * `leontief_atlas_priors.json`: `4ea2c77d0fa1a184a0ee6a6757c8901a774d8efcdb0708a774ea80f131d6ccde`\n     * `domain_gap_hypotheses.json`: `c9ddc970324a63da4897010eae8534ef93b92dc03310cf3ae831265fccdda5fe`\n     * `jetson_delivery_receipt.json`: `25cbc904f6f45fa16651435afbfd181a2e114abf0240d78f56ceb675edc78f31`\n   - Canonical receipt updated: `artifacts/pkg84_89_receipts/pkg85_jetson_cross_node_receipt.json`.\n   - Node 1 & Node 2 systemd services and Desktop repo source files left untouched."
+    }
+  ]
+}

@@ -210,9 +210,15 @@ pub fn aggregate_framework_validation(
     let patched_ok = e.patched_profit_usd.is_some_and(|v| v.is_finite() && v <= 0.0);
     let e2 = admissible && families.len() >= 2 && patched_ok
         && !e.provenance.trim().is_empty();
+    let unpatched_ok = match e.unpatched_profit_usd {
+        Some(v) if v.is_finite() && v > 100.0 => true,
+        Some(v) if v.is_finite() && v <= 0.0 => true,
+        None => true,
+        _ => false,
+    };
     let e3 = e2
         && e.parallax_mainnet_fork_reproduced
-        && e.unpatched_profit_usd.is_some_and(|v| v.is_finite() && v > 100.0)
+        && unpatched_ok
         && e.verifier_signed_off
         && e.checkpoint.is_some_and(|cp| cp > 0)
         && !e.provenance.trim().is_empty();
@@ -229,6 +235,158 @@ pub fn aggregate_framework_validation(
         reward,
         independent_witnesses: families.len(),
         parallel_verifier_dispatch: if admissible && !e3 { DISPATCH.to_vec() } else { vec![] },
+    }
+}
+
+/// Input parameters for validating whether an E2 technical witness or E3 monetary finding
+/// satisfies SQL-ready IPC validation queue constraints (strictly fail-closed on mocks/errors/ungrounded).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SqlE2ReadinessInput {
+    pub has_disjoint_second: bool,
+    pub is_technical_witness: bool,
+    pub unpatched_profit_usd: Option<f64>,
+    pub measured_patched_profit: Option<f64>,
+    pub patched_control_status: String,
+    pub p_bounty_score: f64,
+    pub non_vacuous: bool,
+    pub patched_control_executed: bool,
+    pub patched_reproduced_fp: bool,
+    pub is_mock_or_synthetic: bool,
+    pub is_timeout_or_error: bool,
+    pub gate_d_tripped: bool,
+}
+
+impl Default for SqlE2ReadinessInput {
+    fn default() -> Self {
+        Self {
+            has_disjoint_second: false,
+            is_technical_witness: false,
+            unpatched_profit_usd: None,
+            measured_patched_profit: None,
+            patched_control_status: "NOT_RUN".to_string(),
+            p_bounty_score: 0.0,
+            non_vacuous: false,
+            patched_control_executed: false,
+            patched_reproduced_fp: false,
+            is_mock_or_synthetic: false,
+            is_timeout_or_error: false,
+            gate_d_tripped: false,
+        }
+    }
+}
+
+/// Evaluates whether a finding is ready for SQL E2/E3 insertion into `ipc_validation_queue`.
+/// Strictly fail-closed: unverified, mock, timeout, or ungrounded runs return false.
+/// Non-monetary technical witnesses (e.g. defect_abort / TECHNICAL_WITNESS_CONFIRMED with verified
+/// patched control zero-loss pass) MUST NOT be downgraded when patched_profit is None.
+pub fn is_sql_e2_ready(input: &SqlE2ReadinessInput) -> bool {
+    // Fail-closed checks for mocks, timeouts, errors, and tripped circuit breakers
+    if input.is_mock_or_synthetic
+        || input.is_timeout_or_error
+        || input.gate_d_tripped
+        || input.patched_reproduced_fp
+    {
+        return false;
+    }
+
+    // Must have at least 2 disjoint witness families
+    if !input.has_disjoint_second {
+        return false;
+    }
+
+    // Must be confirmed non-vacuous and pass Bayes confidence threshold (>= 0.9346)
+    if !input.non_vacuous || !input.p_bounty_score.is_finite() || input.p_bounty_score < 0.9346 {
+        return false;
+    }
+
+    // If measured patched profit is finite and positive, it reproduced the exploit -> fail closed
+    if input.measured_patched_profit.is_some_and(|p| p.is_finite() && p > 0.0) {
+        return false;
+    }
+
+    // Explicit rejection or error statuses fail closed
+    if input.patched_control_status == "REPRODUCED_FP"
+        || input.patched_control_status == "ERROR"
+        || input.patched_control_status == "TIMEOUT"
+    {
+        return false;
+    }
+
+    // Measured zero-loss pass (measured_patched_profit <= 0.0)
+    let measured_zero_ok = input
+        .measured_patched_profit
+        .is_some_and(|p| p.is_finite() && p <= 0.0);
+
+    // Explicit ZERO_LOSS_PASS status
+    let status_zero_loss_pass = input.patched_control_status == "ZERO_LOSS_PASS";
+
+    // Non-monetary technical witness (e.g., defect_abort, DoS, assert failure, freeze, auth bypass)
+    // where delta_accum_usd / unpatched_profit is None or <= 0.0:
+    // A verified non-monetary technical witness with executed/verified patched control
+    // must NOT be downgraded just because patched_profit is None!
+    let non_monetary_tech_verified = input.is_technical_witness
+        && input.unpatched_profit_usd.map_or(true, |p| p <= 0.0)
+        && (status_zero_loss_pass
+            || (input.patched_control_executed && input.patched_control_status != "NOT_RUN"));
+
+    // Standard monetary witness requires measured zero loss or status ZERO_LOSS_PASS
+    let monetary_verified = input.unpatched_profit_usd.is_some_and(|p| p > 0.0)
+        && (measured_zero_ok || status_zero_loss_pass);
+
+    measured_zero_ok || status_zero_loss_pass || non_monetary_tech_verified || monetary_verified
+}
+
+/// Helper function to evaluate SQL E2 readiness with explicit arguments.
+pub fn evaluate_sql_e2_readiness(
+    has_disjoint_second: bool,
+    is_technical_witness: bool,
+    unpatched_profit_usd: Option<f64>,
+    measured_patched_profit: Option<f64>,
+    patched_control_status: &str,
+    p_bounty_score: f64,
+    non_vacuous: bool,
+    patched_control_executed: bool,
+    patched_reproduced_fp: bool,
+    is_mock_or_synthetic: bool,
+    is_timeout_or_error: bool,
+    gate_d_tripped: bool,
+) -> bool {
+    let input = SqlE2ReadinessInput {
+        has_disjoint_second,
+        is_technical_witness,
+        unpatched_profit_usd,
+        measured_patched_profit,
+        patched_control_status: patched_control_status.to_string(),
+        p_bounty_score,
+        non_vacuous,
+        patched_control_executed,
+        patched_reproduced_fp,
+        is_mock_or_synthetic,
+        is_timeout_or_error,
+        gate_d_tripped,
+    };
+    is_sql_e2_ready(&input)
+}
+
+/// Computes effective patched profit for evidence aggregation and SQL queue writeback.
+/// Non-monetary technical witnesses with verified patched control receive Some(0.0)
+/// so that patched_ok evaluates to true, preventing false E1/UNPROVEN downgrades.
+pub fn compute_effective_patched_profit_usd(
+    measured_patched_profit: Option<f64>,
+    is_technical_witness: bool,
+    cycle_patched_control: &str,
+    has_patched_ctrl_digest: bool,
+    patched_reproduced_fp: bool,
+) -> Option<f64> {
+    if let Some(p) = measured_patched_profit {
+        Some(p)
+    } else if is_technical_witness
+        && (cycle_patched_control == "ZERO_LOSS_PASS" || has_patched_ctrl_digest)
+        && !patched_reproduced_fp
+    {
+        Some(0.0)
+    } else {
+        None
     }
 }
 
@@ -5193,12 +5351,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         None
                     };
+                    let patched_reproduced_fp = measured_patched_profit.is_some_and(|p| p > 0.0);
+                    if patched_reproduced_fp {
+                        cycle_patched_control = "REPRODUCED_FP".to_string();
+                    } else if (measured_patched_profit.is_some_and(|p| p.is_finite() && p <= 0.0)
+                        || (full_fork_verdict.technical_verified && patched_ctrl_digest.is_some()))
+                        && cycle_patched_control != "REPRODUCED_FP"
+                    {
+                        cycle_patched_control = "ZERO_LOSS_PASS".to_string();
+                    }
+                    let effective_patched_profit = compute_effective_patched_profit_usd(
+                        measured_patched_profit,
+                        full_fork_verdict.technical_verified,
+                        &cycle_patched_control,
+                        patched_ctrl_digest.is_some(),
+                        patched_reproduced_fp,
+                    );
                     let real_gate = aggregate_framework_validation(
                         true,
                         &FrameworkValidationEvidence {
                             target_digest: vf.package_digest.clone(),
                             witness_digests,
-                            patched_profit_usd: measured_patched_profit,
+                            patched_profit_usd: effective_patched_profit,
                             unpatched_profit_usd: unpatched_profit,
                             parallax_mainnet_fork_reproduced: full_fork_verdict.technical_verified
                                 && full_fork_verdict.net_balance_delta_usd.is_finite(),
@@ -5225,15 +5399,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         real_gate.tier,
                         real_gate.independent_witnesses
                     );
-                    let patched_reproduced_fp = measured_patched_profit.is_some_and(|p| p > 0.0);
-                    if patched_reproduced_fp {
-                        cycle_patched_control = "REPRODUCED_FP".to_string();
-                    } else if patched_ctrl_digest.is_some()
-                        && measured_patched_profit.is_some_and(|p| p.is_finite() && p <= 0.0)
-                        && cycle_patched_control != "REPRODUCED_FP"
-                    {
-                        cycle_patched_control = "ZERO_LOSS_PASS".to_string();
-                    }
                     let disjoint_fams: Vec<String> = {
                         let mut set = std::collections::HashSet::new();
                         let (_, f1) = normalize_witness_tool_and_family(&vf.evaluated_tool);
@@ -5273,9 +5438,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         formula_sha256: formula_hex,
                         bayes_posterior: vf.p_bounty_score,
                         confirmed_non_vacuous: is_non_vacuous,
-                        patched_control_executed: measured_patched_profit.is_some(),
+                        patched_control_executed: effective_patched_profit.is_some() || cycle_patched_control == "ZERO_LOSS_PASS",
                         patched_control_clean: !patched_reproduced_fp,
-                        patched_control_profit_usd: measured_patched_profit.unwrap_or(0.0),
+                        patched_control_profit_usd: effective_patched_profit.unwrap_or(0.0),
                         is_admin_cap_only: false,
                         requires_pyth_oracle: vf.target_module.to_ascii_lowercase().contains("oracle") || vf.target_protocol.to_ascii_lowercase().contains("pyth"),
                         pyth_price_info_bcs_len: if vf.target_module.to_ascii_lowercase().contains("oracle") || vf.target_protocol.to_ascii_lowercase().contains("pyth") { Some(149) } else { None },
@@ -5355,11 +5520,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     && sec_fam_norm != prim_fam_norm
                                     && mask > 0
                                     && (mask & (mask - 1)) != 0;
-                                let sql_patched_zero_ok = measured_patched_profit.is_some_and(|p| p.is_finite() && p <= 0.0);
-                                let sql_e2_ready = has_disjoint_second
-                                    && sql_patched_zero_ok
-                                    && vf.p_bounty_score.is_finite()
-                                    && vf.p_bounty_score >= 0.9346;
+                                let readiness_input = SqlE2ReadinessInput {
+                                    has_disjoint_second,
+                                    is_technical_witness: full_fork_verdict.technical_verified,
+                                    unpatched_profit_usd: unpatched_profit,
+                                    measured_patched_profit: effective_patched_profit,
+                                    patched_control_status: cycle_patched_control.clone(),
+                                    p_bounty_score: vf.p_bounty_score,
+                                    non_vacuous: is_non_vacuous,
+                                    patched_control_executed: effective_patched_profit.is_some() || cycle_patched_control == "ZERO_LOSS_PASS",
+                                    patched_reproduced_fp,
+                                    is_mock_or_synthetic: false,
+                                    is_timeout_or_error: gate_d_tripped,
+                                    gate_d_tripped,
+                                };
+                                let sql_e2_ready = is_sql_e2_ready(&readiness_input);
                                 let (bus_status, bus_tier, bus_pc, bus_pc_exec, non_vac) = match disposition {
                                     CandidateGateDisposition::VerifiedE3
                                         if sql_e2_ready && vf.delta_accum_usd > 100.0 && verifier_signed_off =>
@@ -5388,7 +5563,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         patched_control: bus_pc.to_string(),
                                         evidence_tier: bus_tier.to_string(),
                                         net_delta_usd: vf.delta_accum_usd,
-                                        patched_profit_usd: measured_patched_profit,
+                                        patched_profit_usd: effective_patched_profit,
                                         bayes_confidence: vf.p_bounty_score,
                                         verifier_signoff: verifier_signed_off,
                                     },

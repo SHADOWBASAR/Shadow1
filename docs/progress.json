@@ -56,7 +56,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-10T20:45:00+01:00",
+  "updated_at": "2026-12-11T16:15:00+01:00",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -103,7 +103,7 @@
     }
   },
   "canonical_progress": "PKG-21 (commit e9aabd4 + #286) is built, tested, and canary-verified on shadow-control (0 DB resets, 0 laptop cargo builds). Closes all 3 OpenClaw blind-review counterexamples (#1-#3), wires BQ+corpus 64-dim vector bank, discounted shadow-scheduler readback, cloud-ops-agent-config.yaml (cb3c291c...), and Movy static-analysis fallback. VM tests: 142/142 rust_controller, 6/6 movy, 12/12 VM pytest. Live readback: /proc/415727/exe == aa55be98... (controller), /proc/415700/exe == f83536fa... (movy, 0/12 dummy VAA), 8/8 services active; movy_l0_l9_status.json index_status=COMPLETE (101 pkgs/9009 nodes/10957 edges/8632 W1-W10); movy_control_*.json kuzu_read_outcome 0->22 (21 [KuzuCache][FAIL_CLOSED][WORKER_IPC]), cpg_vector_boost_factor 43/77, oracle_mutation_generation 62/77, placeholder_detected 0/77; cross_protocol_ptb_window_pair_cp341905794.json (3119B, 25 emissions); 12/12 grpc_hydration_receipt.json (40 OK); 40 ContinuousFalsificationEngine (S6); solver_witnesses 5626->5636 (0 dummies); journalctl 21 lines/0 errors; 57 GiB RAM free. Honest open items: movy sui static-analysis 6/13 (deepbook/pyth_oracle/suilend panic at move-model/src/model.rs:1706 due to missing transitive deps in GlobalEnv); otelopscol 102% CPU from metrics pipeline (fluent-bit 0.1% CPU); movy_engine/kuzu_cpg.db has_CpgVectorNode=False (Python fallback feeds 43/77; bq_vec=0 awaiting Cycle 1); E2=0, E3=0, core_loop_accepted=true, full_loop_accepted=false.",
-  "current_phase": "PKG_72_73_VERIFIED_AZURE_LIVE_326BB815_SONAR_PR3_PASSED_GCP_MIGRATION_STAGED",
+  "current_phase": "PKG_125_VERIFIED_DUAL_GCP_LIVE_ACTIVATION_SSD_BACKUPS_AND_INDEX_PARITY",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
   "master_synthesis_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
   "acceptance": {
@@ -1641,10 +1641,10 @@
     "core_loop_accepted": true,
     "full_loop_accepted": false
   },
-  "active_pkg": "PKG-105",
-  "completed_through_pkg": "PKG-104",
-  "git_head": "326bb815",
-  "git_head_full": "326bb815d14d169ad2fd13b4add5a237805717c7",
+  "active_pkg": "PKG-125",
+  "completed_through_pkg": "PKG-125",
+  "git_head": "9b4ceaec",
+  "git_head_full": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
   "pkg70_anchor_20261129": {
     "active_pkg": "PKG-70",
     "completed_through_pkg": "PKG-69",
@@ -2023,5 +2023,58 @@
     "E3": 0,
     "core_loop_accepted": true,
     "full_loop_accepted": false
+  },
+  "pkg125_v23_1_full_live_activation_and_backups_2026_12_11": {
+    "date": "2026-12-11",
+    "stage": "STAGE-23",
+    "chapter": "CAP44 & Kapitel 46 (Brain-Pläne)",
+    "status": "COMPLETED_VERIFIED_AND_DEPLOYED",
+    "verified_commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+    "github_actions_run": 48691545437,
+    "sonarqube_quality_gate": "PASSED",
+    "gate_abnahme": "APPROVED (Board #174, #175, #176, #179, #180, #185, #186, #190)",
+    "lifecycle_3_zones": {
+      "development": "Shadow1 Desktop (feat/movy-01-06-integration @ 9b4ceaec, 28 bound crates + monitor, 6,983 files, 6,322 symbols, 4,862 AST entries, 0 parse errors, 100% parity)",
+      "gate_and_ci": "Shadow1-PKG28C-Uebergabe (PR #3, GitLab MR !2 6/6, SonarQube SHADOWBASAR_Shadow1, CodeRabbit)",
+      "production_gcp": "Frankfurt Dual-GCP Cluster: Node 1 (34.179.242.246) + Node 2 (35.234.72.132) + Jetson Orin (192.168.178.36)"
+    },
+    "evidence_tiers": {
+      "E1": {
+        "skry_static_violations": 168,
+        "movescanner_patterns": 831,
+        "sat_solver_witnesses": 15169,
+        "triage_verdict": "BENIGN_LINTER_HEURISTICS_AND_SAFE_GUARDS (Board #186: 0 exploits)"
+      },
+      "E2": {
+        "count": 3,
+        "type": "read_only_getters_and_constructors",
+        "gas_cost_usd": 0.0,
+        "mutated_objects": 0,
+        "simulation_target": "sui-fork-real :9002 (CP 341905794)"
+      },
+      "E3": 0
+    },
+    "persistent_ssd_backups": {
+      "timer": "shadow-persistent-backup.timer (15 min interval)",
+      "method": "SQLite WAL-safe .backup() on shadow_ipc_bus.sqlite3 and asi_arch_memory.db",
+      "node_1_ssd_mirror": "/srv/shadow/prod/backups/live_state_mirror/ (6,365 files / 78.07 MB on 200GB pd-ssd)",
+      "node_2_ssd_mirror": "/srv/shadow/backups/node1_spot_mirror/ (6,365 files / 78.07 MB on 242GB pd-ssd)"
+    },
+    "tuning_and_hardening": {
+      "arrow_ipc_buffer_bug": "Fixed in rust_controller/src/mission_filter.rs (stride=3 for Utf8/LargeUtf8/Binary/LargeBinary; pkg105 regression tests 3/3 passed)",
+      "node1_kuzu_l2_arrow": "22 MiB file activated at /dev/shm/shadow_ipc/kuzu_l2_w1_w10.arrow (hints up to 231 vs 7 previously, FreshIndex)",
+      "node2_pipeline_hardening": "Option B implemented: shadow-movy-l0-l9-engine.service/timer (15 min) decoupled; node2_verifier_pipeline.service runs in 2.51s with 6/6 engines SUCCESS"
+    },
+    "topology": {
+      "node_1_spot": "shadow-spot-control (34.179.242.246, 12 vCPU / 112 GiB, Frankfurt europe-west3-a, 9 active units/timers incl. cross-node-bridge, ptb-verifier, ops-watchdog, persistent-backup)",
+      "node_2_heavy": "instance-20261210-151437 (35.234.72.132, 8 vCPU / 64 GiB, Frankfurt europe-west3-b, Neo4j 7,907/894, Kuzu CPG 189k/325k, formal worker >15,169 SAT witnesses, :9006 patched fork, 6/6 verifier engines)",
+      "jetson_orin": "or@192.168.178.36 (CUDA 13.2 FP64 8-op cuSPARSE, 29,196 nodes, 112,182 NNZ, MRR 0.986957, shadow-jetson-leontief.timer 5 min)",
+      "azure_archive": "40.90.237.97 (deallocated archive)"
+    },
+    "E2": 3,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false,
+    "canonical_brain_plans_mirrored": "docs/plans/canonical_brain_plans/README.md (8 unverkürzte Originalpläne: V19 Final, V20 Master, V22.1 Abschluss, V23 Multi-Role, 30 Defektklassen, 6 Mermaids)"
   }
 }

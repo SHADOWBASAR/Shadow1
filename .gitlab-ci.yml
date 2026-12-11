@@ -1,4 +1,9 @@
 # Project SHADOW — 5-Stage GitLab CI Verification Pipeline (PKG-48 / Revision 7)
+# Pipeline Roles & Non-Redundant Boundaries:
+#   - Leading PR Gate: GitHub Actions (PR #3, fast index gate, cross-platform build/check)
+#   - GitLab CI: Heavy Linux Multi-Graph & Parity Verification (ArcadeDB, LadybugDB, Kuzu multi-graph, SBF/Arrow bus)
+#   - Azure DevOps: Dedicated Cloud Infrastructure & Foundry Verification (Bicep templates, Cosmos DB schema)
+#   - Read-Only Boundary: Documentation and index checks NEVER trigger production rollout or cloud deployment.
 # Stages:
 #   1. index-and-guards (F-27/F-28 28 local crates, 30 defect classes, 4 AST tables)
 #   2. multi-graph-and-leontief-parity (6-Engine Multi-Graph, 3-Layer Supra-DIIM, 5 Fail-Closed Guards, SBF/Arrow Bus)
@@ -98,6 +103,8 @@ shadow-clean-index:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_BRANCH =~ /^feat\//'
   script:
+    - python scripts/ci/run_navigation_and_index_checks.py --manifest out/navigation_index_manifest.json
+    - python -m unittest tests.test_navigation_and_index_ci -v
     - python scripts/indexing/render_ai_ignores.py --check
     - python -m unittest tests.test_index_allowlist -v
     - python scripts/indexing/render_ai_ignores.py --manifest out/clean_manifest.json
@@ -106,3 +113,4 @@ shadow-clean-index:
     expire_in: 14 days
     paths:
       - out/clean_manifest.json
+      - out/navigation_index_manifest.json

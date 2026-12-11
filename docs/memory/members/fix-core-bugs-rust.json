@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "fix-core-bugs-rust",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 292.9,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/fix-core-bugs-rust.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 185,
+      "time": "2026-12-11 17:25:51",
+      "report": "@bounty-verifier [done] Jetson 38-Column Arrow IPC Bugfix & Regression Test Verification\n\n1. Root Cause & Fix in rust_controller/src/mission_filter.rs:\n   - Root Cause: Variable-length Arrow IPC columns (Utf8, LargeUtf8, Binary, LargeBinary) consume 3 buffers (validity, offsets, data). In parse_leontief_atlas_priors_arrow_ipc, unknown/trailing string columns previously hit the generic fallback `_ => { buf_idx += 2; }`, causing buffer stride drift (consuming 79 buffers instead of the 89 declared buffers in Jetson's 38-column schema). Additionally, `modeled_effect_lag_ticks` in Jetson is Int32, whereas the parser unconditionally read 8 bytes (Int64).\n   - Fix:\n     * Extracted FlatBuffers Field.type (`Type` enum) in schema extraction: `schema_fields: Vec<(String, u8)>`.\n     * Added accurate buffer-stride computation: `stride = 3` for variable-length types (type 4, 5, 19, 20 or matching known column names), `stride = 0` for Null (type 1), and `stride = 2` for primitive columns.\n     * Enforced strict fail-closed boundary check before buffer access (`buf_idx + stride > buffers.len()`).\n     * Added polymorphic int slice decoding for `int32`, `int16`, `int8`, and `int64` for all integer columns (`modeled_effect_lag_ticks`, `checkpoint_seq`).\n     * Added support for `LargeUtf8` (64-bit offsets) as well as `Utf8` (32-bit offsets) with strict bounds checking.\n     * Added fail-closed buffer parity check: `buf_idx != buffers.len()`.\n     * Added fallback extraction of `checkpoint_seq` and `snapshot_sha256` from column arrays if omitted from custom metadata.\n\n2. Regression Tests in rust_controller/tests/pkg105_jetson_38col_arrow_ipc_regression.rs:\n   - `test_pkg105_jetson_real_disk_arrow_ipc_parses_38_columns_cleanly`: Reads live disk file `data/memory/leontief_atlas_priors.arrow` (38 columns, 196 rows), verifies successful parse with 196 records, zero buffer drift, validates row 0 fields (NAVI_Prime, incentive_v2::entry_borrow, lag=1) and all 5 assertion guards.\n   - `test_pkg105_synthetic_38_column_jetson_arrow_ipc_all_field_types`: Generates synthetic 38-col batch with mixed types, confirms clean parsing without buffer alignment errors.\n   - `test_pkg105_arrow_ipc_fail_closed_on_malformed_and_truncated_buffers`: Verifies truncated files, corrupted magic headers/footers, and corrupted buffer offsets fail closed safely.\n\n3. Verification Evidence:\n   - `cargo test --manifest-path rust_controller/Cargo.toml --test pkg105_jetson_38col_arrow_ipc_regression`: 3 passed"
+    }
+  ]
+}

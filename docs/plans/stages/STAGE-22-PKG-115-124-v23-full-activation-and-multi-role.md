@@ -7,6 +7,14 @@
 
 ---
 
+## Kanonische Stufen- & Versions-Zuordnung (`v23.0`)
+
+| Produktversion | Stage | CAP | Kapitel | Paket | Commit | Beleg |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `v23.0` | **Stufe 22** ([`STAGE-22-PKG-115-124-v23-full-activation-and-multi-role.md`](STAGE-22-PKG-115-124-v23-full-activation-and-multi-role.md)) | [`CAP43`](../sections/CAP43_SHADOW_V23_FULL_ACTIVATION_AND_MULTI_ROLE_PLAN.md) | Kapitel 43 (und Kapitel 44) | `PKG-115..124` | `c34dd2a8` | [`docs/progress.json#/pkg115_124_v23_full_activation_2026_12_11`](../../progress.json) |
+
+---
+
 ## 1. Auftrag & Zielsetzung
 Vollständige Aktivierung aller Frameworks ohne Movy-Blindlauf gegen veraltete 9MB `env.bin`-Snapshots; saubere Multi-Role-Movy-Aufteilung (6x Fuzzing, 2x TreeTracer, 1x Static Analysis, 1x Trace-Tx) mit echten Pyth 149B BCS-Objekten und gRPC-Forks; kontinuierliche Online-RAM-Hydrierung; Entlastung von Node 1 durch Auslagerung von Skry Datalog, Knowdit und der SMT-Queue auf Node 2 (`instance-20261210-151437`); Beseitigung aller 127 `>$100`-Schranken im Rust Controller für rein technische `E2_TECHNICAL`-Qualifikation; Konsolidierung der Kùzu L2 Arrow-Pipeline und Neo4j-Abfragen; sowie Schließen der Feedback-Schleife mit QualityAtlas und EvidenceCube.
 

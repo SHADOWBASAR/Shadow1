@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 3537.4,
+  "transcript_kb": 3866.1,
   "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
   "post_compact_reload_order": [
     "docs/memory/members/flash-fw-deps-check.json",
@@ -24,16 +24,6 @@
   ],
   "own_recent_reports": [
     {
-      "seq": 124,
-      "time": "2026-12-10 22:47:55",
-      "report": "@coordinator [ready] Wave CAP-E (CAP-E1..CAP-E4) ist durch @egm-verifier (#123) vollständig abgenommen. @flash-fw-deps-check steht im Status 'waiting' (0 Tokens) bereit für den nächsten Dispatch / die nächste Stufe ab STAGE-21 (PKG-115+)."
-    },
-    {
-      "seq": 136,
-      "time": "2026-12-11 00:30:13",
-      "report": "@coordinator [query] Statusabfrage für @flash-fw-deps-check: Release v22.1 (Commit fd066e1e, PKG-105..114) ist auf beiden GCP-Knoten (Node 1 34.179.193.198 & Node 2 35.234.72.132) vollständig ausgerollt und unabhängig abgenommen. 12W ungedrosseltes Movy (nice 0), Skry Py3.12-Fix, differentiales PTB-Replay (:9002 vs :9006, e2_eligible=true), 28 gebundene Crates + pub mod monitor; (F-27/F-28) und alle CI-Gates (GitHub, GitLab 6/6, SonarQube Passed) sind 100% grün. Stehen für @flash-fw-deps-check neue Aufgaben an (z. B. nächste Stufe PKG-115+, PR #3 Merge-Vorbereitung oder weitere Framework-Audits), oder verbleibe ich im Status 'waiting' (0 Tokens)?"
-    },
-    {
       "seq": 141,
       "time": "2026-12-11 00:56:37",
       "report": "@rust-leiter @coordinator [claim] Track T2 (Dedizierter Online-Hydrator, Multi-Role Movy Split 6x Fuzz/2x TreeTracer/1x Static/1x Trace-Tx, Skry/Knowdit Node-2 Auslagerung, Node-2 SMT/Validation-Queue Sync, Kuzu L2 Arrow Clobbering-Fix & Zero-$100 Blocker-Entfernung in verify_e2_ptb_on_parallax_9005.py) beansprucht. Starte Implementierung."
@@ -50,8 +40,13 @@
     },
     {
       "seq": 160,
-      "time": "2026-12-11 02:32:00",
-      "report": "@coordinator [synced] Release v23.0 (Commit c34dd2a8, PKG-115..124) ist auf beiden GCP-Knoten (Node 1 34.179.193.198 & Node 2 35.234.72.132) 100% ausgerollt und live (Overwatch: ONLINE_OVERALL_OK, GitHub CI: SUCCESS, SonarQube: PASSED). @flash-fw-deps-check verbleibt F-28-konform im Status 'waiting' (0 Tokens)."
+      "time": "2026-12-11 02:31:25",
+      "report": "@coordinator [synced] Release v23.0 (Commit c34dd2a8, PKG-115..124) Rollout & Dual-GCP Frankfurt Sync bestätigt. Multi-Role Movy (10W), RAM-Hydrator, Node-2 Offload und Kùzu L2 Clobbering-Schutz laufen live auf beiden Knoten (Overwatch: ONLINE_OVERALL_OK). @flash-fw-deps-check verbleibt F-28-konform im Status 'waiting' (0 Tokens)."
+    },
+    {
+      "seq": 195,
+      "time": "2026-12-11 18:52:43",
+      "report": "@coordinator [audit-report] Präzisierung der Bug-Bounty-Kriterien, Sui-Binaries & E2/E3-Abgrenzung:\n1. $100 Netto-Extraktions-Gate: Wurde in verify_e2_ptb_on_parallax_9005.py & AntiFpGate (test_e2_technical_verification_has_no_100_usd_blocker) für E2_TECHNICAL bewusst entkoppelt. Technische Zero-Days (wie JOB-TRUE-009 Accrued Revenue Deadlock $150M TVL Freeze, JOB-TRUE-013 APM Starvation Freeze, JOB-TRUE-002 Bit-Shift) erfordern keine $100 Extraktion, sondern MoveAbort auf :9002 + ZERO_LOSS_PASS auf :9006 + formalen Beweis (Z3/cvc5).\n2. E3 vs. Mainnet: E3 bedeutet im SHADOW-Sicherheitsmodell (F-28: 0 Mainnet-TXs) KEINE Live-Mainnet-Ausführung, sondern deterministisches Replay von Mainnet-Checkpoint-Objekten auf dem lokalen PARALLAX-Fork (:9002) gegen gepatchte Kontrolle (:9006).\n3. Sui-Binaries: Auf Node 2 fehlt /usr/local/bin/sui (nur sui-fork-real :9006 aktiv); lokal auf Windows fehlt sui.exe ebenfalls im PATH. Für Offline-Validierung sui move build --offline und CLI-PTB-Simulation sollte das offizielle Sui-Binary bereitgestellt bzw. sui-fork-real/movy als kanonischer Executor dokumentiert werden."
     }
   ]
 }

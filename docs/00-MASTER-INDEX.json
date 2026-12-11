@@ -1,11 +1,25 @@
 {
   "schema_version": "2026-11-23",
+  "updated_at": "2026-12-11T20:25:00+01:00",
+  "verified_commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+  "active_pkg": "PKG-125",
+  "regenerated_index_counts": {
+    "files": 6983,
+    "symbols": 6322,
+    "ast_catalog_entries": 4862,
+    "call_edges": 84,
+    "bound_local_crates": 28,
+    "monitor_module": "pub mod monitor;",
+    "python_sui_audit_workflow_modules": 26,
+    "python_edge_memory_modules": 12
+  },
   "document": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
+  "generator_status": "MANUALLY_EXTENDED_AND_CURATED (scripts/ops/build_lossless_master_router.py initial base on 2026-11-23; direct re-generation disallowed to protect docs/00-NAVIGATION-HUB.md and preserve v23.1 PKG-125 curated anchors)",
   "lossless_guarantee": {
-    "original_body_lines": 4743,
+    "original_body_lines": 4803,
     "router_header_lines": 20,
-    "total_lines": 4763,
-    "original_body_sha256": "c5f0b7960e118bb339c98ea0a0062a09a84e8edbd8e3a414447480f14d520949",
+    "total_lines": 5152,
+    "original_body_sha256": "823ff596c8434ef13e8b408dde8cba5b7fa9e24e9923d9a8ff344875041de373",
     "shortened_or_deleted_lines": 0
   },
   "quick_entry_anchors": {
@@ -14,7 +28,14 @@
     "editor_handoff": "docs/00-EDITOR-HANDOFF.md",
     "wiki_portal": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
     "pkg28c_handoff": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md",
-    "full_architecture_master_plan": "C:/Users/User/.gemini/antigravity/brain/a30795c5-0b4c-45d4-815e-fbcc89f43e8b/shadow1_full_architecture_master_plan.md"
+    "full_architecture_master_plan": "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md",
+    "section_36_full_arch_plan": "docs/plans/antigravity-20261124/shadow1_full_architecture_master_plan.md#36-shadow-v231-voll-live-stand-dual-gcp-frankfurt-jetson-15-min-ssd-backup-voll-indexierung-rust-arrow-fix-ehrliche-bug-bounty-bilanz-2026-12-11-pkg-125",
+    "cap44_full_live_activation": "docs/plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md",
+    "stage_23_plan": "docs/plans/stages/STAGE-23-PKG-125-v23-1-full-live-backup-and-index.md",
+    "section_50_master_plan": "docs/00-MASTER-ARCHITECTURE-PLAN.md#50-shadow-v231-voll-live-aktivierung-persistente-ssd-backups-lebenszyklus-pkg-125",
+    "canonical_brain_plans": "docs/plans/canonical_brain_plans/README.md",
+    "section_51_master_plan": "docs/00-MASTER-ARCHITECTURE-PLAN.md#51-kanonische-synthese-aller-v19v23-brain-architekturplne--vollstndige-wissensintegration",
+    "chapter_46_implementation_plan": "implementation_plan.md#kapitel-46-kanonische-vereinheitlichung-der-brain-plne-v19-final-v20-v221-abschluss--v23-multi-role"
   },
   "cluster_overview": {
     "A_vision_4maps_atlas_evolution": {
@@ -39,10 +60,10 @@
     },
     "F_verified_synthesis_crates_gaps_packages_49": {
       "start_line": 3680,
-      "end_line": 4763
+      "end_line": 5152
     }
   },
-  "section_count": 295,
+  "section_count": 307,
   "sections": [
     {
       "level": 1,
@@ -3840,6 +3861,149 @@
         "docs/coordination.json",
         "docs/progress.json",
         "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§50. SHADOW v23.1 Voll-Live-Aktivierung, Persistente SSD-Backups & Lebenszyklus (PKG-125, v23.1)",
+      "start_line": 4767,
+      "end_line": 4823,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md",
+        "docs/coordination.json",
+        "docs/progress.json",
+        "config/environments.json"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "§50.1 Drei-Zonen Lebenszyklus-Architektur (Entwicklung, CI-Gates & Produktion)",
+      "start_line": 4772,
+      "end_line": 4787,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "config/environments.json",
+        "docs/plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "§50.2 Persistentes Festplatten-Backup & Spot-VM-Resilienz",
+      "start_line": 4788,
+      "end_line": 4800,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "scripts/ops/shadow_persistent_backup.py",
+        "config/environments.json"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "§50.3 Voll-Indexierung, Python-Wiring & 8-Glieder-Audit",
+      "start_line": 4801,
+      "end_line": 4813,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+        "artifacts/system-index/PYTHON_WIRING_AUDIT.json"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "§50.4 Ehrlicher Live-Fundstand & Schutzgesetze",
+      "start_line": 4814,
+      "end_line": 4823,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§ 51. Kanonische Synthese aller V19–V23 Brain-Architekturpläne & Vollständige Wissensintegration",
+      "start_line": 4828,
+      "end_line": 5152,
+      "domain_cluster": "F_verified_synthesis_crates_gaps_packages_49",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/plans/canonical_brain_plans/README.md",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "§ 51.1 Provenienz & Struktur der kanonischen Brain-Pläne",
+      "start_line": 4834,
+      "end_line": 4846,
+      "domain_cluster": "F_verified_synthesis_crates_gaps_packages_49",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/plans/canonical_brain_plans/README.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "§ 51.2 Die 6 Kern-Architektur-Mermaids aus v19.0-FINAL",
+      "start_line": 4847,
+      "end_line": 5081,
+      "domain_cluster": "F_verified_synthesis_crates_gaps_packages_49",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/plans/canonical_brain_plans/shadow_execution_plan_v19_final.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "§ 51.3 Die 30 Move-Defektklassen (A1..F5), 6 Kanäle & 3 Kausalrollen",
+      "start_line": 5082,
+      "end_line": 5119,
+      "domain_cluster": "F_verified_synthesis_crates_gaps_packages_49",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "data/knowledge/canonical_defect_taxonomy.json",
+        "docs/plans/canonical_brain_plans/shadow_execution_plan_v19_final.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "§ 51.4 Die 6 Blocker der E2/E3-Pipeline und ihre systemische Lösung",
+      "start_line": 5120,
+      "end_line": 5130,
+      "domain_cluster": "F_verified_synthesis_crates_gaps_packages_49",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/plans/canonical_brain_plans/shadow_master_unification_and_execution_plan_v20.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "§ 51.5 Multi-Role Movy-Fleet & Dual-GCP Frankfurt Topologie (< 1 ms)",
+      "start_line": 5131,
+      "end_line": 5144,
+      "domain_cluster": "F_verified_synthesis_crates_gaps_packages_49",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "config/environments.json",
+        "docs/plans/canonical_brain_plans/shadow_v23_full_activation_and_multi_role_plan.md"
+      ]
+    },
+    {
+      "level": 3,
+      "title": "§ 51.6 Live-Verifikationsmatrix, Schutzgesetze (F-27/F-28) & Ehrlicher Befundstand",
+      "start_line": 5145,
+      "end_line": 5152,
+      "domain_cluster": "F_verified_synthesis_crates_gaps_packages_49",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/plans/canonical_brain_plans/shadow_v22_1_walkthrough_live_verification_report.md",
+        "docs/progress.json"
       ]
     }
   ]

@@ -7,6 +7,14 @@
 
 ---
 
+## Kanonische Stufen- & Versions-Zuordnung (`v22.1`)
+
+| Produktversion | Stage | CAP | Kapitel | Paket | Commit | Beleg |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `v22.1` | **Stufe 21** ([`STAGE-21-PKG-105-114-dual-gcp-full-activation-and-ssot.md`](STAGE-21-PKG-105-114-dual-gcp-full-activation-and-ssot.md)) | [`CAP42`](../sections/CAP42_DUAL_GCP_ONLINE_MOVY_FULL_LIVE_ACTIVATION.md) | Kapitel 42 (und Kapitel 43) | `PKG-105..114` | `fd066e1e` | [`artifacts/pkg105_114_receipts/pkg105_ssot_receipt.json`](../../../artifacts/pkg105_114_receipts/pkg105_ssot_receipt.json) & [`docs/progress.json#/pkg105_114_dual_gcp_full_activation_and_ssot_2026_12_10`](../../progress.json) |
+
+---
+
 ## 1. Auftrag & Zielsetzung
 Vollständige Überführung des Systems von der historischen Azure-Topologie in das hochperformante **Dual-GCP Frankfurt Cluster** (`europe-west3`, < 1ms Inter-VM Latenz) mit deallokierter Azure VM, Aktivierung von 10 Movy-Workern bei `nice 5` mit Online-Mainnet-Hydrierung, Port-Entkopplung (`:9002` unpatched, `:9005` frei, `:9006` patched auf Node 2), Kùzu CPG AST Extraktion (78.569 AstNodes) und vollständiger SSOT-Dokumenten- und JSON-Konsolidierung.
 

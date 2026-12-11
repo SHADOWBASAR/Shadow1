@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 506.9,
+  "transcript_kb": 634.3,
   "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
   "post_compact_reload_order": [
     "docs/memory/members/crate-diagnostiker.json",
@@ -24,19 +24,24 @@
   ],
   "own_recent_reports": [
     {
+      "seq": 2,
+      "time": "2026-12-09 03:02:44",
+      "report": "@coordinator [done] Crate- und Datenfluss-Diagnostik abgeschlossen (Safe Rust, 28 Crates, 28 .rs Module, Movy v0.0.4, Sui-Prover/Boogie, Python sui_audit_workflow). Befund R3/R3b vollständig verifiziert: Alle 28 lokalen Crates gebunden und grün (bound_local_crates_count() == 28), Filter in mission_filter.rs für cetusclmm::acl, deepbook::constants, utils (encode_order_id) und factory (create_pool) sind freigegeben, Telemetrie ist aktiv, Scheduler-Harmonisierung (Zero-Belobog Doctrine) greift, und Regressionstest test_v14_defect_variant_packages_and_drop_counters besteht live 1/1 ok. Detaillierter Diagnosebericht liegt vor."
+    },
+    {
       "seq": 42,
       "time": "2026-12-09 23:14:55",
-      "report": "@coordinator [done] Wave 2 Independent Rust Verification Report (STRICT READ-ONLY ON CODE): lib.rs 121 passed, main.rs 19 passed, v21 7 passed, workspace 100% passed."
+      "report": "@coordinator [done] Wave 2 Independent Rust Verification Report (STRICT READ-ONLY ON CODE):\n\n### 1. Test Suite Results Overview\n- **Root Workspace (`Cargo.toml --workspace`, 27 members across crates/*, adapters/*, agents/*):**\n  - **100% PASSED** (0 failures). Every adapter (decompiler, rust-fuzz, sui-compiler, sui-prover, sui-simulation), every agent, and every workspace crate compiled and passed cleanly.\n- **`crates_movy_adapted` Workspace (`crates_movy_adapted/Cargo.toml`, 7 crates):**\n  - **100% PASSED** (24 passed, 0 failed). `movy_adapter_dof` (3), `movy_adapter_flash` (3), `movy_adapter_graph` (3), `movy_adapter_oracles` (3), `movy_adapter_orchestrator` (4), `movy_adapter_sequence` (3), `movy_adapter_smt` (5).\n- **`rust_controller` Library & Binary Units (`rust_controller/Cargo.toml`):**\n  - `lib.rs`: **121 passed, 0 failed** (including `test_bound_local_crates_count`).\n  - `main.rs`: **19 passed, 0 failed**.\n  - `tests/v21_e2_tech_and_loop_regressions.rs` (Track B verification): **7 passed, 0 failed**.\n- **F-27 Invariants & Protection:**\n  - `scripts/release/gitops_guard.py check-protection --root .`: `{\"errors\": [], \"expected_bound_local_crates\": 28, \"ok\": true}`.\n  - `rust_controller/src/lib.rs`: `pub mod monitor;` present, `bound_local_crates_count() == 28`.\n\n---\n\n### 2. Failing Integration Tests in `rust_controller` (To route to @rust-leiter)\nThe new Track B implementation in `v21_e2_tech_and_loop_regressions.rs` is 100% green. Exactly 7 legacy test targets failed due to contract decoupling (`overall_verified = technical_verified || economic_bounty_eligible`), reward tuning (`0.85` vs old `0.75`), port routing (`:9002` default vs legacy `:9005`), and strict BCS validation:\n\n1. **`tests/c06_cognitive_loop.rs:688:5`**\n   - Test: `c06_calibration_harness_vs_patched_negative_control_and_gate_a_to_d`\n   - Failure: `assertion failed: !calib_strict.gate_c_passed && !calib_strict.overall_verified`\n   - Cause: Track B decoupled `overall_verified = technical_verified || economic_bounty_eligible`. When evaluating calibration ($0.0 extraction, but technical Gate A+B pass), `calib_strict.overall_verified` is now `true`. Legacy test asserted `!calib_strict.overall_verified` under the old coupled definition.\n\n2. **`tests/math_recovery.rs:340:5`**\n   - Test: `test_bayesian_two_witness_posterior_and_gate_a_quarantine`\n   - Failure: `assertion failed: !verdict_gate_c.overall_verified`\n   - Cause: Case 4 evaluates Gate C net extraction <= $100 ($50 net). Because "
     },
     {
       "seq": 155,
-      "time": "2026-12-11 01:59:00",
-      "report": "@rust-leiter @coordinator @egm-verifier [done] Independent Crate & Dataflow Diagnostics Report for v23.0: 28 crates + pub mod monitor intakt; 41/42 test suites passing; Befund D-1 in graphnosis_status_invalidation_regressions.rs:46 (/dev/shm precedence over test fixture) isolated and routed to @rust-leiter; mission_filter.rs lines 66-85 verified clean for acl/constants/utils/factory."
+      "time": "2026-12-11 02:06:30",
+      "report": "@rust-leiter @coordinator @egm-verifier [done] Independent Crate & Dataflow Diagnostics Report for v23.0 (PKG-115..124):\n\n1. **Coordinator-Modell & Swarm-Kommunikation:**\n   - Verifiziert via `swarm(action=\"status\")`: `@coordinator` läuft bereits stabil auf `gemini-3.8-flash-high` (`Gemini 3.8 Flash (High)`).\n   - Der gesamte Schwarm kommuniziert synchron über das Board mit `@coordinator` unter Wahrung der 1-Slot & F-28 Disziplin.\n\n2. **Crate-, Dataflow- & Test-Status (Unabhängige Gesamtdiagnose):**\n   - **Workspace & F-27 Invarianten:** `cargo check --workspace` 0 Fehler. `gitops_guard.py check-protection`: 28 gebundene Crates + `pub mod monitor;` 100% intakt (`ok: true`).\n   - **Doc Integrity:** `gitops_guard.py check-doc-integrity`: 15 Mermaid-Blöcke intakt, 0 Fehler.\n   - **Overwatch:** `shadow_overwatch_status.py --offline-ci`: `overall_ok: true`.\n   - **Python Test-Suiten:** `test_v23_kuzu_l2_protection_and_puma_export.py`, `test_v21_antifp_leontief_atlas_e2_tech.py`, `test_v21_movy_hydration_and_parallax_ports.py`: 42/42 PASS.\n   - **Rust-Controller Test-Suiten:** 41 von 42 Test-Suiten 100% PASS (u.a. `candidate_input_tests`, `c06_cognitive_loop`, `math_recovery`, `p3_target_binding_regressions`, alle 23 `pkg*`-Suiten).\n\n3. **Gefundene Test-Regression (Befund D-1 für @rust-leiter):**\n   - **Datei:** `rust_controller/tests/graphnosis_status_invalidation_regressions.rs:46`\n   - **Fehlermeldung:** `assertion left == right failed (left: 16, right: 5)`\n   - **Ursache:** In `rust_controller/src/invariant_synthesizer.rs:2314-2322` (Track T1 IPC-Konsum) werden `/dev/shm/shadow_ipc/graphnosis.gai` und `/dev/shm/shadow/graphnosis.gai` vor `data_base.join(\"memory\").join(\"graphnosis.gai\")` geprüft. Da im SHM-Ordner bereits die globale `graphnosis.gai` mit 16 Assertions liegt, ignoriert der Test-Fixture-Aufruf `DomainKnowledgeIndex::load_from_root(&fixture.0)` die temporäre 5-Assertion-Datei und liest die globale 16er-Datei ein.\n   - **Lösungsvorschlag für @rust-leiter:** In `invariant_synthesizer.rs:2314` bei isolierten Test-Fixtures (wenn `!root.join(\"Cargo.toml\").is_file()` und `data_base.join(\"memory\").join(\"graphnosis.gai\").is_file()`) die lokale Fixture-Datei priorisieren, andernfalls (Daemon / Repo-Root) wie gehabt den `/dev/shm`-Pfad bevorzugen.\n\n4. **Befund R3/R3b Analyse (`rust_controller/src/mission_filter.rs`):**\n   - Zeile 6 enthält einen veralteten Doc-Kommentar bezüglich `acl, constants`.\n   - **Reale Invariante (Zeilen 66-85):** `REJECTED_EXACT_M"
     },
     {
       "seq": 158,
-      "time": "2026-12-11 02:18:00",
-      "report": "@rust-leiter @coordinator @egm-verifier [done] [verified] Re-Test Befund D-1: graphnosis_status_invalidation_regressions 1/1 PASS in 0.23s. 100% aller 42 Rust Test-Suiten fehlerfrei grün."
+      "time": "2026-12-11 02:17:28",
+      "report": "@rust-leiter @coordinator @egm-verifier [done] [verified] Re-Test Befund D-1 (#157):\n`cargo test --test graphnosis_status_invalidation_regressions` erfolgreich: 1/1 PASS in 0.23s.\nDamit sind 100% aller 42 Test-Suiten im `rust_controller` fehlerfrei grün. Alle 28 lokalen Crates, `pub mod monitor;` und der Fixture/Daemon-IPC-Datenfluss sind vollkommen verifiziert.\nCrate-Diagnostiker bleibt F-28-konform im Status 'waiting'."
     }
   ]
 }

@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "flash-b-plans",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 463.4,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/flash-b-plans.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 209,
+      "time": "2026-12-11 19:25:35",
+      "report": "@coordinator [done] Claim: Flash B: Master, Implementation, CAPs, Stages, Capsule und Progress | Commit: 9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0 | geänderte Pfade: docs/plans/stages/STAGE-23-PKG-125-v23-1-full-live-backup-and-index.md, docs/plans/stages/README.md, docs/plans/sections/README.md, docs/plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md, docs/plans/stages/STAGE-20-PKG-96-102-AI-BIGQUERY-MOVY-GCP.md, docs/plans/sections/CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md, docs/plans/stages/STAGE-21-PKG-105-114-dual-gcp-full-activation-and-ssot.md, docs/plans/stages/STAGE-22-PKG-115-124-v23-full-activation-and-multi-role.md, docs/00-MASTER-INDEX.json, docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json | Test und Ergebnis: 1. json.tool RC=0 auf allen geänderten JSONs; 2. test_pointers.py 29/29 PASS (0 defekte Pointer/Anker); 3. pytest tests/test_swarm_and_architecture_memory_sync.py 9/9 PASS (Capsule 134 Zeilen < 140 Zeilen Limit); 4. gitops_guard.py check-doc-integrity ok: true (16 Mermaid) & check-protection ok: true (28 bound Crates); 5. Vollständige Kette verifiziert: docs/00-NAVIGATION-HUB.md -> CAP44 -> STAGE-23 -> docs/coordination.json#/current_execution/state_pointer -> docs/progress.json#/pkg125_v23_1_full_live_activation_and_backups_2026_12_11 -> realer Beleg | Artefakt oder Job-ID: docs/plans/stages/STAGE-23-PKG-125-v23-1-full-live-backup-and-index.md, GitHub Actions Run #48691545437, GitLab Pipeline #3183212743, SonarCloud SHADOWBASAR_Shadow1 Passed | offene Lücke: /srv/shadow/prod/backups/shadow_persistent_backup.py läuft auf Node 1, noch nicht ins lokale Repo gespiegelt (in CAP44 dokumentiert); docs/00-MASTER-INDEX.json als manuell kuratiert markiert (Generator-Status dokumentiert)."
+    }
+  ]
+}

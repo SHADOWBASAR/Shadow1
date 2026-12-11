@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "flash-e-cloud",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 214.4,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/flash-e-cloud.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 207,
+      "time": "2026-12-11 19:20:40",
+      "report": "@coordinator [done] Claim: Flash E Cloud-Index, Allowlist-Prüfung & gemeinsamer Agentenzugriff (Pilot) | Commit: 9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0 | geänderte Pfade: scripts/cloud_index/pilot_query_and_index_check.py, artifacts/cloud_index_pilot/pilot_report_9b4ceaec.json | Test und Ergebnis: pilot_query_and_index_check.py --run-all erfolgreich (33.1s, Parität: True, Hash-Delta-Beweis: VERIFIED_PASS, 4/4 Pilot-Abfragen identisch über Allowlist-JSON vs. SQLite-Spiegel) | Artefakt oder Job-ID: artifacts/cloud_index_pilot/pilot_report_9b4ceaec.json | offene Lücke: GCS-Live-Index-Namespace ungepusht (nur Recovery-Namespace vorhanden); BQ shadow_asi_arch hat 0 Tabellen; Azure Search stopped; Discovery Engine ohne registrierte DataStores/Engines; Azure DevOps erfordert PAT"
+    }
+  ]
+}

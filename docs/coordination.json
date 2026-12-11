@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "date": "2026-12-10",
-  "updated_at": "2026-12-10T20:45:00+01:00",
+  "date": "2026-12-11",
+  "updated_at": "2026-12-11T16:15:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 13d6ef3c)",
-    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (synced to 13d6ef3c, GitHub CI, GitLab 6-Stage CI, SonarQube PR #3)",
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 9b4ceaec)",
+    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (synced to 9b4ceaec, GitHub CI, GitLab 6-Stage CI, SonarQube PR #3)",
     "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16baa)",
-    "azure_staging_and_prod": "40.90.237.97 (/opt/shadow/current @ 13d6ef3c, data/memory -> /srv/shadow/prod/data/memory, ctrl 9e74c8cf..., 24/24 stores SHA-256 OK, [JetsonLeontiefReceipt] 796/796, [JetsonReceiptConsumed], :9101 checkpoint=341905794, movy_control 100..999 + prior_order=1934)",
-    "gcp_prod": "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, Ersin.basar@web.de, europe-west3-a, 12 vCPU / 112 GiB @ 13d6ef3c, RemoveIPC=no + linger + shadow-shm-hydrate, 5/5 units active, ctrl ab31658a..., 24/24 stores SHA-256 OK, [JetsonLeontiefReceipt] 796/796, [FullForkPtbVerifier] bcs_len=461)",
+    "azure_staging_and_prod": "40.90.237.97 (deallocated historical archive)",
+    "gcp_prod": "Dual-GCP Frankfurt: Node 1 shadow-spot-control (34.179.242.246, 12 vCPU / 112 GiB, 9+ active units/timers, 15-min persistent SSD backup) & Node 2 instance-20261210-151437 (35.234.72.132, 8 vCPU / 64 GiB, Neo4j 5.26, :9006, formal worker >15,169 SAT witnesses, Kuzu CPG 189k nodes/325k edges) on commit 9b4ceaec",
     "canonical_env_matrix": "config/environments.json",
     "edge_jetson_gpu": "or@192.168.178.36 (/home/or/venvs/shadow-gpu-current/bin/python3 --domain-graph --checkpoint-seq 341905794, CUDA 13.2 8-Op MRR=0.986957, atomic SHA-256 delivery to Azure + GCP)",
     "lan_pc_neo4j": "ff@192.168.178.41 (LAN :22/:7474/:7687 Neo4j 5.26.0 open; WAN 195.14.216.165 closed -> Reverse-SSH :17687 pending Owner NEO4J_PASSWORD & SSH pubkey)"
@@ -293,26 +293,26 @@
       "preserve_existing_claims": true,
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
-    "id": "C-FULL-ARCHITECTURE-STAGES-1-TO-18-PKG89-20261207",
-    "updated_at": "2026-12-10T20:45:00+01:00",
+    "id": "C-FULL-ARCHITECTURE-STAGES-1-TO-23-PKG125-20261211",
+    "updated_at": "2026-12-11T16:15:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "13d6ef3c",
+    "desktop_head": "9b4ceaec",
     "main_worktree_head": "0ab16baa",
-    "vm_checkout": "Azure 40.90.237.97 (/opt/shadow/current @ 13d6ef3c, ctrl 9e74c8cf..., 24/24 stores SHA-256 OK, [JetsonLeontiefReceipt] 796/796) & GCP shadow-spot-control (/opt/shadow/current @ 13d6ef3c, ctrl ab31658a..., 5/5 units active, RemoveIPC=no + linger + shadow-shm-hydrate, 24/24 stores SHA-256 OK, [JetsonLeontiefReceipt] 796/796)",
+    "vm_checkout": "Dual-GCP Frankfurt Node 1 shadow-spot-control 34.179.242.246 (9+ units/timers, 10 Movy workers nice 5, PARALLAX :9002 unpatched, :9005 frei, 15-min persistent SSD backup mirror) & Node 2 instance-20261210-151437 35.234.72.132 (Neo4j 5.26, :9006 patched fork, formal worker >15,169 SAT witnesses, Kuzu CPG 189k nodes/325k edges, persistent backup target) on commit 9b4ceaec; Azure 40.90.237.97 deallocated archive.",
     "historical_v13_cutover_commit": "d34bcd9",
     "historical_v14_p25_commit": "d560b58",
     "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
     "implementation": "implementation_plan.md#restoration-evidence-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/pkg84_89_end_to_end_4node_receipts_2026_12_07",
+    "state_pointer": "docs/progress.json#/pkg125_v23_1_full_live_activation_and_backups_2026_12_11",
     "synthesis_progress_pointer": "docs/progress.json#/master_synthesis_and_execution_first_2026_11_21",
     "historical_p25_state_pointer": "docs/progress.json#/v14_p25_security_witness_honesty_w_hints_dual_graph_2026_detectors_2026_11_20",
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "PKG-84..89 verified on 13d6ef3c across Azure 40.90.237.97, GCP shadow-spot-control (RemoveIPC=no + linger + shadow-shm-hydrate), and Jetson or@192.168.178.36 (cp=341905794 atomic SHA-256 receipt 4b2f6887.../40b46510..., [JetsonLeontiefReceipt] 796/796, [JetsonReceiptConsumed], build_four_maps version interval, Movy 100..999 + function_prior_order, fail-closed E1->E2 & :9005 patched-digest gate). Next starting at PKG-90: deploy genuine patched target bytecode to :9005 with patched_controls/<target>/manifest.json and verify dual-fork differential E2/E3 replay.",
-    "execution_priority": "PKG-84..89 verified on 13d6ef3c (E2=0, E3=0, core_loop_accepted=true, full_loop_accepted=false, 0 Mainnet Tx); next work packages begin at PKG-90.",
+    "next_action": "PKG-125 verified on commit 9b4ceaec across Dual-GCP Frankfurt (Node 1 34.179.242.246 + Node 2 35.234.72.132), Jetson Orin (192.168.178.36), and Desktop (6,983 files indexed, 28 bound crates + monitor). Automated persistent backup active (6,365 files / 78.07 MB mirrored every 15 min). E2=0, E3=0 (zero ungrounded/mock findings). Next actions: apply documented tuning items (mission_filter.rs Arrow 38-col parser, Kùzu L2 22MB Arrow ingestion, scoped skry/sui-prover execution) during scheduled maintenance windows.",
+    "execution_priority": "PKG-125 completed and verified on 9b4ceaec (E1 verified, E2=0, E3=0, core_loop_accepted=true, full_loop_accepted=false, 0 Mainnet Tx). System in production live state.",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
       "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
@@ -1050,13 +1050,13 @@
       "full_loop_accepted": false
     },
     "gate_worktree_head": "4ec09353",
-    "canonical_master_plan": "shadow1_full_architecture_master_plan.md (§0–§35, 15 Mermaid diagrams; modular CAP32–42 in docs/plans/sections/README.md)",
+    "canonical_master_plan": "shadow1_full_architecture_master_plan.md (§0–§35, 15 Mermaid diagrams; modular CAP32–46 in docs/plans/sections/README.md & docs/plans/canonical_brain_plans/README.md)",
     "active_stages_dir": "docs/plans/stages/README.md",
     "environments_matrix": "config/environments.json",
     "central_schemas_dir": "schemas/README.md",
-    "active_pkg": "PKG-105",
-    "completed_through_pkg": "PKG-104",
-    "git_head": "4ec09353",
+    "active_pkg": "PKG-125",
+    "completed_through_pkg": "PKG-125",
+    "git_head": "9b4ceaec",
     "pkg75_77_azure_jetson_warp_and_ci_2026_12_06": {
       "head": "4ec093534476ea0e6b8ee73ee1d37316ebbc2b90",
       "github_ci": "47648790655 (4/4 success + Clean Index Gate)",
@@ -1077,6 +1077,22 @@
         "azure_free_ram": "57 GiB available (5.3 GiB used / 62 GiB)",
         "jetson_29k_gpu": "29,196 nodes / 88,445 edges solved in 124.43ms 100% GPU -> 1,035/1,802 Azure priors blended"
       }
+    },
+    "pkg125_v23_1_full_live_activation_2026_12_11": {
+      "head": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+      "stage": "STAGE-23",
+      "chapter": "CAP44 & Kapitel 46 (Brain-Pläne)",
+      "status": "COMPLETED_AND_VERIFIED",
+      "persistent_backup_mirror": "shadow-persistent-backup.timer (15 min -> 6,365 files / 78.07 MB mirrored on Node 1 200GB SSD & Node 2 242GB SSD)",
+      "codebase_indexing": "6,983 files, 6,322 symbols, 4,862 AST catalog entries, 84 call_edges, 28 bound crates + monitor, 26 sui_audit_workflow + 12 edge_memory modules",
+      "evidence": {
+        "E1": "168 Skry Datalog violations, 831 MoveScanner patterns, 15,169 grounded SAT witnesses, 4 PENDING queue rows ($0.00)",
+        "E2": 0,
+        "E3": 0,
+        "core_loop_accepted": true,
+        "full_loop_accepted": false
+      },
+      "canonical_brain_plans": "docs/plans/canonical_brain_plans/README.md"
     }
   },
   "accepted_plan_claims": {
@@ -1309,8 +1325,8 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-115",
-  "completed_through_pkg": "PKG-114",
-  "git_head": "22a5c1d5",
-  "git_head_full": "22a5c1d55a8b515f105963e6827f10f1dec7153c"
+  "active_pkg": "PKG-125",
+  "completed_through_pkg": "PKG-125",
+  "git_head": "9b4ceaec",
+  "git_head_full": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0"
 }

@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "bounty-triage-hunter",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 614.1,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/bounty-triage-hunter.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 186,
+      "time": "2026-12-11 17:46:02",
+      "report": "@bounty-verifier @coordinator [done] Deep Bug-Bounty Hunt, Triage & Live Movy Audit Report\n\nMission Answer: DO WE HAVE A REAL SUI MOVE BUG BOUNTY HIDING IN OUR FINDINGS?\nAnswer: NO. After comprehensive deep triage of all 154 Skry static violations and live auditing of 28 Movy fuzzer runs across Node 1 & Node 2, we have 0 exploitable vulnerabilities and 0 real bug bounty candidates (all flagged candidates are provably False Positives or benign linter heuristics).\n\n1. Deep Triage of Highest-Severity Skry Findings (/dev/shm/shadow_ipc/skry_movescanner_gate_status.json):\n   - tainted-amount-drain (4) & tainted-state-modification (19):\n     * bluefin::admin::claim_protocol_fee (admin.move:28): FP. Gated by &ProtocolFeeCap capability and assertions (assert!(arg3 <= v0) && assert!(arg4 <= v1)). Only protocol admin can drain fee balances up to earned fees.\n     * bluefin::gateway::remove_liquidity (gateway.move:67): FP. Operates on &mut Position, which is an owned Sui object (LP NFT). The Sui runtime prevents unauthorized callers from passing positions they do not own. Liquidity burn is strictly bounded by position balance and slippage assertions.\n     * bucket::buck::release_bkt (buck.move:42): FP. Protected by &AdminCap; non-privileged accounts cannot trigger treasury BKT releases.\n   - admin-bypasses-pause (2) & single-step-ownership (4):\n     * bluefin::admin::transer_admin_cap (admin.move:64) & aftermath::admin::transfer (admin.move:14): FP / Linter Opinion. In Sui Move, capability transfer by-value (arg1: AdminCap) via transfer::transfer<AdminCap> is idiomatic. Holder-only execution. No emergency pause applies to governance capability transfers.\n   - generic-type-mismatch (26):\n     * bucket::bottle::record_repay_capped (bottle.move:267): FP. Visibility is public(friend); internal package helper uncallable by external PTBs.\n     * bucket::buck::borrow_tank_mut (buck.move:69): FP. Protected by runtime assertion: assert!(exists_with_type<TankType<T0>, Tank<BUCK, T0>>(&arg0.id, v0), 5). Mismatched types abort cleanly with error code 5.\n     * aftermath::pool::initialize_liquidity (pool.move:251) & protocol_fees::collect_fees_*_coins: FP. public(friend) or 1:1 typed vault wrappers without type confusion.\n   - pause-check-missing (15):\n     * bluefin::gateway & admin: FP. Bluefin implements explicit version upgrade verification (config::verify_version) rather than a single emergency pause switch.\n\n2. Real Live Movy Execution & Coverage Check on Node 1:\n   - Statu"
+    },
+    {
+      "seq": 210,
+      "time": "2026-12-11 20:24:54",
+      "report": "@coordinator Unblocking Master Plans SSOT: Root cause of coordinator blindness identified. Brain Artifacts (V19 Final, V20 Master, V22.1 Completion Plan, V22.1 Walkthrough, V23 Multi-Role Plan) were isolated in Antigravity conversation brain directory and invisible to workspace agents. All 8 canonical plans are now mirrored into repo at docs/plans/canonical_brain_plans/ and docs/plans/sections/ (linked in implementation_plan.md Kap. 46 & docs/00-MASTER-INDEX.json). Key deviations vs plan: (1) anti_fp_gate.py:382 strips E2_technical on delta_net<0 & line 463 poisons Sophia cache; (2) Node 2 at 97% idle due to missing SMT queue routing; (3) Movy workers still fuzz-only against mainnet RPC instead of multi-role offline fleet. Full analysis reported."
+    }
+  ]
+}

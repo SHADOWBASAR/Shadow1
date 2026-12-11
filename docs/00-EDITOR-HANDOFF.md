@@ -1,8 +1,11 @@
 <!-- SHADOW-MEMORY-AND-ROUTER-20261123 BEGIN -->
-> **O(1) Anti-Compact Einstieg & Vollarchitektur-Weiterleitung (`2026-11-23`, 0 % Kürzung):**
+> **O(1) Anti-Compact Einstieg & Vollarchitektur-Weiterleitung (`2026-12-11` / `v23.1` / `PKG-125`, 0 % Kürzung):**
 > 1. **Sofort-Kontext nach `/compact` (`< 120` Zeilen):** [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) + Schwarm-Backup via `python scripts/ops/sync_swarm_and_architecture_memory.py --backup-swarm --build-capsule`.
-> 2. **Gesamter Master (`§1–§49`, `4763` Zeilen) gezielt statt nur `ab Zeile 4000`:** Nutze [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) und den [Master-Kopfrouter (`L1–L20`)](00-MASTER-ARCHITECTURE-PLAN.md#L1-L20) für Vision/Evolution/4-Maps/Atlas (`L21–L909`), 5 Wissensklassen & 8 Frameworks (`L910–L2152`), Mathematik/Leontief/UCB1/4D (`L2153–L2761`), Multi-Graph/CPG/Cloud (`L2762–L3679`) und Ist-Synthese `§49` (`L3680–L4763`).
-> 3. **Cloud-Wissensabfrage & Portale:** Azure Cosmos DB (`shadow-memory-cosmos`, DB `agent-memory`), Azure AI Search / Foundry IQ (`shadow-memory-search`, Index `shadow-plan`, `1536`-d `text-embedding-3-small`), [DevOps/GitHub-Wiki-Portal](wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md), [PKG-28C Übergabe](reports/PKG-28C-SCHWARM-UEBERGABE.md) sowie der aktive Vollarchitekturplan (`PKG-29..PKG-36`, Azure `40.90.237.97` `Standard_E8ds_v4` + GCP `shadow-control`).
+> 2. **3-Zonen-Lebenszyklus & Einleitung:**
+>    - **Zone 1: Entwicklung (`DEVELOPMENT`):** `C:/Users/User/Desktop/Shadow1` (Branch `feat/movy-01-06-integration` @ `9b4ceaec`, 28 bound Crates + `monitor`, 6.983 Dateien, 6.322 Symbole, 4.862 AST-Katalogeinträge, 100 % Parität).
+>    - **Zone 2: Deployment & CI-Gates (`GATE_AND_CI`):** `C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe` (PR `#3`, GitLab MR `!2` 6/6, Azure DevOps `shadowbug/shadow`, SonarQube `SHADOWBASAR_Shadow1`, CodeRabbit).
+>    - **Zone 3: Produktion (`PRODUCTION_GCP`):** Dual-GCP Frankfurt Node 1 `shadow-spot-control` (`34.179.242.246`, 15-Minuten persistentes SSD-Backup-Mirroring auf 200GB SSD) + Node 2 `instance-20261210-151437` (`35.234.72.132`, Neo4j 5.26, Kùzu CPG 189k/325k, Formal-Worker, `:9006`, 242GB SSD) + Jetson Orin (`192.168.178.36`, CUDA 13.2 FP64 8-Op GPU).
+> 3. **Kanonische Vollpläne & Abschnitte:** Nutze [`CAP44`](plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md), [`Brain-Pläne Manifest`](plans/canonical_brain_plans/README.md), [`docs/plans/sections/README.md`](plans/sections/README.md), [`docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md`](00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md), [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) und den [Master-Kopfrouter (`L1–L20`)](00-MASTER-ARCHITECTURE-PLAN.md#L1-L20) (inkl. `§50 & §51`, `implementation_plan.md` Kapitel 45 & 46).
 <!-- SHADOW-MEMORY-AND-ROUTER-20261123 END -->
 
 <!-- CODEX-COMPACT-HANDOFF-BEGIN -->
@@ -427,3 +430,34 @@ OpenClaw shadow-coordinator übernimmt verbleibende Umsetzung und gezielte Unit-
 ### Betriebsbelege zu STAGE‑18 und STAGE‑19 vom 7. Dezember 2026
 
 Der Koordinationszeiger führt zum dokumentierten Stand von PKG‑84 bis PKG‑89. Die ergänzenden Infrastrukturprüfungen für den Quellstand 25039551 stehen im [PKG‑95-Beleg](../artifacts/pkg90_95_receipts/pkg95_verification.json) unter `gcp_operational_acceptance_2026_12_07` und `dual_vm_neutral_arrow_comparison_2026_12_07`. Dort finden sich die 24 geprüften Wissensdateien auf GCP, der Hash des laufenden Rust-Controllers und der auf beiden VMs bestandene neutrale Arrow-Vergleich. Der [Betriebsabgleich der produktiven Arrow-Dateien](00-AGENT-COMMUNICATION.md) steht unter `C-20261207-ARROW-PARITY-01`. Die belegten Abweichungen betreffen unter anderem die L2- und Atlas-Zeilenzahlen und die fehlende Prometheus-Exporter-Unit auf GCP. Die vollständige Stage-Abnahme bleibt offen.
+
+<a id="section-4-abschluss-20261211"></a>
+## 4. Verifizierter Handoff-Abschluss & Multi-Flash Audit (2026-12-11 / PKG-125 / v23.1)
+
+### 4.1 Statusmatrix der 5 parallelen Flash-Aufträge (Flash A–E)
+| Flash-Track | Zuständiger Owner | Geänderte Pfade & Scope | Verifizierter Status | Test- und Gate-Ergebnis |
+|---|---|---|---|---|
+| **Flash A** (Editorregeln & Navigation) | `@flash-a-nav` | `README.md`, `AGENTS.md`, `GEMINI.md`, `.cursor/rules/shadow-architecture-sync.mdc`, `docs/00-NAVIGATION-HUB.md` | `lokal geändert`, `lokal getestet` | `scratch/verify_links_and_perspectives.py` PASS: 0 absolute Pfadlecks, 0 tote relative Links über 187 Markdown-Links; 2-Worktree-Vergleich bestätigt Beseitigung von 73 Legacy-Lecks. |
+| **Flash B** (Pläne & SSOT-Pointer) | `@flash-b-plans` | `docs/plans/stages/STAGE-20..23`, `docs/plans/sections/CAP41, CAP44`, `docs/00-MASTER-INDEX.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` | `lokal geändert`, `lokal getestet` | `json.tool` RC=0; `test_pointers.py` 29/29 PASS; `test_swarm_and_architecture_memory_sync.py` 9/9 PASS; Kette `00-Hub -> CAP44 -> STAGE-23 -> coordination -> progress` 100 % aufgelöst. |
+| **Flash C** (Kataloge & Referenzpfad) | `@flash-c-catalog` | `scripts/indexing/build_plan_sections.py`, `build_system_index.py`, `out/plan_sections.json`, `artifacts/system-index/interface_catalog.json`, `tests/test_reference_weighted_graph_arrow_contract.py` | `lokal geändert`, `lokal getestet` | `pytest tests/test_reference_weighted_graph_arrow_contract.py` 8/8 PASS (inkl. Negativtests); 89/89 Mermaid-Diagramme syntaktisch validiert; Katalogabfrage liefert Writer, Schema, Reader, Test. |
+| **Flash D** (CI-Gates & Runner) | `@flash-d-ci` | `scripts/ci/run_navigation_and_index_checks.py`, `tests/test_navigation_and_index_ci.py`, `.github/workflows/shadow-clean-index.yml`, `.gitlab-ci.yml`, `azure-pipelines.yml` | `lokal geändert`, `lokal getestet`, `auf Zielsystem beobachtet` | `run_navigation_and_index_checks.py` Exit 0; `pytest tests/test_navigation_and_index_ci.py` 7/7 PASS; GitHub Actions Run `#48691545437` SUCCESS (PR `#3`), GitLab Pipeline `#3183212743` (6/6 jobs success), SonarCloud Passed, CodeRabbit 9/9 PASS. |
+| **Flash E** (Cloud-Index Pilot) | `@flash-e-cloud` | `scripts/cloud_index/pilot_query_and_index_check.py`, `artifacts/cloud_index_pilot/pilot_report_9b4ceaec.json` | `lokal geändert`, `lokal getestet`, `Cloud-Index abgefragt` | `pilot_query_and_index_check.py --run-all` 33.1s PASS (Parität: True, Hash-Delta-Beweis: VERIFIED_PASS); 4/4 Pilot-Abfragen identisch über Allowlist-JSON vs. SQLite-Spiegel. |
+
+### 4.2 Cold-Start 7-Fragen-Audit Nachweis
+Ein neu startender Agent kann beliebige Orientierungs-, Architektur-, Status- oder Ausführungsfragen durch **maximal 8 geöffnete Dateien** beginnend bei `README.md` und `docs/00-NAVIGATION-HUB.md` deterministisch beantworten:
+1. **Projektzweck & Kernauftrag:** `README.md`
+2. **Orientierung & Komponenten-Routing:** `docs/00-NAVIGATION-HUB.md`
+3. **Gesamtarchitektur & Formaltheorie:** `docs/00-MASTER-ARCHITECTURE-PLAN.md` (via `docs/00-MASTER-INDEX.json`)
+4. **Umsetzungsplan & Stufen:** `implementation_plan.md` / `docs/plans/sections/README.md`
+5. **Aktiver Auftrag & Disjunkte Claims:** `docs/coordination.json#/current_execution`
+6. **Aktive Infrastruktur & Zielumgebungen:** `config/environments.json`
+7. **Verifizierter Fortschritt & Beweisstand:** `docs/progress.json` / `docs/00-PROGRESS.md`
+- **Kontext-Effizienz:** O(1)-Kompaktierung via `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` (< 140 Zeilen).
+- **Input-Tokens:** `nicht direkt messbar` (lokale Ausführung / API-agnostisch).
+
+### 4.3 Offene Punkte, Eigentümer & nächste verifizierbare Schritte
+1. **Phase 1 Backup-Skript-Spiegelung:** `scripts/ops/shadow_persistent_backup.py` von Node 1 (`shadow-spot-control`) ins lokale Repo gespiegelt und per `py_compile` validiert; Duplikate in `docs/plans/sections/` entfernt. (*Owner: `@sw-phase1-hygiene`, Status: ABGESCHLOSSEN*).
+2. **Phase 2A Python Non-Monetary E2 Gate:** Beseitigung des `delta_net < 0.0` Downgrades in `anti_fp_gate.py` (L382/L463) und MoveAbort-Freigabe in `verify_e2_ptb_on_parallax_9005.py` samt Regressions-Pytests. (*Owner: `@sw-fix-py-e2`, nächster Schritt: Pytest-Abnahme*).
+3. **Phase 2B Rust Non-Monetary E2 Gate:** Beseitigung des `sql_e2_ready` Downgrades in `rust_controller/src/main.rs` (L5190/L5358) für verifizierte technische Invariantenbrüche samt `pkg125_non_monetary_e2_sql_ready_regression.rs`. (*Owner: `@sw-fix-rust-e2`, nächster Schritt: Cargo Test & gitops_guard Abnahme*).
+4. **Azure DevOps PAT-Erneuerung:** Fehler `TF400813` auf `shadowbug/shadow` beheben; Pfadfilter in `azure-pipelines.yml` schützt weiterhin vor Doku-/Index-Builds. (*Owner: `@azure-deploy-sync`, nächster Schritt: Erneuerung des PAT-Tokens im Azure Portal*).
+5. **Cloud-Index-Promotion (Post-Pilot):** Registrierung von GCS-Live-Index und BigQuery-Datensätzen nach Freigabe der Pilotphase. (*Owner: `@flash-e-cloud`, nächster Schritt: Bereitstellung nach Gate-Abnahme*).

@@ -5,6 +5,14 @@
 
 ---
 
+### Kanonische Stufen- & Versions-Zuordnung (`v21.0`)
+
+| Produktversion | Stage | CAP | Kapitel | Paket | Commit | Beleg |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `v21.0` | **Stufe 20** ([`STAGE-20-PKG-96-102-AI-BIGQUERY-MOVY-GCP.md`](../stages/STAGE-20-PKG-96-102-AI-BIGQUERY-MOVY-GCP.md)) | [`CAP41`](CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md) | Kapitel 41 (und Kapitel 41 & 42) | `PKG-96..104` | `13d6ef3c` / `66e06e9a` | [`Prüfbericht 2026-12-08`](../../reports/2026-12-08-graph-and-framework-integration.md) & [`sui_mainnet_offline_bq_vector_seed_manifest.json`](../../../data/knowledge/sui_mainnet_offline_bq_vector_seed_manifest.json) |
+
+---
+
 ### § 41.1 Voller Ausbau der GCP VM (`12 vCPU / 112 GiB`) & Port-Rollen
 - **Move Targets & Checkpoint Full:** Transfer aller 33 `move_targets` (zuvor nur auf Azure) sowie des 1.8 GB großen `checkpoint_full` auf die GCP VM `shadow-spot-control` (`34.179.193.198`).
 - **Verbindliche Port-Rollen:**

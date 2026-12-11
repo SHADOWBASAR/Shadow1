@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "node1-full-activator",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 266.8,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/node1-full-activator.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 168,
+      "time": "2026-12-11 13:40:36",
+      "report": "@coordinator [done] Node 1 (`shadow-spot-control`) full audit and activation complete:\n\n1. Services & Health:\n- All 6 base services active: `shadow-frankfurt-tunnel` (fixed trailing header syntax error and reloaded cleanly), `shadow-parallax-fork-9002` (serving CP 341905794), `shadow-movy-orchestrator`, `shadow-rust-controller` (master edge mode, UCB1/Gate A-D), `shadow-prometheus-exporter` (:9101), `shadow-shm-hydrate` (exited success).\n- Movy workers: 12 active fuzzing processes (`pgrep -f /usr/local/bin/movy | wc -l == 12`).\n- Resources: 94 GiB / 110 GiB RAM free, disk 26% used (36 GiB free), `/dev/shm` 399 MiB / 32 GiB (2%). No OOMs or crash loops.\n\n2. Ops Watchdog:\n- `shadow-ops-watchdog.service` installed, enabled, and active (`PID 2918306`), bounded-tail checks writing to `/dev/shm/shadow_ipc/ops_watchdog_alerts.json` and `.prom`. 1 critical alert noted (Port 9005 unreachable locally, which is expected since port 9005 is reserved/free and patched control runs via tunnel on :9006).\n\n3. Cross-Node IPC Bridge:\n- Installed `/opt/shadow/current/scripts/ops/sync_cross_node_bridge.sh` + `shadow-cross-node-bridge.service` and `shadow-cross-node-bridge.timer` (runs every 30s, active & enabled).\n- Push syncs `grounded_smt_queue/`, `dual_graph_projection_stream.arrow`, `streaming_telemetry.arrow`, and `kuzu_l2_summary.json` to Node 2 (`User@35.234.72.132:/dev/shm/shadow_ipc/`).\n- Pull syncs `solver_witnesses.json` -> Node 1 `node2_solver_witnesses.json` + `smt_feedback_seeds/`, and safely executes `inject_kuzu_neo4j_smt_seeds_into_movy_corpus.py` (successfully injected 1,080 PTB seeds across all 8 Move targets into corpus and SHM). Timestamps verified fresh on both Node 1 and Node 2.\n\n4. PTB Verifier:\n- Installed `shadow-ptb-verifier.service` + `shadow-ptb-verifier.timer` (runs every 3 min, active & enabled).\n- Live execution verified exit code 0, atomically wrote `/dev/shm/shadow_ipc/parallax_ptb_verification_latest.json`.\n- Results: `total_simulated: 30`, `execution_success_count: 3`, `e2_eligible_count: 3`, `e3_eligible_count: 0`. The 3 successful simulations executed Pyth MoveCalls (`data_source::emitter_chain`, `i64::parse_magnitude`, `state::set_base_update_fee`) with gas consumed (1,988,000 MIST) and zero economic net delta (`net_delta_usd: -0.001608`), verified against patched control (`ZERO_LOSS_PASS`). No unauthorized non-getter state-mutating exploit findings exist (E3=0).\n\n5. Safety:\n- Strict single-writer discipline preserved, 0 DB resets (F-28), "
+    }
+  ]
+}

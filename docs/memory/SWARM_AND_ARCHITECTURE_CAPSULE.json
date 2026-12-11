@@ -24,7 +24,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "fd066e1e"
+      "head": "dd9ab561"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -91,17 +91,16 @@
     }
   },
   "swarm_roster_summary": {
-    "total_roster_members": 12,
-    "active_conversation_swarm": "c2a3ff31-02e6-4333-8719-e1677f155f1a (12 roster members, 0 killed per F-27/F-28)",
+    "total_roster_members": 33,
+    "active_conversation_swarm": "c2a3ff31-02e6-4333-8719-e1677f155f1a (33 roster members, 0 killed per F-27/F-28)",
     "focused_active_core": "5 dept leads + parallel-disjoint 0-KB specialists (legacy >300KB frozen in waiting per F-28)",
     "active_working_tracks": [
-      "DONE: PKG-53, PKG-48, PKG-49, PKG-45A/B, PKG-46, PKG-52, PKG-47, PKG-51, PKG-44, PKG-54, PKG-55, PKG-56A/B, PKG-57, PKG-60, PKG-61, PKG-62..64, PKG-65..67, PKG-74..78, PKG-84..89, PKG-105..114",
-      "READY_PARALLEL_DISJOINT: Stufe 19 (PKG-90..95) | Stufe 22 (PKG-115..124)",
+      "DONE: PKG-53, PKG-48, PKG-49, PKG-45A/B, PKG-46, PKG-52, PKG-47, PKG-51, PKG-44, PKG-54, PKG-55, PKG-56A/B, PKG-57, PKG-60, PKG-61, PKG-62..64, PKG-65..67, PKG-74..78, PKG-84..89, PKG-105..114, PKG-115..124, PKG-125",
+      "READY_PARALLEL_DISJOINT: Stufe 19 (PKG-90..95)",
       "0KB-SPECIALISTS-ONLY-NEVER-WAKE-300KB-LEGACY"
     ],
     "roadmap_next": [
-      "Stufen 1\u201312: 11 Stufen ABGESCHLOSSEN",
-      "Stufe 13 (PKG-60, PKG-61): ABGESCHLOSSEN (Sonar Quality Gate Passed, ABI-gepr\u00fcfte PTB-Synthese & OpenClaw-Kopplung)",
+      "Stufen 1\u201313: 12 Stufen ABGESCHLOSSEN",
       "Stufe 14 (PKG-62..64): ABGESCHLOSSEN (Live-Graph-Analytics, `--privilege-functions` Movy-Prior & On-Chain-PTB)",
       "Stufe 15 (PKG-65..67): ABGESCHLOSSEN (`[GraphActionLoop]`, `17`-Target-Rotation & `SplitCoins`-PTB)",
       "Stufe 16 (PKG-68..73): VERIFIZIERT AUF `326bb815` (`PKG-68..73`: Azure `6/6` Movy-Worker, `12/12` Pyth+K\u00f9zu, `5/5` Stores + `[E1->E2 DisjointDispatch]`, Sonar PR `#3` Passed, GitLab `6/6` CI, GCP-Migration gestagt; `E2=0`, `E3=0`)",
@@ -110,9 +109,10 @@
       "Stufe 19 (PKG-90..95): AKTIV (`2026-12-07`, `v18.0`: Vollleistungs-GCP `12 vCPU/112 GiB` + Revela-/Prover-Azure, fehlerfreie GCP-Graph-/373k-Corpus-Parit\u00e4t, B1\u2013B8-Schlie\u00dfung, `SHADOW_LIVE_DEBUG=1`, UCB-Kombinations-R\u00fcckf\u00fchrung & Voll-CI/Sonar)",
       "Stufe 20 (PKG-96..104): Standalone-Abnahme je Gast offen; siehe [Pr\u00fcfbericht](../../reports/2026-12-08-graph-and-framework-integration.md).",
       "Stufe 21 (PKG-105..114): ABGESCHLOSSEN (`2026-12-10`, `v22.1`, Commit `fd066e1e`: Dual-GCP Frankfurt Cluster, 10x Movy Worker nice 5, :9006 Patched Fork auf Node 2, :9005 FREI auf Node 1, K\u00f9zu CPG AST 78k & Neo4j 5.26, Azure archiviert, CI 6/6 & Sonar Passed)",
-      "Stufe 22 (PKG-115..124): AKTIV (`2026-12-11`, `v23.0`: Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung f\u00fcr E2_TECHNICAL, RAM-Hydrator, K\u00f9zu/Neo4j Cartesian Fix)"
+      "Stufe 22 (PKG-115..124): ABGESCHLOSSEN (`2026-12-11`, `v23.0`, Commit `c34dd2a8`: Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung f\u00fcr E2_TECHNICAL, RAM-Hydrator, K\u00f9zu/Neo4j Cartesian Fix)",
+      "Stufe 23 (PKG-125): ABGESCHLOSSEN & VERIFIZIERT (`2026-12-11`, `v23.1`, Commit `9b4ceaec`: Voll-Live Dual-GCP Node 1/2 + Jetson, 15-min WAL-Safe SSD-Backup 6.365 Dateien / 78 MB, Voll-Indexierung 6.983 Dateien, Zero-E3 Ehrlichkeit, CI 6/6 & Sonar Passed)"
     ],
-    "latest_board_seq": 154
+    "latest_board_seq": 222
   },
   "index_and_navigation_pointers": {
     "master_plan_sections": "\u00a70\u2013\u00a731 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",

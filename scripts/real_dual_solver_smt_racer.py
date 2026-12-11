@@ -92,8 +92,22 @@ Z3_BIN = _resolve_solver_bin(
 SMT_DIR = os.path.join(MOVY_RUNS_DIR, "smt_queue")
 GROUNDED_SMT_MARKER = "[BYTECODE_GROUNDED_SMT2]"
 SYNTHETIC_TEMPLATE_MARKER = "[SYNTHETIC_HYPOTHESIS_TEMPLATE]"
-SOLVER_RLIMIT_AS_BYTES = int(os.environ.get("SHADOW_SOLVER_RLIMIT_AS_BYTES", str(2 * 1024 * 1024 * 1024)))
-SOLVER_MEMORY_MB = int(os.environ.get("SHADOW_SOLVER_MEMORY_MB", "2048"))
+SOLVER_RLIMIT_AS_BYTES = int(
+    os.environ.get(
+        "SHADOW_SOLVER_RLIMIT_AS_BYTES",
+        str(8 * 1024 * 1024 * 1024)
+        if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1")
+        else str(2 * 1024 * 1024 * 1024),
+    )
+)
+SOLVER_MEMORY_MB = int(
+    os.environ.get(
+        "SHADOW_SOLVER_MEMORY_MB",
+        "8192"
+        if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1")
+        else "2048",
+    )
+)
 GROUNDED_SMT_QUEUE_DIR = os.environ.get(
     "SHADOW_GROUNDED_SMT_QUEUE",
     os.path.join(SHM_DIR, "grounded_smt_queue"),

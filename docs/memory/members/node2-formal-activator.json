@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "node2-formal-activator",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 255.9,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/node2-formal-activator.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 169,
+      "time": "2026-12-11 13:49:54",
+      "report": "@coordinator [done] GCP Node 2 (`instance-20261210-151437`, zone `europe-west3-b`, project `shadow1-517117`, IP `35.234.72.132`) full audit, Kuzu L2 refresh, and verifier pipeline activation complete:\n\n1. **Active Services & Resource Audit:**\n   - Base systemd units: `neo4j` (active running, auth_mode: no_auth, Bolt :7687, HTTP :7474), `shadow-sui-fork-9006` (active running, CP 341905794, PID 35901), `shadow-formal-worker` (active running, Dual-Solver SMT Racer, PID 42393), `shadow-prometheus-exporter` (active running on :9101, PID 73735), `shadow-shm-hydrate` (active exited success).\n   - Resources: 54 GiB available of 62 GiB RAM (8.1 GiB used), 230 GiB available of 242 GiB root disk (5% used), `/dev/shm` 19 MiB of 32 GiB (<1% used). Zero crashes, zero memory leaks.\n\n2. **Live Graph Inventory (Neo4j & Kuzu CPG/L2):**\n   - **Neo4j (:7687):** 7,907 nodes, 894 relationships. Top labels: `CogneeFeedbackNode` (4,969), `MissionTripletNode` (942), `FrameworkExecutionNode` (737), `MultiDefectComboNode` (489), `DualGraphNode` (178), `FunctionNode` (146), `DomainPatternNode` (101). Top rels: `EVALUATED_BY` (238), `GUARDS_PROTOCOL` (204), `WRITES`/`READS` (146 each).\n   - **Kùzu CPG (`kuzu_cpg.db`):** 189,491 nodes, 325,609 edges (AstNode: 78,569, AST_CHILD: 81,093, CfgBlock: 62,583, CFG_NEXT: 55,496, DATA_DEP: 78,039, CPG_CALLS: 37,643, TaintFlow: 10,213).\n   - **Kùzu L2 DB (`kuzu_db`):** 3,492 nodes, 183 edges (FunctionNode: 570, MissionTripletNode: 796, MultiDefectComboNode: 489, ContractNode: 250).\n\n3. **Kùzu L2 Arrow Stream & Domain Knowledge Index Refresh:**\n   - Executed `hydrate_domain_knowledge_and_kuzu_w.py` non-destructively: 1,471 G1 triples, 796 hits, 1,188 findings, 20 templates, 16 calibs, 485 combos.\n   - Executed `generate_rich_kuzu_l2_arrow_and_index.py`: extracted 79,259 Arrow rows across 40,686 targets in index across 17 protocols.\n   - Generated fresh (`2026-12-11T12:28:18Z`) non-empty artifacts in both `/dev/shm/shadow_ipc/` and `/srv/shadow/prod/data/memory/`:\n     * `kuzu_l2_w1_w10.arrow` (23,060,168 bytes, 79,259 rows)\n     * `kuzu_l2_w1_w10_index.json` (23,747,018 bytes, 40,686 targets)\n     * `kuzu_l2_summary.json` (SHA-256: `1fdc2b785f6de4cf17e681b7ffab81c93009bf71b3560f3b19d90aab92ada4f4`)\n     * Breakdowns: W10: 7,334, W1: 8,215, W7: 1,279, W5: 2,319, W6: 1,065, W4: 420, W8: 210.\n\n4. **Periodic Static+Formal Verifier Pipeline:**\n   - Created `/opt/shadow/current/scripts/ops/node2_verifier_pipeline.py`.\n   - Installed and enabled `shadow"
+    }
+  ]
+}

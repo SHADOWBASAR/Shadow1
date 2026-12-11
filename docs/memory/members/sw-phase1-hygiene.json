@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "sw-phase1-hygiene",
+  "oberagent": "coordinator",
+  "model": "gemini-3.8-flash-high",
+  "killed": false,
+  "transcript_kb": 202.9,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/sw-phase1-hygiene.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 215,
+      "time": "2026-12-11 20:53:53",
+      "report": "@coordinator [done] Claim: Phase 1: Repo Hygiene, Backup Script Mirror & Handoff Abschluss | Commit: b1925a9599d91a92cf33ab42913d43a3be4c572a (Basis: 9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0) | geänderte Pfade: docs/plans/sections/{shadow_execution_plan_v19_final.md, shadow_v22_final_completion_plan.md, shadow_v23_full_activation_and_multi_role_plan.md} (gelöscht, 0 gebrochene Links nach Verifikation), scripts/ops/shadow_persistent_backup.py (neu, verbatim gespiegelt von Node 1 shadow-spot-control), docs/plans/sections/README.md, docs/plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md, docs/plans/stages/STAGE-23-PKG-125-v23-1-full-live-backup-and-index.md, docs/00-EDITOR-HANDOFF.md | Test und Ergebnis: .venv/Scripts/python.exe -m py_compile scripts/ops/shadow_persistent_backup.py -> Exit 0; .venv/Scripts/python.exe scripts/ci/run_navigation_and_index_checks.py -> Exit 0 (4/4 Ebenen Entwicklung, CI/Staging, Deployment, Produktion PASS); pytest tests/test_navigation_and_index_ci.py -> 7/7 PASS; gitops_guard.py check-protection ok: true (28 bound Crates + monitor, F-27/F-28); gitops_guard.py check-doc-integrity ok: true (16 Mermaids, 0 Löschungen in Master); 0 verbotene Pfade berührt | Artefakt oder Job-ID: scripts/ops/shadow_persistent_backup.py, docs/00-EDITOR-HANDOFF.md#section-4-abschluss-20261211 (Abschnitt 4 mit Flash A-E Statusmatrix, Cold-Start 7-Fragen-Audit mit <= 8 geöffneten Dateien und offenen Eigentümer-Punkten) | offene Lücke: Keine im Phase-1-Scope; Phase 2A/2B (Python/Rust Non-Monetary E2 Gates) befinden sich parallel in aktiver Bearbeitung bei @sw-fix-py-e2 (#213) und @sw-fix-rust-e2 (#214)."
+    }
+  ]
+}

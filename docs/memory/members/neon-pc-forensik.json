@@ -3,10 +3,10 @@
   "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
   "agentId": "neon-pc-forensik",
   "oberagent": "coordinator",
-  "model": "gemini-4-neon-high",
+  "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 246.5,
-  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "transcript_kb": 313.9,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
   "post_compact_reload_order": [
     "docs/memory/members/neon-pc-forensik.json",
     "config/environments.json",

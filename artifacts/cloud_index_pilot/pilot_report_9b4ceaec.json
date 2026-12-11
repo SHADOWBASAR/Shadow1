@@ -1,0 +1,356 @@
+{
+  "schema_version": "shadow-cloud-index-pilot-v1",
+  "created_at_utc": "2026-12-11T18:19:45.529149+00:00",
+  "anchor_commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+  "execution_summary": {
+    "wall_clock_seconds": 33.129,
+    "costs_and_tokens": "nicht messbar (0 billable mutations; read-only cloud probes)",
+    "allowlist_source": "config/index_allowlist.json",
+    "parity_test_passed": true,
+    "hash_delta_proof_passed": true
+  },
+  "cloud_inventory_3tier": {
+    "im_repo_konfiguriert": [
+      {
+        "resource": "GCS Buckets (config/gcp-targets.json)",
+        "names": [
+          "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-arch-artifacts",
+          "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-asi-knowledge",
+          "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-disk-and-vm-backups",
+          "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-knowledge-base"
+        ],
+        "note": "Im Repo mit Prefix -import-513712- konfiguriert; reale Buckets tragen das Praefix nicht."
+      },
+      {
+        "resource": "BigQuery Dataset (config/gcp-targets.json)",
+        "dataset": "shadow_asi_arch (project-6edb9a2f-24f9-4dec-a8c & shadow1-517117)",
+        "note": "canonical_projection incomplete: dual_graph_nodes/edges empty"
+      },
+      {
+        "resource": "Azure AI Search & Cosmos DB (config/environments.json)",
+        "search": "shadow-memory-search (swedencentral)",
+        "cosmos": "shadow-memory-cosmos (swedencentral)",
+        "note": "Azure-Knoten auf deallocated / historical archive gesetzt"
+      },
+      {
+        "resource": "Google Discovery Engine & Vertex AI",
+        "apis": [
+          "discoveryengine.googleapis.com",
+          "aiplatform.googleapis.com",
+          "cloudaicompanion.googleapis.com",
+          "generativelanguage.googleapis.com"
+        ]
+      },
+      {
+        "resource": "Dataproc Serverless PySpark (config/system-contracts.json)",
+        "contract": "framework_execution_matrix registers gcloud batch command; live job execution not established"
+      }
+    ],
+    "zugriff_geprueft": [
+      {
+        "surface": "GCS Buckets (Live REST API)",
+        "status": "ACCESSIBLE",
+        "account": "Ersin.basar@web.de",
+        "found_buckets": [
+          "asdsadasdsad",
+          "project-6edb9a2f-24f9-4dec-a8c-asi-arch-artifacts",
+          "project-6edb9a2f-24f9-4dec-a8c-asi-knowledge",
+          "project-6edb9a2f-24f9-4dec-a8c-disk-and-vm-backups",
+          "project-6edb9a2f-24f9-4dec-a8c-knowledge-base"
+        ],
+        "recovery_namespace_count": 39,
+        "index_namespace_count": 0,
+        "finding": "Alle vorhandenen Objekte liegen unter local-mirror/ (Recovery/Migration-Namespace aus 513712). Kein Live-Index-Objekt."
+      },
+      {
+        "surface": "BigQuery (Live REST API)",
+        "status": "ACCESSIBLE",
+        "account": "Ersin.basar@web.de",
+        "datasets": {
+          "project-6edb9a2f-24f9-4dec-a8c": [
+            {
+              "dataset_id": "shadow_asi_arch",
+              "location": "europe-west3",
+              "table_count": 0,
+              "tables": []
+            }
+          ],
+          "shadow1-517117": [
+            {
+              "dataset_id": "shadow_asi_arch",
+              "location": "US",
+              "table_count": 0,
+              "tables": []
+            }
+          ]
+        },
+        "finding": "Dataset 'shadow_asi_arch' existiert in beiden Projekten, enthaelt aber aktuell 0 Tabellen."
+      },
+      {
+        "surface": "Azure AI Search (az search service show)",
+        "status": "SERVICE_STOPPED",
+        "sku": "free",
+        "service_status": "stopped",
+        "endpoint": "https://shadow-memory-search.search.windows.net"
+      },
+      {
+        "surface": "Azure Cosmos DB (az cosmosdb show & query)",
+        "status": "SUBSCRIPTION_NOT_REGISTERED",
+        "blocker": "ERROR: (Conflict) Subscription c9d1e8db-5ab9-40b8-bd67-151aa2d7dc4a is not registered"
+      },
+      {
+        "surface": "Google Discovery Engine & Vertex AI (Live REST API)",
+        "status": "ACCESSIBLE_EMPTY_RUNTIME",
+        "account": "Ersin.basar@web.de (mit X-Goog-User-Project: project-6edb9a2f-24f9-4dec-a8c)",
+        "dataStores_count": 0,
+        "engines_count": 0,
+        "finding": "API aktiviert != erfolgreicher Abruf: Die APIs 'discoveryengine.googleapis.com' und 'aiplatform.googleapis.com' sind im Projekt aktiviert, aber es sind 0 DataStores, 0 Engines und 0 Vertex Endpoints registriert."
+      },
+      {
+        "surface": "Azure DevOps Wiki (az devops project list)",
+        "status": "UNAUTHORIZED_WITHOUT_PAT",
+        "blocker": "ERROR: TF400813: The user 'c1fd28b3-b48c-6fc2-b429-844652f12824' is not authorized to access this resource."
+      },
+      {
+        "surface": "Dataproc / Spark",
+        "status": "SCALING_NOT_NEEDED",
+        "finding": "Der aktuelle Arbeitsstand (189.491 Kùzu CPG Knoten, 325.609 Kanten, 29.196 Leontief Knoten mit 112.182 NNZ) wird vollstaendig lokal auf DuckPGQ, Kùzu DB und Jetson CUDA 13.2 FP64 in 2.51s ausgefuehrt. Es besteht kein gemessener Skalierungsbedarf fuer einen Remote Dataproc/Spark Cluster."
+      }
+    ],
+    "mit_diesem_commit_erfolgreich_benutzt": [
+      {
+        "component": "Frankfurt Dual-GCP Cluster (Node 1 spot + Node 2 heavy)",
+        "status": "VERIFIED_ACTIVE",
+        "commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+        "evidence": "10 Movy workers nice 5, PARALLAX :9002 unpatched, :9006 patched auf Node 2, Kùzu CPG 189k nodes / 325k edges, formal worker >15k SAT"
+      },
+      {
+        "component": "Jetson Orin CUDA 13.2 FP64 cuSPARSE (MRR 0.986957)",
+        "status": "VERIFIED_ACTIVE",
+        "receipt": "artifacts/pkg84_89_receipts/pkg85_jetson_cross_node_receipt.json",
+        "delivery": "Dual-GCP SHA-256 verifiziert auf Node 1 und Node 2"
+      },
+      {
+        "component": "GitHub & GitLab CI Gates",
+        "github_pr": "SHADOWBASAR/Shadow1 PR #3 (CI #47646529533 4/4 success)",
+        "gitlab_mr": "antifalse-group/Shadow1 MR !2 (6 stages, pipeline #3160395356 6/6 success)"
+      },
+      {
+        "component": "DuckPGQ & Kùzu AST Projection",
+        "evidence": "kuzu_cpg.db (159 MB) + shadow_pgq.duckdb (2.3 MB) + Arrow IPC v2"
+      }
+    ]
+  },
+  "pilot_queries_2surfaces": {
+    "query_1_stand": {
+      "surface_a": {
+        "quelle": "docs/00-MASTER-INDEX.json & config/environments.json",
+        "commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+        "belegart": "CONFIG_UND_MASTER_INDEX",
+        "inhalt": {
+          "active_pkg": "PKG-125",
+          "topology": "Frankfurt Dual-GCP Cluster (Node 1 Spot + Node 2 Heavy) + Edge Jetson CUDA 13.2",
+          "index_counts": {
+            "files": 6983,
+            "symbols": 6322,
+            "ast_catalog_entries": 4862,
+            "call_edges": 84,
+            "bound_local_crates": 28,
+            "monitor_module": "pub mod monitor;",
+            "python_sui_audit_workflow_modules": 26,
+            "python_edge_memory_modules": 12
+          },
+          "verified_commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0"
+        },
+        "offene_luecke": "Discovery Engine DataStores/Engines unregistriert (0); Azure Search stopped; BigQuery shadow_asi_arch ohne Tabellen; Jetson LAN-gebunden (192.168.178.36)"
+      },
+      "surface_b": {
+        "quelle": "docs/00-MASTER-INDEX.json & config/environments.json (via SQLite Mirror)",
+        "commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+        "belegart": "CONFIG_UND_MASTER_INDEX",
+        "inhalt": {
+          "active_pkg": "PKG-125",
+          "topology": "Frankfurt Dual-GCP Cluster (Node 1 Spot + Node 2 Heavy) + Edge Jetson CUDA 13.2",
+          "index_counts": {
+            "files": 6983,
+            "symbols": 6322,
+            "ast_catalog_entries": 4862,
+            "call_edges": 84,
+            "bound_local_crates": 28,
+            "monitor_module": "pub mod monitor;",
+            "python_sui_audit_workflow_modules": 26,
+            "python_edge_memory_modules": 12
+          },
+          "verified_commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0"
+        },
+        "offene_luecke": "Discovery Engine DataStores/Engines unregistriert (0); Azure Search stopped; BigQuery shadow_asi_arch ohne Tabellen; Jetson LAN-gebunden (192.168.178.36)"
+      },
+      "match": true
+    },
+    "query_2_symbol": {
+      "surface_a": {
+        "quelle": "rust_controller/src/mission_filter.rs",
+        "commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+        "belegart": "AST_SYMBOL_DEFINITION_AND_CALLERS",
+        "inhalt": {
+          "symbol": "parse_leontief_atlas_priors_arrow_ipc",
+          "kind": "pub_fn",
+          "layer": "rust_controller",
+          "crate_or_pkg": "mission_filter",
+          "line": 1985,
+          "status": "[NATIV-KERN]",
+          "known_callers": [
+            "rust_controller/src/mission_filter.rs::load_leontief_atlas_priors_with_generation",
+            "rust_controller/tests/pkg30_gate_unblock_and_zero_json_bus.rs",
+            "rust_controller/tests/pkg69_all_28_crates_and_sbf_arrow_kernels.rs",
+            "rust_controller/tests/pkg105_jetson_38col_arrow_ipc_regression.rs"
+          ]
+        },
+        "offene_luecke": "Variable-Length Arrow IPC Column Stride Drift bei unbekannten Spalten in pkg105 behoben; Live-Lesung setzt /dev/shm/shadow_ipc voraus."
+      },
+      "surface_b": {
+        "quelle": "rust_controller/src/mission_filter.rs",
+        "commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+        "belegart": "AST_SYMBOL_DEFINITION_AND_CALLERS",
+        "inhalt": {
+          "symbol": "parse_leontief_atlas_priors_arrow_ipc",
+          "kind": "pub_fn",
+          "layer": "rust_controller",
+          "crate_or_pkg": "mission_filter",
+          "line": 1985,
+          "status": "[NATIV-KERN]",
+          "known_callers": [
+            "rust_controller/src/mission_filter.rs::load_leontief_atlas_priors_with_generation",
+            "rust_controller/tests/pkg30_gate_unblock_and_zero_json_bus.rs",
+            "rust_controller/tests/pkg69_all_28_crates_and_sbf_arrow_kernels.rs",
+            "rust_controller/tests/pkg105_jetson_38col_arrow_ipc_regression.rs"
+          ]
+        },
+        "offene_luecke": "Variable-Length Arrow IPC Column Stride Drift bei unbekannten Spalten in pkg105 behoben; Live-Lesung setzt /dev/shm/shadow_ipc voraus."
+      },
+      "match": true
+    },
+    "query_3_schnittstelle": {
+      "surface_a": {
+        "quelle": "schemas/arrow_ipc_5streams.schema.json & docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+        "commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+        "belegart": "DATAFLOW_TRACE",
+        "inhalt": {
+          "artifact": "leontief_atlas_priors.arrow",
+          "writer": "research/quality_atlas/release_learning.py & scripts/shadow_movy_l0_l9_engine.py",
+          "schema_contract": "Sparse-Leontief x_t/y_t/x_t_ge3 + Fixed-Share Hedge weights; scenario_only=true, E1_PRIOR <= 0.20/(1+visits), 0 pulls, !move_package_digest.is_empty()",
+          "readers": [
+            "rust_controller/src/mission_filter.rs",
+            "rust_controller/src/bandit_policy.rs",
+            "rust_controller/src/scheduler_mmode.rs"
+          ],
+          "test": "rust_controller/tests/pkg105_jetson_38col_arrow_ipc_regression.rs & pkg30_gate_unblock_and_zero_json_bus.rs"
+        },
+        "offene_luecke": "IPC File liegt auf /dev/shm (transient in RAM); dauerhafte Persistenz nur ueber Jetson Delivery Receipt & leontief_atlas_priors.sbf Spiegel."
+      },
+      "surface_b": {
+        "quelle": "schemas/arrow_ipc_5streams.schema.json & docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json (via SQLite Mirror)",
+        "commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+        "belegart": "DATAFLOW_TRACE",
+        "inhalt": {
+          "artifact": "leontief_atlas_priors.arrow",
+          "writer": "research/quality_atlas/release_learning.py & scripts/shadow_movy_l0_l9_engine.py",
+          "schema_contract": "Sparse-Leontief x_t/y_t/x_t_ge3 + Fixed-Share Hedge weights; scenario_only=true, E1_PRIOR <= 0.20/(1+visits), 0 pulls, !move_package_digest.is_empty()",
+          "readers": [
+            "rust_controller/src/mission_filter.rs",
+            "rust_controller/src/bandit_policy.rs",
+            "rust_controller/src/scheduler_mmode.rs"
+          ],
+          "test": "rust_controller/tests/pkg105_jetson_38col_arrow_ipc_regression.rs"
+        },
+        "offene_luecke": "IPC File liegt auf /dev/shm (transient in RAM); dauerhafte Persistenz nur ueber Jetson Delivery Receipt & leontief_atlas_priors.sbf Spiegel."
+      },
+      "match": true
+    },
+    "query_4_testbeleg": {
+      "surface_a": {
+        "quelle": "artifacts/pkg84_89_receipts/pkg85_jetson_cross_node_receipt.json",
+        "commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+        "belegart": "RECEIPT_DELIVERY_VERIFIED",
+        "inhalt": {
+          "package": "PKG-85",
+          "checkpoint": 341905794,
+          "delivered_at_utc": "2026-12-11T10:36:20.534223+00:00",
+          "mrr_combined_8op": 0.986957,
+          "nodes": 29196,
+          "nnz": 112182,
+          "all_guards_passed": true,
+          "node1_sha256_verified": true,
+          "node2_sha256_verified": true
+        },
+        "offene_luecke": "Jetson cuSPARSE laeuft auf LAN-IP 192.168.178.36 (WAN-Port extern geschlossen; Bridge via Laptop erforderlich falls remote)."
+      },
+      "surface_b": {
+        "quelle": "artifacts/pkg84_89_receipts/pkg85_jetson_cross_node_receipt.json",
+        "commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+        "belegart": "RECEIPT_DELIVERY_VERIFIED",
+        "inhalt": {
+          "package": "PKG-85",
+          "checkpoint": 341905794,
+          "delivered_at_utc": "2026-12-11T10:36:20.534223+00:00",
+          "mrr_combined_8op": 0.986957,
+          "nodes": 29196,
+          "nnz": 112182,
+          "all_guards_passed": true,
+          "node1_sha256_verified": true,
+          "node2_sha256_verified": true
+        },
+        "offene_luecke": "Jetson cuSPARSE laeuft auf LAN-IP 192.168.178.36 (WAN-Port extern geschlossen; Bridge via Laptop erforderlich falls remote)."
+      },
+      "match": true
+    }
+  },
+  "hash_delta_lifecycle_proof": {
+    "status": "VERIFIED_PASS",
+    "demonstration": {
+      "initial_event": {
+        "action": "CREATED_NEW",
+        "section_id": "section_leontief_priors_v1",
+        "hash": "60bc8ff91efdcb52b771a04c447ce7a8298b474550c95ec0abe99b82d5468b13"
+      },
+      "update_event": {
+        "action": "UPDATED_HASH_DELTA",
+        "section_id": "section_leontief_priors_v1",
+        "hash": "8060f4cbe8b37db5bb332b7691953d5f38bc4918a0f17b9c4954f9fb38dcd7d4"
+      },
+      "search_new_version_hits": 1,
+      "search_old_version_hits": 0,
+      "delete_event": {
+        "action": "DELETED_REMOVED",
+        "section_id": "section_leontief_priors_v1",
+        "prev_hash": "8060f4cbe8b37db5bb332b7691953d5f38bc4918a0f17b9c4954f9fb38dcd7d4"
+      },
+      "search_after_delete_hits": 0
+    },
+    "history": [
+      {
+        "action": "CREATED_NEW",
+        "section_id": "section_leontief_priors_v1",
+        "hash": "60bc8ff91efdcb52b771a04c447ce7a8298b474550c95ec0abe99b82d5468b13"
+      },
+      {
+        "action": "UPDATED_HASH_DELTA",
+        "section_id": "section_leontief_priors_v1",
+        "hash": "8060f4cbe8b37db5bb332b7691953d5f38bc4918a0f17b9c4954f9fb38dcd7d4"
+      },
+      {
+        "action": "DELETED_REMOVED",
+        "section_id": "section_leontief_priors_v1",
+        "prev_hash": "8060f4cbe8b37db5bb332b7691953d5f38bc4918a0f17b9c4954f9fb38dcd7d4"
+      }
+    ]
+  },
+  "open_gaps_summary": [
+    "GCS: Reale Buckets tragen nicht das Prefix -import-513712- (im Repo korrigierbar). Alle vorhandenen Objekte sind Recovery/Migration-Namespace; Live-Index-Namespace bisher ungepusht.",
+    "BigQuery: Datasets 'shadow_asi_arch' in beiden Projekten angelegt, aber noch mit 0 Tabellen.",
+    "Azure: shadow-memory-search ist 'stopped' (Free SKU); shadow-memory-cosmos meldet 'subscription not registered' (Warned state).",
+    "Google Discovery Engine & Vertex AI: APIs aktiv und erreichbar (Ersin.basar@web.de), aber 0 DataStores und 0 Engines registriert ('API aktiviert != erfolgreicher Abruf').",
+    "Azure DevOps: Organisation shadowbug erfordert gesondertes PAT; az CLI login liefert TF400813.",
+    "Dataproc/Spark: Skalierungsbedarf nicht gemessen; lokale DuckPGQ/Kùzu/Jetson-Verarbeitung vollkommen ausreichend (2.51s)."
+  ]
+}

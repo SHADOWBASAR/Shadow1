@@ -769,18 +769,20 @@ def resolve_real_pyth_vaa_with_telemetry(
         first_price_info = (parsed_items[0].get("price") if parsed_items and isinstance(parsed_items[0], dict) else None)
         fetched_obs_price = _extract_observed_price(first_price_info)
         valid_fetched = _is_valid_real_pyth_vaa_hex(hex_items[0] if hex_items else None)
-        if valid_fetched and fetched_obs_price is not None:
+        if valid_fetched:
             os.makedirs(eff_ipc, exist_ok=True)
             tmp_cache = f"{cache_path}.tmp.{os.getpid()}"
             with open(tmp_cache, "w", encoding="utf-8") as wf:
+                cache_data = {
+                    "checkpoint_unix_sec": int(checkpoint_unix_sec),
+                    "vaa_hex": valid_fetched,
+                    "source": "hermes.pyth.network/v2/updates/price/latest",
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+                if fetched_obs_price is not None:
+                    cache_data["observed_price_usd"] = fetched_obs_price
                 json.dump(
-                    {
-                        "checkpoint_unix_sec": int(checkpoint_unix_sec),
-                        "vaa_hex": valid_fetched,
-                        "observed_price_usd": fetched_obs_price,
-                        "source": "hermes.pyth.network/v2/updates/price/latest",
-                        "updated_at": datetime.now(timezone.utc).isoformat(),
-                    },
+                    cache_data,
                     wf,
                     indent=2,
                 )
