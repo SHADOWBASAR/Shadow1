@@ -112,7 +112,7 @@
       "Stufe 21 (PKG-105..114): ABGESCHLOSSEN (`2026-12-10`, `v22.1`, Commit `fd066e1e`: Dual-GCP Frankfurt Cluster, 10x Movy Worker nice 5, :9006 Patched Fork auf Node 2, :9005 FREI auf Node 1, K\u00f9zu CPG AST 78k & Neo4j 5.26, Azure archiviert, CI 6/6 & Sonar Passed)",
       "Stufe 22 (PKG-115..124): AKTIV (`2026-12-11`, `v23.0`: Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung f\u00fcr E2_TECHNICAL, RAM-Hydrator, K\u00f9zu/Neo4j Cartesian Fix)"
     ],
-    "latest_board_seq": 151
+    "latest_board_seq": 154
   },
   "index_and_navigation_pointers": {
     "master_plan_sections": "\u00a70\u2013\u00a731 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",

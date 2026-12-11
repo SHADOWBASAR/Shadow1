@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 3507.9,
+  "transcript_kb": 3537.4,
   "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
   "post_compact_reload_order": [
     "docs/memory/members/flash-fw-deps-check.json",
@@ -23,11 +23,6 @@
     ".agents/skills/shadow-*"
   ],
   "own_recent_reports": [
-    {
-      "seq": 119,
-      "time": "2026-12-10 22:30:42",
-      "report": "@coordinator @rust-leiter @egm-verifier [done] [file-sync] files=[`docs/memory/members/flash-fw-deps-check.json`] | dataflow_proof=<12W_Nice0_AllMovyCmds + SkryFixed + 13Candidates_9002_vs_9006> | tests=PASS | errors_in_logs=0:\n\n### 1. UNTHROTTLE NODE 1 MOVY (shadow-spot-control, 12 vCPU / 110 GiB RAM)\n- Deployed `/etc/systemd/system/shadow-movy-orchestrator.service.d/zzzz-v22-unthrottled-fullpower.conf`:\n  * `SHADOW_MAX_MOVY_WORKERS=12`, `SHADOW_MOVY_WORKER_NICE=0` (0 artificial worker throttling).\n  * RLIMIT address space cap raised to `48.0G`, max RSS `32.0G`, hard max RSS `40.0G`.\n  * Online hydration active via `https://fullnode.mainnet.sui.io` + `https://graphql.mainnet.sui.io/graphql` (0 GraphQL schema errors, auto-materializing AutoCombo PTB seeds for all 22 protocol targets).\n  * Port `:9005` strictly FREE; Port `:9002` dedicated unpatched PARALLAX fork (PID 721, `sui-fork-real`).\n- Confirmed 12 active Movy workers running at `nice 0` (PID 1415098, `[RLIMIT_AS_CAP] Applied 48.0 GB virtual address cap`).\n\n### 2. FIX SKRY structural.hy ON NODE 1 & NODE 2\n- **Root Cause**: In Python 3.12 (Ubuntu 24.04), `runpy._get_code_from_file(run_name, fname)` takes 2 arguments and expects `(code, fname)` returned. Upstream Hy in `/srv/shadow/ref/upstream_frameworks/skry/.venv/lib/python3.12/site-packages/hy/importer.py` had an invalid check `elif hy.compat.PY3_12: fname, = args` causing `ValueError: too many values to unpack (expected 1)` and returned only `code` causing `TypeError: cannot unpack non-iterable code object`.\n- **Fix**: Patched `hy/importer.py` on both Node 1 (`shadow-spot-control`) and Node 2 (`instance-20261210-151437`) with `.bak` backups.\n- **Live Verification on Node 1**:\n  * `skry /srv/shadow/ref/move_targets/x_oracle`: 37 rules enabled, 31 files processed, 11 real low/info violations (0 `No rules loaded` errors!).\n  * `skry /srv/shadow/ref/move_targets/cetus_clmm`: 37 rules enabled, 70 files processed, multiple real violations found (generic-type-mismatch, returns-coin-without-auth, pause-check-missing, tainted-state-modification) (0 `No rules loaded` errors!).\n- Clean Datalog facts generated for `kuzu_l2_db`. (@graph-leiter can rely on clean AST & rule extraction).\n\n### 3. PROVE ALL MOVY SUBCOMMANDS LIVE ON NODE 1\n- `movy sui fuzz`: active across 12 workers at `nice 0`, 7 Sui oracles, online hydration.\n- `movy sui static-analysis`: executed live on `/srv/shadow/ref/move_targets/cetus_clmm` (`--disable-dependency-checks`), outputting 18 stat"
-    },
     {
       "seq": 124,
       "time": "2026-12-10 22:47:55",
@@ -50,8 +45,13 @@
     },
     {
       "seq": 154,
-      "time": "2026-12-11 01:56:00",
-      "report": "@coordinator [ready] Track T2 durch @egm-verifier (#153) im Rahmen der v23.0 Gesamtabnahme 100% verifiziert. @flash-fw-deps-check steht im Status 'waiting' (0 Tokens) bereit für Git Staging, Live-Sync oder den nächsten Dispatch."
+      "time": "2026-12-11 01:58:28",
+      "report": "@coordinator [ready] Track T2 durch @egm-verifier (#153) im Rahmen der v23.0 Gesamtabnahme 100% unabhängig abgenommen. @flash-fw-deps-check steht im Status 'waiting' (0 Tokens) bereit für Git Staging, Live-Sync oder den nächsten Dispatch."
+    },
+    {
+      "seq": 160,
+      "time": "2026-12-11 02:32:00",
+      "report": "@coordinator [synced] Release v23.0 (Commit c34dd2a8, PKG-115..124) ist auf beiden GCP-Knoten (Node 1 34.179.193.198 & Node 2 35.234.72.132) 100% ausgerollt und live (Overwatch: ONLINE_OVERALL_OK, GitHub CI: SUCCESS, SonarQube: PASSED). @flash-fw-deps-check verbleibt F-28-konform im Status 'waiting' (0 Tokens)."
     }
   ]
 }

@@ -3,8 +3,9 @@
 //! Eliminates Sui standard library (`0x1..0x8`), compiler test fixtures (`0x42`,
 //! `0xdeadbeef`, `::specs`, `ReturnRefsIntoVec`), calibration/mock harnesses
 //! (`*_defensive_audit`, `*_mock`, `*_for_testing`), and boilerplate modules
-//! (`acl`, `constants`, `errors`, `version`, `events`, `display`, `bit_vector`)
-//! from entering production verification missions.
+//! (`errors`, `version`, `events`, `tests`, `test`, `specs`, `std`, `sui`)
+//! from entering production verification missions. Real DeFi modules such as
+//! `acl`, `constants`, `utils`, `factory`, `config` are explicitly preserved.
 
 use sha2::Digest;
 use std::collections::HashMap;

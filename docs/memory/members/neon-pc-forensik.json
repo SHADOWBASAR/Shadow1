@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-neon-high",
   "killed": false,
-  "transcript_kb": 243.1,
+  "transcript_kb": 246.5,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/neon-pc-forensik.json",

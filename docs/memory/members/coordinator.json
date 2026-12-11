@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 5102.3,
+  "transcript_kb": 5209.9,
   "quota_policy": "ACTIVE_COORDINATOR_USE_O1_CAPSULE_AFTER_COMPACT",
   "post_compact_reload_order": [
     "docs/memory/members/coordinator.json",

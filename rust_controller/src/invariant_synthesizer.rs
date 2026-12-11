@@ -2311,15 +2311,21 @@ impl DomainKnowledgeIndex {
         }
 
         // 5. Load Graphnosis `.gai` security property & assertion graph (`data/memory/graphnosis.gai` or /dev/shm/shadow_ipc/).
-        let graphnosis_candidates = [
-            std::path::PathBuf::from("/dev/shm/shadow_ipc/graphnosis.gai"),
-            std::path::PathBuf::from("/dev/shm/shadow/graphnosis.gai"),
-            data_base.join("memory").join("graphnosis.gai"),
-        ];
-        let graphnosis_path = graphnosis_candidates
-            .into_iter()
-            .find(|p| p.is_file())
-            .unwrap_or_else(|| data_base.join("memory").join("graphnosis.gai"));
+        let local_gai = data_base.join("memory").join("graphnosis.gai");
+        let is_fixture_root = !root.join("Cargo.toml").is_file() && !root.join("rust_controller").is_dir();
+        let graphnosis_path = if is_fixture_root && local_gai.is_file() {
+            local_gai
+        } else {
+            let graphnosis_candidates = [
+                std::path::PathBuf::from("/dev/shm/shadow_ipc/graphnosis.gai"),
+                std::path::PathBuf::from("/dev/shm/shadow/graphnosis.gai"),
+                local_gai.clone(),
+            ];
+            graphnosis_candidates
+                .into_iter()
+                .find(|p| p.is_file())
+                .unwrap_or(local_gai)
+        };
         if graphnosis_path.is_file() {
             if let Ok(txt) = std::fs::read_to_string(&graphnosis_path) {
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
