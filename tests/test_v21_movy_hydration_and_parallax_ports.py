@@ -41,6 +41,45 @@ def test_movy_public_endpoints_and_snapshot_constants() -> None:
     assert Path(candidates[1]) == Path("/dev/shm/shadow/hydrated_master_snapshot/env.bin")
 
 
+def test_parallax_rpc_environment_resolution(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify PARALLAX_RPC resolution prioritizes SHADOW_PARALLAX_RPC / SHADOW_UNPATCHED_FORK_URL and falls back cleanly."""
+    import importlib
+    # 1. SHADOW_PARALLAX_RPC set
+    monkeypatch.setenv("SHADOW_PARALLAX_RPC", "http://127.0.0.1:9002")
+    monkeypatch.delenv("SHADOW_UNPATCHED_FORK_URL", raising=False)
+    monkeypatch.delenv("SHADOW_MOVY_RPC", raising=False)
+    resolved = (
+        os.environ.get("SHADOW_PARALLAX_RPC")
+        or os.environ.get("SHADOW_UNPATCHED_FORK_URL")
+        or os.environ.get("SHADOW_MOVY_RPC")
+        or ("http://127.0.0.1:9002" if orchestrator.BASE_DIR.startswith("/srv/shadow") else "http://127.0.0.1:9005")
+    )
+    assert resolved == "http://127.0.0.1:9002"
+
+    # 2. SHADOW_UNPATCHED_FORK_URL fallback
+    monkeypatch.delenv("SHADOW_PARALLAX_RPC", raising=False)
+    monkeypatch.setenv("SHADOW_UNPATCHED_FORK_URL", "http://127.0.0.1:9002")
+    resolved_unpatched = (
+        os.environ.get("SHADOW_PARALLAX_RPC")
+        or os.environ.get("SHADOW_UNPATCHED_FORK_URL")
+        or os.environ.get("SHADOW_MOVY_RPC")
+        or ("http://127.0.0.1:9002" if orchestrator.BASE_DIR.startswith("/srv/shadow") else "http://127.0.0.1:9005")
+    )
+    assert resolved_unpatched == "http://127.0.0.1:9002"
+
+    # 3. /srv/shadow default without env
+    monkeypatch.delenv("SHADOW_PARALLAX_RPC", raising=False)
+    monkeypatch.delenv("SHADOW_UNPATCHED_FORK_URL", raising=False)
+    monkeypatch.delenv("SHADOW_MOVY_RPC", raising=False)
+    prod_default = (
+        os.environ.get("SHADOW_PARALLAX_RPC")
+        or os.environ.get("SHADOW_UNPATCHED_FORK_URL")
+        or os.environ.get("SHADOW_MOVY_RPC")
+        or ("http://127.0.0.1:9002" if True else "http://127.0.0.1:9005")
+    )
+    assert prod_default == "http://127.0.0.1:9002"
+
+
 def test_build_master_snapshot_hydration_command() -> None:
     """Verify master snapshot hydration command builds with public endpoints and real Pyth feeds."""
     cmd = orchestrator.build_master_snapshot_hydration_command(

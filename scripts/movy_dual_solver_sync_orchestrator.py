@@ -476,7 +476,12 @@ def get_harvested_onchain_args(target: str | None = None) -> str:
 
 HARVESTED_ONCHAIN_ARGS = get_harvested_onchain_args()
 PARALLAX_RPC_HISTORICAL = "http://127.0.0.1:9002"
-PARALLAX_RPC = os.environ.get("SHADOW_MOVY_RPC", "http://127.0.0.1:9005")
+PARALLAX_RPC = (
+    os.environ.get("SHADOW_PARALLAX_RPC")
+    or os.environ.get("SHADOW_UNPATCHED_FORK_URL")
+    or os.environ.get("SHADOW_MOVY_RPC")
+    or ("http://127.0.0.1:9002" if BASE_DIR.startswith("/srv/shadow") else "http://127.0.0.1:9005")
+)
 PARALLAX_RPC_EPOCH_1302 = PARALLAX_RPC
 PUBLIC_SUI_GRPC_URL = os.environ.get("SHADOW_SUI_GRPC_URL", "https://fullnode.mainnet.sui.io")
 PUBLIC_SUI_GRAPHQL_URL = os.environ.get(
