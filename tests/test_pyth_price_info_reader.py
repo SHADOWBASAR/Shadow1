@@ -314,3 +314,60 @@ def test_local_env_bin_149b_bcs_fallback_recovers_12_feeds_without_401(tmp_path:
     assert tel["hermes_ready_only"] is False
     assert exporter._is_pyth_telemetry_usable(tel) is True
 
+
+def test_get_price_info_object_grpc_multi_port_support(monkeypatch):
+    """Verify get_price_info_object_grpc accepts :9002, :9005, :9006 with and without scheme prefixes."""
+    object_id = orch.VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"]
+    feed_id = orch.PYTH_CANONICAL_FEED_IDS["SUI_USD"]
+    response = _onchain_response(object_id, feed_id)
+    seen_endpoints = []
+
+    class FakeChannel:
+        def __init__(self, ep):
+            self.ep = ep
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def unary_unary(self, method):
+            def invoke(request, timeout):
+                return response
+            return invoke
+
+    def fake_insecure_channel(endpoint):
+        seen_endpoints.append(endpoint)
+        return FakeChannel(endpoint)
+
+    monkeypatch.setitem(sys.modules, "grpc", types.SimpleNamespace(insecure_channel=fake_insecure_channel))
+
+    test_endpoints = [
+        "127.0.0.1:9002",
+        "http://127.0.0.1:9002/",
+        "localhost:9002",
+        "127.0.0.1:9005",
+        "https://127.0.0.1:9005",
+        "127.0.0.1:9006",
+        "localhost:9006",
+    ]
+
+    for ep in test_endpoints:
+        res = reader.get_price_info_object_grpc(object_id, endpoint=ep)
+        assert res is not None
+
+    assert "127.0.0.1:9002" in seen_endpoints
+    assert "localhost:9002" in seen_endpoints
+    assert "127.0.0.1:9005" in seen_endpoints
+    assert "127.0.0.1:9006" in seen_endpoints
+    assert "localhost:9006" in seen_endpoints
+
+    for ep in seen_endpoints:
+        assert not ep.startswith("http")
+        assert not ep.endswith("/")
+
+    with pytest.raises(ValueError, match="only local PARALLAX"):
+        reader.get_price_info_object_grpc(object_id, endpoint="127.0.0.1:8080")
+
+

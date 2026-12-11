@@ -31,6 +31,7 @@ def _write_sample_move_pkg(pkg_dir: Path, name: str, module_name: str, body: str
 
 
 def test_pkg20_cpg_vectors_64dim_and_cosine_similarity_live_boost(tmp_path: Path) -> None:
+    pytest.importorskip("kuzu")
     from edge_memory.kuzu_cpg_engine import (
         CPG_VECTOR_DIM,
         KuzuCpgEngine,

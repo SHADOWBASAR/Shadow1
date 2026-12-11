@@ -338,8 +338,13 @@ impl PropertySpec {
                 });
             }
             if pyth_prefix.is_some() {
-                primary_args.push("--pyth-vaa-prefix".to_string());
-                primary_args.push("hermes_latest".to_string());
+                if let Ok(env_vaa) = std::env::var("SHADOW_PYTH_VAA_HEX") {
+                    let clean = env_vaa.trim().trim_start_matches("0x").to_string();
+                    if clean.len() >= 128 && clean.len() % 2 == 0 && clean.chars().all(|c| c.is_ascii_hexdigit()) {
+                        primary_args.push("--pyth-vaa-prefix".to_string());
+                        primary_args.push(clean);
+                    }
+                }
             }
             movy_cartesian_cli_matrix.push(primary_args);
             movy_cartesian_cli_matrix.push(vec![
@@ -1310,5 +1315,48 @@ mod tests {
             .compile_all_for_target_checked("cetus::clmm_math::checked_shlw")
             .unwrap();
         assert_eq!(unexp.compiler_status, CompilerStatus::Unexpressible);
+    }
+
+    #[test]
+    fn test_compile_pyth_vaa_prefix_rejects_dummy_and_uses_env_hex() {
+        let spec = PropertySpec::new(
+            "pyth_oracle_staleness",
+            "verify pyth oracle feed staleness",
+            "pyth vaa clock lag invariant",
+        );
+
+        // Without SHADOW_PYTH_VAA_HEX, no dummy "hermes_latest" is injected into cartesian matrix
+        std::env::remove_var("SHADOW_PYTH_VAA_HEX");
+        let compiled = spec.compile_all_for_target("pyth::oracle::get_price");
+        for cmd in &compiled.movy_cartesian_cli_matrix {
+            assert!(!cmd.contains(&"hermes_latest".to_string()), "must not contain dummy hermes_latest");
+            assert!(!cmd.contains(&"--pyth-vaa-prefix".to_string()), "must not push --pyth-vaa-prefix without valid hex");
+        }
+
+        // Short dummy hex (< 128 hex chars / < 64 bytes) is rejected as invalid short dummy
+        let short_dummy_hex = "504e415501000000";
+        std::env::set_var("SHADOW_PYTH_VAA_HEX", short_dummy_hex);
+        let compiled_short = spec.compile_all_for_target("pyth::oracle::get_price");
+        for cmd in &compiled_short.movy_cartesian_cli_matrix {
+            assert!(!cmd.contains(&"--pyth-vaa-prefix".to_string()), "must reject short dummy < 128 chars");
+        }
+
+        // Odd length hex (e.g. 129 hex chars) is rejected as invalid non-byte hex
+        let odd_hex = "504e415501000000000000000000000000000000000000000000000000000000504e4155010000000000000000000000000000000000000000000000000000001";
+        std::env::set_var("SHADOW_PYTH_VAA_HEX", odd_hex);
+        let compiled_odd = spec.compile_all_for_target("pyth::oracle::get_price");
+        for cmd in &compiled_odd.movy_cartesian_cli_matrix {
+            assert!(!cmd.contains(&"--pyth-vaa-prefix".to_string()), "must reject odd-length hex");
+        }
+
+        // With SHADOW_PYTH_VAA_HEX set to valid hex (>= 128 hex chars / >= 64 bytes), it is injected into primary args
+        let valid_128_hex = "504e415501000000000000000000000000000000000000000000000000000000504e415501000000000000000000000000000000000000000000000000000000";
+        std::env::set_var("SHADOW_PYTH_VAA_HEX", valid_128_hex);
+        let compiled_with_env = spec.compile_all_for_target("pyth::oracle::get_price");
+        let has_prefix = compiled_with_env.movy_cartesian_cli_matrix.iter().any(|cmd| {
+            cmd.windows(2).any(|w| w[0] == "--pyth-vaa-prefix" && w[1] == valid_128_hex)
+        });
+        std::env::remove_var("SHADOW_PYTH_VAA_HEX");
+        assert!(has_prefix, "must contain --pyth-vaa-prefix with full 128 hex chars");
     }
 }

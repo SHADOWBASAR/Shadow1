@@ -75,6 +75,7 @@ def test_pkg18_f44_mainnet_live_registry_complete_and_valid() -> None:
 
 
 def test_pkg18_f45_kuzu_index_32mb_budget_and_w11_dedup(tmp_path: Path) -> None:
+    pytest.importorskip("kuzu")
     """F-45: 32 MiB byte budget & W11_PUBLIC_PACKAGE_ENTRY deduplication/compression prevent DEGRADED overflow."""
     assert KUZU_INDEX_MAX_BYTES == 32 * 1024 * 1024
 

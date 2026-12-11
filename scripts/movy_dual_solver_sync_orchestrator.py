@@ -494,14 +494,29 @@ DEFAULT_SHM_SNAPSHOT_DIR = os.environ.get(
     "SHADOW_SHM_SNAPSHOT_DIR", "/dev/shm/shadow/hydrated_master_snapshot"
 )
 MOVY_BUILD_ROOT = "/dev/shm/movy_builds" if os.path.exists("/dev/shm") else "/tmp/movy_builds"
-MAX_RAM_USAGE_PCT = 75.0
-MAX_SHM_USAGE_PCT = 70.0
-DEFAULT_SAFE_MOVY_WORKERS = 6
+MAX_RAM_USAGE_PCT = 85.0 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 75.0
+MAX_SHM_USAGE_PCT = 85.0 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 70.0
+DEFAULT_SAFE_MOVY_WORKERS = 12 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 6
 DEFAULT_MIN_AVAIL_RAM_MB = int(os.environ.get("SHADOW_MIN_RAM_MB", "8192"))
 MAX_ACTIVE_MOVY_WORKERS = int(os.environ.get("SHADOW_MAX_MOVY_WORKERS", "12"))
-WORKER_MAX_RSS_GB = float(os.environ.get("SHADOW_WORKER_MAX_RSS_GB", "14.0"))
-WORKER_HARD_MAX_RSS_GB = float(os.environ.get("SHADOW_WORKER_HARD_MAX_RSS_GB", "20.0"))
-WORKER_RLIMIT_AS_GB = float(os.environ.get("SHADOW_WORKER_RLIMIT_AS_GB", "22.0"))
+WORKER_MAX_RSS_GB = float(
+    os.environ.get(
+        "SHADOW_WORKER_MAX_RSS_GB",
+        "24.0" if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else "14.0",
+    )
+)
+WORKER_HARD_MAX_RSS_GB = float(
+    os.environ.get(
+        "SHADOW_WORKER_HARD_MAX_RSS_GB",
+        "28.0" if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else "20.0",
+    )
+)
+WORKER_RLIMIT_AS_GB = float(
+    os.environ.get(
+        "SHADOW_WORKER_RLIMIT_AS_GB",
+        "32.0" if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else "22.0",
+    )
+)
 WORKER_RSS_CONSECUTIVE_LIMIT = int(os.environ.get("SHADOW_WORKER_RSS_CONSECUTIVE_LIMIT", "2"))
 WORKER_STAGNANT_SECS = float(os.environ.get("SHADOW_WORKER_STAGNANT_SECS", "600.0"))
 WORKER_COLDSTART_SECS = float(os.environ.get("SHADOW_WORKER_COLDSTART_SECS", "600.0"))
@@ -758,9 +773,13 @@ def resolve_real_pyth_vaa_with_telemetry(
             "https://hermes.pyth.network/v2/updates/price/latest"
             f"?ids[]={feed_ids['SUI_USD']}&ids[]={feed_ids['USDC_USD']}&encoding=hex"
         )
+        headers = {"Accept": "application/json", "User-Agent": "SHADOW-Pyth-PriceReader/1.0"}
+        api_key = os.environ.get("PYTH_API_KEY", "").strip()
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
         req = urllib.request.Request(
             url,
-            headers={"Accept": "application/json", "User-Agent": "SHADOW-Pyth-PriceReader/1.0"},
+            headers=headers,
         )
         with urllib.request.urlopen(req, timeout=5.0) as resp:
             payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
@@ -769,7 +788,7 @@ def resolve_real_pyth_vaa_with_telemetry(
         first_price_info = (parsed_items[0].get("price") if parsed_items and isinstance(parsed_items[0], dict) else None)
         fetched_obs_price = _extract_observed_price(first_price_info)
         valid_fetched = _is_valid_real_pyth_vaa_hex(hex_items[0] if hex_items else None)
-        if valid_fetched:
+        if valid_fetched and (fetched_obs_price is not None or bool(os.environ.get("PYTH_API_KEY"))):
             os.makedirs(eff_ipc, exist_ok=True)
             tmp_cache = f"{cache_path}.tmp.{os.getpid()}"
             with open(tmp_cache, "w", encoding="utf-8") as wf:

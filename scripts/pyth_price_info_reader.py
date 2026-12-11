@@ -78,15 +78,23 @@ def get_price_info_object_grpc(object_id: str, endpoint: str = "127.0.0.1:9005")
 
     if not re.fullmatch(r"0x[0-9a-fA-F]{64}", object_id):
         raise ValueError("invalid object id")
-    if endpoint not in ("127.0.0.1:9005", "localhost:9005"):
-        raise ValueError("only local PARALLAX :9005 is supported")
+    clean_endpoint = endpoint.replace("http://", "").replace("https://", "").rstrip("/")
+    if clean_endpoint not in (
+        "127.0.0.1:9002",
+        "localhost:9002",
+        "127.0.0.1:9005",
+        "localhost:9005",
+        "127.0.0.1:9006",
+        "localhost:9006",
+    ):
+        raise ValueError("only local PARALLAX (:9002/:9005/:9006) is supported")
     identifier = object_id.encode("ascii")
     mask = field_mask_pb2.FieldMask(paths=["object_id", "version", "digest", "object_type", "contents"])
     # GetObjectRequest: string object_id=1, FieldMask read_mask=3.
     request = b"\x0a" + bytes([len(identifier)]) + identifier
     serialized_mask = mask.SerializeToString()
     request += b"\x1a" + bytes([len(serialized_mask)]) + serialized_mask
-    with grpc.insecure_channel(endpoint) as channel:
+    with grpc.insecure_channel(clean_endpoint) as channel:
         response = channel.unary_unary("/sui.rpc.v2.LedgerService/GetObject")(
             request, timeout=5.0
         )

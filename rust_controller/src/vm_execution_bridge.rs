@@ -8010,9 +8010,13 @@ impl VmExecutionBridge {
         let src_owned = source_file.to_path_buf();
         let targets: Vec<PathBuf> = tokio::task::spawn_blocking(move || {
             if src_owned.is_dir() {
+                let max_files: usize = std::env::var("SHADOW_MAX_TREE_SITTER_FILES")
+                    .ok()
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(64);
                 Self::discover_move_source_files(&src_owned)
                     .into_iter()
-                    .take(4)
+                    .take(max_files)
                     .collect()
             } else {
                 vec![src_owned]
