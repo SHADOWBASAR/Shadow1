@@ -13,10 +13,17 @@ import pytest
 from research.quality_atlas.atlas import ingest_controller_feedback as ingest_atlas_feedback, validate as validate_atlas
 from research.quality_atlas.release_learning import (
     CHANNELS,
+    CANONICAL_FRAMEWORK_PAIRINGS,
+    CYBER_DOMAIN_SOURCE_FILENAMES,
     FixedShareDiscountedHedgeCalibrator,
     InputError,
     ingest_controller_feedback,
+    load_canonical_defect_taxonomy_and_cyber_sources,
+    project_quality_atlas_and_evidence_cube,
+    synthesize_30_class_leontief_ucb1_priors,
+    write_canonical_leontief_sbf_and_arrow,
 )
+from scripts.ops.shadow_overwatch_status import collect_offline_ci_report, render_markdown_summary
 from src.sui_audit_workflow.adk_canonical_pipeline import CanonicalAdkPipeline
 from src.sui_audit_workflow.anti_fp_gate import AntiFpEvaluationResult, AntiFpGate
 from src.sui_audit_workflow.defensive_math_and_antifp_guard import NonVacuityStatus
@@ -24,6 +31,9 @@ from src.sui_audit_workflow.nonlinear_graph_engine import (
     CausalEdge,
     NonlinearGraphEngine,
     apply_red_herring_sink_distance_barrier,
+    load_canonical_defect_taxonomy_and_cyber_sources as nlg_load_tax,
+    project_quality_atlas_and_evidence_cube as nlg_project_atlas,
+    synthesize_30_class_leontief_ucb1_priors as nlg_synth_priors,
 )
 
 
@@ -445,3 +455,133 @@ class TestAdkPipelineRustControllerWiring:
 
         pipeline_explicit = CanonicalAdkPipeline(execute_live_commands=False, execute_rust_controller=True)
         assert pipeline_explicit.execute_rust_controller is True
+
+
+class TestTrackT4QualityAtlasAndTaxonomyFullWiring:
+    """Full closed-loop telemetry and domain taxonomy tests for Track T4."""
+
+    def test_project_quality_atlas_and_evidence_cube_projection(self):
+        findings = [
+            {
+                "finding_id": "FINDING-T4-001",
+                "defect_class": "A1",
+                "target_module": "clmm",
+                "protocol": "Cetus",
+                "release": "checkpoint:341905794",
+                "checkpoint_seq": 341905794,
+            },
+            {
+                "finding_id": "FINDING-T4-002",
+                "defect_class": "E1",
+                "target_module": "oracle",
+                "protocol": "Navi",
+                "release": "checkpoint:341905794",
+            },
+        ]
+        res = project_quality_atlas_and_evidence_cube(findings)
+        assert res["status"] == "SUCCESS"
+        assert res["atlas_nodes_count"] >= 6
+        assert res["atlas_edges_count"] >= 4
+        assert res["changes_count"] == 2
+        assert res["problem_count"] == 2
+        assert res["component_count"] == 2
+        assert res["release_count"] == 2
+        assert res["source_url_count"] == 2
+
+        # Verify through nonlinear_graph_engine delegation
+        nlg_res = nlg_project_atlas(findings)
+        assert nlg_res["status"] == "SUCCESS"
+        assert nlg_res["atlas_nodes_count"] == res["atlas_nodes_count"]
+
+        # Validate atlas structure
+        validate_atlas(res["updated_atlas"])
+
+    def test_canonical_defect_taxonomy_and_cyber_sources_full_coverage(self):
+        res = load_canonical_defect_taxonomy_and_cyber_sources()
+        assert res["status"] == "SUCCESS"
+        assert res["total_defect_classes"] == 30
+        assert res["total_cyber_sources"] == 8
+        assert len(res["classes"]) == 30
+
+        # Verify all 6 channels represented
+        channels = set(c["channel"] for c in res["classes"].values())
+        expected_channels = {"Betrag", "Position", "Berechtigung", "Objekt", "Zeit", "Nachricht"}
+        assert channels == expected_channels
+
+        # Verify every class has a mapped framework pair
+        for code, cdata in res["classes"].items():
+            assert code in CANONICAL_FRAMEWORK_PAIRINGS
+            assert cdata["framework_pair"] == CANONICAL_FRAMEWORK_PAIRINGS[code]
+            assert cdata["primary_framework"] is not None
+            assert cdata["secondary_framework"] is not None
+            assert len(cdata["covering_cyber_sources"]) >= 2
+
+        # Verify delegation in nonlinear_graph_engine
+        nlg_tax = nlg_load_tax()
+        assert nlg_tax["total_defect_classes"] == 30
+        assert nlg_tax["total_cyber_sources"] == 8
+
+    def test_synthesize_30_class_leontief_ucb1_priors_encodes_sbf_arrow(self, tmp_path):
+        rows = synthesize_30_class_leontief_ucb1_priors(checkpoint_seq=341905794)
+        assert len(rows) == 30
+        # Check first row has complete canonical schema
+        r0 = rows[0]
+        assert r0["doc_package_key"].startswith("doc-")
+        assert r0["target_key"] != ""
+        assert r0["move_package_digest"].startswith("0x")
+        assert r0["checkpoint_seq"] == 341905794
+        assert r0["imported_at"] != ""
+        assert r0["describes_code_at"] != ""
+        assert r0["modeled_effect_lag"] in ("P1D", "1_tick")
+        assert r0["kappa_cond"] >= 1.0
+        assert 0.0 <= r0["e1_prior_raw"] <= 1.0
+
+        # Test writing SBF and Arrow
+        sbf_file = tmp_path / "leontief_atlas_priors.sbf"
+        arrow_file = tmp_path / "leontief_atlas_priors.arrow"
+        json_file = tmp_path / "leontief_atlas_priors.json"
+
+        write_res = write_canonical_leontief_sbf_and_arrow(
+            rows,
+            target_dirs=[str(tmp_path)],
+            json_compat_path=str(json_file),
+        )
+        assert write_res["row_count"] == 30
+        assert write_res["sbf_bytes"] > 0
+        assert write_res["arrow_bytes"] > 0
+        assert sbf_file.is_file()
+        assert arrow_file.is_file()
+        assert json_file.is_file()
+
+        # Check SBF header magic
+        sbf_content = sbf_file.read_bytes()
+        assert sbf_content.startswith(b"SHADOW_SBF_V1")
+        assert b"SBF_END1" in sbf_content
+
+        # Verify delegation in nonlinear_graph_engine
+        nlg_rows = nlg_synth_priors(checkpoint_seq=341905794)
+        assert len(nlg_rows) == 30
+
+    def test_overwatch_closed_loop_reports_atlas_and_taxonomy(self):
+        rep = collect_offline_ci_report()
+        assert rep["overall_ok"] is True
+        cl = rep["checks"]["closed_loop_and_evidence_ledger"]
+        assert cl["ok"] is True
+
+        # Check Quality Atlas telemetry
+        atlas_info = cl.get("quality_atlas_telemetry") or {}
+        assert atlas_info.get("status") == "SUCCESS"
+        assert atlas_info.get("atlas_nodes_count", 0) > 0
+        assert atlas_info.get("changes_count", 0) > 0
+
+        # Check Canonical Defect Taxonomy
+        tax_info = cl.get("canonical_defect_taxonomy") or {}
+        assert tax_info.get("status") == "SUCCESS"
+        assert tax_info.get("total_defect_classes") == 30
+        assert tax_info.get("total_cyber_sources") == 8
+
+        # Check Markdown rendering
+        md = render_markdown_summary(rep)
+        assert "## Closed-Loop & Evidence Ledger Telemetry" in md
+        assert "Quality Atlas & Evidence Cube:" in md
+        assert "**Canonical Defect Taxonomy:** `30` classes across 6 touch channels, `8` cyber domain sources" in md

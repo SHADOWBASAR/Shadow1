@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-hydrogen-high",
   "killed": false,
-  "transcript_kb": 68.1,
+  "transcript_kb": 97.2,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/hydro-arch-auditor.json",

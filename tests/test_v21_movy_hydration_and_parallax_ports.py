@@ -687,3 +687,166 @@ def test_verify_e2_ptb_parity_requires_distinct_patched_state(tmp_path: Path) ->
     assert rec["e2_eligible"] is False
     assert rec["e3_eligible"] is False
 
+
+# ---------------------------------------------------------------------------
+# 10. Track T2 (v23.0): Multi-Role Movy, Online Hydrator & Node 2 Queue Bridge
+# ---------------------------------------------------------------------------
+
+
+def test_build_multi_role_movy_commands_structure() -> None:
+    """Verify build_multi_role_movy_commands creates 6 fuzz, 2 treetracer, 1 static, 1 trace-tx roles."""
+    cmds = orchestrator.build_multi_role_movy_commands(
+        rpc_url="http://127.0.0.1:9002",
+        time_limit_secs=300,
+        movy_runs_dir="/custom/runs",
+        ipc_dir="/custom/ipc",
+    )
+    assert len(cmds) == 10
+    # 6 fuzz targets
+    assert "cetus_clmm" in cmds
+    assert "navi_prime" in cmds
+    assert "deepbook" in cmds
+    assert "scallop_protocol" in cmds
+    assert "triplet1_cetus_navi_deepbook" in cmds
+    assert "suilend" in cmds
+    assert "movy sui fuzz" in cmds["cetus_clmm"]
+
+    # 2 treetracer targets
+    assert "treetracer_concolic_slot1" in cmds
+    assert "treetracer_concolic_slot2" in cmds
+    assert "movy sui replay-seed --trace" in cmds["treetracer_concolic_slot1"]
+
+    # 1 static analysis target
+    assert "movy_static_analysis" in cmds
+    assert "movy sui static-analysis" in cmds["movy_static_analysis"]
+
+    # 1 trace-tx target
+    assert "movy_trace_tx_worker" in cmds
+    assert "movy sui trace-tx" in cmds["movy_trace_tx_worker"]
+
+    # Verify optional pyth-vaa-prefix injection
+    cmds_pyth = orchestrator.build_multi_role_movy_commands(
+        rpc_url="http://127.0.0.1:9002",
+        pyth_vaa_prefix="deadbeef01020304",
+    )
+    assert "--pyth-vaa-prefix deadbeef01020304" in cmds_pyth["cetus_clmm"]
+
+
+def test_native_movy_processes_detects_all_subcommands() -> None:
+    """Verify _native_movy_processes indexes fuzz, replay-seed, static-analysis, and trace-tx."""
+    ps_lines = [
+        "101 user 2.5 1.0 12:34 /usr/local/bin/movy sui fuzz -o /runs/fuzz_target/output_latest",
+        "102 user 3.0 1.2 05:20 /usr/local/bin/movy sui replay-seed --trace -o /runs/trace_target/output_latest",
+        "103 user 1.0 0.8 01:10 /usr/local/bin/movy sui static-analysis -o /runs/static_target/output_latest",
+        "104 user 1.5 0.9 02:15 /usr/local/bin/movy sui trace-tx -o /runs/tx_target/output_latest",
+        "105 user 0.5 0.5 00:30 /usr/local/bin/movy analysis call-graph -o /runs/analysis_target/output_latest",
+        "106 user 0.0 0.0 00:01 grep movy",
+    ]
+    procs = orchestrator._native_movy_processes(ps_lines)
+    assert len(procs) == 5
+    assert 101 in procs and procs[101]["output_dir"] == "/runs/fuzz_target/output_latest"
+    assert 102 in procs and procs[102]["output_dir"] == "/runs/trace_target/output_latest"
+    assert 103 in procs and procs[103]["output_dir"] == "/runs/static_target/output_latest"
+    assert 104 in procs and procs[104]["output_dir"] == "/runs/tx_target/output_latest"
+    assert 105 in procs and procs[105]["output_dir"] == "/runs/analysis_target/output_latest"
+    assert 106 not in procs
+
+
+def test_run_online_hydration_tick_constructs_valid_payload(tmp_path: Path) -> None:
+    """Verify run_online_hydration_tick initializes directories and builds valid command without network stalls."""
+    shm_dir = tmp_path / "shm_snapshot"
+    prod_dir = tmp_path / "prod_snapshot"
+
+    res = orchestrator.run_online_hydration_tick(
+        output_dir=str(prod_dir),
+        shm_dir=str(shm_dir),
+        rpc_url="https://fullnode.mainnet.sui.io",
+        checkpoint=341905794,
+    )
+    assert res["status"] in ("HYDRATION_COMMAND_READY", "HYDRATED_SUCCESS")
+    assert "-r" in res["command"]
+    assert "https://fullnode.mainnet.sui.io" in res["command"]
+    assert str(shm_dir / "env.bin") in res["shm_target"]
+    assert str(prod_dir / "env.bin") in res["prod_target"]
+
+
+def test_sync_smt_and_validation_queues_to_node2(tmp_path: Path) -> None:
+    """Verify sync_smt_and_validation_queues_to_node2 scans and reports queue items properly."""
+    ipc_dir = tmp_path / "ipc"
+    smt_dir = ipc_dir / "grounded_smt_queue"
+    val_dir = ipc_dir / "parallel_validation_queue"
+    smt_dir.mkdir(parents=True)
+    val_dir.mkdir(parents=True)
+
+    (smt_dir / "task1.smt2").write_text("(check-sat)")
+    (val_dir / "val1.json").write_text('{"target": "cetus"}')
+
+    res = orchestrator.sync_smt_and_validation_queues_to_node2(
+        node2_host="35.234.72.132",
+        ipc_dir=str(ipc_dir),
+    )
+    assert res["node2_host"] == "35.234.72.132"
+    assert res["items_found"] == 2
+    assert res["smt_queue_count"] == 1
+    assert res["val_queue_count"] == 1
+
+
+def test_kuzu_l2_arrow_clobber_protection(tmp_path: Path) -> None:
+    """Verify write_arrow_ipc_streams preserves pre-existing rich table >= 10k rows."""
+    from edge_memory import sync_unified_multi_graph as smg
+    import pyarrow as pa
+    import pyarrow.ipc as pa_ipc
+
+    ipc_dir = tmp_path / "ipc"
+    mem_dir = tmp_path / "mem"
+    ipc_dir.mkdir(parents=True)
+    mem_dir.mkdir(parents=True)
+
+    arrow_file = ipc_dir / "kuzu_l2_w1_w10.arrow"
+    schema = pa.schema([
+        ("target", pa.string()),
+        ("module", pa.string()),
+        ("protocol", pa.string()),
+        ("defect_class", pa.string()),
+        ("w_predicate", pa.string()),
+        ("pattern_id", pa.string()),
+        ("category", pa.string()),
+        ("title", pa.string()),
+        ("relation_hint", pa.string()),
+    ])
+
+    # Pre-populate with 12,000 rows
+    rich_rows = [
+        {
+            "target": f"proto_{i}::mod::fn",
+            "module": "mod",
+            "protocol": f"proto_{i}",
+            "defect_class": "W1",
+            "w_predicate": "W1",
+            "pattern_id": "W1",
+            "category": "W1",
+            "title": f"Title {i}",
+            "relation_hint": "TARGETS",
+        }
+        for i in range(12000)
+    ]
+    rich_tbl = pa.Table.from_pylist(rich_rows, schema=schema)
+    sink = pa.BufferOutputStream()
+    with pa_ipc.new_stream(sink, schema) as writer:
+        writer.write_table(rich_tbl)
+    arrow_file.write_bytes(sink.getvalue().to_pybytes())
+
+    # Call publish_arrow_ipc_streams_and_telemetry with empty/small inputs
+    metrics = smg.publish_arrow_ipc_streams_and_telemetry(
+        memory_dir=mem_dir,
+        dg_nodes=[],
+        dg_edges=[],
+        patterns=[],
+        ipc_dir=ipc_dir,
+    )
+    metric_list = metrics.get("streams") or metrics.get("metrics") or []
+    l2_metric = next(m for m in metric_list if m["stream_name"] == "kuzu_l2_w1_w10")
+    assert l2_metric.get("protected_preserved") is True
+    assert l2_metric["rows_transferred"] == 12000
+
+

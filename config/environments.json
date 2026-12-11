@@ -1,10 +1,10 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-10T20:30:00+01:00",
-  "active_pkg": "PKG-105",
-  "completed_through_pkg": "PKG-104",
+  "updated_at": "2026-12-11T01:00:00+01:00",
+  "active_pkg": "PKG-115",
+  "completed_through_pkg": "PKG-114",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
-  "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–42 in docs/plans/sections/README.md)",
+  "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–43 in docs/plans/sections/README.md)",
   "active_stage_dir": "docs/plans/stages",
   "schemas_dir": "schemas",
   "active_execution_order": [
@@ -28,7 +28,8 @@
     "STAGE-18: PKG-84..89 (Boot-Resilient GCP /dev/shm & RemoveIPC=no, Jetson cp=341905794 Atomic SHA-256 Receipt, build_four_maps Version-Interval & Movy 100..999 Prior Order, Fail-Closed E1->E2 & :9005 Patched-Digest Gate, Dual-VM Rollout — VERIFIED ON 13d6ef3c)",
     "STAGE-19: PKG-90..95 (Offensive Leontief-UCB GCP Graph Parity & Live Debug — VERIFIED ON 13d6ef3c)",
     "STAGE-20: PKG-96..104 (Master-Unifikation v21.0: E2_tech Entkopplung ohne >$100 Sperre, Heilung 9 Feedback-Glieder, Port-Entflechtung :9002/:9005 frei/:9006, Nativer DuckPGQ/Neo4j BQ-Ersatz, 4-Knoten-Topologie — DONE)",
-    "STAGE-21: PKG-105..114 (Dual-GCP Frankfurt Topologie, 10-Worker Movy nice 5 + Online-Hydrierung, :9006 Patched Fork auf Node 2, :9005 FREI auf Node 1, Kùzu CPG AST 78k & Neo4j 5.26, Azure archiviert, SSOT konsolidiert — AKTIV)"
+    "STAGE-21: PKG-105..114 (Dual-GCP Frankfurt Topologie, 10-Worker Movy nice 5 + Online-Hydrierung, :9006 Patched Fork auf Node 2, :9005 FREI auf Node 1, Kùzu CPG AST 78k & Neo4j 5.26, Azure archiviert, SSOT konsolidiert — DONE)",
+    "STAGE-22: PKG-115..124 (Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung für E2_TECHNICAL, RAM-Hydrator, Kùzu/Neo4j Cartesian Fix — ALL TRACKS COMPLETED)"
   ],
   "planes": {
     "DEVELOPMENT": {

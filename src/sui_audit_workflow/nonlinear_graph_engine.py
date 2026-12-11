@@ -1333,6 +1333,27 @@ def write_canonical_leontief_sbf_and_arrow(*args: Any, **kwargs: Any) -> Dict[st
     return _encoder(*args, **kwargs)
 
 
+def project_quality_atlas_and_evidence_cube(*args: Any, **kwargs: Any) -> Dict[str, Any]:
+    """Delegate to the single canonical Quality Atlas & Evidence Cube projector."""
+    from research.quality_atlas.release_learning import project_quality_atlas_and_evidence_cube as _proj
+
+    return _proj(*args, **kwargs)
+
+
+def load_canonical_defect_taxonomy_and_cyber_sources(*args: Any, **kwargs: Any) -> Dict[str, Any]:
+    """Delegate to the single canonical defect taxonomy and cyber sources loader."""
+    from research.quality_atlas.release_learning import load_canonical_defect_taxonomy_and_cyber_sources as _loader
+
+    return _loader(*args, **kwargs)
+
+
+def synthesize_30_class_leontief_ucb1_priors(*args: Any, **kwargs: Any) -> List[Dict[str, Any]]:
+    """Delegate to the single canonical 30-class Leontief UCB1 priors synthesizer."""
+    from research.quality_atlas.release_learning import synthesize_30_class_leontief_ucb1_priors as _synth
+
+    return _synth(*args, **kwargs)
+
+
 def read_pkg99_knowledge_vector_decision(
     *, store_root: Path | str, domain_catalog: Path | str, graphnosis_path: Path | str,
     cpg_arrow_path: Path | str, bus_path: Path | str, observation_arrow_path: Path | str,

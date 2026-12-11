@@ -1631,7 +1631,23 @@ impl FullForkPtbVerifier {
         strict_verdict: &mut crate::result_schema::StrictGateVerdict,
         full_fork_verdict: &FullForkPtbVerificationRecord,
     ) {
-        if strict_verdict.economic_bounty_eligible && !full_fork_verdict.economic_bounty_eligible {
+        if full_fork_verdict.technical_verified {
+            strict_verdict.technical_verified = true;
+            strict_verdict.overall_verified = true;
+            if full_fork_verdict.economic_bounty_eligible {
+                strict_verdict.economic_bounty_eligible = true;
+                strict_verdict.gate_c_passed = true;
+                strict_verdict.gate_c_net_extraction_usd = full_fork_verdict.net_balance_delta_usd;
+                strict_verdict.classification = "VERIFIED_BOUNTY_E3".to_string();
+                strict_verdict.rejection_reason = None;
+            } else {
+                strict_verdict.economic_bounty_eligible = false;
+                strict_verdict.gate_c_passed = false;
+                strict_verdict.gate_c_net_extraction_usd = full_fork_verdict.net_balance_delta_usd;
+                strict_verdict.classification = "TECHNICAL_WITNESS_CONFIRMED".to_string();
+                strict_verdict.rejection_reason = None;
+            }
+        } else if strict_verdict.economic_bounty_eligible && !full_fork_verdict.economic_bounty_eligible {
             strict_verdict.economic_bounty_eligible = false;
             strict_verdict.gate_c_passed = false;
             strict_verdict.gate_c_net_extraction_usd = full_fork_verdict.net_balance_delta_usd;

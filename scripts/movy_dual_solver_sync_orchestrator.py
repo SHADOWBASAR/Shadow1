@@ -1055,7 +1055,7 @@ def compute_blake3(data: str) -> str:
 
 
 def _movy_output_dir(argv):
-    for i, arg in enumerate(argv[3:], 3):
+    for i, arg in enumerate(argv[1:], 1):
         if arg in ("-o", "--output") and i + 1 < len(argv):
             return posixpath.normpath(argv[i + 1])
         if arg.startswith("--output="):
@@ -1064,7 +1064,7 @@ def _movy_output_dir(argv):
 
 
 def _native_movy_processes(lines):
-    """Index actual fuzz executables by PID, excluding shell/grep wrappers."""
+    """Index actual fuzz, trace, concolic and static analysis executables by PID, excluding shell/grep wrappers."""
     processes = {}
     for line in lines:
         parts = line.strip().split(None, 5)
@@ -1072,7 +1072,15 @@ def _native_movy_processes(lines):
             continue
         try:
             argv = shlex.split(parts[5])
-            if len(argv) < 3 or posixpath.basename(argv[0]) != "movy" or argv[1:3] != ["sui", "fuzz"]:
+            if len(argv) < 2 or posixpath.basename(argv[0]) != "movy":
+                continue
+            sub1 = argv[1]
+            sub2 = argv[2] if len(argv) > 2 else ""
+            is_valid_sub = (
+                (sub1 == "sui" and sub2 in {"fuzz", "replay-seed", "fuzz-one", "static-analysis", "trace-tx", "test"})
+                or (sub1 in {"analysis", "static-analysis"})
+            )
+            if not is_valid_sub:
                 continue
             pid = int(parts[0])
             processes[pid] = {
@@ -1648,6 +1656,79 @@ def build_rotating_17_plus_triplet_commands(
             f"--onchains {onchains_str} --histories {histories} {objs_arg}{scope_filter_arg}"
             f"{oracle_arg}--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
         )
+    return commands
+
+
+def build_multi_role_movy_commands(
+    rpc_url: str | None = None,
+    time_limit_secs: int | None = None,
+    movy_runs_dir: str | None = None,
+    move_targets_dir: str | None = None,
+    ipc_dir: str | None = None,
+    pyth_vaa_prefix: str | None = None,
+) -> dict[str, str]:
+    """Construct multi-role Movy command fleet for Node 1:
+    - 6x `movy sui fuzz`: Offline execution with 7 oracles, flash-wrappers, pyth-vaa-prefix, and include-functions.
+    - 2x `movy sui replay-seed --trace / fuzz-one --trace`: TreeTracer concolic execution.
+    - 1x `movy sui static-analysis`: Static taint, call-graph, and type-graph export.
+    - 1x `movy sui trace-tx / sui test`: Real mainnet transaction patterns and upgrade PTBs.
+    """
+    eff_rpc = rpc_url or PARALLAX_RPC
+    slice_secs = max(60, int(time_limit_secs if time_limit_secs is not None else WORKER_ROTATION_SECS))
+    eff_runs = movy_runs_dir or MOVY_RUNS
+    eff_ipc = ipc_dir or SHM_IPC
+    base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
+    pyth_arg = f"--pyth-vaa-prefix {pyth_vaa_prefix} " if pyth_vaa_prefix else ""
+
+    commands: dict[str, str] = {}
+
+    # 1. Six Fuzzing Roles across core protocols
+    fuzz_targets = [
+        ("cetus_clmm", "cetus"),
+        ("navi_prime", "navi"),
+        ("deepbook", "deepbook"),
+        ("scallop_protocol", "scallop"),
+        ("triplet1_cetus_navi_deepbook", "cetus"),
+        ("suilend", "suilend"),
+    ]
+    for target, wrapper in fuzz_targets:
+        out_dir = os.path.join(eff_runs, target, "output_latest")
+        wrapper_arg = f"--flash-wrapper {wrapper} " if wrapper else ""
+        oracle_arg = get_target_oracle_extra_sources_arg(target)
+        commands[target] = (
+            f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
+            f"{wrapper_arg}{pyth_arg}-r {eff_rpc} --graphql-deployment "
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
+            f"--onchains {base_onchains} {oracle_arg}-o {out_dir} --time-limit {slice_secs}"
+        )
+
+    # 2. Two TreeTracer / Concolic Replay-Seed Roles
+    seeds_dir = os.path.join(eff_ipc, "seeds")
+    for slot_idx in (1, 2):
+        target = f"treetracer_concolic_slot{slot_idx}"
+        out_dir = os.path.join(eff_runs, target, "output_latest")
+        commands[target] = (
+            f"/usr/local/bin/movy sui replay-seed --trace "
+            f"--seed-dir {seeds_dir} -r {eff_rpc} "
+            f"-o {out_dir} --time-limit {slice_secs}"
+        )
+
+    # 3. One Static Analysis Role
+    sa_target = "movy_static_analysis"
+    sa_out = os.path.join(eff_runs, sa_target, "output_latest")
+    commands[sa_target] = (
+        f"/usr/local/bin/movy sui static-analysis -r {eff_rpc} "
+        f"--onchains {base_onchains} -o {sa_out} --time-limit {slice_secs}"
+    )
+
+    # 4. One Trace-Tx / Sui Test Role
+    tx_target = "movy_trace_tx_worker"
+    tx_out = os.path.join(eff_runs, tx_target, "output_latest")
+    commands[tx_target] = (
+        f"/usr/local/bin/movy sui trace-tx -r {eff_rpc} "
+        f"--checkpoint {MAINNET_LATEST_CHECKPOINT} -o {tx_out} --time-limit {slice_secs}"
+    )
+
     return commands
 
 
@@ -8131,6 +8212,103 @@ def build_master_snapshot_hydration_command(
         "--exclude-modules",
         "0x2::object_bag,0x2::kiosk",
     ]
+
+
+def run_online_hydration_tick(
+    output_dir: str | None = None,
+    shm_dir: str | None = None,
+    rpc_url: str | None = None,
+    checkpoint: int | None = None,
+) -> dict[str, Any]:
+    """Execute a dedicated online hydration cycle:
+    1. Fetches deep chain state via public Sui gRPC/GraphQL without blocking fuzz workers.
+    2. Writes / updates /dev/shm/shadow/hydrated_master_snapshot/env.bin.
+    3. Mirrors to /srv/shadow/prod/hydrated_master_snapshot/env.bin and objects_snapshot.json.
+    4. Guarantees 0 network stalls for all offline Movy workers."""
+    out_prod = Path(output_dir or DEFAULT_HYDRATED_MASTER_SNAPSHOT_DIR)
+    out_shm = Path(shm_dir or DEFAULT_SHM_SNAPSHOT_DIR)
+    eff_rpc = rpc_url or PUBLIC_SUI_GRPC_URL
+    eff_cp = checkpoint or MAINNET_LATEST_CHECKPOINT
+
+    out_prod.mkdir(parents=True, exist_ok=True)
+    out_shm.mkdir(parents=True, exist_ok=True)
+
+    cmd = build_master_snapshot_hydration_command(
+        output_dir=str(out_shm),
+        rpc_url=eff_rpc,
+        checkpoint=eff_cp,
+        time_limit_s=2,
+    )
+    result: dict[str, Any] = {
+        "status": "HYDRATION_COMMAND_READY",
+        "command": cmd,
+        "shm_target": str(out_shm / "env.bin"),
+        "prod_target": str(out_prod / "env.bin"),
+        "rpc_url": eff_rpc,
+        "checkpoint": eff_cp,
+        "timestamp_ms": int(time.time() * 1000),
+    }
+
+    if IS_VM and os.path.isfile("/usr/local/bin/movy"):
+        try:
+            sub = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=15,
+            )
+            result["exit_code"] = sub.returncode
+            if (out_shm / "env.bin").is_file():
+                shutil.copy2(str(out_shm / "env.bin"), str(out_prod / "env.bin"))
+                result["status"] = "HYDRATED_SUCCESS"
+                result["bytes"] = (out_shm / "env.bin").stat().st_size
+        except Exception as exc:
+            result["status"] = f"HYDRATION_FAILED:{exc.__class__.__name__}"
+    return result
+
+
+def sync_smt_and_validation_queues_to_node2(
+    node2_host: str = "35.234.72.132",
+    ipc_dir: str | None = None,
+    timeout_secs: float = 3.0,
+) -> dict[str, Any]:
+    """Sync grounded_smt_queue and parallel_validation_queue from Node 1 to Node 2 over Frankfurt tunnel (:0.67ms)
+    so Node 2's shadow-formal-worker.service (sui-prover + Boogie + Z3 + cvc5) and :9006 Patched-Control
+    actively process formal verification tasks, relieving Node 1's CPU saturation."""
+    eff_ipc = Path(ipc_dir or SHM_IPC)
+    smt_queue_dir = eff_ipc / "grounded_smt_queue"
+    val_queue_dir = eff_ipc / "parallel_validation_queue"
+
+    items_to_sync: list[str] = []
+    for qdir in (smt_queue_dir, val_queue_dir):
+        if qdir.is_dir():
+            for child in qdir.iterdir():
+                if child.is_file() and child.suffix in (".json", ".smt2", ".move"):
+                    items_to_sync.append(str(child))
+
+    sync_result: dict[str, Any] = {
+        "node2_host": node2_host,
+        "items_found": len(items_to_sync),
+        "smt_queue_count": len(list(smt_queue_dir.iterdir())) if smt_queue_dir.is_dir() else 0,
+        "val_queue_count": len(list(val_queue_dir.iterdir())) if val_queue_dir.is_dir() else 0,
+        "status": "QUEUES_EMPTY" if not items_to_sync else "QUEUES_SYNC_PENDING",
+        "timestamp_ms": int(time.time() * 1000),
+    }
+
+    if items_to_sync and IS_VM and os.path.isfile("/usr/bin/rsync"):
+        try:
+            rsync_cmd = [
+                "rsync", "-avz", "--timeout=5",
+                "-e", "ssh -o StrictHostKeyChecking=no -o ConnectTimeout=2",
+                str(smt_queue_dir) + "/",
+                f"shadow@{node2_host}:/dev/shm/shadow_ipc/grounded_smt_queue/",
+            ]
+            res = subprocess.run(rsync_cmd, capture_output=True, text=True, timeout=timeout_secs)
+            sync_result["status"] = "SYNCED_OK" if res.returncode == 0 else f"SYNC_ERROR_EXIT_{res.returncode}"
+        except Exception as exc:
+            sync_result["status"] = f"SYNC_EXCEPTION:{exc.__class__.__name__}"
+
+    return sync_result
 
 
 def _dir_has_hydrated_move_content(candidate: Path) -> bool:

@@ -1990,13 +1990,34 @@
     "verification_receipt": "artifacts/pkg105_114_receipts/pkg105_ssot_receipt.json",
     "stage": "STAGE-21",
     "chapter": "CAP42",
-    "status": "IN_PROGRESS",
+    "status": "COMPLETED",
     "wave_0_ssot_status": "COMPLETED",
     "topology": {
       "node_1_spot": "shadow-spot-control (34.179.193.198, 12 vCPU / 112 GiB, Frankfurt europe-west3-a, live iteration 956+, ports 9002/9005/9101, 10W online Movy)",
       "node_2_dev": "instance-20261210-151437 (35.234.72.132, 8 vCPU / 64 GiB, Frankfurt europe-west3-b, Neo4j 5.26, DuckPGQ, Kùzu L2 W1..W10, Skry, Revela, :9006 patched fork)",
       "jetson_orin": "or@192.168.178.36 (8-Op GPU Priors delivered to Node 1 & Node 2, MRR 0.986957, SHA-256 OK)",
       "azure_archive": "40.90.237.97 (deallocated archive, clean cutover to Frankfurt Dual-GCP)"
+    },
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
+  },
+  "pkg115_124_v23_full_activation_2026_12_11": {
+    "date": "2026-12-11",
+    "stage": "STAGE-22",
+    "chapter": "CAP43",
+    "status": "ALL_TRACKS_COMPLETED_AWAITING_VERIFIER_SIGNOFF",
+    "track_t1_rust_status": "COMPLETED (abgenommen via #149)",
+    "track_t2_movy_status": "COMPLETED (abgenommen via #150)",
+    "track_t3_graph_status": "COMPLETED (abgenommen via #148)",
+    "track_t4_math_status": "COMPLETED (abgenommen via #151)",
+    "track_t5_ssot_status": "COMPLETED (abgenommen via #145/#146)",
+    "topology": {
+      "node_1_spot": "shadow-spot-control (34.179.193.198, 12 vCPU / 112 GiB, Frankfurt europe-west3-a, Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Online RAM Hydrator, port 9002 unpatched, port 9090 controller)",
+      "node_2_heavy": "instance-20261210-151437 (35.234.72.132, 8 vCPU / 64 GiB, Frankfurt europe-west3-b, Skry/Knowdit Offload, SMT-Queue, Kùzu CPG AST 17 Protokolle, Neo4j 5.26 Cartesian Fix, :9006 patched fork)",
+      "jetson_orin": "or@192.168.178.36 (8-Op GPU Leontief Priors)",
+      "azure_archive": "40.90.237.97 (deallocated/archived)"
     },
     "E2": 0,
     "E3": 0,

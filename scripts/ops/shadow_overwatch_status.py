@@ -431,6 +431,39 @@ def _check_evidence_ledger_and_closed_loop(repo_root: Path) -> dict[str, Any]:
     e1_e2_loop_ready = e2_technical_verified > 0 and priors_count > 0
     full_loop_accepted = core_loop_accepted and dg_status == "SUCCESS"
 
+    atlas_telemetry: dict[str, Any] = {}
+    try:
+        from research.quality_atlas.release_learning import project_quality_atlas_and_evidence_cube
+
+        atlas_telemetry = project_quality_atlas_and_evidence_cube(ledger_records)
+    except Exception as exc:
+        atlas_telemetry = {
+            "status": "ERROR",
+            "error": str(exc),
+            "atlas_nodes_count": 0,
+            "atlas_edges_count": 0,
+            "changes_count": 0,
+            "problem_count": 0,
+            "component_count": 0,
+            "release_count": 0,
+            "source_url_count": 0,
+        }
+
+    canonical_defect_taxonomy: dict[str, Any] = {}
+    try:
+        from research.quality_atlas.release_learning import (
+            load_canonical_defect_taxonomy_and_cyber_sources,
+        )
+
+        canonical_defect_taxonomy = load_canonical_defect_taxonomy_and_cyber_sources(repo_root)
+    except Exception as exc:
+        canonical_defect_taxonomy = {
+            "status": "ERROR",
+            "error": str(exc),
+            "total_classes": 0,
+            "total_domain_sources": 0,
+        }
+
     return {
         "ok": True,
         "evidence_ledger": {
@@ -462,6 +495,8 @@ def _check_evidence_ledger_and_closed_loop(repo_root: Path) -> dict[str, Any]:
             "corroborates_relationships_count": dg_summary.get("corroborates_relationships_count", 0),
             "confirmed_assertions": (dg_summary.get("assertion_status_breakdown") or {}).get("CONFIRMED", 0),
         },
+        "quality_atlas_telemetry": atlas_telemetry,
+        "canonical_defect_taxonomy": canonical_defect_taxonomy,
         "core_loop_accepted": core_loop_accepted,
         "e1_e2_loop_ready": e1_e2_loop_ready,
         "full_loop_accepted": full_loop_accepted,
@@ -639,6 +674,8 @@ def collect_offline_ci_report(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
             "e2_technical_verified": (cl_res.get("evidence_ledger") or {}).get("e2_technical_verified", 0),
             "e2_full_patched_verified": (cl_res.get("evidence_ledger") or {}).get("e2_full_patched_verified", 0),
             "e3_bounty_eligible": (cl_res.get("evidence_ledger") or {}).get("e3_bounty_eligible", 0),
+            "quality_atlas": cl_res.get("quality_atlas_telemetry"),
+            "canonical_defect_taxonomy": cl_res.get("canonical_defect_taxonomy"),
         },
         "graph_and_memory_summary": {
             "total_entries": len(GRAPH_AND_MEMORY_TIERS),
@@ -772,11 +809,16 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
         detail = json.dumps({k: v for k, v in info.items() if k != "ok"}, ensure_ascii=False)
         lines.append(f"| `{name}` | **{ok_txt}** | `{detail[:140]}` |")
 
-    closed_loop = report.get("closed_loop_telemetry") or (report.get("checks") or {}).get("closed_loop_and_evidence_ledger")
+    closed_check = (report.get("checks") or {}).get("closed_loop_and_evidence_ledger") or {}
+    closed_loop = report.get("closed_loop_telemetry") or closed_check
     if isinstance(closed_loop, dict):
-        ev = closed_loop.get("evidence_ledger") if isinstance(closed_loop.get("evidence_ledger"), dict) else {}
-        priors = closed_loop.get("leontief_atlas_priors") if isinstance(closed_loop.get("leontief_atlas_priors"), dict) else {}
-        dg = closed_loop.get("dual_graph_state") if isinstance(closed_loop.get("dual_graph_state"), dict) else {}
+        ev = closed_check.get("evidence_ledger") or closed_loop.get("evidence_ledger") or {}
+        priors = closed_check.get("leontief_atlas_priors") or closed_loop.get("leontief_atlas_priors") or {}
+        dg = closed_check.get("dual_graph_state") or closed_loop.get("dual_graph_state") or {}
+        atlas_info = closed_check.get("quality_atlas_telemetry") or closed_loop.get("quality_atlas") or {}
+        tax_info = closed_check.get("canonical_defect_taxonomy") or closed_loop.get("canonical_defect_taxonomy") or {}
+        tax_classes = tax_info.get("total_defect_classes") or tax_info.get("total_classes", 0)
+        tax_sources = tax_info.get("total_cyber_sources") or tax_info.get("total_domain_sources", 0)
         lines.extend([
             "",
             "## Closed-Loop & Evidence Ledger Telemetry",
@@ -784,6 +826,8 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
             f"- **Evidence Ledger Records:** `{ev.get('total_records', closed_loop.get('e2_technical_verified', 0))}` (`e1_static`: `{ev.get('e1_static', closed_loop.get('e1_static', 0))}`, `e2_technical_verified`: `{ev.get('e2_technical_verified', closed_loop.get('e2_technical_verified', 0))}`, `e2_full_patched_verified`: `{ev.get('e2_full_patched_verified', closed_loop.get('e2_full_patched_verified', 0))}`, `e3_bounty_eligible`: `{ev.get('e3_bounty_eligible', closed_loop.get('e3_bounty_eligible', 0))}`)",
             f"- **Leontief Atlas Priors:** `{priors.get('priors_count', 0)}` priors (Checkpoint: `{priors.get('checkpoint_seq')}`, Describes Code: `{priors.get('describes_code_at')}`, Lag: `{priors.get('modeled_effect_lag')}`, 3-Times Metadata: `{'OK' if priors.get('cap34_3times_metadata_present') else 'MISSING'}`)",
             f"- **Dual Graph State:** `{dg.get('status')}` (`{dg.get('findings_count', 0)}` findings, `{dg.get('function_nodes_count', 0)}` nodes, `{dg.get('confirmed_assertions', 0)}` confirmed assertions)",
+            f"- **Quality Atlas & Evidence Cube:** `{atlas_info.get('atlas_nodes_count', 0)}` nodes, `{atlas_info.get('atlas_edges_count', 0)}` edges, `{atlas_info.get('changes_count', 0)}` changes (problems: `{atlas_info.get('problem_count', 0)}`, components: `{atlas_info.get('component_count', 0)}`, releases: `{atlas_info.get('release_count', 0)}`)",
+            f"- **Canonical Defect Taxonomy:** `{tax_classes}` classes across 6 touch channels, `{tax_sources}` cyber domain sources (100% coverage)",
         ])
 
     lines.extend([

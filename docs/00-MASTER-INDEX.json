@@ -2,10 +2,10 @@
   "schema_version": "2026-11-23",
   "document": "docs/00-MASTER-ARCHITECTURE-PLAN.md",
   "lossless_guarantee": {
-    "original_body_lines": 4686,
+    "original_body_lines": 4743,
     "router_header_lines": 20,
-    "total_lines": 4706,
-    "original_body_sha256": "49ac0df34841bfe82e2fc66bc563508c1c564fa65af9c5383872cff0dd880b38",
+    "total_lines": 4763,
+    "original_body_sha256": "c5f0b7960e118bb339c98ea0a0062a09a84e8edbd8e3a414447480f14d520949",
     "shortened_or_deleted_lines": 0
   },
   "quick_entry_anchors": {
@@ -39,10 +39,10 @@
     },
     "F_verified_synthesis_crates_gaps_packages_49": {
       "start_line": 3680,
-      "end_line": 4706
+      "end_line": 4763
     }
   },
-  "section_count": 294,
+  "section_count": 295,
   "sections": [
     {
       "level": 1,
@@ -60,7 +60,7 @@
       "level": 1,
       "title": "00-MASTER-ARCHITECTURE-PLAN — SHADOW (Sui Move Multi-Protocol Bug Bounty & Defensive Security Engine)",
       "start_line": 25,
-      "end_line": 4706,
+      "end_line": 4763,
       "domain_cluster": "architecture_history_and_traceability",
       "status": "HISTORICAL_OR_REFERENCE_CONTEXT",
       "code_entrypoints": [
@@ -3820,7 +3820,20 @@
       "level": 2,
       "title": "§49.23 Dual-GCP Frankfurt Topologie, 10-Worker Movy & SSOT-Konsolidierung (`2026-12-10`, PKG-105+ / v22.1)",
       "start_line": 4664,
-      "end_line": 4706,
+      "end_line": 4709,
+      "domain_cluster": "baseline_synthesis_and_packages",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "docs/coordination.json",
+        "docs/progress.json",
+        "implementation_plan.md"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§49.24 SHADOW v23.0 Multi-Role Movy, Node 2 Vollast & Framework-Aktivierung (2026-12-11, PKG-115+ / v23.0)",
+      "start_line": 4710,
+      "end_line": 4763,
       "domain_cluster": "baseline_synthesis_and_packages",
       "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
       "code_entrypoints": [

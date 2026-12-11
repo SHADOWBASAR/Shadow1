@@ -40,6 +40,11 @@ from .defensive_math_and_antifp_guard import (
 )
 from .scheduler import CANONICAL_GATE_B_THRESHOLD, compute_two_witness_posterior
 
+try:
+    from research.quality_atlas.release_learning import CANONICAL_FRAMEWORK_PAIRINGS
+except ImportError:
+    CANONICAL_FRAMEWORK_PAIRINGS = {}
+
 logger = logging.getLogger("anti_fp_gate")
 
 
@@ -416,6 +421,12 @@ class AntiFpGate:
             # No $100 gate blocks verification or reward; net_extraction_usd is purely informational economic impact.
             reward = max(0.85, bounty_score)
 
+        # Extract canonical defect class & framework pair
+        defect_class = candidate.get("defect_class") or candidate.get("taxonomy_class") or candidate.get("shadow_defect_class")
+        framework_pair = candidate.get("framework_pair") or candidate.get("primary_framework_pair")
+        if not framework_pair and defect_class:
+            framework_pair = CANONICAL_FRAMEWORK_PAIRINGS.get(str(defect_class))
+
         return AntiFpEvaluationResult(
             finding_id=finding_id,
             passed=passed,
@@ -430,6 +441,8 @@ class AntiFpGate:
                 "bayes_threshold": CANONICAL_GATE_B_THRESHOLD,
                 "e2_technical_verified": e2_technical_verified,
                 "e3_bounty_eligible": e3_bounty_eligible,
+                "defect_class": defect_class,
+                "framework_pair": framework_pair,
                 "economic_tier": economic_tier,
                 "fork_reproducibility": repro,
                 "delta_net": delta_net,

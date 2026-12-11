@@ -1,10 +1,10 @@
-# Modulare Master-Plan-Kapitel (`docs/plans/sections/`) — Kanonische Einzelstufen für O(1)-Agenten-Load (`v22.1` / `PKG-105+`)
+# Modulare Master-Plan-Kapitel (`docs/plans/sections/`) — Kanonische Einzelstufen für O(1)-Agenten-Load (`v23.0` / `PKG-115+`)
 
 > [!IMPORTANT]
-> **Einzige modulare Plan-Wahrheit (`Kapitel 32–42`):**
-> Diese elf `CAP`-Dokumente führen [`implementation_plan.md`](../../../implementation_plan.md) (`Kapitel 1–43`, `> 890 KB`), [`shadow1_full_architecture_master_plan.md`](../antigravity-20261124/shadow1_full_architecture_master_plan.md) (`§0–§35`), [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](../../00-MASTER-ARCHITECTURE-PLAN.md) (`§1–§49`), [`docs/06`](../../06_MATHEMATICAL_MODELS_AND_VERIFICATION_MATRIX.md), [`docs/13`](../../13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md) sowie **alle Einzelstufen aus [`docs/plans/stages/STAGE-1..21`](../stages/README.md)** vollständig zusammen. Kein KI-Agent und kein `OpenClaw`-Lauf (`127.0.0.1:18790`) muss mehr `900 KB` auf einmal lesen — lade gezielt das passende `CAP`-Kapitel (`je ~100–160 Zeilen`)!
+> **Einzige modulare Plan-Wahrheit (`Kapitel 32–43`):**
+> Diese zwölf `CAP`-Dokumente führen [`implementation_plan.md`](../../../implementation_plan.md) (`Kapitel 1–44`, `> 900 KB`), [`shadow1_full_architecture_master_plan.md`](../antigravity-20261124/shadow1_full_architecture_master_plan.md) (`§0–§35`), [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](../../00-MASTER-ARCHITECTURE-PLAN.md) (`§1–§49`), [`docs/06`](../../06_MATHEMATICAL_MODELS_AND_VERIFICATION_MATRIX.md), [`docs/13`](../../13_DOMAIN_KNOWLEDGE_AUDIT_AND_CROSS_PROTOCOL_SYNTHESIS.md) sowie **alle Einzelstufen aus [`docs/plans/stages/STAGE-1..22`](../stages/README.md)** vollständig zusammen. Kein KI-Agent und kein `OpenClaw`-Lauf (`127.0.0.1:18790`) muss mehr `900 KB` auf einmal lesen — lade gezielt das passende `CAP`-Kapitel (`je ~100–160 Zeilen`)!
 
-## Kanonische Kapitel-Matrix (`Kapitel 32–42`)
+## Kanonische Kapitel-Matrix (`Kapitel 32–43`)
 
 | Kapitel | Kanonische `CAP`-Datei (`O(1)`-Load) | Vollständig abgedeckter Systembereich | Zentrale Code- & Schema-Anker |
 | :--- | :--- | :--- | :--- |
@@ -19,9 +19,10 @@
 | **Kapitel 40** | [`CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md`](CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md) | **Vollleistungs-GCP (`12 vCPU / 112 GiB`) + Revela-/Prover-Azure, Fehlerfreie Graph-/Corpus-Parität (`373.740` + `move.so` CPG), Offensiver `8-Op`-Leontief MIT UCB1-Stabilität (`B2`) & Kombinations-Rückführung (`B8`), `:9005` Patched-Control-Staging (`B6`) & Echtzeit-Framework-Debugging (`SHADOW_LIVE_DEBUG=1`, `B1/B3/B4/B5`) (`PKG-90..95`)** | [`STAGE-19`](../stages/STAGE-19-PKG-90-95-offensive-leontief-ucb-gcp-parity-and-live-debug.md), [`stage_patched_control_package.py`](../../../scripts/ops/stage_patched_control_package.py), [`scheduler.rs`](../../../rust_controller/src/scheduler.rs), [`framework_adapters.rs`](../../../rust_controller/src/framework_adapters.rs) |
 | **Kapitel 41** | [`CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md`](CAP41_PKG96_102_BIGQUERY_AI_17PROTOCOLS_MOVY_REVELA_GCP_FULL.md) | **GCP-Vollausbau, BigQuery-Ersatz via DuckPGQ/Neo4j, 17 Protokolle, volle Movy/Revela-Integration, Port-Entkopplung & Gate-C-Zweiteilung (`PKG-96..104`, `v21.0`)** | [`STAGE-20`](../stages/STAGE-20-PKG-96-102-AI-BIGQUERY-MOVY-GCP.md) |
 | **Kapitel 42** | [`CAP42_DUAL_GCP_ONLINE_MOVY_FULL_LIVE_ACTIVATION.md`](CAP42_DUAL_GCP_ONLINE_MOVY_FULL_LIVE_ACTIVATION.md) | **Dual-GCP Frankfurt Cluster (<1ms Inter-VM), 10 Movy-Worker (nice 5) + Online Sui Hydrierung, Port :9006 Patched-Control Fork auf Node 2, Port :9005 FREI auf Node 1, Kùzu CPG AST Sync (78k AstNodes) und Neo4j 5.26 (`PKG-105..114`, `v22.1`)** | [`STAGE-21`](../stages/STAGE-21-PKG-105-114-dual-gcp-full-activation-and-ssot.md) |
+| **Kapitel 43** | [`CAP43_SHADOW_V23_FULL_ACTIVATION_AND_MULTI_ROLE_PLAN.md`](CAP43_SHADOW_V23_FULL_ACTIVATION_AND_MULTI_ROLE_PLAN.md) | **SHADOW v23.0 Multi-Role Movy (6x Fuzz/2x TreeTracer/1x Static/1x Trace-Tx), Node 2 Vollast (Skry/Knowdit/SMT-Auslagerung), 127 Schranken-Beseitigung für E2_TECHNICAL, RAM-Hydrator, Kùzu/Neo4j Cartesian Fix (`PKG-115..124`, `v23.0`)** | [`STAGE-22`](../stages/STAGE-22-PKG-115-124-v23-full-activation-and-multi-role.md) |
 
 ## Direkte Navigations-Anker
-- **Gesamter Master-Implementierungsplan (`Kapitel 1–43`):** [`implementation_plan.md`](../../../implementation_plan.md)
+- **Gesamter Master-Implementierungsplan (`Kapitel 1–44`):** [`implementation_plan.md`](../../../implementation_plan.md)
 - **Grundbuch (`§1–§49`, O(1)-Index):** [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](../../00-MASTER-ARCHITECTURE-PLAN.md) ([`docs/00-MASTER-INDEX.json`](../../00-MASTER-INDEX.json))
 - **Vollarchitektur-Synthese (`§0–§35`):** [`shadow1_full_architecture_master_plan.md`](../../../shadow1_full_architecture_master_plan.md)
 - **Zentrale Schemata (`6` Verträge):** [`schemas/README.md`](../../../schemas/README.md) &bull; **Kompaktkapsel:** [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](../../memory/SWARM_AND_ARCHITECTURE_CAPSULE.json)

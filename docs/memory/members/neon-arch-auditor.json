@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-neon-high",
   "killed": false,
-  "transcript_kb": 291.7,
+  "transcript_kb": 299.2,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/neon-arch-auditor.json",

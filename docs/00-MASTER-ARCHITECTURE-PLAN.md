@@ -4,7 +4,7 @@
 > **Kernmission & Systemidentität von Project SHADOW (NIEMALS auf `ab Zeile 4000` verengen!):**
 > Project SHADOW ist als **kognitives, adaptives, sich kontinuierlich weiterentwickelndes Verifikations-, Kartografie- und Erkenntnissystem** konzipiert: Es verbindet die Vier-Karten-Kartografie & **Quality Atlas** (kanonisches ID-/Provenienz-Rückgrat), **5 fachliche Wissensklassen** (`codewissen`, `dokuwissen`, `graphwissen`, `laufzeitwissen`, `verifikationswissen`), mehrschichtige **Kùzu-AST/CFG/CPG- & L1/L2-Graphen**, episodisches **Sophia-III**-Gedächtnis, **Cognee-ECL**, **Graphnosis**, **PUMA** (`.metta`), **Neo4j**, **BigQuery/Spanner/Cosmos DB** und **Foundry IQ (`shadow-memory-search`)** mit adaptiver Mathematik (**3-Tier Sparse-Leontief** $L_t=(I-\alpha_t A_t)^{-1}$, **Prequential Hedge**, **Contextual UCB1**, **4D MAP-Elites**) und **8 orthogonalen Verifikations-Frameworks** rund um **`Movy v0.0.4`** (Zero-Belobog). Reale, streng gegatete Sicherheits- und Bug-Bounty-Verifikationen auf Sui & Multi-Protokoll-Systemen bilden die belastbare Evidenz- und Kapitalbasis für den Ausbau zum überlegenen Zukunftssystem.
 >
-> **Kontextsparende Leseregel (Anti-Compact O(1)-Navigation):** Lade **niemals** alle `4706` Zeilen auf einmal und springe **niemals** blind nur ans Dateiende! Lies zuerst `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` (`~100` Zeilen) + `docs/00-MASTER-INDEX.json` und öffne danach gezielt per `StartLine..EndLine` genau die benötigten Abschnitte aus **`§1–§48` (Fundament, Vision, Mathematik, Wissensklassen, Graphen)** UND **`§49` (aktuelle Ist-Synthese & Fehlerregister)**:
+> **Kontextsparende Leseregel (Anti-Compact O(1)-Navigation):** Lade **niemals** alle `4763` Zeilen auf einmal und springe **niemals** blind nur ans Dateiende! Lies zuerst `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` (`~100` Zeilen) + `docs/00-MASTER-INDEX.json` und öffne danach gezielt per `StartLine..EndLine` genau die benötigten Abschnitte aus **`§1–§48` (Fundament, Vision, Mathematik, Wissensklassen, Graphen)** UND **`§49` (aktuelle Ist-Synthese & Fehlerregister)**:
 
 | Themenblock (Gesamtarchitektur `§1–§49`) | Zeilenbereich (exakt) | Wann zwingend mitlesen? | Zentrale JSON-/Code-Anker |
 |---|---|---|---|
@@ -13,7 +13,7 @@
 | **C. BigQuery-TVFs, EDSS-Pipeline, Ausführungsmatrix & Speicher-Topologie (`§17–§23`)** | `L1648–L2152` | Bei SQL-TVFs, parallelisierten 8 Verifiern, 4 Speicherlagen / 5 Klassen | `advanced_graph_functions.sql`, `framework_execution_matrix.py` |
 | **D. Mathematische Modelle (4D-Raum, UCB1, Markov, Leontief) & PropertySpec (`§24–§27`)** | `L2153–L2761` | Bei Leontief, Hedge/Brier, UCB1, 4D MAP-Elites, Movy v0.0.4 & PARALLAX `:9005` | `nonlinear_graph_engine.py`, `scheduler_mmode.rs`, `bandit_policy.rs` |
 | **E. Cloud-Migration, Worktree-Trennung, AST/CFG/CPG & 5-Speicher-Ring (`§28–§48`)** | `L2762–L3679` | Bei Azure/GCP-Topologie, Single-Dispatch, Kùzu CPG/L2, 8-Glieder-Vertrag | `edge_memory/kuzu_cpg_engine.py`, `config/system-contracts.json` |
-| **F. Verifizierte Ist-Synthese, 28-Crate-Schutz, `F-01..F-32` & Rest-Pakete (`§49.1–§49.19`)** | `L3680–L4706` | Vor **jeder** Code-/Test-/Canary-Umsetzung zur Prüfung bereits gelöster Lücken | `docs/coordination.json`, `rust_controller/src/lib.rs` |
+| **F. Verifizierte Ist-Synthese, 28-Crate-Schutz, `F-01..F-32` & Rest-Pakete (`§49.1–§49.19`)** | `L3680–L4763` | Vor **jeder** Code-/Test-/Canary-Umsetzung zur Prüfung bereits gelöster Lücken | `docs/coordination.json`, `rust_controller/src/lib.rs` |
 
 - **Maschinenlesbarer Kapitel-Index (`L1..EOF`):** [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) · **O(1) Post-Compact-Kapsel:** [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) · **Wiki-Portal (DevOps & GitHub):** [`docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md`](wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md) · **Aktiver Vollplan (`PKG-29..PKG-36`):** `shadow1_full_architecture_master_plan.md`.
 <!-- SHADOW-FULL-ARCHITECTURE-ROUTER-20261123 END -->
@@ -4704,3 +4704,60 @@ flowchart TD
    - Schutzgesetze `F-27` / `F-28`: 28 gebundene lokale Crates, `pub mod monitor;` und Graphen/Stores unberührt erhalten.
    - Evidenzschranke: `E1` (Hinweise/Kandidaten) aktiv; **`E2 = 0`**, **`E3 = 0`**, **`full_loop_accepted = false`**.
 <!-- SHADOW-V22-DUAL-GCP-FRANKFURT-20261210 END -->
+
+
+<!-- SHADOW-V23-FULL-ACTIVATION-20261211 BEGIN -->
+## §49.24 SHADOW v23.0 Multi-Role Movy, Node 2 Vollast & Framework-Aktivierung (2026-12-11, PKG-115+ / v23.0)
+
+Navigation: [Stage 22](plans/stages/STAGE-22-PKG-115-124-v23-full-activation-and-multi-role.md), [CAP43](plans/sections/CAP43_SHADOW_V23_FULL_ACTIVATION_AND_MULTI_ROLE_PLAN.md), [Environments](../config/environments.json), [Worktree Blueprint](00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md).
+
+1. **Multi-Role Movy Architektur & Online-RAM-Hydrierung:**
+   - **GCP Node 1 (`shadow-spot-control`, `34.179.193.198`):** 10-Worker Movy v0.0.4 sauber aufgeteilt in: 6x Fuzzing (`--flash-wrapper`), 2x TreeTracer (`--tree-tracer`), 1x Static Analysis (`--static-analysis`), 1x Trace-Tx (`--trace-tx`). Echte Pyth 149B BCS-Objekte und gRPC-Forks (:9002 unpatched, :9006 patched auf Node 2) per CLI-Flags eingebunden.
+   - **Streaming RAM-Hydrator:** Kontinuierliche Hydrierung frischer On-Chain-Zustände via Sui gRPC/GraphQL direkt nach `/dev/shm/shadow_ipc/env.bin` im 83 GiB freien RAM; 0 Blindlauf gegen alte 9MB Snapshots.
+   - **Rust Controller:** Beseitigung aller 127 `>$100`-Schranken für reine `E2_TECHNICAL`-Qualifikation; ValidationGate 8-Rule Phi-Filter Live-Aufruf; PUMA/Graphnosis IPC-Konsum aus `/dev/shm`; Gate-A DOF Snapshot.
+
+2. **Node 2 Vollauslastung & Heavy Verifier (`instance-20261210-151437`, `35.234.72.132`):**
+   - Auslagerung der rechenintensiven Scanner `skry` (Py3.12-Fix) und `knowdit` Rex/ItyFuzz von Node 1 auf Node 2.
+   - SMT-Queue-Routing an Z3/cvc5 über Frankfurt Inter-VM VPC Tunnel (< 1ms).
+   - 17-Protokoll Kùzu CPG AST Engine & Neo4j 5.26 mit 03N90 Cartesian Fix (0 kartesische Produkt-Queries über :7687).
+
+3. **Multi-Role Dual-GCP Architektur-Diagramm:**
+```mermaid
+flowchart TD
+    subgraph NODE1["GCP Node 1: shadow-spot-control (34.179.193.198)"]
+        HYDR["Online RAM Hydrator (env.bin live)"]
+        M_FUZZ["6x Movy Fuzz Worker (--flash-wrapper)"]
+        M_TREE["2x Movy TreeTracer (--tree-tracer)"]
+        M_STAT["1x Movy Static Analysis"]
+        M_TX["1x Movy Trace-Tx Worker"]
+        CTRL["rust_controller (0 Schranken, Phi-Filter, UCB1)"]
+        F_9002["PARALLAX Unpatched Fork (:9002)"]
+        SHM["/dev/shm/shadow_ipc (32 GiB RAM)"]
+        
+        HYDR --> SHM
+        SHM --> M_FUZZ
+        SHM --> M_TREE
+        SHM --> M_STAT
+        SHM --> M_TX
+        CTRL --> M_FUZZ
+        CTRL --> F_9002
+    end
+
+    subgraph NODE2["GCP Node 2: instance-20261210-151437 (35.234.72.132)"]
+        N2_SKRY["Skry Datalog & Knowdit Engine"]
+        N2_SMT["Z3 + cvc5 SMT Racer & Prover Queue"]
+        N2_KUZU["Kùzu CPG AST Engine (17 Protokolle)"]
+        N2_NEO4J["Neo4j 5.26 (Cartesian Fix, :7687)"]
+        N2_9006["PARALLAX Patched Fork (:9006)"]
+    end
+
+    NODE1 <-->|Frankfurt Inter-VM VPC Tunnel lt 1ms| NODE2
+    N2_9006 -.->|Patched Control Check| CTRL
+    N2_KUZU -.->|PUMA / Graphnosis Arrow IPC| SHM
+    N2_SMT -.->|SAT Witnesses| SHM
+```
+
+4. **Ehrliche Verifikations- und Schutzbilanz:**
+   - Schutzgesetze `F-27` / `F-28`: Unveränderter Erhalt aller 28 gebundenen lokalen Crates (`bound_local_crates_count() == 28`), `pub mod monitor;` und 0 DB-Resets.
+   - Evidenzschranke: `E1` aktiv; **`E2 = 0`**, **`E3 = 0`**, **`full_loop_accepted = false`**.
+<!-- SHADOW-V23-FULL-ACTIVATION-20261211 END -->

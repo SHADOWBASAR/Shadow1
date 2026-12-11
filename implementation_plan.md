@@ -4799,3 +4799,48 @@ flowchart TD
 - Erhalt aller 28 lokalen Crates (`bound_local_crates_count() == 28`, `pub mod monitor;`) und `0` DB-Resets (`F-27`/`F-28`).
 - Evidenzschranke: `E1` aktiv, **`E2 = 0`**, **`E3 = 0`**, **`full_loop_accepted = false`**.
 
+## Kapitel 44: SHADOW v23.0 Multi-Role Movy, Node 2 Vollast & Framework-Aktivierung (`PKG-115..124`)
+
+> **Modulare Einzeldatei & Referenz:** [`docs/plans/sections/CAP43_SHADOW_V23_FULL_ACTIVATION_AND_MULTI_ROLE_PLAN.md`](docs/plans/sections/CAP43_SHADOW_V23_FULL_ACTIVATION_AND_MULTI_ROLE_PLAN.md) &bull; [`docs/plans/stages/STAGE-22-PKG-115-124-v23-full-activation-and-multi-role.md`](docs/plans/stages/STAGE-22-PKG-115-124-v23-full-activation-and-multi-role.md)  
+> **Status:** In Ausführung (Stand: 2026-12-11, v23.0 / PKG-115+) &bull; **Fokus:** Multi-Role Movy (6x Fuzz / 2x TreeTracer / 1x Static / 1x Trace-Tx), Node 2 Vollauslastung (Skry/Knowdit & SMT-Queue Offload), Beseitigung aller 127 >$100-Schranken für reine E2_TECHNICAL Verifikation, RAM-Hydrator im 83 GiB SHM, Kùzu L2 Arrow-Clobbering-Schutz & Neo4j 03N90 Cartesian Fix.
+
+### § 44.1 Multi-Role Movy v0.0.4 Aufteilung & Online RAM-Hydrierung
+1. **Multi-Role Movy Architektur auf Node 1 (`shadow-spot-control` / `34.179.193.198`):**
+   - **6x Fuzzing-Worker (`--flash-wrapper`):** Dynamische Flash-Loan- & Reentrancy-Sequenzen auf Cetus, Scallop, Navi, Suilend, DeepBook.
+   - **2x TreeTracer-Worker (`--tree-tracer`):** Tiefen-Pfadexploration und Call-Tree-Verzweigungen gegen komplexe Multi-Hop-Router.
+   - **1x Static-Analysis-Worker (`--static-analysis`):** Move-Bytecode Invarianten- & Capability-Leck-Prüfung.
+   - **1x Trace-Tx-Worker (`--trace-tx`):** Deterministische Replay-Trajektorien aus echten Mainnet-Checkpoints.
+   - **Echte Pyth- & gRPC-Forks:** Echte Pyth 149B BCS-Objekte und gRPC-Forks (:9002 unpatched, :9006 patched auf Node 2) nativ per CLI-Flags eingebunden.
+2. **Dedizierter Online-Hydrator im RAM (`sui_online_state_hydrator.py`):**
+   - Kontinuierliche Streaming-Hydrierung von On-Chain-Zuständen via Sui Mainnet gRPC/GraphQL direkt in `/dev/shm/shadow_ipc/env.bin` im 83 GiB freien RAM.
+   - Garantiert stets frische Account-, Pool- und Oracle-Daten; kein Blindlauf gegen veraltete 9MB Stubs.
+
+### § 44.2 Vollast Node 2 & Aufgaben-Auslagerung
+1. **GCP Node 2 (`instance-20261210-151437` / `35.234.72.132`, 8 vCPU / 64 GiB):**
+   - **Auslagerung Skry & Knowdit:** Rechenintensive Datalog-Scanner (`skry` Py3.12-kompatibel) und Knowdit Rex/ItyFuzz laufen isoliert auf Node 2.
+   - **SMT-Queue Routing:** SMT-Queue leitet schwere Z3/cvc5-Verifikationsanfragen über den Inter-VM VPC-Tunnel (< 1ms) an Node 2.
+   - **17-Protokoll Kùzu CPG AST:** Vollständige CPG AST Extraktion für alle 17 Protokolle auf Node 2 ohne RAM-Konkurrenz auf Node 1.
+   - **Patched Fork (:9006):** Isolierte Gegenproben (`D_unpatched != D_patched`) zur validierten Null-Verlust-Prüfung.
+
+### § 44.3 Rust Controller Härtung & E2_TECHNICAL Entkopplung
+1. **Beseitigung aller 127 `>$100`-Schranken:**
+   - Rein technische Verifikationserfolge (Reentrancy, Invariantenbrüche, Version-Skew, Capability-Leaks, Hot Potato Receipt Substitution) qualifizieren sich unmittelbar für `E2_TECHNICAL` (Bayes >= 0.9346, 2 Zeugen + Patched Control).
+   - Entkopplung von wirtschaftlichen Mainnet-Liquiditätsbarrieren (`E3_ECONOMIC`).
+2. **ValidationGate 8-Rule Phi-Filter Live-Aufruf:**
+   - Direkte Einbindung der 8 deterministischen Phi-Regeln im Controller-Hot-Path zur Eliminierung von False Positives vor der Ledger-Persistierung.
+3. **PUMA & Graphnosis IPC-Konsum:**
+   - Aufnahme exportierter Wissensgraphen-Vektoren aus `/dev/shm` in die UCB1-Bandit-Schleife.
+4. **Gate-A DOF Snapshot:**
+   - Atomare Erfassung der Freiheitsgrade zur Laufzeit-Konsistenzprüfung.
+
+### § 44.4 Multi-Graph- & Math-Konsolidierung
+1. **Kùzu L2 Arrow Clobbering-Schutz:**
+   - Atomares Umbenennen und Versionieren bei Arrow-IPC-Exporteuren.
+2. **Neo4j 03N90 Cartesian Fix:**
+   - Beseitigung kartesischer Produktabfragen im Dual-Graph-Writeback (:7687).
+3. **QualityAtlas & EvidenceCube Live-Feedback:**
+   - Rückkopplung der 30 Defektklassen und 8 Cyber-Quellen ohne Lookahead in die Leontief-Matrizen.
+
+### § 44.5 Disziplin & Schutzgesetze
+- Erhalt aller 28 lokalen Crates (`bound_local_crates_count() == 28`, `pub mod monitor;`) und `0` DB-Resets (`F-27`/`F-28`).
+- Evidenzschranke: `E1` aktiv, **`E2 = 0`**, **`E3 = 0`**, **`full_loop_accepted = false`**.

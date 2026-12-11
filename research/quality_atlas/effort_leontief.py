@@ -14,7 +14,10 @@ import json
 import math
 from pathlib import Path
 
-from atlas import AtlasError, parse_date, require_object, require_text
+try:
+    from atlas import AtlasError, parse_date, require_object, require_text
+except ImportError:
+    from research.quality_atlas.atlas import AtlasError, parse_date, require_object, require_text
 
 # Acceptance bound on ||(I - A) x - d|| for an accepted scenario; scaled to the
 # total direct effort so small and large corpora are comparable.

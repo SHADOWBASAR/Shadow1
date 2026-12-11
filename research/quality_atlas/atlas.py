@@ -159,13 +159,15 @@ def ingest_controller_feedback(
         finding_id = str(item.get("finding_id") or f"FINDING-{idx+1:03d}")
         component_id = str(item.get("target_module") or item.get("module") or "unknown_component")
         protocol = str(item.get("protocol") or item.get("protocol_slug") or "unknown_protocol")
+        defect_class = item.get("defect_class") or item.get("taxonomy_class") or item.get("shadow_defect_class")
 
         issue_id = f"issue:{finding_id}"
         change_id = f"change:{finding_id}"
         comp_id = f"comp:{protocol}::{component_id}"
 
+        issue_label = f"Defect: {finding_id} [{defect_class}]" if defect_class else f"Defect: {finding_id}"
         if issue_id not in by_id:
-            node = {"id": issue_id, "kind": "issue", "label": f"Defect: {finding_id}"}
+            node = {"id": issue_id, "kind": "issue", "label": issue_label}
             by_id[issue_id] = node
         if change_id not in by_id:
             node = {"id": change_id, "kind": "change", "label": f"Fix/Mitigation: {finding_id}"}
@@ -190,6 +192,21 @@ def ingest_controller_feedback(
             "source": source_url,
             "known_at": curr_date,
         })
+
+        release_tag = item.get("release") or item.get("release_tag") or item.get("target_checkpoint") or item.get("checkpoint_seq")
+        if release_tag is not None:
+            rel_str = str(release_tag).strip()
+            if rel_str:
+                release_id = f"release:{rel_str}"
+                if release_id not in by_id:
+                    by_id[release_id] = {"id": release_id, "kind": "release", "label": f"Release/Checkpoint: {rel_str}"}
+                edges.append({
+                    "src": change_id,
+                    "rel": "shipped_in",
+                    "dst": release_id,
+                    "source": source_url,
+                    "known_at": curr_date,
+                })
 
     updated_data = {
         "nodes": list(by_id.values()),
