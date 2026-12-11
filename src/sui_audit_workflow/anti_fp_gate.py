@@ -132,8 +132,8 @@ class AntiFpGate:
         abort_rate = float(candidate.get("entry_abort_rate", 0.0))
         vacuous_requires = bool(candidate.get("vacuous_requires", False))
         has_admin_cap = bool(candidate.get("has_admin_cap_guard", False))
-        primary_solver = str(candidate.get("primary_solver_family", ""))
-        secondary_solver = str(candidate.get("secondary_solver_family", ""))
+        primary_solver = str(candidate.get("primary_solver_family") or "")
+        secondary_solver = str(candidate.get("secondary_solver_family") or "")
 
         rejection_reasons: List[str] = []
         gate_stage_failed: Optional[str] = None
@@ -352,6 +352,26 @@ class AntiFpGate:
 
         # Separate Technical Verification (E2) from Economic Bounty Threshold (E3: > $100)
         # Per AGENTS.md §4.5: valid <= $100 technical findings are NEVER suppressed as False Positives.
+        is_non_monetary_tech = bool(
+            candidate.get("is_non_monetary")
+            or candidate.get("non_monetary")
+            or candidate.get("non_monetary_move_abort")
+            or candidate.get("is_technical_defect")
+            or candidate.get("technical_defect")
+            or candidate.get("is_e2_technical_witness")
+            or candidate.get("e2_technical_verified")
+            or candidate.get("e2_technical")
+            or candidate.get("has_invariant_violation")
+            or candidate.get("invariant_violation")
+            or is_targeted_defect_abort
+            or any(pat in str(candidate.get("defect_class", "")).lower() for pat in (
+                "abort", "dos", "freeze", "invariant", "liveness", "assertion", "panic", "halt", "lockup"
+            ))
+            or any(pat in str(candidate.get("oracle_triggered", "")).lower() for pat in (
+                "abort", "dos", "freeze", "invariant", "liveness", "assertion", "panic", "halt"
+            ))
+        )
+
         if not math.isfinite(delta_net):
             gate_stage_failed = gate_stage_failed or "Gate_C"
             rejection_reasons.append("Non-finite economic delta (NaN/Inf): fails closed (Rule 8/C)")
@@ -373,6 +393,12 @@ class AntiFpGate:
                 rejection_reasons.append(
                     f"Sub-threshold E3 economic delta (valid E2 technical witness, not FP): delta_accum_net {delta_net} <= 100.0"
                 )
+            elif is_non_monetary_tech:
+                economic_tier = "E2_TECHNICAL_WITNESS_SUB_THRESHOLD"
+                self.base_gate.seen_dedup_hashes.add(dedup_hash)
+                rejection_reasons.append(
+                    f"Sub-threshold E3 economic delta (valid E2 technical witness, non-monetary pure gas cost {delta_net} < 0.0, not FP)"
+                )
             else:
                 economic_tier = "NEGATIVE_NET_PROFIT"
                 gate_stage_failed = gate_stage_failed or "Gate_C"
@@ -387,11 +413,11 @@ class AntiFpGate:
         if is_loop_artifact or is_lint_fp or vacuous_requires or has_admin_cap or not e2_technical_verified or is_timeout or is_error or not math.isfinite(delta_net):
             bounty_score = 0.0
         else:
-            tech_defect_verified = has_witness or is_targeted_defect_abort or bool(candidate.get("has_prover_counterexample"))
+            tech_defect_verified = has_witness or is_targeted_defect_abort or is_non_monetary_tech or bool(candidate.get("has_prover_counterexample"))
             econ_component = 0.20 * (min(1.0, math.log10(max(1.0, delta_net)) / 6.0) if delta_net > 0.0 else 0.0)
             impact_component = max(econ_component, 0.15 if tech_defect_verified else 0.0)
             # For confirmed targeted defect aborts, do not penalize the abort rate that proves the defect
-            eff_abort = 0.0 if is_targeted_defect_abort else abort_rate
+            eff_abort = 0.0 if (is_targeted_defect_abort or is_non_monetary_tech) else abort_rate
             score_components = (
                 (0.25 if has_2_witnesses else 0.0)
                 + (0.25 * repro)
@@ -450,6 +476,7 @@ class AntiFpGate:
                 "abort_rate": abort_rate,
                 "is_loop_artifact": is_loop_artifact,
                 "is_lint_fp": is_lint_fp,
+                "is_non_monetary": is_non_monetary_tech,
                 "non_vacuity_status": nv_status.value,
                 "patched_control_verified": patched_ctrl_verified,
                 "patched_control_failed": patched_ctrl_failed,

@@ -3796,6 +3796,20 @@ def format_debug_receipt(receipt: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _extract_mutation_count(sim: Mapping[str, Any]) -> int:
+    """Safely extract count of mutated objects from simulation result."""
+    mut = sim.get("mutated_objects")
+    if mut is None:
+        mut = sim.get("mutated")
+    if mut is None:
+        mut = sim.get("mutated_objects_count")
+    if isinstance(mut, (list, tuple, set)):
+        return len(mut)
+    if isinstance(mut, int):
+        return max(0, mut)
+    return 0
+
+
 # ---------------------------------------------------------------------------
 # End-to-End Verification Runner
 # ---------------------------------------------------------------------------
@@ -3954,7 +3968,45 @@ def verify_candidates_on_parallax(
             else:
                 ctrl_classification = "CONTROL_FAILED_LOSS_DETECTED"
 
-        e2_eligible = bool(
+        cand_mutation_count = _extract_mutation_count(sim_cand)
+        ctrl_mutation_count = _extract_mutation_count(sim_ctrl)
+
+        is_differential_abort = bool(
+            cand_grpc_ok
+            and ctrl_grpc_ok
+            and not ctrl_is_transport_error
+            and distinct_patched_state
+            and (cand_status != "SUCCESS" or sim_cand.get("abort_code") is not None)
+            and ctrl_status == "SUCCESS"
+        )
+
+        both_failed_identically = bool(
+            cand_grpc_ok
+            and ctrl_grpc_ok
+            and not ctrl_is_transport_error
+            and cand_status != "SUCCESS"
+            and ctrl_status != "SUCCESS"
+            and cand_status == ctrl_status
+            and sim_cand.get("abort_code") == sim_ctrl.get("abort_code")
+        )
+
+        is_identical_status = bool(
+            cand_grpc_ok
+            and ctrl_grpc_ok
+            and not ctrl_is_transport_error
+            and cand_status == ctrl_status
+        )
+
+        read_only_getter_non_exploit = bool(
+            cand_mutation_count == 0
+            and ctrl_mutation_count == 0
+            and is_identical_status
+            and not is_differential_abort
+            and not both_failed_identically
+            and net_delta_usd == ctrl_net_delta_usd
+        )
+
+        classic_e2 = bool(
             cand_success
             and patched_control_clean
             and not ctrl_is_transport_error
@@ -3963,14 +4015,45 @@ def verify_candidates_on_parallax(
                 or ctrl_status != "SUCCESS"
                 or net_delta_usd != ctrl_net_delta_usd
             )
+            and not read_only_getter_non_exploit
         )
-        e3_eligible = bool(
-            cand_success
-            and net_delta_usd > E3_MIN_NET_DELTA_USD
-            and patched_zero_loss
-            and patched_control_clean
-            and not ctrl_is_transport_error
-        )
+
+        if read_only_getter_non_exploit:
+            e2_eligible = False
+            e3_eligible = False
+            e2_classification = "READ_ONLY_GETTER_NON_EXPLOIT"
+        elif is_differential_abort:
+            e2_eligible = True
+            e3_eligible = False
+            e2_classification = "E2_TECHNICAL_ABORT_DIFFERENTIAL"
+        elif both_failed_identically:
+            e2_eligible = False
+            e3_eligible = False
+            e2_classification = "FAIL_CLOSED_IDENTICAL_FAILURE"
+        elif ctrl_is_transport_error:
+            e2_eligible = False
+            e3_eligible = False
+            e2_classification = "CONTROL_TRANSPORT_ERROR"
+        elif not distinct_patched_state:
+            e2_eligible = False
+            e3_eligible = False
+            e2_classification = "UNPROVEN_NO_DISTINCT_STATE"
+        elif not cand_grpc_ok:
+            e2_eligible = False
+            e3_eligible = False
+            e2_classification = "CANDIDATE_GRPC_ERROR"
+        elif classic_e2:
+            e2_eligible = True
+            if net_delta_usd > E3_MIN_NET_DELTA_USD and patched_zero_loss:
+                e3_eligible = True
+                e2_classification = "E3_ECONOMIC_EXPLOIT"
+            else:
+                e3_eligible = False
+                e2_classification = "E2_ECONOMIC_OR_STATE_DIFFERENTIAL"
+        else:
+            e2_eligible = False
+            e3_eligible = False
+            e2_classification = "CONTROL_FAILED_LOSS_DETECTED" if not patched_zero_loss else "REJECTED_NON_DIFFERENTIAL"
 
         rec: dict[str, Any] = {
             "queue_ids": cand.queue_ids,
@@ -3989,6 +4072,10 @@ def verify_candidates_on_parallax(
             "gas_used_mist": sim_cand["gas_used_mist"],
             "balance_changes": sim_cand["balance_changes"],
             "net_delta_usd": net_delta_usd,
+            "mutated_objects": sim_cand.get("mutated_objects") if sim_cand.get("mutated_objects") is not None else cand_mutation_count,
+            "mutated_objects_count": cand_mutation_count,
+            "read_only_getter_non_exploit": read_only_getter_non_exploit,
+            "e2_classification": e2_classification,
             "patched_control": {
                 "execution_status": "CONTROL_ERROR" if ctrl_is_transport_error else sim_ctrl["execution_status"],
                 "control_classification": ctrl_classification,
