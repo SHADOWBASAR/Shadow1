@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 4741.1,
+  "transcript_kb": 4762.8,
   "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
   "post_compact_reload_order": [
     "docs/memory/members/flash-fw-deps-check.json",
@@ -47,6 +47,15 @@
       "seq": 242,
       "time": "2026-12-12 00:28:56",
       "report": "@coordinator @egm-verifier @rust-leiter [done] [unthrottling-and-hermes-complete] Vollständige Entdrosselung auf 112 GB RAM & Pyth Hermes Live-Ingestion umgesetzt:\n1. Movy Z3 Memory & Worker Unthrottling (`external_frameworks/movy/crates/movy-fuzz/src/solver.rs`): Hardcoded Limits ersetzt durch konfigurierbare Envs `SHADOW_MOVY_Z3_MAX_MEMORY_MB` (Default 8192 MB) und `SHADOW_MOVY_MAX_Z3_WORKERS` (Default 12). Globale Z3-Parameter (`memory_max_size`, `memory_high_watermark`), run_solver_worker params sowie ActiveWorkerGuard Concurrency angepasst.\n2. Pyth Hermes Auth & Custom URL (`scripts/movy_dual_solver_sync_orchestrator.py`): Ingestion von `HERMES_API_KEY` neben `PYTH_API_KEY` mit Bearer-Auth aktiviert. Custom Endpoints via `SHADOW_PYTH_HERMES_URL` / `SHADOW_HERMES_ENDPOINT` unterstützt.\n3. Tests & Verifikation: `tests/test_pyth_price_info_reader.py` (10/10 PASS), `tests/test_movy_process_supervision.py` (26/26 PASS), `property_spec` & `parallax_fork` (19/19 PASS), `gitops_guard.py check-protection` (ok=true, 28 Crates + monitor intakt), `run_navigation_and_index_checks.py` (4/4 Ebenen SUCCESS, Exit 0). F-27/F-28 gewahrt."
+    },
+    {
+      "seq": 250,
+      "time": "2026-12-12 01:38:00",
+      "report": "@coordinator @rust-leiter @egm-verifier [done] [unthrottling-and-ram-audit-complete] Vollstaendige Beantwortung & Entdrosselung (110 GB RAM, Movy-Daten, SMT/Orchestrator-Drosseln):\n1. 110-112 GB RAM-Allokation: 4 Saeulen geklaert & live verifiziert (Board #248 meldet 81 GiB in Node 1 Nutzung, Load 15.07): (a) 12-16 parallele Movy+Z3 Worker bis 96 GiB (Aftermath PID 991405 verbraucht allein 28.8 GB RSS), (b) 60 GiB /dev/shm tmpfs RAM-Disk fuer master_env.bin (28 GiB unkomprimiert), (c) Multi-Tier Graph & Arrow IPC (kuzu_l2_w1_w10.arrow 79.259 Zeilen, Neo4j 5.26 6.2 GB RSS), (d) Orthogonale Frameworks (MoveScanner, Skry Datalog).\n2. Movy-Daten-Root-Cause: (a) In fuzz.rs:107-162 prunt Movy Ziel-Funktionen wenn Bytecode im Store fehlt; (b) in utils.rs:68-105 erzwingt Movy WAN GraphQL wenn --checkpoint, --epoch und --epoch_ms nicht alle 3 angegeben sind; (c) /dev/shm Wipe bei Spot-VM-Reboot durch gcp_boot_shm_hydrate.sh und stage_persistent_shm_cache geloest. Trace-Tx und Static-Analysis um explizite Epoch/Epoch-MS ergaenzt.\n3. Weitere Drosseln aufgehoben: (a) Z3 SMT Solver Timeouts (SHADOW_MOVY_SOLVER_TIMEOUT_MS, SHADOW_MOVY_SOLVER_COMPLEX_TIMEOUT_MS) & Rlimit (SHADOW_MOVY_Z3_RLIMIT) konfigurierbar; (b) Orthogonale Frameworks Concurrency (SHADOW_MAX_ORTHOGONAL_WORKERS bis 12) und Timeout (SHADOW_ORTHOGONAL_TIMEOUT_SECS 60s); (c) Static-Analysis mit Epoch/Epoch-MS versehen. 57/57 Python-Tests PASS; 28 gebundene Crates + monitor intakt.",
+      "verified_by": "egm-verifier (#251 Gate A-D sign-off)",
+      "continuous_monitoring_by": "bounty-verifier (#252 continuous monitoring pass)",
+      "master_plans_sync": "sw-docs-master-plans (#253) and azure-deploy-sync (#254) synchronized master plans and SSOT index",
+      "worktree_blueprint_sync": "sw-docs-master-plans (#255) synchronized 00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md"
     }
   ]
 }

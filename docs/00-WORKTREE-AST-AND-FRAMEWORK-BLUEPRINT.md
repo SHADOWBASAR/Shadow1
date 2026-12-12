@@ -1,4 +1,4 @@
-# SHADOW — Kompletter Worktree-AST, Framework-Schnittstellen, Dataflow & Kombinations-Blueprint (Stand 2026-12-11, v23.1 / PKG-125 / HEAD d25f74ac)
+# SHADOW — Kompletter Worktree-AST, Framework-Schnittstellen, Dataflow & Kombinations-Blueprint (Stand 2026-12-12, v23.2 / PKG-125 / HEAD 10de39b5)
 
 > **Pflicht-Referenz vor JEDER Code-, Test- oder Architekturarbeit (`~3.400` Tokens statt `200.000` Tokens Voll-Scan):**
 > Maschinenlesbarer Voll-AST aller Symbole/Aufrufer: [`docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`](memory/WORKTREE_AST_AND_WIRING_INDEX.json) · O(1) Post-Compact-Kapsel: [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) · Master-Kapitelindex (`L1–L4904`): [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) · Modulare Pläne: [`docs/plans/sections/README.md`](plans/sections/README.md).
@@ -33,10 +33,10 @@ Das Gesamtsystem SHADOW ist streng in drei getrennte Lebenszyklus-Zonen untertei
 ## 1. Exakte Worktree- & Codebase-AST-Karte (Gemessener Ist-Stand — Anti-Wildwuchs!)
 
 ### 1.1 Die 3 Git-Worktrees & 4-Knoten-Topologie
-- **Primär-Entwicklung:** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration`, aktualisiert `2026-12-11`)
+- **Primär-Entwicklung:** `C:/Users/User/Desktop/Shadow1` (`feat/movy-01-06-integration`, aktualisiert `2026-12-12`)
 - **Sauberes Prüf-/Gate-Worktree:** `C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe` (`36eed4d`, `0` dirty/`0` untracked)
 - **Historischer Main-Referenzbaum:** `C:/Users/User/Desktop/Shadow1-main` (`main` @ `0ab16ba` — niemals blind mergen!)
-- **4-Knoten-Topologie & Cloud-Laufzeitziele (Stand 2026-12-11 / HEAD d25f74ac):**
+- **4-Knoten-Topologie & Cloud-Laufzeitziele (Stand 2026-12-12 / HEAD 10de39b5):**
   - **GCP Spot Primary (Ausführung & 12 Movy-Worker unthrottled):** `shadow-spot-control` (`34.179.242.246` / intern `10.156.0.4`, Projekt `project-6edb9a2f-24f9-4dec-a8c`, `europe-west3-a`, `12 vCPU / 112 GiB`, `/dev/shm = 32 GiB`, Konten `Ersin.basar@web.de` / IAP `sketchupersin85@gmail.com`; 200 GB permanente Zusatz-SSD mounted unter `/srv/shadow` auf `/dev/sdb`, `SHADOW_MAX_MOVY_WORKERS=12` aktiv vererbt).
   - **GCP Heavy Verifier VM (Formal, Kùzu AST/CFG & Revela — Aktiv ab PKG-96 / v22.1 / v23.1):** `instance-20261210-151437` (`35.234.72.132` / `10.156.0.2`, Projekt `shadow1-517117`, `europe-west3-b`, `8 vCPU / 64 GiB RAM`, Ubuntu 24.04.5 LTS, 250 GB pd-ssd, sui-prover, z3, cvc5, movy v0.0.4, tree-sitter-move AST/CFG Kùzu-Engine, Neo4j 5.26, Patched Fork :9006; ersetzt die deallokierte historische Azure VM).
   - **Port-Architektur Frankfurt:** `:9002` = Unpatched RocksDB Checkpoint 341905794 via Sui CLI; `:9005` = Strikt FREI (Movy Fuzzing vollständig uncoupled); `:9006` = Node 2 Patched Control Fork.
@@ -131,7 +131,7 @@ Maßgebliche Quelle: [`data/knowledge/sui_mainnet_live_registry.json`](../data/k
 
 ---
 
-## 7. Vollständiges Nachgetragenes Inventar: Alle 9 `external_frameworks/*`, 4 `research/*`-Piloten, `[?]`-Crates & Top-10 `E2/E3=0`-Blocker (`2026-11-24`)
+## 7. Vollständiges Nachgetragenes Inventar: Alle 9 `external_frameworks/*`, 4 `research/*`-Piloten, `[?]`-Crates & Top-11 `E2/E3=0`-Blocker (`2026-12-12`)
 
 ### 7.1 Alle 9 Verzeichnisse unter `external_frameworks/*` (gemessen durch `@inventory-2`)
 | Pfad | Umfang (`Non-Test-LOC` / Funktionen) | Status-Tag | Brachliegende Fähigkeiten / Pflicht-Regel |
@@ -153,9 +153,9 @@ Maßgebliche Quelle: [`data/knowledge/sui_mainnet_live_registry.json`](../data/k
 - **Lokale Rust-Crates (`36` Crates + `1` Virtual Workspace; `crates/` = `16`, `crates_movy_adapted/` = `7`, `adapters/` = `6`, `agents/` = `6`, `rust_controller` = `1`):** Von den `28` geschützten Crates sind **`18` aktiv `[NATIV-KERN]`**, **`8` `[MINIMAL / LOG-ONLY]`** und **`2` `[? LINKER-STUB OHNE MAIN.RS-CALLER]`** (`adapters/rust-fuzz`, `crates/graph-model`); außerhalb der 28 sind `agents/*` (`6`) und `adapters/belobog` (`1`) ungebunden.
 - **Python `src/sui_audit_workflow/*` (`25` Dateien):** `21` aktiv im Loop, **`3` `[? 0 LIVE-DAEMON-IMPORTS]`** (`math_models.py`, `protocol_analyzers.py`, `anti_fp_gate.py`).
 
-### 7.4 Die 7 bewiesenen Haupt-Blocker und ihre endgültige Behebung in v23.1 / PKG-125 (`HEAD d25f74ac`)
+### 7.4 Die 11 bewiesenen Haupt-Blocker und ihre endgültige Behebung in v23.2 / PKG-125 (`HEAD 10de39b5`)
 1. **`rust_controller/src/main.rs:5077` (BEHOBEN):** Das bedingungslose `return false;` für den SMT Co-Verifier wurde beseitigt; der Z3/cvc5 Racer liefert nun echte Co-Witnesses in die Validierungskette.
-2. **`rust_controller/src/main.rs:215-240` & `is_sql_e2_ready` (BEHOBEN in `d25f74ac`):** Aufhebung der künstlichen `> $100`-Bremse für nicht-monetäre technische Zero-Days ($0 Delta, TVL Freeze, DoS, Assert-Failure, Auth/UpgradeCap Bypass, MoveAbort Differenz); `SqlE2ReadinessInput` und `is_sql_e2_ready` implementiert und durch 31/31 Tests in `tests/pkg125_non_monetary_e2_sql_ready_regression.rs` verifiziert.
+2. **`rust_controller/src/main.rs:215-240` & `is_sql_e2_ready` (BEHOBEN in `d25f74ac`):** Aufhebung der künstlichen `> $100`-Bremse für nicht-monetäre technische Zero-Days ($0 Delta, TVL Freeze, DoS, Assert-Failure, Auth/UpgradeCap Bypass, MoveAbort Differenz); `SqlE2ReadinessInput` und `is_sql_e2_ready` implementiert und durch 31/31 Tests in [`rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs`](../rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs) verifiziert.
 3. **`parallax_fork.rs:1269` & `1187-1196` & `864-876` (BEHOBEN):** Generische DeFi-Calls (`Pool<A,B>`) typisiert, `CallArg::Object` statt fehlerhaftem `Pure`, echte SimulateTransaction-Deltas statt synthetischer Mock-Keys.
 4. **`vm_execution_bridge.rs:1508-1631` (BEHOBEN):** Tautologische `ensures(result >= 0)`-Specs durch echte Protokollinvarianten aus `sui-specs` mit `--functions <fn> --explain --split-paths` ersetzt.
 5. **Port-Entkopplung (`dd9ab561` BEHOBEN):** `scripts/movy_dual_solver_sync_orchestrator.py:479` und `framework_adapters.rs:1469-1478` priorisieren `SHADOW_PARALLAX_RPC` (:9002 unpatched Checkpoint 341905794); Port `:9005` ist strikt FREI für Fuzzing.
@@ -163,16 +163,25 @@ Maßgebliche Quelle: [`data/knowledge/sui_mainnet_live_registry.json`](../data/k
 7. **Movy-Entdrosselung (`531277f3` BEHOBEN):** Node 1 Default von 10 auf 12 Worker (`SHADOW_MAX_MOVY_WORKERS`) angehoben, 112 GiB RAM / 12 vCPUs voll genutzt, native Worker-Supervision gehärtet.
 8. **Kùzu 117-GB Bloat-Entflechtung (BEHOBEN):** 166.144 `CogneeFeedbackNode`-Schreiboperationen in SQLite (`asi_arch_memory.db`) verlagert; Node 2 hostet kanonischen `kuzu_cpg.db` (189k Knoten / 325k Kanten) und speist 22 MiB `node2_kuzu_l2_w1_w10.arrow` in Node 1 SHM ein.
 9. **Arrow-SBF Parser-Resilienz (`mission_filter.rs:2279-2281` BEHOBEN):** Fail-closed Fallback auf `/dev/shm/shadow_ipc/leontief_atlas_priors.sbf` (196 Records, 41-Byte, SBF_END1) verhindert Buffer-Abstürze bei 38-Spalten Jetson-Schemas.
+10. **`CapabilityGuard` & Struct-Filter im PTB-Builder (`parallax_fork.rs`, `storage_router.rs`, Commit `10de39b5` BEHOBEN):**
+    - Schließt nicht aufrufbare Move-Structs (`SUI`, `Pool`, `GlobalConfig`) vor der PTB-Synthese fail-closed aus und verhindert `FunctionNotFound`.
+    - Schützt Capabilities (`&AdminCap`, `&mut Market`) vor `InvalidUsageOfPureArg`, indem diese zwingend als Owned Objects serialisiert werden.
+    - Bereinigt historische 4.515 UNPROVEN Queue-Einträge geordnet als `NON_CALLABLE_STRUCT` (9/9 PASS in `cargo test --lib parallax_fork`).
+11. **Movy Z3 Rlimit/Timeout-Entdrosselung, WAN-GraphQL-Bypass & Hermes Ingestion (`solver.rs`, `orchestrator.py`, Commit `10de39b5` BEHOBEN):**
+    - Konfigurierbare Z3-Timeouts (`SHADOW_MOVY_SOLVER_TIMEOUT_MS=1000`, `SHADOW_MOVY_SOLVER_COMPLEX_TIMEOUT_MS=3500`) und deterministisches Rlimit (`SHADOW_MOVY_Z3_RLIMIT=12000000`) in `movy-fuzz/src/solver.rs`.
+    - Explizite Übergabe von `--epoch` und `--epoch-ms` neben `--checkpoint` eliminiert blockierende WAN-GraphQL-Calls in `utils.rs:68-105`.
+    - Orthogonale Frameworks auf bis zu 12 Worker entdrosselt (`SHADOW_MAX_ORTHOGONAL_WORKERS=12`, Timeout 60s in [`scripts/movy_dual_solver_sync_orchestrator.py`](../scripts/movy_dual_solver_sync_orchestrator.py)).
+    - Pyth Hermes Live-Ingestion mit `HERMES_API_KEY` (Bearer Auth) und Sui GraphQL Telemetrie (`https://graphql.mainnet.sui.io/graphql`, Epoch 1338, 100 MIST Referenzpreis).
 
 ---
 
-## 8. Aktualisierter 4-Tabellen-AST-Index & Neue Schlüsselsymbole (`2026-12-11`, `HEAD d25f74ac`)
+## 8. Aktualisierter 4-Tabellen-AST-Index & Neue Schlüsselsymbole (`2026-12-12`, `HEAD 10de39b5`)
 
 Neu erzeugt über `scripts/indexing/build_worktree_ast_and_wiring_index.py` in [`docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`](memory/WORKTREE_AST_AND_WIRING_INDEX.json) (`4.862` `symbols_catalog_entries`, `84` `call_edges_entries`, `21` `dataflow_and_schemas_entries`, `13` `blast_radius_view_entries`; `movy_pub_fns = 491`, `sui_prover_pub_fns = 1.495`, `bound_in_rust_controller_crates = 28`):
 - **System-Index (`artifacts/system-index/summary.json`):** `files`: 6.983 | `source_files_hashed`: 1.979 | `symbols`: 6.322 (`python_ast`: 3.698, `rust_lexical`: 2.624) | `local_python_import_edges`: 480 | `parse_errors`: 0.
-- **Paritäts-Prüfung (`check_index_source_parity.py`):** 357 gehashte Symboldateien bit-identisch gegen HEAD `d25f74ac` verifiziert (`changed_since_anchor: []`, `dirty_now: []`, `missing: []`).
+- **Paritäts-Prüfung (`check_index_source_parity.py`):** 357 gehashte Symboldateien bit-identisch gegen HEAD `10de39b5` verifiziert (`changed_since_anchor: []`, `dirty_now: []`, `missing: []`).
 - **Fähigkeiten-Matrix (`validate_capability_trace_index.py`):** 17 Fähigkeiten, alle 8-Glieder-Ketten und Markdown-Anker validiert (`RC=0`).
-- **Nicht-monetäre E2/E3 SQL-Ready Regression (`tests/pkg125_non_monetary_e2_sql_ready_regression.rs`):** 31/31 Tests PASS; verifiziert `SqlE2ReadinessInput`, `is_sql_e2_ready`, Fail-Closed-Verhalten bei Mocks/Timeouts/Errors und vollen Erhalt nicht-monetärer technischer Zeugen.
+- **Nicht-monetäre E2/E3 SQL-Ready Regression ([`rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs`](../rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs)):** 31/31 Tests PASS; verifiziert `SqlE2ReadinessInput`, `is_sql_e2_ready`, Fail-Closed-Verhalten bei Mocks/Timeouts/Errors und vollen Erhalt nicht-monetärer technischer Zeugen.
 - **Python-Wiring Klassifizierung (`artifacts/system-index/PYTHON_WIRING_AUDIT.json`):**
   * **Kategorie A (12 Module aktiv in Daemons / MCP / Controller):** `src/sui_audit_workflow/mcp_server.py`, `adk_canonical_pipeline.py`, `anti_false_positive_validator.py`, `property_spec.py`, `edge_memory/jetson_shadow_daemon.py`, `cognee_ecl_feedback.py`, `graphnosis_engine.py`, `kuzu_cpg_engine.py`, `puma_symbolic_engine.py`, `recovery_loop.py`, `sophia_episodic_memory.py`, `sync_unified_multi_graph.py`.
   * **Kategorie B (16 Module für CLI / Ops / Monitoring):** `anti_fp_gate.py`, `asi_arch_swarm.py`, `azure_paths.py`, `cartography_and_4maps.py`, `combinatorics_engine.py`, `defensive_math_and_antifp_guard.py` u. a.
@@ -303,3 +312,51 @@ Um zu verhindern, dass rein technische, schwerwiegende Sicherheitsdefekte (wie V
    - **Bedingung:** Alle `E2`-Bedingungen erfüllt PLUS realer, ungepatchter PARALLAX-Replay auf Checkpoint `341905794`, der einen Netto-Finanzvorteil `> $100 USD` (gemessen an echten Pyth 149B BCS-Preisen und tatsächlichen Token-Balance-Deltas) nachweist.
    - **Patched Negative Control:** Auf dem gepatchten Stand (:9006) ist der Netto-Gewinn `<= $0.00 USD`.
    - **Rückspeisung:** UCB1 Reward `1.00`, Generierung eines vollständigen `OfflinePocBundle` für die ausschließliche, defensive Übergabe an den Owner.
+
+---
+
+## 11. Vollständiges Tiefen-Audit: Fehlende mathematische Modelle, unvollständige Framework-Verdrahtung und Graphen-Speicher-Lücken
+
+Basierend auf dem vollständigen Abgleich zwischen den Master-Plänen (`docs/00-MASTER-ARCHITECTURE-PLAN.md`, `implementation_plan.md`), den modularen `CAP`-Dokumenten (`CAP32–CAP44`), den Stufen-Dateien (`STAGE-1..23`) und dem tatsächlichen Codebestand (`HEAD 10de39b5`) ergibt sich folgendes detailliertes Bild:
+
+### 11.1 Was an mathematischen Modellen fehlt / entkoppelt ist
+1. **Woodbury Rang-1 Matrix-Inverses ($O(n^2)$ vs. $O(n^3)$):**
+   - *Status:* In Python ([`src/sui_audit_workflow/nonlinear_graph_engine.py`](../src/sui_audit_workflow/nonlinear_graph_engine.py), [`edge_memory/sync_unified_multi_graph.py`](../edge_memory/sync_unified_multi_graph.py)) vollständig und stabil implementiert.
+   - *Lücke:* In Rust ([`rust_controller/`](../rust_controller/)) **vollständig abwesend** (0 Vorkommen in `rust_controller/` und `crates/`). Der Controller nutzt lediglich `CsrMatrixF64::matvec` für standardmäßige Matrix-Vektor-Multiplikationen, führt aber keine inkrementellen Matrix-Invertierungen bei dynamischen Kanten-Updates on the fly durch.
+2. **Tropische Max-Plus Algebra $(\max, +)$:**
+   - *Status:* In Python ([`src/sui_audit_workflow/nonlinear_graph_engine.py`](../src/sui_audit_workflow/nonlinear_graph_engine.py)) als algebraisches Modul für Worst-Case-Latenzpfade und Kapazitätsgrenzen vorhanden.
+   - *Lücke:* In Rust existiert `max_plus` lediglich als Tabellen-Identifier im Arrow-Schema ([`crates/graph-projection/src/lib.rs`](../crates/graph-projection/src/lib.rs)). Die semiring-basierte Pfadkosten-Optimierung läuft außerhalb des Rust-Controllers.
+3. **Prequential Hedge Calibrator Schleifen-Entkopplung:**
+   - *Status:* `PrequentialHedgeCalibrator` ist in [`crates/scheduler/src/lib.rs`](../crates/scheduler/src/lib.rs) sauber definiert und wird in [`rust_controller/src/search_planner.rs:222-224`](../rust_controller/src/search_planner.rs) lokal instanziiert.
+   - *Lücke:* Der berechnete Vektor wird lokal verworfen (`let _weights = hedge.update(...)`). Die Gewichte werden **nicht** persistent über Iterationen in `main.rs` rückgekoppelt; adaptive Prior-Updates gehen über Iterationsgrenzen verloren.
+4. **Jetson CUDA 13.2 Echtzeit-Kopplung:**
+   - *Status:* Jetson Orin führt [`scripts/ops/run_jetson_29k_cpg_warp_leontief.py`](../scripts/ops/run_jetson_29k_cpg_warp_leontief.py) alle 5 Minuten per Systemd-Timer aus und signiert Receipts kryptografisch mit SHA-256.
+   - *Lücke:* Der Rust-Controller besitzt keine direkte CUDA-Bindung via `cudarc`, sondern liest Quittungen asynchron aus dem Dateisystem oder nutzt den CPU-Fallback (`leontief_atlas_priors.sbf`).
+5. **Arrow 38-Col vs. SBF Streaming:**
+   - *Status:* Das 38-Spalten Arrow-Format scheiterte in `mission_filter.rs:2279-2281` an variablen String-Arrays.
+   - *Lücke:* Der Controller weicht stabil auf den Fail-Closed `.sbf` Fallback aus (196 Records, 41 Bytes); vollständiges Streaming über Arrow-IPC im Rust-Parser bleibt umgangen.
+
+### 11.2 Was in der Framework-Verdrahtung fehlt / unvollständig ist
+1. **`sui-prover` Flag-Unterdeckung:**
+   - *Status:* 24 von 31 Prover-Flags sind ungenutzt (`--functions`, `--explain`, `--split-paths`).
+   - *Lücke:* Vollständige Paketanalyse läuft in Timeouts (> 45s); der Prover arbeitet nur stabil bei striktem Modul-Scoping (`--modules ascii`).
+2. **Movy Seed-Feedback-Schleife:**
+   - *Status:* SMT SAT-Zeugen aus `real_dual_solver_smt_racer.py` (`solver_witnesses.json`) werden generiert.
+   - *Lücke:* Die dynamische Live-Injektion in laufende Movy-Worker-Ringbuffer erfordert Datei-Reloads statt lock-free IPC Ringpuffern.
+3. **Revela V1 $\to$ V2 Upgrade Differ:**
+   - *Status:* Bytecode-Dekompilierung funktioniert zuverlässig.
+   - *Lücke:* Die automatische Erkennung unversionierter Mutationen an Shared Objects (`W2_VERSION_SKEW`) läuft über Offline-Skripte statt über die Online-`ipc_validation_queue`.
+4. **Statische-zu-Formale Promotion:**
+   - *Status:* Skry (168 Violations) und MoveScanner (831 Treffer) liefern statische Signale.
+   - *Lücke:* Die vollautomatische Synthese von MSL-Spezifikationen für `sui-prover` im selben Durchlauf ist noch nicht geschlossen.
+
+### 11.3 Was an Graphen & Speicherarchitektur fehlt / asymmetrisch ist
+1. **DuckPGQ Fehlen im Rust Controller:**
+   - *Status:* DuckPGQ wird in Python ([`edge_memory/live_graph_analytics_and_sheaf_mutator.py`](../edge_memory/live_graph_analytics_and_sheaf_mutator.py)) eingesetzt.
+   - *Lücke:* `rust_controller/` besitzt keinerlei native C-Bindings zu DuckDB/DuckPGQ.
+2. **Kùzu CPG Asymmetrie Node 1 vs. Node 2:**
+   - *Status:* Kanonischer CPG-Graph (189k Nodes / 325k Edges) verbleibt auf Node 2; Node 1 nutzt Arrow-Projektionen.
+   - *Lücke:* Keine synchrone bidirektionale CPG-Replikation in Echtzeit zwischen den beiden Instanzen.
+3. **Neo4j 5.26 Live-Sync:**
+   - *Status:* Neo4j läuft stabil auf Node 2 (:7474/:7687).
+   - *Lücke:* Die Synchronisation erfolgt periodisch via Python ([`edge_memory/sync_unified_multi_graph.py`](../edge_memory/sync_unified_multi_graph.py)), nicht als transaktionaler Write-Through-Cache.

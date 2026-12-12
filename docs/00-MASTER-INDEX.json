@@ -4014,7 +4014,7 @@
       "level": 2,
       "title": "§ 52 Neueste Ausführungs-Architektur v23.1: Port-Entkopplung, 12 Movy-Worker, Nicht-monetäre E2/E3 Qualifikation & Lücken-Audit [PKG-125]",
       "start_line": 5157,
-      "end_line": 5245,
+      "end_line": 5257,
       "domain_cluster": "F_verified_synthesis_crates_gaps_packages_49",
       "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
       "code_entrypoints": [

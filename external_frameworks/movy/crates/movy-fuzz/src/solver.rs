@@ -169,7 +169,7 @@ fn run_solver_worker(
         let solver = Solver::new();
         let mut params = Params::new();
         params.set_u32("timeout", timeout_ms as u32);
-        params.set_u32("rlimit", Z3_DETERMINISTIC_RLIMIT);
+        params.set_u32("rlimit", z3_deterministic_rlimit());
         params.set_u32("max_memory", z3_max_memory_mb());
         solver.set_params(&params);
         solver.from_string(solver_script.as_str());
@@ -266,9 +266,9 @@ pub fn solve(
         .any(|p| matches!(p, MoveAbiSignatureToken::U256 | MoveAbiSignatureToken::U128))
         || constraints.len() > 10;
     let adaptive_timeout_ms = if has_complex_arithmetic {
-        ADAPTIVE_COMPLEX_TIMEOUT_MS
+        adaptive_complex_timeout_ms()
     } else {
-        BASE_SOLVER_TIMEOUT_MS
+        base_solver_timeout_ms()
     };
 
     let Some(worker_guard) = ActiveWorkerGuard::try_acquire() else {
@@ -596,5 +596,8 @@ mod tests {
     fn test_z3_memory_and_worker_env_defaults() {
         assert_eq!(z3_max_memory_mb(), 8192);
         assert_eq!(max_concurrent_z3_workers(), 12);
+        assert_eq!(base_solver_timeout_ms(), 1000);
+        assert_eq!(adaptive_complex_timeout_ms(), 3500);
+        assert_eq!(z3_deterministic_rlimit(), 12_000_000);
     }
 }

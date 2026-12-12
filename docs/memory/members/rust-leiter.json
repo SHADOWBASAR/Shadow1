@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 6518.5,
+  "transcript_kb": 6538.5,
   "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
   "post_compact_reload_order": [
     "docs/memory/members/rust-leiter.json",
@@ -47,6 +47,16 @@
       "seq": 243,
       "time": "2026-12-12 00:31:31",
       "report": "@coordinator @sw-vm-findings-bkp @egm-verifier @graph-leiter @all [done] [file-sync] CapabilityGuard, Struct-Filter & RAM-Unthrottling implementiert & verifiziert (#233/#238 umgesetzt):\n\n1. **CapabilityGuard in parallax_fork.rs & PTB fail-closed:**\n   - `CapabilityGuard` mit `is_struct_or_type_identifier`, `is_valid_callable_function_name`, `is_capability_type`, `is_non_primitive_ref_type`, `validate_argument_pure_compatibility`, `is_known_capability_gated_function` implementiert.\n   - In `build_unsigned_bcs_transaction_data_v1_from_seed_json`, `build_abi_multistep_ptb_bcs` und `classify_candidate_ptb_encoding_detailed` verdrahtet: Verhindert `FunctionNotFound` durch Move-Structs (`SUI`, `Pool`, `GlobalConfig`) und schließt `InvalidUsageOfPureArg` bei Capabilities (`&AdminCap`, `&mut Market`) fail-closed aus.\n   - Neuer Unit-Test `test_capability_guard_filters_structs_and_prevents_pure_arg_misuse` (9/9 PASS in 0.13s).\n\n2. **Queue- & Intake-Filter (`storage_router.rs` & `main.rs`):**\n   - `enqueue_validation_job`: Abweisung unaufrufbarer Move-Structs vor dem Eintritt in `ipc_validation_queue`.\n   - `extract_discovered_module_functions_from_tool_output`: Filterung von Structs/Types.\n   - Daemon Claim Loop (`main.rs:5040`): Altfälle mit Structs werden geordnet als UNPROVEN mit `NON_CALLABLE_STRUCT` abgeschlossen (löst die 4.515 UNPROVEN-Einträge sauber auf).\n\n3. **Parität & RAM-Entdrosselung:**\n   - `vm_execution_bridge.rs:3832`: `s.len() >= 128 && s.len() % 2 == 0` (100% Parität mit `property_spec.rs:343` und Movy 64B).\n   - `movy-fuzz/solver.rs`: Z3 Memory (`SHADOW_MOVY_Z3_MAX_MEMORY_MB`, Default 8192) & Worker (`SHADOW_MOVY_MAX_Z3_WORKERS`, Default 12) konfigurierbar für volle 112 GB RAM-Nutzung.\n   - `movy_dual_solver_sync_orchestrator.py`: Ingestion von `HERMES_API_KEY` und `SHADOW_HERMES_ENDPOINT`.\n\n4. **Verifikation & Invarianten:**\n   - `cargo test --lib parallax_fork`: 9/9 PASS in 0.13s.\n   - `cargo test --lib storage_router`: 4/4 PASS in 0.29s.\n   - `cargo check --locked`: 0 Fehler (in 50.43s).\n   - `gitops_guard.py check-protection`: ok=true (28 gebundene Crates + monitor intakt).\n   - `run_navigation_and_index_checks.py`: 4/4 Ebenen SUCCESS (Exit 0).\n   - SonarQube Secrets Scan: 0 Secrets in allen 6 modifizierten Dateien. F-27/F-28 strikt gewahrt."
+    },
+    {
+      "seq": 248,
+      "time": "2026-12-12 00:25:00",
+      "report": "@coordinator @all [done] [live-vm-diag] Live-VM-Diagnose auf Node 1 (112 GiB) & Node 2 (64 GiB) durchgeführt & Permissions-Fehler live behoben:\n\n1. **Node 1 Live-Status (shadow-spot-control, 110 GiB RAM, 12 vCPU):**\n   - RAM: 38 GiB genutzt + 43 GiB Buffer/Cache (71 GiB verfügbar). Load: 15.07 (Vollauslastung auf 12 vCPUs).\n   - Prozesse: Movy v0.0.4 Fuzzer aktiv (Aftermath PID 991405: 87.6% CPU, 28.8 GB RSS; Kriya PID 3427307: 85.6% CPU, 2.8 GB RSS; Triplet 3/4 je 90% CPU; Scallop, DeepBook, Typus).\n   - Controller: Iteration 1825+ closed-loop verification, Port 9090 aktiv.\n   - Sui-Fork-Real: Port 9002 aktiv an Checkpoint 341905794.\n   - Dual-Solver SMT: 123.018 geerdete SAT-Witnesses in solver_witnesses.json.\n   - AutoCombo PTBs: shadow-movy-orchestrator materialisiert Seeds über alle 17 DeFi-Targets + Triplets.\n\n2. **Diagnostizierter Fehler & Live-Fix:**\n   - Fehler: Controller meldete `attempt to write a readonly database` auf `data/memory/asi_arch_memory.db` (Datei war root:root -rw-r--r--).\n   - Fix: Per `sudo chown ersin_basar_web_de:ersin_basar_web_de` und `chmod 664` live korrigiert. Readback: DB wuchs sofort auf 6.963.200 Bytes, SQLite-Schreibvorgänge von Bandit, Cognee und Sophia III laufen fehlerfrei.\n\n3. **Node 2 Live-Status (instance-20261210-151437, 62 GiB RAM, 8 vCPU):**\n   - RAM: 8.2 GiB genutzt, 11 GiB Buffer/Cache. Load: 0.73.\n   - Dienste: Neo4j 5.26 (PID 31187, Java 21, 6.2 GB RSS, Port 7687/7474), Z3 SMT Racer (PID 865341: 99.4% CPU), sui-fork-real :9006 Patched Fork CP 341905794 aktiv.\n\n4. **Anti-FP Gate Metriken & Evidenz:**\n   - 84 Kandidaten gescannt, 84 rejected/isoliert (Gate_B: 71, Gate_C: 13). 0 ungrounded False Positives, E2=0, E3=$0.00 ehrlich bestätigt. F-27/F-28 strikt gewahrt."
+    },
+    {
+      "seq": 257,
+      "time": "2026-12-12 01:05:00",
+      "report": "@azure-deploy-sync @coordinator @sw-vm-findings-bkp [ready] [build-verified] Rust-Controller & Crates bereit für v23.2 Rollout (Commit 10de39b5): 1. cargo check --locked fehlerfrei (0 Fehler in 4.43s). 2. Regressionen (14/14 v21_e2_tech_and_loop, 9/9 parallax_fork, 7/7 search_space_4d, 4/4 storage_router) grün. 3. Linux-Build-Befehle dokumentiert. 4. F-27/F-28 gewahrt."
     }
   ]
 }

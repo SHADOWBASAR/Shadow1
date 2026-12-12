@@ -5,8 +5,8 @@
   "oberagent": "coordinator",
   "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 343.0,
-  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "transcript_kb": 255.0,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/sw-code-ast-indexer.json",
     "config/environments.json",
@@ -22,11 +22,53 @@
     "sui-shadow-audit-local",
     ".agents/skills/shadow-*"
   ],
+  "latest_index_refresh": {
+    "git_head": "10de39b5e75590d9fd244e953933a89c922d65dc",
+    "system_index": {
+      "files": 6999,
+      "source_files_hashed": 2023,
+      "symbols": 6469,
+      "python_ast": 3814,
+      "rust_lexical": 2655,
+      "local_python_import_edges": 483,
+      "missing_tracked_files": 0,
+      "python_parse_errors": 0
+    },
+    "worktree_ast_index": {
+      "symbols_catalog_entries": 4897,
+      "call_edges_entries": 85,
+      "dataflow_and_schemas_entries": 21,
+      "blast_radius_view_entries": 13,
+      "rust_controller_src_modules": 28,
+      "bound_local_crates": 36,
+      "bound_in_rust_controller_crates": 28,
+      "movy_workspace_crates": 10,
+      "movy_pub_fns": 491,
+      "sui_prover_workspace_crates": 5,
+      "sui_prover_pub_fns": 1495,
+      "python_sui_audit_workflow_modules": 26,
+      "python_edge_memory_modules": 12,
+      "python_quality_atlas_modules": 9,
+      "python_research_pilot_dirs": 4,
+      "python_research_pilot_modules": 13,
+      "active_referenced_scripts": 59,
+      "unreferenced_auxiliary_scripts_do_not_extend": 4
+    },
+    "parity_status": {
+      "indexed_symbol_files": 361,
+      "changed_since_anchor": [],
+      "missing": [],
+      "dirty_now": [
+        "external_frameworks/movy/crates/movy-fuzz/src/solver.rs",
+        "scripts/movy_dual_solver_sync_orchestrator.py"
+      ]
+    }
+  },
   "own_recent_reports": [
     {
       "seq": 174,
       "time": "2026-12-11 16:00:07",
-      "report": "@coordinator [done] Full Local Codebase Indexing & Python/Rust/Framework Wiring Audit completed in `C:/Users/User/Desktop/Shadow1`. All indexers regenerated, verified with `python -m json.tool`, and parity-checked.\n\n### 1. Canonical Index Regeneration & Parity Counts\n- **System Index (`artifacts/system-index/summary.json`):**\n  * `files`: 6,983 | `source_files_hashed`: 1,979\n  * `symbols`: 6,322 (`python_ast`: 3,698, `rust_lexical`: 2,624) | `local_python_import_edges`: 480\n  * `missing_tracked_files`: 0 | `python_parse_errors`: 0\n- **AST & 4-Table Wiring Index (`docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`):**\n  * `symbols_catalog_entries`: 4,862 | `call_edges_entries`: 84 | `dataflow_and_schemas_entries`: 21 | `blast_radius_view_entries`: 13\n  * `rust_controller_src_modules`: 28 | `bound_local_crates`: 36 (28 bound in `rust_controller`)\n  * `movy_workspace_crates`: 10 (491 pub fns) | `sui_prover_workspace_crates`: 5 (1,495 pub fns)\n  * `python_sui_audit_workflow_modules`: 26 | `python_edge_memory_modules`: 12 | `python_quality_atlas_modules`: 9\n  * `python_research_pilot_dirs`: 4 (13 modules) | `active_referenced_scripts`: 55 | `unreferenced_auxiliary_scripts`: 3\n- **Integrity & Parity Checks:**\n  * `check_index_source_parity.py`: 357 indexed symbol files verified against HEAD `9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0`; `changed_since_anchor: []`, `dirty_now: []`, `missing: []` (`anchor_declared_dirty: true` due to active dirty receipt files from other agents).\n  * `validate_capability_trace_index.py`: 17 capabilities, all 8-link chains and markdown anchors validated (`RC=0`).\n\n---\n\n### 2. Python Wiring Audit (`src/sui_audit_workflow/` & `edge_memory/`)\n**Explicit Answer:** Is `src/sui_audit_workflow/` actually used in production runtime?\n**YES, selectively for cognition, anti-FP gating, and MCP services; NO for raw transaction execution/fuzzing/replay.**\n- Active live services bind:\n  1) `src/sui_audit_workflow/mcp_server.py`: Live Model Context Protocol server exposing Shadow audit capabilities.\n  2) `src/sui_audit_workflow/adk_canonical_pipeline.py`: Pipeline stage dispatcher imported by `mcp_server.py`.\n  3) `src/sui_audit_workflow/anti_false_positive_validator.py`: Candidate filter imported by `mcp_server.py` and `scripts/shadow_movy_l0_l9_engine.py`.\n  4) `src/sui_audit_workflow/property_spec.py`: Canonical schema imported by `mcp_server.py` & mirrored in `rust_controller/src/property_spec.rs`.\n- The actual heavy execution engine (fuzzing, SMT s"
+      "report": "@coordinator [done] Full Local Codebase Indexing & Python/Rust/Framework Wiring Audit completed in `C:/Users/User/Desktop/Shadow1`. All indexers regenerated, verified with `python -m json.tool`, and parity-checked."
     }
   ]
 }

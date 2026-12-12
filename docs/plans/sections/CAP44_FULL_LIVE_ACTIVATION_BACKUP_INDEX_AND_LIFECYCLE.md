@@ -334,6 +334,15 @@ Im Rahmen von v23.1 / PKG-125 (Commits `531277f3`, `dd9ab561`, `d25f74ac`) wurde
   * Ursache des historischen Plattenplatzüberlaufs auf Node 1: 166.000 unkompaktierte `CogneeFeedbackNode` Schreibvorgänge in Kùzu.
   * Lösung: Kognitive Feedback-Events werden strikt in SQLite (`asi_arch_memory.db`) geführt.
   * Knotenteilung: Kanonische `kuzu_cpg.db` (189k Nodes / 325k Edges) läuft auf Node 2; Node 1 arbeitet mit optimierten Arrow-Projektionen (`node2_kuzu_l2_w1_w10.arrow`, 22 MiB vs. 948 KiB lokal).
+- **`CapabilityGuard` & Struct-Filter im PTB-Builder (`parallax_fork.rs`, `storage_router.rs`, Commit `10de39b5`):**
+  * `CapabilityGuard` schließt nicht aufrufbare Move-Structs (`SUI`, `Pool`, `GlobalConfig`) vor der PTB-Synthese fail-closed aus und verhindert `FunctionNotFound`.
+  * Schützt Capabilities (`&AdminCap`, `&mut Market`) vor `InvalidUsageOfPureArg` (müssen als Owned Object übergeben werden).
+  * Bereinigt historische 4.515 UNPROVEN Queue-Einträge geordnet als `NON_CALLABLE_STRUCT` (9/9 PASS in `cargo test --lib parallax_fork`).
+- **Movy Z3 Rlimit/Timeout-Entdrosselung & WAN-GraphQL-Bypass (`solver.rs`, `orchestrator.py`):**
+  * Konfigurierbare Z3 Solver-Timeouts (`SHADOW_MOVY_SOLVER_TIMEOUT_MS=1000`, `SHADOW_MOVY_SOLVER_COMPLEX_TIMEOUT_MS=3500`) und deterministisches Rlimit (`SHADOW_MOVY_Z3_RLIMIT=12000000`) in `movy-fuzz/src/solver.rs`.
+  * Explizite Übergabe von `--epoch` und `--epoch-ms` neben `--checkpoint` eliminiert blockierende WAN-GraphQL-Calls in `utils.rs:68-105`.
+  * Orthogonale Frameworks auf bis zu 12 Worker entdrosselt (`SHADOW_MAX_ORTHOGONAL_WORKERS=12`, Timeout 60s in `movy_dual_solver_sync_orchestrator.py`).
+  * Pyth Hermes Live-Ingestion mit `HERMES_API_KEY` (Bearer Auth) und Sui GraphQL Telemetrie (`https://graphql.mainnet.sui.io/graphql`, Epoch 1338, 100 MIST Referenzpreis).
 
 #### 2. Detaillierte Lückenanalyse: Was an Modellen, Wiring und Graphen fehlt
 

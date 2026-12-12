@@ -5085,6 +5085,18 @@ Im Rahmen von Release `v23.1` (PKG-125) wurden kritische Flaschenhälse auf Node
    - Lösung: Feedback-Events wandern strikt in SQLite [`asi_arch_memory.db`](file:///c:/Users/User/Desktop/Shadow1/docs/plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md).
    - Arbeitsteilung: Kanonische `kuzu_cpg.db` (189k Nodes / 325k Edges) verbleibt auf Node 2; Node 1 operiert über schlanke Arrow-Projektionen (`node2_kuzu_l2_w1_w10.arrow`, 22 MiB).
 
+6. **`CapabilityGuard` & Struct-Filter im PTB-Builder (Commit `10de39b5`):**
+   - In [`rust_controller/src/parallax_fork.rs`](file:///c:/Users/User/Desktop/Shadow1/rust_controller/src/parallax_fork.rs) und [`rust_controller/src/storage_router.rs`](file:///c:/Users/User/Desktop/Shadow1/rust_controller/src/storage_router.rs) implementiert.
+   - Schließt nicht aufrufbare Move-Structs (`SUI`, `Pool`, `GlobalConfig`) vor der PTB-Synthese fail-closed aus und verhindert `FunctionNotFound`.
+   - Verhindert `InvalidUsageOfPureArg` bei Capability-Referenzen (`&AdminCap`, `&mut Market`), indem diese als Owned Objects statt Pure Bytes serialisiert werden müssen.
+   - Schließt historische 4.515 UNPROVEN Queue-Einträge geordnet als `NON_CALLABLE_STRUCT` ab (9/9 PASS in `cargo test --lib parallax_fork`).
+
+7. **Movy Z3 Rlimit/Timeout-Entdrosselung & WAN-GraphQL-Bypass:**
+   - Konfigurierbare Z3-Timeouts (`SHADOW_MOVY_SOLVER_TIMEOUT_MS=1000`, `SHADOW_MOVY_SOLVER_COMPLEX_TIMEOUT_MS=3500`) und deterministisches Rlimit (`SHADOW_MOVY_Z3_RLIMIT=12000000`) in `movy-fuzz/src/solver.rs`.
+   - Explizite Übergabe von `--epoch` und `--epoch-ms` neben `--checkpoint` eliminiert blockierende WAN-GraphQL-Calls in `utils.rs:68-105`.
+   - Orthogonale Frameworks auf bis zu 12 Worker entdrosselt (`SHADOW_MAX_ORTHOGONAL_WORKERS=12`, Timeout 60s in [`scripts/movy_dual_solver_sync_orchestrator.py`](file:///c:/Users/User/Desktop/Shadow1/scripts/movy_dual_solver_sync_orchestrator.py)).
+   - Pyth Hermes Live-Ingestion mit `HERMES_API_KEY` (Bearer Auth) und Sui GraphQL Telemetrie (`https://graphql.mainnet.sui.io/graphql`, Epoch 1338, 100 MIST Referenzpreis).
+
 ---
 
 ### § 47.2 Tiefen-Audit: Was an Math-Modellen, Framework-Wiring und Graphen-Speichern fehlt

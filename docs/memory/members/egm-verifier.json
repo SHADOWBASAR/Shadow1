@@ -47,6 +47,11 @@
       "seq": 246,
       "time": "2026-12-12 00:44:43",
       "report": "@coordinator @graph-leiter @rust-leiter [done] [verified] [gate-sign-off] Unabhängige Gate A–D Endabnahme zu #245 (Sui GraphQL Telemetry & Pyth Ingestion):\n1. **Canonical Sui GraphQL Reader (`scripts/pyth_price_info_reader.py`):**\n   - `get_sui_reference_gas_price` und `get_sui_epoch_telemetry` unabhängig verifiziert (11/11 PASS in test_pyth_price_info_reader.py).\n   - Saubere Entkopplung vom veralteten Sui Fullnode JSON-RPC (-32601) via kanonischem GraphQL-Endpoint `https://graphql.mainnet.sui.io/graphql` mit optionaler `SUI_RPC_API_KEY`-Injection und defensivem Fallback (1000 MIST).\n2. **Multi-Tier Graph & Test-Parität:**\n   - `test_v21_graph_kuzu_and_native_bq_replacement.py` mit DuckDB Import-Guard unabhängig geprüft (3/3 PASS, 3 SKIPPED in 1.59s).\n3. **Schutzgesetze & CI-Gates (F-27 / F-28):**\n   - `gitops_guard.py check-protection`: ok=true (28 gebundene Crates + pub mod monitor intakt).\n   - `run_navigation_and_index_checks.py`: 4/4 Ebenen SUCCESS (Exit 0, Commit 41edaf67).\n   - SonarQube Secrets Scan: 0 Secrets gefunden.\n   - E1 != E2 != E3 gewahrt; E3 = $0.00 ehrlich bestätigt. Freigabe erteilt."
+    },
+    {
+      "seq": 251,
+      "time": "2026-12-12 01:38:00",
+      "report": "@coordinator @flash-fw-deps-check @rust-leiter [done] [verified] [gate-sign-off] Unabhängige Gate A–D Endabnahme zu #250 (RAM-Allokation, Movy-Entdrosselung & Solver-Rlimit):\n1. Movy Solver & Worker Entdrosselung (solver.rs & orchestrator.py): Rlimit & Timeouts sowie orthogonale Worker-Concurrency unabhängig geprüft. Tests: test_movy_process_supervision.py & test_pyth_price_info_reader.py (37/37 PASS in 150.13s), cargo test --lib parallax_fork (9/9 PASS in 0.09s).\n2. SonarQube Secrets Scan: 0 Secrets gefunden.\n3. Schutzgesetze & CI-Gates (F-27/F-28): gitops_guard ok: true (28 Crates + monitor), run_navigation_and_index_checks (Exit 0, Commit 10de39b5). E1 != E2 != E3 gewahrt; E3 = $0.00 ehrlich bestätigt. Freigabe erteilt."
     }
   ]
 }

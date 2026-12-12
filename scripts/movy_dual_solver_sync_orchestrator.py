@@ -1762,7 +1762,7 @@ def build_multi_role_movy_commands(
     tx_out = os.path.join(eff_runs, tx_target, "output_latest")
     commands[tx_target] = (
         f"/usr/local/bin/movy sui trace-tx -r {eff_rpc} "
-        f"--checkpoint {MAINNET_LATEST_CHECKPOINT} -o {tx_out} --time-limit {slice_secs}"
+        f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} -o {tx_out} --time-limit {slice_secs}"
     )
 
     return commands
@@ -7268,11 +7268,12 @@ def run_parallel_orthogonal_scans(force: bool = False) -> dict:
         for d in os.listdir(move_targets_root)
         if os.path.isdir(os.path.join(move_targets_root, d))
     )
-    max_workers = min(4, max(1, (os.cpu_count() or 4) // 3))
+    max_workers = int(os.environ.get("SHADOW_MAX_ORTHOGONAL_WORKERS", str(min(12 if (BASE_DIR.startswith("/srv/shadow") or os.environ.get("SHADOW_HOST_PROFILE") == "node1") else 4, max(1, (os.cpu_count() or 4) // 2)))))
     summary = {}
     batch_skry_edges = []
     seen_skry_edges = set()
     batch_orth_findings: list[dict[str, Any]] = []
+    timeout_s = float(os.environ.get("SHADOW_ORTHOGONAL_TIMEOUT_SECS", "60.0"))
     with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as pool:
         futs = {
             pool.submit(forward_movy_candidates_to_orthogonal_frameworks, td, None, True, True): os.path.basename(td)
@@ -7280,7 +7281,7 @@ def run_parallel_orthogonal_scans(force: bool = False) -> dict:
         }
         for fut, tname in futs.items():
             try:
-                res = fut.result(timeout=25)
+                res = fut.result(timeout=timeout_s)
                 ms = res.get("move_scanner", {})
                 skry_info = res.get("skry_datalog", {})
                 for edge in skry_info.get("derived_edges", []) or []:
@@ -8588,6 +8589,8 @@ def _execute_bounded_movy_target_run(
         movy_binary, "sui", "static-analysis",
         "-r", fork_url,
         "--checkpoint", str(MAINNET_LATEST_CHECKPOINT),
+        "--epoch", str(MAINNET_LATEST_EPOCH),
+        "--epoch-ms", str(MAINNET_LATEST_EPOCH_MS),
         "--onchains", onchains_val,
         "-o", str(out_dir),
     ]
