@@ -5043,3 +5043,104 @@ Zur maximalen Auslastung der Hardware-Ressourcen definiert der V23-Plan eine spe
 | **Kapitel 44** (Multi-Role Movy v23.0) | `CAP43_SHADOW_V23_FULL_ACTIVATION_AND_MULTI_ROLE_PLAN.md`| `STAGE-22` (`PKG-115..124`)| [`shadow_v23_full_activation_and_multi_role_plan.md`](file:///c:/Users/User/Desktop/Shadow1/docs/plans/canonical_brain_plans/shadow_v23_full_activation_and_multi_role_plan.md) |
 | **Kapitel 45** (Voll-Live Backup v23.1) | `CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md`| `STAGE-23` (`PKG-125`) | [`shadow_v22_1_walkthrough_live_verification_report.md`](file:///c:/Users/User/Desktop/Shadow1/docs/plans/canonical_brain_plans/shadow_v22_1_walkthrough_live_verification_report.md) |
 | **Kapitel 46** (Brain-Pläne Synthese) | [`CAP44`](file:///c:/Users/User/Desktop/Shadow1/docs/plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md) & [`canonical_brain_plans`](file:///c:/Users/User/Desktop/Shadow1/docs/plans/canonical_brain_plans/README.md) | `STAGE-23` (`PKG-125`) | Alle 8 kanonischen Pläne in [`docs/plans/canonical_brain_plans/`](file:///c:/Users/User/Desktop/Shadow1/docs/plans/canonical_brain_plans/README.md) |
+
+
+---
+
+## Kapitel 47: Voll-Synchronisation der neuesten Ausführungs-Upgrades (Movy-Entdrosselung 12 vCPUs, Port-Entkopplung, Nicht-monetäre E2/E3 SQL-Ready-Qualifikation & Math/Framework/Graph-Lückenanalyse) [v23.1 / PKG-125]
+
+> [!IMPORTANT]
+> **Live-Verifikations- und Ausführungsstand (Stand 2026-12-11 / Commits `531277f3`, `dd9ab561`, `d25f74ac`):**
+> Dieses Kapitel dokumentiert die operative Inbetriebnahme der neuesten Ausführungs-Upgrades im Dual-GCP-Cluster Frankfurt (Node 1 `34.179.242.246`, Node 2 `35.234.72.132`), entkoppelt die Ports `:9002` und `:9005`, hebt die künstliche `>$100`-Sperre für nicht-monetäre technische Zero-Days auf und führt eine schonungslose Lückenanalyse durch: Was an mathematischen Modellen, Framework-Verdrahtungen und Graphen-Speichern aktuell live ist und was noch als entkoppelt oder unvollständig gilt.
+
+---
+
+### § 47.1 Neueste Ausführungs-Upgrades & operative Härtung
+
+Im Rahmen von Release `v23.1` (PKG-125) wurden kritische Flaschenhälse auf Node 1 und Node 2 beseitigt und mit 100% grünem CI-Lauf (GitHub Run `48888125554`) verifiziert:
+
+1. **Movy-Entdrosselung auf 12 vCPUs & 112 GiB RAM (Commit `531277f3`):**
+   - Skalierung von vormals 10 auf 12 vCPU-Slots (`SHADOW_MAX_MOVY_WORKERS=12`).
+   - Die Prozess-Supervision in [`scripts/movy_dual_solver_sync_orchestrator.py`](file:///c:/Users/User/Desktop/Shadow1/scripts/movy_dual_solver_sync_orchestrator.py) vererbt Umgebungsvariablen entdrosselt an Subprozesse.
+   - Multi-Role-Betrieb: 6x Coverage Fuzzing, 2x TreeTracer Concolic Invertierung, 1x Static Analysis und 1x Trace-Tx Replayer schöpfen die 112 GiB RAM vollständig aus (26/26 PASS in `tests/test_movy_process_supervision.py`).
+
+2. **Movy- & PARALLAX-Port-Entkopplung (Commit `dd9ab561`):**
+   - Port `:9002` bedient den ungepatchten Mainnet-Checkpoint 341905794 auf Node 1.
+   - Port `:9005` ist strikt freigehalten und entkoppelt, wodurch Deadlocks zwischen Movy und Parallax-Simulatoren vollständig eliminiert sind.
+   - Port `:9006` bedient Node 2 (gepatchte Kontroll-Fork).
+   - In [`rust_controller/src/framework_adapters.rs`](file:///c:/Users/User/Desktop/Shadow1/rust_controller/src/framework_adapters.rs) (Z. 1469–1478) und `scripts/movy_dual_solver_sync_orchestrator.py:479` wird nun primär `SHADOW_PARALLAX_RPC` bzw. `SHADOW_UNPATCHED_FORK_URL` aufgelöst.
+
+3. **Movy, Skry & Pyth Hermes Dependency-Audit:**
+   - *Movy Ports:* Movy agiert als reiner Fuzzing-Client und bindet selbst keine TCP-Sockets. Veraltete Zwänge auf Port `:9005` (wie in `scripts/pyth_price_info_reader.py`) wurden bereinigt.
+   - *Pyth Hermes VAA:* `movy-fuzz/src/flash.rs` verlangt für `--pyth-vaa-prefix` echte Hex-Strings $\ge 64$ Bytes (128 Zeichen); Platzhalter werden verworfen. Im Offline-Betrieb überbrückt [`/dev/shm/shadow/hydrated_master_snapshot/env.bin`](file:///c:/Users/User/Desktop/Shadow1/config/environments.json) die WAN-Abhängigkeit vollständig.
+   - *Skry:* Move-Quelltexte werden direkt via Tree-Sitter analysiert; `--no-llm` / `SKRY_NO_LLM=1` schützt vor interaktiven Terminal-Blockaden.
+
+4. **Befreiung nicht-monetärer technischer Zero-Days (Commit `d25f74ac`):**
+   - In [`rust_controller/src/main.rs`](file:///c:/Users/User/Desktop/Shadow1/rust_controller/src/main.rs) (Z. 215–225) wurde die künstliche `> $100` Hürde für rein technische Befunde ($0 Delta, TVL Freeze, DoS/Deadlock, Auth/UpgradeCap Bypass, MoveAbort Differenziale) aufgehoben.
+   - Die Funktion `is_sql_e2_ready(...)` schützt MoveAborts und Freezes davor, ungerechtfertigt zu `UNPROVEN` degradiert zu werden.
+   - Verifiziert mit 31/31 PASS in [`rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs`](file:///c:/Users/User/Desktop/Shadow1/rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs).
+
+5. **Kùzu 117-GB Bloat Lesson & Speicher-Separation:**
+   - Analyse der historischen 117-GB Speicherüberlastung auf Node 1 ergab: 166.000 unkompaktierte `CogneeFeedbackNode` Schreibvorgänge in Kùzu.
+   - Lösung: Feedback-Events wandern strikt in SQLite [`asi_arch_memory.db`](file:///c:/Users/User/Desktop/Shadow1/docs/plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md).
+   - Arbeitsteilung: Kanonische `kuzu_cpg.db` (189k Nodes / 325k Edges) verbleibt auf Node 2; Node 1 operiert über schlanke Arrow-Projektionen (`node2_kuzu_l2_w1_w10.arrow`, 22 MiB).
+
+---
+
+### § 47.2 Tiefen-Audit: Was an Math-Modellen, Framework-Wiring und Graphen-Speichern fehlt
+
+Dieser Abschnitt legt detailliert die Differenz zwischen konzeptioneller Architektur und realer Implementierung offen:
+
+#### A. Mathematische Modelle
+1. **Woodbury Rang-1 Matrix-Inverse Updates:**
+   - *Ist-Zustand:* Vollständig implementiert in Python ([`src/sui_audit_workflow/nonlinear_graph_engine.py`](file:///c:/Users/User/Desktop/Shadow1/src/sui_audit_workflow/nonlinear_graph_engine.py), [`edge_memory/sync_unified_multi_graph.py`](file:///c:/Users/User/Desktop/Shadow1/edge_memory/sync_unified_multi_graph.py)).
+   - *Lücke:* In Rust (`rust_controller/`) **vollständig abwesend** (0 Fundstellen). [`crates/graph-projection/src/lib.rs`](file:///c:/Users/User/Desktop/Shadow1/crates/graph-projection/src/lib.rs) stellt lediglich `CsrMatrixF64::matvec` bereit. Schnelle dynamische Rang-1 Matrixinversionen bei topologischen Graph-Mutationen existieren im Controller-Scheduler nicht nativ.
+2. **Tropische Max-Plus Algebra $( \max, + )$:**
+   - *Ist-Zustand:* In Python (`nonlinear_graph_engine.py`) als algebraisches Modul implementiert.
+   - *Lücke:* In Rust existiert `max_plus` lediglich als Tabellen-Identifier im Arrow-Schema, nicht als aktive Rechen-Engine im Scheduler.
+3. **Prequential Hedge Calibrator Schleifen-Entkopplung:**
+   - *Ist-Zustand:* `PrequentialHedgeCalibrator` ist in [`crates/scheduler/src/lib.rs`](file:///c:/Users/User/Desktop/Shadow1/crates/scheduler/src/lib.rs) implementiert und wird in `rust_controller/src/search_planner.rs:222-224` lokal instanziiert.
+   - *Lücke:* Der berechnete Vektor wird lokal verworfen (`let _weights = hedge.update(...)`). Die Gewichte werden **nicht** persistent über Iterationen in `main.rs` zurückgeführt; adaptive Prior-Updates gehen zwischen Durchläufen verloren.
+4. **Jetson CUDA 13.2 Echtzeit-Kopplung:**
+   - *Ist-Zustand:* Jetson führt [`scripts/ops/run_jetson_29k_cpg_warp_leontief.py`](file:///c:/Users/User/Desktop/Shadow1/scripts/ops/run_jetson_29k_cpg_warp_leontief.py) alle 5 Minuten per Timer aus und erzeugt SHA-256 Quittungen.
+   - *Lücke:* Der Rust-Controller besitzt keine direkte CUDA-Bindung via `cudarc`, sondern liest Quittungen asynchron oder nutzt den CPU-Fallback (`leontief_atlas_priors.sbf`).
+5. **Arrow 38-Col vs. SBF Streaming:**
+   - *Ist-Zustand:* Das 38-Spalten Arrow-Format scheiterte in `mission_filter.rs:2279-2281` an variablen String-Arrays (3 Buffer nötig).
+   - *Lücke:* Der Controller weicht stabil auf den Fail-Closed `.sbf` Fallback aus (196 Records, 41 Bytes); vollständiges Streaming über Arrow-IPC im Rust-Parser bleibt umgangen.
+
+#### B. Framework-Verdrahtung & Funktionen
+1. **`sui-prover` Flag-Unterdeckung:**
+   - *Ist-Zustand:* 24 von 31 Prover-Flags sind ungenutzt (`--functions`, `--explain`, `--split-paths`).
+   - *Lücke:* Vollständige Paketanalyse läuft in Timeouts (> 45s); der Prover arbeitet nur stabil bei striktem Modul-Scoping (`--modules ascii`).
+2. **Movy Seed-Feedback-Schleife:**
+   - *Ist-Zustand:* SMT SAT-Zeugen aus `real_dual_solver_smt_racer.py` (`solver_witnesses.json`) werden generiert.
+   - *Lücke:* Die dynamische Live-Injektion in laufende Movy-Worker-Ringbuffer bedarf Neustart- bzw. Datei-Zyklen statt lock-free IPC Ringpuffern.
+3. **Revela V1 $\to$ V2 Upgrade Differ:**
+   - *Ist-Zustand:* Bytecode-Dekompilierung funktioniert zuverlässig.
+   - *Lücke:* Die automatische Erkennung unversionierter Mutationen an Shared Objects (`W2_VERSION_SKEW`) läuft über Offline-Skripte statt über die Online-`ipc_validation_queue`.
+4. **Statische-zu-Formale Promotion:**
+   - *Ist-Zustand:* Skry (168 Violations) und MoveScanner (831 Treffer) liefern statische Signale.
+   - *Lücke:* Die vollautomatische Synthese von MSL-Spezifikationen für `sui-prover` im selben Durchlauf ist noch nicht geschlossen.
+
+#### C. Graphen- & Speicher-Architektur
+1. **DuckPGQ Fehlen im Rust Controller:**
+   - *Ist-Zustand:* DuckPGQ wird in Python ([`edge_memory/live_graph_analytics_and_sheaf_mutator.py`](file:///c:/Users/User/Desktop/Shadow1/edge_memory/live_graph_analytics_and_sheaf_mutator.py)) eingesetzt.
+   - *Lücke:* `rust_controller/` besitzt keinerlei native C-Bindings zu DuckDB/DuckPGQ.
+2. **Kùzu CPG Asymmetrie Node 1 vs. Node 2:**
+   - *Ist-Zustand:* Kanonischer CPG-Graph (189k Nodes / 325k Edges) verbleibt auf Node 2; Node 1 nutzt Arrow-Projektionen.
+   - *Lücke:* Keine synchrone bidirektionale CPG-Replikation in Echtzeit zwischen den beiden Instanzen.
+3. **Neo4j 5.26 Live-Sync:**
+   - *Ist-Zustand:* Neo4j läuft stabil auf Node 2 (:7474/:7687).
+   - *Lücke:* Die Synchronisation erfolgt periodisch via Python ([`edge_memory/sync_unified_multi_graph.py`](file:///c:/Users/User/Desktop/Shadow1/edge_memory/sync_unified_multi_graph.py)), nicht als transaktionaler Write-Through-Cache.
+
+---
+
+### § 47.3 Verifikations- und Invarianten-Nachweis
+
+| Prüfpunkt | Anforderung | Verifizierter Ist-Stand | Status |
+| :--- | :--- | :--- | :--- |
+| **`F-27` / `F-28` Crate-Invariante** | `bound_local_crates_count() == 28` | Exakt 28 Crates gebunden, `pub mod monitor;` intakt | **BESTÄTIGT (OK)** |
+| **Datenbank-Resets** | 0 DB-Resets | Keine Datenbanken zurückgesetzt oder ausgehängt | **BESTÄTIGT (OK)** |
+| **Swarm-Schutz** | 0 Swarm-Kills | Kein Agent gekillt, alle im Status `waiting` | **BESTÄTIGT (OK)** |
+| **Nicht-monetäre E2/E3 Härtung** | Beseitigung >$100 Schranke | `pkg125_non_monetary_e2_sql_ready_regression.rs` (31/31 PASS) | **BESTÄTIGT (OK)** |
+| **Dual-GCP Frankfurt Rollout** | Commit `d25f74ac` live | Node 1 & Node 2 auf `d25f74ac`, Overwatch `ONLINE_OVERALL_OK` | **BESTÄTIGT (OK)** |

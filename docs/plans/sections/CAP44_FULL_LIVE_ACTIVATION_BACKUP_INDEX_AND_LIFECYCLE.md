@@ -305,3 +305,77 @@ Alle Ergebnisse aus den Live-Läufen auf Node 1 und Node 2 werden strikt nach wi
    - **NIEMALS `swarm(action="kill")` aufrufen:** Alle Agenten verbleiben dauerhaft im Ruhezustand (`waiting`, 0 Tokenverbrauch).
 3. **Disjunkte 1-Writer-Disziplin:**
    - Klare Datei- und Rollengrenzen verhindern Schreib-Kollisionen zwischen Kognition, Ausführung und Dokumentation.
+
+---
+
+### § 44.7 Neueste Ausführungs-Upgrades & Tiefen-Audit: Math-Modelle, Framework-Wiring & Graphen
+
+Im Rahmen von v23.1 / PKG-125 (Commits `531277f3`, `dd9ab561`, `d25f74ac`) wurden zentrale Leistungsbremsen und Port-Konflikte im Live-System gelöst. Gleichzeitig legt dieser Abschnitt schonungslos offen, welche mathematischen Modelle, Framework-Verdrahtungen und Graphen-Speicher aktuell noch unvollständig, entkoppelt oder asymmetrisch verteilt sind.
+
+#### 1. Neueste Ausführungs-Upgrades (Stand 2026-12-11)
+- **Movy-Entdrosselung auf 12 vCPUs / 112 GiB RAM (Commit `531277f3`):**
+  * `SHADOW_MAX_MOVY_WORKERS=12` skaliert den Orchestrator auf Node 1 (`scripts/movy_dual_solver_sync_orchestrator.py`).
+  * Child-Prozess-Supervision vererbt Umgebungsvariablen entdrosselt an Subprozesse; Multi-Role-Ausführung (Fuzzing, Concolic Replay, Static Analysis, Trace-Tx) schöpft die 112 GiB RAM voll aus (26/26 PASS in `tests/test_movy_process_supervision.py`).
+- **Movy- & PARALLAX-Port-Entkopplung (Commit `dd9ab561`):**
+  * Port `:9002` bedient den unpatched Checkpoint (341905794) auf Node 1.
+  * Port `:9005` ist strikt entkoppelt und freigehalten (keine Kollisionen mehr zwischen Movy und Parallax-Simulatoren).
+  * Port `:9006` bedient Node 2 (Patched Negative Control).
+  * `framework_adapters.rs:1469-1478` und `scripts/movy_dual_solver_sync_orchestrator.py:479` priorisieren `SHADOW_PARALLAX_RPC` bzw. `SHADOW_UNPATCHED_FORK_URL` vor dem internen Fallback.
+- **Befunde aus dem Movy/Skry/Pyth-Audit:**
+  * *Movy Ports:* Movy ist ein reiner Fuzzing-Client und bindet selbst keine TCP-Sockets. `scripts/pyth_price_info_reader.py:74-82` erzwang früher fälschlich Port `:9005` (ValueError bei `:9002`), was nun behoben ist.
+  * *Pyth Hermes VAA:* `movy-fuzz/src/flash.rs` verlangt für `--pyth-vaa-prefix` mindestens 64 Bytes (128 Hex-Zeichen). Platzhalter-Strings ("hermes_latest" in `property_spec.rs:342`) werden verworfen. Offline ohne `SHADOW_PYTH_VAA_HEX` fehlen Orakel-Preise.
+  * *Movy gRPC/GraphQL & Offline-Bypass:* `--rpc` steuert gRPC (Default fullnode.mainnet.sui.io; muss auf `:9002` zeigen). GraphQL ist hardcoded auf Mysten. Die Datei `/dev/shm/shadow/hydrated_master_snapshot/env.bin` überbrückt WAN-Abhängigkeiten vollständig.
+  * *Skry:* Analysiert Move-Quelltexte direkt via Tree-Sitter (ohne Move-Compiler/Bytecode/RPC). Erfordert `--no-llm` / `SKRY_NO_LLM=1`, um EOF-Hänger zu vermeiden.
+- **Nicht-monetäre E2/E3 SQL-Ready-Qualifikation (Commit `d25f74ac`):**
+  * Beseitigung der künstlichen `> $100` Schranke für rein technische Zero-Days ($0 Delta, TVL Freeze, DoS/Deadlock, Auth/UpgradeCap Bypass, unpatched_profit_usd <= 0.0) in `rust_controller/src/main.rs:215-225` (`aggregate_framework_validation`).
+  * `is_sql_e2_ready(...)` schützt MoveAborts und Freezes vor ungerechtfertigtem Downgrade zu UNPROVEN.
+  * Verifiziert mit 31/31 PASS in `rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs`.
+- **Kùzu 117-GB Bloat Lesson & Storage-Separation:**
+  * Ursache des historischen Plattenplatzüberlaufs auf Node 1: 166.000 unkompaktierte `CogneeFeedbackNode` Schreibvorgänge in Kùzu.
+  * Lösung: Kognitive Feedback-Events werden strikt in SQLite (`asi_arch_memory.db`) geführt.
+  * Knotenteilung: Kanonische `kuzu_cpg.db` (189k Nodes / 325k Edges) läuft auf Node 2; Node 1 arbeitet mit optimierten Arrow-Projektionen (`node2_kuzu_l2_w1_w10.arrow`, 22 MiB vs. 948 KiB lokal).
+
+#### 2. Detaillierte Lückenanalyse: Was an Modellen, Wiring und Graphen fehlt
+
+##### A. Mathematische Modelle
+1. **Woodbury Rank-1 Matrix Inverses:**
+   - *Status:* In Python (`src/sui_audit_workflow/nonlinear_graph_engine.py`, `edge_memory/sync_unified_multi_graph.py`) implementiert.
+   - *Lücke:* In Rust (`rust_controller/`) **vollständig abwesend** (0 Vorkommen). `crates/graph-projection/src/lib.rs` bietet lediglich `CsrMatrixF64::matvec`. Schnelle dynamische Rang-1 Matrixinversionen bei Graph-Mutationen existieren im Rust-Controller nicht nativ.
+2. **Tropisches Max-Plus Algebra $( \max, + )$:**
+   - *Status:* In Python (`nonlinear_graph_engine.py`) als algebraisches Modul implementiert.
+   - *Lücke:* In Rust existiert `max_plus` lediglich als Tabellen-String im Arrow-Schema, nicht als aktive Berechnungs-Engine im Scheduler.
+3. **Prequential Hedge Calibrator Schleifen-Entkopplung:**
+   - *Status:* `PrequentialHedgeCalibrator` ist in `crates/scheduler/src/lib.rs` definiert und wird in `rust_controller/src/search_planner.rs:222-224` lokal aufgerufen.
+   - *Lücke:* Der Rückgabewert wird lokal verworfen (`let _weights = hedge.update(...)`). Die Gewichte werden **nicht** persistent über Iterationen in `main.rs` rückgekoppelt, sodass die adaptiven Hedge-Priors zwischen Zyklen verloren gehen.
+4. **Jetson CUDA 13.2 Echtzeit-Kopplung:**
+   - *Status:* Jetson Nano/Orin führt `run_jetson_29k_cpg_warp_leontief.py` alle 5 Minuten per Systemd-Timer aus und erzeugt kryptografische Receipts.
+   - *Lücke:* Der Rust-Controller bindet CUDA nicht direkt per `cudarc` ein, sondern liest offline Receipts oder fällt auf CPU-SBF (`leontief_atlas_priors.sbf`) zurück.
+5. **Arrow 38-Col vs. SBF Streaming:**
+   - *Status:* Das 38-Spalten Arrow-Format scheiterte in `mission_filter.rs:2279-2281` an variablen String-Arrays (3 Buffer nötig).
+   - *Lücke:* Der Controller läuft stabil über den Fail-Closed `.sbf` Fallback (196 Records, 41 Bytes), die vollständige Arrow-IPC-Pipeline ist im Rust-Parser umgangen.
+
+##### B. Framework-Verdrahtung & Funktionen
+1. **`sui-prover` Flag-Unterdeckung:**
+   - *Status:* 24 von 31 Prover-Flags sind ungenutzt (`--functions`, `--explain`, `--split-paths`).
+   - *Lücke:* Vollständige Paketanalyse schlägt mit Timeout (> 45s) fehl; Prover funktioniert stabil nur bei striktem Modul-Scoping (`--modules ascii`).
+2. **Movy Seed-Feedback-Schleife:**
+   - *Status:* SMT SAT-Zeugen aus `real_dual_solver_smt_racer.py` (`solver_witnesses.json`) werden generiert.
+   - *Lücke:* Die dynamische Live-Injektion in laufende Movy Worker Ringbuffer erfordert Neustart-/Dateiprüfzyklen statt lock-free IPC Ringpuffer.
+3. **Revela V1 -> V2 Upgrade Differ:**
+   - *Status:* Bytecode-Dekompilierung funktioniert zuverlässig.
+   - *Lücke:* Die automatische Erkennung unversionierter Mutationen an Shared Objects (`W2_VERSION_SKEW`) läuft über Offline-Skripte statt über die Online-`ipc_validation_queue`.
+4. **Statische-zu-Formale Promotion:**
+   - *Status:* Skry (168 Violations) und MoveScanner (831 Treffer) liefern Signale.
+   - *Lücke:* Die automatische Echtzeit-Synthese von MSL-Spezifikationen für `sui-prover` im selben Controller-Zyklus ist noch nicht geschlossen.
+
+##### C. Graphen- & Speicher-Architektur
+1. **DuckPGQ Fehlen im Rust Controller:**
+   - *Status:* DuckPGQ wird nur in Python (`edge_memory/live_graph_analytics_and_sheaf_mutator.py`) genutzt.
+   - *Lücke:* `rust_controller/` hat keinerlei native C-Bindings zu DuckDB/DuckPGQ.
+2. **Kùzu CPG Asymmetrie Node 1 vs. Node 2:**
+   - *Status:* Kanonische CPG-Datenbank (189k Nodes / 325k Edges) liegt auf Node 2; Node 1 operiert via Arrow-Projektion (`node2_kuzu_l2_w1_w10.arrow`, 22 MiB).
+   - *Lücke:* Keine bidirektionale synchrone CPG-Mutation in Echtzeit zwischen den Knoten.
+3. **Neo4j 5.26 Live-Sync:**
+   - *Status:* Neo4j läuft stabil auf Node 2 (:7474/:7687).
+   - *Lücke:* Synchronisation erfolgt periodisch via Python (`sync_unified_multi_graph.py`), nicht als transaktionaler Write-Through-Cache.
+

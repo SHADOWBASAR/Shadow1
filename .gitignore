@@ -88,6 +88,10 @@ scripts/launch_belobog_onchain.py
 
 # Untangled >100MB / forbidden runtime & chat-dump blobs (preserved 100% on disk per F-28)
 *.bundle
+*.tar
+*.duckdb
+*.out
+*.err
 data/memory/*.legacy_*
 data/memory/shadow_pgq_csr.sqlite3
 data/memory/*.sqlite3*
@@ -95,5 +99,12 @@ data/memory/*.arrow
 data/memory/*.sbf
 docs/memory/members/openclaw.json
 artifacts/ref-run-2026-11-18/
+artifacts/pkg90_95_receipts/
+artifacts/kuzu_l2_w1_w10.arrow
+artifacts/inventory_checks/system_aa332260/
+artifacts/inventory_checks/*.out
+artifacts/inventory_checks/*.tar
+artifacts/inventory_checks/*.arrow
+artifacts/inventory_checks/*.err
 archive/legacy_pre_pkg70/clutter_20261130/*
 !archive/legacy_pre_pkg70/clutter_20261130/ARCHIVE_MANIFEST_20261130.json

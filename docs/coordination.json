@@ -5,11 +5,11 @@
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 9b4ceaec)",
-    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (synced to 9b4ceaec, GitHub CI, GitLab 6-Stage CI, SonarQube PR #3)",
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD b2edcc70)",
+    "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (synced to d25f74ac, GitHub CI, GitLab 6-Stage CI, SonarQube PR #3)",
     "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16baa)",
     "azure_staging_and_prod": "40.90.237.97 (deallocated historical archive)",
-    "gcp_prod": "Dual-GCP Frankfurt: Node 1 shadow-spot-control (34.179.242.246, 12 vCPU / 112 GiB, 9+ active units/timers, 15-min persistent SSD backup) & Node 2 instance-20261210-151437 (35.234.72.132, 8 vCPU / 64 GiB, Neo4j 5.26, :9006, formal worker >15,169 SAT witnesses, Kuzu CPG 189k nodes/325k edges) on commit 9b4ceaec",
+    "gcp_prod": "Dual-GCP Frankfurt: Node 1 shadow-spot-control (34.179.242.246, 12 vCPU / 112 GiB, 9+ active units/timers, 15-min persistent SSD backup) & Node 2 instance-20261210-151437 (35.234.72.132, 8 vCPU / 64 GiB, Neo4j 5.26, :9006, formal worker >15,169 SAT witnesses, Kuzu CPG 189k nodes/325k edges) on commit d25f74ac",
     "canonical_env_matrix": "config/environments.json",
     "edge_jetson_gpu": "or@192.168.178.36 (/home/or/venvs/shadow-gpu-current/bin/python3 --domain-graph --checkpoint-seq 341905794, CUDA 13.2 8-Op MRR=0.986957, atomic SHA-256 delivery to Azure + GCP)",
     "lan_pc_neo4j": "ff@192.168.178.41 (LAN :22/:7474/:7687 Neo4j 5.26.0 open; WAN 195.14.216.165 closed -> Reverse-SSH :17687 pending Owner NEO4J_PASSWORD & SSH pubkey)"
@@ -296,7 +296,7 @@
     "id": "C-FULL-ARCHITECTURE-STAGES-1-TO-23-PKG125-20261211",
     "updated_at": "2026-12-11T16:15:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "9b4ceaec",
+    "desktop_head": "b2edcc70",
     "main_worktree_head": "0ab16baa",
     "vm_checkout": "Dual-GCP Frankfurt Node 1 shadow-spot-control 34.179.242.246 (9+ units/timers, 10 Movy workers nice 5, PARALLAX :9002 unpatched, :9005 frei, 15-min persistent SSD backup mirror) & Node 2 instance-20261210-151437 35.234.72.132 (Neo4j 5.26, :9006 patched fork, formal worker >15,169 SAT witnesses, Kuzu CPG 189k nodes/325k edges, persistent backup target) on commit 9b4ceaec; Azure 40.90.237.97 deallocated archive.",
     "historical_v13_cutover_commit": "d34bcd9",

@@ -3829,7 +3829,7 @@ impl VmExecutionBridge {
         std::env::var("SHADOW_PYTH_VAA_HEX")
             .ok()
             .map(|s| s.trim().trim_start_matches("0x").to_string())
-            .filter(|s| s.len() >= 16 && s.chars().all(|c| c.is_ascii_hexdigit()))
+            .filter(|s| s.len() >= 128 && s.len() % 2 == 0 && s.chars().all(|c| c.is_ascii_hexdigit()))
     }
 
     pub fn derive_epoch_for_checkpoint(checkpoint: u64) -> (u64, u64) {

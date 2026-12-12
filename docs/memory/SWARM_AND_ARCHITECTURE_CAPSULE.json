@@ -24,7 +24,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "dd9ab561"
+      "head": "35244482"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -112,7 +112,7 @@
       "Stufe 22 (PKG-115..124): ABGESCHLOSSEN (`2026-12-11`, `v23.0`, Commit `c34dd2a8`: Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung f\u00fcr E2_TECHNICAL, RAM-Hydrator, K\u00f9zu/Neo4j Cartesian Fix)",
       "Stufe 23 (PKG-125): ABGESCHLOSSEN & VERIFIZIERT (`2026-12-11`, `v23.1`, Commit `9b4ceaec`: Voll-Live Dual-GCP Node 1/2 + Jetson, 15-min WAL-Safe SSD-Backup 6.365 Dateien / 78 MB, Voll-Indexierung 6.983 Dateien, Zero-E3 Ehrlichkeit, CI 6/6 & Sonar Passed)"
     ],
-    "latest_board_seq": 222
+    "latest_board_seq": 246
   },
   "index_and_navigation_pointers": {
     "master_plan_sections": "\u00a70\u2013\u00a731 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",

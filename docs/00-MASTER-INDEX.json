@@ -1,7 +1,7 @@
 {
   "schema_version": "2026-11-23",
   "updated_at": "2026-12-11T20:25:00+01:00",
-  "verified_commit": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+  "verified_commit": "b2edcc7070342a04cdc1bc7b91879d0cefb9e7ba",
   "active_pkg": "PKG-125",
   "regenerated_index_counts": {
     "files": 6983,
@@ -18,7 +18,7 @@
   "lossless_guarantee": {
     "original_body_lines": 4803,
     "router_header_lines": 20,
-    "total_lines": 5152,
+    "total_lines": 5245,
     "original_body_sha256": "823ff596c8434ef13e8b408dde8cba5b7fa9e24e9923d9a8ff344875041de373",
     "shortened_or_deleted_lines": 0
   },
@@ -35,7 +35,11 @@
     "section_50_master_plan": "docs/00-MASTER-ARCHITECTURE-PLAN.md#50-shadow-v231-voll-live-aktivierung-persistente-ssd-backups-lebenszyklus-pkg-125",
     "canonical_brain_plans": "docs/plans/canonical_brain_plans/README.md",
     "section_51_master_plan": "docs/00-MASTER-ARCHITECTURE-PLAN.md#51-kanonische-synthese-aller-v19v23-brain-architekturplne--vollstndige-wissensintegration",
-    "chapter_46_implementation_plan": "implementation_plan.md#kapitel-46-kanonische-vereinheitlichung-der-brain-plne-v19-final-v20-v221-abschluss--v23-multi-role"
+    "chapter_46_implementation_plan": "implementation_plan.md#kapitel-46-kanonische-vereinheitlichung-der-brain-plne-v19-final-v20-v221-abschluss--v23-multi-role",
+    "section_52_master_plan": "docs/00-MASTER-ARCHITECTURE-PLAN.md#52-neueste-ausfhrungs-architektur-v231-port-entkopplung-12-movy-worker-nicht-monetre-e2e3-qualifikation--lcken-audit-pkg-125",
+    "chapter_47_implementation_plan": "implementation_plan.md#kapitel-47-voll-synchronisation-der-neuesten-ausfhrungs-upgrades-movy-entdrosselung-12-vcpus-port-entkopplung-nicht-monetre-e2e3-sql-ready-qualifikation--mathframeworkgraph-lckenanalyse-v231--pkg-125",
+    "framework_forensic_audit": "artifacts/inventory_checks/FRAMEWORK_FORENSIC_AUDIT_3010_TO_TODAY.md",
+    "bug_bounty_triage_report": "artifacts/inventory_checks/BUG_BOUNTY_TRIAGE_AND_FRAMEWORK_AUDIT_REPORT.md"
   },
   "cluster_overview": {
     "A_vision_4maps_atlas_evolution": {
@@ -4004,6 +4008,21 @@
       "code_entrypoints": [
         "docs/plans/canonical_brain_plans/shadow_v22_1_walkthrough_live_verification_report.md",
         "docs/progress.json"
+      ]
+    },
+    {
+      "level": 2,
+      "title": "§ 52 Neueste Ausführungs-Architektur v23.1: Port-Entkopplung, 12 Movy-Worker, Nicht-monetäre E2/E3 Qualifikation & Lücken-Audit [PKG-125]",
+      "start_line": 5157,
+      "end_line": 5245,
+      "domain_cluster": "F_verified_synthesis_crates_gaps_packages_49",
+      "status": "ACTIVE_AUTHORITATIVE_SYNTHESIS",
+      "code_entrypoints": [
+        "rust_controller/src/property_spec.rs",
+        "rust_controller/src/vm_execution_bridge.rs",
+        "scripts/movy_dual_solver_sync_orchestrator.py",
+        "scripts/pyth_price_info_reader.py",
+        "rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs"
       ]
     }
   ]

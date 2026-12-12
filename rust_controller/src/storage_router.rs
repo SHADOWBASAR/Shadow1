@@ -6690,6 +6690,11 @@ impl StorageRouter {
 
     /// Enqueues a candidate (`PENDING`, `E1`) idempotently into `ipc_validation_queue`.
     pub fn enqueue_validation_job(&self, job: &IpcValidationJobInput) -> Result<bool, String> {
+        if crate::parallax_fork::CapabilityGuard::is_struct_or_type_identifier(&job.target_function)
+            || !crate::parallax_fork::CapabilityGuard::is_valid_callable_function_name(&job.target_function)
+        {
+            return Ok(false);
+        }
         let now_ms = chrono::Utc::now().timestamp_millis();
         let rc = self.ipc_bus_exec_immediate(
             "INSERT OR IGNORE INTO ipc_validation_queue (

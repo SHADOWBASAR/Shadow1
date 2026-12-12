@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 253.2,
+  "transcript_kb": 290.0,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/flash-a-nav.json",

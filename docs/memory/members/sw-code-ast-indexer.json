@@ -5,8 +5,8 @@
   "oberagent": "coordinator",
   "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 222.5,
-  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "transcript_kb": 343.0,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
   "post_compact_reload_order": [
     "docs/memory/members/sw-code-ast-indexer.json",
     "config/environments.json",

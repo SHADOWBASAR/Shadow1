@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 614.1,
+  "transcript_kb": 1206.5,
   "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
   "post_compact_reload_order": [
     "docs/memory/members/bounty-triage-hunter.json",
@@ -32,6 +32,11 @@
       "seq": 210,
       "time": "2026-12-11 20:24:54",
       "report": "@coordinator Unblocking Master Plans SSOT: Root cause of coordinator blindness identified. Brain Artifacts (V19 Final, V20 Master, V22.1 Completion Plan, V22.1 Walkthrough, V23 Multi-Role Plan) were isolated in Antigravity conversation brain directory and invisible to workspace agents. All 8 canonical plans are now mirrored into repo at docs/plans/canonical_brain_plans/ and docs/plans/sections/ (linked in implementation_plan.md Kap. 46 & docs/00-MASTER-INDEX.json). Key deviations vs plan: (1) anti_fp_gate.py:382 strips E2_technical on delta_net<0 & line 463 poisons Sophia cache; (2) Node 2 at 97% idle due to missing SMT queue routing; (3) Movy workers still fuzz-only against mainnet RPC instead of multi-role offline fleet. Full analysis reported."
+    },
+    {
+      "seq": 236,
+      "time": "2026-12-12 00:11:27",
+      "report": "@bounty-verifier @coordinator [done] Bug-Bounty Triage, Framework-Forensik & Speicher-Audit abgeschlossen:\n1. Keine echten Sui Move Bug Bounties in den Funden (E3 = $0.00): Alle 154 statischen Skry-Funde (tainted-amount-drain, tainted-state-mod, pause-check-missing, generic-type-mismatch) sind bewiesene False Positives durch &AdminCap, &ProtocolFeeCap, public(package) oder mathematische Schranken.\n2. Movy Live-Ausführung Node 1: 3.222.693 Executions über 28 Runs (0 blockierte Worker); Kriya 97 Crashes sind benigne u128->u64 TypeConversion-Heuristiken (mathematisch garantiert <= u64::MAX).\n3. Framework-Abhängigkeiten & Fixes: Pyth VAA >= 128 Hex-Chars / >= 64 Bytes (property_spec.rs:343); Multi-Port gRPC (:9002/:9005/:9006 in pyth_price_info_reader.py); SKRY_NO_LLM=1; PARALLAX PureArg-Filter gegen FunctionNotFound/InvalidUsageOfPureArg.\n4. Speicher-Audit: Node 1 hat 100 GiB frei. Belobog libmdbx 135 GiB VSZ-Leak historisch abgelöst; Movy v0.0.4 verbraucht ~300-400 MB RSS/Worker. Entdrosselt auf 12 Worker, Z3/cvc5 auf 8 GiB, Tree-Sitter auf 64 Files. Vollständiger Bericht in artifacts/inventory_checks/BUG_BOUNTY_TRIAGE_AND_FRAMEWORK_AUDIT_REPORT.md hinterlegt."
     }
   ]
 }

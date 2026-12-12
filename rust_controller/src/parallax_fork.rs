@@ -310,6 +310,115 @@ impl CandidatePtbEncoding {
     }
 }
 
+/// Capability and signature guard preventing struct-as-function confusion and `InvalidUsageOfPureArg` aborts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CapabilityGuard;
+
+impl CapabilityGuard {
+    /// Determines whether an identifier represents a Move struct, type tag, or primitive type rather than a callable function.
+    pub fn is_struct_or_type_identifier(ident: &str) -> bool {
+        let trimmed = ident.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        // If it contains type parameter markers '<' or '>', it's a type expression
+        if trimmed.contains('<') || trimmed.contains('>') {
+            return true;
+        }
+        // If it starts with an uppercase ASCII char, it's a Move Struct or Type name (e.g., SUI, Pool, GlobalConfig, AdminCap)
+        if trimmed.chars().next().map_or(false, |c| c.is_ascii_uppercase()) {
+            return true;
+        }
+        // Check for common primitive or reserved type names
+        matches!(
+            trimmed,
+            "u8" | "u16" | "u32" | "u64" | "u128" | "u256" | "bool" | "address" | "signer" | "vector" | "string" | "ascii"
+        )
+    }
+
+    /// Determines whether a string is a valid callable Move function name.
+    /// In Move, function identifiers start with a lowercase letter [a-z] or underscore [_],
+    /// and contain only alphanumeric chars and underscores.
+    pub fn is_valid_callable_function_name(name: &str) -> bool {
+        let trimmed = name.trim();
+        if trimmed.is_empty() {
+            return false;
+        }
+        if Self::is_struct_or_type_identifier(trimmed) {
+            return false;
+        }
+        let mut chars = trimmed.chars();
+        let first = chars.next().unwrap();
+        if !first.is_ascii_lowercase() && first != '_' {
+            return false;
+        }
+        chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+    }
+
+    /// Checks if a Move type string represents an administrative capability.
+    pub fn is_capability_type(type_str: &str) -> bool {
+        let lower = type_str.to_ascii_lowercase();
+        lower.contains("cap")
+            || lower.contains("capability")
+            || lower.contains("admin")
+            || lower.contains("owner")
+            || lower.contains("authority")
+    }
+
+    /// Checks if a Move type string represents a non-primitive object or reference that cannot accept pure BCS arguments.
+    pub fn is_non_primitive_ref_type(type_str: &str) -> bool {
+        let trimmed = type_str.trim();
+        // &TxContext is handled separately
+        if trimmed.contains("TxContext") {
+            return false;
+        }
+        // Reference to non-primitive (struct / object)
+        if trimmed.starts_with('&') {
+            let inner = trimmed.trim_start_matches('&').trim_start_matches("mut").trim();
+            // If inner is not a primitive scalar, it's an object reference
+            !matches!(
+                inner,
+                "u8" | "u16" | "u32" | "u64" | "u128" | "u256" | "bool" | "address"
+            )
+        } else {
+            false
+        }
+    }
+
+    /// Validates whether an input argument type can accept a `CallArg::Pure` argument.
+    /// Returns Err if a pure argument is used where an object reference or capability is required.
+    pub fn validate_argument_pure_compatibility(param_type: &str, is_pure_arg: bool) -> Result<(), &'static str> {
+        if !is_pure_arg {
+            return Ok(());
+        }
+        if Self::is_capability_type(param_type) {
+            return Err("Capability parameter requires CallArg::Object, cannot accept CallArg::Pure");
+        }
+        if Self::is_non_primitive_ref_type(param_type) {
+            return Err("Non-primitive object reference requires CallArg::Object, cannot accept CallArg::Pure");
+        }
+        Ok(())
+    }
+
+    /// Identifies known capability-gated functions that cannot be invoked without protocol administrative privileges.
+    pub fn is_known_capability_gated_function(module: &str, function: &str) -> bool {
+        let m = module.to_ascii_lowercase();
+        let f = function.to_ascii_lowercase();
+        f.starts_with("set_")
+            || f.starts_with("update_")
+            || f.starts_with("init_")
+            || f.contains("admin")
+            || f.contains("upgrade")
+            || f.contains("pause")
+            || f.contains("unpause")
+            || f.contains("blacklist")
+            || f.contains("whitelist")
+            || f.contains("emergency")
+            || (m == "app" && f == "update_borrow_fee_recipient")
+            || (m == "price" && f == "get_conf")
+    }
+}
+
 pub struct ParallaxForkRunner {
     config: ParallaxForkConfig,
 }
@@ -2315,6 +2424,23 @@ impl ParallaxForkRunner {
         if steps.is_empty() {
             return None;
         }
+        for step in steps {
+            if CapabilityGuard::is_struct_or_type_identifier(&step.function)
+                || !CapabilityGuard::is_valid_callable_function_name(&step.function)
+            {
+                return None;
+            }
+            for (arg_desc, param_type) in step.arguments.iter().zip(step.param_types.iter()) {
+                if let Some(idx) = arg_desc.get("Input").and_then(|v| v.as_u64()).map(|n| n as usize) {
+                    if let Some(inp) = inputs.get(idx) {
+                        let is_pure = inp.get("Pure").is_some() || Self::extract_object_input_variant(inp).is_none();
+                        if is_pure && CapabilityGuard::validate_argument_pure_compatibility(param_type, true).is_err() {
+                            return None;
+                        }
+                    }
+                }
+            }
+        }
         let commands: Vec<serde_json::Value> = steps
             .iter()
             .map(|step| {
@@ -2833,7 +2959,11 @@ impl ParallaxForkRunner {
                 .and_then(|v| v.as_str())
                 .unwrap_or("")
                 .trim();
-            if Self::resolve_symbolic_or_hex_package_32(&pkg_str).is_none() || module.is_empty() || func.is_empty()
+            if Self::resolve_symbolic_or_hex_package_32(&pkg_str).is_none()
+                || module.is_empty()
+                || func.is_empty()
+                || CapabilityGuard::is_struct_or_type_identifier(func)
+                || !CapabilityGuard::is_valid_callable_function_name(func)
             {
                 return "unsupported_command_variant";
             }
@@ -3123,7 +3253,11 @@ impl ParallaxForkRunner {
             let Some(pkg_bytes) = Self::resolve_symbolic_or_hex_package_32(&pkg_str) else {
                 return None;
             };
-            if module.is_empty() || func.is_empty() {
+            if module.is_empty()
+                || func.is_empty()
+                || CapabilityGuard::is_struct_or_type_identifier(&func)
+                || !CapabilityGuard::is_valid_callable_function_name(&func)
+            {
                 return None;
             }
 
@@ -3157,8 +3291,22 @@ impl ParallaxForkRunner {
             if let Some(raw_args) = mc.get("arguments").and_then(|v| v.as_array()) {
                 let sanitized_args =
                     Self::strip_tx_context_call_args(raw_args, param_types.as_deref());
-                for a in &sanitized_args {
+                for (arg_idx, a) in sanitized_args.iter().enumerate() {
                     let pa = parse_ptb_arg(a)?;
+                    if let PtbArg::Input(in_idx) = pa {
+                        if let Some(pts) = &param_types {
+                            if let Some(pt) = pts.get(arg_idx) {
+                                if let Some(seq_inputs) = doc.pointer("/sequence/inputs").and_then(|v| v.as_array()) {
+                                    if let Some(inp) = seq_inputs.get(in_idx as usize) {
+                                        let is_pure = inp.get("Pure").is_some() || Self::extract_object_input_variant(inp).is_none();
+                                        if is_pure && CapabilityGuard::validate_argument_pure_compatibility(pt, true).is_err() {
+                                            return None;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     call_args.push(pa);
                 }
             }
@@ -4539,5 +4687,72 @@ mod tests {
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("haedal_staking").is_some());
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("volo_lst").is_some());
         assert!(ParallaxForkRunner::resolve_symbolic_or_hex_package_32("typus_finance").is_some());
+    }
+
+    #[test]
+    fn test_capability_guard_filters_structs_and_prevents_pure_arg_misuse() {
+        // 1. Struct/Type identification vs function identification
+        assert!(CapabilityGuard::is_struct_or_type_identifier("SUI"));
+        assert!(CapabilityGuard::is_struct_or_type_identifier("Pool"));
+        assert!(CapabilityGuard::is_struct_or_type_identifier("GlobalConfig"));
+        assert!(CapabilityGuard::is_struct_or_type_identifier("AdminCap"));
+        assert!(CapabilityGuard::is_struct_or_type_identifier("Balance<0x2::sui::SUI>"));
+        assert!(CapabilityGuard::is_struct_or_type_identifier("u64"));
+        assert!(CapabilityGuard::is_struct_or_type_identifier("address"));
+
+        assert!(!CapabilityGuard::is_struct_or_type_identifier("flash_swap"));
+        assert!(!CapabilityGuard::is_struct_or_type_identifier("deposit"));
+        assert!(!CapabilityGuard::is_struct_or_type_identifier("borrow"));
+        assert!(!CapabilityGuard::is_struct_or_type_identifier("_internal_mint"));
+
+        assert!(CapabilityGuard::is_valid_callable_function_name("flash_swap"));
+        assert!(CapabilityGuard::is_valid_callable_function_name("deposit_entry"));
+        assert!(!CapabilityGuard::is_valid_callable_function_name("SUI"));
+        assert!(!CapabilityGuard::is_valid_callable_function_name("Pool"));
+        assert!(!CapabilityGuard::is_valid_callable_function_name("GlobalConfig"));
+
+        // 2. Capability & non-primitive ref checks
+        assert!(CapabilityGuard::is_capability_type("&AdminCap"));
+        assert!(CapabilityGuard::is_capability_type("&mut ProtocolFeeCap"));
+        assert!(!CapabilityGuard::is_capability_type("u64"));
+        assert!(!CapabilityGuard::is_capability_type("&u64"));
+
+        assert!(CapabilityGuard::is_non_primitive_ref_type("&mut Pool"));
+        assert!(CapabilityGuard::is_non_primitive_ref_type("&Market"));
+        assert!(!CapabilityGuard::is_non_primitive_ref_type("u64"));
+        assert!(!CapabilityGuard::is_non_primitive_ref_type("&u64"));
+        assert!(!CapabilityGuard::is_non_primitive_ref_type("&TxContext"));
+
+        // 3. Pure argument validation: Pure arg into capability or struct ref is rejected
+        assert!(CapabilityGuard::validate_argument_pure_compatibility("&AdminCap", true).is_err());
+        assert!(CapabilityGuard::validate_argument_pure_compatibility("&mut Market", true).is_err());
+        assert!(CapabilityGuard::validate_argument_pure_compatibility("u64", true).is_ok());
+        assert!(CapabilityGuard::validate_argument_pure_compatibility("&AdminCap", false).is_ok());
+
+        // 4. Test PTB seed with struct MoveCall is rejected fail-closed
+        let struct_call_seed = br#"{
+            "sequence": {
+                "inputs": [{"Pure": [1, 0, 0, 0, 0, 0, 0, 0]}],
+                "commands": [{"MoveCall": {"package": "cetus", "module": "sui", "function": "SUI"}}]
+            }
+        }"#;
+        assert!(ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(struct_call_seed).is_none());
+
+        // 5. Test PTB seed passing Pure arg to capability parameter is rejected fail-closed
+        let capability_pure_seed = br#"{
+            "sequence": {
+                "inputs": [{"Pure": [1, 2, 3, 4]}],
+                "commands": [{
+                    "MoveCall": {
+                        "package": "scallop",
+                        "module": "app",
+                        "function": "update_borrow_fee_recipient",
+                        "param_types": ["&AdminCap", "address"],
+                        "arguments": [{"Input": 0}, {"Input": 0}]
+                    }
+                }]
+            }
+        }"#;
+        assert!(ParallaxForkRunner::build_unsigned_bcs_transaction_data_v1_from_seed_json(capability_pure_seed).is_none());
     }
 }

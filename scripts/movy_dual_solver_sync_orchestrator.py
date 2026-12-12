@@ -769,12 +769,22 @@ def resolve_real_pyth_vaa_with_telemetry(
         import urllib.error
         import urllib.request
 
-        url = (
-            "https://hermes.pyth.network/v2/updates/price/latest"
-            f"?ids[]={feed_ids['SUI_USD']}&ids[]={feed_ids['USDC_USD']}&encoding=hex"
+        base_url = (
+            os.environ.get("SHADOW_PYTH_HERMES_URL", "").strip()
+            or os.environ.get("SHADOW_HERMES_ENDPOINT", "https://hermes.pyth.network").strip().rstrip("/")
         )
+        if not base_url.endswith("/v2/updates/price/latest"):
+            url = (
+                f"{base_url}/v2/updates/price/latest"
+                f"?ids[]={feed_ids['SUI_USD']}&ids[]={feed_ids['USDC_USD']}&encoding=hex"
+            )
+        else:
+            url = (
+                f"{base_url}"
+                f"?ids[]={feed_ids['SUI_USD']}&ids[]={feed_ids['USDC_USD']}&encoding=hex"
+            )
         headers = {"Accept": "application/json", "User-Agent": "SHADOW-Pyth-PriceReader/1.0"}
-        api_key = os.environ.get("PYTH_API_KEY", "").strip()
+        api_key = os.environ.get("HERMES_API_KEY", "").strip() or os.environ.get("PYTH_API_KEY", "").strip()
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
         req = urllib.request.Request(
@@ -788,7 +798,7 @@ def resolve_real_pyth_vaa_with_telemetry(
         first_price_info = (parsed_items[0].get("price") if parsed_items and isinstance(parsed_items[0], dict) else None)
         fetched_obs_price = _extract_observed_price(first_price_info)
         valid_fetched = _is_valid_real_pyth_vaa_hex(hex_items[0] if hex_items else None)
-        if valid_fetched and (fetched_obs_price is not None or bool(os.environ.get("PYTH_API_KEY"))):
+        if valid_fetched and (fetched_obs_price is not None or bool(api_key)):
             os.makedirs(eff_ipc, exist_ok=True)
             tmp_cache = f"{cache_path}.tmp.{os.getpid()}"
             with open(tmp_cache, "w", encoding="utf-8") as wf:

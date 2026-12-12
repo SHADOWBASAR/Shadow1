@@ -1643,8 +1643,8 @@
   },
   "active_pkg": "PKG-125",
   "completed_through_pkg": "PKG-125",
-  "git_head": "9b4ceaec",
-  "git_head_full": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0",
+  "git_head": "b2edcc70",
+  "git_head_full": "b2edcc7070342a04cdc1bc7b91879d0cefb9e7ba",
   "pkg70_anchor_20261129": {
     "active_pkg": "PKG-70",
     "completed_through_pkg": "PKG-69",

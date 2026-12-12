@@ -734,6 +734,11 @@ pub fn extract_discovered_module_functions_from_tool_output(
         if m.len() < 2 || f.len() < 2 {
             return true;
         }
+        if shadow_rust_controller::parallax_fork::CapabilityGuard::is_struct_or_type_identifier(&f)
+            || !shadow_rust_controller::parallax_fork::CapabilityGuard::is_valid_callable_function_name(&f)
+        {
+            return true;
+        }
         let ml = m.to_ascii_lowercase();
         let fl = f.to_ascii_lowercase();
         if fl.contains("_for_testing")
@@ -5038,6 +5043,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             });
                             if !live_validation_queue.iter().any(|v| v.get("job_id").and_then(|x| x.as_str()) == Some(job.job_id.as_str())) {
                                 live_validation_queue.push(entry);
+                            }
+                            if shadow_rust_controller::parallax_fork::CapabilityGuard::is_struct_or_type_identifier(&job.target_function)
+                                || !shadow_rust_controller::parallax_fork::CapabilityGuard::is_valid_callable_function_name(&job.target_function)
+                            {
+                                let _ = storage_router.complete_validation_job(
+                                    &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
+                                        job_id: job.job_id.clone(),
+                                        secondary_tool: Some("CapabilityGuard".to_string()),
+                                        secondary_family: Some("struct_type_filter".to_string()),
+                                        witness_families_mask: job.witness_families_mask,
+                                        non_vacuous_verified: false,
+                                        status: "UNPROVEN".to_string(),
+                                        patched_control_executed: false,
+                                        patched_control: "NON_CALLABLE_STRUCT".to_string(),
+                                        evidence_tier: "NONE".to_string(),
+                                        net_delta_usd: 0.0,
+                                        patched_profit_usd: None,
+                                        bayes_confidence: 0.0,
+                                        verifier_signoff: false,
+                                    },
+                                );
+                                continue;
                             }
                             if let Some(patched_p) = storage_router.get_measured_patched_control_profit(&job.job_id) {
                                 if patched_p > 0.0 {
