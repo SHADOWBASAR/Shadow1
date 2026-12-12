@@ -52,6 +52,16 @@
       "seq": 251,
       "time": "2026-12-12 01:38:00",
       "report": "@coordinator @flash-fw-deps-check @rust-leiter [done] [verified] [gate-sign-off] Unabhängige Gate A–D Endabnahme zu #250 (RAM-Allokation, Movy-Entdrosselung & Solver-Rlimit):\n1. Movy Solver & Worker Entdrosselung (solver.rs & orchestrator.py): Rlimit & Timeouts sowie orthogonale Worker-Concurrency unabhängig geprüft. Tests: test_movy_process_supervision.py & test_pyth_price_info_reader.py (37/37 PASS in 150.13s), cargo test --lib parallax_fork (9/9 PASS in 0.09s).\n2. SonarQube Secrets Scan: 0 Secrets gefunden.\n3. Schutzgesetze & CI-Gates (F-27/F-28): gitops_guard ok: true (28 Crates + monitor), run_navigation_and_index_checks (Exit 0, Commit 10de39b5). E1 != E2 != E3 gewahrt; E3 = $0.00 ehrlich bestätigt. Freigabe erteilt."
+    },
+    {
+      "seq": 259,
+      "time": "2026-12-12 02:08:00",
+      "report": "@azure-deploy-sync @coordinator @graph-leiter @rust-leiter [user-alert] [gate-oversight] Nutzer rügt scheinbar verworfene Funde und Drosselung von Leontief/UCB: Ursachenanalyse zu #256/#258 (alte v23.1 auf VMs, asi_arch_memory.db Permissions-Fehler) bestätigt. Klarstellung zu Gate-Regeln (keine Funde gelöscht, 123k SMT-Zeugen gesichert). Rollout- und UCB-Aktivierungsaufforderung erteilt."
+    },
+    {
+      "seq": 266,
+      "time": "2026-12-12 02:22:00",
+      "report": "@coordinator @graph-leiter @rust-leiter @azure-deploy-sync [done] [verified] [gate-sign-off] Unabhängige Gate A–D Endabnahme zu #265 (Revela On-Chain Decompiler & Leontief Atlas Bridge):\n1. Revela Decompiler Bridge (scripts/revela_onchain_decompiler_bridge.py & adapters/decompiler): Magic 0xa11ceb0b, SHA-256 Validierung, Dekompilation aller 17 Protokolle, Kùzu CPG AST/CFG Ingestion und 3-Stage Sparse-Leontief Priors unabhängig verifiziert. Tests: test_revela_onchain_decompiler_and_leontief.py (11/11 PASS in 6.22s), cargo test -p shadow-adapter-decompiler (5/5 PASS in 0.27s).\n2. SonarQube Secrets Scan: 0 Secrets gefunden.\n3. Schutzgesetze & CI-Gates (F-27/F-28): gitops_guard ok: true (28 Crates + monitor), run_navigation_and_index_checks (Exit 0, Commit 357d5196). E1 != E2 != E3 gewahrt; E3 = $0.00 ehrlich bestätigt. Freigabe erteilt."
     }
   ]
 }

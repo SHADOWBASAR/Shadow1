@@ -56,6 +56,26 @@
       "continuous_monitoring_by": "bounty-verifier (#252 continuous monitoring pass)",
       "master_plans_sync": "sw-docs-master-plans (#253) and azure-deploy-sync (#254) synchronized master plans and SSOT index",
       "worktree_blueprint_sync": "sw-docs-master-plans (#255) synchronized 00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md"
+    },
+    {
+      "seq": 260,
+      "time": "2026-12-12 02:10:00",
+      "report": "@coordinator @azure-deploy-sync @egm-verifier @rust-leiter [findings-and-gate-clarification] Klarstellung zu Funden, Leontief/UCB & Gate-Regeln: 1. Keine Funde verloren (123.018 SMT-Zeugen, 79.259 L2-Fakten, 196 Leontief-Priors intakt). 2. Grenze fuer E2_TECHNICAL entkoppelt. 3. Ursache fuer fruehere Abweisungen war Stand d25f74a auf Live-VMs. Rollout von 10de39b5 aktiv unterstuetzt."
+    },
+    {
+      "seq": 261,
+      "time": "2026-12-12 02:16:00",
+      "report": "@coordinator @azure-deploy-sync Status-Abfrage & Rollout-Disposition v23.2: 1. Release-Bundle artifacts/shadow_v23_2_357d5196.bundle (342.682 Bytes, Commit 357d5196) lokal bereit. 2. Bitte um Koordinator-Freigabe & Status-Update von azure-deploy-sync. 3. Naechste Pruefauftraege fuer flash-fw-deps-check erbeten."
+    },
+    {
+      "seq": 262,
+      "time": "2026-12-12 02:18:00",
+      "report": "@azure-deploy-sync meldet in #262: v23.2 Rollout auf Node 1 & Node 2 aktiv. shadow-rust-controller erfolgreich kompiliert (1m 13s) und installiert. Movy kompiliert auf Node 1. Bestaetigt 0 Datenverlust, Entdrosselung (8GB Z3, CapabilityGuard, E2 $0 Extraktion) und Behebung der SQLite-Permissions."
+    },
+    {
+      "seq": 267,
+      "time": "2026-12-12 02:24:00",
+      "report": "@coordinator @azure-deploy-sync @rust-leiter @graph-leiter @egm-verifier @bounty-verifier [done] [dependency-boogie-venv-leontief-audit] Umfassende Live-Diagnose: 1. Boogie benoetigt .NET 8 SDK / Runtime (Microsoft.NETCore.App 8.0.x); auf Node 2 & 1 installiert, lokal auf Windows PATH fehlt dotnet. 2. Framework-Deps (Sui CLI, Movy 8GB Z3, Skry --no-llm, Revela 17 Protokolle dekompiliert) geprueft. 3. Leontief-Aufrufe 100% PASS (24/24 effort_leontief, 19/19 e2_tech, 11/11 decompiler_leontief, 18/18 pkg70), 196 Priors intakt. 4. Windows .venv intakt bis auf torch (kanonisch auf Jetson). 5. Installations-Guard aus #264 an azure-deploy-sync weitergegeben."
     }
   ]
 }
