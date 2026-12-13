@@ -206,7 +206,7 @@ impl DualGraphState {
         }
 
         let before = self.protocol_edges.len();
-        for hint in kuzu_hints.iter().take(16) {
+        for hint in kuzu_hints.iter().take(128) {
             let trimmed = hint.trim();
             if trimmed.is_empty() {
                 continue;
@@ -289,7 +289,7 @@ impl DualGraphState {
                 .map(|p| p.trim().to_string())
                 .filter(|p| !p.is_empty() && !p.eq_ignore_ascii_case(protocol.trim()))
                 .collect();
-            for partner in clean_partners.iter().take(4) {
+            for partner in clean_partners.iter().take(17) {
                 self.add_execution_edge(
                     format!("steer_{}_to_{}", target_id, partner),
                     target_id.clone(),
@@ -310,7 +310,7 @@ impl DualGraphState {
                     seed_evidence: if evidence_refs.is_empty() {
                         vec![format!("dual_graph:{}:{}", arm, observed_at)]
                     } else {
-                        evidence_refs.iter().take(3).cloned().collect()
+                        evidence_refs.iter().take(16).cloned().collect()
                     },
                     priority_hint: priority_hint.clamp(0.10, 1.0),
                 });
@@ -426,7 +426,7 @@ WHERE producer <> propagator AND propagator <> monetizer AND producer <> monetiz
 RETURN producer.node_id AS producer_id, propagator.node_id AS propagator_id,
        monetizer.node_id AS monetizer_id, find.evidence_refs AS seed_evidence,
        coalesce(find.confidence_score, 0.0) AS priority_hint
-ORDER BY priority_hint DESC LIMIT 25
+ORDER BY priority_hint DESC LIMIT 250
 "#
     }
 

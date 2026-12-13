@@ -983,7 +983,7 @@ impl StorageRouter {
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
             .json(&payload)
-            .timeout(std::time::Duration::from_secs(5))
+            .timeout(std::time::Duration::from_secs(15))
             .send()
             .await
             .map_err(|e| format!("ArcadeDB HTTP request failed: {}", e))?;
@@ -1141,7 +1141,7 @@ impl StorageRouter {
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
             .json(&payload)
-            .timeout(std::time::Duration::from_secs(5))
+            .timeout(std::time::Duration::from_secs(15))
             .send()
             .await
             .map_err(|e| format!("Neo4j HTTP request failed: {}", e))?;
@@ -4372,7 +4372,7 @@ print(json.dumps({"hit": hit, "errors": errors}))
                 "MATCH (f:Function)-[r]->(t) \
                  WHERE f.name CONTAINS '{}' OR f.module CONTAINS '{}' OR f.id CONTAINS '{}' \
                  RETURN DISTINCT label(r) AS rel, coalesce(f.name, '') AS fn_name, \
-                        coalesce(f.module, '') AS mod_name LIMIT 12",
+                        coalesce(f.module, '') AS mod_name LIMIT 128",
                 fn_escaped, mod_escaped, mod_escaped
             )
         } else {
@@ -4380,7 +4380,7 @@ print(json.dumps({"hit": hit, "errors": errors}))
                 "MATCH (f:FunctionNode)-[r]->(t) \
                  WHERE f.function_name CONTAINS '{}' OR f.module_name CONTAINS '{}' OR f.id CONTAINS '{}' \
                  RETURN DISTINCT label(r) AS rel, coalesce(f.function_name, '') AS fn_name, \
-                        coalesce(f.module_name, '') AS mod_name LIMIT 12",
+                        coalesce(f.module_name, '') AS mod_name LIMIT 128",
                 fn_escaped, mod_escaped, mod_escaped
             )
         };

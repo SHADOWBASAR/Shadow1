@@ -2265,26 +2265,59 @@ class E2Candidate:
     source: str = "ipc_validation_queue"
 
 
+_NOISE_MODULES_FOR_QUEUE: frozenset[str] = frozenset(
+    {"string_tools", "math", "u64", "u128", "u256", "fixed_point"}
+)
+
+
+def _is_noise_queue_target(module: str, function: str) -> bool:
+    mod_l = module.strip().lower()
+    fn_l = function.strip().lower()
+    return mod_l in _NOISE_MODULES_FOR_QUEUE or "string_tools" in mod_l or fn_l.endswith("_for_testing")
+
+
 def load_e2_candidates_readonly(
-    db_path: Path, *, max_extra_sat_witnesses: int = 3
+    db_path: Path,
+    *,
+    max_extra_sat_witnesses: int = 64,
+    include_pending_e1: bool = True,
+    max_queue_candidates: int = 128,
 ) -> tuple[list[E2Candidate], dict[str, int]]:
-    """Load unique VERIFIED_E2 candidates + grounded SAT witnesses strictly read-only."""
+    """Load unique VERIFIED_E2 + pending/untested E1 candidates + grounded SAT witnesses strictly read-only."""
     resolved = validate_safe_path(db_path, must_exist=True)
     uri = f"file:{resolved.as_posix()}?mode=ro"
     conn = sqlite3.connect(uri, uri=True)
     conn.row_factory = sqlite3.Row
     try:
         conn.execute("PRAGMA query_only = ON;")
-        e2_rows = conn.execute(
-            """
-            SELECT queue_id, job_id, property_id, target_protocol, target_module,
-                   target_function, package_digest, checkpoint, primary_tool,
-                   secondary_tool, bayes_confidence
-            FROM ipc_validation_queue
-            WHERE status = 'VERIFIED_E2' OR evidence_tier IN ('E2', 'E3')
-            ORDER BY queue_id ASC
-            """
-        ).fetchall()
+        if include_pending_e1:
+            e2_rows = conn.execute(
+                """
+                SELECT queue_id, job_id, property_id, target_protocol, target_module,
+                       target_function, package_digest, checkpoint, primary_tool,
+                       secondary_tool, bayes_confidence, status
+                FROM ipc_validation_queue
+                WHERE status IN ('PENDING', 'CLAIMED', 'VERIFIED_E2')
+                   OR evidence_tier IN ('E2', 'E3')
+                   OR (status = 'UNPROVEN' AND COALESCE(patched_control, 'NOT_RUN') = 'NOT_RUN')
+                ORDER BY
+                    CASE WHEN status = 'VERIFIED_E2' OR evidence_tier IN ('E2', 'E3') THEN 0
+                         WHEN status IN ('PENDING', 'CLAIMED') THEN 1
+                         ELSE 2 END ASC,
+                    queue_id ASC
+                """
+            ).fetchall()
+        else:
+            e2_rows = conn.execute(
+                """
+                SELECT queue_id, job_id, property_id, target_protocol, target_module,
+                       target_function, package_digest, checkpoint, primary_tool,
+                       secondary_tool, bayes_confidence, status
+                FROM ipc_validation_queue
+                WHERE status = 'VERIFIED_E2' OR evidence_tier IN ('E2', 'E3')
+                ORDER BY queue_id ASC
+                """
+            ).fetchall()
 
         sat_rows = conn.execute(
             """
@@ -2306,14 +2339,12 @@ def load_e2_candidates_readonly(
         sat_by_prop.setdefault(str(srow["property_id"]), srow)
         sat_by_fn.setdefault((str(srow["target_module"]), str(srow["target_function"])), srow)
 
-    dedup: dict[tuple[str, str, str, str, int], E2Candidate] = {}
+    dedup: dict[tuple[str, str, str], E2Candidate] = {}
     for row in e2_rows:
         key = (
-            str(row["target_protocol"]),
+            str(row["package_digest"]),
             str(row["target_module"]),
             str(row["target_function"]),
-            str(row["property_id"]),
-            int(row["checkpoint"]),
         )
         if key in dedup:
             dedup[key].queue_ids.append(int(row["queue_id"]))
@@ -2345,7 +2376,17 @@ def load_e2_candidates_readonly(
             source="ipc_validation_queue",
         )
 
-    candidates = list(dedup.values())
+    ordered_queue = sorted(
+        dedup.values(),
+        key=lambda c: (
+            1 if _is_noise_queue_target(c.target_module, c.target_function) else 0,
+            0 if c.witness_bcs_hex else 1,
+            c.queue_ids[0] if c.queue_ids else 0,
+        ),
+    )
+    if max_queue_candidates > 0:
+        ordered_queue = ordered_queue[:max_queue_candidates]
+    candidates = list(ordered_queue)
     seen_targets = {(c.target_module, c.target_function) for c in candidates}
     added_sat = 0
     for srow in sat_rows:
@@ -3869,6 +3910,73 @@ def validate_candidate_ptb_preflight(
     return {"ok": True, "skip_reason": None, "detail": ""}
 
 
+def _writeback_queue_outcomes(
+    db_path: Path,
+    receipts: Sequence[Mapping[str, Any]],
+    skipped_preflight: Sequence[Mapping[str, Any]],
+) -> int:
+    """Persist honest `:9002/:9006` simulation outcomes back to `ipc_validation_queue` when writable."""
+    resolved = validate_safe_path(db_path, must_exist=True)
+    conn = sqlite3.connect(str(resolved), timeout=10.0)
+    updated = 0
+    try:
+        cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(ipc_validation_queue)").fetchall()}
+        has_patched_col = "patched_control" in cols
+        has_tier_col = "evidence_tier" in cols
+        has_delta_col = "net_delta_usd" in cols
+
+        for rec in receipts:
+            qids = [int(q) for q in (rec.get("queue_ids") or []) if int(q) > 0]
+            if not qids:
+                continue
+            e2_ok = bool(rec.get("e2_eligible"))
+            e3_ok = bool(rec.get("e3_eligible"))
+            patched_ctrl = rec.get("patched_control") or {}
+            ctrl_class = str(patched_ctrl.get("control_classification") or "EXECUTED")
+            new_status = "VERIFIED_E2" if e2_ok else "UNPROVEN"
+            new_tier = "E3" if e3_ok else ("E2" if e2_ok else "E1")
+            delta_usd = float(rec.get("net_delta_usd") or 0.0)
+
+            for qid in qids:
+                sets = ["status = ?"]
+                params: list[Any] = [new_status]
+                if has_patched_col:
+                    sets.append("patched_control = ?")
+                    params.append(ctrl_class)
+                if has_tier_col:
+                    sets.append("evidence_tier = ?")
+                    params.append(new_tier)
+                if has_delta_col:
+                    sets.append("net_delta_usd = ?")
+                    params.append(delta_usd)
+                params.append(qid)
+                conn.execute(
+                    f"UPDATE ipc_validation_queue SET {', '.join(sets)} WHERE queue_id = ?",
+                    params,
+                )
+                updated += 1
+
+        for sk in skipped_preflight:
+            qids = [int(q) for q in (sk.get("queue_ids") or []) if int(q) > 0]
+            reason = str(sk.get("skip_reason") or "PREFLIGHT_SKIPPED")
+            for qid in qids:
+                if has_patched_col:
+                    conn.execute(
+                        "UPDATE ipc_validation_queue SET status = 'UNPROVEN', patched_control = ? WHERE queue_id = ?",
+                        (reason, qid),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE ipc_validation_queue SET status = 'UNPROVEN' WHERE queue_id = ?",
+                        (qid,),
+                    )
+                updated += 1
+        conn.commit()
+    finally:
+        conn.close()
+    return updated
+
+
 def verify_candidates_on_parallax(
     *,
     db_path: Path,
@@ -3876,7 +3984,10 @@ def verify_candidates_on_parallax(
     unpatched_rpc: str | None = None,
     patched_rpc: str | None = None,
     sender: str = DEFAULT_LOCAL_FORK_FUNDED_SENDER,
-    max_extra_sat: int = 3,
+    max_extra_sat: int = 64,
+    include_pending_e1: bool = True,
+    max_queue_candidates: int = 128,
+    readonly: bool = True,
     client: LocalParallaxGrpcClient | None = None,
     patched_client: LocalParallaxGrpcClient | None = None,
     move_targets_dirs: Sequence[Path] | None = None,
@@ -3884,7 +3995,7 @@ def verify_candidates_on_parallax(
     ipc_dir: Path | None = None,
     debug: bool = False,
 ) -> dict[str, Any]:
-    """Run read-only E2 + SAT witness verification against local PARALLAX forks."""
+    """Run E1/E2 + SAT witness verification against local PARALLAX forks."""
     raw_unpatched = unpatched_rpc or endpoint or resolve_default_endpoint()
     valid_endpoint = validate_local_endpoint(raw_unpatched)
     grpc_client = client or LocalParallaxGrpcClient(valid_endpoint)
@@ -3900,7 +4011,10 @@ def verify_candidates_on_parallax(
         effective_patched_client = LocalParallaxGrpcClient(validate_local_endpoint(raw_patched))
 
     candidates, db_stats = load_e2_candidates_readonly(
-        db_path, max_extra_sat_witnesses=max_extra_sat
+        db_path,
+        max_extra_sat_witnesses=max_extra_sat,
+        include_pending_e1=include_pending_e1,
+        max_queue_candidates=max_queue_candidates,
     )
     effective_abi = abi_index if abi_index is not None else scan_move_targets_abi(move_targets_dirs)
 
@@ -3982,6 +4096,7 @@ def verify_candidates_on_parallax(
         if not preflight["ok"]:
             skipped_preflight.append(
                 {
+                    "queue_ids": list(cand.queue_ids),
                     "job_id": cand.job_id,
                     "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
                     "skip_reason": preflight["skip_reason"],
@@ -4162,6 +4277,10 @@ def verify_candidates_on_parallax(
             rec["debug_trace"] = build_debug_trace_entry(rec)
         receipts.append(rec)
 
+    db_rows_updated = 0
+    if not readonly:
+        db_rows_updated = _writeback_queue_outcomes(db_path, receipts, skipped_preflight)
+
     objects_summary = {
         k: {key: val for key, val in v.items() if key not in ("contents", "package_modules")}
         for k, v in resolved_objects.items()
@@ -4173,6 +4292,8 @@ def verify_candidates_on_parallax(
         "patched_rpc": getattr(effective_patched_client, "endpoint", None),
         "sender": sender,
         "debug_enabled": debug,
+        "readonly": readonly,
+        "db_rows_updated": db_rows_updated,
         "abi_scan": {
             "scanned_dirs": effective_abi.scanned_dirs,
             "scanned_files_count": effective_abi.scanned_files_count,
@@ -4240,8 +4361,26 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--max-extra-sat",
         type=int,
-        default=3,
-        help="Maximum additional grounded SAT witnesses from ipc_smt_witnesses to simulate.",
+        default=64,
+        help="Maximum additional grounded SAT witnesses from ipc_smt_witnesses to simulate (default: 64).",
+    )
+    parser.add_argument(
+        "--max-queue-candidates",
+        type=int,
+        default=128,
+        help="Maximum deduplicated ipc_validation_queue candidates to evaluate (default: 128).",
+    )
+    parser.add_argument(
+        "--include-pending-e1",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Include PENDING/CLAIMED/UNPROVEN+NOT_RUN E1 queue rows (default: True).",
+    )
+    parser.add_argument(
+        "--readonly",
+        action="store_true",
+        default=False,
+        help="Open DB strictly read-only without writing back verified/unproven statuses.",
     )
     parser.add_argument(
         "--move-targets-dir",
@@ -4277,6 +4416,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         patched_rpc=args.patched_rpc,
         sender=args.sender,
         max_extra_sat=args.max_extra_sat,
+        include_pending_e1=bool(args.include_pending_e1),
+        max_queue_candidates=args.max_queue_candidates,
+        readonly=bool(args.readonly),
         move_targets_dirs=args.move_targets_dir,
         ipc_dir=args.ipc_dir,
         debug=bool(args.debug),

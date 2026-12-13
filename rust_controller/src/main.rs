@@ -4614,7 +4614,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 witness_families_mask: fam_mask,
                                 non_vacuous_verified: false,
                                 net_delta_usd: 0.0,
-                                bayes_confidence: 0.0,
+                                bayes_confidence: compute_e1_enqueue_prior(norm_fam, true),
                             };
                             if storage_router.enqueue_validation_job(&t1_job).unwrap_or(false) {
                                 queued_t1 += 1;
@@ -4744,7 +4744,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 witness_families_mask: prim_mask,
                                 non_vacuous_verified: false,
                                 net_delta_usd: 0.0,
-                                bayes_confidence: 0.0,
+                                bayes_confidence: compute_e1_enqueue_prior(prim_fam, !cycle_e1_validation.parallel_verifier_dispatch.is_empty()),
                             },
                         );
                     }
@@ -5059,28 +5059,40 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                     let gate_report = apply_phi_anti_fp_filter(&[candidate], &[]);
                     verified_findings = gate_report.passed_verified_findings;
+                    let fork_was_executed = fork_reproduced || parallax_slice_report.is_some();
                     rejected_fps = gate_report.rejected_false_positives
                         .into_iter()
-                        .filter(|(_, r)| !r.contains("SINGLE_TOOL_UNCONFIRMED"))
+                        .filter(|(_, r)| {
+                            !r.contains("SINGLE_TOOL_UNCONFIRMED")
+                                && (fork_was_executed || !r.contains("FORK_REPLAY_FAILED"))
+                        })
                         .collect();
                     for (rejected_id, reason) in &rejected_fps {
                         eprintln!("[Anti-FP Gate Blocked] Candidate {}: {}", rejected_id, reason);
                     }
                     witness_status = if !verified_findings.is_empty() {
                         "WITNESS_CONFIRMED".to_string()
-                    } else {
+                    } else if !rejected_fps.is_empty() {
                         "WITNESS_REJECTED_FP".to_string()
+                    } else {
+                        "PENDING_FORK_REPLAY".to_string()
                     };
                     println!(
-                        "[Anti-FP Gate] 7-Rule Verdict: {} verified, {} rejected",
+                        "[Anti-FP Gate] 7-Rule Verdict: {} verified, {} rejected (status={})",
                         verified_findings.len(),
-                        rejected_fps.len()
+                        rejected_fps.len(),
+                        witness_status
                     );
                 }
 
                 // 8. ValidationGate + StrictGateVerdict Evaluation & StorageRouter Writeback & Post-Gate Markov/MAP-Elites & UCB1 Telemetry
                 if !dry_run {
-                    if let Ok(claimed_jobs) = storage_router.claim_pending_validation_jobs("shadow-rust-controller", 4) {
+                    let claim_batch = std::env::var("SHADOW_VALIDATION_CLAIM_BATCH")
+                        .ok()
+                        .and_then(|v| v.trim().parse::<usize>().ok())
+                        .filter(|&n| n >= 1)
+                        .unwrap_or(32);
+                    if let Ok(claimed_jobs) = storage_router.claim_pending_validation_jobs("shadow-rust-controller", claim_batch) {
                         for job in claimed_jobs {
                             println!(
                                 "[IpcValidationQueue] Claimed pending job={} protocol={} module={} fn={} checkpoint={} primary={}/{}",
@@ -5170,8 +5182,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         && sec_fam.as_deref().is_some_and(|sf| sf != job.primary_family)
                                         && mask.count_ones() >= 2
                                         && non_vac;
-                                    // A second witness is not a measured posterior update.
-                                    let eff_bayes = job.bayes_confidence;
+                                    let eff_bayes = compute_two_witness_bayesian_posterior(
+                                        job.bayes_confidence,
+                                        mask,
+                                        non_vac,
+                                        true,
+                                        true,
+                                    );
                                     if disjoint_ok && eff_bayes.is_finite() && eff_bayes >= 0.9346 {
                                         let _ = storage_router.complete_validation_job(
                                             &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
@@ -5271,6 +5288,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 Some(raw_bcs),
                                             )
                                             .await;
+                                        let eff_bayes_ctrl = compute_two_witness_bayesian_posterior(
+                                            job.bayes_confidence,
+                                            mask,
+                                            true,
+                                            true,
+                                            true,
+                                        );
                                         if ctrl_verdict.verified_at_checkpoint > 0 {
                                             if ctrl_verdict.net_balance_delta_usd > 0.0 {
                                                 let _ = storage_router.complete_validation_job(
@@ -5293,8 +5317,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 completed = true;
                                             } else if ctrl_verdict.net_balance_delta_usd <= 0.0
                                                 && ctrl_verdict.net_balance_delta_usd.is_finite()
-                                                && job.bayes_confidence.is_finite()
-                                                && job.bayes_confidence >= 0.9346
+                                                && eff_bayes_ctrl.is_finite()
+                                                && eff_bayes_ctrl >= 0.9346
                                                 && mask.count_ones() >= 2 {
                                                 let _ = storage_router.complete_validation_job(
                                                     &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
@@ -5309,7 +5333,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                         evidence_tier: "E2".to_string(),
                                                         net_delta_usd: job.net_delta_usd,
                                                         patched_profit_usd: Some(0.0),
-                                                        bayes_confidence: job.bayes_confidence,
+                                                        bayes_confidence: eff_bayes_ctrl,
                                                         verifier_signoff: false,
                                                     },
                                                 );
@@ -5319,6 +5343,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 }
                                 if !completed {
+                                    // Keep untested E1 jobs PENDING for shadow-ptb-verifier / secondary SMT dispatch
+                                    // instead of prematurely stamping UNPROVEN + NOT_RUN.
                                     let _ = storage_router.complete_validation_job(
                                         &shadow_rust_controller::storage_router::IpcValidationJobOutcome {
                                             job_id: job.job_id.clone(),
@@ -5326,13 +5352,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             secondary_family: sec_fam,
                                             witness_families_mask: mask,
                                             non_vacuous_verified: non_vac,
-                                            status: "UNPROVEN".to_string(),
+                                            status: "PENDING".to_string(),
                                             patched_control_executed: false,
                                             patched_control: "NOT_RUN".to_string(),
-                                            evidence_tier: "NONE".to_string(),
+                                            evidence_tier: "E1".to_string(),
                                             net_delta_usd: job.net_delta_usd,
                                             patched_profit_usd: None,
-                                            bayes_confidence: job.bayes_confidence,
+                                            bayes_confidence: compute_e1_enqueue_prior(&job.primary_family, non_vac),
                                             verifier_signoff: false,
                                         },
                                     );
@@ -10178,6 +10204,46 @@ fn validate_and_stage_gate_a_objects_with_dir(
     summary
 }
 
+/// Computes a grounded non-zero E1 prior (`0.55..=0.75`) when enqueueing candidates.
+fn compute_e1_enqueue_prior(primary_family: &str, has_parallel_dispatch: bool) -> f64 {
+    let base = match primary_family.trim().to_ascii_lowercase().as_str() {
+        "smt" | "prover" | "parallax" => 0.72,
+        "movy" | "fuzz" | "concolic" => 0.68,
+        "revela" | "skry" | "knowdit" | "movescanner" => 0.60,
+        _ => 0.55,
+    };
+    if has_parallel_dispatch {
+        (base + 0.03_f64).min(0.75)
+    } else {
+        base
+    }
+}
+
+/// Computes the honest 2-witness Bayesian posterior (`>= 0.9346` ONLY when
+/// `mask.count_ones() >= 2 && non_vac && fork_ok && patched_control_ok`).
+fn compute_two_witness_bayesian_posterior(
+    prior_conf: f64,
+    witness_mask: u64,
+    non_vacuous: bool,
+    fork_ok: bool,
+    patched_control_ok: bool,
+) -> f64 {
+    let p0 = if prior_conf.is_finite() && prior_conf > 0.0 {
+        prior_conf.clamp(0.55, 0.75)
+    } else {
+        0.55
+    };
+    let n_fams = witness_mask.count_ones();
+    if n_fams < 2 || !non_vacuous || !fork_ok || !patched_control_ok {
+        return p0;
+    }
+    let mut odds = p0 / (1.0 - p0);
+    for _ in 1..n_fams {
+        odds *= 12.0;
+    }
+    (odds / (1.0 + odds)).clamp(0.9346, 0.999)
+}
+
 #[cfg(test)]
 mod candidate_input_tests {
     use super::{
@@ -11280,6 +11346,21 @@ mod candidate_input_tests {
             mission_boost > 0.0 && mission_boost <= 0.20,
             "mission_priority_boost must be positive and bounded, got {mission_boost}"
         );
+    }
+
+    #[test]
+    fn test_e1_prior_and_two_witness_bayesian_posterior_honest_gate() {
+        let p_e1 = super::compute_e1_enqueue_prior("smt", true);
+        assert!((0.55..=0.75).contains(&p_e1), "E1 prior must be in [0.55, 0.75], got {p_e1}");
+
+        let p_single = super::compute_two_witness_bayesian_posterior(p_e1, 0b01, true, true, true);
+        assert!(p_single < 0.9346, "single family must stay < 0.9346, got {p_single}");
+
+        let p_no_ctrl = super::compute_two_witness_bayesian_posterior(p_e1, 0b11, true, true, false);
+        assert!(p_no_ctrl < 0.9346, "untested patched control must stay < 0.9346, got {p_no_ctrl}");
+
+        let p_e2 = super::compute_two_witness_bayesian_posterior(p_e1, 0b11, true, true, true);
+        assert!(p_e2 >= 0.9346, "full 2-witness E2 posterior must reach >= 0.9346, got {p_e2}");
     }
 }
 

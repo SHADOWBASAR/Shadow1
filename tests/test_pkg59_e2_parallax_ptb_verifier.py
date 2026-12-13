@@ -1262,3 +1262,52 @@ def test_pkg126_preflight_filters_missing_admin_cap_and_stale_objects(tmp_path: 
     assert "0x22ebd90555c6334525a1929f950f852777030037067169e5082a9b9566e2230f" not in default_probes.values()
     assert "0x0688081e78440262a5841d707f99b88a7d01f933106f4e45689e3c6b963d48f6" not in default_probes.values()
 
+
+def test_pkg126_bug4_loads_pending_and_not_run_and_updates_db_honestly(tmp_path: Path) -> None:
+    """Bug #4: load PENDING/CLAIMED/UNPROVEN+NOT_RUN, deprioritize string_tools, and write back honest statuses."""
+    db = tmp_path / "shadow_ipc_bus.sqlite3"
+    _create_fixture_db(db)
+    conn = sqlite3.connect(str(db))
+    conn.execute("UPDATE ipc_validation_queue SET status='PENDING', evidence_tier='E1', patched_control='NOT_RUN' WHERE queue_id IN (842, 846)")
+    conn.execute("UPDATE ipc_validation_queue SET status='UNPROVEN', evidence_tier='E1', patched_control='NOT_RUN' WHERE queue_id=884")
+    conn.execute(
+        "INSERT INTO ipc_validation_queue VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (901, "JOB-NOISE", "PROP_NOISE", "turbos", "string_tools", "bytes_to_u64",
+         "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
+         341905794, "Skry", "datalog", "", "", 1, 0, "PENDING", 0, "NOT_RUN", "E1", 0.0, 0.55, 0),
+    )
+    conn.commit()
+    conn.close()
+
+    cands, stats = verifier.load_e2_candidates_readonly(
+        db,
+        include_pending_e1=True,
+        max_queue_candidates=3,
+        max_extra_sat_witnesses=0,
+    )
+    # string_tools noise is deprioritized behind real protocol targets
+    assert len(cands) == 3
+    assert all(c.target_module != "string_tools" for c in cands)
+    assert stats["raw_e2_rows"] >= 3
+
+    # Verify honest writeback when readonly=False:
+    # JOB-1 (Supra::rule::set_price) gets differential profit+zero_loss in _FakeParallaxClient(True) -> VERIFIED_E2
+    # JOB-3/JOB-4 fail identically in _FakeParallaxClient(True) -> UNPROVEN with patched_control='PATCHED_ABORT'
+    res = verifier.verify_candidates_on_parallax(
+        db_path=db,
+        client=_FakeParallaxClient(simulate_profit_first=True),
+        include_pending_e1=True,
+        max_queue_candidates=3,
+        max_extra_sat=0,
+        readonly=False,
+    )
+    assert res["summary"]["total_simulated"] == 3
+
+    conn = sqlite3.connect(str(db))
+    rows = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT queue_id, status, patched_control FROM ipc_validation_queue").fetchall()}
+    conn.close()
+    assert rows[842][0] == "VERIFIED_E2"
+    assert rows[884][0] == "UNPROVEN"
+    assert rows[884][1] != "NOT_RUN"
+
+
