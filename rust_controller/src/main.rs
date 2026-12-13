@@ -4261,7 +4261,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         {
                             VmExecutionBridge::run_sui_compiler_build(
                                 pkg_path,
-                                &["--offline", "--lint"],
+                                &["--lint"],
                             )
                             .await
                             .ok()

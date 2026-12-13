@@ -521,6 +521,8 @@ pub fn resolve_sqlite_python_bin() -> String {
         }
     }
     for cand in [
+        "/srv/shadow/venvs/shadow-py312/bin/python",
+        "/srv/shadow/venvs/shadow-py312/bin/python3",
         ".venv/Scripts/python.exe",
         ".venv/bin/python3",
         "../.venv/Scripts/python.exe",
@@ -881,6 +883,8 @@ impl StorageRouter {
         let data_root = resolve_shadow_data_root();
         let root_venv_lin = data_root.parent().map(|p| p.join(".venv/bin/python3"));
         let python_candidates = [
+            "/srv/shadow/venvs/shadow-py312/bin/python",
+            "/srv/shadow/venvs/shadow-py312/bin/python3",
             "/opt/shadow/current/.venv/bin/python3",
             "/mnt/disks/shadow-data/Shadow1/.venv/bin/python3",
             "/home/or/shadow1/.venv/bin/python",

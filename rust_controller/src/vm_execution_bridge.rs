@@ -1619,7 +1619,7 @@ impl VmExecutionBridge {
         Ok(SuiCompilerAdapter::compute_package_digest(&refs))
     }
 
-    /// Compiles a Move package via `SuiCompilerAdapter` (`sui move build --offline --lint --path <pkg>`).
+    /// Compiles a Move package via `SuiCompilerAdapter` (`sui move build --lint --path <pkg>`).
     pub async fn run_sui_compiler_build(
         package_path: &Path,
         extra_args: &[&str],
@@ -1627,13 +1627,14 @@ impl VmExecutionBridge {
         let start = std::time::Instant::now();
         let pkg = package_path.to_path_buf();
         let mut extra: Vec<String> = Vec::new();
-        if !extra_args.iter().any(|a| *a == "--offline") {
-            extra.push("--offline".to_string());
+        for &arg in extra_args {
+            if arg != "--offline" && arg != "--skip-fetch-latest-git-deps" && !extra.iter().any(|a| a == arg) {
+                extra.push(arg.to_string());
+            }
         }
-        if !extra_args.iter().any(|a| *a == "--lint") {
+        if !extra.iter().any(|a| a == "--lint") {
             extra.push("--lint".to_string());
         }
-        extra.extend(extra_args.iter().map(|s| (*s).to_string()));
         let bin = if tokio::fs::try_exists("/usr/local/bin/sui")
             .await
             .unwrap_or(false)
@@ -2712,7 +2713,6 @@ impl VmExecutionBridge {
             .arg("move")
             .arg("prove")
             .arg("--dev")
-            .arg("--skip-fetch-latest-git-deps")
             .arg("--boogie-opt=/prover:z3 /timeout:30 /bv-arithmetic:true")
             .current_dir(resolved_dir)
             .kill_on_drop(true)
@@ -7262,6 +7262,7 @@ impl VmExecutionBridge {
                     !fname.starts_with('.')
                         && !fname_lc.ends_with(".tmp")
                         && !fname_lc.ends_with(".lock")
+                        && !fname_lc.ends_with(".json")
                         && !fname_lc.ends_with(".tree.json")
                         && fname_lc != "fuzz_meta.json"
                         && fname_lc != "args.json"
@@ -7276,7 +7277,8 @@ impl VmExecutionBridge {
                 let Ok(bytes) = std::fs::read(&cand) else {
                     continue;
                 };
-                if !Self::is_valid_movy_fuzz_input_json(&bytes) {
+                // Skip JSON SAT seeds: `movy sui replay-seed` requires binary LibAFL seeds (`movy-replay/src/exec.rs:162`).
+                if bytes.iter().find(|b| !b.is_ascii_whitespace()).is_some_and(|&b| b == b'{' || b == b'[') {
                     continue;
                 }
                 let preview = String::from_utf8_lossy(&bytes[..bytes.len().min(32 * 1024)]).to_lowercase();
@@ -7342,9 +7344,17 @@ impl VmExecutionBridge {
                 .or_else(|| ctx.seed_path.clone());
             if let Some(seed) = matched_seed {
                 let seed_ok = seed.is_file()
-                    && std::fs::read(&seed)
-                        .ok()
-                        .is_some_and(|b| b.len() >= 32 && Self::is_valid_movy_fuzz_input_json(&b));
+                    && !seed
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+                    && std::fs::read(&seed).ok().is_some_and(|b| {
+                        b.len() >= 32
+                            && !b
+                                .iter()
+                                .find(|x| !x.is_ascii_whitespace())
+                                .is_some_and(|&x| x == b'{' || x == b'[')
+                    });
                 if env_bin.is_file() && seed_ok {
                     let meta_ok = ctx
                         .fuzz_meta_path
@@ -7749,6 +7759,33 @@ impl VmExecutionBridge {
         }
     }
 
+    /// Builds CLI arguments for `/usr/local/bin/skry` wrapper (`[input_path]`, NEVER `"analyze"`).
+    pub fn build_skry_wrapper_args(
+        abs_target: &Path,
+        run_dir: &Path,
+        facts_dir: &Path,
+        cap_dir: &Path,
+        edge_filter: Option<&str>,
+    ) -> Vec<String> {
+        let mut w_args = vec![
+            abs_target.display().to_string(),
+            "-o".to_string(),
+            "json".to_string(),
+            "-O".to_string(),
+            run_dir.display().to_string(),
+            "--skip-tests".to_string(),
+            "--dump-facts".to_string(),
+            facts_dir.display().to_string(),
+            "--dump-cap-graph".to_string(),
+            cap_dir.display().to_string(),
+        ];
+        if let Some(rule) = edge_filter {
+            w_args.push("--rule".to_string());
+            w_args.push(rule.to_string());
+        }
+        w_args
+    }
+
     /// Executes Skry Datalog CPG fact & capability graph extraction in deterministic non-LLM mode (`SKRY_NO_LLM=1`).
     pub async fn run_skry_datalog_cpg(
         source_file: &Path,
@@ -7815,23 +7852,14 @@ impl VmExecutionBridge {
             if let Some(ref wrapper_bin) = skry_bin_opt.filter(|bin| Self::skry_wrapper_interpreter_available(Path::new(bin))) {
                 // Prefer the installed `/usr/local/bin/skry` wrapper (`#15`): auto-injects `-r "$SKRY_ROOT/rules" --skip-tests`,
                 // suppresses the 8 `[LLM]` rules when `SKRY_NO_LLM=1`, and writes `OUT-<pkg>.json` + `.facts.md`.
-                let mut w_args = vec![
-                    "analyze".to_string(),
-                    abs_target.display().to_string(),
-                    "-o".to_string(),
-                    "json".to_string(),
-                    "-O".to_string(),
-                    run_dir.display().to_string(),
-                    "--skip-tests".to_string(),
-                    "--dump-facts".to_string(),
-                    facts_dir.display().to_string(),
-                    "--dump-cap-graph".to_string(),
-                    cap_dir.display().to_string(),
-                ];
-                if let Some(rule) = edge_filter {
-                    w_args.push("--rule".to_string());
-                    w_args.push(rule.to_string());
-                }
+                // Note: `skry` takes `[input_path]` directly (NO `analyze` subcommand).
+                let w_args = Self::build_skry_wrapper_args(
+                    &abs_target,
+                    &run_dir,
+                    &facts_dir,
+                    &cap_dir,
+                    edge_filter,
+                );
                 (wrapper_bin.clone(), w_args, None, true)
             } else if let Some(ref skry_root) = skry_src_opt {
                 let root_clone = skry_root.clone();
@@ -7888,8 +7916,8 @@ impl VmExecutionBridge {
                 let mut stdout = String::from_utf8_lossy(&out.stdout).to_string();
                 let mut stderr = String::from_utf8_lossy(&out.stderr).to_string();
 
-                // Fallback when a native/wrapper `skry` binary rejects `--dump-facts` / `analyze`:
-                // retry once with `skry analyze <target> -o json` (still non-interactive with null stdin).
+                // Fallback when a native/wrapper `skry` binary rejects `--dump-facts`:
+                // retry once with `skry <target> -o json` (still non-interactive with null stdin).
                 let combined_lc = format!("{}\n{}", stdout, stderr).to_ascii_lowercase();
                 if used_wrapper_bin
                     && raw_code != 0
@@ -7899,7 +7927,7 @@ impl VmExecutionBridge {
                 {
                     let mut retry_cmd = tokio::process::Command::new(&program);
                     retry_cmd
-                        .args(["analyze", &abs_target.display().to_string(), "-o", "json"])
+                        .args([&abs_target.display().to_string(), "-o", "json"])
                         .env("SKRY_NO_LLM", "1")
                         .env("SKRY_SKIP_LLM", "1")
                         .env("SKRY_LLM_MODE", "skip")
@@ -8882,12 +8910,12 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(&base).unwrap();
 
-        let seed = base.join("seed.json");
+        let seed = base.join("seed.bin");
         let env_bin = base.join("env.bin");
         let compact_meta = base.join("compact_fuzz_meta.json");
         let oversized_meta = base.join("oversized_fuzz_meta.json");
 
-        std::fs::write(&seed, r#"{"sequence":{"inputs":[],"commands":[]},"display":"test_seed"}"#).unwrap();
+        std::fs::write(&seed, [0xA1u8; 64]).unwrap();
         std::fs::write(&env_bin, b"ENV_DATA").unwrap();
         std::fs::write(&compact_meta, b"{\"compact\":true}").unwrap();
         {
@@ -9105,12 +9133,13 @@ mod tests {
         let snap = base.join("snap");
         let crashes = snap.join("crashes");
         std::fs::create_dir_all(&crashes).unwrap();
-        std::fs::write(crashes.join("0.json"), r#"{"sequence":{"inputs":[],"commands":[]},"module":"unrelated","fn":"noop","pad":"1234567890"}"#).unwrap();
-        std::fs::write(crashes.join("1.json"), r#"{"sequence":{"inputs":[],"commands":[]},"module":"lending_market","fn":"liquidate","tag":"prod"}"#).unwrap();
-        std::fs::write(crashes.join("5578.json"), r#"{"sequence":{"inputs":[],"commands":[]},"module":"lending_market","fn":"liquidate","suite":"isolated_markets"}"#).unwrap();
+        std::fs::write(crashes.join("0.bin"), b"LIBAFL\x00\x01module=unrelated;fn=noop;pad=1234567890").unwrap();
+        std::fs::write(crashes.join("1.bin"), b"LIBAFL\x00\x01module=lending_market;fn=liquidate;tag=prod").unwrap();
+        std::fs::write(crashes.join("5578.bin"), b"LIBAFL\x00\x01module=lending_market;fn=liquidate;suite=isolated_markets").unwrap();
+        std::fs::write(crashes.join("9999.json"), r#"{"sequence":{"inputs":[],"commands":[]},"module":"lending_market","fn":"liquidate"}"#).unwrap();
 
         let matched = VmExecutionBridge::find_compact_replay_seed_for_target(&snap, "lending_market", "liquidate").unwrap();
-        assert_eq!(matched.file_name().and_then(|n| n.to_str()), Some("1.json"));
+        assert_eq!(matched.file_name().and_then(|n| n.to_str()), Some("1.bin"));
 
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -9501,6 +9530,36 @@ mod tests {
         // Clap boolean env pairs must strictly emit "true" (never "1")
         let env_pairs = VmExecutionBridge::movy_force_removal_env_pairs();
         assert_eq!(env_pairs, [("MOVY_FORCE_REMOVAL", "true"), ("MOVY_FORCE_REMOVAl", "true")]);
+
+        // Skry wrapper args must pass target path directly as args[0], NEVER "analyze"
+        let skry_args = VmExecutionBridge::build_skry_wrapper_args(
+            Path::new("/srv/shadow/ref/move_targets/aftermath"),
+            Path::new("/tmp/skry_run"),
+            Path::new("/tmp/skry_run/facts"),
+            Path::new("/tmp/skry_run/cap_graph"),
+            None,
+        );
+        assert_ne!(skry_args[0], "analyze", "skry CLI does not take an analyze subcommand");
+        assert_eq!(skry_args[0], "/srv/shadow/ref/move_targets/aftermath");
+
+        // Concolic seed scanner must skip .json SAT seeds and accept binary LibAFL seeds
+        let seed_base = std::env::temp_dir().join(format!("shadow_concolic_bin_seed_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&seed_base);
+        let seeds_dir = seed_base.join("seeds");
+        std::fs::create_dir_all(&seeds_dir).unwrap();
+        std::fs::write(
+            seeds_dir.join("sat_seed.json"),
+            r#"{"sequence":{"inputs":[],"commands":[]},"display":"sat_json"}"#,
+        )
+        .unwrap();
+        assert!(
+            VmExecutionBridge::find_compact_replay_seed_for_target(&seed_base, "", "").is_none(),
+            "JSON SAT seeds must be skipped for movy sui replay-seed"
+        );
+        std::fs::write(seeds_dir.join("libafl_seed_0001"), vec![0xA1u8; 64]).unwrap();
+        let bin_seed = VmExecutionBridge::find_compact_replay_seed_for_target(&seed_base, "", "");
+        assert!(bin_seed.is_some(), "binary LibAFL seed must be accepted");
+        let _ = std::fs::remove_dir_all(&seed_base);
 
         // Atomic tmp+rename solver_witnesses.json -> movy_control_<target>.json handoff
         let base = std::env::temp_dir().join(format!("shadow_witness_handoff_{}", std::process::id()));
