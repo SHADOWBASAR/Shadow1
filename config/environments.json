@@ -1,6 +1,6 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-13T12:05:00+01:00",
+  "updated_at": "2026-12-13T23:27:00+01:00",
   "active_pkg": "PKG-125",
   "completed_through_pkg": "PKG-125",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
@@ -69,16 +69,17 @@
     "PRODUCTION_AZURE": {
       "role": "Active 8-vCPU / 64-GiB RAM Azure Heavy Node (Standard_E8ds_v4, 128 GB OS SSD + 295 GB NVMe on /mnt, ports 22, 9090, 9101, eastus Zone 1)",
       "host": "shadow-azure-worker (public IP 20.55.83.42, internal IP 172.16.0.4, azureuser, eastus zone 1, rg-ersinb-6722)",
-      "verified_commit": "45198926",
-      "verified_controller_sha256_prefix": "501bee61",
+      "verified_commit": "74cf6b3c",
+      "verified_controller_sha256_prefix": "fbfe1834",
       "verified_movy_sha256_prefix": "c6f7cff4",
       "active_services_and_timers": [
         "shadow-rust-controller.service",
         "shadow-movy-orchestrator.service",
         "shadow-formal-worker.service",
-        "shadow-prometheus-exporter.service"
+        "shadow-prometheus-exporter.service",
+        "shadow-ptb-verifier.service (ExecMainStatus=0, 0 SQLite CHECK errors)"
       ],
-      "operational_status": "ACTIVE_RUNNING_VERIFIED (4/4 systemd units active on commit 45198926; Ubuntu 22.04.5 LTS, 8 vCPU Intel Xeon Platinum 8272CL, 64 GiB RAM, 295 GB NVMe, ports 22/9090/9101 open)",
+      "operational_status": "ACTIVE_RUNNING_VERIFIED (on commit 74cf6b3c; shadow-ptb-verifier ExecMainStatus=0, 1,140 queue rows processed: ZERO_LOSS_PASS 524, ERROR 616, E2=0, E3=0; Ubuntu 22.04.5 LTS, 8 vCPU Intel Xeon Platinum 8272CL, 64 GiB RAM, 295 GB NVMe, ports 22/9090/9101 open)",
       "reachability_note": "Reachable via ssh -i ~/.ssh/id_rsa azureuser@20.55.83.42; NSG shadow-azure-workerNSG allows 22, 9090, 9101",
       "historical_archive_node": "40.90.237.97 (deallocated historical)",
       "verified_mainnet_fork_checkpoint": 341905794
@@ -109,8 +110,8 @@
     "PRODUCTION_GCP_ACTIVE": {
       "role": "Active 8-vCPU / 64-GiB RAM GCP Secondary Worker Node (n2-highmem-8, 120 GB balanced SSD, Cloud NAT shadow-nat, project groovy-camera-517513-i1, europe-west3-b)",
       "host": "shadow-gcp-worker (project groovy-camera-517513-i1, internal IP 10.156.0.2, ersin_antifalsebounty_de, europe-west3-b)",
-      "verified_commit": "45198926",
-      "operational_status": "ACTIVE_RUNNING_VERIFIED (Ubuntu 22.04.5 LTS, 8 vCPU, 64 GiB RAM, Python 3.12, .NET 8 SDK, Cloud NAT shadow-nat enabled)",
+      "verified_commit": "74cf6b3c",
+      "operational_status": "ACTIVE_RUNNING_VERIFIED (converged on commit 74cf6b3c; Ubuntu 22.04.5 LTS, 8 vCPU, 64 GiB RAM, Python 3.12, .NET 8 SDK, Cloud NAT shadow-nat enabled)",
       "reachability_note": "Reachable via gcloud compute ssh shadow-gcp-worker --project=groovy-camera-517513-i1 --zone=europe-west3-b --tunnel-through-iap",
       "historical_suspended_nodes": [
         "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, SUSPENDED_HISTORICAL)",
@@ -121,11 +122,11 @@
     "PRODUCTION_GCP": {
       "role": "Active 12-vCPU / 112-GiB RAM GCP POC Primary Execution Node (n2-custom-12-114688-ext, 200 GB /srv/shadow, Cloud NAT shadow-poc-nat, 4/4 unthrottled systemd units active, live SSH bridge to Azure 20.55.83.42)",
       "host": "shadow-spot-recovery (project cs-poc-ztew0bop6s0tpsplajemt7d, europe-west3-a, IAP)",
-      "operational_status": "ACTIVE_RUNNING_VERIFIED (4/4 unthrottled systemd units active on commit 45198926; Cloud NAT shadow-poc-nat; live SSH bridge to Azure 20.55.83.42 verified)",
+      "operational_status": "ACTIVE_RUNNING_VERIFIED (converged on commit 74cf6b3c; shadow-ptb-verifier ExecMainStatus=0, total_simulated=33, execution_success_count=1, 670 processed / 308 PENDING, E2=0, E3=0; Cloud NAT shadow-poc-nat; live SSH bridge to Azure 20.55.83.42 verified)",
       "active_release_path": "/opt/shadow/current",
       "verified_release_target": "/opt/shadow/current -> /srv/shadow/staging/Shadow1",
-      "verified_commit": "45198926",
-      "verified_controller_sha256_prefix": "1356c367",
+      "verified_commit": "74cf6b3c",
+      "verified_controller_sha256_prefix": "330ce17f",
       "verified_mainnet_fork_checkpoint": 341905794,
       "ipc_shm_root": "/dev/shm/shadow_ipc",
       "active_services_and_timers": [

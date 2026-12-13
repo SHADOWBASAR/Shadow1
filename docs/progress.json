@@ -2160,5 +2160,58 @@
     "E3": 0,
     "core_loop_accepted": true,
     "full_loop_accepted": false
+  },
+  "pkg126b_v23_4_unblocked_e1_to_e2_ptb_pipeline_2026_12_13": {
+    "date": "2026-12-13",
+    "stage": "PKG-126B",
+    "version": "v23.4",
+    "status": "COMPLETED_VERIFIED_AND_DEPLOYED",
+    "verified_commit": "74cf6b3c",
+    "ci_and_tests": {
+      "github_actions_run": 49163377080,
+      "github_ci_status": "success",
+      "sonarqube_pr_3": "PASSED",
+      "rust_lib_tests": "132/132",
+      "rust_workspace_tests": "80/80",
+      "ptb_pytest": "25/25"
+    },
+    "live_vm_rollout_74cf6b3c": {
+      "azure_shadow_worker": {
+        "host": "shadow-azure-worker (20.55.83.42)",
+        "controller_sha256_prefix": "fbfe1834",
+        "ptb_verifier_service": "ExecMainStatus=0 (0 SQLite CHECK errors)",
+        "total_simulated": "161 -> 44",
+        "execution_success_count": 1,
+        "execution_classification": "READ_ONLY_GETTER_NON_EXPLOIT (net_delta_usd=-0.001608)",
+        "queue_processed": 1140,
+        "queue_breakdown": {
+          "ZERO_LOSS_PASS": 524,
+          "ERROR": 616
+        },
+        "E2": 0,
+        "E3": 0
+      },
+      "gcp_spot_recovery": {
+        "host": "shadow-spot-recovery (cs-poc-ztew0bop6s0tpsplajemt7d)",
+        "controller_sha256_prefix": "330ce17f",
+        "ptb_verifier_service": "ExecMainStatus=0",
+        "total_simulated": 33,
+        "execution_success_count": 1,
+        "queue_processed": 670,
+        "queue_remaining_pending": 308,
+        "E2": 0,
+        "E3": 0
+      },
+      "gcp_secondary_worker": {
+        "host": "shadow-gcp-worker (groovy-camera-517513-i1)",
+        "status": "converged on 74cf6b3c",
+        "E2": 0,
+        "E3": 0
+      }
+    },
+    "E2": 0,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
   }
 }
