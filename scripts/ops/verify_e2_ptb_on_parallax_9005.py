@@ -3910,6 +3910,31 @@ def validate_candidate_ptb_preflight(
     return {"ok": True, "skip_reason": None, "detail": ""}
 
 
+def _map_patched_control_check_value(
+    ctrl_class: str,
+    *,
+    patched_zero_loss: bool = False,
+    is_error: bool = False,
+) -> str:
+    """Map PTB control classification to SQLite CHECK constraint: ('NOT_RUN','ZERO_LOSS_PASS','REPRODUCED_FP','ERROR')."""
+    cls = str(ctrl_class or "").strip().upper()
+    if cls in ("NOT_RUN", "ZERO_LOSS_PASS", "REPRODUCED_FP", "ERROR"):
+        return cls
+    if is_error or cls in ("CONTROL_ERROR", "CONTROL_TRANSPORT_ERROR", "CANDIDATE_GRPC_ERROR"):
+        return "ERROR"
+    if cls in ("ZERO_LOSS_PASS", "PATCHED_ABORT") or patched_zero_loss:
+        return "ZERO_LOSS_PASS"
+    if cls in (
+        "CONTROL_FAILED_LOSS_DETECTED",
+        "UNPROVEN_NO_DISTINCT_STATE",
+        "FAIL_CLOSED_IDENTICAL_FAILURE",
+        "READ_ONLY_GETTER_NON_EXPLOIT",
+        "REJECTED_NON_DIFFERENTIAL",
+    ):
+        return "REPRODUCED_FP"
+    return "ERROR"
+
+
 def _writeback_queue_outcomes(
     db_path: Path,
     receipts: Sequence[Mapping[str, Any]],
@@ -3922,6 +3947,7 @@ def _writeback_queue_outcomes(
     try:
         cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(ipc_validation_queue)").fetchall()}
         has_patched_col = "patched_control" in cols
+        has_patched_exec_col = "patched_control_executed" in cols
         has_tier_col = "evidence_tier" in cols
         has_delta_col = "net_delta_usd" in cols
 
@@ -3932,17 +3958,60 @@ def _writeback_queue_outcomes(
             e2_ok = bool(rec.get("e2_eligible"))
             e3_ok = bool(rec.get("e3_eligible"))
             patched_ctrl = rec.get("patched_control") or {}
-            ctrl_class = str(patched_ctrl.get("control_classification") or "EXECUTED")
-            new_status = "VERIFIED_E2" if e2_ok else "UNPROVEN"
-            new_tier = "E3" if e3_ok else ("E2" if e2_ok else "E1")
+            ctrl_class = str(patched_ctrl.get("control_classification") or "ERROR")
+            patched_zero_loss = bool(patched_ctrl.get("patched_zero_loss", False))
+            mapped_patched = _map_patched_control_check_value(
+                ctrl_class,
+                patched_zero_loss=patched_zero_loss,
+            )
             delta_usd = float(rec.get("net_delta_usd") or 0.0)
 
             for qid in qids:
+                row_meta = None
+                if has_tier_col:
+                    row_meta = conn.execute(
+                        "SELECT secondary_tool, secondary_family, primary_family, "
+                        "COALESCE(witness_families_mask, 0), COALESCE(non_vacuous_verified, 0), "
+                        "COALESCE(bayes_confidence, 0.0) "
+                        "FROM ipc_validation_queue WHERE queue_id = ?",
+                        (qid,),
+                    ).fetchone()
+
+                can_promote_e2 = False
+                if e2_ok and mapped_patched == "ZERO_LOSS_PASS":
+                    if row_meta is None:
+                        can_promote_e2 = True
+                    else:
+                        sec_tool, sec_fam, prim_fam, wf_mask, non_vac, bayes = row_meta
+                        can_promote_e2 = bool(
+                            sec_tool is not None
+                            and sec_fam is not None
+                            and str(prim_fam) != str(sec_fam)
+                            and int(wf_mask) > 0
+                            and (int(wf_mask) & (int(wf_mask) - 1)) != 0
+                            and int(non_vac) == 1
+                            and float(bayes) >= 0.9346
+                        )
+
+                if e2_ok and not can_promote_e2:
+                    # Keep PENDING so rust_controller/2nd-witness gate can pair independent witness without violating CHECK
+                    new_status = "PENDING"
+                    new_tier = "E1"
+                elif can_promote_e2:
+                    new_status = "VERIFIED_E2"
+                    new_tier = "E2"
+                else:
+                    new_status = "UNPROVEN"
+                    new_tier = "NONE"
+
                 sets = ["status = ?"]
                 params: list[Any] = [new_status]
+                if has_patched_exec_col:
+                    sets.append("patched_control_executed = ?")
+                    params.append(1 if mapped_patched in ("ZERO_LOSS_PASS", "REPRODUCED_FP") else 0)
                 if has_patched_col:
                     sets.append("patched_control = ?")
-                    params.append(ctrl_class)
+                    params.append(mapped_patched)
                 if has_tier_col:
                     sets.append("evidence_tier = ?")
                     params.append(new_tier)
@@ -3958,18 +4027,16 @@ def _writeback_queue_outcomes(
 
         for sk in skipped_preflight:
             qids = [int(q) for q in (sk.get("queue_ids") or []) if int(q) > 0]
-            reason = str(sk.get("skip_reason") or "PREFLIGHT_SKIPPED")
             for qid in qids:
+                sets = ["status = 'UNPROVEN'"]
                 if has_patched_col:
-                    conn.execute(
-                        "UPDATE ipc_validation_queue SET status = 'UNPROVEN', patched_control = ? WHERE queue_id = ?",
-                        (reason, qid),
-                    )
-                else:
-                    conn.execute(
-                        "UPDATE ipc_validation_queue SET status = 'UNPROVEN' WHERE queue_id = ?",
-                        (qid,),
-                    )
+                    sets.append("patched_control = 'ERROR'")
+                if has_tier_col:
+                    sets.append("evidence_tier = 'NONE'")
+                conn.execute(
+                    f"UPDATE ipc_validation_queue SET {', '.join(sets)} WHERE queue_id = ?",
+                    (qid,),
+                )
                 updated += 1
         conn.commit()
     finally:

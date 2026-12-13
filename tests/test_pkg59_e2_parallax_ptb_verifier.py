@@ -1264,17 +1264,76 @@ def test_pkg126_preflight_filters_missing_admin_cap_and_stale_objects(tmp_path: 
 
 
 def test_pkg126_bug4_loads_pending_and_not_run_and_updates_db_honestly(tmp_path: Path) -> None:
-    """Bug #4: load PENDING/CLAIMED/UNPROVEN+NOT_RUN, deprioritize string_tools, and write back honest statuses."""
+    """Bug #4: load PENDING/CLAIMED/UNPROVEN+NOT_RUN, deprioritize string_tools, and enforce real SQLite CHECKs."""
     db = tmp_path / "shadow_ipc_bus.sqlite3"
-    _create_fixture_db(db)
     conn = sqlite3.connect(str(db))
-    conn.execute("UPDATE ipc_validation_queue SET status='PENDING', evidence_tier='E1', patched_control='NOT_RUN' WHERE queue_id IN (842, 846)")
-    conn.execute("UPDATE ipc_validation_queue SET status='UNPROVEN', evidence_tier='E1', patched_control='NOT_RUN' WHERE queue_id=884")
     conn.execute(
+        """
+        CREATE TABLE ipc_validation_queue (
+            queue_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            job_id TEXT NOT NULL UNIQUE,
+            property_id TEXT NOT NULL,
+            target_protocol TEXT NOT NULL,
+            target_module TEXT NOT NULL,
+            target_function TEXT NOT NULL,
+            package_digest TEXT NOT NULL,
+            checkpoint INTEGER NOT NULL,
+            primary_tool TEXT NOT NULL,
+            primary_family TEXT NOT NULL,
+            secondary_tool TEXT,
+            secondary_family TEXT,
+            witness_families_mask INTEGER NOT NULL DEFAULT 0,
+            non_vacuous_verified INTEGER NOT NULL DEFAULT 0 CHECK (non_vacuous_verified IN (0,1)),
+            status TEXT NOT NULL CHECK (status IN ('PENDING','CLAIMED','VERIFIED_E2','VERIFIED_E3','UNPROVEN','FALSIFIED','TIMEOUT','TOOL_UNAVAILABLE')),
+            patched_control_executed INTEGER NOT NULL DEFAULT 0 CHECK (patched_control_executed IN (0,1)),
+            patched_control TEXT NOT NULL DEFAULT 'NOT_RUN' CHECK (patched_control IN ('NOT_RUN','ZERO_LOSS_PASS','REPRODUCED_FP','ERROR')),
+            evidence_tier TEXT NOT NULL DEFAULT 'E1' CHECK (evidence_tier IN ('E1','E2','E3','NONE')),
+            net_delta_usd REAL NOT NULL DEFAULT 0.0,
+            bayes_confidence REAL NOT NULL DEFAULT 0.0,
+            verifier_signoff INTEGER NOT NULL DEFAULT 0 CHECK (verifier_signoff IN (0,1)),
+            CHECK (status NOT IN ('UNPROVEN','FALSIFIED','TIMEOUT','TOOL_UNAVAILABLE') OR evidence_tier = 'NONE'),
+            CHECK (status != 'VERIFIED_E2' OR evidence_tier = 'E2'),
+            CHECK (evidence_tier != 'E2' OR (
+                status = 'VERIFIED_E2'
+                AND secondary_tool IS NOT NULL
+                AND secondary_family IS NOT NULL
+                AND primary_family != secondary_family
+                AND witness_families_mask > 0
+                AND (witness_families_mask & (witness_families_mask - 1)) != 0
+                AND non_vacuous_verified = 1
+                AND patched_control_executed = 1
+                AND patched_control = 'ZERO_LOSS_PASS'
+                AND bayes_confidence >= 0.9346
+            ))
+        );
+        """
+    )
+    conn.execute(
+        """
+        CREATE TABLE ipc_smt_witnesses (
+            witness_id TEXT PRIMARY KEY,
+            property_id TEXT NOT NULL,
+            target_module TEXT NOT NULL,
+            target_function TEXT NOT NULL,
+            package_digest TEXT NOT NULL,
+            solver_family TEXT NOT NULL,
+            witness_bcs BLOB,
+            sat_status TEXT,
+            bytecode_grounded INTEGER,
+            non_vacuous_state TEXT,
+            created_at_ms INTEGER
+        );
+        """
+    )
+    rows = [
+        (842, "JOB-1", "PROP_DYN_SUPRA_RULE_458", "Supra", "rule", "set_price", "0x506a6f1400000000000000000000000000000000000000000000000000a5f321", 341905794, "Movy", "fuzzer", "z3", "smt", 66, 1, "PENDING", 0, "NOT_RUN", "E1", 0.0, 0.934615, 0),
+        (884, "JOB-3", "PROP_DYN_SWITCHBOARD_RULE_636", "Switchboard", "rule", "assert_price_not_stale", "0x0688081e78440262a5841d707f99b88a7d01f933106f4e45689e3c6b963d48f6", 341905794, "Movy", "fuzzer", "z3", "smt", 66, 1, "UNPROVEN", 0, "NOT_RUN", "NONE", 0.0, 0.55, 0),
+        (888, "JOB-4", "PROP_DYN_PYTH_PRICE_INFO_760", "Pyth", "price_info", "new_price_info_object", "0x04e20ddf36af412a4096f9014f4a565af9e812db9a05cc40254846cf6ed0ad91", 341905794, "MoveScanner", "scanner", "cvc5", "smt", 34, 1, "PENDING", 0, "NOT_RUN", "E1", 0.0, 0.934615, 0),
+        (901, "JOB-NOISE", "PROP_NOISE", "turbos", "string_tools", "bytes_to_u64", "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1", 341905794, "Skry", "datalog", None, None, 1, 0, "PENDING", 0, "NOT_RUN", "E1", 0.0, 0.55, 0),
+    ]
+    conn.executemany(
         "INSERT INTO ipc_validation_queue VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (901, "JOB-NOISE", "PROP_NOISE", "turbos", "string_tools", "bytes_to_u64",
-         "0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",
-         341905794, "Skry", "datalog", "", "", 1, 0, "PENDING", 0, "NOT_RUN", "E1", 0.0, 0.55, 0),
+        rows,
     )
     conn.commit()
     conn.close()
@@ -1285,14 +1344,10 @@ def test_pkg126_bug4_loads_pending_and_not_run_and_updates_db_honestly(tmp_path:
         max_queue_candidates=3,
         max_extra_sat_witnesses=0,
     )
-    # string_tools noise is deprioritized behind real protocol targets
     assert len(cands) == 3
     assert all(c.target_module != "string_tools" for c in cands)
     assert stats["raw_e2_rows"] >= 3
 
-    # Verify honest writeback when readonly=False:
-    # JOB-1 (Supra::rule::set_price) gets differential profit+zero_loss in _FakeParallaxClient(True) -> VERIFIED_E2
-    # JOB-3/JOB-4 fail identically in _FakeParallaxClient(True) -> UNPROVEN with patched_control='PATCHED_ABORT'
     res = verifier.verify_candidates_on_parallax(
         db_path=db,
         client=_FakeParallaxClient(simulate_profit_first=True),
@@ -1304,10 +1359,15 @@ def test_pkg126_bug4_loads_pending_and_not_run_and_updates_db_honestly(tmp_path:
     assert res["summary"]["total_simulated"] == 3
 
     conn = sqlite3.connect(str(db))
-    rows = {r[0]: (r[1], r[2]) for r in conn.execute("SELECT queue_id, status, patched_control FROM ipc_validation_queue").fetchall()}
+    out_rows = {
+        r[0]: (r[1], r[2], r[3])
+        for r in conn.execute("SELECT queue_id, status, patched_control, evidence_tier FROM ipc_validation_queue").fetchall()
+    }
     conn.close()
-    assert rows[842][0] == "VERIFIED_E2"
-    assert rows[884][0] == "UNPROVEN"
-    assert rows[884][1] != "NOT_RUN"
+    assert out_rows[842] == ("VERIFIED_E2", "ZERO_LOSS_PASS", "E2")
+    assert out_rows[884] == ("UNPROVEN", "ZERO_LOSS_PASS", "NONE")
+    assert verifier._map_patched_control_check_value("MISSING_ONCHAIN_OBJECT_FOR_PARAM") == "ERROR"
+    assert verifier._map_patched_control_check_value("PATCHED_ABORT", patched_zero_loss=True) == "ZERO_LOSS_PASS"
+    assert verifier._map_patched_control_check_value("FAIL_CLOSED_IDENTICAL_FAILURE") == "REPRODUCED_FP"
 
 
