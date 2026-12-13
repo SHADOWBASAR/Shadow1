@@ -24,7 +24,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "f1ccc6cb"
+      "head": "1755ad9f"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -40,7 +40,7 @@
     }
   },
   "cloud_and_hardware_topology": {
-    "verified_commit": "f1ccc6cb",
+    "verified_commit": "1755ad9f",
     "azure_heavy_vm": {
       "name": "shadow-azure-worker",
       "sku": "Standard_E8ds_v4",
@@ -50,8 +50,11 @@
       "zone": "1",
       "resource_group": "rg-ersinb-6722",
       "systemd_units": "4/4 active",
-      "controller_sha256_prefix": "501bee61",
+      "controller_sha256_prefix": "cd66fd5c",
       "movy_sha256_prefix": "c6f7cff4",
+      "live_movy_count": 9,
+      "load": 10.56,
+      "live_artifacts": "call_graph.dot 716B, type_graph.dot 237B, static_analysis.json 15K (45 findings), sui test 438K (rc=0), exit=2: 0, exit=101: 0",
       "status": "ACTIVE_RUNNING_VERIFIED",
       "historical_archive": "40.90.237.97 (deallocated)"
     },
@@ -63,7 +66,11 @@
       "specs": "12 vCPU / 112 GiB RAM / 200 GB /srv/shadow",
       "cloud_nat": "shadow-poc-nat",
       "systemd_units": "4/4 unthrottled active",
-      "controller_sha256_prefix": "1356c367",
+      "controller_sha256_prefix": "a1ee9da3",
+      "live_movy_count": 8,
+      "load": 9.72,
+      "kuzu_l2_arrow_rows": 14474,
+      "live_artifacts": "call_graph.dot 920B, type_graph.dot 2,020B, static_analysis.json 5,666B (18 findings), exit=2: 0, exit=101: 1 (Movy_Concolic NotApplicable)",
       "ssh_bridge_to_azure": "20.55.83.42 verified",
       "transport": "IAP",
       "status": "ACTIVE_RUNNING_VERIFIED"
@@ -75,6 +82,10 @@
       "machine_type": "n2-highmem-8",
       "specs": "8 vCPU / 64 GiB RAM",
       "cloud_nat": "shadow-nat",
+      "controller_sha256_prefix": "0f5d58e3",
+      "live_movy_count": 9,
+      "load": 12.91,
+      "journal_errors": "exit=2: 0, exit=101: 0, invalid value '1': 0",
       "transport": "IAP",
       "status": "ACTIVE_RUNNING_VERIFIED"
     },

@@ -2115,5 +2115,50 @@
     "E3": 0,
     "core_loop_accepted": true,
     "full_loop_accepted": false
+  },
+  "pkg126_v23_3_full_movy_wiring_and_mermaid_repair_2026_12_13": {
+    "date": "2026-12-13",
+    "stage": "PKG-126",
+    "version": "v23.3",
+    "chapters": "Master §54, Impl Kap. 49, CAP44 §44.9",
+    "status": "COMPLETED_VERIFIED_AND_DEPLOYED",
+    "verified_commit": "1755ad9f",
+    "wave1_commit": "f1ccc6cb",
+    "wave1_closures": {
+      "movy_subcommands": "10/10 wired, -t/--trace CLI fix, exit=2 and exit=101 fixes",
+      "crates_movy_adapted": "10 real callers wired",
+      "w2_version_skew": "online shared-object upgrade differ integrated",
+      "math_operators": "Eisenberg-Noe & Supra-DIIM wired natively in Rust",
+      "mermaid_linter": "tests/test_mermaid_docs_lint.py (0 <br>, quoted labels)"
+    },
+    "live_vm_parity_1755ad9f": {
+      "azure_shadow_worker": {
+        "host": "shadow-azure-worker (20.55.83.42)",
+        "controller_sha256_prefix": "cd66fd5c",
+        "live_movy_count": 9,
+        "load": 10.56,
+        "artifacts": "call_graph.dot 716B, type_graph.dot 237B, static_analysis.json 15K (45 findings), sui test 438K (rc=0)",
+        "journal_errors": "exit=2: 0, exit=101: 0, invalid value '1': 0"
+      },
+      "gcp_spot_recovery": {
+        "host": "shadow-spot-recovery (cs-poc-ztew0bop6s0tpsplajemt7d)",
+        "controller_sha256_prefix": "a1ee9da3",
+        "live_movy_count": 8,
+        "load": 9.72,
+        "kuzu_l2_w1_w10_arrow": "14,474 rows (4,317,720 B)",
+        "artifacts": "call_graph.dot 920B, type_graph.dot 2,020B, static_analysis.json 5,666B (18 findings)",
+        "journal_errors": "exit=2: 0, invalid value '1': 0, exit=101: 1 (15:55:24 Movy_Concolic -> verdict=NotApplicable: .json SAT seeds vs binary LibAFL)"
+      },
+      "gcp_secondary_worker": {
+        "host": "shadow-gcp-worker (groovy-camera-517513-i1)",
+        "controller_sha256_prefix": "0f5d58e3",
+        "live_movy_count": 9,
+        "load": 12.91,
+        "journal_errors": "exit=2: 0, exit=101: 0, invalid value '1': 0"
+      }
+    },
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
   }
 }
