@@ -3819,6 +3819,56 @@ def _extract_mutation_count(sim: Mapping[str, Any]) -> int:
 # ---------------------------------------------------------------------------
 
 
+def default_onchain_probe_ids() -> dict[str, str]:
+    """Return verified live checkpoint 341905794 object/package IDs (excluding stale/missing rule IDs)."""
+    return {
+        "clock_0x6": SUI_CLOCK_OBJECT_ID,
+        "sui_system_0x5": SUI_SYSTEM_STATE_OBJECT_ID,
+        "pyth_package": PYTH_PACKAGE_ID,
+        "pyth_published_package": PYTH_PUBLISHED_PACKAGE_ID,
+        "pyth_state": PYTH_STATE_OBJECT_ID,
+        "pyth_sui_usd": PYTH_SUI_USD_PRICE_INFO_OBJECT_ID,
+        "scallop_protocol_pkg": SCALLOP_PROTOCOL_PACKAGE_ID,
+        "scallop_x_oracle_pkg": SCALLOP_X_ORACLE_PACKAGE_ID,
+        "cetus_global_config": CETUS_GLOBAL_CONFIG_OBJECT_ID,
+    }
+
+
+def validate_candidate_ptb_preflight(
+    candidate: E2Candidate,
+    *,
+    abi_fn: MoveFunctionAbi | None,
+    resolved_pkg_id: str,
+    pkg_source: str,
+    build_meta: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Preflight check before SimulateTransaction so FunctionNotFound & InvalidUsageOfPureArg skip cleanly."""
+    if pkg_source.endswith("_bytecode_mismatch") and abi_fn is not None:
+        return {
+            "ok": False,
+            "skip_reason": "FUNCTION_NOT_FOUND_IN_PACKAGE_BYTECODE",
+            "detail": f"{candidate.target_module}::{candidate.target_function} not found in {resolved_pkg_id}",
+        }
+    missing_objs = build_meta.get("missing_onchain_object_for_param") or []
+    cap_missing = [
+        m for m in missing_objs
+        if any(tok in str(m.get("struct_name", "")).lower() for tok in ("cap", "admin", "witness"))
+    ]
+    if cap_missing:
+        return {
+            "ok": False,
+            "skip_reason": "MISSING_ONCHAIN_OBJECT_FOR_PARAM",
+            "detail": f"missing {len(cap_missing)} required capability/admin object parameter(s)",
+        }
+    if abi_fn is not None and not abi_fn.is_callable_from_ptb and not build_meta.get("remapped_from_non_public"):
+        return {
+            "ok": False,
+            "skip_reason": "NON_CALLABLE_VISIBILITY_WITHOUT_PUBLIC_CALLER",
+            "detail": f"{abi_fn.visibility} {abi_fn.module_name}::{abi_fn.function_name}",
+        }
+    return {"ok": True, "skip_reason": None, "detail": ""}
+
+
 def verify_candidates_on_parallax(
     *,
     db_path: Path,
@@ -3859,18 +3909,7 @@ def verify_candidates_on_parallax(
     except Exception as exc:
         service_info = {"error": f"{type(exc).__name__}: {exc}"}
 
-    probe_ids = {
-        "clock_0x6": SUI_CLOCK_OBJECT_ID,
-        "sui_system_0x5": SUI_SYSTEM_STATE_OBJECT_ID,
-        "pyth_package": PYTH_PACKAGE_ID,
-        "pyth_published_package": PYTH_PUBLISHED_PACKAGE_ID,
-        "pyth_state": PYTH_STATE_OBJECT_ID,
-        "pyth_sui_usd": PYTH_SUI_USD_PRICE_INFO_OBJECT_ID,
-        "scallop_protocol_pkg": SCALLOP_PROTOCOL_PACKAGE_ID,
-        "scallop_supra_rule_pkg": SCALLOP_SUPRA_RULE_PACKAGE_ID,
-        "scallop_switchboard_rule_pkg": SCALLOP_SWITCHBOARD_RULE_PACKAGE_ID,
-        "cetus_global_config": CETUS_GLOBAL_CONFIG_OBJECT_ID,
-    }
+    probe_ids = default_onchain_probe_ids()
     resolved_objects: dict[str, dict[str, Any]] = {}
     package_object_cache: dict[str, dict[str, Any]] = {}
     for label, oid in probe_ids.items():
@@ -3915,6 +3954,7 @@ def verify_candidates_on_parallax(
     sui_price_usd = live_sui_usd if live_sui_usd is not None else 2.15
 
     receipts: list[dict[str, Any]] = []
+    skipped_preflight: list[dict[str, Any]] = []
     for cand in candidates:
         cand_bcs, ctrl_bcs, build_meta = build_candidate_and_control_ptbs(
             cand,
@@ -3925,6 +3965,30 @@ def verify_candidates_on_parallax(
             package_object_cache=package_object_cache,
             hydrated_shared_objects=hydrated_shared_objects,
         )
+        abi_fn = (
+            effective_abi.find_function(
+                cand.target_protocol, cand.target_module, cand.target_function
+            )
+            if effective_abi is not None
+            else None
+        )
+        preflight = validate_candidate_ptb_preflight(
+            cand,
+            abi_fn=abi_fn,
+            resolved_pkg_id=str(build_meta.get("resolved_package_id") or ""),
+            pkg_source=str(build_meta.get("package_resolution_source") or ""),
+            build_meta=build_meta,
+        )
+        if not preflight["ok"]:
+            skipped_preflight.append(
+                {
+                    "job_id": cand.job_id,
+                    "target": f"{cand.target_protocol}::{cand.target_module}::{cand.target_function}",
+                    "skip_reason": preflight["skip_reason"],
+                    "detail": preflight["detail"],
+                }
+            )
+            continue
         sim_cand = grpc_client.simulate_transaction(cand_bcs, sender=sender)
         sim_ctrl = effective_patched_client.simulate_transaction(ctrl_bcs, sender=sender)
 
@@ -4120,9 +4184,11 @@ def verify_candidates_on_parallax(
         "service_info": service_info,
         "db_stats": db_stats,
         "onchain_objects": objects_summary,
+        "skipped_preflight": skipped_preflight,
         "receipts": receipts,
         "summary": {
             "total_simulated": len(receipts),
+            "skipped_preflight_count": len(skipped_preflight),
             "execution_success_count": sum(1 for r in receipts if r["execution_status"] == "SUCCESS"),
             "e2_eligible_count": sum(1 for r in receipts if r.get("e2_eligible")),
             "e3_eligible_count": sum(1 for r in receipts if r["e3_eligible"]),

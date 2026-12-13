@@ -1198,3 +1198,67 @@ def test_pkg64_pnpm_lock_removed_fs_security_advisory() -> None:
     text = lock_path.read_text(encoding="utf-8", errors="replace")
     assert "0.0.1-security" not in text
     assert "/fs@0.0.1-security" not in text
+
+
+def test_pkg126_preflight_filters_missing_admin_cap_and_stale_objects(tmp_path: Path) -> None:
+    """Candidates requiring unresolvable object params (e.g. &AdminCap) or missing bytecode skip cleanly."""
+    move_dir = tmp_path / "scallop_protocol" / "sources"
+    move_dir.mkdir(parents=True)
+    (tmp_path / "scallop_protocol" / "Move.toml").write_text(
+        '[package]\nname = "scallop_protocol"\n[addresses]\nscallop_protocol = "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf"\n',
+        encoding="utf-8",
+    )
+    (move_dir / "app.move").write_text(
+        "module scallop_protocol::app {\n"
+        "    struct AdminCap has key, store { id: u64 }\n"
+        "    struct Market has key { id: u64 }\n"
+        "    public entry fun set_base_asset_active_state<T0>(_cap: &AdminCap, _market: &mut Market, _active: bool) {}\n"
+        "    public entry fun public_swap(market: &mut Market, amount: u64) {}\n"
+        "}\n",
+        encoding="utf-8",
+    )
+
+    abi_index = verifier.scan_move_targets_abi([tmp_path])
+    admin_fn = abi_index.find_function("scallop_protocol", "app", "set_base_asset_active_state")
+    assert admin_fn is not None
+
+    # AdminCap cannot be synthesized as Pure; preflight must flag it and skip simulation
+    cand_admin = verifier.E2Candidate(
+        queue_ids=[1],
+        job_id="JOB-ADMIN",
+        property_id="PROP-ADMIN",
+        target_protocol="scallop_protocol",
+        target_module="app",
+        target_function="set_base_asset_active_state",
+        package_digest=verifier.SCALLOP_PROTOCOL_PACKAGE_ID,
+        checkpoint=341905794,
+        primary_tool="Movy",
+        secondary_tool="z3",
+        bayes_confidence=0.9,
+    )
+    res_admin = verifier.validate_candidate_ptb_preflight(
+        cand_admin,
+        abi_fn=admin_fn,
+        resolved_pkg_id=verifier.SCALLOP_PROTOCOL_PACKAGE_ID,
+        pkg_source="registry_upgraded_verified_bytecode_verified",
+        build_meta={"missing_onchain_object_for_param": [{"param_name": "_cap", "struct_name": "AdminCap"}]},
+    )
+    assert res_admin["ok"] is False
+    assert res_admin["skip_reason"] == "MISSING_ONCHAIN_OBJECT_FOR_PARAM"
+
+    # Bytecode mismatch (FunctionNotFound on resolved package) must also skip cleanly
+    res_fn_missing = verifier.validate_candidate_ptb_preflight(
+        cand_admin,
+        abi_fn=admin_fn,
+        resolved_pkg_id=verifier.SCALLOP_PROTOCOL_PACKAGE_ID,
+        pkg_source="registry_upgraded_verified_bytecode_mismatch",
+        build_meta={"missing_onchain_object_for_param": []},
+    )
+    assert res_fn_missing["ok"] is False
+    assert res_fn_missing["skip_reason"] == "FUNCTION_NOT_FOUND_IN_PACKAGE_BYTECODE"
+
+    # Stale SCALLOP_SUPRA_RULE_PACKAGE_ID / SCALLOP_SWITCHBOARD_RULE_PACKAGE_ID must not be in default probe_ids
+    default_probes = verifier.default_onchain_probe_ids()
+    assert "0x22ebd90555c6334525a1929f950f852777030037067169e5082a9b9566e2230f" not in default_probes.values()
+    assert "0x0688081e78440262a5841d707f99b88a7d01f933106f4e45689e3c6b963d48f6" not in default_probes.values()
+
