@@ -49,6 +49,22 @@ def test_encode_type_tag_primitives_vector_and_generic_struct() -> None:
     assert b"coin" in coin_sui and b"Coin" in coin_sui and b"SUI" in coin_sui
 
 
+def test_encode_type_tag_substitutes_uninstantiated_generic_params() -> None:
+    expected_sui = verifier.encode_type_tag(verifier.SUI_COIN_TYPE_TAG)
+    assert verifier.encode_type_tag("T0") == expected_sui
+    assert verifier.encode_type_tag("T1") == expected_sui
+    assert verifier.encode_type_tag("CoinType") == expected_sui
+    assert verifier.encode_type_tag("vector<T0>") == b"\x06" + expected_sui
+    assert verifier.encode_type_tag("0x2::coin::Coin<T0>") == verifier.encode_type_tag(
+        "0x2::coin::Coin<0x2::sui::SUI>"
+    )
+
+    with pytest.raises(ValueError):
+        verifier.encode_type_tag("0x2::coin")
+    with pytest.raises(ValueError):
+        verifier.encode_type_tag("bad-tag")
+
+
 def test_build_unsigned_transaction_data_v1_structure_and_determinism() -> None:
     inputs = [
         verifier.CallArgSharedObject(verifier.SUI_CLOCK_OBJECT_ID, 1, mutable=False),

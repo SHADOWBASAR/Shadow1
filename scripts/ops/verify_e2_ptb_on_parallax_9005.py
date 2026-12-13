@@ -1432,6 +1432,10 @@ def encode_type_tag(spec: str) -> bytes:
     else:
         head = s
         type_args = []
+    if "::" not in head and not type_args and head.isidentifier():
+        # Uninstantiated Move generic type parameter (e.g. T0, T1, CoinType);
+        # substitute canonical 0x2::sui::SUI so batch BCS encoding does not abort.
+        return encode_type_tag(SUI_COIN_TYPE_TAG)
     parts = [p.strip() for p in head.split("::")]
     if len(parts) != 3 or not parts[1] or not parts[2]:
         raise ValueError(f"Invalid StructTag format (expected addr::mod::Name): {spec!r}")

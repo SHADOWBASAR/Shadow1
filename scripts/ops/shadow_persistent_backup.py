@@ -62,22 +62,31 @@ def main():
     else:
         print("[OK] Local /dev/shm/shadow_ipc/ rsync to persistent disk complete")
 
-    # 4. Mirror to Node 2 persistent disk (242GB)
-    ssh_key = "/home/ersin_basar_web_de/.ssh/id_ed25519"
-    node2_target = "User@35.234.72.132:/srv/shadow/backups/node1_spot_mirror/"
-    ssh_opts = f"ssh -i {ssh_key} -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"
-    remote_rsync_cmd = [
-        "rsync", "-avz", "--delete",
-        "-e", ssh_opts,
-        str(local_backup_dir) + "/",
-        node2_target
-    ]
-    res_remote = subprocess.run(remote_rsync_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    if res_remote.returncode != 0:
-        print(f"[ERROR] Remote rsync to Node 2 failed: {res_remote.stderr[:300]}")
-        sys.exit(res_remote.returncode)
+    # 4. Optional remote mirror (configured via SHADOW_BACKUP_REMOTE_TARGET & SHADOW_BACKUP_SSH_KEY)
+    node2_target = os.environ.get("SHADOW_BACKUP_REMOTE_TARGET", "").strip()
+    ssh_key = os.environ.get("SHADOW_BACKUP_SSH_KEY", "").strip() or os.path.expanduser("~/.ssh/id_ed25519")
+    remote_status = "LOCAL_ONLY"
+    ssh_opts = ""
+    if node2_target:
+        key_opt = f"-i {ssh_key} " if os.path.exists(ssh_key) else ""
+        ssh_opts = f"ssh {key_opt}-o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=10"
+        remote_rsync_cmd = [
+            "rsync", "-avz", "--delete",
+            "-e", ssh_opts,
+            str(local_backup_dir) + "/",
+            node2_target
+        ]
+        res_remote = subprocess.run(remote_rsync_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        if res_remote.returncode != 0:
+            print(f"[WARN] Remote rsync to {node2_target} failed (local backup preserved): {res_remote.stderr[:300]}")
+            remote_status = f"REMOTE_WARN_RC_{res_remote.returncode}"
+            if os.environ.get("SHADOW_BACKUP_STRICT_REMOTE", "").strip() == "1":
+                sys.exit(res_remote.returncode)
+        else:
+            print(f"[OK] Remote mirror to {node2_target} complete")
+            remote_status = "REMOTE_SYNCED"
     else:
-        print("[OK] Remote mirror to Node 2 persistent disk complete")
+        print("[INFO] SHADOW_BACKUP_REMOTE_TARGET not set; graceful local-only backup complete")
 
     # 5. Inventory & Manifest
     total_files = 0
@@ -96,17 +105,19 @@ def main():
         "total_bytes": total_bytes,
         "total_mb": round(total_bytes / (1024 * 1024), 2),
         "status": "SUCCESS",
+        "remote_status": remote_status,
         "node1_mirror_path": str(local_backup_dir),
-        "node2_mirror_target": node2_target
+        "node2_mirror_target": node2_target or None
     }
     manifest_path = local_backup_dir / "backup_manifest.json"
     with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=2)
 
-    # Sync manifest to Node 2 as well
-    subprocess.run(["rsync", "-avz", "-e", ssh_opts, str(manifest_path), node2_target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # Sync manifest to remote mirror if configured and synced
+    if node2_target and remote_status == "REMOTE_SYNCED":
+        subprocess.run(["rsync", "-avz", "-e", ssh_opts, str(manifest_path), node2_target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    print(f"[SUCCESS] Persistent backup completed in {elapsed}s: {total_files} files, {manifest['total_mb']} MB mirrored to Node 1 & Node 2")
+    print(f"[SUCCESS] Persistent backup completed in {elapsed}s: {total_files} files, {manifest['total_mb']} MB ({remote_status})")
     return 0
 
 if __name__ == "__main__":
