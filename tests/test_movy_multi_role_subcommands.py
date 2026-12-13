@@ -124,3 +124,55 @@ def test_build_multi_role_movy_commands_preserves_10_base_and_supports_extended(
     assert len(ext) > 10
     assert "analysis_call_graph" in ext
     assert "sui_build_deploy" in ext
+
+
+def test_offline_warm_mode_omits_graphql_deployment_and_attaches_objects_and_oracles(
+    orch, monkeypatch, tmp_path
+):
+    runs_dir = tmp_path / "movy_runs"
+    out_dir = runs_dir / "cetus_clmm" / "output_latest"
+    out_dir.mkdir(parents=True)
+    (out_dir / "env.bin").write_bytes(b"\x01" * (70 * 1024))
+    (out_dir / "fuzz_meta.json").write_text(
+        f'{{"checkpoint": {orch.MAINNET_LATEST_CHECKPOINT}}}',
+        encoding="utf-8",
+    )
+
+    ipc_dir = tmp_path / "shm_ipc"
+    oracles_dir = ipc_dir / "oracles"
+    oracles_dir.mkdir(parents=True)
+    oracle_file = oracles_dir / "shadow_oracle_cetus_clmm.move"
+    oracle_file.write_text("module 0x0::shadow_oracle_cetus_clmm {}", encoding="utf-8")
+
+    monkeypatch.setenv("SHADOW_IPC_DIR", str(ipc_dir))
+    monkeypatch.setenv("SHADOW_MOVY_OFFLINE_WARM_MODE", "1")
+    monkeypatch.setattr(orch, "SHM_IPC", str(ipc_dir))
+
+    cmds = orch.build_rotating_17_plus_triplet_commands(
+        rpc_url="http://127.0.0.1:9002",
+        movy_runs_dir=str(runs_dir),
+    )
+
+    # Warm target omits --graphql-deployment
+    cetus_cmd = cmds["cetus_clmm"]
+    assert "--graphql-deployment" not in cetus_cmd
+    assert "-r http://127.0.0.1:9002" in cetus_cmd
+    assert f"--extra-sources {oracle_file}" in cetus_cmd
+    assert orch.PYTH_SUI_USD_PRICE_INFO in cetus_cmd
+    assert orch.CLOCK_OBJECT_ID in cetus_cmd
+
+    # Cold target (no env.bin) still keeps --graphql-deployment
+    flowx_cmd = cmds["flowx"]
+    assert "--graphql-deployment" in flowx_cmd
+    assert orch.PYTH_SUI_USD_PRICE_INFO in flowx_cmd
+    assert orch.CLOCK_OBJECT_ID in flowx_cmd
+
+    # All 4 cross-protocol triplets present
+    for triplet in (
+        "triplet1_cetus_navi_deepbook",
+        "triplet2_scallop_suilend_xoracle",
+        "triplet3_kriya_flowx_bluefin",
+        "triplet4_haedal_volo_nemo_typus",
+    ):
+        assert triplet in cmds
+

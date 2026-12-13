@@ -54,7 +54,30 @@ pub fn is_cross_protocol_link(proto_a: &str, proto_b: &str) -> bool {
 
 pub struct SearchPlanner;
 
+static PERSISTENT_HEDGE_CALIBRATOR: std::sync::OnceLock<
+    std::sync::Mutex<shadow_scheduler::PrequentialHedgeCalibrator>,
+> = std::sync::OnceLock::new();
+
 impl SearchPlanner {
+    /// Returns the persistent process-wide `PrequentialHedgeCalibrator` mutex
+    /// (never re-created per call, so weights adapt across daemon steps).
+    pub fn persistent_hedge_calibrator(
+    ) -> &'static std::sync::Mutex<shadow_scheduler::PrequentialHedgeCalibrator> {
+        PERSISTENT_HEDGE_CALIBRATOR.get_or_init(|| {
+            std::sync::Mutex::new(shadow_scheduler::PrequentialHedgeCalibrator::new(
+                4, 0.95, 2.0, 0.08, 0.05,
+            ))
+        })
+    }
+
+    /// Evaluates a live outcome against the persistent `PrequentialHedgeCalibrator`
+    /// and returns the updated simplex weights `[w0, w1, w2, w3]`.
+    pub fn update_persistent_hedge_weights(signals: &[f64; 4], outcome_y: f64) -> Vec<f64> {
+        let mut guard = Self::persistent_hedge_calibrator()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        guard.update(signals, outcome_y).to_vec()
+    }
     /// Evaluates Filter 1: Same-Channel match.
     pub fn is_same_channel(c1: StateChannel, c2: StateChannel, c3: StateChannel) -> bool {
         c1 == c2 && c2 == c3
@@ -219,10 +242,9 @@ impl SearchPlanner {
             bounded_e1_prior,
             sink_distance_hops,
         };
-        let mut hedge = shadow_scheduler::PrequentialHedgeCalibrator::new(4, 0.95, 2.0, 0.08, 0.05);
         let eff = prior.effective_prior(0.25, visits);
         let signals = [stage_effort_x, adjoint_y, bounded_e1_prior, eff];
-        let weights = hedge.update(&signals, eff);
+        let weights = Self::update_persistent_hedge_weights(&signals, eff);
         let hedge_score: f64 = weights
             .iter()
             .zip(signals.iter())

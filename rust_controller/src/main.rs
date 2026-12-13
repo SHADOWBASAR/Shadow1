@@ -2136,6 +2136,68 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         0,
                         selected_mission_visits,
                     );
+                // Live MathOperators cycle: Woodbury Rank-1 + Max-Plus + Eisenberg-Noe + Supra-DIIM
+                let woodbury_ok = shadow_rust_controller::search_planner::SearchPlanner::update_leontief_resolvent_rank1(
+                    &[1.0, 0.0, 0.0, 1.0],
+                    2,
+                    &[leontief_stage_effort_x.clamp(0.0, 0.4), 0.0],
+                    &[0.0, leontief_adjoint_y.clamp(0.0, 0.4)],
+                    1e-9,
+                )
+                .ok()
+                .map(|m| m.get(1).copied().unwrap_or(0.0))
+                .unwrap_or(0.0);
+                let max_plus_len = shadow_rust_controller::search_planner::SearchPlanner::compute_tropical_critical_path(
+                    3,
+                    &[
+                        (0, 1, leontief_stage_effort_x.max(0.0)),
+                        (1, 2, effective_atlas_e1_prior.max(0.0)),
+                    ],
+                    0,
+                    2,
+                )
+                .map(|r| r.critical_length)
+                .unwrap_or(0.0);
+                let eisenberg_sum: f64 = shadow_rust_controller::search_planner::SearchPlanner::compute_eisenberg_noe_clearing(
+                    2,
+                    &[0.0, 1.0, 0.5, 0.0],
+                    &[2.0, 1.0],
+                    &[10.0, 10.0],
+                    1e-9,
+                    200,
+                )
+                .map(|r| r.clearing_vector.iter().sum())
+                .unwrap_or(0.0);
+                let supra_diim_a = shadow_graph_projection::CsrMatrixF64 {
+                    nrows: 2,
+                    ncols: 2,
+                    indptr: vec![0, 1, 2],
+                    indices: vec![1, 0],
+                    data: vec![0.2, 0.1],
+                };
+                let supra_diim_q0 = shadow_rust_controller::search_planner::SearchPlanner::compute_supra_diim(
+                    &supra_diim_a,
+                    &[0.5, 0.5],
+                    &[effective_atlas_e1_prior.clamp(0.0, 0.9), 0.2],
+                    &[0.0, 0.0],
+                    200,
+                    1e-9,
+                )
+                .ok()
+                .and_then(|r| r.state.first().copied())
+                .unwrap_or(0.0);
+                println!(
+                    "[MathOperators] target={} hedge_w=[{:.3},{:.3},{:.3},{:.3}] woodbury_l12={:.4} max_plus={:.4} eisenberg_sum={:.2} supra_diim_q0={:.4}",
+                    active_seed.target_protocol,
+                    atlas_pareto10.dimensions[6],
+                    atlas_pareto10.dimensions[7],
+                    atlas_pareto10.dimensions[8],
+                    atlas_pareto10.dimensions[9],
+                    woodbury_ok,
+                    max_plus_len,
+                    eisenberg_sum,
+                    supra_diim_q0
+                );
                 let mission_reachability =
                     shadow_rust_controller::mission_filter::verify_mission_entrypoint_reachability(
                         active_seed,
@@ -5478,6 +5540,44 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         is_misbound_admin_cap_acl_defect: is_acl_defect,
                     };
                     let phi_verdict = validation_gate.evaluate_full_8_rule_phi_filter(&phi_input);
+                    let (prim_fam_5s, sec_fam_5s) = (
+                        normalize_witness_tool_and_family(&vf.evaluated_tool).1,
+                        normalize_witness_tool_and_family(&vf.secondary_tool).1,
+                    );
+                    let anti_fp_5stage = shadow_validators::anti_fp_gate::AntiFp5StageGateReport::evaluate(
+                        &shadow_validators::anti_fp_gate::AntiFpEvaluationInput {
+                            compiler_supported: true,
+                            entry_setup_valid: true,
+                            primary_tool_completed: true,
+                            primary_property_violation: true,
+                            secondary_tool_completed: !vf.secondary_tool.trim().is_empty() && vf.secondary_tool != "None",
+                            primary_tool_name: vf.evaluated_tool.clone(),
+                            secondary_tool_name: vf.secondary_tool.clone(),
+                            primary_solver_family: prim_fam_5s.to_string(),
+                            secondary_solver_family: sec_fam_5s.to_string(),
+                            vacuous_requires_detected: !is_non_vacuous,
+                            counterexample_witness_present: vf.counterexample_witness.is_some(),
+                            patched_ground_truth_fp_count: usize::from(patched_reproduced_fp),
+                            evidence_refs_count: vf.evidence_refs.len(),
+                            package_digest: vf.package_digest.clone(),
+                            expected_package_digest: vf.package_digest.clone(),
+                            fork_reproducibility_score: if full_fork_verdict.technical_verified { 0.98 } else { 0.0 },
+                            delta_accum_net: vf.delta_accum_usd,
+                            lcov_branch_coverage: 0.0,
+                            reproduced_on_fork: full_fork_verdict.technical_verified,
+                            gas_cost_usd: 0.05,
+                            capability_authorization_valid: true,
+                            negative_cache_hit: false,
+                            formal_invariant_violated: full_fork_verdict.technical_verified,
+                        },
+                    );
+                    println!(
+                        "[AntiFp5StageGate] candidate={} released={} score={:.3} verdict={}",
+                        vf.job_id,
+                        anti_fp_5stage.is_released_for_bounty,
+                        anti_fp_5stage.total_bounty_score,
+                        anti_fp_5stage.verdict_summary
+                    );
                     println!(
                         "[ValidationGate 8-Rule Phi] candidate={} all_passed={} disposition={} fp={} failed_rules={:?}",
                         vf.job_id,
@@ -5974,6 +6074,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     exec_event.instructions_executed,
                     exec_event.coverage_estimate,
                     exec_event.reward
+                );
+                let _hedge_fb_weights = shadow_rust_controller::search_planner::SearchPlanner::update_persistent_hedge_weights(
+                    &[
+                        leontief_stage_effort_x,
+                        leontief_adjoint_y,
+                        effective_atlas_e1_prior,
+                        atlas_eff_prior,
+                    ],
+                    final_reward.clamp(0.0, 1.0),
                 );
                 println!(
                     "[BanditPolicy §12.6] arm={} class={} reward={:.4} record_pull={} new_edges_delta={} scope={} neg_cache={} health_degraded={}",

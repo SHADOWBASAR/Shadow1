@@ -3242,6 +3242,15 @@ impl VmExecutionBridge {
                 }
             }
             MovySubcommand::SuiFuzzOne => {
+                // `SuiFuzzOneArgs` (`fuzz_one.rs`) accepts ONLY:
+                // `--rpc`, `--seed`, `--trace`, `--graphql-deployment`,
+                // `SuiOnchainArguments` (`--checkpoint`, `--epoch`, `--epoch-ms`),
+                // `SuiTargetArgs` (`--onchains`, `--histories`, `--objects`, `--locals/-l`,
+                //   `--deploy-at`, `--disable-dependency-checks`, `--install-dir`, `--extra-sources`),
+                // `FuzzTargetArgs` (`--include-packages`, `--exclude-packages`, `--include-modules`,
+                //   `--exclude-modules`, `--include-functions`, `--exclude-functions`,
+                //   `--include-types`, `--exclude-types`, `--privilege-functions`),
+                // and `--lcov`. It does NOT accept `--typed-bug-abort`, `--flash-wrapper`, or `--pyth-vaa-prefix`.
                 args.push("sui".to_string());
                 args.push("fuzz-one".to_string());
                 if let Some(ref rpc) = options.rpc_endpoint {
@@ -3250,30 +3259,9 @@ impl VmExecutionBridge {
                 }
                 Self::append_common_sui_target_flags(&mut args, options);
                 args.push("--trace".to_string());
-                if options.typed_bug_abort {
-                    args.push("--typed-bug-abort".to_string());
-                }
                 if let Some(ref lcov) = options.lcov {
                     args.push("--lcov".to_string());
                     args.push(lcov.display().to_string());
-                }
-                if let Some(ref venue) = options.flash_wrapper {
-                    let v = venue.trim().to_lowercase();
-                    if !MOVY_FLASH_WRAPPER_VENUES.contains(&v.as_str()) {
-                        return Err(format!(
-                            "invalid --flash-wrapper venue '{}'; expected one of {:?}",
-                            venue, MOVY_FLASH_WRAPPER_VENUES
-                        ));
-                    }
-                    args.push("--flash-wrapper".to_string());
-                    args.push(v);
-                }
-                if let Some(ref vaa) = options.pyth_vaa_prefix {
-                    let vaa = vaa.trim();
-                    if !vaa.is_empty() {
-                        args.push("--pyth-vaa-prefix".to_string());
-                        args.push(vaa.to_string());
-                    }
                 }
                 if options.onchain_packages.is_empty() {
                     args.push("-l".to_string());
@@ -7505,8 +7493,6 @@ impl VmExecutionBridge {
             history_addresses: effective_histories,
             object_addresses: gate_a_objects,
             disable_dependency_checks: true,
-            flash_wrapper: Self::derive_flash_wrapper_for_target(&ctx.target_name),
-            pyth_vaa_prefix: Self::derive_pyth_vaa_prefix_for_target(&ctx.target_name),
             ..Default::default()
         };
         let fuzz_one_args = Self::build_movy_cmd_args(MovySubcommand::SuiFuzzOne, &effective_pkg, &opts)
@@ -7719,14 +7705,15 @@ impl VmExecutionBridge {
                     .output()
                     .await
             } else {
+                let out_file = std::env::temp_dir().join(format!(
+                    "shadow_move_scanner_{}_{}.json",
+                    std::process::id(),
+                    start.elapsed().as_nanos()
+                ));
+                let mut ms_args = Self::build_move_scanner_native_args(&pkg, Some(&out_file));
+                let _ = tmpl;
                 tokio::process::Command::new("move-scanner")
-                    .args([
-                        "--scan",
-                        "--package",
-                        &pkg.display().to_string(),
-                        "--templates",
-                        tmpl,
-                    ])
+                    .args(&ms_args)
                     .kill_on_drop(true)
                     .output()
                     .await
@@ -7759,6 +7746,17 @@ impl VmExecutionBridge {
         }
     }
 
+    /// Builds valid CLI arguments for native `/usr/local/bin/move-scanner` (`--path <PATH> [-o <OUT>] detector`).
+    pub fn build_move_scanner_native_args(pkg: &Path, out_file: Option<&Path>) -> Vec<String> {
+        let mut args = vec!["--path".to_string(), pkg.display().to_string()];
+        if let Some(out) = out_file {
+            args.push("-o".to_string());
+            args.push(out.display().to_string());
+        }
+        args.push("detector".to_string());
+        args
+    }
+
     /// Builds CLI arguments for `/usr/local/bin/skry` wrapper (`[input_path]`, NEVER `"analyze"`).
     pub fn build_skry_wrapper_args(
         abs_target: &Path,
@@ -7767,7 +7765,12 @@ impl VmExecutionBridge {
         cap_dir: &Path,
         edge_filter: Option<&str>,
     ) -> Vec<String> {
-        let mut w_args = vec![
+        let mut w_args = vec![];
+        if Path::new("/opt/shadow/tools/skry/rules").is_dir() {
+            w_args.push("-r".to_string());
+            w_args.push("/opt/shadow/tools/skry/rules".to_string());
+        }
+        w_args.extend([
             abs_target.display().to_string(),
             "-o".to_string(),
             "json".to_string(),
@@ -7778,7 +7781,7 @@ impl VmExecutionBridge {
             facts_dir.display().to_string(),
             "--dump-cap-graph".to_string(),
             cap_dir.display().to_string(),
-        ];
+        ]);
         if let Some(rule) = edge_filter {
             w_args.push("--rule".to_string());
             w_args.push(rule.to_string());
@@ -7898,11 +7901,17 @@ impl VmExecutionBridge {
                 });
             };
 
+        let skry_timeout_secs = std::env::var("SHADOW_SKRY_TIMEOUT_SECS")
+            .ok()
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .filter(|&s| s >= 10)
+            .unwrap_or(120);
+
         let mut cmd = tokio::process::Command::new(&program);
         cmd.args(&args)
             .env("SKRY_NO_LLM", "1")
             .env("SKRY_SKIP_LLM", "1")
-            .env("SKRY_LLM_MODE", "skip")
+            .env("SKRY_LLM_MODE", "manual")
             .stdin(std::process::Stdio::null())
             .kill_on_drop(true)
             .current_dir(&run_dir);
@@ -7910,7 +7919,7 @@ impl VmExecutionBridge {
             cmd.env("PYTHONPATH", pypath);
         }
 
-        let result = match tokio::time::timeout(std::time::Duration::from_secs(45), cmd.output()).await {
+        let result = match tokio::time::timeout(std::time::Duration::from_secs(skry_timeout_secs), cmd.output()).await {
             Ok(Ok(out)) => {
                 let mut raw_code = out.status.code().unwrap_or(-1);
                 let mut stdout = String::from_utf8_lossy(&out.stdout).to_string();
@@ -7926,11 +7935,17 @@ impl VmExecutionBridge {
                         || combined_lc.contains("no rule files found"))
                 {
                     let mut retry_cmd = tokio::process::Command::new(&program);
+                    let mut retry_args = Vec::new();
+                    if Path::new("/opt/shadow/tools/skry/rules").is_dir() {
+                        retry_args.push("-r".to_string());
+                        retry_args.push("/opt/shadow/tools/skry/rules".to_string());
+                    }
+                    retry_args.extend([abs_target.display().to_string(), "-o".to_string(), "json".to_string()]);
                     retry_cmd
-                        .args([&abs_target.display().to_string(), "-o", "json"])
+                        .args(&retry_args)
                         .env("SKRY_NO_LLM", "1")
                         .env("SKRY_SKIP_LLM", "1")
-                        .env("SKRY_LLM_MODE", "skip")
+                        .env("SKRY_LLM_MODE", "manual")
                         .stdin(std::process::Stdio::null())
                         .kill_on_drop(true)
                         .current_dir(&run_dir);
@@ -9503,7 +9518,7 @@ mod tests {
         assert!(trace_args.contains(&"--sequence".to_string()));
         assert!(trace_args.contains(&"--trace".to_string()));
 
-        // Concolic fuzz-one fallback carries target flags (--flash-wrapper) + --trace
+        // Concolic fuzz-one fallback emits ONLY valid SuiFuzzOneArgs flags + --trace (no --flash-wrapper/--pyth-vaa-prefix/--typed-bug-abort)
         let ctx = ResolvedTargetContext {
             target_name: "cetus_clmm".to_string(),
             package_path: PathBuf::from("dummy/cetus"),
@@ -9518,7 +9533,18 @@ mod tests {
         assert_eq!(concolic_args[0], "sui");
         assert_eq!(concolic_args[1], "fuzz-one");
         assert!(concolic_args.contains(&"--trace".to_string()));
-        assert!(concolic_args.windows(2).any(|w| w == ["--flash-wrapper", "cetus"]));
+        assert!(!concolic_args.contains(&"--flash-wrapper".to_string()));
+        assert!(!concolic_args.contains(&"--pyth-vaa-prefix".to_string()));
+        assert!(!concolic_args.contains(&"--typed-bug-abort".to_string()));
+
+        // MoveScanner native CLI args must use --path <pkg> detector (NEVER --scan)
+        let ms_args = VmExecutionBridge::build_move_scanner_native_args(
+            Path::new("/srv/shadow/ref/move_targets/cetus_clmm"),
+            Some(Path::new("/tmp/ms.json")),
+        );
+        assert!(!ms_args.contains(&"--scan".to_string()));
+        assert!(ms_args.windows(2).any(|w| w == ["--path", "/srv/shadow/ref/move_targets/cetus_clmm"]));
+        assert_eq!(ms_args.last().map(|s| s.as_str()), Some("detector"));
 
         // Unique worker_out directories on consecutive build_movy_fuzzer_args_for_context calls
         let args1 = VmExecutionBridge::build_movy_fuzzer_args_for_context(&ctx, 60, None).unwrap();
@@ -9540,7 +9566,7 @@ mod tests {
             None,
         );
         assert_ne!(skry_args[0], "analyze", "skry CLI does not take an analyze subcommand");
-        assert_eq!(skry_args[0], "/srv/shadow/ref/move_targets/aftermath");
+        assert!(skry_args.contains(&"/srv/shadow/ref/move_targets/aftermath".to_string()));
 
         // Concolic seed scanner must skip .json SAT seeds and accept binary LibAFL seeds
         let seed_base = std::env::temp_dir().join(format!("shadow_concolic_bin_seed_{}", std::process::id()));

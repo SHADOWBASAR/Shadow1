@@ -1625,6 +1625,26 @@ def detect_stale_local_only_args_json(out_dir: str | Path) -> bool:
         return False
 
 
+PYTH_SUI_USD_PRICE_INFO = "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37"
+CLOCK_OBJECT_ID = "0x0000000000000000000000000000000000000000000000000000000000000006"
+
+
+def _is_warm_offline_snapshot(out_dir: str, checkpoint: int) -> bool:
+    """Return True when `SHADOW_MOVY_OFFLINE_WARM_MODE=1` and `out_dir` has warm `env.bin` (>64 KiB) + matching `fuzz_meta.json`."""
+    if os.environ.get("SHADOW_MOVY_OFFLINE_WARM_MODE", "").strip().lower() not in {"1", "true", "yes"}:
+        return False
+    env_p = os.path.join(out_dir, "env.bin")
+    meta_p = os.path.join(out_dir, "fuzz_meta.json")
+    try:
+        if os.path.getsize(env_p) <= 65_536 or not os.path.isfile(meta_p):
+            return False
+        with open(meta_p, "r", encoding="utf-8") as fp:
+            meta = json.load(fp)
+        return int(meta.get("checkpoint", 0)) == int(checkpoint)
+    except Exception:
+        return False
+
+
 def build_movy_worker_env(
     base_env: dict[str, str] | None = None,
     *,
@@ -1703,7 +1723,11 @@ def build_rotating_17_plus_triplet_commands(
             if p not in onchains_set:
                 onchains_set.append(p)
         onchains_str = base_onchains if target in _ORIGINAL_TARGET_COMMANDS_SNAPSHOT else ",".join(onchains_set)
-        objs_arg = f"--objects {','.join(root_objs)} " if root_objs and target in _ORIGINAL_TARGET_COMMANDS_SNAPSHOT else ""
+        if root_objs and target in _ORIGINAL_TARGET_COMMANDS_SNAPSHOT:
+            objs_arg = f"--objects {','.join(root_objs)} "
+        else:
+            objs_arg = f"--objects {PYTH_SUI_USD_PRICE_INFO},{CLOCK_OBJECT_ID} "
+        graphql_flag = "" if _is_warm_offline_snapshot(out_dir, MAINNET_LATEST_CHECKPOINT) else "--graphql-deployment "
         scope_parts: list[str] = []
         if histories:
             scope_parts.append(f"--include-packages {histories}")
@@ -1716,9 +1740,9 @@ def build_rotating_17_plus_triplet_commands(
         if local_pkg_dir and os.path.isfile(os.path.join(local_pkg_dir, "Move.toml")):
             install_dir = os.path.join(MOVY_BUILD_ROOT, target)
             onchain_hydration_arg = (
-                f"-r {eff_rpc} --graphql-deployment "
+                f"-r {eff_rpc} {graphql_flag}"
                 f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
-                f"--onchains {onchains_str} --histories {histories} {scope_filter_arg}"
+                f"--onchains {onchains_str} --histories {histories} {objs_arg}{scope_filter_arg}"
                 if pkgs
                 else ""
             )
@@ -1733,7 +1757,7 @@ def build_rotating_17_plus_triplet_commands(
 
         commands[target] = (
             f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
-            f"{wrapper_arg}{pyth_arg}-r {eff_rpc} --graphql-deployment "
+            f"{wrapper_arg}{pyth_arg}-r {eff_rpc} {graphql_flag}"
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
             f"--onchains {onchains_str} --histories {histories} {objs_arg}{scope_filter_arg}"
             f"{inc_fn_arg}{lcov_arg}{typed_abort_arg}{oracle_arg}"
