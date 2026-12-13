@@ -251,6 +251,29 @@ impl SearchPlanner {
         (prior, calibrated_eff, pareto10)
     }
 
+    /// Incrementally updates a Leontief resolvent `(I - A)^(-1)` under a rank-1 edge perturbation
+    /// `A + u * v^T` via `shadow_graph_projection::woodbury_rank1_leontief_update`.
+    pub fn update_leontief_resolvent_rank1(
+        resolvent: &[f64],
+        n: usize,
+        u: &[f64],
+        v: &[f64],
+        tol: f64,
+    ) -> Result<Vec<f64>, shadow_graph_projection::WoodburyError> {
+        shadow_graph_projection::woodbury_rank1_leontief_update(resolvent, n, u, v, tol)
+    }
+
+    /// Computes the `(max, +)` tropical critical path on a mission DAG via
+    /// `shadow_graph_projection::max_plus_critical_path`.
+    pub fn compute_tropical_critical_path(
+        node_count: usize,
+        edges: &[(usize, usize, f64)],
+        source: usize,
+        target: usize,
+    ) -> Result<shadow_graph_projection::MaxPlusResult, shadow_graph_projection::MaxPlusError> {
+        shadow_graph_projection::max_plus_critical_path(node_count, edges, source, target)
+    }
+
     /// Partitions loaded `ConcreteExecutionSeed4D` candidates into the 3 operational cascade tiers:
     /// - Tier 1 (up to 96): Same-Channel high-impact DeFi/Math/Oracle/Flash targets
     /// - Tier 2 (up to 300): Causal Producer->Propagator->Monetizer chains (multi-step PTB / lower 400 triples)
@@ -1132,6 +1155,32 @@ mod tests {
             0,
         );
         assert_eq!(eff_zero, 0.0);
+    }
+
+    #[test]
+    fn test_search_planner_woodbury_rank1_and_max_plus_critical_path() {
+        // 2x2 identity resolvent L = I, rank-1 Leontief update with u=[0.5, 0.0], v=[0.0, 0.5]
+        // (I - u v^T)^(-1) = [[1, 0.25], [0, 1]]
+        let resolvent = vec![1.0, 0.0, 0.0, 1.0];
+        let updated = SearchPlanner::update_leontief_resolvent_rank1(
+            &resolvent,
+            2,
+            &[0.5, 0.0],
+            &[0.0, 0.5],
+            1e-9,
+        )
+        .expect("rank-1 Leontief update must succeed");
+        assert!((updated[0] - 1.0).abs() < 1e-9);
+        assert!((updated[1] - 0.25).abs() < 1e-9);
+        assert!((updated[2] - 0.0).abs() < 1e-9);
+        assert!((updated[3] - 1.0).abs() < 1e-9);
+
+        // Max-Plus tropical critical path on 4-node DAG: 0 -> 1 (1.5) -> 3 (2.5) = 4.0 vs 0 -> 2 (1.0) -> 3 (1.0) = 2.0
+        let edges = vec![(0, 1, 1.5), (1, 3, 2.5), (0, 2, 1.0), (2, 3, 1.0)];
+        let res = SearchPlanner::compute_tropical_critical_path(4, &edges, 0, 3)
+            .expect("DAG critical path must succeed");
+        assert!((res.critical_length - 4.0).abs() < 1e-9);
+        assert_eq!(res.path, vec![0, 1, 3]);
     }
 }
 
