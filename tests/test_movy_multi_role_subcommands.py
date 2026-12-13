@@ -30,8 +30,8 @@ def test_build_movy_worker_env_sets_all_solver_graphql_and_force_knobs(orch):
     assert env["SHADOW_MOVY_Z3_MAX_MEMORY_MB"] == "8192"
     assert env["SHADOW_MOVY_MAX_Z3_WORKERS"] == "8"
     assert env["MOVY_MAX_STARTUP_SEEDS"] == "64"
-    assert env["MOVY_FORCE_REMOVAL"] == "1"
-    assert env["MOVY_FORCE_REMOVAl"] == "1"
+    assert env["MOVY_FORCE_REMOVAL"] == "true"
+    assert env["MOVY_FORCE_REMOVAl"] == "true"
 
 
 def test_bounded_fuzz_commands_parity_flags_and_14400_default(orch, monkeypatch):

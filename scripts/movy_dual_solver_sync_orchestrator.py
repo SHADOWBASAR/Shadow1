@@ -1648,8 +1648,12 @@ def build_movy_worker_env(
     child_env.setdefault("SHADOW_MOVY_Z3_MAX_MEMORY_MB", "8192")
     child_env.setdefault("SHADOW_MOVY_MAX_Z3_WORKERS", "8")
     child_env.setdefault("MOVY_MAX_STARTUP_SEEDS", "64")
-    child_env.setdefault("MOVY_FORCE_REMOVAL", "1")
-    child_env.setdefault("MOVY_FORCE_REMOVAl", "1")
+    for force_key in ("MOVY_FORCE_REMOVAL", "MOVY_FORCE_REMOVAl"):
+        val = str(child_env.get(force_key, "")).strip()
+        if val in ("", "1", "yes"):
+            child_env[force_key] = "true"
+        elif val == "0":
+            child_env[force_key] = "false"
     return child_env
 
 

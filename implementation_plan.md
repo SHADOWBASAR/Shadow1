@@ -5241,3 +5241,26 @@ flowchart TD
     Forks -->|"37,522 AstNodes / 14,482 L2 Rows"| Stores["Kuzu CPG/L2 + Neo4j 5.26 + Sophia 5,438+"]
     Stores -->|"Woodbury Rank-1, Max-Plus, PrequentialHedge, Atlas, In-VM Leontief"| Elastic["Elastic Cloud POC (10,314 Docs)"]
 ```
+
+
+## Kapitel 49: PKG-126 / v23.3 Wave-1 Abschluss (`f1ccc6cb`) & ehrliche Cross-Board-Abgrenzung (2026-12-13)
+
+Dieses Kapitel dokumentiert die Wave-1-Änderungen auf Commit `f1ccc6cb` (`132/132` Rust-Lib-Tests, `10/10` `graph-projection`, `4/4` Movy-Subcommand-Tests, `1/1` Mermaid-Linter, `gitops_guard.py` 28 Crates OK).
+
+### § 49.1 Technische Abschlüsse auf `f1ccc6cb`
+
+1. **Movy-Orchestrierung:** `10/10` Movy-Subcommands, `-t/--trace` CLI-Korrektur und Behebung der `exit=2` (`Movy_Fuzzer`) sowie `exit=101` (`Movy_Concolic`) Fehlerpfade.
+2. **Adapter & Version-Skew:** `10` verdrahtete `crates_movy_adapted`-Aufrufer und Online-Integration von `W2_VERSION_SKEW`.
+3. **Math & CI:** Eisenberg-Noe und Supra-DIIM nativ in Rust ergänzt; repo-weiter Mermaid-Linter (`tests/test_mermaid_docs_lint.py`) aktiv.
+
+### § 49.2 Ehrliche Aufteilung der 9 Cross-Board-Punkte
+
+- **Geschlossen in `f1ccc6cb`:** `W2_VERSION_SKEW`, Eisenberg-Noe & Supra-DIIM, Movy `10/10` / `-t/--trace` / `exit=2` & `exit=101`, Mermaid-Linter.
+- **Offen / extern gebunden:** DuckDB/DuckPGQ-C-Bindings in `rust_controller/`, lock-freier Movy-Seed-Ringbuffer, Same-Cycle-MSL-Synthese, `.mv`-Bytecode-zu-SMT-Lifter, `sui-prover` Vollpaket-Timeout (`>45s`), externe Binaries (`ReX`, `cvlm`, Windows-`sui`-CLI, `movy-aptos`-Stub) und bidirektionale Kùzu/Neo4j-Write-Through-Synchronisation.
+
+```mermaid
+flowchart TD
+    Commit["f1ccc6cb Wave 1"] --> MovyFix["10/10 Movy + -t/--trace + exit 2/101 Fix"]
+    Commit --> Callers["10 crates_movy_adapted Callers + W2_VERSION_SKEW"]
+    Commit --> RustMath["Eisenberg-Noe + Supra-DIIM + Mermaid Linter"]
+```

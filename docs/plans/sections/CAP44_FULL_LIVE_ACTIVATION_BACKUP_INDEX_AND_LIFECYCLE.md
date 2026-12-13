@@ -408,3 +408,14 @@ flowchart TD
     Forks -->|"37,522 AstNodes / 14,482 L2 Rows"| Stores["Kuzu CPG/L2 + Neo4j 5.26 + Sophia 5,438+"]
     Stores -->|"Woodbury Rank-1, Max-Plus, PrequentialHedge, Atlas, In-VM Leontief"| Elastic["Elastic Cloud POC (10,314 Docs)"]
 ```
+
+### § 44.9 PKG-126 / v23.3 Wave-1 Closure (`f1ccc6cb`, Stand 2026-12-13)
+
+Auf Commit `f1ccc6cb` sind `10/10` Movy-Subcommands, die `-t/--trace`-CLI-Korrektur, `exit=2`/`exit=101`-Fixes, `10` verdrahtete `crates_movy_adapted`-Aufrufer, `W2_VERSION_SKEW`, Eisenberg-Noe & Supra-DIIM sowie der Mermaid-Linter (`tests/test_mermaid_docs_lint.py`) verifiziert (`132/132` Rust-Lib-Tests, `10/10` `graph-projection`, `4/4` Movy-Subcommand-Tests, `gitops_guard.py` 28 Crates OK). Offene externe/Infrastruktur-Punkte aus dem 9-Punkte-Cross-Board-Audit (DuckDB-C-Bindings, lock-freier Seed-Ringbuffer, Same-Cycle-MSL-Synthese, `.mv`-SMT-Lifter, `sui-prover >45s`-Vollpaket, `ReX`/`cvlm`/Windows-`sui`-CLI/`movy-aptos`-Stub, bidirektionale Kùzu/Neo4j-Write-Through-Sync) bleiben ehrlich getrennt.
+
+```mermaid
+flowchart TD
+    F1["f1ccc6cb Wave 1"] --> M["Movy 10/10 + -t/--trace + exit 2/101"]
+    F1 --> C["10 crates_movy_adapted + W2_VERSION_SKEW"]
+    F1 --> R["Eisenberg-Noe + Supra-DIIM + Mermaid Linter"]
+```

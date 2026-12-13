@@ -3487,6 +3487,9 @@ impl VmExecutionBridge {
         };
 
         let mut cmd = tokio::process::Command::new(bin);
+        for &(k, v) in &Self::movy_force_removal_env_pairs() {
+            cmd.env(k, v);
+        }
         cmd.args(&args).kill_on_drop(true);
         match tokio::time::timeout(std::time::Duration::from_secs(timeout_secs.saturating_add(30)), cmd.output()).await {
             Ok(Ok(out)) => Ok(ProcessRunResult {
@@ -3510,6 +3513,15 @@ impl VmExecutionBridge {
         }
     }
 
+    /// Canonical Clap boolean env pairs (`"true"`, NOT `"1"`) for Movy output force-removal
+    /// (covers both canonical `MOVY_FORCE_REMOVAL` and upstream typo `MOVY_FORCE_REMOVAl`).
+    pub const fn movy_force_removal_env_pairs() -> [(&'static str, &'static str); 2] {
+        [
+            ("MOVY_FORCE_REMOVAL", "true"),
+            ("MOVY_FORCE_REMOVAl", "true"),
+        ]
+    }
+
     /// Shared zero-panic runner for `movy` CLI subcommands with bounded timeout.
     async fn exec_movy_cmd(
         args: &[String],
@@ -3526,10 +3538,11 @@ impl VmExecutionBridge {
             "movy"
         };
         let mut cmd = tokio::process::Command::new(bin);
-        cmd.args(args)
-            .env("MOVY_FORCE_REMOVAL", "1")
-            .env("MOVY_FORCE_REMOVAl", "1")
-            .kill_on_drop(true);
+        cmd.args(args);
+        for &(k, v) in &Self::movy_force_removal_env_pairs() {
+            cmd.env(k, v);
+        }
+        cmd.kill_on_drop(true);
         match tokio::time::timeout(std::time::Duration::from_secs(timeout_secs.saturating_add(30)), cmd.output()).await {
             Ok(Ok(out)) => Ok(ProcessRunResult {
                 exit_code: out.status.code().unwrap_or(-1),
@@ -5020,6 +5033,9 @@ impl VmExecutionBridge {
         };
 
         let mut cmd = tokio::process::Command::new(bin);
+        for &(k, v) in &Self::movy_force_removal_env_pairs() {
+            cmd.env(k, v);
+        }
         cmd.args(&args).kill_on_drop(true);
         let output = tokio::time::timeout(std::time::Duration::from_secs(90), cmd.output()).await;
 
@@ -6272,6 +6288,9 @@ impl VmExecutionBridge {
         };
 
         let mut cmd = tokio::process::Command::new(bin);
+        for &(k, v) in &Self::movy_force_removal_env_pairs() {
+            cmd.env(k, v);
+        }
         cmd.args(&args).kill_on_drop(true);
         match tokio::time::timeout(std::time::Duration::from_secs(90), cmd.output()).await {
             Ok(Ok(out)) => Ok(ProcessRunResult {
@@ -7108,6 +7127,9 @@ impl VmExecutionBridge {
             "movy"
         };
         let mut cmd = tokio::process::Command::new(bin);
+        for &(k, v) in &Self::movy_force_removal_env_pairs() {
+            cmd.env(k, v);
+        }
         cmd.args(&args).kill_on_drop(true);
         match tokio::time::timeout(std::time::Duration::from_secs(90), cmd.output()).await {
             Ok(Ok(out)) => Ok(ProcessRunResult {
@@ -7553,6 +7575,9 @@ impl VmExecutionBridge {
         };
 
         let mut cmd = tokio::process::Command::new(bin);
+        for &(k, v) in &Self::movy_force_removal_env_pairs() {
+            cmd.env(k, v);
+        }
         cmd.args(&args).kill_on_drop(true);
         match tokio::time::timeout(std::time::Duration::from_secs(timeout_secs), cmd.output()).await {
             Ok(Ok(out)) => {
@@ -9472,6 +9497,10 @@ mod tests {
         let out1 = args1.windows(2).find(|w| w[0] == "-o").map(|w| w[1].clone()).unwrap();
         let out2 = args2.windows(2).find(|w| w[0] == "-o").map(|w| w[1].clone()).unwrap();
         assert_ne!(out1, out2, "worker_out must be unique per invocation");
+
+        // Clap boolean env pairs must strictly emit "true" (never "1")
+        let env_pairs = VmExecutionBridge::movy_force_removal_env_pairs();
+        assert_eq!(env_pairs, [("MOVY_FORCE_REMOVAL", "true"), ("MOVY_FORCE_REMOVAl", "true")]);
 
         // Atomic tmp+rename solver_witnesses.json -> movy_control_<target>.json handoff
         let base = std::env::temp_dir().join(format!("shadow_witness_handoff_{}", std::process::id()));

@@ -5321,3 +5321,29 @@ flowchart TD
     Parallax -->|"37,522 AstNodes / 14,482 L2 Rows"| Graphs["Kuzu CPG/L2 + Neo4j 5.26 + Sophia 5,438+"]
     Graphs -->|"Woodbury Rank-1, Max-Plus, PrequentialHedge, Atlas, In-VM Leontief"| Elastic["Elastic Cloud POC (10,314 Docs)"]
 ```
+
+
+## § 54. PKG-126 / v23.3 Wave-1 Closure: Movy 10/10, `crates_movy_adapted`, `W2_VERSION_SKEW`, Eisenberg-Noe & Supra-DIIM (Commit `f1ccc6cb`, 2026-12-13)
+
+Dieser Abschnitt dokumentiert den Wave-1-Abschluss auf Commit `f1ccc6cb` (`132/132` Rust-Lib-Tests, `10/10` `graph-projection`, `4/4` Movy-Subcommand-Tests, `1/1` Mermaid-Linter, `gitops_guard.py` 28 Crates OK).
+
+### § 54.1 Geschlossene Implementierungs- und Verdrahtungspunkte (`f1ccc6cb`)
+
+- **Movy 10/10 Subcommands & CLI-Korrekturen:** Alle `10/10` Movy-Subcommands verdrahtet, `-t/--trace` CLI-Flag-Korrektur umgesetzt, `exit=2` (`Movy_Fuzzer`) und `exit=101` (`Movy_Concolic`) behoben.
+- **`crates_movy_adapted` & `W2_VERSION_SKEW`:** `10` reale Aufrufer in `crates_movy_adapted` verdrahtet; `W2_VERSION_SKEW` Shared-Object-Upgrade-Differ online integriert.
+- **Mathematische Operatoren:** Eisenberg-Noe (Operator 3) und Supra-DIIM (Operator 2) nativ in Rust verdrahtet.
+- **Mermaid-Qualitätsgate:** Repo-weiter Mermaid-Linter (`tests/test_mermaid_docs_lint.py`) ohne HTML-Tags (`0` `<br>`) und mit gequoteten Labels etabliert.
+
+### § 54.2 Ehrliche Aufteilung der 9 Cross-Board-Punkte (`f1ccc6cb`)
+
+- **In `f1ccc6cb` geschlossen:** `W2_VERSION_SKEW`-Verdrahtung, Eisenberg-Noe & Supra-DIIM in Rust, Movy `10/10` Subcommands / `-t/--trace` / `exit=2` & `exit=101`, sowie Mermaid-Linter.
+- **Bewusst offen / extern / Infrastruktur-gebunden:** Native DuckDB/DuckPGQ-C-Bindings in `rust_controller/` (Python-only), lock-freier Live-Seed-Feedback-Ringbuffer zu laufenden Movy-Workern, Echtzeit-MSL-Synthese im selben Controller-Zyklus, direkter `.mv`-Bytecode-zu-SMT-Lifter, `sui-prover` Vollpaket-Timeout (`>45s`), fehlende externe Binaries (`ReX`, `cvlm`, Windows-`sui`-CLI, `movy-aptos`-Stub) sowie bidirektionale Echtzeit-Kùzu/Neo4j-Write-Through-Synchronisation.
+
+```mermaid
+flowchart TD
+    Wave1["Commit f1ccc6cb (PKG-126 / v23.3 Wave 1)"] --> Movy["10/10 Movy Subcommands + -t/--trace + exit 2/101 Fix"]
+    Wave1 --> Adapted["10 Wired crates_movy_adapted Callers"]
+    Wave1 --> Skew["W2_VERSION_SKEW Online Differ"]
+    Wave1 --> Math["Eisenberg-Noe + Supra-DIIM in Rust"]
+    Wave1 --> Lint["Mermaid Linter (tests/test_mermaid_docs_lint.py)"]
+```
