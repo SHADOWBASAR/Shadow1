@@ -4342,4 +4342,20 @@ mod mission_filter_reachability_tests {
         );
         assert_eq!(lookup_bounded_leontief_e1_prior(&decoded, &unknown, 0), 0.0);
     }
+
+    #[test]
+    fn test_parse_leontief_atlas_priors_arrow_ipc_38_col_real_file() {
+        let arrow_path = std::path::Path::new("../data/memory/leontief_atlas_priors.arrow");
+        if !arrow_path.is_file() {
+            return;
+        }
+        let bytes = std::fs::read(arrow_path).expect("read leontief_atlas_priors.arrow");
+        let (sha_opt, cp_opt, records) =
+            parse_leontief_atlas_priors_arrow_ipc(&bytes).expect("38-col Arrow IPC must parse cleanly");
+        assert!(sha_opt.is_some(), "expected snapshot_sha256 metadata");
+        assert_eq!(cp_opt, Some(341_905_794));
+        assert_eq!(records.len(), 196, "expected 196 rows in leontief_atlas_priors.arrow");
+        assert_eq!(records[0].doc_package_key, "NAVI_Prime");
+        assert!(records[0].bounded_e1_prior > 0.0);
+    }
 }

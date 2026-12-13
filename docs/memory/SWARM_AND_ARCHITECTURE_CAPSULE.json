@@ -24,7 +24,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "10de39b5"
+      "head": "45198926"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -40,19 +40,68 @@
     }
   },
   "cloud_and_hardware_topology": {
+    "verified_commit": "45198926",
     "azure_heavy_vm": {
+      "name": "shadow-azure-worker",
       "sku": "Standard_E8ds_v4",
-      "ip": "40.90.237.97",
+      "specs": "8 vCPU / 64 GiB RAM / 295 GB NVMe",
+      "ip": "20.55.83.42",
       "region": "eastus",
       "zone": "1",
-      "resource_group": "SHADOW-CONTROL_GROUP",
-      "role": "Movy v0.0.4, Z3/cvc5, Boogie, PARALLAX (3-layer isolated: /srv/shadow/ref, /mnt/shadow-stage, /opt/shadow/current)"
+      "resource_group": "rg-ersinb-6722",
+      "systemd_units": "4/4 active",
+      "controller_sha256_prefix": "501bee61",
+      "movy_sha256_prefix": "c6f7cff4",
+      "status": "ACTIVE_RUNNING_VERIFIED",
+      "historical_archive": "40.90.237.97 (deallocated)"
+    },
+    "gcp_poc_primary": {
+      "name": "shadow-spot-recovery",
+      "project": "cs-poc-ztew0bop6s0tpsplajemt7d",
+      "zone": "europe-west3-a",
+      "machine_type": "n2-custom-12-114688-ext",
+      "specs": "12 vCPU / 112 GiB RAM / 200 GB /srv/shadow",
+      "cloud_nat": "shadow-poc-nat",
+      "systemd_units": "4/4 unthrottled active",
+      "controller_sha256_prefix": "1356c367",
+      "ssh_bridge_to_azure": "20.55.83.42 verified",
+      "transport": "IAP",
+      "status": "ACTIVE_RUNNING_VERIFIED"
+    },
+    "gcp_secondary_worker": {
+      "name": "shadow-gcp-worker",
+      "project": "groovy-camera-517513-i1",
+      "zone": "europe-west3-b",
+      "machine_type": "n2-highmem-8",
+      "specs": "8 vCPU / 64 GiB RAM",
+      "cloud_nat": "shadow-nat",
+      "transport": "IAP",
+      "status": "ACTIVE_RUNNING_VERIFIED"
     },
     "gcp_control_vm": {
-      "name": "shadow-control",
+      "name": "shadow-spot-control",
       "project": "project-6edb9a2f-24f9-4dec-a8c",
       "zone": "europe-west3-a",
-      "transport": "IAP"
+      "transport": "IAP",
+      "status": "SUSPENDED_HISTORICAL"
+    },
+    "suspended_historical_nodes": [
+      {
+        "name": "shadow-spot-control",
+        "project": "project-6edb9a2f-24f9-4dec-a8c",
+        "status": "SUSPENDED_HISTORICAL"
+      },
+      {
+        "name": "instance-20261210-151437",
+        "project": "shadow1-517117",
+        "status": "SUSPENDED_HISTORICAL"
+      }
+    ],
+    "elastic_cloud_poc": {
+      "marketplace_order": "orders/26aadfd0-f776-4f0e-9251-8ada75c022b3",
+      "indexer": "scripts/indexing/index_shadow_to_elasticsearch.py",
+      "verified_dry_run_docs": 10314,
+      "status": "VERIFIED_DRY_RUN"
     },
     "azure_cosmos_memory": {
       "account": "shadow-memory-cosmos",
@@ -79,6 +128,7 @@
     "edge_and_lan": {
       "tier1_jetson": "192.168.178.36:22",
       "edge_jetson_python": "/home/or/venvs/shadow-gpu-current/bin/python3 (resolved_venv: /home/or/venvs/torch-cu132, sm_87 CUDA 13.2)",
+      "jetson_sync_status": "CUDA 13.2 8-Op cuSPARSE, 196 priors CP 341905794 synced to Azure 20.55.83.42",
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {

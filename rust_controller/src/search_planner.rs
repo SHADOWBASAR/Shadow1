@@ -221,22 +221,34 @@ impl SearchPlanner {
         };
         let mut hedge = shadow_scheduler::PrequentialHedgeCalibrator::new(4, 0.95, 2.0, 0.08, 0.05);
         let eff = prior.effective_prior(0.25, visits);
-        let _weights = hedge.update(&[stage_effort_x, adjoint_y, bounded_e1_prior, eff], eff);
+        let signals = [stage_effort_x, adjoint_y, bounded_e1_prior, eff];
+        let weights = hedge.update(&signals, eff);
+        let hedge_score: f64 = weights
+            .iter()
+            .zip(signals.iter())
+            .map(|(w, s)| w * s.clamp(0.0, 1.0))
+            .sum();
+        let visit_cap = 0.20 / (1.0 + (visits as f64));
+        let calibrated_eff = if eff <= 0.0 {
+            0.0
+        } else {
+            (0.5 * eff + 0.5 * hedge_score.min(visit_cap)).clamp(0.0, visit_cap)
+        };
         let pareto10 = shadow_scheduler::ParetoFitness10D {
             dimensions: [
                 stage_effort_x,
                 adjoint_y,
                 bounded_e1_prior,
-                eff,
+                calibrated_eff,
                 1.0 / (1.0 + sink_distance_hops as f64),
-                0.0,
-                0.0,
-                0.0,
-                0.0,
-                0.0,
+                hedge_score,
+                weights.first().copied().unwrap_or(0.0),
+                weights.get(1).copied().unwrap_or(0.0),
+                weights.get(2).copied().unwrap_or(0.0),
+                weights.get(3).copied().unwrap_or(0.0),
             ],
         };
-        (prior, eff, pareto10)
+        (prior, calibrated_eff, pareto10)
     }
 
     /// Partitions loaded `ConcreteExecutionSeed4D` candidates into the 3 operational cascade tiers:
@@ -1083,6 +1095,43 @@ mod tests {
         let plan = SearchPlanner::compute_4layer_search_plan();
         assert_eq!(plan.layer4_multi_defect_485, CANONICAL_MULTI_DEFECT_COMBOS_489);
         assert_eq!(plan.layer4_multi_defect_485, 489);
+    }
+
+    #[test]
+    fn test_evaluate_atlas_leontief_mission_prior_applies_hedge_weights() {
+        let (prior, eff, pareto10) = SearchPlanner::evaluate_atlas_leontief_mission_prior(
+            "MISSION-4D-001",
+            "NAVI_Prime",
+            "0xd899cf7d",
+            0.85,
+            0.90,
+            0.15,
+            1,
+            0,
+        );
+        let raw_eff = prior.effective_prior(0.25, 0);
+        // Hedge weights must be populated in dimensions[6..10] (sum == 1.0, each >= 0.05 floor)
+        let w_sum: f64 = pareto10.dimensions[6..10].iter().sum();
+        assert!((w_sum - 1.0).abs() < 1e-9, "hedge weights must sum to 1.0, got {w_sum}");
+        for &w in &pareto10.dimensions[6..10] {
+            assert!(w >= 0.05 - 1e-9, "hedge weight below w_min floor: {w}");
+        }
+        assert!(pareto10.dimensions[5] > 0.0, "hedge_score must be > 0");
+        assert!(eff > 0.0 && eff <= 0.20, "calibrated prior must stay bounded in (0, 0.20]: {eff}");
+        assert!((eff - raw_eff).abs() > 1e-9, "eff must reflect hedge calibration, not raw_eff={raw_eff}");
+
+        // Fail-closed on zero/invalid bounded_e1_prior
+        let (_, eff_zero, _) = SearchPlanner::evaluate_atlas_leontief_mission_prior(
+            "MISSION-4D-002",
+            "Unknown",
+            "0x0",
+            0.9,
+            0.9,
+            0.0,
+            0,
+            0,
+        );
+        assert_eq!(eff_zero, 0.0);
     }
 }
 
