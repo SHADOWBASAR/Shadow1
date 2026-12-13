@@ -596,6 +596,57 @@ impl UnifiedFrameworkController {
         )
     }
 
+    /// Generates an `--extra-sources` Move 2024 oracle module via `movy_adapter_oracles`.
+    pub fn build_extra_sources_oracle_module(custom_check_body: Option<&str>) -> String {
+        movy_adapter_oracles::generate_extra_sources_oracle_module(custom_check_body)
+    }
+
+    /// Validates canonical mainnet flash-loan brackets and Rule 8 self-equity conservation
+    /// via `movy_adapter_flash`.
+    pub fn verify_flash_bracket_and_rule8(
+        venue: &str,
+        pre_equity_mist: u64,
+        post_equity_mist: u64,
+        borrowed_mist: u64,
+        repaid_mist: u64,
+        net_gain_mist: u64,
+    ) -> Result<bool, &'static str> {
+        let brackets = movy_adapter_flash::FlashBracketHook::canonical_mainnet_brackets();
+        if !venue.trim().is_empty()
+            && !brackets
+                .iter()
+                .any(|b| format!("{:?}", b.venue).eq_ignore_ascii_case(venue.trim()))
+        {
+            return Err("Unknown flash-loan bracket venue");
+        }
+        movy_adapter_flash::FlashWrapper::verify_rule8_self_equity_conservation(
+            pre_equity_mist,
+            post_equity_mist,
+            borrowed_mist,
+            repaid_mist,
+            net_gain_mist,
+        )
+    }
+
+    /// Resolves canonical checkpoint directories (`dynamic_fields`, `env_snapshots`) and validates
+    /// Gate-A shared objects + dynamic object fields via `movy_adapter_dof`.
+    pub fn harvest_dof_objects_for_movy(
+        shared_objects: &[(&str, u64)],
+        dofs: &[movy_adapter_dof::HydratedDynamicField],
+    ) -> Result<(movy_adapter_dof::MovyObjectsMappingBuilder, std::path::PathBuf, std::path::PathBuf), &'static str> {
+        let harvester = movy_adapter_dof::DofCheckpointHarvester::from_canonical_checkpoint();
+        let df_dir = harvester.dynamic_fields_dir();
+        let env_dir = harvester.env_snapshots_dir();
+        let mut manifest = movy_adapter_dof::MovyObjectsMappingBuilder::new();
+        for &(obj_id, initial_shared_version) in shared_objects {
+            movy_adapter_dof::validate_gate_a_shared_object(obj_id, initial_shared_version)?;
+        }
+        for field in dofs {
+            manifest.add_dof(field);
+        }
+        Ok((manifest, df_dir, env_dir))
+    }
+
     /// Delegates deterministic package bytecode digest computation to `shadow_adapter_sui_compiler::SuiCompilerAdapter`.
     pub fn compute_compiled_package_digest(module_bytecodes: &[(&str, &[u8])]) -> String {
         SuiCompilerAdapter::compute_package_digest(module_bytecodes)
@@ -1899,5 +1950,46 @@ mod tests {
             KnowledgeStoreClass::Verifikationswissen.to_store_kind(),
             shadow_graph_store::KnowledgeStoreKind::VerifikationswissenStore
         );
+    }
+
+    #[test]
+    fn test_crates_movy_adapted_oracles_flash_and_dof_wiring() {
+        let oracle_src = UnifiedFrameworkController::build_extra_sources_oracle_module(None);
+        assert!(oracle_src.contains("module 0xdeadbeef::oracle"));
+
+        assert!(UnifiedFrameworkController::verify_flash_bracket_and_rule8(
+            "cetus",
+            1_000,
+            1_500,
+            10_000,
+            10_030,
+            500,
+        )
+        .unwrap());
+        assert!(UnifiedFrameworkController::verify_flash_bracket_and_rule8(
+            "unknown_venue",
+            1_000,
+            1_500,
+            10_000,
+            10_030,
+            500,
+        )
+        .is_err());
+
+        let dof = movy_adapter_dof::HydratedDynamicField {
+            parent_id: "0x1".to_string(),
+            field_object_id: "0x2".to_string(),
+            field_type: "0x2::coin::Coin<0x2::sui::SUI>".to_string(),
+            version: 42,
+            bcs_hex: Some("0102".to_string()),
+        };
+        let (manifest, df_dir, env_dir) =
+            UnifiedFrameworkController::harvest_dof_objects_for_movy(&[("0x1", 1)], &[dof])
+                .expect("Gate A valid shared object + DOF must succeed");
+        assert!(manifest.objects.contains_key("0x2"));
+        assert!(df_dir.ends_with("dynamic_fields"));
+        assert!(env_dir.ends_with("env_snapshots"));
+
+        assert!(UnifiedFrameworkController::harvest_dof_objects_for_movy(&[("0xbad", 9)], &[]).is_err());
     }
 }

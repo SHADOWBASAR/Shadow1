@@ -668,6 +668,18 @@ pub struct MovyExecutionOptions {
     /// `--exclude-modules <mod1,mod2>` scope filter for `movy sui fuzz` (`PKG-78B`).
     #[serde(default)]
     pub exclude_modules: Vec<String>,
+    /// `--include-types <ty1,ty2>` scope filter for `movy sui fuzz`.
+    #[serde(default)]
+    pub include_types: Vec<String>,
+    /// `--exclude-types <ty1,ty2>` scope filter for `movy sui fuzz`.
+    #[serde(default)]
+    pub exclude_types: Vec<String>,
+    /// `--exclude-functions <fn1,fn2>` scope filter for `movy sui fuzz`.
+    #[serde(default)]
+    pub exclude_functions: Vec<String>,
+    /// `--object-mapping <param=object_id>` entries for `movy sui fuzz` / `movy sui test`.
+    #[serde(default)]
+    pub object_mappings: Vec<(String, String)>,
 }
 
 /// Precision CLI options for Asymptotic `sui-prover` (`PKG-33`).
@@ -3081,6 +3093,18 @@ impl VmExecutionBridge {
             args.push("--include-functions".to_string());
             args.push(options.include_functions.join(","));
         }
+        if !options.exclude_functions.is_empty() {
+            args.push("--exclude-functions".to_string());
+            args.push(options.exclude_functions.join(","));
+        }
+        if !options.include_types.is_empty() {
+            args.push("--include-types".to_string());
+            args.push(options.include_types.join(","));
+        }
+        if !options.exclude_types.is_empty() {
+            args.push("--exclude-types".to_string());
+            args.push(options.exclude_types.join(","));
+        }
     }
 
     /// Builds generic Movy v0.0.4 CLI arguments across all 10 subcommands without invalid flags.
@@ -3173,7 +3197,11 @@ impl VmExecutionBridge {
                         args.push(vaa.to_string());
                     }
                 }
-                if options.onchain_packages.is_empty() || local_package.join("Move.toml").is_file() {
+                for (param, obj_id) in &options.object_mappings {
+                    args.push("--object-mapping".to_string());
+                    args.push(format!("{}={}", param, obj_id));
+                }
+                if options.onchain_packages.is_empty() {
                     args.push("-l".to_string());
                     args.push(local_package.display().to_string());
                 }
@@ -3190,6 +3218,17 @@ impl VmExecutionBridge {
                 if options.only_init {
                     args.push("--only-init".to_string());
                 }
+                if options.typed_bug_abort {
+                    args.push("--typed-bug-abort".to_string());
+                }
+                if let Some(ref lcov) = options.lcov {
+                    args.push("--lcov".to_string());
+                    args.push(lcov.display().to_string());
+                }
+                for (param, obj_id) in &options.object_mappings {
+                    args.push("--object-mapping".to_string());
+                    args.push(format!("{}={}", param, obj_id));
+                }
                 if let Some(ref mo) = options.machine_output {
                     args.push("--machine-output".to_string());
                     args.push(mo.display().to_string());
@@ -3197,7 +3236,7 @@ impl VmExecutionBridge {
                         args.push("--machine-output-full-trace".to_string());
                     }
                 }
-                if options.onchain_packages.is_empty() || local_package.join("Move.toml").is_file() {
+                if options.onchain_packages.is_empty() {
                     args.push("-l".to_string());
                     args.push(local_package.display().to_string());
                 }
@@ -3211,7 +3250,32 @@ impl VmExecutionBridge {
                 }
                 Self::append_common_sui_target_flags(&mut args, options);
                 args.push("--trace".to_string());
-                if options.onchain_packages.is_empty() || local_package.join("Move.toml").is_file() {
+                if options.typed_bug_abort {
+                    args.push("--typed-bug-abort".to_string());
+                }
+                if let Some(ref lcov) = options.lcov {
+                    args.push("--lcov".to_string());
+                    args.push(lcov.display().to_string());
+                }
+                if let Some(ref venue) = options.flash_wrapper {
+                    let v = venue.trim().to_lowercase();
+                    if !MOVY_FLASH_WRAPPER_VENUES.contains(&v.as_str()) {
+                        return Err(format!(
+                            "invalid --flash-wrapper venue '{}'; expected one of {:?}",
+                            venue, MOVY_FLASH_WRAPPER_VENUES
+                        ));
+                    }
+                    args.push("--flash-wrapper".to_string());
+                    args.push(v);
+                }
+                if let Some(ref vaa) = options.pyth_vaa_prefix {
+                    let vaa = vaa.trim();
+                    if !vaa.is_empty() {
+                        args.push("--pyth-vaa-prefix".to_string());
+                        args.push(vaa.to_string());
+                    }
+                }
+                if options.onchain_packages.is_empty() {
                     args.push("-l".to_string());
                     args.push(local_package.display().to_string());
                 }
@@ -3462,7 +3526,10 @@ impl VmExecutionBridge {
             "movy"
         };
         let mut cmd = tokio::process::Command::new(bin);
-        cmd.args(args).kill_on_drop(true);
+        cmd.args(args)
+            .env("MOVY_FORCE_REMOVAL", "1")
+            .env("MOVY_FORCE_REMOVAl", "1")
+            .kill_on_drop(true);
         match tokio::time::timeout(std::time::Duration::from_secs(timeout_secs.saturating_add(30)), cmd.output()).await {
             Ok(Ok(out)) => Ok(ProcessRunResult {
                 exit_code: out.status.code().unwrap_or(-1),
@@ -3890,6 +3957,79 @@ impl VmExecutionBridge {
         sources
     }
 
+    /// Atomically hands off `solver_witnesses.json` into `<ipc_dir>/movy_control_<target_name>.json`
+    /// via temp-file + `std::fs::rename` so live Movy workers receive SMT witness feedback without partial reads.
+    pub fn handoff_solver_witnesses_to_movy_control(
+        ipc_dir: &Path,
+        target_name: &str,
+        witnesses_path: &Path,
+    ) -> Result<PathBuf, String> {
+        let raw = std::fs::read_to_string(witnesses_path)
+            .map_err(|e| format!("failed reading {}: {}", witnesses_path.display(), e))?;
+        let parsed: serde_json::Value = serde_json::from_str(&raw)
+            .map_err(|e| format!("invalid JSON in {}: {}", witnesses_path.display(), e))?;
+
+        let entries: Vec<serde_json::Value> = if let Some(arr) = parsed.as_array() {
+            arr.clone()
+        } else if let Some(arr) = parsed.get("witnesses").and_then(|v| v.as_array()) {
+            arr.clone()
+        } else {
+            Vec::new()
+        };
+
+        let target_lc = target_name.trim().to_ascii_lowercase();
+        let mut seed_functions: Vec<String> = Vec::new();
+        let mut bcs_seeds: Vec<String> = Vec::new();
+        for item in &entries {
+            let matches_target = target_lc.is_empty()
+                || item
+                    .get("target")
+                    .or_else(|| item.get("protocol"))
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_ascii_lowercase().contains(&target_lc))
+                    .unwrap_or(true);
+            if !matches_target {
+                continue;
+            }
+            if let Some(f) = item.get("function").or_else(|| item.get("module_fn")).and_then(|v| v.as_str()) {
+                let f = f.trim();
+                if !f.is_empty() && !seed_functions.iter().any(|x| x == f) {
+                    seed_functions.push(f.to_string());
+                }
+            }
+            if let Some(hex) = item.get("bcs_hex").or_else(|| item.get("seed_hex")).and_then(|v| v.as_str()) {
+                let hex = hex.trim();
+                if !hex.is_empty() && !bcs_seeds.iter().any(|x| x == hex) {
+                    bcs_seeds.push(hex.to_string());
+                }
+            }
+        }
+
+        let _ = std::fs::create_dir_all(ipc_dir);
+        let target_path = ipc_dir.join(format!("movy_control_{}.json", target_name));
+        let mut control = std::fs::read_to_string(&target_path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .filter(|v| v.is_object())
+            .unwrap_or_else(|| serde_json::json!({}));
+
+        if let Some(obj) = control.as_object_mut() {
+            obj.insert("target".to_string(), serde_json::Value::String(target_name.to_string()));
+            obj.insert("solver_witness_count".to_string(), serde_json::json!(bcs_seeds.len().max(seed_functions.len())));
+            obj.insert("solver_witness_functions".to_string(), serde_json::json!(seed_functions));
+            obj.insert("solver_witness_bcs_seeds".to_string(), serde_json::json!(bcs_seeds));
+        }
+
+        let tmp_path = ipc_dir.join(format!("movy_control_{}.json.tmp.{}", target_name, std::process::id()));
+        let serialized = serde_json::to_string_pretty(&control)
+            .map_err(|e| format!("failed serializing movy_control JSON: {}", e))?;
+        std::fs::write(&tmp_path, serialized)
+            .map_err(|e| format!("failed writing {}: {}", tmp_path.display(), e))?;
+        std::fs::rename(&tmp_path, &target_path)
+            .map_err(|e| format!("failed atomic rename to {}: {}", target_path.display(), e))?;
+        Ok(target_path)
+    }
+
     /// Reads optional Leontief/Atlas `--include-functions` and `--histories` hints from
     /// `<ipc_dir>/movy_control_<target_name>.json` (or `movy_control.json`).
     pub fn load_movy_ipc_leontief_scope(target_name: &str) -> (Vec<String>, Vec<String>) {
@@ -4084,10 +4224,12 @@ impl VmExecutionBridge {
         timeout_secs: u64,
         explicit_oracle: Option<&Path>,
     ) -> Result<Vec<String>, String> {
+        static WORKER_OUT_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         let shm_base = Self::effective_worker_shm_base();
         let _ = std::fs::create_dir_all(&shm_base);
         Self::prune_legacy_timestamped_worker_dirs(&shm_base, &ctx.target_name);
-        let worker_out = shm_base.join(&ctx.target_name);
+        let run_seq = WORKER_OUT_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let worker_out = shm_base.join(format!("{}_run_{}_{}", ctx.target_name, std::process::id(), run_seq));
         let _ = std::fs::create_dir_all(&worker_out);
         Self::ensure_zero_copy_snapshot_symlinks(&worker_out, ctx);
         let effective_pkg = Self::resolve_move_package_root_with_manifest(&ctx.package_path)
@@ -7293,35 +7435,67 @@ impl VmExecutionBridge {
         let install_dir = Self::effective_worker_shm_base().join(format!("concolic_install_{}", ctx.target_name));
         let effective_pkg = Self::resolve_move_package_root_with_manifest(&ctx.package_path)
             .unwrap_or_else(|| ctx.package_path.clone());
-
-        let is_local_fork = ctx.parallax_rpc.contains(":9002") || ctx.parallax_rpc.contains(":9005") || ctx.parallax_rpc.contains(":9006");
-        let mut fuzz_one_args = vec![
-            "sui".to_string(),
-            "fuzz-one".to_string(),
-            "-r".to_string(),
-            ctx.parallax_rpc.clone(),
-        ];
-        if !is_local_fork {
-            fuzz_one_args.push("--graphql-deployment".to_string());
-        }
-        fuzz_one_args.extend_from_slice(&[
-            "--checkpoint".to_string(),
-            effective_cp.to_string(),
-            "--epoch".to_string(),
-            epoch.to_string(),
-            "--epoch-ms".to_string(),
-            epoch_ms.to_string(),
-            "-l".to_string(),
-            effective_pkg.display().to_string(),
-            "--trace".to_string(),
-            "--disable-dependency-checks".to_string(),
-            "--install-dir".to_string(),
-            install_dir.display().to_string(),
-        ]);
-        for src in Self::resolve_extra_oracle_sources_for_target(&ctx.target_name, None) {
-            fuzz_one_args.push("--extra-sources".to_string());
-            fuzz_one_args.push(src.display().to_string());
-        }
+        let raw_priv_funcs = Self::load_and_stage_movy_ipc_privilege_functions_with_hint(
+            &ctx.target_name,
+            &install_dir,
+            Some(&effective_pkg),
+        );
+        let (raw_include_functions, history_addresses) = Self::load_movy_ipc_leontief_scope(&ctx.target_name);
+        let onchain_packages =
+            Self::resolve_target_onchain_packages(&ctx.target_name, &history_addresses);
+        let onchain_scoped = !onchain_packages.is_empty();
+        let priv_funcs = if onchain_scoped {
+            Self::filter_named_package_selectors_for_onchain(raw_priv_funcs)
+        } else {
+            raw_priv_funcs
+        };
+        let include_functions = if onchain_scoped {
+            Self::filter_named_package_selectors_for_onchain(raw_include_functions)
+        } else {
+            raw_include_functions
+        };
+        let effective_histories = if history_addresses.is_empty() && onchain_scoped {
+            onchain_packages.clone()
+        } else {
+            history_addresses
+        };
+        let gate_a_objects = Self::load_gate_a_validated_object_ids(&ctx.target_name);
+        let opts = MovyExecutionOptions {
+            rpc_endpoint: Some(ctx.parallax_rpc.clone()),
+            checkpoint: Some(effective_cp),
+            epoch: Some(epoch),
+            epoch_ms: Some(epoch_ms),
+            install_dir: Some(install_dir),
+            extra_sources: Self::resolve_extra_oracle_sources_for_target(&ctx.target_name, None),
+            privilege_functions: priv_funcs,
+            include_functions,
+            onchain_packages,
+            history_addresses: effective_histories,
+            object_addresses: gate_a_objects,
+            disable_dependency_checks: true,
+            flash_wrapper: Self::derive_flash_wrapper_for_target(&ctx.target_name),
+            pyth_vaa_prefix: Self::derive_pyth_vaa_prefix_for_target(&ctx.target_name),
+            ..Default::default()
+        };
+        let fuzz_one_args = Self::build_movy_cmd_args(MovySubcommand::SuiFuzzOne, &effective_pkg, &opts)
+            .unwrap_or_else(|_| {
+                vec![
+                    "sui".to_string(),
+                    "fuzz-one".to_string(),
+                    "-r".to_string(),
+                    ctx.parallax_rpc.clone(),
+                    "--checkpoint".to_string(),
+                    effective_cp.to_string(),
+                    "--epoch".to_string(),
+                    epoch.to_string(),
+                    "--epoch-ms".to_string(),
+                    epoch_ms.to_string(),
+                    "-l".to_string(),
+                    effective_pkg.display().to_string(),
+                    "--trace".to_string(),
+                    "--disable-dependency-checks".to_string(),
+                ]
+            });
         (fuzz_one_args, 90)
     }
 
@@ -9222,6 +9396,104 @@ mod tests {
         assert_eq!(knowdit_args[2], "detector");
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_pkg126_movy_cli_flags_onchains_separation_and_witness_handoff() {
+        let opts = MovyExecutionOptions {
+            rpc_endpoint: Some("http://127.0.0.1:9002".to_string()),
+            onchain_packages: vec!["0xabc".to_string()],
+            include_types: vec!["0x2::coin::Coin".to_string()],
+            exclude_types: vec!["0x2::clock::Clock".to_string()],
+            exclude_functions: vec!["0xabc::admin::init".to_string()],
+            object_mappings: vec![("pool".to_string(), "0x999".to_string())],
+            typed_bug_abort: true,
+            lcov: Some(PathBuf::from("/tmp/cov.lcov")),
+            ..Default::default()
+        };
+        let fuzz_args = VmExecutionBridge::build_movy_cmd_args(
+            MovySubcommand::SuiFuzz,
+            Path::new("dummy/pkg"),
+            &opts,
+        )
+        .unwrap();
+        assert!(fuzz_args.windows(2).any(|w| w == ["--onchains", "0xabc"]));
+        assert!(!fuzz_args.contains(&"-l".to_string()), "--onchains and -l must be cleanly separated");
+        assert!(fuzz_args.windows(2).any(|w| w == ["--include-types", "0x2::coin::Coin"]));
+        assert!(fuzz_args.windows(2).any(|w| w == ["--exclude-types", "0x2::clock::Clock"]));
+        assert!(fuzz_args.windows(2).any(|w| w == ["--exclude-functions", "0xabc::admin::init"]));
+        assert!(fuzz_args.windows(2).any(|w| w == ["--object-mapping", "pool=0x999"]));
+        assert!(fuzz_args.contains(&"--typed-bug-abort".to_string()));
+        assert!(fuzz_args.windows(2).any(|w| w == ["--lcov", "/tmp/cov.lcov"]));
+
+        // SuiTest --machine-output + SuiTraceTx --sequence
+        let test_opts = MovyExecutionOptions {
+            machine_output: Some(PathBuf::from("/tmp/report.json")),
+            trace_sequence: true,
+            tx_digest: Some("0xtxdigest".to_string()),
+            ..Default::default()
+        };
+        let test_args = VmExecutionBridge::build_movy_cmd_args(
+            MovySubcommand::SuiTest,
+            Path::new("dummy/pkg"),
+            &test_opts,
+        )
+        .unwrap();
+        assert!(test_args.windows(2).any(|w| w == ["--machine-output", "/tmp/report.json"]));
+        let trace_args = VmExecutionBridge::build_movy_cmd_args(
+            MovySubcommand::SuiTraceTx,
+            Path::new("dummy/pkg"),
+            &test_opts,
+        )
+        .unwrap();
+        assert!(trace_args.contains(&"--sequence".to_string()));
+        assert!(trace_args.contains(&"--trace".to_string()));
+
+        // Concolic fuzz-one fallback carries target flags (--flash-wrapper) + --trace
+        let ctx = ResolvedTargetContext {
+            target_name: "cetus_clmm".to_string(),
+            package_path: PathBuf::from("dummy/cetus"),
+            snapshot_dir: None,
+            env_bin_path: None,
+            fuzz_meta_path: None,
+            seed_path: None,
+            parallax_rpc: "http://127.0.0.1:9002".to_string(),
+            checkpoint: 341_905_794,
+        };
+        let (concolic_args, _) = VmExecutionBridge::resolve_concolic_invocation(&ctx);
+        assert_eq!(concolic_args[0], "sui");
+        assert_eq!(concolic_args[1], "fuzz-one");
+        assert!(concolic_args.contains(&"--trace".to_string()));
+        assert!(concolic_args.windows(2).any(|w| w == ["--flash-wrapper", "cetus"]));
+
+        // Unique worker_out directories on consecutive build_movy_fuzzer_args_for_context calls
+        let args1 = VmExecutionBridge::build_movy_fuzzer_args_for_context(&ctx, 60, None).unwrap();
+        let args2 = VmExecutionBridge::build_movy_fuzzer_args_for_context(&ctx, 60, None).unwrap();
+        let out1 = args1.windows(2).find(|w| w[0] == "-o").map(|w| w[1].clone()).unwrap();
+        let out2 = args2.windows(2).find(|w| w[0] == "-o").map(|w| w[1].clone()).unwrap();
+        assert_ne!(out1, out2, "worker_out must be unique per invocation");
+
+        // Atomic tmp+rename solver_witnesses.json -> movy_control_<target>.json handoff
+        let base = std::env::temp_dir().join(format!("shadow_witness_handoff_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let witnesses_path = base.join("solver_witnesses.json");
+        std::fs::write(
+            &witnesses_path,
+            r#"[{"target":"cetus_clmm","function":"cetus_clmm::pool::swap","bcs_hex":"deadbeef"}]"#,
+        )
+        .unwrap();
+        let ctrl_path = VmExecutionBridge::handoff_solver_witnesses_to_movy_control(
+            &base,
+            "cetus_clmm",
+            &witnesses_path,
+        )
+        .expect("witness handoff must succeed");
+        assert!(ctrl_path.is_file());
+        let ctrl_txt = std::fs::read_to_string(&ctrl_path).unwrap();
+        assert!(ctrl_txt.contains("cetus_clmm::pool::swap"));
+        assert!(ctrl_txt.contains("deadbeef"));
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
 

@@ -1007,6 +1007,34 @@ impl ProverSmtRunner {
             timestamp: Utc::now().to_rfc3339(),
         })
     }
+
+    /// Generates the canonical QF_BV256 Cetus `checked_shlw` SMT-LIB2 theorem via `movy_adapter_smt`.
+    pub fn build_checked_shlw_qf_bv256_query() -> String {
+        movy_adapter_smt::QfBv256RaceWitness::build_cetus_checked_shlw_qf_bv256()
+    }
+
+    /// Parses a 256-bit SMT bitvector literal into 4 little-endian `u64` words via `movy_adapter_smt`.
+    pub fn parse_smt_bv256_literal(literal: &str) -> Option<[u64; 4]> {
+        movy_adapter_smt::parse_bv256_literal(literal)
+    }
+
+    /// Delegates static-to-formal MSL spec synthesis + `sui-prover` invocation (45s cap)
+    /// to `crate::ipc_validation_queue::synthesize_and_run_sui_prover_msl_spec`.
+    pub async fn run_realtime_msl_prover_for_module(
+        package_dir: &Path,
+        module_name: &str,
+        function_name: &str,
+        invariant_expr: &str,
+    ) -> Result<crate::ipc_validation_queue::MslProverSynthesisOutcome, String> {
+        crate::ipc_validation_queue::synthesize_and_run_sui_prover_msl_spec(
+            package_dir,
+            module_name,
+            function_name,
+            invariant_expr,
+            45,
+        )
+        .await
+    }
 }
 
 #[cfg(test)]
@@ -1046,5 +1074,16 @@ module cetusclmm::pool {
         let res = runner.decompile_package(empty_dir.to_str().unwrap()).await;
         let _ = std::fs::remove_dir_all(&empty_dir);
         assert!(res.is_err());
+    }
+
+    #[test]
+    fn prover_smt_wires_cetus_checked_shlw_qf_bv256_and_parse_literal() {
+        let query = ProverSmtRunner::build_checked_shlw_qf_bv256_query();
+        assert!(query.contains("(set-logic QF_BV)"));
+        assert!(query.contains("bvshl"));
+
+        let words = ProverSmtRunner::parse_smt_bv256_literal("(_ bv42 256)").expect("valid bv256 literal");
+        assert_eq!(words, [42, 0, 0, 0]);
+        assert!(ProverSmtRunner::parse_smt_bv256_literal("invalid_literal").is_none());
     }
 }

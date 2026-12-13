@@ -331,11 +331,170 @@ pub fn max_plus_critical_path(
     })
 }
 
+/// Error returned by the Eisenberg-Noe clearing vector solver (Operator 2).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum EisenbergNoeError {
+    DimensionMismatch,
+    InvalidInput,
+}
+
+/// Result of an Eisenberg-Noe systemic clearing vector computation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EisenbergNoeResult {
+    pub clearing_vector: Vec<f64>,
+    pub shortfalls: Vec<f64>,
+    pub iterations: usize,
+    pub converged: bool,
+}
+
+/// Computes the greatest Eisenberg-Noe clearing vector `p*` in `[0, liabilities]`
+/// via monotone Tarski fixed-point iteration:
+/// `p_i <- min(liabilities[i], external_assets[i] + sum_j pi[j, i] * p_j)`.
+pub fn eisenberg_noe_clearing_vector(
+    n: usize,
+    pi: &[f64],
+    external_assets: &[f64],
+    liabilities: &[f64],
+    tol: f64,
+    max_iters: usize,
+) -> Result<EisenbergNoeResult, EisenbergNoeError> {
+    if n == 0 || pi.len() != n * n || external_assets.len() != n || liabilities.len() != n {
+        return Err(EisenbergNoeError::DimensionMismatch);
+    }
+    if !tol.is_finite()
+        || tol <= 0.0
+        || max_iters == 0
+        || pi.iter().any(|&x| !x.is_finite() || x < 0.0)
+        || external_assets.iter().any(|&x| !x.is_finite() || x < 0.0)
+        || liabilities.iter().any(|&x| !x.is_finite() || x < 0.0)
+    {
+        return Err(EisenbergNoeError::InvalidInput);
+    }
+    for i in 0..n {
+        let row_sum: f64 = pi[i * n..(i + 1) * n].iter().sum();
+        if !row_sum.is_finite() || row_sum > 1.0 + 1e-9 {
+            return Err(EisenbergNoeError::InvalidInput);
+        }
+    }
+
+    let mut p = liabilities.to_vec();
+    let mut next_p = vec![0.0; n];
+    let mut converged = false;
+    let mut iterations = 0;
+
+    for iter in 1..=max_iters {
+        iterations = iter;
+        let mut max_diff = 0.0f64;
+        for i in 0..n {
+            let mut inflow = external_assets[i];
+            for j in 0..n {
+                inflow += pi[j * n + i] * p[j];
+            }
+            let val = inflow.min(liabilities[i]).max(0.0);
+            let diff = (val - p[i]).abs();
+            if diff > max_diff {
+                max_diff = diff;
+            }
+            next_p[i] = val;
+        }
+        p.copy_from_slice(&next_p);
+        if max_diff <= tol {
+            converged = true;
+            break;
+        }
+    }
+
+    let shortfalls = liabilities
+        .iter()
+        .zip(p.iter())
+        .map(|(&l, &pv)| (l - pv).max(0.0))
+        .collect();
+
+    Ok(EisenbergNoeResult {
+        clearing_vector: p,
+        shortfalls,
+        iterations,
+        converged,
+    })
+}
+
+/// Error returned by the Supra-DIIM operator (Operator 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SupraDiimError {
+    DimensionMismatch,
+    InvalidInput,
+}
+
+/// Result of a Supra-DIIM discrete-time inoperability evolution.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SupraDiimResult {
+    pub state: Vec<f64>,
+    pub steps_executed: usize,
+    pub converged: bool,
+}
+
+/// Evolves the Supra-DIIM state `q_{t+1} = q_t + K * (A * q_t + c - q_t)`
+/// for up to `steps` iterations or until `max |q_{t+1} - q_t| <= tol`.
+pub fn supra_diim_solve(
+    a: &CsrMatrixF64,
+    k: &[f64],
+    c: &[f64],
+    q0: &[f64],
+    steps: usize,
+    tol: f64,
+) -> Result<SupraDiimResult, SupraDiimError> {
+    let n = a.nrows;
+    if n == 0 || a.ncols != n || k.len() != n || c.len() != n || q0.len() != n {
+        return Err(SupraDiimError::DimensionMismatch);
+    }
+    if !tol.is_finite()
+        || tol < 0.0
+        || a.data.iter().any(|&x| !x.is_finite())
+        || k.iter().any(|&x| !x.is_finite() || x < 0.0 || x > 1.0)
+        || c.iter().any(|&x| !x.is_finite())
+        || q0.iter().any(|&x| !x.is_finite())
+    {
+        return Err(SupraDiimError::InvalidInput);
+    }
+
+    let mut q = q0.to_vec();
+    let mut converged = false;
+    let mut steps_executed = 0;
+
+    for step in 1..=steps {
+        steps_executed = step;
+        let aq = a.matvec(&q);
+        let mut max_diff = 0.0f64;
+        for i in 0..n {
+            let next_val = q[i] + k[i] * (aq[i] + c[i] - q[i]);
+            if !next_val.is_finite() {
+                return Err(SupraDiimError::InvalidInput);
+            }
+            let diff = (next_val - q[i]).abs();
+            if diff > max_diff {
+                max_diff = diff;
+            }
+            q[i] = next_val;
+        }
+        if max_diff <= tol {
+            converged = true;
+            break;
+        }
+    }
+
+    Ok(SupraDiimResult {
+        state: q,
+        steps_executed,
+        converged,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        max_plus_critical_path, woodbury_rank1_inverse_update, woodbury_rank1_leontief_update,
-        BitVectorProjection, MaxPlusError, WoodburyError,
+        eisenberg_noe_clearing_vector, max_plus_critical_path, supra_diim_solve,
+        woodbury_rank1_inverse_update, woodbury_rank1_leontief_update, BitVectorProjection,
+        CsrMatrixF64, EisenbergNoeError, MaxPlusError, SupraDiimError, WoodburyError,
     };
 
     #[test]
@@ -478,6 +637,88 @@ mod tests {
         assert_eq!(
             max_plus_critical_path(3, &[(0, 1, 1.0)], 0, 2),
             Err(MaxPlusError::Unreachable)
+        );
+    }
+
+    #[test]
+    fn eisenberg_noe_clearing_vector_converges_to_exact_fixed_point() {
+        // 2-node network: node 0 owes 100% of its 10.0 liability to node 1;
+        // node 1 owes 50% of its 10.0 liability to node 0 (50% external).
+        // External assets: e = [2.0, 1.0].
+        // Fixed point: p0 = min(10, 2 + 0.5 * p1), p1 = min(10, 1 + 1.0 * p0)
+        // => p0 = 2 + 0.5*(1 + p0) => 0.5*p0 = 2.5 => p0 = 5.0, p1 = 6.0.
+        let pi = [0.0, 1.0, 0.5, 0.0];
+        let ext = [2.0, 1.0];
+        let liab = [10.0, 10.0];
+
+        let res = eisenberg_noe_clearing_vector(2, &pi, &ext, &liab, 1e-12, 500)
+            .expect("valid clearing");
+        assert!(res.converged);
+        assert!((res.clearing_vector[0] - 5.0).abs() < 1e-9);
+        assert!((res.clearing_vector[1] - 6.0).abs() < 1e-9);
+        assert!((res.shortfalls[0] - 5.0).abs() < 1e-9);
+        assert!((res.shortfalls[1] - 4.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn eisenberg_noe_guards_invalid_inputs() {
+        assert_eq!(
+            eisenberg_noe_clearing_vector(0, &[], &[], &[], 1e-9, 10),
+            Err(EisenbergNoeError::DimensionMismatch)
+        );
+        // Row sum > 1.0
+        assert_eq!(
+            eisenberg_noe_clearing_vector(2, &[0.6, 0.6, 0.0, 0.0], &[1.0, 1.0], &[5.0, 5.0], 1e-9, 10),
+            Err(EisenbergNoeError::InvalidInput)
+        );
+        // Negative external asset
+        assert_eq!(
+            eisenberg_noe_clearing_vector(2, &[0.0, 1.0, 0.0, 0.0], &[-1.0, 1.0], &[5.0, 5.0], 1e-9, 10),
+            Err(EisenbergNoeError::InvalidInput)
+        );
+    }
+
+    #[test]
+    fn supra_diim_converges_to_leontief_steady_state() {
+        // A = [[0.0, 0.2], [0.1, 0.0]], c = [0.5, 0.2], k = [0.5, 0.5]
+        // Steady state: q* = (I - A)^(-1) * c
+        // q0* = 0.5 + 0.2*q1*, q1* = 0.2 + 0.1*q0*
+        // => q0* = 0.5 + 0.04 + 0.02*q0* => 0.98*q0* = 0.54 => q0* = 0.54/0.98
+        let a = CsrMatrixF64 {
+            nrows: 2,
+            ncols: 2,
+            indptr: vec![0, 1, 2],
+            indices: vec![1, 0],
+            data: vec![0.2, 0.1],
+        };
+        let k = [0.5, 0.5];
+        let c = [0.5, 0.2];
+        let q0 = [0.0, 0.0];
+
+        let res = supra_diim_solve(&a, &k, &c, &q0, 500, 1e-12).expect("valid supra-diim");
+        assert!(res.converged);
+        let expected_q0 = 0.54 / 0.98;
+        let expected_q1 = 0.2 + 0.1 * expected_q0;
+        assert!((res.state[0] - expected_q0).abs() < 1e-9);
+        assert!((res.state[1] - expected_q1).abs() < 1e-9);
+    }
+
+    #[test]
+    fn supra_diim_guards_invalid_inputs() {
+        let a = CsrMatrixF64 {
+            nrows: 2,
+            ncols: 2,
+            indptr: vec![0, 0, 0],
+            indices: vec![],
+            data: vec![],
+        };
+        assert_eq!(
+            supra_diim_solve(&a, &[0.5], &[0.1, 0.1], &[0.0, 0.0], 10, 1e-9),
+            Err(SupraDiimError::DimensionMismatch)
+        );
+        assert_eq!(
+            supra_diim_solve(&a, &[1.5, 0.5], &[0.1, 0.1], &[0.0, 0.0], 10, 1e-9),
+            Err(SupraDiimError::InvalidInput)
         );
     }
 }

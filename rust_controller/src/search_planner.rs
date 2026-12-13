@@ -274,6 +274,43 @@ impl SearchPlanner {
         shadow_graph_projection::max_plus_critical_path(node_count, edges, source, target)
     }
 
+    /// Computes the Eisenberg-Noe systemic clearing vector (Operator 2) via
+    /// `shadow_graph_projection::eisenberg_noe_clearing_vector`.
+    pub fn compute_eisenberg_noe_clearing(
+        n: usize,
+        pi: &[f64],
+        external_assets: &[f64],
+        liabilities: &[f64],
+        tol: f64,
+        max_iters: usize,
+    ) -> Result<
+        shadow_graph_projection::EisenbergNoeResult,
+        shadow_graph_projection::EisenbergNoeError,
+    > {
+        shadow_graph_projection::eisenberg_noe_clearing_vector(
+            n,
+            pi,
+            external_assets,
+            liabilities,
+            tol,
+            max_iters,
+        )
+    }
+
+    /// Computes the Supra-DIIM discrete-time inoperability state (Operator 3) via
+    /// `shadow_graph_projection::supra_diim_solve`.
+    pub fn compute_supra_diim(
+        a: &shadow_graph_projection::CsrMatrixF64,
+        k: &[f64],
+        c: &[f64],
+        q0: &[f64],
+        steps: usize,
+        tol: f64,
+    ) -> Result<shadow_graph_projection::SupraDiimResult, shadow_graph_projection::SupraDiimError>
+    {
+        shadow_graph_projection::supra_diim_solve(a, k, c, q0, steps, tol)
+    }
+
     /// Partitions loaded `ConcreteExecutionSeed4D` candidates into the 3 operational cascade tiers:
     /// - Tier 1 (up to 96): Same-Channel high-impact DeFi/Math/Oracle/Flash targets
     /// - Tier 2 (up to 300): Causal Producer->Propagator->Monetizer chains (multi-step PTB / lower 400 triples)
@@ -1181,6 +1218,41 @@ mod tests {
             .expect("DAG critical path must succeed");
         assert!((res.critical_length - 4.0).abs() < 1e-9);
         assert_eq!(res.path, vec![0, 1, 3]);
+    }
+
+    #[test]
+    fn test_search_planner_eisenberg_noe_and_supra_diim() {
+        let clearing = SearchPlanner::compute_eisenberg_noe_clearing(
+            2,
+            &[0.0, 1.0, 0.5, 0.0],
+            &[2.0, 1.0],
+            &[10.0, 10.0],
+            1e-12,
+            500,
+        )
+        .expect("Eisenberg-Noe clearing must succeed");
+        assert!(clearing.converged);
+        assert!((clearing.clearing_vector[0] - 5.0).abs() < 1e-9);
+        assert!((clearing.clearing_vector[1] - 6.0).abs() < 1e-9);
+
+        let a = shadow_graph_projection::CsrMatrixF64 {
+            nrows: 2,
+            ncols: 2,
+            indptr: vec![0, 1, 2],
+            indices: vec![1, 0],
+            data: vec![0.2, 0.1],
+        };
+        let diim = SearchPlanner::compute_supra_diim(
+            &a,
+            &[0.5, 0.5],
+            &[0.5, 0.2],
+            &[0.0, 0.0],
+            500,
+            1e-12,
+        )
+        .expect("Supra-DIIM must succeed");
+        assert!(diim.converged);
+        assert!((diim.state[0] - 0.54 / 0.98).abs() < 1e-9);
     }
 }
 

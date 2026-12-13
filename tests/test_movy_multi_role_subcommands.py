@@ -1,0 +1,126 @@
+"""Unit tests for multi-role Movy v0.0.4 subcommands, flags, and solver env knobs."""
+
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+
+@pytest.fixture(scope="module")
+def orch():
+    path = Path(__file__).resolve().parents[1] / "scripts" / "movy_dual_solver_sync_orchestrator.py"
+    spec = importlib.util.spec_from_file_location("movy_orch_multi_role_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_build_movy_worker_env_sets_all_solver_graphql_and_force_knobs(orch):
+    env = orch.build_movy_worker_env(base_env={}, target="cetus_clmm", max_workers=8)
+    assert env["SHADOW_WORKER_TARGET"] == "cetus_clmm"
+    assert env["SHADOW_MAX_MOVY_WORKERS"] == "8"
+    assert env["SHADOW_MOVY_GRAPHQL_MAX_PAGES"] == "25"
+    assert env["SHADOW_MOVY_HISTORY_MAX_PAGES"] == "25"
+    assert env["SHADOW_MOVY_GRAPHQL_TIMEOUT_SECS"] == "30"
+    assert env["SHADOW_MOVY_SOLVER_TIMEOUT_MS"] == "15000"
+    assert env["SHADOW_MOVY_SOLVER_COMPLEX_TIMEOUT_MS"] == "45000"
+    assert env["SHADOW_MOVY_Z3_RLIMIT"] == "10000000"
+    assert env["SHADOW_MOVY_Z3_MAX_MEMORY_MB"] == "8192"
+    assert env["SHADOW_MOVY_MAX_Z3_WORKERS"] == "8"
+    assert env["MOVY_MAX_STARTUP_SEEDS"] == "64"
+    assert env["MOVY_FORCE_REMOVAL"] == "1"
+    assert env["MOVY_FORCE_REMOVAl"] == "1"
+
+
+def test_bounded_fuzz_commands_parity_flags_and_14400_default(orch, monkeypatch):
+    monkeypatch.setattr(orch, "WORKER_ROTATION_SECS", 14400)
+    cmds = orch.build_rotating_17_plus_triplet_commands(
+        rpc_url="http://127.0.0.1:9002",
+        movy_runs_dir="/tmp/movy_runs",
+        pyth_vaa_prefix="deadbeef0102",
+        include_functions="0x1::m::f",
+        lcov_dir="/tmp/lcov",
+        typed_bug_abort=True,
+    )
+    sample = cmds["cetus_clmm"]
+    assert "--time-limit 14400" in sample
+    assert "--pyth-vaa-prefix deadbeef0102" in sample
+    assert "--include-functions 0x1::m::f" in sample
+    assert "--lcov /tmp/lcov/cetus_clmm.info" in sample
+    assert "--typed-bug-abort" in sample
+
+
+def test_all_eight_plus_movy_subcommands_match_cli_contracts(orch):
+    cmds = orch.build_extended_movy_role_commands(
+        rpc_url="http://127.0.0.1:9002",
+        movy_runs_dir="/tmp/runs",
+        move_targets_dir="/tmp/targets",
+        ipc_dir="/tmp/ipc",
+        tx_digest="DnftpcPEwokNyfPytMAJWmG4BmCwSrQXSkZ4Dt5bhAUF",
+        seed_path="/tmp/ipc/seeds/seed0.bin",
+        env_path="/tmp/env.bin",
+        object_mapping="suilend::lending_market::LendingMarket/0xabc",
+        test_ty="suilend::tests::test_borrow:0/0x2::sui::SUI",
+    )
+
+    assert "movy analysis call-graph" in cmds["analysis_call_graph"]
+    assert "movy analysis type-graph" in cmds["analysis_type_graph"]
+    assert "movy analysis export-repo-info" in cmds["analysis_export_repo_info"]
+
+    sa = cmds["sui_static_analysis"]
+    assert "movy sui static-analysis" in sa
+    assert "-o /tmp/runs/movy_static_analysis/output_latest" in sa
+    assert "--include-packages" not in sa
+    assert "--time-limit" not in sa
+
+    rs = cmds["sui_replay_seed"]
+    assert "movy sui replay-seed" in rs
+    assert "--seed /tmp/ipc/seeds/seed0.bin" in rs
+    assert "--env /tmp/env.bin" in rs
+    assert "--trace" in rs
+    assert "--seed-dir" not in rs
+
+    fo = cmds["sui_fuzz_one"]
+    assert "movy sui fuzz-one" in fo
+    assert "--seed /tmp/ipc/seeds/seed0.bin" in fo
+    assert "--trace" in fo
+    assert "--lcov /tmp/runs/movy_fuzz_one/output_latest/fuzz_one.info" in fo
+
+    tt = cmds["sui_trace_tx"]
+    assert "movy sui trace-tx" in tt
+    assert "--tx DnftpcPEwokNyfPytMAJWmG4BmCwSrQXSkZ4Dt5bhAUF" in tt
+    assert "--sequence" in tt
+    assert "--trace" in tt
+    assert " -r " not in tt
+    assert "--time-limit" not in tt
+
+    st = cmds["sui_test"]
+    assert "movy sui test" in st
+    assert "--object-mapping suilend::lending_market::LendingMarket/0xabc" in st
+    assert "--test-ty suilend::tests::test_borrow:0/0x2::sui::SUI" in st
+    assert "--machine-output /tmp/runs/movy_sui_test/output_latest/test_report.json" in st
+    assert "--lcov /tmp/runs/movy_sui_test/output_latest/test.info" in st
+
+    bd = cmds["sui_build_deploy"]
+    assert "movy sui build-deploy" in bd
+    assert "--lcov /tmp/runs/movy_build_deploy/output_latest/build_deploy.info" in bd
+
+
+def test_build_multi_role_movy_commands_preserves_10_base_and_supports_extended(orch):
+    base = orch.build_multi_role_movy_commands(rpc_url="http://127.0.0.1:9002")
+    assert len(base) == 10
+    assert "--include-packages" not in base["movy_static_analysis"]
+    assert "--time-limit" not in base["movy_static_analysis"]
+    assert " -r " not in base["movy_trace_tx_worker"]
+    assert "--tx " in base["movy_trace_tx_worker"]
+    assert "--sequence" in base["movy_trace_tx_worker"]
+
+    ext = orch.build_multi_role_movy_commands(
+        rpc_url="http://127.0.0.1:9002",
+        include_extended_roles=True,
+    )
+    assert len(ext) > 10
+    assert "analysis_call_graph" in ext
+    assert "sui_build_deploy" in ext

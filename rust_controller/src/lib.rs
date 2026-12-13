@@ -15,6 +15,7 @@ pub mod cross_protocol_correlator;
 pub mod dual_graph;
 pub mod framework_adapters;
 pub mod invariant_synthesizer;
+pub mod ipc_validation_queue;
 pub mod kuzu_cache;
 pub mod mission_filter;
 pub mod monitor;

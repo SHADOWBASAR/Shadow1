@@ -373,7 +373,8 @@ HAEDAL_LST_PACKAGE_ID = "0xbde4ba4c2e274a60ce15c1cfff9e5c42e41654ac8b6d906a57efa
 VOLO_LST_PACKAGE_ID = "0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55"
 TYPUS_DOV_PACKAGE_ID = "0x321848bf1ae327a9e022ccb3701940191e02fa193ab160d9c0e49cd3c003de3a"
 NEMO_YIELD_PACKAGE_ID = "0x45fe3ef1ed2d9b444b8041a84e426242ad129483bf56000cdd514b8065967f4d"
-WORKER_ROTATION_SECS = int(os.environ.get("SHADOW_WORKER_ROTATION_SECS", "600"))
+DEFAULT_MOVY_TIME_LIMIT_SECS = 14400
+WORKER_ROTATION_SECS = int(os.environ.get("SHADOW_WORKER_ROTATION_SECS", str(DEFAULT_MOVY_TIME_LIMIT_SECS)))
 
 # Target-scoped `--histories` packages (1-3 relevant packages per worker instead of all 29)
 # to prevent cold-start WAN GraphQL pagination stalls while keeping full `--onchains` bytecode.
@@ -1624,11 +1625,43 @@ def detect_stale_local_only_args_json(out_dir: str | Path) -> bool:
         return False
 
 
+def build_movy_worker_env(
+    base_env: dict[str, str] | None = None,
+    *,
+    target: str | None = None,
+    max_workers: int | None = None,
+    rust_log: str | None = None,
+) -> dict[str, str]:
+    """Build subprocess environment for Movy workers with solver, GraphQL, seed, and force-removal knobs."""
+    child_env = dict(base_env if base_env is not None else os.environ)
+    child_env["RUST_LOG"] = rust_log if rust_log is not None else WORKER_RUST_LOG
+    if target:
+        child_env["SHADOW_WORKER_TARGET"] = target
+    eff_max_workers = max_workers if max_workers is not None else MAX_ACTIVE_MOVY_WORKERS
+    child_env.setdefault("SHADOW_MAX_MOVY_WORKERS", str(eff_max_workers))
+    child_env.setdefault("SHADOW_MOVY_GRAPHQL_MAX_PAGES", "25")
+    child_env.setdefault("SHADOW_MOVY_HISTORY_MAX_PAGES", "25")
+    child_env.setdefault("SHADOW_MOVY_GRAPHQL_TIMEOUT_SECS", "30")
+    child_env.setdefault("SHADOW_MOVY_SOLVER_TIMEOUT_MS", "15000")
+    child_env.setdefault("SHADOW_MOVY_SOLVER_COMPLEX_TIMEOUT_MS", "45000")
+    child_env.setdefault("SHADOW_MOVY_Z3_RLIMIT", "10000000")
+    child_env.setdefault("SHADOW_MOVY_Z3_MAX_MEMORY_MB", "8192")
+    child_env.setdefault("SHADOW_MOVY_MAX_Z3_WORKERS", "8")
+    child_env.setdefault("MOVY_MAX_STARTUP_SEEDS", "64")
+    child_env.setdefault("MOVY_FORCE_REMOVAL", "1")
+    child_env.setdefault("MOVY_FORCE_REMOVAl", "1")
+    return child_env
+
+
 def build_rotating_17_plus_triplet_commands(
     rpc_url: str | None = None,
     time_limit_secs: int | None = None,
     move_targets_dir: str | None = None,
     movy_runs_dir: str | None = None,
+    pyth_vaa_prefix: str | None = None,
+    include_functions: str | None = None,
+    lcov_dir: str | None = None,
+    typed_bug_abort: bool = False,
 ) -> dict[str, str]:
     """Build bounded-slice `movy sui fuzz` commands across all 17 Sui protocols + 4 cross-protocol triplets."""
     eff_rpc = rpc_url or PARALLAX_RPC
@@ -1637,6 +1670,10 @@ def build_rotating_17_plus_triplet_commands(
     eff_targets_dir = move_targets_dir or resolve_move_targets_dir()
     base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
     root_objs = [obj for obj in CANONICAL_ROOT_OBJECTS if obj not in _UNRESOLVED_ROOT_OBJECTS]
+    eff_pyth = pyth_vaa_prefix or os.environ.get("SHADOW_PYTH_VAA_PREFIX", "").strip()
+    eff_inc_fns = include_functions or os.environ.get("SHADOW_MOVY_INCLUDE_FUNCTIONS", "").strip()
+    eff_lcov_dir = lcov_dir or os.environ.get("SHADOW_MOVY_LCOV_DIR", "").strip()
+    eff_typed_abort = typed_bug_abort or os.environ.get("SHADOW_MOVY_TYPED_BUG_ABORT", "").strip().lower() in {"1", "true", "yes"}
 
     commands: dict[str, str] = {}
     specs: dict[str, dict[str, Any]] = {}
@@ -1647,6 +1684,10 @@ def build_rotating_17_plus_triplet_commands(
         pkgs = [p for p in spec.get("packages", []) if p not in _UNRESOLVED_ONCHAIN_PACKAGES]
         wrapper = spec.get("flash_wrapper")
         wrapper_arg = f"--flash-wrapper {wrapper} " if wrapper else ""
+        pyth_arg = f"--pyth-vaa-prefix {eff_pyth} " if eff_pyth else ""
+        inc_fn_arg = f"--include-functions {eff_inc_fns} " if eff_inc_fns else ""
+        lcov_arg = f"--lcov {posixpath.join(eff_lcov_dir, f'{target}.info')} " if eff_lcov_dir else ""
+        typed_abort_arg = "--typed-bug-abort " if eff_typed_abort else ""
         oracle_arg = get_target_oracle_extra_sources_arg(target)
         out_dir = os.path.join(eff_runs, target, "output_latest")
         if pkgs and detect_stale_local_only_args_json(out_dir):
@@ -1679,20 +1720,93 @@ def build_rotating_17_plus_triplet_commands(
             )
             commands[target] = (
                 f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
-                f"{wrapper_arg}-l {local_pkg_dir} --install-dir {install_dir} "
+                f"{wrapper_arg}{pyth_arg}-l {local_pkg_dir} --install-dir {install_dir} "
                 f"{onchain_hydration_arg}"
-                f"{oracle_arg}--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
+                f"{inc_fn_arg}{lcov_arg}{typed_abort_arg}{oracle_arg}"
+                f"--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
             )
             continue
 
         commands[target] = (
             f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
-            f"{wrapper_arg}-r {eff_rpc} --graphql-deployment "
+            f"{wrapper_arg}{pyth_arg}-r {eff_rpc} --graphql-deployment "
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
             f"--onchains {onchains_str} --histories {histories} {objs_arg}{scope_filter_arg}"
-            f"{oracle_arg}--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
+            f"{inc_fn_arg}{lcov_arg}{typed_abort_arg}{oracle_arg}"
+            f"--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
         )
     return commands
+
+
+def build_extended_movy_role_commands(
+    rpc_url: str | None = None,
+    movy_runs_dir: str | None = None,
+    move_targets_dir: str | None = None,
+    ipc_dir: str | None = None,
+    tx_digest: str | None = None,
+    seed_path: str | None = None,
+    env_path: str | None = None,
+    object_mapping: str | None = None,
+    test_ty: str | None = None,
+    local_target: str = "suilend",
+) -> dict[str, str]:
+    """Build exact CLI-compliant commands for all extended Movy analysis & Sui subcommands."""
+    eff_rpc = rpc_url or PARALLAX_RPC
+    eff_runs = movy_runs_dir or MOVY_RUNS
+    eff_targets = move_targets_dir or resolve_move_targets_dir()
+    eff_ipc = ipc_dir or SHM_IPC
+    base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS[:4] if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
+    local_pkg_dir = posixpath.join(eff_targets, local_target)
+    eff_seed = seed_path or posixpath.join(eff_ipc, "seeds", "seed0.bin")
+    eff_env = env_path or posixpath.join(BASE_DIR, "hydrated_master_snapshot", "env.bin")
+    eff_tx = tx_digest or os.environ.get("SHADOW_MOVY_TRACE_TX", "DnftpcPEwokNyfPytMAJWmG4BmCwSrQXSkZ4Dt5bhAUF")
+
+    sa_out = posixpath.join(eff_runs, "movy_static_analysis", "output_latest")
+    fo_out = posixpath.join(eff_runs, "movy_fuzz_one", "output_latest")
+    st_out = posixpath.join(eff_runs, "movy_sui_test", "output_latest")
+    bd_out = posixpath.join(eff_runs, "movy_build_deploy", "output_latest")
+    cg_out = posixpath.join(eff_runs, "movy_analysis", "call_graph.dot")
+    tg_out = posixpath.join(eff_runs, "movy_analysis", "type_graph.dot")
+    repo_db = posixpath.join(eff_runs, "movy_analysis", "repo_info.sqlite3")
+
+    st_extra = ""
+    if object_mapping:
+        st_extra += f"--object-mapping {object_mapping} "
+    if test_ty:
+        st_extra += f"--test-ty {test_ty} "
+
+    return {
+        "analysis_call_graph": f"/usr/local/bin/movy analysis call-graph -l {local_pkg_dir} -o {cg_out}",
+        "analysis_type_graph": f"/usr/local/bin/movy analysis type-graph -l {local_pkg_dir} -o {tg_out}",
+        "analysis_export_repo_info": f"/usr/local/bin/movy analysis export-repo-info -l {local_pkg_dir} --db {repo_db}",
+        "sui_static_analysis": (
+            f"/usr/local/bin/movy sui static-analysis -r {eff_rpc} "
+            f"-c {MAINNET_LATEST_CHECKPOINT} --onchains {base_onchains} -o {sa_out}"
+        ),
+        "sui_replay_seed": (
+            f"/usr/local/bin/movy sui replay-seed --seed {eff_seed} "
+            f"--env {eff_env} --trace"
+        ),
+        "sui_fuzz_one": (
+            f"/usr/local/bin/movy sui fuzz-one -r {eff_rpc} "
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --onchains {base_onchains} "
+            f"--seed {eff_seed} --trace --lcov {posixpath.join(fo_out, 'fuzz_one.info')}"
+        ),
+        "sui_trace_tx": (
+            f"/usr/local/bin/movy sui trace-tx --tx {eff_tx} --sequence --trace"
+        ),
+        "sui_test": (
+            f"/usr/local/bin/movy sui test -r {eff_rpc} --checkpoint {MAINNET_LATEST_CHECKPOINT} "
+            f"-l {local_pkg_dir} {st_extra}"
+            f"--machine-output {posixpath.join(st_out, 'test_report.json')} "
+            f"--lcov {posixpath.join(st_out, 'test.info')}"
+        ),
+        "sui_build_deploy": (
+            f"/usr/local/bin/movy sui build-deploy -r {eff_rpc} "
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} -l {local_pkg_dir} "
+            f"--lcov {posixpath.join(bd_out, 'build_deploy.info')}"
+        ),
+    }
 
 
 def build_multi_role_movy_commands(
@@ -1702,12 +1816,17 @@ def build_multi_role_movy_commands(
     move_targets_dir: str | None = None,
     ipc_dir: str | None = None,
     pyth_vaa_prefix: str | None = None,
+    include_functions: str | None = None,
+    lcov_dir: str | None = None,
+    typed_bug_abort: bool = False,
+    include_extended_roles: bool = False,
 ) -> dict[str, str]:
-    """Construct multi-role Movy command fleet for Node 1:
-    - 6x `movy sui fuzz`: Offline execution with 7 oracles, flash-wrappers, pyth-vaa-prefix, and include-functions.
-    - 2x `movy sui replay-seed --trace / fuzz-one --trace`: TreeTracer concolic execution.
-    - 1x `movy sui static-analysis`: Static taint, call-graph, and type-graph export.
-    - 1x `movy sui trace-tx / sui test`: Real mainnet transaction patterns and upgrade PTBs.
+    """Construct multi-role Movy command fleet:
+    - 6x `movy sui fuzz`: Offline/fork execution with oracles, flash-wrappers, pyth-vaa-prefix, and include-functions.
+    - 2x `movy sui replay-seed --trace`: TreeTracer concolic execution.
+    - 1x `movy sui static-analysis`: Static taint & analysis export (`-o <DIR>`, no `--include-packages`/`--time-limit`).
+    - 1x `movy sui trace-tx`: Mainnet transaction trace (`--tx`, `--sequence`, `--trace`, no `-r`).
+    - Optional extended roles (`include_extended_roles=True`): analysis graphs, fuzz-one, sui test, sui build-deploy.
     """
     eff_rpc = rpc_url or PARALLAX_RPC
     slice_secs = max(60, int(time_limit_secs if time_limit_secs is not None else WORKER_ROTATION_SECS))
@@ -1715,6 +1834,8 @@ def build_multi_role_movy_commands(
     eff_ipc = ipc_dir or SHM_IPC
     base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
     pyth_arg = f"--pyth-vaa-prefix {pyth_vaa_prefix} " if pyth_vaa_prefix else ""
+    inc_fn_arg = f"--include-functions {include_functions} " if include_functions else ""
+    typed_abort_arg = "--typed-bug-abort " if typed_bug_abort else ""
 
     commands: dict[str, str] = {}
 
@@ -1730,40 +1851,41 @@ def build_multi_role_movy_commands(
     for target, wrapper in fuzz_targets:
         out_dir = os.path.join(eff_runs, target, "output_latest")
         wrapper_arg = f"--flash-wrapper {wrapper} " if wrapper else ""
+        lcov_arg = f"--lcov {posixpath.join(lcov_dir, f'{target}.info')} " if lcov_dir else ""
         oracle_arg = get_target_oracle_extra_sources_arg(target)
         commands[target] = (
             f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
             f"{wrapper_arg}{pyth_arg}-r {eff_rpc} --graphql-deployment "
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
-            f"--onchains {base_onchains} {oracle_arg}-o {out_dir} --time-limit {slice_secs}"
+            f"--onchains {base_onchains} {inc_fn_arg}{lcov_arg}{typed_abort_arg}{oracle_arg}-o {out_dir} --time-limit {slice_secs}"
         )
+
+    ext = build_extended_movy_role_commands(
+        rpc_url=eff_rpc,
+        movy_runs_dir=eff_runs,
+        move_targets_dir=move_targets_dir,
+        ipc_dir=eff_ipc,
+    )
 
     # 2. Two TreeTracer / Concolic Replay-Seed Roles
-    seeds_dir = os.path.join(eff_ipc, "seeds")
+    env_bin = posixpath.join(BASE_DIR, "hydrated_master_snapshot", "env.bin")
     for slot_idx in (1, 2):
         target = f"treetracer_concolic_slot{slot_idx}"
-        out_dir = os.path.join(eff_runs, target, "output_latest")
+        seed_file = posixpath.join(eff_ipc, "seeds", f"seed_{slot_idx}.bin")
         commands[target] = (
             f"/usr/local/bin/movy sui replay-seed --trace "
-            f"--seed-dir {seeds_dir} -r {eff_rpc} "
-            f"-o {out_dir} --time-limit {slice_secs}"
+            f"--seed {seed_file} --env {env_bin}"
         )
 
-    # 3. One Static Analysis Role
-    sa_target = "movy_static_analysis"
-    sa_out = os.path.join(eff_runs, sa_target, "output_latest")
-    commands[sa_target] = (
-        f"/usr/local/bin/movy sui static-analysis -r {eff_rpc} "
-        f"--onchains {base_onchains} -o {sa_out} --time-limit {slice_secs}"
-    )
+    # 3. One Static Analysis Role (no --include-packages, no --time-limit)
+    commands["movy_static_analysis"] = ext["sui_static_analysis"]
 
-    # 4. One Trace-Tx / Sui Test Role
-    tx_target = "movy_trace_tx_worker"
-    tx_out = os.path.join(eff_runs, tx_target, "output_latest")
-    commands[tx_target] = (
-        f"/usr/local/bin/movy sui trace-tx -r {eff_rpc} "
-        f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} -o {tx_out} --time-limit {slice_secs}"
-    )
+    # 4. One Trace-Tx Role (--tx, --sequence, --trace, no -r)
+    commands["movy_trace_tx_worker"] = ext["sui_trace_tx"]
+
+    if include_extended_roles:
+        for key, val in ext.items():
+            commands.setdefault(key, val)
 
     return commands
 
@@ -2052,7 +2174,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             ipc_dir=SHM_IPC,
             max_workers=MAX_ACTIVE_MOVY_WORKERS,
             now_ts=now_ts,
-            rotation_interval_secs=WORKER_ROTATION_SECS,
+            rotation_interval_secs=int(os.environ.get("SHADOW_WORKER_ROTATION_SECS", str(WORKER_ROTATION_SECS))),
         )
         active_out_dirs = {
             _movy_output_dir(shlex.split(cmd))
@@ -2207,12 +2329,11 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             cmd_argv = build_worker_launch_argv(target, cmd_str)
             log_path = os.path.join(MOVY_RUNS, f"{target}.log")
             rotate_worker_log_if_oversized(log_path)
-            child_env = dict(os.environ)
-            child_env["RUST_LOG"] = WORKER_RUST_LOG
-            child_env["SHADOW_WORKER_TARGET"] = target
-            child_env.setdefault("SHADOW_MAX_MOVY_WORKERS", str(MAX_ACTIVE_MOVY_WORKERS))
-            child_env.setdefault("SHADOW_MOVY_GRAPHQL_MAX_PAGES", "25")
-            child_env.setdefault("SHADOW_MOVY_HISTORY_MAX_PAGES", "25")
+            child_env = build_movy_worker_env(
+                os.environ,
+                target=target,
+                max_workers=MAX_ACTIVE_MOVY_WORKERS,
+            )
             worker_nice = int(os.environ.get("SHADOW_MOVY_WORKER_NICE", "0"))
             def _movy_worker_preexec() -> None:
                 os.setpgrp()
