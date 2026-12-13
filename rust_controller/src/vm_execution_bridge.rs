@@ -7666,14 +7666,15 @@ impl VmExecutionBridge {
 
         let fut = async {
             if let Some(ref bin) = chosen_bin {
+                let out_file = std::env::temp_dir().join(format!(
+                    "shadow_move_scanner_{}_{}.json",
+                    std::process::id(),
+                    start.elapsed().as_nanos()
+                ));
+                let ms_args = Self::build_move_scanner_native_args(&pkg, Some(&out_file));
+                let _ = tmpl;
                 tokio::process::Command::new(bin)
-                    .args([
-                        "--scan",
-                        "--package",
-                        &pkg.display().to_string(),
-                        "--templates",
-                        tmpl,
-                    ])
+                    .args(&ms_args)
                     .kill_on_drop(true)
                     .output()
                     .await
@@ -7710,7 +7711,7 @@ impl VmExecutionBridge {
                     std::process::id(),
                     start.elapsed().as_nanos()
                 ));
-                let mut ms_args = Self::build_move_scanner_native_args(&pkg, Some(&out_file));
+                let ms_args = Self::build_move_scanner_native_args(&pkg, Some(&out_file));
                 let _ = tmpl;
                 tokio::process::Command::new("move-scanner")
                     .args(&ms_args)
@@ -7746,9 +7747,20 @@ impl VmExecutionBridge {
         }
     }
 
-    /// Builds valid CLI arguments for native `/usr/local/bin/move-scanner` (`--path <PATH> [-o <OUT>] detector`).
+    /// Builds valid CLI arguments for native `/usr/local/bin/move-scanner`.
+    /// When `<pkg>/bytecode_modules` exists, targets it with `--skip-build` so Move v7 /
+    /// on-chain packages never fail trying to recompile.
     pub fn build_move_scanner_native_args(pkg: &Path, out_file: Option<&Path>) -> Vec<String> {
-        let mut args = vec!["--path".to_string(), pkg.display().to_string()];
+        let bc_dir = pkg.join("bytecode_modules");
+        let (scan_path, skip_build) = if bc_dir.is_dir() {
+            (bc_dir, true)
+        } else {
+            (pkg.to_path_buf(), false)
+        };
+        let mut args = vec!["--path".to_string(), scan_path.display().to_string()];
+        if skip_build {
+            args.push("--skip-build".to_string());
+        }
         if let Some(out) = out_file {
             args.push("-o".to_string());
             args.push(out.display().to_string());
@@ -9537,7 +9549,7 @@ mod tests {
         assert!(!concolic_args.contains(&"--pyth-vaa-prefix".to_string()));
         assert!(!concolic_args.contains(&"--typed-bug-abort".to_string()));
 
-        // MoveScanner native CLI args must use --path <pkg> detector (NEVER --scan)
+        // MoveScanner native CLI args must use --path <pkg> detector (NEVER --scan), and --skip-build when bytecode_modules exists
         let ms_args = VmExecutionBridge::build_move_scanner_native_args(
             Path::new("/srv/shadow/ref/move_targets/cetus_clmm"),
             Some(Path::new("/tmp/ms.json")),
@@ -9545,6 +9557,15 @@ mod tests {
         assert!(!ms_args.contains(&"--scan".to_string()));
         assert!(ms_args.windows(2).any(|w| w == ["--path", "/srv/shadow/ref/move_targets/cetus_clmm"]));
         assert_eq!(ms_args.last().map(|s| s.as_str()), Some("detector"));
+
+        let ms_bc_root = std::env::temp_dir().join(format!("shadow_ms_bc_{}", std::process::id()));
+        let ms_bc_dir = ms_bc_root.join("bytecode_modules");
+        std::fs::create_dir_all(&ms_bc_dir).unwrap();
+        let ms_bc_args = VmExecutionBridge::build_move_scanner_native_args(&ms_bc_root, Some(Path::new("/tmp/ms_bc.json")));
+        assert!(ms_bc_args.windows(2).any(|w| w == ["--path", &ms_bc_dir.display().to_string()]));
+        assert!(ms_bc_args.contains(&"--skip-build".to_string()));
+        assert_eq!(ms_bc_args.last().map(|s| s.as_str()), Some("detector"));
+        let _ = std::fs::remove_dir_all(&ms_bc_root);
 
         // Unique worker_out directories on consecutive build_movy_fuzzer_args_for_context calls
         let args1 = VmExecutionBridge::build_movy_fuzzer_args_for_context(&ctx, 60, None).unwrap();
