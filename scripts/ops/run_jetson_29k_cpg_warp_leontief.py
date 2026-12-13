@@ -863,15 +863,75 @@ def _compute_baseline_comparison(
     }
 
 
+DEFAULT_VM_CPG_ARROW = pathlib.Path("/srv/shadow/prod/data/memory/kuzu_cpg_projection.arrow")
+DEFAULT_JETSON_CPG_ARROW = pathlib.Path("/home/or/shadow1/data/memory/kuzu_cpg_projection.arrow")
+DEFAULT_VM_MEMORY_DIR = pathlib.Path("/srv/shadow/prod/data/memory")
+DEFAULT_JETSON_OUTPUT = pathlib.Path("/home/or/shadow1/data/memory/shadow_ipc/domain_gap_hypotheses.json")
+
+
 def _allowed_path_roots() -> Tuple[pathlib.Path, ...]:
     """Explicit allowlisted root directories for CLI/IO path containment (`pythonsecurity:S8707`)."""
-    return (
+    roots: List[pathlib.Path] = [
         _REPO_ROOT.resolve(),
         pathlib.Path("/home/or/shadow1").resolve(),
         pathlib.Path("/srv/shadow").resolve(),
         pathlib.Path("/opt/shadow").resolve(),
         pathlib.Path(tempfile.gettempdir()).resolve(),
-    )
+    ]
+    raw_data_root = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if raw_data_root and "\x00" not in raw_data_root:
+        env_root = pathlib.Path(raw_data_root)
+        if ".." not in env_root.parts:
+            roots.append(env_root.resolve())
+    return tuple(roots)
+
+
+def resolve_cpg_arrow_path(
+    cli_cpg_arrow: Optional[pathlib.Path] = None,
+    *,
+    env: Optional[Mapping[str, str]] = None,
+    vm_default_path: pathlib.Path = DEFAULT_VM_CPG_ARROW,
+    jetson_default_path: pathlib.Path = DEFAULT_JETSON_CPG_ARROW,
+) -> pathlib.Path:
+    """Resolve `kuzu_cpg_projection.arrow` using CLI > SHADOW_DATA_ROOT > in-VM > Jetson fallback."""
+    if cli_cpg_arrow is not None:
+        return pathlib.Path(cli_cpg_arrow)
+    env_map = os.environ if env is None else env
+    raw_root = str(env_map.get("SHADOW_DATA_ROOT", "")).strip()
+    if raw_root:
+        root = pathlib.Path(raw_root)
+        mem_candidate = root / "memory" / "kuzu_cpg_projection.arrow"
+        if mem_candidate.exists():
+            return mem_candidate
+        direct_candidate = root / "kuzu_cpg_projection.arrow"
+        if direct_candidate.exists():
+            return direct_candidate
+        return mem_candidate
+    if vm_default_path.exists():
+        return vm_default_path
+    return jetson_default_path
+
+
+def resolve_output_path(
+    cli_output: Optional[pathlib.Path] = None,
+    *,
+    env: Optional[Mapping[str, str]] = None,
+    vm_memory_dir: pathlib.Path = DEFAULT_VM_MEMORY_DIR,
+    jetson_default_path: pathlib.Path = DEFAULT_JETSON_OUTPUT,
+) -> pathlib.Path:
+    """Resolve `domain_gap_hypotheses.json` using CLI > SHADOW_DATA_ROOT > in-VM > Jetson fallback."""
+    if cli_output is not None:
+        return pathlib.Path(cli_output)
+    env_map = os.environ if env is None else env
+    raw_root = str(env_map.get("SHADOW_DATA_ROOT", "")).strip()
+    if raw_root:
+        root = pathlib.Path(raw_root)
+        if (root / "memory").is_dir():
+            return root / "memory" / "shadow_ipc" / "domain_gap_hypotheses.json"
+        return root / "shadow_ipc" / "domain_gap_hypotheses.json"
+    if vm_memory_dir.is_dir():
+        return vm_memory_dir / "shadow_ipc" / "domain_gap_hypotheses.json"
+    return jetson_default_path
 
 
 def _resolve_allowed_path(path: pathlib.Path) -> pathlib.Path:
@@ -1600,17 +1660,17 @@ def solve_cpg_gpu_leontief(
     return result
 
 
-def main() -> None:
+def main(argv: Optional[Sequence[str]] = None) -> None:
     parser = argparse.ArgumentParser(description="Full 29k-node 8-Operator Proactive Leontief + Sheaf + Synergy solver")
-    parser.add_argument("--cpg-arrow", type=pathlib.Path, default=pathlib.Path("/home/or/shadow1/data/memory/kuzu_cpg_projection.arrow"))
-    parser.add_argument("--output", type=pathlib.Path, default=pathlib.Path("/home/or/shadow1/data/memory/shadow_ipc/domain_gap_hypotheses.json"))
+    parser.add_argument("--cpg-arrow", type=pathlib.Path, default=None)
+    parser.add_argument("--output", type=pathlib.Path, default=None)
     parser.add_argument("--alpha", type=float, default=0.85)
     parser.add_argument("--top-k", type=int, default=64)
     parser.add_argument("--checkpoint-seq", type=int, default=None)
     parser.add_argument("--max-plus-hops", type=int, default=4)
-    args = parser.parse_args()
-    safe_cpg_arrow = _resolve_allowed_path(args.cpg_arrow)
-    safe_output = _resolve_allowed_path(args.output)
+    args = parser.parse_args(argv)
+    safe_cpg_arrow = _resolve_allowed_path(resolve_cpg_arrow_path(args.cpg_arrow))
+    safe_output = _resolve_allowed_path(resolve_output_path(args.output))
     res = solve_cpg_gpu_leontief(
         safe_cpg_arrow,
         safe_output,

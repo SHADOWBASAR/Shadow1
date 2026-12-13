@@ -5255,3 +5255,69 @@ Die Ursachenanalyse aus `shadow_master_unification_and_execution_plan_v20.md` de
 - **Pläne & Daten:** 0 Zeilenlöschungen in `docs/00-MASTER-ARCHITECTURE-PLAN.md` oder `implementation_plan.md`; 0 Datenbank-Resets.
 - **Schwarm-Schutz:** 0 Swarm-Kills (`F-28`).
 - **Live-Rollout:** Dual-GCP Frankfurt aktiv auf Commit `d25f74ac`, GitHub Actions Run `48888125554` mit 100% SUCCESS abgeschlossen.
+
+
+<a id="cap32-cap40-systemansicht"></a>
+## Gemeinsame Systemansicht für CAP32 bis CAP40
+
+Die Detailzeichnungen liegen in den CAPs. Diese Übersicht verbindet die Rollen der Komponenten mit dem [Umsetzungs- und Nachweisweg](../implementation_plan.md#cap32-cap40-umsetzung-und-nachweise). Die Kanten im Diagramm beschreiben die Architektur. Der Status einer konkreten Ausführung steht im zugehörigen Prüfbeleg.
+
+```mermaid
+flowchart LR
+    Sources["Domänenwissen und freigegebene Referenzdaten"] --> Graph["Graphspeicher und versionierte Projektionen"]
+    Graph --> Math["Leontief und Atlas"]
+    Math --> IPC["Arrow IPC und Übergabebeleg"]
+    IPC --> Rust["Rust-Controller und Komponentenstatus"]
+    Python["Python-Workflow und Schnittstellenverträge"] --> Adapter["Framework-Adapter für Regressionstests"]
+    Rust --> Adapter
+    Adapter --> Evidence["Testausgabe und Provenienz"]
+    Evidence --> Memory["Sophia und Cognee"]
+    Memory -. "Rückfluss mit eigenem Nachweis" .-> Python
+    Git["Git-Revision und Worktree"] --> CI["CI und Artefaktprüfung"]
+    CI --> Evidence
+```
+
+| Kapitel | Detailquelle | Mermaid-Blöcke |
+|---|---|---:|
+| CAP32 | [Graphspeicher, Arrow-IPC und Gedächtnis](plans/sections/CAP32_GRAPHS_ARROW_IPC_MEMORY.md) | 1 |
+| CAP33 | [Framework-Verträge, Crates und Cloud-Parität](plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md) | 1 |
+| CAP34 | [Leontief, Knowdit und Domänenwissen](plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md) | 1 |
+| CAP35 | [Rust-Controller und Python-Schnittstellen](plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md) | 1 |
+| CAP36 | [Validierung und Fehlalarmkontrollen](plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md) | 1 |
+| CAP37 | [Worktrees, Index und CI](plans/sections/CAP37_CLEAN_INDEX_WORKTREES_CI_SONAR_STAGES.md) | 1 |
+| CAP38 | [Mehrknotenbetrieb, WAL und adaptive Zustände](plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md) | 2 |
+| CAP39 | [Empfangsbelege und Ausführung auf mehreren Knoten](plans/sections/CAP39_END_TO_END_SWARM_REPAIR_4NODE_RECEIPTS.md) | 3 |
+| CAP40 | [Graphparität, Telemetrie und numerische Rückkopplung](plans/sections/CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md) | 3 |
+
+**Beleggrenze.** Der Rust-Empfangszähler `missions_rescored` zählt im geprüften Quellstand passende Jetson-Priors vor der Auswahl. Eine geänderte Auswahl oder eine gespeicherte Episode erfordert einen eigenen Nachweis. Die geprüften lokalen Sophia-Stände enthalten Episoden und jeweils null Einträge in der Provenienztabelle. CAP32, CAP34, CAP35 und CAP39 sind für diesen Übergang gemeinsam zu lesen.
+
+
+## § 53. v23.2 4-Node Live Topology, 19 Patched Movy Workers & Math/Graph Closures (2026-12-13)
+
+Dieser Abschnitt dokumentiert die verifizierte **v23.2 4-Knoten-Live-Topologie** (Stand `2026-12-13`, Commit `45198926`) und **löst ausdrücklich** die historischen Knotenangaben aus `CAP38–CAP44` (`40.90.237.97`, `shadow-spot-control` in `project-6edb9a2f-24f9-4dec-a8c`, `instance-20261210-151437` in `shadow1-517117`) ab, die als `SUSPENDED_HISTORICAL` bzw. archiviert geführt werden.
+
+### § 53.1 Verifizierte v23.2 4-Knoten-Live-Topologie & Ablösung (`CAP38–CAP44`)
+
+| Rolle | Host / Projekt | Ressourcen & Netz | Verifizierter Laufzeitstand |
+|---|---|---|---|
+| **Azure Heavy Node** | `shadow-azure-worker` (`20.55.83.42`, `rg-ersinb-6722`, `eastus`) | `Standard_E8ds_v4`, 8 vCPU / 64 GiB RAM / 295 GB NVMe | 4/4 systemd-Units aktiv, Controller `sha256: 501bee61...`, Movy `sha256: c6f7cff4...` |
+| **GCP POC Primary Node** | `shadow-spot-recovery` (`cs-poc-ztew0bop6s0tpsplajemt7d`, `europe-west3-a`) | `n2-custom-12-114688-ext`, 12 vCPU / 112 GiB RAM / 200 GB `/srv/shadow`, Cloud NAT `shadow-poc-nat` | 4/4 ungedrosselte systemd-Units aktiv, Controller `sha256: 1356c367...`, SSH-Bridge zu Azure `20.55.83.42` verifiziert |
+| **GCP Secondary Worker** | `shadow-gcp-worker` (`groovy-camera-517513-i1`, `europe-west3-b`) | `n2-highmem-8`, 8 vCPU / 64 GiB RAM, Cloud NAT `shadow-nat` | Aktiver GCP-Worker unter IAP (`ACTIVE_RUNNING_VERIFIED`) |
+| **Edge Jetson Orin** | `or@192.168.178.36` | ARM64 + CUDA 13.2 8-Op cuSPARSE | 196 Priors (CP `341905794`) nach Azure `20.55.83.42` synchronisiert |
+| **Historisch abgelöst** | `40.90.237.97`, `shadow-spot-control` (`project-6edb9a2f-24f9-4dec-a8c`), `instance-20261210-151437` (`shadow1-517117`) | Abgelöste `CAP38–CAP44`-Instanzen | `SUSPENDED_HISTORICAL` / deallokiert |
+
+### § 53.2 Ausführungs-, Graph-, Speicher- und Math-Abschlüsse (v23.2)
+
+- **Patched Movy & PARALLAX-Forks:** `19` aktive gepatchte `--flash-wrapper` Movy-Worker (`sha256: 79052ce3...`), geseedete `:9002/:9006` Pyth `149B` BCS-Feeds (CP `341905794`).
+- **Graphen, Gedächtnis & Elastic Cloud POC:** `37,522`-AstNode Kùzu CPG, `14,482`-Row Kùzu L2 Arrow, Neo4j 5.26 (`neo4j_updated=true`), Sophia Episodic Memory (`5,438+` Episoden), Elastic Cloud POC (`10,314` Docs via `scripts/indexing/index_shadow_to_elasticsearch.py`, Order `orders/26aadfd0-f776-4f0e-9251-8ada75c022b3`).
+- **Mathematische Abschlüsse:** Woodbury Rank-1 (`woodbury_rank1_leontief_update`), Max-Plus (`max_plus_critical_path`), `PrequentialHedge`, Atlas Version-Interval und In-VM Leontief-Integration.
+
+```mermaid
+flowchart TD
+    Jetson["Jetson Orin 192.168.178.36 (CUDA 13.2 cuSPARSE, 196 Priors CP 341905794)"] -->|"Priors Sync"| Azure["Azure Heavy Node shadow-azure-worker (20.55.83.42, 64 GiB, 4/4 Units)"]
+    Azure <-->|"SSH Bridge"| GcpPoc["GCP POC Primary shadow-spot-recovery (112 GiB, shadow-poc-nat, 4/4 Units)"]
+    GcpPoc -->|"Offload"| GcpSec["GCP Secondary shadow-gcp-worker (64 GiB, shadow-nat)"]
+    Azure -->|"19 Patched Movy Workers (--flash-wrapper 79052ce3)"| Parallax["PARALLAX :9002/:9006 (Pyth 149B BCS)"]
+    Parallax -->|"37,522 AstNodes / 14,482 L2 Rows"| Graphs["Kuzu CPG/L2 + Neo4j 5.26 + Sophia 5,438+"]
+    Graphs -->|"Woodbury Rank-1, Max-Plus, PrequentialHedge, Atlas, In-VM Leontief"| Elastic["Elastic Cloud POC (10,314 Docs)"]
+```

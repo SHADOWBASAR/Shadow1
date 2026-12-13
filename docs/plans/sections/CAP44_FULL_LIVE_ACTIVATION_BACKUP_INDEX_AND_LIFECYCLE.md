@@ -388,3 +388,23 @@ Im Rahmen von v23.1 / PKG-125 (Commits `531277f3`, `dd9ab561`, `d25f74ac`) wurde
    - *Status:* Neo4j läuft stabil auf Node 2 (:7474/:7687).
    - *Lücke:* Synchronisation erfolgt periodisch via Python (`sync_unified_multi_graph.py`), nicht als transaktionaler Write-Through-Cache.
 
+
+### § 44.8 v23.2 4-Node Live Topology & Supersession (Stand 2026-12-13)
+
+Dieser Nachtrag auf Commit `45198926` **löst die historischen Knotenstände in `CAP38–CAP44`** (`40.90.237.97`, `shadow-spot-control` in `project-6edb9a2f-24f9-4dec-a8c`, `instance-20261210-151437` in `shadow1-517117` -> `SUSPENDED_HISTORICAL`) durch die verifizierte **v23.2 4-Knoten-Live-Topologie** ab:
+
+1. **Azure Heavy Node:** `shadow-azure-worker` (`20.55.83.42`, `rg-ersinb-6722`, `eastus`, `Standard_E8ds_v4`, 8 vCPU / 64 GiB RAM / 295 GB NVMe, `4/4` systemd-Units aktiv, Controller `sha256: 501bee61...`, Movy `sha256: c6f7cff4...`).
+2. **GCP POC Primary Node:** `shadow-spot-recovery` (`cs-poc-ztew0bop6s0tpsplajemt7d`, `europe-west3-a`, `n2-custom-12-114688-ext`, 12 vCPU / 112 GiB RAM / 200 GB `/srv/shadow`, Cloud NAT `shadow-poc-nat`, `4/4` ungedrosselte systemd-Units aktiv, Controller `sha256: 1356c367...`, SSH-Bridge zu Azure `20.55.83.42` verifiziert).
+3. **GCP Secondary Worker:** `shadow-gcp-worker` (`groovy-camera-517513-i1`, `europe-west3-b`, `n2-highmem-8`, 8 vCPU / 64 GiB RAM, Cloud NAT `shadow-nat`).
+4. **Edge Jetson Orin:** `192.168.178.36` (CUDA 13.2 8-Op cuSPARSE, `196` Priors CP `341905794` nach Azure synchronisiert).
+5. **Verifizierte Laufzeit- & Math-Abschlüsse:** `19` gepatchte `--flash-wrapper` Movy-Worker (`sha256: 79052ce3...`), geseedete `:9002/:9006` Pyth `149B` BCS, `37,522`-AstNode Kùzu CPG, `14,482`-Row Kùzu L2 Arrow, Neo4j 5.26 (`neo4j_updated=true`), Sophia `5,438+`, Elastic Cloud POC (`10,314` Docs, `orders/26aadfd0-f776-4f0e-9251-8ada75c022b3`), sowie Woodbury Rank-1, Max-Plus, `PrequentialHedge`, Atlas Version-Interval und In-VM Leontief.
+
+```mermaid
+flowchart TD
+    Jetson["Jetson Orin 192.168.178.36 (196 Priors CP 341905794)"] -->|"Sync"| Azure["shadow-azure-worker 20.55.83.42 (64 GiB, 4/4 Units)"]
+    Azure <-->|"SSH Bridge"| GcpPoc["shadow-spot-recovery (112 GiB, shadow-poc-nat, 4/4 Units)"]
+    GcpPoc -->|"Offload"| GcpSec["shadow-gcp-worker (64 GiB, shadow-nat)"]
+    Azure -->|"19 Patched Movy Workers (79052ce3)"| Forks["PARALLAX :9002/:9006 Pyth 149B BCS"]
+    Forks -->|"37,522 AstNodes / 14,482 L2 Rows"| Stores["Kuzu CPG/L2 + Neo4j 5.26 + Sophia 5,438+"]
+    Stores -->|"Woodbury Rank-1, Max-Plus, PrequentialHedge, Atlas, In-VM Leontief"| Elastic["Elastic Cloud POC (10,314 Docs)"]
+```

@@ -5156,3 +5156,88 @@ Dieser Abschnitt legt detailliert die Differenz zwischen konzeptioneller Archite
 | **Swarm-Schutz** | 0 Swarm-Kills | Kein Agent gekillt, alle im Status `waiting` | **BESTÄTIGT (OK)** |
 | **Nicht-monetäre E2/E3 Härtung** | Beseitigung >$100 Schranke | `pkg125_non_monetary_e2_sql_ready_regression.rs` (31/31 PASS) | **BESTÄTIGT (OK)** |
 | **Dual-GCP Frankfurt Rollout** | Commit `d25f74ac` live | Node 1 & Node 2 auf `d25f74ac`, Overwatch `ONLINE_OVERALL_OK` | **BESTÄTIGT (OK)** |
+
+
+<a id="cap32-cap40-umsetzung-und-nachweise"></a>
+## CAP32 bis CAP40 im Implementierungsplan
+
+Die [gemeinsame Systemzeichnung im 00-Master](docs/00-MASTER-ARCHITECTURE-PLAN.md#cap32-cap40-systemansicht) verbindet Graphspeicher, numerische Auswertung, Rust und Python, Framework-Verträge und Gedächtnis. Die Detailzeichnungen und jeweiligen Voraussetzungen stehen in den CAPs.
+
+| Kapitel | Detailquelle | Mermaid-Blöcke |
+|---|---|---:|
+| CAP32 | [Graphspeicher, Arrow-IPC und Gedächtnis](docs/plans/sections/CAP32_GRAPHS_ARROW_IPC_MEMORY.md) | 1 |
+| CAP33 | [Framework-Verträge, Crates und Cloud-Parität](docs/plans/sections/CAP33_FRAMEWORKS_CRATES_GCP_AZURE_PARITY.md) | 1 |
+| CAP34 | [Leontief, Knowdit und Domänenwissen](docs/plans/sections/CAP34_LEONTIEF_KNOWDIT_DOMAIN_LOOP.md) | 1 |
+| CAP35 | [Rust-Controller und Python-Schnittstellen](docs/plans/sections/CAP35_RUST_CONTROLLER_SUI_AUDIT_INTERFACES.md) | 1 |
+| CAP36 | [Validierung und Fehlalarmkontrollen](docs/plans/sections/CAP36_VALIDATION_ANTIFP_TGMS_TOKI_LOOP.md) | 1 |
+| CAP37 | [Worktrees, Index und CI](docs/plans/sections/CAP37_CLEAN_INDEX_WORKTREES_CI_SONAR_STAGES.md) | 1 |
+| CAP38 | [Mehrknotenbetrieb, WAL und adaptive Zustände](docs/plans/sections/CAP38_MULTINODE_GCP12_STEP2C_WAL_ADAPTIVE_LOOP.md) | 2 |
+| CAP39 | [Empfangsbelege und Ausführung auf mehreren Knoten](docs/plans/sections/CAP39_END_TO_END_SWARM_REPAIR_4NODE_RECEIPTS.md) | 3 |
+| CAP40 | [Graphparität, Telemetrie und numerische Rückkopplung](docs/plans/sections/CAP40_OFFENSIVE_LEONTIEF_UCB_GCP_GRAPH_PARITY_AND_LIVE_DEBUG.md) | 3 |
+
+| Zu prüfender Übergang | Passende CAPs | Beleg für die defensive Referenzprüfung |
+|---|---|---|
+| Referenzdaten bis zur abfragbaren Graphprojektion | CAP32, CAP34, CAP38 | Quelle und Revision, IDs, Kantentypen, Schema und Readback |
+| Numerische Ausgabe bis zum Controller | CAP34, CAP35, CAP39, CAP40 | Generation und Prüfsumme, Lesergebnis sowie separat gemessene Änderung der Auswahl |
+| Framework-Vertrag bis zum gespeicherten Testergebnis | CAP33, CAP35, CAP36 | Version, Eingabevertrag, semantisches Testergebnis, gespeicherte ID und Herkunft |
+| Ergebnis bis zum Gedächtnis und dessen späterer Verwendung | CAP32, CAP36, CAP38, CAP40 | Episode und Provenienz gemeinsam lesen. Einen späteren Abruf über dieselbe ID belegen. |
+| Entwicklung bis zur beobachteten Laufzeit | CAP37, CAP39 | Git-Revision, CI-Artefakt, Zielumgebung und Readback getrennt nachweisen |
+
+Der bisherige Jetson-Empfangsbeleg dokumentiert passende Priors. Für vollständige Abnahme zählt die durchgängige Rückverfolgung eines eigenen bekannten Regressionsfalls vom Referenzdatensatz bis zur gespeicherten Episode samt Wiederverwendung.
+
+### Welche Detailteile zu einer Architekturfrage gehören
+
+| Frage | Abschnitte im Implementierungsplan und im entsprechenden CAP |
+|---|---|
+| Welcher Graph speichert Daten, und welcher Leser verwendet sie? | 32.1–32.3 für Speicherrollen, Schemata und Arrow/SBF/WAL. 35.2–35.4 für Rust-Aufrufer und Python-Komponenten. |
+| Wo ist die Modellrechnung mit dem Datenbestand verbunden? | 34.1–34.5 für Modellgrundlagen, Domänenquellen, Hardwarebudget, Zeichnung und datierten Lauf. 39.3 für die Zuordnung einer Ausgabe zu ihrer Generation. |
+| Wie werden Framework-Vertrag und fachliche Abnahme getrennt geprüft? | 33.1–33.4 für Framework-Rollen und Schnittstellen. 36.1–36.4 für Validierungsgrenzen und Fehlalarmkontrollen. |
+| Wie werden Entwicklungsstand, Umgebung und Betriebsbeleg zugeordnet? | 37.1–37.5 für Worktrees und CI. 38.1–38.3 für Topologie und Speicherschnittstellen. 39.1–39.3 und 40.3–40.4 für Laufbelege, Telemetrie und Datenparität. |
+
+## Architekturquellen gezielt abfragen
+
+Der Planindex enthält Fundstellen, keine vollständigen Dokumenttexte. CI erzeugt ihn aus dem geprüften Commit. Er führt pro Datei den Inhalts-Hash, bei Markdown den Abschnittspfad und die Zeilen sowie bei den Architektur- und Status-JSONs die Strukturzeiger. Über Fundstelle und Revision lässt sich der gewünschte Abschnitt aus Git lesen. Der Worktree-Modus erfasst lokale Entwürfe mit eigenem Herkunftsmerkmal.
+
+Für Cloud-Projektsuche eignet sich derselbe Index als Quellenregister. Freigegebene Entwicklungsdokumente werden abschnittsweise verarbeitet und mit Revision, Pfad, Zeilenbereich und Hash abgelegt. So bleiben die Rücksprungziele in Git stabil, und ein Editor kann mit einer kurzen Trefferliste arbeiten.
+
+
+### Abgleich der CAP-Verträge mit vorhandenen Beobachtungen
+
+| Vertrag | Beobachtung im Projekt | Fehlender Betriebsnachweis |
+|---|---|---|
+| CAP32 und CAP38, Graphspeicher bis zur abfragbaren Projektion | Der Laptop-Readback bestätigte gleiche PGQ-Tabellen in DuckDB und SQLite. Der [GCP-Readback vom 8. Dezember](artifacts/inventory_checks/full_gcp_runtime_20261208.json) meldete zugleich null AST/CFG/CPG-Fakten in der sichtbaren Zusammenfassung. | Ein Leserbeleg derselben Graphgeneration auf dem GCP-Knoten, einschließlich Schema und Faktentypen. |
+| CAP33, CAP35 und CAP36, Framework-Vertrag und fachliche Abnahme | Der [Framework-Lauf vom 13. November](docs/reports/live-framework-batch-2026-11-13/README.md) dokumentiert Ausführung und Graph-Export. Der [Dezember-Readback](artifacts/inventory_checks/runtime_live_20261208.json) meldet beim geprüften Skry-Aufruf keine Regeldateien im Arbeitsverzeichnis. | Fazit pro installiertem Adapter anhand eigener Referenzfälle, tatsächlicher Toolversion, semantischem Verdict und gespeichertem Resultat. |
+| CAP34 und CAP39, Jetson-Ausgabe bis zur Rust-Auswahl | Der [Empfangsbeleg](artifacts/pkg84_89_receipts/pkg89_independent_verification.json) dokumentiert Checkpoint, Generation und Hash. Der [Controller](rust_controller/src/main.rs) zählt mit `missions_rescored` passende Eingaben vor der Auswahl. | Eine zuordenbare Entscheidung mit einem Vorher-/Nachher-Wert für genau diese Generation. |
+| CAP32 und CAP36, gespeicherte Erfahrung und späterer Abruf | Der [Korpus- und Speicherbericht](artifacts/inventory_checks/domain_373k_feedback_report.json) vermerkt 5.418 lokale Sophia-Episoden und eine leere Provenienztabelle. Der [Python-Speicher](edge_memory/sophia_episodic_memory.py) definiert die Provenienztabelle und einen Reader. | Eine nachweisbar gemeinsam gespeicherte Episode und Provenienz mit demselben Schlüssel im späteren Recall. |
+| CAP37, Quellenstand und CI | Der [Indexgenerator](scripts/indexing/build_plan_sections.py) erzeugt Fundstellen aus Git und eine separat markierte Worktree-Vorschau. Der [Workflow](.github/workflows/shadow-clean-index.yml) erzeugt das Git-Artefakt. | Ein veröffentlichter GitHub-Lauf mit Indexartefakt für genau die Revision dieser Dokumentationsänderung. |
+
+Die Befunde in dieser Tabelle stammen aus datierten Berichten und dem jeweils geprüften Quellstand. Sie werden bei einem neuen Betriebsnachweis anhand von Host, Revision und Artefakt aktualisiert.
+
+
+## Kapitel 48: v23.2 4-Node Live-Aktivierung, Cloud-NAT-Parität & Math/Graph-Abschlüsse (2026-12-13)
+
+Dieses Kapitel dokumentiert die operative Umsetzung und Verifikation der **v23.2 4-Knoten-Live-Topologie** auf Commit `45198926` und **löst ausdrücklich** die historischen Knotenstände aus `CAP38–CAP44` (`40.90.237.97`, `shadow-spot-control` in `project-6edb9a2f-24f9-4dec-a8c`, `instance-20261210-151437` in `shadow1-517117`) ab.
+
+### § 48.1 Aktive 4-Knoten-Topologie & Ablösung historischer Instanzen
+
+1. **Azure Heavy Node (`shadow-azure-worker`, `20.55.83.42`, `rg-ersinb-6722`, `eastus`):** `Standard_E8ds_v4` (8 vCPU / 64 GiB RAM / 295 GB NVMe), `4/4` aktive systemd-Units (`shadow-rust-controller`, `shadow-movy-orchestrator`, `shadow-formal-worker`, `shadow-prometheus-exporter`), Controller `sha256: 501bee61...`, Movy `sha256: c6f7cff4...`.
+2. **GCP POC Primary Node (`shadow-spot-recovery`, `cs-poc-ztew0bop6s0tpsplajemt7d`, `europe-west3-a`):** `n2-custom-12-114688-ext` (12 vCPU / 112 GiB RAM / 200 GB `/srv/shadow`), Cloud NAT `shadow-poc-nat`, `4/4` ungedrosselte systemd-Units aktiv, Controller `sha256: 1356c367...`, verifizierte SSH-Bridge nach Azure `20.55.83.42`.
+3. **GCP Secondary Worker (`shadow-gcp-worker`, `groovy-camera-517513-i1`, `europe-west3-b`):** `n2-highmem-8` (8 vCPU / 64 GiB RAM), Cloud NAT `shadow-nat`.
+4. **Edge Jetson Orin (`192.168.178.36`):** CUDA 13.2 8-Op cuSPARSE, `196` Priors (Checkpoint `341905794`) nach Azure synchronisiert.
+5. **Historische Ablösung (`SUSPENDED_HISTORICAL`):** `40.90.237.97` (deallokiertes Archiv), `shadow-spot-control` (`project-6edb9a2f-24f9-4dec-a8c`) und `instance-20261210-151437` (`shadow1-517117`) sind als `SUSPENDED_HISTORICAL` markiert.
+
+### § 48.2 Ausführungs-, Graph- und Math-Abschlüsse
+
+- **Execution & Forks:** `19` aktive gepatchte `--flash-wrapper` Movy-Worker (`sha256: 79052ce3...`), geseedete `:9002/:9006` Pyth `149B` BCS-Feeds.
+- **Graph, Memory & Elastic Cloud POC:** `37,522`-AstNode Kùzu CPG, `14,482`-Row Kùzu L2 Arrow, Neo4j 5.26 (`neo4j_updated=true`), Sophia `5,438+` Episoden, Elastic Cloud POC (`10,314` Docs via `scripts/indexing/index_shadow_to_elasticsearch.py`, Marketplace-Order `orders/26aadfd0-f776-4f0e-9251-8ada75c022b3`).
+- **Math-Abschlüsse:** Woodbury Rank-1 (`woodbury_rank1_leontief_update`), Max-Plus (`max_plus_critical_path`), `PrequentialHedge`, Atlas Version-Interval und In-VM Leontief.
+
+```mermaid
+flowchart TD
+    Jetson["Jetson Orin 192.168.178.36 (196 Priors CP 341905794)"] -->|"Sync"| Azure["shadow-azure-worker 20.55.83.42 (64 GiB, 4/4 Units)"]
+    Azure <-->|"SSH Bridge"| GcpPoc["shadow-spot-recovery (112 GiB, shadow-poc-nat, 4/4 Units)"]
+    GcpPoc -->|"Worker Offload"| GcpSec["shadow-gcp-worker (64 GiB, shadow-nat)"]
+    Azure -->|"19 Patched Movy Workers (79052ce3)"| Forks["PARALLAX :9002/:9006 Pyth 149B BCS"]
+    Forks -->|"37,522 AstNodes / 14,482 L2 Rows"| Stores["Kuzu CPG/L2 + Neo4j 5.26 + Sophia 5,438+"]
+    Stores -->|"Woodbury Rank-1, Max-Plus, PrequentialHedge, Atlas, In-VM Leontief"| Elastic["Elastic Cloud POC (10,314 Docs)"]
+```

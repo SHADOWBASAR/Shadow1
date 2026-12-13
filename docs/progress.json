@@ -2076,5 +2076,44 @@
     "core_loop_accepted": true,
     "full_loop_accepted": false,
     "canonical_brain_plans_mirrored": "docs/plans/canonical_brain_plans/README.md (8 unverkürzte Originalpläne: V19 Final, V20 Master, V22.1 Abschluss, V23 Multi-Role, 30 Defektklassen, 6 Mermaids)"
+  },
+  "pkg125_v23_2_azure_poc_4node_activation_2026_12_13": {
+    "date": "2026-12-13",
+    "stage": "STAGE-23",
+    "version": "v23.2",
+    "chapters": "Master §53, Impl Kap. 48, CAP44 §44.8 (superseding CAP38-CAP44 legacy nodes)",
+    "status": "COMPLETED_VERIFIED_AND_DEPLOYED",
+    "verified_commit": "45198926",
+    "topology_4node": {
+      "azure_heavy_node": "shadow-azure-worker (20.55.83.42, rg-ersinb-6722, eastus, Standard_E8ds_v4 8 vCPU / 64 GiB RAM / 295 GB NVMe, 4/4 systemd units active, controller sha256 501bee61..., movy sha256 c6f7cff4...)",
+      "gcp_poc_primary": "shadow-spot-recovery (cs-poc-ztew0bop6s0tpsplajemt7d, europe-west3-a, n2-custom-12-114688-ext 12 vCPU / 112 GiB RAM / 200 GB /srv/shadow, Cloud NAT shadow-poc-nat, 4/4 unthrottled systemd units active, controller sha256 1356c367..., live SSH bridge to Azure 20.55.83.42 verified)",
+      "gcp_secondary_worker": "shadow-gcp-worker (groovy-camera-517513-i1, europe-west3-b, n2-highmem-8 8 vCPU / 64 GiB RAM, Cloud NAT shadow-nat)",
+      "edge_jetson_orin": "192.168.178.36 (CUDA 13.2 8-Op cuSPARSE, 196 priors CP 341905794 synced to Azure)"
+    },
+    "suspended_historical_nodes": [
+      "40.90.237.97 (deallocated Azure archive)",
+      "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, SUSPENDED_HISTORICAL)",
+      "instance-20261210-151437 (shadow1-517117, SUSPENDED_HISTORICAL)"
+    ],
+    "execution_and_graph_closures": {
+      "patched_movy_workers": "19 live patched --flash-wrapper Movy workers (sha256: 79052ce3...)",
+      "parallax_forks": "seeded :9002/:9006 Pyth 149B BCS (CP 341905794)",
+      "kuzu_cpg_ast_nodes": 37522,
+      "kuzu_l2_arrow_rows": 14482,
+      "neo4j_5_26": "neo4j_updated=true",
+      "sophia_episodes": "5438+",
+      "elastic_cloud_poc": "10,314 docs (orders/26aadfd0-f776-4f0e-9251-8ada75c022b3, scripts/indexing/index_shadow_to_elasticsearch.py)"
+    },
+    "math_closures": [
+      "Woodbury Rank-1 (woodbury_rank1_leontief_update)",
+      "Max-Plus (max_plus_critical_path)",
+      "PrequentialHedge",
+      "Atlas Version-Interval",
+      "In-VM Leontief"
+    ],
+    "E2": 3,
+    "E3": 0,
+    "core_loop_accepted": true,
+    "full_loop_accepted": false
   }
 }
