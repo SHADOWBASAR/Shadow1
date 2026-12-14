@@ -24,7 +24,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "74cf6b3c"
+      "head": "46e8d9e8"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -40,63 +40,20 @@
     }
   },
   "cloud_and_hardware_topology": {
-    "verified_commit": "74cf6b3c",
     "azure_heavy_vm": {
-      "name": "shadow-azure-worker",
       "sku": "Standard_E8ds_v4",
-      "specs": "8 vCPU / 64 GiB RAM / 295 GB NVMe",
-      "ip": "20.55.83.42",
+      "ip": "public IP 20.55.83.42",
       "region": "eastus",
       "zone": "1",
-      "resource_group": "rg-ersinb-6722",
-      "controller_sha256_prefix": "fbfe1834",
-      "movy_sha256_prefix": "c6f7cff4",
-      "ptb_verifier": "ExecMainStatus=0 (0 SQLite CHECK errors, total_simulated=161->44, execution_success_count=1 READ_ONLY_GETTER_NON_EXPLOIT, 1,140 processed: ZERO_LOSS_PASS 524, ERROR 616, E2=0, E3=0)",
-      "status": "ACTIVE_RUNNING_VERIFIED",
-      "historical_archive": "40.90.237.97 (deallocated)"
-    },
-    "gcp_poc_primary": {
-      "name": "shadow-spot-recovery",
-      "project": "cs-poc-ztew0bop6s0tpsplajemt7d",
-      "zone": "europe-west3-a",
-      "machine_type": "n2-custom-12-114688-ext",
-      "specs": "12 vCPU / 112 GiB RAM / 200 GB /srv/shadow",
-      "cloud_nat": "shadow-poc-nat",
-      "controller_sha256_prefix": "330ce17f",
-      "ptb_verifier": "ExecMainStatus=0 (total_simulated=33, execution_success_count=1, 670 processed / 308 PENDING, E2=0, E3=0)",
-      "ssh_bridge_to_azure": "20.55.83.42 verified",
-      "transport": "IAP",
-      "status": "ACTIVE_RUNNING_VERIFIED"
-    },
-    "gcp_secondary_worker": {
-      "name": "shadow-gcp-worker",
-      "project": "groovy-camera-517513-i1",
-      "zone": "europe-west3-b",
-      "machine_type": "n2-highmem-8",
-      "specs": "8 vCPU / 64 GiB RAM",
-      "cloud_nat": "shadow-nat",
-      "transport": "IAP",
-      "status": "ACTIVE_RUNNING_VERIFIED (converged on 74cf6b3c)"
+      "resource_group": "SHADOW-CONTROL_GROUP",
+      "role": "Movy v0.0.4, Z3/cvc5, Boogie, PARALLAX (3-layer isolated: /srv/shadow/ref, /mnt/shadow-stage, /opt/shadow/current)"
     },
     "gcp_control_vm": {
-      "name": "shadow-spot-control",
+      "name": "shadow-control",
       "project": "project-6edb9a2f-24f9-4dec-a8c",
       "zone": "europe-west3-a",
-      "transport": "IAP",
-      "status": "SUSPENDED_HISTORICAL"
+      "transport": "IAP"
     },
-    "suspended_historical_nodes": [
-      {
-        "name": "shadow-spot-control",
-        "project": "project-6edb9a2f-24f9-4dec-a8c",
-        "status": "SUSPENDED_HISTORICAL"
-      },
-      {
-        "name": "instance-20261210-151437",
-        "project": "shadow1-517117",
-        "status": "SUSPENDED_HISTORICAL"
-      }
-    ],
     "azure_cosmos_memory": {
       "account": "shadow-memory-cosmos",
       "db": "agent-memory",
@@ -134,8 +91,8 @@
     }
   },
   "swarm_roster_summary": {
-    "total_roster_members": 22,
-    "active_conversation_swarm": "75874a49-d105-4ef7-a962-42322acb806b (22 roster members, 0 killed per F-27/F-28)",
+    "total_roster_members": 23,
+    "active_conversation_swarm": "75874a49-d105-4ef7-a962-42322acb806b (23 roster members, 0 killed per F-27/F-28)",
     "focused_active_core": "5 dept leads + parallel-disjoint 0-KB specialists (legacy >300KB frozen in waiting per F-28)",
     "active_working_tracks": [
       "DONE: PKG-53, PKG-48, PKG-49, PKG-45A/B, PKG-46, PKG-52, PKG-47, PKG-51, PKG-44, PKG-54, PKG-55, PKG-56A/B, PKG-57, PKG-60, PKG-61, PKG-62..64, PKG-65..67, PKG-74..78, PKG-84..89, PKG-105..114, PKG-115..124, PKG-125",
@@ -155,7 +112,7 @@
       "Stufe 22 (PKG-115..124): ABGESCHLOSSEN (`2026-12-11`, `v23.0`, Commit `c34dd2a8`: Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung f\u00fcr E2_TECHNICAL, RAM-Hydrator, K\u00f9zu/Neo4j Cartesian Fix)",
       "Stufe 23 (PKG-125): ABGESCHLOSSEN & VERIFIZIERT (`2026-12-11`, `v23.1`, Commit `9b4ceaec`: Voll-Live Dual-GCP Node 1/2 + Jetson, 15-min WAL-Safe SSD-Backup 6.365 Dateien / 78 MB, Voll-Indexierung 6.983 Dateien, Zero-E3 Ehrlichkeit, CI 6/6 & Sonar Passed)"
     ],
-    "latest_board_seq": 255
+    "latest_board_seq": 350
   },
   "index_and_navigation_pointers": {
     "master_plan_sections": "\u00a70\u2013\u00a731 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",

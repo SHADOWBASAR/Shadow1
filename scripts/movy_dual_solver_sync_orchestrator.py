@@ -9828,12 +9828,15 @@ def run_single_pass():
         log(f"Warning in publish_e1_candidates_from_knowdit_and_domain: {e1_err}")
         e1_queue_status = {"ok": False, "error": str(e1_err)}
     try:
-        ram_budget = check_system_resource_budget()
-        gcp_dynamic_movy17_status = select_gcp_dynamic_knn_movy_targets(
-            ipc_dir=SHM_IPC,
-            move_targets_dir=move_targets_dir,
-            ram_avail_mb=int(ram_budget.get("ram_avail_mb", 0)),
-        )
+        if resolve_shadow_node_role() == "azure_heavy_verifier":
+            gcp_dynamic_movy17_status = {"status": "SKIPPED_AZURE_HEAVY_VERIFIER"}
+        else:
+            ram_budget = check_system_resource_budget()
+            gcp_dynamic_movy17_status = select_gcp_dynamic_knn_movy_targets(
+                ipc_dir=SHM_IPC,
+                move_targets_dir=move_targets_dir,
+                ram_avail_mb=int(ram_budget.get("ram_avail_mb", 0)),
+            )
     except Exception as gcp_err:
         log(f"Warning in select_gcp_dynamic_knn_movy_targets: {gcp_err}")
         gcp_dynamic_movy17_status = {"status": "ERROR", "error": str(gcp_err)}
