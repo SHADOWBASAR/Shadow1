@@ -1,0 +1,24 @@
+{
+  "description": "SHADOW Foundry A2A agents manifest (disabled template; no service alteration).",
+  "agents": [
+    {
+      "name": "openclaw_coordinator",
+      "enabled": false,
+      "a2a_version": "1.0",
+      "base_url": "${OPENCLAW_A2A_ORIGIN}",
+      "agent_id": "${OPENCLAW_COORDINATOR_ID}",
+      "auth": {
+        "type": "bearer",
+        "token_env": "OPENCLAW_A2A_CALLER_TOKEN"
+      },
+      "exposure": "coordinator_only",
+      "allowed_profiles": ["dev", "staging"],
+      "constraints": [
+        "local loopback is not a cloud endpoint",
+        "publish only after approved HTTPS discovery",
+        "no arbitrary tool or data export",
+        "no automated offensive workflow wiring"
+      ]
+    }
+  ]
+}

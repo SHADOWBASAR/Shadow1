@@ -1,0 +1,46 @@
+{
+  "description": "SHADOW prod-ro agent toolbox",
+  "tools": [
+    {
+      "type": "toolbox_search"
+    },
+    {
+      "type": "azure_ai_search",
+      "name": "foundry_iq_wiki",
+      "azure_ai_search": {
+        "indexes": [
+          {
+            "project_connection_id": "${FOUNDRY_PROD_RO_SEARCH_CONNECTION_ID}",
+            "index_name": "${FOUNDRY_PROD_RO_WIKI_INDEX}",
+            "query_type": "semantic",
+            "top_k": 5
+          }
+        ]
+      }
+    },
+    {
+      "type": "azure_ai_search",
+      "name": "foundry_iq_security_adrs",
+      "azure_ai_search": {
+        "indexes": [
+          {
+            "project_connection_id": "${FOUNDRY_PROD_RO_SEARCH_CONNECTION_ID}",
+            "index_name": "${FOUNDRY_PROD_RO_SECURITY_ADRS_INDEX}",
+            "query_type": "semantic",
+            "top_k": 5
+          }
+        ]
+      }
+    },
+    {
+      "type": "mcp",
+      "server_label": "elastic_code_index",
+      "server_url": "${ELASTIC_PROD_RO_KIBANA_URL}/api/agent_builder/mcp",
+      "project_connection_id": "${FOUNDRY_PROD_RO_ELASTIC_CONNECTION_ID}",
+      "allowed_tools": [
+        "shadow_code_search"
+      ],
+      "require_approval": "always"
+    }
+  ]
+}

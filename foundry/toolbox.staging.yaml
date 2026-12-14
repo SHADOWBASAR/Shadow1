@@ -1,0 +1,53 @@
+{
+  "description": "SHADOW staging agent toolbox",
+  "tools": [
+    {
+      "type": "toolbox_search"
+    },
+    {
+      "type": "azure_ai_search",
+      "name": "foundry_iq_wiki",
+      "azure_ai_search": {
+        "indexes": [
+          {
+            "project_connection_id": "${FOUNDRY_STAGING_SEARCH_CONNECTION_ID}",
+            "index_name": "${FOUNDRY_STAGING_WIKI_INDEX}",
+            "query_type": "semantic",
+            "top_k": 5
+          }
+        ]
+      }
+    },
+    {
+      "type": "azure_ai_search",
+      "name": "foundry_iq_security_adrs",
+      "azure_ai_search": {
+        "indexes": [
+          {
+            "project_connection_id": "${FOUNDRY_STAGING_SEARCH_CONNECTION_ID}",
+            "index_name": "${FOUNDRY_STAGING_SECURITY_ADRS_INDEX}",
+            "query_type": "semantic",
+            "top_k": 5
+          }
+        ]
+      }
+    },
+    {
+      "type": "mcp",
+      "server_label": "elastic_code_index",
+      "server_url": "${ELASTIC_STAGING_KIBANA_URL}/api/agent_builder/mcp",
+      "project_connection_id": "${FOUNDRY_STAGING_ELASTIC_CONNECTION_ID}",
+      "allowed_tools": [
+        "shadow_code_search"
+      ],
+      "require_approval": "never"
+    },
+    {
+      "type": "a2a",
+      "name": "openclaw_coordinator",
+      "a2a_version": "1.0",
+      "project_connection_id": "${FOUNDRY_STAGING_A2A_CONNECTION_ID}",
+      "base_url": "${FOUNDRY_STAGING_OPENCLAW_A2A_ORIGIN}"
+    }
+  ]
+}

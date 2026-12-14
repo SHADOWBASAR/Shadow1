@@ -2,14 +2,15 @@
 
 Exposes fixed, bounded lookups over the Shadow knowledge layer:
   - search_plan: hybrid search over the Azure AI Search index
-  - list_decisions / list_progress: recent records from Cosmos `agent-memory`
-  - memory_health: read-only endpoint & configuration summary (no secrets)
-No writes, no arbitrary queries, no secrets. Auth: Entra ID via Azure CLI credential.
+  - memory_health: read-only configuration presence (no values)
+Cosmos reads moved to cosmos_memory_mcp.py. Legacy tool names fail closed rather
+than querying the old databases. No writes or arbitrary queries.
 """
 from __future__ import annotations
 
 import os
 from typing import Any, Callable, Dict, List, Optional
+from urllib.parse import urlsplit
 
 import requests
 
@@ -29,10 +30,6 @@ except ImportError:  # pragma: no cover - lightweight fallback when mcp is absen
             raise RuntimeError("mcp package is required to run the stdio MCP server")
 
 
-DEFAULT_COSMOS_ENDPOINT = "https://ers.documents.azure.com:443/"
-DEFAULT_SEARCH_ENDPOINT = "https://12333.search.windows.net"
-DEFAULT_SEARCH_INDEX = "sui-defensive-index"
-DEFAULT_COSMOS_DATABASE = "agent-memory"
 MAX_TOP = 8
 MAX_CHARS = 2500
 
@@ -41,14 +38,14 @@ _CRED_CACHE: Optional[Any] = None
 
 
 def resolve_memory_config() -> Dict[str, Any]:
-    """Resolve Azure Search and Cosmos endpoints from ENV with canonical `ers`/`12333` defaults."""
-    approved_flag = os.environ.get("SHADOW_APPROVED_FOR_CLOUD_ONLY", "true").strip().lower()
+    """Require explicit Azure Search settings and report shared Cosmos setting presence."""
     return {
-        "cosmos_endpoint": os.environ.get("SHADOW_COSMOS_ENDPOINT", DEFAULT_COSMOS_ENDPOINT).strip().rstrip("/") + "/",
-        "cosmos_database": os.environ.get("SHADOW_COSMOS_DATABASE", DEFAULT_COSMOS_DATABASE).strip(),
-        "search_endpoint": os.environ.get("SHADOW_SEARCH_ENDPOINT", DEFAULT_SEARCH_ENDPOINT).strip().rstrip("/"),
-        "search_index": os.environ.get("SHADOW_SEARCH_INDEX", DEFAULT_SEARCH_INDEX).strip(),
-        "approved_for_cloud_only": approved_flag not in ("0", "false", "no"),
+        "cosmos_settings_present": all(
+            os.environ.get(name, "").strip()
+            for name in ("COSMOS_ENDPOINT", "COSMOS_DATABASE", "COSMOS_CONTAINER")
+        ),
+        "search_endpoint": os.environ.get("SHADOW_SEARCH_ENDPOINT", "").strip().rstrip("/"),
+        "search_index": os.environ.get("SHADOW_SEARCH_INDEX", "").strip(),
     }
 
 
@@ -61,29 +58,17 @@ def _get_credential():
     return _CRED_CACHE
 
 
-def _container(name: str, *, cosmos_client_cls=None, credential=None):
-    cfg = resolve_memory_config()
-    if cosmos_client_cls is None:
-        from azure.cosmos import CosmosClient
-
-        cosmos_client_cls = CosmosClient
-    cred = credential if credential is not None else _get_credential()
-    return (
-        cosmos_client_cls(cfg["cosmos_endpoint"], credential=cred)
-        .get_database_client(cfg["cosmos_database"])
-        .get_container_client(name)
-    )
-
-
 @mcp.tool()
 def memory_health() -> Dict[str, Any]:
-    """Return non-secret endpoint configuration and read-only governance mode."""
+    """Return configuration presence, without values or network access."""
     cfg = resolve_memory_config()
     return {
-        "status": "configured_readonly",
+        "status": "legacy_search_only",
         "read_only": True,
         "auth_mode": "entra_id_azure_cli",
-        **cfg,
+        "cosmos_settings_present": cfg["cosmos_settings_present"],
+        "cosmos_adapter": "cosmos_memory_mcp.py",
+        "search_settings_present": bool(cfg["search_endpoint"] and cfg["search_index"]),
     }
 
 
@@ -102,6 +87,16 @@ def _search_plan(
 ) -> List[Dict[str, str]]:
     """Internal search implementation with injectable dependencies for offline tests."""
     cfg = resolve_memory_config()
+    endpoint = urlsplit(cfg["search_endpoint"])
+    hostname = endpoint.hostname or ""
+    index = cfg["search_index"]
+    if (
+        endpoint.scheme != "https" or not hostname.endswith(".search.windows.net")
+        or endpoint.username is not None or endpoint.password is not None
+        or endpoint.port not in (None, 443) or endpoint.path or endpoint.query or endpoint.fragment
+        or not index or not all(c in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in index)
+    ):
+        raise ValueError("Set SHADOW_SEARCH_ENDPOINT and SHADOW_SEARCH_INDEX to an approved Azure Search target")
     bounded_top = max(1, min(int(top), MAX_TOP))
     cred = credential if credential is not None else _get_credential()
     token = cred.get_token("https://search.azure.com/.default").token
@@ -109,9 +104,8 @@ def _search_plan(
         "search": str(query)[:500],
         "top": bounded_top,
         "select": "title,source,content",
+        "filter": "approved_for_cloud eq true",
     }
-    if cfg["approved_for_cloud_only"]:
-        body["filter"] = "approved_for_cloud eq true"
     r = http_post(
         f"{cfg['search_endpoint']}/indexes/{cfg['search_index']}/docs/search?api-version=2024-07-01",
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
@@ -129,26 +123,16 @@ def _search_plan(
     ]
 
 
-def _recent(container: str, limit: int, *, container_fn=None) -> List[Dict[str, Any]]:
-    bounded_limit = max(1, min(int(limit), 20))
-    getter = container_fn or _container
-    items = getter(container).query_items(
-        f"SELECT TOP {bounded_limit} * FROM c ORDER BY c._ts DESC",
-        partition_key="shadow",
-    )
-    return [{k: v for k, v in i.items() if not k.startswith("_")} for i in items]
-
-
 @mcp.tool()
 def list_decisions(limit: int = 10) -> List[Dict[str, Any]]:
-    """Most recent architecture/planning decisions."""
-    return _recent("decisions", limit)
+    """Legacy method; use the shared Cosmos summary adapter."""
+    raise RuntimeError("Legacy Cosmos reads disabled; use cosmos_memory_mcp.py")
 
 
 @mcp.tool()
 def list_progress(limit: int = 10) -> List[Dict[str, Any]]:
-    """Most recent project progress records."""
-    return _recent("progress", limit)
+    """Legacy method; use the shared Cosmos summary adapter."""
+    raise RuntimeError("Legacy Cosmos reads disabled; use cosmos_memory_mcp.py")
 
 
 if __name__ == "__main__":
