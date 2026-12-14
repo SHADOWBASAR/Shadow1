@@ -81,6 +81,35 @@ impl<T: ObjectStore> ObjectStoreCachedStore for RocksCachedStore<T> {
     }
 }
 
+impl<T1: ObjectStoreCachedStore, T2: ObjectStoreCachedStore> ObjectStoreCachedStore
+    for movy_sui::utils::TrivialBackStore<T1, T2>
+{
+    async fn load_object(&self, address: MoveAddress) -> Result<(), MovyError> {
+        match self {
+            Self::T1(t1) => t1.load_object(address).await,
+            Self::T2(t2) => t2.load_object(address).await,
+        }
+    }
+    async fn list_objects(&self) -> Result<Vec<MoveAddress>, MovyError> {
+        match self {
+            Self::T1(t1) => t1.list_objects().await,
+            Self::T2(t2) => t2.list_objects().await,
+        }
+    }
+    async fn dump(&self) -> Result<Vec<u8>, MovyError> {
+        match self {
+            Self::T1(t1) => t1.dump().await,
+            Self::T2(t2) => t2.dump().await,
+        }
+    }
+    async fn restore(&self, bs: Vec<u8>) -> Result<(), MovyError> {
+        match self {
+            Self::T1(t1) => t1.restore(bs).await,
+            Self::T2(t2) => t2.restore(bs).await,
+        }
+    }
+}
+
 pub trait ObjectStoreInfo {
     fn get_version(&self, object_id: MoveAddress) -> Result<u64, MovyError>;
     fn get_move_object_info(&self, object_id: MoveAddress) -> Result<MoveObjectInfo, MovyError>;
