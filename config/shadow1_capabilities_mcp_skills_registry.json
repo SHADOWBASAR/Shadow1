@@ -1,0 +1,49 @@
+{
+  "schema_version": "2026-12-14",
+  "project": "Shadow1",
+  "version": "v24.0",
+  "rules": [
+    ".agents/rules/shadow1-index-mcp-and-skills-first.md",
+    ".agents/rules/shadow1-development-context.md"
+  ],
+  "skills_manifest": ".agents/skills.json",
+  "registered_skill_roots": [
+    ".agents/skills",
+    "external_frameworks/sui-prover/skills/sui-prover"
+  ],
+  "mcp_configs": [
+    ".agents/mcp_config.json",
+    ".vscode/mcp.json"
+  ],
+  "local_mcp_server": {
+    "name": "sui-shadow-audit-local",
+    "module": "sui_audit_workflow.mcp_server",
+    "o1_and_devops_tools": [
+      "query_worktree_ast_and_crate_index",
+      "query_framework_capabilities_and_schemas",
+      "get_full_devops_and_quality_status",
+      "query_federated_shadow_search"
+    ]
+  },
+  "cloud_and_devops_mcp_servers": [
+    "sonarqube",
+    "github-mcp-server",
+    "azureMcpServer",
+    "gdk",
+    "datacloud_bigquery_remote"
+  ],
+  "active_vm_defaults": {
+    "gcp_poc_project": "cs-poc-ztew0bop6s0tpsplajemt7d",
+    "gcp_poc_vm": "shadow-spot-recovery",
+    "gcp_poc_zone": "europe-west3-a",
+    "azure_heavy_vm_host": "20.55.83.42",
+    "azure_resource_group": "rg-ersinb-6722"
+  },
+  "catalogs_and_indices": {
+    "worktree_ast_index": "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    "framework_capabilities_catalog": "schemas/framework_capabilities_catalog.json",
+    "schemas_readme": "schemas/README.md",
+    "plan_sections_index": "out/plan_sections.json",
+    "development_context": "config/shadow1-development-context.json"
+  }
+}

@@ -32,6 +32,7 @@ DEFAULT_INDEX_NAME = "shadow-knowledge-v1"
 DEFAULT_VECTOR_DIMS = 384
 DEFAULT_BATCH_SIZE = 500
 RUST_ROOTS = ("rust_controller", "crates", "adapters", "crates_movy_adapted")
+PYTHON_ROOTS = ("src/sui_audit_workflow", "edge_memory", "scripts")
 MAX_TEXT_CHARS = 32_000
 
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
@@ -589,6 +590,78 @@ def collect_domain_knowledge_documents(
     return docs
 
 
+def collect_python_and_schema_documents(
+    repo_root: Path,
+    commit: str,
+    dims: int = DEFAULT_VECTOR_DIMS,
+) -> list[dict[str, Any]]:
+    """Index allowlisted Python modules, schemas/*.json, and out/plan_sections.json Mermaid entries."""
+    docs: list[dict[str, Any]] = []
+
+    for root_rel in PYTHON_ROOTS:
+        root_dir = repo_root / root_rel
+        if not root_dir.is_dir():
+            continue
+        for py_path in sorted(root_dir.rglob("*.py")):
+            if "__pycache__" in py_path.parts or "_archive_202611" in py_path.parts:
+                continue
+            rel_path = py_path.relative_to(repo_root).as_posix()
+            raw = py_path.read_text(encoding="utf-8", errors="replace")
+            docs.append(
+                _make_domain_doc(
+                    f"py:{rel_path}",
+                    "python_module",
+                    rel_path,
+                    commit,
+                    f"Python module {rel_path}\n{raw}",
+                    dims,
+                )
+            )
+
+    schemas_dir = repo_root / "schemas"
+    if schemas_dir.is_dir():
+        for sp in sorted(schemas_dir.glob("*.json")):
+            rel_path = sp.relative_to(repo_root).as_posix()
+            raw = sp.read_text(encoding="utf-8", errors="replace")
+            docs.append(
+                _make_domain_doc(
+                    f"schema:{rel_path}",
+                    "schema_contract",
+                    rel_path,
+                    commit,
+                    f"Schema contract {rel_path}\n{raw}",
+                    dims,
+                )
+            )
+
+    plan_sec_path = repo_root / "out" / "plan_sections.json"
+    if plan_sec_path.is_file():
+        rel_path = plan_sec_path.relative_to(repo_root).as_posix()
+        try:
+            plan_data = json.loads(plan_sec_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            plan_data = {}
+        sections = plan_data.get("mermaid_diagrams") or plan_data.get("sections") if isinstance(plan_data, dict) else None
+        if isinstance(sections, list):
+            for idx, sec in enumerate(sections):
+                if not isinstance(sec, dict):
+                    continue
+                title = str(sec.get("heading") or sec.get("title") or sec.get("id") or f"diagram_{idx}")
+                text = f"Plan Mermaid {title}\n{json.dumps(sec, ensure_ascii=False)}"
+                docs.append(
+                    _make_domain_doc(
+                        f"plan_sec:{idx}:{title}",
+                        "plan_section_mermaid",
+                        rel_path,
+                        commit,
+                        text,
+                        dims,
+                    )
+                )
+
+    return docs
+
+
 def build_all_documents(
     repo_root: Path,
     dims: int = DEFAULT_VECTOR_DIMS,
@@ -598,7 +671,8 @@ def build_all_documents(
     md_docs = collect_markdown_documents(repo_root, commit, dims=dims)
     rust_docs = collect_rust_documents(repo_root, commit, dims=dims)
     domain_docs = collect_domain_knowledge_documents(repo_root, commit, dims=dims)
-    all_docs = md_docs + rust_docs + domain_docs
+    py_schema_docs = collect_python_and_schema_documents(repo_root, commit, dims=dims)
+    all_docs = md_docs + rust_docs + domain_docs + py_schema_docs
     counts = dict(Counter(d["doc_type"] for d in all_docs))
     counts["total"] = len(all_docs)
     return all_docs, counts

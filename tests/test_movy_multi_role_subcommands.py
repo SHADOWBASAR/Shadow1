@@ -176,3 +176,56 @@ def test_offline_warm_mode_omits_graphql_deployment_and_attaches_objects_and_ora
     ):
         assert triplet in cmds
 
+
+def test_shadow_node_role_resolution_and_secondary_hybrid(orch, monkeypatch):
+    monkeypatch.delenv("SHADOW_NODE_ROLE", raising=False)
+    monkeypatch.delenv("SHADOW_ENABLE_MULTI_ROLE_MOVY", raising=False)
+    assert orch.resolve_shadow_node_role() == "legacy"
+
+    monkeypatch.setenv("SHADOW_ENABLE_MULTI_ROLE_MOVY", "1")
+    assert orch.resolve_shadow_node_role() == "gcp_primary_multirole"
+
+    monkeypatch.setenv("SHADOW_NODE_ROLE", "azure_heavy_verifier")
+    assert orch.resolve_shadow_node_role() == "azure_heavy_verifier"
+
+    monkeypatch.setenv("SHADOW_NODE_ROLE", "gcp_secondary_hybrid")
+    assert orch.resolve_shadow_node_role() == "gcp_secondary_hybrid"
+
+    hybrid = orch.build_gcp_secondary_hybrid_commands(
+        rpc_url="http://127.0.0.1:9002",
+        movy_runs_dir="/tmp/runs",
+        ipc_dir="/tmp/ipc",
+    )
+    assert list(hybrid.keys()) == [
+        "cetus_clmm",
+        "navi_prime",
+        "treetracer_concolic_slot1",
+        "movy_static_analysis",
+    ]
+    assert "movy sui fuzz" in hybrid["cetus_clmm"]
+    assert "movy sui replay-seed --trace" in hybrid["treetracer_concolic_slot1"]
+    assert "movy sui static-analysis" in hybrid["movy_static_analysis"]
+
+
+def test_native_movy_processes_and_lcov_info_fallback(orch, monkeypatch, tmp_path):
+    ps_lines = [
+        "201 user 1.0 0.5 00:10 /usr/local/bin/movy sui fuzz-one -o /runs/fo/output_latest",
+        "202 user 1.0 0.5 00:10 /usr/local/bin/movy analysis call-graph -o /runs/cg/output_latest",
+        "203 user 1.0 0.5 00:10 /usr/local/bin/movy analysis type-graph -o /runs/tg/output_latest",
+        "204 user 1.0 0.5 00:10 /usr/local/bin/movy analysis export-repo-info -o /runs/er/output_latest",
+    ]
+    procs = orch._native_movy_processes(ps_lines)
+    assert set(procs.keys()) == {201, 202, 203, 204}
+
+    runs_dir = tmp_path / "movy_runs"
+    out_dir = runs_dir / "cetus_clmm" / "output_latest"
+    out_dir.mkdir(parents=True)
+    lcov_dir = tmp_path / "lcov"
+    lcov_dir.mkdir(parents=True)
+    (lcov_dir / "cetus_clmm.info").write_text("SF:foo.move\nDA:1,3\nDA:2,0\nDA:3,5\nend_of_record\n", encoding="utf-8")
+
+    monkeypatch.setenv("SHADOW_MOVY_LCOV_DIR", str(lcov_dir))
+    monkeypatch.setattr(orch, "TARGET_COMMANDS", {"cetus_clmm": "movy sui fuzz"})
+    metrics = orch.collect_movy_execution_metrics(movy_runs_dir=str(runs_dir))
+    assert metrics["cetus_clmm"]["lcov_hit_lines"] == 2
+

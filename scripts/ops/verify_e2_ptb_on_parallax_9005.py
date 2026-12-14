@@ -2290,18 +2290,31 @@ def load_e2_candidates_readonly(
     conn.row_factory = sqlite3.Row
     try:
         conn.execute("PRAGMA query_only = ON;")
+        queue_cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(ipc_validation_queue)").fetchall()
+        }
+        has_patched_control = "patched_control" in queue_cols
+        has_evidence_tier = "evidence_tier" in queue_cols
+        tier_or = "OR evidence_tier IN ('E2', 'E3')" if has_evidence_tier else ""
+        tier_case = "WHEN status = 'VERIFIED_E2' OR evidence_tier IN ('E2', 'E3') THEN 0" if has_evidence_tier else "WHEN status = 'VERIFIED_E2' THEN 0"
+        unproven_or = (
+            "OR (status = 'UNPROVEN' AND COALESCE(patched_control, 'NOT_RUN') = 'NOT_RUN')"
+            if has_patched_control
+            else ""
+        )
         if include_pending_e1:
             e2_rows = conn.execute(
-                """
+                f"""
                 SELECT queue_id, job_id, property_id, target_protocol, target_module,
                        target_function, package_digest, checkpoint, primary_tool,
                        secondary_tool, bayes_confidence, status
                 FROM ipc_validation_queue
                 WHERE status IN ('PENDING', 'CLAIMED', 'VERIFIED_E2')
-                   OR evidence_tier IN ('E2', 'E3')
-                   OR (status = 'UNPROVEN' AND COALESCE(patched_control, 'NOT_RUN') = 'NOT_RUN')
+                   {tier_or}
+                   {unproven_or}
                 ORDER BY
-                    CASE WHEN status = 'VERIFIED_E2' OR evidence_tier IN ('E2', 'E3') THEN 0
+                    CASE {tier_case}
                          WHEN status IN ('PENDING', 'CLAIMED') THEN 1
                          ELSE 2 END ASC,
                     queue_id ASC

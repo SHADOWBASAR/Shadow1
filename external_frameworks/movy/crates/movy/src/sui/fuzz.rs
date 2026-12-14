@@ -10,7 +10,9 @@ use color_eyre::eyre::eyre;
 use movy_fuzz::operations::sui_fuzz;
 use movy_replay::{db::ObjectStoreCachedStore, env::SuiTestingEnv};
 use movy_sui::{
-    database::{cache::CachedStore, empty::EmptyStore, graphql::GraphQlDatabase},
+    database::{
+        cache::CachedStore, empty::EmptyStore, file::RocksCachedStore, graphql::GraphQlDatabase,
+    },
     lcov::LineCoverageMap,
     rpc::grpc::SuiGrpcArg,
     utils::TrivialBackStore,
@@ -596,6 +598,34 @@ impl SuiFuzzArgs {
         } else {
             TrivialBackStore::T2(EmptyStore)
         };
+        let rocks_cache_dir = std::env::var("SHADOW_MOVY_ROCKS_CACHE_DIR")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        let rocks_store = if let Some(dir) = rocks_cache_dir.as_deref() {
+            let path = PathBuf::from(dir).join(format!("fuzz_{}", meta.checkpoint));
+            let _ = std::fs::create_dir_all(&path);
+            let path_str = path.to_string_lossy().into_owned();
+            match RocksCachedStore::new(&path_str, inner.clone(), meta.checkpoint, false) {
+                Ok(rdb) => {
+                    tracing::info!(
+                        "Initialized optional RocksCachedStore at {}",
+                        path.display()
+                    );
+                    Some(rdb)
+                }
+                Err(e) => {
+                    tracing::warn!(
+                        "RocksCachedStore init failed at {}: {}; continuing with CachedStore",
+                        path.display(),
+                        e
+                    );
+                    None
+                }
+            }
+        } else {
+            None
+        };
         let store = CachedStore::new(inner);
         let initial_env_len = if let Some(p) = self.output.as_ref() {
             tokio::fs::metadata(p.join("env.bin"))
@@ -689,6 +719,14 @@ impl SuiFuzzArgs {
             );
         }
         store.restore_snapshot(dump);
+        if let Some(rdb) = rocks_store.as_ref() {
+            let snap = store.dump_snapshot();
+            if let Err(e) = rdb.restore_snapshot(snap) {
+                tracing::warn!("RocksCachedStore seed failed: {}", e);
+            } else {
+                tracing::info!("Seeded RocksCachedStore with CachedSnapshot");
+            }
+        }
         if cached_used {
             let receipt =
                 hydrate_target_objects_from_grpc(&self.rpc, &self.target, &store, meta.checkpoint)

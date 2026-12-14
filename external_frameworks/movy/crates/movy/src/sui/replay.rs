@@ -14,11 +14,15 @@ use movy_replay::{
     exec::SuiExecutor,
     tracer::{SelectiveTracer, TeeTracer, lcov::LineCoverageCollector, tree::TreeTracer},
 };
-use movy_sui::database::{
-    cache::{CachedSnapshot, CachedStore},
-    graphql::GraphQlDatabase,
+use movy_sui::{
+    database::{
+        cache::{CachedSnapshot, CachedStore},
+        file::RocksCachedStore,
+        graphql::GraphQlDatabase,
+    },
+    lcov::LineCoverageMap,
+    utils::TrivialBackStore,
 };
-use movy_sui::lcov::LineCoverageMap;
 use movy_types::{
     error::MovyError,
     input::{MoveAddress, MoveTypeTag},
@@ -88,19 +92,34 @@ impl SuiReplaySeedArgs {
                 return Err(eyre!("--meta is required when --fuzz or --lcov is enabled").into());
             }
             let gql = GraphQlDatabase::new_mystens(self.checkpoint);
-            let db = CachedStore::new(gql);
-            tracing::info!("Restoring the snapshot without oversized fuzz_meta.json...");
-            db.restore_snapshot(env);
+            let rocks_dir = std::env::var("SHADOW_MOVY_ROCKS_CACHE_DIR")
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty());
+            let store = if let Some(dir) = rocks_dir {
+                let path = PathBuf::from(dir).join(format!("replay_{}", self.checkpoint));
+                let _ = std::fs::create_dir_all(&path);
+                let path_str = path.to_string_lossy().into_owned();
+                let rdb = RocksCachedStore::new(&path_str, gql, self.checkpoint, false)?;
+                rdb.restore_snapshot(env)?;
+                tracing::info!("Restored replay snapshot into RocksCachedStore ({})", path.display());
+                Arc::new(TrivialBackStore::T1(rdb))
+            } else {
+                let db = CachedStore::new(gql);
+                tracing::info!("Restoring the snapshot without oversized fuzz_meta.json...");
+                db.restore_snapshot(env);
+                Arc::new(TrivialBackStore::T2(db))
+            };
             let attacker: MoveAddress = match self.attacker.as_deref() {
                 Some(raw) => MoveAddress::from_str(raw)?,
                 None => SuiAddress::ZERO.into(),
             };
-            let gas_id = db.mint_coin(
+            let gas_id = store.mint_coin(
                 MoveTypeTag::from_str("0x2::sui::SUI")?,
                 MoveOwner::AddressOwner(attacker),
                 10_000_000_000,
             )?;
-            let env = SuiTestingEnv::new(Arc::new(db));
+            let env = SuiTestingEnv::new(store);
             let inner = env.into_inner();
             let balance_db = inner.clone();
             let executor = SuiExecutor::new(inner)?;
@@ -141,9 +160,22 @@ impl SuiReplaySeedArgs {
         tracing::info!("Loading the fuzz metadata {}", meta_path.display());
         let meta: FuzzMetadata = read_value(meta_path)?;
         let gql = GraphQlDatabase::new_mystens(meta.checkpoint);
-        let db = CachedStore::new(gql);
+        let rocks_dir = std::env::var("SHADOW_MOVY_ROCKS_CACHE_DIR")
+            .ok()
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty());
+        let db = CachedStore::new(gql.clone());
         tracing::info!("Restoring the snapshot...");
         db.restore_snapshot(env);
+        if let Some(dir) = rocks_dir {
+            let path = PathBuf::from(dir).join(format!("replay_{}", meta.checkpoint));
+            let _ = std::fs::create_dir_all(&path);
+            let path_str = path.to_string_lossy().into_owned();
+            let rdb = RocksCachedStore::new(&path_str, gql, meta.checkpoint, false)?;
+            let snap = db.dump_snapshot();
+            rdb.restore_snapshot(snap)?;
+            tracing::info!("Seeded RocksCachedStore ({}) for replay", path.display());
+        }
         let env = SuiTestingEnv::new(Arc::new(db));
         if self.fuzz && self.trace {
             return Err(eyre!("Fuzz and trace are not supported together").into());

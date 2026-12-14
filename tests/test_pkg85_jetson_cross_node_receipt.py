@@ -124,8 +124,8 @@ def test_pkg85_rejects_checkpoint_mismatch_and_sha_mismatch(tmp_path: Path) -> N
 
 def test_pkg85_rejects_disallowed_hosts_and_receipt_paths(tmp_path: Path) -> None:
     assert _resolve_allowed_jetson_host("lan") == "or@192.168.178.36"
-    assert _resolve_allowed_azure_host("prod") == "azureuser@40.90.237.97"
-    assert _resolve_allowed_gcp_instance("prod") == "shadow-spot-control"
+    assert _resolve_allowed_azure_host("prod") == "azureuser@20.55.83.42"
+    assert _resolve_allowed_gcp_instance("prod") == "shadow-gcp-worker"
     assert _resolve_allowed_receipt_out(str(DEFAULT_RECEIPT_OUT)) == DEFAULT_RECEIPT_OUT
 
     with pytest.raises(ValueError, match="Unsupported Jetson host"):

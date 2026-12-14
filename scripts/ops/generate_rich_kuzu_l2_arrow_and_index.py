@@ -231,7 +231,76 @@ def extract_cpg_functions(cpg_db_path: pathlib.Path | None) -> List[Tuple[str, s
     return results
 
 
-def build_rich_l2_dataset(cpg_db_path: pathlib.Path | None = None) -> Tuple[List[Dict[str, str]], Dict[str, Any], Dict[str, Any]]:
+def _extract_auxiliary_l2_triples(extra_roots: List[pathlib.Path] | None = None) -> List[Tuple[str, str, str]]:
+    """Extract (protocol, module, function) triples from Skry facts, MoveScanner IR, Movy static-analysis, Revela .move, and .mv.asm."""
+    triples: List[Tuple[str, str, str]] = []
+    roots: List[pathlib.Path] = list(extra_roots or [])
+    for env_k in ("SHADOW_DATA_ROOT", "SHADOW_MOVE_TARGETS_DIR", "SHADOW_IPC_DIR", "SHADOW_IPC_ROOT"):
+        v = os.environ.get(env_k, "").strip()
+        if v:
+            p = pathlib.Path(v)
+            if p.exists():
+                roots.append(p)
+
+    seen_roots: Set[pathlib.Path] = set()
+    for root in roots:
+        rp = root.resolve()
+        if rp in seen_roots or not rp.exists():
+            continue
+        seen_roots.add(rp)
+
+        # 1. skry_facts/<target>/*.json, movescanner_ir/<target>/*.json, static_analysis.json
+        for sub_name in ("skry_facts", "movescanner_ir", "movy_runs"):
+            base = rp / sub_name if (rp / sub_name).is_dir() else (rp if rp.name == sub_name else None)
+            if base is None:
+                continue
+            for jf in base.rglob("*.json"):
+                if sub_name == "movy_runs" and jf.name != "static_analysis.json":
+                    continue
+                try:
+                    data = json.loads(jf.read_text(encoding="utf-8", errors="ignore"))
+                except Exception:
+                    continue
+                proto = jf.parent.parent.name if jf.parent.name == "output_latest" else jf.parent.name
+                items = data if isinstance(data, list) else (data.get("findings") or data.get("functions") or data.get("violations") or []) if isinstance(data, dict) else []
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    mod = str(item.get("module") or item.get("module_id") or proto).split("::")[-1]
+                    fn = str(item.get("function") or item.get("function_name") or item.get("name") or "").strip()
+                    if fn:
+                        triples.append((str(item.get("protocol") or proto), mod, fn))
+
+        # 2. revela_decompiled/*.move & disassembled_v7/*.mv.asm
+        for mfile in rp.rglob("*.move"):
+            if "revela_decompiled" not in str(mfile) and "sources" not in str(mfile):
+                continue
+            proto = mfile.parent.parent.name if mfile.parent.name in ("revela_decompiled", "sources") else mfile.parent.name
+            mod = mfile.stem
+            try:
+                text = mfile.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            for m in re.finditer(r"^\s*(?:public\s+)?(?:entry\s+)?fun\s+([A-Za-z_][A-Za-z0-9_]*)", text, re.M):
+                triples.append((proto, mod, m.group(1)))
+
+        for afile in rp.rglob("*.mv.asm"):
+            proto = afile.parent.parent.name if afile.parent.name == "disassembled_v7" else afile.parent.name
+            mod = afile.stem.replace(".mv", "")
+            try:
+                text = afile.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            for m in re.finditer(r"^\s*(?:public\s+)?(?:entry\s+)?fun\s+([A-Za-z_][A-Za-z0-9_]*)", text, re.M):
+                triples.append((proto, mod, m.group(1)))
+
+    return triples
+
+
+def build_rich_l2_dataset(
+    cpg_db_path: pathlib.Path | None = None,
+    extra_roots: List[pathlib.Path] | None = None,
+) -> Tuple[List[Dict[str, str]], Dict[str, Any], Dict[str, Any]]:
     """Build Arrow rows, lock-free index dictionary, and summary dictionary."""
     seen_fns: Set[Tuple[str, str, str]] = set()
     raw_triples: List[Tuple[str, str, str]] = []
@@ -239,6 +308,14 @@ def build_rich_l2_dataset(cpg_db_path: pathlib.Path | None = None) -> Tuple[List
     # 1. From kuzu_cpg.db
     cpg_triples = extract_cpg_functions(cpg_db_path)
     for p, m, f in cpg_triples:
+        mod_leaf = m.split("::")[-1] if "::" in m else m
+        k = (p, mod_leaf, f)
+        if k not in seen_fns:
+            seen_fns.add(k)
+            raw_triples.append((p, mod_leaf, f))
+
+    # 1b. From Skry facts, MoveScanner IR, Movy static-analysis, Revela .move, and .mv.asm
+    for p, m, f in _extract_auxiliary_l2_triples(extra_roots=extra_roots):
         mod_leaf = m.split("::")[-1] if "::" in m else m
         k = (p, mod_leaf, f)
         if k not in seen_fns:

@@ -169,6 +169,11 @@ def test_pkg17_f38_f39_lockfree_kuzu_fastpath_supplemental_sources_and_worker_ar
         conn.execute("INSERT INTO contract VALUES (1, 'pool', 'cetus/sources/pool.move')")
         conn.execute("INSERT INTO function VALUES (1, 'cetus::pool::flash_swap', '&mut Pool, u64', 'cetus/sources/pool.move')")
 
+    kuzu_dir = tmp_path / "data" / "memory" / "kuzu_db"
+    kuzu_dir.mkdir(parents=True, exist_ok=True)
+    (kuzu_dir / "data.kz").write_bytes(b"kuzu")
+    monkeypatch.setattr(orchestrator, "BASE_DIR", str(tmp_path))
+    monkeypatch.setattr(orchestrator, "KUZU_DIR", str(kuzu_dir))
     monkeypatch.setattr(orchestrator, "SHM_IPC", str(ipc_dir))
     monkeypatch.setattr(orchestrator, "MOVY_ANALYSIS_SQLITE", str(db_file))
     monkeypatch.setattr(orchestrator, "SHADOW_UNIFIED_SQLITE", str(tmp_path / "missing.sqlite3"))

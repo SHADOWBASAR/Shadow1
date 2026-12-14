@@ -140,7 +140,42 @@ pub fn build_msl_spec_and_sui_prover_args(
     Ok((spec_path, args))
 }
 
-/// Synthesizes a real-time MSL spec and invokes `sui-prover --modules <mod> --split-paths --explain`
+/// Builds Move-2024 `#[spec(prove)]` companion spec + `sui-prover 1.5.3` CLI args
+/// (`-p <companion_dir> --split-paths 4 --explain`) when `package_dir/Move.toml` exists.
+pub fn build_move2024_companion_spec_and_prover_args(
+    package_dir: &Path,
+    target_protocol: &str,
+    module_name: &str,
+    function_name: &str,
+    invariant_expr: &str,
+) -> Result<(PathBuf, Vec<String>), String> {
+    let spec_pkg_dir = crate::vm_execution_bridge::VmExecutionBridge::generate_dynamic_companion_spec_package(
+        package_dir,
+        target_protocol,
+        module_name,
+        function_name,
+        "IPC_COMPANION_001",
+        invariant_expr,
+    )
+    .map_err(|e| format!("failed generating companion spec package: {}", e))?;
+    let opts = crate::vm_execution_bridge::SuiProverRunOptions {
+        timeout_secs: REALTIME_MSL_PROVER_TIMEOUT_SECS,
+        functions: vec![],
+        modules: vec![],
+        explain: true,
+        split_paths: Some(4),
+        use_array_theory: false,
+        skip_fun_no_abort: true,
+    };
+    let args = crate::vm_execution_bridge::VmExecutionBridge::build_sui_prover_precision_args(
+        &spec_pkg_dir,
+        None,
+        &opts,
+    );
+    Ok((spec_pkg_dir, args))
+}
+
+/// Synthesizes a real-time MSL / Move-2024 companion spec and invokes `sui-prover`
 /// with a strict 45s timeout cap (failing closed with `executed=false` when `sui-prover` is absent).
 pub async fn synthesize_and_run_sui_prover_msl_spec(
     package_dir: &Path,
@@ -149,8 +184,21 @@ pub async fn synthesize_and_run_sui_prover_msl_spec(
     invariant_expr: &str,
     timeout_secs: u64,
 ) -> Result<MslProverSynthesisOutcome, String> {
-    let (spec_path, cli_args) =
-        build_msl_spec_and_sui_prover_args(package_dir, module_name, function_name, invariant_expr)?;
+    let (spec_path, cli_args) = if package_dir.join("Move.toml").is_file() {
+        let proto = package_dir
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("target");
+        build_move2024_companion_spec_and_prover_args(
+            package_dir,
+            proto,
+            module_name,
+            function_name,
+            invariant_expr,
+        )?
+    } else {
+        build_msl_spec_and_sui_prover_args(package_dir, module_name, function_name, invariant_expr)?
+    };
     let capped_timeout = timeout_secs.clamp(1, REALTIME_MSL_PROVER_TIMEOUT_SECS);
 
     let bin = if tokio::fs::try_exists("/usr/local/bin/sui-prover")
@@ -260,6 +308,38 @@ mod tests {
             ]
         );
 
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn test_build_move2024_companion_spec_and_prover_args_uses_split_paths_4() {
+        let base = std::env::temp_dir().join(format!("shadow_m24_spec_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("sources")).unwrap();
+        std::fs::write(
+            base.join("Move.toml"),
+            "[package]\nname = \"demo_pkg\"\nversion = \"0.0.1\"\n[addresses]\ndemo_pkg = \"0x0\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            base.join("sources/pool.move"),
+            "module demo_pkg::pool {\n    public fun swap(amount: u64): u64 { amount }\n}\n",
+        )
+        .unwrap();
+
+        let (spec_dir, args) = build_move2024_companion_spec_and_prover_args(
+            &base,
+            "demo_pkg",
+            "pool",
+            "swap",
+            "result > 0",
+        )
+        .expect("Move-2024 companion spec must succeed");
+        assert!(spec_dir.join("Move.toml").is_file());
+        assert!(args.windows(2).any(|w| w == ["--split-paths", "4"]));
+        assert!(args.contains(&"--explain".to_string()));
+
+        let _ = std::fs::remove_dir_all(&spec_dir);
         let _ = std::fs::remove_dir_all(&base);
     }
 }

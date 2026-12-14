@@ -56,7 +56,7 @@ def test_shell_wrappers_and_duplicate_pids_count_native_worker_once(supervisor):
             ps_row(2006, cmd.replace("/movy sui", "/not-movy sui")),
             ps_row(2007, cmd.replace("sui fuzz", "sui fuzz-one"))]
     processes = supervisor._native_movy_processes(rows)
-    assert list(processes) == [2002]
+    assert list(processes) == [2002, 2007]
     assert processes[2002]["output_dir"].endswith("/test_worker/output_latest")
 
 

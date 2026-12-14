@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "project": "Shadow1",
+  "repository": "SHADOWBASAR/Shadow1",
+  "rule": ".agents/rules/shadow1-development-context.md",
+  "index_mcp_rule": ".agents/rules/shadow1-index-mcp-and-skills-first.md",
+  "capabilities_registry": "config/shadow1_capabilities_mcp_skills_registry.json",
+  "skill": ".agents/skills/shadow1-development-context/SKILL.md",
+  "context": {
+    "git_revision_command": "git rev-parse --show-toplevel HEAD",
+    "max_search_results": 5,
+    "source_identity": ["path", "line", "commit", "sha256"],
+    "navigation": "docs/00-NAVIGATION-HUB.md",
+    "architecture_index": "docs/00-MASTER-INDEX.json",
+    "module_blueprint": "docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md",
+    "index_policy": "config/index_allowlist.json",
+    "schema_catalog": "schemas/README.md"
+  },
+  "tools": {
+    "shadow1-development-search": {
+      "clients": ["OpenClaw", "Antigravity App"],
+      "operations": [
+        {
+          "name": "shadow1_code_lookup",
+          "scope": "Versioned, reviewed Rust and Python symbol metadata",
+          "verification": "local_git_verified"
+        },
+        {
+          "name": "shadow1_elastic_search",
+          "scope": "Lexical search in shadow-development-pilot",
+          "verification": "live_read_verified"
+        },
+        {
+          "name": "shadow1_foundry_lookup",
+          "scope": "Citations from shadow-plan-pilot-kb",
+          "verification": "live_git_verified"
+        },
+        {
+          "name": "shadow1_cosmos_sources",
+          "scope": "Source metadata in agent-memory/plan_chunks, partition SHADOW, architecture pilot only",
+          "verification": "live_git_verified"
+        }
+      ]
+    },
+    "shadow1-devops-status": {
+      "clients": ["OpenClaw", "Antigravity App"],
+      "operations": [
+        {
+          "name": "shadow1_build_status",
+          "scope": "Read Azure DevOps pipeline 1 in shadowfuck/shadow",
+          "verification": "live_read_verified"
+        },
+        {
+          "name": "shadow1_ci_overview",
+          "scope": "Read GitHub Actions, GitLab pipelines, SonarQube gate, CodeRabbit reviews and Azure DevOps",
+          "verification": "live_read_verified"
+        },
+        {
+          "name": "shadow1_model_router_ci",
+          "scope": "Summarize the latest Shadow1 build with Azure Foundry model-router-1 using status metadata",
+          "verification": "live_read_verified"
+        }
+      ]
+    },
+    "github-mcp-server": {
+      "clients": ["Antigravity App"],
+      "scope": "Read-only GitHub repository, pull request and Actions queries",
+      "verification": "live_read_verified"
+    },
+    "sui-shadow-audit-local": {
+      "clients": ["Antigravity App", "VS Code"],
+      "operations": [
+        {
+          "name": "query_worktree_ast_and_crate_index",
+          "scope": "O(1) lookup over docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json with live sha256 check",
+          "verification": "local_unit_verified"
+        },
+        {
+          "name": "query_framework_capabilities_and_schemas",
+          "scope": "Read-only lookup over schemas/framework_capabilities_catalog.json and schemas/README.md",
+          "verification": "local_unit_verified"
+        },
+        {
+          "name": "get_full_devops_and_quality_status",
+          "scope": "Branch- and PR-aware read-only status across GitHub, GitLab 89017262, SonarQube, CodeRabbit and Azure DevOps",
+          "verification": "local_unit_verified"
+        },
+        {
+          "name": "query_federated_shadow_search",
+          "scope": "Federated read-only search across WORKTREE_AST_AND_WIRING_INDEX.json, out/plan_sections.json and cloud backend status",
+          "verification": "local_unit_verified"
+        }
+      ]
+    }
+  },
+  "specialist_skills": {
+    "rust_and_framework_regression": "shadow-framework-engineer",
+    "knowledge_and_source_provenance": "shadow-knowledge-engineer",
+    "symbol_and_caller_mapping": "shadow-indexer",
+    "azure_and_ci_diagnostics": "shadow-azure-devops",
+    "development_search": "shadow-elastic-development-search",
+    "sonarqube_quality_gate": "sonar-quality-gate",
+    "devops_mcp_and_ci": "shadow-devops-mcp-and-ci",
+    "deep_framework_research": "shadow-deep-framework-research"
+  },
+  "checks": {
+    "rust_graph_units_windows": "C:/Users/User/.cargo/bin/cargo.exe +stable-x86_64-pc-windows-gnu test --locked --offline -p shadow-graph-model -p shadow-graph-projection --lib",
+    "python_ci_units": "python -m unittest tests.test_index_allowlist tests.test_editor_python_catalog tests.test_navigation_and_index_ci -v",
+    "github_workflow": ".github/workflows/shadow-clean-index.yml",
+    "azure_pipeline_yaml": "azure-pipelines.yml",
+    "azure_pipeline_id": 1,
+    "gitlab_project_id": 89017262,
+    "sonarqube_project": "SHADOWBASAR_Shadow1"
+  },
+  "external_references": {
+    "antigravity_rules": "https://antigravity.google/docs/rules/",
+    "openclaw_mcp": "https://docs.openclaw.ai/tools/mcp",
+    "foundry_iq_retrieval": "https://learn.microsoft.com/en-us/azure/search/agentic-retrieval-how-to-retrieve",
+    "elastic_search": "https://www.elastic.co/docs/solutions/search",
+    "azure_pipelines_github": "https://learn.microsoft.com/en-us/azure/devops/pipelines/repos/github?view=azure-devops"
+  }
+}

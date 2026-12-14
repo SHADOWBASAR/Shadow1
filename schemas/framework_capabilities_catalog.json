@@ -1,0 +1,318 @@
+{
+  "schema_version": "2026-12-14",
+  "catalog_id": "shadow-v24-framework-capabilities",
+  "policy": "Zero-Belobog; execution is not proof; E1 != E2 != E3; no hardcoded secrets.",
+  "frameworks": [
+    {
+      "id": "movy",
+      "name": "Movy Sovereign Core",
+      "version": "0.0.4",
+      "binary": "movy",
+      "env_bin": "SHADOW_MOVY_BIN",
+      "subcommands": [
+        "sui fuzz",
+        "sui fuzz-one",
+        "sui replay-seed",
+        "sui static-analysis",
+        "sui trace-tx",
+        "sui test",
+        "sui build-deploy",
+        "analysis call-graph",
+        "analysis type-graph",
+        "analysis export-repo-info"
+      ],
+      "valid_flags": [
+        "-r",
+        "--rpc",
+        "--checkpoint",
+        "--epoch",
+        "--epoch-ms",
+        "--onchains",
+        "--histories",
+        "--objects",
+        "-l",
+        "--locals",
+        "--install-dir",
+        "--extra-sources",
+        "--deploy-at",
+        "--include-packages",
+        "--exclude-packages",
+        "--include-modules",
+        "--exclude-modules",
+        "--include-functions",
+        "--exclude-functions",
+        "--include-types",
+        "--exclude-types",
+        "--privilege-functions",
+        "-o",
+        "--output",
+        "--time-limit",
+        "--cycle-limit",
+        "-g",
+        "--graphql",
+        "--graphql-deployment",
+        "--flash-wrapper",
+        "--pyth-vaa-prefix",
+        "--lcov",
+        "--typed-bug-abort",
+        "-t",
+        "--trace",
+        "--seed",
+        "-s",
+        "-e",
+        "-m",
+        "--meta",
+        "--attacker",
+        "--fuzz",
+        "--sequence",
+        "--machine-output",
+        "--machine-output-full-trace",
+        "--only-init",
+        "--object-mapping",
+        "--test-ty",
+        "--disable-profit-oracle",
+        "--disable-defects-oracle"
+      ],
+      "forbidden_or_obsolete_flags": [
+        "-f",
+        "--force-removal",
+        "--tree-tracer"
+      ],
+      "env_knobs": [
+        "SHADOW_MOVY_BIN",
+        "SHADOW_MOVY_ROCKS_CACHE_DIR",
+        "SHADOW_MOVY_LCOV_DIR",
+        "MOVY_FORCE_REMOVAL"
+      ],
+      "input_schemas": [
+        "schemas/protocols_17_targets.schema.json",
+        "/dev/shm/shadow_ipc/movy_control_<target>.json",
+        "/dev/shm/shadow_ipc/oracles/shadow_oracle_<target>.move"
+      ],
+      "output_schemas": [
+        "output_latest/movy_summary.json",
+        "coverage.lcov",
+        "static_analysis.json",
+        "call_graph.dot",
+        "type_graph.dot"
+      ],
+      "regression_tests": [
+        "tests/test_movy_multi_role_subcommands.py",
+        "tests/test_v21_movy_hydration_and_parallax_ports.py"
+      ]
+    },
+    {
+      "id": "sui-cli",
+      "name": "Sui CLI",
+      "version": "1.85.2",
+      "binary": "sui",
+      "env_bin": "SHADOW_SUI_BIN",
+      "subcommands": [
+        "move build",
+        "move test",
+        "client",
+        "keytool"
+      ],
+      "valid_flags": [
+        "--lint",
+        "--skip-fetch-latest-git-deps",
+        "--path",
+        "--json"
+      ],
+      "forbidden_or_obsolete_flags": [
+        "--offline"
+      ],
+      "input_schemas": [
+        "Move.toml",
+        "sources/*.move"
+      ],
+      "output_schemas": [
+        "build/<pkg>/bytecode_modules/*.mv"
+      ],
+      "regression_tests": [
+        "tests/test_k3_k4_movy_cli_replay_parallax_and_experience_loop.py"
+      ]
+    },
+    {
+      "id": "movescanner",
+      "name": "MoveScanner",
+      "version": "1.1.3",
+      "binary": "move-scanner",
+      "env_bin": "SHADOW_MOVE_SCANNER_BIN",
+      "subcommands": [
+        "detector",
+        "printer"
+      ],
+      "valid_flags": [
+        "--skip-build",
+        "-i cfg",
+        "-i du",
+        "-i cg",
+        "-i fs",
+        "-i sb",
+        "-i cm",
+        "--json"
+      ],
+      "forbidden_or_obsolete_flags": [],
+      "input_schemas": [
+        "build/<pkg>/bytecode_modules/*.mv",
+        "Move.toml"
+      ],
+      "output_schemas": [
+        "<SHADOW_DATA_ROOT>/movescanner_ir/<target>/{cfg,du,cg,fs,sb,cm}.dot"
+      ],
+      "regression_tests": [
+        "tests/test_pkg13_cpg_treesitter_and_movy_analysis.py"
+      ]
+    },
+    {
+      "id": "knowdit",
+      "name": "Knowdit Move-to-Knowledge-Graph",
+      "version": "1.1.3",
+      "binary": "knowdit",
+      "companion_script": "external_frameworks/knowdit/import_to_neo4j.py",
+      "subcommands": [
+        "import_to_neo4j.py --neo4j-uri bolt://127.0.0.1:7687"
+      ],
+      "valid_flags": [
+        "--neo4j-uri",
+        "--no-neo4j",
+        "--output"
+      ],
+      "forbidden_or_obsolete_flags": [],
+      "input_schemas": [
+        "Move.toml",
+        "bytecode_modules/*.mv"
+      ],
+      "output_schemas": [
+        "/dev/shm/shadow_ipc/knowdit_facts.json",
+        "Neo4j bolt://127.0.0.1:7687"
+      ],
+      "regression_tests": [
+        "tests/test_pkg16_denksystem_python_bridges.py"
+      ]
+    },
+    {
+      "id": "skry",
+      "name": "Skry Datalog Static Analyzer",
+      "version": "1.0.0",
+      "binary": "skry",
+      "env_knobs": [
+        "SKRY_NO_LLM=1"
+      ],
+      "subcommands": [
+        "analyze"
+      ],
+      "valid_flags": [
+        "--suppress-rule",
+        "--dump-facts",
+        "--dump-cap-graph",
+        "--rules-dir"
+      ],
+      "forbidden_or_obsolete_flags": [],
+      "notes": "Suppresses the 8 [LLM] rules via --suppress-rule so 37/45 deterministic Datalog rules execute cleanly.",
+      "input_schemas": [
+        "sources/*.move",
+        "external_frameworks/skry/rules/"
+      ],
+      "output_schemas": [
+        "<SHADOW_DATA_ROOT>/skry_facts/<target>/",
+        "schemas/kuzu_l2_shm_index.schema.json"
+      ],
+      "regression_tests": [
+        "tests/test_pkg25_kuzu_ipc_and_knowledge_stores.py"
+      ]
+    },
+    {
+      "id": "sui-prover",
+      "name": "Asymptotic Sui Prover + Boogie + cvl-move-proto",
+      "version": "1.5.3",
+      "binary": "sui-prover",
+      "env_bin": "SHADOW_SUI_PROVER_BIN",
+      "spec_reference": "external_frameworks/sui-prover/.claude/skills/sui-prover/spec-reference.md",
+      "subcommands": [
+        "prove"
+      ],
+      "valid_flags": [
+        "--backend boogie",
+        "--split-paths 4",
+        "--explain",
+        "--modules",
+        "--functions",
+        "--use_array_theory"
+      ],
+      "forbidden_or_obsolete_flags": [],
+      "move_2024_spec_attributes": [
+        "#[mode(spec), ext(spec(prove, target=...))]",
+        "#[mode(spec), ext(spec_only)]"
+      ],
+      "companion_summaries": "external_frameworks/cvl-move-proto",
+      "input_schemas": [
+        "<SHADOW_DATA_ROOT>/prover_specs/<pkg_slug>_specs"
+      ],
+      "output_schemas": [
+        "NormalizedExecutionResult",
+        "Boogie/Z3/cvc5 counterexamples"
+      ],
+      "regression_tests": [
+        "tests/test_pkg17_live_dataflow_and_nonzero_smt.py"
+      ]
+    },
+    {
+      "id": "revela",
+      "name": "Revela Bytecode Decompiler & V1->V2 Upgrade Differ",
+      "version": "1.0.1-alpha",
+      "binary": "revela",
+      "env_bin": "SHADOW_REVELA_BIN",
+      "subcommands": [
+        "decompile"
+      ],
+      "valid_flags": [
+        "-b",
+        "--bytecode",
+        "-o"
+      ],
+      "forbidden_or_obsolete_flags": [],
+      "rust_integration": "rust_controller/src/ipc_validation_queue.rs (W2_VERSION_SKEW)",
+      "input_schemas": [
+        "schemas/protocols_17_targets.schema.json",
+        "bytecode_modules/*.mv (0xA11CEB0B)"
+      ],
+      "output_schemas": [
+        "AstUpgradeDiffReport",
+        "decompiled/*.move"
+      ],
+      "regression_tests": [
+        "tests/test_pkg13_cpg_treesitter_and_movy_analysis.py"
+      ]
+    },
+    {
+      "id": "parallax",
+      "name": "PARALLAX Sui Fork Simulator",
+      "version": "1.85.2",
+      "binary": "sui-fork-real",
+      "endpoints": [
+        "http://127.0.0.1:9002",
+        "http://127.0.0.1:9006"
+      ],
+      "valid_flags": [
+        "--checkpoint 341905794",
+        "--rpc"
+      ],
+      "forbidden_or_obsolete_flags": [
+        "--graphql-on-9002",
+        "--graphql-on-9006"
+      ],
+      "input_schemas": [
+        "Unsigned BCS TransactionData::V1 PTB",
+        "149B Pyth BCS PriceInfoObject"
+      ],
+      "output_schemas": [
+        "FullForkPtbVerificationRecord (grpc_status, vm_error_detail, gas_computation_cost, events_count)"
+      ],
+      "regression_tests": [
+        "tests/test_v21_movy_hydration_and_parallax_ports.py"
+      ]
+    }
+  ]
+}

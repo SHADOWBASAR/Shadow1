@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -33,6 +34,9 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUT_JSON = REPO_ROOT / "docs" / "memory" / "WORKTREE_AST_AND_WIRING_INDEX.json"
+OUT_FULL_SYMBOLS_JSON = REPO_ROOT / "out" / "full_shadow1_symbols_and_schemas.json"
+CODEX_SYMBOLS_CATALOG_JSON = Path("C:/Users/User/.codex/cloud-tools/setup/shadow1-development-symbols.json")
+SYMBOL_NAME_RE = re.compile(r"^[a-zA-Z0-9_]{1,100}$")
 
 RUST_PUB_FN_RE = re.compile(
     r"^\s*pub(?:\([^)]*\))?\s+(?:async\s+)?(?:unsafe\s+)?(?:const\s+)?fn\s+([A-Za-z0-9_]+)",
@@ -200,6 +204,25 @@ def _extract_rust_pub_fn_symbols(
                 {
                     "sym": m.group(1),
                     "kind": "pub_fn",
+                    "layer": layer,
+                    "crate_or_pkg": crate_name,
+                    "path": rel,
+                    "line": _line_number_at(text, m.start()),
+                    "status": status,
+                }
+            )
+        for m in RUST_STRUCT_RE.finditer(text):
+            line_txt = text[m.start() : text.find("\n", m.start())].lstrip()
+            if "enum " in line_txt:
+                skind = "enum"
+            elif "trait " in line_txt:
+                skind = "trait"
+            else:
+                skind = "struct"
+            records.append(
+                {
+                    "sym": m.group(1),
+                    "kind": skind,
                     "layer": layer,
                     "crate_or_pkg": crate_name,
                     "path": rel,
@@ -957,6 +980,188 @@ def _source_revision(repo_root: Path, output_path: Path) -> dict[str, Any]:
     return {"commit": commit.decode("ascii").strip(), "worktree_dirty": bool(status)}
 
 
+def _scan_worktrees_metadata(repo_root: Path) -> list[dict[str, Any]]:
+    """Collect 3-worktree metadata (Shadow1, Shadow1-PKG28C-Uebergabe, Shadow1-main) via git worktree list."""
+    target_names = ("Shadow1", "Shadow1-PKG28C-Uebergabe", "Shadow1-main")
+    entries: list[dict[str, Any]] = []
+    try:
+        out = subprocess.check_output(
+            ["git", "-C", str(repo_root), "worktree", "list", "--porcelain"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+        )
+        cur: dict[str, str] = {}
+        for line in out.splitlines() + [""]:
+            if not line.strip():
+                if cur.get("worktree"):
+                    wt_path = Path(cur["worktree"])
+                    if wt_path.name in target_names:
+                        entries.append(
+                            {
+                                "name": wt_path.name,
+                                "path": wt_path.as_posix(),
+                                "head": cur.get("HEAD", ""),
+                                "branch": cur.get("branch", "detached"),
+                            }
+                        )
+                cur = {}
+            elif " " in line:
+                k, v = line.split(" ", 1)
+                cur[k] = v.strip()
+    except (subprocess.SubprocessError, OSError):
+        pass
+    return entries
+
+
+def _scan_knowdit_and_cvl_and_schemas_and_configs(
+    repo_root: Path,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
+    """Scan external_frameworks/{knowdit,cvl-move-proto}, schemas/*, and config/*.json."""
+    extra_syms: list[dict[str, Any]] = []
+    schemas_meta: list[dict[str, Any]] = []
+    configs_meta: list[dict[str, Any]] = []
+
+    knowdit_dir = repo_root / "external_frameworks" / "knowdit"
+    if knowdit_dir.is_dir():
+        for py_p in sorted(knowdit_dir.rglob("*.py")):
+            if "__pycache__" in py_p.parts:
+                continue
+            info = scan_python_file(py_p, repo_root)
+            for sym_name, sym_kind, lineno in info.pop("_all_symbols", []):
+                extra_syms.append(
+                    {
+                        "sym": sym_name,
+                        "kind": sym_kind,
+                        "layer": "knowdit",
+                        "crate_or_pkg": py_p.stem,
+                        "path": info["path"],
+                        "line": lineno,
+                        "status": "[NATIV-KERN]",
+                    }
+                )
+
+    cvl_dir = repo_root / "external_frameworks" / "cvl-move-proto"
+    if cvl_dir.is_dir():
+        for mv_p in sorted(cvl_dir.rglob("*.move")):
+            rel = mv_p.relative_to(repo_root).as_posix()
+            extra_syms.append(
+                {
+                    "sym": re.sub(r"[^a-zA-Z0-9_]", "_", mv_p.stem)[:100] or "cvl_spec",
+                    "kind": "cvl_summary",
+                    "layer": "cvl_move_proto",
+                    "crate_or_pkg": "cvl-move-proto",
+                    "path": rel,
+                    "line": 1,
+                    "status": "[PILOT]",
+                }
+            )
+
+    schemas_dir = repo_root / "schemas"
+    if schemas_dir.is_dir():
+        for sp in sorted(schemas_dir.iterdir()):
+            if not sp.is_file():
+                continue
+            rel = sp.relative_to(repo_root).as_posix()
+            schemas_meta.append({"name": sp.name, "path": rel, "bytes": sp.stat().st_size})
+            extra_syms.append(
+                {
+                    "sym": re.sub(r"[^a-zA-Z0-9_]", "_", sp.stem)[:100] or "schema",
+                    "kind": "schema",
+                    "layer": "schemas",
+                    "crate_or_pkg": "schemas",
+                    "path": rel,
+                    "line": 1,
+                    "status": "[NATIV-KERN]",
+                }
+            )
+
+    config_dir = repo_root / "config"
+    if config_dir.is_dir():
+        for cp in sorted(config_dir.glob("*.json")):
+            rel = cp.relative_to(repo_root).as_posix()
+            configs_meta.append({"name": cp.name, "path": rel, "bytes": cp.stat().st_size})
+            extra_syms.append(
+                {
+                    "sym": re.sub(r"[^a-zA-Z0-9_]", "_", cp.stem)[:100] or "config",
+                    "kind": "config_json",
+                    "layer": "config",
+                    "crate_or_pkg": "config",
+                    "path": rel,
+                    "line": 1,
+                    "status": "[NATIV-KERN]",
+                }
+            )
+
+    return extra_syms, schemas_meta, configs_meta
+
+
+def export_codex_and_full_symbol_catalogs(
+    repo_root: Path,
+    commit_hex: str,
+    symbols_catalog: list[dict[str, Any]],
+    schemas_meta: list[dict[str, Any]],
+    configs_meta: list[dict[str, Any]],
+    worktrees_meta: list[dict[str, Any]],
+    full_out_path: Path = OUT_FULL_SYMBOLS_JSON,
+    codex_out_path: Path = CODEX_SYMBOLS_CATALOG_JSON,
+) -> dict[str, int]:
+    """Export shadow1_code_lookup-compatible symbol catalog + full_shadow1_symbols_and_schemas.json."""
+    sha_cache: dict[str, str] = {}
+    codex_symbols: list[dict[str, Any]] = []
+    seen: set[tuple[str, str, int]] = set()
+
+    for entry in symbols_catalog:
+        sym = str(entry.get("sym") or "").strip()
+        if not SYMBOL_NAME_RE.fullmatch(sym):
+            continue
+        module = str(entry.get("crate_or_pkg") or entry.get("layer") or "shadow1").strip()[:80]
+        rel_path = str(entry.get("path") or "").strip()
+        line_no = int(entry.get("line") or 1)
+        dedup_key = (sym, rel_path, line_no)
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+
+        if rel_path not in sha_cache:
+            fp = repo_root / rel_path
+            if fp.is_file():
+                sha_cache[rel_path] = hashlib.sha256(fp.read_bytes()).hexdigest()
+            else:
+                sha_cache[rel_path] = ""
+
+        codex_symbols.append(
+            {
+                "kind": "code",
+                "symbol_kind": str(entry.get("kind") or "fn"),
+                "symbol": sym,
+                "module": module or "shadow1",
+                "line": line_no,
+                "title": f"{module} {sym}".strip()[:160],
+                "path": rel_path,
+                "commit": commit_hex,
+                "sha256": sha_cache[rel_path],
+                "content_indexed": False,
+            }
+        )
+
+    codex_payload = {"commit": commit_hex, "symbols": codex_symbols}
+    codex_out_path.parent.mkdir(parents=True, exist_ok=True)
+    codex_out_path.write_text(json.dumps(codex_payload, ensure_ascii=False) + "\n", encoding="utf-8")
+
+    full_payload = {
+        "commit": commit_hex,
+        "total_symbols": len(codex_symbols),
+        "schemas": schemas_meta,
+        "configs": configs_meta,
+        "worktrees": worktrees_meta,
+        "symbols": codex_symbols,
+    }
+    full_out_path.parent.mkdir(parents=True, exist_ok=True)
+    full_out_path.write_text(json.dumps(full_payload, ensure_ascii=False) + "\n", encoding="utf-8")
+    return {"codex_symbols_exported": len(codex_symbols), "schemas_exported": len(schemas_meta)}
+
+
 def build_index(repo_root: Path = REPO_ROOT, output_path: Path = OUT_JSON) -> dict[str, Any]:
     bound_dirs = _bound_crate_dirs(repo_root)
     symbols_catalog: list[dict[str, Any]] = []
@@ -978,6 +1183,25 @@ def build_index(repo_root: Path = REPO_ROOT, output_path: Path = OUT_JSON) -> di
                     {
                         "sym": m.group(1),
                         "kind": kind,
+                        "layer": "rust_controller",
+                        "crate_or_pkg": Path(rel).stem,
+                        "path": rel,
+                        "line": _line_number_at(text, m.start()),
+                        "status": "[NATIV-KERN]",
+                    }
+                )
+            for m in RUST_STRUCT_RE.finditer(text):
+                line_txt = text[m.start() : text.find("\n", m.start())].lstrip()
+                if "enum " in line_txt:
+                    skind = "enum"
+                elif "trait " in line_txt:
+                    skind = "trait"
+                else:
+                    skind = "struct"
+                symbols_catalog.append(
+                    {
+                        "sym": m.group(1),
+                        "kind": skind,
                         "layer": "rust_controller",
                         "crate_or_pkg": Path(rel).stem,
                         "path": rel,
@@ -1144,7 +1368,11 @@ def build_index(repo_root: Path = REPO_ROOT, output_path: Path = OUT_JSON) -> di
         else:
             auxiliary_scripts.append(rel_path)
 
-    # 9. Protocols and live PARALLAX fork summary
+    # 9. Knowdit, cvl-move-proto, schemas/*, config/*.json, worktrees & live PARALLAX fork summary
+    extra_syms, schemas_meta, configs_meta = _scan_knowdit_and_cvl_and_schemas_and_configs(repo_root)
+    symbols_catalog.extend(extra_syms)
+    worktrees_meta = _scan_worktrees_metadata(repo_root)
+
     reg_path = repo_root / "data" / "knowledge" / "sui_mainnet_live_registry.json"
     protocols_summary: dict[str, Any] = {"package_count": 0, "shared_object_count": 0, "sample_keys": []}
     if reg_path.is_file():
@@ -1227,12 +1455,26 @@ def build_index(repo_root: Path = REPO_ROOT, output_path: Path = OUT_JSON) -> di
         "python_research_pilots": py_research_pilots,
         "active_scripts": active_scripts,
         "unreferenced_auxiliary_scripts_quarantine_candidates": auxiliary_scripts,
+        "schemas": schemas_meta,
+        "configs": configs_meta,
+        "worktrees": worktrees_meta,
     }
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(
         json.dumps(payload, separators=(",", ":"), ensure_ascii=False) + "\n",
         encoding="utf-8",
     )
+    rev_commit = payload["source_revision"].get("commit") or "unknown"
+    if output_path.resolve() == OUT_JSON.resolve():
+        export_stats = export_codex_and_full_symbol_catalogs(
+            repo_root=repo_root,
+            commit_hex=rev_commit,
+            symbols_catalog=symbols_catalog,
+            schemas_meta=schemas_meta,
+            configs_meta=configs_meta,
+            worktrees_meta=worktrees_meta,
+        )
+        payload["counts"].update(export_stats)
     return payload["counts"]
 
 

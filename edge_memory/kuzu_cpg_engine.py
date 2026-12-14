@@ -4626,12 +4626,18 @@ class KuzuCpgEngine:
     ) -> Dict[str, Any]:
         self.init_cpg_schema()
 
-        move_files = _discover_move_files_for_cpg(package_dirs)
+        expand_sys = (
+            os.environ.get("SHADOW_CPG_EXPAND_SYSTEM_PACKAGES", "").strip() == "1"
+            or len(_raw_pkg_items(package_dirs)) >= 10
+        )
+        move_files = _discover_move_files_for_cpg(package_dirs, expand_system=expand_sys)
+        aux_inputs = _discover_cpg_auxiliary_inputs(package_dirs)
         parsed = _extract_ast_cfg_cpg_bundle(
             move_files=move_files,
             movy_analysis_json=movy_analysis_json,
             treetrace_json=treetrace_json,
         )
+        _ingest_auxiliary_cpg_artifacts(parsed, aux_inputs)
 
         def _exec_batched(cypher: str, rows: List[Dict[str, Any]], chunk_size: int = 400) -> int:
             written = 0
@@ -4733,6 +4739,80 @@ class KuzuCpgEngine:
             self.conn.execute("CHECKPOINT;")
         except Exception:
             pass
+
+        # Populate structural ProtocolNode, ContractNode, FunctionNode, StructNode in kuzu_cpg.db
+        proto_rows: Dict[str, Dict[str, Any]] = {}
+        contract_rows: Dict[str, Dict[str, Any]] = {}
+        fn_rows: Dict[str, Dict[str, Any]] = {}
+        struct_rows: Dict[str, Dict[str, Any]] = {}
+        for node in cpg_nodes.values():
+            proto = str(node.get("protocol_name") or "unknown").strip() or "unknown"
+            mod_id = str(node.get("module_id") or "unknown").strip() or "unknown"
+            fn_name = str(node.get("function_name") or "").strip()
+            ntype = str(node.get("node_type") or "")
+            pkg_id = mod_id.split("::")[0] if "::" in mod_id else proto
+            mod_leaf = mod_id.split("::")[-1] if "::" in mod_id else mod_id
+            proto_rows.setdefault(
+                proto,
+                {"id": proto, "name": proto, "addr": pkg_id, "tier": "canonical", "cross": False},
+            )
+            contract_rows.setdefault(
+                mod_id,
+                {"id": mod_id, "pkg": pkg_id, "mod": mod_leaf, "path": mod_id},
+            )
+            if ntype == "struct" and fn_name:
+                struct_rows.setdefault(
+                    f"{mod_id}::{fn_name}",
+                    {"id": f"{mod_id}::{fn_name}", "pkg": pkg_id, "mod": mod_leaf, "sname": fn_name, "fields": "{}"},
+                )
+            elif fn_name and not fn_name.startswith("__"):
+                fn_rows.setdefault(
+                    f"{mod_id}::{fn_name}",
+                    {
+                        "id": f"{mod_id}::{fn_name}",
+                        "pkg": pkg_id,
+                        "mod": mod_leaf,
+                        "fn": fn_name,
+                        "entry": bool(node.get("is_entry")),
+                        "vis": "public entry" if node.get("is_entry") else "public",
+                    },
+                )
+        for anode in ast_nodes.values():
+            if "struct" in str(anode.get("ast_kind") or "").lower():
+                mod_id = str(anode.get("module_id") or "unknown").strip() or "unknown"
+                pkg_id = mod_id.split("::")[0] if "::" in mod_id else mod_id
+                mod_leaf = mod_id.split("::")[-1] if "::" in mod_id else mod_id
+                code_txt = str(anode.get("code_text") or "")
+                m_st = re.search(r"\bstruct\s+([A-Za-z_][A-Za-z0-9_]*)", code_txt)
+                if m_st:
+                    sname = m_st.group(1)
+                    struct_rows.setdefault(
+                        f"{mod_id}::{sname}",
+                        {"id": f"{mod_id}::{sname}", "pkg": pkg_id, "mod": mod_leaf, "sname": sname, "fields": "{}"},
+                    )
+
+        structural_written = {
+            "ProtocolNode": _exec_batched(
+                "UNWIND $rows AS row MERGE (p:ProtocolNode {id: row.id}) "
+                "SET p.name = row.name, p.package_address = row.addr, p.tvl_tier = row.tier, p.is_cross_protocol = row.cross",
+                list(proto_rows.values()),
+            ),
+            "ContractNode": _exec_batched(
+                "UNWIND $rows AS row MERGE (c:ContractNode {id: row.id}) "
+                "SET c.package_id = row.pkg, c.module_name = row.mod, c.file_path = row.path",
+                list(contract_rows.values()),
+            ),
+            "FunctionNode": _exec_batched(
+                "UNWIND $rows AS row MERGE (f:FunctionNode {id: row.id}) "
+                "SET f.package_id = row.pkg, f.module_name = row.mod, f.function_name = row.fn, f.is_entry = row.entry, f.visibility = row.vis",
+                list(fn_rows.values()),
+            ),
+            "StructNode": _exec_batched(
+                "UNWIND $rows AS row MERGE (s:StructNode {id: row.id}) "
+                "SET s.package_id = row.pkg, s.module_name = row.mod, s.struct_name = row.sname, s.fields = row.fields",
+                list(struct_rows.values()),
+            ),
+        }
 
         # Upsert all relation edges idempotently (CALLS_CPG and TAINT_REACHES guaranteed non-starved)
         calls_cpg_written = _exec_batched(
@@ -4949,6 +5029,7 @@ class KuzuCpgEngine:
             "persisted_node_counts": persisted_nodes,
             "persisted_rel_counts": persisted_rels,
             "persisted_rel_edges_total": sum(persisted_rels.values()),
+            "structural_nodes_written": structural_written,
             "movy_analysis_items": parsed["movy_analysis_items"],
             "treetrace_items": parsed["treetrace_items"],
         }
@@ -5125,11 +5206,35 @@ _CPG_REL_TABLES: Tuple[str, ...] = (
 )
 
 
-def _discover_move_files_for_cpg(package_dirs: Any) -> List[Path]:
-    """Deterministically discover `*.move` source or Revela-decompiled files from `package_dirs`."""
+def _raw_pkg_items(package_dirs: Any) -> List[Any]:
     if package_dirs is None:
         return []
-    raw_items = [package_dirs] if isinstance(package_dirs, (str, os.PathLike)) else list(package_dirs)
+    return [package_dirs] if isinstance(package_dirs, (str, os.PathLike)) else list(package_dirs)
+
+
+def _discover_move_files_for_cpg(package_dirs: Any, *, expand_system: bool = False) -> List[Path]:
+    """Deterministically discover `*.move` source or Revela-decompiled files from `package_dirs`."""
+    raw_items = _raw_pkg_items(package_dirs)
+    if expand_system:
+        extra_roots: List[Path] = []
+        env_extra = os.environ.get("SHADOW_EXTRA_CPG_ROOTS", "").strip()
+        if env_extra:
+            extra_roots.extend(Path(p.strip()) for p in env_extra.split(os.pathsep) if p.strip())
+        home_move = Path.home() / ".move"
+        if home_move.is_dir():
+            for sub in home_move.glob("*/crates/sui-framework"):
+                extra_roots.append(sub)
+            for sub in home_move.glob("*/crates/move-stdlib"):
+                extra_roots.append(sub)
+        for cand in [
+            Path("/opt/shadow/current/data/decompiled"),
+            Path("/opt/shadow/current/upstream_frameworks"),
+            Path("/srv/shadow/ref/upstream_frameworks"),
+        ]:
+            if cand.is_dir():
+                extra_roots.append(cand)
+        raw_items = list(raw_items) + extra_roots
+
     discovered: List[Path] = []
     seen: set[Path] = set()
     skip_dirs = {".git", "build", "dependencies", "target", "node_modules", "__pycache__"}
@@ -5156,6 +5261,149 @@ def _discover_move_files_for_cpg(package_dirs: Any) -> List[Path]:
                         discovered.append(fpath)
     discovered.sort(key=lambda x: str(x))
     return discovered
+
+
+def _discover_cpg_auxiliary_inputs(package_dirs: Any) -> Dict[str, List[Path]]:
+    """Discover Move-v7 `.mv.asm`, Movy `.dot` call-graphs, `repo_*.sqlite3`, and `movescanner_ir` JSONs."""
+    raw_items = _raw_pkg_items(package_dirs)
+    data_root = os.environ.get("SHADOW_DATA_ROOT", "").strip()
+    if data_root:
+        for sub in ("movescanner_ir", "movy_runs"):
+            cand = Path(data_root) / sub
+            if cand.is_dir():
+                raw_items.append(cand)
+    ipc_root = os.environ.get("SHADOW_IPC_DIR", "").strip() or os.environ.get("SHADOW_IPC_ROOT", "").strip()
+    if ipc_root and Path(ipc_root).is_dir():
+        raw_items.append(Path(ipc_root))
+
+    asm_files: List[Path] = []
+    dot_files: List[Path] = []
+    sqlite_files: List[Path] = []
+    ir_files: List[Path] = []
+    seen: set[Path] = set()
+    skip_dirs = {".git", "build", "target", "node_modules", "__pycache__"}
+    for item in raw_items:
+        if not item:
+            continue
+        p = Path(item)
+        if not p.exists() or p.is_file():
+            continue
+        for root, dirs, files in os.walk(p):
+            dirs[:] = sorted(d for d in dirs if d not in skip_dirs and not d.startswith("."))
+            for fname in sorted(files):
+                fpath = (Path(root) / fname).resolve()
+                if fpath in seen:
+                    continue
+                fl = fname.lower()
+                if fl.endswith(".mv.asm"):
+                    seen.add(fpath)
+                    asm_files.append(fpath)
+                elif fl.endswith(".dot") and ("call_graph" in fl or "movy" in fl):
+                    seen.add(fpath)
+                    dot_files.append(fpath)
+                elif fl.endswith(".sqlite3") and ("repo" in fl or "movy_repo_info" in fl):
+                    seen.add(fpath)
+                    sqlite_files.append(fpath)
+                elif fl.endswith(".json") and "movescanner_ir" in str(fpath).lower():
+                    seen.add(fpath)
+                    ir_files.append(fpath)
+    return {"asm": asm_files, "dot": dot_files, "sqlite": sqlite_files, "ir": ir_files}
+
+
+def _ingest_auxiliary_cpg_artifacts(parsed: Dict[str, Any], aux: Dict[str, List[Path]]) -> None:
+    """Merge `.mv.asm`, `.dot`, `repo_*.sqlite3`, and `movescanner_ir` into the parsed CPG bundle."""
+    cpg_nodes = parsed["cpg_nodes"]
+    ast_nodes = parsed["ast_nodes"]
+    cfg_blocks = parsed["cfg_blocks"]
+    calls_edges = parsed["calls_cpg_edges"]
+
+    def _add_aux_cpg(nid: str, proto: str, mod_id: str, fn_name: str, ntype: str, is_entry: bool = False) -> None:
+        cpg_nodes.setdefault(
+            nid,
+            {
+                "node_id": nid,
+                "protocol_name": proto,
+                "module_id": mod_id,
+                "function_name": fn_name,
+                "node_type": ntype,
+                "is_entry": is_entry,
+            },
+        )
+
+    for asm_p in aux.get("asm", []):
+        try:
+            text = asm_p.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        proto = asm_p.parent.parent.name if asm_p.parent.name == "disassembled_v7" else asm_p.parent.name
+        mod_name = asm_p.stem.replace(".mv", "")
+        mod_id = f"{proto}::{mod_name}"
+        cur_fn = ""
+        for ln_no, line in enumerate(text.splitlines(), start=1):
+            s = line.strip()
+            m_fn = re.match(r"^(?:public\s+)?(?:entry\s+)?fun\s+([A-Za-z_][A-Za-z0-9_]*)", s)
+            if m_fn:
+                cur_fn = m_fn.group(1)
+                nid = f"cpg::asm::{mod_id}::{cur_fn}"
+                _add_aux_cpg(nid, proto, mod_id, cur_fn, "function", "entry " in s)
+                ast_id = f"ast::asm::{mod_id}::{cur_fn}::{ln_no}"
+                ast_nodes.setdefault(
+                    ast_id,
+                    {"node_id": ast_id, "cpg_node_id": nid, "module_id": mod_id, "function_name": cur_fn, "ast_kind": "asm_function", "code_text": s[:240], "line_number": ln_no},
+                )
+            elif re.match(r"^struct\s+([A-Za-z_][A-Za-z0-9_]*)", s):
+                sname = s.split()[1].split("<")[0].rstrip("{")
+                _add_aux_cpg(f"cpg::asm::{mod_id}::{sname}", proto, mod_id, sname, "struct", False)
+            elif cur_fn and ("Call" in s or "BrTrue" in s or "BrFalse" in s):
+                bid = f"cfg::asm::{mod_id}::{cur_fn}::{ln_no}"
+                cfg_blocks.setdefault(
+                    bid,
+                    {"block_id": bid, "cpg_node_id": f"cpg::asm::{mod_id}::{cur_fn}", "module_id": mod_id, "function_name": cur_fn, "block_kind": "asm_op", "condition_expr": s[:120], "block_index": ln_no},
+                )
+
+    for dot_p in aux.get("dot", []):
+        try:
+            text = dot_p.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        proto = dot_p.stem.replace("movy_call_graph_", "") or "movy_dot"
+        for m in re.finditer(r'"([^"]+)"\s*->\s*"([^"]+)"', text):
+            src_lbl, dst_lbl = m.group(1).strip(), m.group(2).strip()
+            src_id = f"cpg::dot::{proto}::{src_lbl}"
+            dst_id = f"cpg::dot::{proto}::{dst_lbl}"
+            _add_aux_cpg(src_id, proto, src_lbl.rsplit("::", 1)[0] if "::" in src_lbl else proto, src_lbl.split("::")[-1], "function")
+            _add_aux_cpg(dst_id, proto, dst_lbl.rsplit("::", 1)[0] if "::" in dst_lbl else proto, dst_lbl.split("::")[-1], "function")
+            calls_edges.append({"src": src_id, "dst": dst_id, "call_site": "dot_edge", "call_kind": "dot_call_graph"})
+
+    for ir_p in aux.get("ir", []):
+        try:
+            data = json.loads(ir_p.read_text(encoding="utf-8", errors="ignore"))
+        except Exception:
+            continue
+        proto = ir_p.parent.name
+        items = data if isinstance(data, list) else data.get("functions", []) if isinstance(data, dict) else []
+        for idx, item in enumerate(items[:500]):
+            if not isinstance(item, dict):
+                continue
+            fn = str(item.get("function") or item.get("name") or f"ir_fn_{idx}")
+            mod = str(item.get("module") or proto)
+            _add_aux_cpg(f"cpg::ir::{proto}::{mod}::{fn}", proto, f"{proto}::{mod}", fn, "function")
+
+    for sq_p in aux.get("sqlite", []):
+        try:
+            con = sqlite3.connect(f"file:{sq_p}?mode=ro", uri=True)
+            tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+            for t in tables:
+                if "func" in t.lower():
+                    cols = [c[1] for c in con.execute(f'PRAGMA table_info("{t}")').fetchall()]
+                    if "name" in cols or "function_name" in cols:
+                        col = "function_name" if "function_name" in cols else "name"
+                        for (fn,) in con.execute(f'SELECT DISTINCT "{col}" FROM "{t}" LIMIT 500').fetchall():
+                            if fn:
+                                _add_aux_cpg(f"cpg::repo::{sq_p.stem}::{fn}", sq_p.stem, sq_p.stem, str(fn), "function")
+            con.close()
+        except Exception:
+            continue
 
 
 def _try_init_tree_sitter_move() -> Any:

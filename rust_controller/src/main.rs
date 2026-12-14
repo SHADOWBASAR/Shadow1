@@ -390,6 +390,134 @@ pub fn compute_effective_patched_profit_usd(
     }
 }
 
+#[derive(Debug, Clone)]
+struct GateBcCrossCrateSummary {
+    tgms_e2_qualified: bool,
+    campaign_bounty_accepted: bool,
+    concolic_candidate_id: String,
+    sim_ptb_status: String,
+}
+
+fn evaluate_gate_bc_cross_crate_hooks(
+    vf: &NormalizedResult,
+    witness_families_mask: u32,
+    patched_control_passed: bool,
+    bayes_confidence: f64,
+    checkpoint_seq: u64,
+    vacuous_requires: bool,
+    patched_gt_fp_count: usize,
+) -> GateBcCrossCrateSummary {
+    let tgms = shadow_evidence_store::TgmsTrustBoundaryDescriptor {
+        finding_id: vf.job_id.clone(),
+        witness_families_mask,
+        patched_control_passed,
+        bayes_confidence,
+        checkpoint_seq,
+    };
+    let tgms_e2_qualified = tgms.is_e2_qualified();
+
+    let concolic = shadow_validators::continuous_falsification_loop::ContinuousFalsificationLoop::evaluate_from_telemetry(
+        &shadow_validators::continuous_falsification_loop::TelemetryEvaluationInput {
+            package: vf.target_protocol.clone(),
+            module: vf.target_module.clone(),
+            function: vf.target_version.clone(),
+            delta_coin_trigger: vf.delta_accum_usd,
+            paths_explored: 1,
+            entry_abort_rate: 0.0,
+            hot_potato_paired: true,
+            opcode_or_abort: vf.property_id.clone(),
+            inverting_branch_condition: None,
+        },
+    );
+
+    let (prim_fam, sec_fam) = (
+        normalize_witness_tool_and_family(&vf.evaluated_tool).1,
+        normalize_witness_tool_and_family(&vf.secondary_tool).1,
+    );
+    let audit_job = shadow_campaign_controller::engine::AuditJobDefinition {
+        job_id: vf.job_id.clone(),
+        target_protocol: vf.target_protocol.clone(),
+        target_module: vf.target_module.clone(),
+        target_function: vf.target_version.clone(),
+        package_digest: vf.package_digest.clone(),
+        target_version: if vf.target_version.is_empty() {
+            "v24.0".to_string()
+        } else {
+            vf.target_version.clone()
+        },
+        mission_triplet: (
+            vf.target_protocol.clone(),
+            vf.target_module.clone(),
+            vf.property_id.clone(),
+        ),
+        property_id: vf.property_id.clone(),
+        property_intent: vf.property_id.clone(),
+        observation_predicate: vf.coverage_scope.clone(),
+        concolic_crash_opcode: concolic.opcode_or_abort.clone(),
+        inverting_branch_condition: concolic
+            .inverting_branch_condition
+            .clone()
+            .unwrap_or_else(|| "none".to_string()),
+        expected_delta_accum_mist: (vf.delta_accum_usd.max(0.0) * 1_000_000_000.0) as u64,
+        gas_cost_mist: 50_000_000,
+        protocol_fee_mist: 0,
+        primary_tool_name: vf.evaluated_tool.clone(),
+        secondary_tool_name: vf.secondary_tool.clone(),
+        primary_solver_family: prim_fam.to_string(),
+        secondary_solver_family: sec_fam.to_string(),
+        evidence_refs: vf.evidence_refs.clone(),
+        fork_reproducibility_score: if patched_control_passed { 0.98 } else { 0.0 },
+        patched_gt_fp_count,
+        vacuous_requires,
+    };
+    let campaign_outcome =
+        shadow_campaign_controller::engine::ContinuousFalsificationEngine::process_audit_job(
+            &audit_job,
+            None,
+        );
+
+    let sim_ptb_status = {
+        let mut status_out = "Offline".to_string();
+        for endpoint in [
+            shadow_adapter_sui_simulation::GrpcEndpointKind::Checkpoint339738000Port9002,
+            shadow_adapter_sui_simulation::GrpcEndpointKind::Custom(
+                "http://127.0.0.1:9006".to_string(),
+            ),
+        ] {
+            let client = shadow_adapter_sui_simulation::SuiSimulationClient::new(endpoint);
+            let ptb_owned = vf
+                .counterexample_witness
+                .as_ref()
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "shadow_ptb_probe".to_string());
+            let ptb_bytes = ptb_owned.as_bytes();
+            match client.simulate_ptb(ptb_bytes) {
+                Ok(rep) => {
+                    status_out = format!("Simulated(cp={})", rep.checkpoint_seq);
+                    break;
+                }
+                Err(shadow_adapter_sui_simulation::SimulationStatus::WithheldUnverified(msg)) => {
+                    status_out = format!("ReachableWithheld({})", msg);
+                    break;
+                }
+                Err(shadow_adapter_sui_simulation::SimulationStatus::Offline(_)) => continue,
+                Err(shadow_adapter_sui_simulation::SimulationStatus::Executed) => {
+                    status_out = "Executed".to_string();
+                    break;
+                }
+            }
+        }
+        status_out
+    };
+
+    GateBcCrossCrateSummary {
+        tgms_e2_qualified,
+        campaign_bounty_accepted: campaign_outcome.is_accepted_bounty,
+        concolic_candidate_id: concolic.candidate_id,
+        sim_ptb_status,
+    }
+}
+
 fn evaluate_finding_with_validation_gate(
     vf: &NormalizedResult,
     gate_d_tripped: bool,
@@ -5343,6 +5471,36 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     }
                                 }
                                 if !completed {
+                                    let pkg_dir = std::path::Path::new(&package);
+                                    let v1_cand = pkg_dir.join("v1.move");
+                                    let v2_cand = pkg_dir.join("v2.move");
+                                    if v1_cand.is_file() && v2_cand.is_file() {
+                                        if let Ok(skew_rep) = shadow_rust_controller::ipc_validation_queue::run_w2_version_skew_upgrade_diff_hook(
+                                            &job.target_protocol,
+                                            &v1_cand,
+                                            &v2_cand,
+                                        ) {
+                                            println!("  [IpcValidationQueue W2_VERSION_SKEW] {}", skew_rep.summary);
+                                        }
+                                    }
+                                    if !disjoint_ok && pkg_dir.join("Move.toml").is_file() {
+                                        if let Ok(prover_out) = shadow_rust_controller::ipc_validation_queue::synthesize_and_run_sui_prover_msl_spec(
+                                            pkg_dir,
+                                            &job.target_module,
+                                            &job.target_function,
+                                            "",
+                                            10,
+                                        )
+                                        .await
+                                        {
+                                            if prover_out.executed && prover_out.exit_code == 0 {
+                                                sec_tool = Some("SuiProver".to_string());
+                                                sec_fam = Some("prover".to_string());
+                                                mask |= witness_family_bit("prover");
+                                                non_vac = true;
+                                            }
+                                        }
+                                    }
                                     // Keep untested E1 jobs PENDING for shadow-ptb-verifier / secondary SMT dispatch
                                     // instead of prematurely stamping UNPROVEN + NOT_RUN.
                                     let _ = storage_router.complete_validation_job(
@@ -5611,6 +5769,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         phi_verdict.disposition,
                         phi_verdict.is_false_positive,
                         phi_verdict.failed_rules
+                    );
+                    let gate_bc_mask = witness_family_bit(prim_fam_5s)
+                        | if sec_fam_5s != "unknown" {
+                            witness_family_bit(sec_fam_5s)
+                        } else {
+                            0
+                        };
+                    let gate_bc_summary = evaluate_gate_bc_cross_crate_hooks(
+                        &vf,
+                        u32::try_from(gate_bc_mask).unwrap_or(u32::MAX),
+                        !patched_reproduced_fp,
+                        vf.p_bounty_score,
+                        resolved_ctx.checkpoint,
+                        !is_non_vacuous,
+                        usize::from(patched_reproduced_fp),
+                    );
+                    println!(
+                        "[GateBC CrossCrate] candidate={} tgms_e2={} campaign_bounty={} concolic_id={} sim_ptb={}",
+                        vf.job_id,
+                        gate_bc_summary.tgms_e2_qualified,
+                        gate_bc_summary.campaign_bounty_accepted,
+                        gate_bc_summary.concolic_candidate_id,
+                        gate_bc_summary.sim_ptb_status
                     );
                     match evaluate_finding_with_validation_gate(&vf, gate_d_tripped, &validation_gate) {
                         Ok(mut strict_verdict) => {
@@ -11361,6 +11542,32 @@ mod candidate_input_tests {
 
         let p_e2 = super::compute_two_witness_bayesian_posterior(p_e1, 0b11, true, true, true);
         assert!(p_e2 >= 0.9346, "full 2-witness E2 posterior must reach >= 0.9346, got {p_e2}");
+    }
+
+    #[test]
+    fn test_gate_bc_cross_crate_hooks_wires_tgms_campaign_concolic_and_sim() {
+        let mut vf = shadow_rust_controller::result_schema::NormalizedResult::default();
+        vf.job_id = "TEST-GATE-BC-001".to_string();
+        vf.target_protocol = "cetus_clmm".to_string();
+        vf.target_module = "pool".to_string();
+        vf.target_version = "swap".to_string();
+        vf.evaluated_tool = "Movy-Fuzz".to_string();
+        vf.secondary_tool = "Z3-Prover".to_string();
+        vf.delta_accum_usd = 250.0;
+        vf.p_bounty_score = 0.95;
+
+        let summary = super::evaluate_gate_bc_cross_crate_hooks(
+            &vf,
+            0b11,
+            true,
+            0.95,
+            341_905_794,
+            false,
+            0,
+        );
+        assert!(summary.tgms_e2_qualified);
+        assert_eq!(summary.concolic_candidate_id, "ANOM-Concolic-swap-001");
+        assert!(!summary.sim_ptb_status.is_empty());
     }
 }
 

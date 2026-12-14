@@ -69,14 +69,48 @@ def _extract_rust_fn_block(src: str, fn_signature_prefix: str) -> str:
     brace_start = src.find("{", idx)
     assert brace_start != -1, f"Missing opening brace for: {fn_signature_prefix}"
     depth = 0
-    for pos in range(brace_start, len(src)):
+    in_str = False
+    in_char = False
+    escape = False
+    in_line_comment = False
+    n = len(src)
+    pos = brace_start
+    while pos < n:
         ch = src[pos]
-        if ch == "{":
-            depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                return src[idx : pos + 1]
+        if in_line_comment:
+            if ch == "\n":
+                in_line_comment = False
+        elif in_str:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_str = False
+        elif in_char:
+            if escape:
+                escape = False
+            elif ch == "\\":
+                escape = True
+            elif ch == "'":
+                in_char = False
+        else:
+            if ch == "/" and pos + 1 < n and src[pos + 1] == "/":
+                in_line_comment = True
+                pos += 1
+            elif ch == '"':
+                in_str = True
+            elif ch == "'" and pos + 2 < n and src[pos + 1] != " ":
+                # Only treat as char literal if closing ' is within 4 chars (not Rust lifetime 'a)
+                if src[pos + 2] == "'" or (src[pos + 1] == "\\" and pos + 3 < n and src[pos + 3] == "'"):
+                    in_char = True
+            elif ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return src[idx : pos + 1]
+        pos += 1
     raise AssertionError(f"Unbalanced braces for: {fn_signature_prefix}")
 
 

@@ -1114,7 +1114,8 @@ def _native_movy_processes(lines):
             sub1 = argv[1]
             sub2 = argv[2] if len(argv) > 2 else ""
             is_valid_sub = (
-                (sub1 == "sui" and sub2 in {"fuzz", "replay-seed", "static-analysis", "trace-tx", "test"})
+                (sub1 == "sui" and sub2 in {"fuzz", "fuzz-one", "replay-seed", "static-analysis", "trace-tx", "test"})
+                or (sub1 == "analysis" and sub2 in {"call-graph", "type-graph", "export-repo-info"})
                 or (sub1 in {"analysis", "static-analysis"})
             )
             if not is_valid_sub:
@@ -1837,6 +1838,55 @@ def build_extended_movy_role_commands(
     }
 
 
+def resolve_shadow_node_role() -> str:
+    """Resolve active node role from SHADOW_NODE_ROLE (`gcp_primary_multirole`, `azure_heavy_verifier`, `gcp_secondary_hybrid`, or `legacy`)."""
+    raw = (os.environ.get("SHADOW_NODE_ROLE") or "").strip().lower()
+    aliases = {
+        "gcp_primary": "gcp_primary_multirole",
+        "primary": "gcp_primary_multirole",
+        "node1": "gcp_primary_multirole",
+        "gcp_primary_multirole": "gcp_primary_multirole",
+        "azure": "azure_heavy_verifier",
+        "heavy": "azure_heavy_verifier",
+        "node2": "azure_heavy_verifier",
+        "azure_heavy_verifier": "azure_heavy_verifier",
+        "gcp_secondary": "gcp_secondary_hybrid",
+        "secondary": "gcp_secondary_hybrid",
+        "gcp_secondary_hybrid": "gcp_secondary_hybrid",
+    }
+    if raw in aliases:
+        return aliases[raw]
+    if os.environ.get("SHADOW_ENABLE_MULTI_ROLE_MOVY", "0").strip() == "1":
+        return "gcp_primary_multirole"
+    return "legacy"
+
+
+def build_gcp_secondary_hybrid_commands(
+    rpc_url: str | None = None,
+    time_limit_secs: int | None = None,
+    movy_runs_dir: str | None = None,
+    move_targets_dir: str | None = None,
+    ipc_dir: str | None = None,
+) -> dict[str, str]:
+    """Build compact 4-slot hybrid Movy fleet for `gcp_secondary_hybrid`:
+    2x `movy sui fuzz` + 1x `movy sui replay-seed --trace` + 1x `movy sui static-analysis`."""
+    full = build_multi_role_movy_commands(
+        rpc_url=rpc_url,
+        time_limit_secs=time_limit_secs,
+        movy_runs_dir=movy_runs_dir,
+        move_targets_dir=move_targets_dir,
+        ipc_dir=ipc_dir,
+        include_extended_roles=False,
+    )
+    keys = (
+        "cetus_clmm",
+        "navi_prime",
+        "treetracer_concolic_slot1",
+        "movy_static_analysis",
+    )
+    return {k: full[k] for k in keys if k in full}
+
+
 def build_multi_role_movy_commands(
     rpc_url: str | None = None,
     time_limit_secs: int | None = None,
@@ -2188,6 +2238,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
     active_count = len(movy_processes)
     now_ts = time.time()
 
+    node_role = resolve_shadow_node_role()
     rotation_enabled = (
         targets is None
         and TARGET_COMMANDS == _ORIGINAL_TARGET_COMMANDS_SNAPSHOT
@@ -2195,6 +2246,23 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
     )
     if targets is not None:
         monitored_items = list(targets.items())
+    elif node_role == "azure_heavy_verifier":
+        # Azure Heavy Verifier runs 0x `movy sui fuzz` processes (preserving existing movy_runs/ on disk)
+        # while dedicating CPU/RAM to Revela, Skry, Knowdit, MoveScanner, sui-prover, Kuzu CPG & :9006.
+        monitored_items = []
+        proc_info["_node_role"] = "azure_heavy_verifier"
+    elif node_role == "gcp_primary_multirole":
+        lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
+        multi_pool = build_multi_role_movy_commands(
+            lcov_dir=lcov_dir_env,
+            include_extended_roles=True,
+        )
+        monitored_items = list(multi_pool.items())[:MAX_ACTIVE_MOVY_WORKERS]
+        proc_info["_node_role"] = "gcp_primary_multirole"
+    elif node_role == "gcp_secondary_hybrid":
+        hybrid_pool = build_gcp_secondary_hybrid_commands()
+        monitored_items = list(hybrid_pool.items())[:min(4, MAX_ACTIVE_MOVY_WORKERS)]
+        proc_info["_node_role"] = "gcp_secondary_hybrid"
     elif rotation_enabled:
         rotated_pool = build_rotating_17_plus_triplet_commands()
         active_slice, rot_meta = rank_and_rotate_movy_targets(
@@ -7543,6 +7611,17 @@ def collect_movy_execution_metrics(
                 pass
 
         lcov_hits = _count_lcov_hit_lines(os.path.join(t_dir, "coverage.lcov"))
+        if lcov_hits == 0:
+            lcov_candidates = [os.path.join(t_dir, f"{target}.info")]
+            lcov_env_dir = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip()
+            if lcov_env_dir:
+                lcov_candidates.append(os.path.join(lcov_env_dir, f"{target}.info"))
+            lcov_candidates.extend(sorted(glob.glob(os.path.join(t_dir, "*.info"))))
+            for cand_lcov in lcov_candidates:
+                if os.path.isfile(cand_lcov):
+                    lcov_hits = _count_lcov_hit_lines(cand_lcov)
+                    if lcov_hits > 0:
+                        break
         tree_trace_cnt = len(glob.glob(os.path.join(trace_dir, f"{target}_*.tree.json"))) if os.path.isdir(trace_dir) else 0
 
         log_f = os.path.join(eff_runs, f"{target}.log")
@@ -8454,13 +8533,13 @@ def run_online_hydration_tick(
 
 
 def sync_smt_and_validation_queues_to_node2(
-    node2_host: str = "35.234.72.132",
+    node2_host: str | None = None,
     ipc_dir: str | None = None,
     timeout_secs: float = 3.0,
 ) -> dict[str, Any]:
-    """Sync grounded_smt_queue and parallel_validation_queue from Node 1 to Node 2 over Frankfurt tunnel (:0.67ms)
-    so Node 2's shadow-formal-worker.service (sui-prover + Boogie + Z3 + cvc5) and :9006 Patched-Control
-    actively process formal verification tasks, relieving Node 1's CPU saturation."""
+    """Sync grounded_smt_queue and parallel_validation_queue from Primary to Heavy Verifier Node
+    so sui-prover + Boogie + Z3 + cvc5 and :9006 Patched-Control actively process formal verification tasks."""
+    eff_host = (node2_host or os.environ.get("SHADOW_HEAVY_VERIFIER_HOST") or "20.55.83.42").strip()
     eff_ipc = Path(ipc_dir or SHM_IPC)
     smt_queue_dir = eff_ipc / "grounded_smt_queue"
     val_queue_dir = eff_ipc / "parallel_validation_queue"
@@ -8473,7 +8552,7 @@ def sync_smt_and_validation_queues_to_node2(
                     items_to_sync.append(str(child))
 
     sync_result: dict[str, Any] = {
-        "node2_host": node2_host,
+        "node2_host": eff_host,
         "items_found": len(items_to_sync),
         "smt_queue_count": len(list(smt_queue_dir.iterdir())) if smt_queue_dir.is_dir() else 0,
         "val_queue_count": len(list(val_queue_dir.iterdir())) if val_queue_dir.is_dir() else 0,
@@ -8483,14 +8562,25 @@ def sync_smt_and_validation_queues_to_node2(
 
     if items_to_sync and IS_VM and os.path.isfile("/usr/bin/rsync"):
         try:
-            rsync_cmd = [
-                "rsync", "-avz", "--timeout=5",
-                "-e", "ssh -o StrictHostKeyChecking=no -o ConnectTimeout=2",
-                str(smt_queue_dir) + "/",
-                f"shadow@{node2_host}:/dev/shm/shadow_ipc/grounded_smt_queue/",
-            ]
-            res = subprocess.run(rsync_cmd, capture_output=True, text=True, timeout=timeout_secs)
-            sync_result["status"] = "SYNCED_OK" if res.returncode == 0 else f"SYNC_ERROR_EXIT_{res.returncode}"
+            statuses: list[int] = []
+            for local_q, remote_name in (
+                (smt_queue_dir, "grounded_smt_queue"),
+                (val_queue_dir, "parallel_validation_queue"),
+            ):
+                if not local_q.is_dir():
+                    continue
+                rsync_cmd = [
+                    "rsync", "-avz", "--timeout=5",
+                    "-e", "ssh -o StrictHostKeyChecking=no -o ConnectTimeout=2",
+                    str(local_q) + "/",
+                    f"shadow@{eff_host}:/dev/shm/shadow_ipc/{remote_name}/",
+                ]
+                res = subprocess.run(rsync_cmd, capture_output=True, text=True, timeout=timeout_secs)
+                statuses.append(res.returncode)
+            if statuses and all(rc == 0 for rc in statuses):
+                sync_result["status"] = "SYNCED_OK"
+            elif statuses:
+                sync_result["status"] = f"SYNC_ERROR_EXIT_{max(statuses)}"
         except Exception as exc:
             sync_result["status"] = f"SYNC_EXCEPTION:{exc.__class__.__name__}"
 
@@ -9648,12 +9738,35 @@ def _run_pkg72_closed_loop_hooks(live_mem_dir: str) -> dict[str, Any]:
     return summary
 
 
+_LAST_HYDRATION_TICK_TS: float = 0.0
+
+
 def run_single_pass():
+    global _LAST_HYDRATION_TICK_TS
     log("=== RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===")
     stage_persistent_shm_cache()
+    node_role = resolve_shadow_node_role()
+    hydration_status: dict[str, Any] | None = None
+    queue_sync_status: dict[str, Any] | None = None
+    if node_role == "gcp_primary_multirole":
+        cadence_s = max(60, int(os.environ.get("SHADOW_HYDRATION_CADENCE_SECS", "900")))
+        now_hyd = time.time()
+        if (now_hyd - _LAST_HYDRATION_TICK_TS) >= cadence_s:
+            try:
+                hydration_status = run_online_hydration_tick()
+                _LAST_HYDRATION_TICK_TS = now_hyd
+            except Exception as hyd_err:
+                log(f"Warning in run_online_hydration_tick: {hyd_err}")
+                hydration_status = {"status": f"ERROR:{hyd_err.__class__.__name__}"}
     proc_status = check_and_monitor_processes()
     graph_status = sync_movy_graphs_to_neo4j_and_kuzu()
     solver_status = inject_smt_witnesses_into_ipc_and_queues()
+    if node_role == "gcp_primary_multirole":
+        try:
+            queue_sync_status = sync_smt_and_validation_queues_to_node2()
+        except Exception as qsync_err:
+            log(f"Warning in sync_smt_and_validation_queues_to_node2: {qsync_err}")
+            queue_sync_status = {"status": f"ERROR:{qsync_err.__class__.__name__}"}
     generate_target_movy_objects()
     generate_target_movy_controls()
     materialize_autocombo_and_elite_ptb_seeds()
@@ -9738,6 +9851,11 @@ def run_single_pass():
     )
     if isinstance(full_report, dict):
         full_report["pkg72_closed_loop"] = pkg72_closed_loop_status
+        full_report["node_role"] = node_role
+        if hydration_status is not None:
+            full_report["online_hydration"] = hydration_status
+        if queue_sync_status is not None:
+            full_report["heavy_verifier_queue_sync"] = queue_sync_status
     log("=== PASS COMPLETE ===")
     return full_report
 

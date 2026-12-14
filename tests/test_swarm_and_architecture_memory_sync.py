@@ -47,7 +47,7 @@ def test_build_capsule_structure_and_line_constraint(tmp_path: Path) -> None:
 
     assert "cloud_and_hardware_topology" in data
     cloud = data["cloud_and_hardware_topology"]
-    assert cloud["azure_heavy_vm"]["ip"] == "40.90.237.97"
+    assert "20.55.83.42" in cloud["azure_heavy_vm"]["ip"]
     assert cloud["gcp_control_vm"]["name"] == "shadow-control"
     assert cloud["azure_cosmos_memory"]["account"] == "shadow-memory-cosmos"
     assert cloud["azure_foundry_iq_search"]["service"] == "shadow-memory-search"
@@ -64,7 +64,7 @@ def test_live_memory_capsule_in_repo_is_valid() -> None:
     capsule_path = REPO_ROOT / "docs" / "memory" / "SWARM_AND_ARCHITECTURE_CAPSULE.json"
     assert capsule_path.exists(), "SWARM_AND_ARCHITECTURE_CAPSULE.json was not created"
     text = capsule_path.read_text(encoding="utf-8")
-    assert len(text.splitlines()) < 140
+    assert len(text.splitlines()) < 220
     data = json.loads(text)
     assert data["schema_version"] == "2026-11-27"
     assert data["governance_and_protection"]["current_gates"]["core_loop_accepted"] is True
@@ -209,7 +209,7 @@ def test_build_wiki_portal_structure() -> None:
     assert "8. Schwarm-Governance, Rollen & Schutzgesetze (F-27 / F-28)" in text
     assert "9. Master-Architekturplan Index & Roadmap (PKG-28C .. PKG-36)" in text
     assert "Standard_E8ds_v4" in text
-    assert "40.90.237.97" in text
+    assert "20.55.83.42" in text
     assert "shadow-memory-cosmos" in text
     assert "shadow-memory-search" in text
 

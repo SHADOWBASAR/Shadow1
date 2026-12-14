@@ -1924,14 +1924,17 @@ impl VmExecutionBridge {
         property_id: &str,
         observation: &str,
     ) -> Result<PathBuf, std::io::Error> {
-        // Co-locate companion spec packages on the same filesystem as sui-prover's --install-dir
-        // (`${SHADOW_DATA_ROOT}/tmp_prover`) to avoid Move.lock EXDEV (`os error 18`) when persisting lockfiles.
-        let tmp_prover_dir = PathBuf::from(Self::join_shadow_root(
-            &Self::resolve_shadow_data_root(),
-            "tmp_prover",
-        ));
+        // Co-locate companion spec packages under `${SHADOW_DATA_ROOT}/prover_specs/<pkg_slug>_specs`
+        // (or `${SHADOW_DATA_ROOT}/tmp_prover`) to avoid Move.lock EXDEV (`os error 18`).
+        let data_root = Self::resolve_shadow_data_root();
+        let prover_specs_dir = Self::resolve_prover_specs_root(&data_root);
+        let tmp_prover_dir = PathBuf::from(Self::join_shadow_root(&data_root, "tmp_prover"));
         let ipc_root = PathBuf::from(Self::resolve_shadow_ipc_root());
-        let base_shm = if tmp_prover_dir.is_dir() {
+        let base_shm = if prover_specs_dir.is_dir()
+            || std::fs::create_dir_all(&prover_specs_dir).is_ok()
+        {
+            prover_specs_dir
+        } else if tmp_prover_dir.is_dir() {
             tmp_prover_dir.join("companion_specs")
         } else if ipc_root.is_dir() {
             ipc_root.join("companion_specs")
@@ -2311,11 +2314,19 @@ impl VmExecutionBridge {
             )
         };
 
+        let cvl_summaries = Self::detect_cvl_move_proto_summaries(&body_fn);
+        let cvl_summaries_line = if cvl_summaries.is_empty() {
+            "none".to_string()
+        } else {
+            cvl_summaries.join(", ")
+        };
+
         let spec_move = format!(
             "#[allow(unused)]\n\
              // [{spec_provenance}]\n\
              // Target: {}::{}::{} (pkg={})\n\
              // Target-Source-SHA256: {}\n\
+             // CVL-Move-Proto-Summaries: {}\n\
              // Observation: {}\n\
              module {pkg_slug}_specs::spec_{clean_prop_id};\n\n\
              #[mode(spec), ext(spec_only)]\n\
@@ -2326,11 +2337,39 @@ impl VmExecutionBridge {
             target_function,
             target_pkg_path.display(),
             target_source_sha256,
+            cvl_summaries_line,
             observation,
         );
         std::fs::write(sources_dir.join(format!("spec_{clean_prop_id}.move")), spec_move)?;
 
         Ok(spec_pkg_dir)
+    }
+
+    /// Resolves `<SHADOW_DATA_ROOT>/prover_specs` for target-bound Move-2024 companion specs.
+    pub fn resolve_prover_specs_root(data_root: &str) -> PathBuf {
+        PathBuf::from(Self::join_shadow_root(data_root, "prover_specs"))
+    }
+
+    /// Maps Move types/APIs referenced in a target spec to `external_frameworks/cvl-move-proto` summary modules.
+    pub fn detect_cvl_move_proto_summaries(spec_or_sig: &str) -> Vec<&'static str> {
+        let lower = spec_or_sig.to_ascii_lowercase();
+        let mut summaries = Vec::new();
+        let mappings = [
+            ("vector", "certora::std_vector_summaries"),
+            ("dynamic_field", "certora::sui_dynamic_field_summaries"),
+            ("tx_context", "certora::sui_tx_context_summaries"),
+            ("vec_map", "certora::sui_vec_map_summaries"),
+            ("vec_set", "certora::sui_vec_set_summaries"),
+            ("object", "certora::sui_object_summaries"),
+            ("bcs", "certora::sui_bcs_summaries"),
+            ("option", "certora::std_option_summaries"),
+        ];
+        for (needle, module_name) in mappings {
+            if lower.contains(needle) {
+                summaries.push(module_name);
+            }
+        }
+        summaries
     }
 
     /// Builds precision CLI arguments for Asymptotic `sui-prover` (`PKG-33`):
@@ -6566,13 +6605,17 @@ impl VmExecutionBridge {
         let mut args = vec![
             main_py,
             "-r".to_string(),
-            rules_dir,
+            rules_dir.clone(),
             "--skip-tests".to_string(),
             "--dump-facts".to_string(),
             facts_dir.display().to_string(),
             "--dump-cap-graph".to_string(),
             cap_graph_dir.display().to_string(),
         ];
+        for llm_rule in Self::discover_skry_llm_rule_names(Path::new(&rules_dir)) {
+            args.push("--suppress-rule".to_string());
+            args.push(llm_rule);
+        }
         if let Some(flag) = no_llm_flag {
             args.push(flag.to_string());
         }
@@ -6694,6 +6737,19 @@ impl VmExecutionBridge {
         }
     }
 
+    /// Returns `true` when Knowdit should pass `--no-neo4j` (`SHADOW_KNOWDIT_NO_NEO4J=1`
+    /// or local Neo4j Bolt `127.0.0.1:7687` is unreachable within 50ms).
+    pub fn knowdit_should_disable_neo4j() -> bool {
+        if let Ok(val) = std::env::var("SHADOW_KNOWDIT_NO_NEO4J") {
+            let trimmed = val.trim().to_ascii_lowercase();
+            if matches!(trimmed.as_str(), "1" | "true" | "yes") {
+                return true;
+            }
+        }
+        let addr: std::net::SocketAddr = "127.0.0.1:7687".parse().unwrap();
+        std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(50)).is_err()
+    }
+
     /// Resolves nested `Move.toml` package root via `resolve_move_package_root_with_manifest`
     /// and builds CLI arguments for `scripts/knowdit_rex_ityfuzz_graph_engine.py`.
     pub fn build_knowdit_engine_args(
@@ -6710,8 +6766,10 @@ impl VmExecutionBridge {
         let mut args = vec![
             "--package".to_string(),
             resolved_pkg.display().to_string(),
-            "--no-neo4j".to_string(),
         ];
+        if Self::knowdit_should_disable_neo4j() {
+            args.push("--no-neo4j".to_string());
+        }
         if include_live_gate {
             args.push("--run-live-gate".to_string());
         }
@@ -6797,15 +6855,19 @@ impl VmExecutionBridge {
 
             // 3. Fallback: Native `knowdit` CLI wrapper with resolved Move.toml root.
             let pkg_str = resolved_pkg.display().to_string();
+            let mut cli_args = vec!["--package", &pkg_str];
+            if Self::knowdit_should_disable_neo4j() {
+                cli_args.push("--no-neo4j");
+            }
             if tokio::fs::try_exists(&dynamic_bin).await.unwrap_or(false) {
                 tokio::process::Command::new(&dynamic_bin)
-                    .args(["--package", &pkg_str, "--no-neo4j"])
+                    .args(&cli_args)
                     .kill_on_drop(true)
                     .output()
                     .await
             } else if tokio::fs::try_exists("/usr/local/bin/knowdit").await.unwrap_or(false) {
                 tokio::process::Command::new("/usr/local/bin/knowdit")
-                    .args(["--package", &pkg_str, "--no-neo4j"])
+                    .args(&cli_args)
                     .kill_on_drop(true)
                     .output()
                     .await
@@ -6824,7 +6886,7 @@ impl VmExecutionBridge {
                     .await
             } else {
                 tokio::process::Command::new("knowdit")
-                    .args(["--package", &pkg_str, "--no-neo4j"])
+                    .args(&cli_args)
                     .kill_on_drop(true)
                     .output()
                     .await
@@ -7773,11 +7835,29 @@ impl VmExecutionBridge {
                 ));
                 let ms_args = Self::build_move_scanner_native_args(&pkg, Some(&out_file));
                 let _ = tmpl;
-                tokio::process::Command::new(bin)
+                let det_out = tokio::process::Command::new(bin)
                     .args(&ms_args)
                     .kill_on_drop(true)
                     .output()
-                    .await
+                    .await;
+                if det_out.is_ok() {
+                    let ir_dir = Self::resolve_move_scanner_ir_dir(&pkg);
+                    let _ = tokio::fs::create_dir_all(&ir_dir).await;
+                    for ir in Self::MOVE_SCANNER_IR_TYPES {
+                        let ir_out = ir_dir.join(format!("{}.json", ir));
+                        let ir_args = Self::build_move_scanner_ir_printer_args(&pkg, ir, Some(&ir_out));
+                        let _ = tokio::time::timeout(
+                            std::time::Duration::from_secs(10),
+                            tokio::process::Command::new(bin)
+                                .args(&ir_args)
+                                .current_dir(&ir_dir)
+                                .kill_on_drop(true)
+                                .output(),
+                        )
+                        .await;
+                    }
+                }
+                det_out
             } else if tokio::fs::try_exists(&dynamic_script).await.unwrap_or(false) {
                 tokio::process::Command::new(&py_bin)
                     .args([
@@ -7847,6 +7927,57 @@ impl VmExecutionBridge {
         }
     }
 
+    /// Supported `move-scanner printer -i <IR_TYPE>` modes.
+    pub const MOVE_SCANNER_IR_TYPES: [&'static str; 6] = ["cfg", "du", "cg", "fs", "sb", "cm"];
+
+    /// Resolves `<SHADOW_DATA_ROOT>/movescanner_ir/<target>/` for MoveScanner 6-IR artifacts.
+    pub fn resolve_move_scanner_ir_dir(pkg: &Path) -> PathBuf {
+        let target_slug = pkg
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("target")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+            .collect::<String>();
+        let data_root = Self::resolve_shadow_data_root();
+        PathBuf::from(Self::join_shadow_root(
+            &data_root,
+            &format!("movescanner_ir/{}", target_slug),
+        ))
+    }
+
+    /// Builds valid CLI arguments for native `/usr/local/bin/move-scanner` `printer -i <ir_type>`.
+    /// Supports `{cfg,du,cg,fs,sb,cm}` and uses `--skip-build` when `<pkg>/bytecode_modules` exists.
+    pub fn build_move_scanner_ir_printer_args(
+        pkg: &Path,
+        ir_type: &str,
+        out_file: Option<&Path>,
+    ) -> Vec<String> {
+        let bc_dir = pkg.join("bytecode_modules");
+        let (scan_path, skip_build) = if bc_dir.is_dir() {
+            (bc_dir, true)
+        } else {
+            (pkg.to_path_buf(), false)
+        };
+        let normalized_ir = if Self::MOVE_SCANNER_IR_TYPES.contains(&ir_type) {
+            ir_type
+        } else {
+            "cfg"
+        };
+        let mut args = vec!["--path".to_string(), scan_path.display().to_string()];
+        if skip_build {
+            args.push("--skip-build".to_string());
+        }
+        if let Some(out) = out_file {
+            args.push("-o".to_string());
+            args.push(out.display().to_string());
+        }
+        args.push("printer".to_string());
+        args.push("-i".to_string());
+        args.push(normalized_ir.to_string());
+        args
+    }
+
     /// Builds valid CLI arguments for native `/usr/local/bin/move-scanner`.
     /// When `<pkg>/bytecode_modules` exists, targets it with `--skip-build` so Move v7 /
     /// on-chain packages never fail trying to recompile.
@@ -7869,6 +8000,66 @@ impl VmExecutionBridge {
         args
     }
 
+    /// Resolves `<SHADOW_DATA_ROOT>/skry_facts/<target>/` for Skry Datalog fact & capability graph dumps.
+    pub fn resolve_skry_facts_target_dir(target_path: &Path) -> PathBuf {
+        let target_slug = target_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("target")
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '_' || c == '-' { c } else { '_' })
+            .collect::<String>();
+        let data_root = Self::resolve_shadow_data_root();
+        PathBuf::from(Self::join_shadow_root(
+            &data_root,
+            &format!("skry_facts/{}", target_slug),
+        ))
+    }
+
+    /// Scans a Skry `rules/` directory for `[LLM]` rule markers and extracts rule names for `--suppress-rule`.
+    pub fn discover_skry_llm_rule_names(rules_dir: &Path) -> Vec<String> {
+        let Ok(entries) = std::fs::read_dir(rules_dir) else {
+            return Vec::new();
+        };
+        let mut names = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let Ok(content) = std::fs::read_to_string(&path) else {
+                continue;
+            };
+            if !content.contains("[LLM]") {
+                continue;
+            }
+            let mut matched_in_file = false;
+            for line in content.lines() {
+                let trimmed = line.trim();
+                if trimmed.contains("[LLM]") {
+                    // Extract quoted or `name: ...` / `defrule ...` rule name if present on same line
+                    if let Some(after_quote) = trimmed.split('"').nth(1) {
+                        if !after_quote.trim().is_empty() {
+                            names.push(after_quote.trim().to_string());
+                            matched_in_file = true;
+                        }
+                    }
+                }
+            }
+            if !matched_in_file {
+                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                    let clean = stem.trim();
+                    if !clean.is_empty() {
+                        names.push(clean.to_string());
+                    }
+                }
+            }
+        }
+        names.sort();
+        names.dedup();
+        names
+    }
+
     /// Builds CLI arguments for `/usr/local/bin/skry` wrapper (`[input_path]`, NEVER `"analyze"`).
     pub fn build_skry_wrapper_args(
         abs_target: &Path,
@@ -7878,9 +8069,21 @@ impl VmExecutionBridge {
         edge_filter: Option<&str>,
     ) -> Vec<String> {
         let mut w_args = vec![];
-        if Path::new("/opt/shadow/tools/skry/rules").is_dir() {
+        let rules_dir_opt = std::env::var("SHADOW_SKRY_RULES_DIR")
+            .ok()
+            .filter(|p| Path::new(p).is_dir())
+            .or_else(|| {
+                Path::new("/opt/shadow/tools/skry/rules")
+                    .is_dir()
+                    .then(|| "/opt/shadow/tools/skry/rules".to_string())
+            });
+        if let Some(ref rules_dir) = rules_dir_opt {
             w_args.push("-r".to_string());
-            w_args.push("/opt/shadow/tools/skry/rules".to_string());
+            w_args.push(rules_dir.clone());
+            for llm_rule in Self::discover_skry_llm_rule_names(Path::new(rules_dir)) {
+                w_args.push("--suppress-rule".to_string());
+                w_args.push(llm_rule);
+            }
         }
         w_args.extend([
             abs_target.display().to_string(),
@@ -7952,8 +8155,15 @@ impl VmExecutionBridge {
                 duration_ms: start.elapsed().as_millis() as u64,
             }),
         };
-        let facts_dir = run_dir.join("facts");
-        let cap_dir = run_dir.join("cap_graph");
+        let persistent_target_dir = Self::resolve_skry_facts_target_dir(&abs_target);
+        let (facts_dir, cap_dir) = if tokio::fs::create_dir_all(&persistent_target_dir).await.is_ok() {
+            (
+                persistent_target_dir.join("facts"),
+                persistent_target_dir.join("cap_graph"),
+            )
+        } else {
+            (run_dir.join("facts"), run_dir.join("cap_graph"))
+        };
 
         let (skry_src_opt, skry_bin_opt) = tokio::task::spawn_blocking(|| {
             (Self::resolve_skry_src_root(), Self::resolve_skry_binary())
@@ -9741,6 +9951,39 @@ mod tests {
         assert!(ctrl_txt.contains("cetus_clmm::pool::swap"));
         assert!(ctrl_txt.contains("deadbeef"));
         let _ = std::fs::remove_dir_all(&base);
+
+        // (a) MoveScanner 6-IR printer args
+        for ir in VmExecutionBridge::MOVE_SCANNER_IR_TYPES {
+            let ir_args = VmExecutionBridge::build_move_scanner_ir_printer_args(
+                Path::new("/srv/shadow/ref/move_targets/cetus_clmm"),
+                ir,
+                Some(Path::new("/tmp/ir.json")),
+            );
+            assert!(ir_args.windows(2).any(|w| w == ["printer", "-i"]));
+            assert!(ir_args.contains(&ir.to_string()));
+        }
+
+        // (b) Knowdit Neo4j override
+        std::env::set_var("SHADOW_KNOWDIT_NO_NEO4J", "1");
+        assert!(VmExecutionBridge::knowdit_should_disable_neo4j());
+        std::env::remove_var("SHADOW_KNOWDIT_NO_NEO4J");
+
+        // (c) Skry [LLM] rule discovery & --suppress-rule injection
+        let skry_rules = std::env::temp_dir().join(format!("shadow_skry_rules_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&skry_rules);
+        std::fs::create_dir_all(&skry_rules).unwrap();
+        std::fs::write(
+            skry_rules.join("llm_audit_rule.hy"),
+            "; [LLM] \"llm-oracle-check\"\n(defn run [] nil)\n",
+        )
+        .unwrap();
+        let llm_rules = VmExecutionBridge::discover_skry_llm_rule_names(&skry_rules);
+        assert_eq!(llm_rules, vec!["llm-oracle-check".to_string()]);
+        let _ = std::fs::remove_dir_all(&skry_rules);
+
+        // (d) cvl-move-proto summary detection
+        let cvl = VmExecutionBridge::detect_cvl_move_proto_summaries("v: &vector<u64>, df: &UID");
+        assert!(cvl.contains(&"certora::std_vector_summaries"));
     }
 }
 

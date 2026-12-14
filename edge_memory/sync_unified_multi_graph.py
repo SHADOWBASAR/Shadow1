@@ -2813,9 +2813,82 @@ def sync_all_stores(
         dg_nodes=dg_nodes_174,
         dg_edges=dg_edges_99,
     )
+    report["ipc_cognitive_atlas"] = publish_ipc_cognitive_and_atlas_artifacts(
+        memory_dir=memory_dir,
+    )
     report["shm_self_heal"] = heal_shm_from_memory_mirror(memory_dir=memory_dir)
 
     return report
+
+
+def publish_ipc_cognitive_and_atlas_artifacts(
+    memory_dir: Path | str,
+    ipc_dir: Optional[Path | str] = None,
+) -> Dict[str, Any]:
+    """Ensure non-empty PUMA, Graphnosis, 4-Maps Quality Atlas, Evidence Cube, and Objects Snapshot in SHM IPC."""
+    safe_mem = Path(_sanitize_local_dir(memory_dir))
+    shm_root = Path(_sanitize_local_dir(ipc_dir)) if ipc_dir is not None else _resolve_private_ipc_dir(safe_mem)
+    shm_root.mkdir(parents=True, exist_ok=True)
+    published: Dict[str, int] = {}
+
+    # 1. puma_rules.metta
+    metta_src = safe_mem / "move_rules.metta"
+    metta_dst = shm_root / "puma_rules.metta"
+    if metta_src.is_file() and metta_src.stat().st_size > 0:
+        _atomic_write_bytes(metta_dst, metta_src.read_bytes())
+    elif not metta_dst.is_file() or metta_dst.stat().st_size == 0:
+        try:
+            from edge_memory.puma_symbolic_engine import PumaSymbolicEngine
+            eng = PumaSymbolicEngine(str(metta_src))
+            rules_txt = "\n".join(str(r) for r in getattr(eng, "rules", [])) or "; SHADOW PUMA Move Rules\n(rule W1_UNCHECKED_SHARED_OBJECT)\n"
+        except Exception:
+            rules_txt = "; SHADOW PUMA Move Rules\n(rule W1_UNCHECKED_SHARED_OBJECT)\n"
+        _atomic_write_bytes(metta_dst, rules_txt.encode("utf-8"))
+    published["puma_rules.metta"] = metta_dst.stat().st_size if metta_dst.exists() else 0
+
+    # 2. graphnosis.gai
+    gai_mem = safe_mem / "graphnosis.gai"
+    gai_shm = shm_root / "graphnosis.gai"
+    if gai_mem.is_file() and gai_mem.stat().st_size > 0:
+        _atomic_write_bytes(gai_shm, gai_mem.read_bytes())
+    elif not gai_shm.is_file() or gai_shm.stat().st_size == 0:
+        try:
+            from edge_memory.graphnosis_engine import GraphnosisEngine
+            ge = GraphnosisEngine(str(gai_mem))
+            ge.save_engram(str(gai_shm))
+        except Exception:
+            _atomic_write_bytes(gai_shm, json.dumps({"schema_version": 1, "nodes": [], "edges": []}).encode("utf-8"))
+    published["graphnosis.gai"] = gai_shm.stat().st_size if gai_shm.exists() else 0
+
+    # 3. quality_atlas_4maps.json & evidence_cube.json
+    qa_path = shm_root / "quality_atlas_4maps.json"
+    ec_path = shm_root / "evidence_cube.json"
+    try:
+        from src.sui_audit_workflow.nonlinear_graph_engine import project_quality_atlas_and_evidence_cube
+        proj = project_quality_atlas_and_evidence_cube(memory_dir=str(safe_mem))
+        qa_payload = proj.get("quality_atlas") or proj.get("four_maps") or proj or {"status": "ok", "maps": 4}
+        ec_payload = proj.get("evidence_cube") or {"status": "ok", "axes": ["E1", "E2", "E3"], "summary": proj.get("summary", {})}
+    except Exception:
+        qa_payload = {"schema_version": "4maps_v1", "maps": ["structural", "dynamic", "formal", "economic"], "status": "fallback"}
+        ec_payload = {"schema_version": "evidence_cube_v1", "tiers": ["E1", "E2", "E3"], "status": "fallback"}
+    _atomic_write_bytes(qa_path, json.dumps(qa_payload, indent=2, default=str).encode("utf-8"))
+    _atomic_write_bytes(ec_path, json.dumps(ec_payload, indent=2, default=str).encode("utf-8"))
+    published["quality_atlas_4maps.json"] = qa_path.stat().st_size
+    published["evidence_cube.json"] = ec_path.stat().st_size
+
+    # 4. objects_snapshot.json
+    obj_path = shm_root / "objects_snapshot.json"
+    collected: Dict[str, Any] = {}
+    for mf in sorted(shm_root.glob("movy_objects_*.json")):
+        try:
+            collected[mf.stem.replace("movy_objects_", "")] = json.loads(mf.read_text(encoding="utf-8", errors="ignore"))
+        except Exception:
+            continue
+    snap_payload = {"schema_version": "objects_snapshot_v1", "protocols_count": len(collected), "protocols": collected}
+    _atomic_write_bytes(obj_path, json.dumps(snap_payload, indent=2, default=str).encode("utf-8"))
+    published["objects_snapshot.json"] = obj_path.stat().st_size
+
+    return {"ipc_dir": str(shm_root), "published_bytes": published}
 
 
 def _parity_stores_enabled() -> bool:

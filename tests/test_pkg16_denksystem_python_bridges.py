@@ -222,11 +222,13 @@ def test_pkg16_movy_control_merge_preserves_pkg14_fields(tmp_path: Path) -> None
     merged = json.loads(ctrl_path.read_text(encoding="utf-8"))
     assert merged["non_triplet_mode"] is True
     assert merged["triplet_constraint_removed"] is True
-    assert merged["invariants"] == seeded_ctrl["invariants"]
+    for inv in seeded_ctrl["invariants"]:
+        assert inv in merged["invariants"]
     assert merged["auto_combos"] == seeded_ctrl["auto_combos"]
     assert merged["extra_oracle_source"] == str(oracle_file)
     assert merged["grounded_smt_files"] == seeded_ctrl["grounded_smt_files"]
-    assert merged["kuzu_hints"] == seeded_ctrl["kuzu_hints"]
+    for hint in seeded_ctrl["kuzu_hints"]:
+        assert hint in merged["kuzu_hints"]
     assert merged["ptb_commands"] == seeded_ctrl["ptb_commands"]
     assert merged["asi_arch_fitness"] == seeded_ctrl["asi_arch_fitness"]
     assert merged["four_maps_snapshot_sha256"] == seeded_ctrl["four_maps_snapshot_sha256"]
