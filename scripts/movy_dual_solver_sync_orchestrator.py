@@ -92,9 +92,13 @@ SOLVER_RACER_PY = (
     if os.path.isfile(os.path.join(BASE_DIR, "real_dual_solver_smt_racer.py"))
     else str(WORKSPACE_DIR / "scripts" / "real_dual_solver_smt_racer.py")
 )
+_PERSISTENT_SSD_IPC = os.path.join(os.path.sep, "srv", "shadow", "prod", "ipc")
 _DEFAULT_RAMFS = os.path.join(os.path.sep, "dev", "shm", "shadow_ipc")
-SHM_IPC = os.environ.get("SHADOW_IPC_ROOT") or os.environ.get("SHADOW_IPC_DIR") or (
-    _DEFAULT_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(BASE_DIR, "shm_ipc")
+SHM_IPC = (
+    os.environ.get("SHADOW_IPC_DIR")
+    or os.environ.get("SHADOW_IPC_ROOT")
+    or (_PERSISTENT_SSD_IPC if os.path.isdir(_PERSISTENT_SSD_IPC) else None)
+    or (_DEFAULT_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(BASE_DIR, "shm_ipc"))
 )
 SHM_WITNESSES = os.path.join(SHM_IPC, "solver_witnesses.json")
 KUZU_DIR = (
@@ -9778,7 +9782,7 @@ def run_single_pass():
             move_targets_dir=move_targets_dir,
             ipc_dir=SHM_IPC,
             run_live_skry=True,
-            max_skry_targets=17,
+            max_skry_targets=int(os.environ.get("SHADOW_MAX_SKRY_TARGETS", "0")),
         )
     except Exception as kd_err:
         log(f"Warning in scan_all_move_targets_to_ipc: {kd_err}")

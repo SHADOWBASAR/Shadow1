@@ -17,6 +17,24 @@ use std::time::{Duration, Instant};
 
 use crate::storage_router::StorageRouter;
 
+/// Resolves the active SHADOW IPC root directory:
+/// `SHADOW_IPC_DIR` -> `SHADOW_IPC_ROOT` -> `/srv/shadow/prod/ipc` (if dir exists) -> `/dev/shm/shadow_ipc`.
+pub fn resolve_shadow_ipc_root() -> PathBuf {
+    for var in ["SHADOW_IPC_DIR", "SHADOW_IPC_ROOT"] {
+        if let Ok(val) = std::env::var(var) {
+            let trimmed = val.trim();
+            if !trimmed.is_empty() {
+                return PathBuf::from(trimmed);
+            }
+        }
+    }
+    let prod_ipc = Path::new("/srv/shadow/prod/ipc");
+    if prod_ipc.is_dir() {
+        return prod_ipc.to_path_buf();
+    }
+    PathBuf::from("/dev/shm/shadow_ipc")
+}
+
 /// Canonical shared-memory index path atomically published by the Kùzu L2 indexer.
 pub const DEFAULT_KUZU_SHM_INDEX_PATH: &str = "/dev/shm/shadow_ipc/kuzu_l2_w1_w10_index.json";
 /// Primary shared-memory Arrow IPC stream path atomically published by the Kùzu L2 indexer.
@@ -517,18 +535,19 @@ pub struct KuzuHintCache {
 
 impl Default for KuzuHintCache {
     fn default() -> Self {
+        let ipc_root = resolve_shadow_ipc_root();
         let index_path = std::env::var("SHADOW_KUZU_SHM_INDEX_PATH")
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(DEFAULT_KUZU_SHM_INDEX_PATH));
+            .unwrap_or_else(|| ipc_root.join("kuzu_l2_w1_w10_index.json"));
         let arrow_path = std::env::var("SHADOW_KUZU_SHM_ARROW_PATH")
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(DEFAULT_KUZU_SHM_ARROW_PATH));
+            .unwrap_or_else(|| ipc_root.join("kuzu_l2_w1_w10.arrow"));
         Self::new(index_path).with_arrow_path(arrow_path)
     }
 }
@@ -542,7 +561,7 @@ impl KuzuHintCache {
         let arrow_path = index_path
             .parent()
             .map(|p| p.join("kuzu_l2_w1_w10.arrow"))
-            .unwrap_or_else(|| PathBuf::from(DEFAULT_KUZU_SHM_ARROW_PATH));
+            .unwrap_or_else(|| resolve_shadow_ipc_root().join("kuzu_l2_w1_w10.arrow"));
         Self {
             index_path,
             arrow_path,

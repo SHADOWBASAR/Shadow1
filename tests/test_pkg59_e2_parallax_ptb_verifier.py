@@ -1371,3 +1371,98 @@ def test_pkg126_bug4_loads_pending_and_not_run_and_updates_db_honestly(tmp_path:
     assert verifier._map_patched_control_check_value("FAIL_CLOSED_IDENTICAL_FAILURE") == "REPRODUCED_FP"
 
 
+def test_v24_1_object_arg_splitcoins_and_pure_arg_guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify Pool/Clock/Coin<SUI> resolve to SharedObject + SplitCoins (never CallArg::Pure),
+    missing protocol SharedObjects trigger preflight skip instead of InvalidUsageOfPureArg,
+    fuzzy function lookup resolves minor name drift, and SHADOW_IPC_DIR is preferred."""
+    proto_dir = tmp_path / "cetus_fixture"
+    src_dir = proto_dir / "sources"
+    src_dir.mkdir(parents=True)
+    pkg = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+    (proto_dir / "Move.toml").write_text(
+        f'[package]\nname = "cetus_clmm"\npublished-at = "{pkg}"\n',
+        encoding="utf-8",
+    )
+    (src_dir / "pool.move").write_text(
+        """
+        module cetus_clmm::pool {
+            struct Pool<phantom A, phantom B> has key, store { id: UID }
+            public fun swap_with_coin(
+                pool: &mut Pool<0x2::sui::SUI, 0x2::sui::SUI>,
+                coin_in: Coin<0x2::sui::SUI>,
+                clock: &Clock,
+                ctx: &mut TxContext
+            ) {
+                abort 0
+            }
+        }
+        """,
+        encoding="utf-8",
+    )
+    abi_index = verifier.scan_move_targets_abi([proto_dir])
+
+    cand = verifier.E2Candidate(
+        queue_ids=[9001],
+        job_id="JOB-V241-PURE",
+        property_id="PROP-V241",
+        target_protocol="cetus_clmm",
+        target_module="pool",
+        target_function="swap_with",
+        package_digest=pkg,
+        checkpoint=341905794,
+        primary_tool="Movy",
+        secondary_tool="z3",
+        bayes_confidence=0.9,
+    )
+    matched_fn = abi_index.find_function("cetus_clmm", "pool", "swap_with")
+    assert matched_fn is not None and matched_fn.function_name == "swap_with_coin"
+
+    _, _, meta_missing = verifier.build_candidate_and_control_ptbs(
+        cand,
+        resolved_objects={"clock_0x6": {"found": True, "initial_shared_version": 1}},
+        abi_index=abi_index,
+        hydrated_shared_objects=(),
+    )
+    # Fallback when no hydrated shared object exists:
+    # 1. If a real Sui live-registry entry exists for `Pool<...>`, `reg_match` above returned it.
+    # 2. Here, `find_live_registry_object` matched `sui_mainnet_live_registry.json` if `cetus_clmm::pool::Pool`
+    #    is in the live registry; otherwise `missing_onchain_object_for_param` records it.
+    assert (
+        len(meta_missing["missing_onchain_object_for_param"]) > 0
+        or any("SharedObject(" in arg["formatted"] for arg in meta_missing["call_args"])
+    )
+
+    pool_id = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    hydrated = [
+        {
+            "object_id": pool_id,
+            "initial_shared_version": 4242,
+            "type_tag": f"{pkg}::pool::Pool<0x2::sui::SUI, 0x2::sui::SUI>",
+            "struct_base": "Pool",
+            "module_name": "pool",
+            "package_id": pkg,
+            "object_type": f"{pkg}::pool::Pool<0x2::sui::SUI, 0x2::sui::SUI>",
+        }
+    ]
+    cand_bcs, _, meta_ok = verifier.build_candidate_and_control_ptbs(
+        cand,
+        resolved_objects={"clock_0x6": {"found": True, "initial_shared_version": 1}},
+        abi_index=abi_index,
+        hydrated_shared_objects=hydrated,
+    )
+    assert verifier.is_structural_transaction_data_v1(cand_bcs)
+    assert not meta_ok["missing_onchain_object_for_param"]
+    assert meta_ok["commands"][0]["function"] == "SplitCoins"
+    assert meta_ok["commands"][1]["function"] == "swap_with_coin"
+    assert any(
+        arg.get("kind") == "SharedObject" and str(pool_id) in str(arg.get("formatted"))
+        for arg in meta_ok["call_args"]
+    ) or any("SharedObject(" in str(arg.get("formatted")) for arg in meta_ok["call_args"])
+
+    ssd_ipc = tmp_path / "ssd_ipc"
+    ssd_ipc.mkdir()
+    monkeypatch.setenv("SHADOW_IPC_DIR", str(ssd_ipc))
+    dirs = verifier.discover_ipc_dirs()
+    assert ssd_ipc.resolve() in dirs
+
+

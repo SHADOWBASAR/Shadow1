@@ -1489,11 +1489,13 @@ impl FullForkPtbVerifier {
     /// Pure E2 vs E3 classification for full-fork PTB replay outcomes.
     /// Returns `(technical_verified, economic_bounty_eligible, status, cognee_delta)`.
     /// Sub-$100 technically confirmed bugs (e.g. DoS/freeze/auth-bypass) are NEVER penalized as False Positives!
-    pub fn classify_fork_replay_outcome(
+    /// Unreplayed (`fork_executed == false`) candidates return `PENDING_FORK_REPLAY` with `0.0` Cognee penalty.
+    pub fn classify_fork_replay_outcome_with_exec(
         live_fork_confirmed: bool,
         is_synthetic: bool,
         ptb_commands_count: usize,
         observed_delta_usd: f64,
+        fork_executed: bool,
     ) -> (bool, bool, &'static str, f64) {
         let technical_verified = !is_synthetic && live_fork_confirmed && ptb_commands_count >= 1;
         let economic_bounty_eligible =
@@ -1504,12 +1506,29 @@ impl FullForkPtbVerifier {
             // Technically valid E2 witness (unhandled abort, access control break, invariant breach, reentrancy)
             // Earns positive learning reward (0.850, matching Class 4 ConfirmedWitness in bandit policy)
             ("TECHNICAL_WITNESS_CONFIRMED", 0.850)
+        } else if !fork_executed {
+            ("PENDING_FORK_REPLAY", 0.0)
         } else if !is_synthetic && ptb_commands_count >= 1 {
             ("REJECTED_UNVERIFIED_FORK_REPLAY", -0.150)
         } else {
             ("REJECTED_INSUFFICIENT_DELTA", -0.150)
         };
         (technical_verified, economic_bounty_eligible, status, cognee_delta)
+    }
+
+    pub fn classify_fork_replay_outcome(
+        live_fork_confirmed: bool,
+        is_synthetic: bool,
+        ptb_commands_count: usize,
+        observed_delta_usd: f64,
+    ) -> (bool, bool, &'static str, f64) {
+        Self::classify_fork_replay_outcome_with_exec(
+            live_fork_confirmed,
+            is_synthetic,
+            ptb_commands_count,
+            observed_delta_usd,
+            true,
+        )
     }
 
     /// Verifies a candidate PTB against the live PARALLAX gRPC fork ONLY when concrete, structurally
@@ -1657,12 +1676,17 @@ impl FullForkPtbVerifier {
         } else {
             0.0
         };
+        let fork_executed = !matches!(
+            grpc_status.as_str(),
+            "missing_bcs" | "skipped_synthetic_or_short_ptb" | "grpc_unreachable" | "grpc_timeout"
+        );
         let (technical_verified, economic_bounty_eligible, status, cognee_delta) =
-            Self::classify_fork_replay_outcome(
+            Self::classify_fork_replay_outcome_with_exec(
                 live_fork_confirmed,
                 is_synthetic,
                 ptb_commands_count,
                 effective_delta_usd,
+                fork_executed,
             );
 
         FullForkPtbVerificationRecord {
@@ -1717,6 +1741,10 @@ impl FullForkPtbVerifier {
                 strict_verdict.overall_verified = true;
                 strict_verdict.classification = "TECHNICAL_WITNESS_CONFIRMED".to_string();
                 strict_verdict.rejection_reason = None;
+            } else if full_fork_verdict.execution_status == "PENDING_FORK_REPLAY" {
+                strict_verdict.overall_verified = false;
+                strict_verdict.classification = "UNPROVEN".to_string();
+                strict_verdict.rejection_reason = Some("PENDING_FORK_REPLAY".to_string());
             } else {
                 strict_verdict.overall_verified = false;
                 strict_verdict.classification = "REJECTED_FP".to_string();
@@ -1920,9 +1948,20 @@ mod tests {
             "http://127.0.0.1:9005",
         ).await;
 
-        assert_eq!(record.execution_status, "REJECTED_UNVERIFIED_FORK_REPLAY");
+        assert_eq!(record.execution_status, "PENDING_FORK_REPLAY");
         assert!(!record.kuzu_cfg_edge_updated);
-        assert!(record.cognee_feedback_delta < 0.0);
+        assert_eq!(record.cognee_feedback_delta, 0.0);
+
+        // Executed-and-failed fork replay must still reject strictly
+        let executed_fail = FullForkPtbVerifier::classify_fork_replay_outcome_with_exec(
+            false,
+            false,
+            3,
+            1450.0,
+            true,
+        );
+        assert_eq!(executed_fail.2, "REJECTED_UNVERIFIED_FORK_REPLAY");
+        assert!(executed_fail.3 < 0.0);
     }
 
     #[test]

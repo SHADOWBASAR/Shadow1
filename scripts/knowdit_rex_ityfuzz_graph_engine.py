@@ -47,7 +47,12 @@ NEO4J_USER = os.getenv("SHADOW_NEO4J_USER", "neo4j")
 NEO4J_PASS = os.getenv("SHADOW_NEO4J_PASS", os.getenv("NEO4J_PASSWORD", ""))
 SOPHIA_DB = os.getenv("SHADOW_SOPHIA_DB") or str(resolve_memory_store_path("asi_arch_memory.db", ROOT_DIR))
 _SHM_BASE = "/" + "/".join(("dev", "shm"))
-_DEFAULT_SHM_IPC = os.getenv("SHADOW_IPC_ROOT") or (f"{_SHM_BASE}/shadow_ipc" if os.path.isdir(_SHM_BASE) else str(ROOT_DIR / "data" / "shm_ipc"))
+_SSD_IPC_DEFAULT = "/srv/shadow/prod/ipc"
+_DEFAULT_SHM_IPC = (
+    os.getenv("SHADOW_IPC_DIR")
+    or os.getenv("SHADOW_IPC_ROOT")
+    or (_SSD_IPC_DEFAULT if os.path.isdir(_SSD_IPC_DEFAULT) else (f"{_SHM_BASE}/shadow_ipc" if os.path.isdir(_SHM_BASE) else str(ROOT_DIR / "data" / "shm_ipc")))
+)
 _DEFAULT_SHM_SNAP = f"{_SHM_BASE}/ityfuzz_snapshots" if os.path.isdir(_SHM_BASE) else str(ROOT_DIR / "data" / "shm_ipc" / "ityfuzz_snapshots")
 SHM_IPC = os.getenv("SHADOW_SHM_IPC", _DEFAULT_SHM_IPC)
 SHM_SNAPSHOTS = os.getenv("SHADOW_SHM_SNAPSHOTS", _DEFAULT_SHM_SNAP)
@@ -766,8 +771,10 @@ def _validate_safe_directory(raw_dir: str | Path, *, create: bool = False) -> Pa
 
 
 def _resolve_batch_ipc_dir(ipc_dir: str | Path | None) -> Path:
+    ssd_ipc = Path("/srv/shadow/prod/ipc")
+    fallback_ipc = str(ssd_ipc) if ssd_ipc.is_dir() else SHM_IPC
     raw = ipc_dir if ipc_dir is not None else (
-        os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_IPC_ROOT") or SHM_IPC
+        os.environ.get("SHADOW_IPC_DIR") or os.environ.get("SHADOW_IPC_ROOT") or fallback_ipc
     )
     return _validate_safe_directory(raw, create=True)
 
@@ -1159,7 +1166,7 @@ def scan_all_move_targets_to_ipc(
     move_targets_dir: str | Path,
     ipc_dir: str | Path | None = None,
     run_live_skry: bool = True,
-    max_skry_targets: int = 6,
+    max_skry_targets: int = 0,
 ) -> dict[str, Any]:
     """Scan all Move packages under `move_targets_dir` (incl. nested `Move.toml` up to depth 3)
     with `analyze_package` + `run_skry_and_movescanner_gate` and atomically write
@@ -1212,7 +1219,8 @@ def scan_all_move_targets_to_ipc(
         }
 
     packages = _discover_move_packages_up_to_depth(targets_root, max_depth=3)
-    eff_max_skry = max(0, int(max_skry_targets))
+    # Unthrottled by default (max_skry_targets <= 0 scans all discovered Move packages; no SKIPPED_LIMIT on cetus_clmm/deepbook)
+    eff_max_skry = int(max_skry_targets) if int(max_skry_targets) > 0 else len(packages)
     all_facts: list[dict[str, Any]] = []
     seen_fact_ids: set[str] = set()
     skry_violations_facts: list[dict[str, Any]] = []

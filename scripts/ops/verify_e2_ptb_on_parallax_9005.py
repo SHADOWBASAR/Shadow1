@@ -1067,7 +1067,27 @@ class MoveAbiIndex:
     def find_function(
         self, protocol: str, module: str, function: str
     ) -> MoveFunctionAbi | None:
-        matches = self.by_mod_fn.get((module.lower(), function.lower()), [])
+        mod_l = module.strip().lower()
+        fn_l = function.strip().lower()
+        matches = self.by_mod_fn.get((mod_l, fn_l), [])
+        if not matches and fn_l:
+            # Fuzzy-resolve when candidate module/function names differ slightly from Move source
+            mod_pool = self.by_module.get(mod_l, [])
+            if mod_pool:
+                matches = [
+                    m for m in mod_pool
+                    if not m.is_test_only and (fn_l in m.function_name.lower() or m.function_name.lower() in fn_l)
+                ]
+            if not matches and protocol:
+                proto_l = protocol.strip().lower()
+                pkg_pool = self.by_package.get(proto_l, [])
+                matches = [
+                    m for m in pkg_pool
+                    if not m.is_test_only and (
+                        m.function_name.lower() == fn_l
+                        or fn_l in m.function_name.lower()
+                    )
+                ]
         if not matches:
             return None
         proto_l = protocol.lower()
@@ -2701,14 +2721,15 @@ def resolve_onchain_package_id(
 
 
 def discover_ipc_dirs(db_path: Path | None = None, ipc_dir: Path | None = None) -> list[Path]:
-    """Discover existing IPC & Movy-run directories for `movy_objects*.json` without hardcoded temp paths."""
+    """Discover existing IPC & Movy-run directories, preferring persistent SSD (`SHADOW_IPC_DIR`/`SHADOW_IPC_ROOT`/`/srv/shadow/prod/ipc`)."""
     dirs: list[Path] = []
     raw_candidates: list[Path] = []
     if ipc_dir is not None:
         raw_candidates.append(ipc_dir)
-    env_ipc = os.environ.get("SHADOW_IPC_DIR", "").strip()
-    if env_ipc:
-        raw_candidates.append(Path(env_ipc))
+    for env_key in ("SHADOW_IPC_DIR", "SHADOW_IPC_ROOT"):
+        env_ipc = os.environ.get(env_key, "").strip()
+        if env_ipc:
+            raw_candidates.append(Path(env_ipc))
     env_movy_runs = os.environ.get("SHADOW_MOVY_RUNS_DIR", "").strip()
     if env_movy_runs:
         raw_candidates.append(Path(env_movy_runs))
@@ -2717,6 +2738,7 @@ def discover_ipc_dirs(db_path: Path | None = None, ipc_dir: Path | None = None) 
         raw_candidates.append(db_path.parent / "shadow_ipc")
     raw_candidates.extend(
         [
+            Path("/srv/shadow/prod/ipc"),
             _AZURE_IPC_DIR,
             _AZURE_DATA_IPC_DIR,
             _AZURE_MOVY_RUNS_DIR,
@@ -3189,10 +3211,10 @@ def _synthesize_arg_for_param(
             _shared_ver(resolved_objects, "cetus_global_config"),
             mutable=param.is_mut_ref,
         )
-    if base_l == "coin":
+    if base_l in ("coin", "balance"):
         inner_raw = _extract_generic_inner_type(param.type_str)
         coin_tag = _resolve_concrete_coin_type_tag(inner_raw, type_param_map)
-        if _is_sui_type_tag(coin_tag):
+        if base_l == "coin" and _is_sui_type_tag(coin_tag):
             if not param.is_ref and commands is not None:
                 amt_mist = 0 if patched_control else DEFAULT_SPLIT_COIN_AMOUNT_MIST
                 amt_arg = builder.add_pure(struct.pack("<Q", amt_mist))
@@ -3207,27 +3229,13 @@ def _synthesize_arg_for_param(
             commands.append(
                 MoveCallCommand(
                     package_id=SUI_FRAMEWORK_PACKAGE_ID,
-                    module="coin",
+                    module=base_l,
                     function="zero",
                     type_arguments=(coin_tag,),
                     arguments=(),
                 )
             )
             return PtbArgument("result", zero_cmd_idx)
-    if base_l == "balance" and not param.is_ref and commands is not None:
-        inner_raw = _extract_generic_inner_type(param.type_str)
-        bal_tag = _resolve_concrete_coin_type_tag(inner_raw, type_param_map)
-        zero_cmd_idx = len(commands)
-        commands.append(
-            MoveCallCommand(
-                package_id=SUI_FRAMEWORK_PACKAGE_ID,
-                module="balance",
-                function="zero",
-                type_arguments=(bal_tag,),
-                arguments=(),
-            )
-        )
-        return PtbArgument("result", zero_cmd_idx)
     if _is_primitive_or_vector_move_type(param.type_str):
         return builder.add_pure(
             _encode_pure_value_for_move_type(
@@ -3255,7 +3263,8 @@ def _synthesize_arg_for_param(
             ver = int(reg_match.get("version") or 1)
             digest = str(reg_match.get("digest") or "")
             return builder.add_imm_or_owned(reg_oid, ver, digest)
-    if param.is_ref and missing_onchain_objects is not None:
+    # Never pass CallArg::Pure for Move object/reference parameters (prevents InvalidUsageOfPureArg)
+    if (param.is_ref or "::" in param.type_str or (base and base[0].isupper())) and missing_onchain_objects is not None:
         missing_onchain_objects.append(
             {
                 "reason": "missing_onchain_object_for_param",
@@ -3267,7 +3276,7 @@ def _synthesize_arg_for_param(
                 "struct_name": base,
             }
         )
-    # Fallback: BCS pure bytes for non-shared value structs (never fabricates fake object IDs)
+    # Fallback: BCS pure bytes for non-object value scalars
     return builder.add_pure(
         _encode_pure_value_for_move_type("vector<u8>", witness_bytes, patched_control=patched_control)
     )
@@ -3904,15 +3913,18 @@ def validate_candidate_ptb_preflight(
             "detail": f"{candidate.target_module}::{candidate.target_function} not found in {resolved_pkg_id}",
         }
     missing_objs = build_meta.get("missing_onchain_object_for_param") or []
-    cap_missing = [
+    unresolved_obj_refs = [
         m for m in missing_objs
-        if any(tok in str(m.get("struct_name", "")).lower() for tok in ("cap", "admin", "witness"))
+        if any(
+            tok in str(m.get("struct_name", "")).lower()
+            for tok in ("cap", "admin", "witness")
+        )
     ]
-    if cap_missing:
+    if unresolved_obj_refs:
         return {
             "ok": False,
             "skip_reason": "MISSING_ONCHAIN_OBJECT_FOR_PARAM",
-            "detail": f"missing {len(cap_missing)} required capability/admin object parameter(s)",
+            "detail": f"missing {len(unresolved_obj_refs)} required on-chain object/capability parameter(s)",
         }
     if abi_fn is not None and not abi_fn.is_callable_from_ptb and not build_meta.get("remapped_from_non_public"):
         return {

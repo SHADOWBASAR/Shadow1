@@ -23,6 +23,16 @@ use crate::dual_graph::AutoComboCandidate;
 use crate::scheduler_mmode::{DirichletMarkovPolicy, MapElitesArchive, MissionDimensions};
 use crate::search_space_4d::ConcreteExecutionSeed4D;
 
+/// Resolves the maximum number of hints/constants/patterns included in SMT2 synthesis
+/// (`SHADOW_SYNTH_MAX_TARGETS`, default `64`, minimum `1`).
+pub fn resolve_synth_max_items() -> usize {
+    std::env::var("SHADOW_SYNTH_MAX_TARGETS")
+        .ok()
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|&n| n >= 1)
+        .unwrap_or(64)
+}
+
 /// Canonical Sui Move DeFi invariant archetype definition.
 #[derive(Debug, Clone, Copy)]
 pub struct InvariantArchetype {
@@ -650,15 +660,16 @@ pub fn synthesize_grounded_smt2_from_source_with_mutation(
     let body_lc = body.to_ascii_lowercase();
     let fn_lc = target_function.to_ascii_lowercase();
     let consts = extract_decimal_constants(&body);
+    let max_items = resolve_synth_max_items();
     let hint_note = if kuzu_hints.is_empty() {
         "none".to_string()
     } else {
-        kuzu_hints.iter().take(4).cloned().collect::<Vec<_>>().join("; ")
+        kuzu_hints.iter().take(max_items).cloned().collect::<Vec<_>>().join("; ")
     };
     let magic_note = if magic_numbers.is_empty() {
         "none".to_string()
     } else {
-        magic_numbers.iter().take(4).cloned().collect::<Vec<_>>().join(", ")
+        magic_numbers.iter().take(max_items).cloned().collect::<Vec<_>>().join(", ")
     };
     let mutation_gen: u32 = mutation_state
         .map(|m| {
@@ -2316,7 +2327,9 @@ impl DomainKnowledgeIndex {
         let graphnosis_path = if is_fixture_root && local_gai.is_file() {
             local_gai
         } else {
+            let ipc_root = crate::kuzu_cache::resolve_shadow_ipc_root();
             let graphnosis_candidates = [
+                ipc_root.join("graphnosis.gai"),
                 std::path::PathBuf::from("/dev/shm/shadow_ipc/graphnosis.gai"),
                 std::path::PathBuf::from("/dev/shm/shadow/graphnosis.gai"),
                 local_gai.clone(),
@@ -2920,7 +2933,7 @@ impl DomainKnowledgeIndex {
             }
             summary.score_bonus += (*top_sc / 10.0).clamp(0.10, 0.80);
         }
-        for (_, pat) in scored_patterns.into_iter().take(4) {
+        for (_, pat) in scored_patterns.into_iter().take(resolve_synth_max_items()) {
             summary.matched_pattern_ids.push(pat.entry.pattern_id.clone());
             for p in &pat.protocols {
                 let pn = normalize_protocol_key(p);
@@ -4524,9 +4537,10 @@ fn synthesize_recombined_grounded_smt2(
         seed.target_function.trim()
     );
     let consts = extract_decimal_constants(&body);
+    let max_items = resolve_synth_max_items();
     let mut extracted_consts: Vec<String> = consts
         .iter()
-        .take(6)
+        .take(max_items)
         .map(|c| format!("const={c}"))
         .collect();
     extracted_consts.push(format!("recombination_slug={slug}"));
@@ -4539,7 +4553,7 @@ fn synthesize_recombined_grounded_smt2(
     } else {
         kuzu_hints
             .iter()
-            .take(4)
+            .take(max_items)
             .cloned()
             .collect::<Vec<_>>()
             .join("; ")
@@ -4549,7 +4563,7 @@ fn synthesize_recombined_grounded_smt2(
     } else {
         magic_numbers
             .iter()
-            .take(4)
+            .take(max_items)
             .cloned()
             .collect::<Vec<_>>()
             .join(", ")
