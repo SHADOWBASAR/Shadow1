@@ -5947,6 +5947,47 @@ def _filter_nonzero_magic_list(raw_vals: list) -> list[str]:
     return out
 
 
+_SOLVER_WITNESS_TARGET_ALIASES: dict[str, tuple[str, ...]] = {
+    # These three protocol-specific SMT targets are executed by the combined
+    # Movy worker.  Do not fall back to an arbitrary active worker for any
+    # other unknown target: a SAT model is only useful when its bytecode target
+    # can be routed to the exact target (or this explicit worker alias).
+    "turbos": ("turbos_bucket_aftermath",),
+    "bucket": ("turbos_bucket_aftermath",),
+    "aftermath": ("turbos_bucket_aftermath",),
+}
+
+
+def _solver_witness_output_latest_dir(target: str) -> str:
+    return os.path.join(MOVY_RUNS, target, "output_latest")
+
+
+def _resolve_solver_witness_injection_target(race_target: str) -> str | None:
+    """Resolve a grounded SMT race target to a deterministic Movy consumer target.
+
+    The live consumer is `<target>/output_latest/solver_witnesses/*.json` read by
+    Movy's executor/sui_fuzz path.  Unknown SMT headers must fail closed instead
+    of being round-robin assigned to an unrelated active worker.
+    """
+    raw = str(race_target or "").strip()
+    candidates: list[str] = []
+    if raw:
+        candidates.append(raw)
+        candidates.extend(_SOLVER_WITNESS_TARGET_ALIASES.get(raw, ()))
+
+    known_static_targets = set(TARGET_COMMANDS) | set(CANONICAL_17_MOVY_PROTOCOLS) | set(CROSS_PROTOCOL_TRIPLET_SPECS)
+    seen: set[str] = set()
+    ordered = [c for c in candidates if c and not (c in seen or seen.add(c))]
+
+    for cand in ordered:
+        if cand in known_static_targets and os.path.isdir(_solver_witness_output_latest_dir(cand)):
+            return cand
+    for cand in ordered:
+        if cand in TARGET_COMMANDS:
+            return cand
+    return None
+
+
 _LEONTIEF_FED_KEYS_LOCK = threading.Lock()
 _LEONTIEF_FED_KEYS: set[str] = set()
 
@@ -6117,7 +6158,10 @@ def inject_smt_witnesses_into_ipc_and_queues():
         r for r in recent_races
         if isinstance(r, dict)
         and r.get("grounded") is True
+        and r.get("provenance") == "BYTECODE_GROUNDED_SMT2"
         and (r.get("cvc5", {}).get("status") == "SAT" or r.get("z3", {}).get("status") == "SAT")
+        and type(r.get("checkpoint")) is int
+        and r["checkpoint"] == eff_checkpoint
     ]
     for r in sat_races:
         if "witness_hex" in r and isinstance(r["witness_hex"], list):
@@ -6132,10 +6176,6 @@ def inject_smt_witnesses_into_ipc_and_queues():
                 for w in r["witness_u64"]
                 if isinstance(w, (int, float, str)) and str(w).isdigit() and int(w) > 0
             ]
-        if "magic_numbers" in r and isinstance(r["magic_numbers"], list):
-            r["magic_numbers"] = _filter_nonzero_magic_list(r["magic_numbers"])
-        if not isinstance(r.get("checkpoint"), int) or r.get("checkpoint", 0) <= 0 or r.get("checkpoint") == 339738000:
-            r["checkpoint"] = eff_checkpoint
     log(f"Found {len(sat_races)} grounded SAT races in solver metrics out of {data.get('total_races', 0)} total races.")
 
     # Enforce per-target round-robin cap (max 2 per target, up to 24 total) on SHM_WITNESSES
@@ -6169,7 +6209,8 @@ def inject_smt_witnesses_into_ipc_and_queues():
         log(f"Error writing to SHM_WITNESSES: {e}")
 
     injected_count = 0
-    all_targets = list(TARGET_COMMANDS.keys())
+    skipped_unroutable = 0
+    skipped_empty_model = 0
 
     for idx, race in enumerate(balanced_shm):
         pred = race.get("predicate", "GROUNDED_SMT")
@@ -6184,14 +6225,20 @@ def inject_smt_witnesses_into_ipc_and_queues():
             if isinstance(w, (int, float, str)) and str(w).isdigit() and int(w) > 0
         ]
         magic_numbers = _filter_nonzero_magic_list([str(u) for u in witness_u64[:8]] + witness_hex[:4])
+        if not magic_numbers:
+            skipped_empty_model += 1
+            continue
         race_target = str(race.get("target") or "").strip()
-        target = race_target if race_target in TARGET_COMMANDS else all_targets[idx % len(all_targets)]
+        target = _resolve_solver_witness_injection_target(race_target)
+        if not target:
+            skipped_unroutable += 1
+            continue
 
         sat_wit_record = {
             "grounded": True,
             "provenance": "BYTECODE_GROUNDED_SMT2",
             "target": target,
-            "checkpoint": eff_checkpoint,
+            "checkpoint": race["checkpoint"],
             "seed_path": race.get("seed_path", ""),
             "predicate": pred,
             "winner": race.get("winner"),
@@ -6215,7 +6262,10 @@ def inject_smt_witnesses_into_ipc_and_queues():
             except Exception:
                 pass
 
-    log(f"Successfully injected {injected_count} grounded SAT witness records into solver_witnesses/ and {SHM_IPC}.")
+    log(
+        f"Successfully injected {injected_count} grounded SAT witness records into solver_witnesses/ and {SHM_IPC} "
+        f"(skipped_unroutable={skipped_unroutable}, skipped_empty_model={skipped_empty_model})."
+    )
     if balanced_shm:
         try:
             smt_findings = [
@@ -6775,6 +6825,8 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
     races = []
     sat_count = 0
     witnesses_recorded = 0
+    movy_target = Path(movy_run_dir).name or "multi_target"
+    eff_checkpoint = normalize_mainnet_checkpoint(MAINNET_LATEST_CHECKPOINT)
 
     for smt_path in grounded_files:
         obl_name = Path(smt_path).stem
@@ -6783,6 +6835,8 @@ def extract_movy_traces_to_smt2_and_race(movy_run_dir: str, output_smt_dir: str 
             "predicate": obl_name,
             "grounded": True,
             "provenance": "BYTECODE_GROUNDED_SMT2",
+            "target": movy_target,
+            "checkpoint": eff_checkpoint,
             "smt_file": smt_path,
             "z3": {"status": "ToolUnavailable", "elapsed_ms": None},
             "cvc5": {"status": "ToolUnavailable", "elapsed_ms": None},
