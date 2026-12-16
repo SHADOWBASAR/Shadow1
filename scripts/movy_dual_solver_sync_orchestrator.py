@@ -3784,10 +3784,23 @@ def _collect_target_knowdit_and_leontief_scores(
     if leo_path.is_relative_to(ipc_root) and leo_path.is_file():
         try:
             leo_data = json.loads(leo_path.read_text(encoding="utf-8", errors="ignore"))
+            graph_source = leo_data.get("graph_source") if isinstance(leo_data, dict) else None
             rows = leo_data.get("priors") if isinstance(leo_data, dict) else (leo_data if isinstance(leo_data, list) else [])
             for row in rows or []:
                 if not isinstance(row, dict):
                     continue
+                if isinstance(graph_source, dict):
+                    if row.get("graph_generation") != graph_source.get("graph_generation"):
+                        continue
+                    if row.get("reader_revision") != graph_source.get("reader_revision"):
+                        continue
+                    if row.get("source_observed_date") != graph_source.get("observed_date"):
+                        continue
+                    if row.get("checkpoint_seq") != graph_source.get("checkpoint_seq"):
+                        continue
+                    graph_edges = row.get("graph_edges")
+                    if not isinstance(graph_edges, list) or not graph_edges:
+                        continue
                 mid = str(row.get("mission_id") or "")
                 if not mid.startswith("MISSION-FN-"):
                     continue
