@@ -2,6 +2,8 @@
 .env
 .env.*
 !.env.example
+!/.env.neo4j.example
+/neo4j-persistent/
 *.pem
 *.key
 *.p12
@@ -108,3 +110,6 @@ artifacts/inventory_checks/*.arrow
 artifacts/inventory_checks/*.err
 archive/legacy_pre_pkg70/clutter_20261130/*
 !archive/legacy_pre_pkg70/clutter_20261130/ARCHIVE_MANIFEST_20261130.json
+.openclaw/
+data/data/
+.github/schemas/chat.json

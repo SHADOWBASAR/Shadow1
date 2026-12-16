@@ -1,14 +1,14 @@
 ---
 name: shadow-devops-mcp-and-ci
-description: Read-only DevOps, CI, SonarQube, CodeRabbit, and O(1) Worktree Index diagnostics via sui-shadow-audit-local MCP tools and CLI gates.
+description: Read-only GitHub, GitLab, SonarQube, CodeRabbit, Azure DevOps and Shadow1 Git diagnostics for OpenClaw and the Antigravity App.
 ---
 
 # SHADOW DevOps MCP & CI Diagnostics
 
-Use this skill for branch- and PR-aware CI/Quality checks across GitHub Actions, GitLab (`89017262`), SonarQube (`SHADOWBASAR_Shadow1`), CodeRabbit, and Azure DevOps (`shadowbug/shadow` & `shadowfuck/shadow`).
+Use this skill for branch- and PR-aware CI checks across GitHub Actions, GitLab (`89017262`), SonarQube (`SHADOWBASAR_Shadow1`), CodeRabbit, and Azure DevOps (`shadowfuck/shadow`, pipeline 1). Read [the shared tool map](../../../config/shadow1-development-context.json) for the actual client registration and verified source scope.
 
 ## Canonical Workflow
-1. **O(1) Local Index First:** Call `query_worktree_ast_and_crate_index` or `query_federated_shadow_search` from `sui-shadow-audit-local` before running broad repo scans.
-2. **Branch & PR DevOps Overview:** Call `get_full_devops_and_quality_status(branch="feat/movy-01-06-integration", pull_request=3)` to collect structured live status from `gh`, `glab`, `sonar`, and `az` (degrades gracefully if any CLI is offline).
-3. **Protection & Guardrails (`F-27`/`F-28`):** Always run `python scripts/release/gitops_guard.py check-protection` and `sonar analyze secrets` before pushing or closing a package.
-4. **Honest Reporting:** Report exact commit SHA, branch, PR number, run ID, and distinguish passing gates from offline/unverified CLIs.
+1. Call `shadow1_git_context` to read the shared Shadow1 checkout from either app. The private OpenClaw workspace and the repository have different paths. Use `git -C C:/Users/User/Desktop/Shadow1` for direct local Git reads.
+2. Call `shadow1_ci_overview` for current GitHub Actions, GitLab pipeline, SonarQube gate, CodeRabbit review and Azure DevOps status. For a different branch or pull request, query that exact ref with the authorized CLI. Each result keeps its source and revision.
+3. Use `shadow1_build_status` for Azure DevOps runner allocation and build evidence. For source locations, use `shadow1_code_lookup` or a targeted Git read.
+4. Report the exact commit, branch, run or review identifier and the observed result. A missing runner prevents the jobs from starting. A review comment is not an approval. Follow the repository's existing checks when a push or package closure is authorized.

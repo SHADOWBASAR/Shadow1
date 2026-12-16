@@ -5,42 +5,116 @@
       "type": "toolbox_search"
     },
     {
-      "type": "azure_ai_search",
-      "name": "foundry_iq_wiki",
-      "azure_ai_search": {
-        "indexes": [
-          {
-            "project_connection_id": "${FOUNDRY_PROD_RO_SEARCH_CONNECTION_ID}",
-            "index_name": "${FOUNDRY_PROD_RO_WIKI_INDEX}",
-            "query_type": "semantic",
-            "top_k": 5
-          }
-        ]
-      }
-    },
-    {
-      "type": "azure_ai_search",
-      "name": "foundry_iq_security_adrs",
-      "azure_ai_search": {
-        "indexes": [
-          {
-            "project_connection_id": "${FOUNDRY_PROD_RO_SEARCH_CONNECTION_ID}",
-            "index_name": "${FOUNDRY_PROD_RO_SECURITY_ADRS_INDEX}",
-            "query_type": "semantic",
-            "top_k": 5
-          }
-        ]
-      }
+      "type": "mcp",
+      "server_label": "cosmos_memory",
+      "server_description": "Read curated enterprise_memory/shadow_shared_memory records from one /agent_env partition, or inspect adapter health.",
+      "server_url": "${FOUNDRY_PROD_RO_COSMOS_MCP_URL}",
+      "project_connection_id": "${FOUNDRY_PROD_RO_COSMOS_CONNECTION_ID}",
+      "allowed_tools": [
+        "cosmos_memory_health",
+        "cosmos_list_memory",
+        "cosmos_read_memory"
+      ],
+      "require_approval": "always",
+      "defer_loading": true
     },
     {
       "type": "mcp",
-      "server_label": "elastic_code_index",
+      "server_label": "foundry_iq_wiki",
+      "server_description": "Retrieve cited SHADOW architecture and workflow guidance from versioned wiki sources.",
+      "server_url": "${FOUNDRY_PROD_RO_IQ_SEARCH_ENDPOINT}/knowledgebases/foundry_iq_wiki/mcp?api-version=2026-11-01-preview",
+      "project_connection_id": "${FOUNDRY_PROD_RO_IQ_WIKI_CONNECTION_ID}",
+      "allowed_tools": [
+        "knowledge_base_retrieve"
+      ],
+      "require_approval": "always",
+      "defer_loading": true
+    },
+    {
+      "type": "mcp",
+      "server_label": "foundry_iq_adrs",
+      "server_description": "Retrieve cited architecture decisions, constraints and rationale from SHADOW ADRs.",
+      "server_url": "${FOUNDRY_PROD_RO_IQ_SEARCH_ENDPOINT}/knowledgebases/foundry_iq_adrs/mcp?api-version=2026-11-01-preview",
+      "project_connection_id": "${FOUNDRY_PROD_RO_IQ_ADRS_CONNECTION_ID}",
+      "allowed_tools": [
+        "knowledge_base_retrieve"
+      ],
+      "require_approval": "always",
+      "defer_loading": true
+    },
+    {
+      "type": "mcp",
+      "server_label": "foundry_iq_mermaid_specs",
+      "server_description": "Retrieve cited Mermaid source and architecture diagram specifications.",
+      "server_url": "${FOUNDRY_PROD_RO_IQ_SEARCH_ENDPOINT}/knowledgebases/foundry_iq_mermaid_specs/mcp?api-version=2026-11-01-preview",
+      "project_connection_id": "${FOUNDRY_PROD_RO_IQ_MERMAID_CONNECTION_ID}",
+      "allowed_tools": [
+        "knowledge_base_retrieve"
+      ],
+      "require_approval": "always",
+      "defer_loading": true
+    },
+    {
+      "type": "mcp",
+      "server_label": "azure_devops",
+      "server_description": "Inspect shadowbug/shadow Boards work items, repo files and refs, pipeline runs, and wiki source or sync status.",
+      "server_url": "${FOUNDRY_PROD_RO_AZURE_DEVOPS_MCP_URL}",
+      "project_connection_id": "${FOUNDRY_PROD_RO_AZURE_DEVOPS_CONNECTION_ID}",
+      "allowed_tools": [
+        "wit_work_item",
+        "search_workitem",
+        "repo_repository",
+        "repo_file",
+        "pipelines_build",
+        "pipelines_run",
+        "wiki",
+        "search_wiki"
+      ],
+      "require_approval": "always",
+      "defer_loading": true
+    },
+    {
+      "type": "mcp",
+      "server_label": "github",
+      "server_description": "Read GitHub issues, pull requests, Actions runs and committed code; use Elastic for indexed worktree snapshots.",
+      "server_url": "${FOUNDRY_PROD_RO_GITHUB_MCP_URL}",
+      "project_connection_id": "${FOUNDRY_PROD_RO_GITHUB_CONNECTION_ID}",
+      "allowed_tools": [
+        "issue_read",
+        "search_issues",
+        "pull_request_read",
+        "search_pull_requests",
+        "actions_list",
+        "actions_get",
+        "search_code",
+        "get_file_contents"
+      ],
+      "require_approval": "always",
+      "defer_loading": true
+    },
+    {
+      "type": "mcp",
+      "server_label": "kusto_adx",
+      "server_description": "Run read-only KQL against approved ADX telemetry tables for operational status, trends and build diagnostics.",
+      "server_url": "${FOUNDRY_PROD_RO_KUSTO_MCP_URL}",
+      "project_connection_id": "${FOUNDRY_PROD_RO_KUSTO_CONNECTION_ID}",
+      "allowed_tools": [
+        "kusto_query"
+      ],
+      "require_approval": "always",
+      "defer_loading": true
+    },
+    {
+      "type": "mcp",
+      "server_label": "elastic-code-index",
+      "server_description": "Hybrid lexical and semantic search of indexed SHADOW source and symbols; return path, ref, SHA and snapshot provenance when available.",
       "server_url": "${ELASTIC_PROD_RO_KIBANA_URL}/api/agent_builder/mcp",
       "project_connection_id": "${FOUNDRY_PROD_RO_ELASTIC_CONNECTION_ID}",
       "allowed_tools": [
         "shadow_code_search"
       ],
-      "require_approval": "always"
+      "require_approval": "always",
+      "defer_loading": true
     }
   ]
 }

@@ -224,11 +224,52 @@ def test_list_and_read_are_partition_scoped_and_strip_system_fields():
     assert adapter.read_memory("mem_dev_00000001", "dev", container=container) == valid_record()
 
 
-def test_partition_metadata_and_unreviewed_read_fail_closed():
-    class WrongPartition:
-        def read(self):
-            return {"partitionKey": {"paths": ["/project"]}}
+@pytest.mark.parametrize(
+    "metadata",
+    [
+        {"partitionKey": {"paths": ["/project"]}},
+        {"partitionKey": {"paths": ["/agent_env", "/project"]}},
+        {"partitionKey": {"paths": ["/agent_env", "/agent_env"]}},
+        {"partitionKey": {"paths": "/agent_env"}},
+        {"partitionKey": {}},
+        {},
+        None,
+    ],
+)
+def test_invalid_partition_metadata_blocks_every_document_operation(metadata, monkeypatch):
+    class Container:
+        metadata_reads = 0
 
+        def read(self):
+            self.metadata_reads += 1
+            return metadata
+
+        def query_items(self, **kwargs):
+            pytest.fail("document query reached an unverified container")
+
+        def read_item(self, **kwargs):
+            pytest.fail("point read reached an unverified container")
+
+        def create_item(self, **kwargs):
+            pytest.fail("document write reached an unverified container")
+
+    container = Container()
+    monkeypatch.setattr(adapter, "get_container_client", lambda: container)
+
+    with pytest.raises(adapter.CosmosMemoryError, match="exactly /agent_env"):
+        adapter.cosmos_list_memory("dev")
+    assert container.metadata_reads == 1
+
+    with pytest.raises(adapter.CosmosMemoryError, match="exactly /agent_env"):
+        adapter.cosmos_read_memory("mem_dev_00000001", "dev")
+    assert container.metadata_reads == 2
+
+    with pytest.raises(adapter.CosmosMemoryError, match="exactly /agent_env"):
+        adapter.write_curated_record(valid_record(), allow_write=True, dry_run=False)
+    assert container.metadata_reads == 3
+
+
+def test_unreviewed_document_fails_closed():
     class WrongRecord:
         def read(self):
             return {"partitionKey": {"paths": ["/agent_env"]}}
@@ -236,8 +277,6 @@ def test_partition_metadata_and_unreviewed_read_fail_closed():
         def query_items(self, **kwargs):
             return [dict(valid_record(), review={"status": "pending"})]
 
-    with pytest.raises(adapter.CosmosMemoryError, match="exactly /agent_env"):
-        adapter.list_memory("dev", container=WrongPartition())
     with pytest.raises(adapter.CosmosMemoryError, match="schema validation failed"):
         adapter.list_memory("dev", container=WrongRecord())
 

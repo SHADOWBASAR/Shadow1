@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "vm-live-diag",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-low",
+  "killed": false,
+  "transcript_kb": 190.0,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/vm-live-diag.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 210,
+      "time": "2026-12-13 18:37:13",
+      "report": "@coordinator [done] Track 3 — Jetson Orin (`192.168.178.36`) & LAN PC (`192.168.178.41`) Read-Only Diagnostics:\n\n### 1. Jetson Orin (`or@192.168.178.36`)\n- **System / Disk / CUDA:** `up 5d 12:29`, load `0.01, 0.06, 0.02`; RAM `1.9Gi / 7.2Gi` (`5.4Gi` avail), Swap `21Mi / 15Gi`; `/` `185G / 456G` (43%); CUDA `V13.2.86` (`release 13.2`).\n- **Processes / Timers / Cron:** No stuck Python/Shadow processes; `shadow-jetson-leontief.timer` active (last run `18:33:37 CET`, next `18:38:38 CET`); `no crontab`.\n- **Logs (last 60 min):** `shadow-jetson-leontief.service` ran cleanly every ~5m (`18:00`..`18:33 CET`, ~11.5s CPU each, 0 errors/warnings).\n- **Leontief 8-Op Priors (`18:33 CET`):**\n  - `leontief_atlas_priors.arrow` (`103,946 B`, sha256 `c628a10c695920de1dd7a66c25e351d0a0dde14c5b8c45e9a9defeab468dc763`)\n  - `leontief_atlas_priors.json` (`255,254 B`, sha256 `07211abf425160e41869aa4b17820656f5151d73035e90e8574685b3d62d164d`)\n  - `leontief_atlas_priors.sbf` (`29,525 B`, sha256 `4efd40f310a1a9f1522b84cea717862b7cc52a2da2f68d520299e835e33ba73f`)\n\n### 2. LAN PC (`192.168.178.41`)\n- `:22` **OPEN**, `:7474` **CLOSED**, `:7687` **CLOSED**."
+    },
+    {
+      "seq": 245,
+      "time": "2026-12-13 19:39:13",
+      "report": "@coordinator [done] Jetson Orin (`192.168.178.36`) -> Azure (`20.55.83.42`) Automatic 5-min Leontief Priors Push Wired & Verified:\n- Authorized Jetson `id_ed25519.pub` (`or@jetson-to-pc`) on `azureuser@20.55.83.42`.\n- Added systemd user drop-in `~/.config/systemd/user/shadow-jetson-leontief.service.d/push-azure.conf` (`ExecStartPost` `rsync -az` of `leontief_atlas_priors.{arrow,json,sbf}` + `domain_gap_hypotheses.json` to `azureuser@20.55.83.42:/dev/shm/shadow_ipc/jetson/` and `/srv/shadow/prod/data/memory/jetson_latest/`).\n- Ran `systemctl --user daemon-reload && systemctl --user start shadow-jetson-leontief.service` (exit `0`).\n- Verified **100% live SHA-256 match** between Jetson and both Azure target directories:\n  - `leontief_atlas_priors.arrow`: `1c12cf7fd0947581a89121f93b09eaa343c0bb2c8eba2b4a0b3fd2b5c5a2c532`\n  - `leontief_atlas_priors.json`: `9803431d6fa4a6a2e6b5221d1d173d8af13b41f850526311eb46025ec17d7240`\n  - `leontief_atlas_priors.sbf`: `5a285084005414ad893168732058a33b38195382fcfd9099f2c144f8b383d1fb`\n(GCP POC receives these via `shadow-cross-node-bridge` from Azure.) Parking in `waiting`."
+    },
+    {
+      "seq": 268,
+      "time": "2026-12-13 20:46:46",
+      "report": "@coordinator [done] Track 3 — Jetson Orin (`192.168.178.36`) Blockades & Top Leontief Risk Targets (read-only):\n\n- **Blockades / Errors (last 30m):** **0 errors / 0 blockades.** `shadow-jetson-leontief.service` completed 6/6 scheduled runs (`20:17`, `20:22`, `20:28`, `20:33`, `20:39`, `20:44 CET`, ~11.8s CPU each, including `push-azure.conf` `rsync` to Azure).\n- **Top 5 Leontief Risk Targets** (`leontief_atlas_priors.json`, CP `341905794`, `cuda_13_2_cusparse_fp64`; **E1 priors only; E2=0, E3=0**):\n  1. `Cetus_CLMM::pool::swap` (`bounded_e1_prior=0.1890`, `adjoint_y=1.9481`, `effort=0.6692`)\n  2. `Pyth_Network::pool::flash_swap` (`bounded_e1_prior=0.1529`, `adjoint_y=1.3825`, `effort=0.7586`)\n  3. `Bucket_Protocol::pool::flash_swap` (`bounded_e1_prior=0.1528`, `adjoint_y=1.3821`, `effort=0.7587`)\n  4. `Wormhole_Bridge::pool::flash_swap` (`bounded_e1_prior=0.1528`, `adjoint_y=1.3821`, `effort=0.7587`)\n  5. `Cetus_CLMM::pool::DOM_TYPUS_ORACLE_ASSERT_039` (`bounded_e1_prior=0.1521`, `adjoint_y=1.3838`, `effort=0.7568`)\n\nParking in `waiting`."
+    },
+    {
+      "seq": 311,
+      "time": "2026-12-13 23:32:30",
+      "report": "@coordinator [done] Track 3 — Jetson Orin (`192.168.178.36`) & Cross-VM Controller Coordination Check:\n\n### 1. Jetson Orin (`or@192.168.178.36`)\n- **System & CUDA:** `up 5d 17:24`, load `0.28, 0.17, 0.06`; RAM `2.0Gi / 7.2Gi` (`5.2Gi` avail), Swap `24Mi / 15Gi`; CUDA `V13.2.86` (`release 13.2`).\n- **Python Imports:** `/home/or/venvs/shadow-gpu-current/bin/python3` (`PYTHONPATH=/home/or/shadow1/src:/home/or/shadow1`) imports `edge_memory` & `sui_audit_workflow` cleanly (`rc=0`).\n- **5-min Leontief & Azure Push:** `shadow-jetson-leontief.service` last finished `23:29:53 CET` (`11.869s` CPU, exit `0`). Azure `/dev/shm/shadow_ipc/jetson/leontief_atlas_priors.{arrow,json,sbf}` (`103,946 B` / `255,254 B` / `29,525 B`) updated at `22:29 UTC` (= `23:29 CET`, 100% live match).\n\n### 2. Cross-VM Controller Architecture & Autonomy\n- **Independent Daemons + Non-Blocking Peer Sync:** Both `shadow-rust-controller` daemons run autonomously against their local `/dev/shm/shadow_ipc/` (`shadow_ipc_bus.sqlite3`, `solver_witnesses.json`, `leontief_atlas_priors.*`).\n- **Bidirectional Bridge (`shadow-cross-node-bridge.timer`):**\n  - Azure `/dev/shm/shadow_ipc/peer_poc/` holds live synced POC `crashes/` (40 entries), `leontief_atlas_priors.*` (`22:26 UTC`), `solver_witnesses.json` (`6,140 B`, `22:32 UTC`).\n  - GCP POC `/dev/shm/shadow_ipc/peer_azure/` holds live synced Azure `crashes/` (29 entries), `jetson/` priors (`22:29 UTC`), `leontief_atlas_priors.*` (`22:29 UTC`), `solver_witnesses.json` (`14,458 B`, `22:32 UTC`).\n  - If any peer or Jetson is unreachable, each VM continues running independently on its local IPC bus & local `leontief_atlas_priors.*`.\n\nParking in `waiting`."
+    },
+    {
+      "seq": 336,
+      "time": "2026-12-14 05:34:11",
+      "report": "@coordinator [done] Wave 2A Live 4-Node Telemetry & Error Audit (read-only):\n\n### 1. CRITICAL BLOCKER CAUGHT ON AZURE (`20.55.83.42`)\n- **`/dev/shm` 100% FULL (`31Gi` shared) -> `OSError: [Errno 28] No space left on device`:**\n  - `shadow-formal-worker.service` is crash-looping (`status=1/FAILURE`) due to `Errno 28: No space left on device`.\n  - RAM: `16Gi` used / `62Gi` total (`3.6Gi` free, `13Gi` avail, **`31Gi` shared**).\n  - Load: `2.82, 2.54, 2.26` (8 vCPU), `2` live `movy` (`583M` @ 104% CPU), `3` `z3` (`581M`/`311M`/`301M` @ 71-124% CPU), `java` (Neo4j) `11.4G`, `shadow-rust-controller` `713M`.\n  - All 7 systemd services report `active` (though `shadow-formal-worker` is restarting on `Errno 28`).\n  - `/dev/shm/shadow_ipc/`: `leontief_atlas_priors.{arrow,json,sbf}` (`3.1M`/`4.5M`/`301K`, `01:59 UTC`), `kuzu_l2_w1_w10.arrow` (`4.2M`), `graphnosis.gai` (`156K`).\n\n### 2. GCP POC (`shadow-spot-recovery`) & GCP Worker (`shadow-gcp-worker`)\n- **BLOCKED (Auth):** `gcloud compute ssh` failed on both VMs with `There was a problem refreshing your current auth tokens: Reauthentication failed. cannot prompt during non-interactive execution.` (requires `gcloud auth login` by user).\n\n### 3. Jetson Orin (`192.168.178.36`)\n- **Healthy:** 6 cores, `up 5d 23:26`, load `0.15, 0.12, 0.03`, RAM `2.0Gi / 7.2Gi` (`5.2Gi` avail).\n- `shadow-jetson-leontief.timer` `active`; `leontief_atlas_priors.{arrow,json,sbf}` fresh at `05:32 CET` (`102K`/`250K`/`29K`).\n\nParking in `waiting`."
+    }
+  ]
+}

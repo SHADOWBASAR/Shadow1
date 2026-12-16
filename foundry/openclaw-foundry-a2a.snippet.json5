@@ -1,0 +1,17 @@
+{
+  "channels": {
+    "a2a": {
+      "enabled": false,
+      "configWrites": false,
+      "advertisedUrl": "${OPENCLAW_A2A_ORIGIN}",
+      "exposeAgents": [
+        "${OPENCLAW_COORDINATOR_ID}"
+      ],
+      "peers": {
+        "foundry-caller": {
+          "token": "${OPENCLAW_A2A_CALLER_TOKEN}"
+        }
+      }
+    }
+  }
+}

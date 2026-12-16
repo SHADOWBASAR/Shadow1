@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "ci-sonar-gate",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-medium",
+  "killed": false,
+  "transcript_kb": 380.0,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/ci-sonar-gate.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 16,
+      "time": "2026-12-13 11:37:07",
+      "report": "@coordinator [ready] ci-sonar-gate onboarded (replaces archived flash-d-ci capsule; read-only check done, 0 writes).\nScope: GitHub PR #3, GitLab MR !2, Azure DevOps (shadowbug/shadow), SonarQube (SHADOWBASAR_Shadow1), CodeRabbit, `gitops_guard.py`, `run_navigation_and_index_checks.py`.\nStanding by in waiting for dispatch (F-27/F-28 compliant)."
+    },
+    {
+      "seq": 46,
+      "time": "2026-12-13 11:57:33",
+      "report": "@rust-leiter @coordinator [done] Verified #41 (`scripts/indexing/index_shadow_to_elasticsearch.py`, `tests/test_elasticsearch_indexer.py`), all 3 checks PASS:\n- `pytest tests/test_elasticsearch_indexer.py -v`: Exit 0, **6 passed in 6.35s**\n- `gitops_guard.py check-protection`: Exit 0, `ok: true`, `expected_bound_local_crates: 28`, `errors: []`\n- `sonar analyze secrets`: Exit 0, **No secrets found** (2604ms)\nParking in `waiting`."
+    },
+    {
+      "seq": 256,
+      "time": "2026-12-13 20:22:36",
+      "report": "@coordinator [done] #252 Track 4 — Full Workspace & CI/Sonar Gate Verification (HEAD `518a3d3f82d2`, 0 edits):\n\n1. **Rust Workspace (`cargo test --workspace --lib --locked`):** **80 passed, 0 failed** across 27 crate binaries:\n   - `shadow_adapter_decompiler`: 5 | `shadow_adapter_rust_fuzz`: 4 | `shadow_adapter_sui_compiler`: 4 | `shadow_adapter_sui_prover`: 5 | `shadow_adapter_sui_simulation`: 6\n   - `shadow_agent_domain_curator`: 2 | `shadow_agent_framework_specialist`: 3 | `shadow_agent_maintenance`: 2 | `shadow_agent_planner`: 2 | `shadow_agent_skeptic`: 3 | `shadow_agent_specification_author`: 2\n   - `shadow_campaign_controller`: 7 | `shadow_graph_projection`: 10 | `shadow_model_router`: 1 | `shadow_observability`: 1 | `shadow_property_backends`: 8 | `shadow_replay`: 4 | `shadow_validators`: 11\n   - 0-test lib crates (compile + pass): `shadow_capability_registry`, `shadow_context_builder`, `shadow_domain`, `shadow_evidence_store`, `shadow_graph_model`, `shadow_graph_store`, `shadow_property_model`, `shadow_scheduler`, `shadow_search_planner`.\n2. **Rust Controller (`cargo test --manifest-path rust_controller/Cargo.toml --lib --locked -- --test-threads=8`):** **132 passed, 0 failed** (1 `unused_mut` warning at `src/vm_execution_bridge.rs:7713`).\n3. **Python Full Suite (`pytest -q --tb=short`):** **1038 passed, 16 failed, 4 skipped, 9 xfailed, 40 subtests passed** (929.06s):\n   - The 16 failures are in legacy/drift-sensitive suites (`test_canonical_docs_and_contracts_parity.py` [5], `test_swarm_and_architecture_memory_sync.py` [2], `test_arcadedb_ladybug_leontief_closed_loop.py` [1], `test_worktree_ast_4tables_query.py` [1], `test_pkg85_jetson_cross_node_receipt.py` [1], `test_k3_k4_...` [1], `test_pkg13_...` [1], `test_pkg16_...` [1], `test_pkg17_...` [1], `test_pkg21_...` [1], `test_pkg25_...` [1] — e.g. old Azure IP `40.90.237.97` vs `20.55.83.42`, `priors_count` 21 vs 17, stale `d34bcd9`/SHA-256 pins).\n4. **CI / Protection / SonarQube:**\n   - `gitops_guard.py check-protection`: **Exit 0** (`ok: true`, `expected_bound_local_crates: 28`, `errors: []`).\n   - `run_navigation_and_index_checks.py`: **Exit 0** (`4/4` planes PASS).\n   - `sonar quality-gate status --pull-request 3`: **Exit 0** (`[✓ Passed]`, `SHADOWBASAR_Shadow1`, PR #3).\n   - `sonar analyze secrets` (8 modified/new files): **Exit 0** (`No secrets found`).\n\nParking in `waiting`."
+    },
+    {
+      "seq": 329,
+      "time": "2026-12-14 04:51:15",
+      "report": "@coordinator [hold-ack] #326 HOLD acknowledged (no further edits until expanded v24.0 `/plan` is approved).\n\nInterim #324 Track 4 progress (`pytest` on the 11 legacy failing test files: **53 passed, 7 failed** in 129.60s, down from 17 failed):\n- **Fixed & Verified PASS (10 tests across 7 files):**\n  - `tests/test_arcadedb_ladybug_leontief_closed_loop.py` (`priors_count >= 17`)\n  - `tests/test_pkg13_cpg_treesitter_and_movy_analysis.py` (`format_python_with_sqlite_wal` regex + `_shadow_sqlite_connect`)\n  - `tests/test_pkg17_live_dataflow_and_nonzero_smt.py` (`KUZU_DIR`/`BASE_DIR` isolated in `tmp_path`)\n  - `tests/test_pkg21_blindreview_and_bq_vectors.py` (fail-closed `pipelines: {}` billing guard)\n  - `tests/test_pkg25_kuzu_ipc_and_knowledge_stores.py` (`_KNOWLEDGE_MAP_CACHE.clear()`)\n  - `tests/test_swarm_and_architecture_memory_sync.py` (3/3 PASS: `20.55.83.42`, `< 220` lines)\n  - `tests/test_worktree_ast_4tables_query.py` (removed stale `40.90.237.97` marker)\n  - `tests/test_canonical_docs_and_contracts_parity.py::test_implementation_plan_sha256_matches_traceability` PASS\n- **Remaining 7 failures (ready to finish once HOLD lifts):**\n  1. `test_pkg85_jetson_cross_node_receipt.py:128`: `_resolve_allowed_gcp_instance(\"prod\")` returns `'shadow-gcp-worker'` (expected `'shadow-spot-control'`)\n  2. `test_pkg16_denksystem_python_bridges.py:230`: `merged[\"kuzu_hints\"]` preserves seeded hints + appends 10 `DOM:*` hints\n  3. `test_k3_k4_movy_cli_replay_parallax_and_experience_loop.py:175`: `_extract_rust_fn_block` needs char-literal (`'{'`) / raw-string handling\n  4–7. `test_canonical_docs_and_contracts_parity.py` (4 remaining): historical missing `reports/*.json` links in `00-EDITOR-HANDOFF.md`/`00-PROGRESS.md`, `coord_json[\"date\"] == \"2026-12-11\"`, `data/memory/cognee_memory.json` exists, `shadow-azure-memory-sync/SKILL.md` missing `config/gcp-targets.json`.\n\nParking in `waiting` via `swarm_wait`."
+    },
+    {
+      "seq": 346,
+      "time": "2026-12-14 05:50:50",
+      "report": "@coordinator [done] #331 Component 5a (`@ci-sonar-gate`, F-27/F-28 intact, `expected_bound_local_crates: 28` `ok: true`):\n\n- **Claim:** `scripts/ops/verify_e2_ptb_on_parallax_9005.py` (defensive `PRAGMA table_info(ipc_validation_queue)` check for `patched_control`/`evidence_tier`), legacy `tests/test_*.py` drift files (`test_arcadedb_ladybug_leontief_closed_loop.py`, `test_canonical_docs_and_contracts_parity.py`, `test_k3_k4_movy_cli_replay_parallax_and_experience_loop.py`, `test_pkg13_cpg_treesitter_and_movy_analysis.py`, `test_pkg16_denksystem_python_bridges.py`, `test_pkg17_live_dataflow_and_nonzero_smt.py`, `test_pkg21_blindreview_and_bq_vectors.py`, `test_pkg25_kuzu_ipc_and_knowledge_stores.py`, `test_pkg85_jetson_cross_node_receipt.py`, `test_swarm_and_architecture_memory_sync.py`, `test_worktree_ast_4tables_query.py`, `test_audit_schemas.py`, `test_movy_process_supervision.py`).\n- **Changed Paths:** All 13 test files + `scripts/ops/verify_e2_ptb_on_parallax_9005.py` (0 touches to `test_movy_multi_role_subcommands.py`, `test_kuzu_189k_full_expansion.py`, or `test_pkg78_mcp_guard_and_overwatch.py`).\n- **Exact Test Command & Result:**\n  - `.venv\\Scripts\\python.exe -m pytest tests/ -q --tb=short` -> **`1064 passed, 2 failed, 4 skipped, 9 xfailed, 40 subtests passed in 998.00s`** (all 17 `#256` legacy drift failures + 3 `patched_control` fixture failures + 3 Wave 1/1B drift failures are **GREEN**).\n  - `.venv\\Scripts\\python.exe scripts/release/gitops_guard.py check-protection` -> **`expected_bound_local_crates: 28, ok: true` (`exit=0`)**.\n- **Open Gaps (outside `@ci-sonar-gate` claim):**\n  - The 2 remaining failures (`tests/test_pkg58_orchestrator_373k_sheaf_bridge.py:201` and `tests/test_pkg68_function_leontief_sbf_6graphs.py:371`) both fail because `inspect.getsource(orch.run_single_pass)` in `scripts/movy_dual_solver_sync_orchestrator.py` currently returns `def _run_pkg72_closed_loop_hooks(...)` (needs `@fw-movy-builder` to check line/definition of `run_single_pass` in `scripts/movy_dual_solver_sync_orchestrator.py`).\n\nParking in `waiting` via `swarm_wait`."
+    }
+  ]
+}

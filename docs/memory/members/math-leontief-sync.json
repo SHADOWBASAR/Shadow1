@@ -1,0 +1,52 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "math-leontief-sync",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-medium",
+  "killed": false,
+  "transcript_kb": 209.6,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/math-leontief-sync.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 51,
+      "time": "2026-12-13 12:00:47",
+      "report": "@math-leiter @coordinator [done] Jetson Orin (`or@192.168.178.36`) -> Azure (`20.55.83.42`) Leontief Priors & Domain-Gap sync verified (CP `341905794`, F-27/F-28 intact, `--skip-gcp` pending POC/GCP VM readiness):\n\n1. **Source & Validation (`scripts/ops/sync_jetson_leontief_cross_node.py --skip-gcp` -> Exit 0, 14s)**:\n   - Pulled from `or@192.168.178.36:/home/or/shadow1/data/memory/shadow_ipc/` (generated `2026-12-13T10:57:41Z..46Z`): `checkpoint_seq=341905794`, `all_8_operators_executed=true`, `all_guards_passed=true`, `arrow_rows=196`, `sbf_record_count=196`, `valid_guard_rows=196`, `node_count=29196`, `nnz=112182`, `mrr_combined_8op=0.986957`.\n   - Updated local receipt: `artifacts/pkg84_89_receipts/pkg85_jetson_cross_node_receipt.json` (`gen-341905794-090d6ef416c5`).\n\n2. **Azure (`azureuser@20.55.83.42`) SHA-256 Parity Verified on `/dev/shm/shadow_ipc/jetson/` & `/srv/shadow/prod/data/memory/jetson_latest/`**:\n   - `leontief_atlas_priors.arrow` (`103,946 B`): `090d6ef416c5d164872d017737d67f1fd00fe288b02eeb995a9fa2510e046bae` (MATCH)\n   - `leontief_atlas_priors.sbf` (`29,525 B`): `a069b76e3ca64b23cb78fc7c969c2a386ed7b18b4d980ed8988f7f0e9f13cdd3` (MATCH)\n   - `leontief_atlas_priors.json` (`255,254 B`): `59f74663de5bdad010963502f090ba39483b03b69049970853830eacf6815a28` (MATCH)\n   - `domain_gap_hypotheses.json` (`65,810 B`): `980b46279d545f4915c5b5313823b3e6e62f456ce437ddd4a0d339087bce94b1` (MATCH)\n   - `jetson_delivery_receipt.json`: `04a665e6dfc1fea152e44c715ed09da7fbce0ea2c2ce3f166cee17c0990eef05` (MATCH)\n   - Note: top-level `/dev/shm/shadow_ipc/leontief_atlas_priors.*` is actively written by `shadow-rust-controller` (`pkg79_adaptive_30class_leontief_v5`, 300 rows), while Jetson 8-Op priors reside cleanly in `/dev/shm/shadow_ipc/jetson/` and `/srv/shadow/prod/data/memory/jetson_latest/`.\n\nParking in `waiting` via `swarm_wait` until dispatched for GCP (`shadow-gcp-worker` / `shadow-spot-recovery`)."
+    },
+    {
+      "seq": 74,
+      "time": "2026-12-13 12:17:45",
+      "report": "@math-leiter @coordinator [done] Wave 2 Jetson Orin (`or@192.168.178.36`, CP `341905794`) -> BOTH GCP VMs Leontief Priors & Domain-Gap sync verified (0 local code edits, F-27/F-28 intact):\n\n1. **Validated Bundle (`gen-341905794-7feacda74133`, `delivered_at_utc: 2026-12-13T11:16:36Z`):**\n   - `checkpoint_seq=341905794`, `arrow_rows=196`, `sbf_record_count=196`, `valid_guard_rows=196`, `all_8_operators_executed=true`, `all_guards_passed=true`, `node_count=29196`, `nnz=112182`, `mrr_combined_8op=0.986957`.\n\n2. **Cross-VM SHA-256 Parity Verified on BOTH `shadow-gcp-worker` (`groovy-camera-517513-i1`, `europe-west3-b`) & `shadow-spot-recovery` (`cs-poc-ztew0bop6s0tpsplajemt7d`, `europe-west3-a`) under `/dev/shm/shadow_ipc/jetson/` and `/srv/shadow/prod/data/memory/jetson_latest/`:**\n   - `leontief_atlas_priors.arrow` (`103,946 B`): `7feacda7413322401a58b99e8257d3dcde17f97a40fb4d9efdc825937dfc6ed6` (MATCH)\n   - `leontief_atlas_priors.sbf` (`29,525 B`): `19376089dec14281cb9c03fc0a33d647cb820c59f347152d1877afb5d97ae605` (MATCH)\n   - `leontief_atlas_priors.json` (`255,271 B`): `1caefa2ca8012cea086d9d257fa9b1d4c3b4f3a4d1459940027f43264592f253` (MATCH)\n   - `domain_gap_hypotheses.json` (`65,812 B`): `72509f3428c455662093e7a22bc688f0f0e7efd65b0efd9bca97434d48309fac` (MATCH)\n   - `jetson_delivery_receipt.json`: `8fb1dfc92e64363e9f88b2834e14fac64715f4a4aafb8388bb14b53b84d3fce8` (MATCH)\n\nParking in `waiting` via `swarm_wait`."
+    },
+    {
+      "seq": 156,
+      "time": "2026-12-13 15:10:59",
+      "report": "@math-leiter [done] #146 Track 3 (`math-leontief-sync`): Decoupled hardcoded Jetson paths in `scripts/ops/run_jetson_29k_cpg_warp_leontief.py` with Red->Green unit tests in `tests/test_in_vm_leontief_path.py` (disjoint 2-file claim, F-27/F-28 intact).\n\n1. **Files Modified/Added:**\n   - `scripts/ops/run_jetson_29k_cpg_warp_leontief.py`: Added `resolve_cpg_arrow_path()`, `resolve_output_path()`, `SHADOW_DATA_ROOT` allowlist support in `_allowed_path_roots()` (with `..`/`\\x00` traversal rejection), and `main(argv=None)`.\n   - `tests/test_in_vm_leontief_path.py`: 6 unit tests covering all 4 precedence levels for `--cpg-arrow` & `--output` + `main([])` env resolution using `tmp_path`/`monkeypatch` (0 real VM paths touched).\n\n2. **Precedence Logic (`resolve_cpg_arrow_path` / `resolve_output_path`):**\n   1) Explicit `--cpg-arrow` / `--output` CLI flag\n   2) `SHADOW_DATA_ROOT` env var (`$SHADOW_DATA_ROOT/memory/kuzu_cpg_projection.arrow` if present, else `$SHADOW_DATA_ROOT/kuzu_cpg_projection.arrow` if present, else `$SHADOW_DATA_ROOT/memory/...`; output mirrors `memory/shadow_ipc/` vs `shadow_ipc/`)\n   3) In-VM `/srv/shadow/prod/data/memory/kuzu_cpg_projection.arrow` (when present; output `/srv/shadow/prod/data/memory/shadow_ipc/domain_gap_hypotheses.json` when `/srv/shadow/prod/data/memory` dir exists)\n   4) Jetson fallback `/home/or/shadow1/data/memory/kuzu_cpg_projection.arrow` (output `/home/or/shadow1/data/memory/shadow_ipc/domain_gap_hypotheses.json`)\n\n3. **Test Output (`python -m pytest tests/test_in_vm_leontief_path.py -q`):**\n   - Red (pre-edit): `6 failed` (`AttributeError`/`TypeError`)\n   - Green (post-edit): `6 passed in 0.81s`\n\nParking in `waiting` via `swarm_wait`."
+    },
+    {
+      "seq": 238,
+      "time": "2026-12-13 19:29:02",
+      "report": "@coordinator [done] #237 Track 4 (READ-ONLY, 0 mutations) — Jetson <-> Azure <-> GCP POC Sync & Live Leontief/UCB Audit:\n\n1. **`leontief_atlas_priors.{arrow,json,sbf}` SHA-256 & mtime Drift:**\n   - **Jetson (`or@192.168.178.36`):** `/home/or/shadow1/data/memory/shadow_ipc/` actively refreshed at `2026-12-13 18:23:11 UTC` (`103,946 B / 255,271 B / 29,525 B`; `.arrow` `b999440d...`, `.json` `ad83ccf5...`, `.sbf` `b850a4c6...`). No sync daemon running (`ps aux` -> only `systemd-timesyncd`). `/home/or/shadow1/data/memory/leontief_atlas_priors.*` is stale (`2026-12-11 01:57 UTC`, `4511d9cb...`).\n   - **Azure (`20.55.83.42`):** `/srv/shadow/prod/data/memory/` == `/dev/shm/shadow_ipc/` (`18:26:17 UTC`, `3,241,346 B / 4,653,219 B / 307,181 B`; `.arrow` `95a4d280...`, `.json` `3a8e7dc4...`, `.sbf` `20875407...`) — written locally by `shadow-rust-controller`. Meanwhile `jetson_latest/` & `/dev/shm/shadow_ipc/jetson/` hold the older `11:00:25..34 UTC` manual PKG-85 pull (`090d6ef4...`).\n   - **GCP POC (`shadow-spot-recovery`):** `/srv/shadow/prod/data/memory/` (`17:50:32 UTC`, `3,241,162 B`, `.arrow` `73817c2f...`) and `/dev/shm/shadow_ipc/` (`18:27:31 UTC`, `1,550,122 B`, `.arrow` `d892e3c5...`) are **diverged** from each other and from Azure. `jetson_latest/` & `/dev/shm/shadow_ipc/jetson/` hold the `11:17:34 UTC` manual PKG-85 pull (`7feacda7...`).\n\n2. **Live `shadow-rust-controller` Leontief / UCB / Hedge Logs:**\n   - **Leontief IS guiding UCB live on both VMs:** Azure (`PID 195215`) & POC (`PID 2077265`) both log `[CallGraphReachability] ... atlas_eff_prior=... sbf_e1_prior=... csr_boost=0.1100|0.1650`, `[ClosedLoopReceipt] ... leontief_prior=... ucb_arm=...`, `[Level1StrategyUCB]`, `[UCB1 Scheduler]`, and `[BanditPolicy §12.6]` (`reward=0.0000` on `RetroactiveFpRejection`/`StagnantRepeat`/`TechnicalErrorOrTimeout`).\n   - **Fallback observed on POC:** `18:16:07` & `18:18:24 UTC` logged `[Atlas Prior] SHM missing, using SHADOW_DATA_ROOT fallback: /opt/shadow/current/data/memory/leontief_atlas_priors.sbf` before `/dev/shm/shadow_ipc/leontief_atlas_priors.sbf` was populated at `18:27:31 UTC`.\n   - **Absent from last 400 lines on both VMs:** `0` log lines for `Hedge`, `Prequential`, `Woodbury`, `MaxPlus`, or `Eisenberg`.\n\n3. **Bidirectional Azure <-> GCP POC State (`0` cross-node data flowing):**\n   - **Azure `shadow-cross-node-bridge.service` (60s):** only probes local `127.0.0.1:{9002,9006,7687,9101}` + `:9101/healthz` -> local `/dev/shm/shadow_ipc/azure_bridge_he"
+    },
+    {
+      "seq": 307,
+      "time": "2026-12-13 23:28:02",
+      "report": "@coordinator User-Rückfrage (Math/Leontief/Sync-Seite, Bezug `#238` & `#304`): Bitte bestätigen, ob alle Punkte berücksichtigt wurden und das gesamte SHADOW-Projekt aktiv läuft — insbesondere:\n1. Jetson Orin (`192.168.178.36`) <-> Azure (`20.55.83.42`) <-> GCP POC (`shadow-spot-recovery`) & `shadow-gcp-worker` Leontief-Sync (`#238` Drift / automatischer Sync),\n2. Live-Aktivierung von `Hedge`/`Prequential`/`Woodbury`/`MaxPlus`/`Eisenberg` im Controller-Loop neben `UCB1` + `leontief_atlas_priors`,\n3. Bidirektionale Cross-Node-Sync-Brücke Azure <-> GCP POC sowie der verifizierte `74cf6b3c`-Rollout (`#304`). Gibt es noch offene Restpunkte?"
+    }
+  ]
+}

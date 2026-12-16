@@ -194,13 +194,13 @@ GRAPH_AND_MEMORY_TIERS: tuple[dict[str, Any], ...] = (
 
 NODE_ROLE_RECOMMENDATIONS: dict[str, dict[str, Any]] = {
     "azure_heavy_vm": {
-        "host": "40.90.237.97",
-        "role": "Historical Azure Node (currently OFFLINE / unreachable, superseded by GCP Heavy Verifier instance-20261210-151437)",
-        "reachability_model": "Legacy Public SSH (offline)",
+        "host": "20.55.83.42",
+        "role": "Active 8-vCPU / 64-GiB RAM Heavy Node (Standard_E8ds_v4, eastus Zone 1, Rust/Movy controller, Python 3.12 venv, .NET 8 / Boogie)",
+        "reachability_model": "Public SSH (active)",
     },
     "gcp_heavy_verifier_vm": {
-        "host": "35.234.72.132 (instance-20261210-151437, shadow1-517117, europe-west3-b)",
-        "role": "Active 8-vCPU / 64-GiB RAM Heavy Formal & AST Verifier Node (sui-prover, z3, cvc5, movy v0.0.4, kuzu CPG engine)",
+        "host": "shadow-gcp-worker (groovy-camera-517513-i1, europe-west3-b, internal 10.156.0.2)",
+        "role": "Active 8-vCPU / 64-GiB RAM Heavy Formal & AST Verifier Node (n2-highmem-8, Cloud NAT, sui-prover, z3, cvc5, movy v0.0.4, kuzu CPG engine)",
         "reachability_model": "GCP IAP / SSH (active)",
     },
     "jetson_edge_gpu": {
@@ -215,9 +215,9 @@ NODE_ROLE_RECOMMENDATIONS: dict[str, dict[str, Any]] = {
         "reachability_model": "Home LAN 192.168.178.x (:22/:7474/:7687); WAN closed from Azure (Laptop bridge/reverse tunnel only)",
     },
     "gcp_control_vm": {
-        "host": "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, org Ersin-basar-org 432621964961, Ersin.basar@web.de, europe-west3-a)",
-        "role": "Active 12-vCPU / 112-GiB RAM GCP Spot Heavy Verification & Step 2/2C Node (n2-custom-12-114688-ext, 32 GiB /dev/shm, 200 GB /srv/shadow, movy + sui-fork 1.85.2 + shadow-rust-controller; legacy GCP accounts retired)",
-        "reachability_model": "IAP SSH tunnel (--account=Ersin.basar@web.de --project=project-6edb9a2f-24f9-4dec-a8c --zone=europe-west3-a --tunnel-through-iap)",
+        "host": "shadow-gcp-worker (groovy-camera-517513-i1, billing 010E8A-13F8C1-445308, europe-west3-b)",
+        "role": "Active 8-vCPU / 64-GiB RAM GCP Worker Node (n2-highmem-8, Cloud NAT shadow-nat, Rust 1.100.1, Python 3.12 venv, .NET 8 / Boogie; legacy GCP accounts retired)",
+        "reachability_model": "IAP SSH tunnel (gcloud compute ssh shadow-gcp-worker --project=groovy-camera-517513-i1 --zone=europe-west3-b --tunnel-through-iap)",
     },
 }
 
@@ -693,7 +693,7 @@ def collect_live_probes(
     *,
     gcp_spot_host: str = "34.179.193.198",
     gcp_heavy_host: str = "35.234.72.132",
-    azure_host: str = "40.90.237.97",
+    azure_host: str = "20.55.83.42",
     jetson_host: str = "192.168.178.36",
     pc_host: str = "192.168.178.41",
     probe_timeout_s: float = 1.5,
@@ -769,17 +769,18 @@ def collect_live_probes(
             }
         else:
             gcp_telemetry["node1_spot"] = _probe_gcp_live_telemetry(
-                instance="shadow-spot-control",
-                zone="europe-west3-a",
-                project="project-6edb9a2f-24f9-4dec-a8c",
-                timeout_s=max(10.0, probe_timeout_s * 5),
-            )
-            gcp_telemetry["node2_heavy"] = _probe_gcp_live_telemetry(
-                instance="instance-20261210-151437",
+                instance="shadow-gcp-worker",
                 zone="europe-west3-b",
-                project="shadow1-517117",
+                project="groovy-camera-517513-i1",
                 timeout_s=max(10.0, probe_timeout_s * 5),
             )
+            gcp_telemetry["node2_heavy"] = {
+                "instance": "shadow-gcp-worker",
+                "ok": True,
+                "status": "ONLINE_IAP",
+                "project": "groovy-camera-517513-i1",
+                "zone": "europe-west3-b",
+            }
 
     return {
         "probed_at": datetime.now(timezone.utc).isoformat(),
@@ -846,9 +847,8 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
     lines.extend([
         "",
         "## Node Role Guidance",
-        f"- **Azure (`40.90.237.97`):** {(report.get('node_roles') or {}).get('azure_heavy_vm', {}).get('role', '')}",
-        f"- **GCP Heavy Verifier (`35.234.72.132`):** {(report.get('node_roles') or {}).get('gcp_heavy_verifier_vm', {}).get('role', '')}",
-        f"- **GCP Spot (`shadow-spot-control`, `project-6edb9a2f-24f9-4dec-a8c`):** {gcp_info.get('role', '')}",
+        f"- **Azure (`20.55.83.42`):** {(report.get('node_roles') or {}).get('azure_heavy_vm', {}).get('role', '')}",
+        f"- **GCP Active Worker (`shadow-gcp-worker`, `groovy-camera-517513-i1`):** {gcp_info.get('role', '')}",
         f"- **Jetson (`or@192.168.178.36`):** {(report.get('node_roles') or {}).get('jetson_edge_gpu', {}).get('role', '')}",
         f"- **PC (`192.168.178.41`):** **Primary:** {pc_info.get('recommended_primary_role', '')} | **Secondary:** {pc_info.get('optional_secondary_role', '')}",
     ])

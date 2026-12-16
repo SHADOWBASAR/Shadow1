@@ -30,11 +30,11 @@ import pyarrow.ipc as ipc
 DEFAULT_JETSON_HOST = "or@192.168.178.36"
 DEFAULT_JETSON_USB_HOST = "or@10.42.0.61"
 DEFAULT_JETSON_IPC_DIR = "/home/or/shadow1/data/memory/shadow_ipc"
-DEFAULT_AZURE_HOST = "azureuser@40.90.237.97"
-DEFAULT_GCP_INSTANCE = "shadow-spot-control"
-DEFAULT_GCP_ZONE = "europe-west3-a"
-DEFAULT_GCP_PROJECT = "project-6edb9a2f-24f9-4dec-a8c"
-DEFAULT_GCP_ACCOUNT = "sketchupersin85@gmail.com"
+DEFAULT_AZURE_HOST = "azureuser@20.55.83.42"
+DEFAULT_GCP_INSTANCE = "shadow-gcp-worker"
+DEFAULT_GCP_ZONE = "europe-west3-b"
+DEFAULT_GCP_PROJECT = "groovy-camera-517513-i1"
+DEFAULT_GCP_ACCOUNT = "ersin@antifalsebounty.de"
 DEFAULT_CHECKPOINT = 341905794
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -227,7 +227,7 @@ def pull_from_jetson(
             remote_spec,
             str(local_tmp),
         ]
-        subprocess.run(cmd, check=True)
+        subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
         os.replace(local_tmp, local_dest)
 
 
@@ -263,12 +263,14 @@ def deliver_to_azure(tar_path: Path, expected_hashes: dict[str, str], host: str 
     subprocess.run(
         ["scp", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", str(tar_path), f"{safe_host}:/tmp/pkg85_jetson_bundle.tgz"],
         check=True,
+        stdin=subprocess.DEVNULL,
     )
     proc = subprocess.run(
-        ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", safe_host, _remote_install_script()],
+        ["ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", safe_host, _remote_install_script()],
         check=True,
         capture_output=True,
         text=True,
+        stdin=subprocess.DEVNULL,
     )
     return _verify_remote_sha_output("azure", safe_host, proc.stdout, expected_hashes)
 
@@ -320,12 +322,14 @@ def deliver_to_gcp(
     subprocess.run(
         [gcloud_exe, "compute", "scp", str(tar_path), f"{safe_instance}:/tmp/pkg85_jetson_bundle.tgz", *common_flags],
         check=True,
+        stdin=subprocess.DEVNULL,
     )
     proc = subprocess.run(
         [gcloud_exe, "compute", "ssh", safe_instance, *common_flags, f"--command={_remote_install_script()}"],
         check=True,
         capture_output=True,
         text=True,
+        stdin=subprocess.DEVNULL,
     )
     return _verify_remote_sha_output("gcp", safe_instance, proc.stdout, expected_hashes)
 

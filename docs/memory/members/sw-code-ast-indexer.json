@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-3.8-flash-high",
   "killed": false,
-  "transcript_kb": 255.0,
+  "transcript_kb": 270.0,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/sw-code-ast-indexer.json",
@@ -23,20 +23,20 @@
     ".agents/skills/shadow-*"
   ],
   "latest_index_refresh": {
-    "git_head": "10de39b5e75590d9fd244e953933a89c922d65dc",
+    "git_head": "45198926b7089a6e486a0a721733eddf54422018",
     "system_index": {
-      "files": 6999,
-      "source_files_hashed": 2023,
-      "symbols": 6469,
-      "python_ast": 3814,
+      "files": 7004,
+      "source_files_hashed": 2026,
+      "symbols": 6494,
+      "python_ast": 3839,
       "rust_lexical": 2655,
-      "local_python_import_edges": 483,
+      "local_python_import_edges": 488,
       "missing_tracked_files": 0,
       "python_parse_errors": 0
     },
     "worktree_ast_index": {
-      "symbols_catalog_entries": 4897,
-      "call_edges_entries": 85,
+      "symbols_catalog_entries": 4910,
+      "call_edges_entries": 88,
       "dataflow_and_schemas_entries": 21,
       "blast_radius_view_entries": 13,
       "rust_controller_src_modules": 28,
@@ -51,16 +51,17 @@
       "python_quality_atlas_modules": 9,
       "python_research_pilot_dirs": 4,
       "python_research_pilot_modules": 13,
-      "active_referenced_scripts": 59,
+      "active_referenced_scripts": 61,
       "unreferenced_auxiliary_scripts_do_not_extend": 4
     },
     "parity_status": {
-      "indexed_symbol_files": 361,
+      "indexed_symbol_files": 363,
       "changed_since_anchor": [],
       "missing": [],
       "dirty_now": [
-        "external_frameworks/movy/crates/movy-fuzz/src/solver.rs",
-        "scripts/movy_dual_solver_sync_orchestrator.py"
+        "scripts/ops/batch_verify_100plus_catalog.py",
+        "scripts/ops/shadow_overwatch_status.py",
+        "scripts/ops/sync_jetson_leontief_cross_node.py"
       ]
     }
   },

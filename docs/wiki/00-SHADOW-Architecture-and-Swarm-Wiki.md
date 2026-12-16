@@ -81,8 +81,8 @@ $$\text{Quelle} \rightarrow \text{Caller} \rightarrow \text{Eingabe} \rightarrow
 - **Tier 1 — Edge Sensor:** NVIDIA Jetson Orin Nano (`192.168.178.36:22`).
 - **Tier 2 — Local Worktrees & LAN Neo4j:** `Shadow1` (`feat/movy-01-06-integration`), `Shadow1-PKG28C-Uebergabe` (`36eed4d`), `Shadow1-main` (`0ab16ba`) + Neo4j PC (`192.168.178.41:7474/:7687`).
 - **Tier 3 — Heavy Verification VMs:**
-  - **Azure VM `shadow-control`:** `Standard_E8ds_v4` (`40.90.237.97`, `eastus`, Zone `1`, `8 vCPU / 64 GiB RAM / 265 GB NVMe + 500 GB PremiumV2`, 3-Schichten `/srv/shadow/ref`, `/mnt/shadow-stage`, `/opt/shadow/current`).
-  - **GCP VM `shadow-control`:** `project-6edb9a2f-24f9-4dec-a8c` (`europe-west3-a`, `project-6edb9a2f-24f9-4dec-a8c`, `12 vCPU / 96 GiB RAM`, IAP).
+  - **Azure VM `shadow-control`:** `Standard_E8ds_v4` (`public IP 20.55.83.42`, `eastus`, Zone `1`, `8 vCPU / 64 GiB RAM / 265 GB NVMe + 500 GB PremiumV2`, 3-Schichten `/srv/shadow/ref`, `/mnt/shadow-stage`, `/opt/shadow/current`).
+  - **GCP VM `shadow-control`:** `project-6edb9a2f-24f9-4dec-a8c` (`europe-west3-a`, `project cs-poc-ztew0bop6s0tpsplajemt7d`, `12 vCPU / 96 GiB RAM`, IAP).
 - **Tier 4 — Cloud Knowledge & CI Portals:** `shadow-memory-search` + `shadow1-resource.cognitiveservices.azure.com` (`swedencentral`), `shadow-memory-cosmos`, Azure DevOps (`dev.azure.com/shadowbug/shadow`), GitHub (`SHADOWBASAR/Shadow1`).
 
 ---
@@ -99,7 +99,7 @@ $$\text{Quelle} \rightarrow \text{Caller} \rightarrow \text{Eingabe} \rightarrow
 - **`PKG-29`:** Kanonische Defekt-Taxonomie (`canonical_defect_taxonomy.json`), `gitops_guard.py check-doc-integrity`, atomare Git-Commits & Cloud-Memory-Sync *(Lokal `[PASS]`)*.
 - **`PKG-30` & `PKG-40`:** 5-Prüfer-Selbsttest (`pkg40_five_checkers_self_audit`), `NonVacuityStatus` (`Default = Unchecked`), `main.rs:2547–2612`-Fixes, fail-closed `TypeTag`-BCS (`parallax_fork.rs`), Golden-Vectors Rust $\equiv$ Python *(Lokal `[PASS]`: `141/141` Rust, `28/28` Python)*.
 - **`PKG-31` & `PKG-42`:** 9-Graphen-Schemata + `HelixDB` + `LadybugDB` + `ArcadeDB` + `FalkorDB` + `TD-Hypergraph/MAGE` + `qFHRR/GHRR/FPE/VFT` HDC.
-- **`PKG-32`, `PKG-39` & `PKG-43`:** Alle `41` Quality-Atlas- & Voll-Proaktiven 3-Schichten-Supra-DIIM/Leontief-Dateien + Zero-JSON-Binärbus (`libmdbx` + Arrow/DLPack + `rkyv`/BCS) + 3-Knoten-Roofline (`Azure 40.90.237.97` + `Jetson MAXN_SUPER` + `16-GB-PC GTX 1060`).
+- **`PKG-32`, `PKG-39` & `PKG-43`:** Alle `41` Quality-Atlas- & Voll-Proaktiven 3-Schichten-Supra-DIIM/Leontief-Dateien + Zero-JSON-Binärbus (`libmdbx` + Arrow/DLPack + `rkyv`/BCS) + 3-Knoten-Roofline (`Azure public IP 20.55.83.42` + `Jetson MAXN_SUPER` + `16-GB-PC GTX 1060`).
 - **`PKG-33A/33B` & `PKG-41`:** Direkter Einzel-Framework-Ertragstest (`1..7`), 7-Orakel-Vorfütterung, `Movy concolic.rs (_ BitVec 256)` + `SmarTrim` + `PonDeReplay` & symbiotisches `Movy + Belobog` Tandem (`64-Slot`-Ringpuffer).
 - **`PKG-34..36` & `PKG-44..46`:** Dual-Cloud Code-/AST-/Wissens-Vektorindex (`GCP Vertex AI Vector Search + RagCorpus + Context Cache` & `Azure Foundry IQ + Cosmos DB`), Kusto KQL (`ShadowCallerTrace_CL` + `ShadowAcceptance_CL`), 7-Gruppen-VM-Upload-Manifest & `T0–T3` Schnelltest-Leiter.
 

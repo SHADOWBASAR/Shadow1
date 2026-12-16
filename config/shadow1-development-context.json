@@ -7,7 +7,7 @@
   "capabilities_registry": "config/shadow1_capabilities_mcp_skills_registry.json",
   "skill": ".agents/skills/shadow1-development-context/SKILL.md",
   "context": {
-    "git_revision_command": "git rev-parse --show-toplevel HEAD",
+    "git_revision_command": "git -C C:/Users/User/Desktop/Shadow1 rev-parse --show-toplevel HEAD",
     "max_search_results": 5,
     "source_identity": ["path", "line", "commit", "sha256"],
     "navigation": "docs/00-NAVIGATION-HUB.md",
@@ -49,6 +49,11 @@
           "name": "shadow1_build_status",
           "scope": "Read Azure DevOps pipeline 1 in shadowfuck/shadow",
           "verification": "live_read_verified"
+        },
+        {
+          "name": "shadow1_git_context",
+          "scope": "Read branch, revision and tracked-change state from the Shadow1 checkout",
+          "verification": "local_git_verified"
         },
         {
           "name": "shadow1_ci_overview",

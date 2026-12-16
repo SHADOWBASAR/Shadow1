@@ -11,6 +11,7 @@ description: Coordinate SHADOW project work for its verified owner, delegate bou
 - Umgebungen aus [Konfiguration](config/environments.json), Datenverträge aus [Schemas](schemas/README.md), Auftrag aus [Koordination](docs/coordination.json) ermitteln.
 - **O(1)-Memory & Vollarchitektur-Schutz:** Nach `/compact` oder Neustart zuerst [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) + [`docs/00-MASTER-INDEX.json`](docs/00-MASTER-INDEX.json) lesen. [`docs/00-MASTER-ARCHITECTURE-PLAN.md`](docs/00-MASTER-ARCHITECTURE-PLAN.md) (`L1–EOF`) niemals umschreiben oder kürzen — Fachabschnitte gezielt per `StartLine..EndLine` lesen; `implementation_plan.md` niemals komplett laden.
 - Cloud-Suchergebnisse gegen Git-Revision und Quelldatei prüfen. Veröffentlichungen durch den jeweiligen Jobbeleg zuordnen.
+- Für gezielte Code- und Architektursuche sowie defensive CI-Diagnose die [Entwicklungskontext-Regel](.agents/rules/shadow1-development-context.md), den [Skill](.agents/skills/shadow1-development-context/SKILL.md) und den [MCP- und Quellenwegweiser](config/shadow1-development-context.json) verwenden.
 <!-- SHADOW-CANONICAL-ROUTING END -->
 
 <!-- SHADOW-SWARM-PROTECTION BEGIN -->

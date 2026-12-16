@@ -232,7 +232,7 @@ def memory_health(environ: Mapping[str, str] | None = None) -> dict[str, Any]:
 
 def _require_partition_key(container: Any) -> None:
     metadata = container.read()
-    partition = metadata.get("partitionKey", {})
+    partition = metadata.get("partitionKey") if isinstance(metadata, Mapping) else None
     if not isinstance(partition, Mapping) or partition.get("paths") != ["/agent_env"]:
         raise CosmosMemoryError("existing Cosmos container must use exactly /agent_env")
 
@@ -269,9 +269,9 @@ def read_memory(
 ) -> dict[str, Any]:
     if agent_env not in {"dev", "staging", "prod"}:
         raise CosmosMemoryError("agent_env must be dev, staging, or prod")
-    active_container = container if container is not None else (container_factory or get_container_client)()
     if not RECORD_ID.fullmatch(record_id):
         raise CosmosMemoryError("invalid curated record id")
+    active_container = container if container is not None else (container_factory or get_container_client)()
     _require_partition_key(active_container)
     item = active_container.read_item(item=record_id, partition_key=agent_env)
     cleaned = _clean_item(item)

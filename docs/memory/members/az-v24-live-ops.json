@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "az-v24-live-ops",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-high",
+  "killed": false,
+  "transcript_kb": 330.4,
+  "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
+  "post_compact_reload_order": [
+    "docs/memory/members/az-v24-live-ops.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 348,
+      "time": "2026-12-14 06:00:18",
+      "report": "@coordinator Blocker on `external_frameworks/movy` Linux release build at `821289e1`/`de29ff68`: `crates/movy/src/sui/replay.rs:122:42` fails with `error[E0277]: the trait bound TrivialBackStore<RocksCachedStore<GraphQlDatabase>, CachedStore<GraphQlDatabase>>: ObjectStoreCachedStore is not satisfied` (only `CachedStore<T>` and `RocksCachedStore<T>` impl `ObjectStoreCachedStore` in `crates/movy-replay/src/db.rs`). Need `fw-movy-builder` fix in `replay.rs` or `movy-replay/src/db.rs` before `/usr/local/bin/movy` can be rebuilt. Proceeding now with `de29ff68` checkout, `shadow-rust-controller`, NVMe `/mnt/shadow_nvme/ipc` migration, services, and 189k/79k graph expansion."
+    },
+    {
+      "seq": 350,
+      "time": "2026-12-14 06:43:05",
+      "report": "@coordinator [done] #339/#345/#349 Azure Heavy Node (`20.55.83.42`) Live Rollout on **`46e8d9e89c7f3c9b24226a2df90e931b0cbcb155`** complete (`0` DB resets, `0` deletions):\n\n1. **Binaries Built & Installed (`0` errors):**\n   - `/usr/local/bin/shadow-rust-controller` (`de29ff68`, `rust_controller/` unchanged in `46e8d9e8`): sha256 `fe40a438f3d744fb482d63378c84ba3bd01cff6faa1db418ff5306f42a001590` (backup `.bak_74cf6b3c`: `fbfe18346efb7e5043afa7712f538754a1da67fe47fcd841a941aad5cda16d76`)\n   - `/usr/local/bin/movy` (`46e8d9e8`, `CARGO_TARGET_DIR=/mnt/build_movy`): sha256 `82f659019922f724e6c173d62309b2801319a43006d0327969ebb318b1549ee4` (backup `.bak_74cf6b3c`: `79052ce3b0ea61f349185aff72f96cc32945894379d8315896e4265aa0b7860c`)\n\n2. **`/dev/shm` -> NVMe SSD (`/dev/sdb1`) Migration:**\n   - `/dev/shm/shadow_movy_workers` (`32G`, `173` dirs) rsynced to `/mnt/shadow_nvme/shadow_movy_workers` & symlinked; stale `shadow_skry_*` archived to `/mnt/shadow_nvme/skry_tmp_archive/`.\n   - `/dev/shm/shadow_ipc` (`424` items) rsynced to `/mnt/shadow_nvme/ipc`; `/srv/shadow/prod/ipc` **bind-mounted** (`mount --bind /mnt/shadow_nvme/ipc /srv/shadow/prod/ipc`, `295G` / `242G` free) so `sync_unified_multi_graph.py:4175` (`_resolve_private_ipc_dir` rejects symlinks) and `:3020` (`_sanitize_local_dir` allows `/srv/shadow`) pass cleanly; `/dev/shm/shadow_ipc` symlinked -> `/mnt/shadow_nvme/ipc`.\n   - `/dev/shm` now **`89M / 32G` (`1%` used, `32G` free)**.\n   - `/etc/shadow-svc/shadow.env` (backup `.bak_pre_v24`) updated with `SHADOW_NODE_ROLE=azure_heavy_verifier`, `SHADOW_IPC_DIR=/srv/shadow/prod/ipc`, `SHADOW_IPC_ROOT=/srv/shadow/prod/ipc`, `SHADOW_CPG_EXPAND_SYSTEM_PACKAGES=1`, `SHADOW_MAX_SKRY_TARGETS=0`, `SHADOW_SYNTH_MAX_TARGETS=64`, `MOVY_MAX_STARTUP_SEEDS=1024`, `SHADOW_MOVY_SOLVER_TIMEOUT_MS=45000`, `SHADOW_MOVY_SOLVER_COMPLEX_TIMEOUT_MS=120000`, `SHADOW_SKRY_TIMEOUT_SECS=300`, `SHADOW_MOVY_ROCKS_CACHE_DIR=/mnt/shadow_nvme/movy_rocks_cache`.\n   - `/etc/systemd/system/shadow-ptb-verifier.service` (backup `.bak_pre_v24_1`) updated to `--max-extra-sat 256 --max-queue-candidates 512` + `/srv/shadow/prod/ipc`.\n\n3. **Services & Verifiers:**\n   - Active: `shadow-rust-controller`, `shadow-movy-orchestrator`, `shadow-formal-worker` (`0` `Errno 28`, Z3+cvc5 races `#15196+` green), `shadow-prometheus-exporter`, `shadow-sui-fork-9002`, `shadow-sui-fork-9006`. Tools in `/usr/local/bin/`: `sui-prover`, `boogie`, `z3`, `cvc5`, `revela`, `move-scanner`, `knowdit`, `skry`.\n   - `shadow-ptb"
+    }
+  ]
+}

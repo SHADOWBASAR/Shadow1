@@ -1,18 +1,19 @@
 {
   "schema_version": 1,
   "verified_on": "2026-12-10",
-  "status": "DEALLOCATED_ARCHIVE",
-  "archive_note": "VM 40.90.237.97 deallocated and archived; formal verification and database services migrated to GCP Node 2 (instance-20261210-151437) in Frankfurt",
+  "status": "ACTIVE",
+  "active_note": "VM shadow-azure-worker (20.55.83.42, Standard_E8ds_v4, 64 GiB RAM) active in eastus zone 1 (rg-ersinb-6722); historical 40.90.237.97 archived",
   "cloud_provider": "azure",
   "resource_group": "SHADOW-CONTROL_GROUP",
   "region": "eastus",
   "zone": "1",
   "vm": {
-    "name": "shadow-control",
+    "name": "shadow-azure-worker",
     "sku": "Standard_E8ds_v4",
     "vcpus": 8,
     "memory_gib": 64,
-    "public_ip": "40.90.237.97",
+    "public_ip": "20.55.83.42",
+    "private_ip": "172.16.0.4",
     "ssh_user": "azureuser",
     "max_movy_workers": 6
   },

@@ -1,4 +1,5 @@
 """Publish a revision-bound lookup table for plan sections and Mermaid sources."""
+import argparse
 import hashlib
 import json
 import re
@@ -45,6 +46,8 @@ def sections(content: str, path: str, revision: str) -> tuple[list[dict], list[d
     fence = None
     start = None
     lines = content.splitlines()
+    open_headings = []
+    anchor = None
     for number, line in enumerate(lines, 1):
         marker = re.match(r"^ {0,3}(`{3,}|~{3,})(.*)$", line)
         if fence is not None:
@@ -79,93 +82,113 @@ def sections(content: str, path: str, revision: str) -> tuple[list[dict], list[d
             fence = marker[1]
             start = number if marker[2].strip().lower() == "mermaid" else None
             continue
-        title = re.match(r"^ {0,3}#{1,6}\s+(.+)$", line)
+        explicit_anchor = re.fullmatch(r'\s*<a id="([^"]+)"></a>\s*', line)
+        if explicit_anchor:
+            anchor = explicit_anchor[1]
+            continue
+        title = re.match(r"^ {0,3}(#{1,6})\s+(.+)$", line)
         if title:
-            heading = title[1].strip()
-            entries.append(dict(kind="heading", heading=heading, start=number))
+            level = len(title[1])
+            heading = title[2].strip()
+            while open_headings and open_headings[-1]["level"] >= level:
+                open_headings.pop()["end"] = number - 1
+            entry = dict(kind="heading", heading=heading, level=level,
+                         start=number, end=len(lines),
+                         trail=[parent["heading"] for parent in open_headings] + [heading])
+            if anchor:
+                entry["anchor"] = anchor
+            entries.append(entry)
+            open_headings.append(entry)
+        if line.strip():
+            anchor = None
     if start is not None:
         raise ValueError(f"Unclosed Mermaid block at line {start} in {path}")
     return entries, mermaids
 
 
+CONTROL_JSON = (
+    "config/environments.json",
+    "config/architecture_source_inventory.json",
+    "docs/coordination.json",
+    "docs/progress.json",
+    "docs/00-MASTER-INDEX.json",
+    "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+    "docs/memory/CAPABILITY_TRACE_INDEX.json",
+    "docs/memory/COMPONENT_AND_PIPELINE_LEDGER.json",
+)
+
+
+def json_paths(value, pointer=""):
+    """Index structural JSON references without exporting field values."""
+    yield {"kind": "json_pointer", "pointer": pointer, "type": type(value).__name__}
+    if isinstance(value, dict):
+        for key, child in value.items():
+            token = key.replace("~", "~0").replace("/", "~1")
+            yield from json_paths(child, f"{pointer}/{token}")
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--worktree", action="store_true", help="Inspect local files against HEAD")
+    parser.add_argument("--out", type=Path, default=Path("out/plan_sections.json"))
+    args = parser.parse_args()
     revision = git("rev-parse", "HEAD").decode().strip()
     roots = [
-        "implementation_plan.md",
-        "shadow1_full_architecture_master_plan.md",
-        "docs/00-MASTER-ARCHITECTURE-PLAN.md",
-        "docs/plans"
+        "README.md", "implementation_plan.md", "shadow1_full_architecture_master_plan.md",
+        "docs/00-MASTER-ARCHITECTURE-PLAN.md", "docs/00-NAVIGATION-HUB.md",
+        "docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md", "docs/plans", "schemas",
+        *CONTROL_JSON,
     ]
-    
-    # 1. Discover committed files in git tree
-    committed_names = set()
-    try:
-        raw_names = git("ls-tree", "-r", "--name-only", "-z", revision, "--", *roots)
-        for name in raw_names.decode().split("\0"):
-            if name.lower().endswith(".md"):
-                committed_names.add(name)
-    except Exception:
-        pass
 
-    # 2. Discover worktree files on disk (covers CAP44 and modified plan files)
-    all_names = set(committed_names)
-    for root_str in roots:
-        root_path = Path(root_str)
-        if root_path.is_file() and root_path.suffix.lower() == ".md":
-            all_names.add(root_path.as_posix())
-        elif root_path.is_dir():
-            for p in root_path.rglob("*.md"):
-                all_names.add(p.as_posix())
+    def included(name):
+        return name.endswith(".md") or name in CONTROL_JSON or (
+            name.startswith("schemas/") and name.endswith(".json")
+        )
 
-    sorted_names = sorted(all_names)
+    raw_names = git("ls-tree", "-r", "--name-only", "-z", revision, "--", *roots)
+    committed_names = {name for name in raw_names.decode().split("\0") if included(name)}
+    names = committed_names
+    if args.worktree:
+        names = {path.as_posix() for root in map(Path, roots)
+                 for path in (root.rglob("*") if root.is_dir() else [root])
+                 if path.is_file() and included(path.as_posix())}
+
     files = []
     all_mermaids = []
-
-    for name in sorted_names:
-        p = Path(name)
-        data = None
-        if p.is_file():
-            data = p.read_bytes()
-        elif name in committed_names:
-            data = git("show", f"{revision}:{name}")
-        else:
-            continue
-
+    for name in sorted(names):
+        data = Path(name).read_bytes() if args.worktree else git("show", f"{revision}:{name}")
         try:
-            content_str = data.decode("utf-8-sig")
-            file_entries, file_mermaids = sections(content_str, name, revision)
+            if name.endswith(".md"):
+                entries, diagrams = sections(data.decode("utf-8-sig"), name, revision)
+                for diagram in diagrams:
+                    diagram["source_mode"] = "worktree" if args.worktree else "commit"
+                all_mermaids.extend(diagrams)
+            else:
+                entries = list(json_paths(json.loads(data)))
         except (ValueError, UnicodeError) as error:
             raise ValueError(f"{name}: {error}") from error
+        files.append(dict(path=name, sha256=hashlib.sha256(data).hexdigest(), entries=entries))
 
-        files.append({
-            "path": name,
-            "sha256": hashlib.sha256(data).hexdigest(),
-            "entries": file_entries
-        })
-        all_mermaids.extend(file_mermaids)
-
-    out = Path("out/plan_sections.json")
-    out.parent.mkdir(exist_ok=True)
+    out = args.out
+    out.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "commit": revision,
         "git_revision": revision,
+        "source_mode": "worktree" if args.worktree else "commit",
         "summary": {
             "total_files": len(files),
             "total_mermaid_diagrams": len(all_mermaids),
             "cap44_covered": any("CAP44" in f["path"] for f in files),
-            "stages_covered": sum(1 for f in files if "docs/plans/stages" in f["path"]),
-            "sections_covered": sum(1 for f in files if "docs/plans/sections" in f["path"]),
+            "stages_covered": sum(1 for f in files if f["path"].startswith("docs/plans/stages/")),
+            "sections_covered": sum(1 for f in files if f["path"].startswith("docs/plans/sections/")),
         },
         "mermaid_diagrams": all_mermaids,
         "files": files,
         "render_status": {
-            "attempted_tool": "@mermaid-js/mermaid-cli@11.4.2",
-            "node_version": "v26.13.0",
-            "blocker": "Node.js v26.13.0 CJS loader incompatibility with puppeteer@23.11.1 (yauzl SyntaxError: Unexpected end of input)",
-            "fallback_validator": "Built-in AST/Syntax Validator",
-            "syntax_valid_count": sum(1 for m in all_mermaids if m.get("syntax_valid")),
-            "all_syntax_valid": all(m.get("syntax_valid") for m in all_mermaids),
-        }
+            "rendered": False,
+            "syntax_valid_count": sum(m["syntax_valid"] for m in all_mermaids),
+            "all_syntax_valid": all(m["syntax_valid"] for m in all_mermaids),
+        },
     }
     out.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Indexed {len(files)} files and {len(all_mermaids)} Mermaid diagrams into {out}")

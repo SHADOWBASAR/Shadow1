@@ -13,6 +13,10 @@ python scripts/indexing/check_editor_handoff.py --board BOARD_UUID --request REQ
 
 Der Befehl liest nur das benannte Board. Ein Treffer bestätigt eine Nachricht auf diesem Board mit der genannten Revision. Der fachliche Nachweis steht im zugehörigen Test oder Artefakt. Eine abweichende Revision oder fehlende Nachricht ergibt Exitcode 1. Bei offenen Änderungen zusätzlich den Arbeitsbaum prüfen.
 
+**CAP32 bis CAP40:** [Gemeinsame Architekturzeichnung](00-MASTER-ARCHITECTURE-PLAN.md#cap32-cap40-systemansicht) und [Implementierung mit Prüfnachweisen](../implementation_plan.md#cap32-cap40-umsetzung-und-nachweise).
+
+**Architekturindex:** Der Clean-Index-Workflow erzeugt mit `python scripts/indexing/build_plan_sections.py` die Datei `out/plan_sections.json` aus Git. Sie enthält Markdown-Abschnitte mit Zeilenbereichen, Mermaid-Fundstellen und JSON-Pointer für Status, Architekturindizes und Schemas. Lokale Entwürfe mit `--worktree --out out/plan_sections_worktree.json` prüfen. Suchtreffer anhand von Quelle, Modus und Revision zuordnen.
+
 ### Wo suche ich für diese Frage?
 
 | Kernressource | Zweck & Suchfokus | Einstieg |
@@ -213,3 +217,9 @@ Originalberichte dauerhaft im VM- und Desktop-Shadow1; SHA256 geprüft.
 ### Recherchezugang: neue formale Methoden und Gesamtintegration, 24.11.2026
 
 Für TGMS/TOKI/ReplaySCM/COAT, bitemporale Strukturrevision, Leontief-/HDC-Zahlen, konkrete Movy-Flags und offene Abnahmepakete direkt zu [implementation_plan.md §31.17.19](../implementation_plan.md#formal-structure-revision-review-20261124). Quellen und getrennte Codex-/Astra-/Router-Prüfungen: [Manifest](plans/antigravity-20261124/source-manifest.json), Schlüssel formal_methods_review_20261124. Ausführung weiter über current_execution; den umfangreichen Quelltext nicht als neue globale Regeldatei einlesen.
+
+### Entwicklungs-CI und Projektsuche
+
+- Azure DevOps verwendet aktuell [shadowfuck/shadow](https://dev.azure.com/shadowfuck/shadow). Pipeline 1 liest `azure-pipelines.yml` aus `SHADOWBASAR/Shadow1` auf `main`. Build 1 scheiterte bei der Agentenzuweisung im Pool Azure Pipelines. Die historischen Organisationslinks bleiben in den datierten Berichten nachvollziehbar.
+- Für defensive Projektdokumentation und Entwicklungsnachweise dienen `config/index_allowlist.json` und die vorhandenen Generatoren unter `scripts/indexing/` als Ausgangspunkt. Veröffentlichte Einträge enthalten Git-Revision, Quellpfad und Zeilenbereich.
+- Elastic Cloud ist als Suchziel vorgesehen. Endpoint und CI-Zugang gehören in die jeweilige Umgebungs- und Geheimnisverwaltung. Für einen ersten Suchindex eignen sich Projektnavigation, Schnittstellenschemata und freigegebene CI-Nachweise.

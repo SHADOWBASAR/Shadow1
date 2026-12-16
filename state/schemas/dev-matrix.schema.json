@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "dev-matrix",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "git_snapshot": {
+      "type": "object",
+      "properties": {
+        "commit_sha": {
+          "type": "string",
+          "pattern": "^(?:[0-9a-f]{40}|[0-9a-f]{64})$"
+        },
+        "tracked_paths": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rust_source_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "python_source_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "move_source_files": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cargo_manifests": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "move_manifests": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "commit_sha",
+        "tracked_paths",
+        "rust_source_files",
+        "python_source_files",
+        "move_source_files",
+        "cargo_manifests",
+        "move_manifests"
+      ],
+      "additionalProperties": false
+    },
+    "modules": {
+      "type": "object",
+      "properties": {
+        "rust": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
+              }
+            },
+            "required": [
+              "name",
+              "path",
+              "version"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "python": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
+              }
+            },
+            "required": [
+              "name",
+              "path",
+              "version"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "move": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
+              }
+            },
+            "required": [
+              "name",
+              "path",
+              "version"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "rust",
+        "python",
+        "move"
+      ],
+      "additionalProperties": false
+    },
+    "version_drift": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "component": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expected_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "observed_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "match",
+              "drift",
+              "unknown"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1
+          }
+        },
+        "required": [
+          "component",
+          "expected_version",
+          "observed_version",
+          "status",
+          "source"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "git_snapshot",
+    "modules",
+    "version_drift"
+  ],
+  "additionalProperties": false
+}

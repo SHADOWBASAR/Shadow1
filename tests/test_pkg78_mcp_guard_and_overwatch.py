@@ -235,12 +235,13 @@ def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def _fake_probe(host: str, port: int, timeout_s: float = 1.5) -> dict[str, Any]:
+        is_azure = host in ("40.90.237.97", "20.55.83.42")
         return {
             "host": host,
             "port": port,
-            "reachable": host == "40.90.237.97",
+            "reachable": is_azure,
             "latency_ms": 12.5,
-            "error": None if host == "40.90.237.97" else "TimeoutError",
+            "error": None if is_azure else "TimeoutError",
         }
 
     monkeypatch.setattr(overwatch, "_probe_tcp", _fake_probe)

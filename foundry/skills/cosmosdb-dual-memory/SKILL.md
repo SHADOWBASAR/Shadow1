@@ -46,3 +46,10 @@ Exposed tools:
 ## Schema
 
 Records must validate against `foundry/cosmos/cosmos-memory-schema.json`. Required high-level fields include `id`, `schema_version`, `agent_env`, `record_type`, `summary`, `provenance`, `evidence_grade`, `facts`, and `review`.
+
+## SHADOW routing and verification
+
+- OpenClaw role: `shadow-db-cosmos`. Resolve the environment from the work request and check the active adapter configuration before a read.
+- Use only the dedicated curated agent-memory container (`enterprise_memory/shadow_shared_memory` where registered), with exactly the partition key `/agent_env`. The project container and its `/project` partition belong to a different workload. If the identity or partition contract cannot be verified, stop with the configuration gap.
+- For a curated record, emit its record ID, environment, source revision or artifact reference, original evidence grade and review state. Confirm approved dev or staging writes by reading that exact ID back from the same partition. Production is read-only.
+- This adapter does not authorize access to the existing SHADOW graph, corpus or evidence databases. Any separate OpenClaw graph must use its own storage and authorization.
