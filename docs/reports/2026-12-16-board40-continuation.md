@@ -54,3 +54,17 @@ Direkt beauftragt: Framework-Engineer für Azure, Knowledge-Engineer für Graphe
 4. CPG/L2/Jetson-Receipts vom zuständigen echten Publisher erneuern und tatsächliche Rust/UCB-Leserwirkung separat belegen. Keine Receipts aus Dateinamen/Zählerständen erfinden.
 
 **Keine VM durch diesen Coordinator neu gestartet, keine Binary ersetzt, kein DB-/Corpusreset, keine autonomen Exploit-/PTB-Kampagnen gestartet. E2/E3 nicht hochgestuft; `full_loop_accepted=false`.**
+
+## Nachtrag: Ressourcen und konkrete Statusreparatur
+
+Die drei korrigierten Berichte erhielten unabhängig PASS für Text-/Evidenzkonsistenz (keine VM-Abnahme) und wurden als `9d1a97427b2c5ae067a32427a2c4822ce103604f` gepusht. [GitHub49710058459](https://github.com/SHADOWBASAR/Shadow1/actions/runs/49710058459) ist erfolgreich.
+
+Neue GCP-Primary-Abfragen jeweils Exit0: CPUQuotaPerSecUSec/MemoryMax=infinity, OrchestratorMemoryCurrent3984089088Bytes; 12Worker konfiguriert. IPC ist laut `findmnt` tatsächlich **tmpfs**, keine SSD. RocksCache-Env-Eintrag wurde nicht ausgegeben. Statusdatei03:25:47UTC meldet81.28GBfreienRAM, 12SlotsRESTARTED mitLaufzeit00:00, KuzuBatchsubproc_timeout25s und2065LeontiefPriors. GespeichertegRPCReceipts/historischeZähler sind kein aktueller öffentlichergRPC/Pyth- oder RustReadernachweis.
+
+Konkreter Fehler im Gaststatus: `EXECUTED_OK` trotz statischerAnalyseExit2 (`unexpected argument '--epoch'`) undFuzzExit0mitCompilerfehler. LokaleUrsache: `_execute_bounded_movy_target_run` verwendete `static_rc==0 OR fuzz_rc==0`. Repariert durch strikteBeiderfolgsklassifizierung mit Zeitüberschreitung/fehlendenResultaten/ungültigenExitcodes/CLI-Compilerfehlern als Fehler. `status_reasons` dokumentiertTeilfehler; Fehlerkennungvor240ZeichenTailkürzung; fehlendeNichtDictResultateverursachenkeinenUnpackingAbsturz. KeineCLIArgumente,Zielwahl,TimingoderVMKonfigurationverändert.
+
+Integrationstest nachCoordinatorRandfallfix: `python3 -m pytest -p no:cacheprovider -q tests/test_v24_dynamic_execution_status.py tests/test_pkg66_knowdit_skry_movy17_gcp_loop.py -k "dynamic_movy or execute_bounded or execute_missing or false_returncode or run_bounded or select_gcp_dynamic_knn_movy_targets"` → **23passed,6deselected,Exit0**; CrateGuard28/oktrue/Exit0; DiffcheckExit0. **NichtaufVMsdeployed.**
+
+SonarMCP: mainOK, keineFeaturecommitabnahme. GitLabPipeline3205417712failedfür290d4f05. SeparateMCPGitHub/CodeRabbit/AuthfehlerändernnichtdenerfolgreichendirektenGitHubCLIReadback. Elasticistjetzterreichbar,konkreteFunktionssuche0Treffer.
+
+OwnernenntMOVY06; lokaleMOVY06IntegrationsdateienundManifestversion0.0.4bleibengetrennt. Boardweiter357; keinefremdenBridge-/JetsonWIPübernommen. DieVMPartnerclaims354–356habenweiterkeinebeobachteteÜbergabe.
