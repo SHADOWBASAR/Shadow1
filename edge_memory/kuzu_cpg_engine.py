@@ -1683,6 +1683,158 @@ class KuzuCpgEngine:
             except Exception:
                 pass
 
+    def _ensure_cpg_ingestion_state_table_unlocked(self) -> None:
+        """Create the tiny CPG ingestion-state table used to skip unchanged rebuild writes.
+
+        This is intentionally separate from graph fact tables: it records only the
+        deterministic source/input digest for ``populate_ast_cfg_cpg_from_sources``
+        and lets repeated timer/service invocations avoid re-MERGEing the same
+        large AST/CFG/CPG graph into Kùzu.
+        """
+        self._execute_missing_ddl(
+            [
+                """CREATE NODE TABLE IF NOT EXISTS CpgIngestionStateNode (
+                    state_id STRING,
+                    source_digest STRING,
+                    files_digest STRING,
+                    aux_digest STRING,
+                    files_count INT64,
+                    aux_count INT64,
+                    updated_at STRING,
+                    PRIMARY KEY (state_id)
+                )"""
+            ],
+            "CPG Ingestion State",
+        )
+
+    @staticmethod
+    def _hash_path_for_cpg_digest(path: Path, base: Optional[Path] = None) -> Dict[str, Any]:
+        """Return a stable content fingerprint for one CPG input path."""
+        try:
+            rp = Path(path).resolve()
+            st = rp.stat()
+            h = hashlib.sha256()
+            with rp.open("rb") as fh:
+                for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+                    h.update(chunk)
+            rel = str(rp.relative_to(base)) if base is not None else str(rp)
+            return {"path": rel.replace("\\", "/"), "size": int(st.st_size), "sha256": h.hexdigest()}
+        except Exception as exc:
+            return {"path": str(path).replace("\\", "/"), "error": str(exc)}
+
+    def _build_cpg_ingestion_digest_unlocked(
+        self,
+        *,
+        package_dirs: Any,
+        move_files: Sequence[Path],
+        aux_inputs: Dict[str, List[Path]],
+        movy_analysis_json: Any,
+        treetrace_json: Any,
+        expand_system: bool,
+    ) -> Dict[str, Any]:
+        """Fingerprint all sources that can affect CPG expansion.
+
+        The digest is computed before parsing and includes discovered Move files,
+        auxiliary files, explicit Movy/TreeTracer arguments and selected env roots.
+        It deliberately does not include current DB counts, so an unchanged source
+        tree maps to a true no-op even when timers reopen the same Kùzu store.
+        """
+
+        raw_items = [str(x) for x in _raw_pkg_items(package_dirs)]
+        bases: List[Path] = []
+        for item in _raw_pkg_items(package_dirs):
+            try:
+                p = Path(item).resolve()
+                bases.append(p if p.is_dir() else p.parent)
+            except Exception:
+                continue
+
+        def _best_base(p: Path) -> Optional[Path]:
+            try:
+                rp = p.resolve()
+                candidates = [b for b in bases if rp == b or rp.is_relative_to(b)]
+                if candidates:
+                    return max(candidates, key=lambda b: len(str(b)))
+            except Exception:
+                return None
+            return None
+
+        aux_flat: List[Path] = []
+        for key in sorted(aux_inputs):
+            aux_flat.extend(sorted(aux_inputs[key], key=lambda x: str(x)))
+
+        explicit_paths: List[Path] = []
+        for obj in (movy_analysis_json, treetrace_json):
+            for raw in _raw_pkg_items(obj):
+                try:
+                    p = Path(raw)
+                    if p.exists() and p.is_file():
+                        explicit_paths.append(p.resolve())
+                except Exception:
+                    continue
+
+        move_entries = [self._hash_path_for_cpg_digest(p, _best_base(p)) for p in sorted(move_files, key=lambda x: str(x))]
+        aux_entries = [self._hash_path_for_cpg_digest(p, _best_base(p)) for p in aux_flat]
+        explicit_entries = [self._hash_path_for_cpg_digest(p, _best_base(p)) for p in sorted(set(explicit_paths), key=lambda x: str(x))]
+        descriptor = {
+            "version": 1,
+            "raw_items": raw_items,
+            "expand_system": bool(expand_system),
+            "shadow_extra_cpg_roots": os.environ.get("SHADOW_EXTRA_CPG_ROOTS", ""),
+            "shadow_data_root": os.environ.get("SHADOW_DATA_ROOT", ""),
+            "shadow_ipc_dir": os.environ.get("SHADOW_IPC_DIR", "") or os.environ.get("SHADOW_IPC_ROOT", ""),
+            "move_files": move_entries,
+            "aux_files": aux_entries,
+            "explicit_files": explicit_entries,
+        }
+        files_digest = hashlib.sha256(json.dumps(move_entries, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        aux_digest = hashlib.sha256(json.dumps({"aux": aux_entries, "explicit": explicit_entries}, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        source_digest = hashlib.sha256(json.dumps(descriptor, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        return {
+            "source_digest": source_digest,
+            "files_digest": files_digest,
+            "aux_digest": aux_digest,
+            "files_count": len(move_entries),
+            "aux_count": len(aux_entries) + len(explicit_entries),
+        }
+
+    def _read_cpg_ingestion_state_unlocked(self) -> Optional[Dict[str, Any]]:
+        if self.conn is None or "CpgIngestionStateNode" not in self._list_tables_unlocked():
+            return None
+        rows, _ = self.query(
+            "MATCH (s:CpgIngestionStateNode {state_id: 'ast_cfg_cpg_sources'}) "
+            "RETURN s.source_digest, s.files_digest, s.aux_digest, s.files_count, s.aux_count, s.updated_at"
+        )
+        if not rows:
+            return None
+        row = rows[0]
+        return {
+            "source_digest": str(row[0] or ""),
+            "files_digest": str(row[1] or ""),
+            "aux_digest": str(row[2] or ""),
+            "files_count": int(row[3] or 0),
+            "aux_count": int(row[4] or 0),
+            "updated_at": str(row[5] or ""),
+        }
+
+    def _write_cpg_ingestion_state_unlocked(self, digest_info: Dict[str, Any]) -> None:
+        if self.conn is None:
+            return
+        self._ensure_cpg_ingestion_state_table_unlocked()
+        self.conn.execute(
+            "MERGE (s:CpgIngestionStateNode {state_id: 'ast_cfg_cpg_sources'}) "
+            "SET s.source_digest = $sd, s.files_digest = $fd, s.aux_digest = $ad, "
+            "s.files_count = $fc, s.aux_count = $ac, s.updated_at = $ts",
+            {
+                "sd": str(digest_info.get("source_digest") or ""),
+                "fd": str(digest_info.get("files_digest") or ""),
+                "ad": str(digest_info.get("aux_digest") or ""),
+                "fc": int(digest_info.get("files_count") or 0),
+                "ac": int(digest_info.get("aux_count") or 0),
+                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            },
+        )
+
     def init_schema(self) -> None:
         """Create Node and Edge tables if they do not already exist (skips existing tables cleanly)."""
         if self.conn is None:
@@ -2047,6 +2199,16 @@ class KuzuCpgEngine:
             )""",
             """CREATE NODE TABLE IF NOT EXISTS VerificationNode (
                 verification_id STRING, verdict STRING, PRIMARY KEY (verification_id)
+            )""",
+            """CREATE NODE TABLE IF NOT EXISTS CpgIngestionStateNode (
+                state_id STRING,
+                source_digest STRING,
+                files_digest STRING,
+                aux_digest STRING,
+                files_count INT64,
+                aux_count INT64,
+                updated_at STRING,
+                PRIMARY KEY (state_id)
             )""",
         ]
         self._execute_missing_ddl(cpg_node_schemas, "CPG Schema")
@@ -4632,6 +4794,59 @@ class KuzuCpgEngine:
         )
         move_files = _discover_move_files_for_cpg(package_dirs, expand_system=expand_sys)
         aux_inputs = _discover_cpg_auxiliary_inputs(package_dirs)
+        digest_info = self._build_cpg_ingestion_digest_unlocked(
+            package_dirs=package_dirs,
+            move_files=move_files,
+            aux_inputs=aux_inputs,
+            movy_analysis_json=movy_analysis_json,
+            treetrace_json=treetrace_json,
+            expand_system=expand_sys,
+        )
+        self._ensure_cpg_ingestion_state_table_unlocked()
+        previous_state = self._read_cpg_ingestion_state_unlocked()
+        if previous_state and previous_state.get("source_digest") == digest_info["source_digest"]:
+            persisted_nodes = {}
+            for tbl in ("CpgNode", "AstNode", "CfgBlock", "TaintFlow", "CpgVectorNode"):
+                rows, _ = self.query(f"MATCH (n:{tbl}) RETURN count(n)")
+                persisted_nodes[tbl] = int(rows[0][0]) if rows else 0
+            persisted_rels = {}
+            for rel_tbl in ("AST_CHILD", "CFG_NEXT", "DATA_DEP", "CALLS_CPG", "TAINT_REACHES"):
+                rows, _ = self.query(f"MATCH ()-[r:{rel_tbl}]->() RETURN count(r)")
+                persisted_rels[rel_tbl] = int(rows[0][0]) if rows else 0
+            return {
+                "status": "OK",
+                "parser_backend": "unchanged_digest_skip",
+                "files_parsed": len(move_files),
+                "cpg_nodes": persisted_nodes.get("CpgNode", 0),
+                "ast_nodes": persisted_nodes.get("AstNode", 0),
+                "cfg_blocks": persisted_nodes.get("CfgBlock", 0),
+                "taint_flow_count": persisted_nodes.get("TaintFlow", 0),
+                "taint_flows": [],
+                "cpg_vectors": 0,
+                "ast_child_edges": persisted_rels.get("AST_CHILD", 0),
+                "cfg_next_edges": persisted_rels.get("CFG_NEXT", 0),
+                "data_dep_edges": persisted_rels.get("DATA_DEP", 0),
+                "calls_cpg_edges": persisted_rels.get("CALLS_CPG", 0),
+                "acquires_edges": 0,
+                "taint_reaches_edges": persisted_rels.get("TAINT_REACHES", 0),
+                "rel_edges_written": sum(persisted_rels.values()),
+                "persisted_node_counts": persisted_nodes,
+                "persisted_rel_counts": persisted_rels,
+                "persisted_rel_edges_total": sum(persisted_rels.values()),
+                "structural_nodes_written": {},
+                "movy_analysis_items": 0,
+                "treetrace_items": 0,
+                "ingestion_state": {
+                    "status": "unchanged_skip",
+                    "write_operations_skipped": True,
+                    "source_digest": digest_info["source_digest"],
+                    "files_digest": digest_info["files_digest"],
+                    "aux_digest": digest_info["aux_digest"],
+                    "files_count": digest_info["files_count"],
+                    "aux_count": digest_info["aux_count"],
+                    "previous_updated_at": previous_state.get("updated_at", ""),
+                },
+            }
         parsed = _extract_ast_cfg_cpg_bundle(
             move_files=move_files,
             movy_analysis_json=movy_analysis_json,
@@ -4997,6 +5212,7 @@ class KuzuCpgEngine:
                 }
             )
         cpg_vectors_written = self._upsert_cpg_vectors_unlocked(cpg_vector_records)
+        self._write_cpg_ingestion_state_unlocked(digest_info)
 
         # Query authoritative persisted totals in kuzu_cpg.db
         persisted_nodes = {}
@@ -5032,6 +5248,15 @@ class KuzuCpgEngine:
             "structural_nodes_written": structural_written,
             "movy_analysis_items": parsed["movy_analysis_items"],
             "treetrace_items": parsed["treetrace_items"],
+            "ingestion_state": {
+                "status": "updated",
+                "source_digest": digest_info["source_digest"],
+                "files_digest": digest_info["files_digest"],
+                "aux_digest": digest_info["aux_digest"],
+                "files_count": digest_info["files_count"],
+                "aux_count": digest_info["aux_count"],
+                "previous_source_digest": (previous_state or {}).get("source_digest", ""),
+            },
         }
 
 

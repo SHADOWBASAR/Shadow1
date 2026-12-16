@@ -70,6 +70,50 @@ KUZU_INDEX_MAX_TARGETS = 32000
 KUZU_INDEX_MAX_VALUE_BYTES = 4096
 Q64_ENCODED_SCALE = 1 << 62
 RAY_ENCODED_SCALE = INT64_MAX
+KUZU_CPG_MIN_FREE_BYTES = int(os.environ.get("SHADOW_KUZU_CPG_MIN_FREE_BYTES", str(20 * 1024 * 1024 * 1024)))
+
+
+def _resolve_existing_filesystem_anchor(path: pathlib.Path) -> pathlib.Path:
+    """Return the nearest existing filesystem path without creating the target DB directory."""
+    probe = path if path.exists() and path.is_dir() else path.parent
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    return probe if probe.exists() else pathlib.Path(os.path.abspath(os.path.sep))
+
+
+def _preflight_kuzu_cpg_disk_capacity(db_path: str, min_free_bytes: Optional[int] = None) -> Dict[str, Any]:
+    """Fail-closed physical-filesystem free-space guard before opening writable Kùzu CPG stores."""
+    required = int(KUZU_CPG_MIN_FREE_BYTES if min_free_bytes is None else min_free_bytes)
+    resolved_db = pathlib.Path(db_path).expanduser().resolve()
+    anchor = _resolve_existing_filesystem_anchor(resolved_db)
+    info: Dict[str, Any] = {
+        "ok": False,
+        "db_path": str(resolved_db),
+        "filesystem_anchor": str(anchor.resolve()),
+        "min_free_bytes": required,
+    }
+    try:
+        usage = shutil.disk_usage(str(anchor))
+    except Exception as exc:
+        info.update({
+            "status": "DISK_CAPACITY_PROBE_FAILED",
+            "error": f"{exc.__class__.__name__}: {exc}",
+        })
+        return info
+    free_bytes = int(usage.free)
+    info.update({
+        "free_bytes": free_bytes,
+        "total_bytes": int(usage.total),
+        "used_bytes": int(usage.used),
+    })
+    if free_bytes < required:
+        info.update({
+            "status": "LOW_DISK_SPACE_FAIL_CLOSED",
+            "error": f"Kùzu CPG writable open blocked: {free_bytes} free bytes < {required} required on {anchor}",
+        })
+        return info
+    info.update({"ok": True, "status": "OK"})
+    return info
 
 # Canonical production package search roots (Azure-first & local checkout)
 _OPT_CURRENT = "/opt/shadow/current"
@@ -2553,6 +2597,11 @@ class MovyOfflineEngine:
                     cpg_info["kuzu_l2_close_warning"] = str(close_exc)
             cpg_engine = None
             try:
+                capacity = _preflight_kuzu_cpg_disk_capacity(self.kuzu_cpg_db_path)
+                cpg_info["capacity_preflight"] = capacity
+                if not capacity.get("ok"):
+                    cpg_info["error"] = str(capacity.get("error") or capacity.get("status") or "capacity_preflight_failed")
+                    return cpg_info
                 cpg_engine = KuzuCpgEngine(
                     db_path=self.kuzu_cpg_db_path,
                     reset_existing=False,
@@ -2567,11 +2616,13 @@ class MovyOfflineEngine:
                         movy_analysis_json=None,
                         treetrace_json=treetrace_paths,
                     )
-                    cpg_info["populated"] = True
                     if isinstance(res, dict):
                         cpg_info["stats"] = dict(res)
+                        if res.get("error"):
+                            raise RuntimeError(f"populate_ast_cfg_cpg_from_sources failed: {res.get('error')}")
                         if isinstance(res.get("taint_flows"), list):
                             cpg_info["taint_flows"].extend(res["taint_flows"])
+                    cpg_info["populated"] = True
                 if (
                     hasattr(cpg_engine, "sync_cpg_vectors_from_graph")
                     and int((cpg_info.get("stats") or {}).get("cpg_vectors") or 0) == 0

@@ -9269,6 +9269,17 @@ def ingest_revela_decompiled_into_kuzu_cpg(
         return {"ok": True, "status": "NO_DECOMPILED_MOVE_FILES", "move_files": 0}
 
     cpg_path = Path(kuzu_cpg_db_path).resolve() if kuzu_cpg_db_path is not None else (mem_root / "kuzu_cpg.db").resolve()
+    from scripts.shadow_movy_l0_l9_engine import _preflight_kuzu_cpg_disk_capacity
+
+    capacity = _preflight_kuzu_cpg_disk_capacity(str(cpg_path))
+    if not capacity.get("ok"):
+        return {
+            "ok": False,
+            "status": "LOW_DISK_SPACE_FAIL_CLOSED",
+            "move_files": len(move_files),
+            "capacity_preflight": capacity,
+            "error": str(capacity.get("error") or capacity.get("status") or "capacity_preflight_failed"),
+        }
     with KuzuCpgEngine(db_path=str(cpg_path), reset_existing=False, read_only=False) as eng:
         cpg_res = eng.populate_ast_cfg_cpg_from_sources([str(rev_root)])
         w1_w10_res = eng.run_w1_to_w10_multihop_queries(iterations=1)
@@ -9282,6 +9293,7 @@ def ingest_revela_decompiled_into_kuzu_cpg(
         "ok": True,
         "status": "REVELA_CPG_INGESTED",
         "move_files": len(move_files),
+        "capacity_preflight": capacity,
         "cpg_ingest": cpg_res,
         "w1_w10_queries_executed": len(w1_w10_res.get("queries") or w1_w10_res) if isinstance(w1_w10_res, dict) else 0,
         "cpg_projection_arrow": arrow_res,
