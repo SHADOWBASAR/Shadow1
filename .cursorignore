@@ -16,6 +16,7 @@
 /.github/agents/
 /.github/instructions/
 /.github/schemas/
+/.openclaw/
 /.pytest_cache/
 /.venv/
 /.vscode/
@@ -31,6 +32,7 @@
 /data/cloud_results_backup/
 /data/corpus/
 /data/cosmos_mirror/
+/data/data/
 /data/eval/
 /data/findings/
 /data/knowledge/kuzu_store/
@@ -44,11 +46,14 @@
 /external_frameworks/belobog/
 /external_frameworks/deepbookv3/
 /external_frameworks/sui-lending-protocol/
+/foundry/
 /out/
 /packages/
 /patches/
 /scratch/
 /scripts/_archive_202611/
+/skills-catalog/
+/state/
 /target/
 /terraform/
 /tools/
