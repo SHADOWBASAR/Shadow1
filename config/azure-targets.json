@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "verified_on": "2026-12-10",
-  "status": "ACTIVE",
-  "active_note": "VM shadow-azure-worker (20.55.83.42, Standard_E8ds_v4, 64 GiB RAM) active in eastus zone 1 (rg-ersinb-6722); historical 40.90.237.97 archived",
+  "verified_on": "2026-12-16",
+  "status": "ACTIVE_RUNNING_VERIFIED",
+  "active_note": "VM shadow-azure-worker (20.55.83.42, Standard_E8ds_v4, 64 GiB RAM) active in eastus zone 1 (RG-ERSINB-6722); subscription 5eedda51-6252-43c8-a1c5-de22eb29d097 enabled; historical 40.90.237.97 archived",
   "cloud_provider": "azure",
   "resource_group": "RG-ERSINB-6722",
   "region": "eastus",
@@ -50,5 +50,8 @@
     "foundry_project": "shadow1",
     "foundry_region": "swedencentral",
     "kusto_law_workspace": "shadow-telemetry-law"
-  }
+  },
+  "subscription_id": "5eedda51-6252-43c8-a1c5-de22eb29d097",
+  "tenant_id": "cc884114-e07e-48a6-aa51-316a57a856e1",
+  "subscription_name": "Azure subscription 1"
 }

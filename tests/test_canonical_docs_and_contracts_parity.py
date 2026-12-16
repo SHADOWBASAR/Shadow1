@@ -356,8 +356,9 @@ def test_v13_acceptance_and_revision_parity_across_canonical_files() -> None:
 
     # config/gcp-targets.json
     assert gcp_json["verified_on"] >= "2026-11-19"
-    assert len(gcp_json["runtime"]["verified_revision"]) >= 7
-    assert gcp_json["runtime"]["core_loop_accepted"] is True
+    assert gcp_json["runtime"]["guest_revision_status"].startswith("not_read_in_2026-12-16")
+    assert "verified_revision" not in gcp_json["runtime"]
+    assert "core_loop_accepted" not in gcp_json["runtime"]
     assert gcp_json["runtime"]["full_loop_accepted"] is False
 
 
@@ -391,6 +392,37 @@ def test_zero_legacy_fatma_ids_in_active_config_targets() -> None:
     for val in active_values:
         for bad in forbidden:
             assert bad not in val, f"Legacy Fatma value {bad!r} found in active gcp-targets.json field: {val}"
+
+
+def test_active_cloud_runtime_targets_match_dec16_readback() -> None:
+    gcp = json.loads((REPO_ROOT / "config/gcp-targets.json").read_text(encoding="utf-8"))
+    azure = json.loads((REPO_ROOT / "config/azure-targets.json").read_text(encoding="utf-8"))
+
+    assert gcp["verified_on"] >= "2026-12-16"
+    assert gcp["vm_name"] == "shadow-spot-recovery"
+    assert gcp["project_id"] == "cs-poc-ztew0bop6s0tpsplajemt7d"
+    assert gcp["project_number"] == "892681927714"
+    assert gcp["runtime"]["vm_name"] == "shadow-spot-recovery"
+    assert gcp["runtime"]["project_id"] == "cs-poc-ztew0bop6s0tpsplajemt7d"
+    assert gcp["runtime"]["account"] == "ersin@antifalsebounty.de"
+    assert "verified_revision" not in gcp["runtime"]
+    assert "core_loop_accepted" not in gcp["runtime"]
+    assert gcp["runtime"]["health_status"].startswith("DEGRADED:")
+    assert gcp["runtime"]["full_loop_accepted"] is False
+    assert gcp["secondary_formal_verifier_vm"]["vm_name"] == "shadow-gcp-worker"
+    assert gcp["secondary_formal_verifier_vm"]["project_id"] == "groovy-camera-517513-i1"
+    assert gcp["secondary_formal_verifier_vm"]["project_number"] == "470510084115"
+    assert gcp["secondary_formal_verifier_vm"]["guest_revision_status"].startswith("not_read_")
+    assert "SUSPENDED_HISTORICAL" in gcp["historical_secondary_formal_verifier_vm"]["status"]
+    assert "project-6edb9a2f-24f9-4dec-a8c" in gcp["buckets"]["artifacts"]
+    assert "must not be rewritten" in gcp["identity_note"]
+
+    assert azure["verified_on"] >= "2026-12-16"
+    assert azure["subscription_id"] == "5eedda51-6252-43c8-a1c5-de22eb29d097"
+    assert azure["tenant_id"] == "cc884114-e07e-48a6-aa51-316a57a856e1"
+    assert azure["resource_group"] == "RG-ERSINB-6722"
+    assert azure["vm"]["name"] == "shadow-azure-worker"
+    assert azure["vm"]["public_ip"] == "20.55.83.42"
 
 
 def test_all_canonical_jsons_parse_cleanly_and_local_data_hygiene() -> None:
