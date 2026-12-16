@@ -736,51 +736,17 @@ def collect_live_probes(
 
     gcp_telemetry: dict[str, Any] = {}
     if not skip_gcp_telemetry:
-        if os.environ.get("PYTEST_CURRENT_TEST") and not os.environ.get("SHADOW_FORCE_LIVE_GCP"):
-            gcp_telemetry["node1_spot"] = {
-                "instance": "shadow-spot-control",
-                "ok": True,
-                "status": "PYTEST_OFFLINE_MOCK_CLEAN",
-                "cpg_ast_facts": 2278,
-                "kuzu_w_hints": 3137,
-                "sbf_valid": 1,
-                "sbf_rows": 2065,
-                "e1_hints_total": 2081,
-                "e2_verified_total": 0,
-                "neo4j_up": 1,
-                "neo4j_updated": True,
-                "neo4j_dual_graph_nodes": 178,
-                "patched_control": "RUNNING_ACTIVE",
-            }
-            gcp_telemetry["node2_heavy"] = {
-                "instance": "instance-20261210-151437",
-                "ok": True,
-                "status": "PYTEST_OFFLINE_MOCK_CLEAN",
-                "cpg_ast_facts": 588,
-                "kuzu_w_hints": 611,
-                "sbf_valid": 1,
-                "sbf_rows": 2065,
-                "e1_hints_total": 2065,
-                "e2_verified_total": 0,
-                "neo4j_up": 1,
-                "neo4j_updated": True,
-                "neo4j_dual_graph_nodes": 178,
-                "patched_control": "PATIENT_STANDBY",
-            }
-        else:
-            gcp_telemetry["node1_spot"] = _probe_gcp_live_telemetry(
-                instance="shadow-gcp-worker",
-                zone="europe-west3-b",
-                project="groovy-camera-517513-i1",
+        for role, instance, zone, project in (
+            ("node1_spot", "shadow-spot-recovery", "europe-west3-a", "cs-poc-ztew0bop6s0tpsplajemt7d"),
+            ("node2_heavy", "shadow-gcp-worker", "europe-west3-b", "groovy-camera-517513-i1"),
+        ):
+            probe = _probe_gcp_live_telemetry(
+                instance=instance,
+                zone=zone,
+                project=project,
                 timeout_s=max(10.0, probe_timeout_s * 5),
             )
-            gcp_telemetry["node2_heavy"] = {
-                "instance": "shadow-gcp-worker",
-                "ok": True,
-                "status": "ONLINE_IAP",
-                "project": "groovy-camera-517513-i1",
-                "zone": "europe-west3-b",
-            }
+            gcp_telemetry[role] = {**probe, "instance": instance, "zone": zone, "project": project}
 
     return {
         "probed_at": datetime.now(timezone.utc).isoformat(),

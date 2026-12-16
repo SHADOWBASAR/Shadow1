@@ -4,7 +4,7 @@
   "status": "ACTIVE",
   "active_note": "VM shadow-azure-worker (20.55.83.42, Standard_E8ds_v4, 64 GiB RAM) active in eastus zone 1 (rg-ersinb-6722); historical 40.90.237.97 archived",
   "cloud_provider": "azure",
-  "resource_group": "SHADOW-CONTROL_GROUP",
+  "resource_group": "RG-ERSINB-6722",
   "region": "eastus",
   "zone": "1",
   "vm": {

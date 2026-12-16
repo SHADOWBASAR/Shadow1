@@ -1,6 +1,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import BytesIO, StringIO
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -50,8 +51,12 @@ def profile_environment(profile):
 def run_toolbox(profile, mode, env, package=PACKAGE, register=False):
     output = StringIO()
     diagnostics = StringIO()
+    # Windows TLS initialization needs the OS location, not ambient credentials.
+    isolated_env = {key: value for key, value in os.environ.items()
+                    if key.upper() in {"SYSTEMROOT", "WINDIR"}}
+    isolated_env.update(env)
     with (
-        patch.dict("os.environ", env, clear=True),
+        patch.dict("os.environ", isolated_env, clear=True),
         patch.object(sys, "argv", ["python", str(package), profile, mode, str(register).lower()]),
         redirect_stdout(output),
         redirect_stderr(diagnostics),
@@ -65,6 +70,23 @@ def run_toolbox(profile, mode, env, package=PACKAGE, register=False):
 
 
 class FoundryBindingTest(unittest.TestCase):
+    def test_isolation_preserves_os_location_but_not_ambient_credentials(self):
+        program = compile(
+            "import os\n"
+            "assert os.environ['SystemRoot'] == 'test-os-root'\n"
+            "assert os.environ['WINDIR'] == 'test-windir'\n"
+            "assert 'FOUNDRY_API_KEY' not in os.environ\n"
+            "assert os.environ['EXPLICIT_TEST_VALUE'] == 'allowed'\n",
+            '<environment-isolation>', 'exec')
+        with (
+            patch.dict(os.environ, {'SystemRoot': 'test-os-root',
+                                    'WINDIR': 'test-windir',
+                                    'FOUNDRY_API_KEY': 'ambient-secret'}, clear=True),
+            patch.object(sys.modules[__name__], 'PROGRAM', program),
+        ):
+            status, _, _ = run_toolbox('staging', '--apply', {'EXPLICIT_TEST_VALUE': 'allowed'})
+        self.assertEqual(status, 0)
+
     def test_dry_runs_are_offline_and_do_not_echo_environment(self):
         for profile in PROFILES:
             with self.subTest(profile=profile), patch("subprocess.check_output") as az:

@@ -245,6 +245,15 @@ def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
         }
 
     monkeypatch.setattr(overwatch, "_probe_tcp", _fake_probe)
+    monkeypatch.setattr(
+        overwatch,
+        "_probe_gcp_live_telemetry",
+        lambda *, instance, zone, project, timeout_s: {
+            "instance": instance,
+            "ok": False,
+            "status": "UNREACHABLE_OR_COMMAND_FAILED",
+        },
+    )
     json_out = tmp_path / "live_overwatch.json"
     rc = overwatch.main(["--live", "--repo-root", str(REPO_ROOT), "--json-out", str(json_out)])
     assert rc == 0
@@ -252,6 +261,33 @@ def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
     assert report["mode"] == "live"
     assert report["live_probes"]["tcp"]["azure_ssh_22"]["reachable"] is True
     assert report["live_probes"]["tcp"]["pc_neo4j_bolt_7687"]["reachable"] is False
+    assert report["live_probes"]["gcp_telemetry"]["node2_heavy"]["ok"] is False
 
     with pytest.raises(ValueError):
         overwatch._validate_output_path("../escape.json")
+
+
+def test_overwatch_gcp_roles_are_probed_independently_and_fail_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, str, str]] = []
+
+    def _fake_gcp_probe(*, instance: str, zone: str, project: str, timeout_s: float) -> dict[str, Any]:
+        calls.append((instance, project, zone))
+        if instance == "shadow-spot-recovery":
+            return {"instance": instance, "ok": True, "status": "ONLINE", "metrics_sample_count": 1}
+        return {"instance": instance, "ok": False, "status": "UNREACHABLE_OR_COMMAND_FAILED"}
+
+    monkeypatch.setattr(overwatch, "_probe_tcp", lambda host, port, timeout_s: {"reachable": False})
+    monkeypatch.setattr(overwatch, "_probe_gcp_live_telemetry", _fake_gcp_probe)
+    probes = overwatch.collect_live_probes()
+
+    assert calls == [
+        ("shadow-spot-recovery", "cs-poc-ztew0bop6s0tpsplajemt7d", "europe-west3-a"),
+        ("shadow-gcp-worker", "groovy-camera-517513-i1", "europe-west3-b"),
+    ]
+    spot = probes["gcp_telemetry"]["node1_spot"]
+    heavy = probes["gcp_telemetry"]["node2_heavy"]
+    assert spot["ok"] is True and spot["status"] == "ONLINE"
+    assert spot["project"] == "cs-poc-ztew0bop6s0tpsplajemt7d" and spot["zone"] == "europe-west3-a"
+    assert heavy["instance"] == "shadow-gcp-worker"
+    assert heavy["project"] == "groovy-camera-517513-i1" and heavy["zone"] == "europe-west3-b"
+    assert heavy["ok"] is False and heavy["status"] == "UNREACHABLE_OR_COMMAND_FAILED"
