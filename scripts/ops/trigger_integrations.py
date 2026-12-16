@@ -3,10 +3,8 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import json
 import os
-import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -35,37 +33,6 @@ def _post(
             return response.status
     except urllib.error.HTTPError as error:
         raise RuntimeError(f"CI integration returned HTTP {error.code}") from None
-
-
-def trigger_azure(env: Mapping[str, str] = os.environ) -> int:
-    org_url = env.get("ADO_ORG_URL", "").strip().rstrip("/")
-    project = env.get("ADO_PROJECT", "").strip()
-    pipeline_id = env.get("ADO_PIPELINE_ID", "").strip()
-    token = env.get("ADO_PAT", "").strip()
-    parsed = urllib.parse.urlsplit(org_url)
-    if (
-        parsed.scheme != "https"
-        or parsed.hostname != "dev.azure.com"
-        or parsed.username
-        or parsed.password
-        or parsed.query
-        or parsed.fragment
-        or not re.fullmatch(r"/[A-Za-z0-9_.-]+", parsed.path)
-    ):
-        raise ValueError("ADO_ORG_URL must be https://dev.azure.com/<organization>")
-    if not project or not re.fullmatch(r"[A-Za-z0-9_. -]+", project):
-        raise ValueError("ADO_PROJECT is missing or invalid")
-    if not pipeline_id.isdigit() or not token:
-        raise ValueError("ADO_PIPELINE_ID and ADO_PAT are required")
-    url = (
-        f"{org_url}/{urllib.parse.quote(project, safe='')}/_apis/pipelines/"
-        f"{pipeline_id}/runs?api-version=7.1"
-    )
-    auth = base64.b64encode(f":{token}".encode("utf-8")).decode("ascii")
-    body = json.dumps(
-        {"resources": {"repositories": {"self": {"refName": "refs/heads/main"}}}}
-    ).encode("utf-8")
-    return _post(url, body, {"Authorization": f"Basic {auth}", "Content-Type": "application/json"})
 
 
 def trigger_gitlab(env: Mapping[str, str] = os.environ) -> int:
@@ -123,10 +90,9 @@ def notify_slack(env: Mapping[str, str] = os.environ) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("service", choices=("azure", "gitlab", "slack"))
+    parser.add_argument("service", choices=("gitlab", "slack"))
     service = parser.parse_args().service
     status = {
-        "azure": trigger_azure,
         "gitlab": trigger_gitlab,
         "slack": notify_slack,
     }[service]()

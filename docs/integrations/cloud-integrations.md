@@ -11,7 +11,6 @@ In **Settings → Secrets and variables → Actions**, add the following **secre
 | Secret | Purpose |
 |---|---|
 | `SONAR_TOKEN` | SonarCloud analysis token with analysis-only permission |
-| `ADO_PAT` | Azure DevOps pipeline trigger; grant only Build Read & execute |
 | `GITLAB_PIPELINE_TRIGGER_TOKEN` | Project-specific GitLab pipeline trigger token |
 | `SLACK_WEBHOOK_URL` | Slack incoming webhook URL |
 | `ELASTICSEARCH_WRITE_API_KEY` | Elastic API key for index creation and document indexing |
@@ -22,9 +21,6 @@ Add these **variables**:
 |---|---|
 | `ELASTICSEARCH_URL` | HTTPS URL of the Elastic Cloud Elasticsearch deployment |
 | `ELASTICSEARCH_INDEX` | `shadow1-code` |
-| `ADO_ORG_URL` | `https://dev.azure.com/shadowfuck` |
-| `ADO_PROJECT` | `shadow` |
-| `ADO_PIPELINE_ID` | Numeric ID of the existing Azure pipeline using `azure-pipelines.yml` |
 | `GITLAB_API_URL` | `https://gitlab.com/api/v4` |
 | `GITLAB_PROJECT_ID` | Numeric ID of the GitLab project containing `.gitlab-ci.yml` |
 
@@ -69,11 +65,12 @@ symbol metadata. It does not expose arbitrary Elasticsearch queries or writes.
 
 ## What this wiring does not provision
 
-These workflows trigger configured services; they do not create an Azure DevOps
-organization/project/pipeline, GitLab project, SonarCloud project, Slack app or
-webhook, Elastic deployment/API keys, or VM agents. Azure DevOps and GitLab must
-already have the repository/pipeline connection and their pipeline IDs must be
-set in Actions variables. The Elastic endpoint must be reachable from GitHub
-Actions runners and local MCP clients. Azure/GCP VM telemetry still requires
-separate agent deployment and cloud-side permissions; no VM or production
-resource is modified by these workflows.
+These workflows do not create an Azure DevOps organization/project/pipeline,
+GitLab project, SonarCloud project, Slack app or webhook, Elastic deployment/API
+keys, or VM agents. Azure DevOps already receives this repository's configured
+`azure-pipelines.yml` push/PR triggers; this integration workflow deliberately
+does not start a duplicate Azure build. GitLab still needs its project ID and
+repository/pipeline connection. The Elastic endpoint must be reachable from
+GitHub Actions runners and local MCP clients. Azure/GCP VM telemetry still
+requires separate agent deployment and cloud-side permissions; no VM or
+production resource is modified by these workflows.
