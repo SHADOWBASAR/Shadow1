@@ -1,0 +1,2128 @@
+{
+  "visited_dirs": 1874,
+  "unique_entries": [
+    {
+      "kind": "cargo",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__cloud_extracted/gcs_buckets/project-4176c1fe-17f0-485f-856_cloudbuild/source/1777420218.930272-a1ad8e54773149258fcb11bf680e8bb3/hadacore_phase1/rust_core/tenet_tfh_defi/Cargo.toml",
+      "sha256": "b1da218a79a1d1a715d9d649246b756c7bf55cee126f7c5226f21ce72e227961",
+      "package": [
+        "tenet-tfh-defi",
+        "backtest"
+      ],
+      "deps": [
+        "serde",
+        "serde_json",
+        "tokio",
+        "reqwest",
+        "anyhow"
+      ]
+    },
+    {
+      "kind": "historical_replay.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__cloud_extracted/gcs_buckets/project-4176c1fe-17f0-485f-856_cloudbuild/source/1777420218.930272-a1ad8e54773149258fcb11bf680e8bb3/hadacore_phase1/rust_core/tenet_tfh_defi/src/sim/historical_replay.rs",
+      "sha256": "24fdca77e53017fb31a3053dbfa4aa497f886388eb8ab11526818af2f14f2e36",
+      "public": [
+        "HistoricalTx",
+        "SwapEvent",
+        "ArbitrageOpportunity",
+        "PoolSnapshot",
+        "ReplayConfig",
+        "ReplayResults",
+        "HistoricalReplayEngine",
+        "new",
+        "load_transactions_csv",
+        "load_pool_snapshots",
+        "run_replay",
+        "generate_synthetic_snapshots"
+      ],
+      "tests": 2
+    },
+    {
+      "kind": "cost_model.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__cloud_extracted/gcs_buckets/project-4176c1fe-17f0-485f-856_cloudbuild/source/1777420218.930272-a1ad8e54773149258fcb11bf680e8bb3/hadacore_phase1/rust_core/tenet_tfh_defi/src/sim/cost_model.rs",
+      "sha256": "3cd8bfeeaade35c02a571463548b08e42276c171355eedd71515bbec378bca3e",
+      "public": [
+        "GasTier",
+        "multiplier",
+        "CostModelConfig",
+        "CostBreakdown",
+        "CostModel",
+        "new",
+        "with_defaults",
+        "calculate",
+        "calculate_batch",
+        "pnl_summary",
+        "PnLSummary",
+        "to_report"
+      ],
+      "tests": 3
+    },
+    {
+      "kind": "mod.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__cloud_extracted/gcs_buckets/project-4176c1fe-17f0-485f-856_cloudbuild/source/1777420218.930272-a1ad8e54773149258fcb11bf680e8bb3/hadacore_phase1/rust_core/tenet_tfh_defi/src/sim/mod.rs",
+      "sha256": "b3127c88a851db0e874dece4474b67863c0015783f402f8158b6b332731c4cc1",
+      "public": [
+        "cost_model",
+        "historical_replay"
+      ],
+      "tests": 0
+    },
+    {
+      "kind": "cargo",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__tenet_tfh/Cargo.toml",
+      "sha256": "5cd3f3f2ab67063e4e9f61b57b27f89c719442d5fb56c9315ca58e14f52822c9",
+      "package": [
+        "tenet_tfh",
+        "tenet_tfh",
+        "tenet_daemon"
+      ],
+      "deps": [
+        "tokio",
+        "cudarc",
+        "serde",
+        "serde_json",
+        "anyhow",
+        "tracing",
+        "tracing-subscriber",
+        "pyo3",
+        "default",
+        "cuda",
+        "python",
+        "opt-level",
+        "lto",
+        "codegen-units",
+        "panic"
+      ]
+    },
+    {
+      "kind": "cuda_kernels.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__tenet_tfh/src/cuda_kernels.rs",
+      "sha256": "ca0e01ff3111f4d82973acaad9ea6e2be0d619093e8cb77a1da718c0089b57cb",
+      "public": [
+        "MempoolScanner",
+        "new",
+        "scan_flash_loans",
+        "validate_tx_latency"
+      ],
+      "tests": 1
+    },
+    {
+      "kind": "tick_stream.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__tenet_tfh/src/tick_stream.rs",
+      "sha256": "71ae56535be7ad3949b73d101504a6e7e392ccb9991321f9d3ecbc869ee32404",
+      "public": [
+        "Tick",
+        "TickStream",
+        "new",
+        "push",
+        "drain_prices",
+        "peek_prices",
+        "len",
+        "is_empty"
+      ],
+      "tests": 0
+    },
+    {
+      "kind": "ffi.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__tenet_tfh/src/ffi.rs",
+      "sha256": "7ca3406fadc6f88dfa0412ec1e048eb31812c09f0002a5ae2b6d8e24d4fa021c",
+      "public": [
+        "TFHResult"
+      ],
+      "tests": 0
+    },
+    {
+      "kind": "signal.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__tenet_tfh/src/signal.rs",
+      "sha256": "5cff8b1a861ffe9c1965c2a9be0c0aaef05f6170e9dfd33f20047dd79ab1beb2",
+      "public": [
+        "SignalType",
+        "InversionSignal",
+        "noise",
+        "to_janus_signal"
+      ],
+      "tests": 0
+    },
+    {
+      "kind": "lib.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__tenet_tfh/src/lib.rs",
+      "sha256": "3fcc00413e016447f2cf6e5c4c06e9d1985773691757a315534a17da2b982097",
+      "public": [
+        "tick_stream",
+        "tfh_engine",
+        "signal",
+        "ffi",
+        "cuda_kernels"
+      ],
+      "tests": 0
+    },
+    {
+      "kind": "tfh_engine.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__tenet_tfh/src/tfh_engine.rs",
+      "sha256": "c69e6ea0b9978589d30b422331f4ec5bf185d795535e9d59943376fae0c1a276",
+      "public": [
+        "TFHEngine",
+        "new",
+        "process"
+      ],
+      "tests": 0
+    },
+    {
+      "kind": "sophia3.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/sophia3.rs",
+      "sha256": "f3bb5ddc1b6d266b0cbc019ce0dcc97639c1b42094357ce6872396e7d2d4280b",
+      "public": [
+        "VSAEntry",
+        "Sophia3Memory",
+        "new",
+        "store",
+        "retrieve",
+        "store_len",
+        "search",
+        "phi_coherence",
+        "stats",
+        "SophiaStats",
+        "Sophia3Gate",
+        "new",
+        "calculate",
+        "update"
+      ],
+      "tests": 3
+    },
+    {
+      "kind": "neuraxon3.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/neuraxon3.rs",
+      "sha256": "d413cc65170348e55aaceeaa7ada803d1d4f4e4a92bd085c9a8294c21074aa7c",
+      "public": [
+        "NeurAxonVote",
+        "NeurAxon3",
+        "new",
+        "decide",
+        "phi_resonance"
+      ],
+      "tests": 0
+    },
+    {
+      "kind": "tenet_pcmci.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/tenet_pcmci.rs",
+      "sha256": "d895449f6a0b3ad39a54bda92a0bc5f4ea3daeab59828c0bb931547fffe74c3a",
+      "public": [
+        "CausalLink",
+        "TENETPCMCI",
+        "new",
+        "discover",
+        "phi_resonance"
+      ],
+      "tests": 0
+    },
+    {
+      "kind": "ffth_converter.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/aura_omega_v10/src/tenet/ffth_converter.rs",
+      "sha256": "366e7ba34dd83e98a066b19a9e2eede272e8c8e9e193e31b8a2d1f82a8e84f7f",
+      "public": [
+        "FFTHConverter",
+        "new",
+        "apply_all_phases_async"
+      ],
+      "tests": 0
+    },
+    {
+      "kind": "vsa_store.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/aura_omega_v10/src/holodb/vsa_store.rs",
+      "sha256": "09c6282c3e4233eaf62f7930ad94643327011b7086496b2b76d0bfe2cc6d165d",
+      "public": [
+        "VsaStore",
+        "new",
+        "load_champions_to_cusparse",
+        "CsrMatrixPlaceholder"
+      ],
+      "tests": 0
+    },
+    {
+      "kind": "hebbian_geodesic.rs",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/aura_omega_v10/src/synapse_engine/hebbian_geodesic.rs",
+      "sha256": "fcc8c122173938d9df0c360e6edd44ec139fe0a04aae94350966391a4776fdb7",
+      "public": [
+        "HebbianEngine",
+        "new",
+        "trigger_plasticity_async"
+      ],
+      "tests": 0
+    },
+    {
+      "kind": "mudnn.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-musa/mudnn.cu",
+      "sha256": "2689c1a4f5d975fa429622e1b6bf5aad1e7c48885a71f61fb45ba8a9ea2cde83",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mudnn.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-musa/mudnn.cuh",
+      "sha256": "7360868a9acc6b69ac84827bb3b0e546a372f0ea33238fd91002f0c09027dc09",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "argsort.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/argsort.cu",
+      "sha256": "18eaa2039e672202a5a70d25b427bdd4928e8e9ad558ef7a15a9e3c6d8d23066",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/fattn-mma-f16.cuh",
+      "sha256": "fe9b71d2b296f6cf8841c1e5bf72b5aa0f7b4e4c6d1e05650fea2a871716d007",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "reduce_rows.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/reduce_rows.cuh",
+      "sha256": "e175bb50b344ecd5b7977e1d6e979368c31fd3bb57eb4fad4395bb78e7d849dd",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "gla.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/gla.cuh",
+      "sha256": "8d10e6be2e286883888ae4fa781c566dc376a269f984cca37928dce9d96fa95a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-tile.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/fattn-tile.cuh",
+      "sha256": "3fd2caa4533054a20aaa2f6687d936399ea505ee6d233c2c690351486baff3c4",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "diagmask.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/diagmask.cuh",
+      "sha256": "6017d90f19b13f525806151ff115d94ff38154764334c143b966c5e0efb66bc1",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "softmax.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/softmax.cu",
+      "sha256": "e69084852f9437401c0b446be25905f99b46f25670f29cc253c6561ed6b6fb89",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/fattn.cu",
+      "sha256": "4ea72dc53bbebfb8da92894c55f750d10332eec8816fe3ba7c9dfb6ff96570a8",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "cpy.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/cpy.cu",
+      "sha256": "594b663be1cd779b635813cd623be9ef7387ad680885d6bf1b57c64107b6840c",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "cumsum.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/cumsum.cu",
+      "sha256": "75e37c9febac23c6fb103ac18914a154bfe34cbaadb862b177f46f63441b0d1e",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "clamp.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/clamp.cu",
+      "sha256": "ad20b2b271c125a306509d81b062ac6f79be3f430ef6f75099946078bc8d6a0a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "conv2d-dw.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/conv2d-dw.cu",
+      "sha256": "fb451d1ff03ef05a28fdd82fe08d2083c05c9f39b04d6821c2758395ee990fa8",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "ggml-cuda.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/ggml-cuda.cu",
+      "sha256": "f98482e3987fddac85733dbaaf00087c4511a6bc25306e80b5f3b51de8713dfb",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "sumrows.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/sumrows.cu",
+      "sha256": "a5c673b975b713db60ad24ba46a7d8eb724ccea29775ce99e800ece513d7410c",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "im2col.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/im2col.cu",
+      "sha256": "54abccd98e8f2fbbaeaff91de3362b9436b1d7d9f91313a012c240e9dd4c5853",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "count-equal.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/count-equal.cu",
+      "sha256": "77a92c2ce713ab41427cae44857e3e1b7f5c25fd2fd9ae0d2d79398fae5c0e51",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "wkv.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/wkv.cu",
+      "sha256": "25e0b0bf660b09cfed312a28d17e14699f85f98a063c6b33537966ac8eff19b0",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "tsembd.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/tsembd.cu",
+      "sha256": "54109ff13fb88f2f2bfd3bb0d91a11833f347a3a2e129963cf103d41108abe82",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-common.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/fattn-common.cuh",
+      "sha256": "1de3dfd487be50c64827655b426fdeddbd791125636b05c59eb58c5f54d9aa9e",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "set.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/set.cu",
+      "sha256": "14aa1ad3fc5469c57379b5a6d54d41865552741c84fbc2e9abb251e64ebc94e5",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "arange.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/arange.cuh",
+      "sha256": "f5bd2851bc3a5c0191aa3e5ef6dbd4e1aa6a3baef6f7b01ff018220b803cc4a6",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "add-id.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/add-id.cuh",
+      "sha256": "5e6a300c364652c50d4b73ceaef0134f70a0bd381c31d8a797e4d2124990b922",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "gla.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/gla.cu",
+      "sha256": "472ea9747c46ad2de4279d3322efaac8783ae4c971f678da47fcdb301cda9dcb",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "vecdotq.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/vecdotq.cuh",
+      "sha256": "03ca9650100ffd699474cb93c2491394181033a149d7aeed045ab073e88475c0",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "rope.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/rope.cu",
+      "sha256": "36499f22d7be0548c23e5d1d5a791e34e3ca9577af2bad720842939ee8131efc",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "set-rows.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/set-rows.cu",
+      "sha256": "3902d49fd91b0626a7581544c5f11b051a2558cf6a55284c86b2852936a08664",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "topk-moe.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/topk-moe.cu",
+      "sha256": "ee37c8cbaf079a96781001e2eabcc1afa02026750f9a522462c222ffb93fcc86",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "wkv.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/wkv.cuh",
+      "sha256": "d2a64d7f343e103f41f4f171c297248e8bc4d4dbee8271e7e77490e2c3edd6c4",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "gated_delta_net.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/gated_delta_net.cu",
+      "sha256": "83372fb2dd740b5eeb0a5684c483e2ea32697be77fd16bf0238c6a9e6dacba8f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "add-id.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/add-id.cu",
+      "sha256": "f696adbcf54d0fda380fc56009c0d68009cacdbc0d226d1c27f999f3881b4840",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "gated_delta_net.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/gated_delta_net.cuh",
+      "sha256": "26c83009c7786c2662d490e10cd14584fa37ca30ec75586b0cf54663a9344f42",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "top-k.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/top-k.cuh",
+      "sha256": "3dc6221a33577372fe7f907aeeb395fb20ed0a6e6543efd8f03cd9dce7b82b08",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "common.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/common.cuh",
+      "sha256": "68a22dc3a53c9aecf92c344f5033956cc7eb295ee28834aa03bb93cda949a7a0",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "top-k.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/top-k.cu",
+      "sha256": "383a2b708e155293d2069c7e50b953889c2a4aeae12ad9db1f0e4ba1d6048620",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmvq.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mmvq.cu",
+      "sha256": "d08a4cf5a199098d39cd607b3fa22ab561460dfc069035ae31174737eb355af6",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "cross-entropy-loss.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/cross-entropy-loss.cu",
+      "sha256": "05eda816185b4f0ddc00fc188d66a00f48cbb98bf079632f79628d65984e0d9b",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "conv2d-transpose.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/conv2d-transpose.cu",
+      "sha256": "6d213f873c13608e09abae8d89923e019dc932d218c1292441bc78f9cb24b2d8",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "getrows.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/getrows.cuh",
+      "sha256": "5c365e5111fe5a44ded0c0344568dbc8489c94aa87583746c8e15666fe910601",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "diag.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/diag.cu",
+      "sha256": "9d683fe8ba8e1fec233ebb7f6a4a9ed06979cb944a046277265aebeb6d795299",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "conv2d.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/conv2d.cuh",
+      "sha256": "6edb9e83097aed547422aa293762a1b30ad671c25d272a2425518b61bba2e562",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "sum.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/sum.cu",
+      "sha256": "b03a1f7f5eaca802c23bb6ca91e7e482799cf3785c6f63bd073f4c7c2547804a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "pool2d.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/pool2d.cuh",
+      "sha256": "3417872508e299a2b480df788fb96bdeae09cfd48e089238d9eedca779d80a30",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "argsort.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/argsort.cuh",
+      "sha256": "848c6ae4b428b2f57afcda4ffe11721d49ee0e8a9488b3cf1a6ded717b91b5d7",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "solve_tri.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/solve_tri.cuh",
+      "sha256": "4bc82e78e8ed66d9526ff9e8a133f01ea2948add3860136ce7d32fd248429f9f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "sumrows.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/sumrows.cuh",
+      "sha256": "2adea2dc3e9b6e6bf2c2f6c73c1a5491ea04c002832ea3fa2acebdeab86e8f86",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mmf.cuh",
+      "sha256": "b5367dbf13e97960e1e32e83e715900003924f246e23a51e16dfe323792387bd",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "conv-transpose-1d.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/conv-transpose-1d.cu",
+      "sha256": "4e401ed82e2f3200b15e98e180ccd6e51df1034925848fcd27e8d3cc96e537c7",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "arange.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/arange.cu",
+      "sha256": "e9bef1d5940009034d8bc8ca4185dd204191c20d1a0682a9bdccf4f953c57a5e",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "tri.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/tri.cuh",
+      "sha256": "c98755c7eaeb37b694184160007e9c3dcfc487eb1d27dc753b795ff601e9b7e4",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "cpy-utils.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/cpy-utils.cuh",
+      "sha256": "dd7cd3edb55f8c5e160b6e6f37b0d61b94843fa3bcb9f8978965759f85ea6489",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "diag.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/diag.cuh",
+      "sha256": "119ef91c4eeecc49726e8bfc1c8831e739b999a6b6424751c43993ebbec39f8f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "argmax.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/argmax.cu",
+      "sha256": "1a9219bb25c3dfbbd2f8757dfdd9c92c9ede74e8406539138d72678f9ac89280",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mean.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mean.cu",
+      "sha256": "93bf70b7860d007d446fb01be46ce52dc728d2821e486632f7ab46d8393d0c68",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "ssm-conv.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/ssm-conv.cuh",
+      "sha256": "fba4e7e839aac3cb615165d3cce6b42338c25821d364fa0db975dbfc0ab54239",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmvq.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mmvq.cuh",
+      "sha256": "601fa2cbbaea203f8fa7eeb1d7c2611177f82e1cfd1647e85bb156ea897622dd",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "scale.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/scale.cuh",
+      "sha256": "7b7c8e4eaeba76d297739b3757f775b9f011568cf40f4f2cc242e8aeb6f4ff5c",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "concat.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/concat.cuh",
+      "sha256": "d367604a4ae4ab673580082fb397d04062bd541706d9eefb6989f9a905e61a12",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "binbcast.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/binbcast.cu",
+      "sha256": "b532da630512fe920a64c3bff8df14aefe9a4bf8aec85dc76803a269f1ec4e21",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fill.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/fill.cu",
+      "sha256": "ed8387d00e6144d5fbc761bc646d046862f95eb8700cbc8acd540898e558f562",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mmq.cu",
+      "sha256": "35b1aedd3df7a0dbe45159bdc9c8f93d895270002008c6600dea757bced7660e",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-wmma-f16.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/fattn-wmma-f16.cuh",
+      "sha256": "f51678b8cec6b46107cf3c958e5edd4df925a408dc80b0fc5180176a8c692b3b",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "argmax.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/argmax.cuh",
+      "sha256": "ef21bf4859104c16037220a70a0c64de0b64a2469d6c1a65b49cf3ce6dc45b84",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/fattn-vec.cuh",
+      "sha256": "a6003e2fe296d89d41446c3255c894ccd2460a1e1b4dd148ec2e118111fe2f0b",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "softmax.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/softmax.cuh",
+      "sha256": "972a8aa13502aa291771c05c4f6cb815f60879734d7e8bdd82ba32d9d37132cd",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "conv2d.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/conv2d.cu",
+      "sha256": "e22f516640c89b24d2f3323af73736037fc97a1aa31582f410c767e357156c9a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "convert.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/convert.cuh",
+      "sha256": "fc32372473421c99494d7eea21ab510a8cea61d637f572afe34ed9db32b0d6ce",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "conv2d-dw.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/conv2d-dw.cuh",
+      "sha256": "9df0c2add5f474dcd1499fe6b1375a9e90bd4b970b7bd51c26c05ef8c0804ec6",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fill.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/fill.cuh",
+      "sha256": "4ee8dcaf81b8a9aaae4041373c91c7b35d6e018006566a941030022e70e6dc14",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mma.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mma.cuh",
+      "sha256": "253770bb2ad1106b30a6becbe5592da6c9e726c497f7efc2a43a7c5a8e4e9853",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "acc.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/acc.cu",
+      "sha256": "9463f70b9edc9749d3f06331640120d99fd75af072c46c5fd1ee40d6148ffd3d",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "quantize.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/quantize.cuh",
+      "sha256": "4d45bafa3f46ae48e949d453c57630f175eb586757eac8520b1aa90b286790a2",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "cumsum.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/cumsum.cuh",
+      "sha256": "9f177ada2f09467c6bb0936b0a246c4d43798e520628c7182ee98601f22b08b3",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "softcap.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/softcap.cu",
+      "sha256": "7a6852bf65558ac43ba2310f0f4d629f53cb0fdbfe48a160de36cb5febcc86ab",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "opt-step-adamw.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/opt-step-adamw.cuh",
+      "sha256": "250c6fda21e8ed98e34518599c9fe1db2ac50596c8f41fafe03b752d6f0355a4",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "cpy.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/cpy.cuh",
+      "sha256": "d34e529f05a2e9db2bce75abd4ff681d286e239b4f10a67c1baf990b1170645c",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "pad_reflect_1d.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/pad_reflect_1d.cu",
+      "sha256": "db74030f87b562c29a02c2bcaf433e62fe4f16efa64ccbcd7bbf306dfb4c477a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "opt-step-sgd.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/opt-step-sgd.cuh",
+      "sha256": "92a52bae098f5126d686a3fb9a02dfc4b4bb81dd6b349661ac63abbc661e9337",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mmq.cuh",
+      "sha256": "e35ec8b89bb1af95a717818d78cad7f75d3b0bf85531717f6cb6fb863caf5558",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "upscale.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/upscale.cuh",
+      "sha256": "2557d6d800986a0aa9153adbfdbba746945c179323661030b5c45b4aae869687",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "unary.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/unary.cuh",
+      "sha256": "a5acce88a2d864691801c7fa5215eae5b1811e6bafde9917532c545822be4800",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "upscale.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/upscale.cu",
+      "sha256": "8eabc72b145f4aaf3201873f5cd5fdd7d8216d98286881a41f624100bfec349f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "set-rows.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/set-rows.cuh",
+      "sha256": "e4a61e6fbeaed73bdb9d080f70a34312b3487507ff1db347187cce4322b0a604",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "quantize.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/quantize.cu",
+      "sha256": "0ec9ab57abd0d5fc815ffdd5a29603affa22619708ec217ea63124ffcae81936",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "out-prod.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/out-prod.cu",
+      "sha256": "3f1539ff26d5ec9d910e1eb4297df854b2ccd04646ca1f53830ede757f21cc74",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "cp-async.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/cp-async.cuh",
+      "sha256": "c0857cb62072ead470b2ec86039a90cd06b1825443fc523564992f5b7d94fec4",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "diagmask.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/diagmask.cu",
+      "sha256": "dbd7dcd55bbe033bb34d8ead3733c37a7e4e2eecb905a9199315d98cc3e04f7a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "ssm-conv.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/ssm-conv.cu",
+      "sha256": "960e83b2bb91291fd0c2ea2f819d5375db54b8baf8e7a9f0117f70b480fa2f2c",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-wmma-f16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/fattn-wmma-f16.cu",
+      "sha256": "67f747f33ec9fcdb1ac8be3e1e0a1a52be1b0dd4e38251e0afe98028d852b7d1",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-tile.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/fattn-tile.cu",
+      "sha256": "2c49f2dde938d24374eb4950193e864ae2636571250d4bae738b75cad81cfae5",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "sum.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/sum.cuh",
+      "sha256": "a5164e2c10a2bd6c83ae481bb6a99a0eab739c2e3d67d55baa38461d2f5b5619",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "pad_reflect_1d.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/pad_reflect_1d.cuh",
+      "sha256": "3e04a3df38b7ccdf560a0d8e94233f63f90b43366a06a0f2e8939bca94d9fc5f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "binbcast.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/binbcast.cuh",
+      "sha256": "edbd8bbeed4a830f292648b685be34d1b14c87b4618d26e9b7bab4ab80f1ef0b",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmid.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mmid.cuh",
+      "sha256": "207242fc9a757754051c186fc9cd2998b8a258541ba646838659c3ef1a110c37",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "conv2d-transpose.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/conv2d-transpose.cuh",
+      "sha256": "27c43fc6f61f5d17e79f89d2000efd9b322bfc2eb51938923b21287c010ea987",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "clamp.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/clamp.cuh",
+      "sha256": "53713bdce3d2cd614719a00e3e282c7ec2555cad1d35baa65e930cb5bda54b27",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "conv-transpose-1d.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/conv-transpose-1d.cuh",
+      "sha256": "7b0e3ae90967a5d20331a045786adbf6c9c32df3fece85ad5489a3b5309920a3",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "pad.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/pad.cu",
+      "sha256": "6e346e3252dc624d4e5750ee50985b68d1e3ae31c1d3c26f584884fa77d0aead",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "pool2d.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/pool2d.cu",
+      "sha256": "71d204b8bff51226abe25f3eecf6ca8325fd9399ff89d4eb0c41b1b00f8ad1bb",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmvf.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mmvf.cu",
+      "sha256": "8a879ae9e72aad4f1c88abf471ca824ff9a5b0ed7725c6ea2f93bdc1f2358802",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "norm.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/norm.cuh",
+      "sha256": "0f2d6b743ff349012424cddc8866eb0fa504ea16b7a58cb47b31b392d1f78a73",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mean.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mean.cuh",
+      "sha256": "5e9e789ca937828dfd316495716264fe37c32845e59c5e457ab108f361141adb",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "ssm-scan.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/ssm-scan.cu",
+      "sha256": "6f30f429825b6f2eab9225c40919266949c2d9ffa7418c09f5e263f98d8f19f3",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "ssm-scan.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/ssm-scan.cuh",
+      "sha256": "ff506178172b025df33aabab47df575813b41208c9a82901d9ffca1636481bf7",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "out-prod.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/out-prod.cuh",
+      "sha256": "98e053024e8111bc908c904fc2734a3069d219fefb4699a5588623a5237411da",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "count-equal.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/count-equal.cuh",
+      "sha256": "8eca686572d160baa9c16de9d5851124626421f1760526c00aab641d36cadd1c",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "roll.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/roll.cu",
+      "sha256": "69cee7872166c8eb05893284f7f51ed2c195d6d00e997246610aa01a67cbda58",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "opt-step-sgd.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/opt-step-sgd.cu",
+      "sha256": "6b82809e3a4e883cca28e689d340ca31c0ab9a8b62e8180cdc42d043e705ec3f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "norm.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/norm.cu",
+      "sha256": "32e6065c3b32a3461d1e9f301331d1a4af90d123807db924878b40dafc2497b4",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "concat.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/concat.cu",
+      "sha256": "b033e3d83f3004de053eb2d616e034684e9c7b93d68e92d11c69e762711cf741",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "set.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/set.cuh",
+      "sha256": "80d876a132bb3a7dcc238b896eaee7607bbd106698b3946ef441ed460d3aef43",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "roll.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/roll.cuh",
+      "sha256": "3935af611b59141ef8f97b268a71c5a68d57cc488ed4fa174a63291a0e74bafb",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "solve_tri.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/solve_tri.cu",
+      "sha256": "9a46d9da8aedd9cb3ff44dfa99d8ddf88dd736efe32ded8524e2867e949e505e",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mmf.cu",
+      "sha256": "db23c635aa711e2adcabcb8ec6c1c3952bcf86a2c1e124d7dc825a08edb30d2c",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "opt-step-adamw.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/opt-step-adamw.cu",
+      "sha256": "41b4f129b149af3bb86257c41521329448b08f6e41743a8ab2edb98a1f6165a2",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "scale.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/scale.cu",
+      "sha256": "b0980a1326b73cc2007bac7b1760ac4d422b3cf1a586b7fe5268e7fa1bee6f9d",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmid.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mmid.cu",
+      "sha256": "a1ffb79adcc600dab29d1e99abe3ac3792e2cc2e93007634491000a4b4952f1c",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "unary.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/unary.cu",
+      "sha256": "8a4bb4a42fb88658de8731f5c76b679f583919fe196f985c24edf15cf13377bf",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/fattn.cuh",
+      "sha256": "32601cf7bc698fd4b95ad2a06fec02a426244f092aea4173ab0937d59f566679",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "dequantize.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/dequantize.cuh",
+      "sha256": "9c25a44d9cd15362088e4a678d13ba33bdafadd529a59ad10c461dfdd5b3ed04",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "topk-moe.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/topk-moe.cuh",
+      "sha256": "6035214301ae00fbf74a00374874c9aeeea0762789ae336ea8e4ce2d6c233a6a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "convert.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/convert.cu",
+      "sha256": "c6b1caf589acc2acef274cb52347a839ea5c6a5b42ffdebe4f779c256f0181cc",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "rope.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/rope.cuh",
+      "sha256": "3e69d8f2dc1ecab9a8e7ac9208529b8525901c0318505891916c325981aeb885",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "acc.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/acc.cuh",
+      "sha256": "4d5ff42aa0767d1b2d1f38ebd7aafef34989c329ba10ff075309feb8dcf0524a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "cross-entropy-loss.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/cross-entropy-loss.cuh",
+      "sha256": "0f75c1b9f02243ca08a6972f5c8758781033106a38e9f64b5e2f37bade7a1130",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "tsembd.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/tsembd.cuh",
+      "sha256": "7dd4784baed53b3f8cf3c2919fb294e5341398f91297776e4b8af775279e6dc1",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "im2col.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/im2col.cuh",
+      "sha256": "3050c2e0edad2d05dcda4077543648f9ac404be63f95b9e874110216998d08ba",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "pad.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/pad.cuh",
+      "sha256": "2ac173fd9d89eb83c146962f741ca8e1ec49c0d2312df07b16e77a1a3407a275",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "getrows.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/getrows.cu",
+      "sha256": "bcb82c366b0a5c273b886cb3d81cbb66b68a237f5c5f32bbb883b13deec2a13b",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmvf.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/mmvf.cuh",
+      "sha256": "bca80856e91767311caf4c8bf62309efe246ff907e167f45aabc2a9eaba00716",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "softcap.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/softcap.cuh",
+      "sha256": "4187b9b447cdafcce48c5d855f6b614e6637fa1c1138943c8fec8ef415eb0def",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "tri.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/tri.cu",
+      "sha256": "29fb339d668087b81509987953fbd31df3d8b0987b53ec85be8725c37ef2b4c8",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-tile-instance-dkq72-dv72.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq72-dv72.cu",
+      "sha256": "4c413954dfce0998e05411ddaaf65197359bf8dc03a60cdd2efc83f0a7ce637a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_1-f16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_1-f16.cu",
+      "sha256": "63fa4cc03c468671b607b10a3ddb18e7e02f3caea64815dc24452c41ad902436",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_15.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_15.cu",
+      "sha256": "ce65eb4614112d7cdbf7634aeb35200e1c4ec953c862ea0239c61035d2e0e2fb",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_0-q8_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_0-q8_0.cu",
+      "sha256": "9e4d60ed5343911d73257fff88e3a246d33e6a6ede5423a3f8c0a19f3e7b4f50",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-q4_k.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q4_k.cu",
+      "sha256": "2ab47361d40a9ece25406c20693424a466c93bcb5cdb5c06cee8f9d03a806beb",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_4-ncols2_16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_4-ncols2_16.cu",
+      "sha256": "f150763257377e909e64a54b723bd84f430243be3ea877efa0ff0ae26c7ae80f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-f16-q8_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-f16-q8_0.cu",
+      "sha256": "c590a9c33bd34d4cef8ae3f597dc0facaca335ce78a22945be14485bcdb9570f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_14.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_14.cu",
+      "sha256": "9392a013e2409e6e8951231486a665167a008dfeb2a482c27c68391cb9f3563f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_0-q5_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_0-q5_0.cu",
+      "sha256": "7ceff0e710fbd6cef899ae1aae5aa1edbfa99dd5ff1da7da9571c37f2e15730d",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_16-ncols2_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_16-ncols2_1.cu",
+      "sha256": "00570ad7a17671a574c4d371011e7f5a230593f6f79b66970a277c7b4f200e75",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-bf16-q8_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-bf16-q8_0.cu",
+      "sha256": "9717723d82d34461fe3b81ace35f35ea646dd5e605338efce2f854f4d0be913f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-iq2_xxs.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq2_xxs.cu",
+      "sha256": "7fa1a4a0aaec59e2e27eb40a13078be685952e446c5c9fb0840a47d0e28a17bf",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-q2_k.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q2_k.cu",
+      "sha256": "e378922ee4aaabe395e7e3f620a38ae26e36e27b46036b8b7fea71292bf8cc2b",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q8_0-q5_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q8_0-q5_0.cu",
+      "sha256": "5e05e34d536a53e24f936e65505db480c2944ba21ca07ccc8286b3a0e2c41ddd",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_4-ncols2_4.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_4-ncols2_4.cu",
+      "sha256": "42f6ce972a070e67bf7b3d316d542a477889e4976b2f687cd48e222e27d1a32b",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-f16-f16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-f16-f16.cu",
+      "sha256": "bab518968e5b19bfbc523b7d51ec913bb450c70fc2ad61c75cadf12f90cc4821",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-bf16-f16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-bf16-f16.cu",
+      "sha256": "0b5d45ad0ca1c32a7ad303a577b45b175b8b9740f6e6bf4153ac7739b7eb5f15",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-f16-q5_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-f16-q5_1.cu",
+      "sha256": "4ff7aac5f09c003046eefd4878ea94932bd7f28e03e31d2b88cecff6d341fca0",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-bf16-q4_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-bf16-q4_0.cu",
+      "sha256": "cfdb11631cf53ec4612e9f539370c6137d2a9260ab96824d6cdbf1e865caba2e",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_16-ncols2_2.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_16-ncols2_2.cu",
+      "sha256": "511ca0ae6f1369bcec78cfd941afc7c422b621a28067b30255b26b2d72fc3a92",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-q5_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q5_1.cu",
+      "sha256": "a1312dd1316cd75b4a18e2c4a4c34d54ddfcd92b7fc1e45d4daee101e8d69f00",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_0-f16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_0-f16.cu",
+      "sha256": "b3705c72615bff21801392c3e4fae6ec7c4be47b6e5f0631d9d0b3ed8b9c6946",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-bf16-bf16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-bf16-bf16.cu",
+      "sha256": "f245d7d7b84066627177e338dd5e88c53b9381160772e1e23baf82f9da03d807",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-f16-bf16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-f16-bf16.cu",
+      "sha256": "414643af38e89b81481c4cc2754ee588f7fb8736a3244b8ebf4e117800408678",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_4-ncols2_8.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_4-ncols2_8.cu",
+      "sha256": "89733071038646d983e8e326a8cb88940704ed3d790634ca39b4b13033b00f7a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-bf16-q4_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-bf16-q4_1.cu",
+      "sha256": "ecd4a4ac719efaae129e84a90bacc477f8ed81f0f89bedf3726a76f69c9f9b91",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_5.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_5.cu",
+      "sha256": "d35d85ef1eed82154f90b6196cb51d2e1df82bef04a7e01634e8e064e0e6cec4",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_13.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_13.cu",
+      "sha256": "cc1aef2d65fdccfaf650c019d38a32831027faaca28a10fe45d43a16317b6f0a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_2-ncols2_4.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_2-ncols2_4.cu",
+      "sha256": "c52868705891296f3e230da7440f2690110ce573475ce7d63a578b51232ab34f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q8_0-q8_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q8_0-q8_0.cu",
+      "sha256": "482a63647edc7ce0cafd92548bb188131f5c5aa72db162647f93d6bfa9378923",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_0-q4_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_0-q4_1.cu",
+      "sha256": "670d500782db8ec0505119d076be7188a5ee99bd2b692d08751fbed756eeff04",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-q5_k.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q5_k.cu",
+      "sha256": "c98bbe1dd91e03362f4136357c6f4e4e2c5328902fdc6fd857d0f608386ffb2e",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_0-q4_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_0-q4_0.cu",
+      "sha256": "d05149870f644d92be08ac6d238ca23e17a2e1ed34ae8d3d4987740adacf661d",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-q6_k.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q6_k.cu",
+      "sha256": "989943d6501a74927d079eacca793e94a1233863196c94dd20e459017ed76fc2",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-f16-q4_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-f16-q4_0.cu",
+      "sha256": "f752044e1f9460e5e755e7374b670758f02879b2cbee69ef5de703fd8a0ae391",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_1-q5_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_1-q5_0.cu",
+      "sha256": "71cf807f632a058b10a17d3ef49609c71079b10845fa41075090d5301d4d83e0",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-q3_k.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q3_k.cu",
+      "sha256": "3847ca2cefb02dd316033e05db5451b24440cf6ab4cb2d23b4f54a388b492edc",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_2.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_2.cu",
+      "sha256": "c6093a25b6b64837d84e8550c2e6a78b8c4737332aa40e8be6ceb2bb04eb233f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-tile-instance-dkq96-dv96.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq96-dv96.cu",
+      "sha256": "c998376005406c0d43e9c1993b4fd363cf42f045c08a1356bcebacf9f3b7d37c",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_1-q8_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_1-q8_0.cu",
+      "sha256": "e56d7a55ab855f590c727f49ad63344bf95a4cbb2c81f87ff89c5caca9b38ad2",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-tile-instance-dkq128-dv128.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq128-dv128.cu",
+      "sha256": "8670e5455bea2ba6b03ac1daf86001a4125d806ad744ab1fb08bb1ee473a5b1a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_1-q4_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_1-q4_1.cu",
+      "sha256": "e2e2b048ca5a323d0407f28adc24a2d92917cb4f676f53bd8a16ca6b06f75fc8",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q8_0-q4_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q8_0-q4_0.cu",
+      "sha256": "a56d98b1f9df2aa39da3c8f1e1e81c90cd9afa3b5357d9b18ecc364593b0d3a6",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-tile-instance-dkq112-dv112.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq112-dv112.cu",
+      "sha256": "d9a41a0ca7a68e2e7f0739277657a2f401c852f7caa16bfcc3df7da75f0d7a81",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_1-bf16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_1-bf16.cu",
+      "sha256": "e66731e7ad6a362e88ebe077b48af49d30d7d2ce0c3960c74e83c851c3c39819",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q8_0-q4_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q8_0-q4_1.cu",
+      "sha256": "315761765078497915ceee0c4607459321e0579bf65a3ef6d0a9ab39d331c848",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-mxfp4.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-mxfp4.cu",
+      "sha256": "c9be52057f9662aaa0479e5948d6dffed2de2a344dec6c90f1ed3d9d32b42497",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q8_0-bf16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q8_0-bf16.cu",
+      "sha256": "0bd85f28352f8504debaed9f06722e87c9e546c1f6974aa55b059aa47085e4a5",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_8.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_8.cu",
+      "sha256": "50f55a27ffbf909727ddd2f97658602d118e8e87d66035f72c315676ef7c1943",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_1-q5_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_1-q5_1.cu",
+      "sha256": "52b4d9e5831fe94866b362ce277dc7986605ee1489f54e19b6ec664f56796654",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_0-q5_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_0-q5_1.cu",
+      "sha256": "f25dc7bfb44e7cecdb62d8d06d3f2379e96802debfdb91f1421b2c4a5c997b74",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-tile-instance-dkq64-dv64.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq64-dv64.cu",
+      "sha256": "f9a5c827cb365345691e1449b092b38e78aa1b29f9bbb51bb6faef2cb499594e",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-f16-q5_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-f16-q5_0.cu",
+      "sha256": "c458b9f7fa1a9b7c39cb87ae562e365638b73787dbf605cee2695df9f7db53ec",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_0-f16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_0-f16.cu",
+      "sha256": "4215edbddfdf05767adb6ef2b96ad185775a36f3ace3c574dd78b9739530e343",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_64-ncols2_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_64-ncols2_1.cu",
+      "sha256": "cd6a7f75926dd4ef73997dce43eb35e88eee410588a62b9105197d38c409eb50",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-iq3_xxs.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq3_xxs.cu",
+      "sha256": "13af5ff17c13dbbe712a6f400b83b69da77792969162c6f345491392d36c1d51",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-iq3_s.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq3_s.cu",
+      "sha256": "8167508364494a8f51f736186c5294585a26302cb034e051b8b80acf1db18850",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-q4_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q4_1.cu",
+      "sha256": "8a8c0da33c1c44fcbe516c6c7bd7bf1a6f3b934b63eaf99333e3fba42bfebbea",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_32-ncols2_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_32-ncols2_1.cu",
+      "sha256": "39877cde59cfa7480c10a01dcce06c7a8833df514e0a8b26749e2d144dabd889",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-tile-instance-dkq576-dv512.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq576-dv512.cu",
+      "sha256": "80bae9cf03430ab7e1a9bc58a6b8245353efdbdfb90fd2415aa47dfc6fdef218",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_2-ncols2_32.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_2-ncols2_32.cu",
+      "sha256": "01653539ab7c38e2b28a1260f2d1e4013baa877110084c0d6e623ccbe8ce9468",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q8_0-q5_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q8_0-q5_1.cu",
+      "sha256": "c8d72aa4f033ebaacf07e78d644c4a9bae7a41f56f6ce62e95dd9366a7d916ef",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-tile-instance-dkq80-dv80.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq80-dv80.cu",
+      "sha256": "c612ad426e577eac4c6cb2c669348611273b2490e0a029f8c344612826b78583",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_6.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_6.cu",
+      "sha256": "7fc80d943ea461f79641bf8c65a6b846ed1a4e7025ec0f8bd97c1cf45ab3503e",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_1-q4_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_1-q4_0.cu",
+      "sha256": "1e8a61d2d873da1d51d2ab5219dc6be4ea5cc56a1442667f3707daa0bf83e0d2",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-f16-q4_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-f16-q4_1.cu",
+      "sha256": "c6d058025aca6ba04d8021eec9527b5127ce894c441e60bb1eb2842da5a3dfbd",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_3.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_3.cu",
+      "sha256": "840ae67f3bb493d2e66f2882db271645f5a9f10874650d43c132e43f5eaab557",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q8_0-f16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q8_0-f16.cu",
+      "sha256": "1d80936c45fac29c7c0681152525bc6252c8f1cbca65c063d7c1cd263d47eec1",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_16.cu",
+      "sha256": "af9a987d95b380cba2cf24eb137ccd371e42038535357a83a9dc179274a334b6",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_1-ncols2_16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_1-ncols2_16.cu",
+      "sha256": "342eab7b95299f552cb63639e2eac96cce0a7e4b99a096508799f4e959c8b598",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_11.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_11.cu",
+      "sha256": "56ad9283c689b9873371ee3feb5d72d862f272e22bf21a1ff582f3556c69ac79",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-q4_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q4_0.cu",
+      "sha256": "b0f6646afd4a8cc45aaf390a004700057baeae6d87d672dcd67c21a0a81eb74f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_9.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_9.cu",
+      "sha256": "2e950c4704407339bbe3047c2028accdc503e428fc88bc82238b0270237459c2",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-iq2_xs.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq2_xs.cu",
+      "sha256": "549d0c56b4b7ffccf262a611e28d257ce8e7ee94ce7ac814259c427eaeb10fe8",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-tile-instance-dkq40-dv40.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq40-dv40.cu",
+      "sha256": "44849192ac6c1852ac8ad0a377565f5a550ab726905701163fa4c885f1856818",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_4.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_4.cu",
+      "sha256": "f09068f887bba46756ce3de2b1051b4b6d26e0fbf97c89fbc666d1b63855028c",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_12.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_12.cu",
+      "sha256": "2000decac72b0078ec5a510a23d710a59c1ea6dab8a342b87ae033d3a11130f0",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_8-ncols2_2.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_8-ncols2_2.cu",
+      "sha256": "6a400903199d9332263b52aab3f6191c5ab9690fa5180fd6c24995e205c725fe",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_32-ncols2_2.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_32-ncols2_2.cu",
+      "sha256": "a26ffb273305707b25f1826937ce664d2cde58cc6e5e480ca9864fb8e24eed35",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_2-ncols2_8.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_2-ncols2_8.cu",
+      "sha256": "492e3a0a2c99b791c704e8d9cbc93ce9a808dd3e553685cb71c5a8d3361e735d",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_4-ncols2_2.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_4-ncols2_2.cu",
+      "sha256": "09e9fbb551235d31405c6c0572a9d8d8eb2d567121f5c028d126cb1f57d6305d",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_1-q5_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_1-q5_0.cu",
+      "sha256": "f723d737a7b3033101d8f97a62f52f9cadc6c124296e9afc01f3c2551fc67126",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_1-ncols2_32.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_1-ncols2_32.cu",
+      "sha256": "c257397bb6c398c3ccc3dba483837851196d07d23211e0c2486f82ad1a3e7c84",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-iq4_nl.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq4_nl.cu",
+      "sha256": "a03418c7c0607a3ce3707129dd7e0fcd18d36f241c55289a274fac66f1548f93",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_0-bf16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_0-bf16.cu",
+      "sha256": "393184f821c6fbf3913a58b8483e88cc4b0544fd1358a0a8c898bc304fbad1ab",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_0-q8_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_0-q8_0.cu",
+      "sha256": "4da72bf724aeaaf1646ebf9fb29f35d39db43744c46de9f696db9c47d48c6ead",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_0-q4_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_0-q4_1.cu",
+      "sha256": "2716891b2a864dfc69300a588a1a96cad308c724845b81ce3c2a594d827e985a",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-iq4_xs.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq4_xs.cu",
+      "sha256": "c4f568105a3ff273287b04c58879ea455efd5fa05aa72da9ef0efeb7ab9de520",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_7.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_7.cu",
+      "sha256": "30c54b581a145dce88bf0c78ce262fe32028fc505dabc0d43133751ebc8cbbb5",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_0-bf16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_0-bf16.cu",
+      "sha256": "039bb544da39a272eadae170ef33e8b6383d29fbd24c1e4b08daef10bd6b6a48",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_0-q5_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_0-q5_0.cu",
+      "sha256": "45b3253be5a74d3d48a8717b06fa6acbd1837f1b19fa28d1455cc99c9d2af4b7",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_0-q4_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_0-q4_0.cu",
+      "sha256": "eb758e247ff817a5302ebb59ddaf1efa9839731a6c2e4ad48e6a9e9b14f71b54",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_1-f16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_1-f16.cu",
+      "sha256": "0080236e48fdbdb72fff1e49da29e6cf48f6fab1b39dde36c28e1e8b57876de9",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_1-q5_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_1-q5_1.cu",
+      "sha256": "5a33c75dc410c0e4a65883f201164c99dd5def34839ac19ab1f99fb5ff3b085c",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_2-ncols2_16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_2-ncols2_16.cu",
+      "sha256": "241f093cfa13e32dcc66101738c915766a183bf469ee349bcbd2e90e7812d8be",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-q8_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q8_0.cu",
+      "sha256": "b38f4de9a3563debaf4796d6772e1ed72ce6944c2b8b03f9c26bf19191addee7",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_8-ncols2_4.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_8-ncols2_4.cu",
+      "sha256": "174abda370d6a85627a5e2dc13f5b8cacf1a8e770af5eef91e6e59d73921a3b6",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_1-q8_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_1-q8_0.cu",
+      "sha256": "7a9f1283ad89550cc58bdf53230228a18e6ee0101808f9138b47a16669d8a2bd",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_1.cu",
+      "sha256": "48fddfa154dd4942e943a47a697597e3d2e5406f4d7fae74687bf12e23aeefb0",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_8-ncols2_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_8-ncols2_1.cu",
+      "sha256": "a25c36e1dfe4308e7deaa743c842e0a03b014fc651f31149ce35614bb0fca30e",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_1-q4_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_1-q4_0.cu",
+      "sha256": "ee36ebdaa7bbfb4c4dd1a30691102de174b6d571dd38a0679e76330b2e7663fe",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-iq2_s.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq2_s.cu",
+      "sha256": "8a841418b1b818a13f739759ea0d36ed778e1b6343aee85fdc58d341b169bd55",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-bf16-q5_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-bf16-q5_0.cu",
+      "sha256": "291fcc48f6413c3d8632f93ad69b3d39202a7f36d1c361e17c0129c543f4dd45",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_16-ncols2_4.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_16-ncols2_4.cu",
+      "sha256": "2e6a4d37b3efe44f05a4f0c5d9e86d253da6045f26c18a2fba048e5f69aef4d8",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-bf16-q5_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-bf16-q5_1.cu",
+      "sha256": "965920a7bb5338a3aa5508a53884bd6f0627a1f7390f9c807287aa450ba0e4dd",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-tile-instance-dkq256-dv256.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-tile-instance-dkq256-dv256.cu",
+      "sha256": "e13966ac7f971950f9060ba87e0026a1ffab9b1f5697b5b29a5ff3226169ea5b",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-iq1_s.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-iq1_s.cu",
+      "sha256": "3e54437db9b0cdda4ddb629982f1f083458de06771a04e5d25ab3e65dbca9e95",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmf-instance-ncols_10.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmf-instance-ncols_10.cu",
+      "sha256": "1f7692c8454683d97951ab3b56c3404089bc6e7ac9fd8e42fd89e069165841cd",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_1-bf16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_1-bf16.cu",
+      "sha256": "6d8a5fb18b5b26eb023b2595db92fb89090962b2d2048c45d18c95ba011cf328",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "mmq-instance-q5_0.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/mmq-instance-q5_0.cu",
+      "sha256": "34a443ed0e68b1ad614eb251758d0f43f003ce8d10e7833f9f58a46677d336db",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q5_0-q5_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q5_0-q5_1.cu",
+      "sha256": "b89758d29469041c18832e433d9c7e4f8ea105a839878b019221f32499a43616",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_1-ncols2_8.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_1-ncols2_8.cu",
+      "sha256": "f1544dfe5bf0f52a8b9bbf0076a302b877ac42f3b7b0823ffb42c9017e1c81db",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-vec-instance-q4_1-q4_1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-vec-instance-q4_1-q4_1.cu",
+      "sha256": "fb8e2959a0552107b178ba383bfde471c6d673371a961c7f09869dcc87d2713e",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fattn-mma-f16-instance-ncols1_8-ncols2_8.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/ggml/src/ggml-cuda/template-instances/fattn-mma-f16-instance-ncols1_8-ncols2_8.cu",
+      "sha256": "1090beb29e65c182e3501abc6d24c114bf50b046c95bb5e66bd53cefdd3f81f4",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "CMakeCUDACompilerId.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/llama.cpp/build_final/CMakeFiles/4.3.0/CompilerIdCUDA/CMakeCUDACompilerId.cu",
+      "sha256": "e959ba4d96649ea804c6289a1bdc696a20ce214e8d27a03b77835f4c238144be",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fast_lsh_cumulation.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/test_env/lib/python3.10/site-packages/transformers/kernels/yoso/fast_lsh_cumulation.cu",
+      "sha256": "2c0e0b18d8325d3de8b08c90b4505c45a9d2c8d4169bccaa9a9cfb01e2cfedcc",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "fast_lsh_cumulation_cuda.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/test_env/lib/python3.10/site-packages/transformers/kernels/yoso/fast_lsh_cumulation_cuda.cu",
+      "sha256": "1ca18b5a5f96173e415e36803c74cd4db1ba2149098e105dbc57f62bb86b0d54",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "ms_deform_attn_cuda.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/test_env/lib/python3.10/site-packages/transformers/kernels/deta/cuda/ms_deform_attn_cuda.cuh",
+      "sha256": "872801db4561dd1b6d392742b93173f15d1ddc25cda7e43cf71db6ad8983db9f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "ms_deform_attn_cuda.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/test_env/lib/python3.10/site-packages/transformers/kernels/deta/cuda/ms_deform_attn_cuda.cu",
+      "sha256": "339f9b5bd839cfeba94c530d3c87e7c8b02a293c463028c03ea06bd069961d7f",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "ms_deform_im2col_cuda.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/test_env/lib/python3.10/site-packages/transformers/kernels/deta/cuda/ms_deform_im2col_cuda.cuh",
+      "sha256": "05137cfb27d21d8f0284b8a3f23165dbfcf62cbd0b1052ae545e81ca2f982c06",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "wkv_cuda_bf16.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/test_env/lib/python3.10/site-packages/transformers/kernels/rwkv/wkv_cuda_bf16.cu",
+      "sha256": "0c6f614ed38096b9e90c56a18edf8c9a73b18ccba1194e7918fb26576d47b6b4",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "wkv_cuda.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/test_env/lib/python3.10/site-packages/transformers/kernels/rwkv/wkv_cuda.cu",
+      "sha256": "12f694ac49f0feaaf612330a3fe3eaed53f315f1a53099c585d1cd2ed9f57cf5",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "cuda_kernel.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/test_env/lib/python3.10/site-packages/transformers/kernels/mra/cuda_kernel.cu",
+      "sha256": "2f1c51613ca64a80444295971c0d0f333c19c29a257305fb985023c14f3e64c7",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "cuda_launch.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/test_env/lib/python3.10/site-packages/transformers/kernels/mra/cuda_launch.cu",
+      "sha256": "3b1e4c4c00ab882df4086ca7fa0d4a6f912041230065268de9fa62b77c4b1567",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "ms_deform_attn_cuda.cuh",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/test_env/lib/python3.10/site-packages/transformers/kernels/deformable_detr/cuda/ms_deform_attn_cuda.cuh",
+      "sha256": "1c3edb3162e81ab0cac3b5d43cf8082c201d392a35202f1122ffcac8a0272dbd",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "ms_deform_attn_cuda.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/test_env/lib/python3.10/site-packages/transformers/kernels/deformable_detr/cuda/ms_deform_attn_cuda.cu",
+      "sha256": "f57f76192dec88db1e87f4e819fc109befcdfe8fd94019a09b4ac06bab690b39",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "cargo",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/rootcon/Cargo.toml",
+      "sha256": "1124a836efc707188865ee958017e2841ad9f1209feb0082412270159b54f2ff",
+      "package": [
+        "asi_rootcon_rust"
+      ],
+      "deps": [
+        "tokio",
+        "reqwest",
+        "serde",
+        "serde_json",
+        "log",
+        "env_logger",
+        "nalgebra",
+        "rand",
+        "opt-level",
+        "lto",
+        "codegen-units"
+      ]
+    },
+    {
+      "kind": "silsila_core.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/src/core/silsila_core.cu",
+      "sha256": "ba80eee1459746c93259312e99cd5cde4c37c2f0bc3a8de1b792fd646f5a7f32",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "aqn_v1.cu",
+      "path": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/auroranew/src/core/aqn_v1.cu",
+      "sha256": "7180be59170da3f3c2809c3251fd644d8df05459bfdf25f234ae814488cdd4f5",
+      "public": [],
+      "tests": 0
+    },
+    {
+      "kind": "cargo",
+      "path": "/run/media/ff/6B1F-78F4/HOLO_VSA_SPEICHER/Local_Projects/Omega-lcof-prod/Cargo.toml",
+      "sha256": "5d115a96e5a96114ab9022843a479855aac4796b8ec3554b83560d510b535161",
+      "package": [
+        "omega-lcof-rust",
+        "omega-lcof-rust"
+      ],
+      "deps": [
+        "cudarc",
+        "anyhow",
+        "rand",
+        "serde",
+        "serde_json"
+      ]
+    },
+    {
+      "kind": "main.rs",
+      "path": "/run/media/ff/6B1F-78F4/HOLO_VSA_SPEICHER/Local_Projects/Omega-lcof-prod/main.rs",
+      "sha256": "a43be2fd75a2c6f3e0e14d37fb0411874342c4f39a30902eaaaea30302bcf302",
+      "public": [
+        "MModeSolver",
+        "new",
+        "solve"
+      ],
+      "tests": 0
+    }
+  ]
+}

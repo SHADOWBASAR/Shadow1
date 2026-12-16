@@ -4,7 +4,7 @@ Pulls Jetson Orin CUDA 13.2 8-Operator Leontief + Domain Knowledge artifacts
 (`leontief_atlas_priors.{arrow,sbf,json}`, `domain_gap_hypotheses.json`),
 verifies Arrow/SBF schemas, 5 stability guards, and checkpoint `341905794`,
 and atomically delivers regular files + `jetson_delivery_receipt.json` to
-Azure (`40.90.237.97`) and GCP (`shadow-spot-control`) with SHA-256 readback.
+Azure and the active GCP worker/POC targets with SHA-256 readback.
 """
 
 from __future__ import annotations
@@ -35,6 +35,10 @@ DEFAULT_GCP_INSTANCE = "shadow-gcp-worker"
 DEFAULT_GCP_ZONE = "europe-west3-b"
 DEFAULT_GCP_PROJECT = "groovy-camera-517513-i1"
 DEFAULT_GCP_ACCOUNT = "ersin@antifalsebounty.de"
+GCP_TARGETS = {
+    "shadow-gcp-worker": ("groovy-camera-517513-i1", "europe-west3-b"),
+    "shadow-spot-recovery": ("cs-poc-ztew0bop6s0tpsplajemt7d", "europe-west3-a"),
+}
 DEFAULT_CHECKPOINT = 341905794
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -64,10 +68,10 @@ def _resolve_allowed_azure_host(raw: str) -> str:
 
 
 def _resolve_allowed_gcp_instance(raw: str) -> str:
-    if raw in (DEFAULT_GCP_INSTANCE, "prod", "shadow-spot-control", "node1"):
+    if raw in (DEFAULT_GCP_INSTANCE, "prod", "node2"):
         return DEFAULT_GCP_INSTANCE
-    if raw in ("instance-20261210-151437", "heavy-verifier", "gcp-heavy", "node2"):
-        return "instance-20261210-151437"
+    if raw in ("shadow-spot-recovery", "primary", "node1"):
+        return "shadow-spot-recovery"
     if raw in ("both", "dual", "all", "nodes"):
         return "both"
     raise ValueError(f"Unsupported GCP instance: {raw}")
@@ -128,6 +132,8 @@ def validate_staged_jetson_artifacts(
     sbf_cp_seq, _sbf_pub_ns, sbf_rec_cnt = struct.unpack_from("<QQI", sbf_raw, 48)
     if sbf_rec_cnt == 0:
         raise ValueError("SBF contains 0 prior records")
+    if sbf_cp_seq != expected_checkpoint:
+        raise ValueError("Checkpoint mismatch in SBF")
     if len(sbf_raw) >= 108:
         trailer_tag = sbf_raw[-40:-32]
         if trailer_tag == b"SBF_END1":
@@ -157,9 +163,20 @@ def validate_staged_jetson_artifacts(
     rows = priors_doc.get("priors") if isinstance(priors_doc, dict) else priors_doc
     if not isinstance(rows, list) or not rows:
         raise ValueError("leontief_atlas_priors.json contains no prior rows")
+    if not isinstance(priors_doc, dict) or priors_doc.get("checkpoint_seq") != expected_checkpoint:
+        raise ValueError("Checkpoint mismatch in priors JSON")
+    metadata = arrow_table.schema.metadata or {}
+    if metadata.get(b"checkpoint_seq") != str(expected_checkpoint).encode():
+        raise ValueError("Checkpoint mismatch in Arrow")
+    snapshot = sbf_raw[16:48].hex()
+    if (metadata.get(b"snapshot_sha256") != snapshot.encode()
+            or priors_doc.get("snapshot_sha256") != snapshot):
+        raise ValueError("Snapshot mismatch across Arrow/SBF/JSON")
+    if not (arrow_table.num_rows == sbf_rec_cnt == len(rows)):
+        raise ValueError("Row count mismatch across Arrow/SBF/JSON")
     valid_rows = [r for r in rows if isinstance(r, dict) and _passes_five_guards(r)]
-    if not valid_rows:
-        raise ValueError("No rows in leontief_atlas_priors.json passed the 5 stability guards")
+    if len(valid_rows) != len(rows):
+        raise ValueError("Not all priors JSON rows passed the 5 stability guards")
 
     mrr_val = ((hyp.get("mrr_comparison") or {}).get("combined_8op"))
     if mrr_val is None and isinstance(hyp.get("baseline_comparison"), dict):
@@ -213,6 +230,8 @@ def pull_from_jetson(
     if remote_dir != DEFAULT_JETSON_IPC_DIR:
         raise ValueError(f"Unsupported remote_dir: {remote_dir}")
     stage_dir.mkdir(parents=True, exist_ok=True)
+    # Reject a timer generation change during the four separate transfers.
+    before = _read_jetson_hashes(safe_host)
     for fname in ARTIFACT_FILES:
         remote_spec = f"{safe_host}:{DEFAULT_JETSON_IPC_DIR}/{fname}"
         local_tmp = stage_dir / f".{fname}.tmp.{os.getpid()}"
@@ -229,6 +248,27 @@ def pull_from_jetson(
         ]
         subprocess.run(cmd, check=True, stdin=subprocess.DEVNULL)
         os.replace(local_tmp, local_dest)
+    after = _read_jetson_hashes(safe_host)
+    local = {name: sha256_file(stage_dir / name) for name in ARTIFACT_FILES}
+    if before != after or local != after:
+        raise ValueError("Jetson generation changed during pull; no delivery authorized")
+
+
+def _read_jetson_hashes(host: str) -> dict[str, str]:
+    safe_host = _resolve_allowed_jetson_host(host)
+    command = "sha256sum " + " ".join(f"{DEFAULT_JETSON_IPC_DIR}/{name}" for name in ARTIFACT_FILES)
+    proc = subprocess.run(
+        ["ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", safe_host, command],
+        check=True, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=30,
+    )
+    hashes = {}
+    for line in proc.stdout.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and len(fields[0]) == 64:
+            hashes[os.path.basename(fields[1])] = fields[0]
+    if set(hashes) != set(ARTIFACT_FILES):
+        raise ValueError("Incomplete Jetson source hash manifest")
+    return hashes
 
 
 def build_atomic_bundle_tar(stage_dir: Path, tar_path: Path) -> None:
@@ -246,7 +286,8 @@ def _remote_install_script() -> str:
         "tar -xzf /tmp/pkg85_jetson_bundle.tgz -C \"$TMPD\"; "
         "rm -f /tmp/pkg85_jetson_bundle.tgz; "
         "chmod 644 \"$TMPD\"/*; "
-        "for f in \"$TMPD\"/*; do "
+        "for base in leontief_atlas_priors.arrow leontief_atlas_priors.sbf leontief_atlas_priors.json domain_gap_hypotheses.json jetson_delivery_receipt.json; do "
+        "  f=\"$TMPD/$base\"; "
         "  base=$(basename \"$f\"); "
         "  cp -f \"$f\" \"/srv/shadow/prod/data/memory/jetson_latest/.${base}.tmp.$$\"; "
         "  mv -f \"/srv/shadow/prod/data/memory/jetson_latest/.${base}.tmp.$$\" \"/srv/shadow/prod/data/memory/jetson_latest/${base}\"; "
@@ -254,7 +295,7 @@ def _remote_install_script() -> str:
         "  mv -f \"/dev/shm/shadow_ipc/jetson/.${base}.tmp.$$\" \"/dev/shm/shadow_ipc/jetson/${base}\"; "
         "done; "
         "rm -rf \"$TMPD\"; "
-        "sha256sum /dev/shm/shadow_ipc/jetson/leontief_atlas_priors.arrow /dev/shm/shadow_ipc/jetson/leontief_atlas_priors.sbf /dev/shm/shadow_ipc/jetson/domain_gap_hypotheses.json /dev/shm/shadow_ipc/jetson/jetson_delivery_receipt.json"
+        "sha256sum /dev/shm/shadow_ipc/jetson/leontief_atlas_priors.arrow /dev/shm/shadow_ipc/jetson/leontief_atlas_priors.sbf /dev/shm/shadow_ipc/jetson/leontief_atlas_priors.json /dev/shm/shadow_ipc/jetson/domain_gap_hypotheses.json /dev/shm/shadow_ipc/jetson/jetson_delivery_receipt.json"
     )
 
 
@@ -280,17 +321,19 @@ def deliver_to_gcp(
     expected_hashes: dict[str, str],
     *,
     instance: str = DEFAULT_GCP_INSTANCE,
-    zone: str = DEFAULT_GCP_ZONE,
-    project: str = DEFAULT_GCP_PROJECT,
+    zone: str | None = None,
+    project: str | None = None,
     account: str = DEFAULT_GCP_ACCOUNT,
 ) -> dict[str, Any]:
     safe_instance = _resolve_allowed_gcp_instance(instance)
     if safe_instance == "both":
+        if zone is not None or project is not None:
+            raise ValueError("Dual GCP delivery uses canonical per-host projects and zones")
         res_node1 = deliver_to_gcp(
             tar_path, expected_hashes, instance=DEFAULT_GCP_INSTANCE, account=account
         )
         res_node2 = deliver_to_gcp(
-            tar_path, expected_hashes, instance="instance-20261210-151437", account=account
+            tar_path, expected_hashes, instance="shadow-spot-recovery", account=account
         )
         return {
             "node": "gcp_dual",
@@ -298,26 +341,14 @@ def deliver_to_gcp(
             "node2": res_node2,
             "sha256_verified": True,
         }
-    if safe_instance == "instance-20261210-151437":
-        eff_zone = "europe-west3-b"
-        eff_project = "shadow1-517117"
-        common_flags = [
-            f"--account={account}",
-            f"--project={eff_project}",
-            f"--billing-project={eff_project}",
-            f"--zone={eff_zone}",
-            "--tunnel-through-iap",
-            "--quiet",
-        ]
-    else:
-        common_flags = [
-            f"--account={account}",
-            f"--project={project}",
-            f"--billing-project={project}",
-            f"--zone={zone}",
-            "--tunnel-through-iap",
-            "--quiet",
-        ]
+    eff_project, eff_zone = GCP_TARGETS[safe_instance]
+    if project not in (None, eff_project) or zone not in (None, eff_zone):
+        raise ValueError("GCP target/project/zone mismatch")
+    common_flags = [
+        f"--account={account}", f"--project={eff_project}",
+        f"--billing-project={eff_project}", f"--zone={eff_zone}",
+        "--tunnel-through-iap", "--quiet",
+    ]
     gcloud_exe = shutil.which("gcloud") or shutil.which("gcloud.cmd") or "gcloud"
     subprocess.run(
         [gcloud_exe, "compute", "scp", str(tar_path), f"{safe_instance}:/tmp/pkg85_jetson_bundle.tgz", *common_flags],
@@ -395,6 +426,7 @@ def main(argv: list[str] | None = None) -> int:
         expected_hashes = {
             "leontief_atlas_priors.arrow": receipt["arrow_sha256"],
             "leontief_atlas_priors.sbf": receipt["sbf_sha256"],
+            "leontief_atlas_priors.json": receipt["priors_json_sha256"],
             "domain_gap_hypotheses.json": receipt["hypotheses_sha256"],
             "jetson_delivery_receipt.json": sha256_file(receipt_path),
         }

@@ -2109,3 +2109,23 @@ Schreibumfang: dieser Übergabeeintrag, Root-Plan §41, CAP41, STAGE-20 und Stan
 1. **Azure (`shadow-azure-worker`, `20.55.83.42`):** Controller SHA `fbfe1834`, `shadow-ptb-verifier.service` `ExecMainStatus=0` (`0` SQLite `CHECK`-Fehler), `total_simulated=161 -> 44`, `execution_success_count=1` (`READ_ONLY_GETTER_NON_EXPLOIT`, `net_delta_usd=-0.001608`), `1,140` Queue-Zeilen verarbeitet (`ZERO_LOSS_PASS: 524`, `ERROR: 616`), `E2=0`, `E3=0`.
 2. **GCP POC (`shadow-spot-recovery`, `cs-poc-ztew0bop6s0tpsplajemt7d`) & GCP Worker (`shadow-gcp-worker`):** Beide auf `74cf6b3c` konvergiert (GCP POC Controller SHA `330ce17f`), `shadow-ptb-verifier.service` `ExecMainStatus=0` (`total_simulated=33`, `execution_success_count=1`, `670` verarbeitet / `308` verbleibend `PENDING`), `E2=0`, `E3=0`.
 3. **SSOT aktualisiert:** `config/environments.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/progress.json` (`pkg126b_v23_4_unblocked_e1_to_e2_ptb_pipeline_2026_12_13`) mit `python -m json.tool` (Exit 0) validiert.
+
+
+### C-PROTOCOL1-OVERWATCH-SENSOR-20261216
+
+Lokale Diagnose-Policy `config/shadow_protocol1_policy.json` an `scripts/ops/shadow_overwatch_status.py` angebunden; unbekannte/ungültige Konfiguration meldet Fehler, fehlende Policy bleibt rückwärtskompatibel. Vorhandene Befugnisse und Runtime-Gates unverändert. Unabhängig ausgeführt: `pytest tests/test_pkg78_mcp_guard_and_overwatch.py -q` -> 10 passed; tatsächlicher Policy-Readback: ok=true, configured=true, enabled=true, activation_state=unverified, forecast_status=not_evaluated, full_loop_accepted=false. Keine VM-/Gateway-/Credential-/ACL-Änderungen. Read-only Foundry-Codex-Auftrag an shadow-indexer scheiterte mit502 an127.0.0.1:18766; kein laufender OpenClaw-Schwarm behauptet. Kein Listener bei lokaler Probe18789; altes18790 nicht verwendet. Modell-/Dienstaktivierung bleibt unbewiesen.
+
+
+### C-AURA-ORIGINAL-SOURCE-DISCOVERY-20261216
+
+Drei parallele Leseaufträge: Windowsablagen, Linux-PC samt sichtbarer Archive, Jetson. Originale AURA/Aurora/HRR/MMode/TENET/NeurAxon-Quellen auf PC-ArchivUUID79..., PC-HOLO_VSA_SPEICHER und Jetson `/home/or/Omage-lcof-prod` gefunden; konkrete Hadamard/FFT/HRR/JAX/HRNN-Operatoren statisch geprüft. Kataloge liegen ausschließlich im Desktopprojekt `artifacts/aurora-source-discovery/` und sind im bestehenden `docs/plans/framework-regression-feedback-contract.md` unter Wiedergefundene Quellen verlinkt. Mehrere Versionen und echte Operatoren neben heuristischen/festen/Zufalls-Fallbacks; nicht blind übernehmen. Zugriffslücken und 43 Archiv-Lesefehler dokumentiert; keine Vollständigkeits-/Laufzeit-/GPU-/Prognose-Abnahme. Kein fremder Code ausgeführt, keine Dienste oder Credentials geändert. Ein zunächst im alten Worktree gespeicherter einzelner Katalog wurde ins Desktopprojekt verschoben, SHA erhalten; alter Worktree nicht als Gitquelle benutzt.
+
+
+### C-AURA-CLOUD-TOPOLOGY-RESTORATION-20261216
+
+Historische PubSub/Firestore/LocalHub-Anbindung sowie konkreter CloudRunEntrypoint mit Datenrefresh->Variantenbewertung->Rescoring->Firestore im Archiv gefunden und statisch geprüft; drei unterschiedliche historische/aktuelle GCP-Projektzuordnungen nicht gleichsetzen. Aktuelle CloudRun-Metadatenabfragen scheitern an erneuter Anmeldung, kein Login/Deploy ausgeführt. Historischer Overwatch ist eigener administrativer TCP-Dienst; heutiger SHADOW-Sensor ist getrennt. Quellbelege in `artifacts/aurora-source-discovery/*topology.json` und `cloud-run-source-references.json`; Wiederaufstellungsfolge im bestehenden `docs/plans/framework-regression-feedback-contract.md#aurora-restoration-topology`, Hub verlinkt. Keine neue Gesamtakzeptanz, keine Statusledger-/DB-/Gateway-/Credential-Änderung.
+
+
+### C-SONAR-SCOPE-PRECHECK-20261216
+
+Sonarprojekt SHADOWBASAR_Shadow1, Scanner installiert; Analyseumfang/CI-/Coverage-Lücken geprüft. AURA-Originale außerhalb Scope; kein expliziter Sonar-Scan in geprüften getrackten CI-Dateien, Rust-Coverage-Import unbelegt. Live-Sonarprojekt/-Analyse-Readback HTTP404, GitHubchecks nicht verfügbar; keine Freigabe behauptet. Kein SONAR_TOKEN im Prozess; pytest_cov lokal nicht installiert, deshalb vorbereiteter Coverage-Test nicht ausgeführt. Details im bestehenden `docs/plans/framework-regression-feedback-contract.md#sonar-function-coverage`. Keine Credentials/CI-Gates geändert und kein Cloudscan ausgeführt.

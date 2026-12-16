@@ -1,0 +1,845 @@
+{
+  "sonar_scan_performed": false,
+  "files": [
+    {
+      "ast_symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "CausalLink",
+          "line": 22
+        },
+        {
+          "kind": "ClassDef",
+          "name": "TENETCausalEngine",
+          "line": 32
+        }
+      ],
+      "local_relative_path": "artifacts\\aurora-source-discovery\\sonar-bundle\\src\\jetson_may_backup\\AURA_KERN\\tenet_causal_engine.py",
+      "sha256": "b349d676561258bfad5d6796183f4b6e0093050d091ba0891e6e7a439501c4f3",
+      "bytes": 7008,
+      "runtime_tested": false,
+      "original_catalog_paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/asi_hub_backup/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__asi_hub_consolidated/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/full_update_lean/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/aura_original_26052026/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/backups/asi13-jetson-native-20260524T102604Z/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/backups/asi13-enterprise-reintegration-20260524-220830/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/asi13-jetson-native-20260524T102604Z/reasoning/tenet_causal_engine.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/asi13-enterprise-reintegration-20260524-220830/reasoning/tenet_causal_engine.py"
+      ],
+      "ast_symbols_including_methods": [
+        {
+          "kind": "ClassDef",
+          "name": "CausalLink",
+          "line": 22
+        },
+        {
+          "kind": "ClassDef",
+          "name": "TENETCausalEngine",
+          "line": 32
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__init__",
+          "line": 40
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "add_observation",
+          "line": 56
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "predict_intervention",
+          "line": 67
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_calculate_causal_stability",
+          "line": 85
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_estimate_effect",
+          "line": 121
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "discover_causal_graph",
+          "line": 126
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "get_strongest_predictors",
+          "line": 176
+        }
+      ]
+    },
+    {
+      "ast_symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "NeurAxonMinimal",
+          "line": 22
+        }
+      ],
+      "local_relative_path": "artifacts\\aurora-source-discovery\\sonar-bundle\\src\\jetson_may_backup\\AURA_KERN\\asi_hub_backup\\reasoning\\neuraxon_minimal.py",
+      "sha256": "41de593bdfb01ee4da5a04e54d572cfb067a3f85248594bda41639547cef8034",
+      "bytes": 4252,
+      "runtime_tested": false,
+      "original_catalog_paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/asi_hub_backup/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/core_golden/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/apps_rootcon/backend/py_scripts/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/jetson-critical-mirror-2026-05-23_NEW/__root__asi_hub_consolidated/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/full_update_lean/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/KERN_BACKUP_20260526_234741/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/core_golden/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/apps_rootcon/backend/py_scripts/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/kern_restore/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/Omega/singularity-hub/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/aura_original_26052026/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_V8_LEAN/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/neuraxon_knowledge_vault/aura_full_backup_20260526_200310/core/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/backups/asi13-jetson-native-20260524T102604Z/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/backups/kern_backup_20260526_234741/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/backups/asi13-enterprise-reintegration-20260524-220830/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/KERN_BACKUP_20260526_234741/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/core_golden/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/apps_rootcon/backend/py_scripts/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/kern_restore/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omega/singularity-hub/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/KERN_BACKUP_20260526_234741/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/neuraxon_knowledge_vault/aura_full_backup_20260526_200310/core/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/asi13-jetson-native-20260524T102604Z/reasoning/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/kern_backup_20260526_234741/neuraxon_minimal.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/asi13-enterprise-reintegration-20260524-220830/reasoning/neuraxon_minimal.py"
+      ],
+      "ast_symbols_including_methods": [
+        {
+          "kind": "ClassDef",
+          "name": "NeurAxonMinimal",
+          "line": 22
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__init__",
+          "line": 29
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "integrated_decision",
+          "line": 51
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "quick_vote",
+          "line": 90
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "get_decision_stats",
+          "line": 128
+        }
+      ]
+    },
+    {
+      "ast_symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "NeuraxonTenetBridge",
+          "line": 25
+        }
+      ],
+      "local_relative_path": "artifacts\\aurora-source-discovery\\sonar-bundle\\src\\jetson_may_backup\\AURA_KERN\\bridge\\neuraxon2tenet_original.py",
+      "sha256": "5d58e533f18e30777b0736a59c67059c463342fbafbf9ce8223084b547380901",
+      "bytes": 3350,
+      "runtime_tested": false,
+      "original_catalog_paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/bridge/neuraxon2tenet_original.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/asi_hub_consolidated/bridge/neuraxon2tenet_original.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/bridge/neuraxon2tenet_original.py"
+      ],
+      "ast_symbols_including_methods": [
+        {
+          "kind": "ClassDef",
+          "name": "NeuraxonTenetBridge",
+          "line": 25
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__init__",
+          "line": 28
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_config_to_signal",
+          "line": 41
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "cycle",
+          "line": 51
+        }
+      ]
+    },
+    {
+      "ast_symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "DeltaRuleCell",
+          "line": 14
+        },
+        {
+          "kind": "ClassDef",
+          "name": "DeltaRuleRecurrent",
+          "line": 91
+        }
+      ],
+      "local_relative_path": "artifacts\\aurora-source-discovery\\sonar-bundle\\src\\jetson_may_backup\\functions_backup\\functions\\hrnn\\delta_rule_recurrent.py",
+      "sha256": "7fdae0525ef1a0df812f7075f37c4533bc3d8965e4d074e3edbddd16d954bbec",
+      "bytes": 5829,
+      "runtime_tested": false,
+      "original_catalog_paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/gce_user_lcof/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/gce_user_lcof/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/lcof_extracted/lcof/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/genesis_restore/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/ghad-lcof-repo/lcof/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/gce_user_lcof/gcp_firebase/functions/hrnn/delta_rule_recurrent.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/gcp_firebase/functions/hrnn/delta_rule_recurrent.py"
+      ],
+      "ast_symbols_including_methods": [
+        {
+          "kind": "ClassDef",
+          "name": "DeltaRuleCell",
+          "line": 14
+        },
+        {
+          "kind": "ClassDef",
+          "name": "DeltaRuleRecurrent",
+          "line": 91
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__init__",
+          "line": 28
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigmoid",
+          "line": 51
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "reset_memory",
+          "line": 54
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "forward",
+          "line": 60
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__init__",
+          "line": 98
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "reset",
+          "line": 119
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "forward_sequence",
+          "line": 124
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "forward_single",
+          "line": 155
+        }
+      ]
+    },
+    {
+      "ast_symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "TopoRNNCell",
+          "line": 17
+        },
+        {
+          "kind": "ClassDef",
+          "name": "TopoHRNN",
+          "line": 47
+        }
+      ],
+      "local_relative_path": "artifacts\\aurora-source-discovery\\sonar-bundle\\src\\jetson_may_backup\\functions_backup\\functions\\hrnn\\topo_hrnn.py",
+      "sha256": "a5e07787fa3b221790e7edc662989d7df9ad1706751f6ab8db4fb6ee594e9d25",
+      "bytes": 6308,
+      "runtime_tested": false,
+      "original_catalog_paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/gce_user_lcof/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/gce_user_lcof/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/lcof_extracted/lcof/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/genesis_restore/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/ghad-lcof-repo/lcof/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/gce_user_lcof/gcp_firebase/functions/hrnn/topo_hrnn.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/gcp_firebase/functions/hrnn/topo_hrnn.py"
+      ],
+      "ast_symbols_including_methods": [
+        {
+          "kind": "ClassDef",
+          "name": "TopoRNNCell",
+          "line": 17
+        },
+        {
+          "kind": "ClassDef",
+          "name": "TopoHRNN",
+          "line": 47
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__init__",
+          "line": 20
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_sigmoid",
+          "line": 34
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "forward",
+          "line": 37
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__init__",
+          "line": 60
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_process_level",
+          "line": 75
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "forward",
+          "line": 104
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "forward_sequence",
+          "line": 161
+        }
+      ]
+    },
+    {
+      "ast_symbols": [
+        {
+          "kind": "FunctionDef",
+          "name": "generate_e8_roots",
+          "line": 39
+        },
+        {
+          "kind": "ClassDef",
+          "name": "AlgebraType",
+          "line": 71
+        },
+        {
+          "kind": "ClassDef",
+          "name": "RandomizationType",
+          "line": 78
+        },
+        {
+          "kind": "ClassDef",
+          "name": "CausalModulator",
+          "line": 84
+        },
+        {
+          "kind": "ClassDef",
+          "name": "HRRVariantConfig",
+          "line": 91
+        },
+        {
+          "kind": "ClassDef",
+          "name": "HRRVector",
+          "line": 125
+        },
+        {
+          "kind": "ClassDef",
+          "name": "BindingResult",
+          "line": 147
+        },
+        {
+          "kind": "ClassDef",
+          "name": "SimilarityResult",
+          "line": 156
+        },
+        {
+          "kind": "ClassDef",
+          "name": "VariantMetrics",
+          "line": 165
+        },
+        {
+          "kind": "ClassDef",
+          "name": "E8HadamardHRR",
+          "line": 199
+        },
+        {
+          "kind": "ClassDef",
+          "name": "HRRVariantGenerator",
+          "line": 653
+        },
+        {
+          "kind": "ClassDef",
+          "name": "SophiaHRRMemory",
+          "line": 732
+        },
+        {
+          "kind": "ClassDef",
+          "name": "NeurAxonHRRDecision",
+          "line": 802
+        }
+      ],
+      "local_relative_path": "artifacts\\aurora-source-discovery\\sonar-bundle\\src\\jetson_may_backup\\functions_backup\\functions\\hrr\\e8_hadamard_hrr.py",
+      "sha256": "093d01335ae06fb7ecf588e7049286c2a422bc13410df35d2ec93afbfdf2df85",
+      "bytes": 37436,
+      "runtime_tested": false,
+      "original_catalog_paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/hrr/e8_hadamard_hrr.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions/hrr/e8_hadamard_hrr.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/hrr/e8_hadamard_hrr.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/functions/hrr/e8_hadamard_hrr.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/hrr/e8_hadamard_hrr.py"
+      ],
+      "ast_symbols_including_methods": [
+        {
+          "kind": "FunctionDef",
+          "name": "generate_e8_roots",
+          "line": 39
+        },
+        {
+          "kind": "ClassDef",
+          "name": "AlgebraType",
+          "line": 71
+        },
+        {
+          "kind": "ClassDef",
+          "name": "RandomizationType",
+          "line": 78
+        },
+        {
+          "kind": "ClassDef",
+          "name": "CausalModulator",
+          "line": 84
+        },
+        {
+          "kind": "ClassDef",
+          "name": "HRRVariantConfig",
+          "line": 91
+        },
+        {
+          "kind": "ClassDef",
+          "name": "HRRVector",
+          "line": 125
+        },
+        {
+          "kind": "ClassDef",
+          "name": "BindingResult",
+          "line": 147
+        },
+        {
+          "kind": "ClassDef",
+          "name": "SimilarityResult",
+          "line": 156
+        },
+        {
+          "kind": "ClassDef",
+          "name": "VariantMetrics",
+          "line": 165
+        },
+        {
+          "kind": "ClassDef",
+          "name": "E8HadamardHRR",
+          "line": 199
+        },
+        {
+          "kind": "ClassDef",
+          "name": "HRRVariantGenerator",
+          "line": 653
+        },
+        {
+          "kind": "ClassDef",
+          "name": "SophiaHRRMemory",
+          "line": 732
+        },
+        {
+          "kind": "ClassDef",
+          "name": "NeurAxonHRRDecision",
+          "line": 802
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__post_init__",
+          "line": 104
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "to_dict",
+          "line": 109
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "norm",
+          "line": 136
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "normalize",
+          "line": 139
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "compute_total",
+          "line": 176
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__init__",
+          "line": 206
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_project_e8_to_dim",
+          "line": 237
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_init_roles",
+          "line": 254
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "random_vector",
+          "line": 271
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "encode_scalar",
+          "line": 306
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "bind",
+          "line": 320
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_bind_circular",
+          "line": 355
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_bind_hadamard",
+          "line": 361
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_bind_e8",
+          "line": 367
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_bind_walsh",
+          "line": 380
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "unbind",
+          "line": 405
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "bundle",
+          "line": 416
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "similarity",
+          "line": 448
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "search",
+          "line": 457
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "store",
+          "line": 487
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "encode_tick",
+          "line": 497
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "encode_causal_link",
+          "line": 534
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "benchmark",
+          "line": 556
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_entropy",
+          "line": 623
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "stats",
+          "line": 633
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__init__",
+          "line": 661
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "generate_random",
+          "line": 665
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "mutate",
+          "line": 681
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "crossover",
+          "line": 711
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__init__",
+          "line": 742
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "remember",
+          "line": 747
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "recall",
+          "line": 761
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "causal_chain",
+          "line": 776
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__init__",
+          "line": 810
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "decide",
+          "line": 814
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "wht",
+          "line": 383
+        }
+      ]
+    },
+    {
+      "ast_symbols": [
+        {
+          "kind": "ClassDef",
+          "name": "ManifoldPoint",
+          "line": 49
+        },
+        {
+          "kind": "ClassDef",
+          "name": "Geodesic",
+          "line": 60
+        },
+        {
+          "kind": "ClassDef",
+          "name": "MarketManifold",
+          "line": 71
+        },
+        {
+          "kind": "ClassDef",
+          "name": "MModeSolverJAX",
+          "line": 83
+        }
+      ],
+      "local_relative_path": "artifacts\\aurora-source-discovery\\sonar-bundle\\src\\jetson_may_backup\\functions_backup\\functions\\reasoning\\mmode_solver_jax.py",
+      "sha256": "be1ef9a6c0c85b36502e98359462255ef0006991eace2efe932d4e5707068680",
+      "bytes": 15448,
+      "runtime_tested": false,
+      "original_catalog_paths": [
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omage-lcof-prod/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/apps_rootcon/backend/py_scripts/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/asi_hub_consolidated/functions/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/cloud_extracted/lcof-v5-legacy/gcp_firebase/functions/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/Omega/singularity-hub/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/AURA_VOLLBACKUP_20260526_200833/Omega/singularity-hub/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/ASI-System-Verstaendnis/asi_hub_consolidated/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/hyper_vortex_rust_core_full/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/asi13-jetson-native-20260524T102604Z/reasoning/mmode_solver_jax.py",
+        "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/JETSON BACKUP SEPTEMBER 2026/backups/asi13-enterprise-reintegration-20260524-220830/reasoning/mmode_solver_jax.py"
+      ],
+      "ast_symbols_including_methods": [
+        {
+          "kind": "ClassDef",
+          "name": "ManifoldPoint",
+          "line": 49
+        },
+        {
+          "kind": "ClassDef",
+          "name": "Geodesic",
+          "line": 60
+        },
+        {
+          "kind": "ClassDef",
+          "name": "MarketManifold",
+          "line": 71
+        },
+        {
+          "kind": "ClassDef",
+          "name": "MModeSolverJAX",
+          "line": 83
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "__init__",
+          "line": 93
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "encode_ticks",
+          "line": 129
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "solve",
+          "line": 159
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "extract_features",
+          "line": 234
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "full_pipeline",
+          "line": 261
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_compute_metric_jax",
+          "line": 275
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_compute_geodesics_jax",
+          "line": 284
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_compute_metric_numpy",
+          "line": 312
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_compute_geodesics_numpy",
+          "line": 318
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_compute_curvatures",
+          "line": 338
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "_compute_anomaly_score",
+          "line": 358
+        },
+        {
+          "kind": "FunctionDef",
+          "name": "get_stats",
+          "line": 374
+        }
+      ]
+    }
+  ],
+  "scanner_config": {
+    "sources": "src",
+    "upload": false,
+    "project_key": "REQUIRES_OPERATOR_PROJECT_KEY"
+  },
+  "offline_only": true,
+  "source_verification": "Each local file SHA matches prior read-only PC archive catalogue; original paths preserve all matching copies.",
+  "source_function_count_including_methods": 78
+}

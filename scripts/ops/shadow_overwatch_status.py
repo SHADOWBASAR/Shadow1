@@ -234,6 +234,37 @@ def _load_json_checked(path: Path) -> dict[str, Any]:
         return {"ok": False, "exists": True, "path": str(path), "error": str(exc)}
 
 
+def _check_protocol1_policy(repo_root: Path) -> dict[str, Any]:
+    """Validate inert Protocol1 diagnostics config; it grants no runtime authority."""
+    path = repo_root / "config" / "shadow_protocol1_policy.json"
+    if not path.is_file():
+        return {"ok": True, "configured": False, "status": "not_configured", "enabled": False,
+                "activation_state": "unverified", "forecast_status": "not_evaluated", "full_loop_accepted": False}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        keys = {"id", "scope", "enforcement_scope", "enabled", "autonomy", "activation_state", "forecast", "permissions"}
+        if not isinstance(data, dict) or set(data) != keys:
+            raise ValueError("unsupported policy schema or keys")
+        if (data["id"] != "shadow-protocol-1" or data["scope"] != "defensive_diagnostic"
+                or data["enforcement_scope"] != "overwatch_sensor_only" or not isinstance(data["enabled"], bool)
+                or data["autonomy"] != "bounded_read_only" or data["activation_state"] != "unverified"):
+            raise ValueError("unsupported or unsafe policy settings")
+        f = data["forecast"]
+        if f != {"status": "not_evaluated", "method": "evidence_based_scenario_estimates", "horizon": None,
+                 "uncertainty_required": True, "freshness_required": True, "calibration_required": True}:
+            raise ValueError("forecast must remain unevaluated with uncertainty, freshness, and calibration requirements")
+        p = {"new_permissions_granted": False, "gateway_acl_changes": False, "mainnet_transactions": False,
+             "offensive_campaigns": False, "shell_or_executable_actions": False, "e2_e3_changes": False}
+        if data["permissions"] != p:
+            raise ValueError("prohibited permission or action requested")
+        return {"ok": True, "configured": True, "status": "valid", "enabled": data["enabled"],
+                "activation_state": "unverified", "forecast_status": "not_evaluated", "full_loop_accepted": False}
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        return {"ok": False, "configured": True, "status": "invalid", "enabled": False,
+                "activation_state": "unverified", "forecast_status": "not_evaluated", "full_loop_accepted": False,
+                "error": f"{type(exc).__name__}: {exc}"}
+
+
 def _check_gitops_protection(repo_root: Path) -> dict[str, Any]:
     try:
         from scripts.release.gitops_guard import (
@@ -609,6 +640,7 @@ def collect_offline_ci_report(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
     prot_res = _check_gitops_protection(root)
     mcp_res = _check_mcp_readonly_guard(root)
     cl_res = _check_evidence_ledger_and_closed_loop(root)
+    policy_res = _check_protocol1_policy(root)
 
     env_data = env_res.get("data") or {}
     coord_data = coord_res.get("data") or {}
@@ -650,6 +682,7 @@ def collect_offline_ci_report(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
         "gitops_protection_f27_f28": prot_res,
         "mcp_sui_audit_local_guard": mcp_res,
         "closed_loop_and_evidence_ledger": cl_res,
+        "protocol1_policy": policy_res,
     }
 
     tier_counts: dict[str, int] = {}

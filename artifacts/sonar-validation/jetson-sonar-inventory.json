@@ -1,0 +1,18 @@
+{
+  "target": "or@192.168.178.36",
+  "inspection": "read-only via existing SSH identity and strict host-key checking",
+  "findings": {
+    "sonar_scanner_on_path": false,
+    "java_on_path": false,
+    "docker_on_path": true,
+    "docker_ps_a_user": {"exit_code": 1, "result": "permission denied connecting to /var/run/docker.sock"},
+    "docker_ps_a_sudo_n": {"exit_code": 0, "sonar_containers": []},
+    "sonar_docker_images_sudo_n": [],
+    "sonar_systemd_units": [],
+    "known_install_directories": [],
+    "matching_compose_or_project_sonar_configs_under_project": [],
+    "sonar_related_listening_ports": [],
+    "known_external_sonar_url": null
+  },
+  "scope_note": "No full filesystem search, container start, service change, credential inspection, or default-password test was performed."
+}

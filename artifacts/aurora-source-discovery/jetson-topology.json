@@ -1,0 +1,13 @@
+{
+  "source_host": "or@192.168.178.36",
+  "source_root": "/home/or/Omage-lcof-prod",
+  "inspection": "read-only local source and unit metadata; no services queried, no cloud API called",
+  "components": [
+    {"path": "neuromorphic_engine.py", "symbols_or_lines": ["77-80: env names GCP_PROJECT_ID, HUB_URL, VSA_DIM", "114-125: TENET/NeurAxon imports and initialization", "319-435: WHT, geodesic delegation and heuristic subsystem scoring", "511-590: data fetch/fallback -> WHT -> TENET lag correlations -> MMode -> NeurAxon -> bridge", "638-720: local TCP uplink and persistence/event/report outputs"], "notes": "Source establishes a cycle and local/cloud integration code; runtime use unverified. Filesystem fallback and optional Firestore/PubSub path exist."},
+    {"path": "aura_overwatch.py", "symbols_or_lines": ["35-50: POST log to Hub /api/v1/firestore/system_logs", "55-93: process sweep and ARP scan; scanner sends messages to local sockets", "120-149: watchdog can call systemctl restart", "153-209: TCP listener on 0.0.0.0:8083; STATUS reports constant ACTIVE/OK plus socket existence; EXEC accepts shell command", "212+: periodic loop"], "notes": "Separate Overwatch implementation, not wired to forecast scores in inspected paths. It is not read-only in behavior: contains scan, process stop, restart, and arbitrary shell command handlers."},
+    {"path": "firebase.json", "symbols_or_lines": ["hosting.site", "hosting rewrites", "dataconnect source/emulator"], "notes": "Hosting and DataConnect config only; no named Cloud Rooms integration found."},
+    {"path": "aura-kai.service", "symbols_or_lines": ["Description, User, WorkingDirectory, Restart, WantedBy"], "notes": "Unit metadata inspected with Environment lines redacted; no active-state query."}
+  ],
+  "cloud_room_search": {"result": "no matching Cloud Rooms/room_id/room route terms in bounded non-vendored Python/JS/TS source search", "scope": "Omage-lcof-prod source; excluded node_modules, virtualenv, data, legacy_restore and ASI-System-Verstaendnis"},
+  "security_note": "No command, endpoint, credential value, or transaction payload recorded."
+}

@@ -1,0 +1,121 @@
+BLOCK 146
+146: # ── Firestore + PubSub ────────────────────────────────────────────────────────
+147: FIRESTORE_OK = False
+148: real_db = None
+149: try:
+150:     import firebase_admin; from firebase_admin import firestore as admin_firestore
+151:     from google.cloud import pubsub_v1
+152:     if not firebase_admin._apps: firebase_admin.initialize_app()
+153:     real_db = admin_firestore.client()
+154:     _publisher = pubsub_v1.PublisherClient()
+155:     PUBSUB_TOPIC = f'projects/{PROJECT}/topics/evolution-events'
+156:     log.info(f'Cloud Firestore client initialized')
+157: except Exception as e:
+158:     log.warning(f'Cloud Firestore/PubSub client init failed: {e}')
+159: 
+160: mock_db = None
+161: try:
+162:     from local_firestore_mock import LocalFirestoreClient
+163:     mock_db = LocalFirestoreClient('/home/or/asi_hub_consolidated/firestore_kern.json')
+164:     log.info('Local Firestore Mock client loaded for Engine')
+165: except Exception as mock_e:
+BLOCK 300
+300:             ps_score = sum(scores.values()) / len(scores) * PHI * 4.0
+301:     else:
+302:         ps_score = sum(scores.values()) / len(scores) * PHI * 4.0
+303:     return {
+304:         'decision': decision,
+305:         'trinary': {1:'GO', -1:'ABORT', 0:'HOLD'}.get(consensus, 'HOLD'),
+306:         'scores': {k: round(v, 4) for k,v in scores.items()},
+307:         'polarstern_score': round(ps_score, 4),
+308:     }
+309: 
+310: # ── Firestore / PubSub ────────────────────────────────────────────────────────
+311: def fs_write(collection: str, data: dict):
+312:     # LOCAL SAVE ONLY (COST SAVING)
+313:     local_path = f'/home/or/local_firestore_backup/{collection}.jsonl'
+314:     try:
+315:         import os, json
+316:         os.makedirs(os.path.dirname(local_path), exist_ok=True)
+317:         with open(local_path, 'a') as f:
+318:             f.write(json.dumps({**data, 'ts': datetime.now(timezone.utc).isoformat()}) + '\n')
+319:     except Exception as e:
+320:         log.error(f'Local FS Backup error for {collection}: {e}')
+321: 
+322: def pubsub_pub(data: dict):
+BLOCK 520
+520:     if cycle % 10 == 0:
+521:         try:
+522:             import urllib.request as _ur2, json as _j2
+523:             _ep = {'cycle': cycle, 'score': score, 'decision': neuro['decision'], 'tenet_links': tenet_links, 'holo_items': len(holo_db._item_memory), 'sources': n_src, 'mmode_ms': geo.get('latency_ms', 0)}
+524:             _req2 = _ur2.Request(f'{HUB_URL}/api/v1/sophia3/episode', data=_j2.dumps({'episode': _ep, 'query': 'latest_cycle'}).encode(), headers={'Content-Type': 'application/json'}, method='POST')
+525:             with _ur2.urlopen(_req2, timeout=3): pass
+526:         except: pass
+527:     # MMode Geodaesics -> Firestore (alle 50 Cycles)
+528:     if cycle % 50 == 0 and isinstance(geo, dict) and geo.get('status') == 'ok':
+529:         try:
+530:             _h = float(geo.get('hamiltonian', 0.0))
+531:             _c = float(geo.get('curvature', geo.get('metric_tensor_trace', 0.0)))
+532:             fs_write('mmode_geodesics', {
+533:                 'cycle': cycle,
+534:                 'score': round(score, 4),
+535:                 'decision': neuro['decision'],
+536:                 'tenet_links': tenet_links,
+537:                 'hamiltonian': round(_h, 6),
+538:                 'curvature': round(_c, 6),
+539:                 'mmode_backend': geo.get('backend', 'rust'),
+540:                 'mmode_ms': geo.get('latency_ms', 0),
+541:                 'integrator': geo.get('integrator', 'rk4'),
+542:                 'sources': n_src,
+543:                 'bridge_coherence': round(_bridge_coherence, 4),
+544:             })
+545:             if neuro['decision'] == 'GO' and _h > 0.05:
+546:                 fs_write('capital_opportunities', {
+547:                     'cycle': cycle,
+548:                     'score': round(score, 4),
+549:                     'hamiltonian': round(_h, 6),
+550:                     'curvature': round(_c, 6),
+551:                     'signal': 'mmode_geodesic_go',
+552:                     'decision': 'GO',
+553:                     'tenet_links': tenet_links,
+554:                 })
+555:         except Exception as _me:
+556:             log.error(f'MMode Firestore: {_me}')
+557: 
+558:     _net = {"neurons": len(neuraxon.neurons), "synapses": len(neuraxon.synapses)} if _NA_SYNAPTIC else {}
+559:     _new_nrn = geo.get('neurogenesis', {}).get('new_neurons', 0)
+560:     log.info(f'Cycle={cycle} | Score={score:.4f} | {neuro["decision"]} | MMode={geo.get("latency_ms")}ms | E8={e8_ms}ms | Src={n_src} | Holo={len(holo_db._item_memory)} | Bridge={_bridge_coherence:.3f} | Neurons={_net.get("neurons",0)}+{_new_nrn} | Syn={_net.get("synapses",0)} | {total_ms}ms')
+BLOCK 632
+632: async def main():
+633:     global _best_score
+634:     log.info(f'=== Neuromorphic Engine v2 | dim={DIM} | Rust={RUST_MMODE} | Firestore={FIRESTORE_OK} ===')
+635:     await start_uds_server()
+636:     cycle = 0
+637:     if len(holo_db._item_memory) > 0:
+638:         cycles = []
+639:         for k in holo_db._item_memory.keys():
+640:             if k.startswith('nc_'):
+641:                 try: cycles.append(int(k.split('_')[1]))
+642:                 except ValueError: pass
+643:         if cycles:
+644:             cycle = max(cycles) + 1
+645:             log.info(f'Resuming from cycle {cycle} based on HoloDB checkpoint')
+646:         
+647:         # Restore best score
+648:         scores = []
+649:         for v in holo_db._item_memory.values():
+650:             if getattr(v, 'metadata', None) and 'score' in v.metadata:
+651:                 try: scores.append(float(v.metadata['score']))
+652:                 except (ValueError, TypeError): pass
+653:         if scores:
+654:             _best_score = max(scores)
+655:             log.info(f'Initialized best score to {_best_score} from HoloDB checkpoint')
+656:     while True:
+657:         try:
+658:             await neuromorphic_cycle(cycle)
+659:             cycle += 1
+660:         except Exception as e:
+661:             log.error(f'Cycle {cycle}: {e}')
+662:             cycle += 1
+663:         await asyncio.sleep(1.5)
+664: 

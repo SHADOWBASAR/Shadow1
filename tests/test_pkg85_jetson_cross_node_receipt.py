@@ -39,7 +39,9 @@ def _write_valid_stage_fixture(stage_dir: Path, checkpoint: int = 341905794) -> 
     (stage_dir / "leontief_atlas_priors.sbf").write_bytes(bytes(body) + trailer_sha)
 
     # 2. Valid Arrow IPC
-    table = pa.table({"doc_package_key": ["cetus_clmm"], "bounded_e1_prior": [0.18]})
+    table = pa.table({"doc_package_key": ["cetus_clmm"], "bounded_e1_prior": [0.18]}).replace_schema_metadata({
+        "checkpoint_seq": str(checkpoint), "snapshot_sha256": "11" * 32,
+    })
     with (stage_dir / "leontief_atlas_priors.arrow").open("wb") as dst:
         with ipc.new_file(dst, table.schema) as writer:
             writer.write_table(table)
@@ -48,6 +50,8 @@ def _write_valid_stage_fixture(stage_dir: Path, checkpoint: int = 341905794) -> 
     (stage_dir / "leontief_atlas_priors.json").write_text(
         json.dumps({
             "domain_nodes_count": 529,
+            "checkpoint_seq": checkpoint,
+            "snapshot_sha256": "11" * 32,
             "priors": [
                 {
                     "mission_id": "MISSION-FN-1",
@@ -136,3 +140,95 @@ def test_pkg85_rejects_disallowed_hosts_and_receipt_paths(tmp_path: Path) -> Non
         _resolve_allowed_gcp_instance("--help")
     with pytest.raises(ValueError, match="canonical"):
         _resolve_allowed_receipt_out(str(tmp_path / "outside.json"))
+
+
+@pytest.mark.parametrize("mutation,match", [
+    ("sbf_checkpoint", "Checkpoint mismatch in SBF"),
+    ("json_checkpoint", "Checkpoint mismatch in priors JSON"),
+    ("arrow_checkpoint", "Checkpoint mismatch in Arrow"),
+    ("snapshot", "Snapshot mismatch"),
+    ("row_count", "Row count mismatch"),
+    ("guard", "Not all priors"),
+])
+def test_rejects_mixed_or_invalid_artifacts(tmp_path, mutation, match):
+    _write_valid_stage_fixture(tmp_path)
+    if mutation == "sbf_checkpoint":
+        path = tmp_path / "leontief_atlas_priors.sbf"
+        body = bytearray(path.read_bytes()[:-32])
+        struct.pack_into("<Q", body, 48, 1)
+        path.write_bytes(body + hashlib.sha256(body).digest())
+    elif mutation == "arrow_checkpoint":
+        path = tmp_path / "leontief_atlas_priors.arrow"
+        with path.open("rb") as src:
+            table = ipc.open_file(src).read_all()
+        table = table.replace_schema_metadata({"checkpoint_seq": "1", "snapshot_sha256": "11" * 32})
+        with path.open("wb") as dst, ipc.new_file(dst, table.schema) as writer:
+            writer.write_table(table)
+    else:
+        path = tmp_path / "leontief_atlas_priors.json"
+        doc = json.loads(path.read_text())
+        if mutation == "json_checkpoint":
+            doc["checkpoint_seq"] = 1
+        elif mutation == "snapshot":
+            doc["snapshot_sha256"] = "22" * 32
+        elif mutation == "row_count":
+            doc["priors"].append(dict(doc["priors"][0]))
+        elif mutation == "guard":
+            doc["priors"][0]["spectral_radius_hat"] = 2.0
+        path.write_text(json.dumps(doc))
+    with pytest.raises(ValueError, match=match):
+        validate_staged_jetson_artifacts(tmp_path)
+
+
+def test_dual_delivery_uses_active_targets_only(tmp_path, monkeypatch):
+    from scripts.ops import sync_jetson_leontief_cross_node as sync
+    from types import SimpleNamespace
+    commands = []
+    monkeypatch.setattr(sync.shutil, "which", lambda _: "gcloud")
+    def run(argv, **kwargs):
+        commands.append(argv)
+        return SimpleNamespace(stdout="a" * 64 + "  /dev/shm/shadow_ipc/jetson/test.json\n")
+    monkeypatch.setattr(sync.subprocess, "run", run)
+    result = sync.deliver_to_gcp(tmp_path / "fixture.tgz", {"test.json": "a" * 64}, instance="both")
+    assert result["sha256_verified"]
+    assert len(commands) == 4
+    for argv in commands[:2]:
+        assert "--project=groovy-camera-517513-i1" in argv
+        assert "--zone=europe-west3-b" in argv
+    for argv in commands[2:]:
+        assert "--project=cs-poc-ztew0bop6s0tpsplajemt7d" in argv
+        assert "--zone=europe-west3-a" in argv
+    assert commands[3][3] == "shadow-spot-recovery"
+    with pytest.raises(ValueError, match="target/project/zone mismatch"):
+        sync.deliver_to_gcp(tmp_path / "fixture.tgz", {}, project="shadow1-517117")
+    with pytest.raises(ValueError, match="Unsupported GCP instance"):
+        sync._resolve_allowed_gcp_instance("instance-20261210-151437")
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_pull_binds_all_files_to_stable_source_generation(tmp_path, monkeypatch, changed):
+    from scripts.ops import sync_jetson_leontief_cross_node as sync
+    hashes = {name: hashlib.sha256(name.encode()).hexdigest() for name in sync.ARTIFACT_FILES}
+    after = dict(hashes)
+    if changed:
+        after["leontief_atlas_priors.arrow"] = "f" * 64
+    manifests = iter([hashes, after])
+    monkeypatch.setattr(sync, "_read_jetson_hashes", lambda host: next(manifests))
+    def run(argv, **kwargs):
+        name = argv[-2].rsplit("/", 1)[1]
+        Path(argv[-1]).write_bytes(name.encode())
+    monkeypatch.setattr(sync.subprocess, "run", run)
+    if changed:
+        with pytest.raises(ValueError, match="generation changed"):
+            sync.pull_from_jetson(tmp_path)
+    else:
+        sync.pull_from_jetson(tmp_path)
+        assert all(sync.sha256_file(tmp_path / name) == sha for name, sha in hashes.items())
+
+
+def test_receipt_is_published_last_and_json_hash_read_back():
+    from scripts.ops import sync_jetson_leontief_cross_node as sync
+    script = sync._remote_install_script()
+    order = "leontief_atlas_priors.arrow leontief_atlas_priors.sbf leontief_atlas_priors.json domain_gap_hypotheses.json jetson_delivery_receipt.json; do"
+    assert order in script
+    assert "/jetson/leontief_atlas_priors.json" in script.split("sha256sum ")[-1]

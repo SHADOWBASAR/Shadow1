@@ -1,0 +1,181 @@
+{
+  "scope": "Read-only source inspection; scripts not executed",
+  "source": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/AURA_KERN/neuromorphic_engine.py",
+  "facts": [
+    {
+      "status": "source configured, runtime unverified",
+      "component": "Google project",
+      "value": "project-4176c1fe-17f0-485f-856",
+      "evidence": "line 17 and default PROJECT line 30"
+    },
+    {
+      "status": "publisher client initialized lines 150-155",
+      "component": "Pub/Sub",
+      "value": "evolution-events topic: projects/{PROJECT}/topics/evolution-events",
+      "evidence": "line 155"
+    },
+    {
+      "status": "client initialized if imports/auth succeed",
+      "component": "Firestore",
+      "value": "admin_firestore.client()",
+      "evidence": "line 153"
+    },
+    {
+      "status": "fallback/mock path configured",
+      "component": "local fallback",
+      "value": "/home/or/asi_hub_consolidated/firestore_kern.json",
+      "evidence": "lines 160-164 LocalFirestoreClient"
+    },
+    {
+      "status": "source configured",
+      "component": "local backup",
+      "value": "/home/or/local_firestore_backup/{collection}.jsonl",
+      "evidence": "fs_write lines 311-320"
+    },
+    {
+      "status": "local endpoint configured",
+      "component": "local hub",
+      "value": "http://127.0.0.1:8080",
+      "evidence": "HUB_URL line 31, Sophia episode POST around 524"
+    }
+  ],
+  "evidence_limits": [
+    "No Cloud API/runtime access performed",
+    "Pub/Sub/Firestore runtime success not established",
+    "Cloud Rooms semantics unknown",
+    "43 traversal errors in prior bounded archive scan"
+  ],
+  "cloud_run_source_wiring": {
+    "root": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions",
+    "sources": [
+      {
+        "lines": "1-16",
+        "finding": "Docstring says Cloud Run Job daily refresh invoked by Cloud Scheduler; claims data refresh, Big Search 50 variants, top100 rescore, Firestore champion delta, Monitoring metrics. Env docs project-eb48c546-bc43-47c2-b05; bucket project-eb48c546-bc43-47c2-b05-lcof-prod; collection prod_variants.",
+        "file": "cloud_run_entrypoint.py"
+      },
+      {
+        "file": "orchestrator.py",
+        "finding": "Orchestration/research module documents Cloud Run jobs + Firestore storage; VariantMatrixRunner manages 11,520 configs via UCB1; run_evaluation_loop@192, Firestore export at to_firestore_dict@286."
+      },
+      {
+        "file": "analytics/future_path_discovery.py",
+        "finding": "source reference identified in parent catalogue; targeted handler/caller evidence not independently established in this bounded pass."
+      },
+      {
+        "file": "agents/swarm.py",
+        "finding": "source reference identified in parent catalogue; targeted call graph not independently established."
+      },
+      {
+        "file": "benchmarks/run_matrix.py",
+        "finding": "source reference identified in parent catalogue; targeted invocation not independently established."
+      }
+    ],
+    "provenance": "Source comments/config and symbols only. No Cloud API, deployment, execution, or runtime status verified.",
+    "uncertainty": "Cloud Rooms meaning not proven; Cloud Run Job is a plausible documented service but not confirmed synonym."
+  },
+  "parent_cloud_run_static_call_inventory": [
+    {
+      "file": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/cloud_run_entrypoint.py",
+      "bytes": 5299,
+      "sha256": "ff10a9c3bc6d010b97126c418583f185cc320a3d233f4704fe99672c7f167465",
+      "functions": [
+        {
+          "name": "_step_data_refresh",
+          "line": 33,
+          "calls": [
+            "FreeDataOrchestrator",
+            "orch.run_once",
+            "os.environ.get",
+            "report.to_dict"
+          ]
+        },
+        {
+          "name": "_step_big_search",
+          "line": 40,
+          "calls": [
+            "BigSearchOrchestrator",
+            "Path",
+            "StreamingReporter",
+            "VariantEvaluator",
+            "VariantSpace",
+            "int",
+            "orch.run",
+            "os.environ.get",
+            "out_dir.mkdir",
+            "summary['lvd_final'].get",
+            "time.time"
+          ]
+        },
+        {
+          "name": "_step_g8_rescore",
+          "line": 62,
+          "calls": [
+            "Path",
+            "json.load",
+            "len",
+            "logger.exception",
+            "open",
+            "p4.exists",
+            "phase4.get",
+            "pick_dual_champions",
+            "rescore_top_n",
+            "str"
+          ]
+        },
+        {
+          "name": "_step_firestore_push",
+          "line": 87,
+          "calls": [
+            "db.collection",
+            "db.collection(coll).document",
+            "db.collection(coll).document(doc_id).set",
+            "firestore.Client",
+            "int",
+            "logger.warning",
+            "os.environ.get",
+            "str",
+            "time.time"
+          ]
+        },
+        {
+          "name": "main",
+          "line": 103,
+          "calls": [
+            "_step_big_search",
+            "_step_data_refresh",
+            "_step_firestore_push",
+            "_step_g8_rescore",
+            "int",
+            "json.dumps",
+            "logger.info",
+            "logging.basicConfig",
+            "os.environ.get",
+            "out['big_search'].get",
+            "out['g8_rescore'].get",
+            "print",
+            "time.time"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "/run/media/ff/79afa858-6654-4bb5-a10f-8fa202314c7c/jetson_may_backup/functions_backup/functions/orchestrator.py",
+      "bytes": 17943,
+      "sha256": "c87e3f404ed3c1bf5c1c52488f61347d843667bb94f9ed484c90da5104207329",
+      "functions": [
+        {
+          "name": "main",
+          "line": 415,
+          "calls": [
+            "Orchestrator",
+            "argparse.ArgumentParser",
+            "orch.run_loop",
+            "orch.run_once",
+            "parser.add_argument",
+            "parser.parse_args"
+          ]
+        }
+      ]
+    }
+  ]
+}

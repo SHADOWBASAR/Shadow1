@@ -291,3 +291,31 @@ def test_overwatch_gcp_roles_are_probed_independently_and_fail_closed(monkeypatc
     assert heavy["instance"] == "shadow-gcp-worker"
     assert heavy["project"] == "groovy-camera-517513-i1" and heavy["zone"] == "europe-west3-b"
     assert heavy["ok"] is False and heavy["status"] == "UNREACHABLE_OR_COMMAND_FAILED"
+
+
+def test_protocol1_policy_validation_and_missing_config(tmp_path: Path) -> None:
+    import shutil
+    config = tmp_path / "config"
+    config.mkdir()
+    assert overwatch._check_protocol1_policy(tmp_path)["status"] == "not_configured"
+    source = REPO_ROOT / "config" / "shadow_protocol1_policy.json"
+    target = config / source.name
+    shutil.copyfile(source, target)
+    valid = overwatch._check_protocol1_policy(tmp_path)
+    assert valid["ok"] and valid["enabled"] is True
+    assert valid["activation_state"] == "unverified"
+    assert valid["forecast_status"] == "not_evaluated" and valid["full_loop_accepted"] is False
+    data = json.loads(target.read_text(encoding="utf-8"))
+    data["permissions"]["gateway_acl_changes"] = True
+    target.write_text(json.dumps(data), encoding="utf-8")
+    invalid = overwatch._check_protocol1_policy(tmp_path)
+    assert invalid["ok"] is False and invalid["enabled"] is False
+
+
+def test_protocol1_policy_rejects_executable_payload(tmp_path: Path) -> None:
+    config = tmp_path / "config"
+    config.mkdir()
+    data = json.loads((REPO_ROOT / "config" / "shadow_protocol1_policy.json").read_text(encoding="utf-8"))
+    data["shell"] = "echo unsafe"
+    (config / "shadow_protocol1_policy.json").write_text(json.dumps(data), encoding="utf-8")
+    assert overwatch._check_protocol1_policy(tmp_path)["status"] == "invalid"

@@ -1,0 +1,141 @@
+{
+  "source_root": "/run/media/ff/6B1F-78F4/HOLO_VSA_SPEICHER/Local_Projects/Omega-lcof-prod",
+  "access": "read-only SSH; no source payloads",
+  "scan": {
+    "directories": 29,
+    "depth_limit": 12,
+    "filesystem_errors": 0,
+    "name_match_count": 8
+  },
+  "backup_sibling": {
+    "path": "/run/media/ff/6B1F-78F4/HOLO_VSA_SPEICHER/Local_Projects/Omega-lcof-prod_Backup",
+    "exists": false
+  },
+  "files": [
+    {
+      "path": "mmode_solver_jax.py",
+      "bytes": 4308,
+      "sha256": "cf8cbbe159b97b87d2faadbc0d2c1d57055f93fb9b8f31d220bd14387b4163cc",
+      "symbols": [
+        "tsit5_step@21",
+        "riemannian_geodesic_flow@44",
+        "_solve_paths_jit@62",
+        "RiemannianMModeSolver@71",
+        "RiemannianMModeSolver.__init__@72",
+        "RiemannianMModeSolver.solve_paths@77"
+      ],
+      "imports": [
+        "jax",
+        "jax.numpy",
+        "functools",
+        "typing"
+      ],
+      "assessment": "Numerical JAX implementation candidate: RK/TSIT5 integration, metric tensor geodesic path solving, JIT/fori_loop. File also has a benchmark/demo guarded or unguarded behavior not inspected in detail; never executed."
+    },
+    {
+      "path": "tenet_causal_engine.py",
+      "bytes": 7008,
+      "sha256": "b349d676561258bfad5d6796183f4b6e0093050d091ba0891e6e7a439501c4f3",
+      "symbols": [
+        "CausalLink@22",
+        "TENETCausalEngine@32",
+        "add_observation@56",
+        "predict_intervention@67",
+        "_calculate_causal_stability@85",
+        "_estimate_effect@121",
+        "discover_causal_graph@126",
+        "get_strongest_predictors@176"
+      ],
+      "imports": [
+        "numpy",
+        "typing",
+        "dataclasses",
+        "logging"
+      ],
+      "assessment": "Concrete causal inference code candidate with observation history, lagged link discovery and effect estimates; inspect source to confirm statistical method and caller wiring."
+    },
+    {
+      "path": "aura_pulse.py",
+      "bytes": 4442,
+      "sha256": "e98296467b05dbb28e265a2b02194643c6606052ad574c3e8bc4fc5151279515",
+      "symbols": [
+        "post@22",
+        "get@31",
+        "trigger_pc_block@39",
+        "trigger_pc_bridge@49",
+        "trigger_pc_nemotron@55",
+        "trigger_jetson_bridge@61",
+        "check_cloud@67",
+        "check_gpu@83",
+        "pulse@92"
+      ],
+      "assessment": "Orchestration / health checks, not core numerical implementation."
+    },
+    {
+      "path": "e8_hadamard.py.tmp",
+      "bytes": 14010,
+      "assessment": "Likely Hadamard implementation candidate by filename; not parsed."
+    },
+    {
+      "path": "MMODE SOLVER VARIANTEN",
+      "bytes": 248841,
+      "assessment": "MMode candidate archive/file; not opened."
+    },
+    {
+      "path": "aura_engine_report.md",
+      "bytes": 4806,
+      "assessment": "Audit/report claim, not executable source."
+    },
+    {
+      "path": "aura_pulse.log",
+      "bytes": 206445,
+      "assessment": "Runtime/audit log; not inspected."
+    }
+  ],
+  "topics_without_filename_evidence": [
+    "QDX",
+    "TensorFlow",
+    "Holotidea",
+    "Holotriad",
+    "symplectic",
+    "simplex",
+    "color/phase shift",
+    "simple-complex binding"
+  ],
+  "parent_verified_source_reads": [
+    {
+      "path": "e8_hadamard.py.tmp",
+      "sha256": "1e60f98dce171905e55d96fdaf8016180863176f223b2421039c22ee6f2434c3",
+      "bytes": 14010,
+      "classes": [
+        "CompressionResult",
+        "CompressionStats",
+        "E8HadamardCompressor",
+        "MultiTierStorage"
+      ],
+      "method": "static_read_and_ast_parse_only"
+    },
+    {
+      "path": "data_source_connector.py",
+      "sha256": "49265bbf4df82d17ae8b94974625a3f56f5b5e3d212fae6971e14c6b41a41a50",
+      "symbols": [
+        "_init_hadamard",
+        "bind"
+      ],
+      "observed_operations": [
+        "normalized Sylvester block construction",
+        "FFT product followed by inverse FFT for binding"
+      ],
+      "method": "static_read_and_ast_parse_only"
+    },
+    {
+      "path": "asi_jetnemotron_node.py",
+      "sha256": "252f4a18ce05e4c22aa5f8b43a3e7996dad68d349bdae64a91eca4bb6d837cc8",
+      "symbols": [
+        "aura_core_sync",
+        "geodesic_christoffel"
+      ],
+      "caveat": "Status handler contains declared values; geodesic example uses a generated matrix. No runtime, hardware or prediction acceptance."
+    }
+  ]
+}

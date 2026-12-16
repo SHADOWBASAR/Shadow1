@@ -1,0 +1,23 @@
+[
+  {
+    "name": "isolated",
+    "python_requested": "C:\\Users\\User\\Desktop\\Shadow1\\artifacts\\sonar-validation\\venv\\Scripts\\python.exe",
+    "python_resolved": "C:\\Users\\User\\Desktop\\Shadow1\\artifacts\\sonar-validation\\venv\\Scripts\\python.exe",
+    "exit_code": 0,
+    "scope": [
+      "tests/test_overwatch_forecast_evaluation.py",
+      "tests/test_sonar_ci_contract.py"
+    ]
+  },
+  {
+    "name": "project_compatibility",
+    "python_requested": "C:\\Users\\User\\Desktop\\Shadow1\\.venv\\Scripts\\python.exe",
+    "python_resolved": "C:\\Users\\User\\Desktop\\Shadow1_FULL_BACKUP_20261030_PRE_REVERT\\.venv\\Scripts\\python.exe",
+    "exit_code": 0,
+    "scope": [
+      "tests/test_overwatch_forecast_evaluation.py",
+      "tests/test_pkg78_mcp_guard_and_overwatch.py",
+      "tests/test_sonar_ci_contract.py"
+    ]
+  }
+]

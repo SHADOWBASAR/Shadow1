@@ -34,6 +34,10 @@ Dynamische Referenzen für Live-Auftrag und Umgebungen:
 - **Aktive Infrastruktur & Endpunkte:** [config/environments.json](../config/environments.json) (IPs, Hosts, Ports, Storage).
 - **Datenverträge & Schemas:** [schemas/README.md](../schemas/README.md) und [config/system-contracts.json](../config/system-contracts.json).
 
+- **Overwatch Protocol 1:** [Diagnose-Policy](../config/shadow_protocol1_policy.json), geprüft durch [Overwatch-Sensor](../scripts/ops/shadow_overwatch_status.py). `enabled` bezeichnet die lokale Policy; Dienstaktivierung und Modellkalibrierung benötigen eigene Nachweise. Keine parallele Zustandsquelle.
+
+- **AURA-/Overwatch-Wiederaufstellung:** [historische Verbindungen und geordnete Integration](plans/framework-regression-feedback-contract.md#aurora-restoration-topology), mit Quellkatalogen und getrenntem aktuellem Cloud-Zugriffsstatus.
+
 ### Komponenten- und Ordnerkarte
 
 | Verzeichnis | Reale Rolle im Projekt | Wichtige Einstiegspfade |

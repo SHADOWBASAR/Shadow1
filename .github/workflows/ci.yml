@@ -1,6 +1,6 @@
 name: CI
 
-on:
+"on":
   push:
     branches:
       - main
@@ -41,21 +41,12 @@ jobs:
         run: |
           set -euo pipefail
           python -m pip install --upgrade pip
-          pip install -r requirements-dev.txt -r cloud_platform/adk_swarm_app/requirements.txt pytest-cov
+          pip install -r requirements-dev.txt -r cloud_platform/adk_swarm_app/requirements.txt pytest-cov PyYAML
 
       - name: Run offline Python, graph, scheduler, and MCP tests
         run: |
           set -euo pipefail
-          COV_ARGS=()
-          if python -c "import pytest_cov" 2>/dev/null; then
-            COV_ARGS=(
-              --cov=src/sui_audit_workflow
-              --cov=edge_memory
-              --cov=research
-              --cov=scripts
-              --cov-report=xml:coverage.xml
-            )
-          fi
+          python -c "import pytest_cov"
           # Exclude only live-LAN Neo4j (:7687), local-only uncommitted DB / gitignored 373k .jsonl.gz tests,
           # and the <5ms wall-clock Kuzu microbenchmark (flaky under shared runner load; see paket-e report).
           python -m pytest \
@@ -83,6 +74,8 @@ jobs:
             tests/test_pkg78_8op_proactive_leontief.py \
             tests/test_pkg78_movy_scope_pruning.py \
             tests/test_pkg78_mcp_guard_and_overwatch.py \
+            tests/test_overwatch_forecast_evaluation.py \
+            tests/test_sonar_ci_contract.py \
             tests/test_pkg79_wal_fastpath_and_30class_adaptive.py \
             tests/test_pkg79_migrate_to_ersin_gcp.py \
             tests/test_release_manifest.py \
@@ -94,7 +87,12 @@ jobs:
             tests/test_egm_verifier_gates_and_evidence.py \
             -k "not test_neo4j_live_bolt_bridge and not test_sophia_episodic_memory_preservation and not test_kuzu_w1_to_w10_multihop_and_373k_production_priority_index and not test_phase4_373740_corpus_and_5_memory_ring_loaders and not test_phase4_sync_all_stores_populates_8_skry_edges_and_no_detach_delete" \
             --junitxml=artifacts/test-results/python.xml \
-            "${COV_ARGS[@]}"
+            --cov=src/sui_audit_workflow \
+            --cov=edge_memory \
+            --cov=research \
+            --cov=scripts \
+            --cov-report=xml:coverage.xml
+          test -s coverage.xml
           python scripts/ops/shadow_overwatch_status.py --offline-ci
 
       - name: Publish source index and test evidence
@@ -107,6 +105,93 @@ jobs:
             artifacts/test-results
             coverage.xml
           if-no-files-found: error
+
+  sonar:
+    name: SonarQube quality gate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: python
+    permissions:
+      contents: read
+    # For a LAN server, select an existing runner with Python, Bash, and network access to SonarQube.
+    runs-on: ${{ fromJSON(vars.SONAR_RUNNER_LABELS || '"ubuntu-latest"') }}
+    timeout-minutes: 15
+
+    steps:
+      - name: Verify SonarQube server configuration
+        shell: python
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+          SONAR_RUNNER_LABELS: ${{ vars.SONAR_RUNNER_LABELS }}
+        run: |
+          import ipaddress
+          import os
+          from urllib.parse import urlsplit
+
+          def unavailable(reason):
+              print(f"::error::SonarQube scan unavailable. {reason}")
+              raise SystemExit(1)
+
+          url = os.environ.get("SONAR_HOST_URL", "")
+          if not url:
+              unavailable("SONAR_HOST_URL must point to the existing SonarQube server.")
+          if not os.environ.get("SONAR_TOKEN", "").strip():
+              unavailable("SONAR_TOKEN is missing.")
+
+          try:
+              target = urlsplit(url)
+              port = target.port
+              if (
+                  target.scheme not in {"http", "https"} or not target.hostname
+                  or target.username is not None or "?" in url or "#" in url
+                  or "\\" in url or any(char.isspace() or ord(char) < 32 for char in url)
+                  or port == 0
+              ):
+                  raise ValueError
+          except ValueError:
+              unavailable("SONAR_HOST_URL must be an HTTP(S) URL without credentials, query, or fragment.")
+
+          host = target.hostname.rstrip(".")
+          try:
+              address = ipaddress.ip_address(host)
+              lan_host = not address.is_global or address.is_multicast
+          except ValueError:
+              lan_host = "." not in host or host.endswith((".localhost", ".local", ".lan", ".internal", ".home.arpa"))
+          if lan_host and not os.environ.get("SONAR_RUNNER_LABELS", "").strip():
+              unavailable("Set SONAR_RUNNER_LABELS to select an existing runner that can reach the LAN server.")
+
+      - name: Check out repository with full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download Python test evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: source-index-and-python-tests
+          path: ${{ runner.temp }}/python-test-evidence
+
+      - name: Stage Python coverage report
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/python-test-evidence/coverage.xml"
+          if [[ ! -s "$report" ]]; then
+            echo "::error::The Python test artifact has no nonempty coverage.xml."
+            exit 1
+          fi
+          cp "$report" coverage.xml
+
+      - name: Run SonarQube scan and wait for quality gate
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
+        with:
+          args: >-
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=300
 
   rust-workspace:
     runs-on: ubuntu-latest

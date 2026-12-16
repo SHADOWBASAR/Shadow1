@@ -1,0 +1,41 @@
+{
+  "observed_at": "2026-12-16",
+  "config_sources": [
+    "config/environments.json",
+    "config/gcp-targets.json"
+  ],
+  "auth_accounts_only": [
+    "Ersin-basar@gmx.de",
+    "Ersin.basar@web.de",
+    "ersin@antifalsebounty.de",
+    "fatmabasar001@gmail.com",
+    "silaeren2018@protonmail.com",
+    "sketchupersin85@gmail.com"
+  ],
+  "queried_targets": [
+    {
+      "region": "europe-west3",
+      "exit_status": "reauthentication_failed",
+      "resource": "Cloud Run services",
+      "result": "No service metadata returned; noninteractive credential refresh failed",
+      "command": "gcloud run services list --project cs-poc-ztew0bop6s0tpsplajemt7d --account ersin@antifalsebounty.de --region europe-west3 --format table(name,region,url,status)",
+      "project": "cs-poc-ztew0bop6s0tpsplajemt7d",
+      "account": "ersin@antifalsebounty.de"
+    },
+    {
+      "region": "europe-west3",
+      "exit_status": "reauthentication_failed",
+      "resource": "Cloud Run jobs",
+      "result": "No job metadata returned; noninteractive credential refresh failed",
+      "command": "gcloud run jobs list --project cs-poc-ztew0bop6s0tpsplajemt7d --account ersin@antifalsebounty.de --region europe-west3 --format table(name,region,status)",
+      "project": "cs-poc-ztew0bop6s0tpsplajemt7d",
+      "account": "ersin@antifalsebounty.de"
+    }
+  ],
+  "other_explicit_project_ids": [
+    "groovy-camera-517513-i1 (active secondary worker; account not explicitly assigned in config)",
+    "shadow1-517117 (suspended historical verifier; no Cloud Run query performed)"
+  ],
+  "cloud_rooms": "Unknown: local config does not establish that Cloud Rooms maps to Cloud Run",
+  "policy": "Read-only; no login, token, invocation, deployment, billing, API, ACL or active config changes"
+}
