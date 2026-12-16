@@ -8854,10 +8854,12 @@ def _run_bounded_movy_command(argv: list[str], timeout_s: int) -> dict[str, Any]
             timeout=max(5, int(timeout_s)),
             check=False,
         )
+        full_output = f"{proc.stdout or ''}\n{proc.stderr or ''}"
         return {
             "returncode": int(proc.returncode),
             "timed_out": False,
             "duration_s": round(time.monotonic() - started, 3),
+            "compile_error": _dynamic_movy_output_has_compiler_error(full_output),
             "stdout_tail": (proc.stdout or "").strip()[-240:],
             "stderr_tail": (proc.stderr or "").strip()[-240:],
         }
@@ -8866,6 +8868,7 @@ def _run_bounded_movy_command(argv: list[str], timeout_s: int) -> dict[str, Any]
             "returncode": 124,
             "timed_out": True,
             "duration_s": round(time.monotonic() - started, 3),
+            "compile_error": False,
             "stdout_tail": "",
             "stderr_tail": f"timeout after {timeout_s}s",
         }
@@ -8874,9 +8877,75 @@ def _run_bounded_movy_command(argv: list[str], timeout_s: int) -> dict[str, Any]
             "returncode": 127,
             "timed_out": False,
             "duration_s": round(time.monotonic() - started, 3),
+            "compile_error": False,
             "stdout_tail": "",
             "stderr_tail": str(exc)[:240],
         }
+
+
+_ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_DYNAMIC_MOVY_COMPILER_ERROR_MARKERS = (
+    "error:",
+    "unexpected argument",
+    "unknown argument",
+    "unknown option",
+    "invalid value",
+    "could not resolve the name",
+    "could not resolve name",
+    "failed to compile",
+    "compiler error",
+    "compilation error",
+)
+
+
+def _strip_ansi_for_dynamic_movy_status(text: str) -> str:
+    return _ANSI_ESCAPE_RE.sub("", text or "")
+
+
+def _dynamic_movy_output_has_compiler_error(text: str) -> bool:
+    normalized = _strip_ansi_for_dynamic_movy_status(text).lower()
+    return any(marker in normalized for marker in _DYNAMIC_MOVY_COMPILER_ERROR_MARKERS)
+
+
+def _classify_dynamic_movy_command_result(result: Any) -> tuple[bool, str]:
+    """Fail-closed classification for one bounded dynamic Movy command result.
+
+    `gcp_dynamic_movy17_runs.json` is consumed by scheduling / reward logic, so a
+    command is only success when it has an explicit non-bool `returncode == 0`, did
+    not time out, and does not contain clear CLI/compiler diagnostics in stdout or
+    stderr. Warnings alone remain non-fatal.
+    """
+    if not isinstance(result, dict):
+        return False, "MISSING_RESULT"
+    if result.get("timed_out") is not False:
+        return False, "TIMEOUT"
+    if "returncode" not in result or result.get("returncode") is None:
+        return False, "MISSING_RETURNCODE"
+    rc_raw = result.get("returncode")
+    if type(rc_raw) is not int:
+        return False, "INVALID_RETURNCODE"
+    rc = rc_raw
+    if rc != 0:
+        return False, f"NONZERO_RETURNCODE_{rc}"
+    if bool(result.get("compile_error", False)):
+        return False, "COMPILER_OR_CLI_ERROR_TEXT"
+
+    if _dynamic_movy_output_has_compiler_error(
+        f"{result.get('stdout_tail', '')}\n{result.get('stderr_tail', '')}"
+    ):
+        return False, "COMPILER_OR_CLI_ERROR_TEXT"
+    return True, "OK"
+
+
+def _classify_dynamic_movy_target_run(static_res: Any, fuzz_res: Any) -> tuple[str, dict[str, str]]:
+    static_ok, static_reason = _classify_dynamic_movy_command_result(static_res)
+    fuzz_ok, fuzz_reason = _classify_dynamic_movy_command_result(fuzz_res)
+    reasons = {"static_analysis": static_reason, "fuzz": fuzz_reason}
+    if static_ok and fuzz_ok:
+        return "EXECUTED_OK", reasons
+    if static_reason.startswith("NONZERO_RETURNCODE_") or fuzz_reason.startswith("NONZERO_RETURNCODE_"):
+        return "EXECUTED_NONZERO", reasons
+    return "EXECUTED_FAIL_CLOSED", reasons
 
 
 def _execute_bounded_movy_target_run(
@@ -8923,7 +8992,7 @@ def _execute_bounded_movy_target_run(
 
     static_res = command_runner(static_cmd, max(30, int(fuzz_time_limit_s) + 15))
     fuzz_res = command_runner(fuzz_cmd, max(30, int(fuzz_time_limit_s) + 20))
-    ok = (int(static_res.get("returncode", 1)) == 0) or (int(fuzz_res.get("returncode", 1)) == 0)
+    status, status_reasons = _classify_dynamic_movy_target_run(static_res, fuzz_res)
     return {
         "protocol": proto,
         "package_dir": pkg_dir,
@@ -8931,9 +9000,10 @@ def _execute_bounded_movy_target_run(
         "oracle_path": oracle_path,
         "combined_score": candidate["combined_score"],
         "sources": candidate["sources"],
-        "status": "EXECUTED_OK" if ok else "EXECUTED_NONZERO",
-        "static_analysis": {"argv": static_cmd, **static_res},
-        "fuzz": {"argv": fuzz_cmd, **fuzz_res},
+        "status": status,
+        "status_reasons": status_reasons,
+        "static_analysis": {"argv": static_cmd, **(static_res if isinstance(static_res, dict) else {})},
+        "fuzz": {"argv": fuzz_cmd, **(fuzz_res if isinstance(fuzz_res, dict) else {})},
     }
 
 
