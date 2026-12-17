@@ -26,7 +26,26 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: external_frameworks/movy
+      - name: Preflight runner capacity for vendored Z3
+        env:
+          TMPDIR: ${{ github.workspace }}/.ci-tmp
+        run: |
+          set -euo pipefail
+          mkdir -p "$TMPDIR"
+          df -h "$GITHUB_WORKSPACE" "$TMPDIR"
+          available_kib="$(df -Pk "$TMPDIR" | awk 'NR == 2 { print $4 }')"
+          if (( available_kib < 10 * 1024 * 1024 )); then
+            echo "::error::Vendored Z3 requires at least 10 GiB free on the runner build filesystem; found $((available_kib / 1024)) MiB."
+            exit 1
+          fi
       - name: Test exporter fail-closed sentinel without production DB access
+        env:
+          # Preserve vendored Z3 while bounding native C++ peak disk pressure.
+          TMPDIR: ${{ github.workspace }}/.ci-tmp
+          CMAKE_BUILD_PARALLEL_LEVEL: 2
+          CARGO_INCREMENTAL: 0
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_PROFILE_TEST_DEBUG: 0
         run: |
           set -euo pipefail
           cargo test --locked --manifest-path external_frameworks/movy/Cargo.toml \
