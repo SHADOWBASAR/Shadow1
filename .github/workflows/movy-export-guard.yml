@@ -17,7 +17,9 @@ permissions:
 jobs:
   exporter-sentinel:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # A cold Linux runner builds the full Sui/Move dependency graph before this
+    # focused test can execute; run 50088971718 was cancelled at exactly 60m.
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
