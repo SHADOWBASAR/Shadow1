@@ -384,8 +384,9 @@ def test_mcp_and_analyze_bigquery_explicit_project_binding_and_cwd_safety(
     import scripts.analyze_bigquery_funnel as funnel
     import sui_audit_workflow.mcp_server as mcp_mod
 
-    assert mcp_mod.resolve_project_id_from_gcp_targets() == "project-6edb9a2f-24f9-4dec-a8c"
-    assert funnel.resolve_project_id_from_gcp_targets() == "project-6edb9a2f-24f9-4dec-a8c"
+    # These resolvers bind the active runtime project, not historical storage buckets/datasets.
+    assert mcp_mod.resolve_project_id_from_gcp_targets() == "cs-poc-ztew0bop6s0tpsplajemt7d"
+    assert funnel.resolve_project_id_from_gcp_targets() == "cs-poc-ztew0bop6s0tpsplajemt7d"
 
     # Importing mcp_server from another CWD (even with unreadable/missing .env) must not crash
     proc = subprocess.run(
@@ -406,7 +407,7 @@ def test_mcp_and_analyze_bigquery_explicit_project_binding_and_cwd_safety(
         timeout=15,
     )
     assert proc.returncode == 0, proc.stderr
-    assert "project-6edb9a2f-24f9-4dec-a8c" in proc.stdout
+    assert "cs-poc-ztew0bop6s0tpsplajemt7d" in proc.stdout
 
     # Wrong ADC project must return structured diagnostic error without bare Client() crash
     import google.auth
@@ -422,13 +423,13 @@ def test_mcp_and_analyze_bigquery_explicit_project_binding_and_cwd_safety(
 
     mcp_res = mcp_mod.query_bigquery_nonlinear_graph_and_ai(query_type="iso_gql_attack_chain", limit=1)
     assert mcp_res["status"] == "query_failed"
-    assert mcp_res["expected_project"] == "project-6edb9a2f-24f9-4dec-a8c"
+    assert mcp_res["expected_project"] == "cs-poc-ztew0bop6s0tpsplajemt7d"
     assert mcp_res["detected_project"] == "wrong-project-999"
 
     client, diag = funnel.create_bigquery_client()
     assert client is None
     assert diag["status"] == "credential_project_mismatch"
-    assert diag["expected_project"] == "project-6edb9a2f-24f9-4dec-a8c"
+    assert diag["expected_project"] == "cs-poc-ztew0bop6s0tpsplajemt7d"
     assert diag["detected_project"] == "wrong-project-999"
 
 
@@ -449,8 +450,8 @@ def test_starters_quarantine_and_ks1_to_ks5_pending_gate(tmp_path: Path) -> None
     assert lake.PROJECT_ID == "shadow-511912"
 
     bridge_default = ThreeLayerMemoryAndSearchBridge()
-    assert bridge_default.gcp_project_primary == "project-6edb9a2f-24f9-4dec-a8c"
-    assert bridge_default.code_assist_config.enabled_projects == ("project-6edb9a2f-24f9-4dec-a8c",)
+    assert bridge_default.gcp_project_primary == "cs-poc-ztew0bop6s0tpsplajemt7d"
+    assert bridge_default.code_assist_config.enabled_projects == ("cs-poc-ztew0bop6s0tpsplajemt7d",)
 
     bridge_explicit = ThreeLayerMemoryAndSearchBridge(
         gcp_project_primary="shadow-9cd16",
