@@ -1,0 +1,32 @@
+name: Movy export guard
+
+"on":
+  push:
+    paths:
+      - external_frameworks/movy/crates/movy/src/analysis/export_repo_info.rs
+      - .github/workflows/movy-export-guard.yml
+  pull_request:
+    paths:
+      - external_frameworks/movy/crates/movy/src/analysis/export_repo_info.rs
+      - .github/workflows/movy-export-guard.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  exporter-sentinel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: external_frameworks/movy
+      - name: Test exporter fail-closed sentinel without production DB access
+        run: |
+          set -euo pipefail
+          cargo test --locked --manifest-path external_frameworks/movy/Cargo.toml \
+            -p movy existing_db_or_each_sidecar_fails_before_package_walk_and_preserves_neighbors \
+            -- --nocapture
