@@ -2891,20 +2891,23 @@ def _sqlite_has_graph_tables(db_path: str) -> bool:
 
 
 def select_freshest_graph_sqlite_path() -> str | None:
-    """Prefer fresh `data/movy_analysis.sqlite3` whenever it is newer than stale
-    `shadow_unified_graph.sqlite3`, falling back cleanly if only one exists."""
-    candidates: list[tuple[float, str]] = []
-    for path in (MOVY_ANALYSIS_SQLITE, SHADOW_UNIFIED_SQLITE):
-        if path and os.path.exists(path) and _sqlite_has_graph_tables(path):
-            try:
-                mtime = os.path.getmtime(path)
-            except OSError:
-                mtime = 0.0
-            candidates.append((mtime, path))
-    if not candidates:
-        return SHADOW_UNIFIED_SQLITE if os.path.exists(SHADOW_UNIFIED_SQLITE) else None
-    candidates.sort(key=lambda item: item[0], reverse=True)
-    return candidates[0][1]
+    """Choose freshest valid canonical or validated, dedicated repo-info DB."""
+    from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
+
+    repo_info = os.path.join(MOVY_RUNS, "movy_analysis", "repo_info.sqlite3")
+    candidates: list[tuple[int, int, str]] = []
+    for priority, path in enumerate((MOVY_ANALYSIS_SQLITE, SHADOW_UNIFIED_SQLITE, repo_info)):
+        if not path or not os.path.isfile(path):
+            continue
+        try:
+            if path == repo_info:
+                read_repo_info_graph_facts(path)
+            elif not _sqlite_has_graph_tables(path):
+                continue
+            candidates.append((os.stat(path).st_mtime_ns, -priority, path))
+        except (OSError, ValueError, sqlite3.Error):
+            continue
+    return max(candidates)[2] if candidates else None
 
 
 def _compute_kuzu_sync_fingerprint(source_sqlite: str, skry_edges: list) -> str:
@@ -3309,47 +3312,43 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
         return {"status": "SKIPPED"}
 
     log(f"Synchronizing Movy internal graphs from {source_sqlite}...")
-    conn = sqlite3.connect(source_sqlite)
-    cursor = conn.cursor()
+    repo_info = os.path.join(MOVY_RUNS, "movy_analysis", "repo_info.sqlite3")
+    if os.path.abspath(source_sqlite) == os.path.abspath(repo_info):
+        from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
 
-    try:
-        cursor.execute("SELECT id, name, relative_file_path FROM contract")
-        contracts = cursor.fetchall()
-    except Exception as e:
-        log(f"contract query error: {e}")
-        contracts = []
+        try:
+            facts = read_repo_info_graph_facts(source_sqlite)
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            log(f"Repo-info snapshot rejected before graph sync: {exc}")
+            return {"status": "SKIPPED", "reason": "invalid_repo_info_snapshot"}
+        rows = facts.reader_rows()
+        log(f"Validated repo-info graph generation {facts.source_generation}")
+    else:
+        # No default read-write open: a disappearing source must not create an
+        # empty file, and incomplete canonical reads must not publish fragments.
+        from contextlib import closing
 
-    try:
-        cursor.execute("SELECT id, name, args, relative_file_path FROM function")
-        functions = cursor.fetchall()
-    except Exception as e:
-        log(f"function query error: {e}")
-        functions = []
-
-    try:
-        cursor.execute("SELECT lhs_id, rhs_id FROM function_call")
-        calls = cursor.fetchall()
-    except Exception as e:
-        log(f"function_call query error: {e}")
-        calls = []
-
-    try:
-        cursor.execute("SELECT id, contract_id, name, generic_params, fields FROM move_struct")
-        structs = cursor.fetchall()
-    except Exception as e:
-        log(f"move_struct query error: {e}")
-        structs = []
-
-    try:
-        cursor.execute("SELECT contract_id, function_id FROM contract_functions")
-        contract_funcs = cursor.fetchall()
-    except Exception as e:
-        log(f"contract_functions query error: {e}")
-        contract_funcs = []
-
-    conn.close()
-
-    log(f"Read from shadow_unified_graph.sqlite3: {len(contracts)} contracts, {len(functions)} functions, {len(calls)} calls, {len(structs)} structs.")
+        try:
+            with closing(sqlite3.connect(Path(source_sqlite).absolute().as_uri() + "?mode=ro", uri=True, timeout=2)) as conn:
+                conn.execute("PRAGMA query_only=ON")
+                with closing(conn.cursor()) as cursor:
+                    rows = {}
+                    for table, projection in (
+                        ("contract", "id, name, relative_file_path"),
+                        ("function", "id, name, args, relative_file_path"),
+                        ("function_call", "lhs_id, rhs_id"),
+                        ("move_struct", "id, contract_id, name, generic_params, fields"),
+                        ("contract_functions", "contract_id, function_id"),
+                    ):
+                        cursor.execute(f"SELECT {projection} FROM {table}")
+                        rows[table] = cursor.fetchall()
+        except (OSError, sqlite3.Error) as exc:
+            log(f"Canonical graph source rejected before sync: {exc}")
+            return {"status": "SKIPPED", "reason": "invalid_canonical_graph_source"}
+    contracts, functions, calls, structs, contract_funcs = (
+        rows[name] for name in ("contract", "function", "function_call", "move_struct", "contract_functions")
+    )
+    log(f"Read from {source_sqlite}: {len(contracts)} contracts, {len(functions)} functions, {len(calls)} calls, {len(structs)} structs.")
 
     # 1. Sync to Neo4j / Local ArcadeDB Bolt (<200ms circuit-breaker; zero offline LAN stalls)
     neo4j_synced = False
@@ -3448,6 +3447,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
         kuzu_has_files = os.path.isdir(KUZU_DIR) and any(os.scandir(KUZU_DIR))
         can_use_lockfree = (
             not force_kuzu_sync
+            and os.path.abspath(source_sqlite) != os.path.abspath(repo_info)
             and is_canonical_kuzu
             and kuzu_has_files
             and lockfree_info.get("fresh")
@@ -3485,6 +3485,10 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
 
             kuzu_key = os.path.abspath(str(KUZU_DIR))
             sync_hash = _compute_kuzu_sync_fingerprint(source_sqlite, derived_skry_edges)
+            if os.path.abspath(source_sqlite) == os.path.abspath(repo_info):
+                sync_hash = hashlib.sha256(
+                    f"{sync_hash}:{facts.source_generation}".encode("utf-8")
+                ).hexdigest()
             if not force_kuzu_sync and _LAST_KUZU_SYNC_HASH.get(kuzu_key) == sync_hash:
                 kuzu_synced = True
                 kuzu_table_stats = {
