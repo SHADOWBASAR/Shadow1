@@ -965,9 +965,39 @@ fn sanitize_debug_stderr_tail(raw: &str) -> String {
         .collect();
     let collapsed = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
     if collapsed.len() > 320 {
-        format!("...{}", &collapsed[collapsed.len().saturating_sub(320)..])
+        let mut start = collapsed.len() - 320;
+        while !collapsed.is_char_boundary(start) {
+            start += 1;
+        }
+        format!("...{}", &collapsed[start..])
     } else {
         collapsed
+    }
+}
+
+#[cfg(test)]
+mod sanitize_debug_stderr_tail_tests {
+    use super::sanitize_debug_stderr_tail;
+
+    #[test]
+    fn preserves_ascii_and_exact_320_byte_input() {
+        let exact = "a".repeat(320);
+        let exact_multibyte = "é".repeat(160);
+        assert_eq!(sanitize_debug_stderr_tail("plain stderr"), "plain stderr");
+        assert_eq!(sanitize_debug_stderr_tail(&exact), exact);
+        assert_eq!(
+            sanitize_debug_stderr_tail(&exact_multibyte),
+            exact_multibyte
+        );
+    }
+
+    #[test]
+    fn handles_empty_and_multibyte_suffix_without_panicking() {
+        assert_eq!(sanitize_debug_stderr_tail(""), "");
+        let input = format!("{}{}{}", "x".repeat(319), "é", "x".repeat(319));
+        let output = sanitize_debug_stderr_tail(&input);
+        assert_eq!(output, format!("...{}", "x".repeat(319)));
+        assert!(std::str::from_utf8(output.as_bytes()).is_ok());
     }
 }
 
