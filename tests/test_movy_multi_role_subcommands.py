@@ -30,8 +30,8 @@ def test_build_movy_worker_env_sets_all_solver_graphql_and_force_knobs(orch):
     assert env["SHADOW_MOVY_Z3_MAX_MEMORY_MB"] == "8192"
     assert env["SHADOW_MOVY_MAX_Z3_WORKERS"] == "8"
     assert env["MOVY_MAX_STARTUP_SEEDS"] == "64"
-    assert env["MOVY_FORCE_REMOVAL"] == "true"
-    assert env["MOVY_FORCE_REMOVAl"] == "true"
+    assert env["MOVY_FORCE_REMOVAL"] == "false"
+    assert env["MOVY_FORCE_REMOVAl"] == "false"
 
 
 def test_bounded_fuzz_commands_parity_flags_and_14400_default(orch, monkeypatch):
@@ -48,7 +48,8 @@ def test_bounded_fuzz_commands_parity_flags_and_14400_default(orch, monkeypatch)
     assert "--time-limit 14400" in sample
     assert "--pyth-vaa-prefix deadbeef0102" in sample
     assert "--include-functions 0x1::m::f" in sample
-    assert "--lcov /tmp/lcov/cetus_clmm.info" in sample
+    assert "--locals" not in sample
+    assert "--lcov" not in sample
     assert "--typed-bug-abort" in sample
 
 
@@ -86,7 +87,8 @@ def test_all_eight_plus_movy_subcommands_match_cli_contracts(orch):
     assert "movy sui fuzz-one" in fo
     assert "--seed /tmp/ipc/seeds/seed0.bin" in fo
     assert "--trace" in fo
-    assert "--lcov /tmp/runs/movy_fuzz_one/output_latest/fuzz_one.info" in fo
+    assert "--locals" not in fo
+    assert "--lcov" not in fo
 
     tt = cmds["sui_trace_tx"]
     assert "movy sui trace-tx" in tt

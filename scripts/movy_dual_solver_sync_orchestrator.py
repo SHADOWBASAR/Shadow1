@@ -1801,6 +1801,7 @@ def build_extended_movy_role_commands(
     cg_out = posixpath.join(eff_runs, "movy_analysis", "call_graph.dot")
     tg_out = posixpath.join(eff_runs, "movy_analysis", "type_graph.dot")
     repo_db = posixpath.join(eff_runs, "movy_analysis", "repo_info.sqlite3")
+    module_glob = posixpath.join(local_pkg_dir, "build", "*", "bytecode_modules", "*.mv")
 
     st_extra = ""
     if object_mapping:
@@ -1809,9 +1810,9 @@ def build_extended_movy_role_commands(
         st_extra += f"--test-ty {test_ty} "
 
     return {
-        "analysis_call_graph": f"/usr/local/bin/movy analysis call-graph -l {local_pkg_dir} -o {cg_out}",
-        "analysis_type_graph": f"/usr/local/bin/movy analysis type-graph -l {local_pkg_dir} -o {tg_out}",
-        "analysis_export_repo_info": f"/usr/local/bin/movy analysis export-repo-info -l {local_pkg_dir} --db {repo_db}",
+        "analysis_call_graph": f"/usr/local/bin/movy analysis call-graph --modules {shlex.quote(module_glob)} --output {shlex.quote(cg_out)}",
+        "analysis_type_graph": f"/usr/local/bin/movy analysis type-graph --modules {shlex.quote(module_glob)} --output {shlex.quote(tg_out)}",
+        "analysis_export_repo_info": f"/usr/local/bin/movy analysis export-repo-info --package {shlex.quote(local_pkg_dir)} --database-url {shlex.quote(f'sqlite://{repo_db}?mode=rwc')}",
         "sui_static_analysis": (
             f"/usr/local/bin/movy sui static-analysis -r {eff_rpc} "
             f"-c {MAINNET_LATEST_CHECKPOINT} --onchains {base_onchains} -o {sa_out}"
