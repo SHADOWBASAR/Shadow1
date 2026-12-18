@@ -23,6 +23,28 @@ use shadow_rust_controller::scheduler::{ToolArm, Ucb1BiTelemetryRow};
 use shadow_rust_controller::validation_gate::{TargetIsolationVerdict, ValidationGate};
 use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
 
+/// Only explicitly named GCP roles may launch controller-owned `movy sui fuzz`.
+/// An Azure hostname remains blocked even if a GCP role was set by mistake.
+pub fn controller_movy_fuzz_allowed(role: Option<&str>, hostname: Option<&str>) -> bool {
+    let host = hostname.unwrap_or("").trim().to_ascii_lowercase();
+    if host == "shadow-azure-worker" || host.starts_with("shadow-azure-worker.") {
+        return false;
+    }
+    matches!(
+        role.map(str::trim).map(|r| r.to_ascii_lowercase()).as_deref(),
+        Some("gcp_primary_multirole" | "gcp_primary" | "primary" | "node1")
+            | Some("gcp_secondary_hybrid" | "gcp_secondary" | "secondary")
+    )
+}
+
+fn controller_movy_fuzz_allowed_here() -> bool {
+    let role = std::env::var("SHADOW_NODE_ROLE").ok();
+    let hostname = std::fs::read_to_string("/etc/hostname")
+        .ok()
+        .or_else(|| std::env::var("HOSTNAME").ok());
+    controller_movy_fuzz_allowed(role.as_deref(), hostname.as_deref())
+}
+
 /// An observation is not an independent witness. Dispatch entries are requests, not results.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct FrameworkValidationEvidence {
@@ -2972,6 +2994,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &bandit.adapter_health,
                     bandit.total_steps,
                 );
+                let controller_fuzz_allowed = controller_movy_fuzz_allowed_here();
+                if !controller_fuzz_allowed {
+                    eligible_arms.remove(&ToolArm::MovyFuzzer);
+                }
                 let is_admin_setup_target =
                     shadow_rust_controller::mission_filter::is_admin_or_setup_non_defi_target(
                         &active_seed.target_protocol,
@@ -3001,6 +3027,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     effective_arm_bonus,
                     &markov_plan.matched_domain_pattern_ids,
                 );
+                if !controller_fuzz_allowed && matches!(catalog_prior, Some((ToolArm::MovyFuzzer, _))) {
+                    catalog_prior = None;
+                }
                 if let Some((leo_arm, leo_bonus)) =
                     shadow_rust_controller::bandit_policy::snapshot_grounded_leontief_arm_prior(
                         matched_snapshot
@@ -3017,7 +3046,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         None => true,
                         Some((_, existing_bonus)) => leo_bonus > existing_bonus,
                     };
-                    if should_apply {
+                    if should_apply && (controller_fuzz_allowed || leo_arm != ToolArm::MovyFuzzer) {
                         catalog_prior = Some((leo_arm, leo_bonus));
                     }
                 }
@@ -3028,6 +3057,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     has_companion_spec,
                     is_admin_setup_target,
                 );
+                if !controller_fuzz_allowed {
+                    eligible_arms.remove(&ToolArm::MovyFuzzer);
+                    if matches!(catalog_prior, Some((ToolArm::MovyFuzzer, _))) {
+                        catalog_prior = None;
+                    }
+                }
                 let (mut selected_arm, mut is_exploration, mut selected_arm_score) =
                     select_arm_with_catalog_prior(
                         &mut bandit, &pred_label, has_shared_objects, has_oracle_feed,
@@ -3416,6 +3451,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let primary_fut = async {
                     match selected_arm {
                         ToolArm::MovyFuzzer => {
+                            if !controller_movy_fuzz_allowed_here() {
+                                execution_status = "RoleBlocked".to_string();
+                                exec_status_enum = ExecutionStatus::Unsupported;
+                                formal_verdict = FormalVerdict::NotApplicable;
+                                exit_code = 127;
+                                raw_output = "[ControllerRoleGuard] movy sui fuzz denied: role/host not explicitly authorized".to_string();
+                                return;
+                            }
                             let fuzz_started_at = std::time::SystemTime::now();
                             let fuzz_secs = std::env::var("SHADOW_MOVY_FUZZ_SECS")
                                 .ok()
@@ -4422,6 +4465,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         ),
                                     }
                                 } else {
+                                    if !controller_movy_fuzz_allowed_here() {
+                                        ("ControllerRoleGuard".to_string(), "role_blocked".to_string(), false,
+                                            "movy sui fuzz denied: role/host not explicitly authorized".to_string())
+                                    } else {
                                     match VmExecutionBridge::run_movy_fuzzer_with_context(&resolved_ctx, 20).await {
                                         Ok(mr) => {
                                             let out = format!("{}\n{}", mr.stdout, mr.stderr);
@@ -4434,6 +4481,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             false,
                                             e.to_string(),
                                         ),
+                                    }
                                     }
                                 }
                             }
