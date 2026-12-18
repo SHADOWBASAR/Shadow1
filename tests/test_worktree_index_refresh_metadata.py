@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import subprocess
 from pathlib import Path
 
 
@@ -48,8 +49,16 @@ def test_python_class_method_is_lookupable_with_real_line(tmp_path: Path) -> Non
 
 def test_refreshed_index_binds_current_head_and_clean_inputs() -> None:
     payload = json.loads(indexer.OUT_JSON.read_text(encoding="utf-8"))
-    assert payload["source_revision"]["commit"] == indexer._source_revision(ROOT, indexer.OUT_JSON)["commit"]
-    assert payload["source_revision"]["worktree_dirty"] is True  # generator/test/report edits are uncommitted
+    source_commit = payload["source_revision"]["commit"]
+    assert len(source_commit) == 40
+    # A tracked generated index is built before its own commit. Requiring the
+    # embedded revision to equal HEAD would be circular and fail after every
+    # ordinary commit, even when the underlying indexed source is unchanged.
+    assert subprocess.run(
+        ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", source_commit, "HEAD"],
+        check=False,
+    ).returncode == 0
+    assert isinstance(payload["source_revision"]["worktree_dirty"], bool)
     assert len(payload["symbols_catalog"]) == payload["counts"]["symbols_catalog_entries"]
     assert len(payload["call_edges"]) == payload["counts"]["call_edges_entries"]
     cpg_method = [
