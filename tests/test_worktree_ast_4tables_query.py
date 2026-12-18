@@ -39,7 +39,11 @@ def test_four_tables_present_and_counts_match_worktree(loaded_index: dict) -> No
 
     counts = loaded_index["counts"]
     assert counts["rust_controller_src_modules"] >= 28
-    assert counts["bound_local_crates"] == 36
+    manifests = {row["manifest"] for row in loaded_index["bound_local_crates"]}
+    assert counts["bound_local_crates"] == len(manifests)
+    assert all((REPO_ROOT / manifest).is_file() for manifest in manifests)
+    # The historical 36th manifest was adapters/belobog; do not recreate it.
+    assert "adapters/belobog/Cargo.toml" not in manifests
     assert counts["bound_in_rust_controller_crates"] == 28
     assert counts["movy_workspace_crates"] == 10
     assert counts["movy_pub_fns"] >= 488

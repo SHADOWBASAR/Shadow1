@@ -136,6 +136,9 @@ def scan_python_file(path: Path, repo_root: Path = REPO_ROOT) -> dict[str, Any]:
             if isinstance(node, ast.ClassDef):
                 classes.append(node.name)
                 symbol_entries.append((node.name, "class", int(getattr(node, "lineno", 1))))
+                for method in node.body:
+                    if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                        symbol_entries.append((method.name, "method", method.lineno))
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 functions.append(node.name)
                 symbol_entries.append((node.name, "fn", int(getattr(node, "lineno", 1))))
@@ -1104,7 +1107,7 @@ def export_codex_and_full_symbol_catalogs(
     configs_meta: list[dict[str, Any]],
     worktrees_meta: list[dict[str, Any]],
     full_out_path: Path = OUT_FULL_SYMBOLS_JSON,
-    codex_out_path: Path = CODEX_SYMBOLS_CATALOG_JSON,
+    codex_out_path: Path | None = CODEX_SYMBOLS_CATALOG_JSON,
 ) -> dict[str, int]:
     """Export shadow1_code_lookup-compatible symbol catalog + full_shadow1_symbols_and_schemas.json."""
     sha_cache: dict[str, str] = {}
@@ -1146,8 +1149,9 @@ def export_codex_and_full_symbol_catalogs(
         )
 
     codex_payload = {"commit": commit_hex, "symbols": codex_symbols}
-    codex_out_path.parent.mkdir(parents=True, exist_ok=True)
-    codex_out_path.write_text(json.dumps(codex_payload, ensure_ascii=False) + "\n", encoding="utf-8")
+    if codex_out_path is not None:
+        codex_out_path.parent.mkdir(parents=True, exist_ok=True)
+        codex_out_path.write_text(json.dumps(codex_payload, ensure_ascii=False) + "\n", encoding="utf-8")
 
     full_payload = {
         "commit": commit_hex,
@@ -1162,7 +1166,12 @@ def export_codex_and_full_symbol_catalogs(
     return {"codex_symbols_exported": len(codex_symbols), "schemas_exported": len(schemas_meta)}
 
 
-def build_index(repo_root: Path = REPO_ROOT, output_path: Path = OUT_JSON) -> dict[str, Any]:
+def build_index(
+    repo_root: Path = REPO_ROOT,
+    output_path: Path = OUT_JSON,
+    *,
+    export_codex: bool = True,
+) -> dict[str, Any]:
     bound_dirs = _bound_crate_dirs(repo_root)
     symbols_catalog: list[dict[str, Any]] = []
 
@@ -1473,6 +1482,7 @@ def build_index(repo_root: Path = REPO_ROOT, output_path: Path = OUT_JSON) -> di
             schemas_meta=schemas_meta,
             configs_meta=configs_meta,
             worktrees_meta=worktrees_meta,
+            codex_out_path=CODEX_SYMBOLS_CATALOG_JSON if export_codex else None,
         )
         payload["counts"].update(export_stats)
     return payload["counts"]
@@ -1692,6 +1702,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output for --query")
     parser.add_argument("--index", type=Path, default=OUT_JSON, help="Path to WORKTREE_AST_AND_WIRING_INDEX.json")
     parser.add_argument("--rebuild", action="store_true", help="Rebuild index before running --query")
+    parser.add_argument(
+        "--no-codex-export", action="store_true",
+        help="Rebuild local index and full symbol catalog without writing the external Codex catalog",
+    )
     args = parser.parse_args(argv)
 
     idx_path = args.index.resolve()
@@ -1699,14 +1713,14 @@ def main(argv: list[str] | None = None) -> int:
         if not args.query.strip():
             return 2
         if args.rebuild or not idx_path.is_file():
-            build_index(output_path=idx_path)
+            build_index(output_path=idx_path, export_codex=not args.no_codex_export)
         res = query_index(args.query, index_path=idx_path, table=args.table, limit_per_table=args.limit)
         if args.as_json:
             print(json.dumps(res, indent=2, ensure_ascii=False))
         else:
             print(format_compact_query_output(res))
     else:
-        summary = build_index(output_path=idx_path)
+        summary = build_index(output_path=idx_path, export_codex=not args.no_codex_export)
         print(json.dumps(summary, indent=2, ensure_ascii=False))
     return 0
 
