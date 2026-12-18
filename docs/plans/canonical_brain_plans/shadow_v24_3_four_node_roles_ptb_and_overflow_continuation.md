@@ -69,6 +69,21 @@ Nicht unberührt lassen, aber **kein sofortiges 4+4**. Stufen:
 
 Die separate fast leere `pd-standard`-Disk unter `/mnt` wird nicht ohne eigenes Datenlayout-/Rollbackpaket benutzt. `/srv/shadow` liegt aktuell auf der erweiterten Bootdisk.
 
+#### Secondary braucht mehr als 4+4 Prozesse
+
+`build_gcp_secondary_hybrid_commands` (`scripts/movy_dual_solver_sync_orchestrator.py:1889+`) und `SHADOW_NODE_ROLE=gcp_secondary_hybrid` (`:1867-1881`, Auswahl `:2291-2294`) sind **vorhandene Codepfade**, aber noch kein auf der VM abgenommenes 4+4-Profil. Die `4× Formal/Static` sind ein separates Queue-/Worker-Ziel, nicht automatisch vier zusätzliche `movy`-Subcommands. Vor S1 müssen folgende Ketten gesondert lesbar sein:
+
+| Sekundär-Glied | Quelle/Framework | notwendiger Reader-/Feedback-Beleg |
+|---|---|---|
+| Online Hydration | öffentliches Sui-gRPC, Checkpoint/Chain-ID, Paketbytecode und Objekte; Pyth Hermes/on-chain Preisobjekt | auth-bereinigte Endpoint-/Byte-SHA/Freshness/Exitcode; kein Dummy-VAA oder alter CP als Erfolg |
+| Movy Dynamic | `fuzz`, `fuzz-one`, `replay-seed --trace` (TreeTracer/Concolic), RocksCachedStore, `coverage.lcov` | Seed-/Target-/Trace-/Coverage-ID und Child-Reaping; CPU allein zählt nicht |
+| Movy Static/Analysis | `static-analysis`, `analysis call-graph/type-graph/export-repo-info`, `trace-tx/test` | Scratch-DB fail-closed ohne bestehende DB/WAL/SHM zu überschreiben; Schema, Generation, Graph-Reader |
+| Formal/Static Overflow | SMT-Witnesses, Skry-/MoveScanner-Fakten, `sui-prover`/Boogie/Z3/cvc5 nur bei passend gebauter Linux-Binary/CLI | `job_id`/Paketdigest/Checkpoint, Verifier-Exit, deduplizierter Azure-ACK, kein leerer Verified-Targets-PASS |
+| Hot Graph/Knowledge | Kùzu CPG/CFG/DFG und L2 W1..W11, Neo4j L3, DuckPGQ, Sophia III/Cognee, PUMA/Graphnosis, HDC; Jetson-Priors | deklarierter Tier-A/B-Reader je Struktur, Quell-SHA/Generation und gleiche Mission/Arm-ID bis zur nächsten UCB-Auswahl. Tier-C nur Cold-Parity, kein Hot-Path-Zwang |
+| Cross-node IPC | `sync_smt_and_validation_queues_to_node2` (`:8636`, Caller `:9949`) + persistenter SSD-IPC | atomische Zustellung mit monotonic generation, idempotentem Queue-Key, Source-/Target-Receipt und Negativprobe für stale/mixed generation |
+
+Der aktuelle Secondary-Betriebsreadback (250-GB-Bootdisk, Kernel-/Rust-/Movy-Teilbetrieb) belegt **S0**, nicht die obigen Reader- und Handoff-Ketten. Die vorhandene zusätzliche `/mnt`-Disk bleibt unangetastet. S1 darf nur einen disjunkten Movy- und Formal-Job mit denselben target-/package-/checkpointgebundenen Inputs ausführen; 30 Minuten stabile Prozesse ohne passende Output-/Reader-Receipts reichen nicht für S2. Ein `E2_TECHNICAL`-Label ist ohne zweite Zeugenfamilie und attestierte, wirklich gepatchte Nullverlustkontrolle unzulässig.
+
 ## 3. Was ein PTB-Job wirklich tut
 
 ```mermaid
