@@ -39,7 +39,10 @@ fn resolve_default_cloud_target(env_host: Option<&str>) -> String {
             return norm;
         }
     }
-    if env_host == Some("40.90.237.97")
+    if matches!(
+        env_host,
+        Some("20.91.202.61") | Some("48.217.232.252") | Some("40.90.237.97")
+    )
         || std::path::Path::new("/srv/shadow/prod").is_dir()
         || std::path::Path::new("/opt/shadow/current").exists()
     {
@@ -73,14 +76,15 @@ pub struct LiveTelemetryConfig {
 
 impl Default for LiveTelemetryConfig {
     fn default() -> Self {
-        let env_host = std::env::var("SHADOW_CONTROL_HOST")
+        let env_host = std::env::var("SHADOW_PRIMARY_VM_HOST")
+            .or_else(|_| std::env::var("SHADOW_CONTROL_HOST"))
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty());
         let cloud_target = resolve_default_cloud_target(env_host.as_deref());
         let vm1_ip = env_host.unwrap_or_else(|| {
             if cloud_target == "azure" {
-                "40.90.237.97".to_string()
+                "20.91.202.61".to_string()
             } else {
                 "10.156.0.2".to_string()
             }
@@ -260,6 +264,8 @@ impl LiveMonitor {
             "34.159.186.173",
             "35.234.72.132",
             "34.179.193.198",
+            "20.91.202.61",
+            "48.217.232.252",
             "40.90.237.97",
         ];
         let azure_vnet_ip = std::env::var("SHADOW_AZURE_VNET_IP")
@@ -283,7 +289,10 @@ impl LiveMonitor {
             "gcp" => {
                 if !matches!(
                     self.config.gcp_project_vm1.as_str(),
-                    "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c" | "shadow1-517117"
+                    "shadow-511912"
+                        | "project-6edb9a2f-24f9-4dec-a8c"
+                        | "shadow1-517117"
+                        | "cs-poc-ztew0bop6s0tpsplajemt7d"
                 ) {
                     return Err(format!("Invalid GCP project: {}", self.config.gcp_project_vm1));
                 }
@@ -291,7 +300,11 @@ impl LiveMonitor {
             "azure" => {
                 if !matches!(
                     self.config.gcp_project_vm1.as_str(),
-                    "SHADOW-CONTROL_GROUP" | "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c" | "shadow1-517117"
+                    "SHADOW-CONTROL_GROUP"
+                        | "shadow-511912"
+                        | "project-6edb9a2f-24f9-4dec-a8c"
+                        | "shadow1-517117"
+                        | "cs-poc-ztew0bop6s0tpsplajemt7d"
                 ) {
                     return Err(format!(
                         "Invalid Azure resource group / project: {}",
@@ -324,7 +337,11 @@ impl LiveMonitor {
         let home_dir = std::env::var("HOME")
             .or_else(|_| std::env::var("USERPROFILE"))
             .unwrap_or_else(|_| ".".to_string());
-        let is_azure = cfg.cloud_target.eq_ignore_ascii_case("azure") || cfg.vm1_ip == "40.90.237.97";
+        let is_azure = cfg.cloud_target.eq_ignore_ascii_case("azure")
+            || matches!(
+                cfg.vm1_ip.as_str(),
+                "20.91.202.61" | "48.217.232.252" | "40.90.237.97"
+            );
 
         let ssh_key = std::env::var("SHADOW_SSH_KEY_PATH")
             .ok()
@@ -466,7 +483,10 @@ mod tests {
         assert_eq!(monitor.config.subagent_model, "shadow-foundry/model-router");
         assert_eq!(monitor.config.spanner_doc_table, "ShadowDocumentationIndex");
         assert!(
-            matches!(monitor.config.vm1_ip.as_str(), "10.156.0.2" | "127.0.0.1" | "shadow-control" | "40.90.237.97"),
+            matches!(
+                monitor.config.vm1_ip.as_str(),
+                "10.156.0.2" | "127.0.0.1" | "shadow-control" | "20.91.202.61" | "48.217.232.252" | "40.90.237.97"
+            ),
             "unexpected default vm1_ip: {}",
             monitor.config.vm1_ip
         );
@@ -479,7 +499,9 @@ mod tests {
         } else {
             assert!(matches!(
                 monitor.config.gcp_project_vm1.as_str(),
-                "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c"
+                "shadow-511912"
+                    | "project-6edb9a2f-24f9-4dec-a8c"
+                    | "cs-poc-ztew0bop6s0tpsplajemt7d"
             ));
         }
         assert!(monitor.config.verified_shared_objects.len() >= 10);

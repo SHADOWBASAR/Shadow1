@@ -56,7 +56,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-11T16:15:00+01:00",
+  "updated_at": "2026-12-20T22:10:00Z",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -2478,6 +2478,24 @@
       "E3": 0,
       "core_loop_accepted": true,
       "full_loop_accepted": false
+    }
+  },
+  "pkg131_v25_4_4node_12movy_graphs_feedback_2026_12_20": {
+    "version": "v25.4",
+    "pkg": "PKG-131",
+    "stage": "STAGE-25",
+    "base_commit": "7ca73e981c7a302998894dc9a2152cb77cd578ad",
+    "status": "LIVE_VERIFIED_DOCS_SYNCED",
+    "bound_local_crates": 28,
+    "monitor_module": "pub mod monitor;",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "nodes": {
+      "vm1": "20.91.202.61 (shadow-azure-primary, swedencentral, 12x live movy sui fuzz + 5m nonfuzz rotator + 0.005ms trigger + PARALLAX :9002/:9006 + Neo4j 17183 + 78/78 BQ DuckDB)",
+      "vm2": "48.217.232.252 (gcp-spot-recovery, eastus, 0x fuzz + 4x sui-prover/Boogie/CVL + Z3/cvc5 + Revela/v7 473 .mv incl. momentum 31 & walrus 32 + Skry 37 + MoveScanner 6-IR + Neo4j 17184 + shadow-ptb-verifier 23/23)",
+      "jetson": "or@192.168.178.36 (CUDA 13.2 sm_87, direct SSH/rsync to VM1+VM2, 9.21ms, 5/5 guards PASS)",
+      "lan_pc": "ff@192.168.178.41 (direct TCP :22 to VM1+VM2, 143GB free, Docker :17687 + cognee-1 + :18011 healthy)"
     }
   }
 }

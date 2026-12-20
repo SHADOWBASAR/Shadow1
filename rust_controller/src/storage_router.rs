@@ -7384,7 +7384,9 @@ mod tests {
         let cfg = StorageRouterConfig::from_env();
         assert!(matches!(
             cfg.bq_project.as_str(),
-            "shadow-511912" | "project-6edb9a2f-24f9-4dec-a8c"
+            "shadow-511912"
+                | "project-6edb9a2f-24f9-4dec-a8c"
+                | "cs-poc-ztew0bop6s0tpsplajemt7d"
         ));
         assert_eq!(cfg.bq_dataset, shadow_graph_store::ACTIVE_BIGQUERY_DATASET);
         assert_eq!(

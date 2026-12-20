@@ -2134,3 +2134,8 @@ Sonarprojekt SHADOWBASAR_Shadow1, Scanner installiert; Analyseumfang/CI-/Coverag
 ## 2026-12-20 — `hel-ssot-openclaw` (`PKG-128` / `STAGE-24` / `SHADOW v25.0`)
 - Append-only SSOT & Doku synchronisiert: `docs/00-MASTER-ARCHITECTURE-PLAN.md` (`§ 55`), `implementation_plan.md` (`Kapitel 50`), `CAP44 § 44.10`, `STAGE-24`, `coordination.json#/current_execution`, `progress.json#/pkg128_v25_0_dual_azure_spot_ssd_iq_openclaw_2026_12_20`, `SWARM_AND_ARCHITECTURE_CAPSULE.json`, `00-MASTER-INDEX.json`, `artifacts/openclaw_handoff_20261220.md`.
 - `E2=0`, `E3=0`, `full_loop_accepted=false` (unabhängiger Live-Witness offen).
+
+
+## 2026-12-20 — `hellow-commit-docs-v254` (`PKG-131` / `STAGE-25` / `SHADOW v25.4`)
+- Append-only SSOT & Doku synchronisiert: `docs/00-MASTER-ARCHITECTURE-PLAN.md` (`§ 59`), `implementation_plan.md` (`Kapitel 54`), `docs/plans/stages/STAGE-25-PKG-130-131-v25-4-dual-azure-12movy-graphs-feedback.md`, `docs/plans/stages/README.md`, `docs/00-NAVIGATION-HUB.md`, `config/environments.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/00-MASTER-INDEX.json`, `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`, `docs/progress.json`, `docs/coordination.json`.
+- `E2=0`, `E3=0`, `full_loop_accepted=false` (unabhängiger Live-Witness offen).

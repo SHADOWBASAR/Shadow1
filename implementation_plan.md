@@ -5327,3 +5327,17 @@ Streng additives Kapitel für `PKG-130` (`SHADOW v25.3`, Basis `HEAD 332c5330`, 
 - **Komponente 3 (VM2 `48.217.232.252`, `#430`):** `332c5330` + Controller rebuild (`2m00s`, `0x movy sui fuzz`), `cargo-fuzz 0.13.2`; `cvl-move-proto` (`30` Module) in `42` Companion-Specs; `4x` parallele `sui-prover 1.5.3` Boogie-Gegenbeispiele (`7.5–14.0s`) + `Z3 4.13.4`/`cvc5 1.4.2` (`grounded_sat_total=3448`, `14` `.bcs`-Seeds); `Revela` (`196` `.move`) + `v7` (`194` `.asm`) + `Skry 37` + `MoveScanner 6-IR`; `inotifywait` `shadow-vm2-event-trigger.service` (`14/61 GiB` RAM).
 - **Komponente 4 (Jetson/Neo4j/BQ `#431`):** Jetson `cuda_13_2_cusparse_fp64` (`9.21ms`, `5/5` Guards, `0/SUCCESS` Direkt-rsync VM1+VM2); Neo4j `5.26.35` RAM-Pinning (`8.5 GiB` VM1 / `10.5 GiB` VM2, `17.183` Knoten / `770` Kanten, `AUTH_OK=1`, `UNAUTHORIZED_AFTER_FIX=0`); `shadow_pgq.duckdb` **`78/78` volle BQ-Tabellen (`823.019` Zeilen, `65M`)** identisch VM1 & VM2.
 - **Evidenzgrenze:** **`E2=0`, `E3=0`, `full_loop_accepted=false`**.
+
+---
+
+## Kapitel 54 — SHADOW v25.4 (PKG-131): 4-Node Active Compute, 12x Movy, Momentum/Walrus & Closed Graph→Framework Feedback Loop (2026-12-20)
+
+Streng additives Kapitel für `PKG-131` (`SHADOW v25.4`, Basis `HEAD 7ca73e98`, `F-27`/`F-28`: `0` DB-Resets, `0` Agenten-Kills, `0` Löschungen, `bound_local_crates_count() == 28` + `pub mod monitor;`). Details: [`STAGE-25`](docs/plans/stages/STAGE-25-PKG-130-131-v25-4-dual-azure-12movy-graphs-feedback.md).
+
+- **4-Node Active Compute (0 Last auf lokalem Windows-Laptop):**
+  - **VM1 (`20.91.202.61`, `Standard_E8ds_v6`, `251+251 GB` SSDs):** `12` live non-defunct `movy sui fuzz` (`0` `<defunct>`, `17+ GiB` aktiv / `54+ GiB` cached), `shadow-movy-nonfuzz-rotator.timer` (`5m`: `static-analysis` `45K`, `replay-seed -t`, `fuzz-one -t`, `call-graph`, `type-graph`), `shadow-vm1-event-trigger.service` (`0.005 ms`), PARALLAX `:9002/:9006`, Neo4j `8.5 GiB` (`17.183` Knoten), `78/78` BQ DuckDB (`823.019` Zeilen), `5` Knowledge Stores, `cargo-fuzz`.
+  - **VM2 (`48.217.232.252`, `Standard_E8ds_v4`, `393 GB` SSD):** `0x movy sui fuzz`, `4x` `sui-prover 1.5.3` + `Boogie 3.5.8` + `cvl-move-proto` (`4/4` real Specs `Verification successful`, `39` synthetische quarantäniert), `Z3 4.13.4` + `cvc5 1.4.2` (`143` `.smt2`, `3.448` SAT → `.bcs`-Seeds), `Revela 1.0.0` + `v7` (`473` `.mv` inkl. **`momentum`** `31` & **`walrus`** `32`), `Skry 37`, `MoveScanner 6-IR`, `Knowdit -> Neo4j` (`10.5 GiB`, `17.184` Knoten, `0` Auth-Fehler), `shadow-ptb-verifier` (`23/23` Pytests PASS), `inotifywait` Trigger.
+  - **Jetson Orin (`or@192.168.178.36`, CUDA `13.2` `sm_87`):** Direkter SSH/rsync zu VM1 & VM2, `cuda_13_2_cusparse_fp64` (`9.21 ms`, `5/5` Guards PASS, `ExecMainStatus=0`).
+  - **Linux Netzwerk-PC (`ff@192.168.178.41`, `143 GB` frei):** Direkt TCP `:22` zu VM1 & VM2, Docker `:17687` + `cognee-1` + `:18011` healthy.
+- **Closed Graph→Framework Feedback Loop:** `src/sui_audit_workflow/` (`26` Module) + `edge_memory/` (`12` Module, `kuzu_cpg_engine.py` `119.077`/`175.008`) koppeln via `shadow-vm-bridge-sync.sh` (`60s` + `<1s` Event-Trigger) & `/srv/shadow/prod/ipc` → `dual_graph_state.json`, `asi_arch_memory.db` (Sophia III + TOKI), `cognee_feedback.json`, `leontief_atlas_priors.arrow` → `--privilege-functions` (`top_y`), `--include-functions` (`top_x`), `--extra-sources` & UCB1/4D MAP-Elites.
+- **Evidenzgrenze:** **`E2=0`, `E3=0`, `full_loop_accepted=false`**.

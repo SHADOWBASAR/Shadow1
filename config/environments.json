@@ -1,8 +1,8 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-20T22:05:00+01:00",
-  "active_pkg": "PKG-129B",
-  "completed_through_pkg": "PKG-129",
+  "updated_at": "2026-12-20T22:10:00Z",
+  "active_pkg": "PKG-131",
+  "completed_through_pkg": "PKG-130",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
   "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–46 in docs/plans/sections/README.md & docs/plans/canonical_brain_plans/README.md)",
   "active_stage_dir": "docs/plans/stages",
@@ -32,7 +32,8 @@
     "STAGE-22: PKG-115..124 (Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung für E2_TECHNICAL, RAM-Hydrator, Kùzu/Neo4j Cartesian Fix — VERIFIED & DEPLOYED ON c34dd2a8 / 9b4ceaec)",
     "STAGE-23: PKG-125 (Voll-Live-Aktivierung v23.1, Persistente SSD-Backups Node 1/2, Paritäts-Audit 6.983 Dateien, Zero-E3 Ehrlichkeit, Timeout-Härtung — COMPLETED & VERIFIED ON 9b4ceaec)",
     "STAGE-24: PKG-128 (SHADOW v25.0 Dual-Azure Spot-SSD, 9-DB Memory, Cosmos DB, Foundry IQ & OpenClaw Nodes — SSOT SYNCED)",
-    "STAGE-25: PKG-129 / PKG-129B (SHADOW v25.1/v25.2 Full Framework Recovery, 7-Point Parity, Helium Medium & SSOT Hygiene — ACTIVE)"
+    "STAGE-25: PKG-129 / PKG-129B (SHADOW v25.1/v25.2 Full Framework Recovery, 7-Point Parity, Helium Medium & SSOT Hygiene — DONE)",
+    "STAGE-25B: PKG-130 / PKG-131 (SHADOW v25.4 4-Node Active Compute, VM1 12x Movy + Rotator, VM2 4x sui-prover/CVL + Momentum/Walrus, Jetson CUDA 13.2 Direct-Push, LAN-PC Docker, Closed Graph->Framework Feedback Loop — LIVE VERIFIED)"
   ],
   "planes": {
     "DEVELOPMENT": {

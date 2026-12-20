@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "date": "2026-12-20",
-  "updated_at": "2026-12-20T22:51:00+01:00",
+  "updated_at": "2026-12-20T22:10:00Z",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
@@ -1054,7 +1054,7 @@
     "active_stages_dir": "docs/plans/stages/README.md",
     "environments_matrix": "config/environments.json",
     "central_schemas_dir": "schemas/README.md",
-    "active_pkg": "PKG-125",
+    "active_pkg": "PKG-131",
     "completed_through_pkg": "PKG-125",
     "git_head": "9b4ceaec",
     "pkg75_77_azure_jetson_warp_and_ci_2026_12_06": {
@@ -1095,7 +1095,9 @@
       "canonical_brain_plans": "docs/plans/canonical_brain_plans/README.md"
     },
     "stage": "STAGE-24",
-    "version": "v25.3"
+    "version": "v25.4",
+    "stage_plan": "docs/plans/stages/STAGE-25-PKG-130-131-v25-4-dual-azure-12movy-graphs-feedback.md",
+    "base_commit": "7ca73e981c7a302998894dc9a2152cb77cd578ad"
   },
   "accepted_plan_claims": {
     "historical_status": "historical_v13_completed_claims_20261119_not_active_coordinator",

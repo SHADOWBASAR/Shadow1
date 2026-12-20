@@ -2756,23 +2756,33 @@ def discover_ipc_dirs(db_path: Path | None = None, ipc_dir: Path | None = None) 
 
 
 def _extract_object_entries_from_movy_json(payload: Any) -> list[dict[str, Any]]:
-    """Extract raw object records from `movy_objects_*.json` (list or dict formats)."""
+    """Extract raw object records from `movy_objects_*.json` / `shared_objects_catalog.json`."""
     entries: list[dict[str, Any]] = []
     if isinstance(payload, list):
         for item in payload:
             if isinstance(item, Mapping):
                 entries.append(dict(item))
     elif isinstance(payload, Mapping):
-        if isinstance(payload.get("objects"), list):
-            for item in payload["objects"]:
-                if isinstance(item, Mapping):
-                    entries.append(dict(item))
-        else:
-            for key, val in payload.items():
-                if isinstance(val, Mapping) and _is_valid_sui_hex(str(key)):
-                    rec = dict(val)
-                    rec.setdefault("object_id", str(key))
-                    entries.append(rec)
+        for list_key in ("objects", "shared_objects", "catalog"):
+            val = payload.get(list_key)
+            if isinstance(val, list):
+                for item in val:
+                    if isinstance(item, Mapping):
+                        entries.append(dict(item))
+                return entries
+            if isinstance(val, Mapping):
+                for key, item in val.items():
+                    if isinstance(item, Mapping) and _is_valid_sui_hex(str(key)):
+                        rec = dict(item)
+                        rec.setdefault("object_id", str(key))
+                        entries.append(rec)
+                if entries:
+                    return entries
+        for key, val in payload.items():
+            if isinstance(val, Mapping) and _is_valid_sui_hex(str(key)):
+                rec = dict(val)
+                rec.setdefault("object_id", str(key))
+                entries.append(rec)
     return entries
 
 
@@ -2803,7 +2813,10 @@ def load_hydrated_shared_objects(
         if not ipc_dir.is_dir():
             continue
         matched_files = sorted(
-            set(ipc_dir.glob("movy_objects*.json")).union(ipc_dir.glob("*/movy_objects*.json"))
+            set(ipc_dir.glob("movy_objects*.json"))
+            .union(ipc_dir.glob("*/movy_objects*.json"))
+            .union(ipc_dir.glob("shared_objects_catalog*.json"))
+            .union(ipc_dir.glob("*/shared_objects_catalog*.json"))
         )
         for json_file in matched_files:
             resolved_json = json_file.resolve()
@@ -3915,9 +3928,11 @@ def validate_candidate_ptb_preflight(
     missing_objs = build_meta.get("missing_onchain_object_for_param") or []
     unresolved_obj_refs = [
         m for m in missing_objs
-        if any(
+        if bool(m.get("is_mut_ref"))
+        or "::" in str(m.get("param_type", ""))
+        or any(
             tok in str(m.get("struct_name", "")).lower()
-            for tok in ("cap", "admin", "witness")
+            for tok in ("cap", "admin", "witness", "pool", "market", "version", "obligation", "vault", "priceinfo")
         )
     ]
     if unresolved_obj_refs:

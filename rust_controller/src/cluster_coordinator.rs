@@ -81,8 +81,9 @@ impl Default for ClusterCoordinator {
             },
         );
 
-        // 2. GCP Spot VM 1: Heavy Fuzzer (shadow-control)
-        let vm1_host = std::env::var("SHADOW_CONTROL_HOST")
+        // 2. Primary VM 1 (Dual-Azure 20.91.202.61 / SHADOW_PRIMARY_VM_HOST)
+        let vm1_host = std::env::var("SHADOW_PRIMARY_VM_HOST")
+            .or_else(|_| std::env::var("SHADOW_CONTROL_HOST"))
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
@@ -106,12 +107,14 @@ impl Default for ClusterCoordinator {
             },
         );
 
-        // 3. GCP Spot VM 2: Formal Prover Cluster
-        let vm2_host = std::env::var("SHADOW_PROVER_HOST")
+        // 3. Heavy Formal / Prover VM 2 (Dual-Azure 48.217.232.252 / SHADOW_HEAVY_VM_HOST)
+        let vm2_host = std::env::var("SHADOW_HEAVY_VM_HOST")
+            .or_else(|_| std::env::var("SHADOW_NODE2_HOST"))
+            .or_else(|_| std::env::var("SHADOW_PROVER_HOST"))
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "10.156.0.2".to_string());
+            .unwrap_or_else(|| "48.217.232.252".to_string());
         nodes.insert(
             ClusterNodeRole::GcpVm2ProverCluster,
             ClusterNodeInfo {

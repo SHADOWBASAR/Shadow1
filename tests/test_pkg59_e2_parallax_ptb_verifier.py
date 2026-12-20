@@ -1488,3 +1488,70 @@ def test_v24_1_object_arg_splitcoins_and_pure_arg_guard(tmp_path: Path, monkeypa
     assert ssd_ipc.resolve() in dirs
 
 
+def test_wp3_shared_objects_catalog_and_preflight_blocks_unresolved_refs(tmp_path: Path) -> None:
+    pool_id = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    market_id = "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    pkg_id = "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb"
+
+    # 1. `shared_objects_catalog.json` with `shared_objects` list + canonical Clock 0x6
+    catalog_path = tmp_path / "shared_objects_catalog.json"
+    catalog_path.write_text(
+        json.dumps(
+            {
+                "shared_objects": [
+                    {
+                        "object_id": pool_id,
+                        "object_type": f"{pkg_id}::pool::Pool<0x2::sui::SUI, 0x2::sui::SUI>",
+                        "initial_shared_version": 777,
+                    },
+                    {
+                        "object_id": market_id,
+                        "type": f"{pkg_id}::market::Market",
+                        "shared_version": 888,
+                    },
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    loaded = verifier.load_hydrated_shared_objects([tmp_path])
+    by_id = {obj["object_id"]: obj for obj in loaded}
+    assert pool_id in by_id
+    assert by_id[pool_id]["initial_shared_version"] == 777
+    assert market_id in by_id
+    assert by_id[market_id]["initial_shared_version"] == 888
+
+    # 2. `validate_candidate_ptb_preflight` fails closed for unresolved &mut Market / Pool refs
+    cand = verifier.E2Candidate(
+        queue_ids=[999],
+        job_id="JOB-WP3-PREFLIGHT",
+        property_id="PROP-WP3",
+        target_protocol="Cetus",
+        target_module="market",
+        target_function="borrow",
+        package_digest=pkg_id,
+        checkpoint=341905794,
+        primary_tool="Movy",
+        secondary_tool="z3",
+        bayes_confidence=0.9,
+    )
+    res_blocked = verifier.validate_candidate_ptb_preflight(
+        cand,
+        abi_fn=None,
+        resolved_pkg_id=pkg_id,
+        pkg_source="canonical_registry",
+        build_meta={
+            "missing_onchain_object_for_param": [
+                {
+                    "reason": "missing_onchain_object_for_param",
+                    "param_type": "&mut market::Market",
+                    "is_mut_ref": True,
+                    "struct_name": "Market",
+                }
+            ]
+        },
+    )
+    assert res_blocked["ok"] is False
+    assert res_blocked["skip_reason"] == "MISSING_ONCHAIN_OBJECT_FOR_PARAM"
+
+

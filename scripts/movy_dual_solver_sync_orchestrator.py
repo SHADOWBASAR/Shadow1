@@ -2322,7 +2322,36 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             lcov_dir=lcov_dir_env,
             include_extended_roles=True,
         )
-        monitored_items = list(multi_pool.items())[:MAX_ACTIVE_MOVY_WORKERS]
+        # Keep the 6 core fuzz targets plus additional continuous fuzz targets from
+        # the 17+triplet pool so all MAX_ACTIVE_MOVY_WORKERS slots stay live instead
+        # of filling slots 7-12 with one-shot/missing-seed subcommands that exit as zombies.
+        merged_pool: dict[str, str] = {
+            k: v for k, v in multi_pool.items() if " sui fuzz " in f" {v} "
+        }
+        rotated_pool = build_rotating_17_plus_triplet_commands(lcov_dir=lcov_dir_env)
+        for k in (
+            "triplet2_scallop_suilend_xoracle",
+            "triplet3_kriya_flowx_bluefin",
+            "triplet4_haedal_volo_nemo_typus",
+            "x_oracle",
+            "turbos",
+            "aftermath",
+            "bluefin",
+            "bucket",
+            "flowx",
+            "haedal",
+            "kriya",
+            "nemo",
+            "typus",
+            "volo",
+            "wormhole_bridge",
+        ):
+            if k in rotated_pool and k not in merged_pool:
+                merged_pool[k] = rotated_pool[k]
+        for k, v in rotated_pool.items():
+            if k not in merged_pool:
+                merged_pool[k] = v
+        monitored_items = list(merged_pool.items())[:MAX_ACTIVE_MOVY_WORKERS]
         proc_info["_node_role"] = "gcp_primary_multirole"
     elif node_role == "gcp_secondary_hybrid":
         hybrid_pool = build_gcp_secondary_hybrid_commands()
