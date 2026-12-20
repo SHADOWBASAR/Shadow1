@@ -80,7 +80,7 @@ Environment=SUI_GRPC_URL=https://fullnode.mainnet.sui.io:443
 Environment=PYTH_HERMES_URL=https://hermes.pyth.network
 EnvironmentFile=-/srv/shadow/prod/shadow-env
 EnvironmentFile=-/etc/shadow-audit/shadow-env
-ExecStart=/bin/bash -lc 'BIN="${SHADOW_CURRENT}/rust_controller/target/release/shadow-rust-controller"; [ -x "\$BIN" ] || BIN="${SHADOW_CURRENT}/target/release/shadow-rust-controller"; exec "\$BIN"'
+ExecStart=/bin/bash -lc 'BIN="${SHADOW_CURRENT}/rust_controller/target/release/shadow-rust-controller"; [ -x "\$BIN" ] || BIN="/usr/local/bin/shadow-rust-controller"; [ -x "\$BIN" ] || BIN="${SHADOW_CURRENT}/target/release/shadow-rust-controller"; exec "\$BIN" daemon'
 Restart=on-failure
 RestartSec=5
 
