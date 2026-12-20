@@ -24,7 +24,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "30768d37"
+      "head": "332c5330"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -82,8 +82,8 @@
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-129B",
-      "completed_through_pkg": "PKG-129"
+      "active_pkg": "PKG-130",
+      "completed_through_pkg": "PKG-129B"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL)",
@@ -134,9 +134,10 @@
       "Stufe 22 (PKG-115..124): ABGESCHLOSSEN (`2026-12-11`, `v23.0`, Commit `c34dd2a8`: Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung für E2_TECHNICAL, RAM-Hydrator, Kùzu/Neo4j Cartesian Fix)",
       "Stufe 23 (PKG-125): ABGESCHLOSSEN & VERIFIZIERT (`2026-12-11`, `v23.1`, Commit `9b4ceaec`: Voll-Live Dual-GCP Node 1/2 + Jetson, 15-min WAL-Safe SSD-Backup 6.365 Dateien / 78 MB, Voll-Indexierung 6.983 Dateien, Zero-E3 Ehrlichkeit, CI 6/6 & Sonar Passed)",
       "Stufe 24 (PKG-128): SSOT/DOKU AKTUALISIERT (2026-12-20, v25.0: Dual-Azure Spot-SSD, 9-DB-Memory, Foundry IQ & OpenClaw-Nodes; E2=0, E3=0, full_loop_accepted=false)",
-      "Stufe 25 (PKG-129): VERIFIZIERT (2026-12-20, v25.1, Basis 7c29de0d: revela/move-scanner/skry auf VM1+VM2, VM2 Neo4j 5.26 + kuzu_cpg_v25.db, 6x/0x movy sui fuzz Invariante, :9101 HTTP 200 beide VMs, Cosmos DB & Foundry IQ live; E2=0, E3=0, full_loop_accepted=false)"
+      "Stufe 25 (PKG-129): VERIFIZIERT (2026-12-20, v25.1, Basis 7c29de0d: revela/move-scanner/skry auf VM1+VM2, VM2 Neo4j 5.26 + kuzu_cpg_v25.db, 6x/0x movy sui fuzz Invariante, :9101 HTTP 200 beide VMs, Cosmos DB & Foundry IQ live; E2=0, E3=0, full_loop_accepted=false)",
+      "Stufe 26 (PKG-130): LIVE VERIFIED (2026-12-20, v25.3, Basis 332c5330: VM1 6x continuous Movy + 0.005ms trigger + LockedDegraded=0; VM2 4x sui-prover/CVL + Revela 196 + v7 194 + MoveScanner 6-IR + inotifywait; Neo4j 17.183 nodes AUTH_OK=1; 78/78 BQ 823.019 rows; Jetson CUDA 13.2 9.21ms 5/5 guards 0/SUCCESS rsync; E2=0, E3=0, full_loop_accepted=false)"
     ],
-    "latest_board_seq": 415
+    "latest_board_seq": 432
   },
   "index_and_navigation_pointers": {
     "master_plan_sections": "§0–§31 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",
@@ -154,6 +155,6 @@
     "swarm_wiki": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
     "pkg28c_uebergabe": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md"
   },
-  "active_pkg": "PKG-129B",
-  "version": "v25.2"
+  "active_pkg": "PKG-130",
+  "version": "v25.3"
 }

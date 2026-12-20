@@ -5315,3 +5315,15 @@ Streng additives Kapitel für `PKG-129B` (`SHADOW v25.2`, Basis `HEAD 30768d37`,
 - **Lokale Verifikations-Gates:** `gitops_guard.py check-protection`, `run_navigation_and_index_checks.py`, `pytest tests/test_movy_multi_role_subcommands.py -q`, `sonar analyze secrets` (`0` Secrets), `python -m json.tool` auf allen geänderten JSONs.
 - **Commit-Disziplin:** Kein lokaler Commit vor Bestätigung aller 3 VM-Worker durch `@coordinator`.
 - **Evidenzgrenze:** **`E2=0`, `E3=0`, `full_loop_accepted=false`**.
+
+---
+
+## Kapitel 53 — SHADOW v25.3 (PKG-130): Kontinuierliches Movy, Event-Trigger, 4x Sui-Prover/CVL, 78/78 BQ-Tabellen & Jetson CUDA 13.2 (2026-12-20)
+
+Streng additives Kapitel für `PKG-130` (`SHADOW v25.3`, Basis `HEAD 332c5330`, `F-27`/`F-28`: `0` DB-Resets, `0` Agenten-Kills, `0` Löschungen, `bound_local_crates_count() == 28` + `pub mod monitor;`).
+
+- **Komponente 1 (VM1 `20.91.202.61`, `#427`):** `332c5330` + Controller rebuild (`1m23s`), `kuzu_cpg_v25_full.db` (`60` Tab.), `LockedDegraded=0`; `shadow-movy-orchestrator` `KillMode=process --daemon` (`NRestarts=0`, `6` kontinuierliche PIDs `+139s` wachsende Execs/RSS, `~2.6 GiB` Movy-RSS, `13/50 GiB` RAM); `61` 2025/2026-Oracles + `shadow-vm1-event-trigger.service` (`last_latency_ms=0.005`).
+- **Komponente 2 (PARALLAX `#429`):** `/usr/local/bin/sui-fork-real` beide VMs, `27/27` `grpc_hydration_receipt.json`, `seed_manifest.json` (`48` Objekte), Pyth `149B` + `7/7` Paketobjekte (`0 NOT_FOUND`). Repo-Fix `scripts/ops/verify_e2_ptb_on_parallax_9005.py`: **`NOT_RUN`-Guard** schützt `VERIFIED_E2` vor `IntegrityError` (`22 passed` lokal).
+- **Komponente 3 (VM2 `48.217.232.252`, `#430`):** `332c5330` + Controller rebuild (`2m00s`, `0x movy sui fuzz`), `cargo-fuzz 0.13.2`; `cvl-move-proto` (`30` Module) in `42` Companion-Specs; `4x` parallele `sui-prover 1.5.3` Boogie-Gegenbeispiele (`7.5–14.0s`) + `Z3 4.13.4`/`cvc5 1.4.2` (`grounded_sat_total=3448`, `14` `.bcs`-Seeds); `Revela` (`196` `.move`) + `v7` (`194` `.asm`) + `Skry 37` + `MoveScanner 6-IR`; `inotifywait` `shadow-vm2-event-trigger.service` (`14/61 GiB` RAM).
+- **Komponente 4 (Jetson/Neo4j/BQ `#431`):** Jetson `cuda_13_2_cusparse_fp64` (`9.21ms`, `5/5` Guards, `0/SUCCESS` Direkt-rsync VM1+VM2); Neo4j `5.26.35` RAM-Pinning (`8.5 GiB` VM1 / `10.5 GiB` VM2, `17.183` Knoten / `770` Kanten, `AUTH_OK=1`, `UNAUTHORIZED_AFTER_FIX=0`); `shadow_pgq.duckdb` **`78/78` volle BQ-Tabellen (`823.019` Zeilen, `65M`)** identisch VM1 & VM2.
+- **Evidenzgrenze:** **`E2=0`, `E3=0`, `full_loop_accepted=false`**.

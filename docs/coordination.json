@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "date": "2026-12-20",
-  "updated_at": "2026-12-20T22:05:00+01:00",
+  "updated_at": "2026-12-20T22:51:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
@@ -293,10 +293,10 @@
       "preserve_existing_claims": true,
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
-    "id": "PKG-129B",
-    "updated_at": "2026-12-20T22:05:00+01:00",
+    "id": "PKG-130",
+    "updated_at": "2026-12-20T22:51:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "30768d37",
+    "desktop_head": "332c5330",
     "main_worktree_head": "0ab16baa",
     "vm_checkout": "Dual-Azure v25.2: Primary shadow-azure-primary 20.91.202.61 (swedencentral, azure_primary_multirole) & Heavy gcp-spot-recovery 48.217.232.252 (eastus, azure_heavy_verifier, Neo4j 5.26, kuzu_cpg_v25.db); historical deallocated: 20.55.83.42, 40.90.237.97.",
     "historical_v13_cutover_commit": "d34bcd9",
@@ -305,14 +305,14 @@
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
     "implementation": "implementation_plan.md#restoration-evidence-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/pkg129b_v25_2_full_7point_parity_and_helium_medium_2026_12_20",
+    "state_pointer": "docs/progress.json#/pkg130_v25_3_continuous_movy_event_triggers_78bq_jetson_cuda_2026_12_20",
     "synthesis_progress_pointer": "docs/progress.json#/master_synthesis_and_execution_first_2026_11_21",
     "historical_p25_state_pointer": "docs/progress.json#/v14_p25_security_witness_honesty_w_hints_dual_graph_2026_detectors_2026_11_20",
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "SHADOW v25.2 (PKG-129B) local SSOT & member memory hygiene complete (37 member JSONs, environments, capsule, master index, AST index, master §57, impl Kap. 52). Awaiting 3 parallel VM workers before single clean verified commit & push. E2=0, E3=0, full_loop_accepted=false.",
-    "execution_priority": "PKG-129B v25.2 SSOT synchronized; source vs CI vs VM runtime strictly separated; E2=0, E3=0, full_loop_accepted=false.",
+    "next_action": "SHADOW v25.3 (PKG-130) deployed across VM1+VM2+Jetson (#427/#429/#430/#431) with NOT_RUN VERIFIED_E2 guard committed. Live post-v25.3 triage & knowdit import assigned to @bounty-triage-hunter. E2=0, E3=0, full_loop_accepted=false.",
+    "execution_priority": "PKG-130 v25.3 SSOT synchronized & pushed; source vs CI vs VM runtime strictly separated; E2=0, E3=0, full_loop_accepted=false.",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
       "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
@@ -1095,7 +1095,7 @@
       "canonical_brain_plans": "docs/plans/canonical_brain_plans/README.md"
     },
     "stage": "STAGE-24",
-    "version": "v25.2"
+    "version": "v25.3"
   },
   "accepted_plan_claims": {
     "historical_status": "historical_v13_completed_claims_20261119_not_active_coordinator",
@@ -1327,8 +1327,9 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-129B",
-  "completed_through_pkg": "PKG-129",
-  "git_head": "30768d37",
-  "git_head_full": "30768d37ccadc30ee0abaa3aa7a6cd9955feb59a"
+  "active_pkg": "PKG-130",
+  "completed_through_pkg": "PKG-129B",
+  "git_head": "332c5330",
+  "git_head_full": "332c533060c7cd20d57225336266b70903d17361",
+  "version": "v25.3"
 }

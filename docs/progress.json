@@ -2426,5 +2426,58 @@
       "core_loop_accepted": true,
       "full_loop_accepted": false
     }
+  },
+  "pkg130_v25_3_continuous_movy_event_triggers_78bq_jetson_cuda_2026_12_20": {
+    "pkg": "PKG-130",
+    "version": "v25.3",
+    "date": "2026-12-20",
+    "base_head": "332c533060c7cd20d57225336266b70903d17361",
+    "status": "LIVE_DEPLOYED_AND_VERIFIED",
+    "vm1_continuous": {
+      "board_ref": "#427",
+      "host": "shadow-azure-primary (20.91.202.61)",
+      "ram_active_gib": 13,
+      "ram_total_gib": 50,
+      "locked_degraded_after_restart": 0,
+      "movy_orchestrator": "KillMode=process --daemon, NRestarts=0, 6 continuous PIDs growing execs/RSS (~2.6 GiB Movy RSS)",
+      "oracles_synthesized": 61,
+      "event_trigger": "shadow-vm1-event-trigger.service (250ms watcher, last_latency_ms=0.005, events_seen=1134, bridge_pushes=48)"
+    },
+    "parallax_readback": {
+      "board_ref": "#429",
+      "sui_fork_real_symlink": true,
+      "hydration_receipts_both_vms": 27,
+      "seed_manifest_objects": 48,
+      "pyth_149b_both_ports_both_vms": true,
+      "protocol_pkg_objects_found": "7/7 (0 NOT_FOUND)",
+      "repo_fix": "scripts/ops/verify_e2_ptb_on_parallax_9005.py NOT_RUN guard preserving VERIFIED_E2 rows",
+      "latency_note": "VM2 27-83ms (first Pyth 147-243ms); VM1 375-535ms (first Pyth 535ms :9002 / 408ms :9006)"
+    },
+    "vm2_arsenal": {
+      "board_ref": "#430",
+      "host": "gcp-spot-recovery (48.217.232.252)",
+      "ram_active_gib": 14,
+      "ram_total_gib": 61,
+      "movy_sui_fuzz_count": 0,
+      "cargo_fuzz": "0.13.2",
+      "cvl_move_proto_modules": 30,
+      "companion_specs": 42,
+      "sui_prover_parallel": "4x sui-prover 1.5.3 real Boogie counterexamples (7.5-14.0s)",
+      "smt_racer": "Z3 4.13.4 + cvc5 1.4.2 dual_solver_agree=true, grounded_sat_total=3448, 14 .bcs seeds",
+      "static_decompile": "revela 196 .move, v7 disasm 194 .asm, skry 37 rules, move-scanner 6 IRs",
+      "event_trigger": "shadow-vm2-event-trigger.service (inotifywait)"
+    },
+    "jetson_neo4j_bq": {
+      "board_ref": "#431",
+      "jetson_cuda": "cuda_13_2_cusparse_fp64, warp_used=true, primal_time_ms=9.21ms, 5/5 guards PASS, 0/SUCCESS direct rsync to VM1+VM2",
+      "neo4j": "5.26.35 RAM-pinned (VM1 8.5 GiB / VM2 10.5 GiB), 17,183 nodes / 770 edges, AUTH_OK=1, UNAUTHORIZED_AFTER_FIX=0",
+      "duckdb_full_bq": "78/78 tables, 0 failed, 823,019 rows (65M) identically on VM1+VM2"
+    },
+    "evidence": {
+      "E2": 0,
+      "E3": 0,
+      "core_loop_accepted": true,
+      "full_loop_accepted": false
+    }
   }
 }

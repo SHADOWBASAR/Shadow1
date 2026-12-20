@@ -5422,3 +5422,28 @@ Streng additiver Nachtrag (`HEAD 30768d37`, `F-27`/`F-28`: `0` DB-Resets, `0` Ag
   - `docs/00-NAVIGATION-HUB.md`, `config/environments.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/00-MASTER-INDEX.json`, `docs/progress.json` und `docs/coordination.json` auf `PKG-129B` / `v25.2` synchronisiert.
   - `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json` via `scripts/indexing/build_worktree_ast_and_wiring_index.py` neu generiert.
 - **Evidenz-Disziplin:** `source` vs. `CI` vs. `VM runtime` strikt getrennt; bis zum Abschluss der parallelen VM-Worker und unabhängiger Live-Witnesses gilt **`E2=0`, `E3=0`, `full_loop_accepted=false`**.
+
+---
+
+## § 58 — SHADOW v25.3 (PKG-130): Kontinuierliches Movy, Event-Trigger, 4x Sui-Prover/CVL, 78/78 BQ-Tabellen & Jetson CUDA 13.2 Direkt-Push (2026-12-20)
+
+Streng additiver Nachtrag (`Basis HEAD 332c5330`, `F-27`/`F-28`: `0` DB-Resets, `0` Agenten-Kills, `0` Zeilen in bestehenden Plan-Abschnitten gelöscht oder umgeschrieben, `bound_local_crates_count() == 28` + `pub mod monitor;`).
+
+- **Komponente 1 — VM1 (`shadow-azure-primary`, `20.91.202.61`, `#427`):**
+  - `/opt/shadow/current` auf `332c5330` synchronisiert, `shadow-rust-controller --release` neu gebaut (`1m23s`), `SHADOW_KUZU_CPG_PATH` / `SHADOW_KUZU_CPG_DB_PATH` / `SHADOW_KUZU_L2_DB_PATH` -> `kuzu_cpg_v25_full.db` (`60` Tabellen). **`LockedDegraded=0`** seit Neustart (`21:44:14Z`).
+  - `shadow-movy-orchestrator.service`: `KillMode=process` + `--daemon` (`NRestarts=0`, `SHADOW_MAX_MOVY_WORKERS=12`, `SHADOW_WORKER_MAX_RSS_GB=36.0`). **`6` kontinuierliche `movy`-PIDs** über `+139s` mit wachsender RSS & Execs (`cetus_clmm 20.076`, `deepbook 19.853`, `navi_prime 18.523`, `triplet1 18.941`, Gesamt-Movy-RSS `~2.6 GiB`).
+  - `61` neue 2025/2026-Audit-Oracles + `2` `_audit_v25_3.move`-Companions; `shadow-vm1-event-trigger.service` (`250ms` stat/mtime-Watcher, `watch_count=38`, `events_seen=1134`, `bridge_pushes=48`, **`last_latency_ms=0.005`**). RAM: `~13 GiB` aktiv / `50 GiB` gesamt.
+- **Komponente 2 — PARALLAX Readback (`#429`):**
+  - `/usr/local/bin/sui-fork-real -> /srv/shadow/build/sui-bin/sui-fork` auf beiden VMs; `27/27` `grpc_hydration_receipt.json` auf VM1 & VM2 (`HydrationReceipt OK 36/36`).
+  - `seed_manifest.json` (`48` reale Object-IDs) für `cp_341905794_{9002,9006}` auf beiden VMs. Pyth `0x801dbc…` = `149B` auf beiden Ports/VMs, `7/7` Paketobjekte gefunden (`0 NOT_FOUND`). VM2 Latenz `27–83ms` (erster Pyth `147–243ms`), VM1 `375–535ms` (erster Pyth `535ms` `:9002` / `408ms` `:9006`).
+  - `scripts/ops/verify_e2_ptb_on_parallax_9005.py`: **`NOT_RUN`-Guard** schützt bestehende `VERIFIED_E2`-Zeilen vor `IntegrityError` (`CHECK`-Constraint); VM1 `simulated=4, exit=0`, VM2 `26 receipts, grounded_sat=27, exit=0`.
+- **Komponente 3 — VM2 Arsenal (`gcp-spot-recovery`, `48.217.232.252`, `#430`):**
+  - `/opt/shadow/current` auf `332c5330`, `shadow-rust-controller --release` neu gebaut (`2m00s`, `0x movy sui fuzz`), `cargo-fuzz 0.13.2` installiert.
+  - **`shadow-formal-worker.service`:** `external_frameworks/cvl-move-proto` (`30` Move-Module) in alle `42` Move-2024 Companion-Specs verdrahtet (`certoraSuiProver`: ehrlich `FAIL_CLOSED_UNAVAILABLE`); **`4x` parallele `sui-prover 1.5.3`** liefern echte Boogie-Gegenbeispiele (`7.5s–14.0s`); `Z3 4.13.4` + `cvc5 1.4.2` (`dual_solver_agree=true`, `smt_batch_sat=8/8`, `grounded_sat_total=3448`); `Z3SeedFeedbackTransmuter` (`14` `.bcs`-Seeds).
+  - **`shadow-static-decompile-loop.service`:** `revela -b` (`196` `.move`) + `sui move disassemble` v7 Fallback (`194` `.asm`) + `w2_version_skew_report.json`; `skry` (`37` Regeln) + `move-scanner` (`6` IRs: `sb,cm,cfg,du,fs,cg`).
+  - **`shadow-vm2-event-trigger.service`:** `inotify-tools` (`/usr/bin/inotifywait`) live auf `grounded_smt_queue/*.smt2` & `shadow_ipc_bus.sqlite3-wal`. RAM: `~14 GiB` aktiv / `61 GiB` gesamt.
+- **Komponente 4 — Jetson CUDA 13.2, Neo4j RAM-Pinning & 78/78 BQ DuckDB (`#431`):**
+  - **Jetson Orin (`or@192.168.178.36`):** Direkter `ed25519`-Push nach VM1 & VM2 (`push-azure.conf`, `0/SUCCESS` auf allen `6` rsync-Zielen), `backend=cuda_13_2_cusparse_fp64`, `warp_used=true`, **`primal_time_ms=9.21ms`**, **`5/5` Guards PASS**, SHA-256 identisch auf Jetson/VM1/VM2.
+  - **Neo4j `5.26.35`:** VM1 (`8g/8g/10g`, `~8.48 GiB` RSS) & VM2 (`10g/10g/12g`, `~10.52 GiB` RSS), beide **`AUTH_OK=1`**, **`17.183` Knoten / `770` Kanten**, `neo4j-env.conf` Drop-In -> **`UNAUTHORIZED_AFTER_FIX=0`**.
+  - **Full BigQuery DuckDB (`shadow_pgq.duckdb`):** **`78/78` Tabellen**, `0` Fehler, **`823.019` Zeilen** (`65M`) identisch auf VM1 & VM2 (`function_defect_eval_space=373.740`, `autonomous_bqai_discovery_findings=405.312`).
+- **Evidenz-Disziplin:** `source` vs. `CI` vs. `VM runtime` strikt getrennt; **`E2=0`, `E3=0`, `full_loop_accepted=false`** bis zum unabhängigen Live-Witness / `@bounty-triage-hunter`-Readback.

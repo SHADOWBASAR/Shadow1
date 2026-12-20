@@ -1,8 +1,8 @@
 {
   "schema_version": "2026-11-23",
-  "updated_at": "2026-12-20T22:05:00+01:00",
-  "verified_commit": "30768d37ccadc30ee0abaa3aa7a6cd9955feb59a",
-  "active_pkg": "PKG-129B",
+  "updated_at": "2026-12-20T22:51:00+01:00",
+  "verified_commit": "332c533060c7cd20d57225336266b70903d17361",
+  "active_pkg": "PKG-130",
   "regenerated_index_counts": {
     "files": 6983,
     "symbols": 6322,
@@ -41,7 +41,9 @@
     "framework_forensic_audit": "artifacts/inventory_checks/FRAMEWORK_FORENSIC_AUDIT_3010_TO_TODAY.md",
     "bug_bounty_triage_report": "artifacts/inventory_checks/BUG_BOUNTY_TRIAGE_AND_FRAMEWORK_AUDIT_REPORT.md",
     "section_57_master_plan": "docs/00-MASTER-ARCHITECTURE-PLAN.md#-57--shadow-v252-pkg-129b-dual-azure-topologie-hygiene-ssot-synchronisation--helium-medium-2026-12-20",
-    "chapter_52_implementation_plan": "implementation_plan.md#kapitel-52--shadow-v252-pkg-129b-dual-azure-topologie-hygiene-ssot-synchronisation--helium-medium-2026-12-20"
+    "chapter_52_implementation_plan": "implementation_plan.md#kapitel-52--shadow-v252-pkg-129b-dual-azure-topologie-hygiene-ssot-synchronisation--helium-medium-2026-12-20",
+    "section_58_master_plan": "docs/00-MASTER-ARCHITECTURE-PLAN.md#-58--shadow-v253-pkg-130-kontinuierliches-movy-event-trigger-4x-sui-provercvl-7878-bq-tabellen--jetson-cuda-132-direkt-push-2026-12-20",
+    "chapter_53_implementation_plan": "implementation_plan.md#kapitel-53--shadow-v253-pkg-130-kontinuierliches-movy-event-trigger-4x-sui-provercvl-7878-bq-tabellen--jetson-cuda-132-2026-12-20"
   },
   "cluster_overview": {
     "A_vision_4maps_atlas_evolution": {

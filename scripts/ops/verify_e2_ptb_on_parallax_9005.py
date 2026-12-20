@@ -4025,6 +4025,8 @@ def _writeback_queue_outcomes(
                             and float(bayes) >= 0.9346
                         )
 
+                if mapped_patched == "NOT_RUN" and current_tier == "E2" and current_status == "VERIFIED_E2":
+                    continue
                 if mapped_patched == "NOT_RUN":
                     new_status = current_status
                     new_tier = current_tier
