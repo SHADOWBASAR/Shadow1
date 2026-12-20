@@ -133,7 +133,7 @@ def test_extract_mutation_count_helper() -> None:
 
 
 def test_differential_move_abort_unpatched_fail_patched_success(tmp_path: Path) -> None:
-    """Differential MoveAbort: unpatched :9002 fails/aborts while patched :9006 succeeds with distinct patched state."""
+    """Different mock ports and outcomes do not attest a distinct patched runtime state."""
     db = tmp_path / "test_diff_abort.sqlite3"
     _create_single_candidate_fixture_db(db)
 
@@ -172,17 +172,17 @@ def test_differential_move_abort_unpatched_fail_patched_success(tmp_path: Path) 
     )
 
     assert report["summary"]["total_simulated"] == 1
-    assert report["summary"]["e2_eligible_count"] == 1
+    assert report["summary"]["e2_eligible_count"] == 0
     assert report["summary"]["e3_eligible_count"] == 0
 
     rec = report["receipts"][0]
     assert rec["execution_status"] == "FAILURE"
     assert rec["abort_code"] == 1042
     assert rec["patched_control"]["execution_status"] == "SUCCESS"
-    assert rec["patched_control"]["control_verified"] is True
-    assert rec["patched_control"]["distinct_patched_state"] is True
-    assert rec["e2_eligible"] is True
-    assert rec["e2_classification"] == "E2_TECHNICAL_ABORT_DIFFERENTIAL"
+    assert rec["patched_control"]["control_verified"] is False
+    assert rec["patched_control"]["distinct_patched_state"] is False
+    assert rec["e2_eligible"] is False
+    assert rec["e2_classification"] == "UNPROVEN_NO_DISTINCT_STATE"
     assert rec["e3_eligible"] is False
     assert rec["read_only_getter_non_exploit"] is False
 

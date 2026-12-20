@@ -30,7 +30,8 @@ import pyarrow.ipc as ipc
 DEFAULT_JETSON_HOST = "or@192.168.178.36"
 DEFAULT_JETSON_USB_HOST = "or@10.42.0.61"
 DEFAULT_JETSON_IPC_DIR = "/home/or/shadow1/data/memory/shadow_ipc"
-DEFAULT_AZURE_HOST = "azureuser@20.55.83.42"
+DEFAULT_AZURE_HOST = "azureuser@20.91.202.61"
+DEFAULT_AZURE_HEAVY_HOST = "azureuser@48.217.232.252"
 DEFAULT_GCP_INSTANCE = "shadow-gcp-worker"
 DEFAULT_GCP_ZONE = "europe-west3-b"
 DEFAULT_GCP_PROJECT = "groovy-camera-517513-i1"
@@ -62,8 +63,10 @@ def _resolve_allowed_jetson_host(raw: str) -> str:
 
 
 def _resolve_allowed_azure_host(raw: str) -> str:
-    if raw in (DEFAULT_AZURE_HOST, "prod"):
+    if raw in (DEFAULT_AZURE_HOST, "prod", "primary", "node1"):
         return DEFAULT_AZURE_HOST
+    if raw in (DEFAULT_AZURE_HEAVY_HOST, "heavy", "node2"):
+        return DEFAULT_AZURE_HEAVY_HOST
     raise ValueError(f"Unsupported Azure host: {raw}")
 
 

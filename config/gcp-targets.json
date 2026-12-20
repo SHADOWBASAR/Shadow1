@@ -47,8 +47,8 @@
     "backups": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-disk-and-vm-backups",
     "knowledge_base": "gs://project-6edb9a2f-24f9-4dec-a8c-import-513712-knowledge-base"
   },
-  "migration_status": "COMPLETED: migrated to project-6edb9a2f-24f9-4dec-a8c (shadow-spot-control); legacy source projects retired",
-  "identity_note": "Active VM runtime target is shadow-spot-recovery in cs-poc-ztew0bop6s0tpsplajemt7d as of 2026-12-16. Historical migration buckets/datasets may still reference project-6edb9a2f-24f9-4dec-a8c and must not be rewritten without separate storage/BQ migration evidence.",
+  "migration_status": "COMPLETED: migrated to Dual-Azure v25.0 (Node 1 shadow-azure-primary 20.91.202.61, Sub 0783ba1b-973f-4a99-aede-3fb021c85285 / Node 2 gcp-spot-recovery 48.217.232.252, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9); cs-poc-ztew0bop6s0tpsplajemt7d retained as BILLING_PROTECTED_DO_NOT_DETACH snapshot reference",
+  "identity_note": "Active runtime targets moved to Dual-Azure v25.0 (20.91.202.61 / 48.217.232.252). GCP cs-poc-ztew0bop6s0tpsplajemt7d is Snapshot-Referenz (BILLING_PROTECTED_DO_NOT_DETACH). Historical migration buckets/datasets must not be rewritten without separate storage/BQ migration evidence.",
   "previous_destination_project_id": "shadow-9cd16 (RETIRED_HISTORICAL)",
   "cost_cutover": {
     "source_project": "shadow-9cd16-513712 (RETIRED_HISTORICAL)",
@@ -158,8 +158,8 @@
     "vm_name": "shadow-gcp-worker",
     "zone": "europe-west3-b",
     "machine_type": "n2-highmem-8",
-    "role": "ACTIVE_SECONDARY_GCP_WORKER",
-    "status": "RUNNING (Compute API readback 2026-12-16; guest service/graph verification separate)",
+    "role": "SUSPENDED_HISTORICAL_SECONDARY_GCP_WORKER",
+    "status": "SUPERSEDED_BY_AZURE_HEAVY_48_217_232_252 (v25.0 Dual-Azure cutover; historical Compute API readback 2026-12-16)",
     "guest_revision_status": "not_read_in_2026-12-16_target_probe",
     "verified_on": "2026-12-16"
   }

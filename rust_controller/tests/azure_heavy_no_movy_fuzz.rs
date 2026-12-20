@@ -16,6 +16,7 @@ fn azure_heavy_never_spawns_movy_sui_fuzz_even_if_role_is_spoofed() {
         Some("azure"),
         Some("heavy"),
         Some("node2"),
+        Some("azure_primary_multirole"),
         Some("gcp_primary_multirole"),
         Some("gcp_secondary_hybrid"),
         Some("unexpected"),
@@ -23,6 +24,11 @@ fn azure_heavy_never_spawns_movy_sui_fuzz_even_if_role_is_spoofed() {
         assert!(!allowed(role, Some("shadow-azure-worker")), "role={role:?}");
         assert!(
             !allowed(role, Some("shadow-azure-worker.internal")),
+            "role={role:?}"
+        );
+        assert!(!allowed(role, Some("gcp-spot-recovery")), "role={role:?}");
+        assert!(
+            !allowed(role, Some("gcp-spot-recovery.internal")),
             "role={role:?}"
         );
     }
@@ -51,6 +57,8 @@ fn missing_unknown_and_azure_role_are_fail_closed_everywhere() {
 #[test]
 fn explicit_primary_and_secondary_roles_retain_authorized_fuzz() {
     for role in [
+        "azure_primary_multirole",
+        "azure_primary",
         "gcp_primary_multirole",
         "gcp_primary",
         "primary",
@@ -59,6 +67,10 @@ fn explicit_primary_and_secondary_roles_retain_authorized_fuzz() {
         "gcp_secondary",
         "secondary",
     ] {
+        assert!(
+            allowed(Some(role), Some("shadow-azure-primary")),
+            "role={role}"
+        );
         assert!(
             allowed(Some(role), Some("shadow-spot-recovery")),
             "role={role}"
@@ -84,10 +96,14 @@ fn non_fuzz_verifier_arms_are_not_filtered_by_controller_guard() {
     ]
     .into_iter()
     .collect::<std::collections::HashSet<_>>();
-    if !allowed(Some("azure_heavy_verifier"), Some("shadow-azure-worker")) {
-        eligible.remove(&ToolArm::MovyFuzzer);
-    }
+    let mut prior = Some((ToolArm::MovyFuzzer, 0.8));
+    controller::mask_controller_movy_fuzz_arm(
+        &mut eligible,
+        &mut prior,
+        allowed(Some("azure_heavy_verifier"), Some("shadow-azure-worker")),
+    );
     assert!(!eligible.contains(&ToolArm::MovyFuzzer));
+    assert!(prior.is_none());
     for arm in [
         ToolArm::RevelaDecompile,
         ToolArm::SkryDatalog,
@@ -98,4 +114,16 @@ fn non_fuzz_verifier_arms_are_not_filtered_by_controller_guard() {
     ] {
         assert!(eligible.contains(&arm), "arm={arm:?}");
     }
+
+    let mut gcp = [ToolArm::MovyFuzzer, ToolArm::SuiMoveProver]
+        .into_iter()
+        .collect::<std::collections::HashSet<_>>();
+    let mut gcp_prior = Some((ToolArm::MovyFuzzer, 0.8));
+    controller::mask_controller_movy_fuzz_arm(
+        &mut gcp,
+        &mut gcp_prior,
+        allowed(Some("gcp_secondary_hybrid"), Some("shadow-gcp-worker")),
+    );
+    assert!(gcp.contains(&ToolArm::MovyFuzzer));
+    assert!(gcp_prior.is_some());
 }

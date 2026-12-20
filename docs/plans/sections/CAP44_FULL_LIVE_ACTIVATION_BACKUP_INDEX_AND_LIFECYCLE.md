@@ -419,3 +419,14 @@ flowchart TD
     F1 --> C["10 crates_movy_adapted + W2_VERSION_SKEW"]
     F1 --> R["Eisenberg-Noe + Supra-DIIM + Mermaid Linter"]
 ```
+
+
+### § 44.10 PKG-128 / SHADOW v25.0: Dual-Azure Spot-SSD, 9-DB-Memory, Foundry IQ & OpenClaw-Nodes (2026-12-20)
+
+- **Node 1 (`shadow-azure-primary`, `20.91.202.61`):** `swedencentral`, Spot-Priority (`evictionPolicy=Deallocate`), entkoppelte Managed SSDs (`deleteOption=Detach`: `128 GB` Boot + `256 GB` `/srv/shadow` mit GCP-Image `033d4688...` & `resize2fs` + `256 GB` `/mnt/shadow-expansion`), `SHADOW_NODE_ROLE=azure_primary_multirole` (10 Movy-Subcommands inkl. `6x sui fuzz` + 9 Non-Fuzz, PARALLAX `:9002`, Pyth `149B`).
+- **Node 2 (`gcp-spot-recovery`, `48.217.232.252`):** `eastus`, `Standard_E8ds_v4` (`8 vCPU / 64 GiB`), `SHADOW_NODE_ROLE=azure_heavy_verifier` (`0x movy sui fuzz`, 9 Non-Fuzz-Movy-Subcommands, Revela `625+` & `W2_VERSION_SKEW`, Skry `37`, MoveScanner `6-IR`, Knowdit->Neo4j `:7687`, `4x sui-prover`/Boogie/Z3/cvc5, PARALLAX `:9002/:9006`).
+- **Node 3 (`Jetson Orin`, `or@192.168.178.36`):** CUDA 13.2 8-Operator Leontief + UCB1 Push.
+- **Node 4 (`Netzwerk-PC`, `ff@192.168.178.41`):** Linux Neo4j `:7687`, Holo-VSA & Archiv-Graphen (`0` Last auf Windows-Steuerlaptop; GCP `cs-poc-ztew0bop6s0tpsplajemt7d` = Billing-geschützte Snapshot-Referenz).
+- **9 DBs & Memory:** Neo4j 5.26, Cognee ECL, Sophia `asi_arch_memory.db`, Kùzu CPG (`452k`), Kùzu Memory (`65 GiB`) / L2 (`134k` Arrow), DuckDB/DuckPGQ (`121` Tab. + `4` BQ-Views + Spanner `cymbal`), PUMA/Graphnosis/QualityAtlas 4-Maps, Cosmos DB (`cosmosdbshadow22220783ba`), Foundry IQ (`aisearchshadow22220783ba` `768-d`/`1536-d`) + Work IQ Connector.
+- **DevOps & Telemetrie:** Headless `openclaw-node.service` -> `:18789` (Reverse-SSH), `AzureMonitorLinuxAgent` -> Log Analytics & App Insights + Prometheus `:9101`, `gh` CLI, `sonarqube-cli` (`SHADOWBASAR_Shadow1` PR `#3`), Self-Hosted GitHub CI Runner.
+- **Evidenz:** `source` / `CI` / `VM runtime` getrennt; **`E2=0`, `E3=0`, `full_loop_accepted=false`**. Siehe [STAGE-24](../stages/STAGE-24-PKG-128-v25-0-dual-azure-spot-ssd-iq-openclaw.md) & [BACKUP_AND_GRAPH_LOCATIONS_20261220.md](../../BACKUP_AND_GRAPH_LOCATIONS_20261220.md).

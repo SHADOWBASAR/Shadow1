@@ -494,8 +494,8 @@ def _create_fixture_db(db_path: Path) -> None:
 
 
 class _FakeParallaxClient(verifier.LocalParallaxGrpcClient):
-    def __init__(self, *, simulate_profit_first: bool = False) -> None:
-        super().__init__("localhost:9005")
+    def __init__(self, *, simulate_profit_first: bool = False, endpoint: str = "localhost:9005") -> None:
+        super().__init__(endpoint)
         self.simulate_profit_first = simulate_profit_first
         self.sim_calls = 0
 
@@ -560,9 +560,17 @@ def test_verify_candidates_dedup_honest_e3_gating_and_debug_mode(tmp_path: Path)
     db = tmp_path / "shadow_ipc_bus.sqlite3"
     _create_fixture_db(db)
 
+    with pytest.raises(ValueError, match="distinct fork endpoint"):
+        verifier.verify_candidates_on_parallax(
+            db_path=db,
+            client=_FakeParallaxClient(simulate_profit_first=False),
+            debug=True,
+        )
+
     res_abort = verifier.verify_candidates_on_parallax(
         db_path=db,
-        client=_FakeParallaxClient(simulate_profit_first=False),
+        client=_FakeParallaxClient(simulate_profit_first=False, endpoint="localhost:9002"),
+        patched_client=_FakeParallaxClient(simulate_profit_first=False, endpoint="localhost:9005"),
         debug=True,
     )
     assert res_abort["debug_enabled"] is True
@@ -593,13 +601,19 @@ def test_verify_candidates_dedup_honest_e3_gating_and_debug_mode(tmp_path: Path)
     sb_rec = res_abort["receipts"][1]
     assert sb_rec["ptb_build"]["commands"][-1]["function"] == "set_price"
 
-    # Candidate 1 succeeds with 100 SUI ($215 > $100) and patched control aborts ($0) -> E3 eligible
+    # Candidate 1 succeeds with 100 SUI ($215 > $100), but FakeClient call order
+    # is not an authenticated runtime receipt for distinct patched fork state.
+    # Until a real consumer verifies that state, every synthetic E3 path is fail-closed.
     res_profit = verifier.verify_candidates_on_parallax(
         db_path=db,
-        client=_FakeParallaxClient(simulate_profit_first=True),
+        client=_FakeParallaxClient(simulate_profit_first=True, endpoint="localhost:9002"),
+        patched_client=_FakeParallaxClient(simulate_profit_first=False, endpoint="localhost:9005"),
     )
-    assert res_profit["summary"]["e3_eligible_count"] == 1
-    assert res_profit["receipts"][0]["e3_eligible"] is True
+    assert res_profit["summary"]["e3_eligible_count"] == 0
+    assert res_profit["receipts"][0]["e3_eligible"] is False
+    assert res_profit["receipts"][0]["e2_eligible"] is False
+    assert res_profit["receipts"][0]["e2_classification"] == "UNPROVEN_NO_DISTINCT_STATE"
+    assert res_profit["receipts"][0]["patched_control"]["distinct_patched_state"] is False
     assert res_profit["receipts"][0]["net_delta_usd"] == pytest.approx(215.0)
     assert res_profit["receipts"][1]["e3_eligible"] is False
 
@@ -1350,7 +1364,8 @@ def test_pkg126_bug4_loads_pending_and_not_run_and_updates_db_honestly(tmp_path:
 
     res = verifier.verify_candidates_on_parallax(
         db_path=db,
-        client=_FakeParallaxClient(simulate_profit_first=True),
+        client=_FakeParallaxClient(simulate_profit_first=True, endpoint="localhost:9002"),
+        patched_client=_FakeParallaxClient(simulate_profit_first=False, endpoint="localhost:9005"),
         include_pending_e1=True,
         max_queue_candidates=3,
         max_extra_sat=0,
@@ -1360,12 +1375,19 @@ def test_pkg126_bug4_loads_pending_and_not_run_and_updates_db_honestly(tmp_path:
 
     conn = sqlite3.connect(str(db))
     out_rows = {
-        r[0]: (r[1], r[2], r[3])
-        for r in conn.execute("SELECT queue_id, status, patched_control, evidence_tier FROM ipc_validation_queue").fetchall()
+        r[0]: (r[1], r[2], r[3], r[4])
+        for r in conn.execute(
+            "SELECT queue_id, status, patched_control, patched_control_executed, evidence_tier "
+            "FROM ipc_validation_queue"
+        ).fetchall()
     }
     conn.close()
-    assert out_rows[842] == ("VERIFIED_E2", "ZERO_LOSS_PASS", "E2")
-    assert out_rows[884] == ("UNPROVEN", "ZERO_LOSS_PASS", "NONE")
+    # Different FakeClient ports do not prove the running control fork loaded a
+    # patched package. Do not persist a patched run or erase a pending E1 candidate.
+    assert out_rows[842] == ("PENDING", "NOT_RUN", 0, "E1")
+    assert out_rows[884] == ("UNPROVEN", "NOT_RUN", 0, "NONE")
+    assert out_rows[888] == ("PENDING", "NOT_RUN", 0, "E1")
+    assert out_rows[901] == ("PENDING", "NOT_RUN", 0, "E1")
     assert verifier._map_patched_control_check_value("MISSING_ONCHAIN_OBJECT_FOR_PARAM") == "ERROR"
     assert verifier._map_patched_control_check_value("PATCHED_ABORT", patched_zero_loss=True) == "ZERO_LOSS_PASS"
     assert verifier._map_patched_control_check_value("FAIL_CLOSED_IDENTICAL_FAILURE") == "REPRODUCED_FP"

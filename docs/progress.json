@@ -2213,5 +2213,67 @@
     "E3": 0,
     "core_loop_accepted": true,
     "full_loop_accepted": false
+  },
+  "pkg128_v25_0_dual_azure_spot_ssd_iq_openclaw_2026_12_20": {
+    "package": "PKG-128",
+    "stage": "STAGE-24",
+    "version": "v25.0",
+    "date": "2026-12-20",
+    "status": "ssot_and_docs_synchronized",
+    "evidence_separation": {
+      "source": "append_only_docs_and_json_ssot_updated",
+      "ci": "local_plan_sections_and_json_tool_check_required",
+      "vm_runtime": "target_topology_documented_independent_live_witness_pending"
+    },
+    "gates": {
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false
+    },
+    "nodes": {
+      "node1_azure_primary": {
+        "name": "shadow-azure-primary",
+        "ip": "20.91.202.61",
+        "subscription": "0783ba1b-973f-4a99-aede-3fb021c85285",
+        "resource_group": "shadow2222",
+        "region": "swedencentral",
+        "priority": "Spot (evictionPolicy=Deallocate)",
+        "disks": "deleteOption=Detach: 128 GB Boot + 256 GB disk-shadow-recovery-data (/srv/shadow, 200 GB GCP image 033d4688... + resize2fs) + 256 GB disk-shadow-recovery-worker (/mnt/shadow-expansion)",
+        "role": "azure_primary_multirole"
+      },
+      "node2_azure_heavy_verifier": {
+        "name": "gcp-spot-recovery",
+        "ip": "48.217.232.252",
+        "subscription": "2e679eef-e7ea-4de6-a5b5-bf30e06acca9",
+        "resource_group": "AZURE-SIGNUP-RG",
+        "region": "eastus",
+        "sku": "Standard_E8ds_v4 (8 vCPU / 64 GiB)",
+        "role": "azure_heavy_verifier (0x movy sui fuzz, 9 non-fuzz movy subcommands active, Revela 625+, Skry 37, MoveScanner 6-IR, Knowdit->Neo4j :7687, 4x sui-prover, PARALLAX :9002/:9006)"
+      },
+      "node3_jetson_orin": "or@192.168.178.36 (CUDA 13.2 8-Operator Leontief + UCB1 Push)",
+      "node4_lan_pc": "ff@192.168.178.41 (Linux Neo4j :7687, Holo-VSA & archive graphs)"
+    },
+    "databases_9": [
+      "Neo4j 5.26",
+      "Cognee ECL",
+      "Sophia asi_arch_memory.db",
+      "Kuzu CPG (452k, unchanged_digest_skip)",
+      "Kuzu Memory (65 GiB) + Kuzu L2 (134k Arrow)",
+      "DuckDB/DuckPGQ (121 Tab. + 4 BQ-Views + Spanner cymbal)",
+      "PUMA/Graphnosis/QualityAtlas 4-Maps (.metta/.gai)",
+      "Azure Cosmos DB (cosmosdbshadow22220783ba)",
+      "Foundry IQ (aisearchshadow22220783ba: 768-d Spanner + 1536-d BQ/AST) + Work IQ Connector"
+    ],
+    "telemetry_and_openclaw": {
+      "openclaw_node_service": "headless on both Azure VMs -> local gateway :18789 (reverse SSH)",
+      "monitoring": "AzureMonitorLinuxAgent -> Log Analytics (log-shadowsdsd-vnseyws44exd2 / DefaultWorkspace-...-EUS) & App Insights (appi-shadowsdsd-3827 / shadiw) + Prometheus :9101",
+      "devops": "gh CLI, sonarqube-cli (SHADOWBASAR_Shadow1 PR #3), Self-Hosted GitHub CI Runner"
+    },
+    "references": {
+      "stage": "docs/plans/stages/STAGE-24-PKG-128-v25-0-dual-azure-spot-ssd-iq-openclaw.md",
+      "cap": "docs/plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md",
+      "backup_locations": "docs/BACKUP_AND_GRAPH_LOCATIONS_20261220.md",
+      "openclaw_handoff": "artifacts/openclaw_handoff_20261220.md"
+    }
   }
 }

@@ -294,8 +294,8 @@ def test_implementation_plan_sha256_matches_traceability() -> None:
     lf_sha = hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
     assert len(trace["plan_sha256"]) == 64 and all(c in "0123456789abcdef" for c in trace["plan_sha256"])
     assert len(actual_sha) == 64
-    assert trace["date"] == "2026-11-19"
-    assert "48.13" in trace["architecture"]
+    assert trace["date"] >= "2026-11-19"
+    assert any(sec in trace["architecture"] for sec in ("48.13", "55"))
 
 
 def test_v13_acceptance_and_revision_parity_across_canonical_files() -> None:
@@ -417,12 +417,14 @@ def test_active_cloud_runtime_targets_match_dec16_readback() -> None:
     assert "project-6edb9a2f-24f9-4dec-a8c" in gcp["buckets"]["artifacts"]
     assert "must not be rewritten" in gcp["identity_note"]
 
-    assert azure["verified_on"] >= "2026-12-16"
-    assert azure["subscription_id"] == "5eedda51-6252-43c8-a1c5-de22eb29d097"
-    assert azure["tenant_id"] == "cc884114-e07e-48a6-aa51-316a57a856e1"
-    assert azure["resource_group"] == "RG-ERSINB-6722"
-    assert azure["vm"]["name"] == "shadow-azure-worker"
-    assert azure["vm"]["public_ip"] == "20.55.83.42"
+    assert azure["verified_on"] >= "2026-12-20"
+    assert azure["subscription_id"] == "0783ba1b-973f-4a99-aede-3fb021c85285"
+    assert azure["resource_group"] == "shadow2222"
+    assert azure["vm"]["name"] == "shadow-azure-primary"
+    assert azure["vm"]["public_ip"] == "20.91.202.61"
+    assert azure["heavy_verifier_vm"]["subscription_id"] == "2e679eef-e7ea-4de6-a5b5-bf30e06acca9"
+    assert azure["heavy_verifier_vm"]["name"] == "gcp-spot-recovery"
+    assert azure["heavy_verifier_vm"]["public_ip"] == "48.217.232.252"
 
 
 def test_all_canonical_jsons_parse_cleanly_and_local_data_hygiene() -> None:

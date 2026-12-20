@@ -4025,5 +4025,20 @@
         "rust_controller/tests/pkg125_non_monetary_e2_sql_ready_regression.rs"
       ]
     }
-  ]
+  ],
+  "v25_0_pkg128_stage24_2026_12_20": {
+    "package": "PKG-128",
+    "stage": "STAGE-24",
+    "master_plan_section": "docs/00-MASTER-ARCHITECTURE-PLAN.md § 55",
+    "implementation_plan_chapter": "implementation_plan.md Kapitel 50",
+    "cap_section": "docs/plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md § 44.10",
+    "stage_doc": "docs/plans/stages/STAGE-24-PKG-128-v25-0-dual-azure-spot-ssd-iq-openclaw.md",
+    "backup_doc": "docs/BACKUP_AND_GRAPH_LOCATIONS_20261220.md",
+    "openclaw_handoff": "artifacts/openclaw_handoff_20261220.md",
+    "gates": {
+      "E2": 0,
+      "E3": 0,
+      "full_loop_accepted": false
+    }
+  }
 }

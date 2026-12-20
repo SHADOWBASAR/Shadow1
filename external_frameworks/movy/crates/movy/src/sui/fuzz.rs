@@ -90,9 +90,36 @@ async fn save_json_value_async<V: Serialize>(
     fname: &str,
     val: &V,
 ) -> Result<(), MovyError> {
-    if output.is_some() {
+    if let Some(output) = output.as_ref() {
         let payload = serde_json::to_vec_pretty(val)?;
-        save_bytes_async(output, fname, &payload).await?;
+        if payload == b"null" || payload == b"{}" {
+            return Err(MovyError::Other(eyre!(
+                "refusing empty JSON artifact: {fname}"
+            )));
+        }
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|e| MovyError::Other(eyre!("clock error writing {fname}: {e}")))?
+            .as_nanos();
+        let temporary = output.join(format!(".{fname}.{}.{}.tmp", std::process::id(), nonce));
+        let target = output.join(fname);
+        let mut file = tokio::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temporary)
+            .await?;
+        let result = async {
+            use tokio::io::AsyncWriteExt;
+            file.write_all(&payload).await?;
+            file.sync_all().await?;
+            drop(file);
+            tokio::fs::rename(&temporary, &target).await
+        }
+        .await;
+        if result.is_err() {
+            let _ = tokio::fs::remove_file(&temporary).await;
+        }
+        result?;
     }
     Ok(())
 }
@@ -558,7 +585,6 @@ impl SuiFuzzArgs {
                 let hydration_receipt = prepared.hydration_receipt;
                 require_grpc_hydration_or_explicit_graphql(self.graphql, &hydration_receipt)?;
                 save_json_value_async(&self.output, "fuzz_meta.json", &meta).await?;
-                save_json_value_async(&self.output, "movy_internal_graph.json", &meta).await?;
                 save_bytes_async(&self.output, "env.bin", &testing_env.inner().dump().await?)
                     .await?;
                 if let Some(out_dir) = &self.output {
@@ -745,6 +771,11 @@ impl SuiFuzzArgs {
         let canonical_overlay = load_canonical_abi_overlay_async().await;
         let (abis_added, abis_pruned) =
             hydrate_canonical_abis(&mut meta, &store, canonical_overlay);
+        // Publish the actual Movy type graph, not FuzzMetadata under a graph
+        // filename. This runs for both fresh hydration and cached snapshots;
+        // an atomic write protects readers from a 0-byte/partial artifact.
+        save_json_value_async(&self.output, "movy_internal_graph.json", &meta.base.type_graph)
+            .await?;
         let is_test_only_helper =
             |name: &str| name.ends_with("_for_testing") || name.contains("_for_testing_");
         let before_targets = meta.target_functions.len();
@@ -883,6 +914,47 @@ fn require_grpc_hydration_or_explicit_graphql(
 #[cfg(test)]
 mod fuzz_checkpoint_and_persist_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn graph_json_writer_preserves_existing_file_on_invalid_output() {
+        let dir = std::env::temp_dir().join(format!(
+            "movy-graph-atomic-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        tokio::fs::create_dir(&dir).await.unwrap();
+        let name = "movy_internal_graph.json";
+        let target = dir.join(name);
+        tokio::fs::write(&target, b"{\"previous\":true}")
+            .await
+            .unwrap();
+        assert!(
+            save_json_value_async(&Some(dir.clone()), name, &serde_json::Value::Null)
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            tokio::fs::read(&target).await.unwrap(),
+            b"{\"previous\":true}"
+        );
+        // Unix rename replaces the prior file atomically; Windows rename fails
+        // closed when the destination exists, so test initial publication there.
+        #[cfg(windows)]
+        tokio::fs::remove_file(&target).await.unwrap();
+        save_json_value_async(&Some(dir.clone()), name, &serde_json::json!({"nodes": [1]}))
+            .await
+            .unwrap();
+        let current = tokio::fs::read(&target).await.unwrap();
+        assert!(current.len() > 2);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&current).unwrap()["nodes"],
+            serde_json::json!([1])
+        );
+        tokio::fs::remove_dir_all(&dir).await.unwrap();
+    }
 
     #[test]
     fn grpc_hydration_failure_requires_explicit_graphql_fallback() {

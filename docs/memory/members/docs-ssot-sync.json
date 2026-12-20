@@ -3,9 +3,9 @@
   "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
   "agentId": "docs-ssot-sync",
   "oberagent": "coordinator",
-  "model": "gemini-4-hydrogen-medium",
+  "model": "gemini-4-carbon-medium",
   "killed": false,
-  "transcript_kb": 385.0,
+  "transcript_kb": 422.0,
   "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
   "post_compact_reload_order": [
     "docs/memory/members/docs-ssot-sync.json",

@@ -23,17 +23,31 @@ use shadow_rust_controller::scheduler::{ToolArm, Ucb1BiTelemetryRow};
 use shadow_rust_controller::validation_gate::{TargetIsolationVerdict, ValidationGate};
 use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
 
-/// Only explicitly named GCP roles may launch controller-owned `movy sui fuzz`.
-/// An Azure hostname remains blocked even if a GCP role was set by mistake.
+/// Only explicitly named Primary/Hybrid roles may launch controller-owned `movy sui fuzz`.
+/// An Azure Heavy Verifier hostname (`shadow-azure-worker`, `gcp-spot-recovery`, `shadow-azure-heavy`)
+/// remains blocked even if a primary role was set by mistake, while `shadow-azure-primary`
+/// (`azure_primary_multirole`) is explicitly authorized.
 pub fn controller_movy_fuzz_allowed(role: Option<&str>, hostname: Option<&str>) -> bool {
     let host = hostname.unwrap_or("").trim().to_ascii_lowercase();
-    if host == "shadow-azure-worker" || host.starts_with("shadow-azure-worker.") {
+    if host == "shadow-azure-worker"
+        || host.starts_with("shadow-azure-worker.")
+        || host == "gcp-spot-recovery"
+        || host.starts_with("gcp-spot-recovery.")
+        || host == "shadow-azure-heavy"
+        || host.starts_with("shadow-azure-heavy.")
+    {
         return false;
     }
     matches!(
         role.map(str::trim).map(|r| r.to_ascii_lowercase()).as_deref(),
-        Some("gcp_primary_multirole" | "gcp_primary" | "primary" | "node1")
-            | Some("gcp_secondary_hybrid" | "gcp_secondary" | "secondary")
+        Some(
+            "azure_primary_multirole"
+                | "azure_primary"
+                | "gcp_primary_multirole"
+                | "gcp_primary"
+                | "primary"
+                | "node1"
+        ) | Some("gcp_secondary_hybrid" | "gcp_secondary" | "secondary")
     )
 }
 
@@ -43,6 +57,21 @@ fn controller_movy_fuzz_allowed_here() -> bool {
         .ok()
         .or_else(|| std::env::var("HOSTNAME").ok());
     controller_movy_fuzz_allowed(role.as_deref(), hostname.as_deref())
+}
+
+/// Apply the runtime role decision to the actual selection inputs. This same
+/// function is exercised by the isolated Azure/GCP role regression tests.
+pub fn mask_controller_movy_fuzz_arm(
+    eligible_arms: &mut std::collections::HashSet<ToolArm>,
+    catalog_prior: &mut Option<(ToolArm, f64)>,
+    fuzz_allowed: bool,
+) {
+    if !fuzz_allowed {
+        eligible_arms.remove(&ToolArm::MovyFuzzer);
+        if matches!(catalog_prior, Some((ToolArm::MovyFuzzer, _))) {
+            *catalog_prior = None;
+        }
+    }
 }
 
 /// An observation is not an independent witness. Dispatch entries are requests, not results.
@@ -2995,9 +3024,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     bandit.total_steps,
                 );
                 let controller_fuzz_allowed = controller_movy_fuzz_allowed_here();
-                if !controller_fuzz_allowed {
-                    eligible_arms.remove(&ToolArm::MovyFuzzer);
-                }
+                mask_controller_movy_fuzz_arm(&mut eligible_arms, &mut None, controller_fuzz_allowed);
                 let is_admin_setup_target =
                     shadow_rust_controller::mission_filter::is_admin_or_setup_non_defi_target(
                         &active_seed.target_protocol,
@@ -3027,9 +3054,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     effective_arm_bonus,
                     &markov_plan.matched_domain_pattern_ids,
                 );
-                if !controller_fuzz_allowed && matches!(catalog_prior, Some((ToolArm::MovyFuzzer, _))) {
-                    catalog_prior = None;
-                }
+                mask_controller_movy_fuzz_arm(&mut eligible_arms, &mut catalog_prior, controller_fuzz_allowed);
                 if let Some((leo_arm, leo_bonus)) =
                     shadow_rust_controller::bandit_policy::snapshot_grounded_leontief_arm_prior(
                         matched_snapshot
@@ -3057,12 +3082,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     has_companion_spec,
                     is_admin_setup_target,
                 );
-                if !controller_fuzz_allowed {
-                    eligible_arms.remove(&ToolArm::MovyFuzzer);
-                    if matches!(catalog_prior, Some((ToolArm::MovyFuzzer, _))) {
-                        catalog_prior = None;
-                    }
-                }
+                mask_controller_movy_fuzz_arm(&mut eligible_arms, &mut catalog_prior, controller_fuzz_allowed);
                 let (mut selected_arm, mut is_exploration, mut selected_arm_score) =
                     select_arm_with_catalog_prior(
                         &mut bandit, &pred_label, has_shared_objects, has_oracle_feed,
@@ -10261,6 +10281,7 @@ fn validate_and_stage_gate_a_objects(
         target_name,
         ipc_dir,
         &resolve_gate_a_shared_objects_dir(),
+        true,
     )
 }
 
@@ -10279,6 +10300,7 @@ fn validate_and_stage_gate_a_objects_with_dir(
     target_name: &str,
     ipc_dir: &std::path::Path,
     so_dir: &std::path::Path,
+    allow_global_snapshots: bool,
 ) -> GateASharedObjectSummary {
     use shadow_rust_controller::framework_adapters::UnifiedFrameworkController;
 
@@ -10397,14 +10419,17 @@ fn validate_and_stage_gate_a_objects_with_dir(
         }
     }
 
-    let snapshot_candidates = [
-        so_dir.join("objects_snapshot.json"),
+    // Explicit directory validation must not silently read production/shared snapshots.
+    // The production entry point opts into the legacy fallback explicitly.
+    let global_snapshot_candidates = [
         std::path::PathBuf::from("/dev/shm/shadow/hydrated_master_snapshot/objects_snapshot.json"),
         std::path::PathBuf::from("/dev/shm/shadow_ipc/objects_snapshot.json"),
         std::path::PathBuf::from("/srv/shadow/prod/hydrated_master_snapshot/objects_snapshot.json"),
         std::path::PathBuf::from("data/objects_snapshot.json"),
     ];
-    for snap_path in &snapshot_candidates {
+    for snap_path in std::iter::once(so_dir.join("objects_snapshot.json"))
+        .chain(global_snapshot_candidates.into_iter().filter(|_| allow_global_snapshots))
+    {
         if snap_path.is_file() {
             if let Ok(raw) = std::fs::read_to_string(snap_path) {
                 if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
@@ -10969,6 +10994,7 @@ mod candidate_input_tests {
             "cetus_clmm",
             &dir.join("ipc"),
             &dir.join("missing_shared_objects"),
+            false,
         );
         assert_eq!(empty_gate_a.validated_count, 0);
         assert!(empty_gate_a.objects_json_path.is_none());
@@ -10986,6 +11012,7 @@ mod candidate_input_tests {
             "cetus_clmm",
             &dir.join("ipc"),
             &so_dir,
+            false,
         );
         assert_eq!(gate_a.validated_count, 1);
         assert_eq!(gate_a.rejected_count, 0);
@@ -11004,6 +11031,7 @@ mod candidate_input_tests {
             "cetus_clmm",
             &dir.join("ipc"),
             &snap_dir,
+            false,
         );
         assert_eq!(snap_gate_a.validated_count, 1);
         assert_eq!(snap_gate_a.rejected_count, 0);

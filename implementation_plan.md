@@ -5264,3 +5264,29 @@ flowchart TD
     Commit --> Callers["10 crates_movy_adapted Callers + W2_VERSION_SKEW"]
     Commit --> RustMath["Eisenberg-Noe + Supra-DIIM + Mermaid Linter"]
 ```
+
+
+## Kapitel 50: PKG-128 / SHADOW v25.0 — Dual-Azure Spot-SSD, 9-DB-Memory, Foundry IQ & OpenClaw-Nodes (2026-12-20)
+
+Streng additives Kapitel für `PKG-128` (`STAGE-24`, `SHADOW v25.0`). Querverweise: [`STAGE-24`](docs/plans/stages/STAGE-24-PKG-128-v25-0-dual-azure-spot-ssd-iq-openclaw.md) und [`docs/BACKUP_AND_GRAPH_LOCATIONS_20261220.md`](docs/BACKUP_AND_GRAPH_LOCATIONS_20261220.md).
+
+### § 50.1 4-Knoten- & 9-Datenbank-Architektur
+
+```mermaid
+flowchart LR
+    N1["Node 1: shadow-azure-primary (20.91.202.61, swedencentral, Spot Deallocate, 128G+256G+256G SSD)"] -->|"10 Movy (6x sui fuzz + 9 Non-Fuzz), PARALLAX :9002, Pyth 149B"| DB["9 DBs: Neo4j, Cognee, Sophia, Kuzu CPG 452k, Kuzu Mem/L2, DuckDB/DuckPGQ, PUMA/Atlas, Cosmos DB, Foundry IQ + Work IQ"]
+    N2["Node 2: gcp-spot-recovery (48.217.232.252, eastus, E8ds_v4 8vCPU/64GiB)"] -->|"0x fuzz, 9 Non-Fuzz Movy, Revela 625+, Skry 37, MoveScanner 6-IR, 4x sui-prover, PARALLAX :9002/:9006"| DB
+    N3["Node 3: Jetson Orin (192.168.178.36)"] -->|"CUDA 13.2 Leontief/UCB1 Push"| N1
+    N4["Node 4: Netzwerk-PC (192.168.178.41)"] -->|"Neo4j :7687, Holo-VSA & Archiv-Graphen"| N2
+```
+
+- **Node 1 (`shadow-azure-primary`, `20.91.202.61`):** `Azure subscription 1` (`0783ba1b-973f-4a99-aede-3fb021c85285`, RG `shadow2222`, `swedencentral`), Spot-Priority (`evictionPolicy=Deallocate`), entkoppelte persistente Managed SSDs (`deleteOption=Detach`: `128 GB` Boot + `256 GB` `disk-shadow-recovery-data` mit `200 GB` GCP-Spot-SSD-Image `033d4688...` & `resize2fs` auf `/srv/shadow` + `256 GB` `disk-shadow-recovery-worker` auf `/mnt/shadow-expansion`), `SHADOW_NODE_ROLE=azure_primary_multirole`.
+- **Node 2 (`gcp-spot-recovery`, `48.217.232.252`):** `Azure subscription` (`2e679eef-e7ea-4de6-a5b5-bf30e06acca9`, RG `AZURE-SIGNUP-RG`, `eastus`, `Standard_E8ds_v4` `8 vCPU / 64 GiB`), `SHADOW_NODE_ROLE=azure_heavy_verifier` (`0x movy sui fuzz`, alle 9 Non-Fuzz-Movy-Subcommands aktiv, Revela `625+` & V1->V2 `W2_VERSION_SKEW`, Skry `37` Regeln, MoveScanner `6-IR`, Knowdit->Neo4j `:7687`, `4x sui-prover`/Boogie/Z3/cvc5, PARALLAX `:9002/:9006`).
+- **Node 3 (`Jetson Orin`, `or@192.168.178.36`):** CUDA 13.2 8-Operator Leontief + UCB1 Push.
+- **Node 4 (`Netzwerk-PC`, `ff@192.168.178.41`):** Linux Neo4j `:7687`, Holo-VSA & Archiv-Graphen (`0` Last auf Windows-Steuerlaptop; GCP `cs-poc-ztew0bop6s0tpsplajemt7d` = Billing-geschützte Snapshot-Referenz).
+- **DevOps, OpenClaw-Nodes & Telemetrie:** Headless `openclaw-node.service` auf beiden VMs -> Gateway `:18789` (Reverse-SSH), `AzureMonitorLinuxAgent` -> Log Analytics (`log-shadowsdsd-vnseyws44exd2` / `DefaultWorkspace-...-EUS`) & App Insights (`appi-shadowsdsd-3827` / `shadiw`), Prometheus `:9101`, `gh` CLI, `sonarqube-cli` (`SHADOWBASAR_Shadow1` PR `#3`) & Self-Hosted GitHub CI Runner.
+
+### § 50.2 Ehrliche Evidenztrennung
+
+- `source` vs. `CI` vs. `VM runtime` strikt getrennt.
+- **`E2=0`, `E3=0`, `full_loop_accepted=false`** bis zum unabhängigen Live-Witness.

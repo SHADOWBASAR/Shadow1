@@ -193,31 +193,26 @@ GRAPH_AND_MEMORY_TIERS: tuple[dict[str, Any], ...] = (
 
 
 NODE_ROLE_RECOMMENDATIONS: dict[str, dict[str, Any]] = {
-    "azure_heavy_vm": {
-        "host": "20.55.83.42",
-        "role": "Active 8-vCPU / 64-GiB RAM Heavy Node (Standard_E8ds_v4, eastus Zone 1, Rust/Movy controller, Python 3.12 venv, .NET 8 / Boogie)",
+    "azure_primary_vm": {
+        "host": "20.91.202.61",
+        "role": "Active Azure Primary Multi-Role Spot+Persistent-SSD Node (shadow-azure-primary, swedencentral, RG shadow2222, Sub 0783ba1b-973f-4a99-aede-3fb021c85285, 6x sui fuzz + 9 non-fuzz Movy tools)",
         "reachability_model": "Public SSH (active)",
     },
-    "gcp_heavy_verifier_vm": {
-        "host": "shadow-gcp-worker (groovy-camera-517513-i1, europe-west3-b, internal 10.156.0.2)",
-        "role": "Active 8-vCPU / 64-GiB RAM Heavy Formal & AST Verifier Node (n2-highmem-8, Cloud NAT, sui-prover, z3, cvc5, movy v0.0.4, kuzu CPG engine)",
-        "reachability_model": "GCP IAP / SSH (active)",
+    "azure_heavy_vm": {
+        "host": "48.217.232.252",
+        "role": "Active 8-vCPU / 64-GiB RAM Heavy Verifier & Master Graph Node (gcp-spot-recovery, Standard_E8ds_v4, eastus, RG AZURE-SIGNUP-RG, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9, 0x movy sui fuzz, all 9 non-fuzz Movy tools active)",
+        "reachability_model": "Public SSH (active)",
     },
     "jetson_edge_gpu": {
         "host": "or@192.168.178.36",
-        "role": "Active ARM64 CUDA 13.2 29k-node Sparse-Leontief/Sheaf Co-Processor (bridged to Azure via Laptop)",
-        "reachability_model": "Home LAN 192.168.178.x (Laptop bridge required for Azure sync)",
+        "role": "Active ARM64 CUDA 13.2 29k-node Sparse-Leontief/Sheaf Co-Processor (bridged to Dual-Azure via Laptop)",
+        "reachability_model": "Home LAN 192.168.178.x (USB fallback 10.42.0.61)",
     },
     "lan_pc_worker": {
-        "host": "192.168.178.41",
-        "recommended_primary_role": "Heavy Prover/Witness Worker (sui-prover / Boogie / Z3 / cvc5 / secondary Movy witness runs)",
-        "optional_secondary_role": "Optional LAN Neo4j 5.26 UI (:7474/:7687) — NOT required on Azure hot path",
-        "reachability_model": "Home LAN 192.168.178.x (:22/:7474/:7687); WAN closed from Azure (Laptop bridge/reverse tunnel only)",
-    },
-    "gcp_control_vm": {
-        "host": "shadow-gcp-worker (groovy-camera-517513-i1, billing 010E8A-13F8C1-445308, europe-west3-b)",
-        "role": "Active 8-vCPU / 64-GiB RAM GCP Worker Node (n2-highmem-8, Cloud NAT shadow-nat, Rust 1.100.1, Python 3.12 venv, .NET 8 / Boogie; legacy GCP accounts retired)",
-        "reachability_model": "IAP SSH tunnel (gcloud compute ssh shadow-gcp-worker --project=groovy-camera-517513-i1 --zone=europe-west3-b --tunnel-through-iap)",
+        "host": "ff@192.168.178.41",
+        "recommended_primary_role": "Dedicated Linux Network PC (Neo4j :7687, Holo-VSA & archive graphs — NOT the Windows laptop)",
+        "optional_secondary_role": "Heavy Prover/Witness Worker (sui-prover / Boogie / Z3 / cvc5)",
+        "reachability_model": "Home LAN 192.168.178.x (:22/:7474/:7687)",
     },
 }
 
@@ -406,6 +401,8 @@ def _check_evidence_ledger_and_closed_loop(repo_root: Path) -> dict[str, Any]:
     e1_static = 0
     e2_technical_verified = 0
     e2_full_patched_verified = 0
+    # This JSONL ledger has no independently verifiable E3 receipt/control binding.
+    # An E3 label, threshold flag or asserted USD amount alone is never E3 evidence.
     e3_bounty_eligible = 0
 
     for rec in ledger_records:
@@ -417,7 +414,6 @@ def _check_evidence_ledger_and_closed_loop(repo_root: Path) -> dict[str, Any]:
             or bool(rec.get("is_e2_technical_witness"))
         )
         is_patched = bool(rec.get("patched_control_verified")) or bool(rec.get("patched_control_passed"))
-        is_e3 = bool(rec.get("requires_100_usd_gate")) or float(rec.get("net_extraction_usd") or 0.0) >= 100.0 or tier == "E3"
 
         if is_e2_tech:
             e2_technical_verified += 1
@@ -425,8 +421,6 @@ def _check_evidence_ledger_and_closed_loop(repo_root: Path) -> dict[str, Any]:
                 e2_full_patched_verified += 1
         elif tier.startswith("E1") or "E1" in tier:
             e1_static += 1
-        if is_e3:
-            e3_bounty_eligible += 1
 
     priors_data: dict[str, Any] = {}
     priors_count = 0
@@ -460,7 +454,12 @@ def _check_evidence_ledger_and_closed_loop(repo_root: Path) -> dict[str, Any]:
 
     core_loop_accepted = e2_technical_verified > 0
     e1_e2_loop_ready = e2_technical_verified > 0 and priors_count > 0
-    full_loop_accepted = core_loop_accepted and dg_status == "SUCCESS"
+    full_loop_accepted = (
+        core_loop_accepted
+        and e2_full_patched_verified > 0
+        and e3_bounty_eligible > 0
+        and dg_status == "SUCCESS"
+    )
 
     atlas_telemetry: dict[str, Any] = {}
     try:
@@ -647,6 +646,11 @@ def collect_offline_ci_report(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
     prog_data = prog_res.get("data") or {}
     cap_data = cap_res.get("data") or {}
     gates = (cap_data.get("governance_and_protection") or {}).get("current_gates") or {}
+    capsule_full_loop = gates.get("full_loop_accepted")
+    full_loop_consistent = capsule_full_loop is not None and capsule_full_loop is cl_res.get("full_loop_accepted")
+    cl_res["ok"] = bool(cl_res.get("ok")) and full_loop_consistent
+    if not full_loop_consistent:
+        cl_res["full_loop_gate_error"] = "capsule_full_loop_mismatch_or_missing"
 
     checks = {
         "config_environments_json": {
@@ -724,14 +728,14 @@ def collect_offline_ci_report(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
 
 def collect_live_probes(
     *,
-    gcp_spot_host: str = "34.179.193.198",
-    gcp_heavy_host: str = "35.234.72.132",
-    azure_host: str = "20.55.83.42",
+    gcp_spot_host: str = "20.91.202.61",
+    gcp_heavy_host: str = "48.217.232.252",
+    azure_host: str = "48.217.232.252",
     jetson_host: str = "192.168.178.36",
     pc_host: str = "192.168.178.41",
     probe_timeout_s: float = 1.5,
     enable_ssh: bool = False,
-    skip_gcp_telemetry: bool = False,
+    skip_gcp_telemetry: bool = True,
     azure_ssh_target: str | None = None,
     gcp_heavy_ssh_target: str | None = None,
     jetson_ssh_target: str = "or@192.168.178.36",
@@ -842,14 +846,14 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
         )
 
     pc_info = (report.get("node_roles") or {}).get("lan_pc_worker") or {}
-    gcp_info = (report.get("node_roles") or {}).get("gcp_control_vm") or {}
+    az_primary_info = (report.get("node_roles") or {}).get("azure_primary_vm") or {}
     lines.extend([
         "",
         "## Node Role Guidance",
-        f"- **Azure (`20.55.83.42`):** {(report.get('node_roles') or {}).get('azure_heavy_vm', {}).get('role', '')}",
-        f"- **GCP Active Worker (`shadow-gcp-worker`, `groovy-camera-517513-i1`):** {gcp_info.get('role', '')}",
+        f"- **Azure Primary (`20.91.202.61`, `shadow-azure-primary`):** {az_primary_info.get('role', '')}",
+        f"- **Azure Heavy (`48.217.232.252`, `gcp-spot-recovery`):** {(report.get('node_roles') or {}).get('azure_heavy_vm', {}).get('role', '')}",
         f"- **Jetson (`or@192.168.178.36`):** {(report.get('node_roles') or {}).get('jetson_edge_gpu', {}).get('role', '')}",
-        f"- **PC (`192.168.178.41`):** **Primary:** {pc_info.get('recommended_primary_role', '')} | **Secondary:** {pc_info.get('optional_secondary_role', '')}",
+        f"- **PC (`ff@192.168.178.41`):** **Primary:** {pc_info.get('recommended_primary_role', '')} | **Secondary:** {pc_info.get('optional_secondary_role', '')}",
     ])
 
     live = report.get("live_probes")

@@ -82,12 +82,20 @@
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-70",
-      "completed_through_pkg": "PKG-69"
+      "active_pkg": "PKG-128",
+      "completed_through_pkg": "PKG-127"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL)",
       "azure_kusto_law": "shadow-telemetry-law (ShadowAcceptance_CL + ShadowCallerTrace_CL)"
+    },
+    "v25_0_dual_azure_spot_ssd": {
+      "node1": "shadow-azure-primary (20.91.202.61, swedencentral, Spot Deallocate, 128G+256G+256G SSD, azure_primary_multirole)",
+      "node2": "gcp-spot-recovery (48.217.232.252, eastus, Standard_E8ds_v4 8vCPU/64GiB, azure_heavy_verifier)",
+      "node3": "Jetson Orin (or@192.168.178.36, CUDA 13.2)",
+      "node4": "Netzwerk-PC (ff@192.168.178.41, Neo4j :7687, Holo-VSA)",
+      "cosmos_db": "cosmosdbshadow22220783ba",
+      "foundry_iq": "aisearchshadow22220783ba (768-d Spanner + 1536-d BQ/AST) + Work IQ Connector"
     }
   },
   "swarm_roster_summary": {
@@ -100,22 +108,23 @@
       "0KB-SPECIALISTS-ONLY-NEVER-WAKE-300KB-LEGACY"
     ],
     "roadmap_next": [
-      "Stufen 1\u201313: 12 Stufen ABGESCHLOSSEN",
+      "Stufen 1–13: 12 Stufen ABGESCHLOSSEN",
       "Stufe 14 (PKG-62..64): ABGESCHLOSSEN (Live-Graph-Analytics, `--privilege-functions` Movy-Prior & On-Chain-PTB)",
       "Stufe 15 (PKG-65..67): ABGESCHLOSSEN (`[GraphActionLoop]`, `17`-Target-Rotation & `SplitCoins`-PTB)",
-      "Stufe 16 (PKG-68..73): VERIFIZIERT AUF `326bb815` (`PKG-68..73`: Azure `6/6` Movy-Worker, `12/12` Pyth+K\u00f9zu, `5/5` Stores + `[E1->E2 DisjointDispatch]`, Sonar PR `#3` Passed, GitLab `6/6` CI, GCP-Migration gestagt; `E2=0`, `E3=0`)",
+      "Stufe 16 (PKG-68..73): VERIFIZIERT AUF `326bb815` (`PKG-68..73`: Azure `6/6` Movy-Worker, `12/12` Pyth+Kùzu, `5/5` Stores + `[E1->E2 DisjointDispatch]`, Sonar PR `#3` Passed, GitLab `6/6` CI, GCP-Migration gestagt; `E2=0`, `E3=0`)",
       "Stufe 17 (PKG-74..78): ABGESCHLOSSEN / VERIFIZIERT (`PKG-74..83`: Dual `sui-fork 1.85.2` `:9002/:9005` CP `341905794`, Jetson `29.196`-Node `8-Op` GPU `MRR=0,9870`, Fail-Closed-Gates `dc2d9825`/`78929f16`, CPG-Attribution `2bc08046`; `E2=0`, `E3=0`)",
       "Stufe 18 (PKG-84..89): ABGESCHLOSSEN / VERIFIZIERT (`2026-12-07`, `22a5c1d5`: GCP Boot-SHM, kryptographische Jetson-Receipts `796/796`, Fail-Closed `bcs_reject_reason` & `:9005` Patch-Digest-Trennung, GitHub `4/4` + GitLab `6/6` + Sonar PR `#3` Passed; `E2=0`, `E3=0`)",
-      "Stufe 19 (PKG-90..95): AKTIV (`2026-12-07`, `v18.0`: Vollleistungs-GCP `12 vCPU/112 GiB` + Revela-/Prover-Azure, fehlerfreie GCP-Graph-/373k-Corpus-Parit\u00e4t, B1\u2013B8-Schlie\u00dfung, `SHADOW_LIVE_DEBUG=1`, UCB-Kombinations-R\u00fcckf\u00fchrung & Voll-CI/Sonar)",
-      "Stufe 20 (PKG-96..104): Standalone-Abnahme je Gast offen; siehe [Pr\u00fcfbericht](../../reports/2026-12-08-graph-and-framework-integration.md).",
-      "Stufe 21 (PKG-105..114): ABGESCHLOSSEN (`2026-12-10`, `v22.1`, Commit `fd066e1e`: Dual-GCP Frankfurt Cluster, 10x Movy Worker nice 5, :9006 Patched Fork auf Node 2, :9005 FREI auf Node 1, K\u00f9zu CPG AST 78k & Neo4j 5.26, Azure archiviert, CI 6/6 & Sonar Passed)",
-      "Stufe 22 (PKG-115..124): ABGESCHLOSSEN (`2026-12-11`, `v23.0`, Commit `c34dd2a8`: Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung f\u00fcr E2_TECHNICAL, RAM-Hydrator, K\u00f9zu/Neo4j Cartesian Fix)",
-      "Stufe 23 (PKG-125): ABGESCHLOSSEN & VERIFIZIERT (`2026-12-11`, `v23.1`, Commit `9b4ceaec`: Voll-Live Dual-GCP Node 1/2 + Jetson, 15-min WAL-Safe SSD-Backup 6.365 Dateien / 78 MB, Voll-Indexierung 6.983 Dateien, Zero-E3 Ehrlichkeit, CI 6/6 & Sonar Passed)"
+      "Stufe 19 (PKG-90..95): AKTIV (`2026-12-07`, `v18.0`: Vollleistungs-GCP `12 vCPU/112 GiB` + Revela-/Prover-Azure, fehlerfreie GCP-Graph-/373k-Corpus-Parität, B1–B8-Schließung, `SHADOW_LIVE_DEBUG=1`, UCB-Kombinations-Rückführung & Voll-CI/Sonar)",
+      "Stufe 20 (PKG-96..104): Standalone-Abnahme je Gast offen; siehe [Prüfbericht](../../reports/2026-12-08-graph-and-framework-integration.md).",
+      "Stufe 21 (PKG-105..114): ABGESCHLOSSEN (`2026-12-10`, `v22.1`, Commit `fd066e1e`: Dual-GCP Frankfurt Cluster, 10x Movy Worker nice 5, :9006 Patched Fork auf Node 2, :9005 FREI auf Node 1, Kùzu CPG AST 78k & Neo4j 5.26, Azure archiviert, CI 6/6 & Sonar Passed)",
+      "Stufe 22 (PKG-115..124): ABGESCHLOSSEN (`2026-12-11`, `v23.0`, Commit `c34dd2a8`: Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung für E2_TECHNICAL, RAM-Hydrator, Kùzu/Neo4j Cartesian Fix)",
+      "Stufe 23 (PKG-125): ABGESCHLOSSEN & VERIFIZIERT (`2026-12-11`, `v23.1`, Commit `9b4ceaec`: Voll-Live Dual-GCP Node 1/2 + Jetson, 15-min WAL-Safe SSD-Backup 6.365 Dateien / 78 MB, Voll-Indexierung 6.983 Dateien, Zero-E3 Ehrlichkeit, CI 6/6 & Sonar Passed)",
+      "Stufe 24 (PKG-128): SSOT/DOKU AKTUALISIERT (2026-12-20, v25.0: Dual-Azure Spot-SSD, 9-DB-Memory, Foundry IQ & OpenClaw-Nodes; E2=0, E3=0, full_loop_accepted=false)"
     ],
-    "latest_board_seq": 350
+    "latest_board_seq": 371
   },
   "index_and_navigation_pointers": {
-    "master_plan_sections": "\u00a70\u2013\u00a731 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",
+    "master_plan_sections": "§0–§31 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",
     "canonical_root_master_plan": "shadow1_full_architecture_master_plan.md",
     "active_stages_directory": "docs/plans/stages/README.md",
     "environments_matrix_json": "config/environments.json",

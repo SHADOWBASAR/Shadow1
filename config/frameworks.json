@@ -2,7 +2,7 @@
   "schema_version": 1,
   "verified_on": "2026-12-11",
   "updated_at": "2026-12-11",
-  "policy": "Zero-Belobog; executable discovery is not a proof or campaign result. Bound to active GCP Dual-Node target (Node 1 34.179.242.246 / Node 2 35.234.72.132, project-6edb9a2f-24f9-4dec-a8c). No cloud calls in readiness checks.",
+  "policy": "Zero-Belobog; executable discovery is not a proof or campaign result. Bound to active Dual-Azure v25.0 topology (Node 1 shadow-azure-primary 20.91.202.61, Sub 0783ba1b-973f-4a99-aede-3fb021c85285 / Node 2 gcp-spot-recovery 48.217.232.252, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9). No cloud calls in readiness checks.",
   "frameworks": [
     {
       "id": "movy",
@@ -449,7 +449,7 @@
       "blocker": "Requires local pre-fetched Move dependencies for --offline execution across all 17 Sui DeFi protocols.",
       "install": "Install official MystenLabs sui 1.69.1 CLI binary to /usr/local/bin/sui.",
       "vm_binary": "/usr/local/bin/sui",
-      "vm_status": "Verified working (`sui 1.69.1`) with `--offline --lint` (W99001..W99011 Move 2024 lint checks) on both GCP shadow-control and Azure 40.90.237.97."
+      "vm_status": "Verified working (`sui 1.69.1`) with `--offline --lint` (W99001..W99011 Move 2024 lint checks) on historical nodes; v25.0 target is Dual-Azure (shadow-azure-primary 20.91.202.61 & gcp-spot-recovery 48.217.232.252)."
     },
     {
       "id": "belobog",

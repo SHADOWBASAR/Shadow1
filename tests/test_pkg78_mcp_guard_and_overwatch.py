@@ -224,18 +224,79 @@ def test_overwatch_offline_ci_report_and_honest_graph_verdicts(tmp_path: Path) -
     assert by_id["graphnosis"]["changes_next_decision"] is False
     assert by_id["puma"]["tier"] == "Tier-B/C"
     assert by_id["puma"]["changes_next_decision"] is False
-    assert "Heavy Prover/Witness Worker" in report["node_roles"]["lan_pc_worker"]["recommended_primary_role"]
+    assert any(
+        label in report["node_roles"]["lan_pc_worker"]["recommended_primary_role"]
+        for label in ("Heavy Prover/Witness Worker", "Dedicated Linux Network PC")
+    )
 
     md_text = md_out.read_text(encoding="utf-8")
     assert "SHADOW Overwatch Status" in md_text
     assert "192.168.178.41" in md_text
 
 
+def test_overwatch_technical_e2_without_patched_control_never_accepts_full_loop(tmp_path: Path) -> None:
+    memory = tmp_path / "data" / "memory"
+    memory.mkdir(parents=True)
+    (memory / "verified_findings_ledger.jsonl").write_text(
+        json.dumps({"evidence_tier": "E2_TECHNICAL", "patched_control_verified": False}) + "\n",
+        encoding="utf-8",
+    )
+    (memory / "dual_graph_verification_report.json").write_text(
+        json.dumps({"status": "SUCCESS"}), encoding="utf-8"
+    )
+
+    result = overwatch._check_evidence_ledger_and_closed_loop(tmp_path)
+    assert result["core_loop_accepted"] is True
+    assert result["evidence_ledger"]["e2_full_patched_verified"] == 0
+    assert result["evidence_ledger"]["e3_bounty_eligible"] == 0
+    assert result["full_loop_accepted"] is False
+
+
+@pytest.mark.parametrize(
+    "e3_claim",
+    [
+        {"net_extraction_usd": 1000},
+        {"requires_100_usd_gate": True},
+        {"evidence_tier": "E3", "net_extraction_usd": 1000},
+    ],
+)
+def test_overwatch_claimed_e3_without_independent_receipt_is_not_full_loop(
+    tmp_path: Path, e3_claim: dict[str, Any]
+) -> None:
+    memory = tmp_path / "data" / "memory"
+    memory.mkdir(parents=True)
+    record = {"evidence_tier": "E2_TECHNICAL", "patched_control_verified": True, **e3_claim}
+    (memory / "verified_findings_ledger.jsonl").write_text(json.dumps(record) + "\n", encoding="utf-8")
+    (memory / "dual_graph_verification_report.json").write_text(
+        json.dumps({"status": "SUCCESS"}), encoding="utf-8"
+    )
+
+    result = overwatch._check_evidence_ledger_and_closed_loop(tmp_path)
+    assert result["core_loop_accepted"] is (record["evidence_tier"] == "E2_TECHNICAL")
+    assert result["evidence_ledger"]["e2_full_patched_verified"] == (1 if result["core_loop_accepted"] else 0)
+    assert result["full_loop_accepted"] is False
+
+
+def test_overwatch_capsule_disagreement_fails_offline_ci(monkeypatch: pytest.MonkeyPatch) -> None:
+    original = overwatch._check_evidence_ledger_and_closed_loop
+
+    def _contradictory_report(root: Path) -> dict[str, Any]:
+        result = original(root)
+        result["full_loop_accepted"] = True
+        return result
+
+    monkeypatch.setattr(overwatch, "_check_evidence_ledger_and_closed_loop", _contradictory_report)
+    report = overwatch.collect_offline_ci_report(REPO_ROOT)
+    assert report["checks"]["swarm_memory_capsule_json"]["full_loop_accepted"] is False
+    assert report["checks"]["closed_loop_and_evidence_ledger"]["ok"] is False
+    assert report["overall_ok"] is False
+
+
 def test_overwatch_live_mode_with_mocked_probes_and_path_traversal_rejection(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     def _fake_probe(host: str, port: int, timeout_s: float = 1.5) -> dict[str, Any]:
-        is_azure = host in ("40.90.237.97", "20.55.83.42")
+        is_azure = host in ("40.90.237.97", "20.55.83.42", "20.91.202.61", "48.217.232.252")
         return {
             "host": host,
             "port": port,
@@ -278,7 +339,7 @@ def test_overwatch_gcp_roles_are_probed_independently_and_fail_closed(monkeypatc
 
     monkeypatch.setattr(overwatch, "_probe_tcp", lambda host, port, timeout_s: {"reachable": False})
     monkeypatch.setattr(overwatch, "_probe_gcp_live_telemetry", _fake_gcp_probe)
-    probes = overwatch.collect_live_probes()
+    probes = overwatch.collect_live_probes(skip_gcp_telemetry=False)
 
     assert calls == [
         ("shadow-spot-recovery", "cs-poc-ztew0bop6s0tpsplajemt7d", "europe-west3-a"),

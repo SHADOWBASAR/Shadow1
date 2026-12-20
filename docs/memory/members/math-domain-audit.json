@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-hydrogen-low",
   "killed": false,
-  "transcript_kb": 105.3,
+  "transcript_kb": 109.3,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/math-domain-audit.json",

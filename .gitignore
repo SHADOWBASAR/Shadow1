@@ -114,3 +114,25 @@ archive/legacy_pre_pkg70/clutter_20261130/*
 .openclaw/
 data/data/
 .github/schemas/chat.json
+
+# Local migration scripts with potential storage keys / SAS URLs & large binary staging dumps
+scripts/*_to_azure.ps1
+scripts/create_disk_from_sas.ps1
+scripts/*9cd16*.ps1
+scripts/sync_*.ps1
+scripts/*_scan.ps1
+scripts/audit_project_7d.ps1
+scripts/backup_videosd232.py
+scripts/export_all_bigquery_9cd16.py
+scripts/deep_scan_output.txt
+scripts/org_all_assets.json
+scripts/target_assets.json
+gate_a_linux_isolation_20261218.patch
+artifacts/gcp_deep_scan_*/
+artifacts/spanner_export_9cd16/
+artifacts/spot_recovery_backup/
+artifacts/staging/
+artifacts/memory_staging/
+*.zst
+*.sas
+*_storage_key*

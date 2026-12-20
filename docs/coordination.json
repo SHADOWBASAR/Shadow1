@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "date": "2026-12-11",
-  "updated_at": "2026-12-11T16:15:00+01:00",
+  "date": "2026-12-20",
+  "updated_at": "2026-12-20T15:35:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
@@ -293,8 +293,8 @@
       "preserve_existing_claims": true,
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
-    "id": "C-FULL-ARCHITECTURE-STAGES-1-TO-23-PKG125-20261211",
-    "updated_at": "2026-12-11T16:15:00+01:00",
+    "id": "PKG-128",
+    "updated_at": "2026-12-20T15:35:00+01:00",
     "branch": "feat/movy-01-06-integration",
     "desktop_head": "b2edcc70",
     "main_worktree_head": "0ab16baa",
@@ -305,14 +305,14 @@
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
     "implementation": "implementation_plan.md#restoration-evidence-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/pkg125_v23_1_full_live_activation_and_backups_2026_12_11",
+    "state_pointer": "docs/progress.json#/pkg128_v25_0_dual_azure_spot_ssd_iq_openclaw_2026_12_20",
     "synthesis_progress_pointer": "docs/progress.json#/master_synthesis_and_execution_first_2026_11_21",
     "historical_p25_state_pointer": "docs/progress.json#/v14_p25_security_witness_honesty_w_hints_dual_graph_2026_detectors_2026_11_20",
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "PKG-125 verified on commit 9b4ceaec across Dual-GCP Frankfurt (Node 1 34.179.242.246 + Node 2 35.234.72.132), Jetson Orin (192.168.178.36), and Desktop (6,983 files indexed, 28 bound crates + monitor). Automated persistent backup active (6,365 files / 78.07 MB mirrored every 15 min). E2=0, E3=0 (zero ungrounded/mock findings). Next actions: apply documented tuning items (mission_filter.rs Arrow 38-col parser, Kùzu L2 22MB Arrow ingestion, scoped skry/sui-prover execution) during scheduled maintenance windows.",
-    "execution_priority": "PKG-125 completed and verified on 9b4ceaec (E1 verified, E2=0, E3=0, core_loop_accepted=true, full_loop_accepted=false, 0 Mainnet Tx). System in production live state.",
+    "next_action": "SHADOW v25.0 (PKG-128 / STAGE-24) SSOT & docs synchronized for Dual-Azure Spot-SSD (Node 1 20.91.202.61 + Node 2 48.217.232.252), Jetson Orin (192.168.178.36), Netzwerk-PC (192.168.178.41), 9 DBs/Memory layers, Foundry IQ & OpenClaw headless nodes. Awaiting independent live witness (E2=0, E3=0, full_loop_accepted=false).",
+    "execution_priority": "PKG-128 / STAGE-24 v25.0 documented; source vs CI vs VM runtime strictly separated; E2=0, E3=0, full_loop_accepted=false.",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
       "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
@@ -1093,7 +1093,9 @@
         "full_loop_accepted": false
       },
       "canonical_brain_plans": "docs/plans/canonical_brain_plans/README.md"
-    }
+    },
+    "stage": "STAGE-24",
+    "version": "v25.0"
   },
   "accepted_plan_claims": {
     "historical_status": "historical_v13_completed_claims_20261119_not_active_coordinator",

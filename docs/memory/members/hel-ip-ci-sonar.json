@@ -1,0 +1,37 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "hel-ip-ci-sonar",
+  "oberagent": "coordinator",
+  "model": "gemini-helium-low",
+  "killed": false,
+  "transcript_kb": 130.7,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/hel-ip-ci-sonar.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 362,
+      "time": "2026-12-20 12:32:12",
+      "report": "@coordinator [done] Read-only repo & CI/Sonar audit (`0` edits, `0` secrets printed).\n\n### 1. Old VM Names & IPs to Replace (Azure-Only Topology)\n**(a) Active Runtime / Config Files (MUST update once new Azure VM names/IPs are assigned):**\n- `.vscode/mcp.json:12-14,16,18` — `cs-poc-ztew0bop6s0tpsplajemt7d`, `shadow-spot-recovery`, `20.55.83.42`\n- `config/azure-targets.json:5,15` — `20.55.83.42` (also cites archived `40.90.237.97`)\n- `config/environments.json:64,71,83,111-115,123-125,138,140,151,162` — `40.90.237.97`, `20.55.83.42`, `shadow-gcp-worker`/`groovy-camera-517513-i1`, `shadow-spot-recovery`/`cs-poc-ztew0bop6s0tpsplajemt7d`\n- `config/frameworks.json:5,452` — `34.179.242.246`, `35.234.72.132`, `40.90.237.97`\n- `config/gcp-targets.json:4,18,21,24,31,156,158` — `cs-poc-ztew0bop6s0tpsplajemt7d`, `shadow-spot-recovery`, `groovy-camera-517513-i1`, `shadow-gcp-worker`\n- `config/shadow1_capabilities_mcp_skills_registry.json:36-37,39` — `cs-poc-ztew0bop6s0tpsplajemt7d`, `shadow-spot-recovery`, `20.55.83.42`\n- `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json:45` — `20.55.83.42`\n- `rust_controller/src/monitor.rs:42,83,249,258-259,261-263,276-277,327,469,506,509,518-519,528-529,536` — hardcoded `40.90.237.97`, `35.234.72.132`, `34.179.193.198`, `shadow-spot-control`, `instance-20261210-151437` (+ tests)\n- `rust_controller/tests/azure_heavy_no_movy_fuzz.rs:45,63,67,113` — `shadow-spot-recovery`, `shadow-gcp-worker`\n- `rust_controller/tests/pkg30_gate_unblock_and_zero_json_bus.rs:9,330,340` — `40.90.237.97`\n- `scripts/movy_dual_solver_sync_orchestrator.py:8643` — default `SHADOW_HEAVY_VERIFIER_HOST` = `20.55.83.42`\n- `scripts/ops/shadow_overwatch_status.py:11,197,202,218,220,736-738,782-783,858-859` — `40.90.237.97`, `20.55.83.42`, `34.179.193.198`, `35.234.72.132`, `shadow-gcp-worker`, `shadow-spot-recovery`\n- `scripts/ops/sync_jetson_leontief_cross_node.py:33-34,36,39-40,73-74,336` — `azureuser@20.55.83.42`, `shadow-gcp-worker`, `groovy-camera-517513-i1`, `shadow-spot-recovery`, `cs-poc-ztew0bop6s0tpsplajemt7d`\n- `.github/copilot-instructions.md:6` — stale `40.90.237.97` ref\n- `.agents/skills/shadow-azure-memory-sync/SKILL.md:3,14-15` — stale `40.90.237.97` / Dual-GCP refs\n\n**(b) Historical / Archive Sections (DO NOT rewrite):**\n- `config/environments.json:84,89,93,107,117-118,139` (explicit `SUSPENDED_HISTORICAL` / `historical_archive_node`)\n- `config/gcp-targets.json:50-51,124,128,131` (historical migration note & suspended node entries)\n- `docs/coordinatio"
+    },
+    {
+      "seq": 373,
+      "time": "2026-12-20 16:33:22",
+      "report": "@coordinator [done] TRACK 2A abgeschlossen (`0` Edits an `docs/**` oder `rust_controller/**`, `0` Secrets).\n\n### Geänderte/erstellte Dateien (12/12 Claim):\n1. `.gitignore` — Regeln ergänzt: `scripts/*_to_azure.ps1`, `scripts/create_disk_from_sas.ps1`, `scripts/*9cd16*.ps1`, `*.sas`, `*_storage_key*`.\n2. `config/azure-targets.json` — Dual-Azure v25.0 (`shadow-azure-primary` `20.91.202.61` Sub `0783ba1b-...` RG `shadow2222` `swedencentral` Spot+Detach SSDs, Heavy `gcp-spot-recovery` `48.217.232.252` Sub `2e679eef-...` RG `AZURE-SIGNUP-RG` `eastus`, Edge `or@192.168.178.36` & `ff@192.168.178.41`, Cosmos `cosmosdbshadow22220783ba`, Foundry IQ `aisearchshadow22220783ba` / `ersin-0014-resource`, LA/App Insights `log-shadowsdsd-vnseyws44exd2` / `appi-shadowsdsd-3827`; `40.90.237.97` & `20.55.83.42` archiviert).\n3. `config/environments.json` — `STAGING_AZURE`, `PRODUCTION_AZURE_PRIMARY` (neu), `PRODUCTION_AZURE` (`48.217.232.252`), `EDGE_JETSON_GPU` auf Dual-Azure v25.0 umgestellt; `PRODUCTION_GCP_ACTIVE` & `PRODUCTION_GCP` als `SUSPENDED_HISTORICAL` bewahrt.\n4. `config/frameworks.json` — Policy & `sui` `vm_status` auf Dual-Azure v25.0 (`20.91.202.61` / `48.217.232.252`) umgestellt.\n5. `config/gcp-targets.json` — `migration_status`/`identity_note` vermerken `cs-poc-ztew0bop6s0tpsplajemt7d` als `BILLING_PROTECTED_DO_NOT_DETACH` Snapshot-Referenz; `secondary_formal_verifier_vm` als `SUSPENDED_HISTORICAL_SECONDARY_GCP_WORKER` markiert; historische Migrationseinträge erhalten.\n6. `config/shadow1_capabilities_mcp_skills_registry.json` — `active_vm_defaults` auf Dual-Azure v25.0 + Edge/LAN-PC aktualisiert.\n7. `.vscode/mcp.json` — `SHADOW_PRIMARY_*`, `SHADOW_AZURE_*` (`48.217.232.252`), `SHADOW_NODE_ROLE`, `SHADOW_JETSON_HOST`, `SHADOW_LAN_PC_HOST`, `AZURE_FOUNDRY_ENDPOINT` (`ersin-0014-resource`), `AZURE_COSMOS_ACCOUNT`, `AZURE_SEARCH_SERVICE` aktualisiert.\n8. `.github/copilot-instructions.md` — Einstiegszeile auf `PKG-128 / v25.0 Dual-Azure` + SonarQube PR `#3` `[OK]` aktualisiert.\n9. `.agents/skills/shadow-azure-memory-sync/SKILL.md` — Endpoints & Topologie auf v25.0 Dual-Azure aktualisiert.\n10. `scripts/ops/shadow_overwatch_status.py` — `NODE_ROLE_RECOMMENDATIONS`, `collect_live_probes` Defaults (`20.91.202.61` / `48.217.232.252`, `skip_gcp_telemetry=True`), Markdown-Guidance aktualisiert.\n11. `scripts/ops/sync_jetson_leontief_cross_node.py` — `DEFAULT_AZURE_HOST` (`azureuser@20.91.202.61`), `DEFAULT_AZURE_HEAVY_HOST` (`azureuser@48.217.232.252`) + `_resolve_allowed_"
+    }
+  ]
+}

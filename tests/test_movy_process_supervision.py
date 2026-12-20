@@ -29,6 +29,7 @@ def supervisor(monkeypatch):
         "within_budget": True, "ram_used_pct": 20, "shm_used_pct": 7,
     }))
     monkeypatch.setattr(module.subprocess, "Popen", Mock(return_value=SimpleNamespace(pid=99001)))
+    monkeypatch.setattr(module, "_STARTED_WORKER_CHILDREN", {})
     return module
 
 
@@ -122,6 +123,54 @@ def test_quoted_launch_uses_argv_without_shell(supervisor, monkeypatch):
     kwargs["preexec_fn"]()
     supervisor.os.setpgrp.assert_called_once()
     assert result["test_dead"]["pid"] == 99001
+
+
+def test_only_owned_finished_children_are_polled_and_reaped(supervisor):
+    child = Mock()
+    child.poll.side_effect = [None, 101]
+    supervisor._STARTED_WORKER_CHILDREN[43210] = child
+    assert supervisor._reap_started_worker_children() == {}
+    assert 43210 in supervisor._STARTED_WORKER_CHILDREN
+    assert supervisor._reap_started_worker_children() == {43210: 101}
+    assert supervisor._STARTED_WORKER_CHILDREN == {}
+    assert child.poll.call_count == 2
+    child.wait.assert_not_called()
+
+
+def test_multi_role_onchain_fuzz_never_requests_local_only_lcov(supervisor):
+    cmds = supervisor.build_multi_role_movy_commands(lcov_dir="/tmp/lcov")
+    for target in ("cetus_clmm", "navi_prime", "deepbook", "scallop_protocol",
+                   "triplet1_cetus_navi_deepbook", "suilend"):
+        argv = shlex.split(cmds[target])
+        assert "-l" not in argv and "--locals" not in argv
+        assert "--lcov" not in argv, target
+
+
+def test_rotating_onchain_roles_omit_lcov_but_local_roles_keep_it(supervisor, tmp_path):
+    targets_dir = tmp_path / "targets"
+    runs_dir = tmp_path / "runs"
+    kwargs = dict(move_targets_dir=str(targets_dir), movy_runs_dir=str(runs_dir),
+                  lcov_dir="/tmp/lcov")
+    cmds = supervisor.build_rotating_17_plus_triplet_commands(**kwargs)
+    assert all("--lcov" not in shlex.split(cmd) for cmd in cmds.values())
+    for spec in supervisor.CANONICAL_17_MOVY_PROTOCOLS.values():
+        if spec.get("local_dir"):
+            directory = targets_dir / spec["local_dir"]
+            directory.mkdir(parents=True, exist_ok=True)
+            (directory / "Move.toml").write_text("[package]\nname='lcov_test'\n", encoding="utf-8")
+    cmds = supervisor.build_rotating_17_plus_triplet_commands(**kwargs)
+    local_commands = [shlex.split(cmd) for cmd in cmds.values() if "-l" in shlex.split(cmd)]
+    assert local_commands
+    assert all("--lcov" in argv for argv in local_commands)
+
+
+@pytest.mark.parametrize("value", [None, "", "1", "yes", "true", "0", "false"])
+def test_child_environment_disables_destructive_force_removal(supervisor, value):
+    inherited = {} if value is None else {"MOVY_FORCE_REMOVAL": value, "MOVY_FORCE_REMOVAl": value}
+    child = supervisor.build_movy_worker_env(inherited)
+    assert child["MOVY_FORCE_REMOVAL"] == "false"
+    assert child["MOVY_FORCE_REMOVAl"] == "false"
+    assert inherited == ({} if value is None else {"MOVY_FORCE_REMOVAL": value, "MOVY_FORCE_REMOVAl": value})
 
 
 def test_native_target_returns_real_pid_and_metrics(supervisor, monkeypatch):

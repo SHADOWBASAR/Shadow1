@@ -61,27 +61,51 @@
     },
     "STAGING_AZURE": {
       "role": "Pre-cutover VM compile, sync-manifest verification & canary check before touching /opt/shadow/current",
-      "host": "azure-shadow-control (40.90.237.97, Standard_E8ds_v4, eastus)",
+      "host": "shadow-azure-primary (20.91.202.61, swedencentral, RG shadow2222, Sub 0783ba1b-973f-4a99-aede-3fb021c85285)",
+      "historical_archive_node": "40.90.237.97 (DEALLOCATED_HISTORICAL, shadow-control)",
       "path": "/mnt/shadow-stage/Shadow1",
       "verified_stage_dir": "/mnt/shadow-stage/Shadow1_d37939dd",
       "sync_mechanism": "git bundle + gitops_guard.py sync-manifest -> verify-sync"
     },
+    "PRODUCTION_AZURE_PRIMARY": {
+      "role": "Active Azure Primary Multi-Role Spot+Persistent-SSD Node (shadow-azure-primary, Standard_E8ds_v6/v4, 128 GB OS SSD + 2x256 GB Detach SSDs on /srv/shadow & /mnt/shadow-expansion, swedencentral, SHADOW_NODE_ROLE=azure_primary_multirole)",
+      "host": "shadow-azure-primary (public IP 20.91.202.61, azureuser, swedencentral, RG shadow2222, Sub 0783ba1b-973f-4a99-aede-3fb021c85285)",
+      "active_services_and_timers": [
+        "shadow-rust-controller.service",
+        "shadow-movy-orchestrator.service",
+        "shadow-leontief-ucb-loop.service",
+        "shadow-prometheus-exporter.service (:9101)",
+        "openclaw-node.service"
+      ],
+      "memory_and_ai_fabric": {
+        "cosmos_db": "cosmosdbshadow22220783ba",
+        "foundry_iq": "aisearchshadow22220783ba",
+        "foundry_resource": "ersin-0014-resource",
+        "log_analytics": "log-shadowsdsd-vnseyws44exd2",
+        "app_insights": "appi-shadowsdsd-3827"
+      },
+      "operational_status": "PROVISIONING_V25_AZURE_ONLY",
+      "reachability_note": "Reachable via ssh -i ~/.ssh/id_rsa azureuser@20.91.202.61; static IP ip-shadow-azure-primary",
+      "verified_mainnet_fork_checkpoint": 341905794
+    },
     "PRODUCTION_AZURE": {
-      "role": "Active 8-vCPU / 64-GiB RAM Azure Heavy Node (Standard_E8ds_v4, 128 GB OS SSD + 295 GB NVMe on /mnt, ports 22, 9090, 9101, eastus Zone 1)",
-      "host": "shadow-azure-worker (public IP 20.55.83.42, internal IP 172.16.0.4, azureuser, eastus zone 1, rg-ersinb-6722)",
-      "verified_commit": "74cf6b3c",
-      "verified_controller_sha256_prefix": "fbfe1834",
-      "verified_movy_sha256_prefix": "c6f7cff4",
+      "role": "Active 8-vCPU / 64-GiB RAM Azure Heavy Verifier & Master Graph Node (Standard_E8ds_v4, eastus, SHADOW_NODE_ROLE=azure_heavy_verifier, 0x movy sui fuzz, all 9 non-fuzz Movy subcommands active)",
+      "host": "gcp-spot-recovery (public IP 48.217.232.252, azureuser, eastus, RG AZURE-SIGNUP-RG, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9)",
+      "verified_commit": "6aed7447",
       "active_services_and_timers": [
         "shadow-rust-controller.service",
         "shadow-movy-orchestrator.service",
         "shadow-formal-worker.service",
-        "shadow-prometheus-exporter.service",
-        "shadow-ptb-verifier.service (ExecMainStatus=0, 0 SQLite CHECK errors)"
+        "shadow-prometheus-exporter.service (:9101)",
+        "neo4j.service (:7687/:7474)",
+        "openclaw-node.service"
       ],
-      "operational_status": "ACTIVE_RUNNING_VERIFIED (on commit 74cf6b3c; shadow-ptb-verifier ExecMainStatus=0, 1,140 queue rows processed: ZERO_LOSS_PASS 524, ERROR 616, E2=0, E3=0; Ubuntu 22.04.5 LTS, 8 vCPU Intel Xeon Platinum 8272CL, 64 GiB RAM, 295 GB NVMe, ports 22/9090/9101 open)",
-      "reachability_note": "Reachable via ssh -i ~/.ssh/id_rsa azureuser@20.55.83.42; NSG shadow-azure-workerNSG allows 22, 9090, 9101",
-      "historical_archive_node": "40.90.237.97 (deallocated historical)",
+      "operational_status": "ACTIVE_RUNNING_V25_ONBOARDING (Standard_E8ds_v4, eastus, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9)",
+      "reachability_note": "Reachable via ssh -i ~/.ssh/id_rsa azureuser@48.217.232.252",
+      "historical_archive_nodes": [
+        "40.90.237.97 (DEALLOCATED_HISTORICAL)",
+        "20.55.83.42 (DEALLOCATED_HISTORICAL, shadow-azure-worker, rg-ersinb-6722)"
+      ],
       "verified_mainnet_fork_checkpoint": 341905794
     },
     "PRODUCTION_GCP_HEAVY_VERIFIER": {
@@ -108,10 +132,10 @@
       "verification_readback": "Node 2 verified on commit 9b4ceaec: neo4j (7,907 nodes/894 rels) persistent SSH tunnel from Node 1 (:7687/:7474/:9006), Kùzu CPG (189,491 nodes/325,609 edges), formal worker (>15,169 SAT witnesses), scoped skry & sui-prover timeout hardening verified (0.257s / 1.889s), persistent SSD backup target active (6,365 files / 78.07 MB on /srv/shadow/backups/node1_spot_mirror/)"
     },
     "PRODUCTION_GCP_ACTIVE": {
-      "role": "Active 8-vCPU / 64-GiB RAM GCP Secondary Worker Node (n2-highmem-8, 120 GB balanced SSD, Cloud NAT shadow-nat, project groovy-camera-517513-i1, europe-west3-b)",
+      "role": "Historical 8-vCPU / 64-GiB RAM GCP Secondary Worker Node (superseded by Azure Heavy Verifier gcp-spot-recovery 48.217.232.252)",
       "host": "shadow-gcp-worker (project groovy-camera-517513-i1, internal IP 10.156.0.2, ersin_antifalsebounty_de, europe-west3-b)",
       "verified_commit": "74cf6b3c",
-      "operational_status": "ACTIVE_RUNNING_VERIFIED (converged on commit 74cf6b3c; Ubuntu 22.04.5 LTS, 8 vCPU, 64 GiB RAM, Python 3.12, .NET 8 SDK, Cloud NAT shadow-nat enabled)",
+      "operational_status": "SUSPENDED_HISTORICAL (superseded by Dual-Azure v25.0: Primary 20.91.202.61 / Heavy 48.217.232.252)",
       "reachability_note": "Reachable via gcloud compute ssh shadow-gcp-worker --project=groovy-camera-517513-i1 --zone=europe-west3-b --tunnel-through-iap",
       "historical_suspended_nodes": [
         "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, SUSPENDED_HISTORICAL)",
@@ -120,9 +144,9 @@
       "verified_mainnet_fork_checkpoint": 341905794
     },
     "PRODUCTION_GCP": {
-      "role": "Active 12-vCPU / 112-GiB RAM GCP POC Primary Execution Node (n2-custom-12-114688-ext, 200 GB /srv/shadow, Cloud NAT shadow-poc-nat, 4/4 unthrottled systemd units active, live SSH bridge to Azure 20.55.83.42)",
+      "role": "Historical GCP POC Primary Execution Node (superseded by Azure Primary shadow-azure-primary 20.91.202.61; snapshot reference cs-poc-ztew0bop6s0tpsplajemt7d BILLING_PROTECTED_DO_NOT_DETACH)",
       "host": "shadow-spot-recovery (project cs-poc-ztew0bop6s0tpsplajemt7d, europe-west3-a, IAP)",
-      "operational_status": "ACTIVE_RUNNING_VERIFIED (converged on commit 74cf6b3c; shadow-ptb-verifier ExecMainStatus=0, total_simulated=33, execution_success_count=1, 670 processed / 308 PENDING, E2=0, E3=0; Cloud NAT shadow-poc-nat; live SSH bridge to Azure 20.55.83.42 verified)",
+      "operational_status": "SUSPENDED_HISTORICAL (superseded by Dual-Azure v25.0: shadow-azure-primary 20.91.202.61; GCP snapshot reference retained)",
       "active_release_path": "/opt/shadow/current",
       "verified_release_target": "/opt/shadow/current -> /srv/shadow/staging/Shadow1",
       "verified_commit": "74cf6b3c",
@@ -148,7 +172,7 @@
       "operational_status": "VERIFIED_DRY_RUN (10,314 docs verified via --dry-run)"
     },
     "EDGE_JETSON_GPU": {
-      "role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (196 priors CP 341905794 synced to Azure 20.55.83.42)",
+      "role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (196 priors CP 341905794 synced to Dual-Azure 20.91.202.61 / 48.217.232.252)",
       "host": "or@192.168.178.36",
       "usb_fallback_host": "10.42.0.61",
       "active_path": "/home/or/shadow1",
@@ -159,7 +183,7 @@
       "active_services_and_timers": [
         "shadow-jetson-leontief.timer (active, 5 min interval, loginctl linger active)"
       ],
-      "verification_readback": "shadow-jetson-leontief.timer (5 min, linger active): CUDA 13.2 FP64 8-op cuSPARSE (196 priors CP 341905794 synced to Azure 20.55.83.42; 29,196 nodes, 112,182 NNZ, MRR 0.986957, 5/5 guards passed); fallback to leontief_atlas_priors.sbf active.",
+      "verification_readback": "shadow-jetson-leontief.timer (5 min, linger active): CUDA 13.2 FP64 8-op cuSPARSE (196 priors CP 341905794 synced to Dual-Azure 20.91.202.61 / 48.217.232.252; 29,196 nodes, 112,182 NNZ, MRR 0.986957, 5/5 guards passed); fallback to leontief_atlas_priors.sbf active.",
       "reachability_note": "Reachable on home LAN 192.168.178.x (WAN IP 195.14.216.165 closed externally; bridged to Azure via Laptop 192.168.178.69)"
     },
     "LAN_PC_NEO4J": {

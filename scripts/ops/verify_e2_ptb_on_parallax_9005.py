@@ -3949,9 +3949,10 @@ def _map_patched_control_check_value(
         return "ERROR"
     if cls in ("ZERO_LOSS_PASS", "PATCHED_ABORT") or patched_zero_loss:
         return "ZERO_LOSS_PASS"
+    if cls == "UNPROVEN_NO_DISTINCT_STATE":
+        return "NOT_RUN"
     if cls in (
         "CONTROL_FAILED_LOSS_DETECTED",
-        "UNPROVEN_NO_DISTINCT_STATE",
         "FAIL_CLOSED_IDENTICAL_FAILURE",
         "READ_ONLY_GETTER_NON_EXPLOIT",
         "REJECTED_NON_DIFFERENTIAL",
@@ -3993,6 +3994,12 @@ def _writeback_queue_outcomes(
 
             for qid in qids:
                 row_meta = None
+                status_tier = conn.execute(
+                    "SELECT status, evidence_tier FROM ipc_validation_queue WHERE queue_id = ?",
+                    (qid,),
+                ).fetchone()
+                current_status = str(status_tier[0]) if status_tier is not None else "PENDING"
+                current_tier = str(status_tier[1]) if status_tier is not None else "E1"
                 if has_tier_col:
                     row_meta = conn.execute(
                         "SELECT secondary_tool, secondary_family, primary_family, "
@@ -4018,7 +4025,10 @@ def _writeback_queue_outcomes(
                             and float(bayes) >= 0.9346
                         )
 
-                if e2_ok and not can_promote_e2:
+                if mapped_patched == "NOT_RUN":
+                    new_status = current_status
+                    new_tier = current_tier
+                elif e2_ok and not can_promote_e2:
                     # Keep PENDING so rust_controller/2nd-witness gate can pair independent witness without violating CHECK
                     new_status = "PENDING"
                     new_tier = "E1"
@@ -4091,6 +4101,26 @@ def verify_candidates_on_parallax(
     raw_unpatched = unpatched_rpc or endpoint or resolve_default_endpoint()
     valid_endpoint = validate_local_endpoint(raw_unpatched)
     grpc_client = client or LocalParallaxGrpcClient(valid_endpoint)
+
+    # A different PTB sent to the same fork is not a patched negative control.
+    # Reject before reading candidates, simulating transactions, or writing outcomes.
+    if patched_client is not None:
+        patched_endpoint = getattr(patched_client, "endpoint", None)
+        if patched_endpoint is None:
+            raise ValueError("Patched control requires a distinct fork endpoint")
+    elif patched_rpc is not None:
+        patched_endpoint = patched_rpc
+    elif client is not None:
+        patched_endpoint = getattr(client, "endpoint", None)
+        if patched_endpoint is None:
+            raise ValueError("Patched control requires a distinct fork endpoint")
+    else:
+        patched_endpoint = os.environ.get("SHADOW_PATCHED_RPC", DEFAULT_PATCHED_RPC)
+    unpatched_endpoint = getattr(grpc_client, "endpoint", valid_endpoint)
+    unpatched_port = int(validate_local_endpoint(unpatched_endpoint).rsplit(":", 1)[1])
+    patched_port = int(validate_local_endpoint(patched_endpoint).rsplit(":", 1)[1])
+    if unpatched_port == patched_port:
+        raise ValueError("Patched control requires a distinct fork endpoint")
 
     if patched_client is not None:
         effective_patched_client = patched_client
@@ -4203,7 +4233,11 @@ def verify_candidates_on_parallax(
         ctrl_endpoint = getattr(effective_patched_client, "endpoint", None)
         distinct_endpoint = bool(cand_endpoint and ctrl_endpoint and cand_endpoint != ctrl_endpoint)
         distinct_ptb = cand_bcs != ctrl_bcs
-        distinct_patched_state = distinct_endpoint or distinct_ptb
+        # A staged package manifest, a different port, or different PTB bytes do
+        # not attest that the *running* control fork loaded the patched package.
+        # GetServiceInfo reports a checkpoint but no loaded patch digest/overlay.
+        # Withhold E2/E3 until a revision-bound runtime proof is consumed here.
+        distinct_patched_state = False
 
         cand_grpc_ok = bool(sim_cand.get("grpc_ok", False))
         cand_status = sim_cand.get("execution_status")

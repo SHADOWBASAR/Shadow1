@@ -1,0 +1,136 @@
+{
+  "creationTime": "1793314426811",
+  "etag": "SR73vnvmtRHQ/infMkCfzg==",
+  "id": "shadow-9cd16:shadow_asi_arch.view_cross_protocol_bug_discovery_4stage",
+  "kind": "bigquery#table",
+  "lastModifiedTime": "1793314426811",
+  "location": "europe-west3",
+  "numActiveLogicalBytes": "0",
+  "numBytes": "0",
+  "numLongTermBytes": "0",
+  "numLongTermLogicalBytes": "0",
+  "numRows": "0",
+  "numTotalLogicalBytes": "0",
+  "policyMember": {
+    "iamPolicyUidPrincipal": "principal://bigquery.googleapis.com/projects/624385004845/uid/datasets/shadow_asi_arch/tables/view_cross_protocol_bug_discovery_4stage?v=MTc5MzMxNDQyNjgxMQ=="
+  },
+  "schema": {
+    "fields": [
+      {
+        "name": "mission_id",
+        "type": "STRING"
+      },
+      {
+        "name": "multi_defect_id",
+        "type": "STRING"
+      },
+      {
+        "name": "combo_cardinality",
+        "type": "STRING"
+      },
+      {
+        "name": "defect_signature",
+        "type": "STRING"
+      },
+      {
+        "name": "producer_class",
+        "type": "STRING"
+      },
+      {
+        "name": "propagator_class",
+        "type": "STRING"
+      },
+      {
+        "name": "monetizer_class",
+        "type": "STRING"
+      },
+      {
+        "name": "amplifier_class",
+        "type": "STRING"
+      },
+      {
+        "name": "touch_channel",
+        "type": "STRING"
+      },
+      {
+        "name": "cross_protocol_chain",
+        "type": "STRING"
+      },
+      {
+        "name": "oracle_feeds",
+        "type": "STRING"
+      },
+      {
+        "name": "total_supporting_group1_findings",
+        "type": "INTEGER"
+      },
+      {
+        "name": "primary_template_id",
+        "type": "STRING"
+      },
+      {
+        "name": "primary_property_id",
+        "type": "STRING"
+      },
+      {
+        "name": "transition_scope",
+        "type": "STRING"
+      },
+      {
+        "name": "calibration_anchor_id",
+        "type": "STRING"
+      },
+      {
+        "name": "old_package_version",
+        "type": "STRING"
+      },
+      {
+        "name": "new_package_version",
+        "type": "STRING"
+      },
+      {
+        "name": "patched_fp_count",
+        "type": "INTEGER"
+      },
+      {
+        "name": "assigned_frameworks",
+        "type": "STRING"
+      },
+      {
+        "name": "belobog_oracle_spec",
+        "type": "STRING"
+      },
+      {
+        "name": "sui_prover_spec",
+        "type": "STRING"
+      },
+      {
+        "name": "certora_cvlm_rule",
+        "type": "STRING"
+      },
+      {
+        "name": "ityfuzz_hook_spec",
+        "type": "STRING"
+      },
+      {
+        "name": "p_bounty_score",
+        "type": "FLOAT"
+      },
+      {
+        "name": "ucb1_priority_score",
+        "type": "FLOAT"
+      }
+    ]
+  },
+  "selfLink": "https://bigquery.googleapis.com/bigquery/v2/projects/shadow-9cd16/datasets/shadow_asi_arch/tables/view_cross_protocol_bug_discovery_4stage",
+  "tableReference": {
+    "datasetId": "shadow_asi_arch",
+    "projectId": "shadow-9cd16",
+    "tableId": "view_cross_protocol_bug_discovery_4stage"
+  },
+  "type": "VIEW",
+  "view": {
+    "query": "WITH stage1_group1_agg AS (\n  SELECT\n    move_defect_class,\n    COUNT(*) AS supporting_group1_findings_count,\n    COUNT(DISTINCT protocol_name) AS affected_protocols_count,\n    STRING_AGG(DISTINCT protocol_name, ', ' ORDER BY protocol_name LIMIT 6) AS historical_protocols,\n    ARRAY_AGG(finding_id ORDER BY finding_id LIMIT 1)[OFFSET(0)] AS representative_finding_id,\n    ARRAY_AGG(pattern_code ORDER BY finding_id LIMIT 1)[OFFSET(0)] AS representative_pattern_code\n  FROM `shadow-9cd16.shadow_asi_arch.domain_group1_move_findings`\n  GROUP BY move_defect_class\n),\nstage2_group2_specs AS (\n  SELECT\n    move_defect_class,\n    ARRAY_AGG(template_id ORDER BY template_id LIMIT 1)[OFFSET(0)] AS primary_template_id,\n    ARRAY_AGG(property_id ORDER BY template_id LIMIT 1)[OFFSET(0)] AS primary_property_id,\n    ARRAY_AGG(transition_scope ORDER BY template_id LIMIT 1)[OFFSET(0)] AS transition_scope,\n    ARRAY_AGG(artifact1_belobog_oracle ORDER BY template_id LIMIT 1)[OFFSET(0)] AS belobog_oracle_spec,\n    ARRAY_AGG(artifact2_sui_prover_ext_spec ORDER BY template_id LIMIT 1)[OFFSET(0)] AS sui_prover_spec,\n    ARRAY_AGG(artifact3_move_regression_test ORDER BY template_id LIMIT 1)[OFFSET(0)] AS move_regression_test_spec,\n    ARRAY_AGG(artifact4_parallax_replay_rpc ORDER BY template_id LIMIT 1)[OFFSET(0)] AS parallax_replay_spec\n  FROM `shadow-9cd16.shadow_asi_arch.property_spec_templates`\n  WHERE compiler_status = 'SUPPORTED'\n  GROUP BY move_defect_class\n),\nstage3_group3_calib AS (\n  SELECT\n    t.move_defect_class,\n    ARRAY_AGG(c.calibration_id ORDER BY c.historical_loss_usd DESC LIMIT 1)[OFFSET(0)] AS calibration_id,\n    ARRAY_AGG(c.vuln_package_digest ORDER BY c.historical_loss_usd DESC LIMIT 1)[OFFSET(0)] AS vuln_package_digest,\n    ARRAY_AGG(c.patched_package_digest ORDER BY c.historical_loss_usd DESC LIMIT 1)[OFFSET(0)] AS patched_package_digest,\n    MAX(c.patched_false_positive_count) AS max_patched_fp_count,\n    ARRAY_AGG(c.verification_backends ORDER BY c.historical_loss_usd DESC LIMIT 1)[OFFSET(0)] AS calibrated_backends\n  FROM `shadow-9cd16.shadow_asi_arch.domain_group3_calibration_pairs` c\n  JOIN `shadow-9cd16.shadow_asi_arch.property_spec_templates` t\n    ON c.template_id = t.template_id\n  GROUP BY t.move_defect_class\n)\nSELECT\n  CONCAT('MISSION-4D-', md.multi_defect_id) AS mission_id,\n  md.multi_defect_id,\n  md.combo_cardinality,\n  md.defect_signature,\n  md.producer_class,\n  md.propagator_class,\n  md.monetizer_class,\n  COALESCE(md.amplifier_class, 'NONE') AS amplifier_class,\n  md.touch_channel,\n  md.cross_protocol_chain,\n  md.oracle_feeds,\n  COALESCE(s1_prod.supporting_group1_findings_count, 0)\n    + COALESCE(s1_prop.supporting_group1_findings_count, 0)\n    + COALESCE(s1_mon.supporting_group1_findings_count, 0) AS total_supporting_group1_findings,\n  COALESCE(s2_prod.primary_template_id, s2_mon.primary_template_id, 'ARITH-03') AS primary_template_id,\n  COALESCE(s2_prod.primary_property_id, s2_mon.primary_property_id, 'PROP-ARITH-03-70b711f0') AS primary_property_id,\n  COALESCE(s2_prod.transition_scope, 'PTB_BUNDLE') AS transition_scope,\n  COALESCE(s3_prod.calibration_id, s3_mon.calibration_id, 'CALIB-01') AS calibration_anchor_id,\n  COALESCE(s3_prod.vuln_package_digest, s3_mon.vuln_package_digest, '0x1eabed72c53feb38_vuln_v1') AS old_package_version,\n  COALESCE(s3_prod.patched_package_digest, s3_mon.patched_package_digest, '0x1eabed72c53feb38_patched_v2') AS new_package_version,\n  COALESCE(s3_prod.max_patched_fp_count, 0) AS patched_fp_count,\n  COALESCE(s3_prod.calibrated_backends, 'Belobog_Concolic + Z3_BV256 + Parallax_Fork') AS assigned_frameworks,\n  COALESCE(s2_prod.belobog_oracle_spec, 'shadow_oracles::assert_composite_solvency()') AS belobog_oracle_spec,\n  COALESCE(s2_prod.sui_prover_spec, '#[ext(spec(prove))] fun verify_cross_protocol_invariant()') AS sui_prover_spec,\n  CONCAT('cvlm::manifest::rule!(\"', md.defect_signature, '\", ', md.cross_protocol_chain, ')') AS certora_cvlm_rule,\n  CONCAT('ityfuzz_sui::concolic_hook!(\"', md.defect_signature, '\", channel=\"', md.touch_channel, '\")') AS ityfuzz_hook_spec,\n  md.p_bounty_score,\n  md.ucb1_priority_score\nFROM `shadow-9cd16.shadow_asi_arch.combinatorics_485_multi_defect_catalog` md\nLEFT JOIN stage1_group1_agg s1_prod ON md.producer_class = s1_prod.move_defect_class\nLEFT JOIN stage1_group1_agg s1_prop ON md.propagator_class = s1_prop.move_defect_class\nLEFT JOIN stage1_group1_agg s1_mon  ON md.monetizer_class = s1_mon.move_defect_class\nLEFT JOIN stage2_group2_specs s2_prod ON md.producer_class = s2_prod.move_defect_class\nLEFT JOIN stage2_group2_specs s2_mon  ON md.monetizer_class = s2_mon.move_defect_class\nLEFT JOIN stage3_group3_calib s3_prod ON md.producer_class = s3_prod.move_defect_class\nLEFT JOIN stage3_group3_calib s3_mon  ON md.monetizer_class = s3_mon.move_defect_class",
+    "useLegacySql": false
+  }
+}

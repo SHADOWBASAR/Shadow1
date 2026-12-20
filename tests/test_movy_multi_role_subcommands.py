@@ -187,8 +187,24 @@ def test_shadow_node_role_resolution_and_secondary_hybrid(orch, monkeypatch):
     monkeypatch.setenv("SHADOW_ENABLE_MULTI_ROLE_MOVY", "1")
     assert orch.resolve_shadow_node_role() == "gcp_primary_multirole"
 
+    monkeypatch.setenv("SHADOW_NODE_ROLE", "azure_primary_multirole")
+    assert orch.resolve_shadow_node_role() == "gcp_primary_multirole"
+
     monkeypatch.setenv("SHADOW_NODE_ROLE", "azure_heavy_verifier")
     assert orch.resolve_shadow_node_role() == "azure_heavy_verifier"
+
+    heavy_non_fuzz = orch.build_azure_heavy_non_fuzz_movy_commands(
+        rpc_url="http://127.0.0.1:9002",
+        movy_runs_dir="/tmp/runs",
+        move_targets_dir="/tmp/targets",
+        ipc_dir="/tmp/ipc",
+    )
+    assert len(heavy_non_fuzz) >= 9
+    assert all(" sui fuzz " not in f" {cmd} " for cmd in heavy_non_fuzz.values())
+    assert any("movy sui static-analysis" in cmd for cmd in heavy_non_fuzz.values())
+    assert any("movy sui replay-seed" in cmd for cmd in heavy_non_fuzz.values())
+    assert any("movy sui trace-tx" in cmd for cmd in heavy_non_fuzz.values())
+    assert any("movy analysis export-repo-info" in cmd for cmd in heavy_non_fuzz.values())
 
     monkeypatch.setenv("SHADOW_NODE_ROLE", "gcp_secondary_hybrid")
     assert orch.resolve_shadow_node_role() == "gcp_secondary_hybrid"

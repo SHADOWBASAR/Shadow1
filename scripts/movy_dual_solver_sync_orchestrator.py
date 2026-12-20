@@ -776,6 +776,7 @@ def resolve_real_pyth_vaa_with_telemetry(
 
         base_url = (
             os.environ.get("SHADOW_PYTH_HERMES_URL", "").strip()
+            or os.environ.get("PYTH_HERMES_URL", "").strip()
             or os.environ.get("SHADOW_HERMES_ENDPOINT", "https://hermes.pyth.network").strip().rstrip("/")
         )
         if not base_url.endswith("/v2/updates/price/latest"):
@@ -1136,6 +1137,30 @@ def _native_movy_processes(lines):
         except ValueError:
             continue
     return processes
+
+
+# Keep the Popen objects: a PID-only monitor cannot reap exited direct children.
+# Never call waitpid(-1), which could consume another subsystem's child status.
+_STARTED_WORKER_CHILDREN: dict[int, subprocess.Popen] = {}
+
+
+def _reap_started_worker_children() -> dict[int, int]:
+    """Nonblocking reap of this orchestrator's own Movy/solver children only."""
+    exited = {}
+    for pid, child in list(_STARTED_WORKER_CHILDREN.items()):
+        poll = getattr(child, "poll", None)
+        if poll is None:
+            continue
+        try:
+            returncode = poll()
+        except OSError as exc:
+            log(f"[WORKER_REAP_ERROR] pid={pid}: {exc}")
+            continue
+        if returncode is not None:
+            exited[pid] = returncode
+            _STARTED_WORKER_CHILDREN.pop(pid, None)
+            log(f"[WORKER_EXIT] pid={pid} exit_code={returncode}")
+    return exited
 
 
 def reset_worker_watchdog_state() -> None:
@@ -1657,7 +1682,7 @@ def build_movy_worker_env(
     max_workers: int | None = None,
     rust_log: str | None = None,
 ) -> dict[str, str]:
-    """Build subprocess environment for Movy workers with solver, GraphQL, seed, and force-removal knobs."""
+    """Build worker environment without destructive output/corpus force removal."""
     child_env = dict(base_env if base_env is not None else os.environ)
     child_env["RUST_LOG"] = rust_log if rust_log is not None else WORKER_RUST_LOG
     if target:
@@ -1674,11 +1699,7 @@ def build_movy_worker_env(
     child_env.setdefault("SHADOW_MOVY_MAX_Z3_WORKERS", "8")
     child_env.setdefault("MOVY_MAX_STARTUP_SEEDS", "64")
     for force_key in ("MOVY_FORCE_REMOVAL", "MOVY_FORCE_REMOVAl"):
-        val = str(child_env.get(force_key, "")).strip()
-        if val in ("", "1", "yes"):
-            child_env[force_key] = "true"
-        elif val == "0":
-            child_env[force_key] = "false"
+        child_env[force_key] = "false"
     return child_env
 
 
@@ -1715,7 +1736,6 @@ def build_rotating_17_plus_triplet_commands(
         wrapper_arg = f"--flash-wrapper {wrapper} " if wrapper else ""
         pyth_arg = f"--pyth-vaa-prefix {eff_pyth} " if eff_pyth else ""
         inc_fn_arg = f"--include-functions {eff_inc_fns} " if eff_inc_fns else ""
-        lcov_arg = f"--lcov {posixpath.join(eff_lcov_dir, f'{target}.info')} " if eff_lcov_dir else ""
         typed_abort_arg = "--typed-bug-abort " if eff_typed_abort else ""
         oracle_arg = get_target_oracle_extra_sources_arg(target)
         out_dir = os.path.join(eff_runs, target, "output_latest")
@@ -1743,6 +1763,7 @@ def build_rotating_17_plus_triplet_commands(
         local_rel = spec.get("local_dir")
         local_pkg_dir = os.path.join(eff_targets_dir, local_rel) if local_rel else None
         if local_pkg_dir and os.path.isfile(os.path.join(local_pkg_dir, "Move.toml")):
+            lcov_arg = f"--lcov {posixpath.join(eff_lcov_dir, f'{target}.info')} " if eff_lcov_dir else ""
             install_dir = os.path.join(MOVY_BUILD_ROOT, target)
             onchain_hydration_arg = (
                 f"-r {eff_rpc} {graphql_flag}"
@@ -1765,7 +1786,7 @@ def build_rotating_17_plus_triplet_commands(
             f"{wrapper_arg}{pyth_arg}-r {eff_rpc} {graphql_flag}"
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
             f"--onchains {onchains_str} --histories {histories} {objs_arg}{scope_filter_arg}"
-            f"{inc_fn_arg}{lcov_arg}{typed_abort_arg}{oracle_arg}"
+            f"{inc_fn_arg}{typed_abort_arg}{oracle_arg}"
             f"--exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools -o {out_dir} --time-limit {slice_secs}"
         )
     return commands
@@ -1824,7 +1845,7 @@ def build_extended_movy_role_commands(
         "sui_fuzz_one": (
             f"/usr/local/bin/movy sui fuzz-one -r {eff_rpc} "
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --onchains {base_onchains} "
-            f"--seed {eff_seed} --trace --lcov {posixpath.join(fo_out, 'fuzz_one.info')}"
+            f"--seed {eff_seed} --trace"
         ),
         "sui_trace_tx": (
             f"/usr/local/bin/movy sui trace-tx --tx {eff_tx} --sequence --trace"
@@ -1847,6 +1868,8 @@ def resolve_shadow_node_role() -> str:
     """Resolve active node role from SHADOW_NODE_ROLE (`gcp_primary_multirole`, `azure_heavy_verifier`, `gcp_secondary_hybrid`, or `legacy`)."""
     raw = (os.environ.get("SHADOW_NODE_ROLE") or "").strip().lower()
     aliases = {
+        "azure_primary": "gcp_primary_multirole",
+        "azure_primary_multirole": "gcp_primary_multirole",
         "gcp_primary": "gcp_primary_multirole",
         "primary": "gcp_primary_multirole",
         "node1": "gcp_primary_multirole",
@@ -1864,6 +1887,34 @@ def resolve_shadow_node_role() -> str:
     if os.environ.get("SHADOW_ENABLE_MULTI_ROLE_MOVY", "0").strip() == "1":
         return "gcp_primary_multirole"
     return "legacy"
+
+
+def build_azure_heavy_non_fuzz_movy_commands(
+    rpc_url: str | None = None,
+    time_limit_secs: int | None = None,
+    movy_runs_dir: str | None = None,
+    move_targets_dir: str | None = None,
+    ipc_dir: str | None = None,
+    lcov_dir: str | None = None,
+) -> dict[str, str]:
+    """Build non-fuzz Movy analytical/replay/trace fleet for `azure_heavy_verifier` (`48.217.232.252`):
+    Strictly `0x movy sui fuzz`, while keeping all 9 non-fuzz Movy subcommands active
+    (`replay-seed --trace`, `static-analysis`, `trace-tx`, `fuzz-one`, `sui test`,
+    `sui build-deploy`, `analysis export-repo-info`, `analysis call-graph`, `analysis type-graph`)."""
+    full = build_multi_role_movy_commands(
+        rpc_url=rpc_url,
+        time_limit_secs=time_limit_secs,
+        movy_runs_dir=movy_runs_dir,
+        move_targets_dir=move_targets_dir,
+        ipc_dir=ipc_dir,
+        lcov_dir=lcov_dir,
+        include_extended_roles=True,
+    )
+    return {
+        name: cmd
+        for name, cmd in full.items()
+        if " sui fuzz " not in f" {cmd} "
+    }
 
 
 def build_gcp_secondary_hybrid_commands(
@@ -1934,7 +1985,9 @@ def build_multi_role_movy_commands(
     for target, wrapper in fuzz_targets:
         out_dir = os.path.join(eff_runs, target, "output_latest")
         wrapper_arg = f"--flash-wrapper {wrapper} " if wrapper else ""
-        lcov_arg = f"--lcov {posixpath.join(lcov_dir, f'{target}.info')} " if lcov_dir else ""
+        # Movy's fuzz LCOV requires --locals; these six hydrated on-chain roles
+        # have no local package and otherwise panic before producing eval/graph.
+        lcov_arg = ""
         oracle_arg = get_target_oracle_extra_sources_arg(target)
         commands[target] = (
             f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
@@ -2193,6 +2246,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
     """Check status of configured Movy instances and SMT racer, enforcing per-worker RSS ceiling,
     17-protocol Leontief rotation, eval.json stagnation watchdog, and safe respawn without -f."""
     log("Checking health of all Movy instances and Dual-Solver SMT racer...")
+    _reap_started_worker_children()
     proc_info = {}
     try:
         ps_out = subprocess.check_output(
@@ -2229,6 +2283,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                 stderr=subprocess.STDOUT,
                 preexec_fn=os.setpgrp,
             )
+        _STARTED_WORKER_CHILDREN[proc.pid] = proc
         proc_info["real_dual_solver_smt_racer"] = {
             "pid": proc.pid,
             "cpu": 0.0,
@@ -2253,8 +2308,13 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
         monitored_items = list(targets.items())
     elif node_role == "azure_heavy_verifier":
         # Azure Heavy Verifier runs 0x `movy sui fuzz` processes (preserving existing movy_runs/ on disk)
-        # while dedicating CPU/RAM to Revela, Skry, Knowdit, MoveScanner, sui-prover, Kuzu CPG & :9006.
-        monitored_items = []
+        # while running non-fuzz Movy analytical/replay/trace tools (`export-repo-info`, `static-analysis`,
+        # `replay-seed`, `fuzz-one`, `trace-tx`, `test`) alongside Revela, Skry, Knowdit, MoveScanner,
+        # sui-prover, Kuzu CPG & PARALLAX :9002/:9006.
+        lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
+        non_fuzz_pool = build_azure_heavy_non_fuzz_movy_commands(lcov_dir=lcov_dir_env)
+        max_heavy_non_fuzz = int(os.environ.get("SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS", "4"))
+        monitored_items = list(non_fuzz_pool.items())[:max(0, max_heavy_non_fuzz)]
         proc_info["_node_role"] = "azure_heavy_verifier"
     elif node_role == "gcp_primary_multirole":
         lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
@@ -2452,6 +2512,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                     stderr=subprocess.STDOUT,
                     preexec_fn=_movy_worker_preexec,
                 )
+            _STARTED_WORKER_CHILDREN[proc.pid] = proc
             _apply_worker_rlimit_as(proc.pid, target)
             active_count += 1
             proc_info[target] = {
@@ -8615,7 +8676,7 @@ def sync_smt_and_validation_queues_to_node2(
 ) -> dict[str, Any]:
     """Sync grounded_smt_queue and parallel_validation_queue from Primary to Heavy Verifier Node
     so sui-prover + Boogie + Z3 + cvc5 and :9006 Patched-Control actively process formal verification tasks."""
-    eff_host = (node2_host or os.environ.get("SHADOW_HEAVY_VERIFIER_HOST") or "20.55.83.42").strip()
+    eff_host = (node2_host or os.environ.get("SHADOW_HEAVY_VERIFIER_HOST") or "48.217.232.252").strip()
     eff_ipc = Path(ipc_dir or SHM_IPC)
     smt_queue_dir = eff_ipc / "grounded_smt_queue"
     val_queue_dir = eff_ipc / "parallel_validation_queue"

@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-neon-medium",
   "killed": false,
-  "transcript_kb": 108.6,
+  "transcript_kb": 125.5,
   "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
   "post_compact_reload_order": [
     "docs/memory/members/math-leiter.json",

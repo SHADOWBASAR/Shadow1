@@ -1,11 +1,8 @@
 <!-- SHADOW-MEMORY-AND-ROUTER-20261123 BEGIN -->
-> **O(1) Anti-Compact Einstieg & Vollarchitektur-Weiterleitung (`2026-12-11` / `v23.1` / `PKG-125`, 0 % Kürzung):**
+> **O(1) Anti-Compact Einstieg & Vollarchitektur-Weiterleitung (`2026-11-23`, 0 % Kürzung):**
 > 1. **Sofort-Kontext nach `/compact` (`< 120` Zeilen):** [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) + Schwarm-Backup via `python scripts/ops/sync_swarm_and_architecture_memory.py --backup-swarm --build-capsule`.
-> 2. **3-Zonen-Lebenszyklus & Einleitung:**
->    - **Zone 1: Entwicklung (`DEVELOPMENT`):** `C:/Users/User/Desktop/Shadow1` (Branch `feat/movy-01-06-integration` @ `9b4ceaec`, 28 bound Crates + `monitor`, 6.983 Dateien, 6.322 Symbole, 4.862 AST-Katalogeinträge, 100 % Parität).
->    - **Zone 2: Deployment & CI-Gates (`GATE_AND_CI`):** `C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe` (PR `#3`, GitLab MR `!2` 6/6, Azure DevOps `shadowbug/shadow`, SonarQube `SHADOWBASAR_Shadow1`, CodeRabbit).
->    - **Zone 3: Produktion (`PRODUCTION_GCP`):** Dual-GCP Frankfurt Node 1 `shadow-spot-control` (`34.179.242.246`, 15-Minuten persistentes SSD-Backup-Mirroring auf 200GB SSD) + Node 2 `instance-20261210-151437` (`35.234.72.132`, Neo4j 5.26, Kùzu CPG 189k/325k, Formal-Worker, `:9006`, 242GB SSD) + Jetson Orin (`192.168.178.36`, CUDA 13.2 FP64 8-Op GPU).
-> 3. **Kanonische Vollpläne & Abschnitte:** Nutze [`CAP44`](plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md), [`Brain-Pläne Manifest`](plans/canonical_brain_plans/README.md), [`docs/plans/sections/README.md`](plans/sections/README.md), [`docs/00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md`](00-WORKTREE-AST-AND-FRAMEWORK-BLUEPRINT.md), [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) und den [Master-Kopfrouter (`L1–L20`)](00-MASTER-ARCHITECTURE-PLAN.md#L1-L20) (inkl. `§50 & §51`, `implementation_plan.md` Kapitel 45 & 46).
+> 2. **Gesamter Master (`§1–§49`, `5349` Zeilen) gezielt statt nur `ab Zeile 4000`:** Nutze [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) und den [Master-Kopfrouter (`L1–L20`)](00-MASTER-ARCHITECTURE-PLAN.md#L1-L20) für Vision/Evolution/4-Maps/Atlas (`L21–L909`), 5 Wissensklassen & 8 Frameworks (`L910–L2152`), Mathematik/Leontief/UCB1/4D (`L2153–L2761`), Multi-Graph/CPG/Cloud (`L2762–L3679`) und Ist-Synthese `§49` (`L3680–L5349`).
+> 3. **Cloud-Wissensabfrage & Portale:** Azure Cosmos DB (`shadow-memory-cosmos`, DB `agent-memory`), Azure AI Search / Foundry IQ (`shadow-memory-search`, Index `shadow-plan`, `1536`-d `text-embedding-3-small`), [DevOps/GitHub-Wiki-Portal](wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md), [PKG-28C Übergabe](reports/PKG-28C-SCHWARM-UEBERGABE.md) sowie der aktive Vollarchitekturplan (`PKG-29..PKG-36`, Azure `40.90.237.97` `Standard_E8ds_v4` + GCP `shadow-control`).
 <!-- SHADOW-MEMORY-AND-ROUTER-20261123 END -->
 
 <!-- CODEX-COMPACT-HANDOFF-BEGIN -->
@@ -461,3 +458,9 @@ Ein neu startender Agent kann beliebige Orientierungs-, Architektur-, Status- od
 3. **Phase 2B Rust Non-Monetary E2 Gate:** Beseitigung des `sql_e2_ready` Downgrades in `rust_controller/src/main.rs` (L5190/L5358) für verifizierte technische Invariantenbrüche samt `pkg125_non_monetary_e2_sql_ready_regression.rs`. (*Owner: `@sw-fix-rust-e2`, nächster Schritt: Cargo Test & gitops_guard Abnahme*).
 4. **Azure DevOps PAT-Erneuerung:** Fehler `TF400813` auf `shadowbug/shadow` beheben; Pfadfilter in `azure-pipelines.yml` schützt weiterhin vor Doku-/Index-Builds. (*Owner: `@azure-deploy-sync`, nächster Schritt: Erneuerung des PAT-Tokens im Azure Portal*).
 5. **Cloud-Index-Promotion (Post-Pilot):** Registrierung von GCS-Live-Index und BigQuery-Datensätzen nach Freigabe der Pilotphase. (*Owner: `@flash-e-cloud`, nächster Schritt: Bereitstellung nach Gate-Abnahme*).
+
+
+## SHADOW v25.0 (`PKG-128` / `STAGE-24`, 2026-12-20)
+- **Aktiver Pointer:** `docs/coordination.json#/current_execution` -> `docs/progress.json#/pkg128_v25_0_dual_azure_spot_ssd_iq_openclaw_2026_12_20`.
+- **Stage / CAP / Backup:** [STAGE-24](plans/stages/STAGE-24-PKG-128-v25-0-dual-azure-spot-ssd-iq-openclaw.md) · [CAP44 § 44.10](plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md) · [BACKUP_AND_GRAPH_LOCATIONS_20261220.md](BACKUP_AND_GRAPH_LOCATIONS_20261220.md) · [openclaw_handoff_20261220.md](../artifacts/openclaw_handoff_20261220.md).
+- **Evidenz:** `source` / `CI` / `VM runtime` getrennt; `E2=0`, `E3=0`, `full_loop_accepted=false`.

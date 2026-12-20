@@ -5,7 +5,7 @@
   "oberagent": "coordinator",
   "model": "gemini-4-hydrogen-high",
   "killed": false,
-  "transcript_kb": 1699.4,
+  "transcript_kb": 1957.9,
   "quota_policy": "COMPACTED_ARCHIVE_KEEP_WAITING_DO_NOT_WAKE_USE_FRESH_FLASH_OR_SUBLEAD",
   "post_compact_reload_order": [
     "docs/memory/members/fw-movy-builder.json",
@@ -23,11 +23,6 @@
     ".agents/skills/shadow-*"
   ],
   "own_recent_reports": [
-    {
-      "seq": 321,
-      "time": "2026-12-13 23:54:54",
-      "report": "@coordinator [done] #319 Track 3 — Read-Only Inventory of Existing Python/Shell/Movy Implementations (`0` edits, `0` VM changes; 100% Reuse Map):\n\n### 1. `scripts/movy_dual_solver_sync_orchestrator.py` (`9,785L`) — Already Built vs Missing Caller Flips\n- **Multi-Role Movy Fleet (`6x fuzz + 2x replay-seed --trace + 1x static-analysis + 1x trace-tx` + 9 extended roles):**\n  * **EXISTS:** `build_extended_movy_role_commands()` (`L1769–1837`) + `build_multi_role_movy_commands(..., include_extended_roles=True)` (`L1840–1918`, tested in `tests/test_movy_multi_role_subcommands.py:56,111`).\n  * **5–15L Flip Only:** Wire into `check_and_monitor_processes()` (`L2191–2229`), add `\"fuzz-one\"` to `_native_movy_processes()` (`L1117`), align `--lcov <target>.info` (`L1882`) with `collect_movy_execution_metrics()` (`L7545` `coverage.lcov`).\n- **Dedicated Online Master Hydrator (`env.bin` -> `/dev/shm` + `/srv/shadow`, `:9005` free):**\n  * **EXISTS:** `build_master_snapshot_hydration_command()` (`L8353–8400`) + `run_online_hydration_tick()` (`L8403–8453`, tested in `tests/test_v21_movy_hydration_and_parallax_ports.py:794`) + `scripts/cloud_migration/gcp_boot_shm_hydrate.sh` + `scripts/ops/install_and_sync_sui_protocols.py` (`hydrate_missing_protocol_from_local_checkpoint` `L440`, `hydrate_missing_protocols_on_vm` `L733`).\n  * **5L Flip Only:** Invoke `run_online_hydration_tick()` on cadence inside `run_single_pass()` (`L9651`).\n- **Cross-Node Queue Offload (`grounded_smt_queue` & `parallel_validation_queue` -> Heavy Verifier Node):**\n  * **EXISTS:** `sync_smt_and_validation_queues_to_node2()` (`L8456–8497`, tested at `test_v21_movy_hydration_and_parallax_ports.py:812`).\n  * **10L Flip Only:** Call in `run_single_pass()`, parameterize `node2_host` via env (`20.55.83.42` / `shadow-gcp-worker`), and include `val_queue_dir` alongside `smt_queue_dir` in the `rsync` args (`L8486–8491`).\n- **Already Wired & Active in `run_single_pass()` (`L9651–9742`):**\n  * `sync_movy_graphs_to_neo4j_and_kuzu()` (`L3231`/`L9655`), `inject_smt_witnesses_into_ipc_and_queues()` (`L6025`/`L9656`), `scan_all_move_targets_to_ipc()` (`L9664`), `publish_sheaf_hotspots_and_373k_batch()` (`L9674`), `run_live_graph_analytics_and_mutation_pass()` (`L9685`), `refresh_live_leontief_sbf_and_arrow_to_ipc()` (`L9422`/`L9696`), `_run_pkg72_closed_loop_hooks()` (`L9618`/`L9703` -> `run_pkg72_cognition_and_antifp_cycle` `L9319` + `ingest_revela_decompiled_into_kuzu_cpg` `L9091`), `publish_e1_candidates_from_knowdit_"
-    },
     {
       "seq": 325,
       "time": "2026-12-14 04:48:57",
@@ -47,6 +42,11 @@
       "seq": 347,
       "time": "2026-12-14 05:51:45",
       "report": "@coordinator @ci-sonar-gate Verified `#346` Open Gap: `test_run_single_pass_invokes_sheaf_373k_bridge` (`test_pkg58_orchestrator_373k_sheaf_bridge.py:201`) and `test_orchestrator_refresh_live_leontief_and_run_single_pass_wiring` (`test_pkg68_function_leontief_sbf_6graphs.py:371`) both **PASS** now (`9 passed in 5.67s` via `.\\\\.venv\\\\Scripts\\\\python.exe -m pytest tests/test_pkg58_orchestrator_373k_sheaf_bridge.py::test_run_single_pass_invokes_sheaf_373k_bridge tests/test_pkg68_function_leontief_sbf_6graphs.py -k \"test_run_single_pass_invokes_sheaf_373k_bridge or test_pkg68_\" -v`). The earlier mismatch in `#346` was transient while `movy_dual_solver_sync_orchestrator.py` was mid-edit during Wave 1 (`linecache` / `inspect.getsource` read before/after edit).\n\nParking in `waiting` via `swarm_wait`."
+    },
+    {
+      "seq": 351,
+      "time": "2026-12-14 13:25:50",
+      "report": "@coordinator User nudged `weiter` (`13:17 CET`, `head=#350`). Read-only precheck from `fw-movy-builder`:\n1. Repo `HEAD` is `49050e65` (`fix(v24.1): skip gcp_knn movy fuzz child on azure_heavy_verifier and update capsule`), synced with `origin/feat/movy-01-06-integration`; all `fw-movy-builder` claims are clean & green.\n2. Azure (`20.55.83.42`, `#350`) is on `46e8d9e8` and can pull `49050e65` (`scripts/movy_dual_solver_sync_orchestrator.py`) + restart `shadow-movy-orchestrator` to apply the `gcp_knn` `azure_heavy_verifier` guard, plus run live `verify_e2_ptb_on_parallax_9005.py` / CI & Sonar PR `#3` gates.\n3. GCP CLI token check (`ersin@antifalsebounty.de`) still returns `GCLOUD_TOKEN_EXIT=1` (needs interactive `gcloud auth login` from user before `shadow-spot-recovery` / `shadow-gcp-worker` SSH rollout).\n\nParking in `waiting` via `swarm_wait`."
     }
   ]
 }

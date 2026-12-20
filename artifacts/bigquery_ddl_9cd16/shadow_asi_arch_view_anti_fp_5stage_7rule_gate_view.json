@@ -1,0 +1,88 @@
+{
+  "creationTime": "1793312073239",
+  "etag": "3xBYKzds47bcHKHe50bB2g==",
+  "id": "shadow-9cd16:shadow_asi_arch.view_anti_fp_5stage_7rule_gate",
+  "kind": "bigquery#table",
+  "lastModifiedTime": "1793312073239",
+  "location": "europe-west3",
+  "numActiveLogicalBytes": "0",
+  "numBytes": "0",
+  "numLongTermBytes": "0",
+  "numLongTermLogicalBytes": "0",
+  "numRows": "0",
+  "numTotalLogicalBytes": "0",
+  "policyMember": {
+    "iamPolicyUidPrincipal": "principal://bigquery.googleapis.com/projects/624385004845/uid/datasets/shadow_asi_arch/tables/view_anti_fp_5stage_7rule_gate?v=MTc5MzMxMjA3MzIzOQ=="
+  },
+  "schema": {
+    "fields": [
+      {
+        "name": "finding_id",
+        "type": "STRING"
+      },
+      {
+        "name": "protocol_name",
+        "type": "STRING"
+      },
+      {
+        "name": "function_name",
+        "type": "STRING"
+      },
+      {
+        "name": "multi_defect_combo",
+        "type": "STRING"
+      },
+      {
+        "name": "pattern_code",
+        "type": "STRING"
+      },
+      {
+        "name": "primary_tool",
+        "type": "STRING"
+      },
+      {
+        "name": "primary_solver_family",
+        "type": "STRING"
+      },
+      {
+        "name": "independent_tool",
+        "type": "STRING"
+      },
+      {
+        "name": "secondary_solver_family",
+        "type": "STRING"
+      },
+      {
+        "name": "checkpoint_seq",
+        "type": "INTEGER"
+      },
+      {
+        "name": "delta_accum_net",
+        "type": "FLOAT"
+      },
+      {
+        "name": "reproducibility_score",
+        "type": "FLOAT"
+      },
+      {
+        "name": "patched_false_positive_count",
+        "type": "INTEGER"
+      },
+      {
+        "name": "assertion_status",
+        "type": "STRING"
+      }
+    ]
+  },
+  "selfLink": "https://bigquery.googleapis.com/bigquery/v2/projects/shadow-9cd16/datasets/shadow_asi_arch/tables/view_anti_fp_5stage_7rule_gate",
+  "tableReference": {
+    "datasetId": "shadow_asi_arch",
+    "projectId": "shadow-9cd16",
+    "tableId": "view_anti_fp_5stage_7rule_gate"
+  },
+  "type": "VIEW",
+  "view": {
+    "query": "SELECT\n      f.finding_id,\n      f.protocol_name,\n      f.function_name,\n      f.multi_defect_combo,\n      f.pattern_code,\n      e1.tool_name AS primary_tool,\n      e1.solver_family AS primary_solver_family,\n      e2.tool_name AS independent_tool,\n      e2.solver_family AS secondary_solver_family,\n      f.checkpoint_seq,\n      f.delta_accum_net,\n      f.reproducibility_score,\n      cal.patched_false_positive_count,\n      f.assertion_status\n    FROM `shadow-9cd16.shadow_asi_arch.unified_v4_finding_candidates` f\n    JOIN `shadow-9cd16.shadow_asi_arch.unified_v4_framework_executions` e1 ON f.primary_exec_id = e1.exec_id\n    JOIN `shadow-9cd16.shadow_asi_arch.unified_v4_framework_executions` e2 ON f.secondary_exec_id = e2.exec_id\n    JOIN `shadow-9cd16.shadow_asi_arch.domain_group3_calibration_pairs` cal ON f.calibration_id = cal.calibration_id\n    WHERE e1.compiler_status = 'SUPPORTED'\n      AND e1.execution_status = 'COMPLETED'\n      AND e1.property_status IN ('DISPROVED', 'VIOLATION_CANDIDATE')\n      AND e2.execution_status = 'COMPLETED'\n      AND e1.solver_family != e2.solver_family        -- Rule 4: True solver family independence\n      AND e1.vacuous_requires_check = FALSE             -- Rule 3: No vacuous truth / empty spec\n      AND e1.entry_abort_rate < 0.50                    -- Rule 2: Harness did not abort at entry\n      AND cal.patched_false_positive_count = 0          -- Rule 5: 0 false positives on patched ground truth\n      AND f.reproducibility_score >= 0.95               -- Stage 4: Reproducible on fresh fork snapshot\n      AND f.delta_accum_net > 0                         -- Positive net economic extraction proven\n      AND f.package_digest = cal.vuln_package_digest",
+    "useLegacySql": false
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "hel-git-audit",
+  "oberagent": "coordinator",
+  "model": "gemini-helium-medium",
+  "killed": false,
+  "transcript_kb": 21.7,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/hel-git-audit.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 363,
+      "time": "2026-12-20 12:32:21",
+      "report": "@coordinator [done] Strictly read-only Git audit complete in `C:/Users/User/Desktop/Shadow1` (`0` edits, `0` git mutations).\n\n### 1. Root Repo State\n- **HEAD**: `6aed7447281bfd73a609032aa74f1addc3ac02ea` (`2026-12-18T05:12:11+01:00`, `docs(memory): bind Secondary S0 and Azure Gate-A red test`)\n- **Branch**: `feat/movy-01-06-integration...origin/feat/movy-01-06-integration` (`rev-list --left-right --count origin/feat/movy-01-06-integration...HEAD` = `0 / 0`)\n- **Remotes**: `origin` → `https://github.com/SHADOWBASAR/Shadow1.git`; `gitlab` → `https://gitlab.com/antifalse-group/Shadow1.git`\n- **Dirty**: `56` lines (`16` tracked `M`, `40` untracked `??`). Tracked `M` includes `rust_controller/src/main.rs`, `scripts/movy_dual_solver_sync_orchestrator.py`, `external_frameworks/movy/crates/movy/src/sui/fuzz.rs`, `rust_controller/tests/azure_heavy_no_movy_fuzz.rs`, `scripts/ops/{shadow_overwatch_status,verify_e2_ptb_on_parallax_9005}.py`, 5 `tests/*.py`, and 5 `docs/*`.\n- **Recent commits**: Latest commit is `2026-12-18` (`6aed7447`); `0` commits after `2026-12-18`.\n\n### 2. v24.0–v24.2 Ancestry & Files Touched (`2026-12-16..2026-12-20`)\n| SHA | Date | Ancestor of `HEAD` | Ancestor of `origin/feat/movy-01-06-integration` | Subject |\n|---|---|---|---|---|\n| `821289e1` | 2026-12-14 | YES | YES | `feat(v24.0): PKG-127 Multi-Role Movy, Azure Heavy Verifier...` |\n| `de29ff68` | 2026-12-14 | YES | YES | `feat(v24.1): persistent SSD SHADOW_IPC_DIR...` |\n| `46e8d9e8` | 2026-12-14 | YES | YES | `fix(movy): implement ObjectStoreCachedStore for TrivialBackStore<T1, T2>` |\n| `49050e65` | 2026-12-14 | YES | YES | `fix(v24.1): skip gcp_knn movy fuzz child on azure_heavy_verifier...` |\n| `290d4f05` | 2026-12-16 | YES | YES | `feat(v24.2): Kuzu CPG unchanged-digest skip, low-disk preflight guard...` |\n\n| File | Commits (`2026-12-16..2026-12-20`) | Working Tree |\n|---|---|---|\n| `scripts/movy_dual_solver_sync_orchestrator.py` | `9599d871` (2026-12-17, +57/-53), `5cd9c7d9` (2026-12-17, +4/-3) | `M` (dirty) |\n| `rust_controller/src/main.rs` | `39c2c0fe` (2026-12-18, +49/-1), `5a7df6fe` (2026-12-17, +31/-1) | `M` (dirty) |\n| `vm_execution_bridge.rs` | None | clean |\n| `kuzu_cpg_engine.py` | None | clean |\n| `mcp_server.py` | None | clean |\n| `config/environments.json` | None | clean |\n\n### 3. Worktrees (`git worktree list`, `ahead/behind` = `WT_only / ROOT_only` vs `6aed7447`)\n| Worktree | Branch | HEAD | Date | WT/ROOT | Dirty |\n|---|---|---|---|---|---|\n| `.../Desktop/Shadow1` | `fea"
+    }
+  ]
+}

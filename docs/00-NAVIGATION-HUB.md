@@ -1,3 +1,10 @@
+<!-- SHADOW-MEMORY-AND-ROUTER-20261123 BEGIN -->
+> **O(1) Anti-Compact Einstieg & Vollarchitektur-Weiterleitung (`2026-11-23`, 0 % Kürzung):**
+> 1. **Sofort-Kontext nach `/compact` (`< 120` Zeilen):** [`docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`](memory/SWARM_AND_ARCHITECTURE_CAPSULE.json) + Schwarm-Backup via `python scripts/ops/sync_swarm_and_architecture_memory.py --backup-swarm --build-capsule`.
+> 2. **Gesamter Master (`§1–§49`, `5349` Zeilen) gezielt statt nur `ab Zeile 4000`:** Nutze [`docs/00-MASTER-INDEX.json`](00-MASTER-INDEX.json) und den [Master-Kopfrouter (`L1–L20`)](00-MASTER-ARCHITECTURE-PLAN.md#L1-L20) für Vision/Evolution/4-Maps/Atlas (`L21–L909`), 5 Wissensklassen & 8 Frameworks (`L910–L2152`), Mathematik/Leontief/UCB1/4D (`L2153–L2761`), Multi-Graph/CPG/Cloud (`L2762–L3679`) und Ist-Synthese `§49` (`L3680–L5349`).
+> 3. **Cloud-Wissensabfrage & Portale:** Azure Cosmos DB (`shadow-memory-cosmos`, DB `agent-memory`), Azure AI Search / Foundry IQ (`shadow-memory-search`, Index `shadow-plan`, `1536`-d `text-embedding-3-small`), [DevOps/GitHub-Wiki-Portal](wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md), [PKG-28C Übergabe](reports/PKG-28C-SCHWARM-UEBERGABE.md) sowie der aktive Vollarchitekturplan (`PKG-29..PKG-36`, Azure `40.90.237.97` `Standard_E8ds_v4` + GCP `shadow-control`).
+<!-- SHADOW-MEMORY-AND-ROUTER-20261123 END -->
+
 <a id="projektstruktur"></a>
 ## Projektstruktur und Einstieg im geöffneten Checkout
 
@@ -227,3 +234,8 @@ Für TGMS/TOKI/ReplaySCM/COAT, bitemporale Strukturrevision, Leontief-/HDC-Zahle
 - Azure DevOps verwendet aktuell [shadowfuck/shadow](https://dev.azure.com/shadowfuck/shadow). Pipeline 1 liest `azure-pipelines.yml` aus `SHADOWBASAR/Shadow1` auf `main`. Build 1 scheiterte bei der Agentenzuweisung im Pool Azure Pipelines. Die historischen Organisationslinks bleiben in den datierten Berichten nachvollziehbar.
 - Für defensive Projektdokumentation und Entwicklungsnachweise dienen `config/index_allowlist.json` und die vorhandenen Generatoren unter `scripts/indexing/` als Ausgangspunkt. Veröffentlichte Einträge enthalten Git-Revision, Quellpfad und Zeilenbereich.
 - Elastic Cloud ist als Suchziel vorgesehen. Endpoint und CI-Zugang gehören in die jeweilige Umgebungs- und Geheimnisverwaltung. Für einen ersten Suchindex eignen sich Projektnavigation, Schnittstellenschemata und freigegebene CI-Nachweise.
+
+
+## SHADOW v25.0 (`PKG-128` / `STAGE-24`, 2026-12-20)
+- **Stage:** [STAGE-24](plans/stages/STAGE-24-PKG-128-v25-0-dual-azure-spot-ssd-iq-openclaw.md) | **CAP44 § 44.10:** [CAP44](plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md) | **Backup/Graphen:** [BACKUP_AND_GRAPH_LOCATIONS_20261220.md](BACKUP_AND_GRAPH_LOCATIONS_20261220.md) | **OpenClaw:** [openclaw_handoff_20261220.md](../artifacts/openclaw_handoff_20261220.md)
+- Dual-Azure Spot-SSD (`20.91.202.61` `swedencentral` + `48.217.232.252` `eastus`), Jetson Orin (`192.168.178.36`), Netzwerk-PC (`192.168.178.41`), 9 DBs/Memory, Foundry IQ (`aisearchshadow22220783ba`) & OpenClaw headless `openclaw-node.service` -> `:18789`. `E2=0`, `E3=0`, `full_loop_accepted=false`.

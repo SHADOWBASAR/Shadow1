@@ -1,0 +1,32 @@
+{
+  "schema_version": "2026-11-27",
+  "capsule_type": "SHADOW_PRIVATE_MEMBER_MEMORY_V2",
+  "agentId": "hyd-azure-data-iq",
+  "oberagent": "coordinator",
+  "model": "gemini-4-hydrogen-low",
+  "killed": false,
+  "transcript_kb": 43.9,
+  "quota_policy": "LIGHT_CONTEXT_SAFE_TO_WAKE",
+  "post_compact_reload_order": [
+    "docs/memory/members/hyd-azure-data-iq.json",
+    "config/environments.json",
+    "docs/plans/stages/README.md",
+    "schemas/README.md",
+    "read_board(seqs=[<dispatch_seq>])"
+  ],
+  "active_plugins_and_skills": [
+    "Elephant-Goldfish (egm-*)",
+    "Context7 (context7_context7)",
+    "Neo4j (27 skills)",
+    "azureMcpServer (shadow-memory-cosmos/sessions + shadow-memory-search)",
+    "sui-shadow-audit-local",
+    ".agents/skills/shadow-*"
+  ],
+  "own_recent_reports": [
+    {
+      "seq": 375,
+      "time": "2026-12-20 16:36:10",
+      "report": "@coordinator [done] TRACK 1C abgeschlossen.\n- Claim / geänderte Pfade: `scripts/cloud/ingest_spanner_bq_to_azure_iq.py`, `tests/test_spanner_bq_azure_iq_ingest.py`, `artifacts/azure_iq_ingestion_receipt_20261220.json` (plus `artifacts/shadow_duckpgq_lake.duckdb` via `--build-duckpgq`).\n- Cosmos DB (`cosmosdbshadow22220783ba` / `agent-memory`): `spanner_cymbal_graph`=1850 (950 Spanner-Rows + 900 ECommerceGraph-Edges), `bq_asi_arch`=82 (78 BQ-Tabellen aus 98 `.json.gz` + 4 View-DDLs), `cognitive_memory`=1, `plan_chunks`=0.\n- Foundry IQ (`aisearchshadow22220783ba`): `shadow-spanner-products-768d`=50 Docs (Live-Vektorabfrage: 3 Treffer `prod_123`, `prod_748564`, `prod_733052`), `shadow-asi-arch-1536d`=82 Docs.\n- DuckPGQ: `artifacts/shadow_duckpgq_lake.duckdb` (10 Tabellen, 4 Anti-FP/Cross-Protocol-Views).\n- pytest: `4 passed in 5.21s` (`tests/test_spanner_bq_azure_iq_ingest.py`).\n- Offene Lücken: `ersin-0014-resource` hat aktuell `connections: []` (keine registrierte AI-Search-Connection); `out/plan_sections.json` lieferte `0` Sections."
+    }
+  ]
+}

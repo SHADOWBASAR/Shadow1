@@ -2129,3 +2129,8 @@ Historische PubSub/Firestore/LocalHub-Anbindung sowie konkreter CloudRunEntrypoi
 ### C-SONAR-SCOPE-PRECHECK-20261216
 
 Sonarprojekt SHADOWBASAR_Shadow1, Scanner installiert; Analyseumfang/CI-/Coverage-Lücken geprüft. AURA-Originale außerhalb Scope; kein expliziter Sonar-Scan in geprüften getrackten CI-Dateien, Rust-Coverage-Import unbelegt. Live-Sonarprojekt/-Analyse-Readback HTTP404, GitHubchecks nicht verfügbar; keine Freigabe behauptet. Kein SONAR_TOKEN im Prozess; pytest_cov lokal nicht installiert, deshalb vorbereiteter Coverage-Test nicht ausgeführt. Details im bestehenden `docs/plans/framework-regression-feedback-contract.md#sonar-function-coverage`. Keine Credentials/CI-Gates geändert und kein Cloudscan ausgeführt.
+
+
+## 2026-12-20 — `hel-ssot-openclaw` (`PKG-128` / `STAGE-24` / `SHADOW v25.0`)
+- Append-only SSOT & Doku synchronisiert: `docs/00-MASTER-ARCHITECTURE-PLAN.md` (`§ 55`), `implementation_plan.md` (`Kapitel 50`), `CAP44 § 44.10`, `STAGE-24`, `coordination.json#/current_execution`, `progress.json#/pkg128_v25_0_dual_azure_spot_ssd_iq_openclaw_2026_12_20`, `SWARM_AND_ARCHITECTURE_CAPSULE.json`, `00-MASTER-INDEX.json`, `artifacts/openclaw_handoff_20261220.md`.
+- `E2=0`, `E3=0`, `full_loop_accepted=false` (unabhängiger Live-Witness offen).

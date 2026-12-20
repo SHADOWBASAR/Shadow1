@@ -435,11 +435,14 @@ def test_verify_candidates_e2_vs_e3_classification(tmp_path: Path) -> None:
     assert len(result["receipts"]) == 1
     rec = result["receipts"][0]
 
-    # Non-monetary defect fixed in patched control:
-    # Net delta is 0 ($0 <= $100), so NOT E3, but candidate SUCCESS and control FAILURE -> E2 eligible!
-    assert rec["e2_eligible"] is True
+    # A different port and mocked abort do not attest loaded patched bytecode.
+    # Until the running fork state is bound to a checked receipt, withhold E2/E3.
+    assert rec["patched_control"]["distinct_patched_state"] is False
+    assert rec["patched_control"]["control_verified"] is False
+    assert rec["e2_classification"] == "UNPROVEN_NO_DISTINCT_STATE"
+    assert rec["e2_eligible"] is False
     assert rec["e3_eligible"] is False
-    assert result["summary"]["e2_eligible_count"] == 1
+    assert result["summary"]["e2_eligible_count"] == 0
     assert result["summary"]["e3_eligible_count"] == 0
 
 
@@ -708,23 +711,109 @@ def test_verify_e2_ptb_parity_requires_distinct_patched_state(tmp_path: Path) ->
     with patch(
         "scripts.ops.verify_e2_ptb_on_parallax_9005.build_candidate_and_control_ptbs",
         return_value=(dummy_bcs, dummy_bcs, {"template": "test"}),
-    ):
-        result = verifier.verify_candidates_on_parallax(
+    ) as build_ptbs, pytest.raises(ValueError, match="distinct fork endpoint"):
+        verifier.verify_candidates_on_parallax(
             db_path=db_file,
             unpatched_rpc=f"http://{_LOOPBACK_9002}",
             patched_rpc=f"http://{_LOOPBACK_9002}",
             client=mock_client,
             patched_client=mock_client,
         )
+    mock_client.simulate_transaction.assert_not_called()
+    build_ptbs.assert_not_called()
 
-    assert len(result["receipts"]) == 1
-    rec = result["receipts"][0]
-    # When both endpoint and PTB are identical, no distinct patched state exists
-    assert rec["patched_control"]["distinct_patched_state"] is False
-    assert rec["patched_control"]["control_classification"] == "UNPROVEN_NO_DISTINCT_STATE"
-    assert rec["patched_control"]["control_verified"] is False
-    assert rec["e2_eligible"] is False
-    assert rec["e3_eligible"] is False
+
+def test_same_fork_different_ptb_rejected_before_simulation_or_write(tmp_path: Path) -> None:
+    """Different transaction bytes cannot turn one fork into a patched control."""
+    db_file = tmp_path / "shadow_ipc_bus.sqlite3"
+    conn = sqlite3.connect(str(db_file))
+    conn.execute(
+        """CREATE TABLE ipc_validation_queue (
+            queue_id INTEGER PRIMARY KEY, job_id TEXT, property_id TEXT,
+            target_protocol TEXT, target_module TEXT, target_function TEXT,
+            package_digest TEXT, checkpoint INTEGER, primary_tool TEXT,
+            secondary_tool TEXT, bayes_confidence REAL, status TEXT,
+            evidence_tier TEXT
+        )"""
+    )
+    conn.execute(
+        """CREATE TABLE ipc_smt_witnesses (
+            witness_id INTEGER PRIMARY KEY, property_id TEXT, target_module TEXT,
+            target_function TEXT, package_digest TEXT, solver_family TEXT,
+            witness_bcs BLOB, sat_status TEXT, bytecode_grounded INTEGER,
+            non_vacuous_state TEXT, created_at_ms INTEGER
+        )"""
+    )
+    conn.execute(
+        """INSERT INTO ipc_validation_queue VALUES (
+            1, 'same-fork', 'P_PARITY', 'cetus', 'pool', 'flash_swap',
+            '0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e',
+            341905794, 'movy', 'z3', 0.95, 'VERIFIED_E2', 'E2'
+        )"""
+    )
+    conn.commit()
+    conn.close()
+    shared_client = MagicMock()
+    shared_client.endpoint = _LOOPBACK_9002
+    with patch(
+        "scripts.ops.verify_e2_ptb_on_parallax_9005.build_candidate_and_control_ptbs",
+        return_value=(b"candidate", b"control", {"template": "test"}),
+    ) as build_ptbs, pytest.raises(ValueError, match="distinct.*fork|same.*fork"):
+        verifier.verify_candidates_on_parallax(
+            db_path=db_file,
+            unpatched_rpc=f"http://{_LOOPBACK_9002}",
+            patched_rpc="localhost:9002",
+            client=shared_client,
+            patched_client=shared_client,
+            readonly=False,
+        )
+    shared_client.simulate_transaction.assert_not_called()
+    build_ptbs.assert_not_called()
+    assert db_file.exists()
+
+
+def test_unattested_patched_state_writeback_preserves_queue_as_not_run(tmp_path: Path) -> None:
+    """Unattested controls must not be persisted as executed false-positive reproduction."""
+    db_file = tmp_path / "shadow_ipc_bus.sqlite3"
+    conn = sqlite3.connect(str(db_file))
+    conn.execute(
+        """CREATE TABLE ipc_validation_queue (
+            queue_id INTEGER PRIMARY KEY, status TEXT, patched_control_executed INTEGER,
+            patched_control TEXT, evidence_tier TEXT, net_delta_usd REAL,
+            secondary_tool TEXT, secondary_family TEXT, primary_family TEXT,
+            witness_families_mask INTEGER, non_vacuous_verified INTEGER,
+            bayes_confidence REAL
+        )"""
+    )
+    conn.execute(
+        "INSERT INTO ipc_validation_queue VALUES (1, 'PENDING', 0, 'NOT_RUN', 'E1', 0.0, 'z3', 'smt', 'fuzzer', 3, 1, 0.95)"
+    )
+    conn.commit()
+    conn.close()
+
+    updated = verifier._writeback_queue_outcomes(
+        db_file,
+        [
+            {
+                "queue_ids": [1],
+                "e2_eligible": False,
+                "e3_eligible": False,
+                "patched_control": {
+                    "control_classification": "UNPROVEN_NO_DISTINCT_STATE",
+                    "patched_zero_loss": False,
+                },
+                "net_delta_usd": 215.0,
+            }
+        ],
+        [],
+    )
+    assert updated == 1
+    conn = sqlite3.connect(str(db_file))
+    row = conn.execute(
+        "SELECT status, patched_control_executed, patched_control, evidence_tier, net_delta_usd FROM ipc_validation_queue WHERE queue_id = 1"
+    ).fetchone()
+    conn.close()
+    assert row == ("PENDING", 0, "NOT_RUN", "E1", 215.0)
 
 
 # ---------------------------------------------------------------------------

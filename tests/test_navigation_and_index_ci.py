@@ -75,7 +75,10 @@ class NavigationAndIndexCiTest(unittest.TestCase):
             orig_progress = self.root / "docs/progress.json"
             prog_data = json.loads(orig_progress.read_text(encoding="utf-8"))
 
-            target_key = "pkg125_v23_1_full_live_activation_and_backups_2026_12_11"
+            orig_coord = self.root / "docs/coordination.json"
+            coord_data = json.loads(orig_coord.read_text(encoding="utf-8"))
+            state_ptr = coord_data["current_execution"]["state_pointer"]
+            target_key = state_ptr.split("#/", 1)[1].split("/", 1)[0]
             self.assertIn(target_key, prog_data, f"Sanity check: {target_key} should exist in progress.json")
 
             # Deliberately delete the target key
