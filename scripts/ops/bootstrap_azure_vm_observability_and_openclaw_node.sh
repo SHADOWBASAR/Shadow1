@@ -78,7 +78,8 @@ Environment=SHADOW_LAN_PC_HOST=ff@192.168.178.41
 Environment=MOVY_SUI_RPC_URL=http://127.0.0.1:9002
 Environment=SUI_GRPC_URL=https://fullnode.mainnet.sui.io:443
 Environment=PYTH_HERMES_URL=https://hermes.pyth.network
-EnvironmentFile=-/etc/shadow/shadow-env
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+EnvironmentFile=-/etc/shadow-audit/shadow-env
 ExecStart=/bin/bash -lc 'BIN="${SHADOW_CURRENT}/rust_controller/target/release/shadow-rust-controller"; [ -x "\$BIN" ] || BIN="${SHADOW_CURRENT}/target/release/shadow-rust-controller"; exec "\$BIN"'
 Restart=on-failure
 RestartSec=5
@@ -107,7 +108,8 @@ Environment=SHADOW_LAN_PC_HOST=ff@192.168.178.41
 Environment=MOVY_SUI_RPC_URL=http://127.0.0.1:9002
 Environment=SUI_GRPC_URL=https://fullnode.mainnet.sui.io:443
 Environment=PYTH_HERMES_URL=https://hermes.pyth.network
-EnvironmentFile=-/etc/shadow/shadow-env
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+EnvironmentFile=-/etc/shadow-audit/shadow-env
 ExecStart=/srv/shadow/venvs/shadow/bin/python3 ${SHADOW_CURRENT}/scripts/movy_dual_solver_sync_orchestrator.py
 Restart=on-failure
 RestartSec=10
@@ -130,7 +132,8 @@ WorkingDirectory=${SHADOW_CURRENT}
 Environment=SHADOW_NODE_ROLE=${SHADOW_ROLE}
 Environment=SHADOW_IPC_DIR=${SHADOW_IPC_DIR_VAL}
 Environment=PYTHONPATH=${SHADOW_CURRENT}/src:${SHADOW_CURRENT}
-EnvironmentFile=-/etc/shadow/shadow-env
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+EnvironmentFile=-/etc/shadow-audit/shadow-env
 ExecStart=/bin/bash -lc 'while true; do /srv/shadow/venvs/shadow/bin/python3 -c "import scripts.movy_dual_solver_sync_orchestrator as o; print(o.refresh_in_vm_leontief_priors() if hasattr(o, \"refresh_in_vm_leontief_priors\") else \"orchestrator_active\")" || true; sleep 120; done'
 Restart=on-failure
 RestartSec=30
