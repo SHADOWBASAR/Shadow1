@@ -82,8 +82,8 @@
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-128",
-      "completed_through_pkg": "PKG-127"
+      "active_pkg": "PKG-129",
+      "completed_through_pkg": "PKG-128"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL)",
@@ -119,9 +119,10 @@
       "Stufe 21 (PKG-105..114): ABGESCHLOSSEN (`2026-12-10`, `v22.1`, Commit `fd066e1e`: Dual-GCP Frankfurt Cluster, 10x Movy Worker nice 5, :9006 Patched Fork auf Node 2, :9005 FREI auf Node 1, Kùzu CPG AST 78k & Neo4j 5.26, Azure archiviert, CI 6/6 & Sonar Passed)",
       "Stufe 22 (PKG-115..124): ABGESCHLOSSEN (`2026-12-11`, `v23.0`, Commit `c34dd2a8`: Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung für E2_TECHNICAL, RAM-Hydrator, Kùzu/Neo4j Cartesian Fix)",
       "Stufe 23 (PKG-125): ABGESCHLOSSEN & VERIFIZIERT (`2026-12-11`, `v23.1`, Commit `9b4ceaec`: Voll-Live Dual-GCP Node 1/2 + Jetson, 15-min WAL-Safe SSD-Backup 6.365 Dateien / 78 MB, Voll-Indexierung 6.983 Dateien, Zero-E3 Ehrlichkeit, CI 6/6 & Sonar Passed)",
-      "Stufe 24 (PKG-128): SSOT/DOKU AKTUALISIERT (2026-12-20, v25.0: Dual-Azure Spot-SSD, 9-DB-Memory, Foundry IQ & OpenClaw-Nodes; E2=0, E3=0, full_loop_accepted=false)"
+      "Stufe 24 (PKG-128): SSOT/DOKU AKTUALISIERT (2026-12-20, v25.0: Dual-Azure Spot-SSD, 9-DB-Memory, Foundry IQ & OpenClaw-Nodes; E2=0, E3=0, full_loop_accepted=false)",
+      "Stufe 25 (PKG-129): VERIFIZIERT (2026-12-20, v25.1, Basis 7c29de0d: revela/move-scanner/skry auf VM1+VM2, VM2 Neo4j 5.26 + kuzu_cpg_v25.db, 6x/0x movy sui fuzz Invariante, :9101 HTTP 200 beide VMs, Cosmos DB & Foundry IQ live; E2=0, E3=0, full_loop_accepted=false)"
     ],
-    "latest_board_seq": 371
+    "latest_board_seq": 398
   },
   "index_and_navigation_pointers": {
     "master_plan_sections": "§0–§31 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",
@@ -138,5 +139,7 @@
     "plans_directory_readme": "docs/plans/antigravity-20261124/README.md",
     "swarm_wiki": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
     "pkg28c_uebergabe": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md"
-  }
+  },
+  "active_pkg": "PKG-129",
+  "version": "v25.1"
 }

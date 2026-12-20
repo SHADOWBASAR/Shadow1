@@ -2275,5 +2275,124 @@
       "backup_locations": "docs/BACKUP_AND_GRAPH_LOCATIONS_20261220.md",
       "openclaw_handoff": "artifacts/openclaw_handoff_20261220.md"
     }
+  },
+  "pkg129_v25_1_full_framework_recovery_telemetry_cosmos_workiq_2026_12_20": {
+    "pkg": "PKG-129",
+    "version": "v25.1",
+    "date": "2026-12-20",
+    "base_head": "7c29de0d",
+    "status": "VERIFIED_WITH_OPEN_AUTH_FOLLOWUPS",
+    "wp1_frameworks_recovery": {
+      "board_ref": "#397",
+      "source_image": "spot_recovery_full_disks_20261220/shadow-spot-recovery-boot-50G-20261220.img.zst (ro,noload,loop)",
+      "installed_on": [
+        "VM1 (20.91.202.61)",
+        "VM2 (48.217.232.252)"
+      ],
+      "binaries": [
+        "/usr/local/bin/revela (1.0.0)",
+        "/usr/local/bin/move-scanner (+ knowdit, MoveScanner symlinks)",
+        "/usr/local/bin/skry + /opt/shadow/tools/skry + /opt/shadow/shared/grammars/move.so + /srv/shadow/venvs/skry-py312 (tree_sitter ok, --help OK)"
+      ],
+      "journalctl_shadow_err": "-- No entries --"
+    },
+    "wp2_live_graphs_and_cpg": {
+      "board_refs": [
+        "#387",
+        "#393",
+        "#396"
+      ],
+      "vm2_neo4j": "5.26 active on :7474/:7687 using /srv/shadow/prod/prod/data/neo4j (522M, backup /etc/neo4j/neo4j.conf.bak_pkg129)",
+      "helix_graph_vector_sqlite3_rows": {
+        "vm1": 380,
+        "vm2": 380
+      },
+      "duckdb_shadow_pgq": {
+        "tables": 121,
+        "vm1_rows": 450329,
+        "vm2_rows": 76589
+      },
+      "duckdb_shadow_duckpgq_lake": {
+        "tables": 14,
+        "vm1_rows": 1936,
+        "vm2_rows": 1936
+      },
+      "asi_arch_memory_db_rows": {
+        "vm1": 22181,
+        "vm2": 22303
+      },
+      "kuzu_l2_w1_w10_arrow_rows": {
+        "vm1": 14474,
+        "vm2": 14474
+      },
+      "vm2_copy_only_kuzu_cpg_v25": {
+        "kuzu_version": "0.22.3",
+        "tables": 60,
+        "l2_arrow_rows": 1616,
+        "originals_untouched": true
+      },
+      "open_items": [
+        "Neo4j auth mismatch in shadow-env",
+        "VM2 Move corpus currently 14 .move files"
+      ]
+    },
+    "wp3_movy_role_invariant_and_closed_loop": {
+      "board_refs": [
+        "#388",
+        "#392"
+      ],
+      "vm1_movy_sui_fuzz": 6,
+      "vm2_movy_sui_fuzz": 0,
+      "invariant_ref": "39c2c0fe",
+      "vm2_movy_analysis_sqlite3": {
+        "bytes": 204800,
+        "tables": 30,
+        "contracts": 15,
+        "functions": 89,
+        "calls": 127
+      },
+      "vm1_ownership_fix": "/srv/shadow/ref/move_targets UID 1949143816 -> azureuser",
+      "journalctl_markers_verified": [
+        "[ExecutionEvent]",
+        "[BanditPolicy §12.6]",
+        "[DualGraphFeedback]",
+        "[ClosedLoopReceipt]"
+      ]
+    },
+    "wp4_telemetry_jetson_lan": {
+      "board_ref": "#390",
+      "prometheus_exporter": "shadow-prometheus-exporter.service (:9101/metrics HTTP 200) active on VM1 & VM2",
+      "jetson": "shadow-jetson-leontief.timer active; root cause of push failure: push-azure.conf targets deallocated 20.55.83.42 + pubkey auth needed on new VMs",
+      "lan_pc": "ff@192.168.178.41 (143G free, TCP to both VMs OK, Docker global-openclaw-memory-project-graph-1 :17687 + cognee-1 healthy)",
+      "azure_monitor": "az monitor log-analytics query requires owner interactive MFA (AADSTS50076)"
+    },
+    "wp5_cosmos_foundry_iq_elastic": {
+      "board_ref": "#395",
+      "cosmos_db": {
+        "account": "cosmosdbshadow22220783ba",
+        "db": "agent-memory",
+        "plan_chunks": 1804,
+        "spanner_cymbal_graph": 1850,
+        "bq_asi_arch": 82
+      },
+      "foundry_iq": {
+        "resource": "ersin-0014-resource",
+        "search": "aisearchshadow22220783ba",
+        "connection_type": "CognitiveSearch",
+        "authType": "AAD"
+      },
+      "elastic_staging": {
+        "hybrid_docs": 11111,
+        "commit": "7c29de0d",
+        "not_staged": true,
+        "blocker": "ELASTIC_* creds / MFA on KeyVault dsdsd"
+      }
+    },
+    "evidence": {
+      "E2": 0,
+      "E3": 0,
+      "core_loop_accepted": true,
+      "full_loop_accepted": false
+    }
   }
 }

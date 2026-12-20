@@ -5290,3 +5290,16 @@ flowchart LR
 
 - `source` vs. `CI` vs. `VM runtime` strikt getrennt.
 - **`E2=0`, `E3=0`, `full_loop_accepted=false`** bis zum unabhängigen Live-Witness.
+
+---
+
+## Kapitel 51 — SHADOW v25.1 (PKG-129): Vollständige Framework-Wiederherstellung, Live-Graphen, Telemetrie, Cosmos DB & Foundry IQ (2026-12-20)
+
+Streng additives Kapitel für `PKG-129` (`SHADOW v25.1`, Basis `HEAD 7c29de0d`, `F-27`/`F-28`: `0` DB-Resets, `0` Agenten-Kills, `0` Secrets).
+
+- **WP-1 (`#397`):** `revela` (`1.0.0`), `move-scanner` (+ `knowdit`, `MoveScanner`), `skry` (`/opt/shadow/tools/skry`, `move.so`, `/srv/shadow/venvs/skry-py312`) aus `shadow-spot-recovery-boot-50G-20261220.img.zst` (`ro,noload,loop`) auf VM1 (`20.91.202.61`) & VM2 (`48.217.232.252`) installiert; `journalctl -u 'shadow-*' -p err` = `-- No entries --`.
+- **WP-2 (`#387`, `#393`, `#396`):** VM2 Neo4j `5.26` auf `/srv/shadow/prod/prod/data/neo4j` (`522M`, `:7474/:7687`, Backup `/etc/neo4j/neo4j.conf.bak_pkg129`); `helix_graph_vector.sqlite3` (`380` Zeilen beide VMs); `shadow_pgq.duckdb` (`450.329` VM1 / `76.589` VM2), `shadow_duckpgq_lake.duckdb` (`1.936` beide), `asi_arch_memory.db` (`22.181` VM1 / `22.303` VM2), `kuzu_l2_w1_w10.arrow` (`14.474` beide); copy-only `kuzu_cpg_v25.db` (`60` Tabellen + `1.616` L2-Arrow-Zeilen) auf VM2 mit `kuzu 0.22.3` (Originale unangetastet). *Offen:* Neo4j-Auth-Mismatch in `shadow-env`, VM2 Move-Corpus (`14` `.move`-Dateien).
+- **WP-3 (`#388`, `#392`):** VM1 `6x movy sui fuzz` aktiv, VM2 `0x movy sui fuzz` (`39c2c0fe`-Invariante); VM2 `movy_analysis.sqlite3` (`204.800 B`, `30` Tabellen, `15` Contracts, `89` Funktionen, `127` Calls); VM1 `/srv/shadow/ref/move_targets` Ownership auf `azureuser`; Live `[ExecutionEvent]`, `[BanditPolicy §12.6]`, `[DualGraphFeedback]`, `[ClosedLoopReceipt]` in `journalctl`.
+- **WP-4 (`#390`):** `shadow-prometheus-exporter.service` (`:9101/metrics` HTTP `200`) auf beiden VMs `active`; Jetson `shadow-jetson-leontief.timer` aktiv (`push-azure.conf` zeigt noch auf `20.55.83.42` + Pubkey-Auth offen); LAN-PC (`192.168.178.41`, `143G` frei, Docker `:17687` + `cognee-1` healthy); Azure Monitor erfordert interaktive Owner-MFA (`AADSTS50076`).
+- **WP-5 (`#395`):** Cosmos DB `cosmosdbshadow22220783ba` (`agent-memory`: `plan_chunks=1.804`, `spanner_cymbal_graph=1.850`, `bq_asi_arch=82`); Foundry `ersin-0014-resource` -> `aisearchshadow22220783ba` (`CognitiveSearch`, `authType: AAD`); Elastic-Bulk-Artefakt (`11.111` Docs auf `7c29de0d`, nicht gestagt; Push braucht `ELASTIC_*` / MFA auf KeyVault `dsdsd`).
+- **Evidenzgrenze:** **`E2=0`, `E3=0`, `full_loop_accepted=false`**.
