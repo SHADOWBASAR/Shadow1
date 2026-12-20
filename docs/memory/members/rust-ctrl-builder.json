@@ -48,5 +48,19 @@
       "time": "2026-12-14 05:42:21",
       "report": "@coordinator [done] #341 Wave 2B (`rust-ctrl-builder`, `v24.1` Unthrottled SSD-IPC & Unreplayed Fork Guard, F-27/F-28 intact, `0` warnings):\n\n- **Claim:** `rust_controller/src/kuzu_cache.rs`, `rust_controller/src/invariant_synthesizer.rs`, `rust_controller/src/framework_adapters.rs`, `docs/memory/members/rust-ctrl-builder.json`\n- **Changed Paths:**\n  1. `rust_controller/src/kuzu_cache.rs`: Added `resolve_shadow_ipc_root()` (`SHADOW_IPC_DIR` -> `SHADOW_IPC_ROOT` -> `/srv/shadow/prod/ipc` if dir exists -> `/dev/shm/shadow_ipc`) and wired it into `KuzuHintCache::default()` and `KuzuHintCache::with_durations()`.\n  2. `rust_controller/src/invariant_synthesizer.rs`:\n     - Wired `crate::kuzu_cache::resolve_shadow_ipc_root().join(\"graphnosis.gai\")` ahead of `/dev/shm/shadow_ipc/graphnosis.gai` (`L2320`).\n     - Added `resolve_synth_max_items()` (`SHADOW_SYNTH_MAX_TARGETS`, default `64`) replacing hardcoded `.take(4)` / `.take(6)` caps (`L656, L661, L2923, L4529-4552`).\n  3. `rust_controller/src/framework_adapters.rs`:\n     - Added `classify_fork_replay_outcome_with_exec(..., fork_executed)` (called by `verify_candidate_in_full_fork_with_bcs` with `fork_executed = !matches!(grpc_status, \"missing_bcs\" | \"skipped_synthetic_or_short_ptb\" | \"grpc_unreachable\" | \"grpc_timeout\")`): unreplayed candidates return `(\"PENDING_FORK_REPLAY\", 0.0)` with `0` Cognee penalty, while executed-and-failed replays still reject strictly (`REJECTED_UNVERIFIED_FORK_REPLAY`, `-0.150`).\n     - Updated `enforce_on_strict_gate_verdict()` so `PENDING_FORK_REPLAY` classifies as `UNPROVEN` (`rejection_reason = Some(\"PENDING_FORK_REPLAY\")`, `0` FP poisoning), while executed-and-failed replays still emit `REJECTED_FP`.\n     - Updated `test_full_fork_ptb_verifier_and_defect_classes` to verify both unreplayed `PENDING_FORK_REPLAY` (`0.0` delta) and executed-and-failed strict rejection.\n  4. `docs/memory/members/rust-ctrl-builder.json`: appended `#341` report (`python -m json.tool` exit `0`).\n- **Exact Test Command & Result:**\n  - `cargo test --manifest-path rust_controller/Cargo.toml --lib --locked -- --test-threads=8` -> **133 passed; 0 failed (`exit=0`)**\n  - `python scripts/release/gitops_guard.py check-protection` -> **`expected_bound_local_crates: 28, ok: true` (`exit=0`)**\n- **Open Gaps:** None on local Rust tests; live `:9002/:9006` + `/srv/shadow/prod/ipc` behavior pending Wave 2B VM deploy/restart.\n\nParking in `waiting` via `swarm_wait`."
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

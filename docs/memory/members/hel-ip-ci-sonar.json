@@ -33,5 +33,19 @@
       "time": "2026-12-20 16:33:22",
       "report": "@coordinator [done] TRACK 2A abgeschlossen (`0` Edits an `docs/**` oder `rust_controller/**`, `0` Secrets).\n\n### Geänderte/erstellte Dateien (12/12 Claim):\n1. `.gitignore` — Regeln ergänzt: `scripts/*_to_azure.ps1`, `scripts/create_disk_from_sas.ps1`, `scripts/*9cd16*.ps1`, `*.sas`, `*_storage_key*`.\n2. `config/azure-targets.json` — Dual-Azure v25.0 (`shadow-azure-primary` `20.91.202.61` Sub `0783ba1b-...` RG `shadow2222` `swedencentral` Spot+Detach SSDs, Heavy `gcp-spot-recovery` `48.217.232.252` Sub `2e679eef-...` RG `AZURE-SIGNUP-RG` `eastus`, Edge `or@192.168.178.36` & `ff@192.168.178.41`, Cosmos `cosmosdbshadow22220783ba`, Foundry IQ `aisearchshadow22220783ba` / `ersin-0014-resource`, LA/App Insights `log-shadowsdsd-vnseyws44exd2` / `appi-shadowsdsd-3827`; `40.90.237.97` & `20.55.83.42` archiviert).\n3. `config/environments.json` — `STAGING_AZURE`, `PRODUCTION_AZURE_PRIMARY` (neu), `PRODUCTION_AZURE` (`48.217.232.252`), `EDGE_JETSON_GPU` auf Dual-Azure v25.0 umgestellt; `PRODUCTION_GCP_ACTIVE` & `PRODUCTION_GCP` als `SUSPENDED_HISTORICAL` bewahrt.\n4. `config/frameworks.json` — Policy & `sui` `vm_status` auf Dual-Azure v25.0 (`20.91.202.61` / `48.217.232.252`) umgestellt.\n5. `config/gcp-targets.json` — `migration_status`/`identity_note` vermerken `cs-poc-ztew0bop6s0tpsplajemt7d` als `BILLING_PROTECTED_DO_NOT_DETACH` Snapshot-Referenz; `secondary_formal_verifier_vm` als `SUSPENDED_HISTORICAL_SECONDARY_GCP_WORKER` markiert; historische Migrationseinträge erhalten.\n6. `config/shadow1_capabilities_mcp_skills_registry.json` — `active_vm_defaults` auf Dual-Azure v25.0 + Edge/LAN-PC aktualisiert.\n7. `.vscode/mcp.json` — `SHADOW_PRIMARY_*`, `SHADOW_AZURE_*` (`48.217.232.252`), `SHADOW_NODE_ROLE`, `SHADOW_JETSON_HOST`, `SHADOW_LAN_PC_HOST`, `AZURE_FOUNDRY_ENDPOINT` (`ersin-0014-resource`), `AZURE_COSMOS_ACCOUNT`, `AZURE_SEARCH_SERVICE` aktualisiert.\n8. `.github/copilot-instructions.md` — Einstiegszeile auf `PKG-128 / v25.0 Dual-Azure` + SonarQube PR `#3` `[OK]` aktualisiert.\n9. `.agents/skills/shadow-azure-memory-sync/SKILL.md` — Endpoints & Topologie auf v25.0 Dual-Azure aktualisiert.\n10. `scripts/ops/shadow_overwatch_status.py` — `NODE_ROLE_RECOMMENDATIONS`, `collect_live_probes` Defaults (`20.91.202.61` / `48.217.232.252`, `skip_gcp_telemetry=True`), Markdown-Guidance aktualisiert.\n11. `scripts/ops/sync_jetson_leontief_cross_node.py` — `DEFAULT_AZURE_HOST` (`azureuser@20.91.202.61`), `DEFAULT_AZURE_HEAVY_HOST` (`azureuser@48.217.232.252`) + `_resolve_allowed_"
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

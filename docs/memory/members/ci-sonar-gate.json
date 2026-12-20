@@ -48,5 +48,19 @@
       "time": "2026-12-14 05:50:50",
       "report": "@coordinator [done] #331 Component 5a (`@ci-sonar-gate`, F-27/F-28 intact, `expected_bound_local_crates: 28` `ok: true`):\n\n- **Claim:** `scripts/ops/verify_e2_ptb_on_parallax_9005.py` (defensive `PRAGMA table_info(ipc_validation_queue)` check for `patched_control`/`evidence_tier`), legacy `tests/test_*.py` drift files (`test_arcadedb_ladybug_leontief_closed_loop.py`, `test_canonical_docs_and_contracts_parity.py`, `test_k3_k4_movy_cli_replay_parallax_and_experience_loop.py`, `test_pkg13_cpg_treesitter_and_movy_analysis.py`, `test_pkg16_denksystem_python_bridges.py`, `test_pkg17_live_dataflow_and_nonzero_smt.py`, `test_pkg21_blindreview_and_bq_vectors.py`, `test_pkg25_kuzu_ipc_and_knowledge_stores.py`, `test_pkg85_jetson_cross_node_receipt.py`, `test_swarm_and_architecture_memory_sync.py`, `test_worktree_ast_4tables_query.py`, `test_audit_schemas.py`, `test_movy_process_supervision.py`).\n- **Changed Paths:** All 13 test files + `scripts/ops/verify_e2_ptb_on_parallax_9005.py` (0 touches to `test_movy_multi_role_subcommands.py`, `test_kuzu_189k_full_expansion.py`, or `test_pkg78_mcp_guard_and_overwatch.py`).\n- **Exact Test Command & Result:**\n  - `.venv\\Scripts\\python.exe -m pytest tests/ -q --tb=short` -> **`1064 passed, 2 failed, 4 skipped, 9 xfailed, 40 subtests passed in 998.00s`** (all 17 `#256` legacy drift failures + 3 `patched_control` fixture failures + 3 Wave 1/1B drift failures are **GREEN**).\n  - `.venv\\Scripts\\python.exe scripts/release/gitops_guard.py check-protection` -> **`expected_bound_local_crates: 28, ok: true` (`exit=0`)**.\n- **Open Gaps (outside `@ci-sonar-gate` claim):**\n  - The 2 remaining failures (`tests/test_pkg58_orchestrator_373k_sheaf_bridge.py:201` and `tests/test_pkg68_function_leontief_sbf_6graphs.py:371`) both fail because `inspect.getsource(orch.run_single_pass)` in `scripts/movy_dual_solver_sync_orchestrator.py` currently returns `def _run_pkg72_closed_loop_hooks(...)` (needs `@fw-movy-builder` to check line/definition of `run_single_pass` in `scripts/movy_dual_solver_sync_orchestrator.py`).\n\nParking in `waiting` via `swarm_wait`."
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

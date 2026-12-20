@@ -1,8 +1,8 @@
 {
   "agent_id": "hydro-sub-azure-28",
-  "role": "Unteragent von @neon-ober-rollout-28 fuer Stufe-12 Live-Cutover auf Azure VM 40.90.237.97",
+  "role": "Unteragent von @neon-ober-rollout-28 fuer Stufe-12 Live-Cutover auf Azure VM 40.90.237.97 [DEALLOCATED_HISTORICAL; active v25.2: 20.91.202.61 / 48.217.232.252]",
   "parent": "neon-ober-rollout-28",
-  "target_vm": "azureuser@40.90.237.97",
+  "target_vm": "azureuser@48.217.232.252 (superseded; historical 40.90.237.97 deallocated)",
   "target_commit": "6f45d4a2a0537d66aa3dbbd06199d230b888480a",
   "previous_release_rollback": "/opt/shadow/releases/d3f11210",
   "previous_binary_backup": "/opt/shadow/releases/d3f11210/shadow-rust-controller.bak",
@@ -40,5 +40,20 @@
     }
   },
   "status": "done",
-  "completed_at_utc": "2026-11-28T10:49:40Z"
+  "completed_at_utc": "2026-11-28T10:49:40Z",
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  },
+  "historical_deallocated_target_vm": "azureuser@40.90.237.97 (DEALLOCATED_HISTORICAL)"
 }

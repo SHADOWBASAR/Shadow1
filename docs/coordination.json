@@ -1,14 +1,14 @@
 {
   "schema_version": 1,
   "date": "2026-12-20",
-  "updated_at": "2026-12-20T15:35:00+01:00",
+  "updated_at": "2026-12-20T22:05:00+01:00",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 10de39b5)",
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 30768d37)",
     "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (synced to 10de39b5, GitHub CI, GitLab 6-Stage CI, SonarQube PR #3)",
     "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16baa)",
-    "azure_staging_and_prod": "40.90.237.97 (deallocated historical archive)",
+    "azure_staging_and_prod": "Dual-Azure v25.2: Primary shadow-azure-primary 20.91.202.61 (swedencentral) & Heavy gcp-spot-recovery 48.217.232.252 (eastus); historical deallocated: 40.90.237.97, 20.55.83.42",
     "gcp_prod": "Dual-GCP Frankfurt: Node 1 shadow-spot-control (34.179.242.246, 12 vCPU / 112 GiB, 9+ active units/timers, 15-min persistent SSD backup) & Node 2 instance-20261210-151437 (35.234.72.132, 8 vCPU / 64 GiB, Neo4j 5.26, :9006, formal worker >15,169 SAT witnesses, Kuzu CPG 189k nodes/325k edges) on commit 10de39b5",
     "canonical_env_matrix": "config/environments.json",
     "edge_jetson_gpu": "or@192.168.178.36 (/home/or/venvs/shadow-gpu-current/bin/python3 --domain-graph --checkpoint-seq 341905794, CUDA 13.2 8-Op MRR=0.986957, atomic SHA-256 delivery to Azure + GCP)",
@@ -293,26 +293,26 @@
       "preserve_existing_claims": true,
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
-    "id": "PKG-129",
-    "updated_at": "2026-12-20T20:46:00+01:00",
+    "id": "PKG-129B",
+    "updated_at": "2026-12-20T22:05:00+01:00",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "7c29de0d",
+    "desktop_head": "30768d37",
     "main_worktree_head": "0ab16baa",
-    "vm_checkout": "Dual-GCP Frankfurt Node 1 shadow-spot-control 34.179.242.246 (9+ units/timers, 10 Movy workers nice 5, PARALLAX :9002 unpatched, :9005 frei, 15-min persistent SSD backup mirror) & Node 2 instance-20261210-151437 35.234.72.132 (Neo4j 5.26, :9006 patched fork, formal worker >15,169 SAT witnesses, Kuzu CPG 189k nodes/325k edges, persistent backup target) on commit 9b4ceaec; Azure 40.90.237.97 deallocated archive.",
+    "vm_checkout": "Dual-Azure v25.2: Primary shadow-azure-primary 20.91.202.61 (swedencentral, azure_primary_multirole) & Heavy gcp-spot-recovery 48.217.232.252 (eastus, azure_heavy_verifier, Neo4j 5.26, kuzu_cpg_v25.db); historical deallocated: 20.55.83.42, 40.90.237.97.",
     "historical_v13_cutover_commit": "d34bcd9",
     "historical_v14_p25_commit": "d560b58",
     "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
     "implementation": "implementation_plan.md#restoration-evidence-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/pkg129_v25_1_full_framework_recovery_telemetry_cosmos_workiq_2026_12_20",
+    "state_pointer": "docs/progress.json#/pkg129b_v25_2_full_7point_parity_and_helium_medium_2026_12_20",
     "synthesis_progress_pointer": "docs/progress.json#/master_synthesis_and_execution_first_2026_11_21",
     "historical_p25_state_pointer": "docs/progress.json#/v14_p25_security_witness_honesty_w_hints_dual_graph_2026_detectors_2026_11_20",
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "SHADOW v25.1 (PKG-129) live-verified across WP-1..WP-5 (revela/move-scanner/skry on both VMs, VM2 Neo4j 5.26 + copy-only kuzu_cpg_v25.db, 6x/0x movy sui fuzz invariant, :9101 exporter HTTP 200 both VMs, Cosmos DB & Foundry IQ connected). Open follow-ups: Neo4j auth in shadow-env, VM2 Move corpus (>14 files), Jetson push-azure.conf/pubkey, owner MFA for Log Analytics & KeyVault dsdsd. E2=0, E3=0, full_loop_accepted=false.",
-    "execution_priority": "PKG-129 v25.1 SSOT synchronized; source vs CI vs VM runtime strictly separated; E2=0, E3=0, full_loop_accepted=false.",
+    "next_action": "SHADOW v25.2 (PKG-129B) local SSOT & member memory hygiene complete (37 member JSONs, environments, capsule, master index, AST index, master §57, impl Kap. 52). Awaiting 3 parallel VM workers before single clean verified commit & push. E2=0, E3=0, full_loop_accepted=false.",
+    "execution_priority": "PKG-129B v25.2 SSOT synchronized; source vs CI vs VM runtime strictly separated; E2=0, E3=0, full_loop_accepted=false.",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
       "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
@@ -1095,7 +1095,7 @@
       "canonical_brain_plans": "docs/plans/canonical_brain_plans/README.md"
     },
     "stage": "STAGE-24",
-    "version": "v25.0"
+    "version": "v25.2"
   },
   "accepted_plan_claims": {
     "historical_status": "historical_v13_completed_claims_20261119_not_active_coordinator",
@@ -1327,8 +1327,8 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-125",
-  "completed_through_pkg": "PKG-125",
-  "git_head": "9b4ceaec",
-  "git_head_full": "9b4ceaec3a35c3306caa7c7905d0acd2806e9ee0"
+  "active_pkg": "PKG-129B",
+  "completed_through_pkg": "PKG-129",
+  "git_head": "30768d37",
+  "git_head_full": "30768d37ccadc30ee0abaa3aa7a6cd9955feb59a"
 }

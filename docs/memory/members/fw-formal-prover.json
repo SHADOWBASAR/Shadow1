@@ -48,5 +48,19 @@
       "time": "2026-12-13 23:37:51",
       "report": "@coordinator [done] #314 Track 4 Read-Only Non-Movy Frameworks Audit (exact CLI capabilities & half-used/stubbed gaps; 0 edits, 0 VM changes):\n\n1. **`revela 1.0.0` (`/usr/local/bin/revela`):**\n   - **Flags:** `-b/--bytecode <FILES>`, `-s/--script`, `--disable-variable-declaration-optimization`.\n   - **Gaps:** `verichains/revela` `v1.0.0` (`2024-03-06`, latest commit `8332be6f` `2024-04-26`) panics on Move bytecode v7 (`cetus_clmm` -> `PartialVMError UNKNOWN_VERSION`); `sui move disassemble` (`sui 1.85.2`) handles v7. Live `[Parallel Slice D]` (`vm_execution_bridge.rs:4513-4600`) runs `revela_bytecode`/`revela_fallback` (~515–2871ms), while V1->V2 upgrade-diff (`main.rs:3640`, `ipc_validation_queue.rs:55`) emitted `0` findings in 24h logs.\n\n2. **`move-scanner` / `knowdit` (`MoveScanner 1.1.3`):**\n   - **Full CLI:** `--path <PATH> [--skip-build] [-o <OUT>] [-i <sb|cm|cfg|du|fs|cg>] [-s <SOURCE>] <detector|printer>`.\n   - **Gaps:** Running Azure binary (`vm_execution_bridge.rs:7722-7729`) still passes invalid `--scan --package <pkg> --templates <tmpl>` (`EXIT=2`: `unexpected argument '--scan'`). HEAD's `build_move_scanner_native_args` (`vm_execution_bridge.rs:7853-7870`) fixes `detector` (`--path <bc_dir> --skip-build -o <out> detector`) but **never** calls `printer -i sb|cm|cfg|du|fs|cg` (all 6 IRs unused!). `run_knowdit_cli` (`vm_execution_bridge.rs:6730-6795`) passes `--no-neo4j` (L6749).\n\n3. **`skry` (`/usr/local/bin/skry` -> `/opt/shadow/tools/skry/src/main.py`):**\n   - **Full CLI:** `-r <rules>`, `-o {short,full,context,json}`, `-O DIR`, `--dump-facts DIR`, `--dump-cap-graph DIR`, `--skip-tests`, `-cp`, `-da`, `--rule`, `--category`, `--suppress-rule`, `--min-severity`.\n   - **Gaps:** `build_skry_wrapper_args` (`vm_execution_bridge.rs:7873-7902`) already passes `--dump-facts` & `--dump-cap-graph`, **but** Azure `Skry_Datalog_CPG` hit `Timeout (exit=124, 45019ms)` on `scallop_protocol`, and 8/45 rules are `[LLM]` rules that fail without `DEEPSEEK_API_KEY` unless suppressed (`37/45` deterministic rules work cleanly).\n\n4. **`sui-prover 1.5.3` + `Boogie 3.5.8.0` + `Z3 4.13.4`:**\n   - **Full CLI:** `-p <PKG>`, `-t <sec>`, `--force-timeout`, `-s <split-paths>`, `--no-bv-int-encoding`, `-m <function|module>`, `--explain`, `--modules`, `--functions`, `--skip-spec-no-abort`, `--skip-fun-no-abort`, `--dump-bytecode`, `--stats`, `--trace` (requires `BOOGIE_EXE` & `Z3_EXE`).\n   - **Gaps:** `resolve_spec_companion_package` (`vm_execution_bridge.rs:1782-1824`) checks"
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

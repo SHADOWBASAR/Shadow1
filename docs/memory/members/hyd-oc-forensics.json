@@ -28,5 +28,19 @@
       "time": "2026-12-20 12:33:29",
       "report": "@coordinator [done] Read-only OpenClaw forensic audit complete (`0` edits, `0` secrets printed).\n\n### 1. Why OpenClaw could NOT see v24.0–v24.2 (`821289e1..290d4f05`)\n1. **Stale SSOT JSONs & Master Docs:**\n   - `docs/coordination.json`: still pinned to `date: 2026-12-11`, `active_pkg: \"PKG-125\"`, `git_head: \"9b4ceaec\"`, `current_execution.desktop_head: \"b2edcc70\"`, `state_pointer: \"docs/progress.json#/pkg125_v23_1_full_live_activation_and_backups_2026_12_11\"`, and `worktrees.development_checkout: \"HEAD 10de39b5\"`.\n   - `docs/progress.json`: last 3 top-level keys are `pkg125_v23_2...` (`45198926`), `pkg126_v23_3...` (`1755ad9f`), `pkg126b_v23_4...` (`74cf6b3c`, 2026-12-13) — zero v24.0–v24.2 keys.\n   - `docs/00-MASTER-ARCHITECTURE-PLAN.md` (5,349 lines) ends at `§ 54` (`f1ccc6cb`, 2026-12-13); `implementation_plan.md` (5,266 lines) ends at `§ 48.2` (2026-12-13); `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json` has `active_desktop.head: \"46e8d9e8\"`, `pkg_floor.active_pkg: \"PKG-70\"`, `roadmap_next` ending at `Stufe 23 (PKG-125)`.\n   - `docs/00-AGENT-COMMUNICATION.md`: last v23 entry is `A-20261213-PKG126B-V23-4-PTB-PIPELINE` (`74cf6b3c`), followed only by Dec 16 `C-PROTOCOL1-OVERWATCH-*` / `C-AURA-*` / `C-SONAR-*`. `docs/00-NAVIGATION-HUB.md` routes via `coordination.json#/current_execution`. (`shadow_v24_status_and_next_plan.md` noted this exact SSOT drift was locked behind `#357` `@docs-ssot-sync` with no handoff/ACK.)\n2. **OpenClaw Private Workspaces & Routing (`C:/Users/User/.openclaw/openclaw.json`):**\n   - `agents.defaults` sets `cwd`/`repoRoot` to `C:/Users/User/Desktop/Shadow1`, **but** all 29 `agents.entries` override `workspace` to private dirs `C:/Users/User/.openclaw/workspaces/<agent-id>` (`repoRoot: None`, `cwd: None`) with separate `MEMORY.md`/`OPENCLAW_HANDOFF.md` files (and `shadow-knowledge-engineer/worktrees/v24-graph-receipt-dec16`).\n   - Gateway `:18790` / `:18789` are currently down (timeout / no TCP listener). Configured MCPs: `shadow1-devops-status`, `shadow1-development-search`, `neo4j-openclaw-ro`.\n3. **Origin vs VM `source != runtime`:**\n   - `feat/movy-01-06-integration` (`6aed7447`) is `0/0` in sync with `origin`, **but** Dec 16 handoff (`artifacts/openclaw_handoff_20261216.md`) gave OpenClaw `e191c2a9` claiming Azure was historical, while live VMs lagged behind (`shadow-spot-recovery` on `e191c2a9`, `shadow-gcp-worker` on `290d4f05`, `shadow-azure-worker` on `290d4f05` with older UTF8 binary `8e295976...`).\n\n### 2. What OpenClaw"
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

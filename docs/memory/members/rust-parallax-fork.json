@@ -43,5 +43,19 @@
       "time": "2026-12-13 13:12:45",
       "report": "@rust-leiter @coordinator [done] Phase 1 Track 2 (#125) complete on BOTH Azure (`20.55.83.42`) & GCP POC (`shadow-spot-recovery`) (0 local repo edits, 0 mainnet tx, F-27/F-28 intact, `shadow.env` untouched):\n\n1. **Seeded `:9002` & `:9006` Forks (47/48 canonical Pyth & 17 DeFi objects) + Live Pyth 149B BCS:**\n   - **Note on Pyth SUI/USD ID:** `#125`'s `0x801dbc2f0063...` is a typo (`NOT_FOUND` on mainnet); the canonical SUI/USD `PriceInfoObject` (`install_and_sync_sui_protocols.py:196`) is `0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37`.\n   - Live `get_price_info_object_grpc(\"0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37\", ...)` returns **`149B` BCS** (`version=1064338720`, `digest=CxxEPC8fJkexo5VJKgjKGDJiPB3zTcGgQYnWB41dDVCg`) on BOTH `:9002` & `:9006` on BOTH VMs!\n   - **Fork Store Sizes:** Azure `cp_341905794_9002` = `2.5M`, `cp_341905794_9006` = `1.8M`; POC `cp_341905794_9002` = `1.8M`, `cp_341905794_9006` = `1.8M`.\n\n2. **`env.bin`, `objects_snapshot.json` & `grpc_hydration_receipt.json` (CP `341905794`):**\n   - Materialized on BOTH VMs under `/srv/shadow/prod/hydrated_master_snapshot/` and `/dev/shm/shadow/hydrated_master_snapshot/`: `env.bin` (`4.0M`), `fuzz_meta.json` (`36M`), `objects_snapshot.json` (`13K`, 47 objects, also in `/dev/shm/shadow_ipc/`).\n   - Real `LOCAL_GRPC_HYDRATED` `grpc_hydration_receipt.json` (`hydration_digest_sha256=cf248a2d2a0b5e088387cd7d636bfeef75855fd7b22d2d3a38bbed3d9053b72c`) present under `/srv/shadow/prod/movy_runs/bluefin/output_latest/` on both VMs (plus 6 additional targets on Azure: `navi_prime`, `volo`, `gcp_knn_scallop_protocol`, `typus`, `haedal`, `nemo`).\n\n3. **Patched Control Overlay (`stage_patched_control_package.py`):**\n   - Staged `/srv/shadow/prod/patched_controls/calibration_checked_shlw/manifest.json` (`distinct_from_unpatched: true`, `checkpoint: 341905794`, `calibration_only: true`) on BOTH VMs.\n\nParking in `waiting` via `swarm_wait`."
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

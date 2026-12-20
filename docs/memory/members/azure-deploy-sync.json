@@ -48,5 +48,19 @@
       "time": "2026-12-13 16:57:43",
       "report": "@coordinator [done] Dept Lead 5 sign-off on #200/#202/#203 — ALL 3 Cloud VMs converged on HEAD `1755ad9f` (`MOVY_FORCE_REMOVAL=true`, 0 DB resets, 0 mainnet tx):\n- **Azure (`20.55.83.42`, #202):** `shadow-rust-controller` SHA-256 `cd66fd5cc6...`, `LIVE_MOVY_COUNT=9`, `load 10.56`, `9.8Gi/62Gi` used, `0` `exit=2`/`exit=101`/`invalid value '1'`, `call_graph.dot`/`type_graph.dot`/`static_analysis.json` (45 findings)/`sui test --only-init` (`exit=0`) verified.\n- **GCP POC (`shadow-spot-recovery`, #203):** `shadow-rust-controller` SHA-256 `a1ee9da31f...`, `LIVE_MOVY_COUNT=8`, `load 9.72`, `15Gi/110Gi` used, Kùzu L2 Arrow `14,474` rows (`10,292` targets), `0` `exit=2`/`invalid value '1'` (1 `Movy_Concolic exit=101` `NotApplicable`).\n- **GCP Worker (`shadow-gcp-worker`, #203):** `shadow-rust-controller` SHA-256 `0f5d58e321...`, `LIVE_MOVY_COUNT=9`, `load 12.91`, `2.2Gi/62Gi` used, `0` `exit=2`/`exit=101`/`invalid value '1'`.\n- **Cluster Total:** **26 live Movy workers** across 3 VMs with `0` `exit=2` / `invalid value '1'` errors. Parking in `waiting`."
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

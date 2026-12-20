@@ -8699,6 +8699,8 @@ def sync_smt_and_validation_queues_to_node2(
 
     if items_to_sync and IS_VM and os.path.isfile("/usr/bin/rsync"):
         try:
+            eff_ssh_user = (os.environ.get("SHADOW_NODE2_SSH_USER") or "azureuser").strip()
+            eff_remote_ipc = (os.environ.get("SHADOW_NODE2_IPC_DIR") or "/srv/shadow/prod/ipc").rstrip("/")
             statuses: list[int] = []
             for local_q, remote_name in (
                 (smt_queue_dir, "grounded_smt_queue"),
@@ -8708,9 +8710,9 @@ def sync_smt_and_validation_queues_to_node2(
                     continue
                 rsync_cmd = [
                     "rsync", "-avz", "--timeout=5",
-                    "-e", "ssh -o StrictHostKeyChecking=no -o ConnectTimeout=2",
+                    "-e", "ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=2",
                     str(local_q) + "/",
-                    f"shadow@{eff_host}:/dev/shm/shadow_ipc/{remote_name}/",
+                    f"{eff_ssh_user}@{eff_host}:{eff_remote_ipc}/{remote_name}/",
                 ]
                 res = subprocess.run(rsync_cmd, capture_output=True, text=True, timeout=timeout_secs)
                 statuses.append(res.returncode)

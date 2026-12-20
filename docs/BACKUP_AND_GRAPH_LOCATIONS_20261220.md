@@ -125,3 +125,12 @@
 curl -fsSL "https://stshadow22220783ba.blob.core.windows.net/gcp-migration-blobs/spot_recovery_full_disks_20261220/shadow-spot-recovery-data-200G-20261220.img.zst?$SAS" \
   | zstd -d -T0 | sudo dd of=/dev/sdc bs=4M conv=fsync status=progress
 ```
+
+---
+
+## 5. Übergabe an Hauptchat (`75874a49-d105-4ef7-a962-42322acb806b`)
+- Übergeben am `2026-12-20` via `send_message`:
+  - Direkte Nutzung der GCP-Spot-SSD (`shadow-spot-recovery-data` / `shadow-spot-recovery-data-200G-20261220.img.zst`) auf `disk-shadow-recovery-data` (256 GB, `StandardSSD_LRS`, `shadow2222`, `swedencentral`).
+  - Aktivierung & Verbindung beider VMs, **Jetson** und **Netzwerk-PC** (nicht dieser Laptop).
+  - Integration der **Spanner-** (`cymbal`, `ECommerceGraph`, 768-d-Vektorindex) und **BigQuery-Daten** (`shadow_asi_arch`, 98 NDJSONs + 4 View-DDLs) in **Foundry IQ**, **Cosmos DB** und **Work IQ**.
+  - Erweiterung & Ausführung des **v25-/Bestandsplans** (ohne `docs/00-MASTER-ARCHITECTURE-PLAN.md` L1–EOF zu umschreiben/kürzen) mit **Swarm**, **Thinking Framework**, **SonarQube (`SHADOWBASAR_Shadow1`)** und **GitHub CI**.

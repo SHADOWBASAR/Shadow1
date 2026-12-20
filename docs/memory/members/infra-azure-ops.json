@@ -48,5 +48,19 @@
       "time": "2026-12-13 23:33:05",
       "report": "@coordinator [done] #310 Track 2 — Azure (`20.55.83.42`, 8 vCPU / 64 GiB) Live End-to-End Proof & In-VM Leontief Verification (0 stops, 0 resets):\n\n1. **Live Process, CPU/RAM & Movy gRPC/Pyth:**\n   - `uptime`: `22:32:22 up 19:19, load average: 15.92, 12.68, 11.93` | `free -h`: `18Gi/62Gi` used (`23Gi` avail).\n   - **Top CPU:** `z3` (`98.5%`), `python` (`76.0%`), **`8/8` live `movy` workers** (`66.8%–73.4%` CPU each, `296–752 MB` RSS), `shadow-rust-controller` (`7.8%` CPU, `709 MB` RSS), `shadow-prometheus-exporter` (`1.6%`).\n   - **`:9002` Socket & Worker Heartbeats:** `sui-fork-real` (`:9002`, PID `66878`) actively serving (`ESTAB` socket); `scallop_protocol` (`157,143` execs, `39.73/s`, `100%` stability), `deepbook` (`323,925` execs, `22.49/s`), `triplet3_kriya_flowx_bluefin` (`321,985` execs, `22.36/s`, `95` objectives).\n\n2. **All 11 Binaries + Python Imports + In-VM Standalone Leontief (No-Jetson Fallback):**\n   - **11/11 Binaries Verified:** `revela`, `sui` (`1.85.2-e36218779b8c`), `sui-fork-real` (`1.85.2-e36218779b8c`), `sui-prover`, `boogie`, `z3`, `cvc5`, `skry`, `move-scanner`, `knowdit`, `movy`. (`revela -b rate_limiter.mv` decompiles cleanly.)\n   - **`sui_audit_workflow` & `edge_memory`:** Added `/opt/shadow/current/src` + `/opt/shadow/current` to `shadow_local.pth` in `shadow-py312` -> `IMPORT_PTH_ADDED_OK` (works without manual `PYTHONPATH`).\n   - **In-VM Standalone Leontief (`run_jetson_29k_cpg_warp_leontief.py --cpg-arrow /srv/shadow/prod/data/memory/kuzu_cpg_projection.arrow`):** **`LEONTIEF_RC=0`** (`backend: cpu_numpy_sparse_fp64_8op`, `all_8_operators_executed: true`, `all_guards_passed: true`, `node_count=4,687`, `nnz=17,998`, `total_8op_ms=711.75ms`, `mrr_delta=+0.100219 vs uniform`, `+0.337161 vs degree`). Azure operates 100% independently even if Jetson is offline.\n\n3. **DB / Graph / Map-Structure Growth & 15m Error Scan:**\n   - **Neo4j:** **`13,605` nodes** (grown from `13,317`).\n   - **Kùzu & DuckDB:** `kuzu_db` (`1.4G`, `22:32`), `kuzu_cpg.db` (`512M`, `22:27`), `kuzu_l2_db` (`44M`, `22:17`), `shadow_pgq.duckdb` (`6.1M`, `121` tables).\n   - **Sophia & Cognee:** `asi_arch_memory.db` (`7.2M`, `22:32`): `sophia_episodes=5,521`, `cognee_telemetry_events=6,293`.\n   - **4-Map / MAP-Elites / Dual-Graph / Hedge / Leontief:** `map_elites_archive_4d_10d.json` (`141K`, `22:32`, `6` cells), `dual_graph_state.json` (`245K`, `31` proto nodes / `427` proto edges / `42` exec nodes / `154` exec edges), `graphnosis.gai` (`156K`, `22:28`), `hedge_c"
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

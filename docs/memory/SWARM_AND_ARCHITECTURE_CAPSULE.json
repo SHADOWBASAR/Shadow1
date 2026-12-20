@@ -24,7 +24,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "46e8d9e8"
+      "head": "30768d37"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -42,10 +42,10 @@
   "cloud_and_hardware_topology": {
     "azure_heavy_vm": {
       "sku": "Standard_E8ds_v4",
-      "ip": "public IP 20.55.83.42",
+      "ip": "public IP 48.217.232.252 (gcp-spot-recovery; historical deallocated: 20.55.83.42, 40.90.237.97)",
       "region": "eastus",
       "zone": "1",
-      "resource_group": "SHADOW-CONTROL_GROUP",
+      "resource_group": "AZURE-SIGNUP-RG (Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9)",
       "role": "Movy v0.0.4, Z3/cvc5, Boogie, PARALLAX (3-layer isolated: /srv/shadow/ref, /mnt/shadow-stage, /opt/shadow/current)"
     },
     "gcp_control_vm": {
@@ -82,8 +82,8 @@
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-129",
-      "completed_through_pkg": "PKG-128"
+      "active_pkg": "PKG-129B",
+      "completed_through_pkg": "PKG-129"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL)",
@@ -96,6 +96,20 @@
       "node4": "Netzwerk-PC (ff@192.168.178.41, Neo4j :7687, Holo-VSA)",
       "cosmos_db": "cosmosdbshadow22220783ba",
       "foundry_iq": "aisearchshadow22220783ba (768-d Spanner + 1536-d BQ/AST) + Work IQ Connector"
+    },
+    "active_topology_v25_2": {
+      "version": "v25.2",
+      "pkg": "PKG-129B",
+      "primary_vm": "20.91.202.61",
+      "primary_vm_name": "shadow-azure-primary",
+      "heavy_vm": "48.217.232.252",
+      "heavy_vm_name": "gcp-spot-recovery",
+      "jetson": "192.168.178.36",
+      "lan_pc": "192.168.178.41",
+      "historical_deallocated_ips": [
+        "20.55.83.42",
+        "40.90.237.97"
+      ]
     }
   },
   "swarm_roster_summary": {
@@ -122,7 +136,7 @@
       "Stufe 24 (PKG-128): SSOT/DOKU AKTUALISIERT (2026-12-20, v25.0: Dual-Azure Spot-SSD, 9-DB-Memory, Foundry IQ & OpenClaw-Nodes; E2=0, E3=0, full_loop_accepted=false)",
       "Stufe 25 (PKG-129): VERIFIZIERT (2026-12-20, v25.1, Basis 7c29de0d: revela/move-scanner/skry auf VM1+VM2, VM2 Neo4j 5.26 + kuzu_cpg_v25.db, 6x/0x movy sui fuzz Invariante, :9101 HTTP 200 beide VMs, Cosmos DB & Foundry IQ live; E2=0, E3=0, full_loop_accepted=false)"
     ],
-    "latest_board_seq": 398
+    "latest_board_seq": 415
   },
   "index_and_navigation_pointers": {
     "master_plan_sections": "§0–§31 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",
@@ -140,6 +154,6 @@
     "swarm_wiki": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
     "pkg28c_uebergabe": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md"
   },
-  "active_pkg": "PKG-129",
-  "version": "v25.1"
+  "active_pkg": "PKG-129B",
+  "version": "v25.2"
 }

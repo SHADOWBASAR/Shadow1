@@ -5303,3 +5303,15 @@ Streng additives Kapitel für `PKG-129` (`SHADOW v25.1`, Basis `HEAD 7c29de0d`, 
 - **WP-4 (`#390`):** `shadow-prometheus-exporter.service` (`:9101/metrics` HTTP `200`) auf beiden VMs `active`; Jetson `shadow-jetson-leontief.timer` aktiv (`push-azure.conf` zeigt noch auf `20.55.83.42` + Pubkey-Auth offen); LAN-PC (`192.168.178.41`, `143G` frei, Docker `:17687` + `cognee-1` healthy); Azure Monitor erfordert interaktive Owner-MFA (`AADSTS50076`).
 - **WP-5 (`#395`):** Cosmos DB `cosmosdbshadow22220783ba` (`agent-memory`: `plan_chunks=1.804`, `spanner_cymbal_graph=1.850`, `bq_asi_arch=82`); Foundry `ersin-0014-resource` -> `aisearchshadow22220783ba` (`CognitiveSearch`, `authType: AAD`); Elastic-Bulk-Artefakt (`11.111` Docs auf `7c29de0d`, nicht gestagt; Push braucht `ELASTIC_*` / MFA auf KeyVault `dsdsd`).
 - **Evidenzgrenze:** **`E2=0`, `E3=0`, `full_loop_accepted=false`**.
+
+---
+
+## Kapitel 52 — SHADOW v25.2 (PKG-129B): Dual-Azure Topologie-Hygiene, SSOT-Synchronisation & Helium Medium (2026-12-20)
+
+Streng additives Kapitel für `PKG-129B` (`SHADOW v25.2`, Basis `HEAD 30768d37`, `F-27`/`F-28`: `0` DB-Resets, `0` Agenten-Kills, `0` Löschungen, `bound_local_crates_count() == 28` + `pub mod monitor;`).
+
+- **Aktive Dual-Azure-Topologie (`v25.2`):** Primary `shadow-azure-primary` (`20.91.202.61`, `swedencentral`), Heavy Verifier `gcp-spot-recovery` (`48.217.232.252`, `eastus`), Jetson (`192.168.178.36`), LAN-PC (`192.168.178.41`); historisch deallokiert: `20.55.83.42`, `40.90.237.97`.
+- **SSOT- & Memory-Hygiene:** `37` Member-Memory-JSONs (`docs/memory/members/*.json`) mit `active_topology_v25_2` versehen und alte aktive Zieladressen bereinigt; `docs/00-NAVIGATION-HUB.md`, `config/environments.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/00-MASTER-INDEX.json`, `docs/progress.json` und `docs/coordination.json` synchronisiert; `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json` neu generiert.
+- **Lokale Verifikations-Gates:** `gitops_guard.py check-protection`, `run_navigation_and_index_checks.py`, `pytest tests/test_movy_multi_role_subcommands.py -q`, `sonar analyze secrets` (`0` Secrets), `python -m json.tool` auf allen geänderten JSONs.
+- **Commit-Disziplin:** Kein lokaler Commit vor Bestätigung aller 3 VM-Worker durch `@coordinator`.
+- **Evidenzgrenze:** **`E2=0`, `E3=0`, `full_loop_accepted=false`**.

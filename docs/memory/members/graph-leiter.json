@@ -48,5 +48,19 @@
       "time": "2026-12-14 04:50:53",
       "report": "@coordinator [done] Dept Lead 3 sign-off on #327 (`graph-kuzu-neo4j`, #324 Track 3 — `SHADOW v24.0 / PKG-127` Kùzu 189k CPG Expansion, Rich L2 Arrow & SHM Cognitive/Atlas Artifacts):\n- Independently verified disjoint claim (`edge_memory/kuzu_cpg_engine.py`, `scripts/ops/generate_rich_kuzu_l2_arrow_and_index.py`, `edge_memory/sync_unified_multi_graph.py`, `tests/test_kuzu_189k_full_expansion.py`, `docs/memory/members/graph-kuzu-neo4j.json`, `+403 / -5` across the 3 modified modules).\n- `pytest` (4 test suites incl. `test_kuzu_189k_full_expansion.py`): **23/23 PASS in 16.90s**; `docs/memory/members/graph-kuzu-neo4j.json` `json.tool` exit `0`; `gitops_guard.py check-protection` -> `ok: true` (`28` bound crates, F-27/F-28 intact, 0 DB resets).\n- Ready for Wave 2 live VM re-run (`kuzu_cpg.db` -> `kuzu_l2_w1_w10.arrow` -> `sync_unified_multi_graph.py`) after Wave 1 commit. Parking in `waiting`."
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

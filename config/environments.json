@@ -1,8 +1,8 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-13T23:27:00+01:00",
-  "active_pkg": "PKG-125",
-  "completed_through_pkg": "PKG-125",
+  "updated_at": "2026-12-20T22:05:00+01:00",
+  "active_pkg": "PKG-129B",
+  "completed_through_pkg": "PKG-129",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
   "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–46 in docs/plans/sections/README.md & docs/plans/canonical_brain_plans/README.md)",
   "active_stage_dir": "docs/plans/stages",
@@ -30,7 +30,9 @@
     "STAGE-20: PKG-96..104 (Master-Unifikation v21.0: E2_tech Entkopplung ohne >$100 Sperre, Heilung 9 Feedback-Glieder, Port-Entflechtung :9002/:9005 frei/:9006, Nativer DuckPGQ/Neo4j BQ-Ersatz, 4-Knoten-Topologie — DONE)",
     "STAGE-21: PKG-105..114 (Dual-GCP Frankfurt Topologie, 10-Worker Movy nice 5 + Online-Hydrierung, :9006 Patched Fork auf Node 2, :9005 FREI auf Node 1, Kùzu CPG AST 78k & Neo4j 5.26, Azure archiviert, SSOT konsolidiert — DONE)",
     "STAGE-22: PKG-115..124 (Multi-Role Movy 6x Fuzz/2x Tree/1x Static/1x Tx, Node 2 Vollast & SMT/Skry/Knowdit Offload, 127 Schranken-Beseitigung für E2_TECHNICAL, RAM-Hydrator, Kùzu/Neo4j Cartesian Fix — VERIFIED & DEPLOYED ON c34dd2a8 / 9b4ceaec)",
-    "STAGE-23: PKG-125 (Voll-Live-Aktivierung v23.1, Persistente SSD-Backups Node 1/2, Paritäts-Audit 6.983 Dateien, Zero-E3 Ehrlichkeit, Timeout-Härtung — COMPLETED & VERIFIED ON 9b4ceaec)"
+    "STAGE-23: PKG-125 (Voll-Live-Aktivierung v23.1, Persistente SSD-Backups Node 1/2, Paritäts-Audit 6.983 Dateien, Zero-E3 Ehrlichkeit, Timeout-Härtung — COMPLETED & VERIFIED ON 9b4ceaec)",
+    "STAGE-24: PKG-128 (SHADOW v25.0 Dual-Azure Spot-SSD, 9-DB Memory, Cosmos DB, Foundry IQ & OpenClaw Nodes — SSOT SYNCED)",
+    "STAGE-25: PKG-129 / PKG-129B (SHADOW v25.1/v25.2 Full Framework Recovery, 7-Point Parity, Helium Medium & SSOT Hygiene — ACTIVE)"
   ],
   "planes": {
     "DEVELOPMENT": {
@@ -84,7 +86,7 @@
         "log_analytics": "log-shadowsdsd-vnseyws44exd2",
         "app_insights": "appi-shadowsdsd-3827"
       },
-      "operational_status": "PROVISIONING_V25_AZURE_ONLY",
+      "operational_status": "ACTIVE_RUNNING_V25_2 (Dual-Azure Primary 20.91.202.61, swedencentral)",
       "reachability_note": "Reachable via ssh -i ~/.ssh/id_rsa azureuser@20.91.202.61; static IP ip-shadow-azure-primary",
       "verified_mainnet_fork_checkpoint": 341905794
     },
@@ -100,7 +102,7 @@
         "neo4j.service (:7687/:7474)",
         "openclaw-node.service"
       ],
-      "operational_status": "ACTIVE_RUNNING_V25_ONBOARDING (Standard_E8ds_v4, eastus, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9)",
+      "operational_status": "ACTIVE_RUNNING_V25_2 (Standard_E8ds_v4, eastus, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9)",
       "reachability_note": "Reachable via ssh -i ~/.ssh/id_rsa azureuser@48.217.232.252",
       "historical_archive_nodes": [
         "40.90.237.97 (DEALLOCATED_HISTORICAL)",
@@ -161,7 +163,7 @@
       ],
       "reachability_note": "Reachable via gcloud compute ssh shadow-spot-recovery --project=cs-poc-ztew0bop6s0tpsplajemt7d --zone=europe-west3-a --tunnel-through-iap",
       "historical_suspended_node": "shadow-spot-control (project-6edb9a2f-24f9-4dec-a8c, SUSPENDED_HISTORICAL)",
-      "verification_readback": "4/4 unthrottled systemd units active on commit 45198926, controller sha256 1356c367..., Cloud NAT shadow-poc-nat, live SSH bridge to Azure 20.55.83.42 verified."
+      "verification_readback": "4/4 unthrottled systemd units active on commit 45198926, controller sha256 1356c367..., Cloud NAT shadow-poc-nat, live SSH bridge to historical Azure 20.55.83.42 (DEALLOCATED_HISTORICAL) verified."
     },
     "ELASTIC_CLOUD_POC": {
       "role": "Elastic Cloud POC Marketplace Indexer & Hybrid Search",

@@ -2394,5 +2394,37 @@
       "core_loop_accepted": true,
       "full_loop_accepted": false
     }
+  },
+  "pkg129b_v25_2_full_7point_parity_and_helium_medium_2026_12_20": {
+    "pkg": "PKG-129B",
+    "version": "v25.2",
+    "date": "2026-12-20",
+    "base_head": "30768d37ccadc30ee0abaa3aa7a6cd9955feb59a",
+    "status": "SSOT_HYGIENE_VERIFIED_AWAITING_VM_WORKERS",
+    "active_topology": {
+      "primary_vm": "20.91.202.61 (shadow-azure-primary, swedencentral)",
+      "heavy_vm": "48.217.232.252 (gcp-spot-recovery, eastus)",
+      "jetson": "192.168.178.36",
+      "lan_pc": "192.168.178.41",
+      "historical_deallocated_ips": [
+        "20.55.83.42",
+        "40.90.237.97"
+      ]
+    },
+    "ssot_updates": {
+      "member_memory_jsons_updated": 37,
+      "navigation_hub": "docs/00-NAVIGATION-HUB.md",
+      "environments": "config/environments.json",
+      "capsule": "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
+      "master_index": "docs/00-MASTER-INDEX.json",
+      "master_plan_section": "§ 57",
+      "implementation_plan_chapter": "Kapitel 52"
+    },
+    "evidence": {
+      "E2": 0,
+      "E3": 0,
+      "core_loop_accepted": true,
+      "full_loop_accepted": false
+    }
   }
 }

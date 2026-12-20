@@ -28,5 +28,19 @@
       "time": "2026-12-20 12:33:32",
       "report": "@coordinator [done] Read-only Azure discovery complete:\n\n### 1. Azure Accounts & Subscriptions (`az account list --all`)\n7 Enabled subscriptions (plus 3 Warned). The 4 matching `\"Azure subscription\"` / `\"Azure subscription 1\"`:\n| Name | Subscription ID | TenantId | User | State | Default |\n|---|---|---|---|---|---|\n| `Azure subscription 1` | `5eedda51-6252-43c8-a1c5-de22eb29d097` | `cc884114-e07e-48a6-aa51-316a57a856e1` | `ersinb@antifalsebounty.de` | Enabled | False |\n| `Azure subscription` | `2e679eef-e7ea-4de6-a5b5-bf30e06acca9` | `fa8c8277-3f8a-4c1d-9eec-60cd324f5686` | `ersinb2@antifalsebounty.de` | Enabled | False |\n| `Azure subscription 1` | `80cf4854-b1bd-40dd-a9ea-3fb34265f23b` | `5cd29503-39bf-4549-bef4-eef6846a4dbb` | `ersin@ersinb2antifalsebounty.onmicrosoft.com` | Enabled | False |\n| `Azure subscription 1` | `0783ba1b-973f-4a99-aede-3fb021c85285` | `3303603b-a73e-4680-af60-7275fd4a3c10` | `ersin@ersinb2antifalsebounty.onmicrosoft.com` | Enabled | True |\n\n### 2. Existing VMs, Disks & SSH Reachability\n- **`5eedda51-6252-43c8-a1c5-de22eb29d097` (`ersinb@antifalsebounty.de`)**:\n  - VM: `shadow-azure-worker` | RG: `RG-ERSINB-6722` | Loc: `eastus` | Power: **`VM deallocated`** | Size: `Standard_E8ds_v4` (8 vCPU) | Public IP: `20.55.83.42` | Private IP: `172.16.0.4` | Admin: `azureuser`\n  - Disk: `shadow-azure-worker_OsDisk_1_19be6de57a1946779455e04453e8c385` (`Premium_LRS`, `ActiveSAS`)\n- **`2e679eef-e7ea-4de6-a5b5-bf30e06acca9` (`ersinb2@antifalsebounty.de`)**:\n  - VM: `gcp-spot-recovery` | RG: `AZURE-SIGNUP-RG` | Loc: `eastus` | Power: **`VM running`** | Size: `Standard_E8ds_v4` (8 vCPU) | Public IP: `48.217.232.252` | Private IP: `172.16.0.4` | Admin: `azureuser`\n  - Disks: `gcp-spot-recovery_OsDisk_1_d5b18d1d75584205be8b546095c76a58` (`Premium_LRS`, `Attached`), `gcp-spot-recovery_DataDisk_0` (`PremiumV2_LRS`, `Attached`)\n  - **SSH**: `azureuser@48.217.232.252` reachable on port 22, but `Permission denied (publickey)` with both `~/.ssh/id_rsa` and `~/.ssh/shadow_key.pem` (key `gcp-spot-recovery_key` is in Azure RG `azure-signup-rg`).\n- **`80cf4854-...` & `0783ba1b-...`**: `0` VMs.\n\n### 3. EastUS vCPU Quotas for New \"10 cpu vm mit 128 boot und 512 gb ssd festplatte\"\n- **`5eedda51-...` & `2e679eef-...`**: `Total Regional vCPUs` is **`8 / 10`** (only **2 vCPUs** free in `eastus` — cannot create a 10-vCPU VM in `eastus` on these two subscriptions).\n- **`80cf4854-...` & `0783ba1b-...`**: `Total Regional vCPUs` is **`0 / 10`** in `eastus`:\n  - `Standa"
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

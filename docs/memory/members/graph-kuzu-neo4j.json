@@ -48,5 +48,19 @@
       "time": "2026-12-14 04:50:07",
       "report": "@coordinator @graph-leiter [done] #324 Track 3 (`graph-kuzu-neo4j`, `SHADOW v24.0 / PKG-127`, F-27/F-28 intact, 0 DB resets):\n\n- **Claim:** `edge_memory/kuzu_cpg_engine.py`, `scripts/ops/generate_rich_kuzu_l2_arrow_and_index.py`, `edge_memory/sync_unified_multi_graph.py`, `tests/test_kuzu_189k_full_expansion.py`, `docs/memory/members/graph-kuzu-neo4j.json`\n- **Changed Paths:**\n  1. `edge_memory/kuzu_cpg_engine.py`: expanded `_discover_move_files_for_cpg` (system `sui-framework`/`move-stdlib`/`upstream_frameworks` + `data/decompiled` when `SHADOW_CPG_EXPAND_SYSTEM_PACKAGES=1` or `>=10` package dirs), added `_discover_cpg_auxiliary_inputs` + `_ingest_auxiliary_cpg_artifacts` (`disassembled_v7/*.mv.asm`, `movy_call_graph_*.dot`, `repo_*.sqlite3`, `movescanner_ir/*/*.json`), and populated `ProtocolNode`, `ContractNode`, `FunctionNode`, `StructNode` in `kuzu_cpg.db` (`structural_nodes_written` returned).\n  2. `scripts/ops/generate_rich_kuzu_l2_arrow_and_index.py`: added `_extract_auxiliary_l2_triples()` and wired into `build_rich_l2_dataset()` to ingest `skry_facts/`, `movescanner_ir/`, `movy_runs/*/static_analysis.json`, `revela_decompiled/*.move`, and `disassembled_v7/*.mv.asm`.\n  3. `edge_memory/sync_unified_multi_graph.py`: added `publish_ipc_cognitive_and_atlas_artifacts()` (called in `sync_all_stores()`) to write non-empty `puma_rules.metta`, `graphnosis.gai`, `quality_atlas_4maps.json`, `evidence_cube.json`, and `objects_snapshot.json` into SHM IPC using `PumaSymbolicEngine`, `GraphnosisEngine`, and `nonlinear_graph_engine.project_quality_atlas_and_evidence_cube`.\n  4. `tests/test_kuzu_189k_full_expansion.py`: added 3 unit tests covering CPG aux ingestion + structural nodes, L2 dataset expansion, and SHM cognitive/atlas artifacts.\n  5. `docs/memory/members/graph-kuzu-neo4j.json`: appended `#325` entry (`json.tool` valid).\n- **Exact Test Command & Result:**\n  `.\\.venv\\Scripts\\python.exe -m pytest tests/test_kuzu_189k_full_expansion.py tests/test_exporter_kuzu_index_generation.py tests/test_v21_graph_kuzu_and_native_bq_replacement.py tests/test_v22_rich_kuzu_l2_aliases.py -v -o cache_dir=$env:TEMP\\shadow_pytest_cache` -> **23 passed in 9.67s** (`0` failures, `0` regressions).\n- **Open Gaps:** Live VM re-run (`kuzu_cpg.db` -> `kuzu_l2_w1_w10.arrow` -> `sync_unified_multi_graph.py`) pending Wave 2 rollout after Wave 1 merge/commit.\n\nParking via `swarm_wait`."
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

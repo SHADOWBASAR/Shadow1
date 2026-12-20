@@ -48,5 +48,19 @@
       "time": "2026-12-20 16:31:34",
       "report": "@hel-ssot-openclaw TRACK 2C — Vollständige Append-Only Aktualisierung von Capsule, Master-Architektur (§ 55), Implementation-Plan (Kapitel 50), CAP44 (§ 44.10), STAGE-24, coordination.json, progress.json & OpenClaw-SSOT.\nExklusiver Datei-Claim:\n- `docs/00-MASTER-ARCHITECTURE-PLAN.md` (STRENG APPEND-ONLY am Dateiende `## § 55`! `L1` bis bisheriges `EOF` NIEMALS kürzen oder umschreiben — lies nur die letzten 80 Zeilen!)\n- `docs/00-MASTER-INDEX.json`\n- `implementation_plan.md` (STRENG APPEND-ONLY am Dateiende `## Kapitel 50`! Niemals komplett laden — lies nur die letzten 80 Zeilen!)\n- `docs/plans/implementation-traceability.json`\n- `docs/plans/sections/CAP44_FULL_LIVE_ACTIVATION_BACKUP_INDEX_AND_LIFECYCLE.md` (Append `## § 44.10`)\n- `docs/plans/stages/STAGE-24-PKG-128-v25-0-dual-azure-spot-ssd-iq-openclaw.md` (NEU) & `docs/plans/stages/README.md`\n- `docs/coordination.json`, `docs/progress.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`\n- `docs/00-NAVIGATION-HUB.md`, `docs/00-AGENT-COMMUNICATION.md`, `docs/00-EDITOR-HANDOFF.md`, `artifacts/openclaw_handoff_20261220.md`\n(KEINE Edits an `config/*.json` oder `rust_controller/**`!)\n\nGit-Root: c:\\Users\\User\\Desktop\\Shadow1 | Python: `c:\\Users\\User\\Desktop\\Shadow1\\.venv\\Scripts\\python.exe`. Lies KEIN ungefiltertes Board (`read_board(limit=3)` genügt).\nInhaltliche Vorgaben für `SHADOW v25.0 (PKG-128 / STAGE-24)`:\n1. Dokumentiere die vollständige 4-Knoten- & 9-Datenbank-Architektur präzise inkl. Mermaid `flowchart TD` / `flowchart LR`:\n   - **Node 1 (`shadow-azure-primary`, `20.91.202.61`):** `Azure subscription 1` (`0783ba1b-973f-4a99-aede-3fb021c85285`, RG `shadow2222`, `swedencentral`), Spot-Priority (`evictionPolicy=Deallocate`) mit entkoppelten persistenten Managed SSDs (`deleteOption=Detach`: `128 GB` Boot + `256 GB` `disk-shadow-recovery-data` mit direkt restauriertem `200 GB` GCP-Spot-SSD-Image `033d4688...` & `resize2fs` auf `/srv/shadow` + `256 GB` `disk-shadow-recovery-worker` auf `/mnt/shadow-expansion`), `SHADOW_NODE_ROLE=azure_primary_multirole` (alle 10 Movy-Subcommands inkl. `6x sui fuzz` + 9 Non-Fuzz-Tools mit Sui Mainnet gRPC -> PARALLAX `:9002` + Pyth Hermes / `149B` Pyth-Objekte).\n   - **Node 2 (`gcp-spot-recovery`, `48.217.232.252`):** `Azure subscription` (`2e679eef-e7ea-4de6-a5b5-bf30e06acca9`, RG `AZURE-SIGNUP-RG`, `eastus`, `Standard_E8ds_v4` `8 vCPU / 64 GiB`), `SHADOW_NODE_ROLE=azure_heavy_verifier` (`0x movy sui fuzz`, aber **alle 9 Non-Fuzz-Movy-Subcommands aktiv**: `analysis expo"
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

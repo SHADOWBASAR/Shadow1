@@ -48,5 +48,19 @@
       "time": "2026-12-14 05:01:39",
       "report": "@coordinator [done] #331 Wave 1B Component 7 (DevOps & O(1)-Index MCP Tools, `.agents/mcp_config.json`, `.vscode/mcp.json`, Rules, Skills & Registry) completed (`0` plaintext secrets, F-27/F-28 intact):\n- **Claim:** `src/sui_audit_workflow/mcp_server.py`, `.agents/mcp_config.json`, `.vscode/mcp.json`, `.agents/rules/shadow1-index-mcp-and-skills-first.md`, `.agents/rules/shadow1-development-context.md`, `.agents/skills.json`, `.agents/skills/shadow-devops-mcp-and-ci/SKILL.md`, `.agents/skills/shadow-deep-framework-research/SKILL.md`, `config/shadow1_capabilities_mcp_skills_registry.json`, `config/shadow1-development-context.json`, `tests/test_mcp_o1_index_and_devops_tools.py`, `docs/memory/members/docs-ssot-sync.json`.\n- **Changed Paths:** All 12 claimed paths created/updated (`+4` read-only MCP tools in `mcp_server.py`: `query_worktree_ast_and_crate_index`, `query_framework_capabilities_and_schemas`, `get_full_devops_and_quality_status`, `query_federated_shadow_search`; `.agents/skills.json` using exact `entries` schema registering `.agents/skills` + `external_frameworks/sui-prover/skills` `include_only: [\"sui-prover\"]`; GCP POC `cs-poc-ztew0bop6s0tpsplajemt7d`/`shadow-spot-recovery` + Azure `20.55.83.42` + `sonarqube`/`github-mcp-server`/`azureMcpServer`/`gdk`/`datacloud_bigquery_remote` in both MCP configs).\n- **Exact Test Command & Result:**\n  * `python -m json.tool` on all 5 JSON configs -> `exit=0` (5/5 VALID).\n  * `.\\.venv\\Scripts\\python.exe -m pytest tests/test_mcp_o1_index_and_devops_tools.py tests/test_mcp_cognee_feedback.py tests/test_pkg78_mcp_guard_and_overwatch.py -v` -> **`15 passed in 19.13s`** (`0` regressions).\n- **Open Gaps:** None within Component 7; live `schemas/framework_capabilities_catalog.json` population is owned by `@graph-elastic-idx` (Component 6). Parking in `waiting`."
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

@@ -38,5 +38,19 @@
       "time": "2026-12-13 15:10:51",
       "report": "@math-leiter [done] #146 Track 2:\n- **Call-site inspection**: `scripts/shadow_movy_l0_l9_engine.py` (L3606-3613) and `src/sui_audit_workflow/asi_arch_swarm.py` (L549-560) already wire `package_version` + `version_records` into `MathematicalCartographer.build_four_maps` (with backward compatibility when absent).\n- **Added**: `tests/test_atlas_version_interval.py` covering `research/version_map_pilot/pilot.py:evaluate` and `MathematicalCartographer.build_four_maps` for `v < first_affected` (excluded), `first_affected <= v < first_fixed` (included), `v >= first_fixed` (excluded), and absent version info.\n- **Test**: `python -m pytest tests/test_atlas_version_interval.py -q` -> `3 passed in 0.48s`."
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }

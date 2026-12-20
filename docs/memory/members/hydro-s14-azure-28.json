@@ -6,7 +6,7 @@
   "updated_at": "2026-11-28T21:02:00Z",
   "status": "done",
   "azure": {
-    "host": "azureuser@40.90.237.97",
+    "host": "azureuser@48.217.232.252 (superseded; historical 40.90.237.97 deallocated)",
     "release_path": "/opt/shadow/releases/cab4b230",
     "rollback_anchor": "/opt/shadow/releases/d9b373b9",
     "current_symlink": "/opt/shadow/releases/cab4b230",
@@ -28,8 +28,14 @@
     "sui_local_fork": {
       "version": "sui 1.84.2-fdbc1e0e2ed8",
       "working_dir": "/srv/shadow/prod/sui_local_fork",
-      "ports_listening": ["127.0.0.1:9005", "127.0.0.1:9002"],
-      "services": ["shadow-sui-local-fork.service (active)", "shadow-sui-9002-bridge.service (active)"],
+      "ports_listening": [
+        "127.0.0.1:9005",
+        "127.0.0.1:9002"
+      ],
+      "services": [
+        "shadow-sui-local-fork.service (active)",
+        "shadow-sui-9002-bridge.service (active)"
+      ],
       "readback": "HTTP/1.1 404 (sui-node/unknown, x-sui-checkpoint-height=1383, gRPC/HTTP2 live)"
     },
     "protocols_and_kuzu": {
@@ -77,7 +83,10 @@
         "runs_path": "/dev/shm/shadow_ipc/gcp_dynamic_movy17_runs.json",
         "fork_reachable": true,
         "ram_avail_mb": 52000,
-        "selected": ["scallop_protocol (score 7.273194, fuzz rc=0, 1175 execs, 26.10/s)", "cetus_clmm (score 6.876168, fuzz rc=101)"]
+        "selected": [
+          "scallop_protocol (score 7.273194, fuzz rc=0, 1175 execs, 26.10/s)",
+          "cetus_clmm (score 6.876168, fuzz rc=101)"
+        ]
       },
       "verify_e2_ptb_on_parallax_9005": {
         "rc": 1,
@@ -89,6 +98,21 @@
       "knowdit_semantics_sample": "status=Completed, process_exit=0, verdict=NoWitness, duration=326-332ms",
       "graph_action_loop_sample": "target=DeepBook_v3::tick_pricing_reference_data::priced_at_ms sbf_prior=0.2000 katz=0.2302 attack_path=0.7500 knowdit_flags=162 -> graph_action_boost=0.0798",
       "active_movy_orchestrator_workers": 8
-    }
+    },
+    "historical_deallocated_host": "azureuser@40.90.237.97 (DEALLOCATED_HISTORICAL)"
+  },
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
   }
 }

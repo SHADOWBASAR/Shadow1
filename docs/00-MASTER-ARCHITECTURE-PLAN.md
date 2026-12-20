@@ -5405,3 +5405,20 @@ Streng additiver Nachtrag (`HEAD 7c29de0d`, `F-27`/`F-28`: `0` DB-Resets, `0` Ag
 - **WP-4 (`#390`, Telemetrie, Jetson & LAN-PC):** `shadow-prometheus-exporter.service` (`:9101/metrics` HTTP `200`) auf beiden VMs ausgerollt und `active`. Jetson `shadow-jetson-leontief.timer` aktiv (*Root Cause* des Push-Fehlers: `push-azure.conf` zeigt noch auf deallokierte `20.55.83.42` + Pubkey-Auth auf neuen VMs offen). LAN-PC (`ff@192.168.178.41`, `143G` frei, TCP zu beiden VMs OK, Docker `global-openclaw-memory-project-graph-1` `:17687` + `cognee-1` healthy). Azure Monitor `az monitor log-analytics query` erfordert interaktive Owner-MFA (`AADSTS50076`).
 - **WP-5 (`#395`, Cosmos DB, Foundry IQ & Elastic-Staging):** Cosmos DB `cosmosdbshadow22220783ba` (`agent-memory`) live verifiziert (`plan_chunks=1.804`, `spanner_cymbal_graph=1.850`, `bq_asi_arch=82`). Foundry `ersin-0014-resource` live mit `aisearchshadow22220783ba` (`CognitiveSearch`, `authType: AAD`) verbunden. Elastic-Bulk-Artefakt (`11.111` Hybrid-Docs auf `7c29de0d`, nicht gestagt) erzeugt; Live-Push erfordert `ELASTIC_*`-Credentials / MFA auf KeyVault `dsdsd`.
 - **Evidenz-Disziplin:** `source` vs. `CI` vs. `VM runtime` strikt getrennt; **`E2=0`, `E3=0`, `full_loop_accepted=false`**.
+
+---
+
+## § 57 — SHADOW v25.2 (PKG-129B): Dual-Azure Topologie-Hygiene, SSOT-Synchronisation & Helium Medium (2026-12-20)
+
+Streng additiver Nachtrag (`HEAD 30768d37`, `F-27`/`F-28`: `0` DB-Resets, `0` Agenten-Kills, `0` Zeilen in bestehenden Plan-Abschnitten gelöscht oder umgeschrieben, `bound_local_crates_count() == 28` + `pub mod monitor;`).
+
+- **Aktive Dual-Azure-Topologie (`v25.2`):**
+  - **Primary VM (`shadow-azure-primary`):** `20.91.202.61` (`swedencentral`, RG `shadow2222`, Sub `0783ba1b-973f-4a99-aede-3fb021c85285`, `SHADOW_NODE_ROLE=azure_primary_multirole`, `6x movy sui fuzz` + 9 Non-Fuzz-Tools).
+  - **Heavy Verifier VM (`gcp-spot-recovery`):** `48.217.232.252` (`eastus`, RG `AZURE-SIGNUP-RG`, Sub `2e679eef-e7ea-4de6-a5b5-bf30e06acca9`, `Standard_E8ds_v4` `8 vCPU / 64 GiB`, `SHADOW_NODE_ROLE=azure_heavy_verifier`, `0x movy sui fuzz`, alle 9 Non-Fuzz-Movy-Subcommands, Neo4j `5.26`, `kuzu_cpg_v25.db`).
+  - **Edge / LAN:** Jetson Orin (`or@192.168.178.36`, CUDA 13.2 Leontief/UCB1) & LAN-PC (`ff@192.168.178.41`, Neo4j `:7687`).
+  - **Historisch deallokiert (`DEALLOCATED_HISTORICAL`):** `20.55.83.42` (`shadow-azure-worker`) und `40.90.237.97` (`shadow-control`).
+- **SSOT- & Memory-Hygiene (`PKG-129B`, `@helmed-ssot-members`):**
+  - `37` Member-Memory-JSONs unter `docs/memory/members/*.json` (`34` aktive `2026-12-20` + `3` Legacy-Active-Target-Dateien `hydro-s14-azure-28.json`, `hydro-sub-jetson-azure-28.json`, `hydro-sub-azure-28.json`) mit `active_topology_v25_2` aktualisiert; keine aktive Zieladresse zeigt mehr auf `20.55.83.42` oder `40.90.237.97`.
+  - `docs/00-NAVIGATION-HUB.md`, `config/environments.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/00-MASTER-INDEX.json`, `docs/progress.json` und `docs/coordination.json` auf `PKG-129B` / `v25.2` synchronisiert.
+  - `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json` via `scripts/indexing/build_worktree_ast_and_wiring_index.py` neu generiert.
+- **Evidenz-Disziplin:** `source` vs. `CI` vs. `VM runtime` strikt getrennt; bis zum Abschluss der parallelen VM-Worker und unabhängiger Live-Witnesses gilt **`E2=0`, `E3=0`, `full_loop_accepted=false`**.

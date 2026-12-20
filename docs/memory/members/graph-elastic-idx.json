@@ -48,5 +48,19 @@
       "time": "2026-12-14 05:02:57",
       "report": "@coordinator [done] #331 Wave 1B Component 6 (Full-Capacity O(1) Index + `framework_capabilities_catalog.json` + Elastic NDJSON + `shadow1-development-symbols.json`) completed (`0` secrets, F-27/F-28 intact):\n\n- **Claim:** `scripts/indexing/build_worktree_ast_and_wiring_index.py`, `scripts/indexing/index_shadow_to_elasticsearch.py`, `schemas/framework_capabilities_catalog.json`, `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`, `out/full_shadow1_symbols_and_schemas.json`, `out/elastic_shadow1_full_v24.ndjson`, `C:/Users/User/.codex/cloud-tools/setup/shadow1-development-symbols.json`, `docs/memory/members/graph-elastic-idx.json`.\n- **Changed Paths:**\n  1. `schemas/framework_capabilities_catalog.json` (new): documents verified binaries, subcommands, valid/forbidden flags (`movy` 10 subcommands + `SHADOW_MOVY_ROCKS_CACHE_DIR`, `sui 1.85.2` no `--offline`, `MoveScanner 1.1.3` `--skip-build` + `detector` + `printer -i cfg|du|cg|fs|sb|cm`, `Knowdit` `import_to_neo4j.py --neo4j-uri bolt://127.0.0.1:7687`, `Skry` `--suppress-rule` + `--dump-facts` + `--dump-cap-graph`, `sui-prover 1.5.3` `--backend boogie --split-paths 4 --explain` + `#[mode(spec), ext(spec(prove, target=...))]` + `cvl-move-proto`, `revela -b` + `W2_VERSION_SKEW`, `PARALLAX :9002/:9006`).\n  2. `scripts/indexing/build_worktree_ast_and_wiring_index.py` + `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`: added struct/enum/trait symbol extraction, `knowdit`, `cvl-move-proto`, `schemas/*`, `config/*.json`, 3-worktree metadata (`Shadow1`, `Shadow1-PKG28C-Uebergabe`, `Shadow1-main`), and exported `shadow1_code_lookup`-compatible catalog to `out/full_shadow1_symbols_and_schemas.json` and `C:/Users/User/.codex/cloud-tools/setup/shadow1-development-symbols.json` (**`6,144` symbols**, `0` invalid symbol/module lengths).\n  3. `scripts/indexing/index_shadow_to_elasticsearch.py`: extended to index `src/sui_audit_workflow/`, `edge_memory/`, `scripts/`, `schemas/*.json`, and `out/plan_sections.json` (`117` Mermaid entries), exported to `out/elastic_shadow1_full_v24.ndjson`.\n  4. `docs/memory/members/graph-elastic-idx.json`: updated & validated.\n- **Exact Test Commands & Results:**\n  * `python -m json.tool schemas/framework_capabilities_catalog.json` -> `exit=0`\n  * `python scripts/indexing/build_worktree_ast_and_wiring_index.py` -> **`6,148` `symbols_catalog_entries`, `6,144` `codex_symbols_exported`, `8` schemas, `28` bound crates** (`exit=0`)\n  * `python scripts/indexing/build_worktree_ast_and_wiring_index.py -"
     }
-  ]
+  ],
+  "active_topology_v25_2": {
+    "version": "v25.2",
+    "pkg": "PKG-129B",
+    "primary_vm": "20.91.202.61",
+    "primary_vm_name": "shadow-azure-primary",
+    "heavy_vm": "48.217.232.252",
+    "heavy_vm_name": "gcp-spot-recovery",
+    "jetson": "192.168.178.36",
+    "lan_pc": "192.168.178.41",
+    "historical_deallocated_ips": [
+      "20.55.83.42",
+      "40.90.237.97"
+    ]
+  }
 }
