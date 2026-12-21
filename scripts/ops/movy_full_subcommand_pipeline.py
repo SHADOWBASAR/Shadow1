@@ -1,0 +1,929 @@
+#!/usr/bin/env python3
+"""SHADOW v26.1 (PKG-133) — Full Multi-Role Movy Non-Fuzz Subcommand Pipeline.
+
+Executes all 9 non-fuzz Movy v0.0.4 subcommands across all 17+ Sui DeFi protocols
+with source-verified CLI flags, zero `|| true` error swallowing, real 8-link
+writeback (`movy_analysis.sqlite3`, `ipc_validation_queue`, `static_kuzu_facts.jsonl`,
+`.lcov` coverage, `.dot` graphs, `TestRunReport` v3 JSON), and role separation:
+
+- `--role vm1_dynamic`  (VM1 20.91.202.61, alongside 6 balanced `movy sui fuzz` workers):
+    `sui replay-seed` (real JSON seeds only, never `.bcs`),
+    `sui fuzz-one` (numeric u64 `--seed`, never a file path),
+    `sui test` (`--machine-output` + `--lcov`),
+    `sui trace-tx` (real checkpoint DeFi tx digests when available).
+- `--role vm2_analysis` (VM2 48.217.232.252, 0x fuzz Heavy Verifier):
+    `sui static-analysis` (rotating across all 17+ protocols -> `ipc_validation_queue` + `static_kuzu_facts.jsonl`),
+    `analysis export-repo-info` (into `movy_analysis.sqlite3`),
+    `analysis call-graph` & `analysis type-graph` (full protocol `.mv` modules),
+    `sui build-deploy` (strictly local offline verification, 0 mainnet tx),
+    `sui test` (`--machine-output` + `--lcov`).
+- `--role all`: runs all 9 non-fuzz subcommands sequentially.
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import time
+from typing import Any
+
+try:
+    import fcntl  # type: ignore[attr-defined]
+except ImportError:  # Windows unit tests
+    fcntl = None  # type: ignore[assignment]
+
+DEFAULT_CHECKPOINT = 341905794
+DEFAULT_EPOCH = 1302
+DEFAULT_EPOCH_MS = 1793923544619
+DEFAULT_RPC = "http://127.0.0.1:9002"
+
+# Canonical 17+ Sui Mainnet DeFi Protocol Package IDs (strictly excluding 0x1/0x2/0x3 stdlib)
+CANONICAL_PROTOCOL_PACKAGES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "cetus_clmm",
+        (
+            "0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb",
+            "0x75b2e9ecad34944b8d0c874e568c90db0cf9437f0d7392abfd4cb902972f3e40",
+        ),
+    ),
+    (
+        "deepbook",
+        (
+            "0x2c8d603bc51326b8c13cef9dd07031a408a48dddb541963357661df5d3204809",
+            "0xdee9",
+        ),
+    ),
+    (
+        "scallop_protocol",
+        (
+            "0xefe8b36d5b2e43728cc323298626b83177803521d195cfb11e15b910e892fddf",
+            "0x0e735f8c93a95722efd73521aca7a7652c0bb71ed1daf41b26dfd7d1ff71f748",
+        ),
+    ),
+    (
+        "suilend",
+        ("0xf95b06141ed4a174f239417323bde3f209b972f5930d8521ea38a52aff3a6ddf",),
+    ),
+    (
+        "navi_prime",
+        (
+            "0xd899cf7d2b5db716bd2cf55599fb0d5ee38a3061e7b6bb6eebf73fa5bc4c81ca",
+            "0x81c408448d0d57b3e371ea94de1d40bf852784d3e225de1e74acab3e8395c18f",
+        ),
+    ),
+    (
+        "bucket",
+        ("0xce7ff77a83ea0cb6fd39bd8748e2ec89a3f41e8efdc3f4eb123e0ca37b184db2",),
+    ),
+    (
+        "aftermath",
+        ("0xefe170ec0be4d762196bedecd7a065816576198a6527c99282a2551aaa7da38c",),
+    ),
+    (
+        "kriya",
+        ("0xa0eba10b173538c8fecca1dff298e488402cc9ff374f8a12ca7758eebe830b66",),
+    ),
+    (
+        "flowx",
+        ("0xba153169476e8c3114962261d1edc70de5ad9781b83cc617ecc8c1923191cae0",),
+    ),
+    (
+        "bluefin",
+        ("0x3492c874c1e3b3e2986e8c49c5839ec0259c53f9d5a0b3a4a0c31f0a69530963",),
+    ),
+    (
+        "turbos",
+        ("0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1",),
+    ),
+    (
+        "x_oracle",
+        (
+            "0x00b53b0f4174108627fbee72e2498b58d6a2714cded53fac537034c220d26302",
+            "0x8d97f1cd6ac663735be08d1d2b6d02a159e711586461306ce60a2b7a6a565a9e",
+        ),
+    ),
+    (
+        "haedal",
+        ("0xbfa140176092c276511536b55754b42979d2957a29927f20f4f5371e80b2a840",),
+    ),
+    (
+        "typus",
+        ("0x5d1f6f979e5325d362d615095f18c7d55b8a427f3e4f959a04917bc591e0b6a6",),
+    ),
+    (
+        "volo",
+        ("0x549e8b69270defbfafd4f94e17ec44cdbdd99820b33bda2278dea3b9a32d3f55",),
+    ),
+    (
+        "momentum",
+        ("0x70285592c97965e811e0c6f98dccc3a9c2b4ad854b3594faab9597ada267b860",),
+    ),
+    (
+        "walrus",
+        ("0xfdc88f7d7cf30afab2f82e8380d11ee8f70efb90e863d1de8616fae1bb09ea77",),
+    ),
+)
+
+# Gate A Rule 2 benign static-analysis lints that must NEVER pollute ipc_validation_queue
+BENIGN_STATIC_ORACLES = frozenset({"staticuncheckedreturn"})
+BENIGN_MODULE_SUBSTRINGS = ("string_tools", "_for_testing", "unit_test", "test_helpers")
+
+
+def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + f".tmp.{os.getpid()}")
+    tmp.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def is_valid_movy_json_seed(path: Path) -> bool:
+    """Strictly verifies a file is a real Movy JSON MoveFuzzInput seed (NEVER `.bcs`/`.metadata`)."""
+    name_lc = path.name.lower()
+    if (
+        not path.is_file()
+        or name_lc.endswith(".bcs")
+        or name_lc.endswith(".metadata")
+        or name_lc.endswith(".tmp")
+        or name_lc.endswith(".lock")
+        or name_lc in ("fuzz_meta.json", "args.json", "eval.json", "movy_internal_graph.json")
+        or not name_lc.endswith(".json")
+    ):
+        return False
+    try:
+        raw = path.read_bytes()
+    except OSError:
+        return False
+    if len(raw) < 16:
+        return False
+    stripped = raw.lstrip()
+    if not stripped.startswith(b"{"):
+        return False
+    try:
+        obj = json.loads(raw.decode("utf-8"))
+    except Exception:
+        return False
+    if not isinstance(obj, dict):
+        return False
+    # Movy MoveFuzzInput JSON carries sequence / commands / inputs / ptb keys
+    return any(k in obj for k in ("sequence", "commands", "inputs", "ptb", "calls"))
+
+
+def discover_real_json_seed_and_env(
+    runs_dir: Path, fallback_env_bin: Path
+) -> tuple[Path | None, Path | None, str]:
+    """Finds a valid Movy JSON seed (`crashes/` first, then `queue/`) and its matching `env.bin`."""
+    if not runs_dir.is_dir():
+        return None, None, ""
+    for subdir_name in ("crashes", "queue"):
+        for target_dir in sorted(runs_dir.iterdir()):
+            if not target_dir.is_dir():
+                continue
+            cand_dir = target_dir / "output_latest" / subdir_name
+            if not cand_dir.is_dir():
+                continue
+            try:
+                entries = sorted(
+                    cand_dir.iterdir(),
+                    key=lambda p: p.stat().st_mtime if p.exists() else 0.0,
+                    reverse=True,
+                )
+            except OSError:
+                continue
+            for cand in entries[:64]:
+                if is_valid_movy_json_seed(cand):
+                    local_env = target_dir / "output_latest" / "env.bin"
+                    env_bin = local_env if local_env.is_file() else (
+                        fallback_env_bin if fallback_env_bin.is_file() else None
+                    )
+                    if env_bin is not None:
+                        return cand, env_bin, target_dir.name
+    return None, None, ""
+
+
+def is_actionable_static_finding(finding: dict[str, Any]) -> bool:
+    """Gate A Rule 2 filter: skips benign `StaticUncheckedReturn`/`balance::join`/`string_tools` noise."""
+    oracle = str(finding.get("oracle") or "").strip().lower()
+    severity = str(finding.get("severity") or "").strip().lower()
+    extra = finding.get("extra") if isinstance(finding.get("extra"), dict) else {}
+    mod = str(extra.get("module") or finding.get("module") or "").lower()
+    fn = str(extra.get("function") or finding.get("function") or "").lower()
+    callee = str(extra.get("callee") or "").lower()
+    msg = str(extra.get("message") or finding.get("message") or "").lower()
+
+    if any(b in mod or b in fn for b in BENIGN_MODULE_SUBSTRINGS):
+        return False
+    if oracle in BENIGN_STATIC_ORACLES and severity in ("minor", "info", "low", ""):
+        return False
+    if "balance::join" in msg or "balance::join" in callee:
+        return False
+    if severity in ("critical", "high", "major", "medium"):
+        return True
+    # Any non-StaticUncheckedReturn oracle (e.g., Arithmetic, Reentrancy, Oracle, Privilege, FlashLoan, Object)
+    return bool(oracle and oracle not in BENIGN_STATIC_ORACLES)
+
+
+def parse_and_classify_static_findings(
+    json_path: Path, protocol_hint: str
+) -> tuple[int, list[dict[str, Any]]]:
+    """Reads `static_analysis.json` and returns `(total_count, actionable_findings)`."""
+    if not json_path.is_file():
+        return 0, []
+    try:
+        raw = json.loads(json_path.read_text(encoding="utf-8"))
+    except Exception:
+        return 0, []
+    items: list[dict[str, Any]]
+    if isinstance(raw, list):
+        items = [x for x in raw if isinstance(x, dict)]
+    elif isinstance(raw, dict):
+        seq = raw.get("findings") or raw.get("results") or raw.get("violations") or []
+        items = [x for x in seq if isinstance(x, dict)]
+    else:
+        items = []
+
+    actionable: list[dict[str, Any]] = []
+    for item in items:
+        if not is_actionable_static_finding(item):
+            continue
+        extra = item.get("extra") if isinstance(item.get("extra"), dict) else {}
+        mod_raw = str(extra.get("module") or item.get("module") or "unknown")
+        mod_short = mod_raw.split("::")[-1] if "::" in mod_raw else mod_raw
+        fn = str(extra.get("function") or item.get("function") or "unknown")
+        oracle = str(item.get("oracle") or "MovyStaticOracle")
+        severity = str(item.get("severity") or "Medium")
+        msg = str(extra.get("message") or item.get("message") or oracle)
+        actionable.append(
+            {
+                "protocol": protocol_hint,
+                "module_full": mod_raw,
+                "module": mod_short,
+                "function": fn,
+                "oracle": oracle,
+                "severity": severity,
+                "message": msg[:400],
+            }
+        )
+    return len(items), actionable
+
+
+def enqueue_movy_static_findings_to_bus(
+    bus_path: Path, findings: list[dict[str, Any]], checkpoint: int = DEFAULT_CHECKPOINT
+) -> int:
+    """CHECK-compliant `INSERT OR IGNORE` into `ipc_validation_queue` (`job_id='MOVY-SA-...'`)."""
+    if not findings or not bus_path.is_file():
+        return 0
+    con = sqlite3.connect(str(bus_path), timeout=5.0)
+    try:
+        cols = {row[1] for row in con.execute("PRAGMA table_info(ipc_validation_queue)").fetchall()}
+        if not cols or "job_id" not in cols:
+            return 0
+        now_ms = int(time.time() * 1000)
+        inserted = 0
+        for f in findings:
+            sig = f"{f['protocol']}::{f['module_full']}::{f['function']}::{f['oracle']}"
+            digest16 = hashlib.sha256(sig.encode("utf-8")).hexdigest()[:16]
+            job_id = f"MOVY-SA-{digest16}"
+            row_map: dict[str, Any] = {
+                "job_id": job_id,
+                "target_protocol": f["protocol"],
+                "target_module": f["module"],
+                "target_function": f["function"],
+                "checkpoint": checkpoint,
+                "status": "PENDING",
+                "evidence_tier": "E1",
+                "primary_source": "movy_static_analysis",
+                "source_tool": "movy_static_analysis",
+                "property_id": f"MOVY_SA_{f['oracle']}",
+                "defect_class": f["oracle"],
+                "severity": f["severity"].upper(),
+                "bayes_confidence": 0.62,
+                "created_at_ms": now_ms,
+                "updated_at_ms": now_ms,
+                "notes": f["message"],
+            }
+            use_cols = [c for c in row_map if c in cols]
+            placeholders = ",".join("?" for _ in use_cols)
+            sql = (
+                f"INSERT OR IGNORE INTO ipc_validation_queue ({','.join(use_cols)}) "
+                f"VALUES ({placeholders})"
+            )
+            try:
+                cur = con.execute(sql, [row_map[c] for c in use_cols])
+                if cur.rowcount and cur.rowcount > 0:
+                    inserted += 1
+            except sqlite3.IntegrityError:
+                # Fallback minimal column subset if a stricter CHECK constraint exists on an optional column
+                min_cols = [
+                    c
+                    for c in (
+                        "job_id",
+                        "target_protocol",
+                        "target_module",
+                        "target_function",
+                        "status",
+                    )
+                    if c in cols
+                ]
+                if len(min_cols) >= 4:
+                    try:
+                        cur = con.execute(
+                            f"INSERT OR IGNORE INTO ipc_validation_queue ({','.join(min_cols)}) "
+                            f"VALUES ({','.join('?' for _ in min_cols)})",
+                            [row_map[c] for c in min_cols],
+                        )
+                        if cur.rowcount and cur.rowcount > 0:
+                            inserted += 1
+                    except sqlite3.Error:
+                        continue
+        con.commit()
+        return inserted
+    finally:
+        con.close()
+
+
+def append_movy_static_kuzu_facts(facts_path: Path, findings: list[dict[str, Any]]) -> int:
+    """Atomically append-dedups Movy static-analysis findings to `static_kuzu_facts.jsonl`."""
+    if not findings:
+        return 0
+    existing: dict[str, dict[str, Any]] = {}
+    if facts_path.is_file():
+        for line in facts_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+                pid = str(rec.get("pattern_id") or "")
+                if pid:
+                    existing[pid] = rec
+            except Exception:
+                continue
+    before = len(existing)
+    ts = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    for f in findings:
+        sig = f"{f['protocol']}::{f['module_full']}::{f['function']}::{f['oracle']}"
+        pid = f"PAT_MOVY_SA_{hashlib.sha256(sig.encode('utf-8')).hexdigest()[:12]}"
+        existing[pid] = {
+            "pattern_id": pid,
+            "source_tool": "movy_static_analysis",
+            "protocol": f["protocol"],
+            "module": f["module"],
+            "function": f["function"],
+            "oracle": f["oracle"],
+            "severity": f["severity"],
+            "w_class": "W1_MOVY_STATIC_ANALYSIS",
+            "updated_at": ts,
+        }
+    facts_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = facts_path.with_suffix(f".jsonl.tmp.{os.getpid()}")
+    tmp.write_text(
+        "\n".join(json.dumps(v, sort_keys=True) for v in existing.values()) + "\n",
+        encoding="utf-8",
+    )
+    os.replace(tmp, facts_path)
+    return len(existing) - before
+
+
+def _run_cmd(cmd: list[str], timeout_s: int) -> dict[str, Any]:
+    t0 = time.monotonic()
+    try:
+        proc = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+        return {
+            "cmd": cmd,
+            "rc": proc.returncode,
+            "duration_s": round(time.monotonic() - t0, 3),
+            "stdout_tail": (proc.stdout or "")[-500:],
+            "stderr_tail": (proc.stderr or "")[-500:],
+        }
+    except subprocess.TimeoutExpired:
+        return {
+            "cmd": cmd,
+            "rc": -124,
+            "duration_s": round(time.monotonic() - t0, 3),
+            "stdout_tail": "",
+            "stderr_tail": f"TIMEOUT after {timeout_s}s",
+        }
+    except OSError as exc:
+        return {
+            "cmd": cmd,
+            "rc": -127,
+            "duration_s": round(time.monotonic() - t0, 3),
+            "stdout_tail": "",
+            "stderr_tail": str(exc),
+        }
+
+
+def build_subcommand_args_static_analysis(
+    movy_bin: str, rpc: str, checkpoint: int, onchains: list[str], out_dir: Path
+) -> list[str]:
+    return [
+        movy_bin,
+        "sui",
+        "static-analysis",
+        "-r",
+        rpc,
+        "-c",
+        str(checkpoint),
+        "--onchains",
+        ",".join(onchains),
+        "-o",
+        str(out_dir),
+    ]
+
+
+def build_subcommand_args_export_repo_info(
+    movy_bin: str, pkg_dir: Path, db_path: Path
+) -> list[str]:
+    db_url = f"sqlite://{db_path.as_posix()}?mode=rwc"
+    return [
+        movy_bin,
+        "analysis",
+        "export-repo-info",
+        "--package",
+        str(pkg_dir),
+        "--database-url",
+        db_url,
+    ]
+
+
+def build_subcommand_args_replay_seed(
+    movy_bin: str,
+    seed_json: Path,
+    env_bin: Path,
+    checkpoint: int,
+    epoch: int,
+    epoch_ms: int,
+    lcov_out: Path,
+) -> list[str]:
+    return [
+        movy_bin,
+        "sui",
+        "replay-seed",
+        "-s",
+        str(seed_json),
+        "-e",
+        str(env_bin),
+        "--checkpoint",
+        str(checkpoint),
+        "--epoch",
+        str(epoch),
+        "--epoch-ms",
+        str(epoch_ms),
+        "--trace",
+        "--lcov",
+        str(lcov_out),
+    ]
+
+
+def build_subcommand_args_fuzz_one(
+    movy_bin: str,
+    rpc: str,
+    checkpoint: int,
+    epoch: int,
+    epoch_ms: int,
+    onchains: list[str],
+    rng_seed: int,
+) -> list[str]:
+    return [
+        movy_bin,
+        "sui",
+        "fuzz-one",
+        "-r",
+        rpc,
+        "--checkpoint",
+        str(checkpoint),
+        "--epoch",
+        str(epoch),
+        "--epoch-ms",
+        str(epoch_ms),
+        "--onchains",
+        ",".join(onchains),
+        "--seed",
+        str(int(rng_seed)),
+        "--trace",
+    ]
+
+
+def build_subcommand_args_sui_test(
+    movy_bin: str,
+    rpc: str,
+    checkpoint: int,
+    epoch: int,
+    epoch_ms: int,
+    onchains: list[str],
+    rng_seed: int,
+    machine_out: Path,
+    lcov_out: Path,
+) -> list[str]:
+    return [
+        movy_bin,
+        "sui",
+        "test",
+        "-r",
+        rpc,
+        "--checkpoint",
+        str(checkpoint),
+        "--epoch",
+        str(epoch),
+        "--epoch-ms",
+        str(epoch_ms),
+        "--onchains",
+        ",".join(onchains),
+        "--seed",
+        str(int(rng_seed)),
+        "--trace",
+        "--machine-output",
+        str(machine_out),
+        "--lcov",
+        str(lcov_out),
+    ]
+
+
+def build_subcommand_args_build_deploy(
+    movy_bin: str,
+    checkpoint: int,
+    epoch: int,
+    epoch_ms: int,
+    onchains: list[str],
+    rng_seed: int,
+    lcov_out: Path,
+) -> list[str]:
+    return [
+        movy_bin,
+        "sui",
+        "build-deploy",
+        "--checkpoint",
+        str(checkpoint),
+        "--epoch",
+        str(epoch),
+        "--epoch-ms",
+        str(epoch_ms),
+        "--onchains",
+        ",".join(onchains),
+        "--seed",
+        str(int(rng_seed)),
+        "--lcov",
+        str(lcov_out),
+    ]
+
+
+def build_subcommand_args_trace_tx(movy_bin: str, tx_digest: str) -> list[str]:
+    return [movy_bin, "sui", "trace-tx", "-t", tx_digest, "--sequence", "--trace"]
+
+
+def build_subcommand_args_graph(
+    movy_bin: str, subcmd: str, modules_csv: str, dot_out: Path
+) -> list[str]:
+    if subcmd not in ("call-graph", "type-graph"):
+        raise ValueError(f"Unsupported movy analysis graph subcommand: {subcmd}")
+    return [movy_bin, "analysis", subcmd, "--modules", modules_csv, "--output", str(dot_out)]
+
+
+def _read_cursor(cursor_path: Path) -> int:
+    try:
+        data = json.loads(cursor_path.read_text(encoding="utf-8"))
+        return int(data.get("index", 0))
+    except Exception:
+        return 0
+
+
+def _write_cursor(cursor_path: Path, index: int) -> None:
+    atomic_write_json(cursor_path, {"index": index, "updated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+
+
+def _discover_tx_digest(ipc_dir: Path) -> str | None:
+    cand = ipc_dir / "recent_defi_tx_digests.json"
+    if cand.is_file():
+        try:
+            d = json.loads(cand.read_text(encoding="utf-8"))
+            if isinstance(d, list) and d:
+                return str(d[0]).strip()
+            if isinstance(d, dict):
+                digests = d.get("digests") or d.get("transactions") or []
+                if digests:
+                    return str(digests[0]).strip()
+        except Exception:
+            pass
+    return None
+
+
+def _count_movy_analysis_db(db_path: Path) -> dict[str, int]:
+    if not db_path.is_file():
+        return {}
+    try:
+        con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=3.0)
+        try:
+            tabs = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+            return {t: int(con.execute(f"SELECT count(*) FROM [{t}]").fetchone()[0]) for t in tabs}
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return {}
+
+
+def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
+    ipc_dir = Path(args.ipc_dir)
+    runs_dir = Path(args.runs_dir)
+    targets_root = Path(args.targets_root)
+    memory_dir = Path(args.memory_dir)
+    graphs_dir = ipc_dir / "movy_graphs"
+    lcov_dir = ipc_dir / "movy_lcov"
+    sa_out_root = runs_dir / "movy_static_analysis"
+    graphs_dir.mkdir(parents=True, exist_ok=True)
+    lcov_dir.mkdir(parents=True, exist_ok=True)
+    sa_out_root.mkdir(parents=True, exist_ok=True)
+    memory_dir.mkdir(parents=True, exist_ok=True)
+
+    cursor_path = ipc_dir / f"movy_subcommand_cursor_{args.role}.json"
+    idx = _read_cursor(cursor_path)
+    n_protos = len(CANONICAL_PROTOCOL_PACKAGES)
+    batch_protos = [CANONICAL_PROTOCOL_PACKAGES[(idx + k) % n_protos] for k in range(args.batch_size)]
+    primary_proto, primary_pkgs = batch_protos[0]
+    rng_seed = int(time.time()) & 0x7FFFFFFF
+
+    results: dict[str, Any] = {
+        "schema_version": "shadow-v26.1-movy-subcommands",
+        "role": args.role,
+        "ts_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "checkpoint": args.checkpoint,
+        "cursor_index": idx,
+        "batch_protocols": [p for p, _ in batch_protos],
+        "subcommands": {},
+    }
+
+    do_analysis = args.role in ("vm2_analysis", "all")
+    do_dynamic = args.role in ("vm1_dynamic", "all")
+
+    # 1. movy sui static-analysis across rotating batch of all 17+ protocols -> bus + Kuzu facts
+    if do_analysis:
+        sa_runs: list[dict[str, Any]] = []
+        total_sa_findings = 0
+        total_sa_actionable = 0
+        total_sa_enqueued = 0
+        total_sa_kuzu_added = 0
+        for proto, pkg_ids in batch_protos:
+            out_dir = sa_out_root / proto
+            out_dir.mkdir(parents=True, exist_ok=True)
+            cmd = build_subcommand_args_static_analysis(
+                args.movy_bin, args.rpc, args.checkpoint, list(pkg_ids), out_dir
+            )
+            res = _run_cmd(cmd, timeout_s=90)
+            sa_json = out_dir / "static_analysis.json"
+            tot, actionable = parse_and_classify_static_findings(sa_json, proto)
+            enq = enqueue_movy_static_findings_to_bus(
+                ipc_dir / "shadow_ipc_bus.sqlite3", actionable, checkpoint=args.checkpoint
+            )
+            kuzu_added = append_movy_static_kuzu_facts(
+                ipc_dir / "static_kuzu_facts.jsonl", actionable
+            )
+            total_sa_findings += tot
+            total_sa_actionable += len(actionable)
+            total_sa_enqueued += enq
+            total_sa_kuzu_added += kuzu_added
+            sa_runs.append(
+                {
+                    "protocol": proto,
+                    "rc": res["rc"],
+                    "duration_s": res["duration_s"],
+                    "findings_total": tot,
+                    "actionable": len(actionable),
+                    "enqueued_bus": enq,
+                    "kuzu_facts_added": kuzu_added,
+                }
+            )
+        results["subcommands"]["sui_static_analysis"] = {
+            "runs": sa_runs,
+            "findings_total": total_sa_findings,
+            "actionable_total": total_sa_actionable,
+            "enqueued_bus_total": total_sa_enqueued,
+            "kuzu_facts_added_total": total_sa_kuzu_added,
+        }
+
+        # 2. movy analysis export-repo-info -> movy_analysis.sqlite3
+        move_tomls = sorted(targets_root.glob("*/Move.toml"))
+        db_path = memory_dir / "movy_analysis.sqlite3"
+        export_runs: list[dict[str, Any]] = []
+        if move_tomls:
+            for k in range(min(args.batch_size, len(move_tomls))):
+                pkg_dir = move_tomls[(idx + k) % len(move_tomls)].parent
+                cmd = build_subcommand_args_export_repo_info(args.movy_bin, pkg_dir, db_path)
+                res = _run_cmd(cmd, timeout_s=90)
+                export_runs.append(
+                    {
+                        "package": pkg_dir.name,
+                        "rc": res["rc"],
+                        "duration_s": res["duration_s"],
+                        "stderr_tail": res["stderr_tail"][-200:],
+                    }
+                )
+        results["subcommands"]["analysis_export_repo_info"] = {
+            "db_path": str(db_path),
+            "runs": export_runs,
+            "db_table_counts": _count_movy_analysis_db(db_path),
+        }
+
+        # 3 & 4. movy analysis call-graph + type-graph across ALL .mv modules of selected protocol
+        mv_files = sorted(glob.glob(str(targets_root / primary_proto / "**" / "*.mv"), recursive=True))
+        if not mv_files:
+            mv_files = sorted(glob.glob(str(targets_root / "**" / "*.mv"), recursive=True))[:16]
+        if mv_files:
+            # Pass up to 32 modules of the protocol (not just head -n 1!)
+            mod_arg = ",".join(mv_files[:32])
+            cg_dot = graphs_dir / f"movy_call_graph_{primary_proto}.dot"
+            tg_dot = graphs_dir / f"movy_type_graph_{primary_proto}.dot"
+            cg_res = _run_cmd(
+                build_subcommand_args_graph(args.movy_bin, "call-graph", mod_arg, cg_dot),
+                timeout_s=60,
+            )
+            tg_res = _run_cmd(
+                build_subcommand_args_graph(args.movy_bin, "type-graph", mod_arg, tg_dot),
+                timeout_s=60,
+            )
+            results["subcommands"]["analysis_call_graph"] = {
+                "protocol": primary_proto,
+                "modules_count": len(mv_files[:32]),
+                "rc": cg_res["rc"],
+                "dot_bytes": cg_dot.stat().st_size if cg_dot.is_file() else 0,
+            }
+            results["subcommands"]["analysis_type_graph"] = {
+                "protocol": primary_proto,
+                "modules_count": len(mv_files[:32]),
+                "rc": tg_res["rc"],
+                "dot_bytes": tg_dot.stat().st_size if tg_dot.is_file() else 0,
+            }
+        else:
+            results["subcommands"]["analysis_call_graph"] = {"status": "SKIPPED_NO_MV_MODULES"}
+            results["subcommands"]["analysis_type_graph"] = {"status": "SKIPPED_NO_MV_MODULES"}
+
+        # 5. movy sui build-deploy (offline local verification only, zero mainnet tx)
+        bd_lcov = lcov_dir / f"build_deploy_{primary_proto}.lcov"
+        bd_res = _run_cmd(
+            build_subcommand_args_build_deploy(
+                args.movy_bin,
+                args.checkpoint,
+                args.epoch,
+                args.epoch_ms,
+                list(primary_pkgs),
+                rng_seed,
+                bd_lcov,
+            ),
+            timeout_s=75,
+        )
+        results["subcommands"]["sui_build_deploy"] = {
+            "protocol": primary_proto,
+            "rc": bd_res["rc"],
+            "duration_s": bd_res["duration_s"],
+            "lcov_bytes": bd_lcov.stat().st_size if bd_lcov.is_file() else 0,
+        }
+
+    # 6. movy sui test (--machine-output TestRunReport v3 + --lcov) on BOTH roles
+    test_json = ipc_dir / f"movy_test_report_{primary_proto}.json"
+    test_lcov = lcov_dir / f"test_{primary_proto}.lcov"
+    test_res = _run_cmd(
+        build_subcommand_args_sui_test(
+            args.movy_bin,
+            args.rpc,
+            args.checkpoint,
+            args.epoch,
+            args.epoch_ms,
+            list(primary_pkgs),
+            rng_seed,
+            test_json,
+            test_lcov,
+        ),
+        timeout_s=75,
+    )
+    results["subcommands"]["sui_test"] = {
+        "protocol": primary_proto,
+        "rc": test_res["rc"],
+        "duration_s": test_res["duration_s"],
+        "report_bytes": test_json.stat().st_size if test_json.is_file() else 0,
+        "lcov_bytes": test_lcov.stat().st_size if test_lcov.is_file() else 0,
+    }
+
+    if do_dynamic:
+        # 7. movy sui replay-seed (strictly real JSON MoveFuzzInput seed + env.bin + --lcov)
+        seed_json, env_bin, seed_target = discover_real_json_seed_and_env(
+            runs_dir, Path(args.fallback_env_bin)
+        )
+        if seed_json and env_bin:
+            rs_lcov = lcov_dir / f"replay_seed_{seed_target}.lcov"
+            rs_res = _run_cmd(
+                build_subcommand_args_replay_seed(
+                    args.movy_bin,
+                    seed_json,
+                    env_bin,
+                    args.checkpoint,
+                    args.epoch,
+                    args.epoch_ms,
+                    rs_lcov,
+                ),
+                timeout_s=60,
+            )
+            results["subcommands"]["sui_replay_seed"] = {
+                "target": seed_target,
+                "seed": str(seed_json),
+                "env": str(env_bin),
+                "rc": rs_res["rc"],
+                "duration_s": rs_res["duration_s"],
+                "lcov_bytes": rs_lcov.stat().st_size if rs_lcov.is_file() else 0,
+                "stderr_tail": rs_res["stderr_tail"][-200:],
+            }
+        else:
+            results["subcommands"]["sui_replay_seed"] = {"status": "SKIPPED_NO_VALID_JSON_SEED"}
+
+        # 8. movy sui fuzz-one (numeric u64 --seed, NEVER a file path!)
+        fo_res = _run_cmd(
+            build_subcommand_args_fuzz_one(
+                args.movy_bin,
+                args.rpc,
+                args.checkpoint,
+                args.epoch,
+                args.epoch_ms,
+                list(primary_pkgs),
+                rng_seed,
+            ),
+            timeout_s=60,
+        )
+        results["subcommands"]["sui_fuzz_one"] = {
+            "protocol": primary_proto,
+            "rng_seed": rng_seed,
+            "rc": fo_res["rc"],
+            "duration_s": fo_res["duration_s"],
+            "stderr_tail": fo_res["stderr_tail"][-200:],
+        }
+
+        # 9. movy sui trace-tx (real tx digest when cached)
+        tx_digest = _discover_tx_digest(ipc_dir)
+        if tx_digest:
+            tt_res = _run_cmd(
+                build_subcommand_args_trace_tx(args.movy_bin, tx_digest),
+                timeout_s=45,
+            )
+            results["subcommands"]["sui_trace_tx"] = {
+                "tx_digest": tx_digest,
+                "rc": tt_res["rc"],
+                "duration_s": tt_res["duration_s"],
+                "stdout_len": len(tt_res["stdout_tail"]),
+            }
+        else:
+            results["subcommands"]["sui_trace_tx"] = {"status": "SKIPPED_NO_TX_DIGEST"}
+
+    _write_cursor(cursor_path, (idx + args.batch_size) % n_protos)
+    status_out = ipc_dir / f"movy_full_subcommands_status_{args.role}.json"
+    atomic_write_json(status_out, results)
+    return results
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="SHADOW Full Multi-Role Movy Non-Fuzz Subcommand Pipeline")
+    p.add_argument("--role", choices=("vm1_dynamic", "vm2_analysis", "all"), default="all")
+    p.add_argument("--movy-bin", default=os.environ.get("SHADOW_MOVY_BIN", "/usr/local/bin/movy"))
+    p.add_argument("--rpc", default=os.environ.get("MOVY_SUI_RPC_URL", DEFAULT_RPC))
+    p.add_argument("--checkpoint", type=int, default=DEFAULT_CHECKPOINT)
+    p.add_argument("--epoch", type=int, default=DEFAULT_EPOCH)
+    p.add_argument("--epoch-ms", type=int, default=DEFAULT_EPOCH_MS)
+    p.add_argument("--ipc-dir", default=os.environ.get("SHADOW_IPC_DIR", "/srv/shadow/prod/ipc"))
+    p.add_argument("--runs-dir", default="/srv/shadow/prod/movy_runs")
+    p.add_argument("--targets-root", default="/srv/shadow/ref/move_targets")
+    p.add_argument("--memory-dir", default="/srv/shadow/prod/data/memory")
+    p.add_argument("--fallback-env-bin", default="/srv/shadow/prod/hydrated_master_snapshot/env.bin")
+    p.add_argument("--batch-size", type=int, default=2)
+    return p.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    lock_fd = None
+    if fcntl is not None:
+        lock_path = Path(f"/tmp/shadow_movy_full_subcommands_{args.role}.lock")
+        lock_fd = open(lock_path, "w", encoding="utf-8")
+        try:
+            fcntl.flock(lock_fd.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print(json.dumps({"status": "LOCKED_SKIP", "role": args.role}))
+            return 0
+    try:
+        res = run_cycle(args)
+        print(json.dumps(res, indent=2))
+        return 0
+    finally:
+        if lock_fd is not None:
+            lock_fd.close()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
