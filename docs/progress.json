@@ -2497,5 +2497,25 @@
       "jetson": "or@192.168.178.36 (CUDA 13.2 sm_87, direct SSH/rsync to VM1+VM2, 9.21ms, 5/5 guards PASS)",
       "lan_pc": "ff@192.168.178.41 (direct TCP :22 to VM1+VM2, 143GB free, Docker :17687 + cognee-1 + :18011 healthy)"
     }
+  },
+  "pkg132_v26_0_4node_8link_closure_2026_12_21": {
+    "version": "v26.0",
+    "pkg": "PKG-132",
+    "stage": "STAGE-26",
+    "base_commit": "165f80bf5ff0c116250011184f2db22a352970fa",
+    "status": "VERIFIED_SOURCE_CI_AND_4NODE_RUNTIME_WITH_VM1_SSH_TIMEOUT_NOTE",
+    "bound_local_crates": 28,
+    "monitor_module": "pub mod monitor;",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "closed_chains": {
+      "wp1_vm1_ipc_seeds_pyth": "Unified /mnt/shadow-expansion/shadow_ipc -> /srv/shadow/prod/ipc, 621 smt_vm2_*.bcs injected, 12x movy sui fuzz active, bolt-2245=0, pyth_hermes_vaa_refresher.py (ONCHAIN_PYTH_PRICE_INFO, 12 feeds)",
+      "wp2_wp7_multigraph_single_writer": "shadow_multi_graph_feedback_daemon.py live on VM1 & VM2 (HelixDB 279 nodes, Graphnosis 178, PUMA 64 rules, DuckPGQ 212 sink distances, leontief_atlas_priors.arrow 770x38 ARROW_OK, single-writer kuzu_l2_w1_w10.arrow 14583 rows / skry_edges_count=92 / static_facts_count=109)",
+      "wp3_wp7_vm2_static_union_merge": "vm2_static_decompile_loop.py Skry violations AST-preamble parser (rc=1, sources+revela_decompiled) + 41/41 v7 .asm + 252/252 v6 .move = 293/293 (0 failed) + shadow_vm_bridge_sync.sh SQLite .backup() INSERT OR IGNORE union merge (179 STATIC-% queue rows preserved)",
+      "wp4_parallax_live_attestation": "verify_e2_ptb_on_parallax_9005.py + seed_and_attest_parallax_control_9006.py live gRPC GetObject SHA-256 + 0xA11CEB0B magic + live initial_shared_version (27/27 pytest PASS, 0 missing objects, fail-closed IDENTICAL_LIVE_DIGEST)",
+      "wp5_rust_prover_magic_tiera": "rust_controller model_specs_quarantine isolation, resolve_verified_move_module_bytecode 0xA11CEB0B Gate A R1 fix, Tier-A HelixDB hdc_hv64 & PUMA move_rules.metta readers",
+      "wp6_lanpc_and_jetson": "ff@192.168.178.41 lanpc_graph_mirror_sync.sh 10m cron exit 0 (Neo4j :17687 MERGE ok, 0 laptop compute); Jetson push-azure.conf fail-independent rsync 0/SUCCESS to VM2; later VM1 20.91.202.61 SSH banner timeout documented"
+    }
   }
 }

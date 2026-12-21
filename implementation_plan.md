@@ -5341,3 +5341,17 @@ Streng additives Kapitel für `PKG-131` (`SHADOW v25.4`, Basis `HEAD 7ca73e98`, 
   - **Linux Netzwerk-PC (`ff@192.168.178.41`, `143 GB` frei):** Direkt TCP `:22` zu VM1 & VM2, Docker `:17687` + `cognee-1` + `:18011` healthy.
 - **Closed Graph→Framework Feedback Loop:** `src/sui_audit_workflow/` (`26` Module) + `edge_memory/` (`12` Module, `kuzu_cpg_engine.py` `119.077`/`175.008`) koppeln via `shadow-vm-bridge-sync.sh` (`60s` + `<1s` Event-Trigger) & `/srv/shadow/prod/ipc` → `dual_graph_state.json`, `asi_arch_memory.db` (Sophia III + TOKI), `cognee_feedback.json`, `leontief_atlas_priors.arrow` → `--privilege-functions` (`top_y`), `--include-functions` (`top_x`), `--extra-sources` & UCB1/4D MAP-Elites.
 - **Evidenzgrenze:** **`E2=0`, `E3=0`, `full_loop_accepted=false`**.
+
+---
+
+## Kapitel 55 — SHADOW v26.0 (PKG-132): 8-Glieder-Schließung über 4 Knoten, Tier-A HelixDB/PUMA-Leser, Skry/Revela-v7 & Live PARALLAX Digest-Attestation (2026-12-21)
+
+Streng additives Kapitel für `PKG-132` (`SHADOW v26.0`, Basis `HEAD 165f80bf`, `F-27`/`F-28`: `0` DB-Resets, `0` Agenten-Kills, `0` Löschungen, `bound_local_crates_count() == 28` + `pub mod monitor;`). Details: [`STAGE-26`](docs/plans/stages/STAGE-26-PKG-132-v26-0-4node-8link-closure.md).
+
+- **WP-1 (`#460`):** VM1 IPC vereinheitlicht (`/mnt/shadow-expansion/shadow_ipc -> /srv/shadow/prod/ipc`), `621` `smt_vm2_*.bcs`-Seeds in Movy-Korpora injiziert (`12` `movy sui fuzz` erhalten, `bolt-2245 = 0`), `pyth_hermes_vaa_refresher.py` (`ONCHAIN_PYTH_PRICE_INFO`, `12` Feeds).
+- **WP-2 & WP-7 (`#462`, `#467`, `#468`):** `shadow_multi_graph_feedback_daemon.py` & `leontief_ucb_loop.py` schreiben HelixDB (`279` Nodes), Graphnosis (`178` Nodes), PUMA (`64` Regeln), DuckPGQ (`212` Sink-Distanzen) & `leontief_atlas_priors.arrow` (`770×38` `ARROW_OK`) live (`2026-12-21`) + Single-Writer `kuzu_l2_w1_w10.arrow` (`14.583` Zeilen, `skry_edges_count=92`, `static_facts_count=109`) + `shadow_vm_bridge_sync.sh` SQLite `.backup()` / `INSERT OR IGNORE` Union-Merge (`179` `STATIC-%` Queue-Zeilen erhalten).
+- **WP-3 (`#463`):** `vm2_static_decompile_loop.py` parst Skry `violations` nach AST-Preamble (`rc=1`, `sources/` + `revela_decompiled/`) und disassembliert alle Move-v7-Module im isolierten Temp-Root (`41/41` v7 `.asm` + `252/252` v6 `.move` = `293/293`, `0` Fehler, `knowdit_neo4j="OK"`).
+- **WP-4 (`#469`):** `verify_e2_ptb_on_parallax_9005.py` & `seed_and_attest_parallax_control_9006.py` ersetzen hardcoded `distinct_patched_state = False` durch `verify_live_patched_control_digest()` (Live-gRPC-`GetObject` Bytecode-SHA-256 + `0xA11CEB0B` + Live-`initial_shared_version`; `27/27` Pytests PASS, `could_not_find_referenced_object_count=0`, ehrlich fail-closed `IDENTICAL_LIVE_DIGEST`).
+- **WP-5 (`#470`):** `rust_controller` quarantäniert `MODEL_SPEC` in `tmp_prover/model_specs_quarantine/`, löst echte `.mv`-Bytecodes (`0xA11CEB0B`) für Gate A R1 auf und liest HelixDB (`hdc_hv64`) & PUMA (`move_rules.metta`) als Tier-A-Quellen.
+- **WP-6A & Jetson (`#461`):** LAN-PC `ff@192.168.178.41` `lanpc_graph_mirror_sync.sh` (`10m` Cron, `exit 0`, Neo4j `:17687` `MERGE ok`, `0` Laptop-Last); Jetson `push-azure.conf` mit `ExecStartPost=-/usr/bin/rsync` (`0/SUCCESS` nach VM2; VM1 SSH-Banner-Timeout dokumentiert).
+- **Evidenzgrenze:** **`E2=0`, `E3=0`, `full_loop_accepted=false`**.

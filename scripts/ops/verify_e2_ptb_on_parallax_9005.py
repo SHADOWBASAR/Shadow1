@@ -3162,6 +3162,8 @@ def _synthesize_arg_for_param(
     preferred_package_id: str = "",
     param_index: int = 0,
     missing_onchain_objects: list[dict[str, Any]] | None = None,
+    grpc_client: LocalParallaxGrpcClient | None = None,
+    object_cache: dict[str, dict[str, Any]] | None = None,
 ) -> PtbArgument:
     """Map one non-TxContext Move parameter to a real PTB Argument (SplitCoins, coin/balance::zero, SharedObject, or Pure)."""
     want_mod, base = _extract_qualified_struct_name(
@@ -3265,16 +3267,36 @@ def _synthesize_arg_for_param(
     if reg_match is not None:
         reg_oid = str(reg_match.get("object_id") or "").strip()
         is_shared = bool(reg_match.get("is_consensus_shared", True))
+        init_ver = int(
+            reg_match.get("initial_shared_version")
+            or reg_match.get("version")
+            or 1
+        )
+        ver = int(reg_match.get("version") or 1)
+        digest = str(reg_match.get("digest") or "")
+        # Refresh live initial_shared_version / version / digest from :9002 GetObject
+        if grpc_client is not None and _is_valid_sui_hex(reg_oid):
+            norm_reg = "0x" + decode_sui_address_32(reg_oid).hex()
+            if object_cache is not None and norm_reg in object_cache:
+                live = object_cache[norm_reg]
+            else:
+                live = grpc_client.get_object(norm_reg)
+                if object_cache is not None:
+                    object_cache[norm_reg] = live
+            if live.get("found"):
+                live_init = int(live.get("initial_shared_version") or 0)
+                live_ver = int(live.get("version") or 0)
+                live_digest = str(live.get("digest") or "")
+                if live_init > 0:
+                    init_ver = live_init
+                    is_shared = True
+                if live_ver > 0:
+                    ver = live_ver
+                if live_digest:
+                    digest = live_digest
         if is_shared:
-            init_ver = int(
-                reg_match.get("initial_shared_version")
-                or reg_match.get("version")
-                or 1
-            )
             return builder.add_shared(reg_oid, init_ver, mutable=param.is_mut_ref)
         else:
-            ver = int(reg_match.get("version") or 1)
-            digest = str(reg_match.get("digest") or "")
             return builder.add_imm_or_owned(reg_oid, ver, digest)
     # Never pass CallArg::Pure for Move object/reference parameters (prevents InvalidUsageOfPureArg)
     if (param.is_ref or "::" in param.type_str or (base and base[0].isupper())) and missing_onchain_objects is not None:
@@ -3437,6 +3459,8 @@ def _build_abi_guided_commands(
                     preferred_package_id=prod_pkg,
                     param_index=p_idx,
                     missing_onchain_objects=missing_onchain_objects,
+                    grpc_client=grpc_client,
+                    object_cache=package_object_cache,
                 )
                 for p_idx, p in enumerate(prod_fn.explicit_ptb_params)
             )
@@ -3495,6 +3519,8 @@ def _build_abi_guided_commands(
             preferred_package_id=pkg_id,
             param_index=p_idx,
             missing_onchain_objects=missing_onchain_objects,
+            grpc_client=grpc_client,
+            object_cache=package_object_cache,
         )
         for p_idx, p in enumerate(resolved_fn.explicit_ptb_params)
     )
@@ -4096,6 +4122,107 @@ def _writeback_queue_outcomes(
     return updated
 
 
+MOVE_BYTECODE_MAGIC = b"\xa1\x1c\xeb\x0b"
+
+
+def _compute_live_object_digest_and_magic(obj: Mapping[str, Any]) -> tuple[str | None, bool, bool]:
+    """Hash live GetObject Move bytecode (sorted `package_modules`) or raw `contents`.
+
+    Returns `(sha256_hex_or_none, magic_0xa11ceb0b_ok, is_package)`.
+    """
+    if not obj or not obj.get("found"):
+        return None, False, False
+    pkg_mods = obj.get("package_modules")
+    if isinstance(pkg_mods, Mapping) and pkg_mods:
+        hasher = hashlib.sha256()
+        magic_ok = True
+        for name in sorted(pkg_mods.keys()):
+            mod_bytes = pkg_mods[name]
+            if not isinstance(mod_bytes, (bytes, bytearray)):
+                magic_ok = False
+                continue
+            b = bytes(mod_bytes)
+            if b[:4] != MOVE_BYTECODE_MAGIC:
+                magic_ok = False
+            name_b = str(name).encode("utf-8")
+            hasher.update(len(name_b).to_bytes(4, "little"))
+            hasher.update(name_b)
+            hasher.update(len(b).to_bytes(4, "little"))
+            hasher.update(b)
+        return hasher.hexdigest(), magic_ok, True
+    contents = obj.get("contents")
+    if isinstance(contents, (bytes, bytearray)) and len(contents) > 0:
+        return hashlib.sha256(bytes(contents)).hexdigest(), False, False
+    obj_digest = str(obj.get("digest") or "").strip()
+    if obj_digest:
+        return hashlib.sha256(obj_digest.encode("utf-8")).hexdigest(), False, False
+    return None, False, False
+
+
+def verify_live_patched_control_digest(
+    unpatched_client: Any,
+    patched_client: Any,
+    target_pkg_id: str,
+    expected_patch_digest: str | None = None,
+) -> dict[str, Any]:
+    """Fail-closed cryptographic runtime attestation comparing live gRPC GetObject on :9002 vs :9006.
+
+    Returns `distinct_patched_state=True` ONLY when:
+    - `endpoint_9002` and `endpoint_9006` are both present and distinct,
+    - live `:9006` returns a valid object/package digest that genuinely differs from live `:9002`,
+    - if the target is a Move package, all returned modules carry valid `0xA11CEB0B` magic, and
+    - if `expected_patch_digest` is provided, live `:9006` digest matches it verbatim.
+    """
+    ep_9002 = getattr(unpatched_client, "endpoint", None)
+    ep_9006 = getattr(patched_client, "endpoint", None)
+    norm_target = ""
+    if _is_valid_sui_hex(target_pkg_id):
+        norm_target = "0x" + decode_sui_address_32(target_pkg_id).hex()
+    result: dict[str, Any] = {
+        "endpoint_9002": ep_9002,
+        "endpoint_9006": ep_9006,
+        "target_pkg_id": norm_target or str(target_pkg_id or ""),
+        "digest_9002": None,
+        "digest_9006": None,
+        "magic_0xa11ceb0b_ok": False,
+        "distinct_patched_state": False,
+        "reason": "UNPROVEN_NO_DISTINCT_STATE",
+    }
+    if not ep_9002 or not ep_9006 or ep_9002 == ep_9006:
+        result["reason"] = "SAME_OR_MISSING_ENDPOINT"
+        return result
+    if not norm_target:
+        result["reason"] = "INVALID_TARGET_PACKAGE_ID"
+        return result
+
+    o2 = unpatched_client.get_object(norm_target)
+    o6 = patched_client.get_object(norm_target)
+    d2, _, is_pkg_2 = _compute_live_object_digest_and_magic(o2)
+    d6, magic_ok_6, is_pkg_6 = _compute_live_object_digest_and_magic(o6)
+    result["digest_9002"] = d2
+    result["digest_9006"] = d6
+    result["magic_0xa11ceb0b_ok"] = bool(magic_ok_6)
+
+    if d2 is None or d6 is None:
+        result["reason"] = "UNPATCHED_OBJECT_NOT_FOUND" if d2 is None else "PATCHED_OBJECT_NOT_FOUND"
+        return result
+    if (is_pkg_2 or is_pkg_6) and not magic_ok_6:
+        result["reason"] = "INVALID_MOVE_MAGIC_0xA11CEB0B"
+        return result
+    if d2 == d6:
+        result["reason"] = "IDENTICAL_LIVE_DIGEST"
+        return result
+    if expected_patch_digest:
+        exp_norm = str(expected_patch_digest).strip().lower().removeprefix("0x")
+        if d6.lower() != exp_norm:
+            result["reason"] = "PATCH_DIGEST_MISMATCH"
+            return result
+
+    result["distinct_patched_state"] = True
+    result["reason"] = "LIVE_GRPC_DIGEST_DIVERGENT"
+    return result
+
+
 def verify_candidates_on_parallax(
     *,
     db_path: Path,
@@ -4113,6 +4240,7 @@ def verify_candidates_on_parallax(
     abi_index: MoveAbiIndex | None = None,
     ipc_dir: Path | None = None,
     debug: bool = False,
+    expected_patch_digest: str | None = None,
 ) -> dict[str, Any]:
     """Run E1/E2 + SAT witness verification against local PARALLAX forks."""
     raw_unpatched = unpatched_rpc or endpoint or resolve_default_endpoint()
@@ -4208,6 +4336,7 @@ def verify_candidates_on_parallax(
 
     receipts: list[dict[str, Any]] = []
     skipped_preflight: list[dict[str, Any]] = []
+    patch_attestation_cache: dict[str, dict[str, Any]] = {}
     for cand in candidates:
         cand_bcs, ctrl_bcs, build_meta = build_candidate_and_control_ptbs(
             cand,
@@ -4250,11 +4379,20 @@ def verify_candidates_on_parallax(
         ctrl_endpoint = getattr(effective_patched_client, "endpoint", None)
         distinct_endpoint = bool(cand_endpoint and ctrl_endpoint and cand_endpoint != ctrl_endpoint)
         distinct_ptb = cand_bcs != ctrl_bcs
-        # A staged package manifest, a different port, or different PTB bytes do
-        # not attest that the *running* control fork loaded the patched package.
-        # GetServiceInfo reports a checkpoint but no loaded patch digest/overlay.
-        # Withhold E2/E3 until a revision-bound runtime proof is consumed here.
-        distinct_patched_state = False
+        # Real fail-closed runtime attestation via live gRPC GetObject bytecode digest
+        # comparison between :9002 (unpatched) and :9006 (patched control).
+        target_pkg_for_attest = str(
+            build_meta.get("resolved_package_id") or cand.package_digest or ""
+        ).strip()
+        if target_pkg_for_attest not in patch_attestation_cache:
+            patch_attestation_cache[target_pkg_for_attest] = verify_live_patched_control_digest(
+                grpc_client,
+                effective_patched_client,
+                target_pkg_for_attest,
+                expected_patch_digest=expected_patch_digest,
+            )
+        patch_attestation = patch_attestation_cache[target_pkg_for_attest]
+        distinct_patched_state = bool(patch_attestation.get("distinct_patched_state", False))
 
         cand_grpc_ok = bool(sim_cand.get("grpc_ok", False))
         cand_status = sim_cand.get("execution_status")
@@ -4407,6 +4545,7 @@ def verify_candidates_on_parallax(
                 "control_classification": ctrl_classification,
                 "control_verified": patched_control_clean and not ctrl_is_transport_error,
                 "distinct_patched_state": distinct_patched_state,
+                "attestation": patch_attestation,
                 "abort_code": sim_ctrl["abort_code"],
                 "error_description": sim_ctrl["error_description"],
                 "gas_used_mist": sim_ctrl["gas_used_mist"],
@@ -4454,6 +4593,9 @@ def verify_candidates_on_parallax(
             "total_simulated": len(receipts),
             "skipped_preflight_count": len(skipped_preflight),
             "execution_success_count": sum(1 for r in receipts if r["execution_status"] == "SUCCESS"),
+            "distinct_patched_state_count": sum(
+                1 for r in receipts if (r.get("patched_control") or {}).get("distinct_patched_state")
+            ),
             "e2_eligible_count": sum(1 for r in receipts if r.get("e2_eligible")),
             "e3_eligible_count": sum(1 for r in receipts if r["e3_eligible"]),
         },

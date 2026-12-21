@@ -238,16 +238,28 @@ fn test_pkg78b_concolic_seed_schema_filter_and_fuzz_one_exit_101_normalization()
         "Invalid non-MoveFuzzInput files must be rejected"
     );
 
-    // Valid MoveFuzzInput JSON must be accepted
+    // JSON seeds must also be skipped for movy sui replay-seed (requires binary LibAFL seeds)
     std::fs::write(
-        crashes.join("valid_seed.json"),
+        crashes.join("json_sat_seed.json"),
         r#"{"sequence":{"inputs":[],"commands":[]},"display":"pool::swap"}"#,
+    )
+    .unwrap();
+    assert!(
+        VmExecutionBridge::find_compact_replay_seed_for_target(&base.join("snap"), "pool", "swap")
+            .is_none(),
+        "JSON seeds must be rejected for binary movy sui replay-seed"
+    );
+
+    // Valid binary LibAFL seed matching target module & function must be accepted
+    std::fs::write(
+        crashes.join("valid_seed.bin"),
+        b"LIBAFL\x00\x01module=pool;fn=swap;tag=prod;pad=1234567890",
     )
     .unwrap();
     let matched =
         VmExecutionBridge::find_compact_replay_seed_for_target(&base.join("snap"), "pool", "swap")
-            .expect("Valid MoveFuzzInput JSON must match");
-    assert_eq!(matched.file_name().and_then(|s| s.to_str()), Some("valid_seed.json"));
+            .expect("Valid binary LibAFL seed must match");
+    assert_eq!(matched.file_name().and_then(|s| s.to_str()), Some("valid_seed.bin"));
 
     // fuzz-one fallback must resolve nested Move.toml root & omit --graphql-deployment on local fork
     let ctx = ResolvedTargetContext {

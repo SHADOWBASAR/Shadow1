@@ -6909,6 +6909,37 @@ impl StorageRouter {
         }
     }
 
+    /// Queries HelixDB `helix_graph_vector.sqlite3` in strict lock-free read-only mode
+    /// (`?mode=ro` + `PRAGMA query_only=ON; PRAGMA busy_timeout=2000;`).
+    /// Fail-open: returns `HelixQuerySummary { status: "UNAVAILABLE", helix_hits: 0, .. }`
+    /// when the DB file is absent or unreadable.
+    pub fn query_helix_graph_vector_readonly(
+        &self,
+        protocol: &str,
+        module: &str,
+        function: &str,
+        min_similarity: f64,
+        top_k: usize,
+    ) -> HelixQuerySummary {
+        let candidates = [
+            self.config.base_data_dir.join("data/memory/helix_graph_vector.sqlite3"),
+            self.config.base_data_dir.join("memory/helix_graph_vector.sqlite3"),
+            self.config.base_data_dir.join("helix_graph_vector.sqlite3"),
+            PathBuf::from("data/memory/helix_graph_vector.sqlite3"),
+        ];
+        let Some(db_path) = candidates.into_iter().find(|p| p.is_file()) else {
+            return HelixQuerySummary::default();
+        };
+        query_helix_graph_vector_readonly_at(
+            &db_path,
+            protocol,
+            module,
+            function,
+            min_similarity,
+            top_k,
+        )
+    }
+
     /// Returns `true` ONLY when `@verifier` signoff (`verifier_signoff = 1`) is persisted in `ipc_validation_queue`.
     pub fn has_verifier_signoff(&self, job_id: &str) -> bool {
         if job_id.trim().is_empty() || !self.effective_ipc_bus_db_path().exists() {
@@ -7538,4 +7569,231 @@ mod tests {
 
         let _ = std::fs::remove_dir_all(&tmp_base);
     }
+
+    #[test]
+    fn test_pkg132_helixdb_readonly_query_and_fail_open() {
+        let missing = std::env::temp_dir().join(format!(
+            "shadow_pkg132_helix_missing_{}.sqlite3",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&missing);
+        let empty = super::query_helix_graph_vector_readonly_at(
+            &missing,
+            "cetus",
+            "pool",
+            "swap",
+            0.50,
+            5,
+        );
+        assert_eq!(empty.helix_hits, 0);
+        assert_eq!(empty.status, "UNAVAILABLE");
+
+        let db_path = std::env::temp_dir().join(format!(
+            "shadow_pkg132_helix_test_{}.sqlite3",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&db_path);
+        let py_bin = super::resolve_sqlite_python_bin();
+        let seed_script = r#"
+import hashlib, sqlite3, sys, time
+db_path = sys.argv[1]
+def hv64(protocol, channel, defect_class, target_fn=""):
+    def _seed(label, rot):
+        words = []
+        for blk in range(16):
+            d = hashlib.sha256(f"SHADOW_HDC_V1|{label}|{blk}".encode("utf-8")).digest()
+            for off in range(0, 32, 8):
+                w = int.from_bytes(d[off:off+8], "little")
+                if rot:
+                    w = ((w << rot) | (w >> (64 - rot))) & 0xFFFFFFFFFFFFFFFF
+                words.append(w)
+        return words
+    p = _seed(f"PROTO:{protocol.lower()}", 0)
+    c = _seed(f"CHAN:{channel.lower()}", 1)
+    d = _seed(f"DEFECT:{defect_class.upper()}", 3)
+    f = _seed(f"FN:{target_fn.lower()}", 7)
+    out = bytearray(512)
+    for i in range(64):
+        out[i*8:(i+1)*8] = (p[i] ^ c[i] ^ d[i] ^ f[i]).to_bytes(8, "little")
+    return bytes(out)
+
+conn = sqlite3.connect(db_path)
+conn.execute("""
+CREATE TABLE IF NOT EXISTS helix_nodes (
+    node_id TEXT PRIMARY KEY,
+    node_kind TEXT NOT NULL,
+    protocol TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    hdc_hv64 BLOB NOT NULL,
+    updated_at_ms INTEGER NOT NULL
+) STRICT;
+""")
+now_ms = int(time.time() * 1000)
+conn.execute(
+    "INSERT INTO helix_nodes VALUES (?, ?, ?, ?, ?, ?)",
+    ("cetus::pool::swap", "DualGraphNode", "cetus", "pool", hv64("cetus", "pool", "Node", "swap"), now_ms),
+)
+conn.commit()
+conn.close()
+"#;
+        let out = std::process::Command::new(&py_bin)
+            .args(["-c", seed_script, &db_path.to_string_lossy()])
+            .output()
+            .expect("seed temp helix sqlite3");
+        assert!(out.status.success(), "stderr: {}", String::from_utf8_lossy(&out.stderr));
+
+        let res = super::query_helix_graph_vector_readonly_at(
+            &db_path,
+            "cetus",
+            "pool",
+            "swap",
+            0.90,
+            5,
+        );
+        assert_eq!(res.status, "OK");
+        assert!(res.helix_hits >= 1, "expected helix_hits >= 1, got {:?}", res);
+        assert!(res.max_similarity >= 0.99, "expected exact HDC match, got {:?}", res);
+        assert!(res.cluster_dedup_score > 0.0 && res.cluster_dedup_score <= 1.0);
+        let _ = std::fs::remove_file(&db_path);
+    }
+}
+
+/// Summary of a lock-free read-only HelixDB `helix_graph_vector.sqlite3` HDC lookup (`PKG-132`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HelixQuerySummary {
+    pub status: String,
+    pub helix_hits: usize,
+    pub protocol_match_count: usize,
+    pub total_nodes_scanned: usize,
+    pub max_similarity: f64,
+    pub cluster_dedup_score: f64,
+    pub top_node_ids: Vec<String>,
+}
+
+impl Default for HelixQuerySummary {
+    fn default() -> Self {
+        Self {
+            status: "UNAVAILABLE".to_string(),
+            helix_hits: 0,
+            protocol_match_count: 0,
+            total_nodes_scanned: 0,
+            max_similarity: 0.0,
+            cluster_dedup_score: 0.0,
+            top_node_ids: Vec::new(),
+        }
+    }
+}
+
+/// Executes a lock-free read-only query against `helix_graph_vector.sqlite3` matching the
+/// exact 4,096-bit (64 x u64 LE) `hdc_hv64` role-filler XOR signature from
+/// `edge_memory/sync_unified_multi_graph.py`.
+pub fn query_helix_graph_vector_readonly_at(
+    db_path: &Path,
+    protocol: &str,
+    module: &str,
+    function: &str,
+    min_similarity: f64,
+    top_k: usize,
+) -> HelixQuerySummary {
+    if !db_path.is_file() {
+        return HelixQuerySummary::default();
+    }
+    let py_bin = resolve_sqlite_python_bin();
+    let py_script = r#"
+import hashlib, json, sqlite3, sys
+from urllib.parse import quote
+
+db_path, proto, mod, fn_name, min_sim_s, top_k_s = sys.argv[1:7]
+min_sim = float(min_sim_s)
+top_k = max(1, int(top_k_s))
+
+def compute_hv64(protocol, channel, defect_class, target_fn=""):
+    def _seed(label, rot):
+        words = []
+        for blk in range(16):
+            d = hashlib.sha256(f"SHADOW_HDC_V1|{label}|{blk}".encode("utf-8")).digest()
+            for off in range(0, 32, 8):
+                w = int.from_bytes(d[off:off+8], "little")
+                if rot:
+                    w = ((w << rot) | (w >> (64 - rot))) & 0xFFFFFFFFFFFFFFFF
+                words.append(w)
+        return words
+    p = _seed(f"PROTO:{protocol.lower()}", 0)
+    c = _seed(f"CHAN:{channel.lower()}", 1)
+    d = _seed(f"DEFECT:{defect_class.upper()}", 3)
+    f = _seed(f"FN:{target_fn.lower()}", 7)
+    return [p[i] ^ c[i] ^ d[i] ^ f[i] for i in range(64)]
+
+q_words = compute_hv64(proto, mod or "DualGraph", "Node", fn_name)
+proto_lc = proto.lower().strip()
+mod_lc = mod.lower().strip()
+fn_lc = fn_name.lower().strip()
+
+norm_path = db_path.replace("\\", "/")
+uri = f"file:{quote(norm_path, safe='/:')}?mode=ro"
+conn = sqlite3.connect(uri, uri=True, timeout=2.0)
+try:
+    conn.execute("PRAGMA query_only=ON;")
+    conn.execute("PRAGMA busy_timeout=2000;")
+    rows = conn.execute(
+        "SELECT node_id, node_kind, protocol, channel, hdc_hv64 FROM helix_nodes LIMIT 4096"
+    ).fetchall()
+finally:
+    conn.close()
+
+hits = []
+proto_matches = 0
+max_sim = 0.0
+for nid, _nkind, nproto, nchan, hv_blob in rows:
+    nid_s = str(nid)
+    nid_lc = nid_s.lower()
+    np_lc = str(nproto).lower()
+    nc_lc = str(nchan).lower()
+    sim = 0.0
+    if isinstance(hv_blob, (bytes, bytearray)) and len(hv_blob) == 512:
+        ham = 0
+        for i in range(64):
+            w = int.from_bytes(hv_blob[i*8:(i+1)*8], "little")
+            ham += (q_words[i] ^ w).bit_count()
+        sim = 1.0 - (ham / 4096.0)
+        if sim > max_sim:
+            max_sim = sim
+    is_proto = bool(proto_lc and (proto_lc in np_lc or proto_lc in nid_lc))
+    is_mod_fn = bool((mod_lc and (mod_lc in nc_lc or mod_lc in nid_lc)) or (fn_lc and fn_lc in nid_lc))
+    if is_proto:
+        proto_matches += 1
+    if sim >= min_sim or (is_proto and is_mod_fn):
+        hits.append((round(sim, 6), nid_s))
+
+hits.sort(key=lambda x: (-x[0], x[1]))
+top_ids = [nid for _, nid in hits[:top_k]]
+dedup_score = min(1.0, max(0.0, round(max_sim, 6)))
+print(json.dumps({
+    "status": "OK",
+    "helix_hits": len(hits),
+    "protocol_match_count": proto_matches,
+    "total_nodes_scanned": len(rows),
+    "max_similarity": round(max_sim, 6),
+    "cluster_dedup_score": dedup_score,
+    "top_node_ids": top_ids,
+}))
+"#;
+    let mut cmd = std::process::Command::new(&py_bin);
+    cmd.args([
+        "-c",
+        py_script,
+        &db_path.to_string_lossy(),
+        protocol,
+        module,
+        function,
+        &format!("{min_similarity:.4}"),
+        &top_k.max(1).to_string(),
+    ]);
+    let Ok(out) = run_command_with_timeout(cmd, Duration::from_secs(3)) else {
+        return HelixQuerySummary::default();
+    };
+    if !out.status.success() {
+        return HelixQuerySummary::default();
+    }
+    serde_json::from_slice::<HelixQuerySummary>(&out.stdout).unwrap_or_default()
 }

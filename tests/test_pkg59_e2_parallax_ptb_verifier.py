@@ -1555,3 +1555,166 @@ def test_wp3_shared_objects_catalog_and_preflight_blocks_unresolved_refs(tmp_pat
     assert res_blocked["skip_reason"] == "MISSING_ONCHAIN_OBJECT_FOR_PARAM"
 
 
+# ---------------------------------------------------------------------------
+# WP-4 (PKG-132): Live gRPC GetObject bytecode-digest attestation & hydration
+# ---------------------------------------------------------------------------
+
+
+def _sha256_pkg_modules(mods: dict[str, bytes]) -> str:
+    import hashlib
+
+    h = hashlib.sha256()
+    for name in sorted(mods.keys()):
+        b = mods[name]
+        name_b = name.encode("utf-8")
+        h.update(len(name_b).to_bytes(4, "little"))
+        h.update(name_b)
+        h.update(len(b).to_bytes(4, "little"))
+        h.update(b)
+    return h.hexdigest()
+
+
+class _FakeAttestClient:
+    def __init__(self, endpoint: str, objects: dict[str, dict[str, Any]]) -> None:
+        self.endpoint = endpoint
+        self._objects = objects
+
+    def get_object(self, object_id: str) -> dict[str, Any]:
+        return self._objects.get(object_id, {"found": False, "object_id": object_id})
+
+    def get_service_info(self) -> dict[str, Any]:
+        return {"checkpoint_height": 341905794, "epoch": 1302}
+
+
+def test_wp4_identical_digests_fail_closed_unproven() -> None:
+    pkg_id = "0x" + "ab" * 32
+    mod_bytes = verifier.MOVE_BYTECODE_MAGIC + b"\x06\x00\x00\x00orig_bytecode"
+    obj = {"found": True, "object_id": pkg_id, "package_modules": {"math_u256": mod_bytes}}
+    c2 = _FakeAttestClient("127.0.0.1:9002", {pkg_id: obj})
+    c6 = _FakeAttestClient("127.0.0.1:9006", {pkg_id: obj})
+
+    res = verifier.verify_live_patched_control_digest(c2, c6, pkg_id)
+    assert res["distinct_patched_state"] is False
+    assert res["magic_0xa11ceb0b_ok"] is True
+    assert res["digest_9002"] == res["digest_9006"]
+    assert res["reason"] == "IDENTICAL_LIVE_DIGEST"
+
+    # Missing object on :9002 (transient timeout/not-found) must also fail closed
+    c2_missing = _FakeAttestClient("127.0.0.1:9002", {})
+    miss = verifier.verify_live_patched_control_digest(c2_missing, c6, pkg_id)
+    assert miss["distinct_patched_state"] is False
+    assert miss["digest_9002"] is None
+    assert miss["reason"] == "UNPATCHED_OBJECT_NOT_FOUND"
+
+
+def test_wp4_divergent_live_bytecode_digest_with_magic_proves_distinct() -> None:
+    pkg_id = "0x" + "cd" * 32
+    orig_mod = verifier.MOVE_BYTECODE_MAGIC + b"\x06\x00\x00\x00orig_bytecode"
+    patch_mod = verifier.MOVE_BYTECODE_MAGIC + b"\x06\x00\x00\x00patched_checked_shlw"
+    expected_digest = _sha256_pkg_modules({"math_u256": patch_mod})
+
+    c2 = _FakeAttestClient(
+        "127.0.0.1:9002",
+        {pkg_id: {"found": True, "object_id": pkg_id, "package_modules": {"math_u256": orig_mod}}},
+    )
+    c6 = _FakeAttestClient(
+        "127.0.0.1:9006",
+        {pkg_id: {"found": True, "object_id": pkg_id, "package_modules": {"math_u256": patch_mod}}},
+    )
+
+    ok = verifier.verify_live_patched_control_digest(
+        c2, c6, pkg_id, expected_patch_digest=expected_digest
+    )
+    assert ok["distinct_patched_state"] is True
+    assert ok["magic_0xa11ceb0b_ok"] is True
+    assert ok["digest_9002"] != ok["digest_9006"]
+    assert ok["digest_9006"] == expected_digest
+    assert ok["reason"] == "LIVE_GRPC_DIGEST_DIVERGENT"
+
+    # Mismatched expected digest must fail closed
+    mismatch = verifier.verify_live_patched_control_digest(
+        c2, c6, pkg_id, expected_patch_digest="00" * 32
+    )
+    assert mismatch["distinct_patched_state"] is False
+    assert mismatch["reason"] == "PATCH_DIGEST_MISMATCH"
+
+    # Invalid Move bytecode magic on :9006 must fail closed
+    c6_bad = _FakeAttestClient(
+        "127.0.0.1:9006",
+        {pkg_id: {"found": True, "object_id": pkg_id, "package_modules": {"math_u256": b"NOT_MOVE_BYTECODE"}}},
+    )
+    bad = verifier.verify_live_patched_control_digest(c2, c6_bad, pkg_id)
+    assert bad["distinct_patched_state"] is False
+    assert bad["magic_0xa11ceb0b_ok"] is False
+    assert bad["reason"] == "INVALID_MOVE_MAGIC_0xA11CEB0B"
+
+
+def test_wp4_live_initial_shared_version_refresh_overrides_stale_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    stale_oid = "0x" + "11" * 32
+    pkg_id = "0x" + "22" * 32
+    monkeypatch.setattr(
+        verifier,
+        "find_live_registry_object",
+        lambda *args, **kwargs: {
+            "object_id": stale_oid,
+            "is_consensus_shared": True,
+            "initial_shared_version": 99,  # stale!
+            "version": 99,
+            "digest": "stale",
+        },
+    )
+    fake_client = _FakeAttestClient(
+        "127.0.0.1:9002",
+        {
+            stale_oid: {
+                "found": True,
+                "object_id": stale_oid,
+                "initial_shared_version": 77777,  # live!
+                "version": 88888,
+                "digest": "live_digest",
+                "object_type": f"{pkg_id}::pool::Pool",
+            }
+        },
+    )
+    builder = verifier._PtbInputBuilder()
+    param = verifier.MoveParam(name="pool", type_str=f"&mut {pkg_id}::pool::Pool", is_ref=True, is_mut_ref=True, is_tx_context=False)
+    arg = verifier._synthesize_arg_for_param(
+        param,
+        builder=builder,
+        resolved_objects={},
+        witness_bytes=b"\x01" * 32,
+        patched_control=False,
+        grpc_client=fake_client,  # type: ignore[arg-type]
+        object_cache={},
+    )
+    assert arg.kind == "input"
+    assert len(builder.inputs) == 1
+    shared_input = builder.inputs[0]
+    assert isinstance(shared_input, verifier.CallArgSharedObject)
+    assert shared_input.initial_shared_version == 77777
+
+
+def test_wp4_seed_and_attest_script_report() -> None:
+    from scripts.ops import seed_and_attest_parallax_control_9006 as attest
+
+    pkg_id = "0x" + "ee" * 32
+    orig_mod = verifier.MOVE_BYTECODE_MAGIC + b"\x06\x00\x00\x00orig"
+    c2 = _FakeAttestClient(
+        "127.0.0.1:9002",
+        {pkg_id: {"found": True, "object_id": pkg_id, "package_modules": {"m": orig_mod}}},
+    )
+    c6 = _FakeAttestClient(
+        "127.0.0.1:9006",
+        {pkg_id: {"found": True, "object_id": pkg_id, "package_modules": {"m": orig_mod}}},
+    )
+    rep = attest.attest_parallax_control_pair(
+        c2, c6, target_pkg_id=pkg_id, object_ids=[pkg_id]
+    )
+    assert rep["distinct_patched_state"] is False
+    assert rep["status"] == "UNPROVEN_NO_DISTINCT_STATE"
+    assert rep["magic_0xa11ceb0b_ok"] is True
+    assert rep["seeding_coverage"]["present_9002"] == 1
+    assert rep["seeding_coverage"]["present_9006"] == 1
+
+
+

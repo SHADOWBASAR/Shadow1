@@ -101,8 +101,19 @@ SHM_IPC = (
     or (_DEFAULT_RAMFS if os.path.isdir(os.path.join(os.path.sep, "dev", "shm")) else os.path.join(BASE_DIR, "shm_ipc"))
 )
 SHM_WITNESSES = os.path.join(SHM_IPC, "solver_witnesses.json")
+_KUZU_ENV_PATH = (
+    os.environ.get("SHADOW_KUZU_CPG_DB_PATH")
+    or os.environ.get("SHADOW_KUZU_CPG_PATH")
+    or os.environ.get("SHADOW_KUZU_L2_DB_PATH")
+    or ""
+).strip()
+_KUZU_RECOVERED_V25 = os.path.join(BASE_DIR, "data/memory_recovered/kuzu_cpg_v25_full.db")
 KUZU_DIR = (
-    os.path.join(BASE_DIR, "Shadow1/data/memory/kuzu_db")
+    _KUZU_ENV_PATH
+    if _KUZU_ENV_PATH and os.path.exists(_KUZU_ENV_PATH)
+    else _KUZU_RECOVERED_V25
+    if os.path.exists(_KUZU_RECOVERED_V25)
+    else os.path.join(BASE_DIR, "Shadow1/data/memory/kuzu_db")
     if os.path.exists(os.path.join(BASE_DIR, "Shadow1/data/memory"))
     else os.path.join(BASE_DIR, "data/memory/kuzu_db")
     if os.path.exists(os.path.join(BASE_DIR, "data/memory"))
@@ -245,9 +256,32 @@ def schedule_pending_second_solver_checks(suite, state_path=_AUDIT_STATE):
             pending.append({"invariant_id": ident, "sha256": check["sha256"], "solver": missing[0]})
     return pending
 
-# Neo4j configuration
-NEO4J_URI = "bolt://127.0.0.1:7687"
-NEO4J_AUTH = ("neo4j", "shadow2026!")
+# Neo4j configuration (env-driven, fallback to legacy default for compatibility)
+NEO4J_URI = os.environ.get("NEO4J_URI", "bolt://127.0.0.1:7687")
+NEO4J_AUTH = (
+    os.environ.get("NEO4J_USER", "neo4j"),
+    os.environ.get("NEO4J_PASSWORD", "shadow2026!"),
+)
+
+
+def _is_grpc_only_local_fork(rpc_url: str | None) -> bool:
+    """Return True when rpc_url targets a local gRPC-only Sui fork (:9002/:9005/:9006)."""
+    if os.environ.get("SHADOW_DISABLE_GRAPHQL_DEPLOYMENT", "").strip() == "1":
+        return True
+    u = (rpc_url or "").strip().lower()
+    if not u:
+        return False
+    return any(
+        host in u
+        for host in (
+            "127.0.0.1:9002",
+            "localhost:9002",
+            "127.0.0.1:9005",
+            "localhost:9005",
+            "127.0.0.1:9006",
+            "localhost:9006",
+        )
+    )
 
 OBJECTS_ARGS_FILE = os.path.join(MOVY_RUNS, "movy_cli_objects_args.txt")
 
@@ -1752,7 +1786,11 @@ def build_rotating_17_plus_triplet_commands(
             objs_arg = f"--objects {','.join(root_objs)} "
         else:
             objs_arg = f"--objects {PYTH_SUI_USD_PRICE_INFO},{CLOCK_OBJECT_ID} "
-        graphql_flag = "" if _is_warm_offline_snapshot(out_dir, MAINNET_LATEST_CHECKPOINT) else "--graphql-deployment "
+        graphql_flag = (
+            ""
+            if (_is_warm_offline_snapshot(out_dir, MAINNET_LATEST_CHECKPOINT) or _is_grpc_only_local_fork(eff_rpc))
+            else "--graphql-deployment "
+        )
         scope_parts: list[str] = []
         if histories:
             scope_parts.append(f"--include-packages {histories}")
@@ -1989,9 +2027,10 @@ def build_multi_role_movy_commands(
         # have no local package and otherwise panic before producing eval/graph.
         lcov_arg = ""
         oracle_arg = get_target_oracle_extra_sources_arg(target)
+        graphql_flag_mr = "" if _is_grpc_only_local_fork(eff_rpc) else "--graphql-deployment "
         commands[target] = (
             f"/usr/local/bin/movy sui fuzz --exclude-modules 0x91bfbc386a41afcfd9b2533058d7e915a1d3829089cc268ff4333d54d6339ca1::string_tools "
-            f"{wrapper_arg}{pyth_arg}-r {eff_rpc} --graphql-deployment "
+            f"{wrapper_arg}{pyth_arg}-r {eff_rpc} {graphql_flag_mr}"
             f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} --epoch-ms {MAINNET_LATEST_EPOCH_MS} "
             f"--onchains {base_onchains} {inc_fn_arg}{lcov_arg}{typed_abort_arg}{oracle_arg}-o {out_dir} --time-limit {slice_secs}"
         )

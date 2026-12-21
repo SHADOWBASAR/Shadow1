@@ -1,13 +1,13 @@
 {
   "schema_version": "2026-11-23",
-  "updated_at": "2026-12-20T22:10:00Z",
-  "verified_commit": "7ca73e981c7a302998894dc9a2152cb77cd578ad",
-  "active_pkg": "PKG-131",
+  "updated_at": "2026-12-21T11:42:00Z",
+  "verified_commit": "165f80bf5ff0c116250011184f2db22a352970fa",
+  "active_pkg": "PKG-132",
   "regenerated_index_counts": {
     "files": 6983,
-    "symbols": 6866,
+    "symbols": 6946,
     "ast_catalog_entries": 4862,
-    "call_edges": 89,
+    "call_edges": 95,
     "bound_local_crates": 28,
     "monitor_module": "pub mod monitor;",
     "python_sui_audit_workflow_modules": 26,
@@ -46,7 +46,10 @@
     "chapter_53_implementation_plan": "implementation_plan.md#kapitel-53--shadow-v253-pkg-130-kontinuierliches-movy-event-trigger-4x-sui-provercvl-7878-bq-tabellen--jetson-cuda-132-2026-12-20",
     "stage_25_plan": "docs/plans/stages/STAGE-25-PKG-130-131-v25-4-dual-azure-12movy-graphs-feedback.md",
     "section_59_master_plan": "docs/00-MASTER-ARCHITECTURE-PLAN.md#-59--shadow-v254-pkg-131-4-node-active-compute-12x-movy-momentumwalrus-onboarding--closed-graphframework-feedback-loop-2026-12-20",
-    "chapter_54_implementation_plan": "implementation_plan.md#kapitel-54--shadow-v254-pkg-131-4-node-active-compute-12x-movy-momentumwalrus--closed-graphframework-feedback-loop-2026-12-20"
+    "chapter_54_implementation_plan": "implementation_plan.md#kapitel-54--shadow-v254-pkg-131-4-node-active-compute-12x-movy-momentumwalrus--closed-graphframework-feedback-loop-2026-12-20",
+    "stage_26_plan": "docs/plans/stages/STAGE-26-PKG-132-v26-0-4node-8link-closure.md",
+    "section_60_master_plan": "docs/00-MASTER-ARCHITECTURE-PLAN.md#-60--shadow-v260-pkg-132-vollstndige-8-glieder-schlieung-ber-4-knoten-tier-a-helixdbpuma-rust-leser-skryrevela-v7-heilung--live-parallax-digest-attestation-2026-12-21",
+    "chapter_55_implementation_plan": "implementation_plan.md#kapitel-55--shadow-v260-pkg-132-8-glieder-schlieung-ber-4-knoten-tier-a-helixdbpuma-leser-skryrevela-v7--live-parallax-digest-attestation-2026-12-21"
   },
   "cluster_overview": {
     "A_vision_4maps_atlas_evolution": {

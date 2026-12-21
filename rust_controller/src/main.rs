@@ -5796,6 +5796,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let is_acl_defect = vf.property_id.to_ascii_uppercase().contains("ACL")
                         || vf.property_id.to_ascii_uppercase().contains("CAP")
                         || vf.property_id.to_ascii_uppercase().contains("AUTH");
+                    let resolved_mv_bytecode = resolve_verified_move_module_bytecode(
+                        pkg_path,
+                        &vf.target_protocol,
+                        &vf.target_module,
+                        &storage_router.config.base_data_dir,
+                    );
+                    let helix_summary = storage_router.query_helix_graph_vector_readonly(
+                        &vf.target_protocol,
+                        &vf.target_module,
+                        &active_seed.target_function,
+                        0.60,
+                        5,
+                    );
+                    println!(
+                        "[HelixDB] candidate={} status={} helix_hits={} proto_matches={} max_sim={:.4} dedup={:.4} mv_bytes={}",
+                        vf.job_id,
+                        helix_summary.status,
+                        helix_summary.helix_hits,
+                        helix_summary.protocol_match_count,
+                        helix_summary.max_similarity,
+                        helix_summary.cluster_dedup_score,
+                        resolved_mv_bytecode.as_ref().map(|b| b.len()).unwrap_or(0)
+                    );
                     let phi_input = shadow_rust_controller::validation_gate::FullGateEvaluationInput {
                         source_path: &source_hint,
                         package_digest: &vf.package_digest,
@@ -5804,7 +5827,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         target_function: &active_seed.target_function,
                         assumptions: &vf.assumptions,
                         trace_text: &witness_trace,
-                        bytecode_bytes: gate_candidate_bcs.as_deref(),
+                        bytecode_bytes: resolved_mv_bytecode.as_deref(),
                         disjoint_witness_families: &disjoint_fams,
                         formula_sha256: formula_hex,
                         bayes_posterior: vf.p_bounty_score,
@@ -10528,6 +10551,105 @@ fn compute_two_witness_bayesian_posterior(
     (odds / (1.0 + odds)).clamp(0.9346, 0.999)
 }
 
+/// Returns `true` iff `bytes` begins with the canonical Sui/Move compiled bytecode magic `0xA11CEB0B`.
+fn is_valid_move_bytecode_magic(bytes: &[u8]) -> bool {
+    bytes.len() >= 4 && bytes[..4] == [0xa1, 0x1c, 0xeb, 0x0b]
+}
+
+/// Resolves a real compiled Move `.mv` module matching `target_module` under `pkg_path` or
+/// `<data_root>/targets/<proto>` and strictly verifies header `[0xa1, 0x1c, 0xeb, 0x0b]`.
+/// Never passes PTB `TransactionData::V1` BCS bytes as Move bytecode.
+fn resolve_verified_move_module_bytecode(
+    pkg_path: &std::path::Path,
+    target_protocol: &str,
+    target_module: &str,
+    data_root: &std::path::Path,
+) -> Option<Vec<u8>> {
+    let mod_leaf = target_module
+        .rsplit("::")
+        .next()
+        .unwrap_or(target_module)
+        .trim();
+    if mod_leaf.is_empty()
+        || !mod_leaf
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return None;
+    }
+    let target_filename = format!("{mod_leaf}.mv");
+    let proto_lc = target_protocol.trim().to_ascii_lowercase();
+    let proto_slug: String = proto_lc
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    let mut roots: Vec<std::path::PathBuf> = vec![pkg_path.to_path_buf()];
+    if !proto_lc.is_empty() {
+        roots.push(data_root.join("targets").join(&proto_lc));
+    }
+    if !proto_slug.is_empty() && proto_slug != proto_lc {
+        roots.push(data_root.join("targets").join(&proto_slug));
+    }
+
+    fn scan_for_mv(
+        dir: &std::path::Path,
+        target_filename: &str,
+        depth: usize,
+    ) -> Option<Vec<u8>> {
+        if depth > 6 || !dir.is_dir() {
+            return None;
+        }
+        let entries = std::fs::read_dir(dir).ok()?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            let name_str = name.to_string_lossy();
+            if path.is_file() && name_str == target_filename {
+                if let Ok(bytes) = std::fs::read(&path) {
+                    if is_valid_move_bytecode_magic(&bytes) {
+                        return Some(bytes);
+                    }
+                }
+            } else if path.is_dir()
+                && !matches!(name_str.as_ref(), ".git" | "target" | "node_modules")
+            {
+                if let Some(found) = scan_for_mv(&path, target_filename, depth + 1) {
+                    return Some(found);
+                }
+            }
+        }
+        None
+    }
+
+    for root in roots {
+        if !root.is_dir() {
+            continue;
+        }
+        let build_dir = root.join("build");
+        if build_dir.is_dir() {
+            if let Ok(pkgs) = std::fs::read_dir(&build_dir) {
+                for pkg_entry in pkgs.flatten() {
+                    let direct_mv = pkg_entry
+                        .path()
+                        .join("bytecode_modules")
+                        .join(&target_filename);
+                    if direct_mv.is_file() {
+                        if let Ok(bytes) = std::fs::read(&direct_mv) {
+                            if is_valid_move_bytecode_magic(&bytes) {
+                                return Some(bytes);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(found) = scan_for_mv(&root, &target_filename, 0) {
+            return Some(found);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod candidate_input_tests {
     use super::{
@@ -11674,6 +11796,35 @@ mod candidate_input_tests {
         assert!(summary.tgms_e2_qualified);
         assert_eq!(summary.concolic_candidate_id, "ANOM-Concolic-swap-001");
         assert!(!summary.sim_ptb_status.is_empty());
+    }
+
+    #[test]
+    fn test_pkg132_move_bytecode_resolution_and_magic_check() {
+        let root = std::env::temp_dir().join(format!(
+            "shadow_pkg132_mv_test_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let bc_dir = root.join("build").join("demo_pkg").join("bytecode_modules");
+        std::fs::create_dir_all(&bc_dir).unwrap();
+
+        // Invalid magic (e.g. TransactionData::V1 PTB bytes) must be rejected
+        assert!(!super::is_valid_move_bytecode_magic(&[0x00, 0x01, 0x02, 0x03]));
+        std::fs::write(bc_dir.join("pool.mv"), &[0x00, 0x01, 0x02, 0x03, 0x04]).unwrap();
+        assert!(super::resolve_verified_move_module_bytecode(
+            &root, "demo", "demo::pool", &root
+        )
+        .is_none());
+
+        // Real 0xA11CEB0B Move bytecode magic must resolve cleanly
+        let valid_mv = vec![0xa1, 0x1c, 0xeb, 0x0b, 0x06, 0x00, 0x00, 0x00];
+        std::fs::write(bc_dir.join("pool.mv"), &valid_mv).unwrap();
+        let resolved = super::resolve_verified_move_module_bytecode(
+            &root, "demo", "demo::pool", &root
+        );
+        assert_eq!(resolved.as_deref(), Some(valid_mv.as_slice()));
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
 

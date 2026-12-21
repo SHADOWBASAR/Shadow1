@@ -5463,3 +5463,21 @@ Streng additiver Nachtrag (`Basis HEAD 7ca73e98`, `F-27`/`F-28`: `0` DB-Resets, 
    - `src/sui_audit_workflow/` (`nonlinear_graph_engine.py` 8-Op Leontief/Supra-DIIM/Eisenberg-Noe/Woodbury/Max-Plus/Sheaf/8-Subset-Synergy, `cartography_and_4maps.py`, `math_models.py`, `anti_fp_gate.py`, `triplet_matrix_and_control.py`, `adk_canonical_pipeline.py`, `asi_arch_swarm.py`, `mcp_server.py`) und `edge_memory/` (`kuzu_cpg_engine.py` `119.077` Knoten / `175.008` Kanten, `sync_unified_multi_graph.py`) sind über `shadow-vm-bridge-sync.sh` (`60s` + `<1s` Event-Trigger) und `/srv/shadow/prod/ipc` gekoppelt.
    - Jedes Ausführungsergebnis (`NormalizedExecutionResult`, `Z3SeedFeedbackTransmuter` `.bcs`-Seeds, Skry/MoveScanner/Revela `W1..W11` Fakten, `:9002/:9006` PTB-Verdicts) aktualisiert `dual_graph_state.json`, `asi_arch_memory.db` (Sophia III + TOKI `UPGRADES_TO -> STALE`), `cognee_feedback.json` und `leontief_atlas_priors.arrow`, was direkt `--privilege-functions` (`top_y`), `--include-functions` (`top_x`), `--extra-sources` und UCB1/4D-MAP-Elites für den nächsten Lauf speist.
 - **Evidenzgrenze:** **`E2=0`, `E3=0`, `full_loop_accepted=false`**.
+
+
+---
+
+## § 60 — SHADOW v26.0 (PKG-132): Vollständige 8-Glieder-Schließung über 4 Knoten, Tier-A HelixDB/PUMA-Rust-Leser, Skry/Revela-v7-Heilung & Live PARALLAX Digest-Attestation (2026-12-21)
+
+Streng additiver Nachtrag (`Basis HEAD 165f80bf`, `F-27`/`F-28`: `0` DB-Resets, `0` Agenten-Kills, `0` Zeilen gelöscht/gekürzt, `bound_local_crates_count() == 28` + `pub mod monitor;`). Details: [`STAGE-26`](plans/stages/STAGE-26-PKG-132-v26-0-4node-8link-closure.md).
+
+1. **Multi-Graph Live-Writer & Single-Writer-Disziplin (`#462`, `#467`, `#468`):**
+   - `scripts/ops/shadow_multi_graph_feedback_daemon.py` & `scripts/leontief_ucb_loop.py` ersetzen Dummy-Loops durch echte Läufe von `edge_memory/sync_unified_multi_graph.py`, `GraphnosisEngine`, `PumaSymbolicEngine`, `nonlinear_graph_engine.py` und `cartography_and_4maps.py` (`helix_graph_vector.sqlite3` `279` Nodes, `graphnosis.gai` `178` Nodes, `move_rules.metta` `64` Regeln, `shadow_pgq.duckdb` `212` Sink-Distanzen, `leontief_atlas_priors.arrow` `770×38` `ARROW_OK` mit heutigem `mtime` `2026-12-21`).
+   - `shadow_multi_graph_feedback_daemon.py` ist alleiniger Schreiber für `kuzu_l2_w1_w10.arrow` (`14.583` Zeilen stabil auf VM2, `skry_edges_count=92`, `static_facts_count=109`); `scripts/ops/shadow_vm_bridge_sync.sh` nutzt `sqlite3.Connection.backup()` + `INSERT OR IGNORE` Union-Merge statt `rsync`-Overwrite (`179` `STATIC-%` Queue-Zeilen erhalten).
+2. **VM2 Static/Decompiler & PARALLAX Live-gRPC-Attestation (`#463`, `#469`):**
+   - `scripts/ops/vm2_static_decompile_loop.py` behebt den Skry-`violations`-JSON-Preamble-Bug bei `rc=1` (scannt `sources/` + `revela_decompiled/`) sowie den Move-v7-`reroot_path`-Fehler (`41/41` v7 `.asm` + `252/252` v6 `.move` = `293/293` Module, `0` Fehler, `knowdit_neo4j="OK"`).
+   - `scripts/ops/verify_e2_ptb_on_parallax_9005.py` & `scripts/ops/seed_and_attest_parallax_control_9006.py` ersetzen das hardcoded `distinct_patched_state = False` durch `verify_live_patched_control_digest()` (Live-gRPC-`GetObject` SHA-256 + `0xA11CEB0B`-Magic + Live-`initial_shared_version`; `27/27` Pytests PASS, `could_not_find_referenced_object_count=0`, ehrlich fail-closed `IDENTICAL_LIVE_DIGEST` solange `:9006` denselben Paket-Digest wie `:9002` liefert).
+3. **Rust-Controller (`#470`) & 4-Knoten-Konnektivität (`#460`, `#461`):**
+   - `rust_controller`: Nicht-target-gebundene Prover-Specs in `tmp_prover/model_specs_quarantine/` isoliert; `resolve_verified_move_module_bytecode()` übergibt echtes `.mv` (`0xA11CEB0B`) an Gate A R1; Tier-A Read-Only-Leser für HelixDB (`query_helix_graph_vector_readonly`, 4096-Bit `hdc_hv64`) und PUMA (`attach_puma_metta_rules`, `move_rules.metta`) aktiviert.
+   - VM1 IPC vereinheitlicht (`/mnt/shadow-expansion/shadow_ipc -> /srv/shadow/prod/ipc`, `621` `.bcs`-Seeds injiziert, `pyth_hermes_vaa_refresher.py` aktiv; späterer VM1 SSH-Banner-Timeout dokumentiert); LAN-PC `ff@192.168.178.41` `lanpc_graph_mirror_sync.sh` (`10m` Cron, `exit 0`, Neo4j `:17687` `MERGE ok`); Jetson `push-azure.conf` fail-unabhängig (`0/SUCCESS` nach VM2).
+- **Evidenzgrenze:** **`E2=0`, `E3=0`, `full_loop_accepted=false`**.

@@ -2139,3 +2139,8 @@ Sonarprojekt SHADOWBASAR_Shadow1, Scanner installiert; Analyseumfang/CI-/Coverag
 ## 2026-12-20 — `hellow-commit-docs-v254` (`PKG-131` / `STAGE-25` / `SHADOW v25.4`)
 - Append-only SSOT & Doku synchronisiert: `docs/00-MASTER-ARCHITECTURE-PLAN.md` (`§ 59`), `implementation_plan.md` (`Kapitel 54`), `docs/plans/stages/STAGE-25-PKG-130-131-v25-4-dual-azure-12movy-graphs-feedback.md`, `docs/plans/stages/README.md`, `docs/00-NAVIGATION-HUB.md`, `config/environments.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/00-MASTER-INDEX.json`, `docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json`, `docs/progress.json`, `docs/coordination.json`.
 - `E2=0`, `E3=0`, `full_loop_accepted=false` (unabhängiger Live-Witness offen).
+
+
+## 2026-12-21 — `coordinator` + `hel-v26-*` (`PKG-132` / `STAGE-26` / `SHADOW v26.0`)
+- 8-Glieder-Schließung `B-1..B-9` (`#460–#470`): VM1 IPC-Vereinheitlichung + `621` `.bcs`-Seeds + `pyth_hermes_vaa_refresher.py`; Live Multi-Graph-Daemon (`HelixDB` `279`, `Graphnosis` `178`, `PUMA` `64`, `DuckPGQ` `212`, `leontief_atlas_priors.arrow` `770×38`) + Single-Writer `kuzu_l2_w1_w10.arrow` (`14.583` Zeilen) + SQLite `.backup()` Union-Merge (`179` `STATIC-%` Queue-Zeilen); VM2 Skry `violations`-Parser + `293/293` Revela/v7-Disassembler (`0` Fehler); PARALLAX `:9002/:9006` Live-gRPC-`GetObject`-Digest-Attestation (`27/27` Pytests, `0` fehlende Objekte, ehrlich fail-closed `IDENTICAL_LIVE_DIGEST`); `rust_controller` Prover-Spec-Quarantäne, `0xA11CEB0B`-`.mv`-Auflösung & Tier-A HelixDB/PUMA-Leser; LAN-PC `ff@192.168.178.41` SSH-Mirror `exit 0` (`10m` Cron) & Jetson `push-azure.conf` `0/SUCCESS` nach VM2 (temporärer VM1 SSH-Banner-Timeout dokumentiert).
+- `E2=0`, `E3=0`, `full_loop_accepted=false`.

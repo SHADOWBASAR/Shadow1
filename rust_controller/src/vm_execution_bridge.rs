@@ -1907,15 +1907,82 @@ impl VmExecutionBridge {
             .unwrap_or(false)
     }
 
+    /// Resolves `<SHADOW_DATA_ROOT>/tmp_prover/model_specs_quarantine` so non-target-bound
+    /// fallback `MODEL_SPEC` / `CALIBRATION_HARNESS` packages never pollute `prover_specs/`.
+    pub fn resolve_companion_spec_quarantine_root(data_root: &str) -> PathBuf {
+        PathBuf::from(Self::join_shadow_root(
+            data_root,
+            "tmp_prover/model_specs_quarantine",
+        ))
+    }
+
+    /// Resolves a canonical protocol package directory when `target_pkg_path` is a slug,
+    /// missing path, or lacks intact local dependencies. Probes `${SHADOW_DATA_ROOT}/targets/<proto>`,
+    /// `targets/<proto>`, and `external_targets/<proto>` and prefers a directory containing
+    /// `Move.toml` with intact local dependencies.
+    pub fn resolve_canonical_target_pkg_dir(
+        target_pkg_path: &Path,
+        target_protocol: &str,
+        data_root: &str,
+    ) -> PathBuf {
+        if target_pkg_path.join("Move.toml").is_file()
+            && Self::target_package_local_deps_exist(target_pkg_path)
+        {
+            return target_pkg_path.to_path_buf();
+        }
+        let sanitize_proto = |s: &str| -> String {
+            let mut out: String = s
+                .to_lowercase()
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                .collect();
+            while out.contains("__") {
+                out = out.replace("__", "_");
+            }
+            out.trim_matches('_').to_string()
+        };
+        let proto_trim = target_protocol.trim();
+        let proto_slug = sanitize_proto(proto_trim);
+        let proto_lc = proto_trim.to_ascii_lowercase();
+        let mut candidates: Vec<PathBuf> = vec![target_pkg_path.to_path_buf()];
+        for name in [proto_trim, proto_lc.as_str(), proto_slug.as_str()] {
+            if name.is_empty() {
+                continue;
+            }
+            candidates.push(PathBuf::from(Self::join_shadow_root(
+                data_root,
+                &format!("targets/{name}"),
+            )));
+            candidates.push(PathBuf::from(format!("targets/{name}")));
+            candidates.push(PathBuf::from(format!("external_targets/{name}")));
+            candidates.push(PathBuf::from(format!("../targets/{name}")));
+            candidates.push(PathBuf::from(format!("../external_targets/{name}")));
+        }
+        let mut best_with_toml: Option<PathBuf> = None;
+        for cand in candidates {
+            if !cand.join("Move.toml").is_file() {
+                continue;
+            }
+            if Self::target_package_local_deps_exist(&cand) {
+                return cand;
+            }
+            if best_with_toml.is_none() {
+                best_with_toml = Some(cand);
+            }
+        }
+        best_with_toml.unwrap_or_else(|| target_pkg_path.to_path_buf())
+    }
+
     /// Materializes a target-specific Move-2024 `#[mode(spec), ext(spec(prove, target = ...))]`
     /// companion package for Asymptotic `sui-prover` + Boogie + Z3 (`F2`).
     ///
-    /// - When `target_pkg_path` contains a real `Move.toml` package AND a `.move` source defining
-    ///   `target_function`, emits `[TARGET_BOUND_COMPANION_SPEC]` with a local `[dependencies]`
-    ///   entry pointing to `target_pkg_path` and `#[mode(spec), ext(spec(prove, target = <pkg>::<mod>::<fn>))]`.
-    /// - When target source/signature is absent, falls back explicitly to
-    ///   `[MODEL_SPEC_BOUND_TO_TARGET_DIGEST]` (or `[CALIBRATION_HARNESS]` for `_mock` / `_defensive_audit`),
-    ///   which `bandit_policy` / `main.rs` refuses to credit as a grounded target proof.
+    /// - When the resolved package contains a real `Move.toml` package AND a `.move` source defining
+    ///   `target_function` (with intact local deps), emits `[TARGET_BOUND_COMPANION_SPEC]` under
+    ///   `${SHADOW_DATA_ROOT}/prover_specs/<pkg_slug>`.
+    /// - When target source/signature or local deps are absent (or target is calibration/mock),
+    ///   falls back explicitly to `[MODEL_SPEC_BOUND_TO_TARGET_DIGEST]` or `[CALIBRATION_HARNESS]`
+    ///   and routes strictly to `${SHADOW_DATA_ROOT}/tmp_prover/model_specs_quarantine/<pkg_slug>`
+    ///   so `prover_specs/` stays 100% clean target-bound specs!
     pub fn generate_dynamic_companion_spec_package(
         target_pkg_path: &Path,
         target_protocol: &str,
@@ -1924,25 +1991,15 @@ impl VmExecutionBridge {
         property_id: &str,
         observation: &str,
     ) -> Result<PathBuf, std::io::Error> {
-        // Co-locate companion spec packages under `${SHADOW_DATA_ROOT}/prover_specs/<pkg_slug>_specs`
-        // (or `${SHADOW_DATA_ROOT}/tmp_prover`) to avoid Move.lock EXDEV (`os error 18`).
         let data_root = Self::resolve_shadow_data_root();
         let prover_specs_dir = Self::resolve_prover_specs_root(&data_root);
+        let quarantine_dir = Self::resolve_companion_spec_quarantine_root(&data_root);
         let tmp_prover_dir = PathBuf::from(Self::join_shadow_root(&data_root, "tmp_prover"));
         let ipc_root = PathBuf::from(Self::resolve_shadow_ipc_root());
-        let base_shm = if prover_specs_dir.is_dir()
-            || std::fs::create_dir_all(&prover_specs_dir).is_ok()
-        {
-            prover_specs_dir
-        } else if tmp_prover_dir.is_dir() {
-            tmp_prover_dir.join("companion_specs")
-        } else if ipc_root.is_dir() {
-            ipc_root.join("companion_specs")
-        } else if Path::new("/dev/shm").is_dir() {
-            PathBuf::from("/dev/shm/shadow_companion_specs")
-        } else {
-            std::env::temp_dir().join("shadow_companion_specs")
-        };
+        let resolved_target_pkg =
+            Self::resolve_canonical_target_pkg_dir(target_pkg_path, target_protocol, &data_root);
+        let target_pkg_path = resolved_target_pkg.as_path();
+
         let sanitize = |s: &str| -> String {
             let mut out: String = s
                 .to_lowercase()
@@ -1961,19 +2018,6 @@ impl VmExecutionBridge {
             if proto_slug.is_empty() { "target" } else { &proto_slug },
             if mod_slug.is_empty() { "module" } else { &mod_slug }
         );
-        let mut spec_pkg_dir = base_shm.join(&pkg_slug);
-        let mut sources_dir = spec_pkg_dir.join("sources");
-        if std::fs::create_dir_all(&sources_dir).is_err()
-            || std::fs::write(spec_pkg_dir.join(".perm_probe"), b"1").is_err()
-        {
-            let fallback_base = std::env::temp_dir()
-                .join(format!("shadow_companion_specs_{}", std::process::id()));
-            spec_pkg_dir = fallback_base.join(&pkg_slug);
-            sources_dir = spec_pkg_dir.join("sources");
-            std::fs::create_dir_all(&sources_dir)?;
-        } else {
-            let _ = std::fs::remove_file(spec_pkg_dir.join(".perm_probe"));
-        }
 
         let target_source_sha256 = Self::compute_package_source_sha256(target_pkg_path);
         let lower_target_meta = format!(
@@ -2015,6 +2059,50 @@ impl VmExecutionBridge {
         } else {
             "MODEL_SPEC_BOUND_TO_TARGET_DIGEST"
         };
+
+        // CRITICAL (PKG-132): Only genuinely target-bound specs go into `${SHADOW_DATA_ROOT}/prover_specs/`.
+        // Non-target-bound fallback/calibration specs are strictly quarantined in
+        // `${SHADOW_DATA_ROOT}/tmp_prover/model_specs_quarantine/<pkg_slug>`.
+        let base_shm = if target_bound {
+            if prover_specs_dir.is_dir() || std::fs::create_dir_all(&prover_specs_dir).is_ok() {
+                prover_specs_dir
+            } else if tmp_prover_dir.is_dir() {
+                tmp_prover_dir.join("companion_specs")
+            } else if ipc_root.is_dir() {
+                ipc_root.join("companion_specs")
+            } else if Path::new("/dev/shm").is_dir() {
+                PathBuf::from("/dev/shm/shadow_companion_specs")
+            } else {
+                std::env::temp_dir().join("shadow_companion_specs")
+            }
+        } else if quarantine_dir.is_dir() || std::fs::create_dir_all(&quarantine_dir).is_ok() {
+            quarantine_dir
+        } else if ipc_root.is_dir() {
+            ipc_root.join("model_specs_quarantine")
+        } else if Path::new("/dev/shm").is_dir() {
+            PathBuf::from("/dev/shm/shadow_model_specs_quarantine")
+        } else {
+            std::env::temp_dir().join("shadow_model_specs_quarantine")
+        };
+
+        let mut spec_pkg_dir = base_shm.join(&pkg_slug);
+        let mut sources_dir = spec_pkg_dir.join("sources");
+        if std::fs::create_dir_all(&sources_dir).is_err()
+            || std::fs::write(spec_pkg_dir.join(".perm_probe"), b"1").is_err()
+        {
+            let fallback_prefix = if target_bound {
+                "shadow_companion_specs"
+            } else {
+                "shadow_model_specs_quarantine"
+            };
+            let fallback_base = std::env::temp_dir()
+                .join(format!("{fallback_prefix}_{}", std::process::id()));
+            spec_pkg_dir = fallback_base.join(&pkg_slug);
+            sources_dir = spec_pkg_dir.join("sources");
+            std::fs::create_dir_all(&sources_dir)?;
+        } else {
+            let _ = std::fs::remove_file(spec_pkg_dir.join(".perm_probe"));
+        }
 
         let dep_block = if target_bound {
             let dep_pkg = parsed_target_pkg_name.as_deref().unwrap_or("target_pkg");
@@ -3398,6 +3486,15 @@ impl VmExecutionBridge {
                 }
                 Self::append_common_sui_target_flags(&mut args, options);
                 args.push("--trace".to_string());
+                let is_local_fork = options.rpc_endpoint.as_ref().is_some_and(|r| {
+                    Self::is_local_movy_rpc(r)
+                        || r.contains(":9002")
+                        || r.contains(":9005")
+                        || r.contains(":9006")
+                });
+                if !is_local_fork && options.graphql_deployment {
+                    args.push("--graphql-deployment".to_string());
+                }
                 if let Some(ref lcov) = options.lcov {
                     args.push("--lcov".to_string());
                     args.push(lcov.display().to_string());
@@ -4282,6 +4379,13 @@ impl VmExecutionBridge {
                 pkgs.push(clean);
             }
         };
+
+        if lower.contains("isolated_unit_test") {
+            for h in history_addresses {
+                push_unique(h);
+            }
+            return pkgs;
+        }
 
         if lower.contains("cetus") || lower.contains("clmm") {
             push_unique("0x1eabed72c53feb3805120a081dc15963c204dc8d091542592abaf7a35689b2fb");
@@ -7414,6 +7518,9 @@ impl VmExecutionBridge {
                         && !fname_lc.ends_with(".lock")
                         && !fname_lc.ends_with(".json")
                         && !fname_lc.ends_with(".tree.json")
+                        && !fname_lc.ends_with(".txt")
+                        && !fname_lc.ends_with(".log")
+                        && !fname_lc.ends_with(".md")
                         && fname_lc != "fuzz_meta.json"
                         && fname_lc != "args.json"
                         && fname_lc != "movy_internal_graph.json"
@@ -7655,6 +7762,7 @@ impl VmExecutionBridge {
             history_addresses: effective_histories,
             object_addresses: gate_a_objects,
             disable_dependency_checks: true,
+            graphql_deployment: !Self::is_local_movy_rpc(&ctx.parallax_rpc),
             ..Default::default()
         };
         let fuzz_one_args = Self::build_movy_cmd_args(MovySubcommand::SuiFuzzOne, &effective_pkg, &opts)
@@ -9984,6 +10092,60 @@ mod tests {
         // (d) cvl-move-proto summary detection
         let cvl = VmExecutionBridge::detect_cvl_move_proto_summaries("v: &vector<u64>, df: &UID");
         assert!(cvl.contains(&"certora::std_vector_summaries"));
+    }
+
+    #[test]
+    fn test_pkg132_non_target_bound_spec_quarantined_out_of_prover_specs() {
+        let missing = std::env::temp_dir().join(format!(
+            "shadow_pkg132_missing_target_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&missing);
+        let spec_dir = VmExecutionBridge::generate_dynamic_companion_spec_package(
+            &missing,
+            "pkg132_orphan_proto",
+            "orphan_mod",
+            "missing_fn",
+            "PROP_ORPHAN_001",
+            "orphan fallback must be quarantined",
+        )
+        .expect("generate quarantined model spec");
+        let spec_str = spec_dir.to_string_lossy().replace('\\', "/");
+        assert!(
+            spec_str.contains("model_specs_quarantine"),
+            "non-target-bound spec must route to quarantine, got: {spec_str}"
+        );
+        assert!(
+            !spec_str.contains("/prover_specs/"),
+            "non-target-bound spec must NOT be written into prover_specs/, got: {spec_str}"
+        );
+        assert!(!VmExecutionBridge::companion_spec_is_target_bound(&spec_dir));
+        let move_toml = std::fs::read_to_string(spec_dir.join("Move.toml")).unwrap();
+        assert!(move_toml.contains("[MODEL_SPEC_BOUND_TO_TARGET_DIGEST]"));
+        let _ = std::fs::remove_dir_all(&spec_dir);
+    }
+
+    #[test]
+    fn test_pkg132_resolve_canonical_target_pkg_dir_prefers_valid_local_deps() {
+        let root = std::env::temp_dir().join(format!(
+            "shadow_pkg132_canon_root_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        let proto_dir = root.join("targets").join("my_proto");
+        std::fs::create_dir_all(proto_dir.join("sources")).unwrap();
+        std::fs::write(
+            proto_dir.join("Move.toml"),
+            "[package]\nname = \"my_proto\"\nversion = \"0.0.1\"\n\n[dependencies]\n",
+        )
+        .unwrap();
+        let resolved = VmExecutionBridge::resolve_canonical_target_pkg_dir(
+            Path::new("nonexistent_slug"),
+            "my_proto",
+            &root.to_string_lossy(),
+        );
+        assert_eq!(resolved, proto_dir);
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
 

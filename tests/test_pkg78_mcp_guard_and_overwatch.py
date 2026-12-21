@@ -222,8 +222,10 @@ def test_overwatch_offline_ci_report_and_honest_graph_verdicts(tmp_path: Path) -
     assert by_id["cognee_ecl"]["changes_next_decision"] is True
     assert by_id["graphnosis"]["tier"] == "Tier-B"
     assert by_id["graphnosis"]["changes_next_decision"] is False
-    assert by_id["puma"]["tier"] == "Tier-B/C"
-    assert by_id["puma"]["changes_next_decision"] is False
+    assert by_id["helixdb"]["tier"] == "Tier-A"
+    assert by_id["helixdb"]["changes_next_decision"] is True
+    assert by_id["puma"]["tier"] == "Tier-A"
+    assert by_id["puma"]["changes_next_decision"] is True
     assert any(
         label in report["node_roles"]["lan_pc_worker"]["recommended_primary_role"]
         for label in ("Heavy Prover/Witness Worker", "Dedicated Linux Network PC")

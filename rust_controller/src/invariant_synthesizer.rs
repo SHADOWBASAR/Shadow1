@@ -617,10 +617,273 @@ pub fn synthesize_grounded_smt2_from_source(
     )
 }
 
+/// Parsed symbolic rule from `edge_memory/move_rules.metta` (PUMA Hyperon format).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PumaMettaRule {
+    pub name: String,
+    pub params: Vec<String>,
+    pub body: String,
+    pub is_violation_rule: bool,
+}
+
+/// Matched PUMA rule annotation attached to invariant synthesis output.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PumaRuleMatch {
+    pub rule_name: String,
+    pub tag: String,
+    pub hint: String,
+    pub is_fp_exclusion: bool,
+}
+
+/// Deterministic S-expression parser for PUMA `move_rules.metta`.
+/// Extracts every top-level `(= (<rule-name> <params...>) <body>)` definition
+/// while skipping `;;` line comments and respecting quoted strings.
+pub fn parse_puma_metta_rules(content: &str) -> Vec<PumaMettaRule> {
+    let mut stripped = String::with_capacity(content.len());
+    for line in content.lines() {
+        if let Some(pos) = line.find(";;") {
+            stripped.push_str(&line[..pos]);
+        } else {
+            stripped.push_str(line);
+        }
+        stripped.push('\n');
+    }
+
+    let chars: Vec<char> = stripped.chars().collect();
+    let mut rules = Vec::new();
+    let mut i = 0usize;
+    while i < chars.len() {
+        if chars[i] != '(' {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        let mut depth = 0usize;
+        let mut in_str = false;
+        let mut esc = false;
+        while i < chars.len() {
+            let c = chars[i];
+            if in_str {
+                if esc {
+                    esc = false;
+                } else if c == '\\' {
+                    esc = true;
+                } else if c == '"' {
+                    in_str = false;
+                }
+            } else if c == '"' {
+                in_str = true;
+            } else if c == '(' {
+                depth += 1;
+            } else if c == ')' {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    i += 1;
+                    break;
+                }
+            }
+            i += 1;
+        }
+        let form: String = chars[start..i].iter().collect();
+        let inner = form.trim().strip_prefix('(').and_then(|s| s.strip_suffix(')'));
+        let Some(inner) = inner else { continue };
+        let inner = inner.trim();
+        let Some(rest) = inner.strip_prefix('=') else { continue };
+        let rest = rest.trim_start();
+        if !rest.starts_with('(') {
+            continue;
+        }
+        // Extract head `(rule-name $arg1 ...)`
+        let mut h_depth = 0usize;
+        let mut h_end = None;
+        for (idx, ch) in rest.char_indices() {
+            if ch == '(' {
+                h_depth += 1;
+            } else if ch == ')' {
+                h_depth -= 1;
+                if h_depth == 0 {
+                    h_end = Some(idx);
+                    break;
+                }
+            }
+        }
+        let Some(h_end) = h_end else { continue };
+        let head = &rest[1..h_end];
+        let body = rest[h_end + 1..].trim().to_string();
+        let mut parts = head.split_whitespace();
+        let Some(name) = parts.next() else { continue };
+        let params: Vec<String> = parts.map(|s| s.to_string()).collect();
+        let is_violation_rule = body.contains("VIOLATION");
+        rules.push(PumaMettaRule {
+            name: name.to_string(),
+            params,
+            body,
+            is_violation_rule,
+        });
+    }
+    rules
+}
+
+/// Loads PUMA symbolic rules from `${SHADOW_DATA_ROOT}/data/memory/move_rules.metta`,
+/// falling back to `edge_memory/move_rules.metta`.
+pub fn load_puma_metta_rules(data_root: Option<&Path>) -> (Vec<PumaMettaRule>, Option<PathBuf>) {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Ok(env_root) = std::env::var("SHADOW_DATA_ROOT") {
+        let trimmed = env_root.trim();
+        if !trimmed.is_empty() {
+            let p = PathBuf::from(trimmed);
+            candidates.push(p.join("data/memory/move_rules.metta"));
+            candidates.push(p.join("memory/move_rules.metta"));
+        }
+    }
+    if let Some(root) = data_root {
+        candidates.push(root.join("data/memory/move_rules.metta"));
+        candidates.push(root.join("memory/move_rules.metta"));
+    }
+    candidates.push(PathBuf::from("edge_memory/move_rules.metta"));
+    candidates.push(PathBuf::from("../edge_memory/move_rules.metta"));
+    for cand in candidates {
+        if cand.is_file() {
+            if let Ok(text) = std::fs::read_to_string(&cand) {
+                let rules = parse_puma_metta_rules(&text);
+                if !rules.is_empty() {
+                    return (rules, Some(cand));
+                }
+            }
+        }
+    }
+    (Vec::new(), None)
+}
+
+/// Deterministically matches loaded PUMA rules against a Move target's module, function,
+/// and source body, emitting explicit `puma:<rule>` preconditions and FP-exclusion hints.
+pub fn match_puma_rules_for_target(
+    rules: &[PumaMettaRule],
+    target_module: &str,
+    target_function: &str,
+    source_body: &str,
+) -> Vec<PumaRuleMatch> {
+    let haystack = format!("{} {} {}", target_module, target_function, source_body).to_ascii_lowercase();
+    let mut matches = Vec::new();
+    for rule in rules {
+        let rname = rule.name.as_str();
+        let matched = match rname {
+            "is-hot-potato" | "validate-hot-potato-consumption" | "validate-hot-potato-bijection" => {
+                haystack.contains("flash")
+                    || haystack.contains("receipt")
+                    || haystack.contains("potato")
+                    || haystack.contains("repay")
+                    || haystack.contains("borrow")
+            }
+            "can-public-transfer" | "validate-transfer-safety" => {
+                haystack.contains("public_transfer") || haystack.contains("transfer") || haystack.contains("store")
+            }
+            "is-capability-safe" | "validate-capability-safety" => {
+                haystack.contains("cap") || haystack.contains("admin") || haystack.contains("auth") || haystack.contains("key")
+            }
+            "is-shared-object-valid" => {
+                haystack.contains("share_object") || haystack.contains("shared") || haystack.contains("pool") || haystack.contains("vault")
+            }
+            "is-verified-ground-truth" | "validate-context-hygiene" => {
+                haystack.contains("confirmed") || haystack.contains("extracted") || haystack.contains("hypothesized")
+            }
+            _ => rname
+                .split('-')
+                .filter(|tok| tok.len() >= 4)
+                .any(|tok| haystack.contains(tok)),
+        };
+        if matched {
+            let is_fp_exclusion = rname == "validate-context-hygiene"
+                || rname == "is-verified-ground-truth"
+                || (rname == "validate-transfer-safety" && haystack.contains("public_transfer"));
+            matches.push(PumaRuleMatch {
+                rule_name: rname.to_string(),
+                tag: format!("puma:{rname}"),
+                hint: if rule.is_violation_rule {
+                    format!("precondition({rname})")
+                } else {
+                    format!("predicate({rname})")
+                },
+                is_fp_exclusion,
+            });
+        }
+    }
+    matches
+}
+
+fn attach_puma_metta_rules(
+    plan: GroundedSmtPlan,
+    target_module: &str,
+    target_function: &str,
+    source_body: &str,
+) -> GroundedSmtPlan {
+    match plan {
+        GroundedSmtPlan::Grounded {
+            mut smt2,
+            source_sha256,
+            mut extracted_consts,
+            archetype_id,
+            bound_target,
+            source_path,
+        } => {
+            let (rules, _src) = load_puma_metta_rules(None);
+            let matched = match_puma_rules_for_target(&rules, target_module, target_function, source_body);
+            if !matched.is_empty() {
+                let tags: Vec<String> = matched.iter().map(|m| m.tag.clone()).collect();
+                let header = format!(
+                    ";; puma_rules_applied={} rules={}\n",
+                    matched.len(),
+                    tags.join(", ")
+                );
+                smt2 = format!("{header}{smt2}");
+                for t in tags {
+                    if !extracted_consts.contains(&t) {
+                        extracted_consts.push(t);
+                    }
+                }
+            }
+            GroundedSmtPlan::Grounded {
+                smt2,
+                source_sha256,
+                extracted_consts,
+                archetype_id,
+                bound_target,
+                source_path,
+            }
+        }
+        other => other,
+    }
+}
+
 /// Variant of `synthesize_grounded_smt2_from_source` wired to `AdaptiveInvariantMutationState`
 /// (`PKG-47/51`): after `>= 2` consecutive zero-crash cycles (`mutation_gen >= 1`), genuinely
 /// mutates and tightens `QF_BV 256` bounds/thresholds across grounded archetypes.
 pub fn synthesize_grounded_smt2_from_source_with_mutation(
+    pkg_path: &Path,
+    target_module: &str,
+    target_function: &str,
+    kuzu_hints: &[String],
+    magic_numbers: &[String],
+    mutation_state: Option<&AdaptiveInvariantMutationState>,
+) -> GroundedSmtPlan {
+    let plan = synthesize_grounded_smt2_from_source_with_mutation_inner(
+        pkg_path,
+        target_module,
+        target_function,
+        kuzu_hints,
+        magic_numbers,
+        mutation_state,
+    );
+    if !plan.is_grounded() {
+        return plan;
+    }
+    let body_text = find_target_move_source(pkg_path, target_module, target_function)
+        .and_then(|(_, src)| extract_move_function_body(&src, target_function))
+        .unwrap_or_default();
+    attach_puma_metta_rules(plan, target_module, target_function, &body_text)
+}
+
+fn synthesize_grounded_smt2_from_source_with_mutation_inner(
     pkg_path: &Path,
     target_module: &str,
     target_function: &str,
@@ -4947,5 +5210,28 @@ mod tests {
         assert!(!plan_missing.smt_plan.is_grounded());
 
         let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_pkg132_puma_metta_rules_load_and_match() {
+        let (rules, src_path) = super::load_puma_metta_rules(None);
+        assert!(
+            !rules.is_empty(),
+            "expected PUMA rules from edge_memory/move_rules.metta (src={:?})",
+            src_path
+        );
+        assert!(rules.iter().any(|r| r.name == "validate-hot-potato-consumption"));
+        assert!(rules.iter().any(|r| r.name == "validate-capability-safety"));
+
+        let matches = super::match_puma_rules_for_target(
+            &rules,
+            "flash_pool",
+            "borrow_flash",
+            "public fun borrow_flash(pool: &mut Pool, cap: &AdminCap): Receipt { public_transfer(r); }",
+        );
+        assert!(!matches.is_empty(), "expected matched PUMA rules");
+        assert!(matches.iter().any(|m| m.tag == "puma:validate-hot-potato-consumption"));
+        assert!(matches.iter().any(|m| m.tag == "puma:validate-capability-safety"));
+        assert!(matches.iter().any(|m| m.tag == "puma:validate-transfer-safety"));
     }
 }

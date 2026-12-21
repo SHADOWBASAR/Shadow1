@@ -82,8 +82,8 @@
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-131",
-      "completed_through_pkg": "PKG-130"
+      "active_pkg": "PKG-132",
+      "completed_through_pkg": "PKG-131"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL)",
@@ -119,6 +119,15 @@
       "heavy_vm": "48.217.232.252 (gcp-spot-recovery, eastus, Standard_E8ds_v4, 0x fuzz + 4x sui-prover/Boogie/CVL + Z3/cvc5 + Revela/v7 473 .mv incl. momentum 31 & walrus 32 + Skry 37 + MoveScanner 6-IR + Neo4j 17184 + shadow-ptb-verifier 23/23)",
       "jetson": "or@192.168.178.36 (CUDA 13.2 sm_87, direct SSH/rsync to VM1+VM2, 9.21ms, 5/5 guards PASS)",
       "lan_pc": "ff@192.168.178.41 (direct TCP :22 to VM1+VM2, 143GB free, Docker :17687 + cognee-1 + :18011 healthy)"
+    },
+    "active_topology_v26_0": {
+      "version": "v26.0",
+      "pkg": "PKG-132",
+      "laptop_role": "editor_git_coordinator_only_zero_compute",
+      "primary_vm": "20.91.202.61 (shadow-azure-primary, unified SHADOW_IPC_DIR=/srv/shadow/prod/ipc, 621 .bcs seeds injected, 12x movy sui fuzz, pyth_hermes_vaa_refresher.py, live Multi-Graph HelixDB/DuckPGQ/Graphnosis/PUMA 2026-12-21; post-run SSH banner timeout documented)",
+      "heavy_vm": "48.217.232.252 (gcp-spot-recovery, 0x fuzz, Skry violations fix + 293/293 Revela/v7 disasm 0 failed, single-writer kuzu_l2_w1_w10.arrow 14583 rows / 179 STATIC queue rows, live PARALLAX GetObject digest attestation, Tier-A HelixDB/PUMA Rust readers)",
+      "jetson": "or@192.168.178.36 (CUDA 13.2 sm_87, fail-independent rsync 0/SUCCESS to VM2, 9.21ms, 5/5 guards PASS)",
+      "lan_pc": "ff@192.168.178.41 (lanpc_graph_mirror_sync.sh 10m cron exit 0, Neo4j :17687 MERGE ok)"
     }
   },
   "swarm_roster_summary": {
@@ -145,9 +154,10 @@
       "Stufe 24 (PKG-128): SSOT/DOKU AKTUALISIERT (2026-12-20, v25.0: Dual-Azure Spot-SSD, 9-DB-Memory, Foundry IQ & OpenClaw-Nodes; E2=0, E3=0, full_loop_accepted=false)",
       "Stufe 25 (PKG-129): VERIFIZIERT (2026-12-20, v25.1, Basis 7c29de0d: revela/move-scanner/skry auf VM1+VM2, VM2 Neo4j 5.26 + kuzu_cpg_v25.db, 6x/0x movy sui fuzz Invariante, :9101 HTTP 200 beide VMs, Cosmos DB & Foundry IQ live; E2=0, E3=0, full_loop_accepted=false)",
       "Stufe 26 (PKG-130): LIVE VERIFIED (2026-12-20, v25.3, Basis 332c5330: VM1 6x continuous Movy + 0.005ms trigger + LockedDegraded=0; VM2 4x sui-prover/CVL + Revela 196 + v7 194 + MoveScanner 6-IR + inotifywait; Neo4j 17.183 nodes AUTH_OK=1; 78/78 BQ 823.019 rows; Jetson CUDA 13.2 9.21ms 5/5 guards 0/SUCCESS rsync; E2=0, E3=0, full_loop_accepted=false)",
-      "Stufe 27 (PKG-131): LIVE VERIFIED (2026-12-20, v25.4, Basis 7ca73e98: 4-Node Active Compute, VM1 12x movy + rotator, VM2 4x sui-prover/CVL + momentum/walrus 473 .mv, Jetson CUDA 13.2 direct-push, LAN-PC Docker, Closed Graph->Framework Feedback Loop; E2=0, E3=0, full_loop_accepted=false)"
+      "Stufe 27 (PKG-131): LIVE VERIFIED (2026-12-20, v25.4, Basis 7ca73e98: 4-Node Active Compute, VM1 12x movy + rotator, VM2 4x sui-prover/CVL + momentum/walrus 473 .mv, Jetson CUDA 13.2 direct-push, LAN-PC Docker, Closed Graph->Framework Feedback Loop; E2=0, E3=0, full_loop_accepted=false)",
+      "Stufe 28 (PKG-132): VERIFIED (2026-12-21, v26.0, Basis 165f80bf: 8-Link Closure B1..B9, Live Multi-Graph HelixDB/DuckPGQ/Graphnosis/PUMA + Tier-A Rust Readers, Skry violations + 293/293 Revela/v7, Single-Writer Bus/Arrow Merge, Live PARALLAX GetObject Digest Attestation, LAN-PC SSH Mirror exit 0; E2=0, E3=0, full_loop_accepted=false)"
     ],
-    "latest_board_seq": 432
+    "latest_board_seq": 470
   },
   "index_and_navigation_pointers": {
     "master_plan_sections": "§0–§31 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",
@@ -165,6 +175,6 @@
     "swarm_wiki": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
     "pkg28c_uebergabe": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md"
   },
-  "active_pkg": "PKG-131",
-  "version": "v25.4"
+  "active_pkg": "PKG-132",
+  "version": "v26.0"
 }
