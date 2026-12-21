@@ -1,0 +1,125 @@
+{
+  "title": "SHADOW Multi-VM Verification & Movy Telemetry",
+  "uid": "shadow-multi-vm-v27",
+  "tags": ["shadow", "movy", "sui", "prometheus", "v27"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "SHADOW Movy Executions (Total)",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+          "expr": "shadow_movy_executions_total",
+          "legendFormat": "{{node_name}} / {{target}}"
+        }
+      ],
+      "links": [],
+      "transformations": []
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "SHADOW Movy Coverage Hits & Code Edges",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+          "expr": "shadow_movy_coverage_hits",
+          "legendFormat": "cov {{node_name}} / {{target}}"
+        },
+        {
+          "refId": "B",
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+          "expr": "shadow_movy_code_fb_edges_hit",
+          "legendFormat": "edges {{node_name}} / {{target}}"
+        }
+      ],
+      "links": [],
+      "transformations": []
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "SHADOW Active Movy Workers & Crashes",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+          "expr": "shadow_movy_status",
+          "legendFormat": "status {{node_name}} / {{target}}"
+        },
+        {
+          "refId": "B",
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+          "expr": "shadow_movy_crashes_total",
+          "legendFormat": "crashes {{node_name}} / {{target}}"
+        }
+      ],
+      "links": [],
+      "transformations": []
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "SHADOW Node RAM Usage (Bytes)",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+          "expr": "shadow_ram_used_bytes",
+          "legendFormat": "{{node_name}} ({{node_role}})"
+        }
+      ],
+      "links": [],
+      "transformations": []
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "SHADOW Queue Seeds & Abort Seeds",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+          "expr": "shadow_movy_queue_seeds",
+          "legendFormat": "queue {{node_name}} / {{target}}"
+        },
+        {
+          "refId": "B",
+          "datasource": { "type": "prometheus", "uid": "grafanacloud-prom" },
+          "expr": "shadow_movy_abort_seeds_total",
+          "legendFormat": "abort {{node_name}} / {{target}}"
+        }
+      ],
+      "links": [],
+      "transformations": []
+    }
+  ]
+}

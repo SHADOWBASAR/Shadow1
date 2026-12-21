@@ -895,7 +895,7 @@ def run_feedback_cycle(
     # Non-destructive merge of persisted live dual-graph state (lock-safe, F-28)
     try:
         merged_nodes, merged_edges, merge_stats = sumg.load_and_merge_persisted_dual_graph(
-            memory_dir, dg_nodes, dg_edges
+            memory_dir, patterns_101[:75], calibrations_16
         )
         if merged_nodes:
             dg_nodes = merged_nodes

@@ -248,3 +248,78 @@ def test_pkg142_skill_env_template_and_otlp_systemd_timer(tmp_path: pathlib.Path
     out_data = json.loads(out_file.read_text(encoding="utf-8"))
     assert out_data["ok"] is True
     assert out_data["table"] == "ShadowAcceptance_CL"
+
+
+def test_pkg143_dual_graph_merge_args_and_grafana_dashboard(tmp_path: pathlib.Path):
+    daemon_txt = (
+        REPO_ROOT / "scripts" / "ops" / "shadow_multi_graph_feedback_daemon.py"
+    ).read_text(encoding="utf-8")
+    assert "load_and_merge_persisted_dual_graph(\n            memory_dir, patterns_101[:75], calibrations_16" in daemon_txt
+    assert "load_and_merge_persisted_dual_graph(\n            memory_dir, dg_nodes, dg_edges" not in daemon_txt
+
+    sys.path.insert(0, str(REPO_ROOT / "edge_memory"))
+    from edge_memory import sync_unified_multi_graph as sumg
+
+    cat_path = REPO_ROOT / "data" / "knowledge" / "advanced_domain_catalog.json"
+    patterns_101 = sumg.load_canonical_101_patterns(
+        cat_path if cat_path.is_file() else None, memory_dir=tmp_path
+    )
+    calibrations_16 = sumg.build_16_calibration_pairs()
+
+    mem_dir = tmp_path / "memory"
+    mem_dir.mkdir()
+    (mem_dir / "dual_graph_state.json").write_text(
+        json.dumps(
+            {
+                "protocol_nodes": {
+                    "PROTO_LIVE_TEST_1": {
+                        "node_id": "PROTO_LIVE_TEST_1",
+                        "node_label": "ProtocolFunction",
+                        "title": "cetus::pool::swap",
+                    }
+                },
+                "protocol_edges": [
+                    {
+                        "edge_id": "EDGE_LIVE_TEST_1",
+                        "source_id": "PROTO_LIVE_TEST_1",
+                        "target_id": "DG_PROP_DOM-CETUS-SHLW-001",
+                        "edge_type": "READS_FEED",
+                    }
+                ],
+                "execution_nodes": {
+                    "EXEC_LIVE_TEST_1": {
+                        "node_id": "EXEC_LIVE_TEST_1",
+                        "node_label": "ExecutionEvent",
+                        "title": "movy_run_1",
+                    }
+                },
+                "execution_edges": [],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    merged_nodes, merged_edges, merge_stats = sumg.load_and_merge_persisted_dual_graph(
+        mem_dir, patterns_101[:75], calibrations_16
+    )
+    assert merge_stats["graph_load_state"] == "persisted_dual_graph_merged"
+    assert merge_stats["merged_nodes_count"] > 174
+    assert len(merged_nodes) > 174
+    assert len(merged_edges) >= 100
+
+    dash_path = REPO_ROOT / "config" / "grafana_shadow_dashboard.json"
+    assert dash_path.is_file()
+    dash = json.loads(dash_path.read_text(encoding="utf-8"))
+    assert dash["title"] == "SHADOW Multi-VM Verification & Movy Telemetry"
+    exprs = [
+        t["expr"]
+        for p in dash["panels"]
+        for t in p.get("targets", [])
+    ]
+    assert "shadow_movy_executions_total" in exprs
+    ds_uids = {
+        p["datasource"]["uid"]
+        for p in dash["panels"]
+        if isinstance(p.get("datasource"), dict)
+    }
+    assert ds_uids == {"grafanacloud-prom"}
