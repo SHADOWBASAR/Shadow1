@@ -1,4 +1,5 @@
 //! Discounted UCB1 Contextual Bandit Scheduler ($\gamma = 0.95$, 15% Exploration Reserve), 10 Triggers & 5D/10D MAP-Elites Archive.
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub const MANDATORY_EXPLORATION_RESERVE: f64 = 0.15;
@@ -6,7 +7,7 @@ pub const DEFAULT_DISCOUNT_GAMMA: f64 = 0.95;
 pub const EXPECTED_STEPS_TO_RESOLUTION: f64 = 4.12;
 pub const EXPECTED_TIME_MINUTES: f64 = 28.4;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub enum TriggerClass {
     Deployment,
     PackageDiff,
@@ -20,7 +21,7 @@ pub enum TriggerClass {
     ReasoningEscalation,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct ParetoFitness5D {
     pub edge_coverage: f64,
     pub state_novelty: f64,
@@ -29,7 +30,7 @@ pub struct ParetoFitness5D {
     pub execution_cost: f64,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct DiscountedUcbArmState {
     pub arm_name: String,
     pub raw_pulls: u64,
@@ -68,7 +69,7 @@ impl DiscountedUcbArmState {
 }
 
 /// Bounded E1 prior weight (`<= 0.20 / (1 + visits)`, 0 synthetic pulls).
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct E1PriorWeight(pub f64);
 
 impl E1PriorWeight {
@@ -82,7 +83,7 @@ impl E1PriorWeight {
 }
 
 /// Event-driven soft reset marker on package upgrade or regime shift.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct EventSoftReset {
     pub old_package_digest: String,
     pub new_package_digest: String,
@@ -90,13 +91,13 @@ pub struct EventSoftReset {
 }
 
 /// 10-Dimensional Pareto fitness vector for MAP-Elites & multi-objective verification frontier.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct ParetoFitness10D {
     pub dimensions: [f64; 10],
 }
 
 /// Fixed-Share Discounted Prequential Hedge Calibrator with Excess-Mass Weight Floor (`w_min <= 1/K`).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct PrequentialHedgeCalibrator {
     pub weights: Vec<f64>,
     pub gamma: f64,
@@ -185,7 +186,7 @@ impl PrequentialHedgeCalibrator {
 /// `EventSoftReset` (e.g. `UPGRADED_FROM` package digest transition) applies an 80% soft reset.
 /// Unconfirmed E1/Leontief priors are strictly bounded by `E1PriorWeight::clamped(y_j, visits)`
 /// (`<= 0.20 / (1 + visits)`) and never fabricate synthetic pulls or rewards.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct EventResetUcbArmState {
     pub arm_name: String,
     pub raw_pulls: u64,
@@ -256,9 +257,27 @@ impl EventResetUcbArmState {
     }
 }
 
+/// Export canonical Draft 2020-12 JSON Schema for `EventResetUcbArmState` (`schemars 1.x`).
+pub fn scheduler_event_reset_schema_json() -> String {
+    let schema = schemars::schema_for!(EventResetUcbArmState);
+    serde_json::to_string_pretty(&schema).expect("schemars JSON serialization must succeed")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn schemars_event_reset_ucb_exports_draft_2020_12() {
+        let out = scheduler_event_reset_schema_json();
+        assert!(out.contains("2020-12"), "expected Draft 2020-12 schema: {}", out);
+        assert!(out.contains("EventResetUcbArmState"));
+        if std::env::var("SHADOW_WRITE_SCHEDULER_SCHEMA").as_deref() == Ok("1") {
+            let schema_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../schemas/scheduler_event_reset_ucb.schema.json");
+            std::fs::write(&schema_path, format!("{}\n", out)).expect("write scheduler schema");
+        }
+    }
 
     #[test]
     fn event_reset_ucb_ranks_unvisited_by_leontief_prior_with_zero_synthetic_pulls() {

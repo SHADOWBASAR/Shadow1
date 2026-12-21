@@ -1,0 +1,24 @@
+# SHADOW local quality & SSOT gates (Rule 40, PKG-138)
+pre-commit:
+  parallel: true
+  commands:
+    validate-5-main-jsons:
+      glob: "{docs/memory/*.json,docs/coordination.json,docs/progress.json,schemas/*.json}"
+      run: python scripts/ci/validate_5_main_jsons.py
+    gitops-protection:
+      run: python scripts/release/gitops_guard.py check-protection
+    gitops-doc-integrity:
+      run: python scripts/release/gitops_guard.py check-doc-integrity
+
+pre-push:
+  parallel: false
+  commands:
+    navigation-and-index:
+      run: python scripts/ci/run_navigation_and_index_checks.py
+    sonar-secrets:
+      run: |
+        if command -v sonar >/dev/null 2>&1; then
+          sonar analyze secrets {push_files}
+        else
+          echo "sonar CLI not installed; skipping local secrets scan"
+        fi

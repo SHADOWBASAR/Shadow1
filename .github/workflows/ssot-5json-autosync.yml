@@ -1,0 +1,79 @@
+name: SSOT 5-JSON Auto-Sync
+
+# Rule 40 loop-free canonical 5-JSON validation & index sync:
+# - Uses exclusively GITHUB_TOKEN (never a PAT)
+# - Commit message includes [skip ci]
+# - Explicit Actor-Guard prevents bot self-triggers
+# - All third-party Actions pinned to 40-char commit SHAs
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+    paths:
+      - "docs/memory/*.json"
+      - "docs/coordination.json"
+      - "docs/progress.json"
+      - "schemas/*.json"
+      - "config/environments.json"
+      - ".github/workflows/ssot-5json-autosync.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ssot-5json-autosync-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  validate-and-sync-ssot:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install jsonschema validator
+        run: |
+          set -euo pipefail
+          python -m pip install --quiet "jsonschema>=4.23,<5"
+
+      - name: Validate 5 canonical main JSONs & schemars Draft 2020-12
+        run: |
+          set -euo pipefail
+          python scripts/ci/validate_5_main_jsons.py
+
+      - name: Run F-27 protection & navigation checks
+        run: |
+          set -euo pipefail
+          python scripts/release/gitops_guard.py check-protection
+          python scripts/ci/run_navigation_and_index_checks.py
+
+      - name: Commit synced SSOT outputs only if changed (loop-free)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "No SSOT diff to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/memory/ docs/coordination.json docs/progress.json schemas/
+          if git diff --cached --quiet; then
+            echo "No staged SSOT changes."
+            exit 0
+          fi
+          git commit -m "chore(ssot): auto-sync 5 canonical JSONs [skip ci]"
+          git push origin "HEAD:${{ github.ref }}"

@@ -83,11 +83,24 @@ def _collect_revela_targets(ipc_dir: Path) -> List[Tuple[str, str, str]]:
     dis_dir = ipc_dir / "disassembled_v7"
     if not dis_dir.is_dir():
         return targets
-    for f in sorted(dis_dir.rglob("*.move"))[:120]:
+    files: List[Path] = []
+    for pat in ("*.mv.asm", "*.move", "*.mv.disasm"):
+        files.extend(dis_dir.rglob(pat))
+    seen: set[Path] = set()
+    for f in sorted(files):
+        if f in seen:
+            continue
+        seen.add(f)
         rel_parts = f.relative_to(dis_dir).parts
         proto = rel_parts[0] if len(rel_parts) >= 2 else "unknown"
-        mod = f.stem
+        mod = (
+            f.name.removesuffix(".mv.asm")
+            .removesuffix(".mv.disasm")
+            .removesuffix(".move")
+        )
         targets.append((proto, mod, "revela_surface"))
+        if len(targets) >= 250:
+            break
     return targets
 
 
@@ -388,6 +401,27 @@ def run_cross_framework_bridge(
             "candidates_enqueued_pending": enqueued,
             "top_candidates": top_candidates[:10],
         }
+        try:
+            from src.sui_audit_workflow.research_pilots_adapter import classify_telemetry_presence
+
+            status_payload["telemetry_presence"] = classify_telemetry_presence(
+                {
+                    "revela_modules_scanned": len(revela_targets),
+                    "knowdit_facts_count": knowdit_count,
+                    "sui_prover_specs_count": prover_specs_count,
+                    "ladybug_merged_nodes": lbug_merged,
+                    "candidates_enqueued_pending": enqueued,
+                },
+                (
+                    "revela_modules_scanned",
+                    "knowdit_facts_count",
+                    "sui_prover_specs_count",
+                    "ladybug_merged_nodes",
+                    "candidates_enqueued_pending",
+                ),
+            )
+        except Exception as exc:
+            status_payload["telemetry_presence"] = {"error": str(exc)}
         _atomic_write_json(ipc_dir / "cross_framework_bridge_status.json", status_payload)
         return status_payload
 

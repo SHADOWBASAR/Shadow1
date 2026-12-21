@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://shadow.local/schemas/ssot_5_main_jsons.schema.json",
+  "title": "SHADOW Canonical SSOT Main JSON Envelope (Draft 2020-12)",
+  "description": "Validates the shared JSON object envelope and key provenance types across the 5 canonical SHADOW control JSONs without breaking legacy historical keys.",
+  "type": "object",
+  "minProperties": 1,
+  "properties": {
+    "schema_version": {
+      "type": ["string", "integer"]
+    },
+    "updated_at": {
+      "type": "string",
+      "minLength": 1
+    },
+    "active_pkg": {
+      "type": "string",
+      "pattern": "^PKG-[0-9]+[A-Z]*$"
+    },
+    "completed_through_pkg": {
+      "type": "string",
+      "pattern": "^PKG-[0-9]+[A-Z]*$"
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "additionalProperties": true
+}
