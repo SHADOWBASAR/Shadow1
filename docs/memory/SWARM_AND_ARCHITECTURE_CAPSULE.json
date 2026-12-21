@@ -82,8 +82,8 @@
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-132",
-      "completed_through_pkg": "PKG-131"
+      "active_pkg": "PKG-133",
+      "completed_through_pkg": "PKG-132"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL)",
@@ -155,9 +155,10 @@
       "Stufe 25 (PKG-129): VERIFIZIERT (2026-12-20, v25.1, Basis 7c29de0d: revela/move-scanner/skry auf VM1+VM2, VM2 Neo4j 5.26 + kuzu_cpg_v25.db, 6x/0x movy sui fuzz Invariante, :9101 HTTP 200 beide VMs, Cosmos DB & Foundry IQ live; E2=0, E3=0, full_loop_accepted=false)",
       "Stufe 26 (PKG-130): LIVE VERIFIED (2026-12-20, v25.3, Basis 332c5330: VM1 6x continuous Movy + 0.005ms trigger + LockedDegraded=0; VM2 4x sui-prover/CVL + Revela 196 + v7 194 + MoveScanner 6-IR + inotifywait; Neo4j 17.183 nodes AUTH_OK=1; 78/78 BQ 823.019 rows; Jetson CUDA 13.2 9.21ms 5/5 guards 0/SUCCESS rsync; E2=0, E3=0, full_loop_accepted=false)",
       "Stufe 27 (PKG-131): LIVE VERIFIED (2026-12-20, v25.4, Basis 7ca73e98: 4-Node Active Compute, VM1 12x movy + rotator, VM2 4x sui-prover/CVL + momentum/walrus 473 .mv, Jetson CUDA 13.2 direct-push, LAN-PC Docker, Closed Graph->Framework Feedback Loop; E2=0, E3=0, full_loop_accepted=false)",
-      "Stufe 28 (PKG-132): VERIFIED (2026-12-21, v26.0, Basis 165f80bf: 8-Link Closure B1..B9, Live Multi-Graph HelixDB/DuckPGQ/Graphnosis/PUMA + Tier-A Rust Readers, Skry violations + 293/293 Revela/v7, Single-Writer Bus/Arrow Merge, Live PARALLAX GetObject Digest Attestation, LAN-PC SSH Mirror exit 0; E2=0, E3=0, full_loop_accepted=false)"
+      "Stufe 28 (PKG-132): VERIFIED (2026-12-21, v26.0, Basis 165f80bf: 8-Link Closure B1..B9, Live Multi-Graph HelixDB/DuckPGQ/Graphnosis/PUMA + Tier-A Rust Readers, Skry violations + 293/293 Revela/v7, Single-Writer Bus/Arrow Merge, Live PARALLAX GetObject Digest Attestation, LAN-PC SSH Mirror exit 0; E2=0, E3=0, full_loop_accepted=false)",
+      "Stufe 29 (PKG-133): VERIFIED (2026-12-21, v26.1, Basis b3659fdb: All 9 Non-Fuzz Movy Subcommands VM1 6x-Fuzz+Dynamic & VM2 Analysis, Rule 30 DuckPGQ Read-Only, Rule 20 S5443/killpg, Modular Rules 00..40 + Target Architecture Delta; E2=0, E3=0, full_loop_accepted=false)"
     ],
-    "latest_board_seq": 470
+    "latest_board_seq": 473
   },
   "index_and_navigation_pointers": {
     "master_plan_sections": "§0–§31 (1,468 lines, 12 Mermaid diagrams in shadow1_full_architecture_master_plan.md)",
@@ -175,6 +176,6 @@
     "swarm_wiki": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
     "pkg28c_uebergabe": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md"
   },
-  "active_pkg": "PKG-132",
-  "version": "v26.0"
+  "active_pkg": "PKG-133",
+  "version": "v26.1"
 }

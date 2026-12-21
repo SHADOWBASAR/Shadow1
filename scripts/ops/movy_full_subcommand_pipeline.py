@@ -28,6 +28,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -394,31 +396,61 @@ def append_movy_static_kuzu_facts(facts_path: Path, findings: list[dict[str, Any
     return len(existing) - before
 
 
+def _non_interactive_env() -> dict[str, str]:
+    """Rule 20 non-interactive shell environment for child processes."""
+    env = dict(os.environ)
+    env.setdefault("PAGER", "cat")
+    env.setdefault("GIT_PAGER", "cat")
+    env.setdefault("GIT_TERMINAL_PROMPT", "0")
+    env.setdefault("CI", "true")
+    env.setdefault("AZURE_CORE_OUTPUT", "json")
+    return env
+
+
+def _resolve_private_lock_path(ipc_dir: Path, role: str) -> Path:
+    """Rule 20 (Sonar S5443): private `0o700` lockfile inside SHADOW_IPC_ROOT/ipc_dir, never shared `/tmp`."""
+    lock_dir = ipc_dir / ".locks"
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    if os.name != "nt":
+        try:
+            os.chmod(lock_dir, 0o700)
+        except OSError:
+            pass
+    return lock_dir / f"shadow_movy_full_subcommands_{role}.lock"
+
+
+def parse_fuzz_one_summary(stdout: str, stderr: str) -> dict[str, int] | None:
+    """Extract `summary: total=N ok=M oracle_crash=C execution_failure=F sequence_build_failure=S`."""
+    combined = f"{stdout}\n{stderr}"
+    m = re.search(
+        r"summary:\s*total=(\d+)\s+ok=(\d+)\s+oracle_crash=(\d+)\s+"
+        r"execution_failure=(\d+)\s+sequence_build_failure=(\d+)",
+        combined,
+    )
+    if not m:
+        return None
+    return {
+        "total": int(m.group(1)),
+        "ok": int(m.group(2)),
+        "oracle_crash": int(m.group(3)),
+        "execution_failure": int(m.group(4)),
+        "sequence_build_failure": int(m.group(5)),
+    }
+
+
 def _run_cmd(cmd: list[str], timeout_s: int) -> dict[str, Any]:
+    """Rule 20 POSIX process-group isolation (`start_new_session=True` + `os.killpg` on timeout)."""
     t0 = time.monotonic()
+    use_pg = os.name != "nt"
     try:
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             cmd,
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=timeout_s,
-            check=False,
+            env=_non_interactive_env(),
+            start_new_session=use_pg,
         )
-        return {
-            "cmd": cmd,
-            "rc": proc.returncode,
-            "duration_s": round(time.monotonic() - t0, 3),
-            "stdout_tail": (proc.stdout or "")[-500:],
-            "stderr_tail": (proc.stderr or "")[-500:],
-        }
-    except subprocess.TimeoutExpired:
-        return {
-            "cmd": cmd,
-            "rc": -124,
-            "duration_s": round(time.monotonic() - t0, 3),
-            "stdout_tail": "",
-            "stderr_tail": f"TIMEOUT after {timeout_s}s",
-        }
     except OSError as exc:
         return {
             "cmd": cmd,
@@ -426,6 +458,41 @@ def _run_cmd(cmd: list[str], timeout_s: int) -> dict[str, Any]:
             "duration_s": round(time.monotonic() - t0, 3),
             "stdout_tail": "",
             "stderr_tail": str(exc),
+        }
+    try:
+        stdout, stderr = proc.communicate(timeout=timeout_s)
+        return {
+            "cmd": cmd,
+            "rc": proc.returncode,
+            "duration_s": round(time.monotonic() - t0, 3),
+            "stdout_tail": (stdout or "")[-1200:],
+            "stderr_tail": (stderr or "")[-1200:],
+        }
+    except subprocess.TimeoutExpired:
+        if use_pg:
+            try:
+                os.killpg(proc.pid, signal.SIGTERM)
+            except OSError:
+                pass
+            try:
+                proc.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                except OSError:
+                    proc.kill()
+        else:
+            proc.kill()
+        try:
+            proc.communicate(timeout=2)
+        except Exception:
+            pass
+        return {
+            "cmd": cmd,
+            "rc": -124,
+            "duration_s": round(time.monotonic() - t0, 3),
+            "stdout_tail": "",
+            "stderr_tail": f"TIMEOUT after {timeout_s}s",
         }
 
 
@@ -602,6 +669,26 @@ def build_subcommand_args_graph(
     return [movy_bin, "analysis", subcmd, "--modules", modules_csv, "--output", str(dot_out)]
 
 
+def discover_compilable_export_packages(repo_root: Path, targets_root: Path) -> list[Path]:
+    """Prioritizes source-clean Move packages (compilable with `export-repo-info`) ahead of decompiled targets."""
+    move_tomls: list[Path] = []
+    # 1. Source-clean packages first (e.g. sui-lending-protocol/contracts/libs/math -> rc=0)
+    for scan_root in (
+        repo_root / "external_frameworks" / "sui-lending-protocol" / "contracts" / "libs",
+        repo_root / "external_frameworks" / "sui-lending-protocol" / "contracts",
+        repo_root / "packages",
+        targets_root,
+    ):
+        if scan_root.is_dir():
+            move_tomls.extend(sorted(scan_root.glob("*/Move.toml")))
+    seen: set[str] = set()
+    ordered: list[Path] = []
+    for mt in move_tomls:
+        pdir = str(mt.parent.resolve())
+        if pdir not in seen:
+            seen.add(pdir)
+            ordered.append(mt.parent)
+    return ordered
 def _read_cursor(cursor_path: Path) -> int:
     try:
         data = json.loads(cursor_path.read_text(encoding="utf-8"))
@@ -722,31 +809,22 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
             "kuzu_facts_added_total": total_sa_kuzu_added,
         }
 
-        # 2. movy analysis export-repo-info -> movy_analysis.sqlite3
-        # Discover Move.toml packages from both targets_root and repo packages/external_frameworks
+        # 2. movy analysis export-repo-info -> movy_analysis.sqlite3 (source-clean packages first)
         repo_root = Path(__file__).resolve().parents[2]
-        move_tomls: list[Path] = []
-        for scan_root in (
-            targets_root,
-            repo_root / "packages",
-            repo_root / "external_frameworks" / "sui-lending-protocol" / "contracts",
-        ):
-            if scan_root.is_dir():
-                move_tomls.extend(sorted(scan_root.glob("*/Move.toml")))
-                move_tomls.extend(sorted(scan_root.glob("*/*/Move.toml")))
-        # Deduplicate while preserving order
-        seen_pkgs: set[str] = set()
-        unique_pkg_dirs: list[Path] = []
-        for mt in move_tomls:
-            pdir = str(mt.parent.resolve())
-            if pdir not in seen_pkgs:
-                seen_pkgs.add(pdir)
-                unique_pkg_dirs.append(mt.parent)
+        unique_pkg_dirs = discover_compilable_export_packages(repo_root, targets_root)
         db_path = memory_dir / "movy_analysis.sqlite3"
         export_runs: list[dict[str, Any]] = []
         if unique_pkg_dirs:
-            for k in range(min(args.batch_size + 2, len(unique_pkg_dirs))):
-                pkg_dir = unique_pkg_dirs[(idx + k) % len(unique_pkg_dirs)]
+            # Always include at least 2 source-clean packages from front + rotating packages
+            batch_indices: list[int] = []
+            for fixed_i in range(min(2, len(unique_pkg_dirs))):
+                batch_indices.append(fixed_i)
+            for k in range(min(args.batch_size, len(unique_pkg_dirs))):
+                cand_i = (idx + k) % len(unique_pkg_dirs)
+                if cand_i not in batch_indices:
+                    batch_indices.append(cand_i)
+            for b_i in batch_indices:
+                pkg_dir = unique_pkg_dirs[b_i]
                 cmd = build_subcommand_args_export_repo_info(args.movy_bin, pkg_dir, db_path)
                 res = _run_cmd(cmd, timeout_s=90)
                 export_runs.append(
@@ -760,7 +838,7 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
         results["subcommands"]["analysis_export_repo_info"] = {
             "db_path": str(db_path),
             "runs": export_runs,
-            "db_table_counts": _count_movy_analysis_db(db_path),
+            "db_table_counts": _count_movy_analysis_db(db_path) or None,
         }
 
         # 3 & 4. movy analysis call-graph + type-graph on protocol's OWN bytecode_modules (excluding /dependencies/)
@@ -797,8 +875,16 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
                 "dot_bytes": tg_dot.stat().st_size if tg_dot.is_file() else 0,
             }
         else:
-            results["subcommands"]["analysis_call_graph"] = {"status": "SKIPPED_NO_MV_MODULES"}
-            results["subcommands"]["analysis_type_graph"] = {"status": "SKIPPED_NO_MV_MODULES"}
+            results["subcommands"]["analysis_call_graph"] = {
+                "status": "MISSING_MV_MODULES",
+                "modules_count": None,
+                "dot_bytes": None,
+            }
+            results["subcommands"]["analysis_type_graph"] = {
+                "status": "MISSING_MV_MODULES",
+                "modules_count": None,
+                "dot_bytes": None,
+            }
 
         # 5. movy sui build-deploy (offline local verification only, zero mainnet tx)
         bd_res = _run_cmd(
@@ -868,7 +954,10 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
                 "stderr_tail": rs_res["stderr_tail"][-200:],
             }
         else:
-            results["subcommands"]["sui_replay_seed"] = {"status": "SKIPPED_NO_VALID_JSON_SEED"}
+            results["subcommands"]["sui_replay_seed"] = {
+                "status": "MISSING_VALID_JSON_SEED",
+                "rc": None,
+            }
 
         # 8. movy sui fuzz-one (numeric u64 --seed, NEVER a file path!)
         fo_res = _run_cmd(
@@ -883,15 +972,40 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
             ),
             timeout_s=60,
         )
+        fo_summary = parse_fuzz_one_summary(fo_res["stdout_tail"], fo_res["stderr_tail"])
+        fo_status = (
+            "COMPLETED_E1_DIAGNOSTIC"
+            if (fo_summary is not None and fo_res["rc"] in (0, 101))
+            else ("OK" if fo_res["rc"] == 0 else "ERROR")
+        )
+        fo_enqueued = 0
+        if fo_summary and fo_summary.get("oracle_crash", 0) > 0:
+            fo_enqueued = enqueue_movy_static_findings_to_bus(
+                ipc_dir / "shadow_ipc_bus.sqlite3",
+                [
+                    {
+                        "protocol": primary_proto,
+                        "module_full": primary_pkgs[0],
+                        "module": primary_proto,
+                        "function": f"fuzz_one_seed_{rng_seed}",
+                        "oracle": "MovyFuzzOneOracleCrash",
+                        "severity": "High",
+                        "message": f"fuzz-one oracle_crash={fo_summary['oracle_crash']} total={fo_summary['total']}",
+                    }
+                ],
+                checkpoint=args.checkpoint,
+            )
         results["subcommands"]["sui_fuzz_one"] = {
             "protocol": primary_proto,
             "rng_seed": rng_seed,
-            "rc": fo_res["rc"],
+            "status": fo_status,
+            "raw_rc": fo_res["rc"],
             "duration_s": fo_res["duration_s"],
-            "stderr_tail": fo_res["stderr_tail"][-200:],
+            "summary": fo_summary,
+            "oracle_crashes_enqueued": fo_enqueued,
         }
 
-        # 9. movy sui trace-tx (real tx digest when cached)
+        # 9. movy sui trace-tx (real tx digest when cached; missing != measured_zero)
         tx_digest = _discover_tx_digest(ipc_dir)
         if tx_digest:
             tt_res = _run_cmd(
@@ -899,13 +1013,18 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
                 timeout_s=45,
             )
             results["subcommands"]["sui_trace_tx"] = {
+                "status": "OK" if tt_res["rc"] == 0 else "ERROR",
                 "tx_digest": tx_digest,
                 "rc": tt_res["rc"],
                 "duration_s": tt_res["duration_s"],
                 "stdout_len": len(tt_res["stdout_tail"]),
             }
         else:
-            results["subcommands"]["sui_trace_tx"] = {"status": "SKIPPED_NO_TX_DIGEST"}
+            results["subcommands"]["sui_trace_tx"] = {
+                "status": "MISSING_TX_DIGEST",
+                "tx_digest": None,
+                "rc": None,
+            }
 
     _write_cursor(cursor_path, (idx + args.batch_size) % n_protos)
     status_out = ipc_dir / f"movy_full_subcommands_status_{args.role}.json"
@@ -934,7 +1053,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     lock_fd = None
     if fcntl is not None:
-        lock_path = Path(f"/tmp/shadow_movy_full_subcommands_{args.role}.lock")
+        lock_path = _resolve_private_lock_path(Path(args.ipc_dir), args.role)
         lock_fd = open(lock_path, "w", encoding="utf-8")
         try:
             fcntl.flock(lock_fd.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)

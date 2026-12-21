@@ -163,3 +163,33 @@ def test_static_analysis_filter_enqueues_non_benign_and_skips_lint_noise(tmp_pat
     assert added1 == 1
     assert added2 == 0
     assert len(facts.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_parse_fuzz_one_summary_private_lock_and_export_package_order(tmp_path: Path) -> None:
+    parsed = pipe.parse_fuzz_one_summary(
+        "full_call_trace\nsummary: total=144 ok=3 oracle_crash=0 execution_failure=43 sequence_build_failure=98\n",
+        "The application panicked",
+    )
+    assert parsed == {
+        "total": 144,
+        "ok": 3,
+        "oracle_crash": 0,
+        "execution_failure": 43,
+        "sequence_build_failure": 98,
+    }
+    assert pipe.parse_fuzz_one_summary("no summary here", "") is None
+
+    lock_path = pipe._resolve_private_lock_path(tmp_path / "ipc", "vm1_dynamic")
+    assert lock_path.parent.name == ".locks"
+    assert "/tmp/" not in lock_path.as_posix()
+
+    repo = tmp_path / "repo"
+    libs_math = repo / "external_frameworks" / "sui-lending-protocol" / "contracts" / "libs" / "math"
+    targets_after = tmp_path / "targets" / "aftermath"
+    libs_math.mkdir(parents=True)
+    targets_after.mkdir(parents=True)
+    (libs_math / "Move.toml").write_text("[package]\nname='math'\n", encoding="utf-8")
+    (targets_after / "Move.toml").write_text("[package]\nname='aftermath'\n", encoding="utf-8")
+    ordered = pipe.discover_compilable_export_packages(repo, tmp_path / "targets")
+    assert ordered[0] == libs_math
+    assert ordered[-1] == targets_after

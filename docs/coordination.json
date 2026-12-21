@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "date": "2026-12-21",
-  "updated_at": "2026-12-21T11:42:00Z",
+  "updated_at": "2026-12-21T13:18:00Z",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
@@ -1054,9 +1054,9 @@
     "active_stages_dir": "docs/plans/stages/README.md",
     "environments_matrix": "config/environments.json",
     "central_schemas_dir": "schemas/README.md",
-    "active_pkg": "PKG-132",
-    "completed_through_pkg": "PKG-131",
-    "git_head": "165f80bf",
+    "active_pkg": "PKG-133",
+    "completed_through_pkg": "PKG-132",
+    "git_head": "b3659fdb",
     "pkg75_77_azure_jetson_warp_and_ci_2026_12_06": {
       "head": "4ec093534476ea0e6b8ee73ee1d37316ebbc2b90",
       "github_ci": "47648790655 (4/4 success + Clean Index Gate)",
@@ -1095,9 +1095,9 @@
       "canonical_brain_plans": "docs/plans/canonical_brain_plans/README.md"
     },
     "stage": "STAGE-26",
-    "version": "v26.0",
+    "version": "v26.1",
     "stage_plan": "docs/plans/stages/STAGE-26-PKG-132-v26-0-4node-8link-closure.md",
-    "base_commit": "165f80bf5ff0c116250011184f2db22a352970fa"
+    "base_commit": "b3659fdb84cf845a440def5589fe4de439705de6"
   },
   "accepted_plan_claims": {
     "historical_status": "historical_v13_completed_claims_20261119_not_active_coordinator",

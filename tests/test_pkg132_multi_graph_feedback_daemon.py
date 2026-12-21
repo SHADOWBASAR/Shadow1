@@ -111,17 +111,36 @@ def test_run_feedback_cycle_writes_all_real_stores(tmp_path: Path, monkeypatch) 
     assert metta_path.is_file() and metta_path.stat().st_size > 100
     assert res["puma_metta"]["hot_potato_check"] == "VALID"
 
-    # 3. DuckDB shadow_pgq.duckdb written with feedback cycle row
+    # 3. Rule 30 DuckPGQ strictly READ-ONLY (never mutates/creates shadow_pgq.duckdb) + SQLite WAL cycle log
     duck_path = mem_dir / "shadow_pgq.duckdb"
-    assert duck_path.is_file() and duck_path.stat().st_size > 0
+    assert not duck_path.exists(), "Rule 30: feedback daemon must NOT create or mutate shadow_pgq.duckdb"
+    assert res["duckpgq_sync"]["status"] == "DUCKDB_MISSING"
+    assert res["duckpgq_sync"]["table_count"] is None  # missing != measured_zero
+    assert res["duckpgq_feedback"]["status"] == "SQLITE_FEEDBACK_WRITTEN_DUCKPGQ_READONLY"
+
+    sqlite_csr = mem_dir / "shadow_pgq_csr.sqlite3"
+    assert sqlite_csr.is_file() and sqlite_csr.stat().st_size > 0
+    scon = sqlite3.connect(f"file:{sqlite_csr}?mode=ro", uri=True)
+    try:
+        cnt = scon.execute("SELECT COUNT(*) FROM pgq_feedback_cycles").fetchone()[0]
+    finally:
+        scon.close()
+    assert cnt >= 1
+
+    # Verify existing shadow_pgq.duckdb is read strictly read-only without mutation
     import duckdb
 
-    con = duckdb.connect(str(duck_path), read_only=True)
+    wcon = duckdb.connect(str(duck_path))
     try:
-        cnt = con.execute("SELECT COUNT(*) FROM pgq_feedback_cycles").fetchone()[0]
+        wcon.execute("CREATE TABLE pgq_sink_distances (node_id VARCHAR, hops INTEGER)")
+        wcon.execute("INSERT INTO pgq_sink_distances VALUES ('pool::swap', 1)")
     finally:
-        con.close()
-    assert cnt >= 1
+        wcon.close()
+    before_bytes = duck_path.read_bytes()
+    res2 = run_feedback_cycle(mem_dir, ipc_dir)
+    assert res2["duckpgq_sync"]["status"] == "DUCKDB_READONLY_OK"
+    assert res2["duckpgq_sync"]["pgq_sink_distances"] == 1
+    assert duck_path.read_bytes() == before_bytes, "Rule 30 violated: shadow_pgq.duckdb was mutated!"
 
     # 4. leontief_atlas_priors.arrow MUST be valid Arrow IPC v2 (NEVER JSON!)
     arrow_path = ipc_dir / "leontief_atlas_priors.arrow"

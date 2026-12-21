@@ -50,12 +50,31 @@ for _p in (str(REPO_ROOT), str(REPO_ROOT / "edge_memory"), str(REPO_ROOT / "src"
         sys.path.insert(0, _p)
 
 
-LOCK_FILE_PATH = "/tmp/shadow_multi_graph_feedback.lock"
 DEFAULT_MEMORY_DIR = "/srv/shadow/prod/data/memory"
 DEFAULT_IPC_DIR = "/srv/shadow/prod/ipc"
 DEFAULT_JETSON_PRIORS = "jetson/leontief_atlas_priors.arrow"
 DEFAULT_CATALOG_REL = Path("data") / "knowledge" / "advanced_domain_catalog.json"
 DEFAULT_METTA_REL = Path("edge_memory") / "move_rules.metta"
+
+
+def _resolve_private_lock_path(ipc_dir: Optional[Path] = None) -> str:
+    """Resolve private `0o700` lockfile inside SHADOW_IPC_ROOT/ipc_dir (Sonar S5443 compliant; never `/tmp`)."""
+    base = ipc_dir or Path(
+        os.environ.get("SHADOW_IPC_ROOT")
+        or os.environ.get("SHADOW_IPC_DIR")
+        or DEFAULT_IPC_DIR
+    )
+    lock_dir = base / ".locks"
+    lock_dir.mkdir(parents=True, exist_ok=True)
+    if os.name != "nt":
+        try:
+            os.chmod(lock_dir, 0o700)
+        except OSError:
+            pass
+    return str(lock_dir / "shadow_multi_graph_feedback.lock")
+
+
+LOCK_FILE_PATH = str(Path(DEFAULT_IPC_DIR) / ".locks" / "shadow_multi_graph_feedback.lock")
 
 
 def _utc_now_iso() -> str:
@@ -422,64 +441,103 @@ def _sync_puma_metta(memory_dir: Path) -> Dict[str, Any]:
     }
 
 
+def _query_duckdb_pgq_readonly(memory_dir: Path) -> Dict[str, Any]:
+    """Strictly READ-ONLY DuckPGQ inspection (`read_only=True`; Rule 30 — zero mutations to prevent rowid CSR crash)."""
+    duck_path = memory_dir / "shadow_pgq.duckdb"
+    if not duck_path.is_file():
+        return {
+            "status": "DUCKDB_MISSING",
+            "mode": "read_only",
+            "path": str(duck_path),
+            "table_count": None,
+            "pgq_sink_distances": None,
+        }
+    try:
+        import duckdb  # type: ignore
+    except Exception as exc:
+        return {
+            "status": "DUCKDB_UNAVAILABLE",
+            "mode": "read_only",
+            "path": str(duck_path),
+            "table_count": None,
+            "pgq_sink_distances": None,
+            "error": str(exc),
+        }
+    try:
+        con = duckdb.connect(str(duck_path), read_only=True)
+        try:
+            tables = [r[0] for r in con.execute("SHOW TABLES").fetchall()]
+            sink_cnt: Optional[int] = None
+            if "pgq_sink_distances" in tables:
+                sink_cnt = int(con.execute("SELECT COUNT(*) FROM pgq_sink_distances").fetchone()[0])
+            return {
+                "status": "DUCKDB_READONLY_OK",
+                "mode": "read_only",
+                "path": str(duck_path),
+                "table_count": len(tables),
+                "pgq_sink_distances": sink_cnt,
+            }
+        finally:
+            con.close()
+    except Exception as exc:
+        return {
+            "status": "DUCKDB_READONLY_ERROR",
+            "mode": "read_only",
+            "path": str(duck_path),
+            "table_count": None,
+            "pgq_sink_distances": None,
+            "error": str(exc),
+        }
+
+
 def _record_duckdb_feedback_cycle(
     memory_dir: Path,
     live_signals: Dict[str, Any],
     math_summary: Dict[str, Any],
 ) -> Dict[str, Any]:
-    """Non-destructively append a feedback cycle row to `shadow_pgq.duckdb`."""
+    """Record cycle telemetry into SQLite WAL (`shadow_pgq_csr.sqlite3`) while keeping `shadow_pgq.duckdb` strictly READ-ONLY (Rule 30)."""
+    ro_info = _query_duckdb_pgq_readonly(memory_dir)
+    sqlite_path = memory_dir / "shadow_pgq_csr.sqlite3"
+    sqlite_path.parent.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(sqlite_path), timeout=5.0)
     try:
-        import duckdb  # type: ignore
-    except Exception as exc:
-        return {"status": "duckdb_unavailable", "error": str(exc)}
-
-    duck_path = memory_dir / "shadow_pgq.duckdb"
-    if not duck_path.parent.is_dir():
-        duck_path.parent.mkdir(parents=True, exist_ok=True)
-    last_err = None
-    for attempt in range(2):
-        try:
-            con = duckdb.connect(str(duck_path))
-            try:
-                con.execute(
-                    """
-                    CREATE TABLE IF NOT EXISTS pgq_feedback_cycles (
-                        ts_utc VARCHAR,
-                        solver_witnesses INTEGER,
-                        movy_static_findings INTEGER,
-                        verified_findings_lines INTEGER,
-                        spectral_radius_hat DOUBLE,
-                        primal_effort_sum DOUBLE,
-                        adjoint_leverage_sum DOUBLE
-                    )
-                    """
-                )
-                con.execute(
-                    "INSERT INTO pgq_feedback_cycles VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    [
-                        _utc_now_iso(),
-                        int(live_signals.get("solver_witnesses_count", 0)),
-                        int(live_signals.get("movy_static_findings", 0)),
-                        int(live_signals.get("verified_findings_lines", 0)),
-                        float(math_summary.get("spectral_radius_hat", 0.0)),
-                        float(math_summary.get("primal_effort_sum", 0.0)),
-                        float(math_summary.get("adjoint_leverage_sum", 0.0)),
-                    ],
-                )
-                row_cnt = int(con.execute("SELECT COUNT(*) FROM pgq_feedback_cycles").fetchone()[0])
-                tables = [r[0] for r in con.execute("SHOW TABLES").fetchall()]
-            finally:
-                con.close()
-            return {
-                "status": "DUCKDB_FEEDBACK_WRITTEN",
-                "path": str(duck_path),
-                "feedback_rows": row_cnt,
-                "table_count": len(tables),
-            }
-        except Exception as exc:
-            last_err = exc
-            time.sleep(0.5 * (attempt + 1))
-    return {"status": "duckdb_lock_or_error", "error": str(last_err)}
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA busy_timeout=3000")
+        con.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pgq_feedback_cycles (
+                ts_utc TEXT NOT NULL,
+                solver_witnesses INTEGER NOT NULL,
+                movy_static_findings INTEGER NOT NULL,
+                verified_findings_lines INTEGER NOT NULL,
+                spectral_radius_hat REAL NOT NULL,
+                primal_effort_sum REAL NOT NULL,
+                adjoint_leverage_sum REAL NOT NULL
+            ) STRICT
+            """
+        )
+        con.execute(
+            "INSERT INTO pgq_feedback_cycles VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                _utc_now_iso(),
+                int(live_signals.get("solver_witnesses_count", 0)),
+                int(live_signals.get("movy_static_findings", 0)),
+                int(live_signals.get("verified_findings_lines", 0)),
+                float(math_summary.get("spectral_radius_hat", 0.0)),
+                float(math_summary.get("primal_effort_sum", 0.0)),
+                float(math_summary.get("adjoint_leverage_sum", 0.0)),
+            ),
+        )
+        con.commit()
+        row_cnt = int(con.execute("SELECT COUNT(*) FROM pgq_feedback_cycles").fetchone()[0])
+    finally:
+        con.close()
+    return {
+        "status": "SQLITE_FEEDBACK_WRITTEN_DUCKPGQ_READONLY",
+        "sqlite_path": str(sqlite_path),
+        "feedback_rows": row_cnt,
+        "duckdb_readonly": ro_info,
+    }
 
 
 def _blend_jetson_priors_arrow(
@@ -855,11 +913,8 @@ def run_feedback_cycle(
     except Exception as exc:
         results["helixdb"] = {"status": "ERROR", "error": str(exc)}
 
-    # 2. DuckDB + DuckPGQ CSR + non-destructive feedback row
-    try:
-        results["duckpgq_sync"] = sumg.sync_duckdb_pgq_store(memory_dir, dg_nodes, dg_edges)
-    except Exception as exc:
-        results["duckpgq_sync"] = {"status": "ERROR", "error": str(exc)}
+    # 2. DuckPGQ strictly READ-ONLY (Rule 30: zero DuckDB mutations) + SQLite WAL cycle log
+    results["duckpgq_sync"] = _query_duckdb_pgq_readonly(memory_dir)
     results["duckpgq_feedback"] = _record_duckdb_feedback_cycle(memory_dir, live_signals, math_summary)
 
     # 3. Graphnosis (.gai)
@@ -883,10 +938,10 @@ def run_feedback_cycle(
         results["arrow_streams"] = {"status": "WARN", "error": str(exc)}
     results["kuzu_l2_arrow"] = _verify_kuzu_l2_arrow(memory_dir, ipc_dir)
 
-    # 6. 7-Solver Leontief recompute -> valid Arrow IPC v2
+    # 6. 7-Solver Leontief recompute -> valid Arrow IPC v2 (Rule 30: strictly DuckPGQ Read-Only)
     try:
         results["leontief_recompute"] = sumg.recompute_leontief_priors_from_graph(
-            memory_dir, dg_nodes, dg_edges, ipc_dir=ipc_dir
+            memory_dir, dg_nodes, dg_edges, ipc_dir=ipc_dir, duckpgq_readonly=True
         )
     except Exception as exc:
         results["leontief_recompute"] = {"status": "WARN", "error": str(exc)}
@@ -912,9 +967,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--ipc-dir", default=os.environ.get("SHADOW_IPC_DIR", DEFAULT_IPC_DIR))
     parser.add_argument("--catalog-path", default=None)
     parser.add_argument("--interval-secs", type=int, default=int(os.environ.get("SHADOW_FEEDBACK_INTERVAL_SECS", "120")))
-    parser.add_argument("--lock-path", default=os.environ.get("SHADOW_FEEDBACK_LOCK_PATH", LOCK_FILE_PATH))
+    parser.add_argument("--lock-path", default=os.environ.get("SHADOW_FEEDBACK_LOCK_PATH", ""))
     parser.add_argument("--once", action="store_true", help="Run a single feedback cycle and exit.")
     args = parser.parse_args(argv)
+    if not args.lock_path:
+        args.lock_path = _resolve_private_lock_path(Path(args.ipc_dir))
 
     memory_dir = Path(args.memory_dir)
     ipc_dir = Path(args.ipc_dir)

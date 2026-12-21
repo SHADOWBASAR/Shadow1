@@ -1,3 +1,8 @@
+---
+trigger: model_decision
+description: O(1)-Index-, MCP- und Skill-First-Routing für Shadow1-AST-, Framework-Katalog- und DevOps-Abfragen.
+---
+
 # Shadow1 Index, MCP, and Skills First
 
 1. **O(1) Index Before Full-File Scans:** Query `query_worktree_ast_and_crate_index`, `query_framework_capabilities_and_schemas`, or `query_federated_shadow_search` (via `sui-shadow-audit-local`) before grepping large trees or loading multi-thousand-line plans.

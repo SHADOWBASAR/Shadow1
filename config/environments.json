@@ -1,8 +1,8 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-21T11:42:00Z",
-  "active_pkg": "PKG-132",
-  "completed_through_pkg": "PKG-131",
+  "updated_at": "2026-12-21T13:18:00Z",
+  "active_pkg": "PKG-133",
+  "completed_through_pkg": "PKG-132",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
   "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–46 in docs/plans/sections/README.md & docs/plans/canonical_brain_plans/README.md)",
   "active_stage_dir": "docs/plans/stages",
@@ -34,7 +34,8 @@
     "STAGE-24: PKG-128 (SHADOW v25.0 Dual-Azure Spot-SSD, 9-DB Memory, Cosmos DB, Foundry IQ & OpenClaw Nodes — SSOT SYNCED)",
     "STAGE-25: PKG-129 / PKG-129B (SHADOW v25.1/v25.2 Full Framework Recovery, 7-Point Parity, Helium Medium & SSOT Hygiene — DONE)",
     "STAGE-25B: PKG-130 / PKG-131 (SHADOW v25.4 4-Node Active Compute, VM1 12x Movy + Rotator, VM2 4x sui-prover/CVL + Momentum/Walrus, Jetson CUDA 13.2 Direct-Push, LAN-PC Docker, Closed Graph->Framework Feedback Loop — LIVE VERIFIED)",
-    "STAGE-26: PKG-132 (SHADOW v26.0 8-Link Closure B1..B9, Live Multi-Graph HelixDB/DuckPGQ/Graphnosis/PUMA + Tier-A Rust Readers, VM2 Skry violations + 293/293 Revela/v7, Single-Writer Bus/Arrow Merge, Live PARALLAX GetObject Digest Attestation & LAN-PC SSH Mirror — VERIFIED)"
+    "STAGE-26: PKG-132 (SHADOW v26.0 8-Link Closure B1..B9, Live Multi-Graph HelixDB/DuckPGQ/Graphnosis/PUMA + Tier-A Rust Readers, VM2 Skry violations + 293/293 Revela/v7, Single-Writer Bus/Arrow Merge, Live PARALLAX GetObject Digest Attestation & LAN-PC SSH Mirror — VERIFIED)",
+    "STAGE-26B: PKG-133 (SHADOW v26.1 All 9 Non-Fuzz Movy Subcommands across VM1 6x-Fuzz+Dynamic & VM2 Analysis, Rule 30 DuckPGQ Read-Only, Rule 20 S5443/start_new_session/killpg, Modular Rules 00..40 & Target Architecture Delta — VERIFIED)"
   ],
   "planes": {
     "DEVELOPMENT": {

@@ -7403,6 +7403,7 @@ def recompute_leontief_priors_from_graph(
     ipc_dir: Optional[Path | str] = None,
     knowdit_facts_path: Optional[Path | str] = None,
     max_function_rows: Optional[int] = None,
+    duckpgq_readonly: bool = False,
 ) -> Dict[str, Any]:
     """Proactive 7-Solver Function-Granular Leontief (Sparse-Leontief, 3-Layer Supra-DIIM, Eisenberg-Noe, SMW,
     CSR-Max-Plus, Three-Factor Hebbian, Cellular Sheaf + THF + Fixed-Share Hedge + RedHerring Barrier) -> Canonical SBF/Arrow."""
@@ -7609,7 +7610,19 @@ def recompute_leontief_priors_from_graph(
 
     # Sync PGQ store BEFORE RedHerring barrier so real PGQ sink distances drive attenuation
     # Strictly separate distance 0 (direct sink), finite hops > 0, unreachable (-1 -> inf -> p_eff=0), and query_failed.
-    pgq_sync = sync_duckdb_pgq_store(safe_mem, dg_nodes, dg_edges)
+    # Rule 30: honor read-only DuckPGQ mode (`duckpgq_readonly=True` or `SHADOW_DUCKPGQ_READONLY=1`) without mutating shadow_pgq.duckdb.
+    ro_duckpgq = duckpgq_readonly or os.environ.get("SHADOW_DUCKPGQ_READONLY", "").strip().lower() in ("1", "true", "yes")
+    if ro_duckpgq:
+        ro_duck = safe_mem / "shadow_pgq.duckdb"
+        ro_sqlite = safe_mem / "shadow_pgq_csr.sqlite3"
+        if ro_duck.is_file():
+            pgq_sync = {"engine": "duckdb", "store_path": str(ro_duck), "mode": "read_only"}
+        elif ro_sqlite.is_file():
+            pgq_sync = {"engine": "sqlite", "store_path": str(ro_sqlite), "mode": "read_only"}
+        else:
+            pgq_sync = {"engine": "missing", "store_path": "", "mode": "read_only"}
+    else:
+        pgq_sync = sync_duckdb_pgq_store(safe_mem, dg_nodes, dg_edges)
     sink_dists_vec = np.zeros(n, dtype=np.float64)
     pgq_barrier_status = "no_rows"
     pgq_unreachable_protocols = 0

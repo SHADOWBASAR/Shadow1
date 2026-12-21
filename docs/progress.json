@@ -2517,5 +2517,21 @@
       "wp5_rust_prover_magic_tiera": "rust_controller model_specs_quarantine isolation, resolve_verified_move_module_bytecode 0xA11CEB0B Gate A R1 fix, Tier-A HelixDB hdc_hv64 & PUMA move_rules.metta readers",
       "wp6_lanpc_and_jetson": "ff@192.168.178.41 lanpc_graph_mirror_sync.sh 10m cron exit 0 (Neo4j :17687 MERGE ok, 0 laptop compute); Jetson push-azure.conf fail-independent rsync 0/SUCCESS to VM2; later VM1 20.91.202.61 SSH banner timeout documented"
     }
+  },
+  "pkg133_v26_1_full_movy_subcommands_and_rules_00_40_2026_12_21": {
+    "version": "v26.1",
+    "pkg": "PKG-133",
+    "stage": "STAGE-26",
+    "base_commit": "b3659fdb84cf845a440def5589fe4de439705de6",
+    "status": "VERIFIED_SOURCE_CI_AND_DUAL_VM_LIVE",
+    "bound_local_crates": 28,
+    "monitor_module": "pub mod monitor;",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "deliverables": {
+      "movy_9_nonfuzz_subcommands": "scripts/ops/movy_full_subcommand_pipeline.py: vm1_dynamic (replay-seed rc=0, fuzz-one E1 summary parser, sui test TestRunReport v3 rc=0, trace-tx missing!=measured_zero) + vm2_analysis (sui static-analysis 17+ protocols -> MOVY-SA-* bus rows + static_kuzu_facts.jsonl, export-repo-info -> movy_analysis.sqlite3, call-graph 44KB & type-graph 35KB, sui build-deploy rc=0, sui test rc=0)",
+      "rules_00_40_compliance": "DuckPGQ strictly Read-Only (shadow_pgq.duckdb zero mutations, cycle telemetry in shadow_pgq_csr.sqlite3 WAL), private 0o700 lockfiles in SHADOW_IPC_ROOT (Sonar S5443), POSIX start_new_session + os.killpg timeouts, modular .agents/rules/00..40 + docs/architecture/2026-12-21-shadow-target-architecture.md"
+    }
   }
 }
