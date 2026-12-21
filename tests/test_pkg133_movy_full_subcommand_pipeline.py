@@ -71,15 +71,14 @@ def test_fuzz_one_uses_numeric_seed_and_all_subcommand_builders_match_cli_contra
         ["0xdee9"],
         42,
         tmp_path / "report.json",
-        tmp_path / "cov.lcov",
     )
-    assert "--machine-output" in st and "--lcov" in st and "--typed-bug-abort" not in st
+    assert "--machine-output" in st and "--lcov" not in st and "--typed-bug-abort" not in st
 
     bd = pipe.build_subcommand_args_build_deploy(
-        "/usr/local/bin/movy", 341905794, 1302, 1793923544619, ["0xdee9"], 42, tmp_path / "bd.lcov"
+        "/usr/local/bin/movy", 341905794, 1302, 1793923544619, ["0xdee9"], 42
     )
     assert bd[:3] == ["/usr/local/bin/movy", "sui", "build-deploy"]
-    assert "-r" not in bd and "--rpc" not in bd
+    assert "-r" not in bd and "--rpc" not in bd and "--lcov" not in bd
 
     tt = pipe.build_subcommand_args_trace_tx("/usr/local/bin/movy", "5kTestDigest123")
     assert tt == ["/usr/local/bin/movy", "sui", "trace-tx", "-t", "5kTestDigest123", "--sequence", "--trace"]
@@ -135,12 +134,19 @@ def test_static_analysis_filter_enqueues_non_benign_and_skips_lint_noise(tmp_pat
         CREATE TABLE ipc_validation_queue (
             queue_id INTEGER PRIMARY KEY AUTOINCREMENT,
             job_id TEXT UNIQUE NOT NULL,
+            property_id TEXT NOT NULL,
             target_protocol TEXT NOT NULL,
             target_module TEXT NOT NULL,
             target_function TEXT NOT NULL,
-            status TEXT NOT NULL CHECK(status IN ('PENDING','CLAIMED','VERIFIED_E2','UNPROVEN','ERROR')),
-            evidence_tier TEXT CHECK(evidence_tier IN ('E0','E1','E2','E3'))
-        )
+            package_digest TEXT NOT NULL,
+            checkpoint INTEGER NOT NULL,
+            primary_tool TEXT NOT NULL,
+            primary_family TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('PENDING','CLAIMED','VERIFIED_E2','UNPROVEN','FALSIFIED','TIMEOUT','TOOL_UNAVAILABLE')),
+            evidence_tier TEXT NOT NULL DEFAULT 'E1' CHECK(evidence_tier IN ('E1','E2','E3','NONE')),
+            created_at_ms INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL
+        ) STRICT
         """
     )
     con.commit()

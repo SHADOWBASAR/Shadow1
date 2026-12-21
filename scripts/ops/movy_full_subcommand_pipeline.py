@@ -295,7 +295,10 @@ def enqueue_movy_static_findings_to_bus(
                 "target_protocol": f["protocol"],
                 "target_module": f["module"],
                 "target_function": f["function"],
+                "package_digest": f["module_full"].split("::")[0] if "::" in f["module_full"] else f["protocol"],
                 "checkpoint": checkpoint,
+                "primary_tool": "movy_static_analysis",
+                "primary_family": "STATIC_ANALYSIS_MOVY",
                 "status": "PENDING",
                 "evidence_tier": "E1",
                 "primary_source": "movy_static_analysis",
@@ -466,9 +469,10 @@ def build_subcommand_args_replay_seed(
     checkpoint: int,
     epoch: int,
     epoch_ms: int,
-    lcov_out: Path,
+    lcov_out: Path | None = None,
+    local_pkg: Path | None = None,
 ) -> list[str]:
-    return [
+    cmd = [
         movy_bin,
         "sui",
         "replay-seed",
@@ -483,9 +487,11 @@ def build_subcommand_args_replay_seed(
         "--epoch-ms",
         str(epoch_ms),
         "--trace",
-        "--lcov",
-        str(lcov_out),
     ]
+    # `--lcov` in movy v0.0.4 requires `-l <local_pkg>` for source maps; omit when absent.
+    if lcov_out is not None and local_pkg is not None and local_pkg.is_dir():
+        cmd.extend(["-l", str(local_pkg), "--lcov", str(lcov_out)])
+    return cmd
 
 
 def build_subcommand_args_fuzz_one(
@@ -526,9 +532,10 @@ def build_subcommand_args_sui_test(
     onchains: list[str],
     rng_seed: int,
     machine_out: Path,
-    lcov_out: Path,
+    lcov_out: Path | None = None,
+    local_pkg: Path | None = None,
 ) -> list[str]:
-    return [
+    cmd = [
         movy_bin,
         "sui",
         "test",
@@ -547,9 +554,10 @@ def build_subcommand_args_sui_test(
         "--trace",
         "--machine-output",
         str(machine_out),
-        "--lcov",
-        str(lcov_out),
     ]
+    if lcov_out is not None and local_pkg is not None and local_pkg.is_dir():
+        cmd.extend(["-l", str(local_pkg), "--lcov", str(lcov_out)])
+    return cmd
 
 
 def build_subcommand_args_build_deploy(
@@ -559,9 +567,10 @@ def build_subcommand_args_build_deploy(
     epoch_ms: int,
     onchains: list[str],
     rng_seed: int,
-    lcov_out: Path,
+    lcov_out: Path | None = None,
+    local_pkg: Path | None = None,
 ) -> list[str]:
-    return [
+    cmd = [
         movy_bin,
         "sui",
         "build-deploy",
@@ -575,9 +584,10 @@ def build_subcommand_args_build_deploy(
         ",".join(onchains),
         "--seed",
         str(int(rng_seed)),
-        "--lcov",
-        str(lcov_out),
     ]
+    if lcov_out is not None and local_pkg is not None and local_pkg.is_dir():
+        cmd.extend(["-l", str(local_pkg), "--lcov", str(lcov_out)])
+    return cmd
 
 
 def build_subcommand_args_trace_tx(movy_bin: str, tx_digest: str) -> list[str]:
@@ -713,12 +723,30 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
         }
 
         # 2. movy analysis export-repo-info -> movy_analysis.sqlite3
-        move_tomls = sorted(targets_root.glob("*/Move.toml"))
+        # Discover Move.toml packages from both targets_root and repo packages/external_frameworks
+        repo_root = Path(__file__).resolve().parents[2]
+        move_tomls: list[Path] = []
+        for scan_root in (
+            targets_root,
+            repo_root / "packages",
+            repo_root / "external_frameworks" / "sui-lending-protocol" / "contracts",
+        ):
+            if scan_root.is_dir():
+                move_tomls.extend(sorted(scan_root.glob("*/Move.toml")))
+                move_tomls.extend(sorted(scan_root.glob("*/*/Move.toml")))
+        # Deduplicate while preserving order
+        seen_pkgs: set[str] = set()
+        unique_pkg_dirs: list[Path] = []
+        for mt in move_tomls:
+            pdir = str(mt.parent.resolve())
+            if pdir not in seen_pkgs:
+                seen_pkgs.add(pdir)
+                unique_pkg_dirs.append(mt.parent)
         db_path = memory_dir / "movy_analysis.sqlite3"
         export_runs: list[dict[str, Any]] = []
-        if move_tomls:
-            for k in range(min(args.batch_size, len(move_tomls))):
-                pkg_dir = move_tomls[(idx + k) % len(move_tomls)].parent
+        if unique_pkg_dirs:
+            for k in range(min(args.batch_size + 2, len(unique_pkg_dirs))):
+                pkg_dir = unique_pkg_dirs[(idx + k) % len(unique_pkg_dirs)]
                 cmd = build_subcommand_args_export_repo_info(args.movy_bin, pkg_dir, db_path)
                 res = _run_cmd(cmd, timeout_s=90)
                 export_runs.append(
@@ -735,32 +763,36 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
             "db_table_counts": _count_movy_analysis_db(db_path),
         }
 
-        # 3 & 4. movy analysis call-graph + type-graph across ALL .mv modules of selected protocol
-        mv_files = sorted(glob.glob(str(targets_root / primary_proto / "**" / "*.mv"), recursive=True))
-        if not mv_files:
-            mv_files = sorted(glob.glob(str(targets_root / "**" / "*.mv"), recursive=True))[:16]
-        if mv_files:
-            # Pass up to 32 modules of the protocol (not just head -n 1!)
-            mod_arg = ",".join(mv_files[:32])
+        # 3 & 4. movy analysis call-graph + type-graph on protocol's OWN bytecode_modules (excluding /dependencies/)
+        raw_mvs = sorted(glob.glob(str(targets_root / primary_proto / "**" / "*.mv"), recursive=True))
+        own_mvs = [m for m in raw_mvs if "/dependencies/" not in m.replace("\\", "/")]
+        if not own_mvs:
+            all_mvs = sorted(glob.glob(str(targets_root / "**" / "*.mv"), recursive=True))
+            own_mvs = [m for m in all_mvs if "/dependencies/" not in m.replace("\\", "/")]
+        # Prefer the bytecode_modules parent directory containing protocol `.mv` files
+        mv_target = str(Path(own_mvs[0]).parent) if own_mvs else (raw_mvs[0] if raw_mvs else "")
+        if mv_target:
             cg_dot = graphs_dir / f"movy_call_graph_{primary_proto}.dot"
             tg_dot = graphs_dir / f"movy_type_graph_{primary_proto}.dot"
             cg_res = _run_cmd(
-                build_subcommand_args_graph(args.movy_bin, "call-graph", mod_arg, cg_dot),
+                build_subcommand_args_graph(args.movy_bin, "call-graph", mv_target, cg_dot),
                 timeout_s=60,
             )
             tg_res = _run_cmd(
-                build_subcommand_args_graph(args.movy_bin, "type-graph", mod_arg, tg_dot),
+                build_subcommand_args_graph(args.movy_bin, "type-graph", mv_target, tg_dot),
                 timeout_s=60,
             )
             results["subcommands"]["analysis_call_graph"] = {
                 "protocol": primary_proto,
-                "modules_count": len(mv_files[:32]),
+                "modules_target": mv_target,
+                "modules_count": len(own_mvs),
                 "rc": cg_res["rc"],
                 "dot_bytes": cg_dot.stat().st_size if cg_dot.is_file() else 0,
             }
             results["subcommands"]["analysis_type_graph"] = {
                 "protocol": primary_proto,
-                "modules_count": len(mv_files[:32]),
+                "modules_target": mv_target,
+                "modules_count": len(own_mvs),
                 "rc": tg_res["rc"],
                 "dot_bytes": tg_dot.stat().st_size if tg_dot.is_file() else 0,
             }
@@ -769,7 +801,6 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
             results["subcommands"]["analysis_type_graph"] = {"status": "SKIPPED_NO_MV_MODULES"}
 
         # 5. movy sui build-deploy (offline local verification only, zero mainnet tx)
-        bd_lcov = lcov_dir / f"build_deploy_{primary_proto}.lcov"
         bd_res = _run_cmd(
             build_subcommand_args_build_deploy(
                 args.movy_bin,
@@ -778,7 +809,6 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
                 args.epoch_ms,
                 list(primary_pkgs),
                 rng_seed,
-                bd_lcov,
             ),
             timeout_s=75,
         )
@@ -786,12 +816,11 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
             "protocol": primary_proto,
             "rc": bd_res["rc"],
             "duration_s": bd_res["duration_s"],
-            "lcov_bytes": bd_lcov.stat().st_size if bd_lcov.is_file() else 0,
+            "stdout_tail": bd_res["stdout_tail"][-200:],
         }
 
-    # 6. movy sui test (--machine-output TestRunReport v3 + --lcov) on BOTH roles
+    # 6. movy sui test (--machine-output TestRunReport v3) on BOTH roles
     test_json = ipc_dir / f"movy_test_report_{primary_proto}.json"
-    test_lcov = lcov_dir / f"test_{primary_proto}.lcov"
     test_res = _run_cmd(
         build_subcommand_args_sui_test(
             args.movy_bin,
@@ -802,7 +831,6 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
             list(primary_pkgs),
             rng_seed,
             test_json,
-            test_lcov,
         ),
         timeout_s=75,
     )
@@ -811,16 +839,14 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
         "rc": test_res["rc"],
         "duration_s": test_res["duration_s"],
         "report_bytes": test_json.stat().st_size if test_json.is_file() else 0,
-        "lcov_bytes": test_lcov.stat().st_size if test_lcov.is_file() else 0,
     }
 
     if do_dynamic:
-        # 7. movy sui replay-seed (strictly real JSON MoveFuzzInput seed + env.bin + --lcov)
+        # 7. movy sui replay-seed (strictly real JSON MoveFuzzInput seed + env.bin)
         seed_json, env_bin, seed_target = discover_real_json_seed_and_env(
             runs_dir, Path(args.fallback_env_bin)
         )
         if seed_json and env_bin:
-            rs_lcov = lcov_dir / f"replay_seed_{seed_target}.lcov"
             rs_res = _run_cmd(
                 build_subcommand_args_replay_seed(
                     args.movy_bin,
@@ -829,7 +855,6 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
                     args.checkpoint,
                     args.epoch,
                     args.epoch_ms,
-                    rs_lcov,
                 ),
                 timeout_s=60,
             )
@@ -839,7 +864,7 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
                 "env": str(env_bin),
                 "rc": rs_res["rc"],
                 "duration_s": rs_res["duration_s"],
-                "lcov_bytes": rs_lcov.stat().st_size if rs_lcov.is_file() else 0,
+                "stdout_len": len(rs_res["stdout_tail"]),
                 "stderr_tail": rs_res["stderr_tail"][-200:],
             }
         else:
