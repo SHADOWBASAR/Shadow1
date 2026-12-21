@@ -43,6 +43,8 @@ PROTECTED_DB_RSYNC_EXCLUDES: tuple[str, ...] = (
     "kuzu_l2_w1_w10.arrow*",
     "lbug_l2_w1_w10.arrow",
     "lbug_l2_w1_w10.arrow*",
+    "multi_graph_feedback_status.json",
+    "multi_graph_feedback_status.json*",
     "*.lbug",
     "*.lbug*",
     "kuzu_cpg.db",
