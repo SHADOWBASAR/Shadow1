@@ -883,6 +883,7 @@ impl StorageRouter {
         let data_root = resolve_shadow_data_root();
         let root_venv_lin = data_root.parent().map(|p| p.join(".venv/bin/python3"));
         let python_candidates = [
+            "/srv/shadow/venvs/shadow/bin/python3",
             "/srv/shadow/venvs/shadow-py312/bin/python",
             "/srv/shadow/venvs/shadow-py312/bin/python3",
             "/opt/shadow/current/.venv/bin/python3",
@@ -1341,17 +1342,27 @@ except Exception as e:
 
     /// Resolves the physical path to the embedded Kùzu CPG database (`kuzu_cpg.db`).
     pub fn resolve_kuzu_cpg_db_path(&self) -> PathBuf {
-        if let Ok(p) = std::env::var("SHADOW_KUZU_CPG_DB_PATH") {
+        if let Ok(p) = std::env::var("SHADOW_LBUG_CPG_DB_PATH")
+            .or_else(|_| std::env::var("SHADOW_KUZU_CPG_DB_PATH"))
+        {
             let pb = PathBuf::from(p.trim());
             if pb.exists() {
                 return pb;
             }
         }
-        let cand = self.config.kuzu_db_path.parent().map(|p| p.join("kuzu_cpg.db"));
-        if let Some(c) = cand {
+        if let Some(parent) = self.config.kuzu_db_path.parent() {
+            let lbug = parent.join("ladybug_cpg_v27.lbug");
+            if lbug.exists() {
+                return lbug;
+            }
+            let c = parent.join("kuzu_cpg.db");
             if c.exists() {
                 return c;
             }
+        }
+        let lbug_default = PathBuf::from("data/memory/ladybug_cpg_v27.lbug");
+        if lbug_default.exists() {
+            return lbug_default;
         }
         // Never fall back to the L2 `kuzu_db`: CPG tables must not be created in a foreign store.
         // A missing CPG store yields a non-existent path so callers fail closed.
@@ -1624,10 +1635,18 @@ except Exception as e:
         let py_code = r#"
 import sys, json
 try:
-    import kuzu
+    _dbmod = None
+    for _cand in ("ladybug", "real_ladybug", "kuzu"):
+        try:
+            _dbmod = __import__(_cand)
+            break
+        except ImportError:
+            continue
+    if _dbmod is None:
+        raise ImportError("No graph module available (ladybug/real_ladybug/kuzu)")
     payload = json.load(open(sys.argv[1], encoding="utf-8"))
-    db = kuzu.Database(payload["db_path"], read_only=True)
-    conn = kuzu.Connection(db)
+    db = _dbmod.Database(payload["db_path"], read_only=True)
+    conn = _dbmod.Connection(db)
     res = conn.execute(payload["query"], payload.get("parameters") or {})
     cnt = 0
     if res.has_next():
@@ -1677,10 +1696,18 @@ except Exception as e:
         let py_code = r#"
 import sys, json
 try:
-    import kuzu
+    _dbmod = None
+    for _cand in ("ladybug", "real_ladybug", "kuzu"):
+        try:
+            _dbmod = __import__(_cand)
+            break
+        except ImportError:
+            continue
+    if _dbmod is None:
+        raise ImportError("No graph module available (ladybug/real_ladybug/kuzu)")
     payload = json.load(open(sys.argv[1], encoding="utf-8"))
-    db = kuzu.Database(payload["db_path"], read_only=True)
-    conn = kuzu.Connection(db)
+    db = _dbmod.Database(payload["db_path"], read_only=True)
+    conn = _dbmod.Connection(db)
     res = conn.execute("MATCH (a:AstNode), (c:CpgNode) WHERE a.cpg_node_id = c.node_id RETURN c.protocol_name, a.module_id, count(a)")
     out = {}
     while res.has_next():

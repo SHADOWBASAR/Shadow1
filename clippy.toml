@@ -1,0 +1,5 @@
+# SHADOW Clippy configuration (Rule 10, PKG-139)
+cognitive-complexity-threshold = 30
+too-many-arguments-threshold = 8
+type-complexity-threshold = 250
+doc-valid-idents = ["LadybugDB", "HelixDB", "DuckPGQ", "ArcadeDB", "FalkorDB", "Neo4j", "OpenTelemetry", "CosmWasm", "DeepBook", "Pyth", "Suilend", ".."]

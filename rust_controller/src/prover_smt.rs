@@ -1070,9 +1070,9 @@ module cetusclmm::pool {
         assert!(missing.is_err());
 
         let empty_dir = std::env::temp_dir().join(format!("shadow_prover_smt_empty_{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&empty_dir);
+        let _ = tokio::fs::create_dir_all(&empty_dir).await;
         let res = runner.decompile_package(empty_dir.to_str().unwrap()).await;
-        let _ = std::fs::remove_dir_all(&empty_dir);
+        let _ = tokio::fs::remove_dir_all(&empty_dir).await;
         assert!(res.is_err());
     }
 
