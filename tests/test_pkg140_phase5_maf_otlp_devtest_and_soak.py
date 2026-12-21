@@ -208,3 +208,43 @@ def test_bicep_and_grafana_contracts():
     assert "scrape_interval: 60s" in graf
     assert "${GRAFANA_CLOUD_API_KEY}" in graf
     assert "glc_" not in graf
+
+
+def test_pkg142_skill_env_template_and_otlp_systemd_timer(tmp_path: pathlib.Path):
+    skill = REPO_ROOT / ".agents" / "skills" / "shadow-devtest-otlp-grafana" / "SKILL.md"
+    assert skill.is_file()
+    skill_txt = skill.read_text(encoding="utf-8")
+    assert "azureMcpServer" in skill_txt
+    assert "grafana-cloud-mcp" in skill_txt
+    assert "devtest-lab-sandbox.bicep" in skill_txt
+
+    env_ex = (REPO_ROOT / "config" / "shadow_telemetry_env.example").read_text(encoding="utf-8")
+    for k in ("SHADOW_OTLP_ENDPOINT=", "GRAFANA_CLOUD_PROM_URL=", "GRAFANA_CLOUD_USER=", "GRAFANA_CLOUD_API_KEY="):
+        assert k in env_ex
+
+    svc = (REPO_ROOT / "scripts" / "monitoring" / "systemd" / "shadow-otlp-acceptance.service").read_text(encoding="utf-8")
+    tmr = (REPO_ROOT / "scripts" / "monitoring" / "systemd" / "shadow-otlp-acceptance.timer").read_text(encoding="utf-8")
+    assert "--out-file /srv/shadow/prod/ipc/otlp_acceptance_last.json" in svc
+    assert "OnUnitActiveSec=60s" in tmr
+
+    status_file = tmp_path / "status.json"
+    out_file = tmp_path / "otlp_acceptance_last.json"
+    status_file.write_text(json.dumps({"ts_utc": "2026-12-21T16:00:00Z"}), encoding="utf-8")
+    subprocess.run(
+        [
+            sys.executable,
+            str(REPO_ROOT / "scripts" / "monitoring" / "shadow_otlp_acceptance_exporter.py"),
+            "--status-file",
+            str(status_file),
+            "--out-file",
+            str(out_file),
+            "--dry-run",
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    out_data = json.loads(out_file.read_text(encoding="utf-8"))
+    assert out_data["ok"] is True
+    assert out_data["table"] == "ShadowAcceptance_CL"

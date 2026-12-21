@@ -1,0 +1,15 @@
+# SHADOW telemetry & DevTest Labs environment variable template.
+# Copy ONLY the needed keys into /srv/shadow/prod/shadow-env (chmod 600) on VM1/VM2.
+# NEVER commit real API keys, tokens, or connection strings to git or paste them in chat.
+
+# Direct OTLP (GA) HTTP/JSON endpoint (e.g. shadow-telemetry-dce logsIngestion endpoint)
+SHADOW_OTLP_ENDPOINT=
+
+# Grafana Cloud Free Prometheus remote_write (scrape_interval >= 60s enforced)
+GRAFANA_CLOUD_PROM_URL=
+GRAFANA_CLOUD_USER=
+GRAFANA_CLOUD_API_KEY=
+
+# Azure DevTest Labs target (matches bicep/modules/devtest-lab-sandbox.bicep)
+AZURE_DEVTEST_LAB_RG=shadow2222
+AZURE_DEVTEST_LAB_NAME=shadow-devtest-lab

@@ -249,6 +249,7 @@ def main() -> int:
     parser.add_argument("--telemetry-mode", default="direct_otlp_ga", choices=list(ALLOWED_TELEMETRY_MODES))
     parser.add_argument("--endpoint", default=None, help="OTLP HTTP/JSON collector endpoint")
     parser.add_argument("--dry-run", action="store_true", help="Do not send network traffic")
+    parser.add_argument("--out-file", type=Path, default=None, help="Atomically write JSON receipt to file")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     args = parser.parse_args()
 
@@ -263,8 +264,14 @@ def main() -> int:
         telemetry_mode=args.telemetry_mode,
     )
     result = export_otlp_acceptance(record, endpoint=args.endpoint, dry_run=args.dry_run)
+    rendered = json.dumps(result, indent=2, sort_keys=True)
+    if args.out_file is not None:
+        args.out_file.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = args.out_file.with_name(f".{args.out_file.name}.{os.getpid()}.tmp")
+        tmp_path.write_text(rendered + "\n", encoding="utf-8")
+        os.replace(tmp_path, args.out_file)
     if args.json:
-        print(json.dumps(result, indent=2, sort_keys=True))
+        print(rendered)
     else:
         print(f"{SHADOW_ACCEPTANCE_TABLE} mode={result['mode']} status={record['Status']}")
     return 0 if result["ok"] else 1

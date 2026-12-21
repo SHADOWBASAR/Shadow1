@@ -1,0 +1,10 @@
+[Unit]
+Description=SHADOW Direct OTLP (GA) ShadowAcceptance_CL Exporter (60s)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=azureuser
+Group=azureuser
+EnvironmentFile=-/srv/shadow/prod/shadow-env
+ExecStart=/srv/shadow/venvs/shadow/bin/python3 /srv/shadow/staging/Shadow1/scripts/monitoring/shadow_otlp_acceptance_exporter.py --status-file /srv/shadow/prod/ipc/multi_graph_feedback_status.json --out-file /srv/shadow/prod/ipc/otlp_acceptance_last.json --env prod --telemetry-mode direct_otlp_ga --json
