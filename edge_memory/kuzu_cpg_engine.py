@@ -7035,5 +7035,31 @@ def extract_cpg_movy_seed_data(max_nodes: int = 250) -> Dict[str, Any]:
     }
 
 
+def resolve_l2_graph_backend() -> str:
+    """Resolve the active L2 embedded graph backend without dual-loading kuzu and ladybug."""
+    explicit = os.environ.get("SHADOW_L2_GRAPH_BACKEND", "").strip().lower()
+    if explicit in ("ladybug", "kuzu"):
+        return explicit
+    import importlib.util
+
+    if "kuzu" not in sys.modules and any(
+        importlib.util.find_spec(name) is not None for name in ("ladybug", "real_ladybug")
+    ):
+        return "ladybug"
+    return "kuzu"
+
+
+def open_l2_graph_store(db_path: Path | str, *, read_only: bool = False, **kwargs: Any) -> Any:
+    """Open the configured L2 embedded graph store (LadybugDB 0.24.0 preferred)."""
+    backend = resolve_l2_graph_backend()
+    if backend == "ladybug":
+        from edge_memory.ladybug_graph_engine import LadybugGraphEngine
+
+        return LadybugGraphEngine(db_path, read_only=read_only, **kwargs)
+    import kuzu  # type: ignore
+
+    return kuzu.Database(str(db_path), read_only=read_only)
+
+
 if __name__ == "__main__":
     main_cli()

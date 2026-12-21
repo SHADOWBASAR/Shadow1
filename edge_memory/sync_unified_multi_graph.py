@@ -4617,12 +4617,12 @@ def sync_ladybug_store(
     import importlib.util
     import subprocess
 
-    has_lb = any(importlib.util.find_spec(cand) is not None for cand in ("real_ladybug", "ladybug"))
+    has_lb = any(importlib.util.find_spec(cand) is not None for cand in ("ladybug", "real_ladybug"))
     if not has_lb:
-        return {"status": "UNAVAILABLE", "reason": "real_ladybug not installed"}
+        return {"status": "UNAVAILABLE", "reason": "ladybug (0.24.0+) not installed"}
 
     safe_mem = Path(memory_dir).resolve()
-    lb_path = safe_mem / "ladybug_cpg_db"
+    lb_path = safe_mem / "ladybug_cpg_v27.lbug"
     t_ser0 = time.perf_counter()
     try:
         import pyarrow as pa
@@ -4668,7 +4668,7 @@ raw = sys.stdin.buffer.read()
 reader = pa.ipc.open_stream(pa.py_buffer(raw))
 rows = reader.read_all().to_pylist()
 mod = None
-for cand in ("real_ladybug", "ladybug"):
+for cand in ("ladybug", "real_ladybug"):
     if importlib.util.find_spec(cand):
         mod = __import__(cand)
         break

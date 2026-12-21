@@ -159,9 +159,9 @@ def validate_curated_record(record: Mapping[str, Any], *, expected_agent_env: st
 def _default_credential() -> Any:
     global _CREDENTIAL_CACHE
     if _CREDENTIAL_CACHE is None:
-        from azure.identity import DefaultAzureCredential
+        from src.sui_audit_workflow.azure_auth_factory import get_azure_credential
 
-        _CREDENTIAL_CACHE = DefaultAzureCredential()
+        _CREDENTIAL_CACHE = get_azure_credential()
     return _CREDENTIAL_CACHE
 
 
@@ -182,15 +182,18 @@ def build_cosmos_client(
     credential: Any | None = None,
     environ: Mapping[str, str] | None = None,
 ) -> Any:
-    """Build a Cosmos client. Import/call only occurs when cloud access is explicitly needed."""
-    if cosmos_client_cls is None:
-        from azure.cosmos import CosmosClient
+    """Build a singleton Cosmos client with hard timeout/retry guards (Rule 20)."""
+    from src.sui_audit_workflow.azure_auth_factory import get_cosmos_client
 
-        cosmos_client_cls = CosmosClient
     effective_credential = credential
     if effective_credential is None:
         effective_credential = _key_credential_from_env(environ) or _default_credential()
-    return cosmos_client_cls(config.endpoint, credential=effective_credential)
+    return get_cosmos_client(
+        config.endpoint,
+        credential=effective_credential,
+        cosmos_client_cls=cosmos_client_cls,
+        environ=environ,
+    )
 
 
 def get_container_client(

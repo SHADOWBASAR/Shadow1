@@ -1391,6 +1391,47 @@ def _check_arcadedb_offline_status(
     return None
 
 
+def _parse_arcadedb_semver(version_str: str | None) -> tuple[int, int, int] | None:
+    if not version_str:
+        return None
+    import re as _re
+
+    m = _re.search(r"(\d+)\.(\d+)\.(\d+)", str(version_str))
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3)))
+
+
+def _is_loopback_http_url(url: str) -> bool:
+    import urllib.parse as _urlparse
+
+    parsed = _urlparse.urlparse(str(url or "").strip())
+    host = (parsed.hostname or "").strip().lower()
+    return host in {"127.0.0.1", "localhost", "::1"}
+
+
+def _evaluate_arcadedb_security_guard(
+    http_url: str,
+    *,
+    server_version: str | None = None,
+    allow_non_loopback: bool = False,
+    neo4j_active: bool = False,
+    node_role: str | None = None,
+) -> str | None:
+    """Enforce Rule 30 ArcadeDB CVE hardening (>= 26.10.1, loopback-only, no Neo4j/Jetson co-residency)."""
+    role = (node_role or os.environ.get("SHADOW_NODE_ROLE", "")).strip().lower()
+    if role == "jetson":
+        return "BLOCKED_ARCADEDB_JETSON_RAM_GUARD"
+    if not allow_non_loopback and not _is_loopback_http_url(http_url):
+        return "BLOCKED_ARCADEDB_NON_LOOPBACK"
+    if neo4j_active or os.environ.get("SHADOW_ARCADEDB_FORBID_WITH_NEO4J", "0").strip() == "1":
+        return "BLOCKED_ARCADEDB_NEO4J_CORESIDENCY"
+    parsed_ver = _parse_arcadedb_semver(server_version or os.environ.get("SHADOW_ARCADEDB_VERSION"))
+    if parsed_ver is None or parsed_ver < (26, 10, 1):
+        return "BLOCKED_ARCADEDB_CVE_VERSION"
+    return None
+
+
 def sync_live_graph_to_arcadedb(
     payload: LiveGraphPayload,
     *,
@@ -1398,9 +1439,28 @@ def sync_live_graph_to_arcadedb(
     http_url: str | None = None,
     database: str | None = None,
     enable_live_probe: bool = True,
+    server_version: str | None = None,
+    allow_non_loopback: bool = False,
+    neo4j_active: bool = False,
+    node_role: str | None = None,
 ) -> dict[str, Any]:
     """Idempotently MERGE live nodes and edges into ArcadeDB via HTTP `/api/v1/command/<db>` OpenCypher."""
     endpoint = _resolve_arcadedb_endpoint(explicit_url=http_url, explicit_db=database)
+    guard_status = _evaluate_arcadedb_security_guard(
+        endpoint["http_url"],
+        server_version=server_version,
+        allow_non_loopback=allow_non_loopback,
+        neo4j_active=neo4j_active,
+        node_role=node_role,
+    )
+    if guard_status is not None:
+        return {
+            "status": guard_status,
+            "http_url": endpoint["http_url"],
+            "database": endpoint["database"],
+            "nodes_merged": 0,
+            "edges_merged": 0,
+        }
     updated_at = _utc_now_iso()
     batches = _build_cypher_merge_batches(payload, updated_at)
     total_input = sum(len(v) for v in batches.values())

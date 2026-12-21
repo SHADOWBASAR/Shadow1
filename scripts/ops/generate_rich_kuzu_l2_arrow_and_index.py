@@ -448,7 +448,15 @@ def build_rich_l2_dataset(
     }
 
     summary_payload = {
-        "kuzu_db_path": str(cpg_db_path or "/srv/shadow/prod/data/memory/kuzu_cpg.db"),
+        "kuzu_db_path": str(cpg_db_path or "/srv/shadow/prod/data/memory/ladybug_cpg_v27.lbug"),
+        "l2_backend": (
+            "ladybug"
+            if (
+                os.environ.get("SHADOW_L2_GRAPH_BACKEND", "").strip().lower() == "ladybug"
+                or (cpg_db_path is not None and str(cpg_db_path).endswith(".lbug"))
+            )
+            else "kuzu"
+        ),
         "schema_valid": True,
         "schema_errors": [],
         "populate_errors_count": 0,
@@ -530,11 +538,13 @@ def main() -> int:
     print(f"      Extracted {len(arrow_rows)} Arrow rows, {len(index_payload['by_target'])} targets in index.")
 
     arrow_out = args.out_dir / "kuzu_l2_w1_w10.arrow"
+    lbug_arrow_out = args.out_dir / "lbug_l2_w1_w10.arrow"
     index_out = args.out_dir / "kuzu_l2_w1_w10_index.json"
     summary_out = args.out_dir / "kuzu_l2_summary.json"
 
-    print(f"[2/4] Writing Arrow IPC stream -> {arrow_out}...")
-    bytes_written = write_arrow_ipc_stream(arrow_rows, arrow_out)
+    print(f"[2/4] Writing Arrow IPC stream -> {lbug_arrow_out} + alias {arrow_out}...")
+    bytes_written = write_arrow_ipc_stream(arrow_rows, lbug_arrow_out)
+    write_arrow_ipc_stream(arrow_rows, arrow_out)
     print(f"      Written {bytes_written:,} bytes.")
 
     print(f"[3/4] Writing JSON index and summary -> {index_out}, {summary_out}...")
@@ -543,6 +553,7 @@ def main() -> int:
 
     if args.mirror_dir:
         print(f"[4/4] Mirroring to secondary directory -> {args.mirror_dir}...")
+        write_arrow_ipc_stream(arrow_rows, args.mirror_dir / "lbug_l2_w1_w10.arrow")
         write_arrow_ipc_stream(arrow_rows, args.mirror_dir / "kuzu_l2_w1_w10.arrow")
         atomic_write_json(index_payload, args.mirror_dir / "kuzu_l2_w1_w10_index.json")
         atomic_write_json(summary_payload, args.mirror_dir / "kuzu_l2_summary.json")

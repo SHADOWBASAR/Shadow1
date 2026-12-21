@@ -1118,15 +1118,10 @@ def sync_cosmos(
         }
 
     try:
-        from azure.cosmos import CosmosClient
-        from azure.identity import AzureCliCredential, DefaultAzureCredential
+        from src.sui_audit_workflow.azure_auth_factory import get_azure_credential, get_cosmos_client
 
-        try:
-            credential = AzureCliCredential()
-        except Exception:
-            credential = DefaultAzureCredential()
-
-        client = CosmosClient(COSMOS_ENDPOINT, credential=credential)
+        credential = get_azure_credential()
+        client = get_cosmos_client(COSMOS_ENDPOINT, credential=credential)
         db = client.get_database_client(COSMOS_DATABASE)
         container_clients = {name: db.get_container_client(name) for name in COSMOS_CONTAINERS_PK}
 

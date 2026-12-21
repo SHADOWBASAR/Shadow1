@@ -279,3 +279,154 @@ def resolve_knowledge_store(tool: ToolArm) -> KnowledgeStoreClass:
         return KnowledgeStoreClass.VERIFIKATIONSWISSEN
     return KnowledgeStoreClass.GRAPHWISSEN
 
+
+def compute_defensive_leontief_prior(adjoint_leverage: float, visits: int = 0) -> float:
+    """Bounded E1 prior weight (`<= 0.20 / (1 + visits)`, zero synthetic pulls/rewards)."""
+    try:
+        val = float(adjoint_leverage)
+    except (TypeError, ValueError):
+        return 0.0
+    if not math.isfinite(val) or val <= 0.0:
+        return 0.0
+    cap = 0.20 / (1.0 + max(0, int(visits)))
+    return min(0.20, val, cap)
+
+
+@dataclass
+class EventResetArmStats:
+    arm_id: str
+    package_digest: str = ""
+    raw_pulls: int = 0
+    pulls: float = 0.0
+    total_reward: float = 0.0
+    e1_leontief_prior: float = 0.0
+    reset_count: int = 0
+
+
+class EventResetUcbBandit:
+    """Non-discounted Event-Reset UCB paired with fail-closed Sparse-Leontief adjoint priors.
+
+    Harmonized 1:1 with ``crates/scheduler/src/lib.rs::EventResetUcbArmState``:
+    - Retains grounded evidence without continuous per-step gamma decay during stable epochs.
+    - Applies an 80% soft reset strictly when a real package-digest / upgrade trigger fires.
+    - Ranks unvisited arms deterministically by bounded Leontief adjoint leverage (<= 0.20 / (1+v))
+      without fabricating synthetic pulls or rewards.
+    """
+
+    def __init__(self, exploration_c: float = 1.41421356, default_retention: float = 0.80) -> None:
+        self.exploration_c = float(exploration_c)
+        self.default_retention = max(0.10, min(0.95, float(default_retention)))
+        self.arms: Dict[str, EventResetArmStats] = {}
+
+    def register_arm(self, arm_id: str, *, package_digest: str = "", adjoint_leverage: float = 0.0) -> EventResetArmStats:
+        st = self.arms.get(arm_id)
+        if st is None:
+            st = EventResetArmStats(arm_id=arm_id, package_digest=package_digest)
+            self.arms[arm_id] = st
+        elif package_digest and st.package_digest != package_digest:
+            self.apply_event_soft_reset(arm_id, old_digest=st.package_digest, new_digest=package_digest)
+        st.e1_leontief_prior = compute_defensive_leontief_prior(adjoint_leverage, st.raw_pulls)
+        return st
+
+    def record_grounded_step(self, arm_id: str, reward: float) -> None:
+        st = self.arms.setdefault(arm_id, EventResetArmStats(arm_id=arm_id))
+        safe_r = float(reward) if math.isfinite(float(reward)) else 0.0
+        safe_r = max(0.0, min(1.0, safe_r))
+        st.raw_pulls += 1
+        st.pulls += 1.0
+        st.total_reward += safe_r
+        st.e1_leontief_prior = compute_defensive_leontief_prior(st.e1_leontief_prior, st.raw_pulls)
+
+    def apply_event_soft_reset(
+        self,
+        arm_id: str,
+        *,
+        old_digest: str,
+        new_digest: str,
+        retention_gamma: Optional[float] = None,
+    ) -> bool:
+        if old_digest == new_digest or arm_id not in self.arms:
+            return False
+        st = self.arms[arm_id]
+        retention = self.default_retention if retention_gamma is None else max(0.10, min(0.95, float(retention_gamma)))
+        st.pulls *= retention
+        st.total_reward *= retention
+        st.package_digest = new_digest
+        st.reset_count += 1
+        return True
+
+    def score_arm(self, arm_id: str) -> float:
+        st = self.arms[arm_id]
+        bounded_prior = compute_defensive_leontief_prior(st.e1_leontief_prior, st.raw_pulls)
+        if st.raw_pulls == 0 or st.pulls <= 1e-6:
+            return 1_000_000.0 + bounded_prior
+        total_pulls = max(1.0, sum(a.pulls for a in self.arms.values()))
+        mean = st.total_reward / st.pulls
+        pad = self.exploration_c * math.sqrt(math.log(total_pulls) / st.pulls)
+        return mean + pad + bounded_prior
+
+    def select_arm(self) -> str:
+        if not self.arms:
+            raise ValueError("No arms registered in EventResetUcbBandit")
+        return max(self.arms.keys(), key=lambda aid: (self.score_arm(aid), aid))
+
+
+def rank_targets_with_leontief_and_event_reset_ucb(
+    matrix: List[List[float]],
+    direct_weights: List[float],
+    node_ids: List[str],
+    bandit: Optional[EventResetUcbBandit] = None,
+) -> Dict[str, Any]:
+    """Compute fail-closed Sparse-Leontief adjoint leverage and rank targets via Event-Reset UCB.
+
+    Reuses the exact 5 fail-closed numerical guards from ``research/quality_atlas/effort_leontief.py``.
+    """
+    from research.quality_atlas.effort_leontief import _verify_five_leontief_guards
+
+    n = len(node_ids)
+    if n == 0 or len(direct_weights) != n or len(matrix) != n:
+        raise ValueError("matrix, direct_weights, and node_ids must have matching non-zero length")
+
+    # Fixed-point Neumann iteration for (I - A) x = d (primal) and (I - A)^T y = d (adjoint)
+    x = list(direct_weights)
+    y = list(direct_weights)
+    for _ in range(256):
+        nx = [direct_weights[i] + sum(matrix[i][j] * x[j] for j in range(n)) for i in range(n)]
+        ny = [direct_weights[j] + sum(matrix[i][j] * y[i] for i in range(n)) for j in range(n)]
+        dx = max(abs(nx[i] - x[i]) for i in range(n))
+        dy = max(abs(ny[i] - y[i]) for i in range(n))
+        x, y = nx, ny
+        if max(dx, dy) <= 1e-12:
+            break
+
+    radius_bound, res_linf, res_l1, cond_bound = _verify_five_leontief_guards(matrix, direct_weights, x)
+
+    b = bandit if bandit is not None else EventResetUcbBandit()
+    for i, nid in enumerate(node_ids):
+        b.register_arm(nid, adjoint_leverage=y[i])
+    ranked = sorted(
+        (
+            {
+                "node_id": nid,
+                "primal": round(x[i], 6),
+                "adjoint_leverage": round(y[i], 6),
+                "e1_prior_clamped": round(b.arms[nid].e1_leontief_prior, 6),
+                "raw_pulls": b.arms[nid].raw_pulls,
+                "total_reward": round(b.arms[nid].total_reward, 6),
+                "ucb_score": round(b.score_arm(nid), 6),
+            }
+            for i, nid in enumerate(node_ids)
+        ),
+        key=lambda item: item["ucb_score"],
+        reverse=True,
+    )
+    return {
+        "guards": {
+            "radius_bound": radius_bound,
+            "residual_linf": res_linf,
+            "residual_l1": res_l1,
+            "cond_bound": cond_bound,
+        },
+        "ranked": ranked,
+    }
+

@@ -37,7 +37,9 @@ pub fn resolve_shadow_ipc_root() -> PathBuf {
 
 /// Canonical shared-memory index path atomically published by the Kùzu L2 indexer.
 pub const DEFAULT_KUZU_SHM_INDEX_PATH: &str = "/dev/shm/shadow_ipc/kuzu_l2_w1_w10_index.json";
-/// Primary shared-memory Arrow IPC stream path atomically published by the Kùzu L2 indexer.
+/// Primary shared-memory Arrow IPC stream path atomically published by LadybugDB 0.24.0 L2 indexer.
+pub const DEFAULT_LADYBUG_SHM_ARROW_PATH: &str = "/dev/shm/shadow_ipc/lbug_l2_w1_w10.arrow";
+/// Legacy shared-memory Arrow IPC stream path (fallback when `lbug_l2_w1_w10.arrow` is absent).
 pub const DEFAULT_KUZU_SHM_ARROW_PATH: &str = "/dev/shm/shadow_ipc/kuzu_l2_w1_w10.arrow";
 /// Optional Dual-Graph Arrow IPC stream path in SHM.
 pub const DEFAULT_DUAL_GRAPH_PROJECTION_ARROW_PATH: &str =
@@ -542,12 +544,20 @@ impl Default for KuzuHintCache {
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| ipc_root.join("kuzu_l2_w1_w10_index.json"));
-        let arrow_path = std::env::var("SHADOW_KUZU_SHM_ARROW_PATH")
+        let arrow_path = std::env::var("SHADOW_LBUG_SHM_ARROW_PATH")
+            .or_else(|_| std::env::var("SHADOW_KUZU_SHM_ARROW_PATH"))
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(|| ipc_root.join("kuzu_l2_w1_w10.arrow"));
+            .unwrap_or_else(|| {
+                let lbug = ipc_root.join("lbug_l2_w1_w10.arrow");
+                if lbug.is_file() {
+                    lbug
+                } else {
+                    ipc_root.join("kuzu_l2_w1_w10.arrow")
+                }
+            });
         Self::new(index_path).with_arrow_path(arrow_path)
     }
 }
@@ -560,7 +570,14 @@ impl KuzuHintCache {
     pub fn with_durations(index_path: PathBuf, ttl: Duration, lock_backoff: Duration) -> Self {
         let arrow_path = index_path
             .parent()
-            .map(|p| p.join("kuzu_l2_w1_w10.arrow"))
+            .map(|p| {
+                let lbug = p.join("lbug_l2_w1_w10.arrow");
+                if lbug.is_file() {
+                    lbug
+                } else {
+                    p.join("kuzu_l2_w1_w10.arrow")
+                }
+            })
             .unwrap_or_else(|| resolve_shadow_ipc_root().join("kuzu_l2_w1_w10.arrow"));
         Self {
             index_path,
@@ -650,7 +667,24 @@ impl KuzuHintCache {
         module: &str,
         function: &str,
     ) -> Option<KuzuHintLookupResult> {
-        let raw = match std::fs::read(&self.arrow_path) {
+        let effective_path = if self.arrow_path.is_file() {
+            self.arrow_path.clone()
+        } else if let Some(parent) = self.arrow_path.parent() {
+            let lbug_sibling = parent.join("lbug_l2_w1_w10.arrow");
+            if lbug_sibling.is_file() {
+                lbug_sibling
+            } else {
+                self.arrow_path.clone()
+            }
+        } else {
+            self.arrow_path.clone()
+        };
+        let is_lbug = effective_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .map(|n| n.starts_with("lbug_"))
+            .unwrap_or(false);
+        let raw = match std::fs::read(&effective_path) {
             Ok(raw) if !raw.is_empty() => raw,
             _ => {
                 self.parsed_arrow = None;
@@ -681,12 +715,14 @@ impl KuzuHintCache {
         let fn_lc = function.trim().to_ascii_lowercase();
         let cache_key = (format!("arrow:{}", digest), mod_lc.clone(), fn_lc.clone());
         let now = Instant::now();
+        let cache_prefix = if is_lbug { "shm_arrow_lbug_cache" } else { "shm_arrow_cache" };
+        let live_prefix = if is_lbug { "shm_arrow_lbug" } else { "shm_arrow" };
         if let Some((inserted_at, cached_hints)) = self.cache.get(&cache_key) {
             if now.duration_since(*inserted_at) < self.ttl {
                 return Some(KuzuHintLookupResult {
                     hints: cached_hints.clone(),
                     outcome: KuzuReadOutcome::CachedL2,
-                    source_detail: format!("shm_arrow_cache:{}@{}", self.arrow_path.display(), digest),
+                    source_detail: format!("{}:{}@{}", cache_prefix, effective_path.display(), digest),
                 });
             }
         }
@@ -695,7 +731,7 @@ impl KuzuHintCache {
         Some(KuzuHintLookupResult {
             hints,
             outcome: KuzuReadOutcome::FreshIndex,
-            source_detail: format!("shm_arrow:{}@{}", self.arrow_path.display(), digest),
+            source_detail: format!("{}:{}@{}", live_prefix, effective_path.display(), digest),
         })
     }
 
@@ -1373,6 +1409,54 @@ mod tests {
         assert_eq!(fallback.outcome, KuzuReadOutcome::FreshIndex);
         assert!(fallback.source_detail.starts_with("shm_index:"));
         assert_eq!(fallback.hints, vec!["W1:json_fallback_hint".to_string()]);
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn test_kuzu_hint_cache_prefers_ladybug_arrow_when_present() {
+        let tmp = std::env::temp_dir().join(format!(
+            "shadow_lbug_arrow_unit_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let lbug_arrow = tmp.join("lbug_l2_w1_w10.arrow");
+        let kuzu_arrow = tmp.join("kuzu_l2_w1_w10.arrow");
+        let json_path = tmp.join("kuzu_l2_w1_w10_index.json");
+        let stream_lbug = encode_arrow_ipc_utf8_stream(
+            &["target", "module", "protocol", "defect_class", "w_predicate"],
+            &[vec![
+                "pool::flash_swap",
+                "cetus_clmm::pool",
+                "cetus",
+                "oracle_shared_write_path",
+                "W4:reads_feed_writes_shared",
+            ]],
+        );
+        let stream_kuzu = encode_arrow_ipc_utf8_stream(
+            &["target", "module", "protocol", "defect_class", "w_predicate"],
+            &[vec![
+                "pool::flash_swap",
+                "cetus_clmm::pool",
+                "cetus",
+                "legacy_kuzu",
+                "W1:legacy_kuzu_hint",
+            ]],
+        );
+        std::fs::write(&lbug_arrow, &stream_lbug).unwrap();
+        std::fs::write(&kuzu_arrow, &stream_kuzu).unwrap();
+
+        let mut cache = KuzuHintCache::new(json_path);
+        let first = cache.lookup_arrow_only("pool", "flash_swap").unwrap();
+        assert_eq!(first.outcome, KuzuReadOutcome::FreshIndex);
+        assert!(first.source_detail.starts_with("shm_arrow_lbug:"));
+        assert!(first.hints.iter().any(|h| h.contains("W4:reads_feed_writes_shared")));
+
+        let second = cache.lookup_arrow_only("pool", "flash_swap").unwrap();
+        assert_eq!(second.outcome, KuzuReadOutcome::CachedL2);
+        assert!(second.source_detail.starts_with("shm_arrow_lbug_cache:"));
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

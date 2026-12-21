@@ -940,11 +940,56 @@ impl StorageRouter {
         None
     }
 
-    /// Probes whether an ArcadeDB HTTP server (`SHADOW_ARCADEDB_URL` or local `:2480`) is reachable.
+    fn is_arcadedb_loopback_url(url: &str) -> bool {
+        let lower = url.trim().to_ascii_lowercase();
+        let after_scheme = lower
+            .strip_prefix("http://")
+            .or_else(|| lower.strip_prefix("https://"))
+            .unwrap_or(&lower);
+        let host_port = after_scheme.split('/').next().unwrap_or("");
+        let host = if let Some(rest) = host_port.strip_prefix('[') {
+            rest.split(']').next().unwrap_or("")
+        } else {
+            host_port.split(':').next().unwrap_or("")
+        };
+        matches!(host, "127.0.0.1" | "localhost" | "::1")
+    }
+
+    fn parse_arcadedb_min_version_ok(version_str: &str) -> bool {
+        let mut nums = version_str
+            .split(|c: char| !c.is_ascii_digit())
+            .filter(|s| !s.is_empty())
+            .filter_map(|s| s.parse::<u32>().ok());
+        match (nums.next(), nums.next(), nums.next()) {
+            (Some(maj), Some(min), Some(pat)) => (maj, min, pat) >= (26, 10, 1),
+            _ => false,
+        }
+    }
+
+    /// Probes whether a CVE-hardened (>= 26.10.1), loopback-only ArcadeDB HTTP server is reachable.
     pub async fn has_live_arcadedb(&self) -> bool {
+        let role = std::env::var("SHADOW_NODE_ROLE").unwrap_or_default();
+        if role.trim().eq_ignore_ascii_case("jetson") {
+            return false;
+        }
+        if std::env::var("SHADOW_ARCADEDB_FORBID_WITH_NEO4J")
+            .map(|v| v.trim() == "1")
+            .unwrap_or(false)
+        {
+            return false;
+        }
+        let ver_ok = std::env::var("SHADOW_ARCADEDB_VERSION")
+            .map(|v| Self::parse_arcadedb_min_version_ok(&v))
+            .unwrap_or(false);
+        if !ver_ok {
+            return false;
+        }
         let candidate = self
             .resolve_arcadedb_http_url()
             .unwrap_or_else(|| "http://127.0.0.1:2480".to_string());
+        if !Self::is_arcadedb_loopback_url(&candidate) {
+            return false;
+        }
         Self::probe_tcp_endpoint_async(&candidate, 100).await
     }
 
@@ -956,6 +1001,21 @@ impl StorageRouter {
         statement: &str,
         parameters: serde_json::Value,
     ) -> Result<serde_json::Value, String> {
+        if !Self::is_arcadedb_loopback_url(arcade_url) {
+            return Err("BLOCKED_ARCADEDB_NON_LOOPBACK".to_string());
+        }
+        if std::env::var("SHADOW_NODE_ROLE")
+            .map(|v| v.trim().eq_ignore_ascii_case("jetson"))
+            .unwrap_or(false)
+        {
+            return Err("BLOCKED_ARCADEDB_JETSON_RAM_GUARD".to_string());
+        }
+        let ver_ok = std::env::var("SHADOW_ARCADEDB_VERSION")
+            .map(|v| Self::parse_arcadedb_min_version_ok(&v))
+            .unwrap_or(false);
+        if !ver_ok {
+            return Err("BLOCKED_ARCADEDB_CVE_VERSION".to_string());
+        }
         let db_name = std::env::var("SHADOW_ARCADEDB_DB")
             .ok()
             .map(|v| v.trim().to_string())
