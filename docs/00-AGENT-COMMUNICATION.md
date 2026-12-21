@@ -2150,3 +2150,13 @@ Sonarprojekt SHADOWBASAR_Shadow1, Scanner installiert; Analyseumfang/CI-/Coverag
 - Alle 9 Non-Fuzz Movy-Subcommands live getrennt ausgerollt (`scripts/ops/movy_full_subcommand_pipeline.py`): VM1 (`6x` balanciertes `movy sui fuzz` + `vm1_dynamic`: `replay-seed`, `fuzz-one` E1-Summary-Parser, `sui test` `TestRunReport v3`, `trace-tx`) & VM2 (`0x` Fuzz + `vm2_analysis`: `static-analysis` über 17+ Protokolle → `MOVY-SA-*` Bus + `static_kuzu_facts.jsonl`, `export-repo-info` → `movy_analysis.sqlite3`, `call-graph`/`type-graph`, `build-deploy`, `sui test`).
 - Regelwerk `.agents/rules/00..40` & `docs/architecture/2026-12-21-shadow-target-architecture.md` integriert: `DuckPGQ` strikt Read-Only (`shadow_pgq.duckdb` 0 Mutationen, Zyklus-Log in `shadow_pgq_csr.sqlite3` WAL), private `0o700`-Lockfiles unter `$SHADOW_IPC_ROOT` (`S5443`), POSIX `start_new_session=True` + `os.killpg` und `missing != measured_zero`.
 - `E2=0`, `E3=0`, `full_loop_accepted=false`.
+
+
+### A-20261221-1700-01 — `PKG-134..PKG-140` (`v27.3`, Phasen 0–5 & SSOT-Vollabgleich)
+
+- Zeitpunkt: 21.12.2026, 17:00 CET (Europe/Berlin).
+- Von: Antigravity (`PKG-140` Umsetzung). An: Coordinator / Owner / OpenClaw.
+- Stand: Branch `feat/movy-01-06-integration`, Basis `8cb7805c` + `PKG-140` (Commits: `61b4e881` Phase 0/2, `570cd298` PKG-137, `80565f0c` Phase 1, `8cb7805c` Phase 3). `F-27` (`28` Crates + `pub mod monitor;`) & `F-28` (`0` DB-Resets) eingehalten.
+- Phase 5 (`PKG-140`): `src/sui_audit_workflow/maf_cosmos_telemetry.py` (`CosmosCheckpointStorage` + OTel GenAI Spans, `0` `MemoryContextProvider`), `scripts/monitoring/shadow_otlp_acceptance_exporter.py` + `bicep/telemetry.bicep` (`ShadowAcceptance_CL` + DCE, `null` bei Offline-Quelle), `config/grafana_cloud_free_scrape.yaml` (`60s`), `bicep/modules/devtest-lab-sandbox.bicep` (`labVmsShutdown` Enabled, live noch nicht provisioniert), `scripts/ops/shadow_24h_soak_verifier.py` (ehrliche Soak-Verdikte).
+- SSOT aktualisiert: `SWARM_AND_ARCHITECTURE_CAPSULE.json`, `COMPONENT_AND_PIPELINE_LEDGER.json`, `coordination.json`, `progress.json`, `config/environments.json`, `docs/00-PROGRESS.md`, `docs/architecture/2026-12-21-shadow-target-architecture.md`.
+- Evidenz: `E1` aktiv, `E2_TECHNICAL` nicht-monetär, `E3 = 0 ($0.00)`, `full_loop_accepted = false`.

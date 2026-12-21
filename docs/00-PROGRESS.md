@@ -1,3 +1,17 @@
+## `PKG-134..PKG-140` (`v27.3`): Phasen 0–5 umgesetzt — LadybugDB `0.24.0`, 5-JSON Auto-Sync, Rust Strangler-Fig, `uv.lock`, MAF `CosmosCheckpointStorage`, Direct OTLP `ShadowAcceptance_CL`, DevTest Labs Bicep & 24h-Soak (`2026-12-21`)
+
+**Verbindlicher aktueller Stand (`2026-12-21`, `feat/movy-01-06-integration`, Basis `8cb7805c` + `PKG-140`):**
+- **Abnahme-Flags (`F-27`/`F-28`, `0` DB-Resets, `0` Mainnet-TX):** `28` lokale Crates + `pub mod monitor;` erhalten; **`E1` aktiv**, **`E2_TECHNICAL` nicht-monetär**, **`E3 = 0 ($0.00)`**, `full_loop_accepted = false`.
+- **Umgesetzte Phasen-Kette:**
+  - **Phase 0 (`PKG-134`, `61b4e881`):** Explizite Azure-Auth- & Cosmos-Singleton-Factory (`0` aktives `DefaultAzureCredential()`), Engineering-Blueprint & 4D-Math-Spezifikation.
+  - **Phase 2 (`PKG-136`, `61b4e881`):** `LadybugDB 0.24.0` L2 + NaviX + Arrow IPC v2 (`MIGRATED_PARITY_OK`: VM1 `127.769` Nodes / `176.904` Edges, VM2 `118.080` Nodes / `174.009` Edges), `ArcadeDB >= 26.10.1` CVE-Guard, Event-Reset UCB + Sparse-Leontief.
+  - **Bridge (`PKG-137`, `570cd298`):** Zero-Overwrite monotonischer 4-Knoten-Sync + Cross-Framework-Orchestration-Bridge.
+  - **Phase 1 (`PKG-138`, `80565f0c`):** `schemars 1.2.3` Draft `2020-12`, `lefthook.yml`, schleifenfreier 5-JSON-Auto-Sync, 100 % 40-char Action-SHAs, `research/*`-Adapter & Revela-`*.mv.asm`-Fix (`0 -> 41` Module).
+  - **Phase 3 (`PKG-139`, `8cb7805c`):** `rust_controller/src/kuzu_cache/` Strangler-Fig (`mod.rs` `684` / `arrow_ipc.rs` `635` / `tests.rs` `129` LOC), Tokio `S7487`/`S7493` + `clippy.toml`, `cargo-nextest` + `cargo-machete`, `pyproject.toml` + `uv.lock` (`ladybug>=0.24.0,<1`, `269` Pakete), VM1 (`SHA 781bcaac...`) & VM2 (`SHA 52e22ddd...`, `formal_worker.py` `.tmp`-Race behoben, `0` `No module named 'kuzu'`), live `shm_arrow_lbug` auf beiden VMs.
+  - **Phase 5 (`PKG-140`):** `src/sui_audit_workflow/maf_cosmos_telemetry.py` (`CosmosCheckpointStorage` + OTel-GenAI-Spans, `0` `MemoryContextProvider`), `scripts/monitoring/shadow_otlp_acceptance_exporter.py` + `bicep/telemetry.bicep` (`ShadowAcceptance_CL` + DCE, `null` Offline-Ages), `config/grafana_cloud_free_scrape.yaml` (`60s`), `bicep/modules/devtest-lab-sandbox.bicep` (Auto-Shutdown + `MaxVmsAllowedPerLab=2`; live noch nicht provisioniert), `scripts/ops/shadow_24h_soak_verifier.py` (`PASS_24H | IN_PROGRESS_WINDOW | DEGRADED`).
+
+---
+
 ## `PKG-125` (`v23.1`): Vollständige Live-Aktivierung, Persistentes SSD-Backup-Mirroring, Voll-Indexierung & 8-Glieder-Framework-/Graph-Audit (`2026-12-11`)
 
 **Verbindlicher aktueller Stand (`2026-12-11`, `DEVELOPMENT` `9b4ceaec`, Dual-GCP Frankfurt Node 1 `34.179.242.246` + Node 2 `35.234.72.132` + Jetson `192.168.178.36`):**

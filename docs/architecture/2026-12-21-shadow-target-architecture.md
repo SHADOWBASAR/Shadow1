@@ -1,6 +1,6 @@
 # SHADOW Zielarchitektur-Delta (`2026-12-21`)
 
-> **Zweck:** Kompakte, eigenständige Delta-Referenz zwischen dem verifizierten Live-Stand (`HEAD b3659fdb`, Branch `feat/movy-01-06-integration`, `PKG-133` / `v26.1`) und dem modularen Ziel-Regelwerk unter `.agents/rules/00..40`. Bestehende Master-Dokumente (`docs/00-MASTER-ARCHITECTURE-PLAN.md`, `implementation_plan.md`, `shadow1_full_architecture_master_plan.md`) bleiben unberührt.
+> **Zweck:** Kompakte, eigenständige Delta-Referenz zwischen dem verifizierten Live-Stand (`HEAD 8cb7805c` + `PKG-140`, Branch `feat/movy-01-06-integration`, `v27.3`) und dem modularen Ziel-Regelwerk unter `.agents/rules/00..40`. Bestehende Master-Dokumente (`docs/00-MASTER-ARCHITECTURE-PLAN.md`, `implementation_plan.md`, `shadow1_full_architecture_master_plan.md`) bleiben unberührt.
 
 ---
 
@@ -19,9 +19,9 @@
 
 | Thema | Live-Stand (`b3659fdb`) | Zielzustand | Offenes Umsetzungs-Delta |
 | :--- | :--- | :--- | :--- |
-| Monolithen (`> 1.000` LOC) | `18` Dateien `> 1.000` LOC in `rust_controller/src/` (u.a. `main.rs` `11.830`, `vm_execution_bridge.rs` `10.151`, `storage_router.rs` `7.799`, `invariant_synthesizer.rs` `5.237`, `parallax_fork.rs` `4.758`, `mission_filter.rs` `4.361`) | Strangler-Fig-Zerlegung auf `250–400` LOC/Submodul; Duplikate zurück in `28` geschützte Crates | Folge-PKGs auf disjunkten Worktrees |
-| Tokio-/Sonar-Hygiene | `std::fs::` in `17` Dateien & `std::process::Command` in `3` Dateien in `rust_controller/src/` | `0` blockierendes Sync-I/O in `async fn` (`tokio::fs`, `tokio::process::Command`, `spawn_blocking`, dedizierter `rusqlite`-Thread); kein `let _ =` auf `Result` | Folge-PKG: Async-I/O-Migration + `clippy.toml` anlegen |
-| Schema-SSOT & Test-Runner | `.config/nextest.toml` vorhanden; `schemas/*.json` handgepflegt (Draft `2020-12`); `ci.yml` nutzt `cargo test` | `schemars 1.0+` SSOT → `schemas/`; `cargo-nextest` + `cargo test --doc` + `cargo-machete` | Folge-PKG: `schemars` + `ci.yml`-Umstellung |
+| Monolithen (`> 1.000` LOC) | `kuzu_cache.rs` (`1.463` LOC) in `PKG-139` zerlegt (`mod.rs` `684`, `arrow_ipc.rs` `635`, `tests.rs` `129`); übrige Dateien `> 1.000` LOC folgen iterativ | Strangler-Fig-Zerlegung auf `250–400` LOC/Submodul; Duplikate zurück in `28` geschützte Crates | Teilweise umgesetzt (`kuzu_cache` abgeschlossen) |
+| Tokio-/Sonar-Hygiene | `clippy.toml` angelegt; `prover_smt.rs` Async-Test auf `tokio::fs` umgestellt (`PKG-139`) | `0` blockierendes Sync-I/O in `async fn` (`tokio::fs`, `tokio::process::Command`, `spawn_blocking`, dedizierter `rusqlite`-Thread); kein `let _ =` auf `Result` | Laufend für verbleibende Module |
+| Schema-SSOT & Test-Runner | `schemars 1.2.3` → `schemas/scheduler_event_reset_ucb.schema.json` (Draft `2020-12`); `ci.yml` nutzt `cargo-nextest` + `cargo test --doc` + `cargo-machete` (`PKG-138/139`) | `schemars 1.0+` SSOT → `schemas/`; `cargo-nextest` + `cargo test --doc` + `cargo-machete` | **Erfüllt** |
 | Zero-JSON-IPC | Arrow-IPC-Streams & SQLite-Bus aktiv; `memfd` & `rusqlite` noch `0` Treffer in `rust_controller/Cargo.toml` | Arrow IPC v2 via Write-Temp + atomares POSIX-`rename()` (oder `memfd` gegen `SIGBUS`) + Safe-Rust `rusqlite` WAL (`0` Python-Subprozesse aus Rust) | Folge-PKG: `rusqlite` & `memfd`/atomic-rename absichern |
 
 ---
@@ -30,8 +30,8 @@
 
 | Thema | Live-Stand (`b3659fdb`) | Zielzustand | Offenes Umsetzungs-Delta |
 | :--- | :--- | :--- | :--- |
-| Multi-Plattform-`uv` | `pyproject.toml` vorhanden, aber kein `uv.lock` und keine `explicit = true` PyTorch-Indizes | `pyproject.toml` + `uv.lock` mit `explicit = true` für Windows CPU, Azure `x86_64` CPU & Jetson `aarch64 sm_87` CUDA `13.2` | Folge-PKG: `uv`-Migration & Lockfile |
-| Azure Auth & Cosmos | Blankes `DefaultAzureCredential()` in `5` Skripten (u.a. `cosmos_memory_mcp.py`, `sync_swarm_and_architecture_memory.py`); `0× ManagedIdentityCredential`; `CosmosClient` ohne harte Timeouts | Explizite Singleton-Factory (`ManagedIdentityCredential` VM / `AzureCliCredential(process_timeout=20)` lokal / OIDC CI) + Singleton `CosmosClient` (`connection_timeout=10`, `read_timeout=15.0`, `timeout=30`, `retry_total=3`, `retry_backoff_max=10`, `retry_write=0`, 4-Container-Routing) | Folge-PKG: zentrale Auth-/Cosmos-Factory einführen |
+| Multi-Plattform-`uv` | `pyproject.toml` + `uv.lock` (`269` Pakete, `ladybug>=0.24.0,<1`, `explicit = true` PyTorch-Indizes `pytorch-cpu` + `pytorch-jetson-cu132`) (`PKG-139`) | `pyproject.toml` + `uv.lock` mit `explicit = true` für Windows CPU, Azure `x86_64` CPU & Jetson `aarch64 sm_87` CUDA `13.2` | **Erfüllt** |
+| Azure Auth & Cosmos | `src/sui_audit_workflow/azure_auth_factory.py` live (`0` aktives `DefaultAzureCredential()`, harte Timeouts & 4-Container-Routing) (`PKG-134`) | Explizite Singleton-Factory (`ManagedIdentityCredential` VM / `AzureCliCredential(process_timeout=20)` lokal / OIDC CI) + Singleton `CosmosClient` | **Erfüllt** |
 | Foundry-Embeddings | `shadow1-resource.cognitiveservices.azure.com` & 1536-d Batching in `sync_swarm_and_architecture_memory.py` bereits aktiv; `.openai.azure.com` nur noch in `_archive_202611/` | Durchgängig `cognitiveservices.azure.com` + vollständiges 100er-Batching (kein `docs[:100]`) | Weitgehend erfüllt; Archiv isoliert lassen |
 | Windows-CLI, Shell & Sonar | `SHADOW_IPC_ROOT` (`25` Dateien), `math.isclose` (`10`), `_sanitize_local_dir` (`1`); kein `enable_broker_on_windows=false`, kein `check-jsonschema`, kein `start_new_session` in `scripts/`/`src/` | Non-Interactive-Env + `start_new_session=True`/`os.killpg` + Pydantic v2 + `check-jsonschema` + Sonar `S8701–S8707`/`S5443`/`S1244` + volle Aktivierung von `research/*` & `offline_timeseries_parity.py` | Folge-PKG: Helper-Härtung & CI-Check |
 
@@ -41,9 +41,9 @@
 
 | Thema | Live-Stand (`b3659fdb`) | Zielzustand | Offenes Umsetzungs-Delta |
 | :--- | :--- | :--- | :--- |
-| Post-Kùzu Graph-Routing | `LadybugDB`, `HelixDB`, `ArcadeDB`, `DuckPGQ`, `FalkorDB` im Code/Docs genannt; `pyproject.toml` pinnt noch `kuzu>=0.11,<1` (`lbug`: `0` Treffer) | `lbug` (`v0.24+`) als L2-Nachfolger, `HelixDB`, `FalkorDB`, `ArcadeDB >= 26.10.1` (CVE-gehärtet, nie neben Neo4j, nie auf Jetson), `Neo4j Aura` OAuth MCP Read-Only + Serverless GDS, `DuckPGQ` Read-Only, `BigQuery` Cold-Path | Folge-PKG: `lbug`-Integration & ArcadeDB-Version-Guard |
-| Deterministische Math | 5 Leontief-Guards (`effort_leontief.py`) & Fixed-Share Hedge (`release_learning.py`) bereits implementiert | Zusätzlich `Event-Reset UCB` (`0` Treffer bisher), 3-Zeiten-Vertrag (`imported_at`/`describes_code_at`/`modeled_effect_lag`), `[first_affected, first_fixed)`, E1-Prior-Cap (`0` Pulls / `0.0` Reward) | Folge-PKG: Event-Reset UCB in `scheduler.py` / `scheduler.rs` |
-| Kusto / OTLP / Grafana | `ShadowAcceptance_CL` & OTLP-Referenz im Prometheus-Exporter vorhanden | Direct OTLP (GA) mit getrennten `HeartbeatAge`/`DataAge`/`ApplyLag` (`null` offline); Monitor Pipeline nur Non-Prod; Grafana Cloud Free `60 s` | Folge-PKG: OTLP-Exporter-Schema prüfen |
+| Post-Kùzu Graph-Routing | `LadybugDB 0.24.0` primär in Python & Rust (`shm_arrow_lbug`, `ladybug_cpg_v27.lbug`), `ArcadeDB >= 26.10.1` CVE-Guard, `DuckPGQ` Read-Only (`PKG-136/139`) | `lbug` (`v0.24+`) als L2-Nachfolger, `HelixDB`, `FalkorDB`, `ArcadeDB >= 26.10.1`, `Neo4j Aura`, `DuckPGQ` Read-Only, `BigQuery` Cold-Path | **Erfüllt** (Legacy-`kuzu`-Shim bleibt für `8` Alt-Skripte) |
+| Deterministische Math | 5 Leontief-Guards, Fixed-Share Hedge, **Event-Reset UCB** (`crates/scheduler` + `scheduler.py`), `[first_affected, first_fixed)` & E1-Prior-Cap (`PKG-136`) | Zusätzlich `Event-Reset UCB`, 3-Zeiten-Vertrag, `[first_affected, first_fixed)`, E1-Prior-Cap (`0` Pulls / `0.0` Reward) | **Erfüllt** |
+| Kusto / OTLP / Grafana | `scripts/monitoring/shadow_otlp_acceptance_exporter.py` + `bicep/telemetry.bicep` (`ShadowAcceptance_CL` + DCE) + `config/grafana_cloud_free_scrape.yaml` (`60 s`) (`PKG-140`) | Direct OTLP (GA) mit getrennten `HeartbeatAge`/`DataAge`/`ApplyLag` (`null` offline); Monitor Pipeline nur Non-Prod; Grafana Cloud Free `60 s` | Code/IaC **erfüllt** (Live-Endpoint optional) |
 | Jetson Orin Nano (`7,31 GiB`) | `sm_87` CUDA `13.2` Mode-0-Offload produktiv aktiv | Mode 0 (`3,05 GiB`) Standard; Mode 1 nur Mixed `W4A16`/`W8A16` + CUDA `13.2` Green Contexts + `QK-Restore` + Lizenz-Gate (`ncslv1` vs. `Apache-2.0`) | Folge-PKG bei Mode-1-Aktivierung |
 
 ---
@@ -53,5 +53,5 @@
 | Thema | Live-Stand (`b3659fdb`) | Zielzustand | Offenes Umsetzungs-Delta |
 | :--- | :--- | :--- | :--- |
 | OWASP-2026 MCP-Härtung | `.vscode/mcp.json` & Skills vorhanden; keine erzwungene Version-/Tool-Scope-Matrix | GitHub MCP `v2.4.1` `/readonly` + `X-MCP-Tools` (`3–10`), Azure MCP `v3` `--read-only` + Namespace-Filter, ADO MCP granulare OAuth-Scopes (nie `Ado.Mcp.Tools`), Community-MCPs containerisiert | Folge-PKG: MCP-Config-Audit |
-| 5-Haupt-JSON Auto-Sync & CI | `ci.yml` pinnt nur `sonarqube-scan-action` per SHA; kein `lefthook.yml`, kein schleifenfreier Auto-Sync-Workflow | `lefthook` + `check-jsonschema` + Workflow mit `GITHUB_TOKEN` + `[skip ci]` + Actor-Guard + 100 % 40-char Action-SHAs | Folge-PKG: `lefthook.yml` & CI-SHA-Pinning |
-| MAF & Sandboxes | `pyproject.toml` pinnt `agent-framework>=1.19.0,<2`; `CosmosCheckpointStore` & DevTest Labs noch `0` Code-Treffer | MAF Python `1.26+` + `CosmosCheckpointStore` + OTel-GenAI-Spans (kein `MemoryContextProvider`); Azure DevTest Labs mit Auto-Shutdown für E2E-Tests | Folge-PKG: MAF-Upgrade & DevTest-Lab-Provisioning |
+| 5-Haupt-JSON Auto-Sync & CI | `lefthook.yml`, `schemas/ssot_5_main_jsons.schema.json`, `scripts/ci/validate_5_main_jsons.py`, `.github/workflows/ssot-5json-autosync.yml` + 100 % 40-char SHAs (`PKG-138/139`) | `lefthook` + `check-jsonschema` + Workflow mit `GITHUB_TOKEN` + `[skip ci]` + Actor-Guard + 100 % 40-char Action-SHAs | **Erfüllt** |
+| MAF & Sandboxes | `src/sui_audit_workflow/maf_cosmos_telemetry.py` (`CosmosCheckpointStorage` + OTel-GenAI-Spans, `0` `MemoryContextProvider`), `bicep/modules/devtest-lab-sandbox.bicep` (Auto-Shutdown + Cap `2`), `scripts/ops/shadow_24h_soak_verifier.py` (`PKG-140`) | MAF Python `1.26+` + `CosmosCheckpointStore` + OTel-GenAI-Spans; Azure DevTest Labs mit Auto-Shutdown; 24h-Soak | Code/Bicep **erfüllt** (DevTest Lab noch nicht live provisioniert; 24h-Soak fortlaufend) |

@@ -24,7 +24,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "61b4e881"
+      "head": "8cb7805c"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -82,8 +82,8 @@
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-137",
-      "completed_through_pkg": "PKG-136"
+      "active_pkg": "PKG-140",
+      "completed_through_pkg": "PKG-140"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL)",
@@ -139,6 +139,17 @@
       "jetson": "or@192.168.178.36 (CUDA 13.2 sm_87 Mode 0, Sparse-Leontief priors)",
       "lan_pc": "ff@192.168.178.41 (10m disjoint mirror vm1/ + vm2/ + Neo4j :17687 MERGE ok)",
       "evidence_gates": "E1 active, E2_TECHNICAL=7 (ZERO_LOSS_PASS, net_delta_usd=-0.0016, non-monetary), E3=0 ($0.00, 0 mainnet tx)"
+    },
+    "active_topology_v27_3": {
+      "version": "v27.3",
+      "pkg": "PKG-140",
+      "head_baseline": "8cb7805c",
+      "phases_completed": "Phase 0 (PKG-134), Phase 1 (PKG-138), Phase 2 (PKG-136), Cross-Framework Bridge (PKG-137), Phase 3 (PKG-139), Phase 5 (PKG-140)",
+      "l2_graph_engine": "LadybugDB 0.24.0 primary in Python (pyproject.toml + uv.lock) & Rust (shm_arrow_lbug lbug_l2_w1_w10.arrow + ladybug_cpg_v27.lbug)",
+      "primary_vm": "20.91.202.61 (shadow-azure-primary, controller SHA 781bcaac..., 12x movy sui fuzz, shm_arrow_lbug active, FAILED_UNITS=0)",
+      "heavy_vm": "48.217.232.252 (gcp-spot-recovery, controller SHA 52e22ddd..., formal_worker.py .tmp race fixed, shm_arrow_lbug active, 0 No module named kuzu, FAILED_UNITS=0)",
+      "observability_and_sandbox": "MAF CosmosCheckpointStorage + OTel GenAI spans (0 MemoryContextProvider), Direct OTLP ShadowAcceptance_CL Bicep + exporter, Grafana Cloud Free 60s scrape config, Azure DevTest Labs Auto-Shutdown Bicep (not provisioned live), 24h-Soak verifier",
+      "evidence_gates": "E1 active, E2_TECHNICAL non-monetary, E3=0 ($0.00, 0 mainnet tx)"
     }
   },
   "swarm_roster_summary": {
@@ -167,7 +178,8 @@
       "Stufe 26 (PKG-130): LIVE VERIFIED (2026-12-20, v25.3, Basis 332c5330: VM1 6x continuous Movy + 0.005ms trigger + LockedDegraded=0; VM2 4x sui-prover/CVL + Revela 196 + v7 194 + MoveScanner 6-IR + inotifywait; Neo4j 17.183 nodes AUTH_OK=1; 78/78 BQ 823.019 rows; Jetson CUDA 13.2 9.21ms 5/5 guards 0/SUCCESS rsync; E2=0, E3=0, full_loop_accepted=false)",
       "Stufe 27 (PKG-131): LIVE VERIFIED (2026-12-20, v25.4, Basis 7ca73e98: 4-Node Active Compute, VM1 12x movy + rotator, VM2 4x sui-prover/CVL + momentum/walrus 473 .mv, Jetson CUDA 13.2 direct-push, LAN-PC Docker, Closed Graph->Framework Feedback Loop; E2=0, E3=0, full_loop_accepted=false)",
       "Stufe 28 (PKG-132): VERIFIED (2026-12-21, v26.0, Basis 165f80bf: 8-Link Closure B1..B9, Live Multi-Graph HelixDB/DuckPGQ/Graphnosis/PUMA + Tier-A Rust Readers, Skry violations + 293/293 Revela/v7, Single-Writer Bus/Arrow Merge, Live PARALLAX GetObject Digest Attestation, LAN-PC SSH Mirror exit 0; E2=0, E3=0, full_loop_accepted=false)",
-      "Stufe 29 (PKG-133): VERIFIED (2026-12-21, v26.1, Basis b3659fdb: All 9 Non-Fuzz Movy Subcommands VM1 6x-Fuzz+Dynamic & VM2 Analysis, Rule 30 DuckPGQ Read-Only, Rule 20 S5443/killpg, Modular Rules 00..40 + Target Architecture Delta; E2=0, E3=0, full_loop_accepted=false)"
+      "Stufe 29 (PKG-133): VERIFIED (2026-12-21, v26.1, Basis b3659fdb: All 9 Non-Fuzz Movy Subcommands VM1 6x-Fuzz+Dynamic & VM2 Analysis, Rule 30 DuckPGQ Read-Only, Rule 20 S5443/killpg, Modular Rules 00..40 + Target Architecture Delta; E2=0, E3=0, full_loop_accepted=false)",
+      "Stufe 30 (PKG-134..140): VERIFIED (2026-12-21, v27.3, Basis 8cb7805c: Phase 0 Auth/Cosmos Singleton, Phase 1 5-JSON Auto-Sync + schemars + lefthook + 40-char SHAs + research pilots, Phase 2 LadybugDB 0.24.0 + ArcadeDB>=26.10.1 + Event-Reset UCB, PKG-137 Zero-Overwrite Bridge, Phase 3 kuzu_cache Strangler-Fig + Tokio async + nextest + uv.lock + live VM1/VM2 LadybugDB cutover, Phase 5 MAF CosmosCheckpointStorage + OTel GenAI + Direct OTLP ShadowAcceptance_CL + Grafana 60s + DevTest Labs Bicep + 24h-Soak verifier; E3=0, full_loop_accepted=false)"
     ],
     "latest_board_seq": 473
   },
@@ -187,6 +199,6 @@
     "swarm_wiki": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
     "pkg28c_uebergabe": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md"
   },
-  "active_pkg": "PKG-137",
-  "version": "v27.1"
+  "active_pkg": "PKG-140",
+  "version": "v27.3"
 }

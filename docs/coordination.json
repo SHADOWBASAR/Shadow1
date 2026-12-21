@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "date": "2026-12-21",
-  "updated_at": "2026-12-21T13:18:00Z",
+  "updated_at": "2026-12-21T16:58:00Z",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 30768d37)",
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 8cb7805c, PKG-140 / v27.3)",
     "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (synced to 10de39b5, GitHub CI, GitLab 6-Stage CI, SonarQube PR #3)",
     "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16baa)",
     "azure_staging_and_prod": "Dual-Azure v25.2: Primary shadow-azure-primary 20.91.202.61 (swedencentral) & Heavy gcp-spot-recovery 48.217.232.252 (eastus); historical deallocated: 40.90.237.97, 20.55.83.42",
@@ -1329,9 +1329,9 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-137",
-  "completed_through_pkg": "PKG-136",
-  "git_head": "61b4e881",
-  "git_head_full": "61b4e88113a001c406ae20a0007b30d042dc5f62",
-  "version": "v27.1"
+  "active_pkg": "PKG-140",
+  "completed_through_pkg": "PKG-140",
+  "git_head": "8cb7805c",
+  "git_head_full": "8cb7805c87fcdb18891194393e99391069c51402",
+  "version": "v27.3"
 }

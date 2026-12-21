@@ -56,7 +56,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-21T14:25:00Z",
+  "updated_at": "2026-12-21T16:58:00Z",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -103,7 +103,7 @@
     }
   },
   "canonical_progress": "PKG-21 (commit e9aabd4 + #286) is built, tested, and canary-verified on shadow-control (0 DB resets, 0 laptop cargo builds). Closes all 3 OpenClaw blind-review counterexamples (#1-#3), wires BQ+corpus 64-dim vector bank, discounted shadow-scheduler readback, cloud-ops-agent-config.yaml (cb3c291c...), and Movy static-analysis fallback. VM tests: 142/142 rust_controller, 6/6 movy, 12/12 VM pytest. Live readback: /proc/415727/exe == aa55be98... (controller), /proc/415700/exe == f83536fa... (movy, 0/12 dummy VAA), 8/8 services active; movy_l0_l9_status.json index_status=COMPLETE (101 pkgs/9009 nodes/10957 edges/8632 W1-W10); movy_control_*.json kuzu_read_outcome 0->22 (21 [KuzuCache][FAIL_CLOSED][WORKER_IPC]), cpg_vector_boost_factor 43/77, oracle_mutation_generation 62/77, placeholder_detected 0/77; cross_protocol_ptb_window_pair_cp341905794.json (3119B, 25 emissions); 12/12 grpc_hydration_receipt.json (40 OK); 40 ContinuousFalsificationEngine (S6); solver_witnesses 5626->5636 (0 dummies); journalctl 21 lines/0 errors; 57 GiB RAM free. Honest open items: movy sui static-analysis 6/13 (deepbook/pyth_oracle/suilend panic at move-model/src/model.rs:1706 due to missing transitive deps in GlobalEnv); otelopscol 102% CPU from metrics pipeline (fluent-bit 0.1% CPU); movy_engine/kuzu_cpg.db has_CpgVectorNode=False (Python fallback feeds 43/77; bq_vec=0 awaiting Cycle 1); E2=0, E3=0, core_loop_accepted=true, full_loop_accepted=false.",
-  "current_phase": "PKG_125_VERIFIED_DUAL_GCP_LIVE_ACTIVATION_SSD_BACKUPS_AND_INDEX_PARITY",
+  "current_phase": "PKG_140_V27_3_PHASES_0_TO_5_COMPLETE_AND_SSOT_SYNCED",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
   "master_synthesis_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
   "acceptance": {
@@ -2532,6 +2532,33 @@
     "deliverables": {
       "movy_9_nonfuzz_subcommands": "scripts/ops/movy_full_subcommand_pipeline.py: vm1_dynamic (replay-seed rc=0, fuzz-one E1 summary parser, sui test TestRunReport v3 rc=0, trace-tx missing!=measured_zero) + vm2_analysis (sui static-analysis 17+ protocols -> MOVY-SA-* bus rows + static_kuzu_facts.jsonl, export-repo-info -> movy_analysis.sqlite3, call-graph 44KB & type-graph 35KB, sui build-deploy rc=0, sui test rc=0)",
       "rules_00_40_compliance": "DuckPGQ strictly Read-Only (shadow_pgq.duckdb zero mutations, cycle telemetry in shadow_pgq_csr.sqlite3 WAL), private 0o700 lockfiles in SHADOW_IPC_ROOT (Sonar S5443), POSIX start_new_session + os.killpg timeouts, modular .agents/rules/00..40 + docs/architecture/2026-12-21-shadow-target-architecture.md"
+    }
+  },
+  "pkg134_to_140_v27_3_phases_0_to_5_2026_12_21": {
+    "version": "v27.3",
+    "pkg_range": "PKG-134..PKG-140",
+    "stage": "STAGE-28",
+    "commits": {
+      "phase_0_2": "61b4e88113a001c406ae20a0007b30d042dc5f62",
+      "cross_fw_sync": "570cd29819b3cd7b19c0760649fa4f396ab0aa7e",
+      "phase_1": "80565f0c6f47d7775c60a426e55f989d6ba53027",
+      "phase_3": "8cb7805c87fcdb18891194393e99391069c51402"
+    },
+    "bound_local_crates": 28,
+    "monitor_module": "pub mod monitor;",
+    "E3": 0,
+    "E3_usd": 0.0,
+    "full_loop_accepted": false,
+    "phase_5_pkg140": {
+      "maf_cosmos_telemetry": "src/sui_audit_workflow/maf_cosmos_telemetry.py (CosmosCheckpointStorage + OTel GenAI spans, 0 MemoryContextProvider)",
+      "direct_otlp": "scripts/monitoring/shadow_otlp_acceptance_exporter.py + bicep/telemetry.bicep ShadowAcceptance_CL + DCE (null offline ages)",
+      "grafana_cloud_free": "config/grafana_cloud_free_scrape.yaml (scrape_interval: 60s, zero plaintext tokens)",
+      "devtest_labs_bicep": "bicep/modules/devtest-lab-sandbox.bicep (enforced labVmsShutdown + MaxVmsAllowedPerLab=2; not provisioned live)",
+      "soak_verifier": "scripts/ops/shadow_24h_soak_verifier.py (honest PASS_24H | IN_PROGRESS_WINDOW | DEGRADED)"
+    },
+    "vm_runtime": {
+      "vm1_20_91_202_61": "HEAD 8cb7805c, controller SHA 781bcaac..., shm_arrow_lbug active, 12x movy sui fuzz, FAILED_UNITS=0",
+      "vm2_48_217_232_252": "HEAD 8cb7805c, controller SHA 52e22ddd..., formal_worker.py .tmp race fixed, shm_arrow_lbug active, 0 No module named kuzu, FAILED_UNITS=0"
     }
   }
 }

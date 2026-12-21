@@ -1,0 +1,32 @@
+# Grafana Cloud Free Prometheus scrape config for SHADOW (Rule 30).
+# Budget guard: scrape_interval must stay >= 60s. Zero plaintext credentials.
+global:
+  scrape_interval: 60s
+  scrape_timeout: 15s
+  evaluation_interval: 60s
+  external_labels:
+    project: shadow
+    env: prod
+    tier: grafana-cloud-free
+
+scrape_configs:
+  - job_name: shadow-rust-exporter
+    scrape_interval: 60s
+    metrics_path: /metrics
+    static_configs:
+      - targets:
+          - 20.91.202.61:9101
+        labels:
+          node_name: shadow-azure-primary
+          node_role: azure_primary_multirole
+      - targets:
+          - 48.217.232.252:9101
+        labels:
+          node_name: gcp-spot-recovery
+          node_role: azure_heavy_verifier
+
+remote_write:
+  - url: ${GRAFANA_CLOUD_PROM_URL}
+    basic_auth:
+      username: ${GRAFANA_CLOUD_USER}
+      password: ${GRAFANA_CLOUD_API_KEY}
