@@ -24,7 +24,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "332c5330"
+      "head": "61b4e881"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -82,8 +82,8 @@
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-133",
-      "completed_through_pkg": "PKG-132"
+      "active_pkg": "PKG-137",
+      "completed_through_pkg": "PKG-136"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL)",
@@ -128,6 +128,17 @@
       "heavy_vm": "48.217.232.252 (gcp-spot-recovery, 0x fuzz, Skry violations fix + 293/293 Revela/v7 disasm 0 failed, single-writer kuzu_l2_w1_w10.arrow 14583 rows / 179 STATIC queue rows, live PARALLAX GetObject digest attestation, Tier-A HelixDB/PUMA Rust readers)",
       "jetson": "or@192.168.178.36 (CUDA 13.2 sm_87, fail-independent rsync 0/SUCCESS to VM2, 9.21ms, 5/5 guards PASS)",
       "lan_pc": "ff@192.168.178.41 (lanpc_graph_mirror_sync.sh 10m cron exit 0, Neo4j :17687 MERGE ok)"
+    },
+    "active_topology_v27_1": {
+      "version": "v27.1",
+      "pkg": "PKG-137",
+      "laptop_role": "editor_git_coordinator_only_zero_compute",
+      "l2_graph_engine": "LadybugDB 0.24.0 (ladybug_cpg_v27.lbug, NaviX vector_status=LOADED, cognee 1.6.17 OK; F-28 kuzu_* read-only archives preserved)",
+      "primary_vm": "20.91.202.61 (shadow-azure-primary, 127,769 nodes / 176,904 edges, lbug_l2_w1_w10.arrow 29,423 rows, monotonic bridge sync, 11 movy procs, 7 VERIFIED_E2 ZERO_LOSS_PASS rows)",
+      "heavy_vm": "48.217.232.252 (gcp-spot-recovery, 118,080 nodes / 174,009 edges, lbug_l2_w1_w10.arrow 29,423 rows, cross-framework bridge Skry/Revela/CVLM/Movy/MoveScanner/Knowdit/sui-prover 1.5.3/Z3/cvc5)",
+      "jetson": "or@192.168.178.36 (CUDA 13.2 sm_87 Mode 0, Sparse-Leontief priors)",
+      "lan_pc": "ff@192.168.178.41 (10m disjoint mirror vm1/ + vm2/ + Neo4j :17687 MERGE ok)",
+      "evidence_gates": "E1 active, E2_TECHNICAL=7 (ZERO_LOSS_PASS, net_delta_usd=-0.0016, non-monetary), E3=0 ($0.00, 0 mainnet tx)"
     }
   },
   "swarm_roster_summary": {
@@ -176,6 +187,6 @@
     "swarm_wiki": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
     "pkg28c_uebergabe": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md"
   },
-  "active_pkg": "PKG-133",
-  "version": "v26.1"
+  "active_pkg": "PKG-137",
+  "version": "v27.1"
 }

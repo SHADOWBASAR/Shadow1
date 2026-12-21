@@ -844,6 +844,14 @@ def _verify_kuzu_l2_arrow(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
 
     ipc_info = _atomic_write_arrow_stream(ipc_p, out_tbl)
     mem_info = _atomic_write_arrow_stream(mem_p, out_tbl) if mem_p.resolve() != ipc_p.resolve() else ipc_info
+    lbug_ipc_p = ipc_dir / "lbug_l2_w1_w10.arrow"
+    lbug_mem_p = memory_dir / "lbug_l2_w1_w10.arrow"
+    lbug_ipc_info = _atomic_write_arrow_stream(lbug_ipc_p, out_tbl)
+    lbug_mem_info = (
+        _atomic_write_arrow_stream(lbug_mem_p, out_tbl)
+        if lbug_mem_p.resolve() != lbug_ipc_p.resolve()
+        else lbug_ipc_info
+    )
     return {
         "status": "MERGED_VALID_STREAM" if appended > 0 else "VALID_STREAM",
         "kind": "stream",
@@ -856,6 +864,8 @@ def _verify_kuzu_l2_arrow(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
         "updated_at": updated_at,
         "ipc_stream": ipc_info,
         "mem_stream": mem_info,
+        "lbug_ipc_stream": lbug_ipc_info,
+        "lbug_mem_stream": lbug_mem_info,
     }
 
 
