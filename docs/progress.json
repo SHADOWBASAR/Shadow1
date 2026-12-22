@@ -56,7 +56,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-22T12:51:40.649Z",
+  "updated_at": "2026-12-22T13:12:43.402Z",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -1643,8 +1643,8 @@
   },
   "active_pkg": "PKG-144",
   "completed_through_pkg": "PKG-144",
-  "git_head": "27336f97",
-  "git_head_full": "27336f97de2a271ed0f68443ba980331e0e21a4d",
+  "git_head": "4690f49f",
+  "git_head_full": "4690f49f536d81069d1b66eb6e4fd171a837ce31",
   "pkg70_anchor_20261129": {
     "active_pkg": "PKG-70",
     "completed_through_pkg": "PKG-69",
@@ -2592,7 +2592,16 @@
       "navigation": "PASS — Overall Result SUCCESS",
       "doc_integrity": "PASS — 16 Mermaid blocks, errors=[]",
       "vm_deploy": "NOT_PERFORMED",
-      "reader_ucb_effect": "UNVERIFIED"
+      "reader_ucb_effect": "UNVERIFIED",
+      "integration": {
+        "ssot_commit": "7b759530e8e9cc9bbe70d3bd05a428a50089d5ea",
+        "index_commit": "4690f49f536d81069d1b66eb6e4fd171a837ce31",
+        "index_parity": "PASS revision_check_passed=true; changed_since_anchor=[]; dirty_now=[]",
+        "fast_forward_merge": "PASS feat/openclaw-sync -> feat/movy-01-06-integration",
+        "github_remote": "4690f49f536d81069d1b66eb6e4fd171a837ce31",
+        "gitlab_remote": "4690f49f536d81069d1b66eb6e4fd171a837ce31",
+        "github_ci": "51065702258 SSOT 5-JSON Auto-Sync completed/success; 51065702229 SHADOW Clean Index Gate completed/success"
+      }
     }
   }
 }

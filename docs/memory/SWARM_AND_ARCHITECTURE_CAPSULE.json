@@ -33,7 +33,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "27336f97"
+      "head": "4690f49f"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -164,6 +164,7 @@
       "version": "v27.3",
       "pkg": "PKG-144",
       "head_baseline": "27336f97",
+      "source_integration_commit": "4690f49f536d81069d1b66eb6e4fd171a837ce31",
       "phases_completed": "Phase 0 (PKG-134), Phase 1 (PKG-138), Phase 2 (PKG-136), Cross-Framework Bridge (PKG-137), Phase 3 (PKG-139), Phase 5 (PKG-140), PKG-141..143 source fixes, PKG-144 OpenClaw SSOT reconciliation (independent source/SSOT review PASS; no VM/E2/E3 promotion)",
       "l2_graph_engine": "LadybugDB 0.24.0 primary in Python (pyproject.toml + uv.lock) & Rust (shm_arrow_lbug lbug_l2_w1_w10.arrow + ladybug_cpg_v27.lbug)",
       "primary_vm": "20.91.202.61 (shadow-azure-primary, controller SHA 781bcaac..., 12x movy sui fuzz, shm_arrow_lbug active, FAILED_UNITS=0)",

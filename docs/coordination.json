@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "date": "2026-12-22",
-  "updated_at": "2026-12-22T12:51:40.649Z",
+  "updated_at": "2026-12-22T13:12:43.402Z",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 27336f97, PKG-144 / v27.3; OpenClaw writes isolated in Shadow1-openclaw-wt)",
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 4690f49f, PKG-144 / v27.3; OpenClaw writes isolated in Shadow1-openclaw-wt)",
     "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (synced to 10de39b5, GitHub CI, GitLab 6-Stage CI, SonarQube PR #3)",
     "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16baa)",
     "azure_staging_and_prod": "Dual-Azure v25.2: Primary shadow-azure-primary 20.91.202.61 (swedencentral) & Heavy gcp-spot-recovery 48.217.232.252 (eastus); historical deallocated: 40.90.237.97, 20.55.83.42",
@@ -294,9 +294,9 @@
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
     "id": "PKG-144",
-    "updated_at": "2026-12-22T12:51:40.649Z",
+    "updated_at": "2026-12-22T13:12:43.402Z",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "27336f97de2a271ed0f68443ba980331e0e21a4d",
+    "desktop_head": "4690f49f536d81069d1b66eb6e4fd171a837ce31",
     "main_worktree_head": "0ab16baa",
     "vm_checkout": "Dual-Azure v25.2: Primary shadow-azure-primary 20.91.202.61 (swedencentral, azure_primary_multirole) & Heavy gcp-spot-recovery 48.217.232.252 (eastus, azure_heavy_verifier, Neo4j 5.26, kuzu_cpg_v25.db); historical deallocated: 20.55.83.42, 40.90.237.97.",
     "historical_v13_cutover_commit": "d34bcd9",
@@ -311,8 +311,10 @@
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "PKG-144 source/SSOT reconciliation is implemented and independently reviewed; clean AST rebuild, local commits, fast-forward merge and remote readbacks complete the integration. Resume live Azure framework/graph verification only under a new disjoint claim. PKG-141..143 VM deployment and Writer->Reader->UCB effects remain separate unverified runtime work. E2=0, E3=0, full_loop_accepted=false.",
-    "execution_priority": "PKG-144 source/SSOT independently reviewed at baseline 27336f97; preserve all historical runtime evidence and foreign dirty files; no VM deploy or E2/E3 promotion is claimed.",
+    "next_action": "PKG-144 source/SSOT is independently reviewed, committed, fast-forward merged and remotely verified. Start the next live Azure framework/graph verification package only with a new disjoint claim, fresh guest readback, backup/rollback and Writer->Reader->Effect acceptance. PKG-141..143 VM deployment and Writer->Reader->UCB effects remain separate unverified runtime work. E2=0, E3=0, full_loop_accepted=false.",
+    "execution_priority": "PKG-144 source/SSOT integrated at 4690f49f536d81069d1b66eb6e4fd171a837ce31; preserve all historical runtime evidence and foreign dirty files; no VM deploy or E2/E3 promotion is claimed.",
+    "integration_readback": "C1=7b759530e8e9cc9bbe70d3bd05a428a50089d5ea; C2=4690f49f536d81069d1b66eb6e4fd171a837ce31; AST parity PASS; FF merge PASS; GitHub/GitLab remote=4690f49f536d81069d1b66eb6e4fd171a837ce31; GitHub CI 51065702258 and 51065702229 both completed/success",
+    "source_head_semantics": "Active git_head/desktop_head fields refer to the last source integration C2; base_commit and head_baseline remain historical anchors; later documentation/index readback commits do not change runtime scope.",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
       "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
@@ -1056,7 +1058,7 @@
     "central_schemas_dir": "schemas/README.md",
     "active_pkg": "PKG-144",
     "completed_through_pkg": "PKG-144",
-    "git_head": "27336f97",
+    "git_head": "4690f49f",
     "pkg75_77_azure_jetson_warp_and_ci_2026_12_06": {
       "head": "4ec093534476ea0e6b8ee73ee1d37316ebbc2b90",
       "github_ci": "47648790655 (4/4 success + Clean Index Gate)",
@@ -1331,7 +1333,7 @@
   },
   "active_pkg": "PKG-144",
   "completed_through_pkg": "PKG-144",
-  "git_head": "27336f97",
-  "git_head_full": "27336f97de2a271ed0f68443ba980331e0e21a4d",
+  "git_head": "4690f49f",
+  "git_head_full": "4690f49f536d81069d1b66eb6e4fd171a837ce31",
   "version": "v27.3"
 }

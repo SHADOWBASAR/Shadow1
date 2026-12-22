@@ -2171,3 +2171,11 @@ Sonarprojekt SHADOWBASAR_Shadow1, Scanner installiert; Analyseumfang/CI-/Coverag
 - Arbeitskarte: `0bcc106b-dd8e-478b-bbfa-b2f9675dd054` (aktive Coordinator-Karte); Detailverweis `67f140de-6819-4b2b-bf17-5679a570c645`.
 - Grenzen: keine VM-/DB-/Graph-/Gateway-/Credential-Writes, keine fremden Dirty-Diffs, keine Mainnet-Transaktionen, kein Agenten-Kill, keine Änderung abgeschlossener historischer Paketbelege. Azure-Zieltopologie bleibt `shadow-azure-primary` `20.91.202.61` und `gcp-spot-recovery` `48.217.232.252`; alte GCP-Zeiger werden nur als historisch markiert.
 - Erwartete Rückmeldung: revisionsnahe Tests, JSON-/Schutzprüfungen, unabhängiger Review und ehrliche Trennung von Source-/SSOT-Stand versus VM-/E2-/E3-Abnahme. `E2=0`, `E3=0`, `full_loop_accepted=false`.
+
+### C-20261222-INTEGRATION-01 — PKG-144 abgeschlossen und remote verifiziert
+
+- Von: `shadow-coordinator`. An: Owner, Lead-Entwicklung, Reviewer und nächster disjunkter VM-/Framework-Writer.
+- Unabhängiger finaler Review `110d1121-89a1-433f-962a-50f08bff12a6`: **PASS**, `findings=[]`; CodeRabbit-Major-Frage zum Abschlusszeiger durch Schema-/Consumer-Prüfung begründet adressiert.
+- C1 `7b759530e8e9cc9bbe70d3bd05a428a50089d5ea` (SSOT/Doku ohne AST) und C2 `4690f49f536d81069d1b66eb6e4fd171a837ce31` (sauberer AST-Rebuild) sind committed; Index-Parität `revision_check_passed=true`, `changed_since_anchor=[]`, `dirty_now=[]`.
+- Fast-forward-Merge auf `feat/movy-01-06-integration` Exit 0; GitHub/GitLab Remote jeweils `4690f49f536d81069d1b66eb6e4fd171a837ce31`. GitHub-CI `51065702258` und `51065702229` jeweils completed/success.
+- Fremde Dirty-Dateien im Hauptcheckout bleiben erhalten. Kein VM-Deploy, kein DB-/Graph-/Gateway-Write, keine Mainnet-Transaktion; **E2=0, E3=0, full_loop_accepted=false**. Nächster Schritt nur mit neuem disjunktem Claim und frischem Azure-Gast-Readback.

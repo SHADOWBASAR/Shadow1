@@ -4,7 +4,7 @@
 **Ausgangsrevision:** `27336f97de2a271ed0f68443ba980331e0e21a4d`
 **Branch:** `feat/movy-01-06-integration` (Arbeitsbranch `feat/openclaw-sync`)
 **Writer:** `shadow-coordinator`, isolierter Worktree `C:/Users/User/Desktop/Shadow1-openclaw-wt`
-**Status:** Source-/SSOT-Verifikation mit unabhängigem Review **PASS**; Integrations-Commits, AST-Parität und Remote-Readbacks werden anschließend ausgeführt
+**Status:** Source-/SSOT-Verifikation, unabhängiger Review, Commits, AST-Parität, Fast-forward-Merge und Remote-/CI-Readbacks **abgeschlossen**
 
 ## Auftrag und Abgrenzung
 
@@ -81,3 +81,13 @@ Keine fremden Dirty-Diffs aus dem Hauptcheckout wurden übernommen. Keine Datenb
 - **Unabhängiger Review:** Astra scheiterte vor Arbeitsbeginn mit HTTP 401; Model-Router mit vorübergehend deaktivierter Auth/Billing. FW-Kimi lieferte zunächst **BLOCKED** mit zwei Befunden: alter `docs/progress.json#/git_head` und PKG-144 in einer `VERIFIED`-Stage-Zeile. Beide wurden korrigiert; ein weiteres Nachreview meldete noch `stage=STAGE-28` statt `STAGE-28B`. Nach dieser Korrektur wurde zusätzlich der verschachtelte `current_execution`-Altstand (`PKG-133/PKG-132/STAGE-26`) auf PKG-144/STAGE-28B abgeglichen. Das folgende Review fand noch `active_topology_v27_3/phases_completed` mit „review pending“ in der Kapsel; auch dieser aktive Status wurde auf den Source/SSOT-PASS gesetzt; die aktiven Kapsel-Gates wurden zugleich ausdrücklich auf E2=0, E3=0 und full_loop_accepted=false ohne aktuelle Gastabnahme begrenzt. Der FW-Kimi-Lauf `11b23ed2-5d3d-43d2-af40-57b2811c5ae7` endete zuvor mit **PASS**, `findings=[]` und fünf Exit-0-Prüfungen; nach dem Kapsel-Fix bestätigte der finale Lauf `038986ab-629a-413b-a43e-7e1626157537` erneut **PASS**, `findings=[]` und fünf Exit-0-Prüfungen.
 - **MCP-Probes:** `azure-mcp-ro`, `context7`, `neo4j-openclaw-ro`, `shadow1-development-search` und `shadow1-devops-status` wurden tatsächlich aufgerufen, aber alle am exklusiven Offline-State-Ownership-Gate abgelehnt. Kein Gateway-Stopp und keine Umgehung; kein Live-Connect behauptet.
 - **LTM:** `openclaw ltm stats` lief über zehn Minuten ohne Statistikantwort (SQLite-/Cognee-Cleanup-Meldungen) und wurde kontrolliert mit Exit 1/`manual-cancel` beendet. Keine Memory- oder Gateway-Mutation.
+
+## Integrations-Readback (abgeschlossen)
+
+- **C1:** `7b759530e8e9cc9bbe70d3bd05a428a50089d5ea` — SSOT-/Dokudateien ohne AST-Index, Commit Exit 0.
+- **C2:** `4690f49f536d81069d1b66eb6e4fd171a837ce31` — AST-/Wiring-Index aus sauberem Worktree, Commit Exit 0.
+- **Index-Parität:** `check_index_source_parity.py` nach Rebuild und nach C2 jeweils Exit 0; `anchor_declared_dirty=false`, `changed_since_anchor=[]`, `dirty_now=[]`, `missing=[]`, `revision_check_passed=true`.
+- **Merge:** `git merge --ff-only feat/openclaw-sync` im Hauptcheckout Exit 0; fremde Dirty-Dateien blieben erhalten.
+- **Remotes:** GitHub und GitLab `feat/movy-01-06-integration` jeweils auf `4690f49f536d81069d1b66eb6e4fd171a837ce31` zurückgelesen.
+- **GitHub CI:** [SSOT 5-JSON Auto-Sync Run 51065702258](https://github.com/SHADOWBASAR/Shadow1/actions/runs/51065702258) und [SHADOW Clean Index Gate Run 51065702229](https://github.com/SHADOWBASAR/Shadow1/actions/runs/51065702229), beide auf C2 `completed/success`.
+- **Abgrenzung weiterhin:** kein VM-Deploy, kein DB-/Graph-Write, keine Writer→Reader→UCB-Wirkung; **E2=0, E3=0, full_loop_accepted=false**.

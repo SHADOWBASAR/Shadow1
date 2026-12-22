@@ -5,7 +5,9 @@
   "active_pkg": "PKG-144",
   "openclaw_takeover_2026_12_22": {
     "source_baseline": "27336f97de2a271ed0f68443ba980331e0e21a4d",
-    "source_status": "SSOT_RECONCILED_INDEPENDENT_REVIEW_PASS",
+    "source_status": "SSOT_RECONCILED_AND_INTEGRATED",
+    "integration_commit": "4690f49f536d81069d1b66eb6e4fd171a837ce31",
+    "integration_ci": "GitHub runs 51065702258 and 51065702229 completed/success",
     "curated_index_verified_commit": "b3659fdb84cf845a440def5589fe4de439705de6",
     "curated_index_refresh": "NOT_RUN; generator_status forbids unreviewed direct regeneration",
     "report": "docs/reports/2026-12-22-pkg144-ssot-verification.md"
