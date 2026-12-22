@@ -6,7 +6,16 @@
     "mission": "Sovereign Cognitive Adaptive Autonomous Move/Sui Verification & Multi-Protocol Audit System",
     "doctrine": "Zero-Belobog",
     "lead_architect": "Carbon",
-    "coordinator_model": "Gemini 4 Carbon"
+    "coordinator_model": "azure-shadojk/FW-Kimi-K3.1-Pro"
+  },
+  "openclaw_takeover_2026_12_22": {
+    "coordinator": "shadow-coordinator",
+    "source_baseline": "27336f97de2a271ed0f68443ba980331e0e21a4d",
+    "isolated_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "antigravity_status": "PAUSED_BY_OWNER_FOR_THIS_TAKEOVER",
+    "active_azure_primary": "shadow-azure-primary 20.91.202.61 (swedencentral)",
+    "active_azure_heavy": "gcp-spot-recovery 48.217.232.252 (eastus; Azure VM despite historical name)",
+    "runtime_acceptance": "NOT_PERFORMED_BY_PKG-144; E2=0, E3=0, full_loop_accepted=false"
   },
   "governance_and_protection": {
     "swarm_protection_laws": "F-27 / F-28 (Never kill agents; preserve 28 local crates, pub mod monitor, Opus graphs)",
@@ -24,7 +33,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "8cb7805c"
+      "head": "27336f97"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -40,6 +49,13 @@
     }
   },
   "cloud_and_hardware_topology": {
+    "azure_primary_vm": {
+      "name": "shadow-azure-primary",
+      "ip": "20.91.202.61",
+      "region": "swedencentral",
+      "resource_group": "shadow2222 (Sub 0783ba1b-973f-4a99-aede-3fb021c85285)",
+      "role": "azure_primary_multirole"
+    },
     "azure_heavy_vm": {
       "sku": "Standard_E8ds_v4",
       "ip": "public IP 48.217.232.252 (gcp-spot-recovery; historical deallocated: 20.55.83.42, 40.90.237.97)",
@@ -49,15 +65,19 @@
       "role": "Movy v0.0.4, Z3/cvc5, Boogie, PARALLAX (3-layer isolated: /srv/shadow/ref, /mnt/shadow-stage, /opt/shadow/current)"
     },
     "gcp_control_vm": {
-      "name": "shadow-control",
+      "name": "shadow-control (HISTORICAL/SUSPENDED)",
+      "status": "SUSPENDED_HISTORICAL; active compute is on the two Azure VMs",
       "project": "project-6edb9a2f-24f9-4dec-a8c",
       "zone": "europe-west3-a",
       "transport": "IAP"
     },
     "azure_cosmos_memory": {
-      "account": "shadow-memory-cosmos",
+      "account": "cosmosdbshadow22220783ba",
       "db": "agent-memory",
       "containers": [
+        "spanner_cymbal_graph",
+        "bq_asi_arch",
+        "cognitive_memory",
         "plan_chunks",
         "decisions",
         "progress",
@@ -65,14 +85,14 @@
       ]
     },
     "azure_foundry_iq_search": {
-      "service": "shadow-memory-search",
-      "index": "shadow-plan",
+      "service": "aisearchshadow22220783ba",
+      "index": "shadow-asi-arch-1536d + shadow-spanner-products-768d",
       "endpoint": "https://shadow1-resource.cognitiveservices.azure.com",
       "model": "text-embedding-3-small",
       "dimensions": 1536
     },
     "azure_foundry_resource": {
-      "resource": "shadow1-resource",
+      "resource": "ersin-0014-resource",
       "project": "shadow1",
       "region": "swedencentral"
     },
@@ -82,11 +102,11 @@
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-140",
-      "completed_through_pkg": "PKG-140"
+      "active_pkg": "PKG-144",
+      "completed_through_pkg": "PKG-144"
     },
     "dual_cloud_vector_and_kql": {
-      "gcp_vertex_and_bq": "project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL)",
+      "gcp_vertex_and_bq": "HISTORICAL_REFERENCE project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL; not the active Azure runtime)",
       "azure_kusto_law": "shadow-telemetry-law (ShadowAcceptance_CL + ShadowCallerTrace_CL)"
     },
     "v25_0_dual_azure_spot_ssd": {
@@ -142,14 +162,15 @@
     },
     "active_topology_v27_3": {
       "version": "v27.3",
-      "pkg": "PKG-140",
-      "head_baseline": "8cb7805c",
-      "phases_completed": "Phase 0 (PKG-134), Phase 1 (PKG-138), Phase 2 (PKG-136), Cross-Framework Bridge (PKG-137), Phase 3 (PKG-139), Phase 5 (PKG-140)",
+      "pkg": "PKG-144",
+      "head_baseline": "27336f97",
+      "phases_completed": "Phase 0 (PKG-134), Phase 1 (PKG-138), Phase 2 (PKG-136), Cross-Framework Bridge (PKG-137), Phase 3 (PKG-139), Phase 5 (PKG-140), PKG-141..143 source fixes, PKG-144 OpenClaw SSOT reconciliation (independent source/SSOT review PASS; no VM/E2/E3 promotion)",
       "l2_graph_engine": "LadybugDB 0.24.0 primary in Python (pyproject.toml + uv.lock) & Rust (shm_arrow_lbug lbug_l2_w1_w10.arrow + ladybug_cpg_v27.lbug)",
       "primary_vm": "20.91.202.61 (shadow-azure-primary, controller SHA 781bcaac..., 12x movy sui fuzz, shm_arrow_lbug active, FAILED_UNITS=0)",
       "heavy_vm": "48.217.232.252 (gcp-spot-recovery, controller SHA 52e22ddd..., formal_worker.py .tmp race fixed, shm_arrow_lbug active, 0 No module named kuzu, FAILED_UNITS=0)",
       "observability_and_sandbox": "MAF CosmosCheckpointStorage + OTel GenAI spans (0 MemoryContextProvider), Direct OTLP ShadowAcceptance_CL Bicep + exporter, Grafana Cloud Free 60s scrape config, Azure DevTest Labs Auto-Shutdown Bicep (not provisioned live), 24h-Soak verifier",
-      "evidence_gates": "E1 active, E2_TECHNICAL non-monetary, E3=0 ($0.00, 0 mainnet tx)"
+      "evidence_gates": "E1 source-only, E2=0, E3=0 ($0.00, 0 mainnet tx), full_loop_accepted=false",
+    "runtime_acceptance": "PKG-144 NOT_PERFORMED; VM process labels are historical source evidence, not current guest acceptance"
     }
   },
   "swarm_roster_summary": {
@@ -199,6 +220,6 @@
     "swarm_wiki": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
     "pkg28c_uebergabe": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md"
   },
-  "active_pkg": "PKG-140",
+  "active_pkg": "PKG-144",
   "version": "v27.3"
 }

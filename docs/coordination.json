@@ -1,15 +1,15 @@
 {
   "schema_version": 1,
-  "date": "2026-12-21",
-  "updated_at": "2026-12-21T16:58:00Z",
+  "date": "2026-12-22",
+  "updated_at": "2026-12-22T12:51:40.649Z",
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 8cb7805c, PKG-140 / v27.3)",
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD 27336f97, PKG-144 / v27.3; OpenClaw writes isolated in Shadow1-openclaw-wt)",
     "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (synced to 10de39b5, GitHub CI, GitLab 6-Stage CI, SonarQube PR #3)",
     "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16baa)",
     "azure_staging_and_prod": "Dual-Azure v25.2: Primary shadow-azure-primary 20.91.202.61 (swedencentral) & Heavy gcp-spot-recovery 48.217.232.252 (eastus); historical deallocated: 40.90.237.97, 20.55.83.42",
-    "gcp_prod": "Dual-GCP Frankfurt: Node 1 shadow-spot-control (34.179.242.246, 12 vCPU / 112 GiB, 9+ active units/timers, 15-min persistent SSD backup) & Node 2 instance-20261210-151437 (35.234.72.132, 8 vCPU / 64 GiB, Neo4j 5.26, :9006, formal worker >15,169 SAT witnesses, Kuzu CPG 189k nodes/325k edges) on commit 10de39b5",
+    "gcp_prod": "HISTORICAL/SUSPENDED Dual-GCP Frankfurt - active topology is Dual-Azure 20.91.202.61 + 48.217.232.252; historical nodes: Node 1 shadow-spot-control (34.179.242.246, 12 vCPU / 112 GiB, 9+ active units/timers, 15-min persistent SSD backup) & Node 2 instance-20261210-151437 (35.234.72.132, 8 vCPU / 64 GiB, Neo4j 5.26, :9006, formal worker >15,169 SAT witnesses, Kuzu CPG 189k nodes/325k edges) on commit 10de39b5",
     "canonical_env_matrix": "config/environments.json",
     "edge_jetson_gpu": "or@192.168.178.36 (/home/or/venvs/shadow-gpu-current/bin/python3 --domain-graph --checkpoint-seq 341905794, CUDA 13.2 8-Op MRR=0.986957, atomic SHA-256 delivery to Azure + GCP)",
     "lan_pc_neo4j": "ff@192.168.178.41 (LAN :22/:7474/:7687 Neo4j 5.26.0 open; WAN 195.14.216.165 closed -> Reverse-SSH :17687 pending Owner NEO4J_PASSWORD & SSH pubkey)"
@@ -293,26 +293,26 @@
       "preserve_existing_claims": true,
       "rust_crate_freeze": "No new Rust crates or rust_controller modules without proven Python/controller caller, isolated test, and explicit shadow-coordinator approval"
     },
-    "id": "PKG-130",
-    "updated_at": "2026-12-20T22:51:00+01:00",
+    "id": "PKG-144",
+    "updated_at": "2026-12-22T12:51:40.649Z",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "332c5330",
+    "desktop_head": "27336f97de2a271ed0f68443ba980331e0e21a4d",
     "main_worktree_head": "0ab16baa",
     "vm_checkout": "Dual-Azure v25.2: Primary shadow-azure-primary 20.91.202.61 (swedencentral, azure_primary_multirole) & Heavy gcp-spot-recovery 48.217.232.252 (eastus, azure_heavy_verifier, Neo4j 5.26, kuzu_cpg_v25.db); historical deallocated: 20.55.83.42, 40.90.237.97.",
     "historical_v13_cutover_commit": "d34bcd9",
     "historical_v14_p25_commit": "d560b58",
-    "entry": "docs/00-EDITOR-HANDOFF.md#current-dispatch",
+    "entry": "docs/reports/2026-12-22-pkg144-ssot-verification.md",
     "architecture": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
     "implementation": "implementation_plan.md#restoration-evidence-contract",
     "runtime_checklist": "docs/ANTIGRAVITY-VM-EXECUTION-HANDOFF-2026-11-17.md#vm-current-acceptance",
-    "state_pointer": "docs/progress.json#/pkg130_v25_3_continuous_movy_event_triggers_78bq_jetson_cuda_2026_12_20",
+    "state_pointer": "docs/progress.json#/pkg141_to_144_v27_3_openclaw_takeover_2026_12_22",
     "synthesis_progress_pointer": "docs/progress.json#/master_synthesis_and_execution_first_2026_11_21",
     "historical_p25_state_pointer": "docs/progress.json#/v14_p25_security_witness_honesty_w_hints_dual_graph_2026_detectors_2026_11_20",
     "acceptance_pointer": "docs/progress.json#/acceptance",
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
-    "next_action": "SHADOW v25.3 (PKG-130) deployed across VM1+VM2+Jetson (#427/#429/#430/#431) with NOT_RUN VERIFIED_E2 guard committed. Live post-v25.3 triage & knowdit import assigned to @bounty-triage-hunter. E2=0, E3=0, full_loop_accepted=false.",
-    "execution_priority": "PKG-130 v25.3 SSOT synchronized & pushed; source vs CI vs VM runtime strictly separated; E2=0, E3=0, full_loop_accepted=false.",
+    "next_action": "PKG-144 source/SSOT reconciliation is implemented and independently reviewed; clean AST rebuild, local commits, fast-forward merge and remote readbacks complete the integration. Resume live Azure framework/graph verification only under a new disjoint claim. PKG-141..143 VM deployment and Writer->Reader->UCB effects remain separate unverified runtime work. E2=0, E3=0, full_loop_accepted=false.",
+    "execution_priority": "PKG-144 source/SSOT independently reviewed at baseline 27336f97; preserve all historical runtime evidence and foreign dirty files; no VM deploy or E2/E3 promotion is claimed.",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
       "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
@@ -1049,14 +1049,14 @@
       "core_loop_accepted": true,
       "full_loop_accepted": false
     },
-    "gate_worktree_head": "4ec09353",
+    "gate_worktree_head": "27336f97",
     "canonical_master_plan": "shadow1_full_architecture_master_plan.md (§0–§35, 15 Mermaid diagrams; modular CAP32–46 in docs/plans/sections/README.md & docs/plans/canonical_brain_plans/README.md)",
     "active_stages_dir": "docs/plans/stages/README.md",
     "environments_matrix": "config/environments.json",
     "central_schemas_dir": "schemas/README.md",
-    "active_pkg": "PKG-133",
-    "completed_through_pkg": "PKG-132",
-    "git_head": "b3659fdb",
+    "active_pkg": "PKG-144",
+    "completed_through_pkg": "PKG-144",
+    "git_head": "27336f97",
     "pkg75_77_azure_jetson_warp_and_ci_2026_12_06": {
       "head": "4ec093534476ea0e6b8ee73ee1d37316ebbc2b90",
       "github_ci": "47648790655 (4/4 success + Clean Index Gate)",
@@ -1094,10 +1094,10 @@
       },
       "canonical_brain_plans": "docs/plans/canonical_brain_plans/README.md"
     },
-    "stage": "STAGE-26",
-    "version": "v26.1",
-    "stage_plan": "docs/plans/stages/STAGE-26-PKG-132-v26-0-4node-8link-closure.md",
-    "base_commit": "b3659fdb84cf845a440def5589fe4de439705de6"
+    "stage": "STAGE-28B",
+    "version": "v27.3",
+    "stage_plan": "docs/plans/stages/README.md",
+    "base_commit": "27336f97de2a271ed0f68443ba980331e0e21a4d"
   },
   "accepted_plan_claims": {
     "historical_status": "historical_v13_completed_claims_20261119_not_active_coordinator",
@@ -1329,9 +1329,9 @@
       "triplet_correction_ack": "A-20261118-1851-01 (§31.15.8 K1–K4 / F01–F14 mapping)"
     }
   },
-  "active_pkg": "PKG-140",
-  "completed_through_pkg": "PKG-140",
-  "git_head": "8cb7805c",
-  "git_head_full": "8cb7805c87fcdb18891194393e99391069c51402",
+  "active_pkg": "PKG-144",
+  "completed_through_pkg": "PKG-144",
+  "git_head": "27336f97",
+  "git_head_full": "27336f97de2a271ed0f68443ba980331e0e21a4d",
   "version": "v27.3"
 }

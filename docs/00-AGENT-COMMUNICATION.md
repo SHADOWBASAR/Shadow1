@@ -2160,3 +2160,14 @@ Sonarprojekt SHADOWBASAR_Shadow1, Scanner installiert; Analyseumfang/CI-/Coverag
 - Phase 5 (`PKG-140`): `src/sui_audit_workflow/maf_cosmos_telemetry.py` (`CosmosCheckpointStorage` + OTel GenAI Spans, `0` `MemoryContextProvider`), `scripts/monitoring/shadow_otlp_acceptance_exporter.py` + `bicep/telemetry.bicep` (`ShadowAcceptance_CL` + DCE, `null` bei Offline-Quelle), `config/grafana_cloud_free_scrape.yaml` (`60s`), `bicep/modules/devtest-lab-sandbox.bicep` (`labVmsShutdown` Enabled, live noch nicht provisioniert), `scripts/ops/shadow_24h_soak_verifier.py` (ehrliche Soak-Verdikte).
 - SSOT aktualisiert: `SWARM_AND_ARCHITECTURE_CAPSULE.json`, `COMPONENT_AND_PIPELINE_LEDGER.json`, `coordination.json`, `progress.json`, `config/environments.json`, `docs/00-PROGRESS.md`, `docs/architecture/2026-12-21-shadow-target-architecture.md`.
 - Evidenz: `E1` aktiv, `E2_TECHNICAL` nicht-monetär, `E3 = 0 ($0.00)`, `full_loop_accepted = false`.
+
+
+### C-20261222-1208-01 — OpenClaw-Übernahme und PKG-144-SSOT-Claim
+
+- Zeitpunkt: 22.12.2026, 12:08 CET (Europe/Berlin).
+- Von: `shadow-coordinator` (OpenClaw). An: Owner, Lead-Entwicklung und Reviewer.
+- Eingangsrevision: `27336f97de2a271ed0f68443ba980331e0e21a4d` auf `feat/movy-01-06-integration`; Owner hat Antigravity für diese Übergabe pausiert und OpenClaw die operative Entwicklungsleitung übertragen.
+- Claim: `PKG-144-SSOT-20261222`; ein Writer nur für `config/environments.json`, `docs/coordination.json`, `docs/progress.json`, `docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json`, `docs/memory/LATEST_STATUS_AND_NEXT_STEP.md`, `docs/00-MASTER-INDEX.json` (nur aktueller Zeiger, kuratierte Belege unverändert), `docs/00-PROGRESS.md` (neuer Einstieg vor historischen Blöcken), `docs/reports/2026-12-22-pkg144-ssot-verification.md` und diesen angehängten Kommunikationsblock. Der vorhandene AST-Index wird nur mit dem vorhandenen Generator und ohne externen Export aktualisiert.
+- Arbeitskarte: `0bcc106b-dd8e-478b-bbfa-b2f9675dd054` (aktive Coordinator-Karte); Detailverweis `67f140de-6819-4b2b-bf17-5679a570c645`.
+- Grenzen: keine VM-/DB-/Graph-/Gateway-/Credential-Writes, keine fremden Dirty-Diffs, keine Mainnet-Transaktionen, kein Agenten-Kill, keine Änderung abgeschlossener historischer Paketbelege. Azure-Zieltopologie bleibt `shadow-azure-primary` `20.91.202.61` und `gcp-spot-recovery` `48.217.232.252`; alte GCP-Zeiger werden nur als historisch markiert.
+- Erwartete Rückmeldung: revisionsnahe Tests, JSON-/Schutzprüfungen, unabhängiger Review und ehrliche Trennung von Source-/SSOT-Stand versus VM-/E2-/E3-Abnahme. `E2=0`, `E3=0`, `full_loop_accepted=false`.

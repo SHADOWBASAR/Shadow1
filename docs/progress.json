@@ -56,7 +56,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-21T16:58:00Z",
+  "updated_at": "2026-12-22T12:51:40.649Z",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -103,7 +103,7 @@
     }
   },
   "canonical_progress": "PKG-21 (commit e9aabd4 + #286) is built, tested, and canary-verified on shadow-control (0 DB resets, 0 laptop cargo builds). Closes all 3 OpenClaw blind-review counterexamples (#1-#3), wires BQ+corpus 64-dim vector bank, discounted shadow-scheduler readback, cloud-ops-agent-config.yaml (cb3c291c...), and Movy static-analysis fallback. VM tests: 142/142 rust_controller, 6/6 movy, 12/12 VM pytest. Live readback: /proc/415727/exe == aa55be98... (controller), /proc/415700/exe == f83536fa... (movy, 0/12 dummy VAA), 8/8 services active; movy_l0_l9_status.json index_status=COMPLETE (101 pkgs/9009 nodes/10957 edges/8632 W1-W10); movy_control_*.json kuzu_read_outcome 0->22 (21 [KuzuCache][FAIL_CLOSED][WORKER_IPC]), cpg_vector_boost_factor 43/77, oracle_mutation_generation 62/77, placeholder_detected 0/77; cross_protocol_ptb_window_pair_cp341905794.json (3119B, 25 emissions); 12/12 grpc_hydration_receipt.json (40 OK); 40 ContinuousFalsificationEngine (S6); solver_witnesses 5626->5636 (0 dummies); journalctl 21 lines/0 errors; 57 GiB RAM free. Honest open items: movy sui static-analysis 6/13 (deepbook/pyth_oracle/suilend panic at move-model/src/model.rs:1706 due to missing transitive deps in GlobalEnv); otelopscol 102% CPU from metrics pipeline (fluent-bit 0.1% CPU); movy_engine/kuzu_cpg.db has_CpgVectorNode=False (Python fallback feeds 43/77; bq_vec=0 awaiting Cycle 1); E2=0, E3=0, core_loop_accepted=true, full_loop_accepted=false.",
-  "current_phase": "PKG_140_V27_3_PHASES_0_TO_5_COMPLETE_AND_SSOT_SYNCED",
+  "current_phase": "PKG_144_V27_3_OPENCLAW_TAKEOVER_SSOT_VERIFIED",
   "current_execution_pointer": "docs/coordination.json#/current_execution",
   "master_synthesis_pointer": "docs/00-MASTER-ARCHITECTURE-PLAN.md#master-synthesis-20261121",
   "acceptance": {
@@ -1641,10 +1641,10 @@
     "core_loop_accepted": true,
     "full_loop_accepted": false
   },
-  "active_pkg": "PKG-125",
-  "completed_through_pkg": "PKG-125",
-  "git_head": "b2edcc70",
-  "git_head_full": "b2edcc7070342a04cdc1bc7b91879d0cefb9e7ba",
+  "active_pkg": "PKG-144",
+  "completed_through_pkg": "PKG-144",
+  "git_head": "27336f97",
+  "git_head_full": "27336f97de2a271ed0f68443ba980331e0e21a4d",
   "pkg70_anchor_20261129": {
     "active_pkg": "PKG-70",
     "completed_through_pkg": "PKG-69",
@@ -2559,6 +2559,40 @@
     "vm_runtime": {
       "vm1_20_91_202_61": "HEAD 8cb7805c, controller SHA 781bcaac..., shm_arrow_lbug active, 12x movy sui fuzz, FAILED_UNITS=0",
       "vm2_48_217_232_252": "HEAD 8cb7805c, controller SHA 52e22ddd..., formal_worker.py .tmp race fixed, shm_arrow_lbug active, 0 No module named kuzu, FAILED_UNITS=0"
+    }
+  },
+  "pkg141_to_144_v27_3_openclaw_takeover_2026_12_22": {
+    "version": "v27.3",
+    "pkg_range": "PKG-141..PKG-144",
+    "stage": "STAGE-28B",
+    "base_commit": "27336f97de2a271ed0f68443ba980331e0e21a4d",
+    "commits": {
+      "pkg141": "a96b897f",
+      "pkg142": "531cce79",
+      "pkg143": "27336f97de2a271ed0f68443ba980331e0e21a4d"
+    },
+    "status": "SOURCE_SSOT_VERIFIED_INDEPENDENT_REVIEW_PASS",
+    "bound_local_crates": 28,
+    "monitor_module": "pub mod monitor;",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "source_changes": {
+      "pkg141": "Exclude multi_graph_feedback_status.json from cross-VM rsync in monotonic_bus_and_lbug_sync.py",
+      "pkg142": "DevTest/OTLP/Grafana skill, environment template and 60-second systemd timer",
+      "pkg143": "Fix live dual_graph_merge arguments and add Grafana Cloud dashboard JSON",
+      "pkg144": "Reconcile OpenClaw takeover, Azure active topology and stale package pointers in SSOT"
+    },
+    "verification": {
+      "targeted_pytest": "12 passed in 11.89s with project .venv (PKG-139/140 test modules)",
+      "gitops_guard_check_protection": "PASS exit 0; expected_bound_local_crates=28",
+      "independent_review": "PASS — shadow-evidence-reviewer FW-Kimi final run 038986ab-629a-413b-a43e-7e1626157537; findings=[] (prior PASS 11b23ed2-5d3d-43d2-af40-57b2811c5ae7)",
+      "coderabbit": "COMPLETED_AND_ADDRESSED — latest fresh review findings=1 (major question on completed_through_pkg); schema is format-only, Overwatch only reads the field, no dispatch/gate consumer; explicit Source/SSOT scope means no code change required",
+      "check_jsonschema": "PASS — uvx Draft 2020-12 validation done",
+      "navigation": "PASS — Overall Result SUCCESS",
+      "doc_integrity": "PASS — 16 Mermaid blocks, errors=[]",
+      "vm_deploy": "NOT_PERFORMED",
+      "reader_ucb_effect": "UNVERIFIED"
     }
   }
 }

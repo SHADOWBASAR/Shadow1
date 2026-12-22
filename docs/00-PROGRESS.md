@@ -1,3 +1,15 @@
+## `PKG-141..PKG-144` (`v27.3`): OpenClaw-Übernahme, Azure-SSOT und Source-Verifikation (`2026-12-22`)
+
+**Aktueller Stand (Source/SSOT verifiziert):** Ausgangsbasis `27336f97de2a271ed0f68443ba980331e0e21a4d` auf `feat/movy-01-06-integration`; OpenClaw-Schreibarbeiten isoliert in `C:/Users/User/Desktop/Shadow1-openclaw-wt`. `active_pkg=PKG-144`, `completed_through_pkg=PKG-144`; unabhängiges Nachreview **PASS**, Integrations-Commits und AST-Parität folgen jetzt.
+
+- **Bereits im Git:** `a96b897f` (Rsync-Ausschluss), `531cce79` (DevTest/OTLP/Grafana-Timer), `27336f97` (dual_graph_merge-/Dashboard-Fix).
+- **Aktive Azure-Ziele:** `shadow-azure-primary` `20.91.202.61` (swedencentral) und `gcp-spot-recovery` `48.217.232.252` (eastus). Frühere GCP-/Alt-Knoten sind historische Referenzen, keine aktiven Deployziele.
+- **PKG-144:** kanonische JSON-Zeiger, Architektur-Kapsel, kuratierter Master-Index-Zeiger, AST-Index und dieser Einstieg wurden revisionsgebunden abgeglichen; kein ungeprüfter Master-Router-Lauf.
+- **Nachweise:** Projekt-`.venv` **12/12** gezielte Pytests; `check-protection` Exit 0 mit **28** gebundenen Crates; fünf JSONs und `check-jsonschema` Draft 2020-12 grün; Dokument-/Navigationsprüfung grün; CodeRabbit zuletzt **1 Major-Frage** zu `completed_through_pkg`, durch Schema-/Consumer-Prüfung begründet ohne Codeänderung geschlossen; Sonar **keine Secrets**. Unabhängiges finales Nachreview **PASS** mit `findings=[]` (Run `038986ab-629a-413b-a43e-7e1626157537`); abschließender Integrations-Readback folgt nach Commit und Index-Rebuild.
+- **Grenzen:** kein VM-Deploy, kein DB-/Graph-Write, keine Writer→Reader→UCB-Abnahme. **E2=0, E3=0, full_loop_accepted=false.**
+
+---
+
 ## `PKG-134..PKG-140` (`v27.3`): Phasen 0–5 umgesetzt — LadybugDB `0.24.0`, 5-JSON Auto-Sync, Rust Strangler-Fig, `uv.lock`, MAF `CosmosCheckpointStorage`, Direct OTLP `ShadowAcceptance_CL`, DevTest Labs Bicep & 24h-Soak (`2026-12-21`)
 
 **Verbindlicher aktueller Stand (`2026-12-21`, `feat/movy-01-06-integration`, Basis `8cb7805c` + `PKG-140`):**
