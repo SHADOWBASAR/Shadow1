@@ -1643,8 +1643,8 @@
   },
   "active_pkg": "PKG-146",
   "completed_through_pkg": "PKG-145",
-  "git_head": "7be3c141",
-  "git_head_full": "7be3c1416ecbd45cb9f05f3931775a422313dc95",
+  "git_head": "29aae95b",
+  "git_head_full": "29aae95ba90118521712c6ddb7f420098d7c2bc6",
   "pkg70_anchor_20261129": {
     "active_pkg": "PKG-70",
     "completed_through_pkg": "PKG-69",
@@ -2609,11 +2609,12 @@
     "pkg_range": "PKG-146",
     "stage": "STAGE-28B-RUNTIME-CONTINUATION",
     "status": "IN_PROGRESS_SOURCE_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
-    "source_head": "7be3c1416ecbd45cb9f05f3931775a422313dc95",
+    "source_head": "29aae95ba90118521712c6ddb7f420098d7c2bc6",
     "commits": {
       "documentation_prefix": "c4d958c3c8a8f4284fc2de3c1f2d4c149a1e5f5f",
       "replacement_infrastructure": "990e3bd3d5928fe3a2772f21724009125995c781",
-      "diff_binding": "7be3c1416ecbd45cb9f05f3931775a422313dc95"
+      "diff_binding": "7be3c1416ecbd45cb9f05f3931775a422313dc95",
+      "source_integration": "29aae95ba90118521712c6ddb7f420098d7c2bc6"
     },
     "active_topology": {
       "primary": "shadow-azure-primary 20.91.202.61 swedencentral",
@@ -2627,7 +2628,8 @@
       "protocol_replay": "seed_1 VMVerificationOrDeserializationError; seed_2 FunctionNotFound; trace transaction not found",
       "github_ci": "51322201368 completed/success",
       "gitlab_ci": "3238563902 failed before jobs: ci_quota_exceeded",
-      "backup": "/srv/shadow/staging/backups/pkg146_20261223T111828; restore/startability not yet proven"
+      "backup": "/srv/shadow/staging/backups/pkg146_20261223T111828; restore/startability not yet proven",
+      "ast_index": "clean detached build on 29aae95b; parity PASS; worktree_dirty=false; 7115 symbols; function-map/AST tests 19/20 because unchanged legacy assertion expects 7112"
     },
     "knowledge_review": {
       "model": "azure-kihaupt/FW-GLM-5.3",

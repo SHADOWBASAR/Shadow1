@@ -33,7 +33,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "7be3c141"
+      "head": "29aae95b"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -177,7 +177,7 @@
     }
   },
   "pkg146_current_2026_12_23": {
-    "source_head": "7be3c1416ecbd45cb9f05f3931775a422313dc95",
+    "source_head": "29aae95ba90118521712c6ddb7f420098d7c2bc6",
     "status": "IN_PROGRESS_SOURCE_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
     "status_report": "docs/reports/2026-12-23-pkg146-azure-runtime-and-todo.md",
     "status_json": "docs/reports/2026-12-23-pkg146-azure-runtime-and-todo.json",

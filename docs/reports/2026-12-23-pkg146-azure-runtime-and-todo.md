@@ -2,7 +2,7 @@
 
 **Stand:** 2026-12-23T14:03:01.197Z
 **Status:** IN_PROGRESS — Source integriert, vollständige Runtime-Abnahme offen
-**Source-HEAD:** 7be3c1416ecbd45cb9f05f3931775a422313dc95
+**Source-HEAD:** 29aae95ba90118521712c6ddb7f420098d7c2bc6
 **Branch:** feat/movy-01-06-integration
 
 Diese Karte ist die aktuelle, revisionsgebundene Arbeits- und Wiederaufnahmequelle. Sie ersetzt keine historischen Berichte und stuft keine Evidenz hoch. **E2=0, E3=0, full_loop_accepted=false.**
@@ -60,7 +60,7 @@ Ladybug ist der produktive Standard-Writer für Movy/Skry/Revela. Kùzu bleibt h
 1. **PKG146-01 — Primary:** GCC-13b-Exitcode abwarten; nur bei 0 Cutover, danach HEAD, Binary-/Prozesshashes, Units, Listener, Reader-Wirkung und Rollback prüfen.
 2. **PKG146-02 — Skry:** Static-Loop und reale Skry-Ausführung/Fakten sowie Downstream-Reader unabhängig abnehmen.
 3. **PKG146-03 — Wissen:** Ladybug, Helix, ArcadeDB, Neo4j, Cognee ECL, Sophia III, Corpus und Domänenwissen getrennt mit sicheren RO-Belegen prüfen.
-4. **PKG146-04 — Karten:** AST-Index auf 7be3c141 rebuilden, PKG-146-JSON-/Mermaid-Karten erzeugen, Funktionsmap-Tests und Schutzprüfungen ausführen.
+4. **PKG146-04 — Karten:** AST-Index auf 29aae95b rebuilden, PKG-146-JSON-/Mermaid-Karten erzeugen, Funktionsmap-Tests und Schutzprüfungen ausführen.
 5. **PKG146-05 — Replay:** eine projekteigene gRPC-/GraphQL-Route und bestätigten Digest verwenden; keine E2/E3-Hochstufung aus der Canary.
 6. **PKG146-06 — Backup:** Backup-Inhalt, Rollback und getestete Wiederanlaufreihenfolge für beide VMs belegen; Dateiexistenz allein reicht nicht.
 7. **PKG146-07 — Integration:** scoped Diff, CodeRabbit, gitops_guard, Tests, Commit und nur erlaubte Pushes; fremde Dirty-Dateien unangetastet lassen.
@@ -85,6 +85,8 @@ Der Coordinator hat den VM2-Readback selbst wiederholt: Gast-HEAD ist **7be3c141
 - Die übrige Kette ist davon zu unterscheiden: Revela/MoveScanner/Movy-Static und der Graph-Reader erzeugen weiterhin reale Artefakte. Skry-Fehler werden nicht als Fund oder E2 gewertet.
 
 Der Wrapper-Fix ist inzwischen lokal implementiert: `LOAD_FAILED`/`EMPTY` ersetzen den 37er-Fallback, Fehler werden redaktionell begrenzt ausgegeben und 15/15 fokussierte plus bestehende Parser-Tests sind mit Exit 0 durchgelaufen. Die Hy-Reparatur und der Neustart auf VM2 sind noch nicht ausgeführt.
+
+Der saubere AST-Build auf `29aae95b` ist mit **Parity PASS**, `worktree_dirty=false`, 28 Rust-Modulen/28 gebundenen Crates und 7.115 Symbolen abgeschlossen. Die Karten-Tests bestehen **19/20**; der einzige Fehler ist die unveränderte Alt-Assertion `symbols_catalog_entries == 7112`. Die drei neuen Symbole sind die zwei Skry-Helfer und der PKG-146-Monitor-Regressionstest. Kein Test oder Zähler wurde angepasst.
 
 Der kontrollierte GCC-13b-Rebuild auf Primary ist mit **Exit 0** abgeschlossen. Movy-Binary: `/mnt/shadow-expansion/pkg146_movy_target_gcc13b/release/movy`, SHA-256 `c59668b72d0f3157a7bbe37904e97d78c6f497ce5da222d51f3a8411b6aadd90`. Der Cutover wird erst nach dem neuen Source-Commit, Staging-Sync und Readback ausgeführt.
 

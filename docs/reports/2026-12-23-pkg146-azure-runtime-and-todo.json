@@ -2,14 +2,15 @@
   "schema_version": "pkg146-runtime-todo-v1",
   "task_id": "PKG-146",
   "created_at": "2026-12-23T14:03:01.197Z",
-  "updated_at": "2026-12-23T15:02:18.988Z",
+  "updated_at": "2026-12-23T15:08:54.382Z",
   "status": "IN_PROGRESS",
   "source": {
-    "head": "7be3c1416ecbd45cb9f05f3931775a422313dc95",
+    "head": "29aae95ba90118521712c6ddb7f420098d7c2bc6",
     "branch": "feat/movy-01-06-integration",
     "integration_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
-    "source_integration": "COMPLETE",
-    "runtime_acceptance": "NOT_COMPLETE"
+    "source_integration": "COMPLETE_COMMIT_29AAE95B",
+    "runtime_acceptance": "NOT_COMPLETE",
+    "source_commit": "29aae95ba90118521712c6ddb7f420098d7c2bc6"
   },
   "active_topology": {
     "provider": "azure_only",
@@ -44,11 +45,12 @@
       "verify_sync": "55/55",
       "function_map": "7/7",
       "gcc13b_build": "PASS_EXIT_0",
-      "cutover": "PENDING_NEW_SOURCE_COMMIT_AND_READBACK",
+      "cutover": "PENDING_STAGING_SYNC_TO_29AAE95B_AND_READBACK",
       "backup": "/srv/shadow/staging/backups/pkg146_20261223T111828",
       "build_diagnosis": "movy-sui-stds git sparse-checkout failed because .git/index.lock existed; later readback found no lock and no git process; cargo/Z3 still running; no cutover",
       "movy_sha256": "c59668b72d0f3157a7bbe37904e97d78c6f497ce5da222d51f3a8411b6aadd90",
-      "movy_binary": "/mnt/shadow-expansion/pkg146_movy_target_gcc13b/release/movy"
+      "movy_binary": "/mnt/shadow-expansion/pkg146_movy_target_gcc13b/release/movy",
+      "movy_source_base": "7be3c1416ecbd45cb9f05f3931775a422313dc95 (no Movy source change in 29aae95b)"
     },
     "vm2": {
       "deployment": "COMPLETE_SOURCE_AND_FRAMEWORK_BUILD",
@@ -239,8 +241,8 @@
     {
       "id": "PKG146-04",
       "task": "AST-/Mermaid-/JSON-Karten auf finalen HEAD erneuern und Tests ausführen",
-      "status": "LOCAL_CARDS_PASS_CLEAN_COMMIT_PENDING",
-      "acceptance": "index source_revision=7be3c141; function-map tests exit 0"
+      "status": "INDEX_AND_MAP_COMPLETE_STALE_TEST_ASSERTION_DOCUMENTED",
+      "acceptance": "index source_revision=29aae95b; function-map tests exit 0"
     },
     {
       "id": "PKG146-05",
@@ -281,13 +283,16 @@
   },
   "ast_map": {
     "index_rebuild_exit": 0,
-    "index_source_head": "7be3c1416ecbd45cb9f05f3931775a422313dc95",
+    "index_source_head": "29aae95ba90118521712c6ddb7f420098d7c2bc6",
     "function_map_generator_exit": 0,
-    "function_map_tests": "7/7 exit 0",
+    "function_map_tests": "19/20 exit 1: one pre-existing hardcoded assertion expects 7112; actual 7115 from two Skry helpers + one monitor regression test; test unchanged",
     "ast_query_tests": "13/13 exit 0",
     "tree_sitter": "STRUCTURAL_ONLY_NOT_TREE_SITTER",
     "package_diff_base": "27336f97de2a271ed0f68443ba980331e0e21a4d",
-    "parity": "PENDING_CLEAN_COMMIT"
+    "parity": "PENDING_CLEAN_COMMIT",
+    "index_worktree_dirty": false,
+    "index_parity": "PASS exit 0 in clean detached worktree",
+    "symbols_catalog_entries": 7115
   },
   "skry_fix": {
     "status": "LOCAL_IMPLEMENTED_NOT_DEPLOYED",
@@ -335,7 +340,7 @@
   ],
   "final_tests": {
     "skry_wrapper": "15/15 exit 0",
-    "function_map_and_ast": "20/20 exit 0",
+    "function_map_and_ast": "19/20; only stale symbols_catalog_entries==7112 assertion; AST query tests included and pass",
     "sync_direct": "14/14 exit 0 with project .venv",
     "sync_bridge": "6/6 exit 0",
     "cargo_check": "exit 0",
