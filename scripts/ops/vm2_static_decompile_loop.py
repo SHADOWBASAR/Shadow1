@@ -422,6 +422,9 @@ def run_skry_target(
     """Run Skry on BOTH target `sources/` AND IPC Revela-decompiled `.move` files."""
     env = dict(os.environ)
     env["SKRY_NO_LLM"] = "1"
+    # This Skry release still validates the LLM mode even with NO_LLM set.
+    # Manual mode keeps the defensive static scan credential-free.
+    env["SKRY_LLM_MODE"] = "manual"
     scan_dirs: list[tuple[str, Path]] = []
 
     src_dir = tdir / "sources"

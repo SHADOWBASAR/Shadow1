@@ -74,8 +74,10 @@ def test_skry_rc1_findings_remain_findings_and_do_not_touch_db(tmp_path: Path, m
     (target / "sources").mkdir(parents=True)
     (target / "sources" / "demo.move").write_text("module 0x1::demo {}", encoding="utf-8")
     payload = json.dumps({"violations": [{"rule": "oracle-stale", "severity": "high", "function": "demo::price"}]})
+    environments = []
 
     def fake_run_safe(cmd, timeout=45, env=None, cwd=None):
+        environments.append(env)
         return {"rc": 1, "stdout": payload, "stderr": "", "out_len": len(payload), "err_tail": ""}
 
     def forbidden_db(*args, **kwargs):
@@ -88,6 +90,7 @@ def test_skry_rc1_findings_remain_findings_and_do_not_touch_db(tmp_path: Path, m
     assert len(result["findings"]) == 1
     assert result["findings"][0]["rule"] == "oracle-stale"
     assert result["scanned_dirs"] == ["sources"]
+    assert environments[0]["SKRY_LLM_MODE"] == "manual"
 
 
 def test_sync_ssh_uses_explicit_existing_vm2_key_without_network(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
