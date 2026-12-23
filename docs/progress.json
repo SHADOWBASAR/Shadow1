@@ -2626,8 +2626,8 @@
       "vm2": "CUTOVER_OK at 46516c41; Hy 1.0.0 and move.so built; productive Skry cycle 1 aftermath with 45 rules and 14 E1 findings; cross-node acceptance open",
       "native_canary": "math::max(1u64,2u64) -> 2u64; limited canary only",
       "protocol_replay": "seed_1 VMVerificationOrDeserializationError; seed_2 FunctionNotFound; trace transaction not found",
-      "github_ci": "51322201368 completed/success",
-      "gitlab_ci": "3238563902 failed before jobs: ci_quota_exceeded",
+      "github_ci": "51380040577 and 51380040630 completed/success on 13fd13de",
+      "gitlab_ci": "3239956286 failed before jobs: ci_quota_exceeded",
       "backup": "/srv/shadow/staging/backups/pkg146_20261223T111828; restore/startability not yet proven",
       "ast_index": "clean detached build on 29aae95b; parity PASS; worktree_dirty=false; 7115 symbols; function-map/AST tests 19/20 because unchanged legacy assertion expects 7112"
     },

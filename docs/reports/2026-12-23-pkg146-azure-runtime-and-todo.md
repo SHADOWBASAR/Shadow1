@@ -114,6 +114,12 @@ Der GLM-Deploy-Readback bestätigt das Primary-Backup als hash-verifizierte Pre-
 - **Skry:** Hy 1.0.0 lädt jetzt **45 Regeln** (rules_status=OK, list_rules_rc=0). Ein realer Zyklus mit sources und revela_decompiled wurde beobachtet, scheitert aber noch an der fehlenden tree-sitter-sui-move-Grammatik. Submodule-Initialisierung und isolierter Scan sind erfolgreich; produktiver Zyklus 57 (flowx) mit 45 Regeln und 15 E1-Findings ist belegt. Keine E2/E3-Hochstufung.
 - VM2-Backup: /srv/shadow/staging/backups/pkg146_5aea6a30_pre; Rollback wurde nur für den Versionsfehler getestet, kein Vollrestore-Drill.
 
+### Finale CI- und Evidenzgrenze
+
+- GitHub **51380040577** (SHADOW Clean Index Gate) und **51380040630** (SSOT 5-JSON Auto-Sync) sind auf **13fd13de** completed/success.
+- GitLab **3239956286** ist auf **13fd13de** mit **ci_quota_exceeded** vor Jobstart fehlgeschlagen; kein GitLab-Erfolg wird behauptet.
+- Diese CI-Ergebnisse sind getrennt von der VM2-Laufzeitabnahme und ändern **E2=0, E3=0, full_loop_accepted=false** nicht.
+
 ### Wiederverwendete Vorarbeit
 
 Die abgeschlossenen PKG-145-GLM-/Flash-Läufe wurden gelesen. Ihre Befunde zu Movy-Subcommands, Bus-/Arrow-Verträgen, Ladybug-Mehrschichtigkeit und möglichen Paket-Scoping-Risiken werden nur als historische, erneut zu prüfende Hinweise verwendet; sie werden nicht ungeprüft als aktuelle Runtime-Abnahme übernommen.

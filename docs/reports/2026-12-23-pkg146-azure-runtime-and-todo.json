@@ -2,7 +2,7 @@
   "schema_version": "pkg146-runtime-todo-v1",
   "task_id": "PKG-146",
   "created_at": "2026-12-23T14:03:01.197Z",
-  "updated_at": "2026-12-23T16:18:33.090Z",
+  "updated_at": "2026-12-23T16:21:00.271Z",
   "status": "BLOCKED_PRIMARY_SSH_VM2_VERIFIED",
   "source": {
     "head": "46516c41cee976540ef05b02de40d55647d071d9",
@@ -402,5 +402,24 @@
     "env": "SHADOW_SSH_KEY_PATH",
     "planned_path_on_primary": "/home/azureuser/.ssh/vm2_key.pem",
     "command_test": "PASS isolated no-network regression"
+  },
+  "ci": {
+    "github": {
+      "head": "13fd13de68c08826e495a8bb08b2fba3161567e1",
+      "clean_index_gate": {
+        "run": 51380040577,
+        "status": "completed/success"
+      },
+      "ssot_auto_sync": {
+        "run": 51380040630,
+        "status": "completed/success"
+      }
+    },
+    "gitlab": {
+      "pipeline": 3239956286,
+      "status": "failed",
+      "failure_reason": "ci_quota_exceeded",
+      "jobs_started": false
+    }
   }
 }
