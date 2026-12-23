@@ -2,15 +2,15 @@
   "schema_version": "pkg146-runtime-todo-v1",
   "task_id": "PKG-146",
   "created_at": "2026-12-23T14:03:01.197Z",
-  "updated_at": "2026-12-23T15:08:54.382Z",
+  "updated_at": "2026-12-23T15:23:32.620Z",
   "status": "IN_PROGRESS",
   "source": {
-    "head": "29aae95ba90118521712c6ddb7f420098d7c2bc6",
+    "head": "c3e47564e00e911f9cd53f015f9ae001bf0a771f",
     "branch": "feat/movy-01-06-integration",
     "integration_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
-    "source_integration": "COMPLETE_COMMIT_29AAE95B",
+    "source_integration": "COMPLETE_COMMIT_C3E47564",
     "runtime_acceptance": "NOT_COMPLETE",
-    "source_commit": "29aae95ba90118521712c6ddb7f420098d7c2bc6"
+    "source_commit": "c3e47564e00e911f9cd53f015f9ae001bf0a771f"
   },
   "active_topology": {
     "provider": "azure_only",
@@ -45,7 +45,7 @@
       "verify_sync": "55/55",
       "function_map": "7/7",
       "gcc13b_build": "PASS_EXIT_0",
-      "cutover": "PENDING_STAGING_SYNC_TO_29AAE95B_AND_READBACK",
+      "cutover": "PENDING_STAGING_SYNC_TO_C3E47564_AND_READBACK",
       "backup": "/srv/shadow/staging/backups/pkg146_20261223T111828",
       "build_diagnosis": "movy-sui-stds git sparse-checkout failed because .git/index.lock existed; later readback found no lock and no git process; cargo/Z3 still running; no cutover",
       "movy_sha256": "c59668b72d0f3157a7bbe37904e97d78c6f497ce5da222d51f3a8411b6aadd90",
@@ -283,7 +283,7 @@
   },
   "ast_map": {
     "index_rebuild_exit": 0,
-    "index_source_head": "29aae95ba90118521712c6ddb7f420098d7c2bc6",
+    "index_source_head": "c3e47564e00e911f9cd53f015f9ae001bf0a771f",
     "function_map_generator_exit": 0,
     "function_map_tests": "19/20 exit 1: one pre-existing hardcoded assertion expects 7112; actual 7115 from two Skry helpers + one monitor regression test; test unchanged",
     "ast_query_tests": "13/13 exit 0",
@@ -298,7 +298,7 @@
     "status": "LOCAL_IMPLEMENTED_NOT_DEPLOYED",
     "wrapper": "scripts/ops/vm2_static_decompile_loop.py",
     "new_tests": "tests/test_vm2_static_decompile_loop_skry.py",
-    "tests": "15/15 exit 0 including JSON/quoted-secret sanitizer regression",
+    "tests": "39/39 exit 0 including escaped secrets, early Revela markers, EMPTY gate and explicit VM2 SSH key",
     "hy_fix": "NOT_DEPLOYED; historical member evidence points to hy==1.0.0, requires controlled VM2 verification"
   },
   "topology_sync": {
@@ -353,6 +353,12 @@
   },
   "review": {
     "coderabbit_initial": "1 secret-filter finding addressed; 15/15 tests",
-    "coderabbit_final": "PASS findings=0 after fixes"
+    "coderabbit_final": "4 findings addressed directly: escaped secret scanner, EMPTY non-OK, full stderr markers, explicit SHADOW_SSH_KEY_PATH; no further full review cycle"
+  },
+  "sync_ssh": {
+    "status": "SOURCE_SUPPORTED_NOT_EXECUTED",
+    "env": "SHADOW_SSH_KEY_PATH",
+    "planned_path_on_primary": "/home/azureuser/.ssh/vm2_key.pem",
+    "command_test": "PASS isolated no-network regression"
   }
 }

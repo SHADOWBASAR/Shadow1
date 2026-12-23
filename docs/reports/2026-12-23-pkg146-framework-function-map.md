@@ -1,14 +1,14 @@
 # PKG-146 — SHADOW Framework-Funktionslandkarte
 
 **Task:** PKG-146-FRAMEWORK-AST-MAP-20261223
-**Erzeugt:** 2026-12-23T15:04:00+00:00
+**Erzeugt:** 2026-12-23T15:23:50+00:00
 **Art:** Projektion des vorhandenen AST-/Wiring-Index, kein erneuter Vollscan.
 
 ## Scope und Evidenztrennung
 
-- Kanonischer Index: C:\Users\User\Desktop\Shadow1-pkg146-ast-clean\docs\memory\WORKTREE_AST_AND_WIRING_INDEX.json (SHA-256 fd3b61a1dc8acfad1372310af455b3de45aac2e3ef3a246a7baa180eed5b6d4c).
-- source_revision.commit: 29aae95ba90118521712c6ddb7f420098d7c2bc6; Index-Schema 2026-11-24-4tables.
-- Beobachteter Checkout-HEAD: 29aae95ba90118521712c6ddb7f420098d7c2bc6 (UNKNOWN, dirty=True). Index und Checkout werden nicht gleichgesetzt: False.
+- Kanonischer Index: C:\Users\User\Desktop\Shadow1-pkg146-ast-clean-c3\docs\memory\WORKTREE_AST_AND_WIRING_INDEX.json (SHA-256 535f4eeb40ace2086e38eb139b2c6fe094683b9b564ca09b6182109f424be3f4).
+- source_revision.commit: c3e47564e00e911f9cd53f015f9ae001bf0a771f; Index-Schema 2026-11-24-4tables.
+- Beobachteter Checkout-HEAD: c3e47564e00e911f9cd53f015f9ae001bf0a771f (UNKNOWN, dirty=True). Index und Checkout werden nicht gleichgesetzt: False.
 - Die 7115 Symbol-, 105 Call-Edge- und 21 Dataflow-Einträge des Index bleiben die Quelle; der kanonische Index wurde nicht ersetzt.
 - **Keine Laufzeitabnahme:** keine VM-/DB-/Graph-/Service-Mutation, keine Movy-Ausführung und keine Mainnet-Transaktion. E2/E3 werden nicht hochgestuft; full_loop_accepted=false.
 - PKG-146-Infrastruktur: bicep/pkg146_replacement_vm.bicep, bicep/pkg146_replacement_vm.json; nur additive Quellpräsenz, kein Deploy- oder Runtime-Beweis.

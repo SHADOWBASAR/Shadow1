@@ -1,8 +1,8 @@
 {
   "task_id": "PKG-146-FRAMEWORK-AST-MAP-20261223",
   "schema_version": "pkg146-framework-function-map-v1",
-  "generated_at": "2026-12-23T15:04:00+00:00",
-  "generated_at_utc": "2026-12-23T15:04:00+00:00",
+  "generated_at": "2026-12-23T15:23:50+00:00",
+  "generated_at_utc": "2026-12-23T15:23:50+00:00",
   "categories": [
     "movy_v0_0_4",
     "bus_ipc",
@@ -13,11 +13,11 @@
     "per_package_reader"
   ],
   "source_revision": {
-    "commit": "29aae95ba90118521712c6ddb7f420098d7c2bc6",
+    "commit": "c3e47564e00e911f9cd53f015f9ae001bf0a771f",
     "worktree_dirty": false,
     "index_schema_version": "2026-11-24-4tables",
-    "index_path": "C:\\Users\\User\\Desktop\\Shadow1-pkg146-ast-clean\\docs\\memory\\WORKTREE_AST_AND_WIRING_INDEX.json",
-    "index_sha256": "fd3b61a1dc8acfad1372310af455b3de45aac2e3ef3a246a7baa180eed5b6d4c",
+    "index_path": "C:\\Users\\User\\Desktop\\Shadow1-pkg146-ast-clean-c3\\docs\\memory\\WORKTREE_AST_AND_WIRING_INDEX.json",
+    "index_sha256": "535f4eeb40ace2086e38eb139b2c6fe094683b9b564ca09b6182109f424be3f4",
     "index_counts": {
       "rust_controller_src_modules": 28,
       "bound_local_crates": 35,
@@ -40,7 +40,7 @@
     },
     "canonical_index_rebuilt": false,
     "second_full_scan": false,
-    "checkout_head_observed": "29aae95ba90118521712c6ddb7f420098d7c2bc6",
+    "checkout_head_observed": "c3e47564e00e911f9cd53f015f9ae001bf0a771f",
     "index_differs_from_checkout_head": false
   },
   "index_counts": {
@@ -64,7 +64,7 @@
     "blast_radius_view_entries": 13
   },
   "checkout_observation": {
-    "head": "29aae95ba90118521712c6ddb7f420098d7c2bc6",
+    "head": "c3e47564e00e911f9cd53f015f9ae001bf0a771f",
     "branch": "UNKNOWN",
     "dirty": true,
     "diff_base": "27336f97de2a271ed0f68443ba980331e0e21a4d",
@@ -95,6 +95,8 @@
       "docs/reports/2026-12-23-pkg145-glm53-architecture-review.json",
       "docs/reports/2026-12-23-pkg146-azure-runtime-and-todo.json",
       "docs/reports/2026-12-23-pkg146-azure-runtime-and-todo.md",
+      "docs/reports/2026-12-23-pkg146-framework-function-map.json",
+      "docs/reports/2026-12-23-pkg146-framework-function-map.md",
       "edge_memory/kuzu_cpg_engine.py",
       "edge_memory/ladybug_graph_engine.py",
       "edge_memory/sync_unified_multi_graph.py",
