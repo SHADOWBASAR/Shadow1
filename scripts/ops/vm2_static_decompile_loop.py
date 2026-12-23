@@ -146,7 +146,10 @@ def run_safe(
             cwd=cwd,
             start_new_session=True,
         )
-        stderr = _bounded_skry_error(p.stderr or "", limit=12000)
+        raw_stderr = p.stderr or ""
+        # Redact the complete diagnostic stream, then derive only the display
+        # tail.  revela's rev_ok() must still see early error markers.
+        stderr = _bounded_skry_error(raw_stderr, limit=len(raw_stderr))
         return {
             "rc": p.returncode,
             "stdout": p.stdout or "",
@@ -468,17 +471,34 @@ def run_skry_target(
 def _bounded_skry_error(value: Any, limit: int = 300) -> str:
     """Keep diagnostic tails useful without copying credential-like values."""
     text = str(value or "")
-    # Handle JSON/Python quoted keys and quoted values first, including spaces.
-    text = re.sub(
-        r"(?i)([\"']?(?:password|token|secret|api[_-]?key)[\"']?\s*[=:]\s*)([\"'])(.*?)(?=\2)",
-        lambda match: match.group(1) + match.group(2) + "<redacted>" + match.group(2),
-        text,
-    )
-    text = re.sub(
-        r"(?i)\b(password|token|secret|api[_-]?key)\s*[=:]\s*[^\s,;]+",
-        r"\1=<redacted>",
-        text,
-    )
+    assignment = re.compile(r"(?i)(?<![A-Za-z0-9_])[\"']?(?:password|token|secret|api[_-]?key)[\"']?\s*[=:]\s*")
+    cursor = 0
+    while True:
+        match = assignment.search(text, cursor)
+        if match is None:
+            break
+        start = match.end()
+        if start >= len(text):
+            break
+        quote = text[start] if text[start] in "\"'" else ""
+        if quote:
+            end = start + 1
+            while end < len(text):
+                if text[end] == "\\":
+                    end += 2
+                    continue
+                if text[end] == quote:
+                    end += 1
+                    break
+                end += 1
+            replacement = quote + "<redacted>" + quote
+        else:
+            end = start
+            while end < len(text) and text[end] not in " \t\r\n,;&":
+                end += 1
+            replacement = "<redacted>"
+        text = text[:start] + replacement + text[end:]
+        cursor = start + len(replacement)
     return text[-limit:]
 
 
@@ -502,6 +522,7 @@ def load_skry_rule_inventory() -> dict[str, Any]:
     return {
         "rule_count": count,
         "rules_status": status,
+        "gate_status": "OK" if status == "OK" else ("RULES_EMPTY" if status == "EMPTY" else "RULES_LOAD_FAILED"),
         "list_rules_rc": rc,
         "rules_error": error if status != "OK" else "",
     }
@@ -897,7 +918,7 @@ def main() -> None:
                     "skry_rules_status": skry_inventory["rules_status"],
                     "skry_list_rules_rc": skry_inventory["list_rules_rc"],
                     "skry_rules_error": skry_inventory["rules_error"],
-                    "skry_status": "RULES_LOAD_FAILED" if skry_inventory["rules_status"] == "LOAD_FAILED" else "OK",
+                    "skry_status": skry_inventory["gate_status"],
                     "skry_findings": res["skry_findings"],
                     "skry_edges_count": res["skry_edges_count"],
                     "skry_err_tail": res["skry"]["err_tail"],

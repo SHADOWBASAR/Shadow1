@@ -9354,6 +9354,11 @@ def sync_smt_and_validation_queues_to_node2(
         try:
             eff_ssh_user = (os.environ.get("SHADOW_NODE2_SSH_USER") or "azureuser").strip()
             eff_remote_ipc = (os.environ.get("SHADOW_NODE2_IPC_DIR") or "/srv/shadow/prod/ipc").rstrip("/")
+            ssh_key_path = (os.environ.get("SHADOW_SSH_KEY_PATH") or "").strip()
+            ssh_parts = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "ConnectTimeout=2"]
+            if ssh_key_path:
+                ssh_parts.extend(["-i", ssh_key_path, "-o", "IdentitiesOnly=yes"])
+            sync_result["ssh_identity"] = "SHADOW_SSH_KEY_PATH" if ssh_key_path else "SSH_AGENT_OR_DEFAULT_CONFIG"
             statuses: list[int] = []
             for local_q, remote_name in (
                 (smt_queue_dir, "grounded_smt_queue"),
@@ -9363,7 +9368,7 @@ def sync_smt_and_validation_queues_to_node2(
                     continue
                 rsync_cmd = [
                     "rsync", "-avz", "--timeout=5",
-                    "-e", "ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=2",
+                    "-e", " ".join(shlex.quote(part) for part in ssh_parts),
                     str(local_q) + "/",
                     f"{eff_ssh_user}@{eff_host}:{eff_remote_ipc}/{remote_name}/",
                 ]
