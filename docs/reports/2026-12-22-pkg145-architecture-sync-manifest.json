@@ -11,7 +11,7 @@
     "map_test_alignment": "0e8393bc",
     "committed_diff_fix": "b22f7414",
     "state": "DONE",
-    "final_commit": "36d9370a662d41c43f5ef8e4b18a257a84a08449",
+    "final_commit": "5d25031e",
     "github_ci": {
       "clean_index_gate": {"run_id": "51243049623", "status": "completed/success"},
       "ssot_auto_sync": {"run_id": "51243049416", "status": "completed/success"}

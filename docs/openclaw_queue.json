@@ -24,7 +24,7 @@
     "target_branch": "feat/movy-01-06-integration",
     "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
     "base_commit": "dbb8057c297ed122871e8c335c55127e01d8411e",
-    "integration_commits": ["4e6550f9a48ff3497025b64fbf8e35366b07072d", "f4055b2d", "0e8393bc", "b22f7414", "36d9370a662d41c43f5ef8e4b18a257a84a08449"],
+    "integration_commits": ["4e6550f9a48ff3497025b64fbf8e35366b07072d", "f4055b2d", "0e8393bc", "b22f7414", "36d9370a662d41c43f5ef8e4b18a257a84a08449", "5d25031e"],
     "github_ci": {"clean_index_gate": "51243049623 success", "ssot_auto_sync": "51243049416 success"},
     "gitlab_pipeline": "3237024465 success"
   },
