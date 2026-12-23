@@ -1643,8 +1643,8 @@
   },
   "active_pkg": "PKG-146",
   "completed_through_pkg": "PKG-145",
-  "git_head": "c3e47564",
-  "git_head_full": "c3e47564e00e911f9cd53f015f9ae001bf0a771f",
+  "git_head": "be18f6ad",
+  "git_head_full": "be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b",
   "pkg70_anchor_20261129": {
     "active_pkg": "PKG-70",
     "completed_through_pkg": "PKG-69",
@@ -2609,12 +2609,12 @@
     "pkg_range": "PKG-146",
     "stage": "STAGE-28B-RUNTIME-CONTINUATION",
     "status": "IN_PROGRESS_SOURCE_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
-    "source_head": "c3e47564e00e911f9cd53f015f9ae001bf0a771f",
+    "source_head": "be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b",
     "commits": {
       "documentation_prefix": "c4d958c3c8a8f4284fc2de3c1f2d4c149a1e5f5f",
       "replacement_infrastructure": "990e3bd3d5928fe3a2772f21724009125995c781",
       "diff_binding": "7be3c1416ecbd45cb9f05f3931775a422313dc95",
-      "source_integration": "c3e47564e00e911f9cd53f015f9ae001bf0a771f"
+      "source_integration": "be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b"
     },
     "active_topology": {
       "primary": "shadow-azure-primary 20.91.202.61 swedencentral",

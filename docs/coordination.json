@@ -5,7 +5,7 @@
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD c3e47564, PKG-146 / v27.3; OpenClaw writes isolated in Shadow1-openclaw-wt)",
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration, HEAD be18f6ad, PKG-146 / v27.3; OpenClaw writes isolated in Shadow1-openclaw-wt)",
     "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (synced to 10de39b5, GitHub CI, GitLab 6-Stage CI, SonarQube PR #3)",
     "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16baa)",
     "azure_staging_and_prod": "PKG-146 Dual-Azure: Primary shadow-azure-primary 20.91.202.61 (swedencentral) & replacement shadow-vm2-replacement 20.83.33.78 (centralus); historical deallocated/unreachable: gcp-spot-recovery 48.217.232.252, 40.90.237.97, 20.55.83.42",
@@ -296,7 +296,7 @@
     "id": "PKG-146",
     "updated_at": "2026-12-23T13:55:00Z",
     "branch": "feat/movy-01-06-integration",
-    "desktop_head": "c3e47564e00e911f9cd53f015f9ae001bf0a771f",
+    "desktop_head": "be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b",
     "main_worktree_head": "0ab16baa",
     "vm_checkout": "PKG-146 Dual-Azure: Primary shadow-azure-primary 20.91.202.61 (swedencentral; staging verify-sync 55/55, GCC-13b build/cutover pending) & shadow-vm2-replacement 20.83.33.78 (centralus, azure_heavy_verifier, Neo4j loopback, Ladybug/graph runtime readback; full Writer->Reader->Effect acceptance open). Historical: gcp-spot-recovery 48.217.232.252, 20.55.83.42, 40.90.237.97 and all GCP runtime.",
     "historical_v13_cutover_commit": "d34bcd9",
@@ -312,8 +312,8 @@
     "owner": "shadow-coordinator",
     "execution_mode": "EXECUTION-FIRST-20261121",
     "next_action": "Complete the GCC-13b Movy build, then execute the prepared rollback-safe Primary cutover only on exit 0 and verify guest HEAD, binary/process hashes, units, listeners and Writer->Reader->Effect. In parallel collect the five GLM read-only reviews for Skry, knowledge stores, AST/maps, Ladybug architecture and backup/startability. Protocol replay remains open; E2=0, E3=0, full_loop_accepted=false.",
-    "execution_priority": "PKG-146 source/integration commits c4d958c3, 990e3bd3, 7be3c141, 29aae95b and c3e47564 are integrated in the OpenClaw worktree; VM2 replacement is deployed at 7be3c141, Primary cutover is not yet executed. Preserve foreign dirty files, all databases/graphs and the 28-crate/monitor floor; no E2/E3 promotion is claimed.",
-    "integration_readback": "Source integration=c3e47564e00e911f9cd53f015f9ae001bf0a771f; clean AST parity PASS worktree_dirty=false with 7115 symbols; affected wrapper/sync regressions 39/39; function-map/AST tests 19/20 (unchanged legacy assertion expects 7112); Primary staging verify-sync=55/55 and function-map=7/7; GCC-13b Movy build exit 0 sha256 c59668b72d0f3157a7bbe37904e97d78c6f497ce5da222d51f3a8411b6aadd90 (built from pre-commit 7be3c141, no Movy source change in c3e47564); VM2 source/framework build completed at 7be3c141; GitHub run 51322201368 completed/success; GitLab pipeline 3238563902 blocked by ci_quota_exceeded before jobs; cutover pending staging sync/readback",
+    "execution_priority": "PKG-146 source/integration commits c4d958c3, 990e3bd3, 7be3c141, 29aae95b, c3e47564 and be18f6ad are integrated in the OpenClaw worktree; VM2 replacement is deployed at 7be3c141, Primary cutover is not yet executed. Preserve foreign dirty files, all databases/graphs and the 28-crate/monitor floor; no E2/E3 promotion is claimed.",
+    "integration_readback": "Source integration=be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b; clean AST parity PASS worktree_dirty=false with 7115 symbols; affected wrapper/sync regressions 39/39 including native Available rules (45) output; function-map/AST tests 19/20 (unchanged legacy assertion expects 7112); Primary staging verify-sync=55/55 and function-map=7/7; GCC-13b Movy build exit 0 sha256 c59668b72d0f3157a7bbe37904e97d78c6f497ce5da222d51f3a8411b6aadd90 (built from pre-commit 7be3c141, no Movy source change in be18f6ad); VM2 source/framework build completed at 7be3c141; GitHub run 51322201368 completed/success; GitLab pipeline 3238563902 blocked by ci_quota_exceeded before jobs; cutover pending staging sync/readback",
     "source_head_semantics": "Active git_head/desktop_head fields refer to the last source integration C2; base_commit and head_baseline remain historical anchors; later documentation/index readback commits do not change runtime scope.",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
@@ -1333,7 +1333,7 @@
   },
   "active_pkg": "PKG-146",
   "completed_through_pkg": "PKG-145",
-  "git_head": "c3e47564",
-  "git_head_full": "c3e47564e00e911f9cd53f015f9ae001bf0a771f",
+  "git_head": "be18f6ad",
+  "git_head_full": "be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b",
   "version": "v27.3"
 }

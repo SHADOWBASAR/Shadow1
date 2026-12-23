@@ -2,15 +2,15 @@
   "schema_version": "pkg146-runtime-todo-v1",
   "task_id": "PKG-146",
   "created_at": "2026-12-23T14:03:01.197Z",
-  "updated_at": "2026-12-23T15:23:32.620Z",
+  "updated_at": "2026-12-23T15:42:26.616Z",
   "status": "IN_PROGRESS",
   "source": {
-    "head": "c3e47564e00e911f9cd53f015f9ae001bf0a771f",
+    "head": "be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b",
     "branch": "feat/movy-01-06-integration",
     "integration_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
-    "source_integration": "COMPLETE_COMMIT_C3E47564",
+    "source_integration": "COMPLETE_COMMIT_BE18F6AD",
     "runtime_acceptance": "NOT_COMPLETE",
-    "source_commit": "c3e47564e00e911f9cd53f015f9ae001bf0a771f"
+    "source_commit": "be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b"
   },
   "active_topology": {
     "provider": "azure_only",
@@ -45,7 +45,7 @@
       "verify_sync": "55/55",
       "function_map": "7/7",
       "gcc13b_build": "PASS_EXIT_0",
-      "cutover": "PENDING_STAGING_SYNC_TO_C3E47564_AND_READBACK",
+      "cutover": "PENDING_STAGING_SYNC_TO_BE18F6AD_AND_READBACK",
       "backup": "/srv/shadow/staging/backups/pkg146_20261223T111828",
       "build_diagnosis": "movy-sui-stds git sparse-checkout failed because .git/index.lock existed; later readback found no lock and no git process; cargo/Z3 still running; no cutover",
       "movy_sha256": "c59668b72d0f3157a7bbe37904e97d78c6f497ce5da222d51f3a8411b6aadd90",
@@ -283,7 +283,7 @@
   },
   "ast_map": {
     "index_rebuild_exit": 0,
-    "index_source_head": "c3e47564e00e911f9cd53f015f9ae001bf0a771f",
+    "index_source_head": "be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b",
     "function_map_generator_exit": 0,
     "function_map_tests": "19/20 exit 1: one pre-existing hardcoded assertion expects 7112; actual 7115 from two Skry helpers + one monitor regression test; test unchanged",
     "ast_query_tests": "13/13 exit 0",
@@ -298,8 +298,9 @@
     "status": "LOCAL_IMPLEMENTED_NOT_DEPLOYED",
     "wrapper": "scripts/ops/vm2_static_decompile_loop.py",
     "new_tests": "tests/test_vm2_static_decompile_loop_skry.py",
-    "tests": "39/39 exit 0 including escaped secrets, early Revela markers, EMPTY gate and explicit VM2 SSH key",
-    "hy_fix": "NOT_DEPLOYED; historical member evidence points to hy==1.0.0, requires controlled VM2 verification"
+    "tests": "39/39 exit 0 including native Available rules (45) output",
+    "hy_fix": "NOT_DEPLOYED; historical member evidence points to hy==1.0.0, requires controlled VM2 verification",
+    "native_inventory": "Available rules (45): with indented rule names parsed as OK; no EMPTY fallback"
   },
   "topology_sync": {
     "status": "SOURCE_DEFAULTS_UPDATED_SYNC_NOT_EXECUTED",
