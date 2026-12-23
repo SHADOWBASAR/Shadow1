@@ -691,6 +691,7 @@ def resolve_real_pyth_vaa_with_telemetry(
         http_status: int | None = None,
         vaa_hex: str | None = None,
         observed_price_usd: float | None = None,
+        freshness_epoch_ms: int | None = None,
     ) -> dict[str, Any]:
         verified_vaa_hex = _is_valid_real_pyth_vaa_hex(vaa_hex) if vaa_verified else None
         return {
@@ -700,7 +701,7 @@ def resolve_real_pyth_vaa_with_telemetry(
             "price_info_objects": dict(VERIFIED_PYTH_PRICE_INFO_OBJECTS),
             "checkpoint": eff_checkpoint,
             "epoch_ms": epoch_ms,
-            "freshness_epoch_ms": epoch_ms,
+            "freshness_epoch_ms": int(freshness_epoch_ms) if freshness_epoch_ms is not None else epoch_ms,
             "vaa_verified": bool(vaa_verified),
             "vaa_hex": verified_vaa_hex,
             "observed_price_usd": _extract_observed_price(observed_price_usd),
@@ -750,6 +751,7 @@ def resolve_real_pyth_vaa_with_telemetry(
                         http_status=200,
                         vaa_hex=valid_cached,
                         observed_price_usd=_extract_observed_price(cached.get("observed_price_usd")),
+                        freshness_epoch_ms=cached.get("freshness_epoch_ms"),
                     )
                 # A previous 401 is not a price; do not let it suppress a live
                 # on-chain GetObject read or a fresh public Hermes attempt.
@@ -875,6 +877,14 @@ def resolve_real_pyth_vaa_with_telemetry(
         parsed_items = (payload.get("parsed") or []) if isinstance(payload, dict) else []
         first_price_info = (parsed_items[0].get("price") if parsed_items and isinstance(parsed_items[0], dict) else None)
         fetched_obs_price = _extract_observed_price(first_price_info)
+        fetched_freshness_ms = None
+        if isinstance(first_price_info, dict):
+            try:
+                publish_time = int(first_price_info.get("publish_time") or 0)
+                if publish_time > 0:
+                    fetched_freshness_ms = publish_time * 1000
+            except (TypeError, ValueError):
+                fetched_freshness_ms = None
         valid_fetched = _is_valid_real_pyth_vaa_hex(hex_items[0] if hex_items else None)
         if valid_fetched and (fetched_obs_price is not None or bool(api_key)):
             os.makedirs(eff_ipc, exist_ok=True)
@@ -886,6 +896,8 @@ def resolve_real_pyth_vaa_with_telemetry(
                     "source": "hermes.pyth.network/v2/updates/price/latest",
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
+                if fetched_freshness_ms is not None:
+                    cache_data["freshness_epoch_ms"] = fetched_freshness_ms
                 if fetched_obs_price is not None:
                     cache_data["observed_price_usd"] = fetched_obs_price
                 json.dump(
@@ -902,6 +914,7 @@ def resolve_real_pyth_vaa_with_telemetry(
                 http_status=200,
                 vaa_hex=valid_fetched,
                 observed_price_usd=fetched_obs_price,
+                freshness_epoch_ms=fetched_freshness_ms,
             )
     except urllib.error.HTTPError as http_err:
         http_status = int(http_err.code)

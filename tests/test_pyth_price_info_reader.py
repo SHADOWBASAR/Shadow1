@@ -121,6 +121,34 @@ def test_hermes_api_key_and_custom_url_authenticated_fetch(tmp_path, monkeypatch
     assert telemetry["observed_price_usd"] == pytest.approx(3.25)
 
 
+def test_hermes_publish_time_is_preserved_in_telemetry_and_cache(tmp_path, monkeypatch):
+    _clean_environment(monkeypatch)
+    vaa_hex = "ef" * 96
+    publish_time = 1798062707
+
+    def fake_urlopen(request, timeout):
+        payload = {
+            "binary": {"data": [vaa_hex]},
+            "parsed": [{"price": {"price": "56767862", "expo": -8, "publish_time": publish_time}}],
+        }
+        return io.BytesIO(json.dumps(payload).encode("utf-8"))
+
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    vaa, telemetry = orch.resolve_real_pyth_vaa_with_telemetry(ipc_dir=str(tmp_path))
+    assert vaa == vaa_hex
+    assert telemetry["freshness_epoch_ms"] == publish_time * 1000
+    assert telemetry["freshness_epoch_ms"] != telemetry["epoch_ms"]
+    cached = json.loads((tmp_path / "pyth_vaa_cache.json").read_text())
+    assert cached["freshness_epoch_ms"] == publish_time * 1000
+
+    def no_network(_request, _timeout):
+        raise AssertionError("cached VAA must not trigger another Hermes request")
+
+    monkeypatch.setattr("urllib.request.urlopen", no_network)
+    _, cached_telemetry = orch.resolve_real_pyth_vaa_with_telemetry(ipc_dir=str(tmp_path))
+    assert cached_telemetry["freshness_epoch_ms"] == publish_time * 1000
+
+
 @pytest.mark.parametrize("status", [401, 403])
 def test_hermes_auth_failure_stays_fail_closed_without_onchain_object(tmp_path, monkeypatch, status):
     _clean_environment(monkeypatch)
