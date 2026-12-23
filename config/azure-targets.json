@@ -4,8 +4,8 @@
   "status": "PKG147_PRIMARY_RUNTIME_ACCEPTANCE_IN_PROGRESS_AZURE_ONLY",
   "runtime_health": {
     "verified_on": "2026-12-23",
-    "primary": "172.191.172.47 SSH_READBACK_OK at 22f4fa7d; controller/movy hashes and active units verified; Prover, build-lint, Movy zombies, gRPC timeout, protocol replay and full Writer->Reader->Effect acceptance remain open",
-    "heavy_verifier": "CUTOVER_OK at 46516c41; Hy 1.0.0 and move.so built; productive Skry E1 scan with 45 rules/14 findings; cross-node acceptance open",
+    "primary": "172.191.172.47 SSH_READBACK_OK at 22f4fa7d plus runtime hotfixes through b1fcb372; 7 active Movy workers and 0 defunct at 21:55:45 UTC; Pyth HERMES_VERIFIED_VAA with real publish_time; Jetson dual-delivery hash-verified; Prover, build-lint, protocol replay and full Writer->Reader->Effect acceptance remain open",
+    "heavy_verifier": "CUTOVER_OK at 46516c41 plus runtime hotfixes through b1fcb372; Pyth HERMES_VERIFIED_VAA; 0 active Movy workers and 0 defunct at 21:55:46 UTC, so non-fuzz runtime activation remains open; Jetson dual-delivery hash-verified",
     "replacement_task": "PKG-147 new Primary runtime acceptance and dual-Azure feedback verification in progress; no E2/E3 or full-loop promotion",
     "note": "Additive health readback; active topology is updated, but no E2/E3 or full-loop acceptance is implied"
   },
@@ -57,6 +57,7 @@
     ],
     "max_movy_workers": 6,
     "verified_commit": "22f4fa7d333e2c7fc636615830651adb414bcb7f",
+    "runtime_hotfix_commit": "b1fcb3729554ea9a15b773043a783875af89ce4b",
     "controller_sha256": "be3450ec99b9e996e47ac23c3ec5d584cbbdad1ab4f24aa110a559765c8e30fa",
     "movy_sha256": "c5909e51ab46cd7b347bc0b249153fff31883c831ef9be3d5a24cae7304197a1",
     "previous_primary": "shadow-azure-primary 20.91.202.61 (SSH banner timeout; historical, no cutover performed there)"
@@ -75,6 +76,7 @@
     "node_role": "azure_heavy_verifier",
     "max_movy_fuzz_workers": 0,
     "non_fuzz_movy_enabled": true,
+    "runtime_hotfix_commit": "b1fcb3729554ea9a15b773043a783875af89ce4b",
     "data_disk_gb": 256,
     "previous_historical": "gcp-spot-recovery 48.217.232.252 (eastus, Standard_E8ds_v4, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9) unreachable and replaced; historical records preserved"
   },

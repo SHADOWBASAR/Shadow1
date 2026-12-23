@@ -1,7 +1,7 @@
 # PKG-147 — Neue Azure-Primary, Framework-/Graph-Laufzeit und TODO-Karte
 
-**Stand:** 2026-12-23, Live-Readbacks bis ca. 19:30 UTC
-**Source-HEAD:** `22f4fa7d333e2c7fc636615830651adb414bcb7f`
+**Stand:** 2026-12-23, Live-Readbacks bis ca. 22:00 UTC
+**Source-HEAD:** `b1fcb3729554ea9a15b773043a783875af89ce4b`
 **Status:** `RUNTIME_ACTIVE_ACCEPTANCE_IN_PROGRESS`
 **Evidenzgrenze:** `E2=0`, `E3=0`, `full_loop_accepted=false`.
 
@@ -14,7 +14,7 @@ Diese Karte ist die aktuelle Wiederaufnahmequelle für PKG-147. Sie ersetzt kein
 | Primary | Ressource `vm2`, Gast `shadow-azure-primary`, RG `shad2333`, East US, `Standard_E8bds_v6`, Subscription `40b755f7-9d78-42f0-aff7-fd39635569ae` | `172.191.172.47` | SSH-, HEAD-, Hash-, Unit-, Listener- und Funktionsproben vorhanden; Vollabnahme offen |
 | Heavy Verifier | `shadow-vm2-replacement`, RG `shads`, centralus, `Standard_E8ds_v6` | `20.83.33.78` | PKG-146 Cutover und produktiver Skry-E1-Lauf belegt; Cross-Node-Abnahme offen |
 | Vorherige Primary | `shadow-azure-primary` | `20.91.202.61` | historisch/blockiert: wiederholte SSH-Banner-Timeouts; dort wurde kein Cutover ausgeführt |
-| GCP und ältere Azure-Knoten | historische Referenzen | unter anderem `48.217.232.252`, `20.55.83.42`, `40.90.237.97` | keine aktive Laufzeit |
+| GCP und ältere Azure-Knoten | historische Referenzen | unter anderem `48.217.232.252`, `20.55.83.42`, `40.90.237.97` | **keine aktive Laufzeit und kein Deployment-Ziel; insbesondere kein aktiver GCP Secondary** |
 
 Die Azure-IP `172.191.172.47` wurde live als `vm2-ip` in Subscription `40b755f7-…` und RG `shad2333` aufgelöst. Die VM-Ressource heißt `vm2`; das ist nicht mit `shadow-vm2-replacement` zu verwechseln.
 
@@ -30,7 +30,9 @@ Die finale Abfrage bestätigt `findmnt`: `/dev/nvme0n2 -> /srv/shadow` und `/dev
 - Listener: `:9002`, `:9006`, `:9101` sowie Neo4j loopback `:7474/:7687`.
 - Versionen: Sui `1.85.2-e36218779b8c`, Revela `1.0.0`, MoveScanner `1.1.3`, Z3 `4.13.4`, cvc5 `1.4.2`; Skry-Installation und 45 Regeln wurden separat belegt.
 - Der Formal-Worker hatte beim eigenen Readback `NRestarts=51`; die übrigen genannten Units hatten `NRestarts=0`.
-- Movy-Prozesse sind dynamisch: beim letzten eigenen Readback vier aktive Fuzzer und sieben `<defunct>`-Kinder. Prozessnamen allein sind kein Stabilitäts- oder Fundnachweis.
+- Nach dem Supervisor-Deployment wurden um 21:55:45 UTC **7 aktive Movy-Worker und 0 `<defunct>`-Kinder** auf Primary gelesen. Auf VM2 waren gleichzeitig **0 aktive Worker und 0 `<defunct>`-Kinder**; die Non-Fuzz-Aktivierung dort bleibt eine offene Runtime-Aufgabe. Prozessnamen allein sind kein Stabilitäts- oder Fundnachweis.
+- Pyth ist auf beiden VMs mit dem ownerfreigegebenen Secret in `/srv/shadow/prod/shadow-env` (`0600`, keine Repo-Ablage) aktiv. Der produktive Mixed-Source-Refresh belegte 12 Feeds: 5 erlaubte Hermes-Feeds und 7 explizit markierte Onchain-Feeds. Der Orchestrator nutzt inzwischen reale Hermes-VAAs; `publish_time=1798063209000` und `observed_price_usd=0.56593079` wurden nach dem Freshness-Fix gelesen. 403 `Not entitled` und 404 unbekannte Feed-IDs werden nicht umgangen.
+- Jetson `gen-341905794-2539c6a71f15`: 196 Priors, alle Guards, identische Arrow-/SBF-/JSON-SHA-256 auf beiden Azure-VMs. Die historischen Jetson-Push-Hooks auf Alt-Azure/GCP wurden mit Backup deaktiviert. Ein Rust-Reader-Log wurde danach noch nicht beobachtet und ist nicht Teil dieser Zustellungsbestätigung.
 
 ## 3. Writer→Reader→Effect-Landkarte
 
@@ -105,10 +107,12 @@ Damit ist die Digest-Route belegt, nicht aber ein erfolgreiches Protokoll-Replay
 4. **Dependency-Closures:** reale Protokoll-Exporte und den bestätigten Trace-Digest mit vollständiger Move-Dependency-Hydration ausführen.
 5. **Reader-Wirkung:** direkte Ladybug-Reader-Auflösung und Neo4j-/Helix-/Sophia-/Domänen-Reader mit gebundenen Receipts abnehmen.
 6. **Dual-Azure-Sync:** einen Zero-Overwrite-/Monotonic-Sync zwischen `172.191.172.47` und `20.83.33.78` ausführen und beidseitig zurücklesen.
-7. **Pyth:** `AUTH_REQUIRED_401` bleibt blockiert, bis eine vorhandene ownerfreigegebene Berechtigung verfügbar ist.
+7. **Pyth:** erledigt für Secret-Ablage, Consumer und echte Hermes-/Onchain-Telemetrie auf beiden VMs. Feed-spezifische 403/404 bleiben als Berechtigungs-/Kataloggrenze dokumentiert; keine Umgehung.
 8. **OpenClaw/Tailscale:** nur CLI-Installation belegt; Pairing erst mit gültiger Pairing-URL oder Join-Code, ohne Gateway-/ACL-/Credential-Änderung.
 9. **Backup/Restore:** vollständiges Backup-Inventar, externe Binary-/venv-/Graph-/IPC-Abhängigkeiten und Wiederanlaufreihenfolge durch einen echten Restore-/Rollback-Drill beweisen.
-10. **Modelle/Integrationen:** DeepSeek bleibt nach HTTP 401 ungenutzt; GitLab `ci_quota_exceeded`, SonarQube-/Elastic-/Cognee-Restbefunde separat behandeln.
+10. **Modelle/Integrationen:** DeepSeek bleibt nach dem erneuten Authentifizierungsfehler ungenutzt; GitLab `ci_quota_exceeded`, SonarQube-/Elastic-/Cognee-Restbefunde separat behandeln.
+11. **VM2 Movy:** 0 aktive Worker beim letzten Readback; Non-Fuzz-Subcommands und Worker-Wirkung erneut live abnehmen.
+12. **Jetson-Reader:** Zustellung und Hashes sind bewiesen, aber noch kein Rust-Reader-/UCB-Wirkungslog; dies getrennt von der erfolgreichen Zustellung abnehmen.
 
 ## 8. Backup-, CI- und Schutzstand
 
@@ -120,9 +124,13 @@ Damit ist die Digest-Route belegt, nicht aber ein erfolgreiches Protokoll-Replay
 
 ## 9. Verifikation dieses SSOT-/Berichtsdiffs
 
+- Integrationscommits: `5a9d4827` (Rust/Supervisor/Pyth/Jetson), `1f1132ed` (konfigurierbares Jetson-SSH-Timeout), `b16cd57c` (Jetson-Daten und Dual-Azure-Receipt), `b1fcb372` (Hermes-`publish_time` im Orchestrator und Cache). Alle vier sind auf GitHub und GitLab gepusht.
+- Final selbst ausgeführte Tests: **49/49 Supervisor**, **11/11 Prover**, **13/13 PARALLAX**, **12/12 Pyth-Refresher**, **14/14 Jetson-Sync**, **17/17 Pyth-Freshness** sowie `cargo check --tests --locked` Exit 0 und `gitops_guard` mit 28 Crates Exit 0.
+- CodeRabbit-Befunde zu Cache-Freshness, Rotations-/PID-Buchführung, Racer-Quarantäne, bounded Discovery und Jetson-IPC wurden behoben. Die verbleibende Major-Frage zur Reaper-Nebenläufigkeit wurde anhand der sequenziellen `main()`-Schleife widerlegt; kein paralleler Reaper existiert in diesem Zeitfenster.
+
 - Drei JSON-Dateien parsen fehlerfrei; `git diff --check` und `gitops_guard.py check-protection` mit 28 gebundenen Crates sind erfolgreich.
 - `tests/test_azure_artifact_sync.py`: **9/9 bestanden**.
 - `tests/test_framework_function_map.py`: **6/7 bestanden**. Der unveränderte Alt-Test erwartet `symbols_catalog_entries == 7112`, der aktuelle Index enthält 7115. Kein Test oder Zähler wurde angepasst.
-- `tests/test_canonical_docs_and_contracts_parity.py`: **10/13 bestanden**. Offen sind die Alt-/Hygienebefunde `coordination.json#/current_execution/entry` ohne `#`, die historische Cloud-Topologie-Assertion auf die alte Subscription/IP und eine fehlende Quarantänedatei `sync_delta_log.jsonl.legacy_belobog_quarantine` beziehungsweise `.quarantined.jsonl`. Diese Tests wurden nicht zum Grünwerden verändert.
+- `tests/test_canonical_docs_and_contracts_parity.py`: **19/22 bestanden**. Unverändert offen sind dieselben drei Alt-/Hygienebefunde `coordination.json#/current_execution/entry` ohne `#`, die historische Cloud-Topologie-Assertion auf die alte Subscription/IP und eine fehlende Quarantänedatei `sync_delta_log.jsonl.legacy_belobog_quarantine` beziehungsweise `.quarantined.jsonl`. Diese Tests wurden nicht zum Grünwerden verändert.
 - Das erste unabhängige Vier-Dateien-Review fand zwei Inkonsistenzen (Unit-Liste und Staging-Pfad); beide wurden korrigiert. Die zusätzliche Nachprüfung endete ohne Ergebnis im Zeitlimit und wird nicht als PASS ausgegeben.
 - CodeRabbit meldete eine Major-Persistenzfrage zur Expansion-Disk. Azure-Storage-Readback, `findmnt` und `azure-nvme-id` belegen die oben dokumentierte managed-/local-Trennung; die Konfiguration und Restore-Hinweise wurden entsprechend korrigiert.

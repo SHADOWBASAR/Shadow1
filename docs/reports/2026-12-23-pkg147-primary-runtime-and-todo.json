@@ -3,7 +3,7 @@
   "generated_on": "2026-12-23",
   "task_id": "PKG-147",
   "status": "RUNTIME_ACTIVE_ACCEPTANCE_IN_PROGRESS",
-  "source_head": "22f4fa7d333e2c7fc636615830651adb414bcb7f",
+  "source_head": "b1fcb3729554ea9a15b773043a783875af89ce4b",
   "evidence": {
     "e2": 0,
     "e3": 0,
@@ -35,7 +35,7 @@
       "public_ip": "20.91.202.61",
       "status": "HISTORICAL_BLOCKED_SSH_BANNER_TIMEOUT_NO_CUTOVER"
     },
-    "gcp_runtime": "HISTORICAL"
+    "gcp_runtime": "HISTORICAL_NO_ACTIVE_RUNTIME_NO_GCP_SECONDARY"
   },
   "primary_readback": {
     "units_active": [
@@ -57,8 +57,8 @@
       7687
     ],
     "formal_worker_nrestarts": 51,
-    "movy_active_at_final_readback": 4,
-    "movy_defunct_at_final_readback": 7,
+    "movy_active_at_final_readback": 7,
+    "movy_defunct_at_final_readback": 0,
     "sui_move_build_lint": {
       "exit_code": 1,
       "non_benign_warnings": 12
@@ -67,7 +67,21 @@
       "status": 0,
       "verified_specs": 0
     },
-    "pyth": "AUTH_REQUIRED_401",
+    "pyth": {
+      "status": "HERMES_VERIFIED_VAA",
+      "mixed_source_refresh": "5 Hermes feeds + 7 explicitly labelled onchain feeds = 12 total",
+      "publish_time_ms": 1798063209000,
+      "observed_price_usd": 0.56593079,
+      "secret_storage": "/srv/shadow/prod/shadow-env mode=0600; no repo secret",
+      "feed_errors": "5x HTTP_403 Not entitled; 2x HTTP_404 unknown feed; no bypass"
+    },
+    "jetson_delivery": {
+      "generation_id": "gen-341905794-2539c6a71f15",
+      "arrow_rows": 196,
+      "all_guards_passed": true,
+      "dual_azure_sha256_verified": true,
+      "rust_reader_log_observed": false
+    },
     "grpc": "GetServiceInfo Cancelled / Timeout expired on 127.0.0.1:9002",
     "neo4j_dual_graph_nodes_legacy_metric": 0,
     "neo4j_dual_graph_nodes_shadow_metric": "NaN",
@@ -109,18 +123,27 @@
     "ladybug_standard_writer": true,
     "kuzu_role": "HISTORICAL_READ_ONLY_NO_DELETE",
     "full_writer_reader_effect_accepted": false,
-    "cross_node_sync_accepted": false
+    "cross_node_sync_accepted": false,
+    "jetson_dual_azure_delivery_verified": true,
+    "jetson_rust_reader_effect_accepted": false
+  },
+  "vm2_readback": {
+    "movy_active_at_final_readback": 0,
+    "movy_defunct_at_final_readback": 0,
+    "pyth_status": "HERMES_VERIFIED_VAA",
+    "jetson_generation_id": "gen-341905794-2539c6a71f15",
+    "jetson_sha256_verified": true,
+    "non_fuzz_runtime_acceptance": "OPEN"
   },
   "blockers": [
-    "Movy defunct children and worker restart stability",
+    "VM2 has 0 active Movy workers; non-fuzz runtime activation and effect remain open",
     "sui_move_build_lint exit=1 with 12 non-benign warnings",
     "sui-prover status=0 and verified_specs=0",
     "formal-worker NRestarts=51",
     "PARALLAX GetServiceInfo timeout on :9002",
     "real protocol dependency/edition closures and trace MISSING_DEPENDENCY",
     "direct Ladybug and remaining graph/domain reader-effect acceptance",
-    "dual-Azure zero-overwrite sync and readback",
-    "Pyth AUTH_REQUIRED_401",
+    "general dual-Azure graph sync and Rust Jetson reader/UCB effect remain open; Jetson delivery itself is hash-verified",
     "OpenClaw/Tailscale pairing requires valid owner-provided pairing material",
     "full restore/rollback drill not performed",
     "DeepSeek HTTP 401 and GitLab ci_quota_exceeded"
@@ -150,7 +173,8 @@
     "azure_artifact_sync_pytest": "9/9 PASS",
     "framework_function_map_pytest": "6/7; unchanged stale assertion expects 7112 but current index has 7115",
     "canonical_docs_and_contracts_parity_pytest": "10/13; stale coordination pointer, historical cloud target assertion and missing quarantine-file fixture remain; tests not modified",
-    "independent_review": "initial FAIL findings for unit list and staging path fixed; extra re-review timed out without verdict",
+    "independent_review": "PASS with non-blocking evidence note; Jetson data was committed only after dual-Azure delivery",
+    "final_tests": "49/49 supervisor; 11/11 prover; 13/13 PARALLAX; 12/12 Pyth refresher; 14/14 Jetson sync; 17/17 Pyth freshness; cargo check --tests --locked exit 0",
     "coderabbit": "one major persistence question addressed by live Azure/findmnt/azure-nvme-id evidence and config/report corrections",
     "azure_nvme_id": {"/dev/nvme0n2": "type=data,lun=0", "/dev/nvme1n1": "type=local,index=1,name=nvme-440G-1"}
   },
@@ -159,14 +183,15 @@
     "monitor_module_protected": true,
     "database_or_graph_resets": false,
     "mainnet_transactions": false,
-    "credential_gateway_acl_changes": false,
+    "gateway_acl_changes": false,
+    "pyth_env_credential_update": "OWNER_AUTHORIZED_SHADOW_ENV_ONLY_NO_REPO_SECRET",
     "foreign_dirty_diffs_preserved": true
   },
   "next_actions": [
-    "Fix and verify Movy supervision and formal-worker restart causes",
+    "Activate and verify VM2 non-fuzz Movy workers and preserve Primary zero-defunct supervision",
     "Diagnose build-lint and activate real sui-prover targets",
     "Repair gRPC timeout and hydrate protocol dependency closures",
-    "Prove Ladybug/graph/domain reader effects and dual-Azure monotonic sync",
+    "Prove Ladybug/graph/domain reader effects, general dual-Azure monotonic sync and Rust Jetson reader/UCB effect",
     "Run full backup restore/rollback drill",
     "Run scoped review, tests, commit, push and new CI for PKG-147 docs"
   ]
