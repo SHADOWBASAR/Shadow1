@@ -1,14 +1,14 @@
 # PKG-145 — SHADOW Framework-Funktionslandkarte
 
-**Task:** PKG-145-FRAMEWORK-AST-MAP-20261222
-**Erzeugt:** 2026-12-22T15:20:07+00:00
+**Task:** PKG-145-FRAMEWORK-AST-MAP-20261222  
+**Erzeugt:** 2026-12-23T03:53:20+00:00  
 **Art:** Projektion des vorhandenen AST-/Wiring-Index, kein erneuter Vollscan.
 
 ## Scope und Evidenztrennung
 
 - Kanonischer Index: C:\Users\User\Desktop\Shadow1-openclaw-wt\docs\memory\WORKTREE_AST_AND_WIRING_INDEX.json (SHA-256 7ee7858245439a0de9b3acab18ceb65ba09afa920d833bcc9eae978618359804).
 - source_revision.commit: add4e53b58c1f59724b484800b8501d6c738af0e; Index-Schema 2026-11-24-4tables.
-- Beobachteter Checkout-HEAD: dbb8057c297ed122871e8c335c55127e01d8411e (feat/openclaw-sync, dirty=True). Index und Checkout werden nicht gleichgesetzt: True.
+- Beobachteter Checkout-HEAD: 4e6550f9a48ff3497025b64fbf8e35366b07072d (feat/openclaw-sync, dirty=True). Index und Checkout werden nicht gleichgesetzt: True.
 - Die 7032 Symbol-, 105 Call-Edge- und 21 Dataflow-Einträge des Index bleiben die Quelle; der kanonische Index wurde nicht ersetzt.
 - **Keine Laufzeitabnahme:** keine VM-/DB-/Graph-/Service-Mutation, keine Movy-Ausführung und keine Mainnet-Transaktion. E2/E3 werden nicht hochgestuft; full_loop_accepted=false.
 - Dies ist ausdrücklich **keine L0/L9-only-Ansicht**: CLI-Definitionen, konkrete Funktionen mit Pfaden/Zeilen, Schnittstellen, Writer→Reader→Effect-Kanten und Modulrollen werden separat ausgewiesen.
@@ -149,14 +149,14 @@ Die Funktionen sind aus symbols_catalog aufgelöst. Fehlende Zeilen werden als n
 
 ## 5. Per-package Reader / Export-repo-info
 
-- Im aktuellen Diff vorhanden: **True** (Per-package reader paths occur in current diff; index-missing new functions remain line-less diff references).
+- Im aktuellen Diff vorhanden: **False** (No new per-package reader change is present in the current diff).
 - Exporter: external_frameworks/movy/crates/movy-analysis/src/export_package_structure.rs:43 PackageWalk<br>external_frameworks/movy/crates/movy-analysis/src/export_package_structure.rs:63 from_package_root<br>external_frameworks/movy/crates/movy/src/analysis/export_repo_info.rs:43 run
 - Read-only Reader: scripts/ops/movy_repo_info_graph_adapter.py:106 read_repo_info_graph_facts; Caller: scripts/movy_dual_solver_sync_orchestrator.py:3436 sync_movy_graphs_to_neo4j_and_kuzu.
 - Wirkung: One package walk writes the graph-reader snapshot; Python adapter reads one SQLite snapshot with URI mode=ro and query_only, without opening a live graph store.
 
 ## 6. Tree-sitter-Backend — Nachweis und Fallback
 
-- tree_sitter importierbar: **True**; tree_sitter_move importierbar: **False**; Move-Grammatik ladbar: **False**; Parser konfiguriert: **False**.
+- tree_sitter importierbar: **False**; tree_sitter_move importierbar: **False**; Move-Grammatik ladbar: **False**; Parser konfiguriert: **False**.
 - Ausgewähltes Backend: **STRUCTURAL_ONLY_NOT_TREE_SITTER** (FALLBACK). Probeumfang: local_import_and_move_grammar_load_only; parse_attempted=False, fake_parse=False.
 - Der strukturelle Fallback ist structural_move_revela_ast_cfg im CPG-Code; der kanonische Index verwendet Python-ast und Rust-Regex. Das ist kein Tree-sitter-Erfolg.
 - Quellfunktionen: edge_memory/kuzu_cpg_engine.py:5634 _try_init_tree_sitter_move<br>rust_controller/src/vm_execution_bridge.rs:7040 build_tree_sitter_ast_args<br>rust_controller/src/vm_execution_bridge.rs:7051 parse_tree_sitter_sexp<br>rust_controller/src/vm_execution_bridge.rs:8678 run_tree_sitter_ast.

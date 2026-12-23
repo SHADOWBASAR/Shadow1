@@ -1,8 +1,8 @@
 {
   "task_id": "PKG-145-FRAMEWORK-AST-MAP-20261222",
   "schema_version": "pkg145-framework-function-map-v1",
-  "generated_at": "2026-12-22T15:20:07+00:00",
-  "generated_at_utc": "2026-12-22T15:20:07+00:00",
+  "generated_at": "2026-12-23T03:53:20+00:00",
+  "generated_at_utc": "2026-12-23T03:53:20+00:00",
   "categories": [
     "movy_v0_0_4",
     "bus_ipc",
@@ -40,7 +40,7 @@
     },
     "canonical_index_rebuilt": false,
     "second_full_scan": false,
-    "checkout_head_observed": "dbb8057c297ed122871e8c335c55127e01d8411e",
+    "checkout_head_observed": "4e6550f9a48ff3497025b64fbf8e35366b07072d",
     "index_differs_from_checkout_head": true
   },
   "index_counts": {
@@ -64,58 +64,34 @@
     "blast_radius_view_entries": 13
   },
   "checkout_observation": {
-    "head": "dbb8057c297ed122871e8c335c55127e01d8411e",
+    "head": "4e6550f9a48ff3497025b64fbf8e35366b07072d",
     "branch": "feat/openclaw-sync",
     "dirty": true,
-    "diff_paths": [
-      "cloud_platform/sync_to_gcs.py",
-      "config/azure-targets.json",
-      "edge_memory/kuzu_cpg_engine.py",
-      "rust_controller/src/bandit_policy.rs",
-      "rust_controller/src/main.rs",
-      "rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs",
-      "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py",
-      "scripts/movy_dual_solver_sync_orchestrator.py",
-      "scripts/ops/cross_framework_orchestration_bridge.py",
-      "scripts/ops/movy_full_subcommand_pipeline.py",
-      "scripts/shadow_movy_l0_l9_engine.py",
-      "tests/test_movy_l0_l9_kuzu_queries.py",
-      "tests/test_movy_repo_info_reader_wiring.py",
-      "tests/test_pkg133_movy_full_subcommand_pipeline.py",
-      "tests/test_pkg137_cross_framework_and_zero_overwrite_sync.py"
-    ],
+    "diff_paths": [],
     "observation": "read-only checkout observation; not a runtime acceptance"
   },
   "tree_sitter_backend": {
     "probe_scope": "local_import_and_move_grammar_load_only",
     "parse_attempted": false,
     "fake_parse": false,
-    "tree_sitter_importable": true,
+    "tree_sitter_importable": false,
     "move_grammar_importable": false,
     "move_grammar_loadable": false,
     "parser_configured": false,
-    "grammar_candidates": [
-      "/opt/shadow/shared/grammars/move.so",
-      "/opt/tree-sitter-move/move.so",
-      "/usr/local/lib/tree-sitter-move.so",
-      "C:\\Users\\User\\Desktop\\Shadow1-openclaw-wt\\build\\tree-sitter-move\\move.so",
-      "C:\\Users\\User\\Desktop\\Shadow1-openclaw-wt\\build\\tree-sitter-move\\move.dll"
-    ],
+    "grammar_candidates": [],
     "errors": [
-      "tree_sitter_move: ModuleNotFoundError: No module named 'tree_sitter_move'"
+      "tree_sitter: ModuleNotFoundError: No module named 'tree_sitter'"
     ],
-    "tree_sitter_module": "C:\\Users\\User\\Desktop\\Shadow1\\.venv\\Lib\\site-packages\\tree_sitter\\__init__.py",
-    "fallback": {
-      "parser_backend": "structural_move_revela_ast_cfg",
-      "indexing_method": "Python ast plus Rust regex in build_worktree_ast_and_wiring_index.py; no Tree-sitter parse inferred",
-      "source": "edge_memory/kuzu_cpg_engine.py::_try_init_tree_sitter_move and structural Move parser"
-    },
     "available": false,
     "backend": "STRUCTURAL_ONLY_NOT_TREE_SITTER",
     "selected_backend": "structural_python_ast_regex_fallback",
     "backend_status": "FALLBACK",
-    "error": "tree_sitter_move: ModuleNotFoundError: No module named 'tree_sitter_move'",
+    "error": "tree_sitter: ModuleNotFoundError: No module named 'tree_sitter'",
     "probe": null,
+    "fallback": {
+      "parser_backend": "structural_move_revela_ast_cfg",
+      "indexing_method": "Python ast plus Rust regex; no Tree-sitter parse inferred"
+    },
     "source_functions": [
       {
         "path": "edge_memory/kuzu_cpg_engine.py",
@@ -161,32 +137,24 @@
     "probe_scope": "local_import_and_move_grammar_load_only",
     "parse_attempted": false,
     "fake_parse": false,
-    "tree_sitter_importable": true,
+    "tree_sitter_importable": false,
     "move_grammar_importable": false,
     "move_grammar_loadable": false,
     "parser_configured": false,
-    "grammar_candidates": [
-      "/opt/shadow/shared/grammars/move.so",
-      "/opt/tree-sitter-move/move.so",
-      "/usr/local/lib/tree-sitter-move.so",
-      "C:\\Users\\User\\Desktop\\Shadow1-openclaw-wt\\build\\tree-sitter-move\\move.so",
-      "C:\\Users\\User\\Desktop\\Shadow1-openclaw-wt\\build\\tree-sitter-move\\move.dll"
-    ],
+    "grammar_candidates": [],
     "errors": [
-      "tree_sitter_move: ModuleNotFoundError: No module named 'tree_sitter_move'"
+      "tree_sitter: ModuleNotFoundError: No module named 'tree_sitter'"
     ],
-    "tree_sitter_module": "C:\\Users\\User\\Desktop\\Shadow1\\.venv\\Lib\\site-packages\\tree_sitter\\__init__.py",
-    "fallback": {
-      "parser_backend": "structural_move_revela_ast_cfg",
-      "indexing_method": "Python ast plus Rust regex in build_worktree_ast_and_wiring_index.py; no Tree-sitter parse inferred",
-      "source": "edge_memory/kuzu_cpg_engine.py::_try_init_tree_sitter_move and structural Move parser"
-    },
     "available": false,
     "backend": "STRUCTURAL_ONLY_NOT_TREE_SITTER",
     "selected_backend": "structural_python_ast_regex_fallback",
     "backend_status": "FALLBACK",
-    "error": "tree_sitter_move: ModuleNotFoundError: No module named 'tree_sitter_move'",
+    "error": "tree_sitter: ModuleNotFoundError: No module named 'tree_sitter'",
     "probe": null,
+    "fallback": {
+      "parser_backend": "structural_move_revela_ast_cfg",
+      "indexing_method": "Python ast plus Rust regex; no Tree-sitter parse inferred"
+    },
     "source_functions": [
       {
         "path": "edge_memory/kuzu_cpg_engine.py",
@@ -10081,15 +10049,8 @@
     ]
   },
   "per_package_reader": {
-    "present_in_current_diff": true,
-    "current_diff_paths": [
-      "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py",
-      "scripts/movy_dual_solver_sync_orchestrator.py",
-      "scripts/ops/cross_framework_orchestration_bridge.py",
-      "scripts/ops/movy_full_subcommand_pipeline.py",
-      "scripts/shadow_movy_l0_l9_engine.py",
-      "tests/test_pkg133_movy_full_subcommand_pipeline.py"
-    ],
+    "present_in_current_diff": false,
+    "current_diff_paths": [],
     "exporter": [
       {
         "path": "external_frameworks/movy/crates/movy-analysis/src/export_package_structure.rs",
@@ -10240,7 +10201,7 @@
       "contract/function/function_call/move_struct/contract_functions"
     ],
     "effect": "One package walk writes the graph-reader snapshot; Python adapter reads one SQLite snapshot with URI mode=ro and query_only, without opening a live graph store",
-    "diff_note": "Per-package reader paths occur in current diff; index-missing new functions remain line-less diff references"
+    "diff_note": "No new per-package reader change is present in the current diff"
   },
   "call_edge_summary": {
     "count": 105,
