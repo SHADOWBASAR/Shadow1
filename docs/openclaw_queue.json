@@ -19,11 +19,12 @@
   },
   "current_task": {
     "id": "PKG-145",
-    "state": "READY_FOR_COMMIT",
+    "state": "READY_FOR_INTEGRATION",
     "branch": "feat/openclaw-sync",
     "target_branch": "feat/movy-01-06-integration",
     "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
-    "base_commit": "dbb8057c297ed122871e8c335c55127e01d8411e"
+    "base_commit": "dbb8057c297ed122871e8c335c55127e01d8411e",
+    "integration_commits": ["4e6550f9a48ff3497025b64fbf8e35366b07072d", "f4055b2d", "0e8393bc", "b22f7414"]
   },
   "architecture_manifest_path": "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
   "architecture_pointer_path": "docs/memory/ARCHITECTURE_SYNC_POINTER.json",

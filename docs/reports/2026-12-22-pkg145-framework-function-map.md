@@ -1,7 +1,7 @@
 # PKG-145 — SHADOW Framework-Funktionslandkarte
 
-**Task:** PKG-145-FRAMEWORK-AST-MAP-20261222  
-**Erzeugt:** 2026-12-23T04:00:10+00:00  
+**Task:** PKG-145-FRAMEWORK-AST-MAP-20261222
+**Erzeugt:** 2026-12-23T04:00:10+00:00
 **Art:** Projektion des vorhandenen AST-/Wiring-Index, kein erneuter Vollscan.
 
 ## Scope und Evidenztrennung

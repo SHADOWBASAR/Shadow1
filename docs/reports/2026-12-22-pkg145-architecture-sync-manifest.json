@@ -1,10 +1,18 @@
 {
   "schema_version": "pkg145-architecture-sync-manifest-v1",
   "task_id": "PKG-145",
-  "generated_at_utc": "2026-12-23T01:53:39.0938394Z",
+  "generated_at_utc": "2026-12-23T04:00:44.9227433Z",
   "source_base_commit": "dbb8057c297ed122871e8c335c55127e01d8411e",
   "source_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
   "source_worktree_dirty_at_generation": true,
+  "integration_commits": {
+    "code": "4e6550f9a48ff3497025b64fbf8e35366b07072d",
+    "map_and_ast": "f4055b2d",
+    "map_test_alignment": "0e8393bc",
+    "committed_diff_fix": "b22f7414",
+    "state": "READY_FOR_INTEGRATION"
+  },
+  "untracked_scratch_excluded": true,
   "target_branch": "feat/movy-01-06-integration",
   "allowlist": {
     "path": "config/index_allowlist.json",
