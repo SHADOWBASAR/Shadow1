@@ -5,7 +5,7 @@
   "runtime_health": {
     "verified_on": "2026-12-23",
     "primary": "SSH_READBACK_AVAILABLE; Azure VM Agent readiness not independently proven; GCC-13b build and cutover pending",
-    "heavy_verifier": "REPLACEMENT_DEPLOYED; shadow-vm2-replacement 20.83.33.78 reachable; complete Writer->Reader->Effect acceptance open",
+    "heavy_verifier": "CUTOVER_OK at 46516c41; Hy 1.0.0 and move.so built; productive Skry E1 scan with 45 rules/14 findings; cross-node acceptance open",
     "replacement_task": "PKG-146 replacement created after what-if; Primary cutover and full runtime acceptance remain pending",
     "note": "Additive health readback; active topology is updated, but no E2/E3 or full-loop acceptance is implied"
   },

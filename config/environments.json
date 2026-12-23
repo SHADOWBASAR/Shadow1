@@ -101,7 +101,7 @@
       "role": "PKG-146 Azure Heavy Verifier & Master Graph Node (Standard_E8ds_v6, centralus, SHADOW_NODE_ROLE=azure_heavy_verifier, non-fuzz Movy, formal/static frameworks and Ladybug/graph readers)",
       "host": "shadow-vm2-replacement (public IP 20.83.33.78, azureuser, centralus, RG shads, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73)",
       "historical_previous_host": "gcp-spot-recovery 48.217.232.252 (eastus, Standard_E8ds_v4, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9) unreachable and replaced; no data reset",
-      "verified_commit": "7be3c141",
+      "verified_commit": "46516c41",
       "active_services_and_timers": [
         "shadow-rust-controller.service",
         "shadow-movy-orchestrator.service",
@@ -110,7 +110,7 @@
         "neo4j.service (:7687/:7474)",
         "openclaw-node.service"
       ],
-      "operational_status": "DEPLOYED_PKG146_RUNTIME_ACCEPTANCE_OPEN (Standard_E8ds_v6, centralus, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73)",
+      "operational_status": "CUTOVER_OK_PKG146_PRODUCTIVE_SKRY_E1 (Standard_E8ds_v6, centralus, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73; cross-node acceptance open)",
       "reachability_note": "Reachable with the owner-provided VM2 key as azureuser@20.83.33.78; full Writer->Reader->Effect acceptance remains open",
       "historical_archive_nodes": [
         "40.90.237.97 (DEALLOCATED_HISTORICAL)",

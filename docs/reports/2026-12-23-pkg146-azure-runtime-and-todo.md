@@ -1,8 +1,8 @@
 # PKG-146 — Azure-Laufzeit, Wissensspeicher und TODO-Karte
 
 **Stand:** 2026-12-23T14:03:01.197Z
-**Status:** IN_PROGRESS — Source integriert, vollständige Runtime-Abnahme offen
-**Source-HEAD:** 12e18e33ce96200ffa26c1466b13023124608ff2
+**Status:** BLOCKED_PRIMARY_SSH_VM2_VERIFIED — VM2 produktiv, Primary-Cutover blockiert
+**Source-HEAD:** 46516c41cee976540ef05b02de40d55647d071d9
 **Branch:** feat/movy-01-06-integration
 
 Diese Karte ist die aktuelle, revisionsgebundene Arbeits- und Wiederaufnahmequelle. Sie ersetzt keine historischen Berichte und stuft keine Evidenz hoch. **E2=0, E3=0, full_loop_accepted=false.**
@@ -86,7 +86,7 @@ Der Coordinator hat den VM2-Readback selbst wiederholt: Gast-HEAD ist **7be3c141
 
 Der Wrapper-Fix ist inzwischen lokal implementiert: `LOAD_FAILED`/`EMPTY` ersetzen den 37er-Fallback, Fehler werden redaktionell begrenzt ausgegeben und 15/15 fokussierte plus bestehende Parser-Tests sind mit Exit 0 durchgelaufen. Die Hy-Reparatur und der Neustart auf VM2 sind noch nicht ausgeführt.
 
-Der saubere AST-Build auf `be18f6ad` ist mit **Parity PASS**, `worktree_dirty=false`, 28 Rust-Modulen/28 gebundenen Crates und 7.115 Symbolen abgeschlossen. Der native Skry-Output `Available rules (45):` wird mit eingerückten Regelnamen korrekt als OK gezählt. Die Karten-Tests bestehen **19/20**; der einzige Fehler ist die unveränderte Alt-Assertion `symbols_catalog_entries == 7112`. Die drei neuen Symbole sind die zwei Skry-Helfer und der PKG-146-Monitor-Regressionstest. Kein Test oder Zähler wurde angepasst.
+Der saubere AST-Build auf `46516c41` ist mit **Parity PASS**, `worktree_dirty=false`, 28 Rust-Modulen/28 gebundenen Crates und 7.115 Symbolen abgeschlossen. Der native Skry-Output `Available rules (45):` wird mit eingerückten Regelnamen korrekt als OK gezählt. Die Karten-Tests bestehen **19/20**; der einzige Fehler ist die unveränderte Alt-Assertion `symbols_catalog_entries == 7112`. Die drei neuen Symbole sind die zwei Skry-Helfer und der PKG-146-Monitor-Regressionstest. Kein Test oder Zähler wurde angepasst.
 
 Der kontrollierte GCC-13b-Rebuild auf Primary ist mit **Exit 0** abgeschlossen. Movy-Binary: `/mnt/shadow-expansion/pkg146_movy_target_gcc13b/release/movy`, SHA-256 `c59668b72d0f3157a7bbe37904e97d78c6f497ce5da222d51f3a8411b6aadd90`. Der Cutover wird erst nach dem neuen Source-Commit, Staging-Sync und Readback ausgeführt.
 
@@ -109,7 +109,7 @@ Der GLM-Deploy-Readback bestätigt das Primary-Backup als hash-verifizierte Pre-
 
 ### VM2-Cutover und produktiver Skry-Status
 
-- **CUTOVER_OK:** VM2 läuft auf **5aea6a300e584761836ebe243edf51b4e808301e**; rust-controller, Orchestrator, Prometheus, Leontief/UCB und Static-Loop sind active. Controller SHA-256 **cc03a45bded1d793ac894457f0b7e30e0e9db6241823718b99437355e9cf0ff3**, Movy **ee7427f68862c2a11427db098de72ff5b2b291aebb48a06af2f844b85aa2b31a**. Listener :9002/:9006/:9101/:7474/:7687 sind bestätigt.
+- **CUTOVER_OK:** VM2 läuft auf **46516c41cee976540ef05b02de40d55647d071d9**; rust-controller, Orchestrator, Prometheus, Leontief/UCB und Static-Loop sind active. Controller SHA-256 **cc03a45bded1d793ac894457f0b7e30e0e9db6241823718b99437355e9cf0ff3**, Movy **ee7427f68862c2a11427db098de72ff5b2b291aebb48a06af2f844b85aa2b31a**. Listener :9002/:9006/:9101/:7474/:7687 sind bestätigt.
 - Der erste Movy-Version-Fehler wurde vor einer Mutation erkannt und per Rollback auf alten HEAD, Hy 1.3.1 und alte Binaries zurückgesetzt; der korrigierte Cutover mit movy --help war danach erfolgreich.
 - **Skry:** Hy 1.0.0 lädt jetzt **45 Regeln** (rules_status=OK, list_rules_rc=0). Ein realer Zyklus mit sources und revela_decompiled wurde beobachtet, scheitert aber noch an der fehlenden tree-sitter-sui-move-Grammatik. Submodule-Initialisierung und isolierter Scan sind erfolgreich; produktiver Zyklus 57 (flowx) mit 45 Regeln und 15 E1-Findings ist belegt. Keine E2/E3-Hochstufung.
 - VM2-Backup: /srv/shadow/staging/backups/pkg146_5aea6a30_pre; Rollback wurde nur für den Versionsfehler getestet, kein Vollrestore-Drill.

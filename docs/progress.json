@@ -1643,8 +1643,8 @@
   },
   "active_pkg": "PKG-146",
   "completed_through_pkg": "PKG-145",
-  "git_head": "12e18e33",
-  "git_head_full": "12e18e33ce96200ffa26c1466b13023124608ff2",
+  "git_head": "46516c41",
+  "git_head_full": "46516c41cee976540ef05b02de40d55647d071d9",
   "pkg70_anchor_20261129": {
     "active_pkg": "PKG-70",
     "completed_through_pkg": "PKG-69",
@@ -2608,13 +2608,13 @@
     "version": "v27.3",
     "pkg_range": "PKG-146",
     "stage": "STAGE-28B-RUNTIME-CONTINUATION",
-    "status": "IN_PROGRESS_SOURCE_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
-    "source_head": "12e18e33ce96200ffa26c1466b13023124608ff2",
+    "status": "BLOCKED_PRIMARY_SSH_VM2_VERIFIED",
+    "source_head": "46516c41cee976540ef05b02de40d55647d071d9",
     "commits": {
       "documentation_prefix": "c4d958c3c8a8f4284fc2de3c1f2d4c149a1e5f5f",
       "replacement_infrastructure": "990e3bd3d5928fe3a2772f21724009125995c781",
       "diff_binding": "7be3c1416ecbd45cb9f05f3931775a422313dc95",
-      "source_integration": "12e18e33ce96200ffa26c1466b13023124608ff2"
+      "source_integration": "46516c41cee976540ef05b02de40d55647d071d9"
     },
     "active_topology": {
       "primary": "shadow-azure-primary 20.91.202.61 swedencentral",
@@ -2623,7 +2623,7 @@
     },
     "verification": {
       "primary_staging": "verify-sync 55/55; function-map 7/7; GCC-13b Movy build exit 0 sha256 c59668b72d0f3157a7bbe37904e97d78c6f497ce5da222d51f3a8411b6aadd90; cutover pending new source commit/readback",
-      "vm2": "CUTOVER_OK at 5aea6a30; Hy 1.0.0 and move.so built; productive Skry cycle 57 flowx with 45 rules and 15 E1 findings; cross-node acceptance open",
+      "vm2": "CUTOVER_OK at 46516c41; Hy 1.0.0 and move.so built; productive Skry cycle 1 aftermath with 45 rules and 14 E1 findings; cross-node acceptance open",
       "native_canary": "math::max(1u64,2u64) -> 2u64; limited canary only",
       "protocol_replay": "seed_1 VMVerificationOrDeserializationError; seed_2 FunctionNotFound; trace transaction not found",
       "github_ci": "51322201368 completed/success",

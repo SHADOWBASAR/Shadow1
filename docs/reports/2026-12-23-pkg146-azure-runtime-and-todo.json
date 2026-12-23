@@ -2,15 +2,15 @@
   "schema_version": "pkg146-runtime-todo-v1",
   "task_id": "PKG-146",
   "created_at": "2026-12-23T14:03:01.197Z",
-  "updated_at": "2026-12-23T16:09:56.617Z",
-  "status": "IN_PROGRESS",
+  "updated_at": "2026-12-23T16:18:33.090Z",
+  "status": "BLOCKED_PRIMARY_SSH_VM2_VERIFIED",
   "source": {
-    "head": "12e18e33ce96200ffa26c1466b13023124608ff2",
+    "head": "46516c41cee976540ef05b02de40d55647d071d9",
     "branch": "feat/movy-01-06-integration",
     "integration_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
-    "source_integration": "COMPLETE_COMMIT_12E18E33",
+    "source_integration": "COMPLETE_COMMIT_46516C41",
     "runtime_acceptance": "NOT_COMPLETE",
-    "source_commit": "12e18e33ce96200ffa26c1466b13023124608ff2"
+    "source_commit": "46516c41cee976540ef05b02de40d55647d071d9"
   },
   "active_topology": {
     "provider": "azure_only",
@@ -45,15 +45,16 @@
       "verify_sync": "55/55",
       "function_map": "7/7",
       "gcc13b_build": "PASS_EXIT_0",
-      "cutover": "PENDING_STAGING_SYNC_TO_BE18F6AD_AND_READBACK",
+      "cutover": "BLOCKED_SSH_BANNER_NOT_EXECUTED",
       "backup": "/srv/shadow/staging/backups/pkg146_20261223T111828",
       "build_diagnosis": "movy-sui-stds git sparse-checkout failed because .git/index.lock existed; later readback found no lock and no git process; cargo/Z3 still running; no cutover",
       "movy_sha256": "c59668b72d0f3157a7bbe37904e97d78c6f497ce5da222d51f3a8411b6aadd90",
       "movy_binary": "/mnt/shadow-expansion/pkg146_movy_target_gcc13b/release/movy",
-      "movy_source_base": "7be3c1416ecbd45cb9f05f3931775a422313dc95 (no Movy source change in 29aae95b)"
+      "movy_source_base": "7be3c1416ecbd45cb9f05f3931775a422313dc95 (no Movy source change in 29aae95b)",
+      "ssh": "Connection timed out during banner exchange on repeated controlled attempts and via VM2; no primary cutover"
     },
     "vm2": {
-      "deployment": "CUTOVER_OK_SOURCE_5AEA6A30",
+      "deployment": "CUTOVER_OK_SOURCE_46516C41",
       "guest_agent": "Ready",
       "services": "observed active in prior readback",
       "graph_loop_telemetry": {
@@ -102,7 +103,7 @@
         "domain_effect": "DomainKnowledge + TriggerEngine + Sophia/Cognee/Neo4j episode logs observed",
         "ladybug_effect": "KuzuCache FreshIndex source=shm_arrow_lbug observed"
       },
-      "guest_head": "5aea6a300e584761836ebe243edf51b4e808301e",
+      "guest_head": "46516c41cee976540ef05b02de40d55647d071d9",
       "controller_sha256": "cc03a45bded1d793ac894457f0b7e30e0e9db6241823718b99437355e9cf0ff3",
       "movy_sha256": "ee7427f68862c2a11427db098de72ff5b2b291aebb48a06af2f844b85aa2b31a",
       "hy": "1.0.0",
@@ -121,8 +122,8 @@
         "127.0.0.1:7687"
       ],
       "skry_live": {
-        "cycle": 57,
-        "target": "flowx",
+        "cycle": 1,
+        "target": "aftermath",
         "rules_status": "OK",
         "rule_count": 45,
         "list_rules_rc": 0,
@@ -131,12 +132,14 @@
           "revela_decompiled"
         ],
         "rc": 1,
-        "findings_count": 15,
+        "findings_count": 14,
         "error": null,
         "grammar": "move.so built",
-        "submodule": "1a27af4bf7ea29b0058c4d5b19ccc98f963f9b2e"
+        "submodule": "1a27af4bf7ea29b0058c4d5b19ccc98f963f9b2e",
+        "wrapper": "SKRY_LLM_MODE default manual"
       },
-      "pending_source_sync": "12e18e33ce96200ffa26c1466b13023124608ff2"
+      "pending_source_sync": null,
+      "dirty_files": "5 untracked runtime telemetry/graph artifacts only; no modified source files"
     },
     "native_canary": {
       "status": "PASS_LIMITED_CANARY",
@@ -294,7 +297,7 @@
     {
       "id": "PKG146-07",
       "task": "Nach Integration CodeRabbit, gitops_guard, Tests, Commit und erlaubte Remote-Pushes",
-      "status": "IN_PROGRESS_FINAL_REVIEW",
+      "status": "SOURCE_AND_VM2_DONE_PRIMARY_RECOVERY_OPEN",
       "acceptance": "clean scoped diff, honest CI status, no foreign dirty files"
     }
   ],
@@ -312,14 +315,14 @@
       ]
     },
     "vm2": {
-      "path": "/srv/shadow/staging/backups/pkg146_5aea6a30_pre",
-      "rollback": "Movy --version failure rollback verified before successful cutover; full restore not tested",
+      "path": "/srv/shadow/staging/backups/pkg146_46516c41_pre",
+      "rollback": "Movy --version failure rollback verified; full restore not tested",
       "hy_original": "1.3.1"
     }
   },
   "ast_map": {
     "index_rebuild_exit": 0,
-    "index_source_head": "12e18e33ce96200ffa26c1466b13023124608ff2",
+    "index_source_head": "46516c41cee976540ef05b02de40d55647d071d9",
     "function_map_generator_exit": 0,
     "function_map_tests": "19/20 exit 1: one pre-existing hardcoded assertion expects 7112; actual 7115 from two Skry helpers + one monitor regression test; test unchanged",
     "ast_query_tests": "13/13 exit 0",
@@ -387,11 +390,12 @@
     "protection": "exit 0 bound_local_crates=28",
     "monitor_replacement": "2/2 exit 0 including new PKG-146 topology regression",
     "cargo_fmt": "workspace-wide pre-existing formatting diffs; no foreign files reformatted",
-    "productive_skry": "cycle 57 flowx: 45 rules, 15 E1 findings, sources+revela_decompiled, no grammar/LLM error; E2=0 E3=0"
+    "productive_skry": "cycle 1 aftermath: 45 rules, 14 E1 findings, sources+revela_decompiled, no grammar/LLM error; E2=0 E3=0",
+    "vm2_cutover": "CUTOVER_OK at 46516c41; 5 units active; controller/proc hash cc03a45...; Movy ee7427...; listeners 9002/9006/9101/7474/7687"
   },
   "review": {
     "coderabbit_initial": "1 secret-filter finding addressed; 15/15 tests",
-    "coderabbit_final": "4 findings addressed directly: escaped secret scanner, EMPTY non-OK, full stderr markers, explicit SHADOW_SSH_KEY_PATH; no further full review cycle"
+    "coderabbit_final": "4 findings addressed directly with 39/39 targeted tests; no further full review cycle"
   },
   "sync_ssh": {
     "status": "SOURCE_SUPPORTED_NOT_EXECUTED",
