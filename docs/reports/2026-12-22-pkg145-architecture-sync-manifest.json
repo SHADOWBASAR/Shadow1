@@ -10,7 +10,13 @@
     "map_and_ast": "f4055b2d",
     "map_test_alignment": "0e8393bc",
     "committed_diff_fix": "b22f7414",
-    "state": "READY_FOR_INTEGRATION"
+    "state": "DONE",
+    "final_commit": "36d9370a662d41c43f5ef8e4b18a257a84a08449",
+    "github_ci": {
+      "clean_index_gate": {"run_id": "51243049623", "status": "completed/success"},
+      "ssot_auto_sync": {"run_id": "51243049416", "status": "completed/success"}
+    },
+    "gitlab_pipeline": {"pipeline_id": "3237024465", "status": "success", "security_and_release_gate": "success", "rust_controller_and_crates_verify": "success"}
   },
   "untracked_scratch_excluded": true,
   "target_branch": "feat/movy-01-06-integration",
