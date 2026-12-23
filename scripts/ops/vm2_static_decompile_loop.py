@@ -507,7 +507,12 @@ def load_skry_rule_inventory() -> dict[str, Any]:
     result = run_safe([SKRY_BIN, "--list-rules"], timeout=15)
     rc = int(result.get("rc", -2))
     parsed_count = len(
-        [line for line in str(result.get("stdout", "")).splitlines() if line.strip().startswith("-")]
+        [
+            line
+            for line in str(result.get("stdout", "")).splitlines()
+            if line.strip().startswith("-")
+            or re.match(r"^\s+[a-z][a-z0-9_-]*\s+\[[A-Z]+\]", line)
+        ]
     )
     error = _bounded_skry_error(result.get("err_tail") or result.get("stderr"))
     if rc != 0:

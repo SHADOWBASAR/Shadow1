@@ -56,14 +56,17 @@ def test_rule_inventory_success_and_empty_are_distinct(monkeypatch: pytest.Monke
     responses = iter([
         {"rc": 0, "stdout": "- access-control\n- oracle-stale\n", "stderr": "", "out_len": 30, "err_tail": ""},
         {"rc": 0, "stdout": "", "stderr": "", "out_len": 0, "err_tail": ""},
+        {"rc": 0, "stdout": "Available rules (2):\n\n  admin-bypasses-pause [INFO]\n  oracle-stale [HIGH]\n", "stderr": "", "out_len": 80, "err_tail": ""},
     ])
     monkeypatch.setattr(loop, "run_safe", lambda *args, **kwargs: next(responses))
     ok = loop.load_skry_rule_inventory()
     empty = loop.load_skry_rule_inventory()
+    native_format = loop.load_skry_rule_inventory()
     assert (ok["rule_count"], ok["rules_status"], ok["list_rules_rc"]) == (2, "OK", 0)
     assert ok["gate_status"] == "OK"
     assert (empty["rule_count"], empty["rules_status"], empty["list_rules_rc"]) == (0, "EMPTY", 0)
     assert empty["gate_status"] == "RULES_EMPTY"
+    assert (native_format["rule_count"], native_format["rules_status"], native_format["gate_status"]) == (2, "OK", "OK")
 
 
 def test_skry_rc1_findings_remain_findings_and_do_not_touch_db(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
