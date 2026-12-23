@@ -76,7 +76,7 @@ def test_report_is_not_l0_only_and_has_source_revision() -> None:
     report = framework_map.build_report()
     assert report["source_revision"]["commit"]
     assert report["generated_at_utc"]
-    assert report["index_counts"]["symbols_catalog_entries"] == 7032
+    assert report["index_counts"]["symbols_catalog_entries"] == 7112
     assert report["call_edge_summary"]["count"] == 105
     assert report["dataflow_summary"]["count"] == 21
     assert len(report["graph_stores"]) >= 8
@@ -100,10 +100,10 @@ def test_detailed_source_refs_and_diff_reader_are_bound() -> None:
     assert by_name["select_freshest_graph_sqlite_path"]["indexed"] is True
     assert by_name["evaluate_bandit_outcome"]["indexed"] is True
     assert by_name["append_ucb_combination_feedback"]["indexed"] is True
-    # These functions are verified in the current diff but absent from the older index.
-    assert by_name["export_repo_info_db_path"]["indexed"] is False
-    assert by_name["_discover_per_package_repo_info_paths"]["indexed"] is False
-    assert by_name["_refresh_movy_analysis_db_paths"]["indexed"] is False
+    # These functions are verified in the current diff and present in the refreshed index.
+    assert by_name["export_repo_info_db_path"]["indexed"] is True
+    assert by_name["_discover_per_package_repo_info_paths"]["indexed"] is True
+    assert by_name["_refresh_movy_analysis_db_paths"]["indexed"] is True
     assert report["per_package_reader"]["present_in_current_diff"] is True
     tree_refs = {row["symbol"]: row for row in report["tree_sitter"]["source_functions"]}
     assert tree_refs["_try_init_tree_sitter_move"]["indexed"] is True

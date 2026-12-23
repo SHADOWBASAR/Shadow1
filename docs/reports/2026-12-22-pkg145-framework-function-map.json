@@ -1,8 +1,8 @@
 {
   "task_id": "PKG-145-FRAMEWORK-AST-MAP-20261222",
   "schema_version": "pkg145-framework-function-map-v1",
-  "generated_at": "2026-12-23T03:53:20+00:00",
-  "generated_at_utc": "2026-12-23T03:53:20+00:00",
+  "generated_at": "2026-12-23T03:55:35+00:00",
+  "generated_at_utc": "2026-12-23T03:55:35+00:00",
   "categories": [
     "movy_v0_0_4",
     "bus_ipc",
@@ -13,11 +13,11 @@
     "per_package_reader"
   ],
   "source_revision": {
-    "commit": "add4e53b58c1f59724b484800b8501d6c738af0e",
-    "worktree_dirty": false,
+    "commit": "4e6550f9a48ff3497025b64fbf8e35366b07072d",
+    "worktree_dirty": true,
     "index_schema_version": "2026-11-24-4tables",
     "index_path": "C:\\Users\\User\\Desktop\\Shadow1-openclaw-wt\\docs\\memory\\WORKTREE_AST_AND_WIRING_INDEX.json",
-    "index_sha256": "7ee7858245439a0de9b3acab18ceb65ba09afa920d833bcc9eae978618359804",
+    "index_sha256": "db290fecb67fd5164d5b074fd4fe97433d7b66bd9a8d581e9b484959ff8380be",
     "index_counts": {
       "rust_controller_src_modules": 28,
       "bound_local_crates": 35,
@@ -31,16 +31,16 @@
       "python_quality_atlas_modules": 9,
       "python_research_pilot_dirs": 4,
       "python_research_pilot_modules": 13,
-      "active_referenced_scripts": 79,
+      "active_referenced_scripts": 80,
       "unreferenced_auxiliary_scripts_do_not_extend": 6,
-      "symbols_catalog_entries": 7032,
+      "symbols_catalog_entries": 7112,
       "call_edges_entries": 105,
       "dataflow_and_schemas_entries": 21,
       "blast_radius_view_entries": 13
     },
     "canonical_index_rebuilt": false,
     "second_full_scan": false,
-    "checkout_head_observed": "4e6550f9a48ff3497025b64fbf8e35366b07072d",
+    "checkout_head_observed": "f4055b2d91a24570f28d198208159701eca2ea3b",
     "index_differs_from_checkout_head": true
   },
   "index_counts": {
@@ -56,15 +56,15 @@
     "python_quality_atlas_modules": 9,
     "python_research_pilot_dirs": 4,
     "python_research_pilot_modules": 13,
-    "active_referenced_scripts": 79,
+    "active_referenced_scripts": 80,
     "unreferenced_auxiliary_scripts_do_not_extend": 6,
-    "symbols_catalog_entries": 7032,
+    "symbols_catalog_entries": 7112,
     "call_edges_entries": 105,
     "dataflow_and_schemas_entries": 21,
     "blast_radius_view_entries": 13
   },
   "checkout_observation": {
-    "head": "4e6550f9a48ff3497025b64fbf8e35366b07072d",
+    "head": "f4055b2d91a24570f28d198208159701eca2ea3b",
     "branch": "feat/openclaw-sync",
     "dirty": true,
     "diff_paths": [],
@@ -96,7 +96,7 @@
       {
         "path": "edge_memory/kuzu_cpg_engine.py",
         "symbol": "_try_init_tree_sitter_move",
-        "line": 5634,
+        "line": 5643,
         "kind": "fn",
         "status": "[NATIV-KERN]",
         "indexed": true,
@@ -159,7 +159,7 @@
       {
         "path": "edge_memory/kuzu_cpg_engine.py",
         "symbol": "_try_init_tree_sitter_move",
-        "line": 5634,
+        "line": 5643,
         "kind": "fn",
         "status": "[NATIV-KERN]",
         "indexed": true,
@@ -232,7 +232,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_trace_tx",
-            "line": 660,
+            "line": 673,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -252,7 +252,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -318,7 +318,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_multi_role_movy_commands",
-            "line": 1984,
+            "line": 2008,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -373,7 +373,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_fuzz_one",
-            "line": 564,
+            "line": 577,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -393,7 +393,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -445,7 +445,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_sui_test",
-            "line": 593,
+            "line": 606,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -456,7 +456,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_extended_movy_role_commands",
-            "line": 1833,
+            "line": 1857,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -465,7 +465,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -516,7 +516,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_build_deploy",
-            "line": 630,
+            "line": 643,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -536,7 +536,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -591,7 +591,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_replay_seed",
-            "line": 532,
+            "line": 545,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -611,7 +611,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -683,7 +683,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -748,7 +748,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_graph",
-            "line": 664,
+            "line": 677,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -768,7 +768,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_extended_movy_role_commands",
-            "line": 1833,
+            "line": 1857,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -777,7 +777,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -838,7 +838,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_graph",
-            "line": 664,
+            "line": 677,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -858,7 +858,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_extended_movy_role_commands",
-            "line": 1833,
+            "line": 1857,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -867,7 +867,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -939,7 +939,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_azure_heavy_non_fuzz_movy_commands",
-            "line": 1930,
+            "line": 1954,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -948,7 +948,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1037,7 +1037,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_trace_tx",
-            "line": 660,
+            "line": 673,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1057,7 +1057,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1123,7 +1123,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_multi_role_movy_commands",
-            "line": 1984,
+            "line": 2008,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1178,7 +1178,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_fuzz_one",
-            "line": 564,
+            "line": 577,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1198,7 +1198,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1250,7 +1250,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_sui_test",
-            "line": 593,
+            "line": 606,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1261,7 +1261,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_extended_movy_role_commands",
-            "line": 1833,
+            "line": 1857,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1270,7 +1270,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1321,7 +1321,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_build_deploy",
-            "line": 630,
+            "line": 643,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1341,7 +1341,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1396,7 +1396,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_replay_seed",
-            "line": 532,
+            "line": 545,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1416,7 +1416,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1488,7 +1488,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1553,7 +1553,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_graph",
-            "line": 664,
+            "line": 677,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1573,7 +1573,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_extended_movy_role_commands",
-            "line": 1833,
+            "line": 1857,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1582,7 +1582,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1643,7 +1643,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_graph",
-            "line": 664,
+            "line": 677,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1663,7 +1663,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_extended_movy_role_commands",
-            "line": 1833,
+            "line": 1857,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1672,7 +1672,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1744,7 +1744,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_azure_heavy_non_fuzz_movy_commands",
-            "line": 1930,
+            "line": 1954,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1753,7 +1753,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -1839,7 +1839,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_trace_tx",
-          "line": 660,
+          "line": 673,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -1859,7 +1859,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "run_cycle",
-          "line": 734,
+          "line": 747,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -1925,7 +1925,7 @@
         {
           "path": "scripts/movy_dual_solver_sync_orchestrator.py",
           "symbol": "build_multi_role_movy_commands",
-          "line": 1984,
+          "line": 2008,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -1980,7 +1980,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_fuzz_one",
-          "line": 564,
+          "line": 577,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2000,7 +2000,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "run_cycle",
-          "line": 734,
+          "line": 747,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2052,7 +2052,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_sui_test",
-          "line": 593,
+          "line": 606,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2063,7 +2063,7 @@
         {
           "path": "scripts/movy_dual_solver_sync_orchestrator.py",
           "symbol": "build_extended_movy_role_commands",
-          "line": 1833,
+          "line": 1857,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2072,7 +2072,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "run_cycle",
-          "line": 734,
+          "line": 747,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2123,7 +2123,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_build_deploy",
-          "line": 630,
+          "line": 643,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2143,7 +2143,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "run_cycle",
-          "line": 734,
+          "line": 747,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2198,7 +2198,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_replay_seed",
-          "line": 532,
+          "line": 545,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2218,7 +2218,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "run_cycle",
-          "line": 734,
+          "line": 747,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2290,7 +2290,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "run_cycle",
-          "line": 734,
+          "line": 747,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2355,7 +2355,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_graph",
-          "line": 664,
+          "line": 677,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2375,7 +2375,7 @@
         {
           "path": "scripts/movy_dual_solver_sync_orchestrator.py",
           "symbol": "build_extended_movy_role_commands",
-          "line": 1833,
+          "line": 1857,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2384,7 +2384,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "run_cycle",
-          "line": 734,
+          "line": 747,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2445,7 +2445,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_graph",
-          "line": 664,
+          "line": 677,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2465,7 +2465,7 @@
         {
           "path": "scripts/movy_dual_solver_sync_orchestrator.py",
           "symbol": "build_extended_movy_role_commands",
-          "line": 1833,
+          "line": 1857,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2474,7 +2474,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "run_cycle",
-          "line": 734,
+          "line": 747,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2546,7 +2546,7 @@
         {
           "path": "scripts/movy_dual_solver_sync_orchestrator.py",
           "symbol": "build_azure_heavy_non_fuzz_movy_commands",
-          "line": 1930,
+          "line": 1954,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2555,7 +2555,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "run_cycle",
-          "line": 734,
+          "line": 747,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2627,7 +2627,7 @@
         {
           "path": "rust_controller/src/storage_router.rs",
           "symbol": "enqueue_validation_job",
-          "line": 6783,
+          "line": 7129,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2645,7 +2645,7 @@
         {
           "path": "scripts/ops/cross_framework_orchestration_bridge.py",
           "symbol": "run_cross_framework_bridge",
-          "line": 227,
+          "line": 250,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -2674,7 +2674,7 @@
         {
           "path": "scripts/movy_dual_solver_sync_orchestrator.py",
           "symbol": "schedule_pending_second_solver_checks",
-          "line": 249,
+          "line": 272,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3098,7 +3098,7 @@
         {
           "path": "rust_controller/src/storage_router.rs",
           "symbol": "enqueue_validation_job",
-          "line": 6783,
+          "line": 7129,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3116,7 +3116,7 @@
         {
           "path": "scripts/ops/cross_framework_orchestration_bridge.py",
           "symbol": "run_cross_framework_bridge",
-          "line": 227,
+          "line": 250,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3205,7 +3205,7 @@
         {
           "path": "rust_controller/src/bandit_policy.rs",
           "symbol": "evaluate_bandit_outcome",
-          "line": 692,
+          "line": 723,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3228,7 +3228,7 @@
         {
           "path": "edge_memory/ladybug_graph_engine.py",
           "symbol": "LadybugGraphEngine",
-          "line": 161,
+          "line": 183,
           "kind": "class",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3239,7 +3239,7 @@
         {
           "path": "edge_memory/ladybug_graph_engine.py",
           "symbol": "query_active_nodes_for_version",
-          "line": 393,
+          "line": 608,
           "kind": "method",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3265,7 +3265,7 @@
         {
           "path": "edge_memory/kuzu_cpg_engine.py",
           "symbol": "main_cli",
-          "line": 5306,
+          "line": 5315,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3276,7 +3276,7 @@
         {
           "path": "edge_memory/kuzu_cpg_engine.py",
           "symbol": "validate_store_provenance_readback",
-          "line": 300,
+          "line": 309,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3363,7 +3363,7 @@
         {
           "path": "edge_memory/ladybug_graph_engine.py",
           "symbol": "export_l2_arrow_ipc",
-          "line": 610,
+          "line": 1385,
           "kind": "method",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3498,7 +3498,7 @@
         {
           "path": "rust_controller/src/storage_router.rs",
           "symbol": "query_helix_graph_vector_readonly",
-          "line": 7003,
+          "line": 7349,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3524,7 +3524,7 @@
         {
           "path": "edge_memory/sync_unified_multi_graph.py",
           "symbol": "sync_duckdb_pgq_store",
-          "line": 4821,
+          "line": 4905,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3535,7 +3535,7 @@
         {
           "path": "edge_memory/sync_unified_multi_graph.py",
           "symbol": "query_duckpgq_any_shortest_paths",
-          "line": 5326,
+          "line": 5410,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3572,7 +3572,7 @@
         {
           "path": "rust_controller/src/storage_router.rs",
           "symbol": "persist_cpg_ast_nodes",
-          "line": 1522,
+          "line": 1728,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3659,7 +3659,7 @@
         {
           "path": "rust_controller/src/bandit_policy.rs",
           "symbol": "evaluate_bandit_outcome",
-          "line": 692,
+          "line": 723,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3686,7 +3686,7 @@
         {
           "path": "edge_memory/ladybug_graph_engine.py",
           "symbol": "export_l2_arrow_ipc",
-          "line": 610,
+          "line": 1385,
           "kind": "method",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3695,7 +3695,7 @@
         {
           "path": "scripts/ops/cross_framework_orchestration_bridge.py",
           "symbol": "run_cross_framework_bridge",
-          "line": 227,
+          "line": 250,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3715,7 +3715,7 @@
         {
           "path": "edge_memory/ladybug_graph_engine.py",
           "symbol": "query_active_nodes_for_version",
-          "line": 393,
+          "line": 608,
           "kind": "method",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3724,7 +3724,7 @@
         {
           "path": "edge_memory/ladybug_graph_engine.py",
           "symbol": "query_similar_cpg_nodes",
-          "line": 487,
+          "line": 702,
           "kind": "method",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3871,7 +3871,7 @@
         {
           "path": "edge_memory/kuzu_cpg_engine.py",
           "symbol": "main_cli",
-          "line": 5306,
+          "line": 5315,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3880,7 +3880,7 @@
         {
           "path": "rust_controller/src/storage_router.rs",
           "symbol": "persist_cpg_ast_nodes",
-          "line": 1522,
+          "line": 1728,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -3891,7 +3891,7 @@
         {
           "path": "edge_memory/kuzu_cpg_engine.py",
           "symbol": "validate_store_provenance_readback",
-          "line": 300,
+          "line": 309,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -4080,7 +4080,7 @@
         {
           "path": "edge_memory/sync_unified_multi_graph.py",
           "symbol": "verify_helixdb_hybrid_vector_to_graph_gate",
-          "line": 5671,
+          "line": 5755,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -4089,7 +4089,7 @@
         {
           "path": "rust_controller/src/storage_router.rs",
           "symbol": "query_helix_graph_vector_readonly",
-          "line": 7003,
+          "line": 7349,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -4115,7 +4115,7 @@
         {
           "path": "edge_memory/sync_unified_multi_graph.py",
           "symbol": "sync_duckdb_pgq_store",
-          "line": 4821,
+          "line": 4905,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -4135,7 +4135,7 @@
         {
           "path": "edge_memory/sync_unified_multi_graph.py",
           "symbol": "query_duckpgq_any_shortest_paths",
-          "line": 5326,
+          "line": 5410,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -4253,7 +4253,7 @@
           {
             "path": "rust_controller/src/storage_router.rs",
             "symbol": "persist_cpg_ast_nodes",
-            "line": 1522,
+            "line": 1728,
             "kind": "pub_fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -4262,7 +4262,7 @@
           {
             "path": "rust_controller/src/storage_router.rs",
             "symbol": "ingest_movy_sqlite_to_kuzu",
-            "line": 1919,
+            "line": 2265,
             "kind": "pub_fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -4280,7 +4280,7 @@
           {
             "path": "rust_controller/src/storage_router.rs",
             "symbol": "query_helix_graph_vector_readonly",
-            "line": 7003,
+            "line": 7349,
             "kind": "pub_fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -4289,7 +4289,7 @@
           {
             "path": "rust_controller/src/storage_router.rs",
             "symbol": "write_movy_ipc_control",
-            "line": 4862,
+            "line": 5208,
             "kind": "pub_fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -4298,14 +4298,14 @@
           {
             "path": "rust_controller/src/storage_router.rs",
             "symbol": "enqueue_validation_job",
-            "line": 6783,
+            "line": 7129,
             "kind": "pub_fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
             "source": "symbols_catalog"
           }
         ],
-        "symbol_count_in_index": 175,
+        "symbol_count_in_index": 186,
         "source": "symbols_catalog",
         "runtime_execution": "NOT_EXECUTED"
       },
@@ -4412,7 +4412,7 @@
           {
             "path": "rust_controller/src/bandit_policy.rs",
             "symbol": "leontief_arm_prior",
-            "line": 79,
+            "line": 82,
             "kind": "pub_fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -4421,7 +4421,7 @@
           {
             "path": "rust_controller/src/bandit_policy.rs",
             "symbol": "snapshot_grounded_leontief_arm_prior",
-            "line": 128,
+            "line": 131,
             "kind": "pub_fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -4430,7 +4430,7 @@
           {
             "path": "rust_controller/src/bandit_policy.rs",
             "symbol": "validate_and_cap_leontief_e1_prior",
-            "line": 243,
+            "line": 246,
             "kind": "pub_fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -4439,7 +4439,7 @@
           {
             "path": "rust_controller/src/bandit_policy.rs",
             "symbol": "evaluate_bandit_outcome",
-            "line": 692,
+            "line": 723,
             "kind": "pub_fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -4448,7 +4448,7 @@
           {
             "path": "rust_controller/src/bandit_policy.rs",
             "symbol": "enforce_ucb1_invariant_guardrails",
-            "line": 1019,
+            "line": 1064,
             "kind": "pub_fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -4607,7 +4607,7 @@
             "source": "symbols_catalog"
           }
         ],
-        "symbol_count_in_index": 124,
+        "symbol_count_in_index": 125,
         "source": "symbols_catalog",
         "runtime_execution": "NOT_EXECUTED"
       },
@@ -5158,7 +5158,7 @@
           {
             "path": "edge_memory/kuzu_cpg_engine.py",
             "symbol": "_try_init_tree_sitter_move",
-            "line": 5634,
+            "line": 5643,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5167,7 +5167,7 @@
           {
             "path": "edge_memory/kuzu_cpg_engine.py",
             "symbol": "compute_move_cpg_feature_vector",
-            "line": 95,
+            "line": 104,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5176,7 +5176,7 @@
           {
             "path": "edge_memory/kuzu_cpg_engine.py",
             "symbol": "read_verified_five_store_domain_vectors",
-            "line": 161,
+            "line": 170,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5185,7 +5185,7 @@
           {
             "path": "edge_memory/kuzu_cpg_engine.py",
             "symbol": "validate_store_provenance_readback",
-            "line": 300,
+            "line": 309,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5194,14 +5194,14 @@
           {
             "path": "edge_memory/kuzu_cpg_engine.py",
             "symbol": "main_cli",
-            "line": 5306,
+            "line": 5315,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
             "source": "symbols_catalog"
           }
         ],
-        "symbol_count_in_index": 107,
+        "symbol_count_in_index": 108,
         "source": "symbols_catalog",
         "runtime_execution": "NOT_EXECUTED"
       },
@@ -5214,7 +5214,7 @@
           {
             "path": "edge_memory/ladybug_graph_engine.py",
             "symbol": "import_ladybug_module",
-            "line": 60,
+            "line": 82,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5223,7 +5223,7 @@
           {
             "path": "edge_memory/ladybug_graph_engine.py",
             "symbol": "LadybugGraphEngine",
-            "line": 161,
+            "line": 183,
             "kind": "class",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5232,7 +5232,7 @@
           {
             "path": "edge_memory/ladybug_graph_engine.py",
             "symbol": "query_active_nodes_for_version",
-            "line": 393,
+            "line": 608,
             "kind": "method",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5241,7 +5241,7 @@
           {
             "path": "edge_memory/ladybug_graph_engine.py",
             "symbol": "query_similar_cpg_nodes",
-            "line": 487,
+            "line": 702,
             "kind": "method",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5250,14 +5250,14 @@
           {
             "path": "edge_memory/ladybug_graph_engine.py",
             "symbol": "export_l2_arrow_ipc",
-            "line": 610,
+            "line": 1385,
             "kind": "method",
             "status": "[NATIV-KERN]",
             "indexed": true,
             "source": "symbols_catalog"
           }
         ],
-        "symbol_count_in_index": 27,
+        "symbol_count_in_index": 33,
         "source": "symbols_catalog",
         "runtime_execution": "NOT_EXECUTED"
       },
@@ -5297,7 +5297,7 @@
           {
             "path": "edge_memory/sync_unified_multi_graph.py",
             "symbol": "sync_duckdb_pgq_store",
-            "line": 4821,
+            "line": 4905,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5306,7 +5306,7 @@
           {
             "path": "edge_memory/sync_unified_multi_graph.py",
             "symbol": "query_duckpgq_any_shortest_paths",
-            "line": 5326,
+            "line": 5410,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5671,7 +5671,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_replay_seed",
-            "line": 532,
+            "line": 545,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5680,7 +5680,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_fuzz_one",
-            "line": 564,
+            "line": 577,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5689,7 +5689,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_sui_test",
-            "line": 593,
+            "line": 606,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5698,7 +5698,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_build_deploy",
-            "line": 630,
+            "line": 643,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5707,7 +5707,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_trace_tx",
-            "line": 660,
+            "line": 673,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5716,7 +5716,7 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "build_subcommand_args_graph",
-            "line": 664,
+            "line": 677,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5725,14 +5725,14 @@
           {
             "path": "scripts/ops/movy_full_subcommand_pipeline.py",
             "symbol": "run_cycle",
-            "line": 734,
+            "line": 747,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
             "source": "symbols_catalog"
           }
         ],
-        "symbol_count_in_index": 27,
+        "symbol_count_in_index": 29,
         "source": "symbols_catalog",
         "runtime_execution": "NOT_EXECUTED"
       },
@@ -5783,7 +5783,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_extended_movy_role_commands",
-            "line": 1833,
+            "line": 1857,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5792,7 +5792,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_azure_heavy_non_fuzz_movy_commands",
-            "line": 1930,
+            "line": 1954,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5801,7 +5801,7 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "build_multi_role_movy_commands",
-            "line": 1984,
+            "line": 2008,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5810,14 +5810,14 @@
           {
             "path": "scripts/movy_dual_solver_sync_orchestrator.py",
             "symbol": "sync_movy_graphs_to_neo4j_and_kuzu",
-            "line": 3436,
+            "line": 3877,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
             "source": "symbols_catalog"
           }
         ],
-        "symbol_count_in_index": 162,
+        "symbol_count_in_index": 180,
         "source": "symbols_catalog",
         "runtime_execution": "NOT_EXECUTED"
       },
@@ -5830,7 +5830,7 @@
           {
             "path": "scripts/ops/cross_framework_orchestration_bridge.py",
             "symbol": "run_cross_framework_bridge",
-            "line": 227,
+            "line": 250,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
@@ -5839,14 +5839,14 @@
           {
             "path": "scripts/ops/cross_framework_orchestration_bridge.py",
             "symbol": "_collect_movy_and_bus",
-            "line": 167,
+            "line": 188,
             "kind": "fn",
             "status": "[NATIV-KERN]",
             "indexed": true,
             "source": "symbols_catalog"
           }
         ],
-        "symbol_count_in_index": 12,
+        "symbol_count_in_index": 13,
         "source": "symbols_catalog",
         "runtime_execution": "NOT_EXECUTED"
       },
@@ -5992,7 +5992,7 @@
         {
           "path": "rust_controller/src/storage_router.rs",
           "symbol": "persist_cpg_ast_nodes",
-          "line": 1522,
+          "line": 1728,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6001,7 +6001,7 @@
         {
           "path": "rust_controller/src/storage_router.rs",
           "symbol": "ingest_movy_sqlite_to_kuzu",
-          "line": 1919,
+          "line": 2265,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6019,7 +6019,7 @@
         {
           "path": "rust_controller/src/storage_router.rs",
           "symbol": "query_helix_graph_vector_readonly",
-          "line": 7003,
+          "line": 7349,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6028,7 +6028,7 @@
         {
           "path": "rust_controller/src/storage_router.rs",
           "symbol": "write_movy_ipc_control",
-          "line": 4862,
+          "line": 5208,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6037,14 +6037,14 @@
         {
           "path": "rust_controller/src/storage_router.rs",
           "symbol": "enqueue_validation_job",
-          "line": 6783,
+          "line": 7129,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
           "source": "symbols_catalog"
         }
       ],
-      "symbol_count_in_index": 175,
+      "symbol_count_in_index": 186,
       "source": "symbols_catalog",
       "runtime_execution": "NOT_EXECUTED"
     },
@@ -6151,7 +6151,7 @@
         {
           "path": "rust_controller/src/bandit_policy.rs",
           "symbol": "leontief_arm_prior",
-          "line": 79,
+          "line": 82,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6160,7 +6160,7 @@
         {
           "path": "rust_controller/src/bandit_policy.rs",
           "symbol": "snapshot_grounded_leontief_arm_prior",
-          "line": 128,
+          "line": 131,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6169,7 +6169,7 @@
         {
           "path": "rust_controller/src/bandit_policy.rs",
           "symbol": "validate_and_cap_leontief_e1_prior",
-          "line": 243,
+          "line": 246,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6178,7 +6178,7 @@
         {
           "path": "rust_controller/src/bandit_policy.rs",
           "symbol": "evaluate_bandit_outcome",
-          "line": 692,
+          "line": 723,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6187,7 +6187,7 @@
         {
           "path": "rust_controller/src/bandit_policy.rs",
           "symbol": "enforce_ucb1_invariant_guardrails",
-          "line": 1019,
+          "line": 1064,
           "kind": "pub_fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6346,7 +6346,7 @@
           "source": "symbols_catalog"
         }
       ],
-      "symbol_count_in_index": 124,
+      "symbol_count_in_index": 125,
       "source": "symbols_catalog",
       "runtime_execution": "NOT_EXECUTED"
     },
@@ -6897,7 +6897,7 @@
         {
           "path": "edge_memory/kuzu_cpg_engine.py",
           "symbol": "_try_init_tree_sitter_move",
-          "line": 5634,
+          "line": 5643,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6906,7 +6906,7 @@
         {
           "path": "edge_memory/kuzu_cpg_engine.py",
           "symbol": "compute_move_cpg_feature_vector",
-          "line": 95,
+          "line": 104,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6915,7 +6915,7 @@
         {
           "path": "edge_memory/kuzu_cpg_engine.py",
           "symbol": "read_verified_five_store_domain_vectors",
-          "line": 161,
+          "line": 170,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6924,7 +6924,7 @@
         {
           "path": "edge_memory/kuzu_cpg_engine.py",
           "symbol": "validate_store_provenance_readback",
-          "line": 300,
+          "line": 309,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6933,14 +6933,14 @@
         {
           "path": "edge_memory/kuzu_cpg_engine.py",
           "symbol": "main_cli",
-          "line": 5306,
+          "line": 5315,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
           "source": "symbols_catalog"
         }
       ],
-      "symbol_count_in_index": 107,
+      "symbol_count_in_index": 108,
       "source": "symbols_catalog",
       "runtime_execution": "NOT_EXECUTED"
     },
@@ -6953,7 +6953,7 @@
         {
           "path": "edge_memory/ladybug_graph_engine.py",
           "symbol": "import_ladybug_module",
-          "line": 60,
+          "line": 82,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6962,7 +6962,7 @@
         {
           "path": "edge_memory/ladybug_graph_engine.py",
           "symbol": "LadybugGraphEngine",
-          "line": 161,
+          "line": 183,
           "kind": "class",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6971,7 +6971,7 @@
         {
           "path": "edge_memory/ladybug_graph_engine.py",
           "symbol": "query_active_nodes_for_version",
-          "line": 393,
+          "line": 608,
           "kind": "method",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6980,7 +6980,7 @@
         {
           "path": "edge_memory/ladybug_graph_engine.py",
           "symbol": "query_similar_cpg_nodes",
-          "line": 487,
+          "line": 702,
           "kind": "method",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -6989,14 +6989,14 @@
         {
           "path": "edge_memory/ladybug_graph_engine.py",
           "symbol": "export_l2_arrow_ipc",
-          "line": 610,
+          "line": 1385,
           "kind": "method",
           "status": "[NATIV-KERN]",
           "indexed": true,
           "source": "symbols_catalog"
         }
       ],
-      "symbol_count_in_index": 27,
+      "symbol_count_in_index": 33,
       "source": "symbols_catalog",
       "runtime_execution": "NOT_EXECUTED"
     },
@@ -7036,7 +7036,7 @@
         {
           "path": "edge_memory/sync_unified_multi_graph.py",
           "symbol": "sync_duckdb_pgq_store",
-          "line": 4821,
+          "line": 4905,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -7045,7 +7045,7 @@
         {
           "path": "edge_memory/sync_unified_multi_graph.py",
           "symbol": "query_duckpgq_any_shortest_paths",
-          "line": 5326,
+          "line": 5410,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -7410,7 +7410,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_replay_seed",
-          "line": 532,
+          "line": 545,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -7419,7 +7419,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_fuzz_one",
-          "line": 564,
+          "line": 577,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -7428,7 +7428,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_sui_test",
-          "line": 593,
+          "line": 606,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -7437,7 +7437,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_build_deploy",
-          "line": 630,
+          "line": 643,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -7446,7 +7446,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_trace_tx",
-          "line": 660,
+          "line": 673,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -7455,7 +7455,7 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "build_subcommand_args_graph",
-          "line": 664,
+          "line": 677,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -7464,14 +7464,14 @@
         {
           "path": "scripts/ops/movy_full_subcommand_pipeline.py",
           "symbol": "run_cycle",
-          "line": 734,
+          "line": 747,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
           "source": "symbols_catalog"
         }
       ],
-      "symbol_count_in_index": 27,
+      "symbol_count_in_index": 29,
       "source": "symbols_catalog",
       "runtime_execution": "NOT_EXECUTED"
     },
@@ -7522,7 +7522,7 @@
         {
           "path": "scripts/movy_dual_solver_sync_orchestrator.py",
           "symbol": "build_extended_movy_role_commands",
-          "line": 1833,
+          "line": 1857,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -7531,7 +7531,7 @@
         {
           "path": "scripts/movy_dual_solver_sync_orchestrator.py",
           "symbol": "build_azure_heavy_non_fuzz_movy_commands",
-          "line": 1930,
+          "line": 1954,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -7540,7 +7540,7 @@
         {
           "path": "scripts/movy_dual_solver_sync_orchestrator.py",
           "symbol": "build_multi_role_movy_commands",
-          "line": 1984,
+          "line": 2008,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -7549,14 +7549,14 @@
         {
           "path": "scripts/movy_dual_solver_sync_orchestrator.py",
           "symbol": "sync_movy_graphs_to_neo4j_and_kuzu",
-          "line": 3436,
+          "line": 3877,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
           "source": "symbols_catalog"
         }
       ],
-      "symbol_count_in_index": 162,
+      "symbol_count_in_index": 180,
       "source": "symbols_catalog",
       "runtime_execution": "NOT_EXECUTED"
     },
@@ -7569,7 +7569,7 @@
         {
           "path": "scripts/ops/cross_framework_orchestration_bridge.py",
           "symbol": "run_cross_framework_bridge",
-          "line": 227,
+          "line": 250,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
@@ -7578,14 +7578,14 @@
         {
           "path": "scripts/ops/cross_framework_orchestration_bridge.py",
           "symbol": "_collect_movy_and_bus",
-          "line": 167,
+          "line": 188,
           "kind": "fn",
           "status": "[NATIV-KERN]",
           "indexed": true,
           "source": "symbols_catalog"
         }
       ],
-      "symbol_count_in_index": 12,
+      "symbol_count_in_index": 13,
       "source": "symbols_catalog",
       "runtime_execution": "NOT_EXECUTED"
     },
@@ -7651,43 +7651,43 @@
     {
       "path": "scripts/ops/movy_full_subcommand_pipeline.py",
       "symbol": "export_repo_info_db_path",
-      "line": null,
-      "kind": null,
-      "status": null,
-      "indexed": false,
-      "source": "targeted_source_contract"
+      "line": 532,
+      "kind": "fn",
+      "status": "[NATIV-KERN]",
+      "indexed": true,
+      "source": "symbols_catalog"
     },
     {
       "path": "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py",
       "symbol": "_discover_movy_analysis_db_paths",
-      "line": null,
-      "kind": null,
-      "status": null,
-      "indexed": false,
-      "source": "targeted_source_contract"
+      "line": 58,
+      "kind": "fn",
+      "status": "[NATIV-KERN]",
+      "indexed": true,
+      "source": "symbols_catalog"
     },
     {
       "path": "scripts/ops/cross_framework_orchestration_bridge.py",
       "symbol": "_discover_movy_analysis_db_paths",
-      "line": null,
-      "kind": null,
-      "status": null,
-      "indexed": false,
-      "source": "targeted_source_contract"
+      "line": 169,
+      "kind": "fn",
+      "status": "[NATIV-KERN]",
+      "indexed": true,
+      "source": "symbols_catalog"
     },
     {
       "path": "scripts/movy_dual_solver_sync_orchestrator.py",
       "symbol": "_discover_per_package_repo_info_paths",
-      "line": null,
-      "kind": null,
-      "status": null,
-      "indexed": false,
-      "source": "targeted_source_contract"
+      "line": 3283,
+      "kind": "fn",
+      "status": "[NATIV-KERN]",
+      "indexed": true,
+      "source": "symbols_catalog"
     },
     {
       "path": "scripts/movy_dual_solver_sync_orchestrator.py",
       "symbol": "select_freshest_graph_sqlite_path",
-      "line": 3022,
+      "line": 3336,
       "kind": "fn",
       "status": "[NATIV-KERN]",
       "indexed": true,
@@ -7696,7 +7696,7 @@
     {
       "path": "scripts/shadow_movy_l0_l9_engine.py",
       "symbol": "discover_harvest_artifacts",
-      "line": 4371,
+      "line": 4376,
       "kind": "method",
       "status": "[NATIV-KERN]",
       "indexed": true,
@@ -7705,16 +7705,16 @@
     {
       "path": "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py",
       "symbol": "_refresh_movy_analysis_db_paths",
-      "line": null,
-      "kind": null,
-      "status": null,
-      "indexed": false,
-      "source": "targeted_source_contract"
+      "line": 78,
+      "kind": "fn",
+      "status": "[NATIV-KERN]",
+      "indexed": true,
+      "source": "symbols_catalog"
     },
     {
       "path": "rust_controller/src/bandit_policy.rs",
       "symbol": "evaluate_bandit_outcome",
-      "line": 692,
+      "line": 723,
       "kind": "pub_fn",
       "status": "[NATIV-KERN]",
       "indexed": true,
@@ -7737,7 +7737,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 310,
+        "line": 313,
         "status": "[NATIV-KERN]"
       },
       {
@@ -7745,7 +7745,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 424,
+        "line": 427,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8009,7 +8009,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 1155,
+        "line": 1188,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8017,7 +8017,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 9071,
+        "line": 9104,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8025,7 +8025,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 9159,
+        "line": 9192,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8033,7 +8033,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 9196,
+        "line": 9229,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8041,7 +8041,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 9650,
+        "line": 9683,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8049,7 +8049,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 9694,
+        "line": 9727,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8057,7 +8057,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 9842,
+        "line": 9875,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8065,7 +8065,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 10022,
+        "line": 10055,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8073,7 +8073,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 11051,
+        "line": 11084,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8081,7 +8081,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 11324,
+        "line": 11357,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8089,7 +8089,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 11776,
+        "line": 11809,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8123,7 +8123,7 @@
         "kind": "fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 681,
+        "line": 712,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8331,7 +8331,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 8175,
+        "line": 8208,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8339,7 +8339,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 9236,
+        "line": 9269,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8347,7 +8347,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 9512,
+        "line": 9545,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8355,7 +8355,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 10812,
+        "line": 10845,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8363,7 +8363,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 11177,
+        "line": 11210,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8371,7 +8371,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 11594,
+        "line": 11627,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8829,7 +8829,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 8513,
+        "line": 8546,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8837,7 +8837,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 9159,
+        "line": 9192,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8845,7 +8845,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 9196,
+        "line": 9229,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8853,7 +8853,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 11372,
+        "line": 11405,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8895,7 +8895,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 26,
+        "line": 29,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8903,7 +8903,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 49,
+        "line": 52,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8911,7 +8911,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 59,
+        "line": 62,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8919,7 +8919,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 79,
+        "line": 82,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8927,7 +8927,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 128,
+        "line": 131,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8935,7 +8935,7 @@
         "kind": "fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 181,
+        "line": 184,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8943,7 +8943,7 @@
         "kind": "fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 222,
+        "line": 225,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8951,7 +8951,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 243,
+        "line": 246,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8959,7 +8959,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 248,
+        "line": 251,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8967,7 +8967,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 310,
+        "line": 313,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8975,7 +8975,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 424,
+        "line": 427,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8983,7 +8983,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 433,
+        "line": 436,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8991,7 +8991,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 448,
+        "line": 451,
         "status": "[NATIV-KERN]"
       },
       {
@@ -8999,7 +8999,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 487,
+        "line": 496,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9007,7 +9007,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 492,
+        "line": 501,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9015,7 +9015,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 514,
+        "line": 537,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9023,7 +9023,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 524,
+        "line": 548,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9031,7 +9031,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 539,
+        "line": 563,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9039,7 +9039,7 @@
         "kind": "fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 552,
+        "line": 576,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9047,7 +9047,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 558,
+        "line": 582,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9055,7 +9055,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 576,
+        "line": 601,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9063,7 +9063,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 630,
+        "line": 660,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9071,7 +9071,7 @@
         "kind": "fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 676,
+        "line": 707,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9079,7 +9079,7 @@
         "kind": "fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 681,
+        "line": 712,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9087,7 +9087,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 692,
+        "line": 723,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9095,7 +9095,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 878,
+        "line": 918,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9103,7 +9103,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 909,
+        "line": 954,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9111,7 +9111,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 968,
+        "line": 1013,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9119,7 +9119,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 996,
+        "line": 1041,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9127,7 +9127,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 1019,
+        "line": 1064,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9135,7 +9135,7 @@
         "kind": "struct",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 149,
+        "line": 152,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9143,7 +9143,7 @@
         "kind": "struct",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 203,
+        "line": 206,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9151,7 +9151,7 @@
         "kind": "struct",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 289,
+        "line": 292,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9159,7 +9159,7 @@
         "kind": "struct",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 470,
+        "line": 473,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9167,7 +9167,7 @@
         "kind": "struct",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 481,
+        "line": 490,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9175,7 +9175,7 @@
         "kind": "enum",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 620,
+        "line": 649,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9183,7 +9183,7 @@
         "kind": "struct",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 644,
+        "line": 675,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9191,7 +9191,7 @@
         "kind": "struct",
         "crate_or_pkg": "bandit_policy",
         "path": "rust_controller/src/bandit_policy.rs",
-        "line": 665,
+        "line": 696,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9207,7 +9207,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 8611,
+        "line": 8644,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9691,7 +9691,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 1135,
+        "line": 1168,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9699,7 +9699,7 @@
         "kind": "pub_fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 8249,
+        "line": 8282,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9707,7 +9707,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 11177,
+        "line": 11210,
         "status": "[NATIV-KERN]"
       },
       {
@@ -9715,7 +9715,7 @@
         "kind": "fn",
         "crate_or_pkg": "main",
         "path": "rust_controller/src/main.rs",
-        "line": 11324,
+        "line": 11357,
         "status": "[NATIV-KERN]"
       },
       {
@@ -10095,7 +10095,7 @@
       {
         "path": "scripts/movy_dual_solver_sync_orchestrator.py",
         "symbol": "sync_movy_graphs_to_neo4j_and_kuzu",
-        "line": 3436,
+        "line": 3877,
         "kind": "fn",
         "status": "[NATIV-KERN]",
         "indexed": true,
@@ -10116,43 +10116,43 @@
       {
         "path": "scripts/ops/movy_full_subcommand_pipeline.py",
         "symbol": "export_repo_info_db_path",
-        "line": null,
-        "kind": null,
-        "status": null,
-        "indexed": false,
-        "source": "targeted_source_contract"
+        "line": 532,
+        "kind": "fn",
+        "status": "[NATIV-KERN]",
+        "indexed": true,
+        "source": "symbols_catalog"
       },
       {
         "path": "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py",
         "symbol": "_discover_movy_analysis_db_paths",
-        "line": null,
-        "kind": null,
-        "status": null,
-        "indexed": false,
-        "source": "targeted_source_contract"
+        "line": 58,
+        "kind": "fn",
+        "status": "[NATIV-KERN]",
+        "indexed": true,
+        "source": "symbols_catalog"
       },
       {
         "path": "scripts/ops/cross_framework_orchestration_bridge.py",
         "symbol": "_discover_movy_analysis_db_paths",
-        "line": null,
-        "kind": null,
-        "status": null,
-        "indexed": false,
-        "source": "targeted_source_contract"
+        "line": 169,
+        "kind": "fn",
+        "status": "[NATIV-KERN]",
+        "indexed": true,
+        "source": "symbols_catalog"
       },
       {
         "path": "scripts/movy_dual_solver_sync_orchestrator.py",
         "symbol": "_discover_per_package_repo_info_paths",
-        "line": null,
-        "kind": null,
-        "status": null,
-        "indexed": false,
-        "source": "targeted_source_contract"
+        "line": 3283,
+        "kind": "fn",
+        "status": "[NATIV-KERN]",
+        "indexed": true,
+        "source": "symbols_catalog"
       },
       {
         "path": "scripts/movy_dual_solver_sync_orchestrator.py",
         "symbol": "select_freshest_graph_sqlite_path",
-        "line": 3022,
+        "line": 3336,
         "kind": "fn",
         "status": "[NATIV-KERN]",
         "indexed": true,
@@ -10161,7 +10161,7 @@
       {
         "path": "scripts/shadow_movy_l0_l9_engine.py",
         "symbol": "discover_harvest_artifacts",
-        "line": 4371,
+        "line": 4376,
         "kind": "method",
         "status": "[NATIV-KERN]",
         "indexed": true,
@@ -10170,16 +10170,16 @@
       {
         "path": "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py",
         "symbol": "_refresh_movy_analysis_db_paths",
-        "line": null,
-        "kind": null,
-        "status": null,
-        "indexed": false,
-        "source": "targeted_source_contract"
+        "line": 78,
+        "kind": "fn",
+        "status": "[NATIV-KERN]",
+        "indexed": true,
+        "source": "symbols_catalog"
       },
       {
         "path": "rust_controller/src/bandit_policy.rs",
         "symbol": "evaluate_bandit_outcome",
-        "line": 692,
+        "line": 723,
         "kind": "pub_fn",
         "status": "[NATIV-KERN]",
         "indexed": true,
