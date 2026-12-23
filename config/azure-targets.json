@@ -1,15 +1,15 @@
 {
   "schema_version": 2,
   "verified_on": "2026-12-23",
-  "status": "PKG146_DEPLOYMENT_IN_PROGRESS_AZURE_ONLY",
+  "status": "PKG147_PRIMARY_RUNTIME_ACCEPTANCE_IN_PROGRESS_AZURE_ONLY",
   "runtime_health": {
     "verified_on": "2026-12-23",
-    "primary": "SSH_READBACK_AVAILABLE; Azure VM Agent readiness not independently proven; GCC-13b build and cutover pending",
+    "primary": "172.191.172.47 SSH_READBACK_OK at 22f4fa7d; controller/movy hashes and active units verified; Prover, build-lint, Movy zombies, gRPC timeout, protocol replay and full Writer->Reader->Effect acceptance remain open",
     "heavy_verifier": "CUTOVER_OK at 46516c41; Hy 1.0.0 and move.so built; productive Skry E1 scan with 45 rules/14 findings; cross-node acceptance open",
-    "replacement_task": "PKG-146 replacement created after what-if; Primary cutover and full runtime acceptance remain pending",
+    "replacement_task": "PKG-147 new Primary runtime acceptance and dual-Azure feedback verification in progress; no E2/E3 or full-loop promotion",
     "note": "Additive health readback; active topology is updated, but no E2/E3 or full-loop acceptance is implied"
   },
-  "active_note": "PKG-146 Dual-Azure topology: Primary shadow-azure-primary (20.91.202.61, Sub 0783ba1b-973f-4a99-aede-3fb021c85285, RG shadow2222, swedencentral) & replacement Heavy Verifier shadow-vm2-replacement (20.83.33.78, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73, RG shads, centralus, Standard_E8ds_v6); gcp-spot-recovery 48.217.232.252 and all GCP runtime are historical; 40.90.237.97 and 20.55.83.42 archived.",
+  "active_note": "PKG-147 Dual-Azure topology: Azure resource vm2 with guest hostname shadow-azure-primary (172.191.172.47, Sub 40b755f7-9d78-42f0-aff7-fd39635569ae, RG shad2333, eastus, Standard_E8bds_v6) & Heavy Verifier shadow-vm2-replacement (20.83.33.78, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73, RG shads, centralus, Standard_E8ds_v6); previous Primary 20.91.202.61 remains blocked/historical; all GCP runtime is historical; 40.90.237.97 and 20.55.83.42 archived.",
   "cloud_provider": "azure",
   "artifact_sync": {
     "storage_account": "stshadow22220783ba",
@@ -18,36 +18,48 @@
     "resource_group": "shadow2222",
     "account_url": "https://stshadow22220783ba.blob.core.windows.net"
   },
-  "resource_group": "shadow2222",
-  "region": "swedencentral",
-  "subscription_id": "0783ba1b-973f-4a99-aede-3fb021c85285",
+  "resource_group": "shad2333",
+  "region": "eastus",
+  "subscription_id": "40b755f7-9d78-42f0-aff7-fd39635569ae",
   "subscription_name": "Azure subscription 1",
   "vm": {
-    "name": "shadow-azure-primary",
-    "sku": "Standard_E8ds_v6",
+    "name": "vm2",
+    "hostname": "shadow-azure-primary",
+    "sku": "Standard_E8bds_v6",
     "fallback_sku": "Standard_E8ds_v4",
     "vcpus": 8,
     "memory_gib": 64,
-    "public_ip": "20.91.202.61",
-    "ip_resource_name": "ip-shadow-azure-primary",
+    "public_ip": "172.191.172.47",
+    "ip_resource_name": "vm2-ip",
     "ssh_user": "azureuser",
     "node_role": "azure_primary_multirole",
     "os_disk_gb": 128,
     "data_disks": [
       {
-        "name": "disk-shadow-recovery-data",
-        "size_gb": 256,
+        "name": "vm2_DataDisk_0",
+        "device": "nvme0n2",
+        "size_gb": 512,
         "mount_path": "/srv/shadow",
-        "delete_option": "Detach"
+        "delete_option": "Detach",
+        "storage_account_type": "PremiumV2_LRS",
+        "persistence": "AZURE_MANAGED_PERSISTENT"
       },
       {
-        "name": "disk-shadow-recovery-worker",
-        "size_gb": 256,
+        "name": "nvme1n1",
+        "device": "nvme1n1",
+        "size_gb": 440,
         "mount_path": "/mnt/shadow-expansion",
-        "delete_option": "Detach"
+        "delete_option": "NOT_APPLICABLE_LOCAL_TEMPORARY",
+        "persistence": "LOCAL_TEMPORARY_REBUILD_ONLY",
+        "contents": "pkg147_controller_target, pkg147_movy_target, pkg147_toolchain; no sole-copy productive data",
+        "restore_policy": "Rebuild from pinned source; do not use as the only backup or restore source"
       }
     ],
-    "max_movy_workers": 6
+    "max_movy_workers": 6,
+    "verified_commit": "22f4fa7d333e2c7fc636615830651adb414bcb7f",
+    "controller_sha256": "be3450ec99b9e996e47ac23c3ec5d584cbbdad1ab4f24aa110a559765c8e30fa",
+    "movy_sha256": "c5909e51ab46cd7b347bc0b249153fff31883c831ef9be3d5a24cae7304197a1",
+    "previous_primary": "shadow-azure-primary 20.91.202.61 (SSH banner timeout; historical, no cutover performed there)"
   },
   "heavy_verifier_vm": {
     "name": "shadow-vm2-replacement",
@@ -77,10 +89,11 @@
   ],
   "isolation_layers": {
     "layer_a_ref_readonly": "/srv/shadow/ref",
-    "layer_b_stage_nvme": "/mnt/shadow-stage",
+    "layer_b_stage_nvme": "/srv/shadow/staging/pkg147_deploy_22f4fa7d/Shadow1_22f4fa7d",
     "layer_c_active_release": "/opt/shadow/current",
     "data_root": "/srv/shadow/prod",
     "expansion_root": "/mnt/shadow-expansion",
+    "expansion_persistence": "LOCAL_TEMPORARY_REBUILD_ONLY",
     "ipc_root_shm": "/dev/shm/shadow_ipc",
     "checkpoint_root": "/srv/shadow/ref/checkpoint_full"
   },
@@ -89,9 +102,11 @@
     "shadow-prometheus-exporter.service",
     "shadow-movy-orchestrator.service",
     "shadow-leontief-ucb-loop.service",
-    "openclaw-node.service",
+    "shadow-formal-worker.service",
+    "shadow-static-decompile-loop.service",
     "sui-fork-9002.service",
-    "sui-fork-9006.service"
+    "sui-fork-9006.service",
+    "neo4j.service"
   ],
   "memory_and_ai_fabric": {
     "cosmos_db_account": "cosmosdbshadow22220783ba",

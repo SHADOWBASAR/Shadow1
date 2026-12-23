@@ -1,8 +1,8 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-23T13:55:00Z",
-  "active_pkg": "PKG-146",
-  "completed_through_pkg": "PKG-145",
+  "updated_at": "2026-12-23T19:40:00Z",
+  "active_pkg": "PKG-147",
+  "completed_through_pkg": "PKG-146",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
   "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–46 in docs/plans/sections/README.md & docs/plans/canonical_brain_plans/README.md)",
   "active_stage_dir": "docs/plans/stages",
@@ -39,7 +39,8 @@
     "STAGE-27: PKG-134/136/137 (SHADOW v27.0/v27.1 Azure Auth Singleton, LadybugDB 0.24.0 L2 + NaviX + Arrow IPC v2, ArcadeDB >=26.10.1 Guard, Event-Reset UCB + Defensive Sparse-Leontief, Zero-Overwrite Monotonic 4-Node Sync & Cross-Framework Bridge — LIVE)",
     "STAGE-28: PKG-138/139/140 (SHADOW v27.3 Phase 1 schemars/lefthook/5-JSON Auto-Sync/40-char SHAs/research pilots, Phase 3 kuzu_cache Strangler-Fig/Tokio async/nextest/uv.lock/VM1+VM2 LadybugDB cutover, Phase 5 MAF CosmosCheckpointStorage/OTel GenAI/Direct OTLP ShadowAcceptance_CL/Grafana 60s/DevTest Labs Bicep/24h-Soak — VERIFIED)",
     "STAGE-28B: PKG-141..144 (OpenClaw source/SSOT follow-up; PKG-141..143 source fixes, PKG-144 independent source review passed — VERIFIED, source/SSOT only)",
-    "STAGE-28C: PKG-146 (Azure replacement VM, controlled deployment, AST/SSOT refresh and Writer->Reader->Effect acceptance — IN PROGRESS; E2=0, E3=0, full_loop_accepted=false)"
+    "STAGE-28C: PKG-146 (Azure replacement VM2, controlled deployment, AST/SSOT refresh and productive Skry E1 — DONE; previous Primary remained SSH-blocked and is superseded by PKG-147)",
+    "STAGE-28D: PKG-147 (new Azure Primary 172.191.172.47, full framework/graph/feedback runtime acceptance and dual-Azure sync — IN PROGRESS; E2=0, E3=0, full_loop_accepted=false)"
   ],
   "planes": {
     "DEVELOPMENT": {
@@ -70,21 +71,27 @@
     },
     "STAGING_AZURE": {
       "role": "Pre-cutover VM compile, sync-manifest verification & canary check before touching /opt/shadow/current",
-      "host": "shadow-azure-primary (20.91.202.61, swedencentral, RG shadow2222, Sub 0783ba1b-973f-4a99-aede-3fb021c85285)",
+      "host": "vm2 / guest shadow-azure-primary (172.191.172.47, eastus, RG shad2333, Sub 40b755f7-9d78-42f0-aff7-fd39635569ae)",
       "historical_archive_node": "40.90.237.97 (DEALLOCATED_HISTORICAL, shadow-control)",
-      "path": "/mnt/shadow-stage/Shadow1",
-      "verified_stage_dir": "/mnt/shadow-stage/Shadow1_d37939dd",
+      "path": "/srv/shadow/staging/pkg147_deploy_22f4fa7d/Shadow1_22f4fa7d",
+      "verified_stage_dir": "/srv/shadow/staging/pkg147_deploy_22f4fa7d/Shadow1_22f4fa7d",
       "sync_mechanism": "git bundle + gitops_guard.py sync-manifest -> verify-sync"
     },
     "PRODUCTION_AZURE_PRIMARY": {
-      "role": "Active Azure Primary Multi-Role Spot+Persistent-SSD Node (shadow-azure-primary, Standard_E8ds_v6/v4, 128 GB OS SSD + 2x256 GB Detach SSDs on /srv/shadow & /mnt/shadow-expansion, swedencentral, SHADOW_NODE_ROLE=azure_primary_multirole)",
-      "host": "shadow-azure-primary (public IP 20.91.202.61, azureuser, swedencentral, RG shadow2222, Sub 0783ba1b-973f-4a99-aede-3fb021c85285)",
+      "role": "PKG-147 Active Azure Primary Multi-Role Node (Azure resource vm2, guest shadow-azure-primary, Standard_E8bds_v6, 128 GB OS SSD + persistent 512 GB PremiumV2_LRS vm2_DataDisk_0 on /srv/shadow + local temporary 440 GB NVMe on /mnt/shadow-expansion for rebuild-only build/toolchain artifacts, eastus, SHADOW_NODE_ROLE=azure_primary_multirole)",
+      "host": "vm2 / guest shadow-azure-primary (public IP 172.191.172.47, azureuser, eastus, RG shad2333, Sub 40b755f7-9d78-42f0-aff7-fd39635569ae)",
+      "verified_commit": "22f4fa7d333e2c7fc636615830651adb414bcb7f",
+      "verified_controller_sha256": "be3450ec99b9e996e47ac23c3ec5d584cbbdad1ab4f24aa110a559765c8e30fa",
+      "verified_movy_sha256": "c5909e51ab46cd7b347bc0b249153fff31883c831ef9be3d5a24cae7304197a1",
       "active_services_and_timers": [
         "shadow-rust-controller.service",
         "shadow-movy-orchestrator.service",
         "shadow-leontief-ucb-loop.service",
+        "shadow-formal-worker.service (active; NRestarts=51 at readback)",
+        "shadow-static-decompile-loop.service",
         "shadow-prometheus-exporter.service (:9101)",
-        "openclaw-node.service"
+        "sui-fork-9002.service / sui-fork-9006.service",
+        "neo4j.service (loopback :7474/:7687)"
       ],
       "memory_and_ai_fabric": {
         "cosmos_db": "cosmosdbshadow22220783ba",
@@ -93,8 +100,9 @@
         "log_analytics": "log-shadowsdsd-vnseyws44exd2",
         "app_insights": "appi-shadowsdsd-3827"
       },
-      "operational_status": "ACTIVE_RUNNING_V25_2 (Dual-Azure Primary 20.91.202.61, swedencentral)",
-      "reachability_note": "Reachable via ssh -i ~/.ssh/id_rsa azureuser@20.91.202.61; static IP ip-shadow-azure-primary",
+      "operational_status": "RUNTIME_ACTIVE_PKG147_ACCEPTANCE_IN_PROGRESS (HEAD/hashes/units/listeners verified; Prover, build-lint, Movy zombies, gRPC timeout, protocol replay, Pyth 401 and full Writer->Reader->Effect remain open)",
+      "reachability_note": "SSH readback succeeded with the owner-provided key as azureuser@172.191.172.47; Azure resource vm2-ip; OpenClaw/Tailscale pairing not established",
+      "previous_primary": "20.91.202.61 (historical/blocked by SSH banner timeout; no cutover executed there)",
       "verified_mainnet_fork_checkpoint": 341905794
     },
     "PRODUCTION_AZURE": {
@@ -182,7 +190,7 @@
       "operational_status": "VERIFIED_DRY_RUN (10,314 docs verified via --dry-run)"
     },
     "EDGE_JETSON_GPU": {
-      "role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (PKG-146 target topology Dual-Azure 20.91.202.61 / 20.83.33.78; historical sync evidence remains separate)",
+      "role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (PKG-147 target topology Dual-Azure 172.191.172.47 / 20.83.33.78; historical sync evidence remains separate and is not proof of delivery to the new Primary)",
       "host": "or@192.168.178.36",
       "usb_fallback_host": "10.42.0.61",
       "active_path": "/home/or/shadow1",
