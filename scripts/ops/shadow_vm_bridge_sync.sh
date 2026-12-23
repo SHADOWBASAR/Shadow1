@@ -12,7 +12,7 @@ set -u
 exec 9>/tmp/shadow-vm-bridge-sync.lock
 flock -n 9 || exit 0
 
-REMOTE="${SHADOW_BRIDGE_REMOTE:-azureuser@48.217.232.252}"
+REMOTE="${SHADOW_BRIDGE_REMOTE:-azureuser@20.83.33.78}"
 CTRL="/tmp/ssh-shadow-bridge-%C"
 SSH_OPTS="-o BatchMode=yes -o StrictHostKeyChecking=no -o ConnectTimeout=10 -o ControlMaster=auto -o ControlPath=$CTRL -o ControlPersist=60"
 IPC_DIR="${SHADOW_IPC_DIR:-/srv/shadow/prod/ipc}"

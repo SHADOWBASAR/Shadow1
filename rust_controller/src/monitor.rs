@@ -41,7 +41,10 @@ fn resolve_default_cloud_target(env_host: Option<&str>) -> String {
     }
     if matches!(
         env_host,
-        Some("20.91.202.61") | Some("48.217.232.252") | Some("40.90.237.97")
+        Some("20.91.202.61")
+            | Some("48.217.232.252")
+            | Some("40.90.237.97")
+            | Some("20.83.33.78")
     )
         || std::path::Path::new("/srv/shadow/prod").is_dir()
         || std::path::Path::new("/opt/shadow/current").exists()
@@ -267,6 +270,7 @@ impl LiveMonitor {
             "20.91.202.61",
             "48.217.232.252",
             "40.90.237.97",
+            "20.83.33.78",
         ];
         let azure_vnet_ip = std::env::var("SHADOW_AZURE_VNET_IP")
             .ok()
@@ -281,6 +285,8 @@ impl LiveMonitor {
             "shadow-control",
             "shadow-spot-control",
             "instance-20261210-151437",
+            "shadow-azure-primary",
+            "shadow-vm2-replacement",
         ];
         if !allowed_instances.contains(&self.config.vm1_instance_name.as_str()) {
             return Err(format!("Invalid master VM instance: {}", self.config.vm1_instance_name));
@@ -301,6 +307,9 @@ impl LiveMonitor {
                 if !matches!(
                     self.config.gcp_project_vm1.as_str(),
                     "SHADOW-CONTROL_GROUP"
+                        | "shadow2222"
+                        | "shads"
+                        | "AZURE-SIGNUP-RG"
                         | "shadow-511912"
                         | "project-6edb9a2f-24f9-4dec-a8c"
                         | "shadow1-517117"
@@ -340,7 +349,7 @@ impl LiveMonitor {
         let is_azure = cfg.cloud_target.eq_ignore_ascii_case("azure")
             || matches!(
                 cfg.vm1_ip.as_str(),
-                "20.91.202.61" | "48.217.232.252" | "40.90.237.97"
+                "20.91.202.61" | "48.217.232.252" | "40.90.237.97" | "20.83.33.78"
             );
 
         let ssh_key = std::env::var("SHADOW_SSH_KEY_PATH")
@@ -567,5 +576,16 @@ mod tests {
         assert!((baseline["cascade_bounty_given_defect_prob"].as_f64().unwrap() - 0.4120).abs() < 1e-6);
         assert!(baseline["filter_drops"]["mission_filter"]["total_drops"].is_u64());
         assert!(baseline["filter_drops"]["search_space_4d"]["total_drops"].is_u64());
+    }
+
+    #[test]
+    fn test_pkg146_replacement_topology_validation() {
+        let mut cfg = LiveTelemetryConfig::default();
+        cfg.cloud_target = "azure".to_string();
+        cfg.vm1_ip = "20.83.33.78".to_string();
+        cfg.vm1_instance_name = "shadow-vm2-replacement".to_string();
+        cfg.gcp_project_vm1 = "shads".to_string();
+        cfg.gcp_zone_vm1 = "centralus-1".to_string();
+        assert!(LiveMonitor::new(cfg).validate_master_topology().is_ok());
     }
 }

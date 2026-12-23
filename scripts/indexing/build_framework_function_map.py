@@ -25,7 +25,12 @@ MD_DEFAULT = ROOT / "docs/reports/2026-12-22-pkg145-framework-function-map.md"
 DEFAULT_INDEX = INDEX_DEFAULT
 DEFAULT_JSON = JSON_DEFAULT
 DEFAULT_MD = MD_DEFAULT
-TASK_ID = "PKG-145-FRAMEWORK-AST-MAP-20261222"
+TASK_ID = "PKG-146-FRAMEWORK-AST-MAP-20261223"
+MAP_SCHEMA_VERSION = "pkg146-framework-function-map-v1"
+# Immutable historical package boundary recorded in docs/progress.json.  A
+# remote-tracking ref is not a package boundary: after a push it points at
+# HEAD and would incorrectly hide the PKG-145/146 reader changes.
+PACKAGE_DIFF_BASE = "27336f97de2a271ed0f68443ba980331e0e21a4d"
 CATEGORIES = ["movy_v0_0_4", "bus_ipc", "graph_stores", "rust_modules", "python_modules", "tree_sitter", "per_package_reader"]
 MOVY = [
     ("sui", "TraceTx", "trace-tx"), ("sui", "Fuzz", "fuzz"),
@@ -456,10 +461,18 @@ def checkout_observation(root: Path) -> dict[str, Any]:
     status = git(root, "status", "--short")
     head_subject = git(root, "log", "-1", "--format=%s")
     committed_diff = ""
+    diff_base = "worktree+index"
     if head_subject.startswith(("feat(pkg-145", "chore(pkg-145", "test(pkg-145", "fix(pkg-145", "docs(pkg-145", "feat(pkg-146", "chore(pkg-146", "test(pkg-146", "fix(pkg-146", "docs(pkg-146")):
-        committed_diff = git(root, "diff", "--name-only", "origin/feat/movy-01-06-integration..HEAD")
+        # Use the immutable package boundary rather than origin/HEAD.  The
+        # latter is empty immediately after the permitted remote push.
+        if git(root, "rev-parse", "--verify", PACKAGE_DIFF_BASE + "^{commit}"):
+            committed_diff = git(root, "diff", "--name-only", PACKAGE_DIFF_BASE + "..HEAD")
+            diff_base = PACKAGE_DIFF_BASE
+        else:
+            committed_diff = git(root, "diff", "--name-only", "origin/feat/movy-01-06-integration..HEAD")
+            diff_base = "origin/feat/movy-01-06-integration"
     paths = sorted({line for line in (git(root, "diff", "--name-only").splitlines() + git(root, "diff", "--cached", "--name-only").splitlines() + committed_diff.splitlines()) if line.strip()})
-    return {"head": git(root, "rev-parse", "HEAD") or "UNKNOWN", "branch": git(root, "branch", "--show-current") or "UNKNOWN", "dirty": bool(status), "diff_paths": paths, "observation": "read-only checkout observation; not a runtime acceptance"}
+    return {"head": git(root, "rev-parse", "HEAD") or "UNKNOWN", "branch": git(root, "branch", "--show-current") or "UNKNOWN", "dirty": bool(status), "diff_base": diff_base, "diff_paths": paths, "observation": "read-only checkout observation; not a runtime acceptance"}
 
 
 def build_function_map(repo_root: str | Path = ROOT, index_path: str | Path | None = None, *, index_data: Mapping[str, Any] | None = None, probe: Mapping[str, Any] | None = None) -> dict[str, Any]:
@@ -487,7 +500,7 @@ def build_function_map(repo_root: str | Path = ROOT, index_path: str | Path | No
     dataflows = list(raw.get("dataflow_and_schemas", []) or [])
     runtime = {"status": "NOT_PERFORMED", "E2": 0, "E3": 0, "full_loop_accepted": False, "note": "Source/AST map only; no current VM, DB, E2/E3 or bug-bounty acceptance receipt."}
     return {
-        "task_id": TASK_ID, "schema_version": "pkg145-framework-function-map-v1", "generated_at": generated, "generated_at_utc": generated, "categories": CATEGORIES,
+        "task_id": TASK_ID, "schema_version": MAP_SCHEMA_VERSION, "generated_at": generated, "generated_at_utc": generated, "categories": CATEGORIES,
         "source_revision": revision, "index_counts": dict(raw.get("counts", {}) or {}), "checkout_observation": checkout,
         "tree_sitter_backend": ts, "tree_sitter_backend_name": ts["backend"], "tree_sitter": ts,
         "movy": movy, "movy_v0_0_4": movy, "movy_subcommands": movy["subcommands"],
@@ -496,6 +509,11 @@ def build_function_map(repo_root: str | Path = ROOT, index_path: str | Path | No
         "modules": {"rust": rust, "python": python}, "rust_modules": rust, "python_modules": python,
         "reader_functions": READER_FUNCTIONS, "reader_function_refs": reader_function_refs(symbols), "module_map": module_map(raw),
         "per_package_reader": reader,
+        "infrastructure": {
+            "azure_replacement_vm": [path for path in ("bicep/pkg146_replacement_vm.bicep", "bicep/pkg146_replacement_vm.json") if (root / path).is_file()],
+            "scope": "Additive PKG-146 Azure replacement infrastructure; source presence is not a deployment or runtime acceptance",
+            "runtime_acceptance": "NOT_PERFORMED",
+        },
         "call_edge_summary": {"count": len(call_edges), "sample": call_edges[:24]},
         "dataflow_summary": {"count": len(dataflows), "sample": dataflows[:24]},
         "wiring": {"call_edges": call_edges, "dataflows": dataflows, "source": "canonical WORKTREE_AST_AND_WIRING_INDEX.json"},
@@ -516,15 +534,16 @@ def table(headers: Iterable[str], rows: Iterable[Iterable[str]]) -> str:
 def render_markdown(data: Mapping[str, Any]) -> str:
     source, checkout, ts = data["source_revision"], data["checkout_observation"], data["tree_sitter"]
     lines = [
-        "# PKG-145 — SHADOW Framework-Funktionslandkarte", "",
+        "# PKG-146 — SHADOW Framework-Funktionslandkarte", "",
         "**Task:** " + data["task_id"] + "  ", "**Erzeugt:** " + data["generated_at"] + "  ",
         "**Art:** Projektion des vorhandenen AST-/Wiring-Index, kein erneuter Vollscan.", "",
         "## Scope und Evidenztrennung", "",
         "- Kanonischer Index: " + str(source.get("index_path")) + " (SHA-256 " + str(source.get("index_sha256")) + ").",
         "- source_revision.commit: " + str(source.get("commit")) + "; Index-Schema " + str(source.get("index_schema_version")) + ".",
         "- Beobachteter Checkout-HEAD: " + str(checkout.get("head")) + " (" + str(checkout.get("branch")) + ", dirty=" + str(checkout.get("dirty")) + "). Index und Checkout werden nicht gleichgesetzt: " + str(source.get("index_differs_from_checkout_head")) + ".",
-        "- Die 7032 Symbol-, 105 Call-Edge- und 21 Dataflow-Einträge des Index bleiben die Quelle; der kanonische Index wurde nicht ersetzt.",
+        "- Die " + str(data["index_counts"].get("symbols_catalog_entries", "unbekannt")) + " Symbol-, " + str(data["index_counts"].get("call_edges_entries", "unbekannt")) + " Call-Edge- und " + str(data["index_counts"].get("dataflow_and_schemas_entries", "unbekannt")) + " Dataflow-Einträge des Index bleiben die Quelle; der kanonische Index wurde nicht ersetzt.",
         "- **Keine Laufzeitabnahme:** keine VM-/DB-/Graph-/Service-Mutation, keine Movy-Ausführung und keine Mainnet-Transaktion. E2/E3 werden nicht hochgestuft; full_loop_accepted=false.",
+        "- PKG-146-Infrastruktur: " + ", ".join(data.get("infrastructure", {}).get("azure_replacement_vm", [])) + "; nur additive Quellpräsenz, kein Deploy- oder Runtime-Beweis.",
         "- Dies ist ausdrücklich **keine L0/L9-only-Ansicht**: CLI-Definitionen, konkrete Funktionen mit Pfaden/Zeilen, Schnittstellen, Writer→Reader→Effect-Kanten und Modulrollen werden separat ausgewiesen.", "",
         "## Mermaid-Übersicht", "", "~~~mermaid", "flowchart LR",
         "  CLI[Movy v0.0.4 CLI] --> Bridge[VmExecutionBridge und Movy Pipeline]",

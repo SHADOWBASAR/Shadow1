@@ -20,9 +20,9 @@ scrape_configs:
           node_name: shadow-azure-primary
           node_role: azure_primary_multirole
       - targets:
-          - 48.217.232.252:9101
+          - 20.83.33.78:9101
         labels:
-          node_name: gcp-spot-recovery
+          node_name: shadow-vm2-replacement
           node_role: azure_heavy_verifier
 
 remote_write:

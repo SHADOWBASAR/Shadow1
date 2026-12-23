@@ -199,8 +199,8 @@ NODE_ROLE_RECOMMENDATIONS: dict[str, dict[str, Any]] = {
         "reachability_model": "Public SSH (active)",
     },
     "azure_heavy_vm": {
-        "host": "48.217.232.252",
-        "role": "Active 8-vCPU / 64-GiB RAM Heavy Verifier & Master Graph Node (gcp-spot-recovery, Standard_E8ds_v4, eastus, RG AZURE-SIGNUP-RG, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9, 0x movy sui fuzz, all 9 non-fuzz Movy tools active)",
+        "host": "20.83.33.78",
+        "role": "Active 8-vCPU / 64-GiB RAM Heavy Verifier & Master Graph Node (shadow-vm2-replacement, Standard_E8ds_v6, centralus, RG shads, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73, 0x movy sui fuzz, non-fuzz Movy enabled per PKG-146; full runtime acceptance open)",
         "reachability_model": "Public SSH (active)",
     },
     "jetson_edge_gpu": {
@@ -729,8 +729,8 @@ def collect_offline_ci_report(repo_root: Path = REPO_ROOT) -> dict[str, Any]:
 def collect_live_probes(
     *,
     gcp_spot_host: str = "20.91.202.61",
-    gcp_heavy_host: str = "48.217.232.252",
-    azure_host: str = "48.217.232.252",
+    gcp_heavy_host: str = "20.83.33.78",
+    azure_host: str = "20.83.33.78",
     jetson_host: str = "192.168.178.36",
     pc_host: str = "192.168.178.41",
     probe_timeout_s: float = 1.5,
@@ -851,7 +851,7 @@ def render_markdown_summary(report: dict[str, Any]) -> str:
         "",
         "## Node Role Guidance",
         f"- **Azure Primary (`20.91.202.61`, `shadow-azure-primary`):** {az_primary_info.get('role', '')}",
-        f"- **Azure Heavy (`48.217.232.252`, `gcp-spot-recovery`):** {(report.get('node_roles') or {}).get('azure_heavy_vm', {}).get('role', '')}",
+        f"- **Azure Heavy (`20.83.33.78`, `shadow-vm2-replacement`):** {(report.get('node_roles') or {}).get('azure_heavy_vm', {}).get('role', '')}",
         f"- **Jetson (`or@192.168.178.36`):** {(report.get('node_roles') or {}).get('jetson_edge_gpu', {}).get('role', '')}",
         f"- **PC (`ff@192.168.178.41`):** **Primary:** {pc_info.get('recommended_primary_role', '')} | **Secondary:** {pc_info.get('optional_secondary_role', '')}",
     ])

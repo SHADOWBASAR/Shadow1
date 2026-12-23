@@ -11,7 +11,7 @@ writeback (per-package `movy_analysis/*.sqlite3`, `ipc_validation_queue`, `stati
     `sui fuzz-one` (numeric u64 `--seed`, never a file path),
     `sui test` (`--machine-output` + `--lcov`),
     `sui trace-tx` (real checkpoint DeFi tx digests when available).
-- `--role vm2_analysis` (VM2 48.217.232.252, 0x fuzz Heavy Verifier):
+- `--role vm2_analysis` (VM2 shadow-vm2-replacement 20.83.33.78, 0x fuzz Heavy Verifier):
     `sui static-analysis` (rotating across all 17+ protocols -> `ipc_validation_queue` + `static_kuzu_facts.jsonl`),
     `analysis export-repo-info` (into an isolated per-package SQLite DB),
     `analysis call-graph` & `analysis type-graph` (full protocol `.mv` modules),

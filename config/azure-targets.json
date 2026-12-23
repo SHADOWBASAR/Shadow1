@@ -1,15 +1,15 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-12-20",
-  "status": "ACTIVE_RUNNING_V25_AZURE_ONLY",
+  "verified_on": "2026-12-23",
+  "status": "PKG146_DEPLOYMENT_IN_PROGRESS_AZURE_ONLY",
   "runtime_health": {
     "verified_on": "2026-12-23",
-    "primary": "BLOCKED_VM_AGENT_AND_SSH; VM Agent unresponsive; SSH banner timeout; boot diagnostics disabled",
-    "heavy_verifier": "REACHABLE_SOURCE_STALE; guest 27336f97 behind source integration",
-    "replacement_task": "PKG-146: inventory other existing Azure account and create replacement VM only after what-if, backup/rollback and readback",
-    "note": "Additive health readback; status/active_note retained for deployment compatibility and are not a guest-readiness claim"
+    "primary": "SSH_READBACK_AVAILABLE; Azure VM Agent readiness not independently proven; GCC-13b build and cutover pending",
+    "heavy_verifier": "REPLACEMENT_DEPLOYED; shadow-vm2-replacement 20.83.33.78 reachable; complete Writer->Reader->Effect acceptance open",
+    "replacement_task": "PKG-146 replacement created after what-if; Primary cutover and full runtime acceptance remain pending",
+    "note": "Additive health readback; active topology is updated, but no E2/E3 or full-loop acceptance is implied"
   },
-  "active_note": "Dual-Azure 4-node v25.0 topology: Primary shadow-azure-primary (20.91.202.61, Sub 0783ba1b-973f-4a99-aede-3fb021c85285, RG shadow2222, swedencentral, Spot+Detach SSDs) & Heavy Verifier gcp-spot-recovery (48.217.232.252, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9, RG AZURE-SIGNUP-RG, eastus, Standard_E8ds_v4); historical 40.90.237.97 and 20.55.83.42 archived.",
+  "active_note": "PKG-146 Dual-Azure topology: Primary shadow-azure-primary (20.91.202.61, Sub 0783ba1b-973f-4a99-aede-3fb021c85285, RG shadow2222, swedencentral) & replacement Heavy Verifier shadow-vm2-replacement (20.83.33.78, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73, RG shads, centralus, Standard_E8ds_v6); gcp-spot-recovery 48.217.232.252 and all GCP runtime are historical; 40.90.237.97 and 20.55.83.42 archived.",
   "cloud_provider": "azure",
   "artifact_sync": {
     "storage_account": "stshadow22220783ba",
@@ -50,19 +50,21 @@
     "max_movy_workers": 6
   },
   "heavy_verifier_vm": {
-    "name": "gcp-spot-recovery",
-    "subscription_id": "2e679eef-e7ea-4de6-a5b5-bf30e06acca9",
-    "subscription_name": "Azure subscription",
-    "resource_group": "AZURE-SIGNUP-RG",
-    "region": "eastus",
-    "sku": "Standard_E8ds_v4",
+    "name": "shadow-vm2-replacement",
+    "subscription_id": "59c450d5-2426-4bd0-9cc5-ac1648cacb73",
+    "subscription_name": "Azure replacement subscription",
+    "resource_group": "shads",
+    "region": "centralus",
+    "sku": "Standard_E8ds_v6",
     "vcpus": 8,
     "memory_gib": 64,
-    "public_ip": "48.217.232.252",
+    "public_ip": "20.83.33.78",
     "ssh_user": "azureuser",
     "node_role": "azure_heavy_verifier",
     "max_movy_fuzz_workers": 0,
-    "non_fuzz_movy_enabled": true
+    "non_fuzz_movy_enabled": true,
+    "data_disk_gb": 256,
+    "previous_historical": "gcp-spot-recovery 48.217.232.252 (eastus, Standard_E8ds_v4, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9) unreachable and replaced; historical records preserved"
   },
   "edge_and_lan_nodes": {
     "jetson_orin": "or@192.168.178.36",

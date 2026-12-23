@@ -146,12 +146,13 @@ def run_safe(
             cwd=cwd,
             start_new_session=True,
         )
+        stderr = _bounded_skry_error(p.stderr or "", limit=12000)
         return {
             "rc": p.returncode,
             "stdout": p.stdout or "",
-            "stderr": p.stderr or "",
+            "stderr": stderr,
             "out_len": len(p.stdout or ""),
-            "err_tail": (p.stderr or "")[-300:],
+            "err_tail": stderr[-300:],
         }
     except subprocess.TimeoutExpired:
         return {"rc": -1, "stdout": "", "stderr": "TIMEOUT", "out_len": 0, "err_tail": "TIMEOUT"}
@@ -442,8 +443,9 @@ def run_skry_target(
         r = run_safe([SKRY_BIN, str(sdir), "-o", "json", "--skip-tests"], timeout=timeout, env=env)
         last_rc = r["rc"]
         total_out += r["out_len"]
-        if r["err_tail"]:
-            err_tails.append(f"{label}:{r['err_tail'][:120]}")
+        error_tail = _bounded_skry_error(r.get("err_tail") or r.get("stderr"))
+        if error_tail:
+            err_tails.append(f"{label}:{error_tail[:120]}")
         # Parse stdout regardless of non-zero return code (Skry returns rc=1 when violations exist!)
         raw_items = parse_skry_json_output(r["stdout"])
         for item in raw_items:
@@ -458,8 +460,50 @@ def run_skry_target(
         "rc": last_rc,
         "findings": findings,
         "out_len": total_out,
-        "err_tail": " | ".join(err_tails)[-300:],
+        "err_tail": _bounded_skry_error(" | ".join(err_tails)),
         "scanned_dirs": [lbl for lbl, _ in scan_dirs],
+    }
+
+
+def _bounded_skry_error(value: Any, limit: int = 300) -> str:
+    """Keep diagnostic tails useful without copying credential-like values."""
+    text = str(value or "")
+    # Handle JSON/Python quoted keys and quoted values first, including spaces.
+    text = re.sub(
+        r"(?i)([\"']?(?:password|token|secret|api[_-]?key)[\"']?\s*[=:]\s*)([\"'])(.*?)(?=\2)",
+        lambda match: match.group(1) + match.group(2) + "<redacted>" + match.group(2),
+        text,
+    )
+    text = re.sub(
+        r"(?i)\b(password|token|secret|api[_-]?key)\s*[=:]\s*[^\s,;]+",
+        r"\1=<redacted>",
+        text,
+    )
+    return text[-limit:]
+
+
+def load_skry_rule_inventory() -> dict[str, Any]:
+    """Read the rule inventory without turning a loader failure into 37 rules."""
+    result = run_safe([SKRY_BIN, "--list-rules"], timeout=15)
+    rc = int(result.get("rc", -2))
+    parsed_count = len(
+        [line for line in str(result.get("stdout", "")).splitlines() if line.strip().startswith("-")]
+    )
+    error = _bounded_skry_error(result.get("err_tail") or result.get("stderr"))
+    if rc != 0:
+        status = "LOAD_FAILED"
+        count = 0
+    elif parsed_count == 0:
+        status = "EMPTY"
+        count = 0
+    else:
+        status = "OK"
+        count = parsed_count
+    return {
+        "rule_count": count,
+        "rules_status": status,
+        "list_rules_rc": rc,
+        "rules_error": error if status != "OK" else "",
     }
 
 
@@ -770,8 +814,8 @@ def main() -> None:
     targets = sorted([d for d in TARGETS_DIR.iterdir() if d.is_dir()]) if TARGETS_DIR.exists() else []
     idx = 0
     total_skews: list[dict[str, Any]] = []
-    skry_rules_out = run_safe([SKRY_BIN, "--list-rules"], timeout=15)
-    skry_rule_count = len([l for l in skry_rules_out["stdout"].splitlines() if l.strip().startswith("-")]) or 37
+    skry_inventory = load_skry_rule_inventory()
+    skry_rule_count = skry_inventory["rule_count"]
 
     while True:
         if not targets:
@@ -809,9 +853,13 @@ def main() -> None:
             "skry": {
                 "rc": skry_res["rc"],
                 "rule_count": skry_rule_count,
+                "rules_status": skry_inventory["rules_status"],
+                "list_rules_rc": skry_inventory["list_rules_rc"],
+                "rules_error": skry_inventory["rules_error"],
                 "findings_count": len(skry_res.get("findings", [])),
                 "enqueued_high": enq_skry,
                 "scanned_dirs": skry_res.get("scanned_dirs", []),
+                "err_tail": _bounded_skry_error(skry_res.get("err_tail")),
             },
             "move_scanner": {
                 "detector_rc": ms_res["detector_rc"],
@@ -846,8 +894,13 @@ def main() -> None:
                     "ts": res["ts"],
                     "last_target": tdir.name,
                     "skry_rule_count": skry_rule_count,
+                    "skry_rules_status": skry_inventory["rules_status"],
+                    "skry_list_rules_rc": skry_inventory["list_rules_rc"],
+                    "skry_rules_error": skry_inventory["rules_error"],
+                    "skry_status": "RULES_LOAD_FAILED" if skry_inventory["rules_status"] == "LOAD_FAILED" else "OK",
                     "skry_findings": res["skry_findings"],
                     "skry_edges_count": res["skry_edges_count"],
+                    "skry_err_tail": res["skry"]["err_tail"],
                     "movescanner_findings": res["move_scanner"]["findings_count"],
                     "movescanner_irs_ok": sum(1 for v in ms_res["irs"].values() if v.get("rc") == 0),
                     "enqueued_total": enq_total,
@@ -871,6 +924,10 @@ def main() -> None:
                     "dis": dec["disasm_v7"],
                     "skry_f": res["skry_findings"],
                     "skry_edges": res["skry_edges_count"],
+                    "skry_rules": skry_rule_count,
+                    "skry_rules_status": skry_inventory["rules_status"],
+                    "skry_list_rc": skry_inventory["list_rules_rc"],
+                    "skry_err": skry_inventory["rules_error"] or res["skry"]["err_tail"],
                     "ms_f": res["move_scanner"]["findings_count"],
                     "enq": enq_total,
                     "knowdit": knowdit_st,

@@ -2,7 +2,7 @@
 """PKG-137: Zero-overwrite monotonic SQLite bus union-merge & additive LadybugDB delta sync.
 
 Guarantees single-writer-per-DB and F-28 non-destructive synchronization across
-VM1 (20.91.202.61), VM2 (48.217.232.252), Jetson Orin, and LAN-PC:
+VM1 (20.91.202.61), VM2 (shadow-vm2-replacement 20.83.33.78), Jetson Orin, and LAN-PC:
   1. Never rsync-overwrites live SQLite, LadybugDB, Kuzu, DuckDB, or HelixDB files.
   2. Performs row-level union merge (`INSERT OR IGNORE`) AND strictly monotonic
      status promotion (`PENDING=0 < CLAIMED=1 < UNPROVEN=2 < VERIFIED_E2=3`) so

@@ -56,7 +56,7 @@
     "runtime_binding": "UNKNOWN: later SSH unit probe timed out",
     "next_step": "Obtain artifact path or run ID for owner-reported E2E and compare provenance offline"
   },
-  "updated_at": "2026-12-22T13:12:43.402Z",
+  "updated_at": "2026-12-23T13:55:00Z",
   "pkg78_to_82_4node_fullpower_rollout_2026_12_06": {
     "head_commit": "2bc080466c07021b0d84f9c9a4f4aa76e50c04c9",
     "copilot_cpg_attribution_integrated": true,
@@ -1641,10 +1641,10 @@
     "core_loop_accepted": true,
     "full_loop_accepted": false
   },
-  "active_pkg": "PKG-144",
-  "completed_through_pkg": "PKG-144",
-  "git_head": "4690f49f",
-  "git_head_full": "4690f49f536d81069d1b66eb6e4fd171a837ce31",
+  "active_pkg": "PKG-146",
+  "completed_through_pkg": "PKG-145",
+  "git_head": "7be3c141",
+  "git_head_full": "7be3c1416ecbd45cb9f05f3931775a422313dc95",
   "pkg70_anchor_20261129": {
     "active_pkg": "PKG-70",
     "completed_through_pkg": "PKG-69",
@@ -2603,5 +2603,41 @@
         "github_ci": "51065702258 SSOT 5-JSON Auto-Sync completed/success; 51065702229 SHADOW Clean Index Gate completed/success"
       }
     }
+  },
+  "pkg146_azure_replacement_and_runtime_2026_12_23": {
+    "version": "v27.3",
+    "pkg_range": "PKG-146",
+    "stage": "STAGE-28B-RUNTIME-CONTINUATION",
+    "status": "IN_PROGRESS_SOURCE_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
+    "source_head": "7be3c1416ecbd45cb9f05f3931775a422313dc95",
+    "commits": {
+      "documentation_prefix": "c4d958c3c8a8f4284fc2de3c1f2d4c149a1e5f5f",
+      "replacement_infrastructure": "990e3bd3d5928fe3a2772f21724009125995c781",
+      "diff_binding": "7be3c1416ecbd45cb9f05f3931775a422313dc95"
+    },
+    "active_topology": {
+      "primary": "shadow-azure-primary 20.91.202.61 swedencentral",
+      "vm2": "shadow-vm2-replacement 20.83.33.78 centralus",
+      "historical": "gcp-spot-recovery 48.217.232.252 and all GCP runtime are not active"
+    },
+    "verification": {
+      "primary_staging": "verify-sync 55/55; function-map 7/7; GCC-13b Movy build exit 0 sha256 c59668b72d0f3157a7bbe37904e97d78c6f497ce5da222d51f3a8411b6aadd90; cutover pending new source commit/readback",
+      "vm2": "source/framework build and services observed; complete Writer->Reader->Effect acceptance open",
+      "native_canary": "math::max(1u64,2u64) -> 2u64; limited canary only",
+      "protocol_replay": "seed_1 VMVerificationOrDeserializationError; seed_2 FunctionNotFound; trace transaction not found",
+      "github_ci": "51322201368 completed/success",
+      "gitlab_ci": "3238563902 failed before jobs: ci_quota_exceeded",
+      "backup": "/srv/shadow/staging/backups/pkg146_20261223T111828; restore/startability not yet proven"
+    },
+    "knowledge_review": {
+      "model": "azure-kihaupt/FW-GLM-5.3",
+      "collectors": ["21bc0446-255a-4bea-a7e7-8fe533d42f34", "9f5ee377-dc74-477f-b0ab-5ea84268fa31", "4c4f060d-2d92-4e15-a49f-a467a929b874", "abdb70d4-148a-4ff5-9f68-3e840ec44193", "45194095-261e-413f-99bc-d3affb382724"],
+      "write_scope": "read-only; coordinator must collect and verify before integration"
+    },
+    "status_report": "docs/reports/2026-12-23-pkg146-azure-runtime-and-todo.md",
+    "status_json": "docs/reports/2026-12-23-pkg146-azure-runtime-and-todo.json",
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false
   }
 }

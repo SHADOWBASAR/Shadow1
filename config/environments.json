@@ -1,8 +1,8 @@
 {
   "schema_version": "2026-11-29",
-  "updated_at": "2026-12-22T13:12:43.402Z",
-  "active_pkg": "PKG-144",
-  "completed_through_pkg": "PKG-144",
+  "updated_at": "2026-12-23T13:55:00Z",
+  "active_pkg": "PKG-146",
+  "completed_through_pkg": "PKG-145",
   "canonical_master_plan": "shadow1_full_architecture_master_plan.md",
   "canonical_master_plan_sections": "§0–§35 (15 Mermaid diagrams; modular CAP32–46 in docs/plans/sections/README.md & docs/plans/canonical_brain_plans/README.md)",
   "active_stage_dir": "docs/plans/stages",
@@ -38,7 +38,8 @@
     "STAGE-26B: PKG-133 (SHADOW v26.1 All 9 Non-Fuzz Movy Subcommands across VM1 6x-Fuzz+Dynamic & VM2 Analysis, Rule 30 DuckPGQ Read-Only, Rule 20 S5443/start_new_session/killpg, Modular Rules 00..40 & Target Architecture Delta — VERIFIED)",
     "STAGE-27: PKG-134/136/137 (SHADOW v27.0/v27.1 Azure Auth Singleton, LadybugDB 0.24.0 L2 + NaviX + Arrow IPC v2, ArcadeDB >=26.10.1 Guard, Event-Reset UCB + Defensive Sparse-Leontief, Zero-Overwrite Monotonic 4-Node Sync & Cross-Framework Bridge — LIVE)",
     "STAGE-28: PKG-138/139/140 (SHADOW v27.3 Phase 1 schemars/lefthook/5-JSON Auto-Sync/40-char SHAs/research pilots, Phase 3 kuzu_cache Strangler-Fig/Tokio async/nextest/uv.lock/VM1+VM2 LadybugDB cutover, Phase 5 MAF CosmosCheckpointStorage/OTel GenAI/Direct OTLP ShadowAcceptance_CL/Grafana 60s/DevTest Labs Bicep/24h-Soak — VERIFIED)",
-    "STAGE-28B: PKG-141..144 (OpenClaw source/SSOT follow-up; PKG-141..143 source fixes, PKG-144 independent source review passed — VERIFIED, source/SSOT only)"
+    "STAGE-28B: PKG-141..144 (OpenClaw source/SSOT follow-up; PKG-141..143 source fixes, PKG-144 independent source review passed — VERIFIED, source/SSOT only)",
+    "STAGE-28C: PKG-146 (Azure replacement VM, controlled deployment, AST/SSOT refresh and Writer->Reader->Effect acceptance — IN PROGRESS; E2=0, E3=0, full_loop_accepted=false)"
   ],
   "planes": {
     "DEVELOPMENT": {
@@ -97,9 +98,10 @@
       "verified_mainnet_fork_checkpoint": 341905794
     },
     "PRODUCTION_AZURE": {
-      "role": "Active 8-vCPU / 64-GiB RAM Azure Heavy Verifier & Master Graph Node (Standard_E8ds_v4, eastus, SHADOW_NODE_ROLE=azure_heavy_verifier, 0x movy sui fuzz, all 9 non-fuzz Movy subcommands active)",
-      "host": "gcp-spot-recovery (public IP 48.217.232.252, azureuser, eastus, RG AZURE-SIGNUP-RG, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9)",
-      "verified_commit": "8cb7805c",
+      "role": "PKG-146 Azure Heavy Verifier & Master Graph Node (Standard_E8ds_v6, centralus, SHADOW_NODE_ROLE=azure_heavy_verifier, non-fuzz Movy, formal/static frameworks and Ladybug/graph readers)",
+      "host": "shadow-vm2-replacement (public IP 20.83.33.78, azureuser, centralus, RG shads, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73)",
+      "historical_previous_host": "gcp-spot-recovery 48.217.232.252 (eastus, Standard_E8ds_v4, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9) unreachable and replaced; no data reset",
+      "verified_commit": "7be3c141",
       "active_services_and_timers": [
         "shadow-rust-controller.service",
         "shadow-movy-orchestrator.service",
@@ -108,8 +110,8 @@
         "neo4j.service (:7687/:7474)",
         "openclaw-node.service"
       ],
-      "operational_status": "ACTIVE_RUNNING_V25_2 (Standard_E8ds_v4, eastus, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9)",
-      "reachability_note": "Reachable via ssh -i ~/.ssh/id_rsa azureuser@48.217.232.252",
+      "operational_status": "DEPLOYED_PKG146_RUNTIME_ACCEPTANCE_OPEN (Standard_E8ds_v6, centralus, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73)",
+      "reachability_note": "Reachable with the owner-provided VM2 key as azureuser@20.83.33.78; full Writer->Reader->Effect acceptance remains open",
       "historical_archive_nodes": [
         "40.90.237.97 (DEALLOCATED_HISTORICAL)",
         "20.55.83.42 (DEALLOCATED_HISTORICAL, shadow-azure-worker, rg-ersinb-6722)"
@@ -180,7 +182,7 @@
       "operational_status": "VERIFIED_DRY_RUN (10,314 docs verified via --dry-run)"
     },
     "EDGE_JETSON_GPU": {
-      "role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (196 priors CP 341905794 synced to Dual-Azure 20.91.202.61 / 48.217.232.252)",
+      "role": "Active ARM64 + CUDA 13.2 FP64 cuSPARSE Sparse-Leontief/Cellular-Sheaf & LadybugDB/Kuzu Edge Co-Processor (PKG-146 target topology Dual-Azure 20.91.202.61 / 20.83.33.78; historical sync evidence remains separate)",
       "host": "or@192.168.178.36",
       "usb_fallback_host": "10.42.0.61",
       "active_path": "/home/or/shadow1",

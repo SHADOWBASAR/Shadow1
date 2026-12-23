@@ -1959,7 +1959,7 @@ def build_azure_heavy_non_fuzz_movy_commands(
     ipc_dir: str | None = None,
     lcov_dir: str | None = None,
 ) -> dict[str, str]:
-    """Build non-fuzz Movy analytical/replay/trace fleet for `azure_heavy_verifier` (`48.217.232.252`):
+    """Build non-fuzz Movy analytical/replay/trace fleet for `azure_heavy_verifier` (`shadow-vm2-replacement`, `20.83.33.78`, centralus):
     Strictly `0x movy sui fuzz`, while keeping all 9 non-fuzz Movy subcommands active
     (`replay-seed --trace`, `static-analysis`, `trace-tx`, `fuzz-one`, `sui test`,
     `sui build-deploy`, `analysis export-repo-info`, `analysis call-graph`, `analysis type-graph`)."""
@@ -9329,7 +9329,7 @@ def sync_smt_and_validation_queues_to_node2(
 ) -> dict[str, Any]:
     """Sync grounded_smt_queue and parallel_validation_queue from Primary to Heavy Verifier Node
     so sui-prover + Boogie + Z3 + cvc5 and :9006 Patched-Control actively process formal verification tasks."""
-    eff_host = (node2_host or os.environ.get("SHADOW_HEAVY_VERIFIER_HOST") or "48.217.232.252").strip()
+    eff_host = (node2_host or os.environ.get("SHADOW_HEAVY_VERIFIER_HOST") or "20.83.33.78").strip()
     eff_ipc = Path(ipc_dir or SHM_IPC)
     smt_queue_dir = eff_ipc / "grounded_smt_queue"
     val_queue_dir = eff_ipc / "parallel_validation_queue"

@@ -6,7 +6,7 @@
     "mission": "Sovereign Cognitive Adaptive Autonomous Move/Sui Verification & Multi-Protocol Audit System",
     "doctrine": "Zero-Belobog",
     "lead_architect": "Carbon",
-    "coordinator_model": "azure-shadojk/FW-Kimi-K3.1-Pro"
+    "coordinator_model": "azure-kihaupt/FW-Kimi-K3.1-Pro"
   },
   "openclaw_takeover_2026_12_22": {
     "coordinator": "shadow-coordinator",
@@ -14,8 +14,8 @@
     "isolated_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
     "antigravity_status": "PAUSED_BY_OWNER_FOR_THIS_TAKEOVER",
     "active_azure_primary": "shadow-azure-primary 20.91.202.61 (swedencentral)",
-    "active_azure_heavy": "gcp-spot-recovery 48.217.232.252 (eastus; Azure VM despite historical name)",
-    "runtime_acceptance": "NOT_PERFORMED_BY_PKG-144; E2=0, E3=0, full_loop_accepted=false"
+    "active_azure_heavy": "shadow-vm2-replacement 20.83.33.78 (centralus; PKG-146 replacement)",
+    "runtime_acceptance": "PKG-146_IN_PROGRESS; primary cutover pending; E2=0, E3=0, full_loop_accepted=false"
   },
   "governance_and_protection": {
     "swarm_protection_laws": "F-27 / F-28 (Never kill agents; preserve 28 local crates, pub mod monitor, Opus graphs)",
@@ -33,7 +33,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "4690f49f"
+      "head": "7be3c141"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -57,12 +57,14 @@
       "role": "azure_primary_multirole"
     },
     "azure_heavy_vm": {
-      "sku": "Standard_E8ds_v4",
-      "ip": "public IP 48.217.232.252 (gcp-spot-recovery; historical deallocated: 20.55.83.42, 40.90.237.97)",
-      "region": "eastus",
-      "zone": "1",
-      "resource_group": "AZURE-SIGNUP-RG (Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9)",
-      "role": "Movy v0.0.4, Z3/cvc5, Boogie, PARALLAX (3-layer isolated: /srv/shadow/ref, /mnt/shadow-stage, /opt/shadow/current)"
+      "name": "shadow-vm2-replacement",
+      "sku": "Standard_E8ds_v6",
+      "ip": "20.83.33.78",
+      "region": "centralus",
+      "resource_group": "shads (Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73)",
+      "role": "azure_heavy_verifier; Movy non-fuzz, Z3/cvc5, Boogie, Revela, Skry, PARALLAX and Ladybug/graph readers",
+      "data_disk_gb": 256,
+      "previous_historical": "gcp-spot-recovery 48.217.232.252 (eastus) unreachable and replaced; historical Azure/GCP records preserved"
     },
     "gcp_control_vm": {
       "name": "shadow-control (HISTORICAL/SUSPENDED)",
@@ -102,8 +104,8 @@
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-144",
-      "completed_through_pkg": "PKG-144"
+      "active_pkg": "PKG-146",
+      "completed_through_pkg": "PKG-145"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "HISTORICAL_REFERENCE project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL; not the active Azure runtime)",
@@ -174,6 +176,16 @@
     "runtime_acceptance": "PKG-144 NOT_PERFORMED; VM process labels are historical source evidence, not current guest acceptance"
     }
   },
+  "pkg146_current_2026_12_23": {
+    "source_head": "7be3c1416ecbd45cb9f05f3931775a422313dc95",
+    "status": "IN_PROGRESS_SOURCE_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
+    "status_report": "docs/reports/2026-12-23-pkg146-azure-runtime-and-todo.md",
+    "status_json": "docs/reports/2026-12-23-pkg146-azure-runtime-and-todo.json",
+    "primary_cutover": "GCC13B_BUILD_EXIT_0; PENDING_NEW_SOURCE_COMMIT_STAGING_SYNC_AND_READBACK",
+    "vm2": "shadow-vm2-replacement 20.83.33.78 deployed; complete Writer->Reader->Effect acceptance open",
+    "knowledge_review": "Five GLM-5.3 read-only collectors dispatched; results require agents_wait and coordinator verification",
+    "evidence": "E2=0, E3=0, full_loop_accepted=false"
+  },
   "swarm_roster_summary": {
     "total_roster_members": 23,
     "active_conversation_swarm": "75874a49-d105-4ef7-a962-42322acb806b (23 roster members, 0 killed per F-27/F-28)",
@@ -221,6 +233,6 @@
     "swarm_wiki": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
     "pkg28c_uebergabe": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md"
   },
-  "active_pkg": "PKG-144",
+  "active_pkg": "PKG-146",
   "version": "v27.3"
 }

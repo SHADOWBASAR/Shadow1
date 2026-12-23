@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SHADOW v25.0 — Idempotent Bootstrap for Dual-Azure VMs
-# (shadow-azure-primary 20.91.202.61 & gcp-spot-recovery 48.217.232.252)
+# (shadow-azure-primary 20.91.202.61 & shadow-vm2-replacement 20.83.33.78)
 # Installs/configures systemd units for OpenClaw node, Rust controller,
 # Movy orchestrator, Leontief/UCB loop, Prometheus :9101 healthcheck,
 # gh CLI, sonarqube-cli (sonar), and GitHub Actions self-hosted runner instructions.
@@ -72,7 +72,7 @@ WorkingDirectory=${SHADOW_CURRENT}
 Environment=SHADOW_NODE_ROLE=${SHADOW_ROLE}
 Environment=SHADOW_IPC_DIR=${SHADOW_IPC_DIR_VAL}
 Environment=SHADOW_PRIMARY_HOST=20.91.202.61
-Environment=SHADOW_HEAVY_VERIFIER_HOST=48.217.232.252
+Environment=SHADOW_HEAVY_VERIFIER_HOST=20.83.33.78
 Environment=SHADOW_JETSON_HOST=or@192.168.178.36
 Environment=SHADOW_LAN_PC_HOST=ff@192.168.178.41
 Environment=MOVY_SUI_RPC_URL=http://127.0.0.1:9002
@@ -102,7 +102,7 @@ WorkingDirectory=${SHADOW_CURRENT}
 Environment=SHADOW_NODE_ROLE=${SHADOW_ROLE}
 Environment=SHADOW_IPC_DIR=${SHADOW_IPC_DIR_VAL}
 Environment=SHADOW_PRIMARY_HOST=20.91.202.61
-Environment=SHADOW_HEAVY_VERIFIER_HOST=48.217.232.252
+Environment=SHADOW_HEAVY_VERIFIER_HOST=20.83.33.78
 Environment=SHADOW_JETSON_HOST=or@192.168.178.36
 Environment=SHADOW_LAN_PC_HOST=ff@192.168.178.41
 Environment=MOVY_SUI_RPC_URL=http://127.0.0.1:9002
