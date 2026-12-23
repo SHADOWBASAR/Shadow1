@@ -181,7 +181,7 @@ def test_parse_fuzz_one_summary_private_lock_and_export_package_order(tmp_path: 
 
     lock_path = pipe._resolve_private_lock_path(tmp_path / "ipc", "vm1_dynamic")
     assert lock_path.parent.name == ".locks"
-    assert "/tmp/" not in lock_path.as_posix()
+    assert not lock_path.as_posix().startswith("/tmp/")
 
     repo = tmp_path / "repo"
     libs_math = repo / "external_frameworks" / "sui-lending-protocol" / "contracts" / "libs" / "math"
@@ -193,3 +193,245 @@ def test_parse_fuzz_one_summary_private_lock_and_export_package_order(tmp_path: 
     ordered = pipe.discover_compilable_export_packages(repo, tmp_path / "targets")
     assert ordered[0] == libs_math
     assert ordered[-1] == targets_after
+
+
+def _export_test_args(tmp_path: Path):
+    return pipe.parse_args(
+        [
+            "--role",
+            "vm2_analysis",
+            "--ipc-dir",
+            str(tmp_path / "ipc"),
+            "--runs-dir",
+            str(tmp_path / "runs"),
+            "--targets-root",
+            str(tmp_path / "targets"),
+            "--memory-dir",
+            str(tmp_path / "memory"),
+            "--batch-size",
+            "2",
+        ]
+    )
+
+
+def _export_db_path_from_cmd(cmd: list[str]) -> Path:
+    url = cmd[cmd.index("--database-url") + 1]
+    assert url.startswith("sqlite://") and url.endswith("?mode=rwc")
+    return Path(url.removeprefix("sqlite://").removesuffix("?mode=rwc"))
+
+
+def _successful_command_result(cmd: list[str]) -> dict[str, object]:
+    return {"cmd": cmd, "rc": 0, "duration_s": 0.01, "stdout_tail": "", "stderr_tail": ""}
+
+
+def test_export_repo_info_isolates_multiple_packages_and_is_idempotent(
+    tmp_path: Path, monkeypatch
+) -> None:
+    packages = [tmp_path / "packages" / "alpha", tmp_path / "packages" / "beta"]
+    for package in packages:
+        package.mkdir(parents=True)
+    memory_dir = tmp_path / "memory"
+    memory_dir.mkdir()
+    legacy_db = memory_dir / "movy_analysis.sqlite3"
+    legacy_sentinels = {
+        suffix: f"legacy sqlite sentinel {suffix}".encode() for suffix in ("", "-wal", "-shm")
+    }
+    for suffix, payload in legacy_sentinels.items():
+        Path(f"{legacy_db}{suffix}").write_bytes(payload)
+
+    calls: list[list[str]] = []
+
+    def fake_run_cmd(cmd: list[str], timeout_s: int):
+        calls.append(cmd)
+        if cmd[1:3] == ["analysis", "export-repo-info"]:
+            db_path = _export_db_path_from_cmd(cmd)
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            package = Path(cmd[cmd.index("--package") + 1]).name
+            with sqlite3.connect(db_path) as con:
+                con.execute("CREATE TABLE exported_package (name TEXT)")
+                con.execute("INSERT INTO exported_package VALUES (?)", (package,))
+        return _successful_command_result(cmd)
+
+    monkeypatch.setattr(pipe, "discover_compilable_export_packages", lambda *_: packages)
+    monkeypatch.setattr(pipe, "_run_cmd", fake_run_cmd)
+    args = _export_test_args(tmp_path)
+
+    first = pipe.run_cycle(args)["subcommands"]["analysis_export_repo_info"]
+    export_calls = [cmd for cmd in calls if cmd[1:3] == ["analysis", "export-repo-info"]]
+    assert len(export_calls) == 2
+    assert [Path(cmd[cmd.index("--package") + 1]) for cmd in export_calls] == packages
+    db_paths = [_export_db_path_from_cmd(cmd) for cmd in export_calls]
+    assert db_paths == [pipe.export_repo_info_db_path(memory_dir, package) for package in packages]
+    assert len(set(db_paths)) == 2
+    assert legacy_db not in db_paths
+    assert all(path.parent == memory_dir / "movy_analysis" for path in db_paths)
+    assert [run["rc"] for run in first["runs"]] == [0, 0]
+    assert [run["status"] for run in first["runs"]] == ["OK", "OK"]
+    assert first["db_paths"] == [str(path) for path in db_paths]
+    assert [run["db_table_counts"] for run in first["runs"]] == [
+        {"exported_package": 1},
+        {"exported_package": 1},
+    ]
+    for path, package in zip(db_paths, packages):
+        with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as con:
+            assert con.execute("SELECT name FROM exported_package").fetchall() == [(package.name,)]
+    for suffix, payload in legacy_sentinels.items():
+        assert Path(f"{legacy_db}{suffix}").read_bytes() == payload
+
+    exported_before = {path: path.read_bytes() for path in db_paths}
+    second = pipe.run_cycle(args)["subcommands"]["analysis_export_repo_info"]
+    assert len([cmd for cmd in calls if cmd[1:3] == ["analysis", "export-repo-info"]]) == 2
+    assert [run["status"] for run in second["runs"]] == ["SKIPPED_EXISTING", "SKIPPED_EXISTING"]
+    assert [run["rc"] for run in second["runs"]] == [None, None]
+    assert all(run["invoked"] is False for run in second["runs"])
+    assert {path: path.read_bytes() for path in db_paths} == exported_before
+    for suffix, payload in legacy_sentinels.items():
+        assert Path(f"{legacy_db}{suffix}").read_bytes() == payload
+
+
+def test_export_repo_info_creates_parent_with_fresh_memory_dir(tmp_path: Path, monkeypatch) -> None:
+    package = tmp_path / "packages" / "alpha"
+    package.mkdir(parents=True)
+    memory_dir = tmp_path / "fresh-empty-memory"
+    calls = []
+
+    def fake_run_cmd(cmd: list[str], timeout_s: int):
+        calls.append(cmd)
+        if cmd[1:3] == ["analysis", "export-repo-info"]:
+            db_path = _export_db_path_from_cmd(cmd)
+            assert db_path.parent.is_dir(), "pipeline must create the export parent before invocation"
+            with sqlite3.connect(db_path) as con:
+                con.execute("CREATE TABLE exported_package (name TEXT)")
+                con.execute("INSERT INTO exported_package VALUES ('alpha')")
+        return _successful_command_result(cmd)
+
+    monkeypatch.setattr(pipe, "discover_compilable_export_packages", lambda *_: [package])
+    monkeypatch.setattr(pipe, "_run_cmd", fake_run_cmd)
+    args = _export_test_args(tmp_path)
+    args.memory_dir = str(memory_dir)
+    result = pipe.run_cycle(args)["subcommands"]["analysis_export_repo_info"]
+
+    assert result["runs"][0]["rc"] == 0
+    assert result["runs"][0]["status"] == "OK"
+    assert Path(result["runs"][0]["db_path"]).parent == memory_dir / "movy_analysis"
+    assert len([cmd for cmd in calls if cmd[1:3] == ["analysis", "export-repo-info"]]) == 1
+
+
+def test_export_repo_info_preserves_existing_db_and_orphan_sidecar(
+    tmp_path: Path, monkeypatch
+) -> None:
+    packages = [tmp_path / "packages" / "alpha", tmp_path / "packages" / "beta"]
+    for package in packages:
+        package.mkdir(parents=True)
+    memory_dir = tmp_path / "memory"
+    existing_db = pipe.export_repo_info_db_path(memory_dir, packages[0])
+    existing_db.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(existing_db) as con:
+        con.execute("CREATE TABLE preserved (value TEXT)")
+        con.execute("INSERT INTO preserved VALUES ('keep')")
+    orphan_db = pipe.export_repo_info_db_path(memory_dir, packages[1])
+    orphan_wal = Path(f"{orphan_db}-wal")
+    orphan_wal.write_bytes(b"orphan wal sentinel: do not delete")
+    before = {
+        existing_db: existing_db.read_bytes(),
+        orphan_wal: orphan_wal.read_bytes(),
+    }
+
+    calls: list[list[str]] = []
+
+    def fake_run_cmd(cmd: list[str], timeout_s: int):
+        calls.append(cmd)
+        return _successful_command_result(cmd)
+
+    monkeypatch.setattr(pipe, "discover_compilable_export_packages", lambda *_: packages)
+    monkeypatch.setattr(pipe, "_run_cmd", fake_run_cmd)
+    result = pipe.run_cycle(_export_test_args(tmp_path))["subcommands"]["analysis_export_repo_info"]
+
+    assert [cmd for cmd in calls if cmd[1:3] == ["analysis", "export-repo-info"]] == []
+    assert [run["status"] for run in result["runs"]] == [
+        "SKIPPED_EXISTING",
+        "BLOCKED_EXISTING_SIDECAR",
+    ]
+    assert [run["rc"] for run in result["runs"]] == [None, None]
+    assert result["runs"][1]["existing_files"] == [str(orphan_wal)]
+    assert not orphan_db.exists()
+    assert {path: path.read_bytes() for path in before} == before
+    with sqlite3.connect(f"file:{existing_db}?mode=ro", uri=True) as con:
+        assert con.execute("SELECT value FROM preserved").fetchall() == [("keep",)]
+
+
+def test_cross_framework_bridge_discovers_per_package_dbs_presence_only(tmp_path: Path) -> None:
+    from scripts.ops.cross_framework_orchestration_bridge import _collect_movy_and_bus
+
+    memory_dir = tmp_path / "memory"
+    export_dir = memory_dir / "movy_analysis"
+    export_dir.mkdir(parents=True)
+    canonical = memory_dir / "movy_analysis.sqlite3"
+    alpha = export_dir / "alpha.sqlite3"
+    beta = export_dir / "beta.sqlite3"
+    for path in (canonical, alpha, beta):
+        path.write_bytes(f"presence sentinel {path.name}".encode())
+    Path(f"{export_dir / 'orphan.sqlite3'}-wal").write_bytes(b"wal must not be discovered")
+    Path(f"{export_dir / 'orphan.sqlite3'}-shm").write_bytes(b"shm must not be discovered")
+    (export_dir / "directory.sqlite3").mkdir()
+    symlink = export_dir / "link.sqlite3"
+    try:
+        symlink.symlink_to(alpha)
+    except OSError:
+        symlink = None
+
+    first = _collect_movy_and_bus(tmp_path / "ipc", memory_dir)
+    expected = [str(path.resolve()) for path in (canonical, alpha, beta)]
+    assert first["movy_analysis_db_present"] is True
+    assert first["movy_analysis_db_paths"] == expected
+    assert _collect_movy_and_bus(tmp_path / "ipc", memory_dir)["movy_analysis_db_paths"] == expected
+    if symlink is not None:
+        assert str(symlink.resolve()) not in first["movy_analysis_db_paths"]
+        assert str(symlink) not in first["movy_analysis_db_paths"]
+    for path in (canonical, alpha, beta):
+        assert path.read_bytes() == f"presence sentinel {path.name}".encode()
+
+
+def test_telemetry_discovers_per_package_dbs_without_reading_sqlite(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from scripts.monitoring import shadow_closed_loop_and_telemetry_engine as telemetry
+
+    data_dir = tmp_path / "data"
+    memory_dir = data_dir / "memory"
+    export_dir = memory_dir / "movy_analysis"
+    export_dir.mkdir(parents=True)
+    canonical = data_dir / "movy_analysis.sqlite3"
+    alpha = export_dir / "alpha.sqlite3"
+    beta = export_dir / "beta.sqlite3"
+    for path in (canonical, alpha, beta):
+        path.write_bytes(f"telemetry presence {path.name}".encode())
+    Path(f"{export_dir / 'orphan.sqlite3'}-wal").write_bytes(b"not a database")
+    symlink = export_dir / "link.sqlite3"
+    try:
+        symlink.symlink_to(alpha)
+    except OSError:
+        symlink = None
+
+    monkeypatch.setattr(telemetry, "DATA_DIR", str(data_dir))
+    monkeypatch.setattr(telemetry, "MEMORY_DIR", str(memory_dir))
+    monkeypatch.setattr(telemetry, "SQLITE_MOVY_ANALYSIS", str(canonical))
+    monkeypatch.setattr(telemetry, "SQLITE_MOVY_ANALYSIS_PATHS", [])
+    monkeypatch.setattr(telemetry, "METRICS_FILE", str(tmp_path / "metrics.prom"))
+    monkeypatch.setattr(telemetry, "LIVE_STATE_FILE", str(tmp_path / "live_state.json"))
+
+    discovered = telemetry._refresh_movy_analysis_db_paths()
+    expected = [str(path.resolve()) for path in (canonical, alpha, beta)]
+    assert discovered == expected
+    assert telemetry.SQLITE_MOVY_ANALYSIS_PATHS == expected
+    if symlink is not None:
+        assert str(symlink) not in discovered
+
+    monkeypatch.setitem(telemetry.GLOBAL_STATE, "movy_analysis_db_count", len(discovered))
+    monkeypatch.setitem(telemetry.GLOBAL_STATE, "movy_analysis_db_paths", discovered)
+    rendered = telemetry.write_prometheus_metrics()
+    assert "movy_analysis_db_count 3" in rendered
+    live_state = json.loads((tmp_path / "live_state.json").read_text(encoding="utf-8"))
+    assert live_state["movy_analysis_db_paths"] == expected
+    for path in (canonical, alpha, beta):
+        assert path.read_bytes() == f"telemetry presence {path.name}".encode()

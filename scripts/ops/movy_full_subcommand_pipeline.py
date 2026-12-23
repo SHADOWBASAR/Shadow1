@@ -3,7 +3,7 @@
 
 Executes all 9 non-fuzz Movy v0.0.4 subcommands across all 17+ Sui DeFi protocols
 with source-verified CLI flags, zero `|| true` error swallowing, real 8-link
-writeback (`movy_analysis.sqlite3`, `ipc_validation_queue`, `static_kuzu_facts.jsonl`,
+writeback (per-package `movy_analysis/*.sqlite3`, `ipc_validation_queue`, `static_kuzu_facts.jsonl`,
 `.lcov` coverage, `.dot` graphs, `TestRunReport` v3 JSON), and role separation:
 
 - `--role vm1_dynamic`  (VM1 20.91.202.61, alongside 6 balanced `movy sui fuzz` workers):
@@ -13,7 +13,7 @@ writeback (`movy_analysis.sqlite3`, `ipc_validation_queue`, `static_kuzu_facts.j
     `sui trace-tx` (real checkpoint DeFi tx digests when available).
 - `--role vm2_analysis` (VM2 48.217.232.252, 0x fuzz Heavy Verifier):
     `sui static-analysis` (rotating across all 17+ protocols -> `ipc_validation_queue` + `static_kuzu_facts.jsonl`),
-    `analysis export-repo-info` (into `movy_analysis.sqlite3`),
+    `analysis export-repo-info` (into an isolated per-package SQLite DB),
     `analysis call-graph` & `analysis type-graph` (full protocol `.mv` modules),
     `sui build-deploy` (strictly local offline verification, 0 mainnet tx),
     `sui test` (`--machine-output` + `--lcov`).
@@ -529,6 +529,19 @@ def build_subcommand_args_export_repo_info(
     ]
 
 
+def export_repo_info_db_path(memory_dir: Path, pkg_dir: Path) -> Path:
+    """Stable, collision-resistant export DB path for exactly one Move package."""
+    slug = re.sub(r"[^A-Za-z0-9._-]+", "_", pkg_dir.name).strip("._-") or "package"
+    package_digest = hashlib.sha256(str(pkg_dir.resolve()).encode("utf-8")).hexdigest()[:12]
+    return memory_dir / "movy_analysis" / f"{slug[:80]}-{package_digest}.sqlite3"
+
+
+def _existing_sqlite_files(db_path: Path) -> list[Path]:
+    """Includes sidecars and dangling symlinks, matching the Rust overwrite guard."""
+    candidates = [Path(f"{db_path}{suffix}") for suffix in ("", "-wal", "-shm")]
+    return [path for path in candidates if os.path.lexists(path)]
+
+
 def build_subcommand_args_replay_seed(
     movy_bin: str,
     seed_json: Path,
@@ -809,10 +822,12 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
             "kuzu_facts_added_total": total_sa_kuzu_added,
         }
 
-        # 2. movy analysis export-repo-info -> movy_analysis.sqlite3 (source-clean packages first)
+        # 2. movy analysis export-repo-info -> one isolated DB per package.
+        # The Rust exporter rejects an existing DB/WAL/SHM, so never reuse the
+        # canonical memory_dir/movy_analysis.sqlite3 or another package's DB.
         repo_root = Path(__file__).resolve().parents[2]
         unique_pkg_dirs = discover_compilable_export_packages(repo_root, targets_root)
-        db_path = memory_dir / "movy_analysis.sqlite3"
+        export_db_root = memory_dir / "movy_analysis"
         export_runs: list[dict[str, Any]] = []
         if unique_pkg_dirs:
             # Always include at least 2 source-clean packages from front + rotating packages
@@ -825,20 +840,47 @@ def run_cycle(args: argparse.Namespace) -> dict[str, Any]:
                     batch_indices.append(cand_i)
             for b_i in batch_indices:
                 pkg_dir = unique_pkg_dirs[b_i]
-                cmd = build_subcommand_args_export_repo_info(args.movy_bin, pkg_dir, db_path)
-                res = _run_cmd(cmd, timeout_s=90)
-                export_runs.append(
-                    {
-                        "package": pkg_dir.name,
-                        "rc": res["rc"],
-                        "duration_s": res["duration_s"],
-                        "stderr_tail": res["stderr_tail"][-200:],
-                    }
-                )
+                db_path = export_repo_info_db_path(memory_dir, pkg_dir)
+                existing_files = _existing_sqlite_files(db_path)
+                export_run: dict[str, Any] = {
+                    "package": pkg_dir.name,
+                    "package_path": str(pkg_dir),
+                    "db_path": str(db_path),
+                    "invoked": False,
+                }
+                if existing_files:
+                    # Idempotent repeat for an existing DB; an orphan sidecar is
+                    # blocked rather than deleted or treated as a successful export.
+                    export_run.update(
+                        {
+                            "status": (
+                                "SKIPPED_EXISTING" if db_path.is_file() else "BLOCKED_EXISTING_SIDECAR"
+                            ),
+                            "rc": None,
+                            "duration_s": 0.0,
+                            "stderr_tail": "",
+                            "existing_files": [str(path) for path in existing_files],
+                        }
+                    )
+                else:
+                    db_path.parent.mkdir(parents=True, exist_ok=True)
+                    cmd = build_subcommand_args_export_repo_info(args.movy_bin, pkg_dir, db_path)
+                    res = _run_cmd(cmd, timeout_s=90)
+                    export_run.update(
+                        {
+                            "status": "OK" if res["rc"] == 0 else "ERROR",
+                            "invoked": True,
+                            "rc": res["rc"],
+                            "duration_s": res["duration_s"],
+                            "stderr_tail": res["stderr_tail"][-200:],
+                        }
+                    )
+                export_run["db_table_counts"] = _count_movy_analysis_db(db_path) or None
+                export_runs.append(export_run)
         results["subcommands"]["analysis_export_repo_info"] = {
-            "db_path": str(db_path),
+            "db_root": str(export_db_root),
+            "db_paths": [run["db_path"] for run in export_runs],
             "runs": export_runs,
-            "db_table_counts": _count_movy_analysis_db(db_path) or None,
         }
 
         # 3 & 4. movy analysis call-graph + type-graph on protocol's OWN bytecode_modules (excluding /dependencies/)

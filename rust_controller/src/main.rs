@@ -1055,7 +1055,7 @@ mod sanitize_debug_stderr_tail_tests {
 /// Appends a fail-closed UCB combination feedback record (`PKG-92` B8) to
 /// `<ipc_dir>/combination_feedback_delta.jsonl` strictly for grounded non-timeout outcomes
 /// (`NewRelevantCoverage`, `RefutedByProofOrTrace`, `ConfirmedWitness`, `RetroactiveFpRejection`).
-/// NEVER records positive feedback for timeouts, ungrounded runs, or `CALIBRATION_ONLY` fixtures.
+/// NEVER records positive feedback for crashes, timeouts, ungrounded runs, or `CALIBRATION_ONLY` fixtures.
 use std::fs::OpenOptions;
 use std::io::Write;
 
@@ -1079,7 +1079,9 @@ fn append_ucb_combination_feedback(
         BanditOutcomeClass::RefutedByProofOrTrace => ("CLASS3_REFUTED", false, 0.30f64),
         BanditOutcomeClass::ConfirmedWitness => ("CLASS4_CONFIRMED", true, 0.90f64),
         BanditOutcomeClass::RetroactiveFpRejection => ("CLASS6_FALSIFIED_FP", false, 0.35f64),
-        BanditOutcomeClass::TechnicalErrorOrTimeout | BanditOutcomeClass::StagnantRepeat => return,
+        BanditOutcomeClass::CrashPanic
+        | BanditOutcomeClass::TechnicalErrorOrTimeout
+        | BanditOutcomeClass::StagnantRepeat => return,
     };
     
     // ZERO-JSON & FAST IPC: Append to raw CSV in /dev/shm (or local ipc_dir).
@@ -1099,6 +1101,37 @@ fn append_ucb_combination_feedback(
             run_id, protocol, module_fn, defect_triple_id, strategy_arm, reward_class,
             is_support as i32, weight, v_delta
         );
+    }
+}
+
+#[cfg(test)]
+mod ucb_combination_feedback_crash_panic_tests {
+    use super::append_ucb_combination_feedback;
+    use shadow_rust_controller::bandit_policy::BanditOutcomeClass;
+
+    #[test]
+    fn crash_panic_produces_no_combination_feedback() {
+        let ipc_dir = std::env::temp_dir().join(format!(
+            "shadow_pkg145_crash_panic_feedback_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&ipc_dir);
+        std::fs::create_dir_all(&ipc_dir).unwrap();
+
+        append_ucb_combination_feedback(
+            &ipc_dir,
+            BanditOutcomeClass::CrashPanic,
+            "pkg145-crash",
+            "Cetus",
+            "pool::swap",
+            "DT_PKG145",
+            "Movy_Concolic",
+            1.0,
+            false,
+        );
+
+        assert!(!ipc_dir.join("ipc_ucb_combination_feedback.csv").exists());
+        std::fs::remove_dir_all(ipc_dir).unwrap();
     }
 }
 

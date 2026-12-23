@@ -2,8 +2,22 @@
   "schema_version": 2,
   "verified_on": "2026-12-20",
   "status": "ACTIVE_RUNNING_V25_AZURE_ONLY",
+  "runtime_health": {
+    "verified_on": "2026-12-23",
+    "primary": "BLOCKED_VM_AGENT_AND_SSH; VM Agent unresponsive; SSH banner timeout; boot diagnostics disabled",
+    "heavy_verifier": "REACHABLE_SOURCE_STALE; guest 27336f97 behind source integration",
+    "replacement_task": "PKG-146: inventory other existing Azure account and create replacement VM only after what-if, backup/rollback and readback",
+    "note": "Additive health readback; status/active_note retained for deployment compatibility and are not a guest-readiness claim"
+  },
   "active_note": "Dual-Azure 4-node v25.0 topology: Primary shadow-azure-primary (20.91.202.61, Sub 0783ba1b-973f-4a99-aede-3fb021c85285, RG shadow2222, swedencentral, Spot+Detach SSDs) & Heavy Verifier gcp-spot-recovery (48.217.232.252, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9, RG AZURE-SIGNUP-RG, eastus, Standard_E8ds_v4); historical 40.90.237.97 and 20.55.83.42 archived.",
   "cloud_provider": "azure",
+  "artifact_sync": {
+    "storage_account": "stshadow22220783ba",
+    "container": "shadow-artifacts",
+    "subscription_id": "0783ba1b-973f-4a99-aede-3fb021c85285",
+    "resource_group": "shadow2222",
+    "account_url": "https://stshadow22220783ba.blob.core.windows.net"
+  },
   "resource_group": "shadow2222",
   "region": "swedencentral",
   "subscription_id": "0783ba1b-973f-4a99-aede-3fb021c85285",

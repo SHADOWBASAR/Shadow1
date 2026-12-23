@@ -55,7 +55,10 @@ def resolve_gcs_sync_config(
         data = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
         runtime = data.get("runtime") if isinstance(data.get("runtime"), dict) else {}
         buckets = data.get("buckets") if isinstance(data.get("buckets"), dict) else {}
-        cfg_project = str(runtime.get("project_id") or data.get("project_id") or "").strip()
+        cost_cutover = data.get("cost_cutover") if isinstance(data.get("cost_cutover"), dict) else {}
+        storage_project = str(cost_cutover.get("destination_project") or "").strip()
+        runtime_project = str(runtime.get("project_id") or data.get("project_id") or "").strip()
+        cfg_project = storage_project or runtime_project
         cfg_bucket = _strip_gs_prefix(str(buckets.get("artifacts") or ""))
         if cfg_project:
             project_id = cfg_project

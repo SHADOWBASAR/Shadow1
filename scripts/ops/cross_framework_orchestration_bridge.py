@@ -9,7 +9,7 @@ and the monotonic SQLite IPC validation queue WITHOUT overwriting peer files or 
   - Knowdit (`knowdit_facts.json`)
   - Certora / CVLM (`external_frameworks/cvl-move-proto` via `cvlm_honest_wrapper.py`;
     honestly reports `UNAVAILABLE_HONEST_STATIC_ONLY` when binary/key absent)
-  - Movy (`gcp_dynamic_movy17_runs.json`, `movy_analysis.sqlite3` read-only)
+  - Movy (`gcp_dynamic_movy17_runs.json`, canonical and per-package analysis DB presence)
   - sui-prover & Z3/cvc5 (`prover_specs/`, `ipc_smt_witnesses` read-only)
   - Domain Knowledge Stores (`data/knowledge_stores/`, `advanced_domain_catalog.json`)
   - Jetson Orin CUDA 13.2 priors (`jetson/leontief_atlas_priors.arrow` / JSON)
@@ -17,7 +17,9 @@ and the monotonic SQLite IPC validation queue WITHOUT overwriting peer files or 
 All outputs are strictly additive (`MERGE` into `ladybug_cpg_v27.lbug` under
 `0o700` `.locks/ladybug_writer.lock`, `INSERT OR IGNORE` into `ipc_validation_queue`,
 disjoint per-node delta JSONL `peer/ladybug_delta.<node_id>.jsonl`, and atomic
-`cross_framework_bridge_status.json`). Zero mainnet transactions.
+`cross_framework_bridge_status.json`). A narrowly guarded one-shot requeue revives
+only legacy terminal rows without changing their evidence or witness fields.
+Zero mainnet transactions.
 """
 
 from __future__ import annotations
@@ -164,6 +166,25 @@ def _inspect_cvlm_honest(repo_root: Path) -> Dict[str, Any]:
         }
 
 
+def _discover_movy_analysis_db_paths(memory_dir: Path) -> List[Path]:
+    """Discover canonical and per-package DBs for presence only; never open SQLite."""
+    candidates = [memory_dir / "movy_analysis.sqlite3"]
+    export_root = memory_dir / "movy_analysis"
+    if export_root.is_dir():
+        candidates.extend(sorted(export_root.glob("*.sqlite3"), key=lambda path: path.as_posix()))
+    found: List[Path] = []
+    seen = set()
+    for candidate in candidates:
+        if not candidate.is_file() or candidate.is_symlink():
+            continue
+        resolved = candidate.resolve()
+        key = os.path.normcase(str(resolved))
+        if key not in seen:
+            seen.add(key)
+            found.append(resolved)
+    return found
+
+
 def _collect_movy_and_bus(ipc_dir: Path, memory_dir: Path) -> Dict[str, Any]:
     dyn = _read_json_safe(ipc_dir / "gcp_dynamic_movy17_runs.json")
     bus_path = ipc_dir / "shadow_ipc_bus.sqlite3"
@@ -180,10 +201,12 @@ def _collect_movy_and_bus(ipc_dir: Path, memory_dir: Path) -> Dict[str, Any]:
             witness_count = int(con.execute("SELECT count(*) FROM ipc_smt_witnesses").fetchone()[0])
         finally:
             con.close()
-    movy_db_ok = (memory_dir / "movy_analysis.sqlite3").is_file()
+    movy_db_paths = _discover_movy_analysis_db_paths(memory_dir)
+    movy_db_ok = bool(movy_db_paths)
     return {
         "movy_dynamic_runs_present": bool(dyn),
         "movy_analysis_db_present": movy_db_ok,
+        "movy_analysis_db_paths": [str(path) for path in movy_db_paths],
         "queue_status_counts": q_counts,
         "queue_tool_counts": tool_counts,
         "smt_witness_count": witness_count,
@@ -337,8 +360,18 @@ def run_cross_framework_bridge(
             except Exception as exc:
                 lbug_status = f"DEFERRED:{type(exc).__name__}"
 
-        # Non-destructive INSERT OR IGNORE enqueue into IPC bus
+        # Non-destructive INSERT OR IGNORE enqueue into IPC bus. Existing terminal
+        # rows get exactly one legacy requeue only when updated_at_ms == created_at_ms,
+        # the persisted marker used here for an as-yet-unrequeued legacy generation.
+        # The requeue itself makes the timestamps diverge, and a later consumer
+        # terminal update keeps them diverged, preventing an unchanged-terminal loop.
+        # Further requeues require an explicitly new job_id/package-digest generation;
+        # elapsed time alone is never treated as new evidence.
+        # Only status, evidence_tier and updated_at_ms change; witness, reward,
+        # oracle, claim, patched-control and all other history stays untouched.
         enqueued = 0
+        requeued = 0
+        deduped = 0
         bus_path = ipc_dir / "shadow_ipc_bus.sqlite3"
         if bus_path.is_file() and top_candidates:
             now_ms = int(time.time() * 1000)
@@ -346,6 +379,14 @@ def run_cross_framework_bridge(
             try:
                 cols = {r[1] for r in con.execute("PRAGMA table_info(ipc_validation_queue)").fetchall()}
                 if {"job_id", "target_protocol", "target_module", "target_function", "package_digest", "primary_tool", "primary_family"}.issubset(cols):
+                    requeue_enabled = {
+                        "status",
+                        "evidence_tier",
+                        "created_at_ms",
+                        "updated_at_ms",
+                        "claimed_by",
+                        "patched_control_executed",
+                    }.issubset(cols)
                     for item in top_candidates:
                         dig = hashlib.sha256(f"{item['key']}:{checkpoint}".encode("utf-8")).hexdigest()[:16]
                         job_id = f"XFW-{node_id}-{item['protocol']}-{item['module']}-{item['function']}-{dig[:8]}"
@@ -373,6 +414,28 @@ def run_cross_framework_bridge(
                         )
                         if cur.rowcount > 0:
                             enqueued += 1
+                            continue
+                        if con.execute(
+                            "SELECT 1 FROM ipc_validation_queue WHERE job_id = ?",
+                            (job_id,),
+                        ).fetchone() is None:
+                            continue
+                        deduped += 1
+                        if not requeue_enabled:
+                            continue
+                        cur = con.execute(
+                            """UPDATE ipc_validation_queue
+                               SET status = 'PENDING', evidence_tier = 'E1',
+                                   updated_at_ms = MAX(?, updated_at_ms + 1)
+                               WHERE job_id = ?
+                                 AND status IN ('UNPROVEN', 'FALSIFIED', 'TIMEOUT', 'TOOL_UNAVAILABLE')
+                                 AND claimed_by IS NULL
+                                 AND patched_control_executed = 0
+                                 AND updated_at_ms = created_at_ms""",
+                            (now_ms, job_id),
+                        )
+                        if cur.rowcount > 0:
+                            requeued += 1
                     con.commit()
             finally:
                 con.close()
@@ -399,6 +462,8 @@ def run_cross_framework_bridge(
             "delta_jsonl_path": str(delta_path),
             "candidates_ranked": len(ranked),
             "candidates_enqueued_pending": enqueued,
+            "candidates_requeued_pending": requeued,
+            "candidates_deduped_existing": deduped,
             "top_candidates": top_candidates[:10],
         }
         try:
@@ -411,6 +476,7 @@ def run_cross_framework_bridge(
                     "sui_prover_specs_count": prover_specs_count,
                     "ladybug_merged_nodes": lbug_merged,
                     "candidates_enqueued_pending": enqueued,
+                    "candidates_requeued_pending": requeued,
                 },
                 (
                     "revela_modules_scanned",
@@ -418,6 +484,7 @@ def run_cross_framework_bridge(
                     "sui_prover_specs_count",
                     "ladybug_merged_nodes",
                     "candidates_enqueued_pending",
+                    "candidates_requeued_pending",
                 ),
             )
         except Exception as exc:

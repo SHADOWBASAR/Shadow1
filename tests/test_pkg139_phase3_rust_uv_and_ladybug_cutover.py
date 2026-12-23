@@ -26,7 +26,8 @@ def test_storage_router_prefers_ladybug_and_shadow_venv():
     sr_txt = (REPO_ROOT / "rust_controller" / "src" / "storage_router.rs").read_text(encoding="utf-8")
     assert "/srv/shadow/venvs/shadow/bin/python3" in sr_txt
     assert "ladybug_cpg_v27.lbug" in sr_txt
-    assert 'for _cand in ("ladybug", "real_ladybug", "kuzu"):' in sr_txt
+    assert '_candidates = ("ladybug", "real_ladybug") if payload.get("backend") == "ladybug" else ("kuzu",)' in sr_txt
+    assert 'for _cand in _candidates:' in sr_txt
 
 
 def test_clippy_toml_and_tokio_async_fix():

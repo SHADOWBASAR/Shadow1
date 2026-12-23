@@ -119,6 +119,29 @@ KUZU_DIR = (
     if os.path.exists(os.path.join(BASE_DIR, "data/memory"))
     else str(WORKSPACE_DIR / "data" / "memory" / "kuzu_db")
 )
+def _resolve_ladybug_env_path() -> str:
+    for key in (
+        "SHADOW_LADYBUG_CPG_DB_PATH",
+        "SHADOW_LADYBUG_DB_PATH",
+        "SHADOW_LBUG_CPG_DB_PATH",
+    ):
+        value = os.environ.get(key, "").strip()
+        if value:
+            return value
+    return ""
+
+
+_LADYBUG_ENV_PATH = _resolve_ladybug_env_path()
+# Empty means "beside the configured Kuzu store".  Resolving this lazily keeps
+# test overrides of KUZU_DIR isolated and selects <memory_dir>/ladybug_cpg_v27.lbug.
+LADYBUG_DB_PATH = _LADYBUG_ENV_PATH
+
+
+def _legacy_kuzu_writes_enabled() -> bool:
+    """Kùzu is historical/read-only unless an operator explicitly opts in."""
+    return os.environ.get("SHADOW_ENABLE_LEGACY_KUZU_WRITES", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
 POC_CATALOG_PATH = (
     os.path.join(BASE_DIR, "Shadow1/data/all_preserved_pocs_and_validated_findings.json")
     if os.path.exists(os.path.join(BASE_DIR, "Shadow1/data"))
@@ -567,6 +590,7 @@ _WORKER_RSS_STRIKES: dict[str, int] = {}
 _WORKER_EVAL_PROGRESS: dict[str, dict] = {}
 _WORKER_COLDSTART_SEEN: dict[str, dict] = {}
 _LAST_KUZU_SYNC_HASH: dict[str, str] = {}
+_LAST_LADYBUG_SYNC_HASH: dict[str, str] = {}
 
 _EXCLUDED_JUNK_TARGET_EXACT = frozenset({
     "belobog_runs",
@@ -2899,6 +2923,239 @@ def _probe_kuzu_readonly_counts(kp: str) -> dict:
     }
 
 
+_LADYBUG_SUBPROC_LOCK = threading.Lock()
+_LADYBUG_SUBPROC_WORKER_CODE = r"""
+import json
+import sys
+from pathlib import Path
+
+def _main():
+    req = json.loads(sys.stdin.read() or "{}")
+    op = req.get("op", "")
+    payload = req.get("payload") or {}
+    ws = payload.get("workspace_dir")
+    if ws and ws not in sys.path:
+        sys.path.insert(0, ws)
+    db_path = str(payload.get("db_path") or "")
+    if not db_path:
+        print(json.dumps({"ok": False, "mode": "missing_db_path"}))
+        return
+    from edge_memory.ladybug_graph_engine import LadybugGraphEngine
+
+    if op == "ingest_skry":
+        skry_edges = payload.get("skry_edges") or []
+        source_generation = str(payload.get("source_generation") or "")
+        function_names = set()
+        for edge in skry_edges:
+            if isinstance(edge, dict):
+                src = str(edge.get("from") or edge.get("src") or edge.get("source_id") or "").strip()
+                rel_type = str(edge.get("rel") or edge.get("edge_type") or "").strip().upper()
+                dst = str(edge.get("to") or edge.get("dst") or edge.get("target_id") or "").strip()
+            elif isinstance(edge, (list, tuple)) and len(edge) >= 3:
+                src = str(edge[0] or "").strip()
+                rel_type = str(edge[1] or "").strip().upper()
+                dst = str(edge[2] or "").strip()
+            else:
+                continue
+            if src and rel_type != "WRAPS_OBJECT":
+                function_names.add(src[3:] if src.startswith("FN-") else src)
+            if dst and rel_type in ("CHECKS_SENDER", "GUARDS", "UPGRADED_FROM"):
+                function_names.add(dst[3:] if dst.startswith("FN-") else dst)
+        functions = [(f"skry:{name}", name, "", "") for name in sorted(function_names) if name]
+        engine = LadybugGraphEngine(db_path, buffer_pool_mb=128, max_num_threads=2)
+        try:
+            before = engine.count_summary()
+            ingest_stats = engine.ingest_movy_repo_graph(
+                functions=functions,
+                skry_edges=skry_edges,
+                source_generation=source_generation,
+            )
+            after = engine.count_summary()
+            print(json.dumps({
+                "ok": True,
+                "mode": "ingested" if skry_edges else "no_edges",
+                "backend": "ladybug",
+                "before": before,
+                "after": after,
+                "ingest_stats": ingest_stats,
+                "skry_edges_derived": len(skry_edges),
+                "source_generation": source_generation,
+            }))
+        finally:
+            engine.close()
+        return
+
+    if op == "sync_ladybug_graph":
+        source_generation = str(payload.get("source_generation") or "")
+        cpg_bundle = payload.get("cpg_bundle") or {}
+        engine = LadybugGraphEngine(db_path, buffer_pool_mb=128, max_num_threads=2)
+        try:
+            before = engine.count_summary()
+            ingest_stats = engine.ingest_movy_repo_graph(
+                contracts=payload.get("contracts") or [],
+                functions=payload.get("functions") or [],
+                calls=payload.get("calls") or [],
+                structs=payload.get("structs") or [],
+                skry_edges=payload.get("skry_edges") or [],
+                source_generation=source_generation,
+                cpg_nodes=cpg_bundle.get("cpg_nodes") or [],
+                ast_nodes=cpg_bundle.get("ast_nodes") or [],
+                cfg_blocks=cpg_bundle.get("cfg_blocks") or [],
+                taint_flows=cpg_bundle.get("taint_flows") or [],
+                ast_child_edges=cpg_bundle.get("ast_child_edges") or [],
+                cfg_next_edges=cpg_bundle.get("cfg_next_edges") or [],
+                data_dep_edges=cpg_bundle.get("data_dep_edges") or [],
+                calls_cpg_edges=cpg_bundle.get("calls_cpg_edges") or cpg_bundle.get("cpg_calls_edges") or [],
+                acquires_edges=cpg_bundle.get("acquires_edges") or cpg_bundle.get("cpg_acquires_edges") or [],
+                taint_reaches_edges=cpg_bundle.get("taint_reaches_edges") or [],
+            )
+            arrow_stats = None
+            ipc_root = str(payload.get("ipc_root") or "").strip()
+            if ipc_root:
+                arrow_stats = engine.export_l2_arrow_ipc(
+                    ipc_root,
+                    extra_rows=payload.get("l2_rows") or [],
+                    mirror_legacy_kuzu_name=False,
+                )
+            after = engine.count_summary()
+            print(json.dumps({
+                "ok": True,
+                "mode": "synced",
+                "before": before,
+                "after": after,
+                "ingest_stats": ingest_stats,
+                "arrow_stats": arrow_stats,
+                "source_generation": source_generation,
+            }))
+        finally:
+            engine.close()
+        return
+
+    if op == "probe_ladybug_ro":
+        engine = LadybugGraphEngine(db_path, read_only=True, buffer_pool_mb=128, max_num_threads=1)
+        try:
+            print(json.dumps({"ok": True, "mode": "read_only_verified", "counts": engine.count_summary()}))
+        finally:
+            engine.close()
+        return
+
+    print(json.dumps({"ok": False, "mode": "unknown_op", "error": f"Unknown operation: {op}"}))
+
+if __name__ == "__main__":
+    try:
+        _main()
+    except Exception as exc:
+        print(json.dumps({"ok": False, "mode": f"subproc_exception:{exc.__class__.__name__}", "error": str(exc)}))
+"""
+
+
+def _run_ladybug_isolated_subprocess(operation: str, payload: dict, timeout_secs: float = 30.0) -> dict:
+    """Run LadybugDB in its own bounded process, never importing Kùzu there."""
+    req_payload = dict(payload or {})
+    req_payload.setdefault("workspace_dir", str(WORKSPACE_DIR))
+    with _LADYBUG_SUBPROC_LOCK:
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-c", _LADYBUG_SUBPROC_WORKER_CODE],
+                input=json.dumps({"op": operation, "payload": req_payload}),
+                capture_output=True,
+                text=True,
+                timeout=timeout_secs,
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": False, "mode": "subproc_timeout", "error": f"Ladybug subprocess timed out after {timeout_secs}s"}
+        except Exception as exc:
+            return {"ok": False, "mode": f"subproc_spawn_error:{exc.__class__.__name__}", "error": str(exc)}
+    if proc.returncode != 0:
+        err_text = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
+        return {"ok": False, "mode": f"subproc_exit_{proc.returncode}", "exit_code": proc.returncode, "error": err_text[-2000:]}
+    raw_out = (proc.stdout or "").strip()
+    if not raw_out:
+        return {"ok": False, "mode": "subproc_invalid_json", "error": "Malformed or empty JSON from Ladybug subprocess"}
+    try:
+        data = json.loads(raw_out)
+    except Exception:
+        return {"ok": False, "mode": "subproc_invalid_json", "error": "Malformed or empty JSON from Ladybug subprocess"}
+    if not isinstance(data, dict):
+        return {"ok": False, "mode": "subproc_invalid_json", "error": "Malformed or empty JSON from Ladybug subprocess"}
+    return data
+
+
+def _probe_ladybug_readonly_counts(db_path: str) -> dict:
+    res = _run_ladybug_isolated_subprocess("probe_ladybug_ro", {"db_path": db_path}, timeout_secs=15.0)
+    if res.get("ok") is True:
+        return {"mode": "read_only_verified", "counts": res.get("counts", {})}
+    return {"mode": res.get("mode") or "probe_failed", "counts": res.get("counts", {}), "error": res.get("error")}
+
+
+def _default_ladybug_db_path(memory_dir: str | Path | None = None) -> str:
+    """Resolve the write-first Ladybug store; readback follows initialization.
+
+    All three production callers initialize the selected store before any
+    read-only probe, so no pre-initialization read uses this override.
+    """
+    # A manually injected test/operator override is allowed only when it differs
+    # from the value captured at import; stale import-time env values are not.
+    if LADYBUG_DB_PATH and LADYBUG_DB_PATH != _LADYBUG_ENV_PATH:
+        return _validated_ladybug_path(LADYBUG_DB_PATH)
+    dynamic_override = _resolve_ladybug_env_path()
+    if dynamic_override:
+        return _validated_ladybug_path(dynamic_override)
+    if memory_dir is not None:
+        return _validated_ladybug_path(Path(memory_dir).resolve() / "ladybug_cpg_v27.lbug")
+    return _validated_ladybug_path(os.path.join(os.path.dirname(str(KUZU_DIR)), "ladybug_cpg_v27.lbug"))
+
+
+def _validated_ladybug_path(path: str | Path) -> str:
+    resolved = Path(path).resolve()
+    kuzu_override = os.environ.get("SHADOW_KUZU_CPG_DB_PATH", "").strip()
+    if kuzu_override and resolved == Path(kuzu_override).resolve():
+        raise ValueError(
+            "ambiguous CPG backend configuration: Ladybug and Kùzu overrides "
+            f"resolve to the same store {resolved}"
+        )
+    return str(resolved)
+
+
+def _legacy_kuzu_cpg_db_path(memory_dir: str | Path, explicit_path: str | Path | None = None) -> Path:
+    if explicit_path is not None:
+        return Path(explicit_path).resolve()
+    configured = os.environ.get("SHADOW_KUZU_CPG_DB_PATH", "").strip()
+    if configured:
+        return Path(configured).resolve()
+    return (Path(memory_dir).resolve() / "kuzu_cpg.db").resolve()
+
+
+def _ingest_skry_edges_configured(skry_edges: list, timeout_secs: float = 20.0) -> dict:
+    """Write Skry facts to Ladybug by default; Kùzu requires an explicit legacy opt-in."""
+    if _legacy_kuzu_writes_enabled():
+        result = _run_kuzu_isolated_subprocess(
+            "ingest_skry",
+            {"db_path": str(KUZU_DIR), "skry_edges": skry_edges},
+            timeout_secs=timeout_secs,
+        )
+        result.setdefault("backend", "kuzu")
+        return result
+    generation = hashlib.sha256(
+        json.dumps(skry_edges, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+    ).hexdigest()
+    try:
+        db_path = _default_ladybug_db_path()
+    except ValueError as exc:
+        return {"ok": False, "mode": "ambiguous_cpg_backend_configuration", "error": str(exc), "backend": "ladybug"}
+    result = _run_ladybug_isolated_subprocess(
+        "ingest_skry",
+        {
+            "db_path": db_path,
+            "skry_edges": skry_edges,
+            "source_generation": generation,
+        },
+        timeout_secs=timeout_secs,
+    )
+    result.setdefault("backend", "ladybug")
+    return result
+
+
 def _derive_skry_edges_from_sqlite_rows(functions: list, structs: list) -> list:
     """Derive 3-tuple Skry Datalog edges from SQLite function and struct metadata."""
     skry_edges = []
@@ -2911,7 +3168,11 @@ def _derive_skry_edges_from_sqlite_rows(functions: list, structs: list) -> list:
         if not f_name:
             continue
         fn_id = f"FN-{f_name}"
-        mod = f_name.split("::")[-2] if "::" in f_name else "module"
+        package_match = re.fullmatch(r"([A-Za-z0-9_.-]+)::(.+)::([^:]+)#movy-([1-9][0-9]*)@\1", f_name)
+        if package_match:
+            mod = f"{package_match.group(1)}::{package_match.group(2)}"
+        else:
+            mod = f_name.split("::")[-2] if "::" in f_name else "module"
         args_lower = f_args.lower()
         fn_lower = f_name.lower()
         if "&mut" in f_args or any(t in args_lower for t in ("storage", "market", "pool", "vault")):
@@ -3019,17 +3280,45 @@ def _sqlite_has_graph_tables(db_path: str) -> bool:
         return False
 
 
-def select_freshest_graph_sqlite_path() -> str | None:
-    """Choose freshest valid canonical or validated, dedicated repo-info DB."""
+def _discover_per_package_repo_info_paths() -> list[str]:
+    """Discover regular PKG-145 export DBs without opening or following symlinks."""
+    export_dir = (os.environ.get("SHADOW_MOVY_ANALYSIS_DIR") or "").strip() or os.path.join(
+        BASE_DIR, "data", "memory", "movy_analysis"
+    )
+    if not os.path.isdir(export_dir):
+        return []
+    return sorted(
+        {
+            os.path.abspath(path)
+            for path in glob.glob(os.path.join(export_dir, "*.sqlite3"))
+            if os.path.isfile(path) and not os.path.islink(path)
+        }
+    )
+
+
+def _canonical_graph_sqlite_candidate_specs() -> list[tuple[str, bool]]:
+    repo_info = os.path.join(MOVY_RUNS, "movy_analysis", "repo_info.sqlite3")
+    return [
+        (MOVY_ANALYSIS_SQLITE, False),
+        (SHADOW_UNIFIED_SQLITE, False),
+        (repo_info, True),
+    ]
+
+
+def _select_freshest_valid_graph_sqlite_path(candidate_specs: list[tuple[str, bool]]) -> str | None:
     from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
 
-    repo_info = os.path.join(MOVY_RUNS, "movy_analysis", "repo_info.sqlite3")
     candidates: list[tuple[int, int, str]] = []
-    for priority, path in enumerate((MOVY_ANALYSIS_SQLITE, SHADOW_UNIFIED_SQLITE, repo_info)):
+    seen = set()
+    for priority, (path, validate_repo_info) in enumerate(candidate_specs):
         if not path or not os.path.isfile(path):
             continue
+        path_key = os.path.normcase(os.path.abspath(path))
+        if path_key in seen:
+            continue
+        seen.add(path_key)
         try:
-            if path == repo_info:
+            if validate_repo_info:
                 read_repo_info_graph_facts(path)
             elif not _sqlite_has_graph_tables(path):
                 continue
@@ -3037,6 +3326,158 @@ def select_freshest_graph_sqlite_path() -> str | None:
         except (OSError, ValueError, sqlite3.Error):
             continue
     return max(candidates)[2] if candidates else None
+
+
+def _select_freshest_canonical_graph_sqlite_path() -> str | None:
+    """Preserve the legacy three-candidate choice for canonical synchronization."""
+    return _select_freshest_valid_graph_sqlite_path(_canonical_graph_sqlite_candidate_specs())
+
+
+def select_freshest_graph_sqlite_path() -> str | None:
+    """Choose freshest valid canonical or validated, dedicated repo-info DB."""
+    candidate_specs = _canonical_graph_sqlite_candidate_specs() + [
+        (path, True) for path in _discover_per_package_repo_info_paths()
+    ]
+    return _select_freshest_valid_graph_sqlite_path(candidate_specs)
+
+
+def _read_valid_per_package_repo_info() -> list[tuple[str, Any]]:
+    """Read every valid package export; corrupt snapshots are skipped, never merged partially."""
+    from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
+
+    paths = _discover_per_package_repo_info_paths()
+    stem_counts: dict[str, int] = {}
+    for path in paths:
+        stem = Path(path).stem
+        stem_counts[stem] = stem_counts.get(stem, 0) + 1
+    valid: list[tuple[str, Any]] = []
+    for path in paths:
+        try:
+            facts = read_repo_info_graph_facts(path)
+        except ValueError as exc:
+            if "function without contract_functions link" in str(exc):
+                raise ValueError("missing_function_contract") from exc
+            log(f"Per-package repo-info snapshot skipped: {path}: {exc}")
+            continue
+        except (OSError, sqlite3.Error) as exc:
+            log(f"Per-package repo-info snapshot skipped: {path}: {exc}")
+            continue
+        stem = Path(path).stem
+        package_key = stem
+        if stem_counts[stem] > 1:
+            path_digest = hashlib.sha256(
+                os.path.normcase(os.path.abspath(path)).encode("utf-8")
+            ).hexdigest()[:12]
+            package_key = f"{stem}-{path_digest}"
+        valid.append((package_key, facts))
+    return sorted(valid, key=lambda item: item[1].source_path)
+
+
+def _package_scoped_repo_info_rows(facts: Any, package_key: str) -> dict[str, list[tuple[Any, ...]]]:
+    """Bind local numeric IDs and Kùzu name-derived keys to one deterministic package."""
+    source = facts.reader_rows()
+    prefix = f"movy-pkg:{package_key}"
+    contract_ids = {row[0]: f"{prefix}:contract:{row[0]}" for row in source["contract"]}
+    contract_names = {row[0]: str(row[1]) for row in source["contract"]}
+    function_contracts: dict[Any, set[Any]] = {}
+    for contract_id, function_id in source["contract_functions"]:
+        function_contracts.setdefault(function_id, set()).add(contract_id)
+    function_contract_names: dict[Any, str] = {}
+    for function_row in source["function"]:
+        function_id = function_row[0]
+        linked_contracts = function_contracts.get(function_id, set())
+        if len(linked_contracts) != 1:
+            reason = "missing_function_contract" if not linked_contracts else "ambiguous_function_contract"
+            raise ValueError(reason)
+        contract_id = next(iter(linked_contracts))
+        if contract_id not in contract_names:
+            raise ValueError("missing_function_contract")
+        function_contract_names[function_id] = contract_names[contract_id]
+    function_ids = {row[0]: f"{prefix}:function:{row[0]}" for row in source["function"]}
+    function_names = {
+        row[0]: (
+            f"{package_key}::{function_contract_names[row[0]]}::"
+            f"{str(row[1]).split('::')[-1]}#movy-{row[0]}@{package_key}"
+        )
+        for row in source["function"]
+    }
+    struct_ids = {row[0]: f"{prefix}:struct:{row[0]}" for row in source["move_struct"]}
+    return {
+        "contract": [
+            (contract_ids[row[0]], f"{package_key}::{row[1]}", row[2])
+            for row in source["contract"]
+        ],
+        "function": [
+            (function_ids[row[0]], function_names[row[0]], row[2], row[3])
+            for row in source["function"]
+        ],
+        "function_call": [
+            (function_ids[row[0]], function_ids[row[1]]) for row in source["function_call"]
+        ],
+        "move_struct": [
+            (
+                struct_ids[row[0]],
+                contract_ids[row[1]],
+                f"{package_key}::{row[2]}#movy-{row[0]}@{package_key}",
+                row[3],
+                row[4],
+            )
+            for row in source["move_struct"]
+        ],
+        "contract_functions": [
+            (contract_ids[row[0]], function_ids[row[1]]) for row in source["contract_functions"]
+        ],
+    }
+
+
+def _merge_graph_reader_rows(row_sets: list[dict[str, list[tuple[Any, ...]]]]) -> dict[str, list[tuple[Any, ...]]]:
+    tables = ("contract", "function", "function_call", "move_struct", "contract_functions")
+    merged: dict[str, list[tuple[Any, ...]]] = {}
+    for table in tables:
+        values = [row for rows in row_sets for row in rows[table]]
+        if table in ("contract", "function", "move_struct"):
+            ids = [row[0] for row in values]
+            if len(ids) != len(set(ids)):
+                raise ValueError(f"{table}: package-scoped graph ID collision")
+        if table == "contract":
+            names = [row[1] for row in values]
+            if len(names) != len(set(names)):
+                raise ValueError("contract: package-scoped module name collision")
+        merged[table] = sorted(values, key=lambda row: tuple(str(value) for value in row))
+    return merged
+
+
+def _graph_id(value: Any) -> int | str:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _graph_reference_error(rows: dict[str, list[tuple[Any, ...]]]) -> str | None:
+    """Fail closed before any graph effect if a canonical or merged reference is orphaned."""
+    contract_ids = {row[0] for row in rows["contract"]}
+    function_ids = {row[0] for row in rows["function"]}
+    if any(lhs not in function_ids or rhs not in function_ids for lhs, rhs in rows["function_call"]):
+        return "orphaned_function_call"
+    if any(cid not in contract_ids or fid not in function_ids for cid, fid in rows["contract_functions"]):
+        return "orphaned_contract_function"
+    if any(row[1] not in contract_ids for row in rows["move_struct"]):
+        return "orphaned_struct_contract"
+    return None
+
+
+def _kuzu_struct_projection(
+    contracts: list[tuple[Any, ...]], structs: list[tuple[Any, ...]]
+) -> list[tuple[Any, ...]]:
+    """Resolve the Neo4j contract FK to the module name expected by Kùzu StructNode."""
+    contract_names = {row[0]: str(row[1]) for row in contracts}
+    projected = []
+    for struct in structs:
+        if struct[1] not in contract_names:
+            raise ValueError("orphaned_struct_contract")
+        projected.append((struct[0], contract_names[struct[1]], struct[2], struct[3], struct[4]))
+    return projected
 
 
 def _compute_kuzu_sync_fingerprint(source_sqlite: str, skry_edges: list) -> str:
@@ -3433,51 +3874,115 @@ def load_cross_protocol_ptb_seeds(
     return seeds
 
 
-def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
-    """Sync internal call graphs, structs, and functions from the freshest Movy SQLite DB into Neo4j & Kùzu."""
-    source_sqlite = select_freshest_graph_sqlite_path()
-    if not source_sqlite or not os.path.exists(source_sqlite):
+def sync_movy_graphs_to_neo4j_and_kuzu(
+    force_kuzu_sync: bool = False,
+    cpg_bundle: dict[str, Any] | None = None,
+    l2_rows: list[dict[str, str]] | None = None,
+):
+    """Sync Movy facts and optional parsed AST/CFG/CPG bundles to all readers."""
+    cpg_bundle = dict(cpg_bundle or {})
+    l2_rows = list(l2_rows or [])
+    canonical_source = _select_freshest_canonical_graph_sqlite_path()
+    try:
+        per_package_facts = _read_valid_per_package_repo_info()
+    except ValueError as exc:
+        log(f"Per-package contract mapping rejected before any writer: {exc}")
+        return {"status": "SKIPPED", "reason": str(exc)}
+    if not canonical_source and not per_package_facts:
         log(f"Graph database {MOVY_ANALYSIS_SQLITE} / {SHADOW_UNIFIED_SQLITE} not found yet!")
         return {"status": "SKIPPED"}
 
-    log(f"Synchronizing Movy internal graphs from {source_sqlite}...")
     repo_info = os.path.join(MOVY_RUNS, "movy_analysis", "repo_info.sqlite3")
-    if os.path.abspath(source_sqlite) == os.path.abspath(repo_info):
-        from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
+    row_sets: list[dict[str, list[tuple[Any, ...]]]] = []
+    source_entries: list[tuple[str, str]] = []
+    if canonical_source:
+        canonical_rows = None
+        canonical_generation = None
+        if os.path.abspath(canonical_source) == os.path.abspath(repo_info):
+            from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
 
-        try:
-            facts = read_repo_info_graph_facts(source_sqlite)
-        except (OSError, ValueError, sqlite3.Error) as exc:
-            log(f"Repo-info snapshot rejected before graph sync: {exc}")
-            return {"status": "SKIPPED", "reason": "invalid_repo_info_snapshot"}
-        rows = facts.reader_rows()
-        log(f"Validated repo-info graph generation {facts.source_generation}")
-    else:
-        # No default read-write open: a disappearing source must not create an
-        # empty file, and incomplete canonical reads must not publish fragments.
-        from contextlib import closing
+            try:
+                canonical_facts = read_repo_info_graph_facts(canonical_source)
+                canonical_rows = canonical_facts.reader_rows()
+                canonical_generation = canonical_facts.source_generation
+                log(f"Validated repo-info graph generation {canonical_generation}")
+            except (OSError, ValueError, sqlite3.Error) as exc:
+                log(f"Repo-info snapshot rejected before graph sync: {exc}")
+                if not per_package_facts:
+                    return {"status": "SKIPPED", "reason": "invalid_repo_info_snapshot"}
+        else:
+            # No default read-write open: a disappearing source must not create an
+            # empty file, and incomplete canonical reads must not publish fragments.
+            from contextlib import closing
 
+            try:
+                with closing(sqlite3.connect(Path(canonical_source).absolute().as_uri() + "?mode=ro", uri=True, timeout=2)) as conn:
+                    conn.execute("PRAGMA query_only=ON")
+                    with closing(conn.cursor()) as cursor:
+                        canonical_rows = {}
+                        for table, projection in (
+                            ("contract", "id, name, relative_file_path"),
+                            ("function", "id, name, args, relative_file_path"),
+                            ("function_call", "lhs_id, rhs_id"),
+                            ("move_struct", "id, contract_id, name, generic_params, fields"),
+                            ("contract_functions", "contract_id, function_id"),
+                        ):
+                            cursor.execute(f"SELECT {projection} FROM {table}")
+                            canonical_rows[table] = cursor.fetchall()
+                canonical_generation = "canonical-rows:" + hashlib.sha256(
+                    json.dumps(
+                        {table: [list(row) for row in rows] for table, rows in canonical_rows.items()},
+                        sort_keys=True,
+                        separators=(",", ":"),
+                        default=str,
+                    ).encode("utf-8")
+                ).hexdigest()
+            except (OSError, sqlite3.Error) as exc:
+                log(f"Canonical graph source rejected before sync: {exc}")
+                if not per_package_facts:
+                    return {"status": "SKIPPED", "reason": "invalid_canonical_graph_source"}
+        if canonical_rows is not None and canonical_generation is not None:
+            row_sets.append(canonical_rows)
+            source_entries.append((canonical_source, canonical_generation))
+
+    seen_source_paths = {
+        os.path.normcase(os.path.abspath(path)) for path, _ in source_entries
+    }
+    for package_key, facts in per_package_facts:
+        source_key = os.path.normcase(os.path.abspath(facts.source_path))
+        if source_key in seen_source_paths:
+            continue
+        seen_source_paths.add(source_key)
         try:
-            with closing(sqlite3.connect(Path(source_sqlite).absolute().as_uri() + "?mode=ro", uri=True, timeout=2)) as conn:
-                conn.execute("PRAGMA query_only=ON")
-                with closing(conn.cursor()) as cursor:
-                    rows = {}
-                    for table, projection in (
-                        ("contract", "id, name, relative_file_path"),
-                        ("function", "id, name, args, relative_file_path"),
-                        ("function_call", "lhs_id, rhs_id"),
-                        ("move_struct", "id, contract_id, name, generic_params, fields"),
-                        ("contract_functions", "contract_id, function_id"),
-                    ):
-                        cursor.execute(f"SELECT {projection} FROM {table}")
-                        rows[table] = cursor.fetchall()
-        except (OSError, sqlite3.Error) as exc:
-            log(f"Canonical graph source rejected before sync: {exc}")
-            return {"status": "SKIPPED", "reason": "invalid_canonical_graph_source"}
+            scoped_rows = _package_scoped_repo_info_rows(facts, package_key)
+        except ValueError as exc:
+            log(f"Per-package contract mapping rejected before any writer: {exc}")
+            return {"status": "SKIPPED", "reason": str(exc)}
+        row_sets.append(scoped_rows)
+        source_entries.append((facts.source_path, facts.source_generation))
+    if not row_sets:
+        return {"status": "SKIPPED"}
+    try:
+        rows = _merge_graph_reader_rows(row_sets)
+    except ValueError as exc:
+        log(f"Package-scoped graph merge rejected: {exc}")
+        return {"status": "SKIPPED", "reason": "graph_id_collision"}
+    reference_error = _graph_reference_error(rows)
+    if reference_error:
+        log(f"Graph sync rejected before any writer: {reference_error}")
+        return {"status": "SKIPPED", "reason": reference_error}
+    source_sqlite_paths = [path for path, _ in source_entries]
+    source_sqlite = source_sqlite_paths[0]
+    log(f"Synchronizing Movy internal graphs from {source_sqlite_paths}...")
     contracts, functions, calls, structs, contract_funcs = (
         rows[name] for name in ("contract", "function", "function_call", "move_struct", "contract_functions")
     )
-    log(f"Read from {source_sqlite}: {len(contracts)} contracts, {len(functions)} functions, {len(calls)} calls, {len(structs)} structs.")
+    try:
+        kuzu_structs = _kuzu_struct_projection(contracts, structs)
+    except ValueError as exc:
+        log(f"Kùzu struct projection rejected before any writer: {exc}")
+        return {"status": "SKIPPED", "reason": str(exc)}
+    log(f"Read {len(source_sqlite_paths)} source(s): {len(contracts)} contracts, {len(functions)} functions, {len(calls)} calls, {len(structs)} structs.")
 
     # 1. Sync to Neo4j / Local ArcadeDB Bolt (<200ms circuit-breaker; zero offline LAN stalls)
     neo4j_synced = False
@@ -3506,7 +4011,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                 session.run("CREATE CONSTRAINT move_struct_id IF NOT EXISTS FOR (s:MoveStruct) REQUIRE s.id IS UNIQUE")
 
                 if contracts:
-                    contract_batch = [{"id": int(c[0]), "name": str(c[1]), "path": str(c[2])} for c in contracts]
+                    contract_batch = [{"id": _graph_id(c[0]), "name": str(c[1]), "path": str(c[2])} for c in contracts]
                     session.run("""
                         UNWIND $batch AS c
                         MERGE (m:ContractModule {name: c.name})
@@ -3514,7 +4019,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                     """, {"batch": contract_batch})
 
                 if functions:
-                    func_batch = [{"id": int(f[0]), "name": str(f[1]), "args": str(f[2]), "path": str(f[3])} for f in functions]
+                    func_batch = [{"id": _graph_id(f[0]), "name": str(f[1]), "args": str(f[2]), "path": str(f[3])} for f in functions]
                     session.run("""
                         UNWIND $batch AS f
                         MERGE (fn:MoveFunction {id: f.id})
@@ -3522,7 +4027,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                     """, {"batch": func_batch})
 
                 if contract_funcs:
-                    cf_batch = [{"cid": int(cf[0]), "fid": int(cf[1])} for cf in contract_funcs]
+                    cf_batch = [{"cid": _graph_id(cf[0]), "fid": _graph_id(cf[1])} for cf in contract_funcs]
                     session.run("""
                         UNWIND $batch AS link
                         MATCH (m:ContractModule {id: link.cid})
@@ -3531,7 +4036,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                     """, {"batch": cf_batch})
 
                 if calls:
-                    calls_batch = [{"caller": int(c[0]), "callee": int(c[1])} for c in calls]
+                    calls_batch = [{"caller": _graph_id(c[0]), "callee": _graph_id(c[1])} for c in calls]
                     session.run("""
                         UNWIND $batch AS edge
                         MATCH (f1:MoveFunction {id: edge.caller})
@@ -3540,7 +4045,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                     """, {"batch": calls_batch})
 
                 if structs:
-                    struct_batch = [{"id": int(s[0]), "cid": int(s[1]), "name": str(s[2]), "generics": str(s[3]), "fields": str(s[4])} for s in structs]
+                    struct_batch = [{"id": _graph_id(s[0]), "cid": _graph_id(s[1]), "name": str(s[2]), "generics": str(s[3]), "fields": str(s[4])} for s in structs]
                     session.run("""
                         UNWIND $batch AS s
                         MERGE (st:MoveStruct {id: s.id})
@@ -3564,9 +4069,43 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
     #    then isolated subprocess fallback so a concurrent shadow-movy-engine writer never triggers 30s timeouts)
     kuzu_synced = False
     kuzu_table_stats = {}
+    combined_source_generation = hashlib.sha256(
+        "\n".join(
+            sorted(f"{os.path.abspath(path)}:{generation}" for path, generation in source_entries)
+        ).encode("utf-8")
+    ).hexdigest()
+    # Build the Ladybug/Kùzu projection before any optional Kùzu probe.  A
+    # lock-free summary failure must not leave the independent Ladybug writer
+    # with uninitialised inputs or silently drop its source generation.
+    derived_skry_edges = _derive_skry_edges_from_sqlite_rows(functions, kuzu_structs)
+    function_names_by_id = {row[0]: str(row[1]) for row in functions}
+    # The existing Kùzu ingester derives FN-* keys from function names.
+    # Feed those exact names so CALLS cannot create detached numeric-ID nodes.
+    kuzu_calls = [
+        (function_names_by_id.get(caller, str(caller)), function_names_by_id.get(callee, str(callee)))
+        for caller, callee in calls
+    ]
+    generation_parts = [
+        f"{os.path.abspath(path)}:{_compute_kuzu_sync_fingerprint(path, derived_skry_edges)}:{generation}"
+        for path, generation in source_entries
+    ]
+    if cpg_bundle:
+        generation_parts.append(
+            "cpg_bundle:" + hashlib.sha256(
+                json.dumps(cpg_bundle, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+            ).hexdigest()
+        )
+    if l2_rows:
+        generation_parts.append(
+            "l2_rows:" + hashlib.sha256(
+                json.dumps(l2_rows, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+            ).hexdigest()
+        )
+    combined_source_generation = hashlib.sha256(
+        "\n".join(sorted(generation_parts)).encode("utf-8")
+    ).hexdigest()
     try:
         lockfree_info = read_lockfree_kuzu_summary_and_dual_graph()
-        derived_skry_edges = _derive_skry_edges_from_sqlite_rows(functions, structs)
         canonical_kuzu_candidates = [
             os.path.abspath(str(WORKSPACE_DIR / "data" / "memory" / "kuzu_db")),
             os.path.abspath(os.path.join(BASE_DIR, "data", "memory", "kuzu_db")),
@@ -3576,6 +4115,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
         kuzu_has_files = os.path.isdir(KUZU_DIR) and any(os.scandir(KUZU_DIR))
         can_use_lockfree = (
             not force_kuzu_sync
+            and not per_package_facts
             and os.path.abspath(source_sqlite) != os.path.abspath(repo_info)
             and is_canonical_kuzu
             and kuzu_has_files
@@ -3613,11 +4153,7 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                 ro_probes[os.path.basename(kp)] = _probe_kuzu_readonly_counts(kp)
 
             kuzu_key = os.path.abspath(str(KUZU_DIR))
-            sync_hash = _compute_kuzu_sync_fingerprint(source_sqlite, derived_skry_edges)
-            if os.path.abspath(source_sqlite) == os.path.abspath(repo_info):
-                sync_hash = hashlib.sha256(
-                    f"{sync_hash}:{facts.source_generation}".encode("utf-8")
-                ).hexdigest()
+            sync_hash = combined_source_generation
             if not force_kuzu_sync and _LAST_KUZU_SYNC_HASH.get(kuzu_key) == sync_hash:
                 kuzu_synced = True
                 kuzu_table_stats = {
@@ -3627,6 +4163,16 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                     "skry_edges_count": len(derived_skry_edges),
                 }
                 log(f"Kùzu L1 RW sync skipped (unchanged source hash={sync_hash[:12]}): avoiding lock contention")
+            elif not _legacy_kuzu_writes_enabled():
+                kuzu_synced = False
+                kuzu_table_stats = {
+                    "ro_probes": ro_probes,
+                    "mode": "SKIPPED_LADYBUG_PRIMARY_READ_ONLY",
+                    "sync_hash": sync_hash,
+                    "writes_enabled": False,
+                    "skry_edges_count": len(derived_skry_edges),
+                }
+                log("Kùzu L2 write skipped: Ladybug is primary; legacy Kùzu remains read-only")
             else:
                 sync_res = _run_kuzu_isolated_subprocess(
                     "sync_graph",
@@ -3634,8 +4180,8 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
                         "db_path": str(KUZU_DIR),
                         "contracts": contracts,
                         "functions": functions,
-                        "calls": calls,
-                        "structs": structs,
+                        "calls": kuzu_calls,
+                        "structs": kuzu_structs,
                         "skry_edges": derived_skry_edges,
                     },
                     timeout_secs=30.0,
@@ -3682,8 +4228,46 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
         kuzu_table_stats = {"mode": f"sync_exception:{e.__class__.__name__}", "error": str(e)}
         log(f"Kùzu sync note: {e}")
 
+    ladybug_synced = False
+    ladybug_db_path = ""
+    try:
+        ladybug_db_path = _default_ladybug_db_path()
+        ladybug_res = _run_ladybug_isolated_subprocess(
+            "sync_ladybug_graph",
+            {
+                "db_path": ladybug_db_path,
+                "contracts": contracts,
+                "functions": functions,
+                "calls": kuzu_calls,
+                "structs": kuzu_structs,
+                "skry_edges": derived_skry_edges,
+                "source_generation": combined_source_generation,
+                "cpg_bundle": cpg_bundle,
+                "l2_rows": l2_rows,
+                "ipc_root": SHM_IPC,
+            },
+            timeout_secs=30.0,
+        )
+        ladybug_synced = ladybug_res.get("ok") is True
+        ladybug_stats = {key: value for key, value in ladybug_res.items() if key != "ok"}
+        ladybug_arrow_published = bool(
+            ladybug_synced
+            and isinstance(ladybug_res.get("arrow_stats"), dict)
+            and ladybug_res["arrow_stats"].get("status") == "PUBLISHED"
+            and ladybug_res["arrow_stats"].get("l2_backend") == "ladybug"
+        )
+        if not ladybug_arrow_published:
+            ladybug_synced = False
+        log(f"LadybugDB L2 Engine status: {ladybug_stats}")
+    except Exception as e:
+        ladybug_stats = {"mode": f"sync_exception:{e.__class__.__name__}", "error": str(e)}
+        ladybug_arrow_published = False
+        log(f"LadybugDB sync note: {e}")
+
     return {
         "source_sqlite_path": source_sqlite,
+        "source_sqlite_paths": source_sqlite_paths,
+        "source_generation": combined_source_generation,
         "contracts": len(contracts),
         "functions": len(functions),
         "calls": len(calls),
@@ -3693,6 +4277,13 @@ def sync_movy_graphs_to_neo4j_and_kuzu(force_kuzu_sync: bool = False):
         "neo4j_rels": neo4j_rels,
         "kuzu_synced": kuzu_synced,
         "kuzu_stats": kuzu_table_stats,
+        "kuzu_writes_enabled": _legacy_kuzu_writes_enabled(),
+        "kuzu_role": "read_only_historical",
+        "graph_primary": "ladybug",
+        "ladybug_synced": ladybug_synced,
+        "ladybug_stats": ladybug_stats,
+        "ladybug_db_path": ladybug_db_path,
+        "ladybug_arrow_published": ladybug_arrow_published,
         "target_bigquery_binding": f"{TARGET_PROJECT_ID}.{TARGET_DATASET_ID}",
     }
 
@@ -6323,6 +6914,8 @@ def inject_smt_witnesses_into_ipc_and_queues():
                 for w in r["witness_u64"]
                 if isinstance(w, (int, float, str)) and str(w).isdigit() and int(w) > 0
             ]
+        if "magic_numbers" in r and isinstance(r["magic_numbers"], list):
+            r["magic_numbers"] = _filter_nonzero_magic_list(r["magic_numbers"])
     log(f"Found {len(sat_races)} grounded SAT races in solver metrics out of {data.get('total_races', 0)} total races.")
 
     # Enforce per-target round-robin cap (max 2 per target, up to 24 total) on SHM_WITNESSES
@@ -7332,11 +7925,7 @@ def forward_movy_candidates_to_orthogonal_frameworks(
             "skry_edges_derived": len(skry_edges),
         }
     else:
-        ingest_res = _run_kuzu_isolated_subprocess(
-            "ingest_skry",
-            {"db_path": str(KUZU_DIR), "skry_edges": skry_edges},
-            timeout_secs=20.0,
-        )
+        ingest_res = _ingest_skry_edges_configured(skry_edges, timeout_secs=20.0)
         if ingest_res.get("ok") is True:
             kuzu_ingest_stat = {k: v for k, v in ingest_res.items() if k != "ok"}
             kuzu_ingest_stat["ok"] = True
@@ -7726,11 +8315,7 @@ def run_parallel_orthogonal_scans(force: bool = False) -> dict:
                 }
             except Exception as exc:
                 summary[tname] = {"error": str(exc)}
-    kuzu_batch_ingest = _run_kuzu_isolated_subprocess(
-        "ingest_skry",
-        {"db_path": str(KUZU_DIR), "skry_edges": batch_skry_edges},
-        timeout_secs=25.0,
-    )
+    kuzu_batch_ingest = _ingest_skry_edges_configured(batch_skry_edges, timeout_secs=25.0)
     leontief_sync: dict[str, Any] = {"status": "NO_NEW_FINDINGS", "ingested_count": 0}
     if batch_orth_findings:
         try:
@@ -9461,9 +10046,7 @@ def ingest_revela_decompiled_into_kuzu_cpg(
     ipc_dir: str | Path | None = None,
     kuzu_cpg_db_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Ingest persisted Revela `.move` decompilates via `KuzuCpgEngine` (`move.so`),
-    run `W1..W10` multihop queries, and publish `kuzu_cpg_projection.arrow` (`F-28` safe)."""
-    from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
+    """Ingest Revela sources into Ladybug; legacy Kùzu requires an explicit opt-in."""
 
     rev_root = Path(revela_dir).resolve()
     ipc_root = _validate_ipc_dir(ipc_dir)
@@ -9474,7 +10057,56 @@ def ingest_revela_decompiled_into_kuzu_cpg(
     if not move_files:
         return {"ok": True, "status": "NO_DECOMPILED_MOVE_FILES", "move_files": 0}
 
-    cpg_path = Path(kuzu_cpg_db_path).resolve() if kuzu_cpg_db_path is not None else (mem_root / "kuzu_cpg.db").resolve()
+    if not _legacy_kuzu_writes_enabled():
+        from edge_memory.kuzu_cpg_engine import _extract_ast_cfg_cpg_bundle
+
+        bundle = _extract_ast_cfg_cpg_bundle(move_files=move_files)
+        bundle = json.loads(json.dumps(bundle, sort_keys=True, default=str))
+        source_generation = hashlib.sha256(
+            json.dumps(bundle, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
+        ).hexdigest()
+        try:
+            ladybug_path = Path(_default_ladybug_db_path(mem_root)).resolve()
+        except ValueError as exc:
+            return {
+                "ok": False,
+                "status": "AMBIGUOUS_CPG_BACKEND_CONFIGURATION",
+                "backend": "ladybug",
+                "move_files": len(move_files),
+                "error": str(exc),
+            }
+        ladybug_res = _run_ladybug_isolated_subprocess(
+            "sync_ladybug_graph",
+            {
+                "db_path": str(ladybug_path),
+                "source_generation": source_generation,
+                "cpg_bundle": bundle,
+                "ipc_root": str(ipc_root),
+            },
+            timeout_secs=45.0,
+        )
+        arrow_stats = ladybug_res.get("arrow_stats") or {}
+        published = bool(
+            ladybug_res.get("ok") is True
+            and arrow_stats.get("status") == "PUBLISHED"
+            and arrow_stats.get("l2_backend") == "ladybug"
+        )
+        return {
+            "ok": published,
+            "status": "REVELA_CPG_INGESTED_LADYBUG" if published else "LADYBUG_REVELA_INGEST_FAILED",
+            "backend": "ladybug",
+            "move_files": len(move_files),
+            "source_generation": source_generation,
+            "ladybug_db_path": str(ladybug_path),
+            "cpg_ingest": ladybug_res.get("ingest_stats") or ladybug_res,
+            "cpg_projection_arrow": arrow_stats,
+            "w1_w10_queries_executed": 0,
+            "query_note": "Ladybug WCOJ/L2 export; legacy Kùzu W1-W10 was not executed",
+        }
+
+    from edge_memory.kuzu_cpg_engine import KuzuCpgEngine
+
+    cpg_path = _legacy_kuzu_cpg_db_path(mem_root, kuzu_cpg_db_path)
     from scripts.shadow_movy_l0_l9_engine import _preflight_kuzu_cpg_disk_capacity
 
     capacity = _preflight_kuzu_cpg_disk_capacity(str(cpg_path))

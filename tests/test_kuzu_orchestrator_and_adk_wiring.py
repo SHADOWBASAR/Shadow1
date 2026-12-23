@@ -288,6 +288,7 @@ def test_orchestrator_uses_sys_executable_and_schema_valid_kuzu_sync(
     monkeypatch.setattr(orch, "SHADOW_UNIFIED_SQLITE", str(sqlite_path))
     monkeypatch.setattr(orch, "KUZU_DIR", str(kuzu_dir))
     monkeypatch.setattr(orch, "NEO4J_URI", "bolt://127.0.0.1:1")  # offline immediately
+    monkeypatch.setenv("SHADOW_ENABLE_LEGACY_KUZU_WRITES", "1")
 
     res = orch.sync_movy_graphs_to_neo4j_and_kuzu()
     assert res["kuzu_synced"] is True

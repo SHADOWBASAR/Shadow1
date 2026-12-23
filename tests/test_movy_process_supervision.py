@@ -239,6 +239,7 @@ def _init_minimal_sqlite_and_fs(supervisor, monkeypatch, tmp_path: Path) -> tupl
     monkeypatch.setattr(supervisor, "KUZU_DIR", str(kuzu_dir))
     monkeypatch.setattr(supervisor, "SHM_IPC", str(tmp_path / "shm_ipc"))
     monkeypatch.setattr(supervisor, "NEO4J_URI", "bolt://127.0.0.1:1")
+    monkeypatch.setenv("SHADOW_ENABLE_LEGACY_KUZU_WRITES", "1")
     return sqlite_path, kuzu_dir
 
 

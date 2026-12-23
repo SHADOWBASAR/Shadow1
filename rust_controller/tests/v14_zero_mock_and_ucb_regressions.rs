@@ -497,6 +497,250 @@ fn test_v14_bandit_policy_all_6_classes_adapter_health_and_v13_compat() {
 }
 
 #[test]
+fn test_pkg145_exit101_crash_panic_permanent_until_successful_probe_reset() {
+    let arm = ToolArm::MovyConcolic;
+    let mut bandit = Ucb1Bandit::new(std::f64::consts::SQRT_2);
+    let pulls_before = bandit.arms.get(&arm).map(|s| s.pulls).unwrap_or(0);
+
+    for panic_idx in 0..10u32 {
+        let step = 100 + u64::from(panic_idx);
+        let decision = evaluate_bandit_outcome(
+            &BanditOutcomeInput {
+                arm,
+                execution_status: "Completed",
+                exit_code: 101,
+                formal_verdict: "CounterexampleFound",
+                spec_provenance: "NATIVE_EXECUTION",
+                // Deliberately misleading witness flags: a Rust panic must never become E2/reward.
+                witness_present: true,
+                is_e3_bounty: false,
+                is_e2_technical_witness: true,
+                non_vacuous_proof_verified: false,
+                is_first_refutation_for_mission_key: false,
+                current_unique_edges: 64,
+                target_key: "Cetus::pool::swap",
+                retroactive_fp_rejected: false,
+                fp_count: 0,
+                step,
+                error_reason: "rust panic: panicked in movy_concolic",
+            },
+            &mut bandit.target_coverage_high_water,
+            &mut bandit.adapter_health,
+        );
+
+        assert_eq!(decision.outcome_class, BanditOutcomeClass::CrashPanic);
+        assert_eq!(decision.outcome_class.as_str(), "CrashPanic");
+        assert_eq!(decision.reward, 0.0);
+        assert!(!decision.should_record_pull);
+        assert!(!decision.counts_as_witness);
+        assert_eq!(decision.net_new_unique_edges_delta, 0);
+        assert!(decision.health_degraded);
+        apply_bandit_outcome_decision(&mut bandit, arm, &decision, 0);
+        assert_eq!(
+            bandit.arms.get(&arm).map(|s| s.pulls).unwrap_or(0),
+            pulls_before,
+            "CrashPanic must not increment pulls at panic {}",
+            panic_idx + 1
+        );
+
+        let entry = bandit.adapter_health.entry(arm).unwrap();
+        assert_eq!(entry.consecutive_failures, panic_idx + 1);
+        assert_eq!(entry.consecutive_panics, panic_idx + 1);
+        assert!(entry
+            .degraded_reason
+            .as_deref()
+            .is_some_and(|reason| reason.starts_with("CrashPanic:")));
+        if panic_idx < 2 {
+            assert!(!entry.permanently_unavailable);
+        } else {
+            assert!(entry.permanently_unavailable);
+            assert_eq!(entry.cooldown_until_step, u64::MAX);
+            assert!(!bandit.adapter_health.is_eligible(arm, step + 9));
+            assert!(bandit.unavailable_arms.contains(&arm));
+        }
+    }
+
+    let entry = bandit.adapter_health.entry(arm).unwrap();
+    assert_eq!(entry.consecutive_failures, 10);
+    assert_eq!(entry.consecutive_panics, 10);
+    assert_eq!(entry.total_failures, 10);
+    assert!(entry.permanently_unavailable);
+    assert!(!bandit.adapter_health.is_eligible(arm, u64::MAX));
+    assert_eq!(bandit.adapter_health.clamp_stale_cooldowns(1_000), 0);
+    assert!(bandit.target_coverage_high_water.is_empty());
+    let mask = build_arm_eligibility_mask(false, true, false, false, &bandit.adapter_health, 1_000);
+    assert!(!mask.contains(&arm));
+
+    // A different arm with a missing binary must remain permanently masked throughout the reset.
+    let missing_arm = ToolArm::MovyFuzzer;
+    let missing_decision = evaluate_bandit_outcome(
+        &BanditOutcomeInput {
+            arm: missing_arm,
+            execution_status: "ToolUnavailable",
+            exit_code: 127,
+            formal_verdict: "ToolError",
+            spec_provenance: "NATIVE_EXECUTION",
+            witness_present: false,
+            is_e3_bounty: false,
+            is_e2_technical_witness: false,
+            non_vacuous_proof_verified: false,
+            is_first_refutation_for_mission_key: false,
+            current_unique_edges: 0,
+            target_key: "",
+            retroactive_fp_rejected: false,
+            fp_count: 0,
+            step: 200,
+            error_reason: "missing binary",
+        },
+        &mut bandit.target_coverage_high_water,
+        &mut bandit.adapter_health,
+    );
+    apply_bandit_outcome_decision(&mut bandit, missing_arm, &missing_decision, 0);
+    assert!(bandit.adapter_health.entry(missing_arm).unwrap().permanently_unavailable);
+    assert!(bandit.unavailable_arms.contains(&missing_arm));
+
+    // Retroactive FP feedback is not a successful probe and must not reopen the exit-127 lock.
+    let fp_decision = evaluate_bandit_outcome(
+        &BanditOutcomeInput {
+            arm: missing_arm,
+            execution_status: "Completed",
+            exit_code: 0,
+            formal_verdict: "CounterexampleFound",
+            spec_provenance: "NATIVE_EXECUTION",
+            witness_present: true,
+            is_e3_bounty: false,
+            is_e2_technical_witness: false,
+            non_vacuous_proof_verified: false,
+            is_first_refutation_for_mission_key: false,
+            current_unique_edges: 0,
+            target_key: "Cetus::pool::swap",
+            retroactive_fp_rejected: true,
+            fp_count: 1,
+            step: 201,
+            error_reason: "retroactive rejection",
+        },
+        &mut bandit.target_coverage_high_water,
+        &mut bandit.adapter_health,
+    );
+    apply_bandit_outcome_decision(&mut bandit, missing_arm, &fp_decision, 1);
+    assert!(bandit.adapter_health.entry(missing_arm).unwrap().permanently_unavailable);
+    assert!(bandit.unavailable_arms.contains(&missing_arm));
+
+    // Explicit successful probe through the production evaluate/apply path: both health and the
+    // independent selection mask must reset, without opening the other arm's permanent lock.
+    let probe_decision = evaluate_bandit_outcome(
+        &BanditOutcomeInput {
+            arm,
+            execution_status: "Completed",
+            exit_code: 0,
+            formal_verdict: "StructuralHintOnly",
+            spec_provenance: "NATIVE_EXECUTION",
+            witness_present: false,
+            is_e3_bounty: false,
+            is_e2_technical_witness: false,
+            non_vacuous_proof_verified: false,
+            is_first_refutation_for_mission_key: false,
+            current_unique_edges: 0,
+            target_key: "Cetus::pool::swap",
+            retroactive_fp_rejected: false,
+            fp_count: 0,
+            step: 202,
+            error_reason: "",
+        },
+        &mut bandit.target_coverage_high_water,
+        &mut bandit.adapter_health,
+    );
+    assert_eq!(probe_decision.outcome_class, BanditOutcomeClass::StagnantRepeat);
+    assert!(probe_decision.should_record_pull);
+    apply_bandit_outcome_decision(&mut bandit, arm, &probe_decision, 0);
+    let entry = bandit.adapter_health.entry(arm).unwrap();
+    assert_eq!(entry.consecutive_failures, 0);
+    assert_eq!(entry.consecutive_panics, 0);
+    assert_eq!(entry.cooldown_until_step, 0);
+    assert!(!entry.permanently_unavailable);
+    assert_eq!(entry.degraded_reason, None);
+    assert!(bandit.adapter_health.is_eligible(arm, 1_000));
+    assert!(!bandit.unavailable_arms.contains(&arm));
+    assert!(bandit.unavailable_arms.contains(&missing_arm));
+    assert!(bandit.adapter_health.entry(missing_arm).unwrap().permanently_unavailable);
+    assert_eq!(bandit.arms.get(&arm).map(|s| s.pulls).unwrap_or(0), pulls_before + 1);
+    let mask = build_arm_eligibility_mask(false, true, false, false, &bandit.adapter_health, 1_000);
+    assert!(mask.contains(&arm));
+    assert!(!mask.contains(&missing_arm));
+}
+
+#[test]
+fn test_pkg145_panic_streak_ignores_other_failures_and_json_roundtrip() {
+    let arm = ToolArm::MovyConcolic;
+    let mut health = AdapterHealthRegistry::new();
+
+    // Two timeouts must not contribute to the CrashPanic threshold.
+    health.record_failure(arm, 10, 124, "timeout_1");
+    health.record_failure(arm, 11, 124, "timeout_2");
+    health.record_failure(arm, 12, 101, "panic_after_timeouts");
+    let entry = health.entry(arm).unwrap();
+    assert_eq!(entry.consecutive_failures, 3);
+    assert_eq!(entry.consecutive_panics, 1);
+    assert!(!entry.permanently_unavailable);
+
+    // Three genuinely consecutive panics are permanent and survive JSON roundtrip.
+    health.record_failure(arm, 13, 101, "panic_2");
+    health.record_failure(arm, 14, 101, "panic_3");
+    let entry = health.entry(arm).unwrap();
+    assert_eq!(entry.consecutive_panics, 3);
+    assert!(entry.permanently_unavailable);
+    let json = health.to_json();
+    assert_eq!(json[arm.name()]["consecutive_panics"], 3);
+    let restored = AdapterHealthRegistry::from_json(&json);
+    let restored_entry = restored.entry(arm).unwrap();
+    assert_eq!(restored_entry.consecutive_panics, 3);
+    assert!(restored_entry.permanently_unavailable);
+
+    health.record_success(arm);
+    let entry = health.entry(arm).unwrap();
+    assert_eq!(entry.consecutive_failures, 0);
+    assert_eq!(entry.consecutive_panics, 0);
+    assert!(!entry.permanently_unavailable);
+    assert_eq!(entry.degraded_reason, None);
+
+    // A non-panic error breaks the panic streak without resetting the general failure streak.
+    let mut interrupted = AdapterHealthRegistry::new();
+    interrupted.record_failure(arm, 20, 101, "panic_1");
+    interrupted.record_failure(arm, 21, 101, "panic_2");
+    interrupted.record_failure(arm, 22, 124, "timeout_resets_panics");
+    let entry = interrupted.entry(arm).unwrap();
+    assert_eq!(entry.consecutive_failures, 3);
+    assert_eq!(entry.consecutive_panics, 0);
+    assert!(!entry.permanently_unavailable);
+    interrupted.record_failure(arm, 23, 101, "new_panic_1");
+    interrupted.record_failure(arm, 24, 101, "new_panic_2");
+    let entry = interrupted.entry(arm).unwrap();
+    assert_eq!(entry.consecutive_panics, 2);
+    assert!(!entry.permanently_unavailable);
+    interrupted.record_failure(arm, 25, 101, "new_panic_3");
+    assert!(interrupted.entry(arm).unwrap().permanently_unavailable);
+
+    // Legacy schema_version-3 health JSON without the new field defaults to zero.
+    let legacy_json = serde_json::json!({
+        "Movy_Concolic": {
+            "consecutive_failures": 2,
+            "total_failures": 2,
+            "cooldown_until_step": 8,
+            "permanently_unavailable": false,
+            "degraded_reason": "legacy_timeout"
+        }
+    });
+    let legacy = AdapterHealthRegistry::from_json(&legacy_json);
+    let legacy_entry = legacy.entry(arm).unwrap();
+    assert_eq!(legacy_entry.consecutive_failures, 2);
+    assert_eq!(legacy_entry.consecutive_panics, 0);
+    assert_eq!(legacy_entry.total_failures, 2);
+    assert_eq!(legacy_entry.cooldown_until_step, 8);
+    assert!(!legacy_entry.permanently_unavailable);
+    assert_eq!(legacy.to_json()[arm.name()]["consecutive_panics"], 0);
+}
+
+#[test]
 fn test_v14_grounded_smt2_always_sat_closure_markov_synthesizer_and_companion_spec() {
     // 1. Legacy [CONCRETE_TARGET_SMT2] with unconstrained post_val MUST be rejected
     let legacy_bypass = ";; [CONCRETE_TARGET_SMT2] target=Cetus::clmm_math::checked_shlw\n\

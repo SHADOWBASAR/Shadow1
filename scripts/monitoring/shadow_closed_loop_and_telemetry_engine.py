@@ -55,8 +55,35 @@ def _default_sqlite_unified_path():
     return candidates[0]
 
 
+def _discover_movy_analysis_db_paths():
+    """Presence-only canonical/per-package discovery; never opens SQLite content."""
+    candidates = [os.path.join(DATA_DIR, "movy_analysis.sqlite3")]
+    export_dir = str(os.environ.get("SHADOW_MOVY_ANALYSIS_DIR") or "").strip()
+    if not export_dir:
+        export_dir = os.path.join(MEMORY_DIR, "movy_analysis")
+    candidates.extend(sorted(glob.glob(os.path.join(export_dir, "*.sqlite3"))))
+    found = []
+    seen = set()
+    for candidate in candidates:
+        if not os.path.isfile(candidate) or os.path.islink(candidate):
+            continue
+        resolved = os.path.abspath(candidate)
+        key = os.path.normcase(resolved)
+        if key not in seen:
+            seen.add(key)
+            found.append(resolved)
+    return found
+
+
+def _refresh_movy_analysis_db_paths():
+    global SQLITE_MOVY_ANALYSIS_PATHS
+    SQLITE_MOVY_ANALYSIS_PATHS = _discover_movy_analysis_db_paths()
+    return list(SQLITE_MOVY_ANALYSIS_PATHS)
+
+
 SQLITE_UNIFIED = _default_sqlite_unified_path()
 SQLITE_MOVY_ANALYSIS = os.path.join(DATA_DIR, "movy_analysis.sqlite3")
+SQLITE_MOVY_ANALYSIS_PATHS = _discover_movy_analysis_db_paths()
 SQLITE_ASI_ARCH = os.path.join(MEMORY_DIR, "asi_arch_memory.db")
 SQLITE_SOPHIA = os.path.join(MEMORY_DIR, "sophia_anti_loop.db")
 KUZU_DB_PATH = os.path.join(MEMORY_DIR, "kuzu_db")
@@ -156,6 +183,7 @@ GLOBAL_STATE = {
     "deprecated_metric_aliases": DEPRECATED_GRAPH_ALIASES,
     "metric_sources": {
         "movy_runs": "Active live movy worker processes from /proc or ps; NaN on probe error",
+        "movy_analysis_db_count": "Canonical plus per-package repo-info DB files; presence only, no SQLite content read",
         "sqlite_graph_nodes": "SQLITE_ASI_ARCH: SELECT count(*) FROM graph_nodes; not Kuzu L2; NaN on error/unavailable",
         "sqlite_graph_edges": "SQLITE_ASI_ARCH: SELECT count(*) FROM graph_edges; not Kuzu L2; NaN on error/unavailable",
         "kuzu_nodes": "KUZU_DB_PATH (Kuzu L1 kuzu_db): isolated read_only subprocess sum over NODE tables; distinct from Kuzu L2; NaN on error/unavailable",
@@ -196,6 +224,8 @@ GLOBAL_STATE = {
     "total_executions": math.nan,
     "total_coverage_hits": math.nan,
     "movy_runs": math.nan,
+    "movy_analysis_db_count": 0,
+    "movy_analysis_db_paths": [],
     "z3_sat_models": 0,
     "cvc5_sat_models": 0,
     "unified_graph_verified_findings": math.nan,
@@ -655,9 +685,10 @@ def _discover_movy_runs():
 
 def collect_telemetry():
     """Harvests metrics across Movy runs (Zero-Belobog), Read-Only SQLite, Kuzu L2, Graphnosis, Neo4j, and Sui Fork."""
-    global GLOBAL_STATE
+    global GLOBAL_STATE, SQLITE_MOVY_ANALYSIS_PATHS
 
     probe_errors = {}
+    movy_analysis_db_paths = _refresh_movy_analysis_db_paths()
 
     movy_workers, movy_proc_err = probe_active_movy_workers()
     if movy_proc_err:
@@ -1004,6 +1035,8 @@ def collect_telemetry():
 
     with STATE_LOCK:
         GLOBAL_STATE["movy_runs"] = movy_workers
+        GLOBAL_STATE["movy_analysis_db_count"] = len(movy_analysis_db_paths)
+        GLOBAL_STATE["movy_analysis_db_paths"] = movy_analysis_db_paths
         GLOBAL_STATE["movy_campaigns"] = movy_campaign_data
         GLOBAL_STATE["total_cycles"] = total_cycles
         GLOBAL_STATE["total_seeds"] = total_seeds
@@ -1112,6 +1145,10 @@ def write_prometheus_metrics():
     lines.append("# HELP movy_runs Active live movy worker processes observed via /proc or ps (NaN on probe error)")
     lines.append("# TYPE movy_runs gauge")
     lines.append(f'movy_runs {fv(st["movy_runs"])}')
+
+    lines.append("# HELP movy_analysis_db_count Canonical and per-package Movy repo-info DBs; presence only")
+    lines.append("# TYPE movy_analysis_db_count gauge")
+    lines.append(f'movy_analysis_db_count {fv(st.get("movy_analysis_db_count", 0))}')
 
     lines.append("# HELP z3_sat_models Counterexamples synthesized by Z3 SMT solver")
     lines.append("# TYPE z3_sat_models counter")

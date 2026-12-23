@@ -156,6 +156,7 @@ def test_l0l9_populate_error_does_not_mark_populated_and_closes(tmp_path, monkey
 
 
 def test_orchestrator_low_space_blocks_revela_ingest_before_cpg_open(tmp_path, monkeypatch, orchestrator_module, l0l9_module):
+    monkeypatch.setenv("SHADOW_ENABLE_LEGACY_KUZU_WRITES", "1")
     _install_fake_edge_memory(monkeypatch, _FakeCpgEngine)
     monkeypatch.setattr(l0l9_module.shutil, "disk_usage", lambda _path: _Usage(free=999))
     _FakeCpgEngine.created.clear()
@@ -176,6 +177,7 @@ def test_orchestrator_low_space_blocks_revela_ingest_before_cpg_open(tmp_path, m
 
 
 def test_orchestrator_enough_space_keeps_normal_revela_ingest_path(tmp_path, monkeypatch, orchestrator_module, l0l9_module):
+    monkeypatch.setenv("SHADOW_ENABLE_LEGACY_KUZU_WRITES", "1")
     _install_fake_edge_memory(monkeypatch, _FakeCpgEngine)
     monkeypatch.setattr(l0l9_module.shutil, "disk_usage", lambda _path: _Usage(free=1000))
     _FakeCpgEngine.created.clear()

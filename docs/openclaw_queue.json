@@ -1,0 +1,93 @@
+{
+  "schema_version": "openclaw-queue-v1",
+  "generated_at_utc": "2026-12-23T01:53:39.0938394Z",
+  "native_workboard": {
+    "card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
+    "detail_card_id": "67f140de-6819-4b2b-bf17-5679a570c645",
+    "status": "running"
+  },
+  "memory_backend": {
+    "active_for_this_integration": "native OpenClaw workboard and MEMORY.md",
+    "cognee": "BLOCKED_BACKEND_ERROR_SEPARATE_FOLLOW_UP",
+    "gateway_or_credential_changes": false,
+    "note": "Cognee ECL remains reviewed project code; native memory is used for coordination until the backend issue is separately diagnosed"
+  },
+  "agent_model_policy": {
+    "coordinator": "azure-kihaupt/FW-Kimi-K3.1-Pro",
+    "specialists": "azure-kihaupt/FW-GLM-5.3",
+    "scope": "Movy beyond fuzzing, Move/frameworks, Ladybug and other graphs, Cognee ECL, Leontief/UCB feedback and domain knowledge"
+  },
+  "current_task": {
+    "id": "PKG-145",
+    "state": "READY_FOR_COMMIT",
+    "branch": "feat/openclaw-sync",
+    "target_branch": "feat/movy-01-06-integration",
+    "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+    "base_commit": "dbb8057c297ed122871e8c335c55127e01d8411e"
+  },
+  "architecture_manifest_path": "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
+  "architecture_pointer_path": "docs/memory/ARCHITECTURE_SYNC_POINTER.json",
+  "integrated_scopes": [
+    "Movy multi-package export/readers and Kuzu FN/MOD/OBJ integrity",
+    "Queue one-shot legacy requeue",
+    "UCB CrashPanic streak/reset and no feedback",
+    "Azure Blob curated artifact sync",
+    "Detailed AST/framework function map",
+    "Ladybug Movy AST/CFP/CPG/L2 ingest (implemented and tested)",
+    "Ladybug primary cutover for Movy/Skry/Revela; Kuzu writes explicit legacy opt-in only",
+    "Grounded SMT checkpoint normalization and zero-dummy filtering",
+    "Cognee ECL, Move/Movy06 and all graph/framework mappings (GLM-5.3 DONE: docs/reports/2026-12-23-pkg145-glm53-architecture-review.json)"
+  ],
+  "test_summary": {
+    "movy_reader": "17/17",
+    "adapter": "23+1 skip",
+    "l0l9": "52/52",
+    "engine": "14/14 + targeted phase4 1/1",
+    "pipeline": "10/10",
+    "live_cli": "13/13",
+    "queue": "4/4",
+    "ast": "7/7 + generator0",
+    "azure": "9/9 + dry-run17 + legacy7/7",
+    "telemetry": "15/15",
+    "ladybug_direct": "2/2",
+    "ladybug_worker_movyskryrevela": "11/11",
+    "ladybug_ast_cfg_cpg": "5/5",
+    "ladybug_schema_isolation": "6/6",
+    "pkg139_cutover": "5/5",
+    "movy_supervision": "36/36",
+    "legacy_kuzu_wiring": "13/13",
+    "pkg17_dataflow": "5/5",
+    "rust_ladybug_roundtrip": "5/5",
+    "pkg136": "4/4",
+    "ucb": "17/17 + bin1/1",
+    "cargo_check": "exit0",
+    "protection": "28 crates exit0"
+  },
+  "vm_status": {
+    "heavy": "reachable; guest 27336f97; Movy orchestrator inactive; 8 vCPU/48Gi available",
+    "primary": "VM Agent unresponsive; SSH banner timeout; guest unchecked"
+  },
+  "blockers": [
+    "Primary guest recovery requires owner-gated safe path",
+    "PKG-146: one Azure VM missing/blocked; replacement in another existing Azure account after live inventory and what-if",
+    "Heavy deployment and scoped Movy canary not performed",
+    "Missing/unresolved Certora/ReX/ItyFuzz dependencies",
+    "Foundry/Cosmos/Search readback blocked by token/RBAC",
+    "tree_sitter_move unavailable"
+  ],
+  "next_actions": [
+    "Complete the running final CodeRabbit review; independent four-fix and Ladybug-cutover reviews are PASS",
+    "Commit reviewed PKG-145 and fast-forward target branch",
+    "Push GitHub/GitLab and read CI",
+    "Regenerate Mermaid architecture map on final HEAD; deploy Heavy with backup/manifest and prove Movy/Move/PARALLAX/Revela/Skry/MoveScanner -> Arrow IPC -> graphs -> Leontief/UCB -> Rust/Python reader effect",
+    "Recover Primary only through owner-gated safe path",
+    "PKG-146: inventory Azure accounts/VMs; if still unreachable create replacement VM with what-if, backup/rollback and readback",
+    "Integrate GitHub/GitLab/Elastic knowledge and CI paths for frameworks, graphs, Leontief, Rust and Python without unreviewed imports"
+  ],
+  "runtime_acceptance": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "status": "NOT_PERFORMED"
+  }
+}

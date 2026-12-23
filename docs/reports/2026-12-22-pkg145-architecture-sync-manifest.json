@@ -1,0 +1,460 @@
+{
+  "schema_version": "pkg145-architecture-sync-manifest-v1",
+  "task_id": "PKG-145",
+  "generated_at_utc": "2026-12-23T01:53:39.0938394Z",
+  "source_base_commit": "dbb8057c297ed122871e8c335c55127e01d8411e",
+  "source_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+  "source_worktree_dirty_at_generation": true,
+  "target_branch": "feat/movy-01-06-integration",
+  "allowlist": {
+    "path": "config/index_allowlist.json",
+    "sha256": "fb323f3fcbce2a0889da96bf021976dc51872a5115b9e9346b33dfab7fe46aba"
+  },
+  "function_map": {
+    "path": "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+    "sha256": "4ee8055f14e822523b335cd1d29268a730f70a8af144da89b547c1a2beba2dc9",
+    "schema_version": "pkg145-framework-function-map-v1",
+    "source_index_commit": "add4e53b58c1f59724b484800b8501d6c738af0e",
+    "index_differs_from_source_base": true,
+    "regenerate_after_pkg145_commit": true,
+    "movy_subcommands": 10,
+    "bus_interfaces": 7,
+    "graph_stores": 11,
+    "tree_sitter_backend": "STRUCTURAL_ONLY_NOT_TREE_SITTER",
+    "tree_sitter_move_available": false
+  },
+  "ast_index": {
+    "path": "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+    "sha256": "7ee7858245439a0de9b3acab18ceb65ba09afa920d833bcc9eae978618359804",
+    "source_revision": "add4e53b58c1f59724b484800b8501d6c738af0e",
+    "rebuilt_for_this_manifest": false,
+    "index_differs_from_checkout_head": true,
+    "regenerate_after_pkg145_commit": true,
+    "note": "Existing curated index reused; source map is not deployed-release or runtime acceptance."
+  },
+  "frameworks": {
+    "movy": {
+      "source": {
+        "path": "external_frameworks/movy",
+        "vendored_in": "Shadow1-Git",
+        "base_revision": "dbb8057c297ed122871e8c335c55127e01d8411e",
+        "cargo_version": "0.0.4",
+        "workspace_crates": 10,
+        "upstream_remote": "https://github.com/BitsLabSec/movy.git",
+        "upstream_live_check": "NOT_PERFORMED_CREDENTIAL_UNAVAILABLE; last local evidence Vault backup 2026-11-07",
+        "movy06_note": "Owner-Begriff fuer die Movy-Integrationslinie, kein separates Repository; Vertraege tests/test_movy06_*",
+        "glm53_review": "docs/reports/2026-12-23-pkg145-glm53-architecture-review.json"
+      },
+      "subcommands": [
+        "sui fuzz",
+        "sui static-analysis",
+        "sui replay-seed",
+        "sui fuzz-one",
+        "sui trace-tx",
+        "sui test",
+        "sui build-deploy",
+        "analysis export-repo-info",
+        "analysis call-graph",
+        "analysis type-graph"
+      ],
+      "heavy_cli_present": true,
+      "heavy_subcommand_help_exit_0": 10,
+      "heavy_orchestrator": "inactive_disabled",
+      "runtime": "NOT_PROVEN"
+    },
+    "rust": {
+      "bound_local_crates": 28,
+      "bound_in_rust_controller_crates": 28,
+      "bound_local_crates_total": 35,
+      "pub_mod_monitor": true,
+      "cargo_check_tests_locked_exit": 0,
+      "heavy_cargo_rustc": "1.100.1",
+      "heavy_path_issue": "cargo/rustc installed under /home/azureuser/.cargo/bin but absent from SSH PATH"
+    },
+    "prover": {
+      "sui_prover": "1.5.3",
+      "boogie": "3.5.8.0",
+      "z3": "4.13.4",
+      "cvc5": "1.4.2",
+      "heavy_runtime": "active scoped sui-prover process; formal-worker journal prover_n=4 and smt_sat=1 or 4"
+    },
+    "static_frameworks": {
+      "sui": "1.85.2-e36218779b8c",
+      "revela": "1.0.0 help_exit=0; recent_scan=NOT_PROVEN",
+      "move_scanner": "help_exit=0",
+      "skry": "help_exit=0; recent_scan=NOT_PROVEN",
+      "knowdit": "help_exit=0; knowdit-parser exit=127",
+      "parallax": "sui-fork 1.85.2 active on 127.0.0.1:9002 and :9006; :9005 intentionally free"
+    },
+    "missing_dependencies": [
+      {
+        "name": "certoraSuiProver/cvlm",
+        "required": true,
+        "status": "missing exit=127; owner-authorized credentials/source required"
+      },
+      {
+        "name": "ReX",
+        "required": true,
+        "status": "missing exit=127; canonical repository/CLI identity unresolved"
+      },
+      {
+        "name": "ityfuzz",
+        "required": true,
+        "status": "missing exit=127; Move-v6/v7 compatibility must be resolved before activation"
+      },
+      {
+        "name": "knowdit-parser",
+        "required": false,
+        "status": "missing exit=127; knowdit CLI itself present"
+      },
+      {
+        "name": "Rust PATH wiring",
+        "required": true,
+        "status": "installed but absent from SSH PATH"
+      },
+      {
+        "name": "Python tree-sitter/tree-sitter-sui-move/scipy",
+        "required": false,
+        "status": "package metadata missing in canonical venv; runtime impact not established"
+      }
+    ]
+  },
+  "graphs": {
+    "stores": [
+      "ladybug_cpg_v27.lbug",
+      "kuzu_cpg.db",
+      "kuzu_l2_w1_w10.arrow",
+      "lbug_l2_w1_w10.arrow",
+      "graphnosis.gai",
+      "neo4j",
+      "helix_graph_vector.sqlite3",
+      "shadow_pgq.duckdb",
+      "dual_graph_projection_stream.arrow",
+      "leontief_atlas_priors.arrow",
+      "ucb_combination_feedback.arrow"
+    ],
+    "heavy_neo4j": {
+      "service": "active",
+      "version": "5.26.35",
+      "listeners": [
+        "127.0.0.1:7474",
+        "127.0.0.1:7687"
+      ],
+      "direct_counts": "NOT_PERFORMED_AUTH_OR_SAFE_READER_UNAVAILABLE"
+    },
+    "local_neo4j_mcp": {
+      "direct_nodes": 0,
+      "direct_relationships": 0,
+      "scope": "loopback MCP instance only; not production"
+    },
+    "ladybug_migration_receipt": {
+      "nodes": 119077,
+      "edges": 175008,
+      "parity": true,
+      "evidence": "receipt only, not direct DB count"
+    },
+    "l2_arrow": {
+      "rows": 54964,
+      "sha256": "8677c2db5d2d647b14207c5471c2de69adca0d67e82ea3183bb47a064ccfbb0e",
+      "evidence": "shared Arrow sidecar hash"
+    },
+    "graphnosis_sidecar": {
+      "nodes": 450,
+      "edges": 3011
+    },
+    "dual_graph_sidecar": {
+      "nodes": 446,
+      "edges": 3009
+    },
+    "leontief_sidecar": {
+      "priors": 1014,
+      "jetson_blended": 354
+    },
+    "kuzu_live_metrics": {
+      "kuzu_facts_added_total": 0,
+      "kuzu_dg_edges": 0,
+      "note": "earlier Heavy readback; no direct production DB count claimed"
+    },
+    "ipc": {
+      "shm": "/dev/shm/shadow_ipc contained only grounded_smt_queue at recheck",
+      "persistent": "/srv/shadow/prod/ipc/shadow_ipc_bus.sqlite3 exists",
+      "effective_routing": "NOT_FULLY_PROVEN"
+    },
+    "package_scope_fix": {
+      "aliases": "unique in real KuzuCpgEngine query-capture",
+      "references": "orphans fail closed before writers",
+      "mod_obj": "real contract_functions mapping plus package-scoped MOD/OBJ and Kuzu struct projection in source and synthetic query-capture",
+      "production_graph_mutation": false
+    }
+  },
+  "ladybug_integration": {
+    "status": "IMPLEMENTED_TESTED_INDEPENDENT_PASS_CODERABBIT_PASS",
+    "official_tag": "v0.24.0",
+    "official_commit": "896d8198840b27d2d36fb98c6413a9eeff0c6c58",
+    "engine_path": "edge_memory/ladybug_graph_engine.py",
+    "orchestrator_worker": "separate process without Kuzu import; Movy sync_ladybug_graph, Skry ingest_skry, Revela CPG bridge and probe_ladybug_ro",
+    "graph_primary": "ladybug",
+    "legacy_kuzu_writes": "disabled by default; SHADOW_ENABLE_LEGACY_KUZU_WRITES=1 required for legacy paths",
+    "implementation_run_id": "1a32c1b9-e848-4cde-83d2-0e3b1294553c",
+    "production_mutation": false,
+    "tests": "Movy direct 2/2, orchestrated Movy/Skry/Revela/env worker 11/11, AST/CFG/CPG 5/5, schema isolation/migration 6/6, PKG-136 4/4, PKG-139 5/5, PKG-17 5/5, Movy reader 17/17, L0/L9 52/52, Rust Ladybug alias/binary/override/new-store roundtrip 5/5; real LadybugDB temp DBs and readback",
+    "kuzu_role": "read-only historical; no reset, deletion or default production writes",
+    "skry_revela": "default Ladybug ingest with real endpoints and no Kuzu DB creation; legacy Kuzu tests require explicit opt-in",
+    "rust_ast_bridge": "LBUGCPG1 versioned binary payload with scalar typed parameters and written/expected commit verification; no JSON in the new Ladybug writer path",
+    "dual_graph_migration": "historical DualGraphNode/DualEdge read-only from legacy CPG store and additively merged into ladybug_dual_graph.lbug; source preserved",
+    "arrow_reader": "rust_controller/kuzu_cache prefers lbug_l2_w1_w10.arrow before legacy kuzu_l2_w1_w10.arrow",
+    "new_store_contract": "All three Python production callers initialize before readback; ensure_v27_schema creates CpgNode with cpg_id. Rust test_pkg145_writer_creates_explicit_new_ladybug_store proves creation and fact readback",
+    "backend_override_contract": "Writer uses first nonempty Ladybug override including new stores; readers use existing candidates; identical Ladybug/Kuzu overrides fail closed with structured errors"
+  },
+  "leontief_ucb": {
+    "prior_transport": "leontief_atlas_priors.arrow",
+    "feedback_transport": "ucb_combination_feedback.arrow",
+    "heavy_process": "leontief_graph_feedback_loop.py active; sampled CPU=2.6%, RSS=527068 KiB",
+    "crash_panic_tests": "17/17 V14 plus 1/1 binary feedback",
+    "runtime": "NOT_PROVEN"
+  },
+  "vm_status": {
+    "heavy": {
+      "name": "gcp-spot-recovery",
+      "provider": "Azure",
+      "ip": "48.217.232.252",
+      "ssh_exit": 0,
+      "guest_head": "27336f97de2a271ed0f68443ba980331e0e21a4d",
+      "branch": "feat/movy-01-06-integration",
+      "dirty": true,
+      "modified_count": 9,
+      "untracked_count": 11,
+      "resources": {
+        "nproc": 8,
+        "loadavg": "3.69 3.66 3.57",
+        "memory_total": "62Gi",
+        "memory_available": "48Gi",
+        "root": "123G/12%",
+        "srv_shadow": "393G/21%",
+        "mnt": "295G/1%",
+        "dev_shm": "32G/1%"
+      },
+      "services": {
+        "shadow_rust_controller": "active/enabled/NRestarts=0",
+        "shadow_movy_orchestrator": "inactive/disabled",
+        "shadow_formal_worker": "active/enabled/NRestarts=0",
+        "shadow_prometheus_exporter": "active/enabled/NRestarts=0",
+        "neo4j": "active/enabled/NRestarts=0",
+        "sui_fork_9002": "active/enabled/NRestarts=0",
+        "sui_fork_9005": "not-found; intentionally free",
+        "sui_fork_9006": "active/enabled/NRestarts=14",
+        "openclaw_node": "active/enabled/NRestarts=0"
+      },
+      "ports": {
+        "7474": "127.0.0.1 Neo4j HTTP exit=0",
+        "7687": "127.0.0.1 Neo4j Bolt",
+        "9002": "127.0.0.1 sui-fork",
+        "9005": "not listening intentionally",
+        "9006": "127.0.0.1 sui-fork",
+        "9101": "0.0.0.0 exporter HTTP exit=0"
+      }
+    },
+    "primary": {
+      "name": "shadow-azure-primary",
+      "provider": "Azure",
+      "ip": "20.91.202.61",
+      "azure_power": "VM running",
+      "provisioning": "Succeeded",
+      "vm_agent": "ProvisioningState/Unavailable; Not Ready; VM Agent is unresponsive",
+      "monitor_extension": "AzureMonitorLinuxAgent provisioningState=Failed",
+      "ssh_exit": 255,
+      "ssh_error": "Connection timed out during banner exchange",
+      "guest_checked": false,
+      "boot_diagnostics": "disabled; Azure: Please enable boot diagnostics",
+      "note": "No guest CPU/RAM/process/framework/dependency claim."
+    }
+  },
+  "test_receipts": [
+    {
+      "suite": "Movy reader",
+      "result": "17 passed",
+      "exit_code": 0
+    },
+    {
+      "suite": "Movy adapter",
+      "result": "23 passed, 1 skipped",
+      "exit_code": 0
+    },
+    {
+      "suite": "L0/L9 Kuzu",
+      "result": "52 passed",
+      "exit_code": 0
+    },
+    {
+      "suite": "Kuzu engine integration",
+      "result": "14 passed plus targeted phase4 1 passed",
+      "exit_code": 0
+    },
+    {
+      "suite": "Ladybug direct/worker/Skry/Revela",
+      "result": "2 passed plus 4 passed; AST/CFG/CPG 5 passed; schema isolation/migration 6 passed; PKG-136 4 passed; PKG-139 5 passed; Rust roundtrip 2 passed",
+      "exit_code": 0
+    },
+    {
+      "suite": "Movy pipeline",
+      "result": "10 passed",
+      "exit_code": 0
+    },
+    {
+      "suite": "Movy live CLI",
+      "result": "13 passed",
+      "exit_code": 0
+    },
+    {
+      "suite": "Queue/bridge",
+      "result": "4 passed",
+      "exit_code": 0
+    },
+    {
+      "suite": "AST function map",
+      "result": "7 passed plus generator exit=0",
+      "exit_code": 0
+    },
+    {
+      "suite": "Azure artifact sync",
+      "result": "9 passed; strict dry-run 17 planned; legacy 7 passed",
+      "exit_code": 0
+    },
+    {
+      "suite": "Telemetry",
+      "result": "15 passed",
+      "exit_code": 0
+    },
+    {
+      "suite": "UCB V14 and binary feedback",
+      "result": "17 passed plus 1 passed",
+      "exit_code": 0
+    },
+    {
+      "suite": "Movy supervision and legacy Kuzu wiring",
+      "result": "36 passed plus 13 passed; explicit legacy opt-in only",
+      "exit_code": 0
+    },
+    {
+      "suite": "PKG-17 lockfree dataflow and grounded SMT witness normalization",
+      "result": "5 passed including stale-checkpoint rejection; canonical eval corpus SHA256 verified",
+      "exit_code": 0
+    },
+    {
+      "suite": "PKG-72 legacy Revela and V24 capacity lifecycle",
+      "result": "targeted legacy 1 passed plus 5 passed",
+      "exit_code": 0
+    },
+    {
+      "suite": "cargo check --tests --locked",
+      "result": "success after LBUGCPG1 binary bridge and custom .lbug backend selection",
+      "exit_code": 0
+    },
+    {
+      "suite": "gitops_guard check-protection",
+      "result": "ok=true; 28 crates",
+      "exit_code": 0
+    },
+    {
+      "suite": "git diff --check",
+      "result": "clean",
+      "exit_code": 0
+    }
+  ],
+  "independent_reviews": {
+    "initial": {
+      "run_id": "7f5b678e-c5d5-44bd-abef-322eed71c242",
+      "status": "FAIL",
+      "major_findings": 2
+    },
+    "alias_orphan_re_review": {
+      "run_id": "bdddecf5-c44c-4848-b435-1dbef5cfc29c",
+      "status": "PASS",
+      "findings": []
+    },
+    "mod_obj_re_review": {
+      "run_id": "3596d639-e575-4c2d-9e3f-fd5f0e1e405f",
+      "status": "PASS",
+      "findings": []
+    },
+    "four_fix_re_review": {
+      "run_id": "6930c892-ead5-4069-b4e5-9e737e48019a",
+      "status": "PASS",
+      "findings": []
+    },
+    "ladybug_cutover_re_review": {
+      "run_id": "d4c4c56e-a0dd-491e-8db5-04a9f4c0dafc",
+      "status": "PASS",
+      "findings": []
+    },
+    "glm53_architecture_review": {
+      "run_id": "8646620f-ea31-433b-98f6-b42a5d1dd49c",
+      "status": "DONE",
+      "report": "docs/reports/2026-12-23-pkg145-glm53-architecture-review.json"
+    },
+    "glm53_final_nine_fix_review": {
+      "run_id": "d72d3360-60bc-480c-b6fa-0b8a534c4b5f",
+      "resumed_run_id": "627e1a69-bf6a-4ae6-8a30-801447a98ae1",
+      "status": "PASS",
+      "findings": [],
+      "tests": "25 passed across five separated suites; Rust binary roundtrip 2 passed by coordinator"
+    },
+    "glm53_final_four_fix_review": {
+      "run_id": "fed732db-0636-4849-ad3d-7ff05eb76c89",
+      "status": "PASS",
+      "findings": [],
+      "tests": "16 passed across three separated suites; Rust alias/binary roundtrip 3 passed by coordinator"
+    },
+    "glm53_final_override_review": {
+      "run_id": "8793de5a-24b2-4b5d-bcda-73e0d2c109b8",
+      "status": "PASS",
+      "findings": [],
+      "tests": "21 passed across three separated suites; Rust alias/binary/override roundtrip 4 passed by coordinator"
+    },
+    "coderabbit": {
+      "session_id": "FINAL_RERUN_AFTER_NEW_STORE_WRITER_FIX",
+      "status": "PASS",
+      "findings": 0
+    }
+  },
+  "service_integration": {
+    "elastic": {
+      "live_pilot_documents": 1,
+      "code_query_hits": 0,
+      "status": "read-only pilot; current code corpus not indexed"
+    },
+    "foundry_cosmos": {
+      "status": "blocked: Azure CLI could not provide an Entra token"
+    },
+    "azure_search": {
+      "control_plane": "resource exists",
+      "data_plane": "403 Forbidden"
+    },
+    "github_gitlab_devops": {
+      "status": "source integration pending final commit/push; no writes at generation"
+    }
+  },
+  "deployment": {
+    "status": "NOT_PERFORMED",
+    "heavy_candidate": "after final review, commit/push, backup, manifest and scoped canary",
+    "primary": "BLOCKED_VM_AGENT_AND_SSH",
+    "cloud_mutations": "none",
+    "azure_blob_container_created": false,
+    "vm_mutations": "none"
+  },
+  "blockers": [
+    "Primary VM Agent unresponsive and SSH banner timeout; boot diagnostics disabled",
+    "PKG-146: one Azure VM is missing/blocked; create replacement in another existing Azure account only after live read-only inventory and what-if",
+    "Heavy Movy orchestrator inactive/disabled; real non-fuzz runtime not proven",
+    "Heavy effective IPC writer/reader routing not fully proven",
+    "Certora/ReX/ItyFuzz missing or unresolved; no blind installation",
+    "Foundry/Cosmos Entra token and Azure Search data-plane RBAC block readback",
+    "tree_sitter_move unavailable locally and in canonical Heavy venv; structural fallback only"
+  ],
+  "runtime_acceptance": {
+    "E2": 0,
+    "E3": 0,
+    "full_loop_accepted": false,
+    "status": "NOT_PERFORMED"
+  }
+}

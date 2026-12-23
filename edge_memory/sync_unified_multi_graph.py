@@ -4613,6 +4613,25 @@ def sync_ladybug_store(
 
     Subprocess isolation prevents the pybind11 C++ global `Database` symbol collision when `kuzu` is loaded in the parent process,
     and Apache Arrow IPC binary streaming eliminates temporary JSON handoff files.
+
+    Dual-store schema separation (PKG-145, F-28 non-destructive) — two independent
+    LadybugDB stores, never the same file:
+    - Dual-Graph store (this writer): default `<memory_dir>/ladybug_dual_graph.lbug`,
+      overridable via the env var `SHADOW_LADYBUG_DUAL_GRAPH_DB_PATH` (relative
+      override paths are resolved against `memory_dir`). Holds only
+      `DualGraphNode`, `DefectClassNode` and `DualEdge`.
+    - CPG store (`edge_memory/ladybug_graph_engine.py::LadybugGraphEngine`):
+      default `<memory_dir>/ladybug_cpg_v27.lbug`. Holds `ProgramNode`,
+      `StateObjectNode`, `EconomicNode`, `CpgNode`, `SecurityProperty`,
+      `ExecutionRunNode`, `DefectClass30` and the v27 rel tables.
+
+    Both stores are only ever opened read-modify (`CREATE ... IF NOT EXISTS` +
+    `MERGE` upserts); neither store is deleted or reset. Historical Dual-Graph
+    rows are read from the legacy CPG path read-only and additively merged into
+    the dedicated Dual-Graph store, so neither schema depends on writer order.
+    The actual Dual-Graph store path
+    is reported in `result["path"]` and its origin in `result["path_source"]`
+    (`"default"` or `"env:SHADOW_LADYBUG_DUAL_GRAPH_DB_PATH"`).
     """
     import importlib.util
     import subprocess
@@ -4622,7 +4641,21 @@ def sync_ladybug_store(
         return {"status": "UNAVAILABLE", "reason": "ladybug (0.24.0+) not installed"}
 
     safe_mem = Path(memory_dir).resolve()
-    lb_path = safe_mem / "ladybug_cpg_v27.lbug"
+    dual_env_override = str(os.environ.get("SHADOW_LADYBUG_DUAL_GRAPH_DB_PATH", "")).strip()
+    if dual_env_override:
+        lb_path = Path(dual_env_override).expanduser()
+        if not lb_path.is_absolute():
+            lb_path = safe_mem / lb_path
+        path_source = "env:SHADOW_LADYBUG_DUAL_GRAPH_DB_PATH"
+    else:
+        # PKG-145: dedicated Dual-Graph store, schema-isolated from the CPG store
+        # (`ladybug_cpg_v27.lbug` written by LadybugGraphEngine). F-28: create/merge
+        # only — never delete or reset either store.
+        lb_path = safe_mem / "ladybug_dual_graph.lbug"
+        path_source = "default"
+    lb_path = lb_path.resolve()
+    lb_path.parent.mkdir(parents=True, exist_ok=True)
+    legacy_cpg_path = (safe_mem / "ladybug_cpg_v27.lbug").resolve()
     t_ser0 = time.perf_counter()
     try:
         import pyarrow as pa
@@ -4676,6 +4709,39 @@ if mod is None:
     sys.stdout.buffer.write(struct.pack("<IIII", 0, 0, 0, 0))
     sys.exit(0)
 lb_path = pathlib.Path(sys.argv[1])
+legacy_path = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else None
+legacy_rows = []
+if legacy_path and legacy_path != lb_path and legacy_path.exists():
+    legacy_db = mod.Database(str(legacy_path), read_only=True, buffer_pool_size=64 * 1024 * 1024, max_num_threads=1)
+    legacy_conn = mod.Connection(legacy_db)
+    try:
+        table_res = legacy_conn.execute("CALL SHOW_TABLES() RETURN *")
+        table_names = set()
+        try:
+            while table_res.has_next():
+                table_row = table_res.get_next()
+                if len(table_row) >= 3:
+                    table_names.add(str(table_row[1]))
+        finally:
+            table_res.close()
+        if "DualGraphNode" in table_names:
+            with legacy_conn.execute("MATCH (n:DualGraphNode) RETURN n.node_id, n.protocol_name, n.channel") as res:
+                while res.has_next():
+                    row = res.get_next()
+                    legacy_rows.append({"kind": "node", "c1": str(row[0] or ""), "c2": str(row[1] or ""), "c3": str(row[2] or "")})
+        if "DefectClassNode" in table_names:
+            with legacy_conn.execute("MATCH (d:DefectClassNode) RETURN d.class_id, d.primary_channel, d.causal_role") as res:
+                while res.has_next():
+                    row = res.get_next()
+                    legacy_rows.append({"kind": "defect", "c1": str(row[0] or ""), "c2": str(row[1] or ""), "c3": str(row[2] or "")})
+        if "DualEdge" in table_names:
+            with legacy_conn.execute("MATCH (a:DualGraphNode)-[r:DualEdge]->(b:DualGraphNode) RETURN a.node_id, b.node_id, r.edge_type") as res:
+                while res.has_next():
+                    row = res.get_next()
+                    legacy_rows.append({"kind": "edge", "c1": str(row[0] or ""), "c2": str(row[1] or ""), "c3": str(row[2] or "DEPENDS")})
+    finally:
+        legacy_conn.close()
+        legacy_db.close()
 # F-28 non-destructive upsert: never delete existing LadybugDB store
 db = mod.Database(str(lb_path), buffer_pool_size=64 * 1024 * 1024, max_num_threads=2)
 conn = mod.Connection(db)
@@ -4685,13 +4751,28 @@ try:
     conn.execute("CREATE NODE TABLE IF NOT EXISTS DefectClassNode(class_id STRING, primary_channel STRING, causal_role STRING, PRIMARY KEY(class_id))").close()
     conn.execute("CREATE REL TABLE IF NOT EXISTS DualEdge(FROM DualGraphNode TO DualGraphNode, edge_type STRING)").close()
     valid_ids = set()
+    for row in legacy_rows:
+        k = row["kind"]
+        if k == "node":
+            nid = row["c1"]
+            if nid:
+                valid_ids.add(nid)
+                conn.execute(
+                    "MERGE (n:DualGraphNode {node_id: $nid}) ON CREATE SET n.protocol_name = $pnm, n.channel = $ch",
+                    {"nid": nid, "pnm": row["c2"], "ch": row["c3"]},
+                ).close()
+        elif k == "defect":
+            conn.execute(
+                "MERGE (d:DefectClassNode {class_id: $cid}) ON CREATE SET d.primary_channel = $pch, d.causal_role = $cr",
+                {"cid": row["c1"], "pch": row["c2"], "cr": row["c3"]},
+            ).close()
     for row in rows:
         k = row["kind"]
         if k == "node":
             nid = row["c1"]
             pnm = row["c2"]
             ch = row["c3"]
-            if nid and nid not in valid_ids:
+            if nid:
                 valid_ids.add(nid)
                 conn.execute(
                     "MERGE (n:DualGraphNode {node_id: $nid}) SET n.protocol_name = $pnm, n.channel = $ch",
@@ -4703,7 +4784,7 @@ try:
                 "MERGE (d:DefectClassNode {class_id: $cid}) SET d.primary_channel = $pch, d.causal_role = $cr",
                 {"cid": row["c1"], "pch": row["c2"], "cr": row["c3"]},
             ).close()
-    for row in rows:
+    for row in legacy_rows + rows:
         if row["kind"] == "edge":
             s = row["c1"]
             t = row["c2"]
@@ -4724,6 +4805,8 @@ try:
         n_cnt = int(next(iter(res_n))[0])
     with conn2.execute("MATCH ()-[r:DualEdge]->() RETURN count(r)") as res_e:
         e_cnt = int(next(iter(res_e))[0])
+    with conn2.execute("MATCH (d:DefectClassNode) RETURN count(d)") as res_d:
+        def_cnt = int(next(iter(res_d))[0])
 finally:
     conn2.close()
     db2.close()
@@ -4732,7 +4815,7 @@ sys.stdout.buffer.write(struct.pack("<IIII", 1, n_cnt, e_cnt, def_cnt))
     try:
         t_exec0 = time.perf_counter()
         proc = subprocess.run(
-            [sys.executable, "-c", worker_code, str(lb_path)],
+            [sys.executable, "-c", worker_code, str(lb_path), str(legacy_cpg_path)],
             input=arrow_bytes,
             capture_output=True,
             timeout=45,
@@ -4764,6 +4847,7 @@ sys.stdout.buffer.write(struct.pack("<IIII", 1, n_cnt, e_cnt, def_cnt))
             "transport": "arrow_ipc_binary_pipe",
             "isolated_subprocess": True,
             "path": str(lb_path),
+            "path_source": path_source,
             "reopened": True,
             "counts": {"dual_graph_nodes": n_cnt, "dual_graph_edges": e_cnt, "defect_classes": def_cnt},
             "streaming_telemetry": telem,

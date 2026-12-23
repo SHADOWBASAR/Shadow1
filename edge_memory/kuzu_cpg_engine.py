@@ -44,6 +44,15 @@ _MOVE_SHARED_TYPE = re.compile(r"(?:^|::)(?:Pool|Reserve|Market|State|Storage|Le
 _MOVE_CAP_TYPE = re.compile(r"(?:^|::)(?:[A-Za-z_][A-Za-z_0-9]*Cap|Capability|Admin|Owner)(?:\s*<|$)", re.I)
 
 
+def _movy_function_module_name(function_name: str) -> str:
+    """Scope only the PKG-145 name scheme; preserve every legacy name verbatim."""
+    name = str(function_name)
+    match = re.fullmatch(r"([A-Za-z0-9_.-]+)::(.+)::([^:]+)#movy-([1-9][0-9]*)@\1", name)
+    if match:
+        return f"{match.group(1)}::{match.group(2)}"
+    return name.split("::")[-2] if "::" in name else "module"
+
+
 def _move_signature_type_flags(args: str) -> Tuple[bool, bool, bool]:
     """Return (mutable, mutable shared state, capability) from typed Move args only."""
     types = [m.group(1).strip() for m in _MOVE_TYPED_PARAM.finditer(args or "")]
@@ -3161,7 +3170,7 @@ class KuzuCpgEngine:
                         continue
 
                     pkg = f_path.split("/")[0] if "/" in f_path else "sui_package"
-                    mod = f_name.split("::")[-2] if "::" in f_name else "module"
+                    mod = _movy_function_module_name(f_name)
                     fn = f_name.split("::")[-1]
                     fn_node_id = f"FN-{f_name}"
                     takes_mut, mutates_shared, takes_cap = _move_signature_type_flags(f_args)
