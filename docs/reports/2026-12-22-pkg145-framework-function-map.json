@@ -1,8 +1,8 @@
 {
   "task_id": "PKG-145-FRAMEWORK-AST-MAP-20261222",
   "schema_version": "pkg145-framework-function-map-v1",
-  "generated_at": "2026-12-23T03:55:35+00:00",
-  "generated_at_utc": "2026-12-23T03:55:35+00:00",
+  "generated_at": "2026-12-23T04:00:10+00:00",
+  "generated_at_utc": "2026-12-23T04:00:10+00:00",
   "categories": [
     "movy_v0_0_4",
     "bus_ipc",
@@ -40,7 +40,7 @@
     },
     "canonical_index_rebuilt": false,
     "second_full_scan": false,
-    "checkout_head_observed": "f4055b2d91a24570f28d198208159701eca2ea3b",
+    "checkout_head_observed": "0e8393bce9ff0a28d9696940c4c19fa71fc4354e",
     "index_differs_from_checkout_head": true
   },
   "index_counts": {
@@ -64,10 +64,52 @@
     "blast_radius_view_entries": 13
   },
   "checkout_observation": {
-    "head": "f4055b2d91a24570f28d198208159701eca2ea3b",
+    "head": "0e8393bce9ff0a28d9696940c4c19fa71fc4354e",
     "branch": "feat/openclaw-sync",
     "dirty": true,
-    "diff_paths": [],
+    "diff_paths": [
+      "cloud_platform/sync_to_azure.py",
+      "cloud_platform/sync_to_gcs.py",
+      "config/azure-targets.json",
+      "docs/memory/ARCHITECTURE_SYNC_POINTER.json",
+      "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json",
+      "docs/openclaw_queue.json",
+      "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
+      "docs/reports/2026-12-22-pkg145-framework-function-map.json",
+      "docs/reports/2026-12-22-pkg145-framework-function-map.md",
+      "docs/reports/2026-12-23-pkg145-glm53-architecture-review.json",
+      "edge_memory/kuzu_cpg_engine.py",
+      "edge_memory/ladybug_graph_engine.py",
+      "edge_memory/sync_unified_multi_graph.py",
+      "rust_controller/src/bandit_policy.rs",
+      "rust_controller/src/main.rs",
+      "rust_controller/src/storage_router.rs",
+      "rust_controller/tests/pkg145_ladybug_cpg_roundtrip.rs",
+      "rust_controller/tests/v14_zero_mock_and_ucb_regressions.rs",
+      "scripts/indexing/build_framework_function_map.py",
+      "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py",
+      "scripts/movy_dual_solver_sync_orchestrator.py",
+      "scripts/ops/cross_framework_orchestration_bridge.py",
+      "scripts/ops/movy_full_subcommand_pipeline.py",
+      "scripts/shadow_movy_l0_l9_engine.py",
+      "tests/test_azure_artifact_sync.py",
+      "tests/test_framework_function_map.py",
+      "tests/test_kuzu_orchestrator_and_adk_wiring.py",
+      "tests/test_ladybug_ast_cfg_cpg_ingest.py",
+      "tests/test_ladybug_movy_repo_ingest.py",
+      "tests/test_ladybug_orchestrator_sync.py",
+      "tests/test_ladybug_store_schema_isolation.py",
+      "tests/test_movy_l0_l9_kuzu_queries.py",
+      "tests/test_movy_process_supervision.py",
+      "tests/test_movy_repo_info_reader_wiring.py",
+      "tests/test_pkg133_movy_full_subcommand_pipeline.py",
+      "tests/test_pkg137_cross_framework_and_zero_overwrite_sync.py",
+      "tests/test_pkg139_phase3_rust_uv_and_ladybug_cutover.py",
+      "tests/test_pkg17_live_dataflow_and_nonzero_smt.py",
+      "tests/test_pkg72_closed_loop_17proto_pyth_antifp.py",
+      "tests/test_telemetry_engine_9090.py",
+      "tests/test_v24_engine_capacity_lifecycle.py"
+    ],
     "observation": "read-only checkout observation; not a runtime acceptance"
   },
   "tree_sitter_backend": {
@@ -10049,8 +10091,15 @@
     ]
   },
   "per_package_reader": {
-    "present_in_current_diff": false,
-    "current_diff_paths": [],
+    "present_in_current_diff": true,
+    "current_diff_paths": [
+      "scripts/monitoring/shadow_closed_loop_and_telemetry_engine.py",
+      "scripts/movy_dual_solver_sync_orchestrator.py",
+      "scripts/ops/cross_framework_orchestration_bridge.py",
+      "scripts/ops/movy_full_subcommand_pipeline.py",
+      "scripts/shadow_movy_l0_l9_engine.py",
+      "tests/test_pkg133_movy_full_subcommand_pipeline.py"
+    ],
     "exporter": [
       {
         "path": "external_frameworks/movy/crates/movy-analysis/src/export_package_structure.rs",
@@ -10201,7 +10250,7 @@
       "contract/function/function_call/move_struct/contract_functions"
     ],
     "effect": "One package walk writes the graph-reader snapshot; Python adapter reads one SQLite snapshot with URI mode=ro and query_only, without opening a live graph store",
-    "diff_note": "No new per-package reader change is present in the current diff"
+    "diff_note": "Per-package reader paths occur in current diff; index-missing new functions remain line-less diff references"
   },
   "call_edge_summary": {
     "count": 105,

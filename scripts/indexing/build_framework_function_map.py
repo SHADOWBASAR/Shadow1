@@ -454,7 +454,11 @@ def probe_tree_sitter_backend(repo_root: Path = ROOT) -> dict[str, Any]:
 
 def checkout_observation(root: Path) -> dict[str, Any]:
     status = git(root, "status", "--short")
-    paths = sorted({line for line in (git(root, "diff", "--name-only").splitlines() + git(root, "diff", "--cached", "--name-only").splitlines()) if line.strip()})
+    head_subject = git(root, "log", "-1", "--format=%s")
+    committed_diff = ""
+    if head_subject.startswith(("feat(pkg-145", "chore(pkg-145", "test(pkg-145")):
+        committed_diff = git(root, "diff", "--name-only", "origin/feat/movy-01-06-integration..HEAD")
+    paths = sorted({line for line in (git(root, "diff", "--name-only").splitlines() + git(root, "diff", "--cached", "--name-only").splitlines() + committed_diff.splitlines()) if line.strip()})
     return {"head": git(root, "rev-parse", "HEAD") or "UNKNOWN", "branch": git(root, "branch", "--show-current") or "UNKNOWN", "dirty": bool(status), "diff_paths": paths, "observation": "read-only checkout observation; not a runtime acceptance"}
 
 

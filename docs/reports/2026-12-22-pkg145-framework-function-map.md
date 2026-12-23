@@ -1,14 +1,14 @@
 # PKG-145 — SHADOW Framework-Funktionslandkarte
 
-**Task:** PKG-145-FRAMEWORK-AST-MAP-20261222
-**Erzeugt:** 2026-12-23T03:55:35+00:00
+**Task:** PKG-145-FRAMEWORK-AST-MAP-20261222  
+**Erzeugt:** 2026-12-23T04:00:10+00:00  
 **Art:** Projektion des vorhandenen AST-/Wiring-Index, kein erneuter Vollscan.
 
 ## Scope und Evidenztrennung
 
 - Kanonischer Index: C:\Users\User\Desktop\Shadow1-openclaw-wt\docs\memory\WORKTREE_AST_AND_WIRING_INDEX.json (SHA-256 db290fecb67fd5164d5b074fd4fe97433d7b66bd9a8d581e9b484959ff8380be).
 - source_revision.commit: 4e6550f9a48ff3497025b64fbf8e35366b07072d; Index-Schema 2026-11-24-4tables.
-- Beobachteter Checkout-HEAD: f4055b2d91a24570f28d198208159701eca2ea3b (feat/openclaw-sync, dirty=True). Index und Checkout werden nicht gleichgesetzt: True.
+- Beobachteter Checkout-HEAD: 0e8393bce9ff0a28d9696940c4c19fa71fc4354e (feat/openclaw-sync, dirty=True). Index und Checkout werden nicht gleichgesetzt: True.
 - Die 7032 Symbol-, 105 Call-Edge- und 21 Dataflow-Einträge des Index bleiben die Quelle; der kanonische Index wurde nicht ersetzt.
 - **Keine Laufzeitabnahme:** keine VM-/DB-/Graph-/Service-Mutation, keine Movy-Ausführung und keine Mainnet-Transaktion. E2/E3 werden nicht hochgestuft; full_loop_accepted=false.
 - Dies ist ausdrücklich **keine L0/L9-only-Ansicht**: CLI-Definitionen, konkrete Funktionen mit Pfaden/Zeilen, Schnittstellen, Writer→Reader→Effect-Kanten und Modulrollen werden separat ausgewiesen.
@@ -149,7 +149,7 @@ Die Funktionen sind aus symbols_catalog aufgelöst. Fehlende Zeilen werden als n
 
 ## 5. Per-package Reader / Export-repo-info
 
-- Im aktuellen Diff vorhanden: **False** (No new per-package reader change is present in the current diff).
+- Im aktuellen Diff vorhanden: **True** (Per-package reader paths occur in current diff; index-missing new functions remain line-less diff references).
 - Exporter: external_frameworks/movy/crates/movy-analysis/src/export_package_structure.rs:43 PackageWalk<br>external_frameworks/movy/crates/movy-analysis/src/export_package_structure.rs:63 from_package_root<br>external_frameworks/movy/crates/movy/src/analysis/export_repo_info.rs:43 run
 - Read-only Reader: scripts/ops/movy_repo_info_graph_adapter.py:106 read_repo_info_graph_facts; Caller: scripts/movy_dual_solver_sync_orchestrator.py:3877 sync_movy_graphs_to_neo4j_and_kuzu.
 - Wirkung: One package walk writes the graph-reader snapshot; Python adapter reads one SQLite snapshot with URI mode=ro and query_only, without opening a live graph store.
