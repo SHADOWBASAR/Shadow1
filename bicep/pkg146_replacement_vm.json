@@ -1,0 +1,137 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.50.24.23643",
+      "templateHash": "1441737189070243409"
+    }
+  },
+  "parameters": {
+    "location": {
+      "type": "string",
+      "defaultValue": "centralus",
+      "metadata": {
+        "description": "Existing region of the detached VM2 network interface"
+      }
+    },
+    "vmName": {
+      "type": "string",
+      "defaultValue": "shadow-vm2-replacement",
+      "metadata": {
+        "description": "Additive replacement VM name"
+      }
+    },
+    "nicId": {
+      "type": "string",
+      "metadata": {
+        "description": "Existing NIC with its existing public IP; no network resource is modified"
+      }
+    },
+    "adminUsername": {
+      "type": "string",
+      "defaultValue": "azureuser",
+      "metadata": {
+        "description": "SSH administrator"
+      }
+    },
+    "adminSshKey": {
+      "type": "securestring",
+      "metadata": {
+        "description": "Public key corresponding to the owner-supplied VM2 PEM"
+      }
+    },
+    "vmSize": {
+      "type": "string",
+      "defaultValue": "Standard_E8ds_v6",
+      "metadata": {
+        "description": "Capacity-checked VM size"
+      }
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Compute/virtualMachines",
+      "apiVersion": "2023-09-01",
+      "name": "[parameters('vmName')]",
+      "location": "[parameters('location')]",
+      "tags": {
+        "Project": "SHADOW",
+        "Package": "PKG-146",
+        "Role": "azure-heavy-verifier-replacement"
+      },
+      "properties": {
+        "hardwareProfile": {
+          "vmSize": "[parameters('vmSize')]"
+        },
+        "osProfile": {
+          "computerName": "[parameters('vmName')]",
+          "adminUsername": "[parameters('adminUsername')]",
+          "linuxConfiguration": {
+            "disablePasswordAuthentication": true,
+            "ssh": {
+              "publicKeys": [
+                {
+                  "path": "[format('/home/{0}/.ssh/authorized_keys', parameters('adminUsername'))]",
+                  "keyData": "[parameters('adminSshKey')]"
+                }
+              ]
+            }
+          }
+        },
+        "storageProfile": {
+          "imageReference": {
+            "publisher": "Canonical",
+            "offer": "ubuntu-24_04-lts",
+            "sku": "server",
+            "version": "latest"
+          },
+          "osDisk": {
+            "name": "[format('{0}-osdisk', parameters('vmName'))]",
+            "createOption": "FromImage",
+            "diskSizeGB": 128,
+            "caching": "ReadWrite",
+            "managedDisk": {
+              "storageAccountType": "Premium_LRS"
+            }
+          },
+          "dataDisks": [
+            {
+              "name": "[format('{0}-data', parameters('vmName'))]",
+              "lun": 0,
+              "createOption": "Empty",
+              "diskSizeGB": 256,
+              "caching": "ReadWrite",
+              "deleteOption": "Detach",
+              "managedDisk": {
+                "storageAccountType": "Premium_LRS"
+              }
+            }
+          ]
+        },
+        "networkProfile": {
+          "networkInterfaces": [
+            {
+              "id": "[parameters('nicId')]"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "vmId": {
+      "type": "string",
+      "value": "[resourceId('Microsoft.Compute/virtualMachines', parameters('vmName'))]"
+    },
+    "vmName": {
+      "type": "string",
+      "value": "[parameters('vmName')]"
+    },
+    "dataDiskName": {
+      "type": "string",
+      "value": "[format('{0}-data', parameters('vmName'))]"
+    }
+  }
+}
