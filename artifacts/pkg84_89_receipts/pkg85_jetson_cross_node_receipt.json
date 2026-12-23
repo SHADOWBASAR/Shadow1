@@ -1,15 +1,34 @@
 {
   "deliveries": {
-    "gcp": {
-      "node": "gcp",
-      "observed_sha256": {
-        "domain_gap_hypotheses.json": "72509f3428c455662093e7a22bc688f0f0e7efd65b0efd9bca97434d48309fac",
-        "jetson_delivery_receipt.json": "8fb1dfc92e64363e9f88b2834e14fac64715f4a4aafb8388bb14b53b84d3fce8",
-        "leontief_atlas_priors.arrow": "7feacda7413322401a58b99e8257d3dcde17f97a40fb4d9efdc825937dfc6ed6",
-        "leontief_atlas_priors.sbf": "19376089dec14281cb9c03fc0a33d647cb820c59f347152d1877afb5d97ae605"
-      },
+    "azure": {
+      "node": "azure_dual",
       "sha256_verified": true,
-      "target": "shadow-gcp-worker"
+      "targets": [
+        {
+          "node": "azure",
+          "observed_sha256": {
+            "domain_gap_hypotheses.json": "628dc36851bcb99f9e314c5e1ab97f20031c31c393dc1011d827abf5d2b859a8",
+            "jetson_delivery_receipt.json": "2144ad84898318448bca3e9d3373c8f8c13a859961cd18597167e07238c7bae8",
+            "leontief_atlas_priors.arrow": "2539c6a71f15da12ed461a22865fedab2aee424cd6c53cc5f6a846f3095c525c",
+            "leontief_atlas_priors.json": "d99489c08e206886f8e6ff4defe41b933ca815af42bd6e6f1d4541ae10315d48",
+            "leontief_atlas_priors.sbf": "4cd8a0ecccc6cfb43a922e23892d9915baa8eb7bf414716394c18ac680fb5c32"
+          },
+          "sha256_verified": true,
+          "target": "azureuser@172.191.172.47"
+        },
+        {
+          "node": "azure",
+          "observed_sha256": {
+            "domain_gap_hypotheses.json": "628dc36851bcb99f9e314c5e1ab97f20031c31c393dc1011d827abf5d2b859a8",
+            "jetson_delivery_receipt.json": "2144ad84898318448bca3e9d3373c8f8c13a859961cd18597167e07238c7bae8",
+            "leontief_atlas_priors.arrow": "2539c6a71f15da12ed461a22865fedab2aee424cd6c53cc5f6a846f3095c525c",
+            "leontief_atlas_priors.json": "d99489c08e206886f8e6ff4defe41b933ca815af42bd6e6f1d4541ae10315d48",
+            "leontief_atlas_priors.sbf": "4cd8a0ecccc6cfb43a922e23892d9915baa8eb7bf414716394c18ac680fb5c32"
+          },
+          "sha256_verified": true,
+          "target": "azureuser@20.83.33.78"
+        }
+      ]
     }
   },
   "package": "PKG-85",
@@ -17,24 +36,24 @@
     "all_8_operators_executed": true,
     "all_guards_passed": true,
     "arrow_rows": 196,
-    "arrow_sha256": "7feacda7413322401a58b99e8257d3dcde17f97a40fb4d9efdc825937dfc6ed6",
+    "arrow_sha256": "2539c6a71f15da12ed461a22865fedab2aee424cd6c53cc5f6a846f3095c525c",
     "checkpoint": 341905794,
     "checkpoint_seq": 341905794,
-    "delivered_at_utc": "2026-12-13T11:16:36.522675+00:00",
+    "delivered_at_utc": "2026-12-23T21:54:11.042140+00:00",
     "domain_graph_nodes": 196,
-    "generation": 1797160596,
-    "generation_id": "gen-341905794-7feacda74133",
-    "hypotheses_sha256": "72509f3428c455662093e7a22bc688f0f0e7efd65b0efd9bca97434d48309fac",
+    "generation": 1798062851,
+    "generation_id": "gen-341905794-2539c6a71f15",
+    "hypotheses_sha256": "628dc36851bcb99f9e314c5e1ab97f20031c31c393dc1011d827abf5d2b859a8",
     "mrr_combined_8op": 0.986957,
     "nnz": 112182,
     "node_count": 29196,
-    "priors_json_sha256": "1caefa2ca8012cea086d9d257fa9b1d4c3b4f3a4d1459940027f43264592f253",
+    "priors_json_sha256": "d99489c08e206886f8e6ff4defe41b933ca815af42bd6e6f1d4541ae10315d48",
     "sbf_checkpoint_seq": 341905794,
     "sbf_record_count": 196,
-    "sbf_sha256": "19376089dec14281cb9c03fc0a33d647cb820c59f347152d1877afb5d97ae605",
+    "sbf_sha256": "4cd8a0ecccc6cfb43a922e23892d9915baa8eb7bf414716394c18ac680fb5c32",
     "schema_version": "pkg85-jetson-delivery-receipt-v1",
     "sizes_bytes": {
-      "domain_gap_hypotheses.json": 65812,
+      "domain_gap_hypotheses.json": 65808,
       "leontief_atlas_priors.arrow": 103946,
       "leontief_atlas_priors.json": 255271,
       "leontief_atlas_priors.sbf": 29525
