@@ -33,7 +33,7 @@
       "role": "DEVELOPMENT",
       "path": "C:/Users/User/Desktop/Shadow1",
       "branch": "feat/movy-01-06-integration",
-      "head": "be18f6ad"
+      "head": "12e18e33"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -177,12 +177,12 @@
     }
   },
   "pkg146_current_2026_12_23": {
-    "source_head": "be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b",
+    "source_head": "12e18e33ce96200ffa26c1466b13023124608ff2",
     "status": "IN_PROGRESS_SOURCE_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
     "status_report": "docs/reports/2026-12-23-pkg146-azure-runtime-and-todo.md",
     "status_json": "docs/reports/2026-12-23-pkg146-azure-runtime-and-todo.json",
     "primary_cutover": "GCC13B_BUILD_EXIT_0; PENDING_NEW_SOURCE_COMMIT_STAGING_SYNC_AND_READBACK",
-    "vm2": "shadow-vm2-replacement 20.83.33.78 deployed; complete Writer->Reader->Effect acceptance open",
+    "vm2": "shadow-vm2-replacement 20.83.33.78 CUTOVER_OK at 5aea6a30; Hy 1.0.0 and move.so built; productive Skry cycle 57 flowx with 45 rules and 15 E1 findings; cross-node acceptance open",
     "knowledge_review": "Five GLM-5.3 read-only collectors dispatched; results require agents_wait and coordinator verification",
     "evidence": "E2=0, E3=0, full_loop_accepted=false"
   },

@@ -1,8 +1,8 @@
 {
   "task_id": "PKG-146-FRAMEWORK-AST-MAP-20261223",
   "schema_version": "pkg146-framework-function-map-v1",
-  "generated_at": "2026-12-23T15:42:38+00:00",
-  "generated_at_utc": "2026-12-23T15:42:38+00:00",
+  "generated_at": "2026-12-23T16:10:52+00:00",
+  "generated_at_utc": "2026-12-23T16:10:52+00:00",
   "categories": [
     "movy_v0_0_4",
     "bus_ipc",
@@ -13,11 +13,11 @@
     "per_package_reader"
   ],
   "source_revision": {
-    "commit": "be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b",
+    "commit": "12e18e33ce96200ffa26c1466b13023124608ff2",
     "worktree_dirty": false,
     "index_schema_version": "2026-11-24-4tables",
-    "index_path": "C:\\Users\\User\\Desktop\\Shadow1-pkg146-ast-clean-c5\\docs\\memory\\WORKTREE_AST_AND_WIRING_INDEX.json",
-    "index_sha256": "78dffaa87127acf349ceebc7fc2d94e76fb4a9937006030cac26d2d9b3be078c",
+    "index_path": "C:\\Users\\User\\Desktop\\Shadow1-pkg146-ast-clean-c7\\docs\\memory\\WORKTREE_AST_AND_WIRING_INDEX.json",
+    "index_sha256": "ba45b0a6de0a29ed8f3c0e4fa89b2fc36b2926463862154a059c93042bc391be",
     "index_counts": {
       "rust_controller_src_modules": 28,
       "bound_local_crates": 35,
@@ -40,7 +40,7 @@
     },
     "canonical_index_rebuilt": false,
     "second_full_scan": false,
-    "checkout_head_observed": "be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b",
+    "checkout_head_observed": "12e18e33ce96200ffa26c1466b13023124608ff2",
     "index_differs_from_checkout_head": false
   },
   "index_counts": {
@@ -64,7 +64,7 @@
     "blast_radius_view_entries": 13
   },
   "checkout_observation": {
-    "head": "be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b",
+    "head": "12e18e33ce96200ffa26c1466b13023124608ff2",
     "branch": "UNKNOWN",
     "dirty": true,
     "diff_base": "27336f97de2a271ed0f68443ba980331e0e21a4d",

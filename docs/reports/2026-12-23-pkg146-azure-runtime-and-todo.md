@@ -2,7 +2,7 @@
 
 **Stand:** 2026-12-23T14:03:01.197Z
 **Status:** IN_PROGRESS — Source integriert, vollständige Runtime-Abnahme offen
-**Source-HEAD:** be18f6ad1f5b3e9afa2b5e9efff74d7a11e6d00b
+**Source-HEAD:** 12e18e33ce96200ffa26c1466b13023124608ff2
 **Branch:** feat/movy-01-06-integration
 
 Diese Karte ist die aktuelle, revisionsgebundene Arbeits- und Wiederaufnahmequelle. Sie ersetzt keine historischen Berichte und stuft keine Evidenz hoch. **E2=0, E3=0, full_loop_accepted=false.**
@@ -106,6 +106,13 @@ Der GLM-Deploy-Readback bestätigt das Primary-Backup als hash-verifizierte Pre-
 - Acht aktive Sync-/Monitoring-Dateien zeigen jetzt auf **20.83.33.78 / shadow-vm2-replacement**; Ports, DB-Pfade und Credentials blieben unverändert. Ein echter Zero-Overwrite-Sync wurde noch nicht ausgeführt.
 - Drei Rust-/Sync-Dateien ergänzen den neuen Host in Monitor-Whitelists und aktive Ressourcengruppen/VM-Namen; der globale Cluster-Fallback bleibt unverändert und wird per `SHADOW_HEAVY_VM_HOST` im Deployment überschrieben. Historische IPs bleiben kompatibel. **cargo check Exit 0**, Crate-/Monitor-Schutz **2/2**, direkte Python-Tests **14/14**; ein eigener PKG-146-Topologietest wurde ergänzt.
 - Die eigene Sync-Testsuite ergab **32 passed, 2 failed**. Die beiden Fehler sind unveränderte Alt-Fixtures: pkg78 kennt die neue IP nicht in seiner Mock-Whitelist; pkg85 erwartet die historische 20.55.83.42. Keine Testdatei wurde zum Grünwerden geändert.
+
+### VM2-Cutover und produktiver Skry-Status
+
+- **CUTOVER_OK:** VM2 läuft auf **5aea6a300e584761836ebe243edf51b4e808301e**; rust-controller, Orchestrator, Prometheus, Leontief/UCB und Static-Loop sind active. Controller SHA-256 **cc03a45bded1d793ac894457f0b7e30e0e9db6241823718b99437355e9cf0ff3**, Movy **ee7427f68862c2a11427db098de72ff5b2b291aebb48a06af2f844b85aa2b31a**. Listener :9002/:9006/:9101/:7474/:7687 sind bestätigt.
+- Der erste Movy-Version-Fehler wurde vor einer Mutation erkannt und per Rollback auf alten HEAD, Hy 1.3.1 und alte Binaries zurückgesetzt; der korrigierte Cutover mit movy --help war danach erfolgreich.
+- **Skry:** Hy 1.0.0 lädt jetzt **45 Regeln** (rules_status=OK, list_rules_rc=0). Ein realer Zyklus mit sources und revela_decompiled wurde beobachtet, scheitert aber noch an der fehlenden tree-sitter-sui-move-Grammatik. Submodule-Initialisierung und isolierter Scan sind erfolgreich; produktiver Zyklus 57 (flowx) mit 45 Regeln und 15 E1-Findings ist belegt. Keine E2/E3-Hochstufung.
+- VM2-Backup: /srv/shadow/staging/backups/pkg146_5aea6a30_pre; Rollback wurde nur für den Versionsfehler getestet, kein Vollrestore-Drill.
 
 ### Wiederverwendete Vorarbeit
 
