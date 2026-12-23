@@ -58,6 +58,26 @@ def test_parse_pyth_i64_price():
     assert mod.parse_pyth_i64_price({}) is None
 
 
+@pytest.mark.parametrize("alias", ["PYTH_HERMES_API_KEY", "HERMES_API_KEY", "PYTH_API_KEY"])
+def test_resolve_pyth_api_key_accepts_all_consumer_aliases(monkeypatch, alias: str):
+    mod = _load_refresher()
+    for name in ("PYTH_HERMES_API_KEY", "HERMES_API_KEY", "PYTH_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(alias, "  test-only-pyth-credential  ")
+    assert mod.resolve_pyth_api_key() == "test-only-pyth-credential"
+
+
+def test_resolve_pyth_api_key_is_fail_closed_and_precedence_is_stable(monkeypatch):
+    mod = _load_refresher()
+    for name in ("PYTH_HERMES_API_KEY", "HERMES_API_KEY", "PYTH_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    assert mod.resolve_pyth_api_key() is None
+    monkeypatch.setenv("PYTH_API_KEY", "generic")
+    monkeypatch.setenv("HERMES_API_KEY", "shared")
+    monkeypatch.setenv("PYTH_HERMES_API_KEY", "explicit")
+    assert mod.resolve_pyth_api_key() == "explicit"
+
+
 def test_refresh_prefers_hermes_verified_vaa(tmp_path: Path):
     mod = _load_refresher()
     ipc_dir = tmp_path / "ipc"
@@ -121,6 +141,79 @@ def test_refresh_falls_back_honestly_on_hermes_401(tmp_path: Path):
     saved = json.loads((ipc_dir / "pyth_feed_telemetry.json").read_text(encoding="utf-8"))
     assert saved["status"] == "ONCHAIN_PYTH_PRICE_INFO"
     assert saved["onchain_object_id"] == mod.VERIFIED_PYTH_PRICE_INFO_OBJECTS["SUI_USD"]
+
+
+def test_refresh_partial_entitlement_preserves_sui_vaa_and_labels_onchain_feeds(tmp_path: Path, monkeypatch):
+    mod = _load_refresher()
+    feed_ids = {
+        "SUI_USD": mod.PYTH_CANONICAL_FEED_IDS["SUI_USD"],
+        "CETUS_USD": mod.PYTH_CANONICAL_FEED_IDS["CETUS_USD"],
+        "SCA_USD": mod.PYTH_CANONICAL_FEED_IDS["SCA_USD"],
+    }
+    objects = {name: mod.VERIFIED_PYTH_PRICE_INFO_OBJECTS[name] for name in feed_ids}
+    monkeypatch.setattr(mod, "PYTH_CANONICAL_FEED_IDS", feed_ids)
+    monkeypatch.setattr(mod, "VERIFIED_PYTH_PRICE_INFO_OBJECTS", objects)
+    vaa = _make_fake_pnau_vaa_hex()
+
+    def hermes_payload(price: float = 1.23):
+        return {
+            "status": "HERMES_VERIFIED_VAA",
+            "source": "pyth_hermes_v2",
+            "hermes_status": "OK",
+            "vaa_verified": True,
+            "hermes_ready_only": False,
+            "vaa_hex": vaa,
+            "feed_ids": [feed_ids["SUI_USD"]],
+            "freshness_epoch_ms": 1798058660000,
+            "refreshed_at_epoch_ms": 1798058661000,
+            "checkpoint": mod.PINNED_CHECKPOINT,
+            "observed_price_usd": price,
+            "feeds": {"SUI_USD": {"price_usd": price, "publish_time": 1798058660}},
+        }
+
+    calls = []
+
+    def fake_hermes(_url, requested, _key, _timeout):
+        calls.append(tuple(requested))
+        if len(requested) > 1:
+            return None, "HTTP_404"
+        if "SUI_USD" in requested:
+            return hermes_payload(), "OK"
+        return None, "HTTP_403" if "CETUS_USD" in requested else "HTTP_404"
+
+    gql_payload = {
+        "feeds": {
+            "SUI_USD": {"price_usd": 0.80, "publish_time": 1790056494},
+            "CETUS_USD": {"price_usd": 0.20, "publish_time": 1790056494},
+            "SCA_USD": {"price_usd": 0.10, "publish_time": 1790056494},
+        }
+    }
+    with patch.object(mod, "fetch_hermes_latest", side_effect=fake_hermes), patch.object(
+        mod, "fetch_sui_graphql_price_info", return_value=(gql_payload, "OK")
+    ):
+        result = mod.refresh_pyth_telemetry(ipc_dir=tmp_path / "ipc", memory_dir=None, api_key="test-only")
+
+    assert calls == [("SUI_USD", "CETUS_USD", "SCA_USD"), ("SUI_USD",), ("CETUS_USD",), ("SCA_USD",)]
+    assert result["status"] == "HERMES_VERIFIED_VAA"
+    assert result["vaa_hex"] == vaa
+    assert result["observed_price_usd"] == pytest.approx(1.23)
+    assert result["freshness_epoch_ms"] == 1798058660000
+    assert result["hermes_feed_errors"] == {"CETUS_USD": "HTTP_403", "SCA_USD": "HTTP_404"}
+    assert result["feeds"]["SUI_USD"]["source"] == "pyth_hermes_v2"
+    assert result["feeds"]["CETUS_USD"]["source"] == "sui_graphql_mainnet_price_info"
+    assert result["feeds"]["SCA_USD"]["source"] == "sui_graphql_mainnet_price_info"
+    assert len(result["onchain_feed_ids"]) == 2
+
+
+def test_hermes_401_is_not_retried_per_feed(tmp_path: Path):
+    mod = _load_refresher()
+    with patch.object(mod, "fetch_hermes_latest", return_value=(None, "AUTH_REQUIRED_401")) as hermes, patch.object(
+        mod, "fetch_sui_graphql_price_info", return_value=(None, "GQL_ERROR:URLError")
+    ):
+        result = mod.refresh_pyth_telemetry(ipc_dir=tmp_path / "ipc", memory_dir=None)
+    assert hermes.call_count == 1
+    assert result["status"] == "AUTH_REQUIRED_401"
+    assert result["vaa_verified"] is False
 
 
 def test_refresh_reports_unavailable_when_both_fail(tmp_path: Path):

@@ -170,6 +170,362 @@ impl Default for ParallaxForkConfig {
     }
 }
 
+// ============================================================================
+// 2b. PKG-147: GetServiceInfo client resilience (single-flight / backoff / endpoint fallback)
+// ============================================================================
+//
+// Proven root cause on Primary (PKG-147 report 2026-12-23, blocker
+// "PARALLAX GetServiceInfo timeout on :9002"): every `replay_checkpoints_with_candidate_ptb`
+// call issued its own `sui.rpc.v2.LedgerService/GetServiceInfo` request through
+// `VmExecutionBridge::get_service_info_grpc`, which builds a FRESH Tonic endpoint + HTTP/2
+// connection per call with a fixed 5s channel timeout racing a 5s outer deadline. Under
+// concurrent replays (`max_parallel_dry_runs = 100`, `parallax_fut` raced against
+// `co_verifier_fut` in main.rs) this produced concurrent connection storms against
+// `http://127.0.0.1:9002` and the observed `grpc_status=Cancelled /
+// grpc_message=Timeout expired`. The fix below is purely client-side
+// (`vm_execution_bridge.rs` transport stays untouched; the deadline is NOT merely raised):
+//
+// 1. Single-flight: exactly ONE in-flight GetServiceInfo resolution process-wide (tokio
+//    mutex gate + double-checked cache) so N concurrent replays share one request.
+// 2. Bounded retry: exponential backoff with jitter, hard attempt cap, no zero-delay loops.
+// 3. Endpoint fallback across the canonical local fork pair (:9002 <-> :9006) ONLY for
+//    transient timeout/cancellation-class errors; the answering endpoint is recorded.
+// 4. Failure cooldown: a transient total failure is replayed verbatim from cache for a
+//    short cooldown instead of immediately hammering the fork again.
+// 5. Cancel-safety: dropping a caller (cancelled `parallax_fut`) releases the gate
+//    cleanly; the next caller resumes without deadlock or stampede.
+
+/// Patched-control local fork endpoint (:9006), the canonical GetServiceInfo sibling
+/// fallback for the default PARALLAX :9002 endpoint (mirrors the `fetch_fork_object`
+/// local-fork pair; both listeners are proven active on Primary per the PKG-147 readback).
+pub const PARALLAX_SERVICE_INFO_FALLBACK_9006: &str = "http://127.0.0.1:9006";
+
+/// A resolved `LedgerService/GetServiceInfo` result plus the endpoint that actually
+/// answered, so fallback resolutions stay transparent in `ParallaxReplayReport`.
+#[derive(Debug, Clone)]
+pub struct ResolvedServiceInfo {
+    pub info: crate::vm_execution_bridge::GrpcServiceInfoResponse,
+    pub endpoint: String,
+    /// True only when this metadata came from the local TTL cache, not from a
+    /// freshly confirmed fork response. Cached metadata is useful for planning,
+    /// but is not evidence of current fork access or a replayed checkpoint.
+    pub served_from_cache: bool,
+}
+
+/// Client-side retry/backoff/cache policy for one GetServiceInfo resolution.
+#[derive(Debug, Clone, Copy)]
+pub struct ServiceInfoRetryPolicy {
+    /// Maximum total underlying fetch attempts (across all endpoints) per resolution.
+    pub max_attempts: u32,
+    /// How long a successful resolution stays fresh in the single-flight cache.
+    pub success_ttl_ms: u64,
+    /// How long a transient total failure is replayed from cache before refetching.
+    pub failure_cooldown_ms: u64,
+    /// Base exponential backoff delay before the second attempt.
+    pub backoff_base_ms: u64,
+    /// Upper bound for a single backoff delay.
+    pub backoff_max_ms: u64,
+    /// Bounded jitter fraction in [0.0, 1.0] applied to each backoff delay.
+    pub jitter_fraction: f64,
+}
+
+impl Default for ServiceInfoRetryPolicy {
+    /// Production defaults: one primary attempt plus one sibling-fallback attempt,
+    /// 30s success TTL, 2s failure cooldown, 150ms->1s exponential backoff, 25% jitter.
+    fn default() -> Self {
+        Self {
+            max_attempts: 2,
+            success_ttl_ms: 30_000,
+            failure_cooldown_ms: 2_000,
+            backoff_base_ms: 150,
+            backoff_max_ms: 1_000,
+            jitter_fraction: 0.25,
+        }
+    }
+}
+
+/// Monotonic tick feeding the bounded backoff jitter so concurrent callers de-synchronize.
+static SERVICE_INFO_JITTER_TICK: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+/// Deterministic bounded jitter multiplier in [-fraction, +fraction] (xorshift over a
+/// monotonic tick); 0.0 for non-positive fractions so tests stay fully deterministic.
+fn service_info_jitter_multiplier(fraction: f64) -> f64 {
+    if !(fraction > 0.0) || !fraction.is_finite() {
+        return 0.0;
+    }
+    let tick = SERVICE_INFO_JITTER_TICK.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut x = tick
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+        .wrapping_add(0x2545_F491_4F6C_DD1D)
+        | 1;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    let unit = ((x >> 11) as f64) / ((1u64 << 53) as f64); // [0, 1)
+    (unit * 2.0 - 1.0) * fraction.min(1.0)
+}
+
+/// Exponential backoff delay before attempt `attempt` (0-based; attempt 0 never delays):
+/// `base * 2^(attempt-1)` capped at `backoff_max_ms`, scaled by bounded jitter, floor 1ms.
+pub fn service_info_backoff_delay_ms(attempt: u32, policy: &ServiceInfoRetryPolicy) -> u64 {
+    if attempt == 0 {
+        return 0;
+    }
+    let shift = (attempt - 1).min(6);
+    let exponential = policy.backoff_base_ms.saturating_mul(1u64 << shift);
+    let cap = policy.backoff_max_ms.max(1);
+    let capped = exponential.min(cap).max(1);
+    let jitter = service_info_jitter_multiplier(policy.jitter_fraction);
+    let scaled = (capped as f64 * (1.0 + jitter)).clamp(1.0, cap as f64);
+    scaled.max(1.0) as u64
+}
+
+/// Canonical GetServiceInfo endpoint chain for a configured PARALLAX endpoint:
+/// - :9002 (default primary fork) additionally tries the patched-control sibling :9006;
+/// - :9006 additionally tries :9002;
+/// - an empty configuration mirrors `fetch_fork_object` and tries the :9002/:9006 pair;
+/// - any other explicit endpoint (custom fork/tunnel) is used EXCLUSIVELY (no silent rerouting).
+pub fn service_info_endpoint_chain(configured_endpoint: &str) -> Vec<String> {
+    let trimmed = configured_endpoint.trim();
+    let primary_9002 = PARALLAX_VM2_GRPC_ENDPOINT;
+    if trimmed.is_empty() {
+        return vec![
+            primary_9002.to_string(),
+            PARALLAX_SERVICE_INFO_FALLBACK_9006.to_string(),
+        ];
+    }
+    if trimmed == primary_9002 {
+        return vec![
+            trimmed.to_string(),
+            PARALLAX_SERVICE_INFO_FALLBACK_9006.to_string(),
+        ];
+    }
+    if trimmed == PARALLAX_SERVICE_INFO_FALLBACK_9006 {
+        return vec![trimmed.to_string(), primary_9002.to_string()];
+    }
+    vec![trimmed.to_string()]
+}
+
+/// Classifies a `get_service_info_grpc` I/O error as transient (timeout / cancellation /
+/// connection class: retry with backoff and sibling fallback) or permanent (invalid
+/// endpoint, permission, unsupported, ...). The Primary-observed
+/// `grpc_status=Cancelled / grpc_message=Timeout expired` is transient.
+pub fn service_info_error_is_transient(err: &std::io::Error) -> bool {
+    match err.kind() {
+        std::io::ErrorKind::InvalidInput
+        | std::io::ErrorKind::InvalidData
+        | std::io::ErrorKind::NotFound
+        | std::io::ErrorKind::PermissionDenied
+        | std::io::ErrorKind::Unsupported => false,
+        std::io::ErrorKind::TimedOut
+        | std::io::ErrorKind::ConnectionRefused
+        | std::io::ErrorKind::ConnectionAborted
+        | std::io::ErrorKind::ConnectionReset
+        | std::io::ErrorKind::Interrupted
+        | std::io::ErrorKind::BrokenPipe => true,
+        _ => matches!(
+            ParallaxForkRunner::parse_grpc_error_details(err).0.as_str(),
+            "Cancelled" | "DeadlineExceeded" | "Unavailable" | "TimedOut"
+        ),
+    }
+}
+
+#[derive(Debug, Clone)]
+enum ServiceInfoCacheEntry {
+    Success {
+        fetched_at: std::time::Instant,
+        resolved: ResolvedServiceInfo,
+    },
+    TransientFailure {
+        failed_at: std::time::Instant,
+        kind: std::io::ErrorKind,
+        message: String,
+    },
+}
+
+/// Process-wide single-flight state for `LedgerService/GetServiceInfo`: exactly one
+/// in-flight resolution (tokio mutex gate) plus a per-endpoint success-TTL /
+/// transient-failure-cooldown cache. Lock poisoning is treated as a cache miss so a
+/// panicked fetcher can never wedge later replays.
+pub struct ServiceInfoFlightState {
+    gate: tokio::sync::Mutex<()>,
+    cache: std::sync::Mutex<std::collections::HashMap<String, ServiceInfoCacheEntry>>,
+}
+
+impl ServiceInfoFlightState {
+    pub fn new() -> Self {
+        Self {
+            gate: tokio::sync::Mutex::new(()),
+            cache: std::sync::Mutex::new(std::collections::HashMap::new()),
+        }
+    }
+
+    fn cached_success(&self, key: &str, ttl: std::time::Duration) -> Option<ResolvedServiceInfo> {
+        let cache = self.cache.lock().ok()?;
+        match cache.get(key) {
+            Some(ServiceInfoCacheEntry::Success {
+                fetched_at,
+                resolved,
+            }) if fetched_at.elapsed() <= ttl => {
+                let mut hit = resolved.clone();
+                hit.served_from_cache = true;
+                Some(hit)
+            }
+            _ => None,
+        }
+    }
+
+    fn cached_failure(&self, key: &str, cooldown: std::time::Duration) -> Option<std::io::Error> {
+        let cache = self.cache.lock().ok()?;
+        match cache.get(key) {
+            Some(ServiceInfoCacheEntry::TransientFailure {
+                failed_at,
+                kind,
+                message,
+            }) if failed_at.elapsed() <= cooldown => {
+                Some(std::io::Error::new(*kind, message.clone()))
+            }
+            _ => None,
+        }
+    }
+
+    fn store_success(&self, key: &str, resolved: ResolvedServiceInfo) {
+        if let Ok(mut cache) = self.cache.lock() {
+            cache.insert(
+                key.to_string(),
+                ServiceInfoCacheEntry::Success {
+                    fetched_at: std::time::Instant::now(),
+                    resolved,
+                },
+            );
+        }
+    }
+
+    fn store_transient_failure(&self, key: &str, err: &std::io::Error) {
+        if let Ok(mut cache) = self.cache.lock() {
+            cache.insert(
+                key.to_string(),
+                ServiceInfoCacheEntry::TransientFailure {
+                    failed_at: std::time::Instant::now(),
+                    kind: err.kind(),
+                    message: err.to_string(),
+                },
+            );
+        }
+    }
+}
+
+impl Default for ServiceInfoFlightState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+static SERVICE_INFO_GLOBAL_FLIGHT: std::sync::OnceLock<ServiceInfoFlightState> =
+    std::sync::OnceLock::new();
+
+/// Process-wide single-flight state shared by all PARALLAX replays (PKG-147 concurrency fix).
+pub fn service_info_global_flight() -> &'static ServiceInfoFlightState {
+    SERVICE_INFO_GLOBAL_FLIGHT.get_or_init(ServiceInfoFlightState::new)
+}
+
+/// Resolves `LedgerService/GetServiceInfo` over `chain` (tried in order, cycled if
+/// `max_attempts` exceeds the chain length) under the single-flight gate with bounded
+/// exponential backoff + jitter, success-TTL caching and transient-failure cooldown.
+/// `fetch` performs ONE underlying gRPC attempt per endpoint (production:
+/// `VmExecutionBridge::get_service_info_grpc`; tests: injected closures).
+///
+/// The LAST underlying error is returned VERBATIM, so `parse_grpc_error_details` keeps
+/// recording the exact `grpc_status`/`grpc_message` (e.g. the Primary-observed
+/// `grpc_status=Cancelled / grpc_message=Timeout expired`) in `ParallaxReplayReport`.
+/// Permanent errors never retry and never populate the failure cooldown.
+pub async fn resolve_service_info_over_chain<F, Fut>(
+    chain: &[String],
+    policy: &ServiceInfoRetryPolicy,
+    flight: &ServiceInfoFlightState,
+    fetch: F,
+) -> Result<ResolvedServiceInfo, std::io::Error>
+where
+    F: FnMut(String) -> Fut,
+    F: Send,
+    Fut: std::future::Future<
+        Output = Result<crate::vm_execution_bridge::GrpcServiceInfoResponse, std::io::Error>,
+    >,
+    Fut: Send,
+{
+    let Some(primary) = chain.first() else {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "gRPC GetServiceInfo failed: grpc_status=InvalidArgument (3); grpc_message=empty endpoint chain",
+        ));
+    };
+    let key = primary.trim().to_string();
+    let success_ttl = std::time::Duration::from_millis(policy.success_ttl_ms);
+    let failure_cooldown = std::time::Duration::from_millis(policy.failure_cooldown_ms);
+
+    // Fast path: fresh success or cooldown-cached transient failure (no connection churn).
+    if let Some(hit) = flight.cached_success(&key, success_ttl) {
+        return Ok(hit);
+    }
+    if let Some(err) = flight.cached_failure(&key, failure_cooldown) {
+        return Err(err);
+    }
+
+    // Single-flight gate: exactly one caller resolves while concurrent replays wait here.
+    // Dropping a caller (cancelled `parallax_fut`) releases the gate without stampede.
+    let _gate = flight.gate.lock().await;
+
+    // Double-check after acquiring the gate: a concurrent leader may have just resolved.
+    if let Some(hit) = flight.cached_success(&key, success_ttl) {
+        return Ok(hit);
+    }
+    if let Some(err) = flight.cached_failure(&key, failure_cooldown) {
+        return Err(err);
+    }
+
+    let mut fetch = fetch;
+    let mut last_err: Option<std::io::Error> = None;
+    let mut last_err_transient = false;
+    let attempts = policy.max_attempts.max(1);
+    for attempt in 0..attempts {
+        let endpoint = chain[(attempt as usize) % chain.len()].clone();
+        if attempt > 0 {
+            let delay_ms = service_info_backoff_delay_ms(attempt, policy);
+            tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+        }
+        match fetch(endpoint.clone()).await {
+            Ok(info) => {
+                let resolved = ResolvedServiceInfo {
+                    info,
+                    endpoint,
+                    served_from_cache: false,
+                };
+                flight.store_success(&key, resolved.clone());
+                return Ok(resolved);
+            }
+            Err(e) => {
+                last_err_transient = service_info_error_is_transient(&e);
+                last_err = Some(e);
+                if !last_err_transient {
+                    // Permanent error: retrying or cooldown would only mask it.
+                    break;
+                }
+            }
+        }
+    }
+    let err = last_err.unwrap_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::Other,
+            "gRPC GetServiceInfo failed: grpc_status=Unknown (2); grpc_message=no attempt completed",
+        )
+    });
+    if last_err_transient {
+        flight.store_transient_failure(&key, &err);
+    }
+    Err(err)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProtocolReplayObservation {
     pub protocol: String,
@@ -3800,23 +4156,25 @@ impl ParallaxForkRunner {
                         seed_bcs_opt.as_deref(),
                     )
                     .await;
-                match crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(
-                    &self.config.grpc_endpoint,
-                )
-                .await
-                {
-                    Ok(info) => {
-                        grpc_status_recorded = Some("OK".to_string());
+                match self.service_info_resilient().await {
+                    Ok(res) => {
+                        grpc_status_recorded = Some(if res.served_from_cache {
+                            "CACHE_HIT".to_string()
+                        } else {
+                            "OK".to_string()
+                        });
                         grpc_message_recorded = Some(format!(
-                            "movy_json_seed_cp={}_chain={}_shared_objs_verified={}/{}_move_calls={}_bcs_len={}_bcs_reason={}_full_fork={}",
-                            info.checkpoint_height,
-                            info.chain,
+                            "movy_json_seed_cp={}_chain={}_shared_objs_verified={}/{}_move_calls={}_bcs_len={}_bcs_reason={}_full_fork={}_service_info_ep={}_service_info_cached={}",
+                            res.info.checkpoint_height,
+                            res.info.chain,
                             verified_seed_objs,
                             eval.shared_object_ids.len(),
                             eval.move_call_targets.len(),
                             seed_bcs_opt.as_ref().map(|b| b.len()).unwrap_or(0),
                             bcs_reject_reason,
-                            full_fork_rec.execution_status
+                            full_fork_rec.execution_status,
+                            res.endpoint,
+                            res.served_from_cache
                         ));
                         let all_objs_checked = eval.shared_object_ids.is_empty() || verified_seed_objs > 0;
                         // F-43: E3 fail-closed! Never adopt `eval.extracted_usd` without genuine
@@ -3850,18 +4208,22 @@ impl ParallaxForkRunner {
         } else if ptb_encoding == CandidatePtbEncoding::MovyTraceText {
             // Do NOT pass raw ASCII trace text to Tonic SimulateTransaction as BCS bytes.
             // Verify live fork via LedgerService/GetServiceInfo and live GetObject state probes below.
-            match crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(
-                &self.config.grpc_endpoint,
-            )
-            .await
-            {
-                Ok(info) => {
-                    grpc_status_recorded = Some("OK".to_string());
+            match self.service_info_resilient().await {
+                Ok(res) => {
+                    grpc_status_recorded = Some(if res.served_from_cache {
+                        "CACHE_HIT".to_string()
+                    } else {
+                        "OK".to_string()
+                    });
                     grpc_message_recorded = Some(format!(
-                        "delegated_movy_trace_text_service_info_cp={}_chain={}",
-                        info.checkpoint_height, info.chain
+                        "delegated_movy_trace_text_service_info_cp={}_chain={}_service_info_ep={}_service_info_cached={}",
+                        res.info.checkpoint_height, res.info.chain, res.endpoint, res.served_from_cache
                     ));
-                    status_label = "replayed_movy_trace_text_delegated_state_verified_no_extraction".to_string();
+                    status_label = if res.served_from_cache {
+                        "replayed_movy_trace_text_delegated_cached_metadata_no_extraction".to_string()
+                    } else {
+                        "replayed_movy_trace_text_delegated_state_verified_no_extraction".to_string()
+                    };
                 }
                 Err(e) => {
                     let (g_status, g_msg) = Self::parse_grpc_error_details(&e);
@@ -3964,18 +4326,22 @@ impl ParallaxForkRunner {
         }
 
         if !has_concrete_candidate_ptb && !self.config.grpc_endpoint.trim().is_empty() {
-            match crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(
-                &self.config.grpc_endpoint,
-            )
-            .await
-            {
-                Ok(info) => {
-                    grpc_status_recorded = Some("OK".to_string());
+            match self.service_info_resilient().await {
+                Ok(res) => {
+                    grpc_status_recorded = Some(if res.served_from_cache {
+                        "CACHE_HIT".to_string()
+                    } else {
+                        "OK".to_string()
+                    });
                     grpc_message_recorded = Some(format!(
-                        "service_info_cp={}_epoch={}",
-                        info.checkpoint_height, info.epoch
+                        "service_info_cp={}_epoch={}_service_info_ep={}_service_info_cached={}",
+                        res.info.checkpoint_height, res.info.epoch, res.endpoint, res.served_from_cache
                     ));
-                    status_label = "replayed_in_parallel_forks_via_tonic_grpc_no_extraction".to_string();
+                    status_label = if res.served_from_cache {
+                        "replayed_in_parallel_forks_cached_service_info_no_extraction".to_string()
+                    } else {
+                        "replayed_in_parallel_forks_via_tonic_grpc_no_extraction".to_string()
+                    };
                 }
                 Err(e) => {
                     let (g_status, g_msg) = Self::parse_grpc_error_details(&e);
@@ -4185,6 +4551,28 @@ impl ParallaxForkRunner {
             grpc_endpoint_used: self.config.grpc_endpoint.clone(),
             timestamp: Utc::now().to_rfc3339(),
         })
+    }
+
+    /// PKG-147: Resolves `LedgerService/GetServiceInfo` for the configured fork endpoint with
+    /// process-wide single-flight, bounded exponential backoff + jitter, canonical
+    /// :9002/:9006 endpoint fallback (transient errors only), success-TTL caching and
+    /// transient-failure cooldown. The underlying transport
+    /// (`VmExecutionBridge::get_service_info_grpc`) and its fixed 5s budget stay untouched:
+    /// this fixes the client-side concurrency/timeout root cause, it does NOT merely raise
+    /// the deadline. On total failure the exact last `grpc_status`/`grpc_message` is
+    /// preserved verbatim for `ParallaxReplayReport`.
+    pub async fn service_info_resilient(&self) -> Result<ResolvedServiceInfo, std::io::Error> {
+        let chain = service_info_endpoint_chain(&self.config.grpc_endpoint);
+        resolve_service_info_over_chain(
+            &chain,
+            &ServiceInfoRetryPolicy::default(),
+            service_info_global_flight(),
+            |endpoint: String| async move {
+                crate::vm_execution_bridge::VmExecutionBridge::get_service_info_grpc(&endpoint)
+                    .await
+            },
+        )
+        .await
     }
 
     /// Queries live `sui.rpc.v2.LedgerService/GetObject` on the configured fork endpoint (`:9005`/`:9002`)

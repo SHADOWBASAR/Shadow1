@@ -1086,5 +1086,370 @@ def test_azure_first_path_resolvers_and_no_legacy_gcp_defaults(monkeypatch, tmp_
         assert "/mnt/disks/shadow-data" not in text, f"Legacy GCP path found in {fp}"
 
 
+# --- PKG-147: reliable child reap, zombie prevention, and fail-closed restart backoff ---
+
+
+def test_graceful_recycle_reaps_registered_child_immediately_no_zombie(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    child = Mock()
+    child.poll.return_value = -15
+    supervisor._STARTED_WORKER_CHILDREN[4321] = child
+    supervisor._WORKER_CHILD_TARGETS[4321] = "test_worker"
+    supervisor._WORKER_START_TS[4321] = 1000.0
+    monkeypatch.setattr(supervisor.time, "time", lambda: 1050.0)
+    kills = []
+
+    def fake_kill(pid, sig):
+        kills.append((pid, sig))
+        if sig == 0:
+            raise ProcessLookupError()
+
+    monkeypatch.setattr(supervisor.os, "kill", fake_kill)
+    assert supervisor._gracefully_recycle_worker(4321, "test_worker", "unit_test_recycle") is True
+    assert kills[0][1] == supervisor.signal.SIGTERM
+    # The stopped own child is reaped synchronously: no defunct PID survives the recycle.
+    assert 4321 not in supervisor._STARTED_WORKER_CHILDREN
+    assert child.poll.called
+    exit_rec = supervisor._WORKER_LAST_EXIT["test_worker"]
+    assert exit_rec["exit_code"] == -15
+    assert exit_rec["runtime_secs"] == 50.0
+    # A SIGTERM'd quick crash counts towards the crash-loop backoff (kill/spawn thrash guard)
+    assert supervisor._WORKER_CRASH_RESTARTS["test_worker"] == 1
+    assert supervisor._WORKER_RESTART_BACKOFF_UNTIL["test_worker"] == 1050.0 + 60.0
+
+
+def test_reap_worker_child_now_is_bounded_and_fail_closed(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    # Foreign/unregistered PID: nothing to reap, no error
+    assert supervisor._reap_worker_child_now(99999, grace_secs=0.1) is None
+    # Registered child not reaped within the grace window stays registered (fail-closed)
+    stubborn = Mock()
+    stubborn.poll.return_value = None
+    stubborn.wait.side_effect = subprocess.TimeoutExpired(cmd="movy", timeout=1.0)
+    supervisor._STARTED_WORKER_CHILDREN[555] = stubborn
+    supervisor._WORKER_CHILD_TARGETS[555] = "test_worker"
+    assert supervisor._reap_worker_child_now(555, grace_secs=0.2) is None
+    assert supervisor._STARTED_WORKER_CHILDREN[555] is stubborn
+    assert "test_worker" not in supervisor._WORKER_LAST_EXIT
+    # A child that already exited is reaped synchronously with its exit code recorded
+    monkeypatch.setattr(supervisor.time, "time", lambda: 160.0)
+    finished = Mock()
+    finished.poll.return_value = 9
+    supervisor._STARTED_WORKER_CHILDREN[556] = finished
+    supervisor._WORKER_CHILD_TARGETS[556] = "test_worker2"
+    supervisor._WORKER_START_TS[556] = 100.0
+    assert supervisor._reap_worker_child_now(556, grace_secs=1.0) == 9
+    assert 556 not in supervisor._STARTED_WORKER_CHILDREN
+    assert supervisor._WORKER_LAST_EXIT["test_worker2"]["exit_code"] == 9
+    assert supervisor._WORKER_CRASH_RESTARTS["test_worker2"] == 1
+
+
+def test_fast_rss_sweep_reaps_exited_own_children_between_passes(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    dead = Mock()
+    dead.poll.return_value = 0
+    supervisor._STARTED_WORKER_CHILDREN[99001] = dead
+    supervisor._WORKER_CHILD_TARGETS[99001] = "w10_orderbook_hydrated"
+    snapshot = "    PID USER %CPU %MEM ELAPSED COMMAND\n"
+    monkeypatch.setattr(supervisor.subprocess, "check_output", Mock(return_value=snapshot))
+    monkeypatch.setattr(
+        supervisor, "TARGET_COMMANDS", {"w10_orderbook_hydrated": command("w10_orderbook_hydrated")}
+    )
+    assert supervisor._enforce_fast_worker_rss_sweep() == 0
+    # The 5s sweep reaps the exited own child instead of leaving it defunct for 60s
+    assert supervisor._STARTED_WORKER_CHILDREN == {}
+    assert supervisor._WORKER_LAST_EXIT["w10_orderbook_hydrated"]["exit_code"] == 0
+
+
+def test_worker_spawn_failure_is_fail_closed_with_backoff_and_quarantine(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    clock = {"now": 5000.0}
+    monkeypatch.setattr(supervisor.time, "time", lambda: clock["now"])
+    monkeypatch.setattr(
+        supervisor.subprocess,
+        "Popen",
+        Mock(side_effect=OSError("spawn failed: movy binary not executable")),
+    )
+    targets = {"test_dead": command("test_dead")}
+
+    # Failure 1: honest RESTART_FAILED status; the exception never escapes the monitor pass
+    r1 = monitor(supervisor, monkeypatch, [], targets)
+    assert r1["test_dead"]["status"] == "RESTART_FAILED"
+    assert "movy binary not executable" in r1["test_dead"]["error"]
+    assert r1["test_dead"]["consecutive_spawn_failures"] == 1
+    assert r1["test_dead"]["backoff_secs"] == 60.0
+    assert supervisor._WORKER_RESTART_BACKOFF_UNTIL["test_dead"] == 5060.0
+
+    # Immediate retry inside the backoff window: no spawn attempt at all
+    r2 = monitor(supervisor, monkeypatch, [], targets)
+    assert r2["test_dead"]["status"] == "RESTART_BACKOFF"
+    assert supervisor.subprocess.Popen.call_count == 1
+
+    # Failures 2..5 double the backoff exponentially (60 -> 120 -> 240 -> 480 -> 960)
+    expected = [(5061.0, 2, 120.0), (5181.0, 3, 240.0), (5421.0, 4, 480.0), (5901.0, 5, 960.0)]
+    for t, failures, backoff in expected:
+        clock["now"] = t
+        rn = monitor(supervisor, monkeypatch, [], targets)
+        assert rn["test_dead"]["status"] == "RESTART_FAILED"
+        assert rn["test_dead"]["consecutive_spawn_failures"] == failures
+        assert rn["test_dead"]["backoff_secs"] == backoff
+    assert supervisor.subprocess.Popen.call_count == 5
+
+    # After the final backoff the target is quarantined fail-closed: never respawned again
+    clock["now"] = 6861.0
+    r6 = monitor(supervisor, monkeypatch, [], targets)
+    assert r6["test_dead"]["status"] == "RESTART_QUARANTINED"
+    assert r6["test_dead"]["consecutive_spawn_failures"] == 5
+    assert "movy binary not executable" in r6["test_dead"]["last_spawn_error"]
+    clock["now"] = 99999.0
+    r7 = monitor(supervisor, monkeypatch, [], targets)
+    assert r7["test_dead"]["status"] == "RESTART_QUARANTINED"
+    assert supervisor.subprocess.Popen.call_count == 5
+
+    # Explicit watchdog reset (manual intervention) un-quarantines the target again
+    supervisor.reset_worker_watchdog_state()
+    monkeypatch.setattr(supervisor.subprocess, "Popen", Mock(return_value=SimpleNamespace(pid=99001)))
+    r8 = monitor(supervisor, monkeypatch, [], targets)
+    assert r8["test_dead"]["status"] == "RESTARTED"
+    assert supervisor._WORKER_CHILD_TARGETS[99001] == "test_dead"
+    assert supervisor._WORKER_START_TS[99001] == 99999.0
+
+
+def test_quick_crash_worker_gets_exponential_backoff_then_quarantine(supervisor, monkeypatch):
+    """PKG-147: a worker dying within WORKER_CRASH_LOOP_SECS of start is not blindly respawned;
+    it gets exponential backoff and is finally quarantined fail-closed (no zombie churn)."""
+    supervisor.reset_worker_watchdog_state()
+    clock = {"now": 1000.0}
+    monkeypatch.setattr(supervisor.time, "time", lambda: clock["now"])
+    targets = {"test_dead": command("test_dead")}
+
+    r1 = monitor(supervisor, monkeypatch, [], targets)
+    assert r1["test_dead"]["status"] == "RESTARTED"
+    assert supervisor._WORKER_START_TS[99001] == 1000.0
+
+    def _kill_worker(exit_code=101):
+        dead = Mock()
+        dead.poll.return_value = exit_code
+        supervisor._STARTED_WORKER_CHILDREN[99001] = dead
+
+    # Crash 1 (60s after start): reaped, honest exit telemetry, respawn delayed 60s
+    _kill_worker()
+    clock["now"] = 1060.0
+    r2 = monitor(supervisor, monkeypatch, [], targets)
+    assert 99001 not in supervisor._STARTED_WORKER_CHILDREN
+    assert r2["test_dead"]["status"] == "RESTART_BACKOFF"
+    assert r2["test_dead"]["consecutive_crash_restarts"] == 1
+    assert r2["test_dead"]["last_exit"]["exit_code"] == 101
+    assert supervisor.subprocess.Popen.call_count == 1
+
+    # Backoff expired: exactly one respawn (crash 2 -> 120s backoff)
+    clock["now"] = 1121.0
+    r3 = monitor(supervisor, monkeypatch, [], targets)
+    assert r3["test_dead"]["status"] == "RESTARTED"
+    _kill_worker()
+    clock["now"] = 1181.0
+    r4 = monitor(supervisor, monkeypatch, [], targets)
+    assert r4["test_dead"]["status"] == "RESTART_BACKOFF"
+    assert r4["test_dead"]["consecutive_crash_restarts"] == 2
+    assert supervisor.subprocess.Popen.call_count == 2
+
+    # Crashes 3..5: 240s and 480s backoff, then fail-closed quarantine on the 5th quick crash
+    schedule = [(1302.0, 1362.0), (1603.0, 1663.0), (2144.0, 2204.0)]
+    for idx, (spawn_t, die_t) in enumerate(schedule, start=3):
+        clock["now"] = spawn_t
+        rn = monitor(supervisor, monkeypatch, [], targets)
+        assert rn["test_dead"]["status"] == "RESTARTED"
+        _kill_worker()
+        clock["now"] = die_t
+        rd = monitor(supervisor, monkeypatch, [], targets)
+        if idx < 5:
+            assert rd["test_dead"]["status"] == "RESTART_BACKOFF"
+            assert rd["test_dead"]["consecutive_crash_restarts"] == idx
+        else:
+            assert rd["test_dead"]["status"] == "RESTART_QUARANTINED"
+            assert rd["test_dead"]["consecutive_crash_restarts"] == 5
+            assert rd["test_dead"]["last_exit"]["exit_code"] == 101
+    assert supervisor.subprocess.Popen.call_count == 5
+
+    # Quarantine persists: no respawn attempt even much later (fail-closed, no silent churn)
+    clock["now"] = 99999.0
+    r_final = monitor(supervisor, monkeypatch, [], targets)
+    assert r_final["test_dead"]["status"] == "RESTART_QUARANTINED"
+    assert supervisor.subprocess.Popen.call_count == 5
+
+
+def test_long_lived_worker_exit_allows_immediate_respawn_with_exit_telemetry(supervisor, monkeypatch):
+    """A worker that ran longer than WORKER_CRASH_LOOP_SECS and then exited is respawned
+    immediately (no crash-loop penalty) while its exit code is reported honestly."""
+    supervisor.reset_worker_watchdog_state()
+    monkeypatch.setattr(supervisor.time, "time", lambda: 5000.0)
+    cmd = command("test_dead")
+    child = Mock()
+    child.poll.return_value = 3
+    supervisor._STARTED_WORKER_CHILDREN[99001] = child
+    supervisor._WORKER_CHILD_TARGETS[99001] = "test_dead"
+    supervisor._WORKER_START_TS[99001] = 1400.0  # ran 3600s before exiting with code 3
+
+    result = monitor(supervisor, monkeypatch, [], {"test_dead": cmd})
+    assert result["test_dead"]["status"] == "RESTARTED"
+    assert result["test_dead"]["last_exit"]["exit_code"] == 3
+    assert result["test_dead"]["last_exit"]["runtime_secs"] == 3600.0
+    assert supervisor._WORKER_CRASH_RESTARTS == {}
+    assert supervisor._WORKER_RESTART_BACKOFF_UNTIL == {}
+    assert supervisor.subprocess.Popen.call_count == 1
+    assert supervisor._WORKER_CHILD_TARGETS[99001] == "test_dead"
+
+
+def test_missing_racer_script_is_reported_not_silently_dropped(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    result = monitor(supervisor, monkeypatch, [], {"test_dead": command("test_dead")})
+    assert result["real_dual_solver_smt_racer"]["status"] == "RACER_SCRIPT_MISSING"
+    assert result["real_dual_solver_smt_racer"]["script"] == supervisor.SOLVER_RACER_PY
+    assert result["test_dead"]["status"] == "RESTARTED"
+    supervisor.subprocess.Popen.assert_called_once()
+
+
+def test_smt_racer_spawn_failure_is_fail_closed_with_backoff(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    monkeypatch.setattr(
+        supervisor.os.path,
+        "exists",
+        lambda p: p == "/usr/local/bin/movy" or p == supervisor.SOLVER_RACER_PY,
+    )
+
+    def popen_side_effect(argv, *args, **kwargs):
+        if isinstance(argv, (list, tuple)) and any(str(a) == supervisor.SOLVER_RACER_PY for a in argv):
+            raise OSError("cannot allocate memory for racer child")
+        return SimpleNamespace(pid=99005)
+
+    monkeypatch.setattr(supervisor.subprocess, "Popen", Mock(side_effect=popen_side_effect))
+    result = monitor(supervisor, monkeypatch, [], {"test_dead": command("test_dead")})
+    racer = result["real_dual_solver_smt_racer"]
+    assert racer["status"] == "RACER_RESTART_FAILED"
+    assert "cannot allocate memory" in racer["error"]
+    assert racer["consecutive_spawn_failures"] == 1
+    # The monitor pass survives the racer spawn failure and still restarts the Movy worker
+    assert result["test_dead"]["status"] == "RESTARTED"
+    assert supervisor.subprocess.Popen.call_count == 2
+
+    # Immediate second pass: racer respawn is backed off; the running worker is untouched
+    result2 = monitor(
+        supervisor, monkeypatch, [ps_row(99005, command("test_dead"))], {"test_dead": command("test_dead")}
+    )
+    assert result2["real_dual_solver_smt_racer"]["status"] == "RACER_RESTART_BACKOFF"
+    assert result2["test_dead"]["status"] == "RUNNING"
+    assert supervisor.subprocess.Popen.call_count == 2
+    assert supervisor._WORKER_RESTART_FAILURES["real_dual_solver_smt_racer"] == 1
+
+
+def test_smt_racer_restart_registers_child_for_reap_and_exit_telemetry(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    monkeypatch.setattr(
+        supervisor.os.path,
+        "exists",
+        lambda p: p == "/usr/local/bin/movy" or p == supervisor.SOLVER_RACER_PY,
+    )
+    monkeypatch.setattr(supervisor.subprocess, "Popen", Mock(return_value=SimpleNamespace(pid=99077)))
+    monkeypatch.setattr(supervisor.time, "time", lambda: 2000.0)
+    result = monitor(supervisor, monkeypatch, [], {})
+    assert result["real_dual_solver_smt_racer"]["status"] == "RESTARTED"
+    assert result["real_dual_solver_smt_racer"]["pid"] == 99077
+    assert 99077 in supervisor._STARTED_WORKER_CHILDREN
+    assert supervisor._WORKER_CHILD_TARGETS[99077] == "real_dual_solver_smt_racer"
+    assert supervisor._WORKER_START_TS[99077] == 2000.0
+
+    # Racer exits cleanly 50s later: honest exit telemetry, no crash-loop backoff state
+    monkeypatch.setattr(supervisor.time, "time", lambda: 2050.0)
+    racer_child = Mock()
+    racer_child.poll.return_value = 0
+    supervisor._STARTED_WORKER_CHILDREN[99077] = racer_child
+    assert supervisor._reap_started_worker_children() == {99077: 0}
+    assert supervisor._WORKER_LAST_EXIT["real_dual_solver_smt_racer"]["exit_code"] == 0
+    assert supervisor._WORKER_CRASH_RESTARTS == {}
+    assert supervisor._WORKER_RESTART_BACKOFF_UNTIL == {}
+
+
+def test_rotation_stop_is_not_counted_as_spontaneous_crash(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    monkeypatch.setattr(supervisor.time, "time", lambda: 1050.0)
+
+    def fake_kill(_pid, sig):
+        if sig == 0:
+            raise ProcessLookupError()
+
+    monkeypatch.setattr(supervisor.os, "kill", fake_kill)
+    for offset in range(5):
+        pid = 4400 + offset
+        child = Mock()
+        child.poll.side_effect = [None, -15]
+        supervisor._STARTED_WORKER_CHILDREN[pid] = child
+        supervisor._WORKER_CHILD_TARGETS[pid] = "rotation_target"
+        supervisor._WORKER_START_TS[pid] = 1000.0
+        assert supervisor._gracefully_recycle_worker(pid, "rotation_target", "rotation_slice=60s") is True
+        assert supervisor._WORKER_LAST_EXIT["rotation_target"]["planned_stop_reason"] == "rotation_slice=60s"
+
+    assert supervisor._WORKER_CRASH_RESTARTS == {}
+    assert supervisor._WORKER_RESTART_BACKOFF_UNTIL == {}
+    assert supervisor._STARTED_WORKER_CHILDREN == {}
+
+
+def test_exit_runtime_is_bound_to_pid_not_replacement_target(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    monkeypatch.setattr(supervisor.time, "time", lambda: 5000.0)
+    supervisor._WORKER_CHILD_TARGETS[99001] = "test_dead"
+    supervisor._WORKER_START_TS[99001] = 1400.0
+    supervisor._WORKER_START_TS[99002] = 4990.0
+
+    supervisor._record_worker_child_exit(99001, 3)
+
+    last = supervisor._WORKER_LAST_EXIT["test_dead"]
+    assert last["runtime_secs"] == 3600.0
+    assert supervisor._WORKER_CRASH_RESTARTS == {}
+    assert supervisor._WORKER_START_TS[99002] == 4990.0
+
+
+def test_preexisting_exit_before_rotation_is_not_relabelled_as_planned(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    monkeypatch.setattr(supervisor.time, "time", lambda: 1070.0)
+    child = Mock()
+    child.poll.return_value = 101
+    supervisor._STARTED_WORKER_CHILDREN[4499] = child
+    supervisor._WORKER_CHILD_TARGETS[4499] = "rotation_target"
+    supervisor._WORKER_START_TS[4499] = 1000.0
+    kill = Mock()
+    monkeypatch.setattr(supervisor.os, "kill", kill)
+
+    assert supervisor._gracefully_recycle_worker(4499, "rotation_target", "rotation_slice=60s") is True
+
+    kill.assert_not_called()
+    last = supervisor._WORKER_LAST_EXIT["rotation_target"]
+    assert last["exit_code"] == 101
+    assert last["planned_stop_reason"] is None
+    assert supervisor._WORKER_CRASH_RESTARTS["rotation_target"] == 1
+    assert supervisor._WORKER_RESTART_BACKOFF_UNTIL["rotation_target"] == 1130.0
+
+
+def test_smt_racer_crash_loop_quarantine_blocks_respawn(supervisor, monkeypatch):
+    supervisor.reset_worker_watchdog_state()
+    racer_key = "real_dual_solver_smt_racer"
+    supervisor._WORKER_CRASH_RESTARTS[racer_key] = 5
+    supervisor._WORKER_LAST_EXIT[racer_key] = {"exit_code": 101, "runtime_secs": 10.0}
+    monkeypatch.setattr(
+        supervisor.os.path,
+        "exists",
+        lambda p: p == "/usr/local/bin/movy" or p == supervisor.SOLVER_RACER_PY,
+    )
+    popen = Mock()
+    monkeypatch.setattr(supervisor.subprocess, "Popen", popen)
+
+    result = monitor(supervisor, monkeypatch, [], {})
+
+    racer = result[racer_key]
+    assert racer["status"] == "RACER_RESTART_QUARANTINED"
+    assert racer["consecutive_crash_restarts"] == 5
+    assert racer["last_exit"]["exit_code"] == 101
+    popen.assert_not_called()
+
+
 
 

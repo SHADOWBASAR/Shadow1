@@ -128,7 +128,9 @@ def test_pkg85_rejects_checkpoint_mismatch_and_sha_mismatch(tmp_path: Path) -> N
 
 def test_pkg85_rejects_disallowed_hosts_and_receipt_paths(tmp_path: Path) -> None:
     assert _resolve_allowed_jetson_host("lan") == "or@192.168.178.36"
-    assert _resolve_allowed_azure_host("prod") == "azureuser@20.55.83.42"
+    assert _resolve_allowed_azure_host("prod") == "azureuser@172.191.172.47"
+    assert _resolve_allowed_azure_host("heavy") == "azureuser@20.83.33.78"
+    assert _resolve_allowed_azure_host("both") == "both"
     assert _resolve_allowed_gcp_instance("prod") == "shadow-gcp-worker"
     assert _resolve_allowed_receipt_out(str(DEFAULT_RECEIPT_OUT)) == DEFAULT_RECEIPT_OUT
 
@@ -205,6 +207,31 @@ def test_dual_delivery_uses_active_targets_only(tmp_path, monkeypatch):
         sync._resolve_allowed_gcp_instance("instance-20261210-151437")
 
 
+def test_dual_azure_delivery_uses_current_hosts_and_explicit_key(tmp_path, monkeypatch):
+    from scripts.ops import sync_jetson_leontief_cross_node as sync
+    from types import SimpleNamespace
+
+    commands = []
+
+    def run(argv, **kwargs):
+        commands.append(argv)
+        return SimpleNamespace(stdout="a" * 64 + "  /srv/shadow/prod/ipc/jetson/test.json\n")
+
+    monkeypatch.setattr(sync.subprocess, "run", run)
+    key = tmp_path / "vm2_key.pem"
+    key.write_text("test-only-key-material", encoding="utf-8")
+    result = sync.deliver_to_azure(
+        tmp_path / "fixture.tgz", {"test.json": "a" * 64}, host="both", ssh_key=str(key)
+    )
+    assert result["node"] == "azure_dual"
+    assert result["sha256_verified"] is True
+    assert len(commands) == 4
+    for host in ("azureuser@172.191.172.47", "azureuser@20.83.33.78"):
+        assert sum(any(host in arg for arg in argv) for argv in commands) == 2
+    assert all("-i" in argv and str(key) in argv for argv in commands)
+    assert all("gcloud" not in argv for argv in commands)
+
+
 @pytest.mark.parametrize("changed", [False, True])
 def test_pull_binds_all_files_to_stable_source_generation(tmp_path, monkeypatch, changed):
     from scripts.ops import sync_jetson_leontief_cross_node as sync
@@ -232,3 +259,7 @@ def test_receipt_is_published_last_and_json_hash_read_back():
     order = "leontief_atlas_priors.arrow leontief_atlas_priors.sbf leontief_atlas_priors.json domain_gap_hypotheses.json jetson_delivery_receipt.json; do"
     assert order in script
     assert "/jetson/leontief_atlas_priors.json" in script.split("sha256sum ")[-1]
+    assert "/srv/shadow/prod/ipc/jetson" in script
+    assert 'IPC_ROOT=\"${SHADOW_IPC_DIR:-/srv/shadow/prod/ipc}\"' in script
+    assert 'case \"$IPC_ROOT\" in /srv/shadow/prod/ipc|/dev/shm/shadow_ipc)' in script
+    assert "JETSON_BACKUP=" in script

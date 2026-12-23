@@ -1823,6 +1823,88 @@ impl VmExecutionBridge {
         package_path.to_path_buf()
     }
 
+    /// Prefers on-disk `<target>_specs` / `cetus_clmm_specs` companion packages matching the target
+    /// protocol before falling back to generated dynamic companion specs. PKG-147: centrally
+    /// deployed `<target|protocol>_specs` packages under the canonical move_targets root are
+    /// probed as well (with the same strict mock/calibration guard, so non-mock targets never
+    /// resolve onto mock spec packages).
+    pub fn resolve_disk_companion_spec_dir(
+        pkg_path: &Path,
+        target_name: &str,
+        target_protocol: &str,
+    ) -> Option<PathBuf> {
+        let pkg_lc = pkg_path.to_string_lossy().to_ascii_lowercase();
+        let target_is_mock = pkg_lc.contains("mock") || pkg_lc.contains("calibration");
+
+        let resolved = Self::resolve_spec_companion_package(pkg_path);
+        if resolved != pkg_path && resolved.join("Move.toml").exists() {
+            return Some(resolved);
+        }
+
+        let proto_slug = target_protocol
+            .trim()
+            .to_ascii_lowercase()
+            .replace(['-', ' '], "_");
+        let target_slug = target_name
+            .trim()
+            .to_ascii_lowercase()
+            .replace(['-', ' '], "_");
+
+        if let Some(parent) = pkg_path.parent() {
+            for slug in [&target_slug, &proto_slug] {
+                if slug.is_empty() {
+                    continue;
+                }
+                let cand = parent.join(format!("{}_specs", slug));
+                let cand_lc = cand.to_string_lossy().to_ascii_lowercase();
+                if cand.join("Move.toml").exists() && (target_is_mock || !cand_lc.contains("mock"))
+                {
+                    return Some(cand);
+                }
+            }
+        }
+
+        // PKG-147: also probe the canonical move_targets root for centrally deployed
+        // `<target|protocol>_specs` companion packages, not only sister directories directly
+        // next to the target package.
+        let move_targets_root = crate::storage_router::resolve_move_targets_dir();
+        for slug in [&target_slug, &proto_slug] {
+            if slug.is_empty() {
+                continue;
+            }
+            let cand = move_targets_root.join(format!("{}_specs", slug));
+            let cand_lc = cand.to_string_lossy().to_ascii_lowercase();
+            if cand.join("Move.toml").exists() && (target_is_mock || !cand_lc.contains("mock")) {
+                return Some(cand);
+            }
+        }
+
+        if proto_slug.contains("cetus") && !target_is_mock {
+            let resolved_specs =
+                crate::storage_router::resolve_move_targets_dir().join("cetus_clmm_specs");
+            let data_root_parent = crate::storage_router::resolve_data_root();
+            let pkg_specs = data_root_parent
+                .parent()
+                .unwrap_or(&data_root_parent)
+                .join("packages")
+                .join("cetus_clmm_specs");
+            for p in [
+                std::path::PathBuf::from("packages/cetus_clmm_specs"),
+                std::path::PathBuf::from("../packages/cetus_clmm_specs"),
+                resolved_specs,
+                pkg_specs,
+                std::path::PathBuf::from("/srv/shadow/ref/move_targets/cetus_clmm_specs"),
+                std::path::PathBuf::from("/opt/shadow/current/packages/cetus_clmm_specs"),
+            ] {
+                if p.join("Move.toml").exists() {
+                    return Some(p);
+                }
+            }
+        }
+
+        None
+    }
+
     /// Extracts `[package] name = "..."` from a target package's `Move.toml`.
     fn parse_move_toml_package_name(pkg_dir: &Path) -> Option<String> {
         let content = std::fs::read_to_string(pkg_dir.join("Move.toml")).ok()?;
@@ -2602,6 +2684,260 @@ impl VmExecutionBridge {
         None
     }
 
+    /// Project-documented PKG-147 expansion-disk roots that may hold a deployed `sui-prover`
+    /// outside the canonical bin directories (per
+    /// `docs/reports/2026-12-23-pkg147-primary-runtime-and-todo.md`: `/mnt/shadow-expansion`
+    /// carries `pkg147_toolchain` and `pkg147_controller_target`).
+    pub const SUI_PROVER_EXPANSION_ROOTS: [&str; 2] = [
+        "/mnt/shadow-expansion/pkg147_toolchain",
+        "/mnt/shadow-expansion/pkg147_controller_target",
+    ];
+
+    /// Executable-file predicate for prover discovery: a regular file that is actually runnable
+    /// (POSIX execute bit on Unix). Stricter than a bare `is_file()` probe so source-tree
+    /// directories or non-executable archives named `sui-prover` never shadow a real binary.
+    pub fn is_executable_candidate_file(path: &Path) -> bool {
+        if !path.is_file() {
+            return false;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            match std::fs::metadata(path) {
+                Ok(md) => md.permissions().mode() & 0o111 != 0,
+                Err(_) => false,
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            true
+        }
+    }
+
+    /// Deterministic, bounded `sui-prover` candidates under one toolchain root: well-known
+    /// sub-paths first, then a depth/entry-bounded scan for any file named `sui-prover(.exe)`.
+    pub fn sui_prover_candidates_from_toolchain_root_with_status(
+        toolchain_root: &Path,
+    ) -> (Vec<PathBuf>, bool) {
+        let mut out: Vec<PathBuf> = Vec::new();
+        if !toolchain_root.is_dir() {
+            return (out, false);
+        }
+        for sub in [
+            "sui-prover",
+            "bin/sui-prover",
+            "release/sui-prover",
+            "target/release/sui-prover",
+            "sui-prover/target/release/sui-prover",
+        ] {
+            // Join each component separately so Windows produces native path separators.
+            // `PathBuf::join("bin/sui-prover")` otherwise preserves the forward slash in
+            // `display()`, making otherwise identical candidates compare inconsistently.
+            let base = sub
+                .split('/')
+                .fold(toolchain_root.to_path_buf(), |path, part| path.join(part));
+            let mut exe_variant = base.clone();
+            exe_variant.set_extension("exe");
+            for cand in [base, exe_variant] {
+                if Self::is_executable_candidate_file(&cand) && !out.contains(&cand) {
+                    out.push(cand);
+                }
+            }
+        }
+        // Bounded scan for deeper deployments (depth <= 4, <= 4096 entries), sorted for determinism.
+        const MAX_SCAN_DEPTH: usize = 4;
+        const MAX_SCAN_ENTRIES: usize = 4096;
+        let mut scan_hits: Vec<PathBuf> = Vec::new();
+        let mut stack: Vec<(PathBuf, usize)> = vec![(toolchain_root.to_path_buf(), 0usize)];
+        let mut visited = 0usize;
+        let mut truncated = false;
+        while let Some((dir, depth)) = stack.pop() {
+            if depth > MAX_SCAN_DEPTH {
+                truncated = true;
+                continue;
+            }
+            if visited >= MAX_SCAN_ENTRIES {
+                truncated = true;
+                break;
+            }
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                truncated = true;
+                continue;
+            };
+            // Bound directory reads themselves, not only the post-sort processing loop.
+            // This keeps a hostile/huge toolchain directory from causing unbounded I/O
+            // and allocation before the global entry cap is reached.
+            let remaining = MAX_SCAN_ENTRIES - visited;
+            let mut children: Vec<std::io::Result<std::fs::DirEntry>> =
+                entries.take(remaining + 1).collect();
+            if children.len() > remaining {
+                truncated = true;
+            }
+            children.sort_by_key(|e| match e {
+                Ok(entry) => entry.file_name(),
+                Err(_) => std::ffi::OsString::new(),
+            });
+            for entry in children.into_iter().flatten() {
+                if visited >= MAX_SCAN_ENTRIES {
+                    break;
+                }
+                visited += 1;
+                let p = entry.path();
+                if p.is_dir() {
+                    stack.push((p, depth + 1));
+                } else {
+                    let name = entry.file_name();
+                    if name == "sui-prover" || name == "sui-prover.exe" {
+                        if Self::is_executable_candidate_file(&p) && !scan_hits.contains(&p) {
+                            scan_hits.push(p);
+                        }
+                    }
+                }
+            }
+        }
+        scan_hits.sort();
+        for hit in scan_hits {
+            if !out.contains(&hit) {
+                out.push(hit);
+            }
+        }
+        (out, truncated)
+    }
+
+    /// Backwards-compatible candidate-only view. Production availability checks use
+    /// the status-returning variant so a truncated scan is never proof of absence.
+    pub fn sui_prover_candidates_from_toolchain_root(toolchain_root: &Path) -> Vec<PathBuf> {
+        Self::sui_prover_candidates_from_toolchain_root_with_status(toolchain_root).0
+    }
+
+    /// Extended sui-prover discovery candidates for PKG-147 (appended after the canonical
+    /// bin-dir/dotnet/PATH candidates in `exec_sui_prover_dir_with_options`):
+    /// expansion-disk toolchain roots plus checkout-local vendored provers
+    /// (`SHADOW_REPO_DIR/rust_controller/sui-prover`, the location the Prometheus exporter
+    /// also scans, and the `rust_controller` directory next to the running controller binary).
+    /// Pure discovery: no verification verdict or oracle behavior changes.
+    pub fn resolve_sui_prover_extended_candidates_with_status() -> (Vec<PathBuf>, Vec<PathBuf>) {
+        let mut out: Vec<PathBuf> = Vec::new();
+        let mut truncated_roots: Vec<PathBuf> = Vec::new();
+        for root in Self::SUI_PROVER_EXPANSION_ROOTS {
+            let (mut candidates, truncated) =
+                Self::sui_prover_candidates_from_toolchain_root_with_status(Path::new(root));
+            out.append(&mut candidates);
+            if truncated {
+                truncated_roots.push(PathBuf::from(root));
+            }
+        }
+        let mut rc_dirs: Vec<PathBuf> = Vec::new();
+        if let Ok(v) = std::env::var("SHADOW_REPO_DIR") {
+            let trimmed = v.trim().trim_end_matches(['/', '\\']);
+            if !trimmed.is_empty() {
+                rc_dirs.push(Path::new(trimmed).join("rust_controller"));
+            }
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(rc) = exe.ancestors().find(|a| {
+                a.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.eq_ignore_ascii_case("rust_controller"))
+            }) {
+                rc_dirs.push(rc.to_path_buf());
+            }
+        }
+        for rc in rc_dirs {
+            for cand in [
+                rc.join("sui-prover"),
+                rc.join("sui-prover.exe"),
+                rc.join("target").join("release").join("sui-prover"),
+                rc.join("target").join("release").join("sui-prover.exe"),
+            ] {
+                if Self::is_executable_candidate_file(&cand) && !out.contains(&cand) {
+                    out.push(cand);
+                }
+            }
+        }
+        (out, truncated_roots)
+    }
+
+    pub fn resolve_sui_prover_extended_candidates() -> Vec<PathBuf> {
+        Self::resolve_sui_prover_extended_candidates_with_status().0
+    }
+
+    /// Collects the non-benign `warning[`/`error[` diagnostic lines of a `sui move build --lint`
+    /// run (PKG-147). Benign classification stays exactly `ValidationGate::is_benign_lint`
+    /// (`balance::join`, `StaticUncheckedReturn`, `unused_value`); the previous hard `.take(12)`
+    /// cap is removed so callers see the TRUE non-benign count and no warning beyond the first
+    /// 12 is silently dropped from the evidence.
+    pub fn collect_sui_lint_non_benign_lines(lint_stdout: &str, lint_stderr: &str) -> Vec<String> {
+        let combined = format!("{}\n{}", lint_stdout, lint_stderr);
+        combined
+            .lines()
+            .filter(|l| {
+                let ll = l.to_ascii_lowercase();
+                (ll.contains("warning[") || ll.contains("error["))
+                    && !crate::validation_gate::ValidationGate::is_benign_lint(
+                        "SUI_MOVE_LINT",
+                        &[l.to_string()],
+                    )
+            })
+            .map(|l| l.to_string())
+            .collect()
+    }
+
+    /// Builds the bounded `[SuiMoveLint]` evidence block for one lint run: the TRUE
+    /// non-benign count, the linted package identity and process exit code, every
+    /// non-benign diagnostic line (bounded only by `max_evidence_lines` with an explicit
+    /// truncation marker), and a bounded failure excerpt when the build failed without any
+    /// bracket diagnostics (e.g. unresolved Move dependency closures). Returns `None` only
+    /// for a clean run (exit 0 and no non-benign warnings) so successful passes stay silent.
+    pub fn build_sui_lint_evidence_block(
+        pkg_display: &str,
+        exit_code: i32,
+        lint_stdout: &str,
+        lint_stderr: &str,
+        max_evidence_lines: usize,
+    ) -> Option<String> {
+        let non_benign = Self::collect_sui_lint_non_benign_lines(lint_stdout, lint_stderr);
+        if non_benign.is_empty() && exit_code == 0 {
+            return None;
+        }
+        let mut block = format!(
+            "\n[SuiMoveLint] pkg={} exit={} non_benign_count={}",
+            pkg_display,
+            exit_code,
+            non_benign.len()
+        );
+        if non_benign.is_empty() {
+            let excerpt_source = if lint_stderr.trim().is_empty() {
+                lint_stdout
+            } else {
+                lint_stderr
+            };
+            let excerpt: Vec<&str> = excerpt_source
+                .lines()
+                .filter(|l| !l.trim().is_empty())
+                .take(max_evidence_lines)
+                .collect();
+            block.push_str(&format!(
+                "\n[SuiMoveLint] build failed without warning[/error[ diagnostics; failure excerpt:\n{}",
+                excerpt.join("\n")
+            ));
+        } else {
+            let shown = non_benign.len().min(max_evidence_lines);
+            if shown > 0 {
+                block.push_str(&format!("\n{}", non_benign[..shown].join("\n")));
+            }
+            if shown < non_benign.len() {
+                block.push_str(&format!(
+                    "\n[SuiMoveLint] {} more non-benign lines truncated (evidence limit {}); true count stays {}",
+                    non_benign.len() - shown,
+                    max_evidence_lines,
+                    non_benign.len()
+                ));
+            }
+        }
+        Some(block)
+    }
+
     async fn exec_sui_prover_dir_with_options(
         resolved_dir: &Path,
         options: &SuiProverRunOptions,
@@ -2619,41 +2955,80 @@ impl VmExecutionBridge {
         };
         let _ = tokio::fs::create_dir_all(&install_dir).await;
 
-        let dynamic_prover_bin = Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "sui-prover");
-        let (z3_bin, boogie_bin, dotnet_root, framework_path, available_prover, resolved_prover_bin) =
-            tokio::task::spawn_blocking(move || {
-                let z3 = resolve_z3_binary("/usr/local/bin/z3");
-                let boogie = crate::prover_smt::resolve_boogie_binary("/usr/local/bin/boogie");
-                let dotnet = Self::resolve_dotnet_root();
-                let fw_path = Self::resolve_sui_prover_framework_path();
-                let env_prover = std::env::var("SHADOW_SUI_PROVER_BIN").ok().unwrap_or_default();
-                let mut prover_candidates: Vec<String> = Vec::new();
-                if !env_prover.trim().is_empty() {
-                    prover_candidates.push(env_prover.trim().to_string());
-                }
-                if let Some(resolved_from_helper) = crate::prover_smt::resolve_sui_prover_binary() {
-                    prover_candidates.push(resolved_from_helper);
-                }
-                prover_candidates.extend([
-                    dynamic_prover_bin,
-                    "/usr/local/bin/sui-prover".to_string(),
-                    "/opt/shadow/bin/sui-prover".to_string(),
-                    "/srv/shadow/prod/bin/sui-prover".to_string(),
-                    "/home/azureuser/.dotnet/tools/sui-prover".to_string(),
-                    "/home/User/.dotnet/tools/sui-prover".to_string(),
-                    "/root/.dotnet/tools/sui-prover".to_string(),
-                    "sui-prover".to_string(),
-                ]);
-                let avail = prover_candidates
-                    .into_iter()
-                    .find(|cand| SuiProverAdapter::new(cand.as_str()).check_binary_available().is_ok());
-                let resolved = avail
-                    .as_deref()
-                    .and_then(|b| SuiProverAdapter::new(b).resolve_binary());
-                (z3, boogie, dotnet, fw_path, avail, resolved)
-            })
-            .await
-            .unwrap_or_else(|_| ("z3".to_string(), None, None, None, None, None));
+        let dynamic_prover_bin =
+            Self::join_shadow_root(&Self::resolve_shadow_bin_root(), "sui-prover");
+        let (
+            z3_bin,
+            boogie_bin,
+            dotnet_root,
+            framework_path,
+            available_prover,
+            resolved_prover_bin,
+            extended_truncated_roots,
+        ) = tokio::task::spawn_blocking(move || {
+            let z3 = resolve_z3_binary("/usr/local/bin/z3");
+            let boogie = crate::prover_smt::resolve_boogie_binary("/usr/local/bin/boogie");
+            let dotnet = Self::resolve_dotnet_root();
+            let fw_path = Self::resolve_sui_prover_framework_path();
+            let env_prover = std::env::var("SHADOW_SUI_PROVER_BIN")
+                .ok()
+                .unwrap_or_default();
+            let mut prover_candidates: Vec<String> = Vec::new();
+            if !env_prover.trim().is_empty() {
+                prover_candidates.push(env_prover.trim().to_string());
+            }
+            if let Some(resolved_from_helper) = crate::prover_smt::resolve_sui_prover_binary() {
+                prover_candidates.push(resolved_from_helper);
+            }
+            prover_candidates.extend([
+                dynamic_prover_bin,
+                "/usr/local/bin/sui-prover".to_string(),
+                "/opt/shadow/bin/sui-prover".to_string(),
+                "/srv/shadow/prod/bin/sui-prover".to_string(),
+                "/home/azureuser/.dotnet/tools/sui-prover".to_string(),
+                "/home/User/.dotnet/tools/sui-prover".to_string(),
+                "/root/.dotnet/tools/sui-prover".to_string(),
+            ]);
+            // PKG-147: project-documented extended locations (expansion-disk toolchain /
+            // controller target dirs and checkout-local vendored prover) are probed before
+            // the bare PATH name fallback so a prover deployed outside the canonical bin
+            // dirs is still discovered. Pure discovery: verification verdicts stay unchanged.
+            let (extended_candidates, extended_truncated_roots) =
+                Self::resolve_sui_prover_extended_candidates_with_status();
+            for cand in extended_candidates {
+                prover_candidates.push(cand.display().to_string());
+            }
+            prover_candidates.push("sui-prover".to_string());
+            let avail = prover_candidates.into_iter().find(|cand| {
+                SuiProverAdapter::new(cand.as_str())
+                    .check_binary_available()
+                    .is_ok()
+            });
+            let resolved = avail
+                .as_deref()
+                .and_then(|b| SuiProverAdapter::new(b).resolve_binary());
+            (
+                z3,
+                boogie,
+                dotnet,
+                fw_path,
+                avail,
+                resolved,
+                extended_truncated_roots,
+            )
+        })
+        .await
+        .unwrap_or_else(|_| {
+            (
+                "z3".to_string(),
+                None,
+                None,
+                None,
+                None,
+                None,
+                Vec::new(),
+            )
+        });
 
         let timeout_secs = options.timeout_secs.max(1);
 
@@ -2928,10 +3303,28 @@ impl VmExecutionBridge {
         .flatten();
 
         let Some(sui_exe) = sui_bin else {
+            let scan_note = if extended_truncated_roots.is_empty() {
+                "extended scan completed without truncation".to_string()
+            } else {
+                format!(
+                    "extended scan INCOMPLETE (entry limit, depth limit, or unreadable directory) at {}; absence is UNCONFIRMED; set SHADOW_SUI_PROVER_BIN or provide a deployment index",
+                    extended_truncated_roots
+                        .iter()
+                        .map(|p| p.display().to_string())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )
+            };
             return Ok(ProcessRunResult {
                 exit_code: 127,
                 stdout: String::new(),
-                stderr: "ToolUnavailable: neither sui-prover nor sui binary is available".to_string(),
+                // PKG-147: name every probed prover location family in the unavailable message so
+                // the next VM readback can pinpoint where sui-prover has to be deployed.
+                stderr: format!(
+                    "ToolUnavailable: neither sui-prover nor sui binary is available (probed canonical bin dirs, dotnet tools, PATH and PKG-147 extended roots: {}; {})",
+                    Self::SUI_PROVER_EXPANSION_ROOTS.join(", "),
+                    scan_note
+                ),
                 duration_ms: start.elapsed().as_millis() as u64,
             });
         };

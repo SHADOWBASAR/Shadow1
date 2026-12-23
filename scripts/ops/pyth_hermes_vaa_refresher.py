@@ -3,9 +3,13 @@
 
 Strategy (Zero-Fake-VAA / honest evidence):
 1. Query Pyth Hermes v2 (`/v2/updates/price/latest?encoding=hex`) using `PYTH_HERMES_URL`
-   (and optional `PYTH_HERMES_API_KEY` Bearer token). If Hermes returns HTTP 200 with a
+   (and the optional `PYTH_HERMES_API_KEY`, `HERMES_API_KEY` or `PYTH_API_KEY` Bearer
+   token aliases used by the Movy orchestrator). If Hermes returns HTTP 200 with a
    structurally valid signed Wormhole/PNAU VAA hex, emit:
        status="HERMES_VERIFIED_VAA", vaa_verified=True, hermes_ready_only=False
+   A batch-wide 403/404 caused by feed-specific entitlement or unknown IDs is probed
+   once per feed. The SUI/USD VAA stays mandatory; missing feeds are filled from the
+   public on-chain reader and explicitly labelled by source, never as signed Hermes data.
 2. If Hermes returns HTTP 401 (unauthorized without API key) or is unreachable, DO NOT
    fabricate `vaa_verified=True`. Instead, fetch live on-chain Pyth `PriceInfoObject`
    states from Sui Mainnet GraphQL (`https://graphql.mainnet.sui.io/graphql`), parse
@@ -70,6 +74,23 @@ VERIFIED_PYTH_PRICE_INFO_OBJECTS: dict[str, str] = {
     "WAL_USD": "0xeb7e669f74d976c0b99b6ef9801e3a77716a95f1a15754e0f1399ce3fb60973d",
     "MUSD_USD": "0x72fbf053d6009a40cff74d9708592bd7b86673a0e7b252077e1aa53390976584",
 }
+
+
+def resolve_pyth_api_key(environ: dict[str, str] | None = None) -> str | None:
+    """Resolve the configured Hermes credential without ever logging its value.
+
+    The refresher historically accepted only ``PYTH_HERMES_API_KEY`` while the Movy
+    orchestrator accepted ``HERMES_API_KEY`` and ``PYTH_API_KEY``.  Supporting the same
+    aliases lets every consumer use the single root-owned ``shadow-env`` file instead of
+    drifting into service-specific secret configuration.  The explicit refresher name
+    retains precedence for backwards compatibility.
+    """
+    source = os.environ if environ is None else environ
+    for name in ("PYTH_HERMES_API_KEY", "HERMES_API_KEY", "PYTH_API_KEY"):
+        value = source.get(name, "").strip()
+        if value:
+            return value
+    return None
 
 
 def is_valid_signed_vaa_hex(raw: str | None) -> bool:
@@ -211,6 +232,56 @@ def fetch_hermes_latest(
     }, "OK"
 
 
+def fetch_hermes_with_feed_fallback(
+    hermes_url: str,
+    feed_ids: dict[str, str],
+    api_key: str | None = None,
+    timeout_s: float = 10.0,
+) -> tuple[dict[str, Any] | None, str]:
+    """Keep a partial Hermes entitlement from hiding otherwise usable SUI telemetry.
+
+    Hermes rejects the whole batch when even one feed is unknown (404) or outside the
+    key's entitlement (403). In that case only, probe each configured feed once. A
+    401 is an authentication failure and is never retried. The SUI/USD VAA remains the
+    primary execution witness; without it we fail closed to the on-chain reader instead
+    of presenting another asset's VAA as the SUI witness.
+    """
+    payload, status = fetch_hermes_latest(hermes_url, feed_ids, api_key, timeout_s)
+    if payload is not None or status == "AUTH_REQUIRED_401" or status not in {"HTTP_403", "HTTP_404"}:
+        return payload, status
+
+    successful: dict[str, dict[str, Any]] = {}
+    feed_errors: dict[str, str] = {}
+    for symbol, feed_id in feed_ids.items():
+        one, one_status = fetch_hermes_latest(hermes_url, {symbol: feed_id}, api_key, timeout_s)
+        if one is None:
+            feed_errors[symbol] = one_status
+        else:
+            successful[symbol] = one
+
+    primary = successful.get("SUI_USD")
+    if primary is None:
+        return None, "HERMES_SUI_UNAVAILABLE"
+
+    merged_feeds: dict[str, dict[str, Any]] = {}
+    for symbol, one in successful.items():
+        feed = dict((one.get("feeds") or {}).get(symbol) or {})
+        if feed:
+            feed["source"] = "pyth_hermes_v2"
+            merged_feeds[symbol] = feed
+    merged = dict(primary)
+    merged.update(
+        {
+            "source": "pyth_hermes_v2_partial",
+            "hermes_status": "OK_PARTIAL",
+            "feed_ids": [feed_ids[symbol] for symbol in successful],
+            "feeds": merged_feeds,
+            "hermes_feed_errors": feed_errors,
+        }
+    )
+    return merged, "OK_PARTIAL"
+
+
 def fetch_sui_graphql_price_info(
     graphql_url: str,
     objects: dict[str, str],
@@ -315,12 +386,35 @@ def refresh_pyth_telemetry(
     timeout_s: float = 10.0,
 ) -> dict[str, Any]:
     """Fetch live Pyth telemetry and atomically publish IPC files."""
-    payload, hermes_status = fetch_hermes_latest(
+    payload, hermes_status = fetch_hermes_with_feed_fallback(
         hermes_url=hermes_url,
         feed_ids=PYTH_CANONICAL_FEED_IDS,
         api_key=api_key,
         timeout_s=timeout_s,
     )
+    if payload is not None and payload.get("hermes_feed_errors"):
+        gql_payload, gql_status = fetch_sui_graphql_price_info(
+            graphql_url=graphql_url,
+            objects=VERIFIED_PYTH_PRICE_INFO_OBJECTS,
+            feed_ids=PYTH_CANONICAL_FEED_IDS,
+            timeout_s=timeout_s,
+        )
+        payload["graphql_status"] = gql_status
+        if gql_payload is not None:
+            merged_feeds = dict(payload.get("feeds") or {})
+            onchain_feed_ids: list[str] = []
+            for symbol, feed in (gql_payload.get("feeds") or {}).items():
+                if symbol in merged_feeds:
+                    continue
+                enriched = dict(feed)
+                enriched["source"] = "sui_graphql_mainnet_price_info"
+                merged_feeds[symbol] = enriched
+                feed_id = PYTH_CANONICAL_FEED_IDS.get(symbol)
+                if feed_id:
+                    onchain_feed_ids.append(feed_id)
+            payload["feeds"] = merged_feeds
+            payload["onchain_feed_ids"] = onchain_feed_ids
+            payload["source"] = "pyth_hermes_v2_partial+sui_graphql_mainnet_price_info"
     if payload is None:
         gql_payload, gql_status = fetch_sui_graphql_price_info(
             graphql_url=graphql_url,
@@ -367,7 +461,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=10.0)
     args = parser.parse_args(argv)
 
-    api_key = os.environ.get("PYTH_HERMES_API_KEY") or None
+    api_key = resolve_pyth_api_key()
     mem_dir = Path(args.memory_dir) if args.memory_dir else None
     result = refresh_pyth_telemetry(
         ipc_dir=Path(args.ipc_dir),

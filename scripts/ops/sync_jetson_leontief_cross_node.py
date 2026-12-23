@@ -3,8 +3,9 @@
 Pulls Jetson Orin CUDA 13.2 8-Operator Leontief + Domain Knowledge artifacts
 (`leontief_atlas_priors.{arrow,sbf,json}`, `domain_gap_hypotheses.json`),
 verifies Arrow/SBF schemas, 5 stability guards, and checkpoint `341905794`,
-and atomically delivers regular files + `jetson_delivery_receipt.json` to
-Azure and the active GCP worker/POC targets with SHA-256 readback.
+and atomically delivers regular files + `jetson_delivery_receipt.json` to the
+active Dual-Azure targets with SHA-256 readback. Historical GCP delivery is
+explicit opt-in only.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ import pyarrow.ipc as ipc
 DEFAULT_JETSON_HOST = "or@192.168.178.36"
 DEFAULT_JETSON_USB_HOST = "or@10.42.0.61"
 DEFAULT_JETSON_IPC_DIR = "/home/or/shadow1/data/memory/shadow_ipc"
-DEFAULT_AZURE_HOST = "azureuser@20.91.202.61"
+DEFAULT_AZURE_HOST = "azureuser@172.191.172.47"
 DEFAULT_AZURE_HEAVY_HOST = "azureuser@20.83.33.78"
 DEFAULT_GCP_INSTANCE = "shadow-gcp-worker"
 DEFAULT_GCP_ZONE = "europe-west3-b"
@@ -67,6 +68,8 @@ def _resolve_allowed_azure_host(raw: str) -> str:
         return DEFAULT_AZURE_HOST
     if raw in (DEFAULT_AZURE_HEAVY_HOST, "heavy", "node2"):
         return DEFAULT_AZURE_HEAVY_HOST
+    if raw in ("both", "dual", "all", "nodes"):
+        return "both"
     raise ValueError(f"Unsupported Azure host: {raw}")
 
 
@@ -284,33 +287,65 @@ def build_atomic_bundle_tar(stage_dir: Path, tar_path: Path) -> None:
 def _remote_install_script() -> str:
     return (
         "set -e; "
-        "TMPD=/dev/shm/shadow_ipc/.jetson_stage_$$; "
-        "rm -rf \"$TMPD\" && mkdir -p \"$TMPD\" /dev/shm/shadow_ipc/jetson /srv/shadow/prod/data/memory/jetson_latest; "
+        "ENV_FILE=/srv/shadow/prod/shadow-env; "
+        "if [ -f \"$ENV_FILE\" ]; then set -a; . \"$ENV_FILE\"; set +a; fi; "
+        "IPC_ROOT=\"${SHADOW_IPC_DIR:-/srv/shadow/prod/ipc}\"; IPC_ROOT=\"${IPC_ROOT%/}\"; "
+        "case \"$IPC_ROOT\" in /srv/shadow/prod/ipc|/dev/shm/shadow_ipc) ;; *) echo \"Unsupported SHADOW_IPC_DIR=$IPC_ROOT\" >&2; exit 2 ;; esac; "
+        "TMPD=\"$IPC_ROOT/.jetson_stage_$$\"; "
+        "HIST=/srv/shadow/prod/ipc/jetson_backup_$(date -u +%Y%m%dT%H%M%SZ)_$$; "
+        "rm -rf \"$TMPD\" && mkdir -p \"$TMPD\" \"$HIST/ipc\" \"$HIST/memory\" \"$IPC_ROOT/jetson\" /srv/shadow/prod/data/memory/jetson_latest; "
         "tar -xzf /tmp/pkg85_jetson_bundle.tgz -C \"$TMPD\"; "
         "rm -f /tmp/pkg85_jetson_bundle.tgz; "
         "chmod 644 \"$TMPD\"/*; "
         "for base in leontief_atlas_priors.arrow leontief_atlas_priors.sbf leontief_atlas_priors.json domain_gap_hypotheses.json jetson_delivery_receipt.json; do "
         "  f=\"$TMPD/$base\"; "
         "  base=$(basename \"$f\"); "
+        "  if [ -f \"$IPC_ROOT/jetson/$base\" ]; then cp -a \"$IPC_ROOT/jetson/$base\" \"$HIST/ipc/$base\"; fi; "
+        "  if [ -f \"/srv/shadow/prod/data/memory/jetson_latest/$base\" ]; then cp -a \"/srv/shadow/prod/data/memory/jetson_latest/$base\" \"$HIST/memory/$base\"; fi; "
         "  cp -f \"$f\" \"/srv/shadow/prod/data/memory/jetson_latest/.${base}.tmp.$$\"; "
         "  mv -f \"/srv/shadow/prod/data/memory/jetson_latest/.${base}.tmp.$$\" \"/srv/shadow/prod/data/memory/jetson_latest/${base}\"; "
-        "  mv -f \"$f\" \"/dev/shm/shadow_ipc/jetson/.${base}.tmp.$$\"; "
-        "  mv -f \"/dev/shm/shadow_ipc/jetson/.${base}.tmp.$$\" \"/dev/shm/shadow_ipc/jetson/${base}\"; "
+        "  mv -f \"$f\" \"$IPC_ROOT/jetson/.${base}.tmp.$$\"; "
+        "  mv -f \"$IPC_ROOT/jetson/.${base}.tmp.$$\" \"$IPC_ROOT/jetson/${base}\"; "
         "done; "
         "rm -rf \"$TMPD\"; "
-        "sha256sum /dev/shm/shadow_ipc/jetson/leontief_atlas_priors.arrow /dev/shm/shadow_ipc/jetson/leontief_atlas_priors.sbf /dev/shm/shadow_ipc/jetson/leontief_atlas_priors.json /dev/shm/shadow_ipc/jetson/domain_gap_hypotheses.json /dev/shm/shadow_ipc/jetson/jetson_delivery_receipt.json"
+        "echo JETSON_BACKUP=$HIST; "
+        "sha256sum \"$IPC_ROOT/jetson/leontief_atlas_priors.arrow\" \"$IPC_ROOT/jetson/leontief_atlas_priors.sbf\" \"$IPC_ROOT/jetson/leontief_atlas_priors.json\" \"$IPC_ROOT/jetson/domain_gap_hypotheses.json\" \"$IPC_ROOT/jetson/jetson_delivery_receipt.json\""
     )
 
 
-def deliver_to_azure(tar_path: Path, expected_hashes: dict[str, str], host: str = DEFAULT_AZURE_HOST) -> dict[str, Any]:
+def _azure_ssh_options(ssh_key: str | None) -> list[str]:
+    if ssh_key is None:
+        return []
+    key_path = Path(ssh_key).expanduser()
+    if not key_path.is_file():
+        raise ValueError(f"Azure SSH key is not a regular file: {key_path}")
+    return ["-i", str(key_path)]
+
+
+def deliver_to_azure(
+    tar_path: Path,
+    expected_hashes: dict[str, str],
+    host: str = DEFAULT_AZURE_HOST,
+    *,
+    ssh_key: str | None = None,
+) -> dict[str, Any]:
     safe_host = _resolve_allowed_azure_host(host)
+    if safe_host == "both":
+        primary = deliver_to_azure(tar_path, expected_hashes, host=DEFAULT_AZURE_HOST, ssh_key=ssh_key)
+        heavy = deliver_to_azure(tar_path, expected_hashes, host=DEFAULT_AZURE_HEAVY_HOST, ssh_key=ssh_key)
+        return {
+            "node": "azure_dual",
+            "targets": [primary, heavy],
+            "sha256_verified": True,
+        }
+    ssh_options = _azure_ssh_options(ssh_key)
     subprocess.run(
-        ["scp", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", str(tar_path), f"{safe_host}:/tmp/pkg85_jetson_bundle.tgz"],
+        ["scp", *ssh_options, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", str(tar_path), f"{safe_host}:/tmp/pkg85_jetson_bundle.tgz"],
         check=True,
         stdin=subprocess.DEVNULL,
     )
     proc = subprocess.run(
-        ["ssh", "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", safe_host, _remote_install_script()],
+        ["ssh", *ssh_options, "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", safe_host, _remote_install_script()],
         check=True,
         capture_output=True,
         text=True,
@@ -398,10 +433,12 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Atomic Jetson->Azure/GCP Leontief & Domain-Gap cross-node sync")
     parser.add_argument("--checkpoint", type=int, default=DEFAULT_CHECKPOINT)
     parser.add_argument("--jetson-host", default=DEFAULT_JETSON_HOST)
-    parser.add_argument("--azure-host", default=DEFAULT_AZURE_HOST)
+    parser.add_argument("--azure-host", default="both")
+    parser.add_argument("--azure-ssh-key", default=os.environ.get("SHADOW_AZURE_SSH_KEY") or None)
     parser.add_argument("--gcp-instance", default=DEFAULT_GCP_INSTANCE)
     parser.add_argument("--skip-azure", action="store_true")
     parser.add_argument("--skip-gcp", action="store_true")
+    parser.add_argument("--include-historical-gcp", action="store_true")
     parser.add_argument(
         "--receipt-out",
         default=str(DEFAULT_RECEIPT_OUT),
@@ -436,8 +473,10 @@ def main(argv: list[str] | None = None) -> int:
 
         deliveries: dict[str, Any] = {}
         if not args.skip_azure:
-            deliveries["azure"] = deliver_to_azure(tar_path, expected_hashes, host=azure_host)
-        if not args.skip_gcp:
+            deliveries["azure"] = deliver_to_azure(
+                tar_path, expected_hashes, host=azure_host, ssh_key=args.azure_ssh_key
+            )
+        if args.include_historical_gcp and not args.skip_gcp:
             deliveries["gcp"] = deliver_to_gcp(tar_path, expected_hashes, instance=gcp_instance)
 
         full_report = {

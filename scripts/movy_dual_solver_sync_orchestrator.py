@@ -584,11 +584,25 @@ WORKER_STAGNANT_SECS = float(os.environ.get("SHADOW_WORKER_STAGNANT_SECS", "600.
 WORKER_COLDSTART_SECS = float(os.environ.get("SHADOW_WORKER_COLDSTART_SECS", "600.0"))
 WORKER_LOG_MAX_BYTES = int(os.environ.get("SHADOW_WORKER_LOG_MAX_BYTES", str(100 * 1024 * 1024)))
 WORKER_RUST_LOG = "info,sui_adapter_latest::static_programmable_transactions::linkage::resolution=error"
+# PKG-147 supervisor hardening: bounded exponential restart backoff and fail-closed crash-loop quarantine.
+WORKER_RESTART_BACKOFF_BASE_SECS = float(os.environ.get("SHADOW_WORKER_RESTART_BACKOFF_BASE_SECS", "60.0"))
+WORKER_RESTART_BACKOFF_MAX_SECS = float(os.environ.get("SHADOW_WORKER_RESTART_BACKOFF_MAX_SECS", "3600.0"))
+WORKER_CRASH_LOOP_SECS = float(os.environ.get("SHADOW_WORKER_CRASH_LOOP_SECS", "180.0"))
+WORKER_MAX_CONSECUTIVE_RESTART_FAILURES = int(os.environ.get("SHADOW_WORKER_MAX_CONSECUTIVE_RESTART_FAILURES", "5"))
 
 # Per-worker sustained RSS, eval stagnation & cold-start tracking state (resettable in tests)
 _WORKER_RSS_STRIKES: dict[str, int] = {}
 _WORKER_EVAL_PROGRESS: dict[str, dict] = {}
 _WORKER_COLDSTART_SEEN: dict[str, dict] = {}
+# PKG-147: own-child bookkeeping for reliable reap, restart backoff and honest exit telemetry.
+_WORKER_CHILD_TARGETS: dict[int, str] = {}
+_WORKER_START_TS: dict[int, float] = {}
+_WORKER_PLANNED_STOP_REASON: dict[int, str] = {}
+_WORKER_LAST_EXIT: dict[str, dict] = {}
+_WORKER_RESTART_FAILURES: dict[str, int] = {}
+_WORKER_RESTART_BACKOFF_UNTIL: dict[str, float] = {}
+_WORKER_CRASH_RESTARTS: dict[str, int] = {}
+_WORKER_LAST_SPAWN_ERROR: dict[str, str] = {}
 _LAST_KUZU_SYNC_HASH: dict[str, str] = {}
 _LAST_LADYBUG_SYNC_HASH: dict[str, str] = {}
 
@@ -1202,6 +1216,58 @@ def _native_movy_processes(lines):
 _STARTED_WORKER_CHILDREN: dict[int, subprocess.Popen] = {}
 
 
+def _record_worker_child_exit(pid: int, returncode: int | None) -> None:
+    """PKG-147: record honest exit telemetry for a reaped own child and update crash-loop backoff."""
+    target = _WORKER_CHILD_TARGETS.pop(pid, None)
+    started = _WORKER_START_TS.pop(pid, None)
+    planned_stop_reason = _WORKER_PLANNED_STOP_REASON.pop(pid, None)
+    exit_code = returncode if isinstance(returncode, int) else None
+    if target is None:
+        return
+    now = time.time()
+    runtime_secs = None
+    if isinstance(started, (int, float)) and started <= now:
+        runtime_secs = now - started
+    _WORKER_LAST_EXIT[target] = {
+        "pid": pid,
+        "exit_code": exit_code,
+        "exited_at": round(now, 3),
+        "started_at": round(started, 3) if isinstance(started, (int, float)) else None,
+        "runtime_secs": round(runtime_secs, 3) if runtime_secs is not None else None,
+        "planned_stop_reason": planned_stop_reason,
+    }
+    if planned_stop_reason is not None:
+        # A deliberate rotation is not a spontaneous crash. Keep rotations repeatable
+        # and never let five planned SIGTERM/SIGKILL exits quarantine the target.
+        _WORKER_CRASH_RESTARTS.pop(target, None)
+        _WORKER_RESTART_BACKOFF_UNTIL.pop(target, None)
+        return
+    if exit_code == 0 or (runtime_secs is not None and runtime_secs >= WORKER_CRASH_LOOP_SECS):
+        # Clean exit or a long-lived worker exiting (e.g. --time-limit reached): not a crash loop.
+        _WORKER_CRASH_RESTARTS.pop(target, None)
+        return
+    if exit_code is None or runtime_secs is None:
+        return
+    crashes = _WORKER_CRASH_RESTARTS.get(target, 0) + 1
+    _WORKER_CRASH_RESTARTS[target] = crashes
+    if crashes >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES:
+        log(
+            f"[RESTART_QUARANTINE] Worker '{target}' (PID {pid}) exited {crashes}x with code "
+            f"{exit_code} within {WORKER_CRASH_LOOP_SECS:.0f}s of start; respawn quarantined (fail-closed)."
+        )
+        return
+    backoff_secs = min(
+        WORKER_RESTART_BACKOFF_BASE_SECS * (2 ** (crashes - 1)),
+        WORKER_RESTART_BACKOFF_MAX_SECS,
+    )
+    _WORKER_RESTART_BACKOFF_UNTIL[target] = now + backoff_secs
+    log(
+        f"[RESTART_BACKOFF] Worker '{target}' (PID {pid}) exited with code {exit_code} after "
+        f"{runtime_secs:.0f}s (< {WORKER_CRASH_LOOP_SECS:.0f}s); next respawn delayed {backoff_secs:.0f}s "
+        f"(crash {crashes}/{WORKER_MAX_CONSECUTIVE_RESTART_FAILURES})."
+    )
+
+
 def _reap_started_worker_children() -> dict[int, int]:
     """Nonblocking reap of this orchestrator's own Movy/solver children only."""
     exited = {}
@@ -1217,16 +1283,73 @@ def _reap_started_worker_children() -> dict[int, int]:
         if returncode is not None:
             exited[pid] = returncode
             _STARTED_WORKER_CHILDREN.pop(pid, None)
+            _record_worker_child_exit(pid, returncode)
             log(f"[WORKER_EXIT] pid={pid} exit_code={returncode}")
     return exited
 
 
+def _reap_worker_child_now(pid: int, grace_secs: float = 3.0) -> int | None:
+    """PKG-147: bounded immediate reap of ONE registered own child after a stop request.
+
+    Prevents defunct (zombie) children between the 60s monitor passes. Never touches foreign
+    PIDs and never calls waitpid(-1). Fail-closed: if the child is not reaped within the
+    grace window it stays registered for the next monitor pass instead of being assumed dead.
+    """
+    child = _STARTED_WORKER_CHILDREN.get(pid)
+    if child is None:
+        return None
+    poll = getattr(child, "poll", None)
+    wait = getattr(child, "wait", None)
+    deadline = time.monotonic() + max(0.0, grace_secs)
+    while True:
+        if poll is not None:
+            try:
+                returncode = poll()
+            except OSError as exc:
+                log(f"[WORKER_REAP_ERROR] pid={pid}: {exc}")
+                return None
+            if returncode is not None:
+                _STARTED_WORKER_CHILDREN.pop(pid, None)
+                exit_code = returncode if isinstance(returncode, int) else None
+                _record_worker_child_exit(pid, exit_code)
+                log(f"[WORKER_EXIT] pid={pid} exit_code={exit_code} (reaped immediately after stop)")
+                return exit_code
+        if wait is None:
+            return None
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            log(f"[WORKER_REAP_PENDING] pid={pid} not reaped within {grace_secs:.1f}s; stays registered for next pass")
+            return None
+        try:
+            returncode = wait(timeout=remaining)
+        except subprocess.TimeoutExpired:
+            log(f"[WORKER_REAP_PENDING] pid={pid} not reaped within {grace_secs:.1f}s; stays registered for next pass")
+            return None
+        except OSError as exc:
+            log(f"[WORKER_REAP_ERROR] pid={pid}: {exc}")
+            return None
+        _STARTED_WORKER_CHILDREN.pop(pid, None)
+        exit_code = returncode if isinstance(returncode, int) else None
+        _record_worker_child_exit(pid, exit_code)
+        log(f"[WORKER_EXIT] pid={pid} exit_code={exit_code} (reaped immediately after stop)")
+        return exit_code
+
+
 def reset_worker_watchdog_state() -> None:
-    """Clear per-worker RSS strike counters, eval stagnation, cold-start, and Kùzu sync cache."""
+    """Clear per-worker RSS strike counters, eval stagnation, cold-start, Kùzu sync cache,
+    and PKG-147 restart backoff/quarantine state."""
     _WORKER_RSS_STRIKES.clear()
     _WORKER_EVAL_PROGRESS.clear()
     _WORKER_COLDSTART_SEEN.clear()
     _LAST_KUZU_SYNC_HASH.clear()
+    _WORKER_CHILD_TARGETS.clear()
+    _WORKER_START_TS.clear()
+    _WORKER_PLANNED_STOP_REASON.clear()
+    _WORKER_LAST_EXIT.clear()
+    _WORKER_RESTART_FAILURES.clear()
+    _WORKER_RESTART_BACKOFF_UNTIL.clear()
+    _WORKER_CRASH_RESTARTS.clear()
+    _WORKER_LAST_SPAWN_ERROR.clear()
 
 
 def rotate_worker_log_if_oversized(
@@ -1302,19 +1425,43 @@ def _read_worker_eval_snapshot(output_dir: str) -> tuple[int, int, float] | None
 
 
 def _gracefully_recycle_worker(pid: int, target: str, reason: str) -> bool:
-    """Gracefully terminate ONLY the offending runaway/stagnant worker (SIGTERM then SIGKILL fallback)."""
+    """Gracefully terminate ONLY the offending runaway/stagnant worker (SIGTERM then SIGKILL fallback)
+    and immediately reap the stopped own child so no defunct (zombie) PID survives the recycle."""
     if pid <= 1 or pid == os.getpid():
         return False
+    if reason.startswith("rotation_slice="):
+        child = _STARTED_WORKER_CHILDREN.get(pid)
+        poll = getattr(child, "poll", None)
+        if poll is not None:
+            try:
+                existing_exit = poll()
+            except OSError:
+                existing_exit = None
+            if existing_exit is not None:
+                # The worker crashed before the rotation request. Reap it without
+                # rewriting that spontaneous exit into a planned rotation stop.
+                _STARTED_WORKER_CHILDREN.pop(pid, None)
+                _record_worker_child_exit(pid, existing_exit)
+                return True
     try:
         os.kill(pid, signal.SIGTERM)
     except ProcessLookupError:
+        _reap_worker_child_now(pid, grace_secs=1.0)
         return True
     except PermissionError as exc:
+        _WORKER_PLANNED_STOP_REASON.pop(pid, None)
         log(f"WARNING: Could not SIGTERM worker '{target}' (PID {pid}): {exc}")
         return False
     except OSError as exc:
+        _WORKER_PLANNED_STOP_REASON.pop(pid, None)
         log(f"WARNING: Error terminating worker '{target}' (PID {pid}): {exc}")
         return False
+    if reason.startswith("rotation_slice="):
+        # Only a still-running worker whose stop signal was actually sent is a
+        # planned rotation. Never mark an already exited child retroactively.
+        # main() runs run_single_pass and the fast sweep sequentially; no reaper
+        # can interleave between the successful signal and this bookkeeping entry.
+        _WORKER_PLANNED_STOP_REASON[pid] = reason
 
     deadline = time.monotonic() + 2.0
     while time.monotonic() < deadline:
@@ -1322,8 +1469,10 @@ def _gracefully_recycle_worker(pid: int, target: str, reason: str) -> bool:
             os.kill(pid, 0)
         except ProcessLookupError:
             log(f"Gracefully terminated worker '{target}' (PID {pid}) via SIGTERM ({reason})")
+            _reap_worker_child_now(pid, grace_secs=1.0)
             return True
         except OSError:
+            _reap_worker_child_now(pid, grace_secs=1.0)
             return True
         time.sleep(0.1)
 
@@ -1335,6 +1484,7 @@ def _gracefully_recycle_worker(pid: int, target: str, reason: str) -> bool:
     except OSError:
         pass
     log(f"Force-reaped worker '{target}' (PID {pid}) after SIGTERM grace window ({reason})")
+    _reap_worker_child_now(pid, grace_secs=3.0)
     return True
 
 
@@ -1372,6 +1522,9 @@ def _enforce_fast_worker_rss_sweep() -> int:
     MoveVM allocation spikes before they can ever reach global kernel OOM."""
     if not IS_VM:
         return 0
+    # PKG-147: reap own exited children on every 5s sweep so spontaneous worker exits
+    # never linger as defunct (zombie) PIDs until the next 60s monitor pass.
+    _reap_started_worker_children()
     recycled = 0
     try:
         ps_out = subprocess.check_output(["ps", "-eo", "pid,user,%cpu,%mem,etime,args"], text=True)
@@ -2335,26 +2488,87 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             }
             smt_running = True
             break
+    racer_key = "real_dual_solver_smt_racer"
+    if not smt_running and not os.path.exists(SOLVER_RACER_PY):
+        # PKG-147 fail-closed telemetry: never silently drop a supervised service that cannot restart.
+        proc_info[racer_key] = {"status": "RACER_SCRIPT_MISSING", "script": SOLVER_RACER_PY}
     if not smt_running and os.path.exists(SOLVER_RACER_PY):
-        log("WARNING: real_dual_solver_smt_racer is NOT running! Restarting...")
-        racer_log_path = os.path.join(BASE_DIR, "real_dual_solver_racer.out")
-        os.makedirs(os.path.dirname(racer_log_path), exist_ok=True)
-        with open(racer_log_path, "a", encoding="utf-8") as out_log:
-            proc = subprocess.Popen(
-                [sys.executable, SOLVER_RACER_PY],
-                stdout=out_log,
-                stderr=subprocess.STDOUT,
-                preexec_fn=os.setpgrp,
+        racer_failures = _WORKER_RESTART_FAILURES.get(racer_key, 0)
+        racer_crashes = _WORKER_CRASH_RESTARTS.get(racer_key, 0)
+        racer_backoff_until = _WORKER_RESTART_BACKOFF_UNTIL.get(racer_key, 0.0)
+        if (
+            racer_failures >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+            or racer_crashes >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+        ):
+            log(
+                f"ERROR: {racer_key} restart is QUARANTINED after {racer_failures} spawn "
+                f"failures and {racer_crashes} crash loops (fail-closed; manual reset required)."
             )
-        _STARTED_WORKER_CHILDREN[proc.pid] = proc
-        proc_info["real_dual_solver_smt_racer"] = {
-            "pid": proc.pid,
-            "cpu": 0.0,
-            "mem": 0.0,
-            "etime": "00:00",
-            "status": "RESTARTED",
-        }
-        log(f"Restarted real_dual_solver_smt_racer with PID {proc.pid}")
+            proc_info[racer_key] = {
+                "status": "RACER_RESTART_QUARANTINED",
+                "consecutive_spawn_failures": racer_failures,
+                "consecutive_crash_restarts": racer_crashes,
+                "last_spawn_error": _WORKER_LAST_SPAWN_ERROR.get(racer_key),
+                "last_exit": _WORKER_LAST_EXIT.get(racer_key),
+            }
+        elif racer_backoff_until > time.time():
+            proc_info[racer_key] = {
+                "status": "RACER_RESTART_BACKOFF",
+                "retry_after_secs": round(racer_backoff_until - time.time(), 1),
+                "consecutive_spawn_failures": racer_failures,
+                "consecutive_crash_restarts": racer_crashes,
+                "last_exit": _WORKER_LAST_EXIT.get(racer_key),
+            }
+            log(
+                f"[RACER_RESTART_BACKOFF] {racer_key} respawn delayed "
+                f"{racer_backoff_until - time.time():.0f}s (failures={racer_failures})."
+            )
+        else:
+            log(f"WARNING: {racer_key} is NOT running! Restarting...")
+            try:
+                racer_log_path = os.path.join(BASE_DIR, "real_dual_solver_racer.out")
+                os.makedirs(os.path.dirname(racer_log_path), exist_ok=True)
+                with open(racer_log_path, "a", encoding="utf-8") as out_log:
+                    proc = subprocess.Popen(
+                        [sys.executable, SOLVER_RACER_PY],
+                        stdout=out_log,
+                        stderr=subprocess.STDOUT,
+                        preexec_fn=os.setpgrp,
+                    )
+            except (OSError, ValueError, subprocess.SubprocessError) as racer_exc:
+                racer_failures = _WORKER_RESTART_FAILURES.get(racer_key, 0) + 1
+                _WORKER_RESTART_FAILURES[racer_key] = racer_failures
+                racer_backoff = min(
+                    WORKER_RESTART_BACKOFF_BASE_SECS * (2 ** (racer_failures - 1)),
+                    WORKER_RESTART_BACKOFF_MAX_SECS,
+                )
+                _WORKER_RESTART_BACKOFF_UNTIL[racer_key] = time.time() + racer_backoff
+                _WORKER_LAST_SPAWN_ERROR[racer_key] = f"{racer_exc.__class__.__name__}: {racer_exc}"
+                proc_info[racer_key] = {
+                    "status": "RACER_RESTART_FAILED",
+                    "error": _WORKER_LAST_SPAWN_ERROR[racer_key],
+                    "consecutive_spawn_failures": racer_failures,
+                    "backoff_secs": round(racer_backoff, 1),
+                }
+                log(
+                    f"ERROR: Failed to restart {racer_key}: {racer_exc} "
+                    f"(failure {racer_failures}/{WORKER_MAX_CONSECUTIVE_RESTART_FAILURES}; "
+                    f"backoff {racer_backoff:.0f}s)."
+                )
+            else:
+                _STARTED_WORKER_CHILDREN[proc.pid] = proc
+                _WORKER_CHILD_TARGETS[proc.pid] = racer_key
+                _WORKER_START_TS[proc.pid] = time.time()
+                _WORKER_RESTART_FAILURES.pop(racer_key, None)
+                _WORKER_LAST_SPAWN_ERROR.pop(racer_key, None)
+                proc_info[racer_key] = {
+                    "pid": proc.pid,
+                    "cpu": 0.0,
+                    "mem": 0.0,
+                    "etime": "00:00",
+                    "status": "RESTARTED",
+                }
+                log(f"Restarted {racer_key} with PID {proc.pid}")
 
     # Check each Movy instance within safe vCPU / RAM / /dev/shm budget (NEVER -f)
     movy_processes = _native_movy_processes(lines)
@@ -2576,35 +2790,105 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                     f"(RAM={budget['ram_used_pct']}%, SHM={budget['shm_used_pct']}%, active={active_count})"
                 )
                 continue
-            os.makedirs(os.path.join(MOVY_RUNS, target, "output_latest"), exist_ok=True)
-            os.makedirs(MOVY_BUILD_ROOT, exist_ok=True)
-            log(f"WARNING: Movy instance for '{target}' is NOT running! Starting (without -f)...")
-            cmd_argv = build_worker_launch_argv(target, cmd_str)
-            log_path = os.path.join(MOVY_RUNS, f"{target}.log")
-            rotate_worker_log_if_oversized(log_path)
-            child_env = build_movy_worker_env(
-                os.environ,
-                target=target,
-                max_workers=MAX_ACTIVE_MOVY_WORKERS,
-            )
-            worker_nice = int(os.environ.get("SHADOW_MOVY_WORKER_NICE", "0"))
-            def _movy_worker_preexec() -> None:
-                os.setpgrp()
-                if worker_nice > 0 and hasattr(os, "nice"):
-                    try:
-                        os.nice(min(19, worker_nice))
-                    except OSError:
-                        pass
-            with open(log_path, "a", encoding="utf-8") as out_log:
-                proc = subprocess.Popen(
-                    cmd_argv,
-                    shell=False,
-                    env=child_env,
-                    stdout=out_log,
-                    stderr=subprocess.STDOUT,
-                    preexec_fn=_movy_worker_preexec,
+            now_wall = time.time()
+            restart_failures = _WORKER_RESTART_FAILURES.get(target, 0)
+            crash_restarts = _WORKER_CRASH_RESTARTS.get(target, 0)
+            if (
+                restart_failures >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+                or crash_restarts >= WORKER_MAX_CONSECUTIVE_RESTART_FAILURES
+            ):
+                # PKG-147 fail-closed: after repeated spawn failures or quick-crash loops, stop
+                # respawning and report the honest quarantine state instead of churning zombies.
+                proc_info[target] = {
+                    "status": "RESTART_QUARANTINED",
+                    "consecutive_spawn_failures": restart_failures,
+                    "consecutive_crash_restarts": crash_restarts,
+                    "last_spawn_error": _WORKER_LAST_SPAWN_ERROR.get(target),
+                    "last_exit": _WORKER_LAST_EXIT.get(target),
+                }
+                if recycled_reason:
+                    proc_info[target]["recycled_reason"] = recycled_reason
+                log(
+                    f"ERROR: Restart for '{target}' is QUARANTINED ({restart_failures} spawn failures, "
+                    f"{crash_restarts} consecutive crash loops); no respawn (fail-closed)."
                 )
+                continue
+            backoff_until = _WORKER_RESTART_BACKOFF_UNTIL.get(target, 0.0)
+            if backoff_until > now_wall:
+                proc_info[target] = {
+                    "status": "RESTART_BACKOFF",
+                    "retry_after_secs": round(backoff_until - now_wall, 1),
+                    "consecutive_spawn_failures": restart_failures,
+                    "consecutive_crash_restarts": crash_restarts,
+                    "last_exit": _WORKER_LAST_EXIT.get(target),
+                }
+                if recycled_reason:
+                    proc_info[target]["recycled_reason"] = recycled_reason
+                log(
+                    f"[RESTART_BACKOFF] Respawn for '{target}' delayed "
+                    f"{backoff_until - now_wall:.0f}s (failures={restart_failures}, "
+                    f"crash_restarts={crash_restarts})."
+                )
+                continue
+            log(f"WARNING: Movy instance for '{target}' is NOT running! Starting (without -f)...")
+            try:
+                os.makedirs(os.path.join(MOVY_RUNS, target, "output_latest"), exist_ok=True)
+                os.makedirs(MOVY_BUILD_ROOT, exist_ok=True)
+                cmd_argv = build_worker_launch_argv(target, cmd_str)
+                log_path = os.path.join(MOVY_RUNS, f"{target}.log")
+                rotate_worker_log_if_oversized(log_path)
+                child_env = build_movy_worker_env(
+                    os.environ,
+                    target=target,
+                    max_workers=MAX_ACTIVE_MOVY_WORKERS,
+                )
+                worker_nice = int(os.environ.get("SHADOW_MOVY_WORKER_NICE", "0"))
+                def _movy_worker_preexec() -> None:
+                    os.setpgrp()
+                    if worker_nice > 0 and hasattr(os, "nice"):
+                        try:
+                            os.nice(min(19, worker_nice))
+                        except OSError:
+                            pass
+                with open(log_path, "a", encoding="utf-8") as out_log:
+                    proc = subprocess.Popen(
+                        cmd_argv,
+                        shell=False,
+                        env=child_env,
+                        stdout=out_log,
+                        stderr=subprocess.STDOUT,
+                        preexec_fn=_movy_worker_preexec,
+                    )
+            except (OSError, ValueError, subprocess.SubprocessError) as spawn_exc:
+                # PKG-147 fail-closed: a failed spawn must never crash the whole monitor pass
+                # nor be reported as a restart; it counts towards backoff and quarantine.
+                restart_failures = _WORKER_RESTART_FAILURES.get(target, 0) + 1
+                _WORKER_RESTART_FAILURES[target] = restart_failures
+                spawn_backoff = min(
+                    WORKER_RESTART_BACKOFF_BASE_SECS * (2 ** (restart_failures - 1)),
+                    WORKER_RESTART_BACKOFF_MAX_SECS,
+                )
+                _WORKER_RESTART_BACKOFF_UNTIL[target] = time.time() + spawn_backoff
+                _WORKER_LAST_SPAWN_ERROR[target] = f"{spawn_exc.__class__.__name__}: {spawn_exc}"
+                proc_info[target] = {
+                    "status": "RESTART_FAILED",
+                    "error": _WORKER_LAST_SPAWN_ERROR[target],
+                    "consecutive_spawn_failures": restart_failures,
+                    "backoff_secs": round(spawn_backoff, 1),
+                }
+                if recycled_reason:
+                    proc_info[target]["recycled_reason"] = recycled_reason
+                log(
+                    f"ERROR: Failed to start Movy instance for '{target}': {spawn_exc} "
+                    f"(failure {restart_failures}/{WORKER_MAX_CONSECUTIVE_RESTART_FAILURES}; "
+                    f"backoff {spawn_backoff:.0f}s)."
+                )
+                continue
             _STARTED_WORKER_CHILDREN[proc.pid] = proc
+            _WORKER_CHILD_TARGETS[proc.pid] = target
+            _WORKER_START_TS[proc.pid] = time.time()
+            _WORKER_RESTART_FAILURES.pop(target, None)
+            _WORKER_LAST_SPAWN_ERROR.pop(target, None)
             _apply_worker_rlimit_as(proc.pid, target)
             active_count += 1
             proc_info[target] = {
@@ -2614,6 +2898,8 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                 "etime": "00:00",
                 "status": recycled_reason or "RESTARTED",
             }
+            if _WORKER_LAST_EXIT.get(target) is not None:
+                proc_info[target]["last_exit"] = _WORKER_LAST_EXIT[target]
             log(f"Started Movy instance for '{target}' with PID {proc.pid} ({proc_info[target]['status']})")
 
     return proc_info

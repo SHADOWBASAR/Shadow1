@@ -3028,7 +3028,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 let has_target_move_toml = pkg_path.join("Move.toml").is_file();
                 let has_companion_spec = has_target_move_toml
-                    && (resolve_disk_companion_spec_dir(
+                    && (VmExecutionBridge::resolve_disk_companion_spec_dir(
                         pkg_path,
                         &resolved_ctx.target_name,
                         &active_seed.target_protocol,
@@ -3459,7 +3459,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             | ToolArm::Knowdit
                             | ToolArm::RevelaDecompile
                     ) {
-                    if let Some(on_disk_spec) = resolve_disk_companion_spec_dir(
+                    if let Some(on_disk_spec) = VmExecutionBridge::resolve_disk_companion_spec_dir(
                         pkg_path,
                         &resolved_ctx.target_name,
                         &active_seed.target_protocol,
@@ -4607,28 +4607,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     parallax_slice_report = p_rep;
                     precomputed_co_verifier = Some(co_res);
                     if let Some(lint_r) = sui_lint_res {
-                        let lint_combined = format!("{}\n{}", lint_r.stdout, lint_r.stderr);
-                        let non_benign_lines: Vec<&str> = lint_combined
-                            .lines()
-                            .filter(|l| {
-                                let ll = l.to_ascii_lowercase();
-                                (ll.contains("warning[") || ll.contains("error["))
-                                    && !ValidationGate::is_benign_lint("SUI_MOVE_LINT", &[l.to_string()])
-                            })
-                            .take(12)
-                            .collect();
-                        if !non_benign_lines.is_empty() {
-                            raw_output.push_str(&format!(
-                                "\n[SuiMoveLint] non_benign_count={} exit={}\n{}",
-                                non_benign_lines.len(),
-                                lint_r.exit_code,
-                                non_benign_lines.join("\n")
-                            ));
+                        // PKG-147: report the TRUE non-benign warning count. The previous
+                        // `.take(12)` cap hid every warning beyond the first 12 and froze the
+                        // reported count at 12; the evidence block now binds the diagnostics to
+                        // the linted package (so the failing source is identifiable on the next
+                        // VM readback) and surfaces build failures that emit no `warning[`/
+                        // `error[` diagnostics (e.g. unresolved Move dependency closures).
+                        // Benign classification stays exactly `ValidationGate::is_benign_lint`.
+                        let non_benign_count =
+                            VmExecutionBridge::collect_sui_lint_non_benign_lines(
+                                &lint_r.stdout,
+                                &lint_r.stderr,
+                            )
+                            .len();
+                        if let Some(lint_block) = VmExecutionBridge::build_sui_lint_evidence_block(
+                            &pkg_path.display().to_string(),
+                            lint_r.exit_code,
+                            &lint_r.stdout,
+                            &lint_r.stderr,
+                            200,
+                        ) {
+                            raw_output.push_str(&lint_block);
                         }
                         println!(
-                            "[Parallel Slice D] sui_move_build_lint exit={} non_benign_warnings={} duration={}ms",
+                            "[Parallel Slice D] sui_move_build_lint pkg={} exit={} non_benign_warnings={} duration={}ms",
+                            pkg_path.display(),
                             lint_r.exit_code,
-                            non_benign_lines.len(),
+                            non_benign_count,
                             lint_r.duration_ms
                         );
                     }
@@ -8337,68 +8342,6 @@ pub fn knowdit_output_has_finding(tool_text: &str) -> bool {
         })
 }
 
-/// Prefers on-disk `<target>_specs` / `cetus_clmm_specs` companion packages matching the target protocol
-/// before falling back to generated dynamic companion specs.
-pub fn resolve_disk_companion_spec_dir(
-    pkg_path: &std::path::Path,
-    target_name: &str,
-    target_protocol: &str,
-) -> Option<std::path::PathBuf> {
-    let pkg_lc = pkg_path.to_string_lossy().to_ascii_lowercase();
-    let target_is_mock = pkg_lc.contains("mock") || pkg_lc.contains("calibration");
-
-    let resolved = VmExecutionBridge::resolve_spec_companion_package(pkg_path);
-    if resolved != pkg_path && resolved.join("Move.toml").exists() {
-        return Some(resolved);
-    }
-
-    let proto_slug = target_protocol
-        .trim()
-        .to_ascii_lowercase()
-        .replace(['-', ' '], "_");
-    let target_slug = target_name
-        .trim()
-        .to_ascii_lowercase()
-        .replace(['-', ' '], "_");
-
-    if let Some(parent) = pkg_path.parent() {
-        for slug in [&target_slug, &proto_slug] {
-            if slug.is_empty() {
-                continue;
-            }
-            let cand = parent.join(format!("{}_specs", slug));
-            let cand_lc = cand.to_string_lossy().to_ascii_lowercase();
-            if cand.join("Move.toml").exists() && (target_is_mock || !cand_lc.contains("mock")) {
-                return Some(cand);
-            }
-        }
-    }
-
-    if proto_slug.contains("cetus") && !target_is_mock {
-        let resolved_specs = shadow_rust_controller::storage_router::resolve_move_targets_dir()
-            .join("cetus_clmm_specs");
-        let data_root_parent = shadow_rust_controller::storage_router::resolve_data_root();
-        let pkg_specs = data_root_parent
-            .parent()
-            .unwrap_or(&data_root_parent)
-            .join("packages")
-            .join("cetus_clmm_specs");
-        for p in [
-            std::path::PathBuf::from("packages/cetus_clmm_specs"),
-            std::path::PathBuf::from("../packages/cetus_clmm_specs"),
-            resolved_specs,
-            pkg_specs,
-            std::path::PathBuf::from("/srv/shadow/ref/move_targets/cetus_clmm_specs"),
-            std::path::PathBuf::from("/opt/shadow/current/packages/cetus_clmm_specs"),
-        ] {
-            if p.join("Move.toml").exists() {
-                return Some(p);
-            }
-        }
-    }
-
-    None
-}
 
 /// Extracts genuine execution metrics from tool artifacts (`<worker_out>/eval.json`, `<snapshot_dir>/eval.json`,
 /// or structured trace/module markers) without fixed coverage proxies (`0.85`/`0.30`) or `lines().count()` (`F3`).
@@ -11355,7 +11298,8 @@ mod candidate_input_tests {
 
     #[test]
     fn knowdit_and_concolic_and_companion_spec_strictness() {
-        use super::{knowdit_output_has_finding, resolve_disk_companion_spec_dir};
+        use super::knowdit_output_has_finding;
+        use shadow_rust_controller::vm_execution_bridge::VmExecutionBridge;
 
         // Knowdit must ignore empty defect_patterns / zero SUFFIX_CHAIN_LEN and trigger on real findings
         assert!(!knowdit_output_has_finding(
@@ -11395,7 +11339,8 @@ mod candidate_input_tests {
         std::fs::write(pkg.join("Move.toml"), "[package]\nname = \"my_proto\"\n").unwrap();
         std::fs::write(specs.join("Move.toml"), "[package]\nname = \"my_proto_specs\"\n").unwrap();
 
-        let resolved = resolve_disk_companion_spec_dir(&pkg, "my_proto", "my_proto");
+        let resolved =
+            VmExecutionBridge::resolve_disk_companion_spec_dir(&pkg, "my_proto", "my_proto");
         assert_eq!(resolved.as_deref(), Some(specs.as_path()));
 
         let _ = std::fs::remove_dir_all(&tmp_root);
