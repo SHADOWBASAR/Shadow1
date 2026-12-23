@@ -221,7 +221,8 @@ def test_dual_azure_delivery_uses_current_hosts_and_explicit_key(tmp_path, monke
     key = tmp_path / "vm2_key.pem"
     key.write_text("test-only-key-material", encoding="utf-8")
     result = sync.deliver_to_azure(
-        tmp_path / "fixture.tgz", {"test.json": "a" * 64}, host="both", ssh_key=str(key)
+        tmp_path / "fixture.tgz", {"test.json": "a" * 64}, host="both", ssh_key=str(key),
+        connect_timeout_s=60,
     )
     assert result["node"] == "azure_dual"
     assert result["sha256_verified"] is True
@@ -229,6 +230,7 @@ def test_dual_azure_delivery_uses_current_hosts_and_explicit_key(tmp_path, monke
     for host in ("azureuser@172.191.172.47", "azureuser@20.83.33.78"):
         assert sum(any(host in arg for arg in argv) for argv in commands) == 2
     assert all("-i" in argv and str(key) in argv for argv in commands)
+    assert all("ConnectTimeout=60" in argv for argv in commands)
     assert all("gcloud" not in argv for argv in commands)
 
 

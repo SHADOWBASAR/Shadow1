@@ -328,11 +328,20 @@ def deliver_to_azure(
     host: str = DEFAULT_AZURE_HOST,
     *,
     ssh_key: str | None = None,
+    connect_timeout_s: int = 15,
 ) -> dict[str, Any]:
+    if not 1 <= connect_timeout_s <= 300:
+        raise ValueError("connect_timeout_s must be between 1 and 300 seconds")
     safe_host = _resolve_allowed_azure_host(host)
     if safe_host == "both":
-        primary = deliver_to_azure(tar_path, expected_hashes, host=DEFAULT_AZURE_HOST, ssh_key=ssh_key)
-        heavy = deliver_to_azure(tar_path, expected_hashes, host=DEFAULT_AZURE_HEAVY_HOST, ssh_key=ssh_key)
+        primary = deliver_to_azure(
+            tar_path, expected_hashes, host=DEFAULT_AZURE_HOST, ssh_key=ssh_key,
+            connect_timeout_s=connect_timeout_s,
+        )
+        heavy = deliver_to_azure(
+            tar_path, expected_hashes, host=DEFAULT_AZURE_HEAVY_HOST, ssh_key=ssh_key,
+            connect_timeout_s=connect_timeout_s,
+        )
         return {
             "node": "azure_dual",
             "targets": [primary, heavy],
@@ -340,12 +349,12 @@ def deliver_to_azure(
         }
     ssh_options = _azure_ssh_options(ssh_key)
     subprocess.run(
-        ["scp", *ssh_options, "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", str(tar_path), f"{safe_host}:/tmp/pkg85_jetson_bundle.tgz"],
+        ["scp", *ssh_options, "-o", "BatchMode=yes", "-o", f"ConnectTimeout={connect_timeout_s}", "--", str(tar_path), f"{safe_host}:/tmp/pkg85_jetson_bundle.tgz"],
         check=True,
         stdin=subprocess.DEVNULL,
     )
     proc = subprocess.run(
-        ["ssh", *ssh_options, "-n", "-o", "BatchMode=yes", "-o", "ConnectTimeout=15", "--", safe_host, _remote_install_script()],
+        ["ssh", *ssh_options, "-n", "-o", "BatchMode=yes", "-o", f"ConnectTimeout={connect_timeout_s}", "--", safe_host, _remote_install_script()],
         check=True,
         capture_output=True,
         text=True,
@@ -435,6 +444,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--jetson-host", default=DEFAULT_JETSON_HOST)
     parser.add_argument("--azure-host", default="both")
     parser.add_argument("--azure-ssh-key", default=os.environ.get("SHADOW_AZURE_SSH_KEY") or None)
+    parser.add_argument(
+        "--ssh-connect-timeout",
+        type=int,
+        default=int(os.environ.get("SHADOW_AZURE_SSH_CONNECT_TIMEOUT", "15")),
+    )
     parser.add_argument("--gcp-instance", default=DEFAULT_GCP_INSTANCE)
     parser.add_argument("--skip-azure", action="store_true")
     parser.add_argument("--skip-gcp", action="store_true")
@@ -474,7 +488,8 @@ def main(argv: list[str] | None = None) -> int:
         deliveries: dict[str, Any] = {}
         if not args.skip_azure:
             deliveries["azure"] = deliver_to_azure(
-                tar_path, expected_hashes, host=azure_host, ssh_key=args.azure_ssh_key
+                tar_path, expected_hashes, host=azure_host, ssh_key=args.azure_ssh_key,
+                connect_timeout_s=args.ssh_connect_timeout,
             )
         if args.include_historical_gcp and not args.skip_gcp:
             deliveries["gcp"] = deliver_to_gcp(tar_path, expected_hashes, instance=gcp_instance)
