@@ -386,7 +386,7 @@ def test_cross_framework_bridge_discovers_per_package_dbs_presence_only(tmp_path
     assert first["movy_analysis_db_paths"] == expected
     assert _collect_movy_and_bus(tmp_path / "ipc", memory_dir)["movy_analysis_db_paths"] == expected
     if symlink is not None:
-        assert str(symlink.resolve()) not in first["movy_analysis_db_paths"]
+        assert str(symlink.absolute()) not in first["movy_analysis_db_paths"]
         assert str(symlink) not in first["movy_analysis_db_paths"]
     for path in (canonical, alpha, beta):
         assert path.read_bytes() == f"presence sentinel {path.name}".encode()

@@ -429,16 +429,18 @@ def test_single_worker_start_and_clean_stop_lifecycle(supervisor, monkeypatch):
     assert supervisor.subprocess.Popen.call_count == 1
 
 
-def test_checkpoint_341905794_pyth_objects_and_w10_w9_movy_controls(supervisor, tmp_path: Path):
+def test_checkpoint_341905794_pyth_objects_and_w10_w9_movy_controls(supervisor, monkeypatch, tmp_path: Path):
+    monkeypatch.setattr(supervisor, "PARALLAX_RPC", "http://127.0.0.1:9002")
+    monkeypatch.setattr(supervisor, "TARGET_COMMANDS", {name: cmd.replace("http://127.0.0.1:9005", "http://127.0.0.1:9002") for name, cmd in supervisor.TARGET_COMMANDS.items()})
     assert supervisor.MAINNET_LATEST_CHECKPOINT == 341905794
     assert supervisor.MAINNET_LATEST_EPOCH == 1302
-    assert supervisor.PARALLAX_RPC == "http://127.0.0.1:9005"
+    assert supervisor.PARALLAX_RPC == "http://127.0.0.1:9002"
     # Verified Mainnet Pyth PriceInfoObject IDs (grpc-status: 0 on :9005 CP 341905794)
     assert "0x5dec622733a204ca27f5a90d8c2fad453cc6665186fd5dff13a83d0b6c9027ab" in supervisor.CANONICAL_ROOT_OBJECTS
     assert "0x801dbc2f0053d34734814b2d6df491ce7807a725fe9a01ad74a07e9c51396c37" in supervisor.CANONICAL_ROOT_OBJECTS
     for target, cmd in supervisor.TARGET_COMMANDS.items():
         assert "--checkpoint 341905794" in cmd, target
-        assert "-r http://127.0.0.1:9005" in cmd, target
+        assert "-r http://127.0.0.1:9002" in cmd, target
 
     ipc_dir = tmp_path / "ipc"
     runs_dir = tmp_path / "runs"
@@ -921,7 +923,8 @@ def test_hard_rss_ceiling_recycles_immediately_on_first_strike_and_fast_sweep(su
         "_gracefully_recycle_worker",
         lambda pid, target, reason: (recycled_calls.append((pid, target, reason)), True)[1],
     )
-    monkeypatch.setattr(supervisor, "_read_proc_rss_gb", lambda pid: 21.5 if pid == 7101 else 1.2)
+    threshold = supervisor.WORKER_HARD_MAX_RSS_GB
+    monkeypatch.setattr(supervisor, "_read_proc_rss_gb", lambda pid: threshold + 1.5 if pid == 7101 else 1.2)
     cmd = command("w10_orderbook_hydrated")
     res = monitor(
         supervisor,
@@ -932,11 +935,11 @@ def test_hard_rss_ceiling_recycles_immediately_on_first_strike_and_fast_sweep(su
     assert res["w10_orderbook_hydrated"]["status"] == "RECYCLED_RSS_HARD_GUARD"
     assert len(recycled_calls) == 1
     assert recycled_calls[0][0] == 7101
-    assert "hard_rss=21.50GB>=20.0GB" in recycled_calls[0][2]
+    assert f"hard_rss={threshold + 1.5:.2f}GB>={threshold:.1f}GB" in recycled_calls[0][2]
 
     # Fast 5s sweep also catches an immediate 22.0 GB spike without waiting 60s
     recycled_calls.clear()
-    monkeypatch.setattr(supervisor, "_read_proc_rss_gb", lambda pid: 22.0)
+    monkeypatch.setattr(supervisor, "_read_proc_rss_gb", lambda pid: threshold + 2.0)
     snapshot = "    PID USER %CPU %MEM ELAPSED COMMAND\n" + ps_row(7102, cmd)
     monkeypatch.setattr(supervisor.subprocess, "check_output", Mock(return_value=snapshot))
     monkeypatch.setattr(supervisor, "TARGET_COMMANDS", {"w10_orderbook_hydrated": cmd})

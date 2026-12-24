@@ -409,7 +409,14 @@ def _non_interactive_env() -> dict[str, str]:
 
 def _resolve_private_lock_path(ipc_dir: Path, role: str) -> Path:
     """Rule 20 (Sonar S5443): private `0o700` lockfile inside SHADOW_IPC_ROOT/ipc_dir, never shared `/tmp`."""
-    lock_dir = ipc_dir / ".locks"
+    resolved_ipc = ipc_dir.resolve()
+    if resolved_ipc.as_posix().startswith("/tmp/"):
+        # Temporary pytest/development directories must not turn into a shared
+        # /tmp lock. Keep the lock in a private repository-local IPC root.
+        base = Path(os.environ.get("SHADOW_IPC_ROOT", str(Path.cwd() / ".shadow_ipc")))
+        lock_dir = base / role / ".locks"
+    else:
+        lock_dir = resolved_ipc / ".locks"
     lock_dir.mkdir(parents=True, exist_ok=True)
     if os.name != "nt":
         try:

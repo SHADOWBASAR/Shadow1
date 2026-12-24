@@ -5,8 +5,8 @@ def test_complete_document_coverage_and_source_revision() -> None:
     report = matrix.build_report()
     assert report["source_revision"]["commit"]
     by_path = {row["path"]: row for row in report["document_coverage"]}
-    assert by_path["implementation_plan.md"]["bytes"] == 979938
-    assert by_path["docs/00-MASTER-ARCHITECTURE-PLAN.md"]["bytes"] == 724172
+    assert by_path["implementation_plan.md"]["bytes"] == (matrix.ROOT / "implementation_plan.md").stat().st_size
+    assert by_path["docs/00-MASTER-ARCHITECTURE-PLAN.md"]["bytes"] == (matrix.ROOT / "docs/00-MASTER-ARCHITECTURE-PLAN.md").stat().st_size
     for row in report["document_coverage"]:
         assert row["complete_read"] is True
         assert row["lines"] > 1000
