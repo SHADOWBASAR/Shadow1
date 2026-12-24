@@ -54,12 +54,6 @@ flate2 = "1.0"
 # it as sqlite3.dll into a lib dir and build with
 # LIBSQLITE3_SYS_USE_PKG_CONFIG=1 + SQLITE3_LIB_DIR=<dir> (and <dir> on PATH at
 # runtime, e.g. for cargo test).
-[target.'cfg(unix)'.dependencies]
-rusqlite = { version = "0.31.0", default-features = false, features = ["bundled"] }
-
-[target.'cfg(windows)'.dependencies]
-rusqlite = { version = "0.31.0", default-features = false, features = ["modern_sqlite"] }
-
 # Local Crates (16 active in crates/*; all 8 Denksystem/Graph crates restored and wired in PKG-15)
 shadow-campaign-controller = { path = "../crates/campaign-controller" }
 shadow-capability-registry = { path = "../crates/capability-registry" }
@@ -101,4 +95,13 @@ path = "src/main.rs"
 [lib]
 name = "shadow_rust_controller"
 path = "src/lib.rs"
+
+# Keep platform-specific dependencies after the unconditional local crates.
+# Otherwise every local crate above would remain scoped to cfg(windows) on
+# Linux and the controller would compile without its bound workspace crates.
+[target.'cfg(unix)'.dependencies]
+rusqlite = { version = "0.31.0", default-features = false, features = ["bundled"] }
+
+[target.'cfg(windows)'.dependencies]
+rusqlite = { version = "0.31.0", default-features = false, features = ["modern_sqlite"] }
 
