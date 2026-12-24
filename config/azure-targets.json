@@ -1,19 +1,19 @@
 {
   "schema_version": 2,
   "verified_on": "2026-12-24",
-  "status": "PKG148_SOURCE_AND_RUNTIME_ACCEPTANCE_IN_PROGRESS_AZURE_ONLY",
-  "source_revision": "PENDING_PKG148_FINAL_COMMIT",
+  "status": "PKG148_SOURCE_INTEGRATION_COMPLETE_RUNTIME_ACCEPTANCE_OPEN_AZURE_ONLY",
+  "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
   "runtime_health": {
     "verified_on": "2026-12-24",
     "observed_at_utc": "2026-12-24T02:04:00Z",
-    "source_revision": "PENDING_PKG148_FINAL_COMMIT",
+    "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
     "primary": "172.191.172.47 HEAD 22f4fa7d; 11 sui fuzz/1 defunct; load 7.83/8; 13.5GB used/50.8GB available; Pyth 8/11; Neo4j 763 nodes/426 relationships; hydration 6; gRPC :9002/:9006",
     "heavy_verifier": "20.83.33.78 HEAD 46516c41; 1 sui fuzz-one/0 defunct; load 1.73/8; 4.8GB used/59.5GB available; Pyth 0/1; Neo4j 3060 nodes/635 relationships; hydration 0; gRPC :9002/:9006; all nine permitted non-fuzz subcommands not yet accepted",
     "graph_and_feedback": "cpg_ast_facts=0, kuzu_dg_edges=0, Knowdit SKIPPED_NO_NEO4J_PASSWORD; full Writer->Reader->Effect chain open; Neo4j reader counts are not Cognee acceptance",
     "replacement_task": "PKG-148 final Ladybug suite/review/commit/push/CI, dual-Azure deployment and runtime feedback verification in progress; no E2/E3 or full-loop promotion",
     "note": "Additive health readback; process names, listeners and reader counts do not imply runtime, E2/E3, Cognee or full-loop acceptance"
   },
-  "active_note": "PKG-148 Dual-Azure topology: Azure resource vm2 with guest hostname shadow-azure-primary (172.191.172.47, Sub 40b755f7-9d78-42f0-aff7-fd39635569ae, RG shad2333, eastus, Standard_E8bds_v6) & Heavy Verifier shadow-vm2-replacement (20.83.33.78, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73, RG shads, centralus, Standard_E8ds_v6); previous Primary 20.91.202.61 remains blocked/historical; all GCP runtime is historical; 40.90.237.97 and 20.55.83.42 archived. Final source_revision and deployment acceptance remain open.",
+  "active_note": "PKG-148 Dual-Azure topology: Azure resource vm2 with guest hostname shadow-azure-primary (172.191.172.47, Sub 40b755f7-9d78-42f0-aff7-fd39635569ae, RG shad2333, eastus, Standard_E8bds_v6) & Heavy Verifier shadow-vm2-replacement (20.83.33.78, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73, RG shads, centralus, Standard_E8ds_v6); previous Primary 20.91.202.61 remains blocked/historical; all GCP runtime is historical; 40.90.237.97 and 20.55.83.42 archived. Source revision is bound; deployment acceptance remains open.",
   "cloud_provider": "azure",
   "artifact_sync": {
     "storage_account": "stshadow22220783ba",

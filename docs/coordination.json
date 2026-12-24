@@ -5,7 +5,7 @@
   "authority": "Project Owner (User) holds final scope/VM/DB release authority; shadow-coordinator assigns disjoint single-writer file claims; GitHub Copilot owns W1 cloud migration/cost sign-off; Codex maintains :9101 exporter contract.",
   "historical_authority_20261119": "user latest instruction: GitHub Copilot owns migration; Codex coordinates, no duplicate cloud writes",
   "worktrees": {
-    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration; OpenClaw PKG-148 writes isolated in Shadow1-openclaw-wt, source_revision=PENDING_PKG148_FINAL_COMMIT)",
+    "development_checkout": "C:/Users/User/Desktop/Shadow1 (branch feat/movy-01-06-integration; OpenClaw PKG-148 writes isolated in Shadow1-openclaw-wt, source_revision=e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e)",
     "gate_and_ci_checkout": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe (synced to 10de39b5, GitHub CI, GitLab 6-Stage CI, SonarQube PR #3)",
     "protected_main_checkout": "C:/Users/User/Desktop/Shadow1-main (branch main, HEAD 0ab16baa)",
     "azure_staging_and_prod": "PKG-148 Dual-Azure: Primary Azure resource vm2 / guest shadow-azure-primary 172.191.172.47 (eastus) & heavy verifier shadow-vm2-replacement 20.83.33.78 (centralus); previous Primary 20.91.202.61 and GCP/legacy addresses are historical",
@@ -297,7 +297,7 @@
     "updated_at": "2026-12-24T02:17:00Z",
     "branch": "feat/openclaw-sync",
     "target_branch": "feat/movy-01-06-integration",
-    "source_revision": "PENDING_PKG148_FINAL_COMMIT",
+    "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
     "desktop_head": "92a676315d2381f561f59a7a18a404b909fe327e",
     "main_worktree_head": "0ab16baa",
     "vm_checkout": "PKG-148 live observation 2026-12-24 02:04 UTC: Primary 172.191.172.47 HEAD 22f4fa7d, 11 sui fuzz/1 defunct, load 7.83/8, 13.5GB used/50.8GB available, Pyth 8/11, Neo4j 763/426, hydration 6; VM2 20.83.33.78 HEAD 46516c41, 1 sui fuzz-one/0 defunct, load 1.73/8, 4.8GB used/59.5GB available, Pyth 0/1, Neo4j 3060/635, hydration 0. Both gRPC :9002/:9006; cpg_ast_facts=0, kuzu_dg_edges=0, Knowdit SKIPPED_NO_NEO4J_PASSWORD; full Writer->Reader->Effect acceptance open. Previous Primary/GCP targets are historical.",
@@ -315,8 +315,8 @@
     "execution_mode": "EXECUTION-FIRST-20261121",
     "next_action": "Finish the complete Ladybug suite and independent final review, then commit/push/read CI on the final SHA. Deploy that accepted revision to both Azure VMs with backup/rollback and full Rust/Python binaries/services; prove graph before/after readers, all nine permitted VM2 non-fuzz subcommands, protocol replay and Writer->Reader->Effect. Keep independent E2/E3 signoffs, historical read-only export/migration and Cognee/Elastic/SonarQube gates separate; E2=0 accepted, E3=0, full_loop_accepted=false.",
     "execution_priority": "PKG-148 source artifacts cover 144 capabilities and 25 Rust/14 Python modules with 105 call edges/21 dataflows; final tests are 285 Python passed/4 skipped, Rust 59/59, Ladybug 30/30 plus schema isolation 6/6, cargo check/guard exit 0 and independent review PASS. Live 02:04 UTC process/reader observations are not runtime acceptance. Preserve foreign dirty files, all databases/graphs and the 28-crate/monitor floor; no cloud import or E2/E3 promotion.",
-    "integration_readback": "source_revision=PENDING_PKG148_FINAL_COMMIT; base_head=92a676315d2381f561f59a7a18a404b909fe327e only. Final review/commit/push/CI are open. Live Primary=172.191.172.47 HEAD 22f4fa7d and VM2=20.83.33.78 HEAD 46516c41 at 02:04 UTC; both gRPC :9002/:9006, cpg_ast_facts=0, kuzu_dg_edges=0, Knowdit SKIPPED_NO_NEO4J_PASSWORD, full Writer->Reader->Effect chain open. Native OpenClaw Memory/Workboard remains active; healthy migrated Cognee/Neo4j does not authorize a backend switch or constitute Cognee acceptance. E2=0 accepted, E3=0, full_loop_accepted=false",
-    "source_head_semantics": "desktop_head/git_head identify the observed PKG-148 documentation base only. source_revision remains PENDING_PKG148_FINAL_COMMIT until the coordinator binds the reviewed final commit; guest HEAD values are separate live observations and never substitutes for the final source revision.",
+    "integration_readback": "source_revision=e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e; base_head=92a676315d2381f561f59a7a18a404b909fe327e. Source commit and independent review are complete; push/CI and runtime acceptance remain open. Live Primary=172.191.172.47 HEAD 22f4fa7d and VM2=20.83.33.78 HEAD 46516c41 at 02:04 UTC; both gRPC :9002/:9006, cpg_ast_facts=0, kuzu_dg_edges=0, Knowdit SKIPPED_NO_NEO4J_PASSWORD, full Writer->Reader->Effect chain open. Native OpenClaw Memory/Workboard remains active; healthy migrated Cognee/Neo4j does not authorize a backend switch or constitute Cognee acceptance. E2=0 accepted, E3=0, full_loop_accepted=false",
+    "source_head_semantics": "desktop_head/git_head identify the reviewed PKG-148 source commit e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e. Guest HEAD values are separate live observations and never substitutes for the final source revision.",
     "pre_approval_and_prohibitions_20261121": {
       "spec": "EXECUTION-FIRST-20261121",
       "workflow": "Take next PKG-xx -> claim disjoint files (1 writer per file/service/DB) -> read code (reuse before rebuild) -> implement -> local tests -> VM build/test on shadow-control (single build-owner) -> canary deploy with backup+rollback & restart ONLY affected shadow-*-service + readback/effect check -> 8-link evidence in progress -> next package",
@@ -1060,7 +1060,7 @@
     "central_schemas_dir": "schemas/README.md",
     "active_pkg": "PKG-148",
     "completed_through_pkg": "PKG-147",
-    "git_head": "92a67631",
+    "git_head": "e6bbd30f",
     "pkg75_77_azure_jetson_warp_and_ci_2026_12_06": {
       "head": "4ec093534476ea0e6b8ee73ee1d37316ebbc2b90",
       "github_ci": "47648790655 (4/4 success + Clean Index Gate)",
@@ -1335,8 +1335,8 @@
   },
   "active_pkg": "PKG-148",
   "completed_through_pkg": "PKG-147",
-  "git_head": "92a67631",
-  "git_head_full": "92a676315d2381f561f59a7a18a404b909fe327e",
-  "source_revision": "PENDING_PKG148_FINAL_COMMIT",
+  "git_head": "e6bbd30f",
+  "git_head_full": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
+  "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
   "version": "v27.3"
 }

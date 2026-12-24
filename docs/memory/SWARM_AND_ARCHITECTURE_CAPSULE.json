@@ -15,7 +15,7 @@
     "antigravity_status": "PAUSED_BY_OWNER_FOR_THIS_TAKEOVER",
     "active_azure_primary": "vm2 / shadow-azure-primary 172.191.172.47 (eastus)",
     "active_azure_heavy": "shadow-vm2-replacement 20.83.33.78 (centralus; PKG-146 replacement)",
-    "runtime_acceptance": "PKG-148_SOURCE_AND_RUNTIME_ACCEPTANCE_IN_PROGRESS; final review/commit/push/CI and dual-Azure Writer->Reader->Effect acceptance open; E2=0 accepted, E3=0, full_loop_accepted=false"
+    "runtime_acceptance": "PKG-148_SOURCE_INTEGRATION_COMPLETE; push/CI and dual-Azure Writer->Reader->Effect acceptance open; E2=0 accepted, E3=0, full_loop_accepted=false"
   },
   "governance_and_protection": {
     "swarm_protection_laws": "F-27 / F-28 (Never kill agents; preserve 28 local crates, pub mod monitor, Opus graphs)",
@@ -40,7 +40,7 @@
       "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
       "branch": "feat/openclaw-sync",
       "base_head": "92a676315d2381f561f59a7a18a404b909fe327e",
-      "source_revision": "PENDING_PKG148_FINAL_COMMIT"
+      "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e"
     },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
@@ -196,9 +196,9 @@
     "evidence": "E2=0, E3=0, full_loop_accepted=false"
   },
   "pkg148_current_2026_12_24": {
-    "source_revision": "PENDING_PKG148_FINAL_COMMIT",
+    "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
     "base_head": "92a676315d2381f561f59a7a18a404b909fe327e",
-    "status": "SOURCE_AND_RUNTIME_DOCUMENTATION_IN_PROGRESS",
+    "status": "SOURCE_INTEGRATION_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
     "status_report": "docs/reports/2026-12-24-pkg148-runtime-and-todo.md",
     "status_json": "docs/reports/2026-12-24-pkg148-runtime-and-todo.json",
     "architecture_gap_matrix": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json (144 capabilities)",

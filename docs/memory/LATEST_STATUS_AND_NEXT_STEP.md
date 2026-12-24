@@ -2,7 +2,7 @@
 
 ## Aktueller OpenClaw-Einstieg – PKG-148, 24.12.2026
 
-**Source-Revision:** `PENDING_PKG148_FINAL_COMMIT` auf Worktree-Basis `92a676315d2381f561f59a7a18a404b909fe327e` (`feat/openclaw-sync`). Der Coordinator bindet den finalen Commit erst nach vollständigem Ladybug-Lauf und unabhängigem Review. **Status:** `SOURCE_AND_RUNTIME_DOCUMENTATION_IN_PROGRESS`; akzeptiert **E2=0**, **E3=0**, `full_loop_accepted=false`. Die neue kanonische Einstiegs- und TODO-Karte ist [PKG-148 Runtime SSOT und TODO](../reports/2026-12-24-pkg148-runtime-and-todo.md#pkg-148-runtime-ssot-und-todo), maschinenlesbar als [JSON](../reports/2026-12-24-pkg148-runtime-and-todo.json).
+**Source-Revision:** `e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e` auf `feat/openclaw-sync`. Ladybug-Lauf und unabhängige Endreview sind abgeschlossen. **Status:** `SOURCE_INTEGRATION_COMPLETE_RUNTIME_ACCEPTANCE_OPEN`; akzeptiert **E2=0**, **E3=0**, `full_loop_accepted=false`. Die neue kanonische Einstiegs- und TODO-Karte ist [PKG-148 Runtime SSOT und TODO](../reports/2026-12-24-pkg148-runtime-and-todo.md#pkg-148-runtime-ssot-und-todo), maschinenlesbar als [JSON](../reports/2026-12-24-pkg148-runtime-and-todo.json).
 
 ### Quellstand
 

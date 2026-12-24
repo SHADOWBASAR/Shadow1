@@ -1,7 +1,7 @@
 {
   "schema_version": "openclaw-queue-v1",
   "generated_at_utc": "2026-12-24T02:17:00Z",
-  "source_revision": "PENDING_PKG148_FINAL_COMMIT",
+  "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
   "native_workboard": {
     "card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
     "detail_card_id": "eff9bc54",
@@ -14,21 +14,21 @@
     "note": "Native OpenClaw Memory/Workboard remains active. Migrated Cognee plugin/Neo4j on Ubuntu is healthy, but no unreviewed backend switch is allowed and Neo4j reader counts are not Cognee acceptance"
   },
   "agent_model_policy": {
-    "coordinator": "azure-kihaupt/FW-Kimi-K3.1-Pro",
-    "specialists": "azure-kihaupt/FW-GLM-5.3",
+    "coordinator": "azure-fvghghgfhg/FW-Kimi-K3.1-Pro",
+    "specialists": "azure-fvghghgfhg/FW-GLM-5.3",
     "scope": "Movy beyond fuzzing, Move/frameworks, Ladybug and other graphs, Cognee ECL, Leontief/UCB feedback and domain knowledge"
   },
   "current_task": {
     "id": "PKG-148",
-    "state": "SOURCE_AND_RUNTIME_DOCUMENTATION_IN_PROGRESS",
+    "state": "SOURCE_INTEGRATION_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
     "branch": "feat/openclaw-sync",
     "target_branch": "feat/movy-01-06-integration",
     "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
     "base_commit": "92a676315d2381f561f59a7a18a404b909fe327e",
-    "source_revision": "PENDING_PKG148_FINAL_COMMIT",
+    "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
     "ladybug_suite": "PASS: 30 passed plus schema isolation 6/6",
     "final_independent_review": "PASS (V7 plus WAL/TTL follow-ups)",
-    "commit_push_ci": "OPEN"
+    "commit_push_ci": "IN_PROGRESS"
   },
   "status_report_path": "docs/reports/2026-12-24-pkg148-runtime-and-todo.md",
   "status_json_path": "docs/reports/2026-12-24-pkg148-runtime-and-todo.json",

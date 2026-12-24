@@ -1,8 +1,8 @@
 {
   "schema_version": "pkg148-architecture-gap-matrix-v1",
-  "generated_at_utc": "2026-12-24T21:47:47.040927+00:00",
+  "generated_at_utc": "2026-12-24T22:20:43.130757+00:00",
   "source_revision": {
-    "commit": "92a676315d2381f561f59a7a18a404b909fe327e",
+    "commit": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
     "worktree_dirty": true
   },
   "active_topology": {

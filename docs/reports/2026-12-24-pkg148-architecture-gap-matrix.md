@@ -1,6 +1,6 @@
 # PKG-148 — Vollständige Architektur- und Gap-Matrix
 
-**Source-HEAD:** 92a676315d2381f561f59a7a18a404b909fe327e
+**Source-HEAD:** e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e
 **Aktive Topologie:** Primary 172.191.172.47, Heavy Verifier 20.83.33.78; GCP nur historisch.
 **Evidenzgrenze:** E1=Kandidat, E2=technischer Zeuge mit offenem Signoff, E3=0, full_loop_accepted=false.
 

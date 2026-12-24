@@ -1643,8 +1643,8 @@
   },
   "active_pkg": "PKG-148",
   "completed_through_pkg": "PKG-147",
-  "git_head": "92a67631",
-  "git_head_full": "92a676315d2381f561f59a7a18a404b909fe327e",
+  "git_head": "e6bbd30f",
+  "git_head_full": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
   "pkg70_anchor_20261129": {
     "active_pkg": "PKG-70",
     "completed_through_pkg": "PKG-69",
@@ -2646,8 +2646,8 @@
     "version": "v27.3",
     "pkg_range": "PKG-148",
     "stage": "STAGE-28B-RUNTIME-CONTINUATION",
-    "status": "SOURCE_AND_RUNTIME_DOCUMENTATION_IN_PROGRESS",
-    "source_revision": "PENDING_PKG148_FINAL_COMMIT",
+    "status": "SOURCE_INTEGRATION_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
+    "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
     "base_head": "92a676315d2381f561f59a7a18a404b909fe327e",
     "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt (feat/openclaw-sync)",
     "status_report": "docs/reports/2026-12-24-pkg148-runtime-and-todo.md",
@@ -2663,7 +2663,7 @@
       "protection_guard": "exit 0; 28 bound local crates and pub mod monitor preserved",
       "ladybug_suite": "PASS: 30 passed plus schema isolation 6/6",
       "final_independent_review": "PASS (V7 plus WAL/TTL follow-ups)",
-      "commit_push_ci": "OPEN; bind to final source_revision only"
+      "commit_push_ci": "IN_PROGRESS; bind to final source_revision only"
     },
     "live_observed_at_utc": "2026-12-24T02:04:00Z",
     "active_topology": {

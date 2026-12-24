@@ -2,9 +2,9 @@
 
 - **Stand:** 2026-12-24; Live-Momentaufnahme **02:04 UTC**
 - **Task:** `PKG148-SSOT-RUNTIME-DOCS`
-- **Source-Revision:** `PENDING_PKG148_FINAL_COMMIT`
+- **Source-Revision:** `e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e`
 - **Worktree-Basis:** `92a676315d2381f561f59a7a18a404b909fe327e` auf `feat/openclaw-sync`; dies ist nicht der spätere finale PKG-148-Commit.
-- **Status:** `SOURCE_AND_RUNTIME_DOCUMENTATION_IN_PROGRESS`
+- **Status:** `SOURCE_INTEGRATION_COMPLETE_RUNTIME_ACCEPTANCE_OPEN`
 - **Abnahmegrenze:** akzeptiert **E2=0**, **E3=0**, `full_loop_accepted=false`; unabhängige E2-/E3-Signoffs und die volle Writer→Reader→Effect-Kette bleiben offen.
 
 Diese Karte ergänzt die bisherigen Berichte additiv. Sie kürzt keine Masterpläne, importiert keine Cloud-Bestände und macht aus Prozessnamen, Listenern oder alten Funden keine aktuelle Runtime-/Finding-Abnahme. Der Coordinator setzt die endgültige Source-Revision nach Review und Commit.

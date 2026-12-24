@@ -1,8 +1,8 @@
 {
   "task_id": "PKG-148-TREE-SITTER-MOVE-AST-20261224",
   "schema_version": "pkg148-framework-function-map-v2",
-  "generated_at": "2026-12-24T21:47:45+00:00",
-  "generated_at_utc": "2026-12-24T21:47:45+00:00",
+  "generated_at": "2026-12-24T22:20:42+00:00",
+  "generated_at_utc": "2026-12-24T22:20:42+00:00",
   "categories": [
     "movy_v0_0_4",
     "bus_ipc",
@@ -40,7 +40,7 @@
     },
     "canonical_index_rebuilt": false,
     "second_full_scan": false,
-    "checkout_head_observed": "92a676315d2381f561f59a7a18a404b909fe327e",
+    "checkout_head_observed": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
     "index_differs_from_checkout_head": true
   },
   "index_counts": {
@@ -64,49 +64,11 @@
     "blast_radius_view_entries": 13
   },
   "checkout_observation": {
-    "head": "92a676315d2381f561f59a7a18a404b909fe327e",
+    "head": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
     "branch": "feat/openclaw-sync",
     "dirty": true,
-    "diff_base": "92a676315d2381f561f59a7a18a404b909fe327e",
-    "diff_paths": [
-      "config/azure-targets.json",
-      "docs/coordination.json",
-      "docs/memory/LATEST_STATUS_AND_NEXT_STEP.md",
-      "docs/memory/SWARM_AND_ARCHITECTURE_CAPSULE.json",
-      "docs/openclaw_queue.json",
-      "docs/progress.json",
-      "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json",
-      "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.md",
-      "docs/reports/2026-12-24-pkg148-framework-function-map.json",
-      "docs/reports/2026-12-24-pkg148-framework-function-map.md",
-      "docs/reports/2026-12-24-pkg148-runtime-and-todo.json",
-      "docs/reports/2026-12-24-pkg148-runtime-and-todo.md",
-      "edge_memory/ladybug_graph_engine.py",
-      "research/quality_atlas/release_learning.py",
-      "rust_controller/Cargo.lock",
-      "rust_controller/Cargo.toml",
-      "rust_controller/src/main.rs",
-      "rust_controller/src/mission_filter.rs",
-      "rust_controller/src/scheduler_mmode.rs",
-      "rust_controller/src/vm_execution_bridge.rs",
-      "rust_controller/tests/pkg148_async_io.rs",
-      "rust_controller/tests/pkg148_leontief_ucb.rs",
-      "rust_controller/tests/pkg148_live_feedback.rs",
-      "scripts/indexing/build_architecture_gap_matrix.py",
-      "scripts/indexing/build_framework_function_map.py",
-      "scripts/indexing/move_tree_sitter_probe.py",
-      "scripts/movy_dual_solver_sync_orchestrator.py",
-      "scripts/ops/bootstrap_azure_vm_observability_and_openclaw_node.sh",
-      "scripts/ops/shadow_multi_graph_feedback_daemon.py",
-      "tests/test_architecture_gap_matrix.py",
-      "tests/test_framework_function_map.py",
-      "tests/test_ladybug_ast_cfg_cpg_ingest.py",
-      "tests/test_move_tree_sitter_probe.py",
-      "tests/test_movy_process_supervision.py",
-      "tests/test_movy_repo_info_reader_wiring.py",
-      "tests/test_pkg148_leontief_ucb.py",
-      "tests/test_pkg148_live_feedback.py"
-    ],
+    "diff_base": "worktree+index",
+    "diff_paths": [],
     "observation": "read-only checkout observation; not a runtime acceptance"
   },
   "tree_sitter_backend": {
@@ -394,7 +356,7 @@
     "host_generation_probe": {
       "task_id": "PKG-148-TREE-SITTER-MOVE-AST-20261224",
       "probe_schema_version": "pkg148-move-tree-sitter-probe-v1",
-      "generated_at_utc": "2026-12-24T21:47:45+00:00",
+      "generated_at_utc": "2026-12-24T22:20:41+00:00",
       "probe_scope": "real_parse_of_repository_move_modules",
       "platform": {
         "python_version": "3.12.15",
@@ -780,7 +742,7 @@
     "host_generation_probe": {
       "task_id": "PKG-148-TREE-SITTER-MOVE-AST-20261224",
       "probe_schema_version": "pkg148-move-tree-sitter-probe-v1",
-      "generated_at_utc": "2026-12-24T21:47:45+00:00",
+      "generated_at_utc": "2026-12-24T22:20:41+00:00",
       "probe_scope": "real_parse_of_repository_move_modules",
       "platform": {
         "python_version": "3.12.15",
@@ -10734,10 +10696,8 @@
     ]
   },
   "per_package_reader": {
-    "present_in_current_diff": true,
-    "current_diff_paths": [
-      "scripts/movy_dual_solver_sync_orchestrator.py"
-    ],
+    "present_in_current_diff": false,
+    "current_diff_paths": [],
     "exporter": [
       {
         "path": "external_frameworks/movy/crates/movy-analysis/src/export_package_structure.rs",
@@ -10888,7 +10848,7 @@
       "contract/function/function_call/move_struct/contract_functions"
     ],
     "effect": "One package walk writes the graph-reader snapshot; Python adapter reads one SQLite snapshot with URI mode=ro and query_only, without opening a live graph store",
-    "diff_note": "Per-package reader paths occur in current diff; index-missing new functions remain line-less diff references"
+    "diff_note": "No new per-package reader change is present in the current diff"
   },
   "infrastructure": {
     "azure_replacement_vm": [

@@ -3,15 +3,15 @@
   "task_id": "PKG-148",
   "generated_at_utc": "2026-12-24T02:17:00Z",
   "live_observed_at_utc": "2026-12-24T02:04:00Z",
-  "status": "SOURCE_AND_RUNTIME_DOCUMENTATION_IN_PROGRESS",
-  "source_revision": "PENDING_PKG148_FINAL_COMMIT",
+  "status": "SOURCE_INTEGRATION_COMPLETE_RUNTIME_ACCEPTANCE_OPEN",
+  "source_revision": "e6bbd30f9e5dc1a6c344b0ed56b6b39f47fb0d9e",
   "worktree": {
     "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
     "branch": "feat/openclaw-sync",
     "base_head": "92a676315d2381f561f59a7a18a404b909fe327e",
-    "final_commit_pending": true,
-    "commit_push_ci": "OPEN",
-    "note": "base_head is the observed documentation baseline, not the final PKG-148 source revision; the coordinator binds the final commit later"
+    "final_commit_pending": false,
+    "commit_push_ci": "IN_PROGRESS",
+    "note": "base_head is the observed documentation baseline; source_revision is the reviewed final PKG-148 source commit"
   },
   "coordination": {
     "coordinator_card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
