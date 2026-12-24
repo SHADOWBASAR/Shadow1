@@ -159,6 +159,15 @@ def test_multi_package_sync_scopes_ids_generations_and_idempotency(monkeypatch, 
             neo4j_calls.append((query, params))
             return SimpleNamespace(single=lambda: {"total": 0})
 
+        def execute_write(self, work):
+            # PKG-148 CR4 contract migration to the new transaction API: the
+            # package-scoped CALLS replacement (DELETE + MERGE) now runs inside ONE
+            # execute_write transaction.  The fake session doubles as the
+            # transaction object, so work(self) records the identical statement
+            # sequence through run and every assertion below keeps holding (no
+            # production weakening, no lost old CALLS edges).
+            return work(self)
+
     class FakeDriver:
         def session(self):
             return FakeSession()

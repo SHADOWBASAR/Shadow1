@@ -603,6 +603,28 @@ _WORKER_RESTART_FAILURES: dict[str, int] = {}
 _WORKER_RESTART_BACKOFF_UNTIL: dict[str, float] = {}
 _WORKER_CRASH_RESTARTS: dict[str, int] = {}
 _WORKER_LAST_SPAWN_ERROR: dict[str, str] = {}
+# PKG-148 R3: exact argv reserved for each running generation and its owned child.
+# PKG-148 CR2: a reservation is bound to the PID of the process that owns its
+# generation (spawned child or adopted RUNNING export).  A late-reaped exit of a
+# REPLACED worker (A) must never remove the reservation of its successor (B).
+_WORKER_LAUNCH_ARGV: dict[str, list[str]] = {}
+_WORKER_LAUNCH_ARGV_PID: dict[str, int] = {}
+_WORKER_CHILD_LAUNCH_ARGV: dict[int, list[str]] = {}
+# PKG-148: targets spawned without --time-limit (one-shot non-fuzz Movy workers).
+_WORKER_ONESHOT_TARGETS: set[str] = set()
+# PKG-148 CR: per-generation export lifecycle for fail-closed graph-writer gating.
+# The Rust exporter commits init_schema, the call graph, and the package structure in
+# SEPARATE transactions (knowdit-repo-model 0.6.0 repo.rs::write_repo_info ->
+# write_call_graph + write_package_structure) and writes no in-DB completion marker,
+# so a concurrent reader can observe a schema-only or call-graph-only snapshot that
+# already passes adapter validation. Only an exited-0 AND fully validated generation
+# is ever released to a graph writer; unproven generations are withheld fail-closed.
+_INFLIGHT_EXPORT_DB_PATHS: set[str] = set()
+_FAILED_EXPORT_DB_PATHS: set[str] = set()
+_VALIDATED_EXPORT_DB_PATHS: set[str] = set()
+# PKG-148 CR: honest per-pass report of export workers that could not even be built
+# (e.g. unwritable analysis dir); consumed by the process monitor status.
+_EXPORT_BUILD_FAILURES: dict[str, dict] = {}
 _LAST_KUZU_SYNC_HASH: dict[str, str] = {}
 _LAST_LADYBUG_SYNC_HASH: dict[str, str] = {}
 
@@ -1190,8 +1212,47 @@ def _movy_output_dir(argv):
     return None
 
 
+def _movy_cli_subcommand(cmd_argv: Sequence[str]) -> str:
+    """Extract the Movy CLI subcommand from a movy argv: "fuzz", "fuzz-one", "test",
+    "build-deploy", "replay-seed", "static-analysis", "trace-tx", or "analysis"."""
+    if len(cmd_argv) >= 3 and cmd_argv[1] == "sui":
+        return str(cmd_argv[2])
+    if len(cmd_argv) >= 2 and cmd_argv[1] == "analysis":
+        return "analysis"
+    return ""
+
+
+def _movy_emits_eval_json(cmd_argv: Sequence[str]) -> bool:
+    """Return whether this Movy command writes `<output>/eval.json`.
+
+    The deployed Movy v0.0.4 source writes eval.json/eval.jsonl from
+    `movy-fuzz/src/operations/sui_fuzz.rs`; test, build-deploy, replay,
+    fuzz-one and analysis exports must not inherit the fuzz cold-start
+    watchdog merely because they are supervised by the same loop.
+    """
+    return len(cmd_argv) >= 3 and cmd_argv[1] == "sui" and cmd_argv[2] == "fuzz"
+
+
+def _movy_worker_anchor(cmd_argv: Sequence[str]) -> tuple:
+    """Stable per-worker identity for Movy subcommands WITHOUT -o/--output.
+
+    Output-dir workers are matched by ``output_dir``.  For every other worker the complete
+    argument vector after the subcommand is the identity: locals, RNG seeds, packages, txs,
+    database URLs and all other inputs must not collapse onto one running PID when several
+    configured targets use the same subcommand.
+    """
+    sub_path: list[str] = []
+    for tok in cmd_argv[1:]:
+        if tok.startswith("-"):
+            break
+        sub_path.append(str(tok))
+    arguments = tuple(str(tok) for tok in cmd_argv[len(sub_path) + 1 :])
+    return (tuple(sub_path), arguments)
+
+
 def _native_movy_processes(lines):
-    """Index actual fuzz, trace, concolic and static analysis executables by PID, excluding shell/grep wrappers."""
+    """Index actual fuzz, trace, concolic, static analysis, build-deploy and analysis
+    executables by PID, excluding shell/grep wrappers."""
     processes = {}
     for line in lines:
         parts = line.strip().split(None, 5)
@@ -1204,7 +1265,7 @@ def _native_movy_processes(lines):
             sub1 = argv[1]
             sub2 = argv[2] if len(argv) > 2 else ""
             is_valid_sub = (
-                (sub1 == "sui" and sub2 in {"fuzz", "fuzz-one", "replay-seed", "static-analysis", "trace-tx", "test"})
+                (sub1 == "sui" and sub2 in {"fuzz", "fuzz-one", "replay-seed", "static-analysis", "trace-tx", "test", "build-deploy"})
                 or (sub1 == "analysis" and sub2 in {"call-graph", "type-graph", "export-repo-info"})
                 or (sub1 in {"analysis", "static-analysis"})
             )
@@ -1218,6 +1279,11 @@ def _native_movy_processes(lines):
                 "etime": parts[4],
                 "status": "RUNNING",
                 "output_dir": _movy_output_dir(argv),
+                "anchor": _movy_worker_anchor(argv),
+                # PKG-148 CR2: the exact start argv is kept so a restarted supervisor
+                # can ADOPT a RUNNING export worker (previous incarnation) with its
+                # actual generation instead of spawning a duplicate export.
+                "argv": [str(tok) for tok in argv],
             }
         except ValueError:
             continue
@@ -1232,11 +1298,24 @@ _STARTED_WORKER_CHILDREN: dict[int, subprocess.Popen] = {}
 def _record_worker_child_exit(pid: int, returncode: int | None) -> None:
     """PKG-147: record honest exit telemetry for a reaped own child and update crash-loop backoff."""
     target = _WORKER_CHILD_TARGETS.pop(pid, None)
+    child_launch_argv = _WORKER_CHILD_LAUNCH_ARGV.pop(pid, None)
     started = _WORKER_START_TS.pop(pid, None)
     planned_stop_reason = _WORKER_PLANNED_STOP_REASON.pop(pid, None)
     exit_code = returncode if isinstance(returncode, int) else None
     if target is None:
         return
+    # PKG-148 CR2: only THIS pid's own reservation may be removed on reap.  A
+    # replacement worker B (different pid) for the same target owns the current
+    # reservation; removing it here would orphan B's running generation and open
+    # the duplicate-spawn / stale-generation window the reservation exists to close.
+    reserved_owner_pid = _WORKER_LAUNCH_ARGV_PID.get(target)
+    if reserved_owner_pid is None or reserved_owner_pid == pid:
+        reserved_launch_argv = _WORKER_LAUNCH_ARGV.pop(target, None)
+        if reserved_owner_pid is not None:
+            _WORKER_LAUNCH_ARGV_PID.pop(target, None)
+    else:
+        reserved_launch_argv = None
+    launch_argv = child_launch_argv or reserved_launch_argv
     now = time.time()
     runtime_secs = None
     if isinstance(started, (int, float)) and started <= now:
@@ -1249,15 +1328,42 @@ def _record_worker_child_exit(pid: int, returncode: int | None) -> None:
         "runtime_secs": round(runtime_secs, 3) if runtime_secs is not None else None,
         "planned_stop_reason": planned_stop_reason,
     }
+    export_db_path = _export_db_path_from_launch_argv(launch_argv) if launch_argv else None
+    # PKG-148 CR5: bound early; only an Exit-0 export reap with a launch argv can validate it.
+    validated_export = False
     if planned_stop_reason is not None:
         # A deliberate rotation is not a spontaneous crash. Keep rotations repeatable
         # and never let five planned SIGTERM/SIGKILL exits quarantine the target.
+        if export_db_path is not None:
+            # A deliberately stopped export never proved completeness (its second write
+            # transaction may still be uncommitted), so its generation stays withheld.
+            _mark_export_generation_unproven(export_db_path, f"planned_stop:{planned_stop_reason}")
         _WORKER_CRASH_RESTARTS.pop(target, None)
         _WORKER_RESTART_BACKOFF_UNTIL.pop(target, None)
         return
+    if exit_code == 0 and launch_argv:
+        # Rotation is post-success only; the exact child argv identifies its export generation.
+        validated_export = _finalize_successful_movy_export(target, launch_argv)
+        if export_db_path is not None:
+            if validated_export:
+                _mark_export_generation_validated(export_db_path)
+            else:
+                # Exit 0 alone is no completeness proof: the snapshot failed validation.
+                _mark_export_generation_unproven(export_db_path, "exit0_without_validated_snapshot")
+    elif export_db_path is not None:
+        _mark_export_generation_unproven(export_db_path, f"exit_code:{exit_code}")
     if exit_code == 0 or (runtime_secs is not None and runtime_secs >= WORKER_CRASH_LOOP_SECS):
         # Clean exit or a long-lived worker exiting (e.g. --time-limit reached): not a crash loop.
         _WORKER_CRASH_RESTARTS.pop(target, None)
+        if exit_code == 0 and target in _WORKER_ONESHOT_TARGETS:
+            # PKG-148: a completed one-shot (no --time-limit) worker records its success so the
+            # supervisor respawns it on the bounded cooldown instead of every 60s pass.
+            # PKG-148 CR5: an export worker's Exit 0 is a one-shot success ONLY with a fully
+            # validated snapshot (validated_export). Exit 0 on an invalid/unproven snapshot
+            # must not start the 1800s success cooldown: with nothing proven, the supervisor
+            # retries the export on the next pass. Other successful one-shots are unchanged.
+            if export_db_path is None or validated_export:
+                _persist_oneshot_success(target, now)
         return
     if exit_code is None or runtime_secs is None:
         return
@@ -1363,6 +1469,14 @@ def reset_worker_watchdog_state() -> None:
     _WORKER_RESTART_BACKOFF_UNTIL.clear()
     _WORKER_CRASH_RESTARTS.clear()
     _WORKER_LAST_SPAWN_ERROR.clear()
+    _WORKER_LAUNCH_ARGV.clear()
+    _WORKER_LAUNCH_ARGV_PID.clear()
+    _WORKER_CHILD_LAUNCH_ARGV.clear()
+    _WORKER_ONESHOT_TARGETS.clear()
+    _INFLIGHT_EXPORT_DB_PATHS.clear()
+    _FAILED_EXPORT_DB_PATHS.clear()
+    _VALIDATED_EXPORT_DB_PATHS.clear()
+    _EXPORT_BUILD_FAILURES.clear()
 
 
 def rotate_worker_log_if_oversized(
@@ -1751,7 +1865,9 @@ def resolve_supradiim_privilege_selectors(target: str, ipc_dir: str | None = Non
 
 def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = None) -> list[str]:
     """Build worker argv dynamically so `--extra-sources` Move oracles, Supra-DIIM `--privilege-functions`,
-    and ONLY real signed `--pyth-vaa-prefix` VAAs (`len >= 128` hex chars) are attached at launch time."""
+    and ONLY real signed `--pyth-vaa-prefix` VAAs (`len >= 128` hex chars) are attached at launch time.
+    PKG-148: every injected flag is gated against the Movy v0.0.4 CLI surface of the target
+    subcommand (replay-seed/trace-tx/analysis accept none; --pyth-vaa-prefix is fuzz-only)."""
     raw_argv = shlex.split(cmd_str)
     cmd_argv: list[str] = []
     skip_next = False
@@ -1773,6 +1889,7 @@ def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = No
         cmd_argv.append(tok)
 
     eff_ipc = ipc_dir or SHM_IPC
+    movy_sub = _movy_cli_subcommand(cmd_argv)
     slug = _sanitize_oracle_target_slug(target)
     oracle_candidates = [os.path.join(eff_ipc, "oracles", f"shadow_oracle_{slug}.move")]
     if eff_ipc != SHM_IPC:
@@ -1781,15 +1898,22 @@ def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = No
         oracle_candidates.append(os.path.join(eff_ipc, "oracles", f"shadow_oracle_{target}.move"))
     oracle_path = next((p for p in oracle_candidates if p and os.path.isfile(p)), None)
     extra_flags: list[str] = []
-    if oracle_path and "--extra-sources" not in cmd_argv:
+    if (
+        oracle_path
+        and "--extra-sources" not in cmd_argv
+        and movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS["--extra-sources"]
+    ):
         extra_flags.extend(["--extra-sources", oracle_path])
 
-    if "--privilege-functions" not in cmd_argv:
+    if (
+        "--privilege-functions" not in cmd_argv
+        and movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS["--privilege-functions"]
+    ):
         priv_sels = resolve_supradiim_privilege_selectors(target, ipc_dir=eff_ipc)
         if priv_sels:
             extra_flags.extend(["--privilege-functions", ",".join(priv_sels)])
 
-    needs_pyth = any(
+    needs_pyth = movy_sub == "fuzz" and any(
         tok in target.lower()
         for tok in ("pyth", "oracle", "navi", "scallop", "suilend", "turbos", "triplet")
     )
@@ -1814,12 +1938,18 @@ def build_worker_launch_argv(target: str, cmd_str: str, ipc_dir: str | None = No
                 while idx < len(raw_flags):
                     flag = str(raw_flags[idx])
                     if flag in _ALLOWED_PIVOT_BOOL_FLAGS and flag not in cmd_argv and flag not in extra_flags:
-                        extra_flags.append(flag)
+                        if flag == "--seed-inject-z3":
+                            # StrategyPivotGuard label (shadow_movy_l0_l9_engine.py) — NOT a Movy
+                            # CLI flag; never inject it into a movy argv (crates/movy has none).
+                            pass
+                        elif movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS.get(flag, frozenset()):
+                            extra_flags.append(flag)
                     elif (
                         flag in _ALLOWED_PIVOT_VALUE_FLAGS
                         and idx + 1 < len(raw_flags)
                         and flag not in cmd_argv
                         and flag not in extra_flags
+                        and movy_sub in _MOVY_INJECTABLE_FLAG_SUBCOMMANDS.get(flag, frozenset())
                     ):
                         val = str(raw_flags[idx + 1])
                         if re.fullmatch(r"[a-zA-Z0-9_,.:-]+", val):
@@ -2020,6 +2150,1158 @@ def build_rotating_17_plus_triplet_commands(
     return commands
 
 
+# --- PKG-148: provably correct non-fuzz Movy execution for azure_heavy_verifier (VM2) ---
+# Flag-injection gate derived from the Movy v0.0.4 CLI surface (crates/movy/src/sui/*):
+# - FuzzTargetArgs filter flags exist only on fuzz/fuzz-one/test (env.rs FuzzTargetArgs);
+# - SuiTargetArgs flags (extra-sources, trace-movy-init) exist on fuzz/fuzz-one/test/
+#   build-deploy/static-analysis (env.rs SuiTargetArgs);
+# - --pyth-vaa-prefix exists only on fuzz (fuzz.rs SuiFuzzArgs);
+# - replay-seed (replay.rs) / trace-tx (trace.rs) / analysis accept no injected flags.
+_MOVY_INJECTABLE_FLAG_SUBCOMMANDS: dict[str, frozenset[str]] = {
+    "--include-functions": frozenset({"fuzz", "fuzz-one", "test"}),
+    "--exclude-functions": frozenset({"fuzz", "fuzz-one", "test"}),
+    "--privilege-functions": frozenset({"fuzz", "fuzz-one", "test"}),
+    "--extra-sources": frozenset({"fuzz", "fuzz-one", "test", "build-deploy", "static-analysis"}),
+    "--trace-movy-init": frozenset({"fuzz", "fuzz-one", "test", "build-deploy", "static-analysis"}),
+    "--pyth-vaa-prefix": frozenset({"fuzz"}),
+}
+
+
+def _movy_flag_values(cmd_argv: Sequence[str], flags: tuple[str, ...]) -> list[str]:
+    """Collect the values following any of `flags` in a movy argv (supports --flag value and --flag=value)."""
+    values: list[str] = []
+    idx = 1
+    while idx < len(cmd_argv):
+        tok = str(cmd_argv[idx])
+        consumed = False
+        for flag in flags:
+            if tok == flag and idx + 1 < len(cmd_argv):
+                values.append(str(cmd_argv[idx + 1]))
+                idx += 2
+                consumed = True
+                break
+            if tok.startswith(f"{flag}="):
+                values.append(tok.split("=", 1)[1])
+                idx += 1
+                consumed = True
+                break
+        if not consumed:
+            idx += 1
+    return values
+
+
+def _export_db_path_from_launch_argv(cmd_argv: Sequence[str]) -> str | None:
+    """Extract the dedicated sqlite path of an ``analysis export-repo-info`` argv, fail-closed.
+
+    None for every other subcommand, a non-movy argv[0], missing/duplicate or non-sqlite
+    database URLs, and empty paths: only exact export generations are ever gated."""
+    if len(cmd_argv) < 3:
+        return None
+    if posixpath.basename(str(cmd_argv[0])) != "movy":
+        return None
+    if str(cmd_argv[1]) != "analysis" or str(cmd_argv[2]) != "export-repo-info":
+        return None
+    database_urls = _movy_flag_values(cmd_argv, ("--database-url",))
+    if len(database_urls) != 1 or not database_urls[0].startswith("sqlite://"):
+        return None
+    db_path = database_urls[0][len("sqlite://") :].split("?", 1)[0]
+    return db_path or None
+
+
+def _export_gate_key(db_path: str) -> str:
+    """Case-normalized absolute key identifying one export generation across ps/argv/discovery."""
+    return os.path.normcase(os.path.abspath(db_path))
+
+
+def _export_repo_info_stable_key(cmd_argv: Sequence[str]) -> tuple[str, str, str] | None:
+    """Stable cross-generation identity of an ``analysis export-repo-info`` launch.
+
+    Every generation embeds a fresh timestamped ``--database-url``, so the exact
+    argv (and its anchor) can NEVER identify a RUNNING export across generations:
+    a restarted supervisor would find no anchor match and spawn a duplicate export
+    for the same package (PKG-148 CR2).  The stable identity is the subcommand plus
+    the normalized ``--package`` path, which is identical for every generation of
+    the same package target.  None for every non-export argv.
+    """
+    if _export_db_path_from_launch_argv(cmd_argv) is None:
+        return None
+    packages = _movy_flag_values(cmd_argv, ("--package",))
+    if len(packages) != 1 or not packages[0].strip():
+        return None
+    return (
+        "analysis",
+        "export-repo-info",
+        os.path.normcase(os.path.normpath(str(packages[0]))),
+    )
+
+
+def _register_inflight_export_generation(db_path: str) -> None:
+    """Mark one generation as owned by a RUNNING export worker (spawn or ps observation)."""
+    key = _export_gate_key(db_path)
+    if key not in _INFLIGHT_EXPORT_DB_PATHS:
+        _INFLIGHT_EXPORT_DB_PATHS.add(key)
+        _FAILED_EXPORT_DB_PATHS.discard(key)
+
+
+def _mark_export_generation_unproven(db_path: str, reason: str) -> None:
+    """Withhold one generation whose export ended without a validated success."""
+    key = _export_gate_key(db_path)
+    _INFLIGHT_EXPORT_DB_PATHS.discard(key)
+    if key not in _FAILED_EXPORT_DB_PATHS:
+        _FAILED_EXPORT_DB_PATHS.add(key)
+        log(
+            "[EXPORT_GRAPH_GATE] Withholding unproven export generation from graph writers: "
+            f"{db_path} (reason={reason})"
+        )
+    # PKG-148 CR3 (1): the unproven outcome is additionally persisted in the
+    # completion registry (audit trail; the absence of a VALIDATED certificate is
+    # what keeps the generation withheld after a restart).  Best effort: the
+    # in-memory gate above stays authoritative for this incarnation.
+    _persist_export_generation_registry_row(
+        key,
+        db_path,
+        _export_db_package_stem(db_path),
+        "",
+        "UNPROVEN",
+        reason,
+    )
+
+
+def _mark_export_generation_validated(db_path: str) -> None:
+    """Release one generation only after exit 0 AND full snapshot validation."""
+    key = _export_gate_key(db_path)
+    _INFLIGHT_EXPORT_DB_PATHS.discard(key)
+    _FAILED_EXPORT_DB_PATHS.discard(key)
+    _VALIDATED_EXPORT_DB_PATHS.add(key)
+
+
+def _refresh_inflight_export_generations(ps_lines: list[str]) -> None:
+    """Recompute the in-flight export set from the live ps snapshot plus reserved argvs.
+
+    PKG-148 CR evidence: the exporter commits init_schema, the call graph, and the
+    package structure in SEPARATE transactions (knowdit-repo-model 0.6.0 repo.rs::
+    write_repo_info -> write_call_graph + write_package_structure) without any in-DB
+    completion marker, so a concurrent reader can observe a schema-only or call-graph-only
+    snapshot that already passes adapter validation. Every generation owned by a RUNNING
+    export worker is therefore withheld from graph writers — including workers started by
+    a previous supervisor incarnation, because ps (not the owned Popen registry) is the
+    cross-incarnation source of truth. A generation that vanishes from ps without an
+    owned, classified exit is marked unproven fail-closed instead of silently released."""
+    running: set[str] = set()
+    for line in ps_lines:
+        parts = line.strip().split(None, 5)
+        if len(parts) != 6:
+            continue
+        try:
+            argv = shlex.split(parts[5])
+        except ValueError:
+            continue
+        if len(argv) < 2 or posixpath.basename(argv[0]) != "movy":
+            continue
+        running_db = _export_db_path_from_launch_argv(argv)
+        if running_db:
+            running.add(_export_gate_key(running_db))
+    for reserved_argv in _WORKER_LAUNCH_ARGV.values():
+        reserved_db = _export_db_path_from_launch_argv(reserved_argv)
+        if reserved_db:
+            running.add(_export_gate_key(reserved_db))
+    for key in sorted(running - _INFLIGHT_EXPORT_DB_PATHS):
+        log(f"[EXPORT_GRAPH_GATE] Export generation still running; withheld from graph writers: {key}")
+    for key in sorted(_INFLIGHT_EXPORT_DB_PATHS - running):
+        if key not in _FAILED_EXPORT_DB_PATHS:
+            _FAILED_EXPORT_DB_PATHS.add(key)
+            log(
+                "[EXPORT_GRAPH_GATE] Withholding vanished export generation (unobserved exit) "
+                f"from graph writers: {key}"
+            )
+    _INFLIGHT_EXPORT_DB_PATHS.clear()
+    _INFLIGHT_EXPORT_DB_PATHS.update(running)
+
+
+# ---------------------------------------------------------------------------
+# PKG-148 CR3 (1): persistent generation-bound export completion registry.
+#
+# A separate STRICT-SQLite WAL registry (no JSON) records one completion
+# certificate per export generation after Exit 0 + full snapshot validation.
+# A restarted supervisor releases ONLY certificate-proven generations; unknown
+# or partial generations stay withheld fail-closed, and pre-registry (legacy)
+# generations are released exclusively through the explicit adoption path
+# (_adopt_legacy_export_generation) after full validation.
+# ---------------------------------------------------------------------------
+
+_EXPORT_REGISTRY_DIRNAME = "export_generation_registry"
+_EXPORT_REGISTRY_FILENAME = "export_generation_registry.sqlite3"
+_EXPORT_REGISTRY_SCHEMA_VERSION = 1
+_EXPORT_REGISTRY_DDL = """
+CREATE TABLE IF NOT EXISTS movy_export_generation_certificate (
+    generation_id TEXT PRIMARY KEY,
+    write_seq INTEGER NOT NULL,
+    gate_key TEXT NOT NULL,
+    db_path TEXT NOT NULL,
+    package_stem TEXT NOT NULL,
+    source_generation TEXT NOT NULL,
+    status TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(write_seq),
+    UNIQUE(gate_key),
+    CHECK(status IN ('VALIDATED','UNPROVEN'))
+) STRICT
+"""
+
+
+def _export_generation_registry_path() -> Path:
+    """Dedicated registry DB below the per-package analysis dir.
+
+    The subdirectory keeps the registry out of the non-recursive '*.sqlite3'
+    discovery glob and the rotated-export pruning pattern: only orchestrator-owned
+    '<stem>_<YYYYMMDDTHHMMSSZ>.sqlite3' generations are ever discovered or pruned.
+    """
+    return (
+        Path(_movy_per_package_analysis_dir())
+        / _EXPORT_REGISTRY_DIRNAME
+        / _EXPORT_REGISTRY_FILENAME
+    )
+
+
+def _export_db_package_stem(db_path: str) -> str:
+    """Package stem of one orchestrator-owned export generation name (timestamp stripped)."""
+    return re.sub(r"_\d{8}T\d{6}Z$", "", Path(db_path).stem) or "pkg"
+
+
+def _persist_export_generation_registry_row(
+    gate_key: str,
+    db_path: str,
+    package_stem: str,
+    source_generation: str,
+    status: str,
+    reason: str,
+) -> bool:
+    """Persist one generation-bound certificate/audit row (STRICT WAL, ONE transaction).
+
+    Writer discipline mirrors the shared shadow_ipc_bus.sqlite3 contract: WAL +
+    foreign_keys, BEGIN IMMEDIATE, schema init + row upsert inside ONE transaction,
+    and a monotonic write_seq.  Only generations inside the dedicated analysis dir
+    are ever registered (foreign or test paths stay in-memory gated).  Fail-closed:
+    any error is logged and returns False -- the in-memory gate stays authoritative
+    for this supervisor incarnation, and a restart then withholds the generation
+    (unknown == not released)."""
+    analysis_dir = _movy_per_package_analysis_dir()
+    if os.path.normcase(os.path.abspath(os.path.dirname(db_path))) != os.path.normcase(
+        os.path.abspath(analysis_dir)
+    ):
+        return False
+    registry_path = _export_generation_registry_path()
+    generation_id = hashlib.sha256(str(gate_key).encode("utf-8")).hexdigest()
+    try:
+        registry_path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(registry_path), timeout=10.0, isolation_level=None)
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA foreign_keys=ON")
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute(_EXPORT_REGISTRY_DDL)
+            # Monotonic write_seq from ALL rows BEFORE the idempotent replacement
+            # delete: every committed registry write strictly increases the max.
+            write_seq = int(
+                conn.execute(
+                    "SELECT COALESCE(MAX(write_seq), 0) + 1"
+                    " FROM movy_export_generation_certificate"
+                ).fetchone()[0]
+            )
+            conn.execute(
+                "DELETE FROM movy_export_generation_certificate WHERE generation_id = ?",
+                (generation_id,),
+            )
+            conn.execute(
+                """INSERT INTO movy_export_generation_certificate (
+                    generation_id, write_seq, gate_key, db_path, package_stem,
+                    source_generation, status, reason, updated_at, schema_version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    generation_id,
+                    write_seq,
+                    str(gate_key),
+                    str(db_path),
+                    str(package_stem),
+                    str(source_generation),
+                    str(status),
+                    str(reason),
+                    datetime.now(timezone.utc).isoformat(),
+                    _EXPORT_REGISTRY_SCHEMA_VERSION,
+                ),
+            )
+            conn.execute("COMMIT")
+        except BaseException:
+            try:
+                conn.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise
+        finally:
+            conn.close()
+    except (OSError, sqlite3.Error) as exc:
+        log(
+            "[EXPORT_GRAPH_GATE] Completion-registry write failed (generation stays "
+            f"in-memory gated; a restart withholds it): {db_path} error={exc}"
+        )
+        return False
+    return True
+
+
+def _load_validated_export_gate_keys() -> set[str]:
+    """Reader side of the completion registry (read-only contract pragmas).
+
+    READ_ONLY + query_only=ON + trusted_schema=OFF + foreign_keys=ON; returns the
+    gate keys carrying a persisted VALIDATED certificate.  Any error (missing
+    registry, missing table, locked or corrupt file) returns an empty set
+    fail-closed: without a certificate nothing is released after a restart."""
+    registry_path = _export_generation_registry_path()
+    try:
+        conn = sqlite3.connect(
+            Path(registry_path).absolute().as_uri() + "?mode=ro", uri=True, timeout=5.0
+        )
+    except (OSError, sqlite3.Error, ValueError):
+        return set()
+    try:
+        conn.execute("PRAGMA query_only=ON")
+        conn.execute("PRAGMA trusted_schema=OFF")
+        conn.execute("PRAGMA foreign_keys=ON")
+        return {
+            str(row[0])
+            for row in conn.execute(
+                "SELECT gate_key FROM movy_export_generation_certificate"
+                " WHERE status = 'VALIDATED'"
+            ).fetchall()
+        }
+    except sqlite3.Error:
+        return set()
+    finally:
+        conn.close()
+
+
+def _adopt_legacy_export_generation(db_path: str) -> bool:
+    """EXPLICIT PKG-148 CR3 legacy adoption path for pre-registry generations.
+
+    Never called from the hot monitor/graph path: an operator (or migration tool)
+    adopts one legacy generation at a time.  Adoption performs the FULL validation
+    of _finalize_successful_movy_export (regular file, no symlink, dedicated
+    analysis dir, orchestrator generation name, adapter snapshot read, package-
+    scoped mapping) and persists a VALIDATED certificate only when every check
+    passes.  An invalid or misplaced generation is rejected without any certificate
+    and stays withheld.  Adoption is an explicit operator decision: the in-flight
+    gate still withholds any generation a RUNNING export worker owns, even a
+    certified one."""
+    try:
+        if not db_path or os.path.islink(db_path) or not os.path.isfile(db_path):
+            raise ValueError("legacy export DB is absent or not a regular file")
+        analysis_dir = _movy_per_package_analysis_dir()
+        if os.path.normcase(os.path.abspath(os.path.dirname(db_path))) != os.path.normcase(
+            os.path.abspath(analysis_dir)
+        ):
+            raise ValueError("legacy export DB escapes the dedicated analysis directory")
+        package_stem = _export_db_package_stem(db_path)
+        if not re.fullmatch(
+            rf"{re.escape(package_stem)}_\d{{8}}T\d{{6}}Z\.sqlite3", os.path.basename(db_path)
+        ):
+            raise ValueError("legacy export DB has a non-orchestrator generation name")
+
+        from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
+
+        facts = read_repo_info_graph_facts(db_path)
+        _package_scoped_repo_info_rows(facts, package_stem)
+        source_generation = str(getattr(facts, "source_generation", ""))
+    except Exception as exc:
+        log(
+            "[EXPORT_GRAPH_GATE] Legacy adoption rejected (full validation failed): "
+            f"{db_path} error={exc}"
+        )
+        return False
+    key = _export_gate_key(db_path)
+    if not _persist_export_generation_registry_row(
+        key, db_path, package_stem, source_generation, "VALIDATED", "legacy_adoption_full_validation"
+    ):
+        return False
+    _VALIDATED_EXPORT_DB_PATHS.add(key)
+    _FAILED_EXPORT_DB_PATHS.discard(key)
+    log(f"[EXPORT_GRAPH_GATE] Legacy export generation adopted after full validation: {db_path}")
+    return True
+
+
+def _is_orchestrator_export_generation_name(db_path: str) -> bool:
+    """True for the rotating export lifecycle's timestamped generation names."""
+    return bool(re.search(r"_\d{8}T\d{6}Z\.sqlite3$", os.path.basename(str(db_path))))
+
+
+def _graph_writer_eligible_export_paths(paths: Sequence[str]) -> list[str]:
+    """Filter per-package export generations before any graph writer sees them.
+
+    In-flight (still-running) and unproven (failed, unvalidated, or unobserved-exit)
+    generations are withheld fail-closed.  PKG-148 CR3: a GENERATION (a timestamped
+    <stem>_<YYYYMMDDTHHMMSSZ>.sqlite3 name of the rotating export lifecycle) is
+    released only with a PROVEN-COMPLETE identity -- validated by this supervisor
+    incarnation OR carrying a persisted VALIDATED completion certificate in the
+    STRICT-SQLite registry.  Unknown or partial generations (for example after a
+    supervisor restart, or facing a fresh registry) are NOT released; pre-registry
+    legacy generations are released exclusively through the explicit
+    _adopt_legacy_export_generation path after full validation.
+
+    Discovered DBs with a non-generation (foreign/static) name are outside the
+    rotating generation lifecycle and can never carry a certificate (adoption
+    rejects non-orchestrator names), so they keep the pre-CR3 contract: the
+    adapter's read-only snapshot validation remains their completeness guard,
+    exactly like the ungated canonical candidates.  The adapter's read-only
+    snapshot validation remains a second, independent guard for every released
+    path."""
+    eligible: list[str] = []
+    certified: set[str] | None = None
+    for path in paths:
+        key = _export_gate_key(path)
+        if key in _INFLIGHT_EXPORT_DB_PATHS:
+            log(f"[EXPORT_GRAPH_GATE] Skipping in-flight export generation for graph sync: {path}")
+            continue
+        if key in _FAILED_EXPORT_DB_PATHS:
+            log(f"[EXPORT_GRAPH_GATE] Skipping unproven/failed export generation for graph sync: {path}")
+            continue
+        if (
+            key not in _VALIDATED_EXPORT_DB_PATHS
+            and _is_orchestrator_export_generation_name(path)
+        ):
+            if certified is None:
+                certified = _load_validated_export_gate_keys()
+            if key not in certified:
+                log(
+                    "[EXPORT_GRAPH_GATE] Withholding unknown/partial export generation without a"
+                    " persisted completion certificate (explicit legacy adoption via"
+                    f" _adopt_legacy_export_generation requires full validation): {path}"
+                )
+                continue
+        eligible.append(path)
+    return eligible
+
+
+def _record_export_build_failure(analysis_dir: str, exc: OSError) -> None:
+    """Report an export worker that could not even be built (fail-closed, per-pass)."""
+    error = f"{exc.__class__.__name__}: {exc}"
+    _EXPORT_BUILD_FAILURES[_export_gate_key(analysis_dir)] = {
+        "analysis_dir": analysis_dir,
+        "error": error,
+        "recorded_at": round(time.time(), 3),
+    }
+    log(
+        f"[EXPORT_BUILD_FAILED] target=analysis_export_repo_info analysis_dir={analysis_dir!r} "
+        f"error={error}; export worker omitted fail-closed; remaining workers, graph sync, "
+        "and status export continue"
+    )
+
+
+def _consume_export_build_failures() -> list[dict]:
+    """Honest per-pass monitor report of unbuilt export workers (consumed on report)."""
+    failures = [dict(entry) for _key, entry in sorted(_EXPORT_BUILD_FAILURES.items())]
+    _EXPORT_BUILD_FAILURES.clear()
+    return failures
+
+
+def _ensure_movy_worker_output_parent_dirs(cmd_argv: Sequence[str]) -> None:
+    """Create parents for Movy writers that use ``std::fs::write`` without create_dir_all."""
+    sub = _movy_cli_subcommand(cmd_argv)
+    flags: tuple[str, ...] = ()
+    if sub == "test":
+        flags = ("--machine-output", "--lcov")
+    elif sub == "build-deploy":
+        flags = ("--lcov",)
+    for output_path in _movy_flag_values(cmd_argv, flags):
+        if not output_path:
+            raise ValueError(f"empty output path for {sub}")
+        parent = os.path.dirname(output_path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+
+
+def _missing_movy_worker_prereqs(cmd_argv: list[str]) -> list[str]:
+    """Honest pre-spawn prerequisite check for a supervised Movy command: file inputs that the
+    subcommand hard-requires (replay-seed --seed/--env, test/build-deploy --locals, analysis
+    --package/--modules) must exist, and --modules globs must match real .mv bytecode files.
+    Returns the list of missing prerequisites (empty = ready to spawn)."""
+    sub = _movy_cli_subcommand(cmd_argv)
+    required: list[str] = []
+    if sub == "replay-seed":
+        required += _movy_flag_values(cmd_argv, ("--seed", "-s"))
+        required += _movy_flag_values(cmd_argv, ("--env", "-e"))
+    elif sub in ("test", "build-deploy"):
+        required += _movy_flag_values(cmd_argv, ("-l", "--locals"))
+    elif sub == "analysis":
+        if "export-repo-info" in cmd_argv[:4]:
+            required += _movy_flag_values(cmd_argv, ("--package",))
+        for pattern in _movy_flag_values(cmd_argv, ("-m", "--modules")):
+            parts = [p for p in pattern.split(",") if p.strip()]
+            if not any(glob.glob(p) for p in parts):
+                required.append(f"modules-glob-unmatched:{pattern}")
+    missing: list[str] = []
+    for path in required:
+        if not path:
+            continue
+        if path.startswith("modules-glob-unmatched:"):
+            missing.append(path)
+            continue
+        if not (os.path.isfile(path) or os.path.isdir(path)):
+            missing.append(path)
+    return missing
+
+
+def _oneshot_state_path() -> str:
+    return os.path.join(SHM_IPC, "movy_oneshot_state.json")
+
+
+def _load_oneshot_state() -> dict[str, dict[str, float]]:
+    """Load bounded one-shot success cadence state (target -> last_success_ts)."""
+    try:
+        with open(_oneshot_state_path(), "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            return {
+                str(k): v
+                for k, v in data.items()
+                if isinstance(v, dict)
+                and isinstance(v.get("last_success_ts"), (int, float))
+                and not isinstance(v.get("last_success_ts"), bool)
+            }
+    except Exception:
+        pass
+    return {}
+
+
+def _persist_oneshot_success(target: str, now_ts: float) -> None:
+    state = _load_oneshot_state()
+    state[str(target)] = {"last_success_ts": round(float(now_ts), 3)}
+    try:
+        os.makedirs(SHM_IPC, exist_ok=True)
+        tmp_path = f"{_oneshot_state_path()}.tmp.{os.getpid()}"
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh, indent=2)
+        os.replace(tmp_path, _oneshot_state_path())
+    except OSError as exc:
+        log(f"[ONESHOT_STATE_WRITE_FAILED] target={target} error={exc}")
+
+
+def _movy_oneshot_cooldown_secs(target: str) -> float:
+    """Bounded respawn cadence for one-shot (no --time-limit) Movy workers: heavy compile/export
+    subcommands default to 30 min, cheap replay/trace/static workers to 5 min (env-tunable)."""
+    if str(target).startswith(("sui_test", "sui_build_deploy", "analysis_")):
+        return float(os.environ.get("SHADOW_NON_FUZZ_ANALYSIS_COOLDOWN_SECS", "1800"))
+    return float(os.environ.get("SHADOW_NON_FUZZ_FAST_COOLDOWN_SECS", "300"))
+
+
+def resolve_movy_replay_env_path(explicit: str | None = None) -> str | None:
+    """Resolve a REAL Movy master env snapshot (`env.bin`, a BCS CachedSnapshot written only by
+    the bounded Movy snapshot builder / fuzz -o runs) for `movy sui replay-seed --env`.
+    Order: explicit/env override -> BASE_DIR/hydrated_master_snapshot/env.bin -> canonical
+    snapshot dirs -> staged /dev/shm master_env -> newest MOVY_RUNS/*/output_latest/env.bin.
+    Only files > 64 KiB qualify; truncated/absent snapshots return None (honest absence)."""
+    candidates: list[str] = []
+    if explicit:
+        candidates.append(str(explicit))
+    env_override = (os.environ.get("SHADOW_MOVY_ENV_BIN") or "").strip()
+    if env_override:
+        candidates.append(env_override)
+    candidates.extend(
+        [
+            os.path.join(BASE_DIR, "hydrated_master_snapshot", "env.bin"),
+            os.path.join(DEFAULT_HYDRATED_MASTER_SNAPSHOT_DIR, "env.bin"),
+            os.path.join(DEFAULT_SHM_SNAPSHOT_DIR, "env.bin"),
+            os.path.join(SHM_SHADOW_DIR, "master_env.bin"),
+        ]
+    )
+    for cand in candidates:
+        try:
+            if cand and os.path.isfile(cand) and os.path.getsize(cand) > 65536:
+                return cand
+        except OSError:
+            continue
+    try:
+        hydrated = sorted(
+            glob.glob(os.path.join(MOVY_RUNS, "*", "output_latest", "env.bin")),
+            key=os.path.getmtime,
+            reverse=True,
+        )
+        for cand in hydrated:
+            if os.path.getsize(cand) > 65536:
+                return cand
+    except OSError:
+        pass
+    return None
+
+
+def _valid_movy_sequence_argument(value: Any) -> bool:
+    if value == "GasCoin":
+        return True
+    if not isinstance(value, dict) or len(value) != 1:
+        return False
+    kind, payload = next(iter(value.items()))
+    if kind in {"Input", "Result"}:
+        return type(payload) is int and 0 <= payload <= 65535
+    if kind == "NestedResult":
+        return (
+            isinstance(payload, list)
+            and len(payload) == 2
+            and all(type(item) is int and 0 <= item <= 65535 for item in payload)
+        )
+    return False
+
+
+def _valid_movy_type_tag(value: Any) -> bool:
+    """Mirror the externally-tagged ``MoveTypeTag`` serde representation."""
+    if isinstance(value, str):
+        return value in {"Bool", "U8", "U16", "U32", "U64", "U128", "U256", "Address", "Signer"}
+    if not isinstance(value, dict) or len(value) != 1:
+        return False
+    kind, payload = next(iter(value.items()))
+    if kind == "Vector":
+        return _valid_movy_type_tag(payload)
+    if kind != "Struct" or not isinstance(payload, dict):
+        return False
+    return (
+        isinstance(payload.get("address"), str)
+        and isinstance(payload.get("module"), str)
+        and isinstance(payload.get("name"), str)
+        and isinstance(payload.get("tys"), list)
+        and all(_valid_movy_type_tag(item) for item in payload["tys"])
+    )
+
+
+def _valid_movy_byte_vector(value: Any) -> bool:
+    return isinstance(value, list) and all(
+        type(item) is int and 0 <= item <= 255 for item in value
+    )
+
+
+def _valid_movy_sequence_command(kind: str, payload: Any) -> bool:
+    """Validate every ``MoveSequenceCall`` tuple/newtype payload fail-closed."""
+    if kind == "Call":
+        if not isinstance(payload, dict):
+            return False
+        if any(not isinstance(payload.get(field), str) for field in ("module_id", "module_name", "function")):
+            return False
+        if not isinstance(payload.get("type_arguments"), list) or not isinstance(payload.get("arguments"), list):
+            return False
+        return (
+            all(_valid_movy_type_tag(value) for value in payload["type_arguments"])
+            and all(_valid_movy_sequence_argument(value) for value in payload["arguments"])
+        )
+    if kind in {"TransferObjects", "SplitCoins", "MergeCoins"}:
+        if not isinstance(payload, list) or len(payload) != 2:
+            return False
+        first, second = payload
+        if kind == "TransferObjects":
+            return (
+                isinstance(first, list)
+                and all(_valid_movy_sequence_argument(value) for value in first)
+                and _valid_movy_sequence_argument(second)
+            )
+        return (
+            _valid_movy_sequence_argument(first)
+            and isinstance(second, list)
+            and all(_valid_movy_sequence_argument(value) for value in second)
+        )
+    if kind == "Publish":
+        return (
+            isinstance(payload, list)
+            and len(payload) == 2
+            and isinstance(payload[0], list)
+            and all(_valid_movy_byte_vector(module) for module in payload[0])
+            and isinstance(payload[1], list)
+            and all(isinstance(address, str) for address in payload[1])
+        )
+    if kind == "MakeMoveVec":
+        return (
+            isinstance(payload, list)
+            and len(payload) == 2
+            and _valid_movy_type_tag(payload[0])
+            and isinstance(payload[1], list)
+            and all(_valid_movy_sequence_argument(value) for value in payload[1])
+        )
+    if kind == "Upgrade":
+        return (
+            isinstance(payload, list)
+            and len(payload) == 4
+            and isinstance(payload[0], list)
+            and all(_valid_movy_byte_vector(module) for module in payload[0])
+            and isinstance(payload[1], list)
+            and all(isinstance(address, str) for address in payload[1])
+            and isinstance(payload[2], str)
+            and _valid_movy_sequence_argument(payload[3])
+        )
+    return False
+
+
+_MOVY_UINT_HEX_RE = re.compile(r"0[xX][0-9a-fA-F]+\Z")
+_MOVY_UINT_DEC_RE = re.compile(r"[0-9]+\Z")
+
+
+def _valid_movy_uint_string(payload: str, max_value: int) -> bool:
+    """Strict unsigned-integer STRING for U128/U256 sequence inputs (PKG-148 CR2).
+
+    Accepts exactly the two representations produced by the Movy serde surface and
+    this orchestrator's seed writers: canonical ``0x``-prefixed hex (at least one
+    digit) or plain decimal digits.  Everything else -- negative or signed values,
+    exponents, whitespace, padding junk, empty or free-form text -- is rejected, and
+    the parsed value must fit the unsigned range of the requested type.
+    """
+    text = str(payload)
+    if _MOVY_UINT_HEX_RE.fullmatch(text):
+        try:
+            parsed = int(text, 16)
+        except ValueError:
+            return False
+    elif _MOVY_UINT_DEC_RE.fullmatch(text):
+        try:
+            parsed = int(text, 10)
+        except ValueError:
+            return False
+    else:
+        return False
+    return 0 <= parsed <= max_value
+
+
+def _valid_movy_input_argument(value: Any) -> bool:
+    if not isinstance(value, dict) or len(value) != 1:
+        return False
+    kind, payload = next(iter(value.items()))
+    if kind == "Bool":
+        return type(payload) is bool
+    integer_ranges = {
+        "U8": (1 << 8) - 1,
+        "U16": (1 << 16) - 1,
+        "U32": (1 << 32) - 1,
+        "U64": (1 << 64) - 1,
+        "U128": (1 << 128) - 1,
+        "U256": (1 << 256) - 1,
+    }
+    if kind in integer_ranges:
+        if type(payload) is int:
+            return 0 <= payload <= integer_ranges[kind]
+        # PKG-148 CR2: U128/U256 serde values may arrive as strings -- this
+        # orchestrator's own seed writers emit canonical 0x-hex -- but only strict
+        # unsigned hex/decimal-digit strings INSIDE the value range are valid;
+        # free-form text, signs, exponents and out-of-range values are rejected.
+        if kind in {"U128", "U256"} and isinstance(payload, str):
+            return _valid_movy_uint_string(payload, integer_ranges[kind])
+        return False
+    if kind in {"Address", "Signer"}:
+        return isinstance(payload, str)
+    if kind == "Vector":
+        return (
+            isinstance(payload, list)
+            and len(payload) == 2
+            and _valid_movy_type_tag(payload[0])
+            and isinstance(payload[1], list)
+            and all(_valid_movy_input_argument(item) for item in payload[1])
+        )
+    if kind == "Object":
+        if not isinstance(payload, list) or len(payload) != 2 or not isinstance(payload[1], dict):
+            return False
+        object_arg = payload[1]
+        if len(object_arg) != 1:
+            return False
+        object_kind, object_value = next(iter(object_arg.items()))
+        if object_kind == "SharedObject":
+            return (
+                isinstance(object_value, dict)
+                and isinstance(object_value.get("id"), str)
+                and type(object_value.get("initial_shared_version")) is int
+                and type(object_value.get("mutable")) is bool
+            )
+        return object_kind in {"ImmOrOwnedObject", "Receiving"} and isinstance(object_value, list)
+    return False
+
+
+def _valid_movy_sequence(sequence: Any) -> bool:
+    if not isinstance(sequence, dict):
+        return False
+    inputs = sequence.get("inputs")
+    commands = sequence.get("commands")
+    if not isinstance(inputs, list) or not isinstance(commands, list) or not commands:
+        return False
+    if not all(_valid_movy_input_argument(value) for value in inputs):
+        return False
+    for command in commands:
+        if not isinstance(command, dict) or len(command) != 1:
+            return False
+        kind, payload = next(iter(command.items()))
+        if not _valid_movy_sequence_command(kind, payload):
+            return False
+    return True
+
+
+def _valid_movy_replay_seed_file(path: str, seen: set[str] | None = None) -> str | None:
+    """Return a replay-compatible JSON seed, following SAT companions with a cycle guard.
+
+    ``sui replay-seed`` uses ``read_value::<MoveFuzzInput>`` (strict serde_json), not the
+    bare-sequence fallback in the fuzz corpus loader.  The Rust SAT IPC writer stores metadata
+    plus ``movy_input_json_path``; cross-protocol IPC writers store a bare sequence.  Filter
+    both honestly instead of passing non-empty but incompatible JSON to Movy.
+    """
+    seen = set() if seen is None else seen
+    try:
+        path_key = os.path.normcase(os.path.abspath(path))
+        if path_key in seen or not os.path.isfile(path) or os.path.getsize(path) <= 0:
+            return None
+        seen.add(path_key)
+        with open(path, "r", encoding="utf-8") as seed_file:
+            payload = json.load(seed_file)
+    except (OSError, UnicodeError, ValueError, TypeError):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    if (
+        _valid_movy_sequence(payload.get("sequence"))
+        and isinstance(payload.get("magic_number_pool"), dict)
+        and (payload.get("display") is None or isinstance(payload.get("display"), str))
+    ):
+        return str(path)
+    companion = payload.get("movy_input_json_path")
+    if isinstance(companion, str) and companion.strip():
+        companion_path = companion.strip()
+        if not os.path.isabs(companion_path):
+            companion_path = os.path.join(os.path.dirname(path), companion_path)
+        return _valid_movy_replay_seed_file(companion_path, seen)
+    return None
+
+
+def resolve_movy_replay_seed_path(
+    explicit: str | None = None,
+    slot: int | None = None,
+    ipc_dir: str | None = None,
+) -> str | None:
+    """Resolve a REAL non-empty Movy `MoveFuzzInput` JSON seed for replay-seed.
+    Order: explicit -> SHADOW_MOVY_REPLAY_SEED -> <ipc>/seeds/seed_<slot>.bin -> any seed_*.bin
+    -> newest sat_bcs_seed_*.json / cross_protocol_ptb_autocombo_*.json in the IPC seeds dir."""
+    if explicit:
+        valid = _valid_movy_replay_seed_file(str(explicit))
+        if valid:
+            return valid
+    env_seed = (os.environ.get("SHADOW_MOVY_REPLAY_SEED") or "").strip()
+    if env_seed:
+        valid = _valid_movy_replay_seed_file(env_seed)
+        if valid:
+            return valid
+    eff_ipc = ipc_dir or SHM_IPC
+    seeds_dir = os.path.join(eff_ipc, "seeds")
+    ordered_names: list[str] = []
+    if slot is not None:
+        ordered_names.append(f"seed_{int(slot)}.bin")
+    for pattern in ("seed_*.bin", "sat_bcs_seed_*.json", "cross_protocol_ptb_autocombo_*.json"):
+        # PKG-148 CR2: within each fallback group the NEWEST seed (mtime descending)
+        # wins -- a name-sorted scan can replay a stale seed over a fresh one written
+        # seconds earlier.  Operator/explicit/slot priority above stays untouched.
+        try:
+            candidates = glob.glob(os.path.join(seeds_dir, pattern))
+        except OSError:
+            continue
+        try:
+            candidates.sort(key=lambda p: (-os.path.getmtime(p), os.path.basename(p)))
+        except OSError:
+            candidates = sorted(candidates)
+        ordered_names.extend(os.path.basename(p) for p in candidates)
+    for name in ordered_names:
+        cand = os.path.join(seeds_dir, name)
+        valid = _valid_movy_replay_seed_file(cand)
+        if valid:
+            return valid
+    return None
+
+
+def resolve_local_movy_package_target(move_targets_dir: str | None = None, preferred: str = "suilend") -> str | None:
+    """Resolve a REAL local Move package (Move.toml present) for sui test / build-deploy /
+    analysis exports. Prefers `preferred`, then the first package in deterministic sort order."""
+    eff_dir = move_targets_dir or resolve_move_targets_dir()
+    candidates = [str(preferred)]
+    try:
+        candidates.extend(sorted(os.listdir(eff_dir)))
+    except OSError:
+        pass
+    seen: set[str] = set()
+    for name in candidates:
+        if not name or name.startswith("."):
+            continue
+        if name in seen:
+            continue
+        seen.add(name)
+        pkg_dir = os.path.join(eff_dir, name)
+        try:
+            if os.path.isfile(os.path.join(pkg_dir, "Move.toml")):
+                return pkg_dir
+        except OSError:
+            continue
+    return None
+
+
+def resolve_movy_analysis_modules_pattern(local_pkg_dir: str) -> str | None:
+    """Resolve a --modules pattern matching REAL built .mv bytecode modules. Movy expands
+    comma-separated globs itself (crates/movy/src/analysis/mod.rs glob_modules), so the pattern
+    is passed through; it must match at least one existing .mv file to be scheduled."""
+    for pattern in (
+        os.path.join(local_pkg_dir, "build", "*", "bytecode_modules", "*.mv"),
+        os.path.join(local_pkg_dir, "bytecode_modules", "*.mv"),
+    ):
+        try:
+            if glob.glob(pattern):
+                return pattern
+        except OSError:
+            continue
+    return None
+
+
+_TRACE_TX_DIGEST_RE = re.compile(r"^[1-9A-HJ-NP-Za-km-z]{40,50}$")
+
+
+def _fetch_latest_mainnet_tx_digest_via_graphql(timeout_s: float = 8.0) -> str | None:
+    """Fetch the latest REAL executed Sui mainnet transaction digest from the public GraphQL
+    endpoint (read-only POST). Returns None on any failure — never a fabricated digest."""
+    import urllib.request
+
+    payload = {"query": "query { transactionBlocks(first: 1, order: descending) { nodes { digest } } }"}
+    try:
+        req = urllib.request.Request(
+            str(PUBLIC_SUI_GRAPHQL_URL),
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=max(1.0, float(timeout_s))) as resp:
+            body = json.loads(resp.read().decode("utf-8", errors="ignore"))
+        nodes = (((body or {}).get("data") or {}).get("transactionBlocks") or {}).get("nodes") or []
+        digest = str(nodes[0].get("digest") or "").strip() if nodes else ""
+        return digest if _TRACE_TX_DIGEST_RE.fullmatch(digest) else None
+    except Exception:
+        return None
+
+
+def resolve_movy_trace_tx_digest(ipc_dir: str | None = None) -> str | None:
+    """Resolve a REAL Sui mainnet transaction digest for `movy sui trace-tx` (trace.rs queries
+    the public Sui GraphQL and panics on unknown digests — the legacy hardcoded default digest
+    is NOT found by GraphQL and crash-looped the worker into quarantine on VM2):
+    1. SHADOW_MOVY_TRACE_TX operator override (format-validated),
+    2. fresh cached digest (<ipc>/movy_trace_tx_digest_cache.json, TTL SHADOW_MOVY_TRACE_TX_TTL_SECS),
+    3. live public GraphQL query (cached on success; a stale-but-real cache wins over absence).
+    Returns None when no real digest is available — the trace-tx worker is then honestly skipped."""
+    override = (os.environ.get("SHADOW_MOVY_TRACE_TX") or "").strip()
+    if _TRACE_TX_DIGEST_RE.fullmatch(override):
+        return override
+    eff_ipc = ipc_dir or SHM_IPC
+    cache_path = os.path.join(eff_ipc, "movy_trace_tx_digest_cache.json")
+    ttl_secs = max(60.0, float(os.environ.get("SHADOW_MOVY_TRACE_TX_TTL_SECS", "3600")))
+    cached: dict[str, Any] = {}
+    try:
+        with open(cache_path, "r", encoding="utf-8") as fh:
+            loaded = json.load(fh)
+        if isinstance(loaded, dict) and _TRACE_TX_DIGEST_RE.fullmatch(str(loaded.get("digest") or "")):
+            cached = loaded
+    except Exception:
+        cached = {}
+    now_ms = int(time.time() * 1000)
+    if cached and (now_ms - int(cached.get("resolved_at_ms") or 0)) < ttl_secs * 1000:
+        return str(cached["digest"])
+    live_digest = _fetch_latest_mainnet_tx_digest_via_graphql()
+    if live_digest:
+        try:
+            os.makedirs(eff_ipc, exist_ok=True)
+            tmp_path = f"{cache_path}.tmp.{os.getpid()}"
+            with open(tmp_path, "w", encoding="utf-8") as fh:
+                json.dump(
+                    {"digest": live_digest, "resolved_at_ms": now_ms, "source": "public_sui_graphql"},
+                    fh,
+                    indent=2,
+                )
+            os.replace(tmp_path, cache_path)
+        except OSError:
+            pass
+        return live_digest
+    if cached:
+        return str(cached["digest"])
+    return None
+
+
+def _movy_per_package_analysis_dir() -> str:
+    return (os.environ.get("SHADOW_MOVY_ANALYSIS_DIR") or "").strip() or os.path.join(
+        BASE_DIR, "data", "memory", "movy_analysis"
+    )
+
+
+def _prune_rotated_movy_export_dbs(
+    analysis_dir: str,
+    package_stem: str,
+    keep: int,
+    protected_path: str | None = None,
+) -> None:
+    """Keep only the newest `keep` rotated per-package export DBs for this package. Only files
+    matching the strict orchestrator-owned naming <stem>_<YYYYMMDDTHHMMSSZ>.sqlite3 inside the
+    dedicated movy_analysis dir are ever removed (regenerable per-run exports, like log
+    rotation; never Kuzu/Neo4j/asi_arch_memory or any shared evidence store). keep <= 0
+    disables pruning entirely."""
+    if keep <= 0:
+        return
+    pattern = re.compile(rf"^{re.escape(package_stem)}_\d{{8}}T\d{{6}}Z\.sqlite3$")
+    try:
+        files = [
+            p
+            for p in glob.glob(os.path.join(analysis_dir, "*.sqlite3"))
+            if pattern.match(os.path.basename(p))
+        ]
+    except OSError:
+        return
+    try:
+        files.sort(key=os.path.getmtime, reverse=True)
+    except OSError:
+        return
+    protected_key = (
+        os.path.normcase(os.path.abspath(protected_path)) if protected_path else None
+    )
+    # PKG-148 CR2: rotation must never delete a generation a RUNNING export worker
+    # still owns (in-flight) nor one reserved for a spawned/adopted generation; the
+    # just-VALIDATED generation (B) keeps its existing protected_path guarantee.
+    never_delete_keys: set[str] = set()
+    for inflight_db in _INFLIGHT_EXPORT_DB_PATHS:
+        never_delete_keys.add(_export_gate_key(inflight_db))
+    for reserved_argv in _WORKER_LAUNCH_ARGV.values():
+        reserved_db = _export_db_path_from_launch_argv(reserved_argv)
+        if reserved_db:
+            never_delete_keys.add(_export_gate_key(reserved_db))
+    retained = files[: int(keep)]
+    if protected_key:
+        protected = [
+            path for path in files
+            if os.path.normcase(os.path.abspath(path)) == protected_key
+        ]
+        if protected:
+            # A successfully validated generation is never rotated away, even if mtimes
+            # are skewed.  With keep=1 it is itself the retained last valid generation.
+            retained = protected[:1] + [
+                path for path in files
+                if os.path.normcase(os.path.abspath(path)) != protected_key
+            ][: max(0, int(keep) - 1)]
+    retained_keys = {os.path.normcase(os.path.abspath(path)) for path in retained}
+    for stale in files:
+        stale_key = os.path.normcase(os.path.abspath(stale))
+        if stale_key in retained_keys:
+            continue
+        if stale_key in never_delete_keys:
+            log(f"[EXPORT_ROTATE_PROTECTED] Keeping in-flight/reserved export generation: {stale}")
+            continue
+        try:
+            os.remove(stale)
+        except OSError:
+            continue
+
+
+def _finalize_successful_movy_export(target: str, cmd_argv: Sequence[str]) -> bool:
+    """Validate the exact completed export before rotating any of its older generations.
+
+    A zero exit status alone is insufficient: unreadable, schema-incompatible, ambiguous,
+    misplaced, or symlinked outputs disable pruning fail-closed.  Failed/prevented exports
+    never call this helper, so their last valid generation remains untouched.
+    """
+    if (
+        len(cmd_argv) < 3
+        or cmd_argv[1] != "analysis"
+        or cmd_argv[2] != "export-repo-info"
+    ):
+        return False
+    db_path = ""
+    try:
+        database_urls = _movy_flag_values(cmd_argv, ("--database-url",))
+        packages = _movy_flag_values(cmd_argv, ("--package",))
+        if len(database_urls) != 1 or len(packages) != 1:
+            raise ValueError("export requires exactly one package and database URL")
+        database_url = database_urls[0]
+        if not database_url.startswith("sqlite://"):
+            raise ValueError("export database URL is not sqlite")
+        db_path = database_url[len("sqlite://") :].split("?", 1)[0]
+        analysis_dir = _movy_per_package_analysis_dir()
+        package_stem = re.sub(
+            r"[^a-zA-Z0-9_.-]", "_",
+            os.path.basename(os.path.normpath(packages[0])) or "pkg",
+        )
+        if not db_path or os.path.islink(db_path) or not os.path.isfile(db_path):
+            raise ValueError("export DB is absent or not a regular file")
+        if os.path.normcase(os.path.abspath(os.path.dirname(db_path))) != os.path.normcase(
+            os.path.abspath(analysis_dir)
+        ):
+            raise ValueError("export DB escapes the dedicated analysis directory")
+        if not re.fullmatch(
+            rf"{re.escape(package_stem)}_\d{{8}}T\d{{6}}Z\.sqlite3",
+            os.path.basename(db_path),
+        ):
+            raise ValueError("export DB has a non-orchestrator generation name")
+
+        from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
+
+        facts = read_repo_info_graph_facts(db_path)
+        _package_scoped_repo_info_rows(facts, package_stem)
+        keep = int(os.environ.get("SHADOW_MOVY_EXPORT_KEEP_PER_TARGET", "3"))
+    except Exception as exc:
+        log(f"[EXPORT_VALIDATION_FAILED] target={target} db={db_path!r} error={exc}; pruning disabled")
+        return False
+
+    # PKG-148 CR3 (1): persist the generation-bound completion certificate (Exit 0
+    # + full snapshot validation) in the separate STRICT-SQLite registry so a
+    # restarted supervisor releases ONLY this proven-complete generation.  A failed
+    # registry write still keeps the in-memory validated state (this incarnation
+    # releases the generation), and a restart then withholds it fail-closed.
+    # PKG-148 CR4: rotation/cleanup runs ONLY after successful certificate
+    # persistence.  A failed registry write leaves this generation NOT
+    # certificate-proven, so pruning is skipped fail-closed: the certified
+    # predecessor generation stays on disk -- a restart must never face a
+    # withheld new generation whose certified predecessor was rotated away.
+    registry_persisted = _persist_export_generation_registry_row(
+        _export_gate_key(db_path),
+        db_path,
+        package_stem,
+        str(getattr(facts, "source_generation", "")),
+        "VALIDATED",
+        "exit0_validated_snapshot",
+    )
+    if not registry_persisted:
+        log(
+            "[EXPORT_ROTATE_HELD] Completion certificate not persisted; rotation/"
+            f"cleanup skipped, certified predecessor generations kept: {db_path}"
+        )
+        return True
+
+    _prune_rotated_movy_export_dbs(
+        analysis_dir, package_stem, keep, protected_path=db_path
+    )
+    return True
+
+
+def _build_export_repo_info_command(local_pkg_dir: str) -> str | None:
+    """Build the `movy analysis export-repo-info` command. The dumper REJECTS existing sqlite
+    files (export_repo_info.rs reject_existing_sqlite_files), so every run writes a fresh
+    timestamped per-package DB into the PKG-145 discovery dir consumed by
+    _discover_per_package_repo_info_paths / select_freshest_graph_sqlite_path (Kuzu/Neo4j/Ladybug
+    L2/L3 sync). Rotated orchestrator-owned exports are pruned only after the owned child
+    exits successfully and this exact generation passes schema/mapping validation.
+    The external Rust runner also calls create_dir_all before RepoDatabase::open_url;
+    creating the directory here additionally guarantees it exists before process start.
+    PKG-148 CR: an unwritable or uncreatable analysis dir fails closed for THIS export
+    only — the failure is reported, None is returned so the worker is omitted, and every
+    remaining worker, the graph sync, and the status export continue uninterrupted."""
+    analysis_dir = _movy_per_package_analysis_dir()
+    try:
+        os.makedirs(analysis_dir, exist_ok=True)
+    except OSError as exc:
+        _record_export_build_failure(analysis_dir, exc)
+        return None
+    package_stem = re.sub(r"[^a-zA-Z0-9_.-]", "_", os.path.basename(os.path.normpath(local_pkg_dir)) or "pkg")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    db_path = os.path.join(analysis_dir, f"{package_stem}_{stamp}.sqlite3")
+    return (
+        f"/usr/local/bin/movy analysis export-repo-info --package {shlex.quote(local_pkg_dir)} "
+        f"--database-url {shlex.quote(f'sqlite://{db_path}?mode=rwc')}"
+    )
+
+
 def build_extended_movy_role_commands(
     rpc_url: str | None = None,
     movy_runs_dir: str | None = None,
@@ -2032,64 +3314,112 @@ def build_extended_movy_role_commands(
     test_ty: str | None = None,
     local_target: str = "suilend",
 ) -> dict[str, str]:
-    """Build exact CLI-compliant commands for all extended Movy analysis & Sui subcommands."""
+    """Build exact CLI-compliant commands for all 9 extended Movy non-fuzz subcommands.
+
+    Every flag is verified against the deployed Movy v0.0.4 CLI (crates/movy/src/sui/*):
+    - replay-seed: --seed/--env point at REAL files (seed = MoveFuzzInput JSON, env = >64 KiB
+      CachedSnapshot env.bin) plus pinned --checkpoint/--epoch/--epoch-ms fallback values;
+    - static-analysis: -r/-c/--onchains/-o (proven productive against PARALLAX :9002 on VM2);
+    - trace-tx: --tx carries a REAL mainnet digest (resolved live/cached, never fabricated);
+    - fuzz-one: -r/--checkpoint/--epoch/--epoch-ms/--onchains (incl. the verified Pyth price
+      package) and --objects (verified Pyth PriceInfoObject + Clock), a deterministic u64
+      --seed (RngSeed is an integer, NOT a seed-file path) and --trace;
+    - test: -r/--checkpoint/-l/--install-dir/--machine-output (exits 0 with structured JSON)
+      and --lcov;
+    - build-deploy: NO -r (SuiBuildDeployArgs has no rpc flag; it uses the public Sui GraphQL
+      internally), --checkpoint/--epoch/--epoch-ms/-l/--lcov;
+    - analysis call-graph/type-graph: --modules pattern matching real .mv bytecode (movy
+      expands the globs itself) and --output with an ensured parent dir;
+    - analysis export-repo-info: --package/--database-url writing a fresh timestamped
+      per-package DB into the PKG-145 discovery dir (the dumper rejects existing files).
+    Commands whose real prerequisites are unresolved are omitted honestly — a missing
+    prerequisite must never be scheduled into a crash-loop."""
     eff_rpc = rpc_url or PARALLAX_RPC
     eff_runs = movy_runs_dir or MOVY_RUNS
     eff_targets = move_targets_dir or resolve_move_targets_dir()
     eff_ipc = ipc_dir or SHM_IPC
     base_onchains = ",".join(pkg for pkg in VERIFIED_ONCHAINS[:4] if pkg not in _UNRESOLVED_ONCHAIN_PACKAGES)
-    local_pkg_dir = posixpath.join(eff_targets, local_target)
-    eff_seed = seed_path or posixpath.join(eff_ipc, "seeds", "seed0.bin")
-    eff_env = env_path or posixpath.join(BASE_DIR, "hydrated_master_snapshot", "env.bin")
-    eff_tx = tx_digest or os.environ.get("SHADOW_MOVY_TRACE_TX", "DnftpcPEwokNyfPytMAJWmG4BmCwSrQXSkZ4Dt5bhAUF")
 
-    sa_out = posixpath.join(eff_runs, "movy_static_analysis", "output_latest")
-    fo_out = posixpath.join(eff_runs, "movy_fuzz_one", "output_latest")
-    st_out = posixpath.join(eff_runs, "movy_sui_test", "output_latest")
-    bd_out = posixpath.join(eff_runs, "movy_build_deploy", "output_latest")
-    cg_out = posixpath.join(eff_runs, "movy_analysis", "call_graph.dot")
-    tg_out = posixpath.join(eff_runs, "movy_analysis", "type_graph.dot")
-    repo_db = posixpath.join(eff_runs, "movy_analysis", "repo_info.sqlite3")
-    module_glob = posixpath.join(local_pkg_dir, "build", "*", "bytecode_modules", "*.mv")
+    commands: dict[str, str] = {}
 
-    st_extra = ""
-    if object_mapping:
-        st_extra += f"--object-mapping {object_mapping} "
-    if test_ty:
-        st_extra += f"--test-ty {test_ty} "
+    # 1. replay-seed: REAL seed + REAL verified env snapshot + pinned checkpoint fallbacks.
+    eff_seed = resolve_movy_replay_seed_path(seed_path, slot=1, ipc_dir=eff_ipc)
+    eff_env = resolve_movy_replay_env_path(env_path)
+    if eff_seed and eff_env:
+        commands["sui_replay_seed"] = (
+            f"/usr/local/bin/movy sui replay-seed --seed {shlex.quote(eff_seed)} "
+            f"--env {shlex.quote(eff_env)} "
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
+            f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} --trace"
+        )
 
-    return {
-        "analysis_call_graph": f"/usr/local/bin/movy analysis call-graph --modules {shlex.quote(module_glob)} --output {shlex.quote(cg_out)}",
-        "analysis_type_graph": f"/usr/local/bin/movy analysis type-graph --modules {shlex.quote(module_glob)} --output {shlex.quote(tg_out)}",
-        "analysis_export_repo_info": f"/usr/local/bin/movy analysis export-repo-info --package {shlex.quote(local_pkg_dir)} --database-url {shlex.quote(f'sqlite://{repo_db}?mode=rwc')}",
-        "sui_static_analysis": (
-            f"/usr/local/bin/movy sui static-analysis -r {eff_rpc} "
-            f"-c {MAINNET_LATEST_CHECKPOINT} --onchains {base_onchains} -o {sa_out}"
-        ),
-        "sui_replay_seed": (
-            f"/usr/local/bin/movy sui replay-seed --seed {eff_seed} "
-            f"--env {eff_env} --trace"
-        ),
-        "sui_fuzz_one": (
-            f"/usr/local/bin/movy sui fuzz-one -r {eff_rpc} "
-            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --onchains {base_onchains} "
-            f"--seed {eff_seed} --trace"
-        ),
-        "sui_trace_tx": (
-            f"/usr/local/bin/movy sui trace-tx --tx {eff_tx} --sequence --trace"
-        ),
-        "sui_test": (
-            f"/usr/local/bin/movy sui test -r {eff_rpc} --checkpoint {MAINNET_LATEST_CHECKPOINT} "
-            f"-l {local_pkg_dir} {st_extra}"
-            f"--machine-output {posixpath.join(st_out, 'test_report.json')} "
-            f"--lcov {posixpath.join(st_out, 'test.info')}"
-        ),
-        "sui_build_deploy": (
-            f"/usr/local/bin/movy sui build-deploy -r {eff_rpc} "
-            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} -l {local_pkg_dir} "
-            f"--lcov {posixpath.join(bd_out, 'build_deploy.info')}"
-        ),
-    }
+    # 2. static-analysis (proven productive on the gRPC-only local fork; no --graphql-deployment).
+    sa_out = os.path.join(eff_runs, "movy_static_analysis", "output_latest")
+    commands["sui_static_analysis"] = (
+        f"/usr/local/bin/movy sui static-analysis -r {eff_rpc} "
+        f"-c {MAINNET_LATEST_CHECKPOINT} --onchains {base_onchains} -o {sa_out}"
+    )
+
+    # 3. trace-tx with a REAL mainnet digest (never the fabricated legacy default).
+    eff_tx = tx_digest or resolve_movy_trace_tx_digest(ipc_dir=eff_ipc)
+    if eff_tx:
+        commands["sui_trace_tx"] = f"/usr/local/bin/movy sui trace-tx --tx {eff_tx} --sequence --trace"
+
+    # 4. fuzz-one: bounded single-case tracing with the verified Pyth price package + objects.
+    commands["sui_fuzz_one"] = (
+        f"/usr/local/bin/movy sui fuzz-one -r {eff_rpc} "
+        f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
+        f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} --onchains {base_onchains},{PYTH_PRICE_PACKAGE_ID} "
+        f"--objects {PYTH_SUI_USD_PRICE_INFO},{CLOCK_OBJECT_ID} "
+        f"--seed {MAINNET_LATEST_CHECKPOINT} --trace"
+    )
+
+    # 5. sui test + build-deploy + analysis exports need a REAL local Move package.
+    local_pkg_dir = resolve_local_movy_package_target(eff_targets, preferred=local_target)
+    if local_pkg_dir:
+        st_out = os.path.join(eff_runs, "movy_sui_test", "output_latest")
+        st_extra = ""
+        if object_mapping:
+            st_extra += f"--object-mapping {object_mapping} "
+        if test_ty:
+            st_extra += f"--test-ty {test_ty} "
+        commands["sui_test"] = (
+            f"/usr/local/bin/movy sui test -r {eff_rpc} "
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
+            f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} -l {shlex.quote(local_pkg_dir)} "
+            f"--install-dir {shlex.quote(os.path.join(MOVY_BUILD_ROOT, 'movy_sui_test'))} "
+            f"{st_extra}"
+            f"--machine-output {shlex.quote(os.path.join(st_out, 'test_report.json'))} "
+            f"--lcov {shlex.quote(os.path.join(st_out, 'test.info'))}"
+        )
+        commands["sui_build_deploy"] = (
+            # No -r: SuiBuildDeployArgs has no rpc flag (it resolves via the public Sui GraphQL).
+            f"/usr/local/bin/movy sui build-deploy "
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
+            f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} -l {shlex.quote(local_pkg_dir)} "
+            f"--lcov {shlex.quote(os.path.join(eff_runs, 'movy_build_deploy', 'output_latest', 'build_deploy.info'))}"
+        )
+
+        modules_pattern = resolve_movy_analysis_modules_pattern(local_pkg_dir)
+        if modules_pattern:
+            ana_dir = os.path.join(eff_runs, "movy_analysis")
+            try:
+                os.makedirs(ana_dir, exist_ok=True)
+            except OSError:
+                pass
+            commands["analysis_call_graph"] = (
+                f"/usr/local/bin/movy analysis call-graph --modules {shlex.quote(modules_pattern)} "
+                f"--output {shlex.quote(os.path.join(ana_dir, 'call_graph.dot'))}"
+            )
+            commands["analysis_type_graph"] = (
+                f"/usr/local/bin/movy analysis type-graph --modules {shlex.quote(modules_pattern)} "
+                f"--output {shlex.quote(os.path.join(ana_dir, 'type_graph.dot'))}"
+            )
+        export_cmd = _build_export_repo_info_command(local_pkg_dir)
+        if export_cmd:
+            commands["analysis_export_repo_info"] = export_cmd
+
+    return commands
 
 
 def resolve_shadow_node_role() -> str:
@@ -2126,9 +3456,13 @@ def build_azure_heavy_non_fuzz_movy_commands(
     lcov_dir: str | None = None,
 ) -> dict[str, str]:
     """Build non-fuzz Movy analytical/replay/trace fleet for `azure_heavy_verifier` (`shadow-vm2-replacement`, `20.83.33.78`, centralus):
-    Strictly `0x movy sui fuzz`, while keeping all 9 non-fuzz Movy subcommands active
-    (`replay-seed --trace`, `static-analysis`, `trace-tx`, `fuzz-one`, `sui test`,
-    `sui build-deploy`, `analysis export-repo-info`, `analysis call-graph`, `analysis type-graph`)."""
+    Strictly `0x movy sui fuzz` (fuzz stays role-separated on the GCP primary), while keeping ALL
+    9 non-fuzz Movy subcommands active (`replay-seed --trace`, `static-analysis`, `trace-tx`,
+    `fuzz-one`, `sui test`, `sui build-deploy`, `analysis export-repo-info`, `analysis call-graph`,
+    `analysis type-graph`). PKG-148: commands whose real prerequisites (seed file, env.bin snapshot,
+    local Move package, built bytecode modules, real mainnet tx digest) are missing are omitted
+    honestly instead of being scheduled into crash-loop quarantine; every flag is verified against
+    the Movy v0.0.4 CLI (crates/movy/src/sui/*)."""
     full = build_multi_role_movy_commands(
         rpc_url=rpc_url,
         time_limit_secs=time_limit_secs,
@@ -2138,11 +3472,17 @@ def build_azure_heavy_non_fuzz_movy_commands(
         lcov_dir=lcov_dir,
         include_extended_roles=True,
     )
-    return {
-        name: cmd
-        for name, cmd in full.items()
-        if " sui fuzz " not in f" {cmd} "
-    }
+    filtered: dict[str, str] = {}
+    seen_texts: set[str] = set()
+    for name, cmd in full.items():
+        if " sui fuzz " in f" {cmd} ":
+            continue
+        text = str(cmd).strip()
+        if text in seen_texts:
+            continue
+        seen_texts.add(text)
+        filtered[name] = cmd
+    return filtered
 
 
 def build_gcp_secondary_hybrid_commands(
@@ -2232,25 +3572,42 @@ def build_multi_role_movy_commands(
         ipc_dir=eff_ipc,
     )
 
-    # 2. Two TreeTracer / Concolic Replay-Seed Roles
-    env_bin = posixpath.join(BASE_DIR, "hydrated_master_snapshot", "env.bin")
+    # 2. Two TreeTracer / Concolic Replay-Seed Roles (PKG-148: only with a REAL seed file and
+    # a REAL verified env.bin snapshot; the command text mirrors ext's sui_replay_seed so the
+    # multi-role dedupe below collapses the duplicate into one supervised worker).
     for slot_idx in (1, 2):
         target = f"treetracer_concolic_slot{slot_idx}"
-        seed_file = posixpath.join(eff_ipc, "seeds", f"seed_{slot_idx}.bin")
+        seed_file = resolve_movy_replay_seed_path(slot=slot_idx, ipc_dir=eff_ipc)
+        env_bin = resolve_movy_replay_env_path()
+        if not (seed_file and env_bin):
+            continue
         commands[target] = (
-            f"/usr/local/bin/movy sui replay-seed --trace "
-            f"--seed {seed_file} --env {env_bin}"
+            f"/usr/local/bin/movy sui replay-seed --seed {shlex.quote(seed_file)} "
+            f"--env {shlex.quote(env_bin)} "
+            f"--checkpoint {MAINNET_LATEST_CHECKPOINT} --epoch {MAINNET_LATEST_EPOCH} "
+            f"--epoch-ms {MAINNET_LATEST_EPOCH_MS} --trace"
         )
 
     # 3. One Static Analysis Role (no --include-packages, no --time-limit)
-    commands["movy_static_analysis"] = ext["sui_static_analysis"]
+    if "sui_static_analysis" in ext:
+        commands["movy_static_analysis"] = ext["sui_static_analysis"]
 
-    # 4. One Trace-Tx Role (--tx, --sequence, --trace, no -r)
-    commands["movy_trace_tx_worker"] = ext["sui_trace_tx"]
+    # 4. One Trace-Tx Role (--tx, --sequence, --trace, no -r) — only with a REAL mainnet digest
+    if "sui_trace_tx" in ext:
+        commands["movy_trace_tx_worker"] = ext["sui_trace_tx"]
 
     if include_extended_roles:
+        # PKG-148: dedupe by command text — movy_static_analysis/movy_trace_tx_worker already
+        # carry the sui_static_analysis/sui_trace_tx commands and treetracer slot 1 carries the
+        # canonical replay-seed command, so the extended set never double-schedules a worker.
+        seen_cmd_texts = {str(v).strip() for v in commands.values()}
         for key, val in ext.items():
-            commands.setdefault(key, val)
+            if key in commands:
+                continue
+            if str(val).strip() in seen_cmd_texts:
+                continue
+            commands[key] = val
+            seen_cmd_texts.add(str(val).strip())
 
     return commands
 
@@ -2585,6 +3942,10 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
 
     # Check each Movy instance within safe vCPU / RAM / /dev/shm budget (NEVER -f)
     movy_processes = _native_movy_processes(lines)
+    # PKG-148 CR: every export generation still owned by a RUNNING worker (own child,
+    # reserved argv, or a foreign process from a previous supervisor incarnation) is
+    # withheld from graph writers for this whole pass.
+    _refresh_inflight_export_generations(lines)
     active_count = len(movy_processes)
     now_ts = time.time()
 
@@ -2599,13 +3960,20 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
     elif node_role == "azure_heavy_verifier":
         # Azure Heavy Verifier runs 0x `movy sui fuzz` processes (preserving existing movy_runs/ on disk)
         # while running non-fuzz Movy analytical/replay/trace tools (`export-repo-info`, `static-analysis`,
-        # `replay-seed`, `fuzz-one`, `trace-tx`, `test`) alongside Revela, Skry, Knowdit, MoveScanner,
-        # sui-prover, Kuzu CPG & PARALLAX :9002/:9006.
+        # `replay-seed`, `fuzz-one`, `trace-tx`, `test`, `build-deploy`, `call-graph`, `type-graph`)
+        # alongside Revela, Skry, Knowdit, MoveScanner, sui-prover, Kuzu CPG & PARALLAX :9002/:9006.
         lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
         non_fuzz_pool = build_azure_heavy_non_fuzz_movy_commands(lcov_dir=lcov_dir_env)
-        max_heavy_non_fuzz = int(os.environ.get("SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS", "4"))
+        # PKG-148: default is the FULL deduplicated non-fuzz fleet (all 9 subcommands, fuzz
+        # excluded), not 4 slots; operators can still bound concurrency via SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS.
+        max_heavy_non_fuzz = int(os.environ.get("SHADOW_HEAVY_NON_FUZZ_MOVY_SLOTS", str(len(non_fuzz_pool))))
         monitored_items = list(non_fuzz_pool.items())[:max(0, max_heavy_non_fuzz)]
         proc_info["_node_role"] = "azure_heavy_verifier"
+        proc_info["_non_fuzz_fleet"] = {
+            "pool_size": len(non_fuzz_pool),
+            "subcommands": sorted({_movy_cli_subcommand(shlex.split(c)) for c in non_fuzz_pool.values()}),
+            "targets": sorted(non_fuzz_pool),
+        }
     elif node_role == "gcp_primary_multirole":
         lcov_dir_env = (os.environ.get("SHADOW_MOVY_LCOV_DIR") or "").strip() or posixpath.join(MOVY_RUNS, "_lcov")
         multi_pool = build_multi_role_movy_commands(
@@ -2680,13 +4048,70 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
         monitored_items = list(TARGET_COMMANDS.items())
 
     for target, cmd_str in monitored_items:
-        cmd_argv = shlex.split(cmd_str)
+        configured_argv = shlex.split(cmd_str)
+        configured_output_dir = _movy_output_dir(configured_argv)
+        reserved_launch_argv = _WORKER_LAUNCH_ARGV.get(target)
+        launch_argv_ready = False
+        if reserved_launch_argv is not None:
+            # A rebuilt command may contain a fresh export timestamp or changed dynamic
+            # flags.  The running generation is identified only by its exact launched argv.
+            cmd_argv = list(reserved_launch_argv)
+            launch_argv_ready = True
+        elif configured_output_dir is None:
+            cmd_argv = build_worker_launch_argv(target, cmd_str)
+            launch_argv_ready = True
+        else:
+            cmd_argv = configured_argv
         output_dir = _movy_output_dir(cmd_argv)
+        target_anchor = _movy_worker_anchor(cmd_argv)
+        # PKG-148 CR2 (supervisor restart): an ``analysis export-repo-info`` worker is
+        # identified by its STABLE package identity instead of its exact argv -- every
+        # generation embeds a fresh timestamp, so an anchor match can never find a
+        # RUNNING export from a previous supervisor incarnation and a duplicate export
+        # worker would be spawned for the same package.
+        target_export_key = _export_repo_info_stable_key(cmd_argv) if output_dir is None else None
         found = False
         recycled_reason = None
         for process in movy_processes.values():
-            if output_dir is not None and process["output_dir"] == output_dir:
+            if output_dir is not None:
+                process_matched = process["output_dir"] == output_dir
+            elif target_export_key is not None:
+                # Export workers: stable package identity (subcommand + --package) so a
+                # RUNNING export of ANY generation for this package is adopted, never
+                # respawned as a duplicate.
+                process_argv = process.get("argv")
+                process_matched = isinstance(process_argv, list) and (
+                    _export_repo_info_stable_key(process_argv) == target_export_key
+                )
+            else:
+                # No -o anchor (replay-seed/trace-tx/fuzz-one/test): match by subcommand + value
+                # anchors so a RUNNING worker is never respawned as a duplicate.
+                process_matched = process.get("anchor") == target_anchor
+            if process_matched:
                 pid = int(process["pid"])
+                if target_export_key is not None and isinstance(process.get("argv"), list):
+                    # PKG-148 CR2: ADOPT the RUNNING generation's actual start argv.
+                    # The reserved or freshly rebuilt argv only PROPOSES a generation;
+                    # ps is authoritative, so the supervisor takes over the running
+                    # export (spawned by a previous incarnation) instead of duplicating
+                    # it, and a stale reservation for a generation that is no longer
+                    # running is superseded fail-closed (unproven, never released).
+                    adopted_argv = [str(tok) for tok in process["argv"]]
+                    previous_reservation = _WORKER_LAUNCH_ARGV.get(target)
+                    if previous_reservation is not None and list(previous_reservation) != adopted_argv:
+                        ended_db = _export_db_path_from_launch_argv(previous_reservation)
+                        adopted_db = _export_db_path_from_launch_argv(adopted_argv)
+                        if ended_db is not None and (
+                            adopted_db is None
+                            or _export_gate_key(adopted_db) != _export_gate_key(ended_db)
+                        ):
+                            _mark_export_generation_unproven(ended_db, "superseded_by_running_generation")
+                        _WORKER_LAUNCH_ARGV[target] = list(adopted_argv)
+                    elif previous_reservation is None:
+                        _WORKER_LAUNCH_ARGV[target] = list(adopted_argv)
+                    _WORKER_LAUNCH_ARGV_PID[target] = int(pid)
+                    cmd_argv = list(adopted_argv)
+                    launch_argv_ready = True
                 _apply_worker_rlimit_as(pid, target)
                 rss_gb = _read_proc_rss_gb(pid)
                 if rss_gb is not None and rss_gb >= WORKER_HARD_MAX_RSS_GB:
@@ -2725,8 +4150,10 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                 else:
                     _WORKER_RSS_STRIKES[target] = 0
 
-                # Eval.json stagnation & cold-start watchdog
-                eval_snap = _read_worker_eval_snapshot(output_dir)
+                # Eval.json stagnation & cold-start watchdog only for real eval producers.
+                # RSS guards above intentionally remain active for every Movy subcommand.
+                emits_eval = _movy_emits_eval_json(cmd_argv)
+                eval_snap = _read_worker_eval_snapshot(output_dir) if emits_eval else None
                 if eval_snap is not None:
                     _WORKER_COLDSTART_SEEN.pop(target, None)
                     execs_total, cyc, eval_mtime = eval_snap
@@ -2761,7 +4188,7 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                             recycled_reason = "RECYCLED_STAGNANT_WORKER"
                             found = False
                             break
-                else:
+                elif emits_eval:
                     cs = _WORKER_COLDSTART_SEEN.get(target)
                     if cs is None or cs.get("pid") != pid:
                         _WORKER_COLDSTART_SEEN[target] = {"pid": pid, "first_seen_ts": now_ts}
@@ -2782,12 +4209,83 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                             recycled_reason = "RECYCLED_COLDSTART_TIMEOUT"
                             found = False
                             break
+                else:
+                    _WORKER_EVAL_PROGRESS.pop(target, None)
+                    _WORKER_COLDSTART_SEEN.pop(target, None)
 
                 rotate_worker_log_if_oversized(os.path.join(MOVY_RUNS, f"{target}.log"))
-                proc_info[target] = {key: value for key, value in process.items() if key != "output_dir"}
+                proc_info[target] = {key: value for key, value in process.items() if key not in ("output_dir", "anchor", "argv")}
+                if output_dir is None:
+                    _WORKER_LAUNCH_ARGV.setdefault(target, list(cmd_argv))
+                    # The matched RUNNING process owns the reserved generation: the
+                    # reservation PID follows the live owner so a dead predecessor's
+                    # late reap can never remove a successor's reservation (CR2).
+                    _WORKER_LAUNCH_ARGV_PID.setdefault(target, int(pid))
                 found = True
                 break
+        if not found:
+            # PKG-148 CR3 (2): the reservation to retire is the one CURRENTLY bound
+            # to this target -- after an in-pass adoption that is the ADOPTED
+            # generation's argv, even when no local reservation existed before the
+            # adoption.  EVERY recycling of an adopted export therefore resets
+            # reserved_launch_argv, and the replacement is rebuilt with a FRESH
+            # timestamped generation even though launch_argv_ready is already True
+            # and no prior local reservation existed: the recycled generation's
+            # exact --database-url must never be reused (the exporter rejects
+            # existing sqlite files, so a reused URL crash-loops the replacement).
+            # PKG-148 CR4: _record_worker_child_exit -- reaped inside
+            # _gracefully_recycle_worker -- may ALREADY have removed this target's
+            # reservation in this very pass, leaving launch_argv_ready=True with the
+            # RECYCLED generation's stale argv.  Only a RUNNING process keeps its
+            # argv: with no matching process left (found=False) an export target
+            # ALWAYS gets a freshly built argv, reservation or not.
+            ended_reservation = _WORKER_LAUNCH_ARGV.pop(target, None)
+            _WORKER_LAUNCH_ARGV_PID.pop(target, None)
+            if ended_reservation is not None:
+                ended_export_db = _export_db_path_from_launch_argv(ended_reservation)
+                if ended_export_db is not None:
+                    # Its worker left ps without an owned, classified exit: unproven.
+                    _mark_export_generation_unproven(
+                        ended_export_db, "reserved_generation_ended_unobserved"
+                    )
+            # The old generation is gone.  Only now may a fresh export path/launch
+            # argv be reserved; cooldown and budget gates below can still prevent
+            # its start.
+            if configured_output_dir is None:
+                cmd_argv = build_worker_launch_argv(target, cmd_str)
+                launch_argv_ready = True
+            else:
+                cmd_argv = configured_argv
+                launch_argv_ready = False
+            output_dir = _movy_output_dir(cmd_argv)
         if not found and IS_VM and os.path.exists("/usr/local/bin/movy"):
+            # PKG-148: one-shot Movy workers (no --time-limit) get honest prerequisite and
+            # cooldown gating instead of blind 60s respawn churn or crash-loop quarantine.
+            if "--time-limit" not in cmd_argv:
+                missing_prereqs = _missing_movy_worker_prereqs(cmd_argv)
+                if missing_prereqs:
+                    proc_info[target] = {
+                        "status": "PREREQ_MISSING",
+                        "missing_prereqs": missing_prereqs,
+                    }
+                    if recycled_reason:
+                        proc_info[target]["recycled_reason"] = recycled_reason
+                    log(f"[PREREQ_MISSING] Skipping spawn for '{target}': missing {missing_prereqs}")
+                    continue
+                oneshot_last_ok = float(
+                    _load_oneshot_state().get(target, {}).get("last_success_ts", 0.0) or 0.0
+                )
+                oneshot_cooldown = _movy_oneshot_cooldown_secs(target)
+                now_oneshot = time.time()
+                if oneshot_last_ok > 0.0 and (now_oneshot - oneshot_last_ok) < oneshot_cooldown:
+                    proc_info[target] = {
+                        "status": "ONESHOT_COOLDOWN",
+                        "cooldown_secs": round(oneshot_cooldown, 1),
+                        "retry_after_secs": round(oneshot_last_ok + oneshot_cooldown - now_oneshot, 1),
+                    }
+                    if recycled_reason:
+                        proc_info[target]["recycled_reason"] = recycled_reason
+                    continue
             budget = check_system_resource_budget()
             if not budget["within_budget"] or active_count >= MAX_ACTIVE_MOVY_WORKERS:
                 proc_info[target] = {
@@ -2847,7 +4345,9 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
             try:
                 os.makedirs(os.path.join(MOVY_RUNS, target, "output_latest"), exist_ok=True)
                 os.makedirs(MOVY_BUILD_ROOT, exist_ok=True)
-                cmd_argv = build_worker_launch_argv(target, cmd_str)
+                if not launch_argv_ready:
+                    cmd_argv = build_worker_launch_argv(target, cmd_str)
+                _ensure_movy_worker_output_parent_dirs(cmd_argv)
                 log_path = os.path.join(MOVY_RUNS, f"{target}.log")
                 rotate_worker_log_if_oversized(log_path)
                 child_env = build_movy_worker_env(
@@ -2899,9 +4399,20 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                 continue
             _STARTED_WORKER_CHILDREN[proc.pid] = proc
             _WORKER_CHILD_TARGETS[proc.pid] = target
+            _WORKER_LAUNCH_ARGV[target] = list(cmd_argv)
+            # The freshly spawned child owns the reserved generation (PKG-148 CR2).
+            _WORKER_LAUNCH_ARGV_PID[target] = int(proc.pid)
+            _WORKER_CHILD_LAUNCH_ARGV[proc.pid] = list(cmd_argv)
+            spawned_export_db = _export_db_path_from_launch_argv(cmd_argv)
+            if spawned_export_db is not None:
+                # The fresh generation is owned by a RUNNING child from this very
+                # moment; graph writers must not see it before a validated exit.
+                _register_inflight_export_generation(spawned_export_db)
             _WORKER_START_TS[proc.pid] = time.time()
             _WORKER_RESTART_FAILURES.pop(target, None)
             _WORKER_LAST_SPAWN_ERROR.pop(target, None)
+            if "--time-limit" not in cmd_argv:
+                _WORKER_ONESHOT_TARGETS.add(target)
             _apply_worker_rlimit_as(proc.pid, target)
             active_count += 1
             proc_info[target] = {
@@ -2915,6 +4426,14 @@ def check_and_monitor_processes(targets: dict[str, str] | None = None) -> dict:
                 proc_info[target]["last_exit"] = _WORKER_LAST_EXIT[target]
             log(f"Started Movy instance for '{target}' with PID {proc.pid} ({proc_info[target]['status']})")
 
+    export_build_failures = _consume_export_build_failures()
+    if export_build_failures:
+        # Honest per-pass report: the export worker could not even be built (e.g. the
+        # analysis dir is unwritable) while every other worker kept running.
+        proc_info.setdefault("analysis_export_repo_info", {
+            "status": "EXPORT_BUILD_FAILED",
+            "failures": export_build_failures,
+        })
     return proc_info
 
 
@@ -3633,42 +5152,63 @@ def _select_freshest_canonical_graph_sqlite_path() -> str | None:
 
 
 def select_freshest_graph_sqlite_path() -> str | None:
-    """Choose freshest valid canonical or validated, dedicated repo-info DB."""
+    """Choose freshest valid canonical or validated, dedicated repo-info DB.
+
+    PKG-148 CR: per-package generations still owned by a running export worker or ended
+    without a validated success are withheld before any graph writer sees them."""
     candidate_specs = _canonical_graph_sqlite_candidate_specs() + [
-        (path, True) for path in _discover_per_package_repo_info_paths()
+        (path, True)
+        for path in _graph_writer_eligible_export_paths(_discover_per_package_repo_info_paths())
     ]
     return _select_freshest_valid_graph_sqlite_path(candidate_specs)
 
 
 def _read_valid_per_package_repo_info() -> list[tuple[str, Any]]:
-    """Read every valid package export; corrupt snapshots are skipped, never merged partially."""
+    """Select the newest valid generation per stable package key.
+
+    A corrupt or contract-incomplete newest export falls back to older generations.  At most
+    one snapshot per package reaches the ID-scoped merge, so generations cannot collide.
+    PKG-148 CR: in-flight (still-running) and unproven (failed/unvalidated-exit) generations
+    are withheld before this selection; only older proven generations remain as fallback.
+    """
     from scripts.ops.movy_repo_info_graph_adapter import read_repo_info_graph_facts
 
-    paths = _discover_per_package_repo_info_paths()
-    stem_counts: dict[str, int] = {}
-    for path in paths:
+    grouped: dict[str, list[tuple[str, int, str]]] = {}
+    for path in _graph_writer_eligible_export_paths(_discover_per_package_repo_info_paths()):
         stem = Path(path).stem
-        stem_counts[stem] = stem_counts.get(stem, 0) + 1
-    valid: list[tuple[str, Any]] = []
-    for path in paths:
+        package_key = re.sub(r"_\d{8}T\d{6}Z$", "", stem)
+        generation_match = re.search(r"_(\d{8}T\d{6}Z)$", stem)
+        generation = generation_match.group(1) if generation_match else ""
         try:
-            facts = read_repo_info_graph_facts(path)
-        except ValueError as exc:
-            if "function without contract_functions link" in str(exc):
-                raise ValueError("missing_function_contract") from exc
-            log(f"Per-package repo-info snapshot skipped: {path}: {exc}")
-            continue
-        except (OSError, sqlite3.Error) as exc:
-            log(f"Per-package repo-info snapshot skipped: {path}: {exc}")
-            continue
-        stem = Path(path).stem
-        package_key = stem
-        if stem_counts[stem] > 1:
-            path_digest = hashlib.sha256(
-                os.path.normcase(os.path.abspath(path)).encode("utf-8")
-            ).hexdigest()[:12]
-            package_key = f"{stem}-{path_digest}"
-        valid.append((package_key, facts))
+            mtime_ns = os.stat(path).st_mtime_ns
+        except OSError:
+            mtime_ns = -1
+        grouped.setdefault(package_key, []).append((generation, mtime_ns, path))
+
+    valid: list[tuple[str, Any]] = []
+    for package_key in sorted(grouped):
+        mapping_error = None
+        for _generation, _mtime_ns, path in sorted(grouped[package_key], reverse=True):
+            try:
+                facts = read_repo_info_graph_facts(path)
+                # The adapter checks missing links; this projection also rejects ambiguous
+                # contract mappings before selecting a generation for any graph writer.
+                _package_scoped_repo_info_rows(facts, package_key)
+            except ValueError as exc:
+                if "function without contract_functions link" in str(exc):
+                    mapping_error = "missing_function_contract"
+                elif str(exc) in {"missing_function_contract", "ambiguous_function_contract"}:
+                    mapping_error = str(exc)
+                log(f"Per-package repo-info snapshot skipped: {path}: {exc}")
+                continue
+            except (OSError, sqlite3.Error) as exc:
+                log(f"Per-package repo-info snapshot skipped: {path}: {exc}")
+                continue
+            valid.append((package_key, facts))
+            break
+        else:
+            if mapping_error is not None:
+                raise ValueError(mapping_error)
     return sorted(valid, key=lambda item: item[1].source_path)
 
 
@@ -4334,14 +5874,55 @@ def sync_movy_graphs_to_neo4j_and_kuzu(
                         MERGE (m)-[:CONTAINS_FUNCTION]->(fn)
                     """, {"batch": cf_batch})
 
-                if calls:
-                    calls_batch = [{"caller": _graph_id(c[0]), "callee": _graph_id(c[1])} for c in calls]
-                    session.run("""
-                        UNWIND $batch AS edge
-                        MATCH (f1:MoveFunction {id: edge.caller})
-                        MATCH (f2:MoveFunction {id: edge.callee})
-                        MERGE (f1)-[:CALLS]->(f2)
-                    """, {"batch": calls_batch})
+                # PKG-148 CR2 (numeric export IDs across generations): the exporter
+                # assigns numeric IDs with walk-order counters (movy export_call_graph.rs
+                # next_contract_id/next_function_id over all_modules_iter + the
+                # analysis.calls Vec; knowdit-repo-model 0.6.0 repo.rs write_call_graph
+                # clears the tables and re-inserts those walk-order IDs), so a newer
+                # generation CAN reassign a numeric ID to a DIFFERENT function.  The
+                # scoped node id stays stable per package_key, so a MERGE-only sync
+                # would leave the previous generation's CALLS edges attached to the
+                # reused node.  Every package-scoped prefix in this sync therefore has
+                # its old CALLS edges DELETED first and only the current generation's
+                # edges are merged back: no stale CALLS edge can survive under a
+                # stable package_key.  Canonical (unprefixed numeric) ids are untouched
+                # -- STARTS WITH never matches an integer property.
+                package_call_prefixes = sorted(
+                    {f"movy-pkg:{package_key}:" for package_key, _facts in per_package_facts}
+                )
+                # PKG-148 CR3 (3): DELETE + MERGE of the package-scoped CALLS edges
+                # run inside ONE execute_write transaction.  When any insert fails,
+                # the transaction rolls back completely and the previous generation's
+                # CALLS edges (the existing stock) survive intact -- a half-applied
+                # replacement can never leave the package with deleted-but-not-
+                # remerged edges.
+                if package_call_prefixes or calls:
+                    calls_batch = (
+                        [{"caller": _graph_id(c[0]), "callee": _graph_id(c[1])} for c in calls]
+                        if calls
+                        else []
+                    )
+
+                    def _replace_package_calls_edges(tx) -> None:
+                        if package_call_prefixes:
+                            tx.run(
+                                """
+                                UNWIND $prefixes AS prefix
+                                MATCH (f1:MoveFunction)-[r:CALLS]->(f2:MoveFunction)
+                                WHERE f1.id STARTS WITH prefix
+                                DELETE r
+                                """,
+                                {"prefixes": package_call_prefixes},
+                            )
+                        if calls_batch:
+                            tx.run("""
+                                UNWIND $batch AS edge
+                                MATCH (f1:MoveFunction {id: edge.caller})
+                                MATCH (f2:MoveFunction {id: edge.callee})
+                                MERGE (f1)-[:CALLS]->(f2)
+                            """, {"batch": calls_batch})
+
+                    session.execute_write(_replace_package_calls_edges)
 
                 if structs:
                     struct_batch = [{"id": _graph_id(s[0]), "cid": _graph_id(s[1]), "name": str(s[2]), "generics": str(s[3]), "fields": str(s[4])} for s in structs]
@@ -4610,6 +6191,16 @@ def normalize_smt_hex_to_0x_u256(raw_val) -> str:
     if len(hex_part) > 64:
         hex_part = hex_part[-64:]
     return f"0x{hex_part.lower()}"
+
+
+def _movy_u128_hex_from_magic(val_hex: str) -> str:
+    """Mask a U256-width elite/witness magic value into the unsigned U128 range.
+
+    PKG-148 CR2: ``magic_u256`` entries are U256-width; a U128 sequence input built
+    from them must stay inside 0..=2**128-1 (mirroring the U8..U64 masking above),
+    otherwise the strict U128 validation rejects the whole seed.
+    """
+    return hex(int(normalize_smt_hex_to_0x_u256(val_hex), 16) & ((1 << 128) - 1))
 
 
 def _canonical_move_address(addr: str) -> str:
@@ -6878,7 +8469,7 @@ def materialize_autocombo_and_elite_ptb_seeds(
                     idx = len(seq_inputs)
                     val_hex = magic_u256[magic_cursor % len(magic_u256)] if magic_u256 else "0xf4240"
                     magic_cursor += 1
-                    seq_inputs.append({"U128": normalize_smt_hex_to_0x_u256(val_hex)})
+                    seq_inputs.append({"U128": _movy_u128_hex_from_magic(val_hex)})
                     call_args.append({"Input": idx})
                 elif inner == "U256":
                     idx = len(seq_inputs)
@@ -9573,6 +11164,8 @@ def run_online_hydration_tick(
     shm_dir: str | None = None,
     rpc_url: str | None = None,
     checkpoint: int | None = None,
+    time_limit_s: int = 2,
+    subprocess_timeout_s: float | None = None,
 ) -> dict[str, Any]:
     """Execute a dedicated online hydration cycle:
     1. Fetches deep chain state via public Sui gRPC/GraphQL without blocking fuzz workers.
@@ -9591,7 +11184,7 @@ def run_online_hydration_tick(
         output_dir=str(out_shm),
         rpc_url=eff_rpc,
         checkpoint=eff_cp,
-        time_limit_s=2,
+        time_limit_s=int(time_limit_s),
     )
     result: dict[str, Any] = {
         "status": "HYDRATION_COMMAND_READY",
@@ -9609,7 +11202,11 @@ def run_online_hydration_tick(
                 cmd,
                 capture_output=True,
                 text=True,
-                timeout=15,
+                timeout=(
+                    float(subprocess_timeout_s)
+                    if subprocess_timeout_s is not None
+                    else max(15, int(time_limit_s) + 10)
+                ),
             )
             result["exit_code"] = sub.returncode
             if (out_shm / "env.bin").is_file():
@@ -10771,6 +12368,7 @@ def refresh_live_leontief_sbf_and_arrow_to_ipc(
     }
 
 
+# ---------------------------------------------------------------------------
 def publish_e1_candidates_from_knowdit_and_domain(ipc_dir: str | Path | None = None) -> dict[str, Any]:
     """Write PENDING E1 rows for Knowdit/Skry facts enriched with all 4 vulnerability catalogs
     (`DOM-001..101`, 1,188 Group-1 Move findings, 30 defect classes, 8 couplings) and 5 knowledge stores.
@@ -10966,6 +12564,24 @@ def _run_pkg72_closed_loop_hooks(live_mem_dir: str) -> dict[str, Any]:
 _LAST_HYDRATION_TICK_TS: float = 0.0
 
 
+def should_run_master_env_hydration_tick(node_role: str, last_tick_ts: float, now_ts: float) -> bool:
+    """Cadence gate for the bounded master-env snapshot hydration tick.
+
+    Runs for `gcp_primary_multirole` and — PKG-148 — for `azure_heavy_verifier`, whose
+    replay-seed workers need a REAL `env.bin` snapshot that only the bounded Movy snapshot
+    builder produces (no fuzz WORKER is scheduled on azure; the tick targets the PUBLIC Sui
+    gRPC/GraphQL endpoints so the local PARALLAX forks :9002/:9006 stay free). Operators can
+    disable the azure tick with SHADOW_AZURE_MASTER_ENV_HYDRATION=0."""
+    if node_role not in ("gcp_primary_multirole", "azure_heavy_verifier"):
+        return False
+    if node_role == "azure_heavy_verifier" and os.environ.get(
+        "SHADOW_AZURE_MASTER_ENV_HYDRATION", "1"
+    ).strip().lower() in {"0", "false", "no", "off"}:
+        return False
+    cadence_s = max(60, int(os.environ.get("SHADOW_HYDRATION_CADENCE_SECS", "900")))
+    return (float(now_ts) - float(last_tick_ts)) >= cadence_s
+
+
 def run_single_pass():
     global _LAST_HYDRATION_TICK_TS
     log("=== RUNNING MOVY & DUAL-SOLVER ORCHESTRATION PASS ===")
@@ -10973,16 +12589,19 @@ def run_single_pass():
     node_role = resolve_shadow_node_role()
     hydration_status: dict[str, Any] | None = None
     queue_sync_status: dict[str, Any] | None = None
-    if node_role == "gcp_primary_multirole":
-        cadence_s = max(60, int(os.environ.get("SHADOW_HYDRATION_CADENCE_SECS", "900")))
+    if should_run_master_env_hydration_tick(node_role, _LAST_HYDRATION_TICK_TS, time.time()):
         now_hyd = time.time()
-        if (now_hyd - _LAST_HYDRATION_TICK_TS) >= cadence_s:
-            try:
+        try:
+            if node_role == "azure_heavy_verifier":
+                hydration_status = run_online_hydration_tick(
+                    time_limit_s=int(os.environ.get("SHADOW_AZURE_HYDRATION_TIME_LIMIT_SECS", "20")),
+                )
+            else:
                 hydration_status = run_online_hydration_tick()
-                _LAST_HYDRATION_TICK_TS = now_hyd
-            except Exception as hyd_err:
-                log(f"Warning in run_online_hydration_tick: {hyd_err}")
-                hydration_status = {"status": f"ERROR:{hyd_err.__class__.__name__}"}
+            _LAST_HYDRATION_TICK_TS = now_hyd
+        except Exception as hyd_err:
+            log(f"Warning in run_online_hydration_tick: {hyd_err}")
+            hydration_status = {"status": f"ERROR:{hyd_err.__class__.__name__}"}
     proc_status = check_and_monitor_processes()
     graph_status = sync_movy_graphs_to_neo4j_and_kuzu()
     solver_status = inject_smt_witnesses_into_ipc_and_queues()

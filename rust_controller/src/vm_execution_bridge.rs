@@ -1531,14 +1531,20 @@ impl VmExecutionBridge {
         })
     }
 
-    async fn path_is_dir_async(path: &Path) -> bool {
+    /// PKG-148: non-blocking directory probe (`tokio::fs::metadata`) with exactly the
+    /// `Path::is_dir()` semantics (`false` on any error). Shared by the async daemon path
+    /// probes in `main.rs` so no blocking `is_dir()` remains on the async runtime.
+    pub async fn path_is_dir_async(path: &Path) -> bool {
         tokio::fs::metadata(path)
             .await
             .map(|m| m.is_dir())
             .unwrap_or(false)
     }
 
-    async fn path_is_file_async(path: &Path) -> bool {
+    /// PKG-148: non-blocking file probe (`tokio::fs::metadata`) with exactly the
+    /// `Path::is_file()` semantics (`false` on any error). Shared by the async daemon path
+    /// probes in `main.rs` so no blocking `is_file()` remains on the async runtime.
+    pub async fn path_is_file_async(path: &Path) -> bool {
         tokio::fs::metadata(path)
             .await
             .map(|m| m.is_file())
@@ -5451,6 +5457,10 @@ impl VmExecutionBridge {
         shm_trace_dir: &Path,
         archive_dir: &Path,
     ) -> Vec<serde_json::Value> {
+        static ARCHIVE_TMP_SEQ: std::sync::atomic::AtomicU64 =
+            std::sync::atomic::AtomicU64::new(0);
+        static ARCHIVE_PUBLISH_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
         let Ok(entries) = std::fs::read_dir(shm_trace_dir) else {
             return Vec::new();
         };
@@ -5495,7 +5505,37 @@ impl VmExecutionBridge {
 
             if should_archive && std::fs::create_dir_all(archive_dir).is_ok() {
                 let dst = archive_dir.join(fname);
-                let _ = std::fs::write(&dst, &raw);
+                // Parallax and the primary Movy arm harvest concurrently. Publish only a
+                // fully written snapshot; unique temp names avoid cross-thread/process
+                // collisions and rename keeps concurrent readers from seeing truncation.
+                // Do not replace an unchanged archive: repeated replacement is redundant
+                // and can transiently deny concurrent readers access on Windows.
+                let already_archived = std::fs::read(&dst)
+                    .map(|existing| existing == raw.as_bytes())
+                    .unwrap_or(false);
+                if !already_archived {
+                    let tmp = archive_dir.join(format!(
+                        ".{fname}.tmp.{}.{}",
+                        std::process::id(),
+                        ARCHIVE_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                    ));
+                    if std::fs::write(&tmp, &raw).is_ok() {
+                        // Another in-process collector may have published the same snapshot
+                        // while this unique temp file was being written. Serialize the final
+                        // comparison + rename so that only the first publication replaces the
+                        // destination; later collectors remove only their own temp files.
+                        let _publish_guard = ARCHIVE_PUBLISH_LOCK
+                            .lock()
+                            .unwrap_or_else(|poisoned| poisoned.into_inner());
+                        let concurrently_archived = std::fs::read(&dst)
+                            .map(|existing| existing == raw.as_bytes())
+                            .unwrap_or(false);
+                        if !concurrently_archived {
+                            let _ = std::fs::rename(&tmp, &dst);
+                        }
+                    }
+                    let _ = std::fs::remove_file(&tmp);
+                }
             }
             traces.push((cycle, val));
         }

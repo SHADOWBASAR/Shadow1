@@ -1,15 +1,19 @@
 {
   "schema_version": 2,
-  "verified_on": "2026-12-23",
-  "status": "PKG147_PRIMARY_RUNTIME_ACCEPTANCE_IN_PROGRESS_AZURE_ONLY",
+  "verified_on": "2026-12-24",
+  "status": "PKG148_SOURCE_AND_RUNTIME_ACCEPTANCE_IN_PROGRESS_AZURE_ONLY",
+  "source_revision": "PENDING_PKG148_FINAL_COMMIT",
   "runtime_health": {
-    "verified_on": "2026-12-23",
-    "primary": "172.191.172.47 SSH_READBACK_OK at 22f4fa7d plus runtime hotfixes through b1fcb372; 7 active Movy workers and 0 defunct at 21:55:45 UTC; Pyth HERMES_VERIFIED_VAA with real publish_time; Jetson dual-delivery hash-verified; Prover, build-lint, protocol replay and full Writer->Reader->Effect acceptance remain open",
-    "heavy_verifier": "CUTOVER_OK at 46516c41 plus runtime hotfixes through b1fcb372; Pyth HERMES_VERIFIED_VAA; 0 active Movy workers and 0 defunct at 21:55:46 UTC, so non-fuzz runtime activation remains open; Jetson dual-delivery hash-verified",
-    "replacement_task": "PKG-147 new Primary runtime acceptance and dual-Azure feedback verification in progress; no E2/E3 or full-loop promotion",
-    "note": "Additive health readback; active topology is updated, but no E2/E3 or full-loop acceptance is implied"
+    "verified_on": "2026-12-24",
+    "observed_at_utc": "2026-12-24T02:04:00Z",
+    "source_revision": "PENDING_PKG148_FINAL_COMMIT",
+    "primary": "172.191.172.47 HEAD 22f4fa7d; 11 sui fuzz/1 defunct; load 7.83/8; 13.5GB used/50.8GB available; Pyth 8/11; Neo4j 763 nodes/426 relationships; hydration 6; gRPC :9002/:9006",
+    "heavy_verifier": "20.83.33.78 HEAD 46516c41; 1 sui fuzz-one/0 defunct; load 1.73/8; 4.8GB used/59.5GB available; Pyth 0/1; Neo4j 3060 nodes/635 relationships; hydration 0; gRPC :9002/:9006; all nine permitted non-fuzz subcommands not yet accepted",
+    "graph_and_feedback": "cpg_ast_facts=0, kuzu_dg_edges=0, Knowdit SKIPPED_NO_NEO4J_PASSWORD; full Writer->Reader->Effect chain open; Neo4j reader counts are not Cognee acceptance",
+    "replacement_task": "PKG-148 final Ladybug suite/review/commit/push/CI, dual-Azure deployment and runtime feedback verification in progress; no E2/E3 or full-loop promotion",
+    "note": "Additive health readback; process names, listeners and reader counts do not imply runtime, E2/E3, Cognee or full-loop acceptance"
   },
-  "active_note": "PKG-147 Dual-Azure topology: Azure resource vm2 with guest hostname shadow-azure-primary (172.191.172.47, Sub 40b755f7-9d78-42f0-aff7-fd39635569ae, RG shad2333, eastus, Standard_E8bds_v6) & Heavy Verifier shadow-vm2-replacement (20.83.33.78, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73, RG shads, centralus, Standard_E8ds_v6); previous Primary 20.91.202.61 remains blocked/historical; all GCP runtime is historical; 40.90.237.97 and 20.55.83.42 archived.",
+  "active_note": "PKG-148 Dual-Azure topology: Azure resource vm2 with guest hostname shadow-azure-primary (172.191.172.47, Sub 40b755f7-9d78-42f0-aff7-fd39635569ae, RG shad2333, eastus, Standard_E8bds_v6) & Heavy Verifier shadow-vm2-replacement (20.83.33.78, Sub 59c450d5-2426-4bd0-9cc5-ac1648cacb73, RG shads, centralus, Standard_E8ds_v6); previous Primary 20.91.202.61 remains blocked/historical; all GCP runtime is historical; 40.90.237.97 and 20.55.83.42 archived. Final source_revision and deployment acceptance remain open.",
   "cloud_provider": "azure",
   "artifact_sync": {
     "storage_account": "stshadow22220783ba",
@@ -57,6 +61,7 @@
     ],
     "max_movy_workers": 6,
     "verified_commit": "22f4fa7d333e2c7fc636615830651adb414bcb7f",
+    "observed_head_pkg148_2026_12_24T02_04Z": "22f4fa7d",
     "runtime_hotfix_commit": "b1fcb3729554ea9a15b773043a783875af89ce4b",
     "controller_sha256": "be3450ec99b9e996e47ac23c3ec5d584cbbdad1ab4f24aa110a559765c8e30fa",
     "movy_sha256": "c5909e51ab46cd7b347bc0b249153fff31883c831ef9be3d5a24cae7304197a1",
@@ -76,6 +81,7 @@
     "node_role": "azure_heavy_verifier",
     "max_movy_fuzz_workers": 0,
     "non_fuzz_movy_enabled": true,
+    "observed_head_pkg148_2026_12_24T02_04Z": "46516c41",
     "runtime_hotfix_commit": "b1fcb3729554ea9a15b773043a783875af89ce4b",
     "data_disk_gb": 256,
     "previous_historical": "gcp-spot-recovery 48.217.232.252 (eastus, Standard_E8ds_v4, Sub 2e679eef-e7ea-4de6-a5b5-bf30e06acca9) unreachable and replaced; historical records preserved"
@@ -111,6 +117,9 @@
     "neo4j.service"
   ],
   "memory_and_ai_fabric": {
+    "active_coordination_memory": "native OpenClaw Memory and native Workboard",
+    "cognee_backend_status": "Migrated Cognee plugin/Neo4j on Ubuntu healthy; no unreviewed backend switch; separate roundtrip/consumer/rollback acceptance open",
+    "neo4j_reader_counts_note": "Reader counts are not Cognee acceptance",
     "cosmos_db_account": "cosmosdbshadow22220783ba",
     "cosmos_database": "agent-memory",
     "cosmos_containers": [

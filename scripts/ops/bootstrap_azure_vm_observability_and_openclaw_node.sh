@@ -118,7 +118,7 @@ RestartSec=10
 WantedBy=multi-user.target
 EOF
 
-# 6. shadow-leontief-ucb-loop.service (Periodic In-VM Leontief + UCB1 + Neo4j/Cognee/Sophia/Kuzu/DuckPGQ Feedback Loop)
+# 6. shadow-leontief-ucb-loop.service (canonical scripts/leontief_ucb_loop.py -> real multi-graph feedback daemon; no dummy heartbeat)
 ${SUDO} tee "${SYSTEMD_DIR}/shadow-leontief-ucb-loop.service" >/dev/null <<EOF
 [Unit]
 Description=SHADOW Leontief, UCB1 & 9-DB Cognitive Feedback Loop (${SHADOW_ROLE})
@@ -131,10 +131,12 @@ User=${SHADOW_USER}
 WorkingDirectory=${SHADOW_CURRENT}
 Environment=SHADOW_NODE_ROLE=${SHADOW_ROLE}
 Environment=SHADOW_IPC_DIR=${SHADOW_IPC_DIR_VAL}
+Environment=SHADOW_MEMORY_DIR=${SHADOW_ROOT}/data/memory
+Environment=SHADOW_FEEDBACK_INTERVAL_SECS=${SHADOW_FEEDBACK_INTERVAL_SECS:-120}
 Environment=PYTHONPATH=${SHADOW_CURRENT}/src:${SHADOW_CURRENT}
 EnvironmentFile=-/srv/shadow/prod/shadow-env
 EnvironmentFile=-/etc/shadow-audit/shadow-env
-ExecStart=/bin/bash -lc 'while true; do /srv/shadow/venvs/shadow/bin/python3 -c "import scripts.movy_dual_solver_sync_orchestrator as o; print(o.refresh_in_vm_leontief_priors() if hasattr(o, \"refresh_in_vm_leontief_priors\") else \"orchestrator_active\")" || true; sleep 120; done'
+ExecStart=/srv/shadow/venvs/shadow/bin/python3 ${SHADOW_CURRENT}/scripts/leontief_ucb_loop.py
 Restart=on-failure
 RestartSec=30
 

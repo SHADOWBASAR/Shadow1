@@ -1,16 +1,17 @@
 {
   "schema_version": "openclaw-queue-v1",
-  "generated_at_utc": "2026-12-23T01:53:39.0938394Z",
+  "generated_at_utc": "2026-12-24T02:17:00Z",
+  "source_revision": "PENDING_PKG148_FINAL_COMMIT",
   "native_workboard": {
     "card_id": "0bcc106b-dd8e-478b-bbfa-b2f9675dd054",
-    "detail_card_id": "67f140de-6819-4b2b-bf17-5679a570c645",
+    "detail_card_id": "eff9bc54",
     "status": "running"
   },
   "memory_backend": {
     "active_for_this_integration": "native OpenClaw workboard and MEMORY.md",
-    "cognee": "BLOCKED_BACKEND_ERROR_SEPARATE_FOLLOW_UP",
+    "cognee": "MIGRATED_PLUGIN_NEO4J_HEALTHY_BACKEND_CHANGE_NOT_ACCEPTED",
     "gateway_or_credential_changes": false,
-    "note": "Cognee ECL remains reviewed project code; native memory is used for coordination until the backend issue is separately diagnosed"
+    "note": "Native OpenClaw Memory/Workboard remains active. Migrated Cognee plugin/Neo4j on Ubuntu is healthy, but no unreviewed backend switch is allowed and Neo4j reader counts are not Cognee acceptance"
   },
   "agent_model_policy": {
     "coordinator": "azure-kihaupt/FW-Kimi-K3.1-Pro",
@@ -18,18 +19,21 @@
     "scope": "Movy beyond fuzzing, Move/frameworks, Ladybug and other graphs, Cognee ECL, Leontief/UCB feedback and domain knowledge"
   },
   "current_task": {
-    "id": "PKG-145",
-    "state": "DONE",
+    "id": "PKG-148",
+    "state": "SOURCE_AND_RUNTIME_DOCUMENTATION_IN_PROGRESS",
     "branch": "feat/openclaw-sync",
     "target_branch": "feat/movy-01-06-integration",
     "worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
-    "base_commit": "dbb8057c297ed122871e8c335c55127e01d8411e",
-    "integration_commits": ["4e6550f9a48ff3497025b64fbf8e35366b07072d", "f4055b2d", "0e8393bc", "b22f7414", "36d9370a662d41c43f5ef8e4b18a257a84a08449", "5d25031e"],
-    "github_ci": {"clean_index_gate": "51243049623 success", "ssot_auto_sync": "51243049416 success"},
-    "gitlab_pipeline": "3237024465 success"
+    "base_commit": "92a676315d2381f561f59a7a18a404b909fe327e",
+    "source_revision": "PENDING_PKG148_FINAL_COMMIT",
+    "ladybug_suite": "PASS: 30 passed plus schema isolation 6/6",
+    "final_independent_review": "PASS (V7 plus WAL/TTL follow-ups)",
+    "commit_push_ci": "OPEN"
   },
-  "architecture_manifest_path": "docs/reports/2026-12-22-pkg145-architecture-sync-manifest.json",
-  "architecture_pointer_path": "docs/memory/ARCHITECTURE_SYNC_POINTER.json",
+  "status_report_path": "docs/reports/2026-12-24-pkg148-runtime-and-todo.md",
+  "status_json_path": "docs/reports/2026-12-24-pkg148-runtime-and-todo.json",
+  "architecture_gap_matrix_path": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json",
+  "framework_function_map_path": "docs/reports/2026-12-24-pkg148-framework-function-map.json",
   "integrated_scopes": [
     "Movy multi-package export/readers and Kuzu FN/MOD/OBJ integrity",
     "Queue one-shot legacy requeue",
@@ -39,9 +43,21 @@
     "Ladybug Movy AST/CFP/CPG/L2 ingest (implemented and tested)",
     "Ladybug primary cutover for Movy/Skry/Revela; Kuzu writes explicit legacy opt-in only",
     "Grounded SMT checkpoint normalization and zero-dummy filtering",
-    "Cognee ECL, Move/Movy06 and all graph/framework mappings (GLM-5.3 DONE: docs/reports/2026-12-23-pkg145-glm53-architecture-review.json)"
+    "Cognee ECL, Move/Movy06 and all graph/framework mappings (GLM-5.3 DONE: docs/reports/2026-12-23-pkg145-glm53-architecture-review.json)",
+    "PKG-148 architecture gap matrix: 144 capabilities",
+    "PKG-148 framework function map: 25 Rust modules, 14 Python modules, 105 call edges and 21 dataflows",
+    "PKG-148 Leontief/UCB, async I/O, Move AST and VM2 non-fuzz supervision source changes; final Ladybug suite/review and runtime acceptance remain open"
   ],
   "test_summary": {
+    "pkg148": {
+      "python": "285 passed, 4 skipped",
+      "rust": "59/59",
+      "cargo_check": "exit0",
+      "protection_guard": "exit0; 28 bound local crates and pub mod monitor preserved",
+      "ladybug_suite": "PASS: 30 passed plus schema isolation 6/6",
+      "final_independent_review": "PASS (V7 plus WAL/TTL follow-ups)",
+      "note": "Other pre-existing entries below are historical package evidence, not a new PKG-148 runtime acceptance"
+    },
     "movy_reader": "17/17",
     "adapter": "23+1 skip",
     "l0l9": "52/52",
@@ -67,30 +83,41 @@
     "protection": "28 crates exit0"
   },
   "vm_status": {
-    "heavy": "reachable; guest 27336f97; Movy orchestrator inactive; 8 vCPU/48Gi available",
-    "primary": "VM Agent unresponsive; SSH banner timeout; guest unchecked"
+    "observed_at_utc": "2026-12-24T02:04:00Z",
+    "primary": "172.191.172.47 HEAD 22f4fa7d; 11 sui fuzz/1 defunct; load 7.83/8; 13.5GB used/50.8GB available; Pyth 8/11; Neo4j 763/426; hydration 6; gRPC :9002/:9006",
+    "heavy": "20.83.33.78 HEAD 46516c41; 1 sui fuzz-one/0 defunct; load 1.73/8; 4.8GB used/59.5GB available; Pyth 0/1; Neo4j 3060/635; hydration 0; gRPC :9002/:9006",
+    "common_gaps": "cpg_ast_facts=0, kuzu_dg_edges=0, Knowdit SKIPPED_NO_NEO4J_PASSWORD; full Writer->Reader->Effect chain open; process names are not acceptance"
   },
   "blockers": [
-    "Primary guest recovery requires owner-gated safe path",
-    "PKG-146: one Azure VM missing/blocked; replacement in another existing Azure account after live inventory and what-if",
-    "Heavy deployment and scoped Movy canary not performed",
-    "Missing/unresolved Certora/ReX/ItyFuzz dependencies",
-    "Foundry/Cosmos/Search readback blocked by token/RBAC",
-    "tree_sitter_move unavailable"
+    "Ladybug suite and independent review are PASS; final commit/push and CI remain open",
+    "Dual-Azure deployment of the final revision with backup/rollback and complete Rust/Python binaries/services is not accepted",
+    "cpg_ast_facts=0, kuzu_dg_edges=0 and full graph before/after Writer->Reader->Effect evidence remain open",
+    "Primary has 1 defunct child and Pyth 8/11; VM2 has Pyth 0/1 and hydration 0",
+    "Only one VM2 sui fuzz-one process observed; all nine permitted non-fuzz subcommands still require individual reader/effect acceptance",
+    "Knowdit SKIPPED_NO_NEO4J_PASSWORD; no credential bypass",
+    "Protocol replay with full dependency/edition hydration and coupled :9002/:9006 controls remains open",
+    "Independent E2/E3 signoffs remain open; E2=0 accepted, E3=0, full_loop_accepted=false",
+    "Historical read-only exports/migration, Cognee backend review, Elastic readback and SonarQube are separate open gates"
   ],
   "next_actions": [
-    "Complete the running final CodeRabbit review; independent four-fix and Ladybug-cutover reviews are PASS",
-    "Commit reviewed PKG-145 and fast-forward target branch",
-    "Push GitHub/GitLab and read CI",
-    "Regenerate Mermaid architecture map on final HEAD; deploy Heavy with backup/manifest and prove Movy/Move/PARALLAX/Revela/Skry/MoveScanner -> Arrow IPC -> graphs -> Leontief/UCB -> Rust/Python reader effect",
-    "Recover Primary only through owner-gated safe path",
-    "PKG-146: inventory Azure accounts/VMs; if still unreachable create replacement VM with what-if, backup/rollback and readback",
-    "Integrate GitHub/GitLab/Elastic knowledge and CI paths for frameworks, graphs, Leontief, Rust and Python without unreviewed imports"
+    "Ladybug suite and independent final review are PASS; commit, push and read all configured CI on the final SHA",
+    "Deploy to both Azure VMs with preimage/backup, tested rollback, full Rust/Python binaries/services and guest/hash/unit/listener/effect readback",
+    "Prove graph before/after readers and same-generation Writer->Reader->Effect; resolve cpg_ast_facts=0, kuzu_dg_edges=0 and hydration asymmetry",
+    "Accept sui trace-tx, sui fuzz-one, sui test, sui build-deploy, sui replay-seed, sui static-analysis, analysis type-graph, analysis call-graph and analysis export-repo-info on VM2 while preserving zero sui fuzz and zero mainnet transactions",
+    "Complete protocol replay with dependency/edition hydration and coupled unpatched/patched controls on :9002/:9006",
+    "Obtain independent E2 and E3 signoffs separately under the restoration evidence contract",
+    "Run historical read-only exports/migration only as a separately approved package; no cloud import or old-finding promotion in PKG-148",
+    "Review migrated Cognee/Neo4j separately with roundtrip/consumer/rollback evidence; keep native OpenClaw Memory/Workboard active until accepted",
+    "Run Elastic publication/consumer readback and SonarQube final-revision quality gate as separate checks"
   ],
   "runtime_acceptance": {
     "E2": 0,
+    "E2_requirement": "2-Witness Technical Proof + Patched Control, Bayes >= 0.9346",
     "E3": 0,
+    "E3_requirement": "Mainnet PARALLAX Replay > $100 + Zero-Loss Control",
     "full_loop_accepted": false,
-    "status": "NOT_PERFORMED"
+    "status": "SOURCE_TESTS_PARTIAL_RUNTIME_ACCEPTANCE_OPEN",
+    "runtime_acceptance_from_process_names": false,
+    "writer_reader_effect_accepted": false
   }
 }

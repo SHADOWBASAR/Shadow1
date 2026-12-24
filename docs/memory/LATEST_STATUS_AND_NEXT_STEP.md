@@ -1,5 +1,45 @@
 # SHADOW: Letzter Stand und nächster Schritt
 
+## Aktueller OpenClaw-Einstieg – PKG-148, 24.12.2026
+
+**Source-Revision:** `PENDING_PKG148_FINAL_COMMIT` auf Worktree-Basis `92a676315d2381f561f59a7a18a404b909fe327e` (`feat/openclaw-sync`). Der Coordinator bindet den finalen Commit erst nach vollständigem Ladybug-Lauf und unabhängigem Review. **Status:** `SOURCE_AND_RUNTIME_DOCUMENTATION_IN_PROGRESS`; akzeptiert **E2=0**, **E3=0**, `full_loop_accepted=false`. Die neue kanonische Einstiegs- und TODO-Karte ist [PKG-148 Runtime SSOT und TODO](../reports/2026-12-24-pkg148-runtime-and-todo.md#pkg-148-runtime-ssot-und-todo), maschinenlesbar als [JSON](../reports/2026-12-24-pkg148-runtime-and-todo.json).
+
+### Quellstand
+
+- [Architektur-Gap-Matrix](../reports/2026-12-24-pkg148-architecture-gap-matrix.md): **144 Fähigkeiten**.
+- [Framework-Funktionslandkarte](../reports/2026-12-24-pkg148-framework-function-map.md): **25 Rust-Module**, **14 Python-Module**, **105 Aufrufkanten**, **21 Datenflüsse**.
+- Finaler Implementierungsnachweis: **285 Python-Tests passed / 4 skipped**, **59/59 Rust-Tests**, Ladybug **30/30** plus Schema-Isolation **6/6**, `cargo check` und Protection-Guard Exit 0; 28 gebundene lokale Crates und `pub mod monitor;` bleiben geschützt. Unabhängige Endreview **PASS** (V7 einschließlich WAL-/TTL-Nachzüge).
+- **Offen:** finaler Commit/Push und CI auf der finalen SHA sowie die VM-Laufzeitabnahme. Quelltests sind keine Runtime- oder E2/E3-Abnahme.
+
+### Live-Momentaufnahme 02:04 UTC
+
+- **Primary `172.191.172.47`:** Gast-HEAD `22f4fa7d`; 11 × `sui fuzz`, 1 `<defunct>`; Load 7.83/8; 13.5 GB used / 50.8 GB available; Pyth 8/11; Neo4j 763 Nodes / 426 Relationships; Hydration 6.
+- **Heavy Verifier `20.83.33.78`:** Gast-HEAD `46516c41`; 1 × `sui fuzz-one`, 0 `<defunct>`; Load 1.73/8; 4.8 GB used / 59.5 GB available; Pyth 0/1; Neo4j 3060 Nodes / 635 Relationships; Hydration 0.
+- **Beide:** gRPC `:9002/:9006`; `cpg_ast_facts=0`, `kuzu_dg_edges=0`, Knowdit `SKIPPED_NO_NEO4J_PASSWORD` und die vollständige Writer→Reader→Effect-Kette bleiben offen.
+
+Prozessnamen, Listener und Neo4j-Zähler sind keine Runtime-, Cognee- oder E2/E3-Abnahme. Die frühere Primary `20.91.202.61` sowie GCP-/Alt-Adressen bleiben historisch.
+
+### Historische Daten und Memory
+
+Die gelieferten historischen Inventare enthalten `shadow_asi_arch` mit **72** versus `shadow_asi_arch_from_513712_20261114` mit **103 Tabellen**. `function_defect_eval_space` und `verified_bounties` fehlen im aktuellen Dataset; sechs weitere Tabellen sind nur historisch/unverdrahtet. Die exakten Katalogdateien `20_ALL_16_VERIFIED_FINDINGS_AND_ZERO_DAYS_CATALOG.md`, `02_ANTI_FP_AND_VERIFICATION_RULES.md` und `33_EXHAUSTIVE_286_AUTONOMOUS_FINDINGS_CATALOG.md` fehlen; für ALL_16 ist `data/findings/ALL_16_VERIFIED_FINDINGS.json` vorhanden. **Kein Cloud-Import, keine aktuelle Bewertung alter Funde.** Details stehen in der [Gap-Matrix](../reports/2026-12-24-pkg148-architecture-gap-matrix.md).
+
+Aktiv bleiben **natives OpenClaw-Memory und Workboard**. Das migrierte Cognee-Plugin/Neo4j auf Ubuntu ist healthy, aber ein Backendwechsel ist nicht ohne separaten Roundtrip-/Consumer-/Rollback-Nachweis freigegeben. Neo4j-Readerzahlen sind keine Cognee-Abnahme.
+
+### Nächste ausführbare Züge
+
+1. Ladybug-Suite und unabhängige Endreview sind **PASS**; finalen Commit/Push und alle konfigurierten CI-Ergebnisse revisionsgebunden zurücklesen.
+2. Dual-Azure-Deploy der akzeptierten Revision mit Preimage/Backup, getestetem Rollback, vollständigen Rust-/Python-Binaries/Services und Gast-/Hash-/Unit-/Listener-/Effect-Readback.
+3. Graph-Vorher/Nachher-Reader und generationsgebundene Writer→Reader→Effect-Receipts beweisen; null CPG-/Dual-Graph-Fakten und Hydration-Asymmetrie aufklären.
+4. Auf VM2 bei null `sui fuzz` alle neun zulässigen Non-Fuzz-Subcommands einzeln abnehmen: `sui trace-tx`, `sui fuzz-one`, `sui test`, `sui build-deploy`, `sui replay-seed`, `sui static-analysis`, `analysis type-graph`, `analysis call-graph`, `analysis export-repo-info`; `build-deploy` nur lokal/offline.
+5. Protokoll-Replay mit vollständiger Dependency-/Edition-Hydration und gekoppelten `:9002/:9006`-Kontrollen durchführen.
+6. Unabhängige E2-/E3-Signoffs getrennt einholen: E2 mit Zwei-Witness-Nachweis, Patched-Control und Bayes ≥ 0.9346; E3 mit Mainnet-PARALLAX-Replay > 100 USD und Zero-Loss-Control. Bis dahin E2=0 akzeptiert, E3=0 und `full_loop_accepted=false`.
+7. Historische read-only Exporte/Migration nur als separat genehmigtes Paket mit Parität/Provenienz/Readback durchführen.
+8. Cognee-Backend, Elastic-Publikation/-Readback und SonarQube-Analyse/Quality-Gate jeweils getrennt abnehmen; kein ungeprüfter Backendwechsel oder automatischer Korpusimport.
+
+Die ausführlichen Abnahmekriterien stehen in [PKG-148 Runtime SSOT und TODO, Abschnitt 5](../reports/2026-12-24-pkg148-runtime-and-todo.md#5-vollständige-nächste-schritte). Dieser Dokumentationsauftrag führt keinen Commit/Push und keine VM-/DB-/Graph-/Gateway-/Credential-/ACL-Mutation aus; fremde Dirty-Diffs und historische Pläne bleiben unverändert.
+
+---
+
 > **Aktueller OpenClaw-Einstieg 22.12.2026 (2026-12-22T12:51:40.649Z):** Owner-Übernahme durch `shadow-coordinator` auf `azure-shadojk/FW-Kimi-K3.1-Pro`; Antigravity ist für diese Übergabe pausiert. Kanonischer Checkout bleibt `C:/Users/User/Desktop/Shadow1`, Branch `feat/movy-01-06-integration`, Ausgangsbasis `27336f97de2a271ed0f68443ba980331e0e21a4d`. Schreibarbeiten für PKG-144 liefen isoliert in `C:/Users/User/Desktop/Shadow1-openclaw-wt`; der Diff ist unabhängig geprüft und integriert: C1 `7b759530e8e9cc9bbe70d3bd05a428a50089d5ea`, C2 `4690f49f536d81069d1b66eb6e4fd171a837ce31`, Fast-forward-Merge und Remote-Readbacks sind abgeschlossen.
 >
 > **Aktive Zieltopologie:** Azure Primary `shadow-azure-primary` `20.91.202.61` (swedencentral, Sub `0783ba1b-973f-4a99-aede-3fb021c85285`) und Azure Heavy Verifier `gcp-spot-recovery` `48.217.232.252` (eastus, Sub `2e679eef-e7ea-4de6-a5b5-bf30e06acca9`). Die GCP-/Alt-IPs `20.55.83.42`, `40.90.237.97` und die früheren GCP-Steuerknoten sind historische Referenzen, keine aktiven Deployziele. Jetson `192.168.178.36` und LAN-PC `192.168.178.41` bleiben Edge-/Archivknoten.

@@ -46,6 +46,20 @@ prost = "0.13"
 prost-types = "0.13"
 flate2 = "1.0"
 
+# PKG-148 CR3: STRICT SQLite WAL reader for ipc/shadow_ipc_bus.sqlite3
+# (READ_ONLY/query_only/trusted_schema=OFF/foreign_keys=ON). Unix/production:
+# `bundled` compiles a self-contained modern SQLite (>= 3.37 STRICT support) so
+# the steering path needs no system sqlite3 and no Python subprocess. Windows
+# dev hosts without a C compiler link the system winsqlite3.dll instead: copy
+# it as sqlite3.dll into a lib dir and build with
+# LIBSQLITE3_SYS_USE_PKG_CONFIG=1 + SQLITE3_LIB_DIR=<dir> (and <dir> on PATH at
+# runtime, e.g. for cargo test).
+[target.'cfg(unix)'.dependencies]
+rusqlite = { version = "0.31.0", default-features = false, features = ["bundled"] }
+
+[target.'cfg(windows)'.dependencies]
+rusqlite = { version = "0.31.0", default-features = false, features = ["modern_sqlite"] }
+
 # Local Crates (16 active in crates/*; all 8 Denksystem/Graph crates restored and wired in PKG-15)
 shadow-campaign-controller = { path = "../crates/campaign-controller" }
 shadow-capability-registry = { path = "../crates/capability-registry" }

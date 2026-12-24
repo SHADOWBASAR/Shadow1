@@ -1565,7 +1565,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let content = tokio::fs::read_to_string(path).await?;
                 parse_bounties_json(&content)
                     .map_err(|error| format!("Failed to parse {}: {}", path, error))?
-            } else if std::path::Path::new("data/memory/latest_verified_bounties.json").exists() {
+            } else if tokio::fs::try_exists("data/memory/latest_verified_bounties.json")
+                .await
+                .unwrap_or(false)
+            {
                 println!("[RUST-CONTROLLER] Ingesting data/memory/latest_verified_bounties.json for gate verification");
                 let content = tokio::fs::read_to_string("data/memory/latest_verified_bounties.json").await?;
                 parse_bounties_json(&content)
@@ -1690,7 +1693,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
 
             let orchestrator_slices = movy_adapter_orchestrator::canonical_master_vm_slices();
-            let shm_rocks_bytes = measure_dir_bytes(std::path::Path::new("/dev/shm/movy_rocks_cache"));
+            // PKG-148: the movy_rocks_cache size probe is a blocking directory walk
+            // (read_dir/metadata); relocate it to the blocking pool so the async runtime
+            // never stalls. The measured byte total is identical.
+            let shm_rocks_bytes = tokio::task::spawn_blocking(|| {
+                measure_dir_bytes(std::path::Path::new("/dev/shm/movy_rocks_cache"))
+            })
+            .await
+            .unwrap_or(0);
             match movy_adapter_orchestrator::validate_shm_rocks_cache_budget(shm_rocks_bytes) {
                 Ok(()) => println!(
                     "[Orchestrator] Initialized {} CPU-pinned slices | movy_rocks_cache={:.2} MiB / 32 GiB budget OK",
@@ -1781,15 +1791,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     &VmExecutionBridge::resolve_shadow_upstream_root(),
                     "cvl-move-proto/target/release/cvlm",
                 ));
-                let cvlm_available = [
-                    std::path::Path::new("/usr/local/bin/cvlm"),
-                    std::path::Path::new("/usr/local/bin/certoraSuiProver"),
-                    std::path::Path::new("/usr/local/bin/certoraRun"),
-                    bin_cvlm.as_path(),
-                    upstream_cvlm.as_path(),
-                ]
-                .iter()
-                .any(|p| p.is_file());
+                // PKG-148: the CVLM binary availability probe is a blocking `is_file`
+                // scan; relocate it to the blocking pool. A failed probe task keeps the
+                // arm conservatively unavailable, exactly like a missing binary.
+                let cvlm_available = {
+                    let bin_cvlm_owned = bin_cvlm.clone();
+                    let upstream_cvlm_owned = upstream_cvlm.clone();
+                    tokio::task::spawn_blocking(move || {
+                        [
+                            std::path::Path::new("/usr/local/bin/cvlm"),
+                            std::path::Path::new("/usr/local/bin/certoraSuiProver"),
+                            std::path::Path::new("/usr/local/bin/certoraRun"),
+                            bin_cvlm_owned.as_path(),
+                            upstream_cvlm_owned.as_path(),
+                        ]
+                        .iter()
+                        .any(|p| p.is_file())
+                    })
+                    .await
+                    .unwrap_or(false)
+                };
                 if !cvlm_available {
                     bandit.mark_arm_unavailable(shadow_rust_controller::scheduler::ToolArm::CertoraCvlm);
                 }
@@ -1807,12 +1828,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 0
             };
             let initial_cognee_synced = if !dry_run {
+                // PKG-148: the startup feedback-path probes moved from blocking
+                // `Path::exists` to `tokio::fs::try_exists`; which file penalties are
+                // synced from is unchanged.
+                let cognee_primary_exists =
+                    tokio::fs::try_exists(&storage_router.config.cognee_feedback_path)
+                        .await
+                        .unwrap_or(false);
+                let cognee_fallback_exists =
+                    tokio::fs::try_exists("data/memory/cognee_feedback.json")
+                        .await
+                        .unwrap_or(false);
                 if storage_router.config.isolated_mode
                     || storage_router.config.explicit_sophia_override
-                    || storage_router.config.cognee_feedback_path.exists()
+                    || cognee_primary_exists
                 {
                     bandit.sync_penalties_from_cognee_json(&storage_router.config.cognee_feedback_path)
-                } else if std::path::Path::new("data/memory/cognee_feedback.json").exists() {
+                } else if cognee_fallback_exists {
                     bandit.sync_penalties_from_cognee_json(std::path::Path::new("data/memory/cognee_feedback.json"))
                 } else {
                     bandit.sync_penalties_from_cognee_json(&storage_router.config.cognee_feedback_path)
@@ -1842,10 +1874,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
 
                 // Initial Movy static-analysis, call/type graph (.dot), and export-repo-info intake into Kuzu CPG
-                let intake_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
-                    "cetus",
-                    std::path::Path::new(&package),
-                );
+                // PKG-148: the initial intake target resolution is a blocking
+                // filesystem walk; relocate it to the blocking pool (resolved context
+                // unchanged).
+                let intake_ctx = {
+                    let intake_resolve_package = package.clone();
+                    tokio::task::spawn_blocking(move || {
+                        VmExecutionBridge::resolve_target_package_and_snapshot(
+                            "cetus",
+                            std::path::Path::new(&intake_resolve_package),
+                        )
+                    })
+                    .await
+                    .expect("PKG-148 intake target resolution blocking task failed")
+                };
                 run_adaptive_movy_intake_for_target(&intake_ctx, &storage_router).await;
             }
             let mut cypher_priority_candidates: Vec<String> = Vec::new();
@@ -2124,9 +2166,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         live_movy_ingest.files_unreadable
                     );
                     let live_movy_crashes = live_movy_ingest.records;
-                    let crash_gate = ValidationGate::from_registry_file(
-                        std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
-                    )
+                    // PKG-148: the crash-gate registry read is a blocking file read;
+                    // relocate it to the blocking pool. A failed task yields the same
+                    // default gate as a missing registry file (fail-closed).
+                    let crash_gate = tokio::task::spawn_blocking(|| {
+                        ValidationGate::from_registry_file(
+                            std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
+                        )
+                        .unwrap_or_default()
+                    })
+                    .await
                     .unwrap_or_default();
                     let mut verified_crash_targets = 0usize;
                     for cr in &live_movy_crashes {
@@ -2274,11 +2323,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
-                let mut leontief_priors = load_leontief_priors_with_data_fallback(
-                    &effective_ipc_dir,
-                    &storage_router.config.base_data_dir,
-                    Some(shadow_rust_controller::vm_execution_bridge::LIVE_FORK_FALLBACK_CHECKPOINT),
-                );
+                let (mut leontief_priors, local_priors_generation) =
+                    load_leontief_priors_with_data_fallback(
+                        &effective_ipc_dir,
+                        &storage_router.config.base_data_dir,
+                        Some(shadow_rust_controller::vm_execution_bridge::LIVE_FORK_FALLBACK_CHECKPOINT),
+                    );
+                // PKG-148 CR3: generation binding of the ACTUALLY loaded
+                // Leontief priors (SBF/Arrow). Every contributing source
+                // registers its generation below; a mixed-generation merge
+                // then fails closed before the live reader is consulted.
+                let mut loaded_leontief_generations: Vec<
+                    shadow_rust_controller::scheduler_mmode::QueueGeneration,
+                > = Vec::new();
+                // PKG-148 CR5: a non-empty local priors source that cannot
+                // prove a complete generation identity is UNBOUND - live
+                // steering stays disabled for it even when the Jetson export
+                // contributes its own verified generation, because the
+                // merged priors would otherwise steer against an
+                // unverifiable local source.
+                let local_priors_unbound = !leontief_priors.is_empty()
+                    && local_priors_generation
+                        .as_ref()
+                        .map_or(true, |generation| !generation.is_complete());
+                if let Some(local_generation) = local_priors_generation {
+                    loaded_leontief_generations.push(local_generation);
+                }
                 if let Some((j_summary, mut j_priors)) =
                     shadow_rust_controller::mission_filter::load_verified_jetson_leontief_priors(
                         &effective_ipc_dir,
@@ -2310,8 +2380,85 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             missions_rescored
                         );
                     }
+                    // PKG-148 CR3: the Jetson export contributes its own
+                    // verified snapshot generation to the binding set.
+                    loaded_leontief_generations.push(
+                        shadow_rust_controller::scheduler_mmode::QueueGeneration {
+                            snapshot_sha256: j_summary.snapshot_sha256.clone(),
+                            checkpoint_seq: j_summary.checkpoint,
+                        },
+                    );
                     j_priors.extend(leontief_priors);
                     leontief_priors = j_priors;
+                }
+                // PKG-148 CR3: fail-closed live Leontief-UCB1 next-assignment
+                // reader on the shared STRICT SQLite WAL bus
+                // (`ipc/shadow_ipc_bus.sqlite3`). Only a fully verified
+                // generation whose identity exactly matches the generation of
+                // the ALREADY loaded Leontief priors (SBF/Arrow) may prepend
+                // its next-assignment target keys ahead of the mission
+                // selection below; no JSON steering artifact and no JSON
+                // priors re-read happens in the Rust steering path. This is
+                // pure steering input for the existing selector - no second
+                // scheduler, no oracle, arm-eligibility, reward, or E1/E2/E3
+                // gate changes, and no live effect derived from file
+                // existence alone.
+                // CR2/CR3: the prepend alone cannot carry rank (the priority
+                // list is consumed with a uniform 0.30 boost), so the same
+                // verified keys are additionally handed to the actual mission
+                // evaluation as separate rank-dependent live candidates with
+                // complete target identity and their exact bus
+                // `leontief_ucb1_assignment.rank` values (mixed-generation
+                // priors fail closed before the reader is consulted).
+                let mut live_ranked_candidates: Vec<
+                    shadow_rust_controller::mission_filter::LeontiefUcb1LiveRankedCandidate,
+                > = Vec::new();
+                let live_generation = if local_priors_unbound {
+                    println!(
+                        "[LeontiefSparseUcb1] local leontief priors are non-empty but unbound (no complete generation identity) - live steering disabled (fail-closed)"
+                    );
+                    None
+                } else {
+                    shadow_rust_controller::mission_filter::resolve_unique_leontief_priors_generation(
+                        &loaded_leontief_generations,
+                    )
+                };
+                if !local_priors_unbound
+                    && !loaded_leontief_generations.is_empty()
+                    && live_generation.is_none() {
+                    println!(
+                        "[LeontiefSparseUcb1] mixed leontief priors generation ({} distinct identities) - live steering disabled (fail-closed)",
+                        loaded_leontief_generations.len()
+                    );
+                }
+                if let Some(expected_generation) = live_generation {
+                    if let Some(live_assignments) = shadow_rust_controller::mission_filter::load_verified_leontief_ucb1_next_assignments(
+                        &effective_ipc_dir,
+                        &expected_generation,
+                    ) {
+                        let prepended =
+                            shadow_rust_controller::mission_filter::prepend_leontief_ucb1_live_candidates(
+                                &mut combined_priority_candidates,
+                                &live_assignments,
+                            );
+                        live_ranked_candidates = live_assignments.ranked_candidates();
+                        println!(
+                            "[LeontiefSparseUcb1] snapshot={} cp={} candidate_count={} prepended={} effect=[sequences_differ={} improved_boosted={}/{} mean_rank_delta={:.4} exploitation={} distinct={}]",
+                            live_assignments
+                                .snapshot_sha256
+                                .get(0..12)
+                                .unwrap_or(live_assignments.snapshot_sha256.as_str()),
+                            live_assignments.checkpoint_seq,
+                            live_assignments.target_keys.len(),
+                            prepended,
+                            live_assignments.effect.sequences_differ,
+                            live_assignments.effect.improved_boosted_targets,
+                            live_assignments.effect.boosted_target_count,
+                            live_assignments.effect.mean_boosted_rank_delta,
+                            live_assignments.effect.exploitation_selections,
+                            live_assignments.effect.distinct_exploitation_targets,
+                        );
+                    }
                 }
                 let mut graph_action_ctx =
                     shadow_rust_controller::mission_filter::load_graph_action_context(
@@ -2319,21 +2466,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         Some(cached_domain_hit_counts.clone()),
                     );
                 graph_action_ctx.cpg_ast_fact_counts = storage_router.cpg_ast_fact_counts_cached();
-                let sel = shadow_rust_controller::mission_filter::select_next_adaptive_mission_idx_with_grounding(
-                    &dynamic_missions,
-                    &ordered_pools,
-                    iter_count,
-                    last_mission_idx,
-                    dry_run,
-                    &persisted_fb,
-                    &node_visit_counts,
-                    &combined_priority_candidates,
-                    DAEMON_TOOL_POLICY_VERSION,
-                    Some(&neo4j_map),
-                    &leontief_priors,
-                    Some(&graph_action_ctx),
-                    Some(&grounded_mission_keys),
-                );
+                let sel =
+                    shadow_rust_controller::mission_filter::select_next_adaptive_mission_idx_with_grounding_and_live_ranks(
+                        &dynamic_missions,
+                        &ordered_pools,
+                        iter_count,
+                        last_mission_idx,
+                        dry_run,
+                        &persisted_fb,
+                        &node_visit_counts,
+                        &combined_priority_candidates,
+                        DAEMON_TOOL_POLICY_VERSION,
+                        Some(&neo4j_map),
+                        &leontief_priors,
+                        Some(&graph_action_ctx),
+                        Some(&grounded_mission_keys),
+                        Some(live_ranked_candidates.as_slice()),
+                    );
                 let mission_idx = sel.mission_idx;
                 let selected_mission_score = sel.mission_score;
                 let selected_mission_visits = sel.total_visits;
@@ -2459,19 +2608,41 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
 
                 // 4b. Target Package Resolution BEFORE SMT grounding & arm eligibility gating
-                let mut resolved_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
-                    &active_seed.target_protocol,
-                    std::path::Path::new(&package),
-                );
+                // PKG-148: target package/snapshot resolution, the Move.toml label read and
+                // the explicit-package manifest probe are blocking filesystem walks; they
+                // are relocated to the blocking pool. The resolved context, label and CLI
+                // override decision are unchanged - only the executing thread changes.
+                let mut resolved_ctx = {
+                    let resolve_protocol = active_seed.target_protocol.clone();
+                    let resolve_package_arg = package.clone();
+                    tokio::task::spawn_blocking(move || {
+                        VmExecutionBridge::resolve_target_package_and_snapshot(
+                            &resolve_protocol,
+                            std::path::Path::new(&resolve_package_arg),
+                        )
+                    })
+                    .await
+                    .expect("PKG-148 target package resolution blocking task failed")
+                };
                 let explicit_pkg = std::path::Path::new(&package);
-                let explicit_pkg_label = VmExecutionBridge::read_move_toml_package_name(explicit_pkg)
+                let explicit_pkg_label = {
+                    let label_pkg = explicit_pkg.to_path_buf();
+                    tokio::task::spawn_blocking(move || {
+                        VmExecutionBridge::read_move_toml_package_name(&label_pkg)
+                    })
+                    .await
+                    .ok()
+                    .flatten()
                     .or_else(|| explicit_pkg.file_name().and_then(|n| n.to_str()).map(|s| s.to_string()))
-                    .unwrap_or_default();
+                    .unwrap_or_default()
+                };
+                let explicit_pkg_has_manifest =
+                    VmExecutionBridge::path_is_file_async(&explicit_pkg.join("Move.toml")).await;
                 let did_cli_override = should_override_context_with_cli_package_for_seed(
                     &package,
                     storage_isolated,
                     explicit_missions_file,
-                    explicit_pkg.join("Move.toml").is_file(),
+                    explicit_pkg_has_manifest,
                     &explicit_pkg_label,
                     &active_seed.target_protocol,
                 );
@@ -2490,12 +2661,31 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                 }
                 if !dry_run {
-                    if let Err(unavail_reason) = shadow_rust_controller::validation_gate::verify_resolved_target_package_match(
-                        &active_seed.target_protocol,
-                        &resolved_ctx.target_name,
-                        &resolved_ctx.package_path,
-                        did_cli_override,
-                    ) {
+                    // PKG-148: the resolved-package match verification probes the package
+                    // path on disk (blocking `exists`); relocate it to the blocking pool.
+                    // A failed probe task surfaces as TargetUnavailable so the iteration
+                    // is skipped cleanly (fail-closed) instead of running an unverified
+                    // target.
+                    let target_match_verification = {
+                        let verify_protocol = active_seed.target_protocol.clone();
+                        let verify_target_name = resolved_ctx.target_name.clone();
+                        let verify_package_path = resolved_ctx.package_path.clone();
+                        tokio::task::spawn_blocking(move || {
+                            shadow_rust_controller::validation_gate::verify_resolved_target_package_match(
+                                &verify_protocol,
+                                &verify_target_name,
+                                &verify_package_path,
+                                did_cli_override,
+                            )
+                        })
+                        .await
+                        .unwrap_or_else(|probe_err| {
+                            Err(format!(
+                                "TargetUnavailable: package match verification probe failed: {probe_err}"
+                            ))
+                        })
+                    };
+                    if let Err(unavail_reason) = target_match_verification {
                         eprintln!(
                             "[TargetUnavailable] {} (iter={}) — skipping cleanly before arm selection",
                             unavail_reason, iter_count
@@ -2548,7 +2738,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             .join(&resolved_ctx.target_name)
                             .join("output_latest")
                     });
-                    if receipt_dir.is_dir() {
+                    // PKG-148: the hydration-receipt dir probe moved from blocking
+                    // `is_dir` to the async metadata probe (tokio::fs).
+                    if VmExecutionBridge::path_is_dir_async(&receipt_dir).await {
                         let receipt_check = shadow_rust_controller::storage_router::verify_grpc_hydration_receipt(
                             &receipt_dir,
                             resolved_ctx.checkpoint,
@@ -2645,8 +2837,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             || (pl.contains("math") && (s_fn.contains("shlw") || s_fn.contains("mul") || s_fn.contains("round")))
                     })
                 });
-                let active_seed_magics =
-                    collect_sat_magic_numbers(active_seed, &resolved_ctx.target_name, &effective_ipc_dir);
+                // PKG-148: SAT magic harvesting scans solver witness/seed JSON files
+                // (blocking read_dir/read); relocate it to the blocking pool. The
+                // harvested magics are identical - only the executing thread changes.
+                let active_seed_magics = {
+                    let magics_seed = active_seed.clone();
+                    let magics_target_name = resolved_ctx.target_name.clone();
+                    let magics_ipc_dir = effective_ipc_dir.clone();
+                    tokio::task::spawn_blocking(move || {
+                        collect_sat_magic_numbers(&magics_seed, &magics_target_name, &magics_ipc_dir)
+                    })
+                    .await
+                    .unwrap_or_default()
+                };
                 let markov_plan = invariant_synthesizer.synthesize_next_plan(
                     pkg_path,
                     active_seed,
@@ -2907,13 +3110,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let has_grounded_smt = grounded_smt_plan.is_grounded()
                     && !is_ungrounded_free_var_smt(&compiled_artifacts.smtlib2_qf_bv256_theorem);
                 if !dry_run && has_grounded_smt {
-                    let _ = stage_grounded_smt2_to_ipc_queue(
-                        &effective_ipc_dir,
-                        &resolved_ctx.target_name,
-                        &compiled_artifacts.property_id,
-                        &compiled_artifacts.smtlib2_qf_bv256_theorem,
-                        storage_isolated,
-                    );
+                    // PKG-148: grounded SMT2 queue staging writes real files (create_dir_all
+                    // + atomic rename); relocate it to the blocking pool. Staged file names
+                    // and contents are unchanged.
+                    let smt_queue_ipc_dir = effective_ipc_dir.clone();
+                    let smt_queue_target = resolved_ctx.target_name.clone();
+                    let smt_queue_property = compiled_artifacts.property_id.clone();
+                    let smt_queue_theorem = compiled_artifacts.smtlib2_qf_bv256_theorem.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        stage_grounded_smt2_to_ipc_queue(
+                            &smt_queue_ipc_dir,
+                            &smt_queue_target,
+                            &smt_queue_property,
+                            &smt_queue_theorem,
+                            storage_isolated,
+                        )
+                    })
+                    .await;
                 }
                 let mut missing_semantic_refs = Vec::new();
                 if matched_ring_spec.is_none() {
@@ -3026,26 +3239,47 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     || pred_label.contains("FLASH_")
                     || pred_label.contains("LIQ_");
 
-                let has_target_move_toml = pkg_path.join("Move.toml").is_file();
-                let has_companion_spec = has_target_move_toml
-                    && (VmExecutionBridge::resolve_disk_companion_spec_dir(
-                        pkg_path,
-                        &resolved_ctx.target_name,
-                        &active_seed.target_protocol,
-                    )
-                    .is_some()
-                        || shadow_rust_controller::invariant_synthesizer::find_target_move_source(
-                            pkg_path,
-                            &active_seed.target_module,
-                            &active_seed.target_function,
-                        )
-                        .and_then(|(_, src)| {
-                            shadow_rust_controller::invariant_synthesizer::extract_move_function_signature(
-                                &src,
-                                &active_seed.target_function,
+                // PKG-148: the review-documented blocking companion-spec/prover path
+                // probes (Move.toml manifest probe, on-disk companion spec discovery,
+                // target Move source + signature scan) previously ran directly on the
+                // async runtime inside `async fn main`. They are pure read-only discovery
+                // walks, so they are relocated to the blocking pool. Probe results - and
+                // therefore arm eligibility, oracles and verdicts - stay byte-identical;
+                // only the executing thread changes. A failed probe task degrades
+                // fail-closed to "no manifest / no companion spec", the same
+                // conservative state as a missing target package.
+                let (has_target_move_toml, has_companion_spec) = {
+                    let probe_pkg_path = pkg_path.to_path_buf();
+                    let probe_target_name = resolved_ctx.target_name.clone();
+                    let probe_protocol = active_seed.target_protocol.clone();
+                    let probe_module = active_seed.target_module.clone();
+                    let probe_function = active_seed.target_function.clone();
+                    tokio::task::spawn_blocking(move || {
+                        let has_target_move_toml = probe_pkg_path.join("Move.toml").is_file();
+                        let has_companion_spec = has_target_move_toml
+                            && (VmExecutionBridge::resolve_disk_companion_spec_dir(
+                                &probe_pkg_path,
+                                &probe_target_name,
+                                &probe_protocol,
                             )
-                        })
-                        .is_some());
+                            .is_some()
+                                || shadow_rust_controller::invariant_synthesizer::find_target_move_source(
+                                    &probe_pkg_path,
+                                    &probe_module,
+                                    &probe_function,
+                                )
+                                .and_then(|(_, src)| {
+                                    shadow_rust_controller::invariant_synthesizer::extract_move_function_signature(
+                                        &src,
+                                        &probe_function,
+                                    )
+                                })
+                                .is_some());
+                        (has_target_move_toml, has_companion_spec)
+                    })
+                    .await
+                    .unwrap_or((false, false))
+                };
                 let has_live_fork = !dry_run
                     && ParallaxForkRunner::probe_endpoint_reachability(&resolved_ctx.parallax_rpc, 150);
                 let mut eligible_arms = shadow_rust_controller::bandit_policy::build_arm_eligibility_mask(
@@ -3267,11 +3501,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                 }
 
-                let gate_a_summary = validate_and_stage_gate_a_objects(
-                    &active_seed.target_protocol,
-                    &resolved_ctx.target_name,
-                    &effective_ipc_dir,
-                );
+                // PKG-148: Gate-A shared-object validation walks the checkpoint
+                // shared-objects tree (blocking read_dir + staging writes); relocate it
+                // to the blocking pool. Validation results and staged objects are
+                // unchanged.
+                let gate_a_summary = {
+                    let gate_a_protocol = active_seed.target_protocol.clone();
+                    let gate_a_target = resolved_ctx.target_name.clone();
+                    let gate_a_ipc_dir = effective_ipc_dir.clone();
+                    tokio::task::spawn_blocking(move || {
+                        validate_and_stage_gate_a_objects(
+                            &gate_a_protocol,
+                            &gate_a_target,
+                            &gate_a_ipc_dir,
+                        )
+                    })
+                    .await
+                    .unwrap_or_default()
+                };
                 println!(
                     "[Gate-A DOF] target={} validated={} rejected={} objects_json={} checkpoint_root={}",
                     resolved_ctx.target_name,
@@ -3304,7 +3551,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let worker_targets = if storage_isolated {
                     vec![resolved_ctx.target_name.clone()]
                 } else {
-                    collect_active_movy_worker_targets(&resolved_ctx.target_name)
+                    // PKG-148: active worker discovery scans the movy runs/worker roots
+                    // (blocking read_dir); relocate it to the blocking pool. On a failed
+                    // probe task only the primary target is controlled - the same
+                    // conservative fallback as isolated storage mode.
+                    let worker_primary = resolved_ctx.target_name.clone();
+                    let worker_primary_fallback = worker_primary.clone();
+                    tokio::task::spawn_blocking(move || {
+                        collect_active_movy_worker_targets(&worker_primary)
+                    })
+                    .await
+                    .unwrap_or_else(|_| vec![worker_primary_fallback])
                 };
                 for wt in &worker_targets {
                     let wt_seed = select_seed_for_worker_target(
@@ -3459,24 +3716,48 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             | ToolArm::Knowdit
                             | ToolArm::RevelaDecompile
                     ) {
-                    if let Some(on_disk_spec) = VmExecutionBridge::resolve_disk_companion_spec_dir(
-                        pkg_path,
-                        &resolved_ctx.target_name,
-                        &active_seed.target_protocol,
-                    ) {
-                        Some(on_disk_spec)
-                    } else {
-                        generated_tmp_spec_dir = VmExecutionBridge::generate_dynamic_companion_spec_package(
-                            pkg_path,
-                            &active_seed.target_protocol,
-                            &active_seed.target_module,
-                            &active_seed.target_function,
-                            &compiled_artifacts.property_id,
-                            &active_spec.observation,
-                        )
-                        .ok();
-                        generated_tmp_spec_dir.clone()
-                    }
+                    // PKG-148: on-disk companion resolution + dynamic companion spec
+                    // package generation are blocking filesystem operations (directory
+                    // creation, Move.toml + spec source emission); they are relocated to
+                    // the blocking pool. The resolved spec dir, its emitted contents and
+                    // therefore every prover verdict stay byte-identical. A failed task
+                    // yields no spec dir (fail-closed: the prover then classifies
+                    // provenance itself, exactly like an absent companion package).
+                    let gen_pkg_path = pkg_path.to_path_buf();
+                    let gen_target_name = resolved_ctx.target_name.clone();
+                    let gen_protocol = active_seed.target_protocol.clone();
+                    let gen_module = active_seed.target_module.clone();
+                    let gen_function = active_seed.target_function.clone();
+                    let gen_property_id = compiled_artifacts.property_id.clone();
+                    let gen_observation = active_spec.observation.clone();
+                    let (resolved_spec_dir, generated_spec_dir) =
+                        tokio::task::spawn_blocking(move || {
+                            if let Some(on_disk_spec) =
+                                VmExecutionBridge::resolve_disk_companion_spec_dir(
+                                    &gen_pkg_path,
+                                    &gen_target_name,
+                                    &gen_protocol,
+                                )
+                            {
+                                (Some(on_disk_spec), None)
+                            } else {
+                                let generated =
+                                    VmExecutionBridge::generate_dynamic_companion_spec_package(
+                                        &gen_pkg_path,
+                                        &gen_protocol,
+                                        &gen_module,
+                                        &gen_function,
+                                        &gen_property_id,
+                                        &gen_observation,
+                                    )
+                                    .ok();
+                                (generated.clone(), generated)
+                            }
+                        })
+                        .await
+                        .unwrap_or((None, None));
+                    generated_tmp_spec_dir = generated_spec_dir;
+                    resolved_spec_dir
                 } else {
                     None
                 };
@@ -3540,13 +3821,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     if let Some(ref sd) = resolved_ctx.snapshot_dir {
                                         crash_dirs.push(sd.join("crashes"));
                                     }
-                                    if let Some(fresh_crash) = find_fresh_matching_movy_crash_summary(
-                                        &crash_dirs,
-                                        fuzz_started_at,
-                                        &active_seed.package_digest,
-                                        &active_seed.target_module,
-                                        &active_seed.target_function,
-                                    ) {
+                                    // PKG-148: fresh crash discovery scans crashes
+                                    // directories (blocking read_dir/read); relocate it to
+                                    // the blocking pool. A failed probe task yields no
+                                    // crash summary, exactly like an empty or unreadable
+                                    // crashes directory (no witness is fabricated).
+                                    let fresh_crash_dirs = std::mem::take(&mut crash_dirs);
+                                    let fresh_crash_digest = active_seed.package_digest.clone();
+                                    let fresh_crash_module = active_seed.target_module.clone();
+                                    let fresh_crash_function = active_seed.target_function.clone();
+                                    let fresh_crash = tokio::task::spawn_blocking(move || {
+                                        find_fresh_matching_movy_crash_summary(
+                                            &fresh_crash_dirs,
+                                            fuzz_started_at,
+                                            &fresh_crash_digest,
+                                            &fresh_crash_module,
+                                            &fresh_crash_function,
+                                        )
+                                    })
+                                    .await
+                                    .unwrap_or(None);
+                                    if let Some(fresh_crash) = fresh_crash {
                                         if let Some(p_part) = fresh_crash.split("path=").nth(1) {
                                             if let Some(crash_path) = p_part.split_whitespace().next() {
                                                 real_evidence_refs.push(crash_path.to_string());
@@ -3619,7 +3914,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     raw_output = format!("{}\n{}", res.stdout, res.stderr);
                                     let (proc_rc, verdict, prod_witness, ce_note, mut prov) =
                                         classify_sui_prover_execution(res.exit_code, &res.stdout, &res.stderr);
-                                    if dyn_spec_dir_ref.is_some_and(VmExecutionBridge::companion_spec_is_target_bound)
+                                    // PKG-148: the target-bound companion check reads the
+                                    // spec package's Move.toml (blocking read); relocate it to
+                                    // the blocking pool. A failed probe task keeps the
+                                    // prover's own provenance classification (never upgrades
+                                    // it), and `None` still short-circuits exactly like the
+                                    // previous `is_some_and`.
+                                    let spec_dir_is_target_bound = match dyn_spec_dir_ref {
+                                        Some(bound_spec_dir) => {
+                                            let bound_dir = bound_spec_dir.to_path_buf();
+                                            tokio::task::spawn_blocking(move || {
+                                                VmExecutionBridge::companion_spec_is_target_bound(&bound_dir)
+                                            })
+                                            .await
+                                            .unwrap_or(false)
+                                        }
+                                        None => false,
+                                    };
+                                    if spec_dir_is_target_bound
                                         && prov != "CALIBRATION_HARNESS"
                                     {
                                         prov = "TARGET_BOUND_COMPANION_SPEC".to_string();
@@ -3660,7 +3972,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     raw_output = e.to_string();
                                 }
                             }
-                            if pkg_path.join("Move.toml").exists() {
+                            // PKG-148: the pre-`run_movy_sui_test` manifest probe moved
+                            // from blocking `Path::exists` to `tokio::fs::try_exists`.
+                            if tokio::fs::try_exists(pkg_path.join("Move.toml"))
+                                .await
+                                .unwrap_or(false)
+                            {
                                 if let Ok(test_res) = VmExecutionBridge::run_movy_sui_test(pkg_path, 45).await {
                                     raw_output.push_str(&format!(
                                         "\n[MovySuiTest]: exit={} {}",
@@ -3678,13 +3995,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 raw_output = "Z3_cvc5_SMT skipped witness confirmation: SMT formula is an ungrounded free-variable template without concrete target transition constraints".to_string();
                             } else {
                                 spec_provenance = "BYTECODE_GROUNDED_SMT2".to_string();
-                                let queued_smt2 = stage_grounded_smt2_to_ipc_queue(
-                                    &effective_ipc_dir,
-                                    &resolved_ctx.target_name,
-                                    &compiled_artifacts.property_id,
-                                    &compiled_artifacts.smtlib2_qf_bv256_theorem,
-                                    storage_isolated,
-                                );
+                                // PKG-148: grounded SMT2 queue staging writes real files
+                                // (create_dir_all + atomic rename); relocate it to the
+                                // blocking pool. Staged file names and contents are
+                                // unchanged; a failed task stages nothing (no fabricated
+                                // evidence refs).
+                                let queued_smt2 = {
+                                    let z3_queue_ipc_dir = effective_ipc_dir.clone();
+                                    let z3_queue_target = resolved_ctx.target_name.clone();
+                                    let z3_queue_property = compiled_artifacts.property_id.clone();
+                                    let z3_queue_theorem =
+                                        compiled_artifacts.smtlib2_qf_bv256_theorem.clone();
+                                    tokio::task::spawn_blocking(move || {
+                                        stage_grounded_smt2_to_ipc_queue(
+                                            &z3_queue_ipc_dir,
+                                            &z3_queue_target,
+                                            &z3_queue_property,
+                                            &z3_queue_theorem,
+                                            storage_isolated,
+                                        )
+                                    })
+                                    .await
+                                    .unwrap_or_default()
+                                };
                                 if let Some(first_smt) = queued_smt2.first() {
                                     real_evidence_refs.push(first_smt.display().to_string());
                                 }
@@ -3789,9 +4122,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             witness_present = true;
                                             counterexample = res.counterexample_trace.clone();
                                             if let Some(ref model_txt) = res.counterexample_trace {
+                                                // PKG-148: the /dev/shm probe moved from blocking
+                                                // `is_dir` to the async metadata probe.
                                                 let seed_dir = if storage_isolated {
                                                     effective_ipc_dir.join("smt_seeds")
-                                                } else if std::path::Path::new("/dev/shm").is_dir() {
+                                                } else if VmExecutionBridge::path_is_dir_async(std::path::Path::new("/dev/shm")).await {
                                                     std::path::PathBuf::from("/dev/shm/shadow_smt_seeds")
                                                 } else {
                                                     std::env::temp_dir().join("shadow_smt_seeds")
@@ -3844,16 +4179,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                             transmuted_cnt
                                                         );
                                                     }
-                                                    let persisted_seeds = persist_sat_witness_and_replay_seed_to_target_pool(
-                                                        &resolved_ctx,
-                                                        active_seed,
-                                                        &effective_ipc_dir,
-                                                        &compiled_artifacts.property_id,
-                                                        Some(std::path::Path::new(&gen_seed.bcs_path)),
-                                                        &wit_u64,
-                                                        &wit_hex,
-                                                        storage_isolated,
-                                                    );
+                                                    // PKG-148: SAT witness/replay-seed persistence
+                                                    // writes seed + witness files (blocking IO);
+                                                    // relocate it to the blocking pool. The
+                                                    // written files are unchanged; a failed
+                                                    // task persists nothing (fail-closed).
+                                                    let persisted_seeds = {
+                                                        let pers1_ctx = resolved_ctx.clone();
+                                                        let pers1_seed = active_seed.clone();
+                                                        let pers1_ipc_dir = effective_ipc_dir.clone();
+                                                        let pers1_property = compiled_artifacts.property_id.clone();
+                                                        let pers1_seed_path = std::path::PathBuf::from(&gen_seed.bcs_path);
+                                                        let pers1_wit_u64 = wit_u64.clone();
+                                                        let pers1_wit_hex = wit_hex.clone();
+                                                        tokio::task::spawn_blocking(move || {
+                                                            persist_sat_witness_and_replay_seed_to_target_pool(
+                                                                &pers1_ctx,
+                                                                &pers1_seed,
+                                                                &pers1_ipc_dir,
+                                                                &pers1_property,
+                                                                Some(pers1_seed_path.as_path()),
+                                                                &pers1_wit_u64,
+                                                                &pers1_wit_hex,
+                                                                storage_isolated,
+                                                            )
+                                                        })
+                                                        .await
+                                                        .unwrap_or_default()
+                                                    };
                                                     let replay_seed_path = persisted_seeds
                                                         .first()
                                                         .cloned()
@@ -3996,8 +4349,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                         ToolArm::ParallaxForkReplay => {
-                            let (candidate_ptb_opt, harvested_trace_cnt) =
-                                collect_concrete_candidate_ptb_for_target(&resolved_ctx);
+                            // PKG-148: concrete PTB harvesting scans worker traces/dirs
+                            // (blocking read_dir/read); relocate it to the blocking pool.
+                            // A failed probe task yields no candidate PTB (nothing is
+                            // fabricated), exactly like an empty worker dir.
+                            let (candidate_ptb_opt, harvested_trace_cnt) = {
+                                let ptb_ctx = resolved_ctx.clone();
+                                tokio::task::spawn_blocking(move || {
+                                    collect_concrete_candidate_ptb_for_target(&ptb_ctx)
+                                })
+                                .await
+                                .unwrap_or((None, 0))
+                            };
                             let mut fork_cfg = ParallaxForkConfig::default();
                             fork_cfg.grpc_endpoint = resolved_ctx.parallax_rpc.clone();
                             fork_cfg.vm_endpoint = resolved_ctx.parallax_rpc.clone();
@@ -4113,16 +4476,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                 )
                                             })
                                             .or_else(|| resolved_ctx.seed_path.clone());
-                                        let persisted = persist_sat_witness_and_replay_seed_to_target_pool(
-                                            &resolved_ctx,
-                                            active_seed,
-                                            &effective_ipc_dir,
-                                            &format!("{}_concolic", compiled_artifacts.property_id),
-                                            raw_seed_opt.as_deref(),
-                                            &wit_u64,
-                                            &[],
-                                            storage_isolated,
-                                        );
+                                        // PKG-148: SAT witness/replay-seed persistence
+                                        // writes seed + witness files (blocking IO);
+                                        // relocate it to the blocking pool (files
+                                        // unchanged; a failed task persists nothing).
+                                        let persisted = {
+                                            let pers2_ctx = resolved_ctx.clone();
+                                            let pers2_seed = active_seed.clone();
+                                            let pers2_ipc_dir = effective_ipc_dir.clone();
+                                            let pers2_property =
+                                                format!("{}_concolic", compiled_artifacts.property_id);
+                                            let pers2_raw_seed = raw_seed_opt.clone();
+                                            let pers2_wit_u64 = wit_u64.clone();
+                                            tokio::task::spawn_blocking(move || {
+                                                persist_sat_witness_and_replay_seed_to_target_pool(
+                                                    &pers2_ctx,
+                                                    &pers2_seed,
+                                                    &pers2_ipc_dir,
+                                                    &pers2_property,
+                                                    pers2_raw_seed.as_deref(),
+                                                    &pers2_wit_u64,
+                                                    &[],
+                                                    storage_isolated,
+                                                )
+                                            })
+                                            .await
+                                            .unwrap_or_default()
+                                        };
                                         if !persisted.is_empty() {
                                             for pp in persisted.iter().take(2) {
                                                 real_evidence_refs.push(pp.display().to_string());
@@ -4311,12 +4691,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 .first()
                                 .map(|p| p.display().to_string())
                                 .unwrap_or_else(|| knowdit_pkg_root.display().to_string());
+                            // PKG-148: the /dev/shm probe moved from blocking `is_dir`
+                            // to the async metadata probe (tokio::fs).
                             let (cg_out, tg_out) = if storage_isolated {
                                 (
                                     effective_ipc_dir.join("movy_call_graph.dot"),
                                     effective_ipc_dir.join("movy_type_graph.dot"),
                                 )
-                            } else if std::path::Path::new("/dev/shm").is_dir() {
+                            } else if VmExecutionBridge::path_is_dir_async(std::path::Path::new("/dev/shm")).await {
                                 (std::path::PathBuf::from("/dev/shm/movy_call_graph.dot"), std::path::PathBuf::from("/dev/shm/movy_type_graph.dot"))
                             } else {
                                 (std::env::temp_dir().join("movy_call_graph.dot"), std::env::temp_dir().join("movy_type_graph.dot"))
@@ -4384,8 +4766,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     instructions_executed = measured_metrics.instructions_executed;
                     };
                     let parallax_fut = async {
-                        let (candidate_ptb_opt, _harvested_trace_cnt) =
-                            collect_concrete_candidate_ptb_for_target(&resolved_ctx);
+                        // PKG-148: concrete PTB harvesting scans worker traces/dirs
+                        // (blocking read_dir/read); relocate it to the blocking pool.
+                        // A failed probe task yields no candidate PTB (nothing is
+                        // fabricated), exactly like an empty worker dir.
+                        let (candidate_ptb_opt, _harvested_trace_cnt) = {
+                            let ptb_ctx = resolved_ctx.clone();
+                            tokio::task::spawn_blocking(move || {
+                                collect_concrete_candidate_ptb_for_target(&ptb_ctx)
+                            })
+                            .await
+                            .unwrap_or((None, 0))
+                        };
                         let mut pcfg = shadow_rust_controller::parallax_fork::ParallaxForkConfig::default();
                         pcfg.grpc_endpoint = resolved_ctx.parallax_rpc.clone();
                         pcfg.vm_endpoint = resolved_ctx.parallax_rpc.clone();
@@ -4430,21 +4822,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                         ),
                                     }
                                 } else {
-                                    let _ = stage_grounded_smt2_to_ipc_queue(
-                                        &effective_ipc_dir,
-                                        &resolved_ctx.target_name,
-                                        &compiled_artifacts.property_id,
-                                        &compiled_artifacts.smtlib2_qf_bv256_theorem,
-                                        storage_isolated,
-                                    );
+                                    // PKG-148: grounded SMT2 queue staging writes real files;
+                                    // relocate it to the blocking pool (staged contents
+                                    // unchanged).
+                                    let alt_queue_ipc_dir = effective_ipc_dir.clone();
+                                    let alt_queue_target = resolved_ctx.target_name.clone();
+                                    let alt_queue_property = compiled_artifacts.property_id.clone();
+                                    let alt_queue_theorem =
+                                        compiled_artifacts.smtlib2_qf_bv256_theorem.clone();
+                                    let _ = tokio::task::spawn_blocking(move || {
+                                        stage_grounded_smt2_to_ipc_queue(
+                                            &alt_queue_ipc_dir,
+                                            &alt_queue_target,
+                                            &alt_queue_property,
+                                            &alt_queue_theorem,
+                                            storage_isolated,
+                                        )
+                                    })
+                                    .await;
                                     let smt_runner = ProverSmtRunner::new(ProverSmtConfig::default());
                                     match smt_runner.verify_spec(&module_id, &compiled_artifacts.smtlib2_qf_bv256_theorem).await {
                                         Ok(r) => {
                                             if !r.verification_passed {
                                                 if let Some(ref model_txt) = r.counterexample_trace {
+                                                    // PKG-148: the /dev/shm probe moved from blocking
+                                                    // `is_dir` to the async metadata probe (tokio::fs).
                                                     let seed_dir = if storage_isolated {
                                                         effective_ipc_dir.join("smt_seeds")
-                                                    } else if std::path::Path::new("/dev/shm").is_dir() {
+                                                    } else if VmExecutionBridge::path_is_dir_async(std::path::Path::new("/dev/shm")).await {
                                                         std::path::PathBuf::from("/dev/shm/shadow_smt_seeds")
                                                     } else {
                                                         std::env::temp_dir().join("shadow_smt_seeds")
@@ -4456,16 +4861,32 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                                     ) {
                                                         let wit_u64: Vec<u64> = gen_seed.extracted_words.values().map(|w| w[0]).collect();
                                                         let wit_hex: Vec<String> = gen_seed.bcs_hex.values().cloned().collect();
-                                                        let _ = persist_sat_witness_and_replay_seed_to_target_pool(
-                                                            &resolved_ctx,
-                                                            active_seed,
-                                                            &effective_ipc_dir,
-                                                            &compiled_artifacts.property_id,
-                                                            Some(std::path::Path::new(&gen_seed.bcs_path)),
-                                                            &wit_u64,
-                                                            &wit_hex,
-                                                            storage_isolated,
-                                                        );
+                                                        // PKG-148: SAT witness/replay-seed
+                                                        // persistence writes seed + witness
+                                                        // files (blocking IO); relocate it to
+                                                        // the blocking pool (files unchanged).
+                                                        let _ = {
+                                                            let pers3_ctx = resolved_ctx.clone();
+                                                            let pers3_seed = active_seed.clone();
+                                                            let pers3_ipc_dir = effective_ipc_dir.clone();
+                                                            let pers3_property = compiled_artifacts.property_id.clone();
+                                                            let pers3_seed_path = std::path::PathBuf::from(&gen_seed.bcs_path);
+                                                            let pers3_wit_u64 = wit_u64.clone();
+                                                            let pers3_wit_hex = wit_hex.clone();
+                                                            tokio::task::spawn_blocking(move || {
+                                                                persist_sat_witness_and_replay_seed_to_target_pool(
+                                                                    &pers3_ctx,
+                                                                    &pers3_seed,
+                                                                    &pers3_ipc_dir,
+                                                                    &pers3_property,
+                                                                    Some(pers3_seed_path.as_path()),
+                                                                    &pers3_wit_u64,
+                                                                    &pers3_wit_hex,
+                                                                    storage_isolated,
+                                                                )
+                                                            })
+                                                            .await
+                                                        };
                                                     }
                                                 }
                                             }
@@ -5521,17 +5942,52 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     } else {
                                         job.target_module.as_str()
                                     };
-                                    let job_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
-                                        proto_key,
-                                        std::path::Path::new(&package),
-                                    );
-                                    let (mut ctrl_raw, _) = collect_concrete_candidate_ptb_for_target(&job_ctx);
+                                    // PKG-148: the queue-drain target resolution + concrete
+                                    // PTB harvest are blocking filesystem walks; relocate them
+                                    // to the blocking pool (results unchanged; a failed
+                                    // harvest task yields no candidate - nothing is
+                                    // fabricated).
+                                    let job_ctx = {
+                                        let drain_proto_key = proto_key.to_string();
+                                        let drain_package = package.clone();
+                                        tokio::task::spawn_blocking(move || {
+                                            VmExecutionBridge::resolve_target_package_and_snapshot(
+                                                &drain_proto_key,
+                                                std::path::Path::new(&drain_package),
+                                            )
+                                        })
+                                        .await
+                                        .expect("PKG-148 queue target resolution blocking task failed")
+                                    };
+                                    let (mut ctrl_raw, _) = {
+                                        let drain_ptb_ctx = job_ctx.clone();
+                                        tokio::task::spawn_blocking(move || {
+                                            collect_concrete_candidate_ptb_for_target(&drain_ptb_ctx)
+                                        })
+                                        .await
+                                        .unwrap_or((None, 0))
+                                    };
                                     if ctrl_raw.is_none() && proto_key != job.target_module.as_str() {
-                                        let mod_ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
-                                            &job.target_module,
-                                            std::path::Path::new(&package),
-                                        );
-                                        ctrl_raw = collect_concrete_candidate_ptb_for_target(&mod_ctx).0;
+                                        let mod_ctx = {
+                                            let drain_module_key = job.target_module.clone();
+                                            let drain_package = package.clone();
+                                            tokio::task::spawn_blocking(move || {
+                                                VmExecutionBridge::resolve_target_package_and_snapshot(
+                                                    &drain_module_key,
+                                                    std::path::Path::new(&drain_package),
+                                                )
+                                            })
+                                            .await
+                                            .expect("PKG-148 queue module target resolution blocking task failed")
+                                        };
+                                        ctrl_raw = {
+                                            let mod_ptb_ctx = mod_ctx.clone();
+                                            tokio::task::spawn_blocking(move || {
+                                                collect_concrete_candidate_ptb_for_target(&mod_ptb_ctx).0
+                                            })
+                                            .await
+                                            .unwrap_or(None)
+                                        };
                                     }
                                     let ctrl_bcs: Option<Vec<u8>> = ctrl_raw.as_deref().and_then(|raw| {
                                         if ParallaxForkRunner::is_structural_transaction_data_v1(raw) {
@@ -5610,7 +6066,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     let pkg_dir = std::path::Path::new(&package);
                                     let v1_cand = pkg_dir.join("v1.move");
                                     let v2_cand = pkg_dir.join("v2.move");
-                                    if v1_cand.is_file() && v2_cand.is_file() {
+                                    // PKG-148: the version-skew source probes moved from
+                                    // blocking `is_file` to the async metadata probe
+                                    // (tokio::fs), keeping exact `is_file` semantics.
+                                    let v1_present =
+                                        VmExecutionBridge::path_is_file_async(&v1_cand).await;
+                                    let v2_present =
+                                        VmExecutionBridge::path_is_file_async(&v2_cand).await;
+                                    if v1_present && v2_present {
                                         if let Ok(skew_rep) = shadow_rust_controller::ipc_validation_queue::run_w2_version_skew_upgrade_diff_hook(
                                             &job.target_protocol,
                                             &v1_cand,
@@ -5619,7 +6082,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                                             println!("  [IpcValidationQueue W2_VERSION_SKEW] {}", skew_rep.summary);
                                         }
                                     }
-                                    if !disjoint_ok && pkg_dir.join("Move.toml").is_file() {
+                                    // PKG-148: the queue-drain manifest probe moved from
+                                    // blocking `is_file` to the async metadata probe.
+                                    let drain_pkg_has_manifest =
+                                        VmExecutionBridge::path_is_file_async(
+                                            &pkg_dir.join("Move.toml"),
+                                        )
+                                        .await;
+                                    if !disjoint_ok && drain_pkg_has_manifest {
                                         if let Ok(prover_out) = shadow_rust_controller::ipc_validation_queue::synthesize_and_run_sui_prover_msl_spec(
                                             pkg_dir,
                                             &job.target_module,
@@ -5664,12 +6134,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let mut strictly_verified = Vec::new();
                 let mut cycle_patched_control = "NOT_RUN".to_string();
                 let gate_d_tripped = circuit_breaker.status == shadow_rust_controller::scheduler::CircuitBreakerStatus::Tripped;
-                let validation_gate = ValidationGate::from_registry_file(
-                    std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
-                )
+                // PKG-148: the Gate-D registry read is a blocking file read; relocate
+                // it to the blocking pool. A failed task yields the same default gate as
+                // a missing registry file (fail-closed).
+                let validation_gate = tokio::task::spawn_blocking(|| {
+                    ValidationGate::from_registry_file(
+                        std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
+                    )
+                    .unwrap_or_default()
+                })
+                .await
                 .unwrap_or_default();
-                let (collected_gate_ptb_raw, _gate_ptb_cnt) =
-                    collect_concrete_candidate_ptb_for_target(&resolved_ctx);
+                // PKG-148: the Gate-D concrete-PTB harvest scans worker traces/dirs
+                // (blocking read_dir/read); relocate it to the blocking pool. A failed
+                // probe task yields no candidate (nothing is fabricated).
+                let (collected_gate_ptb_raw, _gate_ptb_cnt) = {
+                    let gate_ptb_ctx = resolved_ctx.clone();
+                    tokio::task::spawn_blocking(move || {
+                        collect_concrete_candidate_ptb_for_target(&gate_ptb_ctx)
+                    })
+                    .await
+                    .unwrap_or((None, 0))
+                };
                 let (gate_candidate_bcs, bcs_reject_reason) =
                     ParallaxForkRunner::classify_candidate_bcs_or_reason(
                         collected_gate_ptb_raw.as_deref(),
@@ -5834,12 +6320,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let is_acl_defect = vf.property_id.to_ascii_uppercase().contains("ACL")
                         || vf.property_id.to_ascii_uppercase().contains("CAP")
                         || vf.property_id.to_ascii_uppercase().contains("AUTH");
-                    let resolved_mv_bytecode = resolve_verified_move_module_bytecode(
-                        pkg_path,
-                        &vf.target_protocol,
-                        &vf.target_module,
-                        &storage_router.config.base_data_dir,
-                    );
+                    // PKG-148: verified module bytecode resolution scans package/build
+                    // roots (blocking read_dir/read, depth-bounded); relocate it to the
+                    // blocking pool. A failed probe task yields no bytecode (the same
+                    // conservative state as an absent .mv file).
+                    let resolved_mv_bytecode = {
+                        let mv_pkg_path = pkg_path.to_path_buf();
+                        let mv_protocol = vf.target_protocol.clone();
+                        let mv_module = vf.target_module.clone();
+                        let mv_data_root = storage_router.config.base_data_dir.clone();
+                        tokio::task::spawn_blocking(move || {
+                            resolve_verified_move_module_bytecode(
+                                &mv_pkg_path,
+                                &mv_protocol,
+                                &mv_module,
+                                &mv_data_root,
+                            )
+                        })
+                        .await
+                        .unwrap_or(None)
+                    };
                     let helix_summary = storage_router.query_helix_graph_vector_readonly(
                         &vf.target_protocol,
                         &vf.target_module,
@@ -6899,46 +7399,68 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     closed_loop_receipt.next_decision,
                     closed_loop_receipt.payload_sha256
                 );
-                append_live_debug_trace_if_enabled(
-                    &effective_ipc_dir,
-                    &serde_json::json!({
-                        "ts_utc": Utc::now().to_rfc3339(),
-                        "run_id": closed_loop_receipt.run_id,
-                        "iter": iter_count,
-                        "arm": selected_arm.name(),
-                        "arm_score": selected_arm_score,
-                        "target": closed_loop_receipt.target,
-                        "defect_triple": active_seed.defect_triple_id,
-                        "execution_status": execution_status,
-                        "exit_code": exit_code,
-                        "duration_ms": duration_ms,
-                        "stderr_tail": sanitize_debug_stderr_tail(&raw_output),
-                        "verdict": closed_loop_receipt.verdict,
-                        "patched_control": closed_loop_receipt.patched_control,
-                        "next_decision": closed_loop_receipt.next_decision,
-                        "bandit_class": bandit_decision.outcome_class.as_str(),
-                        "reward": final_reward,
-                        "leontief_prior": effective_atlas_e1_prior,
-                        "e2_count": technical_verified_sub_threshold.len(),
-                        "e3_count": verified_findings.len(),
-                    }),
-                );
+                // PKG-148: the opt-in live debug trace append (metadata + rename +
+                // append) is blocking IO; build the record here and append it on the
+                // blocking pool. Trace record contents are unchanged.
+                let live_debug_record = serde_json::json!({
+                    "ts_utc": Utc::now().to_rfc3339(),
+                    "run_id": closed_loop_receipt.run_id,
+                    "iter": iter_count,
+                    "arm": selected_arm.name(),
+                    "arm_score": selected_arm_score,
+                    "target": closed_loop_receipt.target,
+                    "defect_triple": active_seed.defect_triple_id,
+                    "execution_status": execution_status,
+                    "exit_code": exit_code,
+                    "duration_ms": duration_ms,
+                    "stderr_tail": sanitize_debug_stderr_tail(&raw_output),
+                    "verdict": closed_loop_receipt.verdict,
+                    "patched_control": closed_loop_receipt.patched_control,
+                    "next_decision": closed_loop_receipt.next_decision,
+                    "bandit_class": bandit_decision.outcome_class.as_str(),
+                    "reward": final_reward,
+                    "leontief_prior": effective_atlas_e1_prior,
+                    "e2_count": technical_verified_sub_threshold.len(),
+                    "e3_count": verified_findings.len(),
+                });
+                let live_debug_ipc_dir = effective_ipc_dir.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    append_live_debug_trace_if_enabled(&live_debug_ipc_dir, &live_debug_record)
+                })
+                .await;
                 if !dry_run {
                     let is_calib_target = active_seed
                         .target_protocol
                         .to_ascii_lowercase()
                         .contains("calibration");
-                    append_ucb_combination_feedback(
-                        &effective_ipc_dir,
-                        bandit_decision.outcome_class,
-                        &closed_loop_receipt.run_id,
-                        &active_seed.target_protocol,
-                        &format!("{}::{}", active_seed.target_module, active_seed.target_function),
-                        &format!("DT_{}_{}", active_seed.defect_triple_id, pred_label),
-                        selected_arm.name(),
-                        final_reward,
-                        is_calib_target,
-                    );
+                    // PKG-148: the combination feedback append (CSV header probe +
+                    // append) is blocking IO; relocate it to the blocking pool. The
+                    // written record and its fail-closed guards are unchanged.
+                    let feedback_ipc_dir = effective_ipc_dir.clone();
+                    let feedback_outcome_class = bandit_decision.outcome_class;
+                    let feedback_run_id = closed_loop_receipt.run_id.clone();
+                    let feedback_protocol = active_seed.target_protocol.clone();
+                    let feedback_module_fn =
+                        format!("{}::{}", active_seed.target_module, active_seed.target_function);
+                    let feedback_triplet =
+                        format!("DT_{}_{}", active_seed.defect_triple_id, pred_label);
+                    let feedback_arm = selected_arm.name().to_string();
+                    let feedback_reward = final_reward;
+                    let feedback_is_calib = is_calib_target;
+                    let _ = tokio::task::spawn_blocking(move || {
+                        append_ucb_combination_feedback(
+                            &feedback_ipc_dir,
+                            feedback_outcome_class,
+                            &feedback_run_id,
+                            &feedback_protocol,
+                            &feedback_module_fn,
+                            &feedback_triplet,
+                            &feedback_arm,
+                            feedback_reward,
+                            feedback_is_calib,
+                        )
+                    })
+                    .await;
                 }
 
                 let telem_row = Ucb1BiTelemetryRow {
@@ -7323,10 +7845,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )
             });
             let default_move_targets = shadow_rust_controller::storage_router::resolve_move_targets_dir();
-            let ctx = VmExecutionBridge::resolve_target_package_and_snapshot(
-                &active_seed.target_protocol,
-                &default_move_targets,
-            );
+            // PKG-148: the audit-path target resolution is a blocking filesystem
+            // walk; relocate it to the blocking pool (resolved context unchanged).
+            let ctx = {
+                let audit_resolve_protocol = active_seed.target_protocol.clone();
+                let audit_resolve_targets = default_move_targets.clone();
+                tokio::task::spawn_blocking(move || {
+                    VmExecutionBridge::resolve_target_package_and_snapshot(
+                        &audit_resolve_protocol,
+                        &audit_resolve_targets,
+                    )
+                })
+                .await
+                .expect("PKG-148 audit target resolution blocking task failed")
+            };
             let (_spec, compiled) = shadow_rust_controller::generated_invariants::synthesize_dynamic_property_spec(&active_seed, None);
             let protos = [active_seed.target_protocol.as_str()];
             let parallax = Some(
@@ -7413,7 +7945,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let empty_visits = std::collections::HashMap::new();
                     let effective_ipc_dir = shadow_rust_controller::storage_router::resolve_shadow_ipc_root();
                     let data_root = shadow_rust_controller::storage_router::resolve_shadow_data_root();
-                    let leontief_priors = load_leontief_priors_with_data_fallback(
+                    let (leontief_priors, _) = load_leontief_priors_with_data_fallback(
                         &effective_ipc_dir,
                         &data_root,
                         Some(shadow_rust_controller::vm_execution_bridge::LIVE_FORK_FALLBACK_CHECKPOINT),
@@ -7471,9 +8003,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             // Phase-4 Closed-Loop Feedback
             let mut strictly_verified_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
             let mut strict_rejected_fps: Vec<(String, String)> = Vec::new();
-            let audit_validation_gate = ValidationGate::from_registry_file(
-                std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
-            )
+            // PKG-148: the audit registry read is a blocking file read; relocate it
+            // to the blocking pool. A failed task yields the same default gate as a
+            // missing registry file (fail-closed).
+            let audit_validation_gate = tokio::task::spawn_blocking(|| {
+                ValidationGate::from_registry_file(
+                    std::path::Path::new("data/knowledge/sui_mainnet_live_registry.json"),
+                )
+                .unwrap_or_default()
+            })
+            .await
             .unwrap_or_default();
             for vf in &report.anti_fp_filter_report.passed_verified_findings {
                 match evaluate_finding_with_validation_gate(
@@ -8584,31 +9123,38 @@ fn compute_csr_hyperedge_priority_boosts(
 
 /// Loads Leontief/Atlas priors from `effective_ipc_dir` first, falling back read-only to
 /// `base_data_dir/memory` when SHM is empty/restarted and `SHADOW_DATA_ROOT` was not set.
+/// Returns the loaded priors together with the generation identity of the exact
+/// buffer they were loaded from (`PKG-148` CR3 generation binding).
 fn load_leontief_priors_with_data_fallback(
     effective_ipc_dir: &std::path::Path,
     base_data_dir: &std::path::Path,
     active_cp: Option<u64>,
-) -> Vec<shadow_rust_controller::bandit_policy::LeontiefAtlasPrior> {
-    let priors = shadow_rust_controller::mission_filter::load_leontief_atlas_priors_with_generation(
-        effective_ipc_dir,
-        active_cp,
-        None,
-    );
-    if !priors.is_empty() {
-        return priors;
-    }
-    let memory_dir = base_data_dir.join("memory");
-    if memory_dir != effective_ipc_dir {
-        let fallback = shadow_rust_controller::mission_filter::load_leontief_atlas_priors_with_generation(
-            &memory_dir,
+) -> (
+    Vec<shadow_rust_controller::bandit_policy::LeontiefAtlasPrior>,
+    Option<shadow_rust_controller::scheduler_mmode::QueueGeneration>,
+) {
+    let (priors, generation) =
+        shadow_rust_controller::mission_filter::load_leontief_atlas_priors_and_generation(
+            effective_ipc_dir,
             active_cp,
             None,
         );
+    if !priors.is_empty() {
+        return (priors, generation);
+    }
+    let memory_dir = base_data_dir.join("memory");
+    if memory_dir != effective_ipc_dir {
+        let (fallback, fallback_generation) =
+            shadow_rust_controller::mission_filter::load_leontief_atlas_priors_and_generation(
+                &memory_dir,
+                active_cp,
+                None,
+            );
         if !fallback.is_empty() {
-            return fallback;
+            return (fallback, fallback_generation);
         }
     }
-    priors
+    (priors, generation)
 }
 
 fn lookup_csr_hyperedge_mission_boost(
@@ -10000,7 +10546,15 @@ async fn run_adaptive_movy_intake_for_target(
     ctx: &shadow_rust_controller::vm_execution_bridge::ResolvedTargetContext,
     storage_router: &shadow_rust_controller::storage_router::StorageRouter,
 ) {
-    if let Some(sa_out) = resolve_static_analysis_output_path(&ctx.package_path) {
+    // PKG-148: the static-analysis output path probe is a blocking filesystem scan;
+    // relocate it to the blocking pool (resolved path unchanged).
+    let sa_out_resolved = {
+        let intake_sa_pkg = ctx.package_path.clone();
+        tokio::task::spawn_blocking(move || resolve_static_analysis_output_path(&intake_sa_pkg))
+            .await
+            .unwrap_or(None)
+    };
+    if let Some(sa_out) = sa_out_resolved {
         if let Some(parent) = sa_out.parent() {
             let _ = tokio::fs::create_dir_all(parent).await;
         }
@@ -10015,7 +10569,7 @@ async fn run_adaptive_movy_intake_for_target(
         let d = storage_router.effective_ipc_dir();
         let _ = tokio::fs::create_dir_all(&d).await;
         d
-    } else if std::path::Path::new("/dev/shm").is_dir() {
+    } else if VmExecutionBridge::path_is_dir_async(std::path::Path::new("/dev/shm")).await {
         std::path::PathBuf::from("/dev/shm")
     } else {
         std::env::temp_dir()
@@ -10025,12 +10579,25 @@ async fn run_adaptive_movy_intake_for_target(
     if let Ok(rep) =
         VmExecutionBridge::run_movy_analysis_export_repo_info(&ctx.package_path, &db_url).await
     {
-        if rep.exit_code == 0 && repo_db.exists() {
+        // PKG-148: the repo-db existence probe moved from blocking `Path::exists`
+        // to `tokio::fs::try_exists` (same fail-closed semantics).
+        if rep.exit_code == 0
+            && tokio::fs::try_exists(&repo_db).await.unwrap_or(false)
+        {
             let _ = storage_router.ingest_movy_sqlite_to_kuzu(&repo_db);
         }
     }
 
-    let discovered_mv = VmExecutionBridge::discover_move_bytecode_files(&ctx.package_path);
+    // PKG-148: bytecode discovery is a blocking read_dir walk; relocate it to the
+    // blocking pool (discovered files unchanged).
+    let discovered_mv = {
+        let intake_disc_pkg = ctx.package_path.clone();
+        tokio::task::spawn_blocking(move || {
+            VmExecutionBridge::discover_move_bytecode_files(&intake_disc_pkg)
+        })
+        .await
+        .unwrap_or_default()
+    };
     if let Some(first_mv) = discovered_mv.first() {
         let mv_str = first_mv.display().to_string();
         let _ = tokio::fs::create_dir_all(&shm_dir).await;

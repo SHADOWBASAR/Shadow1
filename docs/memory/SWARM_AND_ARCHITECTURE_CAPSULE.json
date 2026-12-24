@@ -13,9 +13,9 @@
     "source_baseline": "27336f97de2a271ed0f68443ba980331e0e21a4d",
     "isolated_worktree": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
     "antigravity_status": "PAUSED_BY_OWNER_FOR_THIS_TAKEOVER",
-    "active_azure_primary": "shadow-azure-primary 20.91.202.61 (swedencentral)",
+    "active_azure_primary": "vm2 / shadow-azure-primary 172.191.172.47 (eastus)",
     "active_azure_heavy": "shadow-vm2-replacement 20.83.33.78 (centralus; PKG-146 replacement)",
-    "runtime_acceptance": "PKG-146_IN_PROGRESS; primary cutover pending; E2=0, E3=0, full_loop_accepted=false"
+    "runtime_acceptance": "PKG-148_SOURCE_AND_RUNTIME_ACCEPTANCE_IN_PROGRESS; final review/commit/push/CI and dual-Azure Writer->Reader->Effect acceptance open; E2=0 accepted, E3=0, full_loop_accepted=false"
   },
   "governance_and_protection": {
     "swarm_protection_laws": "F-27 / F-28 (Never kill agents; preserve 28 local crates, pub mod monitor, Opus graphs)",
@@ -35,6 +35,13 @@
       "branch": "feat/movy-01-06-integration",
       "head": "46516c41"
     },
+    "openclaw_pkg148": {
+      "role": "ISOLATED_PKG148_SOURCE_AND_SSOT",
+      "path": "C:/Users/User/Desktop/Shadow1-openclaw-wt",
+      "branch": "feat/openclaw-sync",
+      "base_head": "92a676315d2381f561f59a7a18a404b909fe327e",
+      "source_revision": "PENDING_PKG148_FINAL_COMMIT"
+    },
     "pkg28c_uebergabe": {
       "role": "GATE_AND_CI",
       "path": "C:/Users/User/Desktop/Shadow1-PKG28C-Uebergabe",
@@ -50,11 +57,13 @@
   },
   "cloud_and_hardware_topology": {
     "azure_primary_vm": {
-      "name": "shadow-azure-primary",
-      "ip": "20.91.202.61",
-      "region": "swedencentral",
-      "resource_group": "shadow2222 (Sub 0783ba1b-973f-4a99-aede-3fb021c85285)",
-      "role": "azure_primary_multirole"
+      "name": "vm2",
+      "guest_hostname": "shadow-azure-primary",
+      "ip": "172.191.172.47",
+      "region": "eastus",
+      "resource_group": "shad2333 (Sub 40b755f7-9d78-42f0-aff7-fd39635569ae)",
+      "role": "azure_primary_multirole",
+      "previous_historical": "shadow-azure-primary 20.91.202.61 (swedencentral; blocked SSH banner, no cutover there)"
     },
     "azure_heavy_vm": {
       "name": "shadow-vm2-replacement",
@@ -104,8 +113,8 @@
       "tier2_neo4j_pc": "192.168.178.41:7474/:7687"
     },
     "pkg_floor": {
-      "active_pkg": "PKG-146",
-      "completed_through_pkg": "PKG-145"
+      "active_pkg": "PKG-148",
+      "completed_through_pkg": "PKG-147"
     },
     "dual_cloud_vector_and_kql": {
       "gcp_vertex_and_bq": "HISTORICAL_REFERENCE project-6edb9a2f-24f9-4dec-a8c (VertexAiRagMemoryService + ContextCache + BQ GQL; not the active Azure runtime)",
@@ -186,6 +195,24 @@
     "knowledge_review": "Five GLM-5.3 read-only collectors dispatched; results require agents_wait and coordinator verification",
     "evidence": "E2=0, E3=0, full_loop_accepted=false"
   },
+  "pkg148_current_2026_12_24": {
+    "source_revision": "PENDING_PKG148_FINAL_COMMIT",
+    "base_head": "92a676315d2381f561f59a7a18a404b909fe327e",
+    "status": "SOURCE_AND_RUNTIME_DOCUMENTATION_IN_PROGRESS",
+    "status_report": "docs/reports/2026-12-24-pkg148-runtime-and-todo.md",
+    "status_json": "docs/reports/2026-12-24-pkg148-runtime-and-todo.json",
+    "architecture_gap_matrix": "docs/reports/2026-12-24-pkg148-architecture-gap-matrix.json (144 capabilities)",
+    "framework_function_map": "docs/reports/2026-12-24-pkg148-framework-function-map.json (25 Rust modules, 14 Python modules, 105 call edges, 21 dataflows)",
+    "source_tests": "285 Python passed / 4 skipped; Rust 59/59; Ladybug 30/30 plus schema isolation 6/6; cargo check and protection guard exit 0; independent review PASS",
+    "live_observed_at_utc": "2026-12-24T02:04:00Z",
+    "primary": "172.191.172.47 HEAD 22f4fa7d; 11 sui fuzz / 1 defunct; load 7.83/8; 13.5GB used / 50.8GB available; Pyth 8/11; Neo4j 763 nodes / 426 relationships; hydration 6; gRPC :9002/:9006",
+    "heavy_verifier": "20.83.33.78 HEAD 46516c41; 1 sui fuzz-one / 0 defunct; load 1.73/8; 4.8GB used / 59.5GB available; Pyth 0/1; Neo4j 3060 nodes / 635 relationships; hydration 0; gRPC :9002/:9006",
+    "runtime_gaps": "cpg_ast_facts=0, kuzu_dg_edges=0, Knowdit SKIPPED_NO_NEO4J_PASSWORD; full Writer->Reader->Effect chain and all nine permitted VM2 non-fuzz subcommands open; process names are not runtime acceptance",
+    "historical_inventory": "shadow_asi_arch 72 tables vs shadow_asi_arch_from_513712_20261114 103 tables in supplied historical inventories; no cloud import and no historical finding promoted",
+    "memory": "Native OpenClaw Memory/Workboard active; migrated Cognee plugin/Neo4j on Ubuntu healthy, but no unreviewed backend switch; Neo4j reader counts are not Cognee acceptance",
+    "next": "Final Ladybug suite/review, commit/push/CI, rollback-safe dual-Azure deployment, graph before/after readers, all permitted VM2 non-fuzz commands, protocol replay, independent E2/E3 signoffs, separate historical export/migration and separate Cognee/Elastic/SonarQube gates",
+    "evidence": "E2=0 accepted with independent signoff open, E3=0, full_loop_accepted=false"
+  },
   "swarm_roster_summary": {
     "total_roster_members": 23,
     "active_conversation_swarm": "75874a49-d105-4ef7-a962-42322acb806b (23 roster members, 0 killed per F-27/F-28)",
@@ -233,6 +260,6 @@
     "swarm_wiki": "docs/wiki/00-SHADOW-Architecture-and-Swarm-Wiki.md",
     "pkg28c_uebergabe": "docs/reports/PKG-28C-SCHWARM-UEBERGABE.md"
   },
-  "active_pkg": "PKG-146",
+  "active_pkg": "PKG-148",
   "version": "v27.3"
 }

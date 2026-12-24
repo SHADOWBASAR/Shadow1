@@ -12,6 +12,35 @@ real, non-destructive (F-28) writers across:
   6. 4-Maps Cartography + Non-Linear Leontief / Sparse-Adjoint engine
      (`src/sui_audit_workflow/nonlinear_graph_engine.py`,
       `src/sui_audit_workflow/cartography_and_4maps.py`)
+  7. PKG-148 live Leontief-UCB1 next-audit-assignment writer
+     (`ipc/shadow_ipc_bus.sqlite3`, STRICT SQLite WAL tables
+      `leontief_ucb1_generation/assignment/receipt`, generation-bound,
+      fail-closed, reward_policy=zero; consumed read-only by the
+      rust_controller bus reader - shared PKG-148 CR3 contract, no JSON
+      control artifact any more).
+      PKG-148 CR3: a missing live input, a release_learning import failure,
+      a planner exception or a bus write error publishes its own fail-closed
+      error-class generation (status ERROR / SKIPPED_LIVE_INPUTS_MISSING,
+      receipts_verified=0, empty assignments, monotonic write_seq) so the
+      consumer can never accept stale assignments (no DB reset involved); a
+      legacy pre-CR3 JSON artifact is removed on every generation write.
+      PKG-148 CR4 contract closure: SUCCESS generations bind generation_id
+      EXACTLY as the loaded envelope's snapshot_sha256 (64 hex) - the
+      identity the rust_controller CR4 reader binds via (never
+      source_priors_sha256, which stays the separate source export file
+      hash), and a same-generation re-plan replaces the previous row under a
+      fresh monotonic write_seq. ERROR/SKIPPED generations keep synthetic
+      non-attributable ids (pkg148-cp<cp>-ws<seq>) and block every older
+      SUCCESS through the reader's globally-newest-write_seq gate.
+      PKG-148 CR5: run_feedback_cycle also catches errors BEFORE the live
+      writer step (e.g. a _record_duckdb_feedback_cycle SQLite failure)
+      fail-closed - the cycle invalidates the bus with an ERROR generation
+      and publishes no fresh SUCCESS plan after the failure; the shared
+      reader reads generations + assignments + receipts in ONE explicit
+      read transaction (WAL snapshot) and honors the fallback error lock
+      (a non-attributable ERROR/SKIPPED row blocks every expected
+      generation row with a lower write_seq, even behind another
+      generation's SUCCESS).
 
 Binary format invariant:
   - NEVER write JSON into any `.arrow` path. Every `.arrow` file is written to
@@ -869,22 +898,524 @@ def _verify_kuzu_l2_arrow(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
     }
 
 
-def run_feedback_cycle(
+PKG148_BUS_SQLITE_FILENAME = "shadow_ipc_bus.sqlite3"
+LEGACY_LEONTIEF_UCB1_ASSIGNMENTS_FILE = "leontief_ucb1_next_assignments.json"
+PKG148_BUS_ERROR_STATUSES = ("ERROR", "SKIPPED_LIVE_INPUTS_MISSING")
+
+# Inline mirror of the shared STRICT-SQLite-WAL contract DDL. Kept
+# byte-identical with research.quality_atlas.release_learning.LEONTIEF_UCB1_BUS_DDL
+# (the identity is asserted by tests/test_pkg148_live_feedback.py). Used ONLY
+# when the canonical release_learning module is not importable - the exact
+# failure mode this mirror guards - so the shared contract still holds.
+_PKG148_BUS_DDL_MIRROR: tuple[str, ...] = (
+    """CREATE TABLE IF NOT EXISTS leontief_ucb1_generation (
+    generation_id TEXT PRIMARY KEY,
+    write_seq INTEGER NOT NULL,
+    checkpoint_seq INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    reward_policy TEXT NOT NULL,
+    gamma REAL NOT NULL,
+    exploration_reserve_ratio REAL NOT NULL,
+    primal_rel_l1 REAL NOT NULL,
+    primal_rel_linf REAL NOT NULL,
+    adjoint_rel_l1 REAL NOT NULL,
+    adjoint_rel_linf REAL NOT NULL,
+    receipts_verified INTEGER NOT NULL,
+    effect_sequences_differ INTEGER NOT NULL,
+    effect_improved_boosted_targets INTEGER NOT NULL,
+    effect_boosted_target_count INTEGER NOT NULL,
+    effect_mean_boosted_rank_delta REAL NOT NULL,
+    effect_exploitation_selections INTEGER NOT NULL,
+    effect_distinct_exploitation_targets INTEGER NOT NULL,
+    source_priors_sha256 TEXT NOT NULL,
+    source_edges_sha256 TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    schema_version INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(write_seq),
+    CHECK(status IN ('SUCCESS','ERROR','SKIPPED_LIVE_INPUTS_MISSING')),
+    CHECK(receipts_verified IN (0,1)),
+    CHECK(effect_sequences_differ IN (0,1))
+) STRICT""",
+    """CREATE TABLE IF NOT EXISTS leontief_ucb1_assignment (
+    generation_id TEXT NOT NULL,
+    rank INTEGER NOT NULL,
+    step INTEGER NOT NULL,
+    target_key TEXT NOT NULL,
+    is_exploration INTEGER NOT NULL,
+    channel TEXT NOT NULL,
+    PRIMARY KEY(generation_id,rank),
+    FOREIGN KEY(generation_id) REFERENCES leontief_ucb1_generation(generation_id) ON DELETE CASCADE,
+    CHECK(is_exploration IN (0,1)),
+    CHECK(channel IN ('head','exploitation'))
+) STRICT""",
+    """CREATE TABLE IF NOT EXISTS leontief_ucb1_receipt (
+    generation_id TEXT NOT NULL,
+    reader_id TEXT NOT NULL,
+    total_steps INTEGER NOT NULL,
+    exploration_pulls INTEGER NOT NULL,
+    verified INTEGER NOT NULL,
+    PRIMARY KEY(generation_id,reader_id),
+    FOREIGN KEY(generation_id) REFERENCES leontief_ucb1_generation(generation_id) ON DELETE CASCADE,
+    CHECK(verified IN (0,1))
+) STRICT""",
+)
+
+
+def _remove_legacy_pkg148_ucb1_artifact(ipc_dir: Path) -> bool:
+    """Remove a legacy pre-CR3 JSON control artifact (best effort, reported).
+
+    PKG-148 CR3: no JSON control artifact exists in the control path any
+    more; a leftover pre-CR3 `leontief_ucb1_next_assignments.json` is
+    removed on every bus generation write so a not-yet-migrated legacy
+    consumer can never keep consuming a stale SUCCESS.
+    """
+    legacy = Path(ipc_dir) / LEGACY_LEONTIEF_UCB1_ASSIGNMENTS_FILE
+    try:
+        if legacy.is_file():
+            legacy.unlink()
+            return True
+    except OSError:
+        return False
+    return False
+
+
+def _sha256_file_best_effort(path: Optional[Path]) -> str:
+    """SHA-256 of a file's bytes; empty string when missing/unreadable."""
+    if path is None:
+        return ""
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def _read_pkg148_bus_latest_generation(bus_path: Path) -> Optional[Dict[str, Any]]:
+    """Newest leontief_ucb1_generation row (write_seq/status/receipts_verified) or None.
+
+    Read-only (`?mode=ro`). A missing bus file or not-yet-initialized tables
+    are the idle state (None); any other read error propagates fail-closed.
+
+    PKG-148 CR4: this mirrors the shared reader's FIRST query - the GLOBALLY
+    newest write_seq row without any generation filter. A supplemental
+    error-class generation written behind it carries a synthetic
+    non-attributable id (pkg148-cp<cp>-ws<seq>) and therefore blocks every
+    older SUCCESS through the CR4-1 reader gate (fail-closed).
+    """
+    if not bus_path.is_file():
+        return None
+    uri = bus_path.resolve().as_uri() + "?mode=ro"
+    con = sqlite3.connect(uri, uri=True, timeout=10.0)
+    try:
+        try:
+            row = con.execute(
+                "SELECT generation_id, write_seq, status, receipts_verified"
+                " FROM leontief_ucb1_generation ORDER BY write_seq DESC LIMIT 1"
+            ).fetchone()
+        except sqlite3.OperationalError as exc:
+            if "no such table" in str(exc).lower():
+                return None
+            raise
+        if row is None:
+            return None
+        return {
+            "generation_id": str(row[0]),
+            "write_seq": int(row[1]),
+            "status": str(row[2]),
+            "receipts_verified": int(row[3]),
+        }
+    finally:
+        con.close()
+
+
+def _write_pkg148_bus_fail_closed_generation_mirror(
+    bus_path: Path,
+    *,
+    status: str,
+    error_type: str,
+    error: str,
+    priors_path: Optional[Path] = None,
+    dual_graph_state_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Inline mirror of the canonical fail-closed generation writer.
+
+    Publishes ONE error-class generation (schema init + generation row in a
+    single BEGIN IMMEDIATE transaction, WAL, foreign_keys=ON, monotonic
+    write_seq, receipts_verified=0, no assignments, residuum sentinels 1.0 -
+    explicitly above the 1e-9 reader tolerance) using the byte-identical
+    `_PKG148_BUS_DDL_MIRROR`. Provenance (checkpoint and source hashes) is
+    recovered best-effort exactly like the canonical writer. Bus write
+    failures propagate so the caller can surface ERROR instead of silently
+    keeping a consumable SUCCESS.
+    """
+    status_value = str(status).strip()
+    if status_value not in PKG148_BUS_ERROR_STATUSES:
+        raise ValueError(f"invalid fail-closed bus status: {status_value!r}")
+    source_priors_sha256 = _sha256_file_best_effort(priors_path)
+    source_edges_sha256 = _sha256_file_best_effort(dual_graph_state_path)
+    checkpoint_seq = 0
+    if priors_path is not None:
+        try:
+            envelope = json.loads(Path(priors_path).read_text(encoding="utf-8"))
+            raw_checkpoint = (
+                envelope.get("checkpoint_seq") if isinstance(envelope, dict) else None
+            )
+            if (
+                isinstance(raw_checkpoint, int)
+                and not isinstance(raw_checkpoint, bool)
+                and raw_checkpoint > 0
+            ):
+                checkpoint_seq = int(raw_checkpoint)
+        except (OSError, UnicodeError, ValueError):
+            checkpoint_seq = 0
+
+    con = sqlite3.connect(str(bus_path), timeout=30.0, isolation_level=None)
+    committed = False
+    generation_id = ""
+    write_seq = 0
+    updated_at = _utc_now_iso()
+    try:
+        con.execute("PRAGMA busy_timeout=30000")
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA synchronous=NORMAL")
+        con.execute("PRAGMA foreign_keys=ON")
+        con.execute("BEGIN IMMEDIATE")
+        for ddl in _PKG148_BUS_DDL_MIRROR:
+            con.execute(ddl)
+        write_seq = int(
+            con.execute(
+                "SELECT COALESCE(MAX(write_seq), 0) FROM leontief_ucb1_generation"
+            ).fetchone()[0]
+        ) + 1
+        generation_id = f"pkg148-cp{checkpoint_seq}-ws{write_seq:08d}"
+        con.execute(
+            "INSERT INTO leontief_ucb1_generation ("
+            "generation_id, write_seq, checkpoint_seq, status, reward_policy, gamma,"
+            " exploration_reserve_ratio, primal_rel_l1, primal_rel_linf, adjoint_rel_l1,"
+            " adjoint_rel_linf, receipts_verified, effect_sequences_differ,"
+            " effect_improved_boosted_targets, effect_boosted_target_count,"
+            " effect_mean_boosted_rank_delta, effect_exploitation_selections,"
+            " effect_distinct_exploitation_targets, source_priors_sha256,"
+            " source_edges_sha256, updated_at, schema_version"
+            ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                generation_id,
+                write_seq,
+                int(checkpoint_seq),
+                status_value,
+                "zero",
+                0.95,
+                0.15,
+                1.0,
+                1.0,
+                1.0,
+                1.0,
+                0,
+                0,
+                0,
+                0,
+                0.0,
+                0,
+                0,
+                source_priors_sha256,
+                source_edges_sha256,
+                updated_at,
+                1,
+            ),
+        )
+        con.execute("COMMIT")
+        committed = True
+        try:
+            con.execute("PRAGMA wal_checkpoint(PASSIVE)")
+        except sqlite3.Error:
+            pass
+    except BaseException:
+        if not committed:
+            try:
+                con.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+        raise
+    finally:
+        con.close()
+    legacy_removed = _remove_legacy_pkg148_ucb1_artifact(bus_path.parent)
+    return {
+        "bus_path": str(bus_path),
+        "generation_id": generation_id,
+        "write_seq": write_seq,
+        "status": status_value,
+        "schema_version": 1,
+        "assignment_count": 0,
+        "receipt_count": 0,
+        "updated_at": updated_at,
+        "legacy_artifact_removed": legacy_removed,
+        "journal_mode": "wal",
+        "atomic": True,
+        "generation_bound": True,
+        "writer": "scripts.ops.shadow_multi_graph_feedback_daemon (inline mirror)",
+        "error_type": error_type,
+        "error": error,
+    }
+
+
+def _write_pkg148_bus_fail_closed_generation(
+    ipc_dir: Path,
+    *,
+    status: str,
+    error_type: str,
+    error: str,
+    priors_path: Optional[Path] = None,
+    dual_graph_state_path: Optional[Path] = None,
+) -> Dict[str, Any]:
+    """Fail-closed ERROR/SKIPPED generation into the STRICT SQLite WAL bus.
+
+    Prefers the canonical writer from research.quality_atlas.release_learning
+    (identical shared contract); when that module is not importable - the
+    exact failure this path guards - the inline `_PKG148_BUS_DDL_MIRROR`
+    keeps the contract byte-identical. The daemon-local error_type is
+    recorded in the returned telemetry (the bus schema carries no error
+    column by contract). Bus write failures propagate so the caller surfaces
+    ERROR instead of silently keeping a consumable SUCCESS.
+
+    PKG-148 CR4: "not importable" covers import/initialization failures of
+    EVERY supported exception class - not only ImportError, but also OSError,
+    RuntimeError or any other module initialization failure - each of which
+    must reach the independent inline mirror ERROR writer (a planner
+    exception takes the same road via the backstop when the canonical writer
+    is unavailable).
+    """
+    bus_path = Path(ipc_dir) / PKG148_BUS_SQLITE_FILENAME
+    try:
+        from research.quality_atlas.release_learning import (
+            write_leontief_ucb1_fail_closed_generation as _canonical_fail_closed_writer,
+        )
+    except Exception as import_exc:
+        # PKG-148 CR4: every supported import/initialization failure class
+        # (ImportError, OSError, RuntimeError, ...) reaches the independent
+        # inline mirror writer so the fail-closed ERROR generation is still
+        # published when the canonical module is broken or uninitialized.
+        result = _write_pkg148_bus_fail_closed_generation_mirror(
+            bus_path,
+            status=status,
+            error_type=error_type,
+            error=error,
+            priors_path=priors_path,
+            dual_graph_state_path=dual_graph_state_path,
+        )
+        result["canonical_writer_unavailable"] = f"{type(import_exc).__name__}: {import_exc}"
+        return result
+    result = _canonical_fail_closed_writer(
+        bus_path,
+        error=f"{error_type}: {error}",
+        status=status,
+        priors_path=priors_path,
+        dual_graph_state_path=dual_graph_state_path,
+    )
+    result["error_type"] = error_type
+    result["error"] = error
+    return result
+
+
+def _resolve_pkg148_live_inputs(memory_dir: Path, ipc_dir: Path) -> Tuple[Optional[Path], Path]:
+    """Resolve live inputs exactly like the established chain (read-only)."""
+    priors_candidates = [
+        ipc_dir / "leontief_atlas_priors.json",
+        memory_dir / "leontief_atlas_priors.json",
+    ]
+    priors_path = next((p for p in priors_candidates if p.is_file()), None)
+    dual_graph_path = memory_dir / "dual_graph_state.json"
+    return priors_path, dual_graph_path
+
+
+def _ensure_pkg148_bus_fail_closed_generation(
     memory_dir: Path,
     ipc_dir: Path,
-    catalog_path: Optional[Path] = None,
     *,
-    skip_recompute_if_locked: bool = False,
-) -> Dict[str, Any]:
-    """Execute one complete, non-destructive multi-graph feedback cycle."""
-    t0 = time.perf_counter()
-    memory_dir.mkdir(parents=True, exist_ok=True)
-    ipc_dir.mkdir(parents=True, exist_ok=True)
+    status: str,
+    error_type: str,
+    error: str,
+) -> Optional[Dict[str, Any]]:
+    """Ensure the newest bus generation is non-consumable; write one only if needed.
 
-    # Ensure sync_unified_multi_graph's local-dir sanitizer accepts our target paths
-    os.environ.setdefault("SHADOW_MEMORY_DIR", str(memory_dir))
-    os.environ.setdefault("SHADOW_IPC_DIR", str(ipc_dir))
+    PKG-148 CR3 task 4 (additional daemon catch): after a planner exception
+    the planner itself normally already published the ERROR generation
+    (including bus write errors, published in its own fail-closed handler).
+    This helper reads the newest generation and writes a supplemental
+    error-class generation ONLY when the bus is missing or its newest
+    generation is still a consumable SUCCESS - so the normal path never
+    duplicates generations while a lost ERROR write is still backstopped.
+    The supplemental generation's synthetic non-attributable id blocks every
+    older SUCCESS per the CR4-1 reader gate (globally newest write_seq
+    first). Returns the writer result, or None when nothing was needed. Bus
+    failures are surfaced as {"bus_write_error": ...} instead of raising
+    here.
+    """
+    bus_path = Path(ipc_dir) / PKG148_BUS_SQLITE_FILENAME
+    try:
+        latest = _read_pkg148_bus_latest_generation(bus_path)
+        if latest is not None and latest["status"] != "SUCCESS":
+            return None
+        priors_path, dual_graph_path = _resolve_pkg148_live_inputs(memory_dir, ipc_dir)
+        return _write_pkg148_bus_fail_closed_generation(
+            ipc_dir,
+            status=status,
+            error_type=error_type,
+            error=error,
+            priors_path=priors_path,
+            dual_graph_state_path=dual_graph_path,
+        )
+    except Exception as ensure_exc:  # noqa: BLE001 - surfaced here, never raised
+        return {"bus_write_error": f"{type(ensure_exc).__name__}: {ensure_exc}"}
 
+
+def _run_pkg148_live_writer_step(memory_dir: Path, ipc_dir: Path) -> Dict[str, Any]:
+    """PKG-148 live Leontief-UCB1 next-audit-assignment writer step (fail-closed).
+
+    Resolution mirrors the established consumer chain: the live priors JSON
+    is read from ipc_dir first, then the persistent memory dir; the live
+    DualGraph state snapshot is read from the memory dir. Inputs are
+    strictly read-only; the only write is the generation-bound STRICT SQLite
+    WAL bus contract (leontief_ucb1_generation/assignment/receipt) inside
+    ipc/shadow_ipc_bus.sqlite3 - no JSON control artifact any more.
+
+    PKG-148 CR3 fail-closed matrix (an old SUCCESS generation is never
+    consumable):
+    - missing live inputs -> own SKIPPED_LIVE_INPUTS_MISSING generation
+      (receipts_verified=0, empty assignments, monotonic write_seq); the step
+      result stays SKIPPED (never an error).
+    - release_learning import failure -> own ERROR generation via the inline
+      DDL mirror (the canonical module is unavailable in exactly this case);
+      the step result is ERROR.
+    - ANY planner exception (including bus write errors; the planner itself
+      already published an ERROR generation inside its own handler) -> the
+      daemon additionally catches it fail-closed and backstops a supplemental
+      ERROR generation when the bus is missing or still consumable; the step
+      result is ERROR with receipts.verified=false.
+    """
+    bus_path = Path(ipc_dir) / PKG148_BUS_SQLITE_FILENAME
+    priors_path, dual_graph_path = _resolve_pkg148_live_inputs(memory_dir, ipc_dir)
+
+    try:
+        from research.quality_atlas.release_learning import plan_next_audit_assignments
+    except Exception as import_exc:
+        # Fail-closed: the planner module is unavailable, so no new verified
+        # assignments can be produced; a previously published SUCCESS
+        # generation must not survive consumable (inline mirror DDL).
+        try:
+            written = _write_pkg148_bus_fail_closed_generation(
+                ipc_dir,
+                status="ERROR",
+                error_type=type(import_exc).__name__,
+                error=f"release_learning import failed: {import_exc}",
+                priors_path=priors_path,
+                dual_graph_state_path=dual_graph_path,
+            )
+        except Exception as bus_exc:  # noqa: BLE001 - surfaced, never raises the step
+            written = {"bus_write_error": f"{type(bus_exc).__name__}: {bus_exc}"}
+        return {
+            "status": "ERROR",
+            "error": f"release_learning import failed: {import_exc}",
+            "bus_path": str(bus_path),
+            "bus": written,
+            "receipts": {"count": 0, "reader_ids": [], "verified": False},
+        }
+
+    if priors_path is None or not dual_graph_path.is_file():
+        # Fail-closed: the skip is still reported as SKIPPED (never an
+        # error), but a previously valid SUCCESS generation is superseded by
+        # its own SKIPPED_LIVE_INPUTS_MISSING generation so the consumer can
+        # never accept stale assignments while the live inputs are missing.
+        try:
+            written = _write_pkg148_bus_fail_closed_generation(
+                ipc_dir,
+                status="SKIPPED_LIVE_INPUTS_MISSING",
+                error_type="LiveInputsMissing",
+                error=(
+                    "live inputs incomplete: no leontief_atlas_priors.json under"
+                    " ipc/memory and/or no dual_graph_state.json under memory"
+                ),
+                priors_path=priors_path,
+                dual_graph_state_path=dual_graph_path,
+            )
+        except Exception as bus_exc:  # noqa: BLE001 - surfaced, never raises the step
+            written = {"bus_write_error": f"{type(bus_exc).__name__}: {bus_exc}"}
+        return {
+            "status": "SKIPPED_LIVE_INPUTS_MISSING",
+            "priors_path": str(priors_path or (ipc_dir / "leontief_atlas_priors.json")),
+            "dual_graph_state_path": str(dual_graph_path),
+            "bus_path": str(bus_path),
+            "bus": written,
+            "receipts": {"count": 0, "reader_ids": [], "verified": False},
+        }
+
+    try:
+        report = plan_next_audit_assignments(
+            repo_root=REPO_ROOT,
+            priors_path=priors_path,
+            dual_graph_state_path=dual_graph_path,
+            bus_path=bus_path,
+        )
+    except Exception as planner_exc:
+        # PKG-148 CR3 task 4: the daemon catches ALL planner exceptions
+        # fail-closed. The planner's own handler normally already published
+        # the ERROR generation (including bus write errors); the backstop
+        # writes a supplemental ERROR generation only when the bus is missing
+        # or its newest generation is still a consumable SUCCESS.
+        ensured = _ensure_pkg148_bus_fail_closed_generation(
+            memory_dir,
+            ipc_dir,
+            status="ERROR",
+            error_type=type(planner_exc).__name__,
+            error=str(planner_exc),
+        )
+        return {
+            "status": "ERROR",
+            "error": f"{type(planner_exc).__name__}: {planner_exc}",
+            "bus_path": str(bus_path),
+            "bus": ensured,
+            "receipts": {"count": 0, "reader_ids": [], "verified": False},
+        }
+
+    queue_summary = report.get("queue") or {}
+    contagion_summary = report.get("contagion") or {}
+    return {
+        "status": report.get("status"),
+        "bus_path": str(bus_path),
+        "bus": report.get("bus"),
+        "generation": (report.get("inputs") or {}).get("generation"),
+        "priors_count": (report.get("inputs") or {}).get("priors_count"),
+        "queue": {
+            key: queue_summary.get(key)
+            for key in (
+                "entry_count",
+                "quarantined_count",
+                "total_steps",
+                "exploration_ratio",
+                "gamma_decay_active",
+            )
+        },
+        "contagion": {
+            key: contagion_summary.get(key)
+            for key in ("nodes", "edges", "spectral_radius", "primal_rel_l1", "adjoint_rel_l1")
+        },
+        "receipts": report.get("receipts"),
+    }
+
+
+def _run_feedback_cycle_pre_writer_steps(
+    memory_dir: Path,
+    ipc_dir: Path,
+    catalog_path: Optional[Path],
+    results: Dict[str, Any],
+) -> None:
+    """Steps 0..7 of one feedback cycle (everything BEFORE the PKG-148 live
+    writer step), filling `results` in place.
+
+    PKG-148 CR5 task 4: the first UNHANDLED step failure propagates so
+    run_feedback_cycle can publish the fail-closed ERROR generation (a fresh
+    SUCCESS plan must never follow a failed cycle). Per-step soft failures
+    keep their established per-step ERROR/WARN result entries exactly as
+    before.
+    """
     from edge_memory import sync_unified_multi_graph as sumg
 
     cat_path = _resolve_catalog_path(catalog_path)
@@ -907,15 +1438,9 @@ def run_feedback_cycle(
     live_signals = _collect_live_vm_signals(memory_dir, ipc_dir)
     math_summary = _run_nonlinear_and_4maps(live_signals)
 
-    results: Dict[str, Any] = {
-        "ts_utc": _utc_now_iso(),
-        "memory_dir": str(memory_dir),
-        "ipc_dir": str(ipc_dir),
-        "node_role": os.environ.get("SHADOW_NODE_ROLE", os.uname().nodename if hasattr(os, "uname") else "local"),
-        "live_signals": live_signals,
-        "dual_graph_merge": {"nodes": len(dg_nodes), "edges": len(dg_edges), "stats": merge_stats},
-        "math_4maps": math_summary,
-    }
+    results["live_signals"] = live_signals
+    results["dual_graph_merge"] = {"nodes": len(dg_nodes), "edges": len(dg_edges), "stats": merge_stats}
+    results["math_4maps"] = math_summary
 
     # 1. HelixDB SQLite Graph+Vector+HDC
     try:
@@ -961,6 +1486,94 @@ def run_feedback_cycle(
         results["leontief_arrow_blend"] = _blend_jetson_priors_arrow(memory_dir, ipc_dir)
     except Exception as exc:
         results["leontief_arrow_blend"] = {"status": "ERROR", "error": str(exc)}
+
+
+def run_feedback_cycle(
+    memory_dir: Path,
+    ipc_dir: Path,
+    catalog_path: Optional[Path] = None,
+    *,
+    skip_recompute_if_locked: bool = False,
+) -> Dict[str, Any]:
+    """Execute one complete, non-destructive multi-graph feedback cycle."""
+    t0 = time.perf_counter()
+    memory_dir.mkdir(parents=True, exist_ok=True)
+    ipc_dir.mkdir(parents=True, exist_ok=True)
+
+    # Ensure sync_unified_multi_graph's local-dir sanitizer accepts our target paths
+    os.environ.setdefault("SHADOW_MEMORY_DIR", str(memory_dir))
+    os.environ.setdefault("SHADOW_IPC_DIR", str(ipc_dir))
+
+    results: Dict[str, Any] = {
+        "ts_utc": _utc_now_iso(),
+        "memory_dir": str(memory_dir),
+        "ipc_dir": str(ipc_dir),
+        "node_role": os.environ.get("SHADOW_NODE_ROLE", os.uname().nodename if hasattr(os, "uname") else "local"),
+    }
+
+    # PKG-148 CR5 task 4: errors BEFORE the live writer step (e.g. a
+    # _record_duckdb_feedback_cycle SQLite failure) previously escaped
+    # run_feedback_cycle WITHOUT invalidating the bus, leaving a previously
+    # published SUCCESS generation consumable (bounded only by the reader
+    # TTL). Every pre-writer step now runs inside this catch: on failure the
+    # cycle publishes a fail-closed ERROR generation (no fresh SUCCESS plan
+    # may follow a failed cycle, so the writer step is skipped), records the
+    # error and returns the partial telemetry instead of raising. The reader
+    # TTL stays the INDEPENDENT additional safeguard for the residual case
+    # where even this ERROR publish cannot take the bus write lock
+    # (SQLITE_BUSY).
+    try:
+        _run_feedback_cycle_pre_writer_steps(memory_dir, ipc_dir, catalog_path, results)
+    except Exception as exc:  # noqa: BLE001 - fail-closed pre-writer catch
+        results["pre_writer_error"] = {
+            "error_type": type(exc).__name__,
+            "error": str(exc),
+        }
+        # Fail-closed invalidation: the failed cycle must not leave a
+        # consumable SUCCESS behind, and no fresh SUCCESS plan may be
+        # published after the failure (the writer step is skipped).
+        ensured = _ensure_pkg148_bus_fail_closed_generation(
+            memory_dir,
+            ipc_dir,
+            status="ERROR",
+            error_type=type(exc).__name__,
+            error=str(exc),
+        )
+        results["leontief_ucb1_writer"] = {
+            "status": "ERROR",
+            "error": f"{type(exc).__name__}: {exc}",
+            "bus": ensured,
+            "receipts": {"count": 0, "reader_ids": [], "verified": False},
+        }
+        results["elapsed_secs"] = round(time.perf_counter() - t0, 3)
+        results["status"] = "ERROR"
+        _atomic_write_json(ipc_dir / "multi_graph_feedback_status.json", results)
+        return results
+
+    # 8. PKG-148 live Leontief-UCB1 next-audit-assignment writer (STRICT SQLite
+    #    WAL bus contract, generation-bound, fail-closed, reward_policy=zero;
+    #    consumed read-only by the rust_controller bus reader; PKG-148 CR3:
+    #    skip/import failure/planner exception/bus write error publishes its
+    #    own fail-closed error-class generation so a stale SUCCESS generation
+    #    is never consumable)
+    try:
+        results["leontief_ucb1_writer"] = _run_pkg148_live_writer_step(memory_dir, ipc_dir)
+    except Exception as exc:
+        # Additional fail-closed catch (PKG-148 CR3 task 4): even an
+        # unexpected step failure must not leave a consumable SUCCESS behind.
+        ensured = _ensure_pkg148_bus_fail_closed_generation(
+            memory_dir,
+            ipc_dir,
+            status="ERROR",
+            error_type=type(exc).__name__,
+            error=str(exc),
+        )
+        results["leontief_ucb1_writer"] = {
+            "status": "ERROR",
+            "error": str(exc),
+            "bus": ensured,
+            "receipts": {"count": 0, "reader_ids": [], "verified": False},
+        }
 
     results["elapsed_secs"] = round(time.perf_counter() - t0, 3)
     results["status"] = "OK"
@@ -1014,6 +1627,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                                 "puma_rules": (res.get("puma_metta") or {}).get("loaded_rules_count"),
                                 "arrow_blend": (res.get("leontief_arrow_blend") or {}).get("status"),
                                 "blended_rows": (res.get("leontief_arrow_blend") or {}).get("blended_rows"),
+                                "leontief_ucb1_writer": (res.get("leontief_ucb1_writer") or {}).get("status"),
+                                "leontief_ucb1_receipts_verified": (
+                                    (res.get("leontief_ucb1_writer") or {}).get("receipts") or {}
+                                ).get("verified"),
                                 "kuzu_l2_rows": (res.get("kuzu_l2_arrow") or {}).get("rows"),
                                 "kuzu_l2_appended": (res.get("kuzu_l2_arrow") or {}).get("appended_facts"),
                                 "skry_edges_count": (res.get("kuzu_l2_arrow") or {}).get("skry_edges_count"),
@@ -1023,6 +1640,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                         ),
                         flush=True,
                     )
+                    if args.once:
+                        # PKG-148 CR5 task 4: a fail-closed cycle result
+                        # (pre-writer error caught + bus invalidated with an
+                        # ERROR generation) keeps the non-zero exit code an
+                        # unhandled cycle exception had before.
+                        return 1 if str(res.get("status")) == "ERROR" else 0
                 except Exception as exc:
                     print(f"[MULTI-GRAPH-FEEDBACK] ERROR cycle={cycle}: {exc}", file=sys.stderr, flush=True)
                     traceback.print_exc()

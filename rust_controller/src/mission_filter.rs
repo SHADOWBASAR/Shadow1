@@ -1903,38 +1903,112 @@ pub fn parse_leontief_atlas_priors_sbf(bytes: &[u8]) -> Result<(SbfHeader, Vec<L
 
 /// Extracts `snapshot_sha256` and `checkpoint_seq` metadata from raw Arrow IPC file bytes.
 pub fn extract_arrow_ipc_generation_metadata(bytes: &[u8]) -> Option<(String, u64)> {
-    if bytes.len() < 8 || &bytes[0..6] != b"ARROW1" {
+    if bytes.len() < 18
+        || &bytes[0..8] != b"ARROW1\0\0"
+        || &bytes[bytes.len() - 6..] != b"ARROW1"
+    {
         return None;
     }
-    let key_sha = b"snapshot_sha256";
-    let key_cp = b"checkpoint_seq";
-    let pos_sha = bytes.windows(key_sha.len()).position(|w| w == key_sha)?;
-    let pos_cp = bytes.windows(key_cp.len()).position(|w| w == key_cp)?;
-
-    let extract_val = |pos: usize, max_len: usize| -> Option<String> {
-        let after = &bytes[pos..bytes.len().min(pos + max_len)];
-        let mut start = None;
-        let mut end = None;
-        for (i, &b) in after.iter().enumerate() {
-            if b.is_ascii_alphanumeric() || b == b'_' || b == b'-' {
-                if start.is_none() {
-                    start = Some(i);
-                }
-                end = Some(i + 1);
-            } else if start.is_some() {
-                break;
-            }
-        }
-        if let (Some(s), Some(e)) = (start, end) {
-            String::from_utf8(after[s..e].to_vec()).ok()
-        } else {
-            None
-        }
+    let read_u16 = |buf: &[u8], off: usize| -> Option<u16> {
+        Some(u16::from_le_bytes(buf.get(off..off.checked_add(2)?)?.try_into().ok()?))
+    };
+    let read_u32 = |buf: &[u8], off: usize| -> Option<u32> {
+        Some(u32::from_le_bytes(buf.get(off..off.checked_add(4)?)?.try_into().ok()?))
+    };
+    let read_i32 = |buf: &[u8], off: usize| -> Option<i32> {
+        Some(i32::from_le_bytes(buf.get(off..off.checked_add(4)?)?.try_into().ok()?))
     };
 
-    let sha_str = extract_val(pos_sha + key_sha.len(), 128)?;
-    let cp_str = extract_val(pos_cp + key_cp.len(), 32)?;
-    let cp_seq = cp_str.parse::<u64>().ok().unwrap_or(0);
+    // The first message in an Arrow IPC file is the Schema message. Parse its
+    // FlatBuffers custom_metadata vector instead of confusing field names or
+    // unrelated digit runs with KeyValue metadata.
+    let continuation = read_u32(bytes, 8)?;
+    let (meta_start, meta_len) = if continuation == 0xFFFF_FFFF {
+        (12usize.checked_add(4)?, read_u32(bytes, 12)? as usize)
+    } else {
+        (12usize, continuation as usize)
+    };
+    if meta_len == 0 {
+        return None;
+    }
+    let meta_end = meta_start.checked_add(meta_len)?;
+    let meta = bytes.get(meta_start..meta_end)?;
+
+    let get_field_off = |table_pos: usize, field_index: usize| -> Option<usize> {
+        let vtable_offset = read_i32(meta, table_pos)? as i64;
+        let vtable_pos_i64 = table_pos as i64 - vtable_offset;
+        if vtable_pos_i64 < 0 {
+            return None;
+        }
+        let vtable_pos = vtable_pos_i64 as usize;
+        let vtable_len = read_u16(meta, vtable_pos)? as usize;
+        let entry_offset = 4usize.checked_add(field_index.checked_mul(2)?)?;
+        if entry_offset.checked_add(2)? > vtable_len {
+            return None;
+        }
+        let offset_in_table = read_u16(meta, vtable_pos.checked_add(entry_offset)?)? as usize;
+        if offset_in_table == 0 {
+            None
+        } else {
+            let field_pos = table_pos.checked_add(offset_in_table)?;
+            (field_pos < meta.len()).then_some(field_pos)
+        }
+    };
+    let get_subtable_pos = |table_pos: usize, field_index: usize| -> Option<usize> {
+        let field_pos = get_field_off(table_pos, field_index)?;
+        field_pos.checked_add(read_u32(meta, field_pos)? as usize)
+    };
+    let get_vector_pos = |table_pos: usize, field_index: usize| -> Option<(usize, usize)> {
+        let field_pos = get_field_off(table_pos, field_index)?;
+        let vector_start = field_pos.checked_add(read_u32(meta, field_pos)? as usize)?;
+        let count = read_u32(meta, vector_start)? as usize;
+        Some((vector_start.checked_add(4)?, count))
+    };
+    let read_string = |string_ref_pos: usize| -> Option<String> {
+        let string_pos = string_ref_pos.checked_add(read_u32(meta, string_ref_pos)? as usize)?;
+        let len = read_u32(meta, string_pos)? as usize;
+        let content_start = string_pos.checked_add(4)?;
+        let content_end = content_start.checked_add(len)?;
+        String::from_utf8(meta.get(content_start..content_end)?.to_vec()).ok()
+    };
+
+    let root_pos = read_u32(meta, 0)? as usize;
+    let header_type = get_field_off(root_pos, 1)
+        .and_then(|position| meta.get(position))
+        .copied()
+        .unwrap_or(0);
+    if header_type != 1 {
+        return None;
+    }
+    let schema_pos = get_subtable_pos(root_pos, 2)?;
+    let (metadata_start, metadata_count) = get_vector_pos(schema_pos, 2)?;
+    let mut snapshot_sha256: Option<String> = None;
+    let mut checkpoint_seq: Option<u64> = None;
+    for index in 0..metadata_count {
+        let key_value_ref = metadata_start.checked_add(index.checked_mul(4)?)?;
+        let key_value_pos = key_value_ref.checked_add(read_u32(meta, key_value_ref)? as usize)?;
+        let (Some(key_ref), Some(value_ref)) = (
+            get_field_off(key_value_pos, 0),
+            get_field_off(key_value_pos, 1),
+        ) else {
+            continue;
+        };
+        let key = read_string(key_ref)?;
+        let value = read_string(value_ref)?;
+        if key == "snapshot_sha256" {
+            snapshot_sha256 = Some(value);
+        } else if key == "checkpoint_seq" {
+            checkpoint_seq = value.parse::<u64>().ok();
+        }
+    }
+    let sha_str = snapshot_sha256?;
+    if sha_str.len() != 64 || !sha_str.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let cp_seq = checkpoint_seq?;
+    if cp_seq == 0 {
+        return None;
+    }
     Some((sha_str, cp_seq))
 }
 
@@ -2524,6 +2598,26 @@ pub fn load_leontief_atlas_priors_with_generation(
     expected_checkpoint_seq: Option<u64>,
     expected_snapshot_sha: Option<&str>,
 ) -> Vec<LeontiefAtlasPrior> {
+    load_leontief_atlas_priors_and_generation(ipc_dir, expected_checkpoint_seq, expected_snapshot_sha).0
+}
+
+/// Loads validated Leontief/Atlas priors from native `.sbf` / `.arrow` binary buffers
+/// (fail-closed on corruption, zero JSON fallback) and additionally returns the
+/// generation identity (`snapshot_sha256` + `checkpoint_seq`) of the exact buffer
+/// the returned records were loaded from (`PKG-148` CR3 generation binding).
+///
+/// The binding is `Some(..)` only when at least one guard-passing record was
+/// actually loaded, so an empty result never masquerades as a generation
+/// reference. Merging sources with different bindings is a mixed generation and
+/// must fail closed (see `resolve_unique_leontief_priors_generation`).
+pub fn load_leontief_atlas_priors_and_generation(
+    ipc_dir: &Path,
+    expected_checkpoint_seq: Option<u64>,
+    expected_snapshot_sha: Option<&str>,
+) -> (
+    Vec<LeontiefAtlasPrior>,
+    Option<crate::scheduler_mmode::QueueGeneration>,
+) {
     let passes_guards = |p: &LeontiefAtlasPrior| -> bool {
         to_leontief_prior_snapshot(p).passes_five_guards()
             && validate_and_cap_leontief_e1_prior(p, 0).is_some()
@@ -2536,7 +2630,7 @@ pub fn load_leontief_atlas_priors_with_generation(
             Ok(b) => b,
             Err(e) => {
                 eprintln!("[Atlas Prior SBF] Failed reading {}: {} (fail-closed)", sbf_path.display(), e);
-                return Vec::new();
+                return (Vec::new(), None);
             }
         };
         match parse_leontief_atlas_priors_sbf(&bytes) {
@@ -2554,18 +2648,38 @@ pub fn load_leontief_atlas_priors_with_generation(
                     None => true,
                 };
                 if valid_gen && valid_sha {
-                    return records.into_iter().filter(passes_guards).collect();
+                    let binding = crate::scheduler_mmode::QueueGeneration {
+                        snapshot_sha256: hex_sha.to_ascii_lowercase(),
+                        checkpoint_seq: header.checkpoint_seq,
+                    };
+                    // PKG-148 CR5: non-empty priors are NEVER delivered
+                    // without a complete generation binding - a buffer whose
+                    // identity is incomplete (zero checkpoint) fails closed
+                    // exactly like a corrupt one.
+                    if !binding.is_complete() {
+                        eprintln!(
+                            "[Atlas Prior SBF] {} carries no complete generation identity (cp={}, sha={}) - priors stay fail-closed",
+                            sbf_path.display(),
+                            header.checkpoint_seq,
+                            hex_sha
+                        );
+                        return (Vec::new(), None);
+                    }
+                    let loaded: Vec<LeontiefAtlasPrior> =
+                        records.into_iter().filter(passes_guards).collect();
+                    let binding = (!loaded.is_empty()).then(|| binding);
+                    return (loaded, binding);
                 } else {
                     eprintln!(
                         "[Atlas Prior SBF] Generation check failed (cp={}, expected={:?}, sha={}, expected_sha={:?}) - rejecting stale/corrupt generation",
                         header.checkpoint_seq, expected_checkpoint_seq, hex_sha, expected_snapshot_sha
                     );
-                    return Vec::new();
+                    return (Vec::new(), None);
                 }
             }
             Err(e) => {
                 eprintln!("[Atlas Prior SBF] Corrupt .sbf file {}: {} (fail-closed)", sbf_path.display(), e);
-                return Vec::new();
+                return (Vec::new(), None);
             }
         }
     }
@@ -2577,7 +2691,7 @@ pub fn load_leontief_atlas_priors_with_generation(
             Ok(b) => b,
             Err(e) => {
                 eprintln!("[Atlas Prior Arrow] Failed reading {}: {} (fail-closed)", arrow_path.display(), e);
-                return Vec::new();
+                return (Vec::new(), None);
             }
         };
         match parse_leontief_atlas_priors_arrow_ipc(&bytes) {
@@ -2597,13 +2711,36 @@ pub fn load_leontief_atlas_priors_with_generation(
                         "[Atlas Prior Arrow] Generation check rejected (cp={}, expected={:?}, sha={}, expected_sha={:?})",
                         cp_seq, expected_checkpoint_seq, sha_str, expected_snapshot_sha
                     );
-                    return Vec::new();
+                    return (Vec::new(), None);
                 }
-                return records.into_iter().filter(passes_guards).collect();
+                // PKG-148 CR5: an older Arrow export without a complete
+                // generation identity (missing/empty `snapshot_sha256`
+                // metadata or column, or a zero checkpoint) must NEVER
+                // yield its priors unbound: it fails closed exactly like a
+                // corrupt buffer instead of letting a checkpoint-only
+                // artifact deliver non-empty priors with no generation to
+                // bind.
+                let binding = crate::scheduler_mmode::QueueGeneration {
+                    snapshot_sha256: sha_str.to_ascii_lowercase(),
+                    checkpoint_seq: cp_seq,
+                };
+                if !binding.is_complete() {
+                    eprintln!(
+                        "[Atlas Prior Arrow] {} carries no complete generation identity (cp={}, sha='{}') - older/unbound Arrow format fails closed",
+                        arrow_path.display(),
+                        cp_seq,
+                        sha_str
+                    );
+                    return (Vec::new(), None);
+                }
+                let loaded: Vec<LeontiefAtlasPrior> =
+                    records.into_iter().filter(passes_guards).collect();
+                let binding = (!loaded.is_empty()).then(|| binding);
+                return (loaded, binding);
             }
             Err(e) => {
                 eprintln!("[Atlas Prior Arrow] Corrupt .arrow file {}: {} (fail-closed)", arrow_path.display(), e);
-                return Vec::new();
+                return (Vec::new(), None);
             }
         }
     }
@@ -2620,7 +2757,7 @@ pub fn load_leontief_atlas_priors_with_generation(
                 "[Atlas Prior] SHM missing, using SHADOW_DATA_ROOT fallback: {}",
                 fallback_sbf.display()
             );
-            return load_leontief_atlas_priors_with_generation(
+            return load_leontief_atlas_priors_and_generation(
                 &fallback_dir,
                 expected_checkpoint_seq,
                 expected_snapshot_sha,
@@ -2630,7 +2767,7 @@ pub fn load_leontief_atlas_priors_with_generation(
                 "[Atlas Prior] SHM missing, using SHADOW_DATA_ROOT arrow fallback: {}",
                 fallback_arrow.display()
             );
-            return load_leontief_atlas_priors_with_generation(
+            return load_leontief_atlas_priors_and_generation(
                 &fallback_dir,
                 expected_checkpoint_seq,
                 expected_snapshot_sha,
@@ -2638,7 +2775,37 @@ pub fn load_leontief_atlas_priors_with_generation(
         }
     }
 
-    Vec::new()
+    (Vec::new(), None)
+}
+
+/// Resolves the unique generation identity across all Leontief/Atlas prior
+/// sources that actually contributed loaded entries (`PKG-148` CR3).
+///
+/// - A single distinct `(snapshot_sha256, checkpoint_seq)` (compared
+///   case-insensitively on the sha) resolves to that generation.
+/// - Two or more distinct identities are a MIXED generation and fail closed
+///   (`None`): the live SQLite next-assignment reader can then never be
+///   generation-bound, so no live steering happens.
+/// - An empty binding list resolves to `None` (no loaded priors, no binding).
+pub fn resolve_unique_leontief_priors_generation(
+    bindings: &[crate::scheduler_mmode::QueueGeneration],
+) -> Option<crate::scheduler_mmode::QueueGeneration> {
+    let mut unique: Option<&crate::scheduler_mmode::QueueGeneration> = None;
+    for binding in bindings {
+        match unique {
+            Some(first) => {
+                if first.checkpoint_seq != binding.checkpoint_seq
+                    || !first
+                        .snapshot_sha256
+                        .eq_ignore_ascii_case(&binding.snapshot_sha256)
+                {
+                    return None;
+                }
+            }
+            None => unique = Some(binding),
+        }
+    }
+    unique.cloned()
 }
 
 /// Computes the bounded E1 Leontief/Atlas prior for `seed` (`<= 0.20 / (1 + visits)`, `0` UCB pulls).
@@ -3275,11 +3442,24 @@ pub fn select_next_adaptive_mission_idx_with_graph_action(
     )
 }
 
-/// Grounded mission selector (`PKG-68`): strictly prioritizes SMT-grounded DeFi/Oracle targets
-/// (`grounded_smt=true` + Sophia/Cognee experience + capped Leontief prior `<= 0.20`) ahead of
-/// ungrounded or admin/setup routines (such as `Switchboard::admin::create_aggregator`).
+/// Grounded mission selector with strictly rank-dependent live Leontief-UCB1
+/// steering (`PKG-68` + `PKG-148` CR2): strictly prioritizes SMT-grounded
+/// DeFi/Oracle targets (`grounded_smt=true` + Sophia/Cognee experience +
+/// capped Leontief prior `<= 0.20`) ahead of ungrounded or admin/setup
+/// routines (such as `Switchboard::admin::create_aggregator`), and applies
+/// one additional, strictly rank-dependent steering term for verified live
+/// next-assignment candidates that carry their complete target identity and
+/// their exact rank inside the verified live artifact (see
+/// `leontief_ucb1_live_ranked_bonus`). Prepending the live keys into the
+/// uniform, order-independent `cypher_priority_candidates` boost alone loses
+/// that rank; this entry point therefore evaluates the rank explicitly, so
+/// earlier live ranks strictly dominate later ones and reversing the live
+/// order provably changes mission scores and selection. Pure steering input
+/// for this single mission evaluation - no second scheduler, and no oracle,
+/// arm-eligibility, reward, Sophia/Grounding guard, cypher bonus, or
+/// E1/E2/E3 gate changes.
 #[allow(clippy::too_many_arguments)]
-pub fn select_next_adaptive_mission_idx_with_grounding(
+pub fn select_next_adaptive_mission_idx_with_grounding_and_live_ranks(
     dynamic_missions: &[ConcreteExecutionSeed4D],
     ordered_pools: &[(&str, &[usize])],
     iter_count: u64,
@@ -3293,17 +3473,37 @@ pub fn select_next_adaptive_mission_idx_with_grounding(
     leontief_priors: &[LeontiefAtlasPrior],
     graph_action_ctx: Option<&GraphActionContext>,
     grounded_mission_keys: Option<&std::collections::HashSet<String>>,
+    live_ranked_candidates: Option<&[LeontiefUcb1LiveRankedCandidate]>,
 ) -> AdaptiveMissionSelection {
     const MAX_VISITS_SOFT_CAP: u64 = 3;
     let total_len = dynamic_missions.len().max(1);
     let fallback_rot_idx = ((iter_count.saturating_sub(1)) as usize) % total_len;
     let mut sophia_skipped = 0usize;
 
-    let mut best_grounded_under_cap: Option<AdaptiveMissionSelection> = None;
-    let mut best_grounded_over_cap: Option<AdaptiveMissionSelection> = None;
-    let mut best_under_cap: Option<AdaptiveMissionSelection> = None;
-    let mut best_over_cap: Option<AdaptiveMissionSelection> = None;
-    let mut best_stub_fallback: Option<AdaptiveMissionSelection> = None;
+    // PKG-148 CR3: every selection bucket additionally carries the
+    // candidate's rank-dependent live steering bonus so exact ties on the
+    // clamped (0.02, 2.5) mission score - in particular ties AT the cap,
+    // where the clamp absorbs raw rank differences - are still decided by
+    // the live rank (a tie-breaker strictly AFTER the bounded score, so the
+    // cap itself is never violated).
+    let mut best_grounded_under_cap: Option<(AdaptiveMissionSelection, f64)> = None;
+    let mut best_grounded_over_cap: Option<(AdaptiveMissionSelection, f64)> = None;
+    let mut best_under_cap: Option<(AdaptiveMissionSelection, f64)> = None;
+    let mut best_over_cap: Option<(AdaptiveMissionSelection, f64)> = None;
+    let mut best_stub_fallback: Option<(AdaptiveMissionSelection, f64)> = None;
+    let live_rank_tiebreak_better =
+        |best: &Option<(AdaptiveMissionSelection, f64)>,
+         cand: &AdaptiveMissionSelection,
+         live_ranked_boost: f64| -> bool {
+            match best {
+                None => true,
+                Some((b, best_live)) => {
+                    cand.mission_score > b.mission_score
+                        || (cand.mission_score == b.mission_score
+                            && live_ranked_boost > *best_live)
+                }
+            }
+        };
 
     for (_pool_label, pool_indices) in ordered_pools {
         if pool_indices.is_empty() {
@@ -3396,6 +3596,14 @@ pub fn select_next_adaptive_mission_idx_with_grounding(
                     cypher_boost = cypher_boost.max(0.20);
                 }
             }
+            // PKG-148 CR2: strictly rank-dependent live steering bonus. Unlike
+            // the uniform, order-independent cypher boost above, each verified
+            // live candidate carries its complete target identity and its
+            // exact artifact rank, so the mission evaluation itself becomes
+            // rank-sensitive (reversing the live order changes scores).
+            let live_ranked_boost = live_ranked_candidates
+                .map(|candidates| leontief_ucb1_live_ranked_bonus(candidates, &target_key))
+                .unwrap_or(0.0);
             let is_trivial_helper = matches!(
                 seed_fn_lc.as_str(),
                 "init"
@@ -3473,6 +3681,7 @@ pub fn select_next_adaptive_mission_idx_with_grounding(
             let visit_decay = (total_visits as f64 * 0.22).min(0.88);
             let cand_score = (base_prior
                 + cypher_boost
+                + live_ranked_boost
                 + neo4j_ucb1_bonus
                 + leontief_e1_prior
                 + sophia_cognee_exp_bonus
@@ -3498,62 +3707,55 @@ pub fn select_next_adaptive_mission_idx_with_grounding(
             };
 
             if is_stub {
-                if best_stub_fallback
-                    .as_ref()
-                    .is_none_or(|b| cand.mission_score > b.mission_score)
-                {
-                    best_stub_fallback = Some(cand);
+                if live_rank_tiebreak_better(&best_stub_fallback, &cand, live_ranked_boost) {
+                    best_stub_fallback = Some((cand, live_ranked_boost));
                 }
             } else if is_grounded {
                 if total_visits < MAX_VISITS_SOFT_CAP {
-                    if best_grounded_under_cap
-                        .as_ref()
-                        .is_none_or(|b| cand.mission_score > b.mission_score)
-                    {
-                        best_grounded_under_cap = Some(cand);
+                    if live_rank_tiebreak_better(
+                        &best_grounded_under_cap,
+                        &cand,
+                        live_ranked_boost,
+                    ) {
+                        best_grounded_under_cap = Some((cand, live_ranked_boost));
                     }
-                } else if best_grounded_over_cap
-                    .as_ref()
-                    .is_none_or(|b| cand.mission_score > b.mission_score)
-                {
-                    best_grounded_over_cap = Some(cand);
+                } else if live_rank_tiebreak_better(
+                    &best_grounded_over_cap,
+                    &cand,
+                    live_ranked_boost,
+                ) {
+                    best_grounded_over_cap = Some((cand, live_ranked_boost));
                 }
             } else if total_visits < MAX_VISITS_SOFT_CAP {
-                if best_under_cap
-                    .as_ref()
-                    .is_none_or(|b| cand.mission_score > b.mission_score)
-                {
-                    best_under_cap = Some(cand);
+                if live_rank_tiebreak_better(&best_under_cap, &cand, live_ranked_boost) {
+                    best_under_cap = Some((cand, live_ranked_boost));
                 }
-            } else if best_over_cap
-                .as_ref()
-                .is_none_or(|b| cand.mission_score > b.mission_score)
-            {
-                best_over_cap = Some(cand);
+            } else if live_rank_tiebreak_better(&best_over_cap, &cand, live_ranked_boost) {
+                best_over_cap = Some((cand, live_ranked_boost));
             }
         }
         // Strictly prioritize grounded non-stub DeFi/Oracle targets under soft cap first.
-        if let Some(mut best) = best_grounded_under_cap.take() {
+        if let Some((mut best, _)) = best_grounded_under_cap.take() {
             best.sophia_skipped = sophia_skipped;
             return best;
         }
-        if let Some(mut best) = best_grounded_over_cap.take() {
+        if let Some((mut best, _)) = best_grounded_over_cap.take() {
             best.sophia_skipped = sophia_skipped;
             return best;
         }
         // Next prefer any non-stub DeFi/Oracle target under soft cap:
-        if let Some(mut best) = best_under_cap.take() {
+        if let Some((mut best, _)) = best_under_cap.take() {
             best.sophia_skipped = sophia_skipped;
             return best;
         }
     }
 
-    if let Some(mut best) = best_over_cap {
+    if let Some((mut best, _)) = best_over_cap {
         best.sophia_skipped = sophia_skipped;
         return best;
     }
 
-    if let Some(mut best) = best_stub_fallback {
+    if let Some((mut best, _)) = best_stub_fallback {
         best.sophia_skipped = sophia_skipped;
         return best;
     }
@@ -3570,13 +3772,59 @@ pub fn select_next_adaptive_mission_idx_with_grounding(
     }
 }
 
-/// Verified cross-node Jetson receipt summary (`PKG-85` / `PKG-87`).
+/// Grounded mission selector (`PKG-68`): strictly prioritizes SMT-grounded DeFi/Oracle targets
+/// (`grounded_smt=true` + Sophia/Cognee experience + capped Leontief prior `<= 0.20`) ahead of
+/// ungrounded or admin/setup routines (such as `Switchboard::admin::create_aggregator`).
+/// Canonical entry point with unchanged signature and byte-identical behavior:
+/// forwards to `select_next_adaptive_mission_idx_with_grounding_and_live_ranks`
+/// with `live_ranked_candidates = None` (no live steering), so every existing
+/// caller keeps observing exactly the proven PKG-68 selection semantics.
+#[allow(clippy::too_many_arguments)]
+pub fn select_next_adaptive_mission_idx_with_grounding(
+    dynamic_missions: &[ConcreteExecutionSeed4D],
+    ordered_pools: &[(&str, &[usize])],
+    iter_count: u64,
+    last_mission_idx: Option<usize>,
+    dry_run: bool,
+    persisted_fb: &PersistedFeedbackState,
+    node_visit_counts: &HashMap<usize, u64>,
+    cypher_priority_candidates: &[String],
+    tool_policy_version: &str,
+    neo4j_visit_and_ucb1_map: Option<&HashMap<String, (u64, f64)>>,
+    leontief_priors: &[LeontiefAtlasPrior],
+    graph_action_ctx: Option<&GraphActionContext>,
+    grounded_mission_keys: Option<&std::collections::HashSet<String>>,
+) -> AdaptiveMissionSelection {
+    select_next_adaptive_mission_idx_with_grounding_and_live_ranks(
+        dynamic_missions,
+        ordered_pools,
+        iter_count,
+        last_mission_idx,
+        dry_run,
+        persisted_fb,
+        node_visit_counts,
+        cypher_priority_candidates,
+        tool_policy_version,
+        neo4j_visit_and_ucb1_map,
+        leontief_priors,
+        graph_action_ctx,
+        grounded_mission_keys,
+        None,
+    )
+}
+
+/// Verified cross-node Jetson receipt summary (`PKG-85` / `PKG-87` / `PKG-148` CR3).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JetsonReceiptSummary {
     pub arrow_sha256: String,
     pub sbf_sha256: String,
     pub checkpoint: u64,
     pub generation: u64,
+    /// Content-generation `snapshot_sha256` declared by the verified Jetson
+    /// `.sbf` header and `.arrow` metadata (identical between both siblings
+    /// by the receipt verification); used as the `PKG-148` CR3 generation
+    /// binding of the actually loaded Jetson priors.
+    pub snapshot_sha256: String,
 }
 
 fn sha256_hex_bytes(bytes: &[u8]) -> String {
@@ -3673,9 +3921,1070 @@ pub fn load_verified_jetson_leontief_priors(
             sbf_sha256: expected_sbf_sha,
             checkpoint: cp,
             generation,
+            snapshot_sha256: sbf_snapshot_sha.to_ascii_lowercase(),
         },
         valid_priors,
     ))
+}
+
+// ===========================================================================
+// PKG-148 CR3: Fail-closed live Leontief-UCB1 next-assignments reader on the
+// shared STRICT SQLite WAL bus contract for `ipc/shadow_ipc_bus.sqlite3`.
+//
+// The Python planner (research/quality_atlas/release_learning.py,
+// `plan_next_audit_assignments`) publishes its live next-assignment
+// generations into the three STRICT tables `leontief_ucb1_generation`,
+// `leontief_ucb1_assignment`, and `leontief_ucb1_receipt` of the canonical
+// WAL bus. The daemon consumes them strictly read-only and fail-closed via
+// rusqlite (`READ_ONLY` open flags, `query_only=ON`, `trusted_schema=OFF`,
+// `foreign_keys=ON`, and an exact STRICT schema + WAL journal check): only a
+// fully verified generation whose identity (`snapshot_sha256` +
+// `checkpoint_seq`) exactly matches the generation of the ALREADY LOADED
+// Leontief priors (SBF/Arrow, see `load_leontief_atlas_priors_and_generation`)
+// may prepend its next-assignment `target_key`s into
+// `combined_priority_candidates` ahead of
+// `select_next_adaptive_mission_idx_with_grounding`. No JSON steering
+// artifact is read and no JSON priors export is re-read in the Rust steering
+// path. This is a pure steering reader - no second scheduler, and no oracle,
+// arm-eligibility, reward, or E1/E2/E3 gate is added or altered. No live
+// effect is ever derived from file existence alone.
+//
+// Gate matrix (any violation => zero candidates):
+// - bus schema exactly matches the shared STRICT contract (columns, types,
+//   NOT NULL, PK/FK/CHECK/UNIQUE constraints, STRICT marker, WAL journal)
+// - CR4: the GLOBALLY newest `write_seq` row is queried FIRST without any
+//   generation filter; its status and generation are checked only
+//   AFTERWARDS. The generation identity binds via `generation_id` == the
+//   loaded priors' `snapshot_sha256` (64-hex, case-insensitive) plus
+//   `checkpoint_seq`, NEVER via `source_priors_sha256` (that column
+//   carries the source export FILE hash, a different artifact than the
+//   loaded generation identity). A newest ERROR/SKIPPED row whose identity
+//   is NOT reconstructable (non-64-hex `generation_id`, e.g. the
+//   fail-closed writer's synthetic `pkg148-cp<cp>-ws<seq>` id) blocks
+//   every older SUCCESS; a newest row that is positively attributed to a
+//   DIFFERENT generation neither steers nor blocks. An ERROR re-plan of the
+//   exact expected generation therefore always closes the reader.
+// - `status` == 'SUCCESS' (ERROR, SKIPPED_LIVE_INPUTS_MISSING, or anything
+//   else => closed)
+// - CR4: `updated_at` is fresh within the default TTL
+//   `LEONTIEF_UCB1_GENERATION_TTL_SECS` (240s): an expired or unparsable
+//   SUCCESS timestamp fails closed (the planner republishes on every
+//   planning pass, so a stale SUCCESS must never keep steering)
+// - `reward_policy` exactly 'zero' (CR2: only the zero policy guarantees that
+//   no fabricated execution rewards steer the live mission selection)
+// - `receipts_verified` == 1 (generation-bound reader receipts verified by the
+//   writer itself, mirroring `scheduler_mmode::verify_reader_receipts`)
+// - `gamma` == `scheduler_mmode::UCB1_DISCOUNT_GAMMA` (0.95) and
+//   `exploration_reserve_ratio` ==
+//   `scheduler_mmode::UCB1_EXPLORATION_RESERVE_RATIO` (0.15), 1e-12 band
+// - `primal_rel_l1` / `primal_rel_linf` / `adjoint_rel_l1` / `adjoint_rel_linf`
+//   finite and <= `scheduler_mmode::SPARSE_LEONTIEF_RESIDUUM_TOLERANCE` (1e-9)
+// - `schema_version` == 1
+// - `target_key`s from `leontief_ucb1_assignment` ordered by the exact
+//   `assignment.rank` column: trimmed non-empty, first-occurrence dedup
+//   (case-insensitive), rank order preserved, capped at
+//   `LEONTIEF_UCB1_MAX_LIVE_CANDIDATES` (24); a negative rank closes the reader
+// ===========================================================================
+
+/// Canonical STRICT SQLite WAL bus filename inside the IPC root
+/// (`<effective_ipc_dir>/shadow_ipc_bus.sqlite3`, PKG-148 CR3).
+pub const SHADOW_IPC_BUS_DB_FILE: &str = "shadow_ipc_bus.sqlite3";
+
+/// Schema version of the shared STRICT `leontief_ucb1_*` bus contract
+/// (PKG-148 CR3). The reader accepts exactly this version.
+pub const LEONTIEF_UCB1_BUS_SCHEMA_VERSION: i64 = 1;
+
+/// Maximum number of live next-assignment `target_key` candidates ingested
+/// from one verified artifact (bounded priority-list steering, PKG-148).
+pub const LEONTIEF_UCB1_MAX_LIVE_CANDIDATES: usize = 24;
+
+/// Default freshness TTL in seconds for the `updated_at` column of a
+/// consumable `leontief_ucb1_generation` SUCCESS row (PKG-148 CR4). The
+/// shared writers stamp every published generation with the current UTC
+/// time and the planner republishes on every planning pass, so a SUCCESS
+/// older than this TTL is stale and must fail closed instead of keep
+/// steering the live mission selection.
+pub const LEONTIEF_UCB1_GENERATION_TTL_SECS: u64 = 240;
+
+/// Small clock-skew tolerance for the `updated_at` freshness gate
+/// (`PKG-148` CR5): a stamp at most this many seconds ahead of the
+/// reader's wall clock stays consumable (shared-bus writer/reader clock
+/// drift), while anything further in the future is rejected fail-closed
+/// instead of being silently saturated to age 0.
+pub const LEONTIEF_UCB1_GENERATION_FUTURE_TOLERANCE_SECS: u64 = 30;
+
+/// Verified live Leontief-UCB1 next-assignments read result (PKG-148 CR3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct LeontiefUcb1LiveAssignments {
+    /// Generation identity shared by the loaded priors and the bus generation.
+    pub snapshot_sha256: String,
+    pub checkpoint_seq: u64,
+    /// Deduplicated, rank-ordered next-assignment target keys (<= 24).
+    pub target_keys: Vec<String>,
+    /// Exact `leontief_ucb1_assignment.rank` value per target key (parallel to
+    /// `target_keys`); the rank always comes from the bus column, never from
+    /// row or list positions.
+    pub assignment_ranks: Vec<i64>,
+    /// Compact `leontief_effect` summary for the daemon log line.
+    pub effect: LeontiefUcb1EffectSummary,
+}
+
+/// Compact `leontief_effect` summary of a verified live artifact (PKG-148).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct LeontiefUcb1EffectSummary {
+    pub sequences_differ: bool,
+    pub improved_boosted_targets: u64,
+    pub boosted_target_count: u64,
+    pub mean_boosted_rank_delta: f64,
+    pub exploitation_selections: u64,
+    pub distinct_exploitation_targets: u64,
+}
+
+/// True iff `value` is a trimmed 64-char ASCII-hex SHA-256 string.
+fn is_64_hex_sha256(value: &str) -> bool {
+    let trimmed = value.trim();
+    trimmed.len() == 64 && trimmed.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Parses the `updated_at` timestamp of a `leontief_ucb1_generation` row
+/// into unix seconds (PKG-148 CR4 TTL gate). Accepts exactly the
+/// ISO-8601/RFC-3339 forms the shared writers emit
+/// (`datetime.now(timezone.utc).isoformat()`, e.g.
+/// `2026-12-24T19:00:00.123456+00:00`, plus the `Z` suffix form); any
+/// explicit UTC offset is normalized to UTC. Returns `None` for anything
+/// else (naive timestamps, other formats) so an unparsable freshness stamp
+/// fails closed.
+fn parse_bus_updated_at_unix_secs(raw: &str) -> Option<u64> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let parsed = chrono::DateTime::parse_from_rfc3339(trimmed).ok()?;
+    let unix = parsed.timestamp();
+    if unix < 0 {
+        return None;
+    }
+    Some(unix as u64)
+}
+
+/// One expected STRICT column of the `leontief_ucb1_*` bus contract
+/// (`PRAGMA table_info` projection: name, declared type, NOT NULL, PK index).
+struct LeontiefUcb1BusColumnSpec {
+    name: &'static str,
+    column_type: &'static str,
+    notnull: bool,
+    pk: i64,
+}
+
+const fn col(name: &'static str, column_type: &'static str, notnull: bool, pk: i64) -> LeontiefUcb1BusColumnSpec {
+    LeontiefUcb1BusColumnSpec { name, column_type, notnull, pk }
+}
+
+/// Exact STRICT column layout of `leontief_ucb1_generation` (shared contract).
+const LEONTIEF_UCB1_GENERATION_COLUMNS: &[LeontiefUcb1BusColumnSpec] = &[
+    col("generation_id", "TEXT", false, 1),
+    col("write_seq", "INTEGER", true, 0),
+    col("checkpoint_seq", "INTEGER", true, 0),
+    col("status", "TEXT", true, 0),
+    col("reward_policy", "TEXT", true, 0),
+    col("gamma", "REAL", true, 0),
+    col("exploration_reserve_ratio", "REAL", true, 0),
+    col("primal_rel_l1", "REAL", true, 0),
+    col("primal_rel_linf", "REAL", true, 0),
+    col("adjoint_rel_l1", "REAL", true, 0),
+    col("adjoint_rel_linf", "REAL", true, 0),
+    col("receipts_verified", "INTEGER", true, 0),
+    col("effect_sequences_differ", "INTEGER", true, 0),
+    col("effect_improved_boosted_targets", "INTEGER", true, 0),
+    col("effect_boosted_target_count", "INTEGER", true, 0),
+    col("effect_mean_boosted_rank_delta", "REAL", true, 0),
+    col("effect_exploitation_selections", "INTEGER", true, 0),
+    col("effect_distinct_exploitation_targets", "INTEGER", true, 0),
+    col("source_priors_sha256", "TEXT", true, 0),
+    col("source_edges_sha256", "TEXT", true, 0),
+    col("updated_at", "TEXT", true, 0),
+    col("schema_version", "INTEGER", true, 0),
+];
+
+/// Exact STRICT column layout of `leontief_ucb1_assignment` (shared contract).
+const LEONTIEF_UCB1_ASSIGNMENT_COLUMNS: &[LeontiefUcb1BusColumnSpec] = &[
+    col("generation_id", "TEXT", false, 1),
+    col("rank", "INTEGER", false, 2),
+    col("step", "INTEGER", true, 0),
+    col("target_key", "TEXT", true, 0),
+    col("is_exploration", "INTEGER", true, 0),
+    col("channel", "TEXT", true, 0),
+];
+
+/// Exact STRICT column layout of `leontief_ucb1_receipt` (shared contract).
+const LEONTIEF_UCB1_RECEIPT_COLUMNS: &[LeontiefUcb1BusColumnSpec] = &[
+    col("generation_id", "TEXT", false, 1),
+    col("reader_id", "TEXT", false, 2),
+    col("total_steps", "INTEGER", true, 0),
+    col("exploration_pulls", "INTEGER", true, 0),
+    col("verified", "INTEGER", true, 0),
+];
+
+/// Verifies one `leontief_ucb1_*` table against the shared STRICT contract:
+/// the stored DDL must exist, be STRICT, carry the required UNIQUE / PK / FK
+/// / CHECK constraint tokens (whitespace- and case-insensitively), and expose
+/// exactly the contracted columns in the contracted order and types.
+fn verify_leontief_ucb1_bus_table(
+    conn: &rusqlite::Connection,
+    table: &str,
+    expected_columns: &[LeontiefUcb1BusColumnSpec],
+    required_constraint_fragments: &[&str],
+) -> Result<(), String> {
+    let ddl: Option<String> = conn
+        .query_row(
+            "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            rusqlite::params![table],
+            |row| row.get(0),
+        )
+        .map_err(|e| format!("sqlite_master lookup for {table} failed: {e}"))?;
+    let Some(ddl) = ddl else {
+        return Err(format!("table {table} is missing"));
+    };
+    // Whitespace-insensitive, case-insensitive normalization of the stored DDL
+    // so contract-equivalent writer formatting never fails the check while a
+    // dropped or weakened constraint token always does.
+    let normalized: String = ddl
+        .to_ascii_lowercase()
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+    if !(normalized.ends_with(")strict;") || normalized.ends_with(")strict")) {
+        return Err(format!("table {table} is not STRICT"));
+    }
+    for fragment in required_constraint_fragments {
+        if !normalized.contains(fragment) {
+            return Err(format!(
+                "table {table} is missing required constraint '{fragment}'"
+            ));
+        }
+    }
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info({table})"))
+        .map_err(|e| format!("table_info({table}) failed: {e}"))?;
+    let mut rows = stmt
+        .query([])
+        .map_err(|e| format!("table_info({table}) query failed: {e}"))?;
+    let mut index = 0usize;
+    while let Some(row) = rows
+        .next()
+        .map_err(|e| format!("table_info({table}) row failed: {e}"))?
+    {
+        let expected = expected_columns
+            .get(index)
+            .ok_or_else(|| format!("table {table} has more columns than the contract"))?;
+        let name: String = row
+            .get(1)
+            .map_err(|e| format!("table_info({table}) name failed: {e}"))?;
+        let column_type: String = row
+            .get(2)
+            .map_err(|e| format!("table_info({table}) type failed: {e}"))?;
+        let notnull: i64 = row
+            .get(3)
+            .map_err(|e| format!("table_info({table}) notnull failed: {e}"))?;
+        let pk: i64 = row
+            .get(5)
+            .map_err(|e| format!("table_info({table}) pk failed: {e}"))?;
+        if name != expected.name {
+            return Err(format!(
+                "table {table} column #{index} is '{name}', expected '{}'",
+                expected.name
+            ));
+        }
+        if !column_type.eq_ignore_ascii_case(expected.column_type) {
+            return Err(format!(
+                "table {table} column {name} type is '{column_type}', expected '{}'",
+                expected.column_type
+            ));
+        }
+        // STRICT PRIMARY KEY columns are implicitly NOT NULL; PRAGMA table_info
+        // may report either 0 or 1 for them depending on the writer's explicit
+        // declaration, so only non-PK columns assert the NOT NULL flag.
+        if expected.pk == 0 && notnull != i64::from(expected.notnull) {
+            return Err(format!(
+                "table {table} column {name} NOT NULL flag is {notnull}, expected {}",
+                i64::from(expected.notnull)
+            ));
+        }
+        if pk != expected.pk {
+            return Err(format!(
+                "table {table} column {name} pk index is {pk}, expected {}",
+                expected.pk
+            ));
+        }
+        index += 1;
+    }
+    if index != expected_columns.len() {
+        return Err(format!(
+            "table {table} has {index} columns, expected {}",
+            expected_columns.len()
+        ));
+    }
+    Ok(())
+}
+
+/// Verifies the shared STRICT SQLite WAL contract of the `leontief_ucb1_*`
+/// tables on `shadow_ipc_bus.sqlite3` (WAL journal + all three tables with
+/// the exact contracted columns, types, and constraint tokens).
+fn verify_leontief_ucb1_bus_schema(conn: &rusqlite::Connection) -> Result<(), String> {
+    let journal_mode: String = conn
+        .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+        .map_err(|e| format!("journal_mode query failed: {e}"))?;
+    if !journal_mode.eq_ignore_ascii_case("wal") {
+        return Err(format!("journal_mode '{journal_mode}' is not WAL"));
+    }
+    verify_leontief_ucb1_bus_table(
+        conn,
+        "leontief_ucb1_generation",
+        LEONTIEF_UCB1_GENERATION_COLUMNS,
+        &[
+            "unique(write_seq)",
+            "check(statusin('success','error','skipped_live_inputs_missing'))",
+            "check(receipts_verifiedin(0,1))",
+            "check(effect_sequences_differin(0,1))",
+        ],
+    )?;
+    verify_leontief_ucb1_bus_table(
+        conn,
+        "leontief_ucb1_assignment",
+        LEONTIEF_UCB1_ASSIGNMENT_COLUMNS,
+        &[
+            "primarykey(generation_id,rank)",
+            "foreignkey(generation_id)referencesleontief_ucb1_generation(generation_id)ondeletecascade",
+            "check(is_explorationin(0,1))",
+            "check(channelin('head','exploitation'))",
+        ],
+    )?;
+    verify_leontief_ucb1_bus_table(
+        conn,
+        "leontief_ucb1_receipt",
+        LEONTIEF_UCB1_RECEIPT_COLUMNS,
+        &[
+            "primarykey(generation_id,reader_id)",
+            "foreignkey(generation_id)referencesleontief_ucb1_generation(generation_id)ondeletecascade",
+            "check(verifiedin(0,1))",
+        ],
+    )?;
+    Ok(())
+}
+
+/// SELECT column list of `leontief_ucb1_generation` shared by the CR4
+/// reader queries (globally newest `write_seq` first, then the exact
+/// expected generation fallback).
+const LEONTIEF_UCB1_GENERATION_SELECT_COLUMNS: &str = "generation_id, write_seq, checkpoint_seq, status, reward_policy, gamma,
+        exploration_reserve_ratio, primal_rel_l1, primal_rel_linf,
+        adjoint_rel_l1, adjoint_rel_linf, receipts_verified,
+        effect_sequences_differ, effect_improved_boosted_targets,
+        effect_boosted_target_count, effect_mean_boosted_rank_delta,
+        effect_exploitation_selections, effect_distinct_exploitation_targets,
+        updated_at, schema_version";
+
+/// Fail-closed PKG-148 CR3/CR4 reader for the live Leontief-UCB1
+/// next-assignment generations in `<ipc_dir>/shadow_ipc_bus.sqlite3`
+/// (STRICT SQLite WAL bus).
+///
+/// Binds to the EXACT generation identity of the already-loaded Leontief
+/// priors (`expected_generation`, sourced from
+/// `load_leontief_atlas_priors_and_generation` /
+/// `resolve_unique_leontief_priors_generation`; a mixed generation therefore
+/// never reaches this reader) and returns `None` (zero candidates) whenever
+/// the bus is missing, the STRICT schema does not match the shared contract,
+/// the journal is not WAL, or no verified generation is consumable.
+///
+/// CR4 row selection: the GLOBALLY newest `write_seq` row is queried FIRST
+/// without any generation filter and its status/generation are checked
+/// afterwards. The generation identity binds via `generation_id` == the
+/// loaded priors' `snapshot_sha256` (never via `source_priors_sha256`,
+/// which carries the source export file hash). A globally newest
+/// ERROR/SKIPPED row without a reconstructable identity (non-64-hex
+/// `generation_id`) blocks every older SUCCESS; a newest row positively
+/// attributed to a different generation falls back to the newest row of the
+/// exact expected generation. The consumed row must be fully verified
+/// (`status` SUCCESS, `reward_policy` zero, `receipts_verified` 1,
+/// canonical gamma/reserve, residua <= 1e-9, `schema_version` 1) and its
+/// `updated_at` must be fresh within the default TTL
+/// (`LEONTIEF_UCB1_GENERATION_TTL_SECS`); an expired or unparsable
+/// timestamp fails closed. The `leontief_ucb1_assignment` rows must carry
+/// at least one usable `target_key`. File existence alone never has a live
+/// effect. On success returns the exact generation identity, the
+/// deduplicated rank-ordered `target_key` candidates with their exact bus
+/// `assignment.rank` values (<= `LEONTIEF_UCB1_MAX_LIVE_CANDIDATES`), and the
+/// compact `leontief_effect` summary for the daemon log line.
+pub fn load_verified_leontief_ucb1_next_assignments(
+    ipc_dir: &Path,
+    expected_generation: &crate::scheduler_mmode::QueueGeneration,
+) -> Option<LeontiefUcb1LiveAssignments> {
+    let expected_sha = expected_generation.snapshot_sha256.trim().to_ascii_lowercase();
+    if !is_64_hex_sha256(&expected_sha) {
+        eprintln!(
+            "[LeontiefSparseUcb1] expected generation snapshot_sha256 is not a 64-hex sha (fail-closed)"
+        );
+        return None;
+    }
+    if expected_generation.checkpoint_seq == 0 {
+        eprintln!(
+            "[LeontiefSparseUcb1] expected generation checkpoint_seq must be > 0 (fail-closed)"
+        );
+        return None;
+    }
+    let bus_path = ipc_dir.join(SHADOW_IPC_BUS_DB_FILE);
+    if !bus_path.is_file() {
+        // A missing bus is the normal idle state: no candidates and no live
+        // effect derived from file existence.
+        return None;
+    }
+    let conn = match rusqlite::Connection::open_with_flags(
+        &bus_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    ) {
+        Ok(conn) => conn,
+        Err(e) => {
+            eprintln!(
+                "[LeontiefSparseUcb1] Failed opening {} read-only: {} (fail-closed)",
+                bus_path.display(),
+                e
+            );
+            return None;
+        }
+    };
+    // Contract connection settings (pure connection state, valid on a
+    // READ_ONLY handle): query_only, untrusted schema, FK enforcement.
+    if let Err(e) = conn.execute_batch(
+        "PRAGMA query_only = ON; PRAGMA trusted_schema = OFF; PRAGMA foreign_keys = ON;",
+    ) {
+        eprintln!(
+            "[LeontiefSparseUcb1] Failed applying reader pragmas on {}: {} (fail-closed)",
+            bus_path.display(),
+            e
+        );
+        return None;
+    }
+    // Idle-state probe: a bus without ANY leontief_ucb1_* table is the normal
+    // not-yet-planned state (the shared writer contract is not deployed yet).
+    // Exactly like a missing bus file this is silent: no candidates, no live
+    // effect, and no log noise. A PARTIAL or weakened table presence still
+    // fails closed loudly in the schema check below.
+    let leontief_table_count: i64 = match conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('leontief_ucb1_generation', 'leontief_ucb1_assignment', 'leontief_ucb1_receipt')",
+        [],
+        |row| row.get(0),
+    ) {
+        Ok(count) => count,
+        Err(e) => {
+            eprintln!(
+                "[LeontiefSparseUcb1] Failed probing leontief tables on {}: {} (fail-closed)",
+                bus_path.display(),
+                e
+            );
+            return None;
+        }
+    };
+    if leontief_table_count == 0 {
+        return None;
+    }
+    if let Err(e) = verify_leontief_ucb1_bus_schema(&conn) {
+        eprintln!(
+            "[LeontiefSparseUcb1] {} schema check failed: {} (fail-closed)",
+            bus_path.display(),
+            e
+        );
+        return None;
+    }
+    // CR5: pin generation, fallback/blocking rows and assignments to one WAL
+    // snapshot. A same-generation re-plan may replace all three tables in one
+    // writer transaction; reading them in autocommit could otherwise combine
+    // old generation metadata with new assignments.
+    let tx = match conn.unchecked_transaction() {
+        Ok(tx) => tx,
+        Err(e) => {
+            eprintln!(
+                "[LeontiefSparseUcb1] Failed starting the WAL read transaction: {} (fail-closed)",
+                e
+            );
+            return None;
+        }
+    };
+
+    struct GenerationRow {
+        generation_id: String,
+        write_seq: i64,
+        checkpoint_seq: i64,
+        status: String,
+        reward_policy: String,
+        gamma: f64,
+        exploration_reserve_ratio: f64,
+        primal_rel_l1: f64,
+        primal_rel_linf: f64,
+        adjoint_rel_l1: f64,
+        adjoint_rel_linf: f64,
+        receipts_verified: i64,
+        effect_sequences_differ: i64,
+        effect_improved_boosted_targets: i64,
+        effect_boosted_target_count: i64,
+        effect_mean_boosted_rank_delta: f64,
+        effect_exploitation_selections: i64,
+        effect_distinct_exploitation_targets: i64,
+        updated_at: String,
+        schema_version: i64,
+    }
+    // Non-capturing (Copy) row mapper shared by both CR4 queries below.
+    let map_generation_row = |row: &rusqlite::Row<'_>| -> rusqlite::Result<GenerationRow> {
+        Ok(GenerationRow {
+            generation_id: row.get(0)?,
+            write_seq: row.get(1)?,
+            checkpoint_seq: row.get(2)?,
+            status: row.get(3)?,
+            reward_policy: row.get(4)?,
+            gamma: row.get(5)?,
+            exploration_reserve_ratio: row.get(6)?,
+            primal_rel_l1: row.get(7)?,
+            primal_rel_linf: row.get(8)?,
+            adjoint_rel_l1: row.get(9)?,
+            adjoint_rel_linf: row.get(10)?,
+            receipts_verified: row.get(11)?,
+            effect_sequences_differ: row.get(12)?,
+            effect_improved_boosted_targets: row.get(13)?,
+            effect_boosted_target_count: row.get(14)?,
+            effect_mean_boosted_rank_delta: row.get(15)?,
+            effect_exploitation_selections: row.get(16)?,
+            effect_distinct_exploitation_targets: row.get(17)?,
+            updated_at: row.get(18)?,
+            schema_version: row.get(19)?,
+        })
+    };
+    // CR4-1: query the GLOBALLY newest `write_seq` row FIRST, without any
+    // generation filter. Generation attribution happens strictly AFTERWARDS
+    // on the fetched row: filtering by the expected generation up front
+    // would let a newer ERROR re-plan whose identity cannot be reconstructed
+    // (the fail-closed writer's synthetic `pkg148-cp<cp>-ws<seq>` id) hide
+    // behind an older SUCCESS of the expected generation.
+    let newest_generation_sql = format!(
+        "SELECT {} FROM leontief_ucb1_generation
+         ORDER BY write_seq DESC
+         LIMIT 1",
+        LEONTIEF_UCB1_GENERATION_SELECT_COLUMNS
+    );
+    let newest_row = tx.query_row(&newest_generation_sql, [], map_generation_row);
+    let newest = match newest_row {
+        Ok(row) => row,
+        Err(rusqlite::Error::QueryReturnedNoRows) => {
+            // An empty generation table is the normal not-yet-planned state
+            // (never a live effect).
+            return None;
+        }
+        Err(e) => {
+            eprintln!(
+                "[LeontiefSparseUcb1] Failed querying the globally newest generation row: {} (fail-closed)",
+                e
+            );
+            return None;
+        }
+    };
+
+    // CR4-2: a row's generation identity is reconstructable exactly when its
+    // `generation_id` is a 64-hex snapshot sha; the identity then binds via
+    // `generation_id` == the loaded priors' `snapshot_sha256` plus
+    // `checkpoint_seq` - NEVER via `source_priors_sha256` (that column
+    // carries the hash of the source priors export FILE, a different
+    // artifact than the loaded generation identity).
+    let newest_identity_reconstructable = is_64_hex_sha256(&newest.generation_id);
+    let newest_is_expected_generation = newest
+        .generation_id
+        .trim()
+        .eq_ignore_ascii_case(&expected_sha)
+        && newest.checkpoint_seq == expected_generation.checkpoint_seq as i64;
+    let gen = if newest_is_expected_generation {
+        if newest.status != "SUCCESS" {
+            // Newest write_seq row of the EXACT expected generation is an
+            // ERROR/SKIPPED re-plan: the reader closes fail-closed.
+            eprintln!(
+                "[LeontiefSparseUcb1] generation write_seq={} status='{}' is not SUCCESS (fail-closed)",
+                newest.write_seq, newest.status
+            );
+            return None;
+        }
+        newest
+    } else if newest.status != "SUCCESS" && !newest_identity_reconstructable {
+        // CR4-1: the globally newest write is an ERROR/SKIPPED row whose
+        // generation identity is NOT reconstructable (a non-64-hex
+        // `generation_id`, e.g. the fail-closed writer's synthetic
+        // `pkg148-cp<cp>-ws<seq>` id). It may well be an ERROR re-plan of
+        // the EXACT expected generation whose identity was lost on the
+        // fail-closed path, so it must block every older SUCCESS
+        // (fail-closed) instead of letting a stale SUCCESS keep steering.
+        eprintln!(
+            "[LeontiefSparseUcb1] globally newest write_seq={} status='{}' carries no reconstructable generation identity - older SUCCESS rows are blocked (fail-closed)",
+            newest.write_seq, newest.status
+        );
+        return None;
+    } else {
+        // The globally newest row is either a SUCCESS of another generation
+        // or a non-SUCCESS row that is POSITIVELY attributed (64-hex
+        // `generation_id` + checkpoint) to another generation: it neither
+        // steers nor blocks the loaded generation. Fall back to the newest
+        // row of the EXACT expected generation (CR4-2: matched via
+        // `generation_id` == `snapshot_sha256`, never via
+        // `source_priors_sha256`).
+        let expected_generation_sql = format!(
+            "SELECT {} FROM leontief_ucb1_generation
+             WHERE generation_id = ?1 COLLATE NOCASE AND checkpoint_seq = ?2
+             ORDER BY write_seq DESC
+             LIMIT 1",
+            LEONTIEF_UCB1_GENERATION_SELECT_COLUMNS
+        );
+        let expected_row = tx.query_row(
+            &expected_generation_sql,
+            rusqlite::params![expected_sha, expected_generation.checkpoint_seq as i64],
+            map_generation_row,
+        );
+        match expected_row {
+            Ok(row) => {
+                if row.status != "SUCCESS" {
+                    // An ERROR re-plan of the exact expected generation
+                    // closes the reader (its newest matching write_seq row
+                    // must be a verified SUCCESS).
+                    eprintln!(
+                        "[LeontiefSparseUcb1] generation write_seq={} status='{}' is not SUCCESS (fail-closed)",
+                        row.write_seq, row.status
+                    );
+                    return None;
+                }
+                // PKG-148 CR5 fallback error lock (exact mirror of the
+                // shared Python reader contract): a non-attributable
+                // ERROR/SKIPPED row (non-64-hex `generation_id`, e.g. the
+                // fail-closed writers' synthetic `pkg148-cp<cp>-ws<seq>`
+                // ids) with write_seq S keeps blocking the expected
+                // generation whose newest row carries write_seq < S - even
+                // when a LATER SUCCESS of another generation has become
+                // the globally newest row (the CR4-1 newest-row gate alone
+                // no longer sees the blocker then). Only a newer SUCCESS
+                // of the SAME expected generation (write_seq > S) lifts
+                // the lock; attributable non-SUCCESS rows of other
+                // generations never block.
+                let mut blocking_stmt = match tx.prepare(
+                    "SELECT generation_id, write_seq, status FROM leontief_ucb1_generation
+                     WHERE status != 'SUCCESS' AND write_seq > ?1
+                     ORDER BY write_seq DESC",
+                ) {
+                    Ok(stmt) => stmt,
+                    Err(e) => {
+                        eprintln!(
+                            "[LeontiefSparseUcb1] Failed preparing the CR5 blocking-row scan: {} (fail-closed)",
+                            e
+                        );
+                        return None;
+                    }
+                };
+                let blocking_rows = match blocking_stmt.query_map(
+                    rusqlite::params![row.write_seq],
+                    |b| {
+                        Ok((
+                            b.get::<_, String>(0)?,
+                            b.get::<_, i64>(1)?,
+                            b.get::<_, String>(2)?,
+                        ))
+                    },
+                ) {
+                    Ok(rows) => rows,
+                    Err(e) => {
+                        eprintln!(
+                            "[LeontiefSparseUcb1] Failed querying CR5 blocking rows: {} (fail-closed)",
+                            e
+                        );
+                        return None;
+                    }
+                };
+                for blocking in blocking_rows {
+                    let (blocking_id, blocking_seq, blocking_status) = match blocking {
+                        Ok(triple) => triple,
+                        Err(e) => {
+                            eprintln!(
+                                "[LeontiefSparseUcb1] Failed reading CR5 blocking row: {} (fail-closed)",
+                                e
+                            );
+                            return None;
+                        }
+                    };
+                    if !is_64_hex_sha256(&blocking_id) {
+                        eprintln!(
+                            "[LeontiefSparseUcb1] non-attributable {} row write_seq={} (generation_id='{}') blocks the expected generation write_seq={} - only a newer SUCCESS of the same generation lifts the lock (fail-closed)",
+                            blocking_status, blocking_seq, blocking_id, row.write_seq
+                        );
+                        return None;
+                    }
+                }
+                row
+            }
+            Err(rusqlite::Error::QueryReturnedNoRows) => {
+                // No generation row for the exact loaded priors identity:
+                // the normal idle / not-yet-planned state (never a live
+                // effect).
+                return None;
+            }
+            Err(e) => {
+                eprintln!(
+                    "[LeontiefSparseUcb1] Failed querying the expected generation row: {} (fail-closed)",
+                    e
+                );
+                return None;
+            }
+        }
+    };
+
+    // Gate 1: contract schema version.
+    if gen.schema_version != LEONTIEF_UCB1_BUS_SCHEMA_VERSION {
+        eprintln!(
+            "[LeontiefSparseUcb1] schema_version={} != {} (fail-closed)",
+            gen.schema_version, LEONTIEF_UCB1_BUS_SCHEMA_VERSION
+        );
+        return None;
+    }
+
+    // Gate 2 (CR4): the verified SUCCESS row must be FRESH. The shared
+    // writers stamp every published generation with `updated_at`, and the
+    // planner republishes on every planning pass, so a SUCCESS older than
+    // the default TTL (`LEONTIEF_UCB1_GENERATION_TTL_SECS` = 240s) is
+    // stale and fails closed - an expired SUCCESS must never keep steering
+    // the live mission selection. An unparsable timestamp is treated as
+    // expired (fail-closed).
+    let now_unix_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_secs())
+        .unwrap_or(u64::MAX);
+    match parse_bus_updated_at_unix_secs(&gen.updated_at) {
+        Some(updated_at_unix) => {
+            // CR5: a timestamp in the future beyond the small skew
+            // tolerance is rejected fail-closed; the previous
+            // `saturating_sub` silently mapped ANY future stamp to age 0
+            // and kept it consumable. Current and slightly-ahead stamps
+            // (writer/reader clock drift within the tolerance) stay
+            // consumable.
+            if updated_at_unix
+                > now_unix_secs.saturating_add(LEONTIEF_UCB1_GENERATION_FUTURE_TOLERANCE_SECS)
+            {
+                eprintln!(
+                    "[LeontiefSparseUcb1] generation write_seq={} updated_at='{}' is ahead of the reader clock by {}s (> {}s tolerance) (fail-closed)",
+                    gen.write_seq,
+                    gen.updated_at,
+                    updated_at_unix.saturating_sub(now_unix_secs),
+                    LEONTIEF_UCB1_GENERATION_FUTURE_TOLERANCE_SECS
+                );
+                return None;
+            }
+            let age_secs = now_unix_secs.saturating_sub(updated_at_unix);
+            if age_secs > LEONTIEF_UCB1_GENERATION_TTL_SECS {
+                eprintln!(
+                    "[LeontiefSparseUcb1] generation write_seq={} updated_at='{}' is stale: age {}s > TTL {}s (fail-closed)",
+                    gen.write_seq,
+                    gen.updated_at,
+                    age_secs,
+                    LEONTIEF_UCB1_GENERATION_TTL_SECS
+                );
+                return None;
+            }
+        }
+        None => {
+            eprintln!(
+                "[LeontiefSparseUcb1] generation write_seq={} updated_at='{}' is not a parsable ISO-8601 UTC timestamp (fail-closed)",
+                gen.write_seq, gen.updated_at
+            );
+            return None;
+        }
+    }
+
+    // Gate 3: generation-bound reader receipts must be verified by the writer.
+    if gen.receipts_verified != 1 {
+        eprintln!(
+            "[LeontiefSparseUcb1] generation write_seq={} receipts_verified={} != 1 (fail-closed)",
+            gen.write_seq, gen.receipts_verified
+        );
+        return None;
+    }
+
+    // Gate 4: queue hyperparameters must match the canonical contract.
+    if !(gen.gamma.is_finite()
+        && (gen.gamma - crate::scheduler_mmode::UCB1_DISCOUNT_GAMMA).abs() <= 1e-12)
+    {
+        eprintln!(
+            "[LeontiefSparseUcb1] gamma={} != {} (fail-closed)",
+            gen.gamma,
+            crate::scheduler_mmode::UCB1_DISCOUNT_GAMMA
+        );
+        return None;
+    }
+    if !(gen.exploration_reserve_ratio.is_finite()
+        && (gen.exploration_reserve_ratio
+            - crate::scheduler_mmode::UCB1_EXPLORATION_RESERVE_RATIO)
+            .abs()
+            <= 1e-12)
+    {
+        eprintln!(
+            "[LeontiefSparseUcb1] exploration_reserve_ratio={} != {} (fail-closed)",
+            gen.exploration_reserve_ratio,
+            crate::scheduler_mmode::UCB1_EXPLORATION_RESERVE_RATIO
+        );
+        return None;
+    }
+
+    // Gate 5: contagion primal/adjoint residua must be finite and <= 1e-9.
+    for (field, residuum) in [
+        ("primal_rel_l1", gen.primal_rel_l1),
+        ("primal_rel_linf", gen.primal_rel_linf),
+        ("adjoint_rel_l1", gen.adjoint_rel_l1),
+        ("adjoint_rel_linf", gen.adjoint_rel_linf),
+    ] {
+        if !(residuum.is_finite()
+            && residuum.abs() <= crate::scheduler_mmode::SPARSE_LEONTIEF_RESIDUUM_TOLERANCE)
+        {
+            eprintln!(
+                "[LeontiefSparseUcb1] {}={} exceeds {} (fail-closed)",
+                field,
+                residuum,
+                crate::scheduler_mmode::SPARSE_LEONTIEF_RESIDUUM_TOLERANCE
+            );
+            return None;
+        }
+    }
+
+    // Gate 6: `reward_policy` must be exactly "zero" (CR2). Missing, demo
+    // (`demo_top_cascade`), or any other policy is rejected fail-closed: only
+    // the zero policy guarantees that the live bus records no fabricated
+    // execution rewards that could steer the mission selection.
+    if gen.reward_policy != "zero" {
+        eprintln!(
+            "[LeontiefSparseUcb1] reward_policy='{}' is not exactly 'zero' (fail-closed)",
+            gen.reward_policy
+        );
+        return None;
+    }
+
+    // Gate 7: assignments of the verified generation, ordered by the exact
+    // `assignment.rank` column; trimmed non-empty, first-occurrence dedup
+    // (case-insensitive), capped at 24. A negative rank closes the reader.
+    let mut stmt = match tx.prepare(
+        "SELECT rank, target_key FROM leontief_ucb1_assignment
+         WHERE generation_id = ?1 ORDER BY rank ASC",
+    ) {
+        Ok(stmt) => stmt,
+        Err(e) => {
+            eprintln!(
+                "[LeontiefSparseUcb1] Failed preparing assignment query: {} (fail-closed)",
+                e
+            );
+            return None;
+        }
+    };
+    let assignment_rows = match stmt.query_map(
+        rusqlite::params![gen.generation_id],
+        |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
+    ) {
+        Ok(rows) => rows,
+        Err(e) => {
+            eprintln!(
+                "[LeontiefSparseUcb1] Failed querying assignments: {} (fail-closed)",
+                e
+            );
+            return None;
+        }
+    };
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut target_keys: Vec<String> = Vec::new();
+    let mut assignment_ranks: Vec<i64> = Vec::new();
+    for row in assignment_rows {
+        let (rank, raw_key) = match row {
+            Ok(pair) => pair,
+            Err(e) => {
+                eprintln!(
+                    "[LeontiefSparseUcb1] Failed reading assignment row: {} (fail-closed)",
+                    e
+                );
+                return None;
+            }
+        };
+        if rank < 0 {
+            eprintln!(
+                "[LeontiefSparseUcb1] assignment rank {rank} is negative (fail-closed)"
+            );
+            return None;
+        }
+        let key = raw_key.trim();
+        if key.is_empty() {
+            continue;
+        }
+        if seen.insert(key.to_ascii_lowercase()) {
+            target_keys.push(key.to_string());
+            assignment_ranks.push(rank);
+            if target_keys.len() >= LEONTIEF_UCB1_MAX_LIVE_CANDIDATES {
+                break;
+            }
+        }
+    }
+    if target_keys.is_empty() {
+        eprintln!(
+            "[LeontiefSparseUcb1] verified generation carries no non-empty assignment target_keys (fail-closed)"
+        );
+        return None;
+    }
+
+    drop(stmt);
+    if let Err(e) = tx.commit() {
+        eprintln!(
+            "[LeontiefSparseUcb1] Failed completing the WAL read transaction: {} (fail-closed)",
+            e
+        );
+        return None;
+    }
+
+    let effect = LeontiefUcb1EffectSummary {
+        sequences_differ: gen.effect_sequences_differ == 1,
+        improved_boosted_targets: gen.effect_improved_boosted_targets.max(0) as u64,
+        boosted_target_count: gen.effect_boosted_target_count.max(0) as u64,
+        mean_boosted_rank_delta: if gen.effect_mean_boosted_rank_delta.is_finite() {
+            gen.effect_mean_boosted_rank_delta
+        } else {
+            0.0
+        },
+        exploitation_selections: gen.effect_exploitation_selections.max(0) as u64,
+        distinct_exploitation_targets: gen.effect_distinct_exploitation_targets.max(0) as u64,
+    };
+
+    Some(LeontiefUcb1LiveAssignments {
+        snapshot_sha256: expected_sha,
+        checkpoint_seq: expected_generation.checkpoint_seq,
+        target_keys,
+        assignment_ranks,
+        effect,
+    })
+}
+
+/// Prepends verified live Leontief-UCB1 next-assignment keys ahead of the
+/// existing priority candidates without introducing duplicates
+/// (case-insensitive; keys already present keep their position and are not
+/// duplicated). Returns the number of prepended keys.
+pub fn prepend_leontief_ucb1_live_candidates(
+    combined_priority_candidates: &mut Vec<String>,
+    live: &LeontiefUcb1LiveAssignments,
+) -> usize {
+    let mut prepend: Vec<String> = Vec::with_capacity(live.target_keys.len());
+    for key in &live.target_keys {
+        if combined_priority_candidates
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(key))
+        {
+            continue;
+        }
+        if prepend.iter().any(|existing| existing.eq_ignore_ascii_case(key)) {
+            continue;
+        }
+        prepend.push(key.clone());
+    }
+    let prepended = prepend.len();
+    if prepended > 0 {
+        let mut merged = prepend;
+        merged.append(combined_priority_candidates);
+        *combined_priority_candidates = merged;
+    }
+    prepended
+}
+
+// ===========================================================================
+// PKG-148 CR2: rank-dependent live steering candidates.
+//
+// Prepending the verified live `target_key`s into the daemon-side priority
+// list alone cannot carry rank: the mission evaluation consumes
+// `cypher_priority_candidates` as an effectively unordered set with a
+// uniform 0.30 boost, so the planner's rank order inside the verified
+// artifact is lost. The separate candidate type below therefore carries the
+// complete target identity plus the exact artifact rank and is handed
+// directly to the actual mission evaluation
+// (`select_next_adaptive_mission_idx_with_grounding_and_live_ranks`), which
+// applies a strictly monotonic rank-scaled bonus. The existing prepend path,
+// the uniform cypher bonus, and every Sophia/Grounding/arm guard stay
+// unchanged - this remains pure steering input, not a second scheduler.
+// ===========================================================================
+
+/// Rank-dependent live Leontief-UCB1 steering candidate (`PKG-148` CR2/CR3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeontiefUcb1LiveRankedCandidate {
+    /// Complete target identity: the exact `protocol::module::function` key
+    /// from the verified live bus assignments (full-string, case-insensitive
+    /// match required - partial or substring keys never match).
+    pub target_key: String,
+    /// Exact `leontief_ucb1_assignment.rank` of this target inside the
+    /// verified generation (always sourced from the bus column, never from
+    /// row or list positions; 0 with a dense 0-based writer).
+    pub rank: usize,
+}
+
+impl LeontiefUcb1LiveAssignments {
+    /// Rank-preserving steering view of the verified live target keys: every
+    /// key keeps its exact `leontief_ucb1_assignment.rank` from the bus.
+    pub fn ranked_candidates(&self) -> Vec<LeontiefUcb1LiveRankedCandidate> {
+        self.target_keys
+            .iter()
+            .zip(self.assignment_ranks.iter())
+            .map(|(target_key, rank)| LeontiefUcb1LiveRankedCandidate {
+                target_key: target_key.clone(),
+                rank: *rank as usize,
+            })
+            .collect()
+    }
+}
+
+/// Maximum rank-dependent live steering bonus: the bonus a mission receives
+/// whose complete target identity matches live rank 0 (`PKG-148` CR2).
+pub const LEONTIEF_UCB1_LIVE_RANK0_BONUS: f64 = 0.30;
+
+/// Strictly rank-dependent live steering bonus for one mission target
+/// (`PKG-148` CR2/CR3): `LEONTIEF_UCB1_LIVE_RANK0_BONUS * (len - effective_rank)
+/// / len` for the best-ranked live candidate whose complete target identity
+/// matches `mission_target_key` (case-insensitive, full string).
+/// `effective_rank` is the candidate's position in the sorted list of the
+/// live ranks, so the best-ranked live candidate always earns the full
+/// bonus regardless of whether the writer emitted dense 0-based, 1-based,
+/// or sparse/gapped rank values (`PKG-148` CR5: the returned candidates
+/// keep their ORIGINAL bus `rank` values - only the bonus scaling is
+/// positional). The bonus strictly
+/// decreases with rank, so reversing the live candidate order provably swaps
+/// the bonuses of two matched missions. Returns 0.0 when the list is empty or
+/// no live candidate matches (including partial/substring keys).
+pub fn leontief_ucb1_live_ranked_bonus(
+    live_ranked_candidates: &[LeontiefUcb1LiveRankedCandidate],
+    mission_target_key: &str,
+) -> f64 {
+    let len = live_ranked_candidates.len();
+    if len == 0 || mission_target_key.is_empty() {
+        return 0.0;
+    }
+    // PKG-148 CR5: gapped writer ranks (e.g. bus ranks [0, 10, 20]) scale
+    // the bonus by the candidate's SORTED POSITION among the live ranks,
+    // not by the raw (min-normalized) rank value: the previous
+    // `(rank - min_rank).min(len - 1)` clamped EVERY gapped rank onto the
+    // last position, handing distinct ranks identical bonuses. Dense
+    // 0-based and 1-based writer ranks keep their exact previous bonuses
+    // (their sorted positions equal the min-normalized ranks).
+    let mut sorted_ranks: Vec<usize> = live_ranked_candidates
+        .iter()
+        .map(|candidate| candidate.rank)
+        .collect();
+    sorted_ranks.sort_unstable();
+    let mut best = 0.0f64;
+    for candidate in live_ranked_candidates {
+        if candidate.target_key.eq_ignore_ascii_case(mission_target_key) {
+            let effective_rank = sorted_ranks
+                .iter()
+                .position(|&rank| rank == candidate.rank)
+                .unwrap_or(len - 1);
+            let bonus =
+                LEONTIEF_UCB1_LIVE_RANK0_BONUS * (len - effective_rank) as f64 / len as f64;
+            best = best.max(bonus);
+        }
+    }
+    best
 }
 
 /// Fail-closed check for a distinct patched control package digest on `:9005` (`PKG-87`).

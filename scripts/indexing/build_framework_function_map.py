@@ -1,36 +1,48 @@
 #!/usr/bin/env python3
-"""Build PKG-145 map from the existing SHADOW AST/wiring index.
+"""Build the PKG-148 SHADOW framework function map with a real Move AST.
 
-The canonical index is read-only input. No full scan, DB/Graph/VM mutation,
-Movy execution, installation, or runtime acceptance is performed. The local
-Tree-sitter probe only imports and loads; it never performs a fake parse.
+The canonical index stays read-only input. No full scan, DB/Graph/VM
+mutation, Movy execution, installation, or runtime acceptance is performed.
+PKG-148 upgrades the Tree-sitter section from STRUCTURAL_ONLY to a real
+``tree_sitter.Language`` parse of real Move modules whenever a usable
+backend exists (Linux container or the Primary grammar object); otherwise
+the honest unavailable status is reported. Import success alone never
+claims a parse, and no count is ever invented.
 """
 from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 import hashlib
-import importlib
 import json
-import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 from typing import Any, Iterable, Mapping
 
 ROOT = Path(__file__).resolve().parents[2]
 INDEX_DEFAULT = ROOT / "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json"
-JSON_DEFAULT = ROOT / "docs/reports/2026-12-22-pkg145-framework-function-map.json"
-MD_DEFAULT = ROOT / "docs/reports/2026-12-22-pkg145-framework-function-map.md"
+JSON_DEFAULT = ROOT / "docs/reports/2026-12-24-pkg148-tree-sitter-move.json"
+MD_DEFAULT = ROOT / "docs/reports/2026-12-24-pkg148-tree-sitter-move.md"
 # Compatibility names used by the existing B-side tests and callers.
 DEFAULT_INDEX = INDEX_DEFAULT
 DEFAULT_JSON = JSON_DEFAULT
 DEFAULT_MD = MD_DEFAULT
-TASK_ID = "PKG-146-FRAMEWORK-AST-MAP-20261223"
-MAP_SCHEMA_VERSION = "pkg146-framework-function-map-v1"
+TASK_ID = "PKG-148-TREE-SITTER-MOVE-AST-20261224"
+MAP_SCHEMA_VERSION = "pkg148-framework-function-map-v2"
+
+try:  # package import (pytest) and direct script execution both stay supported
+    from scripts.indexing import move_tree_sitter_probe as _move_tree_sitter_probe
+except ImportError:  # direct execution: python scripts/indexing/build_framework_function_map.py
+    sys.path.insert(0, str(ROOT))
+    from scripts.indexing import move_tree_sitter_probe as _move_tree_sitter_probe
 # Immutable historical package boundary recorded in docs/progress.json.  A
 # remote-tracking ref is not a package boundary: after a push it points at
 # HEAD and would incorrectly hide the PKG-145/146 reader changes.
 PACKAGE_DIFF_BASE = "27336f97de2a271ed0f68443ba980331e0e21a4d"
+# Immutable PKG-147 boundary (Azure-only runtime and oracle delivery) used as
+# committed-diff base while PKG-147/PKG-148 subjects sit at HEAD.
+PKG148_DIFF_BASE = "92a676315d2381f561f59a7a18a404b909fe327e"
 CATEGORIES = ["movy_v0_0_4", "bus_ipc", "graph_stores", "rust_modules", "python_modules", "tree_sitter", "per_package_reader"]
 MOVY = [
     ("sui", "TraceTx", "trace-tx"), ("sui", "Fuzz", "fuzz"),
@@ -214,17 +226,43 @@ def graph_summary(index: Symbols, raw: Mapping[str, Any]) -> list[dict[str, Any]
 
 
 def finalize_probe(result: dict[str, Any]) -> dict[str, Any]:
-    """Expose B's available/backend/error contract without claiming a parse."""
-    result["parse_attempted"] = False
+    """Keep the historical contract; backend=tree_sitter_move now needs a real parse."""
+    parsed = result.get("parse_attempted") is True and bool(result.get("parsed_sources"))
+    loadable = result.get("parser_configured") is True
+    control = result.get("negative_control")
+    control_error = (
+        _move_tree_sitter_probe._negative_control_error(control)
+        if parsed or control is not None
+        else None
+    )
+    if control_error:
+        errors = result.setdefault("errors", [])
+        if control_error not in errors:
+            errors.append(control_error)
+    result["parse_attempted"] = result.get("parse_attempted") is True
     result["fake_parse"] = False
-    available = result.get("parser_configured") is True
-    result["available"] = available
-    result["backend"] = "tree_sitter_move" if available else "STRUCTURAL_ONLY_NOT_TREE_SITTER"
+    result["available"] = loadable
+    result["backend"] = "tree_sitter_move" if parsed else "STRUCTURAL_ONLY_NOT_TREE_SITTER"
     result["selected_backend"] = classify_tree_sitter(result)
-    result["backend_status"] = "TREE_SITTER_MOVE_LOADABLE" if available else "FALLBACK"
-    result["error"] = None if available else ("; ".join(result.get("errors", [])) or "Move grammar unavailable")
-    result["probe"] = "import/grammar-load/parser-configuration only; no source parse" if available else None
-    result.setdefault("fallback", {"parser_backend": "structural_move_revela_ast_cfg", "indexing_method": "Python ast plus Rust regex; no Tree-sitter parse inferred"})
+    result.setdefault("backend_status", "TREE_SITTER_MOVE_REAL_PARSE" if parsed else ("TREE_SITTER_MOVE_LOADABLE_NO_PARSE" if loadable else "FALLBACK"))
+    if parsed:
+        problems = [str(error) for error in (result.get("errors") or []) if str(error).strip()]
+        if result.get("has_error"):
+            totals = result.get("totals") or {}
+            problems.append("parsed with ERROR nodes: " + str(totals.get("error_nodes")))
+        # A partially successful batch is not a fully successful parse: retain
+        # each source/read/parse failure instead of erasing it with error=None.
+        result["error"] = "; ".join(problems) if problems else None
+        result["status"] = "REAL_PARSE_WITH_ERRORS" if problems else "REAL_PARSE_OK"
+    else:
+        combined = "; ".join(result.get("errors", [])) or "; ".join(result.get("unavailable_reasons", [])) or "Move grammar unavailable or not loadable in this environment"
+        result["error"] = combined
+    result["probe"] = (
+        "real parser.parse() of repository Move modules in the reporting process"
+        if parsed
+        else ("grammar load only; no source parse claimed" if loadable else "backend unavailable in this environment; structural fallback remains in effect")
+    )
+    result.setdefault("fallback", {"parser_backend": "structural_move_revela_ast_cfg", "indexing_method": "Python ast plus Rust regex; no Tree-sitter parse inferred", "note": "the structural fallback stays the canonical index method; the PKG-148 parse is additive static evidence"})
     return result
 
 
@@ -399,62 +437,22 @@ def build_reader(index: Symbols, checkout: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def classify_tree_sitter(probe: Mapping[str, Any]) -> str:
-    return "tree_sitter_move" if probe.get("parser_configured") is True else "structural_python_ast_regex_fallback"
+    return "tree_sitter_move" if probe.get("parse_attempted") is True else "structural_python_ast_regex_fallback"
 
 
-def probe_tree_sitter_backend(repo_root: Path = ROOT) -> dict[str, Any]:
-    """Check imports and grammar loading only; never parse source."""
-    result: dict[str, Any] = {"probe_scope": "local_import_and_move_grammar_load_only", "parse_attempted": False, "fake_parse": False, "tree_sitter_importable": False, "move_grammar_importable": False, "move_grammar_loadable": False, "parser_configured": False, "grammar_candidates": [], "errors": []}
-    try:
-        tree_sitter = importlib.import_module("tree_sitter")
-        result["tree_sitter_importable"] = True
-        result["tree_sitter_module"] = getattr(tree_sitter, "__file__", None)
-    except Exception as exc:
-        result["errors"].append("tree_sitter: " + type(exc).__name__ + ": " + str(exc))
-        return finalize_probe(result)
-    language = None
-    try:
-        grammar = importlib.import_module("tree_sitter_move")
-        result["move_grammar_importable"] = True
-        result["tree_sitter_move_module"] = getattr(grammar, "__file__", None)
-        for name in ("language", "language_move", "move"):
-            factory = getattr(grammar, name, None)
-            if callable(factory):
-                try:
-                    language = tree_sitter.Language(factory())
-                    result["move_grammar_loadable"] = True
-                    result["grammar_source"] = "tree_sitter_move." + name
-                    break
-                except Exception as exc:
-                    result["errors"].append("tree_sitter_move." + name + ": " + type(exc).__name__ + ": " + str(exc))
-    except Exception as exc:
-        result["errors"].append("tree_sitter_move: " + type(exc).__name__ + ": " + str(exc))
-    candidates = [os.environ.get("SHADOW_TREE_SITTER_MOVE_SO", "").strip(), os.environ.get("SHADOW_TREE_SITTER_MOVE_LIB", "").strip(), "/opt/shadow/shared/grammars/move.so", "/opt/tree-sitter-move/move.so", "/usr/local/lib/tree-sitter-move.so", str(repo_root / "build" / "tree-sitter-move" / "move.so"), str(repo_root / "build" / "tree-sitter-move" / "move.dll")]
-    result["grammar_candidates"] = [item for item in candidates if item]
-    if language is None:
-        for candidate in result["grammar_candidates"]:
-            path = Path(candidate)
-            if not path.is_file():
-                continue
-            try:
-                language = tree_sitter.Language(str(path), "move")
-                result["move_grammar_loadable"] = True
-                result["grammar_source"] = str(path)
-                break
-            except Exception as exc:
-                result["errors"].append(str(path) + ": " + type(exc).__name__ + ": " + str(exc))
-    if language is not None:
-        try:
-            parser = tree_sitter.Parser()
-            if hasattr(parser, "language"):
-                parser.language = language
-            else:
-                parser.set_language(language)
-            result["parser_configured"] = True
-        except Exception as exc:
-            result["errors"].append("Parser configuration: " + type(exc).__name__ + ": " + str(exc))
-    result["fallback"] = {"parser_backend": "structural_move_revela_ast_cfg", "indexing_method": "Python ast plus Rust regex in build_worktree_ast_and_wiring_index.py; no Tree-sitter parse inferred", "source": "edge_memory/kuzu_cpg_engine.py::_try_init_tree_sitter_move and structural Move parser"}
-    return finalize_probe(result)
+def probe_tree_sitter_backend(repo_root: Path = ROOT, *, parse: bool = True, sources: Iterable[str | Path] | None = None) -> dict[str, Any]:
+    """PKG-148: delegate to the real Move Tree-sitter probe module.
+
+    The probe parses real Move modules when a backend exists and otherwise
+    reports the honest unavailable status with explicit reasons; an import
+    success alone never claims a parse.
+    """
+    return finalize_probe(_move_tree_sitter_probe.probe(Path(repo_root), parse=parse, sources=sources))
+
+
+def _pkg_subject_prefixes(numbers: tuple[str, ...]) -> tuple[str, ...]:
+    kinds = ("feat", "chore", "test", "fix", "docs")
+    return tuple(kind + "(pkg-" + number for number in numbers for kind in kinds)
 
 
 def checkout_observation(root: Path) -> dict[str, Any]:
@@ -471,11 +469,19 @@ def checkout_observation(root: Path) -> dict[str, Any]:
         else:
             committed_diff = git(root, "diff", "--name-only", "origin/feat/movy-01-06-integration..HEAD")
             diff_base = "origin/feat/movy-01-06-integration"
+    elif head_subject.startswith(_pkg_subject_prefixes(("147", "148"))):
+        # Same immutable-boundary principle for the PKG-147/PKG-148 era.
+        if git(root, "rev-parse", "--verify", PKG148_DIFF_BASE + "^{commit}"):
+            committed_diff = git(root, "diff", "--name-only", PKG148_DIFF_BASE + "..HEAD")
+            diff_base = PKG148_DIFF_BASE
+        else:
+            committed_diff = git(root, "diff", "--name-only", "origin/feat/movy-01-06-integration..HEAD")
+            diff_base = "origin/feat/movy-01-06-integration"
     paths = sorted({line for line in (git(root, "diff", "--name-only").splitlines() + git(root, "diff", "--cached", "--name-only").splitlines() + committed_diff.splitlines()) if line.strip()})
     return {"head": git(root, "rev-parse", "HEAD") or "UNKNOWN", "branch": git(root, "branch", "--show-current") or "UNKNOWN", "dirty": bool(status), "diff_base": diff_base, "diff_paths": paths, "observation": "read-only checkout observation; not a runtime acceptance"}
 
 
-def build_function_map(repo_root: str | Path = ROOT, index_path: str | Path | None = None, *, index_data: Mapping[str, Any] | None = None, probe: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def build_function_map(repo_root: str | Path = ROOT, index_path: str | Path | None = None, *, index_data: Mapping[str, Any] | None = None, probe: Mapping[str, Any] | None = None, verification: Mapping[str, Any] | None = None, evidence_environment: Mapping[str, Any] | None = None) -> dict[str, Any]:
     root = Path(repo_root).resolve()
     source_path = Path(index_path) if index_path is not None else root / "docs/memory/WORKTREE_AST_AND_WIRING_INDEX.json"
     if not source_path.is_absolute():
@@ -487,8 +493,19 @@ def build_function_map(repo_root: str | Path = ROOT, index_path: str | Path | No
     revision.update({"index_schema_version": raw.get("schema_version"), "index_path": str(source_path), "index_sha256": sha256(source_path) if source_path.is_file() else None, "index_counts": dict(raw.get("counts", {}) or {}), "canonical_index_rebuilt": False, "second_full_scan": False, "checkout_head_observed": checkout["head"]})
     revision["index_differs_from_checkout_head"] = bool(revision.get("commit") and revision.get("commit") != checkout["head"])
     ts = finalize_probe(dict(probe) if probe is not None else probe_tree_sitter_backend(root))
+    # pkg145/146 reader compatibility aliases over the richer PKG-148 probe result
+    ts["move_grammar_importable"] = bool((ts.get("pypi_tree_sitter_move") or {}).get("importable"))
+    ts["move_grammar_loadable"] = ts.get("parser_configured") is True
+    ts["grammar_source"] = (ts.get("grammar") or {}).get("path")
     ts["source_functions"] = refs(symbols, [("edge_memory/kuzu_cpg_engine.py", "_try_init_tree_sitter_move"), ("rust_controller/src/vm_execution_bridge.rs", "build_tree_sitter_ast_args"), ("rust_controller/src/vm_execution_bridge.rs", "parse_tree_sitter_sexp"), ("rust_controller/src/vm_execution_bridge.rs", "run_tree_sitter_ast")])
     ts["runtime_acceptance"] = "NOT_PERFORMED"
+    if evidence_environment is not None:
+        ts["evidence_environment"] = dict(evidence_environment)
+    if probe is not None:
+        # The injected probe is backend evidence collected elsewhere (see
+        # evidence_environment); the generation host still reports its own
+        # honest probe result side by side and never inherits the claim.
+        ts["host_generation_probe"] = finalize_probe(probe_tree_sitter_backend(root))
     modules = [module_entry(symbols, raw, spec) for spec in MODULES]
     rust = [module for module in modules if module["language"] == "rust"]
     python = [module for module in modules if module["language"] == "python"]
@@ -499,7 +516,7 @@ def build_function_map(repo_root: str | Path = ROOT, index_path: str | Path | No
     call_edges = list(raw.get("call_edges", []) or [])
     dataflows = list(raw.get("dataflow_and_schemas", []) or [])
     runtime = {"status": "NOT_PERFORMED", "E2": 0, "E3": 0, "full_loop_accepted": False, "note": "Source/AST map only; no current VM, DB, E2/E3 or bug-bounty acceptance receipt."}
-    return {
+    report = {
         "task_id": TASK_ID, "schema_version": MAP_SCHEMA_VERSION, "generated_at": generated, "generated_at_utc": generated, "categories": CATEGORIES,
         "source_revision": revision, "index_counts": dict(raw.get("counts", {}) or {}), "checkout_observation": checkout,
         "tree_sitter_backend": ts, "tree_sitter_backend_name": ts["backend"], "tree_sitter": ts,
@@ -518,9 +535,12 @@ def build_function_map(repo_root: str | Path = ROOT, index_path: str | Path | No
         "dataflow_summary": {"count": len(dataflows), "sample": dataflows[:24]},
         "wiring": {"call_edges": call_edges, "dataflows": dataflows, "source": "canonical WORKTREE_AST_AND_WIRING_INDEX.json"},
         "runtime_acceptance": runtime,
-        "live_evidence": {"runtime_acceptance_performed": False, "e2": 0, "e3": 0, "full_loop_accepted": False, "index_is_not_live_proof": True, "vm_db_graph_service_mutations": "NONE", "mainnet_transactions": 0, "note": "Only local Tree-sitter import/load probe is live local evidence; no VM, DB, graph, service, Movy or runtime acceptance performed."},
-        "limits": ["Projection of existing AST/wiring index; no second full scan and no replacement of canonical index.", "Source revision, checkout observation and live evidence are separate fields.", "No direct database counts inferred from sidecars, Arrow streams, schemas or monitoring snapshots.", "No E2/E3 promotion and no runtime acceptance claimed."],
+        "live_evidence": {"runtime_acceptance_performed": False, "e2": 0, "e3": 0, "full_loop_accepted": False, "index_is_not_live_proof": True, "vm_db_graph_service_mutations": "NONE", "mainnet_transactions": 0, "note": "The PKG-148 Tree-sitter Move parse of real Move modules is genuine static-analysis evidence (AST counts from parser.parse()); it is not a runtime acceptance. No VM, DB, graph or service mutation, no Movy execution and no mainnet transaction is claimed by this generation run; grammar origin and verification stay bound to the selected file in the tree-sitter block."},
+        "limits": ["Projection of existing AST/wiring index; no second full scan and no replacement of canonical index.", "Source revision, checkout observation and live evidence are separate fields.", "No direct database counts inferred from sidecars, Arrow streams, schemas or monitoring snapshots.", "No E2/E3 promotion and no runtime acceptance claimed.", "PKG-148 Move AST parse is static analysis evidence only; E2/E3 and full_loop_accepted stay untouched.", "Injected backend evidence carries evidence_environment provenance; the generation host reports its own probe result side by side."],
     }
+    if verification is not None:
+        report["pkg148_verification"] = dict(verification)
+    return report
 
 
 def table(headers: Iterable[str], rows: Iterable[Iterable[str]]) -> str:
@@ -533,10 +553,11 @@ def table(headers: Iterable[str], rows: Iterable[Iterable[str]]) -> str:
 
 def render_markdown(data: Mapping[str, Any]) -> str:
     source, checkout, ts = data["source_revision"], data["checkout_observation"], data["tree_sitter"]
+    grammar = ts.get("grammar") or {}
     lines = [
-        "# PKG-146 — SHADOW Framework-Funktionslandkarte", "",
-        "**Task:** " + data["task_id"] + "  ", "**Erzeugt:** " + data["generated_at"] + "  ",
-        "**Art:** Projektion des vorhandenen AST-/Wiring-Index, kein erneuter Vollscan.", "",
+        "# PKG-148 — SHADOW Framework-Funktionslandkarte mit echtem Move-AST", "",
+        "**Task:** " + data["task_id"], "**Erzeugt:** " + data["generated_at"],
+        "**Art:** Projektion des vorhandenen AST-/Wiring-Index, kein erneuter Vollscan; PKG-148 ergänzt einen echten Tree-sitter-Move-Parse als statische Evidenz.", "",
         "## Scope und Evidenztrennung", "",
         "- Kanonischer Index: " + str(source.get("index_path")) + " (SHA-256 " + str(source.get("index_sha256")) + ").",
         "- source_revision.commit: " + str(source.get("commit")) + "; Index-Schema " + str(source.get("index_schema_version")) + ".",
@@ -597,13 +618,62 @@ def render_markdown(data: Mapping[str, Any]) -> str:
         "- Exporter: " + fmt_refs(reader["exporter"], 4),
         "- Read-only Reader: " + fmt_refs(reader["reader"], 2) + "; Caller: " + fmt_refs(reader["caller"], 2) + ".",
         "- Wirkung: " + reader["effect"] + ".", "",
-        "## 6. Tree-sitter-Backend — Nachweis und Fallback", "",
-        "- tree_sitter importierbar: **" + str(ts.get("tree_sitter_importable")) + "**; tree_sitter_move importierbar: **" + str(ts.get("move_grammar_importable")) + "**; Move-Grammatik ladbar: **" + str(ts.get("move_grammar_loadable")) + "**; Parser konfiguriert: **" + str(ts.get("parser_configured")) + "**.",
-        "- Ausgewähltes Backend: **" + str(ts.get("backend")) + "** (" + str(ts.get("backend_status")) + "). Probeumfang: " + str(ts.get("probe_scope")) + "; parse_attempted=" + str(ts.get("parse_attempted")) + ", fake_parse=" + str(ts.get("fake_parse")) + ".",
-        "- Der strukturelle Fallback ist structural_move_revela_ast_cfg im CPG-Code; der kanonische Index verwendet Python-ast und Rust-Regex. Das ist kein Tree-sitter-Erfolg.",
-        "- Quellfunktionen: " + fmt_refs(ts.get("source_functions", []), 4) + ".", "",
-        "## 7. Grenzen", "",
+        "## 6. Tree-sitter-Backend — echter Move-AST-Nachweis", "",
+        "- tree_sitter importierbar: **" + str(ts.get("tree_sitter_importable")) + "** (Version " + str(ts.get("tree_sitter_version", "unbekannt")) + "); Parser konfiguriert: **" + str(ts.get("parser_configured")) + "**; parse_attempted=**" + str(ts.get("parse_attempted")) + "**; fake_parse=**" + str(ts.get("fake_parse")) + "**.",
+        "- Ausgewähltes Backend: **" + str(ts.get("backend")) + "** (" + str(ts.get("backend_status")) + "); classify: " + str(ts.get("selected_backend")) + ".",
+        "- Grammatik: " + str(grammar.get("path")) + "; SHA-256 **" + str(grammar.get("sha256")) + "**; Format " + str(grammar.get("format")) + ". Quelle/Verifikation: " + str(grammar.get("source_hint") or "keine geladene Grammatik; keine Remote-Herkunft behauptet") + ".",
+        "- Sprachkonstruktion: tree_sitter.Language über **" + str(ts.get("language_construction")) + "**. PyPI-Binding tree_sitter_move ist reine Statusevidenz (invalid ELF), nie Grammatikquelle.",
     ]
+    if ts.get("parse_attempted") and ts.get("parsed_sources"):
+        parse_rows = []
+        for entry in ts["parsed_sources"]:
+            parse_rows.append([str(entry.get("rel_path")), str(entry.get("source_bytes")), str(entry.get("node_count")), str(entry.get("error_node_count")), str(entry.get("missing_node_count")), str(entry.get("function_count")), str(entry.get("call_count")), str(entry.get("has_error"))])
+        totals = ts.get("totals") or {}
+        control = ts.get("negative_control") or {}
+        lines += [
+            "Echte Parse-Ergebnisse aus parser.parse() im meldenden Prozess (keine erfundenen Zahlen):", "",
+            table(["Move-Quelle", "Bytes", "AST-Knoten", "ERROR", "Missing", "Funktionen", "Calls", "has_error"], parse_rows), "",
+            "- Summen: " + str(totals.get("sources")) + " Quellen, " + str(totals.get("nodes")) + " AST-Knoten, " + str(totals.get("error_nodes")) + " ERROR-Knoten, " + str(totals.get("missing_nodes")) + " Missing-Knoten, " + str(totals.get("functions")) + " Funktionen, " + str(totals.get("calls")) + " Calls; has_error gesamt=" + str(ts.get("has_error")) + ".",
+            "- Negativkontrolle mit ungültigem Move-Snippet: has_error=" + str(control.get("has_error")) + ", ERROR-Knoten=" + str(control.get("error_node_count")) + ", ok=" + str(control.get("ok")) + ".",
+        ]
+        sample = ts["parsed_sources"][0]
+        fn_rows = [[str(f.get("name")), str(f.get("kind")), str(f.get("start_line_1based")), str(f.get("end_line_1based"))] for f in (sample.get("functions") or [])[:8]]
+        lines += ["Beispiel-Symbole aus " + str(sample.get("rel_path")) + " (Datei:Zeile-gebunden):", "", table(["Funktion", "Knotentyp", "Startzeile", "Endzeile"], fn_rows), ""]
+    else:
+        lines += [
+            "In dieser Umgebung wurde kein Parse durchgeführt: **" + str(ts.get("backend")) + "**.",
+            "Ehrliche Gründe: " + "; ".join(ts.get("unavailable_reasons") or ["unbekannt"]) + ".",
+            "Der strukturelle Fallback bleibt wirksam; es wird kein Tree-sitter-Erfolg behauptet.", "",
+        ]
+    probe_errors = [str(error) for error in (ts.get("errors") or []) if str(error).strip()]
+    if ts.get("error"):
+        lines += ["- Fehlerstatus des Tree-sitter-Blocks: " + str(ts.get("error")) + "."]
+    if probe_errors:
+        lines += ["Datei-/Backend-Fehler ohne Verwerfen einzelner Move-Dateien:", ""]
+        lines += ["- " + error for error in probe_errors]
+        lines += [""]
+    host_probe = ts.get("host_generation_probe")
+    if host_probe is not None:
+        host_reasons = "; ".join(host_probe.get("unavailable_reasons") or [])
+        lines += ["- Generierungshost-Probe (getrennt ausgewiesen): backend=" + str(host_probe.get("backend")) + ", parse_attempted=" + str(host_probe.get("parse_attempted")) + (", Gründe: " + host_reasons if host_reasons else "") + "."]
+    evidence = ts.get("evidence_environment")
+    if evidence:
+        lines += ["- Evidenz-Umgebung des Tree-sitter-Blocks: " + json.dumps(evidence, ensure_ascii=False) + "."]
+    lines += [
+        "- Der strukturelle Fallback bleibt structural_move_revela_ast_cfg im CPG-Code; der kanonische Index verwendet Python-ast und Rust-Regex. Der PKG-148-Parse ist additive Evidenz, kein Ersatz und keine Laufzeitabnahme (E2/E3=0, full_loop_accepted=false).",
+        "- Quellfunktionen: " + fmt_refs(ts.get("source_functions", []), 4) + ".", "",
+    ]
+    verification = data.get("pkg148_verification") or {}
+    if verification:
+        lines += ["## 7. PKG-148-Verifikationsläufe", ""]
+        run_rows = []
+        for run in verification.get("runs", []):
+            run_rows.append([str(run.get("environment")), str(run.get("command")), str(run.get("exit_code")), str(run.get("result"))])
+        lines += [table(["Umgebung", "Kommando", "Exit-Code", "Ergebnis"], run_rows), ""]
+        for note in verification.get("notes", []):
+            lines += ["- " + str(note)]
+        lines += [""]
+    lines += ["## " + ("8" if verification else "7") + ". Grenzen", ""]
     lines.extend("- " + limit for limit in data["limits"])
     lines += ["", "**Ergebnis:** DONE als statische Funktions-/Schnittstellenlandkarte; keine E2/E3- oder Live-Abnahme.", ""]
     return "\n".join(lines)
@@ -637,8 +707,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--index", type=Path, default=None, help="Existing canonical index; never rebuilt")
     parser.add_argument("--output-json", "--json-out", dest="output_json", type=Path, default=JSON_DEFAULT)
     parser.add_argument("--output-md", "--md-out", dest="output_md", type=Path, default=MD_DEFAULT)
+    parser.add_argument("--probe-json", dest="probe_json", type=Path, default=None, help="PKG-148 probe result JSON collected in a backend-capable environment; embedded as provenance-labelled tree-sitter evidence")
+    parser.add_argument("--verification-json", dest="verification_json", type=Path, default=None, help="PKG-148 verification run evidence embedded into the report")
     args = parser.parse_args(argv)
-    data = build_function_map(args.repo_root, args.index)
+    probe_value: Mapping[str, Any] | None = None
+    evidence_environment: dict[str, Any] | None = None
+    if args.probe_json is not None:
+        # Read the probe JSON exactly once, as bytes: json.loads and the
+        # SHA-256 provenance digest must describe the same immutable byte
+        # snapshot, so neither a second file read nor a lossy text decode
+        # (errors="replace") can diverge from the parsed evidence.
+        probe_bytes = args.probe_json.read_bytes()
+        payload = json.loads(probe_bytes)
+        environment = payload.get("environment") if isinstance(payload, dict) else None
+        probe_value = payload.get("probe") if isinstance(payload, dict) and isinstance(payload.get("probe"), dict) else payload
+        evidence_environment = dict(environment) if isinstance(environment, dict) else {}
+        # Provenance computed from the actual input is authoritative.  The
+        # optional environment description must not be able to replace it.
+        evidence_environment.update({"mode": "injected-probe-json", "source_file": str(args.probe_json), "source_sha256": hashlib.sha256(probe_bytes).hexdigest()})
+    verification = json.loads(read_text(args.verification_json)) if args.verification_json is not None else None
+    data = build_function_map(args.repo_root, args.index, probe=probe_value, verification=verification, evidence_environment=evidence_environment)
     json_target, md_target = write_reports(data, args.output_json, args.output_md)
     print(json.dumps({"task_id": TASK_ID, "status": "DONE", "tree_sitter_backend": data["tree_sitter_backend"], "movy_subcommands": len(data["movy_subcommands"]), "bus_interfaces": len(data["bus_interfaces"]), "graph_stores": len(data["graph_stores"]), "runtime_acceptance": data["runtime_acceptance"], "report_paths": [str(json_target), str(md_target)]}, ensure_ascii=False))
     return 0
